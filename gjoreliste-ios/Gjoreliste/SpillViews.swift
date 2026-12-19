@@ -559,8 +559,10 @@ struct KlarKort: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Gjort")
                 Button(action: apne) {
+                    // Kuttes aldri med «…» (Tor 19.12.2026: «Send medlemsmailen for de…»)
                     Text(task.t).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
                         .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(.plain)
@@ -810,7 +812,8 @@ struct SiValgBoks: View {
             // Ingen hjelpetekst om sveip – det er logisk (Tor 18.12.2026)
             Label("Claude foreslår", systemImage: "sparkles").font(.caption.weight(.semibold)).foregroundStyle(accent)
             ForEach(Array(liste.enumerated()), id: \.element.nr) { pos, e in
-                if pos < synlig || reduceMotion {
+                // Har boksen alt glidd inn én gang, står valgene der med en gang når raden rulles inn igjen (Tor 19.12.2026)
+                if pos < synlig || reduceMotion || store.siVist.contains(rad.id) {
                     SiValgRad(task: task, rad: rad, nr: e.nr, valg: e.v, valgt: (rad.valgte ?? []).contains(e.nr))
                         .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity),
                                                 removal: .move(edge: .leading).combined(with: .opacity)))
@@ -826,7 +829,7 @@ struct SiValgBoks: View {
                 }
                 Spacer()
                 Button {
-                    withAnimation(.spring(duration: 0.4)) { store.siApen.remove(task.id) }
+                    withAnimation(.spring(duration: 0.4)) { store.siApen.remove(task.id); store.siHold.remove(task.id) }
                     Task { try? await Task.sleep(for: .seconds(0.35)); await store.siLukk(rad) }
                 } label: {
                     Label("Ferdig", systemImage: "checkmark")
@@ -852,12 +855,13 @@ struct SiValgBoks: View {
         .clipShape(RoundedRectangle(cornerRadius: 14))
         .animation(.spring(duration: 0.4, bounce: 0.25), value: liste.map(\.nr))
         .task(id: rad.id) {
-            guard !reduceMotion else { synlig = liste.count; return }
+            guard !reduceMotion, !store.siVist.contains(rad.id) else { synlig = liste.count; glimt = true; return }
             withAnimation(.easeOut(duration: 0.8).delay(0.15)) { glimt = true }
             for i in 1...max(1, liste.count) {
                 try? await Task.sleep(for: .seconds(i == 1 ? 0.15 : 0.2))
                 withAnimation(.spring(duration: 0.4, bounce: 0.3)) { synlig = i }
             }
+            store.siVist.insert(rad.id)
         }
     }
 }
@@ -898,28 +902,74 @@ struct SiValgRad: View {
         .buttonStyle(.plain)
         .offset(x: dx)
         .opacity(1 - min(0.6, abs(dx) / 220))
+        #if os(iOS)
+        // Sveipet fanger bare sideveis bevegelse. DragGesture stjal den loddrette rullingen, så lista hang når Tor
+        // begynte å rulle på kortet (Tor 19.12.2026).
+        .gesture(SideSveip(endret: { if !valgt { dx = $0 } }, slutt: slutt))
+        #else
         .simultaneousGesture(
             DragGesture(minimumDistance: 15)
                 .onChanged { g in if abs(g.translation.width) > abs(g.translation.height) && !valgt { dx = g.translation.width } }
-                .onEnded { g in
-                    if abs(g.translation.width) > 90 && !valgt {
-                        withAnimation(.easeOut(duration: 0.2)) { dx = g.translation.width > 0 ? 500 : -500 }
-                        Haptikk.valg()
-                        Task { try? await Task.sleep(for: .seconds(0.2)); await store.siSveip(rad, nr) }
-                    } else {
-                        withAnimation(.spring(duration: 0.3)) { dx = 0 }
-                    }
-                }
+                .onEnded { g in slutt(g.translation.width) }
         )
+        #endif
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(named: "Fjern forslaget") { Task { await store.siSveip(rad, nr) } }
     }
+
+    private func slutt(_ b: CGFloat) {
+        if abs(b) > 90 && !valgt {
+            withAnimation(.easeOut(duration: 0.2)) { dx = b > 0 ? 500 : -500 }
+            Haptikk.valg()
+            Task { try? await Task.sleep(for: .seconds(0.2)); await store.siSveip(rad, nr) }
+        } else {
+            withAnimation(.spring(duration: 0.3)) { dx = 0 }
+        }
+    }
+}
+
+#if os(iOS)
+/// Sideveis sveip som slipper loddrett rulling forbi: starter bare når fingeren går mer til siden enn opp/ned.
+struct SideSveip: UIGestureRecognizerRepresentable {
+    var endret: (CGFloat) -> Void
+    var slutt: (CGFloat) -> Void
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let p = UIPanGestureRecognizer()
+        p.delegate = context.coordinator
+        return p
+    }
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Koordinator { Koordinator() }
+    func handleUIGestureRecognizerAction(_ r: UIPanGestureRecognizer, context: Context) {
+        let x = r.translation(in: r.view).x
+        switch r.state {
+        case .changed: endret(x)
+        case .ended, .cancelled, .failed: slutt(x)
+        default: break
+        }
+    }
+
+    final class Koordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+            guard let p = g as? UIPanGestureRecognizer else { return true }
+            let v = p.velocity(in: p.view)
+            return abs(v.x) > abs(v.y) * 1.5
+        }
+    }
+}
+#endif
+
+/// Ruller lista så en oppgave står øverst (Tor 19.12.2026: feltet havnet bak tastaturet). Settes av lista.
+extension EnvironmentValues {
+    @Entry var rullTil: ((String) -> Void)? = nil
 }
 
 /// Feltet der Tor skriver. Sendes med en gang; han kan gjøre noe annet mens Claude jobber.
 struct SiInput: View {
     @EnvironmentObject var store: Store
+    @Environment(\.rullTil) private var rullTil
+    @FocusState private var fokus: Bool
     let task: TaskRow
     var forrige: SiRad? = nil
     var plassholder = "Si noe om denne"
@@ -941,7 +991,22 @@ struct SiInput: View {
                 TextField(plassholder, text: $tekst, axis: .vertical)
                     .lineLimit(1...4)
                     .font(.subheadline)
+                    .focused($fokus)
+                    // Enter-tasten heter Send og sender (Tor 19.12.2026). I et felt som brytes linjer, blir Enter
+                    // et linjeskift – det fanges og sendes i stedet.
+                    .submitLabel(.send)
                     .onSubmit(send)
+                    .onChange(of: tekst) { _, ny in
+                        guard ny.contains("\n") else { return }
+                        tekst = ny.replacingOccurrences(of: "\n", with: "")
+                        send()
+                    }
+                    // Når Tor begynner å skrive, rulles oppgaven helt opp, så feltet ikke havner bak tastaturet
+                    .onChange(of: fokus) { _, f in
+                        guard f, let rullTil else { return }
+                        let id = task.id
+                        Task { try? await Task.sleep(for: .seconds(0.35)); rullTil(id) }
+                    }
                 Button(action: send) {
                     if sender { ProgressView().controlSize(.small) } else {
                         Image(systemName: "arrow.up.circle.fill").font(.title2)

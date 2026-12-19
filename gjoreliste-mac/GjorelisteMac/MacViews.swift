@@ -420,10 +420,15 @@ struct MacTaskRow: View {
                     Text("Neste").font(.caption.bold()).textCase(.uppercase).foregroundStyle(accent)
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(task.t)
+                    // «(Tody)» vises som et lite hus-ikon, som på iPhone (Tor 19.12.2026)
+                    let tt = Store.todyTittel(task.t), tittel = tt.0, tody = tt.1
+                    Text(tittel)
                         .font(lead ? .headline : .body)
                         // Titler kuttes aldri (Tor 12.12.2026): hele teksten brytes over flere linjer
                         .fixedSize(horizontal: false, vertical: true)
+                    if tody {
+                        Image(systemName: "house").font(.caption).foregroundStyle(.secondary).help("Husarbeid fra Tody")
+                    }
                     // ✦ = Claude har gjort denne klar; den blir kort når du har tatt en av de andre (Tor 18.12.2026)
                     if store.kanKlar(task) {
                         Image(systemName: "sparkles").font(.caption).foregroundStyle(accent)
@@ -559,6 +564,7 @@ struct MacHero: View {
     @State private var showGain = false
     /// Tallet som vises mens det teller opp etter «siden sist» (nil = det ekte tallet)
     @State private var visTall: Int?
+    @State private var visBeste = false
 
     private static func greeting(_ d: Date = Date()) -> String {
         switch Calendar.current.component(.hour, from: d) {
@@ -618,11 +624,17 @@ struct MacHero: View {
     }
 
     private func tavle(_ st: (n: Int, p: Int), goal: Int, ms: (verdi: Int, mal: Int, tekst: String, nadd: Bool)) -> some View {
+        // Ingen hilsen øverst; ukas beste når du klikker på tallet (Tor 19.12.2026, skisse A)
         VStack(alignment: .leading, spacing: 8) {
-            Text(Self.greeting()).font(.subheadline).foregroundStyle(.secondary)
             HStack(alignment: .center, spacing: 8) {
             HStack(alignment: .lastTextBaseline, spacing: 10) {
-                bigNumber(st.p)
+                Button { if store.weekBest() > 0 { visBeste = true } } label: { bigNumber(st.p) }
+                    .buttonStyle(.plain)
+                    .help("Klikk for ukas beste")
+                    .popover(isPresented: $visBeste) {
+                        Label("Ukas beste \(store.weekBest())", systemImage: "trophy.fill")
+                            .font(.callout.weight(.semibold)).padding(12)
+                    }
                 VStack(alignment: .leading, spacing: 1) {
                     Text("poeng i dag").font(.headline)
                     Text(ms.tekst).font(.subheadline).foregroundStyle(.secondary)
@@ -646,7 +658,7 @@ struct MacHero: View {
         let dagsmal = store.aktiv(.dagsmal)
         let next = ((st.p / 25) + 1) * 25
         return VStack(alignment: .leading, spacing: 8) {
-            Text("\(Self.greeting()) · \(st.n) gjort").font(.subheadline).foregroundStyle(.secondary)
+            Text("\(st.n) gjort").font(.subheadline).foregroundStyle(.secondary)
             HStack(alignment: .center, spacing: 8) {
             HStack(alignment: .lastTextBaseline, spacing: 10) {
                 bigNumber(st.p)
@@ -728,14 +740,27 @@ struct MacHero: View {
     }
 
     private func chips(_ st: (n: Int, p: Int)) -> some View {
-        let best = store.weekBest()
         let andre = store.andreTing(on: store.today)
         return HStack(spacing: 6) {
             // Dager på rad er tatt ut; «andre ting» fra de andre appene står ved siden av gjøremålene (Tor 16.12.2026)
             chip("checkmark.circle.fill", accent, "\(max(0, st.n - andre.rader)) gjort").help("Gjøremål gjort i dag")
             if andre.antall > 0 { chip("tray.full.fill", .indigo, "+\(andre.antall) andre").help("Andre ting gjort i dag: svar og arkivering i Brev, føringer i Regnskap, vedlegg i Fiken") }
-            if best > 0 { chip("trophy.fill", .yellow, "\(best)").help("Ukas beste") }
-            if store.aktiv(.ajour) { chip("target", .teal, store.ajourTekst()).help("Ajour med alt i tempoet ditt den siste uka") }
+            if store.aktiv(.ajour) {
+                // Pil: ned = du tar innpå, opp = datoen flytter seg fram (Tor 19.12.2026)
+                let trend = store.ajourTrend()
+                HStack(spacing: 4) {
+                    Image(systemName: "target").foregroundStyle(.teal)
+                    Text(store.ajourTekst()).fixedSize()
+                    if trend != 0 {
+                        Image(systemName: trend < 0 ? "arrow.down" : "arrow.up").font(.caption.weight(.bold))
+                            .foregroundStyle(trend < 0 ? accent : .secondary)
+                    }
+                }
+                .font(.callout.weight(.semibold))
+                .padding(.horizontal, 9).padding(.vertical, 4)
+                .background(Color(nsColor: .controlBackgroundColor), in: .capsule)
+                .help("Ajour med alt i tempoet ditt den siste uka" + (trend < 0 ? " – du tar innpå" : trend > 0 ? " – flytter seg lenger fram" : ""))
+            }
             if let s = store.sidenSist, !s.ny, s.dag == store.today, s.pluss > 0 {
                 chip("sparkles", .green, "Siden sist +\(s.pluss)").help(s.tekst)
             }
@@ -1250,12 +1275,15 @@ struct MacLoginView: View {
 // MARK: - Innstillinger (⌘,)
 
 struct MacSettingsView: View {
+    @EnvironmentObject var store: Store
     var body: some View {
         TabView {
             MacListSettings().tabItem { Label("Lista", systemImage: "checklist") }
-            MacChoreHistory().tabItem { Label("Husarbeid", systemImage: "house") }
+            Form { HistorikkListe() }.formStyle(.grouped).tabItem { Label("Historikk", systemImage: "clock") }
             Form { EksperimentSections() }.formStyle(.grouped).tabItem { Label("Spill", systemImage: "sparkles") }
-            Form { LaertSection() }.formStyle(.grouped).tabItem { Label("Lært", systemImage: "brain") }
+            if !store.laert.isEmpty {
+                Form { LaertSection() }.formStyle(.grouped).tabItem { Label("Lært", systemImage: "brain") }
+            }
             MacAccounts().tabItem { Label("Kontoer", systemImage: "person.crop.circle") }
         }
         .frame(width: 560, height: 520)
@@ -1267,9 +1295,6 @@ struct MacListSettings: View {
 
     private func bind<T>(_ kp: WritableKeyPath<ListSettings, T>) -> Binding<T> {
         Binding(get: { store.settings[keyPath: kp] }, set: { v in var s = store.settings; s[keyPath: kp] = v; store.saveSettings(s) })
-    }
-    private func stdBind(_ k: String) -> Binding<Int> {
-        Binding(get: { Prioritet(imp: store.settings.std(k)).rawValue }, set: { v in var s = store.settings; s.standard[k] = v; store.saveSettings(s) })
     }
     private func vektBind(_ k: String) -> Binding<Double> {
         Binding(get: { store.settings.w(k) }, set: { v in var s = store.settings; s.vekt[k] = v; store.saveSettings(s) })
@@ -1292,13 +1317,6 @@ struct MacListSettings: View {
             } footer: {
                 Text("Innstillingene er de samme på iPhone, Mac og nettsiden.").font(.footnote).foregroundStyle(.secondary)
             }
-            Section("Standard prioritet") {
-                ForEach(ListSettings.kilder, id: \.key) { k in
-                    Picker(k.name, selection: stdBind(k.key)) {
-                        ForEach(Prioritet.allCases) { Text($0.navn).tag($0.rawValue) }
-                    }
-                }
-            }
             Section {
                 ForEach(ListSettings.deler, id: \.key) { d in
                     Picker(d.name, selection: vektBind(d.key)) {
@@ -1317,45 +1335,6 @@ struct MacListSettings: View {
             }
         }
         .formStyle(.grouped)
-    }
-}
-
-struct MacChoreHistory: View {
-    @EnvironmentObject var store: Store
-    var body: some View {
-        Form {
-            Section {
-                if store.chores.isEmpty { Text("Ingen trykk ennå.").foregroundStyle(.secondary) }
-                ForEach(store.chores) { c in
-                    HStack(spacing: 10) {
-                        Image(systemName: Store.choreInfo[c.chore]?.symbol ?? Chains.step(c.chore)?.symbol ?? (c.kind == "bonus" ? "star.fill" : "checkmark"))
-                            .foregroundStyle(accent).frame(width: 22)
-                        Text(Store.choreInfo[c.chore]?.name ?? c.label ?? Chains.step(c.chore)?.task ?? c.chore)
-                        Spacer()
-                        Text(Self.when(c.at)).foregroundStyle(.secondary)
-                        Button { Task { await store.removeChore(c.id) } } label: { Image(systemName: "minus.circle") }
-                            .buttonStyle(.borderless)
-                            .help("Fjern et feiltrykk")
-                    }
-                }
-            } header: {
-                Text("Historikk – oppvask \(store.choreCount("oppvask")), søppel \(store.choreCount("soppel")), klesvask \(store.choreCount("vask"))")
-            }
-        }
-        .formStyle(.grouped)
-    }
-
-    private static let inn = ISO8601DateFormatter()   // lages én gang (4.12.2026)
-    private static let out: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "nb_NO")
-        f.dateFormat = "EEE d.M. 'kl.' HH:mm"
-        return f
-    }()
-    static func when(_ iso: String) -> String {
-        let clean = iso.replacingOccurrences(of: #"\.\d+"#, with: "", options: .regularExpression)
-        guard let d = inn.date(from: clean) else { return "" }
-        return out.string(from: d)
     }
 }
 

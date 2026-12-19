@@ -297,6 +297,13 @@ final class Store: ObservableObject {
     @Published var siApen: Set<String> = []
     @Published var siPuls: [String: Int] = [:]
     var siPoll: Task<Void, Never>?
+    /// Oppgaver som blir stående i lista mens «Claude foreslår»-boksen er åpen, også når et valg la dem bort,
+    /// strøk dem eller krysset dem av – så Tor kan ta flere valg. Ferdig tar dem ut (Tor 19.12.2026).
+    @Published var siHold: Set<String> = []
+    /// Runder som alt har glidd inn én gang: boksen animeres ikke på nytt når raden rulles forbi (Tor 19.12.2026).
+    var siVist: Set<String> = []
+    /// Historikk: valgene i «Claude foreslår» (tabellen gjoreliste_hendelser, Tor 19.12.2026).
+    @Published var hendelser: [Hendelse] = []
     /// Hvor langt «Vis N andre» har bladd i «Dagens hjemmeting» (nullstilles ikke – lista roterer)
     @Published var hjemmeForskyv = 0
     /// Mål for husarbeid per dag (config «hjemme-mal», Tor 18.12.2026)
@@ -793,7 +800,7 @@ final class Store: ObservableObject {
     func andreTing(on day: String) -> (antall: Int, rader: Int) {
         var antall = 0, rader = 0
         for w in wins where w.d == day {
-            if w.id.hasPrefix("spill-") || w.id.hasPrefix("chore-") || w.id.hasPrefix("brev-tom-") || w.id.hasPrefix("hjemme-") { continue }
+            if w.id.hasPrefix("spill-") || w.id.hasPrefix("utsatt-") || w.id.hasPrefix("chore-") || w.id.hasPrefix("brev-tom-") || w.id.hasPrefix("hjemme-") { continue }
             var k = 1
             if w.id.hasPrefix("brev-arkiv-") || w.id.hasPrefix("teller-"),
                let r = (w.t ?? "").range(of: "[0-9]+", options: .regularExpression), let tall = Int((w.t ?? "")[r]) { k = max(1, tall) }
@@ -978,12 +985,14 @@ final class Store: ObservableObject {
         guard let cur = tasks.first(where: { $0.id == t.id }) else { return }
         var n = cur; n.snooze = to
         await apply(n, undoText: "Lagt bort til \(Day.label(to, today: today)).", prev: cur)
+        if let w = await utsattPoeng(cur, til: to), undoItem != nil { undoItem?.bonusWin = w }
     }
     /// «Ikke nå» (Tor 12.12.2026): legger oppgaven bort, og appen henter den tilbake selv (se `ikkeNaaDato`).
     func ikkeNaa(_ t: TaskRow) async {
         guard let cur = tasks.first(where: { $0.id == t.id }) else { return }
         var n = cur; n.snooze = ikkeNaaDato()
         await apply(n, undoText: "Lagt bort.", prev: cur)
+        if let w = await utsattPoeng(cur, til: n.snooze ?? today), undoItem != nil { undoItem?.bonusWin = w }
     }
     /// Lagt bort i noen uker eller på ubestemt tid (Tor 15.12.2026, skisse B): Tors måte å sortere på. Teller som unna i
     /// ajour-datoen den dagen og som ny den dagen den kommer tilbake. Holdes utenfor åpne oppgaver mens den er borte.
@@ -999,6 +1008,7 @@ final class Store: ObservableObject {
         lastAction = Date()
         Haptikk.valg()
         await apply(n, undoText: ubestemt ? "Lagt bort på ubestemt tid." : "Lagt bort i fire uker.", prev: cur)
+        if let w = await utsattPoeng(cur, til: til), undoItem != nil { undoItem?.bonusWin = w }
     }
     /// «Stryk fordi» (Tor 15.12.2026): grunnen lagres, så Claude lærer. «Ikke lag flere sånne» tolkes snevert av Claude
     /// og havner i «Det Claude har lært» i Innstillinger.

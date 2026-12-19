@@ -885,11 +885,9 @@ struct FlereValgInnhold: View {
 struct LaertSection: View {
     @EnvironmentObject var store: Store
     var body: some View {
+        // Vises bare når det står noe der (Tor 19.12.2026: «tomt felt så stryk»)
+        if !store.laert.isEmpty {
         Section {
-            if store.laert.isEmpty {
-                Text("Ingenting ennå. Stryker du noe med «Ikke lag flere sånne», står det her hva Claude forsto.")
-                    .font(.footnote).foregroundStyle(.secondary)
-            }
             ForEach(store.laert) { l in
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -901,8 +899,125 @@ struct LaertSection: View {
                         .buttonStyle(.bordered).tint(.gray).controlSize(.small)
                 }
             }
-        } header: { Text("Det Claude har lært") } footer: {
-            Text("Gjelder bare nye oppgaver. Det som alt står i lista, blir aldri fjernet av en regel.")
+        } header: { Text("Det Claude har lært") }
         }
     }
 }
+
+// MARK: - Historikk (Tor 19.12.2026)
+// Husarbeid-trykkene og valgene i «Claude foreslår» i én liste, nyeste først. I Innstillinger står de siste rett
+// under Lista, og «Vis alle» åpner hele lista.
+
+struct HistRad: Identifiable {
+    var id: String
+    var dato: Date
+    var tekst: String
+    var symbol: String
+    var chore: ChoreEntry?
+}
+
+extension Store {
+    func historikk() -> [HistRad] {
+        let c = chores.compactMap { e -> HistRad? in
+            guard let d = HistRad.les(e.at) else { return nil }
+            return HistRad(id: "c-" + e.id, dato: d,
+                           tekst: Store.choreInfo[e.chore]?.name ?? e.label ?? Chains.step(e.chore)?.task ?? e.chore,
+                           symbol: Store.choreInfo[e.chore]?.symbol ?? Chains.step(e.chore)?.symbol ?? (e.kind == "bonus" ? "star.fill" : "checkmark"),
+                           chore: e)
+        }
+        let h = hendelser.compactMap { e -> HistRad? in
+            guard let d = HistRad.les(e.tid) else { return nil }
+            return HistRad(id: "h-" + e.id, dato: d, tekst: e.tekst, symbol: e.symbol ?? "sparkles", chore: nil)
+        }
+        return (c + h).sorted { $0.dato > $1.dato }
+    }
+}
+
+extension HistRad {
+    private static let inn: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime]; return f
+    }()
+    private static let ut: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "nb_NO")
+        f.dateFormat = "EEE d.M. 'kl.' HH:mm"
+        return f
+    }()
+    /// Leser «2026-12-19T09:29:49.123+00:00» og «2026-12-19 09:29:49+00» fra databasen.
+    static func les(_ iso: String) -> Date? {
+        var s = iso.replacingOccurrences(of: #"\.\d+"#, with: "", options: .regularExpression)
+        s = s.replacingOccurrences(of: " ", with: "T")
+        if s.range(of: #"[+-]\d\d$"#, options: .regularExpression) != nil { s += ":00" }
+        return inn.date(from: s)
+    }
+    var naar: String { Self.ut.string(from: dato) }
+}
+
+struct HistRadView: View {
+    let rad: HistRad
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Image(systemName: rad.symbol).foregroundStyle(accent).frame(width: 24)
+            Text(rad.tekst).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            Text(rad.naar).font(.callout).foregroundStyle(.secondary).fixedSize()
+        }
+    }
+}
+
+/// Hele historikken. Feiltrykk på husarbeid kan sveipes bort som før.
+struct HistorikkListe: View {
+    @EnvironmentObject var store: Store
+    var body: some View {
+        let rader = store.historikk()
+        Section {
+            if rader.isEmpty { Text("Ingenting ennå.").foregroundStyle(.secondary) }
+            ForEach(rader) { r in
+                #if os(iOS)
+                HistRadView(rad: r)
+                    .swipeActions(edge: .trailing) {
+                        if let e = r.chore {
+                            Button(role: .destructive) {
+                                // Raden tas ut med en gang, resten etterpå (krasj ved raske sveip, Tor 15.12.2026)
+                                store.chores.removeAll { $0.id == e.id }
+                                Task { await store.removeChore(e.id, entry: e) }
+                            } label: { Label("Fjern", systemImage: "trash") }
+                        }
+                    }
+                #else
+                HStack {
+                    HistRadView(rad: r)
+                    if let e = r.chore {
+                        Button { Task { await store.removeChore(e.id) } } label: { Image(systemName: "minus.circle") }
+                            .buttonStyle(.borderless)
+                            .help("Fjern et feiltrykk")
+                    }
+                }
+                #endif
+            }
+        } header: {
+            Text("Oppvask \(store.choreCount("oppvask")) · søppel \(store.choreCount("soppel")) · klesvask \(store.choreCount("vask"))")
+        }
+    }
+}
+
+#if os(iOS)
+/// I Innstillinger rett under Lista: de tre siste, og «Vis alle».
+struct HistorikkSeksjon: View {
+    @EnvironmentObject var store: Store
+    var body: some View {
+        Section {
+            let rader = store.historikk()
+            if rader.isEmpty { Text("Ingenting ennå.").foregroundStyle(.secondary) }
+            ForEach(rader.prefix(3)) { HistRadView(rad: $0) }
+            if rader.count > 3 {
+                NavigationLink {
+                    List { HistorikkListe() }
+                        .navigationTitle("Historikk")
+                        .navigationBarTitleDisplayMode(.inline)
+                } label: { Text("Vis alle").foregroundStyle(accent) }
+            }
+        } header: { Text("Historikk") }
+    }
+}
+#endif

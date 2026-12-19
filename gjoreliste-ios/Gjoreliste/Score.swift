@@ -60,6 +60,12 @@ struct ScorePart: Identifiable {
 
 extension Store {
     /// Husarbeid: Tody-oppgaver og stegene i kjedene (oppvask, klesvask, søppel).
+    /// «Vask vasken (Tody)» → («Vask vasken», true). Tittelen i databasen beholder «(Tody)» (Tor 19.12.2026).
+    static func todyTittel(_ t: String) -> (String, Bool) {
+        let s = t.trimmingCharacters(in: .whitespaces)
+        guard s.hasSuffix("(Tody)") else { return (t, false) }
+        return (String(s.dropLast(6)).trimmingCharacters(in: .whitespaces), true)
+    }
     func isChore(_ t: TaskRow) -> Bool { t.id.hasPrefix("tody-") || t.id.hasPrefix("kjede-") }
 
     /// Hvor oppgaven kommer fra, brukt til standard viktighet.
@@ -128,7 +134,11 @@ extension Store {
         return s.enumerated().sorted { (pos[$0.element.id] ?? 10_000 + $0.offset) < (pos[$1.element.id] ?? 10_000 + $1.offset) }.map(\.element)
     }
     func todoList() -> [TaskRow] {
-        let open = openList()
+        var open = openList()
+        // Står i lista mens «Claude foreslår» er åpen, selv om et valg la den bort (Tor 19.12.2026)
+        if !siHold.isEmpty {
+            open += tasks.filter { t in siHold.contains(t.id) && !open.contains { $0.id == t.id } }
+        }
         return ranked(settings.tody_samlet ? open : open.filter { !isChore($0) })
     }
     func choreList() -> [TaskRow] { settings.tody_samlet ? [] : ranked(openList().filter(isChore)) }

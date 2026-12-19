@@ -287,12 +287,8 @@ async function utfør(e: any, svar: any): Promise<string[]> {
       where id = ${k.id} and not coalesce(done,false)`;
     gjort.push(`krysset av ${k.id}`);
   }
-  // Push når et nytt gjøremål må gjøres i dag eller i morgen
-  for (const o of (svar.oppgaver ?? []).slice(0, 5)) {
-    if (!o?.varsle || !gjort.some((g) => g.startsWith("ny oppgave") && g.includes(slug(o.t)))) continue;
-    try { await varsle(o.t, gjort.find((g) => g.includes(slug(o.t)))?.replace("ny oppgave ", "") ?? null); gjort.push("varslet"); }
-    catch (err) { gjort.push("varsel feilet: " + String((err as Error).message).slice(0, 80)); }
-  }
+  // Ingen push for nye gjøremål (Tor 19.12.2026: «slutt å sende meg notifikasjoner for nye oppgaver») –
+  // de dukker bare opp i lista. varsle() står igjen ubrukt hvis han vil ha det tilbake.
   // Sted og notat på Tors egne hendelser som bare har tittel
   for (const k of (svar.kalender ?? []).slice(0, 2)) {
     if (!k?.id || !svar._lov?.hendelser?.includes(k.id) || (!k.sted && !k.notat)) continue;

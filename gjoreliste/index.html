@@ -72,7 +72,9 @@ li.card.sirist{animation:sirist .45s 2}@keyframes sirist{0%,100%{transform:rotat
 .bigrow .av{font-size:1.15rem;font-weight:600;color:var(--muted);padding-bottom:8px}
 .goal{width:100%;height:10px;background:var(--accent-soft);border-radius:5px;overflow:hidden;margin-top:10px}
 .goal i{display:block;height:100%;width:0;background:var(--accent);border-radius:5px;transition:width .7s ease}
-.chips{display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;margin-top:12px;scrollbar-width:none}
+.chips{display:flex;gap:6px;flex-wrap:nowrap;overflow:hidden;margin-top:12px}
+/* Brikkene får alltid plass – aldri sideveis rulling; er det trangt, kortes tekstene (Tor 19.12.2026) */
+.tody{color:var(--muted);font-size:.85em}.chips.kort .lg{display:none}.chips i.lg{font-style:normal}.apil{margin-left:3px;color:var(--muted)}.apil.ned{color:var(--accent)}
 .siden{font-weight:600;font-size:.92rem;color:var(--accent);margin-top:4px}
 .sk{list-style:none;margin:0 0 10px;padding:0}.sk li{display:flex;align-items:center;gap:12px;background:color-mix(in srgb,var(--accent) 12%,transparent);border-radius:12px;padding:10px 12px;margin:4px 0;cursor:pointer;overflow:hidden;transition:max-height .35s ease,opacity .35s ease,margin .35s ease,padding .35s ease;max-height:120px}
 .sk li.lukk{max-height:0;opacity:0;margin:0;padding-top:0;padding-bottom:0}.sk .skc{width:22px;height:22px;border-radius:50%;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-size:.8rem;flex:none}
@@ -752,7 +754,9 @@ function ranked(list){
   if(FROZEN){const pos=new Map(FROZEN.map((id,i)=>[id,i]));l=l.map((t,i)=>[t,pos.has(t.id)?pos.get(t.id):1e4+i]).sort((x,y)=>x[1]-y[1]).map(x=>x[0])}
   return l;
 }
-function todoList(){const o=openList();return ranked(SET().tody_samlet?o:o.filter(t=>!isChore(t)))}
+/* «(Tody)» blir et lite hus-ikon, så husarbeidet får plass på én linje (Tor 19.12.2026). Tittelen i databasen er uendret. */
+function todyTittelHtml(x){const m=String(x).match(/^(.*?)\s*\(Tody\)\s*$/);return m?esc(m[1])+' <span class="tody" title="Husarbeid fra Tody" aria-label="Husarbeid fra Tody">⌂</span>':esc(x)}
+function todoList(){const o=openList();if(SIHOLD.size)allTasks().forEach(t=>{if(SIHOLD.has(t.id)&&!o.some(x=>x.id===t.id))o.push(t)});return ranked(SET().tody_samlet?o:o.filter(t=>!isChore(t)))}
 function choreList(){return SET().tody_samlet?[]:ranked(openList().filter(isChore))}
 function setImp(t,v){if(impOf(t)===v)return;freeze();const p=put(t.id,{imp:v},true);render();toast("Prioritet: "+PRIONAVN[prio(v)].toLowerCase()+".",()=>restore(t.id,p))}
 function setAdjust(t,key,v){freeze();const j=Object.assign({},st(t.id).juster||{});if(v===1)delete j[key];else j[key]=v;
@@ -792,10 +796,17 @@ function scoreBox(t){
 /* «Det Claude har lært» (Tor 15.12.2026): reglene fra «Ikke lag flere sånne», med Glem (og angre) */
 function LAERT(){try{const l=JSON.parse((CONFIG["gjoreliste-laert"]||{}).tekst||"[]");return Array.isArray(l)?l:[]}catch(e){return[]}}
 function lagreLaert(l){const tekst=JSON.stringify(l);CONFIG["gjoreliste-laert"]=Object.assign({},CONFIG["gjoreliste-laert"]||{},{tekst});koLegg({op:"update",table:"config",id:"gjoreliste-laert",row:{tekst,oppdatert:new Date().toISOString()}});render()}
-function laertBox(f){f.insertAdjacentHTML("beforeend",'<div class="lbl">Det Claude har lært</div>');const L=LAERT();
-  if(!L.length){f.insertAdjacentHTML("beforeend",'<p class="spd">Ingenting ennå. Stryker du noe med «Ikke lag flere sånne», står det her hva Claude forsto.</p>');return}
+function laertBox(f){const L=LAERT();if(!L.length)return; /* vises bare når det står noe der (Tor 19.12.2026) */
+  f.insertAdjacentHTML("beforeend",'<div class="lbl">Det Claude har lært</div>');
   L.forEach(x=>{const r=document.createElement("div");r.className="laert";r.innerHTML='<span>'+esc(x.tekst)+(x.dato?' <small>'+esc(fmt(x.dato))+'</small>':'')+'</span>';const b=document.createElement("button");b.className="btn";b.textContent="Glem";b.onclick=e=>{e.preventDefault();const for_=LAERT();lagreLaert(for_.filter(y=>y.id!==x.id));toast("Glemt.",()=>lagreLaert(for_))};r.appendChild(b);f.appendChild(r)});
-  f.insertAdjacentHTML("beforeend",'<p class="spd">Gjelder bare nye oppgaver. Det som alt står i lista, blir aldri fjernet av en regel.</p>')}
+}
+/* Historikk (Tor 19.12.2026): valgene i «Claude foreslår». De tre siste, og «Vis alle». */
+function historikkBox(f){f.insertAdjacentHTML("beforeend",'<div class="lbl">Historikk</div>');
+  const fm=x=>{const d=new Date(x);return ["søn","man","tir","ons","tor","fre","lør"][d.getDay()]+" "+d.getDate()+"."+(d.getMonth()+1)+". kl. "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")};
+  const rad=h=>'<div class="laert"><span>'+esc(h.tekst)+'</span><small>'+esc(fm(h.tid))+'</small></div>';
+  if(!HENDELSER.length){f.insertAdjacentHTML("beforeend",'<p class="spd">Ingenting ennå.</p>');return}
+  f.insertAdjacentHTML("beforeend",HENDELSER.slice(0,3).map(rad).join(""));
+  if(HENDELSER.length>3){const d=document.createElement("details");d.innerHTML='<summary>Vis alle</summary>'+HENDELSER.slice(3).map(rad).join("");f.appendChild(d)}}
 function settingsBox(root){
   const o=SET(),d=document.createElement("details");d.className="help";d.innerHTML="<summary>Innstillinger for lista</summary>";
   const f=document.createElement("div");f.className="sett";
@@ -806,13 +817,12 @@ function settingsBox(root){
   const ib=document.createElement("input");ib.type="checkbox";ib.checked=!!o.innbokser;ib.onchange=()=>{o.innbokser=ib.checked;saveSet(o)};row("Vis innbokser under gjøremålene",ib);
   row("Toppen",sel([["tavle","Poengtavla"],["strekning","Dagens strekning"]],o.topp||"tavle",v=>{o.topp=v;saveSet(o)}));
   row("Vis om gangen",sel([3,4,5,6,7,8,10,12,15].map(n=>[n,n]),o.antall,v=>{o.antall=+v;saveSet(o)}));
-  f.insertAdjacentHTML("beforeend",'<div class="lbl">Standard prioritet – hvor nye oppgaver starter</div>');
-  KILDER.forEach(([k,n])=>{const cur=o.standard[k]||3;row(n,sel([[5,"Hevet"],[3,"Normal"],[1,"Dempet"]],prio(cur)==="hevet"?5:prio(cur)==="dempet"?1:3,v=>{o.standard[k]=+v;saveSet(o)}))});
+  /* «Standard prioritet» er tatt ut – poengene styrer det nå. Historikk rett under Lista (Tor 19.12.2026) */
+  historikkBox(f);
   f.insertAdjacentHTML("beforeend",'<div class="lbl">Hvor mye teller</div>');
   DELER.forEach(([k,n])=>row(n,sel([[0,"Teller ikke"],[0.5,"Halvt"],[1,"Vanlig"],[1.5,"Mye"],[2,"Dobbelt"]],o.vekt[k]==null?1:o.vekt[k],v=>{o.vekt[k]=+v;saveSet(o)})));
   eksperimentBox(f,o,row,sel);
   laertBox(f);
-  f.insertAdjacentHTML("beforeend",'<p class="spd">Scoren er opptil 100: din prioritet (dempet 10, normal 30, hevet 50) og Claudes del (opptil 50) – frist (opptil 20), Claudes vurdering av hast (opptil 20) og hvor lenge oppgaven har ventet (opptil 10). Oppgaver du har hevet eller dempet selv, endres ikke av standardene.</p>');
   d.appendChild(f);root.appendChild(d);
 }
 
@@ -873,7 +883,8 @@ function header(){
   const d=parse(TODAY);
   document.getElementById("todayline").textContent=WDL[d.getDay()]+" "+d.getDate()+". "+MON[d.getMonth()];
   const ds=dayStats(TODAY),st=streakDays(),best=weekBest(),el=document.getElementById("score"),ms=malStatus();let f=Math.min(1,ms.verdi/Math.max(1,ms.mal)),dm=aktiv("dagsmal");
-  const big='<b id="ptsbig">'+(LASTP===null?ds.p:LASTP)+'</b>';
+  /* Ukas beste vises når du trykker på tallet (Tor 19.12.2026, skisse A) – ikke som brikke */
+  const big='<b id="ptsbig" role="button" tabindex="0" title="Trykk for ukas beste" onclick="if(weekBest()>0)toast(\'🏆 Ukas beste \'+weekBest())">'+(LASTP===null?ds.p:LASTP)+'</b>';
   /* Siden sist: stripa starter der tallet starter og går opp sammen med det (Tor 7.12.2026) */
   const opp=SIDEN&&SIDEN.ny&&LASTP!==null&&LASTP<ds.p&&Date.now()-LASTACT<5000&&!matchMedia("(prefers-reduced-motion: reduce)").matches,fv=f;
   if(opp)f=f*LASTP/ds.p;
@@ -884,13 +895,14 @@ function header(){
   }else if(SET().topp==="strekning"){
     const nx=(Math.floor(ds.p/25)+1)*25;
     const stn=[0,.25,.5,.75,1].map(s=>'<i class="st'+(f>=s?' on':'')+'" style="left:'+s*100+'%"></i>'+(s>0?'<span class="sl" style="left:'+s*100+'%">'+(s===1?"Mål":s*100)+'</span>':'')).join("");
-    el.innerHTML='<div class="hi">'+greeting()+' · '+ds.n+' gjort</div><div class="bigrow">'+big+'<span class="av">'+(dm?"poeng · "+ms.verdi+" av "+ms.mal+" unna":"av "+GOAL)+'</span>'+hjemmeRing()+'</div>'+sidenLinje()+
+    el.innerHTML='<div class="hi">'+ds.n+' gjort</div><div class="bigrow">'+big+'<span class="av">'+(dm?"poeng · "+ms.verdi+" av "+ms.mal+" unna":"av "+GOAL)+'</span>'+hjemmeRing()+'</div>'+sidenLinje()+
       '<div class="track" aria-hidden="true"><i class="r1"></i><i class="r2" style="width:'+f*100+'%"></i>'+stn+'<span class="tog" style="left:'+f*100+'%">🚆</span></div>'+
       '<div class="tnote">'+(dm?ms.tekst+".":nx>=GOAL?(GOAL-ds.p)+" poeng igjen til målet.":"Neste stasjon om "+(nx-ds.p)+" poeng.")+'</div>';
   }else{
-    el.innerHTML='<div class="hi">'+greeting()+'</div><div class="bigrow">'+big+'<div class="lab"><b>poeng i dag</b><span>'+esc(ms.tekst)+'</span></div>'+hjemmeRing()+'</div>'+sidenLinje()+
+    el.innerHTML='<div class="bigrow">'+big+'<div class="lab"><b>poeng i dag</b><span>'+esc(ms.tekst)+'</span></div>'+hjemmeRing()+'</div>'+sidenLinje()+
       '<div class="goal" aria-hidden="true"><i style="width:'+f*100+'%"></i></div>'+
-      '<div class="chips">'+(()=>{const a=andreTing(TODAY);return '<span title="Gjøremål gjort i dag">✅ '+Math.max(0,ds.n-a.rader)+' gjort</span>'+(a.antall>0?'<span title="Andre ting gjort i dag: svar og arkivering i Brev, føringer i Regnskap, vedlegg i Fiken">📥 +'+a.antall+' andre</span>':'')})()+(best>0?'<span title="Ukas beste">🏆 '+best+'</span>':'')+(aktiv("ajour")?'<span title="Ajour med alt i tempoet ditt den siste uka">🎯 '+esc(ajourTekst())+'</span>':'')+(SIDEN&&!SIDEN.ny&&SIDEN.dag===TODAY&&SIDEN.til>SIDEN.fra?'<span title="'+esc(sidenTekst(SIDEN))+'">✨ Siden sist +'+(SIDEN.til-SIDEN.fra)+'</span>':'')+'</div>';
+      '<div class="chips">'+(()=>{const a=andreTing(TODAY);return '<span title="Gjøremål gjort i dag">✅ '+Math.max(0,ds.n-a.rader)+'<i class="lg"> gjort</i></span>'+(a.antall>0?'<span title="Andre ting gjort i dag: svar og arkivering i Brev, føringer i Regnskap, vedlegg i Fiken">📥 +'+a.antall+'<i class="lg"> andre</i></span>':'')})()+(aktiv("ajour")?(()=>{const tr=ajourTrend();return '<span title="Ajour med alt i tempoet ditt den siste uka'+(tr<0?' – du tar innpå':tr>0?' – flytter seg lenger fram':'')+'">🎯 '+esc(ajourTekst()).replace(/^Ajour /,'<i class="lg">Ajour </i>')+(tr?'<b class="apil'+(tr<0?' ned':'')+'" aria-hidden="true">'+(tr<0?'↓':'↑')+'</b>':'')+'</span>'})():'')+(SIDEN&&!SIDEN.ny&&SIDEN.dag===TODAY&&SIDEN.til>SIDEN.fra?'<span title="'+esc(sidenTekst(SIDEN))+'">✨ <i class="lg">Siden sist </i>+'+(SIDEN.til-SIDEN.fra)+'</span>':'')+'</div>';
+    requestAnimationFrame(()=>{const c=el.querySelector(".chips");if(c&&c.scrollWidth>c.clientWidth+1)c.classList.add("kort")});
   }
   if(opp)setTimeout(()=>{el.querySelectorAll(".goal i,.track .r2").forEach(x=>{x.style.transition="width 1.1s ease";x.style.width=fv*100+"%"});const t=el.querySelector(".tog");if(t){t.style.transition="left 1.1s ease";t.style.left=fv*100+"%"}},80);
   showPts(ds.p);
@@ -947,19 +959,26 @@ function naddKart(){const tx=(CONFIG["dagsmal-nadd"]||{}).tekst||"{}";let k=NADD
 function huskNadd(){try{const n="dagsmalNadd-"+TODAY;if(!localStorage.getItem(n)&&!naddKart()[TODAY])localStorage.setItem(n,new Date().toISOString())}catch(e){}}
 function tellerDag(at){const d=lokalDag(at);if(!d)return d;const k=naddKart()[d];return k&&new Date(at)>=new Date(k)?add(d,1):d}
 function innPaDag(d){return allTasks().filter(t=>!isChore(t)&&(ROWS.tasks[t.id]||{}).origin!=="oppdelt"&&tellerDag(t.at)===d).length}
-const bareBonus=id=>/^(spill-|brev-arkiv-|brev-tom-|hjemme-)/.test(id);
+const bareBonus=id=>/^(spill-|utsatt-|brev-arkiv-|brev-tom-|hjemme-)/.test(id);
+/* Lagt bort ut av lista teller i dagsmålet og gir en tredjedel av poengene (Tor 19.12.2026). Én gang per oppgave per dag,
+   ikke når den bare flyttes én dag fram. Gir id-en, så Angre tar poengene bort igjen. Ikke i ajour – bunken er like stor. */
+function utsattPaDag(d){return Object.entries(WINS).filter(([id,w])=>w.d===d&&id.startsWith("utsatt-")).length}
+function utsattPoeng(t,til){if(!t||isChore(t)||!til||diff(til,TODAY)<2)return null;const id="utsatt-"+t.id+"-"+TODAY;if(WINS[id])return null;
+  const p=Math.max(1,Math.floor(ptsTask(t)/3)),tekst="Lagt bort: "+t.t;WINS[id]={t:tekst,d:TODAY,pts:p,src:"utsatt"};
+  koLegg({op:"insert",table:"wins",id,row:{id,t:tekst,d:TODAY,pts:p,src:"utsatt"}});return id}
+function angreUtsatt(id){if(!id||!WINS[id])return;delete WINS[id];koLegg({op:"delete",table:"wins",id})}
 /* «Andre ting» fra de andre appene (svar og arkivering i Brev, føringer i Regnskap, vedlegg i Fiken) – telles ved siden av gjøremålene, aldri som oppgaver (Tor 16.12.2026) */
-function andreTing(d){let antall=0,rader=0;Object.entries(WINS).forEach(([id,w])=>{if(w.d!==d||/^(spill-|chore-|brev-tom-|hjemme-)/.test(id))return;let k=1;if(/^(brev-arkiv-|teller-)/.test(id)){const m=String(w.t||"").match(/[0-9]+/);if(m)k=Math.max(1,+m[0])}antall+=k;if(!bareBonus(id))rader++});return{antall,rader}}
+function andreTing(d){let antall=0,rader=0;Object.entries(WINS).forEach(([id,w])=>{if(w.d!==d||/^(spill-|utsatt-|chore-|brev-tom-|hjemme-)/.test(id))return;let k=1;if(/^(brev-arkiv-|teller-)/.test(id)){const m=String(w.t||"").match(/[0-9]+/);if(m)k=Math.max(1,+m[0])}antall+=k;if(!bareBonus(id))rader++});return{antall,rader}}
 function gjortLinje(ds,d){const a=andreTing(d),g=Math.max(0,ds.n-a.rader);return a.antall>0?g+" gjøremål gjort og "+a.antall+" andre ting":g+" gjøremål gjort"}
 /* Løse poeng (Tor 10.12.2026): poeng som ikke hører til et gjøremål (Regnskap, Fiken-telleren, arkivert e-post o.l.) fyller en usynlig oppgave;
    hver gang den er full (snittpoeng for et gjøremål), teller den som én oppgave unna. Samme regning som dagsmal_lose() i Supabase. */
 function planSiste(){try{return JSON.parse((CONFIG["dagsmal-plan"]||{}).tekst||"null")}catch(e){return null}}
-function losePoeng(d){let p=0;Object.entries(WINS).forEach(([id,w])=>{if(w.d===d&&!id.startsWith("spill-")&&!id.startsWith("brev-svar-")&&!id.startsWith("chore-")&&!id.startsWith("hjemme-"))p+=Math.max(0,w.pts??15)});return p}
+function losePoeng(d){let p=0;Object.entries(WINS).forEach(([id,w])=>{if(w.d===d&&!id.startsWith("spill-")&&!id.startsWith("utsatt-")&&!id.startsWith("brev-svar-")&&!id.startsWith("chore-")&&!id.startsWith("hjemme-"))p+=Math.max(0,w.pts??15)});return p}
 /* Husarbeid: hvert trykk = én oppgave unna i dagsmålet og i ajour-farten (Tor 15.12.2026: mer tid til resten) */
 /* Bonusen for en fullført kjede («Hele kjeden: …») er poeng, ikke husarbeid gjort (feiljakt 2026-12-16) */
 function husarbeidGjort(d){let n=Object.entries(WINS).filter(([id,w])=>w.d===d&&id.startsWith("chore-")&&!String(w.t||"").startsWith("Hele kjeden: ")).length;allTasks().forEach(t=>{if(!isChore(t))return;const s=st(t.id),log=s.log||[];n+=log.filter(x=>x===d).length;if(s.done&&lokalDag(s.doneAt)===d&&!log.includes(d))n++});return n}
 function loseOppgaver(d){const pl=planSiste();return Math.floor(losePoeng(d)/Math.max(1,(pl&&pl.poeng_per_oppgave)||35))}
-function lukket(d,medLose=true){return lukketEkte(d)+(medLose?loseOppgaver(d)+husarbeidGjort(d):0)}
+function lukket(d,medLose=true){return lukketEkte(d)+(medLose?loseOppgaver(d)+husarbeidGjort(d)+utsattPaDag(d):0)}
 function lukketEkte(d){let n=0;allTasks().forEach(t=>{if(isChore(t))return;const s=st(t.id),log=s.log||[];n+=log.filter(x=>x===d).length;if((s.done||s.drop)&&lokalDag(s.doneAt)===d&&!log.includes(d))n++});
   Object.entries(WINS).forEach(([id,w])=>{if(w.d===d&&id.startsWith("brev-svar-"))n++});return n}
 /* Dagsmålet planlegges i Supabase (config «dagsmal-plan», Tor 4.12.2026): porsjon fra bunken ut fra frister, møter og ajour-dato */
@@ -979,6 +998,10 @@ function nettoPerDag(){let s=7*nettoDag(TODAY);for(let i=1;i<=7;i++)s+=(8-i)*net
 function ajourFra(a,ekstra,netto){const ig=Math.max(0,a-ekstra);if(ig===0)return TODAY;const f=netto+7*ekstra/28;if(!(f>0))return null;return add(TODAY,Math.ceil(ig/f))}
 function ajourDato(){return ajourFra(apneGjoremal(),0,nettoPerDag())}
 function kortDato(d){const x=parse(d);return x.getDate()+". "+["jan","feb","mar","apr","mai","jun","jul","aug","sep","okt","nov","des"][x.getMonth()]}
+/* Pila ved Ajour (Tor 19.12.2026): dagens dato mot den for tre dager siden. -1 = nærmere (grønn ned), 1 = lenger fram (grå opp) */
+function ajourTrend(){if(!apneGjoremal())return 0;const na=ajourDato();if(!na)return 0;let h={};try{h=JSON.parse(localStorage.getItem("ajourHist")||"{}")}catch(e){}
+  if(h[TODAY]!==na){h[TODAY]=na;const g=add(TODAY,-10);Object.keys(h).forEach(k=>{if(k<g)delete h[k]});try{localStorage.setItem("ajourHist",JSON.stringify(h))}catch(e){}}
+  const f=[3,2,1].map(k=>h[add(TODAY,-k)]).find(Boolean);if(!f)return 0;const d=diff(na,f);return d>=1?1:d<=-1?-1:0}
 function ajourTekst(){if(apneGjoremal()===0)return "Ajour!";const d=ajourDato();if(!d)return "Ajour N/A";return "Ajour "+kortDato(d)}
 /* Hvor mange flere i dag for å bli ajour minst én dag tidligere (Tor 6.12.2026) */
 function ajourTidligere(){const a=apneGjoremal(),n=nettoPerDag(),na=ajourFra(a,0,n);if(!a||!na||na<=TODAY)return null;for(let k=1;k<=a;k++){const d=ajourFra(a,k,n);if(d&&d<na)return{antall:k,dato:d}}return null}
@@ -1102,7 +1125,7 @@ function complete(t,li){
 function ikkeNaaDato(){let best=add(TODAY,2),min=Infinity;
   for(let k=2;k<=6;k++){const d=add(TODAY,k);const n=allTasks().filter(t=>{const s=st(t.id);return !t.hist&&!s.done&&!s.drop&&s.snooze===d}).length;if(n<min){min=n;best=d}}
   return best}
-function ikkeNaa(t){const to=ikkeNaaDato();const p=t.purrDeleg?put(t.id,{delegPurr:to},true):put(t.id,{snooze:to},true);if(openId===t.id)openId=null;render();toast("Lagt bort.",()=>restore(t.id,p))}
+function ikkeNaa(t){const to=ikkeNaaDato();const p=t.purrDeleg?put(t.id,{delegPurr:to},true):put(t.id,{snooze:to},true);const w=t.purrDeleg?null:utsattPoeng(t,to);if(openId===t.id)openId=null;render();toast("Lagt bort.",()=>{angreUtsatt(w);restore(t.id,p)})}
 /* «Sett tilbake» (Tor 12.12.2026, skisse 5): gjort eller strøket blir åpen igjen. Samme funksjon i Gjort-fanen, arket og «Gjort i dag». */
 function settTilbake(id){const p=put(id,{done:null,drop:null,doneAt:null,answered:null,answeredAt:null},true);if(openId===id)openId=null;render();toast("Tilbake i lista.",()=>restore(id,p))}
 function hentTilbake(t){if(!st(t.id).snooze)return;const p=put(t.id,erLangtBort(t)?{snooze:null,langTil:TODAY}:{snooze:null},true);if(openId===t.id)openId=null;render();toast("Tilbake i lista.",()=>restore(t.id,p))}
@@ -1112,7 +1135,7 @@ function erLagtBort(t){const s=st(t.id);return !t.purr&&!t.purrDeleg&&!!s.snooze
 /* Legg bort lenge (Tor 15.12.2026, skisse B): noen uker eller ubestemt tid. Teller som unna i ajour den dagen og som ny når den kommer tilbake; utenfor åpne oppgaver mens den er borte */
 const UBESTEMT="9999-12-31";
 function erLangtBort(t){const s=st(t.id);return !!s.langBort&&!!s.langTil&&!s.done&&!s.drop&&s.snooze===s.langTil&&s.langTil>TODAY}
-function leggBortLenge(t,ubestemt){LASTACT=Date.now();const til=ubestemt?UBESTEMT:add(TODAY,28);const p=put(t.id,{snooze:til,langBort:TODAY,langTil:til,triage:null},true);if(openId===t.id)openId=null;FLEREID=null;render();toast(ubestemt?"Lagt bort på ubestemt tid.":"Lagt bort i fire uker.",()=>restore(t.id,p))}
+function leggBortLenge(t,ubestemt){LASTACT=Date.now();const til=ubestemt?UBESTEMT:add(TODAY,28);const p=put(t.id,{snooze:til,langBort:TODAY,langTil:til,triage:null},true);const w=utsattPoeng(t,til);if(openId===t.id)openId=null;FLEREID=null;render();toast(ubestemt?"Lagt bort på ubestemt tid.":"Lagt bort i fire uker.",()=>{angreUtsatt(w);restore(t.id,p)})}
 /* «Flere valg» bak tre prikker (Tor 15.12.2026, skisse B): samme valg som menyen i appen */
 let FLEREID=null;
 function flereValgKnapp(t){const b=document.createElement("button");b.className="btn";b.textContent="⋯";b.title="Flere valg";b.setAttribute("aria-label","Flere valg");b.setAttribute("aria-expanded",FLEREID===t.id?"true":"false");b.onclick=e=>{e.stopPropagation();FLEREID=FLEREID===t.id?null:t.id;render()};return b}
@@ -1158,7 +1181,7 @@ function card(t,lead,opt){
   const main=document.createElement("div");main.className="main";main.tabIndex=0;main.setAttribute("role","button");main.setAttribute("aria-expanded",openId===t.id);
   let dueTxt="",dueCls="";
   if(d){const k=diff(d,TODAY);dueTxt=k<=0?"i dag":k===1?"i morgen":fmt(d);dueCls=k<=0?"today":k<=2?"soon":""}
-  main.innerHTML=(lead?'<span class="badge">Neste</span>':"")+'<div class="th"><div class="tt">'+esc(t.t)+(kanKlar(t)?'<span class="ksp" title="Klar til å trykke – kommer som kort når du har tatt en av de andre">✦</span>':'')+'</div></div>'+(opt.bred?metaLine(t):"")+
+  main.innerHTML=(lead?'<span class="badge">Neste</span>':"")+'<div class="th"><div class="tt">'+todyTittelHtml(t.t)+(kanKlar(t)?'<span class="ksp" title="Klar til å trykke – kommer som kort når du har tatt en av de andre">✦</span>':'')+'</div></div>'+(opt.bred?metaLine(t):"")+
     (s.star===1?'<div class="meta"><span class="star">viktig</span></div>':"");
   main.querySelector(".th").appendChild(impPicker(t));
   // Lagt bort: diskret grå linje (aldri «i morgen» eller ukedag) og «Hent tilbake» (Tor 12.12.2026)
@@ -1606,6 +1629,16 @@ function klarKort(t){const r=ROWS.tasks[t.id]||{},H=handlinger(t),li=document.cr
    KI er gøy (Tor): raden låses grønn med spinnende ring; når valgene er klare blir ringen en gave, raden rister, og
    boksen åpnes som en «lootbox light» (glimt, valgene glir inn). Sveip bort det som ikke passer, ta så mange du vil,
    «Ferdig» lukker. Samme som SiNoeFelt/SiValgBoks i appene. Radene ligger i gjoreliste_si. */
+/* SIHOLD: oppgaver som står i lista mens boksen er åpen, også når et valg la dem bort (Tor 19.12.2026). HENDELSER: Historikk. */
+let SIHOLD=new Set(),HENDELSER=[];
+async function lastHendelser(){try{const {data}=await sb.from("gjoreliste_hendelser").select("*").gte("tid",add(TODAY,-30)).order("tid",{ascending:false}).limit(300);if(data)HENDELSER=data}catch(e){}}
+function loggHendelse(tekst,symbol,taskId){const id=(crypto.randomUUID?crypto.randomUUID():String(Date.now())),tid=new Date().toISOString();
+  HENDELSER.unshift({id,tid,task_id:taskId,tekst,symbol});koLegg({op:"insert",table:"gjoreliste_hendelser",id,row:{id,tid,task_id:taskId,tekst,symbol}})}
+const MND_LANG=["januar","februar","mars","april","mai","juni","juli","august","september","oktober","november","desember"];
+function hendelseTekst(t,v){const n=t.t,d=x=>{const p=String(x).split("-").map(Number);return p[2]+". "+MND_LANG[p[1]-1]};
+  return v.type==="legg_bort"?(v.til&&v.til>TODAY?n+": lagt bort til "+d(v.til):n+": ikke nå"):v.type==="stryk"?n+": strøket":v.type==="gjort"?n+": gjort":
+    v.type==="omskriv"?"Skrevet om: "+(v.t||n):v.type==="del_opp"?n+": delt opp i "+((v.steg||[]).length)+" steg":v.type==="forslag"?n+": nye forslag":
+    v.type==="ny_oppgave"?"Ny oppgave: "+(v.t||v.tittel):n+": "+v.tittel}
 let SIVIST=new Set(),SIRADER=[],SIAPEN=new Set(),SIPULS=new Set(),SIPOLL=null,SIFORTELL=new Set();const SITEKST={};
 const SI_SYMBOL={omskriv:"✎",del_opp:"⫶",forslag:"✨",legg_bort:"☾",stryk:"✕",gjort:"✓",ny_oppgave:"+"};
 function siFor(id){return SIRADER.filter(r=>r.task_id===id&&!r.lukket).sort((a,b)=>(a.laget||"")<(b.laget||"")?1:-1)[0]||null}
@@ -1616,7 +1649,7 @@ function siSynlige(r){const valgt=new Set(r.valgte||[]),bort=new Set(r.bortsveip
     if(tatt.includes("legg_bort")&&["legg_bort","stryk","gjort"].includes(v.type))return false;
     if(tatt.includes("del_opp")&&["del_opp","omskriv"].includes(v.type))return false;
     if(tatt.includes("omskriv")&&v.type==="omskriv")return false;return true})}
-async function lastSi(){try{const {data}=await sb.from("gjoreliste_si").select("*").eq("lukket",false).gte("laget",add(TODAY,-7)).order("laget");
+async function lastSi(){lastHendelser();try{const {data}=await sb.from("gjoreliste_si").select("*").eq("lukket",false).gte("laget",add(TODAY,-7)).order("laget");
   if(data){SIRADER=data;if(data.some(r=>r.status==="jobber"))startSiPoll();render()}}catch(e){}}
 function startSiPoll(){if(SIPOLL)return;SIPOLL=setInterval(async()=>{const ider=SIRADER.filter(r=>r.status==="jobber").map(r=>r.id);
   if(!ider.length){clearInterval(SIPOLL);SIPOLL=null;return}
@@ -1629,12 +1662,14 @@ async function siSend(t,tekst,forrige){tekst=String(tekst||"").trim();if(!tekst)
     if(forrige)siLukk(forrige,true);
     SIRADER.push({id:j.id,task_id:t.id,tekst,status:"jobber",valgte:[],bortsveipet:[],lukket:false,laget:new Date().toISOString()});SIFORTELL.delete(t.id);startSiPoll();render()}
   catch(e){SITEKST[t.id]=tekst;SIRADER.push({id:"lokal"+Date.now(),task_id:t.id,tekst,status:"feil",feil:"Claude (gjoreliste-si): "+e.message,lokal:true,laget:new Date().toISOString()});render()}}
-function siLukk(r,stille){r.lukket=true;SIAPEN.delete(r.task_id);if(!r.lokal)koLegg({op:"update",table:"gjoreliste_si",id:r.id,row:{lukket:true}});if(!stille)render()}
+function siLukk(r,stille){r.lukket=true;SIAPEN.delete(r.task_id);SIHOLD.delete(r.task_id);if(!r.lokal)koLegg({op:"update",table:"gjoreliste_si",id:r.id,row:{lukket:true}});if(!stille)render()}
 function siSveip(r,nr){r.bortsveipet=(r.bortsveipet||[]).concat([nr]);koLegg({op:"update",table:"gjoreliste_si",id:r.id,row:{bortsveipet:r.bortsveipet}});
   if(siSynlige(r).every(e=>(r.valgte||[]).includes(e.nr)))siLukk(r);else render()}
 function siVelg(t,r,nr){const v=(r.valg||[])[nr],row=ROWS.tasks[t.id];if(!v||!row)return;LASTACT=Date.now();
   r.valgte=(r.valgte||[]).concat([nr]);koLegg({op:"update",table:"gjoreliste_si",id:r.id,row:{valgte:r.valgte,valgt:nr}});
   const nu=()=>new Date().toISOString();
+  if(["legg_bort","stryk","gjort"].includes(v.type))SIHOLD.add(t.id);
+  loggHendelse(hendelseTekst(t,v),{legg_bort:"moon",stryk:"xmark",gjort:"checkmark.circle",ny_oppgave:"plus.circle",omskriv:"pencil",del_opp:"square.split.2x1"}[v.type]||"sparkles",t.id);
   if(v.type==="omskriv"&&v.t)endreTekst(t.id,v.t,v.w??row.w??"");
   else if(v.type==="del_opp"&&(v.steg||[]).length){row.forslag=(row.forslag||[]).concat([{id:"si-"+Date.now(),type:"del_opp",tittel:v.tittel,steg:v.steg,status:"ny"}]);
     koLegg({op:"update",table:"tasks",id:t.id,row:{forslag:row.forslag,updated_at:nu()}});delOpp(t)}
@@ -1642,13 +1677,12 @@ function siVelg(t,r,nr){const v=(r.valg||[])[nr],row=ROWS.tasks[t.id];if(!v||!ro
     const L=prev.map(f=>(f.status||"ny")==="ny"&&f.type!=="del_opp"?Object.assign({},f,{status:"avvist",svar_at:nu()}):f).concat(v.forslag.map((f,k)=>Object.assign({},f,{id:"si"+st0+"-"+k,status:"ny"})));
     const sett=x=>{row.forslag=x;koLegg({op:"update",table:"tasks",id:t.id,row:{forslag:x,updated_at:nu()}});render()};sett(L);toast("Nye forslag.",()=>sett(prev))}
   else if(v.type==="legg_bort"){if(!v.til||v.til<=TODAY){const p=put(t.id,{snooze:ikkeNaaDato()},true);toast("Lagt bort.",()=>restore(t.id,p))}
-    else{const p=put(t.id,{snooze:v.til},true);if(v.grunn){row.snooze_grunn=v.grunn;koLegg({op:"update",table:"tasks",id:t.id,row:{snooze_grunn:v.grunn,updated_at:nu()}})}toast("Lagt bort til "+fmt(v.til)+".",()=>restore(t.id,p))}}
+    else{const p=put(t.id,{snooze:v.til},true);utsattPoeng(t,v.til);if(v.grunn){row.snooze_grunn=v.grunn;koLegg({op:"update",table:"tasks",id:t.id,row:{snooze_grunn:v.grunn,updated_at:nu()}})}toast("Lagt bort til "+fmt(v.til)+".",()=>restore(t.id,p))}}
   else if(v.type==="stryk")stryk(t);
   else if(v.type==="gjort")complete(t);
   else if(v.type==="ny_oppgave"&&v.t){const id="u"+Date.now().toString(36);const nr2={id,t:v.t,w:v.w||null,p:"inn",i:1,m:0,needs_triage:true,origin:"web"};
     addRow("tasks",Object.assign({created_at:nu(),done:false,dropped:false,log:[],docs:[],src:[]},nr2));koLegg({op:"insert",table:"tasks",id,row:nr2});toast("Lagt til.",()=>removeTask(id))}
-  render();
-  if(siSynlige(r).every(e=>(r.valgte||[]).includes(e.nr)))setTimeout(()=>siLukk(r),900)}
+  render()} /* boksen lukker seg ikke av seg selv – Ferdig (Tor 19.12.2026) */
 /* Ring, gave og merket på raden */
 function siChk(t,chk){const r=siFor(t.id);if(!r)return;if(r.status==="jobber"){chk.classList.add("siring");chk.setAttribute("aria-label","Claude jobber med den")}
   else if(r.status==="klar"){chk.classList.add("sigave");if(SIVIST.has("g"+r.id))chk.classList.add("rolig");SIVIST.add("g"+r.id);chk.textContent="🎁";chk.setAttribute("aria-label","Valgene er klare")}}
@@ -1675,9 +1709,11 @@ function siBoks(t,r){const d=document.createElement("div");d.className="siboks"+
   const fe=document.createElement("button");fe.className="sife";fe.textContent="✓ Ferdig";fe.onclick=()=>{d.classList.add("lukker");setTimeout(()=>siLukk(r),320)};
   f.append(fm,fe);d.appendChild(f);return d}
 function siInput(t,forrige,plass){const form=document.createElement("form");form.className="siform";form.onclick=e=>e.stopPropagation();
-  form.innerHTML='<textarea rows="1" placeholder="'+(plass||"Si noe om denne")+'" aria-label="'+(plass||"Si noe om denne")+' til Claude"></textarea><button class="sisend" aria-label="Send til Claude">↑</button>';
+  form.innerHTML='<textarea rows="1" enterkeyhint="send" placeholder="'+(plass||"Si noe om denne")+'" aria-label="'+(plass||"Si noe om denne")+' til Claude"></textarea><button class="sisend" aria-label="Send til Claude">↑</button>';
   const ta=form.querySelector("textarea");ta.value=SITEKST[t.id]||"";ta.oninput=()=>{SITEKST[t.id]=ta.value;ta.style.height="auto";ta.style.height=ta.scrollHeight+"px"};
   ta.onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();siSend(t,ta.value,forrige)}};
+  /* Feltet havner ikke bak tastaturet: oppgaven rulles helt opp (Tor 19.12.2026) */
+  ta.onfocus=()=>setTimeout(()=>{const li=form.closest("li")||form;li.scrollIntoView({block:"start",behavior:"smooth"})},350);
   form.onsubmit=e=>{e.preventDefault();siSend(t,ta.value,forrige)};return form}
 /* I kortet og øverst i oppgaven */
 function siFelt(t){const r=siFor(t.id);const d=document.createElement("div");d.className="sifelt";d.onclick=e=>e.stopPropagation();

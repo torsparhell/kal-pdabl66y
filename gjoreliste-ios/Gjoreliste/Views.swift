@@ -98,6 +98,7 @@ struct MainView: View {
     // MARK: Ytre skjerm: én liste
     private var narrow: some View {
         NavigationStack {
+            ScrollViewReader { rull in
             List {
                 if !sok.trimmingCharacters(in: .whitespaces).isEmpty {
                     sokeresultat(bred: false)
@@ -109,6 +110,8 @@ struct MainView: View {
                     }
                     todaySections(bred: false)
                 }
+            }
+            .environment(\.rullTil, { (id: String) in withAnimation(.snappy) { rull.scrollTo(id, anchor: .top) } })
             }
             .searchable(text: $sok, prompt: "Søk i oppgavene")
             .refreshable { await store.load() }
@@ -157,12 +160,15 @@ struct MainView: View {
             .navigationTitle("Gjøreliste")
             .navigationSplitViewColumnWidth(min: 240, ideal: 290, max: 340)
         } content: {
+            ScrollViewReader { rull in
             List {
                 if !sok.trimmingCharacters(in: .whitespaces).isEmpty {
                     sokeresultat(bred: true)
                 } else {
                     content(for: liste ?? .idag)
                 }
+            }
+            .environment(\.rullTil, { (id: String) in withAnimation(.snappy) { rull.scrollTo(id, anchor: .top) } })
             }
             .searchable(text: $sok, prompt: "Søk i oppgavene")
             .navigationTitle(title(for: liste ?? .idag))
@@ -456,12 +462,12 @@ struct MainView: View {
                 TaskRowView(task: t, lead: leadFirst && t.id == list.first?.id, bred: bred) { selected = t }
                 if (i + 1) % 3 == 0, (i + 1) / 3 - 1 < klar.count {
                     let k = klar[(i + 1) / 3 - 1]
-                    KlarKort(task: k) { selected = k }
+                    KlarKort(task: k) { selected = k }.id(k.id)
                         .listRowSeparator(.hidden)
                 }
             }
             ForEach(Array(klar.dropFirst(synlige.count / 3))) { k in
-                KlarKort(task: k) { selected = k }
+                KlarKort(task: k) { selected = k }.id(k.id)
                     .listRowSeparator(.hidden)
             }
             if left > 0 {
@@ -544,6 +550,7 @@ struct HeroView: View {
     @State private var showGain = false
     /// Tallet som vises mens det teller opp etter «siden sist» (nil = det ekte tallet)
     @State private var visTall: Int?
+    @State private var visBeste = false
 
     private static func greeting(_ d: Date = Date()) -> String {
         switch Calendar.current.component(.hour, from: d) {
@@ -597,11 +604,19 @@ struct HeroView: View {
     // MARK: A · Poengtavla
 
     private func tavle(_ st: (n: Int, p: Int), goal: Int, ms: (verdi: Int, mal: Int, tekst: String, nadd: Bool)) -> some View {
+        // Ingen hilsen øverst (Tor 19.12.2026). Ukas beste vises når du trykker på tallet (skisse A).
         VStack(alignment: .leading, spacing: 10) {
-            Text(Self.greeting()).font(.subheadline).foregroundStyle(.secondary)
             HStack(alignment: .center, spacing: 8) {
             HStack(alignment: .lastTextBaseline, spacing: 12) {
-                bigNumber(st.p)
+                Button { if store.weekBest() > 0 { visBeste = true } } label: { bigNumber(st.p) }
+                    .buttonStyle(.plain)
+                    .popover(isPresented: $visBeste) {
+                        Label("Ukas beste \(store.weekBest())", systemImage: "trophy.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 14).padding(.vertical, 10)
+                            .presentationCompactAdaptation(.popover)
+                    }
+                    .accessibilityHint("Viser ukas beste")
                 VStack(alignment: .leading, spacing: 2) {
                     Text("poeng i dag").font(.headline)
                     Text(ms.tekst).font(.subheadline).foregroundStyle(.secondary)
@@ -625,7 +640,7 @@ struct HeroView: View {
         let dagsmal = store.aktiv(.dagsmal)
         let next = ((st.p / 25) + 1) * 25
         return VStack(alignment: .leading, spacing: 8) {
-            Text("\(Self.greeting()) · \(st.n) gjort").font(.subheadline).foregroundStyle(.secondary)
+            Text("\(st.n) gjort").font(.subheadline).foregroundStyle(.secondary)
             HStack(alignment: .center, spacing: 8) {
             HStack(alignment: .lastTextBaseline, spacing: 10) {
                 bigNumber(st.p)
@@ -724,26 +739,33 @@ struct HeroView: View {
     }
 
     private func chips(_ st: (n: Int, p: Int)) -> some View {
-        let best = store.weekBest()
-        // Alltid én lav linje (Tor 1.12.2026: brikkene tok for mye høyde stablet)
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) { chipItems(st, best: best) }
+        // Én lav linje som alltid får plass – aldri sideveis rulling (Tor 19.12.2026). Er det for trangt, kortes
+        // tekstene; ukas beste er tatt ut av raden og vises når du trykker på tallet.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) { chipItems(st, kort: 0) }
+            HStack(spacing: 6) { chipItems(st, kort: 1) }
+            HStack(spacing: 5) { chipItems(st, kort: 2) }
         }
-        .scrollBounceBehavior(.basedOnSize)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    @ViewBuilder private func chipItems(_ st: (n: Int, p: Int), best: Int) -> some View {
+    @ViewBuilder private func chipItems(_ st: (n: Int, p: Int), kort: Int) -> some View {
         // Dager på rad er tatt ut; «andre ting» fra de andre appene står ved siden av gjøremålene (Tor 16.12.2026)
         let andre = store.andreTing(on: store.today)
-        Chip(symbol: "checkmark.circle.fill", tint: accent, text: "\(max(0, st.n - andre.rader)) gjort")
+        Chip(symbol: "checkmark.circle.fill", tint: accent, text: kort == 2 ? "\(max(0, st.n - andre.rader))" : "\(max(0, st.n - andre.rader)) gjort")
             .accessibilityLabel("\(max(0, st.n - andre.rader)) gjøremål gjort")
         if andre.antall > 0 {
-            Chip(symbol: "tray.full.fill", tint: .indigo, text: "+\(andre.antall) andre").accessibilityLabel("\(andre.antall) andre ting gjort")
+            Chip(symbol: "tray.full.fill", tint: .indigo, text: kort == 0 ? "+\(andre.antall) andre" : "+\(andre.antall)")
+                .accessibilityLabel("\(andre.antall) andre ting gjort")
         }
-        if best > 0 { Chip(symbol: "trophy.fill", tint: .yellow, text: "\(best)").accessibilityLabel("Ukas beste \(best)") }
-        if store.aktiv(.ajour) { Chip(symbol: "target", tint: .teal, text: store.ajourTekst()) }
+        if store.aktiv(.ajour) {
+            let trend = store.ajourTrend()
+            Chip(symbol: "target", tint: .teal, text: kort == 0 ? store.ajourTekst() : store.ajourTekst().replacingOccurrences(of: "Ajour ", with: ""),
+                 pil: trend == 0 ? nil : (trend < 0 ? "arrow.down" : "arrow.up"), pilFarge: trend < 0 ? accent : .secondary)
+                .accessibilityLabel(store.ajourTekst() + (trend < 0 ? ", du tar innpå" : trend > 0 ? ", flytter seg lenger fram" : ""))
+        }
         if let s = store.sidenSist, !s.ny, s.dag == store.today, s.pluss > 0 {
-            Chip(symbol: "sparkles", tint: .green, text: "Siden sist +\(s.pluss)")
+            Chip(symbol: "sparkles", tint: .green, text: kort == 0 ? "Siden sist +\(s.pluss)" : "+\(s.pluss)")
                 .accessibilityLabel("Siden sist: \(s.tekst)")
         }
     }
@@ -754,8 +776,16 @@ private struct Chip: View {
     let symbol: String
     let tint: Color
     let text: String
+    /// Liten pil etter teksten (Ajour: ned = du tar innpå, opp = datoen flytter seg fram – grå, aldri rød)
+    var pil: String? = nil
+    var pilFarge: Color = .secondary
     var body: some View {
-        Label { Text(text).fixedSize() } icon: { Image(systemName: symbol).foregroundStyle(tint) }
+        Label {
+            HStack(spacing: 2) {
+                Text(text).fixedSize()
+                if let pil { Image(systemName: pil).font(.caption.weight(.bold)).foregroundStyle(pilFarge) }
+            }
+        } icon: { Image(systemName: symbol).foregroundStyle(tint) }
             .labelStyle(TettLabel())
             .font(.subheadline.weight(.semibold))
             .padding(.horizontal, 10)
@@ -835,6 +865,28 @@ struct TaskRowView: View {
     let open: () -> Void
     @State private var huket = false
 
+    /// «(Tody)» blir et lite hus-ikon, så husarbeidet får plass på én linje (Tor 19.12.2026).
+    /// Én linje når den får plass, ellers litt mindre skrift, ellers brytes den – aldri «…».
+    private var tittelBlokk: some View {
+        let tt = Store.todyTittel(task.t)
+        return ViewThatFits(in: .horizontal) {
+            tittelLinje(tt.0, tody: tt.1, font: lead ? .headline : .subheadline).fixedSize()
+            tittelLinje(tt.0, tody: tt.1, font: lead ? .subheadline : .footnote).fixedSize()
+            tittelLinje(tt.0, tody: tt.1, font: lead ? .headline : .subheadline)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func tittelLinje(_ t: String, tody: Bool, font: Font) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text(t).font(font)
+            if tody {
+                Image(systemName: "house").font(.caption).foregroundStyle(.secondary)
+                    .accessibilityLabel("Husarbeid fra Tody")
+            }
+        }
+    }
+
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             // Sirkelen fylles, telefonen gir et lite «suksess»-dunk, og raden står litt før den forsvinner,
@@ -881,9 +933,7 @@ struct TaskRowView: View {
                 }
                 // Kompakt (forslag A, Tor 1.12.2026): litt mindre skrift. Titler kuttes aldri (Tor 12.12.2026): hele teksten brytes over flere linjer.
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(task.t)
-                        .font(lead ? .headline : .subheadline)
-                        .fixedSize(horizontal: false, vertical: true)
+                    tittelBlokk
                     // ✦ = Claude har gjort denne klar; den blir kort når du har tatt en av de andre (Tor 18.12.2026)
                     if store.kanKlar(task) {
                         Image(systemName: "sparkles").font(.caption).foregroundStyle(accent)
@@ -1347,40 +1397,12 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             List {
-                // Lista og toppen først, historikken for husarbeid lenger ned (design-review 1.12.2026)
-                ListSettingsSections()
+                // Lista først, så Historikk rett under (Tor 19.12.2026: de siste, og «Vis alle»)
+                ListSettingsSections(historikk: true)
                 EksperimentSections()
                 LaertSection()
                 Section {
                     Toggle("Synk med Påminnelser", isOn: $store.syncReminders)
-                }
-                Section {
-                    if store.chores.isEmpty {
-                        Text("Ingen trykk ennå.").foregroundStyle(.secondary)
-                    }
-                    ForEach(store.chores) { c in
-                        HStack(spacing: 12) {
-                            Image(systemName: Store.choreInfo[c.chore]?.symbol ?? Chains.step(c.chore)?.symbol ?? (c.kind == "bonus" ? "star.fill" : "checkmark"))
-                                .foregroundStyle(accent)
-                                .frame(width: 24)
-                            Text(Store.choreInfo[c.chore]?.name ?? c.label ?? Chains.step(c.chore)?.task ?? c.chore)
-                            Spacer()
-                            Text(Self.when(c.at)).font(.callout).foregroundStyle(.secondary)
-                        }
-                    }
-                    .onDelete { offsets in
-                        // Radene tas ut av lista MED EN GANG – før de ble fjernet først i en Task, og da krasjet lista
-                        // når Tor sveipet bort flere raskt etter hverandre (Tor 15.12.2026). Resten (database,
-                        // poeng, bonus, påminnelser) gjøres etterpå.
-                        let fjernet = offsets.compactMap { store.chores.indices.contains($0) ? store.chores[$0] : nil }
-                        let ids = Set(fjernet.map { $0.id })
-                        store.chores.removeAll { ids.contains($0.id) }
-                        Task { for e in fjernet { await store.removeChore(e.id, entry: e) } }
-                    }
-                } header: {
-                    Text("Historikk – oppvask \(store.choreCount("oppvask")), søppel \(store.choreCount("soppel")), klesvask \(store.choreCount("vask"))")
-                } footer: {
-                    Text("Sveip mot venstre for å fjerne et feiltrykk.")
                 }
                 Section {
                     ForEach(API.shared.accounts, id: \.self) { mail in
@@ -1468,12 +1490,10 @@ struct SettingsView: View {
 /// Innstillinger for hvordan lista settes opp. Lagres i Supabase, så nettsiden bruker de samme.
 struct ListSettingsSections: View {
     @EnvironmentObject var store: Store
+    var historikk = false
 
     private func bind<T>(_ kp: WritableKeyPath<ListSettings, T>) -> Binding<T> {
         Binding(get: { store.settings[keyPath: kp] }, set: { v in var s = store.settings; s[keyPath: kp] = v; store.saveSettings(s) })
-    }
-    private func stdBind(_ k: String) -> Binding<Int> {
-        Binding(get: { Prioritet(imp: store.settings.std(k)).rawValue }, set: { v in var s = store.settings; s.standard[k] = v; store.saveSettings(s) })
     }
     private func vektBind(_ k: String) -> Binding<Double> {
         Binding(get: { store.settings.w(k) }, set: { v in var s = store.settings; s.vekt[k] = v; store.saveSettings(s) })
@@ -1490,21 +1510,10 @@ struct ListSettingsSections: View {
             Toggle("Vis innbokser under gjøremålene", isOn: bind(\.innbokser))
             Stepper("Vis \(store.settings.antall) om gangen", value: bind(\.antall), in: 3...15)
         } header: {
+            // Ingen forklaringstekst og ingen «Standard prioritet» – poengene styrer det nå (Tor 19.12.2026)
             Text("Lista")
-        } footer: {
-            Text("Toppen: Poengtavla viser det store tallet med fremdrift og rekorder. Dagens strekning viser et tog som kjører mot dagsmålet. Første oppgave stor: den viktigste står øverst med hele teksten. Husarbeid av: gjøremål og husarbeid (Tody) vises i hver sin liste.")
         }
-        Section {
-            ForEach(ListSettings.kilder, id: \.key) { k in
-                Picker(k.name, selection: stdBind(k.key)) {
-                    ForEach(Prioritet.allCases) { Text($0.navn).tag($0.rawValue) }
-                }
-            }
-        } header: {
-            Text("Standard prioritet")
-        } footer: {
-            Text("Hvor nye oppgaver starter, etter hvor de kommer fra. Oppgaver du har hevet eller dempet selv, endres ikke.")
-        }
+        if historikk { HistorikkSeksjon() }
         Section {
             ForEach(ListSettings.deler, id: \.key) { d in
                 Picker(d.name, selection: vektBind(d.key)) {
@@ -1623,10 +1632,38 @@ struct ChainRow: View {
     }
 }
 
+/// Stegene i alle kjedene i en gruppe i ett rutenett, og «Hele kjeden gjort» / «Gjør alle» under.
+struct ChainGrid: View {
+    @EnvironmentObject var store: Store
+    let chains: [Chain]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 76), spacing: 8, alignment: .top)], alignment: .leading, spacing: 8) {
+                ForEach(chains, id: \.id) { c in
+                    let run = store.displayRun(c)
+                    ForEach(c.steps, id: \.id) { s in StepChip(step: s, kind: store.stepKind(s.id, run: run), fyll: true) }
+                }
+            }
+            ForEach(chains.filter { $0.bonus > 0 }, id: \.id) { c in
+                if store.bonusEarned(c, run: store.displayRun(c)) {
+                    Label(chains.count > 1 ? "\(c.steps.map(\.title).joined(separator: " og ")): +\(c.bonus) bonus" : "Hele kjeden gjort: +\(c.bonus) bonus",
+                          systemImage: "star.fill")
+                        .font(.caption.weight(.bold)).foregroundStyle(.green)
+                } else {
+                    Text(chains.count > 1 ? "Gjør \(c.steps.map(\.title).joined(separator: " og ")) for +\(c.bonus) bonus" : "Gjør alle \(c.steps.count) for +\(c.bonus) bonus")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+}
+
 struct StepChip: View {
     @EnvironmentObject var store: Store
     let step: ChainStep
     let kind: String?
+    /// Fyller hele ruta i rutenettet, så alle knappene er like brede (Tor 19.12.2026)
+    var fyll = false
 
     var body: some View {
         let mine = kind == "done" || kind == "clean"
@@ -1641,7 +1678,7 @@ struct StepChip: View {
                     .font(.caption2.weight(.bold).monospacedDigit())
                     .foregroundStyle(mine ? Color.green : Color.secondary)
             }
-            .frame(minWidth: 72, minHeight: 64)
+            .frame(minWidth: 72, maxWidth: fyll ? .infinity : nil, minHeight: 64)
             .padding(.horizontal, 4)
             .foregroundStyle(kind == nil ? accent : (mine ? Color.green : Color.secondary))
             .background(RoundedRectangle(cornerRadius: 12).fill(mine ? Color.green.opacity(0.15) : accent.opacity(0.08)))
@@ -1673,12 +1710,10 @@ struct ChainToolbarButton: View {
         .popover(isPresented: $open, arrowEdge: .top) {
             VStack(alignment: .leading, spacing: 8) {
                 Text(group.name).font(.headline)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    // Toppjustert: kjedene er ulikt høye (bonuslinja), og da hoppet den andre kjeden ned (Tor 15.12.2026)
-                    HStack(alignment: .top, spacing: 14) {
-                        ForEach(Chains.chains(in: group.id), id: \.id) { c in ChainRow(chain: c) }
-                    }
-                }
+                // Alle stegene i ett rutenett med lik avstand, og bonuslinjene under (Tor 19.12.2026). Før sto hver kjede
+                // i sin egen rad side om side i en sideveis rulling: det ble et hull mellom kjedene, og det siste
+                // steget ble kuttet i kanten av menyen. Får de ikke plass på én linje, brytes de til neste.
+                ChainGrid(chains: Chains.chains(in: group.id))
             }
             .padding(12)
             .frame(maxWidth: 360)
