@@ -902,7 +902,7 @@ function header(){
   }else{
     el.innerHTML='<div class="bigrow">'+big+'<div class="lab"><b>poeng i dag</b><span>'+esc(aktiv("dagsmal")?ms.verdi+" av "+ms.mal+" oppgaver":ms.tekst)+'</span></div>'+hjemmeRing()+'</div>'+sidenLinje()+
       '<div class="goal" aria-hidden="true"><i style="width:'+f*100+'%"></i></div>'+
-      '<div class="chips">'+(()=>{const a=andreTing(TODAY);return (aktiv("dagsmal")?'':'<span title="Gjøremål gjort i dag">✅ '+Math.max(0,ds.n-a.rader)+'<i class="lg"> gjort</i></span>')+(a.antall>0?'<span title="Andre ting gjort i dag: svar og arkivering i Brev, føringer i Regnskap, vedlegg i Fiken">📥 +'+a.antall+'<i class="lg"> andre</i></span>':'')})()+(aktiv("ajour")?(()=>{const tr=ajourTrend();return '<span title="Ajour med alt i tempoet ditt den siste uka'+(tr<0?' – du tar innpå':tr>0?' – flytter seg lenger fram':'')+'">🎯 '+esc(ajourTekst()).replace(/^Ajour /,'<i class="lg">Ajour </i>')+(tr?'<b class="apil'+(tr<0?' ned':'')+'" aria-hidden="true">'+(tr<0?'↓':'↑')+'</b>':'')+'</span>'})():'')+(SIDEN&&!SIDEN.ny&&SIDEN.dag===TODAY&&SIDEN.til>SIDEN.fra?'<span title="'+esc(sidenTekst(SIDEN))+'" class="siden">✨ Siden sist +'+(SIDEN.til-SIDEN.fra)+'</span>':'')+'</div>';
+      '<div class="chips">'+(()=>{const a=andreTing(TODAY);return (aktiv("dagsmal")?'':'<span title="Gjøremål gjort i dag">✅ '+Math.max(0,ds.n-a.rader)+'<i class="lg"> gjort</i></span>')+(a.antall>0?'<span title="Andre ting gjort i dag: svar og arkivering i Brev, føringer i Regnskap, vedlegg i Fiken"><b style="color:#34c759">✓</b> +'+a.antall+'<i class="lg"> andre</i></span>':'')})()+(aktiv("ajour")?(()=>{const tr=ajourTrend();return '<span title="Ajour med alt i tempoet ditt den siste uka'+(tr<0?' – du tar innpå':tr>0?' – flytter seg lenger fram':'')+'">🎯 '+esc(ajourTekst()).replace(/^Ajour /,'<i class="lg">Ajour </i>')+(tr!=null?'<b class="apil'+(tr<0?' ned':'')+'" aria-hidden="true">'+(tr<0?'↓':tr>0?'↑':'=')+'</b>':'')+'</span>'})():'')+(SIDEN&&!SIDEN.ny&&SIDEN.dag===TODAY&&SIDEN.til>SIDEN.fra?'<span title="'+esc(sidenTekst(SIDEN))+'" class="siden">✨ Siden sist +'+(SIDEN.til-SIDEN.fra)+'</span>':'')+'</div>';
     requestAnimationFrame(()=>{const c=el.querySelector(".chips");if(c&&c.scrollWidth>c.clientWidth+1)c.classList.add("kort")});
   }
   if(opp)setTimeout(()=>{el.querySelectorAll(".goal i,.track .r2").forEach(x=>{x.style.transition="width 1.1s ease";x.style.width=fv*100+"%"});const t=el.querySelector(".tog");if(t){t.style.transition="left 1.1s ease";t.style.left=fv*100+"%"}},80);
@@ -1000,9 +1000,9 @@ function ajourFra(a,ekstra,netto){const ig=Math.max(0,a-ekstra);if(ig===0)return
 function ajourDato(){return ajourFra(apneGjoremal(),0,nettoPerDag())}
 function kortDato(d){const x=parse(d);return x.getDate()+". "+["jan","feb","mar","apr","mai","jun","jul","aug","sep","okt","nov","des"][x.getMonth()]}
 /* Pila ved Ajour (Tor 19.12.2026): dagens dato mot den for tre dager siden. -1 = nærmere (grønn ned), 1 = lenger fram (grå opp) */
-function ajourTrend(){if(!apneGjoremal())return 0;const na=ajourDato();if(!na)return 0;let h={};try{h=JSON.parse(localStorage.getItem("ajourHist")||"{}")}catch(e){}
+function ajourTrend(){if(!apneGjoremal())return null;const na=ajourDato();if(!na)return null;let h={};try{h=JSON.parse(localStorage.getItem("ajourHist")||"{}")}catch(e){}
   if(h[TODAY]!==na){h[TODAY]=na;const g=add(TODAY,-10);Object.keys(h).forEach(k=>{if(k<g)delete h[k]});try{localStorage.setItem("ajourHist",JSON.stringify(h))}catch(e){}}
-  const f=[3,2,1].map(k=>h[add(TODAY,-k)]).find(Boolean);if(!f)return 0;const d=diff(na,f);return d>=1?1:d<=-1?-1:0}
+  const f=[3,2,1].map(k=>h[add(TODAY,-k)]).find(Boolean);if(!f)return null;const d=diff(na,f);return d>=1?1:d<=-1?-1:0}
 function ajourTekst(){if(apneGjoremal()===0)return "Ajour!";const d=ajourDato();if(!d)return "Ajour N/A";return "Ajour "+kortDato(d)}
 /* Hvor mange flere i dag for å bli ajour minst én dag tidligere (Tor 6.12.2026) */
 function ajourTidligere(){const a=apneGjoremal(),n=nettoPerDag(),na=ajourFra(a,0,n);if(!a||!na||na<=TODAY)return null;for(let k=1;k<=a;k++){const d=ajourFra(a,k,n);if(d&&d<na)return{antall:k,dato:d}}return null}

@@ -417,6 +417,17 @@ struct MainView: View {
 
     @ToolbarContentBuilder
     private var mainToolbar: some ToolbarContent {
+        // Lukk tastaturet: knapp rett over tastaturet, siden søylen ikke kan nås mens det er oppe (Tor 19.12.2026).
+        // Lukker også feltet hvis det er tomt.
+        ToolbarItemGroup(placement: .keyboard) {
+            Spacer()
+            Button {
+                lukkTastatur()
+                withAnimation(.spring(duration: 0.35)) { store.siSkriv = nil }
+            } label: {
+                Label("Lukk tastaturet", systemImage: "keyboard.chevron.compact.down")
+            }
+        }
         // Innstillinger (tannhjul) i sin egen kapsel øverst, husarbeidsknappene samlet i én under (Tor 19.12.2026).
         // Grønne ikoner beholdes: de hører til appen, svart er systemknapper som Tilbake.
         ToolbarItem(placement: .topBarTrailing) {
@@ -481,7 +492,10 @@ struct MainView: View {
             }
             if left > 0 {
                 Button {
-                    withAnimation { extra.wrappedValue = shown + 5 }
+                    // Uten animasjon: med den sprang lista oppover, så Tor måtte rulle opp igjen for å lese (19.12.2026).
+                    // De nye radene kommer rett under, og du blir stående der du er.
+                    var t = Transaction(); t.disablesAnimations = true
+                    withTransaction(t) { extra.wrappedValue = shown + 5 }
                 } label: {
                     Label("Vis \(min(5, left)) til", systemImage: "chevron.down")
                 }
@@ -769,14 +783,14 @@ struct HeroView: View {
                 .accessibilityLabel("\(max(0, st.n - andre.rader)) gjøremål gjort")
         }
         if andre.antall > 0 {
-            Chip(symbol: "tray.full.fill", tint: .indigo, text: kort < 2 ? "+\(andre.antall) andre" : "+\(andre.antall)")
+            Chip(symbol: "checkmark.circle.fill", tint: .green, text: kort < 2 ? "+\(andre.antall) andre" : "+\(andre.antall)")
                 .accessibilityLabel("\(andre.antall) andre ting gjort")
         }
         if store.aktiv(.ajour) {
             let trend = store.ajourTrend()
             Chip(symbol: "target", tint: .teal, text: kort < 2 ? store.ajourTekst() : store.ajourTekst().replacingOccurrences(of: "Ajour ", with: ""),
-                 pil: trend == 0 ? nil : (trend < 0 ? "arrow.down" : "arrow.up"), pilFarge: trend < 0 ? accent : .secondary)
-                .accessibilityLabel(store.ajourTekst() + (trend < 0 ? ", du tar innpå" : trend > 0 ? ", flytter seg lenger fram" : ""))
+                 pil: trend.map { $0 < 0 ? "arrow.down" : ($0 > 0 ? "arrow.up" : "equal") }, pilFarge: (trend ?? 0) < 0 ? accent : .secondary)
+                .accessibilityLabel(store.ajourTekst() + (trend.map { $0 < 0 ? ", du tar innpå" : ($0 > 0 ? ", flytter seg lenger fram" : ", uendret") } ?? ""))
         }
         // Er det trangt, forsvinner «Siden sist» heller enn å bli et kryptisk «+80» (Tor 19.12.2026)
         if kort == 0, let s = store.sidenSist, !s.ny, s.dag == store.today, s.pluss > 0 {

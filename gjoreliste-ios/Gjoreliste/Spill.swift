@@ -265,11 +265,12 @@ extension Store {
     }
     /// Pila ved Ajour (Tor 19.12.2026): dagens ajour-dato mot den for tre dager siden (eller den eldste av de siste
     /// tre dagene), så pila ikke hopper for hver oppgave som kommer inn. -1 = datoen kommer nærmere (du tar innpå),
-    /// 1 = den flytter seg lenger fram, 0 = under én dags endring. Datoene lagres per dag på enheten.
-    func ajourTrend() -> Int {
-        guard apneGjoremal > 0, let na = ajourDato() else { return 0 }
+    /// 1 = den flytter seg lenger fram, 0 = uendret (vises som likhetstegn, Tor 19.12.2026), nil = ingen historikk ennå.
+    /// Datoene lagres per dag på enheten.
+    func ajourTrend() -> Int? {
+        guard apneGjoremal > 0, let na = ajourDato() else { return nil }
         let hist = (UserDefaults.standard.dictionary(forKey: Self.ajourNokkel) as? [String: String]) ?? [:]
-        guard let før = [3, 2, 1].lazy.compactMap({ hist[Day.add(self.today, -$0)] }).first else { return 0 }
+        guard let før = [3, 2, 1].lazy.compactMap({ hist[Day.add(self.today, -$0)] }).first else { return nil }
         let d = Day.diff(na, før)
         return d >= 1 ? 1 : (d <= -1 ? -1 : 0)
     }

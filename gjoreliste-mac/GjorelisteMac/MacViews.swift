@@ -747,22 +747,22 @@ struct MacHero: View {
         return HStack(spacing: 6) {
             // Dager på rad er tatt ut; «andre ting» fra de andre appene står ved siden av gjøremålene (Tor 16.12.2026)
             if !store.aktiv(.dagsmal) { chip("checkmark.circle.fill", accent, "\(max(0, st.n - andre.rader)) gjort").help("Gjøremål gjort i dag") }
-            if andre.antall > 0 { chip("tray.full.fill", .indigo, "+\(andre.antall) andre").help("Andre ting gjort i dag: svar og arkivering i Brev, føringer i Regnskap, vedlegg i Fiken") }
+            if andre.antall > 0 { chip("checkmark.circle.fill", .green, "+\(andre.antall) andre").help("Andre ting gjort i dag: svar og arkivering i Brev, føringer i Regnskap, vedlegg i Fiken") }
             if store.aktiv(.ajour) {
                 // Pil: ned = du tar innpå, opp = datoen flytter seg fram (Tor 19.12.2026)
                 let trend = store.ajourTrend()
                 HStack(spacing: 4) {
                     Image(systemName: "target").foregroundStyle(.teal)
                     Text(store.ajourTekst()).fixedSize()
-                    if trend != 0 {
-                        Image(systemName: trend < 0 ? "arrow.down" : "arrow.up").font(.caption.weight(.bold))
+                    if let trend {
+                        Image(systemName: trend < 0 ? "arrow.down" : (trend > 0 ? "arrow.up" : "equal")).font(.caption.weight(.bold))
                             .foregroundStyle(trend < 0 ? accent : .secondary)
                     }
                 }
                 .font(.callout.weight(.semibold))
                 .padding(.horizontal, 9).padding(.vertical, 4)
                 .background(Color(nsColor: .controlBackgroundColor), in: .capsule)
-                .help("Ajour med alt i tempoet ditt den siste uka" + (trend < 0 ? " – du tar innpå" : trend > 0 ? " – flytter seg lenger fram" : ""))
+                .help("Ajour med alt i tempoet ditt den siste uka" + ((trend ?? 0) < 0 ? " – du tar innpå" : (trend ?? 0) > 0 ? " – flytter seg lenger fram" : ""))
             }
             if let s = store.sidenSist, !s.ny, s.dag == store.today, s.pluss > 0 {
                 chip("sparkles", .green, "Siden sist +\(s.pluss)").help(s.tekst)

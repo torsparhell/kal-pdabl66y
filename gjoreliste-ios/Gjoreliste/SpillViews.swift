@@ -1009,6 +1009,10 @@ struct SiInput: View {
                     }
                     // Når Tor begynner å skrive, rulles oppgaven helt opp, så feltet ikke havner bak tastaturet
                     .onChange(of: fokus) { _, f in
+                        // Mister feltet fokus (rulling, Lukk tastaturet, trykk et annet sted) og er det tomt, lukkes det (Tor 19.12.2026)
+                        if !f, tekst.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, store.siSkriv == task.id {
+                            withAnimation(.spring(duration: 0.35)) { store.siSkriv = nil }
+                        }
                         guard f, let rullTil else { return }
                         let id = task.id
                         Task { try? await Task.sleep(for: .seconds(0.35)); rullTil(id) }
