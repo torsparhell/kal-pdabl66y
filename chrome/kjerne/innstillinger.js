@@ -31,7 +31,7 @@ const TV = (() => {
     'tv.yt.popout': true,             // popout-knapp (bilde-i-bilde) i spilleren
     'tv.scrubbing.paa': true,
     'tv.reddit.sett': true,           // innlegg du har sett, blir borte (og skjules med Reddits Hide)
-    'tv.reddit.settSek': '5',         // sekunder på skjermen før et innlegg regnes som sett
+    'tv.reddit.settSek': '2',         // sekunder på skjermen før et innlegg regnes som sett
     'tv.reddit.duplikater': true,     // ta bort reposts av det du har sett (samme bilde eller lenke)
     'tv.reddit.bland': true,          // bland Top (i dag) og Best inn i Hot på forsiden
     'tv.reddit.utenFlair': true,      // uten flair i lister

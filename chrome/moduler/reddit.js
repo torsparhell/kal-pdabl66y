@@ -30,10 +30,11 @@
       chrome.runtime.sendMessage(m, (s) => { if (chrome.runtime.lastError) return feilet(); ok(s || {}); });
     } catch (e) { feilet(); }
   });
+  let koSendt = Promise.resolve();
   function sendKo() {
     let ko = [];
     try { ko = JSON.parse(localStorage.getItem(KO) || '[]'); localStorage.removeItem(KO); } catch (e) { /* */ }
-    if (ko.length) { send({ tv: 'redditSett', innlegg: ko }); hide(ko.map((p) => p.id)); }
+    if (ko.length) { koSendt = send({ tv: 'redditSett', innlegg: ko }); hide(ko.map((p) => p.id)); }
     return ko.length;
   }
 
@@ -260,6 +261,7 @@
     nye.forEach((el) => behandlet.add(el));
     const innlegg = nye.map(info).filter(Boolean);
     if (valg['tv.reddit.sett'] && ER_LISTE && innlegg.length) {
+      await koSendt; // det som ble sett i en fane uten kontakt, skal være med før vi sjekker
       const { skjul = [] } = await send({ tv: 'redditSjekk', innlegg });
       const grunn = new Map(skjul.filter((s) => s.grunn === 'sett' || valg['tv.reddit.duplikater']).map((s) => [s.id, s]));
       const duplikater = [];

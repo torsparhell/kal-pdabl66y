@@ -195,8 +195,11 @@ export async function redditSjekk(innlegg) {
 export async function redditSett(innlegg) {
   const db = await last();
   const rader = [];
-  for (const p of (innlegg || []).slice(0, 200)) {
-    if (!p.id || ider.has(p.id)) continue;
+  // Id-ene inn i minnet med en gang, før fingeravtrykkene hentes (det tar tid), så en sjekk som kommer samtidig
+  // ser dem (Tor 19.12.2026: samme innlegg kom igjen fem ganger).
+  const nye = (innlegg || []).slice(0, 200).filter((p) => p.id && !ider.has(p.id));
+  nye.forEach((p) => ider.add(p.id));
+  for (const p of nye) {
     const a = await avtrykk(p.miniatyr);
     const rad = { id: p.id, u: normUrl(p.url) || undefined, t: Date.now(),
       hi: a ? a[0] : UTEN_AVTRYKK, lo: a ? a[1] : 0 };
