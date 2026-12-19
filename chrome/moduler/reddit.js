@@ -11,7 +11,7 @@
   if (!(document.documentElement instanceof HTMLHtmlElement) || !globalThis.TV) return;
   if (TV.nettsted(location.hostname) !== 'reddit.com') return;
 
-  const NOKLER = ['tv.reddit.sett', 'tv.reddit.settSek', 'tv.reddit.duplikater', 'tv.reddit.bland',
+  const NOKLER = ['tv.reddit.morkeBilder', 'tv.mork.modus', 'tv.mork.sider', 'tv.reddit.sett', 'tv.reddit.settSek', 'tv.reddit.duplikater', 'tv.reddit.bland',
     'tv.reddit.utenFlair', 'tv.reddit.utenSidefelt'];
   const valg = {};
   const send = (m) => new Promise((ok) => {
@@ -32,6 +32,7 @@
     .thing .infobox, .thing table.infobox, .thing .sidebar, .thing .navbox, .thing .ambox, .thing .metadata,
     .thing .mw-editsection { display: none !important; } /* Wikipedias sidebokser i utvidede innlegg (Tor 19.12.2026) */
     html.tv-rd-venter #siteTable > .thing.link:not([data-tv-ok]) { visibility: hidden !important; }
+    .thing img.tv-rd-snudd { filter: invert(.92) hue-rotate(180deg) !important; }
     #tv-rd-nedtelling { display: inline-block; vertical-align: middle; width: 44px; height: 3px; margin: 0 6px;
       border-radius: 2px; background: rgba(37, 99, 235, .18); overflow: hidden; opacity: 0; transition: opacity .3s; }
     #tv-rd-nedtelling.paa { opacity: 1; }
@@ -234,13 +235,48 @@
     } finally { blander = false; }
   }
 
+  // ---------- mørke bilder av tekst (Tor 19.12.2026: «dark mode på bilder takk») ----------
+  // Store bilder i utvidede innlegg (RES og Reddits egne) som nesten bare er hvitt og grått, snus. Bare når siden
+  // er mørk: samme valg som mørk modus (følger systemet, eller låst for reddit.com). Klikk på et snudd bilde
+  // viser det som det var.
+  function morkSide() {
+    const sted = (valg['tv.mork.sider'] || {})['reddit.com'];
+    if (sted === 'aldri' || valg['tv.mork.modus'] === 'aldri') return false;
+    if (sted === 'alltid' || valg['tv.mork.modus'] === 'alltid') return true;
+    return matchMedia('(prefers-color-scheme: dark)').matches;
+  }
+  const sjekketBilde = new WeakSet();
+  async function bilde(img) {
+    if (sjekketBilde.has(img)) return;
+    if (!img.complete || img.naturalWidth < 200 || img.width < 150) return; // load-hendelsen prøver igjen
+    sjekketBilde.add(img);
+    const { hvit = 0 } = await send({ tv: 'redditLyshet', url: img.currentSrc || img.src });
+    if (hvit < 0.55) return;
+    img.classList.add('tv-rd-snudd');
+    img.addEventListener('click', (e) => {
+      if (!img.classList.contains('tv-rd-snudd') && !img.dataset.tvVist) return;
+      img.dataset.tvVist = '1';
+      if (img.classList.toggle('tv-rd-snudd') === false) { e.preventDefault(); e.stopPropagation(); }
+    }, true);
+  }
+  function bilder() {
+    if (!valg['tv.reddit.morkeBilder'] || !morkSide()) return;
+    document.querySelectorAll('.thing img:not(.thumbnail img):not([data-tv-sett])').forEach((img) => {
+      if (img.closest('a.thumbnail')) return;
+      img.setAttribute('data-tv-sett', '');
+      if (img.complete) bilde(img);
+      img.addEventListener('load', () => bilde(img));
+    });
+  }
+
   // ---------- oppstart ----------
   function start() {
     stil();
     klasser();
     if (!gammelt()) { document.documentElement.classList.remove('tv-rd-venter'); return; } // nytt Reddit-utseende: bare utseende-CSS-en (som ikke treffer noe der)
     behandle();
-    new MutationObserver(planlegg).observe(document.body, { childList: true, subtree: true });
+    new MutationObserver(() => { planlegg(); bilder(); }).observe(document.body, { childList: true, subtree: true });
+    bilder();
   }
   // Utseendet settes med en gang (før siden tegnes), fra hurtiglageret.
   stil();

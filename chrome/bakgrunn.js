@@ -7,7 +7,7 @@ import './kjerne/feillogg.js';
 import './kjerne/innstillinger.js';
 import './vendor/autoconsent/bakgrunn-deler.js';
 import './tekstretter/background.js';
-import { redditSjekk, redditSett, redditAntall } from './moduler/reddit-sett.js';
+import { redditSjekk, redditSett, redditAntall, redditLyshet } from './moduler/reddit-sett.js';
 const { TV, TV_AC } = globalThis;
 
 const MAKS_BYTES = 6 * 1024 * 1024;
@@ -259,6 +259,7 @@ chrome.runtime.onMessage.addListener((melding, avsender, svar) => {
     redditSjekk: () => redditSjekk(melding.innlegg),
     redditSett: () => redditSett(melding.innlegg),
     redditAntall: () => redditAntall(),
+    redditLyshet: () => redditLyshet(melding.url),
     feil: async () => { await globalThis.TV_LOGG_FEIL(melding.feil || {}, avsender.url || avsender.tab.url); return { ok: true }; },
   };
   if (!jobber[melding.tv]) return false;

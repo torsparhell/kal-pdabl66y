@@ -148,4 +148,33 @@ export async function redditAntall() {
   return { totalt: ider.size };
 }
 
+// Er bildet et lyst «dokument» (skjermbilde av tekst, tweet, notat)? Andelen nesten hvite, grå piksler.
+// Bilder med farger (foto) får > 0,6 bare når de er nesten helt hvite.
+const lyshetFor = new Map();
+export async function redditLyshet(url) {
+  if (!/^https:/.test(String(url || ''))) return { hvit: 0 };
+  if (lyshetFor.has(url)) return { hvit: lyshetFor.get(url) };
+  let hvit = 0;
+  try {
+    const r = await fetch(url, { credentials: 'omit', cache: 'force-cache' });
+    if (r.ok) {
+      const bilde = await createImageBitmap(await r.blob());
+      const c = new OffscreenCanvas(32, 32);
+      const g = c.getContext('2d');
+      g.drawImage(bilde, 0, 0, 32, 32);
+      bilde.close && bilde.close();
+      const p = g.getImageData(0, 0, 32, 32).data;
+      let n = 0;
+      for (let i = 0; i < p.length; i += 4) {
+        const mx = Math.max(p[i], p[i + 1], p[i + 2]), mn = Math.min(p[i], p[i + 1], p[i + 2]);
+        if (mn > 215 && mx - mn < 25) n++;
+      }
+      hvit = n / 1024;
+    }
+  } catch (e) { /* */ }
+  if (lyshetFor.size > 2000) lyshetFor.clear();
+  lyshetFor.set(url, hvit);
+  return { hvit };
+}
+
 export const _test = { bits, normUrl, likSett, leggIMinnet };

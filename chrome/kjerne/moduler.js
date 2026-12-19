@@ -83,6 +83,8 @@ const TV_KATEGORIER = [
         hjelp: 'Samme bilde eller lenke som noe du har sett, også med nytt navn eller i en annen subreddit. Sammenlignes i nettleseren, uten KI.' },
       { nokkel: 'tv.reddit.bland', type: 'bryter', navn: 'Bland Top og Best inn i forsiden',
         hjelp: 'Det beste fra i dag som du ikke har sett, mellom Hot-innleggene.' },
+      { nokkel: 'tv.reddit.morkeBilder', type: 'bryter', navn: 'Mørke bilder av tekst',
+        hjelp: 'Hvite skjermbilder og tweets snus mørke når siden er mørk. Foto får være. Klikk på bildet viser det som det var.' },
       { nokkel: 'tv.reddit.utenFlair', type: 'bryter', navn: 'Skjul flair i lister' },
       { nokkel: 'tv.reddit.utenSidefelt', type: 'bryter', navn: 'Skjul sidefeltet til høyre',
         hjelp: 'Søk, «Submit a new link», regler og reklame. Innleggene får bredden.' },
