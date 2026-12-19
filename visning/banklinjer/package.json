@@ -1,0 +1,10 @@
+{
+  "name": "regnskap-banklinjer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Døgnjobb på PC-en Visning: henter banklinjer fra Fiken og lagrer dem i Supabase (Tor 19.12.2026)",
+  "dependencies": {
+    "playwright-core": "^1.49.0"
+  }
+}

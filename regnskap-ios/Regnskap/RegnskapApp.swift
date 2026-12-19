@@ -15,6 +15,9 @@ struct RegnskapApp: App {
     init() {
         Krasjrapport.start(app: "regnskap")
         GoogleDisk.start()
+        #if os(iOS)
+        BanklinjeHenter.planlegg()
+        #endif
     }
 
     var body: some Scene {
@@ -24,6 +27,8 @@ struct RegnskapApp: App {
             .commands { MacKommandoer(store: store, superforing: superforing) }
         #else
         vindu
+            // Banklinjene hentes i bakgrunnen omtrent én gang i døgnet (Tor 19.12.2026, BanklinjeHenter.swift)
+            .backgroundTask(.appRefresh(BanklinjeHenter.oppgave)) { await BanklinjeHenter.bakgrunn() }
         #endif
     }
 
@@ -79,10 +84,17 @@ struct RegnskapApp: App {
                 // alt hentet på nytt, og siden hoppet. Nå hentes det bare når dataene er over 10 min gamle
                 // (dra ned for å oppdatere med en gang).
                 if ny == .active { Task { await Sendingsvakt.delt.sjekk(); await KvitteringSaker.delt.last() } }
+                // Banklinjer: logget henting når Tor åpner appen selv (kilde app-forgrunn), Tor 19.12.2026
+                if ny == .active { Task { await BanklinjeHenter.forgrunn() } }
+                #if os(iOS)
+                if ny == .background { BanklinjeHenter.planlegg() }
+                #endif
                 if ny == .active, (store.sistHentet.map { Date().timeIntervalSince($0) > 600 } ?? true) {
                     Task { await store.last() }
                 }
             }
+            // Kald oppstart: fasen kan stå som aktiv fra start uten at onChange slår til
+            .task { await BanklinjeHenter.forgrunn() }
         }
     }
 }
