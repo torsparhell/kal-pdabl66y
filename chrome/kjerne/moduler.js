@@ -85,6 +85,8 @@ const TV_KATEGORIER = [
         hjelp: 'Det beste fra i dag som du ikke har sett, mellom Hot-innleggene.' },
       { nokkel: 'tv.reddit.morkeBilder', type: 'bryter', navn: 'Mørkere bilder',
         hjelp: 'Når siden er mørk: hvite skjermbilder og tweets snus mørke, lyse foto dempes. Klikk på bildet viser det som det var.' },
+      { nokkel: 'tv.reddit.kolonner', type: 'valg', navn: 'Innlegg i',
+        alternativer: [['1', '1 kolonne'], ['2', '2 kolonner']] },
       { nokkel: 'tv.reddit.sammendrag', type: 'bryter', navn: 'Oppsummer artikler',
         hjelp: 'Lenker til nyhetssaker og artikler får beskrivelse og hovedpunkter under innlegget. Lages på maskinen av Chromes innebygde KI, uten kostnad.' },
       { nokkel: 'tv.reddit.videoAuto', type: 'bryter', navn: 'Vis video og tekst med en gang',

@@ -11,7 +11,7 @@
   if (!(document.documentElement instanceof HTMLHtmlElement) || !globalThis.TV) return;
   if (TV.nettsted(location.hostname) !== 'reddit.com') return;
 
-  const NOKLER = ['tv.reddit.morkeBilder', 'tv.reddit.videoAuto', 'tv.reddit.sammendrag', 'tv.mork.modus', 'tv.mork.sider', 'tv.reddit.sett', 'tv.reddit.settSek', 'tv.reddit.duplikater', 'tv.reddit.bland',
+  const NOKLER = ['tv.reddit.morkeBilder', 'tv.reddit.videoAuto', 'tv.reddit.kolonner', 'tv.reddit.sammendrag', 'tv.mork.modus', 'tv.mork.sider', 'tv.reddit.sett', 'tv.reddit.settSek', 'tv.reddit.duplikater', 'tv.reddit.bland',
     'tv.reddit.utenFlair', 'tv.reddit.utenSidefelt'];
   const valg = {};
   const send = (m) => new Promise((ok) => {
@@ -41,6 +41,15 @@
     .thing.link .expando .usertext-body.tv-rd-kort { max-height: 35vh; overflow: hidden; position: relative;
       -webkit-mask-image: linear-gradient(to bottom, #000 75%, transparent); mask-image: linear-gradient(to bottom, #000 75%, transparent); }
     .tv-rd-visalt { all: unset; cursor: pointer; color: #2563eb; font-size: 13px; margin: 4px 0 8px; display: inline-block; }
+    /* To kolonner (skisse B, Tor 19.12.2026). Innleggene går i rader, venstre så høyre. */
+    html.tv-rd-to #siteTable { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 18px; align-items: start; }
+    html.tv-rd-to #siteTable > :not(.thing) { grid-column: 1 / -1; }
+    html.tv-rd-to #siteTable > .clearleft { display: none; }
+    html.tv-rd-to #siteTable > .thing { min-width: 0; margin-bottom: 10px; }
+    html.tv-rd-to #siteTable > .thing .entry { overflow: hidden; }
+    #tv-rd-kol { display: inline-flex; vertical-align: middle; margin: 0 6px; border: 1px solid rgba(156, 163, 175, .4); border-radius: 5px; overflow: hidden; }
+    #tv-rd-kol button { all: unset; cursor: pointer; padding: 1px 7px; font-size: 11px; color: #9ca3af; }
+    #tv-rd-kol button[aria-pressed="true"] { background: #2563eb; color: #fff; }
     .tv-rd-sammendrag { margin: 6px 0 8px; padding: 8px 12px; max-width: 60em; border-left: 3px solid #2563eb;
       background: rgba(127, 127, 127, .08); border-radius: 0 6px 6px 0; font-size: 13px; line-height: 1.45; }
     .tv-rd-sammendrag p { margin: 0; color: #9ca3af; }
@@ -70,9 +79,12 @@
   // Siste kjente valg ligger i sidens localStorage, så utseendet kan settes før chrome.storage har svart
   // (Tor 19.12.2026: sidefeltet ble først borte etter noen sekunder).
   const LAGER = 'tv-reddit-valg';
-  try { Object.assign(valg, JSON.parse(localStorage.getItem(LAGER) || 'null') ||
-    Object.fromEntries(NOKLER.map((n) => [n, TV.STANDARD[n]]))); } catch (e) { /* */ }
+  Object.assign(valg, Object.fromEntries(NOKLER.map((n) => [n, TV.STANDARD[n]])));
+  try { Object.assign(valg, JSON.parse(localStorage.getItem(LAGER) || 'null') || {}); } catch (e) { /* */ }
   function klasser() {
+    document.documentElement.classList.toggle('tv-rd-to', String(valg['tv.reddit.kolonner']) === '2' && ER_LISTE);
+    const kol = document.getElementById('tv-rd-kol');
+    if (kol) kol.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === String(valg['tv.reddit.kolonner']) ? 'true' : 'false'));
     try { localStorage.setItem(LAGER, JSON.stringify(valg)); } catch (e) { /* */ }
     document.documentElement.classList.toggle('tv-rd-uten-flair', !!valg['tv.reddit.utenFlair']);
     document.documentElement.classList.toggle('tv-rd-uten-side', !!valg['tv.reddit.utenSidefelt']);
@@ -147,6 +159,24 @@
     s.appendChild(document.createElement('i'));
     plass.insertBefore(s, plass.firstChild);
     return s;
+  }
+  // Valget 1 eller 2 kolonner, oppe til høyre ved brukernavnet. Samme nøkkel som på innstillingssiden.
+  function kolonneValg() {
+    if (!ER_LISTE || document.getElementById('tv-rd-kol')) return;
+    const plass = document.querySelector('#header-bottom-right');
+    if (!plass) return;
+    const g = document.createElement('span');
+    g.id = 'tv-rd-kol';
+    g.setAttribute('role', 'group');
+    g.setAttribute('aria-label', 'Kolonner');
+    for (const [v, t] of [['1', '1 kolonne'], ['2', '2 kolonner']]) {
+      const b = document.createElement('button');
+      b.dataset.v = v; b.textContent = t;
+      b.addEventListener('click', () => { valg['tv.reddit.kolonner'] = v; klasser(); TV.sett('tv.reddit.kolonner', v); });
+      g.appendChild(b);
+    }
+    plass.insertBefore(g, plass.firstChild);
+    klasser();
   }
   function visNedtelling(igjen, grense) {
     const s = stolpe();
@@ -441,7 +471,8 @@
   function start() {
     stil();
     klasser();
-    if (!gammelt()) { document.documentElement.classList.remove('tv-rd-venter'); return; } // nytt Reddit-utseende: bare utseende-CSS-en (som ikke treffer noe der)
+    if (!gammelt()) { document.documentElement.classList.remove('tv-rd-venter', 'tv-rd-to'); return; }
+    kolonneValg(); // nytt Reddit-utseende: bare utseende-CSS-en (som ikke treffer noe der)
     behandle();
     let raf = 0;
     new MutationObserver(() => { planlegg(); if (!raf) raf = requestAnimationFrame(() => { raf = 0; bilder(); videoer(); artikler(); kortTekst(); }); }).observe(document.body, { childList: true, subtree: true });
