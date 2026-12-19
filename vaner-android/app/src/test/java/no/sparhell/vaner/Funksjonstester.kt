@@ -1596,6 +1596,11 @@ class Funksjonstester {
         assertTrue(finnes("Andre mål")); assertTrue(finnes("Skrive"))
         trykkBeskrivelse("Annet mål Skrive")
         assertTrue(data().maalGjort(data().maal[3], i))
+        // «Andre mål» kan foldes sammen og ut igjen.
+        trykkBeskrivelse("Andre mål, utfoldet")
+        assertFalse(finnes("Skrive"))
+        trykkBeskrivelse("Andre mål, sammenfoldet")
+        assertTrue(finnes("Skrive"))
         // Statistikk viser målene.
         trykk("Statistikk")
         assertTrue(finnes("Gjort 1 dag")); assertTrue(finnes("Valgt 1 dag", substring = true))

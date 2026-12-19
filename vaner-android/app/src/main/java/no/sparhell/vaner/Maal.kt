@@ -16,8 +16,11 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -181,9 +184,18 @@ fun AndreMaal(d: Data, dato: LocalDate) {
     val andre = d.andreMaal(dato)
     if (andre.isEmpty()) return
     val fremtid = dato.isAfter(LocalDate.now())
+    var utfoldet by rememberSaveable { mutableStateOf(true) }
     Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Andre mål", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp))
-        andre.forEach { m ->
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .clickable(onClickLabel = if (utfoldet) "Fold ut andre mål" else "Fold sammen andre mål") { utfoldet = !utfoldet }
+                .semantics { contentDescription = "Andre mål, " + if (utfoldet) "utfoldet" else "sammenfoldet" },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Andre mål", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp).weight(1f))
+            Icon(if (utfoldet) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, null, tint = MaterialTheme.colorScheme.primary)
+        }
+        if (utfoldet) andre.forEach { m ->
             val gjort = d.maalGjort(m, dato)
             Surface(
                 shape = RoundedCornerShape(16.dp), color = if (gjort) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
