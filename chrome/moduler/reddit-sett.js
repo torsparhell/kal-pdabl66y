@@ -153,8 +153,8 @@ export async function redditAntall() {
 const lyshetFor = new Map();
 export async function redditLyshet(url) {
   if (!/^https:/.test(String(url || ''))) return { hvit: 0 };
-  if (lyshetFor.has(url)) return { hvit: lyshetFor.get(url) };
-  let hvit = 0;
+  if (lyshetFor.has(url)) return lyshetFor.get(url);
+  let hvit = 0, farge = 0, lys = 0;
   try {
     const r = await fetch(url, { credentials: 'omit', cache: 'force-cache' });
     if (r.ok) {
@@ -168,13 +168,16 @@ export async function redditLyshet(url) {
       for (let i = 0; i < p.length; i += 4) {
         const mx = Math.max(p[i], p[i + 1], p[i + 2]), mn = Math.min(p[i], p[i + 1], p[i + 2]);
         if (mn > 215 && mx - mn < 25) n++;
+        if (mx - mn > 40) farge++;
+        lys += p[i] * 0.299 + p[i + 1] * 0.587 + p[i + 2] * 0.114;
       }
-      hvit = n / 1024;
+      hvit = n / 1024; farge /= 1024; lys /= 1024;
     }
   } catch (e) { /* */ }
   if (lyshetFor.size > 2000) lyshetFor.clear();
-  lyshetFor.set(url, hvit);
-  return { hvit };
+  const svar = { hvit, farge, lys };
+  lyshetFor.set(url, svar);
+  return svar;
 }
 
 export const _test = { bits, normUrl, likSett, leggIMinnet };

@@ -45,6 +45,7 @@
       background: linear-gradient(to right, #2563eb var(--fyll, 0%), rgba(156, 163, 175, .35) var(--fyll, 0%)); }
     .tv-rd-volum input::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; margin-top: -4.5px; border-radius: 50%; background: #2563eb; }
     .thing img.tv-rd-snudd { filter: invert(.92) hue-rotate(180deg) !important; }
+    .thing img.tv-rd-dimmet { filter: brightness(.72) contrast(1.05) !important; }
     #tv-rd-nedtelling { display: inline-block; vertical-align: middle; width: 44px; height: 3px; margin: 0 6px;
       border-radius: 2px; background: rgba(37, 99, 235, .18); overflow: hidden; opacity: 0; transition: opacity .3s; }
     #tv-rd-nedtelling.paa { opacity: 1; }
@@ -262,13 +263,16 @@
     if (sjekketBilde.has(img)) return;
     if (!img.complete || img.naturalWidth < 200 || img.width < 150) return; // load-hendelsen prøver igjen
     sjekketBilde.add(img);
-    const { hvit = 0 } = await send({ tv: 'redditLyshet', url: img.currentSrc || img.src });
-    if (hvit < 0.55) return;
-    img.classList.add('tv-rd-snudd');
+    // Tekst på hvitt (tweets, skjermbilder, tegneserier): nesten bare hvitt/grått og nesten ingen farger → snus.
+    // Lyse foto (dodo på hvit bakgrunn, Tor 19.12.2026): kan ikke snus, så hvitt dempes i stedet.
+    const { hvit = 0, farge = 0, lys = 0 } = await send({ tv: 'redditLyshet', url: img.currentSrc || img.src });
+    const klasse = hvit >= 0.55 && farge < 0.06 ? 'tv-rd-snudd' : (lys > 165 || hvit >= 0.3) ? 'tv-rd-dimmet' : '';
+    if (!klasse) return;
+    img.classList.add(klasse);
     img.addEventListener('click', (e) => {
-      if (!img.classList.contains('tv-rd-snudd') && !img.dataset.tvVist) return;
+      if (!img.classList.contains(klasse) && !img.dataset.tvVist) return;
       img.dataset.tvVist = '1';
-      if (img.classList.toggle('tv-rd-snudd') === false) { e.preventDefault(); e.stopPropagation(); }
+      if (img.classList.toggle(klasse) === false) { e.preventDefault(); e.stopPropagation(); }
     }, true);
   }
   function bilder() {
