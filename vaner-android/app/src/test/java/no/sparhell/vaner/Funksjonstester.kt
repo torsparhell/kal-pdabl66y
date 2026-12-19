@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.boundsInRoot
@@ -52,7 +53,7 @@ import org.robolectric.Shadows.shadowOf
  * Bare OPPDIKTEDE data – testene henter aldri noe fra nett eller database (Elisabeths data er hellige).
  */
 @RunWith(AndroidJUnit4::class)
-@Config(sdk = [35], qualifiers = "w412dp-h915dp-xxhdpi")
+@Config(sdk = [35], qualifiers = "w412dp-h1200dp-xxhdpi")
 // balanse-ok: «{ikke json» er en tekststreng i testen for uleselig fil.
 class Funksjonstester {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
@@ -1527,5 +1528,93 @@ class Funksjonstester {
         trykkBeskrivelse("Underoppgaver foldet sammen, Rydde garasjen")
         assertTrue(finnes("Kjøre til returen"))
         assertFalse("a" in Innstillinger.foldedeDelsteg(ctx, false))
+    }
+
+    private fun nyttMaal(navn: String) {
+        rule.onAllNodes(hasSetTextAction()).onFirst().performTextInput(navn); rule.waitForIdle()
+        trykkBeskrivelse("Legg til mål")
+    }
+
+    /** Krav 1–7 (Elisabeth 19.12.2026): mål øverst i Min dag, lage mange, velge maks 3, resten nederst i I dag, statistikk, vann og kaffe. */
+    @Test
+    fun maal_lagesVelgesMaksTre_boksene_andreMaalINederst_statistikk_vannOgKaffe() {
+        val i = LocalDate.now()
+        Lager.erstatt(ctx, Data())
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        // Tomtilstand: tre tomme bokser pluss Vann og Kaffe øverst i Min dag. Ingen spørsmål uten mål.
+        assertEquals(3, rule.onAllNodes(hasContentDescription("Velg mål")).fetchSemanticsNodes().size)
+        assertTrue(finnes("Dagens mål")); assertTrue(finnes("Vann")); assertTrue(finnes("Kaffe"))
+        assertFalse(finnes("Hvilke mål har du i dag?"))
+        // Lag fire mål (så mange hun vil).
+        trykk("Mine mål ›")
+        listOf("Gå tur", "Les", "Strekke", "Skrive").forEach { nyttMaal(it) }
+        assertEquals(listOf("Gå tur", "Les", "Strekke", "Skrive"), data().maal.map { it.navn })
+        // Velg tre; det fjerde nektes.
+        listOf("Gå tur", "Les", "Strekke").forEach { rule.onNode(hasContentDescription("Velg $it")).performClick(); rule.waitForIdle() }
+        assertEquals(listOf("Gå tur", "Les", "Strekke"), data().valgteMaal(i).map { it.navn })
+        rule.onNode(hasContentDescription("Velg Skrive")).performClick(); rule.waitForIdle()
+        assertTrue(finnes("Du kan bare ha tre", substring = true))
+        assertEquals(3, data().valgteMaal(i).size); assertEquals(listOf("Skrive"), data().andreMaal(i).map { it.navn })
+        trykkBeskrivelse("Tilbake")
+        // Min dag: de tre valgte ligger som bokser øverst, ikke de andre.
+        assertTrue(finnes("Gå tur")); assertTrue(finnes("Les")); assertTrue(finnes("Strekke"))
+        assertEquals(0, rule.onAllNodes(hasContentDescription("Velg mål")).fetchSemanticsNodes().size)
+        // Trykk på en boks krysser av målet, og lagres.
+        trykkBeskrivelse("Mål Gå tur")
+        assertTrue(data().maalGjort(data().maal[0], i))
+        assertTrue(rule.onAllNodes(hasContentDescription("Mål Gå tur, gjort")).fetchSemanticsNodes().isNotEmpty())
+        // Vann og Kaffe: første trykk lager vanen og teller, langt trykk tar én bort.
+        trykkBeskrivelse("Vann, 0 i dag")
+        assertEquals(1, data().antall(data().vannVane()!!, i))
+        trykkBeskrivelse("Vann, 1 i dag")
+        assertEquals(2, data().antall(data().vannVane()!!, i))
+        rule.onNode(hasContentDescription("Vann, 2 i dag")).performTouchInput { longClick() }; rule.waitForIdle()
+        assertEquals(1, data().antall(data().vannVane()!!, i))
+        trykkBeskrivelse("Kaffe, 0 i dag")
+        assertEquals(1, data().antall(data().kaffeVane()!!, i))
+        // Resten av målene ligger nederst i I dag, og kan krysses av der.
+        tilIDag()
+        assertTrue(finnes("Andre mål")); assertTrue(finnes("Skrive"))
+        trykkBeskrivelse("Annet mål Skrive")
+        assertTrue(data().maalGjort(data().maal[3], i))
+        // Statistikk viser målene.
+        trykk("Statistikk")
+        assertTrue(finnes("Gjort 1 dag")); assertTrue(finnes("Valgt 1 dag", substring = true))
+        // Lagres og leses inn igjen, og flettes mellom telefoner.
+        val lest = Lager.fraJson(Lager.tilJson(data()))
+        assertEquals(data().maal, lest.maal); assertEquals(data().maalDag, lest.maalDag)
+        val fjern = lest.copy(maalDag = lest.maalDag + ("$i:${lest.maal[1].id}" to MAAL_GJORT))
+        assertTrue(Flett.flett(lest, lest, fjern).maalGjort(lest.maal[1], i))
+        // Slett et mål: borte, med dagene sine.
+        trykk("Min dag")
+        trykk("Mine mål ›")
+        trykkBeskrivelse("Slett Skrive")
+        assertEquals(3, data().maal.size); assertTrue(data().maalDag.keys.none { it.endsWith(":${lest.maal[3].id}") })
+    }
+
+    @Test
+    fun maal_morgenspoersmaal_forsteGangHverDag_velgerMaalOgSpoerIkkeIgjen() {
+        val i = LocalDate.now()
+        Lager.erstatt(ctx, Data(maal = listOf(Maal("a", "Gå tur"), Maal("b", "Les"))))
+        Innstillinger.settMaalSpurtDato(ctx, i.minusDays(1).toString())
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        assertTrue("Spørsmålet kommer første gang hun åpner appen i dag", finnes("Hvilke mål har du i dag?"))
+        rule.onNode(hasContentDescription("Velg Gå tur")).performClick(); rule.waitForIdle()
+        trykk("Ferdig")
+        assertFalse(finnes("Hvilke mål har du i dag?"))
+        assertEquals(listOf("Gå tur"), data().valgteMaal(i).map { it.navn })
+        assertEquals(i.toString(), Innstillinger.maalSpurtDato(ctx))
+    }
+
+    @Test
+    fun maal_morgenspoersmaal_kommerIkkeNaarDetErSpurtIDag() {
+        val i = LocalDate.now()
+        Lager.erstatt(ctx, Data(maal = listOf(Maal("a", "Gå tur"))))
+        Innstillinger.settMaalSpurtDato(ctx, i.toString())
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        assertFalse(finnes("Hvilke mål har du i dag?"))
     }
 }

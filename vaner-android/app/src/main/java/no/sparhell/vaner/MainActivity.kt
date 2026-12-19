@@ -91,9 +91,13 @@ sealed interface Side {
     data class RutineSide(val id: String?) : Side
     data class OppgaveSide(val id: String?) : Side
     data object Belonninger : Side
+    data object MaalSide : Side
 }
 
 object Innstillinger {
+    /** Dagen hun sist fikk spørsmålet «Hvilke mål har du i dag?» (ISO-dato). */
+    fun maalSpurtDato(ctx: Context): String = prefs(ctx).getString("maal_spurt_dato", "") ?: ""
+    fun settMaalSpurtDato(ctx: Context, dato: String) = prefs(ctx).edit().putString("maal_spurt_dato", dato).apply()
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("innstillinger", Context.MODE_PRIVATE)
     fun navn(ctx: Context): String = prefs(ctx).getString("navn", "Elisabeth") ?: ""
     fun settNavn(ctx: Context, navn: String) = prefs(ctx).edit().putString("navn", navn).apply()
@@ -202,6 +206,18 @@ fun VanerApp() {
     val d = data ?: return
     val dagen = LocalDate.parse(idag)
 
+    // Første gang hun åpner appen hver dag: spør hvilke mål hun har i dag (bare når hun har laget mål).
+    var velgMaalDialog by remember { mutableStateOf(false) }
+    var spurtIDag by remember(idag) { mutableStateOf(Innstillinger.maalSpurtDato(ctx) == idag) }
+    LaunchedEffect(idag) {
+        // Bare ved åpning (ikke når hun nettopp har laget sitt første mål).
+        if (!spurtIDag && d.maal.isNotEmpty() && idag == LocalDate.now().toString()) {
+            Innstillinger.settMaalSpurtDato(ctx, idag); spurtIDag = true
+            if (d.valgteMaal(dagen).isEmpty()) velgMaalDialog = true
+        }
+    }
+    if (velgMaalDialog) MaalMorgenDialog(d, dagen) { velgMaalDialog = false }
+
     CompositionLocalProvider(LocalClaude provides apneChat) {
     AnimatedContent(targetState = side, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "side") { s ->
         when (s) {
@@ -223,7 +239,8 @@ fun VanerApp() {
                 Box(Modifier.fillMaxSize()) {
                     when (fane) {
                         Fane.IDAG -> IDagSkjerm(d, dagen, m, onApne = { apne(Side.Detalj(it)) }, onNy = { apne(Side.Rediger(null)) }, onBelonninger = { apne(Side.Belonninger) })
-                        Fane.MINDAG -> MinDagSkjerm(d, dagen, m, onApne = { apne(Side.Detalj(it)) }, onOppgave = { apne(Side.OppgaveSide(it)) }, onBelonninger = { apne(Side.Belonninger) })
+                        Fane.MINDAG -> MinDagSkjerm(d, dagen, m, onApne = { apne(Side.Detalj(it)) }, onOppgave = { apne(Side.OppgaveSide(it)) }, onBelonninger = { apne(Side.Belonninger) },
+                            onVelgMaal = { velgMaalDialog = true }, onMaal = { apne(Side.MaalSide) })
                         Fane.OPPGAVER -> OppgaverSkjerm(d, m, onOppgave = { apne(Side.OppgaveSide(it)) })
                         Fane.VANER -> VanerSkjerm(d, dagen, m, onApne = { apne(Side.Detalj(it)) }, onNy = { apne(Side.Rediger(null)) }, onRutine = { apne(Side.RutineSide(it)) })
                         Fane.STATISTIKK -> StatistikkSkjerm(d, dagen, m)
@@ -279,6 +296,7 @@ fun VanerApp() {
                 OppgaveSide(d, o, onFerdig = ::tilbake)
             }
             is Side.Belonninger -> BelonningerSkjerm(d, dagen, onTilbake = ::tilbake)
+            is Side.MaalSide -> MaalSkjerm(d, dagen, onTilbake = ::tilbake)
             is Side.Chat -> ClaudeChatSkjerm(chatBilde, s.skjerm, onTilbake = { chatBilde = null; tilbake() })
             is Side.Rediger -> RedigerSkjerm(
                 eksisterende = d.vaner.firstOrNull { it.id == s.id },
@@ -308,6 +326,7 @@ private val SideSaver = androidx.compose.runtime.saveable.Saver<androidx.compose
                 is Side.RutineSide -> "u:${it.id ?: ""}"
                 is Side.OppgaveSide -> "o:${it.id ?: ""}"
                 Side.Belonninger -> "b"
+                Side.MaalSide -> "m"
             }
         }
     },
@@ -319,6 +338,7 @@ private val SideSaver = androidx.compose.runtime.saveable.Saver<androidx.compose
                 it.startsWith("o:") -> Side.OppgaveSide(it.removePrefix("o:").ifEmpty { null })
                 it.startsWith("u:") -> Side.RutineSide(it.removePrefix("u:").ifEmpty { null })
                 it == "b" -> Side.Belonninger
+                it == "m" -> Side.MaalSide
                 else -> Side.Hoved
             }
         })

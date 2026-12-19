@@ -108,7 +108,7 @@ fun Modifier.draTilBlokk(overskrifter: Map<Blokk, Float>, onSlipp: (Blokk) -> Un
 
 /** Min dag: valgt dag delt i Morgen, Formiddag, Ettermiddag, Kveld og Natt, med dagens vaner og planlagte oppgaver og tidssummen i hver blokk. */
 @Composable
-fun MinDagSkjerm(d: Data, idag: LocalDate, modifier: Modifier, onApne: (String) -> Unit, onOppgave: (String) -> Unit, onBelonninger: () -> Unit = {}) {
+fun MinDagSkjerm(d: Data, idag: LocalDate, modifier: Modifier, onApne: (String) -> Unit, onOppgave: (String) -> Unit, onBelonninger: () -> Unit = {}, onVelgMaal: () -> Unit = {}, onMaal: () -> Unit = {}) {
     val ctx = LocalContext.current.applicationContext
     var valgt by remember(idag) { mutableStateOf(idag) }
     var foldede by remember { mutableStateOf(Innstillinger.foldedeBlokker(ctx)) }
@@ -133,6 +133,7 @@ fun MinDagSkjerm(d: Data, idag: LocalDate, modifier: Modifier, onApne: (String) 
             }
         }
         item { PoengKort(d, idag, onBelonninger) }
+        item(key = "maalrad") { MaalRad(d, valgt, onVelgMaal, onMaal) }
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { valgt = valgt.minusDays(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Forrige dag") }
@@ -240,6 +241,7 @@ fun MinDagSkjerm(d: Data, idag: LocalDate, modifier: Modifier, onApne: (String) 
             item(key = "ferdige-h") { FerdigeOverskrift(ferdigeOppgaver.size, apne = ferdigeApne) { ferdigeApne = it; Innstillinger.settFerdigeApne(ctx, it) } }
             if (ferdigeApne) items(ferdigeOppgaver, key = { "fo-${it.id}" }) { opp -> OppgaveRad(opp, onRediger = { onOppgave(opp.id) }, minDag = true) }
         }
+        item(key = "andre-maal") { AndreMaal(d, valgt) }
         if (vaner.isEmpty() && oppgaver.isEmpty()) item {
             Text(
                 "Ingen vaner eller oppgaver denne dagen. Planlegg en oppgave på denne dagen under Oppgaver, så dukker den opp her.",

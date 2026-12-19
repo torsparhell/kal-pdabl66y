@@ -175,6 +175,10 @@ data class Data(
     val belonninger: List<Belonning> = emptyList(),
     /** Belønninger hun har brukt. */
     val brukt: List<Bruk> = emptyList(),
+    /** Målene hun selv har laget (se Maal.kt). */
+    val maal: List<Maal> = emptyList(),
+    /** Mål per dag: «<dato>:<målId>» → [MAAL_VALGT] (ligger på toppen den dagen) og/eller [MAAL_GJORT] (krysset av). */
+    val maalDag: Map<String, Int> = emptyMap(),
 ) {
     /** Daglige poeng igjen i dag: tjent i dag minus brukt i dag. Nullstilles av seg selv hver dag. */
     fun dagPoeng(idag: LocalDate): Int =
@@ -423,6 +427,9 @@ object Lager {
         (gg.keys + ng.keys).forEach { if (gg[it] != ng[it]) t["g:$it"] = naa }
         val gb = gammel.brukt.associateBy { it.id }; val nb = ny.brukt.associateBy { it.id }
         (gb.keys + nb.keys).forEach { if (gb[it] != nb[it]) t["b:$it"] = naa }
+        val gm = gammel.maal.associateBy { it.id }; val nm = ny.maal.associateBy { it.id }
+        (gm.keys + nm.keys).forEach { if (gm[it] != nm[it]) t["n:$it"] = naa }
+        (gammel.maalDag.keys + ny.maalDag.keys).forEach { if (gammel.maalDag[it] != ny.maalDag[it]) t["m:$it"] = naa }
         (gammel.logg.keys + ny.logg.keys).forEach { id ->
             val a = gammel.logg[id] ?: emptyMap(); val b = ny.logg[id] ?: emptyMap()
             (a.keys + b.keys).forEach { d -> if (a[d] != b[d]) t["l:$id:$d"] = naa }
@@ -593,6 +600,8 @@ object Lager {
         put("belonninger", JSONArray().apply {
             d.belonninger.forEach { b -> put(JSONObject().apply { put("id", b.id); put("navn", b.navn); put("pris", b.pris); put("type", b.type.name) }) }
         })
+        put("maal", JSONArray().apply { d.maal.forEach { m -> put(JSONObject().apply { put("id", m.id); put("navn", m.navn); put("opprettet", m.opprettet.toString()) }) } })
+        put("maalDag", JSONObject().apply { d.maalDag.forEach { (k, v) -> put(k, v) } })
         put("brukt", JSONArray().apply {
             d.brukt.forEach { b -> put(JSONObject().apply { put("id", b.id); put("dato", b.dato.toString()); put("navn", b.navn); put("pris", b.pris); put("type", b.type.name) }) }
         })
@@ -684,6 +693,14 @@ object Lager {
             brukt += Bruk(x.getString("id"), LocalDate.parse(x.getString("dato")), x.optString("navn"), x.optInt("pris", 0),
                 runCatching { PoengType.valueOf(x.optString("type")) }.getOrDefault(PoengType.DAG))
         }
-        return Data(vaner.sortedBy { it.rekkefolge }, logg, rutiner, tider, oppgaver, plassering, poeng, belonninger, brukt)
+        val maal = mutableListOf<Maal>()
+        val ma = o.optJSONArray("maal") ?: JSONArray()
+        for (i in 0 until ma.length()) runCatching {
+            val x = ma.getJSONObject(i)
+            maal += Maal(x.getString("id"), x.optString("navn"), runCatching { LocalDate.parse(x.optString("opprettet")) }.getOrDefault(LocalDate.now()))
+        }
+        val maalDag = mutableMapOf<String, Int>()
+        o.optJSONObject("maalDag")?.let { mo -> mo.keys().forEach { k -> val v = mo.optInt(k, 0); if (v != 0) maalDag[k] = v } }
+        return Data(vaner.sortedBy { it.rekkefolge }, logg, rutiner, tider, oppgaver, plassering, poeng, belonninger, brukt, maal, maalDag)
     }
 }

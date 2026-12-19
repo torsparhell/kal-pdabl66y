@@ -327,6 +327,7 @@ fun IDagSkjerm(d: Data, idag: LocalDate, modifier: Modifier, onApne: (String) ->
                     }
                 }
             }
+            item(key = "andre-maal") { AndreMaal(d, valgt) }
         }
         ExtendedFloatingActionButton(
             onClick = onNy,

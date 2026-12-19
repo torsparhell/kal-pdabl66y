@@ -422,8 +422,13 @@ object Flett {
         }
         val belonninger = perId(grunn.belonninger, lokal.belonninger, fjern.belonninger, "g", tl, tf) { it.id }
         val brukt = perId(grunn.brukt, lokal.brukt, fjern.brukt, "b", tl, tf) { it.id }
+        val maal = perId(grunn.maal, lokal.maal, fjern.maal, "n", tl, tf) { it.id }
+        val maalDag = mutableMapOf<String, Int>()
+        for (k in (lokal.maalDag.keys + fjern.maalDag.keys + grunn.maalDag.keys)) {
+            velg(grunn.maalDag[k], lokal.maalDag[k], fjern.maalDag[k], tl["m:$k"], tf["m:$k"])?.let { maalDag[k] = it }
+        }
         val tider = (tl.keys + tf.keys).associateWith { k -> listOfNotNull(tl[k], tf[k]).maxWithOrNull { x, y -> if (nyere(x, y)) 1 else if (nyere(y, x)) -1 else 0 }!! }
-        return Data(vaner = vaner, logg = logg, rutiner = rutiner, tider = tider, oppgaver = oppgaver, plassering = plassering, poeng = poeng, belonninger = belonninger, brukt = brukt)
+        return Data(vaner = vaner, logg = logg, rutiner = rutiner, tider = tider, oppgaver = oppgaver, plassering = plassering, poeng = poeng, belonninger = belonninger, brukt = brukt, maal = maal, maalDag = maalDag.filterKeys { k -> k.substringAfter(':') in maal.map { it.id }.toSet() })
     }
 }
 

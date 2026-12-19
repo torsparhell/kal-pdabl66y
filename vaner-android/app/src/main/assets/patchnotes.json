@@ -1,5 +1,14 @@
 [
   {
+    "versjon": "0.9.9",
+    "dato": "2026-12-19",
+    "punkter": [
+      "Øverst i Min dag har du nå fem bokser ved siden av hverandre: tre mål du velger for dagen, pluss Vann og Kaffe. Trykk på et mål for å krysse det av. Trykk på Vann eller Kaffe for å telle én opp, og hold inne for å fjerne én.",
+      "Under «Mine mål ›» lager du så mange mål du vil og velger hvilke tre som ligger øverst i dag. De andre ligger nederst i I dag og Min dag, så du kan krysse dem av der.",
+      "Første gang du åpner appen hver dag spør den hvilke mål du har i dag. Statistikk viser hvor mange dager du har gjort hvert mål."
+    ]
+  },
+  {
     "versjon": "0.9.8",
     "dato": "2026-12-19",
     "punkter": [

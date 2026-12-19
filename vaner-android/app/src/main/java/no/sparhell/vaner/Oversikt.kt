@@ -192,6 +192,7 @@ fun StatistikkSkjerm(d: Data, idag: LocalDate, modifier: Modifier) {
             val telte = d.vaner.filter { it.type == Type.TELL }
             if (telte.isNotEmpty()) TelteGraf(d, telte, periode, fra, idag)
 
+            if (d.maal.isNotEmpty()) MaalStatistikk(d, fra, til, idag, periode.tekst.lowercase())
             val besteNa = d.vaner.filterNot { it.utenMaal }.maxByOrNull { d.rekke(it, idag) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Surface(Modifier.weight(1f), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
@@ -574,4 +575,26 @@ private fun ByttPassordDialog(onLukk: () -> Unit) {
         },
         dismissButton = { if (!ferdig) TextButton(onClick = onLukk) { Text("Avbryt") } },
     )
+}
+
+/** Statistikk over målene hennes i perioden: dager gjort, dager de lå på toppen, og rekke. */
+@Composable
+private fun MaalStatistikk(d: Data, fra: LocalDate, til: LocalDate, idag: LocalDate, periode: String) {
+    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Mål", style = MaterialTheme.typography.titleMedium)
+            d.maal.map { d.maalStat(it, fra, til, idag) }.sortedByDescending { it.gjortDager }.forEach { s ->
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row {
+                        Text(s.maal.navn, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Text("Gjort ${s.gjortDager} ${if (s.gjortDager == 1) "dag" else "dager"}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(
+                        "Valgt ${s.valgtDager} ${if (s.valgtDager == 1) "dag" else "dager"} · ${s.rekke} på rad · ${s.totalt} totalt",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
 }
