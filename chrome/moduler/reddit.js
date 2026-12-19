@@ -478,13 +478,14 @@
     // Utvid videoinnlegg (Reddits og RES sine utvid-knapper), bare én gang per innlegg.
     // Alt utvides: bilder, gallerier, video og tekst (Tor 19.12.2026: «mangler bilder til venstre?»).
     document.querySelectorAll('.thing.link:not([data-tv-utvidet])').forEach((t) => {
-      // Bare én knapp: Reddit og RES har hver sin, og klikk på begge ga to spillere som ikke viste noe (19.12.2026).
-      const knapper = [...t.querySelectorAll('.entry .expando-button')];
-      if (!knapper.length) return;
+      // RES sin utvid-knapp (collapsedExpando) først: da får bildet og videoen RES sine kontroller (dra for å endre
+      // størrelse). Reddits egen (collapsed) bare når RES ikke har noen. Vent litt, så RES rekker å utvide selv.
       t.setAttribute('data-tv-utvidet', '');
-      if (knapper.some((k) => /\bexpanded|expandedExpando/.test(k.className))) return;
-      const k = knapper.find((x) => x.offsetParent !== null && /collapsed/.test(x.className));
-      if (k) k.click();
+      setTimeout(() => {
+        if (t.querySelector('.res-expando-box') || t.querySelector('.entry .expando-button:is(.expanded, .expandedExpando)')) return;
+        const k = t.querySelector('.entry .expando-button.collapsedExpando') || t.querySelector('.entry .expando-button.collapsed');
+        if (k) k.click();
+      }, 1200);
     });
   }
 
