@@ -926,6 +926,23 @@ struct TaskRowView: View {
         }
     }
 
+    /// Under tittelen: feltet som spretter ut ved trykk (med ring og nettside, skisse B) og valgboksen fra Claude.
+    @ViewBuilder private var siDel: some View {
+        // Trykk på oppgaven: feltet spretter ut her (Tor 19.12.2026). ⓘ ved feltet åpner hele oppgaven.
+        if store.siSkriv == task.id, store.siFor(task.id) == nil {
+            // Ring og nettside ved feltet (Tor 19.12.2026, skisse B)
+            RaskeHandlinger(task: task).padding(.top, 4)
+            SiInput(task: task, autofokus: true, apne: open)
+                .padding(.top, 4)
+                .transition(.move(edge: .top).combined(with: .opacity))
+        }
+        if store.siApen.contains(task.id), let r = store.siFor(task.id), r.status == "klar" {
+            SiValgBoks(task: task, rad: r)
+                .padding(.top, 4)
+                .transition(.scale(scale: 0.5, anchor: .top).combined(with: .opacity))
+        }
+    }
+
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             // Sirkelen fylles, telefonen gir et lite «suksess»-dunk, og raden står litt før den forsvinner,
@@ -1012,19 +1029,7 @@ struct TaskRowView: View {
                     }
                 }
                 SiMerke(task: task)
-                // Trykk på oppgaven: feltet spretter ut her (Tor 19.12.2026). ⓘ ved feltet åpner hele oppgaven.
-                if store.siSkriv == task.id, store.siFor(task.id) == nil {
-                    // Ring og nettside ved feltet (Tor 19.12.2026, skisse B)
-                    RaskeHandlinger(task: task).padding(.top, 4)
-                    SiInput(task: task, autofokus: true, apne: open)
-                        .padding(.top, 4)
-                        .transition(.move(edge: .top).combined(with: .opacity))
-                }
-                if store.siApen.contains(task.id), let r = store.siFor(task.id), r.status == "klar" {
-                    SiValgBoks(task: task, rad: r)
-                        .padding(.top, 4)
-                        .transition(.scale(scale: 0.5, anchor: .top).combined(with: .opacity))
-                }
+                siDel
             }
             .contentShape(Rectangle())
             .onTapGesture {
