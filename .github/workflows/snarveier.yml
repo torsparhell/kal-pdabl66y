@@ -1,0 +1,51 @@
+# Signerer Tors iPhone-snarveier på MacBooken og legger dem ut som GitHub-release «snarveier» (Tor 19.12.2026:
+# «en stor knapp hvor det bare står Hent snarvei»). Kilden er snarveier/*.plist; nettsiden snarveier/ har knappene.
+# Signering krever en Mac med Apple-ID (shortcuts sign), derfor MacBooken – ikke GitHub sine maskiner.
+# Fast lenke: https://github.com/torsparhell/kal-pdabl66y/releases/download/snarveier/<Navn>.shortcut
+
+name: Snarveier → signer og legg ut
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "snarveier/*.plist"
+      - ".github/workflows/snarveier.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: snarveier
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  signer:
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: snarveier
+      - name: Signer snarveiene
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ut"
+          for f in snarveier/*.plist; do
+            navn=$(basename "$f" .plist)
+            plutil -convert binary1 -o "$RUNNER_TEMP/$navn-usignert.shortcut" "$f"
+            shortcuts sign --mode anyone --input "$RUNNER_TEMP/$navn-usignert.shortcut" --output "$RUNNER_TEMP/ut/$navn.shortcut"
+            echo "Signert: $navn.shortcut" >> "$GITHUB_STEP_SUMMARY"
+          done
+      - name: Legg ut som release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view snarveier >/dev/null 2>&1; then
+            gh release upload snarveier "$RUNNER_TEMP"/ut/*.shortcut --clobber
+          else
+            gh release create snarveier "$RUNNER_TEMP"/ut/*.shortcut --title "Snarveier" \
+              --notes "Signerte snarveier til iPhone. Åpne siden snarveier/ og trykk «Hent snarvei»." --latest=false
+          fi
