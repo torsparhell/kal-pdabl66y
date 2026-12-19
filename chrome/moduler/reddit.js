@@ -475,6 +475,9 @@
       lagLinje(v);
     });
     if (!valg['tv.reddit.videoAuto'] || !ER_LISTE) return;
+    document.querySelectorAll('.res-media-independent :is(img.res-image-media, video):not([data-tv-maks])').forEach((m) => {
+      if (!m.dataset.tvLytt) { m.dataset.tvLytt = '1'; m.addEventListener('load', resStorrelse); m.addEventListener('loadedmetadata', resStorrelse); }
+    });
     // Utvid videoinnlegg (Reddits og RES sine utvid-knapper), bare én gang per innlegg.
     // Alt utvides: bilder, gallerier, video og tekst (Tor 19.12.2026: «mangler bilder til venstre?»).
     document.querySelectorAll('.thing.link:not([data-tv-utvidet])').forEach((t) => {
@@ -574,38 +577,70 @@
   }
 
   // ---------- egen uendelig rulling, én side om gangen (Tor 19.12.2026: «litt for mye av det gode») ----------
-  // RES sin Never Ending Reddit lastet side etter side, fordi lista krymper når sette innlegg tas bort. Denne henter
-  // neste side først når du er nær bunnen, og høyst tre på rad. Rullefeltet viser da at du nærmer deg slutten.
-  // Står RES sin på (#progressIndicator / .NERPageMarker finnes), gjør denne ingenting.
-  let lasterNeste = false, paaRad = 0;
+  // RES sin Never Ending Reddit lastet side etter side, fordi lista krymper når sette innlegg tas bort. Den slås av
+  // her (lasteren dens fjernes), og denne henter neste side først når du er nær bunnen, høyst tre på rad.
+  // Rullefeltet viser da at du nærmer deg slutten. Tor vil ikke stille noe i RES selv.
+  const RES_NER = '#progressIndicator, .NERPageMarker, #NERFail, .neverEndingReddit';
+  function stoppResNer() { document.querySelectorAll(RES_NER).forEach((e) => e.remove()); }
+  let lasterNeste = false, paaRad = 0, ferdig = false, antallHentet = 25;
+  function nesteUrl() {
+    // Siste innlegg fra Reddits egen liste (ikke de innblandede fra Top) bestemmer «after».
+    const egne = [...document.querySelectorAll('#siteTable > .thing.link[data-fullname]:not([data-tv-blandet])')];
+    const siste = egne.pop();
+    if (!siste) return null;
+    const u = new URL(location.href);
+    u.searchParams.set('count', String(antallHentet));
+    u.searchParams.set('after', siste.getAttribute('data-fullname'));
+    u.searchParams.delete('before');
+    return u.href;
+  }
   async function nesteSide() {
-    if (lasterNeste || !ER_LISTE || document.querySelector('#progressIndicator, .NERPageMarker, #NERFail')) return;
+    if (lasterNeste || ferdig || !ER_LISTE) return;
+    stoppResNer();
     const tabell = document.querySelector('#siteTable');
-    const neste = tabell?.querySelector('.nav-buttons .next-button a');
     const siste = [...(tabell?.querySelectorAll(':scope > .thing') || [])].pop();
-    if (!neste || !siste) return;
+    if (!tabell || !siste) return;
     if (siste.getBoundingClientRect().bottom > innerHeight * 2.2) { paaRad = 0; return; }
     if (paaRad >= 3) return;
+    const url = nesteUrl();
+    if (!url) return;
     lasterNeste = true; paaRad++;
     try {
-      const r = await fetch(neste.href, { credentials: 'include' });
+      const r = await fetch(url, { credentials: 'include' });
       if (!r.ok) return;
       const dok = new DOMParser().parseFromString(await r.text(), 'text/html');
-      const nav = tabell.querySelector(':scope > .nav-buttons') || tabell.lastElementChild;
+      const nye = [...dok.querySelectorAll('#siteTable > .thing.link[data-fullname]')];
+      if (!nye.length) { ferdig = true; return; }
+      antallHentet += nye.length;
+      const nav = tabell.querySelector(':scope > .nav-buttons');
       const paaSiden = new Set([...tabell.querySelectorAll('.thing[data-fullname]')].map((e) => e.getAttribute('data-fullname')));
-      for (const t of dok.querySelectorAll('#siteTable > .thing.link[data-fullname]')) {
+      for (const t of nye) {
         if (paaSiden.has(t.getAttribute('data-fullname'))) continue;
         const inn = document.importNode(t, true);
         const skille = document.createElement('div');
         skille.className = 'clearleft';
-        nav.before(inn, skille);
+        if (nav) nav.before(inn, skille); else tabell.append(inn, skille);
       }
-      const nyNeste = dok.querySelector('.nav-buttons .next-button a');
-      if (nyNeste) neste.href = nyNeste.href; else tabell.querySelector('.nav-buttons')?.remove();
     } catch (e) { /* prøver igjen ved neste rulling */ }
     finally { lasterNeste = false; }
   }
   addEventListener('scroll', () => { if (!lasterNeste) requestAnimationFrame(nesteSide); }, { passive: true });
+  if (ER_LISTE) new MutationObserver(stoppResNer).observe(document.documentElement, { childList: true, subtree: true });
+
+  // ---------- RES sine bilder og videoer: høyst halv skjermhøyde (Tor vil ikke stille det i RES) ----------
+  // Settes som bredde på selve bildet, slik RES gjør når du drar, så RES regner plassen riktig og dra-for-å-endre
+  // virker videre. Bare én gang per bilde: drar du det større etterpå, får det bli det.
+  function resStorrelse() {
+    const maks = innerHeight * 0.5;
+    document.querySelectorAll('.res-media-independent :is(img.res-image-media, video):not([data-tv-maks])').forEach((m) => {
+      const r = m.getBoundingClientRect();
+      if (!r.height) return; // ikke lastet ennå
+      m.setAttribute('data-tv-maks', '');
+      if (r.height <= maks + 2) return;
+      m.style.width = Math.round(r.width * maks / r.height) + 'px';
+      m.style.maxWidth = 'none';
+    });
+  }
 
   // ---------- oppstart ----------
   function start() {
@@ -619,7 +654,7 @@
     if (valg['tv.reddit.bland'] && /^\/((hot|best|new|rising|top|controversial)\/?)?$/i.test(location.pathname)) besthottoppFane(); // nytt Reddit-utseende: bare utseende-CSS-en (som ikke treffer noe der)
     behandle();
     let raf = 0;
-    new MutationObserver(() => { planlegg(); if (!raf) raf = requestAnimationFrame(() => { raf = 0; bilder(); videoer(); artikler(); kortTekst(); murstein(); }); }).observe(document.body, { childList: true, subtree: true });
+    new MutationObserver(() => { planlegg(); if (!raf) raf = requestAnimationFrame(() => { raf = 0; bilder(); videoer(); artikler(); kortTekst(); murstein(); resStorrelse(); }); }).observe(document.body, { childList: true, subtree: true });
     bilder();
     videoer();
     artikler();
