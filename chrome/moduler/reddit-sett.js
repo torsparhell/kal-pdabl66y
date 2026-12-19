@@ -1,8 +1,10 @@
 // Bakgrunnsdelen av Reddit-modulen (Tor 19.12.2026): registeret over innlegg Tor har sett, og fingeravtrykk av bildene.
 // Importeres av bakgrunn.js. Innholdsskriptet moduler/reddit.js spør hit.
 //
-// Registeret ligger lokalt i nettleseren (IndexedDB «tv-reddit»), ikke i Supabase: utvidelsen har ingen innlogging,
-// og repoet er offentlig. Reddits egen Hide brukes i tillegg (fra reddit.js), så appen deres følger med.
+// Registeret ligger i Supabase (tabellen reddit_sett, Edge-funksjonen reddit-sett) fra 19.12.2026, så Claude kan sjekke
+// det og alle Chrome-kontoene deler det. IndexedDB «tv-reddit» er en kopi i nettleseren, så oppslag går uten nett.
+// Nøkkelen (Tors private, aldri i repoet): chrome.storage.local «tv.reddit.nokkel» eller fila reddit-nokkel.txt i
+// utviklerkopien. Uten nøkkel virker alt som før, bare lokalt. Reddits egen Hide brukes i tillegg (fra reddit.js).
 // Plass: ca. 60 byte per innlegg – 300 000 innlegg er rundt 20 MB. Ingen KI og ingen kostnad.
 //
 // Fingeravtrykk: dHash, 64 bit regnet fra miniatyrbildet (9×8 gråtoner, lys/mørk mellom naboer). Samme bilde lastet
@@ -17,6 +19,7 @@ let klar = null;
 const ider = new Set();
 const urler = new Map();       // normalisert lenke → id
 let hi = new Uint32Array(4096), lo = new Uint32Array(4096), antall = 0;
+let avtrykkId = [];            // id for hvert fingeravtrykk, samme rekkefølge som hi/lo
 const avtrykkFor = new Map();  // miniatyr-URL → [hi, lo] | null (bare i minnet)
 
 function apne() {
@@ -36,7 +39,7 @@ function leggIMinnet(rad) {
       const nh = new Uint32Array(hi.length * 2), nl = new Uint32Array(hi.length * 2);
       nh.set(hi); nl.set(lo); hi = nh; lo = nl;
     }
-    hi[antall] = rad.hi; lo[antall] = rad.lo; antall++;
+    hi[antall] = rad.hi; lo[antall] = rad.lo; avtrykkId[antall] = rad.id; antall++;
   }
 }
 
@@ -60,10 +63,75 @@ function last() {
 const bits = (x) => { x -= (x >>> 1) & 0x55555555; x = (x & 0x33333333) + ((x >>> 2) & 0x33333333); return (((x + (x >>> 4)) & 0x0f0f0f0f) * 0x01010101) >>> 24; };
 
 function likSett(a) {
-  if (!a) return false;
+  if (!a) return null;
   const [h, l] = a;
-  for (let i = 0; i < antall; i++) if (bits(hi[i] ^ h) + bits(lo[i] ^ l) <= LIKHET) return true;
-  return false;
+  for (let i = 0; i < antall; i++) if (bits(hi[i] ^ h) + bits(lo[i] ^ l) <= LIKHET) return avtrykkId[i] || '?';
+  return null;
+}
+
+// ---------- Supabase ----------
+const FN = 'https://oqdjxiokzjepznvhbvkn.supabase.co/functions/v1/reddit-sett';
+const PUB = 'sb_publishable_PxQBW9-6M1Xm3YKiSWI6ow_1XNsT0YH';
+let nokkelKlar = null;
+function nokkel() {
+  if (!nokkelKlar) nokkelKlar = (async () => {
+    const d = await chrome.storage.local.get('tv.reddit.nokkel');
+    if (d['tv.reddit.nokkel']) return String(d['tv.reddit.nokkel']).trim();
+    try { const r = await fetch(chrome.runtime.getURL('reddit-nokkel.txt'), { cache: 'no-store' }); if (r.ok) return (await r.text()).trim(); } catch (e) { /* */ }
+    return '';
+  })();
+  return nokkelKlar;
+}
+async function server(kropp) {
+  const n = await nokkel();
+  if (!n) return null;
+  const r = await fetch(FN, { method: 'POST', headers: { 'content-type': 'application/json', 'x-tv-nokkel': n, apikey: PUB }, body: JSON.stringify(kropp) });
+  if (!r.ok) throw new Error('reddit-sett ' + r.status);
+  return r.json();
+}
+let sistHentet = 0, henter = null;
+// Nye rader fra serveren (også fra de andre Chrome-ene) inn i minnet og kopien, høyst én gang i minuttet.
+function synk(db) {
+  if (henter || Date.now() - sistHentet < 60e3) return henter || Promise.resolve();
+  henter = (async () => {
+    try {
+      let etter = (await chrome.storage.local.get('tv.reddit.synk'))['tv.reddit.synk'] || null;
+      for (let n = 0; n < 100; n++) {
+        const svar = await server({ handling: 'hent', etter });
+        if (!svar) break;
+        const nye = (svar.rader || []).filter((r) => !ider.has(r.id)).map((r) => ({ id: r.id, u: r.u || undefined, t: Date.parse(r.t),
+          hi: r.hi == null ? UTEN_AVTRYKK : r.hi, lo: r.lo == null ? 0 : r.lo }));
+        nye.forEach(leggIMinnet);
+        if (nye.length) await skrivLokalt(db, nye);
+        if (svar.rader && svar.rader.length) { etter = svar.rader[svar.rader.length - 1].t; await chrome.storage.local.set({ 'tv.reddit.synk': etter }); }
+        if (!svar.neste) break;
+      }
+      // Første gang: det som bare lå lokalt fra før 19.12.2026, lastes opp.
+      if (!(await chrome.storage.local.get('tv.reddit.lastetOpp'))['tv.reddit.lastetOpp'] && await nokkel()) {
+        const alle = await new Promise((ok) => { const r = db.transaction('sett').objectStore('sett').getAll(); r.onsuccess = () => ok(r.result || []); r.onerror = () => ok([]); });
+        for (let i = 0; i < alle.length; i += 500) {
+          await server({ handling: 'lagre', rader: alle.slice(i, i + 500).map((r) => ({ id: r.id, u: r.u,
+            hi: r.hi === UTEN_AVTRYKK ? null : r.hi, lo: r.hi === UTEN_AVTRYKK ? null : r.lo })) });
+        }
+        await chrome.storage.local.set({ 'tv.reddit.lastetOpp': true });
+      }
+      // Det som ikke kom fram sist (uten nett), sendes nå.
+      const ute = (await chrome.storage.local.get('tv.reddit.ute'))['tv.reddit.ute'] || [];
+      if (ute.length) { await server({ handling: 'lagre', rader: ute }); await chrome.storage.local.remove('tv.reddit.ute'); }
+      sistHentet = Date.now();
+    } catch (e) { console.error('[Tors verktøy] Reddit-registeret i Supabase', e); sistHentet = Date.now(); }
+    finally { henter = null; }
+  })();
+  return henter;
+}
+function skrivLokalt(db, rader) {
+  return new Promise((ok, feil) => {
+    const tx = db.transaction('sett', 'readwrite');
+    const s = tx.objectStore('sett');
+    rader.forEach((r) => s.put(r));
+    tx.oncomplete = ok;
+    tx.onerror = () => feil(tx.error);
+  });
 }
 
 // Lenker til bilder og video hos andre (imgur, youtube …) sammenlignes på adressen. Innlegg som peker på seg selv
@@ -110,13 +178,15 @@ async function avtrykk(miniatyr) {
 
 // innlegg: [{ id, url, miniatyr }] → { skjul: [{ id, grunn: 'sett' | 'duplikat' }] }
 export async function redditSjekk(innlegg) {
-  await last();
+  const db = await last();
+  await synk(db);
   const skjul = [];
   await Promise.all((innlegg || []).slice(0, 200).map(async (p) => {
     if (ider.has(p.id)) return skjul.push({ id: p.id, grunn: 'sett' });
     const u = normUrl(p.url);
-    if (u && urler.has(u)) return skjul.push({ id: p.id, grunn: 'duplikat' });
-    if (likSett(await avtrykk(p.miniatyr))) skjul.push({ id: p.id, grunn: 'duplikat' });
+    if (u && urler.has(u)) return skjul.push({ id: p.id, grunn: 'duplikat', av: urler.get(u) });
+    const av = likSett(await avtrykk(p.miniatyr));
+    if (av) skjul.push({ id: p.id, grunn: 'duplikat', av });
   }));
   return { skjul };
 }
@@ -131,15 +201,18 @@ export async function redditSett(innlegg) {
     const rad = { id: p.id, u: normUrl(p.url) || undefined, t: Date.now(),
       hi: a ? a[0] : UTEN_AVTRYKK, lo: a ? a[1] : 0 };
     leggIMinnet(rad);
-    rader.push(rad);
+    rader.push({ ...rad, tittel: p.tittel, sub: p.sub, grunn: p.grunn, av: p.av });
   }
-  if (rader.length) await new Promise((ok, feil) => {
-    const tx = db.transaction('sett', 'readwrite');
-    const s = tx.objectStore('sett');
-    rader.forEach((r) => s.put(r));
-    tx.oncomplete = ok;
-    tx.onerror = () => feil(tx.error);
-  });
+  if (rader.length) {
+    await skrivLokalt(db, rader.map(({ id, u, t, hi: h, lo: l }) => ({ id, u, t, hi: h, lo: l })));
+    const tilServer = rader.map((r) => ({ id: r.id, u: r.u, hi: r.hi === UTEN_AVTRYKK ? null : r.hi, lo: r.hi === UTEN_AVTRYKK ? null : r.lo,
+      tittel: r.tittel, sub: r.sub, grunn: r.grunn, duplikat_av: r.av }));
+    try { await server({ handling: 'lagre', rader: tilServer }); }
+    catch (e) {
+      const d = await chrome.storage.local.get('tv.reddit.ute');
+      await chrome.storage.local.set({ 'tv.reddit.ute': (d['tv.reddit.ute'] || []).concat(tilServer).slice(-2000) });
+    }
+  }
   return { lagret: rader.length, totalt: ider.size };
 }
 

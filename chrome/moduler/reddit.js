@@ -117,7 +117,8 @@
     let min = el.querySelector('a.thumbnail img')?.getAttribute('src') || '';
     if (min.startsWith('//')) min = 'https:' + min;
     if (!/^https:/.test(min)) min = '';
-    return { id, url: el.getAttribute('data-url') || '', miniatyr: min };
+    return { id, url: el.getAttribute('data-url') || '', miniatyr: min,
+      tittel: (el.querySelector('a.title')?.textContent || '').trim().slice(0, 300), sub: el.getAttribute('data-subreddit') || '' };
   }
 
   // ---------- Reddits egen Hide ----------
@@ -256,12 +257,13 @@
     const innlegg = nye.map(info).filter(Boolean);
     if (valg['tv.reddit.sett'] && ER_LISTE && innlegg.length) {
       const { skjul = [] } = await send({ tv: 'redditSjekk', innlegg });
-      const grunn = new Map(skjul.filter((s) => s.grunn === 'sett' || valg['tv.reddit.duplikater']).map((s) => [s.id, s.grunn]));
+      const grunn = new Map(skjul.filter((s) => s.grunn === 'sett' || valg['tv.reddit.duplikater']).map((s) => [s.id, s]));
       const duplikater = [];
       for (const el of nye) {
         const id = el.getAttribute('data-fullname');
         if (!grunn.has(id)) continue;
-        if (grunn.get(id) === 'duplikat') duplikater.push(info(el));
+        const g = grunn.get(id);
+        if (g.grunn === 'duplikat') duplikater.push({ ...info(el), grunn: 'duplikat', av: g.av });
         fjern(el);
       }
       nye.forEach((el) => el.setAttribute('data-tv-ok', ''));

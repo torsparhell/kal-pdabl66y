@@ -222,6 +222,11 @@
    "slug": "brev-si",
    "mappe": "supabase/functions/brev-si",
    "verify_jwt": false
+  },
+  {
+   "slug": "reddit-sett",
+   "mappe": "supabase/functions/reddit-sett",
+   "verify_jwt": false
   }
  ]
 }

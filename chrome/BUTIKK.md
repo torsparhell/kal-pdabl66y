@@ -62,3 +62,6 @@ YouTube:
 ## Fra 0.7.8 (19.12.2026) – Reddit
 - Ingen ny tillatelse. Registeret over innlegg brukeren har sett (innleggs-ID, lenke og et 64-bits fingeravtrykk av miniatyrbildet) lagres bare lokalt i nettleseren (IndexedDB) og sendes ingen steder. «Skjul» sendes til reddit.com selv, med brukerens egen innlogging der.
 - Lang beskrivelse, tillegg: «På gamle Reddit: det du har sett og reposts av det blir borte, Top og Best blandes inn i forsiden, uten flair og sidefelt.»
+
+## Fra 0.7.15 (19.12.2026) – Reddit-registeret i Supabase
+- Data: med en privat nøkkel (bare brukerens egen) sendes ID, tittel, subreddit, normalisert lenke og fingeravtrykk av miniatyren for innlegg brukeren har sett til brukerens egen Supabase (oqdjxiokzjepznvhbvkn.supabase.co, Edge-funksjonen reddit-sett). Uten nøkkel blir alt lokalt. Ingen ny tillatelse. Datatype: «Nettlesingsaktivitet».
