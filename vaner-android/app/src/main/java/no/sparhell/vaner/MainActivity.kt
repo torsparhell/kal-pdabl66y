@@ -107,9 +107,6 @@ object Innstillinger {
     /** Er «Ferdige» (avkryssede oppgaver) i Oppgaver og Min dag foldet ut? Standard: sammenfoldet. */
     fun ferdigeApne(ctx: Context): Boolean = prefs(ctx).getBoolean("ferdige_oppgaver_apne", false)
     fun settFerdigeApne(ctx: Context, apne: Boolean) = prefs(ctx).edit().putBoolean("ferdige_oppgaver_apne", apne).apply()
-    /** Er «Andre mål» (Min dag og I dag) foldet ut? Standard: utfoldet. Husket mellom åpninger av appen. */
-    fun andreMaalApne(ctx: Context): Boolean = prefs(ctx).getBoolean("andre_maal_apne", true)
-    fun settAndreMaalApne(ctx: Context, apne: Boolean) = prefs(ctx).edit().putBoolean("andre_maal_apne", apne).apply()
     /** Belønninger: sortert etter pris (true) eller alfabetisk (false, standard). Gjelder begge seksjonene. */
     fun belonningerSorterPris(ctx: Context): Boolean = prefs(ctx).getBoolean("belonninger_sorter_pris", false)
     fun settBelonningerSorterPris(ctx: Context, pris: Boolean) = prefs(ctx).edit().putBoolean("belonninger_sorter_pris", pris).apply()
