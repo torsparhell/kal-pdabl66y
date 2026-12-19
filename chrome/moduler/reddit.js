@@ -29,6 +29,8 @@
     html.tv-rd-uten-flair .thing.link .linkflairlabel, html.tv-rd-uten-flair .thing.link .flair { display: none !important; }
     html.tv-rd-uten-side .side { display: none !important; }
     html.tv-rd-uten-side .content[role="main"], html.tv-rd-uten-side body > .content { margin-right: 5px !important; }
+    .thing .infobox, .thing table.infobox, .thing .sidebar, .thing .navbox, .thing .ambox, .thing .metadata,
+    .thing .mw-editsection { display: none !important; } /* Wikipedias sidebokser i utvidede innlegg (Tor 19.12.2026) */
     html.tv-rd-venter #siteTable > .thing.link:not([data-tv-ok]) { visibility: hidden !important; }
     #tv-rd-nedtelling { display: inline-block; vertical-align: middle; width: 44px; height: 3px; margin: 0 6px;
       border-radius: 2px; background: rgba(37, 99, 235, .18); overflow: hidden; opacity: 0; transition: opacity .3s; }
