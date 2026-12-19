@@ -52,10 +52,9 @@
     .thing .mw-editsection { display: none !important; } /* Wikipedias sidebokser i utvidede innlegg (Tor 19.12.2026) */
     html.tv-rd-venter #siteTable > .thing.link:not([data-tv-ok]) { visibility: hidden !important; }
     /* Bilder og video i utvidede innlegg: høyst halve skjermhøyden (Tor 19.12.2026) */
-    .thing .entry img:not(.thumbnail img):not([width="16"]), .thing .entry video {
+    .thing .entry img:not(.thumbnail img):not([width="16"]) {
       max-height: 50vh !important; width: auto !important; height: auto !important; max-width: 100% !important; }
-    .thing .entry :is(.res-expando-box, .res-media-host, .media-preview, .media-preview-content, .reddit-video-player-root, .res-video-container):has(video) {
-      width: fit-content !important; height: auto !important; max-width: 100% !important; background: none !important; }
+    .thing .entry video { max-height: 50vh !important; max-width: 100% !important; object-fit: contain; }
     /* Tekstinnlegg i lister: høyst 35 % av skjermhøyden, «Vis alt» åpner resten (Tor 19.12.2026) */
     .thing.link .expando .usertext-body.tv-rd-kort { max-height: 35vh; overflow: hidden; position: relative;
       -webkit-mask-image: linear-gradient(to bottom, #000 75%, transparent); mask-image: linear-gradient(to bottom, #000 75%, transparent); }
@@ -64,7 +63,8 @@
     html.tv-rd-to #siteTable { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 18px; align-items: start; grid-auto-rows: 4px; }
     html.tv-rd-to #siteTable > :not(.thing) { grid-column: 1 / -1; }
     html.tv-rd-to #siteTable > .clearleft { display: none; }
-    html.tv-rd-to #siteTable > .thing { min-width: 0; margin: 0; }
+    html.tv-rd-to #siteTable > .thing { min-width: 0; max-width: 100%; margin: 0; overflow: hidden; }
+    html.tv-rd-to #siteTable { max-width: calc(100vw - 40px); }
     html.tv-rd-to #siteTable > .thing .entry { min-width: 0; }
     #tv-rd-kol { display: inline-flex; vertical-align: middle; margin: 0 6px; border: 1px solid rgba(156, 163, 175, .4); border-radius: 5px; overflow: hidden; }
     #tv-rd-kol button { all: unset; cursor: pointer; padding: 1px 7px; font-size: 11px; color: #9ca3af; }
@@ -427,6 +427,8 @@
   }
   function lagLinje(v) {
     if (linjeFor.has(v)) return;
+    const t = v.closest('.thing');
+    if (t && t.querySelector('.tv-rd-volum')) { const f = t.querySelector('video[data-tv-video]'); if (f && f !== v) return; }
     const l = document.createElement('div');
     l.className = 'tv-rd-volum';
     const knapp = document.createElement('button');
@@ -472,10 +474,13 @@
     // Utvid videoinnlegg (Reddits og RES sine utvid-knapper), bare én gang per innlegg.
     // Alt utvides: bilder, gallerier, video og tekst (Tor 19.12.2026: «mangler bilder til venstre?»).
     document.querySelectorAll('.thing.link:not([data-tv-utvidet])').forEach((t) => {
-      const k = t.querySelector('.entry .expando-button:is(.collapsed, .collapsedExpando):not(.expanded)');
-      if (!k) return;
+      // Bare én knapp: Reddit og RES har hver sin, og klikk på begge ga to spillere som ikke viste noe (19.12.2026).
+      const knapper = [...t.querySelectorAll('.entry .expando-button')];
+      if (!knapper.length) return;
       t.setAttribute('data-tv-utvidet', '');
-      k.click();
+      if (knapper.some((k) => /\bexpanded|expandedExpando/.test(k.className))) return;
+      const k = knapper.find((x) => x.offsetParent !== null && /collapsed/.test(x.className));
+      if (k) k.click();
     });
   }
 
