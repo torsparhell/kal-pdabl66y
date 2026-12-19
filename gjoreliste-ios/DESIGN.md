@@ -6,7 +6,7 @@
 
 ## GJELDER NÅ (sammendrag – les dette først)
 Skrevet 18.12.2026 ut fra seksjonene under (ikke fra koden). Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her. Navnet i parentes er seksjonen med detaljene; les den før du endrer akkurat den delen.
-Dekker til og med: Runde 2, 19.12.2026 (les den – lista, trykk, kortet, toppen og Hjemme-ringen er endret)
+Dekker til og med: Runde 3, 19.12.2026 (les Runde 2 og 3 – lista, trykk, kortet, toppen, Hjemme-ringen, ringeknapp og ukevisning er endret)
 - **Hva appen er for:** leken og gamified – det store tallet skal gå opp. Hyggelig å åpne, aldri stressende. Fjern ikke poengtallet og gjør det ikke mindre uten Tors OK. (Hva appen er for, Ikke gjør)
 - **Aldri rødt og aldri dårlig samvittighet:** ikke rødt på datoer eller frister (dagens dato grønn og fet, frister grå), aldri «forsinket i X dager», aldri hele bunken eller antall åpne. Rødt bare på «Stryk» og ekte feilmeldinger. «Viktig» er grønn. Annet oransje er ikke endret – Tor avgjør. (Tor 12.12.2026, Designvalg fra feiljakten)
 - **Like utgaver:** iPhone, Mac og nettsiden `gjoreliste/` skal være like i funksjon og design. Bestilte unntak: Nettbrettmodus finnes bare på nettsiden; «Del til Gjøreliste» bare på iPhone og Mac; husarbeid-kjedeknappene finnes ikke på nettsiden; «Forslag fra Claude» med Godkjenn/Avvis er et prøveprosjekt på nettsiden; appene har ikke Datoer, Notater, Bakgrunn og Prosjekter-fanen. (Nettbrettmodus, Forslag fra Claude, Del til Gjøreliste, Venter, Gjort og «Gi til»)
@@ -248,3 +248,10 @@ iPhone 1.5.43, Mac 1.1.38 og nettsiden. Tors måte å sortere (triage) på.
 - «Innlogget som …» er tatt ut av lista; kontoen står under Kontoer i Innstillinger. Ikke innlogget: tydelig linje som før.
 - **Husarbeidsmenyen (19.12.2026, rettet):** rutenettet fra runde 1 er borte (regnet feil i menyen). To oppsett, valgt i Innstillinger > Lista > «Husarbeidsmenyen»: *Vannrett* (én rad, like knapper 76 pt, ingen rulling) og *Loddrett* (smal kolonne, én lav rad per steg). Menyen åpner seg til venstre for søylen (`arrowEdge: .trailing`), og nytt trykk på ikonet lukker den.
 - **Dagens hjemmeting (19.12.2026, skisse A):** raden «Vis 3 andre» er borte; stokke-knappen (`shuffle`) står helt til høyre i overskriften. Brikkene (Ajour, Siden sist) blir på sin egen linje under stripa – ikke slå dem sammen med overskriften (prøvd i skisse, Ajour hoppet). Tody-titler skrives «Gjøremål · rom (Tody)» så de får plass på én linje; rommet vises grått. Regelen står i instruks-time og instruks-brief (og epost-live).
+
+## Runde 3, 19.12.2026 (etter kjøreturen)
+- **Hjemme-ringen:** større (70 pt), uten ordet «Hjemme» under – huset og «2/3» i midten (skisse A).
+- **Ringeknapp (skisse B):** når du trykker på en oppgave og feltet spretter ut, står «Ring Navn · nummer» og nettsideknapper over feltet. Navn og nummer vises alltid, så Tor ser at det er rett kontakt før han trykker. Claude legger bare inn ring-forslag med nummer fra Tors kontakter eller en kilde han har bekreftet.
+- **Avtale og kollisjon:** oppgaver med `tasks.avtale` viser uka (ma–sø) fra Tors egne kalendere øverst i oppgaven, og hendelsene som kolliderer med «Behold». Den andre strykes over, «Angre» tar valget tilbake. Claude lager utkast til å flytte den.
+- **Tastaturet:** «Lukk tastaturet» over tastaturet (søylen kan ikke nås mens det er oppe). Tomt felt lukkes når det mister tastaturet.
+- **Toppen:** «+N andre» med grønn hake; Ajour viser = når datoen står stille.

@@ -917,6 +917,13 @@ struct MacDetailView: View {
             if t.done != true && t.dropped != true {
                 Section { SiNoeFelt(task: t) }
             }
+            // Uka fra kalenderen og ringeknappen, som på iPhone (Tor 19.12.2026)
+            if t.done != true && t.dropped != true, let a = t.avtale {
+                Section { UkeKort(task: t, avtale: a) }
+            }
+            if t.done != true && t.dropped != true {
+                Section { RaskeHandlinger(task: t) }
+            }
             Section {
                 // Tittel og notat kan endres rett i feltene, som på iPhone; blyanten viser det (Tor 7.12.2026)
                 HStack(alignment: .firstTextBaseline, spacing: 8) {

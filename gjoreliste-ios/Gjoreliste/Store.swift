@@ -92,6 +92,7 @@ struct TaskRow: Codable, Identifiable, Hashable {
     var steg_av: Int?        // antall steg
     var hast_maks: Int?      // høyeste hast oppgaven har hatt mens den lå – poengene synker aldri (Tor 18.12.2026)
     var forslag: [Forslag]?  // Claudes forslag til neste steg (tasks.forslag, Tor 3.12 / kortet «Klar til å trykke» 18.12.2026)
+    var avtale: Avtale?      // avtale eller kollisjon: ukevisningen fra kalenderen og valgene (Tor 19.12.2026, Spill.swift)
     var lang_til: String?    // dagen den kommer tilbake (9999-12-31 = ubestemt) – ny i ajour den dagen  // bilder og PDF-er i Storage-bøtta «gjoreliste» (Tor 12.12.2026, Tellere.swift)
 }
 /// Et vedlegg på en oppgave: navnet som vises, stien i bøtta «gjoreliste» og «pdf» eller «bilde».

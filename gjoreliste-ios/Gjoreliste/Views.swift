@@ -1014,6 +1014,8 @@ struct TaskRowView: View {
                 SiMerke(task: task)
                 // Trykk på oppgaven: feltet spretter ut her (Tor 19.12.2026). ⓘ ved feltet åpner hele oppgaven.
                 if store.siSkriv == task.id, store.siFor(task.id) == nil {
+                    // Ring og nettside ved feltet (Tor 19.12.2026, skisse B)
+                    RaskeHandlinger(task: task).padding(.top, 4)
                     SiInput(task: task, autofokus: true, apne: open)
                         .padding(.top, 4)
                         .transition(.move(edge: .top).combined(with: .opacity))
@@ -1200,6 +1202,10 @@ struct DetailView: View {
             // «Si noe om denne» (Tor 18.12.2026): samme felt som i kortet
             if apen {
                 Section { SiNoeFelt(task: t) }
+            }
+            // Uka fra kalenderen i avtale- og kollisjonsoppgaver (Tor 19.12.2026)
+            if apen, let a = t.avtale {
+                Section { UkeKort(task: t, avtale: a) }
             }
             Section {
                 // Blyanten viser at tittel og notat kan endres ved å trykke rett på dem (Tor 7.12.2026)

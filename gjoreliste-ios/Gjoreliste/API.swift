@@ -188,6 +188,12 @@ final class API {
         throw APIError.notLoggedIn
     }
 
+    /// Kaller en databasefunksjon (rpc) og leser svaret (Tor 19.12.2026: ukevisningen fra kalenderen).
+    func rpc<T: Decodable>(_ navn: String, _ body: [String: Any]) async throws -> [T] {
+        let data = try await rest("POST", "rpc/" + navn, body: try JSONSerialization.data(withJSONObject: body))
+        return try JSONDecoder().decode([T].self, from: data)
+    }
+
     /// Kaller en Edge-funksjon med innloggingen (Tor 18.12.2026: «Si noe om denne» – gjoreliste-si).
     /// Lang ventetid: Claude bruker 10–40 sekunder.
     func funksjon(_ navn: String, _ body: [String: Any], timeout: TimeInterval = 90) async throws -> Data {

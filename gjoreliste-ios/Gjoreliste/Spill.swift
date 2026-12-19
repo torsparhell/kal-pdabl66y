@@ -841,6 +841,61 @@ extension Store {
     }
 }
 
+// MARK: - Avtale og kollisjon med ukevisning (Tor 19.12.2026)
+
+/// tasks.avtale: dagen det gjelder og hendelsene som kolliderer. Tor velger den han beholder; de andre strykes over,
+/// og Claude lager utkast til å flytte dem i neste kjøring.
+struct Avtale: Codable, Hashable {
+    var dato: String
+    var valg: [AvtaleValg]?
+    var valgt: String?
+    var forslag_dato: String?
+    var json: [String: Any] {
+        var d: [String: Any] = ["dato": dato, "valg": (valg ?? []).map(\.json)]
+        d["valgt"] = valgt ?? NSNull()
+        if let forslag_dato { d["forslag_dato"] = forslag_dato }
+        return d
+    }
+}
+struct AvtaleValg: Codable, Hashable, Identifiable {
+    var id: String
+    var tittel: String
+    var tid: String?
+    var json: [String: Any] { var d: [String: Any] = ["id": id, "tittel": tittel]; if let tid { d["tid"] = tid }; return d }
+}
+/// En hendelse i ukevisningen (rpc gjoreliste_uke – bare Tors egne kalendere, uten dubletter).
+struct UkeHendelse: Codable, Hashable {
+    var tittel: String?
+    var start_tekst: String
+    var slutt_tekst: String?
+    var kalender: String?
+    var dag: String { String(start_tekst.prefix(10)) }
+    var klokke: String? { start_tekst.count > 10 ? String(start_tekst.dropFirst(11).prefix(5)) : nil }
+}
+
+extension Store {
+    /// Mandagen i uka dagen hører til.
+    func ukeStart(_ dag: String) -> String {
+        let d = Day.parse(dag)
+        var c = Calendar(identifier: .iso8601); c.locale = Locale(identifier: "nb_NO")
+        let ukedag = c.component(.weekday, from: d)   // 1 = søndag
+        return Day.add(dag, -((ukedag + 5) % 7))
+    }
+    func hentUke(_ dag: String) async -> [UkeHendelse] {
+        (try? await API.shared.rpc("gjoreliste_uke", ["fra": ukeStart(dag)])) ?? []
+    }
+    /// Tor velger hendelsen han beholder (nil = angre valget).
+    func velgAvtale(_ t: TaskRow, _ valgt: String?) async {
+        guard let i = tasks.firstIndex(where: { $0.id == t.id }), var a = tasks[i].avtale else { return }
+        a.valgt = valgt
+        tasks[i].avtale = a
+        await iKo(.oppdater("tasks", t.id, ["avtale": a.json]))
+        if let v = valgt, let navn = a.valg?.first(where: { $0.id == v })?.tittel {
+            await loggHendelse("Beholdt «\(navn)» i «\(t.t)»", symbol: "calendar.badge.checkmark", taskId: t.id)
+        }
+    }
+}
+
 /// Ett forslag fra Claude (tasks.forslag). type: epost, ring, lenke, dokument, oppgave, annet.
 struct Forslag: Codable, Hashable, Identifiable {
     var id: String

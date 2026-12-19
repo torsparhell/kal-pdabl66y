@@ -31,8 +31,9 @@ h2{font-size:1.05rem}
 .hi{color:var(--muted);font-size:.95rem}
 .bigrow{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
 /* Hjemme-ringen (Tor 18.12.2026) */
-.hjring{margin-left:auto;align-self:center;position:relative;width:58px;text-align:center;color:var(--accent);flex:none}
-.hjring svg{display:block}.hjring .hjt{position:absolute;top:0;left:0;width:58px;height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:.66rem;font-weight:700;line-height:1.15}
+.ukeb{margin:6px 0 10px}.ukerad{display:flex;gap:3px;margin-bottom:8px}.ukedag{flex:1;min-width:0;text-align:center;font-size:.75rem}.ukedag small{display:block;color:var(--muted)}.ukedag.valgt b{color:var(--accent)}.ukedag span{display:block;font-size:.6rem;text-align:left;background:color-mix(in srgb,var(--muted) 14%,transparent);border-radius:3px;padding:1px 2px;margin-top:2px;overflow-wrap:anywhere}.ukedag.valgt span{background:color-mix(in srgb,var(--accent) 14%,transparent)}.ukevalg{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--line)}.ukevalg .strk{text-decoration:line-through;color:var(--muted)}
+.hjring{margin-left:auto;align-self:center;position:relative;width:74px;text-align:center;color:var(--accent);flex:none}
+.hjring svg{display:block}.hjring .hjt{position:absolute;top:0;left:0;width:74px;height:74px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:.8rem;font-weight:700;line-height:1.15}
 .hjring small{display:block;font-size:.68rem;font-weight:600;margin-top:2px}
 .reached .hjring{position:absolute;right:14px;bottom:14px;color:#fff}.reached .x,.reached .bonus{padding-right:74px}
 /* Kortet «Klar til å trykke» midt i lista (Tor 18.12.2026) */
@@ -533,6 +534,32 @@ const IK_BILDE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
 const IK_BINDERS='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 11l-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7"/></svg>';
 const erPdf=v=>v.type==="pdf"||/\.pdf$/i.test(v.sti||"");
 let VEDLFEIL={};
+/* Uka fra kalenderen i avtale- og kollisjonsoppgaver, med «Behold» (Tor 19.12.2026, likt appene) */
+const UKE={};
+function ukeStart(d){const x=new Date(d+"T12:00:00");return add(d,-((x.getDay()+6)%7))}
+function ukeBox(t){const r=ROWS.tasks[t.id];const a=r&&r.avtale;if(!a||!a.dato)return null;const s0=ukeStart(a.dato);
+  if(!(s0 in UKE)){UKE[s0]=null;sb.rpc("gjoreliste_uke",{fra:s0}).then(({data})=>{UKE[s0]=data||[];render()})}
+  const box=document.createElement("div");box.className="ukeb";const L=UKE[s0]||[],nv=["ma","ti","on","to","fr","lø","sø"];
+  let h='<div class="ukerad">';for(let n=0;n<7;n++){const d=add(s0,n),v=d===a.dato;h+='<div class="ukedag'+(v?' valgt':'')+'"><small>'+nv[n]+'</small><b>'+Number(d.slice(8))+'</b>'+
+    L.filter(e=>e.start_tekst.slice(0,10)===d).slice(0,3).map(e=>'<span>'+(e.start_tekst.length>10?e.start_tekst.slice(11,13)+' ':'')+esc(e.tittel||"")+'</span>').join("")+'</div>'}
+  h+='</div>';box.innerHTML=h;
+  (a.valg||[]).forEach(v=>{const rad=document.createElement("div");rad.className="ukevalg";const str=a.valgt&&a.valgt!==v.id;
+    rad.innerHTML='<span'+(str?' class="strk"':'')+'>'+esc(v.tittel)+(v.tid?'<small> '+esc(v.tid)+'</small>':'')+'</span>';
+    if(!a.valgt){const b=document.createElement("button");b.className="btn";b.textContent="✓ Behold";b.onclick=e=>{e.stopPropagation();velgAvtale(t,v.id)};rad.appendChild(b)}
+    else if(a.valgt===v.id){rad.insertAdjacentHTML("beforeend",'<b aria-label="Beholdt" style="color:var(--accent)">✓</b>')}
+    else{const b=document.createElement("button");b.className="btn";b.textContent="Angre";b.onclick=e=>{e.stopPropagation();velgAvtale(t,null)};rad.appendChild(b)}
+    box.appendChild(rad)});
+  if(a.valgt)box.insertAdjacentHTML("beforeend",'<p class="meta">Claude lager utkast til å flytte den du ikke beholdt.</p>');
+  return box}
+function velgAvtale(t,id){const r=ROWS.tasks[t.id];if(!r||!r.avtale)return;r.avtale={...r.avtale,valgt:id};rebuild();render();
+  koLegg({op:"update",table:"tasks",id:t.id,row:{avtale:r.avtale,updated_at:new Date().toISOString()}});
+  if(id){const v=(r.avtale.valg||[]).find(x=>x.id===id);if(v&&typeof loggHendelse==="function")loggHendelse("Beholdt «"+v.tittel+"» i «"+t.t+"»","📅",t.id)}}
+/* Ring og nettside i åpen oppgave; ringeknappen viser navn og nummer, så du ser at det er rett kontakt (Tor 19.12.2026) */
+function raskeKnapper(t){const r=ROWS.tasks[t.id];const F=((r&&r.forslag)||[]).filter(f=>(f.status||"ny")==="ny"&&((f.type==="ring"&&f.tlf)||(f.type==="lenke"&&f.lenke)));
+  if(!F.length)return null;const d=document.createElement("div");d.className="acts";
+  F.slice(0,2).forEach(f=>{const a=document.createElement("a");a.className="btn";
+    if(f.type==="ring"){a.href="tel:"+String(f.tlf).replace(/[^0-9+]/g,"");a.textContent="📞 Ring "+(f.navn||"")+" · "+f.tlf}else{a.href=f.lenke;a.target="_blank";a.rel="noopener";a.textContent="🌐 "+(f.knapp||"Åpne")}
+    a.onclick=e=>e.stopPropagation();d.appendChild(a)});return d}
 function settVedlegg(id,liste){const r=ROWS.tasks[id];if(!r)return;const v=liste&&liste.length?liste:null;
   r.vedlegg=v;rebuild();render();koLegg({op:"update",table:"tasks",id,row:{vedlegg:v,updated_at:new Date().toISOString()}})}
 function nyttVedleggNavn(liste,grunn){const brukt=new Set(liste.map(v=>v.n));if(!brukt.has(grunn))return grunn;let i=2;while(brukt.has(grunn+" "+i))i++;return grunn+" "+i}
@@ -1204,6 +1231,8 @@ function card(t,lead,opt){
       main.onclick=e=>{if(e.target.closest(".more"))return;EDITID=null;openId=null;render()};li.append(chk,main);return li}
     // Vedlegg under tittelen, lenkene i notatet som rader under notatet (designvalg 12.12.2026)
     {const vb=vedleggBox(t);if(vb)more.appendChild(vb)}
+    {const rk=raskeKnapper(t);if(rk)more.appendChild(rk)}
+    {const ub=ukeBox(t);if(ub)more.appendChild(ub)}
     if(t.w)more.insertAdjacentHTML("beforeend","<p>"+lenket(t.w)+"</p>");
     {const lr=lenkeRader(t.w);if(lr)more.appendChild(lr)}
     // Det du gjør oftest, øverst – som i appen (1.12.2026)
@@ -1567,8 +1596,8 @@ function hjemmeStatus(){return{gjort:hjemmeGjort(TODAY),mal:hjemmeMal(TODAY)}}
 let HJEMOFF=0;/* «Vis N andre» blar videre på samme sted (Tor 18.12.2026: ser aldri sidelistene) */
 function dagensHjemmeting(){if(SET().tody_samlet)return[];const s=hjemmeStatus(),igjen=s.mal-s.gjort;if(igjen<=0)return[];const a=choreList(),k=Math.min(a.length,Math.min(3,Math.max(2,igjen)));if(!k)return[];const st0=(HJEMOFF*k)%a.length,r=[];for(let i=0;i<k;i++){const t=a[(st0+i)%a.length];if(!r.includes(t))r.push(t)}return r}
 function hjemmeBytt(n){if(choreList().length<=n)return null;const b=document.createElement("button");b.className="stokk";b.textContent="🔀";b.title="Vis "+n+" andre husarbeid";b.setAttribute("aria-label","Vis "+n+" andre husarbeid");b.onclick=()=>{HJEMOFF++;render()};return b}
-function hjemmeRing(){const s=hjemmeStatus(),f=Math.min(1,s.gjort/Math.max(1,s.mal)),C=2*Math.PI*24,full=s.gjort>=s.mal;
-  return '<div class="hjring" role="img" aria-label="'+(full?"Hjemme-målet er nådd":"Hjemme: "+s.gjort+" av "+s.mal+" husarbeid i dag")+'"><svg viewBox="0 0 58 58" width="58" height="58" aria-hidden="true"><circle cx="29" cy="29" r="24" fill="none" stroke="currentColor" stroke-opacity=".2" stroke-width="6"/><circle cx="29" cy="29" r="24" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-dasharray="'+(f*C).toFixed(1)+' '+C.toFixed(1)+'" transform="rotate(-90 29 29)"/></svg><span class="hjt" aria-hidden="true">'+(full?"🏠":"⌂")+'<br>'+Math.min(s.gjort,s.mal)+' av '+s.mal+'</span><small aria-hidden="true">Hjemme</small></div>'}
+function hjemmeRing(){const s=hjemmeStatus(),f=Math.min(1,s.gjort/Math.max(1,s.mal)),C=2*Math.PI*31,full=s.gjort>=s.mal;
+  return '<div class="hjring" role="img" aria-label="'+(full?"Hjemme-målet er nådd":"Hjemme: "+s.gjort+" av "+s.mal+" husarbeid i dag")+'"><svg viewBox="0 0 74 74" width="74" height="74" aria-hidden="true"><circle cx="37" cy="37" r="31" fill="none" stroke="currentColor" stroke-opacity=".2" stroke-width="7"/><circle cx="37" cy="37" r="31" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-dasharray="'+(f*C).toFixed(1)+' '+C.toFixed(1)+'" transform="rotate(-90 37 37)"/></svg><span class="hjt" aria-hidden="true">'+(full?"🏠":"⌂")+'<br>'+Math.min(s.gjort,s.mal)+'/'+s.mal+'</span></div>'}
 /* Del opp i steg (Tor 18.12.2026): stegene er oppgaver med kjede_id/steg/steg_av; bare det laveste åpne steget vises. */
 function stegVenter(t){const r=ROWS.tasks[t.id];if(!r||!r.kjede_id||!(r.steg>1))return false;
   return Object.values(ROWS.tasks).some(x=>x.kjede_id===r.kjede_id&&(x.steg||0)<r.steg&&!x.done&&!x.dropped)}

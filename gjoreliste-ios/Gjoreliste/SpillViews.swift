@@ -504,20 +504,18 @@ struct HjemmeRing: View {
         let s = store.hjemmeStatus()
         let full = s.gjort >= s.mal
         let andel = min(1, Double(s.gjort) / Double(max(1, s.mal)))
-        VStack(spacing: 3) {
-            ZStack {
-                Circle().stroke(farge.opacity(0.2), lineWidth: 6)
-                Circle().trim(from: 0, to: andel)
-                    .stroke(farge, style: StrokeStyle(lineWidth: 6, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                VStack(spacing: 0) {
-                    Image(systemName: full ? "house.fill" : "house").font(.caption)
-                    Text("\(min(s.gjort, s.mal)) av \(s.mal)").font(.caption2.weight(.semibold)).monospacedDigit()
-                }
+        // Større ring uten ordet «Hjemme» under (Tor 19.12.2026, skisse A): huset sier hva den er
+        ZStack {
+            Circle().stroke(farge.opacity(0.2), lineWidth: 7)
+            Circle().trim(from: 0, to: andel)
+                .stroke(farge, style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            VStack(spacing: 1) {
+                Image(systemName: full ? "house.fill" : "house").font(.subheadline)
+                Text("\(min(s.gjort, s.mal))/\(s.mal)").font(.footnote.weight(.semibold)).monospacedDigit()
             }
-            .frame(width: 54, height: 54)
-            Text("Hjemme").font(.caption2.weight(.medium))
         }
+        .frame(width: 70, height: 70)
         .foregroundStyle(farge)
         .animation(.spring(duration: 0.45), value: s.gjort)
         .accessibilityElement(children: .ignore)
@@ -637,28 +635,7 @@ struct KlarKort: View {
             .accessibilityLabel("Flere valg")
     }
 
-    private func utfor(_ f: Forslag) {
-        switch f.type ?? "" {
-        case "epost":
-            var c = URLComponents()
-            c.scheme = "mailto"
-            c.path = f.til ?? ""
-            c.queryItems = [URLQueryItem(name: "subject", value: f.emne ?? ""), URLQueryItem(name: "body", value: f.utkast ?? "")]
-            if let url = c.url { openURL(url) }
-            Task { await store.settForslag(task, f.id, status: "apnet", tekst: "Åpnet som e-post. Send den selv når du er fornøyd.") }
-        case "ring" where f.tlf != nil:
-            let nr = (f.tlf ?? "").filter { $0.isNumber || $0 == "+" }
-            if let url = URL(string: "tel:\(nr)") { openURL(url) }
-            Task { await store.settForslag(task, f.id, status: "apnet", tekst: "Ringer.") }
-        default:
-            if let l = f.lenke, let url = URL(string: l), ["http", "https"].contains(url.scheme ?? "") {
-                openURL(url)
-                Task { await store.settForslag(task, f.id, status: "apnet", tekst: "Åpnet.") }
-            } else {
-                Task { await store.settForslag(task, f.id, status: "godkjent", tekst: "Godkjent. Claude gjør det i neste kjøring.") }
-            }
-        }
-    }
+    private func utfor(_ f: Forslag) { utforForslag(f, task: task, store: store, openURL: openURL) }
 
     @ViewBuilder private func meny(_ h: [Forslag]) -> some View {
         // Ikke «Åpne oppgaven» her: trykk på kortet åpner den allerede (Tor 18.12.2026)
@@ -1091,5 +1068,136 @@ struct SiNoeFelt: View {
         .animation(.snappy, value: store.siSkriv)
         .animation(.spring(duration: 0.45, bounce: 0.3), value: store.siFor(task.id)?.status)
         .animation(.spring(duration: 0.45, bounce: 0.3), value: store.siFor(task.id)?.id)
+    }
+}
+
+
+// MARK: - Uka fra kalenderen i avtale- og kollisjonsoppgaver (Tor 19.12.2026, skisse godkjent)
+
+/// Uka (mandag–søndag) rundt dagen oppgaven gjelder, fra Tors egne kalendere, og under den hendelsene som kolliderer
+/// med en «Behold»-knapp hver. Den du ikke beholder strykes over; «Angre» tar valget tilbake.
+struct UkeKort: View {
+    @EnvironmentObject var store: Store
+    let task: TaskRow
+    let avtale: Avtale
+    @State private var uke: [UkeHendelse] = []
+    @State private var lastet = false
+
+    private static let ukedager = ["ma", "ti", "on", "to", "fr", "lø", "sø"]
+
+    var body: some View {
+        let start = store.ukeStart(avtale.dato)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 3) {
+                ForEach(0..<7, id: \.self) { n in
+                    let dag = Day.add(start, n)
+                    let valgtDag = dag == avtale.dato
+                    VStack(spacing: 3) {
+                        Text(Self.ukedager[n]).font(.caption2).foregroundStyle(.secondary)
+                        Text("\(Calendar.current.component(.day, from: Day.parse(dag)))")
+                            .font(.footnote.weight(valgtDag ? .bold : .regular))
+                            .foregroundStyle(valgtDag ? accent : .primary)
+                        ForEach(uke.filter { $0.dag == dag }.prefix(3), id: \.self) { h in
+                            Text(h.klokke.map { "\($0.prefix(2)) \(h.tittel ?? "")" } ?? (h.tittel ?? ""))
+                                .font(.caption2)
+                                .minimumScaleFactor(0.7)
+                                .lineLimit(2)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 2).padding(.vertical, 1)
+                                .background((valgtDag ? accent : Color.secondary).opacity(0.14), in: .rect(cornerRadius: 3))
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            .redacted(reason: lastet ? [] : .placeholder)
+            if let valg = avtale.valg, !valg.isEmpty {
+                ForEach(valg) { v in
+                    let strøket = avtale.valgt != nil && avtale.valgt != v.id
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(v.tittel).font(.subheadline)
+                                .strikethrough(strøket)
+                                .foregroundStyle(strøket ? .secondary : .primary)
+                            if let tid = v.tid { Text(tid).font(.caption).foregroundStyle(.secondary) }
+                        }
+                        Spacer(minLength: 6)
+                        if avtale.valgt == nil {
+                            Button { Task { await store.velgAvtale(task, v.id) } } label: {
+                                KnappEtikett(tekst: "Behold", symbol: "checkmark", hoyde: 28).font(.subheadline)
+                            }
+                            .buttonStyle(.bordered).tint(accent)
+                        } else if avtale.valgt == v.id {
+                            Image(systemName: "checkmark.circle.fill").foregroundStyle(accent)
+                                .accessibilityLabel("Beholdt")
+                        } else {
+                            Button { Task { await store.velgAvtale(task, nil) } } label: {
+                                KnappEtikett(tekst: "Angre", symbol: "arrow.uturn.backward", hoyde: 28).font(.subheadline)
+                            }
+                            .buttonStyle(.bordered).tint(.secondary)
+                        }
+                    }
+                }
+                if avtale.valgt != nil {
+                    Text("Claude lager utkast til å flytte den du ikke beholdt.").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .task(id: avtale.dato) {
+            uke = await store.hentUke(avtale.dato)
+            lastet = true
+        }
+    }
+}
+
+/// Ring og nettsider ved feltet som spretter ut når du trykker på en oppgave (Tor 19.12.2026, skisse B). Ringeknappen
+/// viser navnet og nummeret, så du ser at det er rett kontakt før du trykker. Bare forslag med nummer eller lenke.
+struct RaskeHandlinger: View {
+    @EnvironmentObject var store: Store
+    @Environment(\.openURL) private var openURL
+    let task: TaskRow
+
+    var body: some View {
+        let h = (task.forslag ?? []).filter {
+            ($0.status ?? "ny") == "ny" && (($0.type == "ring" && $0.tlf != nil) || $0.type == "lenke" && $0.lenke != nil)
+        }
+        if !h.isEmpty {
+            HStack(spacing: 8) {
+                ForEach(h.prefix(2)) { f in
+                    Button { utforForslag(f, task: task, store: store, openURL: openURL) } label: {
+                        if f.type == "ring" {
+                            KnappEtikett(tekst: "Ring \(f.navn ?? "") · \(f.tlf ?? "")", symbol: "phone", hoyde: 30).font(.subheadline)
+                        } else {
+                            KnappEtikett(tekst: f.knapp ?? "Åpne", symbol: "safari", hoyde: 30).font(.subheadline)
+                        }
+                    }
+                    .buttonStyle(.bordered).tint(accent)
+                }
+            }
+        }
+    }
+}
+
+/// Det et forslag gjør når du trykker (felles for kortet «Klar til å trykke» og knappene ved feltet – aldri to utgaver).
+@MainActor func utforForslag(_ f: Forslag, task: TaskRow, store: Store, openURL: OpenURLAction) {
+    switch f.type ?? "" {
+    case "epost":
+        var c = URLComponents()
+        c.scheme = "mailto"
+        c.path = f.til ?? ""
+        c.queryItems = [URLQueryItem(name: "subject", value: f.emne ?? ""), URLQueryItem(name: "body", value: f.utkast ?? "")]
+        if let url = c.url { openURL(url) }
+        Task { await store.settForslag(task, f.id, status: "apnet", tekst: "Åpnet som e-post. Send den selv når du er fornøyd.") }
+    case "ring" where f.tlf != nil:
+        let nr = (f.tlf ?? "").filter { $0.isNumber || $0 == "+" }
+        if let url = URL(string: "tel:\(nr)") { openURL(url) }
+        Task { await store.settForslag(task, f.id, status: "apnet", tekst: "Ringer.") }
+    default:
+        if let l = f.lenke, let url = URL(string: l), ["http", "https"].contains(url.scheme ?? "") {
+            openURL(url)
+            Task { await store.settForslag(task, f.id, status: "apnet", tekst: "Åpnet.") }
+        } else {
+            Task { await store.settForslag(task, f.id, status: "godkjent", tekst: "Godkjent. Claude gjør det i neste kjøring.") }
+        }
     }
 }
