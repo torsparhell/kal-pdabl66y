@@ -42,11 +42,11 @@
       -webkit-mask-image: linear-gradient(to bottom, #000 75%, transparent); mask-image: linear-gradient(to bottom, #000 75%, transparent); }
     .tv-rd-visalt { all: unset; cursor: pointer; color: #2563eb; font-size: 13px; margin: 4px 0 8px; display: inline-block; }
     /* To kolonner (skisse B, Tor 19.12.2026). Innleggene går i rader, venstre så høyre. */
-    html.tv-rd-to #siteTable { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 18px; align-items: start; }
+    html.tv-rd-to #siteTable { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 18px; align-items: start; grid-auto-rows: 4px; }
     html.tv-rd-to #siteTable > :not(.thing) { grid-column: 1 / -1; }
     html.tv-rd-to #siteTable > .clearleft { display: none; }
-    html.tv-rd-to #siteTable > .thing { min-width: 0; margin-bottom: 10px; }
-    html.tv-rd-to #siteTable > .thing .entry { overflow: hidden; }
+    html.tv-rd-to #siteTable > .thing { min-width: 0; margin: 0; }
+    html.tv-rd-to #siteTable > .thing .entry { min-width: 0; }
     #tv-rd-kol { display: inline-flex; vertical-align: middle; margin: 0 6px; border: 1px solid rgba(156, 163, 175, .4); border-radius: 5px; overflow: hidden; }
     #tv-rd-kol button { all: unset; cursor: pointer; padding: 1px 7px; font-size: 11px; color: #9ca3af; }
     #tv-rd-kol button[aria-pressed="true"] { background: #2563eb; color: #fff; }
@@ -161,6 +161,18 @@
     return s;
   }
   // Valget 1 eller 2 kolonner, oppe til høyre ved brukernavnet. Samme nøkkel som på innstillingssiden.
+  // Murstein: rader på 4 px, og hvert innlegg spenner over så mange rader som det er høyt (+ 12 px luft).
+  // Da legger rutenettet neste innlegg i kolonnen som har plass først, uten hull under korte innlegg.
+  const hoyde = new ResizeObserver((rader) => {
+    for (const r of rader) {
+      const el = r.target;
+      if (!document.documentElement.classList.contains('tv-rd-to')) { el.style.gridRowEnd = ''; continue; }
+      el.style.gridRowEnd = 'span ' + Math.ceil((el.getBoundingClientRect().height + 12) / 4);
+    }
+  });
+  function murstein() {
+    document.querySelectorAll('#siteTable > .thing:not([data-tv-mur])').forEach((t) => { t.setAttribute('data-tv-mur', ''); hoyde.observe(t); });
+  }
   function kolonneValg() {
     if (!ER_LISTE || document.getElementById('tv-rd-kol')) return;
     const plass = document.querySelector('#header-bottom-right');
@@ -172,7 +184,10 @@
     for (const [v, t] of [['1', '1 kolonne'], ['2', '2 kolonner']]) {
       const b = document.createElement('button');
       b.dataset.v = v; b.textContent = t;
-      b.addEventListener('click', () => { valg['tv.reddit.kolonner'] = v; klasser(); TV.sett('tv.reddit.kolonner', v); });
+      b.addEventListener('click', () => {
+        valg['tv.reddit.kolonner'] = v; klasser(); TV.sett('tv.reddit.kolonner', v);
+        document.querySelectorAll('#siteTable > .thing').forEach((t) => { hoyde.unobserve(t); hoyde.observe(t); });
+      });
       g.appendChild(b);
     }
     plass.insertBefore(g, plass.firstChild);
@@ -256,10 +271,13 @@
       return [...dok.querySelectorAll('#siteTable > .thing.link[data-fullname]')];
     } catch (e) { return []; }
   }
+  // Top (i dag) i sidene på 100, så Top (uke) når dagen er brukt opp (Tor 19.12.2026: «bland inn mer fra Top, si 40%»).
+  let topNeste = { t: 'day', etter: '' };
   async function lagBlandKo() {
-    const [top, best] = await Promise.all([hentListe('/top/?t=day&limit=100'), hentListe('/best/?limit=50')]);
-    const alle = [];
-    for (let i = 0; i < Math.max(top.length, best.length); i++) { if (top[i]) alle.push(top[i]); if (best[i]) alle.push(best[i]); }
+    if (!topNeste) return [];
+    const alle = await hentListe('/top/?t=' + topNeste.t + '&limit=100' + (topNeste.etter ? '&after=' + topNeste.etter : ''));
+    if (alle.length) topNeste.etter = alle[alle.length - 1].getAttribute('data-fullname');
+    if (alle.length < 100) topNeste = topNeste.t === 'day' ? { t: 'week', etter: '' } : null;
     const unike = alle.filter((el) => { const id = el.getAttribute('data-fullname'); if (brukt.has(id)) return false; brukt.add(id); return !!info(el); });
     const { skjul = [] } = await send({ tv: 'redditSjekk', innlegg: unike.map(info) });
     const vekk = new Set(skjul.map((s) => s.id));
@@ -270,18 +288,25 @@
     if (blander) return;
     blander = true;
     try {
-      if (!blandKo) blandKo = await lagBlandKo();
+      if (!blandKo) blandKo = [];
+      for (let n = 0; blandKo.length < 20 && topNeste && n < 3; n++) blandKo.push(...await lagBlandKo());
       const tabell = document.querySelector('#siteTable');
       if (!tabell) return;
       const paaSiden = new Set([...document.querySelectorAll('.thing.link[data-fullname]')].map((e) => e.getAttribute('data-fullname')));
       blandKo = blandKo.filter((el) => !paaSiden.has(el.getAttribute('data-fullname')));
-      // Ett innblandet innlegg etter hvert tredje Hot-innlegg som ikke har fått et ennå.
+      // 40 % fra Top: to innblandede etter hvert tredje vanlige innlegg (3 + 2).
       const hot = [...tabell.querySelectorAll('.thing.link[data-fullname]:not([data-tv-blandet])')].filter((e) => !e.hasAttribute('data-tv-plass'));
       for (let i = 2; i < hot.length && blandKo.length; i += 3) {
-        const inn = document.importNode(blandKo.shift(), true);
-        inn.setAttribute('data-tv-blandet', '');
+        let etter = hot[i];
+        for (let n = 0; n < 2 && blandKo.length; n++) {
+          const inn = document.importNode(blandKo.shift(), true);
+          inn.setAttribute('data-tv-blandet', '');
+          const skille = document.createElement('div');
+          skille.className = 'clearleft';
+          etter.after(inn, skille);
+          etter = skille;
+        }
         hot[i].setAttribute('data-tv-plass', '');
-        hot[i].after(inn);
       }
       hot.forEach((e) => e.setAttribute('data-tv-plass', ''));
     } finally { blander = false; }
@@ -405,10 +430,12 @@
     });
     if (!valg['tv.reddit.videoAuto'] || !ER_LISTE) return;
     // Utvid videoinnlegg (Reddits og RES sine utvid-knapper), bare én gang per innlegg.
-    document.querySelectorAll('.thing.link:not([data-tv-utvidet]) .expando-button.collapsed').forEach((k) => {
-      const t = k.closest('.thing');
+    // Alt utvides: bilder, gallerier, video og tekst (Tor 19.12.2026: «mangler bilder til venstre?»).
+    document.querySelectorAll('.thing.link:not([data-tv-utvidet])').forEach((t) => {
+      const k = t.querySelector('.entry .expando-button:is(.collapsed, .collapsedExpando):not(.expanded)');
+      if (!k) return;
       t.setAttribute('data-tv-utvidet', '');
-      if (/video|selftext/.test(k.className) || /^v\.redd\.it$|gfycat|redgifs|streamable/.test(t.getAttribute('data-domain') || '')) k.click();
+      k.click();
     });
   }
 
@@ -475,7 +502,7 @@
     kolonneValg(); // nytt Reddit-utseende: bare utseende-CSS-en (som ikke treffer noe der)
     behandle();
     let raf = 0;
-    new MutationObserver(() => { planlegg(); if (!raf) raf = requestAnimationFrame(() => { raf = 0; bilder(); videoer(); artikler(); kortTekst(); }); }).observe(document.body, { childList: true, subtree: true });
+    new MutationObserver(() => { planlegg(); if (!raf) raf = requestAnimationFrame(() => { raf = 0; bilder(); videoer(); artikler(); kortTekst(); murstein(); }); }).observe(document.body, { childList: true, subtree: true });
     bilder();
     videoer();
     artikler();
