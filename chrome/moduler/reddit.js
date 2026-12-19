@@ -29,6 +29,11 @@
     html.tv-rd-uten-flair .thing.link .linkflairlabel, html.tv-rd-uten-flair .thing.link .flair { display: none !important; }
     html.tv-rd-uten-side .side { display: none !important; }
     html.tv-rd-uten-side .content[role="main"], html.tv-rd-uten-side body > .content { margin-right: 5px !important; }
+    html.tv-rd-venter #siteTable > .thing.link:not([data-tv-ok]) { visibility: hidden !important; }
+    #tv-rd-nedtelling { display: inline-block; vertical-align: middle; width: 44px; height: 3px; margin: 0 6px;
+      border-radius: 2px; background: rgba(37, 99, 235, .18); overflow: hidden; opacity: 0; transition: opacity .3s; }
+    #tv-rd-nedtelling.paa { opacity: 1; }
+    #tv-rd-nedtelling > i { display: block; height: 100%; width: 100%; background: #2563eb; border-radius: 2px; }
   `;
   function stil() {
     if (document.getElementById('tv-reddit-stil')) return;
@@ -37,7 +42,13 @@
     s.textContent = CSS;
     (document.head || document.documentElement).appendChild(s);
   }
+  // Siste kjente valg ligger i sidens localStorage, så utseendet kan settes før chrome.storage har svart
+  // (Tor 19.12.2026: sidefeltet ble først borte etter noen sekunder).
+  const LAGER = 'tv-reddit-valg';
+  try { Object.assign(valg, JSON.parse(localStorage.getItem(LAGER) || 'null') ||
+    Object.fromEntries(NOKLER.map((n) => [n, TV.STANDARD[n]]))); } catch (e) { /* */ }
   function klasser() {
+    try { localStorage.setItem(LAGER, JSON.stringify(valg)); } catch (e) { /* */ }
     document.documentElement.classList.toggle('tv-rd-uten-flair', !!valg['tv.reddit.utenFlair']);
     document.documentElement.classList.toggle('tv-rd-uten-side', !!valg['tv.reddit.utenSidefelt']);
   }
@@ -92,16 +103,45 @@
   const obs = new IntersectionObserver((rader) => {
     const naa = Date.now();
     for (const r of rader) {
-      if (r.isIntersecting && r.intersectionRatio >= 0.5) { if (!paaSkjerm.has(r.target)) paaSkjerm.set(r.target, naa); }
+      if (r.isIntersecting && (r.intersectionRatio >= 0.5 || r.intersectionRect.height >= innerHeight * 0.5)) { if (!paaSkjerm.has(r.target)) paaSkjerm.set(r.target, naa); }
       else paaSkjerm.delete(r.target);
     }
-  }, { threshold: [0, 0.5] });
+  }, { threshold: [0, 0.1, 0.25, 0.5, 0.75, 1] });
+
+  // Nedtellingen ved brukernavnet øverst til høyre (Tor 19.12.2026): viser tiden som er igjen for det innlegget på
+  // skjermen som har lengst igjen. Kommer noe nytt til syne, starter den på nytt. Scroller du forbi noe på kortere
+  // tid, telles det ikke (det forlater paaSkjerm før tiden er ute).
+  function stolpe() {
+    let s = document.getElementById('tv-rd-nedtelling');
+    if (s) return s;
+    const plass = document.querySelector('#header-bottom-right');
+    if (!plass) return null;
+    s = document.createElement('span');
+    s.id = 'tv-rd-nedtelling';
+    s.setAttribute('role', 'progressbar');
+    s.appendChild(document.createElement('i'));
+    plass.insertBefore(s, plass.firstChild);
+    return s;
+  }
+  function visNedtelling(igjen, grense) {
+    const s = stolpe();
+    if (!s) return;
+    s.classList.toggle('paa', igjen > 0);
+    if (igjen > 0) {
+      s.firstChild.style.width = Math.max(0, Math.min(100, (igjen / grense) * 100)) + '%';
+      s.title = 'Skjules om ' + Math.ceil(igjen / 1000) + ' s';
+    }
+  }
+
   setInterval(() => {
-    if (!valg['tv.reddit.sett'] || document.hidden) return;
+    if (!valg['tv.reddit.sett'] || !ER_LISTE) return;
     const grense = (parseFloat(valg['tv.reddit.settSek']) || 5) * 1000;
+    if (document.hidden) { visNedtelling(0, grense); return; }
     const naa = Date.now();
+    let lengst = 0;
     for (const [el, fra] of paaSkjerm) {
-      if (naa - fra < grense || merket.has(el)) continue;
+      if (merket.has(el)) continue;
+      if (naa - fra < grense) { lengst = Math.max(lengst, grense - (naa - fra)); continue; }
       const p = info(el);
       merket.add(el);
       paaSkjerm.delete(el);
@@ -113,7 +153,8 @@
       send({ tv: 'redditSett', innlegg: ko });
       hide(ko.map((p) => p.id));
     }
-  }, 1000);
+    visNedtelling(lengst, grense);
+  }, 100);
 
   // ---------- ta bort det som er sett, og duplikater ----------
   const behandlet = new WeakSet();
@@ -134,8 +175,10 @@
         if (grunn.get(id) === 'duplikat') duplikater.push(info(el));
         fjern(el);
       }
+      nye.forEach((el) => el.setAttribute('data-tv-ok', ''));
       if (duplikater.length) { send({ tv: 'redditSett', innlegg: duplikater }); hide(duplikater.map((p) => p.id)); }
     }
+    nye.forEach((el) => el.setAttribute('data-tv-ok', ''));
     for (const el of nye) if (el.isConnected && !merket.has(el)) obs.observe(el);
     if (ER_FORSIDE && valg['tv.reddit.bland']) bland();
   }
@@ -193,13 +236,22 @@
   function start() {
     stil();
     klasser();
-    if (!gammelt()) return; // nytt Reddit-utseende: bare utseende-CSS-en (som ikke treffer noe der)
+    if (!gammelt()) { document.documentElement.classList.remove('tv-rd-venter'); return; } // nytt Reddit-utseende: bare utseende-CSS-en (som ikke treffer noe der)
     behandle();
     new MutationObserver(planlegg).observe(document.body, { childList: true, subtree: true });
   }
+  // Utseendet settes med en gang (før siden tegnes), fra hurtiglageret.
+  stil();
+  klasser();
+  if (valg['tv.reddit.sett'] && ER_LISTE) {
+    document.documentElement.classList.add('tv-rd-venter');
+    setTimeout(() => document.documentElement.classList.remove('tv-rd-venter'), 4000); // sikkerhetsnett
+  }
   TV.hent(NOKLER).then((v) => {
     Object.assign(valg, v);
-    if (document.readyState === 'loading') { stil(); klasser(); document.addEventListener('DOMContentLoaded', start, { once: true }); }
+    klasser();
+    if (!valg['tv.reddit.sett']) document.documentElement.classList.remove('tv-rd-venter');
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
     else start();
   });
   TV.lytt((n, v) => { if (NOKLER.includes(n)) { valg[n] = v; klasser(); } });
