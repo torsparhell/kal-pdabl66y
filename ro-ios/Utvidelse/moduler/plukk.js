@@ -1,9 +1,9 @@
-// «Fjern noe på siden» fra menyen i Safari. Tor trykker på det han vil ha bort; «Større» tar med det rundt.
+// «Fjern noe på siden» fra menyen i Safari. Tor trykker på det han vil ha bort; «Større» tar med det rundt, «Mindre» går tilbake mot det han trykket på.
 // Velgeren lagres per nettsted (sider[side].fjernet) og kan angres under Nettsteder i appen.
 (() => {
   if (window.top !== window) return;
   const side = RO.nettsted(location.hostname);
-  let valgt = null, vert = null, skygge = null, merke = null;
+  let valgt = null, kjerne = null, vert = null, skygge = null, merke = null;
 
   function velger(el) {
     const stabil = (s) => s && !/\d{3,}|[A-Z0-9]{6,}|^css-|^sc-|__/.test(s);
@@ -29,9 +29,10 @@
     valgt = el;
     const r = el.getBoundingClientRect();
     Object.assign(merke.style, { display: 'block', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
-    skygge.getElementById('tekst').textContent = 'Trykk «Fjern», eller «Større» for å ta med det rundt';
+    skygge.getElementById('tekst').textContent = 'Trykk «Fjern». «Større» og «Mindre» endrer hvor mye som er med';
     skygge.getElementById('fjern').disabled = false;
-    skygge.getElementById('storre').disabled = false;
+    skygge.getElementById('storre').disabled = !(el.parentElement && el.parentElement !== document.body);
+    skygge.getElementById('mindre').disabled = el === kjerne;
   }
 
   function trykk(e) {
@@ -39,13 +40,13 @@
     e.preventDefault();
     e.stopPropagation();
     const el = document.elementFromPoint(e.clientX, e.clientY);
-    if (el && el !== document.documentElement && el !== document.body) marker(el);
+    if (el && el !== document.documentElement && el !== document.body) { kjerne = el; marker(el); }
   }
 
   function slutt() {
     removeEventListener('click', trykk, true);
     vert?.remove();
-    vert = null; valgt = null;
+    vert = null; valgt = null; kjerne = null;
   }
 
   function start() {
@@ -64,11 +65,18 @@
       #merke{position:fixed;display:none;z-index:2147483646;pointer-events:none;border:2px solid #007aff;background:rgba(0,122,255,.15);border-radius:4px}</style>
       <div id="merke"></div>
       <div class="linje"><p id="tekst">Trykk på det du vil fjerne</p>
-      <div class="b"><button class="h" id="fjern" disabled>Fjern</button><button id="storre" disabled>Større</button><button id="avbryt">Avbryt</button></div></div>`;
+      <div class="b"><button class="h" id="fjern" disabled>Fjern</button><button id="mindre" disabled>Mindre</button><button id="storre" disabled>Større</button><button id="avbryt">Avbryt</button></div></div>`;
     merke = skygge.getElementById('merke');
     skygge.getElementById('avbryt').addEventListener('click', slutt);
     skygge.getElementById('storre').addEventListener('click', () => {
       if (valgt && valgt.parentElement && valgt.parentElement !== document.body) marker(valgt.parentElement);
+    });
+    skygge.getElementById('mindre').addEventListener('click', () => {
+      // Ett steg ned: barnet av det valgte som inneholder det Tor trykket på.
+      if (!valgt || !kjerne || valgt === kjerne) return;
+      let e = kjerne;
+      while (e.parentElement && e.parentElement !== valgt) e = e.parentElement;
+      if (e.parentElement === valgt) marker(e);
     });
     skygge.getElementById('fjern').addEventListener('click', () => {
       if (!valgt) return;

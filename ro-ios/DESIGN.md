@@ -23,6 +23,8 @@
   4. **Menyen i Safari** (puslebiten i adressefeltet) – bare det som gjelder nettstedet du står på: Mørk modus her
      (Følg/Mørk/Lys), Fjern noe på siden, Blokker nettstedet, Pause verktøyene her, Åpne appen.
   5. **Blokkert side** – «Du ville holde deg unna X», Tilbake (prominent), «Åpne likevel om 10 s» → «Åpne i 10 minutter».
+- **Fjern noe på siden** (Tor 19.12.2026): linja øverst har Fjern (prominent), Mindre, Større, Avbryt. Større tar med
+  det rundt; Mindre går ett steg tilbake mot det han trykket på.
 - **Faner (3):** Verktøy, Fokus, Nettsteder. Nettsteder viser det som er gjort per nettsted fra menyen
   (låst mørk/lys, fjernede ting, pause), og alt kan angres der («Vis igjen», «Nullstill»).
 - **Indre skjerm** (skissen 17.12.2026, Tor: «Ja»): Safari viser mobilsider like store på den indre skjermen.

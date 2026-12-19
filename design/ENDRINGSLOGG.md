@@ -954,3 +954,6 @@ Purr/Åpne/Godkjenn i «Klar til å trykke» ble høye piller med bare hake (Lab
 ## 18.12.2026 – Gjøreliste iOS 1.5.71 / Mac 1.1.57: knapperaden i klar-kortet på én linje
 ⋯ opp i overskriften, knappetekst i listeskrift, ingen hake-symbol på «annet», regel for knappetekst (vanlige ord, ~24 tegn til sammen). Knappetekstene på de klare oppgavene skrevet om. Tilbake: forrige commit.
 - 18.12.2026 Brev Windows: Claude-svaret under e-posten fikk «Skjul» som folder det til én linje (trykk for å vise igjen). Angre: fjern TegnFoldet og Skjul-knappen i brev-windows/Brev.App/Views/ClaudeKort.cs.
+
+## 19.12.2026 – Ro: «Mindre» i Fjern noe på siden
+Ny knapp ved siden av «Større», går ett steg tilbake mot det Tor trykket på. Angre: fjern knappen i `ro-ios/Utvidelse/moduler/plukk.js`.
