@@ -557,7 +557,15 @@
       const info = { kolonner: document.documentElement.classList.contains('tv-rd-to'), stDisplay: st && getComputedStyle(st).display,
         stBredde: st && Math.round(st.getBoundingClientRect().width), foreldre, tingBredde: t && Math.round(t.getBoundingClientRect().width),
         tingOverflow: t && getComputedStyle(t).overflow, kjede };
-      console.error('[Tors verktøy] reddit-diagnose ' + JSON.stringify(info).slice(0, 950));
+      // Flere innlegg med media, ikke bare det første (bilder, video og galleri kan være bygget ulikt).
+      info.flere = [...document.querySelectorAll('.thing.link')].slice(0, 12).map((t) => {
+        const m = t.querySelector('.entry img:not(.thumbnail img), .entry video');
+        const r = t.getBoundingClientRect();
+        return { tittel: (t.querySelector('a.title')?.textContent || '').slice(0, 40), bredde: Math.round(r.width), hoyde: Math.round(r.height),
+          span: t.style.gridRowEnd, media: m ? m.tagName + ' ' + Math.round(m.getBoundingClientRect().width) + 'x' + Math.round(m.getBoundingClientRect().height) +
+            ' pos=' + getComputedStyle(m).position : '', html: (t.querySelector('.entry .expando, .entry .res-expando-box')?.outerHTML || '').replace(/\s+/g, ' ').slice(0, 600) };
+      });
+      send({ tv: 'redditDiagnose', info });
     } catch (e) { /* */ }
   }
 

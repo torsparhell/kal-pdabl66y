@@ -271,4 +271,9 @@ export function redditSammendrag(url) {
   return svar;
 }
 
+export async function redditDiagnose(info) {
+  try { return (await server({ handling: 'diagnose', versjon: chrome.runtime.getManifest().version, info })) || { feil: 'ingen nøkkel' }; }
+  catch (e) { return { feil: String(e) }; }
+}
+
 export const _test = { bits, normUrl, likSett, leggIMinnet };
