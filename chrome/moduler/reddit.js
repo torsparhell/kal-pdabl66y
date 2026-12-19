@@ -555,6 +555,12 @@
     videoer();
     artikler();
   }
+  // Last på nytt = alt er nytt, så start øverst (Tor 19.12.2026). Chrome husket rulleposisjonen, og RES lastet da
+  // side etter side for å nå den igjen.
+  if (ER_LISTE) {
+    try { history.scrollRestoration = 'manual'; } catch (e) { /* */ }
+    scrollTo(0, 0);
+  }
   // Utseendet settes med en gang (før siden tegnes), fra hurtiglageret.
   stil();
   klasser();
