@@ -38,14 +38,29 @@ jobs:
             shortcuts sign --mode anyone --input "$RUNNER_TEMP/$navn-usignert.shortcut" --output "$RUNNER_TEMP/ut/$navn.shortcut"
             echo "Signert: $navn.shortcut" >> "$GITHUB_STEP_SUMMARY"
           done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: snarveier
+          path: ${{ runner.temp }}/ut/*.shortcut
+
+  legg-ut:
+    # gh finnes ikke på MacBooken – releasen legges ut fra GitHub
+    needs: signer
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: snarveier
+          path: ut
       - name: Legg ut som release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           if gh release view snarveier >/dev/null 2>&1; then
-            gh release upload snarveier "$RUNNER_TEMP"/ut/*.shortcut --clobber
+            gh release upload snarveier ut/*.shortcut --clobber
           else
-            gh release create snarveier "$RUNNER_TEMP"/ut/*.shortcut --title "Snarveier" \
+            gh release create snarveier ut/*.shortcut --title "Snarveier" \
               --notes "Signerte snarveier til iPhone. Åpne siden snarveier/ og trykk «Hent snarvei»." --latest=false
           fi
