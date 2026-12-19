@@ -63,7 +63,8 @@
     html.tv-rd-to #siteTable { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 18px; align-items: start; grid-auto-rows: 4px; }
     html.tv-rd-to #siteTable > :not(.thing) { grid-column: 1 / -1; }
     html.tv-rd-to #siteTable > .clearleft { display: none; }
-    html.tv-rd-to #siteTable > .thing { min-width: 0; max-width: 100%; margin: 0; overflow: hidden; }
+    html.tv-rd-to #siteTable > .thing { min-width: 0; max-width: 100%; margin: 0; overflow: hidden; position: relative; }
+    html.tv-rd-to #siteTable .thing .entry :is(div, a, img, video, iframe, figure, span) { max-width: 100% !important; }
     html.tv-rd-to #siteTable { max-width: calc(100vw - 40px); }
     html.tv-rd-to #siteTable > .thing .entry { min-width: 0; }
     #tv-rd-kol { display: inline-flex; vertical-align: middle; margin: 0 6px; border: 1px solid rgba(156, 163, 175, .4); border-radius: 5px; overflow: hidden; }
@@ -539,6 +540,27 @@
     });
   }
 
+  // ---------- diagnose (19.12.2026, midlertidig): Claude får ikke åpne Reddit, så siden forteller selv hvordan
+  // RES har bygget innleggene, i app_feil (sted «reddit-diagnose»). Én gang per side, 10 s etter start.
+  function diagnose() {
+    try {
+      const st = document.querySelector('#siteTable');
+      const foreldre = {};
+      document.querySelectorAll('.thing.link').forEach((t) => { const p = t.parentElement; const k = p ? p.tagName + '#' + p.id + '.' + [...p.classList].join('.') : '-'; foreldre[k] = (foreldre[k] || 0) + 1; });
+      const media = document.querySelector('.thing.link .entry img:not(.thumbnail img), .thing.link .entry video');
+      const kjede = [];
+      for (let e = media; e && !e.classList?.contains('thing'); e = e.parentElement) {
+        const cs = getComputedStyle(e);
+        kjede.push(e.tagName + '.' + [...e.classList].slice(0, 3).join('.') + ' pos=' + cs.position + ' w=' + Math.round(e.getBoundingClientRect().width) + ' inl=' + (e.getAttribute('style') || '').slice(0, 80));
+      }
+      const t = media?.closest('.thing');
+      const info = { kolonner: document.documentElement.classList.contains('tv-rd-to'), stDisplay: st && getComputedStyle(st).display,
+        stBredde: st && Math.round(st.getBoundingClientRect().width), foreldre, tingBredde: t && Math.round(t.getBoundingClientRect().width),
+        tingOverflow: t && getComputedStyle(t).overflow, kjede };
+      console.error('[Tors verktøy] reddit-diagnose ' + JSON.stringify(info).slice(0, 950));
+    } catch (e) { /* */ }
+  }
+
   // ---------- oppstart ----------
   function start() {
     hentModhash();
@@ -547,6 +569,7 @@
     klasser();
     if (!gammelt()) { document.documentElement.classList.remove('tv-rd-venter', 'tv-rd-to'); return; }
     kolonneValg();
+    setTimeout(diagnose, 10000);
     if (valg['tv.reddit.bland'] && /^\/((hot|best|new|rising|top|controversial)\/?)?$/i.test(location.pathname)) besthottoppFane(); // nytt Reddit-utseende: bare utseende-CSS-en (som ikke treffer noe der)
     behandle();
     let raf = 0;
