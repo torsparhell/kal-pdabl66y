@@ -1521,6 +1521,7 @@ struct SettingsView: View {
 struct ListSettingsSections: View {
     @EnvironmentObject var store: Store
     var historikk = false
+    @AppStorage("gjoreliste.kjedemeny") private var kjedemeny = "vannrett"
 
     private func bind<T>(_ kp: WritableKeyPath<ListSettings, T>) -> Binding<T> {
         Binding(get: { store.settings[keyPath: kp] }, set: { v in var s = store.settings; s[keyPath: kp] = v; store.saveSettings(s) })
@@ -1539,6 +1540,10 @@ struct ListSettingsSections: View {
             Toggle("Husarbeid i samme liste", isOn: bind(\.tody_samlet))
             Toggle("Vis innbokser under gjøremålene", isOn: bind(\.innbokser))
             Stepper("Vis \(store.settings.antall) om gangen", value: bind(\.antall), in: 3...15)
+            Picker("Husarbeidsmenyen", selection: $kjedemeny) {
+                Text("Vannrett").tag("vannrett")
+                Text("Loddrett").tag("loddrett")
+            }
         } header: {
             // Ingen forklaringstekst og ingen «Standard prioritet» – poengene styrer det nå (Tor 19.12.2026)
             Text("Lista")
@@ -1662,29 +1667,71 @@ struct ChainRow: View {
     }
 }
 
-/// Stegene i alle kjedene i en gruppe i ett rutenett, og «Hele kjeden gjort» / «Gjør alle» under.
-struct ChainGrid: View {
+/// Stegene i alle kjedene i en gruppe, og «Hele kjeden gjort» / «Gjør alle» under. To oppsett Tor velger mellom i
+/// Innstillinger (19.12.2026): vannrett = én rad med like knapper uten rulling, loddrett = en smal kolonne med én rad
+/// per steg. Rutenettet fra tidligere samme dag regnet feil i menyen (én smal kolonne, tom plass) og er borte.
+struct ChainMeny: View {
     @EnvironmentObject var store: Store
     let chains: [Chain]
+    let loddrett: Bool
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 76), spacing: 8, alignment: .top)], alignment: .leading, spacing: 8) {
-                ForEach(chains, id: \.id) { c in
-                    let run = store.displayRun(c)
-                    ForEach(c.steps, id: \.id) { s in StepChip(step: s, kind: store.stepKind(s.id, run: run), fyll: true) }
+            if loddrett {
+                VStack(spacing: 6) {
+                    ForEach(chains, id: \.id) { c in
+                        let run = store.displayRun(c)
+                        ForEach(c.steps, id: \.id) { s in StepRad(step: s, kind: store.stepKind(s.id, run: run)) }
+                    }
+                }
+            } else {
+                HStack(alignment: .top, spacing: 8) {
+                    ForEach(chains, id: \.id) { c in
+                        let run = store.displayRun(c)
+                        ForEach(c.steps, id: \.id) { s in StepChip(step: s, kind: store.stepKind(s.id, run: run)).frame(width: 76) }
+                    }
                 }
             }
             ForEach(chains.filter { $0.bonus > 0 }, id: \.id) { c in
+                let tekst = chains.count > 1 ? c.steps.map(\.title).joined(separator: " og ") : "alle \(c.steps.count)"
                 if store.bonusEarned(c, run: store.displayRun(c)) {
-                    Label(chains.count > 1 ? "\(c.steps.map(\.title).joined(separator: " og ")): +\(c.bonus) bonus" : "Hele kjeden gjort: +\(c.bonus) bonus",
-                          systemImage: "star.fill")
+                    Label(chains.count > 1 ? "\(tekst): +\(c.bonus) bonus" : "Hele kjeden gjort: +\(c.bonus) bonus", systemImage: "star.fill")
                         .font(.caption.weight(.bold)).foregroundStyle(.green)
+                        .fixedSize(horizontal: false, vertical: true)
                 } else {
-                    Text(chains.count > 1 ? "Gjør \(c.steps.map(\.title).joined(separator: " og ")) for +\(c.bonus) bonus" : "Gjør alle \(c.steps.count) for +\(c.bonus) bonus")
+                    Text("Gjør \(tekst) for +\(c.bonus) bonus")
                         .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
+    }
+}
+
+/// Ett steg som en lav rad: symbol, navn og poeng (loddrett meny).
+struct StepRad: View {
+    @EnvironmentObject var store: Store
+    let step: ChainStep
+    let kind: String?
+    var body: some View {
+        let mine = kind == "done" || kind == "clean"
+        Button { Task { await store.logStep(step.id) } } label: {
+            HStack(spacing: 10) {
+                Image(systemName: kind == nil ? step.symbol : (mine ? "checkmark.circle.fill" : "minus.circle"))
+                    .font(.body).frame(width: 24)
+                Text(step.title).font(.subheadline.weight(.semibold))
+                Spacer(minLength: 12)
+                Text(kind == nil ? "+\(store.stepPoints(step))" : (mine ? "gjort" : (kind == "elisabeth" ? "Elisabeth" : "ikke aktuelt")))
+                    .font(.caption.weight(.bold).monospacedDigit())
+                    .foregroundStyle(mine ? Color.green : Color.secondary)
+            }
+            .padding(.horizontal, 12)
+            .frame(minHeight: 44)
+            .foregroundStyle(kind == nil ? accent : (mine ? Color.green : Color.secondary))
+            .background(RoundedRectangle(cornerRadius: 12).fill(mine ? Color.green.opacity(0.15) : accent.opacity(0.08)))
+            .contentShape(.rect)
+            .animation(.default, value: kind)
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -1726,10 +1773,13 @@ struct ChainToolbarButton: View {
     @EnvironmentObject var store: Store
     let group: ChainGroup
     @State private var open = false
+    /// Vannrett eller loddrett meny – Tor velger i Innstillinger (19.12.2026)
+    @AppStorage("gjoreliste.kjedemeny") private var kjedemeny = "vannrett"
 
     var body: some View {
         let n = store.groupStepsToday(group.id)
-        Button { open = true } label: {
+        // Et nytt trykk på samme ikon lukker menyen igjen
+        Button { open.toggle() } label: {
             // Bare ikonet får ny id når tallet endres. Får selve knappen ny id mens menyen er åpen,
             // blir menyen hengende usynlig, og da virker ingen av knappene i sidemenyen.
             // SF Symbol med systemets merke (badge) for antallet i dag (Tor 30.11.2026, se DESIGN.md)
@@ -1737,16 +1787,15 @@ struct ChainToolbarButton: View {
         }
         .badge(n)
         .accessibilityValue(store.groupHasOpenRun(group.id) ? "ikke ferdig" : "\(n) i dag")
-        .popover(isPresented: $open, arrowEdge: .top) {
+        // Menyen åpner seg til venstre for søylen (pila peker mot høyre), så ikonet og tommelplassen er fri og
+        // et trykk der lukker den (Tor 19.12.2026: «for vanskelig å lukke»)
+        .popover(isPresented: $open, arrowEdge: .trailing) {
             VStack(alignment: .leading, spacing: 8) {
                 Text(group.name).font(.headline)
-                // Alle stegene i ett rutenett med lik avstand, og bonuslinjene under (Tor 19.12.2026). Før sto hver kjede
-                // i sin egen rad side om side i en sideveis rulling: det ble et hull mellom kjedene, og det siste
-                // steget ble kuttet i kanten av menyen. Får de ikke plass på én linje, brytes de til neste.
-                ChainGrid(chains: Chains.chains(in: group.id))
+                ChainMeny(chains: Chains.chains(in: group.id), loddrett: kjedemeny == "loddrett")
             }
             .padding(12)
-            .frame(maxWidth: 360)
+            .fixedSize()
             .environmentObject(store)
             .presentationCompactAdaptation(.popover)
         }
