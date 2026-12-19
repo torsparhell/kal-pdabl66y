@@ -6,6 +6,9 @@
 // gir livstegn, og tar over når den har vært stille i over 12 minutter.
 // 0.4.0 (Tor 17.12.2026): e-post som forsvinner fra innboksen (arkivert eller slettet i Gmail på nett, på Mac-en
 // eller av en regel) gir EXPUNGE i IDLE. Da får iPhone og Mac et stille varsel og henter innboksen på nytt.
+// 0.5.0 (Tor 19.12.2026): lytter også på knappetrykk i Home Assistant (event.*-entiteter, f.eks. Hue Tap Dial
+// «Kjøkken Hvit») og sender hvert trykk med en gang til hjem_knapp i Supabase, som krysser av i Gjøreliste.
+// Hvilken knapp som gjør hva, står i hjem_innstillinger «knapp-kart». Hvert trykk teller (angre i appen).
 import tls from "node:tls";
 import fs from "node:fs";
 
@@ -236,6 +239,42 @@ setInterval(async () => {
   try { await rpc("brev_lytter_puls", { p_tilkoblet: alle.length - nede.length, p_totalt: alle.length, p_feil: feil, p_kilde: RESERVE ? "reserve" : "ha" }); }
   catch (e) { logg("livstegn feilet:", e.message); }
 }, 5 * 60_000);
+
+// Knappetrykk i Home Assistant → Supabase (0.5.0). Bare i Home Assistant (SUPERVISOR_TOKEN), ikke i reserven.
+function haKnapper() {
+  const token = process.env.SUPERVISOR_TOKEN;
+  if (!token || RESERVE) return;
+  let nr = 1;
+  const start = () => {
+    let ws;
+    try { ws = new WebSocket("ws://supervisor/core/websocket"); }
+    catch (e) { logg("HA-knapper: kunne ikke koble til:", e.message); setTimeout(start, 10_000); return; }
+    ws.onmessage = async (m) => {
+      let d; try { d = JSON.parse(m.data); } catch { return; }
+      if (d.type === "auth_required") ws.send(JSON.stringify({ type: "auth", access_token: token }));
+      else if (d.type === "auth_invalid") logg("HA-knapper: innloggingen ble avvist");
+      else if (d.type === "auth_ok") {
+        ws.send(JSON.stringify({ id: nr++, type: "subscribe_events", event_type: "state_changed" }));
+        logg("HA-knapper: lytter");
+      } else if (d.type === "event") {
+        const e = d.event?.data;
+        const id = e?.entity_id, ny = e?.new_state;
+        if (!id || !id.startsWith("event.") || !ny) return;
+        if (["unknown", "unavailable"].includes(ny.state) || e.old_state?.state === ny.state) return;
+        const type = ny.attributes?.event_type;
+        if (!type) return;
+        try {
+          const r = await rpc("hjem_knapp", { p_entity: id, p_type: type, p_tid: ny.state });
+          if (r) logg(`knapp ${id} (${type}): ${r}`);
+        } catch (er) { logg("knappetrykk kunne ikke sendes:", er.message); }
+      }
+    };
+    ws.onclose = () => { logg("HA-knapper: forbindelsen brøt – prøver igjen om 10 s"); setTimeout(start, 10_000); };
+    ws.onerror = () => { /* onclose tar seg av det */ };
+  };
+  start();
+}
+haKnapper();
 
 logg(RESERVE ? "Brev-lytteren starter som reserve" : "Brev-lytteren starter");
 if (!RESERVE) {

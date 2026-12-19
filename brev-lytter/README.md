@@ -38,3 +38,9 @@ Når en e-post forsvinner fra en innboks (arkivert eller slettet i Gmail på net
 IMAP-serveren EXPUNGE mens lytteren venter. Lytteren kaller `brev_lytter_borte`, og `brev-push` sender et stille varsel
 (`innboksEndret`) til iPhone og Mac, som henter innboksen på nytt. Stille varsler kan Apple utsette eller slå sammen
 når det kommer mange; da tas endringen neste gang Brev åpnes, som før.
+
+## 0.5.0: knappetrykk i Home Assistant (19.12.2026)
+Lytteren følger også knappetrykk i Home Assistant (alle `event.*`-entiteter, som Hue Tap Dial) og sender hvert trykk
+med en gang til `hjem_knapp` i Supabase. Hvilken knapp og trykktype som gjør hva, står i `hjem_innstillinger`
+`knapp-kart` (f.eks. Kjøkken Hvit 1–4 = oppvask-kjeden i Gjøreliste). Ukjente knapper ignoreres. Hvert trykk teller;
+feiltrykk angres i appen. Krever `homeassistant_api: true` (gir lytteren SUPERVISOR_TOKEN).
