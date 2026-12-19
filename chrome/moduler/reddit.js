@@ -52,9 +52,12 @@
     .thing .mw-editsection { display: none !important; } /* Wikipedias sidebokser i utvidede innlegg (Tor 19.12.2026) */
     html.tv-rd-venter #siteTable > .thing.link:not([data-tv-ok]) { visibility: hidden !important; }
     /* Bilder og video i utvidede innlegg: høyst halve skjermhøyden (Tor 19.12.2026) */
-    .thing .entry img:not(.thumbnail img):not([width="16"]) {
+    /* Reddits egne forhåndsvisninger: høyst halv skjermhøyde. RES sine bilder og videoer (.res-media-independent)
+       får være: RES regner ut plassen selv, og overstyring ga overlapp og stoppet dra-for-å-endre-størrelse
+       (diagnose 19.12.2026). Størrelsen på dem stilles i RES (Inline Image Viewer → Max height). */
+    .thing .entry img:not(.thumbnail img):not([width="16"]):not(.res-media-independent img) {
       max-height: 50vh !important; width: auto !important; height: auto !important; max-width: 100% !important; }
-    .thing .entry video { max-height: 50vh !important; max-width: 100% !important; object-fit: contain; }
+    .thing .entry video:not(.res-media-independent video) { max-height: 50vh !important; max-width: 100% !important; object-fit: contain; }
     /* Tekstinnlegg i lister: høyst 35 % av skjermhøyden, «Vis alt» åpner resten (Tor 19.12.2026) */
     .thing.link .expando .usertext-body.tv-rd-kort { max-height: 35vh; overflow: hidden; position: relative;
       -webkit-mask-image: linear-gradient(to bottom, #000 75%, transparent); mask-image: linear-gradient(to bottom, #000 75%, transparent); }
@@ -64,7 +67,7 @@
     html.tv-rd-to #siteTable > :not(.thing) { grid-column: 1 / -1; }
     html.tv-rd-to #siteTable > .clearleft { display: none; }
     html.tv-rd-to #siteTable > .thing { min-width: 0; max-width: 100%; margin: 0; overflow: hidden; position: relative; }
-    html.tv-rd-to #siteTable .thing .entry :is(div, a, img, video, iframe, figure, span) { max-width: 100% !important; }
+    html.tv-rd-to #siteTable .thing .entry :is(div, a, img, video, iframe, figure, span):not(.res-media-independent, .res-media-independent *) { max-width: 100% !important; }
     html.tv-rd-to #siteTable { max-width: calc(100vw - 40px); }
     html.tv-rd-to #siteTable > .thing .entry { min-width: 0; }
     #tv-rd-kol { display: inline-flex; vertical-align: middle; margin: 0 6px; border: 1px solid rgba(156, 163, 175, .4); border-radius: 5px; overflow: hidden; }
@@ -577,7 +580,7 @@
     klasser();
     if (!gammelt()) { document.documentElement.classList.remove('tv-rd-venter', 'tv-rd-to'); return; }
     kolonneValg();
-    setTimeout(diagnose, 10000);
+
     if (valg['tv.reddit.bland'] && /^\/((hot|best|new|rising|top|controversial)\/?)?$/i.test(location.pathname)) besthottoppFane(); // nytt Reddit-utseende: bare utseende-CSS-en (som ikke treffer noe der)
     behandle();
     let raf = 0;
