@@ -11,7 +11,7 @@
   if (!(document.documentElement instanceof HTMLHtmlElement) || !globalThis.TV) return;
   if (TV.nettsted(location.hostname) !== 'reddit.com') return;
 
-  const NOKLER = ['tv.reddit.morkeBilder', 'tv.mork.modus', 'tv.mork.sider', 'tv.reddit.sett', 'tv.reddit.settSek', 'tv.reddit.duplikater', 'tv.reddit.bland',
+  const NOKLER = ['tv.reddit.morkeBilder', 'tv.reddit.videoAuto', 'tv.mork.modus', 'tv.mork.sider', 'tv.reddit.sett', 'tv.reddit.settSek', 'tv.reddit.duplikater', 'tv.reddit.bland',
     'tv.reddit.utenFlair', 'tv.reddit.utenSidefelt'];
   const valg = {};
   const send = (m) => new Promise((ok) => {
@@ -32,6 +32,18 @@
     .thing .infobox, .thing table.infobox, .thing .sidebar, .thing .navbox, .thing .ambox, .thing .metadata,
     .thing .mw-editsection { display: none !important; } /* Wikipedias sidebokser i utvidede innlegg (Tor 19.12.2026) */
     html.tv-rd-venter #siteTable > .thing.link:not([data-tv-ok]) { visibility: hidden !important; }
+    /* Bilder og video i utvidede innlegg: høyst halve skjermhøyden (Tor 19.12.2026) */
+    .thing .entry img:not(.thumbnail img):not([width="16"]), .thing .entry video {
+      max-height: 50vh !important; width: auto !important; height: auto !important; max-width: 100% !important; }
+    .thing .entry :is(.res-expando-box, .res-media-host, .media-preview, .media-preview-content, .reddit-video-player-root, .res-video-container):has(video) {
+      width: fit-content !important; height: auto !important; max-width: 100% !important; background: none !important; }
+    .tv-rd-volum { display: flex; align-items: center; gap: 8px; margin: 6px 0 4px; width: 360px; max-width: 100%; }
+    .tv-rd-volum button { all: unset; cursor: pointer; width: 22px; height: 22px; color: #9ca3af; }
+    .tv-rd-volum button svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .tv-rd-volum input { flex: 1; height: 16px; appearance: none; background: transparent; cursor: pointer; margin: 0; }
+    .tv-rd-volum input::-webkit-slider-runnable-track { height: 3px; border-radius: 2px;
+      background: linear-gradient(to right, #2563eb var(--fyll, 0%), rgba(156, 163, 175, .35) var(--fyll, 0%)); }
+    .tv-rd-volum input::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; margin-top: -4.5px; border-radius: 50%; background: #2563eb; }
     .thing img.tv-rd-snudd { filter: invert(.92) hue-rotate(180deg) !important; }
     #tv-rd-nedtelling { display: inline-block; vertical-align: middle; width: 44px; height: 3px; margin: 0 6px;
       border-radius: 2px; background: rgba(37, 99, 235, .18); overflow: hidden; opacity: 0; transition: opacity .3s; }
@@ -269,14 +281,104 @@
     });
   }
 
+  // ---------- video: aldri lyd uten at du har slått den på, lang lydstyrkelinje, utvides av seg selv ----------
+  // (Tor 19.12.2026: «aldri aldri lyd på noe uten at jeg har aktivert det», «laaang volumbar slik vi har på yt»,
+  // «video auto-expander ikke slik bilder gjør, men det vil jeg ha».)
+  // Lyd er lov for en video først når du selv har trykket i den eller på linja under (ekte klikk/tast, isTrusted).
+  // All annen avspilling og alle andre lydendringer (Reddit, RES, autoplay) gjør den stum igjen.
+  const lydLov = new WeakSet();
+  const LYD_PAA = '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z M16 9a4 4 0 0 1 0 6 M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
+  const LYD_AV = '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z M17 9l5 6 M22 9l-5 6"/></svg>';
+  const boksFor = (v) => v.closest('.thing') || v.parentElement;
+  document.addEventListener('pointerdown', (e) => {
+    if (!e.isTrusted) return;
+    const boks = e.target.closest?.('.thing');
+    if (boks) boks.querySelectorAll('video').forEach((v) => lydLov.add(v));
+  }, true);
+  function stum(v) {
+    if (lydLov.has(v)) return;
+    if (!v.muted) v.muted = true;
+  }
+  document.addEventListener('play', (e) => { if (e.target instanceof HTMLVideoElement && boksFor(e.target)?.classList?.contains('thing')) stum(e.target); }, true);
+  document.addEventListener('volumechange', (e) => {
+    const v = e.target;
+    if (!(v instanceof HTMLVideoElement) || !boksFor(v)?.classList?.contains('thing')) return;
+    stum(v);
+    oppdaterLinje(v);
+  }, true);
+
+  const linjeFor = new WeakMap();
+  function oppdaterLinje(v) {
+    const l = linjeFor.get(v);
+    if (!l) return;
+    const verdi = v.muted ? 0 : Math.round(v.volume * 100);
+    l.input.value = String(verdi);
+    l.input.style.setProperty('--fyll', verdi + '%');
+    l.knapp.innerHTML = verdi ? LYD_PAA : LYD_AV;
+    l.knapp.setAttribute('aria-label', verdi ? 'Slå av lyden' : 'Slå på lyden');
+  }
+  function lagLinje(v) {
+    if (linjeFor.has(v)) return;
+    const l = document.createElement('div');
+    l.className = 'tv-rd-volum';
+    const knapp = document.createElement('button');
+    const input = document.createElement('input');
+    input.type = 'range'; input.min = '0'; input.max = '100'; input.step = '1';
+    input.setAttribute('aria-label', 'Lydstyrke');
+    l.append(knapp, input);
+    linjeFor.set(v, { input, knapp });
+    let husk = 0.5;
+    knapp.addEventListener('click', (e) => {
+      if (!e.isTrusted) return;
+      lydLov.add(v);
+      if (v.muted || v.volume === 0) { v.volume = husk || 0.5; v.muted = false; } else { husk = v.volume; v.muted = true; }
+    });
+    input.addEventListener('input', (e) => {
+      if (!e.isTrusted) return;
+      lydLov.add(v);
+      v.volume = +input.value / 100;
+      v.muted = +input.value === 0;
+    });
+    l.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      lydLov.add(v);
+      const ny = Math.max(0, Math.min(100, Math.round((v.muted ? 0 : v.volume * 100) / 5) * 5 + (e.deltaY < 0 ? 5 : -5)));
+      v.volume = ny / 100;
+      v.muted = ny === 0;
+    }, { passive: false });
+    // Under videoen, utenfor spillerens egne lag.
+    let etter = v;
+    for (let p = v.parentElement; p && !p.classList.contains('entry') && p !== document.body; p = p.parentElement) {
+      if (p.matches('.res-expando-box, .res-media-host, .expando, .media-preview')) { etter = p; break; }
+    }
+    etter.after(l);
+    oppdaterLinje(v);
+  }
+  function videoer() {
+    document.querySelectorAll('.thing video:not([data-tv-video])').forEach((v) => {
+      v.setAttribute('data-tv-video', '');
+      stum(v);
+      lagLinje(v);
+    });
+    if (!valg['tv.reddit.videoAuto'] || !ER_LISTE) return;
+    // Utvid videoinnlegg (Reddits og RES sine utvid-knapper), bare én gang per innlegg.
+    document.querySelectorAll('.thing.link:not([data-tv-utvidet]) .expando-button.collapsed').forEach((k) => {
+      const t = k.closest('.thing');
+      t.setAttribute('data-tv-utvidet', '');
+      if (/video/.test(k.className) || /^v\.redd\.it$|gfycat|redgifs|streamable/.test(t.getAttribute('data-domain') || '')) k.click();
+    });
+  }
+
   // ---------- oppstart ----------
   function start() {
     stil();
     klasser();
     if (!gammelt()) { document.documentElement.classList.remove('tv-rd-venter'); return; } // nytt Reddit-utseende: bare utseende-CSS-en (som ikke treffer noe der)
     behandle();
-    new MutationObserver(() => { planlegg(); bilder(); }).observe(document.body, { childList: true, subtree: true });
+    let raf = 0;
+    new MutationObserver(() => { planlegg(); if (!raf) raf = requestAnimationFrame(() => { raf = 0; bilder(); videoer(); }); }).observe(document.body, { childList: true, subtree: true });
     bilder();
+    videoer();
   }
   // Utseendet settes med en gang (før siden tegnes), fra hurtiglageret.
   stil();

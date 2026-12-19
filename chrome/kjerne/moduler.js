@@ -85,6 +85,8 @@ const TV_KATEGORIER = [
         hjelp: 'Det beste fra i dag som du ikke har sett, mellom Hot-innleggene.' },
       { nokkel: 'tv.reddit.morkeBilder', type: 'bryter', navn: 'Mørke bilder av tekst',
         hjelp: 'Hvite skjermbilder og tweets snus mørke når siden er mørk. Foto får være. Klikk på bildet viser det som det var.' },
+      { nokkel: 'tv.reddit.videoAuto', type: 'bryter', navn: 'Vis videoer med en gang',
+        hjelp: 'Videoer utvides av seg selv, som bilder. Bilder og video tar høyst halve skjermen. Lyd bare når du slår den på, med en lang lydstyrkelinje under videoen.' },
       { nokkel: 'tv.reddit.utenFlair', type: 'bryter', navn: 'Skjul flair i lister' },
       { nokkel: 'tv.reddit.utenSidefelt', type: 'bryter', navn: 'Skjul sidefeltet til høyre',
         hjelp: 'Søk, «Submit a new link», regler og reklame. Innleggene får bredden.' },
