@@ -109,7 +109,16 @@ data class Oppgave(
     /** Hvor lang tid den faktisk tok (minutter). Null = ikke oppgitt. */
     val faktisk: Int? = null,
     val opprettet: LocalDate = LocalDate.now(),
-)
+    /** Underoppgaver (trinn) hun har brutt oppgaven ned i. */
+    val delsteg: List<Delsteg> = emptyList(),
+    /** Antall underoppgaver som må gjøres for hvert poeng (3 eller 5 f.eks.). 0 = ingen poeng for underoppgaver. */
+    val delPoeng: Int = 0,
+) {
+    val delGjort: Int get() = delsteg.count { it.gjort }
+}
+
+/** Ett trinn i en oppgave. */
+data class Delsteg(val id: String = UUID.randomUUID().toString(), val tittel: String, val gjort: Boolean = false)
 
 /** Dagens fem blokker i Min dag. */
 enum class Blokk(val tekst: String, val tidsrom: String) {
@@ -487,8 +496,24 @@ object Lager {
         d.copy(rutiner = d.rutiner.map { r -> if (vaneId in r.vaner) r.copy(vaner = r.vaner - vaneId) else r })
     }
 
-    fun lagreOppgave(ctx: Context, o: Oppgave) = endre(ctx) { d ->
-        d.copy(oppgaver = if (d.oppgaver.any { it.id == o.id }) d.oppgaver.map { if (it.id == o.id) o else it } else d.oppgaver + o)
+    fun lagreOppgave(ctx: Context, o: Oppgave) {
+        val for0 = last(ctx)
+        endre(ctx) { d ->
+            PoengRegler.etterDelsteg(d.copy(oppgaver = if (d.oppgaver.any { it.id == o.id }) d.oppgaver.map { if (it.id == o.id) o else it } else d.oppgaver + o), o.id, LocalDate.now())
+        }
+        poengMelding(ctx, for0)
+    }
+
+    /** Krysser av (eller fjerner avkryssingen på) en underoppgave. Poeng for underoppgaver regnes på nytt. */
+    fun krysDelsteg(ctx: Context, oppgaveId: String, delId: String, gjort: Boolean) {
+        val for0 = last(ctx)
+        endre(ctx) { d ->
+            PoengRegler.etterDelsteg(
+                d.copy(oppgaver = d.oppgaver.map { o -> if (o.id == oppgaveId) o.copy(delsteg = o.delsteg.map { if (it.id == delId) it.copy(gjort = gjort) else it }) else o }),
+                oppgaveId, LocalDate.now(),
+            )
+        }
+        poengMelding(ctx, for0)
     }
 
     fun slettOppgave(ctx: Context, id: String) = endre(ctx) { d ->
@@ -556,6 +581,8 @@ object Lager {
                     put("id", o.id); put("tittel", o.tittel); put("estimat", o.estimat); put("viktighet", o.viktighet)
                     put("frist", o.frist?.toString() ?: ""); put("planlagt", o.planlagt?.toString() ?: "")
                     put("gjort", o.gjort); put("faktisk", o.faktisk ?: -1); put("opprettet", o.opprettet.toString())
+                    put("delPoeng", o.delPoeng)
+                    put("delsteg", JSONArray().apply { o.delsteg.forEach { ds -> put(JSONObject().apply { put("id", ds.id); put("tittel", ds.tittel); put("gjort", ds.gjort) }) } })
                 })
             }
         })
@@ -632,6 +659,8 @@ object Lager {
                 planlagt = x.optString("planlagt").takeIf { it.isNotBlank() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
                 gjort = x.optBoolean("gjort", false), faktisk = x.optInt("faktisk", -1).takeIf { it >= 0 },
                 opprettet = runCatching { LocalDate.parse(x.optString("opprettet")) }.getOrDefault(LocalDate.now()),
+                delPoeng = x.optInt("delPoeng", 0).coerceIn(0, 50),
+                delsteg = x.optJSONArray("delsteg")?.let { da -> (0 until da.length()).mapNotNull { j -> runCatching { da.getJSONObject(j).let { Delsteg(it.getString("id"), it.optString("tittel"), it.optBoolean("gjort", false)) } }.getOrNull() } } ?: emptyList(),
             )
         }
         val plassering = mutableMapOf<String, Blokk>()

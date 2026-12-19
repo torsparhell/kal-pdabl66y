@@ -54,6 +54,14 @@ fun oppgaveMeta(o: Oppgave, idag: LocalDate = LocalDate.now()): String = buildLi
     o.planlagt?.let { add("planlagt ${datoTekst(it, idag)}") }
 }.joinToString(" · ")
 
+/** «2 av 5 underoppgaver» og hvor mange som skal til for neste poeng. */
+fun delstegTekst(o: Oppgave): String {
+    val t = "${o.delGjort} av ${o.delsteg.size} underoppgaver"
+    if (o.delPoeng <= 0) return t
+    val rest = o.delPoeng - o.delGjort % o.delPoeng
+    return "$t · 1 poeng per ${o.delPoeng}" + if (o.delGjort < o.delsteg.size) " (${rest} til neste)" else ""
+}
+
 /** Haken på en oppgave. Krysser hun av, spør vi hvor lang tid den tok (hun kan hoppe over). Brukes både i Oppgaver og Min dag. */
 @Composable
 fun OppgaveHake(o: Oppgave) {
@@ -112,6 +120,20 @@ fun OppgaveRad(o: Oppgave, onRediger: () -> Unit, ekstra: @Composable () -> Unit
                 )
                 val meta = oppgaveMeta(o)
                 if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (o.delsteg.isNotEmpty()) {
+                    Text(delstegTekst(o), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                    val ctx = LocalContext.current.applicationContext
+                    o.delsteg.forEach { ds ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable(onClickLabel = if (ds.gjort) "Fjern avkryssing på underoppgave" else "Kryss av underoppgave") { Lager.krysDelsteg(ctx, o.id, ds.id, !ds.gjort) },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(ds.gjort, { Lager.krysDelsteg(ctx, o.id, ds.id, it) }, Modifier.semantics { contentDescription = "Underoppgave ${ds.tittel}" + if (ds.gjort) ", gjort" else "" })
+                            Text(ds.tittel, style = MaterialTheme.typography.bodyMedium, textDecoration = if (ds.gjort) TextDecoration.LineThrough else null,
+                                color = if (ds.gjort) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
+                }
             }
             ekstra()
         }
@@ -156,6 +178,9 @@ fun OppgaveSide(d: Data, eksisterende: Oppgave?, onFerdig: () -> Unit) {
     var viktighet by remember { mutableStateOf(eksisterende?.viktighet ?: 1) }
     var frist by remember { mutableStateOf(eksisterende?.frist) }
     var planlagt by remember { mutableStateOf(eksisterende?.planlagt) }
+    var delsteg by remember { mutableStateOf(eksisterende?.delsteg ?: emptyList()) }
+    var nyttSteg by remember { mutableStateOf("") }
+    var delPoeng by remember { mutableStateOf(eksisterende?.delPoeng ?: 0) }
     val forslag = remember(tittel, d.oppgaver) { foreslaaEstimat(d.oppgaver, tittel, eksisterende?.id) }
     val navn = if (eksisterende == null) "Ny oppgave" else "Rediger oppgave"
     Scaffold(
@@ -167,7 +192,9 @@ fun OppgaveSide(d: Data, eksisterende: Oppgave?, onFerdig: () -> Unit) {
                     Button(
                         enabled = tittel.isNotBlank(),
                         onClick = {
+                            val steg = if (nyttSteg.isNotBlank()) delsteg + Delsteg(tittel = nyttSteg.trim()) else delsteg
                             val o = (eksisterende ?: Oppgave(tittel = "")).copy(
+                                delsteg = steg, delPoeng = if (steg.isEmpty()) 0 else delPoeng,
                                 tittel = tittel.trim(), estimat = min.toIntOrNull()?.coerceIn(0, 1440) ?: 0,
                                 viktighet = viktighet, frist = frist, planlagt = planlagt,
                             )
@@ -201,6 +228,30 @@ fun OppgaveSide(d: Data, eksisterende: Oppgave?, onFerdig: () -> Unit) {
             Text("Viktighet", style = MaterialTheme.typography.labelLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ViktighetTekst.forEachIndexed { i, t -> FilterChip(viktighet == i, { viktighet = i }, label = { Text(t) }) }
+            }
+            Text("Underoppgaver", style = MaterialTheme.typography.labelLarge)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                delsteg.forEach { ds ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(ds.gjort, { v -> delsteg = delsteg.map { if (it.id == ds.id) it.copy(gjort = v) else it } }, Modifier.semantics { contentDescription = "Underoppgave ${ds.tittel}" + if (ds.gjort) ", gjort" else "" })
+                        Text(ds.tittel, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, textDecoration = if (ds.gjort) TextDecoration.LineThrough else null)
+                        IconButton(onClick = { delsteg = delsteg.filterNot { it.id == ds.id } }) { Icon(Icons.Filled.Close, "Fjern underoppgave ${ds.tittel}") }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        nyttSteg, { nyttSteg = it }, label = { Text("Ny underoppgave") }, singleLine = true, modifier = Modifier.weight(1f),
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    )
+                    FilledTonalButton(enabled = nyttSteg.isNotBlank(), onClick = { delsteg = delsteg + Delsteg(tittel = nyttSteg.trim()); nyttSteg = "" }) { Text("Legg til") }
+                }
+            }
+            if (delsteg.isNotEmpty()) {
+                Text(if (delPoeng == 0) "Poeng for underoppgaver" else "Poeng: 1 for hver $delPoeng underoppgaver du gjør", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(delPoeng == 0, { delPoeng = 0 }, label = { Text("Ingen poeng") })
+                    listOf(2, 3, 5).forEach { n -> FilterChip(delPoeng == n, { delPoeng = n }, label = { Text("Hver $n.") }) }
+                }
             }
             DatoValg("Frist", frist) { frist = it }
             DatoValg("Planlagt dag", planlagt) { planlagt = it }

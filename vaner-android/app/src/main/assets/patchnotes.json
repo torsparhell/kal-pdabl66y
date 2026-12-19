@@ -1,5 +1,13 @@
 [
   {
+    "versjon": "0.9.7",
+    "dato": "2026-12-19",
+    "punkter": [
+      "Oppgaver kan nå ha underoppgaver. Når du lager eller redigerer en oppgave, legger du til trinn, og du krysser dem av rett i listen. Oppgaven viser for eksempel «2 av 5 underoppgaver».",
+      "Du velger per oppgave hvor mange underoppgaver som gir 1 poeng: hver 2., 3. eller 5. Poenget kommer når du har gjort nok, og trekkes tilbake hvis du fjerner en avkryssing."
+    ]
+  },
+  {
     "versjon": "0.9.6",
     "dato": "2026-12-18",
     "punkter": [

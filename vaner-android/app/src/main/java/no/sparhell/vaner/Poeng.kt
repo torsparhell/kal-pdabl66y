@@ -103,6 +103,18 @@ object PoengRegler {
         return ny.copy(poeng = p)
     }
 
+    /** Poeng for underoppgaver: 1 poeng for hver [Oppgave.delPoeng] underoppgaver som er gjort (3 gjort med 3 per poeng = 1, 6 = 2).
+     *  Poengene regnes på nytt: fjernes haken, trekkes poeng tilbake. Allerede tjente poeng beholder datoen sin. Nøkkel «s:<oppgave>:<nr>». */
+    fun etterDelsteg(ny: Data, id: String, idag: LocalDate): Data {
+        val o = ny.oppgaver.firstOrNull { it.id == id } ?: return ny
+        val p = ny.poeng.filterKeys { !it.startsWith("s:$id:") }.toMutableMap()
+        if (o.delPoeng > 0) for (k in 1..(o.delGjort / o.delPoeng)) {
+            val nokkel = "s:$id:$k"
+            p[nokkel] = ny.poeng[nokkel] ?: Poeng(idag, 1, "${o.delPoeng} underoppgaver gjort", o.tittel)
+        }
+        return ny.copy(poeng = p)
+    }
+
     /** Teksten i meldingen når hun har tjent poeng, f.eks. «+3 poeng: Vann (gjort i dag, tidlig)». Tom hvis ingen nye. */
     fun melding(gammel: Data, ny: Data): String {
         val nye = ny.poeng.filter { (k, p) -> gammel.poeng[k] != p }.values.toList()

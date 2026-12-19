@@ -1421,4 +1421,80 @@ class Funksjonstester {
         // Belønningene er urørt av folding og sortering.
         assertEquals(5, data().belonninger.size)
     }
+
+    // ---------- Underoppgaver med poeng (19.12.2026) ----------
+
+    private fun leggTilSteg(tekst: String) {
+        rule.onAllNodes(hasSetTextAction())[2].performScrollTo().performTextInput(tekst)
+        rule.waitForIdle()
+        rule.onAllNodesWithText("Legg til", useUnmergedTree = true).onFirst().performScrollTo().performClick()
+        rule.waitForIdle()
+    }
+
+    @Test
+    fun underoppgaver_lagesFraAppstart_gisPoengForHverTredje_ogLagres() {
+        Lager.erstatt(ctx, Data())
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        trykk("Oppgaver")
+        trykk("Ny oppgave")
+        skriv("Flytte")
+        assertFalse("Poengvalg skal ikke vises før det finnes underoppgaver", finnes("Hver 3."))
+        listOf("Pakke bøker", "Pakke kjøkken", "Leie bil", "Male vegger").forEach { leggTilSteg(it) }
+        assertTrue(finnes("Pakke kjøkken"))
+        rule.onAllNodesWithText("Hver 3.", useUnmergedTree = true).onFirst().performScrollTo().performClick()
+        rule.waitForIdle()
+        trykk("Lagre")
+
+        val o = data().oppgaver.single()
+        assertEquals(listOf("Pakke bøker", "Pakke kjøkken", "Leie bil", "Male vegger"), o.delsteg.map { it.tittel })
+        assertEquals(3, o.delPoeng)
+        assertEquals("Ingen poeng før tre er gjort", 0, data().poeng.size)
+        assertTrue("Fremdrift mangler", finnes("0 av 4 underoppgaver", substring = true))
+
+        // To gjort: fortsatt ingen poeng. Den tredje gir ett poeng.
+        trykkBeskrivelse("Underoppgave Pakke bøker")
+        trykkBeskrivelse("Underoppgave Pakke kjøkken")
+        assertEquals(2, data().oppgaver.single().delGjort); assertEquals(0, data().poeng.size)
+        assertTrue(finnes("2 av 4 underoppgaver", substring = true))
+        trykkBeskrivelse("Underoppgave Leie bil")
+        assertEquals(1, data().poeng.values.sumOf { it.p })
+        assertEquals(1, data().poeng.keys.count { it.startsWith("s:${o.id}:") })
+
+        // Fjernes en avkryssing, trekkes poenget tilbake.
+        trykkBeskrivelse("Underoppgave Leie bil, gjort")
+        assertEquals(0, data().poeng.size)
+        trykkBeskrivelse("Underoppgave Leie bil")
+        assertEquals(1, data().poeng.size)
+
+        // Overlever omstart (lagring og innlesing).
+        val lest = Lager.fraJson(Lager.tilJson(data()))
+        assertEquals(data().oppgaver.single(), lest.oppgaver.single())
+        assertEquals(data().poeng, lest.poeng)
+    }
+
+    @Test
+    fun underoppgaver_redigeres_fjernesOgOppgaveUtenSteg_virkerSomFoer() {
+        Lager.erstatt(ctx, Data(oppgaver = listOf(
+            Oppgave(id = "a", tittel = "Rydde garasjen", delsteg = listOf(Delsteg("x", "Sortere"), Delsteg("y", "Kjøre til returen", gjort = true)), delPoeng = 2),
+            Oppgave(id = "b", tittel = "Ring banken"),
+        )))
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        trykk("Oppgaver")
+        assertTrue(finnes("1 av 2 underoppgaver", substring = true))
+        assertFalse("Oppgave uten steg skal ikke vise fremdrift", finnes("0 av 0", substring = true))
+        trykk("Rydde garasjen")
+        trykkBeskrivelse("Fjern underoppgave Sortere")
+        trykk("Lagre")
+        assertEquals(listOf("Kjøre til returen"), data().oppgaver.first { it.id == "a" }.delsteg.map { it.tittel })
+        assertEquals(0, data().poeng.size)
+        trykk("Rydde garasjen")
+        leggTilSteg("Vaske gulvet")
+        trykk("Lagre")
+        val a = data().oppgaver.first { it.id == "a" }
+        assertEquals(2, a.delsteg.size); assertEquals(2, a.delPoeng)
+        trykkBeskrivelse("Underoppgave Vaske gulvet")
+        assertEquals("To gjort med hver 2. gir ett poeng", 1, data().poeng.values.sumOf { it.p })
+    }
 }
