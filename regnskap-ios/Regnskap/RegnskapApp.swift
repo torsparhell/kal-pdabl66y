@@ -15,9 +15,8 @@ struct RegnskapApp: App {
     init() {
         Krasjrapport.start(app: "regnskap")
         GoogleDisk.start()
-        #if os(iOS)
-        BanklinjeHenter.planlegg()
-        #endif
+        // Bakgrunnshentingen planlegges først når appen går i bakgrunnen (ikke her i oppstarten):
+        // 2.29 krasjet ved åpning, og oppstarten skal ikke røre BGTaskScheduler (Tor 19.12.2026)
     }
 
     var body: some Scene {
@@ -93,8 +92,9 @@ struct RegnskapApp: App {
                     Task { await store.last() }
                 }
             }
-            // Kald oppstart: fasen kan stå som aktiv fra start uten at onChange slår til
-            .task { await BanklinjeHenter.forgrunn() }
+            // Kald oppstart: fasen kan stå som aktiv fra start uten at onChange slår til. Venter 20 s, så
+            // hentingen ikke går samtidig med resten av oppstarten (2.29 krasjet ved åpning, Tor 19.12.2026)
+            .task { try? await Task.sleep(for: .seconds(20)); await BanklinjeHenter.forgrunn() }
         }
     }
 }
