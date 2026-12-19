@@ -573,6 +573,40 @@
     } catch (e) { /* */ }
   }
 
+  // ---------- egen uendelig rulling, én side om gangen (Tor 19.12.2026: «litt for mye av det gode») ----------
+  // RES sin Never Ending Reddit lastet side etter side, fordi lista krymper når sette innlegg tas bort. Denne henter
+  // neste side først når du er nær bunnen, og høyst tre på rad. Rullefeltet viser da at du nærmer deg slutten.
+  // Står RES sin på (#progressIndicator / .NERPageMarker finnes), gjør denne ingenting.
+  let lasterNeste = false, paaRad = 0;
+  async function nesteSide() {
+    if (lasterNeste || !ER_LISTE || document.querySelector('#progressIndicator, .NERPageMarker, #NERFail')) return;
+    const tabell = document.querySelector('#siteTable');
+    const neste = tabell?.querySelector('.nav-buttons .next-button a');
+    const siste = [...(tabell?.querySelectorAll(':scope > .thing') || [])].pop();
+    if (!neste || !siste) return;
+    if (siste.getBoundingClientRect().bottom > innerHeight * 2.2) { paaRad = 0; return; }
+    if (paaRad >= 3) return;
+    lasterNeste = true; paaRad++;
+    try {
+      const r = await fetch(neste.href, { credentials: 'include' });
+      if (!r.ok) return;
+      const dok = new DOMParser().parseFromString(await r.text(), 'text/html');
+      const nav = tabell.querySelector(':scope > .nav-buttons') || tabell.lastElementChild;
+      const paaSiden = new Set([...tabell.querySelectorAll('.thing[data-fullname]')].map((e) => e.getAttribute('data-fullname')));
+      for (const t of dok.querySelectorAll('#siteTable > .thing.link[data-fullname]')) {
+        if (paaSiden.has(t.getAttribute('data-fullname'))) continue;
+        const inn = document.importNode(t, true);
+        const skille = document.createElement('div');
+        skille.className = 'clearleft';
+        nav.before(inn, skille);
+      }
+      const nyNeste = dok.querySelector('.nav-buttons .next-button a');
+      if (nyNeste) neste.href = nyNeste.href; else tabell.querySelector('.nav-buttons')?.remove();
+    } catch (e) { /* prøver igjen ved neste rulling */ }
+    finally { lasterNeste = false; }
+  }
+  addEventListener('scroll', () => { if (!lasterNeste) requestAnimationFrame(nesteSide); }, { passive: true });
+
   // ---------- oppstart ----------
   function start() {
     hentModhash();
