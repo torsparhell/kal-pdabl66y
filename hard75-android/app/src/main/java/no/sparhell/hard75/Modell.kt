@@ -31,6 +31,8 @@ data class Regler(
     val kosthold: Boolean = true,
     val alkohol: Boolean = true,
     val glipp: Glipp = Glipp.START_PA_NYTT,
+    /** Hvilket kosthold hun følger (fritekst, hennes eget valg). Tom = ikke oppgitt. */
+    val kostholdNavn: String = "",
 ) {
     val vannMl: Int get() = (vannLiter * 1000).toInt()
 
@@ -207,7 +209,7 @@ object Lager {
         val r = d.regler
         put("regler", JSONObject().put("variant", r.variant).put("dager", r.dager).put("vannLiter", r.vannLiter).put("okter", r.okter)
             .put("minutter", r.minutter).put("enUte", r.enUte).put("sider", r.sider).put("bilde", r.bilde).put("kosthold", r.kosthold)
-            .put("alkohol", r.alkohol).put("glipp", r.glipp.name))
+            .put("alkohol", r.alkohol).put("glipp", r.glipp.name).put("kostholdNavn", r.kostholdNavn))
         d.start?.let { put("start", it.toString()) }
         put("dager", JSONObject().apply {
             d.dager.forEach { (dato, g) ->
@@ -227,7 +229,7 @@ object Lager {
             variant = r.optString("variant", "Hard"), dager = r.optInt("dager", 75), vannLiter = snapVann(r.optDouble("vannLiter", 2.5)),
             okter = r.optInt("okter", 2), minutter = r.optInt("minutter", 45), enUte = r.optBoolean("enUte", true),
             sider = r.optInt("sider", 10), bilde = r.optBoolean("bilde", true), kosthold = r.optBoolean("kosthold", true),
-            alkohol = r.optBoolean("alkohol", true),
+            alkohol = r.optBoolean("alkohol", true), kostholdNavn = r.optString("kostholdNavn", ""),
             glipp = runCatching { Glipp.valueOf(r.optString("glipp")) }.getOrDefault(Glipp.START_PA_NYTT),
         )
         val dager = mutableMapOf<LocalDate, Dag>()

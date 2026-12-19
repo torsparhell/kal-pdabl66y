@@ -164,7 +164,7 @@ fun IDagSkjerm(d: Data, dato: LocalDate, idag: LocalDate, modifier: Modifier, vi
 
         // Fliser i to kolonner: kosthold, alkohol og øktene.
         val fliser = buildList<@Composable RowScope.() -> Unit> {
-            if (r.kosthold) add { Flis("Fulgte kostholdet", "I dag", dag.kosthold, Modifier.weight(1f)) { Lager.settDag(ctx, dato) { it.copy(kosthold = !it.kosthold) } } }
+            if (r.kosthold) add { Flis("Fulgte kostholdet", r.kostholdNavn.ifBlank { "I dag" }, dag.kosthold, Modifier.weight(1f)) { Lager.settDag(ctx, dato) { it.copy(kosthold = !it.kosthold) } } }
             if (r.alkohol) add { Flis("Ingen alkohol", "Hele dagen", dag.ingenAlkohol, Modifier.weight(1f)) { Lager.settDag(ctx, dato) { it.copy(ingenAlkohol = !it.ingenAlkohol) } } }
             for (i in 0 until r.okter) {
                 val ute = r.enUte && i == r.okter - 1
@@ -435,7 +435,7 @@ private fun StartKort(d: Data, idag: LocalDate) {
 @Composable
 fun RegelSammendrag(r: Regler) {
     val linjer = buildList {
-        if (r.kosthold) add("Følg kostholdet ditt")
+        if (r.kosthold) add(if (r.kostholdNavn.isBlank()) "Følg kostholdet ditt" else "Følg kostholdet ditt: ${r.kostholdNavn}")
         if (r.alkohol) add("Ingen alkohol")
         if (r.okter > 0) add("${r.okter} ${if (r.okter == 1) "økt" else "økter"} à ${r.minutter} min" + if (r.enUte) ", én ute" else "")
         if (r.vannMl > 0) add("${glassTall(r.vannMl)} glass vann (${literTekst(r.vannLiter)})")

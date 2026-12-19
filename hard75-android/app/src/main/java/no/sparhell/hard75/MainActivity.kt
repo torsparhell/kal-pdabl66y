@@ -133,6 +133,7 @@ fun Hard75App() {
         sjekkGlipp(ctx, Klokke.idag())
         Sky.hentMeldinger(ctx)
         SvarSjekk.planlegg(ctx)
+        Paminnelse.planlegg(ctx)
     }
     // Står appen åpen over midnatt, blir «i dag» den nye dagen, og gårsdagen vurderes.
     LaunchedEffect(idag) {

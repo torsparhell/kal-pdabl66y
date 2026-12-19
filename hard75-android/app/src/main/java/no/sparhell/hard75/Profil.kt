@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -55,7 +56,7 @@ fun ProfilSkjerm(d: Data, idag: LocalDate, modifier: Modifier) {
                 Regler.VARIANTER.forEach { v ->
                     FilterChip(selected = r.variant == v.variant, onClick = {
                         val for_ = r
-                        Lager.settRegler(ctx, v.copy(dager = r.dager))
+                        Lager.settRegler(ctx, v.copy(dager = r.dager, kostholdNavn = r.kostholdNavn))
                         visAngre("Reglene er satt til ${v.variant}") { Lager.settRegler(ctx, for_) }
                     }, label = { Text(v.variant) })
                 }
@@ -73,6 +74,7 @@ fun ProfilSkjerm(d: Data, idag: LocalDate, modifier: Modifier) {
             Stepper("Sider per dag", "${r.sider}", { sett(r.copy(sider = (r.sider - 1).coerceAtLeast(0))) }, { sett(r.copy(sider = r.sider + 1)) })
             Bryter("Bilde hver dag", r.bilde) { sett(r.copy(bilde = it)) }
             Bryter("Følg kostholdet", r.kosthold) { sett(r.copy(kosthold = it)) }
+            if (r.kosthold) KostholdFelt(r.kostholdNavn) { sett(r.copy(kostholdNavn = it)) }
             Bryter("Ingen alkohol", r.alkohol) { sett(r.copy(alkohol = it)) }
             Text("Når en dag ikke blir fullført", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
@@ -131,6 +133,8 @@ fun ProfilSkjerm(d: Data, idag: LocalDate, modifier: Modifier) {
                 FlaggermusFlokk(listOf(32, 26, 30))
             }
         }
+
+        PaminnelseSeksjon()
 
         var ikon by remember { mutableStateOf(AppIkon.valgt(ctx)) }
         Seksjon("App-ikon") {
@@ -264,5 +268,63 @@ private fun Bryter(tekst: String, pa: Boolean, onEndre: (Boolean) -> Unit) {
     ) {
         Text(tekst, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         Switch(checked = pa, onCheckedChange = null)
+    }
+}
+
+/** Hvilket kosthold hun følger: fritekst som lagres mens hun skriver. */
+@Composable
+private fun KostholdFelt(navn: String, lagre: (String) -> Unit) {
+    var tekst by remember { mutableStateOf(navn) }
+    OutlinedTextField(
+        value = tekst, onValueChange = { tekst = it; lagre(it.trim()) }, singleLine = true,
+        label = { Text("Hvilket kosthold følger du?") }, placeholder = { Text("for eksempel lavkarbo") },
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).testTag("kostholdFelt"),
+    )
+}
+
+/** Daglig varsel som minner henne på å fylle inn dagen: av/på og klokkeslett. */
+@Composable
+private fun PaminnelseSeksjon() {
+    val ctx = LocalContext.current.applicationContext
+    var pa by remember { mutableStateOf(Paminnelse.pa(ctx)) }
+    var minutt by remember { mutableStateOf(Paminnelse.minutt(ctx)) }
+    var velg by remember { mutableStateOf(false) }
+    val tillatelse = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { }
+    fun bedOmTillatelse() {
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) tillatelse.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+    }
+    Seksjon("Daglig påminnelse") {
+        Bryter("Minn meg på å fylle inn dagen", pa) {
+            pa = it; Paminnelse.sett(ctx, it, minutt); if (it) bedOmTillatelse()
+        }
+        if (pa) {
+            Row(
+                Modifier.fillMaxWidth().clickable { velg = true }.padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Klokkeslett", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                Text(Paminnelse.tekst(minutt), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            }
+        }
+        Text("Du får et varsel hver dag som spør hva du har gjennomført. Har du fullført dagen, uteblir det.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+    }
+    if (velg) {
+        val st = rememberTimePickerState(minutt / 60, minutt % 60, is24Hour = true)
+        AlertDialog(
+            onDismissRequest = { velg = false },
+            title = { Text("Klokkeslett for påminnelsen") },
+            text = { TimePicker(state = st) },
+            confirmButton = { TextButton(onClick = {
+                minutt = st.hour * 60 + st.minute; Paminnelse.sett(ctx, pa, minutt); velg = false
+            }) { Text("Lagre") } },
+            dismissButton = { TextButton(onClick = { velg = false }) { Text("Avbryt") } },
+        )
     }
 }

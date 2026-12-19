@@ -1,5 +1,14 @@
 [
   {
+    "versjon": "0.1.9",
+    "dato": "2026-12-19",
+    "punkter": [
+      "Under «Følg kostholdet» i Profil kan du skrive hvilket kosthold du følger. Det står også på kostholdspunktet på I dag.",
+      "Nytt i Profil: «Daglig påminnelse». Du får et varsel hver dag kl. 20:00 som spør hva du har gjennomført. Du kan slå det av og velge klokkeslett selv.",
+      "Har du fullført dagen, uteblir varselet."
+    ]
+  },
+  {
     "versjon": "0.1.8",
     "dato": "2026-12-15",
     "punkter": [

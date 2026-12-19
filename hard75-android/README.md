@@ -11,6 +11,10 @@
   ønsker bygges av `.github/workflows/trening-claude.yml` med den harde kontrollen (hvert ønske = ett krav).
 - Elisabeths data er hellige: Tor skal aldri se dem. Testene bruker bare oppdiktede data.
 
+## Nytt i 0.1.9
+- **Kosthold med navn:** `Regler.kostholdNavn` (fritekst, lagres i `trening_data` sammen med reglene, beholdes når variant byttes). Felt i Profil under «Følg kostholdet»; navnet står som undertekst på kostholdsflisa på I dag og i regelsammendraget.
+- **Daglig påminnelse** (`Paminnelse.kt`): lokalt varsel, standard kl. 20:00, av/på og klokkeslett i Profil › Daglig påminnelse (lagres på telefonen, `paminnelse`). WorkManager-jobb med forsinkelse til neste klokkeslett som planlegger seg selv på nytt; planlegges også ved appstart og når innstillingen endres. Varselet uteblir når runden ikke er startet eller dagen er fullført. Ber om varseltillatelse når bryteren slås på.
+
 ## Nytt i 0.1.8
 - **Logg:** `Dag.bok` og `Dag.trente` (per økt) lagres i `trening_data` sammen med dagen. Når sidene når målet spør `LoggSporsmal` «Hvilken bok leste du?»; når en økt krysses av spør den «Hva trente du?». Spørsmålene står inne på skjermen rett under kortet (ikke i et eget vindu). Hopp over er alltid mulig, og svaret kan endres på I dag (Bok-linjen i Sider-kortet, Treningslogg-kortet). Forslag kommer fra tidligere svar (`Data.forslag`).
 - **Statistikk** (`Data.logg()`, `LoggKort` i Reisen): leste bøker med dato, dager med lesing, treningstyper med antall økter og siste dagers logg.

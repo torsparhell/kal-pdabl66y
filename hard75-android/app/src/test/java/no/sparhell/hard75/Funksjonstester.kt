@@ -417,4 +417,72 @@ class Funksjonstester {
         // Tom varseltekst teller ikke.
         assertEquals(Varsel.Tekst("Claude har svart", "Trykk for å lese svaret i 75 Hard."), velgVarsel(listOf(Ulest("a", null, "  ")), false))
     }
+
+    // ---------- Kosthold med navn og daglig påminnelse (19.12.2026) ----------
+
+    private fun ventende(): List<androidx.work.WorkInfo> =
+        androidx.work.WorkManager.getInstance(ctx).getWorkInfosForUniqueWork("paminnelse").get()
+            .filter { it.state == androidx.work.WorkInfo.State.ENQUEUED }
+
+    @Test
+    fun kostholdsnavn_skrives_i_profil_lagres_og_vises_pa_i_dag() {
+        startMed(Data(regler = Regler.HARD, start = idag))
+        rule.setContent { Hard75Tema { Hard75App() } }
+        rule.waitForIdle()
+        assertEquals("", data().regler.kostholdNavn)
+        trykk("Profil")
+        rule.onNodeWithTag("kostholdFelt").performScrollTo().performTextInput("Lavkarbo")
+        rule.waitForIdle()
+        assertEquals("Lavkarbo", data().regler.kostholdNavn)
+        // Lagres i JSON (kontoen) og leses inn igjen.
+        assertEquals("Lavkarbo", Lager.fraJson(Lager.tilJson(data())).regler.kostholdNavn)
+        // Bytter hun variant, beholdes kostholdet.
+        trykk("Medium")
+        assertEquals("Lavkarbo", data().regler.kostholdNavn)
+        trykk("I dag")
+        assertTrue("Kostholdet står på kostholdspunktet", finnes("Lavkarbo"))
+        // Eldre data uten navn gir tomt navn og «I dag» under punktet.
+        assertEquals("", Lager.fraJson(org.json.JSONObject("{\"regler\":{\"kosthold\":true}}")).regler.kostholdNavn)
+    }
+
+    @Test
+    fun paminnelse_er_pa_kl_20_som_standard_og_kan_endres_i_profil() {
+        startMed(Data(regler = Regler.HARD, start = idag))
+        ctx.getSharedPreferences("paminnelse", Context.MODE_PRIVATE).edit().clear().commit()
+        rule.setContent { Hard75Tema { Hard75App() } }
+        rule.waitForIdle()
+        assertTrue(Paminnelse.pa(ctx))
+        assertEquals(20 * 60, Paminnelse.minutt(ctx))
+        assertEquals(1, ventende().size)
+        trykk("Profil")
+        assertTrue(finnes("Minn meg på å fylle inn dagen"))
+        assertTrue(finnes("20:00"))
+        // Slår det av: ingen planlagt varsel, valget er lagret.
+        trykk("Minn meg på å fylle inn dagen")
+        assertFalse(Paminnelse.pa(ctx))
+        assertEquals(0, ventende().size)
+        assertFalse(finnes("20:00"))
+        // Slår det på igjen: planlagt på nytt.
+        trykk("Minn meg på å fylle inn dagen")
+        assertTrue(Paminnelse.pa(ctx))
+        assertEquals(1, ventende().size)
+        // Nytt klokkeslett lagres og planlegges på nytt.
+        Paminnelse.sett(ctx, true, 7 * 60 + 30)
+        assertEquals(7 * 60 + 30, Paminnelse.minutt(ctx))
+        assertEquals("07:30", Paminnelse.tekst(Paminnelse.minutt(ctx)))
+        assertEquals(1, ventende().size)
+    }
+
+    @Test
+    fun paminnelsen_gar_i_dag_hvis_klokkeslettet_ikke_er_passert_ellers_i_morgen() {
+        val kl = 20 * 60
+        assertEquals(java.time.LocalDateTime.of(2027, 1, 20, 20, 0), Paminnelse.neste(java.time.LocalDateTime.of(2027, 1, 20, 9, 0), kl))
+        assertEquals(java.time.LocalDateTime.of(2027, 1, 21, 20, 0), Paminnelse.neste(java.time.LocalDateTime.of(2027, 1, 20, 20, 0), kl))
+        assertEquals(java.time.LocalDateTime.of(2027, 1, 21, 20, 0), Paminnelse.neste(java.time.LocalDateTime.of(2027, 1, 20, 23, 0), kl))
+        // Bare når runden er i gang og dagen ikke er fullført.
+        assertFalse(Paminnelse.skalMinne(Data(), idag))
+        assertTrue(Paminnelse.skalMinne(Data(regler = Regler.HARD, start = idag), idag))
+        val ferdig = Dag(true, true, listOf(true, true), 2500, 10, true)
+        assertFalse(Paminnelse.skalMinne(Data(regler = Regler.HARD, start = idag, dager = mapOf(idag to ferdig)), idag))
+    }
 }
