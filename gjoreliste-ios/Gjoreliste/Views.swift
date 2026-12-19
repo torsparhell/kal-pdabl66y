@@ -878,12 +878,9 @@ struct TaskRowView: View {
     @ViewBuilder private var tittelBlokk: some View {
         let tt = Store.todyTittel(task.t)
         if tt.1 {
-            ViewThatFits(in: .horizontal) {
-                tittelLinje(tt.0, tody: true, font: lead ? .headline : .subheadline).fixedSize()
-                tittelLinje(tt.0, tody: true, font: lead ? .subheadline : .footnote).fixedSize()
-                tittelLinje(tt.0, tody: true, font: lead ? .headline : .subheadline)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            // Samme skrift som resten av lista – den mindre varianten så for liten ut (Tor 19.12.2026)
+            tittelLinje(tt.0, tody: true, font: lead ? .headline : .subheadline)
+                .fixedSize(horizontal: false, vertical: true)
         } else {
             Text(task.t)
                 .font(lead ? .headline : .subheadline)
@@ -1093,6 +1090,9 @@ struct ImportanceMenu: View {
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
         }
+        // Trykkflaten er fortsatt 44 pt, men kapselen tar bare sin egen høyde i raden – som sirkelen til venstre.
+        // Ellers ble hver rad 44 pt høy selv med én kort linje (Tor 19.12.2026: «veldig store knapper til veldig liten tekst»)
+        .padding(.vertical, -10)
         .accessibilityLabel("\(store.pts(task)) poeng. Prioritet \(pr.navn.lowercased())")
         .accessibilityHint("Trykk for å heve eller dempe")
     }
