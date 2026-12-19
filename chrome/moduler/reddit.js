@@ -22,7 +22,7 @@
   // brukersider, lagret eller skjult.
   const ER_LISTE = /^\/(r\/[^/]+\/?)?((hot|new|rising|top|best|controversial)\/?)?$/i.test(location.pathname) ||
     /^\/user\/[^/]+\/m\/[^/]+\/?((hot|new|rising|top|controversial)\/?)?$/i.test(location.pathname);
-  const ER_FORSIDE = /^\/((hot|best)\/?)?$/i.test(location.pathname);
+  const ER_FORSIDE = location.pathname === '/'; // bare forsiden er BestHotTopp; /hot og /best er rene
 
   // ---------- utseende (CSS) ----------
   const CSS = `
