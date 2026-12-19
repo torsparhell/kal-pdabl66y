@@ -87,13 +87,11 @@ namespace Brev.Win
             }
         }
 
-        /// <summary>
-        /// Brev ble startet en gang til: hent fram vinduet som alt er åpent.
-        /// Kan kalles fra en hvilken som helst tråd.
-        /// </summary>
-        /// <summary>Lukker hovedvinduet på vanlig måte (så Brev avslutter). Brukes av oppgraderingsknappen.</summary>
+        /// <summary>Avslutter Brev helt. Brukes av oppgraderingsknappen og «Avslutt Brev» i systemkurven.</summary>
         public static void LukkHovedvinduet()
         {
+            // X skjuler bare Brev i systemkurven; her skal Brev avslutte helt.
+            Systemkurv.Avslutter = true;
             MainWindow? vindu = _vindu;
             if (vindu == null)
             {
@@ -117,6 +115,10 @@ namespace Brev.Win
             });
         }
 
+        /// <summary>
+        /// Hent fram hovedvinduet: Brev startet en gang til, eller ikonet i systemkurven ble klikket.
+        /// Vinduet kan være skjult (X legger Brev i kurven). Kan kalles fra en hvilken som helst tråd.
+        /// </summary>
         public static void HentFramVinduet()
         {
             MainWindow? vindu = _vindu;
@@ -130,6 +132,10 @@ namespace Brev.Win
                 try
                 {
                     IntPtr hwnd = WinRT.Interop.WindowNative.GetWindowHandle(vindu);
+                    if (!vindu.AppWindow.IsVisible)
+                    {
+                        vindu.AppWindow.Show();
+                    }
                     if (Program.IsIconic(hwnd))
                     {
                         Program.ShowWindow(hwnd, Program.SW_RESTORE);

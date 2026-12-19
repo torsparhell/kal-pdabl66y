@@ -14,6 +14,7 @@
 - **Kladdene lagres av seg selv** 1,5 sekunder etter at du sluttet å skrive. X lukker og legger kladden i Kladd; ingen «Avbryt». Forkast sletter med en gang, med «Angre» i bobla.
 - **Send med angre:** vinduet lukkes med en gang, og bobla «Sender · Angre» står i 10 sekunder (5/10/20/30 i Generelt). Uten nett: Utboks, prøves hvert minutt. Andre feil: kladden åpnes igjen og feilen står i banneret. «Vedlagt» uten vedlegg gir en gul linje under knapperaden med «Send likevel» og «Legg ved» – ingen boks.
 - **Lista flytter seg aldri av seg selv** (Tor 13.12.2026: «aldri aldri aldri bytt hvor på en side jeg ser når appen åpner»): henting og ny e-post holder e-posten øverst på plass, hver postkasse husker plassen sin, og Brev åpner i samme postkasse og samme sted som sist.
+- **X skjuler i kurven**; høyreklikk ikonet → «Avslutt Brev» (Tor 19.12).
 - **Oppdatering som i Chrome:** den blå knappen «Start på nytt for å oppgradere» nederst til venstre vises bare når en ny versjon er lastet ned. Ingen bokser, ingen spørsmål.
 - **Angre-boble** nederst etter Arkiver, Slett og Flytt (Ctrl+Z). Ingen bekreftelsesbokser.
 - **Innlogging** spørres midt i vinduet ved første oppstart. Mangler en innlogging senere: fast linje nederst i venstre kolonne.
@@ -64,3 +65,6 @@ Ikke lånt: Sparks hjemskjerm med bakgrunnsbilde og klokke (pynt uten handling, 
 
 ## Claude-svaret kan foldes sammen (Tor 18.12.2026)
 Tor: «etter jeg har fått svaret fra Haiku eller andre KI modeller ønsker jeg å kunne kollapse den store blå boblen igjen». «Skjul» øverst til høyre i svaret folder det til én linje; trykk på linja viser det igjen. Liten forbedring uten ny skjerm, så ingen skisse.
+
+## X skjuler i systemkurven (Tor 19.12.2026)
+X på hovedvinduet avslutter ikke, Brev-ikonet står nede til høyre på oppgavelinja. Klikk på ikonet henter fram vinduet; høyreklikk gir «Åpne Brev» og «Avslutt Brev». Bare «Avslutt Brev», oppgraderingsknappen og at Windows logger av avslutter helt. Ren Win32 (Services/Systemkurv.cs), ingen ekstra pakke.

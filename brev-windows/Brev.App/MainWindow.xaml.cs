@@ -52,8 +52,21 @@ namespace Brev.Win
                     UpdateService.Felles.VinduetBleAktivt();
                 }
             };
+            // X skjuler Brev i systemkurven (Tor 19.12.2026). Bare «Avslutt Brev» i kurven, oppgradering
+            // eller at Windows logger av avslutter helt (Services/Systemkurv).
+            AppWindow.Closing += (vindu, e) =>
+            {
+                if (!Systemkurv.Avslutter)
+                {
+                    e.Cancel = true;
+                    vindu.Hide();
+                }
+            };
+            Systemkurv.Start(WinRT.Interop.WindowNative.GetWindowHandle(this), App.HentFramVinduet, App.LukkHovedvinduet);
+
             Closed += (_, _) =>
             {
+                Systemkurv.Stopp();
                 InnstillingerVindu.LukkHvisApent();
                 UpdateService.Felles.AppenLukkes();
             };
