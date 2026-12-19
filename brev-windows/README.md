@@ -19,7 +19,7 @@ Ingenting annet trengs på PC-en. Alt appen bruker, følger med.
   og laster den ned i det stille. Du merker ingenting.
 - Når den nye versjonen er lastet ned, kommer den blå knappen **Start på nytt for å oppgradere**
   nederst til venstre. Ett trykk, så starter Brev på nytt i ny versjon. Ingen spørsmål.
-- Trykker du ikke på knappen, legges den nye versjonen inn av seg selv når du avslutter Brev («Avslutt Brev» i systemkurven – X skjuler bare vinduet).
+- Trykker du ikke på knappen, legges den nye versjonen inn av seg selv når du avslutter Brev («Avslutt Brev» i systemkurven – X skjuler bare vinduet). Ligger Brev skjult i kurven, oppgraderer den seg selv og starter igjen i kurven.
   Neste gang du åpner Brev, er det den nye versjonen.
 - Var det ikke nett eller noe annet gikk galt, prøver den igjen ved neste sjekk. Du får aldri en feilboks.
 

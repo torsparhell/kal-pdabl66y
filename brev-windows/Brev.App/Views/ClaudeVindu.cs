@@ -25,6 +25,9 @@ namespace Brev.Win.Views
     {
         private static ClaudeVindu? _apent;
 
+        /// <summary>Sann når Claude-vinduet står åpent.</summary>
+        public static bool ErApent => _apent != null;
+
         private static readonly (string Kode, string Navn)[] Typer =
         {
             ("feil", "Feil"),

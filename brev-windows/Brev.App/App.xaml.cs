@@ -66,7 +66,11 @@ namespace Brev.Win
             try
             {
                 _vindu = new MainWindow();
-                _vindu.Activate();
+                // Startet på nytt etter en oppdatering mens Brev lå skjult i systemkurven: bli liggende der.
+                if (Array.IndexOf(Environment.GetCommandLineArgs(), UpdateService.IKurvenArgument) < 0)
+                {
+                    _vindu.Activate();
+                }
             }
             catch (Exception feil)
             {
@@ -119,6 +123,14 @@ namespace Brev.Win
         /// Hent fram hovedvinduet: Brev startet en gang til, eller ikonet i systemkurven ble klikket.
         /// Vinduet kan være skjult (X legger Brev i kurven). Kan kalles fra en hvilken som helst tråd.
         /// </summary>
+        /// <summary>
+        /// Sann når Tor åpenbart ikke jobber i Brev: hovedvinduet er skjult i systemkurven, og ingen andre
+        /// Brev-vinduer (skrive, lese, Claude, Innstillinger) står åpne. Bare fra vindustråden.
+        /// </summary>
+        public static bool LiggerIKurven =>
+            _vindu != null && !_vindu.AppWindow.IsVisible
+            && !Skrivevindu.NoeApent && !Lesevindu.NoeApent && !ClaudeVindu.ErApent && !InnstillingerVindu.ErApent;
+
         public static void HentFramVinduet()
         {
             MainWindow? vindu = _vindu;

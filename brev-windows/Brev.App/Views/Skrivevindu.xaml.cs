@@ -34,6 +34,9 @@ namespace Brev.Win.Views
     {
         private static readonly Dictionary<Guid, Skrivevindu> Apne = new Dictionary<Guid, Skrivevindu>();
 
+        /// <summary>Sann når et skrivevindu står åpent (da oppgraderer ikke Brev av seg selv).</summary>
+        public static bool NoeApent => Apne.Count > 0;
+
         private static readonly string[] VedleggsOrd =
         {
             "vedlagt", "vedlegg", "vedlegger", "legger ved", "lagt ved", "ligger ved", "følger ved",

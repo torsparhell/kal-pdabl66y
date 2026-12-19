@@ -60,6 +60,8 @@ namespace Brev.Win
                 {
                     e.Cancel = true;
                     vindu.Hide();
+                    // Ligger en ny versjon klar, legges den inn nå og Brev starter igjen i kurven.
+                    UpdateService.Felles.OppgraderHvisIKurven();
                 }
             };
             Systemkurv.Start(WinRT.Interop.WindowNative.GetWindowHandle(this), App.HentFramVinduet, App.LukkHovedvinduet);

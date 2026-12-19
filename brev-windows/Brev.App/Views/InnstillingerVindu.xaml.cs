@@ -30,6 +30,9 @@ namespace Brev.Win.Views
     {
         private static InnstillingerVindu? _apent;
 
+        /// <summary>Sann når Innstillinger står åpent.</summary>
+        public static bool ErApent => _apent != null;
+
         private static readonly (InnstillingerDel Del, string Navn, string Ikon, byte R, byte G, byte B)[] Deler =
         {
             (InnstillingerDel.Generelt, "Generelt", "", 0x8E, 0x8E, 0x93),

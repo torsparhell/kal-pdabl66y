@@ -53,6 +53,9 @@ namespace Brev.Win.Services
 
         public static UpdateService Felles { get; } = new UpdateService();
 
+        /// <summary>Brev startes med dette etter en oppdatering i systemkurven, og blir da liggende skjult.</summary>
+        public const string IKurvenArgument = "--i-kurven";
+
         private readonly SemaphoreSlim _enOmGangen = new SemaphoreSlim(1, 1);
         private readonly object _laas = new object();
 
@@ -130,7 +133,7 @@ namespace Brev.Win.Services
                 return;
             }
 
-            _klokke = new Timer(tilstand => { _ = SjekkAsync(); }, null, ForsteSjekk, Mellomrom);
+            _klokke = new Timer(tilstand => { _ = SjekkAsync(); OppgraderHvisIKurven(); }, null, ForsteSjekk, Mellomrom);
         }
 
         /// <summary>
@@ -169,8 +172,44 @@ namespace Brev.Win.Services
             }
         }
 
+        /// <summary>
+        /// Ligger Brev skjult i systemkurven (Tor 19.12.2026: «da arbeider jeg jo åpenbart ikke med den»), legges en
+        /// nedlastet versjon inn med en gang, og Brev starter igjen skjult i kurven. Kalles når en versjon er klar
+        /// og når hovedvinduet skjules. Gjør ingenting når vinduet vises eller et annet Brev-vindu står åpent.
+        /// </summary>
+        public void OppgraderHvisIKurven()
+        {
+            void Prov()
+            {
+                try
+                {
+                    if (_tilstand == OppdateringsTilstand.KlarTilOmstart && App.LiggerIKurven)
+                    {
+                        Logg.Info("Brev ligger i systemkurven. Oppgraderer og starter igjen i kurven.");
+                        StartPaaNyttOgOppgrader(iKurven: true);
+                    }
+                }
+                catch (Exception feil)
+                {
+                    Logg.Feil("Oppgradering i systemkurven", feil);
+                }
+            }
+
+            DispatcherQueue? traad = _vindustraad;
+            if (traad == null || traad.HasThreadAccess)
+            {
+                Prov();
+            }
+            else
+            {
+                traad.TryEnqueue(Prov);
+            }
+        }
+
         /// <summary>Knappen: legg inn den nedlastede versjonen og start Brev på nytt. Ingen spørsmål.</summary>
-        public async void StartPaaNyttOgOppgrader()
+        public void StartPaaNyttOgOppgrader() => StartPaaNyttOgOppgrader(iKurven: false);
+
+        private async void StartPaaNyttOgOppgrader(bool iKurven)
         {
             UpdateManager? velopack = _velopack;
             VelopackAsset? nedlastet = _nedlastet;
@@ -196,7 +235,8 @@ namespace Brev.Win.Services
                 Logg.Info("Starter på nytt for å oppgradere til " + nedlastet.Version + " (stille).");
                 // Stille (Tor 16.12.2026): ingen installasjonsvindu, ingen lyd, ingen hvit fremdriftslinje.
                 // Velopack venter til Brev er lukket, legger inn den nye versjonen og starter den igjen.
-                await Task.Run(() => velopack.WaitExitThenApplyUpdates(nedlastet, silent: true, restart: true));
+                string[]? argumenter = iKurven ? new[] { IKurvenArgument } : null;
+                await Task.Run(() => velopack.WaitExitThenApplyUpdates(nedlastet, silent: true, restart: true, restartArgs: argumenter));
                 // Lukker hovedvinduet som vanlig (kladder og vinduer lagres); AppenLukkes gjør ingenting mer nå
                 App.LukkHovedvinduet();
             }
@@ -313,6 +353,7 @@ namespace Brev.Win.Services
             {
                 SettTilstand(OppdateringsTilstand.KlarTilOmstart);
             }
+            OppgraderHvisIKurven();
         }
 
         private void SettTilstand(OppdateringsTilstand ny)

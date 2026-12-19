@@ -25,6 +25,9 @@ namespace Brev.Win.Views
     {
         private static readonly List<Lesevindu> Apne = new List<Lesevindu>();
 
+        /// <summary>Sann når et lesevindu står åpent (da oppgraderer ikke Brev av seg selv).</summary>
+        public static bool NoeApent => Apne.Count > 0;
+
         private readonly Leser _leser;
         private readonly AngreBoble _boble;
         private readonly Grid _tittellinje;
