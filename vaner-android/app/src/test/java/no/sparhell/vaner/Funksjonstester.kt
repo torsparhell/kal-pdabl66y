@@ -1605,7 +1605,9 @@ class Funksjonstester {
         // «Andre mål» kan foldes sammen og ut igjen.
         trykkBeskrivelse("Andre mål, utfoldet")
         assertFalse(finnes("Skrive"))
+        assertFalse("Valget skal lagres", Innstillinger.andreMaalApne(ctx))
         trykkBeskrivelse("Andre mål, sammenfoldet")
+        assertTrue(Innstillinger.andreMaalApne(ctx))
         assertTrue(finnes("Skrive"))
         // Statistikk viser målene.
         trykk("Statistikk")

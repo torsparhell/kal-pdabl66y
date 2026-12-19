@@ -184,11 +184,11 @@ fun AndreMaal(d: Data, dato: LocalDate) {
     val andre = d.andreMaal(dato)
     if (andre.isEmpty()) return
     val fremtid = dato.isAfter(LocalDate.now())
-    var utfoldet by rememberSaveable { mutableStateOf(true) }
+    var utfoldet by remember { mutableStateOf(Innstillinger.andreMaalApne(ctx)) }
     Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                .clickable(onClickLabel = if (utfoldet) "Fold ut andre mål" else "Fold sammen andre mål") { utfoldet = !utfoldet }
+                .clickable(onClickLabel = if (utfoldet) "Fold ut andre mål" else "Fold sammen andre mål") { utfoldet = !utfoldet; Innstillinger.settAndreMaalApne(ctx, utfoldet) }
                 .semantics { contentDescription = "Andre mål, " + if (utfoldet) "utfoldet" else "sammenfoldet" },
             verticalAlignment = Alignment.CenterVertically,
         ) {
