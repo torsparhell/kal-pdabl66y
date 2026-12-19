@@ -180,4 +180,22 @@ export async function redditLyshet(url) {
   return svar;
 }
 
+// Oppsummering av en artikkel (Tor 19.12.2026: Skydance-nyheten). Gjøres i det skjulte dokumentet til Tekstretter,
+// som kan bruke DOMParser og Chromes innebygde Summarizer. Én om gangen, husket i minnet.
+const sammendragFor = new Map();
+let sammendragKo = Promise.resolve();
+export function redditSammendrag(url) {
+  if (!/^https?:/.test(String(url || ''))) return Promise.resolve({ feil: 'ugyldig adresse' });
+  if (sammendragFor.has(url)) return sammendragFor.get(url);
+  const jobb = sammendragKo.then(async () => {
+    await globalThis.TV_OFFSCREEN();
+    return (await chrome.runtime.sendMessage({ target: 'offscreen', type: 'sammendrag', url })) || { feil: 'intet svar' };
+  });
+  sammendragKo = jobb.catch(() => {});
+  const svar = jobb.catch((e) => ({ feil: String((e && e.message) || e) }));
+  if (sammendragFor.size > 300) sammendragFor.clear();
+  sammendragFor.set(url, svar);
+  return svar;
+}
+
 export const _test = { bits, normUrl, likSett, leggIMinnet };

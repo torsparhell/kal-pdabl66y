@@ -259,6 +259,8 @@ async function ensureOffscreen() {
   }
 }
 
+globalThis.TV_OFFSCREEN = ensureOffscreen; // brukes også av Reddit-oppsummeringen (moduler/reddit-sett.js)
+
 async function correctNano(msg) {
   const lang = (msg.lang || 'en').slice(0, 2);
   if (!NANO_LANGS.includes(lang)) {

@@ -37,6 +37,7 @@ const TV = (() => {
     'tv.reddit.utenFlair': true,      // uten flair i lister
     'tv.reddit.utenSidefelt': true,   // uten sidefeltet til høyre
     'tv.reddit.morkeBilder': true,
+    'tv.reddit.sammendrag': true,     // oppsummering av artikkellenker (Chromes innebygde Summarizer)
     'tv.reddit.videoAuto': true,      // videoer utvides av seg selv i lister, som bilder (alltid uten lyd)    // lyse bilder av tekst (tweets, skjermbilder) snus mørke når mørk modus er på         // finere spoling i videoer på 3 timer eller mer (alle nettsider)
   };
 

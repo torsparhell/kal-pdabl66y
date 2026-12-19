@@ -11,7 +11,7 @@
   if (!(document.documentElement instanceof HTMLHtmlElement) || !globalThis.TV) return;
   if (TV.nettsted(location.hostname) !== 'reddit.com') return;
 
-  const NOKLER = ['tv.reddit.morkeBilder', 'tv.reddit.videoAuto', 'tv.mork.modus', 'tv.mork.sider', 'tv.reddit.sett', 'tv.reddit.settSek', 'tv.reddit.duplikater', 'tv.reddit.bland',
+  const NOKLER = ['tv.reddit.morkeBilder', 'tv.reddit.videoAuto', 'tv.reddit.sammendrag', 'tv.mork.modus', 'tv.mork.sider', 'tv.reddit.sett', 'tv.reddit.settSek', 'tv.reddit.duplikater', 'tv.reddit.bland',
     'tv.reddit.utenFlair', 'tv.reddit.utenSidefelt'];
   const valg = {};
   const send = (m) => new Promise((ok) => {
@@ -37,6 +37,11 @@
       max-height: 50vh !important; width: auto !important; height: auto !important; max-width: 100% !important; }
     .thing .entry :is(.res-expando-box, .res-media-host, .media-preview, .media-preview-content, .reddit-video-player-root, .res-video-container):has(video) {
       width: fit-content !important; height: auto !important; max-width: 100% !important; background: none !important; }
+    .tv-rd-sammendrag { margin: 6px 0 8px; padding: 8px 12px; max-width: 60em; border-left: 3px solid #2563eb;
+      background: rgba(127, 127, 127, .08); border-radius: 0 6px 6px 0; font-size: 13px; line-height: 1.45; }
+    .tv-rd-sammendrag p { margin: 0; color: #9ca3af; }
+    .tv-rd-sammendrag ul { margin: 6px 0 0; padding-left: 18px; list-style: disc; }
+    .tv-rd-sammendrag li { margin: 2px 0; }
     .tv-rd-volum { display: flex; align-items: center; gap: 8px; margin: 6px 0 4px; width: 360px; max-width: 100%; }
     .tv-rd-volum button { all: unset; cursor: pointer; width: 22px; height: 22px; color: #9ca3af; }
     .tv-rd-volum button svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -369,7 +374,43 @@
     document.querySelectorAll('.thing.link:not([data-tv-utvidet]) .expando-button.collapsed').forEach((k) => {
       const t = k.closest('.thing');
       t.setAttribute('data-tv-utvidet', '');
-      if (/video/.test(k.className) || /^v\.redd\.it$|gfycat|redgifs|streamable/.test(t.getAttribute('data-domain') || '')) k.click();
+      if (/video|selftext/.test(k.className) || /^v\.redd\.it$|gfycat|redgifs|streamable/.test(t.getAttribute('data-domain') || '')) k.click();
+    });
+  }
+
+  // ---------- oppsummering av artikler (Tor 19.12.2026: Skydance-nyheten) ----------
+  // Lenker til artikler (ikke bilder, video eller Reddit selv) får en boks under innlegget med sidens beskrivelse og
+  // hovedpunkter fra Chromes innebygde Summarizer – gratis, på maskinen. Hentes når innlegget nærmer seg skjermen.
+  const MEDIER = /(^|\.)(redd\.it|reddit\.com|imgur\.com|youtube\.com|youtu\.be|gfycat\.com|redgifs\.com|streamable\.com|twitch\.tv|giphy\.com|tiktok\.com|instagram\.com)$|^self\./;
+  const naer = new IntersectionObserver((rader) => {
+    for (const r of rader) if (r.isIntersecting) { naer.unobserve(r.target); oppsummer(r.target); }
+  }, { rootMargin: '600px 0px' });
+  async function oppsummer(t) {
+    const url = t.getAttribute('data-url') || '';
+    const svar = await send({ tv: 'redditSammendrag', url });
+    if (!svar || svar.feil || !t.isConnected) return;
+    const { beskrivelse = '', punkter = [], utdrag = '' } = svar;
+    if (!beskrivelse && !punkter.length && !utdrag) return;
+    const boks = document.createElement('div');
+    boks.className = 'tv-rd-sammendrag';
+    const p = document.createElement('p');
+    p.textContent = beskrivelse || utdrag;
+    if (p.textContent) boks.appendChild(p);
+    if (punkter.length) {
+      const ul = document.createElement('ul');
+      punkter.forEach((x) => { const li = document.createElement('li'); li.textContent = x; ul.appendChild(li); });
+      boks.appendChild(ul);
+    }
+    (t.querySelector('.entry .flat-list.buttons') || t.querySelector('.entry'))?.after(boks);
+  }
+  function artikler() {
+    if (!valg['tv.reddit.sammendrag'] || !ER_LISTE) return;
+    document.querySelectorAll('.thing.link:not([data-tv-art])').forEach((t) => {
+      t.setAttribute('data-tv-art', '');
+      const dom = t.getAttribute('data-domain') || '';
+      if (!dom || MEDIER.test(dom) || t.querySelector('.expando-button')) return;
+      if (!/^https?:/.test(t.getAttribute('data-url') || '')) return;
+      naer.observe(t);
     });
   }
 
@@ -380,9 +421,10 @@
     if (!gammelt()) { document.documentElement.classList.remove('tv-rd-venter'); return; } // nytt Reddit-utseende: bare utseende-CSS-en (som ikke treffer noe der)
     behandle();
     let raf = 0;
-    new MutationObserver(() => { planlegg(); if (!raf) raf = requestAnimationFrame(() => { raf = 0; bilder(); videoer(); }); }).observe(document.body, { childList: true, subtree: true });
+    new MutationObserver(() => { planlegg(); if (!raf) raf = requestAnimationFrame(() => { raf = 0; bilder(); videoer(); artikler(); }); }).observe(document.body, { childList: true, subtree: true });
     bilder();
     videoer();
+    artikler();
   }
   // Utseendet settes med en gang (før siden tegnes), fra hurtiglageret.
   stil();
