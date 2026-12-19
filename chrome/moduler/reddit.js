@@ -312,6 +312,25 @@
     } finally { blander = false; }
   }
 
+  // Den blandede forsiden heter BestHotTopp (Tor 19.12.2026): egen fane først i fanelista, valgt når blandingen er på.
+  function besthottoppFane() {
+    const meny = document.querySelector('#header-bottom-left ul.tabmenu');
+    if (!meny || document.getElementById('tv-rd-bht')) return;
+    const li = document.createElement('li');
+    li.id = 'tv-rd-bht';
+    const a = document.createElement('a');
+    a.href = '/';
+    a.className = 'choice';
+    a.textContent = 'BestHotTopp';
+    li.appendChild(a);
+    if (ER_FORSIDE && valg['tv.reddit.bland']) {
+      meny.querySelectorAll('li.selected').forEach((x) => x.classList.remove('selected'));
+      li.classList.add('selected');
+      document.title = 'BestHotTopp · reddit';
+    }
+    meny.insertBefore(li, meny.firstChild);
+  }
+
   // ---------- mørke bilder av tekst (Tor 19.12.2026: «dark mode på bilder takk») ----------
   // Store bilder i utvidede innlegg (RES og Reddits egne) som nesten bare er hvitt og grått, snus. Bare når siden
   // er mørk: samme valg som mørk modus (følger systemet, eller låst for reddit.com). Klikk på et snudd bilde
@@ -499,7 +518,8 @@
     stil();
     klasser();
     if (!gammelt()) { document.documentElement.classList.remove('tv-rd-venter', 'tv-rd-to'); return; }
-    kolonneValg(); // nytt Reddit-utseende: bare utseende-CSS-en (som ikke treffer noe der)
+    kolonneValg();
+    if (valg['tv.reddit.bland'] && /^\/((hot|best|new|rising|top|controversial)\/?)?$/i.test(location.pathname)) besthottoppFane(); // nytt Reddit-utseende: bare utseende-CSS-en (som ikke treffer noe der)
     behandle();
     let raf = 0;
     new MutationObserver(() => { planlegg(); if (!raf) raf = requestAnimationFrame(() => { raf = 0; bilder(); videoer(); artikler(); kortTekst(); murstein(); }); }).observe(document.body, { childList: true, subtree: true });
