@@ -242,7 +242,7 @@ fun VanerApp() {
                         Fane.MINDAG -> MinDagSkjerm(d, dagen, m, onApne = { apne(Side.Detalj(it)) }, onOppgave = { apne(Side.OppgaveSide(it)) }, onBelonninger = { apne(Side.Belonninger) },
                             onVelgMaal = { velgMaalDialog = true }, onMaal = { apne(Side.MaalSide) })
                         Fane.OPPGAVER -> OppgaverSkjerm(d, m, onOppgave = { apne(Side.OppgaveSide(it)) })
-                        Fane.VANER -> VanerSkjerm(d, dagen, m, onApne = { apne(Side.Detalj(it)) }, onNy = { apne(Side.Rediger(null)) }, onRutine = { apne(Side.RutineSide(it)) })
+                        Fane.VANER -> VanerSkjerm(d, dagen, m, onApne = { apne(Side.Detalj(it)) }, onNy = { apne(Side.Rediger(null)) }, onRutine = { apne(Side.RutineSide(it)) }, onMaal = { apne(Side.MaalSide) })
                         Fane.STATISTIKK -> StatistikkSkjerm(d, dagen, m)
                         Fane.INNSTILLINGER -> InnstillingerSkjerm(m)
                     }

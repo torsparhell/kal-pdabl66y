@@ -1535,6 +1535,24 @@ class Funksjonstester {
         trykkBeskrivelse("Legg til mål")
     }
 
+    /** Krav (Elisabeth 19.12.2026): seksjonen «Mål» i Vaner-fanen – lage, velge dagens tre, endre og slette. */
+    @Test
+    fun maal_iVanerFanen_lageVelgeOgSlette() {
+        val i = LocalDate.now()
+        Lager.erstatt(ctx, Data())
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        trykk("Vaner")
+        assertTrue(finnes("Mål")); assertTrue(finnes("Du har ingen mål ennå", substring = true))
+        listOf("Gå tur", "Les").forEach { nyttMaal(it) }
+        assertEquals(listOf("Gå tur", "Les"), data().maal.map { it.navn })
+        rule.onNode(hasContentDescription("Velg Gå tur")).performClick(); rule.waitForIdle()
+        assertEquals(listOf("Gå tur"), data().valgteMaal(i).map { it.navn })
+        trykk("Endre og slett ›")
+        trykkBeskrivelse("Slett Les")
+        assertEquals(listOf("Gå tur"), data().maal.map { it.navn })
+    }
+
     /** Krav 1–7 (Elisabeth 19.12.2026): mål øverst i Min dag, lage mange, velge maks 3, resten nederst i I dag, statistikk, vann og kaffe. */
     @Test
     fun maal_lagesVelgesMaksTre_boksene_andreMaalINederst_statistikk_vannOgKaffe() {

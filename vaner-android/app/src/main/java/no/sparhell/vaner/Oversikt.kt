@@ -57,7 +57,7 @@ private fun Overskrift(tekst: String) {
 @Composable
 fun VanerSkjerm(
     d: Data, idag: LocalDate, modifier: Modifier, onApne: (String) -> Unit, onNy: () -> Unit,
-    onRutine: (String?) -> Unit = {},
+    onRutine: (String?) -> Unit = {}, onMaal: () -> Unit = {},
 ) {
     Box(modifier.fillMaxSize()) {
         LazyColumn(contentPadding = PaddingValues(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -104,6 +104,14 @@ fun VanerSkjerm(
                         }
                     }
                 }
+                // Mål: lag nye, velg dagens tre og kom til endre/slett (19.12.2026: hun fant ikke stedet å lage mål).
+                item(key = "maal-tittel") {
+                    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Mål", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                        if (d.maal.isNotEmpty()) TextButton(onClick = onMaal) { Text("Endre og slett ›") }
+                    }
+                }
+                item(key = "maal-velger") { MaalVelger(d, idag, Modifier.padding(horizontal = 20.dp)) }
                 item(key = "vaner-tittel") {
                     Text(
                         "Alle vaner", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,

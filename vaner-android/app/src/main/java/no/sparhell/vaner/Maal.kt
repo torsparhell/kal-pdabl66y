@@ -208,7 +208,7 @@ fun MaalVelger(d: Data, dato: LocalDate, modifier: Modifier = Modifier, medNytt:
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("${d.valgteMaal(dato).size} av $MAAL_PER_DAG valgt", style = MaterialTheme.typography.labelLarge)
         if (full) Text("Du kan bare ha tre mål på toppen. Fjern ett først.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-        if (d.maal.isEmpty()) Text("Du har ingen mål ennå. Lag det første under «Mine mål».", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (d.maal.isEmpty()) Text("Du har ingen mål ennå. Lag det første i feltet «Nytt mål».", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         d.maal.forEach { m ->
             val valgt = d.maalValgt(m, dato)
             Row(

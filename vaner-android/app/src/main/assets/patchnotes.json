@@ -1,5 +1,12 @@
 [
   {
+    "versjon": "0.9.10",
+    "dato": "2026-12-19",
+    "punkter": [
+      "Under Vaner-fanen er det nå en egen seksjon «Mål». Der lager du nye mål, velger hvilke tre som ligger øverst i dag, og trykker «Endre og slett» for å endre navn eller fjerne mål."
+    ]
+  },
+  {
     "versjon": "0.9.9",
     "dato": "2026-12-19",
     "punkter": [
