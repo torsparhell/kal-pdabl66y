@@ -37,6 +37,10 @@
       max-height: 50vh !important; width: auto !important; height: auto !important; max-width: 100% !important; }
     .thing .entry :is(.res-expando-box, .res-media-host, .media-preview, .media-preview-content, .reddit-video-player-root, .res-video-container):has(video) {
       width: fit-content !important; height: auto !important; max-width: 100% !important; background: none !important; }
+    /* Tekstinnlegg i lister: høyst 35 % av skjermhøyden, «Vis alt» åpner resten (Tor 19.12.2026) */
+    .thing.link .expando .usertext-body.tv-rd-kort { max-height: 35vh; overflow: hidden; position: relative;
+      -webkit-mask-image: linear-gradient(to bottom, #000 75%, transparent); mask-image: linear-gradient(to bottom, #000 75%, transparent); }
+    .tv-rd-visalt { all: unset; cursor: pointer; color: #2563eb; font-size: 13px; margin: 4px 0 8px; display: inline-block; }
     .tv-rd-sammendrag { margin: 6px 0 8px; padding: 8px 12px; max-width: 60em; border-left: 3px solid #2563eb;
       background: rgba(127, 127, 127, .08); border-radius: 0 6px 6px 0; font-size: 13px; line-height: 1.45; }
     .tv-rd-sammendrag p { margin: 0; color: #9ca3af; }
@@ -414,6 +418,25 @@
     });
   }
 
+  // ---------- maks tekstmengde i lister ----------
+  function kortTekst() {
+    if (!ER_LISTE) return;
+    document.querySelectorAll('.thing.link .expando .usertext-body:not([data-tv-kort])').forEach((b) => {
+      b.setAttribute('data-tv-kort', '');
+      if (b.scrollHeight <= innerHeight * 0.38) return;
+      b.classList.add('tv-rd-kort');
+      const k = document.createElement('button');
+      k.className = 'tv-rd-visalt';
+      k.textContent = 'Vis alt';
+      k.addEventListener('click', () => {
+        const lukket = b.classList.toggle('tv-rd-kort');
+        k.textContent = lukket ? 'Vis alt' : 'Vis mindre';
+        if (lukket) b.closest('.thing')?.scrollIntoView({ block: 'nearest' });
+      });
+      b.after(k);
+    });
+  }
+
   // ---------- oppstart ----------
   function start() {
     stil();
@@ -421,7 +444,7 @@
     if (!gammelt()) { document.documentElement.classList.remove('tv-rd-venter'); return; } // nytt Reddit-utseende: bare utseende-CSS-en (som ikke treffer noe der)
     behandle();
     let raf = 0;
-    new MutationObserver(() => { planlegg(); if (!raf) raf = requestAnimationFrame(() => { raf = 0; bilder(); videoer(); artikler(); }); }).observe(document.body, { childList: true, subtree: true });
+    new MutationObserver(() => { planlegg(); if (!raf) raf = requestAnimationFrame(() => { raf = 0; bilder(); videoer(); artikler(); kortTekst(); }); }).observe(document.body, { childList: true, subtree: true });
     bilder();
     videoer();
     artikler();
