@@ -29,7 +29,13 @@ const TV = (() => {
     'tv.yt.utenFeedrad': true,        // skjul raden med Custom feed øverst på forsiden
     'tv.yt.aboLukket': true,          // abonnementene lukket i sidemenyen
     'tv.yt.popout': true,             // popout-knapp (bilde-i-bilde) i spilleren
-    'tv.scrubbing.paa': true,         // finere spoling i videoer på 3 timer eller mer (alle nettsider)
+    'tv.scrubbing.paa': true,
+    'tv.reddit.sett': true,           // innlegg du har sett, blir borte (og skjules med Reddits Hide)
+    'tv.reddit.settSek': '5',         // sekunder på skjermen før et innlegg regnes som sett
+    'tv.reddit.duplikater': true,     // ta bort reposts av det du har sett (samme bilde eller lenke)
+    'tv.reddit.bland': true,          // bland Top (i dag) og Best inn i Hot på forsiden
+    'tv.reddit.utenFlair': true,      // uten flair i lister
+    'tv.reddit.utenSidefelt': true,   // uten sidefeltet til høyre         // finere spoling i videoer på 3 timer eller mer (alle nettsider)
   };
 
   const hent = (nokler) =>

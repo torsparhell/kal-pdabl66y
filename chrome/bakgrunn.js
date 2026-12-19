@@ -7,6 +7,7 @@ import './kjerne/feillogg.js';
 import './kjerne/innstillinger.js';
 import './vendor/autoconsent/bakgrunn-deler.js';
 import './tekstretter/background.js';
+import { redditSjekk, redditSett, redditAntall } from './moduler/reddit-sett.js';
 const { TV, TV_AC } = globalThis;
 
 const MAKS_BYTES = 6 * 1024 * 1024;
@@ -255,6 +256,9 @@ chrome.runtime.onMessage.addListener((melding, avsender, svar) => {
     mus: () => musHandling(melding, avsender.tab),
     nyFane: () => nyFane(melding.url, avsender.tab),
     faneValg: async () => { await chrome.tabs.create({ url: melding.url, index: avsender.tab.index + 1, openerTabId: avsender.tab.id }); return { ok: true }; },
+    redditSjekk: () => redditSjekk(melding.innlegg),
+    redditSett: () => redditSett(melding.innlegg),
+    redditAntall: () => redditAntall(),
     feil: async () => { await globalThis.TV_LOGG_FEIL(melding.feil || {}, avsender.url || avsender.tab.url); return { ok: true }; },
   };
   if (!jobber[melding.tv]) return false;
@@ -286,12 +290,9 @@ chrome.management.getSelf((meg) => {
       chrome.runtime.reload();
     } catch (e) { /* fila mangler eller er midt i en skriving – prøver igjen */ }
   };
-  // Etter en omlasting: blått «ny»-merke på T-knappen til menyen åpnes (Tor 14.12.2026).
-  chrome.storage.local.get('tv.utvikling.ny', (d) => {
-    if (!d['tv.utvikling.ny']) return;
-    chrome.action.setBadgeBackgroundColor({ color: '#2563eb' });
-    chrome.action.setBadgeText({ text: 'ny' });
-  });
+  // Ikke noe «ny»-merke på T-knappen lenger (Tor 19.12.2026: «sykt lite synlig», og utviklerkopien oppdaterer seg
+  // selv, så han trenger ikke varsel). Menyen sier fortsatt «Oppdatert til …» øverst første gang den åpnes.
+  chrome.action.setBadgeText({ text: '' });
   chrome.alarms.create('tv-utvikling', { periodInMinutes: 1 });
   chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'tv-utvikling') sjekk(); });
   sjekk();

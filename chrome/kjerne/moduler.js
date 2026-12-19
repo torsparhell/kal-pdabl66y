@@ -72,6 +72,22 @@ const TV_KATEGORIER = [
         hjelp: 'Pila ved Subscriptions åpner dem.' },
     ],
   },
+  {
+    id: 'reddit', navn: 'Reddit', ikon: 'oye',
+    valg: [
+      { nokkel: 'tv.reddit.sett', type: 'bryter', navn: 'Det du har sett, blir borte',
+        hjelp: 'Et innlegg som har vært på skjermen en stund, skjules neste gang lista lastes, også med Reddits Hide så appen følger med. Gjelder gamle Reddit.' },
+      { nokkel: 'tv.reddit.settSek', type: 'valg', navn: 'Regnes som sett etter',
+        alternativer: [['2', '2 s'], ['5', '5 s'], ['10', '10 s']] },
+      { nokkel: 'tv.reddit.duplikater', type: 'bryter', navn: 'Ta bort reposts',
+        hjelp: 'Samme bilde eller lenke som noe du har sett, også med nytt navn eller i en annen subreddit. Sammenlignes i nettleseren, uten KI.' },
+      { nokkel: 'tv.reddit.bland', type: 'bryter', navn: 'Bland Top og Best inn i forsiden',
+        hjelp: 'Det beste fra i dag som du ikke har sett, mellom Hot-innleggene.' },
+      { nokkel: 'tv.reddit.utenFlair', type: 'bryter', navn: 'Skjul flair i lister' },
+      { nokkel: 'tv.reddit.utenSidefelt', type: 'bryter', navn: 'Skjul sidefeltet til høyre',
+        hjelp: 'Søk, «Submit a new link», regler og reklame. Innleggene får bredden.' },
+    ],
+  },
 ];
 
 // Radene i menyen for nettstedet du står på. Egen liste fordi de lagres per nettsted.

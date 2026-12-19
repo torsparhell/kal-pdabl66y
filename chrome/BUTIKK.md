@@ -58,3 +58,7 @@ YouTube:
 
 ## Fra 0.7.3 (17.12.2026) – feillogg
 - Data: utvidelsens egne feilmeldinger (fil og linje, feiltekst, versjon, nettleser og vertsnavnet til siden – ikke hele adressen) sendes til oqdjxiokzjepznvhbvkn.supabase.co (tabellen app_feil). Ingen ny tillatelse. Spør butikken om datatyper: «Nettlesingsaktivitet» (vertsnavnet).
+
+## Fra 0.7.8 (19.12.2026) – Reddit
+- Ingen ny tillatelse. Registeret over innlegg brukeren har sett (innleggs-ID, lenke og et 64-bits fingeravtrykk av miniatyrbildet) lagres bare lokalt i nettleseren (IndexedDB) og sendes ingen steder. «Skjul» sendes til reddit.com selv, med brukerens egen innlogging der.
+- Lang beskrivelse, tillegg: «På gamle Reddit: det du har sett og reposts av det blir borte, Top og Best blandes inn i forsiden, uten flair og sidefelt.»

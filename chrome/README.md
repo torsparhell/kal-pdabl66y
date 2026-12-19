@@ -19,6 +19,7 @@ Testing med Playwright (`--load-extension`) – mørk modus, menyen og innstilli
 | `fjern` | alle nettsider | «Fjern noe på siden» fra T-menyen: klikk velger, «Større» tar med det rundt, «Fjern» (som Ro). Huskes per nettsted, «Vis igjen» i menyen. |
 | `faner` (+ `faner-side`) | alle nettsider | Spør før nye faner: menyen på T-ikonet åpner seg og spør før en lenke eller nettside får åpne ny fane. Tillat per nettsted i menyen. |
 | `scrubbing` | alle nettsider | Finere spoling i videoer på 3 timer eller mer (skisse A, 18.12.2026): tre merkelapper «Del 1 · 0:00–1:05» over tidslinja; klikk bretter ut en egen tidslinje for delen (tre ganger finere). Esc lukker. Bryter under YouTube i Innstillinger. |
+| `reddit` + `reddit-sett` | old.reddit.com, www.reddit.com (gammelt utseende) | Det du har sett i X sekunder blir borte neste gang lista lastes, også med Reddits Hide (appen følger med). Reposts av det du har sett (samme miniatyr-fingeravtrykk, dHash, eller samme lenke) tas bort. Top (i dag) og Best blandes inn i Hot på forsiden. Uten flair og sidefelt. Registeret ligger lokalt i IndexedDB `tv-reddit` (bakgrunnsdelen `reddit-sett.js`). |
 | `nyfane/` | ny fane | Helt svart ny fane. Bryter i Innstillinger. |
 
 ## Ny versjon
