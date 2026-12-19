@@ -1497,4 +1497,35 @@ class Funksjonstester {
         trykkBeskrivelse("Underoppgave Vaske gulvet")
         assertEquals("To gjort med hver 2. gir ett poeng", 1, data().poeng.values.sumOf { it.p })
     }
+
+    @Test
+    fun underoppgaver_foldesSammen_ogFerdigeSkjulesIMinDag() {
+        val idag = java.time.LocalDate.now()
+        Lager.erstatt(ctx, Data(oppgaver = listOf(
+            Oppgave(id = "a", tittel = "Rydde garasjen", planlagt = idag,
+                delsteg = listOf(Delsteg("x", "Sortere"), Delsteg("y", "Kjøre til returen", gjort = true), Delsteg("z", "Feie"))),
+        )))
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        // Min dag: bare gjenstående trinn vises, det avkryssede er skjult.
+        assertTrue(finnes("Sortere")); assertTrue(finnes("Feie"))
+        assertFalse("Fullførte underoppgaver skal skjules i Min dag", finnes("Kjøre til returen"))
+        assertTrue(finnes("1 av 3 underoppgaver", substring = true))
+        // Fold sammen i Min dag: trinnene borte, fremdriften står igjen, valget lagres.
+        trykkBeskrivelse("Underoppgaver åpne, Rydde garasjen")
+        assertFalse(finnes("Sortere")); assertTrue(finnes("1 av 3 underoppgaver", substring = true))
+        assertTrue("a" in Innstillinger.foldedeDelsteg(ctx, true))
+        assertFalse("a" in Innstillinger.foldedeDelsteg(ctx, false))
+        // Oppgaver-fanen: egen fold, alle trinn vises (også avkryssede).
+        trykk("Oppgaver")
+        assertTrue(finnes("Sortere")); assertTrue(finnes("Kjøre til returen"))
+        trykkBeskrivelse("Underoppgaver åpne, Rydde garasjen")
+        assertFalse(finnes("Sortere")); assertFalse(finnes("Kjøre til returen"))
+        assertTrue(finnes("1 av 3 underoppgaver", substring = true))
+        assertTrue("a" in Innstillinger.foldedeDelsteg(ctx, false))
+        // Trykk på pilen åpnet ikke redigering, og trinnene kommer tilbake.
+        trykkBeskrivelse("Underoppgaver foldet sammen, Rydde garasjen")
+        assertTrue(finnes("Kjøre til returen"))
+        assertFalse("a" in Innstillinger.foldedeDelsteg(ctx, false))
+    }
 }

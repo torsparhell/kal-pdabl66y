@@ -109,6 +109,12 @@ object Innstillinger {
     /** Belønningsseksjoner (PoengType-navn) hun har foldet sammen. Standard: begge åpne. */
     fun foldedeBelonninger(ctx: Context): Set<String> = prefs(ctx).getStringSet("folded_belonninger", emptySet()) ?: emptySet()
     fun settFoldedeBelonninger(ctx: Context, ider: Set<String>) = prefs(ctx).edit().putStringSet("folded_belonninger", ider).apply()
+    /** Oppgaver der underoppgavene er foldet sammen, hver for seg i Oppgaver og i Min dag. */
+    fun foldedeDelsteg(ctx: Context, minDag: Boolean): Set<String> = prefs(ctx).getStringSet(if (minDag) "folded_delsteg_mindag" else "folded_delsteg", emptySet()) ?: emptySet()
+    fun settFoldetDelsteg(ctx: Context, minDag: Boolean, id: String, foldet: Boolean) {
+        val n = foldedeDelsteg(ctx, minDag).let { if (foldet) it + id else it - id }
+        prefs(ctx).edit().putStringSet(if (minDag) "folded_delsteg_mindag" else "folded_delsteg", n).apply()
+    }
     /** Tidsblokker hun har foldet sammen i Min dag, husket mellom åpninger av appen. */
     fun foldedeBlokker(ctx: Context): Set<String> = prefs(ctx).getStringSet("folded_blokker", emptySet()) ?: emptySet()
     fun settFoldedeBlokker(ctx: Context, ider: Set<String>) = prefs(ctx).edit().putStringSet("folded_blokker", ider).apply()

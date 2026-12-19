@@ -157,7 +157,7 @@ fun MinDagSkjerm(d: Data, idag: LocalDate, modifier: Modifier, onApne: (String) 
                     Modifier.draTilBlokk(overskrifter) { Lager.flyttTilBlokk(ctx, valgt, "o:${opp.id}", it) },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.weight(1f)) { OppgaveRad(opp, onRediger = { onOppgave(opp.id) }) }
+                    Box(Modifier.weight(1f)) { OppgaveRad(opp, onRediger = { onOppgave(opp.id) }, minDag = true) }
                     FlyttKnapp(opp.tittel, null, onUtsett = utsett(opp)) { Lager.flyttTilBlokk(ctx, valgt, "o:${opp.id}", it) }
                 }
             }
@@ -225,7 +225,7 @@ fun MinDagSkjerm(d: Data, idag: LocalDate, modifier: Modifier, onApne: (String) 
                     Modifier.draTilBlokk(overskrifter) { if (it != b) Lager.flyttTilBlokk(ctx, valgt, "o:${opp.id}", it) },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.weight(1f)) { OppgaveRad(opp, onRediger = { onOppgave(opp.id) }) }
+                    Box(Modifier.weight(1f)) { OppgaveRad(opp, onRediger = { onOppgave(opp.id) }, minDag = true) }
                     FlyttKnapp(opp.tittel, b, onUtsett = if (opp.gjort) null else utsett(opp)) { Lager.flyttTilBlokk(ctx, valgt, "o:${opp.id}", it) }
                 }
             }
@@ -238,7 +238,7 @@ fun MinDagSkjerm(d: Data, idag: LocalDate, modifier: Modifier, onApne: (String) 
         }
         if (ferdigeOppgaver.isNotEmpty()) {
             item(key = "ferdige-h") { FerdigeOverskrift(ferdigeOppgaver.size, apne = ferdigeApne) { ferdigeApne = it; Innstillinger.settFerdigeApne(ctx, it) } }
-            if (ferdigeApne) items(ferdigeOppgaver, key = { "fo-${it.id}" }) { opp -> OppgaveRad(opp, onRediger = { onOppgave(opp.id) }) }
+            if (ferdigeApne) items(ferdigeOppgaver, key = { "fo-${it.id}" }) { opp -> OppgaveRad(opp, onRediger = { onOppgave(opp.id) }, minDag = true) }
         }
         if (vaner.isEmpty() && oppgaver.isEmpty()) item {
             Text(

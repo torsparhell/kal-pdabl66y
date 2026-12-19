@@ -103,7 +103,7 @@ fun OppgaveHake(o: Oppgave) {
 
 /** Raden for én oppgave. Samme rad i Oppgaver og i Min dag; «ekstra» er plass til en knapp til høyre (flytt i Min dag). */
 @Composable
-fun OppgaveRad(o: Oppgave, onRediger: () -> Unit, ekstra: @Composable () -> Unit = {}) {
+fun OppgaveRad(o: Oppgave, onRediger: () -> Unit, minDag: Boolean = false, ekstra: @Composable () -> Unit = {}) {
     Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
         Row(
             Modifier.fillMaxWidth().clickable(onClickLabel = "Rediger oppgaven", onClick = onRediger)
@@ -121,9 +121,24 @@ fun OppgaveRad(o: Oppgave, onRediger: () -> Unit, ekstra: @Composable () -> Unit
                 val meta = oppgaveMeta(o)
                 if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (o.delsteg.isNotEmpty()) {
-                    Text(delstegTekst(o), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                     val ctx = LocalContext.current.applicationContext
-                    o.delsteg.forEach { ds ->
+                    var foldet by remember(o.id) { mutableStateOf(o.id in Innstillinger.foldedeDelsteg(ctx, minDag)) }
+                    // I Min dag vises bare det som gjenstår (Elisabeth 19.12.2026).
+                    val synlige = if (minDag) o.delsteg.filterNot { it.gjort } else o.delsteg
+                    Row(
+                        Modifier.fillMaxWidth().clickable(onClickLabel = if (foldet) "Vis underoppgaver" else "Skjul underoppgaver") {
+                            foldet = !foldet; Innstillinger.settFoldetDelsteg(ctx, minDag, o.id, foldet)
+                        },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(delstegTekst(o), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                        Icon(
+                            if (foldet) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowUp,
+                            if (foldet) "Underoppgaver foldet sammen, ${o.tittel}" else "Underoppgaver åpne, ${o.tittel}",
+                            Modifier.size(32.dp).padding(4.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (!foldet) synlige.forEach { ds ->
                         Row(
                             Modifier.fillMaxWidth().clickable(onClickLabel = if (ds.gjort) "Fjern avkryssing på underoppgave" else "Kryss av underoppgave") { Lager.krysDelsteg(ctx, o.id, ds.id, !ds.gjort) },
                             verticalAlignment = Alignment.CenterVertically,

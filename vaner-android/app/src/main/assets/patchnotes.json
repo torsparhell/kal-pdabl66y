@@ -1,5 +1,13 @@
 [
   {
+    "versjon": "0.9.8",
+    "dato": "2026-12-19",
+    "punkter": [
+      "Oppgaver med underoppgaver har nå en liten pil til høyre for fremdriften. Trykk på den for å folde underoppgavene sammen eller ut. Appen husker valget, hver for seg i Oppgaver og i Min dag.",
+      "I Min dag vises bare underoppgavene som gjenstår. De du har krysset av, skjules der (de står fortsatt i Oppgaver)."
+    ]
+  },
+  {
     "versjon": "0.9.7",
     "dato": "2026-12-19",
     "punkter": [
