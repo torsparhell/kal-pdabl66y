@@ -24,6 +24,7 @@ final class JobbSynk {
     private var kjører = false
 
     func kjør(_ store: CalendarStore) {
+        brukSvarFraJobb(store)
         guard !kjører, let jobb = JobbDetaljer.load() else { return }
         let jobbKal = store.calendars.filter { Self.erJobb($0.name) && $0.writable }
         guard !jobbKal.isEmpty else { return }
@@ -89,6 +90,30 @@ final class JobbSynk {
         }
     }
 
+    /// Godta eller Avvis trykket i Jobb (Tor 20.12.2026): Jobb kan ikke skrive i kalenderen, så den legger svaret i den
+    /// delte nøkkelringen, og Almanakk gjør det samme som knappene i hendelseskortet. Hvert svar brukes én gang.
+    private func brukSvarFraJobb(_ store: CalendarStore) {
+        let svar = JobbSvarLager.les()
+        guard !svar.isEmpty else { return }
+        let bruktKey = "jobb.svar.brukt"
+        var brukt = UserDefaults.standard.stringArray(forKey: bruktKey) ?? []
+        for s in svar where !brukt.contains(s.id) {
+            var funnet = false
+            for liste in store.byDay.values {
+                for e in liste {
+                    guard let f = JobbNotat.forslag(e.notes ?? "").first(where: { $0.nokkel == s.nokkel }) else { continue }
+                    if s.handling == "godta" { TPOSvar.godta(e, f, store) } else { TPOSvar.avvis(e, f, store) }
+                    funnet = true
+                    break
+                }
+                if funnet { break }
+            }
+            // Finnes ikke vakta med forslaget (allerede gjort her, eller borte), og svaret er over en uke gammelt: glem det
+            if funnet || s.tid < Date().addingTimeInterval(-7 * 86400) { brukt.append(s.id) }
+        }
+        UserDefaults.standard.set(Array(brukt.suffix(300)), forKey: bruktKey)
+    }
+
     static func blokk(_ linjer: [String], _ avvik: [String], forslag: [String] = []) -> String {
         var ut = [startMerke]
         if !avvik.isEmpty {
@@ -118,6 +143,27 @@ final class JobbSynk {
         return egne.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
+/// Svarene Tor har gitt i Jobb (Godta/Avvis), lagt i den delte nøkkelringen av Jobb (Tor 20.12.2026).
+/// Samme format som JobbSvar i jobb-ios/Jobb/TPO.swift – endres det, endre begge.
+enum JobbSvarLager {
+    struct Svar: Codable { var nokkel: String; var handling: String; var tid: Date
+        var id: String { nokkel + "|" + handling + "|" + String(Int(tid.timeIntervalSince1970)) }
+    }
+    static func les() -> [Svar] {
+        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                kSecAttrService as String: "no.sparhell.almanakk",
+                                kSecAttrAccount as String: "jobb-svar",
+                                kSecAttrAccessGroup as String: WidgetSnapshot.accessGroup,
+                                kSecReturnData as String: true,
+                                kSecMatchLimit as String: kSecMatchLimitOne]
+        var result: AnyObject?
+        guard SecItemCopyMatching(q as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return [] }
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .secondsSince1970
+        return (try? d.decode([Svar].self, from: data)) ?? []
+    }
+}
+
 /// Legger svarene på TPO-endringene i den delte nøkkelringen, så Jobb ser dem (Tor 18.12.2026).
 /// Samme format som JobbKvittering i jobb-ios/Jobb/JobbEksport.swift – endres det, endre begge.
 @MainActor

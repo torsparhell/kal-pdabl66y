@@ -50,6 +50,9 @@ final class AlmanakkSynk: ObservableObject {
         guard self.settings == nil else { return }
         self.settings = settings
         self.accounts = accounts
+        // Avvis på en vakt endret i TPO: høyt prioritert gjøremål med varsel (Tor 20.12.2026)
+        TPOSvar.vedAvvis = { [weak self] tekst in self?.tpoAvvist(tekst) }
+        sendAvvisteIgjen()
         // Oppsettet ved oppstart er det kjente – ellers regnet første trykk på en sett-knapp som en endring,
         // og det gamle oppsettet her ble lastet opp over nyere endringer fra den andre enheten
         self.kjentOppsett = lagOppsett(settings)
@@ -255,6 +258,41 @@ final class AlmanakkSynk: ObservableObject {
         if let d = f.date(from: t) ?? f.date(from: t + ":00") { return d }
         f.formatOptions = [.withInternetDateTime]
         return f.date(from: t) ?? f.date(from: t + ":00") ?? .distantPast
+    }
+
+    // MARK: Avviste vakter → gjøremål (Tor 20.12.2026)
+
+    private let avvistKo = "almanakk.tpo.avvist.ko"
+
+    /// «Mail Tjenestekontoret og avvis vaktene»: ett gjøremål samler alle avviste vakter (almanakk_tpo_avvist).
+    /// Uten nett eller innlogging står teksten i kø og sendes neste gang appen åpnes.
+    func tpoAvvist(_ tekst: String) {
+        var ko = d.stringArray(forKey: avvistKo) ?? []
+        if !ko.contains(tekst) { ko.append(tekst) }
+        d.set(ko, forKey: avvistKo)
+        sendAvvisteIgjen()
+    }
+
+    func sendAvvisteIgjen() {
+        let ko = d.stringArray(forKey: avvistKo) ?? []
+        guard !ko.isEmpty else { return }
+        Task {
+            for tekst in ko {
+                do {
+                    var r = try await forespørsel("rpc/almanakk_tpo_avvist")
+                    r.httpMethod = "POST"
+                    r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                    r.httpBody = try JSONSerialization.data(withJSONObject: ["p_tekst": tekst])
+                    let (_, svar) = try await URLSession.shared.data(for: r)
+                    let kode = (svar as? HTTPURLResponse)?.statusCode ?? 0
+                    guard (200..<300).contains(kode) else { throw SynkFeil.server(kode) }
+                    d.set((d.stringArray(forKey: avvistKo) ?? []).filter { $0 != tekst }, forKey: avvistKo)
+                } catch {
+                    Feillogg.logg("tpo-avvist", "Gjøremålet for avvist vakt ble ikke lagret", feil: error)
+                    return
+                }
+            }
+        }
     }
 
     private func forespørsel(_ sti: String) async throws -> URLRequest {

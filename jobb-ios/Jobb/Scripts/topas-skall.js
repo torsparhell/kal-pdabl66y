@@ -200,7 +200,9 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   .seg button { height: 32px; border-radius: 8px; font-size: 13px; color: var(--mut); }
   .seg button.on { background: var(--acc); color: var(--bg); font-weight: 700; }
   .circban { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 14px 14px; margin: 0 0 10px; border-radius: 12px; background: #f08a00; color: #1a1000; font-size: 15px; }
-  .circban b { font-size: 16px; } .circban .grow { font-size: 13px; opacity: .85; }
+  .circban b { font-size: 16px; }
+  .tpoban { display: block; width: 100%; text-align: left; padding: 14px; margin: 0 0 10px; border-radius: 12px; background: #ffd60a; color: #2a2200; font-size: 14px; line-height: 1.4; }
+  .tpoban b { display: block; font-size: 16px; margin-bottom: 4px; } .tpoban .ga { display: block; text-align: right; margin-top: 6px; font-weight: 600; }
   .pinfo { display: flex; gap: 8px; align-items: baseline; padding: 4px 10px 8px 62px; font-size: 14px; color: var(--mut); list-style: none; }
   .pinfo .pico { color: var(--dim); }
   .plink { color: var(--acc); font-weight: 600; text-decoration: none; }
@@ -616,7 +618,15 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   function circBanner() {
     const u = unackCircs();
     if (!u.length) return '';
-    return `<button class="circban" data-act="orig" data-path="/resources/order-control"><b>${u.length} ${u.length === 1 ? 'sirkulære' : 'sirkulærer'} må kvitteres</b><span class="grow">${esc(u.map((c) => c.circularId).join(', '))}</span>Les ›</button>`;
+    // Høyst to linjer: antallet og «Les ›», ikke numrene på sirkulærene (Tor 20.12.2026)
+    return `<button class="circban" data-act="orig" data-path="/resources/order-control"><b>${u.length} ${u.length === 1 ? 'sirkulære' : 'sirkulærer'} må kvitteres</b><span class="grow"></span>Les ›</button>`;
+  }
+  // Vakter endret i TPO (fra appen, Tor 20.12.2026): stort gult banner over sirkulærene, én linje per dag.
+  // Gult, så det skiller seg fra det oransje sirkulærbanneret. Trykk åpner TPO-fanen med Godta og Avvis.
+  function tpoBanner() {
+    const l = S.tpoEnd || [];
+    if (!l.length || !NATIV) return '';
+    return `<button class="tpoban" data-act="tposide"><b>⚠ ${l.length === 1 ? '1 vakt' : l.length + ' vakter'} endret i TPO</b>${l.map((x) => esc(x)).join('<br>')}<span class="ga">Godta eller avvis ›</span></button>`;
   }
   // Antallet som må kvitteres (sirkulærer + dagsverk) til appen: tall på Dagsverk-fanen og app-ikonet
   // (Tor 12.12.2026). Sendes bare når både sirkulærene og ferske dagsverk fra TOPAS er hentet, og bare ved endring.
@@ -945,6 +955,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
 
 
   // Koder og telefonnumre for stedet (lagt inn av deg i appen, lagret i nøkkelringen på telefonen)
+  window.__jobbSetTpoEndringer = (list) => { const ny = Array.isArray(list) ? list.map(String) : []; if (JSON.stringify(ny) === JSON.stringify(S.tpoEnd || [])) return; S.tpoEnd = ny; if (host) render(); };
   window.__jobbSetSteder = (list) => { S.steder = Array.isArray(list) ? list : []; if (host) render(); };
   const stedNorm = (x) => String(x || '').toLowerCase().replace(/[^a-zæøå]/g, '');
   function stedFor(name) {
@@ -1474,7 +1485,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     const scroll = mainEl.scrollTop;
     let html = S.view === 'tog' ? renderTog() : S.view === 'sirk' ? renderSirk() : S.view === 'lenker' ? renderLenker() : renderDag();
     if (S.view === 'dag') { lokBannerShown = false; const lb = lokBanner(); html = skjemaBanner() + lb + skiftRef() + html + skiftParts().park; }
-    if (S.view === 'dag' || S.view === 'tog') html = circBanner() + html;
+    if (S.view === 'dag' || S.view === 'tog') html = (S.view === 'dag' ? tpoBanner() : '') + circBanner() + html;
     tellAppKvitter();
     // behold fokus i søkefeltet
     const active = root.activeElement && root.activeElement.dataset && root.activeElement.dataset.inp;
@@ -1707,6 +1718,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     else if (a === 'togmeny') { S.togMeny = !S.togMeny; render(); }
     else if (a === 'atc') { S.showAtc = !S.showAtc; render(); }
     else if (a === 'kart') { toApp({ kart: v }); }
+    else if (a === 'tposide') { toApp({ visSide: 'tpo' }); }
     else if (a === 'lokrefresh') { toApp({ lokRefresh: b.dataset.id ? { id: b.dataset.id, date: b.dataset.date } : true }); }
     else if (a === 'steder') { toApp({ steder: v || '' }); }
     else if (a === 'innsettuttak') { toApp({ innsettUttak: v || '' }); }

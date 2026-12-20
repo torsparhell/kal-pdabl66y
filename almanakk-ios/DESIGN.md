@@ -20,6 +20,7 @@ Dekker til og med: «Samme dag», møterom og andres jobbkalendere
 - **Del** sender en .ics-fil, og Almanakk kan åpne .ics-filer i det vanlige skjemaet for ny hendelse. Deltakere og varsler tas aldri med. (Vedtatt, Designvalg fra feiljakten)
 - **Kalendere og sett:** trykk på et sett velger det og lukker arket, «Endre» på raden åpner det. «Standardkalender» står bare her. Sletting av sett og fjerning av konto spør først. (Vedtatt)
 - **Finn et tidspunkt:** en spørreundersøkelse, aldri kalt «møteinnkalling». Inngangen er raden øverst i Kalendere-arket; ingen blir invitert før Tor velger et tidspunkt. iPhone har Avlys og Slett (rader nederst i detaljen, valgboks uten tittel), svarfrist og «Finn ledige tider» i steget Når (fra 20.12.2026). Mangler fortsatt: hvem som svarte hva. (Vedtatt, Mac)
+- **Vakter endret i TPO:** oransje bånd/linje med ⚠ i måneden (iPhone og Mac), ⚠ med antall øverst i søylen (Mac: verktøylinja) som åpner den første. Kortet åpner i full høyde; det oransje kortet viser Før, Nå og det nye dagsverkets strekning og tog, med Godta og Avvis. Avvis lager gjøremålet «Mail Tjenestekontoret og avvis vaktene». Godta/Avvis fra Jobb gjøres av Almanakk. Vaktbånd i mørk modus er lysere med tynn kant; bånd har høyere trykkflate og lyser opp når de trykkes. (Vakter endret i TPO)
 - **Ny info fra e-post:** oransje kort i hendelseskortet med «Se endringer» og «Åpne e-posten». Ingenting endres av seg selv, og påminnelser røres aldri. (Ny info fra e-post)
 - **Andres jobbkalendere** (oslo.lokmann.no utenom kasserer og møterom): kalendernavnet i grått under tittelen, og kortet har ikke Rediger, Dupliser, Del eller Slett. Møterombookinger har stiplet strek og dør-symbol. («Samme dag»)
 - **Mac:** sidemeny, kalenderen i midten, panel til høyre, verktøylinje med ‹ I dag › og Dag/Uke/Måned. Innstillinger og sett synkes med iPhone. (Mac)
@@ -114,3 +115,9 @@ Laget som kode uten skisse fordi Tor ba om det 20.12.2026; Tor velger om det sl�
 - Listevisning med ukestripe på den ytre skjermen finnes, men er skjult: knappen Liste/Måned øverst i søylen vises bare når «Liste-knapp i søylen» er slått på i Innstillinger → Månedsvisning (av som standard). Slås bryteren av, går appen tilbake til måneden. Indre skjerm: alltid måned + dag.
 - Langt trykk på rader og reisetid i hendelseskortet er vedtatt (se seksjonen over).
 
+## Vakter endret i TPO (Tor valgte skissene 20.12.2026)
+- Måneden: vakt i jobbkalenderen med «TPO-forslag» i notatet tegnes oransje med ⚠ (bånd med oransje kant, eller ⚠ i stedet for prikken). Andre bånd i mørk modus: sterkere farge (0,42) og tynn kant. Båndet er en knapp med 4 pt ekstra trykkflate over og under, blir lysere mens fingeren ligger på det, og gir valg-haptikk.
+- Søylen: ⚠ med antallet øverst (bare når det finnes endringer); trykk åpner den tidligste i hendelseskortet. Mac: knappen «N vakter endret i TPO» i verktøylinja.
+- Hendelseskortet åpner i full høyde (stor) når vakta har en endring. Under «Nå» står strekning og tog for det nye dagsverket (linjene «TPO-nå:» i notatet, fra Jobb). Togene fra Jobb vises ikke lenger under den gamle vakta når det finnes en endring.
+- Avvis (i kortet eller i Jobb): ett åpent gjøremål «Mail Tjenestekontoret og avvis vaktene» (høy viktighet og hast, varsel) samler alle avviste vakter – `almanakk_tpo_avvist` i Supabase. Uten nett står det i kø.
+- Godta/Avvis i Jobb: Jobb legger svaret i nøkkelringen (`jobb-svar`), og Almanakk gjør det samme som knappene i kortet neste gang den henter kalenderen.

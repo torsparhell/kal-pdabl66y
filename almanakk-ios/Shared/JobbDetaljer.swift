@@ -39,6 +39,8 @@ struct JobbDetaljer: Codable {
         var nySlutt: Date? = nil
         var navn: String? = nil
         var slett: Bool? = nil
+        /// Fra Jobb 20.12.2026: det nye dagsverket, strekning og tog («ALB → LOE → ALB», «tog 25073, 5073»)
+        var innhold: [String]? = nil
 
         /// Gjelder avviket akkurat denne vakta?
         func gjelder(start: Date, end: Date) -> Bool {
@@ -62,7 +64,11 @@ struct JobbDetaljer: Codable {
 
     /// «TPO-forslag»-linjene for vakta: det Godta i hendelseskortet gjør (Tor 18.12.2026)
     func forslag(start: Date, end: Date, avvist: Set<String>) -> [String] {
-        avvik.filter { $0.gjelder(start: start, end: end) && !avvist.contains($0.nokkel ?? "") }.compactMap(\.forslagLinje)
+        // Under hvert forslag: det nye dagsverkets strekning og tog (TPO-nå), som kortet viser under «Nå» (Tor 20.12.2026)
+        avvik.filter { $0.gjelder(start: start, end: end) && !avvist.contains($0.nokkel ?? "") }.flatMap { a -> [String] in
+            guard let l = a.forslagLinje else { return [] }
+            return [l] + (a.slett == true ? [] : (a.innhold ?? []).map { "TPO-nå: " + $0 })
+        }
     }
 
     static func load() -> JobbDetaljer? {

@@ -88,6 +88,13 @@ enum JobbNotat {
 
     static let forslagPrefiks = "TPO-forslag: "
     static let avvistPrefiks = "Avvist i Almanakk "
+    /// Innholdet i det nye dagsverket fra TPO (strekning og tog), linjene rett under forslaget (Tor 20.12.2026)
+    static let naaPrefiks = "TPO-nå: "
+
+    /// Har vakta en endring i TPO som venter på Godta eller Avvis? (oransje i måneden, Tor 20.12.2026)
+    static func harForslag(_ notater: String?) -> Bool {
+        notater?.contains(forslagPrefiks) == true
+    }
 
     /// Det Jobb foreslår for vakta: nye tider og navn, eller slett (fri/930 i TPO). Skrevet av JobbSynk.
     struct Forslag: Hashable {
@@ -98,6 +105,8 @@ enum JobbNotat {
         var nokkel: String
         /// Teksten i Jobb («Fre. 8. Jan.: dagsverk 1153 er …»), linja over forslaget i notatet
         var tekst: String
+        /// Det nye dagsverket: strekning og tog fra TPO (Tor 20.12.2026). Tom for eldre Jobb og for «slett».
+        var innhold: [String] = []
     }
 
     static func forslag(_ notater: String) -> [Forslag] {
@@ -109,8 +118,9 @@ enum JobbNotat {
             let tid: (String) -> Date? = { Double($0).map { Date(timeIntervalSince1970: $0) } }
             let rest = d[3].split(separator: "|", maxSplits: 1).last.map(String.init) ?? d[3]
             let tekst = jobb[..<i].last { $0.hasSuffix(rest) } ?? rest
+            let innhold = jobb[(i + 1)...].prefix { $0.hasPrefix(naaPrefiks) }.map { String($0.dropFirst(naaPrefiks.count)) }
             ut.append(Forslag(navn: d[0] == "SLETT" ? nil : d[0], start: tid(d[1]), slutt: tid(d[2]),
-                              slett: d[0] == "SLETT", nokkel: d[3], tekst: tekst))
+                              slett: d[0] == "SLETT", nokkel: d[3], tekst: tekst, innhold: innhold))
         }
         return ut
     }
@@ -145,7 +155,15 @@ enum JobbNotat {
 
     /// Jobb-delen uten dette avviket og forslaget; uten overskriften når det ikke er flere avvik igjen
     private static func jobbUtenVarsel(_ jobb: [String], _ f: Forslag) -> [String] {
-        var ut = jobb.filter { $0 != f.tekst && !($0.hasPrefix(forslagPrefiks) && $0.hasSuffix(f.nokkel)) }
+        // Innholdslinjene (TPO-nå) rett under forslaget går ut sammen med det
+        var ut: [String] = []
+        var iForslaget = false
+        for l in jobb {
+            if l.hasPrefix(forslagPrefiks) && l.hasSuffix(f.nokkel) { iForslaget = true; continue }
+            if iForslaget && l.hasPrefix(naaPrefiks) { continue }
+            iForslaget = false
+            if l != f.tekst { ut.append(l) }
+        }
         if let i = ut.firstIndex(where: { $0.hasPrefix("⚠️") }) {
             let neste = ut[(i + 1)...].firstIndex(where: \.isEmpty) ?? ut.endIndex
             if neste == i + 1 { ut.removeSubrange(i..<min(neste + 1, ut.endIndex)) }
@@ -172,8 +190,9 @@ struct JobbNotatVisning: View {
         let egneL = JobbNotat.egneLinjer(egne).filter { !$0.isEmpty }
         var ut: [Rad] = JobbNotat.parentes(tittel).map { [Rad.overskrift($0)] } ?? []
         ut += egneL.filter(JobbNotat.erStrekningEllerTog).map { Rad.viktig($0) }
-        // Mangler tog-linja fra turnusen: tognumrene fra Jobb, én gang
-        if !egneL.contains(where: { $0.lowercased().hasPrefix("tog ") }) {
+        // Mangler tog-linja fra turnusen: tognumrene fra Jobb, én gang. Ikke når TPO er endret: da er togene
+        // fra Jobb det nye dagsverkets og står i det oransje kortet (Tor 20.12.2026)
+        if !egneL.contains(where: { $0.lowercased().hasPrefix("tog ") }), JobbNotat.forslag(notater).isEmpty {
             var sett = Set<String>()
             let tog = jobb.filter { $0.hasPrefix("• ") }.map { String($0.dropFirst(2)) }
                 .filter { JobbNotat.erTog($0) && sett.insert($0).inserted }
@@ -183,7 +202,7 @@ struct JobbNotatVisning: View {
         var iAvvik = false
         // Avvik med Godta/Avvis vises i TPOForslagKort over notatet, ikke to ganger (Tor 18.12.2026)
         let medForslag = Set(JobbNotat.forslag(notater).map(\.tekst))
-        let igjen = jobb.filter { !$0.isEmpty && !$0.hasPrefix("⚠️") && !$0.hasPrefix(JobbNotat.forslagPrefiks) && !medForslag.contains($0) }
+        let igjen = jobb.filter { !$0.isEmpty && !$0.hasPrefix("⚠️") && !$0.hasPrefix(JobbNotat.forslagPrefiks) && !$0.hasPrefix(JobbNotat.naaPrefiks) && !medForslag.contains($0) }
         for l in jobb {
             if l.isEmpty { iAvvik = false; continue }
             if l.hasPrefix("⚠️") {
@@ -193,7 +212,7 @@ struct JobbNotatVisning: View {
                 guard harAndre else { continue }
                 ut.append(.tom)
                 ut.append(.varsel(l.replacingOccurrences(of: "⚠️", with: "").trimmingCharacters(in: .whitespaces)))
-            } else if l.hasPrefix(JobbNotat.forslagPrefiks) || medForslag.contains(l) {
+            } else if l.hasPrefix(JobbNotat.forslagPrefiks) || l.hasPrefix(JobbNotat.naaPrefiks) || medForslag.contains(l) {
                 continue
             } else if iAvvik {
                 ut.append(.avvik(l))
@@ -299,6 +318,13 @@ struct TPOForslagKort: View {
                         Text("Nå").foregroundStyle(.secondary)
                         Text(nå(f)).fontWeight(.semibold)
                     }
+                    // Det nye dagsverket: strekning og tog, som på vakta over (Tor 20.12.2026)
+                    ForEach(Array(f.innhold.enumerated()), id: \.offset) { _, l in
+                        GridRow {
+                            Color.clear.frame(width: 1, height: 1)
+                            Text(l).fontWeight(.semibold).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
                 }
                 .font(.subheadline.monospacedDigit())
                 HStack(spacing: 8) {
@@ -326,32 +352,16 @@ struct TPOForslagKort: View {
     }
 
     private func godta(_ f: JobbNotat.Forslag) {
-        guard let kal = calendar.calendar(event.calendarKey) else { return }
-        if f.slett {
-            calendar.slettIBakgrunnen(event, scope: .this, send: false)
-            lukk()
-            return
-        }
-        guard let s = f.start, let e = f.slutt else { return }
         let forrige = EventDraft.editing(event)
-        var d = forrige
-        // Bare Tidlig, Kveld eller Natt – den gamle parentesen («fuel») gjaldt det gamle dagsverket
-        d.title = f.navn ?? "Vakt"
-        d.start = s
-        d.end = e
-        d.notes = JobbNotat.notaterEtterGodta(event.notes ?? "", f)
-        let id = calendar.lagreIBakgrunnen(d, in: kal, scope: .this, send: false)
+        guard let id = TPOSvar.godta(event, f, calendar) else { lukk(); return }   // slettet (fri/930)
         withAnimation { gjort = ("Godtatt – vakta er endret", forrige, id) }
         nyId(id)
     }
 
     private func avvis(_ f: JobbNotat.Forslag) {
-        guard let kal = calendar.calendar(event.calendarKey) else { return }
         let forrige = EventDraft.editing(event)
-        var d = forrige
-        d.notes = JobbNotat.notaterEtterAvvis(event.notes ?? "", f)
-        let id = calendar.lagreIBakgrunnen(d, in: kal, scope: .this, send: false)
-        withAnimation { gjort = ("Avvist – ligger i lista i Jobb", forrige, id) }
+        guard let id = TPOSvar.avvis(event, f, calendar) else { return }
+        withAnimation { gjort = (TPOSvar.vedAvvis == nil ? "Avvist – ligger i lista i Jobb" : "Avvist – gjøremål om e-post til Tjenestekontoret", forrige, id) }
         nyId(id)
     }
 
@@ -361,5 +371,53 @@ struct TPOForslagKort: View {
         if let nå = calendar.event(g.id) { d.existing = nå }
         nyId(calendar.lagreIBakgrunnen(d, in: kal, scope: .this, send: false))
         withAnimation { gjort = nil }
+    }
+}
+
+
+/// Godta og Avvis på en vakt endret i TPO – fra kortet, og fra Jobb via meldingen i nøkkelringen (Tor 20.12.2026).
+@MainActor
+enum TPOSvar {
+    /// Kalles etter Avvis med teksten fra Jobb: appen lager gjøremålet «Mail Tjenestekontoret og avvis vaktene»
+    /// (Almanakk setter den; Brev har ingen innlogging for det og lar den stå tom)
+    static var vedAvvis: ((String) -> Void)?
+
+    /// Vaktene som venter på Godta/Avvis, tidligste først (⚠-knappen i søylen og verktøylinja, Tor 20.12.2026)
+    static func endredeVakter(_ calendar: CalendarStore) -> [CalEvent] {
+        let fra = Date().addingTimeInterval(-86400)
+        var sett = Set<String>()
+        return calendar.byDay.values.joined()
+            .filter { $0.end > fra && JobbNotat.harForslag($0.notes) && JobbNotat.erJobb(calendar.calendar($0.calendarKey)?.name) }
+            .filter { sett.insert($0.id).inserted }
+            .sorted { $0.start < $1.start }
+    }
+
+    /// Vakta får TPO-tidene og navnet, eller slettes (fri/930). Gir ny id, eller nil når vakta ble slettet eller ikke kunne endres.
+    @discardableResult
+    static func godta(_ event: CalEvent, _ f: JobbNotat.Forslag, _ calendar: CalendarStore) -> String? {
+        guard let kal = calendar.calendar(event.calendarKey) else { return nil }
+        if f.slett {
+            calendar.slettIBakgrunnen(event, scope: .this, send: false)
+            return nil
+        }
+        guard let s = f.start, let e = f.slutt else { return nil }
+        var d = EventDraft.editing(event)
+        // Bare Tidlig, Kveld eller Natt – den gamle parentesen («fuel») gjaldt det gamle dagsverket
+        d.title = f.navn ?? "Vakt"
+        d.start = s
+        d.end = e
+        d.notes = JobbNotat.notaterEtterGodta(event.notes ?? "", f)
+        return calendar.lagreIBakgrunnen(d, in: kal, scope: .this, send: false)
+    }
+
+    /// Vakta står som før; merket i notatet sender endringen til lista i Jobb, og det lages et gjøremål
+    @discardableResult
+    static func avvis(_ event: CalEvent, _ f: JobbNotat.Forslag, _ calendar: CalendarStore) -> String? {
+        guard let kal = calendar.calendar(event.calendarKey) else { return nil }
+        var d = EventDraft.editing(event)
+        d.notes = JobbNotat.notaterEtterAvvis(event.notes ?? "", f)
+        let id = calendar.lagreIBakgrunnen(d, in: kal, scope: .this, send: false)
+        vedAvvis?(f.tekst)
+        return id
     }
 }

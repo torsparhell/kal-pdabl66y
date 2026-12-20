@@ -1024,3 +1024,5 @@ Inntekt mot utgift og Alder på pengene i Plan (iPhone) og verktøylinja i Plan 
 Seksjoner.swift og MacData flyttet til hjem-ios/Hjem og delt; ny seksjon nederst i lista på iPhone.
 ## 20.12.2026 – Regnskap: Innstillinger bak tannhjul (Tor sa ja, flettet inn fra forslag/regnskap-tannhjul). Angre: revert flettingen.
 Innstillinger.swift, tannhjul på alle fanene, ⋯-menyen på Oppfølging fjernet.
+## 20.12.2026 – Almanakk og Jobb: vakter endret i TPO (Tor valgte skissene 20.12 kl. 23:20). Angre: revert commiten.
+Almanakk: endrede vakter oransje med ⚠ i måneden (iPhone og Mac), vaktbånd lysere med kant i mørk modus, høyere trykkflate og trykkmarkering på bånd, ⚠ med antall i søylen/verktøylinja, kortet åpner i full høyde, strekning og tog for det nye dagsverket under «Nå», Avvis lager gjøremål. Jobb: Før/Nå med Godta/Avvis i TPO-lista (Sett for avvik uten forslag), gult banner på Dagsverk, sirkulærbanneret uten numrene.

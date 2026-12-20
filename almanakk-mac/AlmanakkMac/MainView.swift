@@ -154,6 +154,19 @@ struct MainView: View {
             .frame(width: 200)
         }
         ToolbarItemGroup(placement: .primaryAction) {
+            // Vakter endret i TPO: ⚠ med antallet, klikk åpner den første i panelet (Tor 20.12.2026, som på iPhone)
+            let endret = TPOSvar.endredeVakter(calendar)
+            if let forste = endret.first {
+                Button {
+                    ui.dato = CalendarMath.cal.startOfDay(for: forste.start)
+                    ui.velg(forste)
+                } label: {
+                    Label(endret.count == 1 ? "1 vakt endret i TPO" : "\(endret.count) vakter endret i TPO", systemImage: "exclamationmark.triangle.fill")
+                        .labelStyle(.titleAndIcon)
+                }
+                .foregroundStyle(.orange)
+                .help("Godta eller avvis endringene i TPO")
+            }
             // Hurtigbytte (Tor 6.12.2026): sett med ikon får egen knapp. Klikk igjen = alle kalendere.
             ForEach(settings.calendarSets.filter { $0.ikon != nil }) { sett in
                 HurtigSettKnapp(settID: sett.id)

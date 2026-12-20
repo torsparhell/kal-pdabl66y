@@ -52,6 +52,7 @@ struct ContentView: View {
             if phase == .active {
                 JobbAlarm.removeAll()
                 JobbEksport.skriv(store.tpo)   // jobbkalenderen fra Almanakk kan ha endret seg
+                store.pushTPOEndringer()       // banneret på Dagsverk (Godta/Avvis kan være gjort i Almanakk)
                 store.refreshPhonebook()
                 store.refreshTPO()   // henter ferske TPO-data hvis du fortsatt er innlogget
                 // Bare tid appen faktisk lå i bakgrunnen teller. Før ble tiden regnet fra forrige bakgrunn også når
