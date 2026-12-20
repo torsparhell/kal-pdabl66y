@@ -124,11 +124,12 @@ det noe som bruker for mye?»). Svar på norsk. Tor er vibecoder, ikke utvikler.
    Les rapport og ikke_sjekket for 3–5 av ukas kjøringer (velg de med delvis eller uvanlig få funn). Gjentar ikke_sjekket det samme hver
    dag (en kilde kjøringene ikke når), er det et hull: si hva som mangler og hva som kan gjøres (f.eks. at innsamleren henter det).
 3. GÅR NOE IKKE SOM DET SKAL? Feilede eller hengte kjøringer, kjøringer som stopper tidlig uten grunn, jobber som aldri startet,
-   innsamlerfeil (innsamling.helse). Er time eller avkryss fortsatt aktiv = false i planlagt_jobb fordi de gamle planlagte
-   oppgavene ikke er slått av: si det.
+   innsamlerfeil (innsamling.helse), starter som ga opp (select * from planlagt_start_logg where status <> 'ok' and slot > now() - interval '7 days'),
+   og feilede API-kall (select funksjon, status, feiltype, count(*) from ki_kall where status >= 400 and tid > now() - interval '7 days' group by 1,2,3).
+   Er siste rad i kreditt_avstemming eldre enn 10 dager: si i varselet at Tor kan sende et skjermbilde av kreditten i Console.
 4. NOK KREDITT? kreditt_helse gir brukt og anslag for perioden (kreditten fornyes den 10.). Si hvor stor del av kreditten som går
    med, hva som koster mest (jobb og hvorfor: turer, modell, store lesinger), og ett konkret grep hvis noe bruker for mye.
-   Husk at regnskap-live og epost-live bruker samme nøkkel (brukt_live_usd).
+   Alle Edge-funksjonene bruker samme nøkkel (brukt_live_usd, fra ki_kall).
 5. LAGRE: skriv om avsnittet «UKESJEKK» nederst i ctx plan-kreditt-kjoringer (lag det første gang; høyst 600 tegn, behold resten
    ordrett): dato, tall (USD for uka, anslag for perioden, skippet/feilet), og funnene. Hent teksten først og skriv hele raden
    tilbake med update ctx set tekst = ..., oppdatert = to_char(now() at time zone 'Europe/Oslo','YYYY-MM-DD HH24:MI') where id = 'plan-kreditt-kjoringer';
