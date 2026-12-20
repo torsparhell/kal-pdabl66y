@@ -457,7 +457,7 @@ async function drive(kontoer: Konto[], rapport: string[]) {
         await sql`insert into innsamling.drive (id, konto_id, konto, navn, mime, endret, endret_av, endret_av_meg, eier, lenke, tekst, kommentarer, hentet_at)
           values (${f.id}, ${k.konto_id}, ${k.epost}, ${f.name}, ${f.mimeType}, ${f.modifiedTime}, ${f.lastModifyingUser?.displayName ?? null},
             ${f.lastModifyingUser?.me ?? null}, ${f.owners?.[0]?.displayName ?? null}, ${f.webViewLink ?? null}, ${tekst},
-            ${kommentarer === null ? null : JSON.stringify(kommentarer)}::jsonb, now())
+            ${kommentarer === null ? null : JSON.stringify(kommentarer)}::text::jsonb, now())
           on conflict (id) do update set konto_id = excluded.konto_id, konto = excluded.konto, navn = excluded.navn, mime = excluded.mime,
             endret = excluded.endret, endret_av = excluded.endret_av, endret_av_meg = excluded.endret_av_meg, eier = excluded.eier,
             lenke = excluded.lenke, tekst = excluded.tekst, kommentarer = excluded.kommentarer, hentet_at = now(), behandlet_at = null
