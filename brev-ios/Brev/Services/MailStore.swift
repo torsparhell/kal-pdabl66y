@@ -608,6 +608,7 @@ final class MailStore: ObservableObject {
             if tekstIndeks?[n] == nil, kandidater[n] == nil { kandidater[n] = i }
         }
         // Fjern det som er eldre enn 30 dager
+        let førRydding = tekstIndeks?.count
         tekstIndeks = tekstIndeks?.filter { $0.value.d >= grense.timeIntervalSince1970 }
         let perKonto = Dictionary(grouping: kandidater.values.sorted { $0.date > $1.date }.prefix(600), by: \.accountID)
         var nye = 0
@@ -630,7 +631,8 @@ final class MailStore: ObservableObject {
                 if let t = tekstIndeks { TekstIndeks.lagre(t) }
             }
         }
-        if nye == 0, let t = tekstIndeks { TekstIndeks.lagre(t) }
+        // Bare når ryddingen fjernet noe – ellers ble hele indeksen skrevet til disk hver runde (feiljakt 20.12.2026)
+        if nye == 0, tekstIndeks?.count != førRydding, let t = tekstIndeks { TekstIndeks.lagre(t) }
     }
 
     /// Slettet e-post skal ikke dukke opp i søket fra indeksen
@@ -4000,7 +4002,7 @@ struct ScanCache: Codable {
     var dismissed: [String] = []
     /// Øk når gjenkjenningen blir bedre, så e-post uten treff sjekkes på nytt
     var versjon: Int?
-    static let gjeldende = 5   // 5 (17.12.2026): datoer fra svarlinjer brukes ikke, og datoen må stå i teksten
+    static let gjeldende = 6   // 6 (20.12.2026): «Dato:» på egen linje i teksten fjernes ikke lenger. 5 (17.12.2026): datoer fra svarlinjer brukes ikke, og datoen må stå i teksten
 
     private static let key = "brev.scanCache"
 
