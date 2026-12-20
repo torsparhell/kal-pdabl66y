@@ -40,7 +40,8 @@ struct HjemView: View {
             .overlay(alignment: .bottom) {
                 if let r = store.angreRad {
                     HStack(spacing: 12) {
-                        Text("«\(r.tekst)» er slettet").font(.subheadline).lineLimit(1)
+                        Text("«\(r.tekst)» er slettet").font(.subheadline)
+                            .fixedSize(horizontal: false, vertical: true)   // lange varer bryter i stedet for å kuttes (designgjennomgangen 20.12.2026)
                         Button("Angre") { store.angreSletting() }.font(.subheadline.bold()).frame(minHeight: 44)
                     }
                     .padding(.horizontal, 18)
@@ -494,7 +495,7 @@ private struct KlokkeFlis: View {
                     Text(ctx.date, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute().locale(Dato.norsk))
                         .font(storSkrift(88, .heavy))
                         .monospacedDigit()
-                        .lineLimit(1)
+                        .lineLimit(1) // kutt-ok: klokka (tt:mm) krymper med minimumScaleFactor i stedet for å kuttes
                         .minimumScaleFactor(0.5)
                     Text(Dato.overskrift(ctx.date))
                         .font(.title2)

@@ -404,7 +404,7 @@ struct HusetView: View {
                             Image(systemName: x.state == "on" ? "lightbulb.fill" : "lightbulb")
                                 .font(.title2)
                                 .foregroundStyle(x.state == "on" ? Color.yellow : Color.secondary)
-                            Text(x.navn).fontWeight(.semibold).lineLimit(1)
+                            Text(x.navn).fontWeight(.semibold).fixedSize(horizontal: false, vertical: true)
                             Text(x.utilgjengelig ? "Utilgjengelig" : x.state == "on" ? (x.tall("brightness").map { "\(Int(($0 / 2.55).rounded())) %" } ?? "På") : "Av")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
@@ -499,8 +499,8 @@ struct HusetView: View {
                         Image(systemName: "forward.fill")
                     }.accessibilityLabel("Neste")
                     VStack(alignment: .leading) {
-                        Text(m.tekst("media_title") ?? m.navn).fontWeight(.semibold).lineLimit(1)
-                        Text(m.tekst("media_artist") ?? (m.state == "playing" ? "Spiller" : "Står stille")).foregroundStyle(.secondary).lineLimit(1)
+                        Text(m.tekst("media_title") ?? m.navn).fontWeight(.semibold).fixedSize(horizontal: false, vertical: true)
+                        Text(m.tekst("media_artist") ?? (m.state == "playing" ? "Spiller" : "Står stille")).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer()
                     Image(systemName: "speaker.fill").foregroundStyle(.secondary)

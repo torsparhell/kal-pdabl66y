@@ -69,7 +69,7 @@ struct HandleView: View {
                 Text("Ingenting å handle").font(.subheadline).foregroundStyle(.secondary)
             }
             ForEach(Array(data.handle.prefix(antall).enumerated()), id: \.offset) { _, v in
-                Text(v).font(.subheadline).lineLimit(1)
+                Text(v).font(.subheadline).lineLimit(1)   // kutt-ok: widgeten har fast høyde og er en forhåndsvisning; trykk åpner hele lista i appen
             }
             if data.handle.count > antall {
                 Text("og \(data.handle.count - antall) til").font(.caption).foregroundStyle(.secondary)
@@ -88,11 +88,11 @@ struct HuskView: View {
                 Text("Ingenting å huske").font(.subheadline).foregroundStyle(.secondary)
             }
             ForEach(Array(data.huske.prefix(4).enumerated()), id: \.offset) { _, v in
-                Text(v).font(.subheadline).lineLimit(1)
+                Text(v).font(.subheadline).lineLimit(1)   // kutt-ok: widgeten har fast høyde og er en forhåndsvisning; trykk åpner hele lista i appen
             }
             if let b = data.beskjed {
                 Spacer(minLength: 2)
-                Label { Text(b).lineLimit(1) } icon: { Image(systemName: "heart.fill").foregroundStyle(.pink) }
+                Label { Text(b).lineLimit(1) } icon: { Image(systemName: "heart.fill").foregroundStyle(.pink) }   // kutt-ok: widgeten har fast høyde og er en forhåndsvisning; trykk åpner hele lista i appen
                     .font(.caption)
             }
             Spacer(minLength: 0)
