@@ -19,7 +19,23 @@ final class CalendarStore: ObservableObject {
     @Published private(set) var byDay: [Date: [CalEvent]] = [:]
     /// Kontoer der Brev må få tilgang til kalenderen (ny Google-innlogging)
     @Published private(set) var needsAccess: Set<UUID> = []
-    @Published var error: String?
+    /// Feilen som vises i banneret øverst (designgjennomgang 20.12.2026: banner i stedet for popup).
+    /// Settes den direkte, lagres den i feilloggen; `meldFeil` gir også tjeneste og feilkode.
+    @Published var error: String? {
+        didSet {
+            guard let tekst = error else { feilkode = nil; avvistOp = nil; return }
+            if !iMeldFeil, tekst != oldValue {
+                feilTjeneste = KalenderApp.navn; feilkode = nil; avvistOp = nil
+                KalenderFeil.logg("kalender", tekst)
+            }
+        }
+    }
+    /// Tjenesten som feilet og koden den svarte med, til banneret
+    @Published private(set) var feilTjeneste = "Google Kalender"
+    @Published private(set) var feilkode: String?
+    /// Endringen Google avviste, så «Prøv igjen» kan sende den på nytt
+    private var avvistOp: KoOp?
+    private var iMeldFeil = false
     @Published private(set) var isLoading = false
     /// Sist skjulte hendelse – viser angre-boblen (Skjul.swift, 3.12.2026)
     @Published var sistSkjult: SkjultHendelse?
@@ -333,11 +349,12 @@ final class CalendarStore: ObservableObject {
                 if let t = op.tempId { await byttLokal(t, med: ekteId(for: op), sendt: op.id) }
             } catch {
                 ko.removeAll { $0.id == op.id }; lagreKo()
-                self.error = "En endring i kalenderen kunne ikke lagres: " + KalenderApp.beskriv(error)
-                KalenderFeil.logg("kalender-ko", self.error ?? "",
-                                  detaljer: ["feil": String(describing: error), "slett": op.slett ? "ja" : "nei",
-                                             "til": op.targetKey, "fra": op.existing?.calendarKey ?? op.event?.calendarKey ?? "-",
-                                             "tittel": op.title])
+                meldFeil("En endring i kalenderen kunne ikke lagres: " + KalenderApp.beskriv(error), feil: error,
+                         sted: "kalender-ko",
+                         detaljer: ["slett": op.slett ? "ja" : "nei",
+                                    "til": op.targetKey, "fra": op.existing?.calendarKey ?? op.event?.calendarKey ?? "-",
+                                    "tittel": op.title])
+                avvistOp = op
                 // Det som ble vist med en gang, stemmer ikke: hent fra Google på nytt
                 if let t = op.tempId { allEvents[t] = nil; rebuild() }
                 // En sletting Google avviste: hendelsen finnes fortsatt og skal vises igjen med en gang
@@ -708,7 +725,7 @@ final class CalendarStore: ObservableObject {
                 result += calendars.filter { $0.accountID == account.id }
                 allOK = false
                 // Uten nett eller når Google ber oss vente: ingen feilmelding, det hentes igjen senere
-                if !(error is URLError), !Self.erTravel(error) { self.error = KalenderApp.beskriv(error) }
+                if !(error is URLError), !Self.erTravel(error) { meldFeil(KalenderApp.beskriv(error), feil: error, sted: "kalender-henting") }
             }
         }
         calendars = result
@@ -899,8 +916,8 @@ final class CalendarStore: ObservableObject {
             // Google kan ikke flytte én forekomst i en serie til en annen kalender. Resten av endringen er lagret;
             // si fra i stedet for at kalenderen hopper tilbake uten beskjed (feiljakt gk-felles-16).
             if source.id != target.id {
-                self.error = "Google Kalender kan ikke flytte én hendelse i en serie til en annen kalender. "
-                    + "Resten av endringen er lagret. Velg «Alle i serien» for å flytte hele serien."
+                meldFeil("Google Kalender kan ikke flytte én hendelse i en serie til en annen kalender. "
+                    + "Resten av endringen er lagret. Velg «Alle i serien» for å flytte hele serien.", sted: "kalender-flytt")
             }
             return updated.id
 
@@ -999,8 +1016,52 @@ final class CalendarStore: ObservableObject {
             await loadCalendars()
         } catch GoogleAuthError.cancelled {
         } catch {
-            self.error = KalenderApp.beskriv(error)
+            meldFeil(KalenderApp.beskriv(error), feil: error, tjeneste: "Google-innlogging", sted: "kalender-tilgang")
         }
+    }
+
+    // MARK: Feilbanneret (designgjennomgang 20.12.2026)
+
+    /// Viser feilen i banneret med tjeneste og feilkode, og lagrer den i feilloggen (`app_feil`).
+    func meldFeil(_ tekst: String, feil: Error? = nil, tjeneste: String = "Google Kalender", sted: String = "kalender",
+                  detaljer: [String: String] = [:]) {
+        iMeldFeil = true
+        defer { iMeldFeil = false }
+        let kode = feil.flatMap(Self.feilkode)
+        var d = detaljer
+        if let feil { d["feil"] = String(describing: feil) }
+        if let kode { d["kode"] = kode }
+        KalenderFeil.logg(sted, tekst, detaljer: d)
+        error = tekst
+        avvistOp = nil
+        feilTjeneste = tjeneste
+        feilkode = kode
+    }
+
+    /// «Prøv igjen» i banneret: sender endringen Google avviste på nytt, ellers hentes kalenderen på nytt.
+    func provIgjen() async {
+        let op = avvistOp
+        error = nil
+        if var op {
+            op.id = UUID()
+            ko.append(op); lagreKo()
+            await sendKo()
+            if !ko.isEmpty { startNettvakt() }
+        } else {
+            await loadCalendars()
+            await reloadEvents()
+        }
+    }
+
+    /// Koden tjenesten svarte med, kort: «HTTP 403», «URL -1001», ellers domene og nummer.
+    static func feilkode(_ error: Error) -> String? {
+        if let u = error as? URLError { return "URL \(u.code.rawValue)" }
+        if let k = error as? CalendarAPIError {
+            if case .server(let t) = k, t.hasPrefix("HTTP ") { return String(t.prefix(8)).trimmingCharacters(in: .whitespaces) }
+            return nil
+        }
+        let n = error as NSError
+        return "\(n.domain) \(n.code)"
     }
 
     // MARK: Indeks per dag

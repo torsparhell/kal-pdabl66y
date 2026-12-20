@@ -115,12 +115,9 @@ struct RootView: View {
         .task {
             await NotificationManager.shared.refreshStatus()
         }
-        // Lagring skjer i bakgrunnen (2.12.2026): avviser Google en endring, sies det her
-        .alert("Kalender", isPresented: Binding(get: { calendar.error != nil }, set: { if !$0 { calendar.error = nil } })) {
-            Button("Lukk", role: .cancel) {}
-        } message: {
-            Text(calendar.error ?? "")
-        }
+        // Lagring skjer i bakgrunnen (2.12.2026): avviser Google en endring, sies det her – som banner øverst
+        // med tjeneste, feilkode og «Prøv igjen», ikke popup (designgjennomgang 20.12.2026)
+        .kalenderFeilbanner(calendar)
         .onChange(of: scenePhase) { _, phase in
             if phase == .active, !accounts.accounts.isEmpty {
                 Task {
@@ -136,7 +133,7 @@ extension RootView {
     /// Leser den første hendelsen i fila og åpner skjemaet med den. Finnes det ingen, sies det i feilboksen.
     private func aapneKalenderfil(_ url: URL) {
         guard let utkast = Kalenderfil.utkast(fra: url) else {
-            calendar.error = Kalenderfil.feiltekst
+            calendar.meldFeil(Kalenderfil.feiltekst, tjeneste: "Kalenderfil", sted: "kalenderfil")
             return
         }
         let annetArkOppe = showSearch || showSets

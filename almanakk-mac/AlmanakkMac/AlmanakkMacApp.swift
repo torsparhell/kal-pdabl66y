@@ -35,7 +35,7 @@ struct AlmanakkMacApp: App {
                         ui.hurtig = false
                         ui.skjema = utkast
                     } else {
-                        calendar.error = Kalenderfil.feiltekst
+                        calendar.meldFeil(Kalenderfil.feiltekst, tjeneste: "Kalenderfil", sted: "kalenderfil")
                     }
                 }
         }

@@ -21,7 +21,6 @@ struct EventEditorView: View {
     @State private var recurrenceLoaded: Bool
     @State private var newAttendee = ""
     @State private var saving = false
-    @State private var error: String?
     @State private var askScope = false
     @State private var askSend = false
     @State private var chosenScope: EditScope = .all
@@ -144,11 +143,6 @@ struct EventEditorView: View {
             .navigationTitle(bareTid ? "Endre tid" : (isEditing ? "Rediger hendelse" : "Ny hendelse"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { redigerSoyle }
-            .alert("Kunne ikke lagre", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
-                Button("Lukk", role: .cancel) {}
-            } message: {
-                Text(error ?? "")
-            }
             .confirmationDialog("Dette er en gjentakende hendelse", isPresented: $askScope, titleVisibility: .visible) {
                 if draft.recurrence == originalRecurrence {
                     Button("Bare denne hendelsen") { afterScope(.this) }
