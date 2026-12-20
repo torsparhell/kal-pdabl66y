@@ -94,9 +94,11 @@ struct OktDetalj: View {
                     ForEach(ov.ferdigeSett) { s in
                         HStack {
                             Text("\(Format.kg(s.kg)) kg × \(s.reps)").monospacedDigit()
+                            if !s.merknad.isEmpty { Text(s.merknad).font(.caption).foregroundStyle(Farge.dempet) }
                             if s.rekord { Image(systemName: "trophy").foregroundStyle(Farge.rekord) }
                         }
                     }
+                    if let n = ov.notat, !n.isEmpty { Label(n, systemImage: "note.text").font(.subheadline).foregroundStyle(Farge.dempet) }
                     NavigationLink { OvelseFremgang(navn: ov.navn) } label: {
                         Label("Fremgang i \(ov.navn)", systemImage: "chart.line.uptrend.xyaxis").foregroundStyle(Farge.handling)
                     }

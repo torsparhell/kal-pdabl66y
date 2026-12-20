@@ -370,7 +370,8 @@ final class Lager: ObservableObject {
             var mal = ov.mal
             if let s = ov.ferdigeSett.last { mal.kg = s.kg; mal.reps = s.reps }
             mal.sett = max(1, ov.ferdigeSett.isEmpty ? ov.mal.sett : ov.ferdigeSett.count)
-            return Ovelse(navn: ov.navn, utstyr: ov.utstyr, muskler: ov.muskler, mal: mal, sett: [], tips: ov.tips, gruppe: ov.gruppe)
+            return Ovelse(navn: ov.navn, utstyr: ov.utstyr, muskler: ov.muskler, mal: mal, sett: [], tips: ov.tips, gruppe: ov.gruppe,
+                          notat: ov.notat)
         }
         var navn = o.navn
         var n = 2
@@ -405,7 +406,8 @@ final class Lager: ObservableObject {
             var mal = ov.mal
             if let siste { mal.kg = siste.kg; mal.reps = siste.reps }
             return Ovelse(navn: ov.navn, utstyr: ov.utstyr, muskler: ov.muskler, mal: mal,
-                          sett: (0..<mal.sett).map { _ in Sett(kg: mal.kg, reps: mal.reps) }, tips: ov.tips, gruppe: ov.gruppe)
+                          sett: (0..<mal.sett).map { _ in Sett(kg: mal.kg, reps: mal.reps) }, tips: ov.tips, gruppe: ov.gruppe,
+                          notat: ov.notat)
         }
         aktiv = o
         lagreLokalt()
@@ -422,6 +424,37 @@ final class Lager: ObservableObject {
     }
 
     func velgOvelse(_ i: Int) { endreAktiv { $0.aktiv = i } }
+
+    /// Settype for neste sett i øvelsen.
+    func settType(_ type: String?) {
+        endreAktiv { o in
+            guard o.ovelser.indices.contains(o.aktiv),
+                  let i = o.ovelser[o.aktiv].sett.firstIndex(where: { !$0.ferdig }) else { return }
+            o.ovelser[o.aktiv].sett[i].type = type
+        }
+    }
+
+    /// RPE for siste ferdige sett i øvelsen (nil fjerner den).
+    func settRPE(_ rpe: Double?) {
+        endreAktiv { o in
+            guard o.ovelser.indices.contains(o.aktiv),
+                  let i = o.ovelser[o.aktiv].sett.lastIndex(where: \.ferdig) else { return }
+            o.ovelser[o.aktiv].sett[i].rpe = rpe
+        }
+    }
+
+    /// Notatet på øvelsen som pågår (lagres mens du skriver). Huskes også til neste gang du gjør øvelsen.
+    func settNotat(_ tekst: String) {
+        endreAktiv { o in
+            guard o.ovelser.indices.contains(o.aktiv) else { return }
+            o.ovelser[o.aktiv].notat = tekst.isEmpty ? nil : tekst
+        }
+    }
+
+    /// Siste notat du skrev på en øvelse (fra tidligere økter).
+    func sisteNotat(_ navn: String) -> String? {
+        okter.lazy.flatMap(\.ovelser).first { $0.navn.lowercased() == navn.lowercased() && !($0.notat ?? "").isEmpty }?.notat
+    }
 
     func justerNeste(kg: Double? = nil, reps: Int? = nil) {
         endreAktiv { o in
@@ -447,7 +480,7 @@ final class Lager: ObservableObject {
         let s = ov.sett[i]
         let b = beste(ov.navn, unntatt: o.id)
         let iDag = ov.sett.filter(\.ferdig).dropLast()
-        if b.e1rm > 0, Self.e1rm(s) > b.e1rm, Self.e1rm(s) > (iDag.map(Self.e1rm).max() ?? 0) {
+        if s.type != "oppvarming", b.e1rm > 0, Self.e1rm(s) > b.e1rm, Self.e1rm(s) > (iDag.map(Self.e1rm).max() ?? 0) {
             ov.sett[i].rekord = true
             nyRekord = "\(ov.navn) \(Format.kg(s.kg)) × \(s.reps)"
         }

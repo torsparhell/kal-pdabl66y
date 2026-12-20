@@ -123,13 +123,14 @@ struct OktSkjerm: View {
                 HStack(spacing: 6) {
                     ForEach(ov.sett) { s in
                         Capsule()
-                            .fill(s.ferdig ? Farge.handling : Farge.strek)
+                            .fill((s.ferdig ? Farge.handling : Farge.strek).opacity(s.type == "oppvarming" ? 0.45 : 1))
                             .overlay(Capsule().stroke(s.id == neste.id ? Farge.handling : .clear, lineWidth: 1.5))
                             .frame(height: 10)
                     }
                 }
                 .accessibilityElement()
                 .accessibilityLabel("\(ov.ferdigeSett.count) av \(ov.sett.count) sett ferdig")
+                settvalg(ov, neste)
                 if !forrige.isEmpty {
                     Text("Forrige gang: " + forrige.map { "\(Format.kg($0.kg)) × \($0.reps)" }.joined(separator: ", "))
                         .font(.caption).foregroundStyle(Farge.dempet)
@@ -155,6 +156,12 @@ struct OktSkjerm: View {
                 if let tips = ov.tips, !tips.isEmpty {
                     Label(tips, systemImage: "lightbulb").font(.caption).foregroundStyle(Farge.dempet)
                 }
+                TextField("Notat for \(ov.navn), f.eks. setehøyde eller grep", text: Binding(
+                    get: { lager.aktiv?.aktivOvelse?.notat ?? lager.sisteNotat(ov.navn) ?? "" },
+                    set: { lager.settNotat($0) }), axis: .vertical)
+                    .font(.subheadline)
+                    .padding(10)
+                    .background(Farge.kort2, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 musikk
                 resten(o)
             }
@@ -162,6 +169,33 @@ struct OktSkjerm: View {
             .padding(.bottom, 24)
             .animation(.spring, value: lager.nyRekord)
         }
+    }
+
+    /// Settype for neste sett og RPE for siste ferdige sett (designgjennomgangen 20.12.2026).
+    private func settvalg(_ ov: Ovelse, _ neste: Sett) -> some View {
+        HStack(spacing: 8) {
+            Menu {
+                ForEach(Sett.typer, id: \.navn) { t in
+                    Button { lager.settType(t.kode) } label: {
+                        if neste.type == t.kode { Label(t.navn, systemImage: "checkmark") } else { Text(t.navn) }
+                    }
+                }
+            } label: { Label(neste.typeNavn, systemImage: "tag") }
+            .accessibilityLabel("Settype for neste sett: \(neste.typeNavn)")
+            if let siste = ov.sett.last(where: \.ferdig) {
+                Menu {
+                    Button { lager.settRPE(nil) } label: { Text("Ingen RPE") }
+                    ForEach([6.0, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10], id: \.self) { v in
+                        Button { lager.settRPE(v) } label: {
+                            if siste.rpe == v { Label("RPE \(Format.kg(v))", systemImage: "checkmark") } else { Text("RPE \(Format.kg(v))") }
+                        }
+                    }
+                } label: { Label(siste.rpe.map { "RPE \(Format.kg($0))" } ?? "RPE siste sett", systemImage: "gauge.with.dots.needle.50percent") }
+            }
+            Spacer(minLength: 0)
+        }
+        .font(.caption)
+        .buttonStyle(.bordered)
     }
 
     /// Supersett: øvelsene i gruppa som knapper øverst (A1, A2), og hvor i runden han er.
@@ -386,6 +420,7 @@ struct HeleOkta: View {
                                 HStack {
                                     Image(systemName: s.ferdig ? "checkmark.circle.fill" : "circle").foregroundStyle(s.ferdig ? Farge.kropp : Farge.dempet)
                                     Text("\(Format.kg(s.kg)) kg × \(s.reps)")
+                                    if !s.merknad.isEmpty { Text(s.merknad).font(.caption).foregroundStyle(Farge.dempet) }
                                     if s.rekord { Image(systemName: "trophy").foregroundStyle(Farge.rekord) }
                                 }
                             }

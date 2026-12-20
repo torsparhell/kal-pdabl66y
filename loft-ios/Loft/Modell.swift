@@ -8,6 +8,22 @@ struct Sett: Codable, Identifiable, Hashable {
     var ferdig = false
     var tid: Date?
     var rekord = false
+    /// Settype (designgjennomgangen 20.12.2026): nil = vanlig, ellers «oppvarming», «drop» eller «failure».
+    var type: String? = nil
+    /// Hvor tungt settet kjentes (RPE 6–10), valgfritt.
+    var rpe: Double? = nil
+
+    static let typer: [(kode: String?, navn: String, kort: String)] = [
+        (nil, "Vanlig", ""), ("oppvarming", "Oppvarming", "O"), ("drop", "Dropsett", "D"), ("failure", "Til failure", "F"),
+    ]
+    var typeNavn: String { Self.typer.first { $0.kode == type }?.navn ?? "Vanlig" }
+    /// «Oppvarming · RPE 8» o.l. – tom for vanlige sett uten RPE.
+    var merknad: String {
+        var d: [String] = []
+        if type != nil { d.append(typeNavn) }
+        if let rpe { d.append("RPE \(Format.kg(rpe))") }
+        return d.joined(separator: " · ")
+    }
 }
 
 struct Mal: Codable, Hashable {
@@ -27,6 +43,8 @@ struct Ovelse: Codable, Identifiable, Hashable {
     var tips: String?
     /// Supersett: øvelser med samme bokstav tas annenhver gang uten hvile; hvilen kommer etter runden.
     var gruppe: String?
+    /// Eget notat for øvelsen (sete, grep, innstilling på apparatet). Følger med når økta gjentas eller blir rutine.
+    var notat: String? = nil
 
     var ferdigeSett: [Sett] { sett.filter(\.ferdig) }
     var nesteSett: Sett? { sett.first { !$0.ferdig } }
