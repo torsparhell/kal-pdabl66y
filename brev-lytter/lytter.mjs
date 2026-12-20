@@ -37,6 +37,7 @@ async function rpc(navn, body = {}) {
     method: "POST",
     headers: { apikey: PUBLIC_KEY, authorization: `Bearer ${PUBLIC_KEY}`, "content-type": "application/json" },
     body: JSON.stringify({ p_nokkel: NØKKEL, ...body }),
+    signal: AbortSignal.timeout(15_000),   // et hengende kall skal ikke holde knappetrykk og reservesjekken (feiljakt 20.12.2026)
   });
   if (!r.ok) throw new Error(`${navn}: ${r.status} ${(await r.text()).slice(0, 200)}`);
   const t = await r.text();
