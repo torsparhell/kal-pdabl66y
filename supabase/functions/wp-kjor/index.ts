@@ -1,11 +1,11 @@
 // Edge-funksjonen «wp-kjor» (Tor 20.12.2026: mandagssjekken av oslo.lokmann.no går på API-kreditten).
 // Kjøringen «nettside» (planlagt-claude.py) får WP-CLI på oslo.lokmann.no gjennom denne: den starter workflowen wp.yml
-// i det private repoet torsparhell/lekmann og henter svaret fra jobbloggen. Bare lesing og utkast er lov – aldri publisering,
+// i det private repoet torsparhell/lokmann og henter svaret fra jobbloggen. Bare lesing og utkast er lov – aldri publisering,
 // sletting, skall eller andre nettsteder i multisiten. Krever nøkkelen claude_proxy_nokkel (x-planlagt).
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
-const REPO = "torsparhell/lekmann";
+const REPO = "torsparhell/lokmann"; // het lekmann en kort stund 7.12.2026
 const LOV = [
   /^post list\b/, /^post get \d+\b/, /^post meta (get|list) \d+\b/, /^post term list \d+\b/,
   /^post create\b.*--post_status=draft\b/, /^media list\b/, /^option get (blogname|blogdescription|home|siteurl)\b/,
