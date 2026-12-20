@@ -95,3 +95,8 @@ Dekker til og med: «Samme dag», møterom og andres jobbkalendere
 - **«+» på hendelseskortet** (Tor 15.12.2026): nederst i søylen står «+ Ny hendelse», som åpner det vanlige skjemaet for ny hendelse på samme dag. Mac: knappen «Ny hendelse» mellom forrige/neste i panelet.
 - **Dag med bare én hendelse** (Tor 15.12.2026): trykk på dagen i måneden åpner hendelseskortet direkte, ikke dagsvisningen. Gjelder den ytre skjermen (på den indre står dagen alltid til høyre).
 - **Trykk hvor som helst i dagsruta** (Tor 15.12.2026): på den ytre skjermen åpner også trykk på en hendelseslinje dagen (eller kortet når dagen har én hendelse) – linjene dekket hele ruta, så det var nesten umulig å treffe dagen. Bånd (heldags, flerdags, nattevakter) åpner fortsatt hendelsen. «Åpne» i menyen ved langt trykk åpner alltid selve hendelsen. Indre skjerm: som før.
+
+## FORSLAG: Langt trykk på hendelsesrader og reisetid (grenen forslag/almanakk-langtrykk-reisetid, 20.12.2026 – ikke vedtatt)
+Kode uten skisse etter Tors ønske 20.12.2026; Tor velger om det slås sammen. Gjelder også Brevs kalender (felles/KalenderSkjermer).
+- Langt trykk på en rad i dagslista (arket og panelet på den indre skjermen) og i søket: Åpne, Rediger, Dupliser, Del, så skillelinje og Slett. Slett spør som i kortet. Andres jobbkalendere: bare Åpne. Måneden har sin meny fra før (Åpne, Del, Flytt til i morgen).
+- Hendelseskortet: rett under stedet en rad med bil-symbol: «Reisetid ca. 25 min» og under i grått «Dra kl. 13:35», og knappen «Varsle» (bjelle) til høyre. Trykk legger et varsel på telefonen 5 minutter før du må dra (fylt bjelle, «Varsles»); trykk igjen fjerner det. Bare kommende hendelser de neste to døgnene med et ekte sted, ikke videomøter og heldagshendelser. Reisetid med bil fra der telefonen er.

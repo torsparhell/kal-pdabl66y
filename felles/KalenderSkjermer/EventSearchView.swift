@@ -7,6 +7,8 @@ struct EventSearchView: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dismiss) private var dismiss
 
+    /// «Åpne» fra langt trykk
+    @State private var apenFraMeny: CalEvent?
     @State private var text = ""
     @State private var searchActive = true
     @State private var results: [CalEvent] = []
@@ -25,6 +27,7 @@ struct EventSearchView: View {
         }
         .listStyle(.plain)
         .overlay { emptyState }
+        .navigationDestination(item: $apenFraMeny) { EventDetailView(eventID: $0.id) }
         .navigationTitle("Søk")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $text, isPresented: $searchActive,
@@ -76,6 +79,7 @@ struct EventSearchView: View {
                     } label: {
                         row(event)
                     }
+                    .hendelsemeny(event) { apenFraMeny = event }   // langt trykk (forslag 20.12.2026)
                 }
             } header: {
                 VStack(alignment: .leading, spacing: 6) {

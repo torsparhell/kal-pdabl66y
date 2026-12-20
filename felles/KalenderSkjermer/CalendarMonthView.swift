@@ -812,8 +812,10 @@ struct DayEventsView: View {
                         // Panelet: hendelseskortet åpnes som ark over begge halvdelene
                         Button { onOpen(event) } label: { DayEventRow(event: event) }
                             .buttonStyle(.plain)
+                            .hendelsemeny(event) { onOpen(event) }
                     } else {
                         NavigationLink { EventDetailView(eventID: event.id) } label: { DayEventRow(event: event) }
+                            .hendelsemeny(event) { apen = event }
                     }
                 }
     }

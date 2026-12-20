@@ -980,3 +980,6 @@ Hvit liste uten grå kant (plain), trykk på oppgave = «Si noe»-feltet sprette
 - 20.12.2026 Gjøreliste (designgjennomgang): sveip «Stryk» spør «Stryk fordi» med de samme valgene som ⋯ (iPhone, Mac, nettsiden); husarbeid-stegtitler brytes i stedet for å kuttes med «…». Angre: denne commiten for gjoreliste-ios/, gjoreliste-mac/ og gjoreliste/.
 - 20.12.2026 Løft iOS 0.4.1 (designgjennomgangen): knappen «Klar» på hvilekortet i økta heter «Hopp over hvile» med symbol (låseskjermens «Klar» er uendret). Angre: revert commiten.
 - 20.12.2026 Brev Mac og Windows (Tor: «sett opp designsjekken for brev på Mac og Windows så jeg slipper elipsene»): designsjekken dekker nå `brev-mac` og `brev-windows`. Mac: 16 steder med «…» rettet – emne og mottakere i Utboks, emnet i treffene i «Lag regel» og i svarlinja, avsendernavnet i lista, undertekst og «ferdig»-tekst på gjøremålet, kalendertitler og kalenderforslaget brytes nå over flere linjer; i uke-kalenderen kuttes titlene i kanten uten «…», og trykk på en dag viser hele titlene. Forhåndsvisning (e-posttekst, lenkeadressen) er merket `kutt-ok`. Windows: bare forhåndsvisning kutter. Angre: denne commiten.
+
+## 20.12.2026 – FORSLAG Almanakk: langt trykk på rader og reisetid (gren forslag/almanakk-langtrykk-reisetid, ikke main)
+Hendelsemeny.swift og Reisetid.swift i felles/KalenderSkjermer.

@@ -232,6 +232,8 @@ struct EventDetailView: View {
                     .accessibilityLabel("Åpne stedet i Kart")
                 }
             }
+            // Reisetid og «Dra kl.» (forslag 20.12.2026)
+            ReisetidRad(event: event)
         }
         row(event, .calendar) {
             HStack(spacing: 8) {
