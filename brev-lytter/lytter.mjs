@@ -9,6 +9,7 @@
 // 0.5.0 (Tor 19.12.2026): lytter også på knappetrykk i Home Assistant (event.*-entiteter, f.eks. Hue Tap Dial
 // «Kjøkken Hvit») og sender hvert trykk med en gang til hjem_knapp i Supabase, som krysser av i Gjøreliste.
 // Hvilken knapp som gjør hva, står i hjem_innstillinger «knapp-kart». Hvert trykk teller (angre i appen).
+// 0.6.2 (Tor 20.12.2026): «veksle» – samme knapp slår av hvis noe står på (klima, avising, bagasjerom, lås).
 // 0.6.1 (20.12.2026): kobler seg til HA igjen også når forbindelsen henger etter en omstart av HA (vakt + ping).
 // 0.6.0 (Tor 20.12.2026): knapp-kart kan også gi HA-handlinger (Tesla-knappen «Gang Svart»), som lytteren kjører selv.
 import tls from "node:tls";
@@ -291,9 +292,21 @@ function haKnapper() {
           if (!r) return;
           logg(`knapp ${id} (${type}): ${r.melding ?? JSON.stringify(r)}`);
           // 0.6.0: HA-handlinger (f.eks. Teslaen) kjøres her, rett i Home Assistant
+          const kjør = (h) => ws.send(JSON.stringify({ id: nr++, type: "call_service", domain: h.domain, service: h.service,
+            service_data: h.data ?? {}, target: h.target ?? {} }));
           for (const h of r.ha ?? []) {
-            ws.send(JSON.stringify({ id: nr++, type: "call_service", domain: h.domain, service: h.service,
-              service_data: h.data ?? {}, target: h.target ?? {} }));
+            // 0.6.2: {"veksle": {"entity_id", "hvis": [tilstander], "da": [...], "ellers": [...]}} – leser tilstanden først
+            if (h.veksle) {
+              let tilstand = "unknown";
+              try {
+                const sr = await fetch(`http://supervisor/core/api/states/${h.veksle.entity_id}`,
+                  { headers: { Authorization: `Bearer ${token}` } });
+                if (sr.ok) tilstand = (await sr.json()).state;
+              } catch { /* ukjent tilstand → «ellers» */ }
+              const valg = (h.veksle.hvis ?? []).includes(tilstand) ? h.veksle.da : h.veksle.ellers;
+              logg(`  ${h.veksle.entity_id} er ${tilstand} → ${(valg ?? []).map((x) => x.domain + "." + x.service).join(", ")}`);
+              for (const x of valg ?? []) kjør(x);
+            } else kjør(h);
           }
         } catch (er) { logg("knappetrykk kunne ikke sendes:", er.message); }
       }

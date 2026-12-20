@@ -48,3 +48,7 @@ feiltrykk angres i appen. Krever `homeassistant_api: true` (gir lytteren SUPERVI
 ## 0.6.0: knapper som styrer ting i Home Assistant (20.12.2026)
 En verdi i `knapp-kart` kan nå være `{"navn": "...", "ha": [{"domain","service","target","data"}]}`. Da kjører lytteren
 tjenestene selv i Home Assistant med en gang (f.eks. Tap Dial «Gang Svart» = Teslaen: klima, bagasjerom, frunk, lås, ladekabel).
+
+## 0.6.2: veksle (20.12.2026)
+En HA-handling kan være `{"veksle": {"entity_id", "hvis": [tilstander], "da": [tjenester], "ellers": [tjenester]}}`.
+Lytteren leser tilstanden i HA først: står den i `hvis`, kjøres `da`, ellers `ellers` (også når tilstanden er ukjent).
