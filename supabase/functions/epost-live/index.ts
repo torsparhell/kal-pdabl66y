@@ -310,7 +310,7 @@ async function utfør(e: any, svar: any): Promise<string[]> {
       await sql`insert into public.regnskap_kobling_claude (kilde, kilde_id, mal, mal_id, belop, dato, tekst, grunn)
         values ('epost', ${Number(k.vedlegg_id)}, ${k.mal}, ${Number(k.mal_id)}, ${Number(k.belop) || null},
                 ${/^\d{4}-\d{2}-\d{2}$/.test(k.dato ?? "") ? k.dato : null}, ${String(e.emne ?? "").slice(0, 200)},
-                ${"Fra Claude: " + String(k.grunn ?? "").slice(0, 300)})`;
+                ${"Fra Claude: " + String(k.grunn ?? "").slice(0, 300)}) on conflict (kilde, kilde_id) do nothing`;
       gjort.push(`regnskap: vedlegg ${k.vedlegg_id} → ${k.mal} ${k.mal_id}`);
     }
   }

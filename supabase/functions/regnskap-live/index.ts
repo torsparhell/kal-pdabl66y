@@ -134,7 +134,7 @@ Deno.serve(async (req) => {
   // Hver sak vurderes én gang (unique kilde+kilde_id); KI-sjekken (ukentlig reserve) tar det live ikke fant
   // En sak som feilet, prøves igjen høyst 3 ganger (forsok); feilen står i raden, så Claude finner den igjen
   const ferdige = new Set((await sql`select kilde || ':' || kilde_id k from public.regnskap_live_ko
-    where resultat is distinct from 'feil' or forsok >= 3`).map((r) => r.k));
+    where (ferdig is not null and resultat is distinct from 'feil') or forsok >= 3`).map((r) => r.k));
   const ko = nye.filter((s) => !ferdige.has(`${s.kilde}:${s.id}`)).slice(0, MAKS_PER_RUNDE);
   for (const s of ko) await sql`insert into public.regnskap_live_ko (kilde, kilde_id) values (${s.kilde}, ${s.id})
     on conflict (kilde, kilde_id) do update set forsok = regnskap_live_ko.forsok + 1, resultat = null`;
