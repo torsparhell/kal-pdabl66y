@@ -225,13 +225,23 @@ struct SparingView: View {
                                     .foregroundStyle(.secondary)
                             }
                             ForEach(data.sparemal) { m in
-                                MalRad(mal: m)
-                                    .contentShape(Rectangle())
-                                    .onTapGesture(count: 2) { redigerer = m }
-                                    .contextMenu {
-                                        Button("Endre …") { redigerer = m }
-                                        Button("Slett", role: .destructive) { Task { await data.lagreSparemal(data.sparemal.filter { $0.id != m.id }) } }
-                                    }
+                                HStack(alignment: .top, spacing: 10) {
+                                    MalRad(mal: m)
+                                        .contentShape(Rectangle())
+                                        .onTapGesture(count: 2) { redigerer = m }
+                                    // Synlige knapper i tillegg til dobbeltklikk og høyreklikk (designgjennomgangen 20.12.2026)
+                                    Button { redigerer = m } label: { Image(systemName: "pencil") }
+                                        .help("Endre sparemålet")
+                                        .accessibilityLabel("Endre")
+                                    Button { Task { await data.slettSparemal(m) } } label: { Image(systemName: "trash") }
+                                        .help("Slett sparemålet")
+                                        .accessibilityLabel("Slett")
+                                }
+                                .buttonStyle(.borderless)
+                                .contextMenu {
+                                    Button("Endre") { redigerer = m }
+                                    Button("Slett", role: .destructive) { Task { await data.slettSparemal(m) } }
+                                }
                             }
                         }
                         .padding(6)

@@ -148,19 +148,28 @@ struct Sidepanel: View {
 /// Liten boble nederst etter sletting, med «Angre» (Tor 1.12.2026)
 struct AngreBoble: View {
     @EnvironmentObject var store: Store
+    @EnvironmentObject var data: MacData
     var body: some View {
         if let r = store.angreRad {
-            HStack(spacing: 14) {
-                Text("«\(r.tekst)» er slettet")
-                Button("Angre") { store.angreSletting() }
-                    .buttonStyle(.borderless)
-                    .fontWeight(.semibold)
-            }
-            .padding(.horizontal, 16).padding(.vertical, 10)
-            .background(.regularMaterial, in: .capsule)
-            .padding(.bottom, 18)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+            boble("«\(r.tekst)» er slettet") { store.angreSletting() }
+        } else if let a = data.angreSparemal {
+            boble("Sparemålet «\(a.mal.navn.isEmpty ? "Mål" : a.mal.navn)» er slettet") { Task { await data.angreSlettSparemal() } }
         }
+    }
+
+    private func boble(_ tekst: String, angre: @escaping () -> Void) -> some View {
+        HStack(spacing: 14) {
+            // Lange navn bryter over flere linjer i stedet for å kuttes (designgjennomgangen 20.12.2026)
+            Text(tekst).fixedSize(horizontal: false, vertical: true)
+            Button("Angre", action: angre)
+                .buttonStyle(.borderless)
+                .fontWeight(.semibold)
+        }
+        .frame(maxWidth: 520)
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .padding(.bottom, 18)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 }
 

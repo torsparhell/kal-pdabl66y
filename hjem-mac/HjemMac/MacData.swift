@@ -49,6 +49,9 @@ struct Sparemal: Codable, Identifiable, Equatable {
 
 struct SparemalListe: Codable { var mal: [Sparemal] }
 
+/// Sparemålet som nettopp ble slettet, og plassen det sto på – angre-boblen vises mens det står her.
+struct SlettetSparemal: Equatable { var mal: Sparemal; var plass: Int }
+
 struct JulegaveRad: Identifiable, Equatable {
     var gruppe: String
     var navn: String
@@ -304,6 +307,29 @@ final class MacData: ObservableObject {
     func lagreSparemal(_ m: [Sparemal]) async {
         sparemal = m
         await lagreInnstilling("sparemal", try? JSONEncoder().encode(SparemalListe(mal: m)))
+    }
+
+    /// Satt i seks sekunder etter at et sparemål er slettet (angre-boble, Tor 1.12.2026).
+    @Published var angreSparemal: SlettetSparemal?
+
+    /// Sletter med en gang og viser angre-boblen; «Angre» legger målet tilbake på samme plass (designgjennomgangen 20.12.2026).
+    func slettSparemal(_ m: Sparemal) async {
+        guard let i = sparemal.firstIndex(where: { $0.id == m.id }) else { return }
+        var l = sparemal
+        l.remove(at: i)
+        withAnimation(.snappy) { angreSparemal = SlettetSparemal(mal: m, plass: i) }
+        await lagreSparemal(l)
+        try? await Task.sleep(for: .seconds(6))
+        if angreSparemal?.mal.id == m.id { withAnimation(.snappy) { angreSparemal = nil } }
+    }
+
+    func angreSlettSparemal() async {
+        guard let a = angreSparemal else { return }
+        withAnimation(.snappy) { angreSparemal = nil }
+        var l = sparemal
+        guard !l.contains(where: { $0.id == a.mal.id }) else { return }
+        l.insert(a.mal, at: min(a.plass, l.count))
+        await lagreSparemal(l)
     }
 
     /// Hvor mye kontoen (eller alle) har økt per måned de siste ca. tre månedene

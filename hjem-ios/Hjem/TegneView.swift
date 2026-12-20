@@ -9,6 +9,8 @@ struct TegneView: View {
     @State private var til = "Elisabeth"
     @State private var tekst = ""
     @State private var tegning = PKDrawing()
+    /// Tegningen før «Tøm», så angre-boblen kan hente den tilbake (designgjennomgangen 20.12.2026)
+    @State private var tomt: PKDrawing?
     @State private var lerret = CGSize.zero
     @State private var sender = false
     @State private var sendt = false
@@ -40,7 +42,7 @@ struct TegneView: View {
                         Text("Tegning")
                         Spacer()
                         if !tegning.strokes.isEmpty {
-                            Button("Tøm", role: .destructive) { tegning = PKDrawing() }
+                            Button("Tøm", role: .destructive) { withAnimation(.snappy) { tomt = tegning }; tegning = PKDrawing() }
                                 .font(.footnote)
                                 .textCase(nil)
                         }
@@ -62,6 +64,26 @@ struct TegneView: View {
                 }
             }
             .sensoryFeedback(.success, trigger: sendt)
+            .overlay(alignment: .bottom) {
+                if let t = tomt {
+                    HStack(spacing: 12) {
+                        Text("Tegningen er tømt").font(.subheadline)
+                        Button("Angre") { tegning = t; withAnimation(.snappy) { tomt = nil } }
+                            .font(.subheadline.bold()).frame(minHeight: 44)
+                    }
+                    .padding(.horizontal, 18)
+                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .padding(.bottom, 8)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .task(id: tomt == nil) {
+                guard tomt != nil else { return }
+                try? await Task.sleep(for: .seconds(6))
+                withAnimation(.snappy) { tomt = nil }
+            }
+            // Tegner han noe nytt etter «Tøm», gjelder ikke angre lenger
+            .onChange(of: tegning.strokes.count) { _, n in if n > 0, tomt != nil { withAnimation(.snappy) { tomt = nil } } }
             // «Til» følger «Fra», så det aldri blir «Fra Elisabeth til Elisabeth» (feiljakt gj-b22-09)
             .onChange(of: fra) { _, ny in if til == ny { til = ny == "Tor" ? "Elisabeth" : "Tor" } }
             .onAppear {
@@ -135,8 +157,8 @@ struct PencilLerret: UIViewRepresentable {
     }
 
     func updateUIView(_ v: PKCanvasView, context: Context) {
-        // «Tøm» setter en tom tegning; da tømmes lerretet også.
-        if tegning.strokes.isEmpty && !v.drawing.strokes.isEmpty { v.drawing = PKDrawing() }
+        // «Tøm» setter en tom tegning, og «Angre» henter den tilbake; lerretet følger med.
+        if tegning.strokes.count != v.drawing.strokes.count { v.drawing = tegning }
         let s = v.bounds.size
         if s != storrelse && s.width > 0 { DispatchQueue.main.async { storrelse = s } }
     }

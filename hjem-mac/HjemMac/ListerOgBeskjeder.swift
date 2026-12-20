@@ -204,6 +204,8 @@ struct NyBeskjedArk: View {
     @State private var til = "Elisabeth"
     @State private var tekst = ""
     @State private var streker: [Strek] = []
+    /// Strekene før «Tøm», så angre-boblen kan hente dem tilbake (designgjennomgangen 20.12.2026)
+    @State private var tomt: [Strek]?
     @State private var aktiv: Strek?
     @State private var farge = "#ff2d55"
     @State private var bredde = 6.0
@@ -236,7 +238,7 @@ struct NyBeskjedArk: View {
                 Slider(value: $bredde, in: 2...16) { Text("Strek") }.frame(width: 140)
                 Spacer()
                 Button("Angre strek") { _ = streker.popLast() }.disabled(streker.isEmpty)
-                Button("Tøm") { streker = [] }.disabled(streker.isEmpty)
+                Button("Tøm") { withAnimation(.snappy) { tomt = streker }; streker = [] }.disabled(streker.isEmpty)
             }
             GeometryReader { g in
                 Canvas { ctx, size in tegnStreker(streker + (aktiv.map { [$0] } ?? []), ctx: ctx, size: size) }
@@ -270,6 +272,26 @@ struct NyBeskjedArk: View {
         }
         .padding(22)
         .frame(width: 560)
+        .overlay(alignment: .bottom) {
+            if let t = tomt {
+                HStack(spacing: 14) {
+                    Text("Tegningen er tømt")
+                    Button("Angre") { streker = t; withAnimation(.snappy) { tomt = nil } }
+                        .buttonStyle(.borderless)
+                        .fontWeight(.semibold)
+                }
+                .padding(.horizontal, 16).padding(.vertical, 10)
+                .background(.regularMaterial, in: .capsule)
+                .padding(.bottom, 64)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .task(id: tomt == nil) {
+            guard tomt != nil else { return }
+            try? await Task.sleep(for: .seconds(6))
+            withAnimation(.snappy) { tomt = nil }
+        }
+        .onChange(of: streker.count) { _, n in if n > 0, tomt != nil { withAnimation(.snappy) { tomt = nil } } }
         .onAppear {
             fra = store.hvem
             til = fra == "Tor" ? "Elisabeth" : "Tor"
