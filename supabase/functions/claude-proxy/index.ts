@@ -26,6 +26,16 @@ Deno.serve(async (req) => {
     headers: hoder,
     body: req.method === "GET" || req.method === "HEAD" ? undefined : req.body,
   });
+  // Feil fra API-et logges i ki_kall (Tor 20.12.2026): avvist pga. kreditt eller fakturering betyr at nøkkelen trekker fra
+  // feil pott eller at kreditten er tom – kredittvakta varsler da med en gang. Kostnaden for vellykkede kall står i kreditt_kjoring.
+  if (!svar.ok) {
+    const kopi = svar.clone();
+    const jobb = (async () => {
+      const j = await kopi.json().catch(() => null);
+      await db.rpc("ki_kall_logg", { p: { funksjon: "claude-proxy", status: svar.status, feil: j?.error?.message ?? null, feiltype: j?.error?.type ?? null } });
+    })().catch(() => {});
+    (globalThis as any).EdgeRuntime?.waitUntil?.(jobb); // deno-lint-ignore no-explicit-any
+  }
   const ut = new Headers();
   for (const [k, v] of svar.headers) if (!["content-encoding", "content-length", "transfer-encoding", "connection"].includes(k)) ut.set(k, v);
   return new Response(svar.body, { status: svar.status, headers: ut });

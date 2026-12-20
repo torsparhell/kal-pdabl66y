@@ -237,6 +237,11 @@
    "slug": "planlagt-start",
    "mappe": "supabase/functions/planlagt-start",
    "verify_jwt": false
+  },
+  {
+   "slug": "wp-kjor",
+   "mappe": "supabase/functions/wp-kjor",
+   "verify_jwt": false
   }
  ]
 }

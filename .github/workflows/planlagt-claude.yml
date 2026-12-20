@@ -1,9 +1,10 @@
 # Faste kjøringer på API-kreditten (Tor 20.12.2026, ctx plan-kreditt-kjoringer).
 #
-# Startes av Edge-funksjonen planlagt-start (pg_cron → public.planlagt_tikk(), og BRIEF → planlagt_start('avkryss')).
-# Hvilke jobber som går her og når: tabellen public.planlagt_jobb (aktiv = false → den gamle planlagte oppgaven tar den).
+# Startes av Edge-funksjonen planlagt-start (pg_cron → public.planlagt_tikk() hvert minutt, og BRIEF → planlagt_start('avkryss')).
+# Hvilke jobber som går her og når: tabellen public.planlagt_jobb. Oppstarten logges i planlagt_start_logg (nye forsøk ved feil).
 # Claude kjører med Agent SDK gjennom Edge-funksjonen claude-proxy, så kostnaden går på API-kreditten, ikke abonnementet.
-# Kostnad per kjøring: public.kreditt_kjoring, sammendrag med select public.kreditt_status(7);
+# Kostnad per kjøring: public.kreditt_kjoring, sammendrag med select public.kreditt_helse(7);
+# REPOET ER OFFENTLIG: skriptet skriver aldri Claudes tekst i loggen – bare jobb, status, USD og turer.
 # Kan også startes for hånd: Actions → «Planlagt → Claude (kreditt)» → Run workflow.
 
 name: Planlagt → Claude (kreditt)
@@ -12,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       jobb:
-        description: "time, innboks, kalender, brief, ettermiddag, avkryss eller ukesjekk"
+        description: "time, innboks, kalender, brief, ettermiddag, avkryss, ukesjekk, nettside, ki-sjekk eller feilmeldinger"
         required: true
         default: time
 
@@ -24,7 +25,9 @@ permissions:
   contents: read
 
 jobs:
+  # Alle jobbene utenom feilmeldinger: ingen kode, ingen skrivetilgang til repoet
   kjor:
+    if: inputs.jobb != 'feilmeldinger'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -40,5 +43,29 @@ jobs:
       - name: Kjør jobben
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          JOBB: ${{ inputs.jobb }}
+        run: python3 .github/scripts/planlagt-claude.py "$JOBB"
+
+  # Feilmeldinger i appene: retter kode, pusher til main og starter byggene (en push med GITHUB_TOKEN starter dem ikke selv)
+  kode:
+    if: inputs.jobb == 'feilmeldinger'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 50
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Installer Claude Agent SDK
+        run: pip install -q claude-agent-sdk pyyaml
+      - name: Kjør jobben
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           JOBB: ${{ inputs.jobb }}
         run: python3 .github/scripts/planlagt-claude.py "$JOBB"

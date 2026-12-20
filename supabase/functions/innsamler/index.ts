@@ -424,6 +424,29 @@ const DRIVE_EKSPORT: Record<string, string> = {
   "application/vnd.google-apps.presentation": "text/plain",
 };
 // naa = true: hent uansett (kalenderkjøringen ber om ferske dokumenter rett før den starter, 20.12.2026)
+// Lagrer ett Drive-dokument (tekst + kommentarer) i innsamling.drive. Uendret dokument (samme endret) skrives ikke på nytt.
+// deno-lint-ignore no-explicit-any
+async function driveLagre(k: Konto, h: Record<string, string>, f: any, fast: boolean) {
+  let tekst: string | null = null;
+  const eksport = DRIVE_EKSPORT[f.mimeType];
+  if (eksport) {
+    const r = await fetch(`https://www.googleapis.com/drive/v3/files/${f.id}/export?mimeType=${encodeURIComponent(eksport)}`, { headers: h });
+    tekst = r.ok ? (await r.text()).slice(0, 100000) : null;
+    if (!r.ok) await r.body?.cancel();
+  }
+  const kr = await (await fetch(`https://www.googleapis.com/drive/v3/files/${f.id}/comments?pageSize=100&fields=comments(author(displayName),content,createdTime,modifiedTime,resolved,quotedFileContent(value),replies(author(displayName),content,createdTime))`, { headers: h })).json();
+  const kommentarer = kr.error ? null : (kr.comments ?? []);
+  await sql`insert into innsamling.drive (id, konto_id, konto, navn, mime, endret, endret_av, endret_av_meg, eier, lenke, tekst, kommentarer, hentet_at)
+    values (${f.id}, ${k.konto_id}, ${k.epost}, ${f.name}, ${f.mimeType}, ${f.modifiedTime}, ${f.lastModifyingUser?.displayName ?? null},
+      ${f.lastModifyingUser?.me ?? null}, ${f.owners?.[0]?.displayName ?? null}, ${f.webViewLink ?? null}, ${tekst},
+      ${kommentarer === null ? null : JSON.stringify(kommentarer)}::text::jsonb, now())
+    on conflict (id) do update set konto_id = excluded.konto_id, konto = excluded.konto, navn = excluded.navn, mime = excluded.mime,
+      endret = excluded.endret, endret_av = excluded.endret_av, endret_av_meg = excluded.endret_av_meg, eier = excluded.eier,
+      lenke = excluded.lenke, tekst = excluded.tekst, kommentarer = excluded.kommentarer, hentet_at = now(), behandlet_at = null
+    where innsamling.drive.endret is distinct from excluded.endret`;
+  if (fast) await sql`update innsamling.drive set fast = true where id = ${f.id} and not fast`;
+}
+
 async function drive(kontoer: Konto[], rapport: string[], naa = false) {
   for (const k of kontoer.filter((x) => x.type === "gmail" && x.hemmelighet)) {
     const [st] = await sql`select sist_forsok from innsamling.drive_kontoer where konto_id = ${k.konto_id}`;
@@ -446,23 +469,21 @@ async function drive(kontoer: Konto[], rapport: string[], naa = false) {
       if (liste.error) throw new Error(`Drive: ${liste.error.message}`);
       let n = 0;
       for (const f of liste.files ?? []) {
-        let tekst: string | null = null;
-        const eksport = DRIVE_EKSPORT[f.mimeType];
-        if (eksport) {
-          const r = await fetch(`https://www.googleapis.com/drive/v3/files/${f.id}/export?mimeType=${encodeURIComponent(eksport)}`, { headers: h });
-          tekst = r.ok ? (await r.text()).slice(0, 100000) : null;
-          if (!r.ok) await r.body?.cancel();
-        }
-        const kr = await (await fetch(`https://www.googleapis.com/drive/v3/files/${f.id}/comments?pageSize=100&fields=comments(author(displayName),content,createdTime,modifiedTime,resolved,quotedFileContent(value),replies(author(displayName),content,createdTime))`, { headers: h })).json();
-        const kommentarer = kr.error ? null : (kr.comments ?? []);
-        await sql`insert into innsamling.drive (id, konto_id, konto, navn, mime, endret, endret_av, endret_av_meg, eier, lenke, tekst, kommentarer, hentet_at)
-          values (${f.id}, ${k.konto_id}, ${k.epost}, ${f.name}, ${f.mimeType}, ${f.modifiedTime}, ${f.lastModifyingUser?.displayName ?? null},
-            ${f.lastModifyingUser?.me ?? null}, ${f.owners?.[0]?.displayName ?? null}, ${f.webViewLink ?? null}, ${tekst},
-            ${kommentarer === null ? null : JSON.stringify(kommentarer)}::text::jsonb, now())
-          on conflict (id) do update set konto_id = excluded.konto_id, konto = excluded.konto, navn = excluded.navn, mime = excluded.mime,
-            endret = excluded.endret, endret_av = excluded.endret_av, endret_av_meg = excluded.endret_av_meg, eier = excluded.eier,
-            lenke = excluded.lenke, tekst = excluded.tekst, kommentarer = excluded.kommentarer, hentet_at = now(), behandlet_at = null
-          where innsamling.drive.endret is distinct from excluded.endret`;
+        await driveLagre(k, h, f, false);
+        n++;
+      }
+      // FASTE DOKUMENTER (Tor 20.12.2026: kalenderdelen skal alltid ha årshjulet og handlingsplanen, også når de ikke
+      // er endret på lenge): hentes uansett, men bare når de mangler tekst eller er endret siden sist. Kontoen som ikke
+      // har tilgang (404/403) hopper over dem stille – den andre kontoen tar dem.
+      await sql`update innsamling.drive set fast = true where not fast and id in (select id from innsamling.drive_faste)`;
+      const faste = await sql`select f.id, d.endret, d.tekst is not null har_tekst from innsamling.drive_faste f
+        left join innsamling.drive d on d.id = f.id`;
+      for (const fx of faste) {
+        const r = await fetch(`https://www.googleapis.com/drive/v3/files/${fx.id}?supportsAllDrives=true&fields=id,name,mimeType,modifiedTime,webViewLink,owners(displayName),lastModifyingUser(displayName,me)`, { headers: h });
+        if (!r.ok) { await r.body?.cancel(); continue; }
+        const f = await r.json();
+        if (fx.har_tekst && fx.endret && new Date(fx.endret).getTime() === new Date(f.modifiedTime).getTime()) continue;
+        await driveLagre(k, h, f, true);
         n++;
       }
       await sql`update innsamling.drive_kontoer set sist_ok = now(), feil = null where konto_id = ${k.konto_id}`;
@@ -629,7 +650,7 @@ async function rydd(rapport: string[]) {
   await sql`delete from innsamling.hendelser where slutt < now() - interval '60 days'`;
   await sql`delete from innsamling.rss where publisert < now() - interval '60 days'`;
   await sql`delete from innsamling.logg where tid < now() - interval '14 days'`;
-  await sql`delete from innsamling.drive where endret < now() - interval '90 days'`;
+  await sql`delete from innsamling.drive where endret < now() - interval '90 days' and not fast`;
   rapport.push(`rydd: ${gamle.length} vedleggsfiler, ${slettet.count} e-poster`);
 }
 

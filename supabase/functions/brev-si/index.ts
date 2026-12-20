@@ -17,6 +17,30 @@ import postgres from "npm:postgres@3.4.5";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 // KI-sperre (Tor 17.12.2026): spør ki_kvote før hvert Claude-kall.
+// Logger hvert Claude-kall i ki_kall: modell, tokens, status og feil (Tor 20.12.2026: kredittvakta skal se hva ALT koster,
+// og om API-et avviser kall fordi kreditten er tom eller nøkkelen trekker fra feil sted). Logging stopper aldri selve kallet.
+function kiLogg(funksjon: string, init: RequestInit, svar: Response) {
+  try {
+    let modell: string | undefined;
+    try { modell = JSON.parse(typeof init.body === "string" ? init.body : "{}").model; } catch { /* ikke JSON */ }
+    const kopi = (svar.headers.get("content-type") ?? "").includes("json") ? svar.clone() : null;
+    const jobb = (async () => {
+      let usage: unknown = null, feil: string | null = null, feiltype: string | null = null;
+      if (kopi) {
+        const j = await kopi.json().catch(() => null);
+        usage = j?.usage ?? null; modell = j?.model ?? modell;
+        if (!svar.ok) { feil = j?.error?.message ?? null; feiltype = j?.error?.type ?? null; }
+      }
+      const n = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+      await globalThis.fetch(`${Deno.env.get("SUPABASE_URL")}/rest/v1/rpc/ki_kall_logg`, {
+        method: "POST", headers: { apikey: n, Authorization: `Bearer ${n}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ p: { funksjon, modell, status: svar.status, usage, feil, feiltype } }), signal: AbortSignal.timeout(5000),
+      });
+    })().catch(() => {});
+    (globalThis as any).EdgeRuntime?.waitUntil?.(jobb); // deno-lint-ignore no-explicit-any
+  } catch { /* logging skal aldri stoppe noe */ }
+}
+
 async function kiFetch(funksjon: string, url: string, init: RequestInit): Promise<Response> {
   try {
     const n = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -30,7 +54,9 @@ async function kiFetch(funksjon: string, url: string, init: RequestInit): Promis
         { status: 429, headers: { "Content-Type": "application/json" } });
     }
   } catch { /* sperra skal ikke stoppe alt når databasen ikke svarer */ }
-  return fetch(url, init);
+  const svar = await fetch(url, init);
+  kiLogg(funksjon, init, svar);
+  return svar;
 }
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 2, idle_timeout: 20 });
