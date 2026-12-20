@@ -1,6 +1,6 @@
 import SwiftUI
 
-// FORSLAG 20.12.2026 (grenen forslag/moter-magasin-iphone): Magasin-designet fra Møter på Mac, tilpasset iPhone.
+// Magasin på iPhone (Tor sa ja 20.12.2026, av som standard – slås på i Innstillinger): Magasin-designet fra Møter på Mac, tilpasset iPhone.
 // Velges i Innstillinger → Utseende (standard er Klassisk liste, så ingenting endrer seg før Tor velger det).
 // Bare toppen av møtesiden og opptaket endres: sakslista, notatene og resten er de samme radene som før
 // (aldri samme side to ganger). Ingen egne linjer øverst eller nederst – alt står i lista og ruller med den.

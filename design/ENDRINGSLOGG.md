@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 20.12.2026 | Møter iOS/Mac | Magasin på iPhone (av som standard, valg i Innstillinger) og varsler (møtestart, nye sakspapirer) slått sammen fra forslagsgrenene. Nytt: widget «Neste møte» (iPhone), Snarveier og Spotlight (iPhone og Mac), markering i PDF/bilder i forhåndsvisningen (iPhone). | Tor: ja til grenene og bestilte widget, Snarveier/Spotlight og markering. Angres: `git revert` commitene | (denne) | Ny |
 | 20.12.2026 | Møter iOS/Mac/artefakt | Synlig søppelbøtte på dokumentradene (møtet og Magasin, angre-boble som sveipet); programbrikker og Magasin-brikker brytes i stedet for å kuttes med ellipse; artefakten viser opplastingsfeil i et feilbanner øverst med Prøv igjen, lagret i app_feil. | Designgjennomgang 20.12.2026 pkt. 4, 7 og 8. Angres: `git revert` commiten | (denne) | Ny |
 | 20.12.2026 | Hjem iOS/Mac | Ingen tekstkutt: angre-bobla bryter lange navn over flere linjer; lys- og mediarader i Huset (Mac) bryter i stedet for å kutte; «Endre …» heter «Endre». Grunnlinja for kutt i hjem-ios 5 → 0. | Designgjennomgangen 20.12.2026 (aldri ellipser). Angres: `git revert` commiten | (denne) | Ny |
 | 20.12.2026 | Hjem iOS/Mac | Sparemål på Mac har synlige knapper for Endre (blyant) og Slett (søppelbøtte) i tillegg til dobbeltklikk og høyreklikk; sletting gir angre-boble. «Tøm» på tegneflata (iPhone og Mac) gir angre-boble. | Designgjennomgangen 20.12.2026. Angres: `git revert` commiten | (denne) | Ny |

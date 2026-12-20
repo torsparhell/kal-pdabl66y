@@ -361,7 +361,13 @@ struct DokumentApner<Innhold: View>: View {
             defer { henter = false }
             do {
                 if let u = try await store.apne(dok) {
-                    if u.isFileURL { forhand = u } else { openURL(u) }
+                    if u.isFileURL {
+                        #if os(iOS)
+                        Markering.vis(u, dok: dok, store: store)   // Apples forhåndsvisning med markeringsverktøyet (20.12.2026)
+                        #else
+                        forhand = u
+                        #endif
+                    } else { openURL(u) }
                 } else {
                     Feilbanner.shared.vis(tjeneste: "Kunne ikke åpne «\(dok.filnavn)»", feil: nil,
                                           melding: "originalen ble ikke funnet i dokumentlageret.", sted: "DokumentApner") { apne() }

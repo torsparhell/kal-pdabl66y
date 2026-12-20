@@ -1,7 +1,7 @@
 import Foundation
 import UserNotifications
 
-// FORSLAG 20.12.2026 (grenen forslag/moter-varsler): varsler i Møter, felles for iPhone og Mac.
+// Varsler (Tor sa ja 20.12.2026, fra grenen forslag/moter-varsler): i Møter, felles for iPhone og Mac.
 // 1. «Møtet starter om 15 minutter» – planlegges lokalt på enheten for møter de neste 14 dagene (ikke heldagsmøter).
 // 2. «Nye sakspapirer» – når en henting finner dokumenter som ikke var der før. De nye lastes ned med en gang,
 //    så de kan leses uten nett (lesing uten nett for møter de neste 14 dagene fantes fra før, se Store.forbered).

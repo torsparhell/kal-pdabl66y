@@ -293,7 +293,9 @@ final class Store {
             let nye: [Mote] = try await api.select("mote_moter", [URLQueryItem(name: "order", value: "start.desc.nullsfirst")])
             let flettet = nye.map { flett($0) }
             if flettet != moter { moter = flettet; lagre() }
-            Varsler.shared.planlegg(kommende)   // forslag: varsel 15 min før møtet starter
+            Varsler.shared.planlegg(kommende)   // varsel 15 min før møtet starter (Tor: ja 20.12.2026)
+            NesteMoter.skriv(kommende)          // widgeten og Snarveier (Snarveier.swift)
+            MoteSpotlight.indekser(synlige)     // møtene i Spotlight
             feil = nil
             utenNett = nil
             if !stille { Task { await forbered() } }

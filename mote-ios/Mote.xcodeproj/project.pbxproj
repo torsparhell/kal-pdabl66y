@@ -6,13 +6,54 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		DE0000000000000000000012 /* MoteWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = DE0000000000000000000001 /* MoteWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		DE0000000000000000000013 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = DD0000000000000000000009 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = DE0000000000000000000005;
+			remoteInfo = MoteWidgets;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		DE0000000000000000000014 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				DE0000000000000000000012 /* MoteWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		DE0000000000000000000015 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = DE0000000000000000000005 /* MoteWidgets */;
+			targetProxy = DE0000000000000000000013 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
 /* Begin PBXFileReference section */
+		DE0000000000000000000001 /* MoteWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MoteWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		DE0000000000000000000002 /* MoteWidgets-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "MoteWidgets-Info.plist"; sourceTree = "<group>"; };
+		DE0000000000000000000003 /* MoteWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = MoteWidgets.entitlements; sourceTree = "<group>"; };
+		DE0000000000000000000016 /* Mote.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Mote.entitlements; sourceTree = "<group>"; };
 		DD0000000000000000000001 /* Mote.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Mote.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		DD0000000000000000000012 /* Mote-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Mote-Info.plist"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		DD0000000000000000000002 /* Mote */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Mote; sourceTree = "<group>"; };
+		DE0000000000000000000004 /* MoteWidgets */ = {isa = PBXFileSystemSynchronizedRootGroup; path = MoteWidgets; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -24,6 +65,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		DE0000000000000000000007 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -32,6 +80,10 @@
 			children = (
 				DD0000000000000000000002 /* Mote */,
 				DD0000000000000000000012 /* Mote-Info.plist */,
+				DE0000000000000000000016 /* Mote.entitlements */,
+				DE0000000000000000000004 /* MoteWidgets */,
+				DE0000000000000000000002 /* MoteWidgets-Info.plist */,
+				DE0000000000000000000003 /* MoteWidgets.entitlements */,
 				DD0000000000000000000005 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -40,6 +92,7 @@
 			isa = PBXGroup;
 			children = (
 				DD0000000000000000000001 /* Mote.app */,
+				DE0000000000000000000001 /* MoteWidgets.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -54,10 +107,12 @@
 				DD0000000000000000000007 /* Sources */,
 				DD0000000000000000000003 /* Frameworks */,
 				DD0000000000000000000008 /* Resources */,
+				DE0000000000000000000014 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				DE0000000000000000000015 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				DD0000000000000000000002 /* Mote */,
@@ -70,6 +125,28 @@
 			productReference = DD0000000000000000000001 /* Mote.app */;
 			productType = "com.apple.product-type.application";
 		};
+		DE0000000000000000000005 /* MoteWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DE0000000000000000000009 /* Build configuration list for PBXNativeTarget "MoteWidgets" */;
+			buildPhases = (
+				DE0000000000000000000006 /* Sources */,
+				DE0000000000000000000007 /* Frameworks */,
+				DE0000000000000000000008 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				DE0000000000000000000004 /* MoteWidgets */,
+			);
+			name = MoteWidgets;
+			packageProductDependencies = (
+			);
+			productName = MoteWidgets;
+			productReference = DE0000000000000000000001 /* MoteWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -81,6 +158,9 @@
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					DD0000000000000000000006 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+					DE0000000000000000000005 = {
 						CreatedOnToolsVersion = 16.0;
 					};
 				};
@@ -101,6 +181,7 @@
 			projectRoot = "";
 			targets = (
 				DD0000000000000000000006 /* Mote */,
+				DE0000000000000000000005 /* MoteWidgets */,
 			);
 		};
 /* End PBXProject section */
@@ -113,10 +194,24 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		DE0000000000000000000008 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		DD0000000000000000000007 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DE0000000000000000000006 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -170,6 +265,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Mote.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 58JTXHRBED;
@@ -186,7 +282,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.8.46;
+				MARKETING_VERSION = 0.8.47;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.mote;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -202,6 +298,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Mote.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 58JTXHRBED;
@@ -218,7 +315,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.8.46;
+				MARKETING_VERSION = 0.8.47;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.mote;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -226,6 +323,62 @@
 				TARGETED_DEVICE_FAMILY = 1;
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+			};
+			name = Release;
+		};
+		DE0000000000000000000010 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = MoteWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 58JTXHRBED;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "MoteWidgets-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Møter";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.8.47;
+				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.mote.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		DE0000000000000000000011 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = MoteWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 58JTXHRBED;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "MoteWidgets-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Møter";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.8.47;
+				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.mote.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Release;
 		};
@@ -246,6 +399,15 @@
 			buildConfigurations = (
 				DD0000000000000000000013 /* Debug */,
 				DD0000000000000000000014 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		DE0000000000000000000009 /* Build configuration list for PBXNativeTarget "MoteWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DE0000000000000000000010 /* Debug */,
+				DE0000000000000000000011 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

@@ -1,3 +1,4 @@
+import CoreSpotlight
 import Felles
 import SwiftUI
 
@@ -17,7 +18,7 @@ struct MoteApp: App {
                     Hovedvisning()
                         .task { await store.lastMoter() }
                         .task { Live.shared.start(store) }   // endringer skyves hit fra Supabase (Tor 9.12.2026)
-                        .task { Varsler.shared.start(store) }  // forslag: varsel om møtestart og nye sakspapirer
+                        .task { Varsler.shared.start(store) }  // varsel om møtestart og nye sakspapirer (Tor: ja 20.12.2026)
                 } else {
                     LoginView { innlogget = true }
                 }
@@ -38,6 +39,10 @@ struct MoteApp: App {
             // «Del» → «Møter» fra Mail, Filer osv. Fila kopieres inn og Tor velger møtet.
             .onOpenURL { url in
                 if url.isFileURL { importFil = url } else { Dokumentlenke.shared.apne(url, store: store) }
+            }
+            // Trykk på et møte i Spotlight (Snarveier.swift)
+            .onContinueUserActivity(CSSearchableItemActionType) { a in
+                if let u = MoteSpotlight.lenke(a) { Dokumentlenke.shared.apne(u, store: store) }
             }
             .dokumentlenkeStatus()
             .sheet(item: $importFil) { fil in

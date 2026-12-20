@@ -183,16 +183,18 @@ jobs:
                             "aud": "appstoreconnect-v1"}, nokkel, algorithm="ES256", headers={"kid": os.environ["ASC_KEY_ID"]})
           h = {"Authorization": f"Bearer {tok}", "Content-Type": "application/json"}
           url = "https://api.appstoreconnect.apple.com/v1/bundleIds"
-          r = json.load(urllib.request.urlopen(urllib.request.Request(url + "?filter[identifier]=no.sparhell.mote", headers=h)))
-          if any(d["attributes"]["identifier"] == "no.sparhell.mote" for d in r["data"]):
-              print("Bundle-ID-en finnes allerede")
-          else:
-              body = {"data": {"type": "bundleIds", "attributes": {"identifier": "no.sparhell.mote", "name": "Moter", "platform": "IOS"}}}
+          # Appen og widgeten (fra 20.12.2026)
+          for bid, navn in [("no.sparhell.mote", "Moter"), ("no.sparhell.mote.widgets", "Moter widget")]:
+              r = json.load(urllib.request.urlopen(urllib.request.Request(url + "?filter[identifier]=" + bid, headers=h)))
+              if any(d["attributes"]["identifier"] == bid for d in r["data"]):
+                  print("Bundle-ID-en finnes allerede:", bid)
+                  continue
+              body = {"data": {"type": "bundleIds", "attributes": {"identifier": bid, "name": navn, "platform": "IOS"}}}
               try:
                   urllib.request.urlopen(urllib.request.Request(url, data=json.dumps(body).encode(), headers=h, method="POST"))
-                  print("Registrerte no.sparhell.mote")
+                  print("Registrerte", bid)
               except urllib.error.HTTPError as e:
-                  print("::warning::Kunne ikke registrere:", e.code, e.read().decode()[:500])
+                  print("::warning::Kunne ikke registrere", bid, e.code, e.read().decode()[:500])
           PY
 
       - name: Bygg arkiv (usignert – signeres med Apples skysertifikat ved opplasting)
@@ -226,13 +228,17 @@ jobs:
           test -d "$ARCHIVE" || { echo "::error::Arkivet ble ikke laget. Se loggen over (og archive.log i artefaktene)."; exit 1; }
 
       # Usignert arkiv (2.12.2026): da trengs ikke utviklersertifikat på byggemaskinen (heller ikke på MacBooken).
-      # Ad hoc-signatur før skysigneringen ved opplasting, som i de andre appene. Appen har ingen rettigheter (entitlements).
-      - name: Ad hoc-signer arkivet før skysigneringen
+      # Ad hoc-signatur før skysigneringen ved opplasting, som i de andre appene. Fra 20.12.2026 deler appen og widgeten
+      # data via nøkkelringen (som Hjem), så rettighetene må ligge i arkivet før skysigneringen.
+      - name: Ad hoc-signer arkivet før skysigneringen (med rettighetene for delt nøkkelring)
         run: |
           APP=$(ls -d "$ARCHIVE"/Products/Applications/*.app | head -1)
-          for x in "$APP"/PlugIns/*.appex; do [ -d "$x" ] && codesign --force --sign - --generate-entitlement-der "$x"; done
-          codesign --force --sign - --generate-entitlement-der "$APP"
+          if [ -d "$APP/PlugIns/MoteWidgets.appex" ]; then
+            codesign --force --sign - --generate-entitlement-der --entitlements mote-ios/MoteWidgets.entitlements "$APP/PlugIns/MoteWidgets.appex"
+          fi
+          codesign --force --sign - --generate-entitlement-der --entitlements mote-ios/Mote.entitlements "$APP"
           codesign -dv "$APP" 2>&1 | grep -E "Identifier|Signature"
+          codesign -d --entitlements - "$APP" 2>&1 | grep -A3 keychain-access-groups
 
       - name: Last opp til TestFlight
         env:
