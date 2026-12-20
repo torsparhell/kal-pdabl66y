@@ -1006,3 +1006,6 @@ Hvit liste uten grå kant (plain), trykk på oppgave = «Si noe»-feltet sprette
 
 ## 20.12.2026 – Almanakk: langt trykk på rader og reisetid (Tor sa ja, flettet inn fra forslag/almanakk-langtrykk-reisetid). Angre: revert flettingen.
 Hendelsemeny.swift og Reisetid.swift i felles/KalenderSkjermer.
+
+## 20.12.2026 – Almanakk: uke- og listevisning (Tor: «lag men gjem det bak en innstilling»)
+Flettet inn fra forslag/almanakk-ukeliste. Liste-knappen i søylen vises bare når bryteren «Liste-knapp i søylen» (Innstillinger → Månedsvisning) er på; av som standard. ListeVisning.swift. Angre: revert flettingen.

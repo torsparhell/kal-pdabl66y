@@ -8,7 +8,7 @@
 Skrevet 18.12.2026 ut fra seksjonene under (ikke fra koden). Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her. Navnet i parentes er seksjonen med detaljene; les den før du endrer akkurat den delen.
 Dekker til og med: «Samme dag», møterom og andres jobbkalendere
 - **Utgaver:** iPhone, Mac (`almanakk-mac/`) og Apple Watch. Kalendermodulen er delt med Brev (`felles/Kalender/`) – endringer der gjelder også Brevs kalender. Blå, årstallet i rødt. (Vedtatt, Mac)
-- **Søylen (iPhone):** søk øverst. Nederst: «I dag» (symbolet `calendar`, ikke tekst), Kalendere, hurtigknappene for kalendersett, Bursdager (gave) og «+». Kalendere og «+» står alltid; blir det trangt, flyttes hurtigknappene og Bursdager til «…» først. Innstillinger ligger i Kalendere-arket, ikke som egen knapp. (Vedtatt, Designvalg fra feiljakten, Bursdager-knappen)
+- **Søylen (iPhone):** søk øverst. Nederst: «I dag» (symbolet `calendar`, ikke tekst), Kalendere, hurtigknappene for kalendersett, Bursdager (gave) og «+». Kalendere og «+» står alltid; blir det trangt, flyttes hurtigknappene og Bursdager til «…» først. Innstillinger ligger i Kalendere-arket, ikke som egen knapp. Liste/Måned-knappen øverst bare når bryteren i Innstillinger er på. (Vedtatt, Designvalg fra feiljakten, Bursdager-knappen, Ukeliste bak bryter)
 - **Hurtigknapper for sett:** ikon Tor velger, omriss når settet ikke vises og fylt når det vises; trykk igjen går tilbake til alle. Aldri dobbelttrykk eller langt trykk på Kalendere-knappen – Tor valgte det bort. (Vedtatt)
 - **Måneden:** ukenummer som tall, ukedager som én bokstav (M T O T F L S), aldri «CW». Månedsnavnet ca. 22 pt. Heldags, flerdags og hendelser over midnatt er ett bånd med navnet én gang; resten er prikk + tekst. Nattevakter i «Tor jobbkalender» er et bånd én dag bredt, midtstilt over datoskiftet. (Vedtatt)
 - **Trykk på en dag (ytre skjerm):** hele dagsruta åpner dagen, også hendelseslinjene; har dagen bare én hendelse, åpnes hendelseskortet direkte. Bånd åpner hendelsen. Trykkmarkering og valg-haptikk. Indre skjerm: måneden til venstre og dagen til høyre, delt ved bretten. (Vedtatt, «Samme dag»)
@@ -104,3 +104,13 @@ Dekker til og med: «Samme dag», møterom og andres jobbkalendere
 Gjelder også Brevs kalender (felles/KalenderSkjermer).
 - Langt trykk på en rad i dagslista (arket og panelet på den indre skjermen) og i søket: Åpne, Rediger, Dupliser, Del, så skillelinje og Slett. Slett spør som i kortet. Andres jobbkalendere: bare Åpne. Måneden har sin meny fra før (Åpne, Del, Flytt til i morgen).
 - Hendelseskortet: rett under stedet en rad med bil-symbol: «Reisetid ca. 25 min» og under i grått «Dra kl. 13:35», og knappen «Varsle» (bjelle) til høyre. Trykk legger et varsel på telefonen 5 minutter før du må dra (fylt bjelle, «Varsles»); trykk igjen fjerner det. Bare kommende hendelser de neste to døgnene med et ekte sted, ikke videomøter og heldagshendelser. Reisetid med bil fra der telefonen er.
+## FORSLAG: Uke- og listevisning (grenen forslag/almanakk-ukeliste, 20.12.2026 – ikke vedtatt)
+Laget som kode uten skisse fordi Tor ba om det 20.12.2026; Tor velger om det slås sammen.
+- Ny knapp øverst i søylen under Søk: «Liste» (list.bullet.below.rectangle) / «Måned» (calendar). Valget huskes.
+- Listevisning (bare ytre skjerm; indre skjerm beholder måned + dag): ukestripe øverst (måned og ukenummer, sju dager med én bokstav, prikker i kalenderfarge, valgt dag i blå sirkel). Sveip sidelengs bytter uke, trykk på en dag ruller lista dit.
+- Under: alle dagene som én liste med dagsoverskrift som blir stående øverst, vær fra Yr, og samme rader som dagslista. Tom dag viser «Ingen hendelser»; trykk lager ny hendelse den dagen. «I dag» i søylen ruller til i dag.
+
+## Ukeliste bak bryter (Tor 20.12.2026)
+- Listevisning med ukestripe på den ytre skjermen finnes, men er skjult: knappen Liste/Måned øverst i søylen vises bare når «Liste-knapp i søylen» er slått på i Innstillinger → Månedsvisning (av som standard). Slås bryteren av, går appen tilbake til måneden. Indre skjerm: alltid måned + dag.
+- Langt trykk på rader og reisetid i hendelseskortet er vedtatt (se seksjonen over).
+

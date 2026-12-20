@@ -5,6 +5,9 @@ struct SettingsView: View {
     @EnvironmentObject var calendar: CalendarStore
     @EnvironmentObject var settings: SettingsStore
     @Environment(\.dismiss) private var dismiss
+    /// Ukelista er skjult bak denne bryteren (Tor 20.12.2026)
+    @AppStorage("almanakkListeKnapp") private var listeKnapp = false
+    @AppStorage("almanakkVisning") private var visning = AlmanakkVisning.maned.rawValue
     @State private var error: String?
     @State private var working = false
     /// Kontoen som er bedt fjernet – spør først (Tor 12.12.2026)
@@ -75,10 +78,14 @@ struct SettingsView: View {
                         LabeledContent("Uker på skjermen", value: "\(settings.visibleWeeks)")
                     }
                     Toggle("Skjul bursdager", isOn: $settings.hideBirthdays)
+                    Toggle("Liste-knapp i søylen", isOn: $listeKnapp)
+                        .onChange(of: listeKnapp) { _, paa in
+                            if !paa { visning = AlmanakkVisning.maned.rawValue }
+                        }
                 } header: {
                     Text("Månedsvisning")
                 } footer: {
-                    Text("Færre uker gir høyere dagsruter med plass til flere hendelser. Bursdager er hendelser med «bursdag» i navnet eller beskrivelsen.")
+                    Text("Færre uker gir høyere dagsruter med plass til flere hendelser. Bursdager er hendelser med «bursdag» i navnet eller beskrivelsen. Liste-knappen bytter mellom måned og en liste med ukestripe.")
                 }
 
                 // Tor 7.12.2026: velg hvordan klokkeslettene står i ukevisningen på klokka
