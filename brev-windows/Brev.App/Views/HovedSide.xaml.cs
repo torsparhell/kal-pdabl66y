@@ -32,6 +32,12 @@ namespace Brev.Win.Views
 
         private readonly EpostListe _liste = new EpostListe();
         private readonly Dictionary<string, DateTime?> _skjult = new Dictionary<string, DateTime?>();
+
+        /// <summary>
+        /// Lest/festet endret her, med tidspunktet. En henting som startet før endringen, har serverens gamle svar –
+        /// da vinner det som ble endret her (som iPhone/Mac 0.182, feiljakt 2026-12-12-gk-brev-26).
+        /// </summary>
+        private readonly Dictionary<string, (bool? Lest, bool? Festet, DateTime Tid)> _endretHer = new();
         private readonly Dictionary<Guid, NavigationViewItem> _kontoInnbokser = new Dictionary<Guid, NavigationViewItem>();
         private readonly DispatcherQueueTimer _hentKlokke;
         private readonly DispatcherQueueTimer _lesKlokke;
@@ -880,6 +886,26 @@ namespace Brev.Win.Views
                     Logg.Info("Henting av innboks feilet: " + feil.Kind);
                 }
 
+                // Lest/festet endret mens hentingen pågikk: det som ble gjort her, vinner over serverens gamle svar
+                foreach (string id in _endretHer.Where(p => p.Value.Tid < startet).Select(p => p.Key).ToList())
+                {
+                    _endretHer.Remove(id);
+                }
+                if (_endretHer.Count > 0)
+                {
+                    for (int i = 0; i < _innboks.Count; i++)
+                    {
+                        if (_endretHer.TryGetValue(_innboks[i].Id, out var her))
+                        {
+                            _innboks[i] = _innboks[i] with
+                            {
+                                IsRead = her.Lest ?? _innboks[i].IsRead,
+                                IsFlagged = her.Festet ?? _innboks[i].IsFlagged,
+                            };
+                        }
+                    }
+                }
+
                 // Det som ble flyttet før denne hentingen startet, er borte fra serveren nå
                 foreach (string id in _skjult.Where(p => p.Value is DateTime t && t < startet).Select(p => p.Key).ToList())
                 {
@@ -1557,6 +1583,7 @@ namespace Brev.Win.Views
                 return;
             }
             MessageSummary foer = rad.Epost;
+            HuskEndret(rad.Id, lest: lest);
             rad.SettLest(lest);
             ErstattIKilde(rad.Epost);
             OppdaterTellere();
@@ -1571,6 +1598,7 @@ namespace Brev.Win.Views
             }
             catch (Exception feil)
             {
+                HuskEndret(rad.Id, lest: !lest);
                 rad.SettLest(!lest);
                 ErstattIKilde(rad.Epost);
                 OppdaterTellere();
@@ -1580,6 +1608,12 @@ namespace Brev.Win.Views
                 }
                 VisHandlingsfeil("Merke som " + (lest ? "lest" : "ulest"), feil);
             }
+        }
+
+        private void HuskEndret(string id, bool? lest = null, bool? festet = null)
+        {
+            _endretHer.TryGetValue(id, out var for_);
+            _endretHer[id] = (lest ?? for_.Lest, festet ?? for_.Festet, DateTime.UtcNow);
         }
 
         private async Task SettFestetAsync(EpostRad rad, bool festet)
@@ -1594,6 +1628,7 @@ namespace Brev.Win.Views
                 return;
             }
             MessageSummary foer = rad.Epost;
+            HuskEndret(rad.Id, festet: festet);
             rad.SettFestet(festet);
             ErstattIKilde(rad.Epost);
             if (ReferenceEquals(rad, _apen))
@@ -1607,6 +1642,7 @@ namespace Brev.Win.Views
             }
             catch (Exception feil)
             {
+                HuskEndret(rad.Id, festet: !festet);
                 rad.SettFestet(!festet);
                 ErstattIKilde(rad.Epost);
                 if (ReferenceEquals(rad, _apen))
