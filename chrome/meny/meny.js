@@ -37,27 +37,6 @@
   const sted = vanlig ? TV.nettsted(url.hostname) : null;
   document.getElementById('sted').textContent = sted || 'Tors verktøy';
 
-  // En nettside har prøvd å åpne en ny fane (moduler/faner.js): spørsmålet øverst i menyen.
-  const { 'tv.faner.venter': venter } = await chrome.storage.session.get('tv.faner.venter');
-  if (venter && fane && venter.fane === fane.id && Date.now() - venter.tid < 120000) {
-    const k = el('div', 'faneboks');
-    k.appendChild(el('div', 'tittel', 'Siden vil åpne en ny fane'));
-    k.appendChild(el('div', 'adr', venter.url));
-    const b = el('div', 'knapper');
-    const ferdig = async () => { await chrome.storage.session.remove('tv.faner.venter'); window.close(); };
-    const ny = el('button', 'hoved', 'Åpne i ny fane');
-    ny.addEventListener('click', async () => {
-      await chrome.tabs.create({ url: venter.url, index: fane.index + 1, openerTabId: fane.id });
-      ferdig();
-    });
-    const her = el('button', '', 'Åpne her');
-    her.addEventListener('click', async () => { await chrome.tabs.update(fane.id, { url: venter.url }); ferdig(); });
-    const nei = el('button', '', 'Ikke åpne');
-    nei.addEventListener('click', ferdig);
-    b.append(ny, her, nei);
-    k.appendChild(b);
-    document.querySelector('.topp').after(k);
-  } else if (venter) chrome.storage.session.remove('tv.faner.venter');
 
   if (!vanlig) {
     const r = el('div', 'rad');

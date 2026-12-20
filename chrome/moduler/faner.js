@@ -1,7 +1,7 @@
 // «Spør før nye faner» (Tor 18.12.2026: «en hard blokkering mot at nettsider og linker kan åpne nye faner, da må
 // jeg først bekrefte det via en popup fra verktøy», og popupen skal springe ut fra T-ikonet).
-// Lenker med target=_blank og window.open (moduler/faner-side.js) stoppes. Bakgrunnen åpner menyen på T-ikonet
-// med valgene Åpne i ny fane / Åpne her / Ikke åpne. Godtar ikke Chrome det, vises samme boks øverst i siden.
+// Lenker med target=_blank og window.open (moduler/faner-side.js) stoppes, og en liten linje øverst i siden spør:
+// «Ny fane: nettsted  Åpne · Åpne her · ✕» (Tor 20.12.2026: ikke stor popup/T-menyen lenger).
 // Det Tor selv gjør med vilje – Ctrl-, Cmd- eller Shift-klikk og midtklikk – går rett gjennom.
 // Av/på: tv.faner.spor (Innstillinger > Mas). Unntak per nettsted: tv.faner.sider ({ 'side.no': 'tillat' }).
 (() => {
@@ -27,7 +27,6 @@
   async function spør(url) {
     if (Date.now() - sist < 1500) return; // reklame som prøver mange ganger på rad: ett spørsmål holder
     sist = Date.now();
-    // Svaret kommer ikke tilbake når menyen åpner seg; bakgrunnen ber om boksen selv hvis Chrome sier nei.
     chrome.runtime.sendMessage({ tv: 'nyFane', url }).catch(() => {});
   }
 
@@ -47,25 +46,33 @@
     if (spor) spør(e.data.__tvFaner);
   });
 
-  // Reserve når Chrome ikke lar menyen åpne seg: samme valg i en boks øverst i siden (bare i toppvinduet).
-  let vert = null;
+  // Én liten linje øverst i siden (Tor 20.12.2026: menyen/boksen var «alt alt alt for stor popup. La det være en liten linje»).
+  // Viser nettstedet fanen vil til, ikke hele adressen. Forsvinner selv etter 20 s eller med Esc (= ikke åpne).
+  let vert = null, tidsur = 0;
   function boks(url) {
     if (window.top !== window) { try { window.top.postMessage({ __tvFaner: url }, '*'); } catch (e) { /* */ } return; }
-    vert?.remove();
+    vert?.remove(); clearTimeout(tidsur);
     vert = document.createElement('div');
     const s = vert.attachShadow({ mode: 'closed' });
     s.innerHTML = `<style>:host{all:initial}
-      .k{position:fixed;left:50%;transform:translateX(-50%);top:14px;z-index:2147483647;width:min(560px,calc(100vw - 28px));box-sizing:border-box;
-        font:14px/1.35 -apple-system,system-ui,"Segoe UI",sans-serif;background:#fff;color:#000;border-radius:14px;padding:12px;
-        box-shadow:0 8px 30px rgba(0,0,0,.25);display:flex;flex-direction:column;gap:4px}
-      .t{font-weight:600}.u{color:rgba(60,60,67,.6);font-size:12px;overflow-wrap:anywhere}.b{display:flex;gap:8px;margin-top:6px}
-      button{flex:1;font:600 14px -apple-system,system-ui,"Segoe UI",sans-serif;min-height:36px;border-radius:10px;border:none;
-        background:rgba(120,120,128,.16);color:inherit;cursor:pointer}.h{background:#007aff;color:#fff}
-      @media (prefers-color-scheme:dark){.k{background:#1c1c1e;color:#fff}.u{color:rgba(235,235,245,.6)}}</style>
-      <div class="k" role="dialog"><div class="t">Siden vil åpne en ny fane</div><div class="u"></div>
-      <div class="b"><button class="h" id="ny">Åpne i ny fane</button><button id="her">Åpne her</button><button id="nei">Ikke åpne</button></div></div>`;
-    s.querySelector('.u').textContent = url;
-    const lukk = () => { vert?.remove(); vert = null; };
+      .k{position:fixed;left:50%;transform:translateX(-50%);top:8px;z-index:2147483647;max-width:calc(100vw - 16px);box-sizing:border-box;
+        display:flex;align-items:center;gap:2px;height:28px;padding:0 4px 0 12px;border-radius:14px;
+        font:12px/1 -apple-system,system-ui,"Segoe UI",sans-serif;background:rgba(255,255,255,.96);color:#000;
+        box-shadow:0 2px 10px rgba(0,0,0,.18);white-space:nowrap}
+      .u{color:rgba(60,60,67,.6);margin-right:6px}
+      button{font:600 12px -apple-system,system-ui,"Segoe UI",sans-serif;height:22px;padding:0 9px;border-radius:11px;border:none;
+        background:none;color:#007aff;cursor:pointer}button:hover{background:rgba(120,120,128,.16)}
+      #nei{color:rgba(60,60,67,.6);padding:0 7px}
+      @media (prefers-color-scheme:dark){.k{background:rgba(44,44,46,.96);color:#fff}.u,#nei{color:rgba(235,235,245,.6)}button{color:#0a84ff}}</style>
+      <div class="k" role="status">Ny fane<span class="u"></span><button id="ny">Åpne</button><button id="her">Åpne her</button><button id="nei" title="Ikke åpne">✕</button></div>`;
+    let navn = url;
+    try { navn = new URL(url).hostname.replace(/^www\./, ''); } catch (e) { /* vis adressen */ }
+    s.querySelector('.u').textContent = ': ' + navn;
+    s.querySelector('.k').title = url;
+    const lukk = () => { clearTimeout(tidsur); removeEventListener('keydown', esc, true); vert?.remove(); vert = null; };
+    const esc = (e) => { if (e.key === 'Escape') lukk(); };
+    addEventListener('keydown', esc, true);
+    tidsur = setTimeout(lukk, 20000);
     s.getElementById('ny').addEventListener('click', () => { chrome.runtime.sendMessage({ tv: 'faneValg', valg: 'ny', url }).catch(() => {}); lukk(); });
     s.getElementById('her').addEventListener('click', () => { lukk(); location.href = url; });
     s.getElementById('nei').addEventListener('click', lukk);
