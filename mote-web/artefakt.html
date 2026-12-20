@@ -93,6 +93,8 @@ button:disabled{opacity:.4;cursor:default}
 .tom{color:var(--mut);padding:11px 16px;background:var(--kort);border-radius:10px}
 .dok{display:grid;gap:2px;padding:11px 16px;background:var(--kort);border-top:.5px solid var(--line)}
 .dok:first-child{border-top:0}
+.dok.slettbar{position:relative;padding-right:52px}
+.dok .dokSlett{position:absolute;right:8px;top:6px;width:40px;height:40px;color:var(--mut);font-size:17px}
 #doker{border-radius:10px;overflow:hidden}
 .dok small{color:var(--mut);font-size:15px}
 /* Forslagene og «Nytt siden sist» (Tor 10.12.2026, skisse A+B): farge for innstillingen, rader som åpnes på stedet */
@@ -638,6 +640,17 @@ function visFeil(tjeneste,e,prov,sted){
   const lit=v=>"'"+String(v).slice(0,1500).replace(/'/g,"''")+"'";
   if(mcp)sql(`insert into app_feil(app,plattform,versjon,sted,melding,detaljer,tid) values('mote','artefakt','web',${lit(sted||'artefakt')},${lit(tekst)},jsonb_build_object('feil',${lit(String(e&&e.stack||e))}),now())`).catch(()=>{});
 }
+// ---- Slett dokument (som appene): ut av lista med en gang, «Angre» i 6 s, så slettes raden i databasen.
+// Går slettingen ikke gjennom, kommer dokumentet tilbake og feilen står i feilbanneret.
+function slettDok(id){if(!curMote)return;
+  const mid=curMote.id,for_=(dokCache[mid]||[]).slice(),d=for_.find(x=>x.id===id);if(!d)return;
+  dokCache[mid]=for_.filter(x=>x.id!==id);visSaker();let angret=false;
+  const tilbake=()=>{dokCache[mid]=for_;if(curMote&&curMote.id===mid)visSaker()};
+  visAngre('Dokumentet er slettet',()=>{angret=true;tilbake()});
+  setTimeout(async()=>{if(angret)return;
+    try{await sql(`delete from mote_dokumenter where id='${id.replace(/'/g,"''")}'`)}
+    catch(err){tilbake();visFeil('Fikk ikke slettet «'+(d.navn||'dokumentet')+'» i databasen',err,()=>slettDok(id),'slettDokument')}},6000)}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-dokslett]');if(!b)return;e.preventDefault();e.stopPropagation();slettDok(b.dataset.dokslett)},true);
 // ---- Angre-boble nederst, som i appen: kort tekst + «Angre» i ca. 6 sekunder ----
 let angreTimer=null;
 function skjulAngre(){clearTimeout(angreTimer);const el=document.getElementById('angre');if(el)el.remove()}
@@ -1320,7 +1333,7 @@ function visSaker(){
       return `<div class="boks"><span class="lbl" style="color:var(--rec)">${PK}Opptak og referat · ${esc(sekTil(o.dur||sisteSek(o.text)))}</span>${krHtml||(del?`<p>${esc(del)}</p>`:'<p class="st">Ikke laget referat ennå.</p>')}<div class="row">${o.summary?`<button class="lenke" data-ref="${esc(o.id)}">Hele referatet</button>`:''}<button class="lenke" data-vis="${esc(o.id)}">${kr?'Hele transkripsjonen':'Opptaket og teksten'}</button></div></div>`}).join('');
     const tekst=k.tekst&&k.tekst.trim()?`<details><summary class="lbl" style="cursor:pointer;min-height:36px;display:flex;align-items:center">Saksframstilling</summary>${medTabeller(k.tekst)}</details>`:'';
     // Dokumentene og «Legg til» står sammen, rett under notatene (som i appen)
-    const dokHtml=`<div class="forst"><span class="lbl">Dokumenter til saken</span>${vd.map(dokRad).join('')}<div class="row"><label class="knapp" for="fil-${esc(k.id)}" aria-label="Legg til vedlegg eller egen info">Legg til</label><input type="file" id="fil-${esc(k.id)}" class="hide" data-fil="${esc(k.id)}"><span class="st" data-filst="${esc(k.id)}"></span></div></div>`;
+    const dokHtml=`<div class="forst"><span class="lbl">Dokumenter til saken</span>${vd.map(d=>dokRad(d,true)).join('')}<div class="row"><label class="knapp" for="fil-${esc(k.id)}" aria-label="Legg til vedlegg eller egen info">Legg til</label><input type="file" id="fil-${esc(k.id)}" class="hide" data-fil="${esc(k.id)}"><span class="st" data-filst="${esc(k.id)}"></span></div></div>`;
     // Sakens gang: saken er utsatt eller sendt videre mellom møter (Tor 3.12.2026)
     const gg=((gangCache[curMote.id]||{})[k.id])||[];
     const gangHtml=gg.length>1?`<div><span class="lbl">Sakens gang</span><div class="gang">${gg.map(g=>{const denne=g.sak_id===k.id;
@@ -1380,7 +1393,7 @@ function visSaker(){
   $('saker').innerHTML=h;
   const skjul=erMeny()&&!!menyValgt;for(const id of ['mInfo','mSum','mBunn'])$(id).classList.toggle('hide',skjul);
   const fri=dok.filter(d=>!d.sak_id);
-  $('doker').innerHTML=fri.length?fri.map(dokRad).join(''):'<p class="tom">Ingen dokumenter. Originalene legges inn fra appen.</p>';
+  $('doker').innerHTML=fri.length?fri.map(d=>dokRad(d,true)).join(''):'<p class="tom">Ingen dokumenter. Originalene legges inn fra appen.</p>';
 }
 // Skriv sakslista selv (Tor 10.12.2026, edge mote-saksliste – samme som appene)
 const UTKAST='mote-sakslisteutkast-';
@@ -1460,9 +1473,10 @@ function dokLenke(d,tekst){
   const url=/^https?:\/\//.test(d.kilde||'')?d.kilde:'';
   return url?`<a href="${esc(url)}" target="_blank" rel="noopener">${esc(tekst)}</a>`:`<span class="st">${esc(tekst)} (originalen kan åpnes i appen)</span>`;
 }
-function dokRad(d){
+/* slett===true: synlig søppelbøtte (designgjennomgang 20.12.2026 pkt. 4, som appene) – sletter med en gang med «Angre» */
+function dokRad(d,slett){
   const url=/^https?:\/\//.test(d.kilde||'')?d.kilde:'';
-  return `<div class="dok"><b>${url?`<a href="${esc(url)}" target="_blank" rel="noopener">${esc(d.navn||'Dokument')}</a>`:esc(d.navn||'Dokument')}</b>${d.sammendrag?`<small>${esc(d.sammendrag)}</small>`:''}${d.status&&d.status!=='ferdig'&&d.status!=='lest'?`<small>Status: ${esc(d.status)}</small>`:''}</div>`;
+  return `<div class="dok${slett===true?' slettbar':''}">${slett===true?`<button class="dokSlett" data-dokslett="${esc(d.id)}" aria-label="Slett dokumentet" title="Slett dokumentet">🗑</button>`:''}<b>${url?`<a href="${esc(url)}" target="_blank" rel="noopener">${esc(d.navn||'Dokument')}</a>`:esc(d.navn||'Dokument')}</b>${d.sammendrag?`<small>${esc(d.sammendrag)}</small>`:''}${d.status&&d.status!=='ferdig'&&d.status!=='lest'?`<small>Status: ${esc(d.status)}</small>`:''}</div>`;
 }
 $('saker').addEventListener('toggle',e=>{const d=e.target;if(d.dataset&&d.dataset.key){d.open?apne.add(d.dataset.key):apne.delete(d.dataset.key)}},true);
 $('saker').addEventListener('change',e=>{const f=e.target.closest('[data-fil]');if(f){lastOpp(f.files[0],f.dataset.fil,document.querySelector(`[data-filst="${CSS.escape(f.dataset.fil)}"]`));f.value=''}});
