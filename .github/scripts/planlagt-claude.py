@@ -7,7 +7,7 @@
 Kjøres av workflowen planlagt-claude.yml. Claude Agent SDK snakker med Anthropic gjennom Edge-funksjonen claude-proxy,
 så API-nøkkelen blir i Supabase og kostnaden går på kreditten, ikke abonnementet. Verktøy: execute_sql med samme navn som
 koblingen «Supabase uten masing» (så instruksene stemmer), men kjørt som databasebrukeren «kjoring» via Edge-funksjonen
-kjoring-sql: ingen hemmeligheter, ikke Elisabeths data, ikke config, ingen sletting, ingen nettkall ut av databasen. Nettilgang (WebFetch/WebSearch) har bare timesjekken (politikk),
+kjoring-sql: ingen hemmeligheter, ikke Elisabeths data, ikke config, ingen sletting, ingen nettkall ut av databasen. Ingen kjøring kan hente nettsider (WebFetch); nettsøk har timesjekken og kalenderdelen,
 og skall og kode bare «feilmeldinger», som ikke leser e-post: kjøringene som leser e-post fra fremmede skal ikke ha noen vei ut.
 «nettside» når WordPress bare gjennom køen wp_ko (jobben nettside-ko.yml i torsparhell/lokmann, Edge-funksjonen wp-ko).
 
