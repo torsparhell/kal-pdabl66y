@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Faste kjøringer på API-kreditten (Tor 20.12.2026, ctx plan-kreditt-kjoringer).
 
-  python3 .github/scripts/planlagt-claude.py <jobb>
+  python3 .github/scripts/planlagt-claude.py <jobb> [alt|forbered|kjor|lagre]
   # time | innboks | kalender | brief | ettermiddag | avkryss | ukesjekk | nettside | ki-sjekk | feilmeldinger
 
 Kjøres av workflowen planlagt-claude.yml. Claude Agent SDK snakker med Anthropic gjennom Edge-funksjonen claude-proxy,
@@ -20,7 +20,11 @@ Trenger SUPABASE_ACCESS_TOKEN (GitHub-hemmelighet). Henter claude_proxy_nokkel f
 import asyncio, json, os, subprocess, sys, tempfile, time, urllib.error, urllib.request
 
 REF = "oqdjxiokzjepznvhbvkn"
-TOKEN = os.environ.pop("SUPABASE_ACCESS_TOKEN")  # ut av miljøet, så Claude-prosessen ikke arver den
+# Ut av miljøet, så Claude-prosessen ikke arver den. «feilmeldinger» har Bash: der står nøkkelen likevel i /proc/<pid>/environ
+# til denne prosessen og skallet over, så den jobben kjøres i tre steg (forbered/kjor/lagre) og Claude-steget får aldri nøkkelen.
+TOKEN = os.environ.pop("SUPABASE_ACCESS_TOKEN", None)
+TILSTAND = os.path.join(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir(), "planlagt-tilstand.json")
+RESULTAT = os.path.join(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir(), "planlagt-resultat.json")
 PROXY = f"https://{REF}.supabase.co/functions/v1/claude-proxy"
 
 MODELL = {"time": "claude-sonnet-5-5", "innboks": "claude-sonnet-5-5", "kalender": "claude-sonnet-5-5",
@@ -40,6 +44,8 @@ REPO_DIR = os.environ.get("GITHUB_WORKSPACE") or os.getcwd()
 
 def sql(sporring):
     """Kjør SQL med Management API (bare for nøkkelen og kostloggen – Claude bruker MCP)."""
+    if not TOKEN:
+        raise RuntimeError("SUPABASE_ACCESS_TOKEN mangler i dette steget")
     req = urllib.request.Request(
         f"https://api.supabase.com/v1/projects/{REF}/database/query",
         data=json.dumps({"query": sporring}).encode(),
@@ -396,10 +402,37 @@ async def en_runde(jobb, prompt, opts):
     return resultat, feil, siste
 
 
-async def kjor(jobb):
+def forbered(jobb):
+    """Steget med SUPABASE_ACCESS_TOKEN før Claude: forsjekk, nøkkel og rad i kreditt_kjoring."""
+    nokkel = sql("select decrypted_secret s from vault.decrypted_secrets where name = 'claude_proxy_nokkel'")[0]["s"]
+    print(f"::add-mask::{nokkel}")
+    if jobb == "feilmeldinger":
+        grunner = feilmeldinger_trengs()
+        if not grunner:
+            sql(f"insert into public.kreditt_kjoring (jobb, modell, github_kjoring, ferdig, status, kost_usd, sluttekst) values "
+                f"('feilmeldinger', {lit(MODELL[jobb])}, {lit(os.environ.get('GITHUB_RUN_ID'))}, now(), 'tom', 0, 'Ingenting å gjøre')")
+            print("Ingen feilmeldinger, ønsker eller røde byggejobber – Claude ble ikke startet.")
+            return {"tom": True}
+        print("Starter Claude:", "; ".join(grunner))
+    if jobb in ("kalender", "brief", "ettermiddag"):
+        hent_drive()
+    rad = sql(f"insert into public.kreditt_kjoring (jobb, modell, github_kjoring) values ({lit(jobb)}, {lit(MODELL[jobb])}, "
+              f"{lit(os.environ.get('GITHUB_RUN_ID'))}) returning id")[0]["id"]
+    # Databasen: egen bruker «kjoring» gjennom Edge-funksjonen kjoring-sql (fra 20.12.2026). Bryteren kreditt_oppsett.db_bruker
+    # = 'admin' gir den gamle måten (full administrator) hvis noe viktig stopper – bare som nødløsning (da får Claude nøkkelen).
+    admin = sql("select db_bruker from public.kreditt_oppsett where id = 1")[0]["db_bruker"] == "admin"
+    t = {"nokkel": nokkel, "rad": rad, "admin": admin}
+    if admin:
+        print("::warning::Kjører som databaseadministrator (kreditt_oppsett.db_bruker = admin)")
+        t["token"] = TOKEN
+    return t
+
+
+async def claude_del(jobb, t):
+    """Steget uten SUPABASE_ACCESS_TOKEN: Claude (og byggene for «feilmeldinger»). Gir resultatet til lagre()."""
     from claude_agent_sdk import ClaudeAgentOptions
 
-    nokkel = sql("select decrypted_secret s from vault.decrypted_secrets where name = 'claude_proxy_nokkel'")[0]["s"]
+    nokkel = t["nokkel"]
     print(f"::add-mask::{nokkel}")
     os.environ.update({
         "ANTHROPIC_BASE_URL": PROXY,
@@ -408,26 +441,11 @@ async def kjor(jobb):
         "DISABLE_AUTOUPDATER": "1",
         "TZ": "Europe/Oslo",
     })
-    if jobb == "feilmeldinger":
-        grunner = feilmeldinger_trengs()
-        if not grunner:
-            sql(f"insert into public.kreditt_kjoring (jobb, modell, github_kjoring, ferdig, status, kost_usd, sluttekst) values "
-                f"('feilmeldinger', {lit(MODELL[jobb])}, {lit(os.environ.get('GITHUB_RUN_ID'))}, now(), 'tom', 0, 'Ingenting å gjøre')")
-            print("Ingen feilmeldinger, ønsker eller røde byggejobber – Claude ble ikke startet.")
-            return 0
-        print("Starter Claude:", "; ".join(grunner))
-    if jobb in ("kalender", "brief", "ettermiddag"):
-        hent_drive()
-    rad = sql(f"insert into public.kreditt_kjoring (jobb, modell, github_kjoring) values ({lit(jobb)}, {lit(MODELL[jobb])}, "
-              f"{lit(os.environ.get('GITHUB_RUN_ID'))}) returning id")[0]["id"]
-    # Databasen: egen bruker «kjoring» gjennom Edge-funksjonen kjoring-sql (fra 20.12.2026). Bryteren kreditt_oppsett.db_bruker
-    # = 'admin' gir den gamle måten (full administrator) hvis noe viktig stopper – bare som nødløsning.
-    if sql("select db_bruker from public.kreditt_oppsett where id = 1")[0]["db_bruker"] == "admin":
-        print("::warning::Kjører som databaseadministrator (kreditt_oppsett.db_bruker = admin)")
+    if t["admin"]:
         mcp = {"Supabase_uten_masing": {
             "type": "http",
             "url": f"https://mcp.supabase.com/mcp?project_ref={REF}&features=database",
-            "headers": {"Authorization": f"Bearer {TOKEN}"},
+            "headers": {"Authorization": f"Bearer {t['token']}"},
         }}
     else:
         mcp = {"Supabase_uten_masing": sql_verktoy(nokkel, jobb)}
@@ -484,20 +502,57 @@ async def kjor(jobb):
         feil = f"{resultat.subtype}: {(resultat.result or '')[:300]}"
     if feil and stderr_hale:
         feil = (feil + " | " + " / ".join(stderr_hale[-5:]))[:900]
+    return {"status": status, "kost": kost, "turer": turer, "feil": feil, "u": u,
+            "sluttekst": ((siste or "") + ("\n\nBygg:\n" + bygg if bygg else ""))[:4000] or None}
+
+
+def lagre(jobb, t, r):
+    """Steget med SUPABASE_ACCESS_TOKEN etter Claude: kostnad og sluttmelding i kreditt_kjoring."""
+    u = r.get("u") or {}
     sql("update public.kreditt_kjoring set ferdig = now(), status = {}, kost_usd = {}, input_tokens = {}, output_tokens = {}, "
         "cache_les = {}, cache_skriv = {}, turer = {}, feil = {}, sluttekst = {} where id = {}".format(
-            lit(status), lit(kost), lit(u.get("input_tokens")), lit(u.get("output_tokens")),
-            lit(u.get("cache_read_input_tokens")), lit(u.get("cache_creation_input_tokens")), lit(turer), lit(feil),
-            lit(((siste or "") + ("\n\nBygg:\n" + bygg if bygg else ""))[:4000] or None), rad))
-    linje = f"Jobb {jobb}: {status}, {kost or 0:.3f} USD, {turer} turer"   # bare tall i den offentlige loggen
+            lit(r["status"]), lit(r.get("kost")), lit(u.get("input_tokens")), lit(u.get("output_tokens")),
+            lit(u.get("cache_read_input_tokens")), lit(u.get("cache_creation_input_tokens")), lit(r.get("turer")),
+            lit(r.get("feil")), lit(r.get("sluttekst")), t["rad"]))
+    linje = f"Jobb {jobb}: {r['status']}, {r.get('kost') or 0:.3f} USD, {r.get('turer') or 0} turer"   # bare tall i den offentlige loggen
     print(linje)
     with open(os.environ.get("GITHUB_STEP_SUMMARY", os.devnull), "a") as f:
-        f.write(linje + ("\n\nFeilet – se kreditt_kjoring.feil i databasen.\n" if feil else "\n"))
-    return 0 if status == "ok" else 1
+        f.write(linje + ("\n\nFeilet – se kreditt_kjoring.feil i databasen.\n" if r.get("feil") else "\n"))
+    return 0 if r["status"] == "ok" else 1
+
+
+def kjor(jobb, fase="alt"):
+    """fase alt: alt i én prosess (jobbene uten Bash). forbered/kjor/lagre: hvert sitt workflow-steg («feilmeldinger»)."""
+    if fase in ("alt", "forbered"):
+        t = forbered(jobb)
+        if fase == "forbered":
+            with open(TILSTAND, "w") as f:
+                json.dump(t, f)
+            return 0
+    else:
+        if not os.path.exists(TILSTAND):
+            print("Forberedelsen ga ingen tilstand – ingenting å gjøre.")
+            return 1
+        t = json.load(open(TILSTAND))
+    if t.get("tom"):
+        return 0
+    if fase in ("alt", "kjor"):
+        r = asyncio.run(claude_del(jobb, t))
+        if fase == "kjor":
+            with open(RESULTAT, "w") as f:
+                json.dump(r, f)
+            return 0 if r["status"] == "ok" else 1
+    else:
+        r = json.load(open(RESULTAT)) if os.path.exists(RESULTAT) else \
+            {"status": "feilet", "feil": "Claude-steget stoppet uten resultat (avbrutt, tidsavbrudd eller krasj)"}
+    return lagre(jobb, t, r)
 
 
 if __name__ == "__main__":
     j = sys.argv[1] if len(sys.argv) > 1 else ""
     if j not in MODELL:
         sys.exit(f"Ukjent jobb «{j}». Gyldige: {', '.join(MODELL)}")
-    sys.exit(asyncio.run(kjor(j)))
+    fase = sys.argv[2] if len(sys.argv) > 2 else "alt"
+    if fase not in ("alt", "forbered", "kjor", "lagre"):
+        sys.exit(f"Ukjent fase «{fase}». Gyldige: alt, forbered, kjor, lagre")
+    sys.exit(kjor(j, fase))
