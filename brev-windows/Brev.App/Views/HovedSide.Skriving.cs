@@ -14,10 +14,15 @@ namespace Brev.Win.Views
     /// </summary>
     public sealed partial class HovedSide
     {
-        /// <summary>Ny e-post (C, Ctrl+N eller den blå knappen) fra kontoen i postkassen som vises, ellers den første.</summary>
+        /// <summary>
+        /// Ny e-post (C, Ctrl+N eller den blå knappen) står alltid fra kasserer-kontoen, uansett hvilken postkasse som
+        /// vises (som iPhone/Mac, Tor 16.12.2026: «standard avsender må alltid være kasserer»). Finnes den ikke: kontoen i
+        /// postkassen som vises, ellers den første. Svar går fortsatt fra kontoen e-posten kom til.
+        /// </summary>
         internal void NyEpost()
         {
-            Account? konto = (_postkasse.KontoId is Guid id ? Epost.Finn(id) : null) ?? Epost.Alle.FirstOrDefault();
+            Account? konto = Epost.Alle.FirstOrDefault(k => k.Email.StartsWith("kasserer@", StringComparison.OrdinalIgnoreCase))
+                ?? (_postkasse.KontoId is Guid id ? Epost.Finn(id) : null) ?? Epost.Alle.FirstOrDefault();
             if (konto == null)
             {
                 InnstillingerVindu.Vis(InnstillingerDel.Kontoer, leggTil: true);
