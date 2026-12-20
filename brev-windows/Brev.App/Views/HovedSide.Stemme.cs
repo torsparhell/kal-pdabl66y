@@ -161,8 +161,32 @@ namespace Brev.Win.Views
             string tittel = string.IsNullOrWhiteSpace(e.Subject) ? "E-post fra " + e.FromDisplay : e.Subject;
             string beskrivelse = "HVA DU GJØR: Se på e-posten fra " + e.FromDisplay + " og gjør det den ber om."
                 + (string.IsNullOrWhiteSpace(e.MessageId) ? "" : "\n• Message-ID: " + e.MessageId);
-            string id = await Kontohenting.Synk.LagGjoremalAsync(tittel, beskrivelse);
+            // E-posten som kilde, som på iPhone/Mac: da finner ✦-knappen i leseren gjøremålet igjen
+            System.Text.Json.Nodes.JsonObject? kilde = string.IsNullOrWhiteSpace(e.MessageId) ? null : new System.Text.Json.Nodes.JsonObject
+            {
+                ["k"] = "e-post",
+                ["t"] = "«" + tittel + "»",
+                ["mid"] = e.MessageId!.Trim().StartsWith('<') ? e.MessageId.Trim() : "<" + e.MessageId.Trim() + ">",
+                ["who"] = e.FromDisplay,
+                ["at"] = e.Date.ToLocalTime().ToString("d.M 'kl.' HH:mm", System.Globalization.CultureInfo.GetCultureInfo("nb-NO")),
+                ["konto"] = Epost.Finn(e.AccountId)?.Email,
+            };
+            string id = await Kontohenting.Synk.LagGjoremalAsync(tittel, beskrivelse, kilde);
             Boble.Vis("Gjøremål laget: " + tittel, () => _ = SlettGjoremalAsync(id), 8);
+            Leseren.OppdaterGjoremal();
+        }
+
+        /// <summary>✦-knappen i leseren: «Lag gjøremål». Feil står i banneret med «Prøv igjen».</summary>
+        private async Task LagGjoremalFraLeserAsync(EpostRad rad)
+        {
+            try
+            {
+                await LagGjoremalAsync(rad);
+            }
+            catch (Exception feil)
+            {
+                Feilbanner.Vis("Lag gjøremål", feil, () => LagGjoremalFraLeserAsync(rad));
+            }
         }
 
         private static async Task SlettGjoremalAsync(string id)

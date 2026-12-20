@@ -1349,6 +1349,9 @@ namespace Brev.Win.Views
                 case LeserHandling.Stemme:
                     _ = StemmeAsync(rad);
                     break;
+                case LeserHandling.LagGjoremal:
+                    _ = LagGjoremalFraLeserAsync(rad);
+                    break;
                 case LeserHandling.EgetVindu:
                     Lesevindu.Aapne(rad, Samtale(rad.Epost));
                     break;

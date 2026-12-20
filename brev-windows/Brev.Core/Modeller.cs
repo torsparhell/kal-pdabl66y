@@ -162,3 +162,9 @@ public sealed record MessageBody
     /// </summary>
     public string? Calendar { get; init; }
 }
+
+/// <summary>Et gjøremål i Gjøreliste laget fra en e-post (fra brev_oppgaver_for_epost).</summary>
+public sealed record EpostGjoremal(string Id, string Tittel, bool Ferdig, bool Stroket, string? Notat, string? Frist, int? Poeng)
+{
+    public bool Apent => !Ferdig && !Stroket;
+}

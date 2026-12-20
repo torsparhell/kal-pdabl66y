@@ -117,6 +117,20 @@
                     AutomationProperties.Name="Merk som ulest">
                     <FontIcon x:Name="LestIkon" Glyph="&#xE715;" FontSize="14" />
                 </Button>
+                <!-- ✦ Gjøremål (som Brev iPhone/Mac 18.12.2026): grå = ingen, grønn = ligger i Gjøreliste -->
+                <Button
+                    x:Name="GjoremalKnapp"
+                    Width="34"
+                    Height="34"
+                    Padding="0"
+                    CornerRadius="17"
+                    ToolTipService.ToolTip="Gjøremål"
+                    AutomationProperties.Name="Gjøremål">
+                    <TextBlock x:Name="GjoremalIkon" Text="✦" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    <Button.Flyout>
+                        <MenuFlyout x:Name="GjoremalMeny" Placement="BottomEdgeAlignedLeft" Opening="GjoremalMeny_Opening" />
+                    </Button.Flyout>
+                </Button>
                 <Button
                     x:Name="FlereKnapp"
                     Width="34"

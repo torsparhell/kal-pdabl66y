@@ -34,6 +34,8 @@ namespace Brev.Win.Views
         ForkastKladd,
         /// <summary>Stemmeknappen (16.12.2026): si hva svaret skal være, eller en kort kommando.</summary>
         Stemme,
+        /// <summary>✦ Lag gjøremål i Gjøreliste fra e-posten.</summary>
+        LagGjoremal,
     }
 
     public sealed class LeserHandlingArgs : EventArgs
@@ -185,6 +187,7 @@ namespace Brev.Win.Views
                 alle = new List<MessageSummary> { rad.Epost };
             }
             _samtale = alle;
+            _ = HentGjoremalAsync(rad, versjon);
 
             LeserTom.Visibility = Visibility.Collapsed;
             LeserInnhold.Visibility = Visibility.Visible;
@@ -920,6 +923,111 @@ namespace Brev.Win.Views
                 _innholdId = null;
                 _ = VisAsync(_apen, _samtale, _serverKladd);
             }
+        }
+
+        // =====================================================================
+        // ✦ Gjøremål (som Brev iPhone/Mac 18.12.2026)
+        // =====================================================================
+
+        private IReadOnlyList<EpostGjoremal> _gjoremal = Array.Empty<EpostGjoremal>();
+
+        private IEnumerable<string> SamtaleIder() =>
+            (_samtale.Count > 0 ? _samtale : _apen != null ? new[] { _apen.Epost } : Array.Empty<MessageSummary>())
+                .Select(m => m.MessageId ?? "").Where(m => m.Length > 0);
+
+        /// <summary>Henter gjøremålene for samtalen, og farger knappen grønn når noe ligger i Gjøreliste.</summary>
+        public async Task HentGjoremalAsync(EpostRad rad, int versjon)
+        {
+            _gjoremal = Array.Empty<EpostGjoremal>();
+            OppdaterGjoremalKnapp();
+            if (!Kontohenting.ErInnlogget)
+            {
+                return;
+            }
+            try
+            {
+                IReadOnlyList<EpostGjoremal> liste = await Kontohenting.Synk.GjoremalForEpostAsync(SamtaleIder());
+                if (versjon == _versjon && ReferenceEquals(rad, _apen))
+                {
+                    _gjoremal = liste;
+                    OppdaterGjoremalKnapp();
+                }
+            }
+            catch (Exception feil)
+            {
+                Logg.Feil("Hente gjøremål for e-posten", feil); // Stille: knappen virker uten
+            }
+        }
+
+        /// <summary>Etter at et gjøremål er laget: hent på nytt, så knappen blir grønn.</summary>
+        public void OppdaterGjoremal()
+        {
+            if (_apen != null)
+            {
+                _ = HentGjoremalAsync(_apen, _versjon);
+            }
+        }
+
+        private void OppdaterGjoremalKnapp()
+        {
+            bool finnes = _gjoremal.Count > 0;
+            GjoremalIkon.Foreground = finnes
+                ? new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0x34, 0xC7, 0x59))
+                : (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"];
+            ToolTipService.SetToolTip(GjoremalKnapp, finnes ? "Ligger i Gjøreliste" : "Lag gjøremål");
+        }
+
+        private void GjoremalMeny_Opening(object sender, object e)
+        {
+            GjoremalMeny.Items.Clear();
+            if (_apen == null)
+            {
+                return;
+            }
+            EpostRad rad = _apen;
+            if (_gjoremal.Count == 0)
+            {
+                GjoremalMeny.Items.Add(Menypunkt("Lag gjøremål", "\uE73E", "", () => Be(LeserHandling.LagGjoremal, rad)));
+                return;
+            }
+            foreach (EpostGjoremal g in _gjoremal)
+            {
+                string tilstand = g.Ferdig ? "Gjort" : g.Stroket ? "Strøket" : "Ligger i Gjøreliste";
+                string poeng = g.Poeng is int p ? (g.Apent ? " · +" + p : " · ✓ " + p) : "";
+                GjoremalMeny.Items.Add(new MenuFlyoutItem
+                {
+                    Text = tilstand + ": " + g.Tittel + poeng,
+                    IsEnabled = false,
+                    Icon = new FontIcon { Glyph = g.Apent ? "\uE73E" : "\uE930" },
+                });
+                if (!string.IsNullOrWhiteSpace(g.Notat))
+                {
+                    GjoremalMeny.Items.Add(new MenuFlyoutItem { Text = g.Notat!.Trim(), IsEnabled = false });
+                }
+            }
+            GjoremalMeny.Items.Add(new MenuFlyoutSeparator());
+            if (_gjoremal.Any(g => g.Apent))
+            {
+                GjoremalMeny.Items.Add(Menypunkt("Huk av og arkiver", "\uE930", "", () => Be(LeserHandling.Arkiver, rad)));
+                GjoremalMeny.Items.Add(Menypunkt("Arkiver, behold gjøremålet", "\uE7B8", "", () => _ = ArkiverBeholdAsync(rad)));
+            }
+            GjoremalMeny.Items.Add(Menypunkt("Åpne i Gjøreliste", "\uE8A7", "", () =>
+                _ = Windows.System.Launcher.LaunchUriAsync(new Uri("https://torsparhell.github.io/kal-pdabl66y/gjoreliste/"))));
+        }
+
+        /// <summary>«Arkiver, behold gjøremålet»: databasen får beskjed først, så huker arkiveringen ikke av gjøremålet.</summary>
+        private async Task ArkiverBeholdAsync(EpostRad rad)
+        {
+            try
+            {
+                await Kontohenting.Synk.BeholdGjoremalAsync(SamtaleIder());
+            }
+            catch (Exception feil)
+            {
+                Feilbanner.Vis("Arkiver, behold gjøremålet", feil, () => ArkiverBeholdAsync(rad));
+                return; // Arkiverer ikke: da ville gjøremålet blitt huket av
+            }
+            Be(LeserHandling.Arkiver, rad);
         }
 
         private void FlereMeny_Opening(object sender, object e)

@@ -402,7 +402,14 @@ public sealed class Kontosynk
     }
 
     /// <summary>Lager et gjøremål i Gjøreliste (tabellen tasks). Gir ID-en.</summary>
-    public async Task<string> LagGjoremalAsync(string tittel, string? beskrivelse, CancellationToken ct = default)
+    public async Task<string> LagGjoremalAsync(string tittel, string? beskrivelse, CancellationToken ct = default) =>
+        await LagGjoremalAsync(tittel, beskrivelse, null, ct).ConfigureAwait(false);
+
+    /// <summary>
+    /// Lager et gjøremål med e-posten som kilde (src), som Brev på iPhone/Mac: da finner knappen i leseren det igjen,
+    /// og databasen huker det av når e-posten arkiveres.
+    /// </summary>
+    public async Task<string> LagGjoremalAsync(string tittel, string? beskrivelse, System.Text.Json.Nodes.JsonObject? kilde, CancellationToken ct = default)
     {
         var id = "brev-win-" + Guid.NewGuid().ToString("N")[..12];
         var body = new System.Text.Json.Nodes.JsonObject
@@ -416,6 +423,7 @@ public sealed class Kontosynk
             ["i"] = 1,
             ["origin"] = "brev",
         };
+        if (kilde != null) body["src"] = new System.Text.Json.Nodes.JsonArray { kilde };
         await PostAsync("/rest/v1/tasks", body.ToJsonString(), ct).ConfigureAwait(false);
         return id;
     }
@@ -423,6 +431,55 @@ public sealed class Kontosynk
     /// <summary>Sletter gjøremålet igjen (Angre).</summary>
     public Task SlettGjoremalAsync(string id, CancellationToken ct = default) =>
         KallAsync(HttpMethod.Delete, "/rest/v1/tasks?id=eq." + Uri.EscapeDataString(id), null, ct);
+
+    // ---- Gjøremål fra e-post (som Brev iPhone/Mac 18.12.2026) ----
+
+    /// <summary>Gjøremålene i Gjøreliste som har en av disse e-postene (Message-ID) som kilde.</summary>
+    public async Task<IReadOnlyList<EpostGjoremal>> GjoremalForEpostAsync(IEnumerable<string> messageIder, CancellationToken ct = default)
+    {
+        var mids = new System.Text.Json.Nodes.JsonArray();
+        foreach (var m in messageIder.Where(m => !string.IsNullOrWhiteSpace(m)).Distinct())
+        {
+            string t = m.Trim();
+            mids.Add(t.StartsWith('<') ? t : "<" + t + ">");
+        }
+        if (mids.Count == 0) return Array.Empty<EpostGjoremal>();
+        var body = new System.Text.Json.Nodes.JsonObject { ["p_token"] = null, ["p_mids"] = mids };
+        string tekst = await PostAsync("/rest/v1/rpc/brev_oppgaver_for_epost", body.ToJsonString(), ct).ConfigureAwait(false);
+        var ut = new List<EpostGjoremal>();
+        try
+        {
+            using var json = JsonDocument.Parse(tekst);
+            if (json.RootElement.ValueKind != JsonValueKind.Array) return ut;
+            foreach (var e in json.RootElement.EnumerateArray())
+            {
+                string? S(string n) => e.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+                bool B(string n) => e.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.True;
+                int? I(string n) => e.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : null;
+                string? id = S("id");
+                if (string.IsNullOrEmpty(id) || ut.Any(g => g.Id == id)) continue;
+                ut.Add(new EpostGjoremal(id, S("t") ?? "", B("done"), B("dropped"), S("note"), S("d"), I("pts")));
+            }
+        }
+        catch (JsonException) { /* tomt svar */ }
+        return ut;
+    }
+
+    /// <summary>Huker av (eller tar tilbake) et gjøremål – samme RPC som Brev på iPhone, med poeng.</summary>
+    public Task FullforGjoremalAsync(string id, bool ferdig, CancellationToken ct = default)
+    {
+        var body = new System.Text.Json.Nodes.JsonObject { ["p_token"] = null, ["p_id"] = id, ["p_done"] = ferdig };
+        return PostAsync("/rest/v1/rpc/brev_fullfor_oppgave", body.ToJsonString(), ct);
+    }
+
+    /// <summary>«Arkiver, behold gjøremålet»: databasen huker ikke av gjøremålet når disse e-postene arkiveres.</summary>
+    public Task BeholdGjoremalAsync(IEnumerable<string> messageIder, CancellationToken ct = default)
+    {
+        var mids = new System.Text.Json.Nodes.JsonArray();
+        foreach (var m in messageIder.Where(m => !string.IsNullOrWhiteSpace(m)).Distinct()) mids.Add(m);
+        var body = new System.Text.Json.Nodes.JsonObject { ["p_token"] = null, ["p_mids"] = mids };
+        return PostAsync("/rest/v1/rpc/brev_behold_gjoremal", body.ToJsonString(), ct);
+    }
 
     // ---- «Ikke spam» (brev_ikke_spam, som iPhone/Mac) ----
 
