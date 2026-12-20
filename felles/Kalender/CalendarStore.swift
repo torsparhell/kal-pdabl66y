@@ -39,6 +39,10 @@ final class CalendarStore: ObservableObject {
     @Published private(set) var isLoading = false
     /// Sist skjulte hendelse – viser angre-boblen (Skjul.swift, 3.12.2026)
     @Published var sistSkjult: SkjultHendelse?
+    /// Sist slettede hendelse – angre-boblen (designgjennomgang 20.12.2026). Google får slettingen først når boblen er borte.
+    @Published var sistSlettet: SlettetHendelse?
+    /// Slettinger som venter på angre-boblen: køen sender dem ikke ennå
+    private var holdtTilbake: Set<UUID> = []
 
     let accounts: AccountStore
     let settings: SettingsStore
@@ -285,14 +289,17 @@ final class CalendarStore: ObservableObject {
         if event.id.hasPrefix("lokal-") {
             fjernLokal(event); return
         }
-        ko.append(KoOp(slett: true, scope: KoOp.navn(scope), send: send, event: event)); lagreKo()
+        let op = KoOp(slett: true, scope: KoOp.navn(scope), send: send, event: event)
+        ko.append(op); lagreKo()
         var fjernet = [event.id]
+        var borte = [allEvents[event.id] ?? event]
         allEvents[event.id] = nil
         // Serier: fjern også de andre forekomstene som blir borte, så kalenderen ser riktig ut med en gang
         if let rid = event.recurringEventID, scope != .this {
             for (id, e) in allEvents where e.recurringEventID == rid && (scope == .all || e.start >= event.start) {
                 allEvents[id] = nil
                 fjernet.append(id)
+                borte.append(e)
             }
         }
         // Samme kalender fra flere kontoer: fjern også kopien i den skjulte kalenderen. Ellers mistet den
@@ -303,13 +310,36 @@ final class CalendarStore: ObservableObject {
         for (id, e) in allEvents where Self.tvillingNøkkel(e) == nøkkel {
             allEvents[id] = nil
             fjernet.append(id)
+            borte.append(e)
         }
         merkSlettet(fjernet)
         fjernFraVisning(Set(fjernet))
+        // Slettes med en gang på skjermen, med angre-boble (designgjennomgang 20.12.2026). Google får slettingen
+        // når boblen er borte; lukkes appen før det, ligger den i køen og sendes neste gang.
+        holdtTilbake.insert(op.id)
+        sistSlettet = SlettetHendelse(tittel: event.title, opId: op.id, fjernet: borte)
         Task {
+            try? await Task.sleep(for: .seconds(6.5))
+            holdtTilbake.remove(op.id)
+            if sistSlettet?.opId == op.id { sistSlettet = nil }
             await sendKo()
             if !ko.isEmpty { startNettvakt() }
         }
+    }
+
+    /// Angrer siste sletting, så lenge Google ikke har fått den ennå
+    func angreSlett() {
+        guard let s = sistSlettet else { return }
+        sistSlettet = nil
+        guard holdtTilbake.contains(s.opId), let i = ko.firstIndex(where: { $0.id == s.opId }) else { return }
+        holdtTilbake.remove(s.opId)
+        ko.remove(at: i); lagreKo()
+        for e in s.fjernet {
+            allEvents[e.id] = e
+            nyligSlettet[e.id] = nil
+        }
+        rebuild()
+        Task { await sendKo() }
     }
 
     /// Sender køen i rekkefølge. Stopper ved nettfeil; andre feil hoppes over (vises som feilmelding).
@@ -318,6 +348,7 @@ final class CalendarStore: ObservableObject {
         sender = true
         defer { sender = false }
         while let op = ko.first {
+            if holdtTilbake.contains(op.id) { return }   // venter på angre-boblen; sendes når den er borte
             do {
                 if op.slett, let e = op.event, calendar(e.calendarKey) == nil, !calendarsLoaded || !needsAccess.isEmpty {
                     return   // kalenderen kan komme tilbake etter innlogging: behold slettingen

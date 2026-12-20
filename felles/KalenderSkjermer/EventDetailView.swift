@@ -51,7 +51,7 @@ struct EventDetailView: View {
                 // Slett i søylen (Tor 18.12.2026). Over «+», og alltid med spørsmål først, så den ikke trykkes ved et uhell.
                 if !calendar.erAndresJobbkalender(event.calendarKey), calendar.calendar(event.calendarKey)?.writable != false {
                     ToolbarItem(placement: .bottomBar) {
-                        Button(role: .destructive) { askDelete = true } label: { Label("Slett", systemImage: "trash") }
+                        Button(role: .destructive) { slettTrykk(event) } label: { Label("Slett", systemImage: "trash") }
                             .tint(.red)
                             .disabled(deleting)
                     }
@@ -135,29 +135,29 @@ struct EventDetailView: View {
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)
-        .confirmationDialog(event.recurring ? "Dette er en gjentakende hendelse" : "Slette «\(event.title)»?",
-                            isPresented: $askDelete, titleVisibility: .visible) {
+        // Valgboksen bare når det er et ekte valg: serie (bare denne / alle) eller møte med andre (slett / skjul).
+        // Ellers slettes det med en gang, med angre-boble (designgjennomgang 20.12.2026). Knappene sier hele handlingen.
+        .confirmationDialog("Slett", isPresented: $askDelete, titleVisibility: .hidden) {
+            let avlys = event.megSomGjest == nil && harAndre(event) ? " og send avlysning" : ""
             if event.recurring {
-                Button("Slett bare denne", role: .destructive) { Task { await delete(event, .this) } }
-                Button("Slett denne og fremtidige", role: .destructive) { Task { await delete(event, .following) } }
-                Button("Slett hele serien", role: .destructive) { Task { await delete(event, .all) } }
+                Button("Slett bare denne" + avlys, role: .destructive) { Task { await delete(event, .this) } }
+                Button("Slett denne og alle senere" + avlys, role: .destructive) { Task { await delete(event, .following) } }
+                Button("Slett hele serien" + avlys, role: .destructive) { Task { await delete(event, .all) } }
             } else {
-                Button("Slett hendelse", role: .destructive) { Task { await delete(event, .this) } }
+                Button(avlys.isEmpty ? "Slett fra kalenderen" : "Slett og send avlysning", role: .destructive) {
+                    Task { await delete(event, .this) }
+                }
             }
             // «Skjul» (Tor 3.12.2026): fjerner møtet bare fra din kalender – ingen avlysning til deltakerne
             if harAndre(event) {
                 if event.recurring {
-                    Button("Skjul bare denne") { skjul(event, serie: false) }
-                    Button("Skjul hele serien") { skjul(event, serie: true) }
+                    Button("Skjul bare denne i min kalender") { skjul(event, serie: false) }
+                    Button("Skjul hele serien i min kalender") { skjul(event, serie: true) }
                 } else {
-                    Button("Skjul") { skjul(event, serie: false) }
+                    Button("Skjul bare i min kalender") { skjul(event, serie: false) }
                 }
             }
             Button("Avbryt", role: .cancel) {}
-        } message: {
-            if harAndre(event) && event.megSomGjest == nil {
-                Text("Deltakerne får beskjed om at møtet er avlyst. «Skjul» fjerner det bare fra din kalender.")
-            }
         }
     }
 
@@ -453,7 +453,7 @@ struct EventDetailView: View {
             ShareLink(item: Kalenderdeling(event: event), preview: SharePreview(event.title, image: Image(systemName: "calendar"))) {
                 handling("Del", "square.and.arrow.up")
             }
-            Button(role: .destructive) { askDelete = true } label: {
+            Button(role: .destructive) { slettTrykk(event) } label: {
                 handling(deleting ? "Sletter …" : "Slett", "trash")
             }
             .tint(.red)
@@ -507,6 +507,11 @@ struct EventDetailView: View {
     }
 
     private func harAndre(_ event: CalEvent) -> Bool { event.attendees.contains { !$0.isSelf } }
+
+    /// Slett: valgboks bare for serier og møter med andre, ellers med en gang med angre-boble
+    private func slettTrykk(_ event: CalEvent) {
+        if event.recurring || harAndre(event) { askDelete = true } else { Task { await delete(event, .this) } }
+    }
 
     private func skjul(_ event: CalEvent, serie: Bool) {
         calendar.skjul(event, serie: serie)

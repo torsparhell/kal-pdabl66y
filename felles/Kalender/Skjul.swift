@@ -4,6 +4,15 @@
 // har arrangert men ikke deltar på selv. Skjulte hendelser vises igjen fra Innstillinger.
 import SwiftUI
 
+/// Det som ble slettet sist, for angre-boblen (designgjennomgang 20.12.2026)
+struct SlettetHendelse: Identifiable, Equatable {
+    let id = UUID()
+    let tittel: String
+    let opId: UUID
+    let fjernet: [CalEvent]
+    static func == (a: Self, b: Self) -> Bool { a.id == b.id }
+}
+
 /// Det som ble skjult sist, for angre-boblen
 struct SkjultHendelse: Identifiable, Equatable {
     let id = UUID()
@@ -80,6 +89,28 @@ struct SkjulAngreBoble: ViewModifier {
             }
         }
         .animation(.spring, value: calendar.sistSkjult)
+        // Sletting: samme boble, gjøres med en gang og kan angres (designgjennomgang 20.12.2026)
+        .overlay(alignment: .bottom) {
+            if let s = calendar.sistSlettet, calendar.sistSkjult == nil {
+                HStack(spacing: 14) {
+                    Text("Hendelsen er slettet")
+                        .font(.subheadline)
+                    Button("Angre") {
+                        withAnimation(.spring) { calendar.angreSlett() }
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .buttonStyle(.borderless)
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 12)
+                .background(.regularMaterial, in: Capsule())
+                .padding(.bottom, 24)
+                .padding(.horizontal, 16)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .id(s.id)
+            }
+        }
+        .animation(.spring, value: calendar.sistSlettet)
     }
 }
 

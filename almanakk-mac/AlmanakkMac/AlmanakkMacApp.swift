@@ -124,7 +124,7 @@ struct AlmanakkCommands: Commands {
             }
             .keyboardShortcut("d")
             .disabled(ui.valgtHendelse == nil || arkApent)
-            Button("Slett …") { ui.slettValgt = true }
+            Button("Slett") { ui.slettValgt = true }
                 .keyboardShortcut(.delete, modifiers: [.command])
                 .disabled(ui.valgtHendelse == nil || arkApent)
         }
