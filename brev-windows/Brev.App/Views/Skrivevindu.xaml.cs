@@ -84,6 +84,10 @@ namespace Brev.Win.Views
             BlindkopiFelt.Endret += (_, _) => Endret();
 
             Rot.PreviewKeyDown += Rot_PreviewKeyDown;
+            // Filer sluppet i selve teksten skal legges ved, ikke settes inn som filsti (som Brev Mac, 16.12.2026).
+            // Tekstfeltet tar dra-og-slipp selv, så vi lytter også når det har sagt at det er håndtert.
+            Tekstfelt.AddHandler(UIElement.DragOverEvent, new DragEventHandler(Tekstfelt_DragOver), true);
+            Tekstfelt.AddHandler(UIElement.DropEvent, new DragEventHandler(Rot_Drop), true);
             Activated += Vindu_Activated;
             Closed += Vindu_Closed;
             try
@@ -1087,6 +1091,16 @@ namespace Brev.Win.Views
         }
 
         private void Rot_DragOver(object sender, DragEventArgs e)
+        {
+            if (e.DataView.Contains(StandardDataFormats.StorageItems))
+            {
+                e.AcceptedOperation = DataPackageOperation.Copy;
+                e.DragUIOverride.Caption = "Legg ved";
+                e.Handled = true;
+            }
+        }
+
+        private void Tekstfelt_DragOver(object sender, DragEventArgs e)
         {
             if (e.DataView.Contains(StandardDataFormats.StorageItems))
             {
