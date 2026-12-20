@@ -239,8 +239,8 @@
    "verify_jwt": false
   },
   {
-   "slug": "wp-kjor",
-   "mappe": "supabase/functions/wp-kjor",
+   "slug": "wp-ko",
+   "mappe": "supabase/functions/wp-ko",
    "verify_jwt": false
   }
  ]

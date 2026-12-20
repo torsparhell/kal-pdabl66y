@@ -8,7 +8,7 @@ Kjøres av workflowen planlagt-claude.yml. Claude Agent SDK snakker med Anthropi
 så API-nøkkelen blir i Supabase og kostnaden går på kreditten, ikke abonnementet. Verktøy: Supabase-MCP (samme navn som
 koblingen «Supabase uten masing», så instruksene stemmer). Nettilgang (WebFetch/WebSearch) har bare timesjekken (politikk),
 og skall og kode bare «feilmeldinger», som ikke leser e-post: kjøringene som leser e-post fra fremmede skal ikke ha noen vei ut.
-«nettside» får ett eget verktøy, wp, som bare kan lese og lage utkast på oslo.lokmann.no (Edge-funksjonen wp-kjor).
+«nettside» når WordPress bare gjennom køen wp_ko (jobben nettside-ko.yml i torsparhell/lokmann, Edge-funksjonen wp-ko).
 
 REPOET ER OFFENTLIG, og det er Actions-loggene også: skriptet skriver ALDRI Claudes tekst eller verktøysvar i loggen.
 Sluttmeldingen lagres i kreditt_kjoring.sluttekst, feil i kreditt_kjoring.feil.
@@ -29,7 +29,7 @@ MODELL = {"time": "claude-sonnet-5-5", "innboks": "claude-sonnet-5-5", "kalender
 # Tak per kjøring i USD, så en kjøring som går i ring ikke tømmer kreditten.
 TAK = {"time": 1.5, "innboks": 6, "kalender": 4, "brief": 5, "ettermiddag": 5, "avkryss": 6, "ukesjekk": 3,
        "nettside": 3, "ki-sjekk": 8, "feilmeldinger": 12}
-MAKS_TURER = {"time": 60, "avkryss": 200, "nettside": 60, "feilmeldinger": 250}
+MAKS_TURER = {"time": 60, "avkryss": 200, "nettside": 40, "feilmeldinger": 250}
 VERKTOY = {"time": ["WebFetch", "WebSearch"],
            "feilmeldinger": ["Bash", "Read", "Edit", "Write", "Glob", "Grep"]}
 REPO_DIR = os.environ.get("GITHUB_WORKSPACE") or os.getcwd()
@@ -142,22 +142,26 @@ det noe som bruker for mye?»). Svar på norsk. Tor er vibecoder, ikke utvikler.
 NETTSIDE = """Mandagssjekk av nettsiden oslo.lokmann.no for Tor Sparhell (Tor 17.12.2026; egen kjøring fra 20.12.2026). Svar på norsk.
 Bare oslo.lokmann.no – IKKE jernbanekonferansen.no.
 
+SLIK VIRKER DET: du kommer ikke til WordPress selv. Jobben nettside-ko.yml i det private repoet torsparhell/lokmann henter de fem
+nyeste publiserte innleggene kl. 07:50 og legger svaret i tabellen wp_ko. Kl. 10:20 kjører den kommandoene du legger i kø (bare
+lesing og utkast: post list/get, post meta/term, media list, option get og post create med --post_status=draft).
+
 0. insert into kjoringer (type, status) values ('nettside', 'pågår') returning id;  (lukkes til slutt)
-1. Les de fem nyeste publiserte innleggene med verktøyet mcp__wp__wp:
-   post list --post_type=post --post_status=publish --posts_per_page=5 --fields=ID,post_title,post_date
-   Verktøyet kjører WP-CLI på serveren (tar 1–3 minutter). Det kan bare lese og lage utkast: post list/get, post meta/term,
-   media list, option get og post create med --post_status=draft. Aldri publisere, slette eller endre publiserte innlegg.
+1. select id, status, svar, laget, ferdig_at from wp_ko where kilde = 'fast' order by id desc limit 1;
+   Mangler svaret eller er det eldre enn 6 timer: skriv det i rapporten, sett status 'delvis' og hopp til punkt 4.
 2. GAMMELT: et innlegg om noe som er over (f.eks. «Årsfest på lørdag 17. oktober») skal ikke ligge blant de tre på forsiden – det
    synker når nye innlegg publiseres. Er det fortsatt blant de tre 14 dager etter datoen, ta det med i oppgaven under som
    «skjul gammelt innlegg» (en chat setter det til privat når Tor sier ja).
-3. NYTT: er nyeste innlegg eldre enn 3 uker, lag 1–2 innleggsutkast (post create --post_status=draft --post_title="…" --post_content="…")
+3. NYTT: er nyeste innlegg eldre enn 3 uker, legg 1–2 innleggsutkast i kø:
+     insert into wp_ko (kommando) values ('post create --post_type=post --post_status=draft --post_title="<tittel>" --post_content="<tekst>"');
    om det som skjer de neste ukene: kurs i kalenderen (select * from innsamling.kalender where rolle = 'forening' and start
    between now() and now() + interval '42 days' order by start), medlemsmøter, årsmøtet, frister, eller vedtak og saker som er
    offentlige for medlemmene. Kort, saklig, foreningens stemme, med lenke til påmelding/kalender; aldri persondata, interne
-   styresaker eller økonomi som ikke er vedtatt offentlig. I teksten: ingen dollartegn, backtick eller backslash (verktøyet avviser dem).
+   styresaker eller økonomi som ikke er vedtatt offentlig. Ingen anførselstegn inni teksten, og ingen dollartegn, backtick,
+   backslash, semikolon, | & < > (køen avviser dem). Utkastene lages kl. 10:20.
 4. Lag ÉN oppgave i uka hvis noe trengs (ingen oppgave hvis ingenting trengs):
    insert into tasks (id, t, w, p, c, m, d, done, origin) values ('nettside-<ÅÅÅÅMMDD>', 'Nye innlegg på lokmann',
-   'HVA DU GJØR:' || chr(10) || '• <utkastenes titler / hva som bør skjules>' || chr(10) || '• Les utkastet og trykk Publiser (wp-admin på oslo.lokmann.no → Innlegg → Utkast), eller svar Claude i chat',
+   'HVA DU GJØR:' || chr(10) || '• <utkastenes titler / hva som bør skjules>' || chr(10) || '• Fra ca. kl. 10:30: les utkastet og trykk Publiser (wp-admin på oslo.lokmann.no → Innlegg → Utkast), eller svar Claude i chat',
    'inn', 'PC', 10, '<dato om 2 dager>', false, 'claude') on conflict (id) do nothing;
    Publiser aldri selv.
 5. update kjoringer set ferdig = now(), status = '<ok | delvis | feilet>', rapport = '<én kort linje>' where id = <id>;
@@ -311,37 +315,6 @@ Følg instruks-felles og instruksen for delen nøyaktig. Gjør bare din del ({na
 """ + ERSTATNINGER
 
 
-def wp_verktoy(nokkel):
-    """Verktøyet mcp__wp__wp for «nettside»: WP-CLI på oslo.lokmann.no via Edge-funksjonen wp-kjor (bare lesing og utkast)."""
-    from claude_agent_sdk import tool, create_sdk_mcp_server
-
-    def kall(data):
-        req = urllib.request.Request(f"https://{REF}.supabase.co/functions/v1/wp-kjor", data=json.dumps(data).encode(),
-                                     headers={"content-type": "application/json", "x-planlagt": nokkel}, method="POST")
-        try:
-            with urllib.request.urlopen(req, timeout=30) as r:
-                return json.loads(r.read())
-        except urllib.error.HTTPError as e:
-            return json.loads(e.read() or b"{}") or {"feil": f"HTTP {e.code}"}
-
-    @tool("wp", "Kjør én WP-CLI-kommando (uten «wp» foran) på oslo.lokmann.no og få svaret. Tar 1–3 minutter. "
-                "Lov: post list, post get <id>, post meta get/list <id>, post term list <id>, media list, option get, "
-                "og post create med --post_status=draft. Aldri publisering eller sletting.", {"kommando": str})
-    async def wp(args):
-        start = kall({"kommando": args["kommando"]})
-        if "feil" in start:
-            return {"content": [{"type": "text", "text": "Avvist: " + start["feil"]}], "is_error": True}
-        for _ in range(30):
-            await asyncio.sleep(10)
-            sv = kall({"svar_siden": start["startet"]})
-            if sv.get("ferdig"):
-                tekst = sv.get("svar") or f"(intet svar, konklusjon {sv.get('konklusjon')}: {sv.get('feil', '')})"
-                return {"content": [{"type": "text", "text": tekst}]}
-        return {"content": [{"type": "text", "text": "Fikk ikke svar innen 5 minutter."}], "is_error": True}
-
-    return create_sdk_mcp_server("wp", tools=[wp])
-
-
 def feilmeldinger_trengs():
     """Gratis forsjekk (Tor 20.12.2026: «feilmeldingssjekk hver morgen – fiks dette»): Claude startes bare når det finnes
     ubehandlede feilmeldinger, Elisabeth har ønsker i kø, eller en av byggejobbene hennes har feilet siste døgn."""
@@ -406,8 +379,6 @@ async def kjor(jobb):
         "url": f"https://mcp.supabase.com/mcp?project_ref={REF}&features=database",
         "headers": {"Authorization": f"Bearer {TOKEN}"},
     }}
-    if jobb == "nettside":
-        mcp["wp"] = wp_verktoy(nokkel)
     kode = jobb == "feilmeldinger"
     if kode:
         subprocess.run(["git", "config", "user.name", "Claude"], cwd=REPO_DIR)
