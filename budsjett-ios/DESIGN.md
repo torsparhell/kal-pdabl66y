@@ -34,3 +34,10 @@ Dekker til og med: Nettoformue sier fra når en konto er skjult (13.12.2026)
 - Seksjons-footer under raden «Nettoformue» i Kontoer: grå tekst «Uten 1 skjult konto» / «Uten N skjulte kontoer». Vises bare når det finnes skjulte (lukkede) kontoer.
 - Trykk åpner den eksisterende `SkjulteKontoerView` (samme side som Innstillinger → Skjulte kontoer), ikke en ny side.
 - Mac viser ingen nettoformue-sum (bare grafen i Plan), så der er det ingen linje å sette fotnoten under; knappen «Skjulte kontoer  N» i Kontoer-fanen finnes fra før.
+
+## Planlagte og gjentakende transaksjoner (Tor sa ja 20.12.2026)
+- Innstillinger → «Planlagte transaksjoner  N» under Regler for kategorier. Lista sortert etter neste dato, med beløp, kategori og «5. jan · Hver måned».
+- «Ny planlagt» nederst i søylen. Arket: samme felt som en vanlig transaksjon pluss «Neste gang» og «Gjentas» (én gang, hver uke, annenhver uke, hver måned, hvert kvartal, hvert år). Ny: Avbryt/Legg til. Eksisterende autolagres. Slett gir angreboble.
+- Lista ligger på serveren (budsjett.planlagte). Når iPhone eller Mac åpnes, fører serveren det som har forfalt (med lås, aldri dobbelt) og flytter neste dato frem.
+- Mac: Innstillinger (⌘,) → fanen «Planlagte»: tabell (Neste, Mottaker, Kategori, Gjentas, Beløp) og en linje nederst for ny planlagt, ⌫ sletter.
+- Ved sammenslåing: kjør budsjett-ios/supabase/2026-12-20-planlagte.sql og legg ut budsjett-funksjonen på nytt.

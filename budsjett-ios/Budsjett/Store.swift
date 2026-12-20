@@ -547,3 +547,97 @@ struct BudsjettWidgetData: Codable, Equatable {
         return v
     }
 }
+
+// MARK: - Planlagte transaksjoner (FORSLAG 20.12.2026, gren forslag/budsjett-planlagte). Delt med Mac.
+enum Gjentakelse: String, Codable, CaseIterable, Identifiable {
+    case aldri, ukentlig, annenhver, manedlig, kvartal, arlig
+    var id: String { rawValue }
+    var navn: String {
+        switch self {
+        case .aldri: return "Én gang"
+        case .ukentlig: return "Hver uke"
+        case .annenhver: return "Annenhver uke"
+        case .manedlig: return "Hver måned"
+        case .kvartal: return "Hvert kvartal"
+        case .arlig: return "Hvert år"
+        }
+    }
+    func neste(etter d: Date) -> Date? {
+        let c = Calendar(identifier: .gregorian)
+        switch self {
+        case .aldri: return nil
+        case .ukentlig: return c.date(byAdding: .day, value: 7, to: d)
+        case .annenhver: return c.date(byAdding: .day, value: 14, to: d)
+        case .manedlig: return c.date(byAdding: .month, value: 1, to: d)
+        case .kvartal: return c.date(byAdding: .month, value: 3, to: d)
+        case .arlig: return c.date(byAdding: .year, value: 1, to: d)
+        }
+    }
+}
+
+struct Planlagt: Codable, Identifiable, Hashable {
+    var id = UUID().uuidString.lowercased()
+    var konto_id: String
+    var belop: Double
+    var motpart: String?
+    var kategori_id: String?
+    var notat: String?
+    /// yyyy-MM-dd
+    var neste: String
+    var gjentakelse: Gjentakelse = .manedlig
+
+    var nesteDato: Date {
+        get { Fmt.dag(neste) ?? Date() }
+        set { neste = Fmt.iso(newValue) }
+    }
+    var json: [String: Any] {
+        ["id": id, "konto_id": konto_id, "belop": belop, "motpart": jsonVerdi(motpart), "kategori_id": jsonVerdi(kategori_id),
+         "notat": jsonVerdi(notat), "neste": neste, "gjentakelse": gjentakelse.rawValue]
+    }
+}
+struct PlanlagtListe: Decodable { var planlagte: [Planlagt] }
+
+@MainActor
+final class PlanlagteLager: ObservableObject {
+    static let shared = PlanlagteLager()
+    @Published var alle: [Planlagt] = []
+    @Published var nyligSlettet: Planlagt?
+
+    var sortert: [Planlagt] { alle.sorted { $0.neste < $1.neste } }
+
+    /// Henter lista (uten nett: sist hentede, via Mellomlager)
+    func hent(_ store: Store) async {
+        do { alle = try await API.shared.hent(PlanlagtListe.self, "planlagte").planlagte }
+        catch { store.vis(error) }
+    }
+
+    func lagre(_ p: Planlagt, _ store: Store) async {
+        if let i = alle.firstIndex(where: { $0.id == p.id }) { alle[i] = p } else { alle.append(p) }
+        if !(await store.skriv("planlagt_lagre", p.json)) { await hent(store) }
+    }
+
+    func slett(_ p: Planlagt, _ store: Store) async {
+        alle.removeAll { $0.id == p.id }
+        withAnimation { nyligSlettet = p }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(6))
+            if self.nyligSlettet?.id == p.id { withAnimation { self.nyligSlettet = nil } }
+        }
+        _ = await store.skriv("planlagt_slett", ["id": p.id])
+    }
+
+    func angre(_ store: Store) async {
+        guard let p = nyligSlettet else { return }
+        withAnimation { nyligSlettet = nil }
+        await lagre(p, store)
+    }
+
+    /// Serveren fører det som har forfalt og flytter datoene frem. Tallene hentes på nytt bare når noe ble ført.
+    func kjorForfalte(_ store: Store) async {
+        struct Svar: Decodable { var fort: Int? }
+        guard let svar = try? await API.shared.hent(Svar.self, "planlagte_kjor"), (svar.fort ?? 0) > 0 else { return }
+        await store.last()
+        await hent(store)
+    }
+}
+

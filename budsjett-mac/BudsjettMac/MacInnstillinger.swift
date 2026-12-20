@@ -11,6 +11,7 @@ struct MacInnstillinger: View {
                 Tab("Kontoer", systemImage: "wallet.bifold") { KontoerFane() }
                 Tab("Kategorier", systemImage: "square.grid.2x2") { KategorierFane() }
                 Tab("Regler", systemImage: "wand.and.rays") { ReglerFane() }
+                Tab("Planlagte", systemImage: "calendar.badge.clock") { PlanlagteFane() }
                 Tab("Innlogging", systemImage: "person.crop.circle") { InnloggingFane() }
             }
         } else {

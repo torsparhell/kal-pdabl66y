@@ -38,7 +38,11 @@ struct Hovedvisning: View {
             Tab("Kontoer", systemImage: "building.columns") { KontoerView().angreBoble() }
             Tab("Plan", systemImage: "chart.line.uptrend.xyaxis") { PlanView().angreBoble() }
         }
-        .task { await store.last() }
+        .task {
+            await store.last()
+            // Planlagte som har forfalt føres når appen åpnes (forslag 20.12.2026)
+            await PlanlagteLager.shared.kjorForfalte(store)
+        }
     }
 }
 

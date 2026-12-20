@@ -1012,3 +1012,6 @@ Flettet inn fra forslag/almanakk-ukeliste. Liste-knappen i søylen vises bare n�
 
 ## 20.12.2026 – Gjøreliste: gjentakelse i appen (Tor sa ja, flettet inn fra forslag/gjoreliste-gjentakelse). Angre: revert flettingen.
 Velger «Gjentas» i åpen oppgave på iPhone, Mac og nettsiden.
+
+## 20.12.2026 – Budsjett: planlagte transaksjoner (Tor sa ja, flettet inn fra forslag/budsjett-planlagte). Angre: revert flettingen.
+Planlagte.swift og rad i Innstillinger.
