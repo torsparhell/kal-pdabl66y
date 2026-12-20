@@ -484,11 +484,11 @@ public sealed class Kontosynk
     // ---- «Fra Claude» (brev_claude_utkast, som iPhone/Mac 15.12.2026) ----
 
     /// <summary>Utkastene Claude har lagt i Kladd og som ikke er sendt eller forkastet ennå.</summary>
-    public async Task<IReadOnlyList<ClaudeUtkast>> ClaudeUtkastAsync(CancellationToken ct = default)
+    public async Task<IReadOnlyList<ClaudeUtkastRad>> ClaudeUtkastAsync(CancellationToken ct = default)
     {
         var body = new System.Text.Json.Nodes.JsonObject { ["p_token"] = null };
         string tekst = await PostAsync("/rest/v1/rpc/brev_claude_utkast_liste", body.ToJsonString(), ct).ConfigureAwait(false);
-        var ut = new List<ClaudeUtkast>();
+        var ut = new List<ClaudeUtkastRad>();
         try
         {
             using var json = JsonDocument.Parse(tekst);
@@ -497,7 +497,7 @@ public sealed class Kontosynk
             {
                 string S(string n) => e.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
                 if (Guid.TryParse(S("id"), out var id))
-                    ut.Add(new ClaudeUtkast(id, S("konto"), S("til"), S("emne"), S("grunn")));
+                    ut.Add(new ClaudeUtkastRad(id, S("konto"), S("til"), S("emne"), S("grunn")));
             }
         }
         catch (JsonException) { /* tomt svar */ }

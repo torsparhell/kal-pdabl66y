@@ -67,7 +67,7 @@ namespace Brev.Win.Views
         private NavigationViewItem? _utboksPunkt;
         private NavigationViewItem? _fraClaudePunkt;
         /// <summary>Utkastene Claude har laget (brev_claude_utkast), hentet sammen med innboksen.</summary>
-        private IReadOnlyList<ClaudeUtkast> _claudeUtkast = Array.Empty<ClaudeUtkast>();
+        private IReadOnlyList<ClaudeUtkastRad> _claudeUtkast = Array.Empty<ClaudeUtkastRad>();
 
         private bool _leserApen = true;
         private EpostRad? _apen;
@@ -462,7 +462,7 @@ namespace Brev.Win.Views
             foreach (MessageSummary m in _eposter)
             {
                 string konto = Epost.Finn(m.AccountId)?.Email ?? "";
-                ClaudeUtkast? utkast = _claudeUtkast.FirstOrDefault(u => u.Passer(konto, m));
+                ClaudeUtkastRad? utkast = _claudeUtkast.FirstOrDefault(u => u.Passer(konto, m));
                 if (utkast != null)
                 {
                     yield return string.IsNullOrWhiteSpace(utkast.Grunn) ? m : m with { Preview = utkast.Grunn.Trim() };

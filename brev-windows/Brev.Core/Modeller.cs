@@ -170,7 +170,7 @@ public sealed record EpostGjoremal(string Id, string Tittel, bool Ferdig, bool S
 }
 
 /// <summary>Et utkast Claude har laget (brev_claude_utkast): finnes i Kladd hos kontoen, med emne og mottaker.</summary>
-public sealed record ClaudeUtkast(Guid Id, string Konto, string Til, string Emne, string Grunn)
+public sealed record ClaudeUtkastRad(Guid Id, string Konto, string Til, string Emne, string Grunn)
 {
     /// <summary>Er denne kladden utkastet? Samme regel som iPhone/Mac: kontoen, emnet og én av mottakerne.</summary>
     public bool Passer(string kontoEpost, MessageSummary kladd) =>
