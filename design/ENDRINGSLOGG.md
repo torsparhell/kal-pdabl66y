@@ -1003,3 +1003,6 @@ Hvit liste uten grå kant (plain), trykk på oppgave = «Si noe»-feltet sprette
 - 20.12.2026 Løft iOS 0.4.6 (designgjennomgangen): ferdige økter kan rettes. I øktdetaljen i Fremgang er kg og reps små felt du trykker rett på; lagres mens du skriver (lastes opp etter 1,5 s). Sveip eller langt trykk sletter et sett, med angre-boble. Angre: revert commiten.
 - 20.12.2026 Løft iOS 0.4.7 (Tor sa ja): synlig sletteknapp (søppelbøtte) på hvert sett i øktdetaljen, med angre-boble; «Logg ut» i Innstillinger er grå, ikke rød. Angre: revert commiten.
 - 20.12.2026 Ro 0.1.6 (Tor valgte forslaget): «Kan åpne likevel: Etter 10 s» i Fokus og modusen Pusterom er slått sammen til én Pusterom-bryter per nettsted; eldre innstillinger flyttes over. Angre: revert commiten.
+
+## 20.12.2026 – Almanakk: langt trykk på rader og reisetid (Tor sa ja, flettet inn fra forslag/almanakk-langtrykk-reisetid). Angre: revert flettingen.
+Hendelsemeny.swift og Reisetid.swift i felles/KalenderSkjermer.
