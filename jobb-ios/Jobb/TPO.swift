@@ -307,7 +307,7 @@ struct TPOPage: View {
     @ViewBuilder private func hentSection(_ s: TPOSnapshot) -> some View {
         Section {
             Button { showLogin = true } label: {
-                Label("Logg inn i TPO og hent nå", systemImage: "arrow.clockwise")
+                HStack(spacing: 6) { Image(systemName: "arrow.clockwise"); Text("Logg inn i TPO og hent nå").multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
                     .font(.headline)
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
@@ -324,9 +324,11 @@ struct TPOPage: View {
 
     @ViewBuilder private func avvikSection(_ s: TPOSnapshot) -> some View {
         let privat = PrivateCalendar.load()
-        let avvik = TPOAvvik.finn(s, privat).filter { !settNaa.contains($0) }
-        let rode = TPOAvvik.frikjopFeil(s, privat)
-        let okDager = TPOAvvik.frikjopOK(s, privat)
+        // Én sammenligning TPO mot kalender per tegning, ikke tre (feiljakt 20.12.2026)
+        let samlet = TPOAvvik.samlet(s, privat)
+        let avvik = samlet.avvik.filter { !settNaa.contains($0) }
+        let rode = samlet.feil
+        let okDager = samlet.ok
         // Frikjøp som stemmer: én grønn linje i stedet for et avvik (Tor 18.12.2026)
         if !okDager.isEmpty {
             Section {
@@ -792,6 +794,18 @@ enum TPOAvvik {
     /// Tekstene som er feil med frikjøpet (930) – vises med rødt merke i avvikslista (Tor 18.12.2026)
     static func frikjopFeil(_ snap: TPOSnapshot, _ privat: PrivateCalendar?) -> Set<String> {
         Set(analyse(snap, privat).feil.map(\.tekst))
+    }
+
+    /// Avvikene (som `finn`), de røde frikjøpsfeilene (som `frikjopFeil`) og dagene med frikjøp som stemmer
+    /// (som `frikjopOK`) fra ÉN sammenligning – til avvikslista, som før kjørte sammenligningen tre ganger per tegning.
+    static func samlet(_ snap: TPOSnapshot, _ privat: PrivateCalendar?) -> (avvik: [String], feil: Set<String>, ok: [String]) {
+        let a = analyse(snap, privat)
+        let alle = (a.avvik + a.feil).sorted { $0.dato < $1.dato }
+            .map { (tekst: $0.tekst, nokkel: nokkel(dato: $0.dato, tekst: $0.tekst)) }
+        for x in alle { sisteNokler[x.tekst] = x.nokkel }
+        let sett = Self.sett
+        let avvik = alle.filter { !sett.contains($0.nokkel) && !sett.contains($0.tekst) }.map(\.tekst)
+        return (avvik, Set(a.feil.map(\.tekst)), a.ok)
     }
 
     private static func finnAlle(_ snap: TPOSnapshot, _ privat: PrivateCalendar?) -> [(dato: String, tekst: String)] {

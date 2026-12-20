@@ -52,7 +52,7 @@ struct LokhjelpPage: View {
         } description: {
             Text("Lokhjelp svarer bare ut fra håndbøker du selv har lagt inn som PDF. Lag en loktype og importer håndboka.")
         } actions: {
-            Button { visBoker = true } label: { Label("Håndbøker", systemImage: "plus") }
+            Button { visBoker = true } label: { HStack(spacing: 6) { Image(systemName: "plus"); Text("Håndbøker") }.fixedSize() }
                 .buttonStyle(.borderedProminent)
         }
     }
@@ -107,7 +107,7 @@ struct LokhjelpPage: View {
                     Button {
                         skriver = false
                         lok.spor()
-                    } label: { Label("Spør", systemImage: "paperplane.fill") }
+                    } label: { HStack(spacing: 6) { Image(systemName: "paperplane.fill"); Text("Spør") }.fixedSize() }
                         .buttonStyle(.borderedProminent)
                         .disabled(!kanSporre)
                     if lok.sporrer {

@@ -1,4 +1,5 @@
 import SwiftUI
+import Felles
 import WebKit
 
 // MARK: - Lagret bilde av Dagsverk-siden (Tor 6.12.2026)
@@ -163,9 +164,8 @@ struct TPODagDetalj: View {
             if iTopas {
                 Section {
                     Button { store.visDagsverk(dato) } label: {
-                        Label("Åpne i Dagsverk", systemImage: Site.dagsverk.symbol)
+                        KnappEtikett(tekst: "Åpne i Dagsverk", symbol: Site.dagsverk.symbol, hoyde: 44, fyll: true)
                             .font(.headline)
-                            .frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .buttonStyle(.borderedProminent)
                     .buttonBorderShape(.roundedRectangle(radius: 14))

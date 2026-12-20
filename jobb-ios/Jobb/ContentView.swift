@@ -108,7 +108,7 @@ struct SitePage: View {
                     Button {
                         store.visInterneAdresser = true
                         store.selected = .innstillinger
-                    } label: { Label("Legg inn", systemImage: "link") }
+                    } label: { HStack(spacing: 6) { Image(systemName: "link"); Text("Legg inn") }.fixedSize() }
                         .buttonStyle(.borderedProminent)
                 }
                 .navigationTitle(site.title)
