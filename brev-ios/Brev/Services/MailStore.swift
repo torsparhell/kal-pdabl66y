@@ -247,11 +247,12 @@ final class MailStore: ObservableObject {
     }
 
     func item(_ id: String) -> MailItem? {
-        items.first { $0.id == id }
-            ?? folderItems.values.lazy.flatMap { $0 }.first { $0.id == id }
-            ?? egneMappeItems.values.lazy.flatMap { $0 }.first { $0.id == id }
-            ?? searchResults.first { $0.id == id }
-            ?? festetUtenforInnboks.first { $0.id == id }
+        // Delt opp i trinn, ellers rekker ikke kompilatoren å regne ut uttrykket
+        if let m = items.first(where: { $0.id == id }) { return m }
+        for liste in folderItems.values { if let m = liste.first(where: { $0.id == id }) { return m } }
+        for liste in egneMappeItems.values { if let m = liste.first(where: { $0.id == id }) { return m } }
+        if let m = searchResults.first(where: { $0.id == id }) { return m }
+        return festetUtenforInnboks.first(where: { $0.id == id })
     }
 
     // MARK: Søk
