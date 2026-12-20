@@ -30,13 +30,17 @@ struct Venner: View {
             .refreshable { await lager.hentVenner() }
             .navigationTitle("Venner")
             .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    NavigationLink { VenneListe() } label: { Label("Venneliste", systemImage: "person.2.badge.gearshape") }
+                        .badge(lager.forespurt.count)
+                }
                 ToolbarItem(placement: .bottomBar) {
-                    ShareLink(item: "Jeg logger treningen i Løft. Slå på deling i appen din, så kan vi gi hverandre kudos.") {
+                    ShareLink(item: "Jeg logger treningen i Løft. Legg meg til som venn, så kan vi gi hverandre kudos. Vennekoden min: \(API.minId()?.uuidString ?? "")") {
                         Label("Inviter", systemImage: "person.badge.plus")
                     }
                 }
             }
-            .task { await lager.hentVenner() }
+            .task { await lager.hentVenner(); await lager.hentDeling() }
         }
     }
 

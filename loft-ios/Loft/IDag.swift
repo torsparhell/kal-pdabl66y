@@ -6,6 +6,7 @@ struct IDag: View {
     @EnvironmentObject var lager: Lager
     @ObservedObject var helse = Helse.delt
     @State var visDagsform = false
+    @State var visInnstillinger = false
 
     var body: some View {
         NavigationStack {
@@ -57,6 +58,10 @@ struct IDag: View {
             .navigationTitle("I dag")
             .navigationSubtitle(Date().formatted(.dateTime.weekday(.wide).day().month(.wide)))
             .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button { visInnstillinger = true } label: { Label("Innstillinger", systemImage: "gearshape") }
+                        .badge(lager.forespurt.count)
+                }
                 ToolbarItem(placement: .bottomBar) {
                     if lager.aktiv == nil {
                         Button { visDagsform = true } label: { Label("Start", systemImage: "play.fill") }
@@ -70,6 +75,7 @@ struct IDag: View {
             .sheet(isPresented: $visDagsform, onDismiss: { if lager.aktiv != nil { lager.visOkt = true } }) {
                 DagsformArk().environmentObject(lager)
             }
+            .sheet(isPresented: $visInnstillinger) { Innstillinger().environmentObject(lager) }
         }
     }
 

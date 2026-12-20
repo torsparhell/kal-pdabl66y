@@ -25,6 +25,16 @@ final class Lager: ObservableObject {
     @Published var nyRekord: String?
     @Published var delte: [DeltOkt] = []
     @Published var mineKudos: Set<UUID> = []
+    @Published var deling: [Deling] = []
+    @Published var navn: [UUID: String] = [:]
+
+    /// En rad i trening_deling: deler viser øktene sine til ser. «forespurt» = ser har bedt om det, ikke godtatt ennå.
+    struct Deling: Codable, Identifiable, Hashable {
+        var id: UUID
+        var deler: UUID
+        var ser: UUID
+        var status: String
+    }
 
     struct Feilbanner: Identifiable, Equatable {
         let id = UUID()
@@ -735,6 +745,91 @@ final class Lager: ObservableObject {
                 mineKudos = Set(try API.dekoder.decode([K].self, from: k).map(\.okt))
             }
         } catch { Feillogg.logg("venner", error.localizedDescription) }
+    }
+
+    // MARK: Venneliste (Innstillinger → Venner)
+
+    func hentDeling() async {
+        do {
+            let d = try await API.rest("trening_deling?select=id,deler,ser,status")
+            deling = try API.dekoder.decode([Deling].self, from: d)
+            struct N: Decodable { var id: UUID; var navn: String }
+            let n = try await API.rest("trening_navn?select=id,navn")
+            navn = Dictionary(try API.dekoder.decode([N].self, from: n).map { ($0.id, $0.navn) }, uniquingKeysWith: { a, _ in a })
+        } catch { visFeil(error, sted: "deling") { Task { await self.hentDeling() } } }
+    }
+
+    func lagreNavn(_ nytt: String) {
+        guard let meg = API.minId() else { return }
+        let n = nytt.trimmingCharacters(in: .whitespaces)
+        navn[meg] = n
+        guard !n.isEmpty else { return }
+        Task {
+            do {
+                try await API.rest("trening_navn?on_conflict=id", metode: "POST",
+                                   body: ["id": meg.uuidString, "navn": n, "oppdatert": ISO8601DateFormatter().string(from: Date())],
+                                   prefer: "resolution=merge-duplicates,return=minimal")
+            } catch { visFeil(error, sted: "navn") }
+        }
+    }
+
+    /// Legg til venn med vennekoden deres: du deler øktene dine med dem, og ber om å få se deres.
+    func leggTilVenn(kode: String) async {
+        guard let meg = API.minId() else { return }
+        guard let venn = UUID(uuidString: kode.trimmingCharacters(in: .whitespacesAndNewlines)), venn != meg else {
+            feil = Feilbanner(tjeneste: "Vennekoden", kode: 400, tekst: "Koden ser ikke riktig ut. Be vennen sende den på nytt.", prov: nil)
+            return
+        }
+        do {
+            try await API.rest("trening_deling?on_conflict=deler,ser", metode: "POST",
+                               body: ["deler": meg.uuidString, "ser": venn.uuidString, "status": "godtatt"],
+                               prefer: "resolution=merge-duplicates,return=minimal")
+            if !deling.contains(where: { $0.deler == venn && $0.ser == meg }) {
+                try await API.rest("trening_deling", metode: "POST",
+                                   body: ["deler": venn.uuidString, "ser": meg.uuidString, "status": "forespurt"], prefer: "return=minimal")
+            }
+            await hentDeling()
+            await hentVenner()
+        } catch { visFeil(error, sted: "legg-til-venn") { Task { await self.leggTilVenn(kode: kode) } } }
+    }
+
+    /// Godta at en venn ser øktene dine.
+    func godta(_ d: Deling) {
+        if let i = deling.firstIndex(of: d) { deling[i].status = "godtatt" }
+        Task {
+            do {
+                try await API.rest("trening_deling?id=eq.\(d.id.uuidString)", metode: "PATCH", body: ["status": "godtatt"], prefer: "return=minimal")
+            } catch { visFeil(error, sted: "godta-venn") { self.godta(d) }; await hentDeling() }
+        }
+    }
+
+    /// Fjern en venn: de ser ikke lenger øktene dine, og du slutter å se deres. Angre legger radene inn igjen.
+    func fjernVenn(_ venn: UUID) {
+        guard let meg = API.minId() else { return }
+        let gamle = deling.filter { ($0.deler == meg && $0.ser == venn) || ($0.ser == meg && $0.deler == venn) }
+        deling.removeAll { gamle.contains($0) }
+        delte.removeAll { $0.eier == venn }
+        Task {
+            do {
+                try await API.rest("trening_deling?deler=eq.\(meg.uuidString)&ser=eq.\(venn.uuidString)", metode: "DELETE")
+                try await API.rest("trening_deling?ser=eq.\(meg.uuidString)&deler=eq.\(venn.uuidString)", metode: "DELETE")
+            } catch { visFeil(error, sted: "fjern-venn") { self.fjernVenn(venn) } }
+        }
+        visAngre("\(navn[venn] ?? "Vennen") er fjernet") {
+            Task {
+                for d in gamle where d.deler == meg {
+                    try? await API.rest("trening_deling", metode: "POST",
+                                        body: ["id": d.id.uuidString, "deler": d.deler.uuidString, "ser": d.ser.uuidString, "status": d.status],
+                                        prefer: "return=minimal")
+                }
+                for d in gamle where d.ser == meg {
+                    try? await API.rest("trening_deling", metode: "POST",
+                                        body: ["deler": d.deler.uuidString, "ser": d.ser.uuidString, "status": "forespurt"], prefer: "return=minimal")
+                }
+                await self.hentDeling()
+                await self.hentVenner()
+            }
+        }
     }
 
     func kudos(_ o: DeltOkt) {
