@@ -27,6 +27,8 @@ struct MoteView: View {
     @State private var macSak: String?
     #endif
     @FocusState private var skriver: Bool
+    /// Forslag 20.12.2026: Magasin også på iPhone (Innstillinger → Utseende)
+    @AppStorage("moteIphoneMagasin") private var magasin = false
 
     private var mote: Mote? { store.mote(moteId) }
     private var saker: [Sak] { store.saker[moteId] ?? [] }
@@ -55,7 +57,22 @@ struct MoteView: View {
     @ViewBuilder private var bodyDel1: some View {
         // Øverst bare én kompakt linje, så sakslista kommer rett under (Tor 12.12.2026: «poenget med møterappen er
         // sakslisten og notater i hver sak»). Sammendrag, forrige møte, notater og dokumenter står under sakslista.
-        if let m = mote {
+        #if os(iOS)
+        if magasin, let m = mote {
+            Section {
+                MagasinToppTelefon(mote: m, uten: utenStandpunkt, totalt: vedtakssaker.count,
+                                   nye: saker.filter { !$0.lest && ($0.status == "ny" || $0.status == "endret") }.count)
+                    .listRowInsets(EdgeInsets())
+                if opptakPaagaar {
+                    OpptakStripeTelefon(saker: saker) {
+                        referatOpptak = OpptakLenke(moteId: moteId, opptakId: OpptakStore.shared.aktivt?.id)
+                    }
+                    .listRowInsets(EdgeInsets())
+                }
+            }
+        }
+        #endif
+        if let m = mote, !erMagasin {
             Section {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(toppLinje(m)).font(.subheadline)
@@ -302,6 +319,14 @@ struct MoteView: View {
                                              : "ta stilling: \(utenStandpunkt) av \(vedtakssaker.count) gjenstår")
         }
         return deler.joined(separator: " · ")
+    }
+
+    private var erMagasin: Bool {
+        #if os(iOS)
+        magasin
+        #else
+        false
+        #endif
     }
 
     private var opptakPaagaar: Bool {

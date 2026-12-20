@@ -207,3 +207,12 @@ Tor syntes det var tungvint at referatet bare lå i opptaksvinduet (undermeny un
 - Deler som bare sier «Ingen …» (f.eks. MINE NOTATER uten notater) vises ikke.
 - Mac Magasin: «Ingen sammendrag ennå.» vises ikke når møtet har et referat.
 - Kortene per sak (referatpunkter med tidspunkt) står under, som før.
+
+## FORSLAG 20.12.2026 – Magasin på iPhone (grenen forslag/moter-magasin-iphone, ikke vedtatt)
+- Innstillinger → Utseende → «Møtesiden: Klassisk liste / Magasin». Standard Klassisk, så ingenting endres før Tor velger.
+- Magasin på iPhone: møtesiden starter med den mørke indigo toppen fra Mac – dagen i stor serif, overlinja
+  («MANDAG 15. FEBRUAR · STYRET»), tittelen i serif, brikker for tid («17:00 · om 3 t»), sted og «Pågår nå» (brytes til
+  ny linje, aldri kuttet), og boksen «DU MÅ TA STILLING · 3 saker av 7» / «KLAR TIL MØTET».
+- Mens opptaket går: den røde stripa rett under toppen med klokka, «Åpne opptaket ›» og «Vi er her»-menyen.
+  Ingen Stopp i stripa (Stopp står øverst i opptaket med bekreftelse, som før).
+- Alt under toppen (sakslista, Det som ble sagt, notater, dokumenter) er de samme radene som i Klassisk.

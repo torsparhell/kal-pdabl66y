@@ -179,37 +179,9 @@ struct MagasinSide: View {
         .background(Magasin.blekk)
     }
 
-    private var overlinje: String {
-        let dag = mote.startDato.map { d in
-            let f = DateFormatter(); f.locale = Locale(identifier: "nb_NO"); f.dateFormat = "EEEE d. MMMM"
-            return f.string(from: d)
-        } ?? "Uten dato"
-        return "\(dag) · \(mote.organKort)".uppercased()
-    }
-
-    /// «17:00 · om 3 t 15 min», «17:00 · i morgen», «Avholdt 3. nov.»
-    private var tidTekst: String {
-        guard let s = mote.startDato else { return "Uten tid" }
-        // Heldagsmøte: ingen klokkeslett (feiljakt b29-10)
-        if mote.erHeldag {
-            if mote.pagar() || Calendar.current.isDateInToday(s) { return "Hele dagen" }
-            if s > .now { let r = Dato.relativ(s); return r.isEmpty ? Dato.kort(s) : "Hele dagen · \(r.lowercased())" }
-            return "Var \(Dato.kort(s))"
-        }
-        let k = DateFormatter(); k.dateFormat = "HH:mm"
-        let kl = k.string(from: s)
-        if mote.pagar() { return "Startet \(kl)" }
-        let igjen = s.timeIntervalSinceNow
-        if igjen > 0 && Calendar.current.isDateInToday(s) {
-            let t = Int(igjen) / 3600, m = (Int(igjen) % 3600) / 60
-            return "\(kl) · om " + (t > 0 ? "\(t) t \(m) min" : "\(m) min")
-        }
-        if igjen > 0 {
-            let r = Dato.relativ(s)
-            return r.isEmpty ? "\(kl) · \(Dato.kort(s))" : "\(kl) · \(r.lowercased())"
-        }
-        return "Var \(Dato.kort(s)) kl. \(kl)"
-    }
+    // Overlinja og tida er felles med iPhone (MoteMagasinTelefon.swift, forslag 20.12.2026)
+    private var overlinje: String { mote.magasinOverlinje }
+    private var tidTekst: String { mote.magasinTid }
 
     private func brikke(_ tekst: String, _ symbol: String) -> some View {
         Label(tekst, systemImage: symbol)
