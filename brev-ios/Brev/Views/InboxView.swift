@@ -1384,6 +1384,7 @@ struct InboxView: View {
         case .filter(let id): return settings.filter(id)?.name ?? "Filter"
         case .folder(let folder): return folder.title
         case .vip: return "VIP"
+        case .egenMappe(_, let navn): return navn.split(separator: "/").last.map(String.init) ?? navn
         }
     }
 

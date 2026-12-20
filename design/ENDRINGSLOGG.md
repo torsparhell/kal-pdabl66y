@@ -1018,3 +1018,4 @@ Planlagte.swift og rad i Innstillinger.
 
 ## 20.12.2026 – Budsjett: rapporter (Tor sa ja, flettet inn fra forslag/budsjett-rapporter). Angre: revert flettingen.
 Inntekt mot utgift og Alder på pengene i Plan (iPhone) og verktøylinja i Plan (Mac).
+- 20.12.2026 Brev Mac (Tor sa ja): VIP-avsendere og «Demp samtalen» (høyreklikk) flettet inn fra forslag/brev-vip-demp, og egne IMAP-mapper i sidemenyen og Magasin-menyen med dra-til-mappe flettet inn fra forslag/brev-mac-dra-til-mappe. Se brev-mac/DESIGN.md. Angre: revert flettingen.

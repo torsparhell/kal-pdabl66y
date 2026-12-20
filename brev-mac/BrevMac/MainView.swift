@@ -117,6 +117,7 @@ struct MainView: View {
             // Forrige mappe som ennå lastes, stoppes (raske bytter hang, Tor 17.12.2026)
             state.mappeLasting?.cancel()
             if case .folder(let folder) = item.scope { state.mappeLasting = Task { await mail.loadFolder(folder) } }
+            if case .egenMappe(let konto, let navn) = item.scope { state.mappeLasting = Task { await mail.loadEgenMappe(konto, navn) } }
         }
         .onChange(of: mail.reopenCompose?.id) { _, id in
             if id != nil, let ctx = mail.reopenCompose {
@@ -367,11 +368,26 @@ struct SidebarView: View {
                     DisclosureGroup {
                         ForEach([SpecialFolder.sent, .drafts, .archive, .junk, .trash], id: \.self) { folder in
                             row(.accountFolder(acc.id, folder), folder.title, folder.icon)
+                                .dropDestination(for: String.self) { ider, _ in
+                                    switch folder {
+                                    case .archive: return state.slipp(ider, mail, i: acc.id, til: .arkiv)
+                                    case .trash: return state.slipp(ider, mail, i: acc.id, til: .papirkurv)
+                                    default: return false
+                                    }
+                                }
+                        }
+                        // Egne mapper (forslag 20.12.2026): kan åpnes, og e-post kan dras hit fra lista
+                        ForEach(state.egneMapper(acc.id), id: \.self) { navn in
+                            row(.egenMappe(acc.id, navn), navn.split(separator: "/").last.map(String.init) ?? navn, "folder")
+                                .dropDestination(for: String.self) { ider, _ in
+                                    state.slipp(ider, mail, i: acc.id, til: .mappe(navn))
+                                }
                         }
                     } label: {
                         // Innboksen kan alltid åpnes; med «skjul dubletter» vises det som ikke ligger i en annen innboks
                         row(.inbox(acc.id), acc.label, "tray", count: mail.unreadInbox(acc.id), color: acc.color)
                     }
+                    .task { state.hentMapper(mail, for: acc.id) }
                 }
             }
         }

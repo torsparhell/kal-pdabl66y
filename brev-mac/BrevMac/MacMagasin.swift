@@ -88,6 +88,8 @@ struct MagasinVindu: View {
         }
         .environment(\.brevMagasin, true)
         .toolbarTitleMenu { postkasseMeny }
+        // Mappene til «Egne mapper» i menyen hentes i bakgrunnen (forslag 20.12.2026)
+        .task { for k in accounts.active { state.hentMapper(mail, for: k.id) } }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 // Fra sidemenyen i Klassisk: hent ny e-post, med hjul mens den hentes
@@ -119,6 +121,7 @@ struct MagasinVindu: View {
         case .oppfolging: return "Venter på svar"
         case .filter(let id): return settings.filters.first { $0.id == id }?.name ?? "Filter"
         case .folder(let f), .accountFolder(_, let f): return f.title
+        case .egenMappe(_, let navn): return navn.split(separator: "/").last.map(String.init) ?? navn
         case nil: return "Innboks"
         }
     }
@@ -158,6 +161,15 @@ struct MagasinVindu: View {
                     velg(.inbox(konto.id), "Innboks", "tray", antall: mail.unreadInbox(konto.id))
                     ForEach([SpecialFolder.sent, .drafts, .archive, .junk, .trash], id: \.self) { mappe in
                         velg(.accountFolder(konto.id, mappe), mappe.title, mappe.icon)
+                    }
+                    // Egne IMAP-mapper, som i sidemenyen i Klassisk (forslag 20.12.2026)
+                    let egne = state.egneMapper(konto.id)
+                    if !egne.isEmpty {
+                        Section("Egne mapper") {
+                            ForEach(egne, id: \.self) { navn in
+                                velg(.egenMappe(konto.id, navn), navn.split(separator: "/").last.map(String.init) ?? navn, "folder")
+                            }
+                        }
                     }
                 } label: {
                     Label(konto.label, systemImage: "tray")

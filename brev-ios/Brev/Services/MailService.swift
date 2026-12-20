@@ -235,6 +235,20 @@ actor MailService {
         }
     }
 
+    /// De nyeste e-postene i en av kontoens egne mapper (fullt IMAP-navn, f.eks. «Foreningen/Styret»)
+    func fetchNamed(_ name: String, limit: Int = 50) async throws -> [MailItem] {
+        let id = account.id
+        return try await inMailbox(name) { server, selection in
+            guard let latest = selection.latest(limit) else { return [] }
+            let infos = try await server.fetchMessageInfosBulk(using: latest)
+            return infos.compactMap { info -> MailItem? in
+                var item = MailItem(accountID: id, info: info)
+                item?.folder = name
+                return item
+            }
+        }
+    }
+
     /// Henter hele e-posten. Bruker BODY.PEEK, så den blir ikke merket som lest av seg selv.
     func fetchMessage(_ item: MailItem) async throws -> Message {
         do {

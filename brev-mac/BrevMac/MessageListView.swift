@@ -333,6 +333,8 @@ struct MessageListView: View {
             .onAppear { mail.ensurePreview(item) }
             .onDisappear { mail.dropPreview(item) }
             .modifier(UtgangsAnimasjon(handling: utgangRader.utgang[item.id]))
+            // Dra e-post til en mappe i sidemenyen (forslag 20.12.2026). Er raden valgt, følger hele utvalget med.
+            .draggable(state.selection.contains(item.id) ? state.selection.sorted().joined(separator: "\n") : item.id)
             .modifier(sveip(item))
             .id("\(item.id)#\(lukk[item.id] ?? 0)")
             .tag(item.id)
@@ -407,6 +409,7 @@ struct MessageListView: View {
         case .folder(let f): return f.title
         case .account(let id): return accounts.account(id)?.label ?? "Innboks"
         case .filter(let id): return settings.filter(id)?.name ?? "Filter"
+        case .egenMappe(_, let navn): return navn.split(separator: "/").last.map(String.init) ?? navn
         }
     }
 

@@ -248,6 +248,8 @@ enum MailboxScope: Hashable, Sendable {
     case folder(SpecialFolder)
     /// E-post fra VIP-avsendere (forslag 20.12.2026)
     case vip
+    /// En av kontoens egne IMAP-mapper (forslag 20.12.2026: egne mapper i Mac-menyen og dra e-post til mappe)
+    case egenMappe(UUID, String)
 }
 
 /// Spesialmappene på serveren (finnes med andre navn hos Gmail, f.eks. «[Gmail]/Sent Mail»)

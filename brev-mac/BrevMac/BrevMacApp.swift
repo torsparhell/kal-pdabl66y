@@ -207,6 +207,33 @@ final class MacState: ObservableObject {
     /// Mappene per konto, til «Flytt til mappe» i høyreklikkmenyen og leseren (12.12.2026).
     /// Hentes i bakgrunnen, så menyen har dem klare når den åpnes.
     @Published var mapper: [UUID: [String]] = [:]
+
+    /// Kontoens egne mapper, uten spesialmappene og innboksen (til sidemenyen og Magasin-menyen)
+    func egneMapper(_ konto: UUID) -> [String] {
+        let spesial = ["inbox", "drafts", "sent", "trash", "junk", "spam", "archive", "all mail", "starred", "important",
+                       "kladd", "sendt", "papirkurv", "søppelpost", "arkiv", "utkast", "sent mail", "deleted items", "sent items"]
+        return (mapper[konto] ?? []).filter { navn in
+            let siste = (navn.split(separator: "/").last.map(String.init) ?? navn).lowercased()
+            return !navn.hasPrefix("[Gmail]") && !spesial.contains(siste) && navn.uppercased() != "INBOX"
+        }
+    }
+
+    /// Slipp av e-post fra lista på en mappe i sidemenyen (forslag 20.12.2026). `ider` er radenes id-er;
+    /// er raden en del av et utvalg, flyttes hele utvalget, og hele samtalen som ellers.
+    func slipp(_ ider: [String], _ mail: MailStore, i konto: UUID, til mål: SlippMål) -> Bool {
+        let rader = ider.flatMap { $0.split(separator: "\n").map(String.init) }
+        let alle = helSamtale(rader.compactMap { mail.item($0) }, mail).filter { $0.accountID == konto }
+        guard !alle.isEmpty else { return false }
+        switch mål {
+        case .arkiv: fjern(alle) { await mail.archive($0) }
+        case .papirkurv: fjern(alle, som: .trash) { await mail.trash($0) }
+        case .mappe(let navn):
+            let ute = alle.filter { $0.folder != navn }
+            guard !ute.isEmpty else { return false }
+            fjern(ute, som: .move) { await mail.move($0, to: navn) }
+        }
+        return true
+    }
     private var henterMapper: Set<UUID> = []
 
     func hentMapper(_ mail: MailStore, for konto: UUID) {
@@ -343,6 +370,8 @@ enum SidebarItem: Hashable {
     case filter(UUID)
     case folder(SpecialFolder)     // alle kontoer
     case accountFolder(UUID, SpecialFolder)
+    /// En av kontoens egne IMAP-mapper (forslag 20.12.2026)
+    case egenMappe(UUID, String)
 
     var scope: MailboxScope {
         switch self {
@@ -354,13 +383,14 @@ enum SidebarItem: Hashable {
         case .outbox, .oppfolging: return .all
         case .filter(let id): return .filter(id)
         case .folder(let f), .accountFolder(_, let f): return .folder(f)
+        case .egenMappe(let id, let navn): return .egenMappe(id, navn)
         }
     }
 
     var accountFilter: UUID? {
         switch self {
         case .inbox(let id): return id
-        case .accountFolder(let id, _): return id
+        case .accountFolder(let id, _), .egenMappe(let id, _): return id
         default: return nil
         }
     }
@@ -422,3 +452,6 @@ final class SamtaleBuffer {
     @Published var fjernes: Set<String> = []
     @Published var utgang: [String: SwipeAction] = [:]
 }
+
+/// Hvor e-post som slippes i sidemenyen havner (forslag 20.12.2026)
+enum SlippMål { case arkiv, papirkurv, mappe(String) }
