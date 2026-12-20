@@ -395,13 +395,82 @@ async function epostKonto(k: Konto, b: Budsjett, rapport: string[]) {
           on conflict (konto_id, mappe) do update set feil = excluded.feil`;
       }
     }
+    // Rader for mapper kontoen ikke bruker, og som aldri har lyktes, er spøkelser fra en feil før mappevalget (20.12.2026:
+    // én tidsavbrudd 18.12 la en «INBOX»-rad på kasserer-kontoen, som bare leser «All e-post» – feilen sto i helse for alltid).
+    await sql`delete from innsamling.postkasser where konto_id = ${k.konto_id} and sist_ok is null
+      and mappe <> all(${sql.array(mapper.map(([m]) => m))}::text[])`;
   } catch (e) {
     const f = (e as Error).message.slice(0, 300);
     rapport.push(`${k.epost}: FEIL ${f}`);
-    await sql`insert into innsamling.postkasser (konto_id, mappe, rolle, feil) values (${k.konto_id}, 'INBOX', 'innboks', ${f})
-      on conflict (konto_id, mappe) do update set feil = excluded.feil`;
+    // Feilen kom før mappene ble valgt (tilkobling eller innlogging): merk mappene kontoen faktisk har.
+    // Bare når kontoen ikke har noen ennå (første runde), lages en rad – ellers ble det en mappe kontoen aldri bruker.
+    const merket = await sql`update innsamling.postkasser set feil = ${f} where konto_id = ${k.konto_id} returning mappe`;
+    if (!merket.length) {
+      await sql`insert into innsamling.postkasser (konto_id, mappe, rolle, feil) values (${k.konto_id}, 'INBOX', 'innboks', ${f})
+        on conflict (konto_id, mappe) do update set feil = excluded.feil`;
+    }
   } finally {
     await imap.ut();
+  }
+}
+
+// ---------------- Google Drive (Tor 20.12.2026) ----------------
+// Dokumenter som er endret siden sist, med tekst og kommentarer, til innsamling.drive. Kalenderdelen av den daglige
+// gjennomgangen (som nå går på API-kreditten uten Drive-koblingen) leser derfra. Høyst én gang i timen per konto,
+// høyst 15 filer per runde. Bruker Brevs Google-innlogging (drive.readonly).
+const DRIVE_EKSPORT: Record<string, string> = {
+  "application/vnd.google-apps.document": "text/plain",
+  "application/vnd.google-apps.spreadsheet": "text/csv",
+  "application/vnd.google-apps.presentation": "text/plain",
+};
+async function drive(kontoer: Konto[], rapport: string[]) {
+  for (const k of kontoer.filter((x) => x.type === "gmail" && x.hemmelighet)) {
+    const [st] = await sql`select sist_forsok from innsamling.drive_kontoer where konto_id = ${k.konto_id}`;
+    if (st?.sist_forsok && Date.now() - new Date(st.sist_forsok).getTime() < 50 * 60e3) continue;
+    await sql`insert into innsamling.drive_kontoer (konto_id, epost, sist_forsok) values (${k.konto_id}, ${k.epost}, now())
+      on conflict (konto_id) do update set sist_forsok = now(), epost = excluded.epost`;
+    try {
+      const token = await googleTilgang(k.hemmelighet!);
+      const h = { authorization: `Bearer ${token}` };
+      const [m] = await sql`select max(endret) siste from innsamling.drive where konto_id = ${k.konto_id}`;
+      const fra = m?.siste ? new Date(new Date(m.siste).getTime() - 5 * 60e3) : new Date(Date.now() - 14 * 864e5);
+      const u = new URL("https://www.googleapis.com/drive/v3/files");
+      u.searchParams.set("q", `modifiedTime > '${fra.toISOString()}' and trashed = false and mimeType != 'application/vnd.google-apps.folder'`);
+      u.searchParams.set("orderBy", "modifiedTime");
+      u.searchParams.set("pageSize", "15");
+      u.searchParams.set("includeItemsFromAllDrives", "true");
+      u.searchParams.set("supportsAllDrives", "true");
+      u.searchParams.set("fields", "files(id,name,mimeType,modifiedTime,webViewLink,owners(displayName),lastModifyingUser(displayName,me))");
+      const liste = await (await fetch(u, { headers: h })).json();
+      if (liste.error) throw new Error(`Drive: ${liste.error.message}`);
+      let n = 0;
+      for (const f of liste.files ?? []) {
+        let tekst: string | null = null;
+        const eksport = DRIVE_EKSPORT[f.mimeType];
+        if (eksport) {
+          const r = await fetch(`https://www.googleapis.com/drive/v3/files/${f.id}/export?mimeType=${encodeURIComponent(eksport)}`, { headers: h });
+          tekst = r.ok ? (await r.text()).slice(0, 100000) : null;
+          if (!r.ok) await r.body?.cancel();
+        }
+        const kr = await (await fetch(`https://www.googleapis.com/drive/v3/files/${f.id}/comments?pageSize=100&fields=comments(author(displayName),content,createdTime,modifiedTime,resolved,quotedFileContent(value),replies(author(displayName),content,createdTime))`, { headers: h })).json();
+        const kommentarer = kr.error ? null : (kr.comments ?? []);
+        await sql`insert into innsamling.drive (id, konto_id, konto, navn, mime, endret, endret_av, endret_av_meg, eier, lenke, tekst, kommentarer, hentet_at)
+          values (${f.id}, ${k.konto_id}, ${k.epost}, ${f.name}, ${f.mimeType}, ${f.modifiedTime}, ${f.lastModifyingUser?.displayName ?? null},
+            ${f.lastModifyingUser?.me ?? null}, ${f.owners?.[0]?.displayName ?? null}, ${f.webViewLink ?? null}, ${tekst},
+            ${kommentarer === null ? null : JSON.stringify(kommentarer)}::jsonb, now())
+          on conflict (id) do update set konto_id = excluded.konto_id, konto = excluded.konto, navn = excluded.navn, mime = excluded.mime,
+            endret = excluded.endret, endret_av = excluded.endret_av, endret_av_meg = excluded.endret_av_meg, eier = excluded.eier,
+            lenke = excluded.lenke, tekst = excluded.tekst, kommentarer = excluded.kommentarer, hentet_at = now(), behandlet_at = null
+          where innsamling.drive.endret is distinct from excluded.endret`;
+        n++;
+      }
+      await sql`update innsamling.drive_kontoer set sist_ok = now(), feil = null where konto_id = ${k.konto_id}`;
+      if (n) rapport.push(`drive ${k.epost}: ${n} endret`);
+    } catch (e) {
+      const f = (e as Error).message.slice(0, 300);
+      rapport.push(`drive ${k.epost}: FEIL ${f}`);
+      await sql`update innsamling.drive_kontoer set feil = ${f} where konto_id = ${k.konto_id}`;
+    }
   }
 }
 
@@ -559,6 +628,7 @@ async function rydd(rapport: string[]) {
   await sql`delete from innsamling.hendelser where slutt < now() - interval '60 days'`;
   await sql`delete from innsamling.rss where publisert < now() - interval '60 days'`;
   await sql`delete from innsamling.logg where tid < now() - interval '14 days'`;
+  await sql`delete from innsamling.drive where endret < now() - interval '90 days'`;
   rapport.push(`rydd: ${gamle.length} vedleggsfiler, ${slettet.count} e-poster`);
 }
 
@@ -610,6 +680,8 @@ async function runde(inn: { deler?: string[]; fase?: string; kjede?: string; led
     if (fase === "start") {
       if (deler.includes("rss")) await rss(rapport).catch((e) => rapport.push(`rss: FEIL ${e.message}`));
       if (deler.includes("kalender")) await kalendere(await kontoer(), rapport).catch((e) => rapport.push(`kalender: FEIL ${e.message}`));
+      // Drive går med den vanlige runden (hvert 15. min), men bare én gang i timen per konto (se drive()).
+      if (deler.includes("kalender") || deler.includes("drive")) await drive(await kontoer(), rapport).catch((e) => rapport.push(`drive: FEIL ${e.message}`));
       neste = deler.includes("epost") ? "epost" : "tekst";
     } else if (fase === "epost") {
       const b: Budsjett = { bytes: 0, antall: 0, start: Date.now(), mer: false };

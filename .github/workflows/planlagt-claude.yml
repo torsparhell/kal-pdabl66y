@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       jobb:
-        description: "time, innboks, kalender, brief, ettermiddag eller avkryss"
+        description: "time, innboks, kalender, brief, ettermiddag, avkryss eller ukesjekk"
         required: true
         default: time
 
