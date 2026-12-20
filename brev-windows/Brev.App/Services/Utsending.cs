@@ -120,6 +120,7 @@ namespace Brev.Win.Services
             KladdLager.Lagre(kladd);
 
             int sekunder = Math.Clamp(Innstillinger.Felles.AngreSendingSekunder, 0, 60);
+            if (sekunder == 5) sekunder = 6; // gammel verdi – valgene er 6/10/20/30 som på iPhone/Mac (16.12.2026)
             if (_traad == null || sekunder == 0)
             {
                 _ = SendNaaAsync(kladd);

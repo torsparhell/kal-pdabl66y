@@ -61,7 +61,7 @@ og står under Innstillinger → Generelt.
 - **Signatur:** Innstillinger → Kontoer → **Signatur** på kontoen. Den settes inn under teksten, over sitatet.
 - **Alt lagres av seg selv.** Lukker du vinduet med X, ligger e-posten i **Kladd**. Krasjer Brev eller PC-en, åpnes
   vinduet igjen neste gang. **Forkast** (søppelbøtta) sletter kladden – «Angre» i bobla legger den tilbake.
-- **Sending:** vinduet lukkes, og bobla «Sender · Angre» står i 10 sekunder (5, 10, 20 eller 30 i Innstillinger →
+- **Sending:** vinduet lukkes, og bobla «Sender · Angre» står i 6 sekunder (6, 10, 20 eller 30 i Innstillinger →
   Generelt). Angre åpner e-posten igjen. Uten nett havner den i **Utboks** (står i venstre kolonne bare da) og sendes
   av seg selv når nettet er tilbake. Andre feil: e-posten åpnes igjen, og feilen står i banneret øverst.
 - **Ingen dobbeltsending (16.12.2026):** hver e-post har en fast Message-ID som brukes ved alle forsøk. Brøt sendingen

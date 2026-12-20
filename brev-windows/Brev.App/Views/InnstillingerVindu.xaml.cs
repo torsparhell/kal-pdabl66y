@@ -86,7 +86,7 @@ namespace Brev.Win.Views
                 _ => 0,
             };
             int sek = Innstillinger.Felles.AngreSendingSekunder;
-            AngreSendingBoks.SelectedIndex = sek <= 5 ? 0 : sek <= 10 ? 1 : sek <= 20 ? 2 : 3;
+            AngreSendingBoks.SelectedIndex = sek <= 6 ? 0 : sek <= 10 ? 1 : sek <= 20 ? 2 : 3;
             _laster = false;
             VersjonTekst.Text = "Brev for Windows, versjon " + UpdateService.Felles.DenneVersjonen;
 

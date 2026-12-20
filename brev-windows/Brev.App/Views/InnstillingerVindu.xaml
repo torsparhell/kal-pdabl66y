@@ -65,7 +65,7 @@
                             MinWidth="320"
                             Margin="0,12,0,0"
                             SelectionChanged="AngreSending_SelectionChanged">
-                            <ComboBoxItem Content="5 sekunder" Tag="5" />
+                            <ComboBoxItem Content="6 sekunder" Tag="6" />
                             <ComboBoxItem Content="10 sekunder" Tag="10" />
                             <ComboBoxItem Content="20 sekunder" Tag="20" />
                             <ComboBoxItem Content="30 sekunder" Tag="30" />
