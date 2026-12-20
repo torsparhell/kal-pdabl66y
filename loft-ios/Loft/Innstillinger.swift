@@ -36,9 +36,10 @@ struct Innstillinger: View {
                     }
                 } footer: { Text("Bare venner du har godtatt, ser sammendraget av øktene du deler.") }
                 Section {
-                    Button(role: .destructive) { lager.loggUt(); lukk() } label: {
+                    Button { lager.loggUt(); lukk() } label: {
                         Label("Logg ut", systemImage: "rectangle.portrait.and.arrow.right")
                     }
+                    .foregroundStyle(Farge.dempet)
                 } footer: { Text("Øktene ligger igjen på telefonen og i skyen. Du logger inn igjen med Gjøreliste-kontoen.") }
             }
             .scrollContentBackground(.hidden)

@@ -102,6 +102,10 @@ struct OktDetalj: View {
                             if !s.merknad.isEmpty { Text(s.merknad).font(.caption).foregroundStyle(Farge.dempet) }
                             Spacer(minLength: 0)
                             if s.rekord { Image(systemName: "trophy").foregroundStyle(Farge.rekord) }
+                            Button { lager.slettSett(okt.id, ov.id, s.id) } label: { Image(systemName: "trash") }
+                                .buttonStyle(.borderless).foregroundStyle(Farge.dempet)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .accessibilityLabel("Slett settet")
                         }
                         .swipeActions { Button(role: .destructive) { lager.slettSett(okt.id, ov.id, s.id) } label: { Label("Slett settet", systemImage: "trash") } }
                         .contextMenu { Button(role: .destructive) { lager.slettSett(okt.id, ov.id, s.id) } label: { Label("Slett settet", systemImage: "trash") } }
