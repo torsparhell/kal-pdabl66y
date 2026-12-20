@@ -20,6 +20,7 @@ struct HjemView: View {
                         HuskSeksjon()
                         BeskjedSeksjon()
                         ListeSeksjon()
+                        MerSeksjon()
                     }
                     .listStyle(.insetGrouped)
                 }
@@ -52,6 +53,27 @@ struct HjemView: View {
             }
             .sheet(isPresented: $visTegn) { TegneView().environmentObject(store) }
             .sheet(isPresented: $visInnst) { InnstillingerView().environmentObject(store) }
+        }
+        // Sparing, Julegaver, Huset og Gjøremål som på Mac (forslag 20.12.2026)
+        .environmentObject(MacData.shared)
+        .task { await MacData.shared.lastAlt() }
+    }
+}
+
+// MARK: - Mer (Tor sa ja 20.12.2026)
+
+/// De samme delene som Mac har i sidepanelet, med de samme sidene (Seksjoner.swift er delt med Mac).
+/// Står nederst i lista; veggvisningen er ikke endret.
+struct MerSeksjon: View {
+    @EnvironmentObject var data: MacData
+    var body: some View {
+        Section {
+            NavigationLink { GjoremalView() } label: {
+                LabeledContent { Text("\(data.oppgaver.count)").monospacedDigit() } label: { Label("Gjøremål", systemImage: "checkmark.circle") }
+            }
+            NavigationLink { SparingView() } label: { Label("Sparing", systemImage: "chart.line.uptrend.xyaxis") }
+            NavigationLink { JulegaverView() } label: { Label("Julegaver", systemImage: "gift") }
+            NavigationLink { HusetView() } label: { Label("Huset", systemImage: "house") }
         }
     }
 }
@@ -641,14 +663,7 @@ private struct HandleFlis: View {
 
 // MARK: Kalender (fra kalenderne på iPaden)
 
-struct Hendelse: Identifiable {
-    var id: String
-    var tittel: String
-    var start: Date
-    var slutt: Date
-    var heldag: Bool
-    var farge: Color
-}
+// Hendelse ligger i HjemData.swift (delt med Mac fra 20.12.2026)
 
 @MainActor
 final class KalenderKilde: ObservableObject {
@@ -672,7 +687,7 @@ final class KalenderKilde: ObservableObject {
             .filter { $0.endDate > Date() || $0.isAllDay }
             .sorted { ($0.isAllDay ? 0 : 1, $0.startDate) < ($1.isAllDay ? 0 : 1, $1.startDate) }
             .map { Hendelse(id: ($0.eventIdentifier ?? UUID().uuidString) + $0.startDate.description, tittel: $0.title ?? "",
-                            start: $0.startDate, slutt: $0.endDate, heldag: $0.isAllDay, farge: Color(cgColor: $0.calendar.cgColor)) }
+                            start: $0.startDate, slutt: $0.endDate, heldag: $0.isAllDay, farge: Color(cgColor: $0.calendar.cgColor), kalender: $0.calendar.title) }
     }
 }
 

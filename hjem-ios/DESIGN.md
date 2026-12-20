@@ -17,3 +17,8 @@
 
 ## «Ny beskjed» kan rulles (Tor 12.12.2026, designvalg punkt 19)
 - Arket «Ny beskjed» kan rulles: «Til», «Tekst», så rull ned til tegneflata – også på den lave ytre skjermen med tastaturet ute. Gjelder iPhone og Android; nettsiden kunne rulles fra før.
+
+## Sparing, Julegaver, Huset og Gjøremål også på iPhone (Tor sa ja 20.12.2026)
+- Vanlig visning (ikke veggskjerm): ny seksjon nederst i lista med fire rader: Gjøremål (antall), Sparing, Julegaver og Huset. Hver åpner den samme siden som på Mac – koden er delt (hjem-ios/Hjem/Seksjoner.swift og HjemData.swift, flyttet fra hjem-mac).
+- Veggvisningen er ikke endret. iPad på veggen får de nye sidene bare i vanlig visning.
+- Kjent svakhet arvet fra Mac: sparemål endres med dobbelttrykk/langt trykk, ingen synlig Endre-knapp (står i designgjennomgangen).

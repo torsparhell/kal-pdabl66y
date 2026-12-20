@@ -1018,3 +1018,6 @@ Planlagte.swift og rad i Innstillinger.
 
 ## 20.12.2026 – Budsjett: rapporter (Tor sa ja, flettet inn fra forslag/budsjett-rapporter). Angre: revert flettingen.
 Inntekt mot utgift og Alder på pengene i Plan (iPhone) og verktøylinja i Plan (Mac).
+
+## 20.12.2026 – Hjem: Mac-delene på iPhone (Tor sa ja, flettet inn fra forslag/hjem-iphone-paritet). Angre: revert flettingen.
+Seksjoner.swift og MacData flyttet til hjem-ios/Hjem og delt; ny seksjon nederst i lista på iPhone.
