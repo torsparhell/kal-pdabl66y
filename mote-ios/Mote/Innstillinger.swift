@@ -6,6 +6,7 @@ import SwiftUI
 struct Innstillinger: View {
     @State private var innlogget = API.shared.isLoggedIn
     @State private var openaiNokkel = Nokkel.hent("openai")
+    @AppStorage("moteIphoneMagasin") private var magasin = false
     #if os(iOS)
     @Environment(\.dismiss) private var lukk
     #endif
@@ -33,6 +34,18 @@ struct Innstillinger: View {
             } footer: {
                 Text("Trengs bare når du velger OpenAI som taletjeneste i opptaket. Nøkkelen lagres bare i nøkkelringen på denne enheten.")
             }
+            #if os(iOS)
+            Section {
+                Picker("Møtesiden", selection: $magasin) {
+                    Text("Klassisk liste").tag(false)
+                    Text("Magasin").tag(true)
+                }
+            } header: {
+                Text("Utseende")
+            } footer: {
+                Text("Magasin har den mørke toppen og den røde opptakstripa fra Mac. Sakslista og notatene er de samme.")
+            }
+            #endif
             #if os(macOS)
             Section {
                 Picker("Vis sakene", selection: Binding(get: { MacVisning.shared.standard }, set: { MacVisning.shared.standard = $0 })) {
