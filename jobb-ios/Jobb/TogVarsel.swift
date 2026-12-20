@@ -116,7 +116,7 @@ final class TogVarsel: NSObject, CLLocationManagerDelegate {
         if let kommer {
             ark.addAction(UIAlertAction(title: "Slutt å varsle før toget kommer (\(kommer.valg.forMin ?? 0) min)", style: .destructive) { _ in self.stopp(kommer.valg.id) })
         } else {
-            ark.addAction(UIAlertAction(title: "Varsle før toget kommer hit …", style: .default) { _ in self.velgMinutter(valg) })
+            ark.addAction(UIAlertAction(title: "Varsle før toget kommer hit", style: .default) { _ in self.velgMinutter(valg) })
         }
         ark.addAction(UIAlertAction(title: "Avbryt", style: .cancel))
         vis(ark)
