@@ -65,6 +65,18 @@ struct SettingsView: View {
                         if acc.isPaused {
                             Text("Pauset").font(.subheadline).foregroundStyle(.secondary)
                         }
+                        // Synlig knapp for pause/fortsett i tillegg til sveip (designgjennomgang 20.12.2026)
+                        Button {
+                            setPaused(acc, !acc.isPaused)
+                        } label: {
+                            Image(systemName: acc.isPaused ? "play.circle" : "pause.circle")
+                                .font(.title3)
+                                .foregroundStyle(acc.isPaused ? Color.green : Color.secondary)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel(acc.isPaused ? "Fortsett kontoen" : "Sett kontoen på pause")
                     }
                 }
                 .swipeActions(edge: .leading) {

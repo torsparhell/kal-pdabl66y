@@ -5,7 +5,8 @@ import SwiftUI
 struct MacOutboxView: View {
     @EnvironmentObject var mail: MailStore
     @EnvironmentObject var accounts: AccountStore
-    @State private var deleting: OutboxEntry?
+    /// Angreboblen etter sletting, som på iPhone (designgjennomgang 20.12.2026: ingen «Slette e-posten?»)
+    @State private var angre: Angring?
     /// Planlagt e-post som skal sendes før tiden: spør først, som på iPhone (Tor 13.12.2026, skisse gj-b11-08)
     @State private var sendingEarly: OutboxEntry?
 
@@ -22,7 +23,7 @@ struct MacOutboxView: View {
                         if entry.delivered != true {
                             Button { mail.editOutbox(entry.id) } label: { Label("Rediger", systemImage: "pencil") }
                         }
-                        Button(role: .destructive) { deleting = entry } label: { Label("Slett", systemImage: "trash") }
+                        Button(role: .destructive) { slett(entry) } label: { Label("Slett", systemImage: "trash") }
                     }
             }
         }
@@ -48,14 +49,7 @@ struct MacOutboxView: View {
                 }
             }
         }
-        .confirmationDialog("Slette e-posten?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-                            titleVisibility: .visible, presenting: deleting) { entry in
-            Button("Slett uten å sende", role: .destructive) { mail.removeFromOutbox(entry.id) }
-        } message: { entry in
-            Text(entry.delivered == true
-                 ? "E-posten er allerede sendt. Bare kopien i Sendt blir ikke lagret."
-                 : "«\(entry.subject.isEmpty ? "(uten emne)" : entry.subject)» blir ikke sendt.")
-        }
+        .overlay(alignment: .bottom) { AngreBoble(angre: $angre) }
         // «Send nå» på en planlagt e-post spør først, som på iPhone (Tor 13.12.2026, skisse gj-b11-08)
         .confirmationDialog(sendingEarly.map(\.sendNaaTittel) ?? "",
                             isPresented: Binding(get: { sendingEarly != nil }, set: { if !$0 { sendingEarly = nil } }),
@@ -67,6 +61,12 @@ struct MacOutboxView: View {
             }
             Button("Avbryt", role: .cancel) {}
         }
+    }
+
+    /// Slett med en gang, med angreboble (designgjennomgang 20.12.2026)
+    private func slett(_ entry: OutboxEntry) {
+        guard let a = mail.slettFraUtboksMedAngre(entry.id) else { return }
+        withAnimation { angre = a }
     }
 
     /// «Send nå»: planlagte e-poster spør først, resten sendes som før

@@ -56,7 +56,8 @@ struct FraClaudeView: View {
         .alert("Fikk ikke forkastet utkastet", isPresented: Binding(
             get: { store.forkastFeil != nil },
             set: { if !$0 { store.forkastFeil = nil } })) {
-            Button("OK", role: .cancel) { store.forkastFeil = nil }
+            // Hele handlingen på knappen, ikke bare «OK» (designgjennomgang 20.12.2026)
+            Button("Behold utkastet i lista", role: .cancel) { store.forkastFeil = nil }
         } message: {
             Text(store.forkastFeil ?? "")
         }

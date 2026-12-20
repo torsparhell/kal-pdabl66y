@@ -1,4 +1,5 @@
 import SwiftUI
+import Felles
 import AppKit
 import SwiftMail
 import UniformTypeIdentifiers
@@ -20,7 +21,6 @@ struct MacComposeView: View {
     @Environment(\.dismissWindow) private var dismissWindow
     @State private var context: ComposeContext
     @State private var showCc: Bool
-    @State private var confirmClose = false
     /// «Lagre kladd» er trykket: kladden på Macen skal ikke slettes når vinduet lukkes
     @State private var keepLocal = false
     @FocusState private var focus: Field?
@@ -224,19 +224,25 @@ struct MacComposeView: View {
             .padding(20)
             .frame(width: 360)
         }
-        .alert("Feil i adressen", isPresented: Binding(get: { ugyldigAdresse != nil }, set: { if !$0 { ugyldigAdresse = nil } }),
-               presenting: ugyldigAdresse) { feil in
-            if let riktig = AdresseSjekk.forslag(feil) {
-                Button("Bruk \(riktig)") {
-                    context.to = context.to.replacingOccurrences(of: feil, with: riktig)
-                    context.cc = context.cc.replacingOccurrences(of: feil, with: riktig)
-                    context.bcc = context.bcc.replacingOccurrences(of: feil, with: riktig)
-                }
+        // Feilbanner øverst i stedet for popupen «Feil i adressen», som på iPhone (designgjennomgang 20.12.2026)
+        .overlay(alignment: .top) {
+            if let feil = ugyldigAdresse {
+                let riktig = AdresseSjekk.forslag(feil)
+                Feilbanner(tjeneste: "Adressesjekk", kode: "ADRESSE",
+                           melding: AdresseSjekk.forklaring(feil) + " E-posten er ikke sendt.",
+                           knapp: riktig.map { "Bruk \($0)" } ?? "Rett adressen",
+                           handling: {
+                               if let riktig {
+                                   context.to = context.to.replacingOccurrences(of: feil, with: riktig)
+                                   context.cc = context.cc.replacingOccurrences(of: feil, with: riktig)
+                                   context.bcc = context.bcc.replacingOccurrences(of: feil, with: riktig)
+                               } else { focus = .to }
+                               withAnimation { ugyldigAdresse = nil }
+                           },
+                           lukk: { withAnimation { ugyldigAdresse = nil } })
             }
-            Button("Rett selv", role: .cancel) {}
-        } message: { feil in
-            Text(AdresseSjekk.forklaring(feil) + " E-posten er ikke sendt.")
         }
+        .animation(.easeOut(duration: 0.25), value: ugyldigAdresse)
         .confirmationDialog("Du skriver om et vedlegg, men ingenting er lagt ved.",
                             isPresented: Binding(get: { mangler != nil }, set: { if !$0 { mangler = nil } }),
                             titleVisibility: .visible) {
@@ -265,23 +271,6 @@ struct MacComposeView: View {
 
     private var bodyLag3: some View {
         bodyLag2
-        .confirmationDialog("Vil du lagre kladden?", isPresented: $confirmClose) {
-            Button("Lagre kladd") {
-                if let account, let email = buildEmail(account) {
-                    let old = context.serverDraft
-                    let key = context.draftKey
-                    LocalDrafts.save(LocalDraft(context))
-                    keepLocal = true
-                    Task { await mail.saveDraft(email, from: account.id, replacing: old, localKey: key) }
-                }
-                finish()
-            }
-            Button("Slett kladden", role: .destructive) {
-                if let old = context.serverDraft { Task { await mail.deleteDraft(old) } }
-                finish()
-            }
-            Button("Fortsett å skrive", role: .cancel) {}
-        }
         // Kladden lagres på Macen 1,5 sekunder etter at du sluttet å skrive (som på iPhone, fra 0.7).
         // Lukkes Brev eller krasjer Macen, åpnes skrivevinduet igjen neste gang.
         .task(id: "\(context.to)|\(context.cc)|\(context.subject)|\(context.body)|\(context.attachments.count)|\(context.accountID?.uuidString ?? "")") {
@@ -485,6 +474,7 @@ struct MacComposeView: View {
         }.filter { !$0.isEmpty && !$0.contains("@") }
         if let feil = (AdresseSjekk.ugyldige(ComposeView.addresses(context.to + "," + context.cc + "," + context.bcc)) + utenAdresse).first {
             ugyldigAdresse = feil
+            Feillogg.logg("adresse", AdresseSjekk.forklaring(feil), detaljer: ["tjeneste": "Adressesjekk", "kode": "ADRESSE"])
             return
         }
         guard let account, let email = buildEmail(account) else { return }
@@ -520,8 +510,9 @@ struct MacComposeView: View {
         ToolbarItem(placement: .navigation) {
             Button { close() } label: { Label("Lukk", systemImage: "xmark") }
                 .keyboardShortcut("w")
-                .help("Lukk (⌘W)")
+                .help("Lukk og lagre kladden (⌘W)")
         }
+        ToolbarItem(placement: .navigation) { forkastKnapp }
         // Send senere: serveren sender til valgt tid, også når Macen er av (som på iPhone)
         ToolbarItem(placement: .primaryAction) { sendSenereMeny }
         ToolbarItem(placement: .primaryAction) { formatValg }
@@ -539,7 +530,8 @@ struct MacComposeView: View {
         HStack(spacing: 10) {
             Button { close() } label: { Label("Lukk", systemImage: "xmark") }
                 .labelStyle(.iconOnly)
-                .help("Lukk svaret")
+                .help("Lukk svaret og lagre kladden")
+            forkastKnapp.labelStyle(.iconOnly)
             Text(context.subject.isEmpty ? "Svar" : context.subject)
                 .font(.headline)
             Spacer()
@@ -659,8 +651,45 @@ struct MacComposeView: View {
         .help("Send (⇧⌘↩)")
     }
 
+    /// Lukk lagrer kladden uten å spørre «Vil du lagre kladden?», som på Windows (designgjennomgang 20.12.2026).
     private func close() {
-        if hasContent { confirmClose = true } else { finish() }
+        if hasContent, let account, let email = buildEmail(account) {
+            let old = context.serverDraft
+            let key = context.draftKey
+            LocalDrafts.save(LocalDraft(context))
+            keepLocal = true
+            Task { await mail.saveDraft(email, from: account.id, replacing: old, localKey: key) }
+        }
+        finish()
+    }
+
+    /// Forkast: vinduet lukkes og kladden slettes, med angreboble i hovedvinduet (designgjennomgang 20.12.2026).
+    /// Kladden på serveren slettes først når angrefristen er ute; Angre åpner den igjen i et skrivevindu.
+    private func forkast() {
+        let kopi = context
+        let harNoe = hasContent || kopi.serverDraft != nil
+        finish()
+        guard harNoe else { return }
+        final class Angret { var ja = false }
+        let angret = Angret()
+        let state = state, mail = mail, openWindow = openWindow
+        let angring = Angring(tekst: "Kladden er forkastet", fjernet: [], tilbake: {
+            angret.ja = true
+            let id = UUID()
+            state.composeContexts[id] = kopi
+            openWindow(id: "compose", value: id)
+        })
+        withAnimation { state.kladdAngre = angring }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(6.5))
+            guard !angret.ja else { return }
+            if let old = kopi.serverDraft { await mail.deleteDraft(old) }
+        }
+    }
+
+    private var forkastKnapp: some View {
+        Button { forkast() } label: { Label("Forkast", systemImage: "trash") }
+            .help("Forkast kladden (kan angres)")
     }
 
     /// Flytter svaret fra hovedvinduet til eget skrivevindu, med det du har skrevet

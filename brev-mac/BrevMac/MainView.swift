@@ -240,14 +240,10 @@ struct MainView: View {
         } message: {
             Text("Finn adressen i Fiken under Innboks. Brev husker den til neste gang.")
         }
-        .alert("Det gikk ikke", isPresented: Binding(
-            get: { mail.actionError != nil },
-            set: { if !$0 { mail.actionError = nil } })
-        ) {
-            Button("Lukk", role: .cancel) {}
-        } message: {
-            Text(mail.actionError ?? "")
-        }
+        // Feilbanner øverst i stedet for popupen «Det gikk ikke» (designgjennomgang 20.12.2026)
+        .brevFeilbanner(mail)
+        // «Kladden er forkastet · Angre» etter Forkast i skrivevinduet (designgjennomgang 20.12.2026)
+        .overlay(alignment: .bottom) { AngreBoble(angre: $state.kladdAngre) }
         .overlay {
             if accounts.accounts.isEmpty {
                 ContentUnavailableView {

@@ -1,4 +1,5 @@
 import SwiftUI
+import Felles
 import SwiftMail
 import PhotosUI
 import UniformTypeIdentifiers
@@ -397,15 +398,21 @@ struct ComposeView: View {
             // Sendt, slettet eller lukket: kladden på telefonen trengs ikke lenger
             if !keepLocal { LocalDrafts.remove(context.draftKey) }
         }
-        .alert("Feil i adressen", isPresented: Binding(get: { ugyldigAdresse != nil }, set: { if !$0 { ugyldigAdresse = nil } }),
-               presenting: ugyldigAdresse) { feil in
-            if let riktig = AdresseSjekk.forslag(feil) {
-                Button("Bruk \(riktig)") { rettAdresse(feil, til: riktig) }
+        // Feilbanner øverst i stedet for popupen «Feil i adressen» (designgjennomgang 20.12.2026)
+        .overlay(alignment: .top) {
+            if let feil = ugyldigAdresse {
+                let riktig = AdresseSjekk.forslag(feil)
+                Feilbanner(tjeneste: "Adressesjekk", kode: "ADRESSE",
+                           melding: AdresseSjekk.forklaring(feil) + " E-posten er ikke sendt.",
+                           knapp: riktig.map { "Bruk \($0)" } ?? "Rett adressen",
+                           handling: {
+                               if let riktig { rettAdresse(feil, til: riktig) } else { focus = .to }
+                               withAnimation { ugyldigAdresse = nil }
+                           },
+                           lukk: { withAnimation { ugyldigAdresse = nil } })
             }
-            Button("Rett selv", role: .cancel) { focus = .to }
-        } message: { feil in
-            Text(AdresseSjekk.forklaring(feil) + " E-posten er ikke sendt.")
         }
+        .animation(.easeOut(duration: 0.25), value: ugyldigAdresse)
         .sensoryFeedback(.success, trigger: pastedImage)
         .confirmationDialog("Bildestørrelse", isPresented: Binding(get: { bildeValg != nil },
                                                                    set: { if !$0 { bildeValg = nil } }),
@@ -825,6 +832,7 @@ struct ComposeView: View {
         }.filter { !$0.isEmpty && !$0.contains("@") }
         if let feil = (AdresseSjekk.ugyldige(Self.addresses(context.to + "," + context.cc + "," + context.bcc)) + utenAdresse).first {
             ugyldigAdresse = feil
+            Feillogg.logg("adresse", AdresseSjekk.forklaring(feil), detaljer: ["tjeneste": "Adressesjekk", "kode": "ADRESSE"])
             UINotificationFeedbackGenerator().notificationOccurred(.error)
             return
         }

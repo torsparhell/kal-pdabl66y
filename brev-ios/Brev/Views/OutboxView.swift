@@ -6,7 +6,8 @@ struct OutboxView: View {
     @EnvironmentObject var mail: MailStore
     @EnvironmentObject var accounts: AccountStore
     @Environment(\.dismiss) private var dismiss
-    @State private var deleting: OutboxEntry?
+    /// Angreboblen etter sletting (designgjennomgang 20.12.2026: ingen «Slette e-posten?»)
+    @State private var angre: Angring?
     /// Planlagt e-post som skal sendes før tiden: spør først (Tor 13.12.2026, skisse gj-b11-08)
     @State private var sendingEarly: OutboxEntry?
 
@@ -18,7 +19,7 @@ struct OutboxView: View {
                     Button { if entry.delivered != true { edit(entry) } } label: { row(entry) }
                         .buttonStyle(.plain)
                         .swipeActions(edge: .trailing) {
-                            Button(role: .destructive) { deleting = entry } label: {
+                            Button(role: .destructive) { slett(entry) } label: {
                                 Label("Slett", systemImage: "trash")
                             }
                             if entry.delivered != true {
@@ -45,7 +46,7 @@ struct OutboxView: View {
                             if entry.delivered != true {
                                 Button { edit(entry) } label: { Label("Rediger", systemImage: "pencil") }
                             }
-                            Button(role: .destructive) { deleting = entry } label: { Label("Slett", systemImage: "trash") }
+                            Button(role: .destructive) { slett(entry) } label: { Label("Slett", systemImage: "trash") }
                         }
                 }
             }
@@ -75,17 +76,7 @@ struct OutboxView: View {
                     }
                 }
             }
-            .confirmationDialog("Slette e-posten?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-                                titleVisibility: .visible, presenting: deleting) { entry in
-                Button("Slett uten å sende", role: .destructive) {
-                    mail.removeFromOutbox(entry.id)
-                    UINotificationFeedbackGenerator().notificationOccurred(.warning)
-                }
-            } message: { entry in
-                Text(entry.delivered == true
-                     ? "E-posten er allerede sendt. Bare kopien i Sendt blir ikke lagret."
-                     : "«\(entry.subject.isEmpty ? "(uten emne)" : entry.subject)» blir ikke sendt.")
-            }
+            .overlay(alignment: .bottom) { AngreBoble(angre: $angre) }
             // «Send nå» på en planlagt e-post spør først (Tor 13.12.2026, skisse gj-b11-08)
             .confirmationDialog(sendingEarly.map(\.sendNaaTittel) ?? "",
                                 isPresented: Binding(get: { sendingEarly != nil }, set: { if !$0 { sendingEarly = nil } }),
@@ -98,6 +89,13 @@ struct OutboxView: View {
                 Button("Avbryt", role: .cancel) {}
             }
         }
+    }
+
+    /// Slett med en gang, med angreboble (designgjennomgang 20.12.2026)
+    private func slett(_ entry: OutboxEntry) {
+        guard let a = mail.slettFraUtboksMedAngre(entry.id) else { return }
+        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+        withAnimation { angre = a }
     }
 
     /// «Send nå»: planlagte e-poster spør først, resten sendes som før

@@ -147,14 +147,8 @@ struct InboxView: View {
             } message: {
                 Text("Adressen i NLF Oslo sin Fiken som fakturaer skal videresendes til. Den lagres i Innstillinger → Fiken.")
             }
-            .alert("Det gikk ikke", isPresented: Binding(
-                get: { mail.actionError != nil },
-                set: { if !$0 { mail.actionError = nil } })
-            ) {
-                Button("Lukk", role: .cancel) {}
-            } message: {
-                Text(mail.actionError ?? "")
-            }
+            // Feilbanner øverst i stedet for popupen «Det gikk ikke» (designgjennomgang 20.12.2026)
+            .brevFeilbanner(mail)
     }
 
 

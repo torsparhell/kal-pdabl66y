@@ -19,9 +19,19 @@ final class MailStore: ObservableObject {
     private var failureCounts: [UUID: Int] = [:]
     /// Siste feil fra en handling (arkiver, slett, send …)
     /// Alle feilmeldinger som vises, lagres også i app_feil (Tor 8.12.2026)
+    /// Vises i feilbanneret øverst (Feilbanner), ikke som popup (designgjennomgang 20.12.2026, regel 13.12).
     @Published var actionError: String? {
-        didSet { if let actionError, actionError != oldValue { Feillogg.logg("melding", actionError) } }
+        didSet {
+            guard let actionError, actionError != oldValue else { return }
+            let (tjeneste, kode) = Self.feilKilde(for: actionError)
+            feilTjeneste = tjeneste
+            feilKode = kode
+            Feillogg.logg("melding", actionError, detaljer: ["tjeneste": tjeneste, "kode": kode])
+        }
     }
+    /// Tjenesten og feilkoden til siste feil, til feilbanneret
+    @Published private(set) var feilTjeneste = "Brev"
+    @Published private(set) var feilKode = "BREV"
     /// Hvilken postkasse som vises (alle innbokser, ulest, en konto, et filter …)
     @Published var scope: MailboxScope = .all {
         // Ut av Søppelpost: radene som ble merket «Ikke spam» tas ut av lista nå (Tor 7.12.2026)
@@ -1681,6 +1691,35 @@ final class MailStore: ObservableObject {
         }
         .sorted { $0.created < $1.created }
     }
+
+    /// Slett fra Utboks med angreboble i stedet for «Slette e-posten?» (designgjennomgang 20.12.2026).
+    /// E-posten går ut av lista med en gang; filene og den planlagte sendingen på serveren tas bort
+    /// først når angrefristen er ute. Angre legger den tilbake der den var.
+    func slettFraUtboksMedAngre(_ id: UUID) -> Angring? {
+        guard !sending.contains(id) else {
+            actionError = "E-posten sendes akkurat nå og kan ikke slettes."
+            return nil
+        }
+        guard let i = outbox.firstIndex(where: { $0.id == id }) else { return nil }
+        let entry = outbox.remove(at: i)
+        utboksVenterSletting[id] = (entry, i)
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(8))
+            guard let self, let venter = self.utboksVenterSletting.removeValue(forKey: id) else { return }
+            let (e, plass) = venter
+            // Legg den tilbake et øyeblikk, så den vanlige slettingen gjør alt (oppfølging, server, filer, varsel)
+            self.outbox.insert(e, at: min(plass, self.outbox.count))
+            self.removeFromOutbox(id)
+        }
+        let tekst = entry.delivered == true ? "Kopien ble ikke lagret i Sendt" : "Slettet uten å sende"
+        return Angring(tekst: tekst, fjernet: [], tilbake: { [weak self] in
+            guard let self, let venter = self.utboksVenterSletting.removeValue(forKey: id) else { return }
+            let (e, plass) = venter
+            self.outbox.insert(e, at: min(plass, self.outbox.count))
+            OutboxEntry.saveAll(self.outbox)
+        })
+    }
+    private var utboksVenterSletting: [UUID: (OutboxEntry, Int)] = [:]
 
     func removeFromOutbox(_ id: UUID, cancelServer: Bool = true, fraSending: Bool = false) {
         // Et sendeforsøk pågår: den kan ikke stoppes nå, og «blir ikke sendt» ville vært usant
@@ -3927,7 +3966,44 @@ final class MailStore: ObservableObject {
         for service in services.values { await service.disconnect() }
     }
 
+    /// Tjeneste og feilkode for feilbanneret. Bruker feilen describe() så sist (samme øyeblikk), ellers teksten.
+    static func feilKilde(for tekst: String) -> (String, String) {
+        if let s = sisteFeil, Date().timeIntervalSince(s.tid) < 2 { return (s.tjeneste, s.kode) }
+        let t = tekst.lowercased()
+        if t.contains("fiken") { return ("Fiken", "FIKEN") }
+        if t.contains("regnskap") { return ("Regnskap", "REGNSKAP") }
+        if t.contains("kladd") { return ("Kladder", "KLADD") }
+        if t.contains("vedlegg") || t.contains("bilde") || t.contains("filer") { return ("Vedlegg", "VEDLEGG") }
+        if t.contains("utboks") || t.contains("sendes") || t.contains("sendt") { return ("Sending", "SENDING") }
+        if t.contains("serveren") || t.contains("nett") { return ("E-postserveren", "SERVER") }
+        if t.contains("flyttet") || t.contains("innboksen") { return ("Flytting", "FLYTT") }
+        return ("Brev", "BREV")
+    }
+    nonisolated(unsafe) private static var sisteFeil: (tjeneste: String, kode: String, tid: Date)?
+
+    /// «Prøv igjen» i feilbanneret: sending prøver utboksen på nytt, alt annet henter fra serverne igjen.
+    func provIgjenEtterFeil() async {
+        let tjeneste = feilTjeneste
+        actionError = nil
+        if tjeneste == "Sending", !outbox.isEmpty { await flushOutbox() } else { await refresh() }
+    }
+
     static func describe(_ error: Error) -> String {
+        sisteFeil = { () -> (tjeneste: String, kode: String, tid: Date) in
+            if let url = error as? URLError { return ("Nett", "URL \(url.code.rawValue)", Date()) }
+            if let m = error as? MailError {
+                switch m {
+                case .missingPassword: return ("E-postkontoen", "PASSORD", Date())
+                case .tidsavbrudd: return ("E-postserveren", "TIDSAVBRUDD", Date())
+                }
+            }
+            let ns = error as NSError
+            let typeNavn = String(describing: type(of: error))
+            if ns.domain.contains("SwiftMail") || typeNavn.contains("IMAP") || typeNavn.contains("SMTP") {
+                return ("E-postserveren", "\(typeNavn) \(ns.code)", Date())
+            }
+            return ("Brev", "\(typeNavn) \(ns.code)", Date())
+        }()
         // Nettfeil på norsk, ikke hele NSError-dumpen (Tor 4.12.2026)
         if let url = error as? URLError {
             switch url.code {
