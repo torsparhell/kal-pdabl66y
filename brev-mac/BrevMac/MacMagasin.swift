@@ -113,6 +113,7 @@ struct MagasinVindu: View {
         case .inbox(let id): return id.flatMap { accounts.account($0)?.label } ?? "Innboks"
         case .pinned: return "Festet"
         case .snoozed: return "Utsatt"
+        case .vip: return "VIP"
         case .unread: return "Ulest"
         case .outbox: return "Utboks"
         case .oppfolging: return "Venter på svar"
@@ -127,6 +128,7 @@ struct MagasinVindu: View {
     private var postkasseMeny: some View {
         velg(.inbox(nil), "Alle innbokser", "tray.2", antall: mail.unreadInbox(nil))
         velg(.pinned, "Festet", "pin")
+        velg(.vip, "VIP", "star")
         velg(.snoozed, "Utsatt (\(mail.items(in: .snoozed).count))", "clock")
         velg(.oppfolging, "Venter på svar (\(OppfolgingStore.shared.all.count))", "bell")
         if !mail.outbox.isEmpty {

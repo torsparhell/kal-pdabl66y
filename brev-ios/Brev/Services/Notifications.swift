@@ -56,7 +56,10 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
     func varsleNye(_ nye: [MailItem], accounts: AccountStore, settings: SettingsStore) async {
         for item in nye.sorted(by: { $0.date < $1.date }).suffix(5) {
             guard let account = accounts.active.first(where: { $0.id == item.accountID }) else { continue }
-            let prefs = settings.notify(for: account.id)
+            var prefs = settings.notify(for: account.id)
+            // Forslag: VIP varsles alltid, dempede samtaler aldri
+            if VipDemp.shared.erDempet(item) { continue }
+            if VipDemp.shared.erVip(item) { prefs.enabled = true }
             guard prefs.enabled else { continue }
             var message: Message?
             if prefs.showPreview {
@@ -134,7 +137,7 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
                 await service.disconnect()
                 continue
             }
-            for mail in fresh.filter({ !quiet.contains($0.id) }).suffix(5) {
+            for mail in fresh.filter({ !quiet.contains($0.id) && !VipDemp.shared.erDempet($0) }).suffix(5) {
                 // Hent teksten før varselet vises (som Spark): da står forhåndsvisningen der fra start
                 var message: Message?
                 if prefs.showPreview { message = try? await service.fetchMessage(mail) }

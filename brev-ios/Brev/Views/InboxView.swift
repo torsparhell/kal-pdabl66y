@@ -1383,6 +1383,7 @@ struct InboxView: View {
         case .account(let id): return accounts.account(id)?.label ?? "Innboks"
         case .filter(let id): return settings.filter(id)?.name ?? "Filter"
         case .folder(let folder): return folder.title
+        case .vip: return "VIP"
         }
     }
 

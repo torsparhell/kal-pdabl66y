@@ -191,6 +191,7 @@ final class MailStore: ObservableObject {
         switch scope {
         case .all: return awake
         case .unread: return awake.filter { !$0.isSeen }
+        case .vip: return awake.filter { VipDemp.shared.erVip($0) }
         case .flagged:
             // Festet utenfor innboksen (arkivert e-post o.l.) vises også her (Tor 17.12.2026)
             let iInnboks = items.filter(\.isFlagged)
