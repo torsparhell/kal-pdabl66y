@@ -470,11 +470,22 @@ async function kalendere(kontoer: Konto[], rapport: string[]) {
               endret_at = case when (innsamling.hendelser.tittel, innsamling.hendelser.sted, innsamling.hendelser.start, innsamling.hendelser.slutt,
                   innsamling.hendelser.slettet, innsamling.hendelser.mitt_svar, innsamling.hendelser.beskrivelse)
                 is distinct from (excluded.tittel, excluded.sted, excluded.start, excluded.slutt, excluded.slettet, excluded.mitt_svar, excluded.beskrivelse)
-                then now() else innsamling.hendelser.endret_at end`;
+                then now() else innsamling.hendelser.endret_at end
+            -- Disk IO (20.12.2026): skriv bare rader som faktisk er endret. Før ble alle hendelsene skrevet
+            -- på nytt hver runde bare for å oppdatere sett_at (670 000 oppdateringer på 575 rader).
+            where (innsamling.hendelser.kalender, innsamling.hendelser.tittel, innsamling.hendelser.sted, innsamling.hendelser.beskrivelse,
+                   innsamling.hendelser.start, innsamling.hendelser.slutt, innsamling.hendelser.heldag, innsamling.hendelser.arrangor,
+                   innsamling.hendelser.deltakere, innsamling.hendelser.mitt_svar, innsamling.hendelser.lenke, innsamling.hendelser.motelenke,
+                   innsamling.hendelser.status, innsamling.hendelser.oppdatert, innsamling.hendelser.slettet)
+              is distinct from (excluded.kalender, excluded.tittel, excluded.sted, excluded.beskrivelse, excluded.start, excluded.slutt,
+                   excluded.heldag, excluded.arrangor, excluded.deltakere, excluded.mitt_svar, excluded.lenke, excluded.motelenke,
+                   excluded.status, excluded.oppdatert, excluded.slettet)`;
         }
-        // Det som ikke lenger finnes i vinduet, er slettet
+        // Det som ikke lenger finnes i vinduet, er slettet. Avgjøres av id-lista fra Google i denne runden,
+        // ikke av sett_at (som ikke lenger skrives for uendrede rader).
+        const sette = rader.map((r) => r.id as string);
         await sql`update innsamling.hendelser set slettet = true, endret_at = now()
-          where kalender_id = ${c.id} and not slettet and sett_at < ${start} and start between ${fra} and ${til}`;
+          where kalender_id = ${c.id} and not slettet and start between ${fra} and ${til} and not (id = any(${sette}::text[]))`;
         await sql`insert into innsamling.kalendere (kalender_id, navn, konto, tilgang, farge, sist_ok, feil)
           values (${c.id}, ${c.summaryOverride ?? c.summary}, ${k.epost}, ${c.accessRole}, ${c.backgroundColor ?? null}, now(), null)
           on conflict (kalender_id) do update set navn = excluded.navn, konto = excluded.konto, tilgang = excluded.tilgang, farge = excluded.farge, sist_ok = now(), feil = null`;
