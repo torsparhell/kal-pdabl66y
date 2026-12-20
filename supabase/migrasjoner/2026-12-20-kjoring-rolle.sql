@@ -1,0 +1,74 @@
+-- Egen databasebruker for kjøringene på API-kreditten (Tor 20.12.2026: «Ja» til databasebrukeren).
+-- Kjøringene leser e-post fra fremmede. Før var de full administrator (Supabase-MCP med SUPABASE_ACCESS_TOKEN): de kunne lese
+-- vault og Google-innloggingene og sende data ut. Nå går all SQL fra Claude gjennom Edge-funksjonen kjoring-sql, som logger
+-- inn som rollen «kjoring»: lese og skrive vanlige tabeller, men ikke hemmeligheter, ikke Elisabeths data, ikke config
+-- (unntatt regnskap-ki-sjekk), ikke sletting, og ingen nettkall ut av databasen til andre enn våre egne tjenester.
+-- Rollen og passordet (vault kjoring_db_passord) lages i migrasjonen kjoring_rolle_1 (passordet står ikke her).
+
+-- 1. Tabeller rollen ikke skal se eller skrive
+revoke all on public.brev_push_kontoer, public.brev_push_enheter, public.gjoreliste_push_enheter, public.hjem_push_enheter from kjoring;
+revoke all on public.vaner_oppsett, public.vaner_kontoer, public.vaner_data, public.vaner_meldinger, public.trening_deling,
+  public.trening_delte_okter, public.trening_kudos, public.trening_data, public.trening_meldinger, public.elisabeth_onsker from kjoring;
+revoke insert, update on public.planlagt_jobb, public.kreditt_oppsett, public.ki_pris, public.kreditt_avstemming, public.ki_kall,
+  public.kreditt_kjoring, public.planlagt_start_logg from kjoring;
+
+-- 2. config: bare raden regnskap-ki-sjekk (KI-sjekkens egen status) kan endres av kjøringene
+revoke insert on public.config from kjoring;
+create or replace function public.config_kjoring_vern() returns trigger language plpgsql as $$
+begin
+  if current_user = 'kjoring' and new.id is distinct from 'regnskap-ki-sjekk' then
+    raise exception 'Kjøringene kan ikke endre config-raden % (bare regnskap-ki-sjekk)', new.id using errcode = '42501';
+  end if;
+  return new;
+end $$;
+drop trigger if exists config_kjoring_vern on public.config;
+create trigger config_kjoring_vern before update on public.config for each row execute function public.config_kjoring_vern();
+
+-- 3. Funksjoner som gir hemmeligheter eller kjører fritt: ikke for alle (PUBLIC), bare for rollene som hadde dem
+do $$
+declare f text;
+begin
+  foreach f in array array['innsamling.kall(text,jsonb)', 'innsamling.kjor(text[])', 'fiken.send(bigint,text,text,integer)',
+      'fiken.les_grunn()', 'fiken.les()', 'innsamling.live_vekk()', 'public.planlagt_tikk()', 'public.brev_google_hemmelighet(uuid)',
+      'public.brev_kontoer_synk()', 'public.ki_kall_logg(jsonb)'] loop
+    execute format('revoke execute on function %s from public', f);
+    execute format('revoke execute on function %s from kjoring', f);
+    execute format('grant execute on function %s to service_role', f);
+    if f ~ '^(innsamling|fiken)\.' and f <> 'fiken.les()' then
+      execute format('grant execute on function %s to anon, authenticated', f);   -- som før (de hadde den via PUBLIC)
+    end if;
+  end loop;
+end $$;
+
+-- 4. planlagt_tikk kjørte SQL fra kolonnen planlagt_jobb.vilkar som administrator. Ingen jobb bruker den (feilmeldinger
+--    sjekker selv i skriptet), så den delen er fjernet.
+do $$ declare d text := pg_get_functiondef('public.planlagt_tikk()'::regprocedure); a int; b int;
+begin
+  a := strpos(d, 'if j.vilkar is not null then'); b := strpos(d, 'r := planlagt_start(j.jobb);');
+  if a > 0 and b > a then d := left(d, a - 1) || substr(d, b); execute d; end if;
+end $$;
+alter table public.planlagt_jobb drop column if exists vilkar;
+
+-- 5. Passordet til Edge-funksjonen kjoring-sql (bare service_role)
+create or replace function public.kjoring_passord() returns text language sql security definer set search_path = public, vault as $$
+  select decrypted_secret from vault.decrypted_secrets where name = 'kjoring_db_passord'
+$$;
+revoke all on function public.kjoring_passord() from public, anon, authenticated, kjoring;
+grant execute on function public.kjoring_passord() to service_role;
+
+-- 6. Det rollen ble nektet (så manglende tilganger blir funnet og rettet, og forsøk på noe ulovlig blir sett)
+create table if not exists public.kjoring_nektet (
+  id bigserial primary key,
+  tid timestamptz not null default now(),
+  jobb text,
+  kode text,
+  melding text,
+  sporring text
+);
+alter table public.kjoring_nektet enable row level security;
+drop policy if exists owner_all on public.kjoring_nektet;
+create policy owner_all on public.kjoring_nektet for all to authenticated using (is_owner()) with check (is_owner());
+revoke all on public.kjoring_nektet from kjoring;
+
+-- 7. Bryter: 'kjoring' (vanlig) eller 'admin' (gammel måte, bare hvis noe viktig stopper): update kreditt_oppsett set db_bruker = 'admin';
+alter table public.kreditt_oppsett add column if not exists db_bruker text not null default 'kjoring' check (db_bruker in ('kjoring', 'admin'));

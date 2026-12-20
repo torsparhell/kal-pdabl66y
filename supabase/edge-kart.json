@@ -242,6 +242,11 @@
    "slug": "wp-ko",
    "mappe": "supabase/functions/wp-ko",
    "verify_jwt": false
+  },
+  {
+   "slug": "kjoring-sql",
+   "mappe": "supabase/functions/kjoring-sql",
+   "verify_jwt": false
   }
  ]
 }
