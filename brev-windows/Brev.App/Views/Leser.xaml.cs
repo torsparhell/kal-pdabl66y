@@ -934,6 +934,55 @@ namespace Brev.Win.Views
             FlereMeny.Items.Add(Menypunkt("Åpne i eget vindu", "", "", () => Be(LeserHandling.EgetVindu, rad)));
             FlereMeny.Items.Add(new MenuFlyoutSeparator());
             FlereMeny.Items.Add(FlyttMeny(rad));
+            // Skriv ut og Lagre som PDF, som i Brev Mac (Fil-menyen der)
+            FlereMeny.Items.Add(new MenuFlyoutSeparator());
+            FlereMeny.Items.Add(Menypunkt("Skriv ut", "\uE749", "Ctrl+P", () => _ = SkrivUtAsync()));
+            FlereMeny.Items.Add(Menypunkt("Lagre som PDF", "\uEA90", "", () => _ = LagreSomPdfAsync(rad)));
+        }
+
+        /// <summary>Windows' egen utskriftsdialog for e-posten som vises.</summary>
+        public async Task SkrivUtAsync()
+        {
+            try
+            {
+                await Visning.EnsureCoreWebView2Async();
+                Visning.CoreWebView2.ShowPrintUI(CoreWebView2PrintDialogKind.System);
+            }
+            catch (Exception feil)
+            {
+                Feilbanner.Vis("Skriv ut", feil, SkrivUtAsync);
+            }
+        }
+
+        private async Task LagreSomPdfAsync(EpostRad rad)
+        {
+            try
+            {
+                string emne = rad.Epost.Subject.Length > 0 ? rad.Epost.Subject : "E-post";
+                var velger = new FileSavePicker
+                {
+                    SuggestedStartLocation = PickerLocationId.Downloads,
+                    SuggestedFileName = Path.GetFileNameWithoutExtension(KladdLager.TryggtFilnavn(emne + ".pdf")),
+                };
+                velger.FileTypeChoices.Add("PDF", new List<string> { ".pdf" });
+                WinRT.Interop.InitializeWithWindow.Initialize(velger, App.Vindushandtak);
+                StorageFile? fil = await velger.PickSaveFileAsync();
+                if (fil == null)
+                {
+                    return;
+                }
+                await Visning.EnsureCoreWebView2Async();
+                bool ok = await Visning.CoreWebView2.PrintToPdfAsync(fil.Path, null);
+                if (!ok)
+                {
+                    throw new InvalidOperationException("WebView2 laget ikke PDF-en");
+                }
+                Melding?.Invoke(this, new Varsel("Lagret som «" + fil.Name + "»"));
+            }
+            catch (Exception feil)
+            {
+                Feilbanner.Vis("Lagre som PDF", feil, () => LagreSomPdfAsync(rad));
+            }
         }
 
         private void KortMeny_Opening(object sender, object e)

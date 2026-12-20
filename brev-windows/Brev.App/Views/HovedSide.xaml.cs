@@ -1938,6 +1938,10 @@ namespace Brev.Win.Views
 
             switch (e.Key)
             {
+                case VirtualKey.P when ctrl && _leserApen:
+                    _ = Leseren.SkrivUtAsync();
+                    e.Handled = true;
+                    break;
                 case VirtualKey.Z when ctrl:
                     if (!Boble.Angre())
                     {
