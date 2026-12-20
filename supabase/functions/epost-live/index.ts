@@ -22,6 +22,7 @@ async function kiFetch(funksjon: string, url: string, init: RequestInit): Promis
     const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/rest/v1/rpc/ki_kvote`, {
       method: "POST", headers: { apikey: n, Authorization: `Bearer ${n}`, "Content-Type": "application/json" },
       body: JSON.stringify({ p_funksjon: funksjon }),
+      signal: AbortSignal.timeout(5000), // svarer ikke databasen på 5 s, går KI-kallet videre (catch under)
     });
     if (r.ok && (await r.json()) === false) {
       return new Response(JSON.stringify({ type: "error", error: { type: "ki_sperre", message: `KI-sperra: ${funksjon} har brukt opp kvoten for Claude-kall (ki_grense)` } }),
@@ -534,6 +535,24 @@ async function hjelp(id: string) {
   const ferdig = async (resultat: unknown, kost: number) =>
     await sql`update innsamling.live_hjelp set ferdig = now(), feil = null, resultat = ${sql.json((resultat ?? {}) as never)}, kost_usd = kost_usd + ${kost} where task_id = ${id}`;
   if (!o || o.hjelp?.status !== "bestilt") { await ferdig({ hoppet_over: "ikke bestilt lenger" }, 0); return; }
+  // Gmail-kladden lages før databasen skrives. Feilet et skriv etterpå, eller ga køen oppgaven ut på nytt etter 5 min,
+  // ble det før to like kladder. Nå lagres kladden i live_hjelp.resultat rett etter Gmail-kallet, og et nytt forsøk på
+  // samme bestilling (lagret etter lagt_inn) gjør bare resten ferdig. Stoppet kjøringen mellom merket «lager» og svaret
+  // fra Gmail, lages ikke noe nytt (det kan ligge en kladd der); etter tre forsøk tar timesjekken den som før.
+  // deno-lint-ignore no-explicit-any
+  const fullfør = async (u: any, kost: number) => {
+    await sql`insert into public.brev_claude_utkast (konto, til, emne, grunn)
+      select ${u.konto}, ${u.til.join(", ")}, ${u.emne}, ${"Lag utkastet: " + o.t}
+      where not exists (select 1 from public.brev_claude_utkast where konto = ${u.konto} and emne = ${u.emne}
+        and grunn = ${"Lag utkastet: " + o.t} and laget > now() - interval '1 hour')`;
+    const tekst = `Utkastet ligger i Brev: til ${u.til.join(", ") || "(mangler mottaker)"}, «${u.emne}».` + (u.mangler ? ` Fant ikke: ${u.mangler}.` : "");
+    await sql`update public.tasks set hjelp = jsonb_set(jsonb_set(hjelp, '{status}', '"klar"'), '{resultat}', ${sql.json({ tekst })})
+      where id = ${id} and hjelp->>'status' = 'bestilt'`;
+    await ferdig({ kladd: u.kladd, til: u.til, emne: u.emne, mangler: u.mangler ?? null }, kost);
+  };
+  const [før] = await sql`select resultat from innsamling.live_hjelp where task_id = ${id} and ferdig is null
+    and resultat->>'kladd' is not null and (resultat->>'kladd_laget')::timestamptz >= lagt_inn`;
+  if (før?.resultat?.kladd) { await fullfør({ ...før.resultat, til: før.resultat.til ?? [] }, 0); return; }
   // deno-lint-ignore no-explicit-any
   const steg = (o.hjelp.steg ?? []).filter((x: any) => x.pa !== false);
   // deno-lint-ignore no-explicit-any
@@ -568,13 +587,28 @@ async function hjelp(id: string) {
         if (!gmail.includes(String(inn.konto).toLowerCase())) throw new Error("ukjent konto: " + inn.konto);
         const til = (inn.til ?? []).filter((x: string) => x.includes(String.fromCharCode(64)));
         const kopi = (inn.kopi ?? []).filter((x: string) => x.includes(String.fromCharCode(64)));
-        const kladd = await gmailKladd(inn.konto, til, kopi, String(inn.emne), String(inn.tekst));
-        await sql`insert into public.brev_claude_utkast (konto, til, emne, grunn)
-          values (${inn.konto}, ${til.join(", ")}, ${inn.emne}, ${"Lag utkastet: " + o.t})`;
-        const tekst = `Utkastet ligger i Brev: til ${til.join(", ") || "(mangler mottaker)"}, «${inn.emne}».` + (inn.mangler ? ` Fant ikke: ${inn.mangler}.` : "");
-        await sql`update public.tasks set hjelp = jsonb_set(jsonb_set(hjelp, '{status}', '"klar"'), '{resultat}', ${sql.json({ tekst })})
-          where id = ${id} and hjelp->>'status' = 'bestilt'`;
-        await ferdig({ kladd, til, emne: inn.emne, mangler: inn.mangler ?? null }, kost);
+        // Bare én kjøring får lage kladden for denne bestillingen (to kan gå samtidig når køen gir den ut på nytt).
+        const [min] = await sql`update innsamling.live_hjelp set resultat = jsonb_build_object('lager', now())
+          where task_id = ${id} and ferdig is null
+            and coalesce((resultat->>'lager')::timestamptz >= lagt_inn, false) = false
+            and coalesce((resultat->>'kladd_laget')::timestamptz >= lagt_inn, false) = false
+          returning 1 as ok`;
+        if (!min) {
+          const [annen] = await sql`select resultat from innsamling.live_hjelp where task_id = ${id} and ferdig is null
+            and resultat->>'kladd' is not null and (resultat->>'kladd_laget')::timestamptz >= lagt_inn`;
+          if (annen?.resultat?.kladd) { await fullfør({ ...annen.resultat, til: annen.resultat.til ?? [] }, kost); return; }
+          throw new Error("en annen kjøring lager utkastet nå");
+        }
+        let kladd: string;
+        try { kladd = await gmailKladd(inn.konto, til, kopi, String(inn.emne), String(inn.tekst)); }
+        catch (err) {
+          // Gmail sa nei: slipp merket, så neste forsøk får prøve
+          await sql`update innsamling.live_hjelp set resultat = null where task_id = ${id} and ferdig is null`;
+          throw err;
+        }
+        const u = { kladd, konto: inn.konto, til, emne: String(inn.emne), mangler: inn.mangler ?? null };
+        await sql`update innsamling.live_hjelp set resultat = ${sql.json(u as never)}::jsonb || jsonb_build_object('kladd_laget', now()) where task_id = ${id}`;
+        await fullfør(u, kost);
         return;
       }
       resultater.push({ type: "tool_result", tool_use_id: k.id, content: (await hjelpVerktøy(k.name, k.input)).slice(0, 20000) });

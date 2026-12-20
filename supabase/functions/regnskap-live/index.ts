@@ -136,20 +136,26 @@ Deno.serve(async (req) => {
   const ferdige = new Set((await sql`select kilde || ':' || kilde_id k from public.regnskap_live_ko
     where (ferdig is not null and resultat is distinct from 'feil') or forsok >= 3`).map((r) => r.k));
   const ko = nye.filter((s) => !ferdige.has(`${s.kilde}:${s.id}`)).slice(0, MAKS_PER_RUNDE);
-  for (const s of ko) await sql`insert into public.regnskap_live_ko (kilde, kilde_id) values (${s.kilde}, ${s.id})
-    on conflict (kilde, kilde_id) do update set forsok = regnskap_live_ko.forsok + 1, resultat = null`;
   const sonnet = await sonnetModus();
   let n = 0, koblet = 0, kost = 0;
   for (const s of ko) {
     if (Date.now() - start > 120_000) break;
+    // Forsøket telles først når saken faktisk tas (før: alle 12 ble talt med en gang, så saker runden ikke rakk
+    // på 120 s, brukte opp de tre forsøkene uten å bli vurdert). En sak som blir avbrutt midt i, er talt og tas igjen.
+    await sql`insert into public.regnskap_live_ko (kilde, kilde_id) values (${s.kilde}, ${s.id})
+      on conflict (kilde, kilde_id) do update set forsok = regnskap_live_ko.forsok + 1, resultat = null`;
     try {
       const v = await vurder(s, sonnet);
       kost += v.kost; n++; if (v.resultat === "koblet") koblet++;
-      await sql`update public.regnskap_live_ko set ferdig = now(), haiku = ${sql.json(v.haiku)}, sonnet = ${v.sonnet ? sql.json(v.sonnet) : null},
+      await sql`update public.regnskap_live_ko set ferdig = now(), feil = null, haiku = ${sql.json(v.haiku)}, sonnet = ${v.sonnet ? sql.json(v.sonnet) : null},
         overstyrt = ${v.overstyrt}, resultat = ${v.resultat}, kost_usd = ${v.kost} where kilde = ${s.kilde} and kilde_id = ${s.id}`;
     } catch (e) {
-      await sql`update public.regnskap_live_ko set resultat = 'feil', feil = ${String((e as Error).message).slice(0, 500)}
+      const f = String((e as Error).message).slice(0, 500);
+      // KI-sperra (kvoten er brukt opp) er ikke sakens feil: forsøket telles ikke, og resten av runden venter
+      const sperre = f.includes("KI-sperra");
+      await sql`update public.regnskap_live_ko set resultat = 'feil', feil = ${f}, forsok = forsok - ${sperre ? 1 : 0}
         where kilde = ${s.kilde} and kilde_id = ${s.id}`;
+      if (sperre) break;
     }
   }
   if (koblet) { try { await sql`select public.regnskap_koble()`; } catch { /* forslagene vises uansett neste gang */ } }

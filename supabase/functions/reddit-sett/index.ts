@@ -1,7 +1,7 @@
 // reddit-sett: registeret over Reddit-innlegg Tor har sett, for Chrome-utvidelsen Tors verktøy (19.12.2026).
 // Nøkkelen: utvidelsen sender Tors private nøkkel i x-tv-nokkel. Bare SHA-256 av den ligger i tabellen reddit_nokkel;
 // selve nøkkelen står aldri i repoet.
-// POST { handling: 'hent', etter?: iso-tid } → { rader: [{id,u,hi,lo,t}], neste?: iso-tid } (5000 om gangen)
+// POST { handling: 'hent', etter?: iso-tid } → { rader: [{id,u,hi,lo,t}], neste?: iso-tid } (1000 om gangen, fra og med «etter»)
 // POST { handling: 'lagre', rader: [{id,u,hi,lo,tittel,sub,grunn,duplikat_av}] } → { lagret }
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -27,12 +27,32 @@ Deno.serve(async (req) => {
   try { b = await req.json(); } catch { return svar({ feil: "ikke JSON" }, 400); }
 
   if (b.handling === "hent") {
-    let q = db.from("reddit_sett").select("id,url,hi,lo,tid").order("tid").limit(5000);
-    if (b.etter) q = q.gt("tid", b.etter);
-    const { data, error } = await q;
+    // Supabase gir høyst 1000 rader per spørring, så siden er 1000 (før: limit(5000) ga aldri «neste»). Neste side
+    // hentes fra og med tiden til siste rad (gte): rader lagret i samme kall har lik tid og ble før hoppet over med gt.
+    // Klienten (chrome/moduler/reddit-sett.js) fjerner dublettene selv og bruker tiden til siste rad som markør.
+    const SIDE = 1000;
+    const hent = (f: (q: any) => any) => f(db.from("reddit_sett").select("id,url,hi,lo,tid")).order("tid").order("id");
+    const { data, error } = await hent((q) => b.etter ? q.gte("tid", b.etter) : q).limit(SIDE);
     if (error) return svar({ feil: error.message }, 500);
-    const rader = (data || []).map((r) => ({ id: r.id, u: r.url, hi: r.hi, lo: r.lo, t: r.tid }));
-    return svar({ rader, neste: rader.length === 5000 ? rader[rader.length - 1].t : null });
+    let alle = data || [];
+    let neste = alle.length === SIDE;
+    // En hel side med samme tid ville gitt samme side om igjen for alltid: ta da med resten av den tiden og første
+    // side etter den, så markøren hos klienten går videre.
+    if (neste && alle[0].tid === alle[SIDE - 1].tid) {
+      const tid = alle[0].tid;
+      for (let fra = SIDE; fra < 50 * SIDE; fra += SIDE) {
+        const { data: mer, error: e2 } = await hent((q) => q.eq("tid", tid)).range(fra, fra + SIDE - 1);
+        if (e2) return svar({ feil: e2.message }, 500);
+        alle = alle.concat(mer || []);
+        if ((mer || []).length < SIDE) break;
+      }
+      const { data: etter, error: e3 } = await hent((q) => q.gt("tid", tid)).limit(SIDE);
+      if (e3) return svar({ feil: e3.message }, 500);
+      alle = alle.concat(etter || []);
+      neste = (etter || []).length === SIDE;
+    }
+    const rader = alle.map((r: any) => ({ id: r.id, u: r.url, hi: r.hi, lo: r.lo, t: r.tid }));
+    return svar({ rader, neste: neste ? rader[rader.length - 1].t : null });
   }
 
   if (b.handling === "lagre") {

@@ -797,9 +797,15 @@ Deno.serve(async (req) => {
     if (ffeil) logg.push(`fjern varsler: ${ffeil.message}`);
     const ider = (fjern ?? []) as string[];
     if (ider.length) {
-      for (const t of enheter) {
-        try { await push(t, { aps: { "content-available": 1 }, fjernVarsler: ider }, "fjern", true); }
-        catch (err) { logg.push(`fjern varsler: APNs ${String((err as Error)?.message ?? err).slice(0, 100)}`); }
+      // 60 ID-er per varsel: Apple avviser varsler over 4 KB (ca. 85 ID-er) – før gikk alle i ett og ble borte stille.
+      for (let i = 0; i < ider.length; i += 60) {
+        const bolk = ider.slice(i, i + 60);
+        for (const t of enheter) {
+          try {
+            const r = await push(t, { aps: { "content-available": 1 }, fjernVarsler: bolk }, "fjern", true);
+            if (!r.ok) logg.push(`fjern varsler: APNs avviste ${String(r.grunn ?? "").slice(0, 100)}`);
+          } catch (err) { logg.push(`fjern varsler: APNs ${String((err as Error)?.message ?? err).slice(0, 100)}`); }
+        }
       }
       logg.push(`fjern varsler: ${ider.length}`);
     }

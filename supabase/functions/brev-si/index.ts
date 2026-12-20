@@ -23,6 +23,7 @@ async function kiFetch(funksjon: string, url: string, init: RequestInit): Promis
     const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/rest/v1/rpc/ki_kvote`, {
       method: "POST", headers: { apikey: n, Authorization: `Bearer ${n}`, "Content-Type": "application/json" },
       body: JSON.stringify({ p_funksjon: funksjon }),
+      signal: AbortSignal.timeout(5000), // svarer ikke databasen på 5 s, går KI-kallet videre (catch under)
     });
     if (r.ok && (await r.json()) === false) {
       return new Response(JSON.stringify({ type: "error", error: { type: "ki_sperre", message: `KI-sperra: ${funksjon} har brukt opp kvoten for Claude-kall (ki_grense)` } }),
