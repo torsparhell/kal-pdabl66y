@@ -584,9 +584,18 @@ namespace Brev.Win.Views
         private static bool Holdes(VirtualKey tast) =>
             (InputKeyboardSource.GetKeyStateForCurrentThread(tast) & CoreVirtualKeyStates.Down) == CoreVirtualKeyStates.Down;
 
-        /// <summary>Ctrl+Enter sender, Ctrl+Shift+A legger ved – også mens du skriver i teksten.</summary>
+        /// <summary>Ctrl+Enter sender, Ctrl+Shift+A legger ved – også mens du skriver i teksten. Shift+Tab i teksten går til Emne.</summary>
         private void Rot_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
         {
+            // Shift+Tab i teksten går tilbake til Emne, slik Tab går fra Emne til teksten (som Brev Mac, 16.12.2026)
+            if (e.Key == VirtualKey.Tab && Holdes(VirtualKey.Shift) && !Holdes(VirtualKey.Control)
+                && (ReferenceEquals(e.OriginalSource, Tekstfelt) || ReferenceEquals(FocusManager.GetFocusedElement(Tekstfelt.XamlRoot), Tekstfelt)))
+            {
+                e.Handled = true;
+                EmneFelt.Focus(FocusState.Keyboard);
+                EmneFelt.SelectionStart = EmneFelt.Text.Length;
+                return;
+            }
             if (!Holdes(VirtualKey.Control))
             {
                 return;
