@@ -207,15 +207,41 @@ namespace Brev.Win.Services
             }
         }
 
+        /// <summary>Chrome finnes via «App Paths» i registeret, så ShellExecute finner chrome.exe uten full sti.</summary>
+        private static bool AapneIChrome(Uri adresse)
+        {
+            try
+            {
+                // Med ShellExecute kan Process.Start gi null når Chrome alt kjører – lenken åpnes likevel
+                using var prosess = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("chrome.exe")
+                {
+                    UseShellExecute = true,
+                    Arguments = "\"" + adresse.AbsoluteUri + "\"",
+                });
+                return true;
+            }
+            catch (Exception)
+            {
+                return false; // Chrome er ikke installert
+            }
+        }
+
         /// <summary>Navnet kontoen vises med i appen.</summary>
         public static string Navn(Account konto) =>
             !string.IsNullOrWhiteSpace(konto.Label) ? konto.Label
             : !string.IsNullOrWhiteSpace(konto.Email) ? konto.Email
             : "Konto";
 
-        /// <summary>Åpner en adresse i standardnettleseren.</summary>
+        /// <summary>
+        /// Åpner en adresse. Nettsider åpnes i Chrome (Tor 20.12.2026 valgte Chrome i stedet for en innebygd
+        /// nettleser – der er han logget inn); finnes ikke Chrome, brukes standardnettleseren.
+        /// </summary>
         public static async Task AapneINettleserAsync(Uri adresse)
         {
+            if ((adresse.Scheme == Uri.UriSchemeHttp || adresse.Scheme == Uri.UriSchemeHttps) && AapneIChrome(adresse))
+            {
+                return;
+            }
             try
             {
                 bool ok = await global::Windows.System.Launcher.LaunchUriAsync(adresse);
