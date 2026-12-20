@@ -441,6 +441,45 @@ namespace Brev.Win.Views
             return punkt;
         }
 
+        /// <summary>Rader som står for flere møtesvar: raden som vises → de andre svarene den står for.</summary>
+        private readonly Dictionary<string, List<MessageSummary>> _svarGrupper = new Dictionary<string, List<MessageSummary>>();
+
+        /// <summary>
+        /// Svar på møteinvitasjoner fra samme person samme dag blir én rad (som iPhone/Mac 16.12.2026):
+        /// «Kanskje på 6 møter», og møtene i linja under. Arkiver og Slett på raden tar alle svarene.
+        /// </summary>
+        private IEnumerable<MessageSummary> SlaSammenMotesvar(IEnumerable<MessageSummary> kilde)
+        {
+            _svarGrupper.Clear();
+            List<MessageSummary> alle = kilde.ToList();
+            var grupper = alle.Where(Motesvar.ErSvar)
+                .GroupBy(m => (m.FromAddress.ToLowerInvariant(), m.Date.ToLocalTime().Date))
+                .Where(g => g.Count() > 1)
+                .ToList();
+            if (grupper.Count == 0)
+            {
+                return alle;
+            }
+            var bort = new HashSet<string>();
+            var erstatt = new Dictionary<string, MessageSummary>();
+            foreach (var g in grupper)
+            {
+                List<MessageSummary> svar = g.OrderByDescending(m => m.Date).ToList();
+                if (Motesvar.Oppsummering(svar) is not (string tittel, string linje))
+                {
+                    continue;
+                }
+                MessageSummary hode = svar[0];
+                erstatt[hode.Id] = hode with { Subject = tittel, Preview = linje };
+                _svarGrupper[hode.Id] = svar.Skip(1).ToList();
+                foreach (MessageSummary m in svar.Skip(1))
+                {
+                    bort.Add(m.Id);
+                }
+            }
+            return alle.Where(m => !bort.Contains(m.Id)).Select(m => erstatt.TryGetValue(m.Id, out MessageSummary? ny) ? ny : m);
+        }
+
         /// <summary>«Fra Claude (n)» står bare når Claude har utkast som venter (eller mappen er åpen).</summary>
         private void OppdaterFraClaudePunkt()
         {
@@ -798,6 +837,7 @@ namespace Brev.Win.Views
                 _ => _eposter,
             };
             kilde = kilde.Where(m => !_skjult.ContainsKey(m.Id) && Epost.Finn(m.AccountId) != null);
+            kilde = _postkasse.ErFraInnboksen ? SlaSammenMotesvar(kilde) : kilde;
 
             string sok = Sok.Text.Trim();
             if (sok.Length > 0)
@@ -1575,6 +1615,23 @@ namespace Brev.Win.Views
             if (type is (MoveKind.Archive or MoveKind.Delete) && angring.FraInnboks)
             {
                 angring.Kopier.AddRange(FlyttKopier(rad.Epost, type));
+                // Raden står for flere møtesvar: de andre svarene følger med (og kommer tilbake med Angre)
+                if (_svarGrupper.TryGetValue(rad.Id, out List<MessageSummary>? andreSvar))
+                {
+                    foreach (MessageSummary m in andreSvar)
+                    {
+                        if (Epost.Finn(m.AccountId) is not Account mKonto || _skjult.ContainsKey(m.Id))
+                        {
+                            continue;
+                        }
+                        _skjult[m.Id] = null;
+                        Task<MoveResult> mOppgave = type == MoveKind.Delete
+                            ? Epost.Tjeneste.DeleteAsync(mKonto, m)
+                            : Epost.Tjeneste.ArchiveAsync(mKonto, m);
+                        angring.Kopier.Add((mKonto, m.Id, mOppgave));
+                        _ = FulgteKopienAsync(m.Id, mOppgave);
+                    }
+                }
             }
             _angring = angring;
 
