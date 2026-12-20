@@ -36,13 +36,20 @@ enum EventDetector {
             #"^\s*>*\s*(fra|from|sendt|sent|dato|date|til|to|kopi|cc|emne|subject)\s*:"#, options: [.caseInsensitive])
         let skrev = try? NSRegularExpression(pattern: #"(skrev|wrote|schrieb|a écrit)[^\n]{0,120}:\s*$"#, options: [.caseInsensitive])
         let brevLinje = try? NSRegularExpression(pattern: #"·\s*\d{1,2}\.\s*[a-zæøå]{3,}\.?\s+\d{1,2}[:.]\d{2}\s*$"#, options: [.caseInsensitive])
-        return tekst.components(separatedBy: "\n").filter { linje in
+        // Hodelinjer fjernes bare når de står i et hode som starter med Fra:/Sendt:. «Dato: torsdag 14. januar»
+        // på egen linje i en innkalling er selve datoen og skal stå (feiljakt 20.12.2026).
+        let start = try? NSRegularExpression(pattern: #"^\s*>*\s*\**(fra|from|sendt|sent)\**\s*:"#, options: [.caseInsensitive])
+        var iHode = false
+        var ut: [String] = []
+        for linje in tekst.components(separatedBy: "\n") {
             let r = NSRange(linje.startIndex..., in: linje)
-            for re in [hode, skrev, brevLinje] {
-                if re?.firstMatch(in: linje, range: r) != nil { return false }
-            }
-            return true
-        }.joined(separator: "\n")
+            if start?.firstMatch(in: linje, range: r) != nil { iHode = true; continue }
+            if iHode, hode?.firstMatch(in: linje, range: r) != nil { continue }
+            iHode = false
+            if skrev?.firstMatch(in: linje, range: r) != nil || brevLinje?.firstMatch(in: linje, range: r) != nil { continue }
+            ut.append(linje)
+        }
+        return ut.joined(separator: "\n")
     }
 
     /// Står dagen i teksten? «23/1», «23.1», «23. januar», «23 jan», «2027-01-23», eller et ord som peker

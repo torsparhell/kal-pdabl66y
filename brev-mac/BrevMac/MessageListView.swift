@@ -33,6 +33,7 @@ struct MessageListView: View {
     @State private var monitor: Any?
     /// Av rett etter mappebytte, så hele lista ikke animeres inn
     @State private var animerRader = true
+    @State private var animerOppgave: Task<Void, Never>?
     @ObservedObject private var oppfolging = OppfolgingStore.shared
     /// Radene som glir ut (arkiver/slett); bare lista følger dem (Tor 17.12.2026)
     @ObservedObject private var utgangRader = RadUtgang.shared
@@ -245,7 +246,9 @@ struct MessageListView: View {
         .onChange(of: state.sidebar) { _, _ in
             avsluttSøk()
             animerRader = false
-            Task { try? await Task.sleep(for: .seconds(1.5)); animerRader = true }
+            // Forrige ventetid stoppes, ellers slo den animasjonen på midt i neste mappebytte (feiljakt 20.12.2026)
+            animerOppgave?.cancel()
+            animerOppgave = Task { try? await Task.sleep(for: .seconds(1.5)); if !Task.isCancelled { animerRader = true } }
         }
         // Mappene til «Flytt til mappe» hentes i bakgrunnen (12.12.2026)
         .task(id: accounts.active.map(\.id)) {
