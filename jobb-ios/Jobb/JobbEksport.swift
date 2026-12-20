@@ -40,6 +40,8 @@ enum JobbEksport {
             var nySlutt: Date?
             var navn: String?
             var slett: Bool?
+            /// Det nye dagsverket: strekning og tog, som Almanakk viser under «Nå» (Tor 20.12.2026)
+            var innhold: [String]?
         }
         var oppdatert: Date
         var vakter: [Vakt]
@@ -73,7 +75,8 @@ enum JobbEksport {
         let avvik = TPOAvvik.finnMedNokkel(snap, privat).map { a -> Detaljer.Avvik in
             let f = forslag[a.tekst]
             return Detaljer.Avvik(dato: a.dato, tekst: a.tekst, nokkel: a.nokkel, kalStart: f?.kalStart, kalSlutt: f?.kalSlutt,
-                                  nyStart: f?.nyStart, nySlutt: f?.nySlutt, navn: f?.navn, slett: f?.slett)
+                                  nyStart: f?.nyStart, nySlutt: f?.nySlutt, navn: f?.navn, slett: f?.slett,
+                                  innhold: f.map { $0.innhold.isEmpty ? nil : $0.innhold } ?? nil)
         }
         let enc = JSONEncoder()
         enc.dateEncodingStrategy = .secondsSince1970

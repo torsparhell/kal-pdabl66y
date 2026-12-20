@@ -426,24 +426,39 @@ struct WeekRow: View {
                             y: CellMetrics.header + CGFloat(span.lane) * CellMetrics.line)
               } else {
                 let cal = calendar.calendar(span.event.calendarKey)
-                let color = cal?.color ?? Theme.accent
+                // Vakt endret i TPO som venter på Godta/Avvis: oransje bånd med ⚠ (Tor 20.12.2026, skisse 1)
+                let endret = JobbNotat.erJobb(cal?.name) && JobbNotat.harForslag(span.event.notes)
+                let color = endret ? Color.orange : (cal?.color ?? Theme.accent)
                 let width = CGFloat(span.til - span.fra) * cellWidth - 3
                 // Vakter uten parentesen bak, bare her i månedsoversikten (Tor 14.12.2026)
-                Text(JobbNotat.kortTittel(span.event.title, kalendernavn: cal?.name))
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(cal?.text(for: scheme) ?? color)
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .padding(.horizontal, 4)
-                    .frame(width: width, height: CellMetrics.bar, alignment: .leading)
-                    .clipped()
-                    .background(color.opacity(scheme == .dark ? 0.30 : 0.22),
-                                in: RoundedRectangle(cornerRadius: 3))
-                    .opacity(dimOthers ? 0.35 : 1)
-                    .contentShape(Rectangle())
-                    .onTapGesture { onEventTap(span.event) }
-                    .offset(x: CGFloat(span.fra) * cellWidth + 1.5,
-                            y: CellMetrics.header + CGFloat(span.lane) * CellMetrics.line)
+                let tittel = JobbNotat.kortTittel(span.event.title, kalendernavn: cal?.name)
+                // Trykkflaten er litt høyere enn båndet, så et trykk like under eller over ikke åpner dagen (Tor 20.12.2026)
+                let luft: CGFloat = 4
+                Button { onEventTap(span.event) } label: {
+                    (endret ? Text("\(Image(systemName: "exclamationmark.triangle.fill")) \(tittel)") : Text(tittel))
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(endret ? Color.orange : (cal?.text(for: scheme) ?? color))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, 4)
+                        .frame(width: width, height: CellMetrics.bar, alignment: .leading)
+                        .clipped()
+                        // Mørk modus: sterkere farge og en tynn kant, så du ser hvor båndet slutter (Tor 20.12.2026)
+                        .background(color.opacity(scheme == .dark ? (endret ? 0.32 : 0.42) : 0.22),
+                                    in: RoundedRectangle(cornerRadius: 3))
+                        .overlay {
+                            if endret || scheme == .dark {
+                                RoundedRectangle(cornerRadius: 3)
+                                    .strokeBorder(color.opacity(endret ? 1 : 0.75), lineWidth: endret ? 1.5 : 0.75)
+                            }
+                        }
+                        .padding(.vertical, luft)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(BaandTrykk())
+                .opacity(dimOthers ? 0.35 : 1)
+                .offset(x: CGFloat(span.fra) * cellWidth + 1.5,
+                        y: CellMetrics.header + CGFloat(span.lane) * CellMetrics.line - luft)
               }
             }
         }
@@ -672,6 +687,15 @@ struct DayCell: View {
     }()
 }
 
+/// Trykk på et bånd: båndet blir lysere mens fingeren ligger på det, og et lite klikk når det åpnes (Tor 20.12.2026)
+struct BaandTrykk: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.55 : 1)
+            .sensoryFeedback(.selection, trigger: configuration.isPressed) { _, ny in ny }
+    }
+}
+
 struct EventLine: View {
     let event: CalEvent
     let calendar: GCalendar?
@@ -694,6 +718,18 @@ struct EventLine: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .clipped()
                 .background(color.opacity(scheme == .dark ? 0.32 : 0.22), ignoresSafeAreaEdges: [])
+        } else if JobbNotat.erJobb(calendar?.name) && JobbNotat.harForslag(event.notes) {
+            // Vakt endret i TPO: oransje ⚠ i stedet for prikken (Tor 20.12.2026)
+            HStack(spacing: 2) {
+                Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 8, weight: .bold))
+                Text(tittel)
+                    .font(.system(size: 11, weight: .semibold))
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+            .foregroundStyle(.orange)
+            .padding(.leading, 2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .clipped()
         } else {
             HStack(spacing: 3) {
                 Circle().fill(color).frame(width: 7, height: 7)

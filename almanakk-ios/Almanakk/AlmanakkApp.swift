@@ -86,6 +86,12 @@ struct RootView: View {
                             }
                         }
                         .sheet(isPresented: $visInnstillinger) { SettingsView() }
+                        // ⚠ med antall vakter endret i TPO: åpner neste endring rett i hendelseskortet (Tor 20.12.2026, skisse 1)
+                        .toolbar { TPOEndringKnapp { e in
+                            showSearch = false
+                            showSets = false
+                            aapneHendelse = AapneHendelse(id: e.id, dato: e.start)
+                        } }
                         .navigationTitle("")
                         .navigationBarTitleDisplayMode(.inline)
                         // Søylen på iPhone Duo (Tor 30.11.2026, se almanakk-ios/DESIGN.md):
@@ -267,6 +273,30 @@ struct SokKnapp: ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
             Button(action: handling) { Label("Søk", systemImage: "magnifyingglass") }
                 .accessibilityLabel("Søk")
+        }
+    }
+}
+
+/// Vakter endret i TPO som venter på Godta eller Avvis (Tor 20.12.2026): oransje ⚠ med antallet øverst i søylen.
+/// Vises bare når det finnes noen. Trykk åpner den første (tidligste) i full høyde.
+struct TPOEndringKnapp: ToolbarContent {
+    let aapne: (CalEvent) -> Void
+    @EnvironmentObject var calendar: CalendarStore
+
+    var body: some ToolbarContent {
+        let endret = TPOSvar.endredeVakter(calendar)
+        ToolbarItem(placement: .topBarTrailing) {
+            if let forste = endret.first {
+                Button { aapne(forste) } label: {
+                    HStack(spacing: 2) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                        Text("\(endret.count)").font(.caption.weight(.bold)).monospacedDigit()
+                    }
+                    .foregroundStyle(.orange)
+                }
+                .accessibilityLabel(endret.count == 1 ? "1 vakt endret i TPO" : "\(endret.count) vakter endret i TPO")
+                .accessibilityHint("Åpner den første")
+            }
         }
     }
 }

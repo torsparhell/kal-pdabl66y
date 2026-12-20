@@ -276,16 +276,24 @@ struct MacUkeRad: View {
 
     private func bånd(_ s: MacSpenn, bredde: CGFloat) -> some View {
         let cal = calendar.calendar(s.event.calendarKey)
-        let farge = cal?.color ?? Theme.accent
+        // Vakt endret i TPO: oransje bånd med ⚠, som på iPhone (Tor 20.12.2026)
+        let endret = JobbNotat.erJobb(cal?.name) && JobbNotat.harForslag(s.event.notes)
+        let farge = endret ? Color.orange : (cal?.color ?? Theme.accent)
         let valgt = ui.valgtHendelse == s.event.id
+        let tittel = JobbNotat.kortTittel(s.event.title, kalendernavn: cal?.name)
         // Vakter uten parentesen bak, bare her i månedsoversikten (Tor 14.12.2026); hele tittelen i hjelpeteksten
-        return Text(JobbNotat.kortTittel(s.event.title, kalendernavn: cal?.name))
+        return (endret ? Text("\(Image(systemName: "exclamationmark.triangle.fill")) \(tittel)") : Text(tittel))
             .font(.caption.weight(.semibold))
-            .foregroundStyle(valgt ? Color.white : (cal?.text(for: scheme) ?? farge))
+            .foregroundStyle(valgt ? Color.white : (endret ? Color.orange : (cal?.text(for: scheme) ?? farge)))
             .lineLimit(1)
             .padding(.horizontal, 5)
             .frame(width: CGFloat(s.x1 - s.x0) * bredde - 4, height: linje - 2, alignment: .leading)
-            .background(valgt ? farge : farge.opacity(scheme == .dark ? 0.32 : 0.22), in: RoundedRectangle(cornerRadius: 4))
+            .background(valgt ? farge : farge.opacity(scheme == .dark ? 0.42 : 0.22), in: RoundedRectangle(cornerRadius: 4))
+            .overlay {
+                if !valgt && (endret || scheme == .dark) {
+                    RoundedRectangle(cornerRadius: 4).strokeBorder(farge.opacity(endret ? 1 : 0.75), lineWidth: endret ? 1.5 : 0.75)
+                }
+            }
             .contentShape(Rectangle())
             .onTapGesture { ui.velg(s.event); ui.dato = CalendarMath.add(.day, s.fra, to: mandag) }
             .onTapGesture(count: 2) { ui.skjema = EventDraft.editing(s.event) }
@@ -304,10 +312,14 @@ struct MacHendelseLinje: View {
     @ObservedObject var ui = MacUI.shared
 
     var body: some View {
-        let farge = calendar.calendar(event.calendarKey)?.color ?? Theme.accent
+        let kal = calendar.calendar(event.calendarKey)
+        let endret = JobbNotat.erJobb(kal?.name) && JobbNotat.harForslag(event.notes)
+        let farge = endret ? Color.orange : (kal?.color ?? Theme.accent)
         let valgt = ui.valgtHendelse == event.id
         HStack(spacing: 4) {
-            Circle().fill(farge).frame(width: 6, height: 6)
+            // Vakt endret i TPO: ⚠ i stedet for prikken (Tor 20.12.2026)
+            if endret { Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 8, weight: .bold)).foregroundStyle(valgt ? .white : .orange) }
+            else { Circle().fill(farge).frame(width: 6, height: 6) }
             Text(MacRegler.tid.string(from: event.start))
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(valgt ? Color.white.opacity(0.85) : Color.secondary)

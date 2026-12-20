@@ -1,5 +1,6 @@
 import SwiftUI
 import WebKit
+import Security
 
 // MARK: - Data (lagret kopi fra TPO)
 
@@ -256,6 +257,9 @@ struct TPOPage: View {
     }
 
     @State private var settNaa = Set<String>()
+    /// Godta/Avvis som venter på Almanakk (Tor 20.12.2026)
+    @State private var svar: [JobbSvar.Svar] = JobbSvar.les()
+    @State private var sistSvar: JobbSvar.Svar?
     /// Endringer Tor har avvist på vakta i Almanakk – til e-posten til planavdelingen (Tor 18.12.2026)
     @State private var avvist: [JobbKvittering.Svar] = []
     @State private var tomtForrige: Double?
@@ -292,6 +296,7 @@ struct TPOPage: View {
     private func merk(_ a: String) {
         TPOAvvik.markerSett(a)
         JobbEksport.skriv(store.tpo)   // Almanakk slutter å vise varselet (Tor 7.12.2026)
+        store.pushTPOEndringer()
         withAnimation { _ = settNaa.insert(a) }
     }
 
@@ -326,7 +331,8 @@ struct TPOPage: View {
         let privat = PrivateCalendar.load()
         // Én sammenligning TPO mot kalender per tegning, ikke tre (feiljakt 20.12.2026)
         let samlet = TPOAvvik.samlet(s, privat)
-        let avvik = samlet.avvik.filter { !settNaa.contains($0) }
+        let ventende = Set(svar.map(\.nokkel))
+        let avvik = samlet.avvik.filter { !settNaa.contains($0) && !ventende.contains(TPOAvvik.nokkelFor($0)) }
         let rode = samlet.feil
         let okDager = samlet.ok
         // Frikjøp som stemmer: én grønn linje i stedet for et avvik (Tor 18.12.2026)
@@ -337,26 +343,55 @@ struct TPOPage: View {
                     .foregroundStyle(.green)
             }
         }
-        if !avvik.isEmpty {
+        if !avvik.isEmpty || sistSvar != nil {
             Section {
-                ForEach(avvik, id: \.self) { a in
-                    let rod = rode.contains(a)
-                    HStack(alignment: .firstTextBaseline) {
-                        Label(a, systemImage: rod ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
-                            .foregroundStyle(rod ? Color.red : Color.orange).font(.subheadline)
+                if let g = sistSvar {
+                    HStack {
+                        Label(g.handling == "godta" ? "Godtatt – kalenderen endres når Almanakk åpnes" : "Avvist – Almanakk lager gjøremål om e-post",
+                              systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(.green).font(.subheadline)
+                            .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 4)
-                        Button("Sett") { merk(a) }.buttonStyle(.bordered).controlSize(.small).fixedSize()
+                        Button("Angre") { angreSvar(g) }.fontWeight(.semibold).buttonStyle(.borderless)
                     }
-                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                        Button { merk(a) } label: { Label("Sett", systemImage: "checkmark") }.tint(.green)
+                }
+                ForEach(avvik, id: \.self) { a in
+                    if let f = samlet.forslag[a] {
+                        TPOEndringRad(tekst: a, forslag: f, rod: rode.contains(a),
+                                      godta: { svarPaa(a, "godta") }, avvis: { svarPaa(a, "avvis") })
+                    } else {
+                        let rod = rode.contains(a)
+                        HStack(alignment: .firstTextBaseline) {
+                            Label(a, systemImage: rod ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
+                                .foregroundStyle(rod ? Color.red : Color.orange).font(.subheadline)
+                            Spacer(minLength: 4)
+                            Button("Sett") { merk(a) }.buttonStyle(.bordered).controlSize(.small).fixedSize()
+                        }
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                            Button { merk(a) } label: { Label("Sett", systemImage: "checkmark") }.tint(.green)
+                        }
                     }
                 }
             } header: {
                 Text("Endret i TPO – stemmer ikke med jobbkalenderen")
             } footer: {
-                Text("Trykk Sett (eller sveip) når du har sett et avvik, så forsvinner det.")
+                Text("Godta gir vakta TPO-tidene i kalenderen. Avvis lar vakta stå og lager et gjøremål om å sende e-post til Tjenestekontoret. Sett fjerner varselet uten å gjøre noe.")
             }
         }
+    }
+
+    /// Godta eller Avvis: Jobb kan ikke skrive i kalenderen, så svaret går til Almanakk via nøkkelringen (Tor 20.12.2026)
+    private func svarPaa(_ a: String, _ handling: String) {
+        let ny = JobbSvar.Svar(nokkel: TPOAvvik.nokkelFor(a), handling: handling, tid: Date())
+        JobbSvar.legg(ny)
+        store.pushTPOEndringer()
+        withAnimation { svar = JobbSvar.les(); sistSvar = ny }
+    }
+
+    private func angreSvar(_ g: JobbSvar.Svar) {
+        JobbSvar.fjern(g)
+        store.pushTPOEndringer()
+        withAnimation { svar = JobbSvar.les(); sistSvar = nil }
     }
 
     @ViewBuilder private func varselSection(_ s: TPOSnapshot) -> some View {
@@ -762,6 +797,8 @@ enum TPOAvvik {
     }
     /// Teksten som sist ble vist → nøkkelen (så «Sett» på en tekst lagrer nøkkelen)
     nonisolated(unsafe) private static var sisteNokler: [String: String] = [:]
+    /// Den faste nøkkelen for en tekst som vises (Godta/Avvis sender den til Almanakk)
+    static func nokkelFor(_ tekst: String) -> String { sisteNokler[tekst] ?? tekst }
 
     /// Sammenligner dagsverkene i TPO med jobbkalenderen (kalenderen fra Almanakk med «jobb» i navnet)
     /// for dagene Almanakk har hentet. Gir én linje per dag som ikke stemmer.
@@ -798,14 +835,14 @@ enum TPOAvvik {
 
     /// Avvikene (som `finn`), de røde frikjøpsfeilene (som `frikjopFeil`) og dagene med frikjøp som stemmer
     /// (som `frikjopOK`) fra ÉN sammenligning – til avvikslista, som før kjørte sammenligningen tre ganger per tegning.
-    static func samlet(_ snap: TPOSnapshot, _ privat: PrivateCalendar?) -> (avvik: [String], feil: Set<String>, ok: [String]) {
+    static func samlet(_ snap: TPOSnapshot, _ privat: PrivateCalendar?) -> (avvik: [String], feil: Set<String>, ok: [String], forslag: [String: Forslag]) {
         let a = analyse(snap, privat)
         let alle = (a.avvik + a.feil).sorted { $0.dato < $1.dato }
             .map { (tekst: $0.tekst, nokkel: nokkel(dato: $0.dato, tekst: $0.tekst)) }
         for x in alle { sisteNokler[x.tekst] = x.nokkel }
         let sett = Self.sett
         let avvik = alle.filter { !sett.contains($0.nokkel) && !sett.contains($0.tekst) }.map(\.tekst)
-        return (avvik, Set(a.feil.map(\.tekst)), a.ok)
+        return (avvik, Set(a.feil.map(\.tekst)), a.ok, a.forslag)
     }
 
     private static func finnAlle(_ snap: TPOSnapshot, _ privat: PrivateCalendar?) -> [(dato: String, tekst: String)] {
@@ -834,6 +871,27 @@ enum TPOAvvik {
         var nySlutt: Date?
         var navn: String?
         var slett: Bool
+        /// Vakta i kalenderen slik den står nå («Kveld (fuel)») – Før-linja (Tor 20.12.2026)
+        var kalTittel: String = ""
+        /// Det nye dagsverket: strekning og tog («ALB → LOE → ALB», «tog 25073, 5073») (Tor 20.12.2026)
+        var innhold: [String] = []
+    }
+
+    /// Strekningen og tognumrene i et dagsverk, som på vakta i Almanakk (Tor 20.12.2026: «innhold, ikke dagsverknummer»)
+    static func innhold(_ v: TPODagsverk) -> [String] {
+        var ut: [String] = []
+        var steder: [String] = v.fra.isEmpty ? [] : [v.fra]
+        for o in v.oppgaveTider ?? [] where (o.tekst + " " + o.type).range(of: "gangtid|\\bgang\\b|walk", options: [.caseInsensitive, .regularExpression]) == nil {
+            let til = o.til.trimmingCharacters(in: .whitespaces)
+            if !til.isEmpty && steder.last != til { steder.append(til) }
+        }
+        if !v.til.isEmpty && steder.last != v.til { steder.append(v.til) }
+        if steder.count >= 2 { ut.append(steder.joined(separator: " → ")) }
+        var sett = Set<String>()
+        let tog = v.oppgaver.map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { $0.range(of: "^\\d{3,5}[A-Za-z]?$", options: .regularExpression) != nil && sett.insert($0).inserted }
+        if !tog.isEmpty { ut.append("tog " + tog.joined(separator: ", ")) }
+        return ut
     }
 
     /// Forslagene for avvikene som vises nå, med teksten som nøkkel (for JobbEksport)
@@ -896,7 +954,7 @@ enum TPOAvvik {
                     } else {
                         let t = "\(dag): frikjøp (930) i TPO, men kalenderen har \(txt(egne))"
                         feil.append((d.dato, t))
-                        if egne.count == 1, let e = egne.first { forslag[t] = Forslag(kalStart: e.start, kalSlutt: e.end, slett: true) }
+                        if egne.count == 1, let e = egne.first { forslag[t] = Forslag(kalStart: e.start, kalSlutt: e.end, slett: true, kalTittel: e.title) }
                     }
                     continue
                 }
@@ -909,7 +967,7 @@ enum TPOAvvik {
                     let tpo = d.fri ? "fri" + (d.kode.isEmpty ? "" : " (\(d.kode))") : (d.kode.isEmpty ? d.type : d.kode)
                     let t = "\(dag): TPO sier \(tpo), kalenderen har \(txt(egne))"
                     ut.append((d.dato, t))
-                    if egne.count == 1, let e = egne.first { forslag[t] = Forslag(kalStart: e.start, kalSlutt: e.end, slett: true) }
+                    if egne.count == 1, let e = egne.first { forslag[t] = Forslag(kalStart: e.start, kalSlutt: e.end, slett: true, kalTittel: e.title) }
                 }
                 continue
             }
@@ -928,11 +986,117 @@ enum TPOAvvik {
                     let t = "\(dag): dagsverk \(v.id) er \(TPOTime.hm(s))–\(TPOTime.hm(e)) i TPO, kalenderen har \(txt(overlapper))"
                     ut.append((d.dato, t))
                     if overlapper.count == 1, let k = overlapper.first {
-                        forslag[t] = Forslag(kalStart: k.start, kalSlutt: k.end, nyStart: s, nySlutt: e, navn: vaktnavn(s, e), slett: false)
+                        forslag[t] = Forslag(kalStart: k.start, kalSlutt: k.end, nyStart: s, nySlutt: e, navn: vaktnavn(s, e), slett: false,
+                                             kalTittel: k.title, innhold: innhold(v))
                     }
                 }
             }
         }
         return (ut, feil, ok, forslag)
+    }
+}
+
+
+/// Én vakt endret i TPO: før og nå, innholdet i det nye dagsverket, Godta og Avvis – som i Almanakk (Tor 20.12.2026)
+struct TPOEndringRad: View {
+    let tekst: String
+    let forslag: TPOAvvik.Forslag
+    var rod = false
+    let godta: () -> Void
+    let avvis: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label(TPOEndringRad.dag(tekst), systemImage: rod ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(rod ? Color.red : Color.orange)
+            Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 3) {
+                GridRow {
+                    Text("Før").foregroundStyle(.secondary)
+                    Text("\(forslag.kalTittel) \(TPOTime.hm(forslag.kalStart))–\(TPOTime.hm(forslag.kalSlutt))")
+                        .strikethrough().foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                GridRow {
+                    Text("Nå").foregroundStyle(.secondary)
+                    Text(naa).fontWeight(.semibold).fixedSize(horizontal: false, vertical: true)
+                }
+                ForEach(Array(forslag.innhold.enumerated()), id: \.offset) { _, l in
+                    GridRow {
+                        Color.clear.frame(width: 1, height: 1)
+                        Text(l).fontWeight(.semibold).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            .font(.subheadline.monospacedDigit())
+            HStack(spacing: 8) {
+                Button(action: godta) {
+                    Label(forslag.slett ? "Slett vakta" : "Godta", systemImage: forslag.slett ? "trash" : "checkmark")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent).tint(forslag.slett ? .red : .green)
+                Button(action: avvis) {
+                    Label("Avvis", systemImage: "xmark").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+            }
+            .buttonBorderShape(.roundedRectangle(radius: 10))
+            .padding(.top, 2)
+        }
+        .padding(.vertical, 4)
+    }
+
+    private var naa: String {
+        if forslag.slett { return "Ikke på jobb i TPO" }
+        guard let s = forslag.nyStart, let e = forslag.nySlutt else { return tekst }
+        return "\(forslag.navn ?? "Vakt") \(TPOTime.hm(s))–\(TPOTime.hm(e))"
+    }
+
+    /// «Fre. 8. Jan.: dagsverk …» → «Fre. 8. Jan.»
+    static func dag(_ tekst: String) -> String {
+        tekst.range(of: ": ").map { String(tekst[..<$0.lowerBound]) } ?? tekst
+    }
+}
+
+/// Godta og Avvis fra Jobb til Almanakk (Tor 20.12.2026). Jobb skriver aldri i kalenderen selv: svaret legges i den
+/// delte nøkkelringen, og Almanakk gjør endringen (eller lager gjøremålet) neste gang den åpnes.
+/// Samme format som JobbSvarLager i almanakk-ios/Almanakk/Services/JobbSynk.swift – endres det, endre begge.
+enum JobbSvar {
+    struct Svar: Codable, Hashable { var nokkel: String; var handling: String; var tid: Date }
+
+    private static var query: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: "no.sparhell.almanakk",
+         kSecAttrAccount as String: "jobb-svar",
+         kSecAttrAccessGroup as String: "58JTXHRBED.no.sparhell.almanakk.shared"]
+    }
+
+    /// Svar de siste 14 dagene. Når Almanakk har gjort jobben, forsvinner avviket av seg selv (nye tider, eller avvist-merket).
+    static func les() -> [Svar] {
+        var q = query
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: AnyObject?
+        guard SecItemCopyMatching(q as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return [] }
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .secondsSince1970
+        let grense = Date().addingTimeInterval(-14 * 86400)
+        return ((try? d.decode([Svar].self, from: data)) ?? []).filter { $0.tid > grense }
+    }
+
+    static func legg(_ s: Svar) { skriv(les().filter { $0.nokkel != s.nokkel } + [s]) }
+    static func fjern(_ s: Svar) { skriv(les().filter { $0 != s }) }
+
+    private static func skriv(_ liste: [Svar]) {
+        let enc = JSONEncoder()
+        enc.dateEncodingStrategy = .secondsSince1970
+        guard let data = try? enc.encode(liste) else { return }
+        let update: [String: Any] = [kSecValueData as String: data,
+                                     kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
+        if SecItemUpdate(query as CFDictionary, update as CFDictionary) == errSecItemNotFound {
+            var add = query
+            add.merge(update) { $1 }
+            SecItemAdd(add as CFDictionary, nil)
+        }
     }
 }

@@ -80,7 +80,8 @@ struct EventDetailView: View {
         .task(id: eventID) {
             if let event { await EndringsforslagListe.shared.hent(for: event.eventID) }
         }
-        .modifier(FitSheet(enabled: fitsSheet, height: contentHeight + 64))
+        // Vakt med endring i TPO: kortet åpner i full høyde, så Godta og Avvis synes med en gang (Tor 20.12.2026)
+        .modifier(FitSheet(enabled: fitsSheet, height: contentHeight + 64, stor: JobbNotat.harForslag(event?.notes)))
     }
 
     // MARK: Kortet
@@ -538,10 +539,15 @@ struct EventDetailView: View {
 private struct FitSheet: ViewModifier {
     let enabled: Bool
     let height: CGFloat
+    /// Åpne i full høyde (vakt med endring i TPO, Tor 20.12.2026)
+    var stor = false
+    @State private var valgt: PresentationDetent = .large
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if enabled {
+        if enabled && stor {
+            content.presentationDetents([.medium, .large], selection: $valgt)
+        } else if enabled {
             // Arket åpner på det minste stoppet: høyt nok for innholdet, men aldri over halvveis – så
             // lange kort (vakter med oppgaver) også stopper halvveis med kalenderen synlig over (Tor 14.12.2026)
             content.presentationDetents([.medium, .height(min(max(height, 220), 700)), .large])

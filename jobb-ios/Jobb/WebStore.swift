@@ -71,7 +71,7 @@ final class WebStore: NSObject, ObservableObject {
     @Published var atcHidden = false
     @Published var tpo: TPOSnapshot? = TPOStore.load() {
         // Ferske TPO-data: gi Almanakk detaljene om vaktene (Tor 7.12.2026)
-        didSet { JobbEksport.skriv(tpo) }
+        didSet { JobbEksport.skriv(tpo); pushTPOEndringer() }
     }
     @Published var tpoStatus: String = ""
     @Published var tpoFetchedAt: Date?
@@ -662,6 +662,30 @@ final class WebStore: NSObject, ObservableObject {
         for site in [Site.dagsverk, .tog] { views[site]?.evaluateJavaScript(js, in: nil, in: .page, completionHandler: nil) }
     }
 
+    /// Vaktene som er endret i TPO, til banneret øverst på Dagsverk (Tor 20.12.2026). Godta/Avvis som venter på
+    /// Almanakk regnes som besvart. Én linje per dag: «Fre. 8. Jan.: Kveld → Tidlig 11:10–18:17».
+    func pushTPOEndringer() {
+        var linjer: [String] = []
+        if let snap = tpo {
+            let samlet = TPOAvvik.samlet(snap, PrivateCalendar.load())
+            let ventende = Set(JobbSvar.les().map(\.nokkel))
+            for a in samlet.avvik where !ventende.contains(TPOAvvik.nokkelFor(a)) {
+                let dag = TPOEndringRad.dag(a)
+                if let f = samlet.forslag[a] {
+                    let gammel = f.kalTittel.components(separatedBy: " (").first ?? f.kalTittel   // balanse-ok: «(» i strengen
+                    if f.slett { linjer.append("\(dag): \(gammel) → ikke på jobb") }
+                    else if let s = f.nyStart, let e = f.nySlutt {
+                        linjer.append("\(dag): \(gammel) → \(f.navn ?? "Vakt") \(TPOTime.hm(s))–\(TPOTime.hm(e))")
+                    }
+                } else {
+                    linjer.append("\(dag): se TPO")
+                }
+            }
+        }
+        guard let d = try? JSONSerialization.data(withJSONObject: linjer), let json = String(data: d, encoding: .utf8) else { return }
+        views[.dagsverk]?.evaluateJavaScript("window.__jobbSetTpoEndringer && window.__jobbSetTpoEndringer(\(json))", in: nil, in: .page, completionHandler: nil)
+    }
+
     /// Sporet du valgte i arket: tilbake til Dagsverk-siden.
     func setSpor(_ v: SporValg, _ spor: String) {
         guard let k = try? JSONSerialization.data(withJSONObject: [v.key, v.felt, spor]),
@@ -860,6 +884,8 @@ final class WebStore: NSObject, ObservableObject {
             if let opphav, opphav.lowercased() != host.lowercased() { return }
             innlogging(host, d); return
         }
+        // Banneret «vakter endret i TPO» på Dagsverk åpner TPO-fanen (Tor 20.12.2026)
+        if let side = msg["visSide"] as? String, let s = Site(rawValue: side) { selected = s; return }
         if let k = msg["kvitter"] as? [String: Any] {
             if let n = (k["antall"] as? NSNumber)?.intValue { kvitterEndret(max(0, n)) }
             return
@@ -1085,6 +1111,7 @@ extension WebStore: WKNavigationDelegate, WKUIDelegate {
                     try? await Task.sleep(for: .seconds(delay))
                     if !self.trainInfo.isEmpty { self.pushInfoToTopas() }
                     self.pushSteder()
+                    self.pushTPOEndringer()
                     self.pushFido()
                 }
             }
