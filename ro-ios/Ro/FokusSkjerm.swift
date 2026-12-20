@@ -21,7 +21,7 @@ struct FokusSkjerm: View {
                                 Text(b.beskrivelse).font(.footnote).foregroundStyle(.secondary)
                             }
                         } icon: {
-                            Image(systemName: b.modus == "pusterom" ? "hourglass" : "nosign")
+                            Image(systemName: b.pusterom == true ? "hourglass" : "nosign")
                         }
                     }
                     .swipeActions {
@@ -29,18 +29,8 @@ struct FokusSkjerm: View {
                     }
                 }
             }
-            Section("Når jeg åpner et blokkert nettsted") {
-                HStack {
-                    Text("Kan åpne likevel")
-                    Spacer()
-                    Picker("Kan åpne likevel", selection: $lager.innst.aapneLikevel) {
-                        Text("Aldri").tag("aldri")
-                        Text("Etter 10 s").tag("10s")
-                    }
-                    .pickerStyle(.segmented)
-                    .fixedSize()
-                }
-            }
+            // «Kan åpne likevel: Etter 10 s» er flyttet inn på hvert nettsted som Pusterom (Tor 20.12.2026),
+            // så det finnes én funksjon for å åpne likevel, ikke to.
         }
         .navigationTitle("Fokus")
         .navigationDestination(for: String.self) { side in BlokkeringSkjerm(side: side) }
@@ -93,7 +83,6 @@ struct BlokkeringSkjerm: View {
                 Picker("Når", selection: regel.modus) {
                     Text("Alltid").tag("alltid")
                     Text("Tider").tag("tider")
-                    Text("Pusterom").tag("pusterom")
                 }
                 .pickerStyle(.segmented)
                 .listRowBackground(Color.clear)
@@ -123,6 +112,13 @@ struct BlokkeringSkjerm: View {
                     DatePicker("Til", selection: klokke(regel.til), displayedComponents: .hourAndMinute)
                 }
             }
+            Section {
+                Toggle("Pusterom", isOn: Binding(
+                    get: { regel.wrappedValue.pusterom ?? true },
+                    set: { regel.wrappedValue.pusterom = $0 }))
+            } footer: {
+                Text("Kan åpnes likevel: du venter 10 sekunder, så er nettstedet åpent i 10 minutter.")
+            }
             if let s = side, indeks != nil {
                 Section {
                     Button("Slett", systemImage: "trash", role: .destructive) {
@@ -150,6 +146,7 @@ struct BlokkeringSkjerm: View {
         guard !s.isEmpty else { return }
         var r = utkast
         r.side = s
+        if r.pusterom == nil { r.pusterom = true }
         lager.innst.blokkert.removeAll { $0.side == s }
         lager.innst.blokkert.append(r)
         lukk()
@@ -158,7 +155,6 @@ struct BlokkeringSkjerm: View {
     private func forklaring(_ modus: String) -> String {
         switch modus {
         case "tider": return "Blokkert bare de dagene og timene du velger."
-        case "pusterom": return "Du venter 10 sekunder, så er nettstedet åpent i 10 minutter."
         default: return "Blokkert hele tiden."
         }
     }

@@ -1,5 +1,5 @@
 // Siden du ser når du åpner et blokkert nettsted (skisse 5). «Åpne likevel» kommer etter 10 sekunder
-// når Fokus-valget er «Etter 10 s», og alltid for nettsteder med pusterom. Da er nettstedet åpent i 10 minutter.
+// når nettstedet har pusterom (ett valg per nettsted). Da er nettstedet åpent i 10 minutter.
 (async () => {
   const { api } = RO;
   const q = new URLSearchParams(location.search);
@@ -7,12 +7,13 @@
   const side = q.get('s') || '';
   const innst = await RO.hent();
   const regel = innst.blokkert.find((b) => b.side === side) || { modus: 'alltid' };
+  // Eldre data: modusen «pusterom» og det globale «Etter 10 s» blir pusterom per nettsted.
+  const pusterom = regel.modus === 'pusterom' || (regel.pusterom ?? innst.aapneLikevel !== 'aldri');
 
   document.getElementById('tittel').textContent = `Du ville holde deg unna ${side}`;
-  document.getElementById('regel').textContent = regel.modus === 'pusterom'
-    ? 'Pusterom: vent litt, så er det åpent i 10 minutter'
-    : 'Blokkert ' + RO.beskriv(regel).replace(/^Alltid$/, 'alltid').replace(/^Hverdager/, 'hverdager')
-      .replace(/^Helg/, 'i helgene').replace(/^Hver dag/, 'hver dag');
+  document.getElementById('regel').textContent = 'Blokkert ' + RO.beskriv(regel).replace(/ · pusterom$/, '').replace(/^Alltid$/, 'alltid').replace(/^Hverdager/, 'hverdager')
+      .replace(/^Helg/, 'i helgene').replace(/^Hver dag/, 'hver dag')
+    + (pusterom ? '. Pusterom: vent litt, så er det åpent i 10 minutter' : '');
 
   const tilbake = document.getElementById('tilbake');
   if (history.length <= 1) tilbake.textContent = 'Lukk fanen';
@@ -21,7 +22,7 @@
     else window.close();
   });
 
-  if (regel.modus !== 'pusterom' && innst.aapneLikevel === 'aldri') return;
+  if (!pusterom) return;
   const knapp = document.getElementById('likevel');
   knapp.hidden = false;
   let igjen = 10;
