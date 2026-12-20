@@ -147,13 +147,15 @@ struct MacTimeGrid: View {
                     if case .active(let p) = fase { mus.y = p.y }
                 }
                 .contextMenu {
-                    // Høyreklikk i en tom del av kolonnen (Tor 17.12.2026): ny hendelse på halvtimen der musa står
-                    let m = Int(mus.y / time * 60) / 30 * 30
-                    let s = CalendarMath.klokkeslett(m, på: start)
+                    // Høyreklikk i en tom del av kolonnen (Tor 17.12.2026): ny hendelse på halvtimen der musa står.
+                    // Klokkeslettet regnes ut når du velger, ikke når rutenettet tegnes: musa er med vilje ikke
+                    // observert, så tiden i menyen var den fra forrige tegning (feiljakt 20.12.2026).
                     Button {
+                        let m = min(max(Int(mus.y / time * 60) / 30 * 30, 0), 23 * 60 + 30)
+                        let s = CalendarMath.klokkeslett(m, på: start)
                         ui.skjema = EventDraft(start: s, end: s.addingTimeInterval(3600))
                     } label: {
-                        Label("Ny hendelse kl. " + String(format: "%02d:%02d", m / 60, m % 60), systemImage: "plus")
+                        Label("Ny hendelse her", systemImage: "plus")
                     }
                 }
                 .dropDestination(for: String.self) { ids, p in

@@ -110,7 +110,7 @@ def sjekk_swift(rel, linjer, treff):
         if re.search(r"try\?\s+await\s+[\w.]*\.(insert|update|delete|upsert\w*|lastOpp|rest|kall|rpc|slett|lagre|save|send)\w*\(", l):
             treff.append(("svelger-feil", rel, i + 1, s))
         if "Label(" in l and re.search(r"\bButton\b|label:", "\n".join(linjer[max(0, i - 1):i + 1])):
-            etter = "\n".join(linjer[i:i + 4])
+            etter = "\n".join(linjer[i:i + 7])   # .buttonStyle står ofte fem–seks linjer under (feiljakt 20.12.2026)
             if re.search(r"buttonStyle\(\.(bordered|borderedProminent|glass|glassProminent)\)", etter) or (
                     "frame(" in l and "Height" in l):
                 treff.append(("label-knapp", rel, i + 1, s))

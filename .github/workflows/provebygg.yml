@@ -63,6 +63,18 @@ jobs:
         if: endsWith(matrix.app.app, '-ios')
         run: python3 .github/scripts/design-sjekk.py ${{ matrix.app.app }}
 
+      # Brev trenger Secrets.swift, som bare lages i de ekte byggene (aldri i repoet). Uten den var prøvebygget alltid
+      # rødt for Brev (feiljakt 20.12.2026). Her holder en tom nøkkel – appen kjøres ikke, den bare kompileres.
+      - name: Lag Secrets.swift for Brev (tom nøkkel, bare til kompilering)
+        if: startsWith(matrix.app.app, 'brev-')
+        run: |
+          cat > brev-ios/Brev/Services/Secrets.swift <<SWIFT
+          enum Secrets {
+              static let supabaseURL = "https://oqdjxiokzjepznvhbvkn.supabase.co"
+              static let supabaseAnonKey = ""
+          }
+          SWIFT
+
       - name: Velg Xcode (27.1 eller nyere, aldri beta)
         run: |
           XC=""; BEST=""

@@ -1,4 +1,5 @@
 import SwiftUI
+import Felles
 
 // FELLES KALENDER (felles/Kalender) – den opprinnelige e-posten bak en hendelse (Tor 10.12.2026, skisse B).
 //
@@ -363,9 +364,8 @@ struct OpprinneligEpostIHendelsen: View {
                 }
             }
             Button { apne(e) } label: {
-                Label(KalenderApp.navn == "Brev" ? "Åpne e-posten" : "Åpne i Brev", systemImage: "envelope.open")
+                KnappEtikett(tekst: KalenderApp.navn == "Brev" ? "Åpne e-posten" : "Åpne i Brev", symbol: "envelope.open", hoyde: 40, fyll: true)
                     .font(.subheadline.weight(.semibold))
-                    .frame(maxWidth: .infinity, minHeight: 40)
             }
             .buttonStyle(.borderedProminent)
             .padding(.top, 2)

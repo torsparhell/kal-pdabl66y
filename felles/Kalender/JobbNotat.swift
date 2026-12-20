@@ -5,6 +5,7 @@
 // - Notatene vises lesbart i hendelseskortet: turen delt på linjer, og «Fra Jobb»-delen (som JobbSynk
 //   skriver) kort: det i parentesen som overskrift, strekningen og tognumrene. Oppgavelista ligger i Jobb.
 import SwiftUI
+import Felles
 
 enum JobbNotat {
     static let startMerke = "––– Fra Jobb –––"
@@ -302,12 +303,11 @@ struct TPOForslagKort: View {
                 .font(.subheadline.monospacedDigit())
                 HStack(spacing: 8) {
                     Button { godta(f) } label: {
-                        Label(f.slett ? "Slett vakta" : "Godta", systemImage: f.slett ? "trash" : "checkmark")
-                            .frame(maxWidth: .infinity, minHeight: 36)
+                        KnappEtikett(tekst: f.slett ? "Slett vakta" : "Godta", symbol: f.slett ? "trash" : "checkmark", fyll: true)
                     }
                     .buttonStyle(.borderedProminent).tint(f.slett ? .red : .green)
                     Button { avvis(f) } label: {
-                        Label("Avvis", systemImage: "xmark").frame(maxWidth: .infinity, minHeight: 36)
+                        KnappEtikett(tekst: "Avvis", symbol: "xmark", fyll: true)
                     }
                     .buttonStyle(.bordered)
                 }

@@ -1,4 +1,5 @@
 import SwiftUI
+import Felles
 
 /// Hendelsen i panelet til høyre: alt om den, og knapper for å endre, duplisere og slette.
 struct MacEventDetail: View {
@@ -62,7 +63,7 @@ struct MacEventDetail: View {
                 // «Bli med» før sted, som på iPhone (Tor 12.12.2026)
                 if let lenke = e.videoURL ?? Self.møtelenke(e) {
                     Button { openURL(lenke) } label: {
-                        Label("Bli med i møtet", systemImage: "video")
+                        KnappEtikett(tekst: "Bli med i møtet", symbol: "video", hoyde: 16)
                     }
                     .buttonStyle(.borderedProminent)
                     .help(lenke.absoluteString)

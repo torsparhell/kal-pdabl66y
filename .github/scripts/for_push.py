@@ -412,7 +412,7 @@ def sjekk(bestilt, skisse):
                     stopp.append(f"VERSJONSNUMMER RETTET i {f}: {', '.join(r[0])} -> {r[1]}.\n"
                                  "   Commit endringen (git commit --amend) og kjør sjekken på nytt.")
     except Exception as e:
-        print(f"(versjonssjekken feilet: {e})")
+        stopp.append(f"VERSJONSSJEKKEN KJØRTE IKKE ({e}). Rett .github/scripts/versjon_synk.py – ikke push uten den.")
 
     edge = sorted({f.rsplit("/", 1)[0] for f in kode if "/supabase/" in f or f.startswith("supabase/")})
     if edge:

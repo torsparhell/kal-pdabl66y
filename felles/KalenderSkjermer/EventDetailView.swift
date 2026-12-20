@@ -1,4 +1,5 @@
 import SwiftUI
+import Felles
 
 /// Kompakt hendelseskort. Trykk på et felt for å gå rett til redigering av det feltet.
 struct EventDetailView: View {
@@ -430,9 +431,8 @@ struct EventDetailView: View {
                 guard let url = URL(string: "jobb://dagsverk?dato=\(f.string(from: event.start))") else { return }
                 openURL(url) { ok in if !ok { error = "Fant ikke Jobb-appen på telefonen." } }
             } label: {
-                Label("Se i Jobb", systemImage: "list.bullet.clipboard")
+                KnappEtikett(tekst: "Se i Jobb", symbol: "list.bullet.clipboard", hoyde: 50, fyll: true)
                     .font(.headline)
-                    .frame(maxWidth: .infinity, minHeight: 50)
             }
             .buttonStyle(.borderedProminent)
             .buttonBorderShape(.roundedRectangle(radius: 14))

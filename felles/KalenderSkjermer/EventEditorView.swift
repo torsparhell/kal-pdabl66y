@@ -1,4 +1,5 @@
 import SwiftUI
+import Felles
 
 // FELLES KALENDERSKJERMER (felles/KalenderSkjermer, fra 3.12.2026) – brukes av Almanakk og Brev på iPhone.
 
@@ -277,9 +278,8 @@ struct EventEditorView: View {
             Button {
                 startSave()
             } label: {
-                Label("Lagre ny tid", systemImage: "checkmark")
+                KnappEtikett(tekst: "Lagre ny tid", symbol: "checkmark", hoyde: 34, fyll: true)
                     .font(.headline)
-                    .frame(maxWidth: .infinity, minHeight: 34)
             }
             .buttonStyle(.borderedProminent)
             .disabled(saving || calendar.calendar(calendarKey) == nil || !recurrenceLoaded)
