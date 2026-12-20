@@ -12,7 +12,7 @@ public enum Moteinnsvar
 /// Svar på møteinvitasjoner samlet i én rad (som MailStore.kalenderSvar/svarOppsummering på iPhone/Mac,
 /// Tor 16.12.2026): flere svar fra samme person samme dag blir «Kanskje på 6 møter» med møtene i linja under.
 /// </summary>
-public static class Motesvar
+public static class Motesvarrad
 {
     private static readonly (string Prefiks, Moteinnsvar Svar)[] Prefikser =
     {

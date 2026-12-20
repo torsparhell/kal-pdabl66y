@@ -12,17 +12,17 @@ public class MotesvarTests
     [Fact]
     public void LeserSvaretIEmnet()
     {
-        Assert.Equal((Moteinnsvar.Kanskje, "Styremøte"), Motesvar.Les("Tentative: Styremøte"));
-        Assert.Equal((Moteinnsvar.Ja, "FU"), Motesvar.Les("Godtatt: FU"));
-        Assert.Null(Motesvar.Les("Sv: Styremøte"));
+        Assert.Equal((Moteinnsvar.Kanskje, "Styremøte"), Motesvarrad.Les("Tentative: Styremøte"));
+        Assert.Equal((Moteinnsvar.Ja, "FU"), Motesvarrad.Les("Godtatt: FU"));
+        Assert.Null(Motesvarrad.Les("Sv: Styremøte"));
     }
 
     [Fact]
     public void OppsummererFlereSvar()
     {
         var alle = new[] { Svar("Tentative: A", 1), Svar("Tentative: B", 2), Svar("Tentative: A", 3) };
-        Assert.Equal(("Kanskje på 3 møter", "A (2) · B"), Motesvar.Oppsummering(alle));
+        Assert.Equal(("Kanskje på 3 møter", "A (2) · B"), Motesvarrad.Oppsummering(alle));
         var blandet = new[] { Svar("Accepted: A", 1), Svar("Declined: B", 2) };
-        Assert.Equal("Svar på 2 møter: 1 ja, 1 nei", Motesvar.Oppsummering(blandet)!.Value.Tittel);
+        Assert.Equal("Svar på 2 møter: 1 ja, 1 nei", Motesvarrad.Oppsummering(blandet)!.Value.Tittel);
     }
 }

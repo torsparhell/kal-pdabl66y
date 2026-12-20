@@ -452,7 +452,7 @@ namespace Brev.Win.Views
         {
             _svarGrupper.Clear();
             List<MessageSummary> alle = kilde.ToList();
-            var grupper = alle.Where(Motesvar.ErSvar)
+            var grupper = alle.Where(Motesvarrad.ErSvar)
                 .GroupBy(m => (m.FromAddress.ToLowerInvariant(), m.Date.ToLocalTime().Date))
                 .Where(g => g.Count() > 1)
                 .ToList();
@@ -465,7 +465,7 @@ namespace Brev.Win.Views
             foreach (var g in grupper)
             {
                 List<MessageSummary> svar = g.OrderByDescending(m => m.Date).ToList();
-                if (Motesvar.Oppsummering(svar) is not (string tittel, string linje))
+                if (Motesvarrad.Oppsummering(svar) is not (string tittel, string linje))
                 {
                     continue;
                 }
