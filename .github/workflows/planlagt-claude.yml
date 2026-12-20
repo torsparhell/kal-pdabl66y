@@ -1,0 +1,44 @@
+# Faste kjøringer på API-kreditten (Tor 20.12.2026, ctx plan-kreditt-kjoringer).
+#
+# Startes av Edge-funksjonen planlagt-start (pg_cron → public.planlagt_tikk(), og BRIEF → planlagt_start('avkryss')).
+# Hvilke jobber som går her og når: tabellen public.planlagt_jobb (aktiv = false → den gamle planlagte oppgaven tar den).
+# Claude kjører med Agent SDK gjennom Edge-funksjonen claude-proxy, så kostnaden går på API-kreditten, ikke abonnementet.
+# Kostnad per kjøring: public.kreditt_kjoring, sammendrag med select public.kreditt_status(7);
+# Kan også startes for hånd: Actions → «Planlagt → Claude (kreditt)» → Run workflow.
+
+name: Planlagt → Claude (kreditt)
+
+on:
+  workflow_dispatch:
+    inputs:
+      jobb:
+        description: "time, innboks, kalender, brief, ettermiddag eller avkryss"
+        required: true
+        default: time
+
+concurrency:
+  group: planlagt-claude-${{ inputs.jobb }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  kjor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Installer Claude Agent SDK
+        run: pip install -q claude-agent-sdk
+      - name: Kjør jobben
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          JOBB: ${{ inputs.jobb }}
+        run: python3 .github/scripts/planlagt-claude.py "$JOBB"

@@ -227,6 +227,16 @@
    "slug": "reddit-sett",
    "mappe": "supabase/functions/reddit-sett",
    "verify_jwt": false
+  },
+  {
+   "slug": "claude-proxy",
+   "mappe": "supabase/functions/claude-proxy",
+   "verify_jwt": false
+  },
+  {
+   "slug": "planlagt-start",
+   "mappe": "supabase/functions/planlagt-start",
+   "verify_jwt": false
   }
  ]
 }
