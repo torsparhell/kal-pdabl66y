@@ -3320,10 +3320,10 @@ struct KursView: View {
     private func byttKategori(_ k: Kurskostnad, til kat: Kurs.Kategori) {
         let forrige = k.kategori, modell = m, kk = kurs, w = web, dk = disk, data = store.data
         Task {
-            await gjor { try await modell.bekreft(kjop: k.handel, belop: k.belop, kurs: kk, kategori: kat == .annet ? nil : kat) }
+            await gjor { try await modell.bekreft(kjop: k.handel, belop: k.belop, kurs: kk, kategori: kat) }
             guard feil == nil else { return }
             store.vis(.init(tekst: "Kategori: \(kat.rawValue)") {
-                try? await modell.bekreft(kjop: k.handel, belop: k.belop, kurs: kk, kategori: forrige == .annet ? nil : forrige)
+                try? await modell.bekreft(kjop: k.handel, belop: k.belop, kurs: kk, kategori: forrige)
                 await modell.last(web: w, disk: dk, data: data)
             })
         }
