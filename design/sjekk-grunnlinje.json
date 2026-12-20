@@ -45,7 +45,7 @@
     "asyncAfter": 0,
     "egen linje øverst/nederst": 0,
     "font(.system(size:))": 3,
-    "kutter tekst": 3,
+    "kutter tekst": 2,
     "onTapGesture": 1,
     "skjult navigasjonslinje": 0,
     "skjult tilbake-knapp": 0,

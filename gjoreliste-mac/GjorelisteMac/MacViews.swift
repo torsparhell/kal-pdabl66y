@@ -380,6 +380,8 @@ struct MacTaskRow: View {
     let task: TaskRow
     let lead: Bool
     @State private var huket = false
+    /// Sveip «Stryk» spør om grunnen, som «Stryk fordi» i ⋯-menyen (Tor 20.12.2026)
+    @State private var strykGrunn = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -480,10 +482,12 @@ struct MacTaskRow: View {
         .animation(.spring(duration: 0.45, bounce: 0.3), value: store.siFor(task.id)?.status)
         .draggable(task.id)
         .contextMenu { MacTaskMenu(task: task) }
-        // Sveip med to fingre på styreflaten: til venstre stryker, til høyre «Ikke nå» / «Hent tilbake» (som på iPhone)
+        // Sveip med to fingre på styreflaten: til venstre spør om grunnen og stryker (som «Stryk fordi» i ⋯, Tor 20.12.2026),
+        // til høyre «Ikke nå» / «Hent tilbake» (som på iPhone)
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-            Button(role: .destructive) { Task { await store.drop(task) } } label: { Label("Stryk", systemImage: "xmark") }
+            Button(role: .destructive) { strykGrunn = true } label: { Label("Stryk", systemImage: "xmark") }
         }
+        .modifier(StrykFordi(task: task, vis: $strykGrunn))
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             if let z = task.snooze, z > store.today {
                 Button { Task { await store.bringBack(task) } } label: {

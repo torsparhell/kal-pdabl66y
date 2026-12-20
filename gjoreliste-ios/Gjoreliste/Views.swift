@@ -896,6 +896,8 @@ struct TaskRowView: View {
     var bred: Bool = false
     let open: () -> Void
     @State private var huket = false
+    /// Sveip «Stryk» spør om grunnen, som «Stryk fordi» i ⋯-menyen (Tor 20.12.2026)
+    @State private var strykGrunn = false
 
     /// «(Tody)» blir et lite hus-ikon, så husarbeidet får plass på én linje (Tor 19.12.2026).
     /// Én linje når den får plass, ellers litt mindre skrift, ellers brytes den – aldri «…».
@@ -1074,13 +1076,14 @@ struct TaskRowView: View {
             Divider()
             Button(role: .destructive) { Task { await store.drop(task) } } label: { Label("Stryk", systemImage: "xmark") }
         }
-        // Sveip til venstre: stryk. Sveip til høyre: «Ikke nå» (eller «Hent tilbake» når oppgaven er lagt bort).
-        // Én handling per side, så et langt sveip utfører den med en gang uten trykk (som i Mail).
+        // Sveip til venstre: stryk – spør om grunnen med de samme valgene som «Stryk fordi» i ⋯ (Tor 20.12.2026).
+        // Sveip til høyre: «Ikke nå» (eller «Hent tilbake» når oppgaven er lagt bort), utført med en gang (som i Mail).
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-            Button(role: .destructive) { Task { await store.drop(task) } } label: {
+            Button(role: .destructive) { strykGrunn = true } label: {
                 Label("Stryk", systemImage: "xmark")
             }
         }
+        .modifier(StrykFordi(task: task, vis: $strykGrunn))
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             if lagtBort {
                 Button { Task { await store.bringBack(task) } } label: {
@@ -1815,7 +1818,10 @@ struct StepChip: View {
             VStack(spacing: 3) {
                 Image(systemName: kind == nil ? step.symbol : (mine ? "checkmark.circle.fill" : "minus.circle"))
                     .font(.title3)
-                Text(step.title).font(.caption.weight(.semibold)).lineLimit(1)
+                // Stegtittelen kuttes aldri – går over flere linjer (designgjennomgang 20.12.2026)
+                Text(step.title).font(.caption.weight(.semibold))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(kind == nil ? "+\(store.stepPoints(step))" : (mine ? "gjort" : (kind == "elisabeth" ? "Elisabeth" : "ikke aktuelt")))
                     .font(.caption2.weight(.bold).monospacedDigit())
                     .foregroundStyle(mine ? Color.green : Color.secondary)

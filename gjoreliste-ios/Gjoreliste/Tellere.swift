@@ -1041,3 +1041,20 @@ struct HistorikkSeksjon: View {
     }
 }
 #endif
+
+/// Sveip «Stryk» spør om grunnen med de samme valgene som «Stryk fordi» i ⋯-menyen (Tor 20.12.2026).
+/// Brukes av radene på iPhone og Mac.
+struct StrykFordi: ViewModifier {
+    @EnvironmentObject var store: Store
+    let task: TaskRow
+    @Binding var vis: Bool
+    func body(content: Content) -> some View {
+        content.confirmationDialog("Stryk fordi", isPresented: $vis, titleVisibility: .visible) {
+            Button("Var allerede gjort") { Task { await store.complete(task) } }
+            Button("Ikke viktig") { Task { await store.drop(task, grunn: "uviktig") } }
+            Button("Stemmer ikke") { Task { await store.drop(task, grunn: "feil") } }
+            Button("Ikke lag flere sånne") { Task { await store.drop(task, grunn: "ikke_flere") } }
+            Button("Avbryt", role: .cancel) {}
+        }
+    }
+}

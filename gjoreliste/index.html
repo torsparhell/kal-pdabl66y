@@ -443,6 +443,7 @@ body.nb .toast{z-index:60}
 .hjelp .status{border:2px solid var(--accent);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
 .nbark .hjelp .ht{font-size:1.3rem}.nbark .hjelp .vb{font-size:1.1rem;padding:12px 16px}.nbark .hjelp .acts .btn{min-height:64px;font-size:1.2rem}
 .flerevalg{margin:8px 0 4px auto;max-width:280px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface)}
+li.card>.flerevalg{grid-column:1/-1;margin:0 10px 10px auto}
 .flerevalg .fvh{font-size:.78rem;color:var(--muted);padding:8px 14px 4px;background:var(--bg)}
 .flerevalg .fvi{display:block;width:100%;text-align:left;font:inherit;padding:10px 14px;border:0;border-top:1px solid var(--line);background:none;color:var(--fg);cursor:pointer}
 .laert{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:6px 0}
@@ -1176,19 +1177,22 @@ function erLangtBort(t){const s=st(t.id);return !!s.langBort&&!!s.langTil&&!s.do
 function leggBortLenge(t,ubestemt){LASTACT=Date.now();const til=ubestemt?UBESTEMT:add(TODAY,28);const p=put(t.id,{snooze:til,langBort:TODAY,langTil:til,triage:null},true);const w=utsattPoeng(t,til);if(openId===t.id)openId=null;FLEREID=null;render();toast(ubestemt?"Lagt bort på ubestemt tid.":"Lagt bort i fire uker.",()=>{angreUtsatt(w);restore(t.id,p)})}
 /* «Flere valg» bak tre prikker (Tor 15.12.2026, skisse B): samme valg som menyen i appen */
 let FLEREID=null;
+/* Sveip til venstre spør om grunnen, med de samme valgene som «Stryk fordi» i ⋯ (Tor 20.12.2026) */
+let STRYKID=null;
 function flereValgKnapp(t){const b=document.createElement("button");b.className="btn";b.textContent="⋯";b.title="Flere valg";b.setAttribute("aria-label","Flere valg");b.setAttribute("aria-expanded",FLEREID===t.id?"true":"false");b.onclick=e=>{e.stopPropagation();FLEREID=FLEREID===t.id?null:t.id;render()};return b}
-function flereValgMeny(t){if(FLEREID!==t.id)return null;const m=document.createElement("div");m.className="flerevalg";m.onclick=e=>e.stopPropagation();
+function flereValgMeny(t,kunStryk){if(kunStryk?STRYKID!==t.id:FLEREID!==t.id)return null;const m=document.createElement("div");m.className="flerevalg";m.onclick=e=>e.stopPropagation();
   const H=x=>m.insertAdjacentHTML("beforeend",'<div class="fvh">'+x+'</div>');
-  const V=(txt,fn)=>{const b=document.createElement("button");b.className="fvi";b.textContent=txt;b.onclick=e=>{e.stopPropagation();FLEREID=null;openId=null;fn()};m.appendChild(b)};
-  if(!t.e){H("Legg bort");V("Noen uker",()=>leggBortLenge(t,false));V("På ubestemt tid",()=>leggBortLenge(t,true))}
+  const V=(txt,fn)=>{const b=document.createElement("button");b.className="fvi";b.textContent=txt;b.onclick=e=>{e.stopPropagation();FLEREID=null;STRYKID=null;openId=null;fn()};m.appendChild(b)};
+  if(!t.e&&!kunStryk){H("Legg bort");V("Noen uker",()=>leggBortLenge(t,false));V("På ubestemt tid",()=>leggBortLenge(t,true))}
   H("Stryk fordi");V("Var allerede gjort",()=>complete(t));V("Ikke viktig",()=>stryk(t,"uviktig"));V("Stemmer ikke",()=>stryk(t,"feil"));V("Ikke lag flere sånne",()=>stryk(t,"ikke_flere"));
+  if(kunStryk)V("Avbryt",()=>render());
   return m}
 /* Grunnen fra kjøringene står først, så Tor ser hvorfor den venter (Tor 17.12.2026) */
 function lagtBortTekst(t){const z=lagtBortTil(t);if(!z)return "";const r=ROWS.tasks[t.id]||{};const g=(st(t.id).snooze===z&&r.snooze===z&&r.snooze_grunn&&String(r.snooze_grunn).trim())?esc(String(r.snooze_grunn).trim()):"";if(z===UBESTEMT)return g||"På ubestemt tid";const n=Math.max(1,diff(z,TODAY));const nar=n===1?"kommer tilbake om 1 dag":"kommer tilbake om "+n+" dager";if(g)return g+" Den "+nar+".";return n===1?"Kommer tilbake om 1 dag":"Kommer tilbake om "+n+" dager"}
 /* «Lagt bort»: én liste, nærmeste først, uten dag-overskrifter. Erstatter «I morgen» og «Senere». */
 function lagtBortList(){return allTasks().filter(t=>{const s=st(t.id);return !t.hist&&!s.done&&!s.drop&&!!lagtBortTil(t)}).sort((a,b)=>lagtBortTil(a)<lagtBortTil(b)?-1:lagtBortTil(a)>lagtBortTil(b)?1:0)}
 let BORTAPEN=false,HUSAPEN=false;
-/* Sveip: til venstre stryker, til høyre «Ikke nå» (eller «Hent tilbake» når oppgaven er lagt bort). Et raskt eller langt sveip utfører det med en gang. */
+/* Sveip: til venstre spør om grunnen og stryker (som «Stryk fordi» i ⋯), til høyre «Ikke nå» (eller «Hent tilbake» når oppgaven er lagt bort). Et raskt eller langt sveip utfører det med en gang. */
 function swipeable(li,t){
   let x0=0,y0=0,dx=0,t0=0,on=false,locked=false;
   const reset=()=>{li.style.transform="";li.style.removeProperty("--sw");li.classList.remove("sw-l","sw-r","swiping")};
@@ -1202,6 +1206,7 @@ function swipeable(li,t){
     const eat=ev=>{ev.stopPropagation();ev.preventDefault()};
     li.addEventListener("click",eat,{capture:true,once:true});setTimeout(()=>li.removeEventListener("click",eat,{capture:true}),400);
     if(!go){li.style.transition="transform .2s";reset();setTimeout(()=>li.style.transition="",220);return}
+    if(dx<0){li.style.transition="transform .2s";reset();setTimeout(()=>{li.style.transition="";STRYKID=t.id;FLEREID=null;render()},200);return}
     li.style.transition="transform .2s,opacity .2s";li.style.transform="translateX("+(dx<0?-w:w)+"px)";li.style.opacity="0";
     setTimeout(()=>{if(dx<0){stryk(t)}
       else if(erLagtBort(t))hentTilbake(t);else ikkeNaa(t)},200)};
@@ -1238,7 +1243,7 @@ function card(t,lead,opt){
   if(openId===t.id&&!opt.noMore){
     const more=document.createElement("div");more.className="more";
     if(EDITID===t.id){more.appendChild(editBox(t));main.appendChild(more);
-      main.onclick=e=>{if(e.target.closest(".more"))return;EDITID=null;openId=null;render()};li.append(chk,main);return li}
+      main.onclick=e=>{if(e.target.closest(".more"))return;EDITID=null;openId=null;render()};li.append(chk,main);{const sm=flereValgMeny(t,true);if(sm)li.appendChild(sm)}return li}
     // Vedlegg under tittelen, lenkene i notatet som rader under notatet (designvalg 12.12.2026)
     {const vb=vedleggBox(t);if(vb)more.appendChild(vb)}
     {const rk=raskeKnapper(t);if(rk)more.appendChild(rk)}
@@ -1299,6 +1304,7 @@ function card(t,lead,opt){
   main.onkeydown=e=>{if((e.key==="Enter"||e.key===" ")&&e.target===main){e.preventDefault();toggle()}};
   li.oncontextmenu=e=>{e.preventDefault();openId=t.id;render()};
   li.append(chk,main);
+  {const sm=flereValgMeny(t,true);if(sm)li.appendChild(sm)}
   return li;
 }
 
