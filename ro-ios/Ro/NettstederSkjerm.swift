@@ -48,6 +48,7 @@ struct NettstederSkjerm: View {
 /// Ett nettsted. Trykk rett på valgene; fjernede ting tas tilbake med Vis igjen (angres i boblen).
 struct NettstedSkjerm: View {
     @EnvironmentObject var lager: Lager
+    @Environment(\.dismiss) private var lukk
     let side: String
 
     private var j: Binding<Justering> {
@@ -95,6 +96,13 @@ struct NettstedSkjerm: View {
                 }
             } header: {
                 Text("Fjernet fra siden")
+            }
+            // Synlig Nullstill i tillegg til sveipet i lista (designgjennomgang 20.12.2026); angres i boblen.
+            Section {
+                Button("Nullstill", systemImage: "arrow.uturn.backward", role: .destructive) {
+                    lager.endre("\(side) er nullstilt") { $0.sider[side] = nil }
+                    lukk()
+                }
             }
         }
         .navigationTitle(side)

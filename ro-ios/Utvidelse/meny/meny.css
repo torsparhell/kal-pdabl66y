@@ -5,7 +5,7 @@ body { margin: 0; padding: 12px; min-width: 300px; font: -apple-system-body; fon
 .liste { list-style: none; margin: 0; padding: 0; background: var(--grupper); border-radius: 12px; overflow: hidden; }
 .liste li { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; border-top: .5px solid var(--linje); }
 .liste li:first-child { border-top: none; }
-.ikon { width: 22px; text-align: center; color: var(--bla); flex: none; }
+.ikon { width: 22px; height: 22px; text-align: center; color: var(--bla); flex: none; }
 .tekst { flex: 1; display: flex; flex-direction: column; text-align: left; padding: 8px 0; }
 small { color: GrayText; font: -apple-system-footnote; }
 .rad { all: unset; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
