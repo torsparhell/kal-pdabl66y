@@ -7,6 +7,7 @@ struct OktSkjerm: View {
     @ObservedObject var spotify = Spotify.delt
     @State var visUsikker = false
     @State var visListe = false
+    @State var velger: OvelseVelger.Modus?
 
     var body: some View {
         NavigationStack {
@@ -14,8 +15,13 @@ struct OktSkjerm: View {
                 if let o = lager.aktiv, let ov = o.aktivOvelse {
                     innhold(o, ov)
                 } else if lager.aktiv != nil {
-                    ContentUnavailableView("Ingen øvelser igjen", systemImage: "checkmark.circle",
-                                           description: Text("Trykk Ferdig for å avslutte økta, eller be coachen om én til."))
+                    ContentUnavailableView {
+                        Label("Ingen øvelser igjen", systemImage: "checkmark.circle")
+                    } description: {
+                        Text("Trykk Ferdig for å avslutte økta, legg til en øvelse selv, eller be coachen om én til.")
+                    } actions: {
+                        Button { velger = .leggTil } label: { Label("Legg til øvelse", systemImage: "plus") }.buttonStyle(.bordered)
+                    }
                 } else {
                     ContentUnavailableView("Ingen økt pågår", systemImage: "figure.strengthtraining.traditional")
                 }
@@ -39,6 +45,10 @@ struct OktSkjerm: View {
                         } else if let o = lager.aktiv, o.ovelser.indices.contains(o.aktiv + 1) {
                             Button { lager.supersettMedNeste() } label: { Label("Supersett med \(o.ovelser[o.aktiv + 1].navn)", systemImage: "link") }
                         }
+                        Button { velger = .leggTil } label: { Label("Legg til øvelse", systemImage: "plus") }
+                        if lager.aktiv?.aktivOvelse != nil {
+                            Button { velger = .bytt } label: { Label("Bytt øvelse", systemImage: "arrow.triangle.2.circlepath") }
+                        }
                         Button { visListe = true } label: { Label("Hele økta", systemImage: "list.bullet") }
                         Button { lager.angreSett() } label: { Label("Angre siste sett", systemImage: "arrow.uturn.backward") }
                         Button(role: .destructive) { lager.forkastAktiv() } label: { Label("Forkast økta", systemImage: "trash") }
@@ -52,6 +62,7 @@ struct OktSkjerm: View {
             }
             .sheet(isPresented: $visUsikker) { UsikkerArk().environmentObject(lager).environmentObject(coach) }
             .sheet(isPresented: $visListe) { HeleOkta().environmentObject(lager) }
+            .sheet(item: $velger) { m in OvelseVelger(modus: m).environmentObject(lager) }
             .sheet(isPresented: $lager.visFerdig) { FerdigSkjerm().environmentObject(lager) }
             .sensoryFeedback(.success, trigger: lager.aktiv?.antallSett ?? 0)
             .onChange(of: spotify.sang) { _, _ in LiveAktivitet.oppdater(lager) }
@@ -139,6 +150,7 @@ struct OktSkjerm: View {
                         lager.rapporterTravelhet(2)
                         coach.spor("\(ov.navn) er opptatt. Gi meg noe annet jeg kan gjøre nå, med samme muskler.")
                     }
+                    knapp("Bytt", "arrow.triangle.2.circlepath") { velger = .bytt }
                 }
                 if let tips = ov.tips, !tips.isEmpty {
                     Label(tips, systemImage: "lightbulb").font(.caption).foregroundStyle(Farge.dempet)
@@ -270,6 +282,10 @@ struct OktSkjerm: View {
                 .buttonStyle(.plain)
                 Divider().overlay(Farge.strek)
             }
+            Button { velger = .leggTil } label: {
+                Label("Legg til øvelse", systemImage: "plus").font(.subheadline).padding(.vertical, 10)
+            }
+            .tint(Farge.handling)
             if !o.endringer.isEmpty {
                 Text("Coachen har justert: " + o.endringer.suffix(3).map(\.tekst).joined(separator: " · "))
                     .font(.caption).foregroundStyle(Farge.coach).padding(.top, 8)

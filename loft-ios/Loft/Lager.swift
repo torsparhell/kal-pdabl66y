@@ -530,6 +530,34 @@ final class Lager: ObservableObject {
         }
     }
 
+    /// En ny øvelse med vekt og reps fra sist han gjorde den (ellers 3 × 10 uten vekt).
+    func nyOvelse(_ navn: String, muskler: [String], utstyr: String?) -> Plan.PlanOvelse {
+        let sist = forrige(navn)
+        let tidligere = okter.lazy.flatMap(\.ovelser).first { $0.navn.lowercased() == navn.lowercased() }
+        return Plan.PlanOvelse(navn: navn, utstyr: utstyr ?? tidligere?.utstyr,
+                               muskler: muskler.isEmpty ? (tidligere?.muskler ?? []) : muskler,
+                               sett: max(sist.count, tidligere?.mal.sett ?? 3), reps: sist.last?.reps ?? tidligere?.mal.reps ?? 10,
+                               kg: sist.last?.kg ?? tidligere?.mal.kg ?? 0, hvileSek: tidligere?.mal.hvileSek ?? 90,
+                               tips: tidligere?.tips, gruppe: nil)
+    }
+
+    /// «Legg til øvelse» (prikkene og nederst i «Resten av økta»): samme vei som når coachen legger til.
+    func leggTilOvelse(_ navn: String, muskler: [String], utstyr: String?) {
+        guard let for0 = aktiv else { return }
+        bruk([CoachSvar.CoachEndring(type: "legg_til", ovelse: nil, verdi: nil, ny: nyOvelse(navn, muskler: muskler, utstyr: utstyr),
+                                     med: nil, hvorfor: "La til \(navn)")])
+        endreAktiv { o in if let i = o.ovelser.lastIndex(where: { $0.navn == navn }) { o.aktiv = i } }
+        visAngre("\(navn) er lagt til") { self.aktiv = for0; self.lagreLokalt() }
+    }
+
+    /// «Bytt» på øvelsen: samme vei som når coachen bytter (ferdige sett blir stående).
+    func byttOvelse(til navn: String, muskler: [String], utstyr: String?) {
+        guard let for0 = aktiv, let gammel = for0.aktivOvelse else { return }
+        bruk([CoachSvar.CoachEndring(type: "bytt", ovelse: gammel.navn, verdi: nil, ny: nyOvelse(navn, muskler: muskler, utstyr: utstyr),
+                                     med: nil, hvorfor: "Byttet \(gammel.navn) med \(navn)")])
+        visAngre("Byttet til \(navn)") { self.aktiv = for0; self.lagreLokalt() }
+    }
+
     func avslutt() {
         guard var o = aktiv else { return }
         o.slutt = Date()
