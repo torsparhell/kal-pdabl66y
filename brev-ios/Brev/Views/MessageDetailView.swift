@@ -1,4 +1,5 @@
 import SwiftUI
+import Felles
 import WebKit
 import QuickLook
 import SwiftMail
@@ -224,7 +225,7 @@ struct MessageDetailView: View {
                     // med «Arkiver, behold gjøremålet» står det igjen i Gjøreliste (ønskeliste 18.12.2026)
                     let inInbox = thread.filter { $0.folder == "INBOX" }
                     let targets = inInbox.isEmpty ? [item] : inInbox
-                    if behold { PoengStore.shared.behold(targets) }
+                    if behold { PoengStore.shared.behold(targets) { [mail] melding in mail.actionError = melding } }
                     act(on: item, leaving: .archive, items: targets) {
                         for t in targets { await mail.archive(t) }
                     }
@@ -1836,8 +1837,7 @@ struct FikenCard: View {
                     Button {
                         send()
                     } label: {
-                        Label(sending ? "Sender …" : "Send til Fiken", systemImage: "arrow.right")
-                            .frame(maxWidth: .infinity, minHeight: 30)
+                        KnappEtikett(tekst: sending ? "Sender …" : "Send til Fiken", symbol: "arrow.right", hoyde: 30, fyll: true)
                     }
                     .buttonStyle(.borderedProminent)
                     .buttonBorderShape(.capsule)

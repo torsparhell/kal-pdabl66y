@@ -1,4 +1,5 @@
 import SwiftUI
+import Felles
 import QuickLookThumbnailing
 import QuickLook
 import SwiftMail
@@ -1069,7 +1070,7 @@ struct MacGjoremalPopover: View {
             }
             if kanArkivere {
                 Button { arkiver(false) } label: {
-                    Label("Huk av og arkiver", systemImage: "checkmark.circle").frame(maxWidth: .infinity)
+                    KnappEtikett(tekst: "Huk av og arkiver", symbol: "checkmark.circle", hoyde: 16, fyll: true)
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(.orange)
@@ -1108,7 +1109,7 @@ struct MacGjoremalForslagPopover: View {
             Text("Forslag fra Claude").font(.caption).foregroundStyle(.secondary)
             Text(forslag.forslag.t ?? item.subject).font(.headline).fixedSize(horizontal: false, vertical: true)
             Button(action: leggTil) {
-                Label("Legg til i Gjøreliste", systemImage: "plus.circle").frame(maxWidth: .infinity)
+                KnappEtikett(tekst: "Legg til i Gjøreliste", symbol: "plus.circle", hoyde: 16, fyll: true)
             }
             .buttonStyle(.borderedProminent)
             .keyboardShortcut(.defaultAction)

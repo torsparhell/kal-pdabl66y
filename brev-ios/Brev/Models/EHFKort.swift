@@ -1,4 +1,5 @@
 import SwiftUI
+import Felles
 import WebKit
 import SwiftMail
 
@@ -80,8 +81,7 @@ struct EHFKort: View {
                     .font(.footnote).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Button { loggInn = true } label: {
-                    Label("Logg inn på Fiken", systemImage: "person.crop.circle.badge.checkmark")
-                        .frame(maxWidth: .infinity, minHeight: 30)
+                    KnappEtikett(tekst: "Logg inn på Fiken", symbol: "person.crop.circle.badge.checkmark", hoyde: 30, fyll: true)
                 }
                 .buttonStyle(.borderedProminent)
                 .buttonBorderShape(.capsule)
@@ -106,7 +106,7 @@ struct EHFKort: View {
                     .font(.footnote).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Button { Task { await slettEtterpaa(f, til: regel.mottaker) } } label: {
-                    Label(sletter ? "Sletter …" : "Slett EHF-en i Fiken", systemImage: "trash")
+                    KnappEtikett(tekst: sletter ? "Sletter …" : "Slett EHF-en i Fiken", symbol: "trash", hoyde: 22)
                 }
                 .buttonStyle(.bordered).buttonBorderShape(.capsule)
                 .disabled(sletter)
@@ -138,8 +138,7 @@ struct EHFKort: View {
             Text("Teksten som sendes").font(.footnote)
         }
         Button { Task { await send(f, pdf: pdf, regel: regel) } } label: {
-            Label(sender ? "Sender …" : "Send PDF og slett EHF-en", systemImage: "paperplane")
-                .frame(maxWidth: .infinity, minHeight: 30)
+            KnappEtikett(tekst: sender ? "Sender …" : "Send PDF og slett EHF-en", symbol: "paperplane", hoyde: 30, fyll: true)
         }
         .buttonStyle(.borderedProminent)
         .buttonBorderShape(.capsule)
@@ -163,7 +162,7 @@ struct EHFKort: View {
             Text("EHF-en ligger fortsatt i Fiken.").font(.footnote).foregroundStyle(.orange)
             if case .klar(let f, _) = tilstand {
                 Button { Task { await slettEtterpaa(f, til: s.sendt_til) } } label: {
-                    Label(sletter ? "Sletter …" : "Slett EHF-en i Fiken", systemImage: "trash")
+                    KnappEtikett(tekst: sletter ? "Sletter …" : "Slett EHF-en i Fiken", symbol: "trash", hoyde: 22)
                 }
                 .buttonStyle(.bordered).buttonBorderShape(.capsule)
                 .disabled(sletter)
@@ -247,8 +246,7 @@ struct EHFOversiktKnapp: View {
 
     var body: some View {
         Button { apne(Self.lenke) } label: {
-            Label("Gå til EHF-oversikten", systemImage: "doc.text.magnifyingglass")
-                .frame(minHeight: 30)
+            KnappEtikett(tekst: "Gå til EHF-oversikten", symbol: "doc.text.magnifyingglass", hoyde: 30)
         }
         .buttonStyle(.bordered)
         .buttonBorderShape(.capsule)

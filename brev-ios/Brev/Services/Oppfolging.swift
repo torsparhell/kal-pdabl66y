@@ -25,10 +25,46 @@ final class OppfolgingStore: ObservableObject {
     static let shared = OppfolgingStore()
     @Published private(set) var all: [Oppfolging] = []
     private static let key = "brev.oppfolging"
+    private static let lastetOppKey = "brev.oppfolging.lastetOpp"
+    private static let ferdigKøKey = "brev.oppfolging.ferdigKo"
+    /// Påminnelser som er lastet opp (eller sett i serverlista). Mangler en slik i serverlista senere, er den
+    /// gjort ferdig et annet sted og skal bort her – ikke lastes opp igjen (feiljakt 20.12.2026).
+    private var lastetOpp: Set<UUID> = []
+    /// «Ferdig» som ikke nådde serveren. Sendes først i neste synk, så raden ikke kommer tilbake.
+    private var ferdigKø: Set<UUID> = []
+    /// Fjernet her siden appen startet: en liste som ble hentet rett før, skal ikke legge dem tilbake
+    private var fjernetHer: Set<UUID> = []
 
     private init() {
         if let data = UserDefaults.standard.data(forKey: Self.key),
            let list = try? JSONDecoder().decode([Oppfolging].self, from: data) { all = list }
+        lastetOpp = Self.lesIDer(Self.lastetOppKey)
+        ferdigKø = Self.lesIDer(Self.ferdigKøKey)
+    }
+
+    private static func lesIDer(_ nøkkel: String) -> Set<UUID> {
+        Set((UserDefaults.standard.stringArray(forKey: nøkkel) ?? []).compactMap { UUID(uuidString: $0) })
+    }
+
+    private func lagreIDer() {
+        UserDefaults.standard.set(lastetOpp.map(\.uuidString), forKey: Self.lastetOppKey)
+        UserDefaults.standard.set(ferdigKø.map(\.uuidString), forKey: Self.ferdigKøKey)
+    }
+
+    /// Laster opp én påminnelse og husker at den ligger på serveren
+    private func lastOpp(_ o: Oppfolging) async {
+        guard !fjernetHer.contains(o.id), await Self.lagreServer(o) else { return }
+        lastetOpp.insert(o.id)
+        lagreIDer()
+    }
+
+    /// Melder «ferdig» for alt i køen. Det som feiler, blir liggende til neste synk.
+    private func sendFerdigKø() async {
+        for id in ferdigKø {
+            guard (try? await PushAPI.rpc("brev_oppfolging_ferdig", ["p_token": NSNull(), "p_id": id.uuidString])) != nil else { continue }
+            ferdigKø.remove(id)
+            lagreIDer()
+        }
     }
 
     /// Påminnelser som har gått ut uten svar
@@ -48,13 +84,18 @@ final class OppfolgingStore: ObservableObject {
         all.append(o)
         save()
         Task { await Self.schedule(o) }
-        Task { await Self.lagreServer(o) }
+        Task { await lastOpp(o) }
     }
 
     func remove(_ id: UUID) {
         all.removeAll { $0.id == id }
         save()
-        Task { _ = try? await PushAPI.rpc("brev_oppfolging_ferdig", ["p_token": NSNull(), "p_id": id.uuidString]) }
+        // I køen til serveren har svart: feiler kallet, sendes det igjen i neste synk (før kom raden tilbake)
+        fjernetHer.insert(id)
+        lastetOpp.remove(id)
+        ferdigKø.insert(id)
+        lagreIDer()
+        Task { await sendFerdigKø() }
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["oppfolging-" + id.uuidString])
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["oppfolging-" + id.uuidString])
     }
@@ -66,7 +107,7 @@ final class OppfolgingStore: ObservableObject {
         save()
         let o = all[i]
         Task { await Self.schedule(o) }
-        Task { await Self.lagreServer(o) }
+        Task { await lastOpp(o) }
     }
 
     // MARK: Synk med serveren (Tor 17.12.2026): Mac og iPhone viser de samme, og Claude kan sette dem
@@ -90,17 +131,18 @@ final class OppfolgingStore: ObservableObject {
         return f.date(from: s)
     }
 
-    private static func lagreServer(_ o: Oppfolging) async {
+    private static func lagreServer(_ o: Oppfolging) async -> Bool {
         let f = ISO8601DateFormatter()
-        _ = try? await PushAPI.rpc("brev_oppfolging_lagre", [
+        return (try? await PushAPI.rpc("brev_oppfolging_lagre", [
             "p_token": NSNull(), "p_id": o.id.uuidString, "p_message_id": o.messageID,
             "p_konto": o.accountID.uuidString, "p_emne": o.subject, "p_til": o.to,
             "p_til_adresse": o.toAddress, "p_sendt": f.string(from: o.sent), "p_frist": f.string(from: o.due),
-        ])
+        ])) != nil
     }
 
     /// Henter lista fra serveren. Den er fasit når den kan hentes; påminnelser som bare finnes her
-    /// (laget før synken fantes, eller uten nett), lastes opp.
+    /// (laget før synken fantes, eller uten nett), lastes opp. En påminnelse som har vært lastet opp,
+    /// men ikke står i lista lenger, er gjort ferdig på en annen enhet og tas bort her.
     private var synker = false
     private var sistSynk: Date?
     func synk(tving: Bool = false) async {
@@ -109,17 +151,29 @@ final class OppfolgingStore: ObservableObject {
         sistSynk = Date()
         synker = true
         defer { synker = false }
+        await sendFerdigKø()
+        // Det som lastes opp mens lista hentes, står ikke i den – derfor kopien fra før kallet
+        let lastetOppFør = lastetOpp
         guard let data = try? await PushAPI.rpc("brev_oppfolging_liste", ["p_token": NSNull()]),
               let rader = try? JSONDecoder().decode([Rad].self, from: data) else { return }
         let påServer = Set(rader.map(\.id))
-        let bareHer = all.filter { !påServer.contains($0.id) && $0.sent > Date().addingTimeInterval(-60 * 86400) }
-        for o in bareHer { await Self.lagreServer(o) }
+        let bareHer = all.filter {
+            !påServer.contains($0.id) && !lastetOppFør.contains($0.id) && $0.sent > Date().addingTimeInterval(-60 * 86400)
+        }
+        for o in bareHer { await lastOpp(o) }
+        lastetOpp.formUnion(påServer)
+        lastetOpp.subtract(fjernetHer)
         var ny = rader.compactMap { r -> Oppfolging? in
+            // Gjort ferdig her mens lista ble hentet, eller «ferdig» som ennå ikke har nådd serveren
+            guard !fjernetHer.contains(r.id), !ferdigKø.contains(r.id) else { return nil }
             guard let frist = Self.dato(r.frist) else { return nil }
             return Oppfolging(id: r.id, messageID: r.message_id, accountID: r.konto, subject: r.emne, to: r.til,
                               toAddress: r.til_adresse, sent: Self.dato(r.sendt) ?? Date(), due: frist)
         }
-        ny += bareHer
+        ny += bareHer.filter { !fjernetHer.contains($0.id) }
+        // Bare de som fortsatt finnes trenger å huskes
+        lastetOpp.formIntersection(ny.map(\.id))
+        lagreIDer()
         guard ny != all else { return }
         let fjernet = Set(all.map(\.id)).subtracting(ny.map(\.id))
         all = ny

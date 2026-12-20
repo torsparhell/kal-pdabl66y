@@ -1,4 +1,5 @@
 import SwiftUI
+import Felles
 import SwiftMail
 import WebKit
 
@@ -345,7 +346,7 @@ struct ReaderView: View {
                         MacGjoremalPopover(task: t, kanArkivere: t.isOpen && t.gjentar != true && item.folder == "INBOX") { behold in
                             visGjoremal = false
                             let mål = samtale.filter { $0.folder == "INBOX" }.isEmpty ? [item] : samtale.filter { $0.folder == "INBOX" }
-                            if behold { PoengStore.shared.behold(mål) }
+                            if behold { PoengStore.shared.behold(mål) { [mail] melding in mail.actionError = melding } }
                             state.fjern(mål) { await mail.archive($0) }
                         }
                     }
@@ -576,15 +577,15 @@ struct ReaderView: View {
     private var svarKnapper: some View {
         HStack(spacing: 8) {
             Button { skriv { .reply(item, $0, all: false) } } label: {
-                Label("Svar", systemImage: "arrowshape.turn.up.left")
+                KnappEtikett(tekst: "Svar", symbol: "arrowshape.turn.up.left", hoyde: 22)
             }
             if !item.andreMottakere.isEmpty {
                 Button { skriv { .reply(item, $0, all: true) } } label: {
-                    Label("Svar alle", systemImage: "arrowshape.turn.up.left.2")
+                    KnappEtikett(tekst: "Svar alle", symbol: "arrowshape.turn.up.left.2", hoyde: 22)
                 }
             }
             Button { skriv { .forward(item, $0) } } label: {
-                Label("Videresend", systemImage: "arrowshape.turn.up.right")
+                KnappEtikett(tekst: "Videresend", symbol: "arrowshape.turn.up.right", hoyde: 22)
             }
         }
         .buttonStyle(.bordered)

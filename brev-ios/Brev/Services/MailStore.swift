@@ -619,8 +619,11 @@ final class MailStore: ObservableObject {
                     var ut: [(String, TekstIndeks.Post)] = []
                     for item in liste {
                         if Task.isCancelled { break }
-                        guard let tekst = try? await svc.fetchTekst(item) else { continue }
-                        ut.append((TekstIndeks.nøkkel(item), TekstIndeks.Post(item: item, tekst: tekst)))
+                        // Nettfeil: prøv igjen neste runde. Ingen tekstdel (bare vedlegg): husk den med tom tekst,
+                        // ellers ble den hentet på nytt hver runde (feiljakt 20.12.2026)
+                        let tekst: String?
+                        do { tekst = try await svc.fetchTekst(item) } catch { continue }
+                        ut.append((TekstIndeks.nøkkel(item), TekstIndeks.Post(item: item, tekst: tekst ?? "")))
                     }
                     return ut
                 }

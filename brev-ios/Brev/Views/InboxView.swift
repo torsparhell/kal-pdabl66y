@@ -1961,7 +1961,7 @@ struct MessageRow: View {
                 case .available:
                     HStack(spacing: 8) {
                         Button(action: onFiken) {
-                            Label(fikenSender ? "Sender til Fiken …" : "Send til Fiken", systemImage: "arrow.right")
+                            KnappEtikett(tekst: fikenSender ? "Sender til Fiken …" : "Send til Fiken", symbol: "arrow.right", hoyde: 22)
                                 .font(.subheadline.weight(.semibold))
                         }
                         .buttonStyle(.borderedProminent)
@@ -2005,13 +2005,13 @@ struct WelcomeView: View {
                 .foregroundStyle(.secondary)
             VStack(spacing: 12) {
                 Button { editing = .sparhell() } label: {
-                    Label("Legg til sparhell.no", systemImage: "envelope").frame(maxWidth: .infinity)
+                    KnappEtikett(tekst: "Legg til sparhell.no", symbol: "envelope", hoyde: 22, fyll: true)
                 }
                 Button { editing = .gmail() } label: {
-                    Label("Legg til Gmail", systemImage: "envelope").frame(maxWidth: .infinity)
+                    KnappEtikett(tekst: "Legg til Gmail", symbol: "envelope", hoyde: 22, fyll: true)
                 }
                 Button { editing = .blank() } label: {
-                    Label("Annen konto", systemImage: "plus").frame(maxWidth: .infinity)
+                    KnappEtikett(tekst: "Annen konto", symbol: "plus", hoyde: 22, fyll: true)
                 }
                 .buttonStyle(.bordered)
             }

@@ -1,4 +1,5 @@
 import SwiftUI
+import Felles
 import AppKit
 import SwiftMail
 
@@ -52,10 +53,23 @@ struct MessageListView: View {
     }
 
     private func avsluttSøk() {
-        guard !search.isEmpty else { return }
+        guard !search.isEmpty || !fritekst.isEmpty || !bobler.isEmpty else { return }
+        // Feltet slipper markøren først og tømmes direkte (ikke bare via `search`): et søkefelt som er i bruk,
+        // kan skrive den gamle teksten tilbake når det mister markøren, og da ble søket stående (feiljakt 20.12.2026)
+        søkFokus = false
+        tømSøk()
+        state.selection = []
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(150))
+            if !search.isEmpty || !fritekst.isEmpty || !bobler.isEmpty { tømSøk() }
+        }
+    }
+
+    private func tømSøk() {
+        bobler = []
+        fritekst = ""
         search = ""
         mail.clearSearch()
-        state.selection = []
     }
 
     /// Samtaler som én rad, som på iPhone (Tor 2.12.2026). Ikke i søk, kladd og utsatt.
@@ -204,7 +218,7 @@ struct MessageListView: View {
         .navigationSubtitle(subtitle)
         // Ikke når du bytter mappe: å animere hundrevis av rader inn på en gang fikk Brev til å henge i
         // opptil et minutt (Tor 17.12.2026: «fra Festet tilbake til Innboks»)
-        .animation(animerRader ? .smooth(duration: 0.3) : nil, value: items.map(\.id))
+        .animation(animerRader && mail.loadingFolder == nil ? .smooth(duration: 0.3) : nil, value: items.map(\.id))
     }
 
     private var bodyLag2: some View {
@@ -665,7 +679,7 @@ struct MacMessageRow: View {
                 switch fiken {
                 case .kan:
                     Button(action: onFiken) {
-                        Label("Send til Fiken", systemImage: "arrow.right")
+                        KnappEtikett(tekst: "Send til Fiken", symbol: "arrow.right", hoyde: 16)
                             .font(.callout.weight(.semibold))
                     }
                     .buttonStyle(.borderedProminent)

@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import Felles
 #if os(iOS)
 import UIKit
 #else
@@ -44,11 +45,24 @@ final class PoengStore: ObservableObject {
     /// hukes av – de gir 2 poeng som vanlig arkivering. Tas bort når arkiveringen er lagret eller angret.
     private(set) var beholdGjoremal: Set<String> = []
 
-    func behold(_ items: [MailItem]) {
+    func behold(_ items: [MailItem], feil: @escaping @MainActor (String) -> Void = { _ in }) {
         beholdGjoremal.formUnion(items.map(\.id))
         let mids = items.compactMap(TaskStore.messageID)
-        // Arkiveringen venter i angre-tiden (5 s), så databasen rekker å få beskjed før e-posten flyttes
-        Task { try? await GjorelisteAPI.behold(messageIDs: mids) }
+        // Arkiveringen venter i angre-tiden (5 s), så databasen rekker å få beskjed før e-posten flyttes.
+        // Feiler kallet, krysses gjøremålet av likevel: ett forsøk til, så får Tor vite det (feiljakt 20.12.2026)
+        Task {
+            do {
+                try await GjorelisteAPI.behold(messageIDs: mids)
+            } catch {
+                try? await Task.sleep(for: .seconds(1))
+                do {
+                    try await GjorelisteAPI.behold(messageIDs: mids)
+                } catch {
+                    Feillogg.logg("behold-gjoremal", "Fikk ikke sagt fra om at gjøremålet skal beholdes", feil: error)
+                    feil("Fikk ikke sagt fra til Gjøreliste. Gjøremålet kan bli krysset av – angre arkiveringen og prøv igjen.")
+                }
+            }
+        }
     }
 
     /// Poengene arkiveringen gir, til angre-boblen

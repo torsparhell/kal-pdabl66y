@@ -1,5 +1,6 @@
 import Foundation
 import PDFKit
+import Felles
 
 /// «Send til Fiken» (Tor 1.12.2026): fakturaer videresendes med vedleggene til NLF Oslo sin
 /// Fiken-adresse (settes i Innstillinger → Fiken). Brev husker hva som er sendt og hva du har sagt
@@ -188,7 +189,23 @@ enum Fiken {
     static func markSent(key: String, dato: Date = Date(), tilServer: Bool = true) {
         var all = UserDefaults.standard.dictionary(forKey: sentKey) as? [String: Double] ?? [:]
         all[key] = dato.timeIntervalSince1970
-        if tilServer { Task { _ = try? await PushAPI.rpc("brev_fiken_sendt_merk", ["p_nokkel": key]) } }
+        if tilServer {
+            // Ett forsøk til ved feil, så den andre enheten ikke spør om samme faktura igjen (feiljakt 20.12.2026)
+            Task {
+                do {
+                    try await PushAPI.rpc("brev_fiken_sendt_merk", ["p_nokkel": key])
+                } catch PushAPI.Feil.ikkeInnlogget {
+                    // Uten gjøreliste-kontoen finnes det ingen server å si fra til
+                } catch {
+                    try? await Task.sleep(for: .seconds(2))
+                    do {
+                        try await PushAPI.rpc("brev_fiken_sendt_merk", ["p_nokkel": key])
+                    } catch {
+                        Feillogg.logg("fiken-sendt", "Fikk ikke lagret «sendt til Fiken» på serveren", feil: error)
+                    }
+                }
+            }
+        }
         if all.count > 3000 {
             for k in all.sorted(by: { $0.value < $1.value }).prefix(all.count - 3000).map(\.key) { all[k] = nil }
         }

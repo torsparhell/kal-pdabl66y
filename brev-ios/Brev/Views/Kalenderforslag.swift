@@ -1,4 +1,5 @@
 import SwiftUI
+import Felles
 import Combine
 
 // Brevs kalendertillegg oppå de felles kalenderskjermene (felles/KalenderSkjermer, 3.12.2026):
@@ -274,7 +275,7 @@ struct SuggestionBanner: View {
                     Button {
                         withAnimation(.snappy) { visUka.toggle() }
                     } label: {
-                        Label(visUka ? "Skjul uka" : "Vis uka", systemImage: visUka ? "chevron.up" : "chevron.down")
+                        KnappEtikett(tekst: visUka ? "Skjul uka" : "Vis uka", symbol: visUka ? "chevron.up" : "chevron.down", hoyde: 22)
                             .storTrykkflate()
                     }
                     .buttonStyle(.bordered)
@@ -322,8 +323,7 @@ struct Datoavvik: View {
                 trykket = dag
                 onVelg(dag)
             } label: {
-                Label(Datosjekk.knapp(dag), systemImage: dag == valgtDag ? "checkmark" : "calendar")
-                    .labelStyle(.titleAndIcon)
+                KnappEtikett(tekst: Datosjekk.knapp(dag), symbol: dag == valgtDag ? "checkmark" : "calendar", hoyde: 18)
                     .font(.caption)
             }
             .buttonStyle(.bordered)

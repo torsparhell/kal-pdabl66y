@@ -1,4 +1,5 @@
 import SwiftUI
+import Felles
 // balanse-ok: «⌘[» står i tekststrenger og kommentarer
 import AppKit
 
@@ -209,7 +210,7 @@ struct MagasinTopp: View {
             } else {
                 // Innloggingen skal synes i hovedvinduet, også uten sidemeny (Tor 2.12.2026)
                 Button { state.visInnlogging = true } label: {
-                    Label("Logg inn i gjørelista", systemImage: "person.crop.circle.badge.exclamationmark")
+                    KnappEtikett(tekst: "Logg inn i gjørelista", symbol: "person.crop.circle.badge.exclamationmark", hoyde: 16)
                 }
                 .buttonStyle(.bordered)
                 .tint(.white)

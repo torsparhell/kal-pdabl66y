@@ -1,4 +1,5 @@
 import SwiftUI
+import Felles
 
 // Skjermene for regelpakker (Tor 7.12.2026, skisse B): sortert etter om reglene fortsatt treffer.
 // Felles med Mac (åpnes som ark fra Innstillinger → Regler der).
@@ -122,8 +123,7 @@ struct RegelPakkeVisning: View {
                 Button {
                     teller.tell(pakke: pakke, settings: settings, mail: mail)
                 } label: {
-                    Label("Tell treff i all e-post", systemImage: "arrow.clockwise")
-                        .frame(maxWidth: .infinity)
+                    KnappEtikett(tekst: "Tell treff i all e-post", symbol: "arrow.clockwise", hoyde: 22, fyll: true)
                         .padding(.vertical, 4)
                 }
                 .buttonStyle(.borderedProminent)
@@ -242,7 +242,7 @@ struct RegelGruppeVisning: View {
                         }
                         // Synlig knapp i tillegg til sveip (Tor 12.12.2026, designvalg fra feiljakten)
                         Button { fjern(r) } label: {
-                            Label("Fjern", systemImage: "minus")
+                            KnappEtikett(tekst: "Fjern", symbol: "minus", hoyde: 22)
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)

@@ -202,6 +202,24 @@ final class LimInnNSTextView: NSTextView {
         guard erFilEllerBilde(sender) else { return super.performDragOperation(sender) }
         håndtertSlipp = true
         let sted = characterIndexForInsertion(at: convert(sender.draggingLocation, from: nil))
+        // Filer fra Finder: bare adressene leses her. Innholdet leses i bakgrunnen, ellers fryser Brev
+        // mens en stor fil eller en iCloud-fil hentes (feiljakt 20.12.2026).
+        if let urls = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self],
+                                                            options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
+            Self.slippKø.addOperation { [weak self] in
+                var bilder: [Attachment] = [], filer: [Attachment] = []
+                for url in urls {
+                    guard let lest = LimInnBilde.fraFil(url) else { continue }
+                    if lest.bilde { bilder.append(lest.fil) } else { filer.append(lest.fil) }
+                }
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    if !filer.isEmpty { self.onPasteFiles(filer) }
+                    if !bilder.isEmpty { self.settInnBilder(bilder, ved: sted) }
+                }
+            }
+            return true
+        }
         let innhold = LimInnBilde.innhold(fra: sender.draggingPasteboard, start: antallBilder() + 1)
         if !innhold.bilder.isEmpty || !innhold.filer.isEmpty {
             if !innhold.filer.isEmpty { onPasteFiles(innhold.filer) }
