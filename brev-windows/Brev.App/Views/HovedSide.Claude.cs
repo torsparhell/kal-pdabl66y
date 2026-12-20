@@ -22,6 +22,8 @@ namespace Brev.Win.Views
         private readonly Dictionary<string, string?> _claudeTale = new Dictionary<string, string?>();
         private CancellationTokenSource? _claudeArbeid;
         private string? _claudeVenterPa;
+        /// <summary>Valg som gjøres akkurat nå (svar-id og tittel), så to klikk ikke gir to gjøremål.</summary>
+        private readonly HashSet<string> _claudeValgGjores = new HashSet<string>();
 
         private static string ClaudeNokkel(EpostRad rad) =>
             string.IsNullOrEmpty(rad.Epost.MessageId) ? rad.Id : rad.Epost.MessageId!;
@@ -93,7 +95,11 @@ namespace Brev.Win.Views
             string n = ClaudeNokkel(rad);
             _claudeVenterPa = n;
             _claudeTale[n] = tale;
-            Leseren.ClaudeKort.VisVenter(tale);
+            // Etter mikrofonen kan Tor ha byttet e-post: da skal ikke «Claude ser på det» stå på den nye
+            if (ErApen(n))
+            {
+                Leseren.ClaudeKort.VisVenter(tale);
+            }
             try
             {
                 var epost = await EpostTilClaudeAsync(rad);
@@ -198,10 +204,25 @@ namespace Brev.Win.Views
         /// <summary>Gjør valget Tor klikket på, og lagrer veien han valgte (Claude lærer av den).</summary>
         private async Task GjorClaudeValgAsync(EpostRad rad, ClaudeValg valg, IReadOnlyList<string> sti)
         {
-            _claudeSvar.TryGetValue(ClaudeNokkel(rad), out ClaudeSvar? svar);
+            string n = ClaudeNokkel(rad);
+            _claudeSvar.TryGetValue(n, out ClaudeSvar? svar);
+            // Dobbelttrykk: samme valg gjøres ikke én gang til mens det første går
+            string gjores = (svar != null && !string.IsNullOrEmpty(svar.Id) ? svar.Id : n) + "\n" + valg.Tittel;
+            if (!_claudeValgGjores.Add(gjores))
+            {
+                return;
+            }
             if (svar != null && !string.IsNullOrEmpty(svar.Id))
             {
                 _ = Stille(Kontohenting.Synk.HvaGjorViValgtAsync(svar.Id, sti, null), "lagre valget");
+            }
+            // Kortet er ett for hele leseren: «ferdig» skrives bare når det fortsatt er denne e-posten som er åpen
+            void Ferdig(string hva)
+            {
+                if (ErApen(n))
+                {
+                    Leseren.ClaudeKort.VisFerdig(hva);
+                }
             }
             try
             {
@@ -209,7 +230,7 @@ namespace Brev.Win.Views
                 {
                     case ClaudeValgType.Utkast:
                         await SkrivSvarAsync(rad, valg.SvarAlle ? KladdType.SvarAlle : KladdType.Svar, valg.Tekst);
-                        Leseren.ClaudeKort.VisFerdig("Utkastet er åpnet i skrivevinduet. Du sender selv.");
+                        Ferdig("Utkastet er åpnet i skrivevinduet. Du sender selv.");
                         break;
                     case ClaudeValgType.Arkiver:
                         await FlyttAsync(rad, MoveKind.Archive);
@@ -224,11 +245,11 @@ namespace Brev.Win.Views
                                 + (string.IsNullOrWhiteSpace(rad.Epost.MessageId) ? "" : "\n• Message-ID: " + rad.Epost.MessageId);
                             string id = await Kontohenting.Synk.LagGjoremalAsync(tittel, tekst);
                             Boble.Vis("Gjøremål laget: " + tittel, () => _ = SlettGjoremalAsync(id), 8);
-                            Leseren.ClaudeKort.VisFerdig("Gjøremål laget: " + tittel);
+                            Ferdig("Gjøremål laget: " + tittel);
                             break;
                         }
                     default:
-                        Leseren.ClaudeKort.VisFerdig(valg.Tittel);
+                        Ferdig(valg.Tittel);
                         break;
                 }
             }
@@ -236,6 +257,10 @@ namespace Brev.Win.Views
             {
                 Feilbanner.Vis("Claude: " + valg.Tittel, Feilbanner.Kode(feil), "Valget kunne ikke gjøres: " + feil.Message,
                     () => GjorClaudeValgAsync(rad, valg, sti), feil);
+            }
+            finally
+            {
+                _claudeValgGjores.Remove(gjores);
             }
         }
 
@@ -250,7 +275,10 @@ namespace Brev.Win.Views
             {
                 await Kontohenting.Synk.HvaGjorViValgtAsync(svar.Id, null, hint);
                 string tekst = ferdigTekst ?? (hint.Count == 1 ? "Lagret til i morgen: " + hint[0] : hint.Count + " retninger lagret til i morgen");
-                Leseren.ClaudeKort.VisFerdig(tekst);
+                if (ErApen(ClaudeNokkel(rad)))
+                {
+                    Leseren.ClaudeKort.VisFerdig(tekst);
+                }
             }
             catch (Exception feil)
             {

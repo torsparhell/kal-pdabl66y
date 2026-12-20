@@ -50,6 +50,7 @@ namespace Brev.Win.Views
             {
                 OppdateringsTilstand.Ser => "Ser etter ny versjon",
                 OppdateringsTilstand.Nyeste => "Du har den nyeste",
+                OppdateringsTilstand.Feilet => "Fikk ikke sjekket – prøv igjen",
                 _ => "Se etter ny versjon",
             };
 

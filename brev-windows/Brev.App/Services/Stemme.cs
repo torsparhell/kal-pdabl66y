@@ -229,6 +229,13 @@ namespace Brev.Win.Services
             }
             using CancellationTokenRegistration reg = ct.Register(() => ferdig.TrySetCanceled());
 
+            // Tida regnes fra mikrofonene åpnes, ikke fra før de ble funnet – ellers kan de 300 ms til støymålingen
+            // være brukt opp før den første lyden kommer
+            lock (laas)
+            {
+                start = DateTime.UtcNow;
+                OpptakStart = start;
+            }
             int startet = 0;
             Exception? startFeil = null;
             foreach (Lytter l in lyttere)

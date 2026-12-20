@@ -43,6 +43,12 @@ namespace Brev.Win.Services
 
         private const string SjekkerSendt = "Sjekker Sendt før nytt forsøk";
 
+        /// <summary>
+        /// Sann når en e-post er på vei ut: «Sender · Angre» står, eller den sendes akkurat nå. Da skal Brev ikke
+        /// starte på nytt for å oppgradere i systemkurven. Bare fra vindustråden.
+        /// </summary>
+        public static bool HarArbeid => Sendes.Count > 0 || Venter.Count > 0;
+
         /// <summary>Meldinger til bobla i hovedvinduet.</summary>
         public static event Action<Varsel>? Varsle;
 

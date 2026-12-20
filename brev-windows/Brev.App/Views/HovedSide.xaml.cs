@@ -1379,7 +1379,9 @@ namespace Brev.Win.Views
                 _ => Epost.Tjeneste.MoveAsync(konto, rad.Epost, mappe ?? ""),
             };
             var angring = new Angring(rad, konto, oppgave, _postkasse.ErFraInnboksen);
-            if (type is MoveKind.Archive or MoveKind.Delete)
+            // Kopiene i de andre innboksene følger bare med når raden selv ligger i innboksen. Fra Sendt, Arkiv
+            // eller en mappe skal ikke en annen kontos innboks røres.
+            if (type is (MoveKind.Archive or MoveKind.Delete) && angring.FraInnboks)
             {
                 angring.Kopier.AddRange(FlyttKopier(rad.Epost, type));
             }
@@ -1437,6 +1439,16 @@ namespace Brev.Win.Views
                 {
                     _angring = null;
                 }
+                // Raden kom tilbake: da skal kopiene i de andre kontoene tilbake også (er Angre alt trykket,
+                // er de på vei tilbake)
+                if (!angring.Brukt)
+                {
+                    angring.Brukt = true;
+                    foreach ((Account kKonto, string kId, Task<MoveResult> kOppgave) in angring.Kopier)
+                    {
+                        _ = AngreKopiAsync(kKonto, kId, kOppgave);
+                    }
+                }
                 VisListe();
                 if (feil is MailException epostfeil)
                 {
@@ -1463,6 +1475,13 @@ namespace Brev.Win.Views
             _angring = null;
             Boble.Skjul();
 
+            // Kopiene i de andre kontoene tilbake også (stille). Før ventingen under, så de kommer tilbake også
+            // når flyttingen av raden selv feiler.
+            foreach ((Account kKonto, string kId, Task<MoveResult> kOppgave) in angring.Kopier)
+            {
+                _ = AngreKopiAsync(kKonto, kId, kOppgave);
+            }
+
             MoveResult resultat;
             try
             {
@@ -1471,12 +1490,6 @@ namespace Brev.Win.Views
             catch (Exception)
             {
                 return; // Flyttingen gikk ikke – raden er alt tilbake
-            }
-
-            // Kopiene i de andre kontoene tilbake også (stille – neste henting viser dem riktig)
-            foreach ((Account kKonto, Task<MoveResult> kOppgave) in angring.Kopier)
-            {
-                _ = AngreKopiAsync(kKonto, kOppgave);
             }
 
             // Tilbake i lista med en gang; serveren følger etter
@@ -1681,7 +1694,7 @@ namespace Brev.Win.Views
             public bool FraInnboks { get; }
             public bool Brukt { get; set; }
             /// <summary>Kopiene i andre kontoer som ble flyttet sammen med raden.</summary>
-            public List<(Account Konto, Task<MoveResult> Oppgave)> Kopier { get; } = new List<(Account, Task<MoveResult>)>();
+            public List<(Account Konto, string Id, Task<MoveResult> Oppgave)> Kopier { get; } = new List<(Account, string, Task<MoveResult>)>();
         }
 
         /// <summary>Hvilke rader som er kopier i en konto som skjuler dubletter.</summary>
@@ -1692,9 +1705,9 @@ namespace Brev.Win.Views
         }
 
         /// <summary>Arkiverer eller sletter de andre kopiene av samme e-post (samme Message-ID) i de andre kontoene.</summary>
-        private List<(Account, Task<MoveResult>)> FlyttKopier(MessageSummary epost, MoveKind type)
+        private List<(Account, string, Task<MoveResult>)> FlyttKopier(MessageSummary epost, MoveKind type)
         {
-            var ut = new List<(Account, Task<MoveResult>)>();
+            var ut = new List<(Account, string, Task<MoveResult>)>();
             foreach (MessageSummary kopi in Dubletter.AndreKopier(_innboks, epost))
             {
                 if (Epost.Finn(kopi.AccountId) is not Account kKonto || _skjult.ContainsKey(kopi.Id))
@@ -1705,7 +1718,7 @@ namespace Brev.Win.Views
                 Task<MoveResult> oppgave = type == MoveKind.Delete
                     ? Epost.Tjeneste.DeleteAsync(kKonto, kopi)
                     : Epost.Tjeneste.ArchiveAsync(kKonto, kopi);
-                ut.Add((kKonto, oppgave));
+                ut.Add((kKonto, kopi.Id, oppgave));
                 _ = FulgteKopienAsync(kopi.Id, oppgave);
             }
             return ut;
@@ -1726,15 +1739,37 @@ namespace Brev.Win.Views
             }
         }
 
-        private static async Task AngreKopiAsync(Account konto, Task<MoveResult> oppgave)
+        private async Task AngreKopiAsync(Account konto, string id, Task<MoveResult> oppgave)
         {
             try
             {
                 MoveResult r = await oppgave;
-                await Epost.Tjeneste.UndoMoveAsync(konto, r);
+                uint? nyUid = await Epost.Tjeneste.UndoMoveAsync(konto, r);
+                // Kopien er tilbake i innboksen sin: den skal ikke stå som skjult til neste henting
+                int plass = _innboks.FindIndex(m => m.Id == id);
+                if (nyUid is uint uid && plass >= 0)
+                {
+                    _innboks[plass] = _innboks[plass] with { Uid = uid, Folder = r.SourceFolder };
+                    _skjult.Remove(id);
+                    OppdaterKopier();
+                    if (_postkasse.ErFraInnboksen)
+                    {
+                        VisListe();
+                    }
+                    else
+                    {
+                        OppdaterTellere();
+                    }
+                }
+                else
+                {
+                    // Serveren sa ikke hvilken UID kopien fikk: hent innboksen, så står den riktig
+                    await HentAsync();
+                }
             }
             catch (Exception feil)
             {
+                // Ble kopien aldri flyttet, er den alt tatt ut av de skjulte (FulgteKopienAsync)
                 Logg.Feil("Angre flytting av kopien", feil);
             }
         }

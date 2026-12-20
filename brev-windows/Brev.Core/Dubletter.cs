@@ -1,7 +1,7 @@
 namespace Brev.Core;
 
 /// <summary>
-/// Samme e-post i flere kontoer (Tor 18.12.2026, som på iPhone og Mac): tor@sparhell.no videresendes til Gmail, så
+/// Samme e-post i flere kontoer (Tor 18.12.2026, som på iPhone og Mac): jobbadressen videresendes til Gmail, så
 /// mye ligger i to innbokser. En konto med «skjul dubletter» (<see cref="Account.HideInbox"/>) viser bare det som
 /// ikke finnes i en annen innboks. Kopiene finnes fortsatt, og arkiver/slett/lest/festet gjøres på dem også.
 /// </summary>

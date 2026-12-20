@@ -65,11 +65,28 @@ namespace Brev.Win
         {
             try
             {
-                _vindu = new MainWindow();
+                MainWindow vindu = new MainWindow();
+                _vindu = vindu;
                 // Startet på nytt etter en oppdatering mens Brev lå skjult i systemkurven: bli liggende der.
                 if (Array.IndexOf(Environment.GetCommandLineArgs(), UpdateService.IKurvenArgument) < 0)
                 {
-                    _vindu.Activate();
+                    vindu.Activate();
+                }
+                else
+                {
+                    // Hovedsiden starter Utboks når den vises (Loaded), og det skjer ikke før vinduet hentes fram.
+                    // Det som ligger i Utboks, skal ut likevel. Start gjør ingenting andre gang.
+                    vindu.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+                    {
+                        try
+                        {
+                            Utsending.Start(vindu.DispatcherQueue);
+                        }
+                        catch (Exception feil)
+                        {
+                            Logg.Feil("Starte Utboks i systemkurven", feil);
+                        }
+                    });
                 }
             }
             catch (Exception feil)
@@ -125,11 +142,13 @@ namespace Brev.Win
         /// </summary>
         /// <summary>
         /// Sann når Tor åpenbart ikke jobber i Brev: hovedvinduet er skjult i systemkurven, og ingen andre
-        /// Brev-vinduer (skrive, lese, Claude, Innstillinger) står åpne. Bare fra vindustråden.
+        /// Brev-vinduer (skrive, lese, Claude, Innstillinger) står åpne, og ingen e-post er på vei ut.
+        /// Bare fra vindustråden.
         /// </summary>
         public static bool LiggerIKurven =>
             _vindu != null && !_vindu.AppWindow.IsVisible
-            && !Skrivevindu.NoeApent && !Lesevindu.NoeApent && !ClaudeVindu.ErApent && !InnstillingerVindu.ErApent;
+            && !Skrivevindu.NoeApent && !Lesevindu.NoeApent && !ClaudeVindu.ErApent && !InnstillingerVindu.ErApent
+            && !Utsending.HarArbeid;
 
         public static void HentFramVinduet()
         {

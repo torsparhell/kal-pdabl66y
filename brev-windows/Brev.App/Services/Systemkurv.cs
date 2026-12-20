@@ -20,6 +20,7 @@ namespace Brev.Win.Services
         private const uint WM_LBUTTONDBLCLK = 0x0203;
         private const uint WM_RBUTTONUP = 0x0205;
         private const uint WM_QUERYENDSESSION = 0x0011;
+        private const uint WM_ENDSESSION = 0x0016;
         private const uint WM_NULL = 0x0000;
 
         private const uint NIM_ADD = 0, NIM_DELETE = 2;
@@ -38,6 +39,9 @@ namespace Brev.Win.Services
 
         /// <summary>Sann når Brev skal avslutte helt (Avslutt Brev, oppgradering, Windows logger av).</summary>
         public static bool Avslutter { get; set; }
+
+        /// <summary>Sann fra Windows spør om å få logge av til svaret kommer (WM_ENDSESSION).</summary>
+        private static bool _avlogging;
 
         /// <summary>Legger ikonet i systemkurven. Kalles én gang når hovedvinduet er laget.</summary>
         public static void Start(IntPtr hwnd, Action visVinduet, Action avslutt)
@@ -134,7 +138,21 @@ namespace Brev.Win.Services
                 if (melding == WM_QUERYENDSESSION)
                 {
                     // Windows logger av eller slås av: da skal X-en ikke holde Brev igjen.
-                    Avslutter = true;
+                    if (!Avslutter)
+                    {
+                        Avslutter = true;
+                        _avlogging = true;
+                    }
+                }
+                else if (melding == WM_ENDSESSION)
+                {
+                    // wParam = 0: avloggingen ble avbrutt (en annen app sa nei). Da skal X skjule Brev igjen –
+                    // men bare hvis det var avloggingen som satte merket, ikke «Avslutt Brev» eller oppgradering.
+                    if (wParam == IntPtr.Zero && _avlogging)
+                    {
+                        Avslutter = false;
+                    }
+                    _avlogging = false;
                 }
                 else if (_taskbarCreated != 0 && melding == _taskbarCreated)
                 {

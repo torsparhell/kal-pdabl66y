@@ -20,6 +20,9 @@ namespace Brev.Win.Services
         /// <summary>Tor trykket, og han har den nyeste. Står et par sekunder, så tilbake til <see cref="Ingen"/>.</summary>
         Nyeste,
 
+        /// <summary>Tor trykket, men sjekken feilet (uten nett o.l.). Står et par sekunder, så tilbake til <see cref="Ingen"/>.</summary>
+        Feilet,
+
         /// <summary>En ny versjon er lastet ned. Knappen «Start på nytt for å oppgradere» vises.</summary>
         KlarTilOmstart,
 
@@ -147,12 +150,14 @@ namespace Brev.Win.Services
                 return;
             }
             SettTilstand(OppdateringsTilstand.Ser);
-            await SjekkAsync(vent: true);
+            bool sjekket = await SjekkAsync(vent: true);
             if (_tilstand == OppdateringsTilstand.Ser)
             {
-                SettTilstand(OppdateringsTilstand.Nyeste);
+                // Feilet sjekken, vet vi ikke om han har den nyeste – si det som det er
+                OppdateringsTilstand svar = sjekket ? OppdateringsTilstand.Nyeste : OppdateringsTilstand.Feilet;
+                SettTilstand(svar);
                 await Task.Delay(3000);
-                if (_tilstand == OppdateringsTilstand.Nyeste)
+                if (_tilstand == svar)
                 {
                     SettTilstand(OppdateringsTilstand.Ingen);
                 }
@@ -288,17 +293,18 @@ namespace Brev.Win.Services
             }
         }
 
-        private async Task SjekkAsync(bool vent = false)
+        /// <summary>Sann når sjekken gikk gjennom (også når det ikke fantes noe nytt), usann når den feilet.</summary>
+        private async Task<bool> SjekkAsync(bool vent = false)
         {
             UpdateManager? velopack = _velopack;
             if (velopack == null || _leggesInn)
             {
-                return;
+                return true;
             }
             // Trykket Tor på knappen mens en automatisk sjekk går, venter han på den i stedet
             if (!await _enOmGangen.WaitAsync(vent ? Timeout.Infinite : 0).ConfigureAwait(false))
             {
-                return; // En sjekk eller nedlasting går allerede.
+                return true; // En sjekk eller nedlasting går allerede.
             }
 
             try
@@ -314,7 +320,7 @@ namespace Brev.Win.Services
                     {
                         MeldKlar(venter);
                     }
-                    return;
+                    return true;
                 }
 
                 VelopackAsset maal = funn.TargetFullRelease;
@@ -322,7 +328,7 @@ namespace Brev.Win.Services
 
                 if (_nedlastet != null && (_nedlastet.Version?.ToString() ?? "") == maalVersjon)
                 {
-                    return; // Denne er alt lastet ned og meldt.
+                    return true; // Denne er alt lastet ned og meldt.
                 }
 
                 VelopackAsset? alt = velopack.UpdatePendingRestart;
@@ -334,11 +340,13 @@ namespace Brev.Win.Services
 
                 Logg.Info("Versjon " + maalVersjon + " er lastet ned og klar.");
                 MeldKlar(maal);
+                return true;
             }
             catch (Exception feil)
             {
                 // Uten nett, GitHub nede, full disk og lignende: prøv igjen ved neste sjekk.
                 Logg.Feil("Sjekk etter ny versjon", feil);
+                return false;
             }
             finally
             {
@@ -349,7 +357,7 @@ namespace Brev.Win.Services
         private void MeldKlar(VelopackAsset versjon)
         {
             _nedlastet = versjon;
-            if (_tilstand is OppdateringsTilstand.Ingen or OppdateringsTilstand.Ser or OppdateringsTilstand.Nyeste)
+            if (_tilstand is OppdateringsTilstand.Ingen or OppdateringsTilstand.Ser or OppdateringsTilstand.Nyeste or OppdateringsTilstand.Feilet)
             {
                 SettTilstand(OppdateringsTilstand.KlarTilOmstart);
             }
