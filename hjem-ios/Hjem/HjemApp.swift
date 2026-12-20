@@ -20,9 +20,8 @@ struct HjemApp: App {
                 }
             }
             .environmentObject(store)
-            .alert("Noe gikk galt", isPresented: Binding(get: { store.feil != nil }, set: { if !$0 { store.feil = nil } })) {
-                Button("OK", role: .cancel) {}
-            } message: { Text(store.feil ?? "") }
+            // Feil vises som banner øverst med tjeneste, feilkode og «Prøv igjen» – ingen popup (designreglene 7b)
+            .overlay(alignment: .top) { Feilbanner().environmentObject(store) }
             // Går appen i bakgrunnen mens angre-boblen står, legges slettingen i køen nå (feiljakt gj-b22-01).
             .onChange(of: fase) { _, ny in
                 if ny == .background { Task { await store.fullforSletting() } }

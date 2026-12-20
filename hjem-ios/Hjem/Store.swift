@@ -18,7 +18,8 @@ final class Store: ObservableObject {
     @Published var beskjeder: [Beskjed] = [] { didSet { publiserWidget() } }
     @Published var sted: Sted?
     @Published var vaer: Vaer?
-    @Published var feil: String?
+    /// Feilbanneret øverst (designreglene 7b, Tor 13.12.2026) – aldri en «Noe gikk galt»-popup.
+    @Published var feil: HjemFeil?
     @Published var lastet = false
     /// Når siste vellykkede henting var (vises når enheten er uten nett).
     @Published var oppdatert: Date?
@@ -126,7 +127,7 @@ final class Store: ObservableObject {
                 // Feil som ikke skyldes nett (f.eks. raden er slettet et annet sted): hopp over, så køen ikke låser seg.
                 ventende.removeAll { $0.id == e.id }
                 lagreCache()
-                feil = "En endring kunne ikke lagres. \(hjemFeiltekst(error))"
+                visFeil("Lagring på serveren", "En endring kunne ikke lagres. \(hjemFeiltekst(error))", error, sted: "sending")
             }
         }
     }
@@ -214,7 +215,7 @@ final class Store: ObservableObject {
             frakoblet = Self.frakobletTekst(e)
         } catch {
             frakoblet = "Får ikke kontakt"
-            if !lastet { feil = hjemFeiltekst(error) }
+            if !lastet { visFeil("Henting fra serveren", hjemFeiltekst(error), error, sted: "henting") { await Store.shared.last() } }
         }
     }
 
@@ -254,8 +255,17 @@ final class Store: ObservableObject {
             sted = s
             await hentVaer(tving: true)
         } catch {
-            feil = hjemFeiltekst(error)
+            visFeil("Posisjon", hjemFeiltekst(error), error, sted: "posisjon") { await Store.shared.settPosisjon() }
         }
+    }
+
+    /// Viser feilen i banneret øverst og lagrer den i `app_feil`, så Claude finner den igjen (Tor 8.12 og 13.12.2026).
+    func visFeil(_ tjeneste: String, _ tekst: String, _ error: Error, sted: String, prov: (@MainActor () async -> Void)? = nil) {
+        // «Noe gikk galt» alene sier ingenting – vis det tjenesten faktisk svarte.
+        let t = tekst.contains("Noe gikk galt") ? String(error.localizedDescription.prefix(200)) : tekst
+        let f = HjemFeil(tjeneste: tjeneste, kode: hjemFeilkode(error), tekst: t, prov: prov)
+        withAnimation(.snappy) { feil = f }
+        Feillogg.logg(sted, "\(tjeneste) feilet (\(f.kode)): \(t)", feil: error)
     }
 
     // MARK: Lister
@@ -386,5 +396,57 @@ struct HjemWidgetData: Codable, Equatable {
         guard let d = lesData(),
               let v = try? JSONDecoder().decode(HjemWidgetData.self, from: d) else { return HjemWidgetData() }
         return v
+    }
+}
+
+// MARK: - Feilbanner (designreglene 7b, Tor 13.12.2026)
+
+/// Én feil i banneret øverst: hvilken tjeneste, feilkoden, hva som skjedde og «Prøv igjen».
+struct HjemFeil: Identifiable, Equatable {
+    let id = UUID()
+    var tjeneste: String
+    var kode: String
+    var tekst: String
+    var prov: (@MainActor () async -> Void)?
+    static func == (a: HjemFeil, b: HjemFeil) -> Bool { a.id == b.id }
+}
+
+/// Kort feilkode til banneret og feilloggen («HTTP 503», «nett -1009»).
+func hjemFeilkode(_ error: Error) -> String {
+    if let u = error as? URLError { return "nett \(u.code.rawValue)" }
+    if let a = error as? APIError, case .http(let k, _) = a, k != 0 { return "HTTP \(k)" }
+    if let f = error as? SupabaseFeil, case .http(let k, _) = f { return "HTTP \(k)" }
+    let n = error as NSError
+    return "\(n.domain.split(separator: ".").last.map(String.init) ?? n.domain) \(n.code)"
+}
+
+/// Banneret øverst i vinduet, felles for iPhone og Mac. Står til det lukkes med × eller «Prøv igjen».
+struct Feilbanner: View {
+    @EnvironmentObject var store: Store
+    var body: some View {
+        if let f = store.feil {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "exclamationmark.icloud").foregroundStyle(.orange)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(f.tjeneste) feilet (\(f.kode))").font(.subheadline.weight(.semibold))
+                    Text(f.tekst).font(.caption).foregroundStyle(.secondary)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                if let prov = f.prov {
+                    Button("Prøv igjen") { withAnimation(.snappy) { store.feil = nil }; Task { await prov() } }
+                        .font(.subheadline.weight(.semibold))
+                }
+                Button { withAnimation(.snappy) { store.feil = nil } } label: { Image(systemName: "xmark") }
+                    .accessibilityLabel("Skjul feilmeldingen")
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.borderless)
+            .padding(12)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .padding(.horizontal, 12)
+            .padding(.top, 6)
+            .transition(.move(edge: .top).combined(with: .opacity))
+        }
     }
 }

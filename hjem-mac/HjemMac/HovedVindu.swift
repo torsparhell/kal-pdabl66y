@@ -73,9 +73,8 @@ struct HovedVindu: View {
         .sheet(isPresented: $synk.visNyBeskjed) { NyBeskjedArk() }
         .sheet(isPresented: $visLogin) { LoginArk() }
         .overlay(alignment: .bottom) { AngreBoble() }
-        .alert("Noe gikk galt", isPresented: Binding(get: { store.feil != nil }, set: { if !$0 { store.feil = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: { Text(store.feil ?? "") }
+        // Feil vises som banner øverst med tjeneste, feilkode og «Prøv igjen» – ingen popup (designreglene 7b)
+        .overlay(alignment: .top) { Feilbanner().frame(maxWidth: 560) }
         .onAppear { if !store.innlogget { visLogin = true } }
         .onChange(of: store.innlogget) { _, inne in
             if inne { Task { await synk.oppdater() } } else { visLogin = true; data.tom() }
