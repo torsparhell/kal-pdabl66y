@@ -293,6 +293,7 @@ final class Store {
             let nye: [Mote] = try await api.select("mote_moter", [URLQueryItem(name: "order", value: "start.desc.nullsfirst")])
             let flettet = nye.map { flett($0) }
             if flettet != moter { moter = flettet; lagre() }
+            Varsler.shared.planlegg(kommende)   // forslag: varsel 15 min før møtet starter
             feil = nil
             utenNett = nil
             if !stille { Task { await forbered() } }
@@ -338,7 +339,14 @@ final class Store {
                 URLQueryItem(name: "select", value: Dokument.kolonner),
                 URLQueryItem(name: "mote_id", value: "eq.\(id)"),
                 URLQueryItem(name: "order", value: "mottatt.desc")]))
-            if dokumenter[id] != d { dokumenter[id] = d }
+            let forrige = dokumenter[id]
+            if forrige != d { dokumenter[id] = d }
+            // Forslag: varsel om nye sakspapirer, og last dem ned med en gang så de kan leses uten nett
+            Varsler.shared.dokumenterHentet(mote(id), gamle: forrige, nye: d)
+            let nyeIder = Set(d.map(\.id)).subtracting((forrige ?? []).map(\.id))
+            if forrige != nil, !nyeIder.isEmpty {
+                Task { for dok in d where nyeIder.contains(dok.id) && dok.sti != nil { _ = try? await apne(dok) } }
+            }
         } catch let e where !erAvbrutt(e) && !Self.erNett(e) { feil = "Fikk ikke hentet dokumentene: \(Feiltekst.norsk(e))" } catch {}
         if let m: [Mote] = try? await api.select("mote_moter", [URLQueryItem(name: "id", value: "eq.\(id)")]),
            let ny = m.first, let i = moter.firstIndex(where: { $0.id == id }) {

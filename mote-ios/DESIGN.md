@@ -207,3 +207,9 @@ Tor syntes det var tungvint at referatet bare lå i opptaksvinduet (undermeny un
 - Deler som bare sier «Ingen …» (f.eks. MINE NOTATER uten notater) vises ikke.
 - Mac Magasin: «Ingen sammendrag ennå.» vises ikke når møtet har et referat.
 - Kortene per sak (referatpunkter med tidspunkt) står under, som før.
+
+## FORSLAG 20.12.2026 – varsler og lesing uten nett (grenen forslag/moter-varsler, ikke vedtatt)
+- Varsel 15 minutter før et møte starter (ikke heldagsmøter), planlagt lokalt for møter de neste 14 dagene.
+- Varsel «Nytt sakspapir» / «N nye sakspapirer» med møtet som undertittel og filnavnene, når en henting finner nye
+  dokumenter til et kommende møte. De nye lastes ned med en gang, så de kan leses uten nett.
+- Trykk på varselet åpner møtet. Av/på: seksjonen «Varsler» i Innstillinger (to brytere), lik på iPhone og Mac.
