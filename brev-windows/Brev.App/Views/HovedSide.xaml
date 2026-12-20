@@ -191,7 +191,8 @@
 
                 <Grid Background="Transparent" Padding="4,7,8,7" ColumnSpacing="10">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="10" />
+                        <!-- Auto: den blå prikken, eller «Ikke spam»-knappen i Søppelpost -->
+                        <ColumnDefinition Width="Auto" MinWidth="10" />
                         <ColumnDefinition Width="3" />
                         <ColumnDefinition Width="200" />
                         <ColumnDefinition Width="Auto" />
@@ -216,6 +217,22 @@
                         <FontIcon Glyph="&#xE7B8;" FontSize="15" />
                     </Button>
 
+                    <!-- «Ikke spam» i Søppelpost: liten rund knapp til venstre på raden (Tor 20.12.2026: også i den brede lista) -->
+                    <Button
+                        Width="26"
+                        Height="26"
+                        Padding="0"
+                        CornerRadius="13"
+                        VerticalAlignment="Center"
+                        Background="#FF2E9E5B"
+                        Foreground="White"
+                        BorderThickness="0"
+                        Visibility="{x:Bind IkkeSpamSynlig}"
+                        Click="RadIkkeSpam_Click"
+                        AutomationProperties.Name="Ikke spam"
+                        ToolTipService.ToolTip="Ikke spam – flytt til innboksen og stol alltid på avsenderen">
+                        <FontIcon Glyph="&#xE73E;" FontSize="12" />
+                    </Button>
                     <Ellipse
                         Width="8"
                         Height="8"
