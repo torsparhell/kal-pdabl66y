@@ -185,6 +185,7 @@ namespace Brev.Win.Views
                     Skrivevindu.Aapne(kladd);
                 }
             }, 10);
+            _ = Serverkladd.SlettEtterAngreAsync(kladd, 10);
         }
 
         /// <summary>Sending feilet (ikke nettet): kladden er åpnet igjen, og feilen står i banneret øverst.</summary>

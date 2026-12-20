@@ -211,6 +211,11 @@ namespace Brev.Win.Views
             {
                 KladdLager.Slett(_kladd);
             }
+            else if (!_kladd.ErTom)
+            {
+                // Også i Kladd på serveren, så kladden finnes på iPhone og Mac (som der)
+                _ = Serverkladd.LagreAsync(_kladd);
+            }
         }
 
         private void Vindu_Activated(object sender, WindowActivatedEventArgs args)

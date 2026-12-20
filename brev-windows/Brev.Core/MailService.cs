@@ -687,6 +687,53 @@ public sealed class MailService : IAsyncDisposable
     }
 
     /// <summary>Henter innholdet i ett vedlegg. <paramref name="partId"/> er <see cref="AttachmentInfo.PartId"/>.</summary>
+    /// <summary>
+    /// Legger kladden i Kladd-mappa på serveren (som Brev på iPhone/Mac), så den finnes på de andre enhetene.
+    /// Forrige utgave (<paramref name="replace"/>) slettes for godt fra Kladd. Gir den nye kladden.
+    /// </summary>
+    public Task<MessageSummary?> SaveDraftAsync(Account account, OutgoingMessage message, MessageSummary? replace, CancellationToken cancellationToken = default) =>
+        RunAsync<MessageSummary?>(account, async (connection, client, ct) =>
+        {
+            var mime = MessageComposer.Build(message);
+            var drafts = await SpecialFolderAsync(account, connection, client, MailFolderKind.Drafts, create: true, ct).ConfigureAwait(false);
+            UniqueId? uid = await drafts.AppendAsync(mime, MessageFlags.Draft | MessageFlags.Seen, ct).ConfigureAwait(false);
+            if (replace != null && string.Equals(replace.Folder, drafts.FullName, StringComparison.Ordinal))
+            {
+                try
+                {
+                    await OpenAsync(client, drafts, write: true, ct).ConfigureAwait(false);
+                    var gammel = new UniqueId(replace.Uid);
+                    await drafts.AddFlagsAsync(gammel, MessageFlags.Deleted, true, ct).ConfigureAwait(false);
+                    if (client.Capabilities.HasFlag(ImapCapabilities.UidPlus))
+                        await drafts.ExpungeAsync(new[] { gammel }, ct).ConfigureAwait(false);
+                    else
+                        await drafts.ExpungeAsync(ct).ConfigureAwait(false);
+                }
+                catch (ImapCommandException)
+                {
+                    // Den gamle kladden ble liggende – den nye er lagret, så ingenting går tapt
+                }
+            }
+            if (uid == null) return null;
+            return new MessageSummary
+            {
+                AccountId = account.Id,
+                Folder = drafts.FullName,
+                Uid = uid.Value.Id,
+                UidValidity = drafts.UidValidity,
+                MessageId = mime.MessageId,
+                FromName = message.From.Name,
+                FromAddress = message.From.Address,
+                To = message.To,
+                Cc = message.Cc,
+                Subject = message.Subject,
+                RawSubject = message.Subject,
+                Date = DateTimeOffset.Now,
+                IsRead = true,
+                HasAttachments = message.Attachments.Count > 0,
+            };
+        }, cancellationToken);
+
     /// <summary>Hele e-posten slik serveren har den (kilden, «Vis original»). Merker den ikke som lest.</summary>
     public Task<string> FetchRawAsync(Account account, MessageSummary message, CancellationToken cancellationToken = default) =>
         RunAsync<string>(account, async (connection, client, ct) =>
