@@ -15,6 +15,15 @@ struct PlanView: View {
         NavigationStack {
             List {
                 OverTidView()
+                // Forslag 20.12.2026 (gren forslag/budsjett-rapporter)
+                Section("Rapporter") {
+                    NavigationLink { InntektMotUtgiftView() } label: { Label("Inntekt mot utgift", systemImage: "chart.bar.xaxis") }
+                    NavigationLink { PengealderView() } label: {
+                        LabeledContent {
+                            if let a = store.oversikt?.pengealder { Text("\(a) dager").monospacedDigit() }
+                        } label: { Label("Alder på pengene", systemImage: "hourglass") }
+                    }
+                }
                 if let plan {
                     Section {
                         LabeledContent("Inntekt", value: Fmt.belop(inntekt)).monospacedDigit()

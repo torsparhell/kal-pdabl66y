@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// FORSLAG 20.12.2026 (gren forslag/budsjett-planlagte): Innstillinger → Planlagte på Mac.
+/// 20.12.2026 (Tor sa ja): Innstillinger → Planlagte på Mac.
 /// Samme liste som på iPhone (budsjett.planlagte på serveren). Ny planlagt nederst, Slett valgte med ⌫.
 struct PlanlagteFane: View {
     @EnvironmentObject var store: Store

@@ -1,5 +1,5 @@
--- FORSLAG 20.12.2026 (gren forslag/budsjett-planlagte): planlagte og gjentakende transaksjoner.
--- Kjøres først når Tor sier ja og grenen slås sammen. Privat skjema som resten av Budsjett (ikke PostgREST).
+-- 20.12.2026 (Tor sa ja): planlagte og gjentakende transaksjoner.
+-- Kjørt 20.12.2026 (Tor sa ja). Privat skjema som resten av Budsjett (ikke PostgREST).
 create table if not exists budsjett.planlagte (
   id uuid primary key default gen_random_uuid(),
   konto_id uuid not null references budsjett.kontoer(id) on delete cascade,

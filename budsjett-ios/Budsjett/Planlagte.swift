@@ -1,6 +1,6 @@
 import SwiftUI
 
-// FORSLAG (grenen forslag/budsjett-planlagte, 20.12.2026 – ikke slått sammen før Tor sier ja):
+// Tor sa ja 20.12.2026:
 // Planlagte og gjentakende transaksjoner som i YNAB («Scheduled»). Ligger på serveren (budsjett.planlagte,
 // handlingene planlagte / planlagt_lagre / planlagt_slett / planlagte_kjor i budsjett-funksjonen), så iPhone og Mac
 // ser det samme. Serveren fører det som har forfalt når appen åpnes – med lås, så ingenting føres to ganger.

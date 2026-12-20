@@ -548,7 +548,7 @@ struct BudsjettWidgetData: Codable, Equatable {
     }
 }
 
-// MARK: - Planlagte transaksjoner (FORSLAG 20.12.2026, gren forslag/budsjett-planlagte). Delt med Mac.
+// MARK: - Planlagte transaksjoner (Tor sa ja 20.12.2026). Delt med Mac.
 enum Gjentakelse: String, Codable, CaseIterable, Identifiable {
     case aldri, ukentlig, annenhver, manedlig, kvartal, arlig
     var id: String { rawValue }

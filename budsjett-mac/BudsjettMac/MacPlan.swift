@@ -6,6 +6,7 @@ struct MacPlan: View {
     @EnvironmentObject var store: Store
     @State private var plan: Plan?
     @State private var data: Historikk?
+    @State private var rapport: Rapport?
     @State private var visning: Visning = .utgifter
     @State private var somLinje = true
     @State private var hverForSeg = true
@@ -78,6 +79,9 @@ struct MacPlan: View {
         .navigationTitle("Plan")
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
+                // Forslag 20.12.2026 (gren forslag/budsjett-rapporter): samme rapporter som i Plan på iPhone
+                Button { rapport = .innUt } label: { Label("Inntekt mot utgift", systemImage: "chart.bar.xaxis") }
+                Button { rapport = .alder } label: { Label("Alder på pengene", systemImage: "hourglass") }
                 Button { nyttMal = true } label: { Label("Nytt langtidsmål", systemImage: "flag.badge.ellipsis") }
                 Button { Task { await last() } } label: { Label("Oppdater", systemImage: "arrow.clockwise") }
             }
@@ -85,7 +89,21 @@ struct MacPlan: View {
         .task { await last() }
         .sheet(item: $redigerMal, onDismiss: { Task { await last() } }) { m in MacLangtidsmal(mal: m) }
         .sheet(isPresented: $nyttMal, onDismiss: { Task { await last() } }) { MacLangtidsmal(mal: nil) }
+        .sheet(item: $rapport) { r in
+            NavigationStack {
+                Group {
+                    switch r {
+                    case .innUt: InntektMotUtgiftView()
+                    case .alder: PengealderView()
+                    }
+                }
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { rapport = nil } } }
+            }
+            .frame(minWidth: 560, minHeight: 560)
+        }
     }
+
+    enum Rapport: String, Identifiable { case innUt, alder; var id: String { rawValue } }
 
     private var graf: some View {
         GroupBox {

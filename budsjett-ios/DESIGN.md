@@ -41,3 +41,10 @@ Dekker til og med: Nettoformue sier fra når en konto er skjult (13.12.2026)
 - Lista ligger på serveren (budsjett.planlagte). Når iPhone eller Mac åpnes, fører serveren det som har forfalt (med lås, aldri dobbelt) og flytter neste dato frem.
 - Mac: Innstillinger (⌘,) → fanen «Planlagte»: tabell (Neste, Mottaker, Kategori, Gjentas, Beløp) og en linje nederst for ny planlagt, ⌫ sletter.
 - Ved sammenslåing: kjør budsjett-ios/supabase/2026-12-20-planlagte.sql og legg ut budsjett-funksjonen på nytt.
+## Rapporter (Tor sa ja 20.12.2026)
+- Plan: ny seksjon «Rapporter» rett under grafen «Over tid», med to rader: «Inntekt mot utgift» og «Alder på pengene  N dager».
+- Inntekt mot utgift: grønne (inntekt) og blå (utgift) søyler side om side per måned i 18 måneder, «Til overs i snitt per måned», og lista «Måned for måned» med det som ble til overs (oransje når minus, aldri rødt).
+- Alder på pengene: stort tall «N dager nå», linjegraf per måned og en stiplet linje ved 30 dager.
+- Mac: knappene «Inntekt mot utgift» og «Alder på pengene» i verktøylinja i Plan åpner de samme sidene som ark. Samme fil (Rapporter.swift) på begge.
+- Forbruk per kategori over tid fantes fra før («Over tid» → Utgifter) og er ikke endret.
+- Ved sammenslåing: legg ut budsjett-funksjonen på nytt (ny handling pengealder_historikk). Ingen databaseendring.

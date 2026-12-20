@@ -1015,3 +1015,6 @@ Velger «Gjentas» i åpen oppgave på iPhone, Mac og nettsiden.
 
 ## 20.12.2026 – Budsjett: planlagte transaksjoner (Tor sa ja, flettet inn fra forslag/budsjett-planlagte). Angre: revert flettingen.
 Planlagte.swift og rad i Innstillinger.
+
+## 20.12.2026 – Budsjett: rapporter (Tor sa ja, flettet inn fra forslag/budsjett-rapporter). Angre: revert flettingen.
+Inntekt mot utgift og Alder på pengene i Plan (iPhone) og verktøylinja i Plan (Mac).
