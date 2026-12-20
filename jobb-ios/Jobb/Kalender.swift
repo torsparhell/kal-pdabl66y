@@ -242,7 +242,7 @@ struct JKDayCell: View {
                 .clipped()
             }
             if hidden > 0 {
-                Text("\(hidden) til …").font(.system(size: 10)).foregroundStyle(.secondary).padding(.leading, 3).frame(height: JK.line)
+                Text("+\(hidden) til").font(.system(size: 10)).foregroundStyle(.secondary).padding(.leading, 3).frame(height: JK.line)
             }
             Spacer(minLength: 0)
         }
