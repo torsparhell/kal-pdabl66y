@@ -41,12 +41,16 @@ final class JobbSynk {
         // Endringer Tor har avvist på vakta (Godta/Avvis i hendelseskortet, Tor 18.12.2026). Merket står i
         // notatet, så det virker også fra Mac. Jobb får dem via nøkkelringen og regner dem som sett.
         var avvist: [String: Date] = [:]
+        // Dagene i vinduet der jobbkalenderen har hendelser: bare der vet vi at et merke som mangler, er tatt bort
+        var lesteDager = Set<String>()
+        let dagF = DateFormatter(); dagF.dateFormat = "yyyy-MM-dd"; dagF.timeZone = TimeZone(identifier: "Europe/Oslo")
         for (dag, liste) in store.byDay where dag >= fra && dag < til {
             for e in liste where keys.contains(e.calendarKey) {
+                lesteDager.insert(dagF.string(from: e.start))
                 for a in JobbNotat.avvist(e.notes ?? "") { avvist[a.nokkel] = a.tid }
             }
         }
-        JobbKvitteringLager.skriv(avvist)
+        JobbKvitteringLager.skriv(avvist, lesteDager: lesteDager)
         let avvistNokler = Set(avvist.keys)
         for (dag, liste) in store.byDay where dag >= fra && dag < til {
             for e in liste where keys.contains(e.calendarKey) && !e.allDay && sett.insert(e.id).inserted {
@@ -121,17 +125,51 @@ enum JobbKvitteringLager {
     private struct Svar: Codable { var nokkel: String; var handling: String; var tid: Date }
     private static var sist: [String: Date] = [:]
 
-    static func skriv(_ avvist: [String: Date]) {
-        guard avvist != sist else { return }
+    private static var sisteDager = Set<String>()
+    /// Svar eldre enn dette ryddes bort (Jobb viser dem til Tor trykker «Tøm»)
+    private static let levetid: TimeInterval = 60 * 86400
+
+    private static var sok: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: "no.sparhell.almanakk",
+         kSecAttrAccount as String: "jobb-kvittering",
+         kSecAttrAccessGroup as String: WidgetSnapshot.accessGroup]
+    }
+
+    private static func les() -> [Svar] {
+        var q = sok
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: AnyObject?
+        guard SecItemCopyMatching(q as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return [] }
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .secondsSince1970
+        return (try? d.decode([Svar].self, from: data)) ?? []
+    }
+
+    /// `avvist` er merkene i kalenderen fra i går og 62 dager frem; `lesteDager` er dagene der (yyyy-MM-dd) som har
+    /// jobbhendelser. Tidligere svar beholdes (feiljakt 20.12.2026: før ble lista skrevet på nytt bare ut fra
+    /// vinduet, så en avvist endring forsvant fra «Avvist – til planavdelingen» i Jobb to dager etter vakta uten
+    /// at Tor hadde trykket «Tøm»). Et gammelt svar tas bare bort når det er eldre enn 60 dager, eller når dagen
+    /// er lest nå og merket ikke lenger står i notatet.
+    static func skriv(_ avvist: [String: Date], lesteDager: Set<String>) {
+        guard avvist != sist || lesteDager != sisteDager else { return }
         sist = avvist
-        let svar = avvist.map { Svar(nokkel: $0.key, handling: "avvist", tid: $0.value) }.sorted { $0.tid < $1.tid }
+        sisteDager = lesteDager
+        let grense = Date().addingTimeInterval(-levetid)
+        var alle: [String: Svar] = [:]
+        for s in les() where s.tid > grense {
+            // Nøkkelen er «2027-01-08|dagsverk …»
+            let dag = String(s.nokkel.prefix { $0 != "|" })
+            if s.handling == "avvist", lesteDager.contains(dag), avvist[s.nokkel] == nil { continue }
+            alle[s.nokkel] = s
+        }
+        for (nokkel, tid) in avvist { alle[nokkel] = Svar(nokkel: nokkel, handling: "avvist", tid: tid) }
+        let svar = alle.values.sorted { $0.tid < $1.tid }
         let enc = JSONEncoder()
         enc.dateEncodingStrategy = .secondsSince1970
         guard let data = try? enc.encode(svar) else { return }
-        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
-                                kSecAttrService as String: "no.sparhell.almanakk",
-                                kSecAttrAccount as String: "jobb-kvittering",
-                                kSecAttrAccessGroup as String: WidgetSnapshot.accessGroup]
+        let q = sok
         let oppdater: [String: Any] = [kSecValueData as String: data,
                                        kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
         if SecItemUpdate(q as CFDictionary, oppdater as CFDictionary) == errSecItemNotFound {

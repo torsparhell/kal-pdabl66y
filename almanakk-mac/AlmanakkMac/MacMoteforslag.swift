@@ -484,7 +484,7 @@ struct MacNyttForslag: View {
                             ny.tider.sort { $0.start < $1.start }
                         }
                     } label: {
-                        Label("Finn ledige tider", systemImage: "sparkles")
+                        HStack(spacing: 6) { Image(systemName: "sparkles"); Text("Finn ledige tider") }.fixedSize()
                             .font(.callout.weight(.semibold))
                     }
                     .buttonStyle(.borderedProminent)
@@ -831,7 +831,7 @@ struct MacNyttForslag: View {
             } else if lagrer {
                 ProgressView().controlSize(.small).padding(.horizontal, 20)
             } else {
-                Button { Task { await lag() } } label: { Label("Lag forslag", systemImage: "paperplane.fill") }
+                Button { Task { await lag() } } label: { HStack(spacing: 6) { Image(systemName: "paperplane.fill"); Text("Lag forslag") }.fixedSize() }
                     .buttonStyle(.borderedProminent)
                     .tint(.indigo)
                     .keyboardShortcut(.defaultAction)

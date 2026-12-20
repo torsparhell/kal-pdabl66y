@@ -1,4 +1,5 @@
 import SwiftUI
+import Felles
 import UIKit
 
 // «Finn et tidspunkt» på iPhone (Tor 12.12.2026, skisse 13): spørreundersøkelse om når det passer, som Mac alt har
@@ -178,8 +179,7 @@ struct MoteforslagDetalj: View {
                             UIPasteboard.general.string = f.lenke.absoluteString
                             kopiert = true
                         } label: {
-                            Label(kopiert ? "Kopiert" : "Kopier", systemImage: kopiert ? "checkmark" : "doc.on.doc")
-                                .frame(minHeight: 30)
+                            KnappEtikett(tekst: kopiert ? "Kopiert" : "Kopier", symbol: kopiert ? "checkmark" : "doc.on.doc", hoyde: 30)
                         }
                         .sensoryFeedback(.success, trigger: kopiert)
                     }
