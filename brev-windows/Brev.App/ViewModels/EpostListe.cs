@@ -23,6 +23,8 @@ namespace Brev.Win.ViewModels
         Mappe,
         /// <summary>E-post som venter på å bli sendt (bare på denne PC-en).</summary>
         Utboks,
+        /// <summary>Utkastene Claude har laget (som mappen «Fra Claude» på iPhone/Mac).</summary>
+        FraClaude,
     }
 
     /// <summary>Postkassen som er valgt i venstre kolonne.</summary>
@@ -35,6 +37,7 @@ namespace Brev.Win.ViewModels
         {
             PostkasseType.Sendt => MailFolderKind.Sent,
             PostkasseType.Kladd => MailFolderKind.Drafts,
+            PostkasseType.FraClaude => MailFolderKind.Drafts,
             PostkasseType.Arkiv => MailFolderKind.Archive,
             _ => null,
         };

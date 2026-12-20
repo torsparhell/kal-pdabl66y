@@ -481,6 +481,36 @@ public sealed class Kontosynk
         return PostAsync("/rest/v1/rpc/brev_behold_gjoremal", body.ToJsonString(), ct);
     }
 
+    // ---- «Fra Claude» (brev_claude_utkast, som iPhone/Mac 15.12.2026) ----
+
+    /// <summary>Utkastene Claude har lagt i Kladd og som ikke er sendt eller forkastet ennå.</summary>
+    public async Task<IReadOnlyList<ClaudeUtkast>> ClaudeUtkastAsync(CancellationToken ct = default)
+    {
+        var body = new System.Text.Json.Nodes.JsonObject { ["p_token"] = null };
+        string tekst = await PostAsync("/rest/v1/rpc/brev_claude_utkast_liste", body.ToJsonString(), ct).ConfigureAwait(false);
+        var ut = new List<ClaudeUtkast>();
+        try
+        {
+            using var json = JsonDocument.Parse(tekst);
+            if (json.RootElement.ValueKind != JsonValueKind.Array) return ut;
+            foreach (var e in json.RootElement.EnumerateArray())
+            {
+                string S(string n) => e.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+                if (Guid.TryParse(S("id"), out var id))
+                    ut.Add(new ClaudeUtkast(id, S("konto"), S("til"), S("emne"), S("grunn")));
+            }
+        }
+        catch (JsonException) { /* tomt svar */ }
+        return ut;
+    }
+
+    /// <summary>Utkastet er sendt eller forkastet: ut av lista på alle enhetene.</summary>
+    public Task ClaudeUtkastFerdigAsync(Guid id, CancellationToken ct = default)
+    {
+        var body = new System.Text.Json.Nodes.JsonObject { ["p_token"] = null, ["p_id"] = id.ToString("D") };
+        return PostAsync("/rest/v1/rpc/brev_claude_utkast_ferdig", body.ToJsonString(), ct);
+    }
+
     // ---- «Påminn meg hvis ingen svarer» (brev_oppfolging, som iPhone/Mac) ----
 
     public Task LagreOppfolgingAsync(Guid id, string messageId, Guid konto, string emne, string til, string tilAdresse,

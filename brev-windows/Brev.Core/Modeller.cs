@@ -168,3 +168,13 @@ public sealed record EpostGjoremal(string Id, string Tittel, bool Ferdig, bool S
 {
     public bool Apent => !Ferdig && !Stroket;
 }
+
+/// <summary>Et utkast Claude har laget (brev_claude_utkast): finnes i Kladd hos kontoen, med emne og mottaker.</summary>
+public sealed record ClaudeUtkast(Guid Id, string Konto, string Til, string Emne, string Grunn)
+{
+    /// <summary>Er denne kladden utkastet? Samme regel som iPhone/Mac: kontoen, emnet og én av mottakerne.</summary>
+    public bool Passer(string kontoEpost, MessageSummary kladd) =>
+        string.Equals(Konto.Trim(), kontoEpost.Trim(), StringComparison.OrdinalIgnoreCase)
+        && string.Equals((kladd.Subject.Length > 0 ? kladd.Subject : kladd.RawSubject).Trim(), Emne.Trim(), StringComparison.OrdinalIgnoreCase)
+        && kladd.To.Any(a => string.Equals(a.Address, Til.Trim(), StringComparison.OrdinalIgnoreCase));
+}

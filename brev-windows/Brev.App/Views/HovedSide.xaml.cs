@@ -65,6 +65,9 @@ namespace Brev.Win.Views
         private bool _byggerMeny;
         private NavigationViewItem? _innboksPunkt;
         private NavigationViewItem? _utboksPunkt;
+        private NavigationViewItem? _fraClaudePunkt;
+        /// <summary>Utkastene Claude har laget (brev_claude_utkast), hentet sammen med innboksen.</summary>
+        private IReadOnlyList<ClaudeUtkast> _claudeUtkast = Array.Empty<ClaudeUtkast>();
 
         private bool _leserApen = true;
         private EpostRad? _apen;
@@ -346,6 +349,11 @@ namespace Brev.Win.Views
                 _utboksPunkt = Punkt("Utboks", "\uE724", new Postkasse(PostkasseType.Utboks, "Utboks"));
                 ToolTipService.SetToolTip(_utboksPunkt, "E-post som venter på å bli sendt");
                 Meny.MenuItems.Add(Punkt("Kladd", "", new Postkasse(PostkasseType.Kladd, "Kladd")));
+                // «Fra Claude» (som iPhone/Mac 15.12.2026): bare når Claude har laget utkast som venter
+                _fraClaudePunkt = Punkt("Fra Claude", "\uE734", new Postkasse(PostkasseType.FraClaude, "Fra Claude"));
+                ToolTipService.SetToolTip(_fraClaudePunkt, "Utkast Claude har laget til deg – du sender selv");
+                Meny.MenuItems.Add(_fraClaudePunkt);
+                OppdaterFraClaudePunkt();
                 Meny.MenuItems.Add(_utboksPunkt);
                 Meny.MenuItems.Add(Punkt("Arkiv", "", new Postkasse(PostkasseType.Arkiv, "Arkiv")));
 
@@ -411,6 +419,55 @@ namespace Brev.Win.Views
             ToolTipService.SetToolTip(punkt, "Ny e-post (C eller Ctrl+N)");
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(punkt, "Ny e-post");
             return punkt;
+        }
+
+        /// <summary>«Fra Claude (n)» står bare når Claude har utkast som venter (eller mappen er åpen).</summary>
+        private void OppdaterFraClaudePunkt()
+        {
+            if (_fraClaudePunkt == null)
+            {
+                return;
+            }
+            int antall = _claudeUtkast.Count;
+            _fraClaudePunkt.Visibility = antall > 0 || _postkasse.Type == PostkasseType.FraClaude ? Visibility.Visible : Visibility.Collapsed;
+            SettTeller(_fraClaudePunkt, antall);
+        }
+
+        /// <summary>Henter lista over Claudes utkast (stille ved feil – mappen er bare en hjelp).</summary>
+        private async Task HentClaudeUtkastAsync()
+        {
+            if (!Kontohenting.ErInnlogget)
+            {
+                return;
+            }
+            try
+            {
+                _claudeUtkast = await Kontohenting.Synk.ClaudeUtkastAsync();
+            }
+            catch (Exception feil)
+            {
+                Logg.Feil("Hente utkast fra Claude", feil);
+                return;
+            }
+            OppdaterFraClaudePunkt();
+            if (_postkasse.Type == PostkasseType.FraClaude)
+            {
+                VisListe();
+            }
+        }
+
+        /// <summary>Kladdene som er Claudes utkast, med Claudes grunn som forhåndsvisning.</summary>
+        private IEnumerable<MessageSummary> FraClaudeListe()
+        {
+            foreach (MessageSummary m in _eposter)
+            {
+                string konto = Epost.Finn(m.AccountId)?.Email ?? "";
+                ClaudeUtkast? utkast = _claudeUtkast.FirstOrDefault(u => u.Passer(konto, m));
+                if (utkast != null)
+                {
+                    yield return string.IsNullOrWhiteSpace(utkast.Grunn) ? m : m with { Preview = utkast.Grunn.Trim() };
+                }
+            }
         }
 
         /// <summary>«Utboks» står i venstre kolonne bare når noe venter på å bli sendt.</summary>
@@ -713,6 +770,7 @@ namespace Brev.Win.Views
                 PostkasseType.KontoInnboks => _innboks.Where(m => m.AccountId == _postkasse.KontoId),
                 PostkasseType.Festet => _innboks.Where(m => m.IsFlagged && !_kopier.Contains(m.Id)),
                 PostkasseType.Kladd => KladdListe(),
+                PostkasseType.FraClaude => FraClaudeListe(),
                 PostkasseType.Utboks => KladdLager.Utboks.Select(KladdLager.SomRad),
                 _ => _eposter,
             };
@@ -772,6 +830,7 @@ namespace Brev.Win.Views
                     PostkasseType.Festet => "Ingen festede e-poster i innboksen. Fest en e-post med S eller festeknappen over e-posten.",
                     PostkasseType.Kladd => "Ingen kladder. Det du skriver lagres her av seg selv til det er sendt.",
                     PostkasseType.Utboks => "Utboks er tom – alt er sendt.",
+                    PostkasseType.FraClaude => "Ingen forslag nå. Utkast Claude lager til deg, dukker opp her.",
                     _ => "Ingen e-post her.",
                 };
             Henter.Visibility = !tom && (_henter || _postkasseHenter) ? Visibility.Visible : Visibility.Collapsed;
@@ -994,6 +1053,7 @@ namespace Brev.Win.Views
             }
 
             _ = HentSendtAsync();
+            _ = HentClaudeUtkastAsync();
 
             if (!_harFokusert && _liste.Antall > 0)
             {
@@ -1165,7 +1225,7 @@ namespace Brev.Win.Views
             {
                 FortsettKladd(kladd);
             }
-            else if (_postkasse.Type == PostkasseType.Kladd)
+            else if (_postkasse.Type is PostkasseType.Kladd or PostkasseType.FraClaude)
             {
                 _ = FortsettServerkladdAsync(rad);
             }
@@ -1238,7 +1298,7 @@ namespace Brev.Win.Views
                 return;
             }
             StartLesKlokke(rad);
-            await Leseren.VisAsync(rad, Samtale(rad.Epost), serverKladd: _postkasse.Type == PostkasseType.Kladd);
+            await Leseren.VisAsync(rad, Samtale(rad.Epost), serverKladd: _postkasse.Type is PostkasseType.Kladd or PostkasseType.FraClaude);
         }
 
         /// <summary>
