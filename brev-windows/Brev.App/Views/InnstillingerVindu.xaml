@@ -46,6 +46,20 @@
                     <!-- Generelt -->
                     <StackPanel x:Name="GenereltDel" Spacing="12">
                         <TextBlock Text="Generelt" FontSize="22" FontWeight="SemiBold" />
+                        <!-- Magasin eller Klassisk (Tor 20.12.2026): byttes med en gang, huskes -->
+                        <ComboBox
+                            x:Name="DesignBoks"
+                            Header="Design"
+                            MinWidth="320"
+                            SelectionChanged="Design_SelectionChanged">
+                            <ComboBoxItem Content="Magasin" Tag="Magasin" />
+                            <ComboBoxItem Content="Klassisk" Tag="Klassisk" />
+                        </ComboBox>
+                        <TextBlock
+                            Text="Magasin har lista over hele vinduet og postkassene i menyen øverst. Klassisk har tre kolonner med postkassene til venstre."
+                            TextWrapping="Wrap"
+                            Opacity="0.7"
+                            Margin="0,0,0,12" />
                         <ComboBox
                             x:Name="MerkSomLestBoks"
                             Header="Merk e-post som lest"

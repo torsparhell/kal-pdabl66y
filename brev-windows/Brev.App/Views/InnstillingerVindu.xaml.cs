@@ -79,6 +79,7 @@ namespace Brev.Win.Views
             }
 
             _laster = true;
+            DesignBoks.SelectedIndex = Innstillinger.Felles.Design == BrevDesign.Klassisk ? 1 : 0;
             MerkSomLestBoks.SelectedIndex = Innstillinger.Felles.MerkSomLest switch
             {
                 MerkSomLestValg.MedEnGang => 1,
@@ -230,6 +231,20 @@ namespace Brev.Win.Views
         }
 
         // ---- Generelt ----
+
+        /// <summary>Magasin eller Klassisk: hovedvinduet bytter med en gang (HovedSide lytter på Innstillinger.Endret).</summary>
+        private void Design_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_laster || DesignBoks.SelectedItem is not ComboBoxItem valgt)
+            {
+                return;
+            }
+            if (Enum.TryParse(valgt.Tag as string, out BrevDesign verdi) && Innstillinger.Felles.Design != verdi)
+            {
+                Innstillinger.Felles.Design = verdi;
+                Innstillinger.Felles.Lagre();
+            }
+        }
 
         private void MerkSomLest_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {

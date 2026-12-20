@@ -171,7 +171,7 @@ namespace Brev.Win.Views
 
         private string? ToppId()
         {
-            if (_rulleflate == null || Liste.Visibility != Visibility.Visible)
+            if (_rulleflate == null || Liste.Visibility != Visibility.Visible || ListeFlate.Visibility != Visibility.Visible)
             {
                 return null;
             }

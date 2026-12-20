@@ -72,9 +72,40 @@ namespace Brev.Win.Views
         private string? _innholdId;
         private MessageBody? _innhold;
 
+        private readonly FontFamily _emneSkrift;
+        private bool _magasin;
+
         public Leser()
         {
             InitializeComponent();
+            _emneSkrift = LeserEmne.FontFamily;
+        }
+
+        /// <summary>
+        /// Magasin (Tor 20.12.2026): mørkeblå knapperad med «← postkasse» først, emnet i serif og mer luft.
+        /// Knappene og logikken er de samme som i Klassisk.
+        /// </summary>
+        public bool Magasin
+        {
+            get => _magasin;
+            set
+            {
+                _magasin = value;
+                TilbakeKnapp.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+                Knapperad.Background = value ? new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 0x04, 0x2C, 0x53)) : null;
+                Knapperad.Padding = value ? new Thickness(16, 10, 16, 10) : new Thickness(12, 8, 12, 8);
+                LeserEmne.FontFamily = value ? new FontFamily("Georgia") : _emneSkrift;
+                LeserEmne.FontSize = value ? 28 : 20;
+                LeserEmne.FontWeight = value ? Microsoft.UI.Text.FontWeights.Normal : Microsoft.UI.Text.FontWeights.SemiBold;
+                LeserEmne.Margin = value ? new Thickness(32, 20, 32, 10) : new Thickness(24, 4, 24, 8);
+            }
+        }
+
+        /// <summary>Navnet på postkassen i «← Innboks» (Magasin).</summary>
+        public string Tilbake
+        {
+            get => TilbakeTekst.Text;
+            set => TilbakeTekst.Text = value;
         }
 
         /// <summary>Leseren ber verten gjøre noe med e-posten.</summary>

@@ -17,14 +17,31 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- Knapperaden -->
-        <Grid Padding="12,8,12,8" ColumnSpacing="8">
+        <!-- Knapperaden (i Magasin: mørkeblå, med «← Innboks» først) -->
+        <Grid x:Name="Knapperad" Padding="12,8,12,8" ColumnSpacing="8">
             <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
-            <StackPanel x:Name="Handlinger" Orientation="Horizontal" Spacing="6">
+            <!-- Magasin (Tor 20.12.2026): tilbake til lista, Esc gjør det samme -->
+            <Button
+                x:Name="TilbakeKnapp"
+                Click="Lukk_Click"
+                Visibility="Collapsed"
+                Background="Transparent"
+                BorderThickness="0"
+                Padding="6,4,10,4"
+                Foreground="#FFB5D4F4"
+                ToolTipService.ToolTip="Tilbake til lista (Esc)">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <FontIcon Glyph="&#xE72B;" FontSize="14" />
+                    <TextBlock x:Name="TilbakeTekst" Text="Innboks" TextWrapping="Wrap" />
+                </StackPanel>
+            </Button>
+
+            <StackPanel x:Name="Handlinger" Grid.Column="1" Orientation="Horizontal" Spacing="6">
                 <Button x:Name="ArkiverKnapp" Click="Arkiver_Click" ToolTipService.ToolTip="Arkiver (E)">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon Glyph="&#xE7B8;" FontSize="14" />
@@ -142,7 +159,7 @@
             </StackPanel>
 
             <!-- Kladd: lokal kladd, kladd på serveren eller e-post i Utboks -->
-            <StackPanel x:Name="KladdHandlinger" Orientation="Horizontal" Spacing="6" Visibility="Collapsed">
+            <StackPanel x:Name="KladdHandlinger" Grid.Column="1" Orientation="Horizontal" Spacing="6" Visibility="Collapsed">
                 <Button
                     x:Name="FortsettKnapp"
                     Click="Fortsett_Click"
@@ -171,7 +188,7 @@
 
             <Button
                 x:Name="LukkKnapp"
-                Grid.Column="1"
+                Grid.Column="2"
                 Click="Lukk_Click"
                 Width="34"
                 Height="34"

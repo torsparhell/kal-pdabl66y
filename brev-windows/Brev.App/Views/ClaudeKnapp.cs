@@ -23,6 +23,28 @@ namespace Brev.Win.Views
         private readonly Border _sirkel = new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(17), Background = new SolidColorBrush(ColorHelper.FromArgb(0x33, 0xFF, 0xFF, 0xFF)) };
         private int _venter = -1;
         private bool _jobber;
+        private bool _kompakt;
+
+        /// <summary>
+        /// Magasin (Tor 20.12.2026): knappen står i den blå toppen, én linje høy. Undertittelen vises bare
+        /// mens den lytter eller tolker.
+        /// </summary>
+        public bool Kompakt
+        {
+            get => _kompakt;
+            set
+            {
+                _kompakt = value;
+                _sirkel.Width = _sirkel.Height = value ? 22 : 34;
+                _sirkel.CornerRadius = new CornerRadius(value ? 11 : 17);
+                _knapp.Padding = value ? new Thickness(6, 5, 12, 5) : new Thickness(10, 9, 12, 10);
+                _knapp.CornerRadius = new CornerRadius(value ? 6 : 10);
+                VisUnderSynlig();
+            }
+        }
+
+        private void VisUnderSynlig() =>
+            _under.Visibility = _kompakt && !_jobber ? Visibility.Collapsed : Visibility.Visible;
 
         /// <summary>Hvor i Brev Tor er (postkasse, om en e-post er åpen) – settes av hovedsiden.</summary>
         public Func<string>? Skjerm { get; set; }
@@ -90,6 +112,7 @@ namespace Brev.Win.Views
             _jobber = tekst != null;
             VisIkon(tekst != null && (tekst.StartsWith("Tolker", StringComparison.Ordinal) || tekst.StartsWith("Laster", StringComparison.Ordinal)));
             _under.Text = tekst ?? (_venter > 0 ? _venter + " venter på bygging" : "Feil, ønsker og design");
+            VisUnderSynlig();
             // Sluttbeskjeder («Hørte ingenting») står litt, så tilbake til tallet
             if (tekst != null && !tekst.StartsWith("Lytter", StringComparison.Ordinal) && !tekst.StartsWith("Tolker", StringComparison.Ordinal)
                 && !tekst.StartsWith("Laster", StringComparison.Ordinal))

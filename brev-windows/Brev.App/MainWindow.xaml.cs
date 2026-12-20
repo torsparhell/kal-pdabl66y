@@ -27,6 +27,10 @@ namespace Brev.Win
             SetTitleBar(Tittellinje);
             SettOppVinduet();
 
+            // Magasin (Tor 20.12.2026): tittellinja får den mørkeblå fargen fra toppen, så de henger sammen
+            BrukDesignfarge();
+            Innstillinger.Endret += (_, _) => DispatcherQueue.TryEnqueue(BrukDesignfarge);
+
             // Før siden lages, så feil fra oppstarten havner i banneret
             Feilbanner.Koble(Banner);
 
@@ -98,6 +102,15 @@ namespace Brev.Win
                     "Microsoft Edge WebView2 Runtime mangler på denne PC-en, så innholdet i e-postene kan ikke vises. Last ned «Evergreen Bootstrapper» fra Microsoft, installer den og start Brev på nytt.",
                     null, feil, new Uri(Hjelp), "Last ned WebView2");
             }
+        }
+
+        private void BrukDesignfarge()
+        {
+            bool magasin = Innstillinger.Felles.Design == BrevDesign.Magasin;
+            Tittellinje.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(
+                magasin ? ColorHelper.FromArgb(255, 0x04, 0x2C, 0x53) : Colors.Transparent);
+            TittelTekst.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(
+                magasin ? ColorHelper.FromArgb(255, 0xB5, 0xD4, 0xF4) : Colors.White);
         }
 
         private void SettOppVinduet()

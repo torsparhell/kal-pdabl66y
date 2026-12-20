@@ -26,6 +26,7 @@
 
         <Grid x:Name="Tittellinje" Background="Transparent">
             <TextBlock
+                x:Name="TittelTekst"
                 Text="Brev"
                 Margin="16,8,0,0"
                 HorizontalAlignment="Left"

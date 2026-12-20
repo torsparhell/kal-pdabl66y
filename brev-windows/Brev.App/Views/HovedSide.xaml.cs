@@ -141,6 +141,7 @@ namespace Brev.Win.Views
                 }
                 _lastet = true;
                 Meny.IsPaneOpen = !Innstillinger.Felles.SmalVenstrekolonne;
+                KobleMagasin();
                 OppdaterVerktoy();
                 GjenopprettPostkasse();
                 VisRiktigVisning();
@@ -525,8 +526,12 @@ namespace Brev.Win.Views
 
         private void Meny_PaneClosed(NavigationView sender, object args) => LagreSmal(true);
 
-        private static void LagreSmal(bool smal)
+        private void LagreSmal(bool smal)
         {
+            if (_magasin)
+            {
+                return; // Magasin skjuler menyen – det er ikke Tor som har gjort den smal
+            }
             if (Innstillinger.Felles.SmalVenstrekolonne != smal)
             {
                 Innstillinger.Felles.SmalVenstrekolonne = smal;
@@ -1119,11 +1124,14 @@ namespace Brev.Win.Views
         private void AapneLeser(EpostRad rad)
         {
             _leserApen = true;
-            ListeKolonne.Width = new GridLength(400);
-            LeserKolonne.Width = new GridLength(1, GridUnitType.Star);
-            Leseren.Visibility = Visibility.Visible;
-            ListeFlate.BorderThickness = new Thickness(0, 0, 1, 0);
-            Liste.ItemTemplate = (DataTemplate)Resources["RadMal"];
+            if (_magasin)
+            {
+                AapneMagasinLeser(); // Magasin: e-posten fyller vinduet (HovedSide.Magasin.cs)
+            }
+            else
+            {
+                VisKlassiskLeser();
+            }
             Liste.SelectedItem = rad;
             if (!ReferenceEquals(rad, _apen))
             {
@@ -1140,6 +1148,12 @@ namespace Brev.Win.Views
         {
             _leserApen = false;
             _lesKlokke.Stop();
+            if (_magasin)
+            {
+                LukkMagasinLeser(); // Magasin: lista over hele bredden, samme sted som før
+                Liste.Focus(FocusState.Programmatic);
+                return;
+            }
             Leseren.Visibility = Visibility.Collapsed;
             LeserKolonne.Width = new GridLength(0);
             ListeKolonne.Width = new GridLength(1, GridUnitType.Star);
@@ -1153,6 +1167,10 @@ namespace Brev.Win.Views
             _apen = null;
             _lesKlokke.Stop();
             Leseren.VisIngen();
+            if (_magasin && _leserApen)
+            {
+                LukkLeser(); // Magasin: en tom leser skal ikke fylle vinduet – tilbake til lista
+            }
         }
 
         private async Task VisEpostAsync(EpostRad rad)
@@ -1964,7 +1982,10 @@ namespace Brev.Win.Views
             switch (char.ToLowerInvariant(e.Character))
             {
                 case '/':
-                    Meny.IsPaneOpen = !Meny.IsPaneOpen;
+                    if (!_magasin)
+                    {
+                        Meny.IsPaneOpen = !Meny.IsPaneOpen;
+                    }
                     break;
                 case 'c':
                     NyEpost();
