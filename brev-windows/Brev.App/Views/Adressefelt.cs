@@ -212,12 +212,12 @@ namespace Brev.Win.Views
                 return;
             }
             _forslag = Adressebok.Foresla(tekst, 8, _adresser.Select(a => a.Address));
-            sender.ItemsSource = _forslag.Select(a => new Forslag(a)).ToList();
+            sender.ItemsSource = _forslag.Select((a, i) => LagForslag(a, forst: i == 0)).ToList();
         }
 
         private void Felt_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
         {
-            if (args.ChosenSuggestion is Forslag valgt)
+            if (args.ChosenSuggestion is FrameworkElement { Tag: Forslag valgt })
             {
                 Velg(valgt.Adresse);
             }
@@ -267,6 +267,43 @@ namespace Brev.Win.Views
             _felt.ItemsSource = null;
             _forslag = Array.Empty<EmailAddress>();
             _felt.Focus(FocusState.Programmatic);
+        }
+
+        /// <summary>
+        /// Raden for et forslag. Det øverste er markert med Brevs blå, hvit tekst og «Tab ⇥», for det er det Tab og
+        /// Enter tar (som Brev Mac, 16.12.2026). Hele navnet og adressen brytes over linjer, aldri ellipse.
+        /// </summary>
+        private static FrameworkElement LagForslag(EmailAddress adresse, bool forst)
+        {
+            var forslag = new Forslag(adresse);
+            var rad = new Grid
+            {
+                Tag = forslag,
+                Padding = new Thickness(8, 5, 8, 5),
+                CornerRadius = new CornerRadius(4),
+                ColumnSpacing = 10,
+            };
+            rad.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            rad.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var tekst = new TextBlock { Text = forslag.ToString(), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+            rad.Children.Add(tekst);
+            if (forst)
+            {
+                rad.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0x21, 0x72, 0xF2));
+                tekst.Foreground = new SolidColorBrush(Microsoft.UI.Colors.White);
+                var tab = new TextBlock
+                {
+                    Text = "Tab ⇥",
+                    FontSize = 12,
+                    Opacity = 0.85,
+                    Foreground = new SolidColorBrush(Microsoft.UI.Colors.White),
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
+                Grid.SetColumn(tab, 1);
+                rad.Children.Add(tab);
+            }
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(rad, forslag.ToString());
+            return rad;
         }
 
         /// <summary>Et forslag i lista under feltet: «Navn &lt;adresse&gt;».</summary>
