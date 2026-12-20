@@ -56,6 +56,12 @@ struct InnstillingerView: View {
                     } label: { Label("Skjulte kontoer", systemImage: "eye.slash") }
                 }
                 NavigationLink { RegelView() } label: { Label("Regler for kategorier", systemImage: "wand.and.rays") }
+                // Forslag 20.12.2026 (gren forslag/budsjett-planlagte)
+                NavigationLink { PlanlagteView() } label: {
+                    LabeledContent {
+                        Text("\(PlanlagteLager.shared.alle.count)").monospacedDigit()
+                    } label: { Label("Planlagte transaksjoner", systemImage: "calendar.badge.clock") }
+                }
                 Button { visOm = true } label: { Label("Slik virker budsjettet", systemImage: "questionmark.circle") }
             }
 

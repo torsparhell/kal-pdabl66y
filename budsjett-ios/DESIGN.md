@@ -22,3 +22,10 @@
 - Seksjons-footer under raden «Nettoformue» i Kontoer: grå tekst «Uten 1 skjult konto» / «Uten N skjulte kontoer». Vises bare når det finnes skjulte (lukkede) kontoer.
 - Trykk åpner den eksisterende `SkjulteKontoerView` (samme side som Innstillinger → Skjulte kontoer), ikke en ny side.
 - Mac viser ingen nettoformue-sum (bare grafen i Plan), så der er det ingen linje å sette fotnoten under; knappen «Skjulte kontoer  N» i Kontoer-fanen finnes fra før.
+
+## FORSLAG: Planlagte og gjentakende transaksjoner (grenen forslag/budsjett-planlagte, 20.12.2026 – ikke vedtatt)
+Kode uten skisse etter Tors ønske 20.12.2026; Tor velger om det slås sammen.
+- Innstillinger → «Planlagte transaksjoner  N» under Regler for kategorier. Lista sortert etter neste dato, med beløp, kategori og «5. jan · Hver måned».
+- «Ny planlagt» nederst i søylen. Arket: samme felt som en vanlig transaksjon pluss «Neste gang» og «Gjentas» (én gang, hver uke, annenhver uke, hver måned, hvert kvartal, hvert år). Ny: Avbryt/Legg til. Eksisterende autolagres. Slett gir angreboble.
+- Når datoen kommer og appen åpnes, føres en vanlig transaksjon og neste dato flyttes frem.
+- Begrensning: ligger bare på telefonen, ikke Mac. Sier Tor ja: flytt til budsjett-funksjonen og lag Mac-delen.
