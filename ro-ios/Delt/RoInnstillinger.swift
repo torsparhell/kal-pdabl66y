@@ -8,7 +8,10 @@ import Security
 struct Blokkering: Codable, Equatable, Identifiable, Hashable {
     var id: String { side }
     var side: String
-    var modus: String = "alltid"          // alltid | tider | pusterom
+    var modus: String = "alltid"          // alltid | tider («pusterom» i eldre data blir alltid + pusterom)
+    /// Kan åpnes likevel: vent 10 s, så åpent i 10 min. Erstatter både modusen «Pusterom» og det globale
+    /// «Kan åpne likevel: Etter 10 s» (forslag 20.12.2026: én funksjon, ett sted). nil = ikke satt ennå (eldre data).
+    var pusterom: Bool?
     var dager: [Int] = [1, 2, 3, 4, 5]    // 1 = mandag … 7 = søndag
     var fra: Int = 480                    // minutter etter midnatt
     var til: Int = 960
@@ -22,14 +25,19 @@ struct Blokkering: Codable, Equatable, Identifiable, Hashable {
         dager = try c.decodeIfPresent([Int].self, forKey: .dager) ?? [1, 2, 3, 4, 5]
         fra = try c.decodeIfPresent(Int.self, forKey: .fra) ?? 480
         til = try c.decodeIfPresent(Int.self, forKey: .til) ?? 960
+        pusterom = try c.decodeIfPresent(Bool.self, forKey: .pusterom)
+        if modus == "pusterom" { modus = "alltid"; pusterom = true }
     }
 
     static func klokke(_ m: Int) -> String { String(format: "%02d:%02d", m / 60, m % 60) }
 
     /// Samme tekst som RO.beskriv i felles.js.
     var beskrivelse: String {
+        grunn + (pusterom == true ? " · pusterom" : "")
+    }
+
+    private var grunn: String {
         switch modus {
-        case "pusterom": return "Pusterom 10 s, så 10 min"
         case "tider":
             let d = dager.sorted()
             let navn = ["man", "tir", "ons", "tor", "fre", "lør", "søn"]
@@ -73,7 +81,7 @@ struct RoInnstillinger: Codable, Equatable {
     var reklame = true
     var kortvideo = true
     var rulling = false
-    var aapneLikevel = "10s"    // aldri | 10s
+    var aapneLikevel = "10s"    // aldri | 10s – bare for å flytte eldre data til pusterom per nettsted
     var indre = "pc"            // safari | zoom | pc – visning på den indre skjermen (Tor 17.12.2026)
     var indreZoom = 75          // prosent når Ro zoomer ut
     var indreOverskrifter = true // mindre overskrifter på den indre skjermen
@@ -98,6 +106,10 @@ struct RoInnstillinger: Codable, Equatable {
         indreOverskrifter = try c.decodeIfPresent(Bool.self, forKey: .indreOverskrifter) ?? s.indreOverskrifter
         blokkert = try c.decodeIfPresent([Blokkering].self, forKey: .blokkert) ?? []
         sider = try c.decodeIfPresent([String: Justering].self, forKey: .sider) ?? [:]
+        // Eldre data: det globale valget blir pusterom per nettsted, så ingenting endrer seg for Tor.
+        for i in blokkert.indices where blokkert[i].pusterom == nil {
+            blokkert[i].pusterom = aapneLikevel != "aldri"
+        }
     }
 
     /// «https://www.TikTok.com/foo» → «tiktok.com» (som RO.renSide).

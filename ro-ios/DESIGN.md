@@ -17,8 +17,9 @@
   2. **Verktøy** – brytere: Les roligere (Mørk modus «Følger systemet», kapselspørsmål, nyhetsbrev og mas,
      innloggingsbokser, plagsom reklame og animasjoner) og Fokus (Shorts og Reels, endeløs rulling – av som standard).
   3. **Fokus** – blokkerte nettsteder med regel i grå linje; «+ Nytt nettsted» nederst i søylen (prominent);
-     «Kan åpne likevel: Aldri / Etter 10 s». Ny og eksisterende bruker samme side (`BlokkeringSkjerm`):
-     Alltid / Tider (dager + fra–til) / Pusterom (vent 10 s, så åpent i 10 min). Slett inne på siden og som sveip;
+     Ny og eksisterende bruker samme side (`BlokkeringSkjerm`): Alltid / Tider (dager + fra–til), og bryteren
+     **Pusterom** (vent 10 s, så åpent i 10 min). FORSLAG 20.12.2026 (grenen forslag/ro-ett-pusterom): det globale
+     «Kan åpne likevel» og modusen Pusterom er slått sammen til denne ene bryteren per nettsted. Slett inne på siden og som sveip;
      angres i boblen.
   4. **Menyen i Safari** (puslebiten i adressefeltet) – bare det som gjelder nettstedet du står på: Mørk modus her
      (Følg/Mørk/Lys), Fjern noe på siden, Blokker nettstedet, Pause verktøyene her, Åpne appen.

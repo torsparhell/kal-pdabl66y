@@ -19,7 +19,7 @@ globalThis.RO = globalThis.RO || (() => {
     indre: 'pc',          // 'safari' | 'zoom' | 'pc' – visning på den indre skjermen (Tor 17.12.2026)
     indreZoom: 75,        // prosent når Ro zoomer ut
     indreOverskrifter: true, // mindre overskrifter på den indre skjermen
-    blokkert: [],         // [{ side, modus: 'alltid'|'tider'|'pusterom', dager: [1..7], fra, til (minutter) }]
+    blokkert: [],         // [{ side, modus: 'alltid'|'tider', pusterom: bool, dager: [1..7], fra, til (minutter) }]
     sider: {},            // { 'vg.no': { mork: 'mork'|'lys', fjernet: [velgere], pauset: true, indre: 'safari'|'zoom'|'pc' } }
   };
   const fyll = (d) => ({ ...STANDARD, ...(d || {}) });
@@ -56,9 +56,10 @@ globalThis.RO = globalThis.RO || (() => {
   };
   const klokke = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
   const DAGER = ['man', 'tir', 'ons', 'tor', 'fre', 'lør', 'søn'];
-  const beskriv = (b) => {
-    if (b.modus === 'alltid') return 'Alltid';
-    if (b.modus === 'pusterom') return 'Pusterom 10 s, så 10 min';
+  // Samme tekst som Blokkering.beskrivelse i Swift: grunnen, og « · pusterom» når nettstedet kan åpnes likevel.
+  const beskriv = (b) => grunn(b) + (b.pusterom === true || b.modus === 'pusterom' ? ' · pusterom' : '');
+  const grunn = (b) => {
+    if (b.modus !== 'tider') return 'Alltid';
     const d = (b.dager || []).slice().sort();
     const dager = d.join() === '1,2,3,4,5' ? 'Hverdager' : d.join() === '6,7' ? 'Helg' : d.length === 7 ? 'Hver dag'
       : d.map((x) => DAGER[x - 1]).join(', ');
