@@ -27,7 +27,25 @@ struct SamtaleVedlegg: View {
     @State private var kanAngres: Set<String> = []
     @State private var visning: URL?
     @State private var alleURL: [URL] = []
-    @State private var feil: String?
+    /// Feilen vises i feilbanneret over vedleggene, ikke som popup (designgjennomgang 20.12.2026)
+    @State private var feil: VedleggFeil?
+
+    struct VedleggFeil {
+        let tekst: String
+        let kode: String
+        let provIgjen: () async -> Void
+    }
+
+    private static func kode(_ error: Error) -> String {
+        if let f = error as? MoterVedlegg.Feil {
+            switch f {
+            case .ikkeInnlogget: return "INNLOGGING"
+            case .server(let k, _): return "HTTP \(k)"
+            }
+        }
+        if let u = error as? URLError { return "URL \(u.code.rawValue)" }
+        return "\(type(of: error)) \((error as NSError).code)"
+    }
 
     struct Fil: Identifiable {
         let id: String
@@ -46,6 +64,12 @@ struct SamtaleVedlegg: View {
     var body: some View {
         if antall > 0 {
             VStack(alignment: .leading, spacing: 8) {
+                if let f = feil {
+                    Feilbanner(tjeneste: "Møter", kode: f.kode, melding: f.tekst,
+                               handling: { feil = nil; Task { await f.provIgjen() } },
+                               lukk: { withAnimation { feil = nil } })
+                        .padding(.horizontal, -12)
+                }
                 Button {
                     withAnimation(.snappy) { åpen.toggle() }
                 } label: {
@@ -72,11 +96,7 @@ struct SamtaleVedlegg: View {
             #else
             .quickLookPreview($visning, in: alleURL)
             #endif
-            .alert("Kunne ikke legge vedlegget i møtet", isPresented: Binding(get: { feil != nil }, set: { if !$0 { feil = nil } })) {
-                Button("Lukk meldingen", role: .cancel) { feil = nil }
-            } message: {
-                Text(feil ?? "")
-            }
+            .animation(.snappy, value: feil?.tekst)
         }
     }
 
@@ -243,7 +263,9 @@ struct SamtaleVedlegg: View {
 
     private func leggIMøtet(_ fil: Fil, _ møte: MoterVedlegg.Møte) async {
         guard let data = fil.part.decodedData() else {
-            feil = "Fant ikke innholdet i vedlegget «\(fil.navn)»."
+            let tekst = "Fant ikke innholdet i vedlegget «\(fil.navn)»."
+            Feillogg.logg("Legg vedlegg i møtet", tekst, detaljer: ["fil": fil.navn, "kode": "VEDLEGG-TOMT"])
+            feil = VedleggFeil(tekst: tekst, kode: "VEDLEGG-TOMT", provIgjen: { await hent() })
             return
         }
         withAnimation(.snappy) { _ = legger.insert(fil.id) }
@@ -260,8 +282,10 @@ struct SamtaleVedlegg: View {
                 withAnimation(.snappy) { _ = kanAngres.remove(fil.id) }
             }
         } catch {
-            Feillogg.logg("Legg vedlegg i møtet", error.localizedDescription, detaljer: ["fil": fil.navn, "mote": møte.id])
-            feil = error.localizedDescription
+            Feillogg.logg("Legg vedlegg i møtet", error.localizedDescription,
+                          detaljer: ["fil": fil.navn, "mote": møte.id, "kode": Self.kode(error)])
+            feil = VedleggFeil(tekst: "Fikk ikke lagt vedlegget i møtet: " + error.localizedDescription,
+                               kode: Self.kode(error), provIgjen: { await leggIMøtet(fil, møte) })
         }
     }
 
@@ -272,9 +296,10 @@ struct SamtaleVedlegg: View {
         }
         do { try await MoterVedlegg.fjern(dokument: dok) }
         catch {
-            Feillogg.logg("Angre vedlegg i møtet", error.localizedDescription, detaljer: ["dokument": dok])
+            Feillogg.logg("Angre vedlegg i møtet", error.localizedDescription, detaljer: ["dokument": dok, "kode": Self.kode(error)])
             withAnimation(.snappy) { lagtInn[fil.id] = dok }
-            feil = error.localizedDescription
+            feil = VedleggFeil(tekst: "Fikk ikke tatt vedlegget ut av møtet igjen: " + error.localizedDescription,
+                               kode: Self.kode(error), provIgjen: { await angre(fil, dok) })
         }
     }
 

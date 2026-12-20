@@ -61,11 +61,8 @@ struct MacKalenderVindu: View {
                 Text("«\(f.event.title)» flyttes til \(f.start.formatted(.dateTime.weekday(.wide).day().month().hour().minute().locale(Locale(identifier: "nb_NO")))).")
             }
             .skjulAngreBoble(calendar)
-            .alert("Kalender", isPresented: Binding(get: { calendar.error != nil }, set: { if !$0 { calendar.error = nil } })) {
-                Button("Lukk", role: .cancel) {}
-            } message: {
-                Text(calendar.error ?? "")
-            }
+            // Feilbanner øverst i stedet for popupen «Kalender», som i Almanakk (designgjennomgang 20.12.2026)
+            .kalenderFeilbanner(calendar)
             .task(id: CalendarMath.monthKey(ui.dato)) {
                 await calendar.loadCalendarsIfNeeded()
                 await calendar.ensureLoaded(around: ui.dato)
