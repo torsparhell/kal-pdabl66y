@@ -7,6 +7,7 @@ struct MoterView: View {
     @Environment(Store.self) private var store
     @State private var valgt: String?
     @State private var nyttMote = false
+    @State private var visInnstillinger = false
     @State private var filter = "alle"
     @State private var visning = Visning.kommende
 
@@ -304,18 +305,23 @@ struct MoterView: View {
                                 }
                             }
                         }
-                        Divider()
-                        Button("Logg ut", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
-                            API.shared.signOut(); NotificationCenter.default.post(name: .loggetUt, object: nil)
-                        }
                     }
                 }
+                #if os(iOS)
+                // Innstillinger bak tannhjulet (designgjennomgang 20.12.2026): Logg ut og OpenAI-nøkkelen, som ⌘, på Mac
+                ToolbarItem(placement: .oppe) {
+                    Button("Innstillinger", systemImage: "gearshape") { visInnstillinger = true }
+                }
+                #endif
                 ToolbarItem(placement: .nede) {
                     Button("Nytt møte", systemImage: "plus") { nyttMote = true }
                         .buttonStyle(.borderedProminent)
                 }
             }
             .sheet(isPresented: $nyttMote) { NyttMoteArk(laget: { valgt = $0 }) }
+            #if os(iOS)
+            .sheet(isPresented: $visInnstillinger) { NavigationStack { Innstillinger() } }
+            #endif
             .onReceive(NotificationCenter.default.publisher(for: .nyttMote)) { _ in nyttMote = true }
     }
 

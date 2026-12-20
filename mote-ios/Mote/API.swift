@@ -45,6 +45,9 @@ enum Feiltekst {
         return tekst
     }
 
+    /// Samme norske tekst uten å logge (feilbanneret logger selv, med tjeneste og feilkode).
+    static func tekst(_ e: Error) -> String { lagTekst(e) }
+
     private static func lagTekst(_ e: Error) -> String {
         if let u = e as? URLError {
             switch u.code {

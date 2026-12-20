@@ -32,7 +32,9 @@ struct OpptakView: View {
     @State private var visNyTaler = false
     @State private var bekreftStopp = false
     @State private var visNokkel = false
-    @State private var nokkel = ""
+    #if os(macOS)
+    @Environment(\.openSettings) private var openSettings
+    #endif
     @State private var visSaker = false
     @FocusState private var skriver: Bool
     /// Opptaket velges bare første gang skjermen vises – etter fanebytte står valget Tor har gjort
@@ -223,7 +225,8 @@ struct OpptakView: View {
                     Toggle(isOn: Binding(get: { opptak?.vakt ?? false }, set: { o.settVakt($0) })) {
                         Label("Claude følger med", systemImage: "eye")
                     }
-                    Button("OpenAI-nøkkel …", systemImage: "key") { nokkel = Nokkel.hent("openai"); visNokkel = true }
+                    // Nøkkelen skrives i Innstillinger – samme side som tannhjulet / ⌘, (designgjennomgang 20.12.2026)
+                    Button("OpenAI-nøkkel", systemImage: "key") { visInnstillinger() }
                     Divider()
                     Button(o.lagerReferat ? "Lager referat …" : "Lag referat", systemImage: "text.badge.star") {
                         Task { await o.lagReferat(saker: saker, mote: mote) }
@@ -264,15 +267,20 @@ struct OpptakView: View {
         } message: {
             Text("Trykk på navnet når personen begynner å snakke.")
         }
-        .alert("OpenAI-nøkkel", isPresented: $visNokkel) {
-            SecureField("sk-…", text: $nokkel)
-            Button("Lagre") { Nokkel.lagre("openai", nokkel.trimmingCharacters(in: .whitespacesAndNewlines)) }
-            Button("Avbryt", role: .cancel) {}
-        } message: {
-            Text("Nøkkelen lagres bare i nøkkelringen på denne enheten.")
-        }
+        #if os(iOS)
+        .sheet(isPresented: $visNokkel) { NavigationStack { Innstillinger() } }
+        #endif
     }
 
+
+    /// Innstillinger: arket på iPhone, innstillingsvinduet på Mac
+    private func visInnstillinger() {
+        #if os(macOS)
+        openSettings()
+        #else
+        visNokkel = true
+        #endif
+    }
 
     /// Ruller transkripsjonen til linja som ble sagt ved `tid` (siste tekstlinje som starter før tidspunktet)
     private func gaaTilTid(_ proxy: ScrollViewProxy) {

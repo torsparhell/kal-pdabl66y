@@ -7,8 +7,12 @@ Mac-utgaven av Møter (sakspapirer). Den bruker **all koden** fra iPhone-appen (
 - Samme data som telefonen (Supabase-prosjektet `gjoreliste`, tabellene `mote_*`): standpunkt, notater, nye
   dokumenter og møter synkes med en gang. Appen er live (9.12.2026): Supabase Realtime skyver beskjed når noe i
   `mote_moter`, `mote_saker` eller `mote_dokumenter` endres, og appen henter bare det møtet på nytt (`Live.swift`). Ingen KI.
-- Sidepanel med Møter, Ta stilling, Spør og Søk. Møter har møtelista og møtet ved siden av hverandre.
-- Hurtigtaster: ⌘N nytt møte, ⌘R oppdater, ⌘1–3 Møter / Ta stilling / Spør, ⇧⌘F søk, ⌘, innstillinger.
+- Ingen sidemeny: møtelista til venstre og møtet til høyre, og Ta stilling, Spør, Politikk og Søk som en
+  segmentert knapperad i verktøylinja (som Dag/Uke/Måned i Kalender). Møtet vises som Magasin eller Klassisk liste.
+- Hurtigtaster: ⌘N nytt møte, ⌘R oppdater, ⌘1–4 Møter / Ta stilling / Spør / Politikk, ⇧⌘F søk, ⌘F finn,
+  ⌘P skriv ut sakslista med notater, ⌘, innstillinger.
+- Innstillinger (⌘,) er den samme siden som tannhjulet på iPhone (`mote-ios/Mote/Innstillinger.swift`):
+  konto og Logg ut, OpenAI-nøkkelen og standard visning av sakslista.
 - Dra PDF/Word-filer inn i et møte, eller slipp dem på Dock-ikonet – Claude leser dem inn.
 - Dokumenter åpnes i Kvikkvisning.
 

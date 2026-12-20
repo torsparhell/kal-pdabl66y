@@ -36,8 +36,6 @@ struct MagasinSide: View {
     /// Saken som er foldet ut på siden (Tor 10.12.2026, skisse A: ikke eget vindu)
     @State private var apenSak: String?
     @State private var sporSak: String?
-    @State private var lasterOpp = false
-    @State private var opplastingFeilet = false
     /// Verktøylinja (skisse 4, 12.12.2026): «Legg til dokument» åpner filvelgeren, og prikke-menyen har «Endre møtet»
     @State private var velgFil = false
     @State private var visEndre = false
@@ -127,30 +125,18 @@ struct MagasinSide: View {
                 MoteFlereValg(store: store, moteId: mote.id, notat: mote.mine_notater) { visEndre = true }
             }
         }
-        // Samme filtyper og samme opplasting som «Legg til dokument» i den klassiske lista
-        .fileImporter(isPresented: $velgFil, allowedContentTypes: [.pdf, .plainText, UTType("org.openxmlformats.wordprocessingml.document") ?? .data, .data],
-                      allowsMultipleSelection: true) { res in
-            guard case .success(let filer) = res else { return }
-            lastOpp(filer)
-        }
+        // Samme «Legg til dokument» som i den klassiske lista (Dokumentopplasting.swift)
+        .leggTilDokument($velgFil, moteId: mote.id)
         // «Endre møtet» (skisse 7): samme ark som «Nytt møte», fylt ut
         .sheet(isPresented: $visEndre) { NyttMoteArk(endre: mote.id).environment(store) }
-        .alert("Fikk ikke lastet opp dokumentet", isPresented: $opplastingFeilet) {
-            Button("Lukk", role: .cancel) {}
-        } message: { Text("Sjekk nettet og legg det til på nytt.") }
     }
 
-    /// Laster opp filene til møtet – fra filvelgeren og fra filer som dras inn
+    /// Laster opp filene til møtet – fra filer som dras inn (samme opplasting som «Legg til dokument»)
     private func lastOpp(_ filer: [URL]) {
-        let id = mote.id
-        Task {
-            lasterOpp = true
-            defer { lasterOpp = false }
-            for f in filer { do { try await store.lastOpp(fil: f, moteId: id) } catch { opplastingFeilet = true } }
-            await store.lastMote(id)
-            await store.ventPaaTolking(id)
-        }
+        Dokumentopplasting.shared.lastOpp(filer, store: store, moteId: mote.id)
     }
+
+    private var lasterOpp: Bool { Dokumentopplasting.shared.lasterOpp(mote.id) }
 
     // MARK: Toppen
 
@@ -642,7 +628,6 @@ struct AapenSak: View {
     let hjelp: () -> Void
     let spor: () -> Void
     @State private var notater = ""
-    @State private var opplastingFeilet = false
     @State private var velgFil = false
     @State private var visTekst = false
 
@@ -790,19 +775,8 @@ struct AapenSak: View {
                 store.oppdaterSak(s, ["mine_notater": ny])
             }
         }
-        // Ekte feilmelding – før forsvant opplastingen uten et ord (gjennomgang 12.12.2026)
-        .alert("Fikk ikke lastet opp dokumentet", isPresented: $opplastingFeilet) {
-            Button("Lukk", role: .cancel) {}
-        } message: { Text("Sjekk nettet og legg det til på nytt.") }
-        .fileImporter(isPresented: $velgFil, allowedContentTypes: [.pdf, .plainText, .data], allowsMultipleSelection: true) { res in
-            guard case .success(let filer) = res else { return }
-            let s = sak
-            Task {
-                for f in filer { do { try await store.lastOpp(fil: f, moteId: s.mote_id, sakId: s.id, rolle: "eget") } catch { opplastingFeilet = true } }
-                await store.lastMote(s.mote_id)
-                await store.ventPaaTolking(s.mote_id)
-            }
-        }
+        // Samme «Legg til dokument» som i saken (Dokumentopplasting.swift)
+        .leggTilDokument($velgFil, moteId: sak.mote_id, sakId: sak.id)
     }
 }
 

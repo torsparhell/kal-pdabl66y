@@ -348,7 +348,7 @@ enum Tale {
     // OpenAI: gpt-4o-transcribe (Whisper-familien). Nøkkelen legges inn i appen.
     @MainActor private static func openai(_ fil: URL, kontekst: String = "") async throws -> String {
         let nokkel = Nokkel.hent("openai")
-        guard !nokkel.isEmpty else { throw TaleFeil(melding: "Legg inn OpenAI-nøkkelen under «Taletjeneste» først") }
+        guard !nokkel.isEmpty else { throw TaleFeil(melding: "Legg inn OpenAI-nøkkelen i Innstillinger først") }
         let grense = "mote-" + UUID().uuidString
         var body = Data()
         func felt(_ navn: String, _ verdi: String) {

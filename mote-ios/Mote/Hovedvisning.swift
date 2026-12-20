@@ -14,6 +14,7 @@ struct Hovedvisning: View {
         // Mac (Tor 3.12.2026): to kolonner, møtelista og møtet. Ta stilling, Spør og Søk er knapper øverst (som Dag/Uke/Måned i Kalender).
         MoterView(fane: $fane)
             .overlay(alignment: .bottom) { AngreBoble() }
+            .feilbanner()   // feil øverst med Prøv igjen, ikke popup (Tor 13.12.2026)
             .onReceive(NotificationCenter.default.publisher(for: .visFane)) { n in
                 if let f = n.object as? String { fane = f }
             }
@@ -27,6 +28,7 @@ struct Hovedvisning: View {
         }
         .tabViewStyle(.sidebarAdaptable)
         .overlay(alignment: .bottom) { AngreBoble() }
+        .feilbanner()   // feil øverst med Prøv igjen, ikke popup (Tor 13.12.2026)
         .onReceive(NotificationCenter.default.publisher(for: .visFane)) { n in
             if let f = n.object as? String { fane = f }
         }

@@ -339,7 +339,6 @@ struct DokumentApner<Innhold: View>: View {
     let innhold: (Bool) -> Innhold
     @State private var forhand: URL?
     @State private var henter = false
-    @State private var feil = false
 
     init(dok: Dokument, @ViewBuilder innhold: @escaping (Bool) -> Innhold) {
         self.dok = dok; self.innhold = innhold
@@ -349,26 +348,31 @@ struct DokumentApner<Innhold: View>: View {
     }
 
     var body: some View {
-        Button {
-            guard !henter else { return }
-            Task {
-                henter = true
-                defer { henter = false }
-                do {
-                    if let u = try await store.apne(dok) {
-                        if u.isFileURL { forhand = u } else { openURL(u) }
-                    } else { feil = true }
-                } catch {
-                    // Fikk ikke hentet filen: åpne e-posten/Drive i stedet, ellers si fra.
-                    if let k = dok.kilde.flatMap(URL.init(string:)), k.scheme?.hasPrefix("http") == true { openURL(k) } else { feil = true }
+        Button { apne() } label: { innhold(henter) }
+        .quickLookPreview($forhand)
+        .accessibilityHint("Åpner originaldokumentet")
+    }
+
+    /// Feil vises i banneret øverst med «Prøv igjen» og lagres i app_feil (designgjennomgang 20.12.2026 – før en popup)
+    private func apne() {
+        guard !henter else { return }
+        Task {
+            henter = true
+            defer { henter = false }
+            do {
+                if let u = try await store.apne(dok) {
+                    if u.isFileURL { forhand = u } else { openURL(u) }
+                } else {
+                    Feilbanner.shared.vis(tjeneste: "Kunne ikke åpne «\(dok.filnavn)»", feil: nil,
+                                          melding: "originalen ble ikke funnet i dokumentlageret.", sted: "DokumentApner") { apne() }
+                }
+            } catch {
+                // Fikk ikke hentet filen: åpne e-posten/Drive i stedet, ellers si fra.
+                if let k = dok.kilde.flatMap(URL.init(string:)), k.scheme?.hasPrefix("http") == true { openURL(k) } else {
+                    Feilbanner.shared.vis(tjeneste: "Kunne ikke åpne «\(dok.filnavn)» fra dokumentlageret", feil: error, sted: "DokumentApner") { apne() }
                 }
             }
-        } label: { innhold(henter) }
-        .quickLookPreview($forhand)
-        .alert("Kunne ikke åpne dokumentet", isPresented: $feil) {
-            Button("Lukk", role: .cancel) {}
-        } message: { Text("Originalen ble ikke funnet. Prøv igjen senere.") }
-        .accessibilityHint("Åpner originaldokumentet")
+        }
     }
 }
 

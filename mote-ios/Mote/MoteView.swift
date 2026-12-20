@@ -15,8 +15,6 @@ struct MoteView: View {
     @State private var utfoldet: Set<String> = []
     @State private var kiStart: String?
     @State private var velgFil = false
-    @State private var lasterOpp = false
-    @State private var opplastingFeilet = false
     @State private var skann = false
     @State private var visEndre = false
     #if os(iOS)
@@ -165,7 +163,7 @@ struct MoteView: View {
                 Button("Skann papir med kameraet", systemImage: "doc.viewfinder") { skann = true }
             }
             #endif
-            if lasterOpp { HStack { ProgressView(); Text("Laster opp …").foregroundStyle(.secondary) } }
+            if Dokumentopplasting.shared.lasterOpp(moteId) { HStack { ProgressView(); Text("Laster opp").foregroundStyle(.secondary) } }
         }
     }
 
@@ -234,6 +232,7 @@ struct MoteView: View {
         }
         .sheet(item: Binding(get: { macSak.map { SakLenke(id: $0) } }, set: { macSak = $0?.id })) { l in
             NavigationStack { SakView(sakId: l.id) }
+                .feilbanner()
                 .frame(minWidth: 560, minHeight: 620)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { macSak = nil } } }
         }
@@ -261,21 +260,8 @@ struct MoteView: View {
                 (mote?.erKommende == false && mote?.erUtsatt == false) ? "Oppsummer møtet og vedtakene" : "Lag en huskeliste til møtet",
             ], startSporsmal: kiStart).environment(store)
         }
-        .fileImporter(isPresented: $velgFil, allowedContentTypes: [.pdf, .plainText, UTType("org.openxmlformats.wordprocessingml.document") ?? .data, .data],
-                      allowsMultipleSelection: true) { res in
-            guard case .success(let filer) = res else { return }
-            Task {
-                lasterOpp = true
-                defer { lasterOpp = false }
-                for f in filer { do { try await store.lastOpp(fil: f, moteId: moteId) } catch { opplastingFeilet = true } }
-                await store.lastMote(moteId)
-                await store.ventPaaTolking(moteId)
-            }
-        }
-        // Ekte feilmelding – før forsvant opplastingen uten et ord (gjennomgang 12.12.2026)
-        .alert("Fikk ikke lastet opp dokumentet", isPresented: $opplastingFeilet) {
-            Button("Lukk", role: .cancel) {}
-        } message: { Text("Sjekk nettet og legg det til på nytt.") }
+        // Én felles «Legg til dokument» (Dokumentopplasting.swift): feil vises i banneret øverst, ikke som popup
+        .leggTilDokument($velgFil, moteId: moteId)
         .sensoryFeedback(.selection, trigger: saker.map(\.mitt_standpunkt))
         #if os(iOS)
         // Skann sakspapirer på papir: PDF + tekst lest av på telefonen, så leser Claude dem inn som andre dokumenter.
@@ -284,13 +270,8 @@ struct MoteView: View {
                 skann = false
                 guard let skanning else { return }
                 Task {
-                    lasterOpp = true
-                    defer { lasterOpp = false }
-                    if let r = await skanning.lagPDFogTekst() {
-                        do { try await store.lastOpp(fil: r.fil, moteId: moteId, rolle: "saksliste", tekst: r.tekst) } catch { opplastingFeilet = true }
-                    }
-                    await store.lastMote(moteId)
-                    await store.ventPaaTolking(moteId)
+                    guard let r = await skanning.lagPDFogTekst() else { return }
+                    Dokumentopplasting.shared.lastOpp([r.fil], store: store, moteId: moteId, rolle: "saksliste", tekst: r.tekst)
                 }
             }
             .ignoresSafeArea()
@@ -300,13 +281,7 @@ struct MoteView: View {
         .dropDestination(for: URL.self) { urler, _ in
             let filer = urler.filter(\.isFileURL)
             guard !filer.isEmpty else { return false }
-            Task {
-                lasterOpp = true
-                defer { lasterOpp = false }
-                for f in filer { do { try await store.lastOpp(fil: f, moteId: moteId) } catch { opplastingFeilet = true } }
-                await store.lastMote(moteId)
-                await store.ventPaaTolking(moteId)
-            }
+            Dokumentopplasting.shared.lastOpp(filer, store: store, moteId: moteId)
             return true
         }
     }

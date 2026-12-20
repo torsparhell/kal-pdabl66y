@@ -312,6 +312,7 @@ struct DesignRamme<Innhold: View>: View {
         }
         .sheet(item: Binding(get: { macSak.map { SakLenke(id: $0) } }, set: { macSak = $0?.id })) { l in
             NavigationStack { SakView(sakId: l.id) }
+                .feilbanner()
                 .frame(minWidth: 560, minHeight: 620)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { macSak = nil } } }
         }

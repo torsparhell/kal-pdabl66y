@@ -50,7 +50,8 @@ struct MoteMacApp: App {
         .commands { MoteKommandoer(store: store, innlogget: innlogget) }
 
         Settings {
-            MacInnstillinger(innlogget: $innlogget)
+            // Samme side som tannhjulet på iPhone (mote-ios/Mote/Innstillinger.swift)
+            Innstillinger()
                 .environment(store)
         }
     }
@@ -119,41 +120,5 @@ struct MoteKommandoer: Commands {
             Button("Understrek") { NSApp.sendAction(#selector(NotatNSTextView.notatUnderstrek(_:)), to: nil, from: nil) }
                 .keyboardShortcut("u")
         }
-    }
-}
-
-/// Innstillinger (⌘,): hvem som er logget inn, og logg ut. Alt annet stilles inne i appen.
-struct MacInnstillinger: View {
-    @Binding var innlogget: Bool
-
-    var body: some View {
-        Form {
-            Section("Konto") {
-                LabeledContent("Logget inn som", value: API.shared.email ?? "–")
-                Button("Logg ut", role: .destructive) {
-                    API.shared.signOut()
-                    NotificationCenter.default.post(name: .loggetUt, object: nil)
-                    innlogget = false
-                }
-                .disabled(!innlogget)
-            }
-            Section {
-                Picker("Vis sakene", selection: Binding(get: { MacVisning.shared.standard }, set: { MacVisning.shared.standard = $0 })) {
-                    ForEach(SakVisning.allCases) { Text($0.navn).tag($0) }
-                }
-                .pickerStyle(.radioGroup)
-            } header: {
-                Text("Saksliste")
-            } footer: {
-                Text("Standard for alle møter. Du kan velge noe annet for ett møte med «Visning» i verktøylinja i møtet.")
-            }
-            Section {
-                Text("Møter på Macen og iPhonen bruker de samme dataene. Standpunkt, notater og nye dokumenter synkes med en gang.")
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .formStyle(.grouped)
-        .frame(width: 460)
-        .padding(.vertical)
     }
 }

@@ -15,7 +15,6 @@ struct SakView: View {
     @State private var tilTid: OpptakLenke?
     @FocusState private var skriver: Bool
     @State private var gang: [Gangsteg] = []
-    @State private var opplastingFeilet = false
 
     private var sak: Sak? { store.sak(sakId) }
     private var vedlegg: [Dokument] { (store.dokumenter[sak?.mote_id ?? ""] ?? []).filter { $0.sak_id == sakId } }
@@ -228,30 +227,15 @@ struct SakView: View {
                 skann = false
                 guard let skanning, let s = sak else { return }
                 Task {
-                    if let r = await skanning.lagPDFogTekst() {
-                        do { try await store.lastOpp(fil: r.fil, moteId: s.mote_id, sakId: s.id, rolle: "eget", tekst: r.tekst) } catch { opplastingFeilet = true }
-                    }
-                    await store.lastMote(s.mote_id)
-                    await store.ventPaaTolking(s.mote_id)
+                    guard let r = await skanning.lagPDFogTekst() else { return }
+                    Dokumentopplasting.shared.lastOpp([r.fil], store: store, moteId: s.mote_id, sakId: s.id, rolle: "eget", tekst: r.tekst)
                 }
             }
             .ignoresSafeArea()
         }
         #endif
-        // Ekte feilmelding (unntaket for popups, Tor 9.12.2026) – før forsvant opplastingen uten et ord (feiljakt gj-b30-02)
-        .alert("Fikk ikke lastet opp dokumentet", isPresented: $opplastingFeilet) {
-            Button("Lukk", role: .cancel) {}
-        } message: { Text("Sjekk nettet og legg det til på nytt.") }
-        .fileImporter(isPresented: $velgFil, allowedContentTypes: [.pdf, .plainText, .data], allowsMultipleSelection: true) { res in
-            guard case .success(let filer) = res, let s = sak else { return }
-            Task {
-                for f in filer {
-                    do { try await store.lastOpp(fil: f, moteId: s.mote_id, sakId: s.id, rolle: "eget") } catch { opplastingFeilet = true }
-                }
-                await store.lastMote(s.mote_id)
-                await store.ventPaaTolking(s.mote_id)
-            }
-        }
+        // Én felles «Legg til dokument» (Dokumentopplasting.swift): feil vises i banneret øverst, ikke som popup
+        .leggTilDokument($velgFil, moteId: sak?.mote_id, sakId: sakId)
     }
 
 
