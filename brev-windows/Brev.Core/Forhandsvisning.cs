@@ -76,7 +76,7 @@ public static class Forhandsvisning
         ["nbsp"] = " ", ["amp"] = "&", ["lt"] = "<", ["gt"] = ">", ["quot"] = "\"", ["apos"] = "'",
         ["aring"] = "å", ["Aring"] = "Å", ["oslash"] = "ø", ["Oslash"] = "Ø", ["aelig"] = "æ", ["AElig"] = "Æ",
         ["eacute"] = "é", ["egrave"] = "è", ["auml"] = "ä", ["ouml"] = "ö", ["uuml"] = "ü", ["Auml"] = "Ä", ["Ouml"] = "Ö", ["Uuml"] = "Ü",
-        ["hellip"] = "…", ["ndash"] = "–", ["mdash"] = "—", ["rsquo"] = "’", ["lsquo"] = "‘", ["rdquo"] = "”", ["ldquo"] = "“",
+        ["hellip"] = "…", ["ndash"] = "–", ["mdash"] = "—", ["rsquo"] = "’", ["lsquo"] = "‘", ["rdquo"] = "”", ["ldquo"] = "“", // kutt-ok: dekoder &hellip; i e-postteksten, kutter ikke noe
         ["laquo"] = "«", ["raquo"] = "»", ["bull"] = "•", ["middot"] = "·", ["copy"] = "©", ["reg"] = "®", ["trade"] = "™", ["euro"] = "€",
         ["zwnj"] = "", ["zwj"] = "", ["shy"] = "", ["lrm"] = "", ["rlm"] = "", ["ensp"] = " ", ["emsp"] = " ", ["thinsp"] = " ",
     };

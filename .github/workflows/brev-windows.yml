@@ -79,8 +79,23 @@ jobs:
           echo "runs_on=$valg" >> "$GITHUB_OUTPUT"
           echo "Byggemaskin: $hvor – $grunn" | tee -a "$GITHUB_STEP_SUMMARY"
 
+  # Designsjekken (20.12.2026: aldri ellipser, som i Brev iPhone og Mac). Egen Linux-jobb, så den ikke trenger
+  # Python på Windows-PC-en. Stopper bygget hvis tekst som kuttes med «…» øker (design/sjekk-grunnlinje.json).
+  designsjekk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            .github/scripts
+            design
+            brev-windows
+      - name: Designsjekk (aldri ellipser – brev-windows/DESIGN.md)
+        run: python3 .github/scripts/design-sjekk.py brev-windows
+
   bygg:
-    needs: velg-maskin
+    needs: [velg-maskin, designsjekk]
     runs-on: ${{ fromJSON(needs.velg-maskin.outputs.runs_on) }}
     timeout-minutes: 30
     permissions:

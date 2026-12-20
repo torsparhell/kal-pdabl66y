@@ -96,6 +96,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Designsjekk (aldri ellipser – brev-ios/DESIGN.md og design/IOS-DESIGNREGLER.md punkt 6)
+        run: python3 .github/scripts/design-sjekk.py brev-mac
+
       - name: Sett stier
         run: |
           echo "ARCHIVE=$RUNNER_TEMP/BrevMac.xcarchive" >> "$GITHUB_ENV"

@@ -19,11 +19,17 @@
     "asyncAfter": 0,
     "egen linje øverst/nederst": 0,
     "font(.system(size:))": 6,
-    "kutter tekst": 37,
+    "kutter tekst": 31,
     "onTapGesture": 2,
     "skjult navigasjonslinje": 0,
     "skjult tilbake-knapp": 0,
     "tabBarMinimizeBehavior(.never)": 0
+  },
+  "brev-mac": {
+    "kutter tekst": 0
+  },
+  "brev-windows": {
+    "kutter tekst (Windows)": 0
   },
   "budsjett-ios": {
     ".monospaced()": 0,

@@ -143,6 +143,7 @@
                             FontWeight="{x:Bind EmneVekt, Mode=OneWay}"
                             TextWrapping="Wrap" />
 
+                        <!-- kutt-ok: forhåndsvisning av e-posten, som i Mail -->
                         <TextBlock
                             Grid.Row="2"
                             Text="{x:Bind Forhandsvisning, Mode=OneWay}"
@@ -226,6 +227,7 @@
                         FontWeight="{x:Bind EmneVekt, Mode=OneWay}"
                         TextWrapping="Wrap"
                         VerticalAlignment="Center" />
+                    <!-- kutt-ok: forhåndsvisning av e-posten, som i Mail -->
                     <TextBlock
                         Grid.Column="4"
                         Text="{x:Bind Forhandsvisning, Mode=OneWay}"

@@ -442,7 +442,7 @@ namespace Brev.Win.Views
                 Opacity = 0.6,
                 MaxLines = 1,
                 TextWrapping = TextWrapping.NoWrap,
-                TextTrimming = TextTrimming.CharacterEllipsis,
+                TextTrimming = TextTrimming.CharacterEllipsis, // kutt-ok: forhåndsvisning av e-posten, som i Mail
                 VerticalAlignment = VerticalAlignment.Center,
             };
             Grid.SetColumn(forste, 2);

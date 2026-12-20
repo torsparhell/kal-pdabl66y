@@ -47,8 +47,8 @@ struct LenkeStatus: View {
         if let lenke {
             Text(lenke)
                 .font(.callout)
-                .lineLimit(1)
-                .truncationMode(.middle)
+                .lineLimit(1) // kutt-ok: lenkeadressen ved musepekeren, som i Safari
+                .truncationMode(.middle) // kutt-ok: lenkeadressen ved musepekeren, som i Safari
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
                 .background(.regularMaterial, in: Capsule())
@@ -244,7 +244,7 @@ struct ReaderView: View {
                         Spacer()
                         Text(DateText.list(item.date)).font(.callout).foregroundStyle(.secondary)
                     }
-                    Text(item.preview ?? "").font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                    Text(item.preview ?? "").font(.callout).foregroundStyle(.secondary).lineLimit(1) // kutt-ok: forhåndsvisning av e-posten i samtalen, som i Mail
                 }
             }
             .padding(.horizontal, 20)
@@ -456,7 +456,6 @@ struct ReaderView: View {
                                     .fontWeight(item.andreMottakere.isEmpty ? .regular : .medium)
                                 Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
                             }
-                            .lineLimit(1)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -1257,7 +1256,7 @@ struct MacSamtaleView: View {
                 HStack(spacing: 10) {
                     Image(systemName: e.delivered == true ? "paperplane.fill" : "clock").foregroundStyle(.green)
                     Text("Du").fontWeight(.semibold)
-                    Text(e.textBody.replacingOccurrences(of: "\n", with: " ")).foregroundStyle(.secondary).lineLimit(1)
+                    Text(e.textBody.replacingOccurrences(of: "\n", with: " ")).foregroundStyle(.secondary).lineLimit(1) // kutt-ok: forhåndsvisning av svaret ditt, hele teksten står i e-posten
                     Spacer()
                     Text(e.delivered == true ? "Sendt" : (e.scheduled == true ? "Planlagt" : "Sendes …"))
                         .foregroundStyle(.secondary)

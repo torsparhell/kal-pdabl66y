@@ -639,7 +639,6 @@ struct MacMessageRow: View {
                 HStack(spacing: 6) {
                     Text(name)
                         .fontWeight(item.isSeen ? .regular : .semibold)
-                        .lineLimit(1)
                     Spacer(minLength: 4)
                     if let task { PoengMerke(task: task) }
                     if item.erViktig { ViktigMerke() }
@@ -855,7 +854,7 @@ struct MacNesteGjoremalRad: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(oppgave.t).fontWeight(.medium).strikethrough(hukket)
                     Label(NesteGjoremalStore.undertekst(oppgave), systemImage: NesteGjoremalStore.symbol(oppgave))
-                        .font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
@@ -912,7 +911,7 @@ struct MacGjortLinje: View {
             Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).font(.title3)
             VStack(alignment: .leading, spacing: 1) {
                 Text(tittel).fontWeight(.medium).strikethrough().foregroundStyle(.secondary)
-                Text(tasks.doneTekst).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                Text(tasks.doneTekst).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Spacer()
             Button("Angre") { Task { await tasks.undoDone() } }

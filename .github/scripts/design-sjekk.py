@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Designsjekk for Tors iOS-apper (Tor 30.11.2026).
+"""Designsjekk for Tors iOS-apper (Tor 30.11.2026), og fra 20.12.2026 også Brev Mac og Brev Windows.
 
 Kjøres i hver iOS-workflow før bygget. Stopper bygget hvis koden bryter
 designreglene i design/IOS-DESIGNREGLER.md.
@@ -16,6 +16,13 @@ Bruk:
   python3 .github/scripts/design-sjekk.py --alle            # sjekk alle
   python3 .github/scripts/design-sjekk.py --senk jobb-ios   # senk grunnlinja etter opprydding
 
+Mac og Windows (Tor 20.12.2026: «sett opp designsjekken for brev på Mac og Windows så jeg slipper elipsene»):
+  * brev-mac (Swift): bare regelen «kutter tekst» – de andre reglene gjelder søylen og skjermene på iPhone Duo.
+  * brev-windows (C#/XAML): «kutter tekst (Windows)» – TextTrimming="CharacterEllipsis"/"WordEllipsis"
+    (også TextTrimming.CharacterEllipsis i C#) og «…»/«...»/&#x2026;/&hellip;/\u2026 i strenger og XAML-tekst.
+    Kommentarer telles ikke. Forhåndsvisning av lengre innhold er lov: skriv «// kutt-ok: <hvorfor>» på linja i C#,
+    og i XAML «<!-- kutt-ok: <hvorfor> -->» på linja rett over elementet (eller på samme linje).
+
 Grunnlinja skal ALDRI økes for å få et bygg gjennom. Bare Tor kan godkjenne det.
 
 FØR PUSH (12.12.2026): kjørt lokalt for en app kjøres også sperren i for_push.py (bestilling, skisse før kode,
@@ -26,7 +33,8 @@ import json, pathlib, re, sys
 
 ROT = pathlib.Path(__file__).resolve().parents[2]
 GRUNNLINJE = ROT / "design" / "sjekk-grunnlinje.json"
-APPER = ["gjoreliste-ios", "motelogg-ios", "almanakk-ios", "brev-ios", "budsjett-ios", "jobb-ios", "hjem-ios", "loft-ios", "ro-ios"]
+APPER = ["gjoreliste-ios", "motelogg-ios", "almanakk-ios", "brev-ios", "budsjett-ios", "jobb-ios", "hjem-ios", "loft-ios", "ro-ios",
+         "brev-mac", "brev-windows"]
 
 # (navn, regex, forklaring)
 FORBUDT = [
@@ -71,31 +79,92 @@ PAAKREVD = {
 }
 
 
+# ---- Mac og Windows (20.12.2026) ----
+ELLIPSE_HVORFOR = ("Tekst som kuttes med «…». Få plass til hele teksten, ellers skriv den kortere, ellers la Tor trykke for å "
+                   "se alt (Tor 9.12/11.12.2026: «aldri vis elipser»). Forhåndsvisning av lengre innhold (e-posttekst) er lov: "
+                   "merk den med kutt-ok, se toppen av dette skriptet.")
+# Mac: samme regel som på iPhone, ikke Duo-reglene
+MAC_SPERRE = [r for r in SPERRE if r[0] == "kutter tekst"]
+
+# Windows: TextTrimming med ellipse, og ellipsetegnet i strenger/XAML-tekst
+WIN_TRIM = re.compile(r"TextTrimming\s*(?:=\s*\"\s*|=\s*TextTrimming\.|\.)(?:Character|Word)Ellipsis")
+WIN_TEGN = r"(?:…|\.\.\.|&#x2026;|&#8230;|&hellip;|\\u2026)"
+WIN_STRENG_CS = re.compile(r'"(?:[^"\\\n]|\\.)*' + WIN_TEGN + r'(?:[^"\\\n]|\\.)*"')
+WIN_STRENG_XAML = re.compile(r'="[^"\n]*' + WIN_TEGN + r'[^"\n]*"|>[^<\n]*' + WIN_TEGN + r'[^<\n]*<')
+_CS_KOMMENTAR = re.compile(r'(@?"(?:[^"\\\n]|\\.)*")|//[^\n]*|/\*.*?\*/', re.S)
+_XAML_KOMMENTAR = re.compile(r"<!--.*?-->", re.S)
+
+
+def _blank(m, behold=None):
+    """Erstatter en kommentar med mellomrom (linjeskift beholdes, så linjenumrene stemmer)."""
+    if behold and m.group(1):
+        return m.group(1)
+    return re.sub(r"[^\n]", " ", m.group(0))
+
+
+def _windows_kutt(rå, er_xaml):
+    """Treff på ellipser i én C#- eller XAML-fil, uten kommentarer og uten det som er merket kutt-ok."""
+    if er_xaml:
+        kode = _XAML_KOMMENTAR.sub(_blank, rå)
+        monstre = (WIN_TRIM, WIN_STRENG_XAML)
+    else:
+        kode = _CS_KOMMENTAR.sub(lambda m: _blank(m, behold=True), rå)
+        monstre = (WIN_TRIM, WIN_STRENG_CS)
+    treff = []
+    for rx in monstre:
+        for m in rx.finditer(kode):
+            linje_start = rå.rfind("\n", 0, m.start()) + 1
+            linje_slutt = rå.find("\n", m.end())
+            vindu = rå[linje_start:linje_slutt if linje_slutt >= 0 else len(rå)]
+            if er_xaml:  # merket på linja rett over elementet
+                tagg = rå.rfind("<", 0, m.start())
+                forrige = rå.rfind("\n", 0, rå.rfind("\n", 0, tagg) if tagg > 0 else 0) + 1
+                vindu = rå[min(forrige, linje_start):linje_slutt if linje_slutt >= 0 else len(rå)]
+            if "kutt-ok" not in vindu:
+                treff.append(m)
+    return treff
+
+
+WIN_SPERRE = [("kutter tekst (Windows)", _windows_kutt, ELLIPSE_HVORFOR)]
+
+
+def plattform(app):
+    return "windows" if app.endswith("-windows") else "mac" if app.endswith("-mac") else "ios"
+
+
 def filer(app):
     d = ROT / app
+    endelser = (".cs", ".xaml") if plattform(app) == "windows" else (".swift", ".plist", ".pbxproj")
     for p in d.rglob("*"):
-        if p.suffix in (".swift", ".plist", ".pbxproj") and "Tests" not in p.parts and ".build" not in p.parts:
+        deler = set(p.parts)
+        if p.suffix in endelser and not any("Tests" in x for x in p.parts) and not deler & {".build", "bin", "obj"}:
             yield p
 
 
 def tell(app):
     tekst = {p: p.read_text(encoding="utf-8", errors="ignore") for p in filer(app)}
     def antall(rx):
-        r = re.compile(rx)
-        return sum(len(r.findall(t)) for t in tekst.values()), [
-            f"{p.relative_to(ROT)}:{t.count(chr(10), 0, m.start()) + 1}" for p, t in tekst.items() for m in r.finditer(t)]
+        if callable(rx):
+            alle = [(p, t, m) for p, t in tekst.items() for m in rx(t, p.suffix == ".xaml")]
+        else:
+            r = re.compile(rx)
+            alle = [(p, t, m) for p, t in tekst.items() for m in r.finditer(t)]
+        return len(alle), [f"{p.relative_to(ROT)}:{t.count(chr(10), 0, m.start()) + 1}" for p, t, m in alle]
     return antall
 
 
 def sjekk(app, grunn, senk=False):
     antall = tell(app)
     feil, merknader = [], []
-    for navn, rx, hvorfor in FORBUDT:
+    pf = plattform(app)
+    forbudt = FORBUDT if pf == "ios" else []
+    sperre = {"ios": SPERRE, "mac": MAC_SPERRE, "windows": WIN_SPERRE}[pf]
+    for navn, rx, hvorfor in forbudt:
         n, steder = antall(rx)
         if n:
             feil.append(f"{navn}: forbudt ({hvorfor}) – {', '.join(steder[:5])}")
     g = grunn.setdefault(app, {})
-    for navn, rx, hvorfor in SPERRE:
+    for navn, rx, hvorfor in sperre:
         n, steder = antall(rx)
         tak = g.get(navn, 0)
         if senk:
@@ -129,7 +198,8 @@ def main(argv):
             print(f"::error title=Designsjekk {app}::{f}")
         if feil:
             status = 1
-            print(f"\n{app}: designsjekken stoppet bygget. Se design/IOS-DESIGNREGLER.md og {app}/DESIGN.md.")
+            print(f"\n{app}: designsjekken stoppet bygget. Se design/IOS-DESIGNREGLER.md og {app}/DESIGN.md"
+                  + (" (Mac: brev-ios/DESIGN.md)." if app.endswith("-mac") else "."))
         else:
             print(f"{app}: designsjekk OK")
     if senk:

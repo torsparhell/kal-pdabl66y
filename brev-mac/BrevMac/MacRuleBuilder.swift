@@ -72,7 +72,7 @@ struct MacRuleBuilderView: View {
                         ForEach(list.prefix(30)) { hit in
                             HStack {
                                 Text(hit.senderName).fontWeight(.semibold)
-                                Text(hit.subject).lineLimit(1).foregroundStyle(.secondary)
+                                Text(hit.subject).fixedSize(horizontal: false, vertical: true).foregroundStyle(.secondary)
                                 Spacer()
                                 Text(DateText.list(hit.date)).foregroundStyle(.secondary)
                             }

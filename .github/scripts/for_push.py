@@ -6,7 +6,7 @@ skisse før kode, aldri stå og vente på bygg, si hvor det bygges, et spørsmå
 aldri ASCII-skisser. Derfor ligger de nå i skriptene chatten uansett kjører før hver push:
 
     python3 .github/scripts/feil-sjekk.py --nye <app> --bestilt "<Tors ord>" [--skisse "<Tors valg>"]
-    python3 .github/scripts/design-sjekk.py <app>-ios   (samme flagg)
+    python3 .github/scripts/design-sjekk.py <app>-ios   (samme flagg; også brev-mac og brev-windows fra 20.12.2026)
 
 Sperren STOPPER (exit 1) når:
   * appkode er endret og --bestilt mangler, eller det Tor skrev er et spørsmål
@@ -25,7 +25,7 @@ import fnmatch, json, os, pathlib, re, subprocess, sys, urllib.request
 
 ROT = pathlib.Path(__file__).resolve().parents[2]
 REPO = "torsparhell/kal-pdabl66y"
-KODE = (".swift", ".kt", ".kts", ".js", ".ts", ".html", ".css", ".plist", ".pbxproj", ".xml")
+KODE = (".swift", ".kt", ".kts", ".js", ".ts", ".html", ".css", ".plist", ".pbxproj", ".xml", ".cs", ".xaml")
 IKKE_APP = (".github/", "design/", "feiljakt/")
 
 NY_VISNING = [
@@ -41,7 +41,9 @@ HOFLIG_BESTILLING = re.compile(r"\s*(kan jeg få|kan vi få|får jeg|kan du|kan 
 PAR = ("{}", "()", "[]")
 BALANSE_FILER = (".swift", ".kt", ".kts", ".ts", ".js")
 ELLIPSE = re.compile(r"^\+(?!.*kutt-ok).*(\.lineLimit\(\s*1\s*\)|truncationMode|text-overflow:\s*ellipsis"
-                     r"|lineBreakMode\s*=\s*\.byTruncating|numberOfLines\s*=\s*1\b|maximumNumberOfLines\s*=\s*1\b)")
+                     r"|lineBreakMode\s*=\s*\.byTruncating|numberOfLines\s*=\s*1\b|maximumNumberOfLines\s*=\s*1\b"
+                     # Brev Windows (20.12.2026): TextTrimming med ellipse i XAML og C#
+                     r"|TextTrimming\s*(?:=\s*\"\s*|=\s*TextTrimming\.|\.)(?:Character|Word)Ellipsis)")
 
 
 def lokalt():

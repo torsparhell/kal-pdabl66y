@@ -542,7 +542,6 @@ struct MacComposeView: View {
                 .help("Lukk svaret")
             Text(context.subject.isEmpty ? "Svar" : context.subject)
                 .font(.headline)
-                .lineLimit(1)
             Spacer()
             Button { popUt() } label: { Label("Åpne i eget vindu", systemImage: "arrow.up.forward.square") }
                 .labelStyle(.iconOnly)

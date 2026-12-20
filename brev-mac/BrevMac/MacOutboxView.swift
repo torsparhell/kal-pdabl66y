@@ -83,7 +83,6 @@ struct MacOutboxView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(recipients(entry))
                     .font(.headline)
-                    .lineLimit(1)
                 Spacer(minLength: 6)
                 Text(entry.created, format: .dateTime.hour().minute())
                     .font(.footnote)
@@ -91,7 +90,6 @@ struct MacOutboxView: View {
             }
             Text(entry.subject.isEmpty ? "(uten emne)" : entry.subject)
                 .font(.subheadline)
-                .lineLimit(1)
             status(entry)
                 .font(.footnote)
             // Påminn meg hvis ingen svarer, som på iPhone (Tor 11.12.2026, skisse A)

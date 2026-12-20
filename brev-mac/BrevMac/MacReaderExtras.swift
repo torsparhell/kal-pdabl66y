@@ -160,7 +160,7 @@ struct MacCalendarDay: View {
                     Text(e.allDay ? "Hele dagen" : Self.time.string(from: e.start))
                         .monospacedDigit().foregroundStyle(.secondary)
                         .frame(width: 70, alignment: .leading)
-                    Text(e.title).lineLimit(1)
+                    Text(e.title).fixedSize(horizontal: false, vertical: true)
                 }
                 .font(.callout)
             }
@@ -189,7 +189,7 @@ struct MacSuggestionCard: View {
                     Text(suggestion.title).fontWeight(.semibold)
                     Text(suggestion.whenText + (suggestion.location.isEmpty ? "" : " · " + suggestion.location)
                          + (sammeDag.map { " · samme dag: " + $0 } ?? ""))
-                        .font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
                 Button {
@@ -868,6 +868,8 @@ struct MacUkeKalender: View {
     let heleDagen: Bool
     @EnvironmentObject var calendar: CalendarStore
     @State private var utvidet = false
+    /// Dagen du har trykket på: alle hendelsene med hele titlene (titlene i rutene kuttes uten «…», Tor 9.12/11.12.2026)
+    @State private var apenDag: Date?
 
     private static let tid: DateFormatter = {
         let f = DateFormatter(); f.locale = Locale(identifier: "nb_NO"); f.dateFormat = "HH:mm"; return f
@@ -930,6 +932,43 @@ struct MacUkeKalender: View {
     }
 
     private func dag(_ d: Date, finnes alt: CalEvent?) -> some View {
+        Button { apenDag = d } label: { dagRute(d, finnes: alt) }
+            .buttonStyle(.plain)
+            .popover(isPresented: Binding(get: { apenDag == d }, set: { if !$0 { apenDag = nil } }), arrowEdge: .bottom) {
+                dagListe(d, finnes: alt)
+            }
+    }
+
+    /// Hele dagen med hele titlene – åpnes ved trykk på ruta
+    private func dagListe(_ d: Date, finnes alt: CalEvent?) -> some View {
+        let møtedag = cal.isDate(d, inSameDayAs: start)
+        let liste = calendar.events(on: d).filter { calendar.isOwn($0.calendarKey) }.sorted { $0.start < $1.start }
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(d, format: .dateTime.weekday(.wide).day().month(.wide)).font(.headline)
+            if møtedag && alt == nil {
+                Label((heleDagen ? "Hele dagen" : Self.tid.string(from: start)) + " " + tittel, systemImage: "calendar.badge.plus")
+                    .foregroundStyle(Self.oransje)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if liste.isEmpty && !(møtedag && alt == nil) {
+                Text("Ingenting i kalenderen").foregroundStyle(.secondary)
+            }
+            ForEach(liste) { e in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(e.allDay ? "Hele dagen" : Self.tid.string(from: e.start))
+                        .monospacedDigit().foregroundStyle(.secondary)
+                    Text(e.title)
+                        .fontWeight(e.id == alt?.id ? .semibold : .regular)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .font(.callout)
+        .padding(12)
+        .frame(width: 280, alignment: .leading)
+    }
+
+    private func dagRute(_ d: Date, finnes alt: CalEvent?) -> some View {
         let iDag = cal.isDateInToday(d)
         let møtedag = cal.isDate(d, inSameDayAs: start)
         let liste = calendar.events(on: d).filter { calendar.isOwn($0.calendarKey) }.sorted { $0.start < $1.start }
@@ -945,11 +984,13 @@ struct MacUkeKalender: View {
             }
             if møtedag && alt == nil {
                 // Det nye møtet: oransje med stiplet kant, som i Almanakk og på iPhone
+                // Kuttes i kanten uten «…» som i Kalender-appen; trykk på ruta viser hele tittelen
                 Text(heleDagen ? tittel : "\(Self.tid.string(from: start)) \(tittel)")
                     .font(.caption.weight(.semibold))
-                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
                     .padding(.horizontal, 4).padding(.vertical, 1)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .clipped()
                     .background(Self.oransje.opacity(0.25), in: RoundedRectangle(cornerRadius: 3))
                     .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Self.oransje, style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
             }
@@ -963,9 +1004,10 @@ struct MacUkeKalender: View {
                     Text(e.allDay ? e.title : "\(Self.tid.string(from: e.start)) \(e.title)")
                         .font(.caption)
                         .fontWeight(e.id == alt?.id ? .semibold : .regular)
-                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
-                .frame(height: 14)
+                .frame(maxWidth: .infinity, minHeight: 14, maxHeight: 14, alignment: .leading)
+                .clipped()
             }
             if liste.count > vis {
                 Text("+\(liste.count - vis) til").font(.caption2).foregroundStyle(.secondary)
@@ -976,6 +1018,7 @@ struct MacUkeKalender: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(møtedag ? Self.oransje.opacity(0.06) : Color.clear)
         .overlay(Rectangle().stroke(Color.secondary.opacity(0.15), lineWidth: 0.5))
+        .contentShape(Rectangle())
         .help(liste.map { ($0.allDay ? "Hele dagen" : Self.tid.string(from: $0.start)) + " " + $0.title }.joined(separator: "\n"))
     }
 }
