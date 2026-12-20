@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Brev.Core;
 using Brev.Win.Services;
@@ -26,7 +27,35 @@ namespace Brev.Win.Views
         private readonly TextBlock _status = new TextBlock { Opacity = 0.7, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
         private readonly HentKontoer _innlogging = new HentKontoer();
         private readonly Button _nyKnapp;
-        private readonly HashSet<string> _apne = new HashSet<string>();
+        private static readonly HashSet<string> _apne = new HashSet<string>();
+
+        /// <summary>Regler laget fra en e-post (Lag regel): e-posten Claude kan spørres om.</summary>
+        private static readonly Dictionary<string, MessageSummary> FraEpost = new Dictionary<string, MessageSummary>();
+
+        /// <summary>
+        /// «Lag regel» fra en e-post (som Brev Mac): ny regel «Fra inneholder &lt;avsender&gt;» → Arkiver, åpen for
+        /// redigering, med «Spør Claude om et mønster» øverst. Den er AV til Tor slår den på, så ingenting skjer
+        /// med e-posten før han har sett på den.
+        /// </summary>
+        public static void NyFraEpost(MessageSummary epost)
+        {
+            if (!Kontohenting.ErInnlogget)
+            {
+                return; // Innstillinger viser innloggingen
+            }
+            Regel ny = Regel.Ny();
+            ny.PaSlatt = false;
+            ny.Navn = "Fra " + epost.FromDisplay;
+            if (ny.Betingelser.FirstOrDefault() is RegelBetingelse b)
+            {
+                b.Felt = RegelFelt.Fra;
+                b.Operator = RegelOperator.Inneholder;
+                b.Verdi = epost.FromAddress;
+            }
+            FraEpost[ny.Id] = epost;
+            _apne.Add(ny.Id);
+            _ = Regelverk.LagreAsync(ny);
+        }
         private string? _redigeres;
 
         /// <summary>Bobla nederst i Innstillinger (settes av vinduet).</summary>
@@ -242,6 +271,11 @@ namespace Brev.Win.Views
         {
             var panel = new StackPanel { Spacing = 10, Padding = new Thickness(4, 4, 4, 8) };
 
+            if (FraEpost.TryGetValue(regel.Id, out MessageSummary? epost))
+            {
+                panel.Children.Add(SporClaude(regel, epost));
+            }
+
             var navn = new TextBox { Header = "Navn", Text = regel.Navn, PlaceholderText = "Valgfritt – ellers står sammendraget" };
             navn.TextChanged += (_, _) => { regel.Navn = navn.Text; lagre(false); };
             panel.Children.Add(navn);
@@ -399,6 +433,141 @@ namespace Brev.Win.Views
             Grid.SetColumn(fjern, 3);
             rad.Children.Add(fjern);
             return rad;
+        }
+
+        /// <summary>«Spør Claude om et mønster» (som Brev iPhone/Mac 13.12.2026): Claude får e-posten bare når Tor ber om det.</summary>
+        private UIElement SporClaude(Regel regel, MessageSummary epost)
+        {
+            var panel = new StackPanel { Spacing = 6 };
+            var knapp = new Button { Content = Ikontekst("\uE945", "Spør Claude om et mønster") };
+            var status = new TextBlock { Opacity = 0.75, TextWrapping = TextWrapping.Wrap, Text = "Regelen er av til du slår den på med bryteren." };
+            knapp.Click += async (_, _) =>
+            {
+                knapp.IsEnabled = false;
+                status.Text = "Claude undersøker e-posten";
+                try
+                {
+                    JsonObject forslag = await Kontohenting.Synk.RegelforslagAsync(await ForslagGrunnlagAsync(epost));
+                    BrukForslag(regel, forslag);
+                    FraEpost.Remove(regel.Id);
+                    await Regelverk.LagreAsync(regel);
+                    _redigeres = null;
+                    Bygg();
+                }
+                catch (Exception feil)
+                {
+                    knapp.IsEnabled = true;
+                    status.Text = "Regelen er av til du slår den på med bryteren.";
+                    Feilbanner.Vis("Spør Claude om regel", feil);
+                }
+            };
+            panel.Children.Add(knapp);
+            panel.Children.Add(status);
+            return panel;
+        }
+
+        /// <summary>Det Claude får: e-posten (tekst inntil 2500 tegn), mappene og reglene du har – som på iPhone.</summary>
+        private static async Task<JsonObject> ForslagGrunnlagAsync(MessageSummary e)
+        {
+            Account? konto = Epost.Finn(e.AccountId);
+            string tekst = "";
+            if (konto != null)
+            {
+                try
+                {
+                    tekst = MessageComposer.QuoteText(await Epost.Tjeneste.FetchBodyAsync(konto, e));
+                }
+                catch (Exception feil)
+                {
+                    Logg.Feil("Hente teksten til regelforslag", feil);
+                }
+            }
+            var til = new JsonArray();
+            foreach (EmailAddress a in e.To.Concat(e.Cc))
+            {
+                til.Add(a.Address);
+            }
+            var mapper = new JsonArray();
+            if (konto != null && Mappebuffer.Finn(konto.Id) is IReadOnlyList<FolderInfo> liste)
+            {
+                foreach (FolderInfo f in liste.Where(f => f.Selectable))
+                {
+                    mapper.Add(f.FullName);
+                }
+            }
+            var regler = new JsonArray();
+            foreach (Regel r in Regelverk.Regler)
+            {
+                var bet = new JsonArray();
+                foreach (RegelBetingelse b in r.Betingelser)
+                {
+                    bet.Add(new JsonObject { ["felt"] = b.Felt, ["op"] = b.Operator, ["verdi"] = b.Verdi });
+                }
+                var hand = new JsonArray();
+                foreach (string h in r.Handlinger)
+                {
+                    hand.Add(h);
+                }
+                regler.Add(new JsonObject
+                {
+                    ["id"] = r.Id, ["navn"] = r.Navn, ["match"] = r.AlleMaStemme ? "all" : "any",
+                    ["betingelser"] = bet, ["handlinger"] = hand, ["mappe"] = r.Mappe, ["eksempler"] = new JsonArray(),
+                });
+            }
+            return new JsonObject
+            {
+                ["fra_navn"] = e.FromName,
+                ["fra_adresse"] = e.FromAddress,
+                ["til"] = til,
+                ["emne"] = e.Subject,
+                ["har_vedlegg"] = e.HasAttachments,
+                ["tekst"] = tekst.Length > 2500 ? tekst[..2500] : tekst,
+                ["lignende"] = new JsonArray(),
+                ["mapper"] = mapper,
+                ["regler"] = regler,
+            };
+        }
+
+        /// <summary>Fyller regelen fra Claudes forslag (som MailRule.apply på iPhone). Konto og id beholdes.</summary>
+        private static void BrukForslag(Regel regel, JsonObject f)
+        {
+            string? S(string n) => f[n] is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
+            if (S("navn") is string navn && navn.Length > 0) regel.Navn = navn;
+            if (S("forklaring") is string forklaring) regel.Raw["note"] = forklaring;
+            regel.AlleMaStemme = S("match") != "any";
+            if (f["betingelser"] is JsonArray bet)
+            {
+                var nye = new JsonArray();
+                foreach (JsonNode? n in bet)
+                {
+                    if (n is not JsonObject o) continue;
+                    string felt = o["felt"]?.GetValue<string>() ?? "";
+                    string op = o["op"]?.GetValue<string>() ?? "";
+                    string verdi = o["verdi"]?.GetValue<string>() ?? "";
+                    if (!RegelFelt.Alle.Contains(felt) || !RegelOperator.Alle.Contains(op) || verdi.Trim().Length == 0) continue;
+                    RegelBetingelse b = RegelBetingelse.Ny();
+                    b.Felt = felt;
+                    b.Operator = op;
+                    b.Verdi = verdi;
+                    nye.Add(b.Raw);
+                }
+                if (nye.Count > 0) regel.Raw["conditions"] = nye;
+            }
+            if (f["handlinger"] is JsonArray hand)
+            {
+                var gyldige = hand.Select(n => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : null)
+                    .Where(h => h != null && RegelHandling.Alle.Contains(h)).Select(h => h!).ToList();
+                if (gyldige.Count > 0)
+                {
+                    var arr = new JsonArray();
+                    foreach (string h in gyldige) arr.Add(h);
+                    regel.Raw["actions"] = arr;
+                    regel.Raw["action"] = gyldige.FirstOrDefault(RegelHandling.TarUt) ?? gyldige[0];
+                }
+            }
+            if (S("mappe") is string mappe && mappe.Length > 0) regel.Mappe = mappe;
+            if (f["har_vedlegg"] is JsonValue hv && hv.TryGetValue<bool>(out bool harVedlegg) && harVedlegg) regel.Raw["hasAttachment"] = true;
+            else regel.Raw.Remove("hasAttachment");
         }
 
         private void NyRegel()

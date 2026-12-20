@@ -481,6 +481,23 @@ public sealed class Kontosynk
         return PostAsync("/rest/v1/rpc/brev_behold_gjoremal", body.ToJsonString(), ct);
     }
 
+    // ---- «Spør Claude om et mønster» (brev-regelforslag, som iPhone/Mac) ----
+
+    /// <summary>Claudes forslag til en regel for e-posten (navn, forklaring, match, betingelser, handlinger, mappe).</summary>
+    public async Task<System.Text.Json.Nodes.JsonObject> RegelforslagAsync(System.Text.Json.Nodes.JsonObject epost, CancellationToken ct = default)
+    {
+        string tekst = await KallAsync(HttpMethod.Post, "/functions/v1/brev-regelforslag", epost.ToJsonString(), ct, lang: true).ConfigureAwait(false);
+        try
+        {
+            return System.Text.Json.Nodes.JsonNode.Parse(tekst) as System.Text.Json.Nodes.JsonObject
+                ?? throw new KontosynkException(KontosynkFeilType.Server, "Claude svarte uten forslag.", 200);
+        }
+        catch (JsonException ex)
+        {
+            throw new KontosynkException(KontosynkFeilType.Server, "Svaret fra Claude kunne ikke leses.", 200, ex);
+        }
+    }
+
     // ---- «Fra Claude» (brev_claude_utkast, som iPhone/Mac 15.12.2026) ----
 
     /// <summary>Utkastene Claude har lagt i Kladd og som ikke er sendt eller forkastet ennå.</summary>

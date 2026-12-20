@@ -1048,6 +1048,12 @@ namespace Brev.Win.Views
             FlereMeny.Items.Add(Menypunkt("Lagre som PDF", "\uEA90", "", () => _ = LagreSomPdfAsync(rad)));
             if (!KladdLager.ErLokal(rad.Epost))
             {
+                // «Lag regel» (som Brev Mac): ny regel for avsenderen i Innstillinger → Regler, med «Spør Claude»
+                FlereMeny.Items.Add(Menypunkt("Lag regel for " + rad.Epost.FromDisplay, "\uE71C", "", () =>
+                {
+                    ReglerSide.NyFraEpost(rad.Epost);
+                    InnstillingerVindu.Vis(InnstillingerDel.Regler);
+                }));
                 FlereMeny.Items.Add(Menypunkt("Vis original", "\uE943", "", () => _ = VisOriginalAsync(rad)));
             }
         }
