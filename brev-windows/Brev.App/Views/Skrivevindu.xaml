@@ -151,6 +151,18 @@
                         </Flyout>
                     </Button.Flyout>
                 </Button>
+                <!-- Emoji (som Brev Mac, 16.12.2026): åpner Windows' egen emoji-velger (Win+.) der markøren står -->
+                <Button
+                    Click="Emoji_Click"
+                    Width="34"
+                    Height="34"
+                    Padding="0"
+                    CornerRadius="17"
+                    IsTabStop="False"
+                    ToolTipService.ToolTip="Emoji (Win+.)"
+                    AutomationProperties.Name="Emoji">
+                    <FontIcon Glyph="&#xE76E;" FontSize="14" />
+                </Button>
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
                 <!-- Stemmeknappen (16.12.2026): «gjør det kortere», «legg til at vi starter kl. 9» -->

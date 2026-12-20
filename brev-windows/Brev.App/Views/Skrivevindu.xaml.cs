@@ -632,6 +632,24 @@ namespace Brev.Win.Views
             TilbakeTilTeksten();
         }
 
+        // Emoji-knappen: Windows har ingen API for emoji-velgeren i skrivebordsapper, så vi trykker Win+. for Tor
+        private void Emoji_Click(object sender, RoutedEventArgs e)
+        {
+            Tekstfelt.Focus(FocusState.Programmatic);
+            // Vent til fokuset har flyttet seg, ellers åpnes velgeren ved knappen
+            DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+            {
+                try
+                {
+                    Emojivelger.Apne();
+                }
+                catch (Exception feil)
+                {
+                    Logg.Feil("Emoji-velgeren", feil);
+                }
+            });
+        }
+
         private void Kursiv_Click(object sender, RoutedEventArgs e)
         {
             Tekstfelt.Document.Selection.CharacterFormat.Italic = FormatEffect.Toggle;
