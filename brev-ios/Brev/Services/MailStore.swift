@@ -31,6 +31,8 @@ final class MailStore: ObservableObject {
     @Published var accountFilter: UUID?
     /// E-post i spesialmappene (Kladd, Sendt, Arkiv, Søppelpost), hentet når mappen åpnes
     @Published private(set) var folderItems: [SpecialFolder: [MailItem]] = [:]
+    /// Innholdet i kontoenes egne mapper, nøkkel «<konto-id>|<mappenavn>» (forslag 20.12.2026)
+    @Published private(set) var egneMappeItems: [String: [MailItem]] = [:]
     @Published private(set) var loadingFolder: SpecialFolder?
     /// Utsatte e-poster: MailItem.id → når den skal tilbake i innboksen (lagres på telefonen)
     @Published private(set) var snoozed: [String: Date] = MailStore.loadSnoozed()
@@ -195,6 +197,7 @@ final class MailStore: ObservableObject {
             guard let f = settings.filter(id) else { return [] }
             return awake.filter { f.includes($0) }
         case .folder(let folder): return folderItems[folder] ?? []
+        case .egenMappe(let konto, let navn): return egneMappeItems["\(konto.uuidString)|\(navn)"] ?? []
         }
     }
 
@@ -235,6 +238,7 @@ final class MailStore: ObservableObject {
     func item(_ id: String) -> MailItem? {
         items.first { $0.id == id }
             ?? folderItems.values.lazy.flatMap { $0 }.first { $0.id == id }
+            ?? egneMappeItems.values.lazy.flatMap { $0 }.first { $0.id == id }
             ?? searchResults.first { $0.id == id }
             ?? festetUtenforInnboks.first { $0.id == id }
     }
@@ -796,6 +800,19 @@ final class MailStore: ObservableObject {
         if !adresse.isEmpty, !adresse.contains(where: \.isWhitespace), !adresse.contains("\"") { return "fra:\(adresse)" }
         let clean = name.trimmingCharacters(in: CharacterSet(charactersIn: "\" "))
         return clean.isEmpty ? "fra:\(adresse)" : "fra:\"\(clean)\""
+    }
+
+    // MARK: Egne mapper (forslag 20.12.2026)
+
+    /// Henter de nyeste e-postene i én av kontoens egne mapper. Uten nett beholdes det som alt var hentet.
+    func loadEgenMappe(_ konto: UUID, _ navn: String) async {
+        guard let svc = service(konto), let hentet = try? await svc.fetchNamed(navn) else { return }
+        if Task.isCancelled { return }
+        let iKø = queuedItemIDs
+        egneMappeItems["\(konto.uuidString)|\(navn)"] = hentet
+            .map { var i = $0; i.preview = PreviewDisk.get(i); return i }
+            .filter { !iKø.contains($0.id) }
+            .sorted { $0.date > $1.date }
     }
 
     // MARK: Spesialmapper

@@ -246,6 +246,8 @@ enum MailboxScope: Hashable, Sendable {
     case account(UUID)
     case filter(UUID)
     case folder(SpecialFolder)
+    /// En av kontoens egne IMAP-mapper (forslag 20.12.2026: egne mapper i Mac-menyen og dra e-post til mappe)
+    case egenMappe(UUID, String)
 }
 
 /// Spesialmappene på serveren (finnes med andre navn hos Gmail, f.eks. «[Gmail]/Sent Mail»)
