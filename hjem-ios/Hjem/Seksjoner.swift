@@ -1,3 +1,4 @@
+// Delt mellom Mac og iPhone fra 20.12.2026 (FORSLAG, gren forslag/hjem-iphone-paritet): lå før i hjem-mac/HjemMac.
 import SwiftUI
 import Charts
 
@@ -15,8 +16,12 @@ struct KalenderView: View {
                 } description: {
                     Text("Gi Hjem tilgang i Systeminnstillinger → Personvern og sikkerhet → Kalendere.")
                 } actions: {
-                    Button("Åpne Systeminnstillinger") {
+                    Button("Åpne Innstillinger") {
+                        #if os(macOS)
                         if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars") { NSWorkspace.shared.open(u) }
+                        #else
+                        if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) }
+                        #endif
                     }
                 }
             } else if data.hendelser.isEmpty {
@@ -206,9 +211,9 @@ struct SparingView: View {
                 case .klar(let s):
                     let mnd = s.historikk.count > 4 ? s.total - s.historikk[s.historikk.count - 5].sum : 0
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(Penger.kr(s.total)).font(.system(size: 40, weight: .bold)).monospacedDigit()
+                        Text(Penger.kr(s.total)).font(.largeTitle.bold()).monospacedDigit()
                         Text("Sparekontoene · \(mnd >= 0 ? "+" : "")\(Penger.kort(mnd)) siste måned")
-                            .foregroundStyle(mnd >= 0 ? Color.green : Color.red)
+                            .foregroundStyle(mnd >= 0 ? Color.green : Color.orange)
                     }
                     GroupBox("Siste år") { SparingGraf(historikk: s.historikk, detaljert: true).frame(height: 240).padding(6) }
                     GroupBox("Kontoer") {
@@ -225,11 +230,11 @@ struct SparingView: View {
                                     .foregroundStyle(.secondary)
                             }
                             ForEach(data.sparemal) { m in
-                                MalRad(mal: m)
-                                    .contentShape(Rectangle())
-                                    .onTapGesture(count: 2) { redigerer = m }
+                                // Ett trykk åpner målet (før dobbeltklikk, usynlig – designgjennomgangen 20.12.2026)
+                                Button { redigerer = m } label: { MalRad(mal: m).contentShape(Rectangle()) }
+                                    .buttonStyle(.plain)
                                     .contextMenu {
-                                        Button("Endre …") { redigerer = m }
+                                        Button("Endre") { redigerer = m }
                                         Button("Slett", role: .destructive) { Task { await data.lagreSparemal(data.sparemal.filter { $0.id != m.id }) } }
                                     }
                             }
@@ -394,7 +399,7 @@ struct HusetView: View {
                             Image(systemName: x.state == "on" ? "lightbulb.fill" : "lightbulb")
                                 .font(.title2)
                                 .foregroundStyle(x.state == "on" ? Color.yellow : Color.secondary)
-                            Text(x.navn).fontWeight(.semibold).lineLimit(1)
+                            Text(x.navn).fontWeight(.semibold)
                             Text(x.utilgjengelig ? "Utilgjengelig" : x.state == "on" ? (x.tall("brightness").map { "\(Int(($0 / 2.55).rounded())) %" } ?? "På") : "Av")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
@@ -489,8 +494,8 @@ struct HusetView: View {
                         Image(systemName: "forward.fill")
                     }.accessibilityLabel("Neste")
                     VStack(alignment: .leading) {
-                        Text(m.tekst("media_title") ?? m.navn).fontWeight(.semibold).lineLimit(1)
-                        Text(m.tekst("media_artist") ?? (m.state == "playing" ? "Spiller" : "Står stille")).foregroundStyle(.secondary).lineLimit(1)
+                        Text(m.tekst("media_title") ?? m.navn).fontWeight(.semibold)
+                        Text(m.tekst("media_artist") ?? (m.state == "playing" ? "Spiller" : "Står stille")).foregroundStyle(.secondary)
                     }
                     Spacer()
                     Image(systemName: "speaker.fill").foregroundStyle(.secondary)

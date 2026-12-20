@@ -471,10 +471,3 @@ struct HusetBoks: View {
     }
 }
 
-enum Penger {
-    static func kr(_ v: Double) -> String { v.formatted(.number.precision(.fractionLength(0)).locale(Dato.norsk)) + " kr" }
-    static func kort(_ v: Double) -> String {
-        abs(v) >= 1_000_000 ? (v / 1_000_000).formatted(.number.precision(.fractionLength(1)).locale(Dato.norsk)) + " mill"
-            : abs(v) >= 10_000 ? "\(Int((v / 1000).rounded()))k" : v.formatted(.number.precision(.fractionLength(0)).locale(Dato.norsk))
-    }
-}
