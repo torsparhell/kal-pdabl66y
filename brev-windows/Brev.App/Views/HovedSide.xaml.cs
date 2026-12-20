@@ -219,6 +219,60 @@ namespace Brev.Win.Views
             }
         }
 
+        /// <summary>«Ikke spam»-knappen på en rad i Søppelpost.</summary>
+        private void RadIkkeSpam_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is FrameworkElement f && f.DataContext is EpostRad rad)
+            {
+                _ = IkkeSpamAsync(rad);
+            }
+        }
+
+        /// <summary>
+        /// «Ikke spam» (som iPhone/Mac): e-posten flyttes til innboksen, og avsenderen (eller det offentlige domenet)
+        /// lagres i brev_ikke_spam, så serveren lar e-post derfra være i fred og henter den tilbake fra Søppelpost.
+        /// Angre flytter e-posten tilbake og tar adressen av lista.
+        /// </summary>
+        internal async Task IkkeSpamAsync(EpostRad rad)
+        {
+            string adresse = rad.Epost.FromAddress.Trim().ToLowerInvariant();
+            bool harAdresse = adresse.Contains('@');
+            string tekst = harAdresse
+                ? "Ikke spam · alltid fra " + IkkeSpam.Regel(adresse).Nokkel
+                : "Ikke spam · flyttes til innboksen";
+            Task? lagring = null;
+            if (harAdresse)
+            {
+                lagring = LagreIkkeSpamAsync(adresse, rad.Avsender);
+            }
+            await FlyttAsync(rad, MoveKind.Move, "INBOX", "Innboks", boble: tekst, etterAngre: harAdresse
+                ? async () =>
+                {
+                    try
+                    {
+                        if (lagring != null) await lagring;
+                        await Kontohenting.Synk.IkkeSpamFjernAsync(adresse);
+                    }
+                    catch (Exception feil)
+                    {
+                        Feilbanner.Vis("Ikke spam: angre", feil);
+                    }
+                }
+                : null);
+        }
+
+        private static async Task LagreIkkeSpamAsync(string adresse, string navn)
+        {
+            try
+            {
+                await Kontohenting.Synk.IkkeSpamLagreAsync(adresse, navn);
+            }
+            catch (Exception feil)
+            {
+                Feilbanner.Vis("Ikke spam", feil, () => LagreIkkeSpamAsync(adresse, navn));
+            }
+        }
+
         private void ForHand_Click(object sender, RoutedEventArgs e)
         {
             ForHandKnapp.Visibility = Visibility.Collapsed;
@@ -1371,6 +1425,10 @@ namespace Brev.Win.Views
                 meny.Items.Add(Leser.Menypunkt("Videresend", "", "F", () => Utfor(LeserHandling.Videresend, rad)));
                 meny.Items.Add(Leser.Menypunkt("Åpne i eget vindu", "", "", () => AapneIEgetVindu(rad)));
                 meny.Items.Add(new MenuFlyoutSeparator());
+                if (SpecialFolders.IsSpamName(rad.Epost.Folder))
+                {
+                    meny.Items.Add(Leser.Menypunkt("Ikke spam", "\uE73E", "", () => _ = IkkeSpamAsync(rad)));
+                }
                 meny.Items.Add(Leser.Menypunkt("Arkiver", "", "E", () => _ = FlyttAsync(rad, MoveKind.Archive)));
                 meny.Items.Add(Leser.Menypunkt("Slett", "", "Delete", () => _ = FlyttAsync(rad, MoveKind.Delete)));
                 meny.Items.Add(Leser.Menypunkt(rad.ErLest ? "Merk som ulest" : "Merk som lest", rad.ErLest ? "" : "", "U",
@@ -1399,7 +1457,8 @@ namespace Brev.Win.Views
         /// Arkiver, slett eller flytt: raden glir ut med en gang og neste e-post velges, serveren gjør jobben
         /// i bakgrunnen, og angre-bobla vises. Går det galt, kommer raden tilbake og feilen står i bobla.
         /// </summary>
-        private async Task FlyttAsync(EpostRad rad, MoveKind type, string? mappe = null, string? mappeNavn = null)
+        private async Task FlyttAsync(EpostRad rad, MoveKind type, string? mappe = null, string? mappeNavn = null,
+            string? boble = null, Func<Task>? etterAngre = null)
         {
             if (KladdLager.FraRad(rad.Epost) is Kladd lokal)
             {
@@ -1422,7 +1481,7 @@ namespace Brev.Win.Views
                 MoveKind.Delete => Epost.Tjeneste.DeleteAsync(konto, rad.Epost),
                 _ => Epost.Tjeneste.MoveAsync(konto, rad.Epost, mappe ?? ""),
             };
-            var angring = new Angring(rad, konto, oppgave, _postkasse.ErFraInnboksen);
+            var angring = new Angring(rad, konto, oppgave, _postkasse.ErFraInnboksen) { EtterAngre = etterAngre };
             // Kopiene i de andre innboksene følger bare med når raden selv ligger i innboksen. Fra Sendt, Arkiv
             // eller en mappe skal ikke en annen kontos innboks røres.
             if (type is (MoveKind.Archive or MoveKind.Delete) && angring.FraInnboks)
@@ -1463,7 +1522,7 @@ namespace Brev.Win.Views
             OppdaterTellere();
             OppdaterTomTilstand();
 
-            VisBoble(type switch
+            VisBoble(boble ?? type switch
             {
                 MoveKind.Archive => "Arkivert",
                 MoveKind.Delete => "Slettet",
@@ -1518,6 +1577,10 @@ namespace Brev.Win.Views
             angring.Brukt = true;
             _angring = null;
             Boble.Skjul();
+            if (angring.EtterAngre != null)
+            {
+                _ = angring.EtterAngre();
+            }
 
             // Kopiene i de andre kontoene tilbake også (stille). Før ventingen under, så de kommer tilbake også
             // når flyttingen av raden selv feiler.
@@ -1747,6 +1810,8 @@ namespace Brev.Win.Views
             public Task<MoveResult> Oppgave { get; }
             public bool FraInnboks { get; }
             public bool Brukt { get; set; }
+            /// <summary>Gjøres i tillegg når Angre trykkes (f.eks. «Ikke spam»: adressen tas av lista igjen).</summary>
+            public Func<Task>? EtterAngre { get; init; }
             /// <summary>Kopiene i andre kontoer som ble flyttet sammen med raden.</summary>
             public List<(Account Konto, string Id, Task<MoveResult> Oppgave)> Kopier { get; } = new List<(Account, string, Task<MoveResult>)>();
         }

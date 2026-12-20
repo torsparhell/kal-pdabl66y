@@ -58,6 +58,9 @@ namespace Brev.Win.ViewModels
 
         public Visibility FestetSynlig => _epost.IsFlagged ? Visibility.Visible : Visibility.Collapsed;
 
+        /// <summary>«Ikke spam»-knappen står bare på rader i Søppelpost.</summary>
+        public Visibility IkkeSpamSynlig => SpecialFolders.IsSpamName(_epost.Folder) ? Visibility.Visible : Visibility.Collapsed;
+
         public Visibility VedleggSynlig => _epost.HasAttachments ? Visibility.Visible : Visibility.Collapsed;
 
         public FontWeight AvsenderVekt => _epost.IsRead ? Microsoft.UI.Text.FontWeights.Normal : Microsoft.UI.Text.FontWeights.SemiBold;

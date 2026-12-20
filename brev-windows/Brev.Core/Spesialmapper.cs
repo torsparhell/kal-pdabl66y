@@ -76,6 +76,15 @@ public static class SpecialFolders
         return null;
     }
 
+    /// <summary>Ligner mappenavnet på Søppelpost («Spam», «Junk», «[Gmail]/Spam», «INBOX.Junk» …)?</summary>
+    public static bool IsSpamName(string? fullName)
+    {
+        if (string.IsNullOrEmpty(fullName)) return false;
+        string siste = fullName.Split('/', '.').Last();
+        return Names[MailFolderKind.Spam].Any(n => string.Equals(n, siste, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(n, fullName, StringComparison.OrdinalIgnoreCase));
+    }
+
     /// <summary>Er dette Gmails «All Mail» (der arkivert e-post ligger)?</summary>
     public static bool IsGmailAllMail(string? fullName)
     {

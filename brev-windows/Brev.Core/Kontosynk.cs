@@ -252,7 +252,7 @@ public sealed class Kontosynk
 
     private Task<string> PostAsync(string sti, string body, CancellationToken ct) => KallAsync(HttpMethod.Post, sti, body, ct);
 
-    private async Task<string> KallAsync(HttpMethod metode, string sti, string? body, CancellationToken ct, bool forsoktPaNytt = false, bool lang = false)
+    private async Task<string> KallAsync(HttpMethod metode, string sti, string? body, CancellationToken ct, bool forsoktPaNytt = false, bool lang = false, string? prefer = null)
     {
         var tilgang = await TilgangAsync(ct).ConfigureAwait(false);
         int status;
@@ -263,6 +263,7 @@ public sealed class Kontosynk
             if (body != null) req.Content = new StringContent(body, Encoding.UTF8, "application/json");
             req.Headers.Add("apikey", Nokkel);
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tilgang);
+            if (prefer != null) req.Headers.TryAddWithoutValidation("Prefer", prefer);
             using var svar = await (lang ? _langHttp : _http).SendAsync(req, ct).ConfigureAwait(false);
             status = (int)svar.StatusCode;
             tekst = await svar.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
@@ -276,7 +277,7 @@ public sealed class Kontosynk
         {
             // Tilgangsnøkkelen kan være utgått før tiden: forny én gang
             _tilgang = default;
-            return await KallAsync(metode, sti, body, ct, forsoktPaNytt: true, lang: lang).ConfigureAwait(false);
+            return await KallAsync(metode, sti, body, ct, forsoktPaNytt: true, lang: lang, prefer: prefer).ConfigureAwait(false);
         }
         if (status >= 200 && status < 300) return tekst;
 
@@ -422,6 +423,31 @@ public sealed class Kontosynk
     /// <summary>Sletter gjøremålet igjen (Angre).</summary>
     public Task SlettGjoremalAsync(string id, CancellationToken ct = default) =>
         KallAsync(HttpMethod.Delete, "/rest/v1/tasks?id=eq." + Uri.EscapeDataString(id), null, ct);
+
+    // ---- «Ikke spam» (brev_ikke_spam, som iPhone/Mac) ----
+
+    /// <summary>Lagrer avsenderen (eller det offentlige domenet) som «ikke spam».</summary>
+    public async Task IkkeSpamLagreAsync(string adresse, string? navn, CancellationToken ct = default)
+    {
+        var (nokkel, type) = IkkeSpam.Regel(adresse);
+        var rad = new System.Text.Json.Nodes.JsonObject
+        {
+            ["adresse"] = nokkel,
+            ["navn"] = type == "domene" ? null : navn,
+            ["type"] = type,
+        };
+        var body = new System.Text.Json.Nodes.JsonArray { rad };
+        await KallAsync(HttpMethod.Post, "/rest/v1/brev_ikke_spam?on_conflict=adresse", body.ToJsonString(), ct,
+            prefer: "resolution=merge-duplicates,return=minimal").ConfigureAwait(false);
+    }
+
+    /// <summary>Angre: adressen tas av lista igjen. Offentlige domener blir stående (trygge uansett).</summary>
+    public async Task IkkeSpamFjernAsync(string adresse, CancellationToken ct = default)
+    {
+        var (nokkel, type) = IkkeSpam.Regel(adresse);
+        if (type != "adresse") return;
+        await KallAsync(HttpMethod.Delete, "/rest/v1/brev_ikke_spam?adresse=eq." + Uri.EscapeDataString(nokkel), null, ct).ConfigureAwait(false);
+    }
 
     // ---- Regler (brev_push_oppsett.regler – de samme som iPhone, Mac og serveren bruker) ----
 

@@ -85,6 +85,23 @@
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center" />
                     </Border>
+                    <!-- «Ikke spam» i Søppelpost: liten rund knapp til venstre på raden (som iPhone/Mac) -->
+                    <Button
+                        Grid.Column="1"
+                        Width="34"
+                        Height="34"
+                        Padding="0"
+                        CornerRadius="17"
+                        VerticalAlignment="Top"
+                        Background="#FF2E9E5B"
+                        Foreground="White"
+                        BorderThickness="0"
+                        Visibility="{x:Bind IkkeSpamSynlig}"
+                        Click="RadIkkeSpam_Click"
+                        AutomationProperties.Name="Ikke spam"
+                        ToolTipService.ToolTip="Ikke spam – flytt til innboksen og stol alltid på avsenderen">
+                        <FontIcon Glyph="&#xE73E;" FontSize="14" />
+                    </Button>
 
                     <Grid Grid.Column="2" RowSpacing="1">
                         <Grid.RowDefinitions>
@@ -319,6 +336,23 @@
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center" />
                     </Border>
+                    <!-- «Ikke spam» i Søppelpost: liten rund knapp til venstre på raden (som iPhone/Mac) -->
+                    <Button
+                        Grid.Column="1"
+                        Width="34"
+                        Height="34"
+                        Padding="0"
+                        CornerRadius="17"
+                        VerticalAlignment="Top"
+                        Background="#FF2E9E5B"
+                        Foreground="White"
+                        BorderThickness="0"
+                        Visibility="{x:Bind IkkeSpamSynlig}"
+                        Click="RadIkkeSpam_Click"
+                        AutomationProperties.Name="Ikke spam"
+                        ToolTipService.ToolTip="Ikke spam – flytt til innboksen og stol alltid på avsenderen">
+                        <FontIcon Glyph="&#xE73E;" FontSize="14" />
+                    </Button>
 
                     <Grid Grid.Column="2" RowSpacing="3">
                         <Grid.RowDefinitions>
