@@ -56,4 +56,10 @@ final class Varsler: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
         [.banner, .sound]
     }
+
+    /// Trykk på Wi-Fi-varselet eller «Bytt nett» åpner Wi-Fi-innstillingene
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        guard response.notification.request.content.categoryIdentifier == "wifi-vakt" else { return }
+        await MainActor.run { WifiVakt.apneWifiInnstillinger() }
+    }
 }

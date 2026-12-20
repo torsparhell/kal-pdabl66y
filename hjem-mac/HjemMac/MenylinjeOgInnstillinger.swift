@@ -1,5 +1,7 @@
 import SwiftUI
 import EventKit
+import ServiceManagement
+import Felles
 
 // MARK: - Menylinjen
 
@@ -13,6 +15,7 @@ struct Menylinje: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            WifiRad()
             if !store.innlogget {
                 Text("Du er ikke logget inn.").foregroundStyle(.secondary)
                 Button("Åpne Hjem og logg inn") { apne(nil) }
@@ -90,6 +93,21 @@ struct GenereltInnst: View {
     @EnvironmentObject var varsler: Varsler
     @AppStorage("menylinje") private var menylinje = true
     @State private var henter = false
+    @ObservedObject private var wifi = WifiVakt.shared
+    @State private var oppstart = SMAppService.mainApp.status == .enabled
+    @State private var oppstartFeil: String?
+
+    /// Hjem starter ved innlogging, så Wi-Fi-vakta og varslene alltid går (Tor 20.12.2026)
+    private func settOppstart(_ pa: Bool) {
+        do {
+            if pa { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            oppstartFeil = nil
+        } catch {
+            oppstartFeil = "Innlogging: \(error.localizedDescription)"
+            Feillogg.logg("Start ved innlogging", oppstartFeil ?? "", feil: error)
+        }
+        oppstart = SMAppService.mainApp.status == .enabled
+    }
 
     var body: some View {
         Form {
@@ -100,6 +118,9 @@ struct GenereltInnst: View {
             Toggle("Vis Hjem i menylinjen", isOn: $menylinje)
             Toggle("Varsle om nye beskjeder og ting på listene", isOn: $varsler.pa)
             if let f = varsler.feil { Text(f).foregroundStyle(.red).font(.caption) }
+            Toggle("Varsle når Mac-en ikke er på 6 GHz", isOn: $wifi.pa)
+            Toggle("Start Hjem ved innlogging", isOn: Binding(get: { oppstart }, set: { settOppstart($0) }))
+            if let f = oppstartFeil { Text(f).foregroundStyle(.red).font(.caption) }
             LabeledContent("Posisjon for været") {
                 HStack {
                     Text(store.sted?.navn ?? "Ikke valgt").foregroundStyle(.secondary)

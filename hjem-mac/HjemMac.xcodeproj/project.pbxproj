@@ -126,8 +126,8 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Hjem;
-				INFOPLIST_KEY_NSLocationUsageDescription = "Brukes én gang for å vise været der dere bor.";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Brukes én gang for å vise været der dere bor.";
+				INFOPLIST_KEY_NSLocationUsageDescription = "Brukes for været der dere bor, og for å se hvilket Wi-Fi-nett Mac-en er på (Wi-Fi-vakta).";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Brukes for været der dere bor, og for å se hvilket Wi-Fi-nett Mac-en er på (Wi-Fi-vakta).";
 				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Hjem viser hva som skjer i dag og de neste dagene fra kalenderne dine.";
 				INFOPLIST_KEY_LSUIElement = NO;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
@@ -163,8 +163,8 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Hjem;
-				INFOPLIST_KEY_NSLocationUsageDescription = "Brukes én gang for å vise været der dere bor.";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Brukes én gang for å vise været der dere bor.";
+				INFOPLIST_KEY_NSLocationUsageDescription = "Brukes for været der dere bor, og for å se hvilket Wi-Fi-nett Mac-en er på (Wi-Fi-vakta).";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Brukes for været der dere bor, og for å se hvilket Wi-Fi-nett Mac-en er på (Wi-Fi-vakta).";
 				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Hjem viser hva som skjer i dag og de neste dagene fra kalenderne dine.";
 				INFOPLIST_KEY_LSUIElement = NO;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;

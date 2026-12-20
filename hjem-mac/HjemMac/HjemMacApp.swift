@@ -56,6 +56,7 @@ final class Synk: ObservableObject {
         guard !startet else { return }
         startet = true
         Varsler.shared.start()
+        WifiVakt.shared.start()
         Task {
             while !Task.isCancelled {
                 await oppdater()
