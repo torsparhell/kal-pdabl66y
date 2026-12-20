@@ -341,7 +341,7 @@ struct OpptakSkjerm: View {
                         Button {
                             withAnimation { proxy.scrollTo("bottom", anchor: .bottom) }
                             nyTekst = false
-                        } label: { Label("Ny tekst", systemImage: "arrow.down") }
+                        } label: { HStack(spacing: 6) { Image(systemName: "arrow.down"); Text("Ny tekst") }.fixedSize() }
                             .buttonStyle(.borderedProminent)
                             .controlSize(.small)
                             .padding(.bottom, 8)
