@@ -266,3 +266,36 @@ public sealed class Regel
     /// <summary>Den første regelen som gjelder (ovenfra og ned, som iPhone), eller null.</summary>
     public static Regel? Forste(IEnumerable<Regel> regler, MessageSummary e) => regler.FirstOrDefault(r => r.GjelderFor(e));
 }
+
+/// <summary>
+/// Smarte filtre (SmartFilter på iPhone/Mac): egne postkasser som henter fra alle innboksene, f.eks. «Foreningen».
+/// Lagres på serveren i brev_push_oppsett.filtre og deles med iPhone og Mac. Et filter bruker samme JSON som en
+/// regel for navn, konto, match og betingelser, så det pakkes i <see cref="Regel"/>; i tillegg onlyUnread/onlyFlagged.
+/// </summary>
+public static class Filtre
+{
+    public static Regel Ny() => new(new JsonObject
+    {
+        ["id"] = Guid.NewGuid().ToString("D").ToUpperInvariant(),
+        ["name"] = "",
+        ["icon"] = "line.3.horizontal.decrease.circle",
+        ["match"] = "all",
+        ["conditions"] = new JsonArray(RegelBetingelse.Ny().Raw),
+        ["onlyUnread"] = false,
+        ["onlyFlagged"] = false,
+    });
+
+    public static bool BareUleste(Regel f) => f.Raw["onlyUnread"] is JsonValue v && v.TryGetValue<bool>(out var b) && b;
+    public static bool BareFestede(Regel f) => f.Raw["onlyFlagged"] is JsonValue v && v.TryGetValue<bool>(out var b) && b;
+
+    /// <summary>Hører e-posten til filteret? Som SmartFilter.includes på iPhone.</summary>
+    public static bool Passer(Regel f, MessageSummary e)
+    {
+        if (BareUleste(f) && e.IsRead) return false;
+        if (BareFestede(f) && !e.IsFlagged) return false;
+        if (f.KontoId is Guid k && e.AccountId != k) return false;
+        var aktive = f.Betingelser.Where(b => b.Aktiv).ToList();
+        if (aktive.Count == 0) return BareUleste(f) || BareFestede(f);
+        return f.AlleMaStemme ? aktive.All(b => b.Passer(e)) : aktive.Any(b => b.Passer(e));
+    }
+}

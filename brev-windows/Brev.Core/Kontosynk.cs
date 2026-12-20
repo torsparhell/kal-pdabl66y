@@ -591,6 +591,29 @@ public sealed class Kontosynk
         }
     }
 
+    /// <summary>Filtrene på serveren (brev_push_oppsett.filtre), i rekkefølge.</summary>
+    public async Task<List<Regel>> HentFiltreAsync(CancellationToken ct = default)
+    {
+        var tekst = await KallAsync(HttpMethod.Get, "/rest/v1/brev_push_oppsett?select=filtre&limit=1", null, ct).ConfigureAwait(false);
+        try
+        {
+            var rader = System.Text.Json.Nodes.JsonNode.Parse(tekst) as System.Text.Json.Nodes.JsonArray;
+            var rad = rader?.FirstOrDefault() as System.Text.Json.Nodes.JsonObject;
+            return Regel.LesListe(rad?["filtre"]);
+        }
+        catch (JsonException ex)
+        {
+            throw new KontosynkException(KontosynkFeilType.Server, "Filtrene fra serveren kunne ikke leses.", 200, ex);
+        }
+    }
+
+    /// <summary>Lagrer hele filterlista på serveren (iPhone og Mac henter den derfra).</summary>
+    public async Task LagreFiltreAsync(IEnumerable<Regel> filtre, CancellationToken ct = default)
+    {
+        var body = new System.Text.Json.Nodes.JsonObject { ["p_filtre"] = Regel.TilJson(filtre) };
+        await PostAsync("/rest/v1/rpc/brev_push_filtre", body.ToJsonString(), ct).ConfigureAwait(false);
+    }
+
     /// <summary>Lagrer hele regellista på serveren (iPhone og Mac henter den derfra; serveren kjører den).</summary>
     public async Task LagreReglerAsync(IEnumerable<Regel> regler, CancellationToken ct = default)
     {

@@ -57,6 +57,9 @@ namespace Brev.Win.Views
             _ = Regelverk.LagreAsync(ny);
         }
         private string? _redigeres;
+        /// <summary>Filtrene (som Brev Mac → Innstillinger → Filtre): egne postkasser i menyen.</summary>
+        private readonly StackPanel _filtreDel = new StackPanel { Spacing = 6, Margin = new Thickness(0, 16, 0, 0) };
+        private string? _filterRedigeres;
 
         /// <summary>Bobla nederst i Innstillinger (settes av vinduet).</summary>
         public AngreBoble? Boble { get; set; }
@@ -83,6 +86,7 @@ namespace Brev.Win.Views
             rot.Children.Add(_innlogging);
             rot.Children.Add(_status);
             rot.Children.Add(_liste);
+            rot.Children.Add(_filtreDel);
             rot.Children.Add(new TextBlock
             {
                 Text = "Samme regler som Brev på iPhone og Mac. Kjøres ovenfra og ned; den første som passer, gjelder. "
@@ -95,8 +99,12 @@ namespace Brev.Win.Views
 
             EventHandler endret = (_, _) => DispatcherQueue.TryEnqueue(() => { if (_redigeres == null) Bygg(); });
             EventHandler innlogging = (_, _) => DispatcherQueue.TryEnqueue(() => { Bygg(); _ = Regelverk.HentAsync(); });
+            EventHandler filtreEndret = (_, _) => DispatcherQueue.TryEnqueue(() => { if (_filterRedigeres == null) ByggFiltre(); });
             Loaded += (_, _) =>
             {
+                Filterverk.Endret += filtreEndret;
+                ByggFiltre();
+                _ = Filterverk.HentAsync();
                 Regelverk.Endret += endret;
                 Kontohenting.Endret += innlogging;
                 Bygg();
@@ -104,6 +112,7 @@ namespace Brev.Win.Views
             };
             Unloaded += (_, _) =>
             {
+                Filterverk.Endret -= filtreEndret;
                 Regelverk.Endret -= endret;
                 Kontohenting.Endret -= innlogging;
             };
@@ -568,6 +577,149 @@ namespace Brev.Win.Views
             if (S("mappe") is string mappe && mappe.Length > 0) regel.Mappe = mappe;
             if (f["har_vedlegg"] is JsonValue hv && hv.TryGetValue<bool>(out bool harVedlegg) && harVedlegg) regel.Raw["hasAttachment"] = true;
             else regel.Raw.Remove("hasAttachment");
+        }
+
+        // ---- Filtre ----
+
+        private void ByggFiltre()
+        {
+            _filtreDel.Children.Clear();
+            if (!Kontohenting.ErInnlogget)
+            {
+                return;
+            }
+            var topp = new Grid();
+            topp.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            topp.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            topp.Children.Add(new TextBlock { Text = "Filtre", FontSize = 22, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+            var ny = new Button { Content = Ikontekst("\uE710", "Nytt filter"), VerticalAlignment = VerticalAlignment.Center };
+            ny.Click += (_, _) =>
+            {
+                Regel filter = Filtre.Ny();
+                _apne.Add(filter.Id);
+                _ = Filterverk.LagreAsync(filter);
+            };
+            Grid.SetColumn(ny, 1);
+            topp.Children.Add(ny);
+            _filtreDel.Children.Add(topp);
+            IReadOnlyList<Regel> filtre = Filterverk.Filtre;
+            if (filtre.Count == 0)
+            {
+                _filtreDel.Children.Add(new TextBlock
+                {
+                    Text = "Ingen filtre ennå. For eksempel «Foreningen»: alt fra foreningens adresser. Filtrene står i menyen under postkassene.",
+                    Opacity = 0.7,
+                    TextWrapping = TextWrapping.Wrap,
+                });
+            }
+            foreach (Regel f in filtre)
+            {
+                _filtreDel.Children.Add(FilterRad(f));
+            }
+        }
+
+        private UIElement FilterRad(Regel lagret)
+        {
+            Regel filter = Regelverk.Kopi(lagret);
+            string Tittel() => string.IsNullOrWhiteSpace(filter.Navn) ? "Uten navn" : filter.Navn;
+            var navn = new TextBlock { Text = Tittel(), TextWrapping = TextWrapping.Wrap };
+
+            DispatcherQueueTimer klokke = DispatcherQueue.GetForCurrentThread().CreateTimer();
+            klokke.Interval = TimeSpan.FromSeconds(1);
+            klokke.IsRepeating = false;
+            klokke.Tick += async (_, _) =>
+            {
+                await Filterverk.LagreAsync(filter);
+                if (_filterRedigeres == filter.Id)
+                {
+                    _filterRedigeres = null;
+                }
+            };
+            void Lagre(bool straks)
+            {
+                navn.Text = Tittel();
+                _filterRedigeres = filter.Id;
+                klokke.Stop();
+                klokke.Interval = straks ? TimeSpan.FromMilliseconds(50) : TimeSpan.FromSeconds(1);
+                klokke.Start();
+            }
+
+            var panel = new StackPanel { Spacing = 10, Padding = new Thickness(4, 4, 4, 8) };
+            var navnFelt = new TextBox { Header = "Navn", Text = filter.Navn, PlaceholderText = "For eksempel Foreningen" };
+            navnFelt.TextChanged += (_, _) => { filter.Navn = navnFelt.Text; Lagre(false); };
+            panel.Children.Add(navnFelt);
+
+            var linje = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+            var konto = new ComboBox { Header = "Konto", MinWidth = 180 };
+            konto.Items.Add(new ComboBoxItem { Content = "Alle kontoer", Tag = null });
+            foreach (Account k in Epost.Alle)
+            {
+                konto.Items.Add(new ComboBoxItem { Content = Epost.Navn(k), Tag = k.Id });
+            }
+            konto.SelectedIndex = Math.Max(0, konto.Items.Cast<ComboBoxItem>().ToList().FindIndex(i => i.Tag is Guid g && g == filter.KontoId));
+            konto.SelectionChanged += (_, _) => { filter.KontoId = (konto.SelectedItem as ComboBoxItem)?.Tag as Guid?; Lagre(true); };
+            var mast = new ComboBox { Header = "Må stemme", MinWidth = 140 };
+            mast.Items.Add("Alle");
+            mast.Items.Add("Minst én");
+            mast.SelectedIndex = filter.AlleMaStemme ? 0 : 1;
+            mast.SelectionChanged += (_, _) => { filter.AlleMaStemme = mast.SelectedIndex == 0; Lagre(true); };
+            linje.Children.Add(konto);
+            linje.Children.Add(mast);
+            panel.Children.Add(linje);
+
+            panel.Children.Add(new TextBlock { Text = "Når", Opacity = 0.7 });
+            var betingelser = new StackPanel { Spacing = 6 };
+            void ByggBetingelser()
+            {
+                betingelser.Children.Clear();
+                foreach (RegelBetingelse b in filter.Betingelser)
+                {
+                    betingelser.Children.Add(Betingelse(filter, b, Lagre, ByggBetingelser));
+                }
+            }
+            ByggBetingelser();
+            panel.Children.Add(betingelser);
+            var leggTil = new HyperlinkButton { Content = Ikontekst("\uE710", "Legg til betingelse"), Padding = new Thickness(0) };
+            leggTil.Click += (_, _) => { filter.LeggTilBetingelse(); ByggBetingelser(); };
+            panel.Children.Add(leggTil);
+
+            var uleste = new CheckBox { Content = "Bare uleste", IsChecked = Filtre.BareUleste(filter) };
+            uleste.Click += (_, _) => { filter.Raw["onlyUnread"] = uleste.IsChecked == true; Lagre(true); };
+            var festede = new CheckBox { Content = "Bare festede", IsChecked = Filtre.BareFestede(filter) };
+            festede.Click += (_, _) => { filter.Raw["onlyFlagged"] = festede.IsChecked == true; Lagre(true); };
+            var bokser = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16 };
+            bokser.Children.Add(uleste);
+            bokser.Children.Add(festede);
+            panel.Children.Add(bokser);
+
+            var slett = new Button { Content = Ikontekst("\uE74D", "Slett filteret") };
+            slett.Click += async (_, _) =>
+            {
+                slett.IsEnabled = false;
+                Regel kopi = Regelverk.Kopi(filter);
+                _filterRedigeres = null;
+                klokke.Stop();
+                int plass = await Filterverk.SlettAsync(filter);
+                if (plass >= 0)
+                {
+                    Boble?.Vis("Filter slettet", () => _ = Filterverk.GjenopprettAsync(kopi, plass), 8);
+                }
+                slett.IsEnabled = true;
+            };
+            panel.Children.Add(slett);
+
+            var utvid = new Expander
+            {
+                Header = navn,
+                Content = panel,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Background = RadBakgrunn,
+                IsExpanded = _apne.Contains(filter.Id),
+            };
+            utvid.Expanding += (_, _) => _apne.Add(filter.Id);
+            utvid.Collapsed += (_, _) => _apne.Remove(filter.Id);
+            return utvid;
         }
 
         private void NyRegel()

@@ -106,6 +106,15 @@ namespace Brev.Win.Views
             KladdLager.LastInn();
             Kontohenting.KobleTilGoogle();
             Kontohenting.Hentet += (_, varsel) => DispatcherQueue.TryEnqueue(() => VisVarsel(varsel));
+            // Filtrene står i menyen: bygg den på nytt når de endres
+            Filterverk.Endret += (_, _) => DispatcherQueue.TryEnqueue(() =>
+            {
+                ByggMeny();
+                if (_postkasse.Type == PostkasseType.Filter)
+                {
+                    VisListe();
+                }
+            });
             Kontohenting.Endret += (_, _) => DispatcherQueue.TryEnqueue(() =>
             {
                 // «Logg inn og hent kontoene» nederst i menyen kommer og går med innloggingen
@@ -356,6 +365,17 @@ namespace Brev.Win.Views
                 OppdaterFraClaudePunkt();
                 Meny.MenuItems.Add(_utboksPunkt);
                 Meny.MenuItems.Add(Punkt("Arkiv", "", new Postkasse(PostkasseType.Arkiv, "Arkiv")));
+                // Smarte filtre under postkassene (Tors valg 20.12.2026: i Magasin i menyen «Innboks ⌄»), som iPhone/Mac
+                IReadOnlyList<Regel> filtre = Filterverk.Filtre;
+                if (filtre.Count > 0)
+                {
+                    Meny.MenuItems.Add(new NavigationViewItemHeader { Content = "Filtre" });
+                    foreach (Regel filter in filtre)
+                    {
+                        string navn = string.IsNullOrWhiteSpace(filter.Navn) ? "Uten navn" : filter.Navn;
+                        Meny.MenuItems.Add(Punkt(navn, "\uE71C", new Postkasse(PostkasseType.Filter, navn, MappeSti: filter.Id)));
+                    }
+                }
 
                 Meny.MenuItems.Add(new NavigationViewItemHeader { Content = "Kontoer" });
                 foreach (Account konto in kontoer)
@@ -771,6 +791,9 @@ namespace Brev.Win.Views
                 PostkasseType.Festet => _innboks.Where(m => m.IsFlagged && !_kopier.Contains(m.Id)),
                 PostkasseType.Kladd => KladdListe(),
                 PostkasseType.FraClaude => FraClaudeListe(),
+                PostkasseType.Filter => Filterverk.Finn(_postkasse.MappeSti ?? "") is Regel filter
+                    ? _innboks.Where(m => !_kopier.Contains(m.Id) && Filtre.Passer(filter, m))
+                    : Enumerable.Empty<MessageSummary>(),
                 PostkasseType.Utboks => KladdLager.Utboks.Select(KladdLager.SomRad),
                 _ => _eposter,
             };
@@ -830,6 +853,7 @@ namespace Brev.Win.Views
                     PostkasseType.Festet => "Ingen festede e-poster i innboksen. Fest en e-post med S eller festeknappen over e-posten.",
                     PostkasseType.Kladd => "Ingen kladder. Det du skriver lagres her av seg selv til det er sendt.",
                     PostkasseType.Utboks => "Utboks er tom – alt er sendt.",
+                    PostkasseType.Filter => "Ingen e-post i innboksen passer filteret.",
                     PostkasseType.FraClaude => "Ingen forslag nå. Utkast Claude lager til deg, dukker opp her.",
                     _ => "Ingen e-post her.",
                 };
@@ -991,6 +1015,7 @@ namespace Brev.Win.Views
 
                 // Regler som trenger teksten i e-posten (serveren kjører de andre selv) – som på iPhone
                 await Regelverk.HentHvisGammelAsync();
+                _ = Filterverk.HentHvisGammelAsync();
                 (HashSet<string> tattUt, int _) = await Regelverk.KjorAsync(_innboks);
                 if (tattUt.Count > 0)
                 {

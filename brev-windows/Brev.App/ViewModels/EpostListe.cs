@@ -25,6 +25,8 @@ namespace Brev.Win.ViewModels
         Utboks,
         /// <summary>Utkastene Claude har laget (som mappen «Fra Claude» på iPhone/Mac).</summary>
         FraClaude,
+        /// <summary>Et smart filter over innboksene (MappeSti = filterets id).</summary>
+        Filter,
     }
 
     /// <summary>Postkassen som er valgt i venstre kolonne.</summary>
@@ -43,7 +45,7 @@ namespace Brev.Win.ViewModels
         };
 
         /// <summary>Lista bygger på den samlede innboksen (som hentes hvert 2. minutt).</summary>
-        public bool ErFraInnboksen => Type is PostkasseType.Innboks or PostkasseType.KontoInnboks or PostkasseType.Festet;
+        public bool ErFraInnboksen => Type is PostkasseType.Innboks or PostkasseType.KontoInnboks or PostkasseType.Festet or PostkasseType.Filter;
     }
 
     /// <summary>
