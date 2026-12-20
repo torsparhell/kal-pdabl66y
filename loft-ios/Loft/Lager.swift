@@ -347,20 +347,71 @@ final class Lager: ObservableObject {
 
     /// Gjenta en tidligere økt uten coachen (gratis).
     func gjenta(_ gammel: Okt) {
+        start(navn: gammel.navn, hvorfor: "Samme som \(gammel.start.formatted(.dateTime.day().month(.wide)))",
+              ovelser: gammel.ovelser, apning: "Vi kjører \(gammel.navn) som sist.")
+    }
+
+    var rutiner: [Rutine] { profil.rutiner ?? [] }
+
+    /// Start en ny økt fra en lagret rutine (uten coachen, gratis). Vekt og reps følger det du gjorde sist.
+    func start(_ r: Rutine) {
+        let ovelser = r.ovelser.map { ov -> Ovelse in
+            var ny = ov
+            let sist = forrige(ov.navn)
+            if let s = sist.last { ny.mal.kg = s.kg; ny.mal.reps = s.reps }
+            return ny
+        }
+        start(navn: r.navn, hvorfor: "Rutinen \(r.navn)", ovelser: ovelser, apning: "Vi kjører rutinen \(r.navn).")
+    }
+
+    /// «Lagre som rutine» (øktdetaljen i Fremgang): øvelsene med det du faktisk løftet som mål.
+    func lagreSomRutine(_ o: Okt) {
+        let ovelser = o.ovelser.map { ov -> Ovelse in
+            var mal = ov.mal
+            if let s = ov.ferdigeSett.last { mal.kg = s.kg; mal.reps = s.reps }
+            mal.sett = max(1, ov.ferdigeSett.isEmpty ? ov.mal.sett : ov.ferdigeSett.count)
+            return Ovelse(navn: ov.navn, utstyr: ov.utstyr, muskler: ov.muskler, mal: mal, sett: [], tips: ov.tips, gruppe: ov.gruppe)
+        }
+        var navn = o.navn
+        var n = 2
+        while rutiner.contains(where: { $0.navn == navn }) { navn = "\(o.navn) \(n)"; n += 1 }
+        let r = Rutine(navn: navn, ovelser: ovelser)
+        profil.rutiner = rutiner + [r]
+        lagreProfil()
+        visAngre("Lagret som rutinen «\(navn)»") { self.slettRutine(r, angre: false) }
+    }
+
+    func endreNavn(_ r: Rutine, til navn: String) {
+        let n = navn.trimmingCharacters(in: .whitespaces)
+        guard !n.isEmpty, var liste = profil.rutiner, let i = liste.firstIndex(where: { $0.id == r.id }) else { return }
+        liste[i].navn = n
+        profil.rutiner = liste
+        lagreProfil()
+    }
+
+    func slettRutine(_ r: Rutine, angre: Bool = true) {
+        let for0 = rutiner
+        profil.rutiner = rutiner.filter { $0.id != r.id }
+        lagreProfil()
+        if angre { visAngre("Rutinen «\(r.navn)» er slettet") { self.profil.rutiner = for0; self.lagreProfil() } }
+    }
+
+    /// Felles start for Gjenta og rutiner.
+    func start(navn: String, hvorfor: String, ovelser: [Ovelse], apning: String) {
         if aktiv != nil { visOkt = true; return }   // en økt pågår allerede: vis den i stedet for å overskrive
-        var o = Okt(navn: gammel.navn, hvorfor: "Samme som \(gammel.start.formatted(.dateTime.day().month(.wide)))", ovelser: [])
-        o.ovelser = gammel.ovelser.map { ov in
+        var o = Okt(navn: navn, hvorfor: hvorfor, ovelser: [])
+        o.ovelser = ovelser.map { ov in
             let siste = ov.ferdigeSett.last
             var mal = ov.mal
             if let siste { mal.kg = siste.kg; mal.reps = siste.reps }
             return Ovelse(navn: ov.navn, utstyr: ov.utstyr, muskler: ov.muskler, mal: mal,
-                          sett: (0..<mal.sett).map { _ in Sett(kg: mal.kg, reps: mal.reps) }, tips: ov.tips)
+                          sett: (0..<mal.sett).map { _ in Sett(kg: mal.kg, reps: mal.reps) }, tips: ov.tips, gruppe: ov.gruppe)
         }
         aktiv = o
         lagreLokalt()
         visOkt = true
         Klokke.delt.startPaaKlokka()
-        Coach.delt.start(lager: self, apning: "Vi kjører \(o.navn) som sist. Første øvelse er \(o.ovelser.first?.navn ?? "klar").")
+        Coach.delt.start(lager: self, apning: "\(apning) Første øvelse er \(o.ovelser.first?.navn ?? "klar").")
     }
 
     func endreAktiv(_ endre: (inout Okt) -> Void) {

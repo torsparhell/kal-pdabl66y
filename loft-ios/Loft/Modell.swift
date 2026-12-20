@@ -55,6 +55,14 @@ struct Dagsform: Codable, Hashable {
     var pt: String?
 }
 
+/// En lagret rutine: øvelsene med sett, reps, kg og hvile fra økta den ble lagret fra.
+struct Rutine: Codable, Identifiable, Hashable {
+    var id = UUID()
+    var navn: String
+    var ovelser: [Ovelse]
+    var lagret = Date()
+}
+
 struct Endring: Codable, Hashable {
     var tid = Date()
     var tekst: String
@@ -111,6 +119,8 @@ struct Profil: Codable, Hashable {
     var notater: [String] = []
     /// Programmet PT-en har foreslått (Tor 15.12.2026): et alternativ coachen tar hensyn til, ikke noe han må følge.
     var pt: String?
+    /// Lagrede rutiner (designgjennomgangen 20.12.2026, som i Hevy). Synkes med resten av profilen.
+    var rutiner: [Rutine]? = nil
 }
 
 /// Svaret fra coachen når den lager dagens økt (loft-coach, handling lag_okt).

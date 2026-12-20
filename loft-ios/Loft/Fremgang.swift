@@ -52,6 +52,7 @@ struct Fremgang: View {
                         .swipeActions { Button(role: .destructive) { lager.slett(o) } label: { Label("Slett", systemImage: "trash") } }
                         .contextMenu {
                             Button { lager.gjenta(o) } label: { Label("Gjenta økta", systemImage: "arrow.clockwise") }
+                            Button { lager.lagreSomRutine(o) } label: { Label("Lagre som rutine", systemImage: "square.and.arrow.down.on.square") }
                             Button(role: .destructive) { lager.slett(o) } label: { Label("Slett", systemImage: "trash") }
                         }
                     }
@@ -107,6 +108,7 @@ struct OktDetalj: View {
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 Button { lager.gjenta(okt) } label: { Label("Gjenta", systemImage: "arrow.clockwise") }
+                Button { lager.lagreSomRutine(okt) } label: { Label("Lagre som rutine", systemImage: "square.and.arrow.down.on.square") }
                 Button(role: .destructive) { lager.slett(okt); lukk() } label: { Label("Slett", systemImage: "trash") }
             }
         }

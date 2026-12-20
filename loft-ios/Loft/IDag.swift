@@ -7,6 +7,8 @@ struct IDag: View {
     @ObservedObject var helse = Helse.delt
     @State var visDagsform = false
     @State var visInnstillinger = false
+    @State var nyttNavn: Rutine?
+    @State var navnTekst = ""
 
     var body: some View {
         NavigationStack {
@@ -37,6 +39,7 @@ struct IDag: View {
                         }
                         .buttonStyle(.plain)
                     }
+                    if lager.aktiv == nil, !lager.rutiner.isEmpty { rutiner }
                     if let r = lager.okter.first(where: { $0.rekorder > 0 }) {
                         Kort {
                             HStack {
@@ -75,7 +78,50 @@ struct IDag: View {
             .sheet(isPresented: $visDagsform, onDismiss: { if lager.aktiv != nil { lager.visOkt = true } }) {
                 DagsformArk().environmentObject(lager)
             }
+            .alert("Nytt navn på rutinen", isPresented: Binding(get: { nyttNavn != nil }, set: { if !$0 { nyttNavn = nil } })) {
+                TextField("Navn", text: $navnTekst)
+                Button("Lagre navnet") { if let r = nyttNavn { lager.endreNavn(r, til: navnTekst) }; nyttNavn = nil }
+                Button("Avbryt", role: .cancel) { nyttNavn = nil }
+            }
             .sheet(isPresented: $visInnstillinger) { Innstillinger().environmentObject(lager) }
+        }
+    }
+
+    /// Lagrede rutiner (lagres fra øktdetaljen i Fremgang). Trykk starter økta uten coachen, som Gjenta.
+    private var rutiner: some View {
+        Kort {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Rutiner").font(.caption).foregroundStyle(Farge.dempet).padding(.bottom, 4)
+                ForEach(lager.rutiner) { r in
+                    HStack {
+                        Button { lager.start(r) } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(r.navn).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                                    Text(r.ovelser.map(\.navn).joined(separator: ", "))
+                                        .font(.caption).foregroundStyle(Farge.dempet).lineLimit(2) // kutt-ok: forhåndsvisning av øvelsene
+                                }
+                                Spacer()
+                                Image(systemName: "play.fill").foregroundStyle(Farge.handling)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        Menu {
+                            Button { lager.start(r) } label: { Label("Start rutinen", systemImage: "play.fill") }
+                            Button { navnTekst = r.navn; nyttNavn = r } label: { Label("Endre navn", systemImage: "pencil") }
+                            Button(role: .destructive) { lager.slettRutine(r) } label: { Label("Slett rutinen", systemImage: "trash") }
+                        } label: { Image(systemName: "ellipsis.circle").frame(width: 44, height: 44) }
+                            .accessibilityLabel("Flere valg")
+                    }
+                    .padding(.vertical, 2)
+                    .contextMenu {
+                        Button { navnTekst = r.navn; nyttNavn = r } label: { Label("Endre navn", systemImage: "pencil") }
+                        Button(role: .destructive) { lager.slettRutine(r) } label: { Label("Slett rutinen", systemImage: "trash") }
+                    }
+                    if r.id != lager.rutiner.last?.id { Divider().overlay(Farge.strek) }
+                }
+            }
         }
     }
 
