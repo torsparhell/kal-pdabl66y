@@ -152,11 +152,29 @@ private extension String {
 // Er du ikke innlogget i TPO, vises den lagrede kopien mens appen prøver å logge inn og hente nytt.
 
 struct TPODagDetalj: View {
-    let dato: String
     @ObservedObject var store: WebStore
+    /// Kalenderknapp i søylen – ikke når siden er åpnet fra kalenderen selv
+    var visKalender = true
     var loggInn: () -> Void
+    /// Dagen som vises – pilene ▲▼ i søylen blar én dag om gangen (Tor 21.12.2026, skisse B)
+    @State private var dato: String
+    @State private var privat = PrivateCalendar.load()
+
+    init(dato: String, store: WebStore, visKalender: Bool = true, loggInn: @escaping () -> Void) {
+        _dato = State(initialValue: dato)
+        self.store = store
+        self.visKalender = visKalender
+        self.loggInn = loggInn
+    }
 
     private var dag: TPODag? { store.tpo?.mine.first { $0.dato == dato } }
+    private var alleDager: [String] { (store.tpo?.mine.map(\.dato) ?? []).sorted() }
+    private var forrige: String? { alleDager.last { $0 < dato } }
+    private var neste: String? { alleDager.first { $0 > dato } }
+    private var ledige: [TPODagsverk] { store.tpo?.ledige.filter { $0.start.hasPrefix(dato) } ?? [] }
+    private var private_: [PrivateCalendar.Event] {
+        (privat?.visibleEvents ?? []).filter { TPOTime.ymd($0.start) == dato || ($0.allDay && TPOTime.ymd($0.start) <= dato && TPOTime.ymd($0.end.addingTimeInterval(-1)) >= dato) }
+    }
     private var iTopas: Bool { store.topasDager[dato] != nil }
 
     var body: some View {
@@ -202,6 +220,37 @@ struct TPODagDetalj: View {
                         }
                     }
                 }
+                // Det som før sto i kalenderens dag-ark: private avtaler og ledige tjenester (én dagsside, skisse B)
+                if !private_.isEmpty {
+                    Section("Private avtaler") {
+                        ForEach(private_) { e in
+                            HStack {
+                                Circle().fill(privat?.color(e.calendarKey) ?? .gray).frame(width: 8, height: 8)
+                                Text(e.title)
+                                Spacer()
+                                Text(e.allDay ? "hele dagen" : "\(TPOTime.hm(e.start))–\(TPOTime.hm(e.end))").foregroundStyle(.secondary).monospacedDigit()
+                            }
+                        }
+                    }
+                }
+                if let s = store.tpo, !ledige.isEmpty {
+                    Section("Ledige tjenester") {
+                        ForEach(ledige) { v in
+                            let r = LedigeKalender.vurder(v, snap: s, privat: privat)
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack {
+                                    Text("Dv \(v.id)").bold()
+                                    Spacer()
+                                    Text("\(v.fra) \(TPOFormat.hm(v.start))–\(v.til) \(TPOFormat.hm(v.slutt))").monospacedDigit()
+                                }
+                                if !v.oppgaver.isEmpty { Text(v.oppgaver.joined(separator: " · ")).font(.footnote).foregroundStyle(.secondary) }
+                                Label(r.tekst, systemImage: r.nivaa == .passer ? "checkmark.circle.fill" : r.nivaa == .krasj ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
+                                    .font(.footnote.bold())
+                                    .foregroundStyle(r.nivaa == .passer ? Color.green : r.nivaa == .krasj ? Color.red : Color.orange)
+                            }
+                        }
+                    }
+                }
             } else if store.tpo != nil {
                 Section { Text("TPO har ingenting for denne dagen.").foregroundStyle(.secondary) }
             } else {
@@ -224,6 +273,24 @@ struct TPODagDetalj: View {
         .listStyle(.insetGrouped)
         .navigationTitle(Self.tittel(dato))
         .navigationBarTitleDisplayMode(.inline)
+        // Samme piler som i Dagsverk: ▲ forrige dag, ▼ neste dag (Tor 21.12.2026)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { if let f = forrige { withAnimation { dato = f } } } label: { Label("Forrige dag", systemImage: "chevron.up") }
+                    .disabled(forrige == nil)
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { if let n = neste { withAnimation { dato = n } } } label: { Label("Neste dag", systemImage: "chevron.down") }
+                    .disabled(neste == nil)
+            }
+            if visKalender, let s = store.tpo {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink { LedigeKalender(snap: s, store: store) } label: { Label("Kalender", systemImage: "calendar") }
+                }
+            }
+        }
+        .sensoryFeedback(.selection, trigger: dato)
+        .onAppear { privat = PrivateCalendar.load() }
         .refreshable { store.refreshTPO(force: true) }
         // Vis kopien med en gang, og prøv å hente nytt (og logge inn) i bakgrunnen
         .onAppear { store.refreshTPO() }

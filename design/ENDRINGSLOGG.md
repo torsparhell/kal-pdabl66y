@@ -1028,3 +1028,6 @@ Innstillinger.swift, tannhjul på alle fanene, ⋯-menyen på Oppfølging fjerne
 - 20.12.2026 Regnskap (Tor sa ja): «Endre navn på bilaget» fra Innboks sier igjen at navnet i Fiken-innboksen ikke endres. Angre: revert commiten.
 ## 20.12.2026 – Almanakk og Jobb: vakter endret i TPO (Tor valgte skissene 20.12 kl. 23:20). Angre: revert commiten.
 Almanakk: endrede vakter oransje med ⚠ i måneden (iPhone og Mac), vaktbånd lysere med kant i mørk modus, høyere trykkflate og trykkmarkering på bånd, ⚠ med antall i søylen/verktøylinja, kortet åpner i full høyde, strekning og tog for det nye dagsverket under «Nå», Avvis lager gjøremål. Jobb: Før/Nå med Godta/Avvis i TPO-lista (Sett for avvik uten forslag), gult banner på Dagsverk, sirkulærbanneret uten numrene.
+
+## 21.12.2026 – Jobb: kalender og piler i TPO (skisse B)
+- TPO: «Kalender» i søylen, «Kommende» viser alle dager. Kalenderen viser dagsverknummer stort og fri/koder i grått; trykk på dag åpner dagssiden i stedet for et ark. Dagssiden har ▲▼ og viser private avtaler og ledige tjenester. Hvorfor: Tor ville bla mellom dagsverk og ha kalender som i TPO, og valgte én kalender (B). Angre: tilbakestill commiten.

@@ -24,7 +24,7 @@ enum JK {
 
 /// Én ting i kalenderen: privat avtale, ditt dagsverk eller ledige tjenester
 struct JKItem: Identifiable, Hashable {
-    enum Kind: Hashable { case privat, dagsverk, ledig }
+    enum Kind: Hashable { case privat, dagsverk, ledig, fri }
     var id: String
     var title: String
     var start: Date
@@ -231,6 +231,18 @@ struct JKDayCell: View {
             .padding(.horizontal, 3).frame(height: JK.header - 4).padding(.top, 4)
             Color.clear.frame(height: CGFloat(reserved) * JK.line)
             ForEach(shown) { e in
+                if e.kind == .dagsverk {
+                    // Som i TPO: dagsverknummeret stort (Tor 21.12.2026, skisse B)
+                    Text(e.title).font(.subheadline.bold()).foregroundStyle(e.color)
+                        .monospacedDigit().fixedSize()
+                        .padding(.leading, 4)
+                        .frame(maxWidth: .infinity, minHeight: JK.line, alignment: .leading)
+                } else if e.kind == .fri {
+                    Text(e.title).font(.caption2.weight(.medium)).foregroundStyle(.secondary)
+                        .fixedSize()
+                        .padding(.leading, 4)
+                        .frame(maxWidth: .infinity, minHeight: JK.line, alignment: .leading)
+                } else {
                 HStack(spacing: 3) {
                     Circle().fill(e.color).frame(width: 7, height: 7)
                     Text(e.title).font(.system(size: 11, weight: e.kind == .privat ? .regular : .semibold))
@@ -240,6 +252,7 @@ struct JKDayCell: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .frame(height: JK.line)
                 .clipped()
+                }
             }
             if hidden > 0 {
                 Text("+\(hidden) til").font(.system(size: 10)).foregroundStyle(.secondary).padding(.leading, 3).frame(height: JK.line)
