@@ -4030,16 +4030,10 @@ struct KjopSide: View {
                         }
                     }
                 }
-                .alert("Endre navn", isPresented: Binding(get: { endrerBilag != nil }, set: { if !$0 { endrerBilag = nil } })) {
-                    TextField("Navn", text: $nyttBilagNavn)
-                    Button("Lagre navnet") { if let b = endrerBilag { lagreBilagNavn(b, nyttBilagNavn) } }
-                    if let b = endrerBilag, bilagLager.navn[bilagNokkel(b)] != nil {
-                        Button("Bruk navnet appen fant") { lagreBilagNavn(b, "") }
-                    }
-                    Button("Avbryt", role: .cancel) {}
-                } message: {
-                    Text("Navnet gjelder i Regnskap på alle enhetene dine.")
-                }
+                .modifier(EndreBilagsnavn(vis: Binding(get: { endrerBilag != nil }, set: { if !$0 { endrerBilag = nil } }),
+                                          navn: $nyttBilagNavn,
+                                          tilbake: endrerBilag.flatMap { bilagLager.navn[bilagNokkel($0)] != nil ? "Bruk navnet appen fant" : nil },
+                                          lagre: { n in if let b = endrerBilag { lagreBilagNavn(b, n) } }))
             } else if handel != nil {
                 Section { Label("Kjøpet har ikke noe bilag i Fiken", systemImage: "doc.badge.ellipsis").foregroundStyle(.orange) }
             }

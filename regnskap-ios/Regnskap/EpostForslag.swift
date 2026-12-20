@@ -341,13 +341,8 @@ struct LesSelvFilView: View {
                 .disabled(lagrer)
             }
         }
-        .alert("Beløpet på bilaget", isPresented: $skrivBelop) {
-            TextField("", text: $tekst, prompt: Text("0,00")).tastatur(.desimal)
-            Button("Lagre beløpet og let etter banklinja") { Task { await lagre() } }
-            Button("Avbryt", role: .cancel) {}
-        } message: {
-            Text("Skriv totalbeløpet du ser på kvitteringen.")
-        }
+        .modifier(SkrivBilagsbelop(vis: $skrivBelop, tekst: $tekst, handling: "Lagre beløpet og let etter banklinja",
+                                   lagre: { Task { await lagre() } }))
         .task { await hentFil() }
     }
 

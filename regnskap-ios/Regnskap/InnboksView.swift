@@ -109,16 +109,10 @@ struct InnboksView: View {
             .navigationSubtitle(store.laster ? "Oppdaterer …" : undertittel)
             .navigationDestination(for: Kilde.self) { BokforView(kilde: $0) }
             .searchable(text: $sok)
-            .alert("Endre navn", isPresented: Binding(get: { nyttNavnFor != nil }, set: { if !$0 { nyttNavnFor = nil } })) {
-                TextField("Navn", text: $nyttNavn)
-                Button("Lagre navnet") { lagreNavn(nyttNavn) }
-                if let b = nyttNavnFor, bilagInfo.navn["innboks:\(b.document_id)"] != nil {
-                    Button("Bruk navnet fra Fiken") { lagreNavn("") }
-                }
-                Button("Avbryt", role: .cancel) {}
-            } message: {
-                Text("Navnet gjelder i Regnskap på alle enhetene dine. Fiken-innboksen beholder sitt.")
-            }
+            .modifier(EndreBilagsnavn(vis: Binding(get: { nyttNavnFor != nil }, set: { if !$0 { nyttNavnFor = nil } }),
+                                      navn: $nyttNavn,
+                                      tilbake: nyttNavnFor.flatMap { bilagInfo.navn["innboks:\($0.document_id)"] != nil ? "Bruk navnet fra Fiken" : nil },
+                                      lagre: { lagreNavn($0) }))
             .oppdaterbar { await store.oppdaterNa() }
             .task(id: store.sistHentet) { await beregnGjett() }
             // Skisse 6 (Tor 12.12.2026): «Nytt bilag» nederst i søylen – bilde eller fil rett til Fiken-innboksen

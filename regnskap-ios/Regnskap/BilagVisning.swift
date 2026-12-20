@@ -414,16 +414,9 @@ struct BilagNavnKnapp: View {
         }
         .buttonStyle(.plain)
         .accessibilityHint("Endre navnet")
-        .alert("Endre navn", isPresented: $endrerNavn) {
-            TextField("Navn", text: $nyttNavn)
-            Button("Lagre navnet") { lagreNavn(nyttNavn) }
-            if lager.navn[nokkel] != nil {
-                Button("Bruk navnet appen fant") { lagreNavn("") }
-            }
-            Button("Avbryt", role: .cancel) {}
-        } message: {
-            Text("Navnet gjelder i Regnskap på alle enhetene dine.")
-        }
+        .modifier(EndreBilagsnavn(vis: $endrerNavn, navn: $nyttNavn,
+                                  tilbake: lager.navn[nokkel] != nil ? "Bruk navnet appen fant" : nil,
+                                  lagre: { lagreNavn($0) }))
     }
 
     private func lagreNavn(_ n: String) {

@@ -135,3 +135,7 @@ Tor om «Noe gikk galt – Det tok for lang tid å få svar»: «helt dust … s
 
 ## Superføring-økt på Mac (17.12.2026, Tor valgte skisse A)
 Tor: «fire vertikale menyer og alt for dårlig plass». Sidemenyen skjules mens en økt er åpen (`MacOkt` i Okt.swift, `columnVisibility` i MacHoved), lista over linjene er 230 pt bred med én linje per banklinje (dato, navn, beløp), og føringen og bilaget deler resten. iPhone er uendret. Minste vindusbredde er 1140 (rettet fra 1060 20.12.2026: sidemeny 260 + banklinjer 260 + føring og bilag 610 + skillelinjer), så sidemenyen aldri klemmes og kuttes.
+
+## Designgjennomgang 20.12.2026
+- Beløp på bilag skrives alltid i den samme popupen «Beløpet på bilaget» (`SkrivBilagsbelop` i `BilagPopuper.swift`), og navn endres alltid i «Endre navn på bilaget» (`EndreBilagsnavn`). Lag aldri en ny variant – bruk disse. Knappene sier hele handlingen («Lagre det nye navnet», «Bruk beløpet på bilaget»).
+- «Be om kvittering» uten «…».

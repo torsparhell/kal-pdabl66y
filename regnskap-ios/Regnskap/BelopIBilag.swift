@@ -470,13 +470,8 @@ struct BelopVisning: View {
                     }
                 }
             }
-            .alert("Beløpet i vedlegget", isPresented: $skrivBelop) {
-                TextField("", text: $tekst, prompt: Text("0,00")).tastatur(.desimal)
-                Button("Bruk beløpet") { ferdigEndre() }
-                Button("Avbryt", role: .cancel) { dismiss() }
-            } message: {
-                Text("Appen kan ikke lese denne filtypen. Skriv beløpet du ser i vedlegget.")
-            }
+            .modifier(SkrivBilagsbelop(vis: $skrivBelop, tekst: $tekst, handling: "Bruk beløpet på bilaget",
+                                       lagre: { ferdigEndre() }, avbryt: { dismiss() }))
             .sensoryFeedback(.success, trigger: bekreftet)
             .task(id: fil.id) { await last() }
     }

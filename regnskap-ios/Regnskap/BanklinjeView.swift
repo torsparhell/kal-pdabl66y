@@ -425,7 +425,7 @@ struct BanklinjeView: View {
                         Label("Ingen bilag valgt – velg et under. Alle linjer må ha bilag.", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
                     } else {
                         Label("Ingen bilag valgt – velg et under. Alle linjer må ha bilag.", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
-                        Button("Be om kvittering …", systemImage: "envelope") {
+                        Button("Be om kvittering", systemImage: "envelope") {
                             guard !henterKvitteringEpost else { return }
                             henterKvitteringEpost = true
                             Task {
