@@ -57,6 +57,8 @@ struct RootView: View {
     /// Dagen i panelet på den indre skjermen; «+» lager hendelsen der
     @State private var valgtDag = CalendarMath.cal.startOfDay(for: Date())
     @Environment(\.horizontalSizeClass) private var bredde
+    /// Måned eller liste (forslag 20.12.2026)
+    @AppStorage("almanakkVisning") private var visning = AlmanakkVisning.maned.rawValue
 
     var body: some View {
         Group {
@@ -64,7 +66,15 @@ struct RootView: View {
                 WelcomeView()
             } else {
                 NavigationStack {
-                    CalendarMonthView(newEvent: $newEvent, valgtDag: $valgtDag, aapne: $aapneHendelse)
+                    Group {
+                        // Forslag 20.12.2026: liste med ukestripe på den ytre skjermen. Indre skjerm beholder måned + dag.
+                        if visning == AlmanakkVisning.liste.rawValue && bredde != .regular {
+                            ListeVisning(valgtDag: $valgtDag, newEvent: $newEvent)
+                        } else {
+                            CalendarMonthView(newEvent: $newEvent, valgtDag: $valgtDag, aapne: $aapneHendelse)
+                        }
+                    }
+                        .toolbar { if bredde != .regular { VisningKnapp() } }
                         .navigationTitle("")
                         .navigationBarTitleDisplayMode(.inline)
                         // Søylen på iPhone Duo (Tor 30.11.2026, se almanakk-ios/DESIGN.md):

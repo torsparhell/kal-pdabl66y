@@ -972,3 +972,6 @@ Hvit liste uten grå kant (plain), trykk på oppgave = «Si noe»-feltet sprette
 - 20.12.2026 Alle appene (feiljakt, Tor: «fiks alle disse og alle andre fra feilregisteret nå»): knapper med ramme bruker ikke lenger `Label` (ble høy pille uten tekst når raden var trang) – `KnappEtikett` er flyttet til `felles/Sources/Felles/KnappEtikett.swift` og brukt i Regnskap, Brev, Jobb, Almanakk, Referat, Gjøreliste Mac og kalenderskjermene; lange tekster er `HStack { Image; Text }` som brytes. Høydene er holdt som før. Angre: denne dagens commits per app.
 - 20.12.2026 Regnskap Mac: minstebredden på vinduet 1060 → 1140 og høyre rute 600 → 610 (sidemenyen ble kuttet i venstrekanten). Angre: tallene i `RegnskapApp.swift` og `MacHoved.swift`.
 - 20.12.2026 Kalender Mac (Almanakk og Brev): høyreklikk i tidsrutenettet heter «Ny hendelse her» (før «Ny hendelse kl. HH:MM» med feil tid) og bruker tiden der musa står. Angre: `felles/KalenderSkjermerMac/MacTimeGrid.swift`.
+
+## 20.12.2026 – FORSLAG Almanakk: uke- og listevisning (gren forslag/almanakk-ukeliste, ikke main)
+Ny visningsknapp i søylen og ListeVisning.swift. Angres ved å ikke slå sammen grenen.

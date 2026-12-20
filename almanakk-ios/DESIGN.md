@@ -95,3 +95,9 @@ Dekker til og med: «Samme dag», møterom og andres jobbkalendere
 - **«+» på hendelseskortet** (Tor 15.12.2026): nederst i søylen står «+ Ny hendelse», som åpner det vanlige skjemaet for ny hendelse på samme dag. Mac: knappen «Ny hendelse» mellom forrige/neste i panelet.
 - **Dag med bare én hendelse** (Tor 15.12.2026): trykk på dagen i måneden åpner hendelseskortet direkte, ikke dagsvisningen. Gjelder den ytre skjermen (på den indre står dagen alltid til høyre).
 - **Trykk hvor som helst i dagsruta** (Tor 15.12.2026): på den ytre skjermen åpner også trykk på en hendelseslinje dagen (eller kortet når dagen har én hendelse) – linjene dekket hele ruta, så det var nesten umulig å treffe dagen. Bånd (heldags, flerdags, nattevakter) åpner fortsatt hendelsen. «Åpne» i menyen ved langt trykk åpner alltid selve hendelsen. Indre skjerm: som før.
+
+## FORSLAG: Uke- og listevisning (grenen forslag/almanakk-ukeliste, 20.12.2026 – ikke vedtatt)
+Laget som kode uten skisse fordi Tor ba om det 20.12.2026; Tor velger om det slås sammen.
+- Ny knapp øverst i søylen under Søk: «Liste» (list.bullet.below.rectangle) / «Måned» (calendar). Valget huskes.
+- Listevisning (bare ytre skjerm; indre skjerm beholder måned + dag): ukestripe øverst (måned og ukenummer, sju dager med én bokstav, prikker i kalenderfarge, valgt dag i blå sirkel). Sveip sidelengs bytter uke, trykk på en dag ruller lista dit.
+- Under: alle dagene som én liste med dagsoverskrift som blir stående øverst, vær fra Yr, og samme rader som dagslista. Tom dag viser «Ingen hendelser»; trykk lager ny hendelse den dagen. «I dag» i søylen ruller til i dag.
