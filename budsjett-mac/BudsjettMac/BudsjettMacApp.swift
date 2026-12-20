@@ -17,11 +17,14 @@ struct BudsjettMacApp: App {
             }
             .environmentObject(store)
             .frame(minWidth: 900, minHeight: 560)
-            .alert("Noe gikk galt", isPresented: Binding(get: { store.feil != nil }, set: { if !$0 { store.feil = nil } })) {
-                Button("Lukk", role: .cancel) {}
-            } message: { Text(store.feil ?? "") }
+            // Feil som banner øverst med tjeneste, kode og «Prøv igjen», lagret i app_feil (designgjennomgangen 20.12.2026)
+            .feilBanner(store)
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                 if store.innlogget { Task { await store.last() } }
+            }
+            // Det som venter på angre-tiden, sendes før appen avsluttes
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+                store.fullforVentende()
             }
         }
         .defaultSize(width: 1180, height: 760)
@@ -64,7 +67,7 @@ struct BudsjettKommandoer: Commands {
                 Button("Det som ble brukt forrige måned") { Task { await store.autoFordel("brukt_forrige") } }
                 Button("Snitt siste 12 måneder") { Task { await store.fordelSnitt12() } }
             }
-            Button("Nullstill fordelingen …") { Kommando.send(.nullstill) }
+            Button("Nullstill fordelingen") { Kommando.send(.nullstill) }
             Divider()
             Button("Budsjett") { Kommando.send(.gaTil("budsjett")) }.keyboardShortcut("1", modifiers: .command)
             Button("Til gjennomgang") { Kommando.send(.gaTil("gjennomgang")) }.keyboardShortcut("2", modifiers: .command)
@@ -115,7 +118,6 @@ struct Hovedvindu: View {
     @State private var valgt: Seksjon? = .budsjett
     @State private var nyTransaksjon = false
     @State private var visOm = false
-    @State private var bekreftNullstill = false
     @State private var nyKonto = false
     @State private var kobleBank = false
 
@@ -172,13 +174,12 @@ struct Hovedvindu: View {
         .sheet(isPresented: $visOm) { MacOmMetoden() }
         .sheet(isPresented: $nyKonto) { MacNyKonto() }
         .sheet(isPresented: $kobleBank) { MacKobleBank(forhandsvalgt: nil) }
-        .confirmationDialog("Nullstille all fordeling i \(Fmt.manedNavn(store.maned))?", isPresented: $bekreftNullstill) {
-            Button("Nullstill", role: .destructive) { Task { await store.autoFordel("null") } }
-        } message: { Text("Alle kategorier får 0 kr fordelt denne måneden. Pengene går tilbake til Klar til fordeling.") }
+        // Nullstilling skjer med en gang, og angre-boblen legger beløpene tilbake (designgjennomgangen 20.12.2026)
+        .angreBoble()
         .paKommando { k in
             switch k {
             case .nyTransaksjon: nyTransaksjon = true
-            case .nullstill: bekreftNullstill = true
+            case .nullstill: Task { await store.nullstillMedAngre() }
             case .omMetoden: visOm = true
             case .gaTil(let s):
                 switch s {

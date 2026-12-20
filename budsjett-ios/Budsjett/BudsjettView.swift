@@ -18,7 +18,6 @@ struct BudsjettView: View {
     @State var visOmMetoden = false
     @State var visInnboks = false
     @State var fordelt = 0
-    @State private var bekreftNullstill = false
     @Environment(\.horizontalSizeClass) private var bredde
     @AppStorage("sammenslatteGrupper") var sammenslattRa = "Kredittkortbetalinger"
 
@@ -85,7 +84,7 @@ struct BudsjettView: View {
         }
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
-                Button(role: .destructive) { bekreftNullstill = true } label: { Label("Nullstill fordelingen", systemImage: "arrow.counterclockwise") }
+                Button(role: .destructive) { Task { await store.nullstillMedAngre() } } label: { Label("Nullstill fordelingen", systemImage: "arrow.counterclockwise") }
                 Divider()
                 Button { visOmMetoden = true } label: { Label("Slik virker budsjettet", systemImage: "questionmark.circle") }
             } label: { Image(systemName: "ellipsis") }
@@ -180,16 +179,12 @@ struct BudsjettView: View {
             .sheet(isPresented: $visInnboks, onDismiss: { Task { await store.last() } }) {
                 NavigationStack {
                     InnboksView()
+                        .angreBoble()
                         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Ferdig") { visInnboks = false } } }
                 }
             }
-            // Nullstilling fjerner all fordeling for måneden: spør først (design-review 1.12.2026)
-            .confirmationDialog("Nullstille fordelingen for \(Fmt.manedNavn(store.maned))?", isPresented: $bekreftNullstill, titleVisibility: .visible) {
-                Button("Nullstill", role: .destructive) { Task { await store.autoFordel("null") } }
-                Button("Avbryt", role: .cancel) {}
-            } message: {
-                Text("Alle beløp du har fordelt denne måneden settes til 0 kr og går tilbake til «Klar til fordeling».")
-            }
+            // Nullstilling skjer med en gang, og angre-boblen legger beløpene tilbake (designgjennomgangen 20.12.2026;
+            // før: «Nullstille fordelingen?»-boks fra design-reviewen 1.12.2026)
             .sensoryFeedback(.success, trigger: fordelt)
             .overlay { if store.laster && store.oversikt == nil { ProgressView() } }
         }

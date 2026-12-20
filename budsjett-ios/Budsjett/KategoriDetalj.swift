@@ -78,7 +78,7 @@ struct KategoriDetalj: View {
                         if transaksjoner.isEmpty {
                             Text("Ingen transaksjoner").foregroundStyle(.secondary)
                         }
-                        ForEach(transaksjoner) { t in
+                        ForEach(transaksjoner.filter { !store.slettet.contains($0.id) }) { t in
                             Button { redigerer = t } label: { TransaksjonRad(t: t, visKonto: true) }
                                 .buttonStyle(.plain)
                         }
@@ -104,6 +104,7 @@ struct KategoriDetalj: View {
                     TransaksjonEditor(eksisterende: t, kontoId: t.konto_id)
                 }
                 .sensoryFeedback(.success, trigger: lagret)
+                .onChange(of: store.transaksjonerEndret) { Task { await lastTransaksjoner() } }
             } else {
                 ProgressView()
             }

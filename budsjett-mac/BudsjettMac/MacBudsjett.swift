@@ -141,7 +141,7 @@ struct MacBudsjett: View {
                 Button("Det som ble brukt forrige måned") { Task { await store.autoFordel("brukt_forrige") } }
                 Button("Snitt siste 12 måneder") { Task { await store.fordelSnitt12() } }
                 Divider()
-                Button("Nullstill fordelingen …", role: .destructive) { Kommando.send(.nullstill) }
+                Button("Nullstill fordelingen", role: .destructive) { Kommando.send(.nullstill) }
             } label: { Label("Fordel automatisk", systemImage: "wand.and.stars") }
             .help("Fordel automatisk")
             SynkKnapp()

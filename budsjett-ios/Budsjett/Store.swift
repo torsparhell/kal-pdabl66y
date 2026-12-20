@@ -14,7 +14,11 @@ final class Store: ObservableObject {
     @Published var grupper: [GruppeInfo] = []
     @Published var laster = false
     @Published var feil: String?
+    /// Tjenesten og feilkoden til `feil`, vist i feilbanneret (designgjennomgangen 20.12.2026).
+    @Published var feilKode: String?
     @Published var synker = false
+    /// Øker når en transaksjon er lagret, så åpne lister henter på nytt.
+    @Published var transaksjonerEndret = 0
 
     var manedIso: String { Fmt.iso(maned) }
 
@@ -34,7 +38,7 @@ final class Store: ObservableObject {
     func vis(_ e: Error) {
         if case APIError.notLoggedIn = e { innlogget = false; return }
         if (e as? URLError)?.code == .cancelled { return }
-        feil = norskFeil(e)
+        settFeil(norskFeil(e), kode: Self.feilkode(e), detaljer: String(describing: e))
     }
 
     /// Endringer som venter på nett (regnet ut lokalt så lenge)
@@ -84,7 +88,7 @@ final class Store: ObservableObject {
             do { try await API.shared.kall(handling, body); return true }
             catch let e as URLError where e.code != .cancelled {
                 if !Self.sikkertIkkeSendt(e) && Self.kanIkkeGjentas(handling, body) {
-                    feil = Self.usikkerTekst
+                    settFeil(Self.usikkerTekst, kode: Self.feilkode(e))
                     await last()
                     return false
                 }
@@ -121,7 +125,7 @@ final class Store: ObservableObject {
             catch let e as URLError where e.code != .cancelled {
                 // Kan ha gått gjennom: en flytting sendes ikke på nytt, Tor får beskjed om å sjekke.
                 guard !Self.sikkertIkkeSendt(e) && Self.kanIkkeGjentas(op.handling, op.dict) else { return }
-                feil = Self.usikkerTekst
+                settFeil(Self.usikkerTekst, kode: Self.feilkode(e))
             }
             catch APIError.notLoggedIn {
                 // Innloggingen er borte: endringen blir liggende i køen til Tor har logget inn igjen.
@@ -132,10 +136,10 @@ final class Store: ObservableObject {
                 // En flytting kan ha gått gjennom og sendes ikke på nytt.
                 if case .http(let kode, _) = a, kode >= 500 || kode == 408 || kode == 429, (op.forsok ?? 0) < 4, !Self.kanIkkeGjentas(op.handling, op.dict) {
                     if let i = ko.firstIndex(where: { $0.id == op.id }) { ko[i].forsok = (op.forsok ?? 0) + 1; BudsjettKo.skriv(ko) }
-                    feil = "Serveren hadde en feil, så en endring venter. Den sendes på nytt senere."
+                    settFeil("Serveren hadde en feil, så en endring venter. Den sendes på nytt senere.", kode: Self.feilkode(a))
                     return
                 }
-                feil = "En endring kunne ikke lagres: \(norskFeil(a))"
+                settFeil("En endring kunne ikke lagres: \(norskFeil(a))", kode: Self.feilkode(a), detaljer: String(describing: a))
             }
             catch {
                 // Avbrutt (f.eks. skjermen ble lukket): endringen blir liggende og sendes neste gang.
@@ -143,10 +147,10 @@ final class Store: ObservableObject {
                 // Fornyingen av innloggingen feilet midlertidig (429/5xx): køen blir liggende. Før falt hver endring
                 // i køen gjennom hit og ble fjernet – alt som ventet forsvant på én gang.
                 if error is SupabaseFeil {
-                    feil = "Fikk ikke fornyet innloggingen akkurat nå. Endringene venter og sendes senere."
+                    settFeil("Fikk ikke fornyet innloggingen akkurat nå. Endringene venter og sendes senere.", kode: Self.feilkode(error))
                     return
                 }
-                feil = "En endring kunne ikke lagres: \(norskFeil(error))"
+                settFeil("En endring kunne ikke lagres: \(norskFeil(error))", kode: Self.feilkode(error), detaljer: String(describing: error))
             }
             ko.removeAll { $0.id == op.id }; BudsjettKo.skriv(ko)
         }
@@ -301,7 +305,10 @@ final class Store: ObservableObject {
         // Ny transaksjon får id-en sin her, så den ikke lages to ganger om svaret uteblir og den sendes på nytt.
         var t = t
         if t["id"] as? String == nil { t["id"] = nil; t["ny_id"] = UUID().uuidString.lowercased() }
-        return await skriv("transaksjon_lagre", t)
+        let ok = await skriv("transaksjon_lagre", t)
+        // Lister som viser transaksjoner, henter på nytt (autolagringen kan bli ferdig etter at arket er lukket)
+        if ok { transaksjonerEndret += 1 }
+        return ok
     }
 
     func slett(_ id: String) async -> Bool {
@@ -318,6 +325,122 @@ final class Store: ObservableObject {
         // Widgeten skal ikke vise tallene etter utlogging.
         BudsjettWidgetData.slett()
         WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    // MARK: Angre-boble (designgjennomgangen 20.12.2026)
+    // Sletting, nullstilling, fjerning av bankkobling og godkjenning av forslag gjøres med en gang, uten «Slette …?»-boks.
+    // Det som ikke kan angres på serveren (sletting, fjerning av kobling, godkjenning), venter i 6 sekunder og skjules
+    // så lenge; trykker Tor Angre, sendes det aldri. Går appen i bakgrunnen, sendes det med en gang.
+
+    @Published var angreTilbud: AngreTilbud?
+    /// Transaksjoner, mål og bankkoblinger som er slettet (eller venter på å bli det). Skjules i listene.
+    @Published var slettet: Set<String> = []
+    /// Forslag som er godtatt (eller venter på det). Skjules i Til gjennomgang.
+    @Published var godtatt: Set<String> = []
+    private var ventendeUtfor: (() async -> Void)?
+    private var ventendeAngre: (() async -> Void)?
+    private var angreJobb: Task<Void, Never>?
+
+    /// Viser «<tekst>  Angre» nederst i 6 sekunder. `utfor` kjøres når tiden er ute, når et nytt tilbud kommer,
+    /// eller når appen går i bakgrunnen; `angre` når Tor trykker Angre.
+    func tilbyAngre(_ tekst: String, utfor: (() async -> Void)? = nil, angre: (() async -> Void)? = nil) {
+        fullforVentende()
+        ventendeUtfor = utfor
+        ventendeAngre = angre
+        let tilbud = AngreTilbud(id: UUID(), tekst: tekst)
+        withAnimation(.snappy) { angreTilbud = tilbud }
+        angreJobb = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(6))
+            guard !Task.isCancelled, self?.angreTilbud?.id == tilbud.id else { return }
+            self?.fullforVentende()
+        }
+    }
+
+    /// Utfører det som venter og tar bort boblen.
+    func fullforVentende() {
+        angreJobb?.cancel()
+        angreJobb = nil
+        let utfor = ventendeUtfor
+        ventendeUtfor = nil
+        ventendeAngre = nil
+        if angreTilbud != nil { withAnimation(.snappy) { angreTilbud = nil } }
+        if let utfor { Task { await utfor() } }
+    }
+
+    /// «Angre» i boblen.
+    func angre() {
+        angreJobb?.cancel()
+        angreJobb = nil
+        let angre = ventendeAngre
+        ventendeUtfor = nil
+        ventendeAngre = nil
+        withAnimation(.snappy) { angreTilbud = nil }
+        if let angre { Task { await angre() } }
+    }
+
+    /// Sletter transaksjoner med angre-boble (før: «Slette transaksjonen?»-boks, og sveip slettet uten angre).
+    func slettMedAngre(_ ider: [String]) {
+        guard !ider.isEmpty else { return }
+        withAnimation(.snappy) { slettet.formUnion(ider) }
+        tilbyAngre(ider.count == 1 ? "Transaksjonen er slettet" : "\(ider.count) transaksjoner er slettet") { [weak self] in
+            guard let self else { return }
+            var feilet: [String] = []
+            for id in ider {
+                if !(await self.slett(id)) { feilet.append(id) }
+            }
+            if !feilet.isEmpty { withAnimation(.snappy) { self.slettet.subtract(feilet) } }
+            if self.ko.isEmpty { await self.last() }
+        } angre: { [weak self] in
+            withAnimation(.snappy) { self?.slettet.subtract(ider) }
+        }
+    }
+
+    /// Godtar forslagene med angre-boble (før: «Godta N forslag …?»-boks).
+    func godtaMedAngre(_ ider: [String], tekst: String) {
+        guard !ider.isEmpty else { return }
+        withAnimation(.snappy) { godtatt.formUnion(ider) }
+        tilbyAngre(tekst) { [weak self] in
+            guard let self else { return }
+            await self.godkjenn(ider)
+            if self.ko.isEmpty { await self.last() }
+        } angre: { [weak self] in
+            withAnimation(.snappy) { self?.godtatt.subtract(ider) }
+        }
+    }
+
+    /// Nullstiller fordelingen for måneden med en gang; Angre legger de gamle beløpene tilbake.
+    func nullstillMedAngre() async {
+        let maned = manedIso
+        let navn = Fmt.manedNavn(self.maned)
+        let for_ = alleKategorierIBudsjett.filter { abs($0.fordelt) > 0.004 }.map { ($0.id, $0.fordelt) }
+        await autoFordel("null")
+        tilbyAngre("Fordelingen for \(navn) er nullstilt", angre: { [weak self] in
+            guard let self else { return }
+            for (id, belop) in for_ { await self.skriv("fordel", ["kategori_id": id, "maned": maned, "belop": belop]) }
+            if self.ko.isEmpty { await self.last() }
+        })
+    }
+
+    /// Sletter et sparemål med angre-boble.
+    func slettMalMedAngre(_ id: String, navn: String) {
+        withAnimation(.snappy) { _ = slettet.insert(id) }
+        tilbyAngre("«\(navn)» er slettet") { [weak self] in
+            do { try await API.shared.kall("langtidsmal_slett", ["id": id]) }
+            catch { withAnimation(.snappy) { _ = self?.slettet.remove(id) }; self?.vis(error) }
+        } angre: { [weak self] in
+            withAnimation(.snappy) { _ = self?.slettet.remove(id) }
+        }
+    }
+
+    /// Fjerner bankkoblingen med angre-boble. Kontoene og transaksjonene blir liggende.
+    func fjernKoblingMedAngre(_ id: String, bank: String) {
+        withAnimation(.snappy) { _ = slettet.insert(id) }
+        tilbyAngre("Koblingen til \(bank) er fjernet") { [weak self] in
+            do { try await API.shared.kall("kobling_slett", ["id": id]); await self?.last() }
+            catch { withAnimation(.snappy) { _ = self?.slettet.remove(id) }; self?.vis(error) }
+        } angre: { [weak self] in
+            withAnimation(.snappy) { _ = self?.slettet.remove(id) }
+        }
     }
 
     // MARK: Skjulte kontoer (designvalg punkt 20 og 21, Tor 12.12.2026)

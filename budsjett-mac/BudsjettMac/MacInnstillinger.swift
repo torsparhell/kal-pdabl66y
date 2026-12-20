@@ -23,14 +23,13 @@ struct MacInnstillinger: View {
 private struct BankerFane: View {
     @EnvironmentObject var store: Store
     @State private var koble: BankNavn?
-    @State private var fjern: Kobling?
 
     struct BankNavn: Identifiable { var navn: String?; var id: String { navn ?? "ny" } }
 
     var body: some View {
         Form {
             Section {
-                ForEach(store.oversikt?.koblinger ?? []) { k in
+                ForEach((store.oversikt?.koblinger ?? []).filter { !store.slettet.contains($0.id) }) { k in
                     HStack {
                         VStack(alignment: .leading) {
                             Text(k.aspsp)
@@ -48,7 +47,8 @@ private struct BankerFane: View {
                         Text(k.statusTekst)
                             .foregroundStyle(k.status == "aktiv" ? Color.green : Color.orange)
                         Button("Forny …") { koble = BankNavn(navn: k.aspsp) }
-                        Button("Fjern", role: .destructive) { fjern = k }
+                        // Fjernes med en gang, med angre-boble nederst (designgjennomgangen 20.12.2026)
+                        Button("Fjern", role: .destructive) { store.fjernKoblingMedAngre(k.id, bank: k.aspsp) }
                     }
                 }
                 if (store.oversikt?.koblinger ?? []).isEmpty { Text("Ingen banker koblet til").foregroundStyle(.secondary) }
@@ -63,14 +63,7 @@ private struct BankerFane: View {
         }
         .formStyle(.grouped)
         .sheet(item: $koble) { b in MacKobleBank(forhandsvalgt: b.navn) }
-        .confirmationDialog("Fjerne koblingen til \(fjern?.aspsp ?? "")?", isPresented: Binding(get: { fjern != nil }, set: { if !$0 { fjern = nil } })) {
-            Button("Fjern", role: .destructive) {
-                if let k = fjern { Task {
-                    do { try await API.shared.kall("kobling_slett", ["id": k.id]); await store.last() }
-                    catch { store.vis(error) }
-                } }
-            }
-        } message: { Text("Kontoene og transaksjonene blir liggende, men det hentes ikke mer fra banken.") }
+        .angreBoble()
     }
 }
 

@@ -18,12 +18,13 @@ struct BudsjettApp: App {
                 }
             }
             .environmentObject(store)
-            .alert("Noe gikk galt", isPresented: Binding(get: { store.feil != nil }, set: { if !$0 { store.feil = nil } })) {
-                Button("OK", role: .cancel) {}
-            } message: { Text(store.feil ?? "") }
+            // Feil som banner øverst med tjeneste, kode og «Prøv igjen», lagret i app_feil (designgjennomgangen 20.12.2026)
+            .feilBanner(store)
             .onOpenURL { _ in Task { await store.last() } }
             .onChange(of: fase) { _, ny in
                 if ny == .active { Task { await store.last() } }
+                // Det som venter på angre-tiden, sendes før appen legges bort
+                if ny == .background { store.fullforVentende() }
             }
         }
     }
@@ -33,9 +34,9 @@ struct Hovedvisning: View {
     @EnvironmentObject var store: Store
     var body: some View {
         TabView {
-            Tab("Budsjett", systemImage: "square.grid.2x2") { BudsjettView() }
-            Tab("Kontoer", systemImage: "building.columns") { KontoerView() }
-            Tab("Plan", systemImage: "chart.line.uptrend.xyaxis") { PlanView() }
+            Tab("Budsjett", systemImage: "square.grid.2x2") { BudsjettView().angreBoble() }
+            Tab("Kontoer", systemImage: "building.columns") { KontoerView().angreBoble() }
+            Tab("Plan", systemImage: "chart.line.uptrend.xyaxis") { PlanView().angreBoble() }
         }
         .task { await store.last() }
     }

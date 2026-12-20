@@ -38,11 +38,10 @@ struct MacTransaksjoner: View {
     @State private var ny = false
     @State private var avstem = false
     @State private var avstemTekst = ""
-    @State private var slettes: [String] = []
     @State private var sortering = [KeyPathComparator(\Transaksjon.dato, order: .reverse)]
 
     private var konto: Konto? { store.oversikt?.kontoer.first { $0.id == kontoId } }
-    private var sortert: [Transaksjon] { transaksjoner.sorted(using: sortering) }
+    private var sortert: [Transaksjon] { transaksjoner.filter { !store.slettet.contains($0.id) }.sorted(using: sortering) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -76,7 +75,8 @@ struct MacTransaksjoner: View {
             } primaryAction: { ids in
                 if let id = ids.first, let t = transaksjoner.first(where: { $0.id == id }) { redigerer = t }
             }
-            .onDeleteCommand { slettes = Array(valgte) }
+            // Slettes med en gang, med angre-boble nederst (designgjennomgangen 20.12.2026)
+            .onDeleteCommand { slett(Array(valgte)) }
             .overlay {
                 if laster && transaksjoner.isEmpty { ProgressView() }
                 else if !laster && transaksjoner.isEmpty {
@@ -113,13 +113,8 @@ struct MacTransaksjoner: View {
             Button("Avbryt", role: .cancel) {}
             Button("Avstem") { Task { await avstemNa() } }
         } message: { Text("Skriv saldoen banken viser nå. Er det et avvik, legges det inn en justering.") }
-        .confirmationDialog(slettes.count == 1 ? "Slette transaksjonen?" : "Slette \(slettes.count) transaksjoner?",
-                            isPresented: Binding(get: { !slettes.isEmpty }, set: { if !$0 { slettes = [] } })) {
-            Button("Slett", role: .destructive) {
-                let ids = slettes
-                Task { for id in ids { _ = await store.slett(id) }; await last(); await store.last() }
-            }
-        } message: { Text("Kommer den fra banken, kan den bli hentet på nytt.") }
+        // Autolagringen i transaksjonen kan bli ferdig etter at arket er lukket: hent lista på nytt da
+        .onChange(of: store.transaksjonerEndret) { Task { await last() } }
         .paKommando { k in if k == .nyTransaksjon { ny = true } }
     }
 
@@ -180,8 +175,13 @@ struct MacTransaksjoner: View {
                 }
             }
             Divider()
-            Button("Slett …", role: .destructive) { slettes = ids }
+            Button("Slett", role: .destructive) { slett(ids) }
         }
+    }
+
+    private func slett(_ ids: [String]) {
+        valgte.subtract(ids)
+        store.slettMedAngre(ids)
     }
 
     private func godkjenn(_ ids: [String]) async {
@@ -469,11 +469,19 @@ struct MacTransaksjonEditor: View {
     @State private var deler: [Del] = []
     @State private var husk = false
     @State private var lagrer = false
-    @State private var bekreftSlett = false
+    /// Slik feltene så ut sist de ble lagret; autolagringen sender bare når noe er endret.
+    @State private var lagret: String?
+    @State private var slettes = false
 
     private var belop: Double? { tolkBelop(belopTekst).map { ut ? -abs($0) : abs($0) } }
     private var rest: Double { (belop ?? 0) - deler.reduce(0) { $0 + $1.belop } }
     private var alleKontoer: [Konto] { store.oversikt?.kontoer ?? [] }
+    private var gyldig: Bool { belop != nil && !konto.isEmpty && !(splitt && abs(rest) > 0.004) }
+    private var tilstand: String {
+        "\(konto)|\(Fmt.iso(dato))|\(ut)|\(belopTekst)|\(motpart)|\(notat)|\(valg)|\(splitt)|\(husk)|"
+            + deler.map { "\($0.kategori_id ?? "-"):\(String(format: "%.2f", $0.belop)):\($0.notat ?? "")" }.joined(separator: ",")
+    }
+    private var endret: Bool { lagret != nil && lagret != tilstand }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -542,24 +550,45 @@ struct MacTransaksjonEditor: View {
             .formStyle(.grouped)
             Divider()
             HStack {
-                if eksisterende != nil {
-                    Button("Slett", role: .destructive) { bekreftSlett = true }
+                if let t = eksisterende {
+                    // Slettes med en gang, med angre-boble nederst (designgjennomgangen 20.12.2026)
+                    Button("Slett", role: .destructive) {
+                        slettes = true
+                        store.slettMedAngre([t.id])
+                        dismiss()
+                    }
                 }
                 Spacer()
-                Button("Avbryt") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(eksisterende == nil ? "Legg til" : "Lagre") { Task { await lagre() } }
+                if eksisterende == nil {
+                    Button("Avbryt") { dismiss() }.keyboardShortcut(.cancelAction)
+                    Button("Legg til") { Task { await lagre() } }
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(!gyldig || lagrer)
+                } else {
+                    // En transaksjon du har fra før, lagres av seg selv (autolagring, designgjennomgangen 20.12.2026)
+                    if endret && !gyldig {
+                        Text("Beløpet må gå opp før endringen kan lagres").font(.caption).foregroundStyle(.orange)
+                    }
+                    Button("Ferdig") {
+                        if endret && gyldig { lagret = tilstand; Task { await lagre() } } else { dismiss() }
+                    }
                     .keyboardShortcut(.defaultAction)
-                    .disabled(belop == nil || konto.isEmpty || lagrer || (splitt && abs(rest) > 0.004))
+                    .disabled(lagrer || (endret && !gyldig))
+                }
             }
             .padding(14)
         }
         .frame(width: 560, height: 560)
         .onAppear(perform: fyll)
-        .confirmationDialog("Slette transaksjonen?", isPresented: $bekreftSlett) {
-            Button("Slett", role: .destructive) {
-                Task { if let t = eksisterende, await store.slett(t.id) { await store.last(); dismiss() } }
-            }
-        }
+        .onDisappear { autolagre() }
+    }
+
+    /// Autolagring for en transaksjon du har fra før, når arket lukkes.
+    private func autolagre() {
+        guard eksisterende != nil, !slettes, endret, gyldig else { return }
+        lagret = tilstand
+        let st = store
+        Task { await lagre(lukk: false, st: st) }
     }
 
     @ViewBuilder
@@ -584,9 +613,11 @@ struct MacTransaksjonEditor: View {
         notat = t.notat ?? ""
         if let o = t.overforing_konto_id { valg = "o:" + o } else { valg = t.kategori_id ?? "" }
         if let d = t.deler, !d.isEmpty { splitt = true; deler = d }
+        if lagret == nil { lagret = tilstand }
     }
 
-    private func lagre() async {
+    private func lagre(lukk: Bool = true, st: Store? = nil) async {
+        let lager = st ?? self.store
         guard let b = belop else { return }
         lagrer = true
         defer { lagrer = false }
@@ -607,13 +638,13 @@ struct MacTransaksjonEditor: View {
             if valg.hasPrefix("o:") { f["overforing_konto_id"] = String(valg.dropFirst(2)) }
             else if !valg.isEmpty { f["kategori_id"] = valg }
         }
-        if await store.lagre(f) {
+        if await lager.lagre(f) {
             if !splitt, husk, !valg.isEmpty, !valg.hasPrefix("o:"), let t = eksisterende, !motpart.isEmpty {
-                await store.settKategori([t.id], valg, husk: motpart)
+                await lager.settKategori([t.id], valg, husk: motpart)
             }
-            if let t = eksisterende, !t.godkjent { await store.godkjenn([t.id]) }
-            await store.last()
-            dismiss()
+            if let t = eksisterende, !t.godkjent { await lager.godkjenn([t.id]) }
+            await lager.last()
+            if lukk { dismiss() }
         }
     }
 }

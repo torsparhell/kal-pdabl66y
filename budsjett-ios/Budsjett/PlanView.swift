@@ -52,7 +52,7 @@ struct PlanView: View {
                     }
 
                     Section {
-                        ForEach(plan.mal) { m in
+                        ForEach(plan.mal.filter { !store.slettet.contains($0.id) }) { m in
                             Button { redigerMal = m } label: { MalRad(mal: m) }.buttonStyle(.plain)
                         }
                         Button { nyttMal = true } label: { Label("Nytt mål", systemImage: "plus") }
@@ -225,7 +225,6 @@ struct LangtidsmalEditor: View {
     @State var kobling = "ingen"
     @State var notat = ""
     @State var ferdig = false
-    @State var bekreftSlett = false
     /// Sperre mot dobbelttrykk mens lagringen pågår
     @State var lagrer = false
 
@@ -251,7 +250,8 @@ struct LangtidsmalEditor: View {
                     if mal != nil { Toggle("Nådd", isOn: $ferdig) }
                 }
                 if mal != nil {
-                    Section { Button("Slett målet", role: .destructive) { bekreftSlett = true } }
+                    // Slettes med en gang, med angre-boble nederst (designgjennomgangen 20.12.2026)
+                    Section { Button("Slett målet", role: .destructive) { slett() } }
                 }
             }
             .navigationTitle(mal == nil ? "Nytt mål" : "Mål")
@@ -261,9 +261,6 @@ struct LangtidsmalEditor: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Lagre") { Task { await lagre() } }.disabled(navn.trimmingCharacters(in: .whitespaces).isEmpty || lagrer)
                 }
-            }
-            .confirmationDialog("Slette målet?", isPresented: $bekreftSlett, titleVisibility: .visible) {
-                Button("Slett", role: .destructive) { Task { await slett() } }
             }
             .onAppear {
                 guard let m = mal else { return }
@@ -294,11 +291,10 @@ struct LangtidsmalEditor: View {
         do { try await API.shared.kall("langtidsmal_lagre", b); dismiss() } catch { store.vis(error) }
     }
 
-    private func slett() async {
-        guard let id = mal?.id, !lagrer else { return }
-        lagrer = true
-        defer { lagrer = false }
-        do { try await API.shared.kall("langtidsmal_slett", ["id": id]); dismiss() } catch { store.vis(error) }
+    private func slett() {
+        guard let m = mal, !lagrer else { return }
+        store.slettMalMedAngre(m.id, navn: m.navn)
+        dismiss()
     }
 }
 

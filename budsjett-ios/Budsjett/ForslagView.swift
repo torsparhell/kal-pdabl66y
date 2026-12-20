@@ -8,7 +8,6 @@ struct InnboksView: View {
     @State var valgt: Transaksjon?
     @State var lastet = false
     @State var godkjent = 0
-    @State var bekreftGruppe: ForslagsGruppe?
 
     struct ForslagsGruppe: Identifiable, Hashable {
         let kategori: String
@@ -19,9 +18,11 @@ struct InnboksView: View {
         var tittel: String { detalj == kategori ? kategori : "\(kategori) · \(detalj)" }
     }
 
-    private var mangler: [Transaksjon] { transaksjoner.filter { $0.trengerKategori } }
+    /// Godtatte forslag skjules med en gang (angre-boblen kan hente dem tilbake)
+    private var synlige: [Transaksjon] { transaksjoner.filter { !store.godtatt.contains($0.id) && !store.slettet.contains($0.id) } }
+    private var mangler: [Transaksjon] { synlige.filter { $0.trengerKategori } }
     private var grupper: [ForslagsGruppe] {
-        let forslag = transaksjoner.filter { !$0.trengerKategori }
+        let forslag = synlige.filter { !$0.trengerKategori }
         let ordbok = Dictionary(grouping: forslag) { t in
             t.overforing_konto_id != nil ? "Overføringer|Mellom egne kontoer" : "\(t.kategori ?? "")|\(t.detalj ?? t.kategori ?? "")"
         }
@@ -34,7 +35,7 @@ struct InnboksView: View {
 
     var body: some View {
         List {
-            if lastet && transaksjoner.isEmpty {
+            if lastet && synlige.isEmpty {
                 ContentUnavailableView("Alt er gjennomgått", systemImage: "checkmark.circle",
                                        description: Text("Nye transaksjoner fra banken dukker opp her med et forslag til kategori."))
             }
@@ -61,7 +62,12 @@ struct InnboksView: View {
                                     .font(.caption).foregroundStyle(.secondary).monospacedDigit()
                             }
                             Spacer()
-                            Button("Godta alle") { bekreftGruppe = g }
+                            // Godtas med en gang, med angre-boble nederst (designgjennomgangen 20.12.2026)
+                            Button("Godta alle") {
+                                store.godtaMedAngre(g.transaksjoner.map(\.id),
+                                                    tekst: g.transaksjoner.count == 1 ? "1 forslag godtatt" : "\(g.transaksjoner.count) forslag godtatt")
+                                godkjent += 1
+                            }
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
                         }
@@ -77,15 +83,6 @@ struct InnboksView: View {
             ForslagKort(t: t)
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
-        }
-        .confirmationDialog(bekreftGruppe.map { "Godta \($0.transaksjoner.count) forslag i «\($0.tittel)»?" } ?? "",
-                            isPresented: Binding(get: { bekreftGruppe != nil }, set: { if !$0 { bekreftGruppe = nil } }),
-                            titleVisibility: .visible) {
-            Button("Godta alle") {
-                if let g = bekreftGruppe {
-                    Task { await store.godkjenn(g.transaksjoner.map(\.id)); godkjent += 1; await last(); await store.last() }
-                }
-            }
         }
         .sensoryFeedback(.success, trigger: godkjent)
     }
@@ -191,8 +188,8 @@ struct ForslagKort: View {
                             } icon: { Image(systemName: "plus.square.on.square") }
                         }
                     }
-                    Button { visVelger = true } label: { Label("Velg en annen kategori …", systemImage: "list.bullet") }
-                    Button { nyttNavn = t.detalj ?? ""; visSkrivSelv = true } label: { Label("Skriv selv …", systemImage: "pencil") }
+                    Button { visVelger = true } label: { Label("Velg en annen kategori", systemImage: "list.bullet") }
+                    Button { nyttNavn = t.detalj ?? ""; visSkrivSelv = true } label: { Label("Skriv selv", systemImage: "pencil") }
                 } header: { Text("Eller") }
 
                 Section {

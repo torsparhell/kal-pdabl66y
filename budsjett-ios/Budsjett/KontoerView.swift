@@ -184,7 +184,7 @@ struct KontoView: View {
                 }
             }
             Section {
-                ForEach(transaksjoner) { t in
+                ForEach(transaksjoner.filter { !store.slettet.contains($0.id) }) { t in
                     Button { redigerer = t } label: { TransaksjonRad(t: t, visKonto: false) }
                         .buttonStyle(.plain)
                         .swipeActions(edge: .leading, allowsFullSwipe: true) {
@@ -197,7 +197,8 @@ struct KontoView: View {
                         // Ikke full sveip: sletting krever et trykk på «Slett», så et for langt sveip ikke sletter.
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                             if t.kilde != "bank" {
-                                Button(role: .destructive) { Task { if await store.slett(t.id) { await last(); await store.last() } } } label: {
+                                // Slettes med en gang, med angre-boble nederst (designgjennomgangen 20.12.2026)
+                                Button(role: .destructive) { store.slettMedAngre([t.id]) } label: {
                                     Label("Slett", systemImage: "trash")
                                 }
                             }
@@ -235,6 +236,8 @@ struct KontoView: View {
             Text("Skriv saldoen slik den står i banken. Er det et avvik, legges det inn en justering.")
         }
         .sensoryFeedback(.success, trigger: godkjent)
+        // Autolagringen i transaksjonen kan bli ferdig etter at arket er lukket: hent lista på nytt da
+        .onChange(of: store.transaksjonerEndret) { Task { await last() } }
     }
 
     private func filter(offset: Int) -> [String: Any] {

@@ -17,11 +17,20 @@ struct TransaksjonEditor: View {
     @State var splitt = false
     @State var deler: [Del] = []
     @State var lagrer = false
-    @State var bekreftSlett = false
+    /// Slik feltene så ut sist de ble lagret; autolagringen sender bare når noe er endret.
+    @State var lagret: String?
+    @State var slettes = false
+    @Environment(\.scenePhase) var fase
 
     private var fraBank: Bool { eksisterende?.kilde == "bank" }
     private var belop: Double? { tolkBelop(belopTekst).map { ut ? -abs($0) : abs($0) } }
     private var delSum: Double { deler.reduce(0) { $0 + $1.belop } }
+    private var gyldig: Bool { belop != nil && !(splitt && abs(delSum - (belop ?? 0)) > 0.005) }
+    private var tilstand: String {
+        "\(konto)|\(Fmt.iso(dato))|\(ut)|\(belopTekst)|\(motpart)|\(notat)|\(valg)|\(splitt)|\(husk)|"
+            + deler.map { "\($0.kategori_id ?? "-"):\(String(format: "%.2f", $0.belop))" }.joined(separator: ",")
+    }
+    private var endret: Bool { lagret != nil && lagret != tilstand }
 
     var body: some View {
         NavigationStack {
@@ -90,27 +99,50 @@ struct TransaksjonEditor: View {
                 }
                 if let t = eksisterende, t.kilde != "bank" {
                     Section {
-                        Button("Slett transaksjonen", role: .destructive) { bekreftSlett = true }
+                        // Slettes med en gang, med angre-boble nederst (designgjennomgangen 20.12.2026)
+                        Button("Slett transaksjonen", role: .destructive) {
+                            slettes = true
+                            store.slettMedAngre([t.id])
+                            dismiss()
+                        }
                     }
                 }
             }
             .navigationTitle(eksisterende == nil ? "Ny transaksjon" : "Transaksjon")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Lagre") { Task { await lagre() } }
-                        .disabled(belop == nil || lagrer || (splitt && abs(delSum - (belop ?? 0)) > 0.005))
-                }
-            }
-            .confirmationDialog("Slette transaksjonen?", isPresented: $bekreftSlett, titleVisibility: .visible) {
-                Button("Slett", role: .destructive) {
-                    Task { if let t = eksisterende, await store.slett(t.id) { dismiss() } }
+                if eksisterende == nil {
+                    ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Lagre") { Task { await lagre() } }
+                            .disabled(!gyldig || lagrer)
+                    }
+                } else {
+                    // En transaksjon du har fra før, lagres av seg selv (autolagring, designgjennomgangen 20.12.2026)
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Ferdig") {
+                            if endret && gyldig { lagret = tilstand; Task { await lagre() } } else { dismiss() }
+                        }
+                        .disabled(lagrer)
+                    }
                 }
             }
             .onAppear(perform: fyllUt)
             .sensoryFeedback(.success, trigger: lagrer) { gammel, ny in gammel && !ny }
         }
+        // Lukkes arket mens beløpet eller delene ikke går opp, ville endringen gått tapt: da blir arket stående.
+        .interactiveDismissDisabled(eksisterende != nil && endret && !gyldig)
+        .onDisappear { autolagre() }
+        .onChange(of: fase) { _, ny in if ny != .active { autolagre() } }
+    }
+
+    /// Autolagring for en transaksjon du har fra før: når arket lukkes eller appen legges bort.
+    private func autolagre() {
+        guard eksisterende != nil, !slettes, endret, gyldig else { return }
+        lagret = tilstand
+        // Store hentes her, mens arket fortsatt finnes; lagringen kan bli ferdig etter at det er lukket.
+        let st = store
+        Task { await lagre(lukk: false, st: st) }
     }
 
     private func fyllUt() {
@@ -124,9 +156,11 @@ struct TransaksjonEditor: View {
         if let o = t.overforing_konto_id { valg = .overforing(o) }
         else if let k = t.kategori_id { valg = .kategori(k) }
         if let d = t.deler, !d.isEmpty { splitt = true; deler = d }
+        if lagret == nil { lagret = tilstand }
     }
 
-    private func lagre() async {
+    private func lagre(lukk: Bool = true, st: Store? = nil) async {
+        let lager = st ?? self.store
         guard let b = belop else { return }
         lagrer = true
         defer { lagrer = false }
@@ -151,13 +185,13 @@ struct TransaksjonEditor: View {
             }
         }
         // Uten nett legges endringen i køen (høyst 20 s venting); avviser serveren den, blir arket stående så ingenting går tapt.
-        if await store.lagre(f) {
+        if await lager.lagre(f) {
             // «Husk valget» går i bakgrunnen, så arket lukkes uten å vente på et nytt nettkall.
             if case .kategori(let id) = valg, !splitt, husk, let t = eksisterende, !motpart.isEmpty {
-                let s = store, mp = motpart
+                let s = lager, mp = motpart
                 Task { await s.settKategori([t.id], id, husk: mp) }
             }
-            dismiss()
+            if lukk { dismiss() } else if lager.ko.isEmpty { await lager.last() }
         }
     }
 }

@@ -4,13 +4,12 @@ struct InnstillingerView: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) var dismiss
     @State var fornyBank: String?
-    @State var fjern: Kobling?
     @State var visOm = false
 
     var body: some View {
         List {
             Section {
-                ForEach(store.oversikt?.koblinger ?? []) { k in
+                ForEach((store.oversikt?.koblinger ?? []).filter { !store.slettet.contains($0.id) }) { k in
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
                             Text(k.aspsp)
@@ -29,12 +28,12 @@ struct InnstillingerView: View {
                         }
                     }
                     .swipeActions {
-                        Button(role: .destructive) { fjern = k } label: { Label("Fjern", systemImage: "trash") }
+                        Button(role: .destructive) { store.fjernKoblingMedAngre(k.id, bank: k.aspsp) } label: { Label("Fjern", systemImage: "trash") }
                         Button { fornyBank = k.aspsp } label: { Label("Forny", systemImage: "arrow.clockwise") }.tint(.blue)
                     }
                     .contextMenu {
                         Button { fornyBank = k.aspsp } label: { Label("Forny med BankID", systemImage: "arrow.clockwise") }
-                        Button(role: .destructive) { fjern = k } label: { Label("Fjern koblingen", systemImage: "trash") }
+                        Button(role: .destructive) { store.fjernKoblingMedAngre(k.id, bank: k.aspsp) } label: { Label("Fjern koblingen", systemImage: "trash") }
                     }
                 }
                 Button {
@@ -72,14 +71,8 @@ struct InnstillingerView: View {
         }
         .sheet(isPresented: $visOm) { OmMetoden() }
         .task { await store.hentSkjulteKontoer() }
-        .confirmationDialog("Fjerne koblingen til \(fjern?.aspsp ?? "")?", isPresented: Binding(get: { fjern != nil }, set: { if !$0 { fjern = nil } }), titleVisibility: .visible) {
-            Button("Fjern", role: .destructive) {
-                if let k = fjern { Task {
-                    do { try await API.shared.kall("kobling_slett", ["id": k.id]); await store.last() }
-                    catch { store.vis(error) }
-                } }
-            }
-        } message: { Text("Kontoene og transaksjonene blir liggende, men det hentes ikke mer fra banken.") }
+        // Fjerning skjer med en gang, med angre-boble nederst (designgjennomgangen 20.12.2026)
+        .angreBoble()
     }
 
 }

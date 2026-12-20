@@ -228,7 +228,7 @@ struct MacPlan: View {
                 if (plan?.mal ?? []).isEmpty {
                     Text("For ting som ligger lenger fram: buffer, ny bil, oppussing, ferie neste sommer.").foregroundStyle(.secondary)
                 }
-                ForEach(plan?.mal ?? []) { m in
+                ForEach((plan?.mal ?? []).filter { !store.slettet.contains($0.id) }) { m in
                     MacMalRad(mal: m)
                         .contentShape(Rectangle())
                         .onTapGesture(count: 2) { redigerMal = m }
@@ -318,7 +318,8 @@ struct MacLangtidsmal: View {
             .formStyle(.grouped)
             Divider()
             HStack {
-                if mal != nil { Button("Slett", role: .destructive) { Task { await slett() } }.disabled(lagrer) }
+                // Slettes med en gang, med angre-boble nederst (designgjennomgangen 20.12.2026)
+                if mal != nil { Button("Slett", role: .destructive) { slett() }.disabled(lagrer) }
                 Spacer()
                 Button("Avbryt") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Lagre") { Task { await lagre() } }.keyboardShortcut(.defaultAction)
@@ -355,10 +356,9 @@ struct MacLangtidsmal: View {
         do { try await API.shared.kall("langtidsmal_lagre", b); dismiss() } catch { store.vis(error) }
     }
 
-    private func slett() async {
-        guard let id = mal?.id, !lagrer else { return }
-        lagrer = true
-        defer { lagrer = false }
-        do { try await API.shared.kall("langtidsmal_slett", ["id": id]); dismiss() } catch { store.vis(error) }
+    private func slett() {
+        guard let m = mal, !lagrer else { return }
+        store.slettMalMedAngre(m.id, navn: m.navn)
+        dismiss()
     }
 }
