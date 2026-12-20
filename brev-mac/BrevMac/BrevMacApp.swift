@@ -333,6 +333,8 @@ final class MacState: ObservableObject {
 enum SidebarItem: Hashable {
     case inbox(UUID?)              // nil = alle innbokser
     case unread, pinned, snoozed
+    /// VIP-avsendere (forslag 20.12.2026)
+    case vip
     /// Utboks: det som venter på å bli sendt eller er planlagt (vises i stedet for lista)
     case outbox
     /// Venter på svar: «Påminn meg hvis ingen svarer» (Tor 17.12.2026), vises i stedet for lista
@@ -348,6 +350,7 @@ enum SidebarItem: Hashable {
         case .unread: return .unread
         case .pinned: return .flagged
         case .snoozed: return .snoozed
+        case .vip: return .vip
         case .outbox, .oppfolging: return .all
         case .filter(let id): return .filter(id)
         case .folder(let f), .accountFolder(_, let f): return .folder(f)

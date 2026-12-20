@@ -403,6 +403,7 @@ struct MessageListView: View {
         case .unread: return "Ulest"
         case .flagged: return "Festet"
         case .snoozed: return "Utsatt"
+        case .vip: return "VIP"
         case .folder(let f): return f.title
         case .account(let id): return accounts.account(id)?.label ?? "Innboks"
         case .filter(let id): return settings.filter(id)?.name ?? "Filter"
@@ -524,6 +525,9 @@ struct MessageListView: View {
         if let item = selected.first, selected.count == 1 {
             Divider()
             Button("Lag regel for \(item.senderName) …") { state.ruleBuilderItem = item }
+            // Forslag 20.12.2026: VIP-avsender
+            Button(VipDemp.shared.erVip(item) ? "Fjern \(item.senderName) fra VIP" : "Legg \(item.senderName) til VIP",
+                   systemImage: VipDemp.shared.erVip(item) ? "star.slash" : "star") { VipDemp.shared.byttVip(item) }
             if mail.scope == .folder(.junk) {
                 Button("Ikke spam") { mail.ikkeSpam(item, samtale: expanded([item])) }
             }
@@ -543,6 +547,9 @@ struct MessageListView: View {
                 Task { for i in alle where i.isFlagged != target { await mail.toggleFlag(i) } }
             }
             if alle.count == 1, let én = alle.first { FlaggfargeMeny(item: én) }
+            // Forslag 20.12.2026: demp samtalen (ingen varsler for nye svar)
+            Button(alle.contains(where: VipDemp.shared.erDempet) ? "Opphev demping" : "Demp samtalen",
+                   systemImage: alle.contains(where: VipDemp.shared.erDempet) ? "bell" : "bell.slash") { VipDemp.shared.byttDemp(alle) }
             // Flytt til mappe og Til innboks, som på iPhone (skisse 2, Tor 12.12.2026).
             // Mappene er kontoens, så menyen vises når alt som er valgt ligger i samme konto og mappe.
             if let første = alle.first, alle.allSatisfy({ $0.accountID == første.accountID && $0.folder == første.folder }) {
@@ -603,6 +610,7 @@ struct MacMessageRow: View {
     var svar: (tittel: String, linje: String)? = nil
 
     private var name: String { showRecipient ? item.recipientName : item.senderName }
+    @ObservedObject private var vipDemp = VipDemp.shared
     /// Magasin (Tor 13.12.2026): emnet i serif, to linjer forhåndsvisning og litt mer luft
     @Environment(\.brevMagasin) private var magasin
 
@@ -641,6 +649,8 @@ struct MacMessageRow: View {
                         .fontWeight(item.isSeen ? .regular : .semibold)
                     Spacer(minLength: 4)
                     if let task { PoengMerke(task: task) }
+                    if vipDemp.erVip(item) { Image(systemName: "star.fill").font(.caption).foregroundStyle(.yellow).help("VIP") }
+                    if vipDemp.erDempet(item) { Image(systemName: "bell.slash").font(.caption).foregroundStyle(.secondary).help("Samtalen er dempet") }
                     if item.erViktig { ViktigMerke() }
                     if item.erAutosvar { AutosvarMerke() }
                     if item.isFlagged { FestMerke(item: item) }

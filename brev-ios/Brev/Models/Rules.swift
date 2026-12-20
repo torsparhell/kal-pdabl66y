@@ -246,6 +246,8 @@ enum MailboxScope: Hashable, Sendable {
     case account(UUID)
     case filter(UUID)
     case folder(SpecialFolder)
+    /// E-post fra VIP-avsendere (forslag 20.12.2026)
+    case vip
 }
 
 /// Spesialmappene på serveren (finnes med andre navn hos Gmail, f.eks. «[Gmail]/Sent Mail»)

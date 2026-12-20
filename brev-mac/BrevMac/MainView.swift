@@ -339,7 +339,7 @@ struct MainView: View {
 
 /// Radene øverst i sidemenyen, som kan dras i den rekkefølgen Tor vil (Tor 17.12.2026)
 enum SideRad: String, CaseIterable {
-    case alle, festet, utsatt, venter, kalender, utboks, fraClaude, kladd, sendt, arkiv, spam, papirkurv
+    case alle, festet, vip, utsatt, venter, kalender, utboks, fraClaude, kladd, sendt, arkiv, spam, papirkurv
 }
 
 struct SidebarView: View {
@@ -449,6 +449,7 @@ struct SidebarView: View {
         switch rad {
         case .alle: row(.inbox(nil), "Alle innbokser", "tray.2", count: mail.unreadInbox(nil))
         case .festet: row(.pinned, "Festet", "pin")
+        case .vip: row(.vip, "VIP", "star", count: mail.items(in: .vip).filter { !$0.isSeen }.count)
         // Utsatt viser alltid antallet, også 0 (Tor 17.12.2026)
         case .utsatt: row(.snoozed, "Utsatt", "clock", count: mail.items(in: .snoozed).count, visNull: true)
         case .venter: row(.oppfolging, "Venter på svar", "bell", count: oppfolgingListe.all.count, visNull: true)
