@@ -732,6 +732,43 @@ final class Lager: ObservableObject {
         }
     }
 
+    // MARK: Retting av ferdige økter (designgjennomgangen 20.12.2026)
+
+    private var opplasting: [UUID: Task<Void, Never>] = [:]
+
+    private func rettOkt(_ id: UUID, _ endre: (inout Okt) -> Void) {
+        guard let i = okter.firstIndex(where: { $0.id == id }) else { return }
+        endre(&okter[i])
+        lagreLokalt()
+        let o = okter[i]
+        // Lastes opp når han har sluttet å skrive et øyeblikk.
+        opplasting[id]?.cancel()
+        opplasting[id] = Task {
+            try? await Task.sleep(for: .seconds(1.5))
+            guard !Task.isCancelled else { return }
+            await lastOpp(o)
+        }
+    }
+
+    func rettSett(_ okt: UUID, _ ov: UUID, _ sett: UUID, kg: Double? = nil, reps: Int? = nil) {
+        guard kg.map({ $0 >= 0 }) ?? true, reps.map({ $0 >= 1 }) ?? true, kg != nil || reps != nil else { return }
+        rettOkt(okt) { o in
+            guard let a = o.ovelser.firstIndex(where: { $0.id == ov }),
+                  let b = o.ovelser[a].sett.firstIndex(where: { $0.id == sett }) else { return }
+            if let kg { o.ovelser[a].sett[b].kg = kg }
+            if let reps { o.ovelser[a].sett[b].reps = reps }
+        }
+    }
+
+    func slettSett(_ okt: UUID, _ ov: UUID, _ sett: UUID) {
+        guard let for0 = okter.first(where: { $0.id == okt }) else { return }
+        rettOkt(okt) { o in
+            guard let a = o.ovelser.firstIndex(where: { $0.id == ov }) else { return }
+            o.ovelser[a].sett.removeAll { $0.id == sett }
+        }
+        visAngre("Settet er slettet") { self.rettOkt(okt) { $0 = for0 } }
+    }
+
     func oppsummer(_ o: Okt) async -> Oppsummering? {
         let forrige = okter.first { $0.navn == o.navn && $0.id != o.id }
         do {

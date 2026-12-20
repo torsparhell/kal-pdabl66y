@@ -86,17 +86,25 @@ struct OktDetalj: View {
     @Environment(\.dismiss) var lukk
     var okt: Okt
     var body: some View {
+        // Viser den lagrede utgaven, så rettinger synes med en gang.
+        let okt = lager.okter.first { $0.id == self.okt.id } ?? self.okt
         List {
             Section { Resultatkort(okt: okt).listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
             if let t = okt.oppsummering { Section { Label(t, systemImage: "sparkles") } }
             ForEach(okt.ovelser) { ov in
                 Section {
                     ForEach(ov.ferdigeSett) { s in
-                        HStack {
-                            Text("\(Format.kg(s.kg)) kg × \(s.reps)").monospacedDigit()
+                        // Retting av ferdige økter (designgjennomgangen 20.12.2026): trykk rett på kg eller reps.
+                        HStack(spacing: 6) {
+                            tallfelt(Format.kg(s.kg), "kg") { lager.rettSett(okt.id, ov.id, s.id, kg: Double($0.replacingOccurrences(of: ",", with: "."))) }
+                            Text("kg ×").foregroundStyle(Farge.dempet)
+                            tallfelt("\(s.reps)", "reps") { lager.rettSett(okt.id, ov.id, s.id, reps: Int($0)) }
                             if !s.merknad.isEmpty { Text(s.merknad).font(.caption).foregroundStyle(Farge.dempet) }
+                            Spacer(minLength: 0)
                             if s.rekord { Image(systemName: "trophy").foregroundStyle(Farge.rekord) }
                         }
+                        .swipeActions { Button(role: .destructive) { lager.slettSett(okt.id, ov.id, s.id) } label: { Label("Slett settet", systemImage: "trash") } }
+                        .contextMenu { Button(role: .destructive) { lager.slettSett(okt.id, ov.id, s.id) } label: { Label("Slett settet", systemImage: "trash") } }
                     }
                     if let n = ov.notat, !n.isEmpty { Label(n, systemImage: "note.text").font(.subheadline).foregroundStyle(Farge.dempet) }
                     NavigationLink { OvelseFremgang(navn: ov.navn) } label: {
@@ -108,6 +116,7 @@ struct OktDetalj: View {
                 Section("Coachen justerte") { ForEach(okt.endringer, id: \.self) { Text($0.tekst) } }
             }
         }
+        .scrollDismissesKeyboard(.interactively)
         .navigationTitle(okt.navn)
         .navigationSubtitle(okt.start.formatted(.dateTime.weekday(.wide).day().month(.wide)))
         .toolbar {
@@ -117,6 +126,32 @@ struct OktDetalj: View {
                 Button(role: .destructive) { lager.slett(okt); lukk() } label: { Label("Slett", systemImage: "trash") }
             }
         }
+    }
+}
+
+/// Lite felt for kg eller reps som ser redigerbart ut og lagres mens du skriver.
+private struct Tallfelt: View {
+    var verdi: String
+    var navn: String
+    var lagre: (String) -> Void
+    @State var tekst = ""
+    var body: some View {
+        TextField(navn, text: $tekst)
+            .keyboardType(.decimalPad)
+            .monospacedDigit()
+            .multilineTextAlignment(.trailing)
+            .frame(width: 58)
+            .padding(.vertical, 4).padding(.horizontal, 6)
+            .background(Farge.kort2, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .onAppear { tekst = verdi }
+            .onChange(of: tekst) { _, ny in if ny != verdi, !ny.isEmpty { lagre(ny) } }
+            .accessibilityLabel(navn)
+    }
+}
+
+extension OktDetalj {
+    fileprivate func tallfelt(_ verdi: String, _ navn: String, lagre: @escaping (String) -> Void) -> some View {
+        Tallfelt(verdi: verdi, navn: navn, lagre: lagre)
     }
 }
 
