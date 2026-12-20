@@ -9,19 +9,41 @@ import { createRemoteJWKSet, jwtVerify } from "npm:jose@5";
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const JWKS = createRemoteJWKSet(new URL("https://token.actions.githubusercontent.com/.well-known/jwks"));
 const REPOER = new Set(["torsparhell/lokmann", "torsparhell/lekmann"]);
-const LES = "post list --post_type=post --post_status=publish --posts_per_page=5 --fields=ID,post_title,post_date,post_status --url=oslo.lokmann.no";
+const LES = "post list --post_type=post --post_status=publish --posts_per_page=5 --fields=ID,post_title,post_date,post_status";
 
-const LOV = [
-  /^post list\b/, /^post get \d+\b/, /^post meta (get|list) \d+\b/, /^post term list \d+\b/,
-  /^post create\b.*--post_status=draft\b/, /^media list\b/, /^option get (blogname|blogdescription|home|siteurl)\b/,
-];
-const FORBUDT = /(\bdelete\b|\bsh:|[;&|`$<>]|--url=(?!oslo\.lokmann\.no\b))/;
-const UTKAST_BRUDD = /^post create\b.*--post_status=(?!draft\b)/;
+// STRENG TILLATELSESLISTE (strammet 20.12.2026): kommandoen kjøres i et skall på nettserveren, så alt som ikke er
+// uttrykkelig lov, avvises. Ingen linjeskift eller styretegn (ville startet en ny kommando), og bare flaggene under –
+// WP-CLI har globale flagg som --exec og --require som kjører kode, og de skal aldri slippe gjennom.
+const KOMMANDOER = [/^post list$/, /^post get \d+$/, /^post meta (get|list) \d+( [a-z0-9_]+)?$/, /^post term list \d+ [a-z_]+$/,
+  /^post create$/, /^media list$/, /^option get (blogname|blogdescription|home|siteurl)$/];
+const FLAGG: Record<string, RegExp> = {
+  post_type: /^(post|page)$/, post_status: /^(publish|draft)$/, posts_per_page: /^\d{1,2}$/, fields: /^[A-Za-z_,]+$/,
+  field: /^[A-Za-z_]+$/, format: /^(table|json|csv|ids)$/, orderby: /^[a-z_]+$/, order: /^(asc|desc|ASC|DESC)$/,
+  url: /^oslo\.lokmann\.no$/, post_title: /^[^"]{1,200}$/, post_content: /^[^"]{1,8000}$/, post_excerpt: /^[^"]{1,500}$/,
+  post_category: /^[\d,]+$/, porcelain: /^$/,
+};
 export function lovlig(kommando: string): string | null {
   const k = kommando.trim().replace(/^wp\s+/, "");
-  if (!LOV.some((r) => r.test(k)) || UTKAST_BRUDD.test(k) || /[`$\\]/.test(k) || (k.match(/"/g) ?? []).length % 2 !== 0 ||
-      FORBUDT.test(k.replace(/--post_(content|title|excerpt)="[^"]*"/g, ""))) return null;
-  return k.includes("--url=") ? k : `${k} --url=oslo.lokmann.no`;
+  // deno-lint-ignore no-control-regex
+  if (/[\u0000-\u001f\u007f`$\\]/.test(k)) return null;
+  const flagg: string[] = [];
+  const rest = k.replace(/\s--([a-z_]+)(?:=(?:"([^"]*)"|(\S*)))?/g, (_m, navn, q, u) => {
+    flagg.push(navn + "\u0000" + (q ?? u ?? "")); return "";
+  }).trim();
+  if (/["']|--/.test(rest) || !KOMMANDOER.some((r) => r.test(rest))) return null;
+  const navn_sett = flagg.map((f) => f.split("\u0000")[0]);
+  if (new Set(navn_sett).size !== navn_sett.length) return null; // samme flagg to ganger: det siste ville vunnet
+  const deler: string[] = [];
+  for (const f of flagg) {
+    const [navn, verdi] = f.split("\u0000");
+    if (!FLAGG[navn] || !FLAGG[navn].test(verdi) || /[;&|<>]/.test(verdi) && !navn.startsWith("post_")) return null;
+    if (navn === "url") continue;
+    deler.push(verdi === "" && navn === "porcelain" ? "--porcelain" : `--${navn}="${verdi}"`);
+  }
+  const er_ny = rest === "post create";
+  if (er_ny && !flagg.includes("post_status\u0000draft")) return null;
+  if (er_ny && !flagg.some((f) => f.startsWith("post_title\u0000"))) return null;
+  return [rest, ...deler, "--url=oslo.lokmann.no"].join(" ");
 }
 
 const svar = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { "content-type": "application/json" } });
