@@ -72,7 +72,7 @@ struct MagasinToppTelefon: View {
                 HStack(spacing: 8) { brikker }
                 VStack(alignment: .leading, spacing: 8) { brikker }
             }
-            if totalt > 0, !mote.erAvholdt {
+            if totalt > 0, mote.erKommende || mote.erUtsatt || mote.pagar() {
                 let ferdig = uten == 0
                 VStack(alignment: .leading, spacing: 2) {
                     Text(ferdig ? "KLAR TIL MØTET" : "DU MÅ TA STILLING")
