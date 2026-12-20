@@ -13,7 +13,7 @@ namespace Brev.Win.Services
     /// En melding til bobla nederst i hovedvinduet. <paramref name="Angre"/> gir knappen «Angre» (eller
     /// <paramref name="Knapp"/>), og bobla står i <paramref name="Sekunder"/> sekunder.
     /// </summary>
-    public sealed record Varsel(string Tekst, Action? Angre = null, int Sekunder = 6, string? Knapp = null);
+    public sealed record Varsel(string Tekst, Action? Angre = null, int Sekunder = 6, string? Knapp = null, Action<int>? FolgOpp = null);
 
     /// <summary>
     /// Sending som i Spark og Gmail: Send lukker skrivevinduet med en gang, bobla «Sender · Angre» står i
@@ -117,6 +117,11 @@ namespace Brev.Win.Services
             // er Tors ansvar nå – han har fått beskjed om å se i Sendt, se GlemUsikker)
             kladd.SendId = null;
             NullstillUsikker(kladd);
+            // Message-ID-en lages alt nå, så «Følg opp» i bobla kan peke på e-posten før den er sendt
+            if (Epost.Finn(kladd.KontoId) is Account fraKonto)
+            {
+                kladd.SendId = MessageComposer.NewMessageId(fraKonto.Email);
+            }
             KladdLager.Lagre(kladd);
 
             int sekunder = Math.Clamp(Innstillinger.Felles.AngreSendingSekunder, 0, 60);
@@ -140,7 +145,29 @@ namespace Brev.Win.Services
             klokke.Start();
 
             string emne = string.IsNullOrWhiteSpace(kladd.Emne) ? "" : " «" + kladd.Emne.Trim() + "»";
-            Varsle?.Invoke(new Varsel("Sender" + emne, () => Angre(kladd), sekunder));
+            Varsle?.Invoke(new Varsel("Sender" + emne, () => Angre(kladd), sekunder,
+                FolgOpp: Kontohenting.ErInnlogget ? dager => _ = FolgOppAsync(kladd, dager) : null));
+        }
+
+        /// <summary>
+        /// «Følg opp» i bobla: påminnelse hvis ingen svarer innen <paramref name="dager"/> dager. Lagres i
+        /// brev_oppfolging, den samme som «Påminn meg hvis ingen svarer» på iPhone/Mac.
+        /// </summary>
+        private static async Task FolgOppAsync(Kladd kladd, int dager)
+        {
+            try
+            {
+                EmailAddress? til = kladd.Til.FirstOrDefault() ?? kladd.Kopi.FirstOrDefault();
+                await Kontohenting.Synk.LagreOppfolgingAsync(Guid.NewGuid(), kladd.SendId ?? "", kladd.KontoId, kladd.Emne,
+                    til?.Display ?? "", til?.Address ?? "", DateTimeOffset.Now, DateTimeOffset.Now.AddDays(dager));
+                string navn = til?.Display ?? "mottakeren";
+                Varsle?.Invoke(new Varsel(dager == 1 ? "Påminner deg i morgen hvis " + navn + " ikke svarer"
+                    : "Påminner deg om " + (dager == 7 ? "en uke" : dager + " dager") + " hvis " + navn + " ikke svarer"));
+            }
+            catch (Exception feil)
+            {
+                Views.Feilbanner.Vis("Følg opp", feil, () => FolgOppAsync(kladd, dager));
+            }
         }
 
         /// <summary>Angre i bobla: e-posten sendes ikke, og kladden åpnes igjen.</summary>

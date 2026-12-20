@@ -481,6 +481,26 @@ public sealed class Kontosynk
         return PostAsync("/rest/v1/rpc/brev_behold_gjoremal", body.ToJsonString(), ct);
     }
 
+    // ---- «Påminn meg hvis ingen svarer» (brev_oppfolging, som iPhone/Mac) ----
+
+    public Task LagreOppfolgingAsync(Guid id, string messageId, Guid konto, string emne, string til, string tilAdresse,
+        DateTimeOffset sendt, DateTimeOffset frist, CancellationToken ct = default)
+    {
+        var body = new System.Text.Json.Nodes.JsonObject
+        {
+            ["p_token"] = null,
+            ["p_id"] = id.ToString("D"),
+            ["p_message_id"] = messageId,
+            ["p_konto"] = konto.ToString("D"),
+            ["p_emne"] = emne,
+            ["p_til"] = til,
+            ["p_til_adresse"] = tilAdresse,
+            ["p_sendt"] = sendt.ToUniversalTime().ToString("o"),
+            ["p_frist"] = frist.ToUniversalTime().ToString("o"),
+        };
+        return PostAsync("/rest/v1/rpc/brev_oppfolging_lagre", body.ToJsonString(), ct);
+    }
+
     // ---- «Ikke spam» (brev_ikke_spam, som iPhone/Mac) ----
 
     /// <summary>Lagrer avsenderen (eller det offentlige domenet) som «ikke spam».</summary>

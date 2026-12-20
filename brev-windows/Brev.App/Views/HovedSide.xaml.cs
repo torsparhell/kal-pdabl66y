@@ -1796,7 +1796,7 @@ namespace Brev.Win.Views
         private void VisBoble(string tekst, bool angre, bool lenge = false) =>
             Boble.Vis(tekst, angre ? () => _ = AngreAsync() : null, lenge ? 12 : 6);
 
-        private void VisVarsel(Varsel varsel) => Boble.Vis(varsel.Tekst, varsel.Angre, varsel.Sekunder, varsel.Knapp);
+        private void VisVarsel(Varsel varsel) => Boble.Vis(varsel.Tekst, varsel.Angre, varsel.Sekunder, varsel.Knapp, varsel.FolgOpp);
 
         private sealed class Angring
         {

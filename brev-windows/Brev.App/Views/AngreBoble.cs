@@ -17,6 +17,8 @@ namespace Brev.Win.Views
         private readonly TextBlock _angreTekst;
         private readonly DispatcherQueueTimer _klokke;
         private Action? _angre;
+        private readonly Button _folgOppKnapp;
+        private Action<int>? _folgOpp;
 
         public AngreBoble()
         {
@@ -32,7 +34,29 @@ namespace Brev.Win.Views
             _angreKnapp = new Button { Content = angreInnhold };
             ToolTipService.SetToolTip(_angreKnapp, "Angre (Ctrl+Z)");
             _angreKnapp.Click += (_, _) => Angre();
-            Grid.SetColumn(_angreKnapp, 1);
+            Grid.SetColumn(_angreKnapp, 2);
+
+            // «Følg opp» etter Send (som Brev iPhone/Mac 15.12.2026): påminn meg hvis ingen svarer
+            var folgOppInnhold = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            folgOppInnhold.Children.Add(new FontIcon { Glyph = "\uEA8F", FontSize = 13 });
+            folgOppInnhold.Children.Add(new TextBlock { Text = "Følg opp" });
+            var folgOppMeny = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.Top };
+            foreach ((string navn, int dager) in new[] { ("Om 1 dag", 1), ("Om 3 dager", 3), ("Om 1 uke", 7) })
+            {
+                var punkt = new MenuFlyoutItem { Text = navn };
+                int d = dager;
+                punkt.Click += (_, _) =>
+                {
+                    Action<int>? valgt = _folgOpp;
+                    _folgOpp = null;
+                    _folgOppKnapp!.Visibility = Visibility.Collapsed;
+                    valgt?.Invoke(d);
+                };
+                folgOppMeny.Items.Add(punkt);
+            }
+            _folgOppKnapp = new Button { Content = folgOppInnhold, Flyout = folgOppMeny, Visibility = Visibility.Collapsed };
+            ToolTipService.SetToolTip(_folgOppKnapp, "Påminn meg hvis ingen svarer");
+            Grid.SetColumn(_folgOppKnapp, 1);
 
             var skjul = new Button
             {
@@ -46,13 +70,15 @@ namespace Brev.Win.Views
             ToolTipService.SetToolTip(skjul, "Skjul");
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(skjul, "Skjul");
             skjul.Click += (_, _) => Skjul();
-            Grid.SetColumn(skjul, 2);
+            Grid.SetColumn(skjul, 3);
 
             var rad = new Grid { ColumnSpacing = 10 };
             rad.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             rad.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             rad.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            rad.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             rad.Children.Add(_tekst);
+            rad.Children.Add(_folgOppKnapp);
             rad.Children.Add(_angreKnapp);
             rad.Children.Add(skjul);
 
@@ -76,9 +102,11 @@ namespace Brev.Win.Views
         }
 
         /// <summary>Viser bobla. Med <paramref name="angre"/> får den en knapp (standard «Angre»), som også Ctrl+Z bruker.</summary>
-        public void Vis(string tekst, Action? angre = null, int sekunder = 6, string? knapp = null)
+        public void Vis(string tekst, Action? angre = null, int sekunder = 6, string? knapp = null, Action<int>? folgOpp = null)
         {
             _tekst.Text = tekst;
+            _folgOpp = folgOpp;
+            _folgOppKnapp.Visibility = folgOpp != null ? Visibility.Visible : Visibility.Collapsed;
             if (angre != null)
             {
                 _angre = angre;
