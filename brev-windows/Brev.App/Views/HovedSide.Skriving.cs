@@ -163,6 +163,13 @@ namespace Brev.Win.Views
         /// </summary>
         internal void ForkastKladd(Kladd kladd) => _ = ForkastKladdAsync(kladd);
 
+        /// <summary>Skrivevinduet er lukket med X: «Kladd lagret» med «Forkast» i bobla (som iPhone og Mac).</summary>
+        internal void VisKladdLagret(Kladd kladd)
+        {
+            string emne = string.IsNullOrWhiteSpace(kladd.Emne) ? "" : " «" + kladd.Emne.Trim() + "»";
+            Boble.Vis("Kladd lagret" + emne, () => ForkastKladd(kladd), 6, "Forkast");
+        }
+
         private async Task ForkastKladdAsync(Kladd kladd)
         {
             if (Utsending.SendesNaa(kladd))

@@ -215,6 +215,12 @@ namespace Brev.Win.Views
             {
                 // Også i Kladd på serveren, så kladden finnes på iPhone og Mac (som der)
                 _ = Serverkladd.LagreAsync(_kladd);
+                // «Kladd lagret · Forkast» i bobla, som på iPhone og Mac (Tor 20.12.2026)
+                if (!_appenAvslutter && HovedSide.Aktiv is HovedSide side)
+                {
+                    Kladd kladd = _kladd;
+                    side.VisKladdLagret(kladd);
+                }
             }
         }
 
