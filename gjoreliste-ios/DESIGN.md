@@ -6,7 +6,7 @@
 
 ## GJELDER NÅ (sammendrag – les dette først)
 Skrevet 18.12.2026 ut fra seksjonene under (ikke fra koden). Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her. Navnet i parentes er seksjonen med detaljene; les den før du endrer akkurat den delen.
-Dekker til og med: Ønskene fra 19.12.2026, bygget 20.12.2026 (les Runde 2 og 3 – lista, trykk, kortet, toppen, Hjemme-ringen, ringeknapp og ukevisning er endret – og den siste seksjonen: datoforslag med «Godta» og sidemarg-testen)
+Dekker til og med: «Trykk på et varsel» 20.12.2026 (les også Runde 2 og 3 og «Ønskene fra 19.12.2026» – mye er endret der)
 - **Hva appen er for:** leken og gamified – det store tallet skal gå opp. Hyggelig å åpne, aldri stressende. Fjern ikke poengtallet og gjør det ikke mindre uten Tors OK. (Hva appen er for, Ikke gjør)
 - **Aldri rødt og aldri dårlig samvittighet:** ikke rødt på datoer eller frister (dagens dato grønn og fet, frister grå), aldri «forsinket i X dager», aldri hele bunken eller antall åpne. Rødt bare på «Stryk» og ekte feilmeldinger. «Viktig» er grønn. Annet oransje er ikke endret – Tor avgjør. (Tor 12.12.2026, Designvalg fra feiljakten)
 - **Like utgaver:** iPhone, Mac og nettsiden `gjoreliste/` skal være like i funksjon og design. Bestilte unntak: Nettbrettmodus finnes bare på nettsiden; «Del til Gjøreliste» bare på iPhone og Mac; husarbeid-kjedeknappene finnes ikke på nettsiden; «Forslag fra Claude» med Godkjenn/Avvis er et prøveprosjekt på nettsiden; appene har ikke Datoer, Notater, Bakgrunn og Prosjekter-fanen. (Nettbrettmodus, Forslag fra Claude, Del til Gjøreliste, Venter, Gjort og «Gi til»)
@@ -29,6 +29,7 @@ Dekker til og med: Ønskene fra 19.12.2026, bygget 20.12.2026 (les Runde 2 og 3 
 - **Innbokser (tellere):** av som standard; slått på står de under gjøremålene, aldri øverst. Aldri hele bunken, og poeng bare én gang. (Tellere)
 - **Spill og eksperimenter:** hvert spill er et eksperiment med Auto/På/Av og 👍/👎. Gull ×3, sorteringsrunde (Stryk / Ikke nå / Behold, flagget `tasks.sorteres`, merket viser høyst 20), widgeten «Dagsmålet» og merket på ikonet (antall igjen til dagsmålet, aldri hele bunken). Kombo er fjernet 18.12.2026; om kombo-nedtellingen i Dynamic Island også er borte, står ikke – sjekk koden. (Spill og eksperimenter, Nye poeng)
 - **Widgeter:** når dagsmålet er nådd får stor og mellomstor widget den grønne poengtoppen og bonuskort. Widgeter og klokke kan kutte titler (trange flater); poengtallet krymper i stedet for å kuttes. (Grunnen i «Lagt bort», Tor 12.12.2026)
+- **Varsel:** trykk åpner gjøremålet, ellers et infopunkt i arket til en åpen oppgave. (Trykk på et varsel)
 - **Del til Gjøreliste:** arket er som «Ny oppgave» med tittelen fylt ut, virker uten nett, og «Avbryt» lagrer ingenting. («Del til Gjøreliste», Designvalg fra feiljakten)
 
 ## Hva appen er for (Tor 30.11.2026)
@@ -263,3 +264,9 @@ iPhone 1.5.43, Mac 1.1.38 og nettsiden. Tors måte å sortere (triage) på.
 ## Designgjennomgang 20.12.2026
 - Sveip «Stryk» spør nå om grunnen med de samme valgene som «Stryk fordi» i ⋯ (Var allerede gjort, Ikke viktig, Stemmer ikke, Ikke lag flere sånne, Avbryt) – iPhone og Mac som valgark, nettsiden som den samme lille menyen under raden. Erstatter «Sveip til venstre stryker uten grunn».
 - Titlene på husarbeid-stegene (kjedeknappene) kuttes ikke lenger med «…» – de går over flere linjer.
+
+## Trykk på et varsel (Tor 20.12.2026: «fiks gjøremål så slike varsler kan trykkes på»)
+- Trykk på et varsel med gjøremål (`task_id` i push-nyttelasten) åpner gjøremålet, som et trykk i lista.
+- Varsel uten gjøremål (kreditt-vakta, morgenhilsenen, andre fra `planlagt_push`): et **infopunkt** i det samme arket som en åpen oppgave – tittel, hele teksten, grå linje med tid og kilde, og detaljene som ble sendt med (problemene kreditt-vakta fant, tallene). Ingen knapper for Gjort/Ikke nå, lukkes med ✕. Ingen popup og ingen ny skjermtype.
+- Hvert varsel med tekst lagres i `gjoreliste_varsler` (gjoreliste-push og `planlagt_push`); varsler fra før 20.12.2026 uten id viser det siste varselet med samme tittel.
+- Mac får ikke push-varsler (bare lokale påminnelser med oppgave-id), så Mac trenger ikke infopunktet.

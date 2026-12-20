@@ -6,7 +6,7 @@ import BackgroundTasks
 /// Morgenhilsenen som ekte push (Tor 9.12.2026, tone A; bygget 16.12.2026).
 /// Telefonen registrerer push-tokenet sitt i `gjoreliste_push_enheter`. Når BRIEF-kjøringen skriver
 /// `gjoreliste_morgenhilsen`, kaller triggeren Edge-funksjonen gjoreliste-push, som sender hilsenen med APNs.
-/// Trykk på hilsenen åpner bare appen (lista) – `VarselKnapper` finner ingen oppgave med den ID-en.
+/// Trykk på hilsenen åpner den som infopunkt (`VarselVisning`, 20.12.2026).
 /// Ingen ny skjerm og ingen bryter: tillatelsen til varsler har appen fra før (påminnelsene).
 @MainActor
 final class PushVarsler {
@@ -84,5 +84,218 @@ final class GjorelisteAppDelegate: NSObject, UIApplicationDelegate {
 
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
         NSLog("Gjøreliste push: %@", String(describing: error))
+    }
+}
+
+// MARK: - Trykk på et varsel uten gjøremål: infopunkt med hele teksten (Tor 20.12.2026)
+
+/// Et varsel slik det er lagret i `gjoreliste_varsler` (gjoreliste-push og planlagt_push lagrer hvert varsel med tekst).
+/// Har varselet et gjøremål (`task_id`), åpnes gjøremålet i stedet.
+struct VarselRad: Decodable, Identifiable, Equatable {
+    var id: Int
+    var sendt: String?
+    var tittel: String
+    var tekst: String
+    var task_id: String?
+    var kilde: String?
+    var detaljer: JSONVerdi?
+}
+
+/// Fritt JSON fra `detaljer` (jsonb), så infopunktet kan vise det som ble sendt med.
+indirect enum JSONVerdi: Decodable, Equatable {
+    case tekst(String), tall(Double), sann(Bool), liste([JSONVerdi]), objekt([String: JSONVerdi]), ingenting
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.singleValueContainer()
+        if c.decodeNil() { self = .ingenting }
+        else if let b = try? c.decode(Bool.self) { self = .sann(b) }
+        else if let d = try? c.decode(Double.self) { self = .tall(d) }
+        else if let s = try? c.decode(String.self) { self = .tekst(s) }
+        else if let l = try? c.decode([JSONVerdi].self) { self = .liste(l) }
+        else if let o = try? c.decode([String: JSONVerdi].self) { self = .objekt(o) }
+        else { self = .ingenting }
+    }
+
+    subscript(_ n: String) -> JSONVerdi? { if case .objekt(let o) = self { return o[n] }; return nil }
+    var streng: String? {
+        switch self {
+        case .tekst(let s): return s
+        case .tall(let d): return d == d.rounded() ? String(Int(d)) : String(format: "%.2f", d).replacingOccurrences(of: ".", with: ",")
+        case .sann(let b): return b ? "ja" : "nei"
+        default: return nil
+        }
+    }
+    var liste: [JSONVerdi] { if case .liste(let l) = self { return l }; return [] }
+}
+
+/// Holder infopunktet som vises når Tor trykker på et varsel uten gjøremål.
+@MainActor
+final class VarselVisning: ObservableObject {
+    static let shared = VarselVisning()
+    @Published var vist: VarselRad?
+    /// Norsk feiltekst når detaljene ikke kunne hentes (teksten fra selve varselet vises likevel)
+    @Published var feil: String?
+    private var sist: (id: Int?, tittel: String?)
+
+    /// Viser teksten fra varselet med en gang, og henter så hele varselet fra databasen.
+    /// Uten id (varsler sendt før 20.12.2026): det siste varselet med samme tittel, ellers det siste.
+    func apne(id: Int?, tittel: String?, tekst: String?, dato: Date?) async {
+        if let tekst, !tekst.isEmpty {
+            vist = VarselRad(id: id ?? -1, sendt: dato.map { ISO8601DateFormatter().string(from: $0) },
+                             tittel: tittel ?? "Gjøreliste", tekst: tekst, task_id: nil, kilde: nil, detaljer: nil)
+        }
+        sist = (id, tittel)
+        await hent()
+    }
+
+    func hent() async {
+        feil = nil
+        let (id, tittel) = sist
+        do {
+            var rad: VarselRad?
+            if let id {
+                rad = try await API.shared.select("gjoreliste_varsler", [URLQueryItem(name: "id", value: "eq.\(id)")]).first
+            }
+            if rad == nil, let tittel, !tittel.isEmpty {
+                rad = try await API.shared.select("gjoreliste_varsler", [URLQueryItem(name: "tittel", value: "eq.\(tittel)"),
+                    URLQueryItem(name: "order", value: "sendt.desc"), URLQueryItem(name: "limit", value: "1")]).first
+            }
+            if rad == nil {
+                rad = try await API.shared.select("gjoreliste_varsler", [URLQueryItem(name: "order", value: "sendt.desc"),
+                                                                        URLQueryItem(name: "limit", value: "1")]).first
+            }
+            if let rad { vist = rad }
+        } catch {
+            feil = "Gjøreliste-databasen: " + norskFeil(error)
+        }
+    }
+
+    func lukk() { vist = nil; feil = nil }
+}
+
+/// Infopunktet: samme utforming som en åpen oppgave (arket med tittel, tekst og en grå linje), uten knappene
+/// som bare gjelder gjøremål. Ingen ny skjermtype og ingen popup.
+struct VarselDetaljView: View {
+    @ObservedObject var visning = VarselVisning.shared
+    @Environment(\.dismiss) private var dismiss
+    let rad: VarselRad
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Text(rad.tittel).font(.headline).fixedSize(horizontal: false, vertical: true)
+                    Text(rad.tekst).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Label(underlinje, systemImage: "bell")
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if !problemer.isEmpty {
+                    Section("Det varselet gjelder") {
+                        ForEach(Array(problemer.enumerated()), id: \.offset) { _, p in
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(p.tittel).font(.subheadline.weight(.semibold))
+                                ForEach(p.linjer, id: \.self) { l in
+                                    Text(l).font(.subheadline).foregroundStyle(.secondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                            .padding(.vertical, 2)
+                        }
+                    }
+                }
+                if let tall = tallLinje {
+                    Section { Text(tall).font(.subheadline).foregroundStyle(.secondary) }
+                }
+                if let f = visning.feil {
+                    Section {
+                        Label(f, systemImage: "exclamationmark.triangle").font(.footnote)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button { Task { await visning.hent() } } label: {
+                            KnappEtikett(tekst: "Prøv igjen", symbol: "arrow.clockwise")
+                        }
+                    }
+                }
+            }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } }
+            }
+        }
+    }
+
+    private var underlinje: String {
+        var deler: [String] = []
+        if let s = rad.sendt, let d = VarselDetaljView.dato(s) {
+            let f = DateFormatter()
+            f.locale = Locale(identifier: "nb_NO")
+            f.dateFormat = "d. MMMM 'kl.' HH:mm"
+            deler.append("Sendt " + f.string(from: d))
+        }
+        deler.append("Fra " + kildeNavn)
+        return deler.joined(separator: " · ")
+    }
+
+    private var kildeNavn: String {
+        switch rad.kilde {
+        case "kreditt_vakt": return "vakta for kjøringene på kreditt"
+        case "morgenhilsen": return "morgenhilsenen"
+        case "live": return "e-posten (live)"
+        case "planlagt": return "en planlagt kjøring"
+        case let k?: return k
+        case nil: return "Gjøreliste"
+        }
+    }
+
+    static func dato(_ s: String) -> Date? {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let d = f.date(from: s) { return d }
+        f.formatOptions = [.withInternetDateTime]
+        if let d = f.date(from: s) { return d }
+        // Postgres sender «2026-12-20T19:05:00.160719+00:00» – seks desimaler
+        let kort = s.replacingOccurrences(of: #"(\.\d{3})\d+"#, with: "$1", options: .regularExpression)
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f.date(from: kort)
+    }
+
+    private struct Problem { var tittel: String; var linjer: [String] }
+
+    /// Problemene kreditt-vakta fant (`detaljer.problemer`), som én rad hver.
+    private var problemer: [Problem] {
+        (rad.detaljer?["problemer"]?.liste ?? []).map { p in
+            let jobb = p["jobb"]?.streng ?? "Kjøring"
+            let type: String? = {
+                switch p["type"]?.streng {
+                case "kjoring-delvis": return "ble bare delvis ferdig"
+                case "nektet": return "ble nektet tilgang"
+                case let t?: return t
+                case nil: return nil
+                }
+            }()
+            var linjer: [String] = []
+            if let tid = p["tid"]?.streng { linjer.append("Kjørt " + tid) }
+            if let hva = p["hva"]?.streng { linjer.append(hva) }
+            if let feil = p["feil"]?.streng { linjer += VarselDetaljView.feilLinjer(feil) }
+            return Problem(tittel: [jobb.prefix(1).uppercased() + jobb.dropFirst(), type].compactMap { $0 }.joined(separator: " "),
+                           linjer: linjer)
+        }
+    }
+
+    /// `feil` er en JSON-liste som kan være kuttet midt i: vis bare de hele «kilde: grunn»-parene.
+    static func feilLinjer(_ s: String) -> [String] {
+        guard let re = try? NSRegularExpression(pattern: #""grunn":\s*"([^"]*)",\s*"kilde":\s*"([^"]*)""#) else { return [] }
+        let ns = s as NSString
+        return re.matches(in: s, range: NSRange(location: 0, length: ns.length)).map {
+            ns.substring(with: $0.range(at: 2)) + ": " + ns.substring(with: $0.range(at: 1))
+        }
+    }
+
+    private var tallLinje: String? {
+        guard let t = rad.detaljer?["tall"], let brukt = t["brukt_usd"]?.streng, let kreditt = t["kreditt_usd"]?.streng else { return nil }
+        var s = "Brukt \(brukt) av \(kreditt) dollar"
+        if let p = t["periode"]?.streng { s += " i perioden \(p)" }
+        if let a = t["anslag_periode_usd"]?.streng { s += ", anslag \(a) dollar for hele perioden" }
+        return s + "."
     }
 }

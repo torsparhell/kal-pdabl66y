@@ -62,6 +62,8 @@ enum SideList: Hashable {
 
 struct MainView: View {
     @EnvironmentObject var store: Store
+    /// Varsel uten gjøremål som Tor har trykket på (Tor 20.12.2026)
+    @ObservedObject private var varsler = VarselVisning.shared
     @State private var selected: TaskRow?
     @State private var extra = 0   // hvor mange flere enn toppen som vises («Vis fem til»)
     @State private var extraChores = 0
@@ -96,6 +98,11 @@ struct MainView: View {
         }
         .sheet(isPresented: $showSort) {
             SorteringView().environmentObject(store)
+        }
+        // Trykk på et varsel uten gjøremål: infopunktet i samme ark som en åpen oppgave (Tor 20.12.2026)
+        // isPresented, ikke item: arket blir stående når teksten fra varselet byttes ut med hele raden fra databasen
+        .sheet(isPresented: Binding(get: { varsler.vist != nil }, set: { if !$0 { varsler.lukk() } })) {
+            if let v = varsler.vist { VarselDetaljView(rad: v) }
         }
     }
 

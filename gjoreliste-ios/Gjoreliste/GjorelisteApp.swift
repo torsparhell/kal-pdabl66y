@@ -108,17 +108,33 @@ final class VarselKnapper: NSObject, UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let id = response.notification.request.identifier
         let handling = response.actionIdentifier
-        await Self.utfor(id: id, handling: handling)
+        // Push fra serveren (Tor 20.12.2026): gjøremålet står i task_id, varselet i varsel_id (gjoreliste_varsler).
+        let innhold = response.notification.request.content
+        let info = innhold.userInfo
+        let taskId = info["task_id"] as? String
+        let varselId = (info["varsel_id"] as? NSNumber)?.intValue
+        let varsel = Varseltrykk(varselId: varselId, tittel: innhold.title, tekst: innhold.body, dato: response.notification.date)
+        await Self.utfor(id: taskId ?? id, handling: handling, varsel: varsel)
     }
+
+    /// Det som trengs for å vise et varsel uten gjøremål som infopunkt.
+    struct Varseltrykk: Sendable { var varselId: Int?; var tittel: String; var tekst: String; var dato: Date }
 
     /// Venter til endringen er lagt i køen og forsøkt sendt før iOS får svaret, så appen ikke legges i dvale
     /// med «Gjort» eller «Ikke nå» usendt til neste gang den åpnes (feiljakt 2026-12-12-gk-gjore-12).
-    @MainActor static func utfor(id: String, handling: String) async {
+    @MainActor static func utfor(id: String, handling: String, varsel: Varseltrykk? = nil) async {
         let store = Store.shared
         // Startet av varselet mens appen var lukket: lista er ikke lastet ennå. Vent på den, ellers forsvinner
         // «Gjort» og «Ikke nå» (feiljakt 20.12.2026).
         if !store.tasks.contains(where: { $0.id == id }), store.loggedIn { await store.load() }
-        guard let t = store.tasks.first(where: { $0.id == id }) else { return }
+        guard let t = store.tasks.first(where: { $0.id == id }) else {
+            // Ikke et gjøremål (kreditt-vakta, morgenhilsenen m.fl.): vis varselet som infopunkt med hele teksten,
+            // i stedet for bare å åpne lista (Tor 20.12.2026).
+            if handling == UNNotificationDefaultActionIdentifier, let v = varsel, store.loggedIn {
+                await VarselVisning.shared.apne(id: v.varselId, tittel: v.tittel, tekst: v.tekst, dato: v.dato)
+            }
+            return
+        }
         switch handling {
         case "gjort": await store.complete(t)
         case "imorgen": await store.ikkeNaa(t)

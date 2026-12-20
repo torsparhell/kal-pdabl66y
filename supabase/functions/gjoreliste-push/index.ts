@@ -1,6 +1,8 @@
 // gjoreliste-push: morgenhilsenen fra Gjøreliste-appen (Tor 9.12.2026).
 // BRIEF-kjøringen (06:41) skriver gjoreliste_morgenhilsen; triggeren kaller denne med dato.
 // APNs-nøklene er de samme som for Brev og Hjem.
+// Hvert varsel med tekst lagres i gjoreliste_varsler (Tor 20.12.2026), og nyttelasten får varsel_id (og task_id når den
+// finnes), så et trykk på varselet åpner gjøremålet eller et infopunkt med hele teksten i appen.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 // Tidsgrense på alle utgående kall (feiljakt 13.12.2026): et kall som hang, holdt funksjonen til Supabase drepte den.
@@ -28,6 +30,15 @@ async function jwt(): Promise<string> {
   return `${hode}.${krav}.${b64url(sig)}`;
 }
 
+// Lagrer et varsel med tekst og gir id-en tilbake (null hvis lagringen feilet – varselet sendes likevel).
+// deno-lint-ignore no-explicit-any
+async function lagreVarsel(tittel: string, tekst: string, taskId: string | null, kilde: string, detaljer: any): Promise<number | null> {
+  const { data, error } = await db.from("gjoreliste_varsler")
+    .insert({ tittel: tittel.slice(0, 80), tekst, task_id: taskId, kilde, detaljer }).select("id").single();
+  if (error) { console.error("gjoreliste_varsler", error.message); return null; }
+  return data?.id ?? null;
+}
+
 Deno.serve(async (req) => {
   const nøkkel = (req.headers.get("x-gjoreliste-push") ?? "").trim();
   const { data: ok } = await db.rpc("gjoreliste_push_sjekk", { p_nokkel: nøkkel });
@@ -35,7 +46,12 @@ Deno.serve(async (req) => {
   const { dato, stille, varsel, merke } = await req.json();
 
   // Varsel fra live-løpet (epost-live, 17.12.2026): et nytt gjøremål som må gjøres i dag eller i morgen.
+  // Også planlagt_push (kreditt_vakt m.fl.), som har lagret varselet selv og sender varsel_id.
   if (varsel?.tekst) {
+    const taskId = varsel.task_id ? String(varsel.task_id) : null;
+    let varselId = typeof varsel.varsel_id === "number" ? varsel.varsel_id : null;
+    if (varselId === null) varselId = await lagreVarsel(String(varsel.tittel ?? "Gjøreliste"), String(varsel.tekst), taskId,
+      String(varsel.kilde ?? "live"), varsel.detaljer ?? null);
     const { data: enheter } = await db.from("gjoreliste_push_enheter").select("token");
     if (!enheter?.length) return new Response("ingen enheter");
     const token = await jwt();
@@ -45,7 +61,7 @@ Deno.serve(async (req) => {
         method: "POST",
         headers: { authorization: `bearer ${token}`, "apns-topic": TOPIC, "apns-push-type": "alert", "apns-priority": "10" },
         body: JSON.stringify({ aps: { alert: { title: String(varsel.tittel ?? "Gjøreliste").slice(0, 80), body: String(varsel.tekst).slice(0, 300) },
-          sound: "default", "thread-id": "live" }, task_id: varsel.task_id ?? null }),
+          sound: "default", "thread-id": "live" }, task_id: taskId, varsel_id: varselId }),
       });
       if (r.ok) resultat.push("ok");
       else {
@@ -104,6 +120,7 @@ Deno.serve(async (req) => {
   const { data: enheter } = await db.from("gjoreliste_push_enheter").select("token");
   if (!enheter?.length) return new Response("ingen enheter");
 
+  const varselId = await lagreVarsel(String(hilsen.tittel ?? "Gjøreliste"), String(hilsen.tekst), null, "morgenhilsen", { dato });
   const token = await jwt();
   const resultat: string[] = [];
   for (const e of enheter) {
@@ -115,7 +132,7 @@ Deno.serve(async (req) => {
       },
       body: JSON.stringify({
         aps: { alert: { title: hilsen.tittel, body: String(hilsen.tekst).slice(0, 400) }, sound: "default", "thread-id": "morgenhilsen" },
-        type: "morgenhilsen", dato,
+        type: "morgenhilsen", dato, varsel_id: varselId,
       }),
     });
     if (r.ok) { resultat.push("ok"); continue; }
