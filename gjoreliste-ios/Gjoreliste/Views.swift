@@ -1354,6 +1354,23 @@ struct DetailView: View {
                 }
             }
             if apen {
+            // Gjentakelse i appen selv (forslag 20.12.2026, gren forslag/gjoreliste-gjentakelse)
+            Section {
+                Picker("Gjentas", selection: Binding(
+                    get: { t.e ?? 0 },
+                    set: { v in Task { await store.setRepeat(t, v == 0 ? nil : v) } }
+                )) {
+                    Text("Aldri").tag(0)
+                    ForEach(Gjentas.valg, id: \.dager) { v in Text(v.navn).tag(v.dager) }
+                    if let e = t.e, !Gjentas.valg.contains(where: { $0.dager == e }) {
+                        Text(Gjentas.navn(e)).tag(e)
+                    }
+                }
+            } header: {
+                Text("Gjentakelse")
+            } footer: {
+                Text("Når du trykker Gjort, kommer oppgaven tilbake etter så mange dager.")
+            }
             Section {
                 Toggle("Ikke før klokka", isOn: Binding(
                     get: { t.kl != nil },

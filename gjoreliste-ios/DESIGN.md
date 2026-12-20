@@ -259,3 +259,8 @@ iPhone 1.5.43, Mac 1.1.38 og nettsiden. Tors måte å sortere (triage) på.
 ## Ønskene fra 19.12.2026, bygget 20.12.2026 (Tor: «bygg alt som står der»)
 - **Datoforslag i ukevisningen:** setter Claude `tasks.avtale.forslag_dato` (og `forslag_tekst`), får dagen en grønn ramme i uka, og under uka står datoen («Tirsdag 5. januar», aldri «i morgen») med hva den gjelder og knappen «Godta». Godtatt: «Angre» og grønn linje «Claude lager e-postutkastet». `avtale.godtatt` lagres; kjøringen (instruks-time) lager Gmail-utkastet og legger det som forslag på oppgaven. Likt på iPhone, Mac og nettsiden.
 - **Sidemarg (test), bare iPhone:** Innstillinger > Lista > «Sidemarg (test)» – Standard, 16, 12 eller 8 pt på den ytre skjermens liste (`SidemargTest`, `contentMargins`). Midlertidig: Tor prøver, velger én, så settes verdien fast og innstillingen fjernes (Claude frarådet en varig innstilling).
+
+## FORSLAG: Gjentakelse i appen selv (grenen forslag/gjoreliste-gjentakelse, 20.12.2026 – ikke vedtatt)
+Kode uten skisse etter Tors ønske 20.12.2026; Tor velger om det slås sammen.
+- Åpen oppgave (iPhone, Mac og nettsiden): ny del «Gjentakelse» over «Tidspunkt» med velgeren «Gjentas»: Aldri, Hver dag, Annenhver dag, Hver uke, Annenhver uke, Hver måned, Hvert kvartal, Hvert år. Endringen gir angreboble.
+- Bruker det samme feltet (`tasks.e`, dager) som gjentakende oppgaver fra Påminnelser, så «Gjort» flytter oppgaven frem som før.

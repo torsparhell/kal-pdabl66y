@@ -1059,6 +1059,19 @@ struct MacDetailView: View {
                 }
             }
             if open {
+                // Gjentakelse i appen selv (forslag 20.12.2026) – samme valg som iPhone og nettsiden
+                Section("Gjentakelse") {
+                    Picker("Gjentas", selection: Binding(
+                        get: { t.e ?? 0 },
+                        set: { v in Task { await store.setRepeat(t, v == 0 ? nil : v) } }
+                    )) {
+                        Text("Aldri").tag(0)
+                        ForEach(Gjentas.valg, id: \.dager) { v in Text(v.navn).tag(v.dager) }
+                        if let e = t.e, !Gjentas.valg.contains(where: { $0.dager == e }) {
+                            Text(Gjentas.navn(e)).tag(e)
+                        }
+                    }
+                }
                 Section {
                     Toggle("Ikke før klokka", isOn: Binding(
                         get: { t.kl != nil },

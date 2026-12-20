@@ -957,6 +957,15 @@ final class Store: ObservableObject {
         await apply(n, undoText: kl.map { "Vises fra kl. \($0)." } ?? "Klokkeslettet er fjernet.", prev: cur)
     }
 
+    /// Gjentakelse satt i appen selv (forslag 20.12.2026): antall dager mellom hver gang, eller nil for aldri.
+    /// Bruker det samme feltet (`e`) som gjentakende oppgaver fra Påminnelser, så «Gjort» flytter den frem som før.
+    func setRepeat(_ t: TaskRow, _ dager: Int?) async {
+        guard let cur = tasks.first(where: { $0.id == t.id }) else { return }
+        var n = cur
+        n.e = dager
+        await apply(n, undoText: dager.map { "Gjentas \(Gjentas.navn($0).lowercased())." } ?? "Gjentas ikke lenger.", prev: cur)
+    }
+
     /// Kalles hvert minutt, så oppgaver dukker opp når klokkeslettet deres er nådd.
     func tick() { now = Date() }
 
@@ -1884,5 +1893,16 @@ final class GjoreLive {
             guard !Task.isCancelled, let store = self?.store, store.loggedIn else { return }
             await store.lastTellere()
         }
+    }
+}
+
+
+/// Valgene for gjentakelse (forslag 20.12.2026). Like på iPhone, Mac og nettsiden (gjoreliste/index.html GJENTAS).
+enum Gjentas {
+    static let valg: [(dager: Int, navn: String)] = [
+        (1, "Hver dag"), (2, "Annenhver dag"), (7, "Hver uke"), (14, "Annenhver uke"), (30, "Hver måned"), (91, "Hvert kvartal"), (365, "Hvert år"),
+    ]
+    static func navn(_ dager: Int) -> String {
+        valg.first { $0.dager == dager }?.navn ?? "Hver \(dager). dag"
     }
 }
