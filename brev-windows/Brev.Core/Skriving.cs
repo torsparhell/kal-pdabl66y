@@ -184,6 +184,34 @@ public static class MessageComposer
         return "";
     }
 
+    private static readonly Regex GoogleOmdirigering = new(
+        @"https?://(?:www\.)?google\.com/url\?(?:[^\s""<>]*?&)?q=([^&\s""<>]+)[^\s""<>]*",
+        RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200));
+
+    /// <summary>
+    /// Gmail-koblingen Claude lager kladder med, gjør lenker om til Google-viderekoblinger
+    /// (www.google.com/url?q=&lt;lenke&gt;&amp;source=gmail…). Her blir de til den ekte adressen igjen
+    /// (som ComposeContext.utenGoogleOmdirigering på iPhone/Mac, 18.12.2026).
+    /// </summary>
+    public static string UtenGoogleOmdirigering(string tekst)
+    {
+        if (string.IsNullOrEmpty(tekst) || !tekst.Contains("google.com/url?")) return tekst;
+        try
+        {
+            return GoogleOmdirigering.Replace(tekst, m =>
+            {
+                string ekte = Uri.UnescapeDataString(m.Groups[1].Value);
+                if (!ekte.StartsWith("http://", StringComparison.Ordinal) && !ekte.StartsWith("https://", StringComparison.Ordinal))
+                    return m.Value;
+                return ekte.StartsWith("http://docs.google.com", StringComparison.Ordinal) ? "https://" + ekte[7..] : ekte;
+            });
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return tekst;
+        }
+    }
+
     /// <summary>Hver linje med «&gt; » foran (standard for sitat i ren tekst).</summary>
     public static string QuotePlain(string text) =>
         string.Join("\n", text.ReplaceLineEndings("\n").Split('\n').Select(l => "> " + l));

@@ -135,7 +135,7 @@ namespace Brev.Win.Views
                     Til = rad.Epost.To.ToList(),
                     Kopi = rad.Epost.Cc.ToList(),
                     Emne = rad.Epost.Subject.Length > 0 ? rad.Epost.Subject : rad.Epost.RawSubject,
-                    Tekst = MessageComposer.QuoteText(innhold),
+                    Tekst = MessageComposer.UtenGoogleOmdirigering(MessageComposer.QuoteText(innhold)),
                     Signatur = "", // Signaturen står alt i teksten
                     ServerKladd = rad.Epost,
                 };

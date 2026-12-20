@@ -211,4 +211,13 @@ public class SkrivingTests
         Assert.Equal(new[] { 10, 8, 5, 2, 1 }, flettet.Select(m => m.Date.Day));
         Assert.Equal(new[] { a, b, a, b, a }, flettet.Select(m => m.AccountId));
     }
+
+    [Fact]
+    public void GoogleOmdirigeringBlirEkteLenke()
+    {
+        string inn = "Se https://www.google.com/url?q=http://docs.google.com/document/d/abc%3Fx%3D1&source=gmail&ust=123&sa=E og https://www.google.com/url?q=https://eksempel.no/a&sa=E i dag";
+        Assert.Equal("Se https://docs.google.com/document/d/abc?x=1 og https://eksempel.no/a i dag",
+            MessageComposer.UtenGoogleOmdirigering(inn));
+        Assert.Equal("Ingen lenker her", MessageComposer.UtenGoogleOmdirigering("Ingen lenker her"));
+    }
 }
