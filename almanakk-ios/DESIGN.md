@@ -19,7 +19,7 @@ Dekker til og med: «Samme dag», møterom og andres jobbkalendere
 - **Dupliser:** ark med stor månedskalender og flervalg av dager, samme klokkeslett. Ingen snarveiknapper («i morgen», «om en uke»). (Vedtatt)
 - **Del** sender en .ics-fil, og Almanakk kan åpne .ics-filer i det vanlige skjemaet for ny hendelse. Deltakere og varsler tas aldri med. (Vedtatt, Designvalg fra feiljakten)
 - **Kalendere og sett:** trykk på et sett velger det og lukker arket, «Endre» på raden åpner det. «Standardkalender» står bare her. Sletting av sett og fjerning av konto spør først. (Vedtatt)
-- **Finn et tidspunkt:** en spørreundersøkelse, aldri kalt «møteinnkalling». Inngangen er raden øverst i Kalendere-arket; ingen blir invitert før Tor velger et tidspunkt. iPhone mangler fortsatt Avlys, Slett, svarfrist og «Finn ledige tider». (Vedtatt, Mac)
+- **Finn et tidspunkt:** en spørreundersøkelse, aldri kalt «møteinnkalling». Inngangen er raden øverst i Kalendere-arket; ingen blir invitert før Tor velger et tidspunkt. iPhone har Avlys og Slett (rader nederst i detaljen, valgboks uten tittel), svarfrist og «Finn ledige tider» i steget Når (fra 20.12.2026). Mangler fortsatt: hvem som svarte hva. (Vedtatt, Mac)
 - **Ny info fra e-post:** oransje kort i hendelseskortet med «Se endringer» og «Åpne e-posten». Ingenting endres av seg selv, og påminnelser røres aldri. (Ny info fra e-post)
 - **Andres jobbkalendere** (oslo.lokmann.no utenom kasserer og møterom): kalendernavnet i grått under tittelen, og kortet har ikke Rediger, Dupliser, Del eller Slett. Møterombookinger har stiplet strek og dør-symbol. («Samme dag»)
 - **Mac:** sidemeny, kalenderen i midten, panel til høyre, verktøylinje med ‹ I dag › og Dag/Uke/Måned. Innstillinger og sett synkes med iPhone. (Mac)
@@ -99,3 +99,4 @@ Dekker til og med: «Samme dag», møterom og andres jobbkalendere
 ## Designgjennomgang 20.12.2026 (iPhone og Mac)
 - Feil fra Google Kalender o.l. vises som banner øverst (`felles/Kalender/Feilbanner.swift`): tjeneste, feilkode, «Prøv igjen» (sender den avviste endringen på nytt, ellers hentes kalenderen på nytt) og ×. Lagres i `app_feil`. Ingen popup.
 - Slett: enkelthendelse uten andre deltakere slettes med en gang med boblen «Hendelsen er slettet · Angre» (Google får slettingen etter ca. 6 s). Serie og møte med andre: valgboks uten tittel med hele handlingen på knappene. Gjelder også Mac og Brevs kalender.
+- Finn et tidspunkt (iPhone): svarfristen står i detaljen; radene «Avlys» og «Slett» nederst gir valgboks uten tittel («Avlys og fjern «Holdt av»-tidene», «Slett undersøkelsen og alle svarene»); «Finn ledige tider» i steget Når legger til opptil seks ledige tider (hverdager kl. 8–16, to uker fram), samme utregning som Mac.

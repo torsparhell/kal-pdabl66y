@@ -124,8 +124,12 @@ struct MoteforslagListe: View {
 struct MoteforslagDetalj: View {
     let id: UUID
     @EnvironmentObject var calendar: CalendarStore
+    @Environment(\.dismiss) private var dismiss
     @ObservedObject private var store = MoteforslagStore.shared
     @State private var velger: Moteforslag.Tid?
+    /// Avlys og Slett som på Mac (designgjennomgang 20.12.2026): valgboks uten tittel, knappen sier hele handlingen
+    @State private var spørAvlys = false
+    @State private var spørSlett = false
     @State private var jobber = false
     @State private var feil: String?
     @State private var kopiert = false
@@ -161,6 +165,13 @@ struct MoteforslagDetalj: View {
                     Label(f.statusTekst, systemImage: "info.circle")
                         .font(.subheadline)
                 }
+                // Svarfristen som på Mac (designgjennomgang 20.12.2026)
+                if let frist = f.frist {
+                    Label("Svarfrist " + forslagDag(frist) + " kl. " + KalFmt.nb("HH:mm").string(from: frist),
+                          systemImage: "hourglass")
+                        .font(.subheadline)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if let feil {
                     Label(feil, systemImage: "exclamationmark.triangle")
                         .font(.footnote)
@@ -194,6 +205,18 @@ struct MoteforslagDetalj: View {
             } header: {
                 Text(f.svar.isEmpty ? "Tidene – ingen har svart ennå" : "Tidene – \(f.svar.count) har svart")
             }
+
+            // Avlys og Slett som på Mac (designgjennomgang 20.12.2026)
+            Section {
+                if f.åpen {
+                    Button { spørAvlys = true } label: {
+                        Label("Avlys", systemImage: "xmark.circle")
+                    }
+                }
+                Button(role: .destructive) { spørSlett = true } label: {
+                    Label("Slett", systemImage: "trash")
+                }
+            }
         }
         .overlay { if jobber { ProgressView().controlSize(.large) } }
         .disabled(jobber)
@@ -206,6 +229,31 @@ struct MoteforslagDetalj: View {
             }
             Button(antall > 0 ? "Lag møtet uten å sende" : "Lag møtet") { avgjør(f, t, send: false) }
             Button("Avbryt", role: .cancel) {}
+        }
+        .confirmationDialog("", isPresented: $spørAvlys, titleVisibility: .hidden) {
+            Button("Avlys og fjern «Holdt av»-tidene", role: .destructive) {
+                kjør { try await store.avlys(f, calendar: calendar) }
+            }
+            Button("Avbryt", role: .cancel) {}
+        }
+        .confirmationDialog("", isPresented: $spørSlett, titleVisibility: .hidden) {
+            Button("Slett undersøkelsen og alle svarene", role: .destructive) {
+                kjør { try await store.slett(f, calendar: calendar); dismiss() }
+            }
+            Button("Avbryt", role: .cancel) {}
+        }
+    }
+
+    private func kjør(_ jobb: @escaping () async throws -> Void) {
+        Task {
+            jobber = true
+            defer { jobber = false }
+            do {
+                try await jobb()
+                feil = nil
+            } catch {
+                feil = ErrorText.describe(error)
+            }
         }
     }
 
@@ -345,6 +393,10 @@ struct NyttMoteforslagArk: View {
                     Label("Legg til tiden", systemImage: "plus")
                 }
                 .disabled(starter.contains(nyTid))
+                // Som på Mac (designgjennomgang 20.12.2026): ledige tider fra kalenderen, hverdager kl. 8–16
+                Button { finnLedige() } label: {
+                    Label("Finn ledige tider", systemImage: "sparkles")
+                }
             } header: {
                 Text("Tider du spør om")
             } footer: {
@@ -468,6 +520,14 @@ struct NyttMoteforslagArk: View {
     }
 
     // MARK: Handlinger
+
+    /// Legger til opptil seks ledige tider de neste to ukene (samme utregning som på Mac)
+    private func finnLedige() {
+        let ledige = MoteforslagStore.ledigeTider(varighetMin: ny.varighetMin, calendar: calendar)
+        withAnimation(.snappy) {
+            for l in ledige where !starter.contains(l.start) { starter.append(l.start) }
+        }
+    }
 
     private func leggTilTid() {
         guard !starter.contains(nyTid) else { return }
