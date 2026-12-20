@@ -1,4 +1,5 @@
 import SwiftUI
+import Felles
 import Combine
 
 /// Én banklinje, som Superføring i Fiken: Fikens forslag øverst, og ellers ferdig utfylt kjøp med
@@ -200,8 +201,7 @@ struct BanklinjeView: View {
                             bk.gjor()
                             withAnimation { kursBekreftet = true }
                         } label: {
-                            Label("Hører til kurset", systemImage: "checkmark.circle")
-                                .frame(maxWidth: .infinity, minHeight: 40)
+                            KnappEtikett(tekst: "Hører til kurset", symbol: "checkmark.circle", hoyde: 40, fyll: true)
                         }
                         .buttonStyle(.borderedProminent).tint(.green)
                         .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
@@ -248,7 +248,7 @@ struct BanklinjeView: View {
                     Button {
                         bekreftLeggTil = (navn, .leggTil(ider: ider))
                     } label: {
-                        Label("Legg til – koble banklinja hit", systemImage: "link")
+                        HStack(spacing: 6) { Image(systemName: "link"); Text("Legg til – koble banklinja hit").multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
@@ -271,7 +271,7 @@ struct BanklinjeView: View {
                     Button {
                         bekreftLeggTil = (navn, h)
                     } label: {
-                        Label("Registrer betaling til \(navn)", systemImage: "creditcard")
+                        HStack(spacing: 6) { Image(systemName: "creditcard"); Text("Registrer betaling til \(navn)").multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
@@ -1584,12 +1584,20 @@ struct BanklinjeView: View {
             Task { await store.last() }
             // Var banklinja bekreftet til et kurs, følger bekreftelsen kjøpet, og Fiken hentes nå så kjøpet står på
             // kurset med en gang (Tor 18.12.2026: Banh Mi XO forsvant fra Pensjonskurset da den ble ført)
+            // Uten kjøpet fra Fiken gjør flyttingen ingenting (databasen finner det selv ved neste lesing), og Fiken
+            // hentes bare når en bekreftelse faktisk ble flyttet – ikke etter hver ført linje (feiljakt 20.12.2026)
             let handel = r["handelId"].i
+            let linjeId = linje.id
             Task {
-                var body: [String: Any] = ["p_linje": linje.id]
-                if let handel { body["p_kjop"] = handel }
-                _ = try? await API.rpc("regnskap_kurs_linje_til_kjop", body)
-                _ = try? await API.rpc("regnskap_fiken_hent_na")
+                guard let handel else { return }
+                do {
+                    let svar = try await API.rpc("regnskap_kurs_linje_til_kjop", ["p_linje": linjeId, "p_kjop": handel])
+                    let flyttet = Int(String(decoding: svar, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+                    guard flyttet > 0 else { return }
+                    _ = try await API.rpc("regnskap_fiken_hent_na")
+                } catch {
+                    API.loggFeil("Kursbekreftelsen fulgte ikke kjøpet \(handel): \(norskFeil(error))", sted: "regnskap-kurs-linje-til-kjop")
+                }
             }
             // «Uvisst om … ble ført» (tidsavbrudd på flytting/Vipps-overføring) må ses, ikke bare stå i en boble
             let maaSes = melding.contains("feilet") || melding.contains("uvisst")

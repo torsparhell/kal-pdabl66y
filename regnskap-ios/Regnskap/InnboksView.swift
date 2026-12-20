@@ -188,12 +188,12 @@ struct InnboksView: View {
             // Knapper med egen stil tar sitt eget trykk i en listerad (samme mønster som «Viderefakturer»/«Oslo dekker» på kurssiden)
             HStack(spacing: 10) {
                 Button { Task { await tilFiken(r.vedlegg) } } label: {
-                    Label("Til Fiken", systemImage: "tray.and.arrow.down")
+                    HStack(spacing: 6) { Image(systemName: "tray.and.arrow.down"); Text("Til Fiken") }.fixedSize()
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(sender != nil)
                 Button { ignorer(r.vedlegg) } label: {
-                    Label("Ikke bilag", systemImage: "checkmark")
+                    HStack(spacing: 6) { Image(systemName: "checkmark"); Text("Ikke bilag") }.fixedSize()
                 }
                 .buttonStyle(.bordered)
                 .disabled(sender == r.vedlegg.id)

@@ -237,8 +237,7 @@ struct KvitteringButikkView: View {
                     Button {
                         epost = .lag(b, til: til)
                     } label: {
-                        Label(b.kjop.count == 1 ? "Be om kvitteringen på e-post" : "Be om alle \(b.kjop.count) kvitteringene på e-post",
-                              systemImage: "envelope.fill")
+                        HStack(spacing: 6) { Image(systemName: "envelope.fill"); Text(b.kjop.count == 1 ? "Be om kvitteringen på e-post" : "Be om alle \(b.kjop.count) kvitteringene på e-post").multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
                             .frame(maxWidth: .infinity, minHeight: 34)
                     }
                     .buttonStyle(.borderedProminent)

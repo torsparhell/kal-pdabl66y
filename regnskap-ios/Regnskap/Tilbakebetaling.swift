@@ -148,8 +148,7 @@ struct TilbakebetalingSeksjon: View {
                 Button {
                     Task { jobber = true; await bruk(); jobber = false }
                 } label: {
-                    Label(t.erPar ? "Før tilbake på \(t.konto ?? "samme konto")" : "Før som tilbakebetaling",
-                          systemImage: "arrow.uturn.backward")
+                    HStack(spacing: 6) { Image(systemName: "arrow.uturn.backward"); Text(t.erPar ? "Før tilbake på \(t.konto ?? "samme konto")" : "Før som tilbakebetaling").multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)

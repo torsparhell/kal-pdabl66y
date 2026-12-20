@@ -1,4 +1,5 @@
 import SwiftUI
+import Felles
 
 // «Godkjenn utbetalinger» på forsiden av Superføring (Tor 7.12.2026, skissen godkjent): et stort kort over de klare bilagene
 // når det ligger betalinger i Fiken som venter på godkjenning. Trykk åpner Fikens Utbetalingsoversikt (Annet → Utbetalingsoversikt)
@@ -67,9 +68,8 @@ struct GodkjennUtbetalingerKort: View {
                     .opacity(0.9)
             }
             Button(action: apne) {
-                Label("Godkjenn i Fiken", systemImage: "checkmark.shield")
+                KnappEtikett(tekst: "Godkjenn i Fiken", symbol: "checkmark.shield", hoyde: 44, fyll: true)
                     .font(.headline)
-                    .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.borderedProminent)
             .tint(.white)

@@ -68,8 +68,7 @@ struct UtenBetalingKnapper: View {
                     .environmentObject(store).environmentObject(web)
                     .onAppear { apnet() }
             } label: {
-                Label(hovedtekst, systemImage: u.erRegning ? "doc.badge.plus" : "person.crop.circle.badge.checkmark")
-                    .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 6) { Image(systemName: u.erRegning ? "doc.badge.plus" : "person.crop.circle.badge.checkmark"); Text(hovedtekst).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
                     .frame(maxWidth: .infinity, minHeight: 34)
             }
             .buttonStyle(.borderedProminent)
@@ -79,22 +78,20 @@ struct UtenBetalingKnapper: View {
                         .environmentObject(store).environmentObject(web)
                         .onAppear { apnet() }
                 } label: {
-                    Label("\(u.fornavn ?? "Personen") har fått pengene – finn betalingen", systemImage: "magnifyingglass")
-                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 6) { Image(systemName: "magnifyingglass"); Text("\(u.fornavn ?? "Personen") har fått pengene – finn betalingen").multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
                         .frame(maxWidth: .infinity, minHeight: 34)
                 }
                 .buttonStyle(.bordered)
             }
             if let ikkeKurset, let t = ikkeKursetTekst {
                 Button { ikkeKurset() } label: {
-                    Label(t, systemImage: "xmark.circle").frame(maxWidth: .infinity, minHeight: 34)
+                    HStack(spacing: 6) { Image(systemName: "xmark.circle"); Text(t).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }.frame(maxWidth: .infinity, minHeight: 34)
                 }
                 .buttonStyle(.bordered).tint(.secondary)
             }
             if let fjern {
                 Button { fjern() } label: {
-                    Label("Ikke foreningens bilag – fjern", systemImage: "xmark.bin")
-                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 6) { Image(systemName: "xmark.bin"); Text("Ikke foreningens bilag – fjern").multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
                         .frame(maxWidth: .infinity, minHeight: 34)
                 }
                 .buttonStyle(.bordered).tint(.secondary)

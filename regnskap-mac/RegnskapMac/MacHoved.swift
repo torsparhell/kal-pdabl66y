@@ -140,7 +140,9 @@ struct MacRegnskap: View {
                         BanklinjeView(linje: l).id(l.id)
                     }
             }
-            .frame(minWidth: 600, maxWidth: .infinity, maxHeight: .infinity)
+            // 610, ikke 600: føringen (360) + bilaget (240) + skillelinja i BanklinjeView må få plass, ellers ber
+            // innholdet om mer enn ruta har og skyver sidemenyen ut av vinduet (Tor 20.12.2026)
+            .frame(minWidth: 610, maxWidth: .infinity, maxHeight: .infinity)
         }
         // Er linja ført eller borte fra lista, tømmes høyre side
         .onChange(of: m.samlet.map(\.id)) { _, ider in

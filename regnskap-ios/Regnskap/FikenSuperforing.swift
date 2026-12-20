@@ -269,7 +269,7 @@ struct Banklinjeliste: View {
 
     private func ignorerKnapp(_ l: Banklinje) -> some View {
         Button { ignorer(l) } label: {
-            Label(l.ignorert ? "Vis igjen" : "Ignorer", systemImage: l.ignorert ? "eye" : "eye.slash")
+            HStack(spacing: 6) { Image(systemName: l.ignorert ? "eye" : "eye.slash"); Text(l.ignorert ? "Vis igjen" : "Ignorer") }.fixedSize()
         }
         .buttonStyle(.bordered)
         .accessibilityLabel(l.ignorert ? "Vis linja igjen" : "Ignorer linja")

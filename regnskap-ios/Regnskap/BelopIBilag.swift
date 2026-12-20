@@ -539,7 +539,7 @@ struct BelopVisning: View {
         let y = r.maxY + 56 > str.height ? r.minY - 52 : r.maxY + 8
         return HStack(spacing: 8) {
             Button { bekreft() } label: {
-                Label(aktivOre.map { belopTekst(Double($0) / 100) } ?? "Riktig", systemImage: "checkmark")
+                HStack(spacing: 6) { Image(systemName: "checkmark"); Text(aktivOre.map { belopTekst(Double($0) / 100) } ?? "Riktig") }.fixedSize()
                     .monospacedDigit()
             }
             .buttonStyle(.borderedProminent)

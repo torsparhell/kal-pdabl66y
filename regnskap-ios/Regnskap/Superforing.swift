@@ -621,6 +621,8 @@ struct SuperforingView: View {
         NavigationStack(path: $sti) {
             bodyDel1
         }
+        // Mac: sidemenyen er skjult så lenge økta ligger i stien – også når et bilag er åpnet oppå den
+        .macOktSti(sti.count)
     }
 
     private var bodyDel1: some View {

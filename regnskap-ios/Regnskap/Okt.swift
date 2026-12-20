@@ -686,9 +686,23 @@ struct Konfetti: View {
 
 extension View {
     /// Mac: sier fra til sidemenyen at en økt er åpen. iPhone: ingenting.
+    /// Slår bare PÅ. Av slås den i `macOktSti` når stien er tom igjen – ikke ved onDisappear, for da kom sidemenyen
+    /// tilbake hver gang Tor åpnet et bilag midt i økta (bilaget legges oppå økta i samme sti).
     @ViewBuilder func macOktAktiv() -> some View {
         #if os(macOS)
         self.onAppear { MacOkt.felles.aktiv = true }
+        #else
+        self
+        #endif
+    }
+
+    /// Mac: settes på navigasjonen i Superføring. Økta er over når stien er tom (tilbake til forsiden),
+    /// eller når hele Superføring forsvinner (Tor byttet del i sidemenyen). iPhone: ingenting.
+    @ViewBuilder func macOktSti(_ antall: Int) -> some View {
+        #if os(macOS)
+        self.onChange(of: antall) { _, ny in
+                if ny == 0 { MacOkt.felles.aktiv = false }
+            }
             .onDisappear { MacOkt.felles.aktiv = false }
         #else
         self

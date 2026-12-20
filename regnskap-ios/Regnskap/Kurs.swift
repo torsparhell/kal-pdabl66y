@@ -1,4 +1,5 @@
 import SwiftUI
+import Felles
 
 // Kursfakturering: kursene i Nettside Kalender, kostnadene i Fiken (konto 6864) og Fikens viderefakturering.
 //
@@ -1804,10 +1805,10 @@ struct ListeKnapp: View {
     var body: some View {
         Group {
             if fylt {
-                Button(action: handling) { Label(tittel, systemImage: symbol).frame(maxWidth: .infinity, minHeight: 34) }
+                Button(action: handling) { HStack(spacing: 6) { Image(systemName: symbol); Text(tittel).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }.frame(maxWidth: .infinity, minHeight: 34) }
                     .buttonStyle(.borderedProminent)
             } else {
-                Button(action: handling) { Label(tittel, systemImage: symbol).frame(maxWidth: .infinity, minHeight: 34) }
+                Button(action: handling) { HStack(spacing: 6) { Image(systemName: symbol); Text(tittel).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }.frame(maxWidth: .infinity, minHeight: 34) }
                     .buttonStyle(.bordered)
             }
         }
@@ -1879,7 +1880,7 @@ struct KursSeksjoner: View {
                                 await m.last(web: web, disk: disk, data: store.data)
                             }
                         } label: {
-                            Label("Logg inn med Google (kasserer-kontoen)", systemImage: "person.crop.circle.badge.checkmark")
+                            HStack(spacing: 6) { Image(systemName: "person.crop.circle.badge.checkmark"); Text("Logg inn med Google (kasserer-kontoen)").multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
                         }
                         .buttonStyle(.borderedProminent).tint(.red)
                     }
@@ -2475,7 +2476,7 @@ struct KursView: View {
                         .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
                     if let g = kunder.first {
                         Button { utkastFor = g } label: {
-                            Label(kunder.count > 1 ? "Lag faktura til \(g.navn)" : "Lag faktura til \(g.navn)", systemImage: "paperplane.fill")
+                            HStack(spacing: 6) { Image(systemName: "paperplane.fill"); Text(kunder.count > 1 ? "Lag faktura til \(g.navn)" : "Lag faktura til \(g.navn)").multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
                                 .frame(maxWidth: .infinity, minHeight: 40)
                         }
                         .buttonStyle(.borderedProminent).tint(.green)
@@ -2650,13 +2651,12 @@ struct KursView: View {
                     // Samme side som «Mangler kvittering» på oversikten: alle kjøp i butikken i én e-post
                     if let b = m.manglerKvittering(sm: sm).first(where: { $0.kjop.contains { $0.id == "k-\(k.id)" } }) {
                         NavigationLink { KvitteringButikkView(navn: b.navn).apnetFra("k-\(k.id)") } label: {
-                            Label(b.kjop.count == 1 ? "Be om kvitteringen" : "Be om kvitteringene fra \(b.navn) (\(b.kjop.count))",
-                                  systemImage: "3.circle.fill").frame(maxWidth: .infinity, minHeight: 34)
+                            HStack(spacing: 6) { Image(systemName: "3.circle.fill"); Text(b.kjop.count == 1 ? "Be om kvitteringen" : "Be om kvitteringene fra \(b.navn) (\(b.kjop.count))").multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }.frame(maxWidth: .infinity, minHeight: 34)
                         }
                         .buttonStyle(.borderedProminent)
                     } else {
                         Button { kvittering = .lag(k) } label: {
-                            Label("Be om kvitteringen", systemImage: "3.circle.fill").frame(maxWidth: .infinity, minHeight: 34)
+                            KnappEtikett(tekst: "Be om kvitteringen", symbol: "3.circle.fill", hoyde: 34, fyll: true)
                         }
                         .buttonStyle(.borderedProminent)
                     }
@@ -2680,12 +2680,12 @@ struct KursView: View {
                     }
                     kategoriMeny(k)
                     Button { leggTil = k } label: {
-                        Label("Legg til fakturaen til forbundet", systemImage: "2.circle.fill").frame(maxWidth: .infinity, minHeight: 34)
+                        HStack(spacing: 6) { Image(systemName: "2.circle.fill"); Text("Legg til fakturaen til forbundet").multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }.frame(maxWidth: .infinity, minHeight: 34)
                     }
                     .buttonStyle(.borderedProminent)
                     KvitteringSteg(nr: 3, tekst: "Følg opp kvitteringen")
                     Button { Task { await gjor { try await m.merkOslo(k, dekker: true); angreOslo(k) } } } label: {
-                        Label("Ikke fakturer – foreningen dekker \(kr(k.belop)) selv", systemImage: "house").frame(maxWidth: .infinity, minHeight: 34)
+                        HStack(spacing: 6) { Image(systemName: "house"); Text("Ikke fakturer – foreningen dekker \(kr(k.belop)) selv").multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }.frame(maxWidth: .infinity, minHeight: 34)
                     }
                     .buttonStyle(.bordered)
                 }
@@ -2704,11 +2704,11 @@ struct KursView: View {
             kategoriMeny(k)
             HStack(spacing: 10) {
                 Button { leggTil = k } label: {
-                    Label("Viderefakturer", systemImage: "arrowshape.turn.up.right.fill").frame(maxWidth: .infinity)
+                    HStack(spacing: 6) { Image(systemName: "arrowshape.turn.up.right.fill"); Text("Viderefakturer") }.fixedSize().frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 Button { Task { await gjor { try await m.merkOslo(k, dekker: true); angreOslo(k) } } } label: {
-                    Label("Oslo dekker", systemImage: "house").frame(maxWidth: .infinity)
+                    HStack(spacing: 6) { Image(systemName: "house"); Text("Oslo dekker") }.fixedSize().frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
             }
@@ -2741,7 +2741,7 @@ struct KursView: View {
                             .onAppear { apnet = true }
                             .apnetFra("b-\(b.id)")
                     } label: {
-                        Label("Ligger klar i Superføring – åpne banklinja", systemImage: "checkmark.circle")
+                        HStack(spacing: 6) { Image(systemName: "checkmark.circle"); Text("Ligger klar i Superføring – åpne banklinja").multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
                             .frame(maxWidth: .infinity, minHeight: 34)
                     }
                     .buttonStyle(.borderedProminent)
@@ -2752,13 +2752,13 @@ struct KursView: View {
                         .onAppear { apnet = true }
                         .apnetFra("b-\(b.id)")
                 } label: {
-                    Label("Se kjøpet og finn betalingen", systemImage: "doc.text.magnifyingglass")
+                    HStack(spacing: 6) { Image(systemName: "doc.text.magnifyingglass"); Text("Se kjøpet og finn betalingen").multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
                         .frame(maxWidth: .infinity, minHeight: 34)
                 }
                 .buttonStyle(.bordered)
                 }
                 Button { taBort(b) } label: {
-                    Label("Hører ikke til \(kurs.type)et", systemImage: "xmark.circle")
+                    HStack(spacing: 6) { Image(systemName: "xmark.circle"); Text("Hører ikke til \(kurs.type)et").multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
                         .frame(maxWidth: .infinity, minHeight: 34)
                 }
                 .buttonStyle(.bordered).tint(.secondary)
@@ -2770,20 +2770,18 @@ struct KursView: View {
             ManglerKort(symbol: mk.symbol, tittel: mk.tittel, under: mk.under, farge: .green, merke: "l-\(mk.id)") {
                 VStack(alignment: .leading, spacing: 8) {
                     Button { apneLinje = ApneLinje(linje: l, utenKvittering: true, merke: "l-\(mk.id)") } label: {
-                        Label("Før i Fiken uten kvittering", systemImage: "1.circle.fill")
+                        HStack(spacing: 6) { Image(systemName: "1.circle.fill"); Text("Før i Fiken uten kvittering").multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
                             .frame(maxWidth: .infinity, minHeight: 34)
                     }
                     .buttonStyle(.borderedProminent)
                     KvitteringSteg(nr: 2, tekst: "Legg til fakturaen til forbundet")
                     KvitteringSteg(nr: 3, tekst: "Følg opp kvitteringen")
                     Button { apneLinje = ApneLinje(linje: l, utenKvittering: false, merke: "l-\(mk.id)") } label: {
-                        Label("Åpne banklinja", systemImage: "building.columns")
-                            .frame(maxWidth: .infinity, minHeight: 34)
+                        KnappEtikett(tekst: "Åpne banklinja", symbol: "building.columns", hoyde: 34, fyll: true)
                     }
                     .buttonStyle(.bordered)
                     Button { angreBekreftelse(l) } label: {
-                        Label("Angre bekreftelsen", systemImage: "arrow.uturn.backward")
-                            .frame(maxWidth: .infinity, minHeight: 34)
+                        KnappEtikett(tekst: "Angre bekreftelsen", symbol: "arrow.uturn.backward", hoyde: 34, fyll: true)
                     }
                     .buttonStyle(.bordered).tint(.secondary)
                 }
@@ -2798,20 +2796,17 @@ struct KursView: View {
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 8) {
                         Button { bekreftLinje(l) } label: {
-                            Label("Hører til", systemImage: "checkmark")
-                                .frame(maxWidth: .infinity, minHeight: 34)
+                            KnappEtikett(tekst: "Hører til", symbol: "checkmark", hoyde: 34, fyll: true)
                         }
                         .buttonStyle(.borderedProminent).tint(.green)
                         // Synlig knapp, ikke bare sveip (Tor 11.12.2026)
                         Button { ikkeKurset(l) } label: {
-                            Label("Hører ikke til", systemImage: "xmark")
-                                .frame(maxWidth: .infinity, minHeight: 34)
+                            KnappEtikett(tekst: "Hører ikke til", symbol: "xmark", hoyde: 34, fyll: true)
                         }
                         .buttonStyle(.bordered).tint(.secondary)
                     }
                     Button { apneLinje = ApneLinje(linje: l, utenKvittering: false, merke: "l-\(mk.id)") } label: {
-                        Label("Åpne banklinja", systemImage: "building.columns")
-                            .frame(maxWidth: .infinity, minHeight: 34)
+                        KnappEtikett(tekst: "Åpne banklinja", symbol: "building.columns", hoyde: 34, fyll: true)
                     }
                     .buttonStyle(.bordered)
                 }
@@ -3110,7 +3105,7 @@ struct KursView: View {
                     Button {
                         Task { await gjor { try await m.flyttTil(k, til: mal, web: web) } }
                     } label: {
-                        Label("Flytt til \(Kurs.dagerTekst(mal.start, mal.sisteDag))", systemImage: "arrow.left.arrow.right")
+                        HStack(spacing: 6) { Image(systemName: "arrow.left.arrow.right"); Text("Flytt til \(Kurs.dagerTekst(mal.start, mal.sisteDag))").multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
                             .frame(maxWidth: .infinity, minHeight: 30)
                     }
                     .buttonStyle(.bordered).tint(.red)
@@ -3196,7 +3191,7 @@ struct KursView: View {
                     BanklinjeView(linje: l, kursTekst: kurs.tittel)
                         .onAppear { apnet = true }
                 } label: {
-                    Label("Før som \(kat) og merk til NLF", systemImage: "building.columns").frame(maxWidth: .infinity, minHeight: 34)
+                    HStack(spacing: 6) { Image(systemName: "building.columns"); Text("Før som \(kat) og merk til NLF").multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }.frame(maxWidth: .infinity, minHeight: 34)
                 }
                 .buttonStyle(.borderedProminent).tint(.teal)
                 ikkeDenneKnapp(t)
@@ -3232,14 +3227,14 @@ struct KursView: View {
                     Button {
                         Task { await gjor { try await m.flyttHit(t, kurs: kurs, web: web) } }
                     } label: {
-                        Label("Flytt til dette kurset", systemImage: "arrow.right.circle").frame(maxWidth: .infinity, minHeight: 34)
+                        KnappEtikett(tekst: "Flytt til dette kurset", symbol: "arrow.right.circle", hoyde: 34, fyll: true)
                     }
                     .buttonStyle(.borderedProminent).tint(.teal)
                 } else {
                 Button {
                     Task { await gjor { try await m.knytt(t, til: kurs, merkTil: merk ? forbundet?.id : nil, web: web) } }
                 } label: {
-                    Label(merk ? "Knytt til kurset og merk til NLF" : "Knytt kjøpet til kurset", systemImage: "link")
+                    HStack(spacing: 6) { Image(systemName: "link"); Text(merk ? "Knytt til kurset og merk til NLF" : "Knytt kjøpet til kurset").multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
                         .frame(maxWidth: .infinity, minHeight: 34)
                 }
                 .buttonStyle(.borderedProminent).tint(.teal)
@@ -3252,7 +3247,7 @@ struct KursView: View {
     /// Synlig i stedet for sveip (Tor 11.12.2026: «Sveiping bare gjør noe rart jeg ikke skjønner»)
     private func ikkeDenneKnapp(_ t: Trolig) -> some View {
         Button { ikkeDenne(t) } label: {
-            Label("Hører ikke til \(kurs.type)et", systemImage: "xmark.circle").frame(maxWidth: .infinity, minHeight: 34)
+            HStack(spacing: 6) { Image(systemName: "xmark.circle"); Text("Hører ikke til \(kurs.type)et").multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }.frame(maxWidth: .infinity, minHeight: 34)
         }
         .buttonStyle(.bordered).tint(.secondary)
     }
@@ -4279,7 +4274,7 @@ struct KursUtkastView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
                         Button { Task { await tilSend() } } label: {
-                            Label("Send faktura med kvitteringene", systemImage: "paperplane.fill").frame(maxWidth: .infinity, minHeight: 34)
+                            HStack(spacing: 6) { Image(systemName: "paperplane.fill"); Text("Send faktura med kvitteringene").multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }.frame(maxWidth: .infinity, minHeight: 34)
                         }
                         .buttonStyle(.borderedProminent).font(.body.weight(.semibold))
                         if let lenke {
