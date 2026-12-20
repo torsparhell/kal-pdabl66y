@@ -17,6 +17,7 @@ struct MoteApp: App {
                     Hovedvisning()
                         .task { await store.lastMoter() }
                         .task { Live.shared.start(store) }   // endringer skyves hit fra Supabase (Tor 9.12.2026)
+                        .task { Varsler.shared.start(store) }  // forslag: varsel om møtestart og nye sakspapirer
                 } else {
                     LoginView { innlogget = true }
                 }

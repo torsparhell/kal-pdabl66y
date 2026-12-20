@@ -21,6 +21,7 @@ struct MoteMacApp: App {
                         // Live (Tor 9.12.2026): endringer fra telefonen, artefakten og Claude skyves hit fra Supabase
                         // med en gang, også når et annet program er i forgrunnen.
                         .task { Live.shared.start(store) }
+                        .task { Varsler.shared.start(store) }  // forslag: varsel om møtestart og nye sakspapirer
                 } else {
                     LoginView { innlogget = true }
                         .frame(width: 440, height: 400)

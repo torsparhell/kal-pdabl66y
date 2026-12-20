@@ -6,6 +6,8 @@ import SwiftUI
 struct Innstillinger: View {
     @State private var innlogget = API.shared.isLoggedIn
     @State private var openaiNokkel = Nokkel.hent("openai")
+    @AppStorage(Varsler.startNokkel) private var varselStart = true
+    @AppStorage(Varsler.papirNokkel) private var varselPapirer = true
     @AppStorage("moteIphoneMagasin") private var magasin = false
     #if os(iOS)
     @Environment(\.dismiss) private var lukk
@@ -34,6 +36,15 @@ struct Innstillinger: View {
             } footer: {
                 Text("Trengs bare når du velger OpenAI som taletjeneste i opptaket. Nøkkelen lagres bare i nøkkelringen på denne enheten.")
             }
+            Section {
+                Toggle("Når møtet starter", isOn: $varselStart)
+                Toggle("Nye sakspapirer", isOn: $varselPapirer)
+            } header: {
+                Text("Varsler")
+            } footer: {
+                Text("Møtestart varsles 15 minutter før. Nye sakspapirer lastes ned med en gang, så du kan lese dem uten nett.")
+            }
+            .onChange(of: varselStart) { Task { @MainActor in Varsler.shared.store.map { Varsler.shared.planlegg($0.kommende) } } }
             #if os(iOS)
             Section {
                 Picker("Møtesiden", selection: $magasin) {
