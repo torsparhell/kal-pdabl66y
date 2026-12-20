@@ -78,3 +78,6 @@ alter table public.kreditt_oppsett add column if not exists db_bruker text not n
 --    pluss de fire instruksene bruker (regnskap_ki_konto_kjor, mote_send, fiken.les, innsamling.kjor).
 --    Kjørt som migrasjonen kjoring_rolle_3_funksjoner. Nye funksjoner kjøringene trenger: grant execute on function ... to kjoring;
 --    (det som blir nektet, står i public.kjoring_nektet).
+
+-- 9. Politikk-fanen (20.12.2026, migrasjonen politikk_hent): artikkelteksten hentes av Edge politikk-hent, ikke av Claude.
+--    kjoring kan bare oppdatere utvalgte kolonner i politikk_kilder, aldri lenke (ellers en vei ut via politikk-hent).

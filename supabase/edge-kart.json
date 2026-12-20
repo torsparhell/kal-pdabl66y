@@ -247,6 +247,11 @@
    "slug": "kjoring-sql",
    "mappe": "supabase/functions/kjoring-sql",
    "verify_jwt": false
+  },
+  {
+   "slug": "politikk-hent",
+   "mappe": "supabase/functions/politikk-hent",
+   "verify_jwt": false
   }
  ]
 }

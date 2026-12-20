@@ -31,8 +31,9 @@ MODELL = {"time": "claude-sonnet-5-5", "innboks": "claude-sonnet-5-5", "kalender
 TAK = {"time": 1.5, "innboks": 6, "kalender": 4, "brief": 5, "ettermiddag": 5, "avkryss": 6, "ukesjekk": 3,
        "nettside": 3, "ki-sjekk": 8, "feilmeldinger": 12}
 MAKS_TURER = {"time": 60, "avkryss": 200, "nettside": 40, "feilmeldinger": 250}
-# kalender: bare nettsøk (søndagssjekken av konserter trenger det); søk kan ikke sende data til en fremmed adresse slik WebFetch kan.
-VERKTOY = {"time": ["WebFetch", "WebSearch"], "kalender": ["WebSearch"],
+# Ingen kjøring som leser e-post kan hente nettsider (WebFetch kan sende data til en fremmed adresse). Artikkeltekst til
+# Politikk-fanen hentes av Edge-funksjonen politikk-hent (fra 20.12.2026). Nettsøk: bare der et steg trenger det.
+VERKTOY = {"time": ["WebSearch"], "kalender": ["WebSearch"],
            "feilmeldinger": ["Bash", "Read", "Edit", "Write", "Glob", "Grep"]}
 REPO_DIR = os.environ.get("GITHUB_WORKSPACE") or os.getcwd()
 
