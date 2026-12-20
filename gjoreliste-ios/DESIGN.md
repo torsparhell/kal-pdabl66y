@@ -270,3 +270,6 @@ iPhone 1.5.43, Mac 1.1.38 og nettsiden. Tors måte å sortere (triage) på.
 - Varsel uten gjøremål (kreditt-vakta, morgenhilsenen, andre fra `planlagt_push`): et **infopunkt** i det samme arket som en åpen oppgave – tittel, hele teksten, grå linje med tid og kilde, og detaljene som ble sendt med (problemene kreditt-vakta fant, tallene). Ingen knapper for Gjort/Ikke nå, lukkes med ✕. Ingen popup og ingen ny skjermtype.
 - Hvert varsel med tekst lagres i `gjoreliste_varsler` (gjoreliste-push og `planlagt_push`); varsler fra før 20.12.2026 uten id viser det siste varselet med samme tittel.
 - Mac får ikke push-varsler (bare lokale påminnelser med oppgave-id), så Mac trenger ikke infopunktet.
+## Gjentakelse i appen selv (Tor sa ja 20.12.2026)
+- Åpen oppgave (iPhone, Mac og nettsiden): ny del «Gjentakelse» over «Tidspunkt» med velgeren «Gjentas»: Aldri, Hver dag, Annenhver dag, Hver uke, Annenhver uke, Hver måned, Hvert kvartal, Hvert år. Endringen gir angreboble.
+- Bruker det samme feltet (`tasks.e`, dager) som gjentakende oppgaver fra Påminnelser, så «Gjort» flytter oppgaven frem som før.

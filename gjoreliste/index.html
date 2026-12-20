@@ -1273,6 +1273,14 @@ function card(t,lead,opt){
     {const lab=document.createElement("label");lab.style.cssText="display:flex;align-items:center;gap:8px;font-size:.85rem;color:var(--muted)";lab.onclick=e=>e.stopPropagation();
      lab.innerHTML='Ikke før kl. <input type="time" step="300" style="font:inherit;padding:4px 6px"> <small>(tom = når som helst)</small>';
      const inp=lab.querySelector("input");inp.value=s.kl||"";inp.onchange=()=>{const v=inp.value||null;const pk=Object.assign({},st(t.id));setTimeout(()=>toast(v?"Vises fra kl. "+v+".":"Klokkeslettet er fjernet.",()=>restore(t.id,pk)),0);S[t.id]=Object.assign({},st(t.id));if(v)S[t.id].kl=v;else delete S[t.id].kl;pushState(t.id,{kl:v});render()};more.appendChild(lab)}
+    // Gjentakelse i appen selv (forslag 20.12.2026, gren forslag/gjoreliste-gjentakelse) – samme valg som iPhone (Gjentas.valg)
+    if(!st(t.id).done&&!st(t.id).drop){const lab=document.createElement("label");lab.style.cssText="display:flex;align-items:center;gap:8px;font-size:.85rem;color:var(--muted)";lab.onclick=e=>e.stopPropagation();
+     lab.innerHTML='Gjentas <select style="font:inherit;padding:4px 6px"></select>';
+     const sel=lab.querySelector("select");const VALG=[[0,"Aldri"],[1,"Hver dag"],[2,"Annenhver dag"],[7,"Hver uke"],[14,"Annenhver uke"],[30,"Hver måned"],[91,"Hvert kvartal"],[365,"Hvert år"]];
+     if(t.e&&!VALG.some(v=>v[0]===t.e))VALG.push([t.e,"Hver "+t.e+". dag"]);
+     VALG.forEach(([d,n])=>{const o=document.createElement("option");o.value=d;o.textContent=n;sel.appendChild(o)});sel.value=String(t.e||0);
+     sel.onchange=()=>{const v=+sel.value||null;const for_=t.e||null;const sett=x=>{t.e=x||undefined;if(ROWS.tasks[t.id])ROWS.tasks[t.id].e=x;pushState(t.id,{e:x});render()};
+       sett(v);toast(v?"Gjentas "+sel.options[sel.selectedIndex].textContent.toLowerCase()+".":"Gjentas ikke lenger.",()=>sett(for_))};more.appendChild(lab)}
     const a=document.createElement("div");a.className="acts";
     const B=(txt,fn,cls)=>{const b=document.createElement("button");b.className="btn "+(cls||"");b.textContent=txt;b.onclick=e=>{e.stopPropagation();fn()};a.appendChild(b);return b};
     if(t.purr){
@@ -1967,7 +1975,7 @@ function fetchMedFrist(u,o){o=o||{};const c=new AbortController(),t=setTimeout((
   return fetch(u,Object.assign({},o,{signal:c.signal})).finally(()=>clearTimeout(t))}
 const sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true},global:{fetch:fetchMedFrist}});
 let CONFIG={};
-const TMAP={done:"done",doneAt:"done_at",drop:"dropped",snooze:"snooze",star:"star",deleg:"deleg",delegAt:"deleg_at",delegPurr:"deleg_purr",log:"log",next:"next",note:"note",kl:"kl",imp:"imp",juster:"score_juster",p:"p",triage:"sorteres",gjortAv:"gjort_av",strykGrunn:"stryk_grunn",langBort:"lang_bort",langTil:"lang_til"};
+const TMAP={e:"e",done:"done",doneAt:"done_at",drop:"dropped",snooze:"snooze",star:"star",deleg:"deleg",delegAt:"deleg_at",delegPurr:"deleg_purr",log:"log",next:"next",note:"note",kl:"kl",imp:"imp",juster:"score_juster",p:"p",triage:"sorteres",gjortAv:"gjort_av",strykGrunn:"stryk_grunn",langBort:"lang_bort",langTil:"lang_til"};
 const WMAP={answered:"answered",answeredAt:"answered_at",drop:"dropped",snooze:"snooze",purred:"purred",log:"log"};
 const STATE_KEYS=[...new Set(Object.keys(TMAP).concat(Object.keys(WMAP)))];
 const BOOL=new Set(["done","dropped","answered","sorteres"]);
