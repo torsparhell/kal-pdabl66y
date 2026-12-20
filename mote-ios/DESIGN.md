@@ -20,7 +20,8 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 - **Søk** (12.12): seksjonene Møter, Saker, Mine notater, Dokumenter, Opptak og referat. Arkiverte gir treff.
 - **Utsatte møter:** status `utsatt`, seksjonen «Venter på ny dato». Gi aldri møtet nytt navn som «(Flyttet)».
 - **Import:** «Del → Møter»; lenkene `moter://mote/<id>` og `moter://dokument/<id>`. Skann papir blir PDF med tekst lest på telefonen.
-- **Mangler i artefakten/iPhone (står i seksjonene):** «Skriv sakslista selv» og hovedpunkter fra notater mangler i artefakten; Magasin finnes bare på Mac (iPhone har fått hovedpunktene og «Det som ble sagt» 13.12, ikke den mørke toppen eller den røde opptakstripa); artefaktens programark har fortsatt Avbryt/Lagre.
+- **Feil og innstillinger (20.12):** feil vises som oransje banner øverst (tjeneste, feilkode, Prøv igjen, ×) og lagres i `app_feil` – aldri popup (`Feilbanner` i `Dokumentopplasting.swift`; artefakten `visFeil`). «Legg til dokument» er én felles funksjon (`.leggTilDokument`, `Dokumentopplasting`) i møtet, saken og Magasin. Dokumentrader har synlig søppelbøtte (angre-boble). iPhone: Innstillinger bak tannhjul i møtelista – samme side som ⌘, på Mac (`Innstillinger.swift`: konto og Logg ut, OpenAI-nøkkel); Logg ut ligger ikke lenger i filtermenyen.
+- **Mangler i artefakten/iPhone (sjekket 20.12):** hovedpunkter fra notater mangler i artefakten; Magasin finnes bare på Mac (iPhone har hovedpunktene og «Det som ble sagt», ikke den mørke toppen eller den røde opptakstripa – trenger skisse); artefakten kan ikke slette dokumenter. «Skriv sakslista selv» og autolagret programark finnes i artefakten.
 
 **Erstattet – les ikke som gjeldende:** «Mer»-menyen som navn (→ «Flere valg») · standpunkt som meny i saken (→ knapper 12.12) · møtesiden med tid/sted, ta stilling, sammendrag og notater OVER sakslista (→ sakslista først 12.12) · sakstittelen som undertittel i navigasjonslinja · «Nylig» øverst i møtelista og utsatte øverst (→ dagen øverst 10.12) · programmet som egen liste over sakslista (→ flettet inn 3.12) · prøveordningen Tidslinje / Kalenderdag / Nå-fokus på Mac (→ Magasin 10.12) · Mac: saken i eget ark i Magasin (→ folder seg ut) · taletjenesten valgt i «Mer» (→ seksjonen «Tekst») · Avbryt/Lagre i «Program og saker» (→ autolagring).
 
@@ -207,3 +208,6 @@ Tor syntes det var tungvint at referatet bare lå i opptaksvinduet (undermeny un
 - Deler som bare sier «Ingen …» (f.eks. MINE NOTATER uten notater) vises ikke.
 - Mac Magasin: «Ingen sammendrag ennå.» vises ikke når møtet har et referat.
 - Kortene per sak (referatpunkter med tidspunkt) står under, som før.
+
+## Designgjennomgang 20.12.2026 – rettet (ctx designgj-moter)
+Feilpopupene ble feilbanner øverst, «Legg til dokument» ble én felles funksjon, iPhone fikk Innstillinger bak tannhjul (samme side som Mac), synlig søppelbøtte på dokumentrader, ingen kutt med ellipse (brikker brytes, saksnummer krymper). Artefakten fikk samme feilbanner for opplasting.

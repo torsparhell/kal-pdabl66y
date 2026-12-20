@@ -273,6 +273,10 @@ body.mac .stripe{margin:0;padding:12px 36px}
 #angre{position:fixed;left:50%;bottom:88px;transform:translateX(-50%);z-index:60;display:flex;gap:4px;align-items:center;background:light-dark(#1c1c1e,#3a3a3c);color:#fff;border-radius:999px;padding:0 4px 0 18px;font-size:15px;box-shadow:0 4px 16px #0004;max-width:calc(100vw - 24px)}
 #angre button{color:#b9b8ff;font-weight:600}
 body.mac #angre{bottom:24px}
+/* Feilbanner øverst (Tor 13.12.2026, designgjennomgang 20.12.2026): tjeneste, feilkode, Prøv igjen og ×, ikke popup */
+#feilbanner{position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:61;display:flex;gap:10px;align-items:flex-start;background:light-dark(#ffffffee,#2c2c2eee);backdrop-filter:blur(12px);border-radius:14px;padding:12px;box-shadow:0 4px 16px #0003;width:min(560px,calc(100vw - 24px));font-size:15px}
+#feilbanner .ik{color:#ff9500}#feilbanner .tx{flex:1}#feilbanner .prov{display:block;margin-top:6px;color:var(--tint,#5856d6);font-weight:600}
+#feilbanner .x{color:var(--sec,#8e8e93);font-weight:600}
 </style>
 </head>
 <body>
@@ -621,6 +625,19 @@ function skrivUtMote(m){
   const ram=document.createElement('iframe');ram.style.cssText='position:fixed;width:0;height:0;border:0;opacity:0';document.body.appendChild(ram);
   const d=ram.contentDocument;d.open();d.write('<!DOCTYPE html><html lang="nb"><head><meta charset="utf-8"><title>'+esc(m.tittel)+'</title><style>body{font:12pt -apple-system,system-ui,sans-serif;color:#000;background:#fff;margin:2cm}h1{font-size:20pt;margin:0 0 4pt}h2{font-size:14pt;margin:16pt 0 4pt}p{margin:0 0 4pt}</style></head><body>'+h+'</body></html>');d.close();
   setTimeout(()=>{try{ram.contentWindow.focus();ram.contentWindow.print()}catch(_){window.print()}setTimeout(()=>ram.remove(),60000)},100)}
+// ---- Feilbanner øverst, som i appene: tjeneste, feilkode, «Prøv igjen» og ×. Lagres i app_feil, så Claude finner feilen ----
+function skjulFeil(){const el=document.getElementById('feilbanner');if(el)el.remove()}
+function visFeil(tjeneste,e,prov,sted){
+  skjulFeil();const kode=(e&&(e.status||e.code))?' (feilkode '+(e.status||e.code)+')':'';
+  const tekst=tjeneste+': '+((e&&e.message)||'ukjent feil')+kode;
+  const el=document.createElement('div');el.id='feilbanner';el.setAttribute('role','alert');
+  el.innerHTML=`<span class="ik">⚠︎</span><div class="tx">${esc(tekst)}${prov?'<button class="prov">↻ Prøv igjen</button>':''}</div><button class="x" aria-label="Lukk">✕</button>`;
+  el.querySelector('.x').addEventListener('click',skjulFeil);
+  if(prov)el.querySelector('.prov').addEventListener('click',()=>{skjulFeil();prov()});
+  document.body.appendChild(el);
+  const lit=v=>"'"+String(v).slice(0,1500).replace(/'/g,"''")+"'";
+  if(mcp)sql(`insert into app_feil(app,plattform,versjon,sted,melding,detaljer,tid) values('mote','artefakt','web',${lit(sted||'artefakt')},${lit(tekst)},jsonb_build_object('feil',${lit(String(e&&e.stack||e))}),now())`).catch(()=>{});
+}
 // ---- Angre-boble nederst, som i appen: kort tekst + «Angre» i ca. 6 sekunder ----
 let angreTimer=null;
 function skjulAngre(){clearTimeout(angreTimer);const el=document.getElementById('angre');if(el)el.remove()}
@@ -1803,7 +1820,7 @@ async function lastOpp(fil,sakId,stEl){
   const buf=new Uint8Array(await fil.arrayBuffer());let bin='';for(let i=0;i<buf.length;i+=0x8000)bin+=String.fromCharCode.apply(null,buf.subarray(i,i+0x8000));
   try{await edge('mote/last-opp',{filnavn:fil.name,mime:fil.type||'application/octet-stream',base64:btoa(bin),mote_id:curMote.id,sak_id:sakId||undefined,rolle:sakId?'eget':'saksliste',api:true,vent:true},240);
     stEl.textContent='Lest inn';delete sakerCache[curMote.id];hentSaker(curMote)}
-  catch(e){stEl.textContent='Kunne ikke laste opp: '+e.message}
+  catch(e){stEl.textContent='';visFeil('Fikk ikke lastet opp «'+fil.name+'» til dokumentlageret',e,()=>lastOpp(fil,sakId,stEl),'lastOpp')}
 }
 $('lastOpp').addEventListener('change',e=>{lastOpp(e.target.files[0],null,$('lastOppSt'));e.target.value=''});
 

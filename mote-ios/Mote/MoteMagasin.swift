@@ -214,9 +214,9 @@ struct MagasinSide: View {
     private func brikke(_ tekst: String, _ symbol: String) -> some View {
         Label(tekst, systemImage: symbol)
             .font(.callout)
-            .lineLimit(1)
+            .fixedSize(horizontal: false, vertical: true)   // brytes heller enn å kutte (aldri ellipser)
             .padding(.horizontal, 12).padding(.vertical, 6)
-            .background(.white.opacity(0.16), in: .capsule)
+            .background(.white.opacity(0.16), in: .rect(cornerRadius: 14))
     }
 
     private var opptaksknapp: some View {
@@ -338,7 +338,7 @@ struct MagasinSide: View {
                 Text("Dra filer hit, eller trykk Legg til dokument").foregroundStyle(.secondary)
             }
             ForEach(dok) { d in
-                DokumentRad(dok: d)
+                HStack { DokumentRad(dok: d); SlettDokumentKnapp(dok: d) }
                     // Høyreklikk: samme sletting med angre-boblen som i den klassiske lista (funksjonsgjennomgang 12.12.2026)
                     .contextMenu {
                         Button("Slett dokumentet", systemImage: "trash", role: .destructive) { store.slett(d) }
@@ -414,7 +414,7 @@ struct StortSakskort: View {
                 .font(Magasin.serif(32))
                 .foregroundStyle(Magasin.indigo)
                 .frame(width: 64, alignment: .leading)
-                .lineLimit(1).minimumScaleFactor(0.5)
+                .lineLimit(1).minimumScaleFactor(0.3)   // kutt-ok: saksnummeret krymper i stedet for å kuttes
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
                     if let klokke { Merke(tekst: klokke, farge: .secondary) }

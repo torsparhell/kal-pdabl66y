@@ -90,7 +90,7 @@
     "asyncAfter": 0,
     "egen linje øverst/nederst": 0,
     "font(.system(size:))": 0,
-    "kutter tekst": 3,
+    "kutter tekst": 0,
     "onTapGesture": 0,
     "skjult navigasjonslinje": 0,
     "skjult tilbake-knapp": 0,

@@ -145,7 +145,7 @@ struct MoteView: View {
 
         Section("Dokumenter") {
             ForEach(dokumenter) { d in
-                DokumentRad(dok: d)
+                HStack { DokumentRad(dok: d); SlettDokumentKnapp(dok: d) }
                     .swipeActions(edge: .trailing) {
                         Button("Slett", systemImage: "trash", role: .destructive) { store.slett(d) }
                     }

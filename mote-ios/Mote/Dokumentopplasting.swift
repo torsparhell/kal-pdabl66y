@@ -86,6 +86,23 @@ extension View {
     func feilbanner() -> some View { modifier(FeilbannerVisning()) }
 }
 
+// MARK: - Slett dokument
+
+/// Synlig søppelbøtte på dokumentraden (designgjennomgang 20.12.2026 pkt. 4: før bare sveip og langt trykk).
+/// Sletter med en gang med «Angre» i boblen, som sveipet.
+struct SlettDokumentKnapp: View {
+    @Environment(Store.self) private var store
+    let dok: Dokument
+    var body: some View {
+        Button(role: .destructive) { store.slett(dok) } label: {
+            Image(systemName: "trash").foregroundStyle(.secondary)
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel("Slett dokumentet")
+        .help("Slett dokumentet")
+    }
+}
+
 // MARK: - Legg til dokument
 
 /// Opplastingen som alle «Legg til dokument»-knappene, skanning og dra-og-slipp bruker.

@@ -738,9 +738,9 @@ struct NaaKort: View {
                 ForEach(d.nesteLinjer) { n in
                     let ss = d.saker(i: n)
                     Text("\(n.klokke) · " + (ss.isEmpty ? n.punkt.tekst : ss.map { ($0.nr.map { $0 + " " } ?? "") + $0.tittel }.joined(separator: " · ")))
-                        .font(.callout).lineLimit(1)
+                        .font(.callout).fixedSize(horizontal: false, vertical: true)   // brytes heller enn å kutte (aldri ellipser)
                         .padding(.horizontal, 12).padding(.vertical, 6)
-                        .background(ss.contains { $0.skalVedtas && $0.mitt_standpunkt == nil } ? AnyShapeStyle(Color.orange.opacity(0.22)) : AnyShapeStyle(DesignFarge.flate), in: .capsule)
+                        .background(ss.contains { $0.skalVedtas && $0.mitt_standpunkt == nil } ? AnyShapeStyle(Color.orange.opacity(0.22)) : AnyShapeStyle(DesignFarge.flate), in: .rect(cornerRadius: 14))
                 }
             }
         }
