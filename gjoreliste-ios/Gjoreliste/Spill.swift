@@ -1030,6 +1030,8 @@ extension Store {
         guard let rader: [SiRad] = try? await API.shared.select("gjoreliste_si", [
             URLQueryItem(name: "lukket", value: "eq.false"), URLQueryItem(name: "laget", value: "gte.\(fra)"),
             URLQueryItem(name: "order", value: "laget.asc")]) else { return }
+        // Runder som er lukket på en annen enhet, skal bort her også (feiljakt 20.12.2026)
+        siRader.removeAll { r in !r.id.hasPrefix("lokal-") && r.status != "jobber" && !rader.contains { $0.id == r.id } }
         oppdaterSi(rader)
         if rader.contains(where: { $0.status == "jobber" }) { startSiPoll() }
     }
@@ -1064,7 +1066,7 @@ extension Store {
             n.done = p.done; n.done_at = p.done_at; n.dropped = p.dropped; n.lang_bort = p.lang_bort; n.lang_til = p.lang_til
             await apply(n, undoText: nil, prev: cur)
             // Poengene for å legge den bort samme dag tas bort igjen
-            let w = "utsatt-\(p.id)-\(String(h.tid.prefix(10)))"
+            let w = "utsatt-\(p.id)-\(lokalDag(h.tid) ?? String(h.tid.prefix(10)))"
             if wins.contains(where: { $0.id == w }) { wins.removeAll { $0.id == w }; await iKo(.slett("wins", w)) }
         }
         if let i = hendelser.firstIndex(where: { $0.id == h.id }) { hendelser[i].angret = true }
@@ -1161,7 +1163,7 @@ extension Store {
             guard let steg = v.steg, !steg.isEmpty, let i = tasks.firstIndex(where: { $0.id == t.id }) else { break }
             var plan = Forslag(id: "si-\(Int(Date().timeIntervalSince1970))", tittel: v.tittel)
             plan.type = "del_opp"; plan.steg = steg; plan.status = "ny"
-            tasks[i].forslag = (cur.forslag ?? []) + [plan]
+            tasks[i].forslag = [plan] + (cur.forslag ?? [])   // først: delOpp tar den første nye planen (feiljakt 20.12.2026)
             await iKo(.oppdater("tasks", t.id, ["forslag": (tasks[i].forslag ?? []).map(\.json)]))
             _ = await delOpp(tasks[i])
         case "forslag":

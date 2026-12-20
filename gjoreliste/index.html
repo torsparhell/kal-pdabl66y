@@ -555,7 +555,7 @@ function velgAvtale(t,id){const r=ROWS.tasks[t.id];if(!r||!r.avtale)return;r.avt
   koLegg({op:"update",table:"tasks",id:t.id,row:{avtale:r.avtale,updated_at:new Date().toISOString()}});
   if(id){const v=(r.avtale.valg||[]).find(x=>x.id===id);if(v&&typeof loggHendelse==="function")loggHendelse("Beholdt «"+v.tittel+"» i «"+t.t+"»","📅",t.id)}}
 /* Ring og nettside i åpen oppgave; ringeknappen viser navn og nummer, så du ser at det er rett kontakt (Tor 19.12.2026) */
-function raskeKnapper(t){const r=ROWS.tasks[t.id];const F=((r&&r.forslag)||[]).filter(f=>(f.status||"ny")==="ny"&&((f.type==="ring"&&f.tlf)||(f.type==="lenke"&&f.lenke)));
+function raskeKnapper(t){const r=ROWS.tasks[t.id];const F=((r&&r.forslag)||[]).filter(f=>(f.status||"ny")==="ny"&&((f.type==="ring"&&f.tlf)||(f.type==="lenke"&&/^https?:/i.test(f.lenke||""))));
   if(!F.length)return null;const d=document.createElement("div");d.className="acts";
   F.slice(0,2).forEach(f=>{const a=document.createElement("a");a.className="btn";
     if(f.type==="ring"){a.href="tel:"+String(f.tlf).replace(/[^0-9+]/g,"");a.textContent="📞 Ring "+(f.navn||"")+" · "+f.tlf}else{a.href=f.lenke;a.target="_blank";a.rel="noopener";a.textContent="🌐 "+(f.knapp||"Åpne")}
@@ -1675,7 +1675,7 @@ function angreHendelse(h){const a=h.angre;if(!a||h.angret)return;
   const f=a.forrige;if(f&&ROWS.tasks[f.id]){const r=ROWS.tasks[f.id],nu=new Date().toISOString();
     ["t","w","snooze","snooze_grunn","done","done_at","dropped","lang_bort","lang_til"].forEach(k=>{r[k]=f[k]??null});
     koLegg({op:"update",table:"tasks",id:f.id,row:{t:f.t,w:f.w??null,snooze:f.snooze??null,snooze_grunn:f.snooze_grunn??null,done:f.done??false,done_at:f.done_at??null,dropped:f.dropped??false,lang_bort:f.lang_bort??null,lang_til:f.lang_til??null,updated_at:nu}});
-    angreUtsatt("utsatt-"+f.id+"-"+String(h.tid).slice(0,10));rebuild()}
+    angreUtsatt("utsatt-"+f.id+"-"+(lokalDag(h.tid)||String(h.tid).slice(0,10)));rebuild()}
   h.angret=true;koLegg({op:"update",table:"gjoreliste_hendelser",id:h.id,row:{angret:true}});render()}
 const MND_LANG=["januar","februar","mars","april","mai","juni","juli","august","september","oktober","november","desember"];
 function hendelseTekst(t,v){const n=t.t,d=x=>{const p=String(x).split("-").map(Number);return p[2]+". "+MND_LANG[p[1]-1]};
@@ -1714,7 +1714,7 @@ function siVelg(t,r,nr){const v=(r.valg||[])[nr],row=ROWS.tasks[t.id];if(!v||!ro
   SIHOLD.add(t.id);const forrige=Object.assign({},row);
   loggHendelse(hendelseTekst(t,v),{legg_bort:"moon",stryk:"xmark",gjort:"checkmark.circle",ny_oppgave:"plus.circle",omskriv:"pencil",del_opp:"square.split.2x1"}[v.type]||"sparkles",t.id,v.type==="ny_oppgave"?null:{forrige});
   if(v.type==="omskriv"&&v.t)endreTekst(t.id,v.t,v.w??row.w??"");
-  else if(v.type==="del_opp"&&(v.steg||[]).length){row.forslag=(row.forslag||[]).concat([{id:"si-"+Date.now(),type:"del_opp",tittel:v.tittel,steg:v.steg,status:"ny"}]);
+  else if(v.type==="del_opp"&&(v.steg||[]).length){row.forslag=[{id:"si-"+Date.now(),type:"del_opp",tittel:v.tittel,steg:v.steg,status:"ny"}].concat(row.forslag||[]);
     koLegg({op:"update",table:"tasks",id:t.id,row:{forslag:row.forslag,updated_at:nu()}});delOpp(t)}
   else if(v.type==="forslag"&&(v.forslag||[]).length){const prev=row.forslag||[],st0=Date.now();
     const L=prev.map(f=>(f.status||"ny")==="ny"&&f.type!=="del_opp"?Object.assign({},f,{status:"avvist",svar_at:nu()}):f).concat(v.forslag.map((f,k)=>Object.assign({},f,{id:"si"+st0+"-"+k,status:"ny"})));
