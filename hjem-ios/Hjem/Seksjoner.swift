@@ -58,7 +58,7 @@ struct OppgaveRad: View {
     var body: some View {
         HStack {
             Toggle(isOn: Binding(get: { false }, set: { if $0 { Task { await data.fullfor(o) } } })) { Text(o.t) }
-                .toggleStyle(.checkbox)
+                .avkrysning()
             Spacer()
             if let d = o.d {
                 Text(Dato.fristTekst(d)).font(.callout).foregroundStyle(d <= Dato.idag ? Color.red : Color.secondary)
@@ -120,7 +120,7 @@ struct FestArk: View {
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }
-                    .toggleStyle(.checkbox)
+                    .avkrysning()
                 }
             }
             .frame(minHeight: 320)
@@ -340,7 +340,7 @@ struct JulegaverView: View {
                                         if !r.gave.isEmpty { Text("· \(r.gave)").foregroundStyle(.secondary) }
                                     }
                                 }
-                                .toggleStyle(.checkbox)
+                                .avkrysning()
                             }
                         }
                     }
@@ -538,3 +538,32 @@ struct HusetView: View {
         }
     }
 }
+
+// Avkrysning: avkrysningsboks på Mac, rund hake som i Påminnelser på iPhone (.checkbox finnes ikke i iOS)
+extension View {
+    @ViewBuilder func avkrysning() -> some View {
+        #if os(macOS)
+        self.toggleStyle(.checkbox)
+        #else
+        self.toggleStyle(RundHake())
+        #endif
+    }
+}
+
+#if !os(macOS)
+struct RundHake: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button { configuration.isOn.toggle() } label: {
+            HStack(spacing: 10) {
+                Image(systemName: configuration.isOn ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(configuration.isOn ? Color.accentColor : Color.secondary)
+                configuration.label.foregroundStyle(.primary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .sensoryFeedback(.success, trigger: configuration.isOn)
+    }
+}
+#endif
