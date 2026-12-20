@@ -54,7 +54,11 @@ Deno.serve(async (req) => {
       const a = await hent(r.lenke);
       const patch: Record<string, unknown> = { tekst_full: a.tekst.slice(0, 100000) || null, hentet_at: new Date().toISOString(),
         hent_forsok: (r.hent_forsok ?? 0) + 1, hent_feil: a.mur ? "Betalingsmur: bare den åpne delen ble hentet" : (a.tekst.length < 300 ? "Fant lite tekst på siden" : null) };
-      for (const k of ["tittel", "ingress", "forfatter", "medium", "publisert"] as const) if (!r[k] && a[k]) patch[k] = String(a[k]).slice(0, 2000);
+      // Tittelen er påkrevd i tabellen, så appen lagrer ofte lenken eller et domene som tittel: erstatt den da.
+      const plassholder = (v: unknown) => !v || /^https?:|^[\w.-]+\.[a-z]{2,}(\/|$)/i.test(String(v).trim()) || String(v).trim() === r.lenke;
+      for (const k of ["tittel", "ingress", "forfatter", "medium", "publisert"] as const) {
+        if (a[k] && (k === "tittel" ? plassholder(r[k]) : !r[k])) patch[k] = String(a[k]).slice(0, 2000);
+      }
       if (patch.publisert && !/^\d{4}-\d{2}-\d{2}$/.test(String(patch.publisert))) delete patch.publisert;
       if (!patch.tekst_full) patch.tekst_full = "";  // tom streng = forsøkt, ingenting å hente
       await db.from("politikk_kilder").update(patch).eq("id", r.id);
