@@ -28,12 +28,12 @@ struct Fremgang: View {
                 if !rekorder.isEmpty {
                     Section("Rekorder") {
                         ForEach(rekorder, id: \.navn) { r in
-                            HStack {
+                            NavigationLink { OvelseFremgang(navn: r.navn) } label: { HStack {
                                 Text(r.navn)
                                 Spacer()
                                 Text("\(Format.kg(r.kg)) × \(r.reps)").monospacedDigit()
                                 Text("1RM \(Int(r.e1rm))").font(.caption).foregroundStyle(Farge.dempet)
-                            }
+                            } }
                         }
                     }
                 }
@@ -90,14 +90,17 @@ struct OktDetalj: View {
             Section { Resultatkort(okt: okt).listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
             if let t = okt.oppsummering { Section { Label(t, systemImage: "sparkles") } }
             ForEach(okt.ovelser) { ov in
-                Section(ov.navn) {
+                Section {
                     ForEach(ov.ferdigeSett) { s in
                         HStack {
                             Text("\(Format.kg(s.kg)) kg × \(s.reps)").monospacedDigit()
                             if s.rekord { Image(systemName: "trophy").foregroundStyle(Farge.rekord) }
                         }
                     }
-                }
+                    NavigationLink { OvelseFremgang(navn: ov.navn) } label: {
+                        Label("Fremgang i \(ov.navn)", systemImage: "chart.line.uptrend.xyaxis").foregroundStyle(Farge.handling)
+                    }
+                } header: { Text(ov.navn) }
             }
             if !okt.endringer.isEmpty {
                 Section("Coachen justerte") { ForEach(okt.endringer, id: \.self) { Text($0.tekst) } }
@@ -111,6 +114,85 @@ struct OktDetalj: View {
                 Button { lager.lagreSomRutine(okt) } label: { Label("Lagre som rutine", systemImage: "square.and.arrow.down.on.square") }
                 Button(role: .destructive) { lager.slett(okt); lukk() } label: { Label("Slett", systemImage: "trash") }
             }
+        }
+    }
+}
+
+/// Fremgang for én øvelse (designgjennomgangen 20.12.2026, som i Hevy): graf for estimert 1RM, tyngste sett
+/// eller volum per økt, rekordene og hver gang du har gjort den.
+struct OvelseFremgang: View {
+    @EnvironmentObject var lager: Lager
+    var navn: String
+    @State var maal = "1RM"
+
+    struct Gang: Identifiable { var id: UUID; var dato: Date; var sett: [Sett]; var e1rm: Double; var tyngst: Double; var volum: Double }
+
+    private var ganger: [Gang] {
+        lager.okter.compactMap { o -> Gang? in
+            let sett = o.ovelser.filter { $0.navn.lowercased() == navn.lowercased() }.flatMap(\.ferdigeSett)
+            guard !sett.isEmpty else { return nil }
+            return Gang(id: o.id, dato: o.start, sett: sett, e1rm: sett.map(Lager.e1rm).max() ?? 0,
+                        tyngst: sett.map(\.kg).max() ?? 0, volum: sett.reduce(0) { $0 + $1.kg * Double($1.reps) })
+        }
+        .sorted { $0.dato < $1.dato }
+    }
+
+    var body: some View {
+        let g = ganger
+        List {
+            Section {
+                Picker("Mål", selection: $maal) {
+                    Text("Estimert 1RM").tag("1RM")
+                    Text("Tyngste").tag("Tyngste")
+                    Text("Volum").tag("Volum")
+                }
+                .pickerStyle(.segmented)
+                .listRowBackground(Color.clear)
+                if g.count < 2 {
+                    Text("Grafen kommer når du har gjort \(navn) minst to ganger.").font(.subheadline).foregroundStyle(Farge.dempet)
+                } else {
+                    Chart(g) { p in
+                        let v = verdi(p)
+                        LineMark(x: .value("Dato", p.dato), y: .value(maal, v)).foregroundStyle(Farge.kropp)
+                        PointMark(x: .value("Dato", p.dato), y: .value(maal, v)).foregroundStyle(Farge.kropp)
+                    }
+                    .chartYAxisLabel(maal == "Volum" ? "kg totalt" : "kg")
+                    .frame(height: 180)
+                    .sensoryFeedback(.selection, trigger: maal)
+                }
+            }
+            if let beste = g.max(by: { $0.e1rm < $1.e1rm }), let tyngst = g.max(by: { $0.tyngst < $1.tyngst }) {
+                Section("Rekorder") {
+                    LabeledContent("Beste estimerte 1RM", value: "\(Int(beste.e1rm.rounded())) kg")
+                    LabeledContent("Tyngste sett", value: "\(Format.kg(tyngst.tyngst)) kg")
+                    LabeledContent("Mest volum på én økt", value: Format.tonn(g.map(\.volum).max() ?? 0))
+                    LabeledContent("Ganger", value: "\(g.count)")
+                }
+            }
+            Section("Hver gang") {
+                ForEach(g.reversed()) { p in
+                    if let o = lager.okter.first(where: { $0.id == p.id }) {
+                        NavigationLink { OktDetalj(okt: o) } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(p.dato.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).year()))
+                                Text(p.sett.map { "\(Format.kg($0.kg)) × \($0.reps)" }.joined(separator: ", "))
+                                    .font(.caption).foregroundStyle(Farge.dempet).monospacedDigit()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(Farge.bakgrunn)
+        .navigationTitle(navn)
+    }
+
+    private func verdi(_ p: Gang) -> Double {
+        switch maal {
+        case "Tyngste": return p.tyngst
+        case "Volum": return p.volum
+        default: return p.e1rm.rounded()
         }
     }
 }
