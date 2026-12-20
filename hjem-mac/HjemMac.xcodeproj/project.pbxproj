@@ -5,6 +5,18 @@
 	};
 	objectVersion = 77;
 	objects = {
+		E1A0000000000000000000A1 = {
+			isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = HjemData.swift; path = ../hjem-ios/Hjem/HjemData.swift; sourceTree = "<group>";
+		};
+		E1A0000000000000000000A2 = {
+			isa = PBXBuildFile; fileRef = E1A0000000000000000000A1;
+		};
+		E1A0000000000000000000A3 = {
+			isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Seksjoner.swift; path = ../hjem-ios/Hjem/Seksjoner.swift; sourceTree = "<group>";
+		};
+		E1A0000000000000000000A4 = {
+			isa = PBXBuildFile; fileRef = E1A0000000000000000000A3;
+		};
 		18A7D1BF97804C39988E5772 = {
 			isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = API.swift; path = ../hjem-ios/Hjem/API.swift; sourceTree = "<group>";
 		};
@@ -30,7 +42,7 @@
 			isa = PBXBuildFile; fileRef = C196A3AC7C0B4A7382BCC340;
 		};
 		A379AB001FFA498CBAF4D148 = {
-			isa = PBXGroup; children = ( 18A7D1BF97804C39988E5772, D0B55D662D5F481191C43C86, 3B7957AF1A374AC5A691453D, C196A3AC7C0B4A7382BCC340, ); name = Delt; sourceTree = "<group>";
+			isa = PBXGroup; children = ( 18A7D1BF97804C39988E5772, D0B55D662D5F481191C43C86, 3B7957AF1A374AC5A691453D, C196A3AC7C0B4A7382BCC340, E1A0000000000000000000A1, E1A0000000000000000000A3, ); name = Delt; sourceTree = "<group>";
 		};
 		2AF1FAF2E3944ADBB6567BFE = {
 			isa = PBXFileSystemSynchronizedRootGroup; path = HjemMac; sourceTree = "<group>";
@@ -45,7 +57,7 @@
 			isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Hjem.app; sourceTree = BUILT_PRODUCTS_DIR;
 		};
 		9FFA9D3E7FAF4A8C8FFAA6CE = {
-			isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = ( 4A52D5F3CCDF49C6BF4B8BCE, F1E03DE0DC2D4217BD0349B1, 5928FCD94E0F40F9B7837CD7, A1595D742420452984B2FC88, ); runOnlyForDeploymentPostprocessing = 0;
+			isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = ( 4A52D5F3CCDF49C6BF4B8BCE, F1E03DE0DC2D4217BD0349B1, 5928FCD94E0F40F9B7837CD7, A1595D742420452984B2FC88, E1A0000000000000000000A2, E1A0000000000000000000A4, ); runOnlyForDeploymentPostprocessing = 0;
 		};
 		94A15CB509D94BD2A1EDD24E = {
 			isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = ( FE0000000000000000000003, ); runOnlyForDeploymentPostprocessing = 0;
@@ -138,7 +150,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.0.9;
+				MARKETING_VERSION = 1.0.10;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.hjem;
 				PRODUCT_MODULE_NAME = HjemMac;
 				PRODUCT_NAME = Hjem;
@@ -175,7 +187,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.0.9;
+				MARKETING_VERSION = 1.0.10;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.hjem;
 				PRODUCT_MODULE_NAME = HjemMac;
 				PRODUCT_NAME = Hjem;

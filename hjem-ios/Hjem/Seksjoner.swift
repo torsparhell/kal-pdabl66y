@@ -1,3 +1,4 @@
+// Delt mellom Mac og iPhone fra 20.12.2026 (Tor sa ja): lå før i hjem-mac/HjemMac.
 import SwiftUI
 import Charts
 
@@ -15,8 +16,12 @@ struct KalenderView: View {
                 } description: {
                     Text("Gi Hjem tilgang i Systeminnstillinger → Personvern og sikkerhet → Kalendere.")
                 } actions: {
-                    Button("Åpne Systeminnstillinger") {
+                    Button("Åpne Innstillinger") {
+                        #if os(macOS)
                         if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars") { NSWorkspace.shared.open(u) }
+                        #else
+                        if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) }
+                        #endif
                     }
                 }
             } else if data.hendelser.isEmpty {
@@ -53,7 +58,7 @@ struct OppgaveRad: View {
     var body: some View {
         HStack {
             Toggle(isOn: Binding(get: { false }, set: { if $0 { Task { await data.fullfor(o) } } })) { Text(o.t) }
-                .toggleStyle(.checkbox)
+                .avkrysning()
             Spacer()
             if let d = o.d {
                 Text(Dato.fristTekst(d)).font(.callout).foregroundStyle(d <= Dato.idag ? Color.red : Color.secondary)
@@ -115,7 +120,7 @@ struct FestArk: View {
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }
-                    .toggleStyle(.checkbox)
+                    .avkrysning()
                 }
             }
             .frame(minHeight: 320)
@@ -206,9 +211,9 @@ struct SparingView: View {
                 case .klar(let s):
                     let mnd = s.historikk.count > 4 ? s.total - s.historikk[s.historikk.count - 5].sum : 0
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(Penger.kr(s.total)).font(.system(size: 40, weight: .bold)).monospacedDigit()
+                        Text(Penger.kr(s.total)).font(.largeTitle.bold()).monospacedDigit()
                         Text("Sparekontoene · \(mnd >= 0 ? "+" : "")\(Penger.kort(mnd)) siste måned")
-                            .foregroundStyle(mnd >= 0 ? Color.green : Color.red)
+                            .foregroundStyle(mnd >= 0 ? Color.green : Color.orange)
                     }
                     GroupBox("Siste år") { SparingGraf(historikk: s.historikk, detaljert: true).frame(height: 240).padding(6) }
                     GroupBox("Kontoer") {
@@ -226,10 +231,10 @@ struct SparingView: View {
                             }
                             ForEach(data.sparemal) { m in
                                 HStack(alignment: .top, spacing: 10) {
-                                    MalRad(mal: m)
-                                        .contentShape(Rectangle())
-                                        .onTapGesture(count: 2) { redigerer = m }
-                                    // Synlige knapper i tillegg til dobbeltklikk og høyreklikk (designgjennomgangen 20.12.2026)
+                                    // Ett trykk åpner målet (Hjem iPhone-paritet 20.12.2026), i tillegg til synlige knapper
+                                    Button { redigerer = m } label: { MalRad(mal: m).contentShape(Rectangle()) }
+                                        .buttonStyle(.plain)
+                                    // Synlige knapper i tillegg til høyreklikk/langt trykk (designgjennomgangen 20.12.2026)
                                     Button { redigerer = m } label: { Image(systemName: "pencil") }
                                         .help("Endre sparemålet")
                                         .accessibilityLabel("Endre")
@@ -335,7 +340,7 @@ struct JulegaverView: View {
                                         if !r.gave.isEmpty { Text("· \(r.gave)").foregroundStyle(.secondary) }
                                     }
                                 }
-                                .toggleStyle(.checkbox)
+                                .avkrysning()
                             }
                         }
                     }
@@ -533,3 +538,32 @@ struct HusetView: View {
         }
     }
 }
+
+// Avkrysning: avkrysningsboks på Mac, rund hake som i Påminnelser på iPhone (.checkbox finnes ikke i iOS)
+extension View {
+    @ViewBuilder func avkrysning() -> some View {
+        #if os(macOS)
+        self.toggleStyle(.checkbox)
+        #else
+        self.toggleStyle(RundHake())
+        #endif
+    }
+}
+
+#if !os(macOS)
+struct RundHake: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button { configuration.isOn.toggle() } label: {
+            HStack(spacing: 10) {
+                Image(systemName: configuration.isOn ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(configuration.isOn ? Color.accentColor : Color.secondary)
+                configuration.label.foregroundStyle(.primary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .sensoryFeedback(.success, trigger: configuration.isOn)
+    }
+}
+#endif

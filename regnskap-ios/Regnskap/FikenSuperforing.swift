@@ -98,6 +98,7 @@ struct Banklinjeliste: View {
         .environment(\.defaultMinListRowHeight, 34)
         .animation(.spring(duration: 0.3), value: apen)
         .navigationTitle(tittel)
+        .toolbar { InnstillingerKnapp() }   // forslag 20.12.2026: tannhjul på alle fanene
         .navigationSubtitle(m.laster ? "Henter fra Fiken …" : undertittel)
         .searchable(text: $sok, prompt: "Tekst eller beløp")
         .oppdaterbar { await m.last(samleNye: true) }
