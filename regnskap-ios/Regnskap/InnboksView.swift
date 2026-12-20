@@ -106,6 +106,7 @@ struct InnboksView: View {
                 }
             }
             .navigationTitle("Innboks")
+            .toolbar { InnstillingerKnapp() }   // forslag 20.12.2026: tannhjul på alle fanene
             .navigationSubtitle(store.laster ? "Oppdaterer …" : undertittel)
             .navigationDestination(for: Kilde.self) { BokforView(kilde: $0) }
             .searchable(text: $sok)

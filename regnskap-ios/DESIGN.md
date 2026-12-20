@@ -139,3 +139,7 @@ Tor: «fire vertikale menyer og alt for dårlig plass». Sidemenyen skjules mens
 ## Designgjennomgang 20.12.2026
 - Beløp på bilag skrives alltid i den samme popupen «Beløpet på bilaget» (`SkrivBilagsbelop` i `BilagPopuper.swift`), og navn endres alltid i «Endre navn på bilaget» (`EndreBilagsnavn`). Lag aldri en ny variant – bruk disse. Knappene sier hele handlingen («Lagre det nye navnet», «Bruk beløpet på bilaget»).
 - «Be om kvittering» uten «…».
+## Innstillinger bak tannhjul (Tor sa ja 20.12.2026)
+- Tannhjul (gearshape) øverst i søylen på alle fem fanene, også på Mac. Samme side fra alle: «Innstillinger».
+- Siden: «Hent fra Fiken nå»; «Fiken på nett» (Innlogget + «Logg ut av Fiken», eller «Logg inn i Fiken») og «Aritma-innlogging  Lagret/Ikke lagret»; nederst «Logg ut». Trykk på Logg ut viser valget i lista («Logg ut av Regnskap og slett det som er lagret på enheten» / «Bli innlogget») i stedet for popup.
+- ⋯-menyen på Oppfølging (Hent fra Fiken nå, Logg ut) er borte. «Logg ut av Fiken» i Bankkonto-menyen og Aritma-nøkkelen på Fiken-siden står fortsatt der de var.

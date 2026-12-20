@@ -1021,3 +1021,5 @@ Inntekt mot utgift og Alder på pengene i Plan (iPhone) og verktøylinja i Plan 
 
 ## 20.12.2026 – Hjem: Mac-delene på iPhone (Tor sa ja, flettet inn fra forslag/hjem-iphone-paritet). Angre: revert flettingen.
 Seksjoner.swift og MacData flyttet til hjem-ios/Hjem og delt; ny seksjon nederst i lista på iPhone.
+## 20.12.2026 – Regnskap: Innstillinger bak tannhjul (Tor sa ja, flettet inn fra forslag/regnskap-tannhjul). Angre: revert flettingen.
+Innstillinger.swift, tannhjul på alle fanene, ⋯-menyen på Oppfølging fjernet.
