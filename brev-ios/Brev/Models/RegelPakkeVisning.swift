@@ -305,6 +305,8 @@ struct Angring: Identifiable {
     let fjernet: [(Int, MailRule)]
     /// Egen angring for annet enn regler (filtre). nil = reglene i `fjernet` settes tilbake.
     var tilbake: (@MainActor () -> Void)? = nil
+    /// Knappen i boblen; «Forkast» i «Kladd lagret»-boblen (Tor 20.12.2026)
+    var knapp: String = "Angre"
 }
 
 struct AngreBoble: View {
@@ -315,9 +317,10 @@ struct AngreBoble: View {
         if let a = angre {
             HStack(spacing: 14) {
                 Text(a.tekst).lineLimit(1)
-                Button("Angre") {
+                Button(a.knapp) {
                     if let tilbake = a.tilbake { tilbake() } else { RegelPakke.angre(a.fjernet, settings: settings) }
-                    angre = nil
+                    // tilbake() kan vise en ny boble («Kladd lagret» → «Kladd forkastet»): den skal bli stående
+                    if angre?.id == a.id { angre = nil }
                 }
                 .fontWeight(.semibold)
             }

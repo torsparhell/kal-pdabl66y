@@ -26,9 +26,9 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 - **Utboks:** «Send nå» på en planlagt e-post spør først («Send nå i stedet for <tid>»), se `DESIGN-skrive.md` (13.12). Menyen ved Google-dokumentet heter «Flere valg» (13.12).
 - **Designvalg fra feiljakten** (12.12): «Send alle nå» øverst i Utboks, større trykkflate i kalenderforslaget, «Møter» som egen knapp i Google-dokumentet, «− Fjern» på avsendere i regelgrupper, nytt navn bare på kortet med adressen, delt tekst blir med i utkast med bilder. Detaljer i del-filene.
 
-- **Feil og bekreftelser** (designgjennomgang 20.12): feil vises i feilbanneret øverst (`Models/BrevFeilbanner.swift`: tjeneste, feilkode, «Prøv igjen», ×), ikke popup. Sletting i Utboks: med en gang, angreboble. Mac-skriving: Lukk lagrer kladden uten å spørre; «Forkast» er egen knapp med angreboble. Konto-pause har synlig knapp på raden i Innstillinger.
+- **Feil og bekreftelser** (designgjennomgang 20.12): feil vises i feilbanneret øverst (`Models/BrevFeilbanner.swift`: tjeneste, feilkode, «Prøv igjen», ×), ikke popup. Sletting i Utboks: med en gang, angreboble. Skrivevinduet (iPhone og Mac, Tor 20.12): Lukk (×) lagrer kladden uten å spørre, boblen sier «Kladd lagret» med «Forkast»; søppelbøtta forkaster, boblen sier «Kladd forkastet» med «Angre». «Avbryt» med Slett/Lagre kladd er borte. Konto-pause har synlig knapp på raden i Innstillinger.
 
-**Erstattet:** Slett bare bak «…» i leseren (→ synlig 12.12) · arket «Send senere» (→ «Sending» 12.12) · popupen «Det gikk ikke» og «Slette e-posten?» i Utboks (→ banner/angreboble 20.12) · «Vil du lagre kladden?» på Mac (→ lagres alltid 20.12) · «Søkefeltet blir i topplinja» som eneste regel (→ se søk i `DESIGN-liste.md`: egen linje mens du skriver) · «Svar alle» i «…» (→ meny på Svar).
+**Erstattet:** Slett bare bak «…» i leseren (→ synlig 12.12) · arket «Send senere» (→ «Sending» 12.12) · popupen «Det gikk ikke» og «Slette e-posten?» i Utboks (→ banner/angreboble 20.12) · «Vil du lagre kladden?» på Mac og «Avbryt»-valgene på iPhone (→ lagres alltid, «Kladd lagret · Forkast» 20.12) · «Søkefeltet blir i topplinja» som eneste regel (→ se søk i `DESIGN-liste.md`: egen linje mens du skriver) · «Svar alle» i «…» (→ meny på Svar).
 
 # Historikk – beslutningene slik de ble tatt
 

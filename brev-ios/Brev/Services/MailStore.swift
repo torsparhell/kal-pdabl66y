@@ -1301,6 +1301,45 @@ final class MailStore: ObservableObject {
     @Published private(set) var pendingSend: PendingSend?
     /// Skrivevindu som skal åpnes igjen (etter «Angre» eller feil ved sending)
     @Published var reopenCompose: ComposeContext?
+    /// Boblen etter at skrivevinduet er lukket: «Kladd lagret · Forkast» og «Kladd forkastet · Angre»
+    /// (Tor 20.12.2026, iPhone og Mac)
+    @Published var kladdAngre: Angring?
+
+    /// Lukk i skrivevinduet med tekst: kladden ligger trygt på enheten med en gang, og boblen sier
+    /// «Kladd lagret» med «Forkast». Til serveren går den når boblen er borte (ikke forkastet).
+    func kladdLukket(_ kopi: ComposeContext, email: Email, accountID: UUID,
+                     gjenapne: @escaping @MainActor (ComposeContext) -> Void) {
+        let key = kopi.draftKey
+        LocalDrafts.save(LocalDraft(kopi))
+        final class Flagg { var forkastet = false }
+        let f = Flagg()
+        kladdAngre = Angring(tekst: "Kladd lagret", fjernet: [], tilbake: { [weak self] in
+            f.forkastet = true
+            self?.kladdForkastet(kopi, gjenapne: gjenapne)
+        }, knapp: "Forkast")
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(6.5))
+            guard let self, !f.forkastet else { return }
+            await self.saveDraft(email, from: accountID, replacing: kopi.serverDraft, localKey: key)
+        }
+    }
+
+    /// Forkast (søppelbøtta i skrivevinduet eller «Forkast» i boblen): «Kladd forkastet · Angre».
+    /// Kladden på serveren slettes først når boblen er borte; Angre åpner skrivevinduet igjen.
+    func kladdForkastet(_ kopi: ComposeContext, gjenapne: @escaping @MainActor (ComposeContext) -> Void) {
+        LocalDrafts.remove(kopi.draftKey)
+        final class Flagg { var angret = false }
+        let f = Flagg()
+        kladdAngre = Angring(tekst: "Kladd forkastet", fjernet: [], tilbake: {
+            f.angret = true
+            gjenapne(kopi)
+        })
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(6.5))
+            guard let self, !f.angret, let old = kopi.serverDraft else { return }
+            await self.deleteDraft(old)
+        }
+    }
 
     /// Legger e-posten i utboksen på telefonen med en gang (med «send etter» = angrefristen), så den
     /// sendes selv om appen legges ned eller drepes i angre-fasen. Angre tar den ut igjen.

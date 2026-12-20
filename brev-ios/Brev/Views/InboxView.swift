@@ -125,6 +125,8 @@ struct InboxView: View {
         innholdMedArk
             .overlay(alignment: .bottom) {
                 VStack(spacing: 8) {
+                    // «Kladd lagret · Forkast» / «Kladd forkastet · Angre» etter skrivevinduet (Tor 20.12.2026)
+                    AngreBoble(angre: $mail.kladdAngre)
                     UndoRemovalBar()
                     TaskDoneBar()
                     UndoSendBar()

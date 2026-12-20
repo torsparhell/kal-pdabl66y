@@ -242,8 +242,8 @@ struct MainView: View {
         }
         // Feilbanner øverst i stedet for popupen «Det gikk ikke» (designgjennomgang 20.12.2026)
         .brevFeilbanner(mail)
-        // «Kladden er forkastet · Angre» etter Forkast i skrivevinduet (designgjennomgang 20.12.2026)
-        .overlay(alignment: .bottom) { AngreBoble(angre: $state.kladdAngre) }
+        // «Kladd lagret · Forkast» / «Kladd forkastet · Angre» etter skrivevinduet (designgjennomgang 20.12.2026)
+        .overlay(alignment: .bottom) { AngreBoble(angre: $mail.kladdAngre) }
         .overlay {
             if accounts.accounts.isEmpty {
                 ContentUnavailableView {

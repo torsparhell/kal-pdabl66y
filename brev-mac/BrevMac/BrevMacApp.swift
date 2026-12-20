@@ -174,8 +174,6 @@ final class MacState: ObservableObject {
     @Published var selection: Set<String> = []
     /// Innhold til skrivevinduene (nøkkel: vindu-ID)
     @Published var composeContexts: [UUID: ComposeContext] = [:]
-    /// Angreboblen etter «Forkast» i skrivevinduet, vist i hovedvinduet (designgjennomgang 20.12.2026)
-    @Published var kladdAngre: Angring?
     /// E-post som skal utsettes (viser valg)
     @Published var snoozing: MailItem?
     /// Ny regel fra en e-post (høyreklikk → «Lag regel for …»)

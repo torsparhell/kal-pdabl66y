@@ -651,39 +651,31 @@ struct MacComposeView: View {
         .help("Send (⇧⌘↩)")
     }
 
-    /// Lukk lagrer kladden uten å spørre «Vil du lagre kladden?», som på Windows (designgjennomgang 20.12.2026).
+    /// Lukk lagrer kladden uten å spørre «Vil du lagre kladden?»; boblen i hovedvinduet sier «Kladd lagret»
+    /// med «Forkast» (designgjennomgang og Tor 20.12.2026, som på iPhone).
     private func close() {
         if hasContent, let account, let email = buildEmail(account) {
-            let old = context.serverDraft
-            let key = context.draftKey
-            LocalDrafts.save(LocalDraft(context))
             keepLocal = true
-            Task { await mail.saveDraft(email, from: account.id, replacing: old, localKey: key) }
+            mail.kladdLukket(context, email: email, accountID: account.id, gjenapne: gjenapne())
         }
         finish()
     }
 
-    /// Forkast: vinduet lukkes og kladden slettes, med angreboble i hovedvinduet (designgjennomgang 20.12.2026).
-    /// Kladden på serveren slettes først når angrefristen er ute; Angre åpner den igjen i et skrivevindu.
+    /// Søppelbøtta: vinduet lukkes, og hovedvinduet viser «Kladd forkastet · Angre».
     private func forkast() {
         let kopi = context
         let harNoe = hasContent || kopi.serverDraft != nil
         finish()
-        guard harNoe else { return }
-        final class Angret { var ja = false }
-        let angret = Angret()
-        let state = state, mail = mail, openWindow = openWindow
-        let angring = Angring(tekst: "Kladden er forkastet", fjernet: [], tilbake: {
-            angret.ja = true
+        if harNoe { mail.kladdForkastet(kopi, gjenapne: gjenapne()) }
+    }
+
+    /// Angre åpner kladden igjen i et eget skrivevindu
+    private func gjenapne() -> @MainActor (ComposeContext) -> Void {
+        let state = state, openWindow = openWindow
+        return { kopi in
             let id = UUID()
             state.composeContexts[id] = kopi
             openWindow(id: "compose", value: id)
-        })
-        withAnimation { state.kladdAngre = angring }
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(6.5))
-            guard !angret.ja else { return }
-            if let old = kopi.serverDraft { await mail.deleteDraft(old) }
         }
     }
 

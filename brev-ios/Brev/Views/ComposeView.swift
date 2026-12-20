@@ -12,7 +12,6 @@ struct ComposeView: View {
 
     @State private var context: ComposeContext
     @State private var showCc = false
-    @State private var confirmCancel = false
     /// Satt når e-posten er lagt i utboksen: Send kan ikke trykkes igjen mens vinduet lukkes (gjennomgangen 7.12.2026)
     @State private var sendt = false
     /// «Lagre kladd» er trykket: kladden på telefonen skal ikke slettes når vinduet lukkes
@@ -254,29 +253,15 @@ struct ComposeView: View {
                 .buttonStyle(.plain)
                 .accessibilityHint(!headerOpen && (bodyFocused || scrolledAway) ? "Viser mottakere og emne" : "Skjuler mottakere og emne")
             }
+            // Lukk lagrer kladden uten å spørre («Kladd lagret · Forkast» i boblen), søppelbøtta forkaster
+            // («Kladd forkastet · Angre») – som på Mac (Tor 20.12.2026; før «Avbryt» med Slett/Lagre kladd)
             ToolbarItem(placement: .cancellationAction) {
-                Button("Avbryt") {
-                    if hasContent { confirmCancel = true } else { lukk() }
-                }
-                // Som i Apple Mail: slett eller lagre kladden
-                .confirmationDialog("", isPresented: $confirmCancel, titleVisibility: .hidden) {
-                    Button(context.serverDraft == nil ? "Slett kladd" : "Slett kladden", role: .destructive) {
-                        if let old = context.serverDraft { Task { await mail.deleteDraft(old) } }
-                        LocalDrafts.remove(context.draftKey)
-                        lukk()
-                    }
-                    Button("Lagre kladd") {
-                        if let account, let email = buildEmail(account) {
-                            let old = context.serverDraft
-                            let key = context.draftKey
-                            LocalDrafts.save(LocalDraft(context))
-                            keepLocal = true
-                            Task { await mail.saveDraft(email, from: account.id, replacing: old, localKey: key) }
-                        }
-                        lukk()
-                    }
-                    Button("Fortsett å skrive", role: .cancel) {}
-                }
+                Button { lukkOgLagre() } label: { Label("Lukk", systemImage: "xmark") }
+                    .accessibilityLabel("Lukk og lagre kladden")
+            }
+            ToolbarItem(placement: .cancellationAction) {
+                Button { forkast() } label: { Label("Forkast", systemImage: "trash") }
+                    .accessibilityLabel("Forkast kladden")
             }
             // Send står først, så den aldri havner i «…» når det blir trangt
             // (innkommende samtale gjorde verktøylinjen lavere og skjøv Send ut, Tor 1.12.2026)
@@ -544,6 +529,23 @@ struct ComposeView: View {
             focus = nil
             bodyFocused = true
         }
+    }
+
+    /// Lukk: kladden lagres uten å spørre, og boblen i innboksen sier «Kladd lagret» med «Forkast» (Tor 20.12.2026)
+    private func lukkOgLagre() {
+        if hasContent, let account, let email = buildEmail(account) {
+            keepLocal = true
+            mail.kladdLukket(context, email: email, accountID: account.id) { [mail] k in mail.reopenCompose = k }
+        }
+        lukk()
+    }
+
+    /// Søppelbøtta: «Kladd forkastet · Angre» i innboksen; Angre åpner skrivevinduet igjen
+    private func forkast() {
+        let kopi = context
+        let harNoe = hasContent || kopi.serverDraft != nil
+        lukk()
+        if harNoe { mail.kladdForkastet(kopi) { [mail] k in mail.reopenCompose = k } }
     }
 
     /// Lukker vinduet med en knapp (ikke dratt ned)
