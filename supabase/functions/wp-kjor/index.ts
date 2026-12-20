@@ -10,7 +10,9 @@ const LOV = [
   /^post list\b/, /^post get \d+\b/, /^post meta (get|list) \d+\b/, /^post term list \d+\b/,
   /^post create\b.*--post_status=draft\b/, /^media list\b/, /^option get (blogname|blogdescription|home|siteurl)\b/,
 ];
-const FORBUDT = /(--post_status=(publish|future|private)|\bdelete\b|\bsh:|[;&|`$<>]|--url=(?!oslo\.lokmann\.no\b))/;
+const FORBUDT = /(\bdelete\b|\bsh:|[;&|`$<>]|--url=(?!oslo\.lokmann\.no\b))/;
+// Lesing kan filtrere på --post_status=publish; et nytt innlegg skal bare være utkast.
+const UTKAST_BRUDD = /^post create\b.*--post_status=(?!draft\b)/;
 
 const gh = (sti: string, init: RequestInit = {}) => fetch(`https://api.github.com/repos/${REPO}${sti}`, {
   ...init,
@@ -28,7 +30,7 @@ Deno.serve(async (req) => {
   if (typeof b.kommando === "string") {
     const k = b.kommando.trim().replace(/^wp\s+/, "");
     // Tekst i anførselstegn (innhold og tittel på utkast) kan ha ; og |, men aldri $, ` eller \ (de ville kjørt på serveren).
-    if (!LOV.some((r) => r.test(k)) || /[`$\\]/.test(k) || (k.match(/"/g) ?? []).length % 2 !== 0 ||
+    if (!LOV.some((r) => r.test(k)) || UTKAST_BRUDD.test(k) || /[`$\\]/.test(k) || (k.match(/"/g) ?? []).length % 2 !== 0 ||
         FORBUDT.test(k.replace(/--post_(content|title|excerpt)="[^"]*"/g, ""))) {
       return svar({ feil: "Kommandoen er ikke lov her. Lov: post list/get, post meta/term, media list, option get, og post create med --post_status=draft. Bare oslo.lokmann.no." }, 400);
     }
