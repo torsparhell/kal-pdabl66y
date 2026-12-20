@@ -29,6 +29,8 @@ struct EndreBilagsnavn: ViewModifier {
     @Binding var vis: Bool
     @Binding var navn: String
     let tilbake: String?
+    /// Ekstra setning under (Innboks: navnet i Fiken-innboksen endres ikke – Tor 20.12.2026)
+    var merknad: String? = nil
     let lagre: (String) -> Void
 
     func body(content: Content) -> some View {
@@ -38,7 +40,7 @@ struct EndreBilagsnavn: ViewModifier {
             if let tilbake { Button(tilbake) { lagre("") } }
             Button("Avbryt", role: .cancel) {}
         } message: {
-            Text("Navnet gjelder i Regnskap på alle enhetene dine.")
+            Text("Navnet gjelder i Regnskap på alle enhetene dine." + (merknad.map { " " + $0 } ?? ""))
         }
     }
 }

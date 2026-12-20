@@ -1024,3 +1024,5 @@ Inntekt mot utgift og Alder på pengene i Plan (iPhone) og verktøylinja i Plan 
 Seksjoner.swift og MacData flyttet til hjem-ios/Hjem og delt; ny seksjon nederst i lista på iPhone.
 ## 20.12.2026 – Regnskap: Innstillinger bak tannhjul (Tor sa ja, flettet inn fra forslag/regnskap-tannhjul). Angre: revert flettingen.
 Innstillinger.swift, tannhjul på alle fanene, ⋯-menyen på Oppfølging fjernet.
+- 20.12.2026 Almanakk iOS (Tor sa ja, skisse 1): Innstillinger bak tannhjul øverst i søylen i stedet for i Kalendere-arket. Brevs kalender uendret. Angre: revert commiten.
+- 20.12.2026 Regnskap (Tor sa ja): «Endre navn på bilaget» fra Innboks sier igjen at navnet i Fiken-innboksen ikke endres. Angre: revert commiten.

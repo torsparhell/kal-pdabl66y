@@ -61,6 +61,8 @@ struct RootView: View {
     @AppStorage("almanakkVisning") private var visning = AlmanakkVisning.maned.rawValue
     /// Ukelista vises bare når Tor har slått på bryteren i Innstillinger (Tor 20.12.2026)
     @AppStorage("almanakkListeKnapp") private var listeKnapp = false
+    /// Innstillinger bak tannhjul øverst i søylen, som i de andre appene (Tor 20.12.2026, skisse 1)
+    @State private var visInnstillinger = false
 
     var body: some View {
         Group {
@@ -77,6 +79,13 @@ struct RootView: View {
                         }
                     }
                         .toolbar { if listeKnapp && bredde != .regular { VisningKnapp() } }
+                        .toolbar {
+                            ToolbarItem(placement: .topBarTrailing) {
+                                Button { visInnstillinger = true } label: { Label("Innstillinger", systemImage: "gearshape") }
+                                    .accessibilityLabel("Innstillinger")
+                            }
+                        }
+                        .sheet(isPresented: $visInnstillinger) { SettingsView() }
                         .navigationTitle("")
                         .navigationBarTitleDisplayMode(.inline)
                         // Søylen på iPhone Duo (Tor 30.11.2026, se almanakk-ios/DESIGN.md):
@@ -94,7 +103,7 @@ struct RootView: View {
                                 .presentationDetents([.large])
                         }
                         // Øverst i arket: innloggingsraden når innloggingen mangler, ellers «Finn et tidspunkt» (Tor 12.12.2026, skisse 13)
-                        .sheet(isPresented: $showSets) { CalendarsSheet(topp: synk.innloggetSom == nil ? AnyView(SynkInnloggingRad()) : AnyView(MoteforslagRad())) }
+                        .sheet(isPresented: $showSets) { CalendarsSheet(topp: synk.innloggetSom == nil ? AnyView(SynkInnloggingRad()) : AnyView(MoteforslagRad()), visInnstillinger: false) }
                         .sensoryFeedback(.selection, trigger: settings.activeCalendarSet)
                 }
                 // Fra widgeten: «+» åpner ny hendelse, trykk på et møte åpner møtet (Tor 7.12.2026)

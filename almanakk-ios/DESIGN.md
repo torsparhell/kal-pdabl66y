@@ -8,7 +8,7 @@
 Skrevet 18.12.2026 ut fra seksjonene under (ikke fra koden). Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her. Navnet i parentes er seksjonen med detaljene; les den før du endrer akkurat den delen.
 Dekker til og med: «Samme dag», møterom og andres jobbkalendere
 - **Utgaver:** iPhone, Mac (`almanakk-mac/`) og Apple Watch. Kalendermodulen er delt med Brev (`felles/Kalender/`) – endringer der gjelder også Brevs kalender. Blå, årstallet i rødt. (Vedtatt, Mac)
-- **Søylen (iPhone):** søk øverst. Nederst: «I dag» (symbolet `calendar`, ikke tekst), Kalendere, hurtigknappene for kalendersett, Bursdager (gave) og «+». Kalendere og «+» står alltid; blir det trangt, flyttes hurtigknappene og Bursdager til «…» først. Innstillinger ligger i Kalendere-arket, ikke som egen knapp. Liste/Måned-knappen øverst bare når bryteren i Innstillinger er på. (Vedtatt, Designvalg fra feiljakten, Bursdager-knappen, Ukeliste bak bryter)
+- **Søylen (iPhone):** søk øverst. Nederst: «I dag» (symbolet `calendar`, ikke tekst), Kalendere, hurtigknappene for kalendersett, Bursdager (gave) og «+». Kalendere og «+» står alltid; blir det trangt, flyttes hurtigknappene og Bursdager til «…» først. Innstillinger bak tannhjul øverst i søylen, som i de andre appene – ikke lenger i Kalendere-arket (Tor 20.12.2026). Liste/Måned-knappen øverst bare når bryteren i Innstillinger er på. (Vedtatt, Designvalg fra feiljakten, Bursdager-knappen, Ukeliste bak bryter)
 - **Hurtigknapper for sett:** ikon Tor velger, omriss når settet ikke vises og fylt når det vises; trykk igjen går tilbake til alle. Aldri dobbelttrykk eller langt trykk på Kalendere-knappen – Tor valgte det bort. (Vedtatt)
 - **Måneden:** ukenummer som tall, ukedager som én bokstav (M T O T F L S), aldri «CW». Månedsnavnet ca. 22 pt. Heldags, flerdags og hendelser over midnatt er ett bånd med navnet én gang; resten er prikk + tekst. Nattevakter i «Tor jobbkalender» er et bånd én dag bredt, midtstilt over datoskiftet. (Vedtatt)
 - **Trykk på en dag (ytre skjerm):** hele dagsruta åpner dagen, også hendelseslinjene; har dagen bare én hendelse, åpnes hendelseskortet direkte. Bånd åpner hendelsen. Trykkmarkering og valg-haptikk. Indre skjerm: måneden til venstre og dagen til høyre, delt ved bretten. (Vedtatt, «Samme dag»)
@@ -32,7 +32,7 @@ Dekker til og med: «Samme dag», møterom og andres jobbkalendere
 - «I dag» (kalendersymbol fra 12.12.2026), Kalendere og visning nederst i søylen sammen med «+». Kalendere og «+» står alltid i søylen (12.12.2026).
 - Ukenummer som tall, norske ukedager som én bokstav (M T O T F L S). Aldri «CW».
 - Månedsnavnet lavere (ca. 22 pt), ikke 34 pt.
-- Innstillinger ligger i Kalendere-arket, ikke som egen knapp.
+- Innstillinger bak tannhjul øverst i søylen, som i de andre appene – ikke lenger i Kalendere-arket (Tor 20.12.2026).
 - Indre skjerm: måned på venstre halvdel og dagen på høyre, delt ved bretten.
 - Trykk på dag gir trykkmarkering og valg-haptikk. Ny hendelse åpnes direkte, uten fast pause mellom ark.
 - Kalendermodulen er delt med Brev; endringer der gjøres i begge (helst som felles pakke).
@@ -114,3 +114,5 @@ Laget som kode uten skisse fordi Tor ba om det 20.12.2026; Tor velger om det sl�
 - Listevisning med ukestripe på den ytre skjermen finnes, men er skjult: knappen Liste/Måned øverst i søylen vises bare når «Liste-knapp i søylen» er slått på i Innstillinger → Månedsvisning (av som standard). Slås bryteren av, går appen tilbake til måneden. Indre skjerm: alltid måned + dag.
 - Langt trykk på rader og reisetid i hendelseskortet er vedtatt (se seksjonen over).
 
+## Innstillinger bak tannhjul (Tor 20.12.2026, skisse 1 i «Gjennomgangen 20. desember»)
+- Tannhjulet øverst i søylen åpner Innstillinger, likt med de andre appene. Kalendere-arket viser bare kalenderne og settene. Erstatter beslutningen fra 3.12. Brevs kalender har fortsatt tannhjulet i arket.

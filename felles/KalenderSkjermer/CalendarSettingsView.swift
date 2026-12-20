@@ -218,8 +218,10 @@ struct CalendarsSheet: View {
     @State private var showSettings = false
     /// Valgfri rad øverst i arket (se CalendarsAndSetsView.topp)
     var topp: AnyView? = nil
+    /// Almanakk har Innstillinger bak tannhjulet øverst i søylen (Tor 20.12.2026); Brev har dem fortsatt her
+    var visInnstillinger: Bool = true
 
-    init(topp: AnyView? = nil) { self.topp = topp }
+    init(topp: AnyView? = nil, visInnstillinger: Bool = true) { self.topp = topp; self.visInnstillinger = visInnstillinger }
 
     var body: some View {
         NavigationStack {
@@ -229,10 +231,12 @@ struct CalendarsSheet: View {
                         Button { dismiss() } label: { Image(systemName: "xmark") }
                             .accessibilityLabel("Lukk")
                     }
-                    // Innstillinger ligger her, ikke som egen knapp i søylen (Tor 30.11.2026)
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button { showSettings = true } label: { Image(systemName: "gearshape") }
-                            .accessibilityLabel("Innstillinger")
+                    // Brev: Innstillinger her (Tor 30.11.2026). Almanakk: tannhjul i søylen (Tor 20.12.2026)
+                    if visInnstillinger {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button { showSettings = true } label: { Image(systemName: "gearshape") }
+                                .accessibilityLabel("Innstillinger")
+                        }
                     }
                 }
                 .sheet(isPresented: $showSettings) { SettingsView() }

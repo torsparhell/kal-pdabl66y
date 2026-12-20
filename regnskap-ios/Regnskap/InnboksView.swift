@@ -113,6 +113,7 @@ struct InnboksView: View {
             .modifier(EndreBilagsnavn(vis: Binding(get: { nyttNavnFor != nil }, set: { if !$0 { nyttNavnFor = nil } }),
                                       navn: $nyttNavn,
                                       tilbake: nyttNavnFor.flatMap { bilagInfo.navn["innboks:\($0.document_id)"] != nil ? "Bruk navnet fra Fiken" : nil },
+                                      merknad: "Navnet i Fiken-innboksen endres ikke.",
                                       lagre: { lagreNavn($0) }))
             .oppdaterbar { await store.oppdaterNa() }
             .task(id: store.sistHentet) { await beregnGjett() }
