@@ -704,10 +704,14 @@ public sealed class MailService : IAsyncDisposable
                     await OpenAsync(client, drafts, write: true, ct).ConfigureAwait(false);
                     var gammel = new UniqueId(replace.Uid);
                     await drafts.AddFlagsAsync(gammel, MessageFlags.Deleted, true, ct).ConfigureAwait(false);
-                    if (client.Capabilities.HasFlag(ImapCapabilities.UidPlus))
+                    try
+                    {
                         await drafts.ExpungeAsync(new[] { gammel }, ct).ConfigureAwait(false);
-                    else
-                        await drafts.ExpungeAsync(ct).ConfigureAwait(false);
+                    }
+                    catch (NotSupportedException)
+                    {
+                        await drafts.ExpungeAsync(ct).ConfigureAwait(false); // Serveren kan ikke UIDPLUS
+                    }
                 }
                 catch (ImapCommandException)
                 {
