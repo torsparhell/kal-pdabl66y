@@ -6,7 +6,7 @@
 
 ## GJELDER NÅ (sammendrag – les dette først)
 Skrevet 18.12.2026 ut fra seksjonene under (ikke fra koden). Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her. Navnet i parentes er seksjonen med detaljene; les den før du endrer akkurat den delen.
-Dekker til og med: Runde 3, 19.12.2026 (les Runde 2 og 3 – lista, trykk, kortet, toppen, Hjemme-ringen, ringeknapp og ukevisning er endret)
+Dekker til og med: Ønskene fra 19.12.2026, bygget 20.12.2026 (les Runde 2 og 3 – lista, trykk, kortet, toppen, Hjemme-ringen, ringeknapp og ukevisning er endret – og den siste seksjonen: datoforslag med «Godta» og sidemarg-testen)
 - **Hva appen er for:** leken og gamified – det store tallet skal gå opp. Hyggelig å åpne, aldri stressende. Fjern ikke poengtallet og gjør det ikke mindre uten Tors OK. (Hva appen er for, Ikke gjør)
 - **Aldri rødt og aldri dårlig samvittighet:** ikke rødt på datoer eller frister (dagens dato grønn og fet, frister grå), aldri «forsinket i X dager», aldri hele bunken eller antall åpne. Rødt bare på «Stryk» og ekte feilmeldinger. «Viktig» er grønn. Annet oransje er ikke endret – Tor avgjør. (Tor 12.12.2026, Designvalg fra feiljakten)
 - **Like utgaver:** iPhone, Mac og nettsiden `gjoreliste/` skal være like i funksjon og design. Bestilte unntak: Nettbrettmodus finnes bare på nettsiden; «Del til Gjøreliste» bare på iPhone og Mac; husarbeid-kjedeknappene finnes ikke på nettsiden; «Forslag fra Claude» med Godkjenn/Avvis er et prøveprosjekt på nettsiden; appene har ikke Datoer, Notater, Bakgrunn og Prosjekter-fanen. (Nettbrettmodus, Forslag fra Claude, Del til Gjøreliste, Venter, Gjort og «Gi til»)
@@ -255,3 +255,7 @@ iPhone 1.5.43, Mac 1.1.38 og nettsiden. Tors måte å sortere (triage) på.
 - **Avtale og kollisjon:** oppgaver med `tasks.avtale` viser uka (ma–sø) fra Tors egne kalendere øverst i oppgaven, og hendelsene som kolliderer med «Behold». Den andre strykes over, «Angre» tar valget tilbake. Claude lager utkast til å flytte den.
 - **Tastaturet:** «Lukk tastaturet» over tastaturet (søylen kan ikke nås mens det er oppe). Tomt felt lukkes når det mister tastaturet.
 - **Toppen:** «+N andre» med grønn hake; Ajour viser = når datoen står stille.
+
+## Ønskene fra 19.12.2026, bygget 20.12.2026 (Tor: «bygg alt som står der»)
+- **Datoforslag i ukevisningen:** setter Claude `tasks.avtale.forslag_dato` (og `forslag_tekst`), får dagen en grønn ramme i uka, og under uka står datoen («Tirsdag 5. januar», aldri «i morgen») med hva den gjelder og knappen «Godta». Godtatt: «Angre» og grønn linje «Claude lager e-postutkastet». `avtale.godtatt` lagres; kjøringen (instruks-time) lager Gmail-utkastet og legger det som forslag på oppgaven. Likt på iPhone, Mac og nettsiden.
+- **Sidemarg (test), bare iPhone:** Innstillinger > Lista > «Sidemarg (test)» – Standard, 16, 12 eller 8 pt på den ytre skjermens liste (`SidemargTest`, `contentMargins`). Midlertidig: Tor prøver, velger én, så settes verdien fast og innstillingen fjernes (Claude frarådet en varig innstilling).

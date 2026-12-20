@@ -31,7 +31,7 @@ h2{font-size:1.05rem}
 .hi{color:var(--muted);font-size:.95rem}
 .bigrow{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
 /* Hjemme-ringen (Tor 18.12.2026) */
-.ukeb{margin:6px 0 10px}.ukerad{display:flex;gap:3px;margin-bottom:8px}.ukedag{flex:1;min-width:0;text-align:center;font-size:.75rem}.ukedag small{display:block;color:var(--muted)}.ukedag.valgt b{color:var(--accent)}.ukedag span{display:block;font-size:.6rem;text-align:left;background:color-mix(in srgb,var(--muted) 14%,transparent);border-radius:3px;padding:1px 2px;margin-top:2px;overflow-wrap:anywhere}.ukedag.valgt span{background:color-mix(in srgb,var(--accent) 14%,transparent)}.ukevalg{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--line)}.ukevalg .strk{text-decoration:line-through;color:var(--muted)}
+.ukeb{margin:6px 0 10px}.ukerad{display:flex;gap:3px;margin-bottom:8px}.ukedag{flex:1;min-width:0;text-align:center;font-size:.75rem}.ukedag small{display:block;color:var(--muted)}.ukedag.valgt b{color:var(--accent)}.ukedag span{display:block;font-size:.6rem;text-align:left;background:color-mix(in srgb,var(--muted) 14%,transparent);border-radius:3px;padding:1px 2px;margin-top:2px;overflow-wrap:anywhere}.ukedag.valgt span{background:color-mix(in srgb,var(--accent) 14%,transparent)}.ukevalg{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--line)}.ukevalg .strk{text-decoration:line-through;color:var(--muted)}.ukedag.forslag{outline:1.5px solid var(--accent);border-radius:6px}
 .hjring{margin-left:auto;align-self:center;position:relative;width:74px;text-align:center;color:var(--accent);flex:none}
 .hjring svg{display:block}.hjring .hjt{position:absolute;top:0;left:0;width:74px;height:74px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:.8rem;font-weight:700;line-height:1.15}
 .hjring small{display:block;font-size:.68rem;font-weight:600;margin-top:2px}
@@ -540,7 +540,7 @@ function ukeStart(d){const x=new Date(d+"T12:00:00");return add(d,-((x.getDay()+
 function ukeBox(t){const r=ROWS.tasks[t.id];const a=r&&r.avtale;if(!a||!a.dato)return null;const s0=ukeStart(a.dato);
   if(!(s0 in UKE)){UKE[s0]=null;sb.rpc("gjoreliste_uke",{fra:s0}).then(({data})=>{UKE[s0]=data||[];render()})}
   const box=document.createElement("div");box.className="ukeb";const L=UKE[s0]||[],nv=["ma","ti","on","to","fr","lø","sø"];
-  let h='<div class="ukerad">';for(let n=0;n<7;n++){const d=add(s0,n),v=d===a.dato;h+='<div class="ukedag'+(v?' valgt':'')+'"><small>'+nv[n]+'</small><b>'+Number(d.slice(8))+'</b>'+
+  let h='<div class="ukerad">';for(let n=0;n<7;n++){const d=add(s0,n),v=d===a.dato,fo=d===a.forslag_dato;h+='<div class="ukedag'+(v?' valgt':'')+(fo?' forslag':'')+'"'+(fo?' aria-label="Foreslått dato"':'')+'><small>'+nv[n]+'</small><b>'+Number(d.slice(8))+'</b>'+
     L.filter(e=>e.start_tekst.slice(0,10)===d).slice(0,3).map(e=>'<span>'+(e.start_tekst.length>10?e.start_tekst.slice(11,13)+' ':'')+esc(e.tittel||"")+'</span>').join("")+'</div>'}
   h+='</div>';box.innerHTML=h;
   (a.valg||[]).forEach(v=>{const rad=document.createElement("div");rad.className="ukevalg";const str=a.valgt&&a.valgt!==v.id;
@@ -550,7 +550,17 @@ function ukeBox(t){const r=ROWS.tasks[t.id];const a=r&&r.avtale;if(!a||!a.dato)r
     else{const b=document.createElement("button");b.className="btn";b.textContent="Angre";b.onclick=e=>{e.stopPropagation();velgAvtale(t,null)};rad.appendChild(b)}
     box.appendChild(rad)});
   if(a.valgt)box.insertAdjacentHTML("beforeend",'<p class="meta">Claude lager utkast til å flytte den du ikke beholdt.</p>');
+  /* Datoen Claude foreslår, med «Godta» – så lages e-postutkastet (Tor 19.12.2026, likt appene) */
+  if(a.forslag_dato){const rad=document.createElement("div");rad.className="ukevalg";const ld=langDato(a.forslag_dato);
+    rad.innerHTML='<span><b>'+esc(ld.charAt(0).toUpperCase()+ld.slice(1))+'</b><small> '+esc(a.forslag_tekst||"Claudes forslag")+'</small></span>';
+    const b=document.createElement("button");b.className="btn";b.textContent=a.godtatt?"Angre":"✓ Godta";
+    b.onclick=e=>{e.stopPropagation();godtaAvtaleDato(t,a.godtatt?null:a.forslag_dato)};rad.appendChild(b);box.appendChild(rad);
+    if(a.godtatt)box.insertAdjacentHTML("beforeend",'<p class="meta" style="color:var(--accent)">✓ Claude lager e-postutkastet</p>')}
   return box}
+function langDato(d){return new Date(d+"T12:00:00").toLocaleDateString("nb-NO",{weekday:"long",day:"numeric",month:"long"})}
+function godtaAvtaleDato(t,dato){const r=ROWS.tasks[t.id];if(!r||!r.avtale)return;r.avtale={...r.avtale,godtatt:dato};rebuild();render();
+  koLegg({op:"update",table:"tasks",id:t.id,row:{avtale:r.avtale,updated_at:new Date().toISOString()}});
+  if(dato&&typeof loggHendelse==="function")loggHendelse("Godtok "+langDato(dato)+" i «"+t.t+"»","📅",t.id)}
 function velgAvtale(t,id){const r=ROWS.tasks[t.id];if(!r||!r.avtale)return;r.avtale={...r.avtale,valgt:id};rebuild();render();
   koLegg({op:"update",table:"tasks",id:t.id,row:{avtale:r.avtale,updated_at:new Date().toISOString()}});
   if(id){const v=(r.avtale.valg||[]).find(x=>x.id===id);if(v&&typeof loggHendelse==="function")loggHendelse("Beholdt «"+v.tittel+"» i «"+t.t+"»","📅",t.id)}}

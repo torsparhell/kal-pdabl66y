@@ -1112,6 +1112,7 @@ struct UkeKort: View {
                 ForEach(0..<7, id: \.self) { n in
                     let dag = Day.add(start, n)
                     let valgtDag = dag == avtale.dato
+                    let forslagDag = dag == avtale.forslag_dato
                     VStack(spacing: 3) {
                         Text(Self.ukedager[n]).font(.caption2).foregroundStyle(.secondary)
                         Text("\(Calendar.current.component(.day, from: Day.parse(dag)))")
@@ -1128,9 +1129,42 @@ struct UkeKort: View {
                         }
                     }
                     .frame(maxWidth: .infinity)
+                    .padding(.vertical, 2)
+                    // Datoen Claude foreslår: grønn ramme rundt dagen (Tor 19.12.2026)
+                    .overlay {
+                        if forslagDag {
+                            RoundedRectangle(cornerRadius: 6).strokeBorder(accent, lineWidth: 1.5)
+                                .accessibilityLabel("Foreslått dato")
+                        }
+                    }
                 }
             }
             .redacted(reason: lastet ? [] : .placeholder)
+            if let fd = avtale.forslag_dato {
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(String(Day.langDato(fd).prefix(1)).uppercased() + String(Day.langDato(fd).dropFirst()))
+                            .font(.subheadline.weight(.semibold))
+                        Text(avtale.forslag_tekst ?? "Claudes forslag").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 6)
+                    if avtale.godtatt == nil {
+                        Button { Task { await store.godtaAvtaleDato(task, fd) } } label: {
+                            KnappEtikett(tekst: "Godta", symbol: "checkmark", hoyde: 28).font(.subheadline)
+                        }
+                        .buttonStyle(.borderedProminent).tint(accent)
+                    } else {
+                        Button { Task { await store.godtaAvtaleDato(task, nil) } } label: {
+                            KnappEtikett(tekst: "Angre", symbol: "arrow.uturn.backward", hoyde: 28).font(.subheadline)
+                        }
+                        .buttonStyle(.bordered).tint(.secondary)
+                    }
+                }
+                if avtale.godtatt != nil {
+                    Label("Claude lager e-postutkastet", systemImage: "checkmark.circle.fill")
+                        .font(.caption).foregroundStyle(accent)
+                }
+            }
             if let valg = avtale.valg, !valg.isEmpty {
                 ForEach(valg) { v in
                     let strøket = avtale.valgt != nil && avtale.valgt != v.id

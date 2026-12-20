@@ -851,10 +851,14 @@ struct Avtale: Codable, Hashable {
     var valg: [AvtaleValg]?
     var valgt: String?
     var forslag_dato: String?
+    var forslag_tekst: String?   // hva datoen gjelder («Komitémøte med alle»), skrevet av Claude
+    var godtatt: String?         // datoen Tor godtok; kjøringen lager e-postutkastet (Tor 19.12.2026)
     var json: [String: Any] {
         var d: [String: Any] = ["dato": dato, "valg": (valg ?? []).map(\.json)]
         d["valgt"] = valgt ?? NSNull()
         if let forslag_dato { d["forslag_dato"] = forslag_dato }
+        if let forslag_tekst { d["forslag_tekst"] = forslag_tekst }
+        d["godtatt"] = godtatt ?? NSNull()
         return d
     }
 }
@@ -894,6 +898,22 @@ extension Store {
         if let v = valgt, let navn = a.valg?.first(where: { $0.id == v })?.tittel {
             await loggHendelse("Beholdt «\(navn)» i «\(t.t)»", symbol: "calendar.badge.checkmark", taskId: t.id)
         }
+    }
+    /// Tor godtar datoen Claude foreslo (nil = angre). Kjøringen lager så e-postutkastet (Tor 19.12.2026).
+    func godtaAvtaleDato(_ t: TaskRow, _ dato: String?) async {
+        guard let i = tasks.firstIndex(where: { $0.id == t.id }), var a = tasks[i].avtale else { return }
+        a.godtatt = dato
+        tasks[i].avtale = a
+        await iKo(.oppdater("tasks", t.id, ["avtale": a.json]))
+        if let dato { await loggHendelse("Godtok \(Day.langDato(dato)) i «\(t.t)»", symbol: "calendar.badge.checkmark", taskId: t.id) }
+    }
+}
+
+extension Day {
+    /// «tirsdag 5. januar» – aldri «i morgen» eller bare ukedag (Tors regel for datoer i Gjøreliste).
+    static func langDato(_ d: String) -> String {
+        let f = DateFormatter(); f.locale = Locale(identifier: "nb_NO"); f.dateFormat = "EEEE d. MMMM"
+        return f.string(from: Day.parse(d))
     }
 }
 

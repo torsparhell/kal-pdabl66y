@@ -118,6 +118,7 @@ struct MainView: View {
             .environment(\.rullTil, { (id: String) in withAnimation(.snappy) { rull.scrollTo(id, anchor: .top) } })
             // Tastaturet lukkes når du ruller, som i Mail og Meldinger (Tor 19.12.2026)
             .scrollDismissesKeyboard(.immediately)
+            .modifier(SidemargTest())
             }
             .searchable(text: $sok, prompt: "Søk i oppgavene")
             .refreshable { await store.load() }
@@ -1563,6 +1564,7 @@ struct ListSettingsSections: View {
     @EnvironmentObject var store: Store
     var historikk = false
     @AppStorage("gjoreliste.kjedemeny") private var kjedemeny = "vannrett"
+    @AppStorage("gjoreliste.sidemarg") private var sidemarg = 0.0
 
     private func bind<T>(_ kp: WritableKeyPath<ListSettings, T>) -> Binding<T> {
         Binding(get: { store.settings[keyPath: kp] }, set: { v in var s = store.settings; s[keyPath: kp] = v; store.saveSettings(s) })
@@ -1585,6 +1587,15 @@ struct ListSettingsSections: View {
                 Text("Vannrett").tag("vannrett")
                 Text("Loddrett").tag("loddrett")
             }
+            #if os(iOS)
+            // Midlertidig (Tor 19.12.2026): prøv tre marger, velg én fast, så fjernes innstillingen igjen
+            Picker("Sidemarg (test)", selection: $sidemarg) {
+                Text("Standard").tag(0.0)
+                Text("16 pt").tag(16.0)
+                Text("12 pt").tag(12.0)
+                Text("8 pt").tag(8.0)
+            }
+            #endif
         } header: {
             // Ingen forklaringstekst og ingen «Standard prioritet» – poengene styrer det nå (Tor 19.12.2026)
             Text("Lista")
@@ -1604,6 +1615,19 @@ struct ListSettingsSections: View {
             Text("Hvor mye teller")
         } footer: {
             Text("Scoren er opptil 100: din prioritet (dempet 10, normal 30, hevet 50) og Claudes del (opptil 50) – frist (opptil 20), Claudes vurdering av hast (opptil 20) og hvor lenge oppgaven har ventet (opptil 10).")
+        }
+    }
+}
+
+/// Midlertidig test av sidemargen på den ytre skjermens liste (Tor 19.12.2026). 0 = systemets standard.
+/// Når Tor har valgt: sett verdien fast her og fjern innstillingen.
+struct SidemargTest: ViewModifier {
+    @AppStorage("gjoreliste.sidemarg") private var sidemarg = 0.0
+    func body(content: Content) -> some View {
+        if sidemarg > 0 {
+            content.contentMargins(.horizontal, sidemarg, for: .scrollContent)
+        } else {
+            content
         }
     }
 }
