@@ -1046,6 +1046,34 @@ namespace Brev.Win.Views
             FlereMeny.Items.Add(new MenuFlyoutSeparator());
             FlereMeny.Items.Add(Menypunkt("Skriv ut", "\uE749", "Ctrl+P", () => _ = SkrivUtAsync()));
             FlereMeny.Items.Add(Menypunkt("Lagre som PDF", "\uEA90", "", () => _ = LagreSomPdfAsync(rad)));
+            if (!KladdLager.ErLokal(rad.Epost))
+            {
+                FlereMeny.Items.Add(Menypunkt("Vis original", "\uE943", "", () => _ = VisOriginalAsync(rad)));
+            }
+        }
+
+        /// <summary>
+        /// «Vis original» (som Brev Mac): hele kilden til e-posten, med alle hoder, åpnet som tekstfil i Notisblokk
+        /// (eller det Windows bruker for .txt).
+        /// </summary>
+        private async Task VisOriginalAsync(EpostRad rad)
+        {
+            try
+            {
+                Account konto = Epost.Finn(rad.Epost.AccountId)
+                    ?? throw new InvalidOperationException("Kontoen e-posten kom til, finnes ikke lenger i Brev.");
+                string kilde = await Epost.Tjeneste.FetchRawAsync(konto, rad.Epost);
+                string mappe = Path.Combine(Path.GetTempPath(), "Brev", "original");
+                Directory.CreateDirectory(mappe);
+                string emne = rad.Epost.Subject.Length > 0 ? rad.Epost.Subject : "E-post";
+                string fil = Path.Combine(mappe, Path.GetFileNameWithoutExtension(KladdLager.TryggtFilnavn(emne + ".txt")) + " (original).txt");
+                await File.WriteAllTextAsync(fil, kilde);
+                Process.Start(new ProcessStartInfo(fil) { UseShellExecute = true });
+            }
+            catch (Exception feil)
+            {
+                Feilbanner.Vis("Vis original", feil, () => VisOriginalAsync(rad));
+            }
         }
 
         /// <summary>Windows' egen utskriftsdialog for e-posten som vises.</summary>

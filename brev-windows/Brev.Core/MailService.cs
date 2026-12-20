@@ -687,6 +687,19 @@ public sealed class MailService : IAsyncDisposable
     }
 
     /// <summary>Henter innholdet i ett vedlegg. <paramref name="partId"/> er <see cref="AttachmentInfo.PartId"/>.</summary>
+    /// <summary>Hele e-posten slik serveren har den (kilden, «Vis original»). Merker den ikke som lest.</summary>
+    public Task<string> FetchRawAsync(Account account, MessageSummary message, CancellationToken cancellationToken = default) =>
+        RunAsync<string>(account, async (connection, client, ct) =>
+        {
+            var folder = await FolderAsync(connection, client, message.Folder, ct).ConfigureAwait(false);
+            await OpenAsync(client, folder, write: false, ct).ConfigureAwait(false);
+            CheckValidity(account, folder, message.UidValidity);
+            var whole = await folder.GetMessageAsync(new UniqueId(message.Uid), ct).ConfigureAwait(false);
+            using var minne = new MemoryStream();
+            await whole.WriteToAsync(minne, ct).ConfigureAwait(false);
+            return System.Text.Encoding.UTF8.GetString(minne.ToArray());
+        }, cancellationToken);
+
     public Task<byte[]> DownloadAttachmentAsync(Account account, MessageSummary message, string partId, CancellationToken cancellationToken = default) =>
         RunAsync<byte[]>(account, async (connection, client, ct) =>
         {
