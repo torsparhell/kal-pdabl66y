@@ -9,6 +9,7 @@
 // 0.5.0 (Tor 19.12.2026): lytter også på knappetrykk i Home Assistant (event.*-entiteter, f.eks. Hue Tap Dial
 // «Kjøkken Hvit») og sender hvert trykk med en gang til hjem_knapp i Supabase, som krysser av i Gjøreliste.
 // Hvilken knapp som gjør hva, står i hjem_innstillinger «knapp-kart». Hvert trykk teller (angre i appen).
+// 0.6.1 (20.12.2026): kobler seg til HA igjen også når forbindelsen henger etter en omstart av HA (vakt + ping).
 // 0.6.0 (Tor 20.12.2026): knapp-kart kan også gi HA-handlinger (Tesla-knappen «Gang Svart»), som lytteren kjører selv.
 import tls from "node:tls";
 import fs from "node:fs";
@@ -246,15 +247,34 @@ function haKnapper() {
   const token = process.env.SUPERVISOR_TOKEN;
   if (!token || RESERVE) return;
   let nr = 1;
+  let sistSvar = Date.now();
   const start = () => {
-    let ws;
+    let ws, innlogget = false, ferdig = false;
+    const prøvIgjen = (hvorfor) => {
+      if (ferdig) return;
+      ferdig = true;
+      clearInterval(vakt);
+      try { ws.close(); } catch { /* allerede lukket */ }
+      logg(`HA-knapper: ${hvorfor} – prøver igjen om 10 s`);
+      setTimeout(start, 10_000);
+    };
+    // 0.6.1: vakt mot en forbindelse som henger (f.eks. etter omstart av HA): ikke innlogget etter 30 s,
+    // eller ikke svar på ping på 90 s → ny forbindelse
+    const startet = Date.now();
+    const vakt = setInterval(() => {
+      if (!innlogget && Date.now() - startet > 30_000) return prøvIgjen("fikk ikke logget inn");
+      if (innlogget && Date.now() - sistSvar > 90_000) return prøvIgjen("ingen svar fra HA");
+      if (innlogget) { try { ws.send(JSON.stringify({ id: nr++, type: "ping" })); } catch { /* fanges av vakta */ } }
+    }, 30_000);
     try { ws = new WebSocket("ws://supervisor/core/websocket"); }
-    catch (e) { logg("HA-knapper: kunne ikke koble til:", e.message); setTimeout(start, 10_000); return; }
+    catch (e) { return prøvIgjen("kunne ikke koble til: " + e.message); }
     ws.onmessage = async (m) => {
+      sistSvar = Date.now();
       let d; try { d = JSON.parse(m.data); } catch { return; }
       if (d.type === "auth_required") ws.send(JSON.stringify({ type: "auth", access_token: token }));
-      else if (d.type === "auth_invalid") logg("HA-knapper: innloggingen ble avvist");
+      else if (d.type === "auth_invalid") prøvIgjen("innloggingen ble avvist");
       else if (d.type === "auth_ok") {
+        innlogget = true;
         ws.send(JSON.stringify({ id: nr++, type: "subscribe_events", event_type: "state_changed" }));
         logg("HA-knapper: lytter");
       } else if (d.type === "result" && d.success === false) {
@@ -278,7 +298,7 @@ function haKnapper() {
         } catch (er) { logg("knappetrykk kunne ikke sendes:", er.message); }
       }
     };
-    ws.onclose = () => { logg("HA-knapper: forbindelsen brøt – prøver igjen om 10 s"); setTimeout(start, 10_000); };
+    ws.onclose = () => prøvIgjen("forbindelsen brøt");
     ws.onerror = () => { /* onclose tar seg av det */ };
   };
   start();
