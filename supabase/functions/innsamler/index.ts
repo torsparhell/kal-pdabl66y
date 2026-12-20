@@ -423,10 +423,11 @@ const DRIVE_EKSPORT: Record<string, string> = {
   "application/vnd.google-apps.spreadsheet": "text/csv",
   "application/vnd.google-apps.presentation": "text/plain",
 };
-async function drive(kontoer: Konto[], rapport: string[]) {
+// naa = true: hent uansett (kalenderkjøringen ber om ferske dokumenter rett før den starter, 20.12.2026)
+async function drive(kontoer: Konto[], rapport: string[], naa = false) {
   for (const k of kontoer.filter((x) => x.type === "gmail" && x.hemmelighet)) {
     const [st] = await sql`select sist_forsok from innsamling.drive_kontoer where konto_id = ${k.konto_id}`;
-    if (st?.sist_forsok && Date.now() - new Date(st.sist_forsok).getTime() < 50 * 60e3) continue;
+    if (!naa && st?.sist_forsok && Date.now() - new Date(st.sist_forsok).getTime() < 50 * 60e3) continue;
     await sql`insert into innsamling.drive_kontoer (konto_id, epost, sist_forsok) values (${k.konto_id}, ${k.epost}, now())
       on conflict (konto_id) do update set sist_forsok = now(), epost = excluded.epost`;
     try {
@@ -681,7 +682,7 @@ async function runde(inn: { deler?: string[]; fase?: string; kjede?: string; led
       if (deler.includes("rss")) await rss(rapport).catch((e) => rapport.push(`rss: FEIL ${e.message}`));
       if (deler.includes("kalender")) await kalendere(await kontoer(), rapport).catch((e) => rapport.push(`kalender: FEIL ${e.message}`));
       // Drive går med den vanlige runden (hvert 15. min), men bare én gang i timen per konto (se drive()).
-      if (deler.includes("kalender") || deler.includes("drive")) await drive(await kontoer(), rapport).catch((e) => rapport.push(`drive: FEIL ${e.message}`));
+      if (deler.includes("kalender") || deler.includes("drive") || deler.includes("drive-na")) await drive(await kontoer(), rapport, deler.includes("drive-na")).catch((e) => rapport.push(`drive: FEIL ${e.message}`));
       neste = deler.includes("epost") ? "epost" : "tekst";
     } else if (fase === "epost") {
       const b: Budsjett = { bytes: 0, antall: 0, start: Date.now(), mer: false };

@@ -51,6 +51,22 @@ def lit(v):
     return "'" + str(v).replace("'", "''") + "'"
 
 
+def hent_drive():
+    """Ferske Drive-dokumenter rett før kjøringer som leser dem (Tor 20.12.2026). Innsamleren slipper bare én runde om
+    gangen, så den kan bli avvist hvis e-postrunden går: da prøver vi én gang til."""
+    for forsok in range(2):
+        start = sql("select now() t")[0]["t"]
+        sql("select innsamling.kjor(array['drive-na'])")
+        for _ in range(12):
+            time.sleep(10)
+            r = sql(f"select count(*) filter (where sist_forsok >= {lit(start)}::timestamptz) ferdige, count(*) alle from innsamling.drive_kontoer")[0]
+            if r["alle"] and r["ferdige"] >= r["alle"]:
+                print("Drive hentet før kjøringen")
+                return
+        print(f"Drive-hentingen kom ikke i gang (forsøk {forsok + 1})")
+    print("::warning::Drive ble ikke hentet på nytt – kjøringen bruker siste henting")
+
+
 ERSTATNINGER = """
 DENNE KJØRINGEN GÅR PÅ API-KREDITTEN (fra 20.12.2026), IKKE I CLAUDE-APPEN. Det betyr:
 - Verktøyene er allerede lastet. ToolSearch finnes ikke – hopp over «last med ToolSearch».
@@ -157,6 +173,8 @@ async def kjor(jobb):
         "DISABLE_AUTOUPDATER": "1",
         "TZ": "Europe/Oslo",
     })
+    if jobb in ("kalender", "brief", "ettermiddag"):
+        hent_drive()
     rad = sql(f"insert into public.kreditt_kjoring (jobb, modell, github_kjoring) values ({lit(jobb)}, {lit(MODELL[jobb])}, "
               f"{lit(os.environ.get('GITHUB_RUN_ID'))}) returning id")[0]["id"]
     opts = ClaudeAgentOptions(
