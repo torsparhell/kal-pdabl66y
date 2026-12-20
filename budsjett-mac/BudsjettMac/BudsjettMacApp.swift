@@ -165,7 +165,10 @@ struct Hovedvindu: View {
             case .konto(let id): MacTransaksjoner(kontoId: id).id(id)
             }
         }
-        .task { await store.last() }
+        .task {
+            await store.last()
+            await PlanlagteLager.shared.kjorForfalte(store)   // forslag 20.12.2026
+        }
         .sheet(isPresented: $nyTransaksjon) {
             MacTransaksjonEditor(eksisterende: nil, kontoId: valgtKonto)
         }

@@ -693,6 +693,41 @@ async function handling(navn: string, b: any, req: Request) {
       return { ok: true, id: n.id };
     }
     case "langtidsmal_slett": { await sql`delete from budsjett.langtidsmal where id = ${b.id}`; return { ok: true }; }
+    // FORSLAG 20.12.2026 (gren forslag/budsjett-planlagte): planlagte og gjentakende transaksjoner.
+    // Tabellen lages av budsjett-ios/supabase/2026-12-20-planlagte.sql (kjøres når grenen slås sammen).
+    case "planlagte": return { planlagte: await sql`select id, konto_id, belop::float8 belop, motpart, kategori_id, notat, neste::text neste, gjentakelse from budsjett.planlagte order by neste` };
+    case "planlagt_lagre": {
+      const f = { konto_id: b.konto_id, belop: b.belop, motpart: b.motpart ?? null, kategori_id: b.kategori_id ?? null, notat: b.notat ?? null, neste: b.neste, gjentakelse: b.gjentakelse ?? "manedlig" };
+      if (b.id) {
+        const [n] = await sql`insert into budsjett.planlagte ${sql({ id: b.id, ...f })} on conflict (id) do update set ${sql(f)} returning id`;
+        return { ok: true, id: n.id };
+      }
+      const [n] = await sql`insert into budsjett.planlagte ${sql(f)} returning id`;
+      return { ok: true, id: n.id };
+    }
+    case "planlagt_slett": { await sql`delete from budsjett.planlagte where id = ${b.id}`; return { ok: true }; }
+    case "planlagte_kjor": {
+      // Fører alt som har forfalt (også flere ganger etter en lang pause, høyst 24 per rad) og flytter datoen frem.
+      // Låsen (for update) gjør at iPhone og Mac som kjører samtidig ikke fører det samme to ganger.
+      return await sql.begin(async (tx) => {
+        const rader = await tx`select * from budsjett.planlagte where neste <= current_date for update`;
+        let fort = 0;
+        for (const p of rader) {
+          let neste: string | null = p.neste instanceof Date ? p.neste.toISOString().slice(0, 10) : String(p.neste);
+          for (let i = 0; neste && neste <= new Date().toISOString().slice(0, 10) && i < 24; i++) {
+            await tx`insert into budsjett.transaksjoner ${tx({ konto_id: p.konto_id, dato: neste, belop: p.belop, motpart: p.motpart, notat: p.notat, kategori_id: p.kategori_id, godkjent: true, kilde: "manuell" })}`;
+            fort++;
+            const steg: Record<string, string> = { ukentlig: "7 days", annenhver: "14 days", manedlig: "1 month", kvartal: "3 months", arlig: "1 year" };
+            if (!steg[p.gjentakelse]) { neste = null; break; }
+            const [r] = await tx`select (${neste}::date + ${steg[p.gjentakelse]}::interval)::date::text d`;
+            neste = r.d;
+          }
+          if (neste) await tx`update budsjett.planlagte set neste = ${neste} where id = ${p.id}`;
+          else await tx`delete from budsjett.planlagte where id = ${p.id}`;
+        }
+        return { ok: true, fort };
+      });
+    }
     default: throw new Feil(`Ukjent handling: ${navn}`, 404);
   }
 }
