@@ -145,6 +145,7 @@ struct SalgView: View {
                 }
             }
             .navigationTitle("Salg")
+            .toolbar { InnstillingerKnapp() }   // forslag 20.12.2026: tannhjul på alle fanene
             .navigationDestination(for: Kunde.self) { KundeView(kunde: $0) }
             .navigationDestination(for: Faktura.self) { FakturaSide(f: $0) }
             .navigationDestination(for: Utestaende.self) { FakturaOppfolgingView(u: $0) }

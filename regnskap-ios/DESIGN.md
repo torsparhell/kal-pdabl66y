@@ -135,3 +135,9 @@ Tor om «Noe gikk galt – Det tok for lang tid å få svar»: «helt dust … s
 
 ## Superføring-økt på Mac (17.12.2026, Tor valgte skisse A)
 Tor: «fire vertikale menyer og alt for dårlig plass». Sidemenyen skjules mens en økt er åpen (`MacOkt` i Okt.swift, `columnVisibility` i MacHoved), lista over linjene er 230 pt bred med én linje per banklinje (dato, navn, beløp), og føringen og bilaget deler resten. iPhone er uendret. Minste vindusbredde er 1140 (rettet fra 1060 20.12.2026: sidemeny 260 + banklinjer 260 + føring og bilag 610 + skillelinjer), så sidemenyen aldri klemmes og kuttes.
+
+## FORSLAG: Innstillinger bak tannhjul (grenen forslag/regnskap-tannhjul, 20.12.2026 – ikke vedtatt)
+Kode uten skisse etter Tors ønske 20.12.2026; Tor velger om det slås sammen.
+- Tannhjul (gearshape) øverst i søylen på alle fem fanene, også på Mac. Samme side fra alle: «Innstillinger».
+- Siden: «Hent fra Fiken nå»; «Fiken på nett» (Innlogget + «Logg ut av Fiken», eller «Logg inn i Fiken») og «Aritma-innlogging  Lagret/Ikke lagret»; nederst «Logg ut». Trykk på Logg ut viser valget i lista («Logg ut av Regnskap og slett det som er lagret på enheten» / «Bli innlogget») i stedet for popup.
+- ⋯-menyen på Oppfølging (Hent fra Fiken nå, Logg ut) er borte. «Logg ut av Fiken» i Bankkonto-menyen og Aritma-nøkkelen på Fiken-siden står fortsatt der de var.
