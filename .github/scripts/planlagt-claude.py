@@ -63,7 +63,9 @@ DENNE KJØRINGEN GÅR PÅ API-KREDITTEN (fra 20.12.2026), IKKE I CLAUDE-APPEN. D
 - Chrome, IMAP-søk på MacBooken, Beeper-, Gmail-, Google Kalender-, Drive- og Docs-koblingene finnes ikke her.
   Bruk det som ligger i databasen: innsamling.epost/vedlegg (e-post, også sendt), innsamling.kalender/hendelser,
   innsamling.beeper (meldinger; fra_meg = true er det Tor selv har sendt), innsamling.drive (Drive-dokumenter med tekst og
-  kommentarer). Outlook (jobb-e-post) sjekkes ikke lenger (Tor 20.12.2026). Kalender-endringer via koblingen hopper du over. Skriv kort i ikke_sjekket hva som ikke ble sjekket,
+  kommentarer). Outlook (jobb-e-post) sjekkes ikke lenger (Tor 20.12.2026). Kalender-endringer via koblingen hopper du over.
+  Søk (f.eks. etter bilag som mangler) gjør du med SQL i de samme tabellene: innsamling.epost (emne/tekst ilike, alle kontoene,
+  180 dager), innsamling.vedlegg (filnavn/tekst) og innsamling.beeper (tekst) – det er ikke «verktøy finnes ikke». Skriv kort i ikke_sjekket hva som ikke ble sjekket,
   men sett IKKE status 'delvis' bare av den grunnen.
 - Du har ikke Bash eller filer. Klokka: select to_char(now() at time zone 'Europe/Oslo', 'DD.MM.YYYY HH24:MI');
 Disse reglene gjelder alltid: skriv eller send aldri e-post eller meldinger, book aldri, betal aldri, logg aldri inn,
