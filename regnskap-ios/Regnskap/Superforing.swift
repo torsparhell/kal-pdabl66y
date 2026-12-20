@@ -731,6 +731,7 @@ struct SuperforingView: View {
     private var bodyDel1Lag1: some View {
         bodyDel1Kjerne
         .navigationTitle("Superføring")
+        .toolbar { InnstillingerKnapp() }   // forslag 20.12.2026: tannhjul på alle fanene
         .navigationSubtitle(m.laster ? "Henter fra Fiken …" : undertittel)
         .navigationDestination(for: Banklinje.self) { BanklinjeView(linje: $0) }
         .navigationDestination(for: Soknad.self) { SoknadView(soknad: $0) }

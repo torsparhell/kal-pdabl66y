@@ -1018,3 +1018,6 @@ Planlagte.swift og rad i Innstillinger.
 
 ## 20.12.2026 – Budsjett: rapporter (Tor sa ja, flettet inn fra forslag/budsjett-rapporter). Angre: revert flettingen.
 Inntekt mot utgift og Alder på pengene i Plan (iPhone) og verktøylinja i Plan (Mac).
+
+## 20.12.2026 – Regnskap: Innstillinger bak tannhjul (Tor sa ja, flettet inn fra forslag/regnskap-tannhjul). Angre: revert flettingen.
+Innstillinger.swift, tannhjul på alle fanene, ⋯-menyen på Oppfølging fjernet.

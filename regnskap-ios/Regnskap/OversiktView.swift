@@ -7,7 +7,6 @@ struct OversiktView: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var web: FikenWeb
     @EnvironmentObject var m: SuperforingModell
-    @State private var loggUt = false
     @State private var paminnelse: Utestaende?
     @StateObject private var utlegg = UtleggModell()
 
@@ -101,18 +100,8 @@ struct OversiktView: View {
             .navigationDestination(for: Banklinje.self) { BanklinjeView(linje: $0) }
             .oppdaterbar { await store.oppdaterNa() }
             .toolbar {
-                ToolbarItem(placement: .soyleTopp) {
-                    Menu {
-                        Button("Hent fra Fiken nå", systemImage: "arrow.clockwise") { Task { await store.oppdaterNa() } }
-                        Divider()
-                        Button("Logg ut", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { loggUt = true }
-                    } label: {
-                        Label("Mer", systemImage: "ellipsis")
-                    }
-                }
-            }
-            .confirmationDialog("Logge ut av Regnskap?", isPresented: $loggUt, titleVisibility: .visible) {
-                Button("Logg ut", role: .destructive) { store.loggUt() }
+                // Forslag 20.12.2026: «Hent fra Fiken nå» og «Logg ut» er flyttet til Innstillinger bak tannhjulet
+                InnstillingerKnapp()
             }
             .sheet(item: $paminnelse) { PaminnelseView(u: $0).arkStorrelse() }
             .task {
