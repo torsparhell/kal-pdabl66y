@@ -693,6 +693,37 @@ async function handling(navn: string, b: any, req: Request) {
       return { ok: true, id: n.id };
     }
     case "langtidsmal_slett": { await sql`delete from budsjett.langtidsmal where id = ${b.id}`; return { ok: true }; }
+    // FORSLAG 20.12.2026 (gren forslag/budsjett-rapporter): alder på pengene måned for måned, samme metode som
+    // budsjett.pengealder() (eldste kroner brukes først), men snittet for utgiftene i hver måned.
+    case "pengealder_historikk": {
+      const rader = await sql`
+        select p.dato::text dato, p.belop::float8 belop, (k.spesial = 'inntekt') er_inntekt
+        from budsjett.budsjettposteringer p left join budsjett.kategorier k on k.id = p.kategori_id
+        where not p.intern_overforing and p.kategori_id is not null
+        order by p.dato, p.belop desc`;
+      const ko: { d: number; b: number }[] = [];
+      let i = 0;
+      const perMnd = new Map<string, { sum: number; vekt: number }>();
+      const dag = (s: string) => Date.parse(s + "T00:00:00Z") / 86400000;
+      for (const r of rader) {
+        if (r.er_inntekt && r.belop > 0) { ko.push({ d: dag(r.dato), b: r.belop }); continue; }
+        if (r.belop >= 0) continue;
+        let rest = -r.belop, alder = 0, tatt = 0;
+        while (rest > 0 && i < ko.length) {
+          const t = Math.min(rest, ko[i].b);
+          alder += t * (dag(r.dato) - ko[i].d); tatt += t;
+          ko[i].b -= t; rest -= t;
+          if (ko[i].b <= 0) i++;
+        }
+        if (tatt > 0) {
+          const m = r.dato.slice(0, 7) + "-01";
+          const x = perMnd.get(m) ?? { sum: 0, vekt: 0 };
+          x.sum += alder; x.vekt += tatt; perMnd.set(m, x);
+        }
+      }
+      const maneder = [...perMnd.keys()].sort().slice(-Number(b.maneder ?? 18));
+      return { alder: maneder.map((m) => ({ maned: m, dager: Math.round(perMnd.get(m)!.sum / perMnd.get(m)!.vekt) })) };
+    }
     default: throw new Feil(`Ukjent handling: ${navn}`, 404);
   }
 }

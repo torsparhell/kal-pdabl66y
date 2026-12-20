@@ -22,3 +22,12 @@
 - Seksjons-footer under raden «Nettoformue» i Kontoer: grå tekst «Uten 1 skjult konto» / «Uten N skjulte kontoer». Vises bare når det finnes skjulte (lukkede) kontoer.
 - Trykk åpner den eksisterende `SkjulteKontoerView` (samme side som Innstillinger → Skjulte kontoer), ikke en ny side.
 - Mac viser ingen nettoformue-sum (bare grafen i Plan), så der er det ingen linje å sette fotnoten under; knappen «Skjulte kontoer  N» i Kontoer-fanen finnes fra før.
+
+## FORSLAG: Rapporter (grenen forslag/budsjett-rapporter, 20.12.2026 – ikke vedtatt)
+Kode uten skisse etter Tors ønske 20.12.2026; Tor velger om det slås sammen.
+- Plan: ny seksjon «Rapporter» rett under grafen «Over tid», med to rader: «Inntekt mot utgift» og «Alder på pengene  N dager».
+- Inntekt mot utgift: grønne (inntekt) og blå (utgift) søyler side om side per måned i 18 måneder, «Til overs i snitt per måned», og lista «Måned for måned» med det som ble til overs (oransje når minus, aldri rødt).
+- Alder på pengene: stort tall «N dager nå», linjegraf per måned og en stiplet linje ved 30 dager.
+- Mac: knappene «Inntekt mot utgift» og «Alder på pengene» i verktøylinja i Plan åpner de samme sidene som ark. Samme fil (Rapporter.swift) på begge.
+- Forbruk per kategori over tid fantes fra før («Over tid» → Utgifter) og er ikke endret.
+- Ved sammenslåing: legg ut budsjett-funksjonen på nytt (ny handling pengealder_historikk). Ingen databaseendring.
