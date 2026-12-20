@@ -16,6 +16,8 @@ public class ForhandsvisningTests
     [InlineData("Se https://eksempel.no/x?y=1&z=2 for mer", "Se for mer")]
     [InlineData("Besøk www.eksempel.no i dag", "Besøk i dag")]
     [InlineData("[image: Logo] Hei", "Hei")]
+    // href-rester fra Make (15.12.2026)
+    [InlineData("Make ( href=\"https://www.make.com/x\" ) Webversjon ( href=\" )", "Make Webversjon")]
     // HTML-tegn og usynlige fylltegn (Booking.com)
     [InlineData("&zwnj; &zwnj; &nbsp; Bestillingen din", "Bestillingen din")]
     [InlineData("Bl&aring;b&aelig;r &amp; s&oslash;tt", "Blåbær & søtt")]

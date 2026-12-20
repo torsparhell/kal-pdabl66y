@@ -47,6 +47,8 @@ public static class Forhandsvisning
 
     private static readonly Regex[] Bort =
     {
+        // HTML-attributter i tekstdelen (som MailStore.renForhandsvisning på iPhone, 15.12.2026: Make viste «( href=" )»)
+        R(@"\b(href|src)\s*=\s*(""[^""\s]{0,600}""|'[^'\s]{0,600}'|[^\s)>]+)?", RegexOptions.IgnoreCase),
         R(@"\|"),                                              // tabellstreker
         R(@"(^|\s)[-=_*~]{3,}(?=\s|$)"),                      // --- skillelinjer
         R(@"(^|\s)#{1,6}(?=\s|$)"),                           // # overskrifter
