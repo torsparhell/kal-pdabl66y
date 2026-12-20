@@ -72,3 +72,9 @@ revoke all on public.kjoring_nektet from kjoring;
 
 -- 7. Bryter: 'kjoring' (vanlig) eller 'admin' (gammel måte, bare hvis noe viktig stopper): update kreditt_oppsett set db_bruker = 'admin';
 alter table public.kreditt_oppsett add column if not exists db_bruker text not null default 'kjoring' check (db_bruker in ('kjoring', 'admin'));
+
+-- 8. Funksjoner: mange er låst til service_role (gjennomgangen 12.12.2026). Rollen får kjøre dem som verken leser vault,
+--    kaller nettet eller kjører dynamisk SQL, og som ikke hører til Home Assistant, Elisabeths apper, push eller Brev-lytteren –
+--    pluss de fire instruksene bruker (regnskap_ki_konto_kjor, mote_send, fiken.les, innsamling.kjor).
+--    Kjørt som migrasjonen kjoring_rolle_3_funksjoner. Nye funksjoner kjøringene trenger: grant execute on function ... to kjoring;
+--    (det som blir nektet, står i public.kjoring_nektet).
