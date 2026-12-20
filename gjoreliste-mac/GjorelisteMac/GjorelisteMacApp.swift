@@ -176,6 +176,9 @@ final class VarselKnapper: NSObject, UNUserNotificationCenterDelegate {
     /// Venter til endringen er lagt i køen og forsøkt sendt før svaret går tilbake, som på iPhone (feiljakt 2026-12-12-gk-gjore-12).
     @MainActor static func utfor(id: String, handling: String) async {
         let store = Store.shared
+        // Startet av varselet mens appen var lukket: lista er ikke lastet ennå. Vent på den, ellers forsvinner
+        // «Gjort» og «Ikke nå» (feiljakt 20.12.2026).
+        if !store.tasks.contains(where: { $0.id == id }), store.loggedIn { await store.load() }
         guard let t = store.tasks.first(where: { $0.id == id }) else { return }
         switch handling {
         case "gjort": await store.complete(t)

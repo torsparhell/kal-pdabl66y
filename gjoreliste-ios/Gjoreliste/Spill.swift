@@ -726,8 +726,9 @@ extension Store {
     /// Flere kort (Tor 18.12.2026: «ikke bare vis 1»): aktive steg først, så de eldste som er klare. Høyst fire.
     func klarOppgaver(_ list: [TaskRow], maks: Int = 4) -> [TaskRow] {
         let steg = list.filter { $0.kjede_id != nil && !isChore($0) }
-        // Et kort med åpen «Claude foreslår» står til Ferdig, selv om et valg endret oppgaven (Tor 19.12.2026)
-        let gamle = list.filter { $0.kjede_id == nil && (kanKlar($0) || siHold.contains($0.id)) }.sorted { liggeDager($0) > liggeDager($1) }
+        // Et kort med åpen «Claude foreslår» står til Ferdig, selv om et valg endret oppgaven (Tor 19.12.2026).
+        // Bare de som var kort da valget ble tatt – en vanlig rad skal ikke hoppe opp til kortplass (feiljakt 20.12.2026)
+        let gamle = list.filter { $0.kjede_id == nil && (kanKlar($0) || siHoldKort.contains($0.id)) }.sorted { liggeDager($0) > liggeDager($1) }
         return Array((steg + gamle).prefix(maks))
     }
     /// Klar til å trykke: steg i en kjede, eller ligget 14+ dager med ferdige handlinger eller en oppdeling.
@@ -1027,9 +1028,11 @@ extension Store {
     func lastSi() async {
         let fra = Day.add(today, -7)
         Task { await lastHendelser() }
-        guard let rader: [SiRad] = try? await API.shared.select("gjoreliste_si", [
+        // Én rad om gangen: ett valg med feil form skal ikke gjøre alle rundene usynlige (feiljakt 20.12.2026)
+        guard let lest: [TaalRad<SiRad>] = try? await API.shared.select("gjoreliste_si", [
             URLQueryItem(name: "lukket", value: "eq.false"), URLQueryItem(name: "laget", value: "gte.\(fra)"),
             URLQueryItem(name: "order", value: "laget.asc")]) else { return }
+        let rader = lest.compactMap(\.verdi)
         // Runder som er lukket på en annen enhet, skal bort her også (feiljakt 20.12.2026)
         siRader.removeAll { r in !r.id.hasPrefix("lokal-") && r.status != "jobber" && !rader.contains { $0.id == r.id } }
         oppdaterSi(rader)
@@ -1038,9 +1041,10 @@ extension Store {
     /// Historikken for valgene i «Claude foreslår» (siste 30 dager).
     func lastHendelser() async {
         let fra = Day.add(today, -30)
-        if let h: [Hendelse] = try? await API.shared.select("gjoreliste_hendelser", [
+        if let lest: [TaalRad<Hendelse>] = try? await API.shared.select("gjoreliste_hendelser", [
             URLQueryItem(name: "tid", value: "gte.\(fra)"), URLQueryItem(name: "order", value: "tid.desc"),
             URLQueryItem(name: "limit", value: "300")]) {
+            let h = lest.compactMap(\.verdi)
             if h != hendelser { hendelser = h }
         }
     }
@@ -1064,6 +1068,17 @@ extension Store {
             var n = cur
             n.t = p.t; n.w = p.w; n.snooze = p.snooze; n.snooze_grunn = p.snooze_grunn
             n.done = p.done; n.done_at = p.done_at; n.dropped = p.dropped; n.lang_bort = p.lang_bort; n.lang_til = p.lang_til
+            // «Delt opp»: stegene som ikke er gjort, tas bort igjen, og oppgaven er ikke lenger strøket som delt opp.
+            // «Nye forslag»: forslagene settes tilbake slik de var (feiljakt 20.12.2026: Angre lot stegene ligge).
+            let delt = h.symbol == "square.split.2x1" && cur.stryk_grunn == "delt_opp"
+            if delt {
+                for s in tasks.filter({ $0.kjede_id == p.id && $0.done != true }) { await removeTask(s.id) }
+                n.stryk_grunn = p.stryk_grunn
+            }
+            if delt || h.symbol == "sparkles" {
+                n.forslag = p.forslag
+                await iKo(.oppdater("tasks", p.id, ["forslag": (p.forslag ?? []).map(\.json)]))
+            }
             await apply(n, undoText: nil, prev: cur)
             // Poengene for å legge den bort samme dag tas bort igjen
             let w = "utsatt-\(p.id)-\(lokalDag(h.tid) ?? String(h.tid.prefix(10)))"
@@ -1100,8 +1115,8 @@ extension Store {
                     if self.siRader.contains(where: { $0.id.hasPrefix("lokal-") }) { continue }
                     break
                 }
-                if let rader: [SiRad] = try? await API.shared.select("gjoreliste_si", [URLQueryItem(name: "id", value: "in.(\(ider.joined(separator: ",")))")]) {
-                    self.oppdaterSi(rader)
+                if let lest: [TaalRad<SiRad>] = try? await API.shared.select("gjoreliste_si", [URLQueryItem(name: "id", value: "in.(\(ider.joined(separator: ",")))")]) {
+                    self.oppdaterSi(lest.compactMap(\.verdi))
                 }
             }
             self?.siPoll = nil
@@ -1133,7 +1148,7 @@ extension Store {
     func siLukk(_ r: SiRad, stille: Bool = false) async {
         if let i = siRader.firstIndex(where: { $0.id == r.id }) { siRader[i].lukket = true }
         // «Fortell mer» lukker den gamle runden stille: da står oppgaven fortsatt til Ferdig i den nye
-        if !stille { siApen.remove(r.task_id); siHold.remove(r.task_id) }
+        if !stille { siApen.remove(r.task_id); siHold.remove(r.task_id); siHoldKort.remove(r.task_id) }
         await iKo(.oppdater("gjoreliste_si", r.id, ["lukket": true]))
     }
 
@@ -1154,6 +1169,7 @@ extension Store {
         guard let cur = tasks.first(where: { $0.id == t.id }) else { return }
         // Oppgaven og kortet står til Tor trykker Ferdig, også når valget la den bort, strøk den eller endret den,
         // så han kan ta flere valg (Tor 19.12.2026)
+        if kanKlar(cur) { siHoldKort.insert(t.id) }
         siHold.insert(t.id)
         var nyId: String?
         switch v.type {

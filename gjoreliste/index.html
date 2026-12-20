@@ -1275,7 +1275,7 @@ function card(t,lead,opt){
     a.insertAdjacentHTML("beforeend",'<span class="lbl">Legg bort til en dato</span>');
     const di=document.createElement("input");di.type="date";di.className="btn";di.min=add(TODAY,1);di.value=add(TODAY,1);di.setAttribute("aria-label","Velg dato");
     di.onclick=e=>e.stopPropagation();a.appendChild(di);
-    B("Legg bort til valgt dag",()=>{const to=di.value;if(!to||to<=TODAY){di.focus();return}const p=t.purrDeleg?put(t.id,{delegPurr:to},true):put(t.id,{snooze:to},true);openId=null;render();toast("Lagt bort til "+fmt(to)+".",()=>restore(t.id,p))});
+    B("Legg bort til valgt dag",()=>{const to=di.value;if(!to||to<=TODAY){di.focus();return}const p=t.purrDeleg?put(t.id,{delegPurr:to},true):put(t.id,{snooze:to},true);const w=t.purrDeleg?null:utsattPoeng(t,to);openId=null;render();toast("Lagt bort til "+fmt(to)+".",()=>{angreUtsatt(w);restore(t.id,p)})});
     if(!t.purr&&!t.purrDeleg){
       const folk=PEOPLE();if(folk.length)a.insertAdjacentHTML("beforeend",'<span class="lbl">Gi til</span>');
       folk.forEach(p=>B(p,()=>{const pv=put(t.id,{deleg:p,delegAt:TODAY,delegPurr:add(TODAY,3)});openId=null;render();toast("Gitt til "+p+". Ligger under Venter, og jeg minner deg på "+fmt(add(TODAY,3))+".",()=>restore(t.id,pv))}));
@@ -1673,8 +1673,12 @@ function loggHendelse(tekst,symbol,taskId,angre){const id=(crypto.randomUUID?cry
 function angreHendelse(h){const a=h.angre;if(!a||h.angret)return;
   if(a.ny_id&&ROWS.tasks[a.ny_id]&&!st(a.ny_id).drop&&!st(a.ny_id).done){const t=allTasks().find(x=>x.id===a.ny_id);if(t)stryk(t)}
   const f=a.forrige;if(f&&ROWS.tasks[f.id]){const r=ROWS.tasks[f.id],nu=new Date().toISOString();
+    /* «Delt opp»: stegene som ikke er gjort tas bort igjen; «nye forslag»: forslagene tilbake slik de var (feiljakt 20.12.2026) */
+    const delt=h.symbol==="square.split.2x1"&&r.stryk_grunn==="delt_opp",ekstra={};
+    if(delt){Object.values(ROWS.tasks).filter(x=>x.kjede_id===f.id&&!x.done).forEach(x=>{delete ROWS.tasks[x.id];koLegg({op:"delete",table:"tasks",id:x.id})});r.stryk_grunn=ekstra.stryk_grunn=f.stryk_grunn??null}
+    if(delt||h.symbol==="sparkles"){r.forslag=ekstra.forslag=f.forslag||[]}
     ["t","w","snooze","snooze_grunn","done","done_at","dropped","lang_bort","lang_til"].forEach(k=>{r[k]=f[k]??null});
-    koLegg({op:"update",table:"tasks",id:f.id,row:{t:f.t,w:f.w??null,snooze:f.snooze??null,snooze_grunn:f.snooze_grunn??null,done:f.done??false,done_at:f.done_at??null,dropped:f.dropped??false,lang_bort:f.lang_bort??null,lang_til:f.lang_til??null,updated_at:nu}});
+    koLegg({op:"update",table:"tasks",id:f.id,row:Object.assign({t:f.t,w:f.w??null,snooze:f.snooze??null,snooze_grunn:f.snooze_grunn??null,done:f.done??false,done_at:f.done_at??null,dropped:f.dropped??false,lang_bort:f.lang_bort??null,lang_til:f.lang_til??null,updated_at:nu},ekstra)});
     angreUtsatt("utsatt-"+f.id+"-"+(lokalDag(h.tid)||String(h.tid).slice(0,10)));rebuild()}
   h.angret=true;koLegg({op:"update",table:"gjoreliste_hendelser",id:h.id,row:{angret:true}});render()}
 const MND_LANG=["januar","februar","mars","april","mai","juni","juli","august","september","oktober","november","desember"];
@@ -1698,13 +1702,15 @@ function startSiPoll(){if(SIPOLL)return;SIPOLL=setInterval(async()=>{const ider=
   if(!ider.length){clearInterval(SIPOLL);SIPOLL=null;return}
   try{const {data}=await sb.from("gjoreliste_si").select("*").in("id",ider);(data||[]).forEach(n=>{const i=SIRADER.findIndex(r=>r.id===n.id);if(i<0)return;
     if(SIRADER[i].status==="jobber"&&n.status==="klar"){SIPULS.add(n.task_id);setTimeout(()=>SIPULS.delete(n.task_id),1500)}SIRADER[i]=n});render()}catch(e){}},3000)}
-async function siSend(t,tekst,forrige){tekst=String(tekst||"").trim();if(!tekst)return;SITEKST[t.id]="";
+const SISENDER=new Set(); /* sperre mot dobbeltsending mens kallet pågår (feiljakt 20.12.2026) */
+async function siSend(t,tekst,forrige){tekst=String(tekst||"").trim();if(!tekst)return;if(SISENDER.has(t.id))return;SISENDER.add(t.id);SITEKST[t.id]="";
   try{const {data:{session}}=await sb.auth.getSession();
     const r=await fetch(SB_URL+"/functions/v1/gjoreliste-si",{method:"POST",headers:{apikey:SB_KEY,Authorization:"Bearer "+(session?session.access_token:""),"Content-Type":"application/json"},body:JSON.stringify(Object.assign({task_id:t.id,tekst},forrige?{forrige:forrige.id}:{}))});
     const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error("HTTP "+r.status+(j.feil?": "+j.feil:""));
     if(forrige)siLukk(forrige,true);
     SIRADER.push({id:j.id,task_id:t.id,tekst,status:"jobber",valgte:[],bortsveipet:[],lukket:false,laget:new Date().toISOString()});SIFORTELL.delete(t.id);startSiPoll();render()}
-  catch(e){SITEKST[t.id]=tekst;SIRADER.push({id:"lokal"+Date.now(),task_id:t.id,tekst,status:"feil",feil:"Claude (gjoreliste-si): "+e.message,lokal:true,laget:new Date().toISOString()});render()}}
+  catch(e){SITEKST[t.id]=tekst;SIRADER.push({id:"lokal"+Date.now(),task_id:t.id,tekst,status:"feil",feil:"Claude (gjoreliste-si): "+e.message,lokal:true,laget:new Date().toISOString()});render()}
+  finally{SISENDER.delete(t.id)}}
 function siLukk(r,stille){r.lukket=true;SIAPEN.delete(r.task_id);SIHOLD.delete(r.task_id);if(!r.lokal)koLegg({op:"update",table:"gjoreliste_si",id:r.id,row:{lukket:true}});if(!stille)render()}
 function siSveip(r,nr){r.bortsveipet=(r.bortsveipet||[]).concat([nr]);koLegg({op:"update",table:"gjoreliste_si",id:r.id,row:{bortsveipet:r.bortsveipet}});
   if(siSynlige(r).every(e=>(r.valgte||[]).includes(e.nr)))siLukk(r);else render()}
@@ -1719,8 +1725,8 @@ function siVelg(t,r,nr){const v=(r.valg||[])[nr],row=ROWS.tasks[t.id];if(!v||!ro
   else if(v.type==="forslag"&&(v.forslag||[]).length){const prev=row.forslag||[],st0=Date.now();
     const L=prev.map(f=>(f.status||"ny")==="ny"&&f.type!=="del_opp"?Object.assign({},f,{status:"avvist",svar_at:nu()}):f).concat(v.forslag.map((f,k)=>Object.assign({},f,{id:"si"+st0+"-"+k,status:"ny"})));
     const sett=x=>{row.forslag=x;koLegg({op:"update",table:"tasks",id:t.id,row:{forslag:x,updated_at:nu()}});render()};sett(L);toast("Nye forslag.",()=>sett(prev))}
-  else if(v.type==="legg_bort"){if(!v.til||v.til<=TODAY){const p=put(t.id,{snooze:ikkeNaaDato()},true);toast("Lagt bort.",()=>restore(t.id,p))}
-    else{const p=put(t.id,{snooze:v.til},true);utsattPoeng(t,v.til);if(v.grunn){row.snooze_grunn=v.grunn;koLegg({op:"update",table:"tasks",id:t.id,row:{snooze_grunn:v.grunn,updated_at:nu()}})}toast("Lagt bort til "+fmt(v.til)+".",()=>restore(t.id,p))}}
+  else if(v.type==="legg_bort"){if(!v.til||v.til<=TODAY){const to=ikkeNaaDato(),p=put(t.id,{snooze:to},true),w=utsattPoeng(t,to);toast("Lagt bort.",()=>{angreUtsatt(w);restore(t.id,p)})}
+    else{const p=put(t.id,{snooze:v.til},true),w=utsattPoeng(t,v.til);if(v.grunn){row.snooze_grunn=v.grunn;koLegg({op:"update",table:"tasks",id:t.id,row:{snooze_grunn:v.grunn,updated_at:nu()}})}toast("Lagt bort til "+fmt(v.til)+".",()=>{angreUtsatt(w);restore(t.id,p)})}}
   else if(v.type==="stryk")stryk(t);
   else if(v.type==="gjort")complete(t);
   else if(v.type==="ny_oppgave"&&v.t){const id="u"+Date.now().toString(36);const nr2={id,t:v.t,w:v.w||null,p:"inn",i:1,m:0,needs_triage:true,origin:"web"};

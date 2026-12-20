@@ -766,15 +766,17 @@ struct HeroView: View {
     private func chips(_ st: (n: Int, p: Int)) -> some View {
         // Én lav linje som alltid får plass – aldri sideveis rulling (Tor 19.12.2026). Er det for trangt, kortes
         // tekstene; ukas beste er tatt ut av raden og vises når du trykker på tallet.
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 6) { chipItems(st, kort: 0) }
-            HStack(spacing: 6) { chipItems(st, kort: 1) }
-            HStack(spacing: 5) { chipItems(st, kort: 2) }
+        // Ajour regnes én gang, ikke én gang per utgave av raden (feiljakt 20.12.2026)
+        let ajour: (tekst: String, trend: Int?)? = store.aktiv(.ajour) ? (store.ajourTekst(), store.ajourTrend()) : nil
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) { chipItems(st, kort: 0, ajour: ajour) }
+            HStack(spacing: 6) { chipItems(st, kort: 1, ajour: ajour) }
+            HStack(spacing: 5) { chipItems(st, kort: 2, ajour: ajour) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    @ViewBuilder private func chipItems(_ st: (n: Int, p: Int), kort: Int) -> some View {
+    @ViewBuilder private func chipItems(_ st: (n: Int, p: Int), kort: Int, ajour: (tekst: String, trend: Int?)?) -> some View {
         // Dager på rad er tatt ut; «andre ting» fra de andre appene står ved siden av gjøremålene (Tor 16.12.2026)
         let andre = store.andreTing(on: store.today)
         // «X gjort» er flyttet opp til linja ved tallet («5 av 23 oppgaver», Tor 19.12.2026)
@@ -786,11 +788,11 @@ struct HeroView: View {
             Chip(symbol: "checkmark.circle.fill", tint: .green, text: kort < 2 ? "+\(andre.antall) andre" : "+\(andre.antall)")
                 .accessibilityLabel("\(andre.antall) andre ting gjort")
         }
-        if store.aktiv(.ajour) {
-            let trend = store.ajourTrend()
-            Chip(symbol: "target", tint: .teal, text: kort < 2 ? store.ajourTekst() : store.ajourTekst().replacingOccurrences(of: "Ajour ", with: ""),
+        if let ajour {
+            let trend = ajour.trend
+            Chip(symbol: "target", tint: .teal, text: kort < 2 ? ajour.tekst : ajour.tekst.replacingOccurrences(of: "Ajour ", with: ""),
                  pil: trend.map { $0 < 0 ? "arrow.down" : ($0 > 0 ? "arrow.up" : "equal") }, pilFarge: (trend ?? 0) < 0 ? accent : .secondary)
-                .accessibilityLabel(store.ajourTekst() + (trend.map { $0 < 0 ? ", du tar innpå" : ($0 > 0 ? ", flytter seg lenger fram" : ", uendret") } ?? ""))
+                .accessibilityLabel(ajour.tekst + (trend.map { $0 < 0 ? ", du tar innpå" : ($0 > 0 ? ", flytter seg lenger fram" : ", uendret") } ?? ""))
         }
         // Er det trangt, forsvinner «Siden sist» heller enn å bli et kryptisk «+80» (Tor 19.12.2026)
         if kort == 0, let s = store.sidenSist, !s.ny, s.dag == store.today, s.pluss > 0 {

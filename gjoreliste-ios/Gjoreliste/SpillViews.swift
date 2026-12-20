@@ -1,7 +1,10 @@
 import SwiftUI
+import Felles
 import UserNotifications
 #if os(iOS)
 import ContactsUI
+#elseif os(macOS)
+import AppKit
 #endif
 
 // MARK: - Skjermene for spill og eksperimenter (delt mellom iPhone og Mac, Tor 3.12.2026)
@@ -339,22 +342,8 @@ struct EksperimentSections: View {
 /// Symbol + tekst i en knapp. Fjerde retting av samme feil (Tor 15.12.2026): med Label og bare minHeight ble
 /// knappene høye sirkler/ovaler uten tekst i lister og ark. Nå: egen Text (ikke Label, som kan vises som bare symbol),
 /// én linje i naturlig bredde, og FAST høyde – knappen kan aldri strekkes på høykant.
-struct KnappEtikett: View {
-    let tekst: String
-    let symbol: String?
-    var hoyde: CGFloat = 36
-    /// Fyll bredden (knappene på oppgavekortet), ellers naturlig bredde
-    var fyll = false
-    var body: some View {
-        HStack(spacing: 6) {
-            if let symbol { Image(systemName: symbol) }
-            Text(tekst)   // én linje i full bredde via fixedSize under – kuttes aldri
-        }
-        .fixedSize()
-        .frame(maxWidth: fyll ? .infinity : nil)
-        .frame(height: hoyde)
-    }
-}
+/// Flyttet til felles/Sources/Felles/KnappEtikett.swift 20.12.2026, så alle appene bruker den samme.
+typealias KnappEtikett = Felles.KnappEtikett
 
 // MARK: - Prioritet: hev eller demp med ett klikk (Tor 3.12.2026, delt mellom iPhone og Mac)
 
@@ -637,11 +626,29 @@ struct KlarKort: View {
 
     private func utfor(_ f: Forslag) { utforForslag(f, task: task, store: store, openURL: openURL) }
 
+    #if os(macOS)
+    /// Lager et kontaktkort (.vcf) med navn og nummer, som nettsiden, og åpner det – Kontakter spør om det skal lagres.
+    private func lagreKontaktMac(navn: String, tlf: String) {
+        let deler = navn.split(separator: " ")
+        let fornavn = deler.first.map(String.init) ?? "", etternavn = deler.dropFirst().joined(separator: " ")
+        let vc = "BEGIN:VCARD\nVERSION:3.0\nN:\(etternavn);\(fornavn);;;\nFN:\(navn)\nTEL;TYPE=CELL:\(tlf)\nEND:VCARD\n"
+        let fil = (navn.isEmpty ? "kontakt" : navn).replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(fil + ".vcf")
+        guard (try? vc.write(to: url, atomically: true, encoding: .utf8)) != nil else { return }
+        NSWorkspace.shared.open(url)
+    }
+    #endif
+
     @ViewBuilder private func meny(_ h: [Forslag]) -> some View {
         // Ikke «Åpne oppgaven» her: trykk på kortet åpner den allerede (Tor 18.12.2026)
         #if os(iOS)
         if h.contains(where: { $0.tlf != nil }) {
             Button { nyKontakt = true } label: { Label("Lagre i Kontakter", systemImage: "person.crop.circle.badge.plus") }
+        }
+        #else
+        // Mac: samme valg som på iPhone og nettsiden – et kontaktkort som åpnes i Kontakter (feiljakt 20.12.2026)
+        if let f = h.first(where: { $0.tlf != nil }), let tlf = f.tlf {
+            Button { lagreKontaktMac(navn: f.navn ?? "", tlf: tlf) } label: { Label("Lagre i Kontakter", systemImage: "person.crop.circle.badge.plus") }
         }
         #endif
         if task.kjede_id == nil {
@@ -789,6 +796,8 @@ struct SiValgBoks: View {
         VStack(alignment: .leading, spacing: 7) {
             // Ingen hjelpetekst om sveip – det er logisk (Tor 18.12.2026)
             Label("Claude foreslår", systemImage: "sparkles").font(.caption.weight(.semibold)).foregroundStyle(accent)
+                // «Fortell mer» som feilet: feltet åpnes igjen med teksten og feilen (feiljakt 20.12.2026)
+                .onAppear { if store.siFeil[task.id] != nil { fortell = true } }
             ForEach(Array(liste.enumerated()), id: \.element.nr) { pos, e in
                 if pos < synlig || reduceMotion || store.siVist.contains(rad.id) { Divider() }
                 // Har boksen alt glidd inn én gang, står valgene der med en gang når raden rulles inn igjen (Tor 19.12.2026)
@@ -808,7 +817,7 @@ struct SiValgBoks: View {
                 }
                 Spacer()
                 Button {
-                    withAnimation(.spring(duration: 0.4)) { store.siApen.remove(task.id); store.siHold.remove(task.id) }
+                    withAnimation(.spring(duration: 0.4)) { store.siApen.remove(task.id); store.siHold.remove(task.id); store.siHoldKort.remove(task.id) }
                     Task { try? await Task.sleep(for: .seconds(0.35)); await store.siLukk(rad) }
                 } label: {
                     Label("Ferdig", systemImage: "checkmark")
@@ -974,7 +983,8 @@ struct SiInput: View {
                     .lineLimit(1...4)
                     .font(.subheadline)
                     .focused($fokus)
-                    .onAppear { if autofokus { fokus = true } }
+                    .onAppear { hentFeil(); if autofokus { fokus = true } }
+                    .onChange(of: store.siFeil[task.id]) { _, _ in hentFeil() }
                     // Enter-tasten heter Send og sender (Tor 19.12.2026). I et felt som brytes linjer, blir Enter
                     // et linjeskift – det fanges og sendes i stedet.
                     .submitLabel(.send)
@@ -1029,11 +1039,21 @@ struct SiInput: View {
             do {
                 try await store.siSend(oppgave, t, forrige: f)
             } catch {
-                tekst = t
-                feil = "Claude (gjoreliste-si): \(norskFeil(error))"
+                // Feltet er som regel ute av skjermen nå («Claude jobber» sto der), så teksten og feilen legges i
+                // Store og hentes når feltet er tilbake. I lista åpnes feltet igjen (feiljakt 20.12.2026).
+                store.siFeil[oppgave.id] = SiUtkast(tekst: t, feil: "Claude (gjoreliste-si): \(norskFeil(error))")
+                if f == nil, autofokus { withAnimation(.snappy) { store.siSkriv = oppgave.id } }
             }
             sender = false
         }
+    }
+
+    /// Henter teksten og feilen etter en sending som feilet (se `Store.siFeil`).
+    private func hentFeil() {
+        guard let u = store.siFeil[task.id] else { return }
+        store.siFeil[task.id] = nil
+        if tekst.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { tekst = u.tekst }
+        feil = u.feil
     }
 }
 

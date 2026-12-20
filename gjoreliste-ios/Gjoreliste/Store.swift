@@ -38,6 +38,12 @@ struct WeekItem: Codable, Hashable { var t: String; var k: String? }
 struct WeekDay: Codable, Hashable { var d: String; var mark: Bool?; var items: [WeekItem]? }
 struct WeekProp: Codable, Hashable { var title: String?; var note: String?; var days: [WeekDay]? }
 
+/// Teksten Tor skrev i «Si noe om denne» da sendingen feilet, og feilmeldingen (Store.siFeil).
+struct SiUtkast: Equatable {
+    var tekst: String
+    var feil: String
+}
+
 /// Leser én rad om gangen: kan ikke raden leses, blir verdien nil i stedet for at hele svaret feiler.
 struct TaalRad<T: Decodable>: Decodable {
     let verdi: T?
@@ -305,6 +311,11 @@ final class Store: ObservableObject {
     var siVist: Set<String> = []
     /// Oppgaven der «Si noe»-feltet er åpent i lista (bare én om gangen). Feltet er skjult ellers (Tor 19.12.2026).
     @Published var siSkriv: String?
+    /// Sendingen som feilet, per oppgave: teksten og feilmeldingen. Feltet er ute av skjermen mens «Claude jobber»
+    /// vises, så feilen må ligge her til feltet er tilbake (feiljakt 20.12.2026: teksten forsvant uten melding).
+    @Published var siFeil: [String: SiUtkast] = [:]
+    /// Oppgaver som var kort i «Klar til å trykke» da Tor tok et valg: bare de står som kort til Ferdig.
+    var siHoldKort: Set<String> = []
     /// Historikk: valgene i «Claude foreslår» (tabellen gjoreliste_hendelser, Tor 19.12.2026).
     @Published var hendelser: [Hendelse] = []
     /// Hvor langt «Vis N andre» har bladd i «Dagens hjemmeting» (nullstilles ikke – lista roterer)

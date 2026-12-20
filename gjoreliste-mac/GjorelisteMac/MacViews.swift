@@ -949,7 +949,7 @@ struct MacDetailView: View {
                 if open {
                     HStack(spacing: 10) {
                         Button { Task { await store.complete(t) } } label: {
-                            Label("Gjort", systemImage: "checkmark.circle.fill").frame(maxWidth: .infinity)
+                            KnappEtikett(tekst: "Gjort", symbol: "checkmark.circle.fill", hoyde: 22, fyll: true)
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(accent)
@@ -958,13 +958,13 @@ struct MacDetailView: View {
                         // «Ikke nå»: appen velger dagen selv. Er oppgaven alt lagt bort, står «Hent tilbake» her (Tor 12.12.2026).
                         if let z = t.snooze, z > store.today {
                             Button { Task { await store.bringBack(t) } } label: {
-                                Label("Hent tilbake", systemImage: "tray.and.arrow.up").frame(maxWidth: .infinity)
+                                KnappEtikett(tekst: "Hent tilbake", symbol: "tray.and.arrow.up", hoyde: 22, fyll: true)
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.large)
                         } else {
                             Button { Task { await store.ikkeNaa(t) } } label: {
-                                Label("Ikke nå", systemImage: "tray.and.arrow.down").frame(maxWidth: .infinity)
+                                KnappEtikett(tekst: "Ikke nå", symbol: "tray.and.arrow.down", hoyde: 22, fyll: true)
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.large)
@@ -986,7 +986,7 @@ struct MacDetailView: View {
                         // «Sett tilbake» (Tor 12.12.2026, skisse 5): åpen igjen, med angre-boblen
                         if t.e == nil {
                             Button { Task { await store.settTilbake(t) } } label: {
-                                Label("Sett tilbake", systemImage: "arrow.uturn.backward")
+                                KnappEtikett(tekst: "Sett tilbake", symbol: "arrow.uturn.backward", hoyde: 16)
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.small)

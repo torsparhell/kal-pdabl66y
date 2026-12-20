@@ -751,7 +751,7 @@ struct GjortRadView: View {
             }
             if rad.angreId != nil {
                 Button { Task { await store.angreGjort(rad) } } label: {
-                    Label("Angre", systemImage: "arrow.uturn.backward")
+                    KnappEtikett(tekst: "Angre", symbol: "arrow.uturn.backward", hoyde: 22)
                 }
                 .buttonStyle(.bordered)
                 .tint(.gray)
@@ -896,7 +896,7 @@ struct LaertSection: View {
                         if let d = l.dato { Text(store.kortDato(d)).font(.caption).foregroundStyle(.secondary) }
                     }
                     Spacer()
-                    Button { Task { await store.glemLaert(l) } } label: { Label("Glem", systemImage: "trash") }
+                    Button { Task { await store.glemLaert(l) } } label: { KnappEtikett(tekst: "Glem", symbol: "trash", hoyde: 22) }
                         .buttonStyle(.bordered).tint(.gray).controlSize(.small)
                 }
             }
@@ -947,6 +947,8 @@ extension HistRad {
     }()
     /// Leser «2026-12-19T09:29:49.123+00:00» og «2026-12-19 09:29:49+00» fra databasen.
     static func les(_ iso: String) -> Date? {
+        // Hurtigbufferen først: Historikk tolket alle radene med regex hver gang skjermen ble tegnet (feiljakt 20.12.2026)
+        if let d = ISO8601DateFormatter.flex(iso) { return d }
         var s = iso.replacingOccurrences(of: #"\.\d+"#, with: "", options: .regularExpression)
         s = s.replacingOccurrences(of: " ", with: "T")
         if s.range(of: #"[+-]\d\d$"#, options: .regularExpression) != nil { s += ":00" }
