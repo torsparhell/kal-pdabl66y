@@ -412,6 +412,7 @@
                             FontSize="18"
                             TextWrapping="Wrap" />
 
+                        <!-- kutt-ok: forhåndsvisning av e-posten, som i Mail -->
                         <TextBlock
                             Grid.Row="2"
                             Text="{x:Bind Forhandsvisning, Mode=OneWay}"
