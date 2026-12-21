@@ -1,6 +1,7 @@
 // Ordet – norsk ordgjetting med fem bokstaver og seks forsøk (Pausespill, Tor 21.12.2026).
 // Dagens ord er likt hele dagen; «Nytt ord» gir et tilfeldig ord etterpå.
 // Grønn = riktig plass, gul = finnes et annet sted, grå = finnes ikke. Ingen rødfarge.
+import Felles
 import Foundation
 import SwiftUI
 
@@ -76,7 +77,7 @@ struct OrdetView: View {
                         Text("Ordet var \(Text(t.ord.uppercased()).bold())").font(.headline)
                     }
                     if t.vunnetPaRad > 1 { Text("\(t.vunnetPaRad) på rad").font(.subheadline).foregroundStyle(.secondary) }
-                    Button { nyttOrd() } label: { Label("Nytt ord", systemImage: "arrow.clockwise") }
+                    Button { nyttOrd() } label: { KnappEtikett(tekst: "Nytt ord", symbol: "arrow.clockwise", hoyde: 22) }
                         .buttonStyle(.borderedProminent)
                 }
             }

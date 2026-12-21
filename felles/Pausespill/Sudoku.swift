@@ -1,5 +1,6 @@
 // Sudoku (Pausespill, Tor 21.12.2026). Lett eller middels. Trykk en rute, så et tall. «Notater» skriver små tall.
 // Tall som kolliderer, markeres oransje (aldri rødt). Brettet lages på enheten og har alltid bare én løsning.
+import Felles
 import Foundation
 import SwiftUI
 
@@ -100,7 +101,7 @@ struct SudokuView: View {
                 .opacity(lager ? 0.3 : 1)
             if t.ferdig {
                 PausespillFeiring(tekst: "Løst på \(tidTekst)")
-                Button { nytt(t.niva) } label: { Label("Nytt brett", systemImage: "arrow.clockwise") }
+                Button { nytt(t.niva) } label: { KnappEtikett(tekst: "Nytt brett", symbol: "arrow.clockwise", hoyde: 22) }
                     .buttonStyle(.borderedProminent)
             } else {
                 tallknapper
@@ -225,11 +226,11 @@ struct SudokuView: View {
             }
             HStack(spacing: 10) {
                 Button { notatModus.toggle() } label: {
-                    Label("Notater", systemImage: notatModus ? "pencil.circle.fill" : "pencil.circle")
+                    KnappEtikett(tekst: "Notater", symbol: notatModus ? "pencil.circle.fill" : "pencil.circle", hoyde: 22)
                 }
                 .buttonStyle(.bordered)
                 .tint(notatModus ? farge : .gray)
-                Button { sett(0) } label: { Label("Visk ut", systemImage: "eraser") }
+                Button { sett(0) } label: { KnappEtikett(tekst: "Visk ut", symbol: "eraser", hoyde: 22) }
                     .buttonStyle(.bordered).tint(.gray)
             }
         }

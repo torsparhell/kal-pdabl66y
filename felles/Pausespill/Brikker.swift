@@ -1,5 +1,6 @@
 // Bokstavbrikker (Pausespill, Tor 21.12.2026): sju brikker med norske bokstavverdier. Lag ord, få poeng, ti runder.
 // Bruker alle sju brikkene i ett ord: +50. Ordlista ligger på enheten (Ordlister.ordbok).
+import Felles
 import Foundation
 import SwiftUI
 
@@ -99,17 +100,17 @@ struct BrikkeView: View {
             if t.ferdig {
                 PausespillFeiring(tekst: t.poeng >= t.beste && t.poeng > 0 ? "Ny rekord: \(t.poeng) poeng" : "\(t.poeng) poeng")
                 Button { withAnimation { t = BrikkeRegler.nytt(beste: max(t.beste, t.poeng)); siste = nil } } label: {
-                    Label("Nytt spill", systemImage: "arrow.clockwise")
+                    KnappEtikett(tekst: "Nytt spill", symbol: "arrow.clockwise", hoyde: 22)
                 }
                 .buttonStyle(.borderedProminent)
             } else {
                 HStack(spacing: 10) {
-                    Button { legg() } label: { Label("Legg ordet", systemImage: "checkmark") }
+                    Button { legg() } label: { KnappEtikett(tekst: "Legg ordet", symbol: "checkmark", hoyde: 22) }
                         .buttonStyle(.borderedProminent)
                         .disabled(t.ord.count < 2)
-                    Button { stokk() } label: { Label("Stokk", systemImage: "shuffle") }
+                    Button { stokk() } label: { KnappEtikett(tekst: "Stokk", symbol: "shuffle", hoyde: 22) }
                         .buttonStyle(.bordered).tint(.gray)
-                    Button { bytt() } label: { Label("Bytt alle", systemImage: "arrow.triangle.2.circlepath") }
+                    Button { bytt() } label: { KnappEtikett(tekst: "Bytt alle", symbol: "arrow.triangle.2.circlepath", hoyde: 22) }
                         .buttonStyle(.bordered).tint(.gray)
                         .help("Nye sju brikker – koster en runde")
                 }

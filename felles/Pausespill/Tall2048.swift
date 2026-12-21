@@ -1,5 +1,6 @@
 // 2048 (Pausespill, Tor 21.12.2026): sveip (eller piltastene på Mac) og slå sammen like tall.
 // Rolige, grønne fargetoner som blir mørkere jo høyere tallet er. Angre ett trekk med knappen.
+import Felles
 import Foundation
 import SwiftUI
 
@@ -100,11 +101,11 @@ struct TallSpillView: View {
                 boks("Poeng", t.poeng)
                 boks("Beste", t.beste)
                 Spacer()
-                Button { angre() } label: { Label("Angre", systemImage: "arrow.uturn.backward") }
+                Button { angre() } label: { KnappEtikett(tekst: "Angre", symbol: "arrow.uturn.backward", hoyde: 22) }
                     .buttonStyle(.bordered).tint(.gray)
                     .disabled(t.forrige == nil)
                 Button { withAnimation(.spring(duration: 0.3)) { t = TallRegler.nytt(beste: t.beste) } } label: {
-                    Label("Nytt", systemImage: "arrow.clockwise")
+                    KnappEtikett(tekst: "Nytt", symbol: "arrow.clockwise", hoyde: 22)
                 }
                 .buttonStyle(.bordered).tint(.gray)
             }

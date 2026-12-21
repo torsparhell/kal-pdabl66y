@@ -1,5 +1,6 @@
 // Minesveiper (Pausespill, Tor 21.12.2026): 9 × 9 ruter og 10 miner. Første trykk er alltid trygt.
 // «Flagg»-knappen er synlig (ikke bare langt trykk / høyreklikk). Minene vises i grått og oransje – aldri rødt.
+import Felles
 import Foundation
 import SwiftUI
 
@@ -71,10 +72,10 @@ struct MineView: View {
                 Text("Pang. Prøv igjen?").font(.headline).foregroundStyle(.secondary)
             }
             if t.ferdig {
-                Button { nytt() } label: { Label("Nytt brett", systemImage: "arrow.clockwise") }
+                Button { nytt() } label: { KnappEtikett(tekst: "Nytt brett", symbol: "arrow.clockwise", hoyde: 22) }
                     .buttonStyle(.borderedProminent)
             } else if t.startet {
-                Button { nytt() } label: { Label("Nytt brett", systemImage: "arrow.clockwise") }
+                Button { nytt() } label: { KnappEtikett(tekst: "Nytt brett", symbol: "arrow.clockwise", hoyde: 22) }
                     .buttonStyle(.bordered).tint(.gray)
             }
             Text("Langt trykk eller høyreklikk setter også flagg").font(.footnote).foregroundStyle(.tertiary)
