@@ -977,10 +977,37 @@ struct TaskRowView: View {
         }
     }
 
+    /// Litt mer kontekst når raden trykkes (Tor 21.12.2026: «alt er 1 linje nå»): notatet (høyst tre linjer, som en
+    /// forhåndsvisning i Mail), og kilde og frist på én linje. Aldri en tekstvegg.
+    @ViewBuilder private var kontekstVedTrykk: some View {
+        let notat = (task.w ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let kilde = store.kildeKort(task)
+        if !notat.isEmpty || kilde != nil || task.frist != nil {
+            VStack(alignment: .leading, spacing: 4) {
+                if !notat.isEmpty {
+                    Text(notat).font(.subheadline).lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if kilde != nil || task.frist != nil {
+                    HStack(spacing: 10) {
+                        if let k = kilde { Label(k.0, systemImage: k.1) }
+                        if let fr = task.frist {
+                            Label("Frist " + Day.label(fr, today: store.today).lowercased(), systemImage: "calendar")
+                        }
+                    }
+                    .font(.caption).foregroundStyle(.secondary)
+                    .labelStyle(TettLabel())
+                }
+            }
+            .padding(.top, 4)
+        }
+    }
+
     /// Under tittelen: feltet som spretter ut ved trykk (med ring og nettside, skisse B) og valgboksen fra Claude.
     @ViewBuilder private var siDel: some View {
         // Trykk på oppgaven: feltet spretter ut her (Tor 19.12.2026). ⓘ ved feltet åpner hele oppgaven.
         if store.siSkriv == task.id, store.siFor(task.id) == nil {
+            kontekstVedTrykk
             // Ring og nettside ved feltet (Tor 19.12.2026, skisse B)
             RaskeHandlinger(task: task).padding(.top, 4)
             SiInput(task: task, autofokus: true, apne: open)
