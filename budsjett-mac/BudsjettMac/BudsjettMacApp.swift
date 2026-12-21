@@ -20,7 +20,8 @@ struct BudsjettMacApp: App {
             // Feil som banner øverst med tjeneste, kode og «Prøv igjen», lagret i app_feil (designgjennomgangen 20.12.2026)
             .feilBanner(store)
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-                if store.innlogget { Task { await store.last() } }
+                // Planlagte føres også når appen blir aktiv igjen (gk-budsjett-10)
+                if store.innlogget { Task { await store.last(); await PlanlagteLager.shared.kjorForfalte(store) } }
             }
             // Det som venter på angre-tiden, sendes før appen avsluttes
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
@@ -155,8 +156,8 @@ struct Hovedvindu: View {
                 .padding(10)
             }
             .contextMenu {
-                Button("Koble til bank …") { kobleBank = true }
-                Button("Legg til konto for hånd …") { nyKonto = true }
+                Button("Koble til bank") { kobleBank = true }
+                Button("Legg til konto for hånd") { nyKonto = true }
             }
         } detail: {
             switch valgt ?? .budsjett {
@@ -172,11 +173,11 @@ struct Hovedvindu: View {
             await PlanlagteLager.shared.kjorForfalte(store)   // forslag 20.12.2026
         }
         .sheet(isPresented: $nyTransaksjon) {
-            MacTransaksjonEditor(eksisterende: nil, kontoId: valgtKonto)
+            MacTransaksjonEditor(eksisterende: nil, kontoId: valgtKonto).feilBannerIArk()
         }
         .sheet(isPresented: $visOm) { MacOmMetoden() }
-        .sheet(isPresented: $nyKonto) { MacNyKonto() }
-        .sheet(isPresented: $kobleBank) { MacKobleBank(forhandsvalgt: nil) }
+        .sheet(isPresented: $nyKonto) { MacNyKonto().feilBannerIArk() }
+        .sheet(isPresented: $kobleBank) { MacKobleBank(forhandsvalgt: nil).feilBannerIArk() }
         // Nullstilling skjer med en gang, og angre-boblen legger beløpene tilbake (designgjennomgangen 20.12.2026)
         .angreBoble()
         .paKommando { k in
@@ -248,7 +249,6 @@ struct MacLogin: View {
             }
             .formStyle(.grouped)
             .frame(width: 380)
-            if let feil { Text(feil).foregroundStyle(.orange).font(.callout) }
             Button {
                 Task { await login() }
             } label: {
@@ -273,43 +273,14 @@ struct MacLogin: View {
             store.innlogget = true
             await store.last()
         } catch {
-            feil = norskFeil(error)
+            store.vis(error) /* banner med kode, i app_feil (gk-budsjett-25) */
         }
     }
 }
 
 // MARK: - Felles hjelpere (samme som i iPhone-appen)
 
-extension BudsjettKategori.Status {
-    var farge: Color {
-        switch self {
-        case .negativ: return .orange
-        case .kreditt: return .orange
-        case .underfinansiert: return .yellow
-        case .ok: return .green
-        case .null: return .secondary
-        }
-    }
-}
 
-/// Tolker beløp som «1 200,50», «-300» eller «+500». `relativTil` gir regning som i YNAB («+500» legger til).
-func tolkBelop(_ s: String, relativTil: Double? = nil) -> Double? {
-    var t = s.replacingOccurrences(of: "kr", with: "")
-        .replacingOccurrences(of: "\u{00a0}", with: "")
-        .replacingOccurrences(of: "\u{202f}", with: "")
-        .replacingOccurrences(of: "\u{2212}", with: "-")
-        .replacingOccurrences(of: " ", with: "")
-        .replacingOccurrences(of: ",", with: ".")
-        .trimmingCharacters(in: .whitespaces)
-    guard !t.isEmpty else { return nil }
-    var relativ = 0.0
-    if let r = relativTil, t.hasPrefix("+") {
-        relativ = r
-        t.removeFirst()
-    }
-    guard let v = Double(t) else { return nil }
-    return relativ + v
-}
 
 struct MacOmMetoden: View {
     @Environment(\.dismiss) var dismiss

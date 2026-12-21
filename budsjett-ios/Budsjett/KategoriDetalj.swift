@@ -6,9 +6,12 @@ struct KategoriDetalj: View {
     let kategoriId: String
     @State var fordeltTekst = ""
     @FocusState var fokus: Bool
+    @Environment(\.scenePhase) private var fase
     @State var transaksjoner: [Transaksjon] = []
     @State var redigerer: Transaksjon?
     @State var lagret = 0
+    /// Teksten som sist ble sendt, så samme beløp ikke sendes to ganger
+    @State var sendtTekst: String?
 
     private var k: BudsjettKategori? { store.alleKategorierIBudsjett.first { $0.id == kategoriId } }
 
@@ -30,7 +33,7 @@ struct KategoriDetalj: View {
                                 .monospacedDigit()
                                 .focused($fokus)
                                 .submitLabel(.done)
-                                .onSubmit { Task { await lagreFordelt(k) } }
+                                .onSubmit { fokus = false }
                                 .frame(maxWidth: 140)
                         }
                         LabeledContent("Aktivitet", value: Fmt.belop(k.aktivitet))
@@ -88,20 +91,21 @@ struct KategoriDetalj: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Ferdig") {
-                            if fokus, let v = nyttFordelt(k) { let s = store; Task { await s.fordel(k.id, v) } }
-                            dismiss()
-                        }
+                        Button("Ferdig") { lagreHvisEndret(k); dismiss() }
                     }
                     ToolbarItemGroup(placement: .keyboard) {
                         Spacer()
-                        Button("Lagre") { Task { await lagreFordelt(k) } }
+                        Button("Lagre") { fokus = false }
                     }
                 }
                 .onAppear { oppdaterTekst() }
+                // Autolagring: beløpet lagres når feltet mister fokus, når arket sveipes ned og ved appbytte (gk-budsjett-06)
+                .onChange(of: fokus) { gammel, ny in if gammel && !ny { lagreHvisEndret(k) } }
+                .onDisappear { lagreHvisEndret(k) }
+                .onChange(of: fase) { _, ny in if ny != .active { lagreHvisEndret(k) } }
                 .task(id: store.manedIso) { await lastTransaksjoner() }
                 .sheet(item: $redigerer, onDismiss: { Task { await lastTransaksjoner(); await store.last() } }) { t in
-                    TransaksjonEditor(eksisterende: t, kontoId: t.konto_id)
+                    TransaksjonEditor(eksisterende: t, kontoId: t.konto_id).feilBannerIArk()
                 }
                 .sensoryFeedback(.success, trigger: lagret)
                 .onChange(of: store.transaksjonerEndret) { Task { await lastTransaksjoner() } }
@@ -122,13 +126,12 @@ struct KategoriDetalj: View {
         return v
     }
 
-    private func lagreFordelt(_ k: BudsjettKategori) async {
-        fokus = false
-        if let v = nyttFordelt(k) {
-            await store.fordel(k.id, v)
-            lagret += 1
-        }
-        oppdaterTekst()
+    private func lagreHvisEndret(_ k: BudsjettKategori) {
+        guard let v = nyttFordelt(k), sendtTekst != fordeltTekst else { return }
+        sendtTekst = fordeltTekst
+        lagret += 1
+        let s = store
+        Task { await s.fordel(k.id, v); oppdaterTekst(); sendtTekst = nil }
     }
 
     private func lastTransaksjoner() async {
@@ -232,8 +235,12 @@ struct MalEditor: View {
     @State var type = "ingen"
     @State var belopTekst = ""
     @State var dato = Calendar.current.date(byAdding: .month, value: 6, to: Date())!
+    /// Lagret allerede (Lagre-knappen), så tilbake-knappen ikke lagrer en gang til
+    @State var lagretAlt = false
+    @State var start: String?
 
     private var info: KategoriInfo? { store.kategorier.first { $0.id == kategoriId } }
+    private var tilstand: String { "\(type)|\(belopTekst)|\(Fmt.iso(dato))" }
 
     var body: some View {
         Form {
@@ -269,20 +276,24 @@ struct MalEditor: View {
             ToolbarItem(placement: .confirmationAction) { Button("Lagre") { lagre() }.disabled(belopMangler) }
         }
         .onAppear {
-            if let i = info {
+            if let i = info, start == nil {
                 type = i.mal_type ?? "ingen"
                 if let b = i.mal_belop { belopTekst = String(format: "%.0f", b) }
                 if let d = i.mal_dato.flatMap(Fmt.dag) { dato = d }
             }
+            if start == nil { start = tilstand }
         }
+        // Tilbake uten Lagre lagret ingenting før (gk-budsjett-39): nå lagres endringen når skjermen lukkes
+        .onDisappear { if !lagretAlt, tilstand != start, !belopMangler { lagre(lukk: false) } }
     }
 
     /// Valgt måltype uten gyldig beløp: Lagre er av (før ble målet slettet stille).
     private var belopMangler: Bool { type != "ingen" && tolkBelop(belopTekst) == nil }
 
     /// Lukker med en gang og lagrer i bakgrunnen (før hang skjermen til nettet svarte).
-    private func lagre() {
+    private func lagre(lukk: Bool = true) {
         guard let i = info, !belopMangler else { return }
+        lagretAlt = true
         var b: [String: Any] = ["id": i.id, "navn": i.navn, "gruppe_id": jsonVerdi(i.gruppe_id), "skjult": i.skjult,
                                 "sortering": i.sortering ?? 0, "notat": jsonVerdi(i.notat)]
         if type == "ingen" {
@@ -293,7 +304,7 @@ struct MalEditor: View {
             b["mal_dato"] = jsonVerdi(type == "innen_dato" ? Fmt.iso(dato) : nil)
         }
         let s = store
-        dismiss()
+        if lukk { dismiss() }
         Task {
             do {
                 try await API.shared.kall("kategori_lagre", b)

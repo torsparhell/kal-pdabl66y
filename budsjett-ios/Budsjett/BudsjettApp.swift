@@ -22,7 +22,8 @@ struct BudsjettApp: App {
             .feilBanner(store)
             .onOpenURL { _ in Task { await store.last() } }
             .onChange(of: fase) { _, ny in
-                if ny == .active { Task { await store.last() } }
+                // Planlagte føres også når appen kommer tilbake fra bakgrunnen, ikke bare ved oppstart (gk-budsjett-10)
+                if ny == .active { Task { await store.last(); if store.innlogget { await PlanlagteLager.shared.kjorForfalte(store) } } }
                 // Det som venter på angre-tiden, sendes før appen legges bort
                 if ny == .background { store.fullforVentende() }
             }
@@ -75,7 +76,6 @@ struct LoginView: View {
                     }
                     .disabled(email.isEmpty || password.isEmpty || busy)
                 }
-                if let feil { Section { Text(feil).foregroundStyle(.orange) } }
             }
             .navigationTitle("Budsjett")
         }
@@ -91,26 +91,8 @@ struct LoginView: View {
             store.innlogget = true
             await store.last()
         } catch {
-            feil = norskFeil(error)
+            store.vis(error) /* banner med kode, i app_feil (gk-budsjett-25) */
         }
     }
 }
 
-/// Tolker beløp som «1 200,50», «-300» eller «+500». `relativTil` gir regning som i YNAB («+500» legger til).
-func tolkBelop(_ s: String, relativTil: Double? = nil) -> Double? {
-    var t = s.replacingOccurrences(of: "kr", with: "")
-        .replacingOccurrences(of: "\u{00a0}", with: "")
-        .replacingOccurrences(of: "\u{202f}", with: "")
-        .replacingOccurrences(of: "\u{2212}", with: "-")
-        .replacingOccurrences(of: " ", with: "")
-        .replacingOccurrences(of: ",", with: ".")
-        .trimmingCharacters(in: .whitespaces)
-    guard !t.isEmpty else { return nil }
-    var relativ = 0.0
-    if let r = relativTil, t.hasPrefix("+") {
-        relativ = r
-        t.removeFirst()
-    }
-    guard let v = Double(t) else { return nil }
-    return relativ + v
-}

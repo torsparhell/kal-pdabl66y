@@ -30,6 +30,8 @@ enum Mellomlager {
     }
 
     static func lagre(_ data: Data, _ handling: String, _ body: [String: Any]) {
+        // Søk lagres ikke (før én fil per bokstav, som aldri ble ryddet, gk-budsjett-36)
+        if let sok = body["sok"] as? String, !sok.isEmpty { return }
         try? data.write(to: mappe.appendingPathComponent(nokkel(handling, body) + ".json"),
                         options: [.atomic, .completeFileProtectionUnlessOpen])
     }
@@ -95,7 +97,7 @@ enum Mellomlager {
                       let tid = Calendar.current.date(bySettingHour: 10, minute: 0, second: 0, of: dag), tid > Date() else { continue }
                 let c = UNMutableNotificationContent()
                 c.title = dager == 0 ? "Banktilgangen går ut i dag" : "Banktilgangen går ut om \(dager) dager"
-                c.body = "\(k.aspsp): forny samtykket i Budsjett (Innstillinger → sveip på banken → Forny), så transaksjonene fortsatt hentes."
+                c.body = "\(k.aspsp): forny samtykket i Budsjett (Innstillinger → Forny ved banken), så transaksjonene fortsatt hentes."
                 c.sound = .default
                 let trigger = UNCalendarNotificationTrigger(dateMatching: Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: tid), repeats: false)
                 try? await senter.add(UNNotificationRequest(identifier: "samtykke-\(k.id)-\(dager)", content: c, trigger: trigger))

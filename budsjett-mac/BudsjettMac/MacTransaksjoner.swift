@@ -106,8 +106,8 @@ struct MacTransaksjoner: View {
             await last()
         }
         .onChange(of: store.oversikt?.ikke_godkjent) { _, _ in Task { await last() } }
-        .sheet(item: $redigerer, onDismiss: { Task { await last() } }) { t in MacTransaksjonEditor(eksisterende: t, kontoId: kontoId) }
-        .sheet(isPresented: $ny, onDismiss: { Task { await last() } }) { MacTransaksjonEditor(eksisterende: nil, kontoId: kontoId) }
+        .sheet(item: $redigerer, onDismiss: { Task { await last() } }) { t in MacTransaksjonEditor(eksisterende: t, kontoId: kontoId).feilBannerIArk() }
+        .sheet(isPresented: $ny, onDismiss: { Task { await last() } }) { MacTransaksjonEditor(eksisterende: nil, kontoId: kontoId).feilBannerIArk() }
         .alert("Avstem \(konto?.navn ?? "")", isPresented: $avstem) {
             TextField("Saldo i banken", text: $avstemTekst)
             Button("Avbryt", role: .cancel) {}
@@ -140,7 +140,7 @@ struct MacTransaksjoner: View {
             }
             Spacer()
             // Med øre, som på iPhone – hele kroner ga en justering på opptil 50 øre
-            Button("Avstem …") { avstemTekst = String(format: "%.2f", k.saldo_bank ?? k.saldo).replacingOccurrences(of: ".", with: ","); avstem = true }
+            Button("Avstem") { avstemTekst = String(format: "%.2f", k.saldo_bank ?? k.saldo).replacingOccurrences(of: ".", with: ","); avstem = true }
         }
         .padding(.horizontal, 16).padding(.vertical, 10)
         .background(.bar)
@@ -167,7 +167,7 @@ struct MacTransaksjoner: View {
                 Task { await store.settKategori(ids, id); await store.godkjenn(ids); await last(); await store.last() }
             }
             if ids.count == 1, let t = transaksjoner.first(where: { $0.id == ids[0] }) {
-                Button("Rediger …") { redigerer = t }
+                Button("Rediger") { redigerer = t }
                 if let m = t.motpart, !m.isEmpty {
                     Button("Kopier mottaker") {
                         NSPasteboard.general.clearContents(); NSPasteboard.general.setString(m, forType: .string)
@@ -184,11 +184,14 @@ struct MacTransaksjoner: View {
         store.slettMedAngre(ids)
     }
 
+    /// Godkjenning med angre-boble (gk-budsjett-27): sendes når angre-tiden er ute
     private func godkjenn(_ ids: [String]) async {
         guard !ids.isEmpty else { return }
-        await store.godkjenn(ids)
-        await last()
-        await store.last()
+        store.tilbyAngre(ids.count == 1 ? "Godkjent" : "\(ids.count) godkjent") {
+            await store.godkjenn(ids)
+            await last()
+            await store.last()
+        }
     }
 
     func last() async {
@@ -265,7 +268,6 @@ struct MacGjennomgang: View {
     @State private var redigerer: Transaksjon?
     @State private var nyKategoriFor: Transaksjon?
     @State private var nyttNavn = ""
-    @State private var nyGruppe = "Variable kostnader"
 
     struct Gruppering: Identifiable {
         var id: String
@@ -277,7 +279,8 @@ struct MacGjennomgang: View {
     }
 
     private var grupper: [Gruppering] {
-        let d = Dictionary(grouping: liste) { t in "\(t.kategori_id ?? "-")|\(t.detalj ?? "")" }
+        // Godtatte skjules med en gang; angre-boblen kan hente dem tilbake (gk-budsjett-33)
+        let d = Dictionary(grouping: liste.filter { !store.godtatt.contains($0.id) && !store.slettet.contains($0.id) }) { t in "\(t.kategori_id ?? "-")|\(t.detalj ?? "")" }
         return d.map { key, v in
             Gruppering(id: key, kategori: v.first?.kategori ?? "Trenger kategori", kategoriId: v.first?.kategori_id,
                        detalj: v.first?.detalj, transaksjoner: v.sorted { $0.dato > $1.dato })
@@ -337,11 +340,12 @@ struct MacGjennomgang: View {
         }
         .task { await last() }
         .onChange(of: store.oversikt?.ikke_godkjent) { _, _ in Task { await last() } }
-        .sheet(item: $redigerer, onDismiss: { Task { await last() } }) { t in MacTransaksjonEditor(eksisterende: t, kontoId: nil) }
+        .sheet(item: $redigerer, onDismiss: { Task { await last() } }) { t in MacTransaksjonEditor(eksisterende: t, kontoId: nil).feilBannerIArk() }
         .alert("Ny kategori", isPresented: Binding(get: { nyKategoriFor != nil }, set: { if !$0 { nyKategoriFor = nil } })) {
             TextField("Navn", text: $nyttNavn)
-            Button("Variable kostnader") { nyGruppe = "Variable kostnader"; Task { await lagNy() } }
-            Button("Faste kostnader") { nyGruppe = "Faste kostnader"; Task { await lagNy() } }
+            // Transaksjonen og navnet hentes før alerten lukkes og nullstiller nyKategoriFor (gk-budsjett-15)
+            Button("Variable kostnader") { if let t = nyKategoriFor { let n = nyttNavn; Task { await lagNy(t, n, "Variable kostnader") } } }
+            Button("Faste kostnader") { if let t = nyKategoriFor { let n = nyttNavn; Task { await lagNy(t, n, "Faste kostnader") } } }
             Button("Avbryt", role: .cancel) {}
         } message: { Text("Hvilken gruppe skal den nye kategorien ligge i?") }
     }
@@ -379,8 +383,8 @@ struct MacGjennomgang: View {
                     }
                 }
                 Divider()
-                Button("Ny kategori …") { nyttNavn = t.forslag?.ny_kategori ?? ""; nyKategoriFor = t }
-                Button("Rediger …") { redigerer = t }
+                Button("Ny kategori") { nyttNavn = t.forslag?.ny_kategori ?? ""; nyKategoriFor = t }
+                Button("Rediger") { redigerer = t }
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
@@ -405,11 +409,11 @@ struct MacGjennomgang: View {
         valgte = valgte.filter { ider.contains($0) }
     }
 
+    /// Med angre-boble, som på iPhone (gk-budsjett-33)
     private func godkjenn(_ ids: [String]) async {
-        guard !ids.isEmpty else { return }
-        liste.removeAll { ids.contains($0.id) && $0.kategori_id != nil }
-        await store.godkjenn(ids)
-        await store.last()
+        let med = liste.filter { ids.contains($0.id) && $0.kategori_id != nil }.map(\.id)
+        guard !med.isEmpty else { return }
+        store.godtaMedAngre(med, tekst: med.count == 1 ? "1 forslag godtatt" : "\(med.count) forslag godtatt")
     }
 
     private func sett(_ ids: [String], _ id: String?, motpart: String? = nil) async {
@@ -428,16 +432,12 @@ struct MacGjennomgang: View {
     }
 
     private func skillUt(_ t: Transaksjon, _ navn: String) async {
-        do {
-            try await API.shared.kall("skill_ut", ["detalj": t.detalj ?? navn, "navn": navn])
-            await store.last(); await last()
-        } catch { store.vis(error) }
+        store.sendNy("skill_ut", ["detalj": t.detalj ?? navn, "navn": navn])
     }
 
-    private func lagNy() async {
-        guard let t = nyKategoriFor else { return }
-        let navn = nyttNavn.trimmingCharacters(in: .whitespaces)
-        guard !navn.isEmpty, let g = store.grupper.first(where: { $0.navn == nyGruppe }) else { return }
+    private func lagNy(_ t: Transaksjon, _ navnTekst: String, _ gruppe: String) async {
+        let navn = navnTekst.trimmingCharacters(in: .whitespaces)
+        guard !navn.isEmpty, let g = store.grupper.first(where: { $0.navn == gruppe }) else { return }
         do {
             let data = try await API.shared.kall("kategori_lagre", ["gruppe_id": g.id, "navn": navn, "sortering": 99])
             struct Svar: Decodable { var id: String }
@@ -445,7 +445,6 @@ struct MacGjennomgang: View {
             await store.last()
             await sett([t.id], id, motpart: t.motpart)
         } catch { store.vis(error) }
-        nyKategoriFor = nil
     }
 }
 
@@ -568,11 +567,10 @@ struct MacTransaksjonEditor: View {
                     if endret && !gyldig {
                         Text("Beløpet må gå opp før endringen kan lagres").font(.caption).foregroundStyle(.orange)
                     }
-                    Button("Ferdig") {
-                        if endret && gyldig { lagret = tilstand; Task { await lagre() } } else { dismiss() }
-                    }
+                    // Lukker med en gang; autolagringen sender endringen (før ventet arket på nettet, gk-budsjett-07)
+                    Button("Ferdig") { dismiss() }
                     .keyboardShortcut(.defaultAction)
-                    .disabled(lagrer || (endret && !gyldig))
+                    .disabled(endret && !gyldig)
                 }
             }
             .padding(14)
@@ -580,6 +578,9 @@ struct MacTransaksjonEditor: View {
         .frame(width: 560, height: 560)
         .onAppear(perform: fyll)
         .onDisappear { autolagre() }
+        // Også ved appbytte og avslutning, ikke bare når arket lukkes (gk-budsjett-39)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willResignActiveNotification)) { _ in autolagre() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in autolagre() }
     }
 
     /// Autolagring for en transaksjon du har fra før, når arket lukkes.

@@ -333,6 +333,9 @@ async function callback(url: URL) {
 }
 
 // ---------- handlinger fra appen ----------
+// Klient-id (uuid) fra appen, ellers null
+const gyldigId = (v: unknown) => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v) ? v : null;
+
 const forsteIMnd = (d?: string) => {
   const x = d ? new Date(d) : new Date();
   return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-01`;
@@ -411,6 +414,16 @@ async function handling(navn: string, b: any, req: Request) {
       await sql`insert into budsjett.fordeling (kategori_id, maned, belop) values (${b.kategori_id}, ${m}, ${b.belop})
         on conflict (kategori_id, maned) do update set belop = excluded.belop`;
       return { ok: true };
+    }
+    // Flere fordelinger i én forespørsel (snitt siste 12 måneder, angre på nullstilling) – før ett kall per kategori (gk-budsjett-35)
+    case "fordel_flere": {
+      const m = forsteIMnd(b.maned);
+      const liste = Object.entries(b.belop ?? {}) as [string, number][];
+      await sql.begin(async (tx) => {
+        for (const [id, belop] of liste) await tx`insert into budsjett.fordeling (kategori_id, maned, belop) values (${id}, ${m}, ${belop})
+          on conflict (kategori_id, maned) do update set belop = excluded.belop`;
+      });
+      return { ok: true, antall: liste.length };
     }
     case "flytt": {
       const m = forsteIMnd(b.maned);
@@ -551,13 +564,18 @@ async function handling(navn: string, b: any, req: Request) {
         mal_belop: b.mal_belop ?? null, mal_dato: b.mal_dato ?? null, notat: b.notat ?? null, sortering: b.sortering ?? 0,
       };
       if (b.id) { await sql`update budsjett.kategorier set ${sql(f)} where id = ${b.id}`; return { ok: true, id: b.id }; }
-      const [n] = await sql`insert into budsjett.kategorier ${sql(f)} returning id`;
+      // ny_id fra appen: kommer samme forespørsel på nytt etter tidsavbrudd, lages ikke en til (gk-budsjett-09)
+      const nyId = gyldigId(b.ny_id);
+      const [n] = nyId ? await sql`insert into budsjett.kategorier ${sql({ id: nyId, ...f })} on conflict (id) do update set navn = excluded.navn returning id`
+        : await sql`insert into budsjett.kategorier ${sql(f)} returning id`;
       return { ok: true, id: n.id };
     }
     case "gruppe_lagre": {
       const f = { navn: b.navn, sortering: b.sortering ?? 0, skjult: !!b.skjult };
       if (b.id) { await sql`update budsjett.kategorigrupper set ${sql(f)} where id = ${b.id}`; return { ok: true, id: b.id }; }
-      const [n] = await sql`insert into budsjett.kategorigrupper ${sql(f)} returning id`;
+      const nyId = gyldigId(b.ny_id);
+      const [n] = nyId ? await sql`insert into budsjett.kategorigrupper ${sql({ id: nyId, ...f })} on conflict (id) do update set navn = excluded.navn returning id`
+        : await sql`insert into budsjett.kategorigrupper ${sql(f)} returning id`;
       return { ok: true, id: n.id };
     }
     // Skjulte (lukkede) kontoer, til «Skjulte kontoer» i Innstillinger (designvalg punkt 21, 12.12.2026)
@@ -569,7 +587,13 @@ async function handling(navn: string, b: any, req: Request) {
       if (id) await sql`update budsjett.kontoer set navn = ${f.navn}, type = ${f.type}, pa_budsjett = ${f.pa_budsjett}, lukket = ${f.lukket},
         rente = coalesce(${b.rente ?? null}::numeric, rente), sortering = coalesce(${b.sortering ?? null}::int, sortering) where id = ${id}`;
       else {
-        const [n] = await sql`insert into budsjett.kontoer ${sql(f)} returning id`;
+        // ny_id fra appen: finnes kontoen alt (svaret kom ikke frem første gang), lages ikke konto og startsaldo to ganger
+        const nyId = gyldigId(b.ny_id);
+        if (nyId) {
+          const [finnes] = await sql`select id from budsjett.kontoer where id = ${nyId}`;
+          if (finnes) return { ok: true, id: finnes.id };
+        }
+        const [n] = nyId ? await sql`insert into budsjett.kontoer ${sql({ id: nyId, ...f })} returning id` : await sql`insert into budsjett.kontoer ${sql(f)} returning id`;
         id = n.id;
         if (b.startsaldo) await sql`insert into budsjett.transaksjoner (konto_id, dato, belop, motpart, kilde, godkjent, kategori_id)
           values (${id}, ${b.dato ?? new Date().toISOString().slice(0, 10)}, ${b.startsaldo}, 'Startsaldo', 'startsaldo', true,
@@ -643,6 +667,10 @@ async function handling(navn: string, b: any, req: Request) {
     }
     case "skill_ut": {
       // Gjør en undergruppe i Diverse om til en egen kategori og flytter transaksjonene dit.
+      // Finnes kategorien alt (svaret uteble og Tor trykket igjen), lages den ikke to ganger (gk-budsjett-09).
+      const [finnes] = await sql`select id from budsjett.kategorier where lower(navn) = lower(${b.navn ?? b.detalj}) and not skjult
+        and opprettet > now() - interval '10 minutes'`;
+      if (finnes) return { ok: true, id: finnes.id };
       const [r] = await sql`select budsjett.skill_ut(${b.detalj}, ${b.navn ?? b.detalj}, ${b.gruppe_id ?? null}) r`;
       return r.r;
     }
@@ -689,7 +717,9 @@ async function handling(navn: string, b: any, req: Request) {
     case "langtidsmal_lagre": {
       const f = { navn: b.navn, type: b.type ?? "sparing", malbelop: b.malbelop ?? null, dato: b.dato ?? null, konto_id: b.konto_id ?? null, kategori_id: b.kategori_id ?? null, manedlig: b.manedlig ?? null, notat: b.notat ?? null, ferdig: !!b.ferdig };
       if (b.id) { await sql`update budsjett.langtidsmal set ${sql(f)} where id = ${b.id}`; return { ok: true, id: b.id }; }
-      const [n] = await sql`insert into budsjett.langtidsmal ${sql(f)} returning id`;
+      const nyId = gyldigId(b.ny_id);
+      const [n] = nyId ? await sql`insert into budsjett.langtidsmal ${sql({ id: nyId, ...f })} on conflict (id) do update set ${sql(f)} returning id`
+        : await sql`insert into budsjett.langtidsmal ${sql(f)} returning id`;
       return { ok: true, id: n.id };
     }
     case "langtidsmal_slett": { await sql`delete from budsjett.langtidsmal where id = ${b.id}`; return { ok: true }; }
@@ -697,7 +727,9 @@ async function handling(navn: string, b: any, req: Request) {
     // Tabellen lages av budsjett-ios/supabase/2026-12-20-planlagte.sql (kjørt 20.12.2026).
     case "planlagte": return { planlagte: await sql`select id, konto_id, belop::float8 belop, motpart, kategori_id, notat, neste::text neste, gjentakelse from budsjett.planlagte order by neste` };
     case "planlagt_lagre": {
-      const f = { konto_id: b.konto_id, belop: b.belop, motpart: b.motpart ?? null, kategori_id: b.kategori_id ?? null, notat: b.notat ?? null, neste: b.neste, gjentakelse: b.gjentakelse ?? "manedlig" };
+      // dag = dagen i måneden Tor valgte, så 31. jan → 28. feb → 31. mars (ikke 28. resten av året) (gk-budsjett-11)
+      const f = { konto_id: b.konto_id, belop: b.belop, motpart: b.motpart ?? null, kategori_id: b.kategori_id ?? null, notat: b.notat ?? null, neste: b.neste, gjentakelse: b.gjentakelse ?? "manedlig",
+        dag: Number(String(b.neste).slice(8, 10)) || null };
       if (b.id) {
         const [n] = await sql`insert into budsjett.planlagte ${sql({ id: b.id, ...f })} on conflict (id) do update set ${sql(f)} returning id`;
         return { ok: true, id: n.id };
@@ -710,17 +742,23 @@ async function handling(navn: string, b: any, req: Request) {
       // Fører alt som har forfalt (også flere ganger etter en lang pause, høyst 24 per rad) og flytter datoen frem.
       // Låsen (for update) gjør at iPhone og Mac som kjører samtidig ikke fører det samme to ganger.
       return await sql.begin(async (tx) => {
-        const rader = await tx`select * from budsjett.planlagte where neste <= current_date for update`;
+        // Norsk dato, ikke UTC (før ble husleia ført først kl. 01 natt til datoen) (gk-budsjett-11)
+        const [{ idag }] = await tx`select (now() at time zone 'Europe/Oslo')::date::text idag`;
+        const rader = await tx`select * from budsjett.planlagte where neste <= ${idag}::date for update`;
         let fort = 0;
         for (const p of rader) {
           let neste: string | null = p.neste instanceof Date ? p.neste.toISOString().slice(0, 10) : String(p.neste);
-          for (let i = 0; neste && neste <= new Date().toISOString().slice(0, 10) && i < 24; i++) {
+          for (let i = 0; neste && neste <= idag && i < 24; i++) {
             await tx`insert into budsjett.transaksjoner ${tx({ konto_id: p.konto_id, dato: neste, belop: p.belop, motpart: p.motpart, notat: p.notat, kategori_id: p.kategori_id, godkjent: true, kilde: "manuell" })}`;
             fort++;
             const steg: Record<string, string> = { ukentlig: "7 days", annenhver: "14 days", manedlig: "1 month", kvartal: "3 months", arlig: "1 year" };
             if (!steg[p.gjentakelse]) { neste = null; break; }
-            const [r] = await tx`select (${neste}::date + ${steg[p.gjentakelse]}::interval)::date::text d`;
-            neste = r.d;
+            const dag: number = Number(p.dag) || Number(neste.slice(8, 10));
+            const rr: any[] = ["manedlig", "kvartal", "arlig"].includes(p.gjentakelse)
+              ? await tx`select (date_trunc('month', ${neste}::date + ${steg[p.gjentakelse]}::interval)::date
+                  + (least(${dag}::int, extract(day from (date_trunc('month', ${neste}::date + ${steg[p.gjentakelse]}::interval) + interval '1 month - 1 day'))::int) - 1))::text d`
+              : await tx`select (${neste}::date + ${steg[p.gjentakelse]}::interval)::date::text d`;
+            neste = String(rr[0].d);
           }
           if (neste) await tx`update budsjett.planlagte set neste = ${neste} where id = ${p.id}`;
           else await tx`delete from budsjett.planlagte where id = ${p.id}`;

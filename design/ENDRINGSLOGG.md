@@ -1086,3 +1086,12 @@ Ellipser fjernet (nettskript bryter linja, widgeter skalerer ned), rødt → ora
 - Angre: tilbakestill commiten «Felles: rettinger fra kodegjennomgangen 21.12».
 ## 21.12.2026 – Jobb iOS: kodegjennomgang rettet
 Se jobb-ios/DESIGN.md «Kodegjennomgang 21.12.2026». Angres ved å gå tilbake til commiten før «Jobb iOS: retter funnene fra kodegjennomgangen 21.12».
+## 21.12.2026 – Budsjett iPhone 0.4.1 og Mac 1.0.7: rettinger fra kodegjennomgangen 21.12
+- Logg ut med endringer som venter på nett: valgboks «Logg ut når de er sendt» / «Logg ut og kast N endringer» / Avbryt (skisse 1 A, Tor 21.12.2026). Uten ventende endringer: som før.
+- Feilbanneret vises også inni ark, og «Prøv igjen» gjør handlingen som feilet på nytt. Innloggings- og bankfeil vises i banneret (før oransje tekst i skjemaet).
+- Synlige knapper: «Forny» ved hver bank, øye-knapp for Skjul/Vis kategori, ⋯-meny med «Gi nytt navn» og «Skjul kontoen» i kontoen, knapp for «Skill ut» i Diverse. Mac: «Gi nytt navn» og «Skjul» under kontotabellen.
+- Én felles angre-boble: skjul konto, slett planlagt, slett regel (iPhone og Mac), godkjenn enkeltvis, «Godta alle» på Mac.
+- Mac: «Klar til fordeling» som linje med prikk og farget beløp, lik iPhone (før helgrønt/helrødt felt). Ingen «…» i knapper. Planlagte kan endres og få kategori og notat (samme skjema som iPhone).
+- Autolagring: «Fordelt» i kategoriarket, mål (eksisterende har nå «Ferdig» i stedet for Avbryt/Lagre), planlagte og Mac-transaksjoner ved appbytte. «Ferdig» lukker med en gang.
+- Appen åpner på måneden og stedet i lista der Tor var. Kortere tekster i stedet for grå tekstvegger.
+- Angre: revert commiten for Budsjett.

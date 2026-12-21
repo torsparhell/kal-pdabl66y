@@ -8,7 +8,10 @@ import Network
 @MainActor
 final class Store: ObservableObject {
     @Published var innlogget = API.shared.isLoggedIn
-    @Published var maned = Date().forsteIManed
+    /// Måneden Tor så på sist huskes, så appen åpner der han var (Tor 13.12.2026, gk-budsjett-30)
+    @Published var maned = (UserDefaults.standard.object(forKey: "budsjettManed") as? Date)?.forsteIManed ?? Date().forsteIManed {
+        didSet { UserDefaults.standard.set(maned, forKey: "budsjettManed") }
+    }
     @Published var oversikt: Oversikt?
     @Published var kategorier: [KategoriInfo] = []
     @Published var grupper: [GruppeInfo] = []
@@ -43,6 +46,10 @@ final class Store: ObservableObject {
 
     /// Endringer som venter på nett (regnet ut lokalt så lenge)
     @Published var ko: [BudsjettOp] = BudsjettKo.les()
+    /// Tor har valgt «Logg ut når de er sendt»: logger ut så snart køen er tom (skisse 1 A, 21.12.2026).
+    @Published var loggUtNarSendt = false
+    /// Handlingen som sist feilet, så «Prøv igjen» i banneret gjør den på nytt – ikke bare laster tallene (gk-budsjett-03).
+    var provIgjen: (() async -> Void)?
 
     /// Følger med på nettet og sender køen så snart det er tilbake (før ble den bare sendt ved neste innlasting).
     private let nettvakt = NWPathMonitor()
@@ -85,7 +92,7 @@ final class Store: ObservableObject {
         // Ligger det noe i køen, prøv å sende den først (høyst hvert 15. sekund, så hvert trykk ikke henger)
         if !ko.isEmpty, Date().timeIntervalSince(sisteKoForsok) > 15 { await sendKo() }
         if ko.isEmpty {
-            do { try await API.shared.kall(handling, body); return true }
+            do { try await API.shared.kall(handling, body); provIgjen = nil; return true }
             catch let e as URLError where e.code != .cancelled {
                 if !Self.sikkertIkkeSendt(e) && Self.kanIkkeGjentas(handling, body) {
                     settFeil(Self.usikkerTekst, kode: Self.feilkode(e))
@@ -94,7 +101,24 @@ final class Store: ObservableObject {
                 }
                 /* legges i køen under */
             }
-            catch { vis(error); return false }
+            catch APIError.notLoggedIn {
+                // Innloggingen er borte: endringen legges i køen og sendes når Tor har logget inn igjen (gk-budsjett-02).
+                innlogget = false
+            }
+            catch let a as APIError {
+                // Midlertidig feil på serveren (5xx/408/429): i køen som i sendKo, ikke tapt (gk-budsjett-02).
+                // En flytting kan ha gått gjennom og legges ikke i køen.
+                guard case .http(let kode, _) = a, kode >= 500 || kode == 408 || kode == 429, !Self.kanIkkeGjentas(handling, body) else {
+                    huskProvIgjen(handling, body); vis(a); return false
+                }
+            }
+            catch is SupabaseFeil {
+                // Fornyingen av innloggingen feilet midlertidig: endringen venter i køen (gk-budsjett-02).
+            }
+            catch {
+                if (error as? URLError)?.code == .cancelled || error is CancellationError { return false }
+                huskProvIgjen(handling, body); vis(error); return false
+            }
         }
         guard let data = try? JSONSerialization.data(withJSONObject: body) else { return false }
         var op = BudsjettOp(handling: handling, body: data, maned: body["maned"] as? String)
@@ -110,6 +134,14 @@ final class Store: ObservableObject {
         if var ov = oversikt { BudsjettKo.anvend(op, pa: &ov); oversikt = ov }
         if frakoblet == nil { frakoblet = .distantPast }
         return true
+    }
+
+    /// «Prøv igjen» i feilbanneret sender den samme endringen på nytt (gk-budsjett-03).
+    private func huskProvIgjen(_ handling: String, _ body: [String: Any]) {
+        provIgjen = { [weak self] in
+            guard let self else { return }
+            if await self.skriv(handling, body), self.ko.isEmpty { await self.last() }
+        }
     }
 
     /// Sender køen i rekkefølge når det er nett. Bare én sending om gangen, så ingen endring går to ganger.
@@ -155,6 +187,7 @@ final class Store: ObservableObject {
             ko.removeAll { $0.id == op.id }; BudsjettKo.skriv(ko)
         }
         sisteKoForsok = .distantPast
+        if loggUtNarSendt && ko.isEmpty { logout() }
     }
 
     func last(bareFor onsket: Date? = nil) async {
@@ -198,19 +231,26 @@ final class Store: ObservableObject {
         forhandsHenter = true
         Task.detached(priority: .background) {
             let naa = Date().forsteIManed
-            var alle: [Transaksjon] = []
-            var ok = true
-            for n in (-11...1) {
-                let m = Fmt.iso(naa.leggTilManeder(n))
-                _ = try? await API.shared.kall("oversikt", ["maned": m])
-                if n <= 0 {
-                    if let l = try? await API.shared.hent(TransaksjonListe.self, "transaksjoner", ["maned": m, "limit": 1000]) {
-                        alle += l.transaksjoner
-                    } else { ok = false }
+            // Månedene hentes fire om gangen, ikke 25+ kall etter hverandre (gk-budsjett-35)
+            let (alle, ok) = await withTaskGroup(of: [Transaksjon]?.self) { gruppe -> ([Transaksjon], Bool) in
+                var alle: [Transaksjon] = [], ok = true, igang = 0
+                for n in (-11...1) {
+                    if igang >= 4, let r = await gruppe.next() { igang -= 1; if let r { alle += r } else { ok = false } }
+                    igang += 1
+                    gruppe.addTask {
+                        let m = Fmt.iso(naa.leggTilManeder(n))
+                        _ = try? await API.shared.kall("oversikt", ["maned": m])
+                        guard n <= 0 else { return [] }
+                        return (try? await API.shared.hent(TransaksjonListe.self, "transaksjoner", ["maned": m, "limit": 1000]))?.transaksjoner
+                    }
                 }
+                for await r in gruppe { if let r { alle += r } else { ok = false } }
+                return (alle, ok)
             }
-            for h in ["kategorier", "plan", "undergrupper", "regler", "koblinger"] { _ = try? await API.shared.kall(h) }
-            _ = try? await API.shared.kall("historikk", ["maneder": 18])
+            await withTaskGroup(of: Void.self) { g in
+                for h in ["kategorier", "plan", "undergrupper", "regler", "koblinger"] { g.addTask { _ = try? await API.shared.kall(h) } }
+                g.addTask { _ = try? await API.shared.kall("historikk", ["maneder": 18]) }
+            }
             if ok { Mellomlager.lagreAlle(alle); UserDefaults.standard.set(Date(), forKey: "forhandshentet") }
             await MainActor.run { [weak self] in self?.forhandsHenter = false }
         }
@@ -250,37 +290,32 @@ final class Store: ObservableObject {
     }
 
     func fordel(_ kategori: String, _ belop: Double) async {
-        do {
-            if await skriv("fordel", ["kategori_id": kategori, "maned": manedIso, "belop": belop]), ko.isEmpty { await last() }
-        } catch { vis(error) }
+        if await skriv("fordel", ["kategori_id": kategori, "maned": manedIso, "belop": belop]), ko.isEmpty { await last() }
     }
 
     func flytt(fra: String?, til: String?, _ belop: Double) async {
-        do {
-            var b: [String: Any] = ["maned": manedIso, "belop": belop]
-            b["fra_kategori_id"] = fra ?? NSNull(); b["til_kategori_id"] = til ?? NSNull()
-            if await skriv("flytt", b), ko.isEmpty { await last() }
-        } catch { vis(error) }
+        var b: [String: Any] = ["maned": manedIso, "belop": belop]
+        b["fra_kategori_id"] = fra ?? NSNull(); b["til_kategori_id"] = til ?? NSNull()
+        if await skriv("flytt", b), ko.isEmpty { await last() }
     }
 
     func autoFordel(_ modus: String, kategorier: [String]? = nil) async {
-        do {
-            var b: [String: Any] = ["maned": manedIso, "modus": modus]
-            if let kategorier { b["kategori_ids"] = kategorier }
-            if await skriv("auto_fordel", b), ko.isEmpty { await last() }
-        } catch { vis(error) }
+        var b: [String: Any] = ["maned": manedIso, "modus": modus]
+        if let kategorier { b["kategori_ids"] = kategorier }
+        if await skriv("auto_fordel", b), ko.isEmpty { await last() }
     }
 
     /// Fordeler snittet av de siste 12 månedene til alle kategorier som har et snitt.
     func fordelSnitt12() async {
         let kat = (oversikt?.grupper ?? []).flatMap { $0.kategorier ?? [] }
-        do {
-            for k in kat {
-                guard let s = k.snitt12, s > 0.5, abs(s - k.fordelt) > 0.5 else { continue }
-                await skriv("fordel", ["kategori_id": k.id, "maned": manedIso, "belop": s])
-            }
-            if ko.isEmpty { await last() }
-        } catch { vis(error) }
+        var belop: [String: Double] = [:]
+        for k in kat {
+            guard let s = k.snitt12, s > 0.5, abs(s - k.fordelt) > 0.5 else { continue }
+            belop[k.id] = s
+        }
+        // Én forespørsel for alle kategoriene, ikke én per kategori (gk-budsjett-35)
+        guard !belop.isEmpty else { return }
+        if await skriv("fordel_flere", ["maned": manedIso, "belop": belop]), ko.isEmpty { await last() }
     }
 
     /// nil når hentingen feilet (feilen vises), så en feil ikke ser ut som en tom liste.
@@ -290,11 +325,9 @@ final class Store: ObservableObject {
     }
 
     func settKategori(_ ids: [String], _ kategori: String?, husk motpart: String? = nil) async {
-        do {
-            var b: [String: Any] = ["ids": ids, "kategori_id": jsonVerdi(kategori)]
-            if let motpart { b["husk"] = true; b["motpart"] = motpart }
-            await skriv("sett_kategori", b)
-        }
+        var b: [String: Any] = ["ids": ids, "kategori_id": jsonVerdi(kategori)]
+        if let motpart { b["husk"] = true; b["motpart"] = motpart }
+        await skriv("sett_kategori", b)
     }
 
     func godkjenn(_ ids: [String]) async {
@@ -315,7 +348,35 @@ final class Store: ObservableObject {
         await skriv("transaksjon_slett", ["id": id])
     }
 
+    /// Sender en ny rad (konto, mål, kategori) etter at arket er lukket, så Lagre ikke venter på nettet (gk-budsjett-07).
+    /// `ny_id` gjør at et nytt forsøk ikke lager raden to ganger (gk-budsjett-09). Feiler det, viser banneret
+    /// feilen, og «Prøv igjen» sender det samme på nytt.
+    func sendNy(_ handling: String, _ body: [String: Any]) {
+        var b = body
+        if b["id"] == nil && b["ny_id"] == nil { b["ny_id"] = UUID().uuidString.lowercased() }
+        let sendt = b
+        Task {
+            do { try await API.shared.kall(handling, sendt); provIgjen = nil; transaksjonerEndret += 1; await last() }
+            catch {
+                provIgjen = { [weak self] in self?.sendNy(handling, sendt) }
+                vis(error)
+            }
+        }
+    }
+
+    /// Ugyldig beløp: sier fra i banneret i stedet for å hoppe over det (gk-budsjett-13).
+    func ugyldigBelop(_ tekst: String) {
+        settFeil("Fant ikke et beløp i «\(tekst)». Skriv f.eks. 1 500 eller -30 000.", kode: "Budsjett · beløp")
+    }
+
+    /// «Logg ut når de er sendt»: prøver å sende køen nå; resten sendes når nettet kommer, og så logges det ut.
+    func loggUtNarKoErSendt() {
+        loggUtNarSendt = true
+        Task { await sendKo(); if ko.isEmpty { logout() } }
+    }
+
     func logout() {
+        loggUtNarSendt = false
         API.shared.signOut()
         innlogget = false
         oversikt = nil
@@ -348,7 +409,7 @@ final class Store: ObservableObject {
         ventendeUtfor = utfor
         ventendeAngre = angre
         let tilbud = AngreTilbud(id: UUID(), tekst: tekst)
-        withAnimation(.snappy) { angreTilbud = tilbud }
+        withAnimation(Bevegelse.snappy) { angreTilbud = tilbud }
         angreJobb = Task { [weak self] in
             try? await Task.sleep(for: .seconds(6))
             guard !Task.isCancelled, self?.angreTilbud?.id == tilbud.id else { return }
@@ -363,7 +424,7 @@ final class Store: ObservableObject {
         let utfor = ventendeUtfor
         ventendeUtfor = nil
         ventendeAngre = nil
-        if angreTilbud != nil { withAnimation(.snappy) { angreTilbud = nil } }
+        if angreTilbud != nil { withAnimation(Bevegelse.snappy) { angreTilbud = nil } }
         if let utfor { Task { await utfor() } }
     }
 
@@ -374,37 +435,37 @@ final class Store: ObservableObject {
         let angre = ventendeAngre
         ventendeUtfor = nil
         ventendeAngre = nil
-        withAnimation(.snappy) { angreTilbud = nil }
+        withAnimation(Bevegelse.snappy) { angreTilbud = nil }
         if let angre { Task { await angre() } }
     }
 
     /// Sletter transaksjoner med angre-boble (før: «Slette transaksjonen?»-boks, og sveip slettet uten angre).
     func slettMedAngre(_ ider: [String]) {
         guard !ider.isEmpty else { return }
-        withAnimation(.snappy) { slettet.formUnion(ider) }
+        withAnimation(Bevegelse.snappy) { slettet.formUnion(ider) }
         tilbyAngre(ider.count == 1 ? "Transaksjonen er slettet" : "\(ider.count) transaksjoner er slettet") { [weak self] in
             guard let self else { return }
             var feilet: [String] = []
             for id in ider {
                 if !(await self.slett(id)) { feilet.append(id) }
             }
-            if !feilet.isEmpty { withAnimation(.snappy) { self.slettet.subtract(feilet) } }
+            if !feilet.isEmpty { withAnimation(Bevegelse.snappy) { self.slettet.subtract(feilet) } }
             if self.ko.isEmpty { await self.last() }
         } angre: { [weak self] in
-            withAnimation(.snappy) { self?.slettet.subtract(ider) }
+            withAnimation(Bevegelse.snappy) { self?.slettet.subtract(ider) }
         }
     }
 
     /// Godtar forslagene med angre-boble (før: «Godta N forslag …?»-boks).
     func godtaMedAngre(_ ider: [String], tekst: String) {
         guard !ider.isEmpty else { return }
-        withAnimation(.snappy) { godtatt.formUnion(ider) }
+        withAnimation(Bevegelse.snappy) { godtatt.formUnion(ider) }
         tilbyAngre(tekst) { [weak self] in
             guard let self else { return }
             await self.godkjenn(ider)
             if self.ko.isEmpty { await self.last() }
         } angre: { [weak self] in
-            withAnimation(.snappy) { self?.godtatt.subtract(ider) }
+            withAnimation(Bevegelse.snappy) { self?.godtatt.subtract(ider) }
         }
     }
 
@@ -416,65 +477,48 @@ final class Store: ObservableObject {
         await autoFordel("null")
         tilbyAngre("Fordelingen for \(navn) er nullstilt", angre: { [weak self] in
             guard let self else { return }
-            for (id, belop) in for_ { await self.skriv("fordel", ["kategori_id": id, "maned": maned, "belop": belop]) }
-            if self.ko.isEmpty { await self.last() }
+            let belop = Dictionary(for_, uniquingKeysWith: { a, _ in a })
+            if await self.skriv("fordel_flere", ["maned": maned, "belop": belop]), self.ko.isEmpty { await self.last() }
         })
     }
 
     /// Sletter et sparemål med angre-boble.
     func slettMalMedAngre(_ id: String, navn: String) {
-        withAnimation(.snappy) { _ = slettet.insert(id) }
+        withAnimation(Bevegelse.snappy) { _ = slettet.insert(id) }
         tilbyAngre("«\(navn)» er slettet") { [weak self] in
             do { try await API.shared.kall("langtidsmal_slett", ["id": id]) }
-            catch { withAnimation(.snappy) { _ = self?.slettet.remove(id) }; self?.vis(error) }
+            catch { withAnimation(Bevegelse.snappy) { _ = self?.slettet.remove(id) }; self?.vis(error) }
         } angre: { [weak self] in
-            withAnimation(.snappy) { _ = self?.slettet.remove(id) }
+            withAnimation(Bevegelse.snappy) { _ = self?.slettet.remove(id) }
         }
     }
 
     /// Fjerner bankkoblingen med angre-boble. Kontoene og transaksjonene blir liggende.
     func fjernKoblingMedAngre(_ id: String, bank: String) {
-        withAnimation(.snappy) { _ = slettet.insert(id) }
+        withAnimation(Bevegelse.snappy) { _ = slettet.insert(id) }
         tilbyAngre("Koblingen til \(bank) er fjernet") { [weak self] in
             do { try await API.shared.kall("kobling_slett", ["id": id]); await self?.last() }
-            catch { withAnimation(.snappy) { _ = self?.slettet.remove(id) }; self?.vis(error) }
+            catch { withAnimation(Bevegelse.snappy) { _ = self?.slettet.remove(id) }; self?.vis(error) }
         } angre: { [weak self] in
-            withAnimation(.snappy) { _ = self?.slettet.remove(id) }
+            withAnimation(Bevegelse.snappy) { _ = self?.slettet.remove(id) }
         }
     }
 
     // MARK: Skjulte kontoer (designvalg punkt 20 og 21, Tor 12.12.2026)
 
-    /// Kontoen som nettopp ble skjult; angre-boblen vises mens den står her.
-    @Published var nyligSkjult: SkjultKonto?
     /// Kontoer som er skjult (lukket), til «Skjulte kontoer» i Innstillinger.
     @Published var skjulteKontoer: [SkjultKonto] = []
-    private var angreTimer: Task<Void, Never>?
 
-    /// Skjuler kontoen med en gang og viser «<navn> skjult  Angre» nederst i 6 sekunder.
+    /// Skjuler kontoen med en gang og viser «<navn> skjult  Angre» i den felles angre-boblen (før egen boble, gk-budsjett-28).
     func skjulKonto(_ k: Konto) async {
         let s = SkjultKonto(id: k.id, navn: k.navn, type: k.type, pa_budsjett: k.pa_budsjett, bank: k.bank)
         guard await settLukket(s, true) else { return }
-        withAnimation(.snappy) { nyligSkjult = s }
-        angreTimer?.cancel()
-        angreTimer = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(6))
-            guard !Task.isCancelled else { return }
-            withAnimation(.snappy) { self?.nyligSkjult = nil }
-        }
-    }
-
-    /// «Angre» i boblen: kontoen vises igjen.
-    func angreSkjulKonto() async {
-        guard let s = nyligSkjult else { return }
-        angreTimer?.cancel()
-        withAnimation(.snappy) { nyligSkjult = nil }
-        await visKontoIgjen(s)
+        tilbyAngre("\(k.navn) skjult", angre: { [weak self] in await self?.visKontoIgjen(s) })
     }
 
     /// «Vis igjen» i lista over skjulte kontoer.
     func visKontoIgjen(_ s: SkjultKonto) async {
-        withAnimation(.snappy) { skjulteKontoer.removeAll { $0.id == s.id } }
+        withAnimation(Bevegelse.snappy) { skjulteKontoer.removeAll { $0.id == s.id } }
         _ = await settLukket(s, false)
     }
 
@@ -590,7 +634,6 @@ struct PlanlagtListe: Decodable { var planlagte: [Planlagt] }
 final class PlanlagteLager: ObservableObject {
     static let shared = PlanlagteLager()
     @Published var alle: [Planlagt] = []
-    @Published var nyligSlettet: Planlagt?
 
     var sortert: [Planlagt] { alle.sorted { $0.neste < $1.neste } }
 
@@ -605,26 +648,29 @@ final class PlanlagteLager: ObservableObject {
         if !(await store.skriv("planlagt_lagre", p.json)) { await hent(store) }
     }
 
+    /// Slettes med den felles angre-boblen (samme på iPhone og Mac, gk-budsjett-26 og -28): fjernes fra lista med en gang
+    /// og sendes når angre-tiden er ute.
     func slett(_ p: Planlagt, _ store: Store) async {
-        alle.removeAll { $0.id == p.id }
-        withAnimation { nyligSlettet = p }
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(6))
-            if self.nyligSlettet?.id == p.id { withAnimation { self.nyligSlettet = nil } }
+        withAnimation(Bevegelse.snappy) { alle.removeAll { $0.id == p.id } }
+        let navn = (p.motpart ?? "").isEmpty ? "Planlagt" : p.motpart!
+        store.tilbyAngre("\(navn) slettet") {
+            _ = await store.skriv("planlagt_slett", ["id": p.id])
+        } angre: { [weak self] in
+            withAnimation(Bevegelse.snappy) { self?.alle.append(p) }
         }
-        _ = await store.skriv("planlagt_slett", ["id": p.id])
-    }
-
-    func angre(_ store: Store) async {
-        guard let p = nyligSlettet else { return }
-        withAnimation { nyligSlettet = nil }
-        await lagre(p, store)
     }
 
     /// Serveren fører det som har forfalt og flytter datoene frem. Tallene hentes på nytt bare når noe ble ført.
     func kjorForfalte(_ store: Store) async {
         struct Svar: Decodable { var fort: Int? }
-        guard let svar = try? await API.shared.hent(Svar.self, "planlagte_kjor"), (svar.fort ?? 0) > 0 else { return }
+        let svar: Svar
+        do { svar = try await API.shared.hent(Svar.self, "planlagte_kjor") }
+        catch {
+            // Uten nett prøves det igjen neste gang appen blir aktiv; andre feil vises (før svelget, gk-budsjett-10).
+            if !(error is URLError) { store.vis(error) }
+            return
+        }
+        guard (svar.fort ?? 0) > 0 else { return }
         await store.last()
         await hent(store)
     }

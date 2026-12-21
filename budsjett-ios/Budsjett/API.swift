@@ -75,14 +75,29 @@ final class API {
 
     func signOut() { session = nil }
 
+    /// Fornyingen som pågår. To kall samtidig deler den, så innloggingen ikke fornyes to ganger med samme nøkkel
+    /// (det andre kallet fikk før «Feil e-post eller passord» midt i bruk, gk-budsjett-16).
+    private var fornyer: Task<Void, Error>?
+    private let laas = NSLock()
+
     private func refresh() async throws {
-        guard let s = session else { throw APIError.notLoggedIn }
-        do {
-            session = try await Supabase.forny(s)
-        } catch let feil as SupabaseFeil where feil.erUtlopt {
-            session = nil
-            throw APIError.notLoggedIn
+        let jobb: Task<Void, Error> = laas.withLock {
+            if let f = fornyer { return f }
+            let f = Task { [weak self] in
+                guard let self else { return }
+                defer { self.laas.withLock { self.fornyer = nil } }
+                guard let s = self.session else { throw APIError.notLoggedIn }
+                do {
+                    self.session = try await Supabase.forny(s)
+                } catch let feil as SupabaseFeil where feil.erUtlopt {
+                    self.session = nil
+                    throw APIError.notLoggedIn
+                }
+            }
+            fornyer = f
+            return f
         }
+        try await jobb.value
     }
 
 

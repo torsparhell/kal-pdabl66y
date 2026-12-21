@@ -10,7 +10,8 @@ struct MacPlan: View {
     @State private var visning: Visning = .utgifter
     @State private var somLinje = true
     @State private var hverForSeg = true
-    @State private var valgteHvem: Set<String> = ["Tor", "Elisabeth", "Annet"]
+    /// Inntektsseriene som er slått av. Navnene kommer fra dataene, ikke fra koden (repoet er offentlig, gk-budsjett-18)
+    @State private var skjulteHvem: Set<String> = []
     @State private var valgteKategorier: Set<String> = []
     @State private var redigerMal: Plan.Mal?
     @State private var nyttMal = false
@@ -24,8 +25,8 @@ struct MacPlan: View {
         guard let d = data else { return [] }
         switch visning {
         case .inntekt:
-            return d.inntekt.filter { valgteHvem.contains($0.hvem) }.compactMap { r in
-                Fmt.dag(r.maned).map { Punkt(maned: $0, serie: r.hvem == "Tor" ? "Min lønn" : (r.hvem == "Elisabeth" ? "Elisabeths lønn" : "Annet"), sum: r.sum) }
+            return d.inntekt.filter { !skjulteHvem.contains($0.hvem) }.compactMap { r in
+                Fmt.dag(r.maned).map { Punkt(maned: $0, serie: Historikk.inntektNavn(r.hvem), sum: r.sum) }
             }
         case .utgifter:
             let valgte = valgteKategorier.isEmpty ? Set(alleKategorier) : valgteKategorier
@@ -87,8 +88,9 @@ struct MacPlan: View {
             }
         }
         .task { await last() }
-        .sheet(item: $redigerMal, onDismiss: { Task { await last() } }) { m in MacLangtidsmal(mal: m) }
-        .sheet(isPresented: $nyttMal, onDismiss: { Task { await last() } }) { MacLangtidsmal(mal: nil) }
+        .onChange(of: store.transaksjonerEndret) { Task { await last() } }
+        .sheet(item: $redigerMal, onDismiss: { Task { await last() } }) { m in MacLangtidsmal(mal: m).feilBannerIArk() }
+        .sheet(isPresented: $nyttMal, onDismiss: { Task { await last() } }) { MacLangtidsmal(mal: nil).feilBannerIArk() }
         .sheet(item: $rapport) { r in
             NavigationStack {
                 Group {
@@ -118,9 +120,7 @@ struct MacPlan: View {
                     Spacer()
                     switch visning {
                     case .inntekt:
-                        Toggle("Min lønn", isOn: hvem("Tor"))
-                        Toggle("Elisabeths lønn", isOn: hvem("Elisabeth"))
-                        Toggle("Annet", isOn: hvem("Annet"))
+                        ForEach(data?.inntektHvem ?? [], id: \.self) { h in Toggle(Historikk.inntektNavn(h), isOn: hvem(h)) }
                     case .utgifter:
                         Menu(valgteKategorier.isEmpty ? "Alle kategorier" : "\(valgteKategorier.count) kategorier") {
                             Button("Alle kategorier") { valgteKategorier = [] }
@@ -250,16 +250,16 @@ struct MacPlan: View {
                     MacMalRad(mal: m)
                         .contentShape(Rectangle())
                         .onTapGesture(count: 2) { redigerMal = m }
-                        .contextMenu { Button("Rediger …") { redigerMal = m } }
+                        .contextMenu { Button("Rediger") { redigerMal = m } }
                 }
-                Button("Nytt mål …") { nyttMal = true }
+                Button("Nytt mål") { nyttMal = true }
             }
             .padding(6)
         } label: { Text("Langtidsmål").font(.headline) }
     }
 
     private func hvem(_ h: String) -> Binding<Bool> {
-        Binding(get: { valgteHvem.contains(h) }, set: { p in if p { valgteHvem.insert(h) } else { valgteHvem.remove(h) } })
+        Binding(get: { !skjulteHvem.contains(h) }, set: { p in if p { skjulteHvem.remove(h) } else { skjulteHvem.insert(h) } })
     }
 
     /// Ved feil beholdes det som vises, og feilen vises (før ble grafen byttet ut med en evig spinner).
@@ -368,10 +368,9 @@ struct MacLangtidsmal: View {
             "kategori_id": jsonVerdi(kobling.hasPrefix("c:") ? String(kobling.dropFirst(2)) : nil),
         ]
         if let id = mal?.id { b["id"] = id }
-        guard !lagrer else { return }
-        lagrer = true
-        defer { lagrer = false }
-        do { try await API.shared.kall("langtidsmal_lagre", b); dismiss() } catch { store.vis(error) }
+        // Lukker med en gang og sendes i bakgrunnen med klient-id (gk-budsjett-07, -09)
+        store.sendNy("langtidsmal_lagre", b)
+        dismiss()
     }
 
     private func slett() {

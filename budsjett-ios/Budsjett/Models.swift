@@ -344,3 +344,46 @@ extension Fmt {
         return tall.string(from: NSNumber(value: v.rounded())) ?? "\(Int(v))"
     }
 }
+
+/// Tolker beløp som «1 200,50», «1.500», «1.234,56», «-300» eller «+500». `relativTil` gir regning som i YNAB («+500» legger til).
+/// Punktum som tusenskille leses riktig (før ble «1.500» til 1,5 kr, gk-budsjett-08). Felles for iPhone og Mac.
+func tolkBelop(_ s: String, relativTil: Double? = nil) -> Double? {
+    var t = s.replacingOccurrences(of: "kr", with: "")
+        .replacingOccurrences(of: "\u{00a0}", with: "")
+        .replacingOccurrences(of: "\u{202f}", with: "")
+        .replacingOccurrences(of: "\u{2212}", with: "-")
+        .replacingOccurrences(of: " ", with: "")
+        .replacingOccurrences(of: "'", with: "")
+        .trimmingCharacters(in: .whitespaces)
+    guard !t.isEmpty else { return nil }
+    var relativ = 0.0
+    if let r = relativTil, t.hasPrefix("+") {
+        relativ = r
+        t.removeFirst()
+    }
+    let harKomma = t.contains(","), harPunktum = t.contains(".")
+    if harKomma && harPunktum {
+        // Det siste skilletegnet er desimaltegnet, det andre er tusenskille
+        let lastKomma = t.lastIndex(of: ",")!, lastPunktum = t.lastIndex(of: ".")!
+        if lastKomma > lastPunktum { t = t.replacingOccurrences(of: ".", with: "").replacingOccurrences(of: ",", with: ".") }
+        else { t = t.replacingOccurrences(of: ",", with: "") }
+    } else if harKomma {
+        // Flere komma = tusenskille («1,500,000»); ett = desimaltegn
+        t = t.filter { $0 == "," }.count > 1 ? t.replacingOccurrences(of: ",", with: "") : t.replacingOccurrences(of: ",", with: ".")
+    } else if harPunktum, t.range(of: #"^[-+]?\d{1,3}(\.\d{3})+$"#, options: .regularExpression) != nil {
+        // «1.500» og «-30.000» er tusenskille, ikke desimaler
+        t = t.replacingOccurrences(of: ".", with: "")
+    }
+    guard let v = Double(t) else { return nil }
+    return relativ + v
+}
+
+extension Historikk {
+    /// Hvem inntekten er fra, slik databasen sier det – «Annet» sist
+    var inntektHvem: [String] {
+        let alle = Set(inntekt.map(\.hvem))
+        return alle.filter { $0 != "Annet" }.sorted() + (alle.contains("Annet") ? ["Annet"] : [])
+    }
+    /// Navnet på serien: «Annen inntekt» eller «<navn>s lønn»
+    static func inntektNavn(_ hvem: String) -> String { hvem == "Annet" ? "Annen inntekt" : "\(hvem)s lønn" }
+}

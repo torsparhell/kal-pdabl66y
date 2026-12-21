@@ -75,9 +75,11 @@ struct PlanView: View {
             .listStyle(.insetGrouped)
             .navigationTitle("Plan")
             .task { await last() }
+            // Mål som lagres i bakgrunnen etter at arket er lukket (gk-budsjett-07)
+            .onChange(of: store.transaksjonerEndret) { Task { await last() } }
             .refreshable { await last() }
-            .sheet(item: $redigerMal, onDismiss: { Task { await last() } }) { m in LangtidsmalEditor(mal: m) }
-            .sheet(isPresented: $nyttMal, onDismiss: { Task { await last() } }) { LangtidsmalEditor(mal: nil) }
+            .sheet(item: $redigerMal, onDismiss: { Task { await last() } }) { m in LangtidsmalEditor(mal: m).feilBannerIArk() }
+            .sheet(isPresented: $nyttMal, onDismiss: { Task { await last() } }) { LangtidsmalEditor(mal: nil).feilBannerIArk() }
         }
     }
 
@@ -236,6 +238,9 @@ struct LangtidsmalEditor: View {
     @State var ferdig = false
     /// Sperre mot dobbelttrykk mens lagringen pågår
     @State var lagrer = false
+    /// Avbryt eller slett: ingen autolagring når arket lukkes
+    @State var forkast = false
+    @Environment(\.scenePhase) private var fase
 
     var body: some View {
         NavigationStack {
@@ -266,11 +271,18 @@ struct LangtidsmalEditor: View {
             .navigationTitle(mal == nil ? "Nytt mål" : "Mål")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Lagre") { Task { await lagre() } }.disabled(navn.trimmingCharacters(in: .whitespaces).isEmpty || lagrer)
+                // Nytt mål: Avbryt/Legg til. Eksisterende mål autolagres, så nedsveip ikke mister noe (gk-budsjett-39)
+                if mal == nil {
+                    ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { forkast = true; dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Legg til") { lagre(); forkast = true; dismiss() }.disabled(navn.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
+                } else {
+                    ToolbarItem(placement: .confirmationAction) { Button("Ferdig") { dismiss() } }
                 }
             }
+            .onDisappear { if mal != nil && !forkast { lagre() } }
+            .onChange(of: fase) { _, ny in if ny == .background && mal != nil && !forkast { lagre() } }
             .onAppear {
                 guard let m = mal else { return }
                 navn = m.navn
@@ -283,7 +295,9 @@ struct LangtidsmalEditor: View {
         }
     }
 
-    private func lagre() async {
+    /// Sendes i bakgrunnen (arket lukkes med en gang, gk-budsjett-07); nytt mål får klient-id (gk-budsjett-09).
+    private func lagre() {
+        guard !navn.trimmingCharacters(in: .whitespaces).isEmpty else { return }
         var b: [String: Any] = [
             "navn": navn.trimmingCharacters(in: .whitespaces),
             "malbelop": jsonVerdi(tolkBelop(belopTekst)),
@@ -294,26 +308,25 @@ struct LangtidsmalEditor: View {
             "kategori_id": jsonVerdi(kobling.hasPrefix("c:") ? String(kobling.dropFirst(2)) : nil),
         ]
         if let id = mal?.id { b["id"] = id }
-        guard !lagrer else { return }
-        lagrer = true
-        defer { lagrer = false }
-        do { try await API.shared.kall("langtidsmal_lagre", b); dismiss() } catch { store.vis(error) }
+        store.sendNy("langtidsmal_lagre", b)
     }
 
     private func slett() {
-        guard let m = mal, !lagrer else { return }
+        guard let m = mal else { return }
+        forkast = true
         store.slettMalMedAngre(m.id, navn: m.navn)
         dismiss()
     }
 }
 
-/// Grafer over tid: inntekt (Tor, Elisabeth, annet), utgifter (valgfrie kategorier) og nettoformue.
+/// Grafer over tid: inntekt (per person og annet), utgifter (valgfrie kategorier) og nettoformue.
 struct OverTidView: View {
     @EnvironmentObject var store: Store
     enum Visning: String, CaseIterable, Identifiable { case inntekt = "Inntekt", utgifter = "Utgifter", netto = "Nettoformue"; var id: String { rawValue } }
     @State var visning: Visning = .utgifter
     @State var data: Historikk?
-    @State var valgteHvem: Set<String> = ["Tor", "Elisabeth", "Annet"]
+    /// Inntektsseriene som er slått av. Navnene kommer fra dataene, ikke fra koden (repoet er offentlig, gk-budsjett-18)
+    @State var skjulteHvem: Set<String> = []
     @State var valgteKategorier: Set<String> = []
     @State var visVelger = false
     @State var hverForSeg = true
@@ -329,8 +342,8 @@ struct OverTidView: View {
         guard let d = data else { return [] }
         switch visning {
         case .inntekt:
-            return d.inntekt.filter { valgteHvem.contains($0.hvem) }.compactMap { r in
-                Fmt.dag(r.maned).map { Punkt(maned: $0, serie: r.hvem == "Tor" ? "Min lønn" : (r.hvem == "Elisabeth" ? "Elisabeths lønn" : "Annet"), sum: r.sum) }
+            return d.inntekt.filter { !skjulteHvem.contains($0.hvem) }.compactMap { r in
+                Fmt.dag(r.maned).map { Punkt(maned: $0, serie: Historikk.inntektNavn(r.hvem), sum: r.sum) }
             }
         case .utgifter:
             let valgte = valgteKategorier.isEmpty ? Set(alleKategorier) : valgteKategorier
@@ -443,9 +456,7 @@ struct OverTidView: View {
 
             switch visning {
             case .inntekt:
-                Toggle("Min lønn (CargoNet)", isOn: binding(for: "Tor"))
-                Toggle("Elisabeths lønn", isOn: binding(for: "Elisabeth"))
-                Toggle("Annen inntekt", isOn: binding(for: "Annet"))
+                ForEach(data?.inntektHvem ?? [], id: \.self) { h in Toggle(Historikk.inntektNavn(h), isOn: binding(for: h)) }
             case .utgifter:
                 Button { visVelger = true } label: {
                     LabeledContent("Kategorier") {
@@ -489,7 +500,7 @@ struct OverTidView: View {
     }
 
     private func binding(for hvem: String) -> Binding<Bool> {
-        Binding(get: { valgteHvem.contains(hvem) }, set: { p in if p { valgteHvem.insert(hvem) } else { valgteHvem.remove(hvem) } })
+        Binding(get: { !skjulteHvem.contains(hvem) }, set: { p in if p { skjulteHvem.remove(hvem) } else { skjulteHvem.insert(hvem) } })
     }
 
     /// Ved feil beholdes forrige graf; første gang vises «Prøv igjen» i stedet for en evig spinner.

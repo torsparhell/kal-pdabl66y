@@ -56,6 +56,14 @@ enum BudsjettKo {
             let delta = belop - k.fordelt
             endreKategori(id) { $0.fordelt = belop; $0.tilgjengelig += delta }
             ov.klar_til_fordeling -= delta
+        case "fordel_flere":
+            guard gjelder, let liste = b["belop"] as? [String: Double] else { return }
+            for (id, belop) in liste {
+                guard let k = kategori(id) else { continue }
+                let delta = belop - k.fordelt
+                endreKategori(id) { $0.fordelt = belop; $0.tilgjengelig += delta }
+                ov.klar_til_fordeling -= delta
+            }
         case "flytt":
             guard gjelder, let belop = b["belop"] as? Double else { return }
             let fra = b["fra_kategori_id"] as? String, til = b["til_kategori_id"] as? String

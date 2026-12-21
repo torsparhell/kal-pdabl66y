@@ -214,24 +214,26 @@ struct FordeltCelle: View {
     }
 }
 
+/// Klar til fordeling som en rolig linje med farget prikk og beløp, lik iPhone – ikke helgrønt/helrødt felt
+/// (budsjett-ios/DESIGN.md, Tor 30.11.2026; gk-budsjett-24).
 struct KlarTilFordelingLinje: View {
     @EnvironmentObject var store: Store
     var body: some View {
         let klar = store.oversikt?.klar_til_fordeling ?? 0
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(Fmt.belop(klar)).font(.title2.bold()).monospacedDigit()
-                Text(klar < -0.5 ? "Du har fordelt mer enn du har" : (klar > 0.5 ? "Klar til fordeling" : "Alle kronene har en jobb"))
-                    .font(.caption)
-            }
+        let farge: Color = klar < -0.5 ? .orange : (klar > 0.5 ? .green : .secondary)
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Circle().fill(farge).frame(width: 9, height: 9).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
+            Text(klar < -0.5 ? "Fordelt for mye" : (klar > 0.5 ? "Klar til fordeling" : "Alle kronene har en jobb"))
+                .font(.headline)
+            Text(Fmt.belop(klar)).font(.title2.bold()).monospacedDigit().foregroundStyle(farge)
+                .contentTransition(.numericText(value: klar))
             Spacer()
             if let n = store.oversikt?.ukategorisert, n > 0 {
                 Label("\(n) uten kategori", systemImage: "questionmark.circle").font(.callout)
             }
         }
-        .foregroundStyle(klar < -0.5 ? Color.white : (klar > 0.5 ? Color.white : Color.primary))
         .padding(.horizontal, 16).padding(.vertical, 8)
-        .background(klar < -0.5 ? Color.orange : (klar > 0.5 ? Color.green : Color.secondary.opacity(0.12)))
+        .overlay(alignment: .bottom) { Rectangle().fill(farge.opacity(0.5)).frame(height: 2) }
     }
 }
 
@@ -369,7 +371,7 @@ struct MacKategoriInspektor: View {
         .task(id: "\(kategori.id)\(store.manedIso)\(kategori.aktivitet)") { await lastTransaksjoner() }
         .onAppear { fyllMal() }
         .sheet(item: $redigerer, onDismiss: { Task { await lastTransaksjoner(); await store.last() } }) { t in
-            MacTransaksjonEditor(eksisterende: t, kontoId: nil)
+            MacTransaksjonEditor(eksisterende: t, kontoId: nil).feilBannerIArk()
         }
     }
 

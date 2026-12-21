@@ -74,19 +74,6 @@ struct KontoerView: View {
             }
             .listStyle(.insetGrouped)
             .navigationTitle("Kontoer")
-            // Angre-boble etter «Skjul» (designvalg punkt 20): «Sparekonto skjult  Angre»
-            .overlay(alignment: .bottom) {
-                if let k = store.nyligSkjult {
-                    HStack(spacing: 12) {
-                        Text("\(k.navn) skjult").font(.subheadline)
-                        Button("Angre") { Task { await store.angreSkjulKonto() } }.font(.subheadline.bold()).frame(minHeight: 44)
-                    }
-                    .padding(.horizontal, 18)
-                    .glassEffect(.regular.interactive(), in: .capsule)
-                    .padding(.bottom, 8)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
-            }
             .navigationDestination(for: Konto.self) { KontoView(konto: $0) }
             .navigationDestination(isPresented: $visSkjulte) { SkjulteKontoerView() }
             .task { await store.hentSkjulteKontoer() }
@@ -104,9 +91,9 @@ struct KontoerView: View {
                 }
             }
             .refreshable { await store.synk(); await store.hentSkjulteKontoer() }
-            .sheet(isPresented: $visKobleBank) { KobleBankView() }
-            .sheet(isPresented: $visNyKonto) { NyKontoView() }
-            .sheet(isPresented: $visInnstillinger) { NavigationStack { InnstillingerView() } }
+            .sheet(isPresented: $visKobleBank) { KobleBankView().feilBannerIArk() }
+            .sheet(isPresented: $visNyKonto) { NyKontoView().feilBannerIArk() }
+            .sheet(isPresented: $visInnstillinger) { NavigationStack { InnstillingerView() }.feilBannerIArk() }
             .alert("Gi nytt navn", isPresented: Binding(get: { omdop != nil }, set: { if !$0 { omdop = nil } })) {
                 TextField("Navn", text: $nyttNavn)
                 Button("Avbryt", role: .cancel) {}
@@ -116,6 +103,8 @@ struct KontoerView: View {
     }
 
     private func lagre(_ k: Konto, navn: String? = nil, lukket: Bool = false) async {
+        // Tomt navn lagres ikke (gk-budsjett-13)
+        if let navn, navn.trimmingCharacters(in: .whitespaces).isEmpty { return }
         do {
             try await API.shared.kall("konto_lagre", ["id": k.id, "navn": navn ?? k.navn, "type": k.type,
                                                       "pa_budsjett": k.pa_budsjett, "lukket": lukket])
@@ -156,6 +145,8 @@ struct KontoView: View {
     @State var visAvstem = false
     @State var avstemTekst = ""
     @State var godkjent = 0
+    @State var omdop = false
+    @State var nyttNavn = ""
     /// Siste side var full, så det kan finnes eldre transaksjoner
     @State var harFlere = false
     @State var henterFlere = false
@@ -189,7 +180,7 @@ struct KontoView: View {
                         .buttonStyle(.plain)
                         .swipeActions(edge: .leading, allowsFullSwipe: true) {
                             if !t.godkjent {
-                                Button { Task { await store.godkjenn([t.id]); godkjent += 1; await last() } } label: {
+                                Button { godkjennMedAngre(t) } label: {
                                     Label("Godkjenn", systemImage: "checkmark")
                                 }.tint(.green)
                             }
@@ -221,12 +212,35 @@ struct KontoView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { ny = true } label: { Image(systemName: "plus") }.accessibilityLabel("Ny transaksjon")
             }
+            // Gi nytt navn og Skjul som synlige valg, ikke bare sveip på lista (gk-budsjett-20)
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button { nyttNavn = levende.navn; omdop = true } label: { Label("Gi nytt navn", systemImage: "pencil") }
+                    Button { Task { await store.skjulKonto(levende) } } label: { Label("Skjul kontoen", systemImage: "eye.slash") }
+                } label: { Image(systemName: "ellipsis.circle") }
+                .accessibilityLabel("Valg for kontoen")
+            }
+        }
+        .alert("Gi nytt navn", isPresented: $omdop) {
+            TextField("Navn", text: $nyttNavn)
+            Button("Avbryt", role: .cancel) {}
+            Button("Lagre") {
+                let n = nyttNavn.trimmingCharacters(in: .whitespaces)
+                guard !n.isEmpty else { return }
+                let k = levende
+                Task {
+                    do {
+                        try await API.shared.kall("konto_lagre", ["id": k.id, "navn": n, "type": k.type, "pa_budsjett": k.pa_budsjett, "lukket": false])
+                        await store.last()
+                    } catch { store.vis(error) }
+                }
+            }
         }
         .sheet(item: $redigerer, onDismiss: { Task { await last(); await store.last() } }) { t in
-            TransaksjonEditor(eksisterende: t, kontoId: t.konto_id)
+            TransaksjonEditor(eksisterende: t, kontoId: t.konto_id).feilBannerIArk()
         }
         .sheet(isPresented: $ny, onDismiss: { Task { await last(); await store.last() } }) {
-            TransaksjonEditor(eksisterende: nil, kontoId: konto.id)
+            TransaksjonEditor(eksisterende: nil, kontoId: konto.id).feilBannerIArk()
         }
         .alert("Avstem saldo", isPresented: $visAvstem) {
             TextField("Saldo", text: $avstemTekst).keyboardType(.numbersAndPunctuation)
@@ -266,8 +280,20 @@ struct KontoView: View {
         harFlere = l.count >= Self.side && !nye.isEmpty
     }
 
+    /// Godkjenner med en gang på skjermen, med angre-boble; sendes når tiden er ute (gk-budsjett-27, -32).
+    private func godkjennMedAngre(_ t: Transaksjon) {
+        if let i = transaksjoner.firstIndex(where: { $0.id == t.id }) { withAnimation(Bevegelse.snappy) { transaksjoner[i].godkjent = true } }
+        godkjent += 1
+        store.tilbyAngre("Godkjent") {
+            await store.godkjenn([t.id])
+            if store.ko.isEmpty { await store.last() }
+        } angre: {
+            if let i = transaksjoner.firstIndex(where: { $0.id == t.id }) { withAnimation(Bevegelse.snappy) { transaksjoner[i].godkjent = false } }
+        }
+    }
+
     private func avstem() async {
-        guard let v = tolkBelop(avstemTekst) else { return }
+        guard let v = tolkBelop(avstemTekst) else { store.ugyldigBelop(avstemTekst); return }
         do {
             try await API.shared.kall("avstem", ["konto_id": konto.id, "saldo": v])
             await store.last(); await last()
@@ -339,9 +365,6 @@ struct KobleBankView: View {
     var body: some View {
         NavigationStack {
             List {
-                if let feil {
-                    Section { Text(feil).foregroundStyle(.orange) }
-                }
                 Section {
                     ForEach(treff) { b in
                         Button { Task { await koble(b.navn) } } label: {
@@ -361,7 +384,8 @@ struct KobleBankView: View {
                         .disabled(kobler != nil)
                     }
                 } footer: {
-                    Text("Du logger inn med BankID hos banken. Appen får bare lese saldo og transaksjoner – den kan aldri flytte penger. Finner du ikke kortet ditt, kan du legge det inn for hånd.")
+                    // Kort, ikke grå tekstvegg (Tor 21.12.2026, gk-budsjett-31)
+                    Text("**Bare lesetilgang** – appen kan aldri flytte penger.")
                 }
             }
             .overlay { if laster { ProgressView() } }
@@ -373,7 +397,7 @@ struct KobleBankView: View {
                 do {
                     banker = try await API.shared.hent(BankListe.self, "banker").banker
                     if let f = forhandsvalgt { await koble(f) }
-                } catch { feil = norskFeil(error) }
+                } catch { store.vis(error) /* banner med kode, i app_feil (gk-budsjett-25) */ }
                 laster = false
             }
         }
@@ -391,7 +415,7 @@ struct KobleBankView: View {
         } catch let e as ASWebAuthenticationSessionError where e.code == .canceledLogin {
             await store.last()
         } catch {
-            feil = norskFeil(error)
+            store.vis(error) /* banner med kode, i app_feil (gk-budsjett-25) */
         }
     }
 }
@@ -452,12 +476,17 @@ struct NyKontoView: View {
         lagrer = true
         defer { lagrer = false }
         var b: [String: Any] = ["navn": navn.trimmingCharacters(in: .whitespaces), "type": type, "pa_budsjett": paBudsjett]
-        if let s = tolkBelop(saldoTekst) { b["startsaldo"] = s }
-        if let r = tolkBelop(renteTekst) { b["rente"] = r }
-        do {
-            try await API.shared.kall("konto_lagre", b)
-            await store.last()
-            dismiss()
-        } catch { store.vis(error) }
+        // Ugyldig beløp sier fra i stedet for at kontoen lages uten startsaldo (gk-budsjett-13)
+        if !saldoTekst.trimmingCharacters(in: .whitespaces).isEmpty {
+            guard let s = tolkBelop(saldoTekst) else { store.ugyldigBelop(saldoTekst); return }
+            b["startsaldo"] = s
+        }
+        if !renteTekst.trimmingCharacters(in: .whitespaces).isEmpty {
+            guard let r = tolkBelop(renteTekst) else { store.ugyldigBelop(renteTekst); return }
+            b["rente"] = r
+        }
+        // Lukker med en gang; sendes i bakgrunnen med klient-id (gk-budsjett-07, -09)
+        store.sendNy("konto_lagre", b)
+        dismiss()
     }
 }

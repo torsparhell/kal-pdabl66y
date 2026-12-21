@@ -120,10 +120,8 @@ struct TransaksjonEditor: View {
                 } else {
                     // En transaksjon du har fra før, lagres av seg selv (autolagring, designgjennomgangen 20.12.2026)
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Ferdig") {
-                            if endret && gyldig { lagret = tilstand; Task { await lagre() } } else { dismiss() }
-                        }
-                        .disabled(lagrer)
+                        // Lukker med en gang; autolagringen i onDisappear sender endringen (før ventet arket opptil 20 s, gk-budsjett-07)
+                        Button("Ferdig") { dismiss() }
                     }
                 }
             }

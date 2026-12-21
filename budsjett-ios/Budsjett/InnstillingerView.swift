@@ -5,6 +5,8 @@ struct InnstillingerView: View {
     @Environment(\.dismiss) var dismiss
     @State var fornyBank: String?
     @State var visOm = false
+    @State var sporLoggUt = false
+    @ObservedObject private var planlagte = PlanlagteLager.shared
 
     var body: some View {
         List {
@@ -15,6 +17,9 @@ struct InnstillingerView: View {
                             Text(k.aspsp)
                             Spacer()
                             Text(k.statusTekst).font(.subheadline).foregroundStyle(k.status == "aktiv" ? Color.secondary : Color.orange)
+                            // Synlig knapp – sveip alene er usynlig (Tor 11.12.2026, gk-budsjett-19)
+                            Button { fornyBank = k.aspsp } label: { Label("Forny", systemImage: "arrow.clockwise") }
+                                .buttonStyle(.bordered).controlSize(.small)
                         }
                         if let g = Fmt.datoFraTid(k.gyldig_til), k.status == "aktiv" {
                             Text("Samtykket gjelder til \(g.formatted(date: .long, time: .omitted))").font(.caption).foregroundStyle(.secondary)
@@ -43,7 +48,7 @@ struct InnstillingerView: View {
                 }
                 .disabled(store.synker)
             } header: { Text("Bankkoblinger") } footer: {
-                Text("Banken henter nye transaksjoner tre ganger om dagen. Samtykket må fornyes med BankID omtrent hvert halvår – sveip på banken for å fornye.")
+                Text("Hentes tre ganger om dagen. Forny med BankID hvert halvår.")
             }
 
             Section {
@@ -58,7 +63,7 @@ struct InnstillingerView: View {
                 // Forslag 20.12.2026 (gren forslag/budsjett-planlagte)
                 NavigationLink { PlanlagteView() } label: {
                     LabeledContent {
-                        Text("\(PlanlagteLager.shared.alle.count)").monospacedDigit()
+                        Text("\(planlagte.alle.count)").monospacedDigit()
                     } label: { Label("Planlagte transaksjoner", systemImage: "calendar.badge.clock") }
                 }
                 Button { visOm = true } label: { Label("Slik virker budsjettet", systemImage: "questionmark.circle") }
@@ -66,17 +71,33 @@ struct InnstillingerView: View {
 
             Section {
                 if let e = API.shared.session?.email { LabeledContent("Logget inn som", value: e) }
-                Button("Logg ut", role: .destructive) { store.logout(); dismiss() }
+                if store.loggUtNarSendt {
+                    Label("Logger ut når \(store.ko.count) endringer er sendt", systemImage: "clock.arrow.circlepath")
+                        .foregroundStyle(.secondary)
+                } else {
+                    // Valgboks bare når noe venter på nett (skisse 1 A, Tor 21.12.2026, gk-budsjett-01)
+                    Button("Logg ut", role: .destructive) {
+                        if store.ko.isEmpty { store.logout(); dismiss() } else { sporLoggUt = true }
+                    }
+                    .confirmationDialog("", isPresented: $sporLoggUt, titleVisibility: .hidden) {
+                        Button("Logg ut når de er sendt") { store.loggUtNarKoErSendt(); dismiss() }
+                        Button("Logg ut og kast \(store.ko.count) endringer", role: .destructive) { store.logout(); dismiss() }
+                        Button("Avbryt", role: .cancel) {}
+                    }
+                }
             }
         }
         .listStyle(.insetGrouped)
         .navigationTitle("Innstillinger")
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Ferdig") { dismiss() } } }
         .sheet(item: Binding(get: { fornyBank.map { BankNavn(navn: $0) } }, set: { fornyBank = $0?.navn })) { b in
-            KobleBankView(forhandsvalgt: b.navn)
+            KobleBankView(forhandsvalgt: b.navn).feilBannerIArk()
         }
         .sheet(isPresented: $visOm) { OmMetoden() }
-        .task { await store.hentSkjulteKontoer() }
+        .task {
+            await store.hentSkjulteKontoer()
+            await planlagte.hent(store)   // tallet i raden «Planlagte transaksjoner» (gk-budsjett-12)
+        }
         // Fjerning skjer med en gang, med angre-boble nederst (designgjennomgangen 20.12.2026)
         .angreBoble()
     }
@@ -128,6 +149,8 @@ struct KategoriAdmin: View {
     @State var visNyGruppe = false
     @State var omdop: KategoriInfo?
     @State var omdopNavn = ""
+    /// Klient-id for neste nye kategori/gruppe, så et nytt trykk etter tidsavbrudd ikke lager to (gk-budsjett-09)
+    @State var nyId = UUID().uuidString.lowercased()
 
     var body: some View {
         List {
@@ -140,6 +163,14 @@ struct KategoriAdmin: View {
                                 Text(k.navn).foregroundStyle(k.skjult ? Color.secondary : Color.primary)
                                 Spacer()
                                 if k.skjult { Text("Skjult").font(.caption).foregroundStyle(.secondary) }
+                                // Synlig knapp for Skjul/Vis (før bare sveip, gk-budsjett-20)
+                                if k.spesial == nil {
+                                    Button { Task { await lagre(k, skjult: !k.skjult) } } label: {
+                                        Image(systemName: k.skjult ? "eye" : "eye.slash")
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .accessibilityLabel(k.skjult ? "Vis" : "Skjul")
+                                }
                             }
                             .contentShape(Rectangle())
                         }
@@ -183,6 +214,9 @@ struct KategoriAdmin: View {
     }
 
     private func lagre(_ k: KategoriInfo, skjult: Bool? = nil, navn: String? = nil) async {
+        // Tomt navn lagres ikke (gk-budsjett-13)
+        let navn = navn?.trimmingCharacters(in: .whitespaces)
+        if let navn, navn.isEmpty { return }
         let b: [String: Any] = ["id": k.id, "navn": navn ?? k.navn, "gruppe_id": jsonVerdi(k.gruppe_id), "skjult": skjult ?? k.skjult,
                                 "sortering": k.sortering ?? 0, "notat": jsonVerdi(k.notat), "mal_type": jsonVerdi(k.mal_type),
                                 "mal_belop": jsonVerdi(k.mal_belop), "mal_dato": jsonVerdi(k.mal_dato)]
@@ -193,16 +227,22 @@ struct KategoriAdmin: View {
         let navn = nyttNavn.trimmingCharacters(in: .whitespaces)
         guard !navn.isEmpty else { return }
         let sort = (store.kategorier.filter { $0.gruppe_id == g.id }.compactMap(\.sortering).max() ?? 0) + 1
-        do { try await API.shared.kall("kategori_lagre", ["gruppe_id": g.id, "navn": navn, "sortering": sort]); await store.last() }
-        catch { store.vis(error) }
+        do {
+            try await API.shared.kall("kategori_lagre", ["gruppe_id": g.id, "navn": navn, "sortering": sort, "ny_id": nyId])
+            nyId = UUID().uuidString.lowercased()
+            await store.last()
+        } catch { store.vis(error) }
     }
 
     private func nyGruppe() async {
         let navn = nyttNavn.trimmingCharacters(in: .whitespaces)
         guard !navn.isEmpty else { return }
         let sort = (store.grupper.map(\.sortering).max() ?? 0) + 1
-        do { try await API.shared.kall("gruppe_lagre", ["navn": navn, "sortering": sort]); await store.last() }
-        catch { store.vis(error) }
+        do {
+            try await API.shared.kall("gruppe_lagre", ["navn": navn, "sortering": sort, "ny_id": nyId])
+            nyId = UUID().uuidString.lowercased()
+            await store.last()
+        } catch { store.vis(error) }
     }
 }
 
@@ -218,9 +258,9 @@ struct RegelView: View {
                 }
                 .onDelete { idx in
                     let slett = idx.map { regler[$0] }
-                    regler.remove(atOffsets: idx)
-                    // Feiler slettingen, legges regelen tilbake i lista og feilen vises (før ble den svelget).
-                    Task {
+                    withAnimation { regler.remove(atOffsets: idx) }
+                    // Slettes etter angre-tiden, med angre-boble (før slettet for godt med en gang, gk-budsjett-26)
+                    store.tilbyAngre(slett.count == 1 ? "Regelen er slettet" : "\(slett.count) regler er slettet") {
                         for r in slett {
                             do { try await API.shared.kall("regel_slett", ["id": r.id]) }
                             catch {
@@ -228,15 +268,18 @@ struct RegelView: View {
                                 store.vis(error)
                             }
                         }
+                    } angre: {
+                        withAnimation { regler.append(contentsOf: slett); regler.sort { $0.monster < $1.monster } }
                     }
                 }
             } footer: {
-                Text("Regler lages når du slår på «Bruk alltid for …» på en transaksjon. Uten regel bruker appen kategorien du valgte sist for samme mottaker.")
+                Text("Lages med «Bruk alltid for» på en transaksjon.")
             }
         }
         .listStyle(.insetGrouped)
         .navigationTitle("Regler")
         .toolbar { EditButton() }
+        .angreBoble()
         .task {
             // Feil vises i stedet for en tom liste som ser ut som «ingen regler».
             do { regler = try await API.shared.hent(RegelListe.self, "regler").regler }

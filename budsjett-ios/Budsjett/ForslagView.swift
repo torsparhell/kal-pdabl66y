@@ -20,8 +20,8 @@ struct InnboksView: View {
 
     /// Godtatte forslag skjules med en gang (angre-boblen kan hente dem tilbake)
     private var synlige: [Transaksjon] { transaksjoner.filter { !store.godtatt.contains($0.id) && !store.slettet.contains($0.id) } }
-    private var mangler: [Transaksjon] { synlige.filter { $0.trengerKategori } }
-    private var grupper: [ForslagsGruppe] {
+    /// Regnes én gang per tegning i body (før flere ganger, gk-budsjett-37)
+    private func grupper(_ synlige: [Transaksjon]) -> [ForslagsGruppe] {
         let forslag = synlige.filter { !$0.trengerKategori }
         let ordbok = Dictionary(grouping: forslag) { t in
             t.overforing_konto_id != nil ? "Overføringer|Mellom egne kontoer" : "\(t.kategori ?? "")|\(t.detalj ?? t.kategori ?? "")"
@@ -34,6 +34,9 @@ struct InnboksView: View {
     }
 
     var body: some View {
+        let synlige = self.synlige
+        let mangler = synlige.filter { $0.trengerKategori }
+        let grupper = self.grupper(synlige)
         List {
             if lastet && synlige.isEmpty {
                 ContentUnavailableView("Alt er gjennomgått", systemImage: "checkmark.circle",
@@ -46,8 +49,8 @@ struct InnboksView: View {
             }
             if !grupper.isEmpty {
                 Section {
-                    Text("Godta et forslag ved å sveipe mot høyre, eller trykk for å velge noe annet. Du kan også godta en hel gruppe.")
-                        .font(.footnote).foregroundStyle(.secondary)
+                    // Kort, ikke grå tekstvegg (gk-budsjett-31)
+                    Text("**Sveip** for å godta · **trykk** for å endre").font(.footnote)
                 }
             }
             ForEach(grupper) { g in
@@ -81,6 +84,7 @@ struct InnboksView: View {
         .refreshable { await store.synk(); await last() }
         .sheet(item: $valgt, onDismiss: { Task { await last(); await store.last() } }) { t in
             ForslagKort(t: t)
+                .feilBannerIArk()
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
@@ -92,7 +96,8 @@ struct InnboksView: View {
             .buttonStyle(.plain)
             .swipeActions(edge: .leading, allowsFullSwipe: true) {
                 if !t.trengerKategori {
-                    Button { Task { await store.godkjenn([t.id]); godkjent += 1; await last() } } label: {
+                    // Raden glir bort med en gang og gir angre-boble (gk-budsjett-27, -32)
+                    Button { store.godtaMedAngre([t.id], tekst: "Forslaget er godtatt"); godkjent += 1 } label: {
                         Label("Godta", systemImage: "checkmark")
                     }.tint(.green)
                 }
@@ -222,7 +227,7 @@ struct ForslagKort: View {
                 Button("Lagre i Faste") { Task { await lagNy(gruppe: "Faste kostnader") } }
             } message: { Text("Kategorien lages, og transaksjonen flyttes dit.") }
             .sheet(isPresented: $visRediger, onDismiss: { dismiss() }) {
-                TransaksjonEditor(eksisterende: t, kontoId: t.konto_id)
+                TransaksjonEditor(eksisterende: t, kontoId: t.konto_id).feilBannerIArk()
             }
             .sensoryFeedback(.success, trigger: ferdig)
         }
@@ -248,13 +253,11 @@ struct ForslagKort: View {
         Task { _ = await s.lagre(f) }
     }
 
+    /// Lukker med en gang (før ventet arket på nettet og kunne trykkes to ganger, gk-budsjett-07 og -09)
     private func skillUt(_ navn: String) async {
-        do {
-            try await API.shared.kall("skill_ut", ["detalj": t.detalj ?? navn, "navn": navn])
-            await store.last()
-            ferdig += 1
-            dismiss()
-        } catch { store.vis(error) }
+        ferdig += 1
+        store.sendNy("skill_ut", ["detalj": t.detalj ?? navn, "navn": navn])
+        dismiss()
     }
 
     private func lagNy(gruppe: String) async {
@@ -289,6 +292,10 @@ struct UndergrupperView: View {
                         }
                         Spacer()
                         Text(Fmt.belop(g.sum)).monospacedDigit().foregroundStyle(.secondary)
+                        // Synlig knapp, ikke bare sveip (gk-budsjett-20)
+                        Button { navn = g.detalj; skillUt = g } label: { Image(systemName: "plus.square.on.square") }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Skill ut som egen kategori")
                     }
                     .swipeActions {
                         Button { navn = g.detalj; skillUt = g } label: { Label("Skill ut", systemImage: "plus.square.on.square") }
@@ -299,7 +306,7 @@ struct UndergrupperView: View {
                     }
                 }
             } footer: {
-                Text("Alt som havner i Diverse, får en undergruppe. Sveip på en gruppe for å gjøre den til en egen kategori – alle transaksjonene flyttes med.")
+                Text("Trykk \(Image(systemName: "plus.square.on.square")) for å gjøre en gruppe til egen kategori.")
             }
         }
         .listStyle(.insetGrouped)
@@ -310,12 +317,8 @@ struct UndergrupperView: View {
             Button("Avbryt", role: .cancel) {}
             Button("Lag") {
                 if let g = skillUt {
-                    Task {
-                        do {
-                            try await API.shared.kall("skill_ut", ["detalj": g.detalj, "navn": navn.isEmpty ? g.detalj : navn])
-                            await store.last(); await last()
-                        } catch { store.vis(error) }
-                    }
+                    store.sendNy("skill_ut", ["detalj": g.detalj, "navn": navn.isEmpty ? g.detalj : navn])
+                    withAnimation(Bevegelse.snappy) { grupper.removeAll { $0.id == g.id } }
                 }
             }
         } message: { Text("Kategorien legges under Variable kostnader.") }

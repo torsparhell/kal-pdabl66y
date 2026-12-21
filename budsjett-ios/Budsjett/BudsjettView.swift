@@ -1,16 +1,5 @@
 import SwiftUI
 
-extension BudsjettKategori.Status {
-    var farge: Color {
-        switch self {
-        case .negativ: return .orange
-        case .kreditt: return .orange
-        case .underfinansiert: return .yellow
-        case .ok: return .green
-        case .null: return .secondary
-        }
-    }
-}
 
 struct BudsjettView: View {
     @EnvironmentObject var store: Store
@@ -20,6 +9,10 @@ struct BudsjettView: View {
     @State var fordelt = 0
     @Environment(\.horizontalSizeClass) private var bredde
     @AppStorage("sammenslatteGrupper") var sammenslattRa = "Kredittkortbetalinger"
+    /// Hvor langt Tor hadde rullet, så lista åpner der han var (Tor 13.12.2026, gk-budsjett-30)
+    @AppStorage("budsjettRullet") private var rullet: Double = 0
+    @State private var posisjon = ScrollPosition()
+    @State private var rullGjenopprettet = false
 
     private var sammenslatte: Set<String> { Set(sammenslattRa.split(separator: "|").map(String.init)) }
     private func veksle(_ navn: String) {
@@ -111,14 +104,17 @@ struct BudsjettView: View {
         NavigationStack {
             List {
                 if let t = store.frakoblet {
-                    // Uten nett: tallene er fra telefonen (30.11.2026)
+                    // Uten nett: tallene er fra telefonen (30.11.2026). Korte linjer, ikke grå tekstvegg (gk-budsjett-31)
                     Section {
-                        Label((t == .distantPast ? "Uten nett – viser det som er lagret på telefonen"
-                              : "Uten nett – tallene er fra \(t.formatted(.relative(presentation: .named).locale(Locale(identifier: "nb_NO"))))")
-                              + (store.ko.isEmpty ? "" : ". \(store.ko.count) endring(er) er regnet ut her og sendes når nettet er tilbake."),
-                              systemImage: "wifi.slash")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                        Label {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(t == .distantPast ? "**Uten nett**" : "**Uten nett** · tall fra \(t.formatted(.relative(presentation: .named).locale(Locale(identifier: "nb_NO"))))")
+                                if !store.ko.isEmpty {
+                                    Text(store.ko.count == 1 ? "1 endring venter" : "\(store.ko.count) endringer venter")
+                                }
+                            }
+                        } icon: { Image(systemName: "wifi.slash").foregroundStyle(.orange) }
+                        .font(.subheadline)
                     }
                 }
                 Section {
@@ -140,7 +136,7 @@ struct BudsjettView: View {
                         GruppeRad(gruppe: g, lukket: lukket) { withAnimation(.snappy) { veksle(g.navn) } }
                     } footer: {
                         if g.navn == "Kredittkortbetalinger" && !lukket {
-                            Text("Når du handler med kort fra en kategori som har penger, flyttes beløpet hit, så det ligger klart når kortregningen kommer.")
+                            Text("Kortkjøp med dekning flyttes hit, klart til kortregningen.")
                         }
                     }
                 }
@@ -151,6 +147,15 @@ struct BudsjettView: View {
             }
             .listStyle(.plain)
             .environment(\.defaultMinListRowHeight, 40)
+            .scrollPosition($posisjon)
+            .onScrollGeometryChange(for: Double.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, ny in
+                if rullGjenopprettet { rullet = max(0, ny) }
+            }
+            .onChange(of: grupper.count) { _, n in
+                guard !rullGjenopprettet, n > 0 else { return }
+                rullGjenopprettet = true
+                if rullet > 0 { posisjon.scrollTo(y: rullet) }
+            }
             .navigationTitle(Fmt.manedNavn(store.maned))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { verktoy }
@@ -165,6 +170,7 @@ struct BudsjettView: View {
             // Ytre skjerm: kategorien i et ark. Indre skjerm (bred): i et panel til høyre, som i Apples apper (Tor 30.11.2026)
             .sheet(item: Binding(get: { bredde == .regular ? nil : valgt }, set: { valgt = $0 })) { k in
                 KategoriDetalj(kategoriId: k.id)
+                    .feilBannerIArk()
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
             }
@@ -180,6 +186,7 @@ struct BudsjettView: View {
                 NavigationStack {
                     InnboksView()
                         .angreBoble()
+                        .feilBannerIArk()
                         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Ferdig") { visInnboks = false } } }
                 }
             }

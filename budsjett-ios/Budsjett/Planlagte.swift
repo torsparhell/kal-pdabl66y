@@ -37,19 +37,8 @@ struct PlanlagteView: View {
                 .buttonStyle(.borderedProminent)
             }
         }
-        .overlay(alignment: .bottom) {
-            if let p = lager.nyligSlettet {
-                HStack(spacing: 12) {
-                    Text("\((p.motpart ?? "").isEmpty ? "Planlagt" : p.motpart!) slettet").font(.subheadline)
-                    Button("Angre") { Task { await lager.angre(store) } }.font(.subheadline.bold()).frame(minHeight: 44)
-                }
-                .padding(.horizontal, 18)
-                .glassEffect(.regular.interactive(), in: .capsule)
-                .padding(.bottom, 8)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-        }
-        .sheet(item: $redigerer) { p in PlanlagtEditor(planlagt: p) }
+        .angreBoble()
+        .sheet(item: $redigerer) { p in PlanlagtEditor(planlagt: p).feilBannerIArk() }
         .refreshable { await lager.hent(store) }
         .task { await lager.hent(store) }
     }
@@ -81,6 +70,7 @@ struct PlanlagtEditor: View {
     @State private var ut = true
     @State private var belopTekst = ""
     @State private var valg: KategoriValg = .ingen
+    @Environment(\.scenePhase) private var fase
 
     private var erNy: Bool { !lager.alle.contains { $0.id == planlagt.id } }
 
@@ -103,7 +93,8 @@ struct PlanlagtEditor: View {
                         ForEach(store.oversikt?.kontoer ?? []) { k in Text(k.navn).tag(k.id) }
                     }
                     NavigationLink {
-                        KategoriVelger(valg: $valg, kontoId: planlagt.konto_id)
+                        // Overføring kan ikke planlegges ennå: ble før vist som valgt, men lagret uten kategori (gk-budsjett-05)
+                        KategoriVelger(valg: $valg, kontoId: nil)
                     } label: {
                         LabeledContent("Kategori") { Text(valg.tekst(store)).foregroundStyle(.secondary) }
                     }
@@ -142,16 +133,19 @@ struct PlanlagtEditor: View {
                     .replacingOccurrences(of: ".", with: ",")
                 if let k = planlagt.kategori_id { valg = .kategori(k) }
             }
-            // Autolagring for eksisterende (regel 7.12.2026: ingenting går tapt om du lukker arket)
-            .onDisappear {
+            // Autolagring for eksisterende (regel 7.12.2026: ingenting går tapt om du lukker arket) – også ved appbytte (gk-budsjett-39)
+            .onChange(of: fase) { _, ny in if ny != .active { autolagre() } }
+            .onDisappear { autolagre() }
+        }
+    }
+
+    private func autolagre() {
                 guard !erNy else { return }
                 oppdater()
                 if let gammel = lager.alle.first(where: { $0.id == planlagt.id }), gammel != planlagt {
                     let p = planlagt, s = store
                     Task { await PlanlagteLager.shared.lagre(p, s) }
                 }
-            }
-        }
     }
 
     private func oppdater() {

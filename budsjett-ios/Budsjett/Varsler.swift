@@ -1,5 +1,10 @@
 import Felles
 import SwiftUI
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 // Feilbanner og angre-boble for Budsjett (designgjennomgangen 20.12.2026). Deles av iPhone- og Mac-appen.
 // Ingen «Noe gikk galt»-boks som må trykkes bort, og ingen «Slette …?»-bokser: handlingen gjøres med en gang,
@@ -46,14 +51,23 @@ struct FeilBannerOverlay: ViewModifier {
                 if let f = store.feil {
                     FeilBanner(tekst: f, kode: store.feilKode) {
                         store.feil = nil
-                        Task { await store.last() }
-                    } lukk: { store.feil = nil }
+                        // Gjør handlingen som feilet på nytt; uten en slik handling hentes tallene (gk-budsjett-03)
+                        let p = store.provIgjen
+                        store.provIgjen = nil
+                        Task { if let p { await p() } else { await store.last() } }
+                    } lukk: { store.feil = nil; store.provIgjen = nil }
                     .padding(.horizontal, 12).padding(.top, 4)
                     .transition(.move(edge: .top).combined(with: .opacity))
                 }
             }
             .animation(.spring(duration: 0.3), value: store.feil)
     }
+}
+
+/// Banneret inni et ark. Ark ligger over rotvisningen, så feil som skjer i arket ble før vist bak det (gk-budsjett-04).
+struct ArkFeilBanner: ViewModifier {
+    @EnvironmentObject var store: Store
+    func body(content: Content) -> some View { content.modifier(FeilBannerOverlay(store: store)) }
 }
 
 /// «Transaksjon slettet  Angre» nederst, som i Mail.
@@ -80,9 +94,36 @@ struct AngreBoble: ViewModifier {
     }
 }
 
+extension BudsjettKategori.Status {
+    /// Fargen på statusen (felles for iPhone og Mac – før skrevet to ganger, gk-budsjett-38)
+    var farge: Color {
+        switch self {
+        case .negativ: return .orange
+        case .kreditt: return .orange
+        case .underfinansiert: return .yellow
+        case .ok: return .green
+        case .null: return .secondary
+        }
+    }
+}
+
 extension View {
+    /// Feilbanneret. Legges på rotvisningen OG inni hvert ark, så feil i et ark synes (gk-budsjett-04).
     func feilBanner(_ store: Store) -> some View { modifier(FeilBannerOverlay(store: store)) }
     func angreBoble() -> some View { modifier(AngreBoble()) }
+    func feilBannerIArk() -> some View { modifier(ArkFeilBanner()) }
+}
+
+/// Animasjoner som tar hensyn til «Reduser bevegelse» (gk-budsjett-32).
+enum Bevegelse {
+    @MainActor static var redusert: Bool {
+        #if os(iOS)
+        UIAccessibility.isReduceMotionEnabled
+        #else
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        #endif
+    }
+    @MainActor static var snappy: Animation? { redusert ? nil : .snappy }
 }
 
 /// Det som venter på at angre-tiden skal gå ut.

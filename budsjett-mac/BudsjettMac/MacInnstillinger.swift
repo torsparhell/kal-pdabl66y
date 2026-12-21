@@ -47,23 +47,23 @@ private struct BankerFane: View {
                         Spacer()
                         Text(k.statusTekst)
                             .foregroundStyle(k.status == "aktiv" ? Color.green : Color.orange)
-                        Button("Forny …") { koble = BankNavn(navn: k.aspsp) }
+                        Button("Forny") { koble = BankNavn(navn: k.aspsp) }
                         // Fjernes med en gang, med angre-boble nederst (designgjennomgangen 20.12.2026)
                         Button("Fjern", role: .destructive) { store.fjernKoblingMedAngre(k.id, bank: k.aspsp) }
                     }
                 }
                 if (store.oversikt?.koblinger ?? []).isEmpty { Text("Ingen banker koblet til").foregroundStyle(.secondary) }
             } header: { Text("Bankkoblinger") } footer: {
-                Text("Banken henter nye transaksjoner tre ganger om dagen. Samtykket må fornyes med BankID omtrent hvert halvår.")
+                Text("Hentes tre ganger om dagen. Forny med BankID hvert halvår.")
             }
             HStack {
-                Button("Koble til bank …") { koble = BankNavn(navn: nil) }
+                Button("Koble til bank") { koble = BankNavn(navn: nil) }
                 Spacer()
                 SynkKnapp()
             }
         }
         .formStyle(.grouped)
-        .sheet(item: $koble) { b in MacKobleBank(forhandsvalgt: b.navn) }
+        .sheet(item: $koble) { b in MacKobleBank(forhandsvalgt: b.navn).feilBannerIArk() }
         .angreBoble()
     }
 }
@@ -98,37 +98,27 @@ private struct KontoerFane: View {
             }
             .contextMenu(forSelectionType: String.self) { ids in
                 if let id = ids.first, let k = store.oversikt?.kontoer.first(where: { $0.id == id }) {
-                    Button("Gi nytt navn …") { nyttNavn = k.navn; omdop = k }
+                    Button("Gi nytt navn") { nyttNavn = k.navn; omdop = k }
                     // Skjuler med en gang og gir angre-boble (designvalg punkt 20)
                     Button("Skjul (lukk) kontoen") { Task { await store.skjulKonto(k) } }
                 }
             }
             HStack {
-                Text("Høyreklikk en konto for å gi den nytt navn eller skjule den.").font(.caption).foregroundStyle(.secondary)
+                // Synlige knapper for den valgte kontoen, ikke bare høyreklikk (gk-budsjett-20)
+                Button("Gi nytt navn") { if let k = valgtKonto { nyttNavn = k.navn; omdop = k } }.disabled(valgtKonto == nil)
+                Button("Skjul") { if let k = valgtKonto { Task { await store.skjulKonto(k) } } }.disabled(valgtKonto == nil)
                 Spacer()
                 // Skjulte kontoer kan vises igjen herfra (designvalg punkt 21)
                 Button("Skjulte kontoer  \(store.skjulteKontoer.count)") { visSkjulte = true }
-                Button("Legg til konto for hånd …") { nyKonto = true }
+                Button("Legg til konto for hånd") { nyKonto = true }
             }
             .padding(12)
         }
-        .overlay(alignment: .bottom) {
-            if let k = store.nyligSkjult {
-                HStack(spacing: 14) {
-                    Text("\(k.navn) skjult")
-                    Button("Angre") { Task { await store.angreSkjulKonto() } }
-                        .buttonStyle(.borderless)
-                        .fontWeight(.semibold)
-                }
-                .padding(.horizontal, 16).padding(.vertical, 10)
-                .background(.regularMaterial, in: .capsule)
-                .padding(.bottom, 56)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-        }
+        // Felles angre-boble (før egen boble her, gk-budsjett-28)
+        .angreBoble()
         .task { await store.hentSkjulteKontoer() }
-        .sheet(isPresented: $visSkjulte) { MacSkjulteKontoer() }
-        .sheet(isPresented: $nyKonto) { MacNyKonto() }
+        .sheet(isPresented: $visSkjulte) { MacSkjulteKontoer().feilBannerIArk() }
+        .sheet(isPresented: $nyKonto) { MacNyKonto().feilBannerIArk() }
         .alert("Gi nytt navn", isPresented: Binding(get: { omdop != nil }, set: { if !$0 { omdop = nil } })) {
             TextField("Navn", text: $nyttNavn)
             Button("Avbryt", role: .cancel) {}
@@ -136,7 +126,10 @@ private struct KontoerFane: View {
         }
     }
 
+    private var valgtKonto: Konto? { store.oversikt?.kontoer.first { $0.id == valgt } }
+
     private func lagre(_ k: Konto, navn: String? = nil, type: String? = nil, paBudsjett: Bool? = nil, lukket: Bool = false) async {
+        if let navn, navn.trimmingCharacters(in: .whitespaces).isEmpty { return }   // tomt navn lagres ikke (gk-budsjett-13)
         do {
             try await API.shared.kall("konto_lagre", ["id": k.id, "navn": navn ?? k.navn, "type": type ?? k.type,
                                                       "pa_budsjett": paBudsjett ?? k.pa_budsjett, "lukket": lukket])
@@ -198,11 +191,11 @@ private struct KategorierFane: View {
                                 Button(k.skjult ? "Vis" : "Skjul") { Task { await lagre(k, skjult: !k.skjult) } }.buttonStyle(.borderless)
                             }
                         }
-                        Button("Ny kategori i \(g.navn) …") { navn = ""; nyIGruppe = g }.buttonStyle(.borderless)
+                        Button("Ny kategori i \(g.navn)") { navn = ""; nyIGruppe = g }.buttonStyle(.borderless)
                     } header: { Text(g.navn) }
                 }
             }
-            HStack { Spacer(); Button("Ny gruppe …") { navn = ""; nyGruppe = true } }.padding(12)
+            HStack { Spacer(); Button("Ny gruppe") { navn = ""; nyGruppe = true } }.padding(12)
         }
         .alert("Ny kategori", isPresented: Binding(get: { nyIGruppe != nil }, set: { if !$0 { nyIGruppe = nil } })) {
             TextField("Navn", text: $navn)
@@ -222,6 +215,7 @@ private struct KategorierFane: View {
     }
 
     private func lagre(_ k: KategoriInfo, skjult: Bool? = nil, navn: String? = nil) async {
+        if let navn, navn.trimmingCharacters(in: .whitespaces).isEmpty { return }   // tomt navn lagres ikke (gk-budsjett-13)
         let b: [String: Any] = ["id": k.id, "navn": navn ?? k.navn, "gruppe_id": jsonVerdi(k.gruppe_id), "skjult": skjult ?? k.skjult,
                                 "sortering": k.sortering ?? 0, "notat": jsonVerdi(k.notat), "mal_type": jsonVerdi(k.mal_type),
                                 "mal_belop": jsonVerdi(k.mal_belop), "mal_dato": jsonVerdi(k.mal_dato)]
@@ -258,13 +252,13 @@ private struct ReglerFane: View {
             }
             .onDeleteCommand { slett() }
             HStack {
-                Text("Regler lages når du slår på «Husk valget» eller «Bruk alltid for …». Uten regel brukes kategorien du valgte sist for samme mottaker.")
-                    .font(.caption).foregroundStyle(.secondary)
+                Text("Lages med «Husk valget» på en transaksjon.").font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button("Slett valgte") { slett() }.disabled(valgte.isEmpty)
             }
             .padding(12)
         }
+        .angreBoble()
         .task {
             // Feil vises i stedet for en tom liste som ser ut som «ingen regler».
             do { regler = try await API.shared.hent(RegelListe.self, "regler").regler }
@@ -272,26 +266,44 @@ private struct ReglerFane: View {
         }
     }
 
+    /// Fjernes med en gang, med angre-boble; slettes på serveren når angre-tiden er ute (gk-budsjett-26)
     private func slett() {
         let ids = valgte
         valgte = []
-        // Raden fjernes først når regelen faktisk er slettet; feil vises i stedet for å svelges.
-        Task {
-            for id in ids {
-                do { try await API.shared.kall("regel_slett", ["id": id]); regler.removeAll { $0.id == id } }
-                catch { store.vis(error); break }
+        let fjernet = regler.filter { ids.contains($0.id) }
+        guard !fjernet.isEmpty else { return }
+        regler.removeAll { ids.contains($0.id) }
+        store.tilbyAngre(fjernet.count == 1 ? "Regelen er slettet" : "\(fjernet.count) regler er slettet") {
+            for r in fjernet {
+                do { try await API.shared.kall("regel_slett", ["id": r.id]) }
+                catch { regler.append(r); regler.sort { $0.monster < $1.monster }; store.vis(error) }
             }
+        } angre: {
+            regler.append(contentsOf: fjernet); regler.sort { $0.monster < $1.monster }
         }
     }
 }
 
 private struct InnloggingFane: View {
     @EnvironmentObject var store: Store
+    @State private var sporLoggUt = false
     var body: some View {
         Form {
             if let e = API.shared.session?.email { LabeledContent("Logget inn som", value: e) }
             if !store.ko.isEmpty { LabeledContent("Endringer som venter på nett", value: "\(store.ko.count)") }
-            Button("Logg ut", role: .destructive) { store.logout() }
+            if store.loggUtNarSendt {
+                Label("Logger ut når \(store.ko.count) endringer er sendt", systemImage: "clock.arrow.circlepath")
+            } else {
+                // Valgboks bare når noe venter (skisse 1 A, Tor 21.12.2026, gk-budsjett-01)
+                Button("Logg ut", role: .destructive) {
+                    if store.ko.isEmpty { store.logout() } else { sporLoggUt = true }
+                }
+                .confirmationDialog("", isPresented: $sporLoggUt, titleVisibility: .hidden) {
+                    Button("Logg ut når de er sendt") { store.loggUtNarKoErSendt() }
+                    Button("Logg ut og kast \(store.ko.count) endringer", role: .destructive) { store.logout() }
+                    Button("Avbryt", role: .cancel) {}
+                }
+            }
         }
         .formStyle(.grouped)
     }
@@ -330,11 +342,9 @@ struct MacKobleBank: View {
                 }
             }
             .overlay { if laster { ProgressView() } }
-            if let feil { Text(feil).foregroundStyle(.orange).font(.callout).padding(8) }
             Divider()
             HStack {
-                Text("Du logger inn med BankID hos banken. Appen får bare lese saldo og transaksjoner – den kan aldri flytte penger.")
-                    .font(.caption).foregroundStyle(.secondary)
+                Text("**Bare lesetilgang** – appen kan aldri flytte penger.").font(.caption)
                 Spacer()
                 Button("Lukk") { dismiss() }.keyboardShortcut(.cancelAction)
             }
@@ -345,7 +355,7 @@ struct MacKobleBank: View {
             do {
                 banker = try await API.shared.hent(BankListe.self, "banker").banker
                 if let f = forhandsvalgt { await koble(f) }
-            } catch { feil = norskFeil(error) }
+            } catch { store.vis(error) /* banner med kode, i app_feil (gk-budsjett-25) */ }
             laster = false
         }
     }
@@ -362,7 +372,7 @@ struct MacKobleBank: View {
         } catch let e as ASWebAuthenticationSessionError where e.code == .canceledLogin {
             await store.last()
         } catch {
-            feil = norskFeil(error)
+            store.vis(error) /* banner med kode, i app_feil (gk-budsjett-25) */
         }
     }
 }
@@ -409,12 +419,17 @@ struct MacNyKonto: View {
         lagrer = true
         defer { lagrer = false }
         var b: [String: Any] = ["navn": navn.trimmingCharacters(in: .whitespaces), "type": type, "pa_budsjett": paBudsjett]
-        if let s = tolkBelop(saldoTekst) { b["startsaldo"] = s }
-        if let r = tolkBelop(renteTekst) { b["rente"] = r }
-        do {
-            try await API.shared.kall("konto_lagre", b)
-            await store.last()
-            dismiss()
-        } catch { store.vis(error) }
+        // Ugyldig beløp sier fra i stedet for at kontoen lages uten startsaldo (gk-budsjett-13)
+        if !saldoTekst.trimmingCharacters(in: .whitespaces).isEmpty {
+            guard let s = tolkBelop(saldoTekst) else { store.ugyldigBelop(saldoTekst); return }
+            b["startsaldo"] = s
+        }
+        if !renteTekst.trimmingCharacters(in: .whitespaces).isEmpty {
+            guard let r = tolkBelop(renteTekst) else { store.ugyldigBelop(renteTekst); return }
+            b["rente"] = r
+        }
+        // Lukker med en gang; sendes i bakgrunnen med klient-id (gk-budsjett-07, -09)
+        store.sendNy("konto_lagre", b)
+        dismiss()
     }
 }
