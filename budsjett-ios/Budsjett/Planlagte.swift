@@ -1,3 +1,4 @@
+import Felles
 import SwiftUI
 
 // Tor sa ja 20.12.2026:
@@ -70,7 +71,6 @@ struct PlanlagtEditor: View {
     @State private var ut = true
     @State private var belopTekst = ""
     @State private var valg: KategoriValg = .ingen
-    @Environment(\.scenePhase) private var fase
 
     private var erNy: Bool { !lager.alle.contains { $0.id == planlagt.id } }
 
@@ -134,8 +134,7 @@ struct PlanlagtEditor: View {
                 if let k = planlagt.kategori_id { valg = .kategori(k) }
             }
             // Autolagring for eksisterende (regel 7.12.2026: ingenting går tapt om du lukker arket) – også ved appbytte (gk-budsjett-39)
-            .onChange(of: fase) { _, ny in if ny != .active { autolagre() } }
-            .onDisappear { autolagre() }
+            .lagreVedBortgang { autolagre() }
         }
     }
 

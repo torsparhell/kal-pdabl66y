@@ -1,3 +1,4 @@
+import Felles
 import SwiftUI
 import AppKit
 
@@ -121,8 +122,8 @@ struct MacPlanlagtEditor: View {
             ut = planlagt.belop <= 0
             belopTekst = planlagt.belop == 0 ? "" : String(format: "%.2f", abs(planlagt.belop)).replacingOccurrences(of: ".", with: ",")
         }
-        .onDisappear { autolagre() }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willResignActiveNotification)) { _ in autolagre() }
+        // Når skjemaet lukkes, ved appbytte og (nytt 21.12.2026, felles/Autolagring) når appen avsluttes
+        .lagreVedBortgang { autolagre() }
     }
 
     private func oppdater() {

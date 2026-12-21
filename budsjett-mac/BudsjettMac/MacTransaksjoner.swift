@@ -1,3 +1,4 @@
+import Felles
 import SwiftUI
 import AppKit
 
@@ -577,10 +578,8 @@ struct MacTransaksjonEditor: View {
         }
         .frame(width: 560, height: 560)
         .onAppear(perform: fyll)
-        .onDisappear { autolagre() }
-        // Også ved appbytte og avslutning, ikke bare når arket lukkes (gk-budsjett-39)
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willResignActiveNotification)) { _ in autolagre() }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in autolagre() }
+        // Når arket lukkes, ved appbytte og ved avslutning (gk-budsjett-39; felles/Autolagring 21.12.2026)
+        .lagreVedBortgang { autolagre() }
     }
 
     /// Autolagring for en transaksjon du har fra før, når arket lukkes.

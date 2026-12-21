@@ -1,3 +1,4 @@
+import Felles
 import SwiftUI
 
 struct TransaksjonEditor: View {
@@ -20,7 +21,6 @@ struct TransaksjonEditor: View {
     /// Slik feltene så ut sist de ble lagret; autolagringen sender bare når noe er endret.
     @State var lagret: String?
     @State var slettes = false
-    @Environment(\.scenePhase) var fase
 
     private var fraBank: Bool { eksisterende?.kilde == "bank" }
     private var belop: Double? { tolkBelop(belopTekst).map { ut ? -abs($0) : abs($0) } }
@@ -130,8 +130,8 @@ struct TransaksjonEditor: View {
         }
         // Lukkes arket mens beløpet eller delene ikke går opp, ville endringen gått tapt: da blir arket stående.
         .interactiveDismissDisabled(eksisterende != nil && endret && !gyldig)
-        .onDisappear { autolagre() }
-        .onChange(of: fase) { _, ny in if ny != .active { autolagre() } }
+        // Når arket lukkes og når appen legges bort (felles/Autolagring, 21.12.2026 – samme som før)
+        .lagreVedBortgang { autolagre() }
     }
 
     /// Autolagring for en transaksjon du har fra før: når arket lukkes eller appen legges bort.

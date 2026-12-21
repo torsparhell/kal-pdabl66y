@@ -1,3 +1,4 @@
+import Felles
 import SwiftUI
 
 struct KategoriDetalj: View {
@@ -6,7 +7,6 @@ struct KategoriDetalj: View {
     let kategoriId: String
     @State var fordeltTekst = ""
     @FocusState var fokus: Bool
-    @Environment(\.scenePhase) private var fase
     @State var transaksjoner: [Transaksjon] = []
     @State var redigerer: Transaksjon?
     @State var lagret = 0
@@ -101,8 +101,7 @@ struct KategoriDetalj: View {
                 .onAppear { oppdaterTekst() }
                 // Autolagring: beløpet lagres når feltet mister fokus, når arket sveipes ned og ved appbytte (gk-budsjett-06)
                 .onChange(of: fokus) { gammel, ny in if gammel && !ny { lagreHvisEndret(k) } }
-                .onDisappear { lagreHvisEndret(k) }
-                .onChange(of: fase) { _, ny in if ny != .active { lagreHvisEndret(k) } }
+                .lagreVedBortgang { lagreHvisEndret(k) }
                 .task(id: store.manedIso) { await lastTransaksjoner() }
                 .sheet(item: $redigerer, onDismiss: { Task { await lastTransaksjoner(); await store.last() } }) { t in
                     TransaksjonEditor(eksisterende: t, kontoId: t.konto_id).feilBannerIArk()
