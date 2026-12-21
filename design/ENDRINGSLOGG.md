@@ -1046,3 +1046,6 @@ Almanakk: endrede vakter oransje med ⚠ i måneden (iPhone og Mac), vaktbånd l
 
 ## 21.12.2026 – Brev: «Ser etter møter i e-posten» med snurrende ikon øverst i e-posten (Tor beskrev den selv)
 - Se brev-ios/DESIGN-lese.md 21.12. iPhone og Mac. Angre: tilbakestill commiten.
+
+## 21.12.2026 – Ro: kodegjennomgang, tomme tilstander og bevegelse (lette funn)
+- Fokus og Nettsteder: tom tilstand som ContentUnavailableView med korte linjer. Angre-boblen respekterer Reduser bevegelse. Størrelses-glidebryteren har VoiceOver-etikett. Angre: tilbakestill commiten.

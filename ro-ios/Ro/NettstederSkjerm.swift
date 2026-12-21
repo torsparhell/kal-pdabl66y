@@ -10,8 +10,12 @@ struct NettstederSkjerm: View {
     var body: some View {
         List {
             if sider.isEmpty {
-                Text("Ingenting ennå. I Safari: trykk på puslebiten i adressefeltet og velg Ro for å låse mørk modus eller visningen på indre skjerm, fjerne noe på en side eller sette den på pause.")
-                    .foregroundStyle(.secondary)
+                ContentUnavailableView {
+                    Label("Ingenting ennå", systemImage: "globe")
+                } description: {
+                    Text("I Safari:\n1. Trykk på puslebiten i adressefeltet\n2. Velg Ro\n3. Lås mørk modus, fjern noe eller sett siden på pause")
+                }
+                .listRowBackground(Color.clear)
             }
             ForEach(sider, id: \.self) { side in
                 NavigationLink(value: side) {

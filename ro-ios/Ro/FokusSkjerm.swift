@@ -10,8 +10,12 @@ struct FokusSkjerm: View {
         List {
             Section {
                 if lager.innst.blokkert.isEmpty {
-                    Text("Ingen blokkerte nettsteder. Trykk + for å legge til et du vil holde deg unna.")
-                        .foregroundStyle(.secondary)
+                    ContentUnavailableView {
+                        Label("Ingen blokkerte nettsteder", systemImage: "nosign")
+                    } description: {
+                        Text("Trykk + for å legge til et nettsted du vil holde deg unna.")
+                    }
+                    .listRowBackground(Color.clear)
                 }
                 ForEach(lager.innst.blokkert) { b in
                     NavigationLink(value: b.side) {

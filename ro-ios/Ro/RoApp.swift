@@ -6,6 +6,7 @@ import SwiftUI
 struct RoApp: App {
     @StateObject private var lager = Lager()
     @Environment(\.scenePhase) private var fase
+    @Environment(\.accessibilityReduceMotion) private var reduserBevegelse
     @AppStorage("fane") private var fane = Fane.verktoy
 
     enum Fane: String { case verktoy, fokus, nettsteder }
@@ -27,7 +28,7 @@ struct RoApp: App {
             }
             .tabViewStyle(.sidebarAdaptable)
             .overlay(alignment: .bottom) { AngreBoble().padding(.bottom, 64) }
-            .animation(.spring, value: lager.angre?.id)
+            .animation(reduserBevegelse ? .easeInOut(duration: 0.2) : .spring, value: lager.angre?.id)
             .environmentObject(lager)
             .onChange(of: fase) { _, ny in if ny == .active { lager.hentPaaNytt() } }
             // «Åpne appen» i menyen i Safari åpner ro://
@@ -39,6 +40,7 @@ struct RoApp: App {
 /// Liten boble nederst med «Angre» etter sletting, som i Mail (IOS-DESIGNREGLER.md punkt 9).
 struct AngreBoble: View {
     @EnvironmentObject var lager: Lager
+    @Environment(\.accessibilityReduceMotion) private var reduserBevegelse
     var body: some View {
         if let a = lager.angre {
             HStack(spacing: 16) {
@@ -49,7 +51,7 @@ struct AngreBoble: View {
             .padding(.vertical, 12)
             .glassEffect(.regular, in: .capsule)
             .padding(.horizontal, 16)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .transition(reduserBevegelse ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             .sensoryFeedback(.success, trigger: a.id)
             .task(id: a.id) {
                 try? await Task.sleep(for: .seconds(6))

@@ -35,6 +35,7 @@ struct IndreSkjerm: View {
                         Slider(value: Binding(
                             get: { Double(lager.innst.indreZoom) },
                             set: { lager.innst.indreZoom = Int($0.rounded()) }), in: 50...100, step: 5)
+                            .accessibilityLabel("Størrelse når Ro zoomer ut")
                         Image(systemName: "textformat.size.larger")
                         Text("\(lager.innst.indreZoom) %").monospacedDigit().foregroundStyle(.secondary)
                     }
