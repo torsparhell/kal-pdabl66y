@@ -31,8 +31,6 @@ enum HandleOppsett {
     nonisolated(unsafe) static var tilgang: (@Sendable () async -> String?)?
     /// Kalles etter at en endring er lagret på enheten (Hjem oppdaterer widgeten, Gjøreliste raden sin).
     nonisolated(unsafe) static var etterEndring: (@MainActor @Sendable () -> Void)?
-    /// Kalles når alt på lista er krysset av (Gjøreliste gir poeng). Antall varer som ble handlet.
-    nonisolated(unsafe) static var altHandlet: (@MainActor @Sendable (Int) -> Void)?
     /// Bare Handle-appen: «Logg ut» i innstillingene. nil = raden vises ikke (Hjem og Gjøreliste har sin egen).
     nonisolated(unsafe) static var loggUt: (@MainActor @Sendable () -> Void)?
 }
@@ -77,7 +75,13 @@ final class HandleLager: ObservableObject {
     /// Det som er handlet de siste ukene, nyeste først (klokka i søylen).
     @Published private(set) var handlet: [HandleVare] = []
     @Published private(set) var ko: [VentendeOp] = []
-    @Published private(set) var oppdatert: Date?
+    /// Når lista sist ble hentet. Ikke @Published: skjermene skal ikke tegnes på nytt hvert minutt bare fordi klokka går.
+    private(set) var oppdatert: Date? {
+        get { UserDefaults.standard.object(forKey: "handle.oppdatert") as? Date }
+        set { UserDefaults.standard.set(newValue, forKey: "handle.oppdatert") }
+    }
+    /// Når «Handlet» og tidligere kjøp sist ble hentet (de endres sjelden)
+    private var sistAlt: Date?
     @Published private(set) var lastet = false
     /// Satt når siste forsøk mot serveren feilet på grunn av nett («Uten nett», «Får ikke kontakt»).
     @Published private(set) var frakoblet: String?
@@ -105,13 +109,14 @@ final class HandleLager: ObservableObject {
 
     init() {
         if let d = try? Data(contentsOf: Self.fil), let b = try? JSONDecoder().decode(HandleBuffer.self, from: d) {
-            varer = b.varer; kjente = b.kjente; handlet = b.handlet; ko = b.ko; oppdatert = b.oppdatert
-            lastet = b.oppdatert != nil
+            varer = b.varer; kjente = b.kjente; handlet = b.handlet; ko = b.ko
+            if oppdatert == nil, let o = b.oppdatert { oppdatert = o }
+            lastet = oppdatert != nil
         }
     }
 
     private func lagre() {
-        let b = HandleBuffer(varer: varer, kjente: kjente, handlet: handlet, ko: ko, oppdatert: oppdatert)
+        let b = HandleBuffer(varer: varer, kjente: kjente, handlet: handlet, ko: ko, oppdatert: nil)
         if let d = try? JSONEncoder().encode(b) { try? d.write(to: Self.fil, options: .atomic) }
     }
 
@@ -178,10 +183,8 @@ final class HandleLager: ObservableObject {
             handlet.insert(ferdig, at: 0)
             angre = HandleAngre(art: .handlet, vare: ferdig)
         }
-        // Hvor mange som er handlet i dag – det er det poengraden i Gjøreliste viser («Handlet 4 ting»)
-        let antall = handlet.filter { ($0.done_at ?? "").hasPrefix(String(naa.prefix(10))) }.count
         iKo(.oppdater(Self.tabell, v.id, ["done": true, "done_at": naa, "updated_at": naa]))
-        if varer.isEmpty { HandleOppsett.altHandlet?(antall) }
+        // Poengene for tom liste gis av databasen (triggeren hjem_liste_handle_poeng), likt uansett hvilken app han krysser av i.
         skjulAngreOmLitt()
     }
 
@@ -290,40 +293,53 @@ final class HandleLager: ObservableObject {
         }
     }
 
-    /// Henter lista og tidligere kjøp. Det som venter på å bli sendt, blir stående på skjermen.
-    func last() async {
+    /// Henter lista. Det som venter på å bli sendt, blir stående på skjermen.
+    /// `alt`: hent også «Handlet» og tidligere kjøp nå (når lista åpnes eller dras ned). Ellers hentes de høyst hvert
+    /// tiende minutt – de endres sjelden – og bare det som faktisk er endret, tegnes og lagres (funn yt-handle-2).
+    func last(alt: Bool = false) async {
         guard HandleOppsett.tilgang != nil else { return }
         await sendVentende()
         let nr = endringsNr
+        let medAlt = alt || sistAlt.map { Date().timeIntervalSince($0) > 600 } ?? true
         do {
-            let siden = Self.iso(Date().addingTimeInterval(-30 * 24 * 3600))
+            let felt = "id,tekst,done,done_at,laget_av,created_at"
             async let aapne: [HandleVare] = hent(Self.tabell, [
-                URLQueryItem(name: "select", value: "id,tekst,done,done_at,laget_av,created_at"),
+                URLQueryItem(name: "select", value: felt),
                 URLQueryItem(name: "liste", value: "eq.handle"),
                 URLQueryItem(name: "done", value: "eq.false"),
                 URLQueryItem(name: "order", value: "created_at"),
             ])
-            async let ferdige: [HandleVare] = hent(Self.tabell, [
-                URLQueryItem(name: "select", value: "id,tekst,done,done_at,laget_av,created_at"),
-                URLQueryItem(name: "liste", value: "eq.handle"),
-                URLQueryItem(name: "done", value: "eq.true"),
-                URLQueryItem(name: "done_at", value: "gte.\(siden)"),
-                URLQueryItem(name: "order", value: "done_at.desc"),
-                URLQueryItem(name: "limit", value: "100"),
-            ])
-            async let kjent: [HandleKjent] = hentKjente()
-            let (a, f, k) = try await (aapne, ferdige, kjent)
-            utlogget = false
-            frakoblet = nil
-            guard nr == endringsNr, ko.isEmpty else { oppdatert = Date(); lastet = true; lagre(); return }
-            var nye = a
-            if let ang = angre, ang.art == .slettet { nye.removeAll { $0.id == ang.vare.id } }
-            if nye != varer { withAnimation(.snappy) { varer = nye } }
-            if f != handlet { handlet = f }
-            if k != kjente { kjente = k }
+            var f: [HandleVare]?
+            var k: [HandleKjent]?
+            if medAlt {
+                let siden = Self.iso(Date().addingTimeInterval(-30 * 24 * 3600))
+                async let ferdige: [HandleVare] = hent(Self.tabell, [
+                    URLQueryItem(name: "select", value: felt),
+                    URLQueryItem(name: "liste", value: "eq.handle"),
+                    URLQueryItem(name: "done", value: "eq.true"),
+                    URLQueryItem(name: "done_at", value: "gte.\(siden)"),
+                    URLQueryItem(name: "order", value: "done_at.desc"),
+                    URLQueryItem(name: "limit", value: "100"),
+                ])
+                async let kjent: [HandleKjent] = hentKjente()
+                f = try await ferdige
+                k = try await kjent
+            }
+            let a = try await aapne
+            if utlogget { utlogget = false }
+            if frakoblet != nil { frakoblet = nil }
+            var endret = false
+            if nr == endringsNr, ko.isEmpty {
+                var nye = a
+                if let ang = angre, ang.art == .slettet { nye.removeAll { $0.id == ang.vare.id } }
+                if nye != varer { withAnimation(.snappy) { varer = nye }; endret = true }
+                if let f, f != handlet { handlet = f; endret = true }
+                if let k, k != kjente { kjente = k; endret = true }
+                if medAlt { sistAlt = Date() }
+            }
             oppdatert = Date()
-            lastet = true
-            lagre()
+            if !lastet { lastet = true }
+            if endret { lagre(); HandleOppsett.etterEndring?() }
         } catch HandleNettFeil.ikkeInnlogget {
             utlogget = true
         } catch is CancellationError {
@@ -339,7 +355,7 @@ final class HandleLager: ObservableObject {
 
     /// Tømmer alt på enheten (når appen logger ut).
     func tomAlt() {
-        varer = []; kjente = []; handlet = []; ko = []; oppdatert = nil; lastet = false; angre = nil; feil = nil
+        varer = []; kjente = []; handlet = []; ko = []; oppdatert = nil; sistAlt = nil; lastet = false; angre = nil; feil = nil
         try? FileManager.default.removeItem(at: Self.fil)
     }
 
