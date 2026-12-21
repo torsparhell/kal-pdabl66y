@@ -40,6 +40,12 @@ enum Oppsett {
         return u
     }
 
+    /// ATC-tabellen fra arbeidsgiverens prosedyre, som JSON (se ATCTabell). Flyttet ut av den offentlige koden 21.12.2026.
+    static var atc: String {
+        get { hent("atc") }
+        set { lagre("atc", newValue) }
+    }
+
     static var skjemaURL: URL? {
         guard let u = URL(string: skjema.trimmingCharacters(in: .whitespacesAndNewlines)), u.scheme == "https" else { return nil }
         return u
@@ -58,7 +64,9 @@ enum Oppsett {
                                    "spUrl": spOmrade.isEmpty ? "" : spURL.absoluteString,
                                    "vo": voMappe]
         let json = (try? JSONSerialization.data(withJSONObject: d)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
-        return "window.__jobbOppsett = \(json);"
+        // ATC-tabellen til Dagsverk-skallet (bare når den er lagt inn og lar seg lese)
+        let atcJS = ATCTabell.les(atc) != nil ? atc : "null"
+        return "window.__jobbOppsett = \(json); window.__jobbOppsett.atc = \(atcJS);"
     }
 
     private static func hent(_ key: String) -> String {

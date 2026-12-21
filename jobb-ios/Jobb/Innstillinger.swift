@@ -306,6 +306,8 @@ struct InterneAdresser: View {
     @State private var omrade = Oppsett.spOmrade
     @State private var mappe = Oppsett.voMappe
     @State private var innsettUttak = Oppsett.innsettUttak
+    @State private var atcTekst = Oppsett.atc
+    @State private var atcFeil = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -323,6 +325,29 @@ struct InterneAdresser: View {
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
             } header: { Text("Mappe for vognopptak") } footer: {
                 Text("Mappen i «Delte dokumenter» der vognopptakene ligger.")
+            }
+            // ATC-tabellen står ikke i koden (Tor 21.12.2026): lim inn teksten én gang
+            Section {
+                HStack {
+                    if let t = ATCTabell.les(atcTekst) {
+                        Label("Lagt inn – \(t.t.count + t.r.count + t.los.count) rader", systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                    } else {
+                        Label(atcFeil ? "Teksten var ikke en ATC-tabell" : "Ikke lagt inn", systemImage: "tablecells")
+                            .foregroundStyle(atcFeil ? Color.orange : Color.secondary)
+                    }
+                    Spacer()
+                    PasteButton(payloadType: String.self) { tekster in
+                        let ny = (tekster.first ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                        Task { @MainActor in
+                            if ATCTabell.les(ny) != nil { atcTekst = ny; atcFeil = false } else { atcFeil = true }
+                        }
+                    }
+                    .labelStyle(.iconOnly)
+                    .buttonBorderShape(.capsule)
+                }
+            } header: { Text("ATC-tabell") } footer: {
+                Text("Tallene fra CargoNets ATC-prosedyre. Kopier teksten du har fått, og trykk lim inn-knappen. Lagres bare i nøkkelringen på telefonen.")
             }
             Section {
                 TextField("https://…", text: $innsettUttak, axis: .vertical)
@@ -347,9 +372,11 @@ struct InterneAdresser: View {
 
     private func lagre() {
         let iuEndret = innsettUttak != Oppsett.innsettUttak
-        guard iuEndret || skjema != Oppsett.skjema || omrade != Oppsett.spOmrade || mappe != Oppsett.voMappe else { return }
-        let annetEndret = skjema != Oppsett.skjema || omrade != Oppsett.spOmrade || mappe != Oppsett.voMappe
+        let atcEndret = atcTekst != Oppsett.atc
+        guard iuEndret || atcEndret || skjema != Oppsett.skjema || omrade != Oppsett.spOmrade || mappe != Oppsett.voMappe else { return }
+        let annetEndret = atcEndret || skjema != Oppsett.skjema || omrade != Oppsett.spOmrade || mappe != Oppsett.voMappe
         Oppsett.skjema = skjema; Oppsett.spOmrade = omrade; Oppsett.voMappe = mappe; Oppsett.innsettUttak = innsettUttak
+        Oppsett.atc = atcTekst
         skjema = Oppsett.skjema; omrade = Oppsett.spOmrade; mappe = Oppsett.voMappe; innsettUttak = Oppsett.innsettUttak
         // Bare adressen til «Innsett og uttak» endret: la TOPAS og SharePoint stå i fred
         if annetEndret { store.oppsettEndret() }
