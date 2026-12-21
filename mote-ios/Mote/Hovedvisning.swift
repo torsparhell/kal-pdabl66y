@@ -7,7 +7,8 @@ extension URL: @retroactive Identifiable { public var id: String { absoluteStrin
 /// Fanene: Møter, Ta stilling, Spør + søk. På den indre skjermen blir de et sidepanel.
 struct Hovedvisning: View {
     @Environment(Store.self) private var store
-    @State private var fane = "moter"
+    /// Fanen huskes til neste gang appen åpnes (gk-mote-1-12)
+    @SceneStorage("fane") private var fane = "moter"
 
     var body: some View {
         #if os(macOS)

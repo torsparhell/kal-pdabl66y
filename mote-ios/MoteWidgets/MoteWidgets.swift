@@ -5,30 +5,7 @@ import Security
 // Widget med neste møte (Tor sa ja 20.12.2026). Appen skriver de neste møtene i en delt nøkkelring-gruppe
 // (Mote/Snarveier.swift, NesteMoter); widgeten bare leser. Trykk åpner møtet (moter://mote/<id>).
 
-// MARK: - Felles med appen (samme definisjon ligger i Mote/Snarveier.swift – hold dem like)
-
-struct NesteMoter: Codable, Equatable {
-    struct Rad: Codable, Equatable, Identifiable {
-        var id: String
-        var tittel: String
-        var organ: String
-        var start: Date
-        var sted: String?
-        var heldag: Bool
-    }
-    var moter: [Rad] = []
-
-    static let gruppe = "58JTXHRBED.no.sparhell.mote.widget"
-    static func les() -> NesteMoter {
-        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "no.sparhell.mote.widget",
-                                kSecAttrAccount as String: "neste", kSecAttrAccessGroup as String: gruppe,
-                                kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
-        var r: AnyObject?
-        guard SecItemCopyMatching(q as CFDictionary, &r) == errSecSuccess, let d = r as? Data,
-              let v = try? JSONDecoder().decode(NesteMoter.self, from: d) else { return NesteMoter() }
-        return v
-    }
-}
+// NesteMoter ligger i MoteDelt/NesteMoter.swift – én definisjon for appen og widgeten (gk-mote-2-16)
 
 private let indigo = Color(red: 0.35, green: 0.34, blue: 0.84)
 

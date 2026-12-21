@@ -27,10 +27,10 @@ struct MoteApp: App {
             .onReceive(NotificationCenter.default.publisher(for: .loggetUt)) { _ in innlogget = false; Live.shared.stopp() }
             .onChange(of: fase) { _, f in
                 // Notatet som venter på autolagringen, lagres før appen kan bli drept (feiljakt gk-mote-13)
-                if f != .active { store.lagreAltNa() }
+                if f != .active { store.lagreAltNa(straks: f == .background) }
                 if f == .active, innlogget {
                     Live.shared.start(store)
-                    Task { await store.lastMoter(); await store.oppfriskAlt() }
+                    Task { await store.oppfriskAlt() }   // starter selv med møtelista – før ble den hentet to ganger (gk-mote-1-14)
                 } else if f == .background {
                     Live.shared.stopp()
                     OpptakStore.shared.fullforSlettinger()   // slettede opptak tas bort i skyen før appen kan bli drept

@@ -82,7 +82,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 0.4.45;
+				MARKETING_VERSION = 0.4.46;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.mote;
 				PRODUCT_NAME = Mote;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -114,7 +114,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 0.4.45;
+				MARKETING_VERSION = 0.4.46;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.mote;
 				PRODUCT_NAME = Mote;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -123,7 +123,7 @@
 			name = Release;
 		};
 		C2BEB87CEAE015084932F4E0 = {
-			isa = PBXNativeTarget; buildConfigurationList = 9D746D8FEDFB116B0943C8C5; buildPhases = ( 07F0B7AB8F5DA3DC0EECA023, B428536F59BB55399DA3C34F, 8B690EAAA7786CDDF0B804D3, ); buildRules = ( ); dependencies = ( ); fileSystemSynchronizedGroups = ( E6EDA450CD90996B14742F0E, 7BE64E317FAAC0183BA84D4C, ); name = MoteMac;
+			isa = PBXNativeTarget; buildConfigurationList = 9D746D8FEDFB116B0943C8C5; buildPhases = ( 07F0B7AB8F5DA3DC0EECA023, B428536F59BB55399DA3C34F, 8B690EAAA7786CDDF0B804D3, ); buildRules = ( ); dependencies = ( ); fileSystemSynchronizedGroups = ( E6EDA450CD90996B14742F0E, 7BE64E317FAAC0183BA84D4C, DF00000000000000000000A1, ); name = MoteMac;
 			packageProductDependencies = ( FE0000000000000000000002, ); productName = Mote; productReference = 72266B3EFA7B850622D4AC21; productType = "com.apple.product-type.application";
 		};
 		72266B3EFA7B850622D4AC21 = {
@@ -133,13 +133,16 @@
 			isa = PBXGroup; children = ( 72266B3EFA7B850622D4AC21, ); name = Products; sourceTree = "<group>";
 		};
 		90555A15B781E1F2F8142A93 = {
-			isa = PBXGroup; children = ( E6EDA450CD90996B14742F0E, 7BE64E317FAAC0183BA84D4C, 594FA4FA05EA4573C76191E3, ); sourceTree = "<group>";
+			isa = PBXGroup; children = ( E6EDA450CD90996B14742F0E, 7BE64E317FAAC0183BA84D4C, DF00000000000000000000A1, 594FA4FA05EA4573C76191E3, ); sourceTree = "<group>";
 		};
 		E6EDA450CD90996B14742F0E = {
 			isa = PBXFileSystemSynchronizedRootGroup; path = MoteMac; sourceTree = "<group>";
 		};
 		E209215E1699B8EDC707A8DF = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet; membershipExceptions = ( Assets.xcassets, MoteApp.swift, ); target = C2BEB87CEAE015084932F4E0;
+		};
+		DF00000000000000000000A1 = {
+			isa = PBXFileSystemSynchronizedRootGroup; name = MoteDelt; path = "../mote-ios/MoteDelt"; sourceTree = "<group>";
 		};
 		7BE64E317FAAC0183BA84D4C = {
 			isa = PBXFileSystemSynchronizedRootGroup; exceptions = ( E209215E1699B8EDC707A8DF, ); name = Felles; path = "../mote-ios/Mote"; sourceTree = "<group>";

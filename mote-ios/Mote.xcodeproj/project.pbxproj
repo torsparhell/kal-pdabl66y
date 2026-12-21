@@ -54,6 +54,7 @@
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		DD0000000000000000000002 /* Mote */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Mote; sourceTree = "<group>"; };
 		DE0000000000000000000004 /* MoteWidgets */ = {isa = PBXFileSystemSynchronizedRootGroup; path = MoteWidgets; sourceTree = "<group>"; };
+		DF0000000000000000000001 /* MoteDelt */ = {isa = PBXFileSystemSynchronizedRootGroup; path = MoteDelt; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -82,6 +83,7 @@
 				DD0000000000000000000012 /* Mote-Info.plist */,
 				DE0000000000000000000016 /* Mote.entitlements */,
 				DE0000000000000000000004 /* MoteWidgets */,
+				DF0000000000000000000001 /* MoteDelt */,
 				DE0000000000000000000002 /* MoteWidgets-Info.plist */,
 				DE0000000000000000000003 /* MoteWidgets.entitlements */,
 				DD0000000000000000000005 /* Products */,
@@ -116,6 +118,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				DD0000000000000000000002 /* Mote */,
+				DF0000000000000000000001 /* MoteDelt */,
 			);
 			name = Mote;
 			packageProductDependencies = (
@@ -139,6 +142,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				DE0000000000000000000004 /* MoteWidgets */,
+				DF0000000000000000000001 /* MoteDelt */,
 			);
 			name = MoteWidgets;
 			packageProductDependencies = (
@@ -282,7 +286,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.8.48;
+				MARKETING_VERSION = 0.8.49;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.mote;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -315,7 +319,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.8.48;
+				MARKETING_VERSION = 0.8.49;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.mote;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -343,7 +347,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.8.48;
+				MARKETING_VERSION = 0.8.49;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.mote.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -371,7 +375,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.8.48;
+				MARKETING_VERSION = 0.8.49;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.mote.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;

@@ -5,7 +5,8 @@ import SwiftUI
 /// Som Mail/Påminnelser: liste til venstre, møtet til høyre på den indre skjermen.
 struct MoterView: View {
     @Environment(Store.self) private var store
-    @State private var valgt: String?
+    /// Huskes når appen åpnes igjen, så Tor står i det samme møtet (Tor 13.12: aldri bytt hvor han er, gk-mote-1-12)
+    @SceneStorage("valgtMote") private var valgt: String?
     @State private var nyttMote = false
     @State private var visInnstillinger = false
     @State private var filter = "alle"
@@ -66,6 +67,10 @@ struct MoterView: View {
             if ny != nil { fane.wrappedValue = "moter" }
             guard let ny, ny != Self.utenMote else { return }
             withAnimation { detalj = .oversikt(ny) }
+        }
+        .onAppear {
+            // Møtet som var åpent sist (SceneStorage), åpnes igjen (gk-mote-1-12)
+            if detalj == nil, let v = valgt, v != Self.utenMote { detalj = .oversikt(v) }
         }
         .onChange(of: fokus, initial: true) { _, f in
             withAnimation(.snappy) { kolonner = f ? .detailOnly : .all }
@@ -228,7 +233,7 @@ struct MoterView: View {
                     }
                 }
                 Section {
-                    Button("Tidligere møter (\(tidligere.count))", systemImage: "clock.arrow.circlepath") {
+                    Button("Tidligere møter (\(store.tidligere.filter(passer).count))", systemImage: "clock.arrow.circlepath") {
                         withAnimation { visning = .tidligere }
                     }
                 }
@@ -265,7 +270,6 @@ struct MoterView: View {
                 ContentUnavailableView("Ingen møter ennå", systemImage: "calendar",
                                        description: Text("Sakspapirer du deler til appen, og de daglige kjøringene, legger møtene inn her."))
             }
-            if let f = store.feil { Text(f).font(.footnote).foregroundStyle(.red) }
             if let t = store.utenNett {
                 Label("Uten nett – viser det som er lagret \(t.formatted(.relative(presentation: .named)))", systemImage: "wifi.slash")
                     .font(.footnote).foregroundStyle(.secondary)
@@ -366,8 +370,12 @@ struct MoterView: View {
         let grense = Date().addingTimeInterval(-14 * 86400)
         return tidligere.filter { ($0.startDato ?? .distantPast) >= grense && !$0.pagar() }
     }
+    /// Én formatterer for hele appen – før ble det laget en ny for hver tegning (gk-mote-1-21)
+    private static let manedFormat: DateFormatter = {
+        let f = DateFormatter(); f.locale = Locale(identifier: "nb_NO"); f.dateFormat = "LLLL yyyy"; return f
+    }()
     private func perManed(_ moter: [Mote]) -> [(String, [Mote])] {
-        let f = DateFormatter(); f.locale = Locale(identifier: "nb_NO"); f.dateFormat = "LLLL yyyy"
+        let f = Self.manedFormat
         var res: [(String, [Mote])] = []
         for m in moter {
             let k = m.startDato.map { f.string(from: $0).capitalizedFirst } ?? "Uten dato"
@@ -465,14 +473,14 @@ struct NyttMoteArk: View {
     var endre: String? = nil
     var laget: (String) -> Void = { _ in }
     @State private var tittel = ""
-    @State private var organ = "Styret, Osloforeningen"
+    /// Organ og sted huskes fra forrige nye møte (gk-mote-1-13: ikke faste navn og adresser i koden)
+    @State private var organ = UserDefaults.standard.string(forKey: "sisteOrgan") ?? ""
     @State private var start = Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: .now.addingTimeInterval(86400)) ?? .now
-    @State private var sted = "Møllergata 10"
+    @State private var sted = UserDefaults.standard.string(forKey: "sisteSted") ?? ""
     /// «Hele dagen» som i Kalender (feiljakt b29-10): møtet har ingen klokkeslett og lagres kl. 12:00 med heldag = true
     @State private var heldag = false
     @State private var heldagFor: Bool? = nil
     @State private var lager = false
-    @State private var feil: String?
     /// Endre møtet: sant når feltene er fylt ut fra møtet, så utfyllingen ikke lagres som en endring
     @State private var fyltUt = false
     /// Endre møtet: tiden slik den sto da arket ble åpnet – tiden skrives bare når Tor har endret den
@@ -487,9 +495,6 @@ struct NyttMoteArk: View {
                 Toggle("Hele dagen", isOn: $heldag)
                 DatePicker(heldag ? "Dato" : "Tid", selection: $start, displayedComponents: heldag ? DatePickerComponents.date : [.date, .hourAndMinute])
                 TextField("Sted", text: $sted)
-                if let feil {
-                    Label("Møtet ble ikke laget: \(feil)", systemImage: "exclamationmark.triangle").foregroundStyle(.red)
-                }
                 if let id = endre {
                     Section {
                         Button("Arkiver møtet", systemImage: "archivebox") {
@@ -515,12 +520,15 @@ struct NyttMoteArk: View {
                     } else {
                     // Knappen slås av mens møtet lages, og arket blir stående med feilen hvis det ikke gikk (feiljakt b29-07)
                     Button {
-                        lager = true; feil = nil
+                        lager = true; Feilbanner.shared.lukk()
                         Task {
                             if let m = await store.nyttMote(tittel: tittel, organ: organ, start: lagretStart, sted: sted, heldag: heldag) {
+                                UserDefaults.standard.set(organ, forKey: "sisteOrgan")
+                                UserDefaults.standard.set(sted, forKey: "sisteSted")
                                 laget(m.id); lukk()
                             } else {
-                                feil = store.feil ?? "ukjent feil"; lager = false
+                                // Feilen står i banneret øverst (Store.feil, gk-mote-1-02). Arket blir stående med det Tor skrev.
+                                lager = false
                             }
                         }
                     } label: {
@@ -531,6 +539,7 @@ struct NyttMoteArk: View {
                 }
             }
         }
+        .feilbanner()
         .presentationDetents([.medium, .large])
         .macArk()
         .onAppear {

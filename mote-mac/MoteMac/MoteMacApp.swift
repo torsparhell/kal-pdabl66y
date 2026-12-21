@@ -35,8 +35,9 @@ struct MoteMacApp: App {
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in store.lagreAltNa() }
             .onChange(of: fase) { _, f in
                 // Notatet som venter på autolagringen, lagres med en gang (feiljakt gk-mote-13)
-                if f != .active { store.lagreAltNa() }
-                if f == .active, innlogget { Live.shared.start(store); Task { await store.lastMoter(); await store.oppfriskAlt() } }
+                if f != .active { store.lagreAltNa(straks: f == .background) }
+                // oppfriskAlt starter selv med møtelista – før ble den hentet to ganger ved hvert fokusbytte (gk-mote-2-12)
+                if f == .active, innlogget { Live.shared.start(store); Task { await store.oppfriskAlt() } }
                 if f == .background { OpptakStore.shared.fullforSlettinger() }
             }
             // Filer som slippes på Dock-ikonet eller åpnes med Møter: velg møtet, så leser Claude dem inn.

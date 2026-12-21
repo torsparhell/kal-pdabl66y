@@ -23,6 +23,8 @@ final class Live {
     /// ref-en til phx_join, så bare svaret på den (ikke på ny innloggingsnøkkel) gir full henting
     private var joinRef: String?
     private static let topic = "realtime:mote"
+    /// Forbindelsen står og har svart det siste minuttet – da skyver Realtime endringene, og ingen trenger å spørre (gk-mote-2-14)
+    var erTilkoblet: Bool { aktiv && ws != nil && Date().timeIntervalSince(sistHort) < 60 }
 
     /// Kobler til (gjør ingenting hvis forbindelsen allerede står)
     func start(_ store: Store) {
@@ -201,7 +203,7 @@ final class Live {
                 if moteliste { await store.lastMoter(stille: true) }
                 await store.oppfrisk(moteId)
             } else {
-                await store.oppfriskAlt()   // slettet rad uten møte-ID: hent det som er åpent
+                await store.oppfriskAlt(tving: true)   // slettet rad uten møte-ID: hent det som er åpent
             }
         }
     }

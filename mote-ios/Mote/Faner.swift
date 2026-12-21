@@ -90,7 +90,11 @@ struct TaStillingView: View {
         catch is CancellationError { return }
         catch { if (error as? URLError)?.code != .cancelled { hentefeil = Feiltekst.norsk(error) } }
         // Last sakene inn i lageret, så SakView finner dem
-        for id in Set(saker.map(\.mote_id)) where store.saker[id] == nil { await store.lastMote(id) }
+        // Møtene hentes samtidig, ikke ett og ett (gk-mote-1-22)
+        let mangler = Set(saker.map(\.mote_id)).filter { store.saker[$0] == nil }
+        await withTaskGroup(of: Void.self) { g in
+            for id in mangler { g.addTask { await store.lastMote(id) } }
+        }
     }
 
     private func sett(_ s: SakMedMote, _ st: Standpunkt?) {
@@ -107,7 +111,6 @@ struct SporView: View {
     @State private var samtaler: [Samtale] = []
     @State private var tekst = ""
     @State private var venter = false
-    @State private var feil: String?
 
     private let forslag = [
         "Hva vedtok vi sist om frikjøpet?",
@@ -127,9 +130,8 @@ struct SporView: View {
                             Text("Claude søker i alle møtene, sakene, vedtakene og notatene dine.")
                         }
                     }
-                    ForEach(samtaler) { s in Section { SamtaleBoble(s: s) }.id(s.id) }
-                    if venter { Section { HStack { ProgressView(); Text("Claude leter i møtene …").foregroundStyle(.secondary) } }.id("venter") }
-                    if let feil { Section { Text(feil).foregroundStyle(.red).font(.footnote) } }
+                    ForEach(samtaler) { s in Section { SamtaleBoble(s: s).kiSvarInn() }.id(s.id) }
+                    if venter { Section { KIVenter(tekst: "Claude leter i møtene dine") }.id("venter") }
                     Section {
                         TextField("Spør om møtene dine …", text: $tekst, axis: .vertical)
                             .lineLimit(1...5)
@@ -143,6 +145,7 @@ struct SporView: View {
                 .onChange(of: samtaler.count) { _, _ in withAnimation { rull.scrollTo("bunn") } }
             }
             .navigationTitle("Spør")
+            .sensoryFeedback(.success, trigger: samtaler.count) { g, n in n == g + 1 }   // svaret er klart (gk-mote-1-11)
             .task { samtaler = await store.samtaler() }
         }
     }
@@ -150,10 +153,13 @@ struct SporView: View {
     private func send(_ q: String) async {
         let q = q.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty, !venter else { return }
-        tekst = ""; venter = true; feil = nil
+        tekst = ""; venter = true
         defer { venter = false }
-        do { samtaler.append(try await store.spor(q)) } catch {
-            feil = Feiltekst.norsk(error)
+        do {
+            let svar = try await store.spor(q)
+            withAnimation(.spring(duration: 0.35, bounce: 0.45)) { samtaler.append(svar) }
+        } catch {
+            Feilbanner.shared.vis(tjeneste: "Claude (Spør)", feil: error, sted: "Spør") { Task { await send(q) } }
             if tekst.isEmpty { tekst = q }   // spørsmålet skal ikke forsvinne når kallet feiler (feiljakt b28-04)
         }
     }
@@ -277,8 +283,10 @@ struct SokView: View {
                 try? await Task.sleep(for: .milliseconds(300))
                 guard !Task.isCancelled else { return }
                 do {
-                    let saker = try await store.sok(q)
-                    let resten = try await store.sokMer(q)
+                    // Begge søkene samtidig (gk-mote-1-22)
+                    async let s = store.sok(q)
+                    async let r = store.sokMer(q)
+                    let (saker, resten) = try await (s, r)
                     guard !Task.isCancelled else { return }
                     treff = saker; mer = resten; sokefeil = nil
                 }

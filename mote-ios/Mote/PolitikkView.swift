@@ -58,7 +58,7 @@ struct PolitikkKilde: Codable, Identifiable, Hashable {
     var status: String = "ferdig"
     var opprettet: String?
 
-    /// «Morten Krogh-Moe · Aftenposten · 14.12.2026»
+    /// «Forfatter · Avis · 14.12.2026»
     var byline: String {
         var deler = [forfatter, medium].compactMap { $0 }.filter { !$0.isEmpty }
         if let p = publisert, let d = Dato.lesDag(p) { deler.append(d.formatted(.dateTime.day().month(.defaultDigits).year())) }
@@ -309,8 +309,9 @@ final class Politikk {
 
     /// Lagrer en ny kilde: originalen (bilder krympet på enheten) i bøtta mote under politikk/, teksten lest av på enheten.
     /// Claude lager tittel, sammendrag, punkter og tema i timekjøringen.
-    func leggTil(lenke: String?, fil: URL?, skannetTekst: String?, holdning: Holdning?, mineOrd: String) async throws {
-        let id = UUID().uuidString.lowercased()
+    /// `id` er den samme for alle forsøk fra samme ark: fikk første forsøk tidsavbrudd, men serveren fikk det med seg,
+    /// blir det ikke to like kilder (gk-mote-1-17).
+    func leggTil(id: String, lenke: String?, fil: URL?, skannetTekst: String?, holdning: Holdning?, mineOrd: String) async throws {
         var rad: [String: Any] = ["id": id, "status": "ny"]
         var tittel = "Ny kilde"
         if let l = lenke?.trimmingCharacters(in: .whitespacesAndNewlines), !l.isEmpty {
@@ -328,7 +329,7 @@ final class Politikk {
         if let holdning { rad["min_holdning"] = holdning.rawValue }
         let ord = mineOrd.trimmingCharacters(in: .whitespacesAndNewlines)
         if !ord.isEmpty { rad["mine_ord"] = ord }
-        try await api.insert("politikk_kilder", rad)
+        try await api.insertEnGang("politikk_kilder", rad)
         await last()
     }
 
@@ -370,7 +371,11 @@ final class Politikk {
         }
         let trygt = navn.replacingOccurrences(of: "[^A-Za-z0-9._ -]", with: "_", options: .regularExpression)
         let sti = "politikk/\(kildeId)/\(trygt)"
-        _ = try await api.raw("storage/v1/object/mote/\(sti)", body: data, contentType: mime, timeout: 300)
+        do {
+            _ = try await api.raw("storage/v1/object/mote/\(sti)", body: data, contentType: mime, timeout: 300)
+        } catch APIError.http(let kode, let svar) where (kode == 400 || kode == 409) && (svar.contains("exists") || svar.contains("Duplicate")) {
+            // Fila ligger der fra et forsøk som fikk tidsavbrudd (samme kilde-id) – bruk den (gk-mote-1-17)
+        }
         return Opplastet(sti: sti, mime: mime, storrelse: data.count, tekst: tekst, tittel: tittel)
     }
 }
@@ -804,6 +809,8 @@ struct NyKildeArk: View {
     @State private var skann = false
     @State private var sender = false
     @State private var feil: String?
+    /// Samme id for alle forsøk fra dette arket (gk-mote-1-17)
+    @State private var forsokId = UUID().uuidString.lowercased()
 
     private var kanLeggeTil: Bool { !lenke.trimmingCharacters(in: .whitespaces).isEmpty || fil != nil }
 
@@ -871,7 +878,7 @@ struct NyKildeArk: View {
         sender = true
         defer { sender = false }
         do {
-            try await Politikk.shared.leggTil(lenke: lenke, fil: fil, skannetTekst: skannetTekst, holdning: holdning, mineOrd: mineOrd)
+            try await Politikk.shared.leggTil(id: forsokId, lenke: lenke, fil: fil, skannetTekst: skannetTekst, holdning: holdning, mineOrd: mineOrd)
             lukk()
         } catch {
             feil = "Supabase: kilden ble ikke lagret – \(Feiltekst.norsk(error)). Prøv Legg til igjen."

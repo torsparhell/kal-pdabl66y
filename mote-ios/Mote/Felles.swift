@@ -7,7 +7,6 @@ struct LoginView: View {
     var ferdig: () -> Void
     @State private var epost = ""
     @State private var passord = ""
-    @State private var melding = ""
     @State private var opptatt = false
 
     var body: some View {
@@ -27,11 +26,11 @@ struct LoginView: View {
                 Section {
                     Button(opptatt ? "Logger inn …" : "Logg inn") { Task { await loggInn() } }
                         .disabled(opptatt || epost.isEmpty || passord.isEmpty)
-                    if !melding.isEmpty { Text(melding).foregroundStyle(.red).font(.footnote) }
                 }
             }
             .navigationTitle("Møter")
         }
+        .feilbanner()
     }
 
     private func loggInn() async {
@@ -40,7 +39,9 @@ struct LoginView: View {
         do {
             try await API.shared.signIn(email: epost.trimmingCharacters(in: .whitespaces).lowercased(), password: passord)
             ferdig()
-        } catch { melding = Feiltekst.norsk(error) }
+        } catch {
+            Feilbanner.shared.vis(tjeneste: "Innloggingen i Supabase", feil: error, sted: "Innlogging")
+        }
     }
 }
 
@@ -410,7 +411,6 @@ struct KIArk: View {
     @State private var samtaler: [Samtale] = []
     @State private var tekst = ""
     @State private var venter = false
-    @State private var feil: String?
 
     var body: some View {
         NavigationStack {
@@ -422,11 +422,10 @@ struct KIArk: View {
                         }
                     }
                 }
-                ForEach(samtaler) { s in Section { SamtaleBoble(s: s) } }
+                ForEach(samtaler) { s in Section { SamtaleBoble(s: s).kiSvarInn() } }
                 if venter {
-                    Section { HStack { ProgressView(); Text("Claude leser sakspapirene …").foregroundStyle(.secondary) } }
+                    Section { KIVenter(tekst: "Claude leser sakspapirene") }
                 }
-                if let feil { Section { Text(feil).foregroundStyle(.red).font(.footnote) } }
                 Section {
                     TextField("Spør om noe …", text: $tekst, axis: .vertical)
                         .lineLimit(1...5)
@@ -443,11 +442,13 @@ struct KIArk: View {
                     Button("Lukk", systemImage: "xmark") { lukk() }
                 }
             }
+            .sensoryFeedback(.success, trigger: samtaler.count) { g, n in n == g + 1 }   // svaret er klart (gk-mote-1-11)
             .task {
                 samtaler = await store.samtaler(moteId: moteId, sakId: sakId, tema: tema)
                 if let s = startSporsmal { await send(s) }
             }
         }
+        .feilbanner()
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .macArk()
@@ -458,11 +459,13 @@ struct KIArk: View {
         guard !q.isEmpty, !venter else { return }
         tekst = ""
         venter = true
-        feil = nil
         defer { venter = false }
-        do { samtaler.append(try await store.spor(q, moteId: moteId, sakId: sakId, tema: tema)) }
+        do {
+            let svar = try await store.spor(q, moteId: moteId, sakId: sakId, tema: tema)
+            withAnimation(.spring(duration: 0.35, bounce: 0.45)) { samtaler.append(svar) }
+        }
         catch {
-            feil = Feiltekst.norsk(error)
+            Feilbanner.shared.vis(tjeneste: "Claude (Spør)", feil: error, sted: "KIArk") { Task { await send(q) } }
             if tekst.isEmpty { tekst = q }   // spørsmålet skal ikke forsvinne når kallet feiler (feiljakt b28-04)
         }
     }
@@ -476,7 +479,6 @@ struct ImportArk: View {
     let fil: URL
     @State private var valgt: String? = nil
     @State private var sender = false
-    @State private var feil: String?
 
     var body: some View {
         NavigationStack {
@@ -496,7 +498,6 @@ struct ImportArk: View {
                     .pickerStyle(.inline)
                     .labelsHidden()
                 }
-                if let feil { Section { Text(feil).foregroundStyle(.red) } }
             }
             .navigationTitle("Legg til sakspapir")
             .innebygdTittel()
@@ -512,7 +513,9 @@ struct ImportArk: View {
                                 lukk()
                                 try? await Task.sleep(for: .seconds(20))
                                 await store.lastMoter()
-                            } catch { feil = Feiltekst.norsk(error) }
+                            } catch {
+                                Feilbanner.shared.vis(tjeneste: "Opplastingen til dokumentlageret", feil: error, sted: "ImportArk")
+                            }
                         }
                     }
                     .disabled(sender)
@@ -520,6 +523,7 @@ struct ImportArk: View {
             }
             .task { if store.moter.isEmpty { await store.lastMoter() } }
         }
+        .feilbanner()
         .macArk()
     }
 }
@@ -579,5 +583,38 @@ extension View {
             }
         }
         .animation(.spring, value: Dokumentlenke.shared.venter)
+    }
+}
+
+// MARK: - KI-venting som er gøy (Tors smak 18.12.2026, gk-mote-1-11)
+
+/// Spinnende ring i appens farge og teksten i vanlig farge – ikke en liten grå spinner med grå tekst.
+struct KIVenter: View {
+    let tekst: String
+    var liten = false
+    @State private var vinkel = 0.0
+
+    var body: some View {
+        HStack(spacing: liten ? 8 : 10) {
+            Circle()
+                .trim(from: 0.08, to: 0.92)
+                .stroke(AngularGradient(colors: [Color.accentColor.opacity(0.15), Color.accentColor], center: .center),
+                        style: StrokeStyle(lineWidth: liten ? 2.5 : 3, lineCap: .round))
+                .frame(width: liten ? 14 : 18, height: liten ? 14 : 18)
+                .rotationEffect(.degrees(vinkel))
+                .onAppear { withAnimation(.linear(duration: 0.9).repeatForever(autoreverses: false)) { vinkel = 360 } }
+            Image(systemName: "sparkles")
+                .foregroundStyle(.tint)
+                .symbolEffect(.pulse, options: .repeating)
+            Text(tekst).foregroundStyle(.primary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+extension View {
+    /// Svaret fra Claude spretter inn (lite hopp) – brukes på svarboblene. Ingen lyd, ingen konfetti.
+    func kiSvarInn() -> some View {
+        transition(.asymmetric(insertion: .scale(scale: 0.9, anchor: .bottom).combined(with: .opacity), removal: .opacity))
     }
 }

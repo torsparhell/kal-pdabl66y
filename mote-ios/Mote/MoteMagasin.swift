@@ -2,6 +2,9 @@ import SwiftUI
 #if os(macOS)
 import UniformTypeIdentifiers
 #endif
+#if os(iOS)
+import UIKit
+#endif
 
 // Møtesiden «Magasin» på Mac (Tor 10.12.2026, skisse A1): stor indigo topp med datoen i serif,
 // sammendraget som ingress, saker der du må ta stilling som store kort med knappene rett på kortet,
@@ -18,8 +21,14 @@ enum Magasin {
     /// Mørk indigo til toppen (#3C3489), lik i lys og mørk modus
     static let blekk = Color(red: 0.235, green: 0.204, blue: 0.537)
     static let indigo = Color(red: 0.325, green: 0.290, blue: 0.718)
+    /// Følger tekststørrelsen Tor har valgt på iPhone (Dynamic Type) – før sto serifskriften fast (gk-mote-1-10)
     static func serif(_ storrelse: CGFloat, _ vekt: Font.Weight = .regular) -> Font {
-        .system(size: storrelse, weight: vekt, design: .serif)
+        #if os(iOS)
+        let skalert = UIFontMetrics(forTextStyle: .body).scaledValue(for: storrelse)
+        #else
+        let skalert = storrelse
+        #endif
+        return .system(size: skalert, weight: vekt, design: .serif)
     }
 }
 
@@ -289,9 +298,10 @@ struct MagasinSide: View {
                     SkrivSaksliste(moteId: mote.id)
                 }
             }
+            let kl = klokke   // regnes ut én gang per tegning, ikke for hvert sakskort (gk-mote-1-21)
             ForEach(store_kort) { s in
                 if apenSak == s.id { aapen(s) }
-                else { StortSakskort(sak: s, klokke: klokke[s.id], aapne: { veksle(s.id) }, hjelp: { hjelpSak = s.id }) }
+                else { StortSakskort(sak: s, klokke: kl[s.id], aapne: { veksle(s.id) }, hjelp: { hjelpSak = s.id }) }
             }
             // En åpen liten sak foldes ut over rutenettet, i full bredde
             if let a = apenSak, let s = smaa_kort.first(where: { $0.id == a }) { aapen(s) }
@@ -299,7 +309,7 @@ struct MagasinSide: View {
             if !lukkede.isEmpty {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 210), spacing: 12)], alignment: .leading, spacing: 12) {
                     ForEach(lukkede) { s in
-                        LiteSakskort(sak: s, klokke: klokke[s.id], dokumenter: antallDok(s)) { veksle(s.id) }
+                        LiteSakskort(sak: s, klokke: kl[s.id], dokumenter: antallDok(s)) { veksle(s.id) }
                     }
                 }
             }
@@ -728,7 +738,7 @@ struct AapenSak: View {
                     }
                     VStack(alignment: .leading, spacing: 6) {
                         Text("DOKUMENTER").font(Magasin.liten.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
-                        ForEach(vedlegg) { DokumentRad(dok: $0) }
+                        ForEach(vedlegg) { d in HStack { DokumentRad(dok: d); SlettDokumentKnapp(dok: d) } }   // gk-mote-1-24
                         Button("Legg til vedlegg eller egen info", systemImage: "paperclip") { velgFil = true }
                             .buttonStyle(.borderless)
                     }
@@ -800,6 +810,7 @@ struct OpptakStripe: View {
     let saker: [Sak]
     @State private var nyttNavn = ""
     @State private var visNyttNavn = false
+    @State private var bekreftStopp = false
     private var o: OpptakStore { OpptakStore.shared }
     private var sisteSak: String? {
         o.aktivt?.notes.last(where: { $0.erSak }).map { String($0.text.dropFirst(4)) }
@@ -839,7 +850,8 @@ struct OpptakStripe: View {
                 Text("Live: Apple · Ferdig: \(o.tjeneste.kort)")
             }
             .menuStyle(.button).buttonStyle(.borderless).foregroundStyle(.white.opacity(0.9)).fixedSize()
-            Button { o.stopp() } label: {
+            // Samme bekreftelse som på opptaksskjermen (gk-mote-1-08)
+            Button { bekreftStopp = true } label: {
                 Label("Stopp opptaket", systemImage: "stop.fill")
                     .padding(.horizontal, 14).padding(.vertical, 6)
                     .foregroundStyle(Color.red)
@@ -851,6 +863,11 @@ struct OpptakStripe: View {
         .padding(.horizontal, 36).padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(red: 0.64, green: 0.18, blue: 0.18))
+        .confirmationDialog("Stoppe opptaket?", isPresented: $bekreftStopp, titleVisibility: .visible) {
+            Button("Stopp opptaket", role: .destructive) { o.stopp() }
+        } message: {
+            Text("Du kan fortsette opptaket senere.")
+        }
         .alert("Hvem snakker?", isPresented: $visNyttNavn) {
             TextField("Navn", text: $nyttNavn)
             Button("Legg til \(nyttNavn.isEmpty ? "navnet" : nyttNavn)") { o.leggTilTaler(nyttNavn) }

@@ -237,7 +237,7 @@ textarea.stor{min-height:200px;background:var(--soft);border:.5px solid var(--li
 .tlinje{display:grid;gap:8px}.tl{display:flex;gap:12px;align-items:baseline;line-height:1.45}.tl .tid{color:#534AB7;font-weight:600;font-variant-numeric:tabular-nums;min-height:28px;flex:none}
 .hRef{display:grid;gap:18px;margin:0 0 16px}.hRef .lbl{font:600 11px -apple-system,system-ui,sans-serif;letter-spacing:1px;color:var(--mut);margin-bottom:6px}
 .hRef .pkt{display:grid;gap:6px}.hRef .strek{border-left:3px solid #534AB7;padding-left:12px}.hRef .to{display:grid;grid-template-columns:1fr 1fr;gap:28px}
-.hRef .ok::before{content:"✓ ";color:#34C759;font-weight:700}.hRef .opp b{color:#534AB7}.hRef .sakT{font-weight:600;margin-top:4px}
+.hRef .ok::before{content:"";display:inline-block;width:.8em;height:.45em;margin-right:.45em;border-left:2.5px solid #34C759;border-bottom:2.5px solid #34C759;transform:translateY(-.25em) rotate(-45deg)}.hRef .opp b{color:#534AB7}.hRef .sakT{font-weight:600;margin-top:4px}
 @media (max-width:700px){.hRef .to{grid-template-columns:1fr}}
 .sagtKort{background:color-mix(in srgb,#534AB7 6%,var(--kort));border-radius:16px;padding:16px 18px;display:grid;gap:10px;margin-bottom:12px}
 .sagtKort .st2{display:flex;gap:10px;align-items:baseline;cursor:pointer}.sagtKort .st2 span{font:400 20px "New York",ui-serif,Georgia,serif;color:#534AB7}
@@ -279,6 +279,13 @@ body.mac #angre{bottom:24px}
 #feilbanner{position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:61;display:flex;gap:10px;align-items:flex-start;background:light-dark(#ffffffee,#2c2c2eee);backdrop-filter:blur(12px);border-radius:14px;padding:12px;box-shadow:0 4px 16px #0003;width:min(560px,calc(100vw - 24px));font-size:15px}
 #feilbanner .ik{color:#ff9500}#feilbanner .tx{flex:1}#feilbanner .prov{display:block;margin-top:6px;color:var(--tint,#5856d6);font-weight:600}
 #feilbanner .x{color:var(--sec,#8e8e93);font-weight:600}
+/* KI-venting som er gøy (Tors smak 18.12.2026, gk-mote-1-11): spinnende ring i appens farge, tekst i vanlig farge */
+.kiVent{display:inline-flex;align-items:center;gap:8px}
+.kiVent .ring{width:16px;height:16px;border-radius:50%;background:conic-gradient(from 0deg,transparent 10%,#534AB7);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 3px));mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 3px));animation:kiSpinn .9s linear infinite}
+@keyframes kiSpinn{to{transform:rotate(360deg)}}
+.kiSvar{animation:kiInn .35s cubic-bezier(.3,1.5,.5,1)}
+@keyframes kiInn{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.kiVent .ring,.kiSvar{animation:none}}
 </style>
 </head>
 <body>
@@ -593,6 +600,7 @@ document.addEventListener('paste',e=>{
   e.preventDefault();document.execCommand('insertText',false,(e.clipboardData||window.clipboardData).getData('text/plain'));
 });
 // ---- Ikoner som tegninger i stedet for tegn (12.12.2026) ----
+const kiVent=t=>`<span class="kiVent"><span class="ring"></span>${esc(t)}</span>`;
 const sv=(d,kl='')=>`<svg class="ikn${kl}" aria-hidden="true" viewBox="0 0 24 24">${d}</svg>`;
 const PK='<span class="pk" aria-hidden="true"></span>';
 const SJEKK=sv('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),STJERNE=sv('<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>'),BLYANT=sv('<path d="M4 20l1-4L16.5 4.5l3 3L8 19z"/>'),
@@ -630,9 +638,19 @@ function skrivUtMote(m){
   setTimeout(()=>{try{ram.contentWindow.focus();ram.contentWindow.print()}catch(_){window.print()}setTimeout(()=>ram.remove(),60000)},100)}
 // ---- Feilbanner øverst, som i appene: tjeneste, feilkode, «Prøv igjen» og ×. Lagres i app_feil, så Claude finner feilen ----
 function skjulFeil(){const el=document.getElementById('feilbanner');if(el)el.remove()}
+// Kort norsk forklaring i banneret – den rå teksten fra tjenesten lagres bare i app_feil (gk-mote-2-08)
+function norskFeil(e){const c=String(e&&(e.code||'')),m=String(e&&e.message||''),st=e&&e.status;
+  if(c==='server_not_connected')return 'koblingen «Supabase uten masing» er ikke på i denne chatten';
+  if(/denied|consent|authz|forbidden/i.test(c))return 'siden har ikke lov til å bruke Supabase-koblingen';
+  if(c==='rate_limited'||st===429)return 'for mange forespørsler – prøv igjen om litt';
+  if(/failed to fetch|network|offline/i.test(m))return 'ingen nett – prøv igjen når du har dekning';
+  if(/timeout|timed out|aborted/i.test(m))return 'tjenesten svarte ikke i tide';
+  if(st>=500)return 'tjenesten svarer ikke akkurat nå';
+  if(e&&e.norsk)return e.norsk;
+  return e?'noe gikk galt':'ukjent feil'}
 function visFeil(tjeneste,e,prov,sted){
   skjulFeil();const kode=(e&&(e.status||e.code))?' (feilkode '+(e.status||e.code)+')':'';
-  const tekst=tjeneste+': '+((e&&e.message)||'ukjent feil')+kode;
+  const tekst=tjeneste+': '+norskFeil(e)+kode;
   const el=document.createElement('div');el.id='feilbanner';el.setAttribute('role','alert');
   el.innerHTML=`<span class="ik">${VARSEL}</span><div class="tx">${esc(tekst)}${prov?`<button class="prov">${OMLAST} Prøv igjen</button>`:''}</div><button class="x" aria-label="Lukk">${KRYSS}</button>`;
   el.querySelector('.x').addEventListener('click',skjulFeil);
@@ -727,7 +745,9 @@ const fraB64=s=>new TextDecoder().decode(Uint8Array.from(atob(s),c=>c.charCodeAt
 const tekstSql=v=>v==null?'null':`convert_from(decode('${b64(String(v))}','base64'),'utf8')`;
 /* Kø for notater og standpunkt (feiljakt gj-37): det du skriver legges i nettleseren med en gang og sendes når
    Supabase svarer. Uten nett blir det liggende og sendes av seg selv senere. Nyeste verdi per felt vinner. */
-const SKRIVKO='mote-skrivko',KO_LOV={mote_moter:['mine_notater'],mote_saker:['mine_notater','mitt_standpunkt']};
+/* gk-mote-2-07: «Endre møtet» og «Arkiver møtet» går også gjennom køen – uten kobling eller nett blir endringen liggende
+   i nettleseren og sendes senere, i stedet for å forsvinne eller rulles tilbake etter at arket er lukket. */
+const SKRIVKO='mote-skrivko',KO_LOV={mote_moter:['mine_notater','tittel','organ','sted','start','heldag','arkivert'],mote_saker:['mine_notater','mitt_standpunkt']};
 let skrivKo={};try{skrivKo=JSON.parse(localStorage.getItem(SKRIVKO)||'{}')||{}}catch(e){skrivKo={}}
 function lagreSkrivKo(){try{localStorage.setItem(SKRIVKO,JSON.stringify(skrivKo))}catch(e){}}
 /* Feiljakt gk-mote-14 (a): hver kø-post husker serverens verdi da du begynte å skrive (base) og hvilken økt den
@@ -767,7 +787,7 @@ async function koLagre(tabell,id,felt,verdi){const n=koSett(tabell,id,felt,verdi
 /** Det som venter i køen, legges over det som nettopp ble hentet, så gammel tekst fra serveren ikke vises */
 function koOverlegg(){
   for(const j of Object.values(skrivKo)){
-    if(j.tabell==='mote_moter'){const m=moter.find(x=>x.id===j.id);if(m)m.notater=j.verdi;continue}
+    if(j.tabell==='mote_moter'){const m=moter.find(x=>x.id===j.id);if(m){if(j.felt==='mine_notater')m.notater=j.verdi;else if(j.felt==='heldag')m.heldag=j.verdi==='true';else m[j.felt]=j.verdi}continue}
     const felt=j.felt==='mine_notater'?'notater':'standpunkt';
     for(const c of Object.values(sakerCache))for(const x of c||[])if(x.id===j.id)x[felt]=j.verdi;
     if(felt==='standpunkt')for(const x of stilling||[])if(x.id===j.id)x.standpunkt=j.verdi;
@@ -781,7 +801,7 @@ async function settUtsatt(ny){
   const m=curMote;if(!m)return;
   try{await sql(`update mote_moter set status='${ny}' where id='${m.id}'`);m.status=ny;
     syncSt(ny==='utsatt'?'Møtet ligger nå under «Venter på ny dato»':'Møtet er ikke utsatt lenger');visMote()}
-  catch(e){syncSt('Fikk ikke lagret: '+e.message)}
+  catch(e){visFeil('Fikk ikke lagret «venter på ny dato» i Supabase',e,()=>settUtsatt(ny),'settUtsatt')}
 }
 // ---- Endre møtet og arkiver (skisse 7, Tor 12.12.2026: arkiver i stedet for slett) ----
 // Feltene lagres av seg selv ca. 1 s etter siste endring og når arket lukkes. Bare det som er endret, skrives.
@@ -802,9 +822,10 @@ function lagreEndreNaa(){
   if(tid&&(tid!==$('emTid').dataset.for||hdEndret)&&!isNaN(d)){sett.push(`start='${d.toISOString()}'`);ny.start=d.toISOString();$('emTid').dataset.for=tid}
   if(hdEndret){sett.push('heldag='+hd);ny.heldag=hd;$('emHeldag').dataset.for=hd?'1':''}
   if(!sett.length)return endreKo;
-  const gammel={};for(const k in ny)gammel[k]=m[k]; // legges tilbake hvis lagringen feiler, så neste forsøk sender endringen på nytt
-  Object.assign(m,ny);visHelt();visListe();$('endreSt').textContent='Lagrer …';
-  endreKo=endreKo.then(()=>sql(`update mote_moter set ${sett.join(',')} where id='${m.id}'`)).then(()=>{$('endreSt').textContent='Lagret';saveLocal()}).catch(e=>{Object.assign(m,gammel);$('emTid').dataset.for='';$('emHeldag').dataset.for=m.heldag?'1':'';visHelt();visListe();$('endreSt').textContent='Ikke lagret';syncSt('Fikk ikke lagret møtet: '+e.message)});
+  // Gjennom køen (gk-mote-2-07): endringen står lokalt med en gang og sendes når Supabase svarer
+  Object.assign(m,ny);visHelt();visListe();saveLocal();$('endreSt').textContent='Lagrer …';
+  const navn=Object.keys(ny).map(k=>koSett('mote_moter',m.id,k,typeof ny[k]==='boolean'?String(ny[k]):ny[k]));
+  endreKo=endreKo.then(()=>koSend()).then(()=>{$('endreSt').textContent=navn.some(n=>skrivKo[n])?IKKE_SENDT:'Lagret'});
   return endreKo;
 }
 function lukkEndreArk(){lagreEndreNaa();$('endreArk').classList.add('hide')}
@@ -817,10 +838,11 @@ $('nmHeldag').addEventListener('change',()=>byttHeldag('nmHeldag','nmTid'));
 $('endreArk').addEventListener('input',()=>{clearTimeout(endreTimer);endreTimer=setTimeout(lagreEndreNaa,1000)});
 // Arkivert: ute av møtelista, alt innholdet beholdes. på=false henter møtet tilbake.
 async function settArkivert(id,på){
-  const m=moter.find(x=>x.id===id);if(!m||!mcp)return;
-  const for_=m.arkivert||null;m.arkivert=på?new Date().toISOString():null;visListe();
-  try{await sql(`update mote_moter set arkivert=${på?'now()':'null'} where id='${m.id}'`);saveLocal()}
-  catch(e){m.arkivert=for_;visListe();syncSt('Fikk ikke lagret: '+e.message)}
+  const m=moter.find(x=>x.id===id);if(!m)return;
+  // Gjennom køen (gk-mote-2-07): uten kobling skjedde ingenting, men boblen sa likevel «arkivert»
+  m.arkivert=på?new Date().toISOString():null;visListe();saveLocal();
+  const n=koSett('mote_moter',m.id,'arkivert',m.arkivert);await koSend();
+  if(skrivKo[n])syncSt(IKKE_SENDT)
 }
 async function arkiverMote(){
   const m=curMote;if(!m)return;
@@ -855,7 +877,7 @@ async function strykSak(id){
   const k=(sakerCache[curMote.id]||[]).find(x=>x.id===id);if(!k)return;
   const ny=k.status==='trukket'?'aktiv':'trukket';
   try{await sql(`update mote_saker set status='${ny}' where id='${id}'`);k.status=ny;syncSt(ny==='trukket'?'Saken er strøket':'Saken er tatt inn igjen');visSaker();if(!document.getElementById('progArk').classList.contains('hide'))tegnProgArk()}
-  catch(err){syncSt('Kunne ikke endre saken')}
+  catch(err){visFeil('Kunne ikke endre saken i Supabase',err,()=>strykSak(id),'strykSak')}
 }
 function progPlan(){
   return progUtkast.filter(p=>p.tid&&!isNaN(new Date(p.tid))).map(p=>{const d=new Date(p.tid);const o={tid:d.toISOString().replace(/\.\d{3}Z$/,'Z'),tekst:p.tekst||({pause:'Pause',maltid:'Måltid',slutt:'Slutt for dagen'}[p.type]||''),type:p.type};
@@ -872,7 +894,7 @@ function lagreProgNaa(){
       for(const x of [m,curMote,moter.find(x=>x.id===m.id)])if(x&&x.id===m.id)x.tidsplan=plan;
       progFeil=false;$('progSt').textContent='Lagret '+kl();delete $('progFerdig').dataset.feil;$('progFerdig').textContent='Ferdig';
       if(curMote&&curMote.id===m.id)visSaker()}
-    catch(err){progFeil=true;if(progLagret===js)progLagret='';$('progSt').textContent='Ikke lagret';syncSt('Kunne ikke lagre programmet')}
+    catch(err){progFeil=true;if(progLagret===js)progLagret='';$('progSt').textContent='Ikke lagret';visFeil('Kunne ikke lagre programmet i Supabase',err,null,'program')}
   });
   return progKo;
 }
@@ -894,7 +916,7 @@ async function leggTilSak(){
   try{await sql(`insert into mote_saker(id,mote_id,nr,tittel,type,status,rekkefolge) values('${id}','${curMote.id}',${nr?tekstSql(nr):'null'},${tekstSql(tittel)},'${type}','ny',(select coalesce(max(rekkefolge),0)+1 from mote_saker where mote_id='${curMote.id}')) on conflict (id) do nothing`);
     nySakId=null;document.getElementById('nySakNr').value='';document.getElementById('nySakTittel').value='';st.textContent='Lagt til';
     await hentSaker(curMote,true);tegnProgArk();visSaker()}
-  catch(err){st.textContent='Kunne ikke legge til saken'}
+  catch(err){st.textContent='';visFeil('Kunne ikke legge til saken i Supabase',err,()=>leggTilSak(),'nySak')}
 }
 document.addEventListener('click',e=>{
   if(e.target.closest('#endreProg')){visProgArk();return}
@@ -1157,9 +1179,9 @@ let punktTimer=null,lagerPunkter=false;
 async function lagPunkter(){
   if(!curMote||!mcp||lagerPunkter)return;const m=curMote,t=(m.notater||'').trim();
   if(!t||(m.punkter&&m.punkter.fra===t))return;
-  lagerPunkter=true;$('moteNotatSt').textContent='Claude rydder notatene til hovedpunkter';
+  lagerPunkter=true;$('moteNotatSt').innerHTML=kiVent('Claude rydder notatene til hovedpunkter');
   try{const r=await edge('mote-notatpunkter',{mote_id:m.id},90);m.punkter=r;if(curMote&&curMote.id===m.id){visPunkter();$('notDet').open=false;$('moteNotatSt').textContent='Hovedpunktene er oppdatert '+kl()}}
-  catch(e){$('moteNotatSt').textContent='Hovedpunktene ble ikke laget: '+e.message}
+  catch(e){$('moteNotatSt').textContent='';visFeil('Claude (hovedpunkter av notatene)',e,()=>lagPunkter(),'lagPunkter')}
   lagerPunkter=false;
 }
 // Opptaksskjermen (som opptaksvisningen i appen)
@@ -1209,7 +1231,7 @@ async function hentSaker(m){
         from mote_saker s where s.mote_id='${m.id}' and (s.fra_sak is not null or exists(select 1 from mote_saker t where t.fra_sak=s.id))),
       'dok',(select json_agg(json_build_object('id',id,'sak_id',sak_id,'navn',filnavn,'rolle',rolle,'kilde',kilde,'sammendrag',sammendrag,'status',status,'avsender',avsender,'mottatt',mottatt) order by mottatt desc nulls last) from mote_dokumenter where mote_id='${m.id}'))`);
     sakerCache[m.id]=r.saker||[];dokCache[m.id]=r.dok||[];gangCache[m.id]=r.gang||{};huskServer('mote_saker',sakerCache[m.id]);koOverlegg();if(curMote&&curMote.id===m.id)visSaker();
-  }catch(e){if(!sakerCache[m.id])$('saker').innerHTML='<p class="tom">Kunne ikke hente sakene.</p>'}
+  }catch(e){if(!sakerCache[m.id])$('saker').innerHTML='<p class="tom">Kunne ikke hente sakene.</p>';visFeil('Fikk ikke hentet sakene fra Supabase',e,()=>hentSaker(m,true),'hentSaker')}
 }
 const skalVedtas=k=>k.type==='vedtak'||k.type==='valg';
 const vedtatt=k=>!!(k.vedtak&&k.vedtak.trim());
@@ -1400,7 +1422,7 @@ function visSaker(){
 const UTKAST='mote-sakslisteutkast-';
 function skrivSakslisteHtml(harSaker){
   let utkast='';try{utkast=localStorage.getItem(UTKAST+curMote.id)||''}catch(e){}
-  const felt=`<div class="skrivBoks" id="skrivSL">${harSaker?'':'<p class="st" style="margin:0">Ingen saksliste ennå. Skriv den løst her, så rydder Claude den til ordentlige saker.</p>'}<textarea id="slTekst" placeholder="For eksempel: godkjenne innkalling, Fredrik orienterer om situasjonen i Baneservice, valg av tillitsvalgt, eventuelt">${esc(utkast)}</textarea><div class="row"><button class="primary" id="slLag">${STJERNE} Lag sakslista av det jeg skrev</button>${harSaker?'<button id="slLukk">Lukk uten å lage saker</button>':''}<span class="st" id="slSt"></span></div></div>`;
+  const felt=`<div class="skrivBoks" id="skrivSL">${harSaker?'':'<p class="st" style="margin:0">Ingen saksliste ennå. Skriv den løst her, så rydder Claude den til ordentlige saker.</p>'}<textarea id="slTekst" placeholder="For eksempel: godkjenne innkalling, leder orienterer om økonomien, valg av tillitsvalgt, eventuelt">${esc(utkast)}</textarea><div class="row"><button class="primary" id="slLag">${STJERNE} Lag sakslista av det jeg skrev</button>${harSaker?'<button id="slLukk">Lukk uten å lage saker</button>':''}<span class="st" id="slSt"></span></div></div>`;
   return harSaker?`<div style="margin-top:12px"><button id="slApne" class="lenke">${BLYANT} Skriv flere saker selv</button><div id="slVert" class="hide">${felt}</div></div>`:felt;
 }
 document.addEventListener('input',e=>{if(e.target.id==='slTekst'&&curMote){try{const v=e.target.value;v?localStorage.setItem(UTKAST+curMote.id,v):localStorage.removeItem(UTKAST+curMote.id)}catch(err){}}});
@@ -1409,9 +1431,9 @@ document.addEventListener('click',async e=>{
   if(e.target.id==='slLukk'){$('slVert').classList.add('hide');$('slApne').classList.remove('hide');return}
   if(e.target.id!=='slLag'||!curMote||!mcp)return;
   const t=$('slTekst').value.trim();if(!t){$('slSt').textContent='Skriv sakene først';return}
-  const m=curMote;e.target.disabled=true;$('slSt').textContent='Claude rydder sakslista';
+  const m=curMote;e.target.disabled=true;$('slSt').innerHTML=kiVent('Claude rydder sakslista');
   try{await edge('mote-saksliste',{mote_id:m.id,tekst:t},90);try{localStorage.removeItem(UTKAST+m.id)}catch(err){}await hentSaker(m)}
-  catch(err){$('slSt').textContent='Sakslista ble ikke laget: '+err.message;e.target.disabled=false}
+  catch(err){$('slSt').textContent='';e.target.disabled=false;visFeil('Claude (Lag sakslista)',err,()=>$('slLag').click(),'saksliste')}
 });
 // Standpunkt og «Hjelp meg ta stilling» rett på sakskortet
 $('saker').addEventListener('click',async e=>{
@@ -1613,13 +1635,13 @@ $('copyBtn').addEventListener('click',()=>{sync();const all=($('mTittel').textCo
 $('sumBtn').addEventListener('click',async()=>{
   sync();if(!cur.text.trim()){$('sum').textContent='Det er ingen tekst å lage referat av ennå.';return}
   if(!sample){$('sum').textContent='Referat kan ikke lages i denne visningen. Trykk «Kopier alt» under Opptak og lim inn i chatten med Claude.';return}
-  $('sumBtn').disabled=true;$('sum').textContent='Lager referat …';
+  $('sumBtn').disabled=true;$('sum').innerHTML=kiVent('Claude lager referatet');
   const saker=curMote&&sakerCache[curMote.id]||[];
   const prompt='Du får en automatisk transkripsjon av et fysisk møte på norsk. Den kan ha feilhørte ord. Linjer med «Navn:» viser hvem som snakket (markert for hånd, kan mangle), «NOTAT:» er mine egne notater og «SAK …» viser når møtet gikk over til en sak. Skriv på norsk bokmål, uten markdown-tegn, med disse delene:\n\nKORT SAMMENDRAG (3–5 setninger)\n'+(saker.length?'PER SAK (for hver sak som ble behandlet: en linje som starter med «Sak <nr> <tittel>», så hva som ble sagt, av hvem, og hva som ble bestemt)\n':'HOVEDPUNKTER (punktliste med «–»)\n')+'BESLUTNINGER (eller «Ingen tydelige»)\nOPPGAVER (hvem gjør hva, frist hvis nevnt)\nMINE NOTATER (det jeg skrev, satt i sammenheng)\nUAVKLART / TIL NESTE MØTE\n\nMøte: '+($('mTittel').textContent||'ukjent')+
     (saker.length?'\nSaksliste:\n'+saker.map(k=>'– '+(k.nr?k.nr+' ':'')+k.tittel).join('\n'):'')+'\n\nTranskripsjon:\n'+cur.text;
   try{const r=await sample(prompt,{modelTier:'default',onText:({text})=>{$('sum').textContent=text}});
     cur.summary=r.text;cur.updated=Date.now();$('sum').textContent=r.text;await persist();if(curMote)visSaker()}
-  catch(e){$('sum').textContent=e&&e.code==='rate_limited'?'For mange forespørsler, prøv igjen om litt.':'Kunne ikke lage referat. Trykk «Kopier alt» og lim inn i chatten med Claude.'}
+  catch(e){$('sum').textContent='';visFeil('Claude (lag referat)',e,()=>$('sumBtn').click(),'referat')}
   $('sumBtn').disabled=false;
 });
 
@@ -1651,7 +1673,7 @@ $('sokFelt').addEventListener('input',()=>{clearTimeout(sokTimer);sokTimer=setTi
   try{sokTreff=(await hentJson(`select json_agg(x) from mote_sok(${tekstSql(q)},40) x`))||[];
     sokMer=(await hentJson(`select json_agg(x) from mote_sok_mer(${tekstSql(q)},15) x`))||[];
     if($('sokFelt').value.trim()===q)visSokTreff()}
-  catch(err){$('sokTreff').innerHTML='<p class="tom">Søket feilet.</p>'}},300)});
+  catch(err){$('sokTreff').innerHTML='';visFeil('Søket i Supabase',err,()=>$('sokFelt').dispatchEvent(new Event('input')),'sok')}},300)});
 $('sokTreff').addEventListener('click',e=>{
   if(e.target.closest('a'))return;   // lenka til originalen åpner seg selv
   const t=e.target.closest('[data-gaamote],[data-gaaopptak]');if(!t)return;
@@ -1669,7 +1691,7 @@ let stilling=[];
 async function hentStilling(){
   if(!mcp){$('stillingListe').innerHTML='<p class="tom">Trenger Supabase-koblingen.</p>';return}
   try{stilling=await hentJson(`select json_agg(json_build_object('id',s.id,'nr',s.nr,'tittel',s.tittel,'forslag',s.forslag,'sammendrag',s.sammendrag,'status',s.status,'standpunkt',s.mitt_standpunkt,'mote_id',m.id,'mote',m.tittel,'start',m.start) order by m.start, s.rekkefolge) from mote_saker s join mote_moter m on m.id=s.mote_id where m.arkivert is null and (m.status='utsatt' or (m.status='kommende' and m.start > now()-interval '1 day')) and s.type in ('vedtak','valg')`)||[];huskServer('mote_saker',stilling);visStilling()}
-  catch(e){$('stillingListe').innerHTML='<p class="tom">Kunne ikke hente sakene.</p>'}
+  catch(e){$('stillingListe').innerHTML='';visFeil('Fikk ikke hentet «Ta stilling» fra Supabase',e,()=>hentStilling(),'taStilling')}
 }
 function visStilling(){
   const bare=$('bareUten').checked,l=stilling.filter(k=>!bare||!k.standpunkt);let h='',sist='';
@@ -1700,14 +1722,14 @@ async function hentSamtaler(){if(!mcp)return;try{samtaler=(await hentJson(`selec
 function visSamtaler(vent){
   const forslag=['Hva vedtok vi sist om frikjøpet?','Oppsummer siste styremøte','Hvilke saker har gått igjen i flere møter i år?','Hva har vi bevilget penger til i 2026?'];
   $('sporListe').innerHTML=(samtaler.length?samtaler.map(x=>`<div class="boble q">${esc(x.sporsmal)}</div><div class="boble">${esc(x.svar)}</div>`).join(''):
-    '<h2 style="margin-top:0">Prøv for eksempel</h2><div class="groupe">'+forslag.map(f=>`<div class="menyRad" data-forslag="${esc(f)}">${esc(f)}</div>`).join('')+'</div>')+(vent?`<div class="boble q">${esc(vent)}</div><div class="boble st">Claude leter i møtene …</div>`:'');
+    '<h2 style="margin-top:0">Prøv for eksempel</h2><div class="groupe">'+forslag.map(f=>`<div class="menyRad" data-forslag="${esc(f)}">${esc(f)}</div>`).join('')+'</div>')+(vent?`<div class="boble q">${esc(vent)}</div><div class="boble">${kiVent('Claude leter i møtene dine')}</div>`:'');
 }
 async function spor(q,sakId,ut){
   q=q.trim();if(!q||!mcp)return;
-  if(!sakId){visSamtaler(q)}else ut.innerHTML='<p class="st">Claude leter …</p>';
+  if(!sakId){visSamtaler(q)}else ut.innerHTML='<p>'+kiVent('Claude leter i møtene dine')+'</p>';
   try{const r=await edge('mote/spor',sakId?{sporsmal:q,sak_id:sakId}:{sporsmal:q},180);
-    if(sakId)ut.innerHTML=`<div class="boble" style="background:var(--soft)">${esc(r.svar||'')}</div>`;else{samtaler.push(r);visSamtaler()}}
-  catch(e){if(sakId)ut.innerHTML='<p class="st">Fikk ikke svar: '+esc(e.message)+'</p>';else{visSamtaler();$('sporListe').insertAdjacentHTML('beforeend','<p class="st">Fikk ikke svar: '+esc(e.message)+'</p>')}}
+    if(sakId)ut.innerHTML=`<div class="boble kiSvar" style="background:var(--soft)">${esc(r.svar||'')}</div>`;else{samtaler.push(r);visSamtaler()}}
+  catch(e){if(sakId)ut.innerHTML='';else visSamtaler();visFeil('Claude (Spør)',e,()=>spor(q,sakId,ut),'spor')}
 }
 $('sporForm').addEventListener('submit',e=>{e.preventDefault();const q=$('sporTekst').value;$('sporTekst').value='';spor(q)});
 $('sporListe').addEventListener('click',e=>{const f=e.target.closest('[data-forslag]');if(f)spor(f.dataset.forslag)});
@@ -1716,7 +1738,8 @@ $('sporListe').addEventListener('click',e=>{const f=e.target.closest('[data-fors
 /* ---------- Politikk (Tor 14.12.2026) – som Politikk-fanen i appen ----------
    politikk_standpunkter (tema, din linje, spørsmål) og politikk_kilder (artiklene). Originalene åpnes i appen. */
 const HOLD=[['enig','Enig'],['delvis','Delvis'],['usikker','Usikker'],['uenig','Uenig']];
-const HOLD_IKON={enig:'✓',delvis:'◐',usikker:'?',uenig:'✕'};
+// Tegnede ikoner, ikke tegn (gk-mote-2-10)
+const HOLD_IKON={enig:sv('<path d="M5 12.5l4.5 4.5L19 7"/>'),delvis:sv('<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 010 16z" fill="currentColor"/>'),usikker:sv('<path d="M9 9a3 3 0 115 2.2c-1.2.8-2 1.5-2 2.8M12 17.5v.5"/>'),uenig:sv('<path d="M6 6l12 12M18 6L6 18"/>')};
 let polTemaer=[],polKilder=[],polVis={},polSaker=[],polFeil='',polTimer={},polLeggerTil=false;
 /* Endringer i Politikk som ikke nådde Supabase (feiljakt 16.12.2026): ligger i nettleseren til de er lagret, sendes før
    neste henting og legges over serverens utgave så lenge de venter – ellers var teksten du skrev borte. Nyeste per felt vinner. */
@@ -1793,7 +1816,7 @@ $('polInnhold').addEventListener('click',async e=>{const b=e.target.closest('but
     polSql(`update politikk_kilder set tema=array(select json_array_elements_text(${tekstSql(JSON.stringify(k.tema))}::json)) where id='${k.id}'`,{tab:'politikk_kilder',id:k.id,felt:'tema',verdi:k.tema});return}
   if(d.polsvar!==undefined){const t=polTemaer.find(x=>x.tema===polVis.tema);if(!t)return;const q=t.sporsmal[+d.polsvar];if(!q)return;q.svar=holdAv(q.svar)===d.h?null:d.h;visPolitikk();
     polSql(`update politikk_standpunkter set sporsmal=${tekstSql(JSON.stringify(t.sporsmal))}::jsonb, oppdatert=now() where tema=${tekstSql(t.tema)}`,{tab:'politikk_standpunkter',id:t.tema,felt:'sporsmal',verdi:t.sporsmal});return}
-  if('polhjelp' in d){const t=polVis.tema,ut=$('polSvar');ut.innerHTML='<p class="st">Claude leser linja og kildene dine …</p>';
+  if('polhjelp' in d){const t=polVis.tema,ut=$('polSvar');ut.innerHTML='<p>'+kiVent('Claude leser linja og kildene dine')+'</p>';
     try{const r=await edge('mote/spor',{sporsmal:`Hjelp meg å skrive linja mi om ${t} ut fra kildene jeg har vært enig i. Vis hvor den er uklar, og de sterkeste motargumentene.`,tema:t},180);ut.innerHTML=`<div class="boble" style="margin-top:8px">${esc(r.svar||'')}</div>`}
     catch(err){ut.innerHTML='<p class="st">Fikk ikke svar: '+esc(err.message)+'</p>'}return}
   if('polnyhold' in d){polVis.nyHold=polVis.nyHold===d.polnyhold?null:d.polnyhold;$('polNyHold').innerHTML=polKnapper(polVis.nyHold,'data-polnyhold');return}

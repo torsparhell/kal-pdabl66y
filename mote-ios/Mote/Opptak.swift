@@ -1,4 +1,5 @@
 import Foundation
+import Felles
 import AVFoundation
 import Speech
 import Observation
@@ -261,7 +262,7 @@ enum Nokkel {
 
 enum Tale {
     /// `kontekst`: møtet, sakene, navnene og det som ble sagt rett før (Tor 10.12.2026: Whisper bommet på navn og ord
-    /// som «Relebakk» og «sporjustering»). Gis til Gemini og OpenAI, så de skriver navn og fagord riktig.
+    /// og fagord som «sporjustering»). Gis til Gemini og OpenAI, så de skriver navn og fagord riktig.
     @MainActor static func gjorOmTilTekst(_ fil: URL, tjeneste: Taletjeneste, kontekst: String = "") async throws -> String {
         switch tjeneste {
         case .apple: return try await apple(fil)
@@ -332,9 +333,12 @@ enum Tale {
         do {
             data = try await API.shared.raw("functions/v1/mote-gemini", body: body, timeout: 180)
         } catch let APIError.http(kode, melding) {
-            throw TaleFeil(melding: "Gemini (Supabase \(kode)): " + String(melding.prefix(200)), midlertidig: kode == 408 || kode == 429 || kode >= 500, kode: kode)
+            // Norsk tekst til Tor, rå serversvar bare i loggen (gk-mote-1-01)
+            let feil = APIError.http(kode, melding)
+            Feillogg.logg("Opptak Gemini", "Gemini via Supabase svarte \(kode)", detaljer: ["svar": String(melding.prefix(500))])
+            throw TaleFeil(melding: "Gemini (feilkode \(kode)): " + (feil.errorDescription ?? "Ukjent feil."), midlertidig: kode == 408 || kode == 429 || kode >= 500, kode: kode)
         } catch let e as URLError {
-            throw TaleFeil(melding: "Gemini: " + e.localizedDescription, midlertidig: true)
+            throw TaleFeil(melding: "Gemini: " + Feiltekst.tekst(e), midlertidig: true)
         } catch APIError.notLoggedIn {
             // Utløpt innlogging: biten skal bli liggende til Tor har logget inn igjen (feiljakt 2026-12-16)
             throw TaleFeil(melding: "Logg inn igjen for å få tekst av opptaket.", midlertidig: true)
@@ -342,7 +346,9 @@ enum Tale {
         let s = try JSONDecoder().decode(Svar.self, from: data)
         if let tekst = s.tekst { return tekst }
         let status = s.status ?? 0
-        throw TaleFeil(melding: "Gemini: " + (s.feil ?? "Ukjent feil"), midlertidig: status == 408 || status == 429 || status >= 500, kode: status)
+        if let f = s.feil { Feillogg.logg("Opptak Gemini", "Google svarte \(status)", detaljer: ["svar": String(f.prefix(500))]) }
+        let midl = status == 408 || status == 429 || status >= 500
+        throw TaleFeil(melding: "Gemini (feilkode \(status)): " + (midl ? "Tjenesten svarer ikke akkurat nå. Prøver igjen om litt." : "Google avviste lydbiten."), midlertidig: midl, kode: status)
     }
 
     // OpenAI: gpt-4o-transcribe (Whisper-familien). Nøkkelen legges inn i appen.
@@ -371,8 +377,10 @@ enum Tale {
         let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
         let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         guard status == 200 else {
-            throw TaleFeil(melding: "OpenAI: " + (((j?["error"] as? [String: Any])?["message"] as? String) ?? "HTTP \(status)"),
-                           midlertidig: status == 408 || status == 429 || status >= 500)
+            let midl = status == 408 || status == 429 || status >= 500
+            Feillogg.logg("Opptak OpenAI", "OpenAI svarte \(status)", detaljer: ["svar": ((j?["error"] as? [String: Any])?["message"] as? String) ?? ""])
+            throw TaleFeil(melding: "OpenAI (feilkode \(status)): " + (status == 401 ? "Nøkkelen virker ikke. Sjekk OpenAI-nøkkelen i Innstillinger." : midl ? "Tjenesten svarer ikke akkurat nå. Prøver igjen om litt." : "OpenAI avviste lydbiten."),
+                           midlertidig: midl)
         }
         return (j?["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -385,7 +393,19 @@ final class OpptakStore {
     static let shared = OpptakStore()
 
     var alle: [Opptak] = []
-    var feil: String?
+    /// Vises som banner øverst med Prøv igjen og lagres i app_feil (gk-mote-1-02) – før var det rød tekst som ikke ble logget.
+    var feil: String? {
+        didSet {
+            guard feil != oldValue else { return }
+            if let f = feil {
+                Feilbanner.shared.vis(tjeneste: "Opptaket", feil: nil, melding: f, sted: "Opptak") { [weak self] in
+                    self?.provIgjen()
+                }
+            } else if let gammel = oldValue, Feilbanner.shared.feil?.tekst.hasSuffix(gammel) == true {
+                Feilbanner.shared.lukk()
+            }
+        }
+    }
     /// Opptaket som tas opp nå (eller sist ble vist)
     var aktivt: Opptak?
     var tarOpp = false
@@ -418,6 +438,10 @@ final class OpptakStore {
     /// Én lagring per opptak, så et annet opptak som lagres rett etter ikke avbryter denne (feiljakt gj-36)
     @ObservationIgnored private var lagreOppgaver: [String: Task<Void, Never>] = [:]
     /// Opptak som er lagret på enheten men ikke i skyen ennå; sendes på nytt ved neste hent()
+    /// Opptak som ikke er i skyen ennå (Logg ut spør når noe venter, gk-mote-1-25)
+    var antallUsynket: Int { usynket.count }
+    func kastUsynket() { usynket = [] }
+
     @ObservationIgnored private var usynket = Set(UserDefaults.standard.stringArray(forKey: "mote-opptak-usynket") ?? []) {
         didSet { UserDefaults.standard.set(Array(usynket), forKey: "mote-opptak-usynket") }
     }
@@ -438,7 +462,12 @@ final class OpptakStore {
     }
 
     private init() {
-        if let d = try? Data(contentsOf: Self.lagerFil), let l = try? JSONDecoder().decode([Opptak].self, from: d) { alle = l }
+        if let d = try? Data(contentsOf: Self.lagerFil), let l = try? JSONDecoder().decode([Opptak].self, from: d) {
+            alle = l
+            if let s = UserDefaults.standard.object(forKey: "opptakSistEndret") as? Date, s > Date().addingTimeInterval(-7 * 86400) {
+                sistEndret = s
+            }
+        }
         // Biter som ventet på tekst da appen ble drept, tas opp igjen (feiljakt gj-35)
         lastKo()
         // Slettet før appen ble lukket: lydfilene tas bort nå, og slettingen sendes ved neste hent() (gj-b29-09)
@@ -492,7 +521,11 @@ final class OpptakStore {
 
     /// Siste endring hentet fra serveren. Første henting etter oppstart henter alt, deretter bare det som er
     /// endret siden (med 10 minutters slark for klokker som går feil), i sider på 200 (feiljakt b29-02).
-    @ObservationIgnored private var sistEndret: Date?
+    /// Huskes mellom oppstarter (gk-mote-1-04): før ble alle opptak med full tekst hentet på nytt ved hver oppstart.
+    /// Lageret på disken har resten. Mangler lageret, eller er det over en uke siden sist, hentes alt.
+    @ObservationIgnored private var sistEndret: Date? {
+        didSet { UserDefaults.standard.set(sistEndret, forKey: "opptakSistEndret") }
+    }
     @ObservationIgnored private var henter = false
 
     func hent() async {
@@ -791,8 +824,13 @@ final class OpptakStore {
 
     // MARK: Opptak
 
+    @ObservationIgnored private var starter = false
+
     func start() async {
-        guard !tarOpp, aktivt != nil else { return }
+        // Dobbelttrykk på Ta opp mens mikrofon-tillatelsen hentes kunne starte to opptak (samme feil som i Referat)
+        guard !tarOpp, !starter, aktivt != nil else { return }
+        starter = true
+        defer { starter = false }
         feil = nil
         guard await AVAudioApplication.requestRecordPermission() else {
             feil = "Mikrofonen er ikke tillatt. Slå den på i Innstillinger → Møter."
@@ -925,9 +963,13 @@ final class OpptakStore {
                 self.bitTimer?.invalidate()
                 self.avsluttBit()                   // det som er tatt opp til nå, blir tekst
                 self.avbrutt = (type == .began)
-                if type == .began { self.bitFeilet("Venter") } else {
+                if type == .began {
+                    self.live.stopp()   // lydmotoren står uansett stille under avbruddet (gk-mote-1-18)
+                    self.bitFeilet("Venter")
+                } else {
                     try? AVAudioSession.sharedInstance().setActive(true)
                     self.nyBit()
+                    Task { await self.live.start(klokke: { [weak self] in self?.sekunder ?? 0 }) }
                 }
             }
         }

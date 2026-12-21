@@ -149,7 +149,7 @@ struct SakUtvidet: View {
             }
 
             if !vedlegg.isEmpty {
-                blokk("Dokumenter til saken") { ForEach(vedlegg) { DokumentRad(dok: $0) } }
+                blokk("Dokumenter til saken") { ForEach(vedlegg) { d in HStack { DokumentRad(dok: d); SlettDokumentKnapp(dok: d) } } }   // gk-mote-1-24
             }
             ForEach(gang.filter { $0.sak_id != sak.id }) { g in
                 let dk = (store.dokumenter[g.mote_id] ?? []).filter { $0.sak_id == g.sak_id }

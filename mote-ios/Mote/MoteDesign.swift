@@ -302,7 +302,8 @@ struct DesignRamme<Innhold: View>: View {
             NavigationStack { OpptakView(moteId: l.moteId, opptakId: l.opptakId, sakId: l.sakId, tid: l.tid) }
                 .frame(minWidth: 560, minHeight: 620)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { macOpptak = nil } } }
-                .overlay(alignment: .bottom) { AngreBoble() }   // angre for slettet opptak vises over arket
+                .overlay(alignment: .bottom) { AngreBoble() }
+                .feilbanner()   // angre for slettet opptak vises over arket
         }
         .sheet(item: Binding(get: { macSak.map { SakLenke(id: $0) } }, set: { macSak = $0?.id })) { l in
             NavigationStack { SakView(sakId: l.id) }
@@ -311,7 +312,7 @@ struct DesignRamme<Innhold: View>: View {
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { macSak = nil } } }
         }
         .sheet(isPresented: $visProgram) {
-            NavigationStack { ProgramRedigering(moteId: moteId) }.environment(store)
+            NavigationStack { ProgramRedigering(moteId: moteId) }.environment(store).feilbanner()
         }
         .sheet(isPresented: $visKI) {
             KIArk(moteId: moteId, sakId: nil, tittel: store.mote(moteId)?.tittel ?? "Spør om møtet", forslag: [

@@ -11,7 +11,6 @@ struct SkrivSaksliste: View {
     @State private var tekst = ""
     @State private var apen = false
     @State private var lager = false
-    @State private var feil: String?
     @FocusState private var skriver: Bool
 
     private var nokkel: String { "mote.sakslisteutkast.\(moteId)" }
@@ -28,7 +27,7 @@ struct SkrivSaksliste: View {
                 }
                 ZStack(alignment: .topLeading) {
                     if tekst.isEmpty {
-                        Text("For eksempel: godkjenne innkalling, Fredrik orienterer om situasjonen i Baneservice, valg av tillitsvalgt, eventuelt")
+                        Text("For eksempel: godkjenne innkalling, leder orienterer om økonomien, valg av tillitsvalgt, eventuelt")
                             .foregroundStyle(.tertiary)
                             .padding(.horizontal, 5).padding(.vertical, 8)
                             .allowsHitTesting(false)
@@ -42,14 +41,10 @@ struct SkrivSaksliste: View {
                 .background(Color.primary.opacity(0.05), in: .rect(cornerRadius: 12))
                 .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.primary.opacity(0.12)))
 
-                if let feil {
-                    Label("Sakslista ble ikke laget: \(feil)", systemImage: "exclamationmark.triangle")
-                        .font(.callout).foregroundStyle(.red)
-                }
                 HStack(spacing: 12) {
                     Button { Task { await lag() } } label: {
                         if lager {
-                            HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Claude rydder sakslista") }
+                            KIVenter(tekst: "Claude rydder sakslista", liten: true)
                         } else {
                             Label("Lag sakslista av det jeg skrev", systemImage: "sparkles")
                         }
@@ -73,7 +68,7 @@ struct SkrivSaksliste: View {
         guard !lager else { return }   // dobbeltklikk ga to like sakslister (gjennomgang 12.12.2026)
         let t = tekst.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty, let body = try? JSONSerialization.data(withJSONObject: ["mote_id": moteId, "tekst": t]) else { return }
-        lager = true; feil = nil
+        lager = true
         defer { lager = false }
         do {
             _ = try await API.shared.raw("functions/v1/mote-saksliste", body: body, timeout: 60)
@@ -81,7 +76,10 @@ struct SkrivSaksliste: View {
             await store.lastMote(moteId)
             await store.lastMoter(stille: true)
         } catch {
-            feil = Feiltekst.norsk(error)
+            // Tidsavbrudd: serveren kan ha laget sakene likevel – hent møtet før Tor prøver igjen (gk-mote-1-17)
+            await store.lastMote(moteId)
+            if !(store.saker[moteId] ?? []).isEmpty, !harSaker { tekst = ""; apen = false; return }
+            Feilbanner.shared.vis(tjeneste: "Claude (Lag sakslista)", feil: error, sted: "SkrivSaksliste") { Task { await lag() } }
         }
     }
 }
@@ -96,7 +94,6 @@ struct MoteNotater: View {
     @State private var visNotater = false
     // Tidtakeren, «rydder» og feilen ligger i Store: på iPhone lages visningen på nytt når raden rulles bort (13.12.2026)
     private var rydder: Bool { store.rydderPunkter.contains(moteId) }
-    private var feil: String? { store.punktFeil[moteId] }
 
     private var mote: Mote? { store.mote(moteId) }
     private var punkter: NotatPunkter? { mote?.notat_punkter }
@@ -113,7 +110,7 @@ struct MoteNotater: View {
                     .font(.system(.title2, design: .serif, weight: .medium))
                 Spacer()
                 if rydder {
-                    HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Claude rydder notatene") }
+                    KIVenter(tekst: "Claude rydder notatene", liten: true)
                         .font(.callout).foregroundStyle(.secondary)
                 } else if utdatert && punkter != nil {
                     Button("Oppdater hovedpunktene nå", systemImage: "sparkles") { Task { await lagPunkter() } }
@@ -138,9 +135,6 @@ struct MoteNotater: View {
                 .padding(18)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.accentColor.opacity(0.07), in: .rect(cornerRadius: 16))
-            }
-            if let feil {
-                Label("Hovedpunktene ble ikke laget: \(feil)", systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.red)
             }
 
             // Notatene dine: i bakgrunnen når det finnes hovedpunkter, åpne ellers

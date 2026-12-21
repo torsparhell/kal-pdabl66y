@@ -9,7 +9,19 @@ final class Store {
     var moter: [Mote] = []
     var saker: [String: [Sak]] = [:]        // mote_id → saker
     var dokumenter: [String: [Dokument]] = [:]
-    var feil: String?
+    /// Feil fra lageret vises som banner øverst med Prøv igjen og lagres i app_feil (gk-mote-1-02) – ikke rød tekst i lista.
+    var feil: String? {
+        didSet {
+            guard feil != oldValue else { return }
+            if let f = feil {
+                Feilbanner.shared.vis(tjeneste: "Møter (Supabase)", feil: nil, melding: f, sted: "Store") { [weak self] in
+                    Task { await self?.oppfriskAlt(tving: true) }
+                }
+            } else if let gammel = oldValue, Feilbanner.shared.feil?.tekst.hasSuffix(gammel) == true {
+                Feilbanner.shared.lukk()
+            }
+        }
+    }
     var laster = false
     /// Møter som lastes nå (viser «Laster …» i stedet for «Ingen saksliste»).
     var lasterMote: Set<String> = []
@@ -160,18 +172,25 @@ final class Store {
             _ = try await API.shared.raw("functions/v1/mote-notatpunkter", body: body, timeout: 60)
             await lastMoter(stille: true)
         } catch {
-            punktFeil[moteId] = Feiltekst.norsk(error)
+            punktFeil[moteId] = Feiltekst.tekst(error)
+            // Banner øverst med Prøv igjen, ikke rød tekst under notatene (gk-mote-1-02)
+            Feilbanner.shared.vis(tjeneste: "Claude (hovedpunkter av notatene)", feil: error, sted: "lagPunkter") { [weak self] in
+                Task { await self?.lagPunkter(moteId) }
+            }
         }
     }
 
     /// Lagrer alt som venter, med en gang – appen går i bakgrunnen eller avsluttes. Køen til serveren ligger i
     /// UserDefaults og sendes ved neste oppstart hvis appen lukkes før den er sendt.
-    func lagreAltNa() {
+    /// `straks: false` (Mac mister fokus, iPhone blir inaktiv): det som venter sendes, men lageret skrives
+    /// i bakgrunnen – ikke hele lageret kodet på hovedtråden ved hvert fokusbytte (gk-mote-2-12).
+    func lagreAltNa(straks: Bool = true) {
         for t in lagringer.values { t.cancel() }
         lagringer = [:]
         let alle = venterLagring
         venterLagring = [:]
         for f in alle.values { f() }
+        guard straks else { skrivLager(etter: 0); return }
         lagerSkriving?.cancel()
         lagerSkriving = nil
         let l = Lager(moter: moter, saker: saker, dokumenter: dokumenter, lagret: Date())
@@ -183,13 +202,18 @@ final class Store {
     // Notater, standpunkt, status og program lagres på enheten med en gang. Uten nett legges endringen i en kø
     // som sendes før neste henting, så det Tor skrev på toget ikke forsvinner.
 
-    private struct Ventende: Codable { var tabell: String; var id: String; var felt: Data }
+    private struct Ventende: Codable { var tabell: String; var id: String; var felt: Data; var forsok: Int? = nil }
     private static let venteNokkel = "mote-ventende-endringer"
     @ObservationIgnored private var ventende: [Ventende] = {
         guard let d = UserDefaults.standard.data(forKey: Store.venteNokkel) else { return [] }
         return (try? JSONDecoder().decode([Ventende].self, from: d)) ?? []
     }()
     @ObservationIgnored private var senderVentende = false
+
+    /// Endringer som ikke er sendt ennå (Logg ut spør når noe venter, gk-mote-1-25)
+    var antallVentende: Int { ventende.count }
+    /// «Logg ut og kast N endringer»: køen tømmes, så den ikke sendes med neste konto
+    func kastVentende() { ventende = []; lagreVentende() }
 
     private func lagreVentende() {
         UserDefaults.standard.set(try? JSONEncoder().encode(ventende), forKey: Self.venteNokkel)
@@ -230,7 +254,18 @@ final class Store {
                 try await api.update(e.tabell, id: e.id, felt, stamp: false)
                 lokaleSkriv[e.id] = Date()   // 30 s regnes fra endringen er på serveren, ikke fra tastetrykket
             } catch where Self.erAvvist(error) { feil = "En endring kunne ikke lagres: \(Feiltekst.norsk(error))" }
-            catch { return }
+            catch {
+                // En rad som får serverfeil igjen og igjen, skal ikke holde igjen alt bak seg (gk-mote-2-06):
+                // etter tre forsøk legges den bakerst, og resten sendes. Nettfeil stopper køen som før.
+                guard case APIError.http(let kode, _) = error, kode >= 500, ventende.count > 1 else { return }
+                var e = ventende.removeFirst()
+                e.forsok = (e.forsok ?? 0) + 1
+                if e.forsok! < 3 { ventende.insert(e, at: 0); lagreVentende(); return }
+                e.forsok = 0
+                Feillogg.logg("Store sendVentende", "Endring i \(e.tabell) får serverfeil \(kode) – lagt bakerst i køen", feil: error)
+                ventende.append(e); lagreVentende()
+                continue
+            }
             ventende.removeFirst(); lagreVentende()
         }
     }
@@ -385,7 +420,12 @@ final class Store {
     }
 
     /// Etter at forbindelsen har vært borte: hent møtelista og alle åpne møter på nytt.
-    func oppfriskAlt() async {
+    @ObservationIgnored private var sistOppfrisket: Date?
+
+    func oppfriskAlt(tving: Bool = false) async {
+        // Appen blir aktiv OG Live kobler til igjen like etter: hent bare én gang (gk-mote-1-14). Prøv igjen og slettinger tvinger.
+        if !tving, let s = sistOppfrisket, Date().timeIntervalSince(s) < 15 { return }
+        sistOppfrisket = Date()
         await lastMoter(stille: true)
         // Bare møter som er aktuelle nå (kommende, pågående eller siste uke) – før ble alle møter som noen gang
         // er lastet hentet ett og ett hver gang appen ble åpnet. Eldre møter oppdateres når de åpnes.
@@ -526,9 +566,9 @@ final class Store {
             URLQueryItem(name: "order", value: "rekkefolge")]))
     }
 
+    /// Går gjennom køen som alt annet (gk-mote-2-01): uten nett ble valget borte, nå sendes det når nettet er tilbake.
     func settStandpunkt(sakId: String, _ s: Standpunkt?) async {
-        do { try await api.update("mote_saker", id: sakId, ["mitt_standpunkt": s?.rawValue ?? NSNull()], stamp: false) }
-        catch { feil = Feiltekst.norsk(error) }
+        skriv("mote_saker", sakId, ["mitt_standpunkt": s?.rawValue ?? NSNull()])
     }
 
     // MARK: Søk og KI
@@ -576,9 +616,13 @@ final class Store {
 
     /// Laster opp en fil (fra «Del» eller Filer), lagrer originalen og lar KI føre den inn i riktig møte og sak.
     /// Etter opplasting: hent møtet på nytt hvert 5. sekund til Claude har lest dokumentene (høyst 2 minutter).
+    /// Står Live-forbindelsen, kommer endringen av seg selv – da spørres det bare hvert 20. sekund som reserve (gk-mote-2-14).
     func ventPaaTolking(_ moteId: String) async {
-        for _ in 0..<24 {
-            try? await Task.sleep(for: .seconds(5))
+        var brukt = 0.0
+        while brukt < 120 {
+            let pause = Live.shared.erTilkoblet ? 20.0 : 5.0
+            try? await Task.sleep(for: .seconds(pause))
+            brukt += pause
             await lastMote(moteId)
             let venter = (dokumenter[moteId] ?? []).contains { $0.status == "ny" || $0.status == "behandles" }
             if !venter { break }
@@ -587,17 +631,21 @@ final class Store {
 
     /// `tekst`: ferdig avlest tekst (fra skanning på telefonen), så serveren slipper å lese den av selv.
     func lastOpp(fil: URL, moteId: String?, sakId: String? = nil, rolle: String = "sakspapir", tekst: String? = nil) async throws {
-        let tilgang = fil.startAccessingSecurityScopedResource()
-        defer { if tilgang { fil.stopAccessingSecurityScopedResource() } }
-        var data = try Data(contentsOf: fil)
-        var navn = fil.lastPathComponent
-        var mime = UTType(filenameExtension: fil.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
-        // Bilder krympes på enheten før opplasting (Tor 14.12.2026, ctx dok-komprimering): høyst 1600 px, JPEG
-        if UTType(filenameExtension: fil.pathExtension)?.conforms(to: .image) == true, let liten = Komprimering.bilde(data), liten.count < data.count {
-            data = liten
-            navn = fil.deletingPathExtension().lastPathComponent + ".jpg"
-            mime = "image/jpeg"
-        }
+        // Lesing og krymping skjer utenfor hovedtråden, så appen ikke henger ved store PDF-er og bilder (gk-mote-2-05)
+        let (data, navn, mime) = try await Task.detached(priority: .userInitiated) { () throws -> (Data, String, String) in
+            let tilgang = fil.startAccessingSecurityScopedResource()
+            defer { if tilgang { fil.stopAccessingSecurityScopedResource() } }
+            var data = try Data(contentsOf: fil)
+            var navn = fil.lastPathComponent
+            var mime = UTType(filenameExtension: fil.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+            // Bilder krympes på enheten før opplasting (Tor 14.12.2026, ctx dok-komprimering): høyst 1600 px, JPEG
+            if UTType(filenameExtension: fil.pathExtension)?.conforms(to: .image) == true, let liten = Komprimering.bilde(data), liten.count < data.count {
+                data = liten
+                navn = fil.deletingPathExtension().lastPathComponent + ".jpg"
+                mime = "image/jpeg"
+            }
+            return (data, navn, mime)
+        }.value
         let trygt = navn.replacingOccurrences(of: "[^A-Za-z0-9._ -]", with: "_", options: .regularExpression)
         let sti = "\(Calendar.current.component(.year, from: .now))/\(UUID().uuidString.lowercased())/\(trygt)"
         // appendingPathComponent i API.raw koder stien selv – ikke kod den to ganger.
@@ -609,6 +657,7 @@ final class Store {
         if let sakId { rad["sak_id"] = sakId }
         if let tekst, !tekst.isEmpty { rad["tekst_md"] = tekst }
         try await api.insert("mote_dokumenter", rad)
+        Varsler.shared.merkSett([id])   // ikke varsel «Nytt sakspapir» for det Tor la inn selv (gk-mote-2-02)
         // Det du legger inn selv (skannet, delt eller valgt fil) leses inn med en gang med API-et (Tor 2.12.2026).
         // Dokumenter fra e-post o.l. går fortsatt i køen og leses av de daglige kjøringene.
         var t: [String: Any] = ["dokument_id": id, "api": true]
@@ -621,14 +670,23 @@ final class Store {
     /// Henter originalen til en lokal fil (for Kvikkvisning), eller gir lenken til e-posten/Drive.
     func apne(_ d: Dokument) async throws -> URL? {
         if let sti = d.sti { return try await apneFil(sti: sti, filnavn: d.filnavn, mappe: d.id) }
-        return d.kilde.flatMap(URL.init(string:))
+        // Bare vanlige nettlenker – ikke andre skjema fra e-post o.l. (gk-mote-2-04)
+        return d.kilde.flatMap(URL.init(string:)).flatMap { ["http", "https"].contains($0.scheme?.lowercased() ?? "") ? $0 : nil }
+    }
+
+    /// Filnavn og mappe fra serveren (også fra e-post) blir aldri en sti ut av mappa: «/», «\\» og «..» tas bort (gk-mote-2-04)
+    nonisolated static func trygtFilnavn(_ navn: String) -> String {
+        var n = navn.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "\\", with: "_")
+        while n.contains("..") { n = n.replacingOccurrences(of: "..", with: ".") }
+        n = n.trimmingCharacters(in: CharacterSet(charactersIn: ". ").union(.whitespacesAndNewlines))
+        return n.isEmpty ? "dokument" : n
     }
 
     /// Henter en fil fra bøtta mote og lagrer den varig (ikke i tmp), så originalen kan åpnes uten nett senere.
     /// Felles for dokumentene i møtene og originalene i Politikk.
     func apneFil(sti: String, filnavn: String, mappe: String) async throws -> URL {
-        let dir = Self.filmappe.appendingPathComponent(mappe, isDirectory: true)
-        let fil = dir.appendingPathComponent(filnavn)
+        let dir = Self.filmappe.appendingPathComponent(Self.trygtFilnavn(mappe), isDirectory: true)
+        let fil = dir.appendingPathComponent(Self.trygtFilnavn(filnavn))
         if FileManager.default.fileExists(atPath: fil.path) { return fil }
         let data = try await api.raw("storage/v1/object/mote/\(sti)", method: "GET", timeout: 300)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

@@ -13,16 +13,51 @@ struct Innstillinger: View {
     @Environment(\.dismiss) private var lukk
     #endif
 
+    @State private var sporLoggUt = false
+    @State private var venterPaSending = false
+    private var usendt: Int { (Varsler.shared.store?.antallVentende ?? 0) + OpptakStore.shared.antallUsynket }
+
+    private func loggUt() {
+        API.shared.signOut()
+        NotificationCenter.default.post(name: .loggetUt, object: nil)
+        innlogget = false
+    }
+
+    /// Sender det som venter, og logger ut når alt er sendt. Uten nett: banner, og Tor er fortsatt logget inn.
+    private func loggUtNarSendt() async {
+        venterPaSending = true
+        defer { venterPaSending = false }
+        await Varsler.shared.store?.sendVentende()
+        await OpptakStore.shared.hent()   // sender også opptak som ikke er i skyen
+        for _ in 0..<10 where usendt > 0 { try? await Task.sleep(for: .seconds(1)) }
+        if usendt == 0 { loggUt() } else {
+            Feilbanner.shared.vis(tjeneste: "Logg ut", feil: nil,
+                                  melding: "\(usendt) \(usendt == 1 ? "endring er" : "endringer er") ikke sendt ennå. Du er fortsatt logget inn.",
+                                  sted: "Innstillinger logg ut") { Task { await loggUtNarSendt() } }
+        }
+    }
+
     var body: some View {
         Form {
             Section("Konto") {
                 LabeledContent("Logget inn som", value: API.shared.email ?? "–")
+                // Valgboks bare når noe ikke er sendt (skissevalg 1 A, Tor 21.12.2026, gk-mote-1-25)
                 Button("Logg ut", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
-                    API.shared.signOut()
-                    NotificationCenter.default.post(name: .loggetUt, object: nil)
-                    innlogget = false
+                    if usendt > 0 { sporLoggUt = true } else { loggUt() }
                 }
-                .disabled(!innlogget)
+                .disabled(!innlogget || venterPaSending)
+                .confirmationDialog("", isPresented: $sporLoggUt, titleVisibility: .hidden) {
+                    Button("Logg ut når de er sendt") { Task { await loggUtNarSendt() } }
+                    Button("Logg ut og kast \(usendt) \(usendt == 1 ? "endring" : "endringer")", role: .destructive) {
+                        Varsler.shared.store?.kastVentende()
+                        OpptakStore.shared.kastUsynket()
+                        loggUt()
+                    }
+                    Button("Avbryt", role: .cancel) {}
+                }
+                if venterPaSending {
+                    KIVenter(tekst: "Sender \(usendt) \(usendt == 1 ? "endring" : "endringer") før du logges ut", liten: true)
+                }
             }
             Section {
                 SecureField("OpenAI-nøkkel", text: $openaiNokkel, prompt: Text("sk-"))
@@ -75,6 +110,7 @@ struct Innstillinger: View {
             }
         }
         .formStyle(.grouped)
+        .feilbanner()
         .onReceive(NotificationCenter.default.publisher(for: .loggetUt)) { _ in innlogget = false }
         #if os(iOS)
         .navigationTitle("Innstillinger")

@@ -26,6 +26,8 @@ final class LiveTale {
     @ObservationIgnored private var gjenkjenner: SFSpeechRecognizer?
     @ObservationIgnored private var naaStart: Double = 0
     @ObservationIgnored private var klokke: () -> Double = { 0 }
+    /// Lydmotoren stoppes av systemet når lydoppsettet endres (hodetelefoner, AirPods, samtale) – da startes den på nytt (gk-mote-1-18)
+    @ObservationIgnored private var oppsettVakt: NSObjectProtocol?
 
     var harTekst: Bool { !naa.isEmpty || !biter.isEmpty }
 
@@ -51,10 +53,20 @@ final class LiveTale {
             try motor.start()
         } catch {
             inn.removeTap(onBus: 0)
-            problem = "Live-tekst startet ikke: \(Feiltekst.norsk(error))"
+            problem = "Live-tekst startet ikke: \(Feiltekst.norsk(error))"   // norsk() lagrer også i app_feil
             return
         }
         aktiv = true
+        if oppsettVakt == nil {
+            oppsettVakt = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: motor, queue: .main) { [weak self] _ in
+                Task { @MainActor in
+                    guard let self, self.aktiv else { return }
+                    let klokke = self.klokke
+                    self.stopp()
+                    await self.start(klokke: klokke)
+                }
+            }
+        }
         nyRunde()
     }
 

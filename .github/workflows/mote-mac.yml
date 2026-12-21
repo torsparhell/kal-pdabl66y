@@ -20,6 +20,7 @@ on:
       - "felles/Sources/Felles/Krasjrapport.swift"
       - "felles/Sources/Felles/Supabase.swift"
       - "mote-ios/Mote/**"
+      - "mote-ios/MoteDelt/**"
       - ".github/workflows/mote-mac.yml"
       - "!**/*.md"
   workflow_dispatch:

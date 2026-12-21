@@ -9,26 +9,8 @@ import WidgetKit
 
 // MARK: - Neste møter, delt med widgeten
 
-/// De neste møtene i en liten liste som widgeten leser. Ligger i en delt nøkkelring-gruppe (bare denne enheten),
-/// ikke i en app-gruppe: appen signeres i skyen ved opplasting, og det tåler ikke app-grupper (som Hjem, 1.12.2026).
-/// Samme definisjon ligger i MoteWidgets/MoteWidgets.swift – hold dem like.
-struct NesteMoter: Codable, Equatable {
-    struct Rad: Codable, Equatable, Identifiable {
-        var id: String
-        var tittel: String
-        var organ: String
-        var start: Date
-        var sted: String?
-        var heldag: Bool
-    }
-    var moter: [Rad] = []
-
-    static let gruppe = "58JTXHRBED.no.sparhell.mote.widget"
-    private static var sok: [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "no.sparhell.mote.widget",
-         kSecAttrAccount as String: "neste", kSecAttrAccessGroup as String: gruppe]
-    }
-
+/// Selve typen ligger i MoteDelt/NesteMoter.swift (delt med widgeten). Her er det bare det appen gjør.
+extension NesteMoter {
     /// Skriver lista og ber widgeten tegne seg på nytt – bare når noe er endret. Feiler stille på Mac uten delt nøkkelring.
     static func skriv(_ moter: [Mote]) {
         let rader = moter.compactMap { m -> Rad? in
@@ -44,12 +26,6 @@ struct NesteMoter: Codable, Equatable {
             SecItemAdd(q as CFDictionary, nil)
         }
         WidgetCenter.shared.reloadAllTimelines()
-    }
-
-    private static func lesData() -> Data? {
-        var q = sok; q[kSecReturnData as String] = true; q[kSecMatchLimit as String] = kSecMatchLimitOne
-        var r: AnyObject?
-        return SecItemCopyMatching(q as CFDictionary, &r) == errSecSuccess ? r as? Data : nil
     }
 
     /// Det appen sist så (for Snarveier, som kjører i appen)

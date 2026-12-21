@@ -16,6 +16,15 @@ struct OpptakKlokke: View {
     var body: some View { Text(foran + Opptak.tid(OpptakStore.shared.sekunder)) }
 }
 
+/// Den store klokka øverst i opptaket: egen visning, så resten av lista ikke regnes ut hvert sekund (gk-mote-1-05)
+private struct OpptakStorKlokke: View {
+    var body: some View {
+        let o = OpptakStore.shared
+        Text(Opptak.tid(o.naa)).font(.largeTitle.monospacedDigit().bold())
+            .foregroundStyle(o.tarOpp ? .red : .primary)
+    }
+}
+
 /// Opptak og referat for ett møte (2.12.2026, Referat flyttet inn i Møter).
 /// Søylen: «Stopp» øverst (krever bekreftelse, ikke der tommelen hviler), «Ta opp»/«Notat» nederst.
 struct OpptakView: View {
@@ -39,6 +48,7 @@ struct OpptakView: View {
     @FocusState private var skriver: Bool
     /// Opptaket velges bare første gang skjermen vises – etter fanebytte står valget Tor har gjort
     @State private var forsteVisning = true
+    @State private var vedBunnen = false
 
     /// Går et opptak, er det det som vises – også når skjermen ble åpnet fra et annet møte. Da må tittel og
     /// «Vi er her»-sakene høre til møtet som tas opp, ellers havner merker fra feil møte i opptaket (feiljakt b29-05).
@@ -65,18 +75,20 @@ struct OpptakView: View {
         List {
             Section {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(Opptak.tid(o.naa)).font(.largeTitle.monospacedDigit().bold())
-                        .foregroundStyle(o.tarOpp ? .red : .primary)
+                    OpptakStorKlokke()
                     Spacer()
                     Text(status).foregroundStyle(.secondary)
                 }
                 if visMoteId == nil, let a = opptak {
                     TextField("Navn på opptaket", text: Binding(get: { a.title }, set: { o.settTittel($0) }))
                 }
-                if let f = o.feil {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(f).font(.footnote).foregroundStyle(.red)
-                        if o.venter > 0 { Button("Prøv igjen", systemImage: "arrow.clockwise") { o.provIgjen() } }
+                // Feilen står i banneret øverst (gk-mote-1-02); her bare det som venter, med Prøv igjen
+                if o.feil != nil && o.venter > 0 {
+                    HStack {
+                        Label("\(o.venter) \(o.venter == 1 ? "bit venter" : "biter venter") på tekst", systemImage: "clock.arrow.circlepath")
+                            .font(.footnote).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Prøv igjen", systemImage: "arrow.clockwise") { o.provIgjen() }.font(.footnote)
                     }
                 }
             }
@@ -151,49 +163,29 @@ struct OpptakView: View {
                 }
             }
 
-            if let r = opptak?.summary?.somTekst, !r.isEmpty {
+            // Samme oppdelte referat som på møtesiden (overskrifter, punkter) – ikke én grå tekstblokk (gk-mote-1-27, 1-20)
+            if let r = opptak?.summary, !r.deler.isEmpty {
+                Section("Referat") { HeleReferatet(referat: r).padding(.vertical, 6) }
+            } else if let r = opptak?.summary?.somTekst, !r.isEmpty {
                 Section("Referat") { Text(r).textSelection(.enabled) }
             }
 
-            Section("Transkripsjon") {
-                let linjer = opptak?.linjer ?? []
-                if linjer.isEmpty {
-                    Text(o.tarOpp ? (o.live.harTekst ? "Live-teksten står under. Ferdig tekst kommer hvert halve minutt." : "Teksten kommer her mens folk snakker.") : "Trykk «Ta opp» nederst for å starte.")
-                        .foregroundStyle(.secondary)
-                }
-                ForEach(linjer) { l in
-                    LinjeRad(linje: l)
-                        .listRowBackground(markert == l.id ? Color.accentColor.opacity(0.15) : nil)
-                }
-                // Live-tekst fra Apple for det som ikke har fått ferdig tekst ennå
-                if opptak?.id == o.aktivt?.id {
-                    ForEach(o.live.biter) { b in LiveRad(t: b.t, tekst: b.tekst, naa: false) }
-                    if !o.live.naa.isEmpty { LiveRad(t: o.sekunder, tekst: o.live.naa, naa: true) }
-                }
-                if o.venter > 0 && o.feil == nil {
-                    HStack { ProgressView(); Text("Gjør om \(o.venter) bit(er) til tekst …").foregroundStyle(.secondary) }
-                }
-            }
+            transkripsjonSeksjon
 
-            if !andre.isEmpty && !o.tarOpp {
-                Section("Andre opptak") {
-                    ForEach(andre) { a in
-                        Button { o.velg(a) } label: {
-                            VStack(alignment: .leading) {
-                                Text(a.title.isEmpty ? "Opptak" : a.title)
-                                Text(Dato.medTid(a.dato)).font(.subheadline).foregroundStyle(.secondary)
-                            }
-                        }
-                        // Slettes med en gang, med Angre i boblen nederst (feiljakt gj-b29-09, Tor valgte B 12.12.2026)
-                        .swipeActions { Button("Slett", systemImage: "trash", role: .destructive) { o.slett(a, store: store) } }
-                    }
-                }
-            }
+            andreOpptakSeksjon
         }
         .navigationTitle(mote?.tittel ?? ((opptak?.title ?? "").isEmpty ? "Opptak" : opptak!.title))
         .navigationSubtitle(o.tarOpp ? "Opptak pågår" : "Opptak og referat")
         .innebygdTittel()
         .scrollDismissesKeyboard(.interactively)
+        // Følger med nederst mens det tas opp – bare når Tor alt er nederst (IOS-DESIGNREGLER pkt 5, gk-mote-1-06)
+        .onScrollGeometryChange(for: Bool.self) { g in
+            g.contentOffset.y + g.containerSize.height >= g.contentSize.height - 80
+        } action: { _, ny in vedBunnen = ny }
+        .onChange(of: (opptak?.segments.count ?? 0) + o.live.biter.count + o.live.naa.count / 40) { _, _ in
+            guard o.tarOpp, vedBunnen else { return }
+            withAnimation { proxy.scrollTo("transkripsjonBunn", anchor: .bottom) }
+        }
         .onAppear { if forsteVisning { aapne() } }
         // Et notat som er skrevet, men ikke lagt til, skal ikke forsvinne ved Tilbake (tom tekst gjør ingenting)
         .onDisappear { leggTilNotat() }
@@ -202,6 +194,54 @@ struct OpptakView: View {
             if forsteVisning, !Task.isCancelled { aapne(); forsteVisning = false }
             gaaTilTid(proxy)
         }
+        }
+    }
+
+    // Delt ut av bodyKjerne så kompilatoren klarer den (designsjekken: grense 150 linjer)
+    @ViewBuilder private var transkripsjonSeksjon: some View {
+        Section("Transkripsjon") {
+            let linjer = opptak?.linjer ?? []
+            if linjer.isEmpty {
+                Text(o.tarOpp ? (o.live.harTekst ? "Live-teksten står under. Ferdig tekst kommer hvert halve minutt." : "Teksten kommer her mens folk snakker.") : "Trykk «Ta opp» nederst for å starte.")
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(linjer) { l in
+                LinjeRad(linje: l)
+                    .listRowBackground(markert == l.id ? Color.accentColor.opacity(0.15) : nil)
+            }
+            // Live-tekst fra Apple for det som ikke har fått ferdig tekst ennå
+            if opptak?.id == o.aktivt?.id {
+                ForEach(o.live.biter) { b in LiveRad(t: b.t, tekst: b.tekst, naa: false) }
+                if !o.live.naa.isEmpty { LiveRad(t: nil, tekst: o.live.naa, naa: true) }
+            }
+            if o.venter > 0 && o.feil == nil {
+                KIVenter(tekst: "Gjør om \(o.venter) \(o.venter == 1 ? "bit" : "biter") til tekst")
+            }
+            Color.clear.frame(height: 1).listRowBackground(Color.clear).id("transkripsjonBunn")
+        }
+    }
+
+    @ViewBuilder private var andreOpptakSeksjon: some View {
+        if !andre.isEmpty && !o.tarOpp {
+            Section("Andre opptak") {
+                ForEach(andre) { a in
+                    HStack {
+                        Button { o.velg(a) } label: {
+                            VStack(alignment: .leading) {
+                                Text(a.title.isEmpty ? "Opptak" : a.title)
+                                Text(Dato.medTid(a.dato)).font(.subheadline).foregroundStyle(.secondary)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .buttonStyle(.plain)
+                        // Synlig søppelbøtte som på dokumentradene (regel 7b, gk-mote-1-07) – samme sletting og angre-boble som sveipet
+                        Button("Slett", systemImage: "trash") { o.slett(a, store: store) }
+                            .labelStyle(.iconOnly).foregroundStyle(.secondary).buttonStyle(.borderless)
+                    }
+                    // Slettes med en gang, med Angre i boblen nederst (feiljakt gj-b29-09, Tor valgte B 12.12.2026)
+                    .swipeActions { Button("Slett", systemImage: "trash", role: .destructive) { o.slett(a, store: store) } }
+                }
+            }
         }
     }
 
@@ -319,13 +359,14 @@ struct OpptakView: View {
 
 /// Live-tekst fra Apple: grå og merket, så det er tydelig at den byttes ut med den ferdige teksten
 private struct LiveRad: View {
-    let t: Double
+    /// nil = det som sies akkurat nå: tiden leses her inne, så bare denne raden tegnes på nytt hvert sekund
+    let t: Double?
     let tekst: String
     let naa: Bool
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(Opptak.tid(t)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                Text(Opptak.tid(t ?? OpptakStore.shared.sekunder)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 Label("Live", systemImage: "waveform")
                     .font(.caption2.weight(.semibold)).foregroundStyle(.green)
                     .symbolEffect(.variableColor.iterative, isActive: naa)

@@ -138,7 +138,23 @@ final class API {
         return t
     }
 
+    /// Bare én fornying om gangen (gk-mote-1-15): rest(), raw() og Live ba om ny nøkkel samtidig ved oppstart,
+    /// og det andre forsøket kunne bli avvist og logge Tor ut. De andre venter nå på den samme fornyingen.
+    private var fornyer: Task<Void, Error>?
+    private let fornyLas = NSLock()
+
     private func refresh() async throws {
+        let (oppgave, ny): (Task<Void, Error>, Bool) = fornyLas.withLock {
+            if let t = fornyer { return (t, false) }
+            let t = Task { try await self.fornyEn() }
+            fornyer = t
+            return (t, true)
+        }
+        defer { if ny { fornyLas.withLock { fornyer = nil } } }
+        try await oppgave.value
+    }
+
+    private func fornyEn() async throws {
         guard let s = session else { throw APIError.notLoggedIn }
         do {
             replaceActive(try await Supabase.forny(s))

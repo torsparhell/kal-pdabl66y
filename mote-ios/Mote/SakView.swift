@@ -18,6 +18,15 @@ struct SakView: View {
 
     private var sak: Sak? { store.sak(sakId) }
     private var vedlegg: [Dokument] { (store.dokumenter[sak?.mote_id ?? ""] ?? []).filter { $0.sak_id == sakId } }
+    /// Synlig søppelbøtte som i dokumentlista i møtet (gk-mote-1-24)
+    private var vedleggRader: some View {
+        ForEach(vedlegg) { d in
+            HStack { DokumentRad(dok: d); SlettDokumentKnapp(dok: d) }
+                .swipeActions(edge: .trailing) {
+                    Button("Slett", systemImage: "trash", role: .destructive) { store.slett(d) }
+                }
+        }
+    }
     private var andreDok: [Dokument] {
         gang.filter { $0.sak_id != sakId }.flatMap { g in (store.dokumenter[g.mote_id] ?? []).filter { $0.sak_id == g.sak_id } }
     }
@@ -70,7 +79,7 @@ struct SakView: View {
             }
 
             Section("Dokumenter til saken") {
-                ForEach(vedlegg) { DokumentRad(dok: $0) }
+                vedleggRader
                 if vedlegg.isEmpty && !andreDok.isEmpty {
                     Text("Ingen egne dokumenter i dette møtet ennå.").foregroundStyle(.secondary)
                 }

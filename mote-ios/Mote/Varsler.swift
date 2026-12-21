@@ -15,9 +15,20 @@ final class Varsler: NSObject, UNUserNotificationCenterDelegate {
 
     weak var store: Store?
     private let senter = UNUserNotificationCenter.current()
-    private var sett: Set<String> {
-        get { Set(UserDefaults.standard.stringArray(forKey: "varselSetteDokumenter") ?? []) }
-        set { UserDefaults.standard.set(Array(newValue.suffix(2000)), forKey: "varselSetteDokumenter") }
+    /// Sette dokumenter i den rekkefølgen de ble sett, så de ELDSTE faller ut når lista blir lang
+    /// (gk-mote-2-17: før ble et uordnet Set kuttet, og tilfeldige id-er forsvant og ga nye varsler).
+    private static let settNokkel = "varselSetteDokumenter"
+    private var settListe: [String] {
+        get { UserDefaults.standard.stringArray(forKey: Self.settNokkel) ?? [] }
+        set { UserDefaults.standard.set(Array(newValue.suffix(5000)), forKey: Self.settNokkel) }
+    }
+
+    /// Dokumenter Tor har lagt inn selv: merkes som sett med en gang, så de ikke gir varsel (gk-mote-2-02)
+    func merkSett(_ ider: [String]) {
+        var l = settListe
+        let kjent = Set(l)
+        l += ider.filter { !kjent.contains($0) }
+        settListe = l
     }
 
     static func paa(_ nokkel: String) -> Bool { UserDefaults.standard.object(forKey: nokkel) as? Bool ?? true }
@@ -54,10 +65,12 @@ final class Varsler: NSObject, UNUserNotificationCenterDelegate {
 
     /// Kalles når dokumentene til et møte er hentet. Første gang et møte hentes, merkes alt som sett uten varsel.
     func dokumenterHentet(_ mote: Mote?, gamle: [Dokument]?, nye: [Dokument]) {
-        var s = sett
-        let ukjente = nye.filter { !s.contains($0.id) }
-        s.formUnion(nye.map(\.id))
-        sett = s
+        let s = Set(settListe)
+        // Det som lå i lageret fra før (også på disken fra forrige oppstart) er ikke nytt (gk-mote-2-03: første
+        // oppdatering etter at varslene kom, ga en byge varsler fordi lista over sette var tom)
+        let fraFor = Set((gamle ?? []).map(\.id))
+        let ukjente = nye.filter { !s.contains($0.id) && !fraFor.contains($0.id) }
+        merkSett(nye.map(\.id))
         guard let mote, gamle != nil, !ukjente.isEmpty, mote.erKommende, Self.paa(Self.papirNokkel) else { return }
         let innhold = UNMutableNotificationContent()
         innhold.title = ukjente.count == 1 ? "Nytt sakspapir" : "\(ukjente.count) nye sakspapirer"
