@@ -53,7 +53,7 @@ namespace Brev.Win.Services
             {
                 Logg.Feil("Lese kontolista", feil);
                 Views.Feilbanner.Vis("Kontolista", Views.Feilbanner.Kode(feil),
-                    "Kontolista kunne ikke leses fra disken (" + feil.Message + "). Kontoene er ikke borte – prøv igjen, eller start Brev på nytt.",
+                    "Kontolista kunne ikke leses fra disken (" + Feiltekst.Norsk(feil) + "). Kontoene er ikke borte – prøv igjen, eller start Brev på nytt.",
                     LesKontolistaPaaNytt, feil);
             }
         }
@@ -98,6 +98,14 @@ namespace Brev.Win.Services
         /// <summary>Fjerner kontoen fra Brev: fra lista, passordet og Google-innloggingen. Ingenting slettes på serveren.</summary>
         public static async Task FjernAsync(Guid id)
         {
+            await GlemKontoenAsync(id);
+            Kontoer.Remove(id);
+            KontoerEndret?.Invoke(null, EventArgs.Empty);
+        }
+
+        /// <summary>Kobler fra og sletter passordet og Google-innloggingen til en konto som fjernes (felles for begge veiene).</summary>
+        private static async Task GlemKontoenAsync(Guid id)
+        {
             try
             {
                 await Tjeneste.DisconnectAsync(id);
@@ -115,8 +123,6 @@ namespace Brev.Win.Services
             {
                 Logg.Feil("Slette hemmelighetene til kontoen", feil);
             }
-            Kontoer.Remove(id);
-            KontoerEndret?.Invoke(null, EventArgs.Empty);
         }
 
         /// <summary>
@@ -127,23 +133,7 @@ namespace Brev.Win.Services
         {
             foreach (Guid id in fjernet)
             {
-                try
-                {
-                    await Tjeneste.DisconnectAsync(id);
-                }
-                catch (Exception feil)
-                {
-                    Logg.Feil("Koble fra kontoen som fjernes", feil);
-                }
-                try
-                {
-                    Hemmeligheter.Delete(SecretKeys.Password(id));
-                    Google.Forget(id);
-                }
-                catch (Exception feil)
-                {
-                    Logg.Feil("Slette hemmelighetene til kontoen", feil);
-                }
+                await GlemKontoenAsync(id);
             }
             Kontoer.ReplaceAll(kontoer);
             KontoerEndret?.Invoke(null, EventArgs.Empty);
@@ -173,12 +163,12 @@ namespace Brev.Win.Services
             }
             catch (GoogleAuthException feil)
             {
-                return feil.Message;
+                return Feiltekst.Norsk(feil);
             }
             catch (Exception feil)
             {
                 Logg.Feil("Logge inn med Google på nytt", feil);
-                return "Google-innloggingen gikk ikke: " + feil.Message;
+                return "Google-innloggingen gikk ikke: " + Feiltekst.Norsk(feil);
             }
         }
 
@@ -198,12 +188,12 @@ namespace Brev.Win.Services
             }
             catch (MailException feil)
             {
-                return feil.Message;
+                return Feiltekst.Norsk(feil);
             }
             catch (Exception feil)
             {
                 Logg.Feil("Bytte passord", feil);
-                return "Passordet kunne ikke lagres – " + feil.Message;
+                return "Passordet kunne ikke lagres – " + Feiltekst.Norsk(feil);
             }
         }
 

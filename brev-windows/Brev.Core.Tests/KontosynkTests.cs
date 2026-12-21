@@ -6,47 +6,47 @@ namespace Brev.Core.Tests;
 
 public sealed class KontosynkTests
 {
-    private static readonly Guid Sparhell = Guid.Parse("11111111-1111-1111-1111-111111111111");
-    private static readonly Guid Kasserer = Guid.Parse("22222222-2222-2222-2222-222222222222");
+    private static readonly Guid KontoA = Guid.Parse("11111111-1111-1111-1111-111111111111");
+    private static readonly Guid KontoB = Guid.Parse("22222222-2222-2222-2222-222222222222");
 
     private static ServerKonto Imap(Guid id, string epost, string passord = "hemmelig") => new()
     {
-        KontoId = id, Etikett = "Sparhell.no", Epost = epost, Type = "imap", ImapHost = "mail.example.no", ImapPort = 993,
+        KontoId = id, Etikett = "KontoA.no", Epost = epost, Type = "imap", ImapHost = "mail.example.no", ImapPort = 993,
         Brukernavn = epost, Passord = passord,
     };
 
     private static ServerKonto Gmail(Guid id, string epost) => new()
     {
-        KontoId = id, Etikett = "Gmail Kasserer", Epost = epost, Type = "gmail", ImapHost = "imap.gmail.com", ImapPort = 993,
+        KontoId = id, Etikett = "Gmail KontoB", Epost = epost, Type = "gmail", ImapHost = "imap.gmail.com", ImapPort = 993,
         Brukernavn = epost, Farge = 3,
     };
 
     [Fact]
     public void Nye_kontoer_fra_serveren_legges_til_med_passord_for_IMAP_og_aldri_for_Gmail()
     {
-        var r = Kontosynk.SlaSammen(Array.Empty<Account>(), new[] { Imap(Sparhell, "tor@example.no"), Gmail(Kasserer, "k@example.no") });
+        var r = Kontosynk.SlaSammen(Array.Empty<Account>(), new[] { Imap(KontoA, "tor@example.no"), Gmail(KontoB, "k@example.no") });
 
         Assert.Equal(2, r.Kontoer.Count);
         Assert.All(r.Kontoer, k => Assert.True(k.FraServer));
-        Assert.Equal(new[] { Sparhell, Kasserer }, r.LagtTil);
-        Assert.Equal("hemmelig", r.Passord[Sparhell]);
-        Assert.False(r.Passord.ContainsKey(Kasserer));
-        var gmail = r.Kontoer.Single(k => k.Id == Kasserer);
+        Assert.Equal(new[] { KontoA, KontoB }, r.LagtTil);
+        Assert.Equal("hemmelig", r.Passord[KontoA]);
+        Assert.False(r.Passord.ContainsKey(KontoB));
+        var gmail = r.Kontoer.Single(k => k.Id == KontoB);
         Assert.Equal(AccountKind.Gmail, gmail.Kind);
         Assert.Equal("smtp.gmail.com", gmail.SmtpHost);
         Assert.Equal(3, gmail.ColorIndex);
         // Uten SMTP på serveren: samme maskin som IMAP (webhotellet)
-        Assert.Equal("mail.example.no", r.Kontoer.Single(k => k.Id == Sparhell).SmtpHost);
+        Assert.Equal("mail.example.no", r.Kontoer.Single(k => k.Id == KontoA).SmtpHost);
     }
 
     [Fact]
     public void Konto_lagt_til_for_hand_med_samme_epost_byttes_ut_og_beholder_signaturen()
     {
         var forHand = new Account { Email = "TOR@example.no", Label = "Min", ImapHost = "mail.example.no", SmtpHost = "smtp.x", SmtpPort = 587, Signature = "Hilsen Tor" };
-        var r = Kontosynk.SlaSammen(new[] { forHand }, new[] { Imap(Sparhell, "tor@example.no") });
+        var r = Kontosynk.SlaSammen(new[] { forHand }, new[] { Imap(KontoA, "tor@example.no") });
 
         var konto = Assert.Single(r.Kontoer);
-        Assert.Equal(Sparhell, konto.Id);
+        Assert.Equal(KontoA, konto.Id);
         Assert.Equal("Hilsen Tor", konto.Signature);
         Assert.Equal("smtp.x", konto.SmtpHost);
         Assert.Equal(587, konto.SmtpPort);
@@ -56,22 +56,22 @@ public sealed class KontosynkTests
     [Fact]
     public void Konto_fjernet_pa_iPhone_fjernes_her_men_kontoer_lagt_til_for_hand_blir()
     {
-        var hentet = new Account { Id = Kasserer, Email = "k@example.no", Kind = AccountKind.Gmail, FraServer = true };
+        var hentet = new Account { Id = KontoB, Email = "k@example.no", Kind = AccountKind.Gmail, FraServer = true };
         var egen = new Account { Email = "annen@example.no", ImapHost = "imap.annen.no" };
-        var r = Kontosynk.SlaSammen(new[] { hentet, egen }, new[] { Imap(Sparhell, "tor@example.no") });
+        var r = Kontosynk.SlaSammen(new[] { hentet, egen }, new[] { Imap(KontoA, "tor@example.no") });
 
-        Assert.Equal(new[] { Kasserer }, r.Fjernet);
+        Assert.Equal(new[] { KontoB }, r.Fjernet);
         Assert.Contains(r.Kontoer, k => k.Id == egen.Id && !k.FraServer);
-        Assert.Contains(r.Kontoer, k => k.Id == Sparhell);
+        Assert.Contains(r.Kontoer, k => k.Id == KontoA);
         Assert.True(r.Endret);
     }
 
     [Fact]
     public void Uendret_liste_gir_ingen_endring_og_beholder_rekkefolgen()
     {
-        var forste = Kontosynk.SlaSammen(Array.Empty<Account>(), new[] { Gmail(Kasserer, "k@example.no"), Imap(Sparhell, "tor@example.no") });
+        var forste = Kontosynk.SlaSammen(Array.Empty<Account>(), new[] { Gmail(KontoB, "k@example.no"), Imap(KontoA, "tor@example.no") });
         var omvendt = forste.Kontoer.Reverse().ToList();
-        var andre = Kontosynk.SlaSammen(omvendt, new[] { Gmail(Kasserer, "k@example.no"), Imap(Sparhell, "tor@example.no") });
+        var andre = Kontosynk.SlaSammen(omvendt, new[] { Gmail(KontoB, "k@example.no"), Imap(KontoA, "tor@example.no") });
 
         Assert.False(andre.Endret);
         Assert.Equal(omvendt.Select(k => k.Id), andre.Kontoer.Select(k => k.Id));
@@ -184,6 +184,11 @@ public sealed class StemmekommandoTests
     [InlineData("Svar at jeg kommer, men blir litt sen", Stemmehandling.Ingen)]
     [InlineData("Slett alt jeg sa i forrige e-post og skriv at det passer fint", Stemmehandling.Ingen)]
     [InlineData("", Stemmehandling.Ingen)]
+    [InlineData("Nei takk", Stemmehandling.Ingen)]
+    [InlineData("Neste uke passer", Stemmehandling.Ingen)]
+    [InlineData("Jeg sender oppgaven nå", Stemmehandling.Ingen)]
+    [InlineData("Arkiver nå", Stemmehandling.Arkiver)]
+    [InlineData("Lag gjøremål av denne", Stemmehandling.Gjoremal)]
     public void Korte_kommandoer_tolkes_og_lange_setninger_gaar_til_Claude(string tale, Stemmehandling ventet) =>
         Assert.Equal(ventet, Stemmekommando.Tolk(tale));
 }

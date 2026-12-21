@@ -94,6 +94,44 @@ namespace Brev.Win.Services
             {
                 _ = ProvUtboksAsync();
             }
+            if (noe)
+            {
+                // Ikke lenger stille (gjennomgang 21.12.2026): si fra at det som var på vei ut, sendes nå
+                traad.TryEnqueue(DispatcherQueuePriority.Low, () =>
+                    Varsle?.Invoke(new Varsel("E-post som var på vei ut da Brev ble avsluttet, sendes nå", Sekunder: 10)));
+            }
+        }
+
+        /// <summary>
+        /// Sender med en gang alt som står med «Sender · Angre» (angrefristen hoppes over). Brukes når Brev
+        /// avsluttes eller Windows slås av, så e-post Tor har trykket Send på ikke blir liggende
+        /// (gjennomgang 21.12.2026). Bare fra vindustråden.
+        /// </summary>
+        public static void SendAlleNaa()
+        {
+            foreach (Guid id in Venter.Keys.ToList())
+            {
+                if (Venter.TryGetValue(id, out DispatcherQueueTimer? klokke))
+                {
+                    klokke.Stop();
+                    Venter.Remove(id);
+                }
+                if (KladdLager.Finn(id) is Kladd kladd)
+                {
+                    _ = SendNaaAsync(kladd);
+                }
+            }
+        }
+
+        /// <summary>Sender det som venter, og venter selv til sendingene er ferdige (høyst <paramref name="maks"/>).</summary>
+        public static async Task FullforForAvslutningAsync(TimeSpan maks)
+        {
+            SendAlleNaa();
+            DateTime stopp = DateTime.UtcNow + maks;
+            while (Sendes.Count > 0 && DateTime.UtcNow < stopp)
+            {
+                await Task.Delay(200);
+            }
         }
 
         /// <summary>Send er trykket: «Sender · Angre» i noen sekunder, så sendes e-posten.</summary>
@@ -318,7 +356,7 @@ namespace Brev.Win.Services
                 kladd.Usikker = true;
                 kladd.UsikkerFra = DateTimeOffset.Now;
                 kladd.SendtSjekker = 0;
-                kladd.SendFeil = feil.Message;
+                kladd.SendFeil = Feiltekst.Norsk(feil);
                 KladdLager.Lagre(kladd);
                 Varsle?.Invoke(new Varsel("Sendingen brøt underveis, så Brev vet ikke om e-posten kom fram. Den ligger i Utboks, og Brev sjekker Sendt før den prøves igjen.", Sekunder: 12));
             }
@@ -327,7 +365,7 @@ namespace Brev.Win.Services
                 Logg.Info("Sending uten nett – lagt i Utboks.");
                 bool nyIUtboks = foer != KladdStatus.Utboks;
                 kladd.Status = KladdStatus.Utboks;
-                kladd.SendFeil = feil.Message;
+                kladd.SendFeil = Feiltekst.Norsk(feil);
                 KladdLager.Lagre(kladd);
                 if (nyIUtboks || !stille)
                 {
@@ -346,7 +384,7 @@ namespace Brev.Win.Services
                 }
                 kladd.Status = KladdStatus.Skriver;
                 NullstillUsikker(kladd);
-                kladd.SendFeil = feil is MailException ? feil.Message : "E-posten ble ikke sendt – " + feil.Message;
+                kladd.SendFeil = feil is MailException ? Feiltekst.Norsk(feil) : "E-posten ble ikke sendt – " + Feiltekst.Norsk(feil);
                 KladdLager.Lagre(kladd);
                 AapneKladd?.Invoke(kladd);
                 SendingFeilet?.Invoke(kladd, feil);
@@ -427,7 +465,7 @@ namespace Brev.Win.Services
                 {
                     Logg.Feil("Sjekke Sendt før nytt forsøk", feil);
                 }
-                kladd.SendFeil = "Fikk ikke sjekket Sendt, så e-posten venter (den sendes ikke på nytt før Sendt er sjekket): " + feil.Message;
+                kladd.SendFeil = "Fikk ikke sjekket Sendt, så e-posten venter (den sendes ikke på nytt før Sendt er sjekket): " + Feiltekst.Norsk(feil);
                 KladdLager.Lagre(kladd);
                 if (!stille)
                 {

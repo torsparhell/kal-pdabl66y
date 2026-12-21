@@ -433,6 +433,32 @@ public sealed class MailService : IAsyncDisposable
         if (count == 0) return Array.Empty<MessageSummary>();
         var min = Math.Max(0, count - limit);
 
+        // Bare det som er nytt (gjennomgang 21.12.2026: de 60 nyeste med oppbygning og forhåndsvisning ble hentet
+        // på nytt hvert 2. minutt). Er mappa uendret (samme UIDVALIDITY, UIDNEXT og antall), hentes bare flaggene –
+        // eller ingenting, når serveren har CONDSTORE og ingenting er endret.
+        var nokkel = account.Id.ToString("N") + "|" + folder.FullName + "|" + limit;
+        var uidNext = folder.UidNext?.Id ?? 0;
+        var modSeq = folder.HighestModSeq;
+        if (Bilder.TryGetValue(nokkel, out var forrige)
+            && forrige.Validity == folder.UidValidity && forrige.UidNext == uidNext && uidNext != 0 && forrige.Count == count)
+        {
+            if (modSeq != 0 && modSeq == forrige.ModSeq) return forrige.Liste;
+            var flaggene = await folder.FetchAsync(min, -1, MessageSummaryItems.UniqueId | MessageSummaryItems.Flags, cancellationToken).ConfigureAwait(false);
+            var perUid = flaggene.Where(f => f.UniqueId.IsValid).ToDictionary(f => f.UniqueId.Id, f => f.Flags ?? MessageFlags.None);
+            if (forrige.Liste.All(m => perUid.ContainsKey(m.Uid)))
+            {
+                var oppdatert = forrige.Liste
+                    .Select(m => m with
+                    {
+                        IsRead = (perUid[m.Uid] & MessageFlags.Seen) != 0,
+                        IsFlagged = (perUid[m.Uid] & MessageFlags.Flagged) != 0,
+                    })
+                    .ToList();
+                Bilder[nokkel] = forrige with { ModSeq = modSeq, Liste = oppdatert };
+                return oppdatert;
+            }
+        }
+
         const MessageSummaryItems basis = MessageSummaryItems.UniqueId | MessageSummaryItems.Envelope | MessageSummaryItems.Flags
             | MessageSummaryItems.InternalDate | MessageSummaryItems.BodyStructure | MessageSummaryItems.References;
 
@@ -449,13 +475,19 @@ public sealed class MailService : IAsyncDisposable
         }
 
         var validity = folder.UidValidity;
-        return fetched
+        var liste = fetched
             .Where(s => s.UniqueId.IsValid)
             .Select(s => ToSummary(account.Id, folder.FullName, validity, s))
             .OrderByDescending(m => m.Date)
             .ThenByDescending(m => m.Uid)
             .ToList();
+        Bilder[nokkel] = new Mappebilde(validity, uidNext, count, modSeq, liste);
+        return liste;
     }
+
+    // Siste henting per konto og mappe, så uendrede mapper ikke hentes på nytt
+    private sealed record Mappebilde(uint Validity, uint UidNext, int Count, ulong ModSeq, IReadOnlyList<MessageSummary> Liste);
+    private static readonly ConcurrentDictionary<string, Mappebilde> Bilder = new();
 
     private static MessageSummary ToSummary(Guid accountId, string folder, uint validity, IMessageSummary s)
     {
@@ -686,7 +718,6 @@ public sealed class MailService : IAsyncDisposable
         return stream.ToArray();
     }
 
-    /// <summary>Henter innholdet i ett vedlegg. <paramref name="partId"/> er <see cref="AttachmentInfo.PartId"/>.</summary>
     /// <summary>
     /// Legger kladden i Kladd-mappa på serveren (som Brev på iPhone/Mac), så den finnes på de andre enhetene.
     /// Forrige utgave (<paramref name="replace"/>) slettes for godt fra Kladd. Gir den nye kladden.
@@ -702,6 +733,20 @@ public sealed class MailService : IAsyncDisposable
                 try
                 {
                     await OpenAsync(client, drafts, write: true, ct).ConfigureAwait(false);
+                }
+                catch (ImapCommandException)
+                {
+                    replace = null; // Den gamle kladden blir liggende – den nye er lagret
+                }
+            }
+            // Samme mappe som da kladden ble lagret? Ellers kan UID-en peke på en annen e-post
+            // (gjennomgang 21.12.2026) – da blir den gamle kladden heller liggende
+            if (replace != null && replace.UidValidity != 0 && drafts.UidValidity != 0 && drafts.UidValidity != replace.UidValidity)
+                replace = null;
+            if (replace != null && string.Equals(replace.Folder, drafts.FullName, StringComparison.Ordinal))
+            {
+                try
+                {
                     var gammel = new UniqueId(replace.Uid);
                     await drafts.AddFlagsAsync(gammel, MessageFlags.Deleted, true, ct).ConfigureAwait(false);
                     try
@@ -751,6 +796,7 @@ public sealed class MailService : IAsyncDisposable
             return System.Text.Encoding.UTF8.GetString(minne.ToArray());
         }, cancellationToken);
 
+    /// <summary>Henter innholdet i ett vedlegg. <paramref name="partId"/> er <see cref="AttachmentInfo.PartId"/>.</summary>
     public Task<byte[]> DownloadAttachmentAsync(Account account, MessageSummary message, string partId, CancellationToken cancellationToken = default) =>
         RunAsync<byte[]>(account, async (connection, client, ct) =>
         {

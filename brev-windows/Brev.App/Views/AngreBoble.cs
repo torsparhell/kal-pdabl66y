@@ -98,6 +98,7 @@ namespace Brev.Win.Views
             {
                 _klokke.Stop();
                 Visibility = Visibility.Collapsed;
+                _angre = null; // Ctrl+Z angrer ikke lenger når bobla er borte (gjennomgang 21.12.2026)
             };
         }
 
@@ -107,10 +108,8 @@ namespace Brev.Win.Views
             _tekst.Text = tekst;
             _folgOpp = folgOpp;
             _folgOppKnapp.Visibility = folgOpp != null ? Visibility.Visible : Visibility.Collapsed;
-            if (angre != null)
-            {
-                _angre = angre;
-            }
+            // En ny boble uten Angre tar bort den gamle angringen (ellers kunne Ctrl+Z angre noe gammelt)
+            _angre = angre;
             _angreTekst.Text = knapp ?? "Angre";
             _angreKnapp.Visibility = angre != null ? Visibility.Visible : Visibility.Collapsed;
             Visibility = Visibility.Visible;
@@ -123,6 +122,7 @@ namespace Brev.Win.Views
         {
             _klokke.Stop();
             Visibility = Visibility.Collapsed;
+            _angre = null;
         }
 
         /// <summary>Angrer det siste som kunne angres (knappen eller Ctrl+Z). Gir false når det ikke er noe å angre.</summary>

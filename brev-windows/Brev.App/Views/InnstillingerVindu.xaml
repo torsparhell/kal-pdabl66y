@@ -56,7 +56,7 @@
                             <ComboBoxItem Content="Klassisk" Tag="Klassisk" />
                         </ComboBox>
                         <TextBlock
-                            Text="Magasin har lista over hele vinduet og postkassene i menyen øverst. Klassisk har tre kolonner med postkassene til venstre."
+                            Text="Magasin: lista over hele vinduet. Klassisk: tre kolonner."
                             TextWrapping="Wrap"
                             Opacity="0.7"
                             Margin="0,0,0,12" />
@@ -70,7 +70,7 @@
                             <ComboBoxItem Content="Aldri av seg selv (bruk U eller knappen)" Tag="Aldri" />
                         </ComboBox>
                         <TextBlock
-                            Text="Med 2 sekunder kan du bla forbi e-post med piltastene uten at den blir merket som lest."
+                            Text="Med 2 sekunder kan du bla med piltastene uten å merke som lest."
                             TextWrapping="Wrap"
                             Opacity="0.7" />
                         <ComboBox
@@ -85,7 +85,7 @@
                             <ComboBoxItem Content="30 sekunder" Tag="30" />
                         </ComboBox>
                         <TextBlock
-                            Text="Så lenge står «Sender · Angre» nederst i vinduet etter at du har trykket Send. Angre åpner e-posten igjen."
+                            Text="Så lenge står «Sender · Angre» etter Send."
                             TextWrapping="Wrap"
                             Opacity="0.7" />
                         <TextBlock
@@ -134,7 +134,7 @@
                             MaxWidth="560"
                             SelectionChanged="Mikrofon_SelectionChanged" />
                         <TextBlock
-                            Text="Windows' standard er den samme som Claude og andre apper bruker."
+                            Text="Standard er den samme som andre apper bruker."
                             TextWrapping="Wrap"
                             Opacity="0.7" />
 
@@ -146,7 +146,7 @@
                         </Grid>
                         <TextBlock
                             x:Name="MalerTekst"
-                            Text="Den hvite streken er grensen: blått over streken regnes som tale."
+                            Text="Blått forbi den hvite streken regnes som tale."
                             TextWrapping="Wrap"
                             Opacity="0.7" />
 
@@ -188,7 +188,7 @@
                             Margin="0,8,0,0"
                             Toggled="Forsterk_Toggled" />
                         <TextBlock
-                            Text="Som Chrome gjør. Slå av hvis talen blir skurrete."
+                            Text="Slå av hvis talen blir skurrete."
                             TextWrapping="Wrap"
                             Opacity="0.7" />
                     </StackPanel>
@@ -197,7 +197,7 @@
                     <StackPanel x:Name="HurtigtasterDel" Spacing="12" Visibility="Collapsed">
                         <TextBlock Text="Hurtigtaster" FontSize="22" FontWeight="SemiBold" />
                         <TextBlock
-                            Text="Enkelttastene virker når du ikke skriver i et felt, som i Spark og Brev på Mac."
+                            Text="Enkelttastene virker når du ikke skriver i et felt."
                             TextWrapping="Wrap"
                             Opacity="0.7" />
                         <Grid x:Name="Tasteliste" ColumnSpacing="24" RowSpacing="8">

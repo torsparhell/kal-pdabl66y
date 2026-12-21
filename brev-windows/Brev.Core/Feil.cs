@@ -128,8 +128,9 @@ internal static class MailErrors
                     account.Id, ex);
 
             case SmtpCommandException s:
+                // Norsk forklaring og serverens feilkode (gjennomgang 21.12.2026: serverens engelske råtekst uten kode)
                 return new MailException(MailErrorKind.Server,
-                    $"Serveren til {navn} tok ikke imot e-posten: {Kort(s.Message)}. E-posten er ikke sendt – sjekk mottakerne og prøv igjen.",
+                    $"Serveren til {navn} tok ikke imot e-posten (kode {(int)s.StatusCode}): {SmtpForklaring(s)} E-posten er ikke sendt.",
                     account.Id, ex);
 
             case ImapCommandException i:
@@ -152,10 +153,23 @@ internal static class MailErrors
 
             default:
                 return new MailException(MailErrorKind.Unknown,
-                    $"Noe gikk galt hos {navn}: {Kort(ex.Message)}. Prøv igjen, og send feilen til utvikleren hvis den kommer tilbake.",
+                    $"Noe uventet gikk galt hos {navn} ({ex.GetType().Name}). Prøv igjen. Feilen er lagret, så Claude finner den.",
                     account.Id, ex);
         }
     }
+
+    /// <summary>Norsk forklaring på de vanlige SMTP-kodene; ukjente koder får serverens egen tekst.</summary>
+    private static string SmtpForklaring(SmtpCommandException s) => (int)s.StatusCode switch
+    {
+        550 or 551 or 553 => s.ErrorCode == SmtpErrorCode.RecipientNotAccepted
+            ? "en av mottakeradressene finnes ikke eller ble avvist. Sjekk mottakerne og prøv igjen."
+            : "avsender eller mottaker ble avvist. Sjekk mottakerne og prøv igjen.",
+        552 => "e-posten er for stor (ofte er grensa 25 MB). Ta ut store vedlegg og prøv igjen.",
+        554 => "serveren avviste e-posten (ofte som mulig spam). Prøv igjen senere, eller send fra en annen konto.",
+        421 or 450 or 451 or 452 => "serveren er opptatt akkurat nå. Prøv igjen om litt.",
+        530 or 535 => "serveren godtok ikke innloggingen for sending. Sjekk passordet under kontoen i Innstillinger.",
+        _ => "«" + Kort(s.Message) + "». Sjekk mottakerne og prøv igjen.",
+    };
 
     /// <summary>Feilteksten fra serveren på én linje, uten punktum til slutt og ikke lenger enn nødvendig.</summary>
     private static string Kort(string? text)

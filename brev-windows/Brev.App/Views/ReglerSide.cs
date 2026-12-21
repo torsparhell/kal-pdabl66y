@@ -89,8 +89,8 @@ namespace Brev.Win.Views
             rot.Children.Add(_filtreDel);
             rot.Children.Add(new TextBlock
             {
-                Text = "Samme regler som Brev på iPhone og Mac. Kjøres ovenfra og ned; den første som passer, gjelder. "
-                    + "Serveren kjører dem hvert minutt for alle kontoene; regler som ser på teksten i e-posten, kjøres når Brev henter.",
+                // Én kort linje, ikke en grå tekstvegg (Tor 21.12.2026)
+                Text = "Samme regler som på iPhone og Mac. Den første som passer, gjelder.",
                 Opacity = 0.7,
                 FontSize = 12,
                 TextWrapping = TextWrapping.Wrap,
@@ -365,16 +365,37 @@ namespace Brev.Win.Views
             knapper.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             knapper.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             knapper.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var kjor = new Button { Content = Ikontekst("", "Kjør nå") };
+            // Skisse 3 A (Tor 21.12.2026): knappen sier antall og handling («Arkiver 42 e-poster nå»), grå ved 0,
+            // og etterpå kommer angre-bobla – ingen bekreftelsesboks
+            var kjor = new Button();
             ToolTipService.SetToolTip(kjor, "Kjør regelen på e-posten i innboksen nå");
             var resultat = new TextBlock { Opacity = 0.7, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0), TextWrapping = TextWrapping.Wrap };
+            void OppdaterKjor()
+            {
+                int passer = HovedSide.TellRegel(regel);
+                string ord = Regelverk.Handlingsord(regel);
+                kjor.Content = Ikontekst("", ord + " " + passer + (passer == 1 ? " e-post nå" : " e-poster nå"));
+                kjor.IsEnabled = passer > 0;
+            }
+            OppdaterKjor();
+            kjor.PointerEntered += (_, _) => OppdaterKjor();
+            panel.PointerEntered += (_, _) => OppdaterKjor();
             kjor.Click += async (_, _) =>
             {
                 kjor.IsEnabled = false;
                 resultat.Text = "Kjører.";
-                int antall = await HovedSide.KjorRegelAsync(regel);
-                resultat.Text = antall == 0 ? "Ingen e-post i innboksen passet." : antall == 1 ? "1 e-post behandlet." : antall + " e-poster behandlet.";
-                kjor.IsEnabled = true;
+                (int antall, List<(Account Konto, MoveResult Flytt)> flyttet) = await HovedSide.KjorRegelAsync(regel);
+                resultat.Text = "";
+                string tekst = antall == 0 ? "Regelen gjorde ingenting" : antall == 1 ? "1 e-post behandlet" : antall + " e-poster behandlet";
+                if (flyttet.Count > 0)
+                {
+                    Boble?.Vis(tekst, () => _ = HovedSide.AngreRegelAsync(flyttet), 10);
+                }
+                else
+                {
+                    Boble?.Vis(tekst, null, 6);
+                }
+                OppdaterKjor();
             };
             var slett = new Button { Content = Ikontekst("", "Slett") };
             slett.Click += async (_, _) =>

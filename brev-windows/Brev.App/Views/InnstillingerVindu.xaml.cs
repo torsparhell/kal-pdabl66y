@@ -38,6 +38,8 @@ namespace Brev.Win.Views
             (InnstillingerDel.Generelt, "Generelt", "", 0x8E, 0x8E, 0x93),
             (InnstillingerDel.Kontoer, "Kontoer", "", 0x21, 0x72, 0xF2),
             (InnstillingerDel.Regler, "Regler", "\uE71C", 0xAF, 0x52, 0xDE),
+            // Stemme i lista, som DESIGN.md sier (gjennomgang 21.12.2026: kunne bare nås fra pila ved mikrofonen)
+            (InnstillingerDel.Stemme, "Stemme", "\uE720", 0xFF, 0x95, 0x00),
             (InnstillingerDel.Hurtigtaster, "Hurtigtaster", "", 0x34, 0xB3, 0x66),
         };
 
@@ -564,7 +566,7 @@ namespace Brev.Win.Views
                     catch (Exception feil)
                     {
                         Logg.Feil("Lagre skjul dubletter på serveren", feil);
-                        VisStatus(status, "Lagret her, men ikke på serveren: " + feil.Message);
+                        VisStatus(status, "Lagret her, men ikke på serveren: " + Feiltekst.Norsk(feil));
                     }
                 }
             };

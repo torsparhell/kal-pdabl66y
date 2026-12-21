@@ -245,7 +245,7 @@ namespace Brev.Win.Views
             }
             catch (Exception feil)
             {
-                _status.Text = "Claude: " + feil.Message;
+                _status.Text = "Claude: " + Feiltekst.Norsk(feil);
                 Feillogg.Send("Claude-knappen: si mer", feil.Message);
             }
             finally
@@ -283,7 +283,7 @@ namespace Brev.Win.Views
             catch (Exception feil)
             {
                 _lagre.IsEnabled = true;
-                _status.Text = "Fikk ikke lagret: " + feil.Message;
+                _status.Text = "Fikk ikke lagret: " + Feiltekst.Norsk(feil);
                 Feillogg.Send("Claude-knappen: lagre", feil.Message);
             }
         }
@@ -313,7 +313,8 @@ namespace Brev.Win.Views
             }
             catch (Exception feil)
             {
-                _koTittel.Text = "Venter på bygging (fikk ikke hentet lista: " + feil.Message + ")";
+                _koTittel.Text = "Venter på bygging (fikk ikke hentet lista: " + Feiltekst.Norsk(feil) + ")";
+                Feillogg.Send("Claude-knappen: køen", Feiltekst.Norsk(feil), new Dictionary<string, string> { ["feil"] = feil.ToString() });
             }
         }
 
@@ -351,11 +352,32 @@ namespace Brev.Win.Views
                 {
                     await Kontohenting.Synk.AppDroppAsync(r.Id);
                     Claudeknapp.MeldEndret();
-                    await LastKoAsync();
+                    // Angre på raden selv (gjennomgang 21.12.2026: kryss uten angre), ingen bekreftelsesboks
+                    rad.Children.Clear();
+                    var tatt = new TextBlock { Text = "Tatt ut: " + r.Tittel, TextWrapping = TextWrapping.Wrap, Opacity = 0.7 };
+                    Grid.SetColumnSpan(tatt, 2);
+                    rad.Children.Add(tatt);
+                    var angre = new HyperlinkButton { Content = "Angre", Padding = new Thickness(6, 2, 6, 2), VerticalAlignment = VerticalAlignment.Top };
+                    Grid.SetColumn(angre, 2);
+                    angre.Click += async (_, _) =>
+                    {
+                        try
+                        {
+                            await Kontohenting.Synk.AppGjenopprettAsync(r.Id);
+                            Claudeknapp.MeldEndret();
+                            await LastKoAsync();
+                        }
+                        catch (Exception feil)
+                        {
+                            Feilbanner.Vis("Claude-køen: angre", feil);
+                        }
+                    };
+                    rad.Children.Add(angre);
                 }
                 catch (Exception feil)
                 {
-                    _status.Text = "Fikk ikke tatt den ut: " + feil.Message;
+                    _status.Text = "Fikk ikke tatt den ut: " + Feiltekst.Norsk(feil);
+                    Feillogg.Send("Claude-knappen: ta ut av køen", Feiltekst.Norsk(feil), new Dictionary<string, string> { ["feil"] = feil.ToString() });
                 }
             };
             Grid.SetColumn(ut, 2);

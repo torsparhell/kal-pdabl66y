@@ -25,17 +25,27 @@ public static class Stemmekommando
     public static Stemmehandling Tolk(string? tale)
     {
         if (string.IsNullOrWhiteSpace(tale)) return Stemmehandling.Ingen;
+        // Fyllord som kan stå i en kommando uten å endre den («arkiver den», «slett e-posten»)
         var ord = Tegn.Replace(tale.ToLowerInvariant(), " ")
             .Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            .Where(o => o is not ("den" or "denne" or "e" or "eposten" or "e-posten" or "mailen" or "et" or "en" or "takk" or "bare" or "nå"))
+            .Where(o => o is not ("den" or "denne" or "e" or "eposten" or "posten" or "mailen" or "et" or "en" or "bare" or "av"))
             .ToArray();
         if (ord.Length == 0 || ord.Length > 4) return Stemmehandling.Ingen;
-        var setning = string.Join(' ', ord);
-        if (ord[0] is "arkiver" or "arkivér" or "arkivere") return Stemmehandling.Arkiver;
-        if (ord[0] is "slett" or "slette" or "kast") return Stemmehandling.Slett;
-        if (ord[0] is "neste" || setning is "gå videre" or "videre") return Stemmehandling.Neste;
-        if (setning.Contains("gjøremål") || setning.Contains("oppgave")) return Stemmehandling.Gjoremal;
-        if (setning is "avbryt" or "glem det" or "nei") return Stemmehandling.Avbryt;
+
+        // «takk» og «nå» godtas bare ETTER et kommandoord («arkiver nå», «slett, takk») – aldri alene, så
+        // «Nei takk» og «Jeg sender oppgaven nå» blir svar fra Claude (gjennomgang 21.12.2026)
+        var kjerne = ord.Where(o => o is not ("takk" or "nå")).ToArray();
+        if (kjerne.Length == 0) return Stemmehandling.Ingen;
+        var setning = string.Join(' ', kjerne);
+
+        if (kjerne.Length == 1 && kjerne[0] is "arkiver" or "arkivér" or "arkivere") return Stemmehandling.Arkiver;
+        if (kjerne.Length == 1 && kjerne[0] is "slett" or "slette" or "kast") return Stemmehandling.Slett;
+        if (setning is "neste" or "gå videre" or "videre") return Stemmehandling.Neste;
+        if (kjerne[0] is "lag" or "legg" or "opprett" && kjerne.Skip(1).Any(o => o is "gjøremål" or "oppgave")
+            && kjerne.Skip(1).All(o => o is "gjøremål" or "oppgave" or "til" or "et" or "en"))
+            return Stemmehandling.Gjoremal;
+        if (setning is "gjøremål") return Stemmehandling.Gjoremal;
+        if (ord.Length == kjerne.Length && setning is "avbryt" or "glem det" or "stopp") return Stemmehandling.Avbryt;
         return Stemmehandling.Ingen;
     }
 }

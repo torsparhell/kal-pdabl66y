@@ -47,7 +47,10 @@ namespace Brev.Win.Services
             }
             if (!Kontohenting.ErInnlogget)
             {
-                status("Logg inn under Kontoer i Innstillinger, så kan Claude ta imot");
+                // Samme innlogging som «Logg inn og hent kontoene» nederst til venstre – åpnes med en gang,
+                // så Tor slipper å lete (gjennomgang 21.12.2026)
+                status("Logg inn først, så kan Claude ta imot");
+                Views.InnstillingerVindu.Vis(Views.InnstillingerDel.Kontoer);
                 return;
             }
 
@@ -125,7 +128,7 @@ namespace Brev.Win.Services
             catch (Exception feil)
             {
                 status(null);
-                Feilbanner.Vis("Claude", Feilbanner.Kode(feil), "Claude-knappen feilet: " + feil.Message, () => StartAsync(kilde, skjerm, status), feil);
+                Feilbanner.Vis("Claude", Feilbanner.Kode(feil), "Claude-knappen feilet: " + Feiltekst.Norsk(feil), () => StartAsync(kilde, skjerm, status), feil);
             }
             finally
             {

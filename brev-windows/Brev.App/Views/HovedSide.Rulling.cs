@@ -72,8 +72,13 @@ namespace Brev.Win.Views
                 {
                     HuskTopp();
                     LagreRulling();
-                    Skrivevindu.LukkAlle();
-                    Lesevindu.LukkAlle();
+                    // X skjuler bare Brev i kurven (Tor 19.12.2026): da skal skrive- og e-postvinduene stå.
+                    // De lukkes bare når Brev avslutter helt (gjennomgang 21.12.2026).
+                    if (Systemkurv.Avslutter)
+                    {
+                        Skrivevindu.LukkAlle();
+                        Lesevindu.LukkAlle();
+                    }
                 };
             }
             catch (Exception feil)

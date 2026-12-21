@@ -35,10 +35,23 @@ namespace Brev.Win.Services
         }
 
         /// <summary>Alle ordene i søket finnes i teksten (begge normalisert med <see cref="Normaliser"/>).</summary>
-        public static bool Passer(string normalisertTekst, string normalisertSok)
+        public static bool Passer(string normalisertTekst, string normalisertSok) =>
+            Passer(normalisertTekst, Ord(normalisertSok));
+
+        /// <summary>Søket delt i ord – del én gang og bruk <see cref="Passer(string, string[])"/> for hver oppføring.</summary>
+        public static string[] Ord(string normalisertSok) => normalisertSok.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+        /// <summary>Alle ordene finnes i teksten. Ingen nye strenger per oppføring (gjennomgang 21.12.2026).</summary>
+        public static bool Passer(string normalisertTekst, string[] ord)
         {
-            string[] ord = normalisertSok.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            return ord.All(o => normalisertTekst.Contains(o, StringComparison.Ordinal));
+            foreach (string o in ord)
+            {
+                if (!normalisertTekst.Contains(o, StringComparison.Ordinal))
+                {
+                    return false;
+                }
+            }
+            return true;
         }
     }
 }

@@ -80,7 +80,7 @@ public class ForhandsvisningTests
     [Fact]
     public void Vanlig_tekst_er_uendret()
     {
-        Assert.Equal("Hei Tor, kan vi ta møtet torsdag kl. 10? Hilsen Eirik",
-            Forhandsvisning.Rens("Hei Tor, kan vi ta møtet torsdag kl. 10? Hilsen Eirik"));
+        Assert.Equal("Hei Ola, kan vi ta møtet torsdag kl. 10? Hilsen Per",
+            Forhandsvisning.Rens("Hei Ola, kan vi ta møtet torsdag kl. 10? Hilsen Per"));
     }
 }

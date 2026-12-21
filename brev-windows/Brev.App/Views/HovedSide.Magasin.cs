@@ -153,6 +153,7 @@ namespace Brev.Win.Views
             ListeKolonne.Width = new GridLength(0);
             LeserKolonne.Width = new GridLength(1, GridUnitType.Star);
             Leseren.Visibility = Visibility.Visible;
+            Animasjon.TonInn(Leseren, 0, 160); // tones inn i stedet for å hoppe (gjennomgang 21.12.2026)
         }
 
         /// <summary>Klassisk med leseren åpen: lista i midten (400 pt) og leseren til høyre.</summary>
@@ -176,6 +177,7 @@ namespace Brev.Win.Views
             ListeFlate.Visibility = Visibility.Visible;
             MagasinTopp.Visibility = Visibility.Visible;
             Liste.ItemTemplate = (DataTemplate)Resources["MagasinRadMal"];
+            Animasjon.TonInn(ListeFlate, 0, 160);
             OppdaterMagasinDato();
             if (_toppPerPostkasse.ContainsKey(_postkasse))
             {

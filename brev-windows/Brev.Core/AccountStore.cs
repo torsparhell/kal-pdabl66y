@@ -56,13 +56,31 @@ public sealed class AccountStore
             _accounts = new List<Account>();
             var path = FilePath;
             if (!File.Exists(path)) return;
-            try
+            // En låst fil (virusskanner, OneDrive) er ikke ødelagt: prøv igjen noen ganger, og lagre aldri over
+            // den før den er lest (gjennomgang 21.12.2026 – lista kunne gå tapt ved neste lagring)
+            for (var forsok = 1; ; forsok++)
             {
-                var json = File.ReadAllText(path);
-                var read = JsonSerializer.Deserialize<List<Account>>(json, JsonOptions);
-                if (read != null) _accounts = read.Where(a => a != null).ToList();
+                try
+                {
+                    _accounts = LesFil(path);
+                    _lesesperre = false;
+                    return;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && forsok < 5)
+                {
+                    Thread.Sleep(200 * forsok);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    _lesesperre = true;
+                    LoadWarning = "Kontolista er låst av et annet program (for eksempel virusskanner eller OneDrive). Kontoene er ikke borte – start Brev på nytt om litt.";
+                    return;
+                }
+                catch (Exception ex) when (ex is JsonException or NotSupportedException)
+                {
+                    break;
+                }
             }
-            catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or NotSupportedException)
             {
                 var kopi = path + ".uleselig-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
                 try { File.Copy(path, kopi, overwrite: true); } catch (Exception) { kopi = ""; }
@@ -107,10 +125,36 @@ public sealed class AccountStore
         }
     }
 
+    private static List<Account> LesFil(string path)
+    {
+        var json = File.ReadAllText(path);
+        var read = JsonSerializer.Deserialize<List<Account>>(json, JsonOptions);
+        return read == null ? new List<Account>() : read.Where(a => a != null).ToList();
+    }
+
+    // Satt når kontofila fantes, men var låst ved Load: da lagres det ikke over den før den er lest
+    private bool _lesesperre;
+
     private void SaveLocked()
     {
         Directory.CreateDirectory(_directory);
         var path = FilePath;
+        if (_lesesperre)
+        {
+            try
+            {
+                // Les fila nå og legg endringene herfra oppå: det som står i lista her, vinner
+                var paaDisk = LesFil(path);
+                var her = _accounts.Select(a => a.Id).ToHashSet();
+                _accounts = _accounts.Concat(paaDisk.Where(a => !her.Contains(a.Id))).ToList();
+                _lesesperre = false;
+                LoadWarning = null;
+            }
+            catch (Exception)
+            {
+                return; // Fortsatt låst: lagres neste gang, aldri over en fil som ikke er lest
+            }
+        }
         var temp = path + ".ny-" + Guid.NewGuid().ToString("N");
         try
         {

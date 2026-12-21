@@ -58,6 +58,29 @@ namespace Brev.Win.Views
                 : new FontIcon { Glyph = "\uE720", FontSize = 14 };
         }
 
+        /// <summary>
+        /// Teksten er satt inn: et hake-merke som spretter i knappen i litt over et sekund (gjennomgang
+        /// 21.12.2026 – KI-venting skal ha en liten belønning når den er ferdig), så mikrofonen igjen.
+        /// </summary>
+        public static void Ferdig(Button knapp)
+        {
+            var hake = new FontIcon { Glyph = "\uE73E", FontSize = 14 };
+            knapp.Content = hake;
+            Animasjon.Sprett(hake);
+            var klokke = knapp.DispatcherQueue.CreateTimer();
+            klokke.Interval = TimeSpan.FromMilliseconds(1300);
+            klokke.IsRepeating = false;
+            klokke.Tick += (_, _) =>
+            {
+                klokke.Stop();
+                if (ReferenceEquals(knapp.Content, hake))
+                {
+                    knapp.Content = new FontIcon { Glyph = "\uE720", FontSize = 14 };
+                }
+            };
+            klokke.Start();
+        }
+
         private static ToggleMenuFlyoutItem Punkt(string tekst, string? id, bool valgt)
         {
             var punkt = new ToggleMenuFlyoutItem { Text = tekst, IsChecked = valgt };

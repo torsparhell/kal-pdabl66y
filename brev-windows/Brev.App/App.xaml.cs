@@ -57,7 +57,7 @@ namespace Brev.Win
             Logg.Uventet("Uventet feil", feil);
             e.Handled = true;
             Feilbanner.Vis("Brev", Feilbanner.Kode(feil),
-                "Brev fikk en feil den ikke ventet: " + feil.Message + " Brev kan brukes videre. Kopier feilteksten og send den til Claude.",
+                "Brev fikk en feil den ikke ventet: " + Feiltekst.Norsk(feil) + " Brev kan brukes videre. Kopier feilteksten og send den til Claude.",
                 null, feil);
         }
 
@@ -119,10 +119,16 @@ namespace Brev.Win
                 Current?.Exit();
                 return;
             }
-            vindu.DispatcherQueue.TryEnqueue(() =>
+            vindu.DispatcherQueue.TryEnqueue(async () =>
             {
                 try
                 {
+                    // E-post med «Sender · Angre» eller midt i sendingen: send ferdig før Brev avslutter
+                    // (gjennomgang 21.12.2026 – den ble liggende til neste oppstart uten beskjed)
+                    if (Utsending.HarArbeid)
+                    {
+                        await Utsending.FullforForAvslutningAsync(TimeSpan.FromSeconds(30));
+                    }
                     vindu.Close();
                     // Står skrivevinduer eller lesevinduer åpne, holder de Brev i live – avslutt helt
                     // (kladdene er alt lagret av seg selv), så oppdateringen kan legges inn

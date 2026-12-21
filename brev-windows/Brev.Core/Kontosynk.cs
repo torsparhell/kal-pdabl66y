@@ -309,7 +309,16 @@ public sealed class Kontosynk
     /// </summary>
     public async Task<string> StemmeAsync(string modus, string tale, System.Text.Json.Nodes.JsonObject? epost, string? utkast, string? konto, CancellationToken ct = default)
     {
-        var body = new System.Text.Json.Nodes.JsonObject
+        var body = StemmeForesporsel(modus, tale, epost, utkast, konto);
+        var tekst = await PostAsync("/functions/v1/brev-stemme", body.ToJsonString(), ct).ConfigureAwait(false);
+        using var json = JsonDocument.Parse(tekst);
+        return Les(json.RootElement, "tekst")
+            ?? throw new KontosynkException(KontosynkFeilType.Server, "Claude skrev ikke noe. Prøv igjen.", 200);
+    }
+
+    /// <summary>Forespørselen til brev-stemme, felles for leseren og skrivevinduet.</summary>
+    private static System.Text.Json.Nodes.JsonObject StemmeForesporsel(string modus, string tale, System.Text.Json.Nodes.JsonObject? epost, string? utkast, string? konto) =>
+        new()
         {
             ["modus"] = modus,
             ["tale"] = tale,
@@ -317,11 +326,6 @@ public sealed class Kontosynk
             ["utkast"] = utkast,
             ["konto"] = konto,
         };
-        var tekst = await PostAsync("/functions/v1/brev-stemme", body.ToJsonString(), ct).ConfigureAwait(false);
-        using var json = JsonDocument.Parse(tekst);
-        return Les(json.RootElement, "tekst")
-            ?? throw new KontosynkException(KontosynkFeilType.Server, "Claude skrev ikke noe. Prøv igjen.", 200);
-    }
 
     /// <summary>Svaret fra stemmeknappen i skrivevinduet: tekst, mottakere og emne (null = ikke endre).</summary>
     public sealed record StemmeFelter(string? Tekst, IReadOnlyList<string>? Til, IReadOnlyList<string>? Kopi, string? Emne);
@@ -333,16 +337,9 @@ public sealed class Kontosynk
     public async Task<StemmeFelter> StemmeFelterAsync(string modus, string tale, System.Text.Json.Nodes.JsonObject? epost, string? utkast, string? konto,
         string til, string kopi, string emne, IReadOnlyList<string>? kontakter = null, CancellationToken ct = default)
     {
-        var body = new System.Text.Json.Nodes.JsonObject
-        {
-            ["modus"] = modus,
-            ["tale"] = tale,
-            ["epost"] = epost,
-            ["utkast"] = utkast,
-            ["konto"] = konto,
-            ["felter"] = new System.Text.Json.Nodes.JsonObject { ["til"] = til, ["kopi"] = kopi, ["emne"] = emne },
-            ["kontakter"] = kontakter == null ? null : new System.Text.Json.Nodes.JsonArray(kontakter.Select(k => (System.Text.Json.Nodes.JsonNode?)k).ToArray()),
-        };
+        var body = StemmeForesporsel(modus, tale, epost, utkast, konto);
+        body["felter"] = new System.Text.Json.Nodes.JsonObject { ["til"] = til, ["kopi"] = kopi, ["emne"] = emne };
+        body["kontakter"] = kontakter == null ? null : new System.Text.Json.Nodes.JsonArray(kontakter.Select(k => (System.Text.Json.Nodes.JsonNode?)k).ToArray());
         var tekst = await PostAsync("/functions/v1/brev-stemme", body.ToJsonString(), ct).ConfigureAwait(false);
         using var json = JsonDocument.Parse(tekst);
         JsonElement rot = json.RootElement;
@@ -409,6 +406,13 @@ public sealed class Kontosynk
         await PostAsync("/functions/v1/app-claude", body.ToJsonString(), ct).ConfigureAwait(false);
     }
 
+    /// <summary>Angre på «Ta ut av køen»: setter en droppet tilbakemelding tilbake til venter.</summary>
+    public async Task AppGjenopprettAsync(string id, CancellationToken ct = default)
+    {
+        var body = new System.Text.Json.Nodes.JsonObject { ["handling"] = "gjenopprett", ["id"] = id };
+        await PostAsync("/functions/v1/app-claude", body.ToJsonString(), ct).ConfigureAwait(false);
+    }
+
     /// <summary>Lager et gjøremål i Gjøreliste (tabellen tasks). Gir ID-en.</summary>
     public async Task<string> LagGjoremalAsync(string tittel, string? beskrivelse, CancellationToken ct = default) =>
         await LagGjoremalAsync(tittel, beskrivelse, null, ct).ConfigureAwait(false);
@@ -419,7 +423,11 @@ public sealed class Kontosynk
     /// </summary>
     public async Task<string> LagGjoremalAsync(string tittel, string? beskrivelse, System.Text.Json.Nodes.JsonObject? kilde, CancellationToken ct = default)
     {
-        var id = "brev-win-" + Guid.NewGuid().ToString("N")[..12];
+        // Samme gjøremål gir samme ID, og serveren lar en ny innsending av den være (gjennomgang 21.12.2026:
+        // tidsavbrudd og nytt trykk ga to gjøremål)
+        var grunnlag = tittel + "|" + (beskrivelse ?? "") + "|" + (kilde?["mid"]?.ToString() ?? "");
+        var hash = System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(grunnlag));
+        var id = "brev-win-" + Convert.ToHexString(hash)[..12].ToLowerInvariant();
         var body = new System.Text.Json.Nodes.JsonObject
         {
             ["id"] = id,
@@ -432,7 +440,8 @@ public sealed class Kontosynk
             ["origin"] = "brev",
         };
         if (kilde != null) body["src"] = new System.Text.Json.Nodes.JsonArray { kilde };
-        await PostAsync("/rest/v1/tasks", body.ToJsonString(), ct).ConfigureAwait(false);
+        await KallAsync(HttpMethod.Post, "/rest/v1/tasks", body.ToJsonString(), ct,
+            prefer: "resolution=ignore-duplicates,return=minimal").ConfigureAwait(false);
         return id;
     }
 

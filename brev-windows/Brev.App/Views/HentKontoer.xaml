@@ -18,7 +18,7 @@
                 <TextBlock Text="Hent kontoene dine" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
             </StackPanel>
             <TextBlock
-                Text="Samme innlogging som Brev på iPhone. Kontoene du har der, kommer hit, og følger med når du legger til eller fjerner kontoer på iPhone."
+                Text="Samme innlogging som Brev på iPhone – kontoene følger med derfra."
                 Opacity="0.7"
                 TextWrapping="Wrap" />
             <TextBox x:Name="EpostFelt" Header="E-post" InputScope="EmailNameOrAddress" />

@@ -136,12 +136,8 @@ namespace Brev.Win.Views
             {
                 sp.Children.Add(new TextBlock { Text = "«" + tale + "»", TextWrapping = TextWrapping.Wrap, Opacity = 0.75, FontSize = 13 });
             }
-            sp.Children.Add(new TextBlock
-            {
-                Text = "Leser e-posten, samtalen, Regnskap, gjørelista og kalenderen",
-                TextWrapping = TextWrapping.Wrap, Opacity = 0.6, FontSize = 12,
-            });
-            sp.Children.Add(new ProgressBar { IsIndeterminate = true, Foreground = Blaa });
+            // Venting som er gøy (gjennomgang 21.12.2026): snurrende ring i Brevs blå, ikke en grå strek
+            sp.Children.Add(Animasjon.Venter("Leser e-posten, samtalen, Regnskap, gjørelista og kalenderen", Blaa));
             var avbryt = new Button { Content = "Avbryt", HorizontalAlignment = HorizontalAlignment.Left };
             avbryt.Click += (_, _) => Avbrutt?.Invoke(this, EventArgs.Empty);
             sp.Children.Add(avbryt);
@@ -156,6 +152,11 @@ namespace Brev.Win.Views
             _nivaer.Clear();
             _hint.Clear();
             Tegn();
+            // Valgene er klare: liten sprett i stedet for et kort som bare byttes ut
+            if (_innhold.Children.Count > 0 && _innhold.Children[0] is FrameworkElement forste)
+            {
+                Animasjon.Sprett(forste);
+            }
         }
 
         /// <summary>Etter et valg: én linje om hva som skjedde, og vei tilbake til valgene.</summary>
@@ -164,7 +165,8 @@ namespace Brev.Win.Views
             _innhold.Children.Clear();
             var kort = Kort();
             var sp = new StackPanel { Spacing = 8 };
-            sp.Children.Add(Linje("\uE73E", hva, 14, FontWeights.SemiBold));
+            var ferdig = Linje("\uE73E", hva, 14, FontWeights.SemiBold);
+            sp.Children.Add(ferdig);
             if (_svar != null)
             {
                 var tilbake = new HyperlinkButton { Content = "Tilbake til valgene", Padding = new Thickness(0) };
@@ -173,6 +175,7 @@ namespace Brev.Win.Views
             }
             kort.Child = sp;
             _innhold.Children.Add(kort);
+            Animasjon.Sprett(kort);
         }
 
         private void Tegn()
@@ -312,6 +315,7 @@ namespace Brev.Win.Views
 
             kort.Child = sp;
             _innhold.Children.Add(kort);
+            Animasjon.TonInn(kort, 6, 180); // utvid/bytt nivå glir inn i stedet for å hoppe (gjennomgang 21.12.2026)
         }
 
         /// <summary>Foldet sammen: én smal linje som viser svaret igjen når han trykker på den. Valgene og avkryssingene står som før.</summary>
@@ -347,6 +351,7 @@ namespace Brev.Win.Views
             ToolTipService.SetToolTip(knapp, "Vis svaret fra Claude");
             knapp.Click += (_, _) => { _foldet.Remove(svar); Tegn(); };
             _innhold.Children.Add(knapp);
+            Animasjon.TonInn(knapp, -6, 160);
         }
 
         private static IEnumerable<string> AlleTitler(IEnumerable<ClaudeValg> valg) =>

@@ -79,6 +79,9 @@ namespace Brev.Win.Services
                 return Array.Empty<EmailAddress>();
             }
             var hopp = new HashSet<string>(utenom ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+            // Søket deles og bygges én gang, ikke for hver adresse (gjennomgang 21.12.2026: hakking ved skriving)
+            string[] ord = Tekstsok.Ord(sok);
+            string medMellomrom = " " + sok;
 
             var kontoer = Epost.Alle
                 .Where(k => !string.IsNullOrWhiteSpace(k.Email))
@@ -92,8 +95,8 @@ namespace Brev.Win.Services
 
             return Alle.Values
                 .Concat(kontoer.Where(k => !Alle.ContainsKey(k.Adresse)))
-                .Where(o => !hopp.Contains(o.Adresse) && Tekstsok.Passer(o.Sok, sok))
-                .OrderByDescending(o => o.Sok.StartsWith(sok, StringComparison.Ordinal) || o.Sok.Contains(" " + sok, StringComparison.Ordinal))
+                .Where(o => !hopp.Contains(o.Adresse) && Tekstsok.Passer(o.Sok, ord))
+                .OrderByDescending(o => o.Sok.StartsWith(sok, StringComparison.Ordinal) || o.Sok.Contains(medMellomrom, StringComparison.Ordinal))
                 .ThenByDescending(o => o.Antall)
                 .ThenByDescending(o => o.Sist)
                 .Take(maks)

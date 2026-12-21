@@ -37,6 +37,26 @@ namespace Brev.Win.Views
         /// </summary>
         internal async Task SkrivSvarAsync(EpostRad rad, KladdType type, string? tekst = null)
         {
+            // Dobbelttrykk på Svar mens originalen hentes skal ikke gi to skrivevinduer (gjennomgang 21.12.2026)
+            if (_skriverSvar)
+            {
+                return;
+            }
+            _skriverSvar = true;
+            try
+            {
+                await SkrivSvarUtenSperreAsync(rad, type, tekst);
+            }
+            finally
+            {
+                _skriverSvar = false;
+            }
+        }
+
+        private bool _skriverSvar;
+
+        private async Task SkrivSvarUtenSperreAsync(EpostRad rad, KladdType type, string? tekst)
+        {
             if (KladdLager.ErLokal(rad.Epost))
             {
                 return;
@@ -58,8 +78,9 @@ namespace Brev.Win.Views
                 }
                 catch (Exception feil)
                 {
-                    Logg.Info("Hente originalen til svar: " + (feil is MailException m ? m.Kind.ToString() : feil.GetType().Name));
-                    VisBoble("Fikk ikke hentet e-posten du svarer på, så den blir ikke sitert – " + feil.Message, angre: false, lenge: true);
+                    Boble.Skjul();
+                    // Feilbanneret (Tor 13.12.2026); svaret åpnes likevel, bare uten sitat
+                    Feilbanner.Vis("Svar: henting av originalen (blir ikke sitert)", feil);
                 }
             }
 
@@ -93,8 +114,7 @@ namespace Brev.Win.Views
                     }
                     catch (Exception feil)
                     {
-                        Logg.Info("Hente vedlegg til videresending: " + feil.GetType().Name);
-                        VisBoble("Vedlegget «" + vedlegg.Name + "» kunne ikke hentes og er ikke lagt ved – " + feil.Message, angre: false, lenge: true);
+                        Feilbanner.Vis("Videresending: vedlegget «" + vedlegg.Name + "» er ikke lagt ved", feil);
                     }
                 }
             }

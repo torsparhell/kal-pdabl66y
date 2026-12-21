@@ -44,7 +44,7 @@ namespace Brev.Win
             catch (Exception feil)
             {
                 Feilbanner.Vis("Hovedsiden", Feilbanner.Kode(feil),
-                    "Hovedsiden i Brev kunne ikke åpnes: " + feil.Message + " Kopier feilteksten og send den til Claude.", null, feil);
+                    "Hovedsiden i Brev kunne ikke åpnes: " + Feiltekst.Norsk(feil) + " Kopier feilteksten og send den til Claude.", null, feil);
             }
 
             SjekkWebView2();
@@ -54,6 +54,7 @@ namespace Brev.Win
                 if (e.WindowActivationState != WindowActivationState.Deactivated)
                 {
                     UpdateService.Felles.VinduetBleAktivt();
+                    Views.HovedSide.VinduetVises();
                 }
             };
             // X skjuler Brev i systemkurven (Tor 19.12.2026). Bare «Avslutt Brev» i kurven, oppgradering

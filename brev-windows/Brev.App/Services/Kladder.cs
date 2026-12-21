@@ -291,6 +291,8 @@ namespace Brev.Win.Services
             Directory.CreateDirectory(mappe);
             string filnavn = LedigFilnavn(mappe, TryggtFilnavn(navn));
             await File.WriteAllBytesAsync(Path.Combine(mappe, filnavn), data);
+            // Bytes fra en e-post eller utklippstavla: «fra Internett»-merket, som nedlastinger (gjennomgang 21.12.2026)
+            Vedleggsvern.MerkFraInternett(Path.Combine(mappe, filnavn));
             return new KladdVedlegg
             {
                 Navn = string.IsNullOrWhiteSpace(navn) ? "Vedlegg" : navn,
@@ -364,6 +366,7 @@ namespace Brev.Win.Services
                 foreach (KeyValuePair<string, byte[]> f in filer)
                 {
                     File.WriteAllBytes(Path.Combine(mappe, f.Key), f.Value);
+                    Vedleggsvern.MerkFraInternett(Path.Combine(mappe, f.Key));
                 }
             }
             catch (Exception feil)

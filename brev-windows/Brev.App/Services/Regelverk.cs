@@ -62,12 +62,12 @@ namespace Brev.Win.Services
             catch (KontosynkException feil)
             {
                 Logg.Info("Regler: " + feil.Message);
-                return feil.Message;
+                return Feiltekst.Norsk(feil);
             }
             catch (Exception feil)
             {
                 Logg.Feil("Hente reglene", feil);
-                return "Reglene kunne ikke hentes: " + feil.Message;
+                return "Reglene kunne ikke hentes: " + Feiltekst.Norsk(feil);
             }
         }
 
@@ -93,7 +93,7 @@ namespace Brev.Win.Services
             }
             catch (Exception feil)
             {
-                string melding = feil is KontosynkException k ? k.Message : "Regelen kunne ikke lagres: " + feil.Message;
+                string melding = feil is KontosynkException k ? k.Message : "Regelen kunne ikke lagres: " + Feiltekst.Norsk(feil);
                 Views.Feilbanner.Vis("Regler: " + hva, feil is KontosynkException ks && ks.Kode > 0 ? "HTTP " + ks.Kode : Views.Feilbanner.Kode(feil),
                     melding, () => EndreAsync(hva, endring), feil);
                 return melding;
@@ -159,9 +159,11 @@ namespace Brev.Win.Services
         /// Med <paramref name="bare"/> («Kjør nå»): den ene regelen på all e-post den passer.
         /// Gir ID-ene til e-postene som er tatt ut av innboksen.
         /// </summary>
-        public static async Task<(HashSet<string> TattUt, int Antall)> KjorAsync(IReadOnlyList<MessageSummary> innboks, Regel? bare = null)
+        public static async Task<(HashSet<string> TattUt, int Antall, List<(Account Konto, MoveResult Flytt)> Flyttet)> KjorAsync(
+            IReadOnlyList<MessageSummary> innboks, Regel? bare = null)
         {
             var tattUt = new HashSet<string>();
+            var flyttet = new List<(Account Konto, MoveResult Flytt)>();
             int antall = 0;
             List<Regel> regler;
             lock (Behandlet)
@@ -170,7 +172,7 @@ namespace Brev.Win.Services
             }
             if (bare == null && regler.Count == 0)
             {
-                return (tattUt, 0);
+                return (tattUt, 0, flyttet);
             }
 
             foreach (MessageSummary e in innboks)
@@ -210,55 +212,136 @@ namespace Brev.Win.Services
                 }
                 try
                 {
-                    if (await UtforAsync(konto, e, regel))
+                    (MoveResult? flytt, bool gjort) = await UtforAsync(konto, e, regel);
+                    if (flytt != null)
                     {
                         tattUt.Add(e.Id);
+                        flyttet.Add((konto, flytt));
                     }
-                    antall++;
+                    // Telles bare når regelen faktisk gjorde noe (ikke når Windows hoppet over Videresend)
+                    if (gjort)
+                    {
+                        antall++;
+                    }
+                    lock (Behandlet)
+                    {
+                        Forsok.Remove(e.Id);
+                    }
                 }
                 catch (Exception feil)
                 {
                     Logg.Feil("Regelen «" + regel.Visningsnavn + "»", feil);
-                    Feillogg.Send("Regler", "Regelen «" + regel.Visningsnavn + "» feilet: " + feil.Message,
-                        new Dictionary<string, string> { ["kode"] = Views.Feilbanner.Kode(feil), ["feil"] = feil.ToString() });
+                    // Feilet kjøringen (kort nettbrudd), prøves e-posten igjen ved neste henting – høyst tre ganger,
+                    // så står det i banneret (gjennomgang 21.12.2026: før ble den aldri prøvd igjen, og ingen fikk vite)
+                    int ganger;
+                    lock (Behandlet)
+                    {
+                        Forsok.TryGetValue(e.Id, out ganger);
+                        Forsok[e.Id] = ++ganger;
+                        if (bare == null && ganger < 3)
+                        {
+                            Behandlet.Remove(e.Id);
+                        }
+                    }
+                    if (bare != null || ganger >= 3)
+                    {
+                        Regel feilRegel = regel;
+                        Views.Feilbanner.Vis("Regler: «" + regel.Visningsnavn + "»", feil, async () =>
+                        {
+                            lock (Behandlet)
+                            {
+                                Behandlet.Remove(e.Id);
+                                Forsok.Remove(e.Id);
+                            }
+                            await KjorAsync(new[] { e }, bare == null ? null : feilRegel);
+                        });
+                    }
                 }
             }
-            return (tattUt, antall);
+            return (tattUt, antall, flyttet);
         }
 
-        /// <summary>Gjør handlingene. Gir true når e-posten er tatt ut av innboksen.</summary>
-        private static async Task<bool> UtforAsync(Account konto, MessageSummary e, Regel regel)
+        // Hvor mange ganger en regel har feilet på en e-post (for nye forsøk ved neste henting)
+        private static readonly Dictionary<string, int> Forsok = new Dictionary<string, int>();
+
+        // Regler med Videresend det alt er sagt fra om i denne økta
+        private static readonly HashSet<string> VideresendMeldt = new HashSet<string>();
+
+        /// <summary>
+        /// Gjør handlingene. Gir flyttingen (til Angre) når e-posten er tatt ut av innboksen, og om regelen
+        /// gjorde noe i det hele tatt.
+        /// </summary>
+        private static async Task<(MoveResult? Flytt, bool Gjort)> UtforAsync(Account konto, MessageSummary e, Regel regel)
         {
             IReadOnlyList<string> handlinger = regel.Handlinger;
+            bool gjort = false;
             if (handlinger.Contains(RegelHandling.MerkLest) && !e.IsRead)
             {
                 await Epost.Tjeneste.SetReadAsync(konto, e, true);
+                gjort = true;
             }
             if (handlinger.Contains(RegelHandling.Fest) && !e.IsFlagged)
             {
                 await Epost.Tjeneste.SetFlaggedAsync(konto, e, true);
+                gjort = true;
             }
             if (handlinger.Contains(RegelHandling.Videresend))
             {
-                // Videresending gjør iPhone og Mac (de har skrivevinduet med vedleggene); Windows hopper over
+                // Videresending gjør iPhone og Mac (de har skrivevinduet med vedleggene); Windows hopper over –
+                // men sier fra én gang per regel, så Tor vet hvorfor e-posten ligger (gjennomgang 21.12.2026)
                 Logg.Info("Regel med videresending hoppet over på Windows.");
+                bool ny;
+                lock (Behandlet)
+                {
+                    ny = VideresendMeldt.Add(regel.Id);
+                }
+                if (ny)
+                {
+                    Views.Feilbanner.Vis("Regler: «" + regel.Visningsnavn + "»", "Videresend på Windows",
+                        "Videresending gjøres av Brev på iPhone eller Mac. E-posten blir liggende i innboksen til en av dem har kjørt regelen.");
+                }
             }
             if (handlinger.Contains(RegelHandling.Slett))
             {
-                await Epost.Tjeneste.DeleteAsync(konto, e);
-                return true;
+                return (await Epost.Tjeneste.DeleteAsync(konto, e), true);
             }
             if (handlinger.Contains(RegelHandling.Flytt) && !string.IsNullOrWhiteSpace(regel.Mappe))
             {
-                await Epost.Tjeneste.MoveAsync(konto, e, regel.Mappe);
-                return true;
+                return (await Epost.Tjeneste.MoveAsync(konto, e, regel.Mappe), true);
             }
             if (handlinger.Contains(RegelHandling.Arkiver))
             {
-                await Epost.Tjeneste.ArchiveAsync(konto, e);
-                return true;
+                return (await Epost.Tjeneste.ArchiveAsync(konto, e), true);
             }
-            return false;
+            return (null, gjort);
+        }
+
+        /// <summary>Angre på «Kjør nå»: e-postene regelen flyttet, legges tilbake der de lå.</summary>
+        public static async Task AngreAsync(IReadOnlyList<(Account Konto, MoveResult Flytt)> flyttet)
+        {
+            foreach ((Account konto, MoveResult flytt) in flyttet)
+            {
+                try
+                {
+                    await Epost.Tjeneste.UndoMoveAsync(konto, flytt);
+                }
+                catch (Exception feil)
+                {
+                    Views.Feilbanner.Vis("Regler: angre «Kjør nå»", feil);
+                }
+            }
+        }
+
+        /// <summary>Hva «Kjør nå» gjør med e-posten, til knappen («Arkiver 42 e-poster nå»).</summary>
+        public static string Handlingsord(Regel regel)
+        {
+            IReadOnlyList<string> h = regel.Handlinger;
+            return h.Contains(RegelHandling.Slett) ? "Slett"
+                : h.Contains(RegelHandling.Flytt) && !string.IsNullOrWhiteSpace(regel.Mappe) ? "Flytt"
+                : h.Contains(RegelHandling.Arkiver) ? "Arkiver"
+                : h.Contains(RegelHandling.Fest) ? "Fest"
+                : h.Contains(RegelHandling.MerkLest) ? "Merk som lest:"
+                : "Kjør på";
         }
     }
 }

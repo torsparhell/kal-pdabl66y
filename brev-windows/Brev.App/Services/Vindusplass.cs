@@ -148,12 +148,25 @@ namespace Brev.Win.Services
             }
         }
 
+        // Skrives til disk et halvt sekund etter siste endring, i bakgrunnen – ikke for hvert varsel mens Tor
+        // drar i vinduet (gjennomgang 21.12.2026: kunne gi hakking)
+        private static System.Threading.Timer? _skriveklokke;
+
         private static void Skriv(string navn, int[] rect)
         {
             lock (Laas)
             {
                 Les(navn);
                 _lagret![navn] = rect;
+                _skriveklokke ??= new System.Threading.Timer(_ => SkrivTilDisk(), null, System.Threading.Timeout.Infinite, System.Threading.Timeout.Infinite);
+                _skriveklokke.Change(500, System.Threading.Timeout.Infinite);
+            }
+        }
+
+        private static void SkrivTilDisk()
+        {
+            lock (Laas)
+            {
                 try
                 {
                     Directory.CreateDirectory(Appmapper.Data);

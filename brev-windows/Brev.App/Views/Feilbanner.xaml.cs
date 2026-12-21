@@ -150,9 +150,48 @@ namespace Brev.Win.Views
             }
         }
 
-        /// <summary>Viser en feil fra et unntak: meldingen fra <see cref="MailException"/> er alt norsk; ellers unntakets tekst.</summary>
+        /// <summary>
+        /// Viser en feil fra et unntak med norsk tekst (<see cref="Feiltekst.Norsk"/>): meldingen fra
+        /// <see cref="MailException"/> er alt norsk; ellers en norsk forklaring – aldri rå systemtekst
+        /// (gjennomgang 21.12.2026). Den tekniske teksten følger med i loggen og «Kopier feilteksten».
+        /// </summary>
         public static void Vis(string tjeneste, Exception feil, Func<Task>? provIgjen = null) =>
-            Vis(tjeneste, Kode(feil), feil?.Message ?? "", provIgjen, feil);
+            Vis(tjeneste, Kode(feil), Feiltekst.Norsk(feil), provIgjen, feil);
+
+        /// <summary>
+        /// Tar bort banner-radene fra en tjeneste når den virker igjen (for eksempel henting fra en konto
+        /// som har fått nett igjen). Lagrede feil i app_feil blir stående.
+        /// </summary>
+        public static void Skjul(string tjeneste)
+        {
+            Feilbanner? vert;
+            DispatcherQueue? ko;
+            lock (Laas)
+            {
+                Ventende.RemoveAll(m => m.Tjeneste == tjeneste);
+                vert = _vert;
+                ko = _ko;
+            }
+            if (vert == null || ko == null)
+            {
+                return;
+            }
+            void Gjor()
+            {
+                foreach (var r in vert._rader.Where(r => r.Melding.Tjeneste == tjeneste).ToList())
+                {
+                    vert.Fjern(r.Melding);
+                }
+            }
+            if (ko.HasThreadAccess)
+            {
+                Gjor();
+            }
+            else
+            {
+                ko.TryEnqueue(Gjor);
+            }
+        }
 
         /// <summary>
         /// Kort, stabil feilkode til banneret og loggen: for e-postfeil typen (Network, Authentication …)

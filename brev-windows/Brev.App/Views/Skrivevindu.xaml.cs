@@ -86,7 +86,7 @@ namespace Brev.Win.Views
             Rot.PreviewKeyDown += Rot_PreviewKeyDown;
             // Filer sluppet i selve teksten skal legges ved, ikke settes inn som filsti (som Brev Mac, 16.12.2026).
             // Tekstfeltet tar dra-og-slipp selv, så vi lytter også når det har sagt at det er håndtert.
-            Tekstfelt.AddHandler(UIElement.DragOverEvent, new DragEventHandler(Tekstfelt_DragOver), true);
+            Tekstfelt.AddHandler(UIElement.DragOverEvent, new DragEventHandler(Rot_DragOver), true);
             Tekstfelt.AddHandler(UIElement.DropEvent, new DragEventHandler(Rot_Drop), true);
             Activated += Vindu_Activated;
             Closed += Vindu_Closed;
@@ -545,7 +545,7 @@ namespace Brev.Win.Views
             Lagre();
             if (!sjekket && _kladd.Vedlegg.Count == 0 && NevnerVedlegg())
             {
-                VedleggsAdvarsel.Visibility = Visibility.Visible;
+                Animasjon.Synlig(VedleggsAdvarsel, true);
                 return;
             }
 
@@ -582,7 +582,20 @@ namespace Brev.Win.Views
         private void VisFeil(string tekst)
         {
             FeilTekst.Text = tekst;
-            FeilLinje.Visibility = Visibility.Visible;
+            Animasjon.Synlig(FeilLinje, true);
+        }
+
+        /// <summary>
+        /// En feil (unntak) i skrivevinduet: norsk tekst og feilkode i linja her, og lagret i loggen og
+        /// app_feil som feilbanneret gjør, så Claude finner den (gjennomgang 21.12.2026).
+        /// </summary>
+        private void VisFeil(string hva, Exception feil)
+        {
+            string kode = Views.Feilbanner.Kode(feil);
+            string tekst = hva + ": " + Feiltekst.Norsk(feil);
+            Logg.Banner("Skrivevindu", kode, tekst, feil);
+            Feillogg.Send("Skrivevindu", tekst, new Dictionary<string, string> { ["kode"] = kode, ["feil"] = feil.ToString() });
+            VisFeil(tekst + " (feilkode " + kode + ")");
         }
 
         private void SkjulFeil_Click(object sender, RoutedEventArgs e)
@@ -808,7 +821,7 @@ namespace Brev.Win.Views
             catch (Exception feil)
             {
                 Logg.Feil("Lime inn filer", feil);
-                VisFeil("Filene kunne ikke legges ved – " + feil.Message);
+                VisFeil("Filene kunne ikke legges ved", feil);
             }
         }
 
@@ -840,7 +853,7 @@ namespace Brev.Win.Views
             catch (Exception feil)
             {
                 Logg.Feil("Lime inn bilde", feil);
-                VisFeil("Bildet kunne ikke legges ved – " + feil.Message);
+                VisFeil("Bildet kunne ikke legges ved", feil);
             }
         }
 
@@ -863,7 +876,7 @@ namespace Brev.Win.Views
             StemmeStatus.Text = tekst ?? "";
             // Snurrende ring i knappen mens Brev jobber (gjør om talen, Claude skriver) – ikke mens den lytter
             Stemmemeny.Arbeider(StemmeKnapp, tekst != null && (tekst.StartsWith("Gjør talen", StringComparison.Ordinal) || tekst.StartsWith("Skriver", StringComparison.Ordinal) || tekst.StartsWith("Tolker", StringComparison.Ordinal)));
-            StemmeStatus.Visibility = string.IsNullOrEmpty(tekst) ? Visibility.Collapsed : Visibility.Visible;
+            Animasjon.Synlig(StemmeStatus, !string.IsNullOrEmpty(tekst));
         }
 
         /// <summary>
@@ -904,7 +917,8 @@ namespace Brev.Win.Views
                 }
                 if (!Kontohenting.ErInnlogget)
                 {
-                    VisStemme("Logg inn under Kontoer i Innstillinger");
+                    VisStemme("Logg inn først");
+                    InnstillingerVindu.Vis(InnstillingerDel.Kontoer);
                     return;
                 }
 
@@ -925,18 +939,31 @@ namespace Brev.Win.Views
                 };
                 string modus = string.IsNullOrWhiteSpace(kropp) ? "svar" : "endre";
                 static string Som(IEnumerable<EmailAddress> l) => string.Join(", ", l.Select(a => string.IsNullOrWhiteSpace(a.Name) ? a.Address : a.Name + " <" + a.Address + ">"));
-                Kontosynk.StemmeFelter svar = await Kontohenting.Synk.StemmeFelterAsync(modus, tale, original, kropp.Replace('\r', '\n'),
-                    konto == null ? null : konto.DisplayName + " <" + konto.Email + ">",
-                    Som(TilFelt.Adresser), Som(KopiFelt.Adresser), EmneFelt.Text, Adressebok.Viktigste(), avbryt.Token);
+                // Teksten låses mens Claude skriver, så det Tor skriver i mellomtiden ikke blir overskrevet
+                // (gjennomgang 21.12.2026: lengden fra før ventetiden ble brukt etterpå)
+                Kontosynk.StemmeFelter svar;
+                Tekstfelt.IsReadOnly = true;
+                try
+                {
+                    svar = await Kontohenting.Synk.StemmeFelterAsync(modus, tale, original, kropp.Replace('\r', '\n'),
+                        konto == null ? null : konto.DisplayName + " <" + konto.Email + ">",
+                        Som(TilFelt.Adresser), Som(KopiFelt.Adresser), EmneFelt.Text, Adressebok.Viktigste(), avbryt.Token);
+                }
+                finally
+                {
+                    Tekstfelt.IsReadOnly = false;
+                }
 
-                // Mottakere: Tor sa navn eller adresser – Brev slår dem opp i adresseboka, gjetter aldri
+                // Mottakere: Tor sa navn eller adresser – Brev slår dem opp i adresseboka, gjetter aldri: navnesøket
+                // brukes bare når det gir nøyaktig ett treff (gjennomgang 21.12.2026)
                 var ukjente = new List<string>();
                 List<EmailAddress> Finn(IReadOnlyList<string> navn)
                 {
                     var funnet = new List<EmailAddress>();
                     foreach (string n in navn)
                     {
-                        EmailAddress? a = Adressebok.Tolk(n) ?? Adressebok.Foresla(n, 1).FirstOrDefault();
+                        IReadOnlyList<EmailAddress> forslag = Adressebok.Foresla(n, 2);
+                        EmailAddress? a = Adressebok.Tolk(n) ?? (forslag.Count == 1 ? forslag[0] : null);
                         if (a != null)
                         {
                             funnet.Add(a);
@@ -948,13 +975,15 @@ namespace Brev.Win.Views
                     }
                     return funnet;
                 }
-                if (svar.Til != null)
+                // Fant Brev ingen av dem, står mottakerne som var der fra før (aldri et tømt Til-felt)
+                List<EmailAddress> til = svar.Til == null ? new List<EmailAddress>() : Finn(svar.Til);
+                if (til.Count > 0)
                 {
-                    TilFelt.Sett(Finn(svar.Til));
+                    TilFelt.Sett(til);
                 }
-                if (svar.Kopi != null)
+                List<EmailAddress> kopi = svar.Kopi == null ? new List<EmailAddress>() : Finn(svar.Kopi);
+                if (kopi.Count > 0)
                 {
-                    List<EmailAddress> kopi = Finn(svar.Kopi);
                     KopiFelt.Sett(kopi);
                     if (kopi.Count > 0)
                     {
@@ -968,7 +997,10 @@ namespace Brev.Win.Views
                 // Bytter bare teksten over signaturen – ett steg, så Ctrl+Z angrer hele endringen. Tom tekst = la stå.
                 if (!string.IsNullOrWhiteSpace(svar.Tekst))
                 {
-                    ITextRange omrade = Tekstfelt.Document.GetRange(0, kropp.Length);
+                    Tekstfelt.Document.GetText(TextGetOptions.None, out string naa);
+                    naa = (naa ?? "").TrimEnd('\r');
+                    int naaSig = naa.IndexOf(Skille, StringComparison.Ordinal);
+                    ITextRange omrade = Tekstfelt.Document.GetRange(0, naaSig >= 0 ? naaSig : naa.Length);
                     omrade.SetText(TextSetOptions.None, TilDokument(svar.Tekst.TrimEnd()));
                 }
                 Lagre();
@@ -978,6 +1010,7 @@ namespace Brev.Win.Views
                     return;
                 }
                 VisStemme(null);
+                Stemmemeny.Ferdig(StemmeKnapp);
             }
             catch (OperationCanceledException)
             {
@@ -986,13 +1019,13 @@ namespace Brev.Win.Views
             catch (KontosynkException feil)
             {
                 VisStemme(null);
-                Views.Feilbanner.Vis("Stemme: Claude", feil.Kode > 0 ? "HTTP " + feil.Kode : feil.Type.ToString(), feil.Message, () => StemmeAsync(), feil);
+                Views.Feilbanner.Vis("Stemme: Claude", feil.Kode > 0 ? "HTTP " + feil.Kode : feil.Type.ToString(), Feiltekst.Norsk(feil), () => StemmeAsync(), feil);
             }
             catch (Exception feil)
             {
                 VisStemme(null);
                 Views.Feilbanner.Vis("Stemme", Views.Feilbanner.Kode(feil),
-                    "Stemmeknappen feilet: " + feil.Message + " (mikrofon, nedlasting eller talegjenkjenning).", () => StemmeAsync(), feil);
+                    "Stemmeknappen feilet: " + Feiltekst.Norsk(feil) + " (mikrofon, nedlasting eller talegjenkjenning).", () => StemmeAsync(), feil);
             }
             finally
             {
@@ -1016,7 +1049,7 @@ namespace Brev.Win.Views
             catch (Exception feil)
             {
                 Logg.Feil("Velge vedlegg", feil);
-                VisFeil("Filvelgeren kunne ikke åpnes – " + feil.Message);
+                VisFeil("Filvelgeren kunne ikke åpnes", feil);
             }
         }
 
@@ -1037,7 +1070,7 @@ namespace Brev.Win.Views
                 catch (Exception feil)
                 {
                     Logg.Feil("Legge ved fil", feil);
-                    VisFeil("«" + fil.Name + "» kunne ikke legges ved – " + feil.Message);
+                    VisFeil("«" + fil.Name + "» kunne ikke legges ved", feil);
                 }
             }
             if (mapper > 0)
@@ -1047,6 +1080,7 @@ namespace Brev.Win.Views
             VedleggsAdvarsel.Visibility = Visibility.Collapsed;
             ByggVedlegg();
             Endret();
+            VarsleOmStorrelse();
         }
 
         private void ByggVedlegg()
@@ -1056,7 +1090,45 @@ namespace Brev.Win.Views
             {
                 VedleggPanel.Children.Add(Vedleggskort(vedlegg));
             }
-            VedleggPanel.Visibility = _kladd.Vedlegg.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            Animasjon.Synlig(VedleggPanel, _kladd.Vedlegg.Count > 0);
+        }
+
+        /// <summary>
+        /// Forvarsel når vedleggene blir store (gjennomgang 21.12.2026): de fleste e-postservere tar bare imot rundt
+        /// 25 MB, og ellers feiler sendingen først etter lang venting.
+        /// </summary>
+        private void VarsleOmStorrelse()
+        {
+            long sum = _kladd.Vedlegg.Sum(v => v.Storrelse);
+            if (sum > 20L * 1024 * 1024)
+            {
+                VisFeil("Vedleggene er til sammen " + Datotekst.Storrelse(sum)
+                    + ". Mange e-postservere tar bare imot 25 MB – del store filer som lenke i stedet.");
+            }
+        }
+
+        /// <summary>«Tatt ut: navn · Angre» der vedlegget sto, til neste endring av vedleggene.</summary>
+        private void VisAngreVedlegg(KladdVedlegg vedlegg, byte[] data)
+        {
+            var rad = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+            rad.Children.Add(new TextBlock { Text = "Tatt ut: " + vedlegg.Navn, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxWidth = 260 });
+            var angre = new HyperlinkButton { Content = "Angre", Padding = new Thickness(4, 2, 4, 2) };
+            angre.Click += async (_, _) =>
+            {
+                try
+                {
+                    _kladd.Vedlegg.Add(await KladdLager.LeggVedAsync(_kladd, vedlegg.Navn, data, vedlegg.Type));
+                    ByggVedlegg();
+                    Endret();
+                }
+                catch (Exception feil)
+                {
+                    VisFeil("Vedlegget kunne ikke legges ved igjen", feil);
+                }
+            };
+            rad.Children.Add(angre);
+            VedleggPanel.Children.Add(rad);
+            VedleggPanel.Visibility = Visibility.Visible;
         }
 
         /// <summary>Kortet for et vedlegg: klikk åpner fila, × tar den ut.</summary>
@@ -1068,12 +1140,12 @@ namespace Brev.Win.Views
             {
                 try
                 {
-                    Process.Start(new ProcessStartInfo(KladdLager.VedleggsSti(_kladd, vedlegg)) { UseShellExecute = true });
+                    Vedleggsvern.AapneTrygt(KladdLager.VedleggsSti(_kladd, vedlegg));
                 }
                 catch (Exception feil)
                 {
                     Logg.Feil("Åpne vedlegg i kladden", feil);
-                    VisFeil("Vedlegget kunne ikke åpnes – " + feil.Message);
+                    VisFeil("Vedlegget kunne ikke åpnes", feil);
                 }
             };
 
@@ -1088,11 +1160,26 @@ namespace Brev.Win.Views
             };
             ToolTipService.SetToolTip(fjern, "Ta ut " + vedlegg.Navn);
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(fjern, "Ta ut " + vedlegg.Navn);
-            fjern.Click += (_, _) =>
+            fjern.Click += async (_, _) =>
             {
+                // Angre (gjennomgang 21.12.2026): fila leses før den slettes, så den kan legges ved igjen –
+                // også bilder limt inn fra utklippstavla, som ikke finnes andre steder
+                byte[]? data = null;
+                try
+                {
+                    data = await File.ReadAllBytesAsync(KladdLager.VedleggsSti(_kladd, vedlegg));
+                }
+                catch (Exception feil)
+                {
+                    Logg.Feil("Lese vedlegget før det tas ut", feil);
+                }
                 KladdLager.FjernVedlegg(_kladd, vedlegg);
                 ByggVedlegg();
                 Endret();
+                if (data != null)
+                {
+                    VisAngreVedlegg(vedlegg, data);
+                }
             };
 
             var rad = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
@@ -1111,14 +1198,6 @@ namespace Brev.Win.Views
             }
         }
 
-        private void Tekstfelt_DragOver(object sender, DragEventArgs e)
-        {
-            if (e.DataView.Contains(StandardDataFormats.StorageItems))
-            {
-                e.AcceptedOperation = DataPackageOperation.Copy;
-                e.DragUIOverride.Caption = "Legg ved";
-                e.Handled = true;
-            }
         }
 
         private async void Rot_Drop(object sender, DragEventArgs e)
@@ -1137,7 +1216,7 @@ namespace Brev.Win.Views
             catch (Exception feil)
             {
                 Logg.Feil("Dra filer inn", feil);
-                VisFeil("Filene kunne ikke legges ved – " + feil.Message);
+                VisFeil("Filene kunne ikke legges ved", feil);
             }
             finally
             {
@@ -1167,8 +1246,8 @@ namespace Brev.Win.Views
                 : MessageComposer.HtmlToText(_kladd.OriginalHtml ?? "");
             SitatTekst.Text = tekst.Length > 20_000 ? tekst.Substring(0, 20_000) : tekst;
             VisSitatTekst.Text = _kladd.Type == KladdType.Videresend ? "Vis videresendt e-post" : "Vis sitert tekst";
-            SitatFlate.Visibility = _kladd.SitatFjernet ? Visibility.Collapsed : Visibility.Visible;
-            SitatFjernetLinje.Visibility = _kladd.SitatFjernet ? Visibility.Visible : Visibility.Collapsed;
+            Animasjon.Synlig(SitatFlate, !_kladd.SitatFjernet);
+            Animasjon.Synlig(SitatFjernetLinje, _kladd.SitatFjernet);
             _sitatVises = false;
             SitatInnhold.Visibility = Visibility.Collapsed;
             VisSitatIkon.Glyph = "";
@@ -1177,7 +1256,7 @@ namespace Brev.Win.Views
         private void VisSitat_Click(object sender, RoutedEventArgs e)
         {
             _sitatVises = !_sitatVises;
-            SitatInnhold.Visibility = _sitatVises ? Visibility.Visible : Visibility.Collapsed;
+            Animasjon.Synlig(SitatInnhold, _sitatVises);
             VisSitatIkon.Glyph = _sitatVises ? "" : "";
             VisSitatTekst.Text = _sitatVises ? "Skjul sitert tekst"
                 : _kladd.Type == KladdType.Videresend ? "Vis videresendt e-post" : "Vis sitert tekst";

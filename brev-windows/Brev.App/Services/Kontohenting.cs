@@ -48,7 +48,7 @@ namespace Brev.Win.Services
                     Feillogg.Send("Kontosynk: logg inn", feil.Message,
                         new Dictionary<string, string> { ["kode"] = feil.Kode.ToString(), ["type"] = feil.Type.ToString() });
                 }
-                return feil.Message;
+                return Feiltekst.Norsk(feil);
             }
             Endret?.Invoke(null, EventArgs.Empty);
             return await HentAsync(tving: true, visFeil: false);
@@ -115,10 +115,10 @@ namespace Brev.Win.Services
                 }
                 if (visFeil && feil.Type != KontosynkFeilType.Nett)
                 {
-                    Views.Feilbanner.Vis("Kontosynk", feil.Kode > 0 ? "HTTP " + feil.Kode : feil.Type.ToString(), feil.Message,
+                    Views.Feilbanner.Vis("Kontosynk", feil.Kode > 0 ? "HTTP " + feil.Kode : feil.Type.ToString(), Feiltekst.Norsk(feil),
                         () => HentAsync(tving: true));
                 }
-                return feil.Message;
+                return Feiltekst.Norsk(feil);
             }
             catch (Exception feil)
             {
@@ -126,9 +126,9 @@ namespace Brev.Win.Services
                 if (visFeil)
                 {
                     Views.Feilbanner.Vis("Kontosynk", Views.Feilbanner.Kode(feil),
-                        "Kontoene kunne ikke hentes: " + feil.Message, () => HentAsync(tving: true), feil);
+                        "Kontoene kunne ikke hentes: " + Feiltekst.Norsk(feil), () => HentAsync(tving: true), feil);
                 }
-                return "Kontoene kunne ikke hentes: " + feil.Message;
+                return "Kontoene kunne ikke hentes: " + Feiltekst.Norsk(feil);
             }
             finally
             {

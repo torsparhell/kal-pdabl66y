@@ -83,7 +83,7 @@ namespace Brev.Win.Views
 
                 if (!Kontohenting.ErInnlogget)
                 {
-                    Boble.Vis("Logg inn under Kontoer i Innstillinger, så kan Claude skrive svaret. Du sa: «" + tale + "»", null, 12);
+                    Boble.Vis("Logg inn, så kan Claude skrive svaret. Du sa: «" + tale + "»", () => InnstillingerVindu.Vis(InnstillingerDel.Kontoer), 12, "Logg inn");
                     return;
                 }
 
@@ -99,13 +99,13 @@ namespace Brev.Win.Views
             catch (KontosynkException feil)
             {
                 Boble.Skjul();
-                Feilbanner.Vis("Stemme: Claude", feil.Kode > 0 ? "HTTP " + feil.Kode : feil.Type.ToString(), feil.Message, () => StemmeAsync(rad), feil);
+                Feilbanner.Vis("Stemme: Claude", feil.Kode > 0 ? "HTTP " + feil.Kode : feil.Type.ToString(), Feiltekst.Norsk(feil), () => StemmeAsync(rad), feil);
             }
             catch (Exception feil)
             {
                 Boble.Skjul();
                 Feilbanner.Vis("Stemme", Feilbanner.Kode(feil),
-                    "Stemmeknappen feilet: " + feil.Message + " (mikrofon, nedlasting eller talegjenkjenning).", () => StemmeAsync(rad), feil);
+                    "Stemmeknappen feilet: " + Feiltekst.Norsk(feil) + " (mikrofon, nedlasting eller talegjenkjenning).", () => StemmeAsync(rad), feil);
             }
             finally
             {
@@ -149,12 +149,32 @@ namespace Brev.Win.Views
             return konto == null ? null : (konto.DisplayName + " <" + konto.Email + ">").Trim();
         }
 
-        /// <summary>«Lag gjøremål»: gjøremål i Gjøreliste med emnet som tittel, og Angre i bobla.</summary>
+        private bool _lagerGjoremal;
+
+        /// <summary>«Lag gjøremål» med sperre: dobbelttrykk (knapp eller stemme) lager bare ett (gjennomgang 21.12.2026).</summary>
         private async Task LagGjoremalAsync(EpostRad rad)
+        {
+            if (_lagerGjoremal)
+            {
+                return;
+            }
+            _lagerGjoremal = true;
+            try
+            {
+                await LagGjoremalUtenSperreAsync(rad);
+            }
+            finally
+            {
+                _lagerGjoremal = false;
+            }
+        }
+
+        /// <summary>«Lag gjøremål»: gjøremål i Gjøreliste med emnet som tittel, og Angre i bobla.</summary>
+        private async Task LagGjoremalUtenSperreAsync(EpostRad rad)
         {
             if (!Kontohenting.ErInnlogget)
             {
-                Boble.Vis("Logg inn under Kontoer i Innstillinger for å lage gjøremål.", null, 8);
+                Boble.Vis("Logg inn for å lage gjøremål", () => InnstillingerVindu.Vis(InnstillingerDel.Kontoer), 8, "Logg inn");
                 return;
             }
             MessageSummary e = rad.Epost;
@@ -197,7 +217,7 @@ namespace Brev.Win.Views
             }
             catch (Exception feil)
             {
-                Feilbanner.Vis("Gjøremål: angre", Feilbanner.Kode(feil), "Gjøremålet kunne ikke fjernes: " + feil.Message, () => SlettGjoremalAsync(id), feil);
+                Feilbanner.Vis("Gjøremål: angre", Feilbanner.Kode(feil), "Gjøremålet kunne ikke fjernes: " + Feiltekst.Norsk(feil), () => SlettGjoremalAsync(id), feil);
             }
         }
 

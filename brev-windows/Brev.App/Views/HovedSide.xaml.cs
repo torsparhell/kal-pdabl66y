@@ -92,6 +92,12 @@ namespace Brev.Win.Views
             _hentKlokke.IsRepeating = true;
             _hentKlokke.Tick += (_, _) =>
             {
+                // Skjult i kurven: hent bare hvert 10. minutt (gjennomgang 21.12.2026 – serveren har alt push,
+                // og ingen ser lista). Vises vinduet igjen, hentes det med en gang (VinduetVises).
+                if (!VinduetSynlig() && ++_skjulteTikk % 5 != 0)
+                {
+                    return;
+                }
                 _ = HentAsync();
                 _ = Kontohenting.HentAsync();   // kontosynk: høyst hvert kvarter
             };
@@ -195,18 +201,25 @@ namespace Brev.Win.Views
             }
         }
 
+        /// <summary>Hvor mange e-poster i innboksen regelen passer for nå (til «Arkiver 42 e-poster nå»).</summary>
+        internal static int TellRegel(Regel regel)
+        {
+            HovedSide? side = Aktiv;
+            return side == null ? 0 : side._innboks.Count(regel.GjelderFor);
+        }
+
         /// <summary>
         /// «Kjør nå» i Innstillinger → Regler: kjører regelen på e-posten i innboksen og tar det som er flyttet,
-        /// ut av lista. Gir hvor mange e-poster regelen gjorde noe med.
+        /// ut av lista. Gir hvor mange e-poster regelen gjorde noe med, og det som trengs for Angre.
         /// </summary>
-        internal static async Task<int> KjorRegelAsync(Regel regel)
+        internal static async Task<(int Antall, List<(Account Konto, MoveResult Flytt)> Flyttet)> KjorRegelAsync(Regel regel)
         {
             HovedSide? side = Aktiv;
             if (side == null)
             {
-                return 0;
+                return (0, new List<(Account Konto, MoveResult Flytt)>());
             }
-            (HashSet<string> tattUt, int antall) = await Regelverk.KjorAsync(side._innboks.ToList(), regel);
+            (HashSet<string> tattUt, int antall, List<(Account Konto, MoveResult Flytt)> flyttet) = await Regelverk.KjorAsync(side._innboks.ToList(), regel);
             if (tattUt.Count > 0)
             {
                 side.DispatcherQueue.TryEnqueue(() =>
@@ -218,7 +231,17 @@ namespace Brev.Win.Views
                     }
                 });
             }
-            return antall;
+            return (antall, flyttet);
+        }
+
+        /// <summary>Angre på «Kjør nå»: legger e-postene tilbake og henter innboksen på nytt.</summary>
+        internal static async Task AngreRegelAsync(IReadOnlyList<(Account Konto, MoveResult Flytt)> flyttet)
+        {
+            await Regelverk.AngreAsync(flyttet);
+            if (Aktiv is HovedSide side)
+            {
+                side.DispatcherQueue.TryEnqueue(() => _ = side.HentAsync());
+            }
         }
 
         /// <summary>«Legg til konto for hånd» under «Hent kontoene dine» ved første oppstart.</summary>
@@ -900,27 +923,55 @@ namespace Brev.Win.Views
             Henter.Visibility = !tom && (_henter || _postkasseHenter) ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        /// <summary>Stille linjer øverst i lista for kontoene som ikke kunne hentes – aldri en boks.</summary>
+        // Kontoer og generell feil som alt står i feilbanneret – så samme feil ikke lagres i app_feil hvert 2. minutt
+        private readonly Dictionary<Guid, MailErrorKind> _bannerKonto = new Dictionary<Guid, MailErrorKind>();
+        private string? _bannerGenerell;
+
+        /// <summary>
+        /// Kontoer som ikke kunne hentes, vises i feilbanneret øverst (Tor 13.12.2026: tjeneste, feilkode,
+        /// «Prøv igjen», lagret i app_feil) – aldri en boks. Raden tas bort når kontoen virker igjen.
+        /// </summary>
         private void VisFeillinjer()
         {
             Feillinjer.Children.Clear();
-            IEnumerable<AccountFailure> feil = _postkasse.ErFraInnboksen ? _innboksFeil : _postkasseFeil;
-            if (_postkasse.Type == PostkasseType.KontoInnboks)
+            VisManglendeInnlogging();
+
+            Func<Task> provIgjen = () => _postkasse.ErFraInnboksen ? HentAsync() : HentPostkasseAsync();
+            if (_generellFeil != _bannerGenerell)
             {
-                feil = feil.Where(f => f.AccountId == _postkasse.KontoId);
+                if (_generellFeil != null)
+                {
+                    Feilbanner.Vis("Henting av e-post", "Henting", _generellFeil, provIgjen);
+                }
+                else
+                {
+                    Feilbanner.Skjul("Henting av e-post");
+                }
+                _bannerGenerell = _generellFeil;
             }
 
-            VisManglendeInnlogging();
-            if (!string.IsNullOrEmpty(_generellFeil))
+            var naa = new Dictionary<Guid, AccountFailure>();
+            foreach (AccountFailure f in _innboksFeil.Concat(_postkasseFeil))
             {
-                Feillinjer.Children.Add(Feillinje(_generellFeil!, null, null));
+                naa[f.AccountId] = f;
             }
-            foreach (AccountFailure f in feil)
+            foreach (AccountFailure f in naa.Values)
             {
                 Account? konto = Epost.Finn(f.AccountId);
+                if (konto == null || (_bannerKonto.TryGetValue(f.AccountId, out MailErrorKind type) && type == f.Error.Kind))
+                {
+                    continue;
+                }
+                _bannerKonto[f.AccountId] = f.Error.Kind;
+                Feilbanner.Vis("Henting fra " + Epost.Navn(konto), f.Error, provIgjen);
+            }
+            foreach (Guid id in _bannerKonto.Keys.Where(id => !naa.ContainsKey(id)).ToList())
+            {
+                _bannerKonto.Remove(id);
+                Account? konto = Epost.Finn(id);
                 if (konto != null)
                 {
-                    Feillinjer.Children.Add(Feillinje("Fikk ikke hentet fra " + Epost.Navn(konto) + " – " + f.Error.Message, konto, f.Error.Kind));
+                    Feilbanner.Skjul("Henting fra " + Epost.Navn(konto));
                 }
             }
         }
@@ -958,61 +1009,6 @@ namespace Brev.Win.Views
                 }
                 InnloggingMangler.Children.Add(knapp);
             }
-        }
-
-        private UIElement Feillinje(string tekst, Account? konto, MailErrorKind? type)
-        {
-            var linje = new Grid
-            {
-                Padding = new Thickness(16, 6, 12, 6),
-                ColumnSpacing = 8,
-                Background = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 0x29, 0x29, 0x2B)),
-            };
-            linje.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            linje.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-            linje.Children.Add(new TextBlock
-            {
-                Text = tekst,
-                TextWrapping = TextWrapping.Wrap,
-                FontSize = 12,
-                Opacity = 0.85,
-                VerticalAlignment = VerticalAlignment.Center,
-                IsTextSelectionEnabled = true,
-            });
-
-            var knapper = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            Grid.SetColumn(knapper, 1);
-
-            var prov = new HyperlinkButton { Content = "Prøv igjen", Padding = new Thickness(6, 2, 6, 2) };
-            prov.Click += (_, _) =>
-            {
-                if (_postkasse.ErFraInnboksen)
-                {
-                    _ = HentAsync();
-                }
-                else
-                {
-                    _ = HentPostkasseAsync();
-                }
-            };
-            knapper.Children.Add(prov);
-
-            if (konto != null && type == MailErrorKind.NeedsGoogleSignIn && Epost.Google.IsConfigured && !konto.FraServer)
-            {
-                var logg = new HyperlinkButton { Content = "Logg inn med Google", Padding = new Thickness(6, 2, 6, 2) };
-                logg.Click += (_, _) => _ = LoggInnPaaNyttAsync(konto);
-                knapper.Children.Add(logg);
-            }
-            else if (konto != null && (type == MailErrorKind.MissingPassword || type == MailErrorKind.Authentication))
-            {
-                var aapne = new HyperlinkButton { Content = "Åpne kontoen", Padding = new Thickness(6, 2, 6, 2) };
-                aapne.Click += (_, _) => InnstillingerVindu.Vis(InnstillingerDel.Kontoer);
-                knapper.Children.Add(aapne);
-            }
-
-            linje.Children.Add(knapper);
-            return linje;
         }
 
         private async Task LoggInnPaaNyttAsync(Account konto)
@@ -1056,7 +1052,7 @@ namespace Brev.Win.Views
                 // Regler som trenger teksten i e-posten (serveren kjører de andre selv) – som på iPhone
                 await Regelverk.HentHvisGammelAsync();
                 _ = Filterverk.HentHvisGammelAsync();
-                (HashSet<string> tattUt, int _) = await Regelverk.KjorAsync(_innboks);
+                (HashSet<string> tattUt, _, _) = await Regelverk.KjorAsync(_innboks);
                 if (tattUt.Count > 0)
                 {
                     _innboks.RemoveAll(m => tattUt.Contains(m.Id));
@@ -1098,7 +1094,7 @@ namespace Brev.Win.Views
             catch (Exception feil)
             {
                 Logg.Feil("Hente innboksen", feil);
-                _generellFeil = "Fikk ikke hentet e-posten – " + feil.Message;
+                _generellFeil = Feiltekst.Norsk(feil);
             }
             finally
             {
@@ -1117,8 +1113,12 @@ namespace Brev.Win.Views
                 await HentPostkasseAsync();
             }
 
-            _ = HentSendtAsync();
-            _ = HentClaudeUtkastAsync();
+            // Sendt og Claude-utkast trengs bare når noen ser på Brev
+            if (VinduetSynlig())
+            {
+                _ = HentSendtAsync();
+                _ = HentClaudeUtkastAsync();
+            }
 
             if (!_harFokusert && _liste.Antall > 0)
             {
@@ -1131,6 +1131,43 @@ namespace Brev.Win.Views
         /// Henter de nyeste i Sendt hos alle kontoene i bakgrunnen, så svarene dine står som kort i samtalen
         /// og adressene du skriver til, blir foreslått. Feil her er stille (innboksen viser dem alt).
         /// </summary>
+        private int _skjulteTikk;
+        private DateTime _sistVist = DateTime.MinValue;
+
+        /// <summary>
+        /// Hovedvinduet ble aktivt: kom det fram fra kurven og er det lenge siden sist, hentes det med en gang
+        /// (skjult hentes det bare hvert 10. minutt).
+        /// </summary>
+        internal static void VinduetVises()
+        {
+            if (Aktiv is HovedSide side && KomFramFraKurven(side))
+            {
+                _ = side.HentAsync();
+            }
+        }
+
+        private static bool KomFramFraKurven(HovedSide side)
+        {
+            bool lengeSiden = DateTime.UtcNow - side._sistVist > TimeSpan.FromMinutes(2) && side._skjulteTikk > 0;
+            side._sistVist = DateTime.UtcNow;
+            side._skjulteTikk = 0;
+            return lengeSiden;
+        }
+
+        /// <summary>Står hovedvinduet framme (ikke skjult i kurven)?</summary>
+        private bool VinduetSynlig()
+        {
+            try
+            {
+                return XamlRoot == null
+                    || Microsoft.UI.Windowing.AppWindow.GetFromWindowId(XamlRoot.ContentIslandEnvironment.AppWindowId).IsVisible;
+            }
+            catch
+            {
+                return true;
+            }
+        }
+
         private async Task HentSendtAsync()
         {
             if (_henterSendt || Epost.Alle.Count == 0)
@@ -1230,7 +1267,7 @@ namespace Brev.Win.Views
             catch (Exception ex)
             {
                 Logg.Feil("Hente postkassen", ex);
-                generell = "Fikk ikke hentet e-posten – " + ex.Message;
+                generell = Feiltekst.Norsk(ex);
             }
 
             if (versjon != _postkasseVersjon)
@@ -1698,16 +1735,8 @@ namespace Brev.Win.Views
                     }
                 }
                 VisListe();
-                if (feil is MailException epostfeil)
-                {
-                    Logg.Info("Flytting feilet: " + epostfeil.Kind);
-                    VisBoble(epostfeil.Message, angre: false, lenge: true);
-                }
-                else
-                {
-                    Logg.Feil("Flytte e-post", feil);
-                    VisBoble("Det gikk ikke – " + feil.Message, angre: false, lenge: true);
-                }
+                // Feilbanneret (Tor 13.12.2026): tjeneste, feilkode og norsk tekst, lagret i app_feil
+                Feilbanner.Vis("Flytting av e-post", feil);
             }
         }
 
@@ -1775,15 +1804,7 @@ namespace Brev.Win.Views
             {
                 FjernFraKilde(epost.Id, angring.FraInnboks);
                 VisListe();
-                if (feil is MailException epostfeil)
-                {
-                    VisBoble(epostfeil.Message, angre: false, lenge: true);
-                }
-                else
-                {
-                    Logg.Feil("Angre flytting", feil);
-                    VisBoble("Kunne ikke angre – " + feil.Message, angre: false, lenge: true);
-                }
+                Feilbanner.Vis("Angre flytting", feil);
             }
         }
 
@@ -1879,18 +1900,8 @@ namespace Brev.Win.Views
             }
         }
 
-        private void VisHandlingsfeil(string hva, Exception feil)
-        {
-            if (feil is MailException epostfeil)
-            {
-                VisBoble(epostfeil.Message, angre: false, lenge: true);
-            }
-            else
-            {
-                Logg.Feil(hva, feil);
-                VisBoble(hva + " gikk ikke – " + feil.Message, angre: false, lenge: true);
-            }
-        }
+        /// <summary>Feil i en handling på en e-post: i feilbanneret, ikke som boble (Tor 13.12.2026).</summary>
+        private void VisHandlingsfeil(string hva, Exception feil) => Feilbanner.Vis(hva, feil);
 
         // ---- Kildelistene (det som er hentet fra serveren) ----
 
@@ -1949,6 +1960,9 @@ namespace Brev.Win.Views
                 Oppgave = oppgave;
                 FraInnboks = fraInnboks;
             }
+
+            /// <summary>Når flyttingen ble gjort – Ctrl+Z angrer den bare en kort stund etterpå.</summary>
+            public DateTime Tid { get; } = DateTime.UtcNow;
 
             public EpostRad Rad { get; }
             public Account Konto { get; }
@@ -2153,7 +2167,7 @@ namespace Brev.Win.Views
                     e.Handled = true;
                     break;
                 case VirtualKey.Z when ctrl:
-                    if (!Boble.Angre())
+                    if (!Boble.Angre() && _angring != null && DateTime.UtcNow - _angring.Tid < TimeSpan.FromSeconds(30))
                     {
                         _ = AngreAsync();
                     }

@@ -109,7 +109,7 @@ namespace Brev.Win.Views
             alle.Add(new Kommando("Hent ny e-post", "", "F5", () => _ = HentAsync(), "oppdater refresh"));
             alle.Add(new Kommando("Angre", "", "Ctrl+Z", () =>
             {
-                if (!Boble.Angre())
+                if (!Boble.Angre() && _angring != null && DateTime.UtcNow - _angring.Tid < TimeSpan.FromSeconds(30))
                 {
                     _ = AngreAsync();
                 }

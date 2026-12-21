@@ -86,7 +86,7 @@ namespace Brev.Win.Views
         {
             if (!Kontohenting.ErInnlogget)
             {
-                Boble.Vis("Logg inn under Kontoer i Innstillinger, så kan Claude hjelpe med e-posten.", null, 10);
+                Boble.Vis("Logg inn, så kan Claude hjelpe med e-posten", () => InnstillingerVindu.Vis(InnstillingerDel.Kontoer), 10, "Logg inn");
                 return;
             }
             _claudeArbeid?.Cancel();
@@ -121,7 +121,7 @@ namespace Brev.Win.Views
                 {
                     Leseren.ClaudeKort.VisStart();
                 }
-                Feilbanner.Vis("Claude (brev-si)", feil.Kode > 0 ? "HTTP " + feil.Kode : feil.Type.ToString(), feil.Message,
+                Feilbanner.Vis("Claude (brev-si)", feil.Kode > 0 ? "HTTP " + feil.Kode : feil.Type.ToString(), Feiltekst.Norsk(feil),
                     () => SporClaudeAsync(rad, tale, unnta, modell), feil);
             }
             catch (Exception feil)
@@ -130,7 +130,7 @@ namespace Brev.Win.Views
                 {
                     Leseren.ClaudeKort.VisStart();
                 }
-                Feilbanner.Vis("Claude (brev-si)", Feilbanner.Kode(feil), "Fikk ikke valg fra Claude: " + feil.Message,
+                Feilbanner.Vis("Claude (brev-si)", Feilbanner.Kode(feil), "Fikk ikke valg fra Claude: " + Feiltekst.Norsk(feil),
                     () => SporClaudeAsync(rad, tale, unnta, modell), feil);
             }
             finally
@@ -191,7 +191,7 @@ namespace Brev.Win.Views
             {
                 Boble.Skjul();
                 Feilbanner.Vis("Stemme", Feilbanner.Kode(feil),
-                    "Mikrofonen feilet: " + feil.Message + " (mikrofon, nedlasting eller talegjenkjenning).", () => SnakkMedClaudeAsync(rad), feil);
+                    "Mikrofonen feilet: " + Feiltekst.Norsk(feil) + " (mikrofon, nedlasting eller talegjenkjenning).", () => SnakkMedClaudeAsync(rad), feil);
                 return;
             }
             finally
@@ -255,7 +255,7 @@ namespace Brev.Win.Views
             }
             catch (Exception feil)
             {
-                Feilbanner.Vis("Claude: " + valg.Tittel, Feilbanner.Kode(feil), "Valget kunne ikke gjøres: " + feil.Message,
+                Feilbanner.Vis("Claude: " + valg.Tittel, Feilbanner.Kode(feil), "Valget kunne ikke gjøres: " + Feiltekst.Norsk(feil),
                     () => GjorClaudeValgAsync(rad, valg, sti), feil);
             }
             finally
@@ -282,7 +282,7 @@ namespace Brev.Win.Views
             }
             catch (Exception feil)
             {
-                Feilbanner.Vis("Claude: lagre til i morgen", Feilbanner.Kode(feil), "Hintene ble ikke lagret: " + feil.Message,
+                Feilbanner.Vis("Claude: lagre til i morgen", Feilbanner.Kode(feil), "Hintene ble ikke lagret: " + Feiltekst.Norsk(feil),
                     () => LagreHintAsync(rad, hint, ferdigTekst), feil);
             }
         }

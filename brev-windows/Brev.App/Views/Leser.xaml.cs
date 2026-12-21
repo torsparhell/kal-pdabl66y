@@ -247,16 +247,11 @@ namespace Brev.Win.Views
                 }
                 LasterRing.IsActive = false;
                 Visning.Visibility = Visibility.Collapsed;
-                if (feil is MailException epostfeil)
-                {
-                    Logg.Info("Hente innholdet: " + epostfeil.Kind);
-                    LeserFeilTekst.Text = epostfeil.Message;
-                }
-                else
-                {
-                    Logg.Feil("Hente innholdet i e-posten", feil);
-                    LeserFeilTekst.Text = "Kunne ikke hente e-posten – " + feil.Message;
-                }
+                // Norsk tekst med feilkode, og lagret i app_feil så Claude finner den (gjennomgang 21.12.2026)
+                string kode = Feilbanner.Kode(feil);
+                Logg.Feil("Hente innholdet i e-posten", feil);
+                Feillogg.Send("Lese e-post", Feiltekst.Norsk(feil), new Dictionary<string, string> { ["kode"] = kode, ["feil"] = feil.ToString() });
+                LeserFeilTekst.Text = Feiltekst.Norsk(feil) + "\nFeilkode: " + kode;
                 LeserFeil.Visibility = Visibility.Visible;
             }
         }
@@ -586,6 +581,7 @@ namespace Brev.Win.Views
         /// <summary>Et vedleggskort: ikon, navn og størrelse. Navnet kuttes aldri – det brytes.</summary>
         public static Button LagVedleggskort(string navn, long storrelse, string? type)
         {
+            bool program = Vedleggsvern.ErFarlig(navn);
             var innhold = new Grid { ColumnSpacing = 10 };
             innhold.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             innhold.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -594,6 +590,17 @@ namespace Brev.Win.Views
             Grid.SetColumn(tekster, 1);
             tekster.Children.Add(new TextBlock { Text = navn, TextWrapping = TextWrapping.Wrap, MaxWidth = 260 });
             tekster.Children.Add(new TextBlock { Text = Datotekst.Storrelse(storrelse), FontSize = 12, Opacity = 0.6 });
+            if (program)
+            {
+                // Skisse 4 A (Tor 21.12.2026): programfiler åpnes aldri, bare «Vis i mappe»
+                tekster.Children.Add(new TextBlock
+                {
+                    Text = "Programfil · åpnes ikke, vises i mappa",
+                    FontSize = 12,
+                    TextWrapping = TextWrapping.Wrap,
+                    Foreground = new SolidColorBrush(Farger.Fest),
+                });
+            }
             innhold.Children.Add(tekster);
 
             var kort = new Button
@@ -610,11 +617,14 @@ namespace Brev.Win.Views
         {
             string navn = string.IsNullOrWhiteSpace(vedlegg.Name) ? "Vedlegg" : vedlegg.Name;
             Button kort = LagVedleggskort(navn, vedlegg.Size, vedlegg.ContentType);
-            ToolTipService.SetToolTip(kort, "Åpne " + navn + " (lagres i Nedlastinger). Høyreklikk for Lagre som.");
+            bool program = Vedleggsvern.ErFarlig(navn);
+            ToolTipService.SetToolTip(kort, program
+                ? "Programfil: lagres i Nedlastinger og vises i mappa, men åpnes ikke. Høyreklikk for Lagre som."
+                : "Åpne " + navn + " (lagres i Nedlastinger). Høyreklikk for Lagre som.");
             kort.Click += (_, _) => _ = AapneVedleggAsync(kort, rad, konto, vedlegg, navn);
 
             var meny = new MenuFlyout();
-            var aapne = new MenuFlyoutItem { Text = "Åpne", Icon = new FontIcon { Glyph = "" } };
+            var aapne = new MenuFlyoutItem { Text = program ? "Vis i mappe" : "Åpne", Icon = new FontIcon { Glyph = "" } };
             aapne.Click += (_, _) => _ = AapneVedleggAsync(kort, rad, konto, vedlegg, navn);
             var lagreSom = new MenuFlyoutItem { Text = "Lagre som", Icon = new FontIcon { Glyph = "" } };
             lagreSom.Click += (_, _) => _ = LagreVedleggSomAsync(kort, rad, konto, vedlegg, navn);
@@ -636,12 +646,11 @@ namespace Brev.Win.Views
         {
             try
             {
-                Process.Start(new ProcessStartInfo(sti) { UseShellExecute = true });
+                Vedleggsvern.AapneTrygt(sti);
             }
             catch (Exception feil)
             {
-                Logg.Feil("Åpne vedlegg", feil);
-                Melding?.Invoke(this, new Varsel("Vedlegget kunne ikke åpnes – " + feil.Message, Sekunder: 12));
+                Feilbanner.Vis("Åpne vedlegg", feil);
             }
         }
 
@@ -654,8 +663,11 @@ namespace Brev.Win.Views
                 byte[] data = await Epost.Tjeneste.DownloadAttachmentAsync(konto, rad.Epost, vedlegg.PartId);
                 string sti = LedigFilnavn(Appmapper.Nedlastinger, KladdLager.TryggtFilnavn(navn));
                 await File.WriteAllBytesAsync(sti, data);
-                Process.Start(new ProcessStartInfo(sti) { UseShellExecute = true });
-                Melding?.Invoke(this, new Varsel("Lagret i Nedlastinger som «" + Path.GetFileName(sti) + "»"));
+                Vedleggsvern.MerkFraInternett(sti);
+                bool baresVist = Vedleggsvern.AapneTrygt(sti);
+                Melding?.Invoke(this, new Varsel(baresVist
+                    ? "Programfil – åpnes ikke fra Brev. Lagret i Nedlastinger som «" + Path.GetFileName(sti) + "»"
+                    : "Lagret i Nedlastinger som «" + Path.GetFileName(sti) + "»"));
             }
             catch (Exception feil)
             {
@@ -693,6 +705,7 @@ namespace Brev.Win.Views
                 kort.IsEnabled = false;
                 byte[] data = await Epost.Tjeneste.DownloadAttachmentAsync(konto, rad.Epost, vedlegg.PartId);
                 await FileIO.WriteBytesAsync(fil, data);
+                Vedleggsvern.MerkFraInternett(fil.Path);
                 Melding?.Invoke(this, new Varsel("Lagret som «" + fil.Name + "»"));
             }
             catch (Exception feil)
@@ -705,18 +718,8 @@ namespace Brev.Win.Views
             }
         }
 
-        private void VisVedleggsfeil(Exception feil)
-        {
-            if (feil is MailException epostfeil)
-            {
-                Melding?.Invoke(this, new Varsel(epostfeil.Message, Sekunder: 12));
-            }
-            else
-            {
-                Logg.Feil("Vedlegg", feil);
-                Melding?.Invoke(this, new Varsel("Vedlegget kunne ikke lagres eller åpnes – " + feil.Message, Sekunder: 12));
-            }
-        }
+        /// <summary>Feil med vedlegg: i feilbanneret (Tor 13.12.2026), ikke som boble.</summary>
+        private static void VisVedleggsfeil(Exception feil) => Feilbanner.Vis("Vedlegg", feil);
 
         private static string LedigFilnavn(string mappe, string filnavn)
         {

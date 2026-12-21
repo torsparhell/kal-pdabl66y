@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Text;
 using System.Threading;
@@ -587,77 +588,90 @@ namespace Brev.Win.Services
         /// </summary>
         public static async Task<List<(TimeSpan Start, TimeSpan Slutt, string Tekst)>> GjenkjennDelerAsync(byte[] pcm, CancellationToken ct)
         {
-            WhisperFactory fabrikk = await FabrikkAsync();
-            await using WhisperProcessor prosessor = fabrikk.CreateBuilder()
-                .WithLanguage("no")
-                .WithThreads(Math.Max(2, Environment.ProcessorCount / 2))
-                .Build();
-            using var wav = new MemoryStream();
-            SkrivWav(wav, pcm);
-            wav.Position = 0;
-            var deler = new List<(TimeSpan, TimeSpan, string)>();
-            await foreach (SegmentData del in prosessor.ProcessAsync(wav, ct))
+            Interlocked.Increment(ref _ibruk);
+            try
             {
-                deler.Add((del.Start, del.End, del.Text.Trim()));
+                WhisperFactory fabrikk = await FabrikkAsync();
+                await using WhisperProcessor prosessor = fabrikk.CreateBuilder()
+                    .WithLanguage("no")
+                    .WithThreads(Math.Max(2, Environment.ProcessorCount / 2))
+                    .Build();
+                using var wav = new MemoryStream();
+                SkrivWav(wav, pcm);
+                wav.Position = 0;
+                var deler = new List<(TimeSpan, TimeSpan, string)>();
+                await foreach (SegmentData del in prosessor.ProcessAsync(wav, ct))
+                {
+                    deler.Add((del.Start, del.End, del.Text.Trim()));
+                }
+                string alt = string.Join(" ", deler.ConvertAll(d => d.Item3)).Trim();
+                if (alt.Length > 0)
+                {
+                    try
+                    {
+                        Directory.CreateDirectory(Appmapper.Data);
+                        File.WriteAllText(SistTaleFil, alt);
+                    }
+                    catch
+                    {
+                        // Bare en hjelp – Brev virker uten
+                    }
+                }
+                return deler;
             }
-            string alt = string.Join(" ", deler.ConvertAll(d => d.Item3)).Trim();
-            if (alt.Length > 0)
+            finally
             {
-                try
-                {
-                    Directory.CreateDirectory(Appmapper.Data);
-                    File.WriteAllText(SistTaleFil, alt);
-                }
-                catch
-                {
-                    // Bare en hjelp
-                }
+                Interlocked.Decrement(ref _ibruk);
+                SlippModellenSenere();
             }
-            return deler;
         }
 
         /// <summary>Gjør lyden (16 kHz mono, 16 bit) om til norsk tekst med NB-Whisper.</summary>
         public static async Task<string> GjenkjennAsync(byte[] pcm, CancellationToken ct)
         {
-            WhisperFactory fabrikk = await FabrikkAsync();
-            await using WhisperProcessor prosessor = fabrikk.CreateBuilder()
-                .WithLanguage("no")
-                .WithThreads(Math.Max(2, Environment.ProcessorCount / 2))
-                .Build();
-            using var wav = new MemoryStream();
-            SkrivWav(wav, pcm);
-            wav.Position = 0;
-            var tekst = new StringBuilder();
-            await foreach (SegmentData del in prosessor.ProcessAsync(wav, ct))
+            // Samme gjenkjenning som delene, bare satt sammen (gjennomgang 21.12.2026: koden sto to ganger)
+            List<(TimeSpan Start, TimeSpan Slutt, string Tekst)> deler = await GjenkjennDelerAsync(pcm, ct);
+            return string.Join(" ", deler.Select(d => d.Tekst).Where(t => t.Length > 0)).Trim();
+        }
+
+        // Talemodellen (ca. 0,5 GB i minnet) slippes etter 10 minutter uten tale og lastes igjen neste gang
+        // (gjennomgang 21.12.2026: den ble liggende i minnet så lenge Brev kjørte)
+        private static int _ibruk;
+        private static Timer? _slippKlokke;
+
+        private static void SlippModellenSenere()
+        {
+            _slippKlokke ??= new Timer(_ => _ = SlippModellenAsync(), null, Timeout.Infinite, Timeout.Infinite);
+            _slippKlokke.Change(TimeSpan.FromMinutes(10), Timeout.InfiniteTimeSpan);
+        }
+
+        private static async Task SlippModellenAsync()
+        {
+            await ModellLaas.WaitAsync();
+            try
             {
-                tekst.Append(del.Text);
+                if (_fabrikk != null && Volatile.Read(ref _ibruk) == 0)
+                {
+                    _fabrikk.Dispose();
+                    _fabrikk = null;
+                }
             }
-            string resultat = tekst.ToString().Trim();
-            if (resultat.Length > 0)
+            catch (Exception feil)
             {
-                try
-                {
-                    Directory.CreateDirectory(Appmapper.Data);
-                    File.WriteAllText(SistTaleFil, resultat);
-                }
-                catch
-                {
-                    // Bare en hjelp – Brev virker uten
-                }
+                Logg.Feil("Slippe talemodellen", feil);
             }
-            return resultat;
+            finally
+            {
+                ModellLaas.Release();
+            }
         }
 
         private static async Task<WhisperFactory> FabrikkAsync()
         {
-            if (_fabrikk != null)
-            {
-                return _fabrikk;
-            }
             await ModellLaas.WaitAsync();
             try
             {
-                // Lastes én gang og blir liggende i minnet (det tar et par sekunder første gang)
+                // Lastes ved første tale (det tar et par sekunder) og blir liggende til den har vært ubrukt en stund
                 _fabrikk ??= await Task.Run(() => WhisperFactory.FromPath(ModellFil));
                 return _fabrikk;
             }

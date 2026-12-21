@@ -137,6 +137,15 @@ namespace Brev.Win.Services
                 }
                 if (melding == WM_QUERYENDSESSION)
                 {
+                    // Windows logger av: send det som står med «Sender · Angre» med en gang (gjennomgang 21.12.2026)
+                    try
+                    {
+                        Utsending.SendAlleNaa();
+                    }
+                    catch (Exception feil)
+                    {
+                        Logg.Feil("Sende før avlogging", feil);
+                    }
                     // Windows logger av eller slås av: da skal X-en ikke holde Brev igjen.
                     if (!Avslutter)
                     {

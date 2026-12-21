@@ -4,7 +4,7 @@ namespace Brev.Core.Tests;
 
 public sealed class DubletterOgClaudeTests
 {
-    private static readonly Guid Sparhell = Guid.Parse("11111111-1111-1111-1111-111111111111");
+    private static readonly Guid KontoA = Guid.Parse("11111111-1111-1111-1111-111111111111");
     private static readonly Guid Gmail = Guid.Parse("22222222-2222-2222-2222-222222222222");
 
     private static MessageSummary E(Guid konto, uint uid, string? mid) => new() { AccountId = konto, Uid = uid, MessageId = mid };
@@ -13,9 +13,9 @@ public sealed class DubletterOgClaudeTests
     public void Kopien_i_kontoen_som_skjuler_dubletter_skjules_men_det_som_bare_ligger_der_vises()
     {
         var a = E(Gmail, 1, "abc@x");
-        var kopi = E(Sparhell, 7, "<ABC@x>");
-        var bareHer = E(Sparhell, 8, "ny@x");
-        var kopier = Dubletter.Kopier(new[] { a, kopi, bareHer }, new HashSet<Guid> { Sparhell });
+        var kopi = E(KontoA, 7, "<ABC@x>");
+        var bareHer = E(KontoA, 8, "ny@x");
+        var kopier = Dubletter.Kopier(new[] { a, kopi, bareHer }, new HashSet<Guid> { KontoA });
         Assert.Contains(kopi.Id, kopier);
         Assert.DoesNotContain(a.Id, kopier);
         Assert.DoesNotContain(bareHer.Id, kopier);
@@ -24,7 +24,7 @@ public sealed class DubletterOgClaudeTests
     [Fact]
     public void Ingen_konto_skjuler_dubletter_gir_ingen_kopier()
     {
-        var kopier = Dubletter.Kopier(new[] { E(Gmail, 1, "a"), E(Sparhell, 2, "a") }, new HashSet<Guid>());
+        var kopier = Dubletter.Kopier(new[] { E(Gmail, 1, "a"), E(KontoA, 2, "a") }, new HashSet<Guid>());
         Assert.Empty(kopier);
     }
 
@@ -32,8 +32,8 @@ public sealed class DubletterOgClaudeTests
     public void Andre_kopier_finner_samme_e_post_i_andre_kontoer()
     {
         var a = E(Gmail, 1, "abc@x");
-        var kopi = E(Sparhell, 7, "abc@x");
-        var annen = E(Sparhell, 8, "annen@x");
+        var kopi = E(KontoA, 7, "abc@x");
+        var annen = E(KontoA, 8, "annen@x");
         var r = Dubletter.AndreKopier(new[] { a, kopi, annen }, a);
         Assert.Single(r);
         Assert.Equal(kopi.Id, r[0].Id);
@@ -44,10 +44,10 @@ public sealed class DubletterOgClaudeTests
     public void Claude_svaret_leses_med_nivaer_og_hopper_over_tomme_valg()
     {
         const string json = """
-        {"id":"1","les":"Tarald finner ingen betaling.","grunnlag":["Tråden"],"sekunder":14.2,
+        {"id":"1","les":"Kari finner ingen betaling.","grunnlag":["Tråden"],"sekunder":14.2,
          "hint":["Purr i januar",""],
          "valg":[
-          {"tittel":"Utkast: send detaljene","beskrivelse":"175 kr","type":"utkast","tekst":"Hei Tarald,","svar_alle":false},
+          {"tittel":"Utkast: send detaljene","beskrivelse":"100 kr","type":"utkast","tekst":"Hei Kari,","svar_alle":false},
           {"tittel":"Svar","type":"neste","neste":{"les":"Hvordan?","valg":[{"tittel":"Kort","type":"utkast","tekst":"Hei"},{"tittel":"Vent","type":"i_morgen","hint":"Mandag"}]}},
           {"tittel":"Tomt utkast","type":"utkast"},
           {"tittel":"","type":"arkiver"},
