@@ -150,6 +150,17 @@ begin
   return id;
 end $$;
 
+-- Forkortelser som skal treffe det lange ordet også («FU» finner «Forretningsutvalgsmøte»). kort = ordet slik ordboka lagrer det (små bokstaver).
+create table if not exists arkiv.forkortelse (
+  kort text primary key,
+  lang text not null
+);
+alter table arkiv.forkortelse enable row level security;
+drop policy if exists owner_all on arkiv.forkortelse;
+create policy owner_all on arkiv.forkortelse for all using (arkiv.er_eier()) with check (arkiv.er_eier());
+revoke all on arkiv.forkortelse from public, anon, authenticated;
+insert into arkiv.forkortelse values ('fu', 'forretningsutvalg') on conflict do nothing;
+
 -- Tekst før den går til ordboka: alt som ikke er bokstaver eller tall blir mellomrom. «7-2025.pdf» og «7-2025» blir da like
 -- («7» og «2025»), og bindestrek i et spørsmål betyr ikke «ikke». Brukes både når biter lagres og når det søkes.
 create or replace function arkiv.norm(t text) returns text
@@ -170,7 +181,9 @@ begin
   sporsmal := arkiv.norm(sporsmal);
   antall := least(greatest(coalesce(antall, 8), 1), 50);
   q_alle := websearch_to_tsquery('norwegian', sporsmal);
-  select array_agg((quote_literal(l) || case when length(l) >= 5 then ':*' else '' end)::tsquery)
+  select array_agg(((quote_literal(l) || case when length(l) >= 5 then ':*' else '' end)
+      || coalesce((select string_agg(' | ' || quote_literal(x) || ':*', '') from arkiv.forkortelse f,
+           unnest(tsvector_to_array(to_tsvector('norwegian', f.lang))) x where f.kort = l), ''))::tsquery)
     into termer from unnest(tsvector_to_array(to_tsvector('norwegian', sporsmal))) l;
   if termer is null then  -- bare stoppord: søk på ordene som de står
     select array_agg(quote_literal(l)::tsquery) into termer from unnest(tsvector_to_array(to_tsvector('simple', sporsmal))) l;
@@ -209,13 +222,14 @@ begin
     from ordbit2 o group by o.dokument
   ), tittel as (
     select d.drive_id as dokument,
-           (select count(*) from unnest(termer) t where d.tsv @@ t)::numeric / n_termer as dekning
+           (select count(*) from unnest(termer) t where ts_filter(d.tsv, '{a}') @@ t)::numeric / n_termer as dekning,
+           (select count(*) from unnest(termer) t where d.tsv @@ t)::numeric / n_termer as sti_dekning
     from arkiv.dokument d
     where q_noen is not null and d.tsv @@ q_noen and d.status <> 'ko'
   ), ord as (
     select coalesce(o.dokument, t.dokument) as dokument, o.beste,
-           (coalesce(o.p, 0) + 0.2 * ln(1 + coalesce(o.n, 0)) + 2.5 * coalesce(t.dekning, 0) * coalesce(t.dekning, 0))::numeric as p,
-           o.dokument is not null as i_tekst, t.dokument is not null as i_tittel
+           (coalesce(o.p, 0) + 0.2 * ln(1 + coalesce(o.n, 0)) + 5 * power(coalesce(t.dekning, 0), 3) + 0.5 * coalesce(t.sti_dekning, 0))::numeric as p,
+           o.dokument is not null as i_tekst, coalesce(t.dekning, 0) > 0 as i_tittel
     from orddok o full join tittel t on t.dokument = o.dokument
   ), vekbit as (
     select b.dokument, b.nr, (b.embedding operator(extensions.<=>) v) as avstand
@@ -224,16 +238,16 @@ begin
   ), vekdok as (
     select k.dokument, min(k.avstand)::numeric as avstand, (array_agg(k.nr order by k.avstand))[1] as beste from vekbit k group by k.dokument
   ), samlet as (
-    -- ord_n: 0–1 for ordtreffet (6,5 = alle ordene i både tittel og tekst). vek_n: 0–1 for likhet i betydning (0,80 → 0, 0,90 → 1).
+    -- ord_n: 0–1 for ordtreffet (9 = alle ordene i både tittel og tekst; tittelen veier mest). vek_n: 0–1 for likhet i betydning (0,80 → 0, 0,90 → 1).
     select coalesce(o.dokument, k.dokument) as dokument,
            coalesce(o.beste, k.beste) as beste,
-           least(coalesce(o.p, 0) / 6.5, 1) as ord_n,
+           least(coalesce(o.p, 0) / 9.0, 1) as ord_n,
            case when k.dokument is null then 0 else least(greatest((1 - k.avstand - 0.80) / 0.10, 0), 1) end as vek_n,
            case when o.dokument is not null and k.dokument is not null then 'ord + betydning'
                 when o.dokument is null then 'betydning'
                 when o.i_tekst and o.i_tittel then 'tittel + tekst'
                 when o.i_tittel then 'bare tittel'
-                else 'tekst' end as treff
+                when o.i_tekst then 'tekst' else 'bare mappenavn' end as treff
     from ord o full join vekdok k on k.dokument = o.dokument
   ), poengsatt as (
     select s.*, round(100 * case when v is null then s.ord_n else 0.75 * s.ord_n + 0.25 * s.vek_n end, 1) as poeng from samlet s
