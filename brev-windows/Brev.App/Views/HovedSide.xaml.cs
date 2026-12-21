@@ -2344,7 +2344,11 @@ namespace Brev.Win.Views
                     e.Handled = true;
                     break;
                 case VirtualKey.Escape:
-                    if (_leserApen)
+                    if (Leseren.LukkBilde())
+                    {
+                        e.Handled = true; // Bildevisningen lukkes først, e-posten blir stående
+                    }
+                    else if (_leserApen)
                     {
                         LukkLeser();
                         e.Handled = true;

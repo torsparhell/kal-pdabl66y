@@ -175,7 +175,11 @@ namespace Brev.Win.Views
         {
             EpostRad? rad = _leser.Apen;
             bool ctrl = Holdes(VirtualKey.Control);
-            if (e.Key == VirtualKey.Escape || (ctrl && e.Key == VirtualKey.W))
+            if (e.Key == VirtualKey.Escape && _leser.LukkBilde())
+            {
+                e.Handled = true; // Bildevisningen lukkes først, vinduet blir stående
+            }
+            else if (e.Key == VirtualKey.Escape || (ctrl && e.Key == VirtualKey.W))
             {
                 Close();
                 e.Handled = true;

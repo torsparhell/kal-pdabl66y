@@ -255,6 +255,7 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
             <TextBlock
@@ -383,6 +384,8 @@
                         </StackPanel>
                     </HyperlinkButton>
                 </StackPanel>
+                <!-- Kort over e-posten: invitasjon, møteforslag, Fiken og «Claude har forslag» (bygges i Leser.*.cs) -->
+                <StackPanel x:Name="Tillegg" Spacing="8" />
             </StackPanel>
 
             <WebView2 x:Name="Visning" Grid.Row="3" Opacity="0" />
@@ -421,10 +424,13 @@
                 <StackPanel x:Name="EtterKort" Margin="16,4,16,0" Spacing="4" />
             </ScrollViewer>
 
+            <!-- Utkastene dine i samtalen som kort («Du · Utkast») med «Send nå» og «Skriv videre» (som iPhone/Mac 21.12.2026) -->
+            <StackPanel x:Name="Utkast" Grid.Row="6" Margin="16,4,16,0" Spacing="4" />
+
             <!-- «Svar / Videresend» under det nyeste kortet -->
             <StackPanel
                 x:Name="SvarRad"
-                Grid.Row="6"
+                Grid.Row="7"
                 Orientation="Horizontal"
                 Spacing="8"
                 Padding="24,8,24,12"
@@ -449,5 +455,7 @@
                 </Button>
             </StackPanel>
         </Grid>
+        <!-- Bildevisning: bildet fyller hele leseren, med Lagre, Kopier og Lukk (bygges i Leser.Bilde.cs) -->
+        <Grid x:Name="Bildeflate" Grid.RowSpan="2" Visibility="Collapsed" Background="#F5101011" />
     </Grid>
 </UserControl>

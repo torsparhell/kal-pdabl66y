@@ -88,6 +88,13 @@ namespace Brev.Win.Views
         {
             InitializeComponent();
             _emneSkrift = LeserEmne.FontFamily;
+            // Utkast-kortene i samtalen følger kladdene (lagret, sendt, forkastet) så lenge leseren står på skjermen
+            Loaded += (_, _) =>
+            {
+                KladdLager.Endret -= KladderEndret;
+                KladdLager.Endret += KladderEndret;
+            };
+            Unloaded += (_, _) => KladdLager.Endret -= KladderEndret;
         }
 
         /// <summary>
@@ -167,6 +174,7 @@ namespace Brev.Win.Views
             _kladd = null;
             _versjon++;
             _samtale = Array.Empty<MessageSummary>();
+            LukkBilde();
             LeserTom.Visibility = Visibility.Visible;
             LeserInnhold.Visibility = Visibility.Collapsed;
             Claude.Visibility = Visibility.Collapsed;
@@ -209,6 +217,9 @@ namespace Brev.Win.Views
             KortFlereKnapp.Visibility = kortknapper;
             ByggBobler(rad.Epost, alle: false);
             ByggKort();
+            ByggUtkastkort();
+            LukkBilde();
+            Tillegg.Children.Clear();
             Claude.Visibility = ClaudeAktiv && !serverKladd ? Visibility.Visible : Visibility.Collapsed;
             if (ClaudeAktiv && !serverKladd)
             {
@@ -246,6 +257,10 @@ namespace Brev.Win.Views
                 _innholdId = rad.Id;
                 _innhold = innhold;
                 ByggVedlegg(rad, konto, innhold);
+                if (!serverKladd)
+                {
+                    ByggTillegg(rad, konto, innhold, versjon);
+                }
                 await VisHtmlAsync(EpostHtml.Lag(innhold, rad.Epost.FromDisplay), versjon);
                 if (!serverKladd && versjon == _versjon)
                 {
@@ -293,6 +308,9 @@ namespace Brev.Win.Views
             Claude.Visibility = Visibility.Collapsed;
             ForKort.Children.Clear();
             EtterKort.Children.Clear();
+            Utkast.Children.Clear();
+            Tillegg.Children.Clear();
+            LukkBilde();
             SvarRad.Visibility = Visibility.Collapsed;
 
             Bobler.Children.Clear();
@@ -732,7 +750,8 @@ namespace Brev.Win.Views
             ToolTipService.SetToolTip(kort, program
                 ? "Programfil: lagres i Nedlastinger og vises i mappa, men åpnes ikke. Høyreklikk for Lagre som."
                 : "Åpne " + navn + " (lagres i Nedlastinger). Høyreklikk for Lagre som.");
-            kort.Click += (_, _) => _ = AapneVedleggAsync(kort, rad, konto, vedlegg, navn);
+            // Bilder vises i hele leseren med Lagre og Kopier (som iPhone/Mac); alt annet åpnes i programmet Windows bruker
+            kort.Click += (_, _) => _ = ErBilde(vedlegg) ? VisBildeAsync(rad, konto, vedlegg) : AapneVedleggAsync(kort, rad, konto, vedlegg, navn);
 
             var meny = new MenuFlyout();
             var aapne = new MenuFlyoutItem { Text = program ? "Vis i mappe" : "Åpne", Icon = new FontIcon { Glyph = "" } };
