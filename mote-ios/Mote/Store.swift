@@ -99,34 +99,19 @@ final class Store {
     // Notatfeltene lagrer ett sekund etter siste tastetrykk. Ventetiden ligger her, ikke i hver skjerm, så det som
     // venter kan lagres med en gang når appen går i bakgrunnen eller avsluttes (⌘Q) – før kunne siste ord bli borte.
 
-    @ObservationIgnored private var venterLagring: [String: () -> Void] = [:]
-    @ObservationIgnored private var lagringer: [String: Task<Void, Never>] = [:]
+    /// Tidtakeren er felles fra 21.12.2026 (`UtsattLagring` i felles/Sources/Felles/Autolagring.swift) – samme oppførsel.
+    private let utsatt = UtsattLagring(sekunder: 1)
 
     /// Kjører `lagre` ett sekund etter siste kall med samme nøkkel (for eksempel «sak-<id>»)
-    func lagreSnart(_ nokkel: String, _ lagre: @escaping () -> Void) {
-        lagringer[nokkel]?.cancel()
-        venterLagring[nokkel] = lagre
-        lagringer[nokkel] = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(1))
-            guard !Task.isCancelled, let self else { return }
-            self.lagringer[nokkel] = nil
-            self.venterLagring.removeValue(forKey: nokkel)?()
-        }
-    }
+    func lagreSnart(_ nokkel: String, _ lagre: @escaping () -> Void) { utsatt.snart(nokkel, lagre) }
 
     /// Lagrer det som venter for én nøkkel med en gang. Brukes når et notatfelt forsvinner (på iPhone kan raden i
     /// møtelista rulles ut av bildet og lages på nytt) – ellers hentet det nye feltet forrige lagrede tekst, og de
     /// siste tegnene Tor skrev forsvant (13.12.2026).
-    func lagreNa(_ nokkel: String) {
-        lagringer.removeValue(forKey: nokkel)?.cancel()
-        venterLagring.removeValue(forKey: nokkel)?()
-    }
+    func lagreNa(_ nokkel: String) { utsatt.na(nokkel) }
 
     /// Glemmer det som venter (skjermen lagret det selv)
-    func avbrytLagring(_ nokkel: String) {
-        lagringer.removeValue(forKey: nokkel)?.cancel()
-        venterLagring[nokkel] = nil
-    }
+    func avbrytLagring(_ nokkel: String) { utsatt.avbryt(nokkel) }
 
     // MARK: Hovedpunkter fra møtenotatene (Tor 10.12.2026)
     // Tidtakeren ligger her, ikke i MoteNotater: på iPhone lages visningen på nytt når raden rulles bort og tilbake,
@@ -185,11 +170,7 @@ final class Store {
     /// `straks: false` (Mac mister fokus, iPhone blir inaktiv): det som venter sendes, men lageret skrives
     /// i bakgrunnen – ikke hele lageret kodet på hovedtråden ved hvert fokusbytte (gk-mote-2-12).
     func lagreAltNa(straks: Bool = true) {
-        for t in lagringer.values { t.cancel() }
-        lagringer = [:]
-        let alle = venterLagring
-        venterLagring = [:]
-        for f in alle.values { f() }
+        utsatt.altNa()
         guard straks else { skrivLager(etter: 0); return }
         lagerSkriving?.cancel()
         lagerSkriving = nil

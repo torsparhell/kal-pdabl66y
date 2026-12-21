@@ -17,6 +17,7 @@ on:
       - "mote-mac/**"
       # Bare de delene av felles/ appen bruker (se felles/README.md)
       - "felles/Package.swift"
+      - "felles/Sources/Felles/Autolagring.swift"
       - "felles/Sources/Felles/Krasjrapport.swift"
       - "felles/Sources/Felles/Supabase.swift"
       - "mote-ios/Mote/**"
