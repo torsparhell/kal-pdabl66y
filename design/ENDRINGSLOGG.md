@@ -1255,3 +1255,10 @@ Hele beskrivelsen: `brev-windows/DESIGN.md` «Ni ting uten skisse». Ikke prøvd
 - **Tatt ut igjen:** iPhone rullet sakslista til forrige sted et øyeblikk etter at møtet ble åpnet (fra 0.8.52). Rullingen kunne synes som et hopp, og stedet kunne skli oppover for hver gang. Møtet åpner igjen på toppen, som før 0.8.52. Hente tilbake: `Rullested` i `mote-ios/Mote/MoteView.swift` før denne commiten.
 - Statustekster, knapper og hjelpetekster i felt har ikke lenger tre prikker på slutten («Henter sakslista», «Notater til saken»).
 - Artefakten: teksten du har begynt på i «Spør om saken», står igjen når sakslista tegnes på nytt. Ellers ser den ut som før.
+
+
+## 22.12.2026 – Handle for Android 1.0 (ny), Hjem Android 0.3.12, Hjem iPhone 0.3.17 / Mac 1.0.16
+- Handle for Android: ny app (`handle-android/`), samme skjermer som iPhone etter skisse 3A, tilpasset Android. Lista ligger i `felles/HandleAndroid/`.
+- Hjem Android: «Handleliste» bruker den felles lista. Synlig: sirkel i stedet for avkryssingsboks, avkrysset vare forsvinner med Angre i boblen (før sto den gjennomstreket), brikker «Pleier å kjøpe» og «Hele lista».
+- Hjem iPhone/Mac: veggvisning, Mac-oversikt, menylinje, widget og Siri bruker den felles datakoden. Ikke noe endret på skjermen.
+- Angre: revert commitene «Handle Android: …», «Hjem Android: …» og «Hjem iPhone og Mac: resten av handlelista …».

@@ -65,7 +65,23 @@ final class Store: ObservableObject {
     /// så widgeten, Siri og flisene viser det samme (Tor 21.12.2026, skisse 3A). Kalles én gang ved oppstart.
     static func koblHandle() {
         HandleOppsett.tilgang = { try? await API.shared.token() }
-        HandleOppsett.etterEndring = { Task { await Store.shared.last() } }
+        HandleOppsett.etterEndring = { Store.shared.handleFraFelles() }
+        Store.shared.handleFraFelles()
+    }
+
+    /// Handlelista i Hjem (veggflisa, oversikten på Mac, menylinjevinduet, widgeten og Siri) kommer fra den felles
+    /// datakoden (`HandleLager`): radene med liste = "handle" i `liste` er et speil av den, og endringer går dit.
+    /// Ingenting er endret på skjermen (Tor 21.12.2026: samme liste i Hjem).
+    func handleFraFelles() {
+        let ny = liste.filter { $0.liste != "handle" } + Self.handleRader()
+        if ny != liste { withAnimation(.snappy) { liste = ny } }
+    }
+
+    private static func handleRader() -> [ListeRad] {
+        HandleLager.felles.varer.map {
+            ListeRad(id: $0.id, liste: "handle", tekst: $0.tekst, frist: nil, hvem: nil, done: false, done_at: nil,
+                     laget_av: $0.laget_av, created_at: $0.created_at)
+        }
     }
 
     private func lagreCache() {
@@ -188,10 +204,12 @@ final class Store: ObservableObject {
     func last() async {
         guard innlogget else { return }
         await sendVentende()
+        await HandleLager.felles.last()   // handlelista hentes av den felles koden
         let nr = endringsNr
         do {
             async let l: [ListeRad] = API.shared.hent([ListeRad].self, "hjem_liste", query: [
                 URLQueryItem(name: "select", value: "*"),
+                URLQueryItem(name: "liste", value: "neq.handle"),
                 URLQueryItem(name: "or", value: "(done.eq.false,done_at.gte.\(Dato.iso(Date().addingTimeInterval(-6 * 3600))))"),
                 URLQueryItem(name: "order", value: "created_at"),
             ])
@@ -208,7 +226,8 @@ final class Store: ObservableObject {
             let (nyL0, nyB0, nyI) = try await (l, b, i)
             guard nr == endringsNr else { return }
             // Det som fortsatt venter på å bli sendt, skal ikke forsvinne fra skjermen.
-            let (nyL, nyB) = medVentende(nyL0, nyB0)
+            let (nyL1, nyB) = medVentende(nyL0, nyB0)
+            let nyL = nyL1.filter { $0.liste != "handle" } + Self.handleRader()   // handlelista kommer fra den felles koden
             // Skriv og tegn bare når noe faktisk er endret. Før ble fila skrevet og alt tegnet på nytt hver runde.
             var endret = false
             if nyL != liste { withAnimation(.snappy) { liste = nyL }; endret = true }
@@ -295,6 +314,7 @@ final class Store: ObservableObject {
     func leggTil(_ tekst: String, liste type: String, frist: String?) async {
         let t = tekst.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
+        if type == "handle" { HandleLager.felles.leggTil(t); await HandleLager.felles.sendVentende(); return }   // sendt før Siri er ferdig
         let ny = NyListeRad(liste: type, tekst: t, frist: type == "huske" ? frist : nil, laget_av: hvem)
         let rad = ListeRad(id: ny.id, liste: ny.liste, tekst: ny.tekst, frist: ny.frist, hvem: nil, done: false, done_at: nil,
                            laget_av: ny.laget_av, created_at: Dato.iso())
@@ -304,6 +324,10 @@ final class Store: ObservableObject {
 
     func veksle(_ r: ListeRad) async {
         guard let i = liste.firstIndex(where: { $0.id == r.id }) else { return }
+        if r.liste == "handle" {
+            if let v = HandleLager.felles.varer.first(where: { $0.id == r.id }) { HandleLager.felles.kryssAv(v) }
+            return
+        }
         let ny = !liste[i].done
         let tid = ny ? Dato.iso() : nil
         withAnimation(.snappy) { liste[i].done = ny; liste[i].done_at = tid }
@@ -316,11 +340,14 @@ final class Store: ObservableObject {
 
     func slett(_ r: ListeRad) async {
         let forrige = angreRad
-        withAnimation(.snappy) { liste.removeAll { $0.id == r.id }; angreRad = r }
         // En ny sletting tar over angre-boblen: den forrige slettingen legges i køen nå, så den ikke går tapt (gj-b22-01).
+        // (En vare fra handlelista fullføres av den felles koden.)
         if let forrige, forrige.id != r.id {
-            await iKo(VentendeEndring(art: .slett, tabell: "hjem_liste", radId: forrige.id))
+            if forrige.liste == "handle" { HandleLager.felles.fullforAngre() }
+            else { await iKo(VentendeEndring(art: .slett, tabell: "hjem_liste", radId: forrige.id)) }
         }
+        if r.liste == "handle", let v = HandleLager.felles.varer.first(where: { $0.id == r.id }) { HandleLager.felles.slett(v) }
+        withAnimation(.snappy) { liste.removeAll { $0.id == r.id }; angreRad = r }
         try? await Task.sleep(for: .seconds(6))
         guard angreRad?.id == r.id else { return }   // angret, eller en ny sletting har tatt over
         await fullforSletting()
@@ -339,6 +366,10 @@ final class Store: ObservableObject {
         if let b = angreBeskjed { angreBeskjed = nil; leggFjerningIKo(b) }   // fjernet beskjed i angre-vinduet også (gk-hjem-10)
         guard let r = angreRad else { return false }
         withAnimation(.snappy) { angreRad = nil }
+        if r.liste == "handle" {
+            if HandleLager.felles.angre?.vare.id == r.id { HandleLager.felles.fullforAngre() }
+            return true
+        }
         ventende.append(VentendeEndring(art: .slett, tabell: "hjem_liste", radId: r.id))
         lagreCache()
         return true
@@ -346,6 +377,11 @@ final class Store: ObservableObject {
 
     func angreSletting() {
         guard let r = angreRad else { return }
+        if r.liste == "handle" {
+            withAnimation(.snappy) { angreRad = nil }
+            if HandleLager.felles.angre?.vare.id == r.id { HandleLager.felles.angreSiste() }
+            return
+        }
         withAnimation(.snappy) { angreRad = nil; if !liste.contains(where: { $0.id == r.id }) { liste.append(r) } }
     }
 
@@ -410,6 +446,7 @@ final class Store: ObservableObject {
         API.shared.signOut()
         innlogget = false
         liste = []; beskjeder = []; ventende = []; oppdatert = nil; angreRad = nil
+        HandleLager.felles.tomAlt()
         HjemCache.slett()
     }
 }

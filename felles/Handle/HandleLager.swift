@@ -176,12 +176,13 @@ final class HandleLager: ObservableObject {
         var ferdig = varer[i]
         let naa = Self.iso()
         ferdig.done = true; ferdig.done_at = naa
-        let antall = varer.count
         withAnimation(.snappy) {
             varer.remove(at: i)
             handlet.insert(ferdig, at: 0)
             angre = HandleAngre(art: .handlet, vare: ferdig)
         }
+        // Hvor mange som er handlet i dag – det er det poengraden i Gjøreliste viser («Handlet 4 ting»)
+        let antall = handlet.filter { ($0.done_at ?? "").hasPrefix(String(naa.prefix(10))) }.count
         iKo(.oppdater(Self.tabell, v.id, ["done": true, "done_at": naa, "updated_at": naa]))
         if varer.isEmpty { HandleOppsett.altHandlet?(antall) }
         skjulAngreOmLitt()
