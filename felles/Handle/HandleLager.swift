@@ -107,6 +107,9 @@ final class HandleLager: ObservableObject {
         if let d = try? Data(contentsOf: Self.fil), let b = try? JSONDecoder().decode(HandleBuffer.self, from: d) {
             varer = b.varer; kjente = b.kjente; handlet = b.handlet; ko = b.ko; oppdatert = b.oppdatert
             lastet = b.oppdatert != nil
+        } else if let d = try? Data(contentsOf: Self.fil), let reddet = Lagringsko.reddKo(fra: d, nokkel: "ko", app: "Handle") {
+            // Fila finnes, men lar seg ikke lese: køen med endringer uten nett reddes for seg (ff-felles-1)
+            ko = reddet
         }
     }
 
