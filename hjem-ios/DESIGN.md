@@ -27,5 +27,5 @@
 - Tor: «Handleliste appen skal definitivt ha felles kodebase så det er mulig å se samme listen på samme måten i Hjem».
 - iPhone (vanlig visning): under «Handleliste» i velgeren står én rad (handlekurv, «Handle N ting», varene i grått) som åpner den felles lista som ark (`felles/Handle/`). Før sto varene og feltet «Legg til vare» rett i lista. Huskelista er som før.
 - Mac: «Handleliste» i sidepanelet viser den felles lista i stedet for Hjems egen.
-- Ikke endret: veggvisningen, oversikten på Mac, menylinjevinduet, widgeten og Siri – de leser og legger til som før (samme tabell). Nettsiden `hjem/` og Android har fortsatt sin egen handleliste.
+- Ikke endret: veggvisningen, oversikten på Mac, menylinjevinduet, widgeten og Siri – de leser og legger til som før (samme tabell). Nettsiden `hjem/` (22.12.2026): Handleliste-flisa ser ut som før, men bruker den felles nettlista (`felles/HandleWeb/handle.js`): avkryssing klapper raden sammen med Angre i boblen (før ble den stående gjennomstreket), «Pleier å kjøpe» som brikker under feltet, og «Hele lista» åpner den felles lista med Handlet.
 - Angre: revert commiten «Hjem iPhone og Mac: handlelista er den felles lista».

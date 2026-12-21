@@ -227,6 +227,8 @@ body.eink .flis.bilde img{filter:grayscale(1) contrast(1.2)}
 <div class="status" id="status" hidden></div>
 
 <script src="vendor/supabase-2.120.0.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV"></script>
+<!-- Den felles handlelista (Tor 21.12.2026, skisse 3A) – samme fil som Gjøreliste-nettsiden bruker -->
+<script src="../felles/HandleWeb/handle.js"></script>
 <script>
 const SB_URL="https://oqdjxiokzjepznvhbvkn.supabase.co", SB_KEY="sb_publishable_PxQBW9-6M1Xm3YKiSWI6ow_1XNsT0YH";
 /* Tidsgrense på alle nettkall, så en hengende tjeneste ikke låser oppdateringen (feiljakt gj-b24-06). */
@@ -349,6 +351,7 @@ const HA_TYPER=["lys","stovsuger","tesla","musikk"];
 async function lastAlt(){
   try{
     await sendKo().catch(()=>{});
+    if(window.Handle)Handle.last();
     await Promise.all([lastListe(),lastBeskjed(),lastInnst()]);
     if(!FLISER.length)lesLayout();
     const ekstra=[];
@@ -366,7 +369,7 @@ async function lastAlt(){
 }
 const vent={};
 function lastSenere(t){clearTimeout(vent[t]);vent[t]=setTimeout(async()=>{try{
-  if(t==="hjem_liste"){await lastListe();oppdater(["handle","huske","husk"])}
+  if(t==="hjem_liste"){if(window.Handle)Handle.last();await lastListe();oppdater(["handle","huske","husk"])}
   else if(t==="hjem_beskjed"){await lastBeskjed();oppdater(["beskjeder","husk"])}
   else{await lastInnst();if(lesLayout(true))tegnRute();else oppdaterAlle()}
 }catch(e){}},300)}
@@ -542,7 +545,7 @@ function settPosisjon(){
 /* husk i dag */
 R.husk=(f,el)=>{
   const huske=D.liste.filter(r=>!r.done&&r.liste==="huske"&&r.frist&&r.frist<=idag());
-  const handle=D.liste.filter(r=>!r.done&&r.liste==="handle");
+  const handle=window.Handle?Handle.varer():D.liste.filter(r=>!r.done&&r.liste==="handle");
   const opp=D.oppgaver.filter(o=>o.d&&o.d<=idag());
   const nye=D.beskjed.filter(b=>!b.sett_at&&erTilMeg(b));
   let h=huske.map(r=>listeRad(r,false)).join("");
@@ -594,7 +597,21 @@ function listeFlis(type){return(f,el,hoyre)=>{
     if(error){status("Kunne ikke legge til. "+feilTekst(error),4000);const g=flisEl(f.id)?.querySelector("[data-ny] input");if(g&&!g.value)g.value=tekst;/* teksten tilbake i feltet – før var den borte */return}D.liste.push(data);oppdater(["handle","huske","husk"]);const n=flisEl(f.id)?.querySelector("[data-ny] input");n&&n.focus()};
   el.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{nyFrist[f.id]=b.dataset.f||null;tegnFlis(f)});
 }}
-R.handle=listeFlis("handle");
+/* Handleliste-flisa bruker den felles handlelista (felles/HandleWeb/handle.js, Tor 21.12.2026 skisse 3A): samme data, kø uten
+   nett, «Pleier å kjøpe» og angre som i appene. Flisa ser ut som før; «Hele lista» åpner den felles lista med Handlet. */
+function handleAngre(tekst){const s=$("status");s.innerHTML=`${esc(tekst)} <button style="color:var(--tint);font-weight:600;min-height:44px;margin-left:8px">Angre</button>`;s.hidden=false;s.querySelector("button").onclick=()=>Handle.angreSiste()}
+function handleFlis(f,el,hoyre){
+  const v=Handle.varer();hoyre.textContent=v.length?v.length+"":"";
+  el.innerHTML=v.map(r=>`<div class="rad" data-hid="${esc(r.id)}"><span class="sjekk" data-a="kryss" role="checkbox" aria-checked="false" aria-label="${esc(r.tekst)}" tabindex="0"></span><span class="tx" data-a="kryss">${esc(r.tekst)}</span>${r.laget_av&&r.laget_av!==ENHET.hvem?`<span class="meta">${esc(r.laget_av)}</span>`:""}<button class="slett" data-a="slett" aria-label="Slett">×</button></div>`).join("")+
+    `<form class="nyfelt" data-ny><span class="pluss">+</span><input data-fid="ny-${f.id}" placeholder="Legg til vare" enterkeyhint="done" autocomplete="off"></form>`+
+    `<div class="chips">${Handle.pleier().map(k=>`<button type="button" class="chip" data-pl="${esc(k.tekst)}" aria-label="Legg ${esc(k.tekst)} på lista">+ ${esc(k.tekst)}</button>`).join("")}<button type="button" class="chip" data-apne>Hele lista</button></div>`;
+  el.querySelectorAll("[data-hid] [data-a]").forEach(a=>a.onclick=()=>{const id=a.closest("[data-hid]").dataset.hid;haptikk();if(a.dataset.a==="slett")Handle.slett(id);else Handle.kryssAv(id)});
+  el.querySelectorAll("[data-pl]").forEach(b=>b.onclick=()=>Handle.leggTil(b.dataset.pl));
+  el.querySelector("[data-apne]").onclick=()=>Handle.apne();
+  el.querySelector("[data-ny]").onsubmit=e=>{e.preventDefault();const i=e.target.querySelector("input");const tekst=i.value.trim();if(!tekst)return;i.value="";Handle.leggTil(tekst);const n=flisEl(f.id)?.querySelector("[data-ny] input");n&&n.focus()};
+}
+if(window.Handle)Handle.init({sb,hvem:()=>ENHET.hvem,endret:()=>oppdater(["handle","husk"]),angreVis:handleAngre,angreSkjul:()=>status()});
+R.handle=window.Handle?handleFlis:listeFlis("handle");
 R.huske=listeFlis("huske");
 
 /* beskjeder */
@@ -996,7 +1013,7 @@ $("innstknapp").onclick=()=>{
     bg.querySelector("#inull").onclick=()=>{const for_=JSON.parse(JSON.stringify(FLISER));FLISER=lagFliser(STR==="liten"?STANDARD_LITEN:STANDARD_STOR);lagreLayout();tegnRute();lastAlt();lukk();
       angreBoble("Flisene er tilbakestilt",()=>{},()=>{FLISER=for_;lagreLayout();tegnRute();lastAlt()})};
     sb.auth.getUser().then(({data})=>{const el=bg.querySelector("#ikonto");if(el&&data.user)el.textContent=data.user.email});
-    bg.querySelector("#iut").onclick=async()=>{try{localStorage.removeItem("hjem-cache")}catch(e){}await sb.auth.signOut({scope:"local"});/* bare denne nettleseren – uten scope ble alle enhetene på kontoen logget ut */location.reload()};
+    bg.querySelector("#iut").onclick=async()=>{try{localStorage.removeItem("hjem-cache")}catch(e){}if(window.Handle)Handle.tom();await sb.auth.signOut({scope:"local"});/* bare denne nettleseren – uten scope ble alle enhetene på kontoen logget ut */location.reload()};
   });
 };
 

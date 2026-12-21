@@ -1194,3 +1194,8 @@ Hele beskrivelsen: `brev-windows/DESIGN.md` «Ni ting uten skisse». Ikke prøvd
 - Fiken-kort (Send til Fiken, Til Lillebu/Granholtet). Angre: revert «Fiken-kort i leseren».
 - Blå ✦ «Claude har forslag» med Legg til og Avvis. Angre: revert «blå ✦ når Claude har forslag».
 
+
+## 22.12.2026 – Nettsidene Gjøreliste og Hjem: den felles handlelista (`felles/HandleWeb/handle.js`)
+- Gjøreliste-nettsiden: raden «Handle N ting» øverst i Gjøremål (som i appene), åpner den felles lista; +15 poeng når alt er krysset av.
+- Hjem-nettsiden: Handleliste-flisa bruker den felles lista. Synlig endring: en vare som krysses av, forsvinner fra flisa med Angre i boblen (før sto den gjennomstreket i seks timer); nye brikker «+ vare» (Pleier å kjøpe) og «Hele lista» under feltet.
+- Angre: revert commitene «Gjøreliste nett: …» og «Hjem nett: …» fra 22.12.2026.
