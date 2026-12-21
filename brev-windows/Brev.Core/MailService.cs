@@ -523,6 +523,7 @@ public sealed class MailService : IAsyncDisposable
             Date = envelope?.Date ?? s.InternalDate ?? DateTimeOffset.MinValue,
             IsRead = (flags & MessageFlags.Seen) != 0,
             IsFlagged = (flags & MessageFlags.Flagged) != 0,
+            IsDraft = (flags & MessageFlags.Draft) != 0,
             HasAttachments = attachments,
         };
     }

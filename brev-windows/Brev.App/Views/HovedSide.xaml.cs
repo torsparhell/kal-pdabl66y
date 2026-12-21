@@ -1424,7 +1424,8 @@ namespace Brev.Win.Views
             var alle = new Dictionary<string, MessageSummary>();
             foreach (MessageSummary m in _innboks.Concat(_eposter).Concat(_sendt))
             {
-                if (m.ThreadKey == epost.ThreadKey && !_skjult.ContainsKey(m.Id) && !alle.ContainsKey(m.Id))
+                // Kladder (også dem i Gmails «All Mail») er aldri kort i samtalen (som iPhone/Mac 21.12.2026)
+                if (m.ThreadKey == epost.ThreadKey && !m.IsDraft && !_skjult.ContainsKey(m.Id) && !alle.ContainsKey(m.Id))
                 {
                     alle[m.Id] = m;
                 }

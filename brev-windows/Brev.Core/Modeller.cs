@@ -131,6 +131,8 @@ public sealed record MessageSummary
     public DateTimeOffset Date { get; init; }
     public bool IsRead { get; init; }
     public bool IsFlagged { get; init; }
+    /// <summary>Kladd (\Draft). Gmails «All Mail» har også kladdene – de skal aldri stå som kort i en samtale.</summary>
+    public bool IsDraft { get; init; }
     public bool HasAttachments { get; init; }
 
     /// <summary>Entydig ID i appen (konto + mappe + UID).</summary>
