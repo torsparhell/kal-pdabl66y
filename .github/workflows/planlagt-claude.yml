@@ -13,12 +13,16 @@ on:
   workflow_dispatch:
     inputs:
       jobb:
-        description: "time, innboks, kalender, brief, ettermiddag, avkryss, ukesjekk, nettside, ki-sjekk eller feilmeldinger"
+        description: "time, innboks, kalender, brief, ettermiddag, avkryss, ukesjekk, nettside, ki-sjekk, feilmeldinger eller gjennomgang"
         required: true
         default: time
+      bit:
+        description: "Bare for gjennomgang: navnet på biten (python3 .github/scripts/gjennomgang-biter.py viser dem)"
+        required: false
+        default: ""
 
 concurrency:
-  group: planlagt-claude-${{ inputs.jobb }}
+  group: planlagt-claude-${{ inputs.jobb }}-${{ inputs.bit }}
   cancel-in-progress: false
 
 permissions:
@@ -27,7 +31,7 @@ permissions:
 jobs:
   # Alle jobbene utenom feilmeldinger: ingen kode, ingen skrivetilgang til repoet
   kjor:
-    if: inputs.jobb != 'feilmeldinger'
+    if: inputs.jobb != 'feilmeldinger' && inputs.jobb != 'gjennomgang'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -83,3 +87,37 @@ jobs:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           JOBB: ${{ inputs.jobb }}
         run: python3 .github/scripts/planlagt-claude.py "$JOBB" lagre
+
+  # Kodegjennomgang av én bit (Tor 21.12.2026): Sonnet leser koden og fører funn i feiljakt_funn. Bare lesetilgang til repoet,
+  # ingen Bash, ingen push. Flere biter kan gå samtidig (concurrency-gruppen har bitnavnet).
+  gjennomgang:
+    if: inputs.jobb == 'gjennomgang'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Installer Claude Agent SDK
+        run: pip install -q claude-agent-sdk
+      - name: Forbered (nøkkel og rad)
+        id: forbered
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          BIT: ${{ inputs.bit }}
+        run: python3 .github/scripts/planlagt-claude.py gjennomgang forbered
+      - name: Gå gjennom biten
+        env:
+          BIT: ${{ inputs.bit }}
+        run: python3 .github/scripts/planlagt-claude.py gjennomgang kjor
+      - name: Lagre kostnad og sluttmelding
+        if: always() && steps.forbered.outcome == 'success'
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          BIT: ${{ inputs.bit }}
+        run: python3 .github/scripts/planlagt-claude.py gjennomgang lagre
