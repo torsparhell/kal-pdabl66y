@@ -23,8 +23,8 @@ begin
     'epost', coalesce((select jsonb_agg(jsonb_build_object('id', e.id, 'dato', e.dato, 'fra', e.fra_navn, 'emne', e.emne,
         'tekst', left(e.tekst, 1500)) order by e.dato desc)
       from innsamling.epost e
-      where e.konto = 'kasserer' || chr(64) || 'oslo.lokmann.no' and e.dato > now() - interval '550 days'
-        and (e.emne ilike '%kurs%' or ((e.fra_navn ilike '%odin%' or e.fra_navn ilike '%grenne%' or e.fra_navn ilike '%studieutvalg%')
+      where e.konto = '<foreningskontoen – står i databasen>' and e.dato > now() - interval '550 days'
+        and (e.emne ilike '%kurs%' or ((e.fra_navn ilike '%studieutvalg%' /* + navn som står i databasen */)
              and e.tekst ilike '%kurs%'))), '[]'),
     'oslo', coalesce((select jsonb_agg(jsonb_build_object('handel', o.handel, 'tekst', o.tekst, 'belop', o.belop))
       from public.regnskap_kurs_oslo o), '[]')

@@ -75,10 +75,7 @@ create table if not exists innsamling.drive_faste (
   hvorfor text
 );
 alter table innsamling.drive_faste enable row level security;
-insert into innsamling.drive_faste (id, navn, hvorfor) values
-  ('1O4XnNuyAuZzOQphisKqujcUIhm_IujaH-tVQ_emJe4A', 'Handlingsplan 2026', 'foreningens handlingsplan – kalenderdelen punkt 4 (ÅRET)'),
-  ('1QIO0mNL69eG_JrY1UJiKDKpFQjDAFTLxxIpIB8Sh8qk', 'Årshjul og handlingsplan – status og forslag til saker (nov 2026)', 'foreningens årshjul – kalenderdelen punkt 4 (ÅRET)')
-on conflict (id) do nothing;
+-- (Verdiene – kontoer, dokument-ID-er, kjøp og navn – ligger bare i databasen. Fjernet fra det offentlige repoet 21.12.2026, gjennomgang gk-supabase-2-06.)
 alter table innsamling.drive add column if not exists fast boolean not null default false;
 
 -- 3. ROBUST OPPSTART: én rad per jobb og fast tid. Tikket går hvert minutt og starter alt som har passert de siste

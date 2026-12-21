@@ -165,6 +165,10 @@ async function icloudAlbum(adresse: string) {
 //               standard «lydbok-oppsett»): hjelpere, script, automasjoner, slå av/på.
 //               Tor har godkjent at Claude vedlikeholder Home Assistant (30.11.2026).
 // Header x-claude-ekstra: JSON (bare ASCII) med parametere til modusen.
+// Gjennomgang 21.12.2026: Claude-tilgangen rører aldri lås, port/rullegardin eller alarm – heller ikke via oppskrifter.
+// (Oppskriftene og koden kan ikke lenger skrives fra appene: policy owner_all på hjem_innstillinger.)
+const FARLIG = /\b(lock|cover|alarm_control_panel)[._\/]/i;
+
 async function claudeSjekk(req: Request) {
   const SR = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
   const h = { apikey: SR, Authorization: `Bearer ${SR}` };
@@ -258,6 +262,7 @@ async function claudeSjekk(req: Request) {
     };
     const res: unknown[] = [];
     for (const s of o.steg) {
+      if (FARLIG.test(JSON.stringify(s))) { res.push({ steg: s.ws?.type || s.rest?.sti, feil: "lås, port og alarm er ikke tillatt" }); continue; }
       try {
         if (s.vent) { await new Promise((r) => setTimeout(r, Math.min(Number(s.vent), 60000))); res.push({ vent: s.vent }); continue; }
         if (s.ws) { const [r] = await haWs([s.ws], s.tid || 60000); res.push({ ws: s.ws.type, ok: r.success, feil: r.error, svar: kutt(r.result, s.filter, s.maks) }); continue; }
@@ -329,6 +334,7 @@ async function claudeSjekk(req: Request) {
     const or = await fetch(`${SB_URL}/rest/v1/hjem_innstillinger?id=eq.${encodeURIComponent(oppskrift)}&select=data`, { headers: h, signal: AbortSignal.timeout(TIDSGRENSE) });
     const o = (await or.json())?.[0]?.data;
     if (!o) return svar({ feil: `Fant ikke oppskriften ${oppskrift}` }, 400);
+    if (FARLIG.test(JSON.stringify(o))) return svar({ feil: "Oppskriften rører lås, port eller alarm – ikke tillatt" }, 400);
     ut.oppskrift = oppskrift;
     const logg: unknown[] = [];
     try {

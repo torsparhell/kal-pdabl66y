@@ -50,6 +50,16 @@ function encodeBase64(b: Uint8Array): string {
 const GOOGLE_CLIENT_ID = "519873067283-3ncrts506266do5o4nvgafrrvbj5a5ne.apps.googleusercontent.com";
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 3, idle_timeout: 20 });
+
+// Det som sier hvem Tor er (verv, organisasjoner, politikk), ligger i databasen (config «ledetekst-privat»), ikke i denne
+// offentlige koden (Tor 13.12.2026, gjennomgang 21.12.2026). Leses én gang når funksjonen starter. Mangler raden, brukes nøytral tekst.
+const PRIVAT: Record<string, string> = await (async () => {
+  try {
+    const [r] = await sql`select tekst from public.config where id = 'ledetekst-privat'`;
+    return JSON.parse(r?.tekst ?? "{}");
+  } catch { return {}; }
+})();
+const P = (k: string, ellers = "") => PRIVAT[k] ?? ellers;
 const lager = createClient(URL_, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } }).storage.from("innsamling");
 
 const FORSTE_DAGER = 30;            // første gang: hent e-post fra de siste 30 dagene
@@ -199,11 +209,13 @@ function htmlTilTekst(h: string): string {
     .replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
-const VIKTIGE_LENKER = /(docs\.google|drive\.google|forms\.gle|sheets\.google|dropbox|onedrive|sharepoint|1drv\.ms|zoom\.us|teams\.microsoft|teams\.live|meet\.google|whereby|wetransfer|fiken\.no|lo\.no|sv\.no|lokmann\.no|frifagbevegelse)/i;
+const VIKTIGE_LENKER = /(docs\.google|drive\.google|forms\.gle|sheets\.google|dropbox|onedrive|sharepoint|1drv\.ms|zoom\.us|teams\.microsoft|teams\.live|meet\.google|whereby|wetransfer|fiken\.no)/i;
+// Organisasjonsdomenene Tor bruker står i config ledetekst-privat (viktige_domener), ikke her (gjennomgang 21.12.2026)
+const VIKTIGE_DOMENER = P("viktige_domener") ? new RegExp(`\\b(${P("viktige_domener")})\\.no\\b`, "i") : null;
 function lenker(tekst: string, html: string): string[] {
   const alle = [...(html.match(/href="(https?:\/\/[^"]+)"/gi) ?? []).map((h) => h.slice(6, -1)),
     ...(tekst.match(/https?:\/\/[^\s<>()"']+/g) ?? [])];
-  return [...new Set(alle.map((u) => u.replace(/&amp;/g, "&")).filter((u) => VIKTIGE_LENKER.test(u)))].slice(0, 30);
+  return [...new Set(alle.map((u) => u.replace(/&amp;/g, "&")).filter((u) => VIKTIGE_LENKER.test(u) || !!VIKTIGE_DOMENER?.test(u)))].slice(0, 30);
 }
 
 const LAGRE_TYPER = /\.(pdf|docx?|xlsx?|pptx?|odt|ods|odp|rtf|txt|csv|md|ics|eml|htm|html)$/i;
@@ -333,6 +345,12 @@ async function postkasse(imap: Imap, k: Konto, mappe: string, rolle: string, b: 
       await logg("epost", `${k.epost} ${mappe} uid ${uid}: ${(e as Error).message}`);
       // Feilen gjelder forbindelsen, ikke e-posten: ikke gå forbi den (siste_uid settes under) – prøv igjen neste runde
       if (/brutt|fikk ikke svar|connection|socket|timed? ?out/i.test((e as Error).message)) throw e;
+      // Andre feil (database, rare tegn): prøv samme e-post de neste rundene; først etter tre mislykte forsøk
+      // siste døgn hoppes den over, og da står det i loggen (gjennomgang 21.12.2026).
+      const [{ n: forsok }] = await sql`select count(*)::int n from innsamling.logg where del = 'epost'
+        and melding like ${`${k.epost} ${mappe} uid ${uid}:%`} and tid > now() - interval '1 day'`.catch(() => [{ n: 99 }]);
+      if (forsok < 3) break;
+      await logg("epost", `${k.epost} ${mappe} uid ${uid}: hoppet over etter ${forsok} forsøk`);
     }
     siste = uid; n++; b.antall++;
     await sql`insert into innsamling.postkasser (konto_id, mappe, rolle, uidvalidity, siste_uid) values (${k.konto_id}, ${mappe}, ${rolle}, ${validitet}, ${siste})

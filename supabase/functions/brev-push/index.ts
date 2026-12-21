@@ -750,6 +750,17 @@ async function sjekk(k: Konto, enheter: string[], regler: Regel[], egenkopi: str
         }
         logg.push(`${k.etikett}: varsel for uid ${uid}`);
       }
+      // Etter et avbrudd kan det komme mange på én gang: de 5 nyeste får eget varsel, resten ett samlevarsel
+      // i stedet for å forsvinne stille (gjennomgang 21.12.2026)
+      const resten = k.varsle ? nye.length - 5 : 0;
+      if (resten > 0) {
+        const samle = {
+          aps: { alert: { title: k.etikett, body: `${resten} e-poster til kom mens Brev ikke fikk sjekket` }, "thread-id": "brev", "content-available": 1 },
+          accountID: k.konto_id.toUpperCase(), folder: "INBOX", push: true,
+        };
+        for (const t of enheter) { try { await push(t, samle, `mail-samle-${k.konto_id}`); } catch { /* neste enhet */ } }
+        logg.push(`${k.etikett}: samlevarsel for ${resten} eldre`);
+      }
     } else if (neste - 1 > siste) {
       siste = neste - 1;
     }

@@ -53,31 +53,35 @@ Deno.serve(async (req) => {
     const nevnt = kontoer.filter((k) => tekst.toLowerCase().includes(k.split("@")[0] + "@"));
     const rekke = [...new Set([...knyttet.map((x) => String(x.konto).toLowerCase()), ...nevnt, ...kontoer])].slice(0, 4);
     const oppOrd = ord(tekst);
+    // Gjennomgang 21.12.2026: kontoene og utkastene hentes samtidig, med tidsgrense på hvert Gmail-kall,
+    // så ett kall som henger ikke holder hele panelet.
+    const hent = (url: string, h: Record<string, string>) =>
+      fetch(url, { headers: h, signal: AbortSignal.timeout(8000) }).then((r) => r.json()).catch(() => null);
     // deno-lint-ignore no-explicit-any
-    let best: any = null, bestPoeng = 0;
-    for (const konto of rekke) {
-      const token = await googleToken(konto);
-      if (!token) continue;
+    const kandidater: { poeng: number; utkast: any }[] = [];
+    await Promise.all(rekke.map(async (konto) => {
+      const token = await Promise.race([googleToken(konto), new Promise<null>((r) => setTimeout(() => r(null), 8000))]).catch(() => null);
+      if (!token) return;
       const h = { authorization: `Bearer ${token}` };
-      const l = await (await fetch("https://gmail.googleapis.com/gmail/v1/users/me/drafts?maxResults=15", { headers: h })).json().catch(() => ({}));
-      for (const d of l.drafts ?? []) {
-        const full = await (await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/drafts/${d.id}?format=full`, { headers: h })).json().catch(() => null);
-        const m = full?.message;
-        if (!m) continue;
+      const l = await hent("https://gmail.googleapis.com/gmail/v1/users/me/drafts?maxResults=15", h);
+      // deno-lint-ignore no-explicit-any
+      await Promise.all((l?.drafts ?? []).map(async (d: any) => {
+        const m = (await hent(`https://gmail.googleapis.com/gmail/v1/users/me/drafts/${d.id}?format=full`, h))?.message;
+        if (!m) return;
         const emne = hode(m, "subject"), body = tekstFra(m.payload).trim();
         let poeng = 0;
         if (knyttet.some((x) => String(x.emne).toLowerCase() === emne.toLowerCase())) poeng += 100;
         const dOrd = ord(`${emne} ${body.slice(0, 3000)}`);
         for (const w of oppOrd) if (dOrd.has(w)) poeng += 1;
         if (nevnt.includes(konto)) poeng += 1;
-        if (poeng > bestPoeng) {
-          bestPoeng = poeng;
-          best = { id: d.id, konto, til: hode(m, "to"), kopi: hode(m, "cc"), blindkopi: hode(m, "bcc"), emne, tekst: body.slice(0, 20000) };
-        }
-      }
-      if (bestPoeng >= 100) break;
-    }
-    return svar(200, { utkast: bestPoeng >= 3 ? best : null });
+        kandidater.push({ poeng, utkast: { id: d.id, konto, til: hode(m, "to"), kopi: hode(m, "cc"), blindkopi: hode(m, "bcc"), emne, tekst: body.slice(0, 20000) } });
+      }));
+    }));
+    kandidater.sort((x, y) => y.poeng - x.poeng);
+    const best = kandidater[0]?.utkast ?? null, bestPoeng = kandidater[0]?.poeng ?? 0;
+    // Tre felles ord holdt ikke: krever nå minst 40 % av oppgavens ord (3–6 ord), eller samme emne som et knyttet utkast
+    const grense = Math.max(3, Math.min(6, Math.ceil(oppOrd.size * 0.4)));
+    return svar(200, { utkast: bestPoeng >= grense ? best : null });
   } catch (e) {
     return svar(500, { feil: String((e as Error)?.message ?? e).slice(0, 300) });
   }

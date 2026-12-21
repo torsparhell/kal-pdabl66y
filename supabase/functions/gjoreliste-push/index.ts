@@ -20,14 +20,18 @@ const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SE
 const b64url = (b: Uint8Array | string) =>
   btoa(typeof b === "string" ? b : String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
+// Apple godtar høyst én ny token per 20 min; gjenbruk den i 40 min (som brev-push, gjennomgang 21.12.2026)
+let apnsJwt: { jwt: string; laget: number } | null = null;
 async function jwt(): Promise<string> {
+  if (apnsJwt && Date.now() - apnsJwt.laget < 40 * 60 * 1000) return apnsJwt.jwt;
   const pem = (Deno.env.get("APNS_KEY_P8") ?? "").replace(/-----[^-]+-----/g, "").replace(/\s+/g, "");
   const nøkkel = await crypto.subtle.importKey("pkcs8", Uint8Array.from(atob(pem), (c) => c.charCodeAt(0)),
     { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
   const hode = b64url(JSON.stringify({ alg: "ES256", kid: (Deno.env.get("APNS_KEY_ID") ?? "").trim() }));
   const krav = b64url(JSON.stringify({ iss: TEAM_ID, iat: Math.floor(Date.now() / 1000) }));
   const sig = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, nøkkel, new TextEncoder().encode(`${hode}.${krav}`)));
-  return `${hode}.${krav}.${b64url(sig)}`;
+  apnsJwt = { jwt: `${hode}.${krav}.${b64url(sig)}`, laget: Date.now() };
+  return apnsJwt.jwt;
 }
 
 // Lagrer et varsel med tekst og gir id-en tilbake (null hvis lagringen feilet – varselet sendes likevel).
@@ -123,9 +127,13 @@ Deno.serve(async (req) => {
   const varselId = await lagreVarsel(String(hilsen.tittel ?? "Gjøreliste"), String(hilsen.tekst), null, "morgenhilsen", { dato });
   const token = await jwt();
   const resultat: string[] = [];
+  let levert = 0;
   for (const e of enheter) {
-    const r = await fetch(`https://api.push.apple.com/3/device/${e.token}`, {
-      method: "POST",
+    // Gjennomgang 21.12.2026: én enhet som henger eller kaster skal ikke stoppe resten
+    let r: Response;
+    try {
+    r = await fetch(`https://api.push.apple.com/3/device/${e.token}`, {
+      method: "POST", signal: AbortSignal.timeout(15000),
       headers: {
         authorization: `bearer ${token}`, "apns-topic": TOPIC, "apns-push-type": "alert",
         "apns-priority": "10", "apns-collapse-id": `morgen-${dato}`,
@@ -135,13 +143,15 @@ Deno.serve(async (req) => {
         type: "morgenhilsen", dato, varsel_id: varselId,
       }),
     });
-    if (r.ok) { resultat.push("ok"); continue; }
+    } catch (err) { resultat.push(`feil ${(err as Error).message}`); continue; }
+    if (r.ok) { resultat.push("ok"); levert++; continue; }
     const t = await r.text();
     if (r.status === 410 || /BadDeviceToken|Unregistered|DeviceTokenNotForTopic/.test(t)) {
       await db.from("gjoreliste_push_enheter").delete().eq("token", e.token);
     }
     resultat.push(`${r.status} ${t}`);
   }
-  await db.from("gjoreliste_morgenhilsen").update({ sendt_at: new Date().toISOString(), resultat }).eq("dato", dato);
+  // sendt_at når minst én enhet fikk den, ellers prøver neste kjøring én gang til (resultatet lagres uansett)
+  await db.from("gjoreliste_morgenhilsen").update(levert > 0 || hilsen.resultat ? { sendt_at: new Date().toISOString(), resultat } : { resultat }).eq("dato", dato);
   return new Response(JSON.stringify(resultat), { headers: { "content-type": "application/json" } });
 });

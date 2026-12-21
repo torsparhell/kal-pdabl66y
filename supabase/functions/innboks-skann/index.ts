@@ -110,7 +110,8 @@ async function claude(buf: Uint8Array, mime: string): Promise<string> {
   const key = Deno.env.get("ANTHROPIC_API_KEY");
   // Feil kastes (og prøves igjen), de lagres ikke som beskrivelse av bilaget (feiljakt 13.12.2026)
   if (!key) throw new Error("AI: mangler nøkkel");
-  if (buf.length > 4_500_000) return "for stor for AI";
+  // For stor: ingen beskrivelse (feilteksten skal ikke lagres som ai), men merkes i feil-kolonnen (gjennomgang 21.12.2026)
+  if (buf.length > 4_500_000) throw Object.assign(new Error("for stor for AI"), { forStor: true });
   const blokk = mime === "application/pdf"
     ? { type: "document", source: { type: "base64", media_type: mime, data: b64(buf) } }
     : { type: "image", source: { type: "base64", media_type: mime, data: b64(buf) } };
@@ -160,7 +161,7 @@ Deno.serve(async (req) => {
     from fiken.innboks i left join fiken.innboks_skann s on s.document_id = i.document_id
     where i.borte_siden is null
       and (s.document_id is null
-        or (s.feil is not null and coalesce(s.sist_forsokt, s.skannet) <= now() - interval '1 hour'
+        or (s.feil is not null and s.feil <> 'for stor for AI' and coalesce(s.sist_forsokt, s.skannet) <= now() - interval '1 hour'
             and s.skannet >= now() - interval '3 days'))
     order by (s.document_id is not null), coalesce(s.sist_forsokt, s.skannet), i.document_id limit ${maks}`;
   for (const r of rader) {
@@ -187,6 +188,11 @@ Deno.serve(async (req) => {
       if (!kjent && (tekst || ai)) await sql`insert into public.dokument_fakta (sha256, tekst, ai, kilde) values (${hash}, ${tekst}, ${ai}, 'innboks-skann') on conflict do nothing`;
       n++;
     } catch (e) {
+      if ((e as { forStor?: boolean }).forStor) {
+        // Ikke prøv igjen hver runde: lagre raden som skannet, uten ai, med forklaring i feil
+        await sql`insert into fiken.innboks_skann (document_id, feil, skannet) values (${r.document_id}, ${"for stor for AI"}, now()) on conflict (document_id) do update set feil = excluded.feil, ai = null, skannet = now()`;
+        continue;
+      }
       await sql`insert into fiken.innboks_skann (document_id, feil, sist_forsokt) values (${r.document_id}, ${(e as Error).message}, now()) on conflict (document_id) do update set feil = excluded.feil, sist_forsokt = now()`;
       feil++;
     }

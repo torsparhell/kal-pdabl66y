@@ -113,6 +113,16 @@ const VERKTOY = {
   },
 };
 
+// Norsk kontonummer: 11 sifre, vekter 5,4,3,2,7,6,5,4,3,2 og kontrollsiffer mod 11. Utenlandske (ikke 11 sifre) slipper gjennom.
+function mod11(k: string): boolean {
+  if (k.length !== 11) return true;
+  const v = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
+  const sum = v.reduce((a, w, i) => a + w * Number(k[i]), 0);
+  const rest = 11 - (sum % 11);
+  const kontroll = rest === 11 ? 0 : rest;
+  return kontroll !== 10 && kontroll === Number(k[10]);
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
@@ -152,13 +162,35 @@ ${String(inn.tekst ?? "").slice(0, 12000)}`;
         messages: [{ role: "user", content: melding }],
       }),
     });
-    if (!r.ok) return svar(502, { feil: `Claude svarte ${r.status}`, detalj: (await r.text()).slice(0, 300) });
+    if (!r.ok) {
+      const t = await r.text();
+      const sperre = /ki_sperre/.test(t);
+      return svar(sperre ? 429 : 502, { feil: sperre ? "Claude (brev-faktura): KI-kvoten er brukt opp for nå – å prøve igjen hjelper ikke før om en time"
+        : `Claude (brev-faktura) svarte ${r.status}`, kode: sperre ? "ki_sperre" : `claude_${r.status}`, detalj: t.slice(0, 300) });
+    }
     const j = await r.json();
     const bruk = (j.content ?? []).find((c: { type: string }) => c.type === "tool_use");
-    if (!bruk) return svar(502, { feil: "Claude fant ikke feltene" });
+    if (!bruk) return svar(502, { feil: "Claude (brev-faktura) fant ikke feltene", kode: "ingen_felt" });
+    // Gjennomgang 21.12.2026: fakturaen er data fra utenforstående. Kontonummeret kontrolleres med mod 11 og mot det
+    // samme leverandør hadde på tidligere fakturaer; avvik gir advarsel og sikkerhet «lav», aldri stille betalingsforslag.
+    const f = bruk.input as Record<string, unknown>;
+    const konto = String(f.kontonummer ?? "").replace(/\D/g, "");
+    if (konto) {
+      f.kontonummer = konto;
+      if (!mod11(konto)) { f.kontonummer_advarsel = "Kontonummeret er ikke gyldig (kontrollsifferet stemmer ikke)"; f.sikkerhet = "lav"; }
+      else if (f.leverandor) {
+        const { data: tidligere } = await bruker.from("dokument_fakta").select("faktura")
+          .ilike("faktura->>leverandor", String(f.leverandor)).not("faktura->>kontonummer", "is", null).limit(20);
+        const kjente = new Set((tidligere ?? []).map((x: { faktura: Record<string, unknown> }) => String(x.faktura?.kontonummer ?? "").replace(/\D/g, "")).filter(Boolean));
+        if (kjente.size && !kjente.has(konto)) {
+          f.kontonummer_advarsel = `Nytt kontonummer for ${f.leverandor} – tidligere fakturaer brukte ${[...kjente].join(", ")}. Sjekk med leverandøren før du betaler.`;
+          f.sikkerhet = "lav";
+        }
+      }
+    }
     if (hash) await bruker.rpc("dokument_fakta_faktura", { p_sha256: hash, p_faktura: bruk.input });
     return svar(200, bruk.input);
   } catch (e) {
-    return svar(500, { feil: String((e as Error)?.message ?? e).slice(0, 300) });
+    return svar(500, { feil: `brev-faktura: ${String((e as Error)?.message ?? e).slice(0, 300)}`, kode: "intern" });
   }
 });

@@ -96,6 +96,21 @@ async function claude(melding: string): Promise<any> {
   return inn;
 }
 
+// Feiltekst etter feilregelen (13.12.2026, gjennomgang 21.12.2026): hvilken tjeneste, feilkode, og om det hjelper å prøve igjen.
+function feilTilTor(tjeneste: string, e: unknown): { feil: string; kode: string } {
+  const t = String((e as Error)?.message ?? e);
+  console.error(`${tjeneste}-feil:`, t);
+  if ((e as Error)?.name === "TimeoutError" || (e as Error)?.name === "AbortError")
+    return { feil: `${tjeneste}: Claude svarte ikke i tide. Prøv igjen.`, kode: "tidsavbrudd" };
+  if (/ki_sperre/.test(t)) return { feil: `${tjeneste}: KI-kvoten er brukt opp for nå. Å prøve igjen hjelper ikke før om en time.`, kode: "ki_sperre" };
+  const k = t.match(/^Claude (\d{3})/);
+  if (k) {
+    const kode = Number(k[1]);
+    return { feil: `${tjeneste}: Claude svarte ${kode}` + (kode === 429 || kode >= 500 ? " (overbelastet). Prøv igjen om litt." : ". Prøv igjen, eller legg inn dokumentet på nytt."), kode: `claude_${kode}` };
+  }
+  return { feil: `${tjeneste}: ${t.slice(0, 160)}`, kode: "intern" };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   const db = createClient(URL_, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -121,13 +136,20 @@ Deno.serve(async (req) => {
 
     const { data: mote } = await db.from("mote_moter").select("id,tittel,organ").eq("id", moteId).maybeSingle();
     if (!mote) return svar(404, { feil: "Fant ikke møtet" });
-    const { data: fra } = await db.from("mote_saker").select("rekkefolge").eq("mote_id", moteId);
+    const { data: fra } = await db.from("mote_saker").select("rekkefolge,tittel").eq("mote_id", moteId);
     const start = (fra ?? []).reduce((m, s) => Math.max(m, s.rekkefolge ?? 0), 0);
 
     const r = await claude(`Møte: ${mote.tittel} (${mote.organ})\n\nDet Tor skrev:\n${tekst.slice(0, 8000)}`);
     // deno-lint-ignore no-explicit-any
-    const saker = (r.saker ?? []).filter((s: any) => String(s.tittel ?? "").trim()).slice(0, 40);
-    if (!saker.length) return svar(422, { feil: "Fant ingen saker i teksten" });
+    // Dobbelttrykk eller nytt forsøk (gjennomgang 21.12.2026): saker som alt står på møtet, legges ikke inn igjen
+    const norm = (t: unknown) => String(t ?? "").trim().replace(/[.…]+$/, "").toLowerCase();
+    const finnes = new Set((fra ?? []).map((s) => norm(s.tittel)));
+    // deno-lint-ignore no-explicit-any
+    const alle = (r.saker ?? []).filter((s: any) => String(s.tittel ?? "").trim()).slice(0, 40);
+    if (!alle.length) return svar(422, { feil: "Fant ingen saker i teksten" });
+    // deno-lint-ignore no-explicit-any
+    const saker = alle.filter((s: any) => !finnes.has(norm(s.tittel)));
+    if (!saker.length) return svar(200, { saker: [], fantes: true });
 
     const nr0 = (fra ?? []).length;
     // deno-lint-ignore no-explicit-any
@@ -148,6 +170,6 @@ Deno.serve(async (req) => {
   } catch (e) {
     console.error(e);
     // Kort norsk tekst til appen; den tekniske står i loggen (feiljakt b37-05)
-    return svar(500, { feil: (e as Error)?.name === "TimeoutError" ? "Claude svarte ikke i tide. Prøv igjen." : "Noe gikk galt hos Claude. Prøv igjen." });
+    return svar(500, feilTilTor("mote-saksliste", e));
   }
 });

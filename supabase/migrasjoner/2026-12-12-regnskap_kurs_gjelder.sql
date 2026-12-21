@@ -12,10 +12,7 @@ drop policy if exists owner_all on public.regnskap_kurs_gjelder;
 create policy owner_all on public.regnskap_kurs_gjelder for all using (public.is_owner()) with check (public.is_owner());
 
 -- Lest for hånd fra PDF-ene Tor sendte 12.12.2026
-insert into public.regnskap_kurs_gjelder (purchase_id, fra, til, kilde) values
-  (15114965593, '2026-10-06', '2026-10-08', '«Invoice.pdf»: Listekurs 7-8 oktober 2026 på hotellfakturaen'),
-  (15039785404, '2026-10-13', '2026-10-15', '«Invoice.pdf»: Listekurs 14-15 oktober 2026 på hotellfakturaen')
-on conflict (purchase_id) do update set fra = excluded.fra, til = excluded.til, kilde = excluded.kilde;
+-- (Verdiene – kontoer, dokument-ID-er, kjøp og navn – ligger bare i databasen. Fjernet fra det offentlige repoet 21.12.2026, gjennomgang gk-supabase-2-06.)
 
 create or replace function public.regnskap_kurs()
  returns jsonb language plpgsql security definer set search_path to '' as $function$
@@ -37,8 +34,8 @@ begin
     'epost', coalesce((select jsonb_agg(jsonb_build_object('id', e.id, 'dato', e.dato, 'fra', e.fra_navn, 'emne', e.emne,
         'tekst', left(e.tekst, 1500)) order by e.dato desc)
       from innsamling.epost e
-      where e.konto = 'kasserer' || chr(64) || 'oslo.lokmann.no' and e.dato > now() - interval '550 days'
-        and (e.emne ilike '%kurs%' or ((e.fra_navn ilike '%odin%' or e.fra_navn ilike '%grenne%' or e.fra_navn ilike '%studieutvalg%')
+      where e.konto = '<foreningskontoen – står i databasen>' and e.dato > now() - interval '550 days'
+        and (e.emne ilike '%kurs%' or ((e.fra_navn ilike '%studieutvalg%' /* + navn som ligger i databasen */)
              and e.tekst ilike '%kurs%'))), '[]'),
     'oslo', coalesce((select jsonb_agg(jsonb_build_object('handel', o.handel, 'tekst', o.tekst, 'belop', o.belop))
       from public.regnskap_kurs_oslo o), '[]')

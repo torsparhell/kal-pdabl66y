@@ -121,7 +121,7 @@ Vurder hver påstand bare mot utdragene:
 - «ulikt»: arkivet har et annet tall eller en annen opplysning om samme tema, men det kan ha en forklaring (ulike år, definisjoner, avgrensning). Tor vil vite om det: si kort hva som kan forklare forskjellen.
 - «stemmer»: et utdrag bekrefter påstanden.
 - «ukjent»: ellers.
-Lappen er det Tor ser i referatet midt i møtet: én til to korte setninger, med begge tallene/opplysningene og hvor hans står (f.eks. «Ronny: 130 mrd. Ditt notat fra FU 12. nov: 200 mrd. Kan være ulike år.»). Norsk bokmål. Bruk verktøyet «vurdering».`;
+Lappen er det Tor ser i referatet midt i møtet: én til to korte setninger, med begge tallene/opplysningene og hvor hans står (f.eks. «Per: 130 mrd. Ditt notat fra FU 12. nov: 200 mrd. Kan være ulike år.»). Norsk bokmål. Bruk verktøyet «vurdering».`;
 const SJEKK_V = { name: "vurdering", description: "Vurdering av hver påstand", input_schema: { type: "object", properties: {
   vurderinger: { type: "array", items: { type: "object", properties: {
     nr: { type: "integer" }, status: { type: "string", enum: ["motsier", "ulikt", "stemmer", "ukjent"] },
@@ -184,6 +184,21 @@ async function vakt(db: SupabaseClient, inn: { tekst: string; mote_id?: string; 
   return { lapper, pastander, haiku: v.vurderinger, sonnet: sonnet?.vurderinger ?? null, utdrag: utdrag.length, usd: Number(forbruk.usd.toFixed(5)) };
 }
 
+// Feiltekst etter feilregelen (13.12.2026, gjennomgang 21.12.2026): hvilken tjeneste, feilkode, og om det hjelper å prøve igjen.
+function feilTilTor(tjeneste: string, e: unknown): { feil: string; kode: string } {
+  const t = String((e as Error)?.message ?? e);
+  console.error(`${tjeneste}-feil:`, t);
+  if ((e as Error)?.name === "TimeoutError" || (e as Error)?.name === "AbortError")
+    return { feil: `${tjeneste}: Claude svarte ikke i tide. Prøv igjen.`, kode: "tidsavbrudd" };
+  if (/ki_sperre/.test(t)) return { feil: `${tjeneste}: KI-kvoten er brukt opp for nå. Å prøve igjen hjelper ikke før om en time.`, kode: "ki_sperre" };
+  const k = t.match(/^Claude (\d{3})/);
+  if (k) {
+    const kode = Number(k[1]);
+    return { feil: `${tjeneste}: Claude svarte ${kode}` + (kode === 429 || kode >= 500 ? " (overbelastet). Prøv igjen om litt." : ". Prøv igjen, eller legg inn dokumentet på nytt."), kode: `claude_${kode}` };
+  }
+  return { feil: `${tjeneste}: ${t.slice(0, 160)}`, kode: "intern" };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   const db = createClient(URL_, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -206,7 +221,6 @@ Deno.serve(async (req) => {
     return svar(200, await vakt(db, inn));
   } catch (e) {
     console.error(e);
-    const tidsavbrudd = (e as Error)?.name === "TimeoutError" || (e as Error)?.name === "AbortError";
-    return svar(500, { feil: tidsavbrudd ? "Claude svarte ikke i tide." : "Claude følger med fikk ikke sjekket dette." });
+    return svar(500, feilTilTor("Claude følger med (mote-vakt)", e));
   }
 });

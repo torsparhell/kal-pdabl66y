@@ -369,7 +369,7 @@ async function tilGmail(gi: Imap, sp: Imap, uid: number, mid: string, logg: stri
 }
 
 // ---------- Claude ----------
-const SYSTEM = `Du vurderer om én e-post er spam eller svindel. Mottakeren er en privatperson i Norge (tor på sparhell.no) som også har verv i en fagforening og lager egne apper. Han får e-post fra kolleger, fagforeningen, regnskap og leverandører, Apple og GitHub, banker og butikker han bruker, og nyhetsbrev han har meldt seg på.
+const SYSTEM = `Du vurderer om én e-post er spam eller svindel. Mottakeren er en privatperson i Norge som også har verv i en fagforening og lager egne apper. Han får e-post fra kolleger, fagforeningen, regnskap og leverandører, Apple og GitHub, banker og butikker han bruker, og nyhetsbrev han har meldt seg på.
 
 E-posten kom fram til hans eget webhotell, men kopien som sendes videre til Gmail kom aldri fram der. Det skjer ofte med svindel, men ekte e-post kan også bli borte slik, så det alene er ikke bevis.
 

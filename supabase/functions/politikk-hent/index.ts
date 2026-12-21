@@ -17,10 +17,32 @@ function trygg(u: URL): boolean {
   return true;
 }
 
+// Gjennomgang 21.12.2026: et vanlig domenenavn kan peke til en intern adresse. Slå opp navnet og nekt private,
+// lokale og reserverte adresser før hvert kall (også etter omdirigering).
+function privatIp(ip: string): boolean {
+  const v4 = ip.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+  if (v4) {
+    const [a, b] = [Number(v4[1]), Number(v4[2])];
+    return a === 0 || a === 10 || a === 127 || a >= 224 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254)
+      || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 198 && (b === 18 || b === 19));
+  }
+  const l = ip.toLowerCase();
+  return l === "::1" || l === "::" || l.startsWith("fc") || l.startsWith("fd") || l.startsWith("fe80") || l.startsWith("::ffff:");
+}
+
+async function offentlig(u: URL): Promise<boolean> {
+  const navn = u.hostname;
+  const ips: string[] = [];
+  for (const t of ["A", "AAAA"] as const) {
+    try { ips.push(...await Deno.resolveDns(navn, t)); } catch { /* ingen slike poster */ }
+  }
+  return ips.length > 0 && !ips.some(privatIp);
+}
+
 async function hent(lenke: string) {
   let u = new URL(lenke);
   for (let i = 0; i < 5; i++) {
-    if (!trygg(u)) throw new Error("adressen er ikke tillatt");
+    if (!trygg(u) || !(await offentlig(u))) throw new Error("adressen er ikke tillatt");
     const r = await fetch(u, { redirect: "manual", signal: AbortSignal.timeout(20000),
       headers: { "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15", "accept-language": "nb-NO,nb;q=0.9,no;q=0.8,en;q=0.5" } });
     if (r.status >= 300 && r.status < 400 && r.headers.get("location")) { await r.body?.cancel(); u = new URL(r.headers.get("location")!, u); continue; }

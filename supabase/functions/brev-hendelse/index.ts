@@ -158,7 +158,12 @@ ${kalender.join("\n") || "(tom)"}`;
         messages: [{ role: "user", content: melding }],
       }),
     });
-    if (!r.ok) return svar(502, { feil: `Claude svarte ${r.status}`, detalj: (await r.text()).slice(0, 300) });
+    if (!r.ok) {
+      const t = await r.text();
+      const sperre = /ki_sperre/.test(t);
+      return svar(sperre ? 429 : 502, { feil: sperre ? "Claude (brev-hendelse): KI-kvoten er brukt opp for nå – å prøve igjen hjelper ikke før om en time"
+        : `Claude (brev-hendelse) svarte ${r.status}`, kode: sperre ? "ki_sperre" : `claude_${r.status}`, detalj: t.slice(0, 300) });
+    }
     const j = await r.json();
     const bruk = (j.content ?? []).find((c: { type: string }) => c.type === "tool_use");
     if (!bruk) return svar(502, { feil: "Claude fant ikke noe svar" });

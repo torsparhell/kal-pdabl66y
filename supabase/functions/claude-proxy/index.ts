@@ -6,25 +6,41 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const VIDERE = ["anthropic-version", "anthropic-beta", "content-type", "accept"];
-let godkjent = "";
+// Gjennomgang 21.12.2026: bare meldings-API-et, bare modellene kjøringene bruker, tak på svarlengden, og KI-sperra
+// (ki_kvote «claude-proxy») som brems mot en løpsk kjøring. Godkjent nøkkel huskes i høyst 5 minutter, så en rotert nøkkel tar fort.
+const STIER = /^\/v1\/messages(\/count_tokens)?$/;
+const MODELLER = /^claude-(sonnet|haiku|opus|3-5-haiku|3-7-sonnet)/;
+const MAKS_TOKENS = 64000;
+let godkjent = ""; let godkjentTil = 0;
+const nei = (status: number, type: string, message: string) =>
+  new Response(JSON.stringify({ type: "error", error: { type, message } }), { status, headers: { "content-type": "application/json" } });
 
 Deno.serve(async (req) => {
   const nokkel = (req.headers.get("x-api-key") ?? req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "").trim();
-  if (!nokkel || nokkel !== godkjent) {
+  if (!nokkel || nokkel !== godkjent || Date.now() > godkjentTil) {
     const { data } = await db.rpc("claude_proxy_sjekk", { p_nokkel: nokkel });
-    if (data !== true) return new Response(JSON.stringify({ type: "error", error: { type: "authentication_error", message: "nei" } }), { status: 401 });
-    godkjent = nokkel;
+    if (data !== true) { godkjent = ""; return nei(401, "authentication_error", "nei"); }
+    godkjent = nokkel; godkjentTil = Date.now() + 5 * 60_000;
   }
   const url = new URL(req.url);
   const i = url.pathname.indexOf("/v1/");
-  if (i < 0) return new Response("ukjent sti", { status: 404 });
+  if (i < 0 || !STIER.test(url.pathname.slice(i)) || req.method !== "POST") return nei(404, "not_found_error", "ukjent sti");
+  const tekst = await req.text();
+  let kropp: { model?: string; max_tokens?: number } = {};
+  try { kropp = JSON.parse(tekst); } catch { return nei(400, "invalid_request_error", "ugyldig JSON"); }
+  if (!MODELLER.test(kropp.model ?? "")) return nei(400, "invalid_request_error", `modellen ${kropp.model} er ikke tillatt i proxyen`);
+  if ((kropp.max_tokens ?? 0) > MAKS_TOKENS) return nei(400, "invalid_request_error", `max_tokens over ${MAKS_TOKENS}`);
+  if (!url.pathname.endsWith("/count_tokens")) {
+    const { data: ok } = await db.rpc("ki_kvote", { p_funksjon: "claude-proxy" });
+    if (ok === false) return nei(429, "ki_sperre", "KI-sperra: claude-proxy har brukt opp kvoten (ki_grense)");
+  }
   const hoder = new Headers();
   for (const h of VIDERE) { const v = req.headers.get(h); if (v) hoder.set(h, v); }
   hoder.set("x-api-key", Deno.env.get("ANTHROPIC_API_KEY") ?? "");
   const svar = await fetch(`https://api.anthropic.com${url.pathname.slice(i)}${url.search}`, {
-    method: req.method,
+    method: "POST",
     headers: hoder,
-    body: req.method === "GET" || req.method === "HEAD" ? undefined : req.body,
+    body: tekst,
   });
   // Feil fra API-et logges i ki_kall (Tor 20.12.2026): avvist pga. kreditt eller fakturering betyr at nøkkelen trekker fra
   // feil pott eller at kreditten er tom – kredittvakta varsler da med en gang. Kostnaden for vellykkede kall står i kreditt_kjoring.

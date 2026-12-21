@@ -60,13 +60,23 @@ async function kiFetch(funksjon: string, url: string, init: RequestInit): Promis
 }
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 2, idle_timeout: 20 });
+
+// Det som sier hvem Tor er (verv, organisasjoner, politikk), ligger i databasen (config «ledetekst-privat»), ikke i denne
+// offentlige koden (Tor 13.12.2026, gjennomgang 21.12.2026). Leses én gang når funksjonen starter. Mangler raden, brukes nøytral tekst.
+const PRIVAT: Record<string, string> = await (async () => {
+  try {
+    const [r] = await sql`select tekst from public.config where id = 'ledetekst-privat'`;
+    return JSON.parse(r?.tekst ?? "{}");
+  } catch { return {}; }
+})();
+const P = (k: string, ellers = "") => PRIVAT[k] ?? ellers;
 // Opus som standard; Tor kan velge Sonnet eller Haiku i den lille delen av knappen (18.12.2026)
 const MODELLER: Record<string, string> = { opus: "claude-opus-5-5", sonnet: "claude-sonnet-5-5", haiku: "claude-haiku-5-5" };
 const PRIS: Record<string, [number, number]> = { "claude-opus-5-5": [4, 20], "claude-sonnet-5-5": [2, 10], "claude-haiku-5-5": [0.1, 0.5] };
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info, x-innsamler" };
 const svar = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
-const SYSTEM = `Du er Tors sekretær i e-postappen hans Brev (norsk bokmål). Tor er kasserer i Osloforeningen (lokomotivpersonalet).
+const SYSTEM = `Du er Tors sekretær i e-postappen hans Brev (norsk bokmål). ${P("brevsi_om_tor", "Tor har verv i en fagforening.")}
 Han har trykket «Hva gjør vi med denne?» på én e-post. Han bruker mus, ikke tastatur: han klikker seg gjennom valgene dine.
 Les e-posten, samtalen og konteksten, forstå hva som egentlig trengs, og gi ham ferdige veier å klikke.
 
@@ -197,7 +207,7 @@ Deno.serve(async (req) => {
     const fraNavn = String(e.fra ?? "").replace(/<.*>/, "").replace(/"/g, "").trim();
     const ord = [...new Set(`${normEmne(emne)} ${tale}`.toLowerCase().match(/[a-zæøå0-9]{5,}/g) ?? [])]
       .sort((a, b) => b.length - a.length).slice(0, 4);
-    // Navnet i signaturen også («Mvh Tarald Hosen») – visningsnavnet kan være et kallenavn (18.12.2026: «Rompeldipp»)
+    // Navnet i signaturen også («Mvh Ola Nordmann») – visningsnavnet kan være et kallenavn (18.12.2026)
     const sig = String(e.tekst ?? "").split(/\n\s*>|\n.{0,80}skrev .{0,80}:/)[0]
       .match(/(?:mvh|hilsen|vennlig hilsen|med vennlig hilsen)[,.!\s]+([A-ZÆØÅ][a-zæøåé]+(?:[ -][A-ZÆØÅ][a-zæøåé]+){0,2})/i);
     const navn = [...new Set([...fraNavn.split(/\s+/), ...(sig ? sig[1].split(/[ -]/) : [])])]

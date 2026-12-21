@@ -109,20 +109,22 @@ function osloForskyvning(s: string): string {
 // Dagens dato i Oslo (UTC-datoen er gårsdagens mellom 00 og 02 norsk tid)
 const osloIdag = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Oslo" }).format(new Date());
 
-// Kort norsk feiltekst til Tor; den tekniske teksten havner bare i loggen (feiljakt b37-05)
+// Feiltekst til Tor etter feilregelen (13.12.2026): tjeneste, feilkode og om det hjelper å prøve igjen (gjennomgang 21.12.2026).
+// Den tekniske teksten havner i loggen (feiljakt b37-05).
 function norskFeil(e: unknown): string {
   const t = String((e as Error)?.message ?? e);
   console.error("mote-feil:", t);
-  if ((e as Error)?.name === "TimeoutError" || (e as Error)?.name === "AbortError") return "Claude svarte ikke i tide. Prøv igjen.";
+  if ((e as Error)?.name === "TimeoutError" || (e as Error)?.name === "AbortError") return "Møter (mote): Claude svarte ikke i tide. Prøv igjen.";
+  if (/ki_sperre/.test(t)) return "Møter (mote): KI-kvoten er brukt opp for nå (ki_sperre). Å prøve igjen hjelper ikke før om en time.";
   const k = t.match(/^Claude (\d{3})/);
   if (k) {
     const kode = Number(k[1]);
-    if (kode === 429 || kode >= 500) return "Claude er opptatt akkurat nå. Prøv igjen om litt.";
-    return "Claude kunne ikke lese dette. Prøv igjen, eller legg inn dokumentet på nytt.";
+    if (kode === 429 || kode >= 500) return `Møter (mote): Claude svarte ${kode} (overbelastet). Prøv igjen om litt.`;
+    return `Møter (mote): Claude svarte ${kode} og kunne ikke lese dette. Prøv igjen, eller legg inn dokumentet på nytt.`;
   }
-  if (t.startsWith("Claude svarte uten verktøyet")) return "Claude svarte ikke som ventet. Prøv igjen.";
+  if (t.startsWith("Claude svarte uten verktøyet")) return "Møter (mote): Claude svarte ikke som ventet (uten verktøy). Prøv igjen.";
   if (/^(Fant ingen tekst|Fant ikke|Claude er ikke satt opp)/.test(t)) return t;
-  return "Noe gikk galt. Prøv igjen.";
+  return `Møter (mote): ${t.slice(0, 160)}`;
 }
 
 // `ms`: tidsgrense for kallet (feiljakt b37-03). Lang for tolking av store dokumenter, kortere for spørsmål.
@@ -666,6 +668,15 @@ Deno.serve(async (req) => {
 
     if (handling === "last-opp") {
       const bytes = inn.base64 ? Uint8Array.from(atob(inn.base64), (c) => c.charCodeAt(0)) : null;
+      // Dobbelttrykk eller nytt forsøk etter tidsavbrudd (gjennomgang 21.12.2026): samme fil til samme møte de siste
+      // 10 minuttene gir det samme dokumentet tilbake – ingen ny rad og intet nytt betalt Sonnet-kall.
+      if (bytes) {
+        let q = db.from("mote_dokumenter").select("id,sti").eq("filnavn", inn.filnavn ?? "dokument").eq("storrelse", bytes.length)
+          .gte("opprettet", new Date(Date.now() - 10 * 60_000).toISOString());
+        q = inn.mote_id ? q.eq("mote_id", inn.mote_id) : q.is("mote_id", null);
+        const { data: fins } = await q.limit(1);
+        if (fins?.length) return svar(200, { dokument_id: fins[0].id, sti: fins[0].sti, fantes: true });
+      }
       let sti: string | null = null;
       if (bytes) {
         // Storage tåler bare ASCII i nøkkelen

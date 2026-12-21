@@ -11,16 +11,7 @@ alter table public.regnskap_epost_konto enable row level security;
 drop policy if exists owner_all on public.regnskap_epost_konto;
 create policy owner_all on public.regnskap_epost_konto for all using (public.is_owner()) with check (public.is_owner());
 
-insert into public.regnskap_epost_konto (nr, konto_id, navn)
-select x.nr, k.konto_id, x.navn from (values
-  (0, 'kasserer' || chr(64) || '%', 'Kasserer'),
-  (1, 'torsparhell' || chr(64) || '%', 'Gmail TorSparhell'),
-  (2, 'batblib' || chr(64) || '%', 'Gmail Batblib'),
-  (3, 'tor' || chr(64) || 'sparhell%', 'Sparhell.no'),
-  (4, 'post' || chr(64) || 'jernbanekonferansen%', 'Jernbanekonferansen')) x(nr, m, navn)
-join public.brev_push_kontoer k on lower(k.epost) like x.m
-on conflict (nr) do nothing;
-
+-- (Verdiene – kontoer, dokument-ID-er, kjøp og navn – ligger bare i databasen. Fjernet fra det offentlige repoet 21.12.2026, gjennomgang gk-supabase-2-06.)
 alter table public.regnskap_epost_lest add column if not exists konto int not null default 0;
 alter table public.regnskap_epost_lest add column if not exists imap_uid bigint;
 update public.regnskap_epost_lest set imap_uid = uid where imap_uid is null;
