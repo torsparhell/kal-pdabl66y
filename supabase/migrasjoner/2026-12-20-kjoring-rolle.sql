@@ -85,3 +85,9 @@ alter table public.kreditt_oppsett add column if not exists db_bruker text not n
 -- 10. Første morgen (21.12.2026, migrasjonen kjoring_rolle_brief_tilganger): BRIEF får skrive sine egne config-rader
 --     bakgrunn og hjemme-mal (vernet i config_kjoring_vern), public.gjoreliste_push_antall() erstatter lesing av
 --     gjoreliste_push_enheter, og ukesjekken får lese kjoring_nektet.
+
+-- 10. Første morgen (21.12.2026): kjøringen «nettside» fikk ikke skrive kvittering (typen manglet i sjekken),
+--     og BRIEF fikk ikke telle push-enhetene. Tokenene er hemmelige, så bare kolonnen «oppdatert» er åpen (nok til count(*)).
+alter table public.kjoringer drop constraint kjoringer_type_check;
+alter table public.kjoringer add constraint kjoringer_type_check check (type = any (array['morgen','ettermiddag','uke','tody','chat','annet','innboks','kalender','brief','time','avkryss','feiljakt','rydding','kvoteanalyse','oppsettsjekk','design','nettside','ki-sjekk','feilmeldinger','ukesjekk']));
+grant select (oppdatert) on public.gjoreliste_push_enheter to kjoring;
