@@ -20,6 +20,7 @@ on:
       - "felles/Package.swift"
       - "felles/Sources/Felles/Feiring.swift"
       - "felles/Sources/Felles/Krasjrapport.swift"
+      - "felles/Sources/Felles/Lagringsko.swift"
       - "felles/Sources/Felles/Supabase.swift"
       - ".github/workflows/hjem-mac.yml"
       - "!**/*.md"

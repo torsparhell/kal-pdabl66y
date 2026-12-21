@@ -16,6 +16,8 @@ så en endring her bygger alle appene som bruker pakken.
 | `Komprimering.swift` | Krymper bilder på enheten før opplasting (høyst 1600 px, JPEG 75 %, Tor 14.12.2026). Ikke for Fiken-bilag. Plan: ctx dok-komprimering | Møter (opplasting, Politikk), Gjøreliste (vedlegg) |
 | `Feillogg.swift` | Feil Tor får se lagres i `app_feil` (kø på enheten uten nett, samme feil høyst én gang i minuttet). Appnavnet tas fra bundle-ID-en. Flyttet hit fra Brev 17.12.2026 | Brev, Almanakk (via `KalenderFeil`), Regnskap (via `RegnskapAPI.loggFeil`), Møter (`Feiltekst.norsk`), Gjøreliste (`norskFeil`) |
 | `Feiring.swift` | Grønn helskjerm når noen trykker på en knapp hjemme (`.feiring()`, `Feiring.shared.vis(rad:)`), og `FeiringLive` (sanntid for apper uten egen) | Gjøreliste, Hjem (iPhone og Mac) |
+| `Lagringsko.swift` | `VentendeOp` (en endring som venter på nett: sett inn, oppdater eller slett én rad), `Lagringsko.leggTil` (slår sammen ventende endringer av samme rad) og `Lagringsko.midlertidig(httpKode:)`. Hver app lagrer køen i sin egen fil og har sin egen sendeløkke. **Feltnavnene er filformatet på enhetene – endre dem ikke.** Fra 21.12.2026 | Hjem (`VentendeEndring`), Gjøreliste |
+| `Autolagring.swift` | `UtsattLagring` (lagre litt etter siste tastetrykk, alt som venter kan lagres straks) og `.lagreVedBortgang { }` (lagre når skjermen forsvinner, appen legges bort eller Mac-appen avsluttes). Regnskaps `Autolagring` (kladdelageret) ligger i `felles/Regnskap`. Fra 21.12.2026 | Møter, Budsjett |
 | `Supabase.swift` | Prosjektadresse og nøkkel, innlogging med Gjøreliste-kontoen (`Supabase.loggInn`/`forny`, `SupabaseOkt`), og `LagretInnlogging` (nøkkelring + fornying) | Alle appene |
 
 ## Kalenderen (`felles/Kalender/`, fra 3.12.2026)

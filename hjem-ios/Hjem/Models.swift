@@ -1,3 +1,4 @@
+import Felles
 import Foundation
 import SwiftUI
 #if canImport(UIKit)
@@ -185,15 +186,9 @@ extension UIColor {
 // MARK: - Uten nett (30.11.2026)
 
 /// En endring som ikke har nådd databasen ennå. Lagres på enheten og sendes når nettet er tilbake.
-struct VentendeEndring: Codable, Identifiable {
-    enum Art: String, Codable { case settInn, oppdater, slett }
-    var id = UUID()
-    var art: Art
-    var tabell: String
-    var radId: String
-    /// JSON-felter (for settInn og oppdater)
-    var felter: Data?
-}
+/// Typen er felles med Gjøreliste fra 21.12.2026 (`felles/Sources/Felles/Lagringsko.swift`) – samme feltnavn som før,
+/// så køen som alt ligger i `hjem-cache.json` leses uendret.
+typealias VentendeEndring = VentendeOp
 
 /// Siste kjente data, så appen kan vises uten nett.
 struct HjemCache: Codable {
