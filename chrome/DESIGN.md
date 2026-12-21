@@ -64,7 +64,7 @@ Gamle nøkler (`lydPaa`, `lydStyrke`, møterom) beholdes som de er, så ingentin
 | Fjern oversatte søketreff | trinn 3 | egen kode: Reddit `?tl=`, `translate.goog`, treff i Google etter lenkeadresse | – |
 | YouTube-rydding: lang lydstyrkelinje, popout, uten Spill på TV/Autoavspilling, anbefalte, Shorts, Custom feed-raden; abonnementer lukket | 0.6.8 | egen kode (`moduler/youtube-rydding.*`, `moduler/youtube-volum-side.js`) | – |
 | Lang lydstyrkelinje på Nebula (samme bryter som YouTube) + hjulet | 0.7.0 | egen kode (`moduler/nebula-volum.*`): Nebulas egen linje er en vanlig range-input, så boksen gjøres bare bredere | – |
-| Lydstyrke etter hørselen (YouTube): linja følger øret, linje^(5/3) – 50 % ≈ −10 dB i stedet for −6 dB. Bryter i lydpanelet (under Mindre bass) og på innstillingssiden, nøkkel `tv.yt.kurve`, på som standard | 0.7.31 | egen kode (`moduler/youtube-kurve-side.js`, sidens verden, bytter ut `video.volume` så YouTube ser sin egen verdi) | – |
+| Lydstyrke etter hørselen (YouTube), se 5c | 0.7.31 | egen kode (`moduler/youtube-kurve-side.js`) | – |
 | Musebevegelser som i gamle Opera (+ rocker) | 0.6.9 | gjenkjenningen fra smartUp Gestures (`zimocode/smartup`, js/event.js), resten egen kode (`moduler/musebevegelser.js`) | Apache-2.0 |
 | Tekstretter (YouTube-teksting) | 0.6.0 | Tors egen Tekstretter 1.0.7, lagt i `tekstretter/` nesten uendret | – |
 
@@ -106,6 +106,10 @@ Gamle nøkler (`lydPaa`, `lydStyrke`, møterom) beholdes som de er, så ingentin
 - **Lang lydstyrkelinje:** YouTubes egen linje har bredden skrevet fast i koden (håndtaket går til 40 px uansett bredde),
   så den kan ikke strekkes med CSS. Den skjules og erstattes av en egen glider (156 px, tre ganger 52) i
   `youtube-volum-side.js` (sidens verden), som bruker spillerens `setVolume`/`unMute`, så YouTube husker lydstyrken.
+- **Lydstyrke etter hørselen (Tor 21.12.2026):** YouTubes linje er lineær i amplitude (50 % = −6 dB), så den ble
+  først stille helt nederst. `youtube-kurve-side.js` (sidens verden, document_start) bytter ut `video.volume`:
+  lyden ut blir linje^(5/3) (50 % ≈ −10 dB), mens YouTube leser sin egen verdi som før. Bryter i lydpanelet under
+  Mindre bass og på innstillingssiden, nøkkel `tv.yt.kurve` (klassen `tv-yt-kurve`), på som standard.
 - **Abonnementer:** lukket som standard; en pil til høyre for «Subscriptions» åpner dem. Trykk på selve ordet går
   til abonnementsfeeden som før. Huskes ikke mellom omlastinger (standard er lukket).
 - **Popout:** knapp før fullskjerm-knappen, åpner videoen i bilde-i-bilde (Chromes eget svevende vindu).
