@@ -1131,6 +1131,6 @@ Se jobb-ios/DESIGN.md «Kodegjennomgang 21.12.2026». Angres ved å gå tilbake 
 - Når appen åpnes og sender det som ble krysset av i widgeten, vises angre-boblen nederst («‹tittel› krysset av i widgeten» eller «N krysset av i widgeten»). Angre setter oppgavene tilbake. Tor 21.12.2026.
 - Angre: revert commiten.
 
-## 21.12.2026 – Gjøreliste: kontekst ved trykk, uka i full bredde, tykkere glass i kjedemenyen
+## 21.12.2026 – Gjøreliste iPhone 1.6.5 / Mac 1.2.5: kontekst ved trykk, uka i full bredde, tykkere glass i kjedemenyen
 - iPhone: trykk på en rad viser notatet (høyst tre linjer) og kilde/frist over «Si noe». Uka fra kalenderen får hele radbredden (også Mac). Kjedemenyen har `.thickMaterial`.
 - Angre: revert commitene «Gjøreliste iOS…: …» fra 21.12.2026 kl. 17.
