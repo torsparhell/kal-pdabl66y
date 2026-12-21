@@ -145,10 +145,15 @@ struct MagasinHoved: View {
     }
 
     private func brikkeEtikett(_ navn: String, _ symbol: String, antall: Int?) -> some View {
+        // Symbol og tekst hver for seg (ikke Label) og fast naturlig bredde – regelen for knapper med ramme (KnappEtikett):
+        // en Label i en kapsel kan krympe til bare symbolet når raden blir trang (feiljakt 2026-12-22-fe-regnskap-13)
         HStack(spacing: 5) {
-            Label(navn, systemImage: symbol)
+            Image(systemName: symbol)
+            Text(navn)
             if let antall, antall > 0 { Text("\(antall)").monospacedDigit().fontWeight(.semibold) }
         }
+        .fixedSize()
+        .accessibilityElement(children: .combine)
     }
 
     /// Klare bilag og økta etter den regnes som samme brikke, og hver kvitteringssak som «Kvittering ettersendes»

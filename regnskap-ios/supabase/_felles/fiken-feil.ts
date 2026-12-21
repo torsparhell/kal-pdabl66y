@@ -7,14 +7,15 @@
 const KJENTE: [RegExp, string][] = [
   [/email-address for the recipient is required/i, "kunden har ingen e-postadresse i Fiken"],
   [/already (been )?(settled|paid)/i, "den er alt betalt"],
-  [/not found|does not exist/i, "fant den ikke i Fiken"],
+  [/\bnot found\b|\bdoes not exist\b/i, "fant den ikke i Fiken"],
   [/account.*(locked|closed)|period.*(locked|closed)|låst/i, "perioden eller kontoen er låst i Fiken"],
   [/duplicate|already exists/i, "den finnes alt i Fiken"],
   [/invalid.*date|date.*invalid/i, "datoen ble ikke godtatt"],
   [/invalid.*account|account.*invalid/i, "kontoen ble ikke godtatt"],
-  [/vat|mva/i, "mva-koden ble ikke godtatt"],
+  // Hele ord: «vat» står også inne i «private» og «activate» (feiljakt 2026-12-22-fe-regnskap-09)
+  [/\b(vat|mva)\b/i, "mva-koden ble ikke godtatt"],
   [/file.*(type|format)|unsupported media/i, "Fiken godtar ikke filtypen"],
-  [/too large|payload/i, "fila er for stor for Fiken"],
+  [/too large/i, "fila er for stor for Fiken"],
 ];
 
 /** Hva statuskoden betyr, på norsk */
@@ -38,5 +39,11 @@ export function fikenFeiltekst(status: number, ra: string, sted = "regnskap"): s
   if (/^\s*</.test(String(melding))) melding = "";   // HTML-side
   console.error(`[${sted}] Fiken ${status}: ${String(melding).slice(0, 500)}`);
   const kjent = KJENTE.find(([m]) => m.test(String(melding)))?.[1];
-  return `Fiken svarte ${status} – ${statusTekst(status)}${kjent ? ": " + kjent : ""}.`;
+  // Ingen kjent oversettelse: vis Fikens egen melding kort i parentes, så forklaringen ikke bare er en gjetning
+  let egen = "";
+  if (!kjent) {
+    const m = String(melding ?? "").replace(/\s+/g, " ").trim();
+    egen = m.length <= 120 ? m : m.slice(0, 120).replace(/\s+\S*$/, "");
+  }
+  return `Fiken svarte ${status} – ${statusTekst(status)}${kjent ? ": " + kjent : ""}${egen ? ` (Fiken: «${egen}»)` : ""}.`;
 }

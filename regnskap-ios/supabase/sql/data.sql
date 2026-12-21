@@ -68,12 +68,12 @@ begin
                     'storrelse', v.storrelse, 'tekst', left(v.tekst, 3000), 'grunn', (select g.grunn from public.regnskap_vedlegg_vurdering g where g.vedlegg_id = v.id),
                     'vurdert', exists (select 1 from public.regnskap_vedlegg_vurdering g where g.vedlegg_id = v.id),
                     'sendt', (select s.svar from public.regnskap_sendt s where s.vedlegg_id = v.id and s.svar <> 'sending uvisst')) order by v.id)
-                  from innsamling.vedlegg v where v.epost_id = p.id and v.sti is not null
+                  from innsamling.vedlegg v where v.epost_id = p.id and v.sti is not null and not public.regnskap_epost_dublett(v.id::text)
                     and not exists (select 1 from public.regnskap_vedlegg_vurdering g where g.vedlegg_id = v.id and (not g.hjemme or g.fort_postering is not null)))) e
                 from innsamling.epost p
                where p.konto like 'kasserer' || chr(64) || '%' and p.rolle = 'innboks'
                  and p.dato > now() - interval '120 days' and p.vedlegg_antall > 0
-                 and exists (select 1 from innsamling.vedlegg v where v.epost_id = p.id and v.sti is not null
+                 and exists (select 1 from innsamling.vedlegg v where v.epost_id = p.id and v.sti is not null and not public.regnskap_epost_dublett(v.id::text)
                              and not exists (select 1 from public.regnskap_vedlegg_vurdering g where g.vedlegg_id = v.id and (not g.hjemme or g.fort_postering is not null))
                              and (v.mime like 'application/pdf%' or v.mime like 'image/%' or v.filnavn ~* '\.(pdf|xml|jpe?g|png)$'))) x), '[]')
   ) into v;

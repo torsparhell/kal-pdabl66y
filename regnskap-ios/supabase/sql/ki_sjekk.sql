@@ -32,7 +32,7 @@ AS $function$
 declare
   siste timestamptz;
   siste_kjop bigint;
-  n_innboks int; n_epost int; n_bank int; n_kjop int;
+  n_innboks int; n_epost int; n_bank int; n_kjop int; n_venter int;
   maks bigint;
   ny_id bigint;
   alt jsonb;
@@ -50,10 +50,14 @@ begin
       and not exists (select 1 from regnskap_ki_sett s where s.linje_id = l->>'id');
   select count(*) into n_kjop from fiken.kjop where siste_kjop is not null and purchase_id > siste_kjop;
 
-  alt := jsonb_build_object('siden', siste, 'innboks', n_innboks, 'epost', n_epost,
-                            'banklinjer', n_bank, 'kjop', n_kjop, 'kjop_over', siste_kjop);
+  -- Det live lot stå (ventelista Tor ser i appen) er også «nytt»: ellers skrev en kjøring «Ingenting nytt», og lista ble
+  -- tømt uten at noe var sjekket (feiljakt 2026-12-22-fe-regnskap-10).
+  select count(*) into n_venter from regnskap_grundig_venter();
 
-  if n_innboks + n_epost + n_bank + n_kjop = 0 then
+  alt := jsonb_build_object('siden', siste, 'innboks', n_innboks, 'epost', n_epost,
+                            'banklinjer', n_bank, 'kjop', n_kjop, 'kjop_over', siste_kjop, 'venter', n_venter);
+
+  if n_innboks + n_epost + n_bank + n_kjop + n_venter = 0 then
     insert into regnskap_ki_sjekk_kjoring (kilde, ferdig, noe_nytt, nytt, oppsummering, maks_kjop)
       values (p_kilde, now(), false, alt, 'Ingenting nytt', maks);
     return alt || jsonb_build_object('nytt', false);
@@ -92,15 +96,21 @@ create policy owner_all on public.regnskap_ki_sett for all using (is_owner()) wi
 -- Nye bilag fra appen (alternativ e, 21.12.2026): hent Fiken-innboksen nå og kjør reglene. Haiku leser (innboks-skann,
 -- hver 2. min) og live foreslår kobling. Starter IKKE lenger KI-sjekken (Opus-agent per opplasting, ca. 0,26 USD).
 -- Svarer 'ki': 'startet' fordi lesingen og live-forslaget kommer av seg selv innen et par minutter.
-create or replace function public.regnskap_nye_bilag_sjekk()
-returns jsonb language plpgsql security definer set search_path to 'public' as $$
-declare n int;
+CREATE OR REPLACE FUNCTION public.regnskap_nye_bilag_sjekk()
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+-- Etter «Nytt bilag» i appen. Koblingen kjøres IKKE inne i appens kall (8 s grense; den tok over 8 s i 5 av 189 kjøringer,
+-- og da ble også innbokshentingen rullet tilbake) – den bare merkes, og cron regnskap-koble kjører den innen ett minutt
+-- (samme løsning som 13.12.2026 for regnskap_bilag_finn). Feiljakt 2026-12-22-fe-regnskap-14.
 begin
   if not is_owner() then raise exception 'Ikke tilgang'; end if;
   perform fiken.hent_innboks();
-  n := regnskap_koble();
-  return jsonb_build_object('koblet', n, 'ki', 'startet');
-end $$;
+  perform regnskap_koble_merk();
+  return jsonb_build_object('koblet', null, 'ki', 'startet');
+end $function$;
 revoke all on function public.regnskap_nye_bilag_sjekk() from public, anon;
 grant execute on function public.regnskap_nye_bilag_sjekk() to authenticated;
 
@@ -117,6 +127,8 @@ CREATE OR REPLACE FUNCTION public.regnskap_ki_sjekk_grunnlag(p_siden timestamp w
 AS $function$
 -- Bare det nye og uløste, kort, i ÉN spørring, så KI-sjekken slipper å lete seg fram med mange oppslag
 -- (Tor 18.12.2026: kvotebruken). Banklinjer er «nye» når KI-kontoforslaget ikke har sett dem.
+-- Det som står på ventelista for grundig KI-sjekk (regnskap_grundig_venter) er med uansett alder (feiljakt 2026-12-22-fe-regnskap-10).
+with gv as materialized (select kilde, kilde_id from public.regnskap_grundig_venter())
 select jsonb_build_object(
   'innboks', coalesce((select jsonb_agg(jsonb_build_object(
       'id', u.document_id, 'navn', coalesce(n.navn, u.navn), 'navn_fra', n.kilde, 'opprettet', u.opprettet::date,
@@ -125,12 +137,12 @@ select jsonb_build_object(
     left join public.regnskap_vedlegg_navn n on n.nokkel = 'innboks:' || u.document_id
     left join public.regnskap_innboks_forklaring f on f.document_id = u.document_id
     left join fiken.innboks_skann s on s.document_id = u.document_id
-   where u.forst_sett > p_siden and f.fest_kjop_id is null and f.fest_bilag_id is null
+   where (u.forst_sett > p_siden or exists (select 1 from gv where gv.kilde = 'innboks' and gv.kilde_id = u.document_id::text)) and f.fest_kjop_id is null and f.fest_bilag_id is null
      and not exists (select 1 from public.regnskap_kobling k where k.kilde = 'innboks' and k.kilde_id::text = u.document_id::text)
      and not exists (select 1 from public.regnskap_kobling_claude k where k.kilde = 'innboks' and k.kilde_id::text = u.document_id::text)), '[]'),
   'epost', coalesce((select jsonb_agg(jsonb_build_object('id', v.id, 'fil', v.filnavn, 'les', left(coalesce(v.tekst, ''), 400)))
     from innsamling.vedlegg v join public.regnskap_vedlegg_vurdering r on r.vedlegg_id = v.id and r.hjemme
-   where greatest(v.laget, r.vurdert_at) > p_siden and r.fort_postering is null and not public.regnskap_epost_dublett(v.id::text)
+   where (greatest(v.laget, r.vurdert_at) > p_siden or exists (select 1 from gv where gv.kilde = 'epost' and gv.kilde_id = v.id::text)) and r.fort_postering is null and not public.regnskap_epost_dublett(v.id::text)
      and not exists (select 1 from public.regnskap_kobling k where k.kilde in ('epost','gmail') and k.kilde_id::text = v.id::text)
      and not exists (select 1 from public.regnskap_kobling_claude k where k.kilde in ('epost','gmail') and k.kilde_id::text = v.id::text)), '[]'),
   'banklinjer', coalesce((select jsonb_agg(jsonb_build_object('id', b.linje_id, 'konto', b.konto, 'dato', b.dato, 'belop', b.belop,
@@ -258,6 +270,7 @@ AS $function$
                 and not exists (select 1 from fiken.innboks_skann s where s.document_id = i.document_id))
            + (select count(*) from innsamling.vedlegg x join regnskap_vedlegg_vurdering r on r.vedlegg_id = x.id and r.hjemme
                where x.mime ~* 'pdf|image' and x.ki_lest is null
+                 and coalesce(x.storrelse, 0) <= 4500000 and x.sti is not null
                  and length(regexp_replace(coalesce(x.tekst, ''), '<!--.*?-->', '', 'g')) < 40)
            + (select count(*) from regnskap_live_ko where ferdig is null and (resultat is distinct from 'feil' or forsok < 3)))
   where public.is_owner();
