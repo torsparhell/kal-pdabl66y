@@ -3,6 +3,7 @@ package no.sparhell.symptomer
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.json.JSONArray
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.io.File
 import java.time.Instant
@@ -204,13 +205,43 @@ object Lager {
 
     private fun fil(ctx: Context): File = File(ctx.filesDir, "symptomer-${no.sparhell.felles.Konto.id(ctx) ?: "lokal"}.json")
 
+    /** Sann når fila på telefonen ikke kunne leses (ødelagt): da skal ingenting sendes til kontoen før den er hentet. */
+    @Volatile var fraOdelagtFil = false
+
     fun last(ctx: Context): Data = synchronized(laas) {
-        data.value ?: (runCatching { Json.fraJson(JSONObject(fil(ctx).readText())) }.getOrNull() ?: Data()).also { data.value = it }
+        data.value ?: lesFil(ctx).also { data.value = it }
     }
 
+    /** Leser fila. Er den ødelagt, tas en kopi (.bad) og feilen lagres, i stedet for å bli stille til tom data (gk 21.12.2026). */
+    private fun lesFil(ctx: Context): Data {
+        val f = fil(ctx)
+        if (!f.exists()) return Data()
+        return runCatching { Json.fraJson(JSONObject(f.readText())) }.getOrElse { e ->
+            runCatching { f.copyTo(File(f.path + ".bad"), overwrite = true) }
+            fraOdelagtFil = true
+            no.sparhell.felles.Feillogg.logg(ctx, "Lager.last", "Datafila kunne ikke leses: ${e.javaClass.simpleName}")
+            Data()
+        }
+    }
+
+    private val skriveScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+    private var skriveJobb: kotlinx.coroutines.Job? = null
+
+    /** Oppdaterer skjermen med en gang; fila skrives trygt (tmp + rename) litt etter, ikke på hovedtråden per tastetrykk. */
     private fun skriv(ctx: Context, d: Data) {
         data.value = d
-        runCatching { fil(ctx).writeText(Json.tilJson(d).toString()) }
+        skriveJobb?.cancel()
+        skriveJobb = skriveScope.launch { kotlinx.coroutines.delay(300); skrivNaa(ctx) }
+    }
+
+    /** Skriver det som ligger i minnet nå til fila. */
+    fun skrivNaa(ctx: Context) = synchronized(laas) {
+        val d = data.value ?: return@synchronized
+        val f = fil(ctx); val tmp = File(f.path + ".tmp")
+        runCatching {
+            tmp.writeText(Json.tilJson(d).toString())
+            if (!tmp.renameTo(f)) { f.delete(); check(tmp.renameTo(f)) { "rename" } }
+        }.onFailure { e -> no.sparhell.felles.Feillogg.logg(ctx, "Lager.skriv", "Datafila ble ikke lagret: ${e.javaClass.simpleName}") }
     }
 
     /** Endrer, lagrer på telefonen og planlegger lagring i kontoen. */
@@ -223,9 +254,9 @@ object Lager {
     fun flettInn(ctx: Context, f: (Data) -> Data): Data = synchronized(laas) { f(last(ctx)).also { skriv(ctx, it) } }
 
     /** For testene: start med disse dataene. */
-    fun erstatt(ctx: Context, d: Data) = synchronized(laas) { skriv(ctx, d) }
+    fun erstatt(ctx: Context, d: Data) = synchronized(laas) { skriv(ctx, d); fraOdelagtFil = false }
 
     fun nullstill() { data.value = null }
 
-    fun slettFil(ctx: Context, id: String) { File(ctx.filesDir, "symptomer-$id.json").delete() }
+    fun slettFil(ctx: Context, id: String) { skriveJobb?.cancel(); File(ctx.filesDir, "symptomer-$id.json").delete() }
 }

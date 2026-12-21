@@ -6,6 +6,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -40,6 +42,10 @@ object AppInfo {
     var vedUtlogging: (ctx: Context, id: String?, behold: Boolean) -> Unit = { _, _, _ -> }
     /** Har appen endringer som ikke er lagret i kontoen? */
     var harUlagret: (ctx: Context, id: String) -> Boolean = { _, _ -> false }
+    /** Hvor mange endringer som venter på å bli lagret i kontoen (0 = ingen, -1 = ukjent antall, men noe venter). */
+    var antallUlagret: (ctx: Context, id: String) -> Int = { c, i -> if (harUlagret(c, i)) -1 else 0 }
+    /** Prøver å sende det som venter, nå. Sann når alt er lagret i kontoen. */
+    var sendNaa: suspend (ctx: Context) -> Boolean = { true }
 }
 
 val Norsk: Locale = Locale.forLanguageTag("nb-NO")
@@ -126,7 +132,11 @@ object Konto {
     suspend fun loggInn(ctx: Context, epost: String, passord: String): String? {
         val s = http("POST", "/auth/v1/token?grant_type=password", JSONObject().put("email", epost.trim()).put("password", passord).toString())
         if (s.kode == -1) return INGEN_NETT
-        if (!s.ok) return "Feil e-post eller passord."
+        if (!s.ok) {
+            if (s.kode in 400..401) return "Feil e-post eller passord."
+            Feillogg.logg(ctx, "Konto.loggInn", "Innlogging feilet (HTTP ${s.kode})")
+            return "Kontoen svarte ikke (feil ${s.kode}). Prøv igjen om litt."
+        }
         val gammel = id(ctx)
         lagreOkt(ctx, s.json())
         if (gammel != id(ctx)) AppInfo.vedNyBruker()
@@ -145,15 +155,26 @@ object Konto {
         }
     }
 
+    /** Bare én fornyelse om gangen: samme refresh-token brukt to ganger gir 400 og tvungen utlogging (gk 21.12.2026). */
+    private val fornyLaas = Mutex()
+
     suspend fun token(ctx: Context): String? {
         val p = prefs(ctx)
-        val access = p.getString("access", null) ?: return null
-        if (p.getLong("utloper", 0) - System.currentTimeMillis() > 60_000) return access
-        val refresh = p.getString("refresh", null) ?: return null
-        val s = http("POST", "/auth/v1/token?grant_type=refresh_token", JSONObject().put("refresh_token", refresh).toString())
-        if (s.ok) { lagreOkt(ctx, s.json()); return p.getString("access", null) }
-        if (s.kode in 400..401) withContext(Dispatchers.Main) { loggUt(ctx, tvunget = true) }
-        return null
+        p.getString("access", null) ?: return null
+        if (p.getLong("utloper", 0) - System.currentTimeMillis() > 60_000) return p.getString("access", null)
+        return fornyLaas.withLock {
+            // En annen del av appen kan ha fornyet mens vi ventet på låsen.
+            val access = p.getString("access", null) ?: return@withLock null
+            if (p.getLong("utloper", 0) - System.currentTimeMillis() > 60_000) return@withLock access
+            val refresh = p.getString("refresh", null) ?: return@withLock null
+            val s = http("POST", "/auth/v1/token?grant_type=refresh_token", JSONObject().put("refresh_token", refresh).toString())
+            if (s.ok) { lagreOkt(ctx, s.json()); return@withLock p.getString("access", null) }
+            if (s.kode in 400..401) {
+                Feillogg.logg(ctx, "Konto.token", "Innloggingen kunne ikke fornyes (HTTP ${s.kode})")
+                withContext(Dispatchers.Main) { loggUt(ctx, tvunget = true) }
+            }
+            null
+        }
     }
 
     fun loggUt(ctx: Context, tvunget: Boolean = false) {
@@ -180,17 +201,31 @@ data class Ulest(val id: String, val knapp: String?, val varsel: String?)
 /** Claude-chatten: én tråd per app i trening_meldinger (app = [AppInfo.nokkel]). */
 object Chat {
     val meldinger = MutableStateFlow<List<Melding>>(emptyList())
+    /** Miniatyrer av skjermbilder hun har sendt i denne økta (små, ikke hele skjermen – gk 21.12.2026). */
     val lokaleBilder = mutableMapOf<String, android.graphics.Bitmap>()
+    private fun miniatyr(b: android.graphics.Bitmap): android.graphics.Bitmap {
+        val bredde = 180
+        return if (b.width > bredde) android.graphics.Bitmap.createScaledBitmap(b, bredde, (b.height * bredde.toFloat() / b.width).toInt(), true) else b
+    }
     private val app get() = AppInfo.nokkel
 
-    suspend fun sendMelding(ctx: Context, tekst: String, bilde: android.graphics.Bitmap?, b64: String?, skjerm: String): Boolean {
+    /**
+     * Sender en melding. [id] lages av skjermen og brukes på nytt ved nytt forsøk, så en melding som kom fram
+     * selv om svaret tok for lang tid, ikke lagres to ganger (gk 21.12.2026).
+     */
+    suspend fun sendMelding(ctx: Context, tekst: String, bilde: android.graphics.Bitmap?, b64: String?, skjerm: String,
+                            id: String = java.util.UUID.randomUUID().toString()): Boolean {
         val t = Konto.token(ctx) ?: return false
         val versjon = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).let { "${it.versionName} (${androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(it)})" } }.getOrDefault("")
-        val body = JSONObject().put("app", app).put("rolle", "bruker").put("tekst", tekst).put("skjerm", skjerm).put("versjon", versjon)
+        val body = JSONObject().put("id", id).put("app", app).put("rolle", "bruker").put("tekst", tekst).put("skjerm", skjerm).put("versjon", versjon)
         if (b64 != null) body.put("bilde", b64)
-        val s = http("POST", "/rest/v1/trening_meldinger?select=id", body.toString(), t, mapOf("Prefer" to "return=representation"), vent = 60000)
-        if (!s.ok) return false
-        runCatching { JSONArray(s.tekst).getJSONObject(0).getString("id") }.getOrNull()?.let { id -> if (bilde != null) lokaleBilder[id] = bilde }
+        val s = http("POST", "/rest/v1/trening_meldinger?select=id", body.toString(), t,
+            mapOf("Prefer" to "return=minimal,resolution=ignore-duplicates"), vent = 60000)
+        if (!s.ok) {
+            Feillogg.logg(ctx, "Chat.sendMelding", "Meldingen ble ikke sendt (HTTP ${s.kode})")
+            return false
+        }
+        if (bilde != null) lokaleBilder[id] = miniatyr(bilde)
         hentMeldinger(ctx)
         return true
     }

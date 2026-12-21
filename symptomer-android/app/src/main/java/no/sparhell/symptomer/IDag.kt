@@ -40,7 +40,8 @@ fun styrkeFarge(n: Int): Color {
 
 /** Hva arket skal logge: et nytt symptom, eller ny styrke for en pågående episode. */
 sealed interface Ark {
-    data class Ny(val symptomId: String) : Ark
+    /** [dato] = en tidligere dag hun logger i ettertid fra Kalender (null = nå). */
+    data class Ny(val symptomId: String, val dato: String? = null) : Ark
     data class Endre(val hendelseId: String) : Ark
     data object NyttSymptom : Ark
 }
@@ -233,6 +234,8 @@ fun LoggArk(d: Data, ark: Ark, onLukk: () -> Unit, onByttTil: (Ark) -> Unit) {
     val ctx = LocalContext.current.applicationContext
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var hendelseId by remember(ark) { mutableStateOf((ark as? Ark.Endre)?.hendelseId) }
+    // Angre inne i arket: boblen nederst ligger bak arket mens det er åpent (gk 21.12.2026).
+    var angre by remember(ark) { mutableStateOf<(() -> Unit)?>(null) }
     val h = hendelseId?.let { id -> d.logget.firstOrNull { it.id == id } }
     val symptom = when (ark) {
         is Ark.Ny -> d.symptom(ark.symptomId)
@@ -243,7 +246,10 @@ fun LoggArk(d: Data, ark: Ark, onLukk: () -> Unit, onByttTil: (Ark) -> Unit) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
             if (ark == Ark.NyttSymptom) { NyttSymptomInnhold(onLaget = { onByttTil(Ark.Ny(it.id)) }); return@Column }
             if (symptom == null) return@Column
-            Text(symptom.navn, style = MaterialTheme.typography.titleLarge)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(symptom.navn, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                angre?.let { a -> TextButton(onClick = { a(); angre = null; no.sparhell.felles.angreBoble.value = null; onLukk() }) { Text("Angre") } }
+            }
             Text(if (h == null) "Hvor ille nå?" else "Hvor ille nå? Logget kl. ${h.start.atZone(Klokke.sone).format(Kl)}",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -255,7 +261,10 @@ fun LoggArk(d: Data, ark: Ark, onLukk: () -> Unit, onByttTil: (Ark) -> Unit) {
                             .background(if (valgt) MaterialTheme.colorScheme.primary else styrkeFarge(n))
                             .then(if (vanlig) Modifier.border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape) else Modifier)
                             .clickable {
-                                if (h == null) hendelseId = Handling.logg(ctx, symptom, n)
+                                if (h == null) {
+                                    hendelseId = Handling.logg(ctx, symptom, n, (ark as? Ark.Ny)?.dato?.let { LocalDate.parse(it) })
+                                    angre = no.sparhell.felles.angreBoble.value?.angre
+                                }
                                 else if (h.pagaar) Handling.nyStyrke(ctx, h.id, n)
                                 else Handling.endre(ctx, h.id) { it.copy(styrke = n, topp = n) }
                             }

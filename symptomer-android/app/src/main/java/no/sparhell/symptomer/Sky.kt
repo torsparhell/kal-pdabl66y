@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import no.sparhell.felles.FeilBanner
 import no.sparhell.felles.Konto
 import no.sparhell.felles.http
 import org.json.JSONArray
@@ -40,33 +41,82 @@ object Sky {
         ventende = scope.launch { delay(1500); push(ctx) }
     }
 
-    private suspend fun hentFraKonto(t: String): Pair<Boolean, Data?> {
+    private class Rad(val ok: Boolean, val data: Data?, val oppdatert: String?, val kode: Int)
+
+    private suspend fun hentFraKonto(t: String): Rad {
         val s = http("GET", "/rest/v1/trening_data?select=data,oppdatert&app=eq.symptomer", token = t)
-        if (!s.ok) return false to null
-        val rad = runCatching { JSONArray(s.tekst).getJSONObject(0) }.getOrNull() ?: return true to null
-        return true to runCatching { Json.fraJson(rad.getJSONObject("data")) }.getOrNull()
+        if (!s.ok) return Rad(false, null, null, s.kode)
+        val rad = runCatching { JSONArray(s.tekst).getJSONObject(0) }.getOrNull() ?: return Rad(true, null, null, s.kode)
+        return Rad(true, runCatching { Json.fraJson(rad.getJSONObject("data")) }.getOrNull(), rad.optString("oppdatert"), s.kode)
     }
 
-    /** Slår sammen med kontoen og lagrer der. Uten nett prøver WorkManager igjen av seg selv. */
+    /**
+     * Slår sammen med kontoen og lagrer der. Lagringen gjelder bare hvis kontoen ikke er endret siden vi hentet
+     * (oppdatert er lik), ellers hentes og flettes det på nytt – så to telefoner ikke overskriver hverandre (gk 21.12.2026).
+     * Uten nett prøver WorkManager igjen av seg selv.
+     */
     suspend fun push(ctx: Context): Boolean = laas.withLock {
         val id = Konto.id(ctx) ?: return@withLock false
-        val t = Konto.token(ctx) ?: run { status.value = "Venter på nett"; return@withLock false }
-        val (ok, fjern) = hentFraKonto(t)
-        if (!ok) { status.value = "Venter på nett"; return@withLock false }
-        val d = if (fjern != null) Lager.flettInn(ctx) { Flett.flett(it, fjern) } else Lager.last(ctx)
-        val body = JSONObject().put("user_id", id).put("app", "symptomer").put("data", Json.tilJson(d))
-            .put("oppdatert", Instant.now().toString()).toString()
-        val s = http("POST", "/rest/v1/trening_data?on_conflict=user_id,app", body, t, mapOf("Prefer" to "resolution=merge-duplicates,return=minimal"))
-        if (s.ok && Lager.data.value === d) settUlagret(ctx, false)
-        status.value = if (s.ok) "Lagret i kontoen" else "Venter på nett"
-        s.ok
+        repeat(3) {
+            val t = Konto.token(ctx) ?: run { status.value = "Venter på nett"; return@withLock false }
+            val fjern = hentFraKonto(t)
+            if (!fjern.ok) { feil(ctx, fjern.kode); return@withLock false }
+            val d = if (fjern.data != null) Lager.flettInn(ctx) { Flett.flett(it, fjern.data) } else Lager.last(ctx)
+            val naa = Instant.now().toString()
+            val s = if (fjern.oppdatert == null) {
+                val body = JSONObject().put("user_id", id).put("app", "symptomer").put("data", Json.tilJson(d)).put("oppdatert", naa).toString()
+                // Bare ny rad: finnes raden alt (en annen telefon rakk først), gir det 409 og et nytt forsøk.
+                http("POST", "/rest/v1/trening_data", body, t, mapOf("Prefer" to "return=representation"))
+            } else {
+                val body = JSONObject().put("data", Json.tilJson(d)).put("oppdatert", naa).toString()
+                http("PATCH", "/rest/v1/trening_data?app=eq.symptomer&user_id=eq.$id&oppdatert=eq." +
+                    java.net.URLEncoder.encode(fjern.oppdatert, "UTF-8"), body, t, mapOf("Prefer" to "return=representation"))
+            }
+            val traff = s.ok && runCatching { JSONArray(s.tekst).length() > 0 }.getOrDefault(false)
+            if (traff) {
+                if (Lager.data.value === d) settUlagret(ctx, false)
+                Lager.fraOdelagtFil = false
+                status.value = "Lagret i kontoen"
+                return@withLock true
+            }
+            if (!s.ok && s.kode != 409) { feil(ctx, s.kode); return@withLock false }
+        }
+        status.value = "Venter på nett"
+        false
+    }
+
+    /** Sletter alt i Symptomer: raden i kontoen og fila på telefonen. Starter på nytt med oppstartsskjermen. */
+    suspend fun slettAlt(ctx: Context): Boolean = laas.withLock {
+        val id = Konto.id(ctx) ?: return@withLock false
+        val t = Konto.token(ctx) ?: return@withLock false
+        val s = http("DELETE", "/rest/v1/trening_data?app=eq.symptomer&user_id=eq.$id", token = t)
+        if (!s.ok) return@withLock false
+        ventende?.cancel()
+        settUlagret(ctx, false)
+        Lager.slettFil(ctx, id)
+        Lager.erstatt(ctx, Data())
+        true
+    }
+
+    /** Uten nett er alt som det skal (appen virker på telefonen). Svarer kontoen med en feil, vises banneret. */
+    private fun feil(ctx: Context, kode: Int) {
+        status.value = "Venter på nett"
+        if (kode > 0 && kode != 401) FeilBanner.vis(ctx, "Kontoen", "HTTP $kode", "Loggen er lagret på telefonen, men ikke i kontoen ennå.", "Sky.push") { scope.launch { push(ctx) } }
     }
 
     /** Henter fra kontoen og slår sammen med telefonen. Har telefonen noe kontoen ikke har, sendes det opp. */
+    /** Sann når første henting etter oppstart er ferdig (eller feilet). Før det vises ikke oppstartsskjermen (gk 21.12.2026). */
+    val forsteHentingFerdig = MutableStateFlow(false)
+
     suspend fun hent(ctx: Context) {
+        try { hentInn(ctx) } finally { forsteHentingFerdig.value = true }
+    }
+
+    private suspend fun hentInn(ctx: Context) {
         val t = Konto.token(ctx) ?: return
-        val (ok, fjern) = laas.withLock { hentFraKonto(t) }
-        if (!ok) return
+        val rad = laas.withLock { hentFraKonto(t) }
+        if (!rad.ok) return
+        val fjern = rad.data
         if (fjern == null) { push(ctx); return }
         val etter = Lager.flettInn(ctx) { Flett.flett(it, fjern) }
         if (etter != fjern) push(ctx)

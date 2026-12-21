@@ -54,9 +54,12 @@ object Handling {
     }
 
     /** Logger en ny plage med styrken hun trykket. Episoder står som «pågår» til hun trykker «Over». Gir id-en. */
-    fun logg(ctx: Context, symptom: Symptom, styrke: Int): String {
+    fun logg(ctx: Context, symptom: Symptom, styrke: Int, dato: LocalDate? = null): String {
         val foer = Lager.last(ctx)
-        val h = Hendelse(nyId(), symptom.id, Klokke.naa(), styrke, pagaar = symptom.type == Type.EPISODE, endret = stempel())
+        // En tidligere dag (fra Kalender, gk 21.12.2026): kl. 12 den dagen, og den pågår ikke nå.
+        val tidligere = dato != null && dato != Klokke.idag()
+        val start = if (tidligere) dato!!.atTime(12, 0).atZone(Klokke.sone).toInstant() else Klokke.naa()
+        val h = Hendelse(nyId(), symptom.id, start, styrke, pagaar = !tidligere && symptom.type == Type.EPISODE, endret = stempel())
         Lager.endre(ctx) { d ->
             // Logger hun noe, er dagen ikke lenger «bra».
             val dag = h.start.dato()
@@ -217,6 +220,12 @@ class Oppfolging(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
                 .addAction(0, "Litt", svar(1, 1))
                 .addAction(0, "Nei", svar(0, 2))
                 .setAutoCancel(true)
+                // Medisin og plage vises ikke på låst skjerm (gk 21.12.2026).
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setPublicVersion(
+                    NotificationCompat.Builder(ctx, KANAL).setSmallIcon(R.drawable.ic_varsel)
+                        .setContentTitle("Symptomer").setContentText("Hjalp det du tok?").build(),
+                )
                 .build()
             NotificationManagerCompat.from(ctx).notify(h.id.hashCode(), v)
         }

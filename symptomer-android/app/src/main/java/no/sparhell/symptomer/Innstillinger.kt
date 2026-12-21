@@ -175,9 +175,11 @@ fun InnstillingerSkjerm(d: Data, onTilbake: () -> Unit) {
             Gruppe {
                 Column(Modifier.padding(16.dp)) {
                     Text("Innlogget som ${okt?.epost ?: ""}", style = MaterialTheme.typography.bodyLarge)
-                    Text("Samme konto som Vaner, Løft og 75 Hard. Bare du kan lese det du logger.", style = MaterialTheme.typography.bodySmall,
+                    Text("Samme konto som Vaner, Løft og 75 Hard. Andre kan ikke lese det du logger.", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    TextButton(onClick = { Konto.loggUt(ctx) }, modifier = Modifier.padding(top = 4.dp)) { Text("Logg ut") }
+                    val loggUt = no.sparhell.felles.rememberLoggUt()
+                    TextButton(onClick = loggUt, modifier = Modifier.padding(top = 4.dp)) { Text("Logg ut") }
+                    SlettAltKnapp()
                     Text("Versjon ${Oppdatering.versjon(ctx)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -241,3 +243,32 @@ private fun Bryter(tittel: String, under: String?, pa: Boolean, onEndre: (Boolea
 }
 
 fun Modifier.clickableRad(onClick: () -> Unit): Modifier = this.clickable(onClick = onClick)
+
+
+/**
+ * «Slett alle dataene mine» (gk 21.12.2026): helsedata skal kunne slettes i appen, ikke bare via chat eller e-post.
+ * Valgboksen sier hele handlingen; det kan ikke angres, fordi kontoens kopi slettes også.
+ */
+@Composable
+private fun SlettAltKnapp() {
+    val ctx = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    var spor by remember { mutableStateOf(false) }
+    var sletter by remember { mutableStateOf(false) }
+    TextButton(onClick = { spor = true }) { Text("Slett alle dataene mine") }
+    if (spor) AlertDialog(
+        onDismissRequest = { if (!sletter) spor = false },
+        text = { Text("Alt du har logget i Symptomer slettes fra telefonen og kontoen. Det kan ikke angres. Vaner, Løft og 75 Hard berøres ikke.") },
+        confirmButton = {
+            TextButton(enabled = !sletter, onClick = {
+                sletter = true
+                scope.launch {
+                    val ok = Sky.slettAlt(ctx)
+                    sletter = false; spor = false
+                    if (!ok) no.sparhell.felles.FeilBanner.vis(ctx, "Kontoen", "slett", "Dataene ble ikke slettet. Prøv igjen når du er på nett.", "SlettAlt")
+                }
+            }) { Text("Slett alt i Symptomer") }
+        },
+        dismissButton = { TextButton(enabled = !sletter, onClick = { spor = false }) { Text("Avbryt") } },
+    )
+}

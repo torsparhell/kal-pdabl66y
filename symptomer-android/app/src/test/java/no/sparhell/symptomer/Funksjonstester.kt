@@ -214,4 +214,60 @@ class Funksjonstester {
         assertEquals(1, data().logget.single().virket)
         assertNull(rule.onAllNodesWithText("Hjalp Paracet?").fetchSemanticsNodes().firstOrNull())
     }
+
+    // --- Rettinger fra kodegjennomgangen 21.12.2026 ---
+
+    @Test
+    fun bakgrunnsjobber_vet_hvilken_app_de_er() {
+        // Appen setter opp fellesmodulen i Application, ikke bare i MainActivity (varsler når appen er lukket).
+        assertTrue(ApplicationProvider.getApplicationContext<android.app.Application>() is SymptomerApplication)
+        no.sparhell.felles.AppInfo.nokkel = "app"
+        settOppAppInfo()
+        assertEquals("symptomer", no.sparhell.felles.AppInfo.nokkel)
+    }
+
+    @Test
+    fun odelagt_fil_blir_ikke_stille_til_tom_data() {
+        val fil = java.io.File(ctx.filesDir, "symptomer-test.json")
+        fil.writeText("{ikke json")
+        Lager.nullstill()
+        val d = Lager.last(ctx)
+        assertTrue(d.symptomer.isEmpty())
+        assertTrue(Lager.fraOdelagtFil)
+        assertTrue(java.io.File(fil.path + ".bad").exists())
+    }
+
+    @Test
+    fun lagring_skrives_trygt_til_fila() {
+        startMed(Data(symptomer = listOf(hodepine), inn = Innstillinger(oppsettFerdig = true, endret = 1)))
+        Lager.skrivNaa(ctx)
+        Lager.nullstill()
+        assertEquals("Hodepine", Lager.last(ctx).symptomer.single().navn)
+        assertFalse(java.io.File(ctx.filesDir, "symptomer-test.json.tmp").exists())
+    }
+
+    @Test
+    fun logg_for_en_tidligere_dag() {
+        startMed(Data(symptomer = listOf(hodepine), inn = Innstillinger(oppsettFerdig = true, endret = 1)))
+        val igaar = idag.minusDays(1)
+        Handling.logg(ctx, hodepine, 6, igaar)
+        val h = data().logget.single()
+        assertEquals(igaar, h.start.atZone(Klokke.sone).toLocalDate())
+        assertFalse(h.pagaar)
+    }
+
+    @Test
+    fun logg_ut_med_ulagrede_endringer_spor_forst() {
+        startMed(Data(symptomer = listOf(hodepine), inn = Innstillinger(oppsettFerdig = true, endret = 1)))
+        ctx.getSharedPreferences("synk", Context.MODE_PRIVATE).edit().putBoolean("ulagret-test", true).commit()
+        rule.setContent { ElisabethTema { val l = no.sparhell.felles.rememberLoggUt(); androidx.compose.material3.TextButton(onClick = l) { androidx.compose.material3.Text("Logg ut") } } }
+        rule.waitForIdle()
+        trykk("Logg ut")
+        assertTrue(finnes("Logg ut når de er sendt"))
+        assertTrue(finnes("Logg ut og kast endringene"))
+        assertNotNull(Konto.innlogget.value)
+        trykk("Avbryt")
+        assertNotNull(Konto.innlogget.value)
+    }
 }
+
