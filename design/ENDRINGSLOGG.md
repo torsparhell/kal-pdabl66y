@@ -1206,3 +1206,7 @@ Hele beskrivelsen: `brev-windows/DESIGN.md` «Ni ting uten skisse». Ikke prøvd
 - Budsjett iPhone: «Ferdig» i en transaksjon lukker ikke når beløpet mangler eller delene ikke går opp; oransje tekst ved feltet sier hva som mangler (Mac hadde dette fra før). Rente leses med punktum som desimaltegn.
 - Budsjett: en skjult konto teller ikke lenger i budsjettet og vises ikke i «Til gjennomgang».
 - Angre: revert commitene «Møter …» og «Budsjett …» fra 22.12.2026; databasen: migreringene `2026-12-22-budsjett_*` (visningene `budsjett.posteringer`/`budsjettposteringer` uten `NOT k.lukket`).
+
+## 22.12.2026 – Brev Windows: rettinger etter de ni tingene (samme bestilling, Tor 21.12 kl. 23:41)
+- Utsatt e-post kommer alltid tilbake (også når den er eldre enn de 60 nyeste), angre på «Avvis forslaget» og på «Send og arkiver», møtetidspunkt på møtesvar-linjene, Googles invitasjonstekst ryddes («Ryddet av Brev · Vis original»), merket «· Til Lillebu»/«· Til Granholtet» på raden, og «Ingen svar fra …» med «Ferdig» øverst i innboksen. Nytt på skjermen: merket på raden og linjene øverst i innboksen. Angre: `git revert` commiten «Brev Windows: utsatt e-post kommer alltid tilbake …».
+

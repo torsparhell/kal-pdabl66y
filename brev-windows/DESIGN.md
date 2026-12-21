@@ -107,6 +107,15 @@ Tor: «Og brev på windows vil jeg drag and droppe navneboblene. Og bygg de ni t
 - **Blå ✦:** når Claude har et forslag til gjøremål, er ✦ i leseren blå («Claude har forslag»); menyen har «Legg til i Gjøreliste», «Avvis forslaget» og «Lag eget gjøremål».
 - «Filtre som egne postkasser» fantes alt (under postkassene i venstremenyen og i «Innboks ⌄»).
 
+### Rettet og lagt til etterpå samme natt (22.12.2026)
+- **Utsatt e-post kommer alltid tilbake:** Brev tar vare på hodet til e-posten når den utsettes. Er den ikke blant de nyeste innboksen henter når den våkner, legges den likevel øverst i innboksen (med tidspunktet den våknet), og den står i «Utsatt» til da. Arkivert eller slettet et annet sted: den tas bort igjen (sjekkes mot serveren).
+- **Angre** i bobla på «Avvis forslaget» (serveren får beskjed først etter 7 sekunder) og på «Sendt, og samtalen er arkivert» (samtalen tilbake i innboksen; svaret er sendt og angres ikke).
+- **Møtesvar-linjene** viser møtetidspunktet (og stedet) under tittelen, hentet fra kalenderdelen i hvert svar.
+- **Googles invitasjonstekst ryddes** når invitasjonskortet står over (gjentatt dato, gjesteliste, svarknapper, bunntekst – aldri blokker med lenke til Meet, Teams, Zoom, Drive eller Docs, og aldri blokker over 350 tegn). Under knappene på kortet: «Ryddet av Brev · Vis original».
+- **Merket «· Til Lillebu» / «· Til Granholtet»** i lys blått etter avsenderen på raden. Windows spør ikke Haiku for å vise merket; det leser svarene som alt ligger i databasen.
+- **«Ingen svar fra Kari på «Emne»»** øverst i innboksen (høyst tre) når en påminnelse har gått ut, med «Ferdig» (angre i bobla). Kommer det et svar, forsvinner påminnelsen av seg selv.
+- «Send nå» på planlagt e-post uten spørreboks er beholdt (i tråd med regelen om ingen bekreftelsesbokser).
+
 ## Søk og lokalt lager (Tor 21.12.2026: «Lokal søkeindeks … søk i teksten, og søk på serveren med navnebobler», ingen skisse)
 - Det lokale lageret (`%LOCALAPPDATA%\Brev\sok\epost.db`, SQLite): de 1000 nyeste e-postene per konto fra innboks, arkiv og sendt, med hode, tekst og HTML uten bilder og vedlegg. Fylles i bakgrunnen, én e-post om gangen, høyst hvert 20. minutt, ikke på målt nett. En e-post kjennes igjen på Message-ID, så den finnes igjen etter flytting.
 - Søket: lokale treff med en gang, serveren etter 0,45 s pause (Enter: straks) – innboks og arkiv, eller mappen du står i; «Alle mapper» tar også Søppelpost, Papirkurv og Sendt. Siste 35 dager først, så resten. Høyst 300 treff, nyeste først, i de vanlige datogruppene.
