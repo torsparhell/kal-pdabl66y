@@ -26,6 +26,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
+import no.sparhell.felles.LocalPalett
+import no.sparhell.felles.LocalPynt
+import no.sparhell.felles.PyntFigur
+import no.sparhell.felles.Figur
 
 /** Lengste sammenhengende rekke med fullførte dager fram til i dag. */
 fun lengsteRekke(d: Data, idag: LocalDate): Int {

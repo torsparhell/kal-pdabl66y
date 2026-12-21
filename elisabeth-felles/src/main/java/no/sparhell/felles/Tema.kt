@@ -302,7 +302,6 @@ fun SkogBakgrunn(modifier: Modifier = Modifier) {
     }
 }
 
-private val HudFarge = Color(0xFFF4DDE0)
 
 /** Chibi-flaggermus: rund kropp, store øyne, små hoggtenner og vinger. */
 fun DrawScope.chibiFlaggermus(c: Offset, r: Float, tone: Int = 0) {

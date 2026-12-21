@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import androidx.annotation.ColorRes
 import androidx.annotation.DrawableRes
+import no.sparhell.felles.Oppdatering
 
 /**
  * App-ikonet (Tor 15.12.2026): fire ikoner som activity-alias i manifestet, bare ett slått på om gangen.

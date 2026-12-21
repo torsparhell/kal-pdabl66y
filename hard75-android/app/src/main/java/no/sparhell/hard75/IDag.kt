@@ -53,6 +53,15 @@ import androidx.core.content.FileProvider
 import java.io.File
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
+import no.sparhell.felles.Fargetema
+import no.sparhell.felles.FlaggermusFlokk
+import no.sparhell.felles.LocalPalett
+import no.sparhell.felles.LocalPynt
+import no.sparhell.felles.PyntFigur
+import no.sparhell.felles.visAngre
+import no.sparhell.felles.Figur
+import no.sparhell.felles.Tema
+import no.sparhell.felles.hjerte
 
 /** Dagens bilde: lagres bare på telefonen (appens private mappe), komprimert. Aldri i skyen. */
 object Bilder {

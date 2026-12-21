@@ -20,6 +20,7 @@ import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.concurrent.TimeUnit
+import no.sparhell.felles.Konto
 
 /**
  * Daglig påminnelse (lokalt varsel) om å fylle inn hva hun har gjennomført. Standard kl. 20:00, av/på og klokkeslett i Profil.
