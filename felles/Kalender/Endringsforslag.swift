@@ -259,6 +259,7 @@ enum EndringsforslagLager {
 
     /// Sant når Supabase svarte 2xx (før ble svaret ikke sjekket, og et forslag kom tilbake uten forklaring –
     /// gjennomgang 21.12.2026)
+    @MainActor
     private static func sendt(_ r: URLRequest, sted: String) async -> Bool {
         do {
             let (_, svar) = try await URLSession.shared.data(for: r)

@@ -66,10 +66,15 @@ struct ProposalLine: View {
         let f = DateFormatter(); f.locale = Locale(identifier: "nb_NO"); f.dateFormat = "HH:mm"; return f
     }()
 
+    /// SF Symbol i stedet for tegnet ✓ (gjennomgang 21.12.2026)
+    private var etikett: Text {
+        let tekst = CellMetrics.isSpanning(event) ? event.title : Self.time.string(from: event.start) + " " + event.title
+        guard event.isExistingProposal else { return Text(tekst) }
+        return Text(Image(systemName: "checkmark")) + Text(" " + tekst)
+    }
+
     var body: some View {
-        // SF Symbol i stedet for tegnet ✓ (gjennomgang 21.12.2026)
-        (event.isExistingProposal ? Text(Image(systemName: "checkmark")) + Text(" ") : Text(""))
-            + Text(CellMetrics.isSpanning(event) ? event.title : "\(Self.time.string(from: event.start)) \(event.title)")
+        etikett
             .font(.caption2.weight(.bold))
             .foregroundStyle(.black)
             .lineLimit(1)
