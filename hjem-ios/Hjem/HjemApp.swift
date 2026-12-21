@@ -8,7 +8,7 @@ struct HjemApp: App {
     @StateObject var store = Store.shared
     @Environment(\.scenePhase) var fase
 
-    init() { Krasjrapport.start(app: "hjem") }
+    init() { Krasjrapport.start(app: "hjem"); Feillogg.tilgang = { try? await API.shared.token() } }
 
     var body: some Scene {
         WindowGroup {

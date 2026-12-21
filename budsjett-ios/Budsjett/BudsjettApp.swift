@@ -6,7 +6,7 @@ struct BudsjettApp: App {
     @StateObject var store = Store()
     @Environment(\.scenePhase) var fase
 
-    init() { Krasjrapport.start(app: "budsjett") }
+    init() { Krasjrapport.start(app: "budsjett"); Feillogg.tilgang = { try? await API.shared.token() } }
 
     var body: some Scene {
         WindowGroup {

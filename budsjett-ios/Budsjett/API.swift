@@ -116,6 +116,14 @@ final class API {
     /// Handlinger som snakker med banken og kan ta lang tid
     static let langsomme: Set<String> = ["synk", "koble", "oppdater_kontoer", "registrer_kontoer"]
 
+    /// Gyldig tilgangsnøkkel, fornyet ved behov – brukes av feilloggen (app_feil.fra_eier, 21.12.2026)
+    func token() async throws -> String {
+        guard let s = session else { throw APIError.notLoggedIn }
+        if s.expires_at - 60 < Date().timeIntervalSince1970 { try await refresh() }
+        guard let t = session?.access_token else { throw APIError.notLoggedIn }
+        return t
+    }
+
     private func kallNett(_ handling: String, _ body: [String: Any]) async throws -> Data {
         guard let s = session else { throw APIError.notLoggedIn }
         if s.expires_at - 60 < Date().timeIntervalSince1970 { try await refresh() }

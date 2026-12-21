@@ -174,6 +174,14 @@ public sealed class Kontosynk
         }
     }
 
+    /// <summary>Tilgangsnøkkelen for feilloggen (app_feil.fra_eier, 21.12.2026): null når ikke innlogget eller uten nett.</summary>
+    public async Task<string?> TilgangEllerNullAsync(CancellationToken ct = default)
+    {
+        if (!ErInnlogget) return null;
+        try { return await TilgangAsync(ct).ConfigureAwait(false); }
+        catch (Exception) { return null; }
+    }
+
     /// <summary>Gyldig tilgangsnøkkel til serveren, fornyet ved behov.</summary>
     private async Task<string> TilgangAsync(CancellationToken ct)
     {

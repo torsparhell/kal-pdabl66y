@@ -14,6 +14,8 @@ struct RegnskapApp: App {
 
     init() {
         Krasjrapport.start(app: "regnskap")
+        // Feilloggen sender med Tors innlogging, så databasen merker radene som hans (app_feil.fra_eier, 21.12.2026)
+        Feillogg.tilgang = { await API.innlogging.tilgang() }
         GoogleDisk.start()
         // Bakgrunnshentingen planlegges først når appen går i bakgrunnen (ikke her i oppstarten):
         // 2.29 krasjet ved åpning, og oppstarten skal ikke røre BGTaskScheduler (Tor 19.12.2026)

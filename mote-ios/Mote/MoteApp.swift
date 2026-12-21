@@ -9,7 +9,7 @@ struct MoteApp: App {
     @State private var importFil: URL?
     @Environment(\.scenePhase) private var fase
 
-    init() { Krasjrapport.start(app: "mote") }
+    init() { Krasjrapport.start(app: "mote"); Feillogg.tilgang = { try? await API.shared.token() } }
 
     var body: some Scene {
         WindowGroup {

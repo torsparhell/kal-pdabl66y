@@ -7,6 +7,8 @@ enum BrevFelles {
     /// Kalles først når appen starter
     static func start() {
         Krasjrapport.start(app: "brev")
+        // Feilloggen sender med Tors innlogging, så databasen merker radene som hans (app_feil.fra_eier, 21.12.2026)
+        Feillogg.tilgang = { await GjorelisteInnlogging.tilgang() }
         GoogleAuth.oppsett = GoogleOppsett(
             scopes: "https://mail.google.com/ https://www.googleapis.com/auth/calendar https://www.googleapis.com/auth/contacts https://www.googleapis.com/auth/contacts.other.readonly https://www.googleapis.com/auth/drive.readonly openid email",
             utgattTekst: "Google-innloggingen har gått ut. Gå til Innstillinger → Gmail og trykk «Logg inn med Google».",

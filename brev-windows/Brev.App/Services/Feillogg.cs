@@ -104,6 +104,9 @@ namespace Brev.Win.Services
                     filer.Remove(gammel);
                 }
 
+                // Med Tors innlogging, så databasen merker radene som hans (app_feil.fra_eier, sikkerhetsfunn 21.12.2026)
+                string? tilgang = filer.Count > 0 ? await Kontohenting.Synk.TilgangEllerNullAsync().ConfigureAwait(false) : null;
+
                 foreach (string fil in filer)
                 {
                     string json;
@@ -117,21 +120,28 @@ namespace Brev.Win.Services
                         continue;
                     }
 
-                    HttpStatusCode kode;
-                    try
+                    HttpStatusCode kode = 0;
+                    for (int forsok = 0; forsok < 2; forsok++)
                     {
-                        using var foresporsel = new HttpRequestMessage(HttpMethod.Post, Adresse)
+                        try
                         {
-                            Content = new StringContent(json, Encoding.UTF8, "application/json"),
-                        };
-                        foresporsel.Headers.TryAddWithoutValidation("apikey", Nokkel);
-                        foresporsel.Headers.TryAddWithoutValidation("Prefer", "return=minimal");
-                        using HttpResponseMessage svar = await Klient.SendAsync(foresporsel).ConfigureAwait(false);
-                        kode = svar.StatusCode;
-                    }
-                    catch
-                    {
-                        return; // Uten nett: prøv neste gang
+                            using var foresporsel = new HttpRequestMessage(HttpMethod.Post, Adresse)
+                            {
+                                Content = new StringContent(json, Encoding.UTF8, "application/json"),
+                            };
+                            foresporsel.Headers.TryAddWithoutValidation("apikey", Nokkel);
+                            if (tilgang != null) foresporsel.Headers.TryAddWithoutValidation("Authorization", "Bearer " + tilgang);
+                            foresporsel.Headers.TryAddWithoutValidation("Prefer", "return=minimal");
+                            using HttpResponseMessage svar = await Klient.SendAsync(foresporsel).ConfigureAwait(false);
+                            kode = svar.StatusCode;
+                        }
+                        catch
+                        {
+                            return; // Uten nett: prøv neste gang
+                        }
+                        // Utløpt innlogging: send anonymt i stedet for å miste feilen
+                        if (kode == HttpStatusCode.Unauthorized && tilgang != null) { tilgang = null; continue; }
+                        break;
                     }
 
                     int tall = (int)kode;

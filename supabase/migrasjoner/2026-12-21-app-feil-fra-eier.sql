@@ -9,3 +9,6 @@ begin
 end $$;
 drop trigger if exists app_feil_eier on public.app_feil;
 create trigger app_feil_eier before insert or update of fra_eier on public.app_feil for each row execute function public.app_feil_eier();
+
+-- Løft (iPhone) logger som «loft-tor», men sto ikke i lista – radene ble avvist og slettet i appen (21.12.2026)
+alter policy feil_inn on public.app_feil with check ((app = any (array['gjoreliste','referat','jobb','almanakk','brev','budsjett','hjem','vaner','mote','regnskap','moonbum','tors-verktoy','loft-tor'])) and (plattform = any (array['ios','mac','android','windows','chrome'])) and (octet_length(melding) < 4000) and (octet_length(coalesce((detaljer)::text, '')) < 20000));

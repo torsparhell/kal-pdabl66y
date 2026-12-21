@@ -7,6 +7,8 @@ enum AlmanakkFelles {
     /// Kalles først når appen starter
     static func start() {
         Krasjrapport.start(app: "almanakk")
+        // Feilloggen sender med Tors innlogging, så databasen merker radene som hans (app_feil.fra_eier, 21.12.2026)
+        Feillogg.tilgang = { await AlmanakkSynk.Innlogging.tilgang() }
         GoogleAuth.oppsett = GoogleOppsett(
             // drive.file (2.12.2026): bare filer Almanakk selv lager eller laster opp (møtenotater, vedlegg) – ikke resten av Disk
             // gmail.readonly (10.12.2026): les den opprinnelige e-posten bak en hendelse – bare lesing, aldri sending eller endring

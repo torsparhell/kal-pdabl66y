@@ -8,7 +8,7 @@ import AppKit
 struct BudsjettMacApp: App {
     @StateObject var store = Store()
 
-    init() { Krasjrapport.start(app: "budsjett") }
+    init() { Krasjrapport.start(app: "budsjett"); Feillogg.tilgang = { try? await API.shared.token() } }
 
     var body: some Scene {
         WindowGroup("Budsjett", id: "hoved") {

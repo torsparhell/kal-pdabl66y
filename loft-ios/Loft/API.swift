@@ -125,16 +125,24 @@ enum Feillogg {
         guard await las.ta() else { return }
         let filer = ((try? FileManager.default.contentsOfDirectory(at: mappe, includingPropertiesForKeys: nil)) ?? [])
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
-        for fil in filer {
+        // Med Tors innlogging, så databasen merker raden som hans (app_feil.fra_eier, sikkerhetsfunn 21.12.2026)
+        var token = filer.isEmpty ? nil : await API.innlogging.tilgang()
+        ytre: for fil in filer {
             guard let data = try? Data(contentsOf: fil) else { try? FileManager.default.removeItem(at: fil); continue }
-            var req = URLRequest(url: Supabase.url.appendingPathComponent("rest/v1/app_feil"))
-            req.httpMethod = "POST"
-            req.setValue(Supabase.nokkel, forHTTPHeaderField: "apikey")
-            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            req.setValue("return=minimal", forHTTPHeaderField: "Prefer")
-            req.httpBody = data
-            guard let (_, resp) = try? await URLSession.shared.data(for: req) else { break }
-            let kode = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            var kode = 0
+            for _ in 0..<2 {
+                var req = URLRequest(url: Supabase.url.appendingPathComponent("rest/v1/app_feil"))
+                req.httpMethod = "POST"
+                req.setValue(Supabase.nokkel, forHTTPHeaderField: "apikey")
+                if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+                req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                req.setValue("return=minimal", forHTTPHeaderField: "Prefer")
+                req.httpBody = data
+                guard let (_, resp) = try? await URLSession.shared.data(for: req) else { break ytre }
+                kode = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                if kode == 401 && token != nil { token = nil; continue }
+                break
+            }
             if (200..<300).contains(kode) || (400..<500).contains(kode) { try? FileManager.default.removeItem(at: fil) }
         }
         await las.slipp()
