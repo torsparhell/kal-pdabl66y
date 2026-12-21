@@ -5,6 +5,9 @@ import UniformTypeIdentifiers
 // Skisse 6 (Tor 12.12.2026): «Nytt bilag» nederst i søylen i Innboks. Ta bilde, velg fra Bilder eller velg en fil.
 // Fila lastes opp til Fiken-innboksen med den samme edge-handlingen som resten av appen bruker (`last_opp`),
 // og så åpnes den vanlige kjøpssiden (BokforView) for bilaget. Ingenting føres her.
+// Flere filer om gangen, valg B (Tor 21.12.2026): velg flere filer eller bilder (Mac: slipp flere). Etter opplastingen
+// kjører maskinsjekken (regnskap_koble) med en gang og henter Fiken-innboksen (regnskap_nye_bilag_sjekk); Haiku leser filene og live foreslår kobling. Én fil åpner
+// kjøpssiden som før; flere gir en boble med hva sjekken fant, og bilagene står i Innboks med merkene sine.
 
 /// Lag-ny-knappen i Innboks, med alt den trenger (kamera, bildevelger, filvelger og opplastingen)
 @MainActor
@@ -13,7 +16,7 @@ struct NyttBilagKnapp: ViewModifier {
     @State private var visKamera = false
     @State private var visBilder = false
     @State private var visFiler = false
-    @State private var bildeValg: PhotosPickerItem?
+    @State private var bildeValg: [PhotosPickerItem] = []
     @State private var lasterOpp = false
     /// Bilaget som nettopp ble lastet opp – åpner kjøpssiden
     @State private var nytt: Bilag?
@@ -34,7 +37,7 @@ struct NyttBilagKnapp: ViewModifier {
                         Button { taBilde() } label: { Label("Ta bilde", systemImage: "camera") }
                         #endif
                         Button { visBilder = true } label: { Label("Velg fra Bilder", systemImage: "photo.on.rectangle") }
-                        Button { visFiler = true } label: { Label("Velg fil", systemImage: "folder") }
+                        Button { visFiler = true } label: { Label("Velg filer", systemImage: "folder") }
                     } label: {
                         if lasterOpp { ProgressView() } else { Label("Nytt bilag", systemImage: "camera") }
                     }
@@ -43,15 +46,15 @@ struct NyttBilagKnapp: ViewModifier {
                     .accessibilityLabel(lasterOpp ? "Laster opp bilaget" : "Nytt bilag")
                 }
             }
-            .photosPicker(isPresented: $visBilder, selection: $bildeValg, matching: .images)
+            .photosPicker(isPresented: $visBilder, selection: $bildeValg, maxSelectionCount: 20, matching: .images)
             .onChange(of: bildeValg) { _, valg in
-                guard let valg else { return }
-                bildeValg = nil
-                Task { await lastOpp { try await KvitteringFil.bilde(valg) } }
+                guard !valg.isEmpty else { return }
+                bildeValg = []
+                Task { await lastOpp(valg.map { v -> () async throws -> KvitteringFil in { try await KvitteringFil.bilde(v) } }) }
             }
-            .fileImporter(isPresented: $visFiler, allowedContentTypes: [.pdf, .image]) { resultat in
+            .fileImporter(isPresented: $visFiler, allowedContentTypes: [.pdf, .image], allowsMultipleSelection: true) { resultat in
                 switch resultat {
-                case .success(let url): Task { await lastOpp { try KvitteringFil.fil(url) } }
+                case .success(let urler): Task { await lastOpp(urler.map { u -> () async throws -> KvitteringFil in { try KvitteringFil.fil(u) } }) }
                 case .failure(let error): store.feil = norskFeil(error)
                 }
             }
@@ -59,15 +62,15 @@ struct NyttBilagKnapp: ViewModifier {
             .fullScreenCover(isPresented: $visKamera) {
                 KameraVelger { bilde in
                     visKamera = false
-                    if let bilde { Task { await lastOpp { try KvitteringFil.jpeg(bilde) } } }
+                    if let bilde { Task { await lastOpp([{ () async throws -> KvitteringFil in try KvitteringFil.jpeg(bilde) }]) } }
                 }
                 .ignoresSafeArea()
             }
             #else
-            // Mac: slipp en PDF eller et bilde hvor som helst i Innboks
+            // Mac: slipp PDF-er og bilder hvor som helst i Innboks (flere om gangen)
             .dropDestination(for: URL.self) { filer, _ in
-                guard let url = filer.first else { return false }
-                Task { await lastOpp { try KvitteringFil.fil(url) } }
+                guard !filer.isEmpty else { return false }
+                Task { await lastOpp(filer.map { u -> () async throws -> KvitteringFil in { try KvitteringFil.fil(u) } }) }
                 return true
             }
             #endif
@@ -92,50 +95,78 @@ struct NyttBilagKnapp: ViewModifier {
 
     // MARK: Opplasting
 
-    /// Laster opp til Fiken-innboksen og åpner kjøpssiden for bilaget når Fiken har fått det
-    private func lastOpp(_ hent: () async throws -> KvitteringFil) async {
-        guard !lasterOpp else { return }
+    /// Laster opp til Fiken-innboksen, kjører maskinsjekken og henter Fiken-innboksen, så Haiku leser filene. Én fil: kjøpssiden åpnes som før.
+    /// Flere: boblen sier hva sjekken fant.
+    private func lastOpp(_ hentere: [() async throws -> KvitteringFil]) async {
+        guard !lasterOpp, !hentere.isEmpty else { return }
         lasterOpp = true
         defer { lasterOpp = false }
-        // Logisk navn (Tor 11.12.2026). Tor kan gi det et annet navn etterpå med «Endre navn».
+        // Logisk navn (Tor 11.12.2026). Flere samme dag får et nummer; Haiku-lesingen (innboks-skann) gir dem navn etter innholdet etterpå.
         let stamme = "Kvittering \(Self.dato.string(from: Date()))"
         let fra = Set(store.data.innboks.map(\.document_id))
-        do {
-            let f = try await hent()
-            guard f.data.count <= 15_000_000 else { throw API.Feil(errorDescription: "Fila er for stor (over 15 MB).") }
-            let navn = "\(stamme).\(f.endelse)"
-            _ = try await API.funksjon("last_opp", ["navn": navn, "base64": f.data.base64EncodedString(), "type": f.type])
-            store.melding = "Lastet opp til Fiken-innboksen. Henter bilaget."
-            await store.oppdaterFraFiken()
-            var ny = finn(stamme, ikke: fra)
-            if ny == nil {
-                // Fiken kan bruke noen sekunder på å vise et nytt bilag: ett forsøk til
-                await store.oppdaterFraFiken()
-                ny = finn(stamme, ikke: fra)
+        var lastet = 0
+        var uklart = false
+        var feil: [String] = []
+        for (n, hent) in hentere.enumerated() {
+            let navnStamme = hentere.count == 1 ? stamme : "\(stamme) \(n + 1)"
+            do {
+                let f = try await hent()
+                guard f.data.count <= 15_000_000 else { throw API.Feil(errorDescription: "Fila er for stor (over 15 MB).") }
+                _ = try await API.funksjon("last_opp", ["navn": "\(navnStamme).\(f.endelse)", "base64": f.data.base64EncodedString(), "type": f.type])
+                lastet += 1
+            } catch {
+                // Tidsavbrudd: Fiken kan ha tatt imot fila likevel – ikke last opp på nytt (feiljakt 13.12.2026)
+                if FikenWeb.uklart(error) || (error as? URLError)?.code == .timedOut { uklart = true }
+                else { feil.append("fil \(n + 1): \(norskFeil(error))") }
             }
-            if let ny {
-                nytt = ny
-            } else {
-                store.melding = "«\(navn)» er lastet opp til Fiken-innboksen. Dra ned i Innboks for å hente det."
-            }
-        } catch {
-            // Tidsavbrudd: Fiken kan ha tatt imot fila likevel. Se etter den før feilen vises – ellers lastet neste
-            // forsøk opp det samme bilaget en gang til (feiljakt 13.12.2026)
-            if FikenWeb.uklart(error) || (error as? URLError)?.code == .timedOut {
-                await store.oppdaterFraFiken()
-                if let ny = finn(stamme, ikke: fra) { nytt = ny; return }
-            }
-            store.feil = "Fikk ikke lastet opp bilaget: \(norskFeil(error))"
         }
+        guard lastet > 0 || uklart else {
+            store.feil = "Fikk ikke lastet opp \(hentere.count == 1 ? "bilaget" : "bilagene"): \(feil.joined(separator: "; "))"
+            return
+        }
+        store.melding = hentere.count == 1 ? "Lastet opp til Fiken-innboksen. Henter bilaget." : "Laster opp \(hentere.count) bilag. Henter dem."
+        await store.oppdaterFraFiken()
+        var nye = finnAlle(stamme, ikke: fra)
+        if nye.count < lastet {
+            // Fiken kan bruke noen sekunder på å vise et nytt bilag: ett forsøk til
+            await store.oppdaterFraFiken()
+            nye = finnAlle(stamme, ikke: fra)
+        }
+        // Maskinsjekken med en gang, så leser Haiku og live foreslår (alternativ e, 21.12.2026). Feiler den, går sjekkene som vanlig hver time.
+        var kiStartet = false
+        do {
+            let d = try await API.rpc("regnskap_nye_bilag_sjekk")
+            kiStartet = ((try? JSONSerialization.jsonObject(with: d)) as? [String: Any])?["ki"] as? String == "startet"
+            await store.last()
+            nye = finnAlle(stamme, ikke: fra)
+        } catch {
+            API.loggFeil("Sjekken etter opplasting feilet: \(norskFeil(error))", sted: "nytt-bilag")
+        }
+        if !feil.isEmpty { store.feil = "Ikke lastet opp: \(feil.joined(separator: "; "))" }
+        if hentere.count == 1 {
+            if let ny = nye.first { nytt = ny }
+            else { store.melding = "Bilaget er lastet opp til Fiken-innboksen. Dra ned i Innboks for å hente det." }
+            return
+        }
+        // Flere: kort boble med hva sjekken fant (skissen 21.12.2026)
+        let koblet = nye.filter { $0.bank_linje != nil }.count
+        let utlegg = nye.filter { $0.bank_linje == nil && $0.uten_betaling != nil }.count
+        let resten = nye.count - koblet - utlegg
+        var deler: [String] = []
+        if koblet > 0 { deler.append("\(koblet) koblet til banklinjer") }
+        if utlegg > 0 { deler.append("\(utlegg) utlegg") }
+        if resten > 0 { deler.append("\(resten) trenger deg") }
+        let ki = kiStartet ? "Leser dem nå." : ""
+        store.melding = "\(lastet) bilag lastet opp\n" + (deler.isEmpty ? ki : deler.joined(separator: " · ") + (ki.isEmpty ? "" : "\n" + ki))
     }
 
-    /// Det nye bilaget i innboksen: et som ikke var der før opplastingen, med navnet vi ga det
-    private func finn(_ stamme: String, ikke fra: Set<Int>) -> Bilag? {
+    /// De nye bilagene i innboksen: de som ikke var der før opplastingen, med navnet vi ga dem (nyeste først)
+    private func finnAlle(_ stamme: String, ikke fra: Set<Int>) -> [Bilag] {
         store.data.innboks
             .filter { b in
                 !fra.contains(b.document_id) && ((b.navn ?? "").hasPrefix(stamme) || (b.filnavn ?? "").hasPrefix(stamme))
             }
-            .max { $0.document_id < $1.document_id }
+            .sorted { $0.document_id > $1.document_id }
     }
 }
 
