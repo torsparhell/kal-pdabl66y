@@ -97,6 +97,16 @@ actor MailService {
         // etter hverandre før noe skjedde (Tor 21.12.2026)
         // Gjelder bare henting (avbrytbar), aldri arkiver/send/flytt.
         if avbrytbar { try Task.checkCancellation() }
+        // Frist for selve kommandoen (gk-brev-1-01): svarer serveren aldri, ble låsen holdt for alltid, og arkiver,
+        // søk og flytt sto i kø bak den. Etter 120 s kobles forbindelsen fra, så kommandoen feiler og låsen slippes.
+        let fristGikk = FristFlagg()
+        let vakt = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(120))
+            guard !Task.isCancelled else { return }
+            fristGikk.gikk = true
+            await self?.kobleFraEtterFrist()
+        }
+        defer { vakt.cancel() }
         var startet = false
         do {
             let server = try await tilkobletMedFrist()
@@ -110,11 +120,19 @@ actor MailService {
         } catch {
             try? await imap?.disconnect()
             imap = nil
+            if fristGikk.gikk { throw MailError.tidsavbrudd }
             if startet && !gjentaEtterStart { throw error }
             let server = try await tilkobletMedFrist()
             let selection = try await server.selectMailbox(name)
             return try await operation(server, selection)
         }
+    }
+
+    private final class FristFlagg: @unchecked Sendable { var gikk = false }
+
+    private func kobleFraEtterFrist() async {
+        try? await imap?.disconnect()
+        imap = nil
     }
 
     /// Tilkobling og innlogging gir opp etter 30 s, så låsen ikke holdes av en forbindelse som henger

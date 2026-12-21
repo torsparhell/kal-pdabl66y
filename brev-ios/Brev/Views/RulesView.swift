@@ -218,11 +218,12 @@ struct RuleEditView: View {
                 let hits = mail.items.filter { rule.applies(to: $0) }.count
                 Text(hits == 1 ? "1 e-post i innboksen passer nå" : "\(hits) e-poster i innboksen passer nå")
                     .foregroundStyle(.secondary)
-                Button("Kjør regelen nå") {
+                // Knappen sier antallet og hva som skjer, grå ved 0; angre-boble etterpå (skisse A, Tor 21.12.2026)
+                Button(MailStore.kjørNåTekst(rule, antall: hits)) {
                     Task { ranCount = await mail.runNow(rule) }
                 }
                 .disabled(hits == 0)
-                if let ranCount { Text("Ferdig – \(ranCount) e-post(er) behandlet.").font(.footnote) }
+                if let ranCount { Text(ranCount == 1 ? "Ferdig – 1 e-post behandlet." : "Ferdig – \(ranCount) e-poster behandlet.").font(.footnote) }
             }
         }
         .navigationTitle(isNew ? "Ny regel" : (rule.name.isEmpty ? "Regel" : rule.name))

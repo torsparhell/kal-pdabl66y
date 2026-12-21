@@ -243,6 +243,10 @@ struct MainView: View {
         }
         // Feilbanner øverst i stedet for popupen «Det gikk ikke» (designgjennomgang 20.12.2026)
         .brevFeilbanner(mail)
+        // Nedlastinger fra e-posten og nettleseren som feilet (gk-brev-4-05, Tor 21.12.2026)
+        .onReceive(NotificationCenter.default.publisher(for: .brevNedlastingFeilet)) { n in
+            if let melding = n.object as? String { mail.actionError = melding }
+        }
         // «Kladd lagret · Forkast» / «Kladd forkastet · Angre» etter skrivevinduet (designgjennomgang 20.12.2026)
         .overlay(alignment: .bottom) { AngreBoble(angre: $mail.kladdAngre) }
         .overlay {

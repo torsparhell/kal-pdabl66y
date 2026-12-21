@@ -102,8 +102,23 @@ final class NettleserSide: NSObject, ObservableObject, WKNavigationDelegate, WKU
     /// Nedlastinger (f.eks. en PDF fra Fiken) lagres i Nedlastinger
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
                  decisionHandler: @escaping @MainActor (WKNavigationResponsePolicy) -> Void) {
-        decisionHandler(navigationResponse.canShowMIMEType ? .allow : .download)
+        if navigationResponse.canShowMIMEType { decisionHandler(.allow); return }
+        // Programmer og installasjonsfiler lastes aldri ned av seg selv fra en lenke i en e-post (gk-brev-4-06):
+        // banner med beskjed i stedet. Dokumenter (PDF fra Fiken o.l.) lastes ned som før.
+        let navn = (navigationResponse.response.suggestedFilename ?? navigationResponse.response.url?.lastPathComponent ?? "").lowercased()
+        let endelse = (navn as NSString).pathExtension
+        if Self.programEndelser.contains(endelse) {
+            decisionHandler(.cancel)
+            NotificationCenter.default.post(name: .brevNedlastingFeilet,
+                                            object: "Brev laster ikke ned programfiler (\(navn)). Åpne lenken i Safari hvis du stoler på den.")
+            return
+        }
+        decisionHandler(.download)
     }
+
+    private static let programEndelser: Set<String> = ["dmg", "pkg", "mpkg", "app", "exe", "msi", "bat", "cmd", "com", "scr",
+        "command", "sh", "zsh", "bash", "jar", "workflow", "action", "scpt", "applescript", "terminal", "tool", "dylib",
+        "iso", "img", "deb", "rpm", "ps1", "vbs", "js", "jse", "wsf", "hta", "lnk", "reg"]
 
     func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
         download.delegate = MacNedlaster.delt
@@ -195,4 +210,10 @@ private final class SvakMeldingsmottaker: NSObject, WKScriptMessageHandler {
     func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
         mål?.userContentController(c, didReceive: message)
     }
+}
+
+
+extension Notification.Name {
+    /// En nedlasting på Mac ble stoppet (programfil); objektet er meldingen. MainView viser den i feilbanneret.
+    static let brevNedlastingFeilet = Notification.Name("brevNedlastingFeilet")
 }

@@ -155,11 +155,12 @@ struct MacRuleEditView: View {
                     Section("Hvorfor") { Text(note).foregroundStyle(.secondary) }
                 }
                 Section {
+                    // Knappen sier antallet og hva som skjer, grå ved 0; angre-boble etterpå (skisse A, Tor 21.12.2026)
                     LabeledContent(hits == 1 ? "1 e-post i innboksen passer nå" : "\(hits) e-poster i innboksen passer nå") {
-                        Button("Kjør regelen nå") { Task { ranCount = await mail.runNow(rule) } }
+                        Button(MailStore.kjørNåTekst(rule, antall: hits)) { Task { ranCount = await mail.runNow(rule) } }
                             .disabled(hits == 0)
                     }
-                    if let ranCount { Text("Ferdig – \(ranCount) e-post(er) behandlet.").font(.footnote) }
+                    if let ranCount { Text(ranCount == 1 ? "Ferdig – 1 e-post behandlet." : "Ferdig – \(ranCount) e-poster behandlet.").font(.footnote) }
                 }
             }
             .formStyle(.grouped)

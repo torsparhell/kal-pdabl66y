@@ -73,7 +73,8 @@ struct BrevCommands: Commands {
                 .keyboardShortcut("f", modifiers: [.command, .shift])
                 .disabled(single == nil)
             Divider()
-            Button("Arkiver") { act { await mail.archive($0) } }
+            // Som E, Delete og høyreklikk: raden glir ut og neste e-post velges (gk-brev-4-13)
+            Button("Arkiver") { state.fjern(state.helSamtale(selected, mail), som: .archive) { await mail.archive($0) } }
                 .keyboardShortcut("a", modifiers: [.command, .control])
                 .disabled(selected.isEmpty)
             Button("Slett") {
@@ -82,7 +83,7 @@ struct BrevCommands: Commands {
                     tekst.deleteToBeginningOfLine(nil)
                     return
                 }
-                act { await mail.trash($0) }
+                state.fjern(state.helSamtale(selected, mail), som: .trash) { await mail.trash($0) }
             }
                 .keyboardShortcut(.delete, modifiers: [.command])
                 .disabled(selected.isEmpty)

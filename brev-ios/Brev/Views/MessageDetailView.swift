@@ -153,7 +153,11 @@ struct MessageDetailView: View {
                                         reaksjoner: Reaksjon.på(mailItem, i: thread),
                                         compose: $compose,
                                         addingEvent: $addingEvent,
-                                        previewURL: $previewURL) {
+                                        previewURL: $previewURL,
+                                        prøvIgjen: {
+                                            errors[mailItem.id] = nil
+                                            Task { await loadMessage(mailItem) }
+                                        }) {
                                 toggle(mailItem)
                             }
                             .id(mailItem.id)
@@ -602,6 +606,8 @@ private struct MessageCard: View {
     @Binding var compose: ComposeContext?
     @Binding var addingEvent: EventDraft?
     @Binding var previewURL: URL?
+    /// «Prøv igjen» når e-posten ikke lot seg hente (gk-brev-2-07)
+    var prøvIgjen: (() -> Void)? = nil
     let onToggle: () -> Void
 
     @EnvironmentObject var accounts: AccountStore
@@ -1008,10 +1014,18 @@ private struct MessageCard: View {
             }
             .padding(.bottom, 6)
         } else if let error {
-            Label(error, systemImage: "exclamationmark.triangle")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .padding(14)
+            VStack(alignment: .leading, spacing: 8) {
+                Label(error, systemImage: "exclamationmark.triangle")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let prøvIgjen {
+                    Button("Prøv igjen", action: prøvIgjen)
+                        .font(.subheadline.weight(.semibold))
+                        .frame(minHeight: 44)
+                }
+            }
+            .padding(14)
         } else {
             ProgressView()
                 .frame(maxWidth: .infinity)

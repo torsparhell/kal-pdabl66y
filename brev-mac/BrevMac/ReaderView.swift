@@ -96,6 +96,8 @@ struct ReaderView: View {
     @State private var senderFiken = false
     @State private var message: Message?
     @State private var loadError: String?
+    /// Øker ved «Prøv igjen», så e-posten hentes på nytt
+    @State private var hentForsøk = 0
     /// Alle mottakerne vist (standard: samlet til én linje)
     @State private var visMottakere = false
     @State private var lagerGjøremål = false
@@ -203,7 +205,8 @@ struct ReaderView: View {
         } message: {
             Text(avmeldTekst)
         }
-        .task {
+        .task(id: hentForsøk) {
+            loadError = nil
             // Mappene til «Flytt» i verktøylinja (hentes én gang per konto)
             state.hentMapper(mail, for: item.accountID)
             // Sendt hentes (på nytt hvis gammel), så svarene dine står i samtalen
@@ -681,8 +684,14 @@ struct ReaderView: View {
             }
             if iSamtale { tekst } else { ScrollView { tekst } }
         } else if let loadError {
-            ContentUnavailableView("Kunne ikke hente e-posten", systemImage: "exclamationmark.triangle",
-                                   description: Text(loadError))
+            // «Prøv igjen» henter e-posten på nytt (gk-brev-4-04)
+            ContentUnavailableView {
+                Label("Kunne ikke hente e-posten", systemImage: "exclamationmark.triangle")
+            } description: {
+                Text(loadError)
+            } actions: {
+                Button("Prøv igjen") { hentForsøk += 1 }
+            }
         } else {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         }

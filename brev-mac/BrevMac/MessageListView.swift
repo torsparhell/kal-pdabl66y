@@ -106,10 +106,17 @@ struct MessageListView: View {
     }
 
     @ViewBuilder private var bodyDel1: some View {
+        // Kontofeil med «Prøv igjen» (gk-brev-4-04)
         ForEach(errorLines, id: \.self) { line in
-            Label(line, systemImage: "exclamationmark.triangle.fill")
-                .font(.callout)
-                .foregroundStyle(.orange)
+            HStack {
+                Label(line, systemImage: "exclamationmark.triangle.fill")
+                    .font(.callout)
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                Button("Prøv igjen") { Task { await mail.refresh() } }
+                    .buttonStyle(.borderless)
+            }
         }
         if isSearchActive {
             HStack(spacing: 6) {

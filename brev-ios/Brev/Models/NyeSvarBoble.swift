@@ -19,7 +19,7 @@ struct NyeSvarBoble: View {
         Button(action: trykk) {
             HStack(spacing: 8) {
                 Image(systemName: "arrow.down")
-                Text(tekst)
+                Text(tekst).fixedSize(horizontal: false, vertical: true)   // aldri ellipse (gk-brev-3-06)
             }
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(.tint)

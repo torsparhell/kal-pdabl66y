@@ -21,6 +21,7 @@ struct SitatBlokk: View {
                     Text(hode)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)   // aldri ellipse (gk-brev-3-06)
                     Spacer(minLength: 4)
                     Button {
                         withAnimation(reduceMotion ? nil : .spring(duration: 0.3)) { åpen.toggle() }

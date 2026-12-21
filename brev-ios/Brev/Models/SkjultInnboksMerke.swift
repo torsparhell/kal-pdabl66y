@@ -10,6 +10,7 @@ struct SkjultInnboksMerke: View {
         Label("Bare i \(konto)", systemImage: "tray.and.arrow.down.fill")
             .font(.caption.weight(.semibold))
             .foregroundStyle(.orange)
+            .fixedSize(horizontal: false, vertical: true)   // aldri ellipse (gk-brev-3-06)
             .accessibilityLabel("Ligger bare i innboksen til \(konto), ikke i den andre kontoen")
             .help("Innboksen til \(konto) er skjult fordi e-posten skal komme til en annen konto. Denne kom ikke dit, så den vises her.")
     }

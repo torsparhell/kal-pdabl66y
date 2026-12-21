@@ -16,6 +16,7 @@ struct EndreNavnArk: View {
     var forslag: String?
 
     @EnvironmentObject private var accounts: AccountStore
+    @EnvironmentObject private var mail: MailStore
     @Environment(\.dismiss) private var dismiss
 
     @State private var navn = ""
@@ -113,7 +114,15 @@ struct EndreNavnArk: View {
                 if hadde {
                     Section {
                         Button("Bruk navnet i e-posten igjen i Brev", role: .destructive) {
+                            // Angre-boble etterpå: navnet ditt og de eldre navnene settes tilbake (gk-brev-3-11)
+                            let navn = NameBook.name(for: adresse)
+                            let eldre = NameBook.tidligere(for: adresse)
+                            let a = adresse
                             NameBook.set(nil, for: adresse)
+                            mail.kladdAngre = Angring(tekst: "Navnet ditt på \(a) er fjernet", fjernet: [], tilbake: {
+                                NameBook.set(navn, for: a)
+                                if !eldre.isEmpty { NameBook.settTidligere(eldre, for: a) }
+                            })
                             dismiss()
                         }
                     }

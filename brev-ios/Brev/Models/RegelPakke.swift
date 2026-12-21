@@ -302,6 +302,9 @@ enum RegelPakkeImport {
             settings.rules += nye
             lagtTil = true
         }
+        // Reglene lagres også på serveren med en gang (regelsynken), så pakken ikke kan bli borte om appen
+        // avsluttes rett etter at den ble merket importert (gk-brev-3-01)
+        if lagtTil { await RegelSynk.synk(settings) }
         return lagtTil
     }
 }

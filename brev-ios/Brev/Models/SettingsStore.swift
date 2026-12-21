@@ -1,4 +1,5 @@
 import Foundation
+import Felles
 
 enum SwipeAction: String, Codable, CaseIterable, Identifiable, Sendable {
     case none, archive, trash, toggleRead, flag, move, task, snooze
@@ -150,9 +151,18 @@ final class SettingsStore: ObservableObject {
                 s = try JSONDecoder().decode(Stored.self, from: data)
             } catch {
                 // Uleselige innstillinger: ta vare på de gamle bytene før noe kan skrive over dem (feiljakt 12.12)
+                // Hver gang med egen nøkkel (før bare første gang), og Tor får beskjed i feilbanneret (gk-brev-3-02)
                 let reserve = key + ".uleselig"
                 if UserDefaults.standard.data(forKey: reserve) == nil {
                     UserDefaults.standard.set(data, forKey: reserve)
+                } else if UserDefaults.standard.data(forKey: reserve) != data {
+                    UserDefaults.standard.set(data, forKey: reserve + "." + String(Int(Date().timeIntervalSince1970)))
+                }
+                Feillogg.logg("innstillinger", "Innstillingene kunne ikke leses", detaljer: ["feil": String(describing: error)])
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(2))   // MailStore lytter når appen har startet
+                    NotificationCenter.default.post(name: .brevLagringFeilet,
+                        object: "Innstillingene (regler og filtre) kunne ikke leses. En kopi er tatt vare på – si fra til Claude.")
                 }
             }
         }

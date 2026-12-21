@@ -186,8 +186,8 @@ struct RegelPakkeVisning: View {
         HStack(spacing: 12) {
             Image(systemName: g.ikon).foregroundStyle(.tint).frame(width: 26)
             VStack(alignment: .leading, spacing: 2) {
-                Text(g.navn)
-                Text(under).font(.caption).foregroundStyle(.secondary)
+                Text(g.navn).fixedSize(horizontal: false, vertical: true)
+                Text(under).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Spacer()
             Text(status).foregroundStyle(.secondary)
@@ -316,7 +316,7 @@ struct AngreBoble: View {
     var body: some View {
         if let a = angre {
             HStack(spacing: 14) {
-                Text(a.tekst)
+                Text(a.tekst).fixedSize(horizontal: false, vertical: true)   // aldri ellipse (gk-brev-3-06)
                 Button(a.knapp) {
                     if let tilbake = a.tilbake { tilbake() } else { RegelPakke.angre(a.fjernet, settings: settings) }
                     // tilbake() kan vise en ny boble («Kladd lagret» → «Kladd forkastet»): den skal bli stående

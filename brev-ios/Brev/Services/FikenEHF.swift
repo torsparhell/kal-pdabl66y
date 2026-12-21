@@ -125,7 +125,30 @@ final class FikenEHF: NSObject, ObservableObject, WKNavigationDelegate {
 
     private var laster: Task<Void, Never>?
 
+    private static let køNøkkel = "brev.ehfSendtKø"
+
+    private static func lagreSendt(_ params: [String: Any]) async -> Bool {
+        for forsøk in 0..<3 {
+            if (try? await PushAPI.rpc("brev_ehf_sendt", params)) != nil { return true }
+            try? await Task.sleep(for: .seconds(forsøk == 0 ? 2 : 5))
+        }
+        return false
+    }
+
+    /// Merkingene som ikke nådde serveren, sendes nå
+    private static func sendKøen() async {
+        guard let kø = UserDefaults.standard.array(forKey: køNøkkel) as? [[String: Any]], !kø.isEmpty else { return }
+        var igjen: [[String: Any]] = []
+        for p in kø {
+            var params = p
+            if (params["p_merknad"] as? String) == "" { params["p_merknad"] = NSNull() }
+            if (try? await PushAPI.rpc("brev_ehf_sendt", params)) == nil { igjen.append(p) }
+        }
+        UserDefaults.standard.set(igjen, forKey: køNøkkel)
+    }
+
     func lastOppsett() async {
+        await Self.sendKøen()
         if let laster { return await laster.value }
         let t = Task { @MainActor in
             struct Svar: Decodable { let regler: [EHFRegel]; let sendt: [EHFSendt]; let hytter: [HytteMottaker]? }
@@ -146,7 +169,15 @@ final class FikenEHF: NSObject, ObservableObject, WKNavigationDelegate {
             "p_ehf_id": f.id, "p_leverandor": f.leverandor, "p_fakturanr": f.nummer, "p_belop": f.belop,
             "p_til": til, "p_slettet": slettet, "p_merknad": merknad.map { $0 as Any } ?? NSNull(),
         ]
-        _ = try? await PushAPI.rpc("brev_ehf_sendt", params)
+        // Må nå serveren, ellers vet ikke den andre enheten at fakturaen er sendt (gk-brev-1-15): tre forsøk, så
+        // legges den i en kø på enheten som sendes neste gang oppsettet lastes.
+        if !(await Self.lagreSendt(params)) {
+            var kø = UserDefaults.standard.array(forKey: Self.køNøkkel) as? [[String: Any]] ?? []
+            kø.append(params.mapValues { $0 is NSNull ? "" : $0 })
+            UserDefaults.standard.set(kø, forKey: Self.køNøkkel)
+            NotificationCenter.default.post(name: .brevLagringFeilet,
+                object: "EHF-en er sendt, men ikke merket som sendt på serveren ennå. Brev prøver igjen.")
+        }
         let iso = ISO8601DateFormatter().string(from: Date())
         let forrige = sendt[f.id]
         sendt[f.id] = EHFSendt(ehf_id: f.id, fakturanr: f.nummer, leverandor: f.leverandor, sendt_til: til,

@@ -258,11 +258,21 @@ struct OutboxEntry: Codable, Identifiable, Sendable {
     static func loadAll() -> [OutboxEntry] { TryggListe.les(fileURL) }
 
     static func saveAll(_ list: [OutboxEntry]) {
-        if let data = try? JSONEncoder().encode(list) {
-            try? data.write(to: fileURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        // Feiler skrivingen (full disk), får Tor beskjed i feilbanneret i stedet for at e-posten ser lagret ut (gk-brev-1-19)
+        do {
+            let data = try JSONEncoder().encode(list)
+            try data.write(to: fileURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
             fileURL.utenforSikkerhetskopi()
+        } catch {
+            NotificationCenter.default.post(name: .brevLagringFeilet,
+                                            object: "Utboksen ble ikke lagret på enheten: " + error.localizedDescription)
         }
     }
+}
+
+extension Notification.Name {
+    /// Noe Brev skulle lagre på enheten (utboks, kladd) ble ikke skrevet; objektet er meldingen til feilbanneret
+    static let brevLagringFeilet = Notification.Name("brevLagringFeilet")
 }
 
 

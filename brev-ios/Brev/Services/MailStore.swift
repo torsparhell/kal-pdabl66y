@@ -53,6 +53,18 @@ final class MailStore: ObservableObject {
     let settings: SettingsStore
     private var services: [UUID: MailService] = [:]
     private var bodies: [String: Message] = [:]
+    /// Rekkefølgen e-postene ble lagt i `bodies`, eldste først. Høyst 150 i minnet; resten leses fra disk
+    /// (BodyDisk) når de trengs igjen. Før vokste den til iOS kunne avslutte appen (gk-brev-1-10).
+    private var bodyRekkefølge: [String] = []
+    private func huskBody(_ m: Message, _ id: String) {
+        if bodies[id] == nil { bodyRekkefølge.append(id) }
+        bodies[id] = m
+        if bodyRekkefølge.count > 150 {
+            let ut = bodyRekkefølge.prefix(bodyRekkefølge.count - 120)
+            for gammel in ut { bodies[gammel] = nil }
+            bodyRekkefølge.removeFirst(ut.count)
+        }
+    }
 
     private var folderCache: [UUID: [String]] = [:]
 
@@ -101,7 +113,11 @@ final class MailStore: ObservableObject {
             .debounce(for: .seconds(5), scheduler: RunLoop.main)
             .sink { items, folders in Self.saveCache(items: items, folders: folders) }
         endringsTeller = objectWillChange.sink { [weak self] _ in self?.endringer &+= 1 }
+        lagringsfeil = NotificationCenter.default.publisher(for: .brevLagringFeilet)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] n in if let m = n.object as? String { self?.actionError = m } }
     }
+    private var lagringsfeil: AnyCancellable?
 
     /// Øker ved hver endring i MailStore. Visninger som mellomlagrer tunge utregninger (samtalen på Mac)
     /// bruker den i .task(id:) og regner ut på nytt litt etter siste endring (gj-b14-02)
@@ -1828,6 +1844,9 @@ final class MailStore: ObservableObject {
         }
         guard let i = outbox.firstIndex(where: { $0.id == id }) else { return nil }
         let entry = outbox.remove(at: i)
+        // Lagres uten e-posten med en gang: drepes appen i angrefristen, skal den ikke komme tilbake og bli
+        // sendt (gk-brev-1-02). Angre lagrer den igjen.
+        OutboxEntry.saveAll(outbox)
         utboksVenterSletting[id] = (entry, i)
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(8))
@@ -2406,6 +2425,7 @@ final class MailStore: ObservableObject {
         await hentInnboks()
     }
 
+
     /// Henter innboksen uansett hvilken mappe som vises. «Ikke spam» og «Til innboks» bruker denne, så e-posten
     /// kommer i innboksen selv om Tor står i Søppelpost eller Arkiv (feiljakt gk-brev-29).
     func hentInnboks() async {
@@ -2763,13 +2783,13 @@ final class MailStore: ObservableObject {
         // Lagret på telefonen – virker uten nett. Også når e-posten er flyttet siden den ble lagret
         // (arkivert fra innboksen gir ny id): da finnes den på Message-ID (Tor 21.12.2026)
         if let lagret = BodyDisk.lagretId(item), let stored = BodyDisk.load(lagret) {
-            bodies[item.id] = stored
+            huskBody(stored, item.id)
             return stored
         }
         guard let svc = service(item.accountID) else { throw MailError.missingPassword }
         // Går foran bakgrunnshentingen, så det du åpner aldri står i kø bak den
         let message = try await svc.fetchMessage(item, først: true)
-        bodies[item.id] = message
+        huskBody(message, item.id)
         BodyDisk.save(message, id: item.id)
         BodyDisk.lagrePeker(item)
         husk(tekstFra: message, for: item)
@@ -3193,6 +3213,7 @@ final class MailStore: ObservableObject {
         // «Kjør nå» prøver også e-post regelen tidligere ga opp
         for h in hits where regelFeilet[h.id] != nil { regelFeilet[h.id] = nil; ruleFailures[h.id] = nil }
         lagreRegelFeil()
+        if await kjørMedAngre(rule, hits) { return hits.count }
         if rule.effectiveActions.contains(where: \.removesFromInbox) { hiddenByRule.formUnion(hits.map(\.id)) }
         await runRules(hits.map { (rule, $0) }, alltid: true)
         return hits.count
@@ -3313,8 +3334,68 @@ final class MailStore: ObservableObject {
 
     /// Ny regel brukt på e-post som ligger der nå. Det som skal ut av innboksen skjules med en gang
     /// og tas én og én i bakgrunnen. Feiler noe, kommer det tilbake etter et minutt med rødt emne.
+    /// Teksten på «Kjør regelen nå» (skisse A, Tor 21.12.2026): antallet og hva som skjer, f.eks. «Arkiver 42 e-poster nå».
+    /// Knappen er grå ved 0.
+    static func kjørNåTekst(_ rule: MailRule, antall: Int) -> String {
+        let e = antall == 1 ? "1 e-post" : "\(antall) e-poster"
+        let acts = rule.effectiveActions
+        if acts.contains(.forward) { return "Videresend \(e) nå" }
+        if acts.contains(.trash) { return "Slett \(e) nå" }
+        if acts.contains(.move) {
+            let mappe = rule.folder.split(separator: "/").last.map(String.init) ?? rule.folder
+            return "Flytt \(e) til \(mappe) nå"
+        }
+        if acts.contains(.archive) { return "Arkiver \(e) nå" }
+        if acts.contains(.markRead) { return "Merk \(e) som lest nå" }
+        if acts.contains(.flag) { return "Fest \(e) nå" }
+        return "Kjør regelen på \(e) nå"
+    }
+
+    /// Regler som arkiverer, sletter eller flytter, kjørt på e-post som alt ligger i innboksen («Kjør regelen nå»
+    /// og «Bruk også på disse nå»): går via angre-boblen, som når du gjør det selv (gk-brev-4-12, skisse A
+    /// Tor 21.12.2026). Merk som lest/fest kjøres som før. Videresending kan ikke angres og tas ikke her (false).
+    /// Ingen poeng for arkivering gjort av en regel.
+    private func kjørMedAngre(_ rule: MailRule, _ hits: [MailItem]) async -> Bool {
+        let acts = rule.effectiveActions
+        guard !hits.isEmpty, !acts.contains(.forward), let fjerner = acts.first(where: \.removesFromInbox) else { return false }
+        let andre = acts.filter { !$0.removesFromInbox && $0 != .silence }
+        if !andre.isEmpty {
+            var resten = rule
+            resten.actions = andre
+            resten.action = andre[0]
+            await runRules(hits.map { (resten, $0) }, alltid: true)
+        }
+        for h in hits {
+            ruleFailures[h.id] = nil
+            switch fjerner {
+            case .trash:
+                dropFromIndex(h)
+                await remove(h, undoable: true, kind: .trash, poengGis: false) { try await $0.trash(h.uid, in: h.folder) }
+            case .move:
+                await remove(h, undoable: true, kind: .move, target: rule.folder, poengGis: false) {
+                    try await $0.move(h.uid, to: rule.folder, in: h.folder)
+                }
+            default:
+                await remove(h, undoable: true, kind: .archive, poengGis: false) { try await $0.archive(h.uid, in: h.folder) }
+            }
+        }
+        let e = hits.count == 1 ? "1 e-post" : "\(hits.count) e-poster"
+        switch fjerner {
+        case .trash: navngiAngreBoble("\(e) slettet")
+        case .move: navngiAngreBoble("\(e) flyttet")
+        default: navngiAngreBoble("\(e) arkivert")
+        }
+        return true
+    }
+
     func applyNewRule(_ rule: MailRule, to hits: [MailItem]) {
         guard !hits.isEmpty else { return }
+        // Arkiverer/sletter/flytter regelen: via angre-boblen (gk-brev-4-12)
+        let acts = rule.effectiveActions
+        if !acts.contains(.forward), acts.contains(where: \.removesFromInbox) {
+            Task { _ = await kjørMedAngre(rule, hits) }
+            return
+        }
         let removes = rule.effectiveActions.contains { $0.removesFromInbox }
         let ids = hits.map(\.id)
         if removes {
@@ -3636,7 +3717,10 @@ final class MailStore: ObservableObject {
         let key = "brev.regel.videresendt"
         // Liste i rekkefølge (ikke Set): suffix(2000) skal beholde de nyeste, ikke 2000 tilfeldige
         var done = UserDefaults.standard.stringArray(forKey: key) ?? []
-        guard !done.contains(item.id), let account = accounts.account(item.accountID) else { return }
+        // Samme e-post i flere mapper/kontoer (Gmail) har samme Message-ID: sendes én gang (gk-brev-1-16)
+        let midNøkkel = item.info.messageId.map { "m:" + $0.description + "|" + target.lowercased() }
+        guard !done.contains(item.id), !(midNøkkel.map(done.contains) ?? false),
+              let account = accounts.account(item.accountID) else { return }
         let sending = accounts.sendingAccount(for: account.id) ?? account
         // Uten innholdet ville videresendingen gått ut tom og uten vedlegg. Ikke merket ferdig: prøves ved neste oppdatering
         guard let message = try? await message(for: item) else { return }
@@ -3644,7 +3728,15 @@ final class MailStore: ObservableObject {
         // Uten Message-ID eller uten gjøreliste-innlogging gjelder lista på denne enheten som før.
         if let mid = item.info.messageId?.description, !mid.isEmpty {
             switch await RegelVideresendt.krev(messageID: mid, til: target) {
-            case .min, .ikkeInnlogget: break
+            case .min: break
+            case .ikkeInnlogget:
+                // Uten innlogging kan ikke serveren avgjøre hvem som sender. Da sender bare iPhone, så Mac og iPhone
+                // ikke begge sender til tredjepart (gk-brev-1-16)
+                #if os(macOS)
+                return
+                #else
+                break
+                #endif
             case .alleredeSendt:
                 done.append(item.id)
                 UserDefaults.standard.set(Array(done.suffix(2000)), forKey: key)
@@ -3666,6 +3758,7 @@ final class MailStore: ObservableObject {
         outbox.append(entry)
         OutboxEntry.saveAll(outbox)
         done.append(item.id)
+        if let midNøkkel { done.append(midNøkkel) }
         UserDefaults.standard.set(Array(done.suffix(2000)), forKey: key)
         if let mid = item.info.messageId?.description, !mid.isEmpty { await RegelVideresendt.ferdig(messageID: mid, til: target) }
         await flushOutbox()
@@ -3704,7 +3797,7 @@ final class MailStore: ObservableObject {
     /// Invitasjonen i e-posten som er åpen, til kalenderknappen i leseren
     @Published var shownInvitation: (itemID: String, invitation: Invitation)?
 
-    private func removeWithUndo(_ item: MailItem, kind: PendingAction.Kind, target: String?) {
+    private func removeWithUndo(_ item: MailItem, kind: PendingAction.Kind, target: String?, poengGis: Bool = true) {
         var place: UndoBubble.Place?
         if let i = items.firstIndex(where: { $0.id == item.id }) {
             items.remove(at: i); place = .inbox(i)
@@ -3732,7 +3825,7 @@ final class MailStore: ObservableObject {
 
         // Arkivert fra innboksen: poengene vises med en gang, og lagres når angre-tiden er over (Tor 3.12.2026)
         // Autosvar (fraværsmeldinger) gir ikke poeng (Tor 6.12.2026)
-        let girPoeng = kind == .archive && item.folder == "INBOX" && !item.erAutosvar
+        let girPoeng = poengGis && kind == .archive && item.folder == "INBOX" && !item.erAutosvar
         let poeng = girPoeng ? PoengStore.shared.forArkiv(item) : 0
         if girPoeng { PoengStore.shared.vis(poeng, lukket: PoengStore.shared.gjoremal(for: item) == nil ? 0 : 1) }
         let text: String
@@ -3951,7 +4044,7 @@ final class MailStore: ObservableObject {
     }
 
     private func remove(_ item: MailItem, quiet: Bool = false, undoable: Bool? = nil,
-                        kind: PendingAction.Kind, target: String? = nil,
+                        kind: PendingAction.Kind, target: String? = nil, poengGis: Bool = true,
                         _ action: (MailService) async throws -> Void) async {
         fjernVarslerAndreSteder([item])
         // Arkivert, slettet eller flyttet: varselet på låseskjermen fjernes (Tor 7.12.2026)
@@ -3959,12 +4052,12 @@ final class MailStore: ObservableObject {
         // Det du gjør selv kan angres i 5 sekunder (boble nederst, som Mail/Gmail). Handlingen legges i
         // køen med «ikke før»-tid, så den utføres selv om appen legges ned eller drepes. Regler: med en gang.
         if undoable ?? !quiet {
-            removeWithUndo(item, kind: kind, target: target)
+            removeWithUndo(item, kind: kind, target: target, poengGis: poengGis)
             // Samme varsel i en annen innboks (f.eks. Googles sikkerhetsvarsel til kasserer-kontoen og kopien
             // til tor@sparhell.no) har egen Message-ID, så speilingen finner den ikke. Den følger med her,
             // i samme angre-boble (Tor 4.12.2026).
             if kind != .move {
-                for kopi in sammeVarselIAndreInnbokser(item) { removeWithUndo(kopi, kind: kind, target: target) }
+                for kopi in sammeVarselIAndreInnbokser(item) { removeWithUndo(kopi, kind: kind, target: target, poengGis: poengGis) }
             }
             return
         }
@@ -4442,12 +4535,28 @@ enum TekstIndeks {
         }.value
     }
 
-    static func lagre(_ tekster: [String: Post]) {
-        Task.detached(priority: .utility) {
-            if let data = try? JSONEncoder().encode(tekster) {
-                try? data.write(to: url, options: .atomic)
-                url.utenforSikkerhetskopi()
-            }
+    /// Skrives høyst hvert 10. minutt (siste utgave vinner). Hele fila ble før skrevet etter hver konto i hver runde,
+    /// og Mac-en fikk «diskWriteException» fra MetricKit nesten hver dag (2 GB/døgn, vakta 21.12.2026). Det som
+    /// ikke rakk å bli skrevet før appen ble lukket, hentes bare på nytt.
+    @MainActor static func lagre(_ tekster: [String: Post]) {
+        venter = tekster
+        guard skriveOppgave == nil else { return }
+        let vent = max(0, 600 - Date().timeIntervalSince(sistSkrevet))
+        skriveOppgave = Task { @MainActor in
+            if vent > 0 { try? await Task.sleep(for: .seconds(vent)) }
+            skriveOppgave = nil
+            guard let siste = venter else { return }
+            venter = nil
+            sistSkrevet = Date()
+            await Task.detached(priority: .utility) {
+                if let data = try? JSONEncoder().encode(siste) {
+                    try? data.write(to: url, options: .atomic)
+                    url.utenforSikkerhetskopi()
+                }
+            }.value
         }
     }
+    @MainActor private static var venter: [String: Post]?
+    @MainActor private static var skriveOppgave: Task<Void, Never>?
+    @MainActor private static var sistSkrevet = Date.distantPast
 }

@@ -167,6 +167,9 @@ enum LocalDrafts {
             try data.write(to: fileURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
             return true
         } catch {
+            // Full disk o.l.: beskjed i feilbanneret, ikke stille (gk-brev-1-19)
+            NotificationCenter.default.post(name: .brevLagringFeilet,
+                                            object: "Kladden ble ikke lagret på enheten: " + error.localizedDescription)
             return false
         }
     }

@@ -247,10 +247,19 @@ struct ComposeView: View {
             // Trykk på emnet øverst: åpne eller fold sammen toppen (Tor 1.12.2026)
             ToolbarItem(placement: .principal) {
                 Button { toggleHeader() } label: {
-                    Text(context.subject.isEmpty ? "Ny e-post" : context.subject)
-                        .font(.headline)
-                        .foregroundStyle(.primary)
-                        .frame(minHeight: 44)
+                    // Aldri ellipse (Tor 21.12.2026: «Nytt…»): hele emnet på inntil to linjer, ellers et kort
+                    // ord – trykk viser hele emnet i toppen
+                    ViewThatFits(in: .horizontal) {
+                        Text(context.subject.isEmpty ? "Ny e-post" : context.subject)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(kortTittel).fixedSize()
+                        Image(systemName: "envelope")
+                    }
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                    .frame(minHeight: 44)
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint(!headerOpen && (bodyFocused || scrolledAway) ? "Viser mottakere og emne" : "Skjuler mottakere og emne")
@@ -310,7 +319,8 @@ struct ComposeView: View {
             if context.sendStraks {
                 // «Send nå» fra utkast-kortet: samme Send som knappen, så angre-boblen og sjekkene er de samme
                 context.sendStraks = false
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { vanligSend() }
+                // Etter at arket er vist (designsjekken stopper asyncAfter)
+                Task { @MainActor in try? await Task.sleep(for: .milliseconds(350)); vanligSend() }
             } else if context.to.isEmpty { focus = .to } else { bodyFocused = true }
         }
         .onChange(of: context.accountID) { _, _ in applySignature() }
@@ -641,8 +651,14 @@ struct ComposeView: View {
             withAnimation(reduceMotion ? nil : .snappy) { aapneToppen() }
         } label: {
             HStack(spacing: 6) {
-                Text(Self.addresses(context.to).first.map { "Til: \($0)" } ?? "Til: –")
-                    .foregroundStyle(.secondary)
+                // Aldri ellipse (Tor 21.12.2026: «leder@oslo.lokmann.…»): hele adressen, ellers navnet foran @
+                let første = Self.addresses(context.to).first
+                ViewThatFits(in: .horizontal) {
+                    Text(første.map { "Til: \($0)" } ?? "Til: –").fixedSize()
+                    Text(første.map { "Til: \(Self.kortAdresse($0))" } ?? "Til: –").fixedSize()
+                    Text("Til").fixedSize()
+                }
+                .foregroundStyle(.secondary)
                 let everyone = Self.addresses(context.to + "," + context.cc + "," + context.bcc).count
                 if everyone > 1 {
                     Text("+\(everyone - 1)").foregroundStyle(.secondary)
@@ -1141,6 +1157,23 @@ struct ComposeView: View {
     static func sameDay(_ a: Date?, _ b: Date) -> Bool {
         guard let a else { return false }
         return Calendar.current.isDate(a, inSameDayAs: b)
+    }
+
+    /// «leder@oslo.lokmann.no» → «leder», «Ola Nordmann <ola@x.no>» → «Ola Nordmann»
+    static func kortAdresse(_ adresse: String) -> String {
+        if let lt = adresse.firstIndex(of: "<") {
+            let navn = adresse[..<lt].trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "\""))
+            if !navn.isEmpty { return navn }
+        }
+        let ren = adresse.trimmingCharacters(in: CharacterSet(charactersIn: "<> "))
+        return ren.split(separator: "@").first.map(String.init) ?? ren
+    }
+
+    /// Kort tittel når emnet ikke får plass
+    private var kortTittel: String {
+        if context.replyItem != nil { return "Svar" }
+        if context.forwardSource != nil { return "Videresend" }
+        return "E-post"
     }
 
     static func addresses(_ text: String) -> [String] {

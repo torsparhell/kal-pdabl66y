@@ -43,6 +43,7 @@ struct NavneBoble: View {
     private var boble: some View {
         Button(action: veksle) {
             Text(tekst)
+                .fixedSize(horizontal: false, vertical: true)   // aldri ellipse (gk-brev-3-06)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

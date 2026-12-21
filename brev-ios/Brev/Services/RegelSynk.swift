@@ -205,7 +205,13 @@ enum RegelVideresendt {
         r.setValue("Bearer " + tilgang, forHTTPHeaderField: "Authorization")
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         r.httpBody = try? JSONSerialization.data(withJSONObject: ["sendt": true])
-        _ = try? await URLSession.shared.data(for: r)
+        // Tre forsøk: når ikke «ferdig» fram, kan en annen enhet tro at den ikke er sendt (gk-brev-1-16)
+        for forsøk in 0..<3 {
+            if let (_, svar) = try? await URLSession.shared.data(for: r),
+               (200..<300).contains((svar as? HTTPURLResponse)?.statusCode ?? 0) { return }
+            try? await Task.sleep(for: .seconds(forsøk == 0 ? 2 : 6))
+        }
+        Feillogg.logg("videresend-regel", "Fikk ikke merket videresendingen som ferdig", detaljer: ["message_id": messageID])
     }
 
     /// Fast id for denne enheten (iPhone eller Mac)

@@ -770,20 +770,26 @@ struct MacComposeView: View {
     /// Filene leses utenfor hovedtråden, som på iPhone (feiljakt b09-04)
     private func leggVed(_ urls: [URL]) {
         Task {
-            let nye: [Attachment] = await Task.detached(priority: .userInitiated) {
+            let (nye, feilet): ([Attachment], [String]) = await Task.detached(priority: .userInitiated) {
                 var filer: [Attachment] = []
+                var feil: [String] = []
                 for url in urls {
                     let tilgang = url.startAccessingSecurityScopedResource()
                     defer { if tilgang { url.stopAccessingSecurityScopedResource() } }
-                    guard let data = try? Data(contentsOf: url) else { continue }
+                    guard let data = try? Data(contentsOf: url) else { feil.append(url.lastPathComponent); continue }
                     let type = UTType(filenameExtension: url.pathExtension)
                     filer.append(Attachment(filename: url.lastPathComponent,
                                             mimeType: type?.preferredMIMEType ?? "application/octet-stream",
                                             data: data))
                 }
-                return filer
+                return (filer, feil)
             }.value
             context.attachments.append(contentsOf: nye)
+            // En fil som ikke kunne leses (mappe, ingen tilgang): beskjed i banneret, ikke stille (gk-brev-4-01)
+            if !feilet.isEmpty {
+                mail.actionError = (feilet.count == 1 ? "Fikk ikke lagt ved \(feilet[0])" : "Fikk ikke lagt ved \(feilet.joined(separator: ", "))")
+                    + ". Er det en mappe, eller mangler Brev tilgang til den?"
+            }
         }
     }
 }
