@@ -1842,6 +1842,8 @@ struct ChainToolbarButton: View {
             .fixedSize()
             .environmentObject(store)
             .presentationCompactAdaptation(.popover)
+            // Mer dekkende glass (Tor 21.12.2026: teksten bak skinte gjennom menyen)
+            .presentationBackground(Color(.secondarySystemBackground))
         }
     }
 }
