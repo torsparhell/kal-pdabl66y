@@ -35,7 +35,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -156,9 +156,12 @@ fun ClaudeChatSkjerm(skjermbilde: Bitmap?, skjerm: String, onTilbake: () -> Unit
     val liste = rememberLazyListState()
 
     // Hent nytt mens chatten er åpen, og marker svarene som lest.
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { scope.launch { Sky.hentMeldinger(ctx) } }
-    LaunchedEffect(Unit) {
-        while (true) { Sky.hentMeldinger(ctx); Sky.markerLest(ctx); delay(20_000) }
+    // Henter bare mens chatten er synlig, ikke i bakgrunnen (gk 21.12.2026, funn vaner-6).
+    val livslop = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(livslop) {
+        livslop.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) { Sky.hentMeldinger(ctx); Sky.markerLest(ctx); delay(20_000) }
+        }
     }
     LaunchedEffect(meldinger.size, skriver) { if (meldinger.isNotEmpty()) liste.animateScrollToItem(meldinger.size) }
 
@@ -223,7 +226,8 @@ fun ClaudeChatSkjerm(skjermbilde: Bitmap?, skjerm: String, onTilbake: () -> Unit
                                             if (Sky.sendMelding(ctx, t, b, b?.let { tilBase64(it) }, skjerm)) {
                                                 tekst = ""; vedlegg = null; sender = false
                                                 skriver = true
-                                                Sky.liveSvar(ctx)
+                                                // Sier fra når live-svaret stoppet, i stedet for bare «under en time» (gk 21.12.2026, funn vaner-10).
+                                                if (!Sky.liveSvar(ctx)) feil = "Claude fikk ikke svart med en gang. Meldingen er sendt, og svaret kommer her."
                                                 skriver = false
                                                 Sky.markerLest(ctx)
                                             } else {

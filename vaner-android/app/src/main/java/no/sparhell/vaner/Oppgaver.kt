@@ -21,6 +21,7 @@ import androidx.compose.material3.*
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -81,7 +82,7 @@ fun OppgaveHake(o: Oppgave) {
         else Box(m.background(MaterialTheme.colorScheme.outlineVariant).padding(2.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerLowest))
     }
     if (sporsmal) {
-        var min by remember { mutableStateOf(if (o.estimat > 0) o.estimat else 15) }
+        var min by rememberSaveable { mutableStateOf(if (o.estimat > 0) o.estimat else 15) }
         AlertDialog(
             onDismissRequest = { Lager.avkryssOppgave(ctx, o.id, true, null); sporsmal = false },
             title = { Text("Hvor lang tid tok den?") },
@@ -188,13 +189,13 @@ fun DatoValg(tittel: String, verdi: LocalDate?, onVelg: (LocalDate?) -> Unit) {
 @Composable
 fun OppgaveSide(d: Data, eksisterende: Oppgave?, onFerdig: () -> Unit) {
     val ctx = LocalContext.current.applicationContext
-    var tittel by remember { mutableStateOf(eksisterende?.tittel ?: "") }
-    var min by remember { mutableStateOf(eksisterende?.estimat?.takeIf { it > 0 }?.toString() ?: "") }
+    var tittel by rememberSaveable { mutableStateOf(eksisterende?.tittel ?: "") }
+    var min by rememberSaveable { mutableStateOf(eksisterende?.estimat?.takeIf { it > 0 }?.toString() ?: "") }
     var viktighet by remember { mutableStateOf(eksisterende?.viktighet ?: 1) }
     var frist by remember { mutableStateOf(eksisterende?.frist) }
     var planlagt by remember { mutableStateOf(eksisterende?.planlagt) }
     var delsteg by remember { mutableStateOf(eksisterende?.delsteg ?: emptyList()) }
-    var nyttSteg by remember { mutableStateOf("") }
+    var nyttSteg by rememberSaveable { mutableStateOf("") }
     var delPoeng by remember { mutableStateOf(eksisterende?.delPoeng ?: 0) }
     val forslag = remember(tittel, d.oppgaver) { foreslaaEstimat(d.oppgaver, tittel, eksisterende?.id) }
     val navn = if (eksisterende == null) "Ny oppgave" else "Rediger oppgave"
@@ -270,9 +271,17 @@ fun OppgaveSide(d: Data, eksisterende: Oppgave?, onFerdig: () -> Unit) {
             }
             DatoValg("Frist", frist) { frist = it }
             DatoValg("Planlagt dag", planlagt) { planlagt = it }
-            if (eksisterende != null) TextButton(onClick = { Lager.slettOppgave(ctx, eksisterende.id); onFerdig() }) {
+            var sporSlett by remember { mutableStateOf(false) }
+            if (eksisterende != null) TextButton(onClick = { sporSlett = true }) {
                 Text("Slett oppgaven", color = MaterialTheme.colorScheme.error)
             }
+            if (sporSlett && eksisterende != null) AlertDialog(
+                onDismissRequest = { sporSlett = false },
+                title = { Text("Slette «${eksisterende.tittel}»?") },
+                text = { Text("Oppgaven blir borte. Dette kan ikke angres.") },
+                confirmButton = { TextButton(onClick = { sporSlett = false; Lager.slettOppgave(ctx, eksisterende.id); onFerdig() }) { Text("Slett") } },
+                dismissButton = { TextButton(onClick = { sporSlett = false }) { Text("Avbryt") } },
+            )
             Spacer(Modifier.height(24.dp))
         }
     }

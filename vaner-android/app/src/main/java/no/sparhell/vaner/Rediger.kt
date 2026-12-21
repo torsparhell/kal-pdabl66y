@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -46,7 +47,7 @@ fun RedigerSkjerm(
 ) {
     val ctx = LocalContext.current
     val start = eksisterende ?: Vane(navn = "")
-    var navn by remember { mutableStateOf(start.navn) }
+    var navn by rememberSaveable { mutableStateOf(start.navn) }
     var ikonNavn by remember { mutableStateOf(start.ikon) }
     var farge by remember { mutableStateOf(start.farge) }
     var frekvens by remember { mutableStateOf(start.frekvens) }
@@ -56,11 +57,11 @@ fun RedigerSkjerm(
     var type by remember { mutableStateOf(start.type) }
     var maal by remember { mutableStateOf(if (start.type == Type.TELL && start.maal > 0) start.maal else 8) }
     var harMaal by remember { mutableStateOf(!start.utenMaal) }
-    var enhet by remember { mutableStateOf(start.enhet.ifBlank { "glass" }) }
-    var maalTekst by remember { mutableStateOf(start.maalTekst) }
+    var enhet by rememberSaveable { mutableStateOf(start.enhet.ifBlank { "glass" }) }
+    var maalTekst by rememberSaveable { mutableStateOf(start.maalTekst) }
     var paminnelse by remember { mutableStateOf(start.paminnelse) }
-    var hvorfor by remember { mutableStateOf(start.hvorfor) }
-    var minutter by remember { mutableStateOf(if (start.minutter > 0) start.minutter.toString() else "") }
+    var hvorfor by rememberSaveable { mutableStateOf(start.hvorfor) }
+    var minutter by rememberSaveable { mutableStateOf(if (start.minutter > 0) start.minutter.toString() else "") }
     var visTid by remember { mutableStateOf(false) }
     var alleIkoner by remember { mutableStateOf(false) }
 

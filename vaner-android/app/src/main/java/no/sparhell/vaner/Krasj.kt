@@ -13,8 +13,8 @@ import kotlin.concurrent.thread
  * «krasjrapporter» neste gang appen starter. Bare stakkspor, appversjon og telefonmodell – ingen innhold fra appen.
  */
 object Krasj {
-    private const val URL_ = "https://oqdjxiokzjepznvhbvkn.supabase.co/rest/v1/krasjrapporter"
-    private const val NOKKEL = "sb_publishable_PxQBW9-6M1Xm3YKiSWI6ow_1XNsT0YH"
+    // Adresse og nøkkel står bare ett sted (Sky.kt), gk 21.12.2026.
+    private const val URL_ = "$BASE/rest/v1/krasjrapporter"
 
     fun start(ctx: Context) {
         val app = ctx.applicationContext

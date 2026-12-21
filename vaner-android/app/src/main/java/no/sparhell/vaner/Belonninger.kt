@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.ui.draw.clip
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -49,7 +50,6 @@ fun BelonningerSkjerm(d: Data, idag: LocalDate, onTilbake: () -> Unit) {
     val ctx = LocalContext.current.applicationContext
     var redigerer by remember { mutableStateOf<Belonning?>(null) }
     var ny by remember { mutableStateOf(false) }
-    var mangler by remember { mutableStateOf<String?>(null) }
     var sorterPris by remember { mutableStateOf(Innstillinger.belonningerSorterPris(ctx)) }
     var foldede by remember { mutableStateOf(Innstillinger.foldedeBelonninger(ctx)) }
     val tjent = d.poeng.values.sortedByDescending { it.dato }.take(8)
@@ -119,10 +119,7 @@ fun BelonningerSkjerm(d: Data, idag: LocalDate, onTilbake: () -> Unit) {
                             Text("${b.pris} ${b.type.tekst.lowercase()}", style = MaterialTheme.typography.bodySmall)
                         }
                         Button(
-                            onClick = {
-                                if (!Lager.brukBelonning(ctx, b.id, idag)) mangler = b.id
-                                else mangler = null
-                            },
+                            onClick = { Lager.brukBelonning(ctx, b.id, idag) },
                             enabled = nok,
                             modifier = Modifier.semantics { contentDescription = "Bruk ${b.navn}" },
                         ) { Text("Bruk") }
@@ -183,8 +180,8 @@ private fun SaldoKort(tittel: String, poeng: Int, under: String, modifier: Modif
 @Composable
 private fun BelonningSkjema(eksisterende: Belonning?, onLukk: () -> Unit) {
     val ctx = LocalContext.current.applicationContext
-    var navn by remember { mutableStateOf(eksisterende?.navn ?: "") }
-    var pris by remember { mutableStateOf(eksisterende?.pris?.toString() ?: "") }
+    var navn by rememberSaveable { mutableStateOf(eksisterende?.navn ?: "") }
+    var pris by rememberSaveable { mutableStateOf(eksisterende?.pris?.toString() ?: "") }
     var type by remember { mutableStateOf(eksisterende?.type ?: PoengType.DAG) }
     Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -205,7 +202,15 @@ private fun BelonningSkjema(eksisterende: Belonning?, onLukk: () -> Unit) {
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                if (eksisterende != null) TextButton(onClick = { Lager.slettBelonning(ctx, eksisterende.id); onLukk() }) { Text("Slett") }
+                var sporSlett by remember { mutableStateOf(false) }
+                if (eksisterende != null) TextButton(onClick = { sporSlett = true }) { Text("Slett") }
+                if (sporSlett && eksisterende != null) AlertDialog(
+                    onDismissRequest = { sporSlett = false },
+                    title = { Text("Slette «${eksisterende.navn}»?") },
+                    text = { Text("Belønningen blir borte. Dette kan ikke angres.") },
+                    confirmButton = { TextButton(onClick = { sporSlett = false; Lager.slettBelonning(ctx, eksisterende.id); onLukk() }) { Text("Slett") } },
+                    dismissButton = { TextButton(onClick = { sporSlett = false }) { Text("Avbryt") } },
+                )
                 TextButton(onClick = onLukk) { Text("Avbryt") }
                 TextButton(
                     enabled = navn.isNotBlank() && (pris.toIntOrNull() ?: 0) > 0,
