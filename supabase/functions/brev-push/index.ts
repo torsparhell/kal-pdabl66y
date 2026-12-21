@@ -370,7 +370,12 @@ async function push(token: string, payload: unknown, samle: string, stille = fal
 }
 
 // ---------- Google ----------
+// Tilgangsnøkkelen varer en time, og funksjonen kjører hvert minutt eller annethvert: den mellomlagres i minnet (aldri i logg
+// eller database) til 5 minutter før den går ut, høyst 45 minutter (feiljakt yt-supabase-6). Ny innlogging = ny nøkkel.
+const googleLager = new Map<string, { nokkel: string; til: number }>();
 async function googleTilgang(refresh: string): Promise<string> {
+  const lagret = googleLager.get(refresh);
+  if (lagret && lagret.til > Date.now()) return lagret.nokkel;
   const r = await fetch("https://oauth2.googleapis.com/token", {
     signal: AbortSignal.timeout(20000),
     method: "POST",
@@ -378,7 +383,9 @@ async function googleTilgang(refresh: string): Promise<string> {
     body: new URLSearchParams({ client_id: GOOGLE_CLIENT_ID, refresh_token: refresh, grant_type: "refresh_token" }),
   });
   const j = await r.json();
-  if (!j.access_token) throw new Error("Google-innloggingen må fornyes i Brev (" + (j.error ?? r.status) + ")");
+  if (!j.access_token) { googleLager.delete(refresh); throw new Error("Google-innloggingen må fornyes i Brev (" + (j.error ?? r.status) + ")"); }
+  const varer = Math.min(45 * 60, Math.max(0, Number(j.expires_in ?? 0) - 300));
+  if (varer > 0) googleLager.set(refresh, { nokkel: j.access_token, til: Date.now() + varer * 1000 });
   return j.access_token;
 }
 

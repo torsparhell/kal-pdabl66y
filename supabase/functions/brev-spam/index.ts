@@ -133,10 +133,27 @@ class Imap {
   }
 
   private async bytes(n: number): Promise<Uint8Array> {
-    while (this.buf.length < n) if (!(await this.fyll())) throw new Error("IMAP-forbindelsen ble brutt");
-    const b = this.buf.slice(0, n);
-    this.buf = this.buf.subarray(n);
-    return b;
+    if (this.buf.length >= n) {
+      const b = this.buf.slice(0, n);
+      this.buf = this.buf.subarray(n);
+      return b;
+    }
+    // Stor e-post: les rett inn i ett ferdig stort felt. Før ble hele bufferet kopiert på nytt for hver 16 kB
+    // (fyll), så 20 MB ga over tusen kopier av stadig større felt (feiljakt yt-supabase-5).
+    const ut = new Uint8Array(n);
+    ut.set(this.buf);
+    let har = this.buf.length;
+    this.buf = new Uint8Array(0);
+    const bit = new Uint8Array(65536);
+    while (har < n) {
+      const lest = await medFrist(this.conn.read(bit), 30000, "IMAP", () => this.conn.close());
+      if (lest === null) throw new Error("IMAP-forbindelsen ble brutt");
+      const ta = Math.min(lest, n - har);
+      ut.set(bit.subarray(0, ta), har);
+      har += ta;
+      if (ta < lest) this.buf = bit.slice(ta, lest);
+    }
+    return ut;
   }
 
   /** APPEND med hele e-posten som bytes (uendret), uten flagg = ulest. */
@@ -266,7 +283,12 @@ function delTekst(rå: string, ct: string, cte: string): { tekst: string; html: 
 
 
 // ---------- Google ----------
+// Tilgangsnøkkelen varer en time, og funksjonen kjører hvert minutt eller annethvert: den mellomlagres i minnet (aldri i logg
+// eller database) til 5 minutter før den går ut, høyst 45 minutter (feiljakt yt-supabase-6). Ny innlogging = ny nøkkel.
+const googleLager = new Map<string, { nokkel: string; til: number }>();
 async function googleTilgang(refresh: string): Promise<string> {
+  const lagret = googleLager.get(refresh);
+  if (lagret && lagret.til > Date.now()) return lagret.nokkel;
   const r = await fetch("https://oauth2.googleapis.com/token", {
     signal: AbortSignal.timeout(20000),
     method: "POST",
@@ -274,7 +296,9 @@ async function googleTilgang(refresh: string): Promise<string> {
     body: new URLSearchParams({ client_id: GOOGLE_CLIENT_ID, refresh_token: refresh, grant_type: "refresh_token" }),
   });
   const j = await r.json();
-  if (!j.access_token) throw new Error("Google-innloggingen må fornyes i Brev (" + (j.error ?? r.status) + ")");
+  if (!j.access_token) { googleLager.delete(refresh); throw new Error("Google-innloggingen må fornyes i Brev (" + (j.error ?? r.status) + ")"); }
+  const varer = Math.min(45 * 60, Math.max(0, Number(j.expires_in ?? 0) - 300));
+  if (varer > 0) googleLager.set(refresh, { nokkel: j.access_token, til: Date.now() + varer * 1000 });
   return j.access_token;
 }
 

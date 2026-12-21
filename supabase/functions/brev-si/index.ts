@@ -280,9 +280,8 @@ Deno.serve(async (req) => {
     });
     // Haiku: tvunget verktøy uten tenking (18.12.2026: Haiku svarte med fritekst to ganger på samme e-post)
     // Opus 5.5 godtar ikke «between_tools» (400, 21.12.2026) – uten tenke-innstilling for alle modellene
-    let r = await kall(null);
-    let j = await r.json();
-    if (r.status === 400 && JSON.stringify(j).includes("thinking")) { r = await kall(null); j = await r.json(); }
+    const r = await kall(null);
+    const j = await r.json();
     if (!r.ok) return svar(502, { feil: `Claude svarte ${r.status}`, detaljer: JSON.stringify(j).slice(0, 300) });
     const sekunder = Math.round((Date.now() - start) / 100) / 10;
     // deno-lint-ignore no-explicit-any
