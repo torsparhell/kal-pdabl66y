@@ -186,10 +186,13 @@ struct MessageDetailView: View {
                         // Minimert svar i samtalen: nederst som et utkast med «Fortsett» (Tor 4.12.2026)
                         ForEach(utkastISamtalen) { utkast in
                             UtkastKort(utkast: utkast) {
-                                compose = mail.restoreMinimized(utkast.id)
+                                // Et trykk til før kortet er borte ga nil her og lukket skrivevinduet som nettopp åpnet
+                                guard let c = mail.restoreMinimized(utkast.id) else { return }
+                                compose = c
                             } sendNa: {
-                                var c = mail.restoreMinimized(utkast.id)
-                                c?.sendStraks = true
+                                // Dobbelttrykk: bare det første trykket finner utkastet, så det sendes én gang
+                                guard var c = mail.restoreMinimized(utkast.id) else { return }
+                                c.sendStraks = true
                                 compose = c
                             }
                                 .id(utkast.id.uuidString)

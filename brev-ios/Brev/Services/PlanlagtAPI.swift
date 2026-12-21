@@ -59,6 +59,18 @@ enum PlanlagtAPI {
         return try JSONDecoder().decode([Rad].self, from: data).first?.id
     }
 
+    /// Alle radene for denne Message-ID-en, uansett status – brukes når en slettet e-post skal stoppes og
+    /// telefonen aldri fikk id-en tilbake (fe-brev-01)
+    static func finnAlle(messageID: String) async throws -> [UUID] {
+        var c = URLComponents()
+        c.queryItems = [URLQueryItem(name: "message_id", value: "eq." + messageID),
+                        URLQueryItem(name: "select", value: "id")]
+        let spørring = (c.percentEncodedQuery ?? "").replacingOccurrences(of: "+", with: "%2B")
+        let data = try await request("/rest/v1/brev_planlagt?" + spørring, body: nil)
+        struct Rad: Decodable { let id: UUID }
+        return try JSONDecoder().decode([Rad].self, from: data).map(\.id)
+    }
+
     static func status(_ ids: [UUID]) async throws -> [Status] {
         let data = try await request("/rest/v1/rpc/brev_planlagt_status", body: ["p_ids": ids.map { $0.uuidString.lowercased() }])
         return try JSONDecoder().decode([Status].self, from: data)

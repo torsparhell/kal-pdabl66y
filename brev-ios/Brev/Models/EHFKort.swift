@@ -255,10 +255,12 @@ struct HytteKort: View {
     @ObservedObject private var ehf = FikenEHF.delt
     @State private var sender = false
     @State private var feil: String?
-    @AppStorage("brev.hytte.sendt") private var sendtListe = ""
+    @AppStorage(HytteSendt.lager) private var sendtListe = ""
 
     private var nøkkel: String { Fiken.key(item) }
     private var mottaker: HytteMottaker? { ehf.hytter.first { $0.hytte == hytte } }
+    /// Ligger i utboksen og sendes av seg selv (dårlig nett): ingen knapp, ellers ble den sendt to ganger (fe-brev-02)
+    private var iUtboks: Bool { mail.outbox.contains { $0.headers?[HytteSendt.overskrift] == nøkkel && $0.delivered != true } }
     private var erSendt: Bool { sendtListe.split(separator: "\n").contains { $0 == nøkkel } }
 
     var body: some View {
@@ -266,13 +268,20 @@ struct HytteKort: View {
             if let m = mottaker { kort(m) } else { Color.clear.frame(height: 0) }
         }
         .task { if !ehf.oppsettLastet { await ehf.lastOppsett() } }
+        // Sendt fra den andre enheten? Da står «Sendt til» her også
+        .task(id: nøkkel) { if !erSendt { await HytteSendt.hentFraServeren(nøkkel) } }
     }
 
     private func kort(_ m: HytteMottaker) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Label("Gjelder \(m.navn)", systemImage: "house")
                 .font(.subheadline.weight(.semibold))
-            if erSendt {
+            if iUtboks {
+                Label("Ligger i utboksen. Sendes til \(m.mottaker_navn ?? m.mottaker) når nettet er tilbake.", systemImage: "clock")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if erSendt {
                 Label("Sendt til \(m.mottaker_navn ?? m.mottaker)", systemImage: "checkmark.circle.fill")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.green)
@@ -309,23 +318,89 @@ struct HytteKort: View {
     }
 
     private func send(_ m: HytteMottaker) async {
-        guard !sender else { return }
+        guard !sender, !erSendt, !iUtboks else { return }
         sender = true
         defer { sender = false }
+        // Sendt (eller lagt i utboksen) fra den andre enheten siden kortet ble tegnet? Da sendes den ikke en gang til
+        if await HytteSendt.hentFraServeren(nøkkel) { return }
         let emne = "Vs: " + Emne.rent(item.subject)
         let tekst = "Hei, denne gjelder \(m.navn).\n\n---------- Videresendt ----------\nFra: \(item.senderName) <\(item.senderAddress)>\nEmne: \(item.subject)\n\n" + tekst()
         let vedlegg = filer.compactMap { f in
             f.decodedData().map { Attachment(filename: f.suggestedFilename, mimeType: f.contentType, data: $0) }
         }
         let ok = await mail.sendVidere(fra: item, til: EmailAddress(name: m.mottaker_navn, address: m.mottaker),
-                                       emne: emne, tekst: tekst, vedlegg: vedlegg, merke: "hytte")
+                                       emne: emne, tekst: tekst, vedlegg: vedlegg, merke: "hytte", hytteKilde: nøkkel)
+        // Merket «sendt» settes av MailStore idet e-posten legges i utboksen, og tas bort igjen hvis den slettes
+        // derfra uten å være sendt (fe-brev-02) – ikke her, bare når sendingen lykkes med en gang
         if ok {
-            sendtListe = (sendtListe.split(separator: "\n").map(String.init).suffix(500) + [nøkkel]).joined(separator: "\n")
             feil = nil
+        } else if mail.outbox.contains(where: { $0.headers?[HytteSendt.overskrift] == nøkkel }) {
+            // Ligger i utboksen: kortet sier det selv
+            feil = nil
+            mail.actionError = nil
         } else {
             feil = mail.actionError ?? "E-posten er ikke sendt ennå."
             mail.actionError = nil
         }
+    }
+}
+
+/// Hvilke hytteregninger som er sendt videre (fe-brev-02, 22.12.2026). Merket settes idet e-posten legges i utboksen,
+/// og lagres både på enheten og i databasen (brev_fiken_sendt, nøkkel «hytte|<Message-ID>») så iPhone og Mac ser det
+/// samme – som «Send til Fiken» (Fiken.markSent). Før sto merket bare på enheten som fikk sendt med en gang.
+enum HytteSendt {
+    /// Samme lager som kortet leser med @AppStorage: én nøkkel per linje
+    static let lager = "brev.hytte.sendt"
+    /// Overskriften i e-posten i utboksen som sier hvilken regning den gjelder
+    static let overskrift = "X-Brev-Hytte-Kilde"
+
+    private static func liste() -> [String] {
+        (UserDefaults.standard.string(forKey: lager) ?? "").split(separator: "\n").map(String.init)
+    }
+    private static func lagre(_ l: [String]) {
+        UserDefaults.standard.set(l.suffix(500).joined(separator: "\n"), forKey: lager)
+    }
+
+    static func merk(_ nøkkel: String, tilServer: Bool = true) {
+        var l = liste()
+        if !l.contains(nøkkel) { l.append(nøkkel); lagre(l) }
+        guard tilServer else { return }
+        Task {
+            do {
+                try await PushAPI.rpc("brev_fiken_sendt_merk", ["p_nokkel": "hytte|" + nøkkel])
+            } catch PushAPI.Feil.ikkeInnlogget {
+                // Uten gjøreliste-kontoen finnes det ingen server å si fra til
+            } catch {
+                try? await Task.sleep(for: .seconds(2))
+                do {
+                    try await PushAPI.rpc("brev_fiken_sendt_merk", ["p_nokkel": "hytte|" + nøkkel])
+                } catch {
+                    Feillogg.logg("hytte-sendt", "Fikk ikke lagret «sendt til hyttekomiteen» på serveren", feil: error)
+                }
+            }
+        }
+    }
+
+    /// E-posten ble slettet fra utboksen uten å være sendt: knappen skal tilbake
+    static func fjern(_ nøkkel: String) {
+        lagre(liste().filter { $0 != nøkkel })
+        Task {
+            do {
+                try await PushAPI.rpc("brev_hytte_sendt_fjern", ["p_nokkel": "hytte|" + nøkkel])
+            } catch PushAPI.Feil.ikkeInnlogget {
+            } catch {
+                Feillogg.logg("hytte-sendt", "Fikk ikke tatt bort «sendt til hyttekomiteen» på serveren", feil: error)
+            }
+        }
+    }
+
+    /// true = den andre enheten har alt sendt (eller lagt den i utboksen). Uten svar fra serveren: false.
+    @discardableResult
+    static func hentFraServeren(_ nøkkel: String) async -> Bool {
+        guard let d = try? await PushAPI.rpc("brev_fiken_sendt_sjekk", ["p_nokkel": "hytte|" + nøkkel, "p_sha256": [String]()]),
+              (try? JSONDecoder().decode(Double.self, from: d)) != nil else { return false }
+        merk(nøkkel, tilServer: false)
+        return true
     }
 }
 

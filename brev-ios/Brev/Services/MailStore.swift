@@ -1573,7 +1573,7 @@ final class MailStore: ObservableObject {
     #if os(iOS)
     /// Når appen legges ned: be iOS om litt tid, vent ut angrefristen og send (og utfør køen)
     func finishBeforeSuspend() {
-        guard !outbox.isEmpty || !pendingActions.isEmpty || skriverUtboks > 0 else { return }
+        guard !outbox.isEmpty || !pendingActions.isEmpty || skriverUtboks > 0 || !utboksAvbrytes.isEmpty else { return }
         var task: UIBackgroundTaskIdentifier = .invalid
         task = UIApplication.shared.beginBackgroundTask(withName: "Send e-post") {
             UIApplication.shared.endBackgroundTask(task)
@@ -1618,6 +1618,8 @@ final class MailStore: ObservableObject {
     /// Sender alt som er klart i utboksen og utfører ventende arkiver/slett/flytt
     /// (når nettet kommer tilbake, appen åpnes, hvert minutt, eller i bakgrunnen)
     func flushOutbox() async {
+        // Slettet fra Utboks, men ikke stoppet på serveren ennå: det haster mest, ellers sender serveren den (fe-brev-01)
+        if !utboksAvbrytes.isEmpty { await fullførAvbrytinger() }
         // E-post som skal sendes, går først: når telefonen låses rett etter Send, gir iOS bare noen sekunder,
         // og før sto sendingen sist etter kø, kladder og planlagte (feiljakt gk-brev-28)
         for entry in outbox where entry.isReady && entry.id != pendingSend?.entryID && entry.serverID == nil && entry.holdt != true {
@@ -1715,11 +1717,21 @@ final class MailStore: ObservableObject {
                 outbox[i].serverID = serverID
                 outbox[i].lastError = nil
                 OutboxEntry.saveAll(outbox)
+            } else {
+                // Slettet fra Utboks mens opplastingen gikk: stopp raden som nettopp ble laget (fe-brev-01)
+                utboksAvbrytes.removeAll { $0.id == id }
+                utboksAvbrytes.append(UtboksAvbryting(id: id, serverID: serverID, messageID: entry.messageID,
+                                                      emne: entry.subject, sendes: at))
+                UtboksAvbryting.saveAll(utboksAvbrytes)
             }
             // Serveren sender og varsler selv («Sendt»): ingen «ikke sendt»-påminnelse fra telefonen
             NotificationManager.shared.cancelOutboxReminder(id)
         } catch {
             // Telefonen sender selv når tidspunktet kommer
+        }
+        // Ble e-posten slettet mens opplastingen gikk, ventet avbrytingen på at den ble ferdig
+        if utboksAvbrytes.contains(where: { $0.id == id }) {
+            Task { @MainActor [weak self] in await self?.fullførAvbrytinger() }
         }
     }
 
@@ -1825,7 +1837,8 @@ final class MailStore: ObservableObject {
         if let mid = entry.messageID {
             c.followUp = OppfolgingStore.shared.all.first { $0.messageID == mid }?.due
         }
-        removeFromOutbox(id)
+        // reclaimFromServer har alt tatt den tilbake fra serveren
+        removeFromOutbox(id, cancelServer: false)
         reopenCompose = c
     }
 
@@ -1845,36 +1858,130 @@ final class MailStore: ObservableObject {
     }
 
     /// Slett fra Utboks med angreboble i stedet for «Slette e-posten?» (designgjennomgang 20.12.2026).
-    /// E-posten går ut av lista med en gang; filene og den planlagte sendingen på serveren tas bort
-    /// først når angrefristen er ute. Angre legger den tilbake der den var.
+    /// E-posten går ut av lista med en gang. Er den planlagt på serveren («Send senere»), lagres avbrytingen
+    /// varig FØR utboksen lagres uten e-posten, og serveren får beskjed med en gang – ikke etter angrefristen,
+    /// i en oppgave som dør når appen legges ned (fe-brev-01). Filene ryddes når angrefristen er ute.
+    /// Angre legger den tilbake der den var, og laster den opp igjen hvis serveren alt har tatt den bort.
     func slettFraUtboksMedAngre(_ id: UUID) -> Angring? {
         guard !sending.contains(id) else {
             actionError = "E-posten sendes akkurat nå og kan ikke slettes."
             return nil
         }
         guard let i = outbox.firstIndex(where: { $0.id == id }) else { return nil }
+        huskAvbryting(outbox[i])
         let entry = outbox.remove(at: i)
         // Lagres uten e-posten med en gang: drepes appen i angrefristen, skal den ikke komme tilbake og bli
         // sendt (gk-brev-1-02). Angre lagrer den igjen.
         OutboxEntry.saveAll(outbox)
-        utboksVenterSletting[id] = (entry, i)
+        utboksVenterSletting[id] = VenterSletting(entry: entry, plass: i)
+        Task { @MainActor [weak self] in await self?.fullførAvbrytinger() }
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(8))
             guard let self, let venter = self.utboksVenterSletting.removeValue(forKey: id) else { return }
-            let (e, plass) = venter
-            // Legg den tilbake et øyeblikk, så den vanlige slettingen gjør alt (oppfølging, server, filer, varsel)
-            self.outbox.insert(e, at: min(plass, self.outbox.count))
-            self.removeFromOutbox(id)
+            // Legg den tilbake et øyeblikk, så den vanlige slettingen gjør resten (oppfølging, filer, varsel).
+            // Serveren har alt fått beskjed, eller avbrytingen ligger lagret og prøves igjen.
+            self.outbox.insert(venter.entry, at: min(venter.plass, self.outbox.count))
+            self.removeFromOutbox(id, cancelServer: false)
         }
         let tekst = entry.delivered == true ? "Kopien ble ikke lagret i Sendt" : "Slettet uten å sende"
         return Angring(tekst: tekst, fjernet: [], tilbake: { [weak self] in
             guard let self, let venter = self.utboksVenterSletting.removeValue(forKey: id) else { return }
-            let (e, plass) = venter
-            self.outbox.insert(e, at: min(plass, self.outbox.count))
+            // Angret: sendingen skal ikke stoppes likevel
+            if self.utboksAvbrytes.contains(where: { $0.id == id }) {
+                self.utboksAvbrytes.removeAll { $0.id == id }
+                UtboksAvbryting.saveAll(self.utboksAvbrytes)
+            }
+            var e = venter.entry
+            // Serveren har alt tatt den bort: last den opp på nytt, ellers blir den liggende uten å bli sendt
+            if venter.stoppet { e.serverID = nil; e.startet = nil }
+            self.outbox.insert(e, at: min(venter.plass, self.outbox.count))
             OutboxEntry.saveAll(self.outbox)
+            if venter.stoppet {
+                self.scheduledSendWakeup(e)
+                Task { @MainActor [weak self] in await self?.flushOutbox() }
+            }
         })
     }
-    private var utboksVenterSletting: [UUID: (OutboxEntry, Int)] = [:]
+    private struct VenterSletting {
+        var entry: OutboxEntry
+        var plass: Int
+        /// Serveren har bekreftet at den planlagte sendingen er tatt bort
+        var stoppet = false
+    }
+    private var utboksVenterSletting: [UUID: VenterSletting] = [:]
+
+    // MARK: Stopp planlagt sending på serveren (fe-brev-01)
+
+    /// Planlagte sendinger som skal stoppes på serveren. Lagret på enheten til serveren har svart.
+    private var utboksAvbrytes: [UtboksAvbryting] = UtboksAvbryting.loadAll()
+    private var avbryterNå: Set<UUID> = []
+
+    /// Lagrer varig at sendingen skal stoppes på serveren. Kalles FØR e-posten tas ut av utboksen.
+    private func huskAvbryting(_ e: OutboxEntry) {
+        guard e.delivered != true,
+              e.serverID != nil || (e.scheduled == true && e.startet == true && e.messageID != nil),
+              !utboksAvbrytes.contains(where: { $0.id == e.id }) else { return }
+        utboksAvbrytes.append(UtboksAvbryting(id: e.id, serverID: e.serverID, messageID: e.messageID,
+                                              emne: e.subject, sendes: e.sendAfter))
+        UtboksAvbryting.saveAll(utboksAvbrytes)
+    }
+
+    /// Ber serveren ta bort de planlagte sendingene som er slettet fra Utboks. Kjøres straks ved «Slett»,
+    /// og igjen ved oppstart, hvert minutt og når nettet kommer tilbake, til serveren har svart.
+    func fullførAvbrytinger() async {
+        for a in utboksAvbrytes where !avbryterNå.contains(a.id) {
+            // En opplasting av samme e-post pågår: vent til den er ferdig, ellers finnes ikke raden ennå
+            guard !lasterOppPlanlagt.contains(a.id) else { continue }
+            avbryterNå.insert(a.id)
+            defer { avbryterNå.remove(a.id) }
+            do {
+                var ider: [UUID] = []
+                if let sid = a.serverID { ider = [sid] }
+                else if let mid = a.messageID { ider = try await PlanlagtAPI.finnAlle(messageID: mid) }
+                // Svaret på opplastingen forsvant og raden er ikke kommet fram (ennå): se etter den i ti minutter
+                if ider.isEmpty, a.serverID == nil, Date().timeIntervalSince(a.opprettet) < 600 { continue }
+                var stoppet = true
+                for sid in ider {
+                    if try await PlanlagtAPI.avbryt(sid) { continue }
+                    // Ikke tatt bort: enten er raden alt borte (da er alt i orden), eller så er e-posten
+                    // sendt eller sendes akkurat nå
+                    let igjen = try await PlanlagtAPI.status([sid])
+                    if !igjen.isEmpty { stoppet = false }
+                }
+                avbrytingFerdig(a, stoppet: stoppet)
+            } catch {
+                avbrytingFeilet(a, error)
+            }
+        }
+    }
+
+    private func avbrytingFerdig(_ a: UtboksAvbryting, stoppet: Bool) {
+        utboksAvbrytes.removeAll { $0.id == a.id }
+        UtboksAvbryting.saveAll(utboksAvbrytes)
+        if let i = outbox.firstIndex(where: { $0.id == a.id }) {
+            // Tor angret mens serveren ble spurt: raden er borte der, så e-posten må lastes opp på nytt
+            guard stoppet else { return }   // alt sendt: syncScheduled tar den ut av Utboks som sendt
+            outbox[i].serverID = nil
+            outbox[i].startet = nil
+            OutboxEntry.saveAll(outbox)
+            Task { @MainActor [weak self] in await self?.flushOutbox() }
+            return
+        }
+        utboksVenterSletting[a.id]?.stoppet = stoppet
+        if !stoppet {
+            actionError = "«\(a.emne.isEmpty ? "(uten emne)" : a.emne)» var alt sendt da du slettet den fra Utboks."
+        }
+    }
+
+    private func avbrytingFeilet(_ a: UtboksAvbryting, _ error: Error) {
+        guard let i = utboksAvbrytes.firstIndex(where: { $0.id == a.id }), utboksAvbrytes[i].varslet != true else { return }
+        utboksAvbrytes[i].varslet = true
+        UtboksAvbryting.saveAll(utboksAvbrytes)
+        let grunn = Self.describe(error)
+        let når = a.sendes.map { " " + $0.formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute()) } ?? ""
+        actionError = "Sendingen av «\(a.emne.isEmpty ? "(uten emne)" : a.emne)» ble ikke stoppet på serveren, "
+            + "så den kan bli sendt\(når). Brev prøver igjen av seg selv. \(grunn)"
+    }
 
     func removeFromOutbox(_ id: UUID, cancelServer: Bool = true, fraSending: Bool = false) {
         // Et sendeforsøk pågår: den kan ikke stoppes nå, og «blir ikke sendt» ville vært usant
@@ -1887,9 +1994,18 @@ final class MailStore: ObservableObject {
         if let e = outbox.first(where: { $0.id == id }), e.delivered != true, let mid = e.messageID {
             for o in OppfolgingStore.shared.all where o.messageID == mid { OppfolgingStore.shared.remove(o.id) }
         }
+        // Hytteregning som slettes fra utboksen uten å være sendt: knappen på kortet skal tilbake (fe-brev-02)
+        if let e = outbox.first(where: { $0.id == id }), e.delivered != true, let kilde = e.headers?[HytteSendt.overskrift] {
+            HytteSendt.fjern(kilde)
+        }
         // Planlagt på serveren: ta den bort der også (den sendes ikke)
-        if cancelServer, let serverID = outbox.first(where: { $0.id == id })?.serverID {
-            Task { _ = try? await PlanlagtAPI.avbryt(serverID) }
+        // Avbrytingen lagres varig før e-posten tas ut, og prøves til serveren har svart – før ble den sendt
+        // én gang med try? og glemt når nettet manglet (fe-brev-01)
+        if cancelServer, let e = outbox.first(where: { $0.id == id }) {
+            huskAvbryting(e)
+            if utboksAvbrytes.contains(where: { $0.id == id }) {
+                Task { @MainActor [weak self] in await self?.fullførAvbrytinger() }
+            }
         }
         outbox.first(where: { $0.id == id })?.removeFiles()
         outbox.removeAll { $0.id == id }
@@ -1952,6 +2068,8 @@ final class MailStore: ObservableObject {
                 // «Send til Fiken» som ble levert senere fra utboksen, merkes som sendt her – ellers sto knappen der
                 // fortsatt, og nytt trykk ga to bilag (gjennomgang 12.12.2026)
                 if let kilde = entry.headers?["X-Brev-Fiken-Kilde"] { Fiken.markSent(key: kilde); fikenSent.insert(kilde) }
+                // Hytteregning levert fra utboksen: merk en gang til, i tilfelle serveren ikke fikk merket uten nett
+                if let kilde = entry.headers?[HytteSendt.overskrift] { HytteSendt.merk(kilde) }
                 // EHF-faktura levert senere fra utboksen: husk det, så EHF-kortet ikke tilbyr «Send PDF» en gang til
                 if entry.headers?["X-Brev-EHF"] != nil {
                     var levert = UserDefaults.standard.stringArray(forKey: "brev.ehf.levert") ?? []
@@ -3708,7 +3826,9 @@ final class MailStore: ObservableObject {
     /// Sender et bilag videre fra kontoen e-posten kom til – EHF-PDF-er og hytteregninger (Tor 21.12.2026) bruker
     /// den samme sendingen og det samme kortet
     func sendVidere(fra item: MailItem, til: EmailAddress, emne: String, tekst: String, vedlegg: [Attachment],
-                    merke: String) async -> Bool {
+                    merke: String, hytteKilde: String? = nil) async -> Bool {
+        // Samme hytteregning ligger alt i utboksen: ikke én til (fe-brev-02)
+        if let hytteKilde, outbox.contains(where: { $0.headers?[HytteSendt.overskrift] == hytteKilde }) { return false }
         guard let account = accounts.account(item.accountID) else {
             actionError = "Fant ikke kontoen e-posten ligger i."
             return false
@@ -3722,10 +3842,14 @@ final class MailStore: ObservableObject {
             attachments: vedlegg.isEmpty ? nil : vedlegg
         )
         email.additionalHeaders = ["X-Brev-EHF": merke]
+        if let hytteKilde { email.additionalHeaders?[HytteSendt.overskrift] = hytteKilde }
         var entry = OutboxEntry(email, accountID: sending.id, draft: nil)
         entry.sendAfter = nil
         outbox.append(entry)
         OutboxEntry.saveAll(outbox)
+        // Merkes idet den legges i utboksen, på enheten og på serveren: går ikke sendingen gjennom med en gang,
+        // sender utboksen den selv senere, og et nytt trykk (her eller på den andre enheten) ga to e-poster (fe-brev-02)
+        if let hytteKilde { HytteSendt.merk(hytteKilde) }
         await send(entry.id)
         if let left = outbox.first(where: { $0.id == entry.id }), left.delivered != true {
             actionError = "E-posten ligger i utboksen og er ikke sendt ennå"
@@ -4350,6 +4474,7 @@ final class MailStore: ObservableObject {
     func provIgjenEtterFeil() async {
         let tjeneste = feilTjeneste
         actionError = nil
+        if !utboksAvbrytes.isEmpty { await fullførAvbrytinger() }
         if tjeneste == "Sending", !outbox.isEmpty { await flushOutbox() } else { await refresh() }
     }
 

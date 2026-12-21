@@ -270,6 +270,42 @@ struct OutboxEntry: Codable, Identifiable, Sendable {
     }
 }
 
+/// En planlagt sending («Send senere») som skal stoppes på serveren fordi e-posten er slettet fra Utboks.
+/// Lagres på enheten FØR e-posten tas ut av utboksen og blir liggende til serveren har svart, så en app som
+/// legges ned rett etter «Slett» fullfører avbrytingen ved neste start (fe-brev-01, 22.12.2026).
+struct UtboksAvbryting: Codable, Sendable {
+    /// Utbokspostens id
+    var id: UUID
+    /// Raden i brev_planlagt, når telefonen fikk svaret på opplastingen
+    var serverID: UUID?
+    /// Brukes til å finne raden når svaret på opplastingen forsvant
+    var messageID: String?
+    var emne: String
+    var sendes: Date?
+    var opprettet = Date()
+    /// Tor har fått beskjed i banneret om at serveren ikke svarte (sies én gang, ikke ved hvert forsøk)
+    var varslet: Bool?
+
+    private static var fileURL: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        return base.appendingPathComponent("brev-utboks-avbrytes.json")
+    }
+
+    static func loadAll() -> [UtboksAvbryting] { TryggListe.les(fileURL) }
+
+    static func saveAll(_ list: [UtboksAvbryting]) {
+        do {
+            let data = try JSONEncoder().encode(list)
+            try data.write(to: fileURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            fileURL.utenforSikkerhetskopi()
+        } catch {
+            NotificationCenter.default.post(name: .brevLagringFeilet,
+                                            object: "Utboksen ble ikke lagret på enheten: " + error.localizedDescription)
+        }
+    }
+}
+
 extension Notification.Name {
     /// Noe Brev skulle lagre på enheten (utboks, kladd) ble ikke skrevet; objektet er meldingen til feilbanneret
     static let brevLagringFeilet = Notification.Name("brevLagringFeilet")
