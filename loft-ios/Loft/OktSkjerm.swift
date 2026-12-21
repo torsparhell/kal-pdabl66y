@@ -55,7 +55,7 @@ struct OktSkjerm: View {
                     } label: { Label("Flere valg", systemImage: "ellipsis.circle") }
                 }
                 ToolbarItem(placement: .bottomBar) {
-                    Button { lager.fullforSett() } label: { Label("Sett ferdig", systemImage: "checkmark") }
+                    Button { lager.settFerdigFraKnapp() } label: { Label("Sett ferdig", systemImage: "checkmark") }
                         .buttonStyle(.borderedProminent)
                         .disabled(lager.aktiv?.aktivOvelse == nil)
                 }

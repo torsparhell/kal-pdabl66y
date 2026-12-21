@@ -209,10 +209,11 @@ struct DagsformArk: View {
     @EnvironmentObject var lager: Lager
     @Environment(\.dismiss) var lukk
     @State var form = Dagsform()
-    @State var energi = "Grei"
-    @State var tid = "45"
+    // Forrige valg huskes til neste gang (gk 21.12.2026). «Apple sier» endres fra dag til dag og starter tom.
+    @AppStorage("dagsform.energi") var energi = "Grei"
+    @AppStorage("dagsform.tid") var tid = "45"
     @State var apple = ""
-    @State var pt = "Ta hensyn"
+    @AppStorage("dagsform.pt") var pt = "Ta hensyn"
 
     var body: some View {
         NavigationStack {

@@ -1,3 +1,4 @@
+import Felles
 import Foundation
 import HealthKit
 
@@ -110,7 +111,16 @@ final class Helse: ObservableObject {
         guard let prover = try? await d.result(for: lager), !prover.isEmpty else { return nil }
         let sover: Set<Int> = [HKCategoryValueSleepAnalysis.asleepCore.rawValue, HKCategoryValueSleepAnalysis.asleepDeep.rawValue,
                                HKCategoryValueSleepAnalysis.asleepREM.rawValue, HKCategoryValueSleepAnalysis.asleepUnspecified.rawValue]
-        let sek = prover.filter { sover.contains($0.value) }.reduce(0.0) { $0 + $1.endDate.timeIntervalSince($1.startDate) }
+        // Klokka og iPhone (og andre apper) kan logge den samme natta: overlappende tider slås sammen, så søvnen
+        // ikke telles dobbelt (gk 21.12.2026).
+        let perioder = prover.filter { sover.contains($0.value) }.map { ($0.startDate, $0.endDate) }.sorted { $0.0 < $1.0 }
+        var sek = 0.0
+        var naa: (Date, Date)?
+        for p in perioder {
+            if let n = naa, p.0 <= n.1 { naa = (n.0, max(n.1, p.1)) }
+            else { if let n = naa { sek += n.1.timeIntervalSince(n.0) }; naa = p }
+        }
+        if let n = naa { sek += n.1.timeIntervalSince(n.0) }
         return sek > 0 ? sek / 3600 : nil
     }
 

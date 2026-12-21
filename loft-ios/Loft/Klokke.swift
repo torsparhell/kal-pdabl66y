@@ -1,3 +1,4 @@
+import Felles
 import Foundation
 import HealthKit
 import WatchConnectivity

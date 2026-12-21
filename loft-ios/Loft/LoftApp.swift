@@ -6,7 +6,12 @@ struct LoftApp: App {
     @StateObject var lager = Lager()
     @Environment(\.scenePhase) var fase
 
-    init() { Krasjrapport.start(app: "loft") }
+    init() {
+        Krasjrapport.start(app: "loft")
+        // Felles feillogg (gk 21.12.2026): samme app-navn som før i app_feil, og med Tors innlogging.
+        Feillogg.app = "loft-tor"
+        Feillogg.tilgang = { await API.innlogging.tilgang() }
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -18,7 +23,8 @@ struct LoftApp: App {
             .tint(Farge.handling)
             .preferredColorScheme(.dark)
             .onChange(of: fase) { _, ny in
-                if ny == .active { Task { await lager.hent(); await Feillogg.sendLagrede() } }
+                if ny == .active { Task { await lager.hent(tving: false); await Feillogg.sendLagrede() } }
+                if ny == .background { lager.lagreLokaltNaa() }
             }
         }
     }
@@ -77,7 +83,14 @@ struct Innlogging: View {
                             do {
                                 UserDefaults.standard.set(epost, forKey: "epost")
                                 try await lager.loggInn(epost: epost, passord: passord)
-                            } catch { feil = error.localizedDescription }
+                            } catch {
+                                // Tjeneste og kode, ikke rå systemtekst (gk 21.12.2026).
+                                let f = error as? API.Feil
+                                let kode = f?.kode ?? (error as NSError).code
+                                feil = (kode == 400 || kode == 401) ? "Feil e-post eller passord."
+                                    : "\(f?.tjeneste ?? "Kontoen") svarer ikke (feil \(kode)). Prøv igjen om litt."
+                                Feillogg.logg("innlogging", "\(f?.tjeneste ?? "Kontoen") \(kode)")
+                            }
                             opptatt = false
                         }
                     }

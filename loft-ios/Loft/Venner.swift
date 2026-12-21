@@ -47,13 +47,15 @@ struct Venner: View {
     private func kort(_ o: DeltOkt) -> some View {
         let meg = o.eier == API.minId()
         let gitt = lager.mineKudos.contains(o.id)
+        // Hvem det er, ikke bare «Venn» (gk 21.12.2026): forbokstaven i ringen og navnet i overskriften.
+        let hvem = meg ? "Du" : (lager.navn[o.eier].flatMap { $0.isEmpty ? nil : $0 } ?? "Venn")
         return Kort {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text(meg ? "Du" : "Venn").font(.caption.weight(.semibold))
+                    Text(meg ? "Du" : String(hvem.prefix(1)).uppercased()).font(.caption.weight(.semibold))
                         .frame(width: 32, height: 32).background(Farge.kort2, in: Circle())
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("\(o.sammendrag.navn ?? "Økt") · \(o.sammendrag.minutter ?? 0) min").font(.subheadline.weight(.semibold))
+                        Text("\(hvem) · \(o.sammendrag.navn ?? "Økt") · \(o.sammendrag.minutter ?? 0) min").font(.subheadline.weight(.semibold))
                         Text(o.tid.formatted(.relative(presentation: .named))).font(.caption).foregroundStyle(Farge.dempet)
                     }
                     Spacer()

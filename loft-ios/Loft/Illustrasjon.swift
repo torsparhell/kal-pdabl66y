@@ -1,3 +1,4 @@
+import Felles
 import SwiftUI
 
 /// Øvelsesbilder i Hevy-stil (grå 3D-figur, musklene som jobber i oransje), laget av Tor i Gemini 15.12.2026.

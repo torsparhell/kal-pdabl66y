@@ -1,3 +1,4 @@
+import Felles
 import AVFoundation
 import Foundation
 import Speech
@@ -256,7 +257,8 @@ final class Coach: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
                 if let e = svar.endringer, !e.isEmpty { lager.bruk(e) }
                 if !svar.si.isEmpty { sisteSvar = svar.si; si(svar.si) }
             } catch {
-                Feillogg.logg("coach-prat", error.localizedDescription, detaljer: ["sagt": tekst])
+                // Det han sa logges aldri ordrett (kan være om smerte) – bare lengden (gk 21.12.2026).
+                Feillogg.logg("coach-prat", error.localizedDescription, detaljer: ["tegn": "\(tekst.count)"])
                 si("Jeg fikk ikke kontakt akkurat nå. Fortsett som planlagt.")
             }
         }

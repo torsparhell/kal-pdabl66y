@@ -131,7 +131,7 @@ struct Senteret: View {
             let liten = Komprimering.bilde(data, maksSide: 1024, kvalitet: 0.7) ?? data
             let (a, f) = await lager.kjennIgjen(bilde: liten)
             resultat = a
-            if let f { feil = "Coachen svarte ikke: \(f)" }
+            if f != nil { feil = nil }   // feilen vises i banneret øverst med «Prøv igjen» (gk 21.12.2026)
             tolker = false
         }
     }
@@ -145,6 +145,8 @@ struct UtstyrSide: View {
     @State var utstyr: Utstyr
     var ny = false
     @State private var nyOvelse = ""
+    /// Faste id-er for radene (ikke plassen i lista), så sletting midt i lista ikke flytter eller krasjer rader (gk 21.12.2026).
+    @State private var radIder: [UUID] = []
 
     static let typer = ["maskin", "kabel", "frivekt", "benk", "stativ", "kondisjon", "kroppsvekt", "annet"]
 
@@ -159,18 +161,18 @@ struct UtstyrSide: View {
                     TextField("Merke (valgfritt)", text: Binding(get: { utstyr.merke ?? "" }, set: { utstyr.merke = $0.isEmpty ? nil : $0 }))
                 }
                 Section {
-                    ForEach(Array(utstyr.ovelser.enumerated()), id: \.offset) { i, _ in
+                    ForEach(Array(zip(radIder, utstyr.ovelser.indices)), id: \.0) { _, i in
                         HStack {
                             Ovelsesbilde(navn: utstyr.ovelser.indices.contains(i) ? utstyr.ovelser[i] : "", hoyde: 36)
                             TextField("Øvelse", text: Binding(get: { utstyr.ovelser.indices.contains(i) ? utstyr.ovelser[i] : "" },
                                                               set: { if utstyr.ovelser.indices.contains(i) { utstyr.ovelser[i] = $0 } }))
                             VideoKnapp(navn: utstyr.ovelser.indices.contains(i) ? utstyr.ovelser[i] : "", liten: true)
-                            Button { utstyr.ovelser.remove(at: i) } label: { Image(systemName: "minus.circle") }
+                            Button { fjern(IndexSet(integer: i)) } label: { Image(systemName: "minus.circle") }
                                 .buttonStyle(.plain).foregroundStyle(Farge.dempet)
                                 .accessibilityLabel("Fjern øvelsen")
                         }
                     }
-                    .onDelete { utstyr.ovelser.remove(atOffsets: $0) }
+                    .onDelete(perform: fjern)
                     HStack {
                         TextField("Ny øvelse eller treningsform", text: $nyOvelse).onSubmit(leggTilOvelse)
                         Button(action: leggTilOvelse) { Image(systemName: "plus.circle.fill") }
@@ -202,6 +204,7 @@ struct UtstyrSide: View {
                 }
             }
             .onChange(of: utstyr) { _, u in if !ny { lager.lagre(u, ny: false) } }
+            .onAppear { if radIder.count != utstyr.ovelser.count { radIder = utstyr.ovelser.map { _ in UUID() } } }
         }
         .presentationDetents([.large])
     }
@@ -209,8 +212,14 @@ struct UtstyrSide: View {
     private func leggTilOvelse() {
         let t = nyOvelse.trimmingCharacters(in: .whitespaces)
         guard !t.isEmpty else { return }
+        radIder.append(UUID())
         utstyr.ovelser.append(t)
         nyOvelse = ""
+    }
+
+    private func fjern(_ steder: IndexSet) {
+        radIder.remove(atOffsets: steder)
+        utstyr.ovelser.remove(atOffsets: steder)
     }
 }
 

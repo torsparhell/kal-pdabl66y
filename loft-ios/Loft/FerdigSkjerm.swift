@@ -140,9 +140,7 @@ struct FerdigSkjerm: View {
     }
 
     private func tilbake() {
-        lager.endreAktiv { $0.slutt = nil }
-        lager.visFerdig = false
-        Coach.delt.start(lager: lager, apning: nil)
+        lager.angreAvslutt()
     }
 
     @MainActor private func delbart(_ o: Okt) -> Image? {
