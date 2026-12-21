@@ -84,14 +84,10 @@ struct MenuBarView: View {
             feil = "Fant ingen kalender å legge hendelsen i. Åpne Almanakk og prøv igjen."
             return
         }
-        lagrer = true
-        defer { lagrer = false }
-        do {
-            _ = try await calendar.save(r.draft, in: mål, scope: .all, send: false)
-            tekst = ""
-            feil = nil
-        } catch {
-            feil = ErrorText.describe(error)
-        }
+        // Lagres i bakgrunnen som hurtigvinduet (ytelse 22.12.2026): feltet venter ikke på Google. Avviser Google
+        // hendelsen, vises det i banneret i hovedvinduet.
+        calendar.lagreIBakgrunnen(r.draft, in: mål, scope: .all, send: false)
+        tekst = ""
+        feil = nil
     }
 }

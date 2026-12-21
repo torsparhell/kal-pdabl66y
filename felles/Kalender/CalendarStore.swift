@@ -731,6 +731,15 @@ final class CalendarStore: ObservableObject {
         return allEvents.values.filter { isVisible($0) && Self.matches($0, words) }
     }
 
+    /// Som `localMatches`, men selve tekstsøket (tittel, sted og hele notatet for hver hendelse) gjøres utenfor
+    /// hovedtråden, så bokstavene ikke henger etter mens Tor skriver (ytelse 22.12.2026). Søkefeltene bruker denne.
+    func lokaleTreff(_ text: String) async -> [CalEvent] {
+        let words = Self.words(text)
+        guard !words.isEmpty else { return [] }
+        let synlige = allEvents.values.filter(isVisible)
+        return await Task.detached(priority: .userInitiated) { synlige.filter { Self.matches($0, words) } }.value
+    }
+
     /// Søker hos Google i alle kalenderne som vises: fem år tilbake og to år fram.
     /// Treffene legges i hurtiglageret, så hendelseskortet kan åpne dem.
     func search(_ text: String) async throws -> [CalEvent] {
@@ -740,7 +749,10 @@ final class CalendarStore: ObservableObject {
         let now = Date()
         let past = CalendarMath.add(.year, -5, to: now)
         let future = CalendarMath.add(.year, 2, to: now)
-        let list = calendars.filter { cal in activeSet.map { $0.calendarKeys.contains(cal.id) } ?? true }
+        // De skjulte dobbeltkopiene (samme Google-kalender fra flere kontoer) spørres ikke: treffene deres vises
+        // ikke uansett, og hver kalender koster to spørringer (ytelse 22.12.2026)
+        let dobbelt = dobbeltKalendere
+        let list = calendars.filter { cal in !dobbelt.contains(cal.id) && (activeSet.map { $0.calendarKeys.contains(cal.id) } ?? true) }
         var found: [CalEvent] = []
         var mangler: [String] = []
         await withTaskGroup(of: (String, [CalEvent]?).self) { group in
@@ -773,11 +785,11 @@ final class CalendarStore: ObservableObject {
         return hits
     }
 
-    private static func words(_ text: String) -> [String] {
+    nonisolated private static func words(_ text: String) -> [String] {
         text.split(whereSeparator: \.isWhitespace).map(String.init)
     }
 
-    private static func matches(_ e: CalEvent, _ words: [String], includeAttendees: Bool = false) -> Bool {
+    nonisolated private static func matches(_ e: CalEvent, _ words: [String], includeAttendees: Bool = false) -> Bool {
         var fields = [e.title, e.location ?? "", e.notes ?? ""]
         if includeAttendees { fields += e.attendees.flatMap { [$0.email, $0.name ?? ""] } }
         let haystack = fields.joined(separator: " ")
@@ -1189,7 +1201,11 @@ final class CalendarStore: ObservableObject {
     // MARK: Indeks per dag
 
     /// Teller opp hver gang indeksen bygges, så et bakgrunnsbygg som er blitt utdatert forkastes
-    private var indeksVersjon = 0
+    private(set) var indeksVersjon = 0
+    /// Lister som bare endres når hendelsene endres, regnet ut én gang per indeks i stedet for ved hver tegning og
+    /// hvert tastetrykk (ytelse 22.12.2026): forslag til deltakere og vaktene som venter på Godta/Avvis.
+    var folkBuffer: (versjon: Int, liste: [Person])?
+    var tpoBuffer: (versjon: Int, tid: Date, liste: [CalEvent])?
 
     nonisolated private static func indeks(_ events: [CalEvent]) -> [Date: [CalEvent]] {
         let cal = CalendarMath.cal

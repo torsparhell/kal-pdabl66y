@@ -177,7 +177,29 @@ final class MoteforslagStore: ObservableObject {
 
     // MARK: Hente
 
+    /// Hentingen som pågår, og når lista sist kom inn (ytelse 22.12.2026)
+    private var henting: Task<Void, Never>?
+    private var sistHentet: Date?
+
+    /// Når en skjerm åpnes: rad, liste og detalj har hver sin `.task`, og før hentet alle tre hele lista. Nå deler
+    /// de én henting, og den hoppes over når lista er under ti sekunder gammel. Dra ned, «Oppdater» og alt som
+    /// endrer noe, henter alltid (`hent()`).
+    func hentVedVisning() async {
+        if let h = henting { await h.value; return }
+        if let s = sistHentet, Date().timeIntervalSince(s) < 10 { return }
+        await hent()
+    }
+
     func hent() async {
+        // En henting som alt pågår, kan ha startet før endringen: vent på den og hent så på nytt
+        if let h = henting { await h.value }
+        let t = Task { await self.hentNaa() }
+        henting = t
+        await t.value
+        if henting == t { henting = nil }
+    }
+
+    private func hentNaa() async {
         guard AlmanakkSynk.shared.innloggetSom != nil else { forslag = []; return }
         laster = true
         defer { laster = false }
@@ -185,6 +207,7 @@ final class MoteforslagStore: ObservableObject {
             let data = try await request("mote_forslag?select=*,tider:mote_forslag_tider(*),svar:mote_forslag_svar(id,navn,epost,svar,kommentar,oppdatert,godkjent)&order=opprettet.desc&limit=200")
             forslag = try Self.decoder.decode([Moteforslag].self, from: data)
             feil = nil
+            sistHentet = Date()
         } catch {
             feil = ErrorText.describe(error)
         }
@@ -222,35 +245,44 @@ final class MoteforslagStore: ObservableObject {
         var lagdeHold: [CalEvent] = []
         var ikkeHoldt = 0
         let mål = calendar.calendar(ny.kalenderKey) ?? calendar.defaultCalendar
-        for t in ny.tider.sorted(by: { $0.start < $1.start }) {
+        let sortert = ny.tider.sorted(by: { $0.start < $1.start })
+        // «Holdt av»-tidene lages samtidig, ikke én og én (ytelse 22.12.2026: siden sto låst mens seks tider
+        // ble laget etter hverandre). Rekkefølgen på tidene beholdes.
+        var hold: [Int: CalEvent] = [:]
+        if ny.holdAv, let mål {
+            let tittel = ny.tittel, sted = ny.sted
+            await withTaskGroup(of: (Int, CalEvent?).self) { gruppe in
+                for (i, t) in sortert.enumerated() {
+                    gruppe.addTask { @MainActor in
+                        var utkast = EventDraft(title: "Holdt av: " + tittel, start: t.start, end: t.end, allDay: false,
+                                                location: sted,
+                                                notes: "Foreslått tid i en spørreundersøkelse. Fjernes når tiden er bestemt.\n\nSvar: " + lenke)
+                        // Aldri påminnelser Tor ikke har bedt om (fast regel 7.12.2026): uten dette fikk holdene kalenderens standardvarsel
+                        utkast.alertMinutes = -1
+                        // Et hold som ikke ble laget, eller bare ligger i køen uten nett (og da aldri kunne fjernes igjen),
+                        // telles og sies fra om i stedet for å feile stille (gjennomgang 7.12.2026)
+                        guard let lagetID = try? await calendar.save(utkast, in: mål, scope: .all, send: false),
+                              let hendelse = calendar.event(lagetID) else { return (i, nil) }
+                        if lagetID.hasPrefix("lokal-") {
+                            try? await calendar.delete(hendelse, scope: .this, send: false)
+                            return (i, nil)
+                        }
+                        return (i, hendelse)
+                    }
+                }
+                for await (i, hendelse) in gruppe {
+                    if let hendelse { hold[i] = hendelse } else { ikkeHoldt += 1 }
+                }
+            }
+        }
+        for (i, t) in sortert.enumerated() {
             // Alle radene må ha de samme feltene (PostgREST), også når de er tomme
             var tid: [String: Any] = ["forslag": id, "start": Self.iso.string(from: t.start), "slutt": Self.iso.string(from: t.end),
                                       "hold": NSNull(), "hold_kalender": NSNull()]
-            if ny.holdAv, let mål {
-                var utkast = EventDraft(title: "Holdt av: " + ny.tittel, start: t.start, end: t.end, allDay: false,
-                                        location: ny.sted,
-                                        notes: "Foreslått tid i en spørreundersøkelse. Fjernes når tiden er bestemt.\n\nSvar: " + lenke)
-                // Aldri påminnelser Tor ikke har bedt om (fast regel 7.12.2026): uten dette fikk holdene kalenderens standardvarsel
-                utkast.alertMinutes = -1
-                // Et hold som ikke ble laget, eller bare ligger i køen uten nett (og da aldri kunne fjernes igjen),
-                // telles og sies fra om i stedet for å feile stille (gjennomgang 7.12.2026)
-                do {
-                    if let lagetID = try await calendar.save(utkast, in: mål, scope: .all, send: false),
-                       let hendelse = calendar.event(lagetID) {
-                        if lagetID.hasPrefix("lokal-") {
-                            try? await calendar.delete(hendelse, scope: .this, send: false)
-                            ikkeHoldt += 1
-                        } else {
-                            tid["hold"] = hendelse.eventID
-                            if let k = synk.serverNøkkel(mål.id) { tid["hold_kalender"] = k }
-                            lagdeHold.append(hendelse)
-                        }
-                    } else {
-                        ikkeHoldt += 1
-                    }
-                } catch {
-                    ikkeHoldt += 1
-                }
+            if let hendelse = hold[i], let mål {
+                tid["hold"] = hendelse.eventID
+                if let k = synk.serverNøkkel(mål.id) { tid["hold_kalender"] = k }
+                lagdeHold.append(hendelse)
             }
             tider.append(tid)
         }
@@ -349,6 +381,7 @@ final class MoteforslagStore: ObservableObject {
     /// Gir tilbake hvor mange som ikke kunne fjernes.
     private func fjernHold(_ f: Moteforslag, calendar: CalendarStore) async -> Int {
         var feilet = 0
+        var skalBort: [(tid: UUID, hendelse: CalEvent)] = []
         for t in f.tider {
             guard let hold = t.hold else { continue }
             // Holdet ligger i en kalender denne enheten ikke har: la det stå i databasen (en enhet med kontoen kan
@@ -357,14 +390,26 @@ final class MoteforslagStore: ObservableObject {
             guard let key = t.holdKalender.flatMap({ AlmanakkSynk.shared.lokalNøkkel($0) }) ?? calendar.defaultCalendar?.id else { continue }
             let e = calendar.event(key + "|" + hold) ?? CalEvent(id: key + "|" + hold, calendarKey: key, eventID: hold, title: "",
                                                                  start: t.start, end: t.slutt, allDay: false)
-            do {
-                try await calendar.delete(e, scope: .this, send: false)
-            } catch {
-                feilet += 1
-                continue
+            skalBort.append((t.id, e))
+        }
+        // Holdene fjernes samtidig, og databasen får ett kall for alle som ble borte (ytelse 22.12.2026: før ett
+        // kall til Google og ett til databasen per tid, etter hverandre, mens siden sto låst)
+        var borte: [UUID] = []
+        await withTaskGroup(of: (UUID, Bool).self) { gruppe in
+            for (tid, hendelse) in skalBort {
+                gruppe.addTask { @MainActor in
+                    do { try await calendar.delete(hendelse, scope: .this, send: false); return (tid, true) }
+                    catch { return (tid, false) }
+                }
             }
-            // Holdet er borte: tøm feltet så det ikke prøves slettet igjen
-            _ = try? await request("mote_forslag_tider?id=eq." + t.id.uuidString, method: "PATCH", body: ["hold": NSNull()])
+            for await (tid, ok) in gruppe {
+                if ok { borte.append(tid) } else { feilet += 1 }
+            }
+        }
+        // Holdene er borte: tøm feltene så de ikke prøves slettet igjen
+        if !borte.isEmpty {
+            let ider = borte.map(\.uuidString).joined(separator: ",")
+            _ = try? await request("mote_forslag_tider?id=in.(" + ider + ")", method: "PATCH", body: ["hold": NSNull()])
         }
         return feilet
     }

@@ -284,6 +284,11 @@ struct OpprinneligEpostIHendelsen: View {
                 }
                 .padding(.vertical, 6)
             case .manglerTilgang(let konto):
+                // Hvilken konto det gjelder står over knappen, så knappeteksten får plass på én linje
+                Text(konto.email)
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 8)
                 Button {
                     gir = true
                     Task {
@@ -293,10 +298,10 @@ struct OpprinneligEpostIHendelsen: View {
                         gir = false
                     }
                 } label: {
-                    Label(gir ? "Venter på Google" : "Gi \(KalenderApp.navn) tilgang til e-posten for \(konto.email)",
-                          systemImage: "envelope.badge.shield.half.filled")
+                    // KnappEtikett, ikke Label: Label i en knapp med ramme ble en høy pille uten tekst (Tor 15.12 og 18.12.2026)
+                    KnappEtikett(tekst: gir ? "Venter på Google" : "Gi tilgang til e-posten",
+                                 symbol: "envelope.badge.shield.half.filled", hoyde: 44, fyll: true)
                         .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.bordered)
                 .disabled(gir)

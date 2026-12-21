@@ -51,9 +51,14 @@ struct CalEvent: Identifiable, Hashable, Sendable {
     var recurring: Bool { recurringEventID != nil }
 
     /// Finner en videomøte-lenke i sted eller notater
+    /// Bygges én gang – før ble mønsteret laget på nytt for hver hendelse ved henting og for hver rad som ble tegnet
+    /// (ytelse 22.12.2026)
+    private static let videoMønster = try? NSRegularExpression(
+        pattern: #"https://[^\s<>"']*(teams\.microsoft\.com|teams\.live\.com|zoom\.us/|meet\.google\.com|webex\.com|whereby\.com)[^\s<>"']*"#,
+        options: [.caseInsensitive])
+
     static func videoLenke(_ tekster: [String?]) -> URL? {
-        let mønster = #"https://[^\s<>"']*(teams\.microsoft\.com|teams\.live\.com|zoom\.us/|meet\.google\.com|webex\.com|whereby\.com)[^\s<>"']*"#
-        guard let re = try? NSRegularExpression(pattern: mønster, options: [.caseInsensitive]) else { return nil }
+        guard let re = videoMønster else { return nil }
         for t in tekster.compactMap({ $0 }) {
             let ns = t as NSString
             for m in re.matches(in: t, range: NSRange(location: 0, length: ns.length)) {

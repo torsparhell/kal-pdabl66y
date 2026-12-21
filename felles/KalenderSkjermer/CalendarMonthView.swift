@@ -613,7 +613,7 @@ struct DayCell: View {
                     }
             }
             if hidden > 0 {
-                Text("\(hidden) til …")
+                Text("\(hidden) til")
                     .font(.system(size: 10))
                     .foregroundStyle(.secondary)
                     .padding(.leading, 3)

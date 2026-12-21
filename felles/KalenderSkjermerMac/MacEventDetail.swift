@@ -171,7 +171,7 @@ struct MacEventDetail: View {
                 HStack {
                     Button("Rediger") { ui.skjema = EventDraft.editing(e, recurrence: regel) }
                         .disabled(cal?.writable == false)
-                    Button("Dupliser …") { dupliser = true }
+                    Button("Dupliser") { dupliser = true }
                         .help("Kopier hendelsen til én eller flere andre dager")
                     // Del sender en kalenderfil (Styremøte.ics), som på iPhone (Tor 12.12.2026)
                     ShareLink(item: Kalenderdeling(event: e), preview: SharePreview(e.title, image: Image(systemName: "calendar"))) {
@@ -233,7 +233,7 @@ struct MacEventDetail: View {
     /// Gjør nettadresser i notatene klikkbare
     static func medLenker(_ tekst: String) -> AttributedString {
         var a = AttributedString(tekst)
-        guard let detektor = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return a }
+        guard let detektor = Notattekst.lenkefinner else { return a }   // delt, ikke ny per tegning (ytelse 22.12.2026)
         let ns = tekst as NSString
         for treff in detektor.matches(in: tekst, range: NSRange(location: 0, length: ns.length)) {
             guard let url = treff.url, let r = Range(treff.range, in: tekst),
@@ -371,21 +371,28 @@ struct MacSearchResults: View {
         }
         .overlay {
             if treff.isEmpty {
-                if søker { ProgressView("Søker …") }
+                if søker { ProgressView("Søker") }
                 else if let feil { ContentUnavailableView("Søket feilet", systemImage: "exclamationmark.triangle", description: Text(feil)) }
                 else { ContentUnavailableView.search(text: tekst) }
             }
         }
         .task(id: tekst) {
             feil = nil
-            treff = unike(calendar.localMatches(tekst))
             søker = true
-            try? await Task.sleep(for: .milliseconds(350))
+            // Kort pause og søk utenfor hovedtråden, som på iPhone (ytelse 22.12.2026)
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            let lokale = await calendar.lokaleTreff(tekst)
+            guard !Task.isCancelled else { return }
+            treff = unike(lokale)
+            try? await Task.sleep(for: .milliseconds(200))
             guard !Task.isCancelled else { return }
             do {
                 let fra = try await calendar.search(tekst)
                 guard !Task.isCancelled else { return }
-                treff = unike(calendar.localMatches(tekst) + fra)
+                let etter = await calendar.lokaleTreff(tekst)
+                guard !Task.isCancelled else { return }
+                treff = unike(etter + fra)
             } catch {
                 guard !Task.isCancelled else { return }
                 feil = KalenderApp.beskriv(error)

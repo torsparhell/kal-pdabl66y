@@ -125,7 +125,7 @@ struct EventEditorView: View {
                         if recurrenceLoaded {
                             RecurrenceEditor(rule: $draft.recurrence)
                         } else {
-                            HStack { Text("Henter gjentakelse …").foregroundStyle(.secondary); Spacer(); ProgressView() }
+                            HStack { Text("Henter gjentakelse").foregroundStyle(.secondary); Spacer(); ProgressView() }
                         }
                     }
                     .id(EditorField.repeatRule)
@@ -428,7 +428,7 @@ struct EventEditorView: View {
             if missing.isEmpty {
                 Text(calendar.googleAccounts.isEmpty
                      ? "Legg til Gmail-kontoen med «Logg inn med Google» først."
-                     : "Henter kalendere …")
+                     : "Henter kalendere")
                     .foregroundStyle(.secondary)
             }
             ForEach(missing) { account in

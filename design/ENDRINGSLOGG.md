@@ -1239,3 +1239,4 @@ Hele beskrivelsen: `brev-windows/DESIGN.md` «Ni ting uten skisse». Ikke prøvd
 - Uke- og dagsvisningen på Mac ruller til kl. 07 bare første gang den åpnes, ikke ved hvert bytte av uke eller dag.
 - «Legg til»/«Avvis» (Ny på lenken) og «Prøv igjen» i søket bruker KnappEtikett.
 - Angre: revert commiten «Almanakk … (felles kalender): ytelse og Slett fra langt trykk» fra 22.12.2026.
+- Runde 2 samme natt: ingen tekster med «…» igjen i kalenderen («Sletter», «Søker», «Henter gjentakelse», «3 til»), høyreklikkmenyen i måneden på Mac og «Legg ved»-menyen har symboler i stedet for prikker, «Fant ikke Jobb-appen» vises som banner øverst i kortet med «Prøv igjen» (ikke rød tekst), og knappen «Gi tilgang til e-posten» i kortet bruker KnappEtikett med kontoen på en egen linje over. Menylinjefeltet på Mac lagrer i bakgrunnen som hurtigvinduet. Angre: revert commiten «Almanakk … runde 2» fra 22.12.2026.

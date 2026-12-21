@@ -47,7 +47,7 @@ struct MoteforslagRad: View {
                 }
             }
         }
-        .task { await store.hent() }
+        .task { await store.hentVedVisning() }
     }
 }
 
@@ -103,7 +103,7 @@ struct MoteforslagListe: View {
             }
         }
         .refreshable { await store.hent() }
-        .task { await store.hent() }
+        .task { await store.hentVedVisning() }
         .sheet(isPresented: $nytt) {
             NyttMoteforslagArk { laget in vis = laget.id }
         }
@@ -142,7 +142,7 @@ struct MoteforslagDetalj: View {
         .navigationTitle(forslag?.tittel ?? "Finn et tidspunkt")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await store.hent() }
-        .task { await store.hent() }
+        .task { await store.hentVedVisning() }
     }
 
     private func innhold(_ f: Moteforslag) -> some View {

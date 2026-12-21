@@ -384,12 +384,18 @@ enum TPOSvar {
 
     /// Vaktene som venter på Godta/Avvis, tidligste først (⚠-knappen i søylen og verktøylinja, Tor 20.12.2026)
     static func endredeVakter(_ calendar: CalendarStore) -> [CalEvent] {
-        let fra = Date().addingTimeInterval(-86400)
+        // Kalles fra verktøylinja ved hver tegning: regnes ut én gang per endring i kalenderen (og minst hvert
+        // femte minutt, siden «siste døgn» flytter seg) – ytelse 22.12.2026
+        let naa = Date()
+        if let b = calendar.tpoBuffer, b.versjon == calendar.indeksVersjon, naa.timeIntervalSince(b.tid) < 300 { return b.liste }
+        let fra = naa.addingTimeInterval(-86400)
         var sett = Set<String>()
-        return calendar.byDay.values.joined()
+        let liste = calendar.byDay.values.joined()
             .filter { $0.end > fra && JobbNotat.harForslag($0.notes) && JobbNotat.erJobb(calendar.calendar($0.calendarKey)?.name) }
             .filter { sett.insert($0.id).inserted }
             .sorted { $0.start < $1.start }
+        calendar.tpoBuffer = (calendar.indeksVersjon, naa, liste)
+        return liste
     }
 
     /// Vakta får TPO-tidene og navnet, eller slettes (fri/930). Gir ny id, eller nil når vakta ble slettet eller ikke kunne endres.

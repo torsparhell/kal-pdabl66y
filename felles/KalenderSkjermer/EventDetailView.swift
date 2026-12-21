@@ -17,7 +17,9 @@ struct EventDetailView: View {
     @State private var editing: EditRequest?
     @State private var askDelete = false
     @State private var deleting = false
+    /// Vises som banner øverst i kortet med «Prøv igjen», ikke som rød tekst (gjennomgang 22.12.2026)
     @State private var error: String?
+    @State private var jobbLenke: URL?
     @State private var rule: RecurrenceRule?
     @State private var contentHeight: CGFloat = 300
     @State private var dupliser = false
@@ -117,10 +119,6 @@ struct EventDetailView: View {
                     handlinger(event)
                 }
 
-                if let error {
-                    Text(error).font(.footnote).foregroundStyle(.red).padding(.top, 6)
-                }
-
                 if !dag.før.isEmpty || !dag.etter.isEmpty {
                     Text("Samme dag")
                         .font(.caption.weight(.semibold))
@@ -138,6 +136,10 @@ struct EventDetailView: View {
         .scrollBounceBehavior(.basedOnSize)
         // Valgboksen bare når det er et ekte valg: serie (bare denne / alle) eller møte med andre (slett / skjul).
         // Ellers slettes det med en gang, med angre-boble (designgjennomgang 20.12.2026). Knappene sier hele handlingen.
+        .feilbanner($error, tjeneste: "Jobb", sted: "se-i-jobb", provIgjen: {
+            guard let url = jobbLenke else { return }
+            openURL(url) { ok in if !ok { error = "Fant ikke Jobb-appen på telefonen." } }
+        })
         // Samme boks som langt trykk-menyen bruker (felles/Kalender/SlettValg.swift, 22.12.2026)
         .slettValg(event, vises: $askDelete,
                    slett: { e, omfang in Task { await delete(e, omfang) } },
@@ -392,6 +394,7 @@ struct EventDetailView: View {
                 let f = DateFormatter()
                 f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(identifier: "Europe/Oslo"); f.dateFormat = "yyyy-MM-dd"
                 guard let url = URL(string: "jobb://dagsverk?dato=\(f.string(from: event.start))") else { return }
+                jobbLenke = url
                 openURL(url) { ok in if !ok { error = "Fant ikke Jobb-appen på telefonen." } }
             } label: {
                 KnappEtikett(tekst: "Se i Jobb", symbol: "list.bullet.clipboard", hoyde: 50, fyll: true)
@@ -417,7 +420,7 @@ struct EventDetailView: View {
                 handling("Del", "square.and.arrow.up")
             }
             Button(role: .destructive) { slettTrykk(event) } label: {
-                handling(deleting ? "Sletter …" : "Slett", "trash")
+                handling(deleting ? "Sletter" : "Slett", "trash")
             }
             .tint(.red)
             .disabled(deleting || !writable)

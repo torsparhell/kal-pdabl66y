@@ -46,7 +46,7 @@ enum Hurtigtolk {
 
         /// Finner første treff, fjerner det fra teksten og gir gruppene tilbake
         func ta(_ mønster: String) -> [String?]? {
-            guard let re = try? NSRegularExpression(pattern: mønster, options: [.caseInsensitive]) else { return nil }
+            guard let re = Mønsterlager.hent(mønster) else { return nil }
             let ns = rest as NSString
             guard let m = re.firstMatch(in: rest, range: NSRange(location: 0, length: ns.length)) else { return nil }
             var grupper: [String?] = []
@@ -249,5 +249,20 @@ struct TittelTolkning {
         guard let r = sist, r.fantTid || !r.location.isEmpty || r.calendarHint != nil,
               !r.title.isEmpty else { return tittel }
         return r.title
+    }
+}
+
+/// Ferdig bygde mønstre (ytelse 22.12.2026): tolkningen kjøres for hvert tegn i tittelfeltet, og før ble 15–20
+/// mønstre bygget på nytt hver gang.
+enum Mønsterlager {
+    private static let lås = NSLock()
+    nonisolated(unsafe) private static var ferdige: [String: NSRegularExpression] = [:]
+
+    static func hent(_ mønster: String) -> NSRegularExpression? {
+        lås.lock(); defer { lås.unlock() }
+        if let re = ferdige[mønster] { return re }
+        guard let re = try? NSRegularExpression(pattern: mønster, options: [.caseInsensitive]) else { return nil }
+        ferdige[mønster] = re
+        return re
     }
 }

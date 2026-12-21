@@ -77,8 +77,8 @@ struct MacVedleggKnapper: View {
                     .fixedSize()
             }
             Menu {
-                Button("Lenke fra Google Disk …") { visLenke = true }
-                Button("Fil fra Macen …") { velgFil = true }
+                Button { visLenke = true } label: { Label("Lenke fra Google Disk", systemImage: "link") }
+                Button { velgFil = true } label: { Label("Fil fra Macen", systemImage: "doc") }
             } label: {
                 Label("Legg ved", systemImage: "paperclip")
             }
@@ -105,7 +105,7 @@ struct MacVedleggKnapper: View {
                 Text("Legg ved fra Google Disk").font(.headline)
                 Text("Lim inn lenken til dokumentet (Del → Kopier lenke i Disk).")
                     .font(.callout).foregroundStyle(.secondary)
-                TextField("https://docs.google.com/…", text: $lenke)
+                TextField("Lenke fra Google Disk", text: $lenke)
                     .textFieldStyle(.roundedBorder)
                 TextField("Navn (valgfritt)", text: $lenkeTittel)
                     .textFieldStyle(.roundedBorder)

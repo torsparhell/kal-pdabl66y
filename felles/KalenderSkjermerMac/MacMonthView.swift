@@ -245,7 +245,7 @@ struct MacUkeRad: View {
                     .frame(height: linje)
             }
             if skjult > 0 {
-                Text("\(skjult) til …")
+                Text("\(skjult) til")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .padding(.leading, 6)
@@ -347,14 +347,15 @@ struct MacHendelseMeny: View {
     @ObservedObject var ui = MacUI.shared
 
     var body: some View {
-        Button("Rediger …") { ui.skjema = EventDraft.editing(event) }
-        Button("Dupliser …") {
+        // Menyer bruker symboler, ikke prikker (Tor 21.12.2026)
+        Button { ui.skjema = EventDraft.editing(event) } label: { Label("Rediger", systemImage: "pencil") }
+        Button {
             var d = EventDraft.editing(event)
             d.existing = nil
             d.recurrence = nil
             ui.skjema = d
-        }
-        Button("Dupliser til andre dager …") { ui.dupliser = event }
+        } label: { Label("Dupliser", systemImage: "plus.square.on.square") }
+        Button { ui.dupliser = event } label: { Label("Dupliser til andre dager", systemImage: "calendar.badge.plus") }
         Button("Flytt til i morgen") {
             MacFlytt.start(event, til: CalendarMath.add(.day, 1, to: event.start), calendar: calendar)
         }
@@ -365,9 +366,9 @@ struct MacHendelseMeny: View {
                                            + ((event.location?.isEmpty == false) ? "\n" + event.location! : ""), forType: .string)
         }
         Divider()
-        Button("Slett …", role: .destructive) {
+        Button(role: .destructive) {
             ui.valgtHendelse = event.id
             ui.slettValgt = true
-        }
+        } label: { Label("Slett", systemImage: "trash") }
     }
 }

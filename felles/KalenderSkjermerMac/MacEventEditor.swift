@@ -83,7 +83,7 @@ struct MacEventEditor: View {
                     if recurrenceLoaded {
                         MacRecurrenceEditor(rule: $draft.recurrence)
                     } else {
-                        HStack { Text("Henter gjentakelse …").foregroundStyle(.secondary); Spacer(); ProgressView().controlSize(.small) }
+                        HStack { Text("Henter gjentakelse").foregroundStyle(.secondary); Spacer(); ProgressView().controlSize(.small) }
                     }
                 }
 
@@ -188,7 +188,7 @@ struct MacEventEditor: View {
     @ViewBuilder
     private var kalenderVelger: some View {
         if calendar.writableCalendars.isEmpty {
-            Text(calendar.googleAccounts.isEmpty ? "Legg til en Google-konto i Innstillinger først." : "Henter kalendere …")
+            Text(calendar.googleAccounts.isEmpty ? "Legg til en Google-konto i Innstillinger først." : "Henter kalendere")
                 .foregroundStyle(.secondary)
         } else {
             if !calendar.hurtigKalendere.isEmpty {

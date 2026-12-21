@@ -30,15 +30,40 @@ final class WidgetBridge {
         let jobb = harJobb ? JobbDetaljer.load() : nil
         // Widgetene på iPhone: i går og en måned fram
         // Koding og nøkkelringen skjer utenfor hovedtråden, så rullingen ikke hakker (gjennomgang 21.12.2026)
+        // Uendret innhold lagres og sendes ikke på nytt (ytelse 22.12.2026): før ble alle widgetene tegnet på nytt og
+        // klokka fikk en ny pakke etter hver henting, også når ingenting var endret. Dagen er med, så det alltid
+        // skrives etter midnatt.
         let iPhone = snapshot(store, from: CalendarMath.add(.day, -1, to: start), days: 33, jobb: jobb)
-        Task.detached(priority: .utility) {
-            iPhone.save()
-            WidgetCenter.shared.reloadAllTimelines()
+        let iPhoneBilde = Self.bilde(iPhone, dag: start)
+        if iPhoneBilde != sistIPhone {
+            sistIPhone = iPhoneBilde
+            Task.detached(priority: .utility) {
+                iPhone.save()
+                WidgetCenter.shared.reloadAllTimelines()
+            }
         }
         // Apple Watch: en uke tilbake og to måneder fram, så du kan bla med kronen (6.12.2026)
-        KlokkeSynk.shared.send(snapshot(store, from: CalendarMath.add(.day, -7, to: start), days: 70, jobb: jobb))
+        let klokke = snapshot(store, from: CalendarMath.add(.day, -7, to: start), days: 70, jobb: jobb)
+        let klokkeBilde = Self.bilde(klokke, dag: start)
+        if klokkeBilde != sistKlokke {
+            sistKlokke = klokkeBilde
+            KlokkeSynk.shared.send(klokke)
+        }
         // Detaljene fra Jobb lagres også i selve kalenderhendelsen i Google (Tor 7.12.2026)
         JobbSynk.shared.kjør(store, jobb: jobb)
+    }
+
+    private var sistIPhone: Int?
+    private var sistKlokke: Int?
+
+    /// Alt i bildet unntatt tidspunktet det ble laget
+    private static func bilde(_ s: WidgetSnapshot, dag: Date) -> Int {
+        var h = Hasher()
+        h.combine(dag); h.combine(s.calendars); h.combine(s.sets); h.combine(s.activeSetID); h.combine(s.hideBirthdays)
+        h.combine(s.events.sorted { ($0.start, $0.id) < ($1.start, $1.id) })
+        h.combine(s.weather.sorted { $0.day < $1.day })
+        h.combine(s.klokkeTider)
+        return h.finalize()
     }
 
     private func snapshot(_ store: CalendarStore, from: Date, days: Int, jobb: JobbDetaljer?) -> WidgetSnapshot {

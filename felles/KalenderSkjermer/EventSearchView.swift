@@ -141,7 +141,7 @@ struct EventSearchView: View {
                                    description: Text("Finner hendelser fem år tilbake og to år fram i kalenderne som vises."))
         } else if results.isEmpty {
             if searching {
-                ProgressView("Søker …")
+                ProgressView("Søker")
             } else if let error {
                 ContentUnavailableView("Søket feilet", systemImage: "exclamationmark.triangle",
                                        description: Text(error))
@@ -162,16 +162,23 @@ struct EventSearchView: View {
             searching = false
             return
         }
-        // Med en gang: det som allerede er hentet
-        results = merged(calendar.localMatches(query), [])
         searching = true
+        // Det som allerede er hentet, etter en kort pause så raske tastetrykk avbryter hverandre, og med selve
+        // søket utenfor hovedtråden (ytelse 22.12.2026: før ble alle hendelsene gjennomsøkt for hvert tegn)
+        try? await Task.sleep(for: .milliseconds(150))
+        guard !Task.isCancelled else { return }
+        let lokale = await calendar.lokaleTreff(query)
+        guard !Task.isCancelled else { return }
+        results = merged(lokale, [])
         // Vent litt til Tor har skrevet ferdig før vi spør Google
-        try? await Task.sleep(for: .milliseconds(350))
+        try? await Task.sleep(for: .milliseconds(200))
         guard !Task.isCancelled else { return }
         do {
             let remote = try await calendar.search(query)
             guard !Task.isCancelled else { return }
-            results = merged(calendar.localMatches(query), remote)
+            let etter = await calendar.lokaleTreff(query)
+            guard !Task.isCancelled else { return }
+            results = merged(etter, remote)
         } catch {
             guard !Task.isCancelled else { return }
             self.error = KalenderApp.beskriv(error)

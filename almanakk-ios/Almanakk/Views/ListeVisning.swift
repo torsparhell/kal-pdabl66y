@@ -40,10 +40,13 @@ struct ListeVisning: View {
     @State private var uke = CalendarMath.monday(of: Date())
 
     /// Dagene i lista: et år bakover og to år fremover. Bare det som synes, bygges (LazyVStack).
-    private static let dager: [Date] = {
+    /// Regnes ut på nytt når datoen skifter: før ble lista laget én gang fra dagen appen startet og ble gammel når
+    /// appen levde over midnatt (gjennomgang 22.12.2026). Dagene er sine egne id-er, så rulleposisjonen står.
+    @State private var dager: [Date] = ListeVisning.lagDager()
+    private static func lagDager() -> [Date] {
         let idag = CalendarMath.cal.startOfDay(for: Date())
         return (-365...730).map { CalendarMath.add(.day, $0, to: idag) }
-    }()
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -51,7 +54,7 @@ struct ListeVisning: View {
             Divider()
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
-                    ForEach(Self.dager, id: \.self) { dag in
+                    ForEach(dager, id: \.self) { dag in
                         Section {
                             dagRader(dag)
                         } header: {
@@ -79,6 +82,9 @@ struct ListeVisning: View {
             let mandag = CalendarMath.monday(of: dag)
             if mandag != uke { withAnimation(.snappy) { uke = mandag } }
             Task { await calendar.ensureLoaded(around: CalendarMath.startOfMonth(dag), vist: true) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
+            dager = Self.lagDager()
         }
         .onReceive(NotificationCenter.default.publisher(for: .almanakkIDag)) { _ in
             withAnimation(.snappy) { toppDag = CalendarMath.cal.startOfDay(for: Date()) }

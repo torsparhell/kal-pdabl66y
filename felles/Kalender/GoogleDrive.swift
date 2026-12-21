@@ -63,10 +63,18 @@ enum GoogleDrive {
 
         let fil = try await lastOpp(navn: navn, data: Data(html.utf8), mimeType: "text/html",
                                     somType: "application/vnd.google-apps.document", konto: konto)
+        // Deltakerne får tilgang samtidig, ikke én og én (ytelse 22.12.2026: ti deltakere var ti kall på rad)
         var ikkeDelt: [String] = []
-        for epost in Set(delMed.map { $0.lowercased() }).sorted() {
-            do { try await del(fil.id, med: epost, konto: konto) } catch { ikkeDelt.append(epost) }
+        let filId = fil.id
+        await withTaskGroup(of: String?.self) { gruppe in
+            for epost in Set(delMed.map { $0.lowercased() }) {
+                gruppe.addTask {
+                    do { try await del(filId, med: epost, konto: konto); return nil } catch { return epost }
+                }
+            }
+            for await feilet in gruppe { if let feilet { ikkeDelt.append(feilet) } }
         }
+        ikkeDelt.sort()
         return (vedlegg(fil, standardNavn: navn), ikkeDelt)
     }
 
@@ -146,6 +154,7 @@ enum GoogleDrive {
         let start = "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=" + felt
         let token = try await GoogleAuth.shared.accessToken(for: konto)
         var r = URLRequest(url: URL(string: start)!)
+        r.timeoutInterval = 20   // nettkall skal ha tidsgrense (FEILJAKT.md) – før sto knappene med hjul i opptil et minutt
         r.httpMethod = "POST"
         r.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
         r.setValue("application/json; charset=UTF-8", forHTTPHeaderField: "Content-Type")
@@ -158,6 +167,7 @@ enum GoogleDrive {
             throw Feil.server(0, "fikk ikke opplastingsadresse")
         }
         var r2 = URLRequest(url: opp)
+        r2.timeoutInterval = 120   // selve fila
         r2.httpMethod = "PUT"
         r2.setValue(mimeType, forHTTPHeaderField: "Content-Type")
         let (svar2, resp2) = try await URLSession.shared.upload(for: r2, from: data)
@@ -175,6 +185,7 @@ enum GoogleDrive {
     private static func kall(_ konto: UUID, url: String, method: String, body: Data?, type: String?) async throws -> Data {
         let token = try await GoogleAuth.shared.accessToken(for: konto)
         var r = URLRequest(url: URL(string: url)!)
+        r.timeoutInterval = 20
         r.httpMethod = method
         r.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
         if let type { r.setValue(type, forHTTPHeaderField: "Content-Type") }
