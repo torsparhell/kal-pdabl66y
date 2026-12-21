@@ -9,7 +9,10 @@ import WidgetKit
 /// - Innlogginger ligger i nøkkelringen med «bare denne enheten» (synkes ikke med iCloud-nøkkelringen).
 /// - Widgetene og live-aktiviteten får tognummer, tider, stasjoner, oppgavene i økta og lok via den delte
 ///   nøkkelringen (bare denne enheten). Apple Watch får det samme direkte fra telefonen (WatchConnectivity).
-/// - Ingenting sendes til Tors server eller andre steder enn jobbsidene selv, bortsett fra anonyme krasjrapporter (felles/Sources/Felles/Krasjrapport.swift).
+/// - Ingenting sendes til Tors server eller andre steder enn jobbsidene selv. Krasjrapportene er slått av (Tor 22.12.2026) –
+///   Jobb kaller ikke Krasjrapport eller Feillogg fra felles/, og skal aldri gjøre det.
+/// - Har brukeren også Almanakk, får den vaktene og TPO-endringene via den delte nøkkelringen (JobbEksport, JobbSvar) og
+///   legger dem i brukerens egen kalender.
 /// - Unntak, bare når Tor selv har lagt inn en API-nøkkel og trykker «Spør» i Lokhjelp (0.4.20): spørsmålet, de håndboksidene som
 ///   passer og eventuelt bildet sendes til Anthropic (Claude). Håndbøkene importerer han selv; de og nøkkelen ligger bare på telefonen
 ///   (nøkkelen i nøkkelringen, håndbøkene i Application Support/lokhjelp med samme filbeskyttelse som resten).

@@ -1,11 +1,15 @@
-import Felles
 import SwiftUI
 import UserNotifications
 
 @main
 struct JobbApp: App {
     init() {
-        Krasjrapport.start(app: "jobb")
+        // Jobb sender ingen krasjrapporter (Tor 22.12.2026: «skru av krasjrapportering i jobb») – appen skal ikke sende
+        // noe til Tors server. Rapporter eldre versjoner la i kø på telefonen, slettes her uten å bli sendt.
+        // Legg aldri Krasjrapport.start, Feillogg eller annet som sender til Supabase inn i Jobb igjen.
+        if let stotte = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
+            try? FileManager.default.removeItem(at: stotte.appendingPathComponent("krasj-ventende", isDirectory: true))
+        }
         JobbVarsler.registrer()
         JobbKlokkeSynk.shared.start()   // Jobb på Apple Watch (Tor 7.12.2026)
         Task { @MainActor in TogVarsel.shared.gjenoppta() }   // fortsett å følge toget etter omstart

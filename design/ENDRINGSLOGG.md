@@ -1167,6 +1167,7 @@ Leseren i Søppelpost viser «Ikke spam» i stedet for Arkiver (iPhone og Mac). 
 - Innstillinger → Personvern: teksten under «Slett alt» lister nå de tre tingene som forlater telefonen (Lokhjelp, krasjrapport, Almanakk), én kort linje hver med fet start. Før sto det at bare «Spør» sendte noe.
 - TPO, «Endret i TPO»: Godta/Slett vakta og Avvis bruker `KnappEtikett` (44 høy) i stedet for Label. Fargene er som Tor valgte 20.12 (grønn, rød på «Slett vakta»).
 - Bretting: siden som vises følger med mellom ytre skjerm («Mer») og indre skjerm (sidepanelet).
+- 0.4.43: krasjrapportene er slått av i Jobb (Tor: «skru av krasjrapportering i jobb»). Personvernteksten sier «Ingenting sendes til han som har laget appen» og lister to ting (Lokhjelp, Almanakk).
 - Angre: revert commiten «Jobb iOS: …» fra 22.12.2026.
 
 ## 22.12.2026 – Brev Windows: Windows-pakka natt til 22.12 (11 punkter, Tor 21.12 kl. 23:11 «Ja start med … 5») – ført i etterkant

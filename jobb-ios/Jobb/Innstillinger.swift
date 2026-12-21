@@ -257,8 +257,9 @@ struct InnstillingerPage: View {
             Text("Personvern")
         } footer: {
             // Skal være sann og fullstendig (feiljakt 22.12.2026): alt som forlater telefonen står her, én kort linje hver.
-            // Endrer du hva appen sender (Krasjrapport i JobbApp, JobbEksport/JobbSvar til Almanakk, Lokhjelp), rett teksten.
-            Text("Alt Jobb lagrer, ligger bare på denne telefonen.\n\nTre ting går ut:\n• **Lokhjelp:** «Spør» sender spørsmålet, bildet og håndboksidene som passer, til Anthropic.\n• **Krasj eller heng:** en teknisk rapport går til han som har laget appen. Uten vakter, navn og innhold fra appen.\n• **Almanakk:** har du den appen, får den vaktene og endringene i TPO og legger dem i kalenderen din.")
+            // Krasjrapportene er slått av (Tor 22.12.2026). Endrer du hva appen sender (JobbEksport/JobbSvar til Almanakk,
+            // Lokhjelp), rett teksten.
+            Text("Alt Jobb lagrer, ligger bare på denne telefonen.\nIngenting sendes til han som har laget appen.\n\nTo ting går ut:\n• **Lokhjelp:** «Spør» sender spørsmålet, bildet og håndboksidene som passer, til Anthropic.\n• **Almanakk:** har du den appen, får den vaktene og endringene i TPO og legger dem i kalenderen din.")
         }
     }
 
