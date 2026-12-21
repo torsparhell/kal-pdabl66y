@@ -640,7 +640,7 @@ struct AapenSak: View {
                     HStack(spacing: 8) {
                         Text(typeTekst.uppercased()).font(Magasin.liten.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
                         if let klokke { Merke(tekst: klokke, farge: .secondary) }
-                        if let o = opptak.first { Merke(tekst: "Opptak \(Opptak.tid(o.dur))", farge: .red) }
+                        if let o = opptak.first { Merke(tekst: "Opptak \(Opptak.tid(o.dur))", farge: .orange) }
                     }
                     Text(sak.tittel).font(Magasin.serif(26, .medium)).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                 }
@@ -913,7 +913,7 @@ struct OpptakNaa: View {
                     }
                 }
                 if let p = o.live.problem { Text(p).font(.callout).foregroundStyle(.orange) }
-                if let f = o.feil { Text(f).font(.callout).foregroundStyle(.red) }
+                // Feilen står i banneret øverst (OpptakStore.feil, gk-mote-1-02)
                 Button("Hele transkripsjonen", systemImage: "text.alignleft") {
                     aapneOpptak(OpptakLenke(moteId: moteId, opptakId: o.aktivt?.id))
                 }

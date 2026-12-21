@@ -212,7 +212,7 @@ struct DesignHelt: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Merke(tekst: d.mote.organKort, farge: DesignFarge.organ(d.mote.organ))
-                if d.mote.pagar() { Merke(tekst: "Pågår", farge: .red) }
+                if d.mote.pagar() { Merke(tekst: "Pågår", farge: .orange) }
                 else if d.mote.status == "avholdt" { Merke(tekst: "Avholdt", farge: .green) }
                 else if d.mote.erUtsatt { Merke(tekst: "Utsatt – venter på ny dato", farge: .orange) }
             }

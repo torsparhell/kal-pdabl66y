@@ -340,7 +340,7 @@ struct MoteView: View {
             let opp = OpptakStore.shared.opptak(forMote: moteId).filter { !$0.gjelderEn(av: saker) }
             if OpptakStore.shared.erAktivt(forMote: moteId), OpptakStore.shared.aktivt?.sak_id == nil {
                 opptakLenke(OpptakLenke(moteId: moteId)) {
-                    Label { OpptakKlokke(foran: "Opptak pågår · ") } icon: { Image(systemName: "record.circle") }.foregroundStyle(.red)
+                    Label { OpptakKlokke(foran: "Opptak pågår · ") } icon: { Image(systemName: "record.circle") }.foregroundStyle(.orange)   // gk-mote-1-26: oransje, ikke rødt
                 }
             } else if opp.isEmpty {
                 opptakLenke(OpptakLenke(moteId: moteId)) { Label("Ta opp møtet", systemImage: "waveform") }
@@ -469,7 +469,7 @@ struct MoteView: View {
            !OpptakStore.shared.opptak(forSak: sak).contains(where: { $0.id == a.id }) {
             NavigationLink { OpptakView(moteId: moteId, sakId: sak.id) } label: {
                 Label { OpptakKlokke(foran: "Opptak pågår · ") } icon: { Image(systemName: "record.circle") }
-                    .foregroundStyle(.red).padding(.leading, 34)
+                    .foregroundStyle(.orange).padding(.leading, 34)
             }
         }
     }

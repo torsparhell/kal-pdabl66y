@@ -13,7 +13,7 @@ PICTURE: sakslista med programmet over, referat og opptak rett under saken
 COLOUR and TYPE: systemfarger (lys/mørk), appens indigo, opptaksrød, grønt bare for vedtatt; systemskrift (SF)
 LAYOUT: møteliste → møte (opptak øverst, segmentvalg Saker/Opptak/Oppsummering)
 */
-:root{color-scheme:light dark;--bg:light-dark(#f2f2f7,#000);--kort:light-dark(#fff,#1c1c1e);--ink:light-dark(#000,#fff);--soft:light-dark(#e9e9ee,#2c2c2e);--line:light-dark(#d8d8dd,#38383a);--mut:light-dark(#6e6e73,#98989f);--rec:#ff3b30;--ind:light-dark(#5856d6,#7d7aff);--ok:light-dark(#248a3d,#30d158)}
+:root{color-scheme:light dark;--bg:light-dark(#f2f2f7,#000);--kort:light-dark(#fff,#1c1c1e);--ink:light-dark(#000,#fff);--soft:light-dark(#e9e9ee,#2c2c2e);--line:light-dark(#d8d8dd,#38383a);--mut:light-dark(#6e6e73,#98989f);--rec:#ff3b30;--pagar:#ff9500;--ind:light-dark(#5856d6,#7d7aff);--ok:light-dark(#248a3d,#30d158)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
@@ -50,7 +50,7 @@ button:disabled{opacity:.4;cursor:default}
 .dato b{display:block;font-size:22px;font-weight:600}
 .dato.idag small,.dato.idag b{color:var(--ind)}
 .list .t{flex:1}.list .t b{font-weight:600}.list .t small{display:block;color:var(--mut);font-size:15px}
-.merke{flex:none;font-size:13px;color:var(--rec);font-weight:600}
+.merke{flex:none;font-size:13px;color:var(--pagar);font-weight:600}
 .rel{flex:none;font-size:13px;color:var(--ind);font-weight:600}
 /* møte */
 .deck{position:sticky;top:0;z-index:5;background:var(--kort);border-radius:12px;padding:12px;display:grid;gap:10px;margin:12px 0;box-shadow:0 0 0 8px var(--bg)}
@@ -78,7 +78,7 @@ button:disabled{opacity:.4;cursor:default}
 .sak .hode b{font-weight:600}
 .sak .hode .ut{display:block;font-size:15px;color:var(--mut);margin-top:2px}
 .sak .hode .ut.ok{color:var(--ok)}
-.sak .opp{display:block;font-size:14px;color:var(--rec);font-weight:600;margin-top:2px}
+.sak .opp{display:block;font-size:14px;color:var(--pagar);font-weight:600;margin-top:2px}
 .sak .inn{padding:0 16px 14px 50px;display:grid;gap:12px;font-size:16px}
 .sak .inn p{margin:0;white-space:pre-wrap}
 .odel>div{padding:8px 0;border-top:0.5px solid var(--line)}.odel>div:first-child{border-top:0;padding-top:0}.odel .rad,.tabl .rad{display:flex;justify-content:space-between;gap:12px;align-items:center}.odel .rad span:first-child{color:var(--mut)}.fmerke{display:inline-block;font-size:13px;font-weight:600;color:var(--ind);background:color-mix(in srgb,var(--ind) 15%,transparent);padding:2px 8px;border-radius:6px;margin-bottom:6px}.tabl{background:var(--kort);border-radius:10px;padding:0 12px;margin:8px 0}.tabl .rad{padding:8px 0;border-top:0.5px solid var(--line)}.tabl .rad:first-child{border-top:0}.tabl small{display:block;color:var(--mut);font-size:13px}.tabl .v{text-align:right;font-variant-numeric:tabular-nums}
@@ -109,12 +109,12 @@ details.fs>summary:after,details.nyR>summary:after{content:'';flex:none;width:8p
 .fs .inn2,.nyR .inn2{padding:0 0 10px 22px;display:grid;gap:6px}.nyR .ik2{color:#ff9500;flex:none}
 a{color:var(--ind)}
 .groupe{border-radius:10px;overflow:hidden}
-.pagar{display:grid;gap:4px;background:var(--kort);border-radius:12px;padding:14px 16px;margin:0 0 10px;cursor:pointer;box-shadow:inset 4px 0 0 var(--rec)}
+.pagar{display:grid;gap:4px;background:var(--kort);border-radius:12px;padding:14px 16px;margin:0 0 10px;cursor:pointer;box-shadow:inset 4px 0 0 var(--pagar)}
 .pagar .top1{display:flex;gap:6px;align-items:center;font-size:15px;color:var(--mut)}
-.pagar .prikk{width:8px;height:8px;border-radius:50%;background:var(--rec)}
+.pagar .prikk{width:8px;height:8px;border-radius:50%;background:var(--pagar)}
 .pagar b{font-size:22px;line-height:1.2}
 .pagar .naa{color:var(--ind);font-weight:600}
-.pagarTittel{font-size:13px;text-transform:uppercase;color:var(--rec);margin:0 4px 6px;font-weight:600}
+.pagarTittel{font-size:13px;text-transform:uppercase;color:var(--pagar);margin:0 4px 6px;font-weight:600}
 .knapp{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:10px;color:var(--ind);cursor:pointer}
 .kunMac{display:none}body.mac .kunMac{display:inline-block}
 .stRad{display:grid;gap:4px;padding:11px 16px;background:var(--kort);border-top:.5px solid var(--line)}
@@ -1062,14 +1062,20 @@ function naaOgNeste(m,naa=new Date()){
 function visPagar(){
   const l=moter.filter(m=>!m.arkivert&&pagar(m));
   $('pagarBoks').innerHTML=l.length?'<div class="pagarTittel">Pågår nå</div>'+l.map(m=>{const [n,ne]=naaOgNeste(m);const opp=listening&&cur&&cur.mote_id===m.id;
-    return `<div class="pagar" data-mote="${esc(m.id)}"><span class="top1"><span class="prikk"></span>${esc(organKort(m.organ))}${opp?' · <b style="font-size:13px;color:var(--rec)">Opptak pågår</b>':''}</span><b>${esc(m.tittel)}</b>${n?`<span class="naa">${esc(n)}</span>`:''}${ne?`<span class="st">${esc(ne)}</span>`:''}</div>`}).join(''):'';
+    return `<div class="pagar" data-mote="${esc(m.id)}"><span class="top1"><span class="prikk"></span>${esc(organKort(m.organ))}${opp?' · <b style="font-size:13px;color:var(--pagar)">Opptak pågår</b>':''}</span><b>${esc(m.tittel)}</b>${n?`<span class="naa">${esc(n)}</span>`:''}${ne?`<span class="st">${esc(ne)}</span>`:''}</div>`}).join(''):'';
 }
 setInterval(()=>{if(!$('vListe').classList.contains('hide'))visPagar()},60000);
+// Søketekst per møte fra opptakene (gk-mote-2-09): lages bare når opptakene er endret, ikke for hvert tastetrykk og møte
+let sokOpp=null,sokOppNokkel='';
+function opptakSok(){const n=meetings.length+':'+meetings.reduce((a,o)=>Math.max(a,o.updated||0),0);
+  if(sokOpp&&n===sokOppNokkel)return sokOpp;
+  sokOpp=new Map();for(const o of meetings)if(o.mote_id)sokOpp.set(o.mote_id,(sokOpp.get(o.mote_id)||'')+' '+((o.text||'')+' '+(o.summary||'')).toLowerCase());
+  sokOppNokkel=n;return sokOpp}
 function visListe(){
   visPagar();
   const q=$('sok').value.trim().toLowerCase(),k=$('kat').value;
   const harOpp=new Set(meetings.filter(o=>o.mote_id).map(o=>o.mote_id));
-  const treff=m=>!m.arkivert&&(!k||kategori(m.organ)===k)&&(!q||(m.tittel+' '+(m.organ||'')).toLowerCase().includes(q)||meetings.some(o=>o.mote_id===m.id&&(o.text+' '+o.summary).toLowerCase().includes(q)));
+  const treff=m=>!m.arkivert&&(!k||kategori(m.organ)===k)&&(!q||(m.tittel+' '+(m.organ||'')).toLowerCase().includes(q)||(opptakSok().get(m.id)||'').includes(q));
   const idag=dagStart(new Date()),grense=new Date(idag-14*864e5);
   // Utsatt på ubestemt tid – øverst til ny dato er satt (Tor 6.12.2026)
   const uts=moter.filter(m=>m.status==='utsatt'&&treff(m)).reverse();
@@ -1353,7 +1359,7 @@ function visSaker(){
     // Kort referat av saken med tidspunkt (Tor 9.12.2026, skisse B): trykk på tidspunktet åpner transkripsjonen der
     const oppHtml=mine.map(o=>{const del=sakDel(o.summary,k);const kr=k.referat&&(!k.referat.opptak_id||k.referat.opptak_id===o.id)&&(k.referat.punkter||[]).length?k.referat:null;
       const krHtml=kr?`<div class="sakref">${kr.overskrift?`<b>${esc(kr.overskrift)}</b>`:''}${kr.punkter.map(p=>`<div class="refp"><button class="lenke tid" data-tid="${esc(o.id)}|${Number(p.t)||0}" aria-label="Åpne transkripsjonen ved ${esc(sekTil(p.t))}">${esc(sekTil(p.t))}</button><span>${esc(p.tekst)}</span></div>`).join('')}</div>`:'';
-      return `<div class="boks"><span class="lbl" style="color:var(--rec)">${PK}Opptak og referat · ${esc(sekTil(o.dur||sisteSek(o.text)))}</span>${krHtml||(del?`<p>${esc(del)}</p>`:'<p class="st">Ikke laget referat ennå.</p>')}<div class="row">${o.summary?`<button class="lenke" data-ref="${esc(o.id)}">Hele referatet</button>`:''}<button class="lenke" data-vis="${esc(o.id)}">${kr?'Hele transkripsjonen':'Opptaket og teksten'}</button></div></div>`}).join('');
+      return `<div class="boks"><span class="lbl" style="color:var(--pagar)">${PK}Opptak og referat · ${esc(sekTil(o.dur||sisteSek(o.text)))}</span>${krHtml||(del?`<p>${esc(del)}</p>`:'<p class="st">Ikke laget referat ennå.</p>')}<div class="row">${o.summary?`<button class="lenke" data-ref="${esc(o.id)}">Hele referatet</button>`:''}<button class="lenke" data-vis="${esc(o.id)}">${kr?'Hele transkripsjonen':'Opptaket og teksten'}</button></div></div>`}).join('');
     const tekst=k.tekst&&k.tekst.trim()?`<details><summary class="lbl" style="cursor:pointer;min-height:36px;display:flex;align-items:center">Saksframstilling</summary>${medTabeller(k.tekst)}</details>`:'';
     // Dokumentene og «Legg til» står sammen, rett under notatene (som i appen)
     const dokHtml=`<div class="forst"><span class="lbl">Dokumenter til saken</span>${vd.map(d=>dokRad(d,true)).join('')}<div class="row"><label class="knapp" for="fil-${esc(k.id)}" aria-label="Legg til vedlegg eller egen info">Legg til</label><input type="file" id="fil-${esc(k.id)}" class="hide" data-fil="${esc(k.id)}"><span class="st" data-filst="${esc(k.id)}"></span></div></div>`;
@@ -1364,7 +1370,7 @@ function visSaker(){
     const andreDok=gg.filter(g=>g.sak_id!==k.id&&g.dok&&g.dok.length).map(g=>`<div><span class="lbl">Dokumenter fra ${esc(g.mote)}</span>${g.dok.map(dokRad).join('')}</div>`).join('');
     if(mag){
       const stort=skalVedtas(k)&&!vedtatt(k)&&k.status!=='trukket',spv=STANDPUNKT.find(x=>x[0]===k.standpunkt);
-      const merker=[klokke?`<span class="mrk">${esc(klokke)}</span>`:'',naa?'<span class="mrk" style="background:var(--ind);color:#fff">Nå</span>':'',k.status==='ny'?'<span class="mrk ny">Ny</span>':'',k.status==='endret'?'<span class="mrk endret">Endret</span>':'',spv?`<span class="mrk du">Du er ${esc(spv[2].toLowerCase())}</span>`:'',mine.length?'<span class="mrk" style="color:var(--rec)">'+PK+'Opptak</span>':''].join('');
+      const merker=[klokke?`<span class="mrk">${esc(klokke)}</span>`:'',naa?'<span class="mrk" style="background:var(--ind);color:#fff">Nå</span>':'',k.status==='ny'?'<span class="mrk ny">Ny</span>':'',k.status==='endret'?'<span class="mrk endret">Endret</span>':'',spv?`<span class="mrk du">Du er ${esc(spv[2].toLowerCase())}</span>`:'',mine.length?'<span class="mrk" style="color:var(--pagar)">'+PK+'Opptak</span>':''].join('');
       const under=vedtatt(k)?'Vedtatt':k.type==='orientering'?'Orientering':k.type==='diskusjon'?'Diskusjon':vd.length?(vd.length===1?'1 dokument':vd.length+' dokumenter'):'Åpne saken';
       const knapper=stort?spKnapper:'';
       const kort=stort?(k.forslag||k.sammendrag||''):'';
