@@ -97,7 +97,11 @@ class VarselJobb(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
         }
     }
 
+    /** Hver rad varsles bare én gang, også om jobben feilet før varslerSist ble lagret og prøves igjen (gk-hjem-26). */
     private fun vis(id: String, tittel: String, tekst: String) {
+        val vist = (Api.prefs.getString("varsletIder", "") ?: "").split(",").filter { it.isNotBlank() }
+        if (id in vist) return
+        Api.prefs.edit().putString("varsletIder", (vist + id).takeLast(200).joinToString(",")).apply()
         val ctx = applicationContext
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return

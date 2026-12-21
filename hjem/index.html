@@ -245,6 +245,22 @@ const eink=()=>document.body.classList.contains("eink");
 /* Kort norsk feiltekst; den rå teksten går bare til konsollen (feiljakt gj-b22-10) */
 function feilTekst(e){console.warn("Hjem-feil",e);const m=String(e?.message||e||"");if(!navigator.onLine||/Failed to fetch|NetworkError|Load failed/i.test(m))return"Ingen nett. Prøv igjen når du er på nett.";if(/JWT|not logged|401/i.test(m))return"Du er ikke logget inn.";return"Noe gikk galt. Prøv igjen."}
 function status(t,ms){const s=$("status");if(!t){s.hidden=true;return}s.textContent=t;s.hidden=false;if(ms)setTimeout(()=>{if(s.textContent===t)s.hidden=true},ms)}
+/* Feil: tjenesten, kort kode og «Prøv igjen», står til den lukkes (Tors regel 13.12.2026; kodegjennomgang 21.12.2026). */
+function feilKode(e){const m=String(e?.message||e||"");if(!navigator.onLine||/Failed to fetch|NetworkError|Load failed/i.test(m))return"uten nett";const k=e?.code||e?.status||(m.match(/\b\d{3}\b/)||[])[0];return k?"feil "+k:"ukjent feil"}
+function feilStatus(tjeneste,e,prov){console.warn("Hjem-feil",tjeneste,e);const s=$("status");
+  s.innerHTML=`<b>${esc(tjeneste)}</b>: ${esc(feilKode(e))}${prov?` <button data-igjen style="color:var(--tint);font-weight:600;min-height:44px;margin-left:8px">Prøv igjen</button>`:""} <button data-x aria-label="Lukk" style="min-height:44px;margin-left:4px;color:var(--fg2)">✕</button>`;s.hidden=false;
+  const b=s.querySelector("[data-igjen]");if(b)b.onclick=()=>{status();prov()};s.querySelector("[data-x]").onclick=()=>status()}
+/* Angre i boblen nederst: handlingen gjøres når boblen går bort (6 s), Angre legger alt tilbake. */
+function angreBoble(tekst,utfor,angre){const s=$("status");const v={};
+  v.t=setTimeout(()=>{if(s._v===v){s._v=null;status()}utfor()},6000);s._v=v;
+  s.innerHTML=`${esc(tekst)} <button style="color:var(--tint);font-weight:600;min-height:44px;margin-left:8px">Angre</button>`;s.hidden=false;
+  s.querySelector("button").onclick=()=>{clearTimeout(v.t);s._v=null;status();angre()}}
+/* Kø uten nett (gk-hjem-12): endringer som ikke kom fram, lagres her og sendes igjen; hentingen legger dem oppå
+   det serveren svarer, så en avkryssing ikke hopper tilbake. */
+function ko(){return LS.get("ko",[])}
+function iKo(tabell,id,felter){const k=ko().filter(x=>!(x.tabell===tabell&&x.id===id));k.push({tabell,id,felter:{...(ko().find(x=>x.tabell===tabell&&x.id===id)?.felter||{}),...felter}});LS.set("ko",k)}
+async function sendKo(){for(const x of ko()){const{error}=await sb.from(x.tabell).update(x.felter).eq("id",x.id);if(error)return;LS.set("ko",ko().filter(y=>!(y.tabell===x.tabell&&y.id===x.id)))}}
+function brukKo(tabell,rader){for(const x of ko())if(x.tabell===tabell){const r=rader.find(y=>y.id===x.id);if(r)Object.assign(r,x.felter)}return rader}
 function fristTekst(f){if(!f)return"";if(f<=idag())return"I dag";if(f===imorgen())return"I morgen";const d=new Date(f+"T12:00");const diff=Math.round((d-new Date())/864e5);if(diff<7)return d.toLocaleDateString("nb-NO",{weekday:"long"});return d.toLocaleDateString("nb-NO",{day:"numeric",month:"short"})}
 function haptikk(){try{navigator.vibrate&&navigator.vibrate(10)}catch(e){}}
 
@@ -309,7 +325,7 @@ let resizeTid;
 addEventListener("resize",()=>{clearTimeout(resizeTid);resizeTid=setTimeout(()=>{maal();if(startet)tegnRute()},150)});
 
 /* ---------- data ---------- */
-async function lastListe(){const{data,error}=await sb.from("hjem_liste").select("*").or("done.eq.false,done_at.gte."+new Date(Date.now()-6*3600e3).toISOString()).order("created_at");if(error)throw error;D.liste=angreVent?data.filter(x=>x.id!==angreVent.r.id):data}
+async function lastListe(){const{data,error}=await sb.from("hjem_liste").select("*").or("done.eq.false,done_at.gte."+new Date(Date.now()-6*3600e3).toISOString()).order("created_at");if(error)throw error;D.liste=brukKo("hjem_liste",angreVent?data.filter(x=>x.id!==angreVent.r.id):data)}
 async function lastBeskjed(){const{data,error}=await sb.from("hjem_beskjed").select("*").eq("arkivert",false).order("created_at",{ascending:false}).limit(20);if(error)throw error;D.beskjed=data}
 async function lastInnst(){const{data,error}=await sb.from("hjem_innstillinger").select("*");if(error)throw error;D.innst=Object.fromEntries(data.map(r=>[r.id,r.data]))}
 async function lastOppgaver(){
@@ -332,6 +348,7 @@ const harType=t=>FLISER.some(f=>f.t===t);
 const HA_TYPER=["lys","stovsuger","tesla","musikk"];
 async function lastAlt(){
   try{
+    await sendKo().catch(()=>{});
     await Promise.all([lastListe(),lastBeskjed(),lastInnst()]);
     if(!FLISER.length)lesLayout();
     const ekstra=[];
@@ -544,7 +561,9 @@ function bindListe(el){
     const id=a.closest("[data-lid]").dataset.lid;const r=D.liste.find(x=>x.id===id);if(!r)return;
     if(a.dataset.a==="slett"){slettListeRad(r);return}
     r.done=!r.done;r.done_at=r.done?new Date().toISOString():null;haptikk();oppdater(["handle","huske","husk"]);
-    const{error}=await sb.from("hjem_liste").update({done:r.done,done_at:r.done_at,updated_at:new Date().toISOString()}).eq("id",id);if(error)status("Kunne ikke lagre. "+feilTekst(error),4000);
+    const felter={done:r.done,done_at:r.done_at,updated_at:new Date().toISOString()};
+    const{error}=await sb.from("hjem_liste").update(felter).eq("id",id);
+    if(error){iKo("hjem_liste",id,felter);feilStatus("Lagring",error,()=>sendKo().then(lastAlt))}
   });
 }
 /* Sletting med angre-boble nederst, som i iPhone-appen (feiljakt gj-b24-11) */
@@ -598,7 +617,11 @@ R.beskjeder=(f,el,hoyre)=>{
     const ny=!b.sett_at&&(erTilMeg(b)||erVegg());
     return`<div class="beskjed${ny?" ny":""}" data-bid="${b.id}"><div class="bm"><span>${esc(b.fra||"?")} til ${esc(b.til==="Alle"?"alle":b.til||"alle")} · ${naar}${b.fra===ENHET.hvem&&b.sett_at?" · Sett":""}</span><button data-fjern style="font-size:13px">Fjern</button></div>
       ${b.tekst?`<div class="bt">${esc(b.tekst)}</div>`:""}${b.tegning?tegningSvg(b.tegning):""}</div>`}).join("")||`<div class="tom">Ingen beskjeder. Trykk «Ny» for å skrive eller tegne en.</div>`;
-  el.querySelectorAll("[data-fjern]").forEach(k=>k.onclick=async()=>{const id=k.closest("[data-bid]").dataset.bid;D.beskjed=D.beskjed.filter(x=>x.id!==id);oppdater(["beskjeder","husk"]);await sb.from("hjem_beskjed").update({arkivert:true,updated_at:new Date().toISOString()}).eq("id",id)});
+  el.querySelectorAll("[data-fjern]").forEach(k=>k.onclick=()=>{const id=k.closest("[data-bid]").dataset.bid;const b=D.beskjed.find(x=>x.id===id);if(!b)return;
+    const plass=D.beskjed.indexOf(b);D.beskjed=D.beskjed.filter(x=>x!==b);oppdater(["beskjeder","husk"]);
+    const fjern=async()=>{const felter={arkivert:true,updated_at:new Date().toISOString()};const{error}=await sb.from("hjem_beskjed").update(felter).eq("id",id);
+      if(error){iKo("hjem_beskjed",id,felter);feilStatus("Fjern beskjed",error,()=>sendKo())}};
+    angreBoble("Beskjeden er fjernet",fjern,()=>{if(!D.beskjed.includes(b))D.beskjed.splice(plass,0,b);oppdater(["beskjeder","husk"])})});
   markerSett(antall);
 };
 let settTid;
@@ -612,8 +635,9 @@ function markerSett(antall){
 /* gjøremål */
 async function fullforOppgave(id){
   const o=D.oppgaver.find(x=>x.id===id);if(!o)return;D.oppgaver=D.oppgaver.filter(x=>x!==o);haptikk();oppdater(["gjoremal","husk"]);
-  const{error}=await sb.from("tasks").update({done:true,done_at:new Date().toISOString()}).eq("id",id);
-  if(error)status("Kunne ikke krysse av. "+feilTekst(error),4000);else status("«"+o.t+"» er krysset av i gjørelista.",3000);
+  // Som i Gjøreliste: gjentakende gjøremål flyttes til neste dato, andre settes ferdig (gk-hjem-01).
+  const{error}=await sb.rpc("hjem_fullfor_oppgave",{p_id:id});
+  if(error){D.oppgaver.push(o);oppdater(["gjoremal","husk"]);feilStatus("Gjørelista",error,()=>fullforOppgave(id))}else status("«"+o.t+"» er krysset av i gjørelista.",3000);
 }
 R.gjoremal=(f,el,hoyre)=>{
   hoyre.textContent=D.oppgaver.length?D.oppgaver.length+"":"";
@@ -630,13 +654,14 @@ function trend(hist,nokkel){
   const dager=(new Date(siste.dato)-new Date(tidl.dato))/864e5||1;
   return(val(siste)-val(tidl))/dager*30.44;
 }
+function sparemal(f){return D.innst?.sparemal?.mal?.length?D.innst.sparemal.mal:(f.cfg.mal||[])}
 R.sparing=(f,el,hoyre)=>{
   const s=D.sparing;
   if(!s){el.innerHTML=`<div class="tom">Henter …</div>`;return}
   if(s.feil){el.innerHTML=`<div class="tom">${esc(s.feil)}</div>`;return}
   const total=s.kontoer.reduce((a,k)=>a+(+k.saldo),0);
   hoyre.textContent=kr(total);
-  const mal=(f.cfg.mal&&f.cfg.mal.length)?f.cfg.mal:(D.innst?.sparemal?.mal||[]);
+  const mal=sparemal(f);
   let h=s.kontoer.map(k=>`<div class="konto"><span>${esc(k.navn)}</span><b>${kr(+k.saldo)}</b></div>`).join("");
   h+=mal.filter(m=>+m.belop>0).map(m=>{
     const k=m.konto==="alle"?null:s.kontoer.find(x=>x.id===m.konto);
@@ -698,7 +723,9 @@ R.julegaver=(f,el,hoyre)=>{
   el.querySelectorAll("[data-r]").forEach(r=>r.onclick=async()=>{
     const x=l.find(y=>y.rad==r.dataset.r&&y.kol==r.dataset.k);if(!x)return;const ny=!x.kjopt;
     const row=j.verdier[x.rad-1]||(j.verdier[x.rad-1]=[]);row[x.kol-1]=ny?"✓":"";haptikk();tegnFlis(f);
-    try{await fn("julegave-kjopt",{rad:x.rad,kol:x.kol,kjopt:ny})}catch(e){status("Kunne ikke oppdatere arket. "+feilTekst(e),4000)}
+    try{const svar=await fn("julegave-kjopt",{rad:x.rad,kol:x.kol,kjopt:ny,navn:x.navn});
+      if(svar&&svar.endret){await lastJul();tegnFlis(f);status("Arket har endret seg. Lista er lastet på nytt – kryss av igjen.",6000)}}
+    catch(e){await lastJul();tegnFlis(f);feilStatus("Julegavearket",e,null)}
   });
 };
 
@@ -856,18 +883,24 @@ function visFlisInnst(f){
     bg.querySelectorAll("[data-lys]").forEach(i=>i.onchange=()=>{c.valgt=[...bg.querySelectorAll("[data-lys]:checked")].map(x=>x.dataset.lys);lagreLayout();tegnFlis(f)});
     if(f.t==="sparing"){
       const k=D.sparing?.kontoer||[];
-      const tegnMal=()=>{c.mal=c.mal||[];bg.querySelector("#mal-liste").innerHTML=c.mal.map((m,i)=>`<div class="gruppe" data-mi="${i}">
+      // Sparemålene ligger i innstillingen «sparemal», som på iPhone og Mac (gk-hjem-05). Gamle mål i flisoppsettet
+      // flyttes dit første gang de endres.
+      const ml=sparemal(f).map(m=>({...m,id:m.id||crypto.randomUUID()}));
+      const lagreMal=async()=>{await lagreInnst("sparemal",{mal:ml.map(m=>({...m,belop:+m.belop||0,dato:m.dato||null}))});if(c.mal){delete c.mal;lagreLayout()}tegnFlis(f)};
+      const tegnMal=()=>{bg.querySelector("#mal-liste").innerHTML=ml.map((m,i)=>`<div class="gruppe" data-mi="${i}">
         <div class="grad"><span class="tx">Navn</span><input type="text" data-m="navn" value="${esc(m.navn||"")}" placeholder="F.eks. Platting"></div>
         <div class="grad"><span class="tx">Konto</span><select data-m="konto"><option value="alle" ${m.konto==="alle"?"selected":""}>Alle sparekontoene</option>${k.map(x=>`<option value="${esc(x.id)}" ${m.konto===x.id?"selected":""}>${esc(x.navn)}</option>`).join("")}</select></div>
         <div class="grad"><span class="tx">Målbeløp (kr)</span><input type="number" data-m="belop" value="${esc(m.belop||"")}" step="1000"></div>
         <div class="grad"><span class="tx">Innen (valgfritt)</span><input type="date" data-m="dato" value="${esc(m.dato||"")}"></div>
         <div class="grad"><button data-slett-mal style="color:var(--red);min-height:44px">Slett målet</button></div></div>`).join("");
         bg.querySelectorAll("[data-mi]").forEach(g=>{const i=+g.dataset.mi;
-          g.querySelectorAll("[data-m]").forEach(inp=>inp.onchange=()=>{c.mal[i][inp.dataset.m]=inp.value;lagreLayout();tegnFlis(f)});
-          g.querySelector("[data-slett-mal]").onclick=()=>{c.mal.splice(i,1);lagreLayout();tegnMal();tegnFlis(f)}});
+          g.querySelectorAll("[data-m]").forEach(inp=>inp.onchange=()=>{ml[i][inp.dataset.m]=inp.value;lagreMal()});
+          // Slett med angre i boblen (gk-hjem-17)
+          g.querySelector("[data-slett-mal]").onclick=()=>{const m=ml.splice(i,1)[0];tegnMal();lagreMal();
+            angreBoble("«"+(m.navn||"Målet")+"» er slettet",()=>{},()=>{ml.splice(i,0,m);tegnMal();lagreMal()})}});
       };
       tegnMal();
-      bg.querySelector("#nytt-mal").onclick=()=>{c.mal=c.mal||[];c.mal.push({navn:"",konto:k[0]?.id||"alle",belop:"",dato:""});tegnMal()};
+      bg.querySelector("#nytt-mal").onclick=()=>{ml.push({id:crypto.randomUUID(),navn:"",konto:k[0]?.id||"alle",belop:"",dato:""});tegnMal()};
     }
     if(f.t==="gjoremal"){
       const fo=Object.assign({ids:[],hjem:true},D.innst?.festede_oppgaver||{});
@@ -960,7 +993,8 @@ $("innstknapp").onclick=()=>{
     bg.querySelector("#ihvem").onchange=e=>{ENHET.hvem=e.target.value;LS.set("hvem",ENHET.hvem);oppdaterAlle()};
     bg.querySelector("#imodus").onchange=e=>{ENHET.modus=e.target.value;LS.set("modus",ENHET.modus);brukModus();oppdaterAlle()};
     bg.querySelector("#ipos").onclick=()=>{settPosisjon();lukk()};
-    bg.querySelector("#inull").onclick=()=>{FLISER=lagFliser(STR==="liten"?STANDARD_LITEN:STANDARD_STOR);lagreLayout();tegnRute();lastAlt();lukk()};
+    bg.querySelector("#inull").onclick=()=>{const for_=JSON.parse(JSON.stringify(FLISER));FLISER=lagFliser(STR==="liten"?STANDARD_LITEN:STANDARD_STOR);lagreLayout();tegnRute();lastAlt();lukk();
+      angreBoble("Flisene er tilbakestilt",()=>{},()=>{FLISER=for_;lagreLayout();tegnRute();lastAlt()})};
     sb.auth.getUser().then(({data})=>{const el=bg.querySelector("#ikonto");if(el&&data.user)el.textContent=data.user.email});
     bg.querySelector("#iut").onclick=async()=>{try{localStorage.removeItem("hjem-cache")}catch(e){}await sb.auth.signOut({scope:"local"});/* bare denne nettleseren – uten scope ble alle enhetene på kontoen logget ut */location.reload()};
   });

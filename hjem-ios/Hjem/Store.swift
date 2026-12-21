@@ -212,10 +212,12 @@ final class Store: ObservableObject {
         } catch is CancellationError {
         } catch let e as URLError where e.code == .cancelled {
         } catch let e as URLError {
-            frakoblet = Self.frakobletTekst(e)
+            frakoblet = Self.frakobletTekst(e) + " (\(hjemFeilkode(e)))"
         } catch {
-            frakoblet = "Får ikke kontakt"
+            // Serverfeil etter første innlasting: koden vises i linja øverst og lagres i app_feil (gk-hjem-18).
+            frakoblet = "Får ikke kontakt med serveren (\(hjemFeilkode(error)))"
             if !lastet { visFeil("Henting fra serveren", hjemFeiltekst(error), error, sted: "henting") { await Store.shared.last() } }
+            else { Feillogg.logg("henting", "Henting fra serveren feilet (\(hjemFeilkode(error))): \(hjemFeiltekst(error))", feil: error) }
         }
     }
 
@@ -314,6 +316,7 @@ final class Store: ObservableObject {
     /// Legger slettingen i angre-vinduet i køen på disk uten å vente på nett (brukes også når Mac-appen avsluttes).
     @discardableResult
     func leggSlettingIKo() -> Bool {
+        if let b = angreBeskjed { angreBeskjed = nil; leggFjerningIKo(b) }   // fjernet beskjed i angre-vinduet også (gk-hjem-10)
         guard let r = angreRad else { return false }
         withAnimation(.snappy) { angreRad = nil }
         ventende.append(VentendeEndring(art: .slett, tabell: "hjem_liste", radId: r.id))
@@ -341,9 +344,34 @@ final class Store: ObservableObject {
         return true
     }
 
+    /// Beskjeden som nettopp ble fjernet; angre-boblen vises mens den står her (kodegjennomgang 21.12.2026, gk-hjem-10).
+    @Published var angreBeskjed: Beskjed?
+
     func fjern(_ b: Beskjed) async {
-        withAnimation(.snappy) { beskjeder.removeAll { $0.id == b.id } }
-        await iKo(VentendeEndring(art: .oppdater, tabell: "hjem_beskjed", radId: b.id, felter: Self.jsonFelter(["arkivert": true, "updated_at": Dato.iso()])))
+        if let forrige = angreBeskjed, forrige.id != b.id { leggFjerningIKo(forrige) }
+        withAnimation(.snappy) { beskjeder.removeAll { $0.id == b.id }; angreBeskjed = b }
+        try? await Task.sleep(for: .seconds(6))
+        guard angreBeskjed?.id == b.id else { return }   // angret, eller en ny fjerning har tatt over
+        withAnimation(.snappy) { angreBeskjed = nil }
+        leggFjerningIKo(b)
+        await sendVentende()
+    }
+
+    private func leggFjerningIKo(_ b: Beskjed) {
+        ventende.append(VentendeEndring(art: .oppdater, tabell: "hjem_beskjed", radId: b.id,
+                                        felter: Self.jsonFelter(["arkivert": true, "updated_at": Dato.iso()])))
+        lagreCache()
+    }
+
+    func angreFjern() {
+        guard let b = angreBeskjed else { return }
+        withAnimation(.snappy) {
+            angreBeskjed = nil
+            if !beskjeder.contains(where: { $0.id == b.id }) {
+                beskjeder.append(b)
+                beskjeder.sort { $0.created_at > $1.created_at }
+            }
+        }
     }
 
     /// Merker beskjeder til meg som sett etter noen sekunder i forgrunnen.

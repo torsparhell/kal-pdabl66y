@@ -412,8 +412,14 @@ Deno.serve(async (req) => {
       case "julegaver":
         return svar(await julegaver({ handling: "hent" }));
       case "julegave-kjopt": {
-        const { rad, kol, kjopt } = body as { rad: number; kol: number; kjopt: boolean };
+        const { rad, kol, kjopt, navn } = body as { rad: number; kol: number; kjopt: boolean; navn?: string };
         if (!Number.isInteger(rad) || !Number.isInteger(kol)) return svar({ feil: "Ugyldig celle" }, 400);
+        // Er arket endret siden appen lastet det (ny rad, flyttet gave), skrives ingenting: appen laster på nytt
+        // (kodegjennomgang 21.12.2026, gk-hjem-03). Eldre apper uten navn skriver som før.
+        if (typeof navn === "string") {
+          const v = ((await julegaver({ handling: "hent" })) as { verdier?: string[][] }).verdier || [];
+          if (String(v[rad - 1]?.[kol - 3] ?? "").trim() !== navn.trim()) return svar({ endret: true });
+        }
         return svar(await julegaver({ handling: "kjopt", rad, kol, verdi: !!kjopt }));
       }
       case "album":

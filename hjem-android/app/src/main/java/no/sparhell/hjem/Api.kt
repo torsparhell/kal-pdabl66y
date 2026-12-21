@@ -103,7 +103,17 @@ object Api {
         "Feil $kode"
     }
 
-    private fun forny() {
+    /** Bare én fornying om gangen (appen og varsel-jobben, og parallelle hentinger): de andre venter og bruker den nye
+     *  nøkkelen. Før kunne samme fornyingsnøkkel brukes to ganger, og Tor ble logget ut (gk-hjem-19). */
+    private val fornyLas = Any()
+    private fun forny(avvist: String? = null) = synchronized(fornyLas) {
+        // Avvist nøkkel: forny bare hvis ingen andre har gjort det imens. Ellers: bare når den snart går ut.
+        if (avvist != null) { if (hemmelig.getString("access", "") != avvist) return@synchronized }
+        else if (hemmelig.getLong("utloper", 0) - 60 >= System.currentTimeMillis() / 1000) return@synchronized
+        fornyNaa()
+    }
+
+    private fun fornyNaa() {
         val r = hemmelig.getString("refresh", null) ?: throw ApiFeil(401, "Du er ikke logget inn.")
         try {
             auth("refresh_token", JSONObject().put("refresh_token", r))
@@ -121,19 +131,20 @@ object Api {
         withContext(Dispatchers.IO) {
             if (hemmelig.getLong("utloper", 0) - 60 < System.currentTimeMillis() / 1000) forny()
             var forsok = 0
+            var brukt = ""
             var svar: String? = null
             while (svar == null) {
                 val b = Request.Builder()
                     .url("$URL/rest/v1/$tabell" + if (query.isEmpty()) "" else "?$query")
                     .header("apikey", KEY)
-                    .header("Authorization", "Bearer " + hemmelig.getString("access", ""))
+                    .header("Authorization", "Bearer " + (hemmelig.getString("access", "") ?: "").also { brukt = it })
                 if (prefer != null) b.header("Prefer", prefer)
                 b.method(metode, if (metode == "GET") null else (body ?: "").toRequestBody(JSON))
                 http.newCall(b.build()).execute().use { r ->
                     val t = r.body?.string() ?: ""
                     if (r.code == 401 && forsok == 0) {
                         forsok++
-                        forny()
+                        forny(avvist = brukt)
                     } else if (!r.isSuccessful) {
                         throw ApiFeil(r.code, feiltekst(t, r.code))
                     } else {

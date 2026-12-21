@@ -108,6 +108,10 @@ struct ListeRadMac: View {
             if let av = rad.laget_av, av != store.hvem {
                 Text(av).font(.caption).foregroundStyle(.tertiary)
             }
+            Button { Task { await store.slett(rad) } } label: { Image(systemName: "trash") }
+                .buttonStyle(.borderless)
+                .foregroundStyle(.tertiary)
+                .help("Slett")   // synlig knapp i tillegg til sveip, høyreklikk og Delete (gk-hjem-11)
         }
         .contentShape(Rectangle())
         .swipeActions(edge: .trailing) {
@@ -149,6 +153,9 @@ struct BeskjederView: View {
                         Text("Fra \(b.fra ?? "?") til \(b.til == "Alle" ? "alle" : (b.til ?? "alle"))")
                         Spacer()
                         Text(Dato.naar(b.created_at) + (b.fra == store.hvem && b.sett_at != nil ? " · Sett" : ""))
+                        Button { Task { await store.fjern(b) } } label: { Image(systemName: "archivebox") }
+                            .buttonStyle(.borderless)
+                            .help("Fjern beskjeden")   // synlig knapp i tillegg til sveip og høyreklikk (gk-hjem-11)
                     }
                     .font(.callout).foregroundStyle(.secondary)
                     if let t = b.tekst, !t.isEmpty { Text(t).font(.title2).textSelection(.enabled) }

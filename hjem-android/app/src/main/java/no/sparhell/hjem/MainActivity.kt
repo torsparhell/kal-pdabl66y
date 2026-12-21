@@ -38,15 +38,21 @@ class MainActivity : ComponentActivity() {
         setContent {
             HjemTema(eink = modell.erEink) { HjemApp(modell) }
         }
-        // Henter nytt hvert 20. sekund mens appen er synlig.
+        // Henter nytt mens appen er synlig: veggen hvert 30. s, ellers hvert minutt (gk-hjem-08: før hvert 20. s).
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while (true) {
                     modell.last()
-                    delay(20_000)
+                    delay(if (modell.erVegg) 30_000 else 60_000)
                 }
             }
         }
+    }
+
+    // Går appen i bakgrunnen mens angre-boblen står, sendes slettingen nå (gk-hjem-10).
+    override fun onStop() {
+        super.onStop()
+        modell.fullforAngre()
     }
 }
 

@@ -36,6 +36,7 @@ struct InnstillingerView: View {
                     } label: {
                         HStack { Text("Bruk posisjonen til denne enheten"); if henter { Spacer(); ProgressView() } }
                     }
+                    .disabled(henter)   // gk-hjem-24
                 } header: {
                     Text("Været")
                 } footer: {

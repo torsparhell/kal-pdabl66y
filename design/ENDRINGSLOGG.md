@@ -1067,3 +1067,11 @@ Ellipser fjernet (nettskript bryter linja, widgeter skalerer ned), rødt → ora
 - Første start: «Hopp over» oppe til høyre, og «Åpne Innstillinger» viser alltid tekst og symbol.
 - Safari-delene (meny, blokkert side, Fjern-linja) bruker appens grønnblå i stedet for systemblått.
 - Angre: revert commiten for ro-ios/.
+
+## 21.12.2026 – Hjem (iPhone 0.3.13, Mac 1.0.12, Android 0.3.10, nettsiden): kodegjennomgangen 21.12
+- Synlig Slett-knapp (søppelbøtte) på listerader og Fjern-knapp (arkiveske) på beskjeder på iPhone og Mac, i tillegg til sveip.
+- Angre-boble når en beskjed fjernes (iPhone, Mac, nett, Android) og når en listerad slettes på Android; angre når fliser tilbakestilles og et sparemål slettes på nettsiden.
+- Feil fra Gjøremål, Sparing, Julegaver og Huset vises i feilbanneret øverst med «Prøv igjen» (iPhone og Mac). Android: banner i stedet for «Noe gikk galt»-popup med OK. Nettsiden: tjeneste, kode og Prøv igjen.
+- iPhone: sparemål- og «Fest oppgaver»-arkene har Avbryt/Lagre/Ferdig i verktøylinja og fyller skjermen (før fast Mac-bredde).
+- Dra for å oppdatere på Gjøremål, Sparing, Julegaver og Huset. «Prøv igjen» i uten-nett-linja.
+- Angre: revert commiten for hjem.

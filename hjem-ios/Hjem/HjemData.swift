@@ -135,15 +135,26 @@ final class MacData: ObservableObject {
 
     // MARK: Henting
 
-    func lastAlt() async {
+    /// `alt`: Mac og iPad-veggen henter alt. iPhone henter bare innstillinger og gjøremål (antallet står i lista);
+    /// sparing, julegaver, Huset og kalenderen hentes når siden åpnes (kodegjennomgang 21.12.2026, gk-hjem-23).
+    /// Julegavearket (Google) og sparingen hentes høyst hvert 5. minutt, Home Assistant hvert gang (gk-hjem-07).
+    func lastAlt(alt: Bool = true) async {
         guard API.shared.isLoggedIn else { return }
         await lastInnstillinger()
+        guard alt else { await lastOppgaver(); return }
+        let tregt = Date().timeIntervalSince(sistTreg) > 300
+        if tregt { sistTreg = Date() }
         async let a: Void = lastOppgaver()
-        async let b: Void = lastSparing()
+        async let b: Void = lastTreg(tregt)
         async let c: Void = lastHA()
-        async let d: Void = lastJul()
         async let e: Void = lastKalender()
-        _ = await (a, b, c, d, e)
+        _ = await (a, b, c, e)
+    }
+    private var sistTreg = Date.distantPast
+    private func lastTreg(_ ja: Bool) async {
+        guard ja else { return }
+        await lastSparing()
+        await lastJul()
     }
 
     func lastInnstillinger() async {
@@ -156,7 +167,10 @@ final class MacData: ObservableObject {
             case "festede_oppgaver": if let f = r.data.som(Festede.self), f != festede { festede = f }
             case "ha-standard": if let s = r.data.som(HAStandard.self), s != haStandard { haStandard = s }
             case "sparemal":
-                if let m = r.data.som(SparemalListe.self), m.mal != sparemal { sparemal = m.mal }
+                if let m = r.data.som(SparemalListe.self) {
+                    lastetSparemal = m.mal
+                    if m.mal != sparemal { sparemal = m.mal }
+                }
             default: break
             }
         }
@@ -278,18 +292,31 @@ final class MacData: ObservableObject {
 
     // MARK: Gjøremål
 
+    /// Krysser av som i Gjøreliste (rpc hjem_fullfor_oppgave): et gjentakende gjøremål flyttes til neste dato og får
+    /// dagen i loggen (poengene telles av den), andre settes ferdig. Før ble alt satt done, og gjentakende gjøremål
+    /// ble borte for alltid (kodegjennomgang 21.12.2026, gk-hjem-01).
     func fullfor(_ o: Oppgave) async {
         withAnimation(.snappy) { oppgaver.removeAll { $0.id == o.id } }
         do {
-            try await API.shared.oppdater("tasks", id: o.id, ["done": true, "done_at": Dato.iso()])
+            let body = try JSONSerialization.data(withJSONObject: ["p_id": o.id])
+            _ = try await API.shared.rest("POST", "rpc/hjem_fullfor_oppgave", body: body)
             melding = "«\(o.t)» er krysset av i gjørelista."
         } catch {
-            melding = "Kunne ikke krysse av. \(hjemFeiltekst(error))"
+            feil("Gjørelista", error, sted: "gjoremal.fullfor") { await MacData.shared.fullfor(o) }
             await lastOppgaver()
         }
     }
 
+    /// Feil vises i banneret øverst (iPhone og Mac) med «Prøv igjen», og lagres i app_feil (gk-hjem-02: før sto de
+    /// bare i en grå linje på Mac, og ikke i det hele tatt på iPhone).
+    func feil(_ tjeneste: String, _ error: Error, sted: String, prov: (@MainActor () async -> Void)? = nil) {
+        Store.shared.visFeil(tjeneste, hjemFeiltekst(error), error, sted: sted, prov: prov)
+    }
+
+    /// Leser det som ligger på serveren rett før lagring, så en endring fra en annen enhet (eller Elisabeth) ikke
+    /// skrives over av en gammel kopi (kodegjennomgang 21.12.2026, gk-hjem-06).
     func fest(_ id: String, _ pa: Bool) async {
+        await lastInnstillinger()
         var f = festede
         if pa { if !f.ids.contains(id) { f.ids.append(id) } } else { f.ids.removeAll { $0 == id } }
         festede = f
@@ -298,6 +325,7 @@ final class MacData: ObservableObject {
     }
 
     func visHjemOppgaver(_ pa: Bool) async {
+        await lastInnstillinger()
         festede.hjem = pa
         await lagreInnstilling("festede_oppgaver", try? JSONEncoder().encode(festede))
         await lastOppgaver()
@@ -305,9 +333,25 @@ final class MacData: ObservableObject {
 
     // MARK: Sparing
 
+    /// Det som sist ble lest fra serveren – grunnlaget for å se hva denne enheten har endret.
+    private var lastetSparemal: [Sparemal] = []
+
+    /// Lagrer bare det denne enheten har endret (nye, endrede og slettede mål), lagt oppå det som ligger på
+    /// serveren nå. Før ble hele den lokale lista skrevet, og andres endringer forsvant (gk-hjem-06).
     func lagreSparemal(_ m: [Sparemal]) async {
+        let grunnlag = lastetSparemal
         sparemal = m
-        await lagreInnstilling("sparemal", try? JSONEncoder().encode(SparemalListe(mal: m)))
+        await lastInnstillinger()
+        let slettet = Set(grunnlag.map(\.id)).subtracting(m.map(\.id))
+        let endret = m.filter { ny in grunnlag.first { $0.id == ny.id } != ny }
+        var ut = sparemal.filter { !slettet.contains($0.id) }
+        for e in endret {
+            if let i = ut.firstIndex(where: { $0.id == e.id }) { ut[i] = e }
+            else if let plass = m.firstIndex(where: { $0.id == e.id }) { ut.insert(e, at: min(plass, ut.count)) }
+        }
+        sparemal = ut
+        lastetSparemal = ut
+        await lagreInnstilling("sparemal", try? JSONEncoder().encode(SparemalListe(mal: ut)))
     }
 
     /// Satt i seks sekunder etter at et sparemål er slettet (angre-boble, Tor 1.12.2026).
@@ -350,13 +394,25 @@ final class MacData: ObservableObject {
 
     // MARK: Julegaver
 
+    /// Sender navnet med, så serveren sjekker at raden fortsatt er den samme før den skriver (gk-hjem-03: arket kan
+    /// ha endret seg siden det ble lastet, og avkrysningen havnet på feil gave).
     func julKjopt(_ r: JulegaveRad, _ kjopt: Bool) async {
         if case .klar(var l) = jul, let i = l.firstIndex(of: r) {
             l[i].kjopt = kjopt
             withAnimation(.snappy) { jul = .klar(l) }
         }
-        do { try await API.shared.funksjon("julegave-kjopt", ["rad": r.rad, "kol": r.kol, "kjopt": kjopt]) }
-        catch { melding = "Kunne ikke oppdatere arket. \(hjemFeiltekst(error))"; await lastJul() }
+        do {
+            let d = try await API.shared.funksjon("julegave-kjopt", ["rad": r.rad, "kol": r.kol, "kjopt": kjopt, "navn": r.navn])
+            struct Svar: Decodable { var endret: Bool? }
+            if (try? JSONDecoder().decode(Svar.self, from: d))?.endret == true {
+                await lastJul()
+                Store.shared.visFeil("Julegavearket", "Arket har endret seg. Lista er lastet på nytt – kryss av igjen.",
+                                     NSError(domain: "Julegavearket", code: 409), sted: "julegaver.endret")
+            }
+        } catch {
+            feil("Julegavearket", error, sted: "julegaver.kjopt") { await MacData.shared.julKjopt(r, kjopt) }
+            await lastJul()
+        }
     }
 
     // MARK: Home Assistant
@@ -386,7 +442,9 @@ final class MacData: ObservableObject {
             try? await Task.sleep(for: .seconds(oppdaterEtter))
             await lastHA()
         } catch {
-            melding = "Home Assistant svarte ikke. \(hjemFeiltekst(error))"
+            feil("Home Assistant", error, sted: "ha.\(domene).\(tjeneste)") {
+                await MacData.shared.haKall(domene, tjeneste, data, oppdaterEtter: oppdaterEtter)
+            }
             await lastHA()   // tilbake til det Home Assistant faktisk står i – før ble den lokale endringen stående
         }
     }
@@ -418,14 +476,14 @@ final class MacData: ObservableObject {
 
     // MARK: Felles
 
-    private func lagreInnstilling(_ id: String, _ data: Data?) async {
+    func lagreInnstilling(_ id: String, _ data: Data?) async {
         guard let data, let obj = try? JSONSerialization.jsonObject(with: data) else { return }
         do {
             let body = try JSONSerialization.data(withJSONObject: ["id": id, "data": obj, "updated_at": Dato.iso()])
             try await API.shared.rest("POST", "hjem_innstillinger", query: [URLQueryItem(name: "on_conflict", value: "id")],
                                       body: body, prefer: "resolution=merge-duplicates,return=minimal")
         } catch {
-            melding = "Kunne ikke lagre. \(hjemFeiltekst(error))"
+            feil("Lagring", error, sted: "innstilling.\(id)") { await MacData.shared.lagreInnstilling(id, data) }
         }
     }
 }

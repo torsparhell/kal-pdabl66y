@@ -70,7 +70,22 @@ final class API: @unchecked Sendable {
 
     func signOut() { session = nil }
 
+    /// Bare én fornying om gangen: de tre parallelle hentingene brukte samme fornyingsnøkkel samtidig, og avviste
+    /// serveren den andre, ble Tor logget ut (kodegjennomgang 21.12.2026, gk-hjem-19). De andre venter på den første.
+    private let fornyLas = NSLock()
+    private var fornyer: Task<Void, Error>?
     private func refresh() async throws {
+        let jobb: Task<Void, Error> = fornyLas.withLock {
+            if let f = fornyer { return f }
+            let f = Task { try await self.fornyNaa() }
+            fornyer = f
+            return f
+        }
+        defer { fornyLas.withLock { if fornyer == jobb { fornyer = nil } } }
+        try await jobb.value
+    }
+
+    private func fornyNaa() async throws {
         guard let s = session else { throw APIError.notLoggedIn }
         do {
             session = try await Supabase.forny(s)

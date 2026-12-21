@@ -18,7 +18,18 @@ class HjemModell : ViewModel() {
     var beskjeder by mutableStateOf(listOf<Beskjed>())
     var sted by mutableStateOf<Sted?>(null)
     var vaer by mutableStateOf<Vaer?>(null)
-    var feil by mutableStateOf<String?>(null)
+    /** Utkastet til «Ny beskjed» (gk-hjem-14). */
+    var utkastTekst by mutableStateOf("")
+    val utkastStreker = androidx.compose.runtime.mutableStateListOf<Strek>()
+
+    /** Banneret øverst (gk-hjem-09: før en «Noe gikk galt»-popup med OK). */
+    var feil by mutableStateOf<HjemFeil?>(null)
+
+    fun visFeil(tjeneste: String, e: Exception, sted: String, prov: (() -> Unit)? = null) {
+        val f = HjemFeil(tjeneste, Feillogg.kode(e), feiltekst(e), prov)
+        feil = f
+        Feillogg.logg(sted, "$tjeneste feilet (${f.kode}): ${f.tekst}", e)
+    }
     var lastet by mutableStateOf(false)
     /** Satt når siste henting feilet: «Uten nett» eller «Får ikke kontakt». */
     var frakoblet by mutableStateOf<String?>(null)
@@ -91,11 +102,11 @@ class HjemModell : ViewModel() {
                     if (x.kode == 408 || x.kode == 429 || x.kode >= 500) {
                         frakoblet = "Får ikke kontakt med serveren. Endringene sendes når den svarer igjen."; return
                     }
-                    feil = "En endring kunne ikke lagres. ${feiltekst(x)}"
+                    visFeil("Lagring på serveren", x, "sending") { viewModelScope.launch { sendVentende() } }
                 } catch (x: java.io.IOException) {
                     frakoblet = frakobletTekst(x); return
                 } catch (x: Exception) {
-                    feil = "En endring kunne ikke lagres. ${feiltekst(x)}"
+                    visFeil("Lagring på serveren", x, "sending")
                 }
                 val ny = ventende(); val rest = JSONArray()
                 for (n in 0 until ny.length()) if (n > 0 || ny.getJSONObject(0).getString("id") != id) rest.put(ny.getJSONObject(n))
@@ -168,8 +179,9 @@ class HjemModell : ViewModel() {
             // Endret noe mens hentingen gikk: svaret er eldre enn skjermen – vent på neste runde (raden hoppet tilbake)
             if (nr != endringsNr) { i.await(); return }
             val (nyL, nyB) = medVentende((0 until la.length()).map { ListeRad(la.getJSONObject(it)) }, (0 until ba.length()).map { Beskjed(ba.getJSONObject(it)) })
-            liste = nyL
-            beskjeder = nyB
+            val skjult = angre?.id   // det som står i angre-boblen, skal ikke komme tilbake ved henting
+            liste = nyL.filter { it.id != skjult }
+            beskjeder = nyB.filter { it.id != skjult }
             val ia = JSONArray(i.await())
             for (n in 0 until ia.length()) {
                 val o = ia.getJSONObject(n)
@@ -185,12 +197,16 @@ class HjemModell : ViewModel() {
             hentVaer()
             markerSett()
         } catch (e: ApiFeil) {
-            if (e.kode == 401 || !Api.innlogget) innlogget = false else { frakoblet = "Får ikke kontakt"; if (!lastet) feil = feiltekst(e) }
+            if (e.kode == 401 || !Api.innlogget) innlogget = false else {
+                frakoblet = "Får ikke kontakt (HTTP ${e.kode})"
+                if (!lastet) visFeil("Henting fra serveren", e, "henting") { viewModelScope.launch { last() } }
+                else Feillogg.logg("henting", "Henting fra serveren feilet (HTTP ${e.kode})", e)
+            }
         } catch (e: java.io.IOException) {
             frakoblet = frakobletTekst(e)
         } catch (e: Exception) {
             frakoblet = "Får ikke kontakt"
-            if (!lastet) feil = feiltekst(e)
+            if (!lastet) visFeil("Henting fra serveren", e, "henting") { viewModelScope.launch { last() } }
         }
     }
 
@@ -265,9 +281,32 @@ class HjemModell : ViewModel() {
         iKo("oppdater", "hjem_liste", r.id, JSONObject().put("done", ny).put("done_at", tid ?: JSONObject.NULL).put("updated_at", Dato.iso()))
     }
 
+    /** Angre-boblen nederst: tekst og hva Angre gjør. Slettingen sendes først når boblen går bort (gk-hjem-10). */
+    var angre by mutableStateOf<HjemAngre?>(null)
+    private var angreJobb: kotlinx.coroutines.Job? = null
+
+    private fun medAngre(id: String, tekst: String, utfor: () -> Unit, tilbake: () -> Unit) {
+        angre?.let { forrige -> angreJobb?.cancel(); forrige.utfor() }   // en ny sletting tar over: den forrige sendes nå
+        val a = HjemAngre(id, tekst, utfor, tilbake)
+        angre = a
+        angreJobb = viewModelScope.launch {
+            kotlinx.coroutines.delay(6000)
+            if (angre === a) { angre = null; a.utfor() }
+        }
+    }
+
+    fun angreSiste() {
+        val a = angre ?: return
+        angreJobb?.cancel()
+        angre = null
+        a.tilbake()
+    }
+
     fun slett(r: ListeRad) {
         liste = liste.filter { it.id != r.id }
-        iKo("slett", "hjem_liste", r.id)
+        medAngre(r.id, "«${r.tekst}» er slettet", { iKo("slett", "hjem_liste", r.id) }) {
+            if (liste.none { it.id == r.id }) liste = liste + r
+        }
     }
 
     // Beskjeder
@@ -283,7 +322,21 @@ class HjemModell : ViewModel() {
     }
 
     fun fjern(b: Beskjed) {
+        val plass = beskjeder.indexOfFirst { it.id == b.id }
         beskjeder = beskjeder.filter { it.id != b.id }
-        iKo("oppdater", "hjem_beskjed", b.id, JSONObject().put("arkivert", true).put("updated_at", Dato.iso()))
+        medAngre(b.id, "Beskjeden er fjernet", {
+            iKo("oppdater", "hjem_beskjed", b.id, JSONObject().put("arkivert", true).put("updated_at", Dato.iso()))
+        }) {
+            if (beskjeder.none { it.id == b.id }) beskjeder = beskjeder.toMutableList().apply { add(plass.coerceIn(0, size), b) }
+        }
+    }
+
+    /** Appen går i bakgrunnen mens boblen står: send slettingen nå, så den ikke går tapt. */
+    fun fullforAngre() {
+        val a = angre ?: return
+        angreJobb?.cancel(); angre = null; a.utfor()
     }
 }
+
+/** Det som står i angre-boblen nederst. */
+class HjemAngre(val id: String, val tekst: String, val utfor: () -> Unit, val tilbake: () -> Unit)

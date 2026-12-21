@@ -5,6 +5,7 @@ struct HjemView: View {
     @EnvironmentObject var store: Store
     @State private var visTegn = false
     @State private var visInnst = false
+    @Environment(\.scenePhase) private var fase
 
     var body: some View {
         NavigationStack {
@@ -25,7 +26,7 @@ struct HjemView: View {
                     .listStyle(.insetGrouped)
                 }
             }
-            .refreshable { await store.last() }
+            .refreshable { await store.last(); await MacData.shared.lastAlt(alt: false) }
             .navigationTitle(store.erVegg ? "" : Dato.overskrift())
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -39,7 +40,17 @@ struct HjemView: View {
                 }
             }
             .overlay(alignment: .bottom) {
-                if let r = store.angreRad {
+                if let b = store.angreBeskjed {
+                    HStack(spacing: 12) {
+                        Text("Beskjeden \(b.fra.map { "fra \($0) " } ?? "")er fjernet").font(.subheadline)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button("Angre") { store.angreFjern() }.font(.subheadline.bold()).frame(minHeight: 44)
+                    }
+                    .padding(.horizontal, 18)
+                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .padding(.bottom, 8)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                } else if let r = store.angreRad {
                     HStack(spacing: 12) {
                         Text("«\(r.tekst)» er slettet").font(.subheadline)
                             .fixedSize(horizontal: false, vertical: true)   // lange varer bryter i stedet for å kuttes (designgjennomgangen 20.12.2026)
@@ -56,7 +67,9 @@ struct HjemView: View {
         }
         // Sparing, Julegaver, Huset og Gjøremål som på Mac (forslag 20.12.2026)
         .environmentObject(MacData.shared)
-        .task { await MacData.shared.lastAlt() }
+        // Hentes på nytt hver gang appen kommer fram (gk-hjem-04: før bare én gang, så tallene ble gamle).
+        // iPhone henter bare innstillinger og gjøremål her; resten når siden åpnes (gk-hjem-23).
+        .task(id: fase) { if fase == .active { await MacData.shared.lastAlt(alt: false) } }
     }
 }
 
@@ -107,6 +120,7 @@ struct FrakobletSeksjon: View {
                     Image(systemName: "wifi.slash").foregroundStyle(.orange)
                 }
                 .accessibilityElement(children: .combine)
+                Button("Prøv igjen", systemImage: "arrow.clockwise") { Task { await store.last() } }   // gk-hjem-18
             }
         }
     }
@@ -340,6 +354,11 @@ struct ListeRadView: View {
                     .font(.subheadline)
                     .foregroundStyle(!rad.done && f <= Dato.idag ? Color.orange : Color.secondary)
             }
+            // Synlig Slett i tillegg til sveip og langt trykk (gk-hjem-11); angres i boblen nederst.
+            Button { Task { await store.slett(rad) } } label: { Image(systemName: "trash") }
+                .buttonStyle(.borderless)
+                .foregroundStyle(.tertiary)
+                .accessibilityLabel("Slett «\(rad.tekst)»")
         }
         .frame(minHeight: 44)
         .contentShape(Rectangle())
@@ -379,6 +398,10 @@ struct BeskjedSeksjon: View {
                         Text("Fra \(b.fra ?? "?") til \(b.til == "Alle" ? "alle" : (b.til ?? "alle"))")
                         Spacer()
                         Text(Dato.naar(b.created_at) + (b.fra == store.hvem && b.sett_at != nil ? " · Sett" : ""))
+                        // Synlig knapp i tillegg til sveip og langt trykk (gk-hjem-11)
+                        Button { Task { await store.fjern(b) } } label: { Image(systemName: "archivebox") }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Fjern beskjeden")
                     }
                     .font(.footnote)
                     .foregroundStyle(.secondary)

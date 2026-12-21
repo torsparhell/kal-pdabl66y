@@ -80,7 +80,10 @@ final class Synk: ObservableObject {
         defer { henter = false }
         await Store.shared.last()
         Varsler.shared.sjekk(Store.shared)
-        await MacData.shared.lastAlt()
+        // Sparing, julegaver, Home Assistant og kalender bare når et vindu faktisk vises (gk-hjem-07: før hvert
+        // 20. sekund døgnet rundt, også bare med menylinja). Julegavearket og sparingen høyst hvert 5. minutt.
+        let synlig = NSApp.windows.contains { $0.isVisible && !$0.isMiniaturized && $0.occlusionState.contains(.visible) && $0.canBecomeMain }
+        if synlig { await MacData.shared.lastAlt() } else { await MacData.shared.lastOppgaver() }
     }
 }
 

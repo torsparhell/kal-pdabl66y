@@ -86,6 +86,7 @@ struct GjoremalView: View {
             ForEach(data.oppgaver) { OppgaveRad(o: $0) }
         }
         .listStyle(.inset)
+        .refreshable { await data.lastOppgaver() }   // dra for å oppdatere (gk-hjem-04)
         .navigationTitle("Gjøremål")
         .toolbar {
             ToolbarItem {
@@ -104,24 +105,48 @@ struct FestArk: View {
     @State private var sok = ""
     @State private var henter = true
 
+    private var visHjem: some View {
+        Toggle("Vis hjem-oppgaver med frist i dag", isOn: Binding(get: { data.festede.hjem != false },
+                                                                   set: { v in Task { await data.visHjemOppgaver(v) } }))
+    }
+    private var rader: some View {
+        ForEach(filtrert) { o in
+            Toggle(isOn: Binding(get: { data.festede.ids.contains(o.id) }, set: { v in Task { await data.fest(o.id, v) } })) {
+                VStack(alignment: .leading) {
+                    Text(o.t)
+                    Text([o.p, o.d.map { Dato.fristTekst($0) }].compactMap { $0 }.joined(separator: " · "))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .avkrysning()
+        }
+    }
+
     var body: some View {
+        #if os(iOS)
+        // iPhone: vanlig ark med søk og «Ferdig» i verktøylinja, uten fast bredde (gk-hjem-13: 520 pt ble kuttet).
+        NavigationStack {
+            List {
+                Section { visHjem }
+                Section("Fest oppgaver fra gjørelista") {
+                    if henter { ProgressView() }
+                    rader
+                }
+            }
+            .searchable(text: $sok, prompt: "Søk i åpne oppgaver")
+            .navigationTitle("Oppgaver på huben")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Ferdig") { dismiss() } } }
+        }
+        .task { alle = await data.alleApneOppgaver(); henter = false }
+        #else
         VStack(alignment: .leading, spacing: 12) {
             Text("Oppgaver på huben").font(.title2.bold())
-            Toggle("Vis hjem-oppgaver med frist i dag", isOn: Binding(get: { data.festede.hjem != false },
-                                                                       set: { v in Task { await data.visHjemOppgaver(v) } }))
+            visHjem
             TextField("Søk i åpne oppgaver", text: $sok).textFieldStyle(.roundedBorder)
             List {
                 if henter { ProgressView() }
-                ForEach(filtrert) { o in
-                    Toggle(isOn: Binding(get: { data.festede.ids.contains(o.id) }, set: { v in Task { await data.fest(o.id, v) } })) {
-                        VStack(alignment: .leading) {
-                            Text(o.t)
-                            Text([o.p, o.d.map { Dato.fristTekst($0) }].compactMap { $0 }.joined(separator: " · "))
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    .avkrysning()
-                }
+                rader
             }
             .frame(minHeight: 320)
             HStack { Spacer(); Button("Ferdig") { dismiss() }.keyboardShortcut(.defaultAction) }
@@ -129,6 +154,7 @@ struct FestArk: View {
         .padding(22)
         .frame(width: 520, height: 560)
         .task { alle = await data.alleApneOppgaver(); henter = false }
+        #endif
     }
 
     private var filtrert: [Oppgave] {
@@ -266,6 +292,8 @@ struct SparingView: View {
             }
             .padding(20)
         }
+        .refreshable { await data.lastSparing(); await data.lastInnstillinger() }   // gk-hjem-04
+        .task { if case .klar = data.sparing {} else { await data.lastSparing() } }  // iPhone henter når siden åpnes (gk-hjem-23)
         .navigationTitle("Sparing")
         .navigationSubtitle("Bare sparekontoene")
         .sheet(item: $redigerer) { m in MalArk(mal: m) }
@@ -279,31 +307,52 @@ struct MalArk: View {
     @State private var harDato = false
     @State private var dato = Date().addingTimeInterval(180 * 86400)
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(data.sparemal.contains { $0.id == mal.id } ? "Endre sparemål" : "Nytt sparemål").font(.title2.bold())
-            Form {
-                TextField("Navn", text: $mal.navn, prompt: Text("F.eks. Platting"))
-                Picker("Konto", selection: $mal.konto) {
-                    Text("Alle sparekontoene").tag("alle")
-                    if case .klar(let s) = data.sparing { ForEach(s.kontoer) { Text($0.navn).tag($0.id) } }
-                }
-                TextField("Målbeløp (kr)", value: $mal.belop, format: .number.locale(Dato.norsk))
-                Toggle("Har en dato", isOn: $harDato)
-                if harDato { DatePicker("Innen", selection: $dato, displayedComponents: .date).environment(\.locale, Dato.norsk) }
+    private var tittel: String { data.sparemal.contains { $0.id == mal.id } ? "Endre sparemål" : "Nytt sparemål" }
+
+    private var skjema: some View {
+        Form {
+            TextField("Navn", text: $mal.navn, prompt: Text("F.eks. Platting"))
+            Picker("Konto", selection: $mal.konto) {
+                Text("Alle sparekontoene").tag("alle")
+                if case .klar(let s) = data.sparing { ForEach(s.kontoer) { Text($0.navn).tag($0.id) } }
             }
+            TextField("Målbeløp (kr)", value: $mal.belop, format: .number.locale(Dato.norsk))
+            Toggle("Har en dato", isOn: $harDato)
+            if harDato { DatePicker("Innen", selection: $dato, displayedComponents: .date).environment(\.locale, Dato.norsk) }
+        }
+    }
+
+    private func lagre() {
+        mal.dato = harDato ? Dato.dag(dato) : nil
+        var l = data.sparemal
+        if let i = l.firstIndex(where: { $0.id == mal.id }) { l[i] = mal } else { l.append(mal) }
+        Task { await data.lagreSparemal(l) }
+        dismiss()
+    }
+
+    var body: some View {
+        #if os(iOS)
+        // iPhone: Avbryt og Lagre i verktøylinja som i Apples egne ark, uten fast bredde (gk-hjem-13).
+        NavigationStack {
+            skjema
+                .navigationTitle(tittel)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) { Button("Lagre") { lagre() }.disabled(mal.belop <= 0) }
+                }
+        }
+        .onAppear { if let d = mal.dato, let x = Dato.fraDag(d) { harDato = true; dato = x } }
+        #else
+        VStack(alignment: .leading, spacing: 14) {
+            Text(tittel).font(.title2.bold())
+            skjema
             HStack {
                 Button("Avbryt") { dismiss() }.keyboardShortcut(.cancelAction)
                 Spacer()
-                Button("Lagre") {
-                    mal.dato = harDato ? Dato.dag(dato) : nil
-                    var l = data.sparemal
-                    if let i = l.firstIndex(where: { $0.id == mal.id }) { l[i] = mal } else { l.append(mal) }
-                    Task { await data.lagreSparemal(l) }
-                    dismiss()
-                }
-                .keyboardShortcut(.defaultAction)
-                .disabled(mal.belop <= 0)
+                Button("Lagre") { lagre() }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(mal.belop <= 0)
             }
         }
         .padding(22)
@@ -311,6 +360,7 @@ struct MalArk: View {
         .onAppear {
             if let d = mal.dato, let x = Dato.fraDag(d) { harDato = true; dato = x }
         }
+        #endif
     }
 }
 
@@ -355,6 +405,8 @@ struct JulegaverView: View {
                 ProgressView()
             }
         }
+        .refreshable { await data.lastJul() }   // gk-hjem-04
+        .task { if case .klar = data.jul {} else { await data.lastJul() } }   // iPhone henter når siden åpnes (gk-hjem-23)
         .navigationTitle("Julegaver")
         .navigationSubtitle("Elisabeths ark – avkrysning går begge veier")
     }
@@ -397,6 +449,8 @@ struct HusetView: View {
                 ProgressView()
             }
         }
+        .refreshable { await data.lastHA() }   // gk-hjem-04
+        .task { await data.lastHA() }   // ferske lys hver gang siden åpnes, ikke tilstanden fra da appen startet (gk-hjem-04/23)
         .navigationTitle("Huset")
     }
 

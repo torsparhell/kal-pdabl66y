@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -98,15 +100,22 @@ fun HjemApp(m: HjemModell) {
         view.keepScreenOn = m.erVegg
         onDispose { }
     }
-    if (m.feil != null) {
-        AlertDialog(
-            onDismissRequest = { m.feil = null },
-            confirmButton = { TextButton(onClick = { m.feil = null }) { Text("OK") } },
-            title = { Text("Noe gikk galt") },
-            text = { Text(m.feil ?: "") },
-        )
+    // Feil vises som banner øverst med tjeneste, feilkode og «Prøv igjen» – ingen popup (gk-hjem-09).
+    Box(Modifier.fillMaxSize()) {
+        if (m.innlogget) HovedSkjerm(m) else LoginSkjerm(m)
+        m.feil?.let { f -> Feilbanner(f, lukk = { m.feil = null }) }
+        m.angre?.let { a ->
+            Card(
+                Modifier.align(Alignment.BottomCenter).padding(16.dp).navigationBarsPadding(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.inverseSurface),
+            ) {
+                Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(a.tekst, color = MaterialTheme.colorScheme.inverseOnSurface, modifier = Modifier.weight(1f, fill = false))
+                    TextButton(onClick = { m.angreSiste() }) { Text("Angre", color = MaterialTheme.colorScheme.inversePrimary) }
+                }
+            }
+        }
     }
-    if (m.innlogget) HovedSkjerm(m) else LoginSkjerm(m)
 }
 
 @Composable
@@ -414,8 +423,8 @@ fun TegneArk(m: HjemModell, lukk: () -> Unit) {
     val ark = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var fra by remember { mutableStateOf(if (m.erVegg) Api.prefs.getString("sisteFra", m.hvem) ?: m.hvem else m.hvem) }
     var til by remember { mutableStateOf(if (fra == "Tor") "Elisabeth" else "Tor") }
-    var tekst by remember { mutableStateOf("") }
-    val streker = remember { mutableStateListOf<Strek>() }
+    // Utkastet ligger i modellen, så tekst og tegning overlever at arket sveipes ned, Tilbake og rotasjon (gk-hjem-14).
+    val streker = m.utkastStreker
     var fargeValg by remember { mutableStateOf("#ff2d55") }
     var sender by remember { mutableStateOf(false) }
     val farger = listOf("#ff2d55", "#ff3b30", "#ff9500", "#34c759", "#007aff", "#af52de", "#000000")
@@ -425,12 +434,12 @@ fun TegneArk(m: HjemModell, lukk: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Ny beskjed", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 Button(
-                    enabled = !sender && (tekst.isNotBlank() || streker.isNotEmpty()),
+                    enabled = !sender && (m.utkastTekst.isNotBlank() || streker.isNotEmpty()),
                     onClick = {
                         sender = true
                         Api.prefs.edit().putString("sisteFra", fra).apply()
                         val t = if (streker.isEmpty()) null else Tegning(4.0, 3.0, streker.map { it.copy(p = it.p.toList()) })
-                        m.send(fra, til, tekst.trim().ifEmpty { null }, t) { ok -> sender = false; if (ok) lukk() }
+                        m.send(fra, til, m.utkastTekst.trim().ifEmpty { null }, t) { ok -> sender = false; if (ok) { m.utkastTekst = ""; m.utkastStreker.clear(); lukk() } }
                     },
                 ) { Text("Send") }
             }
@@ -440,7 +449,7 @@ fun TegneArk(m: HjemModell, lukk: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("Elisabeth", "Tor", "Alle").forEach { n -> FilterChip(selected = til == n, onClick = { til = n }, label = { Text("Til ${if (n == "Alle") "alle" else n}") }) }
             }
-            OutlinedTextField(tekst, { tekst = it }, label = { Text("Beskjed (valgfritt)") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(m.utkastTekst, { m.utkastTekst = it }, label = { Text("Beskjed (valgfritt)") }, modifier = Modifier.fillMaxWidth())
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 farger.forEach { f ->
                     Box(
@@ -537,5 +546,22 @@ private fun ValgRad(tekst: String, valgt: Boolean, velg: () -> Unit) {
         RadioButton(selected = valgt, onClick = null)
         Spacer(Modifier.width(8.dp))
         Text(tekst)
+    }
+}
+
+@Composable
+fun Feilbanner(f: HjemFeil, lukk: () -> Unit) {
+    Card(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).statusBarsPadding(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+    ) {
+        Row(Modifier.padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("${f.tjeneste} feilet (${f.kode})", style = MaterialTheme.typography.titleSmall, color = Color(0xFFFF9500))
+                Text(f.tekst, style = MaterialTheme.typography.bodySmall)
+            }
+            f.prov?.let { p -> TextButton(onClick = { lukk(); p() }) { Text("Prøv igjen") } }
+            IconButton(onClick = lukk) { Icon(Icons.Filled.Close, contentDescription = "Skjul feilmeldingen") }
+        }
     }
 }

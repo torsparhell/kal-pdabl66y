@@ -105,13 +105,21 @@ enum VaerTjeneste {
 @MainActor
 final class Posisjon: NSObject, CLLocationManagerDelegate {
     private let mgr = CLLocationManager()
-    private var cont: CheckedContinuation<CLLocation, Error>?
+    /// Alle som venter på posisjonen. Et nytt trykk mens den hentes, venter på samme svar i stedet for å overskrive
+    /// det første (som da hang for alltid – kodegjennomgang 21.12.2026, gk-hjem-24).
+    private var venter: [CheckedContinuation<CLLocation, Error>] = []
+    private func svar(_ r: Result<CLLocation, Error>) {
+        let alle = venter
+        venter.removeAll()
+        for c in alle { c.resume(with: r) }
+    }
 
     func hent() async throws -> CLLocation {
         mgr.delegate = self
         mgr.desiredAccuracy = kCLLocationAccuracyKilometer
         return try await withCheckedThrowingContinuation { c in
-            cont = c
+            venter.append(c)
+            guard venter.count == 1 else { return }   // allerede i gang
             if mgr.authorizationStatus == .notDetermined { mgr.requestWhenInUseAuthorization() }
             else { mgr.requestLocation() }
         }
@@ -122,18 +130,17 @@ final class Posisjon: NSObject, CLLocationManagerDelegate {
             switch manager.authorizationStatus {
             case .authorizedWhenInUse, .authorizedAlways: manager.requestLocation()
             case .denied, .restricted:
-                cont?.resume(throwing: APIError.http(0, "Appen har ikke lov til å se posisjonen. Slå det på i Innstillinger → Hjem."))
-                cont = nil
+                svar(.failure(APIError.http(0, "Appen har ikke lov til å se posisjonen. Slå det på i Innstillinger → Hjem.")))
             default: break
             }
         }
     }
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         Task { @MainActor in
-            if let l = locations.last { cont?.resume(returning: l); cont = nil }
+            if let l = locations.last { svar(.success(l)) }
         }
     }
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-        Task { @MainActor in cont?.resume(throwing: error); cont = nil }
+        Task { @MainActor in svar(.failure(error)) }
     }
 }
