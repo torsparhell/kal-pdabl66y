@@ -524,6 +524,9 @@ struct KlarKort: View {
     var apne: () -> Void
     @State private var visSteg = false
     @State private var nyKontakt = false
+    /// Kompakt som standard: knappene og linja om hva de bygger på glir ned når Tor trykker på kortet
+    /// (Tor 21.12.2026: «syntes ikke de var så gode … putt de inn bak en click to slide down»).
+    @State private var utvidet = false
 
     var body: some View {
         let h = store.handlinger(task)
@@ -535,6 +538,14 @@ struct KlarKort: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(accent)
                 Spacer(minLength: 4)
+                if !h.isEmpty {
+                    Button { veksle() } label: {
+                        Image(systemName: "chevron.down").font(.subheadline.weight(.semibold))
+                            .rotationEffect(.degrees(utvidet ? 180 : 0))
+                    }
+                    .buttonStyle(.borderless).tint(accent)
+                    .accessibilityLabel(utvidet ? "Skjul Claudes knapper" : "Vis Claudes knapper")
+                }
                 menyKnapp(h)
             }
             HStack(alignment: .top, spacing: 10) {
@@ -546,7 +557,8 @@ struct KlarKort: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Gjort")
                 // Trykk på oppgaven: «Si noe»-feltet spretter ut; ⓘ ved feltet åpner hele oppgaven (Tor 19.12.2026)
-                Button { withAnimation(.snappy) { store.siSkriv = store.siSkriv == task.id ? nil : task.id } } label: {
+                // Trykk på oppgaven: knappene og «Si noe»-feltet glir ned; trykk igjen skjuler dem (Tor 21.12.2026)
+                Button { veksle() } label: {
                     // Kuttes aldri med «…» (Tor 19.12.2026: «Send medlemsmailen for de…»)
                     Text(task.t).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
                         .multilineTextAlignment(.leading)
@@ -579,20 +591,26 @@ struct KlarKort: View {
                     .padding(.leading, 38)
                 }
             }
-            // Knappene brytes aldri over to linjer (Tor 18.12.2026): får de ikke plass side om side, står de under hverandre
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) {
-                    ForEach(h) { f in knapp(f) }
-                    Spacer(minLength: 0)
+            if utvidet {
+                // Knappene brytes aldri over to linjer (Tor 18.12.2026): får de ikke plass side om side, står de under hverandre
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        ForEach(h) { f in knapp(f) }
+                        Spacer(minLength: 0)
+                    }
+                    VStack(alignment: .leading, spacing: 8) { ForEach(h) { f in knapp(f) } }
                 }
-                VStack(alignment: .leading, spacing: 8) { ForEach(h) { f in knapp(f) } }
-            }
-            if let hv = h.first?.hvorfor, !hv.isEmpty {
-                Text(hv).font(.caption).foregroundStyle(.secondary)
+                .transition(.move(edge: .top).combined(with: .opacity))
+                if let hv = h.first?.hvorfor, !hv.isEmpty {
+                    Text(hv).font(.caption).foregroundStyle(.secondary)
+                        .transition(.opacity)
+                }
             }
             SiNoeFelt(task: task, alltid: false, apne: apne)
         }
         .padding(12)
+        // Lys grønn bunn i tillegg til rammen, så kortet skiller seg tydelig fra vanlige rader (Tor 21.12.2026)
+        .background(accent.opacity(0.07), in: RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(accent, lineWidth: 1.5))
         #if os(iOS)
         .sheet(isPresented: $nyKontakt) {
@@ -600,6 +618,13 @@ struct KlarKort: View {
             NyKontaktArk(navn: f?.navn ?? "", tlf: f?.tlf ?? "")
         }
         #endif
+    }
+
+    private func veksle() {
+        withAnimation(.snappy) {
+            utvidet.toggle()
+            if utvidet { store.siSkriv = task.id } else if store.siSkriv == task.id { store.siSkriv = nil }
+        }
     }
 
     /// To likestilte knapper (ingen uthevet): teksten fra Claude, ellers etter typen.

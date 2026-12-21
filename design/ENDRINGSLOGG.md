@@ -1039,3 +1039,6 @@ Almanakk: endrede vakter oransje med ⚠ i måneden (iPhone og Mac), vaktbånd l
 
 ## 21.12.2026 – Jobb: fire faner, Innstillinger i stedet for meny-i-meny, TPO tettere (runde uten skisse)
 - Se jobb-ios/DESIGN.md «Runde 21.12.2026». Hvorfor: Tor ba om det i en lang rekke meldinger og sa «push og bygg». Angre: tilbakestill commiten.
+
+## 21.12.2026 – Gjøreliste: «Klar til å trykke» kompakt med knappene bak et trykk, lys grønn bunn (uten skisse, Tor: «bygg du det du føler er best»)
+- Se gjoreliste-ios/DESIGN.md «Klar til å trykke kompakt». Gjelder iPhone, Mac og nettsiden. Angre: tilbakestill commiten.
