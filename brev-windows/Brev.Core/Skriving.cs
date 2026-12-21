@@ -35,6 +35,8 @@ public sealed record OutgoingMessage
     public bool Important { get; init; }
     /// <summary>Be om lesekvittering (Disposition-Notification-To til avsenderen).</summary>
     public bool ReadReceipt { get; init; }
+    /// <summary>Egne hoder (f.eks. X-Brev-Fiken på bilag som sendes til Fiken, som iPhone/Mac).</summary>
+    public IReadOnlyDictionary<string, string>? ExtraHeaders { get; init; }
 }
 
 /// <summary>Bygger nye e-poster, svar og videresendinger, og gjør dem om til MIME.</summary>
@@ -305,6 +307,15 @@ public static class MessageComposer
             builder.Attachments.Add(string.IsNullOrWhiteSpace(attachment.FileName) ? "vedlegg" : attachment.FileName, attachment.Data, type);
         }
         mime.Body = builder.ToMessageBody();
+        if (message.ExtraHeaders != null)
+        {
+            foreach (var hode in message.ExtraHeaders)
+            {
+                // Bare egne X-hoder med trygge tegn (aldri linjeskift)
+                if (hode.Key.StartsWith("X-", StringComparison.OrdinalIgnoreCase) && hode.Key.All(c => char.IsLetterOrDigit(c) || c == '-'))
+                    mime.Headers.Replace(hode.Key, hode.Value.Replace("\r", " ").Replace("\n", " "));
+            }
+        }
         if (message.Important)
         {
             mime.Headers.Replace("X-Priority", "1");

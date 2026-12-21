@@ -436,6 +436,11 @@ namespace Brev.Win.Services
             }
             Varsle?.Invoke(new Varsel(tekst, Sekunder: sekunder));
             Levert?.Invoke(kladd);
+            // Bilag til Fiken: merkes som sendt i databasen først når det er levert, så iPhone og Mac også ser det
+            if (!string.IsNullOrWhiteSpace(kladd.FikenNokkel))
+            {
+                _ = MerkSendtTilFikenAsync(kladd.FikenNokkel!);
+            }
 
             // Svaret er levert: originalen merkes som besvart på serveren (som iPhone/Mac). Stille ved feil –
             // er originalen arkivert imens, finnes den ikke lenger der den lå.
@@ -463,6 +468,21 @@ namespace Brev.Win.Services
                 {
                     Logg.Feil("Slette kladden på serveren etter sending", feil);
                 }
+            }
+        }
+
+        /// <summary>brev_fiken_sendt_merk: bilaget er levert til Fiken. Stille ved feil (står i loggen og app_feil).</summary>
+        private static async Task MerkSendtTilFikenAsync(string nokkel)
+        {
+            try
+            {
+                await Kontohenting.Synk.RpcAsync("brev_fiken_sendt_merk", new System.Text.Json.Nodes.JsonObject { ["p_nokkel"] = nokkel });
+            }
+            catch (Exception feil)
+            {
+                Logg.Feil("Merke bilaget som sendt til Fiken", feil);
+                Feillogg.Send("Send til Fiken", "Bilaget er sendt, men ble ikke merket som sendt i databasen: " + Feiltekst.Norsk(feil),
+                    new Dictionary<string, string> { ["feil"] = feil.ToString() });
             }
         }
 
@@ -608,6 +628,7 @@ namespace Brev.Win.Services
                 MessageId = kladd.SendId,
                 Important = kladd.Viktig,
                 ReadReceipt = kladd.Lesekvittering,
+                ExtraHeaders = kladd.Hoder,
             };
         }
 

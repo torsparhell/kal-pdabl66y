@@ -145,6 +145,12 @@ namespace Brev.Win.Services
         /// <summary>Raden i brev_planlagt på serveren (bare mens Status er Planlagt).</summary>
         public Guid? PlanlagtId { get; set; }
 
+        /// <summary>Egne X-hoder på e-posten (bilag til Fiken får X-Brev-Fiken, som iPhone/Mac).</summary>
+        public Dictionary<string, string>? Hoder { get; set; }
+
+        /// <summary>Bilag sendt til Fiken: nøkkelen til e-posten bilaget kom i. Merkes som sendt i databasen når det er levert.</summary>
+        public string? FikenNokkel { get; set; }
+
         /// <summary>Teksten uten signaturen.</summary>
         [JsonIgnore]
         public string EgenTekst
