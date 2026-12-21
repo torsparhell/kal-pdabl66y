@@ -50,7 +50,8 @@ Du kjører i en GitHub Actions-maskin med repoet sjekket ut på `main`. Ingen se
    `vaner-android/` er endret (ikke `agent/` eller `supabase/`), pusher, bygger og sender svaret ditt når bygget er grønt.
 7. Har appen fått nye funksjoner eller endret oppførsel: oppdater beskrivelsen live-svaret bruker med
    `vaner.sh beskrivelse '{"tekst":"…"}'` (hele den nye teksten, i samme stil som `det_appen_har`). Oppdater også README-ens funksjonsliste.
-   Ber hun om å rette data i sin egen konto: `data_hent` og `data_lagre` med hennes `user_id`. Rør aldri andre kontoer.
+   Ber hun om å rette data i sin egen konto: `data_hent`, så `data_lagre` med hennes `user_id`, hele `data`-objektet og `oppdatert`
+   fra data_hent (409 = kontoen er endret imens: hent på nytt). Rør aldri andre kontoer.
 8. Skriv svaret til henne i fila `svar.json` i mappa prompten oppgir (ikke send det selv når noe skal bygges):
    `jq -n --arg t "$TEKST" '{user_id:"…",tekst:$t,ids:["…"]}' > "<mappa>/svar.json"`.
    **Fortell aldri om nye funksjoner før de er installert hos henne (Tor 03.12.2026).** Når noe er bygget, erstatter

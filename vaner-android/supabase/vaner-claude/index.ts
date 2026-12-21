@@ -31,6 +31,14 @@ const STANDARD_BESKRIVELSE = "I dag-skjerm med vanene gruppert i morgen, dag og 
 // Starter byggejobben. Feiler stille hvis tokenet mangler; da blir meldingen liggende som «ny» til neste gang.
 async function startBygg() { await dispatch("vaner-claude.yml", "vaner-claude"); }
 
+/** Når live-svaret feiler: start byggejobben høyst én gang per 10 minutter, ikke for hver feil (gk 21.12.2026, funn vaner-10). */
+async function startByggVedFeil() {
+  const { data } = await admin.from("vaner_oppsett").select("oppdatert").eq("nokkel", "vaner:sist_nodbygg").maybeSingle();
+  if (data && Date.now() - Date.parse(data.oppdatert) < 10 * 60_000) return;
+  await admin.from("vaner_oppsett").upsert({ nokkel: "vaner:sist_nodbygg", verdi: "", oppdatert: new Date().toISOString() });
+  await startBygg();
+}
+
 const lagSystem = (beskrivelse: string, utdatert: string, andre: string) => `Du er Claude, laget av Anthropic. Du snakker med Elisabeth i chatten inne i Android-appen Vaner, en vanesporer som Tor (mannen hennes) har fått laget for henne i stedet for Fabulous. Svar alltid på norsk, varmt, kort og tydelig, i du-form, slik du svarer i Claude-appen. Ingen overskrifter, lite punktlister.
 
 Elisabeth er administrator for Vaner. Alt hun ønsker seg i appen blir gjort uten at Tor må godkjenne det.
@@ -150,8 +158,15 @@ Deno.serve(async (req) => {
       headers: { "x-api-key": nokkel, "anthropic-version": "2023-06-01", "content-type": "application/json" },
       body: JSON.stringify({ model: MODELL, max_tokens: 1500, system: lagSystem(verdi("det_appen_har") || STANDARD_BESKRIVELSE, utdatert, await andreBeskrivelser(admin, "vaner")) + statusTekst("vaner", status), messages: msgs, tools: [VERKTOY] }),
       });
-    } catch (e) { console.error("Anthropic", e); await startBygg(); return svar(504, { feil: "Claude svarte ikke i tide" }); }
-    if (!r.ok) { console.error("Anthropic", r.status, await r.text()); await startBygg(); return svar(502, { feil: "Claude svarte ikke" }); }
+    } catch (e) { console.error("Anthropic", e); await startByggVedFeil(); return svar(504, { feil: "Claude svarte ikke i tide" }); }
+    if (!r.ok) {
+      const t = await r.text();
+      console.error("Anthropic", r.status, t);
+      // KI-sperra skal stoppe kostnaden – da startes ikke byggejobben heller.
+      if (r.status === 429 && t.includes("ki_sperre")) return svar(429, { feil: "Claude har svart på mange meldinger i dag. Prøv igjen litt senere." });
+      await startByggVedFeil();
+      return svar(502, { feil: `Claude svarte ikke (feil ${r.status})` });
+    }
     const j = await r.json();
     let tolket: { svar?: string; bygg?: boolean; oppgave?: string; apper?: unknown } = (j.content ?? []).find((c: any) => c.type === "tool_use")?.input ?? {};
     if (!tolket.svar) {

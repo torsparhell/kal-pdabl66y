@@ -167,9 +167,20 @@ Deno.serve(async (req) => {
       }
       case "data_lagre": {
         if (!(await vanerBruker(inn.user_id))) return svar(400, { feil: "Ikke en Vaner-konto" });
-        if (typeof inn.data !== "object" || inn.data === null) return svar(400, { feil: "data må være JSON" });
-        const { error } = await admin.from("vaner_data").update({ data: inn.data, oppdatert: new Date().toISOString() }).eq("user_id", inn.user_id);
+        if (typeof inn.data !== "object" || inn.data === null || Array.isArray(inn.data)) return svar(400, { feil: "data må være et JSON-objekt" });
+        // Formen sjekkes, så tom eller feil JSON aldri erstatter vanene hennes (gk 21.12.2026, funn vaner-4).
+        if (!Array.isArray((inn.data as any).vaner)) return svar(400, { feil: "data.vaner mangler – send hele vaner_data-objektet fra data_hent" });
+        // Bare hvis kontoen ikke er endret siden data_hent (send med «oppdatert» derfra).
+        const forrige = String(inn.oppdatert ?? "");
+        if (!forrige) return svar(400, { feil: "oppdatert mangler – send med «oppdatert» fra data_hent" });
+        const { data: gammel } = await admin.from("vaner_data").select("data, oppdatert").eq("user_id", inn.user_id).maybeSingle();
+        if (!gammel || gammel.oppdatert !== forrige) return svar(409, { feil: "Kontoen er endret siden data_hent. Hent på nytt og prøv igjen." });
+        // Sikkerhetskopi før endringen.
+        await admin.from("vaner_oppsett").upsert({ nokkel: "data_for_agent", verdi: JSON.stringify({ user_id: inn.user_id, data: gammel.data, oppdatert: gammel.oppdatert }), oppdatert: new Date().toISOString() });
+        const { data: rader, error } = await admin.from("vaner_data").update({ data: inn.data, oppdatert: new Date().toISOString() })
+          .eq("user_id", inn.user_id).eq("oppdatert", forrige).select("user_id");
         if (error) throw error;
+        if (!rader?.length) return svar(409, { feil: "Kontoen er endret siden data_hent. Hent på nytt og prøv igjen." });
         return svar(200, { ok: true });
       }
       case "beskrivelse": {
