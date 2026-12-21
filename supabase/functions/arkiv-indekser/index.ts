@@ -14,6 +14,7 @@
 // Kall (header x-arkiv = vault «arkiv_nokkel»; SQL: select arkiv.kjor(10)):
 //   {handling:"indekser", antall:N}             les de neste N fra køen (én fil per kall, kjeder seg selv videre)
 //   {handling:"indekser", ider:["…"], antall:N} legg disse i køen først
+//   {handling:"finn"}                           finn filer på de to diskene som kan leses og ikke er kjent, og legg dem i køen (SQL: arkiv.kjor(1, 'finn'))
 //   {handling:"embed", antall:N}                betydningsvektorer (gte-small, innebygd og gratis) for biter som mangler
 //   {handling:"sporsmal", tekst:"…"}            vektoren til et spørsmål (brukes av arkiv.sok)
 //   {handling:"sjekk"}                          hvilke Google-kontoer når diskene, og med hvilken tilgang (ingen innhold)
@@ -313,6 +314,40 @@ async function indekser(nokkel: string, igjen: number, kjede: string, ledd: numb
   if (igjen > 1 && ledd < MAKS_LEDD) await nesteLedd(nokkel, { handling: "indekser", antall: igjen - 1, kjede, ledd: ledd + 1 });
 }
 
+// ---------------- Finn det som mangler ----------------
+// Går gjennom de to diskene (bare filliste: id og filtype) og legger filer som kan leses, og som ikke er kjent fra før, i køen.
+// Leser ingen filer. Starter ikke indekseringen – kjør arkiv.kjor(n) etterpå. Svaret står i kjoringslogg (biter = nye i kø, tegn = filer sett).
+async function finn(kjede: string) {
+  const start = Date.now();
+  let nye = 0, sett = 0, feil: string | null = null;
+  try {
+    const token = await googleTilgang();
+    for (const disk of Object.keys(DISKER)) {
+      let side: string | undefined;
+      do {
+        const q = new URLSearchParams({ corpora: "drive", driveId: disk, includeItemsFromAllDrives: "true", supportsAllDrives: "true",
+          pageSize: "1000", fields: "nextPageToken,files(id,mimeType,driveId)", q: "trashed = false" });
+        if (side) q.set("pageToken", side);
+        const r = await drive(token, "files?" + q);
+        if (!r.ok) throw new Error("liste: " + await driveFeil(r));
+        const j = await r.json();
+        const filer = (j.files ?? []) as { id: string; mimeType: string; driveId?: string }[];
+        sett += filer.length;
+        const ider = filer.filter((f) => f.driveId === disk && STOTTET(f.mimeType)).map((f) => f.id);
+        if (ider.length) {
+          const [x] = await sql`with inn as (insert into arkiv.dokument (drive_id, status)
+            select i, 'ko' from unnest(${ider}::text[]) i where not exists (select 1 from arkiv.hoppet_over h where h.drive_id = i)
+            on conflict (drive_id) do nothing returning 1) select count(*)::int as n from inn`;
+          nye += x.n;
+        }
+        side = j.nextPageToken;
+      } while (side);
+    }
+  } catch (e) { feil = kort(e); }
+  await sql`insert into arkiv.kjoringslogg (kjede, ledd, handling, status, ms, biter, tegn, feil)
+    values (${kjede}, 0, 'finn', ${feil ? "feil" : "ok"}, ${Date.now() - start}, ${nye}, ${sett}, ${feil})`.catch(() => {});
+}
+
 // ---------------- Betydningssøk (gte-small, innebygd i Edge – gratis) ----------------
 let modell: any = null;
 async function vektor(tekst: string): Promise<number[]> {
@@ -373,6 +408,7 @@ Deno.serve(async (req) => {
       case "sjekk": return svar({ kontoer: await sjekk() });
       case "sporsmal": return svar({ embedding: await vektor(String(inn.tekst ?? "")) });
       case "embed": bakgrunn(embed(nokkel, antall, kjede, ledd)); return svar({ startet: "embed", kjede }, 202);
+      case "finn": bakgrunn(finn(kjede)); return svar({ startet: "finn", kjede }, 202);
       case "indekser": {
         if (Array.isArray(inn.ider) && inn.ider.length) await sql`select arkiv.legg_i_ko(${inn.ider.map(String).slice(0, 2000)}::text[])`;
         bakgrunn(indekser(nokkel, antall, kjede, ledd));
