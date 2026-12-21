@@ -12,6 +12,9 @@
     "skjult tilbake-knapp": 0,
     "tabBarMinimizeBehavior(.never)": 0
   },
+  "almanakk-mac": {
+    "kutter tekst": 6
+  },
   "brev-ios": {
     ".monospaced()": 0,
     "ToolbarSpacer(.fixed)": 1,
@@ -44,6 +47,9 @@
     "skjult tilbake-knapp": 0,
     "tabBarMinimizeBehavior(.never)": 0
   },
+  "budsjett-mac": {
+    "kutter tekst": 7
+  },
   "gjoreliste-ios": {
     ".monospaced()": 3,
     "ToolbarSpacer(.fixed)": 0,
@@ -57,6 +63,9 @@
     "skjult tilbake-knapp": 0,
     "tabBarMinimizeBehavior(.never)": 0
   },
+  "gjoreliste-mac": {
+    "kutter tekst": 1
+  },
   "hjem-ios": {
     ".monospaced()": 0,
     "ToolbarSpacer(.fixed)": 0,
@@ -69,6 +78,9 @@
     "skjult navigasjonslinje": 0,
     "skjult tilbake-knapp": 0,
     "tabBarMinimizeBehavior(.never)": 0
+  },
+  "hjem-mac": {
+    "kutter tekst": 0
   },
   "jobb-ios": {
     ".monospaced()": 0,
@@ -96,6 +108,9 @@
     "skjult tilbake-knapp": 0,
     "tabBarMinimizeBehavior(.never)": 0
   },
+  "mote-mac": {
+    "kutter tekst": 0
+  },
   "regnskap-ios": {
     ".monospaced()": 0,
     "ToolbarSpacer(.fixed)": 0,
@@ -108,5 +123,8 @@
     "skjult navigasjonslinje": 0,
     "skjult tilbake-knapp": 0,
     "tabBarMinimizeBehavior(.never)": 0
+  },
+  "regnskap-mac": {
+    "kutter tekst": 0
   }
 }

@@ -75,9 +75,15 @@ def utlegg_navn(navn):
 
 def utlegg(for_sha, etter_sha):
     liste = endrede(for_sha, etter_sha)
+    if liste is None and for_sha.strip("0"):
+        # Hent «før»-commiten og prøv igjen (grunn historikk, force-push)
+        subprocess.run(["git", "-C", str(ROT), "fetch", "--depth=1", "origin", for_sha], capture_output=True)
+        liste = endrede(for_sha, etter_sha)
     if liste is None:
-        sammendrag(f"::warning title=Edge-utlegg::Fant ikke {for_sha[:7]} i historikken – ingenting lagt ut. Legg ut for hånd, eller kjør «kontroll».")
-        return 0
+        # Rødt, ikke stille grønt: repoet og det som kjører kan ellers stå ulikt uten at noen ser det (gjennomgang 21.12.2026)
+        sammendrag(f"::error title=Edge-utlegg::Fant ikke {for_sha[:7]} i historikken – ingenting lagt ut. Kjør workflowen for hånd "
+                   "med feltet «funksjoner», eller «kontroll» for å se hva som er ulikt.")
+        return 1
     if not liste:
         sammendrag("Ingen Edge-funksjoner i kartet er endret i denne pushen.")
         return 0

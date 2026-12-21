@@ -22,7 +22,7 @@ STANDARD_MAC = 4.0      # min, når vi ikke har målinger
 STANDARD_GITHUB = 12.0  # min, inkl. vanlig kø hos GitHub
 GITHUB_KO = 2.0         # min, typisk ventetid på en GitHub-Mac
 MAKS_VENT = 25 * 60     # sek, aldri vent lenger enn dette her
-SJEKK = 20              # sek mellom hver ny vurdering
+SJEKK = 60              # sek mellom hver ny vurdering (20 s ga for mange API-kall mot rate-grensen, gjennomgang 21.12.2026)
 
 REPO = os.environ.get("REPO", "")
 WF = os.environ.get("WORKFLOW", "")

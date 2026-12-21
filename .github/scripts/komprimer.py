@@ -8,6 +8,7 @@ Regel: tekst og vektorgrafikk røres aldri. Bilder: lengste side høyst 1600 px,
 bare når fila blir minst 30 % mindre og teksten er identisk. Mulige bilag (kvittering, faktura, reiseregning …)
 merkes «bilag» og skal ikke byttes.
 """
+import hashlib
 import io, json, os, re, subprocess, sys, tempfile, urllib.request, zipfile
 
 REF = "oqdjxiokzjepznvhbvkn"
@@ -124,7 +125,9 @@ def main():
     min_bytes = int(float(os.environ.get("MIN_MB", "1")) * 1048576)
     nokkel = service_nokkel()
     filer = sql(f"""select bucket_id, name, metadata->>'mimetype' mime, (metadata->>'size')::bigint sz, metadata->>'eTag' etag
-                    from storage.objects where (metadata->>'size')::bigint > {min_bytes} order by sz desc""")
+                    from storage.objects where (metadata->>'size')::bigint > {min_bytes}
+                      and bucket_id <> 'trening'   -- Elisabeths treningsapper røres ikke (gjennomgang 21.12.2026)
+                    order by sz desc""")
     sett = {}
     rader = []
     for f in filer:
@@ -148,7 +151,9 @@ def main():
             else:
                 rader.append((b, navn, mime, sz, None, None, 0, kategori, "Filtypen røres ikke")); continue
             rader.append((b, navn, mime, sz, len(ny), lik, n, kategori, None))
-            print(f"{sz/1048576:6.1f} MB → {len(ny)/1048576:6.1f} MB  {'tekst lik' if lik else 'TEKST ULIK'}  {kategori:6}  {navn[-70:]}")
+            # Loggen er offentlig (offentlig repo): aldri filnavn, bare bøtte, filtype og en kort kode (gjennomgang 21.12.2026)
+            kode = hashlib.sha256(navn.encode()).hexdigest()[:8]
+            print(f"{sz/1048576:6.1f} MB → {len(ny)/1048576:6.1f} MB  {'tekst lik' if lik else 'TEKST ULIK'}  {kategori:6}  {b}/{kode}{os.path.splitext(navn)[1][:6]}")
         except Exception as e:
             rader.append((b, navn, mime, sz, None, None, None, kategori, "Feil: " + str(e)[:200]))
 

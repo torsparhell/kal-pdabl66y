@@ -43,19 +43,6 @@ jobs:
         with:
           gradle-version: "8.14.3"
 
-      - name: Legg signeringsnøkkelen på plass
-        env:
-          B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
-          PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-        run: |
-          if [ -z "$B64" ] || [ -z "$PW" ]; then
-            echo "::error::Mangler ANDROID_KEYSTORE_B64/ANDROID_KEYSTORE_PASSWORD"
-            exit 1
-          fi
-          printf '%s' "$B64" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/hard75.jks"
-          echo "HARD75_KEYSTORE=$RUNNER_TEMP/hard75.jks" >> "$GITHUB_ENV"
-          echo "HARD75_KEYSTORE_PASSWORD=$PW" >> "$GITHUB_ENV"
-
       # Robolectric laster ned Android-filer fra Maven Central første gang. Mellomlagres, ellers kan Maven svare 429
       # (for mange forespørsler) og stoppe testene uten at noe er galt i koden (skjedde 06.12.2026).
       - name: Mellomlagre Robolectric
@@ -87,6 +74,20 @@ jobs:
           name: Hard75-testrapport
           path: hard75-android/app/build/reports/tests/
 
+      # Etter testene (gjennomgang 21.12.2026): testkoden skal aldri ha signeringsnøkkelen i miljøet
+      - name: Legg signeringsnøkkelen på plass
+        env:
+          B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$B64" ] || [ -z "$PW" ]; then
+            echo "::error::Mangler ANDROID_KEYSTORE_B64/ANDROID_KEYSTORE_PASSWORD"
+            exit 1
+          fi
+          printf '%s' "$B64" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/hard75.jks"
+          echo "HARD75_KEYSTORE=$RUNNER_TEMP/hard75.jks" >> "$GITHUB_ENV"
+          echo "HARD75_KEYSTORE_PASSWORD=$PW" >> "$GITHUB_ENV"
+
       - name: Bygg
         working-directory: hard75-android
         run: |
@@ -109,11 +110,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete hard75-android --yes --cleanup-tag 2>/dev/null || true
-          gh release create hard75-android "$RUNNER_TEMP/Hard75.aab" \
-            --title "75 Hard for Android (bygg ${{ github.run_number }})" \
-            --notes "Hard75.aab lastes opp i Google Play Console → Testing → Intern testing. Versjonskode ${{ github.run_number }}." \
-            --latest=false
+          # Lenken skal aldri være død: last opp over den gamle i stedet for å slette releasen (gjennomgang 21.12.2026)
+          if gh release view hard75-android >/dev/null 2>&1; then
+            gh release upload hard75-android "$RUNNER_TEMP/Hard75.aab" --clobber
+            gh release edit hard75-android \
+              --title "75 Hard for Android (bygg ${{ github.run_number }})" \
+              --notes "Hard75.aab lastes opp i Google Play Console → Testing → Intern testing. Versjonskode ${{ github.run_number }}." \
+              --latest=false
+          else
+            gh release create hard75-android "$RUNNER_TEMP/Hard75.aab" \
+              --title "75 Hard for Android (bygg ${{ github.run_number }})" \
+              --notes "Hard75.aab lastes opp i Google Play Console → Testing → Intern testing. Versjonskode ${{ github.run_number }}." \
+              --latest=false
+          fi
           echo "### Hard75.aab bygg ${{ github.run_number }} er klar" >> "$GITHUB_STEP_SUMMARY"
           echo "https://github.com/${{ github.repository }}/releases/download/hard75-android/Hard75.aab" >> "$GITHUB_STEP_SUMMARY"
 

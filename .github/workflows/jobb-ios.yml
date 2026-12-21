@@ -182,6 +182,9 @@ jobs:
 
       # Widgeten og klokka (no.sparhell.jobb.widgets, .watchkitapp, .watchkitapp.widgets) må finnes hos Apple før skysigneringen kan lage profil til den
       - name: Registrer bundle-ID-en til widgeten hos Apple
+        # Trengs ikke for selve bygget: et hikst hos Apple skal ikke stoppe eller henge det (gjennomgang 21.12.2026, som budsjett-ios)
+        continue-on-error: true
+        timeout-minutes: 3
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -202,7 +205,7 @@ jobs:
                                                data=json.dumps(data).encode() if data else None,
                                                headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
                   try:
-                      with urllib.request.urlopen(req) as r:
+                      with urllib.request.urlopen(req, timeout=30) as r:
                           return json.load(r)
                   except urllib.error.HTTPError as e:
                       if e.code not in (401, 429, 500, 502, 503, 504) or forsok == 3:

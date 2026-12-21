@@ -53,7 +53,12 @@ def main():
     minutter = round((time.time() - start) / 60, 1)
     if not komp:
         plan = next((j for j in jobber if j["name"] == "plan"), None)
-        if plan and plan.get("conclusion") != "success":
+        # Avbrutt eller feilet før plan-jobben fantes er ikke grønt (gjennomgang 21.12.2026)
+        if not plan or run.get("conclusion") in ("cancelled", "failure", "timed_out", "startup_failure"):
+            print(f"Prøvebygget ble {run.get('conclusion') or 'ikke ferdig'} før det kom til kompileringen – se run", run["id"],
+                  "→ kjør prove.py igjen, eller push til main som før.")
+            sys.exit(2)
+        if plan.get("conclusion") != "success":
             print("Planleggingen av prøvebygget feilet – se run", run["id"], "→ push til main som før.")
             sys.exit(2)
         print("Ingen iPhone- eller Mac-app berøres av endringen. → Push til main.")

@@ -45,19 +45,6 @@ jobs:
         with:
           gradle-version: "8.14.3"
 
-      - name: Legg signeringsnøkkelen på plass
-        env:
-          B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
-          PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-        run: |
-          if [ -z "$B64" ] || [ -z "$PW" ]; then
-            echo "::error::Mangler ANDROID_KEYSTORE_B64/ANDROID_KEYSTORE_PASSWORD"
-            exit 1
-          fi
-          printf '%s' "$B64" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/symptomer.jks"
-          echo "SYMPTOMER_KEYSTORE=$RUNNER_TEMP/symptomer.jks" >> "$GITHUB_ENV"
-          echo "SYMPTOMER_KEYSTORE_PASSWORD=$PW" >> "$GITHUB_ENV"
-
       # Robolectric laster ned Android-filer fra Maven Central første gang. Mellomlagres, ellers kan Maven svare 429
       # (for mange forespørsler) og stoppe testene uten at noe er galt i koden (skjedde 06.12.2026).
       - name: Mellomlagre Robolectric
@@ -89,6 +76,20 @@ jobs:
           name: Symptomer-testrapport
           path: symptomer-android/app/build/reports/tests/
 
+      # Etter testene (gjennomgang 21.12.2026): testkoden skal aldri ha signeringsnøkkelen i miljøet
+      - name: Legg signeringsnøkkelen på plass
+        env:
+          B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$B64" ] || [ -z "$PW" ]; then
+            echo "::error::Mangler ANDROID_KEYSTORE_B64/ANDROID_KEYSTORE_PASSWORD"
+            exit 1
+          fi
+          printf '%s' "$B64" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/symptomer.jks"
+          echo "SYMPTOMER_KEYSTORE=$RUNNER_TEMP/symptomer.jks" >> "$GITHUB_ENV"
+          echo "SYMPTOMER_KEYSTORE_PASSWORD=$PW" >> "$GITHUB_ENV"
+
       - name: Bygg
         working-directory: symptomer-android
         run: |
@@ -111,11 +112,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete symptomer-android --yes --cleanup-tag 2>/dev/null || true
-          gh release create symptomer-android "$RUNNER_TEMP/Symptomer.aab" \
-            --title "Symptomer for Android (bygg ${{ github.run_number }})" \
-            --notes "Symptomer.aab lastes opp i Google Play Console → Testing → Intern testing. Versjonskode ${{ github.run_number }}." \
-            --latest=false
+          # Lenken skal aldri være død: last opp over den gamle i stedet for å slette releasen (gjennomgang 21.12.2026)
+          if gh release view symptomer-android >/dev/null 2>&1; then
+            gh release upload symptomer-android "$RUNNER_TEMP/Symptomer.aab" --clobber
+            gh release edit symptomer-android \
+              --title "Symptomer for Android (bygg ${{ github.run_number }})" \
+              --notes "Symptomer.aab lastes opp i Google Play Console → Testing → Intern testing. Versjonskode ${{ github.run_number }}." \
+              --latest=false
+          else
+            gh release create symptomer-android "$RUNNER_TEMP/Symptomer.aab" \
+              --title "Symptomer for Android (bygg ${{ github.run_number }})" \
+              --notes "Symptomer.aab lastes opp i Google Play Console → Testing → Intern testing. Versjonskode ${{ github.run_number }}." \
+              --latest=false
+          fi
           echo "### Symptomer.aab bygg ${{ github.run_number }} er klar" >> "$GITHUB_STEP_SUMMARY"
           echo "https://github.com/${{ github.repository }}/releases/download/symptomer-android/Symptomer.aab" >> "$GITHUB_STEP_SUMMARY"
 

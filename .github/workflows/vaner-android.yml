@@ -49,19 +49,6 @@ jobs:
         with:
           gradle-version: "8.14.3"
 
-      - name: Legg signeringsnøkkelen på plass
-        env:
-          B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
-          PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-        run: |
-          if [ -z "$B64" ] || [ -z "$PW" ]; then
-            echo "::error::Mangler ANDROID_KEYSTORE_B64/ANDROID_KEYSTORE_PASSWORD"
-            exit 1
-          fi
-          printf '%s' "$B64" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/vaner.jks"
-          echo "VANER_KEYSTORE=$RUNNER_TEMP/vaner.jks" >> "$GITHUB_ENV"
-          echo "VANER_KEYSTORE_PASSWORD=$PW" >> "$GITHUB_ENV"
-
       # Robolectric laster ned Android-filer fra Maven Central første gang. Mellomlagres, ellers kan Maven svare 429
       # (for mange forespørsler) og stoppe testene uten at noe er galt i koden (skjedde 06.12.2026).
       - name: Mellomlagre Robolectric
@@ -93,6 +80,20 @@ jobs:
           name: Vaner-testrapport
           path: vaner-android/app/build/reports/tests/
 
+      # Etter testene (gjennomgang 21.12.2026): testkoden skal aldri ha signeringsnøkkelen i miljøet
+      - name: Legg signeringsnøkkelen på plass
+        env:
+          B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$B64" ] || [ -z "$PW" ]; then
+            echo "::error::Mangler ANDROID_KEYSTORE_B64/ANDROID_KEYSTORE_PASSWORD"
+            exit 1
+          fi
+          printf '%s' "$B64" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/vaner.jks"
+          echo "VANER_KEYSTORE=$RUNNER_TEMP/vaner.jks" >> "$GITHUB_ENV"
+          echo "VANER_KEYSTORE_PASSWORD=$PW" >> "$GITHUB_ENV"
+
       - name: Bygg
         working-directory: vaner-android
         run: |
@@ -115,11 +116,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete vaner-android --yes --cleanup-tag 2>/dev/null || true
-          gh release create vaner-android "$RUNNER_TEMP/Vaner.aab" \
-            --title "Vaner for Android (bygg ${{ github.run_number }})" \
-            --notes "Vaner.aab lastes opp i Google Play Console → Testing → Intern testing. Versjonskode ${{ github.run_number }}." \
-            --latest=false
+          # Lenken skal aldri være død: last opp over den gamle i stedet for å slette releasen (gjennomgang 21.12.2026)
+          if gh release view vaner-android >/dev/null 2>&1; then
+            gh release upload vaner-android "$RUNNER_TEMP/Vaner.aab" --clobber
+            gh release edit vaner-android \
+              --title "Vaner for Android (bygg ${{ github.run_number }})" \
+              --notes "Vaner.aab lastes opp i Google Play Console → Testing → Intern testing. Versjonskode ${{ github.run_number }}." \
+              --latest=false
+          else
+            gh release create vaner-android "$RUNNER_TEMP/Vaner.aab" \
+              --title "Vaner for Android (bygg ${{ github.run_number }})" \
+              --notes "Vaner.aab lastes opp i Google Play Console → Testing → Intern testing. Versjonskode ${{ github.run_number }}." \
+              --latest=false
+          fi
           echo "### Vaner.aab bygg ${{ github.run_number }} er klar" >> "$GITHUB_STEP_SUMMARY"
           echo "https://github.com/${{ github.repository }}/releases/download/vaner-android/Vaner.aab" >> "$GITHUB_STEP_SUMMARY"
 

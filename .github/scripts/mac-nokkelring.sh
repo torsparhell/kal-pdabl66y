@@ -37,7 +37,8 @@ rydd() {
     security default-keychain -d user -s "$LOGIN"
     fjernet+=("$standard")
   fi
-  [ "$modus" = en ] && fjernet+=("$kc")
+  # Bare bygg-nøkkelringer slettes, aldri pålogging eller andre (gjennomgang 21.12.2026)
+  [ "$modus" = en ] && er_bygg "$kc" && fjernet+=("$kc")
   for k in "${fjernet[@]}"; do
     [ -f "$k" ] && security delete-keychain "$k" 2>/dev/null
   done
@@ -68,8 +69,11 @@ henger_igjen() {
 case "${1:-}" in
   rydd) rydd alle "${2:-}" ;;
   rydd-login) rydd_login ;;
-  fjern) rydd en "$2" ;;
+  fjern)
+    er_bygg "${2:-}" || { echo "Nekter: «${2:-}» er ikke en bygg-nøkkelring"; exit 1; }
+    rydd en "$2" ;;
   vakt)
+    er_bygg "${2:-}" || { echo "Nekter: «${2:-}» er ikke en bygg-nøkkelring"; exit 1; }
     kc="$2"; frist=$(( $(date +%s) + $3 ))
     while [ "$(date +%s)" -lt "$frist" ]; do
       henger_igjen "$kc" || exit 0

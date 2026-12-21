@@ -34,7 +34,8 @@ import json, pathlib, re, sys
 ROT = pathlib.Path(__file__).resolve().parents[2]
 GRUNNLINJE = ROT / "design" / "sjekk-grunnlinje.json"
 APPER = ["gjoreliste-ios", "almanakk-ios", "brev-ios", "budsjett-ios", "jobb-ios", "hjem-ios", "loft-ios", "ro-ios",
-         "brev-mac", "brev-windows"]
+         "regnskap-ios", "mote-ios",
+         "brev-mac", "almanakk-mac", "budsjett-mac", "gjoreliste-mac", "hjem-mac", "mote-mac", "regnskap-mac", "brev-windows"]
 
 # (navn, regex, forklaring)
 FORBUDT = [
@@ -168,7 +169,11 @@ def sjekk(app, grunn, senk=False):
         n, steder = antall(rx)
         tak = g.get(navn, 0)
         if senk:
-            g[navn] = n
+            # --senk kan bare senke (eller sette første grunnlinje for en ny app/regel) – aldri øke (gjennomgang 21.12.2026)
+            if navn not in g or n <= tak:
+                g[navn] = n
+            else:
+                feil.append(f"{navn}: {n} steder, grunnlinja er {tak}. --senk øker aldri grunnlinja – rett de nye stedene.")
         elif n > tak:
             feil.append(f"{navn}: {n} steder, grunnlinja tillater {tak}. {hvorfor}\n      Nye steder: {', '.join(steder[-(n - tak):])}")
         elif n < tak:

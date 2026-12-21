@@ -18,7 +18,7 @@ Etter kjøringen lagres kostnad og tokens i public.kreditt_kjoring.
 
 Trenger SUPABASE_ACCESS_TOKEN (GitHub-hemmelighet). Henter claude_proxy_nokkel fra vault med Management API.
 """
-import asyncio, json, os, subprocess, sys, tempfile, time, urllib.error, urllib.request
+import asyncio, json, os, re, subprocess, sys, tempfile, time, urllib.error, urllib.request
 
 REF = "oqdjxiokzjepznvhbvkn"
 # Ut av miljøet, så Claude-prosessen ikke arver den. «feilmeldinger» har Bash: der står nøkkelen likevel i /proc/<pid>/environ
@@ -60,12 +60,17 @@ def sql(sporring):
         data=json.dumps({"query": sporring}).encode(),
         headers={"Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json", "User-Agent": "planlagt-claude"},
         method="POST")
+    # Skrivende spørringer prøves bare på nytt når kallet aldri nådde fram (tilkoblingsfeil). Etter tidsavbrudd eller 5xx
+    # er det usikkert om de ble kjørt, og et nytt forsøk kunne gitt doble rader eller to varsler (gjennomgang 21.12.2026).
+    skriver = bool(re.search(r"\b(insert|update|delete|planlagt_push|perform|select\s+\w+\.\w+\()", sporring, re.I))
     for forsok in range(3):
         try:
             with urllib.request.urlopen(req, timeout=60) as r:
                 return json.loads(r.read() or b"[]")
         except Exception as e:  # noqa: BLE001
-            if forsok == 2:
+            naadde_ikke_fram = isinstance(e, urllib.error.URLError) and not isinstance(e, urllib.error.HTTPError) \
+                and not isinstance(getattr(e, "reason", None), TimeoutError)
+            if forsok == 2 or (skriver and not naadde_ikke_fram) or (isinstance(e, urllib.error.HTTPError) and e.code < 500):
                 raise
             print(f"SQL feilet ({e}), prøver igjen", file=sys.stderr)
             time.sleep(5)
@@ -495,7 +500,8 @@ def sql_verktoy(nokkel, jobb):
                 if e.code < 500 or forsok:
                     return {"feil": f"HTTP {e.code}: {e.read()[:300].decode('utf-8', 'replace')}"}
             except Exception as e:  # noqa: BLE001
-                if forsok:
+                # Tidsavbrudd: usikkert om spørringen ble kjørt – ikke send den igjen blindt (gjennomgang 21.12.2026)
+                if forsok or not (isinstance(e, urllib.error.URLError) and not isinstance(getattr(e, "reason", None), TimeoutError)):
                     return {"feil": f"{type(e).__name__}: {e}. Usikkert om spørringen ble kjørt – sjekk med select før du prøver igjen."}
             time.sleep(3)
 
@@ -579,6 +585,11 @@ def forbered(jobb):
     # Databasen: egen bruker «kjoring» gjennom Edge-funksjonen kjoring-sql (fra 20.12.2026). Bryteren kreditt_oppsett.db_bruker
     # = 'admin' gir den gamle måten (full administrator) hvis noe viktig stopper – bare som nødløsning (da får Claude nøkkelen).
     admin = sql("select db_bruker from public.kreditt_oppsett where id = 1")[0]["db_bruker"] == "admin"
+    # Jobbene med Bash (KODE_JOBBER) kjøres i tre steg nettopp så Claude aldri ser nøkkelen. Nødmodusen ville skrevet hele
+    # administratornøkkelen til tilstandsfila de kan lese – de kjører derfor alltid som «kjoring» (gjennomgang 21.12.2026).
+    if admin and jobb in KODE_JOBBER:
+        print(f"::warning::kreditt_oppsett.db_bruker = admin gjelder ikke {jobb} (har Bash) – kjører som «kjoring»")
+        admin = False
     t = {"nokkel": nokkel, "rad": rad, "admin": admin}
     if jobb == "feilmeldinger":
         t["anon"], t["hoved"] = anon, bool(grunner)
@@ -665,6 +676,9 @@ async def claude_del(jobb, t):
             if p.returncode == 0 or runde == 2 or not os.path.exists(ut):
                 break
             res = json.load(open(ut))
+            if not res.get("feilet"):   # ikke ferdig på 60 min – ingen feil å rette (gjennomgang 21.12.2026)
+                bygg += "\nByggene ble ikke ferdige på 60 minutter: " + ", ".join(res.get("ikke_ferdig", []))
+                break
             utdrag = "\n\n".join(f"== {wf}\n{v.get('utdrag', '')[-3000:]}" for wf, v in res.get("feilet", {}).items())
             fra_sha = subprocess.run(["git", "rev-parse", "origin/main"], cwd=REPO_DIR, capture_output=True, text=True).stdout.strip()
             r2, f2, s2 = await en_runde(jobb, BYGGFEIL.format(utdrag=utdrag) + ERSTATNINGER, opts)

@@ -172,6 +172,9 @@ jobs:
           python3 .github/scripts/rydd-sertifikater.py
 
       - name: Registrer bundle-ID-en hos Apple (bare første gang)
+        # Trengs ikke for selve bygget: et hikst hos Apple skal ikke stoppe eller henge det (gjennomgang 21.12.2026, som budsjett-ios)
+        continue-on-error: true
+        timeout-minutes: 3
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -185,13 +188,13 @@ jobs:
           url = "https://api.appstoreconnect.apple.com/v1/bundleIds"
           # Appen og widgeten (fra 20.12.2026)
           for bid, navn in [("no.sparhell.mote", "Moter"), ("no.sparhell.mote.widgets", "Moter widget")]:
-              r = json.load(urllib.request.urlopen(urllib.request.Request(url + "?filter[identifier]=" + bid, headers=h)))
+              r = json.load(urllib.request.urlopen(urllib.request.Request(url + "?filter[identifier]=" + bid, headers=h), timeout=30))
               if any(d["attributes"]["identifier"] == bid for d in r["data"]):
                   print("Bundle-ID-en finnes allerede:", bid)
                   continue
               body = {"data": {"type": "bundleIds", "attributes": {"identifier": bid, "name": navn, "platform": "IOS"}}}
               try:
-                  urllib.request.urlopen(urllib.request.Request(url, data=json.dumps(body).encode(), headers=h, method="POST"))
+                  urllib.request.urlopen(urllib.request.Request(url, data=json.dumps(body).encode(), headers=h, method="POST"), timeout=30)
                   print("Registrerte", bid)
               except urllib.error.HTTPError as e:
                   print("::warning::Kunne ikke registrere", bid, e.code, e.read().decode()[:500])

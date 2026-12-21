@@ -91,6 +91,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Designsjekk (aldri ellipser – design/IOS-DESIGNREGLER.md punkt 6, gjennomgang 21.12.2026)
+        run: python3 .github/scripts/design-sjekk.py regnskap-mac
+
       - name: Sett stier
         run: |
           echo "ARCHIVE=$RUNNER_TEMP/RegnskapMac.xcarchive" >> "$GITHUB_ENV"

@@ -38,6 +38,9 @@ OK_BOKS = re.compile(r"^\+.*\.alert\(")
 # Høflige bestillinger som slutter med spørsmålstegn (12.12.2026: «Kan jeg få en refresh-knapp …?» ble stoppet
 # som spørsmål, og Tor måtte skrive «push»). «Kan <appen> …?» og «er det ikke …?» er fortsatt spørsmål.
 HOFLIG_BESTILLING = re.compile(r"\s*(kan jeg få|kan vi få|får jeg|kan du|kan dere|vil du|gidder du|klarer du å)\b", re.I)
+# Spørsmål som ser høflige ut, men ber om svar, ikke endring (gjennomgang 21.12.2026): «Kan du forklare …?», «Kan jeg få vite …?»
+HOFLIG_SPORSMAL = re.compile(r"\s*(kan|vil|gidder|klarer)\s+(du|dere|jeg|vi)\s+(få\s+)?(forklare|si|fortelle|vise meg hvorfor|vite|svare|sjekke om|se om|"
+                             r"finne ut|undersøke|tenke|vurdere|anbefale|foreslå|gi meg en forklaring)\b", re.I)
 PAR = ("{}", "()", "[]")
 BALANSE_FILER = (".swift", ".kt", ".kts", ".ts", ".js")
 ELLIPSE = re.compile(r"^\+(?!.*kutt-ok).*(\.lineLimit\(\s*1\s*\)|truncationMode|text-overflow:\s*ellipsis"
@@ -334,7 +337,7 @@ def sjekk(bestilt, skisse):
                      "   Retter du en feil han har meldt eller en feil fra feilregisteret/app_feil: --bestilt \"feil: <hva som ikke virker>\".\n"
                      "   Planlagt oppgave uten Tor: --bestilt \"planlagt: <oppgave og funn>\".")
     elif (bestilt.strip().endswith("?") and not re.match(r"\s*(feil|planlagt)\s*:", bestilt, re.I)
-          and not HOFLIG_BESTILLING.match(bestilt)):
+          and (not HOFLIG_BESTILLING.match(bestilt) or HOFLIG_SPORSMAL.match(bestilt))):
         stopp.append(f"ET SPØRSMÅL ER IKKE EN BESTILLING. Tor skrev: «{bestilt.strip()}»\n"
                      "   Svar på spørsmålet og spør om han vil ha endringen. Ikke push.\n"
                      "   (Melder han at noe ikke virker, er det en feil: --bestilt \"feil: <hva som ikke virker>\".\n"

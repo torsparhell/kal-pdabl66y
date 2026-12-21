@@ -175,6 +175,9 @@ jobs:
           python3 .github/scripts/rydd-sertifikater.py
 
       - name: Registrer bundle-ID-en hos Apple (bare første gang)
+        # Trengs ikke for selve bygget: et hikst hos Apple skal ikke stoppe eller henge det (gjennomgang 21.12.2026, som budsjett-ios)
+        continue-on-error: true
+        timeout-minutes: 3
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -186,13 +189,13 @@ jobs:
                             "aud": "appstoreconnect-v1"}, nokkel, algorithm="ES256", headers={"kid": os.environ["ASC_KEY_ID"]})
           h = {"Authorization": f"Bearer {tok}", "Content-Type": "application/json"}
           url = "https://api.appstoreconnect.apple.com/v1/bundleIds"
-          r = json.load(urllib.request.urlopen(urllib.request.Request(url + "?filter[identifier]=no.sparhell.regnskap", headers=h)))
+          r = json.load(urllib.request.urlopen(urllib.request.Request(url + "?filter[identifier]=no.sparhell.regnskap", headers=h), timeout=30))
           if any(d["attributes"]["identifier"] == "no.sparhell.regnskap" for d in r["data"]):
               print("Bundle-ID-en finnes allerede")
           else:
               body = {"data": {"type": "bundleIds", "attributes": {"identifier": "no.sparhell.regnskap", "name": "Regnskap", "platform": "IOS"}}}
               try:
-                  urllib.request.urlopen(urllib.request.Request(url, data=json.dumps(body).encode(), headers=h, method="POST"))
+                  urllib.request.urlopen(urllib.request.Request(url, data=json.dumps(body).encode(), headers=h, method="POST"), timeout=30)
                   print("Registrerte no.sparhell.regnskap")
               except urllib.error.HTTPError as e:
                   print("::warning::Kunne ikke registrere:", e.code, e.read().decode()[:500])

@@ -103,7 +103,9 @@ def main():
         ferdig = True
         for wf in wfs:
             runs = json.loads(gh("api", f"repos/{REPO}/actions/workflows/{wf}/runs?event=workflow_dispatch&created=>={startet}&per_page=3"))
-            r = (runs.get("workflow_runs") or [None])[-1]
+            # Den første kjøringen startet etter oss er vår (API-et gir nyeste først; sortér eksplisitt)
+            alle = sorted(runs.get("workflow_runs") or [], key=lambda x: x.get("created_at") or "")
+            r = alle[0] if alle else None
             if not r or r["status"] != "completed":
                 ferdig = False
                 continue
@@ -119,7 +121,8 @@ def main():
         v["utdrag"] = gh("run", "view", str(v["id"]), "-R", REPO, "--log-failed", sjekk=False)[-6000:]
     if utfil:
         json.dump({"startet": wfs, "resultat": resultat, "feilet": feilet, "ikke_ferdig": mangler}, open(utfil, "w"), ensure_ascii=False)
-    return 1 if feilet else 0
+    # Ikke ferdig på 60 minutter er ikke grønt (gjennomgang 21.12.2026)
+    return 1 if feilet or mangler else 0
 
 
 if __name__ == "__main__":

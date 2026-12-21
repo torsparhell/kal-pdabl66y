@@ -40,6 +40,10 @@ FAMILIER = {
     "diverse": ["visning", "beeper-lytter", "snarveier", "voidlink-ios"],
 }
 
+# Filer som avgjør tilgang (verify_jwt i edge-kart.json, rettigheter i .entitlements) leses selv om de ellers hoppes over
+# (gjennomgang 21.12.2026)
+ALLTID_KODE = ("supabase/edge-kart.json",)
+ALLTID_ENDELSE = (".entitlements",)
 IKKE_KODE = (".png", ".jpg", ".jpeg", ".gif", ".pdf", ".ico", ".json", ".lock", ".svg", ".ttf", ".otf", ".woff", ".woff2",
              ".mp3", ".wav", ".zip", ".pbxproj", ".xcuserstate", ".plist", ".storyboard", ".xib", ".resolved", ".md", ".txt",
              ".csv", ".jar", ".webp", ".keystore", ".p8", ".mobileprovision", ".xcstrings", ".strings", ".entitlements")
@@ -55,7 +59,7 @@ def tok(f):
 
 def kodefiler():
     ut = subprocess.run(["git", "ls-files"], capture_output=True, text=True, check=True).stdout.split("\n")
-    return sorted(f for f in ut if f and not f.lower().endswith(IKKE_KODE) and not any(m in f for m in IKKE_MAPPE)
+    return sorted(f for f in ut if f and (f in ALLTID_KODE or f.lower().endswith(ALLTID_ENDELSE) or (not f.lower().endswith(IKKE_KODE) and not any(m in f for m in IKKE_MAPPE)))
                   and "gradlew" not in f and f.rsplit("/", 1)[-1] not in (".gitignore", "LICENSE", "gradle.properties"))
 
 
