@@ -230,9 +230,7 @@ struct MacMainView: View {
                 rows(store.projectList(k), empty: "Ingen åpne oppgaver i prosjektet.")
             }
             }
-            if let e = store.error {
-                Section { Text(e).foregroundStyle(.red).font(.footnote) }
-            }
+            // Feil står i banneret øverst (gk-gjoreliste-2-09), ikke som rød fotnote nederst
         }
         .listStyle(.inset)
         .navigationTitle(l.title)
@@ -442,7 +440,8 @@ struct MacMainView: View {
             store.tick()
             // Tellerne teller ned av seg selv (Tor 7.12.2026): nytt tall hvert minutt mens appen er åpen
             n += 1
-            if n % 2 == 0 { await store.lastTellere() }
+            // Bare når innboksene vises og Live ikke står (Live melder endringer i tellerne, gk-gjoreliste-2-14)
+            if n % 2 == 0 && store.settings.innbokser && !GjoreLive.shared.tilkoblet { await store.lastTellere() }
             // Kalenderen hvert femte minutt: møte eller kontordag legger hjemmetingene sammen
             if n % 10 == 0 { await store.oppdaterBorte(); if !store.borteNa { visHjemmeLikevel = false } }
         }
@@ -667,14 +666,6 @@ struct MacHero: View {
     @State private var visTall: Int?
     @State private var visBeste = false
 
-    private static func greeting(_ d: Date = Date()) -> String {
-        switch Calendar.current.component(.hour, from: d) {
-        case 5..<10: return "God morgen"
-        case 10..<17: return "God dag"
-        case 17..<23: return "God kveld"
-        default: return "God natt"
-        }
-    }
 
     var body: some View {
         let st = store.todayStats()
@@ -1284,7 +1275,6 @@ struct MacLoginView: View {
                     .tint(accent)
                     .disabled(busy || email.isEmpty || password.isEmpty)
             }
-            if !message.isEmpty { Text(message).foregroundStyle(.red).font(.footnote) }
         }
         .padding(32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1301,7 +1291,9 @@ struct MacLoginView: View {
             if adding { dismiss() }
             await store.accountAdded()
         } catch {
-            message = "Kunne ikke logge inn. \(norskFeil(error, innlogging: true))"
+            // I banneret øverst med tjeneste og kode, ikke rød tekst (gk-gjoreliste-2-09)
+            store.error = "Kunne ikke logge inn. \(norskFeil(error, innlogging: true))"
+            store.errorKode = Store.feilKode(error)
         }
     }
 }
@@ -1366,8 +1358,15 @@ struct MacListSettings: View {
             } header: {
                 Text("Hvor mye teller")
             } footer: {
-                Text("Scoren er opptil 100: din prioritet (dempet 10, normal 30, hevet 50) og Claudes del (opptil 50) – frist (opptil 20), Claudes vurdering av hast (opptil 20) og hvor lenge oppgaven har ventet (opptil 10).")
-                    .font(.callout).foregroundStyle(.secondary)
+                // Punkter, ikke grå tekstvegg (gk-gjoreliste-2-11)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("**Opptil 100 poeng**")
+                    Text("• Din prioritet: 10 / 30 / 50")
+                    Text("• Frist: opptil 20")
+                    Text("• Claudes hast: opptil 20")
+                    Text("• Ventetid: opptil 10")
+                }
+                .font(.callout)
             }
         }
         .formStyle(.grouped)
@@ -1379,6 +1378,8 @@ struct MacAccounts: View {
     @State private var showAdd = false
     @State private var sporLoggUt = false
     @State private var sporLeggTil = false
+    /// Kontoen Tor vil bytte til mens endringer venter på nett (gk-gjoreliste-1-01)
+    @State private var byttTil: String?
     @State private var kontoMelding = ""
     var body: some View {
         Form {
@@ -1390,7 +1391,8 @@ struct MacAccounts: View {
                         if mail == store.account {
                             Image(systemName: "checkmark").foregroundStyle(accent)
                         } else {
-                            Button("Bytt til") { Task { await store.switchAccount(mail) } }
+                            // Venter endringer på nett: valgboks, ellers som før (skisse 1 A, gk-gjoreliste-1-01)
+                            Button("Bytt til") { if store.ko.isEmpty { Task { await store.switchAccount(mail) } } else { byttTil = mail } }
                         }
                     }
                 }
@@ -1407,6 +1409,20 @@ struct MacAccounts: View {
                         }
                     }
                     Button("Legg til konto og forkast \(store.ventendeTekst)") { showAdd = true }
+                    Button("Avbryt", role: .cancel) {}
+                }
+                .confirmationDialog("\(store.ventendeTekst) er ikke sendt ennå", isPresented: Binding(get: { byttTil != nil }, set: { if !$0 { byttTil = nil } })) {
+                    Button("Send endringene først, så bytt konto") {
+                        let mail = byttTil
+                        Task {
+                            if let mail, await store.switchAccount(mail) { kontoMelding = "" }
+                            else { kontoMelding = "Endringene kunne ikke sendes nå. Kontoen er ikke byttet." }
+                        }
+                    }
+                    Button("Bytt konto og forkast \(store.ventendeTekst)") {
+                        let mail = byttTil
+                        Task { if let mail { await store.switchAccount(mail, forkast: true) } }
+                    }
                     Button("Avbryt", role: .cancel) {}
                 }
                 Button("Logg ut av \(store.account ?? "kontoen")", role: .destructive) {

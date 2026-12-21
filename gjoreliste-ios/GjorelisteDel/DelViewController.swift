@@ -38,8 +38,13 @@ final class DelViewController: UIViewController {
 
     // MARK: Det som ble delt
 
+    /// Lenker og tekst som ennå leses ut fra appen som delte (loadItem er asynkront). «Legg til» venter på dem,
+    /// ellers ble oppgaven laget uten lenke når Tor trykket fort (gk-gjoreliste-1-17).
+    private let lesing = DispatchGroup()
+
     private func lesInnhold() {
         let m = modell
+        let lesing = self.lesing
         let elementer = (extensionContext?.inputItems as? [NSExtensionItem]) ?? []
         // Safari legger sidens tittel her; Brev og Notater legger teksten her.
         let medfolgende = elementer.compactMap { $0.attributedContentText?.string ?? $0.attributedTitle?.string }
@@ -51,14 +56,16 @@ final class DelViewController: UIViewController {
                 // Første versjon: bare filnavnet tas med (i notatet), ikke selve bildet.
                 m.bilder.append(vedlegg.suggestedName ?? "Bilde")
             } else if vedlegg.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
+                lesing.enter()
                 vedlegg.loadItem(forTypeIdentifier: UTType.url.identifier, options: nil) { verdi, _ in
                     let url = (verdi as? URL) ?? (verdi as? String).flatMap { URL(string: $0) }
-                    DispatchQueue.main.async { m.settLenke(url) }
+                    DispatchQueue.main.async { m.settLenke(url); lesing.leave() }
                 }
             } else if vedlegg.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) {
+                lesing.enter()
                 vedlegg.loadItem(forTypeIdentifier: UTType.plainText.identifier, options: nil) { verdi, _ in
                     let tekst = verdi as? String
-                    DispatchQueue.main.async { m.settTekst(tekst) }
+                    DispatchQueue.main.async { m.settTekst(tekst); lesing.leave() }
                 }
             }
         }
@@ -72,8 +79,17 @@ final class DelViewController: UIViewController {
 
     private func leggTil() {
         // To raske trykk skal ikke gi to oppgaver
-        guard !lagret, let oppgave = modell.oppgave() else { return }
+        guard !lagret else { return }
         lagret = true
+        // Venter på at lenken er lest ut (høyst 2 sekunder), så den kommer med (gk-gjoreliste-1-17)
+        DispatchQueue.global(qos: .userInitiated).async { [lesing] in
+            _ = lesing.wait(timeout: .now() + 2)
+            DispatchQueue.main.async { self.lagre() }
+        }
+    }
+
+    private func lagre() {
+        guard let oppgave = modell.oppgave() else { lagret = false; return }
         Shared.addDelt(oppgave)
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         extensionContext?.completeRequest(returningItems: nil, completionHandler: nil)

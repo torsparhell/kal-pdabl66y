@@ -297,6 +297,12 @@ final class Store: ObservableObject {
     @Published var projects: [String: String] = [:]
     @Published var loggedIn = API.shared.isLoggedIn
     @Published var error: String?
+    /// Tjenesten og koden til `error`, vist i feilbanneret øverst (gk-gjoreliste-1-04, 2-09)
+    @Published var errorKode: String?
+    /// Rader Tor nettopp har endret selv: Live-signalet tilbake fra dem gir ingen full henting (gk-gjoreliste-1-06)
+    var egneEndringer: [String: Date] = [:]
+    /// Hva lista viste ved forrige tikk: dagen og de åpne oppgavene
+    var tickSignatur = ""
     @Published var undoItem: UndoItem?
     /// Spill og eksperimenter (Spill.swift)
     @Published var spillLogg: [SpillHendelse] = []
@@ -471,15 +477,17 @@ final class Store: ObservableObject {
             waiting = medKoWaiting(ww.compactMap(\.verdi)); wins = medKoWins(wiwi); meetings = mm
             chores = medKoChores(chch)
             projects = Dictionary(pp.map { ($0.k, $0.n) }, uniquingKeysWith: { a, _ in a })
-            error = nil
+            error = nil; errorKode = nil
             publishWidget()
         } catch APIError.notLoggedIn {
             loggedIn = false
-        } catch is URLError {
+        } catch let u as URLError {
             nettfeil = true
             self.error = "Uten nett – viser sist lagrede liste. Endringer sendes når appen får kontakt."
+            self.errorKode = Self.feilKode(u)
         } catch {
             self.error = norskFeil(error)
+            self.errorKode = Self.feilKode(error)
         }
     }
 
@@ -599,15 +607,20 @@ final class Store: ObservableObject {
     }
 
     /// Bytter konto: tømmer den lagrede lista og henter på nytt for den nye kontoen.
-    func switchAccount(_ email: String) async {
+    /// Endringer som ikke kom frem, kastes bare når Tor har valgt det (`forkast`); ellers byttes det ikke,
+    /// og svaret er false (før forsvant de stille uten nett, gk-gjoreliste-1-01).
+    @discardableResult
+    func switchAccount(_ email: String, forkast: Bool = false) async -> Bool {
         // Endringer som venter på nett sendes for den gamle kontoen før lista tømmes (funksjonsgjennomgang 12.12.2026)
         await ventPaKo()
         await sendKo()
+        if !ko.isEmpty && !forkast { return false }
         API.shared.switchTo(email)
         account = API.shared.email
         loggedIn = API.shared.isLoggedIn   // sendingen over kan ha meldt den gamle kontoen som utlogget
         resetLocal()
         await load()
+        return true
     }
     /// Kalles etter at en ny konto er logget inn.
     func accountAdded() async {
@@ -634,6 +647,23 @@ final class Store: ObservableObject {
     }
 
     func logout() {
+        // Push-tokenet slettes først, mens innloggingen finnes, så morgenhilsen og stille push ikke når en
+        // utlogget telefon (gk-gjoreliste-1-16). Høyst 3 sekunder; uten nett logges det ut likevel.
+        #if os(iOS)
+        Task { @MainActor in
+            await withTaskGroup(of: Void.self) { g in
+                g.addTask { await PushVarsler.shared.fjernEnhet() }
+                g.addTask { try? await Task.sleep(for: .seconds(3)) }
+                await g.next(); g.cancelAll()
+            }
+            self.loggUtNa()
+        }
+        #else
+        loggUtNa()
+        #endif
+    }
+
+    private func loggUtNa() {
         API.shared.signOut()
         account = API.shared.email
         if API.shared.isLoggedIn {
@@ -986,7 +1016,14 @@ final class Store: ObservableObject {
     }
 
     /// Kalles hvert minutt, så oppgaver dukker opp når klokkeslettet deres er nådd.
-    func tick() { now = Date() }
+    /// Hvert 30. sekund: tegner lista på nytt bare når noe faktisk har endret seg (et klokkeslett er nådd, et møte
+    /// er over eller dagen er ny). Før ble hele hovedlista regnet ut og tegnet på nytt hvert 30. sekund (gk-gjoreliste-1-07).
+    func tick() {
+        let sig = "\(today)|" + tasks.lazy.filter { self.isOpen($0) }.map(\.id).joined(separator: ",")
+        guard sig != tickSignatur else { return }
+        tickSignatur = sig
+        now = Date()
+    }
 
     /// Oppgaver som nettopp er krysset av: sperre mot dobbeltklikk (nettsiden har samme sperre, LUKKER).
     /// Uten den ga to trykk på «Gjort» på en gjentakende oppgave to avkryssinger og doble poeng.
@@ -1235,8 +1272,10 @@ final class Store: ObservableObject {
     /// Oppgaver fra «Del til Gjøreliste» (skisse 8, Tor 12.12.2026): del-utvidelsen la dem i app-gruppa,
     /// her blir de vanlige oppgaver gjennom køen. Lenken blir første kilde under «Hvor kommer dette fra».
     func hentDelte() async {
-        let delte = Shared.takeDelt()
+        // Leses uten å tømmes; fjernes først når de ligger i appens kø (gk-gjoreliste-1-17)
+        let delte = Shared.delte()
         guard !delte.isEmpty else { return }
+        defer { Shared.fjernDelte(Set(delte.map(\.id))) }
         for d in delte where !tasks.contains(where: { $0.id == d.id }) {
             var row: [String: Any] = ["id": d.id, "t": d.t, "p": "inn", "i": 1, "m": 0, "needs_triage": true, "origin": "ios"]
             var src: [Src]? = nil
@@ -1870,6 +1909,9 @@ final class GjoreLive {
     private var samleTellere: Task<Void, Never>?
     private static let topic = "realtime:gjoreliste"
 
+    /// Forbindelsen står og har fått svar: endringer i tellerne kommer da av seg selv
+    var tilkoblet: Bool { aktiv && harVaertKoblet && ws != nil && forsok == 0 }
+
     /// Kobler til (gjør ingenting hvis forbindelsen allerede står)
     func start(_ store: Store) {
         self.store = store
@@ -1991,7 +2033,11 @@ final class GjoreLive {
         case "system" where payload["status"] as? String == "error":
             brudd()
         case "postgres_changes":
-            let tabell = (payload["data"] as? [String: Any])?["table"] as? String
+            let data = payload["data"] as? [String: Any]
+            let tabell = data?["table"] as? String
+            // Signalet fra en endring Tor nettopp gjorde selv, gir ingen ny henting av alt (gk-gjoreliste-1-06)
+            let rad = (data?["record"] as? [String: Any])?["id"] as? String ?? (data?["old_record"] as? [String: Any])?["id"] as? String
+            if let rad, store?.erEgenEndring(rad) == true { break }
             if tabell == "tellere" { tellereEndret() } else { endret() }
         default:
             break

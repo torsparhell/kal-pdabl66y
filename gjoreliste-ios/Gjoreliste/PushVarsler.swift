@@ -29,6 +29,12 @@ final class PushVarsler {
         if nytt { Task { await registrer(t) } }
     }
 
+    /// Utlogging: tokenet fjernes fra databasen (mens innloggingen ennå finnes), så push ikke når en utlogget telefon.
+    func fjernEnhet() async {
+        guard let token, API.shared.isLoggedIn else { return }
+        try? await API.shared.delete("gjoreliste_push_enheter", hvor: "token", er: token)
+    }
+
     private func registrer(_ t: String) async {
         guard API.shared.isLoggedIn else { return }
         do {

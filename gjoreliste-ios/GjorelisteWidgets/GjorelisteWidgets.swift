@@ -58,7 +58,7 @@ struct CheckButton: View {
         Button(intent: CompleteTaskIntent(taskId: item.id)) {
             Image(systemName: bonus ? "circle.dashed" : "circle")
                 .font(.system(size: size, weight: .regular))
-                .foregroundStyle(bonus ? accentLight : (item.star ? Color.orange : accentLight))
+                .foregroundStyle(bonus ? accentLight : (item.star ? Color.green : accentLight))   // «viktig» er grønn, som i appen (gk-gjoreliste-2-16)
         }
         .buttonStyle(.plain)
         .contentShape(Rectangle())
@@ -138,7 +138,7 @@ struct PointsRing: View {
                 // Aldri ellipser (Tor 17.12.2026: ringen viste «14…»): tallet krymper heller enn å kuttes
                 Text("\(points)").font(.system(.title2, design: .rounded).weight(.heavy)).foregroundStyle(accent)
                     .monospacedDigit().lineLimit(1).minimumScaleFactor(0.4).padding(.horizontal, 6) // kutt-ok: et tall – krymper til det får plass, kuttes ikke
-                Text("poeng").font(.system(size: 9, design: .monospaced)).foregroundStyle(.secondary)
+                Text("poeng").font(.caption2).foregroundStyle(.secondary)
             }
         }
     }
@@ -338,7 +338,7 @@ struct HomeView: View {
                 PointsRing(points: snap.points, goal: snap.goal, fremdrift: min(1, Double(snap.malVerdi) / Double(max(1, snap.malMal))))
                     .frame(width: 74, height: 74)
                 Text("\(snap.doneToday) gjort")
-                    .font(.caption2.monospaced())
+                    .font(.caption2.monospacedDigit())
                     .foregroundStyle(.secondary)
             }
             .frame(width: 84)
@@ -389,7 +389,7 @@ struct HomeView: View {
                     Text(snap.urgentLeft > 0 ? "Gjør disse først" : "Neste")
                         .font(.headline)
                     Text("\(snap.doneToday) gjort · \(snap.malTekst)")
-                        .font(.caption.monospaced())
+                        .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -471,7 +471,7 @@ struct NextView: View {
                         .font(.caption2.weight(.bold))
                     Spacer(minLength: 0)
                     if snap.points > 0 {
-                        Text("\(snap.points) p").font(.caption2.monospaced())
+                        Text("\(snap.points) p").font(.caption2.monospacedDigit())
                     }
                 }
                 .widgetAccentable()
@@ -568,60 +568,6 @@ struct DagsmalWidget: Widget {
     }
 }
 
-// MARK: - Kombo-nedtelling i Dynamic Island (Tor 3.12.2026)
-
-struct KomboLiveActivity: Widget {
-    var body: some WidgetConfiguration {
-        ActivityConfiguration(for: KomboAttributes.self) { context in
-            // Låseskjermen
-            HStack(spacing: 12) {
-                Image(systemName: "bolt.fill").font(.title2).foregroundStyle(.yellow)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(context.isStale ? "Komboen er over" : "Kombo ×\(context.state.k)").font(.headline)
-                    Text(context.isStale ? "\(context.state.poeng) poeng i dag" : "Én til gir +\(context.state.nesteBonus)")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                }
-                Spacer()
-                if !context.isStale {
-                    Text(timerInterval: Date()...max(Date(), context.state.slutt), countsDown: true)
-                        .font(.title2.monospacedDigit().weight(.semibold))
-                        .multilineTextAlignment(.trailing)
-                        .frame(width: 80)
-                }
-            }
-            .padding()
-            .activityBackgroundTint(nil)
-            .widgetURL(appURL)
-        } dynamicIsland: { context in
-            DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) {
-                    Label("×\(context.state.k)", systemImage: "bolt.fill").font(.title3.weight(.bold)).foregroundStyle(.yellow)
-                }
-                DynamicIslandExpandedRegion(.trailing) {
-                    Text(timerInterval: Date()...max(Date(), context.state.slutt), countsDown: true)
-                        .font(.title3.monospacedDigit())
-                        .multilineTextAlignment(.trailing)
-                        .frame(width: 70)
-                }
-                DynamicIslandExpandedRegion(.bottom) {
-                    Text("Én oppgave til før tiden er ute gir +\(context.state.nesteBonus) poeng")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                }
-            } compactLeading: {
-                Label("×\(context.state.k)", systemImage: "bolt.fill").labelStyle(.titleAndIcon).foregroundStyle(.yellow)
-            } compactTrailing: {
-                Text(timerInterval: Date()...max(Date(), context.state.slutt), countsDown: true)
-                    .monospacedDigit()
-                    .frame(width: 42)
-            } minimal: {
-                Image(systemName: "bolt.fill").foregroundStyle(.yellow)
-            }
-            .widgetURL(appURL)
-            .keylineTint(.yellow)
-        }
-    }
-}
-
 // MARK: - Knapp på låst skjerm og i kontrollsenteret
 
 struct OpenControl: ControlWidget {
@@ -646,6 +592,5 @@ struct GjorelisteWidgetBundle: WidgetBundle {
         NextWidget()
         DagsmalWidget()
         OpenControl()
-        KomboLiveActivity()
     }
 }

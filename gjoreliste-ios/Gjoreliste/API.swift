@@ -245,6 +245,11 @@ final class API {
                            body: try JSONSerialization.data(withJSONObject: f), prefer: "return=minimal")
     }
 
+    /// Sletter rader der `kolonne` er lik `verdi` (push-tokenet ved utlogging, gk-gjoreliste-1-16)
+    func delete(_ table: String, hvor kolonne: String, er verdi: String) async throws {
+        _ = try await rest("DELETE", table, query: [URLQueryItem(name: kolonne, value: "eq.\(verdi)")], prefer: "return=minimal")
+    }
+
     func delete(_ table: String, id: String) async throws {
         _ = try await rest("DELETE", table, query: [URLQueryItem(name: "id", value: "eq.\(id)")], prefer: "return=minimal")
     }

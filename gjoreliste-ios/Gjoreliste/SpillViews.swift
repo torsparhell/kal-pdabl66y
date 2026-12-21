@@ -268,6 +268,8 @@ struct SorteringView: View {
 struct EksperimentSections: View {
     @EnvironmentObject var store: Store
     @State private var merkeTillatt = true
+    /// Eksperimentene der Tor har trykket for å se hele forklaringen (ikke grå tekstvegg, gk-gjoreliste-1-13)
+    @State private var apne: Set<String> = []
 
     var body: some View {
         Section {
@@ -275,7 +277,8 @@ struct EksperimentSections: View {
         } header: {
             Text("Spill og eksperimenter")
         } footer: {
-            Text("Appen spør av og til med 👍/👎 om en funksjon hjalp deg. I Auto er gull og kombo på noen dager og av andre, så vi kan se hva som får deg til å gjøre mer. «Fortsatte» er hvor ofte du tok en ny oppgave innen 10 minutter etterpå.")
+            // Kort (gk-gjoreliste-1-13); kombo er fjernet
+            Text("**Auto:** gull er på noen dager, av andre. **Fortsatte:** ny oppgave innen 10 min.")
         }
         #if os(iOS)
         .task {
@@ -297,7 +300,20 @@ struct EksperimentSections: View {
             } label: {
                 Label(e.navn, systemImage: e.symbol)
             }
-            Text(e.forklaring).font(.footnote).foregroundStyle(.secondary)
+            // Første setning vises; resten med et trykk (ikke grå tekstvegg, gk-gjoreliste-1-13)
+            Button {
+                withAnimation(.snappy) { if apne.contains(e.rawValue) { apne.remove(e.rawValue) } else { apne.insert(e.rawValue) } }
+            } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(apne.contains(e.rawValue) ? e.forklaring : e.kortForklaring).font(.footnote)
+                        .foregroundStyle(.primary).multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if e.forklaring != e.kortForklaring {
+                        Image(systemName: apne.contains(e.rawValue) ? "chevron.up" : "chevron.down").font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
             #if os(iOS)
             if e == .merke && store.aktiv(.merke) && !merkeTillatt {
                 Button("Merker er slått av for Gjøreliste i iPhone-varslene – slå på") {
@@ -347,53 +363,6 @@ typealias KnappEtikett = Felles.KnappEtikett
 
 // MARK: - Prioritet: hev eller demp med ett klikk (Tor 3.12.2026, delt mellom iPhone og Mac)
 
-/// To knapper i oppgaven: ↑ Hev og ↓ Demp. Trykk igjen på den som er valgt for å gå tilbake til normal.
-struct PrioritetKnapper: View {
-    @EnvironmentObject var store: Store
-    let task: TaskRow
-
-    var body: some View {
-        let p = store.prioritet(task)
-        // Én linje når det er plass, ellers knappene under ordet (Tor 15.12.2026: knappene ble ovaler uten tekst)
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) {
-                Text("Prioritet")
-                Spacer(minLength: 8)
-                knapper(p)
-            }
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Prioritet")
-                HStack(spacing: 8) { knapper(p) }
-            }
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .sensoryFeedback(.selection, trigger: p)
-    }
-
-    @ViewBuilder
-    private func knapper(_ p: Prioritet) -> some View {
-        knapp(p == .hevet ? "Hevet" : "Hev", symbol: "arrow.up", aktiv: p == .hevet, farge: accent) {
-            Task { await store.hev(task) }
-        }
-        .accessibilityHint(p == .hevet ? "Trykk for normal prioritet" : "Hever prioriteten")
-        knapp(p == .dempet ? "Dempet" : "Demp", symbol: "arrow.down", aktiv: p == .dempet, farge: .gray) {
-            Task { await store.demp(task) }
-        }
-        .accessibilityHint(p == .dempet ? "Trykk for normal prioritet" : "Demper prioriteten")
-    }
-
-    @ViewBuilder
-    private func knapp(_ tekst: String, symbol: String, aktiv: Bool, farge: Color, _ handling: @escaping () -> Void) -> some View {
-        if aktiv {
-            Button(action: handling) { KnappEtikett(tekst: tekst, symbol: symbol, hoyde: 30) }
-                .buttonStyle(.borderedProminent)
-                .tint(farge)
-        } else {
-            Button(action: handling) { KnappEtikett(tekst: tekst, symbol: symbol, hoyde: 30) }
-                .buttonStyle(.bordered)
-        }
-    }
-}
 
 // MARK: - Den nye høyre ruten / oppgavearket (Tor 21.12.2026, skisse godkjent: «Ellers er skissen god»)
 
@@ -981,7 +950,11 @@ struct SiMerke: View {
                     Label("Claude fikk det ikke til", systemImage: "exclamationmark.triangle")
                         .font(.caption).foregroundStyle(.orange)
                     Button("Prøv igjen") {
-                        Task { try? await store.siSend(task, r.tekst, forrige: r) }
+                        // En ny feil vises i banneret med tjeneste og kode (før try?, så ingenting skjedde, gk-gjoreliste-1-11)
+                        Task {
+                            do { try await store.siSend(task, r.tekst, forrige: r) }
+                            catch { store.error = "Fikk ikke sendt til Claude. \(norskFeil(error))"; store.errorKode = Store.feilKode(error) }
+                        }
                     }
                     .font(.caption.weight(.semibold)).buttonStyle(.borderless)
                 }
@@ -1526,8 +1499,17 @@ struct UtkastKort: View {
 extension Store {
     func hentUtkast(_ taskId: String) async -> Utkast? {
         struct Svar: Decodable { var utkast: Utkast? }
-        guard let d = try? await API.shared.funksjon("gjoreliste-utkast", ["task_id": taskId], timeout: 40) else { return nil }
-        return (try? JSONDecoder().decode(Svar.self, from: d))?.utkast
+        // Feil vises i banneret i stedet for å svelges stille (gk-gjoreliste-1-11); uten nett er det ikke en feil
+        do {
+            let d = try await API.shared.funksjon("gjoreliste-utkast", ["task_id": taskId], timeout: 40)
+            return try JSONDecoder().decode(Svar.self, from: d).utkast
+        } catch is URLError {
+            return nil
+        } catch {
+            self.error = "Fikk ikke hentet utkastet. \(norskFeil(error))"
+            self.errorKode = Self.feilKode(error)
+            return nil
+        }
     }
 }
 

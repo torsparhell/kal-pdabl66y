@@ -367,6 +367,8 @@ struct MainView: View {
     private func todaySections(bred: Bool) -> some View {
         // To lister: gjøremål og husarbeid, hver sortert etter score (eller én samleliste, se Innstillinger).
         let todo = store.todoList()
+        // Regnes én gang per tegning, ikke fire ganger (gk-gjoreliste-1-07)
+        let husarbeid = store.choreList()
         // Kortet «Klar til å trykke» står midt i lista, ikke som egen rad i tillegg (Tor 18.12.2026)
         let klar = store.klarOppgaver(todo)
         SidenSistKort()
@@ -384,7 +386,7 @@ struct MainView: View {
                 HStack {
                     Text("Dagens hjemmeting")
                     Spacer()
-                    if store.choreList().count > hjemme.count {
+                    if husarbeid.count > hjemme.count {
                         Button {
                             withAnimation { store.hjemmeForskyv += 1 }
                         } label: {
@@ -417,13 +419,13 @@ struct MainView: View {
         let bortlagt = store.lagtBortList().count
         if !bred {
             Section {
-                if !store.settings.tody_samlet && !store.choreList().isEmpty {
+                if !store.settings.tody_samlet && !husarbeid.isEmpty {
                     NavigationLink {
-                        List { listSection("Husarbeid", store.choreList(), extra: $extraChores, empty: "Ikke noe husarbeid nå.", bred: false) }
+                        List { listSection("Husarbeid", husarbeid, extra: $extraChores, empty: "Ikke noe husarbeid nå.", bred: false) }
                             .navigationTitle("Husarbeid")
                     } label: {
                         Label("Husarbeid", systemImage: "house")
-                            .badge(store.choreList().count)
+                            .badge(husarbeid.count)
                     }
                 }
                 if bortlagt > 0 {
@@ -457,9 +459,7 @@ struct MainView: View {
                 }
             }
         }
-        if let e = store.error {
-            Section { Text(e).foregroundStyle(.red).font(.footnote) }
-        }
+        // Feil står i banneret øverst (gk-gjoreliste-1-04), ikke her nederst
         // «Innlogget som …» står under Kontoer i Innstillinger, ikke nederst i lista (Tor 19.12.2026)
     }
 
@@ -487,11 +487,13 @@ struct MainView: View {
         ToolbarItemGroup(placement: .topBarTrailing) {
             ForEach(Chains.groups, id: \.id) { g in ChainToolbarButton(group: g) }
             // Sorteringsrunden for nye oppgaver fra Claude (Tor 3.12.2026). Merket viser bare én runde (maks 20).
-            if store.aktiv(.sortering) && !store.sorteringsListe().isEmpty {
+            // Regnes én gang (gk-gjoreliste-1-07)
+            let sortering = store.aktiv(.sortering) ? store.sorteringsListe().count : 0
+            if sortering > 0 {
                 Button { showSort = true } label: {
                     Label("Sorter nye oppgaver", systemImage: "rectangle.stack")
                 }
-                .badge(min(store.sorteringsListe().count, SorteringView.rundeStr))
+                .badge(min(sortering, SorteringView.rundeStr))
             }
         }
         // «Ny oppgave» uthevet nederst i søylen, der tommelen hviler (Tor 30.11.2026)
@@ -511,7 +513,8 @@ struct MainView: View {
             store.tick()
             // Tellerne teller ned av seg selv (Tor 7.12.2026): nytt tall hvert minutt mens appen er åpen
             n += 1
-            if n % 2 == 0 { await store.lastTellere() }
+            // Bare når innboksene vises og Live ikke står (Live melder endringer i tellerne selv, gk-gjoreliste-1-08)
+            if n % 2 == 0 && store.settings.innbokser && !GjoreLive.shared.tilkoblet { await store.lastTellere() }
         }
     }
 
@@ -624,14 +627,6 @@ struct HeroView: View {
     @State private var visTall: Int?
     @State private var visBeste = false
 
-    private static func greeting(_ d: Date = Date()) -> String {
-        switch Calendar.current.component(.hour, from: d) {
-        case 5..<10: return "God morgen"
-        case 10..<17: return "God dag"
-        case 17..<23: return "God kveld"
-        default: return "God natt"
-        }
-    }
 
     var body: some View {
         let st = store.todayStats()
@@ -817,17 +812,18 @@ struct HeroView: View {
         // tekstene; ukas beste er tatt ut av raden og vises når du trykker på tallet.
         // Ajour regnes én gang, ikke én gang per utgave av raden (feiljakt 20.12.2026)
         let ajour: (tekst: String, trend: Int?)? = store.aktiv(.ajour) ? (store.ajourTekst(), store.ajourTrend()) : nil
+        let andre = store.andreTing(on: store.today)   // én gang, ikke én per utgave av raden (gk-gjoreliste-1-07)
         return ViewThatFits(in: .horizontal) {
-            HStack(spacing: 6) { chipItems(st, kort: 0, ajour: ajour) }
-            HStack(spacing: 6) { chipItems(st, kort: 1, ajour: ajour) }
-            HStack(spacing: 5) { chipItems(st, kort: 2, ajour: ajour) }
+            HStack(spacing: 6) { chipItems(st, kort: 0, ajour: ajour, andre: andre) }
+            HStack(spacing: 6) { chipItems(st, kort: 1, ajour: ajour, andre: andre) }
+            HStack(spacing: 5) { chipItems(st, kort: 2, ajour: ajour, andre: andre) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    @ViewBuilder private func chipItems(_ st: (n: Int, p: Int), kort: Int, ajour: (tekst: String, trend: Int?)?) -> some View {
+    @ViewBuilder private func chipItems(_ st: (n: Int, p: Int), kort: Int, ajour: (tekst: String, trend: Int?)?,
+                                        andre: (antall: Int, rader: Int)) -> some View {
         // Dager på rad er tatt ut; «andre ting» fra de andre appene står ved siden av gjøremålene (Tor 16.12.2026)
-        let andre = store.andreTing(on: store.today)
         // «X gjort» er flyttet opp til linja ved tallet («5 av 23 oppgaver», Tor 19.12.2026)
         if !store.aktiv(.dagsmal) {
             Chip(symbol: "checkmark.circle.fill", tint: accent, text: kort == 2 ? "\(max(0, st.n - andre.rader))" : "\(max(0, st.n - andre.rader)) gjort")
@@ -1171,7 +1167,6 @@ struct TaskRowView: View {
 struct ImportanceMenu: View {
     @EnvironmentObject var store: Store
     let task: TaskRow
-    static let names = [5: "Haster mest", 4: "Viktig", 3: "Vanlig", 2: "Kan vente litt", 1: "Kan vente"]
 
     var body: some View {
         let pr = store.prioritet(task)
@@ -1197,10 +1192,6 @@ struct ImportanceMenu: View {
         .accessibilityLabel("\(store.pts(task)) poeng. Prioritet \(pr.navn.lowercased())")
         .accessibilityHint("Trykk for å heve eller dempe")
     }
-    /// Myke farger: grønn (appens farge) for de viktige, grått for resten.
-    static func color(_ v: Int) -> Color {
-        switch v { case 5: return accent; case 4: return accent.opacity(0.8); case 3: return .secondary; default: return Color(.tertiaryLabel) }
-    }
 }
 
 struct DetailView: View {
@@ -1209,7 +1200,6 @@ struct DetailView: View {
     let taskId: String
     /// I panelet på den indre skjermen: ingen egen «Ferdig»-knapp
     var iPanel = false
-    @State private var date = Date().addingTimeInterval(86_400)
     /// Endre tekst (2.12.2026): tittelen og notatet kan skrives rett i feltene, som i Påminnelser
     @State private var tittel = ""
     @State private var notat = ""
@@ -1394,23 +1384,7 @@ struct DetailView: View {
         IkkeNaaMeny(task: t, hoyde: 36) { dismiss() }
     }
 
-    static func num(_ d: Double) -> String { d == d.rounded() ? String(Int(d)) : String(d).replacingOccurrences(of: ".", with: ",") }
 
-    private static func time(_ kl: String?) -> Date {
-        let hm = (kl ?? "18:00").split(separator: ":").compactMap { Int($0) }
-        return Calendar.current.date(bySettingHour: hm.first ?? 18, minute: hm.count > 1 ? hm[1] : 0, second: 0, of: Date()) ?? Date()
-    }
-    private static func hhmm(_ d: Date) -> String {
-        let c = Calendar.current.dateComponents([.hour, .minute], from: d)
-        return String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)
-    }
-
-    private func snooze(_ to: String) {
-        guard let t = store.tasks.first(where: { $0.id == taskId }) else { return }
-        // Arket lukkes med en gang; lagringen skjer i bakgrunnen
-        dismiss()
-        Task { await store.snooze(t, to: to) }
-    }
 }
 
 struct UndoBanner: View {
@@ -1439,6 +1413,8 @@ struct SettingsView: View {
     @State private var showAdd = false
     @State private var sporLoggUt = false
     @State private var sporLeggTil = false
+    /// Kontoen Tor vil bytte til mens endringer venter på nett (gk-gjoreliste-1-01)
+    @State private var byttTil: String?
     @State private var kontoMelding = ""
 
     var body: some View {
@@ -1454,7 +1430,8 @@ struct SettingsView: View {
                 Section {
                     ForEach(API.shared.accounts, id: \.self) { mail in
                         Button {
-                            if mail != store.account { Task { await store.switchAccount(mail) } }
+                            // Venter endringer på nett: valgboks (skisse 1 A, gk-gjoreliste-1-01). Ellers som før.
+                            if mail != store.account { if store.ko.isEmpty { Task { await store.switchAccount(mail) } } else { byttTil = mail } }
                         } label: {
                             HStack {
                                 Label(mail, systemImage: "person.crop.circle")
@@ -1477,6 +1454,20 @@ struct SettingsView: View {
                             }
                         }
                         Button("Legg til konto og forkast \(store.ventendeTekst)") { showAdd = true }
+                        Button("Avbryt", role: .cancel) {}
+                    }
+                    .confirmationDialog("\(store.ventendeTekst) er ikke sendt ennå", isPresented: Binding(get: { byttTil != nil }, set: { if !$0 { byttTil = nil } }), titleVisibility: .hidden) {
+                        Button("Send endringene først, så bytt konto") {
+                            let mail = byttTil
+                            Task {
+                                if let mail, await store.switchAccount(mail) { kontoMelding = "" }
+                                else { kontoMelding = "Endringene kunne ikke sendes nå. Kontoen er ikke byttet." }
+                            }
+                        }
+                        Button("Bytt konto og forkast \(store.ventendeTekst)") {
+                            let mail = byttTil
+                            Task { if let mail { await store.switchAccount(mail, forkast: true) } }
+                        }
                         Button("Avbryt", role: .cancel) {}
                     }
                     Button("Logg ut av \(store.account ?? "kontoen")", role: .destructive) {
@@ -1519,19 +1510,6 @@ struct SettingsView: View {
         }
     }
 
-    private static let inn = ISO8601DateFormatter()   // lages én gang (4.12.2026)
-    private static let out: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "nb_NO")
-        f.dateFormat = "EEE d.M. 'kl.' HH:mm"
-        return f
-    }()
-
-    static func when(_ iso: String) -> String {
-        let clean = iso.replacingOccurrences(of: #"\.\d+"#, with: "", options: .regularExpression)
-        guard let d = inn.date(from: clean) else { return "" }
-        return out.string(from: d)
-    }
 }
 
 
@@ -1592,7 +1570,15 @@ struct ListSettingsSections: View {
         } header: {
             Text("Hvor mye teller")
         } footer: {
-            Text("Scoren er opptil 100: din prioritet (dempet 10, normal 30, hevet 50) og Claudes del (opptil 50) – frist (opptil 20), Claudes vurdering av hast (opptil 20) og hvor lenge oppgaven har ventet (opptil 10).")
+            // Punkter, ikke grå tekstvegg (gk-gjoreliste-1-13)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("**Opptil 100 poeng**")
+                Text("• Din prioritet: 10 / 30 / 50")
+                Text("• Frist: opptil 20")
+                Text("• Claudes hast: opptil 20")
+                Text("• Ventetid: opptil 10")
+            }
+            .foregroundStyle(.primary)
         }
     }
 }

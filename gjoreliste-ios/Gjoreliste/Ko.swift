@@ -43,8 +43,24 @@ extension Store {
         return wrap(a) == wrap(b)
     }
 
+    /// Tjenesten og koden til en feil, til feilbanneret
+    nonisolated static func feilKode(_ e: Error) -> String {
+        if let u = e as? URLError { return "Nettet · kode \(u.code.rawValue)" }
+        if let a = e as? APIError, case .http(let k, _) = a { return "Databasen (Supabase) · kode \(k)" }
+        if let s = e as? SupabaseFeil, case .http(let k, _) = s { return "Innloggingen (Supabase) · kode \(k)" }
+        return "Gjøreliste · \(type(of: e))"
+    }
+
+    /// Endret Tor denne raden selv de siste 15 sekundene?
+    func erEgenEndring(_ id: String) -> Bool {
+        let naa = Date()
+        egneEndringer = egneEndringer.filter { naa.timeIntervalSince($0.value) < 15 }
+        return egneEndringer[id] != nil
+    }
+
     /// Legger en endring i køen (slår sammen med en ventende oppdatering av samme rad) og sender den i bakgrunnen.
     func iKo(_ op: VentendeOp) async {
+        egneEndringer[op.radId] = Date()
         if op.art == .oppdater,
            let i = ko.lastIndex(where: { $0.art != .slett && $0.tabell == op.tabell && $0.radId == op.radId }),
            // Bare inn i en ventende oppdatering – ikke i en innsetting: har den alt nådd databasen (svaret ble
@@ -99,6 +115,11 @@ extension Store {
                 saveCache()
             } catch APIError.notLoggedIn {
                 loggedIn = false; return
+            } catch APIError.http(let code, _) where code == 401 {
+                // Innloggingen gikk ut også etter fornying: endringen blir liggende til Tor er inne igjen (gk-gjoreliste-1-02)
+                self.error = "Innloggingen har gått ut. Endringene venter og sendes når du er logget inn."
+                self.errorKode = "Innloggingen (Supabase) · kode 401"
+                return
             } catch is URLError {
                 return   // uten nett: prøves igjen ved neste oppdatering
             } catch APIError.http(let code, _) where code == 408 || code == 429 || code >= 500 {
@@ -109,6 +130,7 @@ extension Store {
                 ko.removeAll { $0.id == op.id }
                 saveCache()
                 self.error = "En endring kunne ikke lagres. \(norskFeil(error))"
+                self.errorKode = Self.feilKode(error)
             }
         }
     }

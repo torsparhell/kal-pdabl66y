@@ -1095,3 +1095,12 @@ Se jobb-ios/DESIGN.md «Kodegjennomgang 21.12.2026». Angres ved å gå tilbake 
 - Autolagring: «Fordelt» i kategoriarket, mål (eksisterende har nå «Ferdig» i stedet for Avbryt/Lagre), planlagte og Mac-transaksjoner ved appbytte. «Ferdig» lukker med en gang.
 - Appen åpner på måneden og stedet i lista der Tor var. Kortere tekster i stedet for grå tekstvegger.
 - Angre: revert commiten for Budsjett.
+
+## 21.12.2026 – Gjøreliste iPhone 1.6.3, Mac 1.2.3 og nettsiden: rettinger fra kodegjennomgangen 21.12
+- Feil står i et banner øverst med tjeneste, kode, «Prøv igjen» og lukk (iPhone, Mac, nettsiden) – før liten rød tekst nederst i lista eller en boble i tre sekunder. Mac-innloggingsfeil også i banneret.
+- Bytt konto mens endringer venter på nett: valgboks «Send endringene først, så bytt konto» / «Bytt konto og forkast N endringer» / Avbryt (skisse 1 A, Tor 21.12.2026). Uten ventende endringer: som før.
+- Innstillinger: eksperimentene viser første setning, resten med et trykk; «Hvor mye teller» som punkter (iPhone og Mac). Nettsiden likt.
+- Mac: «Viktig for meg» er tatt ut av Oppgave-menyen (slått sammen med Prioritet). Widgeten: stjernemerkede har grønn sirkel som i appen, systemskrift i stedet for fast størrelse/monospace.
+- Nettsiden: ingen tegn/emoji på knappene (Behold, Angre, Hev, Demp, Sorter nye), «Lag passord» i eget ark med skjult felt, tittel og notat autolagres når skjemaet lukkes.
+- Kombo-nedtellingen i Dynamic Island er fjernet (kombo ble fjernet 18.12.2026).
+- Angre: revert commiten for Gjøreliste.

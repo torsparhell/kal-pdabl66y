@@ -565,6 +565,9 @@ extension Hjelp {
                   steg: (try? c.decodeIfPresent([HjelpSteg].self, forKey: .steg)) ?? [],
                   resultat: try? c.decodeIfPresent(HjelpResultat.self, forKey: .resultat),
                   bestilt: try? c.decodeIfPresent(String.self, forKey: .bestilt))
+        // «Gi til» må overleve ny henting, ellers glemmes personen og databasen krysser aldri av (gk-gjoreliste-1-03)
+        gi_til = try? c.decodeIfPresent(String.self, forKey: .gi_til)
+        opprinnelig = try? c.decodeIfPresent(String.self, forKey: .opprinnelig)
     }
 }
 
@@ -1201,4 +1204,48 @@ struct StrykFordi: ViewModifier {
             Button("Avbryt", role: .cancel) {}
         }
     }
+}
+
+// MARK: - Feilbanner (gk-gjoreliste-1-04 og 2-09, regelen fra Tor 13.12.2026)
+// Feil står øverst med hva som feilet, tjeneste og kode, «Prøv igjen» og lukk – ikke som liten rød tekst nederst
+// i lista som Tor ikke ser. Oransje, ikke rødt. Teksten er alt lagret i app_feil (norskFeil → Feillogg). Delt med Mac.
+struct GjoreFeilBanner: ViewModifier {
+    @ObservedObject var store: Store
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .top) {
+                if let e = store.error {
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(e).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                            if let k = store.errorKode { Text(k).font(.caption).foregroundStyle(.secondary) }
+                            Button {
+                                store.error = nil; store.errorKode = nil
+                                Task { await store.sendKo(); await store.load() }
+                            } label: { Label("Prøv igjen", systemImage: "arrow.clockwise") }
+                                .font(.subheadline.weight(.semibold))
+                                .buttonStyle(.borderless)
+                        }
+                        Spacer(minLength: 0)
+                        Button { store.error = nil; store.errorKode = nil } label: {
+                            Image(systemName: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Lukk")
+                    }
+                    .padding(12)
+                    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .frame(maxWidth: 560)
+                    .padding(.horizontal, 12).padding(.top, 4)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                }
+            }
+            .animation(.spring(duration: 0.3), value: store.error)
+    }
+}
+
+extension View {
+    func gjoreFeilBanner(_ store: Store) -> some View { modifier(GjoreFeilBanner(store: store)) }
 }

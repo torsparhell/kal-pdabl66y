@@ -77,23 +77,38 @@ enum Shared {
         return liste
     }
 
+    /// Med samme fillås som avkrysningskøen, så to raske delinger ikke overskriver hverandre (gk-gjoreliste-2-18)
     static func addDelt(_ d: DeltOppgave) {
-        var liste = delte()
-        liste.append(d)
-        if let data = try? JSONEncoder().encode(liste) { defaults.set(data, forKey: deltKey) }
+        medLaas {
+            var liste = delte()
+            liste.append(d)
+            if let data = try? JSONEncoder().encode(liste) { defaults.set(data, forKey: deltKey) }
+        }
+    }
+
+    /// Fjerner de delte oppgavene appen har lagt i sin egen kø – først etterpå, så en krasj underveis ikke
+    /// mister resten (gk-gjoreliste-1-17)
+    static func fjernDelte(_ ider: Set<String>) {
+        medLaas {
+            let rest = delte().filter { !ider.contains($0.id) }
+            if rest.isEmpty { defaults.removeObject(forKey: deltKey) }
+            else if let data = try? JSONEncoder().encode(rest) { defaults.set(data, forKey: deltKey) }
+        }
     }
 
     /// Henter og tømmer køen med delte oppgaver (brukes av appen).
     /// Fjerner bare de oppgavene som ble lest – en som utvidelsen la til i mellomtiden, blir liggende til neste gang
     /// (feiljakt 2026-12-13-gjoreliste-delt-ko: før ble hele lista slettet, og en delt oppgave kunne forsvinne).
     static func takeDelt() -> [DeltOppgave] {
-        let liste = delte()
-        guard !liste.isEmpty else { return [] }
-        let lest = Set(liste.map(\.id))
-        let rest = delte().filter { !lest.contains($0.id) }
-        if rest.isEmpty { defaults.removeObject(forKey: deltKey) }
-        else if let data = try? JSONEncoder().encode(rest) { defaults.set(data, forKey: deltKey) }
-        return liste
+        medLaas {
+            let liste = delte()
+            guard !liste.isEmpty else { return [] }
+            let lest = Set(liste.map(\.id))
+            let rest = delte().filter { !lest.contains($0.id) }
+            if rest.isEmpty { defaults.removeObject(forKey: deltKey) }
+            else if let data = try? JSONEncoder().encode(rest) { defaults.set(data, forKey: deltKey) }
+            return liste
+        }
     }
 }
 
@@ -214,20 +229,6 @@ struct CompleteTaskIntent: AppIntent {
     }
 }
 
-#if os(iOS)
-import ActivityKit
-
-/// Kombo-nedtellingen i Dynamic Island og på låseskjermen (Tor 3.12.2026).
-/// Starter når to oppgaver er gjort med under 10 minutter mellom; én til før tiden er ute gir bonus.
-struct KomboAttributes: ActivityAttributes {
-    struct ContentState: Codable, Hashable {
-        var k: Int            // oppgaver på rad
-        var slutt: Date       // når komboen ryker
-        var nesteBonus: Int   // bonusen for neste oppgave
-        var poeng: Int        // poeng i dag
-    }
-}
-#endif
 
 /// Åpner appen. Brukes av knappen på låst skjerm (kontrollsenteret og låseskjermen).
 struct OpenGjorelisteIntent: AppIntent {

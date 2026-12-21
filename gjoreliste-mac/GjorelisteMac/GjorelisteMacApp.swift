@@ -25,6 +25,7 @@ struct GjorelisteMacApp: App {
             }
             .environmentObject(store)
             .environmentObject(ui)
+            .gjoreFeilBanner(store)
             .frame(minWidth: 860, minHeight: 520)
             .task { if store.loggedIn { GjoreLive.shared.start(store); await store.load(); store.sjekkSidenSist() } }
             .onChange(of: phase) { _, p in
@@ -114,9 +115,7 @@ struct GjorelisteCommands: Commands {
             }
             .keyboardShortcut(.downArrow, modifiers: [.command, .option])
             .disabled(valgt == nil)
-            Button(valgt?.star == 1 ? "Ikke viktig for meg" : "Viktig for meg") { if let t = valgt { Task { await store.star(t, 1) } } }
-                .keyboardShortcut("s", modifiers: [.command, .option])
-                .disabled(valgt == nil)
+            // «Viktig for meg» er slått sammen med Prioritet (21.12.2026) og er tatt ut av menyen (gk-gjoreliste-2-13)
             Divider()
             Button("Stryk") {
                 // ⌘⌫ i et tekstfelt sletter linja som vanlig – stryker ikke oppgaven
@@ -181,7 +180,14 @@ final class VarselKnapper: NSObject, UNUserNotificationCenterDelegate {
         // Startet av varselet mens appen var lukket: lista er ikke lastet ennå. Vent på den, ellers forsvinner
         // «Gjort» og «Ikke nå» (feiljakt 20.12.2026).
         if !store.tasks.contains(where: { $0.id == id }), store.loggedIn { await store.load() }
-        guard let t = store.tasks.first(where: { $0.id == id }) else { return }
+        guard let t = store.tasks.first(where: { $0.id == id }) else {
+            // Oppgaven finnes ikke lenger (slettet, gjort et annet sted): si fra i stedet for å ikke gjøre noe (gk-gjoreliste-2-19)
+            if handling == "gjort" || handling == "imorgen" {
+                store.error = "Fant ikke oppgaven fra varselet. Den kan være gjort eller strøket et annet sted."
+                store.errorKode = "Gjøreliste · varsel"
+            }
+            return
+        }
         switch handling {
         case "gjort": await store.complete(t)
         case "imorgen": await store.ikkeNaa(t)

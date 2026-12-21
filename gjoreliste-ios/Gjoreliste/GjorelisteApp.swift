@@ -18,9 +18,9 @@ struct GjorelisteApp: App {
                 if store.loggedIn { MainView() } else { LoginView() }
             }
             .environmentObject(store)
+            .gjoreFeilBanner(store)
             .task { if store.loggedIn { GjoreLive.shared.start(store); await store.load(); store.sjekkSidenSist(); await PushVarsler.shared.oppdater() } }
             .onChange(of: phase) { _, p in
-                if p == .active { KomboAktivitet.ryddUtlopt() }
                 if p == .active, store.loggedIn { GjoreLive.shared.start(store); Task { await store.load(); store.sjekkSidenSist(); await store.merkeVedAapning() } }
                 if p == .background { GjoreLive.shared.stopp(); store.oppdaterMerke(); store.merkSidenSistSett(); GjorelisteAppDelegate.planleggBakgrunn() }
             }

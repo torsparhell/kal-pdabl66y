@@ -48,6 +48,12 @@ enum Eksperiment: String, CaseIterable, Identifiable {
         case .merke: return "Et lite tall på app-ikonet med hvor mange oppgaver som er igjen til dagsmålet. Det synker for hver oppgave og forsvinner når målet er nådd. Aldri hele bunken. Krever at dagsmålet er på."
         }
     }
+    /// Første setning av forklaringen – resten vises med et trykk i Innstillinger
+    var kortForklaring: String {
+        let f = forklaring
+        guard let r = f.range(of: ". ") else { return f }
+        return String(f[..<r.lowerBound]) + "."
+    }
     /// Gull og kombo er på noen dager og av andre i Auto, så vi kan sammenligne dagene.
     var tilfeldig: Bool { self == .gull || self == .kombo }
 }
@@ -329,10 +335,7 @@ extension Store {
         }
         var bonus = 0
         var deler: [String] = []
-        #if os(iOS)
-        // Nedtellingen i Dynamic Island fra andre oppgave på rad (k = 2 gir bonus på neste)
-        if k >= 2 && aktiv(.kombo) { KomboAktivitet.oppdater(k: k, poeng: todayStats().p) }
-        #endif
+        // Kombo-nedtellingen i Dynamic Island er fjernet sammen med kombo (18.12.2026, gk-gjoreliste-1-15)
         if k >= 3 && aktiv(.kombo) {
             let b = min(20, 5 * (k - 2))
             bonus += b
