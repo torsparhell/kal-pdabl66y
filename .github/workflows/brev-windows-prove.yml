@@ -64,6 +64,16 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (-not (Test-Path "$env:UT\app\Brev.exe")) { Write-Host "::error::Brev.exe mangler"; exit 1 }
 
+      - name: Snarvei «Brev prøve» i Start-menyen (så prøveutgaven kan startes som en vanlig app)
+        run: |
+          $lnk = 'C:\Users\Tor\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Brev prøve.lnk'
+          $skall = New-Object -ComObject WScript.Shell
+          $s = $skall.CreateShortcut($lnk)
+          $s.TargetPath = "$env:UT\app\Brev.exe"
+          $s.WorkingDirectory = "$env:UT\app"
+          $s.Description = "Prøveutgave av Brev (fra grenen brev-windows-prove)"
+          $s.Save()
+
       - name: Ferdig
         if: always()
         run: |
