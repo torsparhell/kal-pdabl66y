@@ -42,7 +42,7 @@ struct MottakerFelt<Felt: View>: View {
     /// To ulike vakttegn som byttes etter hver ⌫ i tomt felt. Teksten i lista endres ikke når en boble bare
     /// markeres, så feltet fikk aldri vakttegnet tilbake – andre ⌫ traff et helt tomt felt og gjorde ingenting
     /// (Tor 21.12.2026: «kan fortsatt ikke backspace for å fjerne navnet»). Nytt tegn = feltet tegnes på nytt.
-    private static let vakter = ["\u{200B}", "\u{2060}"]
+    private static var vakter: [String] { ["\u{200B}", "\u{2060}"] }
     @State private var vaktNr = 0
     private var vaktNå: String { Self.vakter[vaktNr % 2] }
     private static func harVakt(_ s: String) -> Bool { vakter.contains { s.contains($0) } }
