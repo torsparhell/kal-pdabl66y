@@ -49,8 +49,12 @@ enum ImageInliner {
             }
         }
         guard !data.isEmpty else { return nil }
-        var result = html
-        for (raw, uri) in data { result = result.replacingOccurrences(of: raw, with: uri) }
+        // Én NSMutableString for alle bildene, i stedet for en ny kopi av hele HTML-en per bilde (gk-brev-1-07)
+        let resultat = NSMutableString(string: html)
+        for (raw, uri) in data {
+            resultat.replaceOccurrences(of: raw, with: uri, options: [], range: NSRange(location: 0, length: resultat.length))
+        }
+        var result = resultat as String
         // srcset peker fortsatt på nettet og ville blitt valgt foran det lagrede bildet
         result = srcsetPattern.stringByReplacingMatches(in: result, range: NSRange(location: 0, length: (result as NSString).length),
                                                         withTemplate: "")
@@ -71,17 +75,26 @@ enum ImageInliner {
         }
         var data = Data()
         if http.expectedContentLength > 0 { data.reserveCapacity(Int(http.expectedContentLength)) }
+        // Samles i biter på 64 kB i stedet for å legge til byte for byte i Data (gk-brev-1-07)
+        var bit = [UInt8]()
+        bit.reserveCapacity(65_536)
         do {
             for try await byte in strøm {
-                data.append(byte)
-                if data.count >= maksBytes {
-                    strøm.task.cancel()
-                    return nil
+                bit.append(byte)
+                if bit.count == 65_536 {
+                    data.append(contentsOf: bit)
+                    bit.removeAll(keepingCapacity: true)
+                    if data.count >= maksBytes {
+                        strøm.task.cancel()
+                        return nil
+                    }
                 }
             }
         } catch {
             return nil
         }
+        data.append(contentsOf: bit)
+        if data.count >= maksBytes { return nil }
         return (data, http)
     }
 

@@ -39,8 +39,12 @@ enum SearchIndexDisk {
         }.value
     }
 
-    static func save(_ file: SearchIndexFile) {
-        Task.detached(priority: .utility) {
+    /// Lagringene går etter hverandre, så en eldre utgave aldri skrives over en nyere (gk-brev-1-21)
+    @MainActor private static var forrige: Task<Void, Never>?
+    @MainActor static func save(_ file: SearchIndexFile) {
+        let før = forrige
+        forrige = Task.detached(priority: .utility) {
+            await før?.value
             if let data = try? JSONEncoder().encode(file) {
                 try? data.write(to: url, options: .atomic)
                 url.utenforSikkerhetskopi()   // feiljakt b09-11
