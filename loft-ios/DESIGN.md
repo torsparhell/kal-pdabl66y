@@ -14,7 +14,7 @@
   når den er ferdig. Pillen øverst og knappen i søylen slår den av/på. Lytter ikke utenfor økta.
 - **Økta er fokusmodus:** én øvelse om gangen, kg × reps i store tall med −/+, rekorden før settet, settstripe,
   hvilering. «Sett ferdig» nederst i søylen (der tommelen er). «Ferdig» og «Forkast» ligger øverst / bak prikkene.
-- **Usikker** og **Opptatt** er synlige knapper på hver øvelse (Tor sliter med angst på senteret).
+- **Usikker** og **Opptatt** er synlige knapper på hver øvelse (for dagene senteret føles vanskelig).
 - **Økt ferdig:** oransje resultatkort (kg, hva det tilsvarer, rekorder, sett, hvile) som kan deles som bilde,
   styrkescore, coachens fortelling, følelse, «Del med venner». «Tilbake til økta» i stedet for Avbryt.
 - **Deling:** bare sammendrag (trening_delte_okter), og bare til folk som den som deler selv har godtatt. Elisabeths

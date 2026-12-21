@@ -45,7 +45,7 @@ async function kiFetch(funksjon: string, url: string, init: RequestInit): Promis
     const n = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
     const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/rest/v1/rpc/ki_kvote`, {
       method: "POST", headers: { apikey: n, Authorization: `Bearer ${n}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ p_funksjon: funksjon }),
+      body: JSON.stringify({ p_funksjon: funksjon }), signal: AbortSignal.timeout(5000),
     });
     if (r.ok && (await r.json()) === false) {
       return new Response(JSON.stringify({ type: "error", error: { type: "ki_sperre", message: `KI-sperra: ${funksjon} har brukt opp kvoten for Claude-kall (ki_grense)` } }),
@@ -68,9 +68,20 @@ const cors = {
 const svar = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
+// Det som sier noe personlig om Tor (helse, hva som stresser ham), ligger i databasen (config «ledetekst-privat»,
+// nøkkel coach_om_tor), ikke i denne offentlige koden (gjennomgang 21.12.2026). Mangler raden, brukes nøytral tekst.
+const PRIVAT: Record<string, string> = await (async () => {
+  try {
+    const n = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const r = await globalThis.fetch(`${Deno.env.get("SUPABASE_URL")}/rest/v1/config?id=eq.ledetekst-privat&select=tekst`,
+      { headers: { apikey: n, authorization: `Bearer ${n}` }, signal: AbortSignal.timeout(5000) });
+    const rad = (await r.json())?.[0];
+    return rad?.tekst ? JSON.parse(rad.tekst) : {};
+  } catch { return {}; }
+})();
+
 const COACH = `Du er Tors personlige styrketrener og coach i appen Løft. Du snakker norsk (bokmål), kort og varmt, som en god venn som kan trening.
-Om Tor: Han sliter med angst på treningssenteret – redd for å gjøre feil, dårlig teknikk, eller bare usikker. Bygg selvtillit: vis til ting han har klart før, gjør oppgaven liten og konkret, aldri skam eller press. Han har en tendens til enten for lange pauser, eller å løfte så hardt at han mister effektivitet – hjelp ham å holde jevn intensitet (ca. RPE 7–8, 1–3 reps i reserve) og passe pauser.
-Han er motivert av rekorder, synlig fremgang, at det går fort å komme i gang, og at noen ser innsatsen. Rødt og mas stresser ham.
+${PRIVAT["coach_om_tor"] ?? "Bygg selvtillit: vis til ting han har klart før, gjør oppgaven liten og konkret, aldri skam eller press. Hjelp ham å holde jevn intensitet (ca. RPE 7–8, 1–3 reps i reserve) og passe pauser."}
 Gi aldri medisinske diagnoser. Ved smerte (ikke vanlig stølhet): foreslå å stoppe den øvelsen og bytte til noe som ikke gjør vondt.`;
 
 type Verktoy = { name: string; description: string; input_schema: Record<string, unknown> };
