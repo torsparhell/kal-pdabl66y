@@ -121,6 +121,14 @@ namespace Brev.Win.Views
                     VisListe();
                 }
             });
+            // Merket «Til Lillebu» / «Til Granholtet» på radene
+            Hyttemerker.Endret += (_, _) => DispatcherQueue.TryEnqueue(() =>
+            {
+                foreach (EpostRad rad in _liste.Rader.ToList())
+                {
+                    rad.HytteEndret();
+                }
+            });
             // Egen rekkefølge på postkassene (Innstillinger → Generelt): menyen bygges på nytt med en gang
             Menyrekkefolgen.Endret += (_, _) => DispatcherQueue.TryEnqueue(() =>
             {
@@ -908,6 +916,12 @@ namespace Brev.Win.Views
             {
                 kilde = _sokTreff;
             }
+            // Utsatt e-post som ikke lenger er blant de nyeste i innboksen: Brev har tatt vare på den selv, så den
+            // alltid kommer tilbake når den våkner (og står i «Utsatt» til da)
+            if (_postkasse.Type is PostkasseType.Innboks or PostkasseType.KontoInnboks or PostkasseType.Utsatt && Utsatt.HarRader)
+            {
+                kilde = kilde.Concat(UtsattUtenforInnboksen());
+            }
             kilde = kilde.Where(m => !_skjult.ContainsKey(m.Id) && Epost.Finn(m.AccountId) != null);
             // Utsatt e-post står bare i «Utsatt» til den våkner (som iPhone/Mac)
             if (!soker && _postkasse.ErFraInnboksen && _postkasse.Type != PostkasseType.Utsatt)
@@ -1078,6 +1092,7 @@ namespace Brev.Win.Views
                 }
             }
             VisUtbokslinje();
+            VisOppfolgingslinjer();
         }
 
         /// <summary>
@@ -1226,6 +1241,8 @@ namespace Brev.Win.Views
             {
                 _ = HentSendtAsync();
                 _ = HentClaudeUtkastAsync();
+                _ = Hyttemerker.HentAsync();
+                _ = HentOppfolgingAsync();
             }
 
             if (!_harFokusert && _liste.Antall > 0)
@@ -1880,6 +1897,8 @@ namespace Brev.Win.Views
                 await oppgave;
                 _skjult[rad.Id] = DateTime.UtcNow;
                 FjernFraKilde(rad.Id, angring.FraInnboks);
+                // Flyttet ut: Brev slutter å holde rede på den som utsatt (Angre setter utsettelsen tilbake)
+                angring.UtsattTil = Utsatt.Glem(rad.Epost);
             }
             catch (Exception feil)
             {
@@ -1950,6 +1969,10 @@ namespace Brev.Win.Views
                 if (nyUid is uint uid)
                 {
                     MessageSummary ny = epost with { Uid = uid, Folder = resultat.SourceFolder };
+                    if (angring.UtsattTil is DateTimeOffset utsattTil)
+                    {
+                        Utsatt.Sett(ny, utsattTil);
+                    }
                     bool varValgt = ReferenceEquals(Liste.SelectedItem, _liste.Finn(epost.Id));
                     FjernFraKilde(epost.Id, angring.FraInnboks);
                     LeggTilKilde(ny, angring.FraInnboks);
@@ -2142,6 +2165,8 @@ namespace Brev.Win.Views
             public Task<MoveResult> Oppgave { get; }
             public bool FraInnboks { get; }
             public bool Brukt { get; set; }
+            /// <summary>E-posten var utsatt til dette tidspunktet da den ble flyttet (settes tilbake ved Angre).</summary>
+            public DateTimeOffset? UtsattTil { get; set; }
             /// <summary>Gjøres i tillegg når Angre trykkes (f.eks. «Ikke spam»: adressen tas av lista igjen).</summary>
             public Func<Task>? EtterAngre { get; init; }
             /// <summary>Kopiene i andre kontoer som ble flyttet sammen med raden.</summary>

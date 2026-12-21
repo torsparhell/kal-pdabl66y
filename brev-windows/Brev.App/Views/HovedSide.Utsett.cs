@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using Brev.Core;
 using Brev.Win.Services;
 using Brev.Win.ViewModels;
@@ -24,6 +26,11 @@ namespace Brev.Win.Views
                 return;
             }
             int antall = Utsatt.Antall(_innboks.Where(m => !_skjult.ContainsKey(m.Id)));
+            if (Utsatt.HarRader)
+            {
+                var inne = new HashSet<string>(_innboks.Select(Utsatt.Nokkel), StringComparer.Ordinal);
+                antall += Utsatt.Utenfor(inne, vaakne: false).Count(m => !_skjult.ContainsKey(m.Id));
+            }
             if (_utsattPunkt.InfoBadge is InfoBadge merke)
             {
                 merke.Value = antall;
@@ -31,6 +38,57 @@ namespace Brev.Win.Views
             else
             {
                 _utsattPunkt.InfoBadge = new InfoBadge { Value = antall };
+            }
+        }
+
+        /// <summary>Sist Brev sjekket at en vekket e-post fortsatt ligger på serveren (id → tidspunkt).</summary>
+        private readonly Dictionary<string, DateTime> _vekketSjekket = new Dictionary<string, DateTime>();
+
+        /// <summary>
+        /// Utsatt e-post som ikke er blant de nyeste innboksen henter: i «Utsatt» de som sover, i innboksen de som har
+        /// våknet (øverst, med tidspunktet de våknet). En utsatt e-post kommer derfor alltid tilbake, uansett hvor
+        /// gammel den er. Er den arkivert eller slettet et annet sted i mellomtiden, tas den bort igjen.
+        /// </summary>
+        private IEnumerable<MessageSummary> UtsattUtenforInnboksen()
+        {
+            var inne = new HashSet<string>(_innboks.Select(Utsatt.Nokkel), StringComparer.Ordinal);
+            bool sovende = _postkasse.Type == PostkasseType.Utsatt;
+            List<MessageSummary> liste = Utsatt.Utenfor(inne, vaakne: !sovende)
+                .Where(m => _postkasse.Type != PostkasseType.KontoInnboks || m.AccountId == _postkasse.KontoId)
+                .ToList();
+            if (!sovende)
+            {
+                foreach (MessageSummary m in liste)
+                {
+                    if (!_vekketSjekket.TryGetValue(m.Id, out DateTime sist) || DateTime.UtcNow - sist > TimeSpan.FromMinutes(10))
+                    {
+                        _vekketSjekket[m.Id] = DateTime.UtcNow;
+                        _ = BekreftVekketAsync(m);
+                    }
+                }
+            }
+            return liste;
+        }
+
+        /// <summary>Ligger den vekkede e-posten fortsatt der den lå? Er den borte (arkivert på telefonen o.l.), glemmes den.</summary>
+        private async Task BekreftVekketAsync(MessageSummary epost)
+        {
+            if (Epost.Finn(epost.AccountId) is not Account konto)
+            {
+                return;
+            }
+            try
+            {
+                await Epost.Tjeneste.FetchTextAsync(konto, epost);
+            }
+            catch (MailException feil) when (feil.Kind is MailErrorKind.MessageMissing or MailErrorKind.FolderMissing)
+            {
+                Utsatt.Glem(epost);
+                VisListe();
+            }
+            catch (Exception feil)
+            {
+                Logg.Feil("Sjekke utsatt e-post som har våknet", feil); // Uten nett o.l.: den blir stående, sjekkes igjen senere
             }
         }
 

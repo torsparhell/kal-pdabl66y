@@ -220,6 +220,14 @@ namespace Brev.Win.Views
             ByggUtkastkort();
             LukkBilde();
             Tillegg.Children.Clear();
+            // «Vis original» på invitasjonskortet gjelder bare e-posten den ble trykket på
+            if (_urortFor != rad.Id)
+            {
+                _visInvitasjonUrort = false;
+            }
+            _urortFor = rad.Id;
+            _ryddInvitasjon = false;
+            _ryddetLinje = null;
             Claude.Visibility = ClaudeAktiv && !serverKladd ? Visibility.Visible : Visibility.Collapsed;
             if (ClaudeAktiv && !serverKladd)
             {
@@ -1054,6 +1062,7 @@ namespace Brev.Win.Views
                 {
                     LasterRing.IsActive = false;
                     Visning.Opacity = 1;
+                    _ = RyddInvitasjonAsync(); // Googles gjentatte invitasjonstekst (bare når invitasjonskortet står over)
                 };
                 _visningKlar = true;
                 return true;

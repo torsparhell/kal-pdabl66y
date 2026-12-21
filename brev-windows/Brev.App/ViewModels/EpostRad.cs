@@ -49,6 +49,11 @@ namespace Brev.Win.ViewModels
         /// <summary>VIP-lista er endret: stjerna på raden oppdateres.</summary>
         public void VipEndret() => Endret(nameof(VipStjerne));
 
+        /// <summary>«  · Til Lillebu» etter avsenderen når regningen er foreslått sendt til hyttekomiteen (se <see cref="Hyttemerker"/>).</summary>
+        public string Hyttemerke => Hyttemerker.For(_epost);
+
+        public void HytteEndret() => Endret(nameof(Hyttemerke));
+
         /// <summary>E-posten er utsatt (eller ikke lenger utsatt): tiden på raden vises på nytt.</summary>
         public void UtsattEndret() => Endret(nameof(Tid));
 

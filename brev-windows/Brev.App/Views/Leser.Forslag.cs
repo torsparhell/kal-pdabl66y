@@ -83,7 +83,7 @@ namespace Brev.Win.Views
             });
             GjoremalMeny.Items.Add(new MenuFlyoutSeparator());
             GjoremalMeny.Items.Add(Menypunkt("Legg til i Gjøreliste", "\uE710", "", () => _ = LeggTilForslagAsync(rad, forslag)));
-            GjoremalMeny.Items.Add(Menypunkt("Avvis forslaget", "\uE711", "", () => _ = AvvisForslagAsync(forslag)));
+            GjoremalMeny.Items.Add(Menypunkt("Avvis forslaget", "\uE711", "", () => AvvisForslag(forslag)));
             GjoremalMeny.Items.Add(new MenuFlyoutSeparator());
             GjoremalMeny.Items.Add(Menypunkt("Lag eget gjøremål", "\uE73E", "", () => Be(LeserHandling.LagGjoremal, rad)));
         }
@@ -149,21 +149,52 @@ namespace Brev.Win.Views
             }
         }
 
-        private async Task AvvisForslagAsync(Gjoremalforslag forslag)
+        /// <summary>
+        /// «Avvis forslaget»: borte med en gang, med Angre i bobla. Serveren får beskjed først når angrefristen er ute
+        /// (7 sekunder), så Angre bare setter forslaget tilbake der det sto.
+        /// </summary>
+        private void AvvisForslag(Gjoremalforslag forslag)
+        {
+            if (ReferenceEquals(_forslag, forslag))
+            {
+                _forslag = null;
+                OppdaterGjoremalKnapp();
+            }
+            bool angret = false;
+            Microsoft.UI.Dispatching.DispatcherQueueTimer klokke = DispatcherQueue.CreateTimer();
+            klokke.Interval = TimeSpan.FromSeconds(7);
+            klokke.IsRepeating = false;
+            klokke.Tick += (_, _) =>
+            {
+                klokke.Stop();
+                if (!angret)
+                {
+                    _ = AvvisPaaServerenAsync(forslag);
+                }
+            };
+            klokke.Start();
+            Melding?.Invoke(this, new Varsel("Forslaget er avvist", () =>
+            {
+                angret = true;
+                klokke.Stop();
+                // Samme e-post står fortsatt åpen uten gjøremål: forslaget (og den blå ✦) tilbake
+                if (_forslag == null && _gjoremal.Count == 0 && SamtaleIder().Contains(forslag.MessageId))
+                {
+                    _forslag = forslag;
+                    OppdaterGjoremalKnapp();
+                }
+            }, 6));
+        }
+
+        private async Task AvvisPaaServerenAsync(Gjoremalforslag forslag)
         {
             try
             {
                 await Kontohenting.Synk.RpcAsync("brev_avvis_forslag", new JsonObject { ["p_token"] = null, ["p_id"] = forslag.Id });
-                if (ReferenceEquals(_forslag, forslag))
-                {
-                    _forslag = null;
-                    OppdaterGjoremalKnapp();
-                }
-                Melding?.Invoke(this, new Varsel("Forslaget er avvist"));
             }
             catch (Exception feil)
             {
-                Feilbanner.Vis("Avvis forslaget", feil, () => AvvisForslagAsync(forslag));
+                Feilbanner.Vis("Avvis forslaget", feil, () => AvvisPaaServerenAsync(forslag));
             }
         }
     }

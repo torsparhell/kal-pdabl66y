@@ -103,6 +103,10 @@ namespace Brev.Win.Views
                         !(rot.TryGetProperty("sikker", out JsonElement sikker) && sikker.ValueKind == JsonValueKind.False),
                         string.IsNullOrWhiteSpace(hytteNavn) || hytteNavn == "ingen" ? null : hytteNavn, Sann(rot, "videre_til_hytte"), Tekst(rot, "grunn"));
                     Fikensvarene[nokkel] = svar;
+                    if (svar.Hytte != null && svar.VidereTilHytte)
+                    {
+                        Hyttemerker.Sett(nokkel, svar.Hytte); // merket «Til Lillebu» på raden i lista
+                    }
                 }
                 catch (Exception feil)
                 {

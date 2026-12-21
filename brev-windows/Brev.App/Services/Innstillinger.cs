@@ -97,6 +97,13 @@ namespace Brev.Win.Services
         public System.Collections.Generic.Dictionary<string, DateTimeOffset>? UtsattEpost { get; set; }
 
         /// <summary>
+        /// Selve e-postene som er utsatt (hodet: konto, mappe, UID, avsender, emne), slått opp på samme nøkkel som
+        /// <see cref="UtsattEpost"/>. Da kommer e-posten alltid tilbake når den våkner, også når den ikke lenger er blant
+        /// de nyeste som hentes i innboksen.
+        /// </summary>
+        public System.Collections.Generic.Dictionary<string, Brev.Core.MessageSummary>? UtsattRader { get; set; }
+
+        /// <summary>
         /// Egen rekkefølge på postkassene i menyen (Innstillinger → Generelt → «Rekkefølge i menyen»): navnene på
         /// postkassetypene, øverst først. Tom = vanlig rekkefølge. Det som ikke står i lista, kommer til slutt.
         /// </summary>

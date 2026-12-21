@@ -146,7 +146,7 @@
                             <TextBlock
                                 Grid.Column="1"
                                 FontWeight="{x:Bind AvsenderVekt, Mode=OneWay}"
-                                TextWrapping="Wrap"><Run Text="{x:Bind VipStjerne, Mode=OneWay}" Foreground="#FFFFCC00" /><Run Text="{x:Bind Avsender}" /></TextBlock>
+                                TextWrapping="Wrap"><Run Text="{x:Bind VipStjerne, Mode=OneWay}" Foreground="#FFFFCC00" /><Run Text="{x:Bind Avsender}" /><Run Text="{x:Bind Hyttemerke, Mode=OneWay}" Foreground="#FF7FB0FF" FontSize="12" /></TextBlock>
                             <FontIcon
                                 Grid.Column="2"
                                 Glyph="&#xE840;"
@@ -279,7 +279,7 @@
                         Grid.Column="2"
                         FontWeight="{x:Bind AvsenderVekt, Mode=OneWay}"
                         TextWrapping="Wrap"
-                        VerticalAlignment="Center"><Run Text="{x:Bind VipStjerne, Mode=OneWay}" Foreground="#FFFFCC00" /><Run Text="{x:Bind Avsender}" /></TextBlock>
+                        VerticalAlignment="Center"><Run Text="{x:Bind VipStjerne, Mode=OneWay}" Foreground="#FFFFCC00" /><Run Text="{x:Bind Avsender}" /><Run Text="{x:Bind Hyttemerke, Mode=OneWay}" Foreground="#FF7FB0FF" FontSize="12" /></TextBlock>
                     <TextBlock
                         Grid.Column="3"
                         MaxWidth="420"
@@ -440,7 +440,7 @@
                             <TextBlock
                                 Grid.Column="1"
                                 FontWeight="{x:Bind AvsenderVekt, Mode=OneWay}"
-                                TextWrapping="Wrap"><Run Text="{x:Bind VipStjerne, Mode=OneWay}" Foreground="#FFFFCC00" /><Run Text="{x:Bind Avsender}" /></TextBlock>
+                                TextWrapping="Wrap"><Run Text="{x:Bind VipStjerne, Mode=OneWay}" Foreground="#FFFFCC00" /><Run Text="{x:Bind Avsender}" /><Run Text="{x:Bind Hyttemerke, Mode=OneWay}" Foreground="#FF7FB0FF" FontSize="12" /></TextBlock>
                             <FontIcon
                                 Grid.Column="2"
                                 Glyph="&#xE840;"

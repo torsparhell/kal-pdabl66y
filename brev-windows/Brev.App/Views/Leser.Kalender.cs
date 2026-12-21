@@ -55,6 +55,8 @@ namespace Brev.Win.Views
                 if (info.Metode is "REQUEST" or "PUBLISH" or "")
                 {
                     Tillegg.Children.Add(Invitasjonskort(rad, konto, innhold.Calendar!, info));
+                    // Kortet viser alt: Googles gjentatte dato, gjesteliste, svarknapper og bunntekst ryddes bort i e-posten under
+                    _ryddInvitasjon = !_visInvitasjonUrort;
                 }
                 return;
             }
@@ -83,6 +85,7 @@ namespace Brev.Win.Views
         private UIElement Motesvarlinjer(MessageSummary hode, IReadOnlyList<MessageSummary> andre)
         {
             var flate = new StackPanel { Spacing = 2 };
+            var tider = new List<(MessageSummary Svar, TextBlock Linje)>();
             foreach (MessageSummary svar in new[] { hode }.Concat(andre).OrderByDescending(m => m.Date))
             {
                 (Moteinnsvar Svar, string Tittel)? lest = Motesvarrad.Les(svar.RawSubject.Length > 0 ? svar.RawSubject : svar.Subject);
@@ -101,9 +104,22 @@ namespace Brev.Win.Views
                 linje.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 linje.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 linje.Children.Add(new FontIcon { Glyph = glyf, FontSize = 13, Foreground = new SolidColorBrush(farge), VerticalAlignment = VerticalAlignment.Center });
-                var tittel = new TextBlock { Text = lest.Value.Tittel, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
-                Grid.SetColumn(tittel, 1);
-                linje.Children.Add(tittel);
+                // Møtetittelen, og under den når møtet er («ons. 3. feb. 2027 kl. 09:00») – hentes fra kalenderdelen i svaret
+                var tekster = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+                tekster.Children.Add(new TextBlock { Text = lest.Value.Tittel, TextWrapping = TextWrapping.Wrap });
+                var naar = new TextBlock { FontSize = 12, Opacity = 0.7, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+                if (Motetider.TryGetValue(svar.Id, out string? kjent))
+                {
+                    naar.Text = kjent;
+                    naar.Visibility = kjent.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+                }
+                else
+                {
+                    tider.Add((svar, naar));
+                }
+                tekster.Children.Add(naar);
+                Grid.SetColumn(tekster, 1);
+                linje.Children.Add(tekster);
                 var pil = new FontIcon { Glyph = "\uE76C", FontSize = 10, Opacity = 0.6, VerticalAlignment = VerticalAlignment.Center };
                 Grid.SetColumn(pil, 2);
                 linje.Children.Add(pil);
@@ -123,7 +139,46 @@ namespace Brev.Win.Views
                 knapp.Click += (_, _) => FoldUt(valgt with { Subject = valgt.RawSubject.Length > 0 ? valgt.RawSubject : valgt.Subject });
                 flate.Children.Add(knapp);
             }
+            if (tider.Count > 0)
+            {
+                _ = HentMotetiderAsync(tider);
+            }
             return Tilleggskort(flate);
+        }
+
+        /// <summary>Møtetidspunktet per møtesvar (e-postens id → «ons. 3. feb. 2027 kl. 09:00», tom = finnes ikke i svaret).</summary>
+        private static readonly Dictionary<string, string> Motetider = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        /// <summary>
+        /// Henter kalenderdelen i hvert møtesvar (høyst 20, ett om gangen) og skriver møtetidspunktet under tittelen.
+        /// Stille ved feil: linja står da med bare tittelen.
+        /// </summary>
+        private static async Task HentMotetiderAsync(List<(MessageSummary Svar, TextBlock Linje)> tider)
+        {
+            foreach ((MessageSummary svar, TextBlock linje) in tider.Take(20))
+            {
+                if (Epost.Finn(svar.AccountId) is not Account konto)
+                {
+                    continue;
+                }
+                try
+                {
+                    MessageBody innhold = await Epost.Tjeneste.FetchBodyAsync(konto, svar);
+                    KalenderInfo? info = Kalender.Les(innhold.Calendar);
+                    string tid = info?.Start == null ? "" : Kalender.Naar(info);
+                    if (tid.Length > 0 && !string.IsNullOrWhiteSpace(info!.Sted))
+                    {
+                        tid += " · " + info.Sted!.Trim();
+                    }
+                    Motetider[svar.Id] = tid;
+                    linje.Text = tid;
+                    linje.Visibility = tid.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+                }
+                catch (Exception feil)
+                {
+                    Logg.Feil("Hente møtetidspunktet i et møtesvar", feil);
+                }
+            }
         }
 
         // ---- Invitasjonskortet ----
@@ -243,6 +298,20 @@ namespace Brev.Win.Views
             knapper.Children.Add(kalender);
             flate.Children.Add(knapper);
             flate.Children.Add(svarLinje);
+            // «Ryddet av Brev · Vis original» (som iPhone/Mac): vises først når noe faktisk er ryddet bort i e-posten
+            var ryddet = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Visibility = Visibility.Collapsed };
+            ryddet.Children.Add(new TextBlock { Text = "Ryddet av Brev", FontSize = 12, Opacity = 0.6, VerticalAlignment = VerticalAlignment.Center });
+            var visOriginal = new HyperlinkButton { Content = "Vis original", FontSize = 12, Padding = new Thickness(4, 0, 4, 0) };
+            ToolTipService.SetToolTip(visOriginal, "Vis e-posten slik Google sendte den, med alt");
+            visOriginal.Click += (_, _) =>
+            {
+                _visInvitasjonUrort = true;
+                _innholdId = rad.Id; // innholdet er alt hentet
+                _ = VisAsync(rad, _samtale, _serverKladd);
+            };
+            ryddet.Children.Add(visOriginal);
+            flate.Children.Add(ryddet);
+            _ryddetLinje = ryddet;
             VisSvar(Innstillinger.Felles.MotesvarSendt != null && Innstillinger.Felles.MotesvarSendt.TryGetValue(nokkel, out string? lagret) ? lagret : null);
             return Tilleggskort(flate);
         }
@@ -293,6 +362,67 @@ namespace Brev.Win.Views
             {
                 Feilbanner.Vis("Legg i kalender", Feilbanner.Kode(feil),
                     "Kalenderfila kunne ikke åpnes: " + Feiltekst.Norsk(feil) + " Har PC-en et kalenderprogram som tar .ics-filer?", null, feil);
+            }
+        }
+
+        // ---- Googles invitasjonstekst ryddes (som ryddJS punkt 9 i brev-ios/Brev/Models/Historikk.swift) ----
+
+        private bool _ryddInvitasjon;
+        private bool _visInvitasjonUrort;
+        private string? _urortFor;
+        private StackPanel? _ryddetLinje;
+
+        /// <summary>
+        /// Bare Googles egne invitasjoner (lenke til Google Kalender), og bare hele etiketter eller kjente setninger:
+        /// blokka rundt tas bort når den er kort (høyst 350 tegn) og ikke har lenke til selve møtet (Meet, Teams, Zoom)
+        /// eller til Drive/Docs. Gir antall blokker som ble fjernet.
+        /// </summary>
+        private const string RyddInvitasjonJs = @"(function(){
+  var body=document.body; if(!body||!body.querySelector('a[href*=""calendar.google.com""]')) return 0;
+  var STOY=/^(invitasjon fra google kalender|invitation from google calendar|du mottar denne e-posten|you are receiving this|videresending av denne invitasjonen|forwarding this invitation|svar for |reply for |vis all informasjon om aktiviteten|view all event details|vis alle gjesteopplysninger|view all guest info)/i;
+  var ETIKETT=/^(gjester|guests|deltakere|når|when|arrangør|organi[sz]er|ja|nei|kanskje|yes|no|maybe|flere alternativer|more options|finn ut mer|learn more)$/i;
+  var BLOKK=/^(DIV|P|TABLE|TBODY|TR|SECTION|ARTICLE|UL|OL|LI|H[1-6]|CENTER)$/;
+  function rent(t){return (t||'').replace(/\s+/g,' ').trim();}
+  function trygg(el){return !el.querySelector('a[href*=""meet.google.com""],a[href*=""teams.microsoft.com""],a[href*=""zoom.us""],a[href*=""drive.google.com""],a[href*=""docs.google.com""]');}
+  var fjern=[], gaa=document.createTreeWalker(body,NodeFilter.SHOW_TEXT), tn;
+  while((tn=gaa.nextNode())){
+    var tt=rent(tn.data);
+    if(!(STOY.test(tt)||ETIKETT.test(tt))) continue;
+    var el=tn.parentNode, best=null;
+    while(el&&el!==body){
+      if(BLOKK.test(el.nodeName)||el.nodeName==='TD'){
+        if(rent(el.textContent).length>350||!trygg(el)) break;
+        best=el;
+        if(el.querySelector('a[href*=""calendar.google.com""]')) break;
+      }
+      el=el.parentNode;
+    }
+    if(best&&fjern.indexOf(best)<0) fjern.push(best);
+  }
+  var n=0;
+  fjern.forEach(function(el){ if(el.isConnected){ el.parentNode.removeChild(el); n++; } });
+  return n;
+})()";
+
+        /// <summary>Kjøres når e-posten er ferdig lastet i visningen (se SikreVisningAsync).</summary>
+        private async Task RyddInvitasjonAsync()
+        {
+            if (!_ryddInvitasjon)
+            {
+                return;
+            }
+            int versjon = _versjon;
+            try
+            {
+                string svar = await Visning.CoreWebView2.ExecuteScriptAsync(RyddInvitasjonJs);
+                if (versjon == _versjon && int.TryParse(svar, out int fjernet) && fjernet > 0 && _ryddetLinje != null)
+                {
+                    _ryddetLinje.Visibility = Visibility.Visible;
+                }
+            }
+            catch (Exception feil)
+            {
+                Logg.Feil("Rydde Googles invitasjonstekst", feil); // E-posten vises da som den er
             }
         }
 

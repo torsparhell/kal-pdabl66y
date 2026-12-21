@@ -29,7 +29,11 @@ namespace Brev.Win.Services
         private static Dictionary<string, DateTimeOffset> Alle =>
             Innstillinger.Felles.UtsattEpost ??= new Dictionary<string, DateTimeOffset>();
 
-        private static string Nokkel(MessageSummary epost) =>
+        private static Dictionary<string, MessageSummary> Rader =>
+            Innstillinger.Felles.UtsattRader ??= new Dictionary<string, MessageSummary>();
+
+        /// <summary>Nøkkelen e-posten har i utsatt-lista (Message-ID, ellers id-en i Brev).</summary>
+        public static string Nokkel(MessageSummary epost) =>
             string.IsNullOrWhiteSpace(epost.MessageId) ? epost.Id : epost.MessageId!.Trim();
 
         /// <summary>Når e-posten kommer tilbake, eller null når den ikke er utsatt (lenger).</summary>
@@ -45,7 +49,56 @@ namespace Brev.Win.Services
         public static void Sett(MessageSummary epost, DateTimeOffset tid)
         {
             Alle[Nokkel(epost)] = tid;
+            Rader[Nokkel(epost)] = epost;
             Lagre();
+        }
+
+        /// <summary>Finnes det utsatt e-post som Brev må holde rede på selv (til VisListe, så den slipper å lete hver gang)?</summary>
+        public static bool HarRader => Innstillinger.Felles.UtsattRader is { Count: > 0 };
+
+        /// <summary>
+        /// Utsatt e-post som ikke er blant e-postene innboksen har hentet (<paramref name="iInnboksen"/> = nøklene til
+        /// dem som er hentet). <paramref name="vaakne"/>: de som har våknet og skal tilbake i innboksen – de får
+        /// tidspunktet de våknet som dato, så de står øverst. Ellers de som fortsatt sover (til postkassen «Utsatt»).
+        /// </summary>
+        public static List<MessageSummary> Utenfor(ICollection<string> iInnboksen, bool vaakne)
+        {
+            var ut = new List<MessageSummary>();
+            DateTimeOffset naa = DateTimeOffset.Now;
+            foreach (KeyValuePair<string, MessageSummary> par in Rader)
+            {
+                if (iInnboksen.Contains(par.Key) || !Alle.TryGetValue(par.Key, out DateTimeOffset tid))
+                {
+                    continue;
+                }
+                if (vaakne && tid <= naa)
+                {
+                    ut.Add(par.Value with { Date = tid });
+                }
+                else if (!vaakne && tid > naa)
+                {
+                    ut.Add(par.Value);
+                }
+            }
+            return ut;
+        }
+
+        /// <summary>
+        /// E-posten er arkivert, slettet eller flyttet (eller finnes ikke lenger på serveren): Brev slutter å holde
+        /// rede på den. Gir tidspunktet den var utsatt til (til Angre), eller null.
+        /// </summary>
+        public static DateTimeOffset? Glem(MessageSummary epost)
+        {
+            string nokkel = Nokkel(epost);
+            bool hadde = Alle.TryGetValue(nokkel, out DateTimeOffset tid);
+            bool rad = Rader.Remove(nokkel);
+            if (!hadde && !rad)
+            {
+                return null;
+            }
+            Alle.Remove(nokkel);
+            Lagre();
+            return hadde ? tid : null;
         }
 
         /// <summary>Tar bort utsettelsen. Gir tidspunktet den hadde (til Angre), eller null.</summary>
@@ -57,17 +110,23 @@ namespace Brev.Win.Services
                 return null;
             }
             Alle.Remove(nokkel);
+            Rader.Remove(nokkel);
             Lagre();
             return tid;
         }
 
         private static void Lagre()
         {
-            // Det som har våknet for over en uke siden, ryddes bort
-            DateTimeOffset grense = DateTimeOffset.Now.AddDays(-7);
+            // Det som våknet for over 60 dager siden, ryddes bort (til da holder Brev e-posten synlig i innboksen)
+            DateTimeOffset grense = DateTimeOffset.Now.AddDays(-60);
             foreach (string gammel in Alle.Where(p => p.Value < grense).Select(p => p.Key).ToList())
             {
                 Alle.Remove(gammel);
+                Rader.Remove(gammel);
+            }
+            foreach (string lost in Rader.Keys.Where(k => !Alle.ContainsKey(k)).ToList())
+            {
+                Rader.Remove(lost);
             }
             Innstillinger.Felles.Lagre();
             Endret?.Invoke(null, EventArgs.Empty);
