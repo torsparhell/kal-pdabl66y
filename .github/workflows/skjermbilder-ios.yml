@@ -1,0 +1,19 @@
+# PROBE (midlertidig, bare på grenen skjermbilder/probe): hvilke simulatorer finnes på GitHub-maskinen?
+name: Skjermbilder (iPhone)
+on:
+  push:
+    branches: ["skjermbilder/**"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: xcode-27
+    timeout-minutes: 10
+    steps:
+      - run: |
+          ls -d /Applications/Xcode*.app
+          xcodebuild -version
+          xcrun simctl list devicetypes
+          xcrun simctl list runtimes
+          xcrun simctl list devices available
+          sw_vers
