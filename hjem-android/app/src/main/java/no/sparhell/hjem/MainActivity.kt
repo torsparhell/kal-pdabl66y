@@ -21,6 +21,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import no.sparhell.handlefelles.HandleLager
 
 class MainActivity : ComponentActivity() {
     private val modell: HjemModell by viewModels()
@@ -28,6 +29,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         Api.init(applicationContext)
         Krasj.start(applicationContext)
+        // Handlelista er den felles lista (felles/HandleAndroid, Tor 21.12.2026 skisse 3A) med Hjems innlogging
+        HandleLager.init(applicationContext)
+        HandleLager.tilgang = { if (!Api.innlogget) null else Api.token() ?: throw java.io.IOException("uten nett") }
+        HandleLager.hvemFraApp = { modell.hvem }
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         // Varsel ved nye beskjeder og ting på listene (0.3): spør om lov og start bakgrunnssjekken
@@ -57,6 +62,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         modell.fullforAngre()
+        HandleLager.fullforAngre()
     }
 }
 

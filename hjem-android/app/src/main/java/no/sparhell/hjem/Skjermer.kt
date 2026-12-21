@@ -1,6 +1,13 @@
 package no.sparhell.hjem
 
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import no.sparhell.handlefelles.HandleAngreBoble
+import no.sparhell.handlefelles.HandleLager
+import no.sparhell.handlefelles.HandleListeSkjerm
+import no.sparhell.handlefelles.HandlePleier
+import no.sparhell.handlefelles.HandleRad
 
 import androidx.compose.material3.Switch
 
@@ -104,6 +111,8 @@ fun HjemApp(m: HjemModell) {
     Box(Modifier.fillMaxSize()) {
         if (m.innlogget) HovedSkjerm(m) else LoginSkjerm(m)
         m.feil?.let { f -> Feilbanner(f, lukk = { m.feil = null }) }
+        // Angre-boblen for den felles handlelista (når Hjems egen boble ikke står der)
+        if (m.angre == null) HandleAngreBoble(Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp))
         m.angre?.let { a ->
             Card(
                 Modifier.align(Alignment.BottomCenter).padding(16.dp).navigationBarsPadding(),
@@ -286,7 +295,7 @@ private fun LazyListScope.vaer(m: HjemModell) = seksjon("Været", m) {
 
 private fun LazyListScope.husk(m: HjemModell) = seksjon("Husk i dag", m) {
     val huske = m.liste.filter { !it.done && it.liste == "huske" && (it.frist ?: "9") <= m.dag }
-    val handle = m.liste.filter { !it.done && it.liste == "handle" }
+    val handle = HandleLager.varer   // den felles handlelista (felles/HandleAndroid)
     val nye = m.beskjeder.filter { it.settAt == null && m.erTilMeg(it) }
     huske.forEach { ListeRadRad(m, it, visFrist = false) }
     if (handle.isNotEmpty()) {
@@ -340,6 +349,12 @@ private fun LazyListScope.lister(m: HjemModell) {
         var valgt by rememberSaveable { mutableStateOf(Api.prefs.getString("liste", "handle") ?: "handle") }
         var ny by rememberSaveable { mutableStateOf("") }
         var frist by rememberSaveable { mutableStateOf<String?>(Dato.idag) }
+        var visHandle by rememberSaveable { mutableStateOf(false) }
+        if (visHandle) {
+            Dialog(onDismissRequest = { visHandle = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+                HandleListeSkjerm(lukk = { visHandle = false })
+            }
+        }
         Column {
             Spacer(Modifier.heightIn(min = 16.dp))
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -357,13 +372,25 @@ private fun LazyListScope.lister(m: HjemModell) {
                 border = if (m.erEink) CardDefaults.outlinedCardBorder() else null,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
             ) {
-                val rader = m.liste.filter { it.liste == valgt }
-                    .sortedWith(compareBy<ListeRad>({ it.done }, { it.frist ?: "9" }, { it.createdAt }))
-                rader.forEachIndexed { i, r ->
-                    if (i > 0) HorizontalDivider(Modifier.padding(start = 56.dp))
-                    ListeRadRad(m, r, visFrist = true)
+                // Handlelista er den felles lista (felles/HandleAndroid, Tor 21.12.2026 skisse 3A): samme rader, kø og angre
+                // som i Handle-appen. Huskelista er som før.
+                var antall = 0
+                if (valgt == "handle") {
+                    HandleLager.varer.forEachIndexed { i, v ->
+                        if (i > 0) HorizontalDivider(Modifier.padding(start = 56.dp))
+                        HandleRad(v)
+                    }
+                    antall = HandleLager.varer.size
+                } else {
+                    val rader = m.liste.filter { it.liste == valgt }
+                        .sortedWith(compareBy<ListeRad>({ it.done }, { it.frist ?: "9" }, { it.createdAt }))
+                    rader.forEachIndexed { i, r ->
+                        if (i > 0) HorizontalDivider(Modifier.padding(start = 56.dp))
+                        ListeRadRad(m, r, visFrist = true)
+                    }
+                    antall = rader.size
                 }
-                if (rader.isNotEmpty()) HorizontalDivider(Modifier.padding(start = 56.dp))
+                if (antall > 0) HorizontalDivider(Modifier.padding(start = 56.dp))
                 TextField(
                     ny, { ny = it },
                     placeholder = { Text(if (valgt == "handle") "Legg til vare" else "Legg til noe å huske") },
@@ -376,6 +403,13 @@ private fun LazyListScope.lister(m: HjemModell) {
                     ),
                     modifier = Modifier.fillMaxWidth().padding(start = 40.dp),
                 )
+                if (valgt == "handle") {
+                    // «Pleier å kjøpe» som brikker, og hele den felles lista (med Handlet) bak «Hele lista»
+                    Column(Modifier.padding(start = 56.dp, end = 16.dp, bottom = 8.dp)) {
+                        HandlePleier()
+                        TextButton(onClick = { visHandle = true }) { Text("Hele lista") }
+                    }
+                }
                 if (valgt == "huske") {
                     Row(Modifier.padding(start = 56.dp, end = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(null to "Ingen dato", Dato.idag to "I dag", Dato.imorgen to "I morgen").forEach { (v, navn) ->
