@@ -118,10 +118,17 @@ struct PageScript {
         PageScript(file: "innlogging", atStart: false, world: .page, guardJS: "true"),
     ]
 
+    /// Skriptfilene ligger i appen og endres aldri mens den kjører: les hver fil én gang, ikke én gang per nettvindu
+    /// (opptil ni vinduer leste alle filene, ca. 260 kB, på hovedtråden ved oppstart – feiljakt 22.12.2026).
+    /// Brukes bare fra hovedtråden (WebStore.installScripts).
+    nonisolated(unsafe) private static var lest: [String: String] = [:]
+
     var source: String? {
+        if let js = Self.lest[file] { return "if (\(guardJS)) {\n\(js)\n}" }
         let url = Bundle.main.url(forResource: file, withExtension: "js")
             ?? Bundle.main.url(forResource: file, withExtension: "js", subdirectory: "Scripts")
         guard let url, let js = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+        Self.lest[file] = js
         return "if (\(guardJS)) {\n\(js)\n}"
     }
 }

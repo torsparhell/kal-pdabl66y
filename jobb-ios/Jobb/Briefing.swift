@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Security
 import WebKit
@@ -184,7 +185,16 @@ extension WebStore {
         var shorts: [String] = []
         for v in vending {
             let pdf = v.data, tog = t.id
-            shorts = await Task.detached(priority: .utility) { await Self.lokFromVendingsliste(pdf: pdf, train: tog) }.value
+            // Samme fil for samme tog gir samme svar: tekstgjenkjenningen (tung) gjøres én gang per fil, ikke ved hver
+            // briefing hvert 10.–20. minutt (feiljakt 22.12.2026). Nøkkelen er innholdet, så en endret liste leses på nytt.
+            let nokkel = tog + "|" + SHA256.hash(data: pdf).map { String(format: "%02x", $0) }.joined()
+            if let lest = vendingLest[nokkel] {
+                shorts = lest
+            } else {
+                shorts = await Task.detached(priority: .utility) { await Self.lokFromVendingsliste(pdf: pdf, train: tog) }.value
+                if vendingLest.count > 80 { vendingLest.removeAll() }
+                vendingLest[nokkel] = shorts
+            }
             if !shorts.isEmpty { break }
         }
         vendingShorts[t.id] = shorts
@@ -410,7 +420,10 @@ extension WebStore {
 
     private func openGTPSDefault(_ id: String) {
         guard !gtpsUserNavigated, let url = URL(string: "https://gtps2.cargonet.no/main.page?currentLocationId=\(id)") else { return }
-        view(for: .gtps).load(URLRequest(url: url))
+        // Står kartet alt på dette loket, lastes det ikke på nytt (som FIDO over). Før ble hele kartet lastet ved hver
+        // briefing og hvert 2. minutt under kjøring, så det hoppet tilbake mens Tor så på det (feiljakt 22.12.2026).
+        let v = view(for: .gtps)
+        if v.url != url { v.load(URLRequest(url: url)) }
     }
 
     /// «Kart»-knappen på Tog-siden

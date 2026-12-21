@@ -114,6 +114,8 @@ final class WebStore: NSObject, ObservableObject {
     private var lokVarselSig: [String: String] = [:]
     /// Lok lest fra vendingslista per tog (tekstgjenkjenning er treg, så den gjøres ikke på nytt ved hver oppfrisking)
     var vendingShorts: [String: [String]] = [:]
+    /// Det tekstgjenkjenningen fant i en vendingsliste, per tog og filinnhold (Briefing.swift) – bare i minnet
+    var vendingLest: [String: [String]] = [:]
     var lastBriefing: Date?
     /// Har du selv gått et annet sted i FIDO/GTPS? Da lar appen den være.
     var fidoUserNavigated = false

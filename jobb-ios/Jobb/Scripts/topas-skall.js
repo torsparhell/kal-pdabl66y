@@ -1544,7 +1544,21 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   }
 
   // ---------- oppdatering ----------
-  async function refresh(force) {
+  // To «hent alt på nytt» rett etter hverandre for samme visning, dag og tog deler én henting (feiljakt 22.12.2026):
+  // når appen åpnes etter lang tid, ber både siden selv (visibilitychange) og appen (__jobbRefresh) om det samme,
+  // og før ble dagsplanen og alle togene hentet dobbelt. Har visningen, dagen eller toget endret seg, hentes det på nytt.
+  function refresh(force) {
+    if (!force) return hent(false);
+    const nokkel = S.view + '|' + S.day + '|' + (S.train ? S.train.id + '/' + S.train.date : '');
+    const p0 = refresh.tvungen;
+    if (p0 && p0.nokkel === nokkel) return p0.p;
+    const mitt = { nokkel, p: null };
+    refresh.tvungen = mitt;
+    const ferdig = () => { if (refresh.tvungen === mitt) refresh.tvungen = null; };
+    mitt.p = hent(true).then(ferdig, ferdig);
+    return mitt.p;
+  }
+  async function hent(force) {
     S.err = '';
     S.loading = true;
     try {
