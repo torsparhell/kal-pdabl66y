@@ -210,8 +210,19 @@ enum DateSections {
         // ID-en må ikke avhenge av hvor mange seksjoner som står over (Tor 4.12.2026): forsvant den siste
         // e-posten i «I går», fikk alle seksjonene under ny ID, ble bygget på nytt og lista hoppet.
         var seen: [String: Int] = [:]
+        // Tittelen er lik for alle e-poster fra samme dag: regnes ut én gang per dag, ikke 4–6 kalenderoppslag
+        // (med ukegrensen) per e-post ved hver tegning (yt-brev-04)
+        let cal = CalendarMath.cal
+        var perDag: [Date: String] = [:]
         for item in items {
-            let title = byYear ? Self.searchTitle(for: item.date, now: now) : Self.title(for: item.date, now: now)
+            let dag = cal.startOfDay(for: item.date)
+            let title: String
+            if let kjent = perDag[dag] {
+                title = kjent
+            } else {
+                title = byYear ? Self.searchTitle(for: item.date, now: now) : Self.title(for: item.date, now: now)
+                perDag[dag] = title
+            }
             if sections.last?.title == title {
                 sections[sections.count - 1].items.append(item)
             } else {

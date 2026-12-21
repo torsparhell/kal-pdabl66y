@@ -74,15 +74,37 @@ enum PreviewDisk {
         return decoded
     }
 
-    /// Skriver til disk høyst én gang i minuttet, utenfor hovedtråden. Fila kan være flere MB, og før
-    /// ble hele den skrevet på nytt for hver nye forhåndsvisning (for mye skriving på Mac, 12.12.2026).
+    /// Noe er endret siden fila sist ble skrevet
+    private static var ulagret = false
+
+    /// Skriver med en gang når appen går i bakgrunnen (iPhone) eller avsluttes (Mac, synkront) – se scheduleSave
+    static func skrivNå(synkront: Bool = false) {
+        guard ulagret, ferdigLest else { return }
+        ulagret = false
+        let snapshot = map
+        let target = url
+        let skriv: @Sendable () -> Void = {
+            if let data = try? JSONEncoder().encode(snapshot) {
+                try? data.write(to: target, options: .atomic)
+                target.utenforSikkerhetskopi()
+            }
+        }
+        if synkront { skriv() } else { Task.detached(priority: .utility) { skriv() } }
+    }
+
+    /// Skriver til disk høyst hvert 10. minutt, utenfor hovedtråden, og når appen går i bakgrunnen (skrivNå).
+    /// Fila kan være 5 MB, og med ett minutt mellom skrivingene ble det opptil 300 MB i timen mens Tor bladde i
+    /// mapper og søk (yt-brev-12) – samme grep som tekstindeksen fikk 21.12.2026.
     private static func scheduleSave() {
+        ulagret = true
         // En lagring venter alt: den tar med endringen
         guard saveTask == nil else { return }
         saveTask = Task {
-            try? await Task.sleep(for: .seconds(60))
+            try? await Task.sleep(for: .seconds(600))
             saveTask = nil
             guard ferdigLest else { scheduleSave(); return }
+            guard ulagret else { return }
+            ulagret = false
             if map.count > limit {
                 // De eldste e-postene går ut først
                 let drop = map.sorted { $0.value.t < $1.value.t }.prefix(map.count - limit * 9 / 10)

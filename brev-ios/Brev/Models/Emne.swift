@@ -33,8 +33,15 @@ enum Emne {
         splitt(emne).rest
     }
 
-    /// Til visning: «Sv: » eller «Vs: » én gang foran, avhengig av den ytterste forstavelsen
+    /// Til visning: «Sv: » eller «Vs: » én gang foran, avhengig av den ytterste forstavelsen.
+    /// Svaret huskes per råtekst: `MailItem.subject` leses for hver e-post hver gang lista og samtalene regnes
+    /// ut, og hvert kall var 3–5 regex-søk (yt-brev-01).
     static func ryddet(_ emne: String) -> String {
+        ryddetHusk.verdi(emne) { ryddetUtenHusk(emne) }
+    }
+    private static let ryddetHusk = Husk()
+
+    private static func ryddetUtenHusk(_ emne: String) -> String {
         let (første, rest) = splitt(emne)
         let helt = utenSpamMerke(emne).trimmingCharacters(in: .whitespacesAndNewlines)
         guard let første else { return helt }
@@ -62,5 +69,25 @@ enum Emne {
             s = utenSpamMerke(String(s[hele.upperBound...]))
         }
         return (første, s.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+}
+
+/// Lite, trådsikkert mellomlager for tekst → tekst som regnes ut med regex (emner). Tømmes når det er fullt.
+final class Husk: @unchecked Sendable {
+    private var lager: [String: String] = [:]
+    private let lås = NSLock()
+    private let tak: Int
+    init(tak: Int = 5000) { self.tak = tak }
+
+    func verdi(_ nøkkel: String, _ regn: () -> String) -> String {
+        lås.lock()
+        if let v = lager[nøkkel] { lås.unlock(); return v }
+        lås.unlock()
+        let v = regn()
+        lås.lock()
+        if lager.count >= tak { lager.removeAll(keepingCapacity: true) }
+        lager[nøkkel] = v
+        lås.unlock()
+        return v
     }
 }

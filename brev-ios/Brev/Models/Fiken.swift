@@ -303,16 +303,37 @@ enum Fiken {
         UserDefaults.standard.set(Array(list.suffix(2000)), forKey: skannetKey)
     }
 
+    // Sendte og avviste holdes i minnet (lest én gang, oppdatert når det skrives): hver rad i e-postlista leste
+    // før hele ordboka og hele lista fra UserDefaults opptil tre ganger per tegning (yt-brev-03)
+    private static let minneLås = NSLock()
+    nonisolated(unsafe) private static var sendtMinne: [String: Double]?
+    nonisolated(unsafe) private static var avvistMinne: Set<String>?
+
+    private static func sendte() -> [String: Double] {
+        minneLås.lock(); defer { minneLås.unlock() }
+        if let m = sendtMinne { return m }
+        let m = UserDefaults.standard.dictionary(forKey: sentKey) as? [String: Double] ?? [:]
+        sendtMinne = m
+        return m
+    }
+
+    private static func avviste() -> Set<String> {
+        minneLås.lock(); defer { minneLås.unlock() }
+        if let m = avvistMinne { return m }
+        let m = Set(UserDefaults.standard.stringArray(forKey: dismissedKey) ?? [])
+        avvistMinne = m
+        return m
+    }
+
     static func sentDate(_ item: MailItem) -> Date? {
-        let all = UserDefaults.standard.dictionary(forKey: sentKey) as? [String: Double] ?? [:]
-        return all[key(item)].map(Date.init(timeIntervalSince1970:))
+        sendte()[key(item)].map(Date.init(timeIntervalSince1970:))
     }
 
     static func markSent(_ item: MailItem) { markSent(key: key(item)) }
     /// Lagres også i databasen (brev_fiken_sendt), så iPhone og Mac vet om hverandres sendinger (Tor 18.12.2026:
     /// kortet spurte igjen om en faktura han alt hadde sendt – før lå «sendt» bare på enheten han trykket på)
     static func markSent(key: String, dato: Date = Date(), tilServer: Bool = true) {
-        var all = UserDefaults.standard.dictionary(forKey: sentKey) as? [String: Double] ?? [:]
+        var all = sendte()
         all[key] = dato.timeIntervalSince1970
         if tilServer {
             // Ett forsøk til ved feil, så den andre enheten ikke spør om samme faktura igjen (feiljakt 20.12.2026)
@@ -334,16 +355,19 @@ enum Fiken {
         if all.count > 3000 {
             for k in all.sorted(by: { $0.value < $1.value }).prefix(all.count - 3000).map(\.key) { all[k] = nil }
         }
+        minneLås.lock(); sendtMinne = all; minneLås.unlock()
         UserDefaults.standard.set(all, forKey: sentKey)
     }
 
     static func isDismissed(_ item: MailItem) -> Bool {
-        (UserDefaults.standard.stringArray(forKey: dismissedKey) ?? []).contains(key(item))
+        avviste().contains(key(item))
     }
 
     static func dismiss(_ item: MailItem) {
         var list = UserDefaults.standard.stringArray(forKey: dismissedKey) ?? []
         list.append(key(item))
-        UserDefaults.standard.set(Array(list.suffix(2000)), forKey: dismissedKey)
+        let beholdt = Array(list.suffix(2000))
+        minneLås.lock(); avvistMinne = Set(beholdt); minneLås.unlock()
+        UserDefaults.standard.set(beholdt, forKey: dismissedKey)
     }
 }

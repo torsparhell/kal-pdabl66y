@@ -68,18 +68,40 @@ struct MailSearchQuery: Equatable, Sendable {
     /// Treff i det som allerede er hentet (vises med en gang, før serveren svarer)
     /// `tekst`: teksten i e-posten fra tekstindeksen (siste 30 dager), allerede med små bokstaver
     func matches(_ item: MailItem, tekst: String? = nil) -> Bool {
-        let sender = (item.senderName + " " + item.senderAddress).lowercased()
-        let recipients = MailItem.all(item.info.toAddresses).map { ($0.name ?? "") + " " + $0.address }
-            .joined(separator: " ").lowercased()
-        let everything = [item.subject, sender, recipients, item.preview ?? ""].joined(separator: " ").lowercased()
-        for f in from where !sender.contains(f.lowercased()) { return false }
-        for t in to where !recipients.contains(t.lowercased()) { return false }
-        for s in subject where !item.subject.lowercased().contains(s.lowercased()) { return false }
-        for w in words + phrases {
-            let ord = w.lowercased()
-            if !everything.contains(ord) && !(tekst?.contains(ord) ?? false) { return false }
+        let felt = Self.søkefelt(item)
+        for f in from where !felt.avsender.contains(f.lowercased()) { return false }
+        for t in to where !felt.mottakere.contains(t.lowercased()) { return false }
+        for s in subject where !felt.emne.contains(s.lowercased()) { return false }
+        let ord = (words + phrases).map { $0.lowercased() }
+        guard !ord.isEmpty else { return true }
+        let forhåndsvisning = (item.preview ?? "").lowercased()
+        for o in ord where !felt.alt.contains(o) && !forhåndsvisning.contains(o) && !(tekst?.contains(o) ?? false) {
+            return false
         }
         return true
+    }
+
+    /// Emne, avsender og mottakere med små bokstaver, laget én gang per e-post. Før ble de bygget på nytt for
+    /// hver post i årsindeksen (titusenvis) for hvert tastetrykk i søkefeltet (yt-brev-11).
+    private struct Søkefelt { let emne: String; let avsender: String; let mottakere: String; let alt: String }
+    private static let feltLås = NSLock()
+    nonisolated(unsafe) private static var feltLager: [String: Søkefelt] = [:]
+
+    private static func søkefelt(_ item: MailItem) -> Søkefelt {
+        // E-postens id er fast for emne, avsender og mottakere (ny mappe gir ny id)
+        feltLås.lock()
+        if let f = feltLager[item.id] { feltLås.unlock(); return f }
+        feltLås.unlock()
+        let emne = item.subject.lowercased()
+        let avsender = (item.senderName + " " + item.senderAddress).lowercased()
+        let mottakere = MailItem.all(item.info.toAddresses).map { ($0.name ?? "") + " " + $0.address }
+            .joined(separator: " ").lowercased()
+        let f = Søkefelt(emne: emne, avsender: avsender, mottakere: mottakere, alt: emne + " " + avsender + " " + mottakere)
+        feltLås.lock()
+        if feltLager.count >= 80_000 { feltLager.removeAll(keepingCapacity: true) }
+        feltLager[item.id] = f
+        feltLås.unlock()
+        return f
     }
 
     /// Søket slik IMAP-serveren forstår det (TEXT søker i både overskrifter og innhold)

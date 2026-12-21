@@ -783,19 +783,30 @@ struct ComposeView: View {
     }
 
     /// Skannet dokument: alle sidene som ÉN PDF, med navn etter innholdet og datoen
+    /// PDF-en lages utenfor hovedtråden, som filer og bilder fra Bilder: før sto skrivevinduet stille uten hjul
+    /// etter «Lagre» i skanneren, lenger jo flere sider (yt-brev-13)
     private func addScan(_ sider: [UIImage]) {
-        guard let data = KameraVedlegg.pdf(av: sider) else { return }
-        let navn = KameraVedlegg.skannNavn(opptatt: context.attachments.map(\.filename))
-        context.attachments.append(Attachment(filename: navn, mimeType: "application/pdf", data: data))
-        pastedImage += 1
+        guard !sider.isEmpty else { return }
+        Task {
+            let data = await Task.detached(priority: .userInitiated) { KameraVedlegg.pdf(av: sider) }.value
+            guard let data else { return }
+            // Navnet velges nå, så det ikke kolliderer med noe som ble lagt ved i mellomtiden
+            let navn = KameraVedlegg.skannNavn(opptatt: context.attachments.map(\.filename))
+            context.attachments.append(Attachment(filename: navn, mimeType: "application/pdf", data: data))
+            pastedImage += 1
+        }
     }
 
     /// Bilde tatt med kameraet: vedlegg som bilder fra «Bilder» (bildestørrelsen velges ved Send, som for dem)
     private func addCameraPhoto(_ bilde: UIImage) {
-        guard let data = bilde.jpegData(compressionQuality: 0.9) else { return }
-        let name = "Bilde \(context.attachments.count + 1).jpg"
-        context.attachments.append(Attachment(filename: name, mimeType: "image/jpeg", data: data))
-        pastedImage += 1
+        // Bildet i full kamerastørrelse kodes utenfor hovedtråden (yt-brev-13)
+        Task {
+            let data = await Task.detached(priority: .userInitiated) { bilde.jpegData(compressionQuality: 0.9) }.value
+            guard let data else { return }
+            let name = "Bilde \(context.attachments.count + 1).jpg"
+            context.attachments.append(Attachment(filename: name, mimeType: "image/jpeg", data: data))
+            pastedImage += 1
+        }
     }
 
     /// Et kopiert bilde er limt inn i teksten (Tor 6.12.2026): bilder krever formatert e-post, som i Mail

@@ -42,6 +42,11 @@ struct BrevMacApp: App {
         NotificationManager.shared.configure(accounts: store, mail: postkasse)
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
             MacState.avslutter = true
+            // Forhåndsvisninger og søketekst som venter på å bli skrevet (yt-brev-12, fe-brev-09)
+            MainActor.assumeIsolated {
+                PreviewDisk.skrivNå(synkront: true)
+                TekstIndeks.skrivNå(synkront: true)
+            }
         }
     }
 

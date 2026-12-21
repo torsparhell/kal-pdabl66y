@@ -698,12 +698,25 @@ struct ReaderView: View {
         }
     }
 
+    /// Tolkes én gang per e-post, ikke ved hver tegning (yt-brev-22) – som LeserCache.invitasjon på iPhone
     private var invitation: Invitation? {
         guard let message else { return nil }
+        if let ferdig = Self.invitasjonHusk.object(forKey: item.id as NSString) { return ferdig.verdi }
         let part = message.attachments.first { Self.erKalender($0) }
-        guard let data = part?.decodedData(), let text = String(data: data, encoding: .utf8) else { return nil }
-        return Invitation.parse(text)
+        var funnet: Invitation?
+        if let data = part?.decodedData(), let text = String(data: data, encoding: .utf8) { funnet = Invitation.parse(text) }
+        Self.invitasjonHusk.setObject(InvitasjonBoks(funnet), forKey: item.id as NSString)
+        return funnet
     }
+    private final class InvitasjonBoks {
+        let verdi: Invitation?
+        init(_ v: Invitation?) { verdi = v }
+    }
+    private static let invitasjonHusk: NSCache<NSString, InvitasjonBoks> = {
+        let c = NSCache<NSString, InvitasjonBoks>()
+        c.countLimit = 100
+        return c
+    }()
 
     private static func erKalender(_ part: MessagePart) -> Bool {
         part.contentType.lowercased().contains("calendar") || (part.filename ?? "").lowercased().hasSuffix(".ics")

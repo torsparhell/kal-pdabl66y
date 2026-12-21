@@ -1,4 +1,5 @@
 import SwiftUI
+import Felles
 
 /// Utboks (Tor 1.12.2026): alt som venter på å bli sendt, med status, så du alltid vet hva som er sendt.
 /// Trykk eller sveip for «Send nå», «Rediger» og «Slett», som i Apple Mail og Spark.
@@ -166,7 +167,8 @@ struct OutboxView: View {
                 if let feil = AdresseSjekk.ugyldige((entry.recipients + entry.cc + entry.bcc).map(\.address)).first,
                    let riktig = AdresseSjekk.forslag(feil) {
                     Button { mail.rettAdresse(entry.id, feil: feil, riktig: riktig) } label: {
-                        Label("Bruk \(riktig) og send", systemImage: "paperplane.fill")
+                        // KnappEtikett, ikke Label: en knapp med ramme og Label ble en høy, tom pille
+                        KnappEtikett(tekst: "Bruk \(riktig) og send", symbol: "paperplane.fill", hoyde: 22)
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)

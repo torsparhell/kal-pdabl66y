@@ -109,6 +109,9 @@ struct BrevApp: App {
                 NotificationManager.shared.scheduleBackgroundRefresh()
                 // Send det som står i angre-fasen og utfør køen før iOS fryser appen
                 mail.finishBeforeSuspend()
+                // Forhåndsvisninger og søketekst som venter på å bli skrevet (yt-brev-12, fe-brev-09)
+                PreviewDisk.skrivNå()
+                TekstIndeks.skrivNå()
                 Task { await mail.dropConnections() }
             }
             if phase == .active {

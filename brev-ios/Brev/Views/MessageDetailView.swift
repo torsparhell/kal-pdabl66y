@@ -2192,7 +2192,8 @@ struct UtkastKort: View {
             HStack {
                 if !tekst.isEmpty && !utkast.to.trimmingCharacters(in: .whitespaces).isEmpty {
                     Button(action: sendNa) {
-                        Label("Send nå", systemImage: "paperplane")
+                        // KnappEtikett, ikke Label: en knapp med ramme og Label ble en høy, tom pille
+                        KnappEtikett(tekst: "Send nå", symbol: "paperplane", hoyde: 22)
                             .font(.subheadline)
                     }
                     .buttonStyle(.bordered)

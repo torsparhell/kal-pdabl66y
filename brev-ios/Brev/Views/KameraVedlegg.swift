@@ -25,7 +25,7 @@ enum KameraVedlegg {
     }
 
     /// Alle sidene som én PDF. Sidene lagres som JPEG inni PDF-en, så fila ikke blir unødig stor.
-    static func pdf(av sider: [UIImage]) -> Data? {
+    nonisolated static func pdf(av sider: [UIImage]) -> Data? {
         guard !sider.isEmpty else { return nil }
         let a4 = CGRect(x: 0, y: 0, width: 595, height: 842)
         let renderer = UIGraphicsPDFRenderer(bounds: a4)

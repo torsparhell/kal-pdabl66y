@@ -96,12 +96,15 @@ final class MailStore: ObservableObject {
         }
         hiddenByRule = ruleRemovals(items)   // ikke vis det en regel skal ta ut, mens lista åpnes
         BodyDisk.prune()
-        if !outbox.isEmpty || !pendingActions.isEmpty || LocalDrafts.all().contains(where: { $0.saveToServer == true }) { startNetworkWatch() }
+        // Kladdfila leses én gang ved oppstart, ikke to (yt-brev-05)
+        let alleKladder = LocalDrafts.all()
+        if !outbox.isEmpty || !pendingActions.isEmpty || !utboksAvbrytes.isEmpty
+            || alleKladder.contains(where: { $0.saveToServer == true }) { startNetworkWatch() }
         #if os(iOS)
         // Ble appen lukket mens et skrivevindu var åpent? Åpne kladden igjen (som Apple Mail).
         // Kladder som var lagt til side (minimert), kommer tilbake som knapp i søylen – de åpnes ikke
         // av seg selv (Tor 13.12.2026: en minimert videresending åpnet seg ved oppstart).
-        let lokale = LocalDrafts.all().filter { $0.saveToServer != true && $0.updated > Date().addingTimeInterval(-14 * 86400) }
+        let lokale = alleKladder.filter { $0.saveToServer != true && $0.updated > Date().addingTimeInterval(-14 * 86400) }
             .sorted { $0.updated < $1.updated }
         minimizedDrafts = lokale.filter { $0.minimert == true }.map(\.context)
         if let open = lokale.last(where: { $0.minimert != true }) {
@@ -315,12 +318,19 @@ final class MailStore: ObservableObject {
         // aldri henger mens du skriver (Tor 3.12.2026: hang etter ett tegn)
         if tekstIndeks == nil { await lastTekstIndeks() }
         let tekster = tekstIndeks ?? [:]
-        let local = await Task.detached(priority: .userInitiated) {
+        // Forrige gjennomgang avbrytes når en ny starter: før kjørte et pass per tastetrykk ferdig i bakgrunnen
+        // og stjal prosessor fra det siste (yt-brev-11)
+        søkPass?.cancel()
+        let pass = Task.detached(priority: .userInitiated) { () -> [MailItem] in
             let pool = loaded + Self.indexPool(indexFilter)
             // Også teksten i e-postene fra de siste 30 dagene (Tor 17.12.2026: et navn sto bare i teksten)
-            return Self.merge(pool.filter { query.matches($0, tekst: tekster[TekstIndeks.nøkkel($0)]?.t) },
+            return Self.merge(pool.filter { !Task.isCancelled && query.matches($0, tekst: tekster[TekstIndeks.nøkkel($0)]?.t) },
                               cached?.results ?? [])
-        }.value
+        }
+        søkPass = pass
+        let local = await pass.value
+        // Avbrutt av et nyere søk: resultatet er halvt, og det nye søket fyller lista
+        if pass.isCancelled { return }
         guard searchedText == text else { return }   // du har skrevet videre
         if Task.isCancelled {
             searchKey = ""   // samme søk igjen skal kjøres helt
@@ -1212,15 +1222,24 @@ final class MailStore: ObservableObject {
         return ["vs:", "fw:", "fwd:", "wg:", "videresend:"].contains { s.hasPrefix($0) }
     }
 
+    /// Begge huskes per emnetekst – samtaleutregningen spør om det samme emnet mange ganger (yt-brev-01)
+    private var søkPass: Task<[MailItem], Never>?
+
     static func isReply(_ subject: String) -> Bool {
-        replyPrefix.firstMatch(in: subject, range: NSRange(subject.startIndex..., in: subject)) != nil
+        erSvarHusk.verdi(subject) {
+            replyPrefix.firstMatch(in: subject, range: NSRange(subject.startIndex..., in: subject)) != nil ? "1" : ""
+        } == "1"
     }
 
     static func threadSubject(_ subject: String) -> String {
-        let range = NSRange(subject.startIndex..., in: subject)
-        return replyPrefix.stringByReplacingMatches(in: subject, range: range, withTemplate: "")
-            .trimmingCharacters(in: .whitespaces).lowercased()
+        samtaleEmneHusk.verdi(subject) {
+            let range = NSRange(subject.startIndex..., in: subject)
+            return replyPrefix.stringByReplacingMatches(in: subject, range: range, withTemplate: "")
+                .trimmingCharacters(in: .whitespaces).lowercased()
+        }
     }
+    private static let erSvarHusk = Husk()
+    private static let samtaleEmneHusk = Husk()
 
     // MARK: Utsett
 
@@ -2787,7 +2806,12 @@ final class MailStore: ObservableObject {
         guard !downloading else { return }
         downloading = true
         defer { downloading = false }
-        let targets = items.prefix(150).filter { bodies[$0.id] == nil && BodyDisk.lagretId($0) == nil }
+        // Disken spørres utenfor hovedtråden: 150 oppslag (med SHA256 og fillesing) etter hver henting ga et
+        // rykk i lista (yt-brev-18)
+        let kandidater = items.prefix(150).filter { bodies[$0.id] == nil }
+        let targets = await Task.detached(priority: .utility) {
+            kandidater.filter { BodyDisk.lagretId($0) == nil }
+        }.value
         for item in targets {
             guard let svc = service(item.accountID),
                   let message = try? await svc.fetchMessage(item) else { continue }
@@ -2798,10 +2822,20 @@ final class MailStore: ObservableObject {
             if item.preview == nil { await setPreview(item, message) }
         }
         // Lagrede e-poster fra før 0.36 mangler bildene: hent dem for de nyeste
-        for item in items.prefix(40) where BodyDisk.has(item.id) && !BodyDisk.hasInlinedHTML(item.id) && bilderPaForhand(item) {
-            if let message = BodyDisk.load(item.id) { await Self.storeImages(message, id: item.id) }
+        // Hver e-post sjekkes én gang per økt: e-post i ren tekst får aldri en bildefil, og ble før lest og
+        // dekodet på nytt etter HVER henting – på hovedtråden (yt-brev-18)
+        let mulige = items.prefix(40).filter { !bilderSjekket.contains($0.id) && bilderPaForhand($0) }
+        for item in mulige {
+            bilderSjekket.insert(item.id)
+            let id = item.id
+            let message: Message? = await Task.detached(priority: .utility) {
+                guard BodyDisk.has(id), !BodyDisk.hasInlinedHTML(id) else { return nil }
+                return BodyDisk.load(id)
+            }.value
+            if let message { await Self.storeImages(message, id: id) }
         }
     }
+    private var bilderSjekket: Set<String> = []
 
     // MARK: De nyeste e-postene lagret på telefonen (Tor 21.12.2026)
     // «Jeg vil ha langt flere e-poster cachet … 1000 eller mer»: en kvittering fra i går var ikke lagret, fordi
@@ -2981,7 +3015,14 @@ final class MailStore: ObservableObject {
         if let cached = bodies[item.id] { return cached }
         // Lagret på telefonen – virker uten nett. Også når e-posten er flyttet siden den ble lagret
         // (arkivert fra innboksen gir ny id): da finnes den på Message-ID (Tor 21.12.2026)
-        if let lagret = BodyDisk.lagretId(item), let stored = BodyDisk.load(lagret) {
+        // Lest og dekodet utenfor hovedtråden: hver rad uten forhåndsvisning i mapper og søk tok denne veien, og
+        // hele e-posten ble dekodet synkront mens Tor rullet (yt-brev-02)
+        let fraDisk: Message? = await Task.detached(priority: .userInitiated) {
+            guard let lagret = BodyDisk.lagretId(item) else { return nil }
+            return BodyDisk.load(lagret)
+        }.value
+        if let stored = fraDisk {
+            if let cached = bodies[item.id] { return cached }
             huskBody(stored, item.id)
             return stored
         }
@@ -4394,12 +4435,51 @@ final class MailStore: ObservableObject {
             if let message = try? await message(for: item) {
                 let p = await Self.lagPreview(message)
                 previewCache[item.id] = p
-                setPreview(item, p)
+                // Samles og legges inn i lista i ÉN endring: før regnet lista samtaler og datogrupper ut på
+                // nytt én gang per rad som rullet inn (yt-brev-02)
+                PreviewDisk.set(p, for: item)
+                ventendePreview[item.id] = p
+                if !previewFlushPlanlagt {
+                    previewFlushPlanlagt = true
+                    Task { @MainActor [weak self] in
+                        try? await Task.sleep(for: .milliseconds(180))
+                        self?.leggInnVentendePreview()
+                    }
+                }
             } else {
                 // Kunne ikke hentes nå: ingen grå strek. Prøves igjen neste gang lista lastes.
                 update(item.id) { $0.preview = "" }
             }
         }
+    }
+
+    private var ventendePreview: [String: String] = [:]
+    private var previewFlushPlanlagt = false
+
+    private func leggInnVentendePreview() {
+        previewFlushPlanlagt = false
+        let alle = ventendePreview
+        ventendePreview = [:]
+        guard !alle.isEmpty else { return }
+        func bruk(_ liste: inout [MailItem]) -> Bool {
+            var endret = false
+            for i in liste.indices {
+                if let p = alle[liste[i].id], liste[i].preview != p { liste[i].preview = p; endret = true }
+            }
+            return endret
+        }
+        var s = searchResults
+        if bruk(&s) { searchResults = s }
+        var f = festetUtenforInnboks
+        if bruk(&f) { festetUtenforInnboks = f }
+        var a = items
+        if bruk(&a) { items = a }
+        var mapper = folderItems
+        var mappeEndret = false
+        for nøkkel in Array(mapper.keys) {
+            if var liste = mapper[nøkkel], bruk(&liste) { mapper[nøkkel] = liste; mappeEndret = true }
+        }
+        if mappeEndret { folderItems = mapper }
     }
 
     /// Setter forhåndsvisningen på e-posten og lagrer den på telefonen
@@ -4577,7 +4657,24 @@ final class MailStore: ObservableObject {
 
 enum HTMLText {
     /// Grov HTML → tekst, nok til forhåndsvisning og sitat i svar.
+    /// Resultatet huskes for de siste e-postene: leseren (kalenderforslag, EHF, signaturvarsel) ba om det samme
+    /// ved HVER tegning, og hver gang var sju regex-runder over hele HTML-en (yt-brev-22). NSCache er trådsikker.
+    nonisolated(unsafe) private static let plainHusk: NSCache<NSString, NSString> = {
+        let c = NSCache<NSString, NSString>()
+        c.countLimit = 60
+        c.totalCostLimit = 20_000_000
+        return c
+    }()
+
     static func plain(_ html: String) -> String {
+        let nøkkel = html as NSString
+        if let ferdig = plainHusk.object(forKey: nøkkel) { return ferdig as String }
+        let tekst = plainUtenHusk(html)
+        plainHusk.setObject(tekst as NSString, forKey: nøkkel, cost: nøkkel.length * 2 + tekst.utf16.count * 2)
+        return tekst
+    }
+
+    private static func plainUtenHusk(_ html: String) -> String {
         var s = html
         // Én tagg om gangen: med tilbakereferanse (\\1) kunne store nyhetsbrev ta sekunder (Tor 9.12.2026)
         for tagg in ["style", "script", "head"] {
@@ -4770,6 +4867,21 @@ enum TekstIndeks {
                 }
             }.value
         }
+    }
+    /// Skriver det som venter med en gang – når appen går i bakgrunnen (iPhone) eller avsluttes (Mac, synkront).
+    /// Før lå teksten bare i en oppgave som sov i minnet i opptil ti minutter, og eldre lagrede e-poster ble
+    /// usøkbare når appen ble lagt ned før skrivingen (fe-brev-09).
+    @MainActor static func skrivNå(synkront: Bool = false) {
+        guard let siste = venter else { return }
+        venter = nil
+        sistSkrevet = Date()
+        let skriv: @Sendable () -> Void = {
+            if let data = try? JSONEncoder().encode(siste) {
+                try? data.write(to: url, options: .atomic)
+                url.utenforSikkerhetskopi()
+            }
+        }
+        if synkront { skriv() } else { Task.detached(priority: .utility) { skriv() } }
     }
     @MainActor private static var venter: [String: Post]?
     @MainActor private static var skriveOppgave: Task<Void, Never>?
