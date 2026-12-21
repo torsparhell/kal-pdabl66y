@@ -19,6 +19,7 @@ struct GjorelisteApp: App {
             }
             .environmentObject(store)
             .gjoreFeilBanner(store)
+            .feiring()
             .task { if store.loggedIn { GjoreLive.shared.start(store); await store.load(); store.sjekkSidenSist(); await PushVarsler.shared.oppdater() } }
             .onChange(of: phase) { _, p in
                 if p == .active, store.loggedIn { GjoreLive.shared.start(store); Task { await store.load(); store.sjekkSidenSist(); await store.merkeVedAapning() } }

@@ -1,3 +1,4 @@
+import Felles
 import Foundation
 import SwiftUI
 #if canImport(UIKit)
@@ -2103,6 +2104,7 @@ final class GjoreLive {
             if let type = data?["type"] as? String {
                 store?.visMedEnGang(tabell ?? "", type: type, rad: data?["record"] as? [String: Any], slettet: rad)
             }
+            if tabell == "chore_log", data?["type"] as? String == "INSERT", let ny = data?["record"] as? [String: Any] { Feiring.shared.vis(rad: ny) }
             if tabell == "tellere" { tellereEndret() } else { endret() }
         default:
             break

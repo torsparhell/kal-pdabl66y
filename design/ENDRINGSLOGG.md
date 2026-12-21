@@ -1143,3 +1143,7 @@ Leseren i Søppelpost viser «Ikke spam» i stedet for Arkiver (iPhone og Mac). 
 ## 21.12.2026 – Gjøreliste iPhone 1.6.6 / Mac 1.2.6 / nett: knappetrykk vises med en gang, Gjort har nyeste øverst
 - Trykk på kjøkkenknappen (Home Assistant) vises ett og ett i det øyeblikket de kommer, uten å vente på at hele lista hentes. «Gjort» sorterer nyeste øverst også innenfor dagen (Tor: «ingenting kom opp i Gjort-listen»).
 - Angre: revert commitene «Gjøreliste iPhone, Mac og nett: …» fra 21.12.2026 kl. 22.
+
+## 21.12.2026 – Feiring ved knappetrykk hjemme: Gjøreliste og Hjem (iPhone, Mac, nett, Hjem Android)
+- Hele skjermen blir grønn med konfetti, poeng og hva som ble gjort i 1,2 sekund (skisse A, Tor 21.12.2026). Raske trykk får hvert sitt blink. Bare fysiske knapper (`chore_log.feires`). Koden: `felles/Sources/Felles/Feiring.swift`; nett og Android har egne kopier. «Reduser bevegelse» og e-ink: uten konfetti.
+- Angre: fjern `.feiring()` i appene, eller sett `feires` til null i `husarbeid_knapp`.

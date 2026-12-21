@@ -126,6 +126,20 @@ object Api {
     fun q(vararg par: Pair<String, String>): String =
         par.joinToString("&") { it.first + "=" + URLEncoder.encode(it.second, "UTF-8") }
 
+    /** Gyldig tilgangsnøkkel til sanntid, fornyet ved behov (null når ingen er logget inn eller nettet er borte). */
+    fun token(): String? {
+        if (!innlogget) return null
+        return try {
+            if (hemmelig.getLong("utloper", 0) - 60 < System.currentTimeMillis() / 1000) forny()
+            hemmelig.getString("access", null)
+        } catch (e: Exception) { null }
+    }
+
+    /** Åpner Supabase Realtime. Uten tidsgrensa på 30 s som vanlige kall har. */
+    fun sanntid(l: okhttp3.WebSocketListener): okhttp3.WebSocket =
+        http.newBuilder().callTimeout(0, TimeUnit.SECONDS).build().newWebSocket(
+            Request.Builder().url(URL + "/realtime/v1/websocket?apikey=$KEY&vsn=1.0.0").build(), l)
+
     /** Ett kall mot PostgREST. */
     suspend fun rest(metode: String, tabell: String, query: String = "", body: String? = null, prefer: String? = null): String =
         withContext(Dispatchers.IO) {

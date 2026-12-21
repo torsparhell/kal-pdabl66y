@@ -15,6 +15,7 @@ så en endring her bygger alle appene som bruker pakken.
 | `Yr.swift` | `DayWeather` og henting av værvarsel fra Yr | Almanakk og Brev (iOS/Mac) |
 | `Komprimering.swift` | Krymper bilder på enheten før opplasting (høyst 1600 px, JPEG 75 %, Tor 14.12.2026). Ikke for Fiken-bilag. Plan: ctx dok-komprimering | Møter (opplasting, Politikk), Gjøreliste (vedlegg) |
 | `Feillogg.swift` | Feil Tor får se lagres i `app_feil` (kø på enheten uten nett, samme feil høyst én gang i minuttet). Appnavnet tas fra bundle-ID-en. Flyttet hit fra Brev 17.12.2026 | Brev, Almanakk (via `KalenderFeil`), Regnskap (via `RegnskapAPI.loggFeil`), Møter (`Feiltekst.norsk`), Gjøreliste (`norskFeil`) |
+| `Feiring.swift` | Grønn helskjerm når noen trykker på en knapp hjemme (`.feiring()`, `Feiring.shared.vis(rad:)`), og `FeiringLive` (sanntid for apper uten egen) | Gjøreliste, Hjem (iPhone og Mac) |
 | `Supabase.swift` | Prosjektadresse og nøkkel, innlogging med Gjøreliste-kontoen (`Supabase.loggInn`/`forny`, `SupabaseOkt`), og `LagretInnlogging` (nøkkelring + fornying) | Alle appene |
 
 ## Kalenderen (`felles/Kalender/`, fra 3.12.2026)

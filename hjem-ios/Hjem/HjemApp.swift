@@ -22,13 +22,16 @@ struct HjemApp: App {
             .environmentObject(store)
             // Feil vises som banner øverst med tjeneste, feilkode og «Prøv igjen» – ingen popup (designreglene 7b)
             .overlay(alignment: .top) { Feilbanner().environmentObject(store) }
+            // Grønn helskjerm når noen trykker på en knapp hjemme (Tor 21.12.2026)
+            .feiring()
             // Går appen i bakgrunnen mens angre-boblen står, legges slettingen i køen nå (feiljakt gj-b22-01).
             .onChange(of: fase) { _, ny in
                 if ny == .background { Task { await store.fullforSletting() } }
             }
             // Henter nytt hvert 20. sekund mens appen er åpen, så beskjeder dukker opp raskt.
             .task(id: fase) {
-                guard fase == .active else { return }
+                guard fase == .active else { if fase == .background { FeiringLive.shared.stopp() }; return }
+                FeiringLive.shared.start(token: { try? await API.shared.token() }, endret: { await MacData.shared.lastOppgaver() })
                 store.oppdaterSkjermlas()
                 Varsler.shared.start()
                 while !Task.isCancelled {

@@ -1006,6 +1006,34 @@ $("loginform").onsubmit=async e=>{e.preventDefault();const email=LE.value.trim()
   LS.set("email",email);LM.textContent="Logger inn …";const{error}=await sb.auth.signInWithPassword({email,password});
   if(error)LM.textContent=/Invalid login/i.test(error.message)?"Feil e-post eller passord.":feilTekst(error)};
 function tittel(){const n=new Date();const ds=n.toLocaleDateString("nb-NO",innerWidth<700?{weekday:"short",day:"numeric",month:"short"}:{weekday:"long",day:"numeric",month:"long"});$("tittel").textContent=ds.charAt(0).toUpperCase()+ds.slice(1)}
+/* Stor grønn feiring når noen trykker på en knapp hjemme (Tor 21.12.2026, skisse A). Samme som felles/Sources/Felles/Feiring.swift.
+   Bare trykk på en fysisk knapp har chore_log.feires satt. Hvert trykk får sitt eget blink. */
+const feirKo=[],feirSett=new Set();let feirGar=false;
+function feire(p){const r=p&&p.new;if(!r||p.eventType!=="INSERT"||!(r.feires>0)||feirSett.has(r.id))return;feirSett.add(r.id);feirKo.push(r);if(!feirGar)feirKjor()}
+async function feirKjor(){
+  feirGar=true;const vent=ms=>new Promise(r=>setTimeout(r,ms));
+  const eink=document.body.classList.contains("eink"),rolig=eink||matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const b=document.createElement("div");b.setAttribute("role","status");
+  b.style.cssText="position:fixed;inset:0;z-index:9999;pointer-events:none;overflow:hidden;color:#fff;font-family:ui-rounded,-apple-system,system-ui,sans-serif";
+  const s=document.createElement("div"),d=Math.hypot(innerWidth,innerHeight)*1.1;
+  s.style.cssText="position:absolute;left:50%;top:50%;border-radius:50%;background:"+(eink?"#000":"#1F6B54")+";width:"+d+"px;height:"+d+"px;margin:"+(-d/2)+"px";
+  b.appendChild(s);document.body.appendChild(b);
+  if(!rolig)s.animate([{transform:"scale(0)"},{transform:"scale(1)"}],{duration:260,easing:"cubic-bezier(.2,.8,.3,1)"});
+  while(feirKo.length){
+    const r=feirKo.shift(),m=document.createElement("div");
+    m.style.cssText="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 28px";
+    [["✓","12vmin",700],["+"+r.feires,"27vmin",800],[r.label||"Gjort","max(20px,6vmin)",600]].forEach(([t,f,w])=>{const e=document.createElement("div");e.textContent=t;e.style.cssText="line-height:1.15;font-size:"+f+";font-weight:"+w;m.appendChild(e)});
+    b.querySelectorAll("[data-feir]").forEach(e=>e.remove());m.dataset.feir="1";b.appendChild(m);
+    if(!rolig){
+      m.animate([{transform:"scale(.4)",opacity:0},{transform:"scale(1.12)",opacity:1,offset:.6},{transform:"scale(1)",opacity:1}],{duration:320,easing:"ease-out"});
+      for(let i=0;i<70;i++){const k=document.createElement("div");k.dataset.feir="1";
+        k.style.cssText="position:absolute;left:50%;top:50%;width:10px;height:15px;border-radius:2px;opacity:0;background:"+["#F4C542","#fff","#7FD1AE","#F08A5D","#6EB5FF"][i%5];b.appendChild(k);
+        const a=Math.random()*6.283,l=(.25+Math.random()*.75)*Math.max(innerWidth,innerHeight)*.62;
+        k.animate([{transform:"none",opacity:1},{transform:"translate("+Math.cos(a)*l+"px,"+(Math.sin(a)*l+180)+"px) rotate("+Math.random()*720+"deg)",opacity:0}],{duration:1150,easing:"cubic-bezier(.1,.7,.4,1)"})}}
+    for(let t=0;t<1200&&(t<450||!feirKo.length);t+=50)await vent(50);
+  }
+  if(!rolig)await b.animate([{opacity:1},{opacity:0}],{duration:200}).finished;
+  b.remove();feirGar=false;if(feirKo.length)feirKjor()}
 let startet=false;
 async function start(){
   $("loginform").hidden=true;$("app").hidden=false;
@@ -1016,6 +1044,7 @@ async function start(){
   lesLayout();tegnRute();
   await lastAlt();
   const ch=sb.channel("hjem");
+  ch.on("postgres_changes",{event:"INSERT",schema:"public",table:"chore_log"},p=>{feire(p);lastSenere("tasks")});
   ["hjem_liste","hjem_beskjed","hjem_innstillinger"].forEach(t=>ch.on("postgres_changes",{event:"*",schema:"public",table:t},()=>lastSenere(t)));
   ch.subscribe();
   setInterval(()=>{tittel();oppdater(["klokke"])},15000);

@@ -24,6 +24,7 @@ struct HjemMacApp: App {
                 .environmentObject(data)
                 .environmentObject(synk)
                 .frame(minWidth: 820, minHeight: 560)
+                .feiring()   // grønn helskjerm når noen trykker på en knapp hjemme (Tor 21.12.2026)
         }
         .defaultSize(width: 1180, height: 780)
         .commands { HjemKommandoer(store: store, synk: synk) }
@@ -59,6 +60,7 @@ final class Synk: ObservableObject {
         startet = true
         Varsler.shared.start()
         WifiVakt.shared.start()
+        FeiringLive.shared.start(token: { try? await API.shared.token() }, endret: { await MacData.shared.lastOppgaver() })
         Task {
             while !Task.isCancelled {
                 await oppdater()

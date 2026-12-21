@@ -2214,6 +2214,34 @@ const klokke=t=>new Date(t).toLocaleString("nb-NO",{day:"numeric",month:"short",
 window.addEventListener("online",()=>{koSend().then(()=>Object.keys(TABLES).forEach(reloadLater))});
 /* Henter alle radene side for side (4.12.2026): Supabase gir høyst 1000 rader per kall og kutter resten uten å si fra. tasks passerer 1000 i slutten av desember. */
 async function alleSider(lag){const alle=[];for(let fra=0;;fra+=500){const {data,error}=await lag().order("id").range(fra,fra+499);if(error)throw error;alle.push(...data);if(data.length<500||fra>50000)return alle}}
+/* Stor grønn feiring når noen trykker på en knapp hjemme (Tor 21.12.2026, skisse A). Samme som felles/Sources/Felles/Feiring.swift.
+   Bare trykk på en fysisk knapp har chore_log.feires satt. Hvert trykk får sitt eget blink. */
+const feirKo=[],feirSett=new Set();let feirGar=false;
+function feire(p){const r=p&&p.new;if(!r||p.eventType!=="INSERT"||!(r.feires>0)||feirSett.has(r.id))return;feirSett.add(r.id);feirKo.push(r);if(!feirGar)feirKjor()}
+async function feirKjor(){
+  feirGar=true;const vent=ms=>new Promise(r=>setTimeout(r,ms));
+  const eink=document.body.classList.contains("eink"),rolig=eink||matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const b=document.createElement("div");b.setAttribute("role","status");
+  b.style.cssText="position:fixed;inset:0;z-index:9999;pointer-events:none;overflow:hidden;color:#fff;font-family:ui-rounded,-apple-system,system-ui,sans-serif";
+  const s=document.createElement("div"),d=Math.hypot(innerWidth,innerHeight)*1.1;
+  s.style.cssText="position:absolute;left:50%;top:50%;border-radius:50%;background:"+(eink?"#000":"#1F6B54")+";width:"+d+"px;height:"+d+"px;margin:"+(-d/2)+"px";
+  b.appendChild(s);document.body.appendChild(b);
+  if(!rolig)s.animate([{transform:"scale(0)"},{transform:"scale(1)"}],{duration:260,easing:"cubic-bezier(.2,.8,.3,1)"});
+  while(feirKo.length){
+    const r=feirKo.shift(),m=document.createElement("div");
+    m.style.cssText="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 28px";
+    [["✓","12vmin",700],["+"+r.feires,"27vmin",800],[r.label||"Gjort","max(20px,6vmin)",600]].forEach(([t,f,w])=>{const e=document.createElement("div");e.textContent=t;e.style.cssText="line-height:1.15;font-size:"+f+";font-weight:"+w;m.appendChild(e)});
+    b.querySelectorAll("[data-feir]").forEach(e=>e.remove());m.dataset.feir="1";b.appendChild(m);
+    if(!rolig){
+      m.animate([{transform:"scale(.4)",opacity:0},{transform:"scale(1.12)",opacity:1,offset:.6},{transform:"scale(1)",opacity:1}],{duration:320,easing:"ease-out"});
+      for(let i=0;i<70;i++){const k=document.createElement("div");k.dataset.feir="1";
+        k.style.cssText="position:absolute;left:50%;top:50%;width:10px;height:15px;border-radius:2px;opacity:0;background:"+["#F4C542","#fff","#7FD1AE","#F08A5D","#6EB5FF"][i%5];b.appendChild(k);
+        const a=Math.random()*6.283,l=(.25+Math.random()*.75)*Math.max(innerWidth,innerHeight)*.62;
+        k.animate([{transform:"none",opacity:1},{transform:"translate("+Math.cos(a)*l+"px,"+(Math.sin(a)*l+180)+"px) rotate("+Math.random()*720+"deg)",opacity:0}],{duration:1150,easing:"cubic-bezier(.1,.7,.4,1)"})}}
+    for(let t=0;t<1200&&(t<450||!feirKo.length);t+=50)await vent(50);
+  }
+  if(!rolig)await b.animate([{opacity:1},{opacity:0}],{duration:200}).finished;
+  b.remove();feirGar=false;if(feirKo.length)feirKjor()}
 /* Poeng som kom i sanntid mens wins ble hentet */
 let LIVEWINS={};
 /* Når husarbeid ble gjort (chore_log) – oppgavens egen logg har bare dagen */
@@ -2293,6 +2321,7 @@ async function start(session){
   ch.on("postgres_changes",{event:"*",schema:"public",table:"tellere"},()=>reloadLater("tellere"));
   ch.on("postgres_changes",{event:"*",schema:"public",table:"tasks"},tasksEndring);
   ch.on("postgres_changes",{event:"*",schema:"public",table:"wins"},winsEndring);
+  ch.on("postgres_changes",{event:"INSERT",schema:"public",table:"chore_log"},feire);
   ["waiting","ctx","events","meetings","chore_log"].forEach(t=>ch.on("postgres_changes",{event:"*",schema:"public",table:t},()=>reloadLater(t)));
   ch.subscribe();
   // Hele tasks-tabellen hentes bare når siden har vært borte i over ett minutt; ellers holder sanntid lista oppdatert (feiljakt gj-b21-06)

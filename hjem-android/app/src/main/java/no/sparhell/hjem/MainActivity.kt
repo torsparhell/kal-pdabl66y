@@ -36,9 +36,13 @@ class MainActivity : ComponentActivity() {
         }
         Varsler.planlegg(applicationContext)
         setContent {
-            HjemTema(eink = modell.erEink) { HjemApp(modell) }
+            HjemTema(eink = modell.erEink) { HjemApp(modell); FeiringVisning(modell.erEink) }
         }
         // Henter nytt mens appen er synlig: veggen hvert 30. s, ellers hvert minutt (gk-hjem-08: før hvert 20. s).
+        // Grønn helskjerm når noen trykker på en knapp hjemme (Tor 21.12.2026)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) { FeiringLive.lytt { } }
+        }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while (true) {

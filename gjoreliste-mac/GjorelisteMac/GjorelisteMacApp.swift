@@ -26,6 +26,7 @@ struct GjorelisteMacApp: App {
             .environmentObject(store)
             .environmentObject(ui)
             .gjoreFeilBanner(store)
+            .feiring()
             .frame(minWidth: 860, minHeight: 520)
             .task { if store.loggedIn { GjoreLive.shared.start(store); await store.load(); store.sjekkSidenSist() } }
             .onChange(of: phase) { _, p in
