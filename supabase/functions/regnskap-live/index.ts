@@ -176,7 +176,9 @@ Deno.serve(async (req) => {
   if (!nk?.s || req.headers.get("x-nokkel") !== nk.s) return new Response("nei", { status: 401 });
   const start = Date.now();
   // Først reglene (gratis): det de finner, trenger ingen KI
-  try { await sql`select public.regnskap_koble()`; } catch { /* reglene kan feile uten at live stopper */ }
+  // Bare når noe er merket som endret (22.12.2026, yt-regnskap-06): før kjørte hele koblingen (1,35 s, bygger to tabeller på nytt)
+  // først i HVER runde, hvert 10. minutt. Minutt-tikket i databasen kjører den samme sjekken, med samme lås.
+  try { await sql`select public.regnskap_koble_ved_behov()`; } catch { /* reglene kan feile uten at live stopper */ }
   // Det nye og uløste – samme utvalg som KI-sjekken bruker
   const [g] = await sql`select public.regnskap_ki_sjekk_grunnlag(now() - interval '3 days', null) g`;
   // deno-lint-ignore no-explicit-any
@@ -232,6 +234,7 @@ Deno.serve(async (req) => {
       if (sperre) break;
     }
   }
-  if (koblet) { try { await sql`select public.regnskap_koble()`; } catch { /* forslagene vises uansett neste gang */ } }
+  // Merk at koblingen må kjøres; minutt-tikket tar den innen ett minutt, med låsen de andre bruker
+  if (koblet) { try { await sql`select public.regnskap_koble_merk()`; } catch { /* forslagene vises uansett neste gang */ } }
   return json({ ok: true, sonnet, vurdert: n, koblet, kost_usd: Math.round(kost * 10000) / 10000 });
 });
