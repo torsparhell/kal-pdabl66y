@@ -181,7 +181,7 @@ private fun FastKort(s: Symptom, maks: List<Int?>, fysioGjort: Int, onTrykk: () 
                 Text(" Fysioøvelser $fysioGjort av ${s.fysioPerUke} denne uka", style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
                 FilledTonalButton(onClick = { Handling.fysioGjort(ctx, s) }, contentPadding = PaddingValues(horizontal = 12.dp)) {
-                    Icon(Icons.Outlined.Check, null, Modifier.size(16.dp)); Text(" Gjort")
+                    Icon(Icons.Outlined.Check, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Gjort")
                 }
             }
         }

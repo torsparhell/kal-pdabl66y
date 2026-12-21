@@ -64,8 +64,9 @@ class Funksjonstester {
     private fun startMed(d: Data) { Lager.erstatt(ctx, d) }
     private fun start() { rule.setContent { ElisabethTema { SymptomerApp() } }; rule.waitForIdle() }
 
+    /** Trykker på knappen/brikken med teksten (sammenslått tre, så det er selve den klikkbare noden som trykkes). */
     private fun trykk(tekst: String) {
-        val node = rule.onAllNodesWithText(tekst, useUnmergedTree = true).onFirst()
+        val node = rule.onAllNodesWithText(tekst).onFirst()
         runCatching { node.performScrollTo() }
         node.performClick(); rule.waitForIdle()
     }
@@ -147,7 +148,7 @@ class Funksjonstester {
         startMed(klar.copy(inn = klar.inn.copy(syklusPa = true)))
         start()
         trykk("Bra dag")
-        assertTrue(data().erBraDag(idag))
+        assertTrue("Bra dag lagret", data().erBraDag(idag))
         trykk("Mens startet")
         assertEquals(1, data().mensDag(idag))
         assertTrue(finnes("Mens dag 1"))

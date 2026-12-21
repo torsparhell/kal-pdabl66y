@@ -19,7 +19,9 @@ object Klokke {
 
 fun Instant.dato(): LocalDate = atZone(Klokke.sone).toLocalDate()
 fun nyId(): String = UUID.randomUUID().toString()
-fun stempel(): Long = Klokke.naa().toEpochMilli()
+private var sistStempel = 0L
+/** Tidsstempel for sammenslåing. Alltid større enn forrige, så to endringer samme millisekund (eller angre rett etter) ikke står likt. */
+@Synchronized fun stempel(): Long { sistStempel = maxOf(Klokke.naa().toEpochMilli(), sistStempel + 1); return sistStempel }
 
 /** FAST: nesten alltid der (en vond arm) – hun logger når den er verre. EPISODE: kommer og går (hodepine). */
 enum class Type { FAST, EPISODE }
