@@ -5,6 +5,12 @@ import MetricKit
 /// én gang i døgnet. De sendes til Supabase-tabellen `krasjrapporter` med den offentlige nøkkelen.
 /// Rapportene inneholder bare stakkspor og enhetstype, ingen innhold fra appen.
 /// Uten nett lagres de på enheten og sendes neste gang appen starter.
+///
+/// Måletall (22.12.2026): MetricKit leverer også ett sett tall per døgn – oppstartstid, hengetid, andel hakking ved
+/// rulling og hvor ofte systemet avsluttet appen i bakgrunnen (og hvorfor). De lagres samme sted med
+/// `data.type = "metrikk"`, så virkningen av ytelsesrettinger kan måles. Bare tall: posisjons-, nett- og
+/// mobilnettdelene og appens egne målepunkter tas bort før sending. **Jobb sender ikke måletall** (løftet i
+/// jobb-ios/Jobb/Personvern.swift: bare anonyme krasjrapporter) – databasen avviser dem også.
 public final class Krasjrapport: NSObject, MXMetricManagerSubscriber, @unchecked Sendable {
     static let shared = Krasjrapport()
     private var app = ""
@@ -31,6 +37,29 @@ public final class Krasjrapport: NSObject, MXMetricManagerSubscriber, @unchecked
     public func didReceive(_ payloads: [MXDiagnosticPayload]) {
         for p in payloads {
             let data = p.jsonRepresentation()
+            let fil = Self.mappe.appendingPathComponent(UUID().uuidString + ".json")
+            try? data.write(to: fil, options: .atomic)
+        }
+        Task.detached(priority: .background) { await self.sendLagrede() }
+    }
+
+    /// Appene som ikke skal sende måletall
+    private static let utenMaaletall: Set<String> = ["jobb"]
+    /// Deler av måletallene som ikke trengs for å måle fart, og som sier noe om bruk (hvor lenge posisjon er
+    /// brukt, hvor mye nett over wifi/mobil, mobildekning) eller har navn appen selv har satt
+    private static let utelatt = ["locationActivityMetrics", "networkTransferMetrics", "cellularConditionMetrics", "signpostMetrics"]
+
+    public func didReceive(_ payloads: [MXMetricPayload]) {
+        guard !Self.utenMaaletall.contains(app) else { return }
+        for p in payloads {
+            guard var tall = (try? JSONSerialization.jsonObject(with: p.jsonRepresentation())) as? [String: Any] else { continue }
+            for nokkel in Self.utelatt { tall[nokkel] = nil }
+            if var meta = tall["metaData"] as? [String: Any] {
+                meta["regionFormat"] = nil
+                tall["metaData"] = meta
+            }
+            tall["type"] = "metrikk"
+            guard let data = try? JSONSerialization.data(withJSONObject: tall) else { continue }
             let fil = Self.mappe.appendingPathComponent(UUID().uuidString + ".json")
             try? data.write(to: fil, options: .atomic)
         }
