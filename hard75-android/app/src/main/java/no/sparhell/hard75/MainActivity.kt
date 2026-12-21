@@ -80,19 +80,24 @@ fun settOppAppInfo() {
 
 /**
  * Setter opp fellesmodulen også når appen startes uten MainActivity (varsler og synk i bakgrunnen).
- * Varselsjekken lå før i 75 Hard selv; den gamle planlagte jobben byttes én gang ut med fellesmodulens.
  */
 class Hard75Application : android.app.Application() {
     override fun onCreate() {
         super.onCreate()
         settOppAppInfo()
         Konto.init(this)
-        val p = getSharedPreferences("felles", Context.MODE_PRIVATE)
-        if (!p.getBoolean("svar-sjekk-flyttet", false)) {
-            androidx.work.WorkManager.getInstance(this).cancelUniqueWork("svar-sjekk")
-            p.edit().putBoolean("svar-sjekk-flyttet", true).apply()
-        }
     }
+}
+
+/**
+ * Varselsjekken lå før i 75 Hard selv (no.sparhell.hard75.SvarSjekk). Den planlagte jobben peker på den gamle klassen,
+ * så den fjernes én gang; SvarSjekk.planlegg legger inn fellesmodulens rett etter (WorkManager tar dem i rekkefølge).
+ */
+fun flyttSvarSjekk(ctx: Context) {
+    val p = ctx.getSharedPreferences("felles", Context.MODE_PRIVATE)
+    if (p.getBoolean("svar-sjekk-flyttet", false)) return
+    androidx.work.WorkManager.getInstance(ctx).cancelUniqueWork("svar-sjekk")
+    p.edit().putBoolean("svar-sjekk-flyttet", true).apply()
 }
 
 class MainActivity : ComponentActivity() {
@@ -195,6 +200,7 @@ fun Hard75App() {
         Sky.hent(ctx)
         sjekkGlipp(ctx, Klokke.idag())
         Chat.hentMeldinger(ctx)
+        flyttSvarSjekk(ctx)
         SvarSjekk.planlegg(ctx)
         Paminnelse.planlegg(ctx)
     }
