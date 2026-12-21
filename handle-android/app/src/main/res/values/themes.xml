@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Handle" parent="android:Theme.Material.Light.NoActionBar" />
+    <color name="ikon_bakgrunn">#3FA66B</color>
+</resources>

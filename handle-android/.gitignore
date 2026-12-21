@@ -1,0 +1,10 @@
+# Byggfiler lages på nytt ved hvert bygg og skal ikke ligge i repoet (lagt til 21.12.2026, samme som de andre Android-appene)
+build/
+app/build/
+.gradle/
+local.properties
+.idea/
+*.iml
+captures/
+.cxx/
+.kotlin/

@@ -21,7 +21,7 @@ Flere Claude-chatter jobber i dette repoet samtidig, gjerne én per app. Jobb ba
 | Regnskap (foreningens Fiken) | `regnskap-ios/` | – | `regnskap-ios.yml` | `no.sparhell.regnskap` |
 | Løft (Tors treningsapp med coach, fra 15.12.2026 – ikke Elisabeths `loft-android/`) | `loft-ios/` | – | `loft-ios.yml` | `no.sparhell.loft` |
 | Ro (Safari-utvidelse for roligere lesing, fra 15.12.2026 – egen app, ikke Chrome-utvidelsen) | `ro-ios/` | – | `ro-ios.yml` | `no.sparhell.ro` (+ `.utvidelse`) |
-| Handle (delt dagligvareliste, fra 21.12.2026; lista i `felles/Handle/`) | `handle-ios/` | – | `handle-ios.yml` | `no.sparhell.handle` |
+| Handle (delt dagligvareliste, fra 21.12.2026; lista i `felles/Handle/`; Android i `handle-android/`, APK-release `handle-android`) | `handle-ios/` | – | `handle-ios.yml` | `no.sparhell.handle` |
 | Moonbum (strømming fra Sunshine, fork av VoidLink) | kode i forken `torsparhell/VoidLink-previously-moonlight-zwm` (grenen `tor`), her bare `voidlink-ios/` | – | `voidlink-ios.yml` | `no.sparhell.moonbum` |
 
 Hjem har også en Android-app i `hjem-android/` (workflow `hjem-android.yml`, APK som GitHub-release `hjem-android`).
