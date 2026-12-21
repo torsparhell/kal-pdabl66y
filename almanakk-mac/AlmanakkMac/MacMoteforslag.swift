@@ -96,7 +96,7 @@ struct MacForslagDetalj: View {
                             GridRow {
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(s.navn).fixedSize(horizontal: false, vertical: true)
-                                    if let e = s.epost { Text(e).font(.callout).foregroundStyle(.secondary).lineLimit(1) }
+                                    if let e = s.epost { Text(e).font(.callout).foregroundStyle(.secondary).lineLimit(1) } // kutt-ok: e-postadresse, full adresse vises ved trykk
                                     if let k = s.kommentar { Text("«\(k)»").font(.callout).foregroundStyle(.secondary).lineLimit(2) }
                                 }
                                 .frame(width: 170, alignment: .leading).padding(.vertical, 6)
@@ -208,8 +208,8 @@ struct MacForslagDetalj: View {
                 HStack {
                     Text(forslag.lenke.absoluteString)
                         .font(.callout.monospaced())
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                        .lineLimit(1) // kutt-ok: lang tittel i kompakt rad
+                        .truncationMode(.middle) // kutt-ok: lang tittel i kompakt rad
                         .textSelection(.enabled)
                     Spacer()
                     Button(kopiert ? "Kopiert" : "Kopier lenke") {
@@ -598,7 +598,7 @@ struct MacNyttForslag: View {
                     let c = calendar.calendar(e.calendarKey)?.color ?? .gray
                     HStack(spacing: 4) {
                         Rectangle().fill(c).frame(width: 3)
-                        Text(e.title).font(.callout).lineLimit(1).foregroundStyle(.secondary)
+                        Text(e.title).font(.callout).lineLimit(1).foregroundStyle(.secondary) // kutt-ok: tittel i kompakt rad
                         Spacer(minLength: 0)
                     }
                     .frame(height: bunn - topp, alignment: .top)
@@ -902,7 +902,7 @@ struct MacNyttForslag: View {
                 .foregroundStyle(.secondary)
             HStack {
                 Image(systemName: "link").foregroundStyle(.indigo)
-                Text(f.lenke.absoluteString).font(.callout.monospaced()).textSelection(.enabled).lineLimit(1).truncationMode(.middle)
+                Text(f.lenke.absoluteString).font(.callout.monospaced()).textSelection(.enabled).lineLimit(1).truncationMode(.middle) // kutt-ok: lenke, markerbar og kopierbar
                 Spacer()
                 Button("Kopier") {
                     NSPasteboard.general.clearContents()

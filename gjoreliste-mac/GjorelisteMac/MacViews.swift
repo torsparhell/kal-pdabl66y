@@ -809,7 +809,7 @@ struct MacHero: View {
             .monospacedDigit()
             .foregroundStyle(color)
             .contentTransition(.numericText(value: Double(vis)))
-            .lineLimit(1)
+            .lineLimit(1) // kutt-ok: lang tekst i kompakt rad
             .minimumScaleFactor(0.6)
     }
 
