@@ -91,3 +91,12 @@ alter table public.kreditt_oppsett add column if not exists db_bruker text not n
 alter table public.kjoringer drop constraint kjoringer_type_check;
 alter table public.kjoringer add constraint kjoringer_type_check check (type = any (array['morgen','ettermiddag','uke','tody','chat','annet','innboks','kalender','brief','time','avkryss','feiljakt','rydding','kvoteanalyse','oppsettsjekk','design','nettside','ki-sjekk','feilmeldinger','ukesjekk']));
 grant select (oppdatert) on public.gjoreliste_push_enheter to kjoring;
+
+-- 11. Tor 21.12.2026: ingen utkast på nettsiden. Forslag til innlegg lagres internt og står i gjøremålet.
+create table if not exists public.nettside_utkast (
+  id bigint generated always as identity primary key, nettsted text not null default 'oslo.lokmann.no',
+  tittel text not null, tekst text not null, grunnlag text,
+  status text not null default 'ny' check (status in ('ny','lagt_inn','droppet')), task_id text, laget timestamptz not null default now());
+alter table public.nettside_utkast enable row level security;
+create policy owner_all on public.nettside_utkast for all to authenticated using (true) with check (true);
+grant select, insert, update on public.nettside_utkast to kjoring;

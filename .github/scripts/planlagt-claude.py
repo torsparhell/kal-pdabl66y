@@ -156,8 +156,9 @@ NETTSIDE = """Mandagssjekk av nettsiden oslo.lokmann.no for Tor Sparhell (Tor 17
 Bare oslo.lokmann.no – IKKE jernbanekonferansen.no.
 
 SLIK VIRKER DET: du kommer ikke til WordPress selv. Jobben nettside-ko.yml i det private repoet torsparhell/lokmann henter de fem
-nyeste publiserte innleggene kl. 07:50 og legger svaret i tabellen wp_ko. Kl. 10:20 kjører den kommandoene du legger i kø (bare
-lesing og utkast: post list/get, post meta/term, media list, option get og post create med --post_status=draft).
+nyeste publiserte innleggene mandag morgen (07:50, med reservetider) og legger svaret i tabellen wp_ko. Du får bare lese.
+Du lager ALDRI noe på nettsiden (Tor 21.12.2026: «lagre det internt hos deg selv og lag gjøremål til meg om å se på og legge
+det inn»). Forslag til innlegg lagres i tabellen nettside_utkast og står i gjøremålet; Tor legger dem inn selv.
 
 0. insert into kjoringer (type, status) values ('nettside', 'pågår') returning id;  (lukkes til slutt)
 1. select id, status, svar, laget, ferdig_at from wp_ko where kilde = 'fast' order by id desc limit 1;
@@ -165,18 +166,18 @@ lesing og utkast: post list/get, post meta/term, media list, option get og post 
 2. GAMMELT: et innlegg om noe som er over (f.eks. «Årsfest på lørdag 17. oktober») skal ikke ligge blant de tre på forsiden – det
    synker når nye innlegg publiseres. Er det fortsatt blant de tre 14 dager etter datoen, ta det med i oppgaven under som
    «skjul gammelt innlegg» (en chat setter det til privat når Tor sier ja).
-3. NYTT: er nyeste innlegg eldre enn 3 uker, legg 1–2 innleggsutkast i kø:
-     insert into wp_ko (kommando) values ('post create --post_type=post --post_status=draft --post_title="<tittel>" --post_content="<tekst>"');
+3. NYTT: er nyeste innlegg eldre enn 3 uker, skriv 1–2 forslag til innlegg:
+     insert into nettside_utkast (tittel, tekst, grunnlag, task_id) values ('<tittel>', '<tekst>', '<hva det bygger på>', 'nettside-<ÅÅÅÅMMDD>');
    om det som skjer de neste ukene: kurs i kalenderen (select * from innsamling.kalender where rolle = 'forening' and start
    between now() and now() + interval '42 days' order by start), medlemsmøter, årsmøtet, frister, eller vedtak og saker som er
-   offentlige for medlemmene. Kort, saklig, foreningens stemme, med lenke til påmelding/kalender; aldri persondata, interne
-   styresaker eller økonomi som ikke er vedtatt offentlig. Ingen anførselstegn inni teksten, og ingen dollartegn, backtick,
-   backslash, semikolon, | & < > (køen avviser dem). Utkastene lages kl. 10:20.
+   offentlige for medlemmene. Kort, saklig, foreningens stemme; aldri persondata, interne styresaker eller økonomi som ikke er
+   vedtatt offentlig. Se først om samme forslag allerede ligger med status 'ny' (select tittel from nettside_utkast where
+   status = 'ny') – lag det ikke på nytt.
 4. Lag ÉN oppgave i uka hvis noe trengs (ingen oppgave hvis ingenting trengs):
-   insert into tasks (id, t, w, p, c, m, d, done, origin) values ('nettside-<ÅÅÅÅMMDD>', 'Nye innlegg på lokmann',
-   'HVA DU GJØR:' || chr(10) || '• <utkastenes titler / hva som bør skjules>' || chr(10) || '• Fra ca. kl. 10:30: les utkastet og trykk Publiser (wp-admin på oslo.lokmann.no → Innlegg → Utkast), eller svar Claude i chat',
+   insert into tasks (id, t, w, p, c, m, d, done, origin) values ('nettside-<ÅÅÅÅMMDD>', 'Se på forslag til innlegg på lokmann',
+   'HVA DU GJØR:' || chr(10) || '• Les forslaget under, rett det og legg det inn selv i wp-admin på oslo.lokmann.no' || chr(10) || '• <eventuelt: si ja i chat hvis Claude skal skjule «<gammelt innlegg>»>' || chr(10) || chr(10) || 'FORSLAG: <tittel>' || chr(10) || '<tekst>',
    'inn', 'PC', 10, '<dato om 2 dager>', false, 'claude') on conflict (id) do nothing;
-   Publiser aldri selv.
+   Ingen forslag men et gammelt innlegg: bare skjul-punktet. Legg aldri noe i wp_ko, og publiser aldri.
 5. update kjoringer set ferdig = now(), status = '<ok | delvis | feilet>', rapport = '<én kort linje>' where id = <id>;
 """
 

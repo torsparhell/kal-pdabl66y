@@ -2,7 +2,8 @@
 // Kjøringene på kreditten (kal-pdabl66y) kan ikke starte jobber i det private repoet torsparhell/lokmann. I stedet går jobben
 // nettside-ko.yml der selv på mandager og henter WP-CLI-kommandoer fra tabellen public.wp_ko gjennom denne funksjonen.
 // Innlogging: GitHubs OIDC-token for main i torsparhell/lokmann (audience «wp-ko») – ingen nøkkel å lagre noe sted.
-// Bare lesing og utkast på oslo.lokmann.no slippes gjennom.
+// Bare lesing på oslo.lokmann.no slippes gjennom. Utkast lages IKKE lenger på nettsiden (Tor 21.12.2026: «lagre det internt
+// hos deg selv og lag gjøremål til meg») – de ligger i tabellen nettside_utkast og i gjøremålet.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5";
 
@@ -15,7 +16,7 @@ const LES = "post list --post_type=post --post_status=publish --posts_per_page=5
 // uttrykkelig lov, avvises. Ingen linjeskift eller styretegn (ville startet en ny kommando), og bare flaggene under –
 // WP-CLI har globale flagg som --exec og --require som kjører kode, og de skal aldri slippe gjennom.
 const KOMMANDOER = [/^post list$/, /^post get \d+$/, /^post meta (get|list) \d+( [a-z0-9_]+)?$/, /^post term list \d+ [a-z_]+$/,
-  /^post create$/, /^media list$/, /^option get (blogname|blogdescription|home|siteurl)$/];
+  /^media list$/, /^option get (blogname|blogdescription|home|siteurl)$/];
 const FLAGG: Record<string, RegExp> = {
   post_type: /^(post|page)$/, post_status: /^(publish|draft)$/, posts_per_page: /^\d{1,2}$/, fields: /^[A-Za-z_,]+$/,
   field: /^[A-Za-z_]+$/, format: /^(table|json|csv|ids)$/, orderby: /^[a-z_]+$/, order: /^(asc|desc|ASC|DESC)$/,
