@@ -83,3 +83,30 @@ create table if not exists public.regnskap_ki_sett (linje_id text primary key, s
 alter table public.regnskap_ki_sett enable row level security;
 drop policy if exists owner_all on public.regnskap_ki_sett;
 create policy owner_all on public.regnskap_ki_sett for all using (is_owner()) with check (is_owner());
+
+-- «Nytt bilag» med flere filer, valg B (Tor 21.12.2026): etter opplasting kjører appen maskinsjekken (regnskap_koble, gratis)
+-- med en gang og starter KI-sjekken (planlagt jobb ki-sjekk, ca. 0,05–0,26 USD per kjøring) – høyst én gang per 10 min,
+-- og ikke når en KI-sjekk alt går. Flere filer i samme opplasting gir én kjøring.
+create table if not exists public.regnskap_ki_manuell (id int primary key default 1 check (id = 1), sist timestamptz);
+alter table public.regnskap_ki_manuell enable row level security;
+drop policy if exists owner_all on public.regnskap_ki_manuell;
+create policy owner_all on public.regnskap_ki_manuell for all using (public.is_owner()) with check (public.is_owner());
+
+create or replace function public.regnskap_nye_bilag_sjekk()
+returns jsonb language plpgsql security definer set search_path to 'public' as $$
+declare n int; ki text;
+begin
+  if not is_owner() then raise exception 'Ikke tilgang'; end if;
+  n := regnskap_koble();
+  if exists (select 1 from regnskap_ki_manuell where sist > now() - interval '10 minutes')
+     or exists (select 1 from kreditt_kjoring where jobb = 'ki-sjekk' and ferdig is null and startet > now() - interval '30 minutes') then
+    ki := 'går alt';
+  else
+    insert into regnskap_ki_manuell (id, sist) values (1, now()) on conflict (id) do update set sist = now();
+    perform planlagt_start('ki-sjekk');
+    ki := 'startet';
+  end if;
+  return jsonb_build_object('koblet', n, 'ki', ki);
+end $$;
+revoke all on function public.regnskap_nye_bilag_sjekk() from public, anon;
+grant execute on function public.regnskap_nye_bilag_sjekk() to authenticated;
