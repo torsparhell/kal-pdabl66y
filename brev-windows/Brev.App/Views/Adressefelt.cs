@@ -36,6 +36,16 @@ namespace Brev.Win.Views
         /// <summary>En boble er flyttet hit fra et annet felt (skrivevinduet viser da raden hvis den var skjult).</summary>
         public event EventHandler? FlyttetHit;
 
+        /// <summary>Tor har begynt å dra en boble (skrivevinduet viser da Kopi og Blindkopi, så det finnes noe å slippe på).</summary>
+        public event EventHandler? DraStartet;
+
+        // Boblen som dras akkurat nå (Tor 21.12.2026: «brev på windows vil jeg drag and droppe navneboblene»).
+        // Dra og slipp går bare innenfor Brev, så kilden holdes her og ikke i det som dras.
+        private static Adressefelt? _draKilde;
+        private static EmailAddress? _draAdresse;
+        private string _feltnavn = "";
+        private static readonly Windows.UI.Color SlippFarge = Microsoft.UI.ColorHelper.FromArgb(0x33, 0x21, 0x72, 0xF2);
+
         public Adressefelt()
         {
             _felt = new AutoSuggestBox
@@ -57,8 +67,61 @@ namespace Brev.Win.Views
             _felt.LostFocus += (_, _) => GjorOmTekst();
 
             _panel = new Flytpanel { Mellomrom = 4, Linjeavstand = 4 };
+            // Gjennomsiktig bakgrunn: da kan en boble slippes hvor som helst på linja, ikke bare oppå en annen boble
+            _panel.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
             _panel.Children.Add(_felt);
             Content = _panel;
+
+            AllowDrop = true;
+            DragOver += Felt_DragOver;
+            DragLeave += (_, _) => VisSlipp(false);
+            Drop += Felt_Drop;
+        }
+
+        private void VisSlipp(bool vis) =>
+            _panel.Background = new SolidColorBrush(vis ? SlippFarge : Microsoft.UI.Colors.Transparent);
+
+        private void Felt_DragOver(object sender, DragEventArgs e)
+        {
+            if (_draKilde == null || _draAdresse == null)
+            {
+                return; // Filer og annet tas av skrivevinduet (legges ved)
+            }
+            e.Handled = true;
+            if (ReferenceEquals(_draKilde, this))
+            {
+                e.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.None;
+                return;
+            }
+            e.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Move;
+            try
+            {
+                e.DragUIOverride.Caption = "Flytt til " + _feltnavn;
+                e.DragUIOverride.IsGlyphVisible = false;
+            }
+            catch (Exception)
+            {
+                // Bare teksten ved musepekeren
+            }
+            VisSlipp(true);
+        }
+
+        private void Felt_Drop(object sender, DragEventArgs e)
+        {
+            Adressefelt? kilde = _draKilde;
+            EmailAddress? adresse = _draAdresse;
+            _draKilde = null;
+            _draAdresse = null;
+            VisSlipp(false);
+            if (kilde == null || adresse == null)
+            {
+                return;
+            }
+            e.Handled = true;
+            if (!ReferenceEquals(kilde, this))
+            {
+                kilde.FlyttTil(adresse, this);
+            }
         }
 
         /// <summary>Adressene er endret (lagt til eller fjernet).</summary>
@@ -67,7 +130,11 @@ namespace Brev.Win.Views
         /// <summary>Navnet på feltet for skjermleseren («Til», «Kopi» …).</summary>
         public string Navn
         {
-            set => Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_felt, value);
+            set
+            {
+                _feltnavn = value;
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_felt, value);
+            }
         }
 
         public IReadOnlyList<EmailAddress> Adresser => _adresser;
@@ -247,8 +314,32 @@ namespace Brev.Win.Views
                 Child = innhold,
                 VerticalAlignment = VerticalAlignment.Center,
             };
-            ToolTipService.SetToolTip(boble, adresse.Address);
+            ToolTipService.SetToolTip(boble, adresse.Address + (Andre.Count > 0 ? " – dra til et annet felt for å flytte" : ""));
             _bobleFor[adresse] = boble;
+
+            // Dra boblen til Til, Kopi eller Blindkopi (Tor 21.12.2026). Menyen under er den andre veien.
+            if (Andre.Count > 0)
+            {
+                boble.CanDrag = true;
+                boble.DragStarting += (_, e) =>
+                {
+                    _draKilde = this;
+                    _draAdresse = adresse;
+                    e.Data.SetText(adresse.Address);
+                    e.Data.RequestedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Move;
+                    Marker(adresse);
+                    DraStartet?.Invoke(this, EventArgs.Empty);
+                };
+                boble.DropCompleted += (_, _) =>
+                {
+                    _draKilde = null;
+                    _draAdresse = null;
+                    foreach ((string Navn, Adressefelt Felt) annet in Andre)
+                    {
+                        annet.Felt.VisSlipp(false);
+                    }
+                };
+            }
 
             // Klikk på navnet (eller høyreklikk) markerer boblen og viser menyen: flytt til et annet felt, eller fjern
             var meny = new MenuFlyout();

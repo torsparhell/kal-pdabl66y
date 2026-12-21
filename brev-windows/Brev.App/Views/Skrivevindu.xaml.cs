@@ -102,6 +102,10 @@ namespace Brev.Win.Views
             BlindkopiFelt.Andre.Add(("Kopi", KopiFelt));
             KopiFelt.FlyttetHit += (_, _) => VisKopiFelter();
             BlindkopiFelt.FlyttetHit += (_, _) => VisKopiFelter();
+            // Dra en boble (Tor 21.12.2026): Kopi og Blindkopi vises med en gang, så det finnes noe å slippe på
+            TilFelt.DraStartet += (_, _) => VisKopiFelter();
+            KopiFelt.DraStartet += (_, _) => VisKopiFelter();
+            BlindkopiFelt.DraStartet += (_, _) => VisKopiFelter();
 
             Rot.PreviewKeyDown += Rot_PreviewKeyDown;
             // Filer sluppet i selve teksten skal legges ved, ikke settes inn som filsti (som Brev Mac, 16.12.2026).
