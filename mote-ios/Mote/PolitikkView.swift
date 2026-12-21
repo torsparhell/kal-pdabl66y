@@ -126,7 +126,16 @@ final class Politikk {
     var temaer: [PolitikkTema] = []
     var kilder: [PolitikkKilde] = []
     /// Banner øverst: hvilken tjeneste som feilet og feilen (designreglene: ingen popup)
-    var feil: String?
+    /// Setter du denne, vises den i det felles feilbanneret (tjeneste, feilkode-tekst, Prøv igjen) og logges i app_feil.
+    var feil: String? {
+        didSet {
+            guard let f = feil else { return }
+            let deler = f.components(separatedBy: ": ")
+            let tjeneste = deler.count > 1 ? deler[0] : "Politikk"
+            let melding = deler.count > 1 ? deler.dropFirst().joined(separator: ": ") : f
+            Feilbanner.shared.vis(tjeneste: tjeneste, feil: nil, melding: melding, sted: "Politikk") { Task { await Politikk.shared.last() } }
+        }
+    }
     var laster = false
     private let api = API.shared
     private let json = JSONDecoder()
@@ -381,7 +390,6 @@ struct PolitikkView: View {
     var body: some View {
         NavigationStack {
             List {
-                if let f = p.feil { PolitikkFeilBanner(tekst: f) }
                 Section("Temaene dine") {
                     ForEach(p.temaer) { t in
                         NavigationLink(value: PolitikkRute.tema(t.tema)) {
@@ -419,20 +427,6 @@ struct PolitikkView: View {
             .task { await p.last() }
             .sheet(isPresented: $nyKilde) { NyKildeArk() }
             .sheet(isPresented: $nyttTema) { NyttTemaArk() }
-        }
-    }
-}
-
-/// Feilen øverst: hvilken tjeneste, hva som skjedde, og «Prøv igjen» (designreglene 13.12.2026 – ikke popup)
-struct PolitikkFeilBanner: View {
-    let tekst: String
-    var body: some View {
-        Section {
-            VStack(alignment: .leading, spacing: 6) {
-                Label(tekst, systemImage: "exclamationmark.triangle").font(.subheadline)
-                Button("Prøv igjen", systemImage: "arrow.clockwise") { Task { await Politikk.shared.last() } }
-                    .buttonStyle(.borderless)
-            }
         }
     }
 }
@@ -515,7 +509,6 @@ struct TemaView: View {
 
     var body: some View {
         List {
-            if let f = p.feil { PolitikkFeilBanner(tekst: f) }
             Section {
                 NotatFelt("Skriv hva du mener om \(temaNavn) …", tekst: $linje, minLinjer: 4)
                     .onChange(of: linje) { _, ny in
@@ -614,7 +607,6 @@ struct KildeView: View {
 
     var body: some View {
         List {
-            if let f = p.feil { PolitikkFeilBanner(tekst: f) }
             if let k {
                 Section {
                     VStack(alignment: .leading, spacing: 4) {

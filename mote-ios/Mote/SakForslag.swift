@@ -31,7 +31,7 @@ struct OversiktForslag: Codable, Hashable, Identifiable {
         }
     }
     var farge: Color {
-        switch art { case .vedtas: .green; case .avvises: .red; case .apent: .orange }
+        switch art { case .vedtas: .green; case .avvises: .gray; case .apent: .orange }
     }
     var innstillingTekst: String {
         switch art { case .vedtas: "Innstilt: vedtas"; case .avvises: "Innstilt: avvises"; case .apent: "Ingen innstilling" }
@@ -48,7 +48,7 @@ struct ForslagTelling: View {
         let o = alle.filter { $0.art == .apent }.count
         HStack(spacing: 8) {
             if v > 0 { Brikke(tekst: "\(v) vedtas", farge: .green) }
-            if a > 0 { Brikke(tekst: "\(a) avvises", farge: .red) }
+            if a > 0 { Brikke(tekst: "\(a) avvises", farge: .gray) }
             if o > 0 { Brikke(tekst: "\(o) åpent", farge: .orange) }
         }
         .accessibilityElement(children: .combine)

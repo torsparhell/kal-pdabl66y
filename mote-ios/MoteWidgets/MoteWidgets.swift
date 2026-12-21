@@ -78,7 +78,7 @@ struct NesteMoteVisning: View {
             case .accessoryRectangular:
                 VStack(alignment: .leading, spacing: 1) {
                     Text("\(dag(m)) \(klokke(m))").font(.headline).widgetAccentable()
-                    Text(m.tittel).font(.body).minimumScaleFactor(0.7)
+                    Text(m.tittel).font(.body).minimumScaleFactor(0.7).privacySensitive()
                 }
                 .widgetURL(URL(string: "moter://mote/\(m.id)"))
             case .systemMedium, .systemLarge:
@@ -93,9 +93,9 @@ struct NesteMoteVisning: View {
                                 }
                                 .frame(width: 84, alignment: .leading)
                                 VStack(alignment: .leading, spacing: 0) {
-                                    Text(r.tittel).font(.subheadline.weight(.semibold)).minimumScaleFactor(0.7)
+                                    Text(r.tittel).font(.subheadline.weight(.semibold)).minimumScaleFactor(0.7).privacySensitive()
                                     Text([r.organ, r.sted ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
-                                        .font(.caption).foregroundStyle(.secondary).minimumScaleFactor(0.7)
+                                        .font(.caption).foregroundStyle(.secondary).minimumScaleFactor(0.7).privacySensitive()
                                 }
                             }
                         }
@@ -109,8 +109,8 @@ struct NesteMoteVisning: View {
                     Spacer(minLength: 0)
                     Text(dag(m)).font(.headline)
                     Text(klokke(m)).font(.title2.weight(.semibold)).foregroundStyle(indigo)
-                    Text(m.tittel).font(.subheadline).minimumScaleFactor(0.6)
-                    if let s = m.sted, !s.isEmpty { Text(s).font(.caption).foregroundStyle(.secondary).minimumScaleFactor(0.6) }
+                    Text(m.tittel).font(.subheadline).minimumScaleFactor(0.6).privacySensitive()
+                    if let s = m.sted, !s.isEmpty { Text(s).font(.caption).foregroundStyle(.secondary).minimumScaleFactor(0.6).privacySensitive() }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .widgetURL(URL(string: "moter://mote/\(m.id)"))

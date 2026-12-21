@@ -240,15 +240,6 @@ final class Store {
         return false
     }
 
-    private static func erMidlertidig(_ e: Error) -> Bool {
-        if case APIError.http(let kode, _) = e { return kode == 401 || kode == 408 || kode == 429 || kode >= 500 }
-        // Utløpt innlogging: endringen blir liggende til Tor har logget inn igjen (gjennomgang 12.12.2026)
-        if case APIError.notLoggedIn = e { return true }
-        // Serverfeil når innloggingen fornyes (API.refresh) – endringen skal bli liggende i køen (feiljakt 9.12.2026)
-        if case SupabaseFeil.http(let kode, _) = e { return kode == 408 || kode == 429 || kode >= 500 }
-        return false
-    }
-
     private static func erNett(_ e: Error) -> Bool {
         guard let u = e as? URLError else { return false }
         return [.notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotFindHost,

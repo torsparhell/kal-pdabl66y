@@ -313,7 +313,7 @@ struct DokumentRad: View {
                         Text(dok.rolleNavn)
                         Text(Dato.kort(Dato.les(dok.mottatt)))
                         if dok.status == "behandles" || dok.status == "ny" { Text("· Leses av KI") }
-                        if dok.status == "feilet" { Text("· Kunne ikke leses").foregroundStyle(.red) }
+                        if dok.status == "feilet" { Text("· Kunne ikke leses").foregroundStyle(.orange) }
                     }
                     .font(DokumentRad.metaSkrift).foregroundStyle(.secondary)
                     if let s = dok.sammendrag {

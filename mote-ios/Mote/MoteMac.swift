@@ -126,7 +126,7 @@ struct SakUtvidet: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text("Mine notater").font(.caption.weight(.semibold)).foregroundStyle(.secondary).textCase(.uppercase)
+                    Text("Mine notater").font(.callout.weight(.semibold)).foregroundStyle(.secondary).textCase(.uppercase)
                     Spacer()
                     DelSakKnapp(sak: sak, notat: notater)
                 }
@@ -177,7 +177,7 @@ struct SakUtvidet: View {
 
     @ViewBuilder private func blokk<C: View>(_ tittel: String, @ViewBuilder _ innhold: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(tittel).font(.caption.weight(.semibold)).foregroundStyle(.secondary).textCase(.uppercase)
+            Text(tittel).font(.callout.weight(.semibold)).foregroundStyle(.secondary).textCase(.uppercase)
             innhold()
         }
     }
@@ -318,7 +318,7 @@ struct MacDetaljVisning: View {
             case .oversikt(let id):
                 // Designet Tor har valgt i sidemenyen (Tor 3.12.2026)
                 switch MoteDesign(rawValue: design) ?? .magasin {
-                case .magasin, .tidslinje, .kalender, .fokus:
+                case .magasin:
                     // Magasin (Tor 10.12.2026) erstatter prøveordningen fra 3.12
                     MagasinDesign(moteId: id)
                 case .klassisk:

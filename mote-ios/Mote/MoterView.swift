@@ -195,7 +195,7 @@ struct MoterView: View {
                     Section {
                         ForEach(pagar) { m in PagarRad(mote: m).tag(m.id) }
                     } header: {
-                        Label("Pågår nå", systemImage: "dot.radiowaves.left.and.right").foregroundStyle(.red)
+                        Label("Pågår nå", systemImage: "dot.radiowaves.left.and.right").foregroundStyle(.orange)
                     }
                 }
                 // Resten av dagens møter rett under, så dagen er det første du ser (Tor 10.12.2026)
@@ -385,10 +385,10 @@ struct PagarRad: View {
             let nn = mote.naaOgNeste(naa: ctx.date)
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
-                    Circle().fill(.red).frame(width: 8, height: 8)
+                    Circle().fill(.orange).frame(width: 8, height: 8)
                     Text(mote.organKort).font(.subheadline).foregroundStyle(.secondary)
                     if OpptakStore.shared.erAktivt(forMote: mote.id) {
-                        Text("Opptak pågår").font(.caption.bold()).foregroundStyle(.red)
+                        Text("Opptak pågår").font(.caption.bold()).foregroundStyle(.orange)
                     }
                 }
                 Text(mote.tittel).font(.title2.bold())

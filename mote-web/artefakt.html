@@ -99,12 +99,12 @@ button:disabled{opacity:.4;cursor:default}
 .dok small{color:var(--mut);font-size:15px}
 /* Forslagene og «Nytt siden sist» (Tor 10.12.2026, skisse A+B): farge for innstillingen, rader som åpnes på stedet */
 .fsT{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 8px}.fsT span{font-size:14px;font-weight:600;padding:3px 10px;border-radius:999px}
-.fsT .v,.fs.v .boksI{color:var(--ok);background:color-mix(in srgb,var(--ok) 15%,transparent)}.fsT .a,.fs.a .boksI{color:var(--rec);background:color-mix(in srgb,var(--rec) 15%,transparent)}.fsT .o,.fs.o .boksI{color:#ff9500;background:color-mix(in srgb,#ff9500 15%,transparent)}
+.fsT .v,.fs.v .boksI{color:var(--ok);background:color-mix(in srgb,var(--ok) 15%,transparent)}.fsT .a,.fs.a .boksI{color:var(--mut);background:color-mix(in srgb,var(--mut) 15%,transparent)}.fsT .o,.fs.o .boksI{color:#ff9500;background:color-mix(in srgb,#ff9500 15%,transparent)}
 .fsTema{font-size:15px;font-weight:600;margin:10px 0 2px}
 details.fs,details.nyR{border-top:.5px solid var(--line);padding:2px 0}details.fs>summary,details.nyR>summary{display:flex;gap:12px;align-items:center;min-height:44px;cursor:pointer;list-style:none}
 details.fs>summary::-webkit-details-marker,details.nyR>summary::-webkit-details-marker{display:none}
 details.fs>summary:after,details.nyR>summary:after{content:'';flex:none;width:8px;height:8px;margin:0 4px 0 auto;border-right:2px solid var(--mut);border-bottom:2px solid var(--mut);transform:rotate(-45deg);transition:transform .2s}details.fs[open]>summary:after,details.nyR[open]>summary:after{transform:rotate(45deg)}
-.fs .prikk{width:10px;height:10px;border-radius:50%;flex:none}.fs.v .prikk{background:var(--ok)}.fs.a .prikk{background:var(--rec)}.fs.o .prikk{background:#ff9500}
+.fs .prikk{width:10px;height:10px;border-radius:50%;flex:none}.fs.v .prikk{background:var(--ok)}.fs.a .prikk{background:var(--mut)}.fs.o .prikk{background:#ff9500}
 .fs summary small,.nyR summary small{display:block;color:var(--mut);font-size:13px}.fs .boksI{padding:8px 10px;border-radius:10px;font-size:15px;margin:4px 0 8px}
 .fs .inn2,.nyR .inn2{padding:0 0 10px 22px;display:grid;gap:6px}.nyR .ik2{color:#ff9500;flex:none}
 a{color:var(--ind)}
@@ -598,6 +598,7 @@ const PK='<span class="pk" aria-hidden="true"></span>';
 const SJEKK=sv('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),STJERNE=sv('<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>'),BLYANT=sv('<path d="M4 20l1-4L16.5 4.5l3 3L8 19z"/>'),
   SOPPEL=sv('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>'),MIK=sv('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/>'),
   INFO=sv('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>'),PILH=sv('<path d="M9 5l7 7-7 7"/>'),FRA=sv('<path d="M6 5v8h12M14 9l4 4-4 4"/>'),STOPP=sv('<rect x="6" y="6" width="12" height="12" rx="2"/>',' fylt');
+const VARSEL=sv('<path d="M12 4l9 16H3zM12 10v4M12 17v.5"/>'),OMLAST=sv('<path d="M19 12a7 7 0 11-2.1-5M19 4v4h-4"/>'),KRYSS=sv('<path d="M6 6l12 12M18 6L6 18"/>');
 // ---- Del notatene mine (12.12.2026, som DelNotater.swift i appen): ren tekst med møtetittel og dato, møtenotatet og
 // hver sak som har et standpunkt eller et notat. En sak uten nummer får aldri et nummer her (Tor 12.12.2026). ----
 const DEL=sv('<path d="M12 15V4M8 8l4-4 4 4M6 12v7h12v-7"/>');
@@ -633,7 +634,7 @@ function visFeil(tjeneste,e,prov,sted){
   skjulFeil();const kode=(e&&(e.status||e.code))?' (feilkode '+(e.status||e.code)+')':'';
   const tekst=tjeneste+': '+((e&&e.message)||'ukjent feil')+kode;
   const el=document.createElement('div');el.id='feilbanner';el.setAttribute('role','alert');
-  el.innerHTML=`<span class="ik">⚠︎</span><div class="tx">${esc(tekst)}${prov?'<button class="prov">↻ Prøv igjen</button>':''}</div><button class="x" aria-label="Lukk">✕</button>`;
+  el.innerHTML=`<span class="ik">${VARSEL}</span><div class="tx">${esc(tekst)}${prov?`<button class="prov">${OMLAST} Prøv igjen</button>`:''}</div><button class="x" aria-label="Lukk">${KRYSS}</button>`;
   el.querySelector('.x').addEventListener('click',skjulFeil);
   if(prov)el.querySelector('.prov').addEventListener('click',()=>{skjulFeil();prov()});
   document.body.appendChild(el);
@@ -1079,7 +1080,7 @@ document.addEventListener('click',e=>{
     aapneMote(moter.find(m=>m.id===li.dataset.mote));return}
   const lo=e.target.closest('[data-opp]');if(lo&&!$('vListe').classList.contains('hide')){const o=meetings.find(x=>x.id===lo.dataset.opp);if(o){curMote=null;cur={...o};visOpptak()}}
 });
-$('sok').addEventListener('input',visListe);
+let sokTid;$('sok').addEventListener('input',()=>{clearTimeout(sokTid);sokTid=setTimeout(visListe,200)});
 $('kat').addEventListener('change',()=>{try{localStorage.setItem('mote-kat',$('kat').value)}catch(e){}visListe()});
 $('syncBtn').addEventListener('click',synk);
 $('nyLos').addEventListener('click',()=>{curMote=null;cur=nyttOpptak(null);visOpptak()});
@@ -1476,7 +1477,7 @@ function dokLenke(d,tekst){
 /* slett===true: synlig søppelbøtte (designgjennomgang 20.12.2026 pkt. 4, som appene) – sletter med en gang med «Angre» */
 function dokRad(d,slett){
   const url=/^https?:\/\//.test(d.kilde||'')?d.kilde:'';
-  return `<div class="dok${slett===true?' slettbar':''}">${slett===true?`<button class="dokSlett" data-dokslett="${esc(d.id)}" aria-label="Slett dokumentet" title="Slett dokumentet">🗑</button>`:''}<b>${url?`<a href="${esc(url)}" target="_blank" rel="noopener">${esc(d.navn||'Dokument')}</a>`:esc(d.navn||'Dokument')}</b>${d.sammendrag?`<small>${esc(d.sammendrag)}</small>`:''}${d.status&&d.status!=='ferdig'&&d.status!=='lest'?`<small>Status: ${esc(d.status)}</small>`:''}</div>`;
+  return `<div class="dok${slett===true?' slettbar':''}">${slett===true?`<button class="dokSlett" data-dokslett="${esc(d.id)}" aria-label="Slett dokumentet" title="Slett dokumentet">${SOPPEL}</button>`:''}<b>${url?`<a href="${esc(url)}" target="_blank" rel="noopener">${esc(d.navn||'Dokument')}</a>`:esc(d.navn||'Dokument')}</b>${d.sammendrag?`<small>${esc(d.sammendrag)}</small>`:''}${d.status&&d.status!=='ferdig'&&d.status!=='lest'?`<small>Status: ${esc(d.status)}</small>`:''}</div>`;
 }
 $('saker').addEventListener('toggle',e=>{const d=e.target;if(d.dataset&&d.dataset.key){d.open?apne.add(d.dataset.key):apne.delete(d.dataset.key)}},true);
 $('saker').addEventListener('change',e=>{const f=e.target.closest('[data-fil]');if(f){lastOpp(f.files[0],f.dataset.fil,document.querySelector(`[data-filst="${CSS.escape(f.dataset.fil)}"]`));f.value=''}});

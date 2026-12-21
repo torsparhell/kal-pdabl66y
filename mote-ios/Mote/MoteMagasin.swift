@@ -9,6 +9,12 @@ import UniformTypeIdentifiers
 // iPhone og artefakten får en tilpasset utgave i neste runde (Tor 10.12.2026).
 
 enum Magasin {
+    /// Minste skrift til tilleggsinfo: .callout (12 pt) på Mac, .caption på iPhone (kodegjennomgang 21.12.2026)
+#if os(macOS)
+    static let liten: Font = .callout
+#else
+    static let liten: Font = .caption
+#endif
     /// Mørk indigo til toppen (#3C3489), lik i lys og mørk modus
     static let blekk = Color(red: 0.235, green: 0.204, blue: 0.537)
     static let indigo = Color(red: 0.325, green: 0.290, blue: 0.718)
@@ -151,7 +157,7 @@ struct MagasinSide: View {
                 }
                 VStack(alignment: .leading, spacing: 6) {
                     Text(overlinje)
-                        .font(.caption.weight(.semibold)).tracking(1.4)
+                        .font(Magasin.liten.weight(.semibold)).tracking(1.4)
                         .opacity(0.8)
                     Text(mote.tittel)
                         .font(Magasin.serif(34, .medium))
@@ -255,7 +261,7 @@ struct MagasinSide: View {
         let ferdig = uten.isEmpty
         let farge: Color = ferdig ? .green : .orange
         return VStack(alignment: .leading, spacing: 4) {
-            Text(ferdig ? "KLAR TIL MØTET" : "DU MÅ TA STILLING").font(.caption.weight(.semibold)).tracking(1)
+            Text(ferdig ? "KLAR TIL MØTET" : "DU MÅ TA STILLING").font(Magasin.liten.weight(.semibold)).tracking(1)
             Text(ferdig ? "Alle \(store_kort.count) saker" : (uten.count == 1 ? "1 sak" : "\(uten.count) saker"))
                 .storSkrift(30, .semibold)
             if nyeEllerEndret > 0 {
@@ -447,7 +453,7 @@ struct LiteSakskort: View {
                 HStack {
                     Text(sak.nr ?? "–").font(Magasin.serif(22)).foregroundStyle(.secondary)
                     Spacer()
-                    if let klokke { Text(klokke).font(.caption).foregroundStyle(.secondary).monospacedDigit() }
+                    if let klokke { Text(klokke).font(Magasin.liten).foregroundStyle(.secondary).monospacedDigit() }
                     if !sak.lest && sak.status == "endret" { Merke(tekst: "Endret", farge: .orange) }
                     if !sak.lest && sak.status == "ny" { Merke(tekst: "Ny", farge: .blue) }
                 }
@@ -460,7 +466,7 @@ struct LiteSakskort: View {
                 }
                 Spacer(minLength: 0)
                 Label(undertekst, systemImage: sak.vedtatt ? "checkmark.circle" : (dokumenter > 0 ? "doc" : "arrow.up.forward"))
-                    .font(.caption).foregroundStyle(sak.vedtatt ? Color.green : Color.secondary)
+                    .font(Magasin.liten).foregroundStyle(sak.vedtatt ? Color.green : Color.secondary)
             }
             .padding(16)
             .frame(maxWidth: .infinity, minHeight: 120, alignment: .topLeading)
@@ -524,7 +530,7 @@ struct HeleReferatet: View {
         let oppgave = del.tittel.hasPrefix("OPPGAVER")
         let strek = del.tittel.hasPrefix("HOVEDPUNKTER")
         return VStack(alignment: .leading, spacing: 8) {
-            Text(del.visTittel).font(.caption.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
+            Text(del.visTittel).font(Magasin.liten.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 7) {
                 ForEach(Array(del.linjer.enumerated()), id: \.offset) { _, l in
                     if beslutning {
@@ -622,7 +628,7 @@ struct AapenSak: View {
                 Text(sak.nr ?? "–").font(Magasin.serif(44)).foregroundStyle(Magasin.indigo)
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
-                        Text(typeTekst.uppercased()).font(.caption.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
+                        Text(typeTekst.uppercased()).font(Magasin.liten.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
                         if let klokke { Merke(tekst: klokke, farge: .secondary) }
                         if let o = opptak.first { Merke(tekst: "Opptak \(Opptak.tid(o.dur))", farge: .red) }
                     }
@@ -646,7 +652,7 @@ struct AapenSak: View {
                     }
                     if let f = sak.forslag, !f.isEmpty {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("FORSLAG TIL VEDTAK").font(.caption.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
+                            Text("FORSLAG TIL VEDTAK").font(Magasin.liten.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
                             Text(f).font(Magasin.serif(17)).textSelection(.enabled)
                         }
                         .padding(.leading, 14)
@@ -662,7 +668,7 @@ struct AapenSak: View {
                     if let ov = sak.oversikt, !ov.isEmpty {
                         VStack(alignment: .leading, spacing: 10) {
                             HStack {
-                                Text("FORSLAGENE").font(.caption.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
+                                Text("FORSLAGENE").font(Magasin.liten.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
                                 Spacer()
                                 ForslagTelling(oversikt: ov)
                             }
@@ -678,7 +684,7 @@ struct AapenSak: View {
                     }
                     if !sak.endringer.isEmpty && sak.status != "aktiv" {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("NYTT SIDEN SIST").font(.caption.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
+                            Text("NYTT SIDEN SIST").font(Magasin.liten.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
                             // Stabil id, så lista ikke hopper når endringene oppdateres (feiljakt b30-07)
                             ForEach(sak.endringer, id: \.self) { e in
                                 EndringRad(endring: e, dok: store.dokument(e.dokument_id))
@@ -689,7 +695,7 @@ struct AapenSak: View {
                     if sak.referat?.punkter.isEmpty == false {
                         VStack(alignment: .leading, spacing: 10) {
                             Text("FRA OPPTAKET" + (sak.referat?.overskrift.map { " · \($0)" } ?? ""))
-                                .font(.caption.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
+                                .font(Magasin.liten.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
                             ReferatTidslinje(sak: sak, aapneOpptak: aapneOpptak)
                         }
                     }
@@ -711,7 +717,7 @@ struct AapenSak: View {
                 VStack(alignment: .leading, spacing: 16) {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
-                            Text("MINE NOTATER").font(.caption.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
+                            Text("MINE NOTATER").font(Magasin.liten.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
                             Spacer()
                             DelSakKnapp(sak: sak, notat: notater)
                         }
@@ -721,7 +727,7 @@ struct AapenSak: View {
                             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.primary.opacity(0.12)))
                     }
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("DOKUMENTER").font(.caption.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
+                        Text("DOKUMENTER").font(Magasin.liten.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
                         ForEach(vedlegg) { DokumentRad(dok: $0) }
                         Button("Legg til vedlegg eller egen info", systemImage: "paperclip") { velgFil = true }
                             .buttonStyle(.borderless)
@@ -865,13 +871,13 @@ struct OpptakNaa: View {
         let linjer = (o.aktivt?.linjer ?? []).filter { $0.art == .tale || $0.art == .notat || $0.art == .vakt }.suffix(3)
         HStack(alignment: .top, spacing: 28) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("DET SOM SIES NÅ").font(.caption.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
+                Text("DET SOM SIES NÅ").font(Magasin.liten.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
                 if linjer.isEmpty && !o.live.harTekst {
                     Text("Teksten kommer her mens folk snakker.").foregroundStyle(.secondary)
                 }
                 ForEach(Array(linjer)) { l in
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Text(Opptak.tid(l.t)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        Text(Opptak.tid(l.t)).font(Magasin.liten.monospacedDigit()).foregroundStyle(.secondary)
                         if l.art == .notat {
                             Label(l.tekst, systemImage: "note.text").foregroundStyle(.orange)
                         } else {
@@ -884,7 +890,7 @@ struct OpptakNaa: View {
                 }
                 if !o.live.naa.isEmpty {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Label("Live", systemImage: "waveform").font(.caption.weight(.semibold)).foregroundStyle(.green)
+                        Label("Live", systemImage: "waveform").font(Magasin.liten.weight(.semibold)).foregroundStyle(.green)
                             .symbolEffect(.variableColor.iterative, isActive: true)
                         Text(o.live.naa).font(Magasin.serif(16)).italic().foregroundStyle(.secondary).lineLimit(4)
                     }
@@ -899,7 +905,7 @@ struct OpptakNaa: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             VStack(alignment: .leading, spacing: 6) {
-                Text("MITT NOTAT · havner ved det som sies nå").font(.caption.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
+                Text("MITT NOTAT · havner ved det som sies nå").font(Magasin.liten.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
                 TextField("Skriv og trykk Enter", text: $notat, axis: .vertical)
                     .lineLimit(3...8)
                     .textFieldStyle(.plain)
