@@ -122,8 +122,10 @@ enum WidgetFormat {
 }
 
 enum EntryBuilder {
-    static func entry(at now: Date, config: CalendarWidgetIntent) -> CalendarEntry {
-        guard let snap = WidgetSnapshot.load() else {
+    /// `snap` lastes én gang per tidslinje og sendes inn (før ble hele øyeblikksbildet lest og dekodet fra
+    /// nøkkelringen for hver oppføring – gjennomgang 21.12.2026)
+    static func entry(at now: Date, config: CalendarWidgetIntent, snap lastet: WidgetSnapshot?? = nil) -> CalendarEntry {
+        guard let snap = lastet ?? WidgetSnapshot.load() else {
             return CalendarEntry(date: now, days: [], next: nil, hasData: false)
         }
         let cal = WidgetFormat.cal
@@ -179,9 +181,9 @@ enum EntryBuilder {
     }
 
     /// Tidspunkter da widgeten bør tegnes på nytt (når hendelser er ferdige, og ved midnatt)
-    static func refreshPoints(after now: Date) -> [Date] {
+    static func refreshPoints(after now: Date, snap lastet: WidgetSnapshot?? = nil) -> [Date] {
         var points: [Date] = [now]
-        if let snap = WidgetSnapshot.load() {
+        if let snap = lastet ?? WidgetSnapshot.load() {
             let limit = now.addingTimeInterval(12 * 3600)
             for e in snap.events where !e.allDay {
                 if e.end > now && e.end < limit { points.append(e.end) }
@@ -209,7 +211,9 @@ struct CalendarProvider: AppIntentTimelineProvider {
 
     func timeline(for configuration: CalendarWidgetIntent, in context: Context) async -> Timeline<CalendarEntry> {
         let now = Date()
-        let entries = EntryBuilder.refreshPoints(after: now).map { EntryBuilder.entry(at: $0, config: configuration) }
+        let snap = WidgetSnapshot.load()
+        let entries = EntryBuilder.refreshPoints(after: now, snap: .some(snap))
+            .map { EntryBuilder.entry(at: $0, config: configuration, snap: .some(snap)) }
         return Timeline(entries: entries, policy: .after(now.addingTimeInterval(3600)))
     }
 }
@@ -369,6 +373,7 @@ struct EventListView: View {
                 .font(.system(size: small ? 11 : 13, weight: .bold))
                 .foregroundStyle(isToday ? Color.blue : Color.primary)
                 .lineLimit(1)
+                .minimumScaleFactor(0.7)
             if !small {
                 Text(WidgetFormat.date.string(from: day.day))
                     .font(.system(size: 13))
@@ -406,7 +411,7 @@ struct EventListView: View {
             Text(item.title)
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.white)
-                .lineLimit(1)
+                .utenEllipse()
                 .padding(.horizontal, 6)
                 .padding(.vertical, 1)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -421,7 +426,7 @@ struct EventListView: View {
                         .monospacedDigit()
                     Text(item.title)
                         .font(.system(size: 14, weight: .medium))
-                        .lineLimit(1)
+                        .utenEllipse()
                 }
             }
         } else {
@@ -437,7 +442,7 @@ struct EventListView: View {
                 }
                 Text(item.title)
                     .font(.system(size: 13, weight: .medium))
-                    .lineLimit(1)
+                    .utenEllipse()
             }
         }
     }
@@ -506,11 +511,11 @@ struct NextEventView: View {
                         .widgetAccentable()
                     Text(next.title)
                         .font(.system(size: 15, weight: .bold))
-                        .lineLimit(1)
+                        .utenEllipse()
                     if let loc = next.location, !loc.isEmpty {
-                        Text(loc).font(.system(size: 12)).lineLimit(1)
+                        Text(loc).font(.system(size: 12)).utenEllipse()
                     } else {
-                        Text(next.timeText).font(.system(size: 12)).lineLimit(1)
+                        Text(next.timeText).font(.system(size: 12)).utenEllipse()
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -540,5 +545,18 @@ struct NextEventView: View {
         if cal.isDate(item.start, inSameDayAs: entry.date) { return "I dag " + time }
         if cal.isDate(item.start, inSameDayAs: cal.date(byAdding: .day, value: 1, to: entry.date) ?? entry.date.addingTimeInterval(86400)) { return "I morgen " + time }
         return WidgetFormat.weekday.string(from: item.start).capitalized + " " + time
+    }
+}
+
+
+/// Aldri «…» (Tor 11.12.2026): teksten krympes litt først, og det som fortsatt ikke får plass, klippes uten
+/// ellipse – trykk åpner hendelseskortet med hele teksten (gjennomgang 21.12.2026).
+fileprivate extension View {
+    func utenEllipse(_ krymp: CGFloat = 0.8) -> some View {
+        self.lineLimit(1)
+            .minimumScaleFactor(krymp)
+            .fixedSize(horizontal: true, vertical: false)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .clipped()
     }
 }

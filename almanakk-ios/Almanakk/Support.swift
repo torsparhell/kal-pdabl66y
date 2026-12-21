@@ -8,7 +8,12 @@ enum ErrorText {
         let n = error as NSError
         if n.domain == NSURLErrorDomain { return nett(URLError.Code(rawValue: n.code)) }
         if let local = error as? LocalizedError, let text = local.errorDescription { return text }
-        return "Noe gikk galt (\(n.domain) \(n.code))."
+        // Ukjent feil: en hel norsk setning, og koden kort (domenet står i feilloggen) – gjennomgang 21.12.2026
+        if !n.localizedDescription.isEmpty, !n.localizedDescription.contains("operation couldn")
+            && !n.localizedDescription.contains("Error Domain") {
+            return n.localizedDescription
+        }
+        return "Det gikk ikke, og tjenesten forklarte ikke hvorfor (feilkode \(n.code))."
     }
 
     private static func nett(_ kode: URLError.Code) -> String {

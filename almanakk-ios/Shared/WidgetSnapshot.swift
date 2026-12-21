@@ -86,7 +86,7 @@ struct WidgetSnapshot: Codable {
         encoder.dateEncodingStrategy = .secondsSince1970
         guard let data = try? encoder.encode(self) else { return }
         let update: [String: Any] = [kSecValueData as String: data,
-                                     kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock]
+                                     kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]   // bare denne enheten (designreglene pkt. 7, gjennomgang 21.12.2026)
         if SecItemUpdate(Self.query as CFDictionary, update as CFDictionary) == errSecItemNotFound {
             var add = Self.query
             add.merge(update) { $1 }

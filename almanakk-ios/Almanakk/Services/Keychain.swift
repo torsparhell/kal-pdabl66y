@@ -5,7 +5,9 @@ import Security
 enum Keychain {
     private static let service = "no.sparhell.brev"
 
-    static func setPassword(_ password: String, for id: UUID) {
+    /// Sant når nøkkelen ble lagret
+    @discardableResult
+    static func setPassword(_ password: String, for id: UUID) -> Bool {
         var base: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -18,7 +20,7 @@ enum Keychain {
         var item = base
         item[kSecValueData as String] = Data(password.utf8)
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        SecItemAdd(item as CFDictionary, nil)
+        return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
     }
 
     static func password(for id: UUID) -> String? {

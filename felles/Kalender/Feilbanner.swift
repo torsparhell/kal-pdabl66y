@@ -9,27 +9,45 @@ struct KalenderFeilbanner: View {
 
     var body: some View {
         if let tekst = calendar.error {
+            FeilbannerInnhold(tittel: calendar.feilTjeneste + (calendar.feilkode.map { " · feilkode \($0)" } ?? ""),
+                              tekst: tekst, provIgjen: { await calendar.provIgjen() }, lukk: { calendar.error = nil })
+        }
+    }
+}
+
+/// Selve banneret, delt av kalenderkøen og de andre feilene i appene (gjennomgang 21.12.2026: Finn et tidspunkt,
+/// synk, vær og innlogging viste liten rød tekst i stedet)
+struct FeilbannerInnhold: View {
+    let tittel: String
+    let tekst: String
+    var provIgjen: (() async -> Void)?
+    let lukk: () -> Void
+
+    var body: some View {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(calendar.feilTjeneste + (calendar.feilkode.map { " · feilkode \($0)" } ?? ""))
+                    Text(tittel)
                         .font(.subheadline.weight(.semibold))
                         .fixedSize(horizontal: false, vertical: true)
                     Text(tekst)
                         .font(.subheadline)
                         .fixedSize(horizontal: false, vertical: true)
-                    Button {
-                        Task { await calendar.provIgjen() }
-                    } label: {
-                        Label("Prøv igjen", systemImage: "arrow.clockwise")
+                    if let provIgjen {
+                        Button {
+                            // provIgjen lukker selv (kalenderkøen må lese den avviste endringen før feilen nulles)
+                            Task { await provIgjen() }
+                        } label: {
+                            Label("Prøv igjen", systemImage: "arrow.clockwise")
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .buttonStyle(.borderless)
+                        .padding(.top, 2)
                     }
-                    .font(.subheadline.weight(.semibold))
-                    .buttonStyle(.borderless)
-                    .padding(.top, 2)
                 }
                 Spacer(minLength: 0)
                 Button {
-                    calendar.error = nil
+                    lukk()
                 } label: {
                     Image(systemName: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
                         .frame(width: 28, height: 28)
@@ -45,7 +63,41 @@ struct KalenderFeilbanner: View {
             .padding(.top, 4)
             .frame(maxWidth: 560)
             .transition(.move(edge: .top).combined(with: .opacity))
+    }
+}
+
+/// Banner for en feil som ligger i en egen tekst (ikke kalenderkøen). Feilen lagres i feilloggen (`app_feil`)
+/// når den kommer, så Claude finner den igjen.
+private struct EnkeltFeilbanner: ViewModifier {
+    @Binding var tekst: String?
+    let tjeneste: String
+    let sted: String
+    let provIgjen: (() async -> Void)?
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .top) {
+                if let t = tekst {
+                    FeilbannerInnhold(tittel: tjeneste + (Self.kode(i: t).map { " · feilkode \($0)" } ?? ""),
+                                      tekst: t, provIgjen: provIgjen.map { p in { tekst = nil; await p() } },
+                                      lukk: { tekst = nil })
+                }
+            }
+            .animation(.snappy, value: tekst)
+            .onChange(of: tekst) { _, ny in
+                if let ny { KalenderFeil.logg(sted, ny, detaljer: ["tjeneste": tjeneste]) }
+            }
+    }
+
+    /// «(feilkode 503)» eller «HTTP 403» i teksten
+    static func kode(i t: String) -> String? {
+        for m in ["feilkode ", "HTTP "] {
+            if let r = t.range(of: m) {
+                let tall = t[r.upperBound...].prefix { $0.isNumber || $0 == "-" }
+                if !tall.isEmpty { return (m == "HTTP " ? "HTTP " : "") + tall }
+            }
         }
+        return nil
     }
 }
 
@@ -54,5 +106,11 @@ extension View {
     func kalenderFeilbanner(_ calendar: CalendarStore) -> some View {
         overlay(alignment: .top) { KalenderFeilbanner(calendar: calendar) }
             .animation(.snappy, value: calendar.error)
+    }
+
+    /// Feilbanner for en egen feiltekst: tjeneste, feilkode (hvis teksten har en), «Prøv igjen» og ×
+    func feilbanner(_ tekst: Binding<String?>, tjeneste: String, sted: String,
+                    provIgjen: (() async -> Void)? = nil) -> some View {
+        modifier(EnkeltFeilbanner(tekst: tekst, tjeneste: tjeneste, sted: sted, provIgjen: provIgjen))
     }
 }

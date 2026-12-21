@@ -50,7 +50,6 @@ struct SettingsView: View {
                             if working { Spacer(); ProgressView() }
                         }
                     }
-                    if let error { Text(error).font(.footnote).foregroundStyle(.red) }
                 } header: {
                     Text("Google-kontoer")
                 } footer: {
@@ -121,6 +120,7 @@ struct SettingsView: View {
             } message: { konto in
                 Text(konto.email)
             }
+            .feilbanner($error, tjeneste: "Google-innlogging", sted: "konto-legg-til")
             .navigationTitle("Innstillinger")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -165,8 +165,8 @@ struct AlertSettingsView: View {
                 Text("Gjelder kalenderne i settet som vises. Heldagshendelser varsles kl. 09.")
             }
             if settings.eventAlerts && !manager.authorized {
-                Text("Varsler er slått av for Almanakk i iPhone-innstillingene.")
-                    .font(.footnote).foregroundStyle(.red)
+                Label("Varsler er slått av for Almanakk i iPhone-innstillingene.", systemImage: "exclamationmark.triangle.fill")
+                    .font(.footnote).foregroundStyle(.orange)
             }
         }
         .navigationTitle("Varsler")

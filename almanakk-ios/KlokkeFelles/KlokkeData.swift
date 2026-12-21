@@ -28,7 +28,7 @@ enum KlokkeValg {
     static func lagre(_ id: String?) {
         let data = Data((id ?? "").utf8)
         let update: [String: Any] = [kSecValueData as String: data,
-                                     kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock]
+                                     kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]   // bare denne enheten (designreglene pkt. 7, gjennomgang 21.12.2026)
         if SecItemUpdate(query as CFDictionary, update as CFDictionary) == errSecItemNotFound {
             var add = query
             add.merge(update) { $1 }

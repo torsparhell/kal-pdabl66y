@@ -6,6 +6,8 @@ enum AccountKind: String, Codable, CaseIterable, Identifiable, Sendable {
     var id: String { rawValue }
 }
 
+/// En Google-konto i Almanakk. IMAP/SMTP-feltene fra Brev er fjernet (gjennomgang 21.12.2026: død kode);
+/// lagrede kontoer med de gamle feltene leses fortsatt, siden ukjente felt hoppes over.
 struct Account: Codable, Identifiable, Hashable, Sendable {
     var id = UUID()
     /// Navnet som står som avsender, f.eks. «Tor Sparhell»
@@ -13,24 +15,11 @@ struct Account: Codable, Identifiable, Hashable, Sendable {
     /// Kort navn i appen, f.eks. «Sparhell» eller «Gmail»
     var label: String
     var email: String
-    var username: String
-    var imapHost: String
-    var imapPort: Int = 993
-    var smtpHost: String
-    var smtpPort: Int = 465
-    var kind: AccountKind = .imap
+    var kind: AccountKind = .gmail
     var colorIndex: Int = 0
 
     var color: Color { Theme.accountColors[colorIndex % Theme.accountColors.count] }
 
-    /// Gmail legger sendt e-post i Sendt selv. Andre servere trenger at appen lagrer en kopi.
-    var serverSavesSent: Bool { kind == .gmail }
-
-    /// Gmail logges inn med Google (OAuth). Andre kontoer bruker passord.
+    /// Logges inn med Google (OAuth). Brukes av den felles kalenderkoden.
     var usesGoogleLogin: Bool { kind == .gmail }
-
-    static func blank() -> Account {
-        Account(displayName: "", label: "", email: "", username: "",
-                imapHost: "", smtpHost: "", colorIndex: 2)
-    }
 }

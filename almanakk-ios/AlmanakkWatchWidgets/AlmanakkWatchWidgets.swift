@@ -41,7 +41,9 @@ struct NesteProvider: TimelineProvider {
         let nå = Date()
         // Nye oppføringer når en hendelse starter eller slutter, og en time før start (Smart Stack løfter den da)
         var punkter: [Date] = [nå]
-        if let snap = WidgetSnapshot.load() {
+        // Lastes én gang for hele tidslinjen, ikke per oppføring (gjennomgang 21.12.2026)
+        let snap = WidgetSnapshot.load()
+        if let snap {
             let grense = nå.addingTimeInterval(24 * 3600)
             for e in snap.events where !e.allDay {
                 for t in [e.start.addingTimeInterval(-3600), e.start, e.end] where t > nå && t < grense {
@@ -50,13 +52,13 @@ struct NesteProvider: TimelineProvider {
             }
         }
         let tider = Array(Set(punkter)).sorted().prefix(30)
-        let entries = tider.map { entry(at: $0) }
+        let entries = tider.map { entry(at: $0, snap: .some(snap)) }
         let neste = KlokkeFormat.cal.date(byAdding: .hour, value: 6, to: nå) ?? nå
         completion(Timeline(entries: entries, policy: .after(tider.count > 1 ? (tider.last ?? neste) : neste)))
     }
 
-    private func entry(at nå: Date) -> NesteEntry {
-        guard let snap = WidgetSnapshot.load() else {
+    private func entry(at nå: Date, snap lastet: WidgetSnapshot?? = nil) -> NesteEntry {
+        guard let snap = lastet ?? WidgetSnapshot.load() else {
             return NesteEntry(date: nå, neste: nil, hex: "#2173F2", harData: false, relevance: nil)
         }
         let neste = snap.nesteHendelse(sett: KlokkeValg.hent(), etter: nå)
@@ -90,14 +92,14 @@ struct NesteVisning: View {
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(KlokkeTema.lysTekst(entry.hex))
                         .widgetAccentable()
-                        .lineLimit(1)
+                        .utenEllipse()
                     Text(e.title)
                         .font(.headline)
-                        .lineLimit(1)
+                        .utenEllipse()
                     if let sted = e.location, !sted.isEmpty {
-                        Text(sted).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                        Text(sted).font(.footnote).foregroundStyle(.secondary).utenEllipse()
                     } else {
-                        Text(KlokkeFormat.tidsrom(e)).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                        Text(KlokkeFormat.tidsrom(e)).font(.footnote).foregroundStyle(.secondary).utenEllipse()
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -114,5 +116,18 @@ struct NesteVisning: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+}
+
+
+/// Aldri «…» (Tor 11.12.2026): teksten krympes litt først, og det som fortsatt ikke får plass, klippes uten
+/// ellipse – trykk åpner hendelseskortet med hele teksten (gjennomgang 21.12.2026).
+fileprivate extension View {
+    func utenEllipse(_ krymp: CGFloat = 0.8) -> some View {
+        self.lineLimit(1)
+            .minimumScaleFactor(krymp)
+            .fixedSize(horizontal: true, vertical: false)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .clipped()
     }
 }

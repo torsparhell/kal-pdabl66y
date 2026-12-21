@@ -16,19 +16,13 @@ struct MacForslagSeksjon: View {
     @ObservedObject var ui = MacUI.shared
 
     var body: some View {
-        Section("Møteforslag") {
+        Section("Finn et tidspunkt") {   // samme navn som på iPhone (gjennomgang 21.12.2026)
             Button { ui.nyttForslag = true } label: {
-                Label("Nytt møteforslag", systemImage: "calendar.badge.plus")
+                Label("Ny spørreundersøkelse", systemImage: "calendar.badge.plus")
             }
             .buttonStyle(.plain)
             .disabled(synk.innloggetSom == nil)
-            // Henting som feiler ble før svelget stille, og lista sto bare igjen som den var (gjennomgang 12.12.2026)
-            if synk.innloggetSom != nil, let feil = store.feil {
-                Label(feil, systemImage: "exclamationmark.triangle")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            // Feil ved henting vises som banner øverst i hovedvinduet (MainView), gjennomgang 21.12.2026
             ForEach(store.forslag.filter { $0.åpen || $0.oppdatert > Date().addingTimeInterval(-14 * 86400) }) { f in
                 Button {
                     ui.valgtForslag = f.id
@@ -64,6 +58,7 @@ struct MacForslagDetalj: View {
     @State private var bekreftSlett = false
     @State private var jobber = false
     @State private var feil: String?
+    @State private var sisteJobb: (() async throws -> Void)?
     @State private var kopiert = false
 
     var body: some View {
@@ -76,6 +71,8 @@ struct MacForslagDetalj: View {
                 lenkeDel
 
                 valgtDel
+
+                nyeDel
 
                 // Svarene, som i Doodle
                 ScrollView(.horizontal) {
@@ -95,9 +92,17 @@ struct MacForslagDetalj: View {
                         ForEach(forslag.svar.sorted { $0.oppdatert < $1.oppdatert }) { s in
                             GridRow {
                                 VStack(alignment: .leading, spacing: 1) {
-                                    Text(s.navn).fixedSize(horizontal: false, vertical: true)
-                                    if let e = s.epost { Text(e).font(.callout).foregroundStyle(.secondary).lineLimit(1) } // kutt-ok: e-postadresse, full adresse vises ved trykk
-                                    if let k = s.kommentar { Text("«\(k)»").font(.callout).foregroundStyle(.secondary).lineLimit(2) }
+                                    HStack(spacing: 4) {
+                                        Text(s.navn).fixedSize(horizontal: false, vertical: true)
+                                        // Ny på lenken: venter på Tor eller avvist – får ikke invitasjonen (skisse B, 21.12.2026)
+                                        if forslag.venterPåTor(s) {
+                                            Image(systemName: "person.badge.clock").foregroundStyle(.orange).help("Ny på lenken – venter på deg")
+                                        } else if s.godkjent == false && !forslag.erInvitert(s) {
+                                            Text("Avvist").font(.callout).foregroundStyle(.secondary)
+                                        }
+                                    }
+                                    if let e = s.epost { Text(e).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) } // hele adressen, aldri «…» (gjennomgang 21.12.2026)
+                                    if let k = s.kommentar { Text("«\(k)»").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
                                 }
                                 .frame(width: 170, alignment: .leading).padding(.vertical, 6)
                                 ForEach(tider) { t in
@@ -142,8 +147,6 @@ struct MacForslagDetalj: View {
                     }
                 }
 
-                if let feil { Text(feil).foregroundStyle(.red) }
-
                 HStack {
                     Button { Task { await store.hent() } } label: { Label("Oppdater", systemImage: "arrow.clockwise") }
                     Spacer()
@@ -156,34 +159,64 @@ struct MacForslagDetalj: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .overlay { if jobber { ProgressView().controlSize(.large) } }
+        // Banner øverst med «Prøv igjen», ikke rød tekst (gjennomgang 21.12.2026)
+        .feilbanner($feil, tjeneste: "Finn et tidspunkt", sted: "moteforslag-detalj",
+                    provIgjen: sisteJobb.map { j in { kjør(j) } })
         .navigationTitle(forslag.tittel)
         .task(id: forslag.id) {
-            // Henter nye svar hvert minutt mens forslaget er åpent her
+            // Henter nye svar hvert minutt mens forslaget er åpent her – bare når appen er i front og forslaget
+            // fortsatt tar imot svar (gjennomgang 21.12.2026)
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(60))
+                guard NSApp.isActive, !NSApp.isHidden, forslag.åpen else { continue }
                 await store.hent()
             }
         }
-        .confirmationDialog(velger.map { "Sette opp møtet " + dagTekst($0.start) + " kl. " + klTekst($0.start, $0.slutt) + "?" } ?? "",
+        .confirmationDialog("",
                             isPresented: Binding(get: { velger != nil }, set: { if !$0 { velger = nil } }),
-                            titleVisibility: .visible, presenting: velger) { t in
+                            titleVisibility: .hidden, presenting: velger) { t in
             let antall = gjester(t)
             if antall > 0 {
                 Button("Lag møtet og send invitasjon til \(antall)") { avgjør(t, send: true) }
             }
             Button(antall > 0 ? "Lag møtet uten å sende" : "Lag møtet") { avgjør(t, send: false) }
             Button("Avbryt", role: .cancel) {}
-        } message: { _ in
-            Text("Møtet legges i kalenderen, «Holdt av»-tidene fjernes, og svarsiden viser tiden med «Legg til i kalender».")
         }
-        .confirmationDialog("Avlyse «\(forslag.tittel)»?", isPresented: $bekreftAvlys, titleVisibility: .visible) {
-            Button("Avlys møteforslaget", role: .destructive) { kjør { try await store.avlys(forslag, calendar: calendar) } }
-        } message: { Text("«Holdt av»-tidene fjernes, og svarsiden sier at forslaget er avlyst.") }
-        .confirmationDialog("Slette «\(forslag.tittel)»?", isPresented: $bekreftSlett, titleVisibility: .visible) {
-            Button("Slett møteforslaget", role: .destructive) {
+        // Valgbokser uten tittel og forklaring – knappene sier hele handlingen, som på iPhone (gjennomgang 21.12.2026)
+        .confirmationDialog("", isPresented: $bekreftAvlys, titleVisibility: .hidden) {
+            Button("Avlys og fjern «Holdt av»-tidene", role: .destructive) { kjør { try await store.avlys(forslag, calendar: calendar) } }
+        }
+        .confirmationDialog("", isPresented: $bekreftSlett, titleVisibility: .hidden) {
+            Button("Slett undersøkelsen og alle svarene", role: .destructive) {
                 kjør { try await store.slett(forslag, calendar: calendar); ui.valgtForslag = nil }
             }
-        } message: { Text("Svarene slettes og lenken slutter å virke.") }
+        }
+    }
+
+    /// Nye som har skrevet inn e-post på lenken uten å være invitert: «Legg til» eller «Avvis» (skisse B, 21.12.2026)
+    @ViewBuilder private var nyeDel: some View {
+        let nye = forslag.nyePåLenken
+        if !nye.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("NY PÅ LENKEN").font(.callout.weight(.semibold)).foregroundStyle(.secondary)
+                ForEach(nye) { s in
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(s.navn).fontWeight(.semibold)
+                            Text((s.epost ?? "") + " vil få invitasjonen").foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 12)
+                        Button("Legg til") { kjør { try await store.godkjenn(s, true) } }
+                            .buttonStyle(.borderedProminent)
+                        Button("Avvis") { kjør { try await store.godkjenn(s, false) } }
+                    }
+                    .padding(12)
+                    .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                }
+            }
+            .disabled(jobber)
+        }
     }
 
     @ViewBuilder private var toppDel: some View {
@@ -208,8 +241,7 @@ struct MacForslagDetalj: View {
                 HStack {
                     Text(forslag.lenke.absoluteString)
                         .font(.callout.monospaced())
-                        .lineLimit(1) // kutt-ok: lang tittel i kompakt rad
-                        .truncationMode(.middle) // kutt-ok: lang tittel i kompakt rad
+                        .fixedSize(horizontal: false, vertical: true)   // hele lenken, brytes heller enn «…» (gjennomgang 21.12.2026)
                         .textSelection(.enabled)
                     Spacer()
                     Button(kopiert ? "Kopiert" : "Kopier lenke") {
@@ -260,11 +292,9 @@ struct MacForslagDetalj: View {
         }
     }
 
+    /// De inviterte og de Tor har lagt til (skisse B, 21.12.2026) – samme utregning som når møtet lages
     private func gjester(_ t: Moteforslag.Tid) -> Int {
-        let mine = Set(calendar.googleAccounts.map { $0.email.lowercased() })
-        var sett = Set(forslag.inviterte.map { $0.epost.lowercased() })
-        for s in forslag.svar where forslag.svar(s, på: t) != "nei" { if let e = s.epost?.lowercased(), !e.isEmpty { sett.insert(e) } }
-        return sett.subtracting(mine).count
+        forslag.gjester(t, mine: Set(calendar.googleAccounts.map { $0.email.lowercased() })).count
     }
 
     private func avgjør(_ t: Moteforslag.Tid, send: Bool) {
@@ -279,6 +309,7 @@ struct MacForslagDetalj: View {
 
     private func kjør(_ jobb: @escaping () async throws -> Void) {
         guard !jobber else { return }
+        sisteJobb = jobb
         Task {
             jobber = true
             defer { jobber = false }
@@ -351,6 +382,7 @@ struct MacNyttForslag: View {
                 bunn
             }
             .frame(width: 820, height: 680)
+            .feilbanner($feil, tjeneste: "Finn et tidspunkt", sted: "moteforslag-ny", provIgjen: { await lag() })
             .onAppear {
                 tittelFokus = true
                 if ny.kalenderKey.isEmpty { ny.kalenderKey = calendar.defaultCalendar?.id ?? "" }
@@ -598,7 +630,8 @@ struct MacNyttForslag: View {
                     let c = calendar.calendar(e.calendarKey)?.color ?? .gray
                     HStack(spacing: 4) {
                         Rectangle().fill(c).frame(width: 3)
-                        Text(e.title).font(.callout).lineLimit(1).foregroundStyle(.secondary) // kutt-ok: tittel i kompakt rad
+                        // Opptatt-blokk bak tidene: klippes av blokken uten «…» (gjennomgang 21.12.2026)
+                        Text(e.title).font(.callout).lineLimit(1).fixedSize(horizontal: true, vertical: false).foregroundStyle(.secondary)
                         Spacer(minLength: 0)
                     }
                     .frame(height: bunn - topp, alignment: .top)
@@ -784,7 +817,6 @@ struct MacNyttForslag: View {
 
                 oppsummering
 
-                if let feil { Label(feil, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red) }
             }
             .padding(28)
         }
@@ -885,9 +917,7 @@ struct MacNyttForslag: View {
         .background(farge.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
     }
 
-    static func varighet(_ m: Int) -> String {
-        m < 60 ? "\(m) min" : m % 60 == 0 ? "\(m / 60) t" : "\(m / 60),5 t"
-    }
+    static func varighet(_ m: Int) -> String { MoteforslagTekst.varighet(m) }
 
     private func ferdig(_ f: Moteforslag) -> some View {
         VStack(spacing: 18) {
@@ -897,12 +927,12 @@ struct MacNyttForslag: View {
             }
             .symbolEffect(.bounce, value: f.id)
             Text("Forslaget er klart!").font(.largeTitle.bold())
-            Text("Send lenken til dem som skal svare. Du følger svarene under Møteforslag i sidemenyen.")
+            Text("Send lenken til dem som skal svare. Du følger svarene under Finn et tidspunkt i sidemenyen.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
             HStack {
                 Image(systemName: "link").foregroundStyle(.indigo)
-                Text(f.lenke.absoluteString).font(.callout.monospaced()).textSelection(.enabled).lineLimit(1).truncationMode(.middle) // kutt-ok: lenke, markerbar og kopierbar
+                Text(f.lenke.absoluteString).font(.callout.monospaced()).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) // hele lenken, aldri «…»
                 Spacer()
                 Button("Kopier") {
                     NSPasteboard.general.clearContents()

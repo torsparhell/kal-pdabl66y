@@ -51,7 +51,6 @@ private struct KontoerFane: View {
                         if jobber { Spacer(); ProgressView().controlSize(.small) }
                     }
                 }
-                if let feil { Text(feil).foregroundStyle(.red) }
             } header: {
                 Text("Google-kontoer")
             } footer: {
@@ -60,6 +59,7 @@ private struct KontoerFane: View {
             }
         }
         .formStyle(.grouped)
+        .feilbanner($feil, tjeneste: "Google-innlogging", sted: "konto-legg-til")
         .confirmationDialog("Fjerne \(fjerne?.email ?? "")?", isPresented: Binding(get: { fjerne != nil }, set: { if !$0 { fjerne = nil } }),
                             titleVisibility: .visible) {
             Button("Fjern kontoen fra denne Macen", role: .destructive) {
@@ -146,6 +146,7 @@ private struct GenereltFane: View {
     @ObservedObject var varsler = NotificationManager.shared
     @State private var søk = ""
     @State private var steder: [WeatherPlace] = []
+    @State private var ingenTreff: String?
 
     var body: some View {
         Form {
@@ -196,7 +197,17 @@ private struct GenereltFane: View {
                     LabeledContent("Sted", value: settings.weatherPlace?.name
                                    ?? "Nåværende posisjon" + (weather.placeName.map { " (\($0))" } ?? ""))
                     TextField("Søk etter et annet sted", text: $søk)
-                        .onSubmit { Task { steder = await WeatherStore.search(søk) } }
+                        .onSubmit {
+                            Task {
+                                steder = await WeatherStore.search(søk)
+                                ingenTreff = steder.isEmpty ? søk : nil
+                            }
+                        }
+                    // Søk uten treff sa ingenting (gjennomgang 21.12.2026)
+                    if let ingenTreff {
+                        Text("Fant ikke noe sted som heter «\(ingenTreff)». Prøv et annet navn.")
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
                     ForEach(steder, id: \.self) { sted in
                         Button(sted.name) {
                             settings.weatherPlace = sted
@@ -210,7 +221,6 @@ private struct GenereltFane: View {
                             Task { await weather.refreshIfNeeded(force: true) }
                         }
                     }
-                    if let e = weather.error { Text(e).foregroundStyle(.red) }
                 }
             } header: {
                 Text("Vær")
@@ -220,6 +230,7 @@ private struct GenereltFane: View {
             }
         }
         .formStyle(.grouped)
+        .feilbanner($weather.error, tjeneste: "Yr", sted: "vaer", provIgjen: { await weather.refreshIfNeeded(force: true) })
         .task { await varsler.refreshStatus() }
     }
 }

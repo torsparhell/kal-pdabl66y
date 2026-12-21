@@ -74,6 +74,8 @@ struct ListeVisning: View {
         .onChange(of: toppDag) { _, dag in
             guard let dag else { return }
             valgtDag = dag
+            // Huskes til neste gang appen åpnes (gjennomgang 21.12.2026)
+            UserDefaults.standard.set(dag.timeIntervalSince1970, forKey: "almanakkListeDag")
             let mandag = CalendarMath.monday(of: dag)
             if mandag != uke { withAnimation(.snappy) { uke = mandag } }
             Task { await calendar.ensureLoaded(around: CalendarMath.startOfMonth(dag)) }

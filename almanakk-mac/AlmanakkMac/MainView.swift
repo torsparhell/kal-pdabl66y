@@ -79,6 +79,10 @@ struct MainView: View {
             .skjulAngreBoble(calendar)
             // Banner øverst med tjeneste, feilkode og «Prøv igjen», ikke popup (designgjennomgang 20.12.2026)
             .kalenderFeilbanner(calendar)
+            // Feil fra møteforslagene som banner, ikke grå tekst i sidemenyen (gjennomgang 21.12.2026)
+            .feilbanner(Binding(get: { AlmanakkSynk.shared.innloggetSom == nil ? nil : forslag.feil },
+                                set: { forslag.feil = $0 }),
+                        tjeneste: "Finn et tidspunkt", sted: "moteforslag-liste", provIgjen: { await forslag.hent() })
             .task(id: CalendarMath.monthKey(ui.dato)) {
                 await calendar.ensureLoaded(around: ui.dato)
             }
@@ -89,9 +93,12 @@ struct MainView: View {
                 await weather.refreshIfNeeded()
                 await AlmanakkSynk.shared.synk()
                 await forslag.hent()
-                // Hent på nytt hvert 5. minutt mens appen er åpen
+                // Hent på nytt hvert 5. minutt mens appen er i front – ikke når den er skjult eller i bakgrunnen
+                // (gjennomgang 21.12.2026: spurte Google hele tiden). Kommer den fram igjen, hentes alt med en gang
+                // (onChange av scenePhase under).
                 while !Task.isCancelled {
                     try? await Task.sleep(for: .seconds(300))
+                    guard NSApp.isActive, !NSApp.isHidden else { continue }
                     await calendar.reload(around: ui.dato)
                     await weather.refreshIfNeeded()
                     await AlmanakkSynk.shared.synk()
@@ -254,10 +261,11 @@ struct MacWelcome: View {
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .disabled(working)
-            if let error { Text(error).font(.callout).foregroundStyle(.red) }
         }
         .padding(40)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Banner øverst med «Prøv igjen», ikke rød tekst (gjennomgang 21.12.2026)
+        .feilbanner($error, tjeneste: "Google-innlogging", sted: "innlogging")
     }
 }
 
@@ -375,7 +383,7 @@ struct SynkInnloggingArk: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Logg inn for synk med iPhone").font(.title2.bold())
-                Text("Uten innlogging synkes ikke kalendersett, standardkalender, vær, varsler og møteforslag mellom Mac og iPhone. Hendelsene synkes uansett gjennom Google.")
+                Text("Uten innlogging synkes ikke kalendersett, standardkalender, vær, varsler og «Finn et tidspunkt» mellom Mac og iPhone. Hendelsene synkes uansett gjennom Google.")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

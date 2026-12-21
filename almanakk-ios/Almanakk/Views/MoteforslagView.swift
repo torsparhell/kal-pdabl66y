@@ -16,9 +16,7 @@ private func forslagKlokke(_ a: Date, _ b: Date) -> String {
     KalFmt.nb("HH:mm").string(from: a) + "–" + KalFmt.nb("HH:mm").string(from: b)
 }
 
-private func forslagVarighet(_ m: Int) -> String {
-    m < 60 ? "\(m) min" : m % 60 == 0 ? "\(m / 60) t" : "\(m / 60),5 t"
-}
+private func forslagVarighet(_ m: Int) -> String { MoteforslagTekst.varighet(m) }
 
 /// Raden øverst i Kalendere-arket: inngangen til spørreundersøkelsene, med antall åpne til høyre
 struct MoteforslagRad: View {
@@ -62,13 +60,6 @@ struct MoteforslagListe: View {
 
     var body: some View {
         List {
-            if let feil = store.feil {
-                Section {
-                    Label(feil, systemImage: "exclamationmark.triangle")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-            }
             Section {
                 ForEach(store.forslag) { f in
                     NavigationLink {
@@ -88,6 +79,8 @@ struct MoteforslagListe: View {
                 }
             }
         }
+        // Feil som banner øverst med tjeneste, feilkode og «Prøv igjen», lagret i feilloggen (gjennomgang 21.12.2026)
+        .feilbanner($store.feil, tjeneste: "Finn et tidspunkt", sted: "moteforslag-liste", provIgjen: { await store.hent() })
         .overlay {
             if store.forslag.isEmpty && store.feil == nil {
                 if store.laster {
@@ -132,6 +125,8 @@ struct MoteforslagDetalj: View {
     @State private var spørSlett = false
     @State private var jobber = false
     @State private var feil: String?
+    /// Det som feilet sist, så «Prøv igjen» i banneret gjør det samme en gang til
+    @State private var sisteJobb: (() async throws -> Void)?
     @State private var kopiert = false
 
     private var forslag: Moteforslag? { store.forslag.first { $0.id == id } }
@@ -172,11 +167,6 @@ struct MoteforslagDetalj: View {
                         .font(.subheadline)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if let feil {
-                    Label(feil, systemImage: "exclamationmark.triangle")
-                        .font(.footnote)
-                        .foregroundStyle(.red)
-                }
             }
 
             if f.åpen {
@@ -206,6 +196,9 @@ struct MoteforslagDetalj: View {
                 Text(f.svar.isEmpty ? "Tidene – ingen har svart ennå" : "Tidene – \(f.svar.count) har svart")
             }
 
+            svarSeksjon(f)
+            nyeSeksjon(f)
+
             // Avlys og Slett som på Mac (designgjennomgang 20.12.2026)
             Section {
                 if f.åpen {
@@ -220,6 +213,8 @@ struct MoteforslagDetalj: View {
         }
         .overlay { if jobber { ProgressView().controlSize(.large) } }
         .disabled(jobber)
+        .feilbanner($feil, tjeneste: "Finn et tidspunkt", sted: "moteforslag-detalj",
+                    provIgjen: sisteJobb.map { j in { kjør(j) } })
         // Valgboks uten tittel: knappene sier hele handlingen. Ingenting sendes før Tor trykker.
         .confirmationDialog("", isPresented: Binding(get: { velger != nil }, set: { if !$0 { velger = nil } }),
                             titleVisibility: .hidden, presenting: velger) { t in
@@ -245,6 +240,7 @@ struct MoteforslagDetalj: View {
     }
 
     private func kjør(_ jobb: @escaping () async throws -> Void) {
+        sisteJobb = jobb
         Task {
             jobber = true
             defer { jobber = false }
@@ -287,27 +283,108 @@ struct MoteforslagDetalj: View {
         }
     }
 
-    /// Hvor mange som får invitasjon hvis den sendes (samme utregning som på Mac)
+    /// Hvor mange som får invitasjon hvis den sendes: de inviterte og de Tor har lagt til (skisse B, 21.12.2026)
     private func gjester(_ f: Moteforslag, _ t: Moteforslag.Tid) -> Int {
-        let mine = Set(calendar.googleAccounts.map { $0.email.lowercased() })
-        var sett = Set(f.inviterte.map { $0.epost.lowercased() })
-        for s in f.svar where f.svar(s, på: t) != "nei" {
-            if let e = s.epost?.lowercased(), !e.isEmpty { sett.insert(e) }
+        f.gjester(t, mine: Set(calendar.googleAccounts.map { $0.email.lowercased() })).count
+    }
+
+    // MARK: Hvem har svart (Tor 21.12.2026, skisse B)
+
+    /// Hvem som har svart hva: navn og tidene de kan, trykk viser e-post, hver tid og kommentaren.
+    /// De inviterte som ikke har svart, står nederst i grått.
+    @ViewBuilder private func svarSeksjon(_ f: Moteforslag) -> some View {
+        let besvart = Set(f.svar.compactMap { $0.epost?.lowercased() })
+        let mangler = f.inviterte.filter { !besvart.contains($0.epost.lowercased()) }
+        let vises = f.svar.filter { !f.venterPåTor($0) }.sorted { $0.navn.localizedCompare($1.navn) == .orderedAscending }
+        if !vises.isEmpty || !mangler.isEmpty {
+            Section {
+                ForEach(vises) { s in
+                    DisclosureGroup {
+                        if let e = s.epost, !e.isEmpty {
+                            Text(e).font(.footnote).foregroundStyle(.secondary).textSelection(.enabled)
+                        }
+                        ForEach(f.sorterteTider) { t in
+                            HStack {
+                                Text(forslagDag(t.start) + " " + KalFmt.nb("HH:mm").string(from: t.start))
+                                    .font(.subheadline)
+                                Spacer(minLength: 8)
+                                svarMerke(f.svar(s, på: t))
+                            }
+                        }
+                        if let k = s.kommentar, !k.isEmpty {
+                            Text("«\(k)»").font(.subheadline).italic().fixedSize(horizontal: false, vertical: true)
+                        }
+                    } label: {
+                        let kort = f.kortSvar(s)
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(s.navn).fixedSize(horizontal: false, vertical: true)
+                            if s.godkjent == false {
+                                Text("Avvist").font(.footnote).foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 8)
+                            ((kort.ja ? Text(Image(systemName: "checkmark")) + Text(" ") : Text("")) + Text(kort.tekst))
+                                .font(.subheadline)
+                                .foregroundStyle(kort.ja ? Color.green : Color.orange)
+                                .multilineTextAlignment(.trailing)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+                ForEach(mangler, id: \.epost) { i in
+                    HStack {
+                        Text(i.navn ?? i.epost).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 8)
+                        Text("Ikke svart").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }
+            } header: {
+                Text(f.inviterte.isEmpty ? "Svar · \(vises.count)" : "Svar · \(f.svar.filter(f.erInvitert).count) av \(f.inviterte.count)")
+            }
         }
-        return sett.subtracting(mine).count
+    }
+
+    /// Nye som har skrevet inn e-post på lenken uten å være invitert: Tor velger om de skal få invitasjonen
+    @ViewBuilder private func nyeSeksjon(_ f: Moteforslag) -> some View {
+        let nye = f.nyePåLenken
+        if !nye.isEmpty {
+            Section("Ny på lenken") {
+                ForEach(nye) { s in
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(s.navn).font(.body.weight(.semibold))
+                        Text((s.epost ?? "") + " vil få invitasjonen")
+                            .font(.subheadline)
+                            .fixedSize(horizontal: false, vertical: true)
+                        HStack(spacing: 8) {
+                            Button { kjør { try await store.godkjenn(s, true) } } label: {
+                                Label("Legg til", systemImage: "person.badge.plus")
+                            }
+                            .buttonStyle(.borderedProminent)
+                            Button { kjør { try await store.godkjenn(s, false) } } label: {
+                                Label("Avvis", systemImage: "person.badge.minus")
+                            }
+                            .buttonStyle(.bordered)
+                        }
+                        .controlSize(.small)
+                        .sensoryFeedback(.success, trigger: f.svar.count)
+                    }
+                    .padding(.vertical, 4)
+                    .listRowBackground(Color.orange.opacity(0.12))
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func svarMerke(_ v: String?) -> some View {
+        switch v {
+        case "ja": Label("Ja", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+        case "kanskje": Label("Kanskje", systemImage: "questionmark.circle.fill").foregroundStyle(.orange)
+        case "nei": Label("Nei", systemImage: "xmark.circle").foregroundStyle(.secondary)
+        default: Text("–").foregroundStyle(.secondary)
+        }
     }
 
     private func avgjør(_ f: Moteforslag, _ t: Moteforslag.Tid, send: Bool) {
-        Task {
-            jobber = true
-            defer { jobber = false }
-            do {
-                _ = try await store.avgjør(f, tid: t, calendar: calendar, send: send)
-                feil = nil
-            } catch {
-                feil = ErrorText.describe(error)
-            }
-        }
+        kjør { _ = try await store.avgjør(f, tid: t, calendar: calendar, send: send) }
     }
 }
 
@@ -500,13 +577,10 @@ struct NyttMoteforslagArk: View {
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
                 .disabled(lagrer || !harTittel || starter.isEmpty || ny.kalenderKey.isEmpty || !fristOK)
-            } footer: {
-                if let feil {
-                    Label(feil, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
-                }
             }
         }
         .scrollDismissesKeyboard(.interactively)
+        .feilbanner($feil, tjeneste: "Finn et tidspunkt", sted: "moteforslag-ny", provIgjen: { await lag() })
         .navigationTitle("Hvem")
         .navigationBarTitleDisplayMode(.inline)
     }

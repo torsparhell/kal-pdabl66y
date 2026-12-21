@@ -84,7 +84,23 @@ struct TreDagersKalender: View {
         .sensoryFeedback(.selection, trigger: valgtDag)
         .sensoryFeedback(.selection, trigger: valgtHendelse)
         .task { await mottak.hent() }
+        // Gamle data, eller iPhonen svarer ikke: si når kalenderen sist ble hentet (gjennomgang 21.12.2026)
+        .overlay(alignment: .bottom) {
+            if let oppdatert = mottak.snapshot?.updated,
+               mottak.ikkeKontakt || Date().timeIntervalSince(oppdatert) > 2 * 3600 {
+                Label("Fra " + KlokkeFormat.tid.string(from: oppdatert)
+                      + (Calendar.current.isDateInToday(oppdatert) ? "" : " " + KlokkeFormat.forsteIManed.string(from: oppdatert)),
+                      systemImage: mottak.ikkeKontakt ? "iphone.slash" : "clock.arrow.circlepath")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .padding(.bottom, 2)
+                    .allowsHitTesting(false)
+            }
+        }
         .onChange(of: scenePhase) { _, fase in
+            if fase == .active { Task { await mottak.hent() } }
             guard fase == .active, idag != tegnetFor else { return }
             tegnetFor = idag
             side = 0
@@ -104,7 +120,7 @@ struct TreDagersKalender: View {
             Text(Self.tittel(navn, år))
                 .font(.headline)
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .minimumScaleFactor(0.5)   // krymper heller enn «…»
         }
         .buttonStyle(.plain)
         .accessibilityHint("Gå til i dag")
@@ -241,8 +257,7 @@ struct TreDager: View {
                 if !e.allDay {
                     Text(KlokkeFormat.tid.string(from: e.start)).monospacedDigit().opacity(0.85)
                 }
-                Text(e.title).lineLimit(1)
-                Spacer(minLength: 0)
+                Text(e.title).utenEllipse()
                 if !e.allDay && b.til > b.fra {
                     Text(KlokkeFormat.tid.string(from: e.end)).monospacedDigit().opacity(0.85)
                 }
@@ -349,6 +364,7 @@ struct KlokkeDagCelle: View {
                 .font(tidsstil)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
+                .minimumScaleFactor(0.6)
                 .frame(height: mål.tid)
                 .padding(.horizontal, 2)
                 .padding(.top, 1)
@@ -443,5 +459,18 @@ struct KlokkeDagCelle: View {
         let dato = KlokkeFormat.dagTittel.string(from: dag)
         let antall = tidsatte.count + reserverte
         return antall == 0 ? dato : "\(dato), \(antall) hendelser"
+    }
+}
+
+
+/// Aldri «…» (Tor 11.12.2026): teksten krympes litt først, og det som fortsatt ikke får plass, klippes uten
+/// ellipse – trykk åpner hendelseskortet med hele teksten (gjennomgang 21.12.2026).
+fileprivate extension View {
+    func utenEllipse(_ krymp: CGFloat = 0.8) -> some View {
+        self.lineLimit(1)
+            .minimumScaleFactor(krymp)
+            .fixedSize(horizontal: true, vertical: false)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .clipped()
     }
 }

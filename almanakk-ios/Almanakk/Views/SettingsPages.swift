@@ -75,6 +75,7 @@ struct WeatherSettingsView: View {
     @EnvironmentObject var weather: WeatherStore
     @State private var search = ""
     @State private var results: [WeatherPlace] = []
+    @State private var ingenTreff: String?
     @State private var changing = false
 
     var body: some View {
@@ -94,7 +95,18 @@ struct WeatherSettingsView: View {
                     }
                     if changing {
                         TextField("Søk etter sted", text: $search)
-                            .onSubmit { Task { results = await WeatherStore.search(search) } }
+                            .onSubmit {
+                                Task {
+                                    results = await WeatherStore.search(search)
+                                    ingenTreff = results.isEmpty ? search : nil
+                                }
+                            }
+                        // Søk uten treff sa ingenting (gjennomgang 21.12.2026)
+                        if let ingenTreff {
+                            Text("Fant ikke noe sted som heter «\(ingenTreff)». Prøv et annet navn.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                         ForEach(results, id: \.self) { place in
                             Button(place.name) {
                                 settings.weatherPlace = place
@@ -117,10 +129,6 @@ struct WeatherSettingsView: View {
                     Text("Almanakk bruker posisjonen din, eller stedet du velger, til å vise været for de neste dagene i kalenderen.")
                 }
 
-                if let error = weather.error {
-                    Text(error).font(.footnote).foregroundStyle(.red)
-                }
-
                 Section {
                     VStack(spacing: 4) {
                         Text("yr").font(.system(size: 40, weight: .heavy, design: .rounded))
@@ -133,6 +141,7 @@ struct WeatherSettingsView: View {
                 }
             }
         }
+        .feilbanner($weather.error, tjeneste: "Yr", sted: "vaer", provIgjen: { await weather.refreshIfNeeded(force: true) })
         .navigationTitle("Vær")
         .navigationBarTitleDisplayMode(.inline)
     }

@@ -8,14 +8,15 @@ final class WidgetBridge {
 
     weak var calendar: CalendarStore?
     var weather: [Date: DayWeather] = [:]
-    private var pending = false
 
-    /// Samler opp endringer og skriver én gang
+    /// Samler opp endringer og skriver én gang. Venter til det har vært stille et øyeblikk (en henting gir mange
+    /// endringer på rad), i stedet for en fast pause etter den første (gjennomgang 21.12.2026).
+    private var venter: Task<Void, Never>?
     func scheduleWrite() {
-        guard !pending else { return }
-        pending = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-            self?.pending = false
+        venter?.cancel()
+        venter = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
             self?.write()
         }
     }
@@ -24,8 +25,12 @@ final class WidgetBridge {
         guard let store = calendar else { return }
         let start = CalendarMath.cal.startOfDay(for: Date())
         // Widgetene på iPhone: i går og en måned fram
-        snapshot(store, from: CalendarMath.add(.day, -1, to: start), days: 33).save()
-        WidgetCenter.shared.reloadAllTimelines()
+        // Koding og nøkkelringen skjer utenfor hovedtråden, så rullingen ikke hakker (gjennomgang 21.12.2026)
+        let iPhone = snapshot(store, from: CalendarMath.add(.day, -1, to: start), days: 33)
+        Task.detached(priority: .utility) {
+            iPhone.save()
+            WidgetCenter.shared.reloadAllTimelines()
+        }
         // Apple Watch: en uke tilbake og to måneder fram, så du kan bla med kronen (6.12.2026)
         KlokkeSynk.shared.send(snapshot(store, from: CalendarMath.add(.day, -7, to: start), days: 70))
         // Detaljene fra Jobb lagres også i selve kalenderhendelsen i Google (Tor 7.12.2026)

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
-<title>Møteforslag – Almanakk</title>
+<title>Finn et tidspunkt – Almanakk</title>
 <style>
   :root {
     --bg: #f2f2f7; --kort: #ffffff; --tekst: #1c1c1e; --svak: #6e6e73; --linje: rgba(60,60,67,.18);
@@ -37,7 +37,7 @@
   .tid:last-child { border-bottom: 0; }
   .tid .naar { flex: 1; min-width: 0; }
   .tid .klokke { font-weight: 600; font-variant-numeric: tabular-nums; }
-  .tid .hvem { font-size: 13px; color: var(--svak); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tid .hvem { font-size: 13px; color: var(--svak); overflow-wrap: anywhere; } /* hele navnelista, aldri «…» (gjennomgang 21.12.2026) */
   .tid.best .klokke::after { content: "Flest ja"; font-size: 11px; font-weight: 600; color: var(--ja); background: var(--ja-bg); border-radius: 6px; padding: 2px 6px; margin-left: 8px; vertical-align: 2px; }
   .valg { display: flex; background: var(--bg); border-radius: 9px; padding: 2px; flex: none; }
   .valg button { border: 0; background: transparent; color: var(--svak); font-family: inherit; font-weight: 600; font-size: 14px; line-height: 1;
@@ -68,7 +68,7 @@
 </style>
 </head>
 <body>
-<main id="app"><p class="tom">Henter møteforslaget</p></main>
+<main id="app"><p class="tom">Henter spørreundersøkelsen</p></main>
 <script>
 (() => {
   const URL_BASE = 'https://oqdjxiokzjepznvhbvkn.supabase.co/rest/v1/rpc/';
@@ -93,12 +93,34 @@
   function husk(navn, epost) { try { localStorage.setItem('almanakk-forslag-navn', JSON.stringify({ navn, epost })); } catch (e) {} }
   function husket() { try { return JSON.parse(localStorage.getItem('almanakk-forslag-navn') || 'null'); } catch (e) { return null; } }
 
+  // Kladd av svaret på denne enheten, så et nettbrudd ikke mister valgene (gjennomgang 21.12.2026)
+  const kladdNokkel = () => 'almanakk-forslag-kladd-' + token;
+  function lagreKladd() {
+    try {
+      localStorage.setItem(kladdNokkel(), JSON.stringify({
+        mine, navn: document.getElementById('navn')?.value, epost: document.getElementById('epost')?.value,
+        kommentar: document.getElementById('kommentar')?.value }));
+    } catch (e) {}
+  }
+  function kladd() { try { return JSON.parse(localStorage.getItem(kladdNokkel()) || 'null'); } catch (e) { return null; } }
+  function fjernKladd() { try { localStorage.removeItem(kladdNokkel()); } catch (e) {} }
+
   async function rpc(navn, body) {
-    const r = await fetch(URL_BASE + navn, {
-      method: 'POST',
-      headers: { 'apikey': NOKKEL, 'Authorization': 'Bearer ' + NOKKEL, 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
-    });
+    // Tidsgrense, så siden ikke henger på «Sender» ved dårlig nett (gjennomgang 21.12.2026)
+    const stopp = new AbortController();
+    const tid = setTimeout(() => stopp.abort(), 20000);
+    let r;
+    try {
+      r = await fetch(URL_BASE + navn, {
+        method: 'POST',
+        headers: { 'apikey': NOKKEL, 'Authorization': 'Bearer ' + NOKKEL, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: stopp.signal
+      });
+    } catch (e) {
+      throw new Error(e.name === 'AbortError' ? 'Fikk ikke svar fra serveren. Sjekk nettet og prøv igjen – valgene dine er tatt vare på.'
+                                              : 'Fikk ikke kontakt. Sjekk nettet og prøv igjen – valgene dine er tatt vare på.');
+    } finally { clearTimeout(tid); }
     const tekst = await r.text();
     if (!r.ok) {
       let m = 'Noe gikk galt (' + r.status + ').';
@@ -128,9 +150,16 @@
     } catch (e) {
       app.innerHTML = '<p class="tom">' + esc(e.message) + '</p>'; return;
     }
-    if (!data) { app.innerHTML = '<p class="tom">Fant ikke møteforslaget. Det kan være slettet.</p>'; return; }
+    if (!data) { app.innerHTML = '<p class="tom">Fant ikke spørreundersøkelsen. Den kan være slettet.</p>'; return; }
     mine = (data.mitt && data.mitt.svar) ? { ...data.mitt.svar } : {};
+    const k = kladd();
+    if (k && k.mine) mine = { ...k.mine };
     tegn();
+    if (k) {
+      if (k.navn != null && document.getElementById('navn')) document.getElementById('navn').value = k.navn;
+      if (k.epost != null && document.getElementById('epost')) document.getElementById('epost').value = k.epost;
+      if (k.kommentar != null && document.getElementById('kommentar')) document.getElementById('kommentar').value = k.kommentar;
+    }
   }
 
   function hode() {
@@ -138,7 +167,7 @@
     if (data.arrangor) meta.push('<span>Fra ' + esc(data.arrangor) + '</span>');
     if (data.varighet) meta.push('<span>' + varighetTekst(data.varighet) + '</span>');
     if (data.sted) meta.push('<span>' + esc(data.sted) + '</span>');
-    let h = '<p class="meta" style="font-size:13px;text-transform:uppercase;letter-spacing:.04em;font-weight:600">Møteforslag</p>'
+    let h = '<p class="meta" style="font-size:13px;text-transform:uppercase;letter-spacing:.04em;font-weight:600">Finn et tidspunkt</p>'
       + '<h1>' + esc(data.tittel) + '</h1><p class="meta">' + meta.join('') + '</p>';
     if (data.beskrivelse) h += '<p class="beskrivelse">' + esc(data.beskrivelse) + '</p>';
     if (data.frist && data.status === 'apen') h += '<p class="meta" style="margin-top:8px">Svar innen ' + esc(stor(dagF.format(new Date(data.frist)))) + ' kl. ' + klF.format(new Date(data.frist)) + '</p>';
@@ -158,7 +187,7 @@
 
   function tegn() {
     if (data.status === 'avgjort' && data.valgt) return tegnAvgjort();
-    if (data.status === 'avlyst') { app.innerHTML = hode() + '<p class="tom">Møteforslaget er avlyst.</p>' + fot(); return; }
+    if (data.status === 'avlyst') { app.innerHTML = hode() + '<p class="tom">Spørreundersøkelsen er avlyst.</p>' + fot(); return; }
     const lukket = data.status !== 'apen' || (data.frist && new Date(data.frist) < new Date());
     const tidligere = data.mitt || husket() || {};
     let html = hode();
@@ -208,7 +237,9 @@
       if (navn != null) document.getElementById('navn').value = navn;
       if (epost != null) document.getElementById('epost').value = epost;
       if (kom != null) document.getElementById('kommentar').value = kom;
+      lagreKladd();
     }));
+    ['navn', 'epost', 'kommentar'].forEach(id => document.getElementById(id)?.addEventListener('input', lagreKladd));
     document.getElementById('send')?.addEventListener('click', send);
   }
 
@@ -240,6 +271,7 @@
     try {
       await rpc('mf_svar', { p_token: token, p_nokkel: minNokkel(), p_navn: navn, p_epost: epost || null, p_svar: mine, p_kommentar: kommentar || null });
       husk(navn, epost);
+      fjernKladd();
       await last();
       const m2 = document.getElementById('melding');
       if (m2) { m2.className = 'melding ok'; m2.textContent = 'Takk! Svaret ditt er lagret. Du kan endre det fra denne lenken.'; }
@@ -252,7 +284,7 @@
   function tegnAvgjort() {
     const s = new Date(data.valgt.start), e = new Date(data.valgt.slutt);
     const z = d => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
-    const detaljer = (data.beskrivelse || '') + '\n\nMøteforslag fra ' + (data.arrangor || 'Almanakk');
+    const detaljer = (data.beskrivelse || '') + '\n\nFinn et tidspunkt fra ' + (data.arrangor || 'Almanakk');
     const g = 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(data.tittel)
       + '&dates=' + z(s) + '/' + z(e) + '&location=' + encodeURIComponent(data.sted || '') + '&details=' + encodeURIComponent(detaljer);
     const o = (domene) => 'https://' + domene + '/calendar/0/deeplink/compose?subject=' + encodeURIComponent(data.tittel)
@@ -279,7 +311,7 @@
   }
 
   function fot() {
-    return '<p class="fot">Tidene vises i norsk tid' + (Intl.DateTimeFormat().resolvedOptions().timeZone !== sone ? ' (Europe/Oslo)' : '') + '. Møteforslag fra Almanakk.</p>';
+    return '<p class="fot">Tidene vises i norsk tid' + (Intl.DateTimeFormat().resolvedOptions().timeZone !== sone ? ' (Europe/Oslo)' : '') + '. Finn et tidspunkt fra Almanakk.</p>';
   }
 
   last();

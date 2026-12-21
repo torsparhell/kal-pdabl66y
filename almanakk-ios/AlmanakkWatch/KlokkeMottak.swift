@@ -6,6 +6,8 @@ import WidgetKit
 @MainActor
 final class KlokkeMottak: NSObject, ObservableObject {
     @Published private(set) var snapshot: WidgetSnapshot?
+    /// iPhonen svarte ikke sist klokka spurte (gjennomgang 21.12.2026: klokka sa ingenting om det)
+    @Published private(set) var ikkeKontakt = false
     /// Kalendersettet som er valgt på klokka (nil = som på iPhonen, «all» = alle)
     @Published var sett: String? {
         didSet {
@@ -27,19 +29,20 @@ final class KlokkeMottak: NSObject, ObservableObject {
         WCSession.default.activate()
     }
 
-    /// Ber iPhonen om det siste den har (når appen åpnes og ved dra-for-å-oppdatere)
+    /// Ber iPhonen om det siste den har (når appen åpnes eller kommer fram igjen).
     /// Når vi sist ba iPhonen om data – både oppstarten og kalendervisningen spør, og hver forespørsel får iPhonen til å bygge kalenderen
     private var sistSpurt: Date?
 
     func hent() async {
         let s = WCSession.default
-        guard s.activationState == .activated, s.isReachable else { return }
+        guard s.activationState == .activated, s.isReachable else { ikkeKontakt = true; return }
         if let sistSpurt, Date().timeIntervalSince(sistSpurt) < 10 { return }
         sistSpurt = Date()
         let svar: [String: Any]? = await withCheckedContinuation { fortsett in
             s.sendMessage(["hent": true], replyHandler: { fortsett.resume(returning: $0) },
                           errorHandler: { _ in fortsett.resume(returning: nil) })
         }
+        ikkeKontakt = svar == nil
         if let data = svar?["snapshot"] as? Data { ta(imot: data) }
     }
 

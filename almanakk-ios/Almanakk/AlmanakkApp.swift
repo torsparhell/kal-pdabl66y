@@ -55,7 +55,17 @@ struct RootView: View {
     /// Trykk på et møte i widgeten åpner det direkte (Tor 7.12.2026)
     @State private var aapneHendelse: AapneHendelse?
     /// Dagen i panelet på den indre skjermen; «+» lager hendelsen der
-    @State private var valgtDag = CalendarMath.cal.startOfDay(for: Date())
+    @State private var valgtDag = Self.startDag()
+    /// Listevisningen åpner der Tor var sist, også etter at appen er lukket (regel 13.12.2026, gjennomgang 21.12.2026).
+    /// Måneden starter som før på i dag.
+    private static func startDag() -> Date {
+        let lagret = UserDefaults.standard.double(forKey: "almanakkListeDag")
+        if UserDefaults.standard.string(forKey: "almanakkVisning") == AlmanakkVisning.liste.rawValue,
+           UserDefaults.standard.bool(forKey: "almanakkListeKnapp"), lagret > 0 {
+            return Date(timeIntervalSince1970: lagret)
+        }
+        return CalendarMath.cal.startOfDay(for: Date())
+    }
     @Environment(\.horizontalSizeClass) private var bredde
     /// Måned eller liste (forslag 20.12.2026)
     @AppStorage("almanakkVisning") private var visning = AlmanakkVisning.maned.rawValue
@@ -63,11 +73,16 @@ struct RootView: View {
     @AppStorage("almanakkListeKnapp") private var listeKnapp = false
     /// Innstillinger bak tannhjul øverst i søylen, som i de andre appene (Tor 20.12.2026, skisse 1)
     @State private var visInnstillinger = false
+    /// Kalenderfil åpnet før innlogging: åpnes når kontoen er lagt til (gjennomgang 21.12.2026)
+    @State private var ventendeFil: URL?
+    /// Kalenderfil åpnet mens et ark var oppe: vises når arket er lukket (onDismiss), ikke etter en fast pause
+    @State private var ventendeUtkast: EventDraft?
 
     var body: some View {
         Group {
             if accounts.accounts.isEmpty {
-                WelcomeView()
+                WelcomeView(ventendeFil: ventendeFil != nil)
+                    .onOpenURL { url in if url.isFileURL { ventendeFil = url } }
             } else {
                 NavigationStack {
                     Group {
@@ -104,12 +119,15 @@ struct RootView: View {
                             hurtig: HurtigSettKnapper(sett: settings.calendarSets.filter { $0.ikon != nil }),
                             ny: NyHendelseKnapp { newEvent = EventDraft.at(valgtDag) /* dagen sist trykket på, også ytterskjermen (Tor 17.12.2026) */ }
                         )
-                        .sheet(isPresented: $showSearch) {
+                        .sheet(isPresented: $showSearch, onDismiss: visVentendeUtkast) {
                             NavigationStack { EventSearchView() }
                                 .presentationDetents([.large])
+                                // Angre-boblen må synes over søkearket, ellers ble slettingen endelig uten at Tor så den
+                                // (gjennomgang 21.12.2026)
+                                .skjulAngreBoble(calendar)
                         }
                         // Øverst i arket: innloggingsraden når innloggingen mangler, ellers «Finn et tidspunkt» (Tor 12.12.2026, skisse 13)
-                        .sheet(isPresented: $showSets) { CalendarsSheet(topp: synk.innloggetSom == nil ? AnyView(SynkInnloggingRad()) : AnyView(MoteforslagRad()), visInnstillinger: false) }
+                        .sheet(isPresented: $showSets, onDismiss: visVentendeUtkast) { CalendarsSheet(topp: synk.innloggetSom == nil ? AnyView(SynkInnloggingRad()) : AnyView(MoteforslagRad()), visInnstillinger: false) }
                         .sensoryFeedback(.selection, trigger: settings.activeCalendarSet)
                 }
                 // Fra widgeten: «+» åpner ny hendelse, trykk på et møte åpner møtet (Tor 7.12.2026)
@@ -145,6 +163,9 @@ struct RootView: View {
         // Lagring skjer i bakgrunnen (2.12.2026): avviser Google en endring, sies det her – som banner øverst
         // med tjeneste, feilkode og «Prøv igjen», ikke popup (designgjennomgang 20.12.2026)
         .kalenderFeilbanner(calendar)
+        .onChange(of: accounts.accounts.isEmpty) { _, tom in
+            if !tom, let fil = ventendeFil { ventendeFil = nil; aapneKalenderfil(fil) }
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active, !accounts.accounts.isEmpty {
                 Task {
@@ -163,19 +184,27 @@ extension RootView {
             calendar.meldFeil(Kalenderfil.feiltekst, tjeneste: "Kalenderfil", sted: "kalenderfil")
             return
         }
-        let annetArkOppe = showSearch || showSets
-        showSearch = false
-        showSets = false
-        Task {
-            // Et ark som lukkes må være borte før skjemaet kan vises
-            if annetArkOppe { try? await Task.sleep(for: .seconds(0.45)) }
+        // Et ark som lukkes må være borte før skjemaet kan vises: det åpnes fra arkets onDismiss
+        if showSearch || showSets {
+            ventendeUtkast = utkast
+            showSearch = false
+            showSets = false
+        } else {
             newEvent = utkast
         }
+    }
+
+    private func visVentendeUtkast() {
+        guard let u = ventendeUtkast else { return }
+        ventendeUtkast = nil
+        newEvent = u
     }
 }
 
 /// Første skjerm: logg inn med Google.
 struct WelcomeView: View {
+    /// En kalenderfil venter på at Tor logger inn
+    var ventendeFil = false
     @EnvironmentObject var accounts: AccountStore
     @EnvironmentObject var calendar: CalendarStore
     @State private var error: String?
@@ -205,9 +234,15 @@ struct WelcomeView: View {
             .buttonStyle(.borderedProminent)
             .padding(.horizontal, 32)
             .disabled(working)
-            if let error { Text(error).font(.footnote).foregroundStyle(.red).padding(.horizontal) }
+            if ventendeFil {
+                Label("Kalenderfila åpnes når du har logget inn.", systemImage: "calendar.badge.clock")
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .padding(.horizontal, 32)
+            }
             Spacer()
         }
+        // Banner øverst med «Prøv igjen», ikke rød tekst (gjennomgang 21.12.2026)
+        .feilbanner($error, tjeneste: "Google-innlogging", sted: "innlogging", provIgjen: { await signIn() })
     }
 
     private func signIn() async {
@@ -216,33 +251,6 @@ struct WelcomeView: View {
         error = await GoogleAccounts.add(accounts: accounts, calendar: calendar)
     }
 }
-
-/// Legge til en Google-konto (felles for velkomstskjermen og innstillingene).
-enum GoogleAccounts {
-    /// Returnerer en feilmelding, eller nil når det gikk bra (eller ble avbrutt).
-    @MainActor
-    static func add(accounts: AccountStore, calendar: CalendarStore) async -> String? {
-        do {
-            let result = try await GoogleAuth.signIn(hint: nil)
-            var account = accounts.accounts.first { $0.email.lowercased() == result.email.lowercased() }
-                ?? Account(displayName: "", label: result.email, email: result.email, username: result.email,
-                           imapHost: "", smtpHost: "", kind: .gmail,
-                           colorIndex: accounts.accounts.count)
-            account.kind = .gmail
-            Keychain.setPassword(result.refreshToken, for: account.id)
-            await GoogleAuth.shared.remember(result, for: account.id)
-            accounts.upsert(account)
-            await calendar.reload(around: Date())
-            await AlmanakkSynk.shared.hentFraServer()
-            return nil
-        } catch GoogleAuthError.cancelled {
-            return nil
-        } catch {
-            return ErrorText.describe(error)
-        }
-    }
-}
-
 // Notification.Name.almanakkIDag ligger nå i felles/KalenderSkjermer/CalendarMonthView.swift
 
 /// Øverst i Kalendere-arket når innloggingen for synk mangler – innlogging skal synes, ikke bare ligge i Innstillinger (12.12.2026)

@@ -44,7 +44,7 @@ struct KlokkeRad: View {
                     }
                     Text(hendelse.title)
                         .font(.headline)
-                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)   // hele tittelen, aldri «…»
                 }
                 Text(hendelse.allDay ? "Hele dagen" : KlokkeFormat.tidsrom(hendelse))
                     .font(.footnote)
@@ -54,7 +54,7 @@ struct KlokkeRad: View {
                     Text(sted)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }

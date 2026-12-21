@@ -354,7 +354,8 @@ final class AlmanakkSynk: ObservableObject {
             case .ikkeInnlogget: return "Logg inn på nytt for å synke."
             case .server(let k) where k == 401 || k == 403:
                 return "Innloggingen for synk har gått ut. Logg inn på nytt for å synke."
-            case .server(let k): return "Synken feilet (feilkode \(k)). Prøver igjen senere."
+            // Lovet «Prøver igjen senere», men det skjer først ved neste endring eller åpning (gjennomgang 21.12.2026)
+            case .server(let k): return "Synken feilet (feilkode \(k)). Den prøves igjen neste gang du endrer noe eller åpner appen."
             }
         }
     }
@@ -432,10 +433,10 @@ struct AlmanakkSynkView: View {
                     Text("Samme e-post og passord som i Gjøreliste. Gjøres én gang på iPhone og én gang på Mac.")
                 }
             }
-            if let feil = synk.feil {
-                Section { Text(feil).foregroundStyle(.red) }
-            }
         }
+        // Banner øverst, ikke rød tekst nederst (gjennomgang 21.12.2026)
+        .feilbanner($synk.feil, tjeneste: "Synk", sted: "synk",
+                    provIgjen: synk.innloggetSom == nil ? nil : { await synk.synk() })
         .navigationTitle("Synk")
     }
 }

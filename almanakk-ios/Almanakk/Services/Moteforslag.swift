@@ -25,6 +25,8 @@ struct Moteforslag: Identifiable, Codable, Hashable {
         var svar: [String: String]
         var kommentar: String?
         var oppdatert: Date
+        /// Ny på lenken (ikke invitert): nil = venter på Tor, true = lagt til, false = avvist (skisse B, 21.12.2026)
+        var godkjent: Bool?
     }
     struct Invitert: Codable, Hashable {
         var epost: String
@@ -61,6 +63,46 @@ struct Moteforslag: Identifiable, Codable, Hashable {
     var avgjort: Bool { status == "avgjort" }
     var valgt: Tid? { tider.first { $0.id == valgtTid } }
     var sorterteTider: [Tid] { tider.sorted { $0.start < $1.start } }
+
+    // MARK: Hvem får invitasjonen (Tor 21.12.2026, skisse B: åpen lenke, Tor godkjenner nye)
+
+    func erInvitert(_ s: Svar) -> Bool {
+        guard let e = s.epost?.lowercased(), !e.isEmpty else { return false }
+        return inviterte.contains { $0.epost.lowercased() == e }
+    }
+
+    /// Har skrevet inn en e-post på svarsiden uten å være invitert, og Tor har ikke svart ennå
+    func venterPåTor(_ s: Svar) -> Bool {
+        guard let e = s.epost, !e.isEmpty else { return false }
+        return !erInvitert(s) && s.godkjent == nil
+    }
+
+    var nyePåLenken: [Svar] { svar.filter(venterPåTor).sorted { $0.oppdatert < $1.oppdatert } }
+
+    /// De som får invitasjonen når Tor velger tiden: de inviterte, og svarene han har lagt til som ikke sa nei.
+    /// Nye som venter eller er avvist, får ingenting. `mine` er Tors egne adresser.
+    func gjester(_ tid: Tid, mine: Set<String>) -> [Attendee] {
+        var sett = Set<String>()
+        var ut: [Attendee] = []
+        for i in inviterte where !mine.contains(i.epost.lowercased()) && sett.insert(i.epost.lowercased()).inserted {
+            ut.append(Attendee(email: i.epost, name: i.navn))
+        }
+        for s in svar where erInvitert(s) || s.godkjent == true {
+            guard let e = s.epost, !e.isEmpty, !mine.contains(e.lowercased()), svar(s, på: tid) != "nei",
+                  sett.insert(e.lowercased()).inserted else { continue }
+            ut.append(Attendee(email: e, name: s.navn))
+        }
+        return ut
+    }
+
+    /// Kort om ett svar til lista «Svar»: tidene personen sa ja til, ellers «Kan ikke»
+    func kortSvar(_ s: Svar) -> (tekst: String, ja: Bool) {
+        let ja = sorterteTider.filter { svar(s, på: $0) == "ja" }
+        if !ja.isEmpty { return (ja.map { MoteforslagTekst.kortDag($0.start) }.joined(separator: ", "), true) }
+        let kanskje = sorterteTider.filter { svar(s, på: $0) == "kanskje" }
+        if !kanskje.isEmpty { return ("Kanskje " + kanskje.map { MoteforslagTekst.kortDag($0.start) }.joined(separator: ", "), true) }
+        return ("Kan ikke", false)
+    }
 
     func telling(_ tid: Tid) -> (ja: Int, kanskje: Int, nei: Int) {
         var ja = 0, kanskje = 0, nei = 0
@@ -122,13 +164,13 @@ final class MoteforslagStore: ObservableObject {
         case ikkeInnlogget, server(Int, String)
         var errorDescription: String? {
             switch self {
-            case .ikkeInnlogget: return "Logg inn under Innstillinger → Synk for å bruke møteforslag (samme konto som Gjøreliste)."
+            case .ikkeInnlogget: return "Logg inn under Innstillinger → Synk for å bruke «Finn et tidspunkt» (samme konto som Gjøreliste)."
             case .server(let k, _) where k == 401 || k == 403:
-                return "Innloggingen for møteforslag har gått ut. Logg inn på nytt under Innstillinger → Synk."
-            case .server(0, let t): return "Møteforslag: " + t
+                return "Innloggingen for «Finn et tidspunkt» har gått ut. Logg inn på nytt under Innstillinger → Synk."
+            case .server(0, let t): return t.prefix(1).uppercased() + t.dropFirst()
             case .server(let k, _) where k >= 500:
-                return "Møteforslag: tjenesten svarer ikke akkurat nå (feilkode \(k)). Prøv igjen om litt."
-            case .server(let k, _): return "Møteforslag: serveren avviste endringen (feilkode \(k))."
+                return "Tjenesten svarer ikke akkurat nå (feilkode \(k))."
+            case .server(let k, _): return "Serveren avviste endringen (feilkode \(k))."
             }
         }
     }
@@ -140,7 +182,7 @@ final class MoteforslagStore: ObservableObject {
         laster = true
         defer { laster = false }
         do {
-            let data = try await request("mote_forslag?select=*,tider:mote_forslag_tider(*),svar:mote_forslag_svar(id,navn,epost,svar,kommentar,oppdatert)&order=opprettet.desc&limit=200")
+            let data = try await request("mote_forslag?select=*,tider:mote_forslag_tider(*),svar:mote_forslag_svar(id,navn,epost,svar,kommentar,oppdatert,godkjent)&order=opprettet.desc&limit=200")
             forslag = try Self.decoder.decode([Moteforslag].self, from: data)
             feil = nil
         } catch {
@@ -187,7 +229,7 @@ final class MoteforslagStore: ObservableObject {
             if ny.holdAv, let mål {
                 var utkast = EventDraft(title: "Holdt av: " + ny.tittel, start: t.start, end: t.end, allDay: false,
                                         location: ny.sted,
-                                        notes: "Foreslått tid i et møteforslag. Fjernes når tiden er bestemt.\n\nSvar: " + lenke)
+                                        notes: "Foreslått tid i en spørreundersøkelse. Fjernes når tiden er bestemt.\n\nSvar: " + lenke)
                 // Aldri påminnelser Tor ikke har bedt om (fast regel 7.12.2026): uten dette fikk holdene kalenderens standardvarsel
                 utkast.alertMinutes = -1
                 // Et hold som ikke ble laget, eller bare ligger i køen uten nett (og da aldri kunne fjernes igjen),
@@ -251,16 +293,8 @@ final class MoteforslagStore: ObservableObject {
             ?? calendar.defaultCalendar
         guard let mål else { throw Feil.server(0, "fant ingen kalender å lage møtet i") }
         let mine = Set(calendar.googleAccounts.map { $0.email.lowercased() })
-        var sett = Set<String>()
-        var gjester: [Attendee] = []
-        for i in f.inviterte where !mine.contains(i.epost.lowercased()) && sett.insert(i.epost.lowercased()).inserted {
-            gjester.append(Attendee(email: i.epost, name: i.navn))
-        }
-        for s in f.svar {
-            guard let e = s.epost, !e.isEmpty, !mine.contains(e.lowercased()), f.svar(s, på: tid) != "nei",
-                  sett.insert(e.lowercased()).inserted else { continue }
-            gjester.append(Attendee(email: e, name: s.navn))
-        }
+        // Bare inviterte og de Tor har lagt til (skisse B, 21.12.2026): før fikk alle med lenken invitasjonen
+        let gjester = f.gjester(tid, mine: mine)
         // Rekkefølgen (gjennomgang 7.12.2026): møtet først, så status, og holdene til slutt. Feiler noe underveis,
         // står holdene og forslaget som før. Er møtet alt laget (PATCH feilet sist), lages det ikke på nytt,
         // så et nytt trykk på Velg ikke gir to møter og to invitasjoner.
@@ -286,6 +320,12 @@ final class MoteforslagStore: ObservableObject {
         await hent()
         siFra(ikkeFjernet)
         return id
+    }
+
+    /// «Legg til» eller «Avvis» for en som er ny på lenken (skisse B, 21.12.2026)
+    func godkjenn(_ s: Moteforslag.Svar, _ ja: Bool) async throws {
+        _ = try await request("mote_forslag_svar?id=eq." + s.id.uuidString, method: "PATCH", body: ["godkjent": ja])
+        await hent()
     }
 
     func avlys(_ f: Moteforslag, calendar: CalendarStore) async throws {
@@ -417,4 +457,20 @@ final class MoteforslagStore: ObservableObject {
         }
         return d
     }()
+}
+
+/// Datotekster for Finn et tidspunkt, felles for iPhone og Mac (lå før som to kopier – gjennomgang 21.12.2026)
+enum MoteforslagTekst {
+    /// «tir. 12.»
+    static func kortDag(_ d: Date) -> String {
+        KalFmt.nb("EEE d.").string(from: d)
+    }
+    /// «Tirsdag 12. januar»
+    static func dag(_ d: Date) -> String {
+        KalFmt.nb("EEEE d. MMMM").string(from: d).capitalizedFirst
+    }
+    /// «45 min», «1 t», «1,5 t» (valgene er hele og halve timer)
+    static func varighet(_ m: Int) -> String {
+        m < 60 ? "\(m) min" : m % 60 == 0 ? "\(m / 60) t" : "\(m / 60),5 t"
+    }
 }

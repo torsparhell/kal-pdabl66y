@@ -1104,3 +1104,10 @@ Se jobb-ios/DESIGN.md «Kodegjennomgang 21.12.2026». Angres ved å gå tilbake 
 - Nettsiden: ingen tegn/emoji på knappene (Behold, Angre, Hev, Demp, Sorter nye), «Lag passord» i eget ark med skjult felt, tittel og notat autolagres når skjemaet lukkes.
 - Kombo-nedtellingen i Dynamic Island er fjernet (kombo ble fjernet 18.12.2026).
 - Angre: revert commiten for Gjøreliste.
+## 21.12.2026 – Almanakk og den delte kalenderen: rettinger fra kodegjennomgangen
+- Finn et tidspunkt (skisse B): «Svar · N av M» med hvem som svarte hva på iPhone, «Ny på lenken» med «Legg til»/«Avvis» på iPhone og Mac; nye adresser får ikke invitasjonen før Tor legger dem til. Mac heter nå «Finn et tidspunkt»/«Ny spørreundersøkelse», valgboksene har ingen tittel.
+- Feil som før var liten rød eller grå tekst (Finn et tidspunkt, synk, vær, innlogging, vedlegg, møtesvar, endringsforslag) vises som banner øverst med «Prøv igjen». Brevs kalender på iPhone viser kalenderfeil som banner.
+- Aldri «…»: klokka, widgetene og Mac-svarene bryter teksten eller krymper den litt og klipper uten ellipse.
+- Søket sier fra når noen kalendere ikke svarte. Angre-boblen synes over søket. Ukedager i egendefinert gjentakelse på iPhone, «2 dager før» på Mac, Mac lagrer uten tittel som iPhone.
+- Klokka viser «Fra 13:05» når kalenderen er gammel eller iPhonen ikke svarer.
+- Angre: revert commitene «Almanakk iOS/Mac: rettinger fra kodegjennomgangen 21.12» og «Felles kalender: rettinger fra kodegjennomgangen 21.12».

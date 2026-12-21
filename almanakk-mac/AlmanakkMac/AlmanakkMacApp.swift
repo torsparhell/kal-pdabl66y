@@ -22,6 +22,18 @@ struct AlmanakkMacApp: App {
         AlmanakkSynk.shared.start(settings: prefs, accounts: store)
     }
 
+    /// Kalenderfil åpnet før innlogging
+    @State private var ventendeFil: URL?
+
+    private func åpneKalenderfil(_ url: URL) {
+        if let utkast = Kalenderfil.utkast(fra: url) {
+            ui.hurtig = false
+            ui.skjema = utkast
+        } else {
+            calendar.meldFeil(Kalenderfil.feiltekst, tjeneste: "Kalenderfil", sted: "kalenderfil")
+        }
+    }
+
     var body: some Scene {
         Window("Almanakk", id: "main") {
             MainView()
@@ -30,13 +42,13 @@ struct AlmanakkMacApp: App {
                 // En kalenderfil (.ics) fra Finder, Mail eller sluppet på Dock-ikonet: det vanlige skjemaet, ferdig
                 // utfylt. Ingenting lagres før «Legg til»; «Avbryt» forkaster (Tor 12.12.2026, skisse 11).
                 .onOpenURL { url in
-                    guard url.isFileURL, !accounts.accounts.isEmpty else { return }
-                    if let utkast = Kalenderfil.utkast(fra: url) {
-                        ui.hurtig = false
-                        ui.skjema = utkast
-                    } else {
-                        calendar.meldFeil(Kalenderfil.feiltekst, tjeneste: "Kalenderfil", sted: "kalenderfil")
-                    }
+                    guard url.isFileURL else { return }
+                    // Uten konto skjedde ingenting: nå åpnes fila når kontoen er lagt til (gjennomgang 21.12.2026)
+                    if accounts.accounts.isEmpty { ventendeFil = url; return }
+                    åpneKalenderfil(url)
+                }
+                .onChange(of: accounts.accounts.isEmpty) { _, tom in
+                    if !tom, let fil = ventendeFil { ventendeFil = nil; åpneKalenderfil(fil) }
                 }
         }
         .defaultSize(width: 1280, height: 820)
@@ -97,7 +109,7 @@ struct AlmanakkCommands: Commands {
                 .disabled(arkApent)
             // Uten innlogging for synk kan ikke forslaget lagres: vis innloggingen i stedet for et skjema
             // som først feiler på siste steg (feiljakt b04-02). Knappen i sidemenyen er sperret på samme måte.
-            Button("Nytt møteforslag") {
+            Button("Ny spørreundersøkelse") {
                 if AlmanakkSynk.shared.innloggetSom == nil { ui.visSynkInnlogging = true } else { ui.nyttForslag = true }
             }
             .keyboardShortcut("n", modifiers: [.command, .option])
@@ -164,31 +176,4 @@ final class WidgetBridge {
     weak var calendar: CalendarStore?
     var weather: [Date: DayWeather] = [:]
     func scheduleWrite() {}
-}
-
-/// Legge til en Google-konto (velkomstskjermen og Innstillinger)
-enum GoogleAccounts {
-    /// Returnerer en feilmelding, eller nil når det gikk bra (eller ble avbrutt).
-    @MainActor
-    static func add(accounts: AccountStore, calendar: CalendarStore) async -> String? {
-        do {
-            let result = try await GoogleAuth.signIn(hint: nil)
-            var account = accounts.accounts.first { $0.email.lowercased() == result.email.lowercased() }
-                ?? Account(displayName: "", label: result.email, email: result.email, username: result.email,
-                           imapHost: "", smtpHost: "", kind: .gmail,
-                           colorIndex: accounts.accounts.count)
-            account.kind = .gmail
-            Keychain.setPassword(result.refreshToken, for: account.id)
-            await GoogleAuth.shared.remember(result, for: account.id)
-            accounts.upsert(account)
-            await calendar.reload(around: Date())
-            // Kontoen kan gjøre at sett fra iPhone nå kan oversettes
-            await AlmanakkSynk.shared.hentFraServer()
-            return nil
-        } catch GoogleAuthError.cancelled {
-            return nil
-        } catch {
-            return ErrorText.describe(error)
-        }
-    }
 }
