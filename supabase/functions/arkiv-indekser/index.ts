@@ -224,13 +224,13 @@ async function lesFil(token: string, id: string, sig: AbortSignal): Promise<Resu
           const rader = biter.slice(i, i + 100).map((b, j) => ({ dokument: id, nr: i + j + 1, tekst: b.tekst, side: b.side }));
           await t`insert into arkiv.bit ${t(rader, "dokument", "nr", "tekst", "side")}`;
         }
-        await t`update arkiv.bit set tsv = to_tsvector('norwegian', tekst) where dokument = ${id}`;
+        await t`update arkiv.bit set tsv = to_tsvector('norwegian', arkiv.norm(tekst)) where dokument = ${id}`;
       }
       await t`update arkiv.dokument set disk = ${meta.disk}, tittel = ${meta.tittel}, mime = ${meta.mime}, mappesti = ${meta.mappesti},
         endret = ${meta.endret}, storrelse = ${meta.storrelse}, lenke = ${meta.lenke}, status = ${r.status}, feil = ${r.feil ?? null},
         tekst_tegn = ${r.tegn ?? null}, biter = ${r.biter ?? null}, sider = ${sider}, indeksert = now(),
         mulig_personsak = ${person !== null}, personsak_grunn = ${person},
-        tsv = setweight(to_tsvector('norwegian', ${meta.tittel}::text), 'A') || setweight(to_tsvector('norwegian', ${meta.mappesti}::text), 'C')
+        tsv = setweight(to_tsvector('norwegian', arkiv.norm(${meta.tittel}::text)), 'A') || setweight(to_tsvector('norwegian', arkiv.norm(${meta.mappesti}::text)), 'C')
         where drive_id = ${id}`;
       // Tekniske grunner til at innholdet ikke er lest, samles også i hoppet_over.
       if (r.status === "for_stor" || r.status === "ikke_stottet") {

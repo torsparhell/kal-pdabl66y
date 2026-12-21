@@ -150,6 +150,11 @@ begin
   return id;
 end $$;
 
+-- Tekst før den går til ordboka: alt som ikke er bokstaver eller tall blir mellomrom. «7-2025.pdf» og «7-2025» blir da like
+-- («7» og «2025»), og bindestrek i et spørsmål betyr ikke «ikke». Brukes både når biter lagres og når det søkes.
+create or replace function arkiv.norm(t text) returns text
+language sql immutable set search_path = '' as $$ select regexp_replace(coalesce(t, ''), '[^[:alnum:]§%&+]+', ' ', 'g') $$;
+
 -- SØK. Det eneste framtidige chatter trenger: select * from arkiv.sok('spørsmål');
 -- Blander ordsøk (norsk ordbok: alle ordene, noen av ordene, starten av sammensatte ord, treff i tittel)
 -- og – når arkiv.oppsett «betydning» = 'på' – betydningssøk (gte-small, vektoren til spørsmålet hentes fra Edge-funksjonen).
@@ -162,6 +167,7 @@ declare
   v extensions.vector(384); adr text; nokkel text; svar text; kode int;
 begin
   if sporsmal is null or btrim(sporsmal) = '' then return; end if;
+  sporsmal := arkiv.norm(sporsmal);
   antall := least(greatest(coalesce(antall, 8), 1), 50);
   q_alle := websearch_to_tsquery('norwegian', sporsmal);
   select array_agg((quote_literal(l) || case when length(l) >= 5 then ':*' else '' end)::tsquery)
