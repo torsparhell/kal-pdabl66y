@@ -27,6 +27,8 @@ object Analyse {
         data class Sammenheng(override val symptom: String, val tekst: String, val ikon: String, val med: Int, val antallMed: Int, val uten: Int, val antallUten: Int) : Funn
         data class Varighet(override val symptom: String, val tekst: String) : Funn
         data class Medisin(override val symptom: String, val hva: String, val hjalp: Int, val av: Int) : Funn
+        /** «Hodepine: venstre side 4 av 6 ganger» – bare det hun har svart på i detaljene. */
+        data class Hode(override val symptom: String, val tekst: String, val antall: Int, val av: Int) : Funn
         data class ForTidlig(override val symptom: String, val har: Int, val trenger: Int) : Funn
     }
 
@@ -59,6 +61,9 @@ object Analyse {
                 val median = varigheter[varigheter.size / 2]
                 ut += Funn.Varighet(s.navn, "${s.navn} varer vanligvis ${varighetTekst(median)} (de ${varigheter.size} gangene du trykket Over)")
             }
+            // Hodepine-detaljer (side, øye, sparklies): vises når minst tre logginger har noe valgt.
+            if (hendelser.count { it.hodeDetaljer().isNotEmpty() } >= 3)
+                hodeTelling(hendelser).forEach { (t, a, av) -> ut += Funn.Hode(s.navn, "${s.navn}: $t", a, av) }
             // Det hun tok, og om det hjalp.
             hendelser.filter { it.tatt.isNotBlank() && it.virket != null }.groupBy { it.tatt }.forEach { (hva, l) ->
                 if (l.size >= 3) ut += Funn.Medisin(s.navn, hva, l.count { it.virket!! >= 1 }, l.size)
@@ -78,6 +83,18 @@ object Analyse {
         }
         return ut
     }
+
+    /** Hodepine-detaljene talt opp: [hva] hvor mange ganger av [av]. Tomt når ingen detaljer er valgt. */
+    fun hodeTelling(l: List<Hendelse>): List<Triple<String, Int, Int>> {
+        val ut = mutableListOf<Triple<String, Int, Int>>()
+        SIDE_HODE.forEach { si -> l.count { it.hodeSide == si }.let { if (it > 0) ut += Triple(if (si == "Begge") "begge sider" else "${si.lowercase()} side", it, l.size) } }
+        l.count { it.ondtOye }.let { if (it > 0) ut += Triple("vondt i øyet", it, l.size) }
+        l.count { it.ondtRundtOye }.let { if (it > 0) ut += Triple("vondt rundt øyet", it, l.size) }
+        l.count { it.sparklies }.let { if (it > 0) ut += Triple("sparklies", it, l.size) }
+        return ut
+    }
+
+    fun hodeTall(l: List<Hendelse>): List<String> = hodeTelling(l).map { (t, a, av) -> "Hodepinedetaljer: $t $a av $av ganger." }
 
     fun varighetTekst(min: Long): String = when {
         min < 60 -> "$min min"
@@ -130,6 +147,7 @@ object Rapport {
                 val svart = x.filter { it.virket != null }
                 linje("Tok $hva ${x.size} ganger" + if (svart.isNotEmpty()) ", hjalp ${svart.count { it.virket!! >= 1 }} av ${svart.size}." else ".")
             }
+            for (t in Analyse.hodeTall(l)) linje(t)
             if (s.fysioPerUke > 0) linje("Fysioøvelser: ${d.fysio.count { !it.slettet && it.symptomId == s.id && !it.tid.dato().isBefore(fra) && !it.tid.dato().isAfter(til) }} ganger (mål ${s.fysioPerUke} i uka).")
             y += 8f
         }
@@ -140,7 +158,7 @@ object Rapport {
         linje("Alle logginger", over, 18f)
         iPerioden.sortedBy { it.start }.forEach { h ->
             val navn = d.symptom(h.symptomId)?.navn ?: "?"
-            val ekstra = listOfNotNull(h.sted.takeIf { it.isNotBlank() }, h.tatt.takeIf { it.isNotBlank() }?.let { "tok $it" },
+            val ekstra = listOfNotNull(h.sted.takeIf { it.isNotBlank() }, h.hodeDetaljer().takeIf { it.isNotEmpty() }?.joinToString(", "), h.tatt.takeIf { it.isNotBlank() }?.let { "tok $it" },
                 h.utlosere.takeIf { it.isNotEmpty() }?.joinToString(", "), h.notat.takeIf { it.isNotBlank() }).joinToString(" · ")
             linje("${h.start.atZone(Klokke.sone).format(tid)}  $navn ${h.topp}" + if (ekstra.isNotBlank()) "  ($ekstra)" else "")
         }

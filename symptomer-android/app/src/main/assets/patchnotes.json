@@ -1,4 +1,8 @@
 [
+  {"versjon": "0.1.2", "dato": "21.12.2026", "punkter": [
+    "På hodepine kan du nå velge hvilken side av hodet det sitter, og om du har vondt i øyet, vondt rundt øyet eller ser sparklies.",
+    "Det vises i dagens logg og i kalenderen, telles i mønstre og tas med i PDF-en til legen."
+  ]},
   {"versjon": "0.1.1", "dato": "21.12.2026", "punkter": [
     "Du kan logge en plage eller en bra dag for en tidligere dag fra Kalender.",
     "«Slett alle dataene mine» ligger under Innstillinger › Konto.",

@@ -114,6 +114,41 @@ class Funksjonstester {
     }
 
     @Test
+    fun hodepine_detaljer_side_oye_og_sparklies_lagres_og_vises() {
+        startMed(klar)
+        start()
+        trykk("Hodepine")
+        trykkBeskrivelse("Styrke 6")
+        assertTrue(finnes("Hvilken side av hodet?"))
+        trykk("Venstre")
+        trykk("Vondt i øyet")
+        trykk("Vondt rundt øyet")
+        trykk("Ser sparklies")
+        val h = data().logget.single()
+        assertEquals("Venstre", h.hodeSide); assertTrue(h.ondtOye); assertTrue(h.ondtRundtOye); assertTrue(h.sparklies)
+        // Ett trykk til slår av igjen.
+        trykk("Vondt i øyet")
+        assertFalse(data().logget.single().ondtOye)
+        trykk("Ferdig")
+        assertTrue("Vises i dagens logg", finnes("venstre side", substring = true))
+        assertTrue(finnes("sparklies", substring = true))
+    }
+
+    @Test
+    fun hodepine_detaljer_telles_i_monstre_og_pdf() {
+        val l = (0 until 4).map { Hendelse("x$it", "h", naa.minusSeconds(it * 86400L), 5, hodeSide = if (it < 3) "Høyre" else "Begge", sparklies = it < 2, endret = 1) }
+        val t = Analyse.hodeTelling(l).associate { it.first to it.second }
+        assertEquals(3, t["høyre side"]); assertEquals(1, t["begge sider"]); assertEquals(2, t["sparklies"])
+        val d = klar.copy(hendelser = l)
+        val funn = Analyse.funn(d, idag)
+        assertTrue(funn.any { it is Analyse.Funn.Hode && it.tekst == "Hodepine: høyre side" && it.antall == 3 && it.av == 4 })
+        assertTrue(Analyse.hodeTall(l).contains("Hodepinedetaljer: sparklies 2 av 4 ganger."))
+        // PDF-en bruker akkurat hodeTall (selve PDF-tegningen støttes ikke i testmiljøet).
+        assertEquals(listOf("Hodepinedetaljer: høyre side 3 av 4 ganger.", "Hodepinedetaljer: begge sider 1 av 4 ganger.", "Hodepinedetaljer: sparklies 2 av 4 ganger."),
+            Analyse.hodeTall(l).filter { it.contains("side") || it.contains("sparklies") })
+    }
+
+    @Test
     fun fast_plage_logges_som_verre_og_pagaar_ikke() {
         startMed(klar)
         start()
@@ -193,7 +228,7 @@ class Funksjonstester {
     @Test
     fun data_lagres_og_leses_inn_igjen() {
         val d = klar.copy(
-            hendelser = listOf(Hendelse("1", "h", naa, 6, topp = 7, slutt = naa.plusSeconds(3600), sted = "Tinning", tatt = "Paracet", virket = 1, utlosere = listOf("Stress"), endret = 3)),
+            hendelser = listOf(Hendelse("1", "h", naa, 6, topp = 7, slutt = naa.plusSeconds(3600), sted = "Tinning", hodeSide = "Begge", ondtOye = true, ondtRundtOye = true, sparklies = true, tatt = "Paracet", virket = 1, utlosere = listOf("Stress"), endret = 3)),
             fysio = listOf(Fysio("f", "a", naa, 2)), mens = listOf(Mens("m", idag, null, endret = 2)),
             godeDager = mapOf(idag.minusDays(1) to GodDag(true, 2)),
         )

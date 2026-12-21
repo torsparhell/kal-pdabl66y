@@ -217,7 +217,7 @@ fun LoggRad(h: Hendelse, navn: String, onTrykk: () -> Unit) {
             modifier = Modifier.width(52.dp))
         Column(Modifier.weight(1f)) {
             Text(navn + if (h.pagaar) " · pågår" else "", style = MaterialTheme.typography.bodyLarge)
-            val ekstra = listOfNotNull(h.sted.takeIf { it.isNotBlank() }, h.tatt.takeIf { it.isNotBlank() }?.let { "tok $it" },
+            val ekstra = listOfNotNull(h.sted.takeIf { it.isNotBlank() }, h.hodeDetaljer().takeIf { it.isNotEmpty() }?.joinToString(", "), h.tatt.takeIf { it.isNotBlank() }?.let { "tok $it" },
                 h.slutt?.let { "${Analyse.varighetTekst(Duration.between(h.start, it).toMinutes())}" }).joinToString(" · ")
             if (ekstra.isNotBlank()) Text(ekstra, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -300,6 +300,18 @@ private fun Detaljer(d: Data, s: Symptom, h: Hendelse) {
         Overskrift("Hvor sitter den?")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             STED_HODE.forEach { st -> FilterChip(selected = h.sted == st, onClick = { Handling.endre(ctx, h.id) { it.copy(sted = if (it.sted == st) "" else st) } }, label = { Text(st) }) }
+        }
+    }
+    if (s.navn.contains("hode", true)) {
+        Overskrift("Hvilken side av hodet?")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SIDE_HODE.forEach { si -> FilterChip(selected = h.hodeSide == si, onClick = { Handling.endre(ctx, h.id) { it.copy(hodeSide = if (it.hodeSide == si) "" else si) } }, label = { Text(si) }) }
+        }
+        Overskrift("Øyne og syn")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(selected = h.ondtOye, onClick = { Handling.endre(ctx, h.id) { it.copy(ondtOye = !it.ondtOye) } }, label = { Text("Vondt i øyet") })
+            FilterChip(selected = h.ondtRundtOye, onClick = { Handling.endre(ctx, h.id) { it.copy(ondtRundtOye = !it.ondtRundtOye) } }, label = { Text("Vondt rundt øyet") })
+            FilterChip(selected = h.sparklies, onClick = { Handling.endre(ctx, h.id) { it.copy(sparklies = !it.sparklies) } }, label = { Text("Ser sparklies") })
         }
     }
     Overskrift("Tok du noe?")

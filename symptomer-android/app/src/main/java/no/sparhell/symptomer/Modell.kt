@@ -51,7 +51,18 @@ data class Hendelse(
     val utlosere: List<String> = emptyList(),
     val notat: String = "",
     val endret: Long = 0, val slettet: Boolean = false,
-)
+    /** Hodepine: hvilken side av hodet (Venstre, Høyre, Begge), tom = ikke svart. */
+    val hodeSide: String = "",
+    val ondtOye: Boolean = false,
+    val ondtRundtOye: Boolean = false,
+    val sparklies: Boolean = false,
+) {
+    /** Hodepine-detaljene som kort tekst («venstre side», «vondt i øyet» …), tom liste når ingenting er valgt. */
+    fun hodeDetaljer(): List<String> = listOfNotNull(
+        hodeSide.takeIf { it.isNotBlank() }?.let { if (it == "Begge") "begge sider" else "${it.lowercase()} side" },
+        "vondt i øyet".takeIf { ondtOye }, "vondt rundt øyet".takeIf { ondtRundtOye }, "sparklies".takeIf { sparklies },
+    )
+}
 
 data class Fysio(val id: String, val symptomId: String, val tid: Instant, val endret: Long = 0, val slettet: Boolean = false)
 
@@ -107,6 +118,7 @@ data class Data(
 
 val STANDARD_MEDISINER = listOf("Paracet", "Ibux")
 val STANDARD_UTLOSERE = listOf("Lite søvn", "Stress", "Skjerm", "Lys/lyd", "Mat", "Trening")
+val SIDE_HODE = listOf("Venstre", "Høyre", "Begge")
 val STED_HODE = listOf("Panne", "Tinning", "Bak i hodet", "Én side")
 
 /** Forslagene første gang appen åpnes. */
@@ -124,7 +136,8 @@ object Json {
         put("hendelser", JSONArray(d.hendelser.map { h ->
             JSONObject().put("id", h.id).put("symptomId", h.symptomId).put("start", h.start.toString()).put("styrke", h.styrke)
                 .put("topp", h.topp).put("slutt", h.slutt?.toString() ?: JSONObject.NULL).put("pagaar", h.pagaar)
-                .put("sted", h.sted).put("tatt", h.tatt).put("virket", h.virket ?: JSONObject.NULL)
+                .put("sted", h.sted).put("hodeSide", h.hodeSide).put("ondtOye", h.ondtOye).put("ondtRundtOye", h.ondtRundtOye)
+                .put("sparklies", h.sparklies).put("tatt", h.tatt).put("virket", h.virket ?: JSONObject.NULL)
                 .put("utlosere", JSONArray(h.utlosere)).put("notat", h.notat).put("endret", h.endret).put("slettet", h.slettet)
         }))
         put("fysio", JSONArray(d.fysio.map { f ->
@@ -155,7 +168,8 @@ object Json {
                 h.optInt("topp", h.getInt("styrke")), h.tekstEllerNull("slutt")?.let { Instant.parse(it) }, h.optBoolean("pagaar"),
                 h.optString("sted"), h.optString("tatt"), if (h.isNull("virket") || !h.has("virket")) null else h.optInt("virket"),
                 if (u == null) emptyList() else (0 until u.length()).map { u.getString(it) }, h.optString("notat"),
-                h.optLong("endret"), h.optBoolean("slettet"))
+                h.optLong("endret"), h.optBoolean("slettet"),
+                hodeSide = h.optString("hodeSide"), ondtOye = h.optBoolean("ondtOye"), ondtRundtOye = h.optBoolean("ondtRundtOye"), sparklies = h.optBoolean("sparklies"))
         },
         fysio = liste(o.optJSONArray("fysio")) { f ->
             Fysio(f.getString("id"), f.getString("symptomId"), Instant.parse(f.getString("tid")), f.optLong("endret"), f.optBoolean("slettet"))

@@ -154,6 +154,10 @@ fun MonstreSkjerm(d: Data, idag: LocalDate, modifier: Modifier = Modifier) {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         is Analyse.Funn.Varighet -> FunnTittel(Icons.Outlined.Schedule, f.tekst)
+                        is Analyse.Funn.Hode -> {
+                            FunnTittel(Icons.Outlined.Schedule, "${f.tekst} ${f.antall} av ${f.av} ganger")
+                            Andel(f.antall.toFloat() / f.av, p.aksent2)
+                        }
                         is Analyse.Funn.Medisin -> {
                             FunnTittel(Icons.Outlined.Medication, "${f.hva} hjalp mot ${f.symptom.lowercase()} ${f.hjalp} av ${f.av} ganger")
                             Andel(f.hjalp.toFloat() / f.av, p.aksent2)
