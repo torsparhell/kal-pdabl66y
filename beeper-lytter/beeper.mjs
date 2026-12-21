@@ -43,38 +43,46 @@ async function runde() {
   const siden = new Date(t.siden).getTime();
   const start = Date.now();
   const meldinger = [];
+  const ufullstendig = [];   // chatter vi ikke rakk helt gjennom (gjennomgang 21.12.2026: før forsvant de stille)
   let cursor = null;
+  let sider = 0;
   // Chattene kommer sortert etter siste aktivitet: les til vi passerer «siden»
-  for (let side = 0; side < 10; side++) {
+  for (; sider < 30; sider++) {
     const c = await beeper("/v1/chats" + (cursor ? `?cursor=${encodeURIComponent(cursor)}&direction=before` : ""));
     let ferdig = false;
     for (const chat of c.items ?? []) {
       const aktiv = new Date(chat.lastActivity ?? chat.timestamp ?? 0).getTime();
       if (aktiv && aktiv <= siden) { ferdig = true; break; }
       // Meldinger i chatten (nyeste først) til vi passerer «siden», høyst 300 per chat
-      let mc = null, n = 0;
-      for (let ms = 0; ms < 6; ms++) {
+      let mc = null, n = 0, helt = false;
+      for (let ms = 0; ms < 40; ms++) {
         const m = await beeper(`/v1/chats/${encodeURIComponent(chat.id)}/messages` + (mc ? `?cursor=${encodeURIComponent(mc)}&direction=before` : ""));
         let stopp = false;
         for (const x of m.items ?? []) {
           const tid = new Date(x.timestamp ?? 0).getTime();
-          if (tid <= siden) { stopp = true; continue; }
+          if (tid <= siden) { stopp = true; helt = true; continue; }
           if (!x.text) continue;
           meldinger.push({ id: String(x.id), chat_id: String(chat.id), chat_navn: chat.title ?? null, nettverk: chat.network ?? chat.accountID ?? null,
             gruppe: (chat.type ?? "") === "group", fra: x.senderName ?? x.senderID ?? null, fra_meg: !!x.isSender,
             tid: new Date(tid).toISOString(), tekst: String(x.text).slice(0, 4000) });
-          if (++n >= 300) { stopp = true; break; }
+          if (++n >= 2000) { stopp = true; break; }
         }
+        if (!m.hasMore) helt = true;
         if (stopp || !m.hasMore) break;
-        mc = m.oldestCursor ?? m.cursor ?? null; if (!mc) break;
+        mc = m.oldestCursor ?? m.cursor ?? null; if (!mc) { helt = true; break; }
       }
+      if (!helt) ufullstendig.push(chat.title ?? String(chat.id));
     }
     if (ferdig || !c.hasMore) break;
     cursor = c.oldestCursor ?? c.cursor ?? null; if (!cursor) break;
   }
+  if (sider >= 30) ufullstendig.push("flere enn 30 sider med chatter");
   for (let i = 0; i < meldinger.length; i += 200) await rpc("beeper_inn", { p_meldinger: meldinger.slice(i, i + 200) });
   skrivTilstand({ siden: new Date(start - 60_000).toISOString() });   // ett minutts overlapp; databasen hopper over dubletter
-  logg(`${meldinger.length} nye meldinger`);
+  // Vellykket runde nullstiller feilfeltet, og det som ikke ble hentet helt, sier fra i stedet for å forsvinne stille
+  const merknad = ufullstendig.length ? `ufullstendig: ${ufullstendig.slice(0, 5).join(", ")} (for mange nye meldinger på én gang)` : null;
+  await rpc("beeper_puls", { p_feil: merknad }).catch(() => {});
+  logg(`${meldinger.length} nye meldinger` + (merknad ? ` – ${merknad}` : ""));
 }
 
 logg("Beeper-lytteren starter (leser bare)");

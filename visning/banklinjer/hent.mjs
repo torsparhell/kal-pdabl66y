@@ -23,7 +23,7 @@ const logg = (...a) => console.log(new Date().toISOString().slice(0, 19).replace
 
 async function rpc(navn, body = {}) {
   const r = await fetch(`${SUPABASE}/rest/v1/rpc/${navn}`, {
-    method: "POST",
+    method: "POST", signal: AbortSignal.timeout(30_000),   // henger nettet, gir vi opp i stedet for å stå til Windows stopper jobben
     headers: { apikey: PUBLIC_KEY, authorization: `Bearer ${PUBLIC_KEY}`, "content-type": "application/json" },
     body: JSON.stringify({ p_nokkel: NØKKEL, ...body }),
   });
@@ -69,7 +69,7 @@ async function sjekkInnlogget(side) {
 async function kall(side, metode, sti) {
   const svar = await side.evaluate(async ({ metode, url }) => {
     const r = await fetch(url, {
-      method: metode, credentials: "include",
+      method: metode, credentials: "include", signal: AbortSignal.timeout(60_000),
       headers: { accept: "application/json, text/plain, */*", "x-requested-with": "XMLHttpRequest",
                  ...(metode === "GET" ? {} : { "content-type": "application/json;charset=UTF-8" }) },
     });

@@ -33,26 +33,39 @@ New-Item -ItemType Directory -Force -Path $brev, $beep | Out-Null
 Invoke-WebRequest "$repo/brev-lytter/lytter.mjs" -OutFile (Join-Path $brev "lytter.mjs")
 Invoke-WebRequest "$repo/beeper-lytter/beeper.mjs" -OutFile (Join-Path $beep "beeper.mjs")
 
+# Nøklene lagres kryptert med Windows (DPAPI: bare denne brukeren på denne PC-en kan lese dem), ikke i klartekst i start.cmd
+# (gjennomgang 21.12.2026). les-nokkel.ps1 dekrypterer dem når lytterne starter.
+$lesNokkel = 'param($fil); $s = Get-Content $fil | ConvertTo-SecureString; [Net.NetworkCredential]::new("", $s).Password'
+Set-Content -Encoding ASCII (Join-Path $brev "les-nokkel.ps1") $lesNokkel
+Set-Content -Encoding ASCII (Join-Path $beep "les-nokkel.ps1") $lesNokkel
+ConvertTo-SecureString $n.brev_lytter -AsPlainText -Force | ConvertFrom-SecureString | Set-Content -Encoding ASCII (Join-Path $brev "nokkel.dpapi")
+ConvertTo-SecureString $n.beeper_lytter -AsPlainText -Force | ConvertFrom-SecureString | Set-Content -Encoding ASCII (Join-Path $beep "nokkel.dpapi")
 Set-Content -Encoding ASCII (Join-Path $brev "start.cmd") @"
 @echo off
 set BREV_LYTTER_RESERVE=1
-set BREV_LYTTER_NOKKEL=$($n.brev_lytter)
+for /f "delims=" %%k in ('powershell -NoProfile -ExecutionPolicy Bypass -File "%USERPROFILE%\brev-lytter\les-nokkel.ps1" "%USERPROFILE%\brev-lytter\nokkel.dpapi"') do set BREV_LYTTER_NOKKEL=%%k
 "$nodeExe" "%USERPROFILE%\brev-lytter\lytter.mjs" >> "%USERPROFILE%\brev-lytter\logg.txt" 2>&1
 "@
 Set-Content -Encoding ASCII (Join-Path $beep "start.cmd") @"
 @echo off
-set /p BEEPER_TOKEN=<"%USERPROFILE%\beeper-lytter\token.txt"
-set BEEPER_LYTTER_NOKKEL=$($n.beeper_lytter)
+for /f "delims=" %%k in ('powershell -NoProfile -ExecutionPolicy Bypass -File "%USERPROFILE%\beeper-lytter\les-nokkel.ps1" "%USERPROFILE%\beeper-lytter\token.dpapi"') do set BEEPER_TOKEN=%%k
+for /f "delims=" %%k in ('powershell -NoProfile -ExecutionPolicy Bypass -File "%USERPROFILE%\beeper-lytter\les-nokkel.ps1" "%USERPROFILE%\beeper-lytter\nokkel.dpapi"') do set BEEPER_LYTTER_NOKKEL=%%k
 "$nodeExe" "%USERPROFILE%\beeper-lytter\beeper.mjs" >> "%USERPROFILE%\beeper-lytter\logg.txt" 2>&1
 "@
 
 # 4. Beeper-token (lese-token uten «Allow sensitive actions»)
-$tokenFil = Join-Path $beep "token.txt"
+$tokenFil = Join-Path $beep "token.dpapi"
+$gammel = Join-Path $beep "token.txt"   # fra før 21.12.2026: flyttes over til kryptert fil og slettes
+if ((Test-Path $gammel) -and -not (Test-Path $tokenFil)) {
+  $g = (Get-Content $gammel -Raw).Trim()
+  if ($g) { ConvertTo-SecureString $g -AsPlainText -Force | ConvertFrom-SecureString | Set-Content -Encoding ASCII $tokenFil }
+  Remove-Item $gammel -Force
+}
 $beeperOk = $false
 try { Invoke-WebRequest "http://localhost:23373/v1/info" -UseBasicParsing -TimeoutSec 5 | Out-Null; $beeperOk = $true } catch { }
 if (-not $beeperOk) { Write-Host "Beeper Desktop API svarer ikke her. Slå det på i Beeper -> Settings -> Developers." -ForegroundColor Yellow }
 $t = Read-Host "Lim inn Beeper-tokenet (lese-token), eller trykk Enter for å hoppe over"
-if ($t.Trim()) { Set-Content -Encoding ASCII $tokenFil $t.Trim() } elseif (-not (Test-Path $tokenFil)) { Set-Content -Encoding ASCII $tokenFil "" }
+if ($t.Trim()) { ConvertTo-SecureString $t.Trim() -AsPlainText -Force | ConvertFrom-SecureString | Set-Content -Encoding ASCII $tokenFil }
 
 # 5. Planlagte oppgaver i Windows: ved pålogging, skjult, start på nytt hvis de stopper
 function Lag-Oppgave($navn, $cmd) {

@@ -34,13 +34,19 @@ $mappe = Join-Path $env:USERPROFILE "regnskap-banklinjer"
 New-Item -ItemType Directory -Force -Path $mappe | Out-Null
 Invoke-WebRequest "$repo/visning/banklinjer/hent.mjs" -OutFile (Join-Path $mappe "hent.mjs")
 Invoke-WebRequest "$repo/visning/banklinjer/package.json" -OutFile (Join-Path $mappe "package.json")
+Invoke-WebRequest "$repo/visning/banklinjer/package-lock.json" -OutFile (Join-Path $mappe "package-lock.json")
 Push-Location $mappe
-& $npm install --omit=dev --no-audit --no-fund | Out-Null
+# npm ci: nøyaktig versjonene og sjekksummene i låsefila, aldri en ny pakkeversjon i det stille (gjennomgang 21.12.2026)
+& $npm ci --omit=dev --no-audit --no-fund | Out-Null
 Pop-Location
 
+# Nøkkelen lagres kryptert med Windows (DPAPI: bare denne brukeren på denne PC-en kan lese den), ikke i klartekst i start.cmd
+# (gjennomgang 21.12.2026). les-nokkel.ps1 dekrypterer den når jobben starter.
+Set-Content -Encoding ASCII (Join-Path $mappe "les-nokkel.ps1") 'param($fil); $s = Get-Content $fil | ConvertTo-SecureString; [Net.NetworkCredential]::new("", $s).Password'
+ConvertTo-SecureString $n.regnskap_henter -AsPlainText -Force | ConvertFrom-SecureString | Set-Content -Encoding ASCII (Join-Path $mappe "nokkel.dpapi")
 Set-Content -Encoding ASCII (Join-Path $mappe "start.cmd") @"
 @echo off
-set REGNSKAP_HENTER_NOKKEL=$($n.regnskap_henter)
+for /f "delims=" %%k in ('powershell -NoProfile -ExecutionPolicy Bypass -File "%USERPROFILE%\regnskap-banklinjer\les-nokkel.ps1" "%USERPROFILE%\regnskap-banklinjer\nokkel.dpapi"') do set REGNSKAP_HENTER_NOKKEL=%%k
 "$nodeExe" "%USERPROFILE%\regnskap-banklinjer\hent.mjs" >> "%USERPROFILE%\regnskap-banklinjer\logg.txt" 2>&1
 "@
 Set-Content -Encoding ASCII (Join-Path $mappe "logg-inn.cmd") @"
@@ -70,6 +76,20 @@ Write-Host "`nNå åpnes Fiken i et eget Edge-vindu. Logg inn og kryss av for «
 # 6. Prøvekjøring med en gang, så loggen viser om det virker
 Write-Host "`nPrøvekjører hentingen ..."
 Start-ScheduledTask -TaskName "Banklinjer fra Fiken"
-Start-Sleep -Seconds 60
-Write-Host "Logg: $((Get-Content (Join-Path $mappe 'logg.txt') -Tail 3 -ErrorAction SilentlyContinue) -join ' | ')"
+# Vent til jobben faktisk er ferdig (høyst 5 min), og si tydelig hva som skjedde (gjennomgang 21.12.2026)
+$frist = (Get-Date).AddMinutes(5)
+do { Start-Sleep -Seconds 5 } while ((Get-ScheduledTask -TaskName "Banklinjer fra Fiken").State -eq "Running" -and (Get-Date) -lt $frist)
+$hale = (Get-Content (Join-Path $mappe 'logg.txt') -Tail 5 -ErrorAction SilentlyContinue) -join "`n"
+if ($hale -match "Ikke innlogget|ikke innlogget") {
+  Write-Host "`nFiken er ikke logget inn på PC-en. Dobbeltklikk «Logg inn i Fiken (banklinjer)» på skrivebordet, logg inn med «Husk meg», og kjør dette skriptet på nytt." -ForegroundColor Yellow
+} elseif ((Get-ScheduledTask -TaskName "Banklinjer fra Fiken").State -eq "Running") {
+  Write-Host "`nPrøvekjøringen er ikke ferdig etter 5 minutter. Den fortsetter i bakgrunnen – se logg.txt i $mappe senere." -ForegroundColor Yellow
+} elseif ($hale -match "feilet|Error|ENOTFOUND|fetch failed|timeout|Mangler") {
+  Write-Host "`nPrøvekjøringen feilet. Det siste i loggen:" -ForegroundColor Yellow
+  Write-Host $hale
+  Write-Host "Sjekk at PC-en har nett, og kjør skriptet på nytt. Hjelper ikke det: send loggen over til Claude."
+} else {
+  Write-Host "`nPrøvekjøringen gikk bra. Det siste i loggen:" -ForegroundColor Green
+  Write-Host $hale
+}
 Write-Host "Ferdig. Du kan lukke vinduet." -ForegroundColor Green
