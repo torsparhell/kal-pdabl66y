@@ -1251,7 +1251,7 @@ class Funksjonstester {
         rule.onAllNodes(hasContentDescription(navn)).onFirst().performClick(); rule.waitForIdle()
     }
 
-    /** Krav 1: vane gjort på dagen gir 1 poeng i begge typer, og tidlig (før påminnelsen) gir ett til. Haken fjernes: poengene trekkes tilbake. */
+    /** Krav 1: vane gjort på dagen gir 1 poeng i begge typer, og tidlig (før påminnelsen) gir ikke ekstra. Haken fjernes: poengene trekkes tilbake. */
     @Test
     fun poeng_vaneGjortOgTidlig_ogAngre() {
         val i = LocalDate.now()
@@ -1268,15 +1268,15 @@ class Funksjonstester {
         assertEquals(1, data().dagPoeng(i)); assertEquals(1, data().langPoeng())
         assertTrue(finnes("⭐ 1 daglige poeng i dag"))
         kryssVane("Tøying")
-        assertEquals("tidlig gir ett ekstra", 2, data().poeng["v:b:$i"]?.p)
-        assertEquals(3, data().dagPoeng(i)); assertEquals(3, data().langPoeng())
-        assertTrue(finnes("⭐ 3 daglige poeng i dag")); assertTrue(finnes("3 langtidspoeng"))
+        assertEquals("tidlig gir ikke ekstra", 1, data().poeng["v:b:$i"]?.p)
+        assertEquals(2, data().dagPoeng(i)); assertEquals(2, data().langPoeng())
+        assertTrue(finnes("⭐ 2 daglige poeng i dag")); assertTrue(finnes("2 langtidspoeng"))
         kryssVane("Vann, gjort")
         assertEquals(null, data().poeng["v:a:$i"])
-        assertEquals(2, data().dagPoeng(i)); assertEquals(2, data().langPoeng())
+        assertEquals(1, data().dagPoeng(i)); assertEquals(1, data().langPoeng())
         // Samme avkryssing igjen gir ikke ekstra poeng.
         kryssVane("Vann"); kryssVane("Vann, gjort"); kryssVane("Vann")
-        assertEquals(3, data().langPoeng())
+        assertEquals(2, data().langPoeng())
     }
 
     /** Krav 2: bonus ved milepæl i rekka (7 dager) og når hun endelig gjør noe hun ikke har gjort på over en uke. */

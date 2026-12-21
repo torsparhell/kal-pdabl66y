@@ -46,13 +46,11 @@ object PoengRegler {
 
     private fun tekst(deler: List<String>) = deler.joinToString(", ")
 
-    /** Poeng for en vane som ble gjort [dato] (regnet på data etter avkryssingen). Null = ingen poeng. */
+    /** Poeng for en vane som ble gjort [dato] (ingen tidlig-bonus: samme poeng uansett klokkeslett, Elisabeth 21.12.2026) – regnet på data etter avkryssingen. Null = ingen poeng. */
     fun vane(d: Data, v: Vane, dato: LocalDate, idag: LocalDate, naa: LocalTime): Poeng? {
         if (v.utenMaal || dato != idag) return null
         var p = 1
         val deler = mutableListOf("gjort i dag")
-        val f = frist(d, v)
-        if (f != null && naa.isBefore(f)) { p += 1; deler += "tidlig" }
         if (v.frekvens != Frekvens.PER_UKE) {
             val rekke = d.rekke(v, dato)
             MILEPAELER[rekke]?.let { p += it; deler += "$rekke dager på rad" }
