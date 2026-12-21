@@ -36,12 +36,21 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Krasj.start(applicationContext)
+        // Fellesmodulen (feilbanner og feillogg) skal vite hvilken app den er.
+        no.sparhell.felles.AppInfo.navn = "75 Hard"; no.sparhell.felles.AppInfo.nokkel = "hard75"
         enableEdgeToEdge()
         Konto.init(applicationContext)
         Lager.last(applicationContext)
         AppIkon.sikre(applicationContext)
         if (intent?.getBooleanExtra("apne_claude", false) == true) apneClaude.value = true
-        setContent { Hard75Tema { Hard75App() } }
+        setContent {
+            Hard75Tema {
+                Box {
+                    Hard75App()
+                    no.sparhell.felles.FeilBannerVisning(Modifier.align(Alignment.TopCenter))
+                }
+            }
+        }
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
@@ -151,7 +160,9 @@ fun Hard75App() {
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { Sanntid.stopp() }
 
     var fane by rememberSaveable { mutableStateOf(Fane.IDAG) }
-    var stabel by remember { mutableStateOf(listOf<Side>(Side.Hoved)) }
+    // Huskes ved rotering og når appen kommer tilbake; hver fane husker rullingen sin (gk 21.12.2026).
+    var stabel by rememberSaveable(stateSaver = SideLagring) { mutableStateOf(listOf<Side>(Side.Hoved)) }
+    val faneMinne = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     val side = stabel.last()
     fun apne(s: Side) { stabel = stabel + s }
     fun tilbake() { if (stabel.size > 1) stabel = stabel.dropLast(1) }
@@ -173,7 +184,7 @@ fun Hard75App() {
     LaunchedEffect(boble?.id) {
         val b = boble ?: return@LaunchedEffect
         snackbar.currentSnackbarData?.dismiss()
-        val r = snackbar.showSnackbar(b.tekst, actionLabel = "Angre", withDismissAction = true, duration = SnackbarDuration.Long)
+        val r = snackbar.showSnackbar(b.tekst, actionLabel = "Angre", withDismissAction = true, duration = SnackbarDuration.Short)
         if (r == SnackbarResult.ActionPerformed) b.angre()
         if (angreBoble.value?.id == b.id) angreBoble.value = null
     }
@@ -198,10 +209,12 @@ fun Hard75App() {
             ) { innrykk ->
                 val m = Modifier.padding(innrykk)
                 Box(Modifier.fillMaxSize()) {
-                    when (fane) {
-                        Fane.IDAG -> IDagSkjerm(d, idag, idag, m)
-                        Fane.REISEN -> ReisenSkjerm(d, idag, m, onDag = { apne(Side.EnDag(it)) })
-                        Fane.PROFIL -> ProfilSkjerm(d, idag, m)
+                    faneMinne.SaveableStateProvider(fane.name) {
+                        when (fane) {
+                            Fane.IDAG -> IDagSkjerm(d, idag, idag, m)
+                            Fane.REISEN -> ReisenSkjerm(d, idag, m, onDag = { apne(Side.EnDag(it)) })
+                            Fane.PROFIL -> ProfilSkjerm(d, idag, m)
+                        }
                     }
                     Column(
                         Modifier.align(Alignment.TopEnd).padding(innrykk).padding(top = 16.dp, end = 16.dp),
@@ -231,3 +244,9 @@ fun Hard75App() {
 
 private val DatoFormat = java.time.format.DateTimeFormatter.ofPattern("EEEE d. MMMM", Norsk)
 fun datoTekst(d: LocalDate): String = d.format(DatoFormat).replaceFirstChar { it.uppercase() }
+
+/** Sidestabelen som tekst, så den huskes ved rotering og prosessdød. */
+val SideLagring = androidx.compose.runtime.saveable.listSaver<List<Side>, String>(
+    save = { l -> l.map { s -> when (s) { Side.Hoved -> "h"; is Side.EnDag -> "d:" + s.dato; is Side.Chat -> "c:" + s.skjerm } } },
+    restore = { l -> l.map { t -> when { t.startsWith("d:") -> Side.EnDag(LocalDate.parse(t.drop(2))); t.startsWith("c:") -> Side.Chat(t.drop(2)); else -> Side.Hoved } } },
+)

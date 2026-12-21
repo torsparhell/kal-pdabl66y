@@ -11,6 +11,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -25,11 +26,14 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
@@ -61,15 +65,35 @@ object Bilder {
         return FileProvider.getUriForFile(ctx, "${ctx.packageName}.filer", f)
     }
 
-    /** Leser bildet, skalerer det ned til høyst 1280 px og lagrer det som JPEG. Gir sann når det gikk. */
+    /**
+     * Leser bildet, skalerer det ned til høyst 1280 px og lagrer det som JPEG. Gir sann når det gikk.
+     * Leses med inSampleSize (aldri hele 50 MP i minnet) og dreies etter kameraets EXIF, så stående bilder står (gk 21.12.2026).
+     */
     fun lagre(ctx: Context, fra: Uri, dato: LocalDate): Boolean = runCatching {
-        val original = ctx.contentResolver.openInputStream(fra)?.use { BitmapFactory.decodeStream(it) } ?: return false
         val maks = 1280
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        ctx.contentResolver.openInputStream(fra)?.use { BitmapFactory.decodeStream(it, null, o) } ?: return false
+        var s = 1; while (maxOf(o.outWidth, o.outHeight) / (s * 2) >= maks) s *= 2
+        val original = ctx.contentResolver.openInputStream(fra)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = s }) } ?: return false
+        val grader = ctx.contentResolver.openInputStream(fra)?.use {
+            when (android.media.ExifInterface(it).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_NORMAL)) {
+                android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                else -> 0f
+            }
+        } ?: 0f
         val skala = minOf(1f, maks.toFloat() / maxOf(original.width, original.height))
-        val liten = if (skala < 1f) Bitmap.createScaledBitmap(original, (original.width * skala).toInt(), (original.height * skala).toInt(), true) else original
+        val m = android.graphics.Matrix().apply { postScale(skala, skala); postRotate(grader) }
+        val liten = if (skala < 1f || grader != 0f) Bitmap.createBitmap(original, 0, 0, original.width, original.height, m, true) else original
         fil(ctx, dato).outputStream().use { liten.compress(Bitmap.CompressFormat.JPEG, 75, it) }
         true
     }.getOrDefault(false)
+
+    /** «Fjern bildet» legger det i en papirkurv, så «Angre» kan legge det tilbake (gk 21.12.2026). */
+    private fun kurv(ctx: Context, dato: LocalDate) = File(mappe(ctx), "${Konto.id(ctx) ?: "ukjent"}-$dato.slettet")
+    fun tilKurv(ctx: Context, dato: LocalDate) { val f = fil(ctx, dato); if (f.exists()) { kurv(ctx, dato).delete(); f.renameTo(kurv(ctx, dato)) } }
+    fun fraKurv(ctx: Context, dato: LocalDate) { val k = kurv(ctx, dato); if (k.exists()) k.renameTo(fil(ctx, dato)) }
 
     fun les(ctx: Context, dato: LocalDate, maks: Int = 600): Bitmap? = runCatching {
         val f = fil(ctx, dato); if (!f.exists()) return null
@@ -153,14 +177,18 @@ fun IDagSkjerm(d: Data, dato: LocalDate, idag: LocalDate, modifier: Modifier, vi
                 AssistChip(onClick = {}, label = { Text(r.variant) })
             }
         }
-        if (dag.fullfort(r)) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val fullfort = dag.fullfort(r)
+        val haptikkDag = androidx.compose.ui.platform.LocalHapticFeedback.current
+        var forrigeFullfort by remember(dato) { mutableStateOf(fullfort) }
+        LaunchedEffect(fullfort) { if (fullfort && !forrigeFullfort) haptikkDag.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); forrigeFullfort = fullfort }
+        androidx.compose.animation.AnimatedVisibility(fullfort, enter = androidx.compose.animation.scaleIn() + androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // Feiring: i søt goth dukker flaggermusa fra app-ikonet opp (Tor 15.12.2026).
             val tema by Fargetema.valgt.collectAsStateWithLifecycle()
             if (tema == Tema.CREEPY_CUTE && pynt) FlaggermusFlokk(listOf(56, 38, 46))
             else if (tema == Tema.SOT_GOTH) Image(painterResource(R.drawable.ikon_flaggermus_forgrunn), "Flaggermus som feirer", Modifier.size(56.dp))
             else if (pynt) PyntFigur(Figur.HJERTE, 18.dp) else Icon(Icons.Filled.CheckCircle, null, tint = p.aksent)
             Text("Dagen er fullført", style = MaterialTheme.typography.titleMedium, color = p.aksent)
-        }
+        } }
 
         // Fliser i to kolonner: kosthold, alkohol og øktene.
         val fliser = buildList<@Composable RowScope.() -> Unit> {
@@ -195,8 +223,9 @@ fun IDagSkjerm(d: Data, dato: LocalDate, idag: LocalDate, modifier: Modifier, vi
 
 /** Stor ring med dagnummeret (eller en søt hodeskalle med sløyfe når pynten er på). */
 @Composable
-private fun Fremdriftsring(andel: Float, nr: Int, pynt: Boolean) {
+private fun Fremdriftsring(andelMaal: Float, nr: Int, pynt: Boolean) {
     val p = LocalPalett.current
+    val andel by androidx.compose.animation.core.animateFloatAsState(andelMaal, androidx.compose.animation.core.tween(500), label = "ring")
     Box(Modifier.size(132.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val tykk = 12.dp.toPx()
@@ -220,10 +249,19 @@ private fun Flis(
 ) {
     val p = LocalPalett.current
     val pynt = LocalPynt.current
+    val haptikk = androidx.compose.ui.platform.LocalHapticFeedback.current
+    // Fargen glir over og flisa spretter litt når den krysses av (gk 21.12.2026).
+    val farge by androidx.compose.animation.animateColorAsState(if (gjort) p.aksent else p.kort, label = "flis")
+    val innhold by androidx.compose.animation.animateColorAsState(if (gjort) p.paAksent else p.tekst, label = "flisTekst")
+    val skala = remember { androidx.compose.animation.core.Animatable(1f) }
+    LaunchedEffect(gjort) {
+        if (gjort) { skala.animateTo(1.04f, androidx.compose.animation.core.tween(90)); skala.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.45f)) }
+    }
     Surface(
-        onClick = onTrykk, shape = RoundedCornerShape(18.dp),
-        color = if (gjort) p.aksent else p.kort, contentColor = if (gjort) p.paAksent else p.tekst,
-        modifier = modifier.fillMaxHeight().heightIn(min = 96.dp).semantics { stateDescription = if (gjort) "Gjort" else "Ikke gjort" },
+        onClick = { if (!gjort) haptikk.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); onTrykk() },
+        shape = RoundedCornerShape(18.dp),
+        color = farge, contentColor = innhold,
+        modifier = modifier.graphicsLayer { scaleX = skala.value; scaleY = skala.value }.fillMaxHeight().heightIn(min = 96.dp).semantics { stateDescription = if (gjort) "Gjort" else "Ikke gjort" },
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -246,7 +284,7 @@ private fun VannKort(dag: Dag, r: Regler, dato: LocalDate) {
     val ctx = LocalContext.current.applicationContext
     val p = LocalPalett.current
     val kobling by VanerVann.kobling.collectAsStateWithLifecycle()
-    var egen by remember { mutableStateOf("") }
+    var egen by rememberSaveable { mutableStateOf("") }
     fun settVann(ml: Int) {
         Lager.settDag(ctx, dato) { it.copy(vannMl = ml.coerceAtLeast(0)) }
         Sky.scope.launch { VanerVann.skriv(ctx, dato, ml.coerceAtLeast(0)) }
@@ -254,7 +292,7 @@ private fun VannKort(dag: Dag, r: Regler, dato: LocalDate) {
     fun leggTil(ml: Int) {
         val for_ = dag.vannMl
         settVann(for_ + ml)
-        visAngre("${glassTall(ml)} glass vann lagt til") { settVann(for_) }
+        visAngre("${glassTall(ml)} glass vann lagt til") { VanerVann.senketLokalt(dato); settVann(for_) }
     }
     val ok = dag.vannOk(r)
     Surface(shape = RoundedCornerShape(18.dp), color = if (ok) p.aksent else p.kort, contentColor = if (ok) p.paAksent else p.tekst) {
@@ -264,8 +302,9 @@ private fun VannKort(dag: Dag, r: Regler, dato: LocalDate) {
                 Text("Vann", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 Text("${glassTall(dag.vannMl)} av ${glassTall(r.vannMl)} glass", style = MaterialTheme.typography.titleMedium)
             }
+            val vann by androidx.compose.animation.core.animateFloatAsState((dag.vannMl.toFloat() / r.vannMl).coerceIn(0f, 1f), label = "vann")
             LinearProgressIndicator(
-                progress = { (dag.vannMl.toFloat() / r.vannMl).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(8.dp),
+                progress = { vann }, modifier = Modifier.fillMaxWidth().height(8.dp),
                 color = if (ok) p.paAksent else p.aksent, trackColor = if (ok) p.paAksent.copy(alpha = 0.25f) else p.kort2,
             )
             Text("${literTekst(dag.vannMl / 1000.0)} av ${literTekst(r.vannLiter)} · 1 glass = 2,5 dl", style = MaterialTheme.typography.labelMedium, color = if (ok) p.paAksent else p.dempet)
@@ -352,7 +391,8 @@ sealed interface Spor {
 @Composable
 fun LoggSporsmal(tittel: String, felt: String, start: String, forslag: (String) -> List<String>, onLagre: (String) -> Unit, onHopp: () -> Unit) {
     val p = LocalPalett.current
-    var tekst by remember { mutableStateOf(start) }
+    // Huskes ved fanebytte, rotering og appbytte (gk 21.12.2026: autolagring av det hun har skrevet).
+    var tekst by rememberSaveable(tittel) { mutableStateOf(start) }
     Surface(shape = RoundedCornerShape(18.dp), color = p.kort2, contentColor = p.tekst) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(tittel, style = MaterialTheme.typography.titleMedium, color = p.tekst)
@@ -372,7 +412,10 @@ private fun BildeKort(dag: Dag, dato: LocalDate) {
     val ctx = LocalContext.current.applicationContext
     val p = LocalPalett.current
     var versjon by remember { mutableIntStateOf(0) }
-    val bilde = remember(dato, versjon, dag.bilde) { Bilder.les(ctx, dato) }
+    val bilde by produceState<Bitmap?>(null, dato, versjon, dag.bilde) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Bilder.les(ctx, dato) }
+    }
+    val skjul by no.sparhell.felles.Skjul.aktiv.collectAsStateWithLifecycle()
     fun ferdig(ok: Boolean) {
         if (ok) { Lager.settDag(ctx, dato) { it.copy(bilde = true) }; versjon++ }
     }
@@ -385,7 +428,11 @@ private fun BildeKort(dag: Dag, dato: LocalDate) {
     Surface(shape = RoundedCornerShape(18.dp), color = if (dag.bilde) p.aksent else p.kort, contentColor = if (dag.bilde) p.paAksent else p.tekst) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (bilde != null) Image(bilde.asImageBitmap(), "Dagens bilde", contentScale = ContentScale.Crop,
+                val b = bilde
+                if (b != null && skjul) Box(Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)).background(p.kort2), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.Lock, "Bildet er skjult", Modifier.size(22.dp), tint = p.dempet)
+                }
+                else if (b != null) Image(b.asImageBitmap(), "Dagens bilde", contentScale = ContentScale.Crop,
                     modifier = Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)))
                 else Icon(Icons.Outlined.CameraAlt, null, Modifier.size(28.dp), tint = if (dag.bilde) p.paAksent else p.aksent2)
                 Column(Modifier.weight(1f)) {
@@ -396,8 +443,8 @@ private fun BildeKort(dag: Dag, dato: LocalDate) {
                     )
                 }
                 if (dag.bilde) IconButton(onClick = {
-                    Bilder.slett(ctx, dato); Lager.settDag(ctx, dato) { it.copy(bilde = false) }; versjon++
-                    visAngre("Bildet er fjernet") { Lager.settDag(ctx, dato) { it.copy(bilde = true) } }
+                    Bilder.tilKurv(ctx, dato); Lager.settDag(ctx, dato) { it.copy(bilde = false) }; versjon++
+                    visAngre("Bildet er fjernet") { Bilder.fraKurv(ctx, dato); Lager.settDag(ctx, dato) { it.copy(bilde = true) }; versjon++ }
                 }) { Icon(Icons.Outlined.Delete, "Fjern bildet") }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

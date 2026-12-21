@@ -1,5 +1,14 @@
 [
   {
+    "versjon": "0.1.10",
+    "dato": "2026-12-21",
+    "punkter": [
+      "Bilder du tar står riktig vei, og «Angre» etter «Fjern bildet» gir deg bildet tilbake.",
+      "Fliser, ringen og vannet glir fram når du krysser av, og telefonen gir et lite dunk når dagen er fullført.",
+      "Det du skriver i «Hvilken bok leste du?» og «Hva trente du?» blir stående når du bytter fane."
+    ]
+  },
+  {
     "versjon": "0.1.9",
     "dato": "2026-12-19",
     "punkter": [

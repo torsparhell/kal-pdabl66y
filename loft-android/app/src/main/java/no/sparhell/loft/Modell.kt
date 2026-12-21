@@ -245,7 +245,7 @@ object Lager {
         put("tider", JSONObject(d.tider))
     }
 
-    private fun ovelserJson(l: List<OktOvelse>) = JSONArray().apply {
+    fun ovelserJson(l: List<OktOvelse>) = JSONArray().apply {
         l.forEach { o ->
             put(JSONObject().put("ovelse", o.ovelseId).put("sett", JSONArray().apply {
                 o.sett.forEach { s -> put(JSONObject().put("kg", s.kg).put("reps", s.reps).put("sek", s.sek).put("ferdig", s.ferdig)) }
@@ -253,7 +253,7 @@ object Lager {
         }
     }
 
-    private fun ovelserFraJson(oo: JSONArray?): List<OktOvelse> {
+    fun ovelserFraJson(oo: JSONArray?): List<OktOvelse> {
         oo ?: return emptyList()
         return (0 until oo.length()).map { j ->
             val y = oo.getJSONObject(j)
@@ -405,7 +405,15 @@ const val XP_PER_SETT = 10
 const val XP_PER_REKORD = 40
 
 /** XP: 10 per avhaket sett og 40 per rekord. */
+private var xpBuffer: Pair<List<Okt>, Int>? = null
+
 fun xp(d: Data): Int {
+    // Regnes bare på nytt når øktene er endret (var O(n²) per omtegning, gk 21.12.2026).
+    xpBuffer?.let { (o, v) -> if (o == d.okter) return v }
+    return xpInne(d).also { xpBuffer = d.okter to it }
+}
+
+private fun xpInne(d: Data): Int {
     var sum = 0
     val okter = d.ferdigeOkter
     okter.forEachIndexed { i, k ->
@@ -498,7 +506,7 @@ fun grafPunkter(d: Data, ovelseId: String, graf: Graf): List<Pair<LocalDate, Dou
 /** Er settet en ny rekord sammenlignet med alt før denne økta (tyngre vekt eller høyere 1RM)? */
 fun erRekordsett(d: Data, okt: Okt, ovelseId: String, s: Sett): Boolean {
     if (!s.ferdig || s.kg <= 0 || s.reps <= 0) return false
-    val foer = beste(d.ferdigeOkter.filter { it.id != okt.id })
+    val foer = besteFoer(d, okt.id)
     val kg = foer[ovelseId to RekordType.KG]?.verdi ?: return false
     val rm = foer[ovelseId to RekordType.RM]?.verdi ?: return false
     return s.kg > kg + 1e-9 || ettRm(s.kg, s.reps) > rm + 1e-9
@@ -537,3 +545,12 @@ fun oppsummer(d: Data, okt: Okt, tid: String): Oppsummering {
 
 /** «Du løftet en elefant» for én økt. */
 fun elefantTekstFor(kg: Double): String? = elefantTekst(kg)?.replace("Du har løftet", "Du løftet")?.replace(" denne måneden", " i dag")
+
+
+/** Beste før denne økta, husket så lenge øktene ikke endres – ikke hele historikken per sett-rad per tastetrykk (gk 21.12.2026). */
+private var besteBuffer: Triple<List<Okt>, String, Map<Pair<String, RekordType>, Rekord>>? = null
+private fun besteFoer(d: Data, oktId: String): Map<Pair<String, RekordType>, Rekord> {
+    val ferdige = d.ferdigeOkter.filter { it.id != oktId }
+    besteBuffer?.let { (o, id, v) -> if (id == oktId && o == ferdige) return v }
+    return beste(ferdige).also { besteBuffer = Triple(ferdige, oktId, it) }
+}

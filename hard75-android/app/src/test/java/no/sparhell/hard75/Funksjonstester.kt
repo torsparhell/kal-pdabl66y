@@ -432,6 +432,7 @@ class Funksjonstester {
         assertEquals("", data().regler.kostholdNavn)
         trykk("Profil")
         rule.onNodeWithTag("kostholdFelt").performScrollTo().performTextInput("Lavkarbo")
+        rule.mainClock.advanceTimeBy(600)
         rule.waitForIdle()
         assertEquals("Lavkarbo", data().regler.kostholdNavn)
         // Lagres i JSON (kontoen) og leses inn igjen.

@@ -13,7 +13,7 @@ import org.json.JSONArray
 
 /**
  * Ny versjon og hva som er nytt.
- * - Ved oppstart spør appen Google Play om en nyere versjon er klar. Da får Claude-knappen en rød prikk,
+ * - Ved oppstart spør appen Google Play om en nyere versjon er klar. Da får Claude-knappen en prikk i aksentfargen (ikke rød),
  *   og et trykk viser en boble med «Din nye versjon av Løft er klar» som åpner Play Butikk.
  * - Første gang appen åpnes etter en oppdatering, vises en boble under Claude-knappen med hva som er nytt
  *   (fra assets/patchnotes.json). Den kan lukkes, sveipes bort, eller slås av helt («Ikke vis dette igjen»).

@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -107,15 +108,23 @@ fun ReisenSkjerm(d: Data, idag: LocalDate, modifier: Modifier, onDag: (LocalDate
 
         LoggKort(d)
 
-        val medBilde = datoer.filter { !it.isAfter(idag) && Bilder.finnes(ctx, it) }
+        // Bildeserien (opptil 75 bilder): lat rad, filsjekk én gang per endring og bildene leses utenfor hovedtråden (gk 21.12.2026).
+        val medBilde = remember(datoer, idag, d.dager) { datoer.filter { !it.isAfter(idag) && Bilder.finnes(ctx, it) } }
+        val skjul by no.sparhell.felles.Skjul.aktiv.collectAsStateWithLifecycle()
         if (medBilde.isNotEmpty()) {
             Text("Bildeserie", style = MaterialTheme.typography.titleMedium)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                medBilde.forEach { dato ->
-                    val bmp = remember(dato) { Bilder.les(ctx, dato, maks = 300) }
+            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(medBilde.size, key = { medBilde[it].toString() }) { i ->
+                    val dato = medBilde[i]
+                    val bmp by produceState<android.graphics.Bitmap?>(null, dato) {
+                        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Bilder.les(ctx, dato, maks = 300) }
+                    }
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { onDag(dato) }) {
-                        if (bmp != null) Image(bmp.asImageBitmap(), "Bilde dag ${d.dagNr(dato)}", contentScale = ContentScale.Crop,
+                        val b = bmp
+                        // Skjermbilde til Claude: bildene hennes skjules (de skal aldri ut av telefonen).
+                        if (b != null && !skjul) Image(b.asImageBitmap(), "Bilde dag ${d.dagNr(dato)}", contentScale = ContentScale.Crop,
                             modifier = Modifier.size(width = 90.dp, height = 120.dp).clip(RoundedCornerShape(12.dp)))
+                        else Box(Modifier.size(width = 90.dp, height = 120.dp).clip(RoundedCornerShape(12.dp)).background(p.kort2))
                         Text("Dag ${d.dagNr(dato)}", style = MaterialTheme.typography.labelSmall, color = p.dempet)
                     }
                 }

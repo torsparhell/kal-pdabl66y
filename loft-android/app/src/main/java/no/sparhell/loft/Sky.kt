@@ -100,7 +100,11 @@ object Konto {
     suspend fun loggInn(ctx: Context, epost: String, passord: String): String? {
         val s = http("POST", "/auth/v1/token?grant_type=password", JSONObject().put("email", epost.trim()).put("password", passord).toString())
         if (s.kode == -1) return INGEN_NETT
-        if (!s.ok) return "Feil e-post eller passord."
+        if (!s.ok) {
+            if (s.kode in 400..401) return "Feil e-post eller passord."
+            no.sparhell.felles.Feillogg.logg(ctx, "Konto.loggInn", "Innlogging feilet (HTTP ${s.kode})")
+            return "Kontoen svarte ikke (feil ${s.kode}). Prøv igjen om litt."
+        }
         val gammel = id(ctx)
         lagreOkt(ctx, s.json())
         val ny = id(ctx)!!
@@ -121,13 +125,19 @@ object Konto {
     }
 
     /** Gyldig tilgangsnøkkel, fornyet ved behov. Null hvis det ikke går (uten nett eller utlogget). */
-    suspend fun token(ctx: Context): String? {
+    /** Bare én fornyelse om gangen: samme refresh-token brukt to ganger gir 400 og tvungen utlogging (gk 21.12.2026). */
+    private val fornyLaas = kotlinx.coroutines.sync.Mutex()
+
+    suspend fun token(ctx: Context): String? = fornyLaas.withLock { tokenInne(ctx) }
+
+    private suspend fun tokenInne(ctx: Context): String? {
         val p = prefs(ctx)
         val access = p.getString("access", null) ?: return null
         if (p.getLong("utloper", 0) - System.currentTimeMillis() > 60_000) return access
         val refresh = p.getString("refresh", null) ?: return null
         val s = http("POST", "/auth/v1/token?grant_type=refresh_token", JSONObject().put("refresh_token", refresh).toString())
         if (s.ok) { lagreOkt(ctx, s.json()); return p.getString("access", null) }
+        if (s.kode in 400..401) no.sparhell.felles.Feillogg.logg(ctx, "Konto.token", "Innloggingen kunne ikke fornyes (HTTP ${s.kode})")
         // 400/401: økta er ugyldig (f.eks. passordet er byttet på en annen telefon). Logg ut.
         // Ulagrede endringer blir liggende på telefonen og sendes opp når hun logger inn igjen.
         if (s.kode in 400..401) withContext(Dispatchers.Main) { loggUt(ctx, tvunget = true) }
@@ -217,15 +227,18 @@ object Sky {
         if (t == null) { status.value = "Ikke lagret i kontoen ennå – venter på nett"; return false }
         var d = Lager.data.value ?: Lager.last(ctx)
         val sist = prefs(ctx).getString("sist-$id", null)
-        if (sist != null) {
+        // Alltid sjekk kontoen først – også før første henting og etter en ødelagt fil på telefonen.
+        // Før 21.12.2026 kunne (nesten) tomme data erstatte hele kontoen (gk 21.12.2026).
+        run {
             val s0 = http("GET", "/rest/v1/trening_data?select=data,oppdatert&app=eq.$APP", token = t)
-            if (!s0.ok) { status.value = "Ikke lagret i kontoen ennå – venter på nett"; return false }
+            if (!s0.ok) { ikkeLagret(ctx, s0.kode); return false }
             val rad = runCatching { JSONArray(s0.tekst).getJSONObject(0) }.getOrNull()
             val serverTid = rad?.optString("oppdatert")
             val ts = lesTid(serverTid); val ss = lesTid(sist)
             if (rad != null && ts != null && (ss == null || ts.isAfter(ss))) {
                 val fjern = Lager.fraJson(rad.getJSONObject("data"))
-                val grunn = lesGrunn(ctx, id) ?: fjern
+                // Uten felles grunnlag: slå sammen alt fra begge, ingenting regnes som slettet.
+                val grunn = lesGrunn(ctx, id) ?: Data()
                 // Flett mot det som ligger på telefonen akkurat nå, så et kryss satt mens kontoen ble lest, ikke går tapt.
                 d = Lager.flettInn(ctx) { naa -> Flett.flett(grunn, naa, fjern) }
                             }
@@ -240,7 +253,14 @@ object Sky {
             skrivGrunn(ctx, id, d)
             status.value = lagretKl()
             true
-        } else { status.value = "Ikke lagret i kontoen ennå – venter på nett"; false }
+        } else { ikkeLagret(ctx, s.kode); false }
+    }
+
+    /** Uten nett er alt som det skal. Svarer kontoen med en feil, vises banneret øverst og feilen lagres (gk 21.12.2026). */
+    private fun ikkeLagret(ctx: Context, kode: Int) {
+        status.value = "Ikke lagret i kontoen ennå – venter på nett"
+        if (kode > 0 && kode != 401) no.sparhell.felles.FeilBanner.vis(ctx, "Kontoen", "HTTP $kode",
+            "Øktene er lagret på telefonen, men ikke i kontoen ennå.", "Sky.push") { scope.launch { push(ctx) } }
     }
 
     /** Henter øktene fra kontoen. Ulagrede endringer på telefonen vinner og sendes opp. */
@@ -277,14 +297,17 @@ object Sky {
         status.value = lagretKl()
     }
 
-    suspend fun sendMelding(ctx: Context, tekst: String, bilde: android.graphics.Bitmap?, b64: String?, skjerm: String): Boolean {
+    /** [id] lages av skjermen og brukes på nytt ved nytt forsøk, så en melding aldri lagres to ganger (gk 21.12.2026). */
+    suspend fun sendMelding(ctx: Context, tekst: String, bilde: android.graphics.Bitmap?, b64: String?, skjerm: String,
+                            id: String = java.util.UUID.randomUUID().toString()): Boolean {
         val t = Konto.token(ctx) ?: return false
         val versjon = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).let { "${it.versionName} (${androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(it)})" } }.getOrDefault("")
         val body = JSONObject().put("app", APP).put("rolle", "bruker").put("tekst", tekst).put("skjerm", skjerm).put("versjon", versjon)
         if (b64 != null) body.put("bilde", b64)
-        val s = http("POST", "/rest/v1/trening_meldinger?select=id", body.toString(), t, mapOf("Prefer" to "return=representation"), vent = 60000)
-        if (!s.ok) return false
-        runCatching { JSONArray(s.tekst).getJSONObject(0).getString("id") }.getOrNull()?.let { id -> if (bilde != null) lokaleBilder[id] = bilde }
+        val s = http("POST", "/rest/v1/trening_meldinger", body.toString(), t, mapOf("Prefer" to "return=minimal,resolution=ignore-duplicates"), vent = 60000)
+        if (!s.ok) { no.sparhell.felles.Feillogg.logg(ctx, "Sky.sendMelding", "Meldingen ble ikke sendt (HTTP ${s.kode})"); return false }
+        // Bare en liten miniatyr huskes (ikke hele skjermen, ca. 10 MB hver).
+        if (bilde != null) lokaleBilder[id] = if (bilde.width > 180) android.graphics.Bitmap.createScaledBitmap(bilde, 180, (bilde.height * 180f / bilde.width).toInt(), true) else bilde
         hentMeldinger(ctx)
         return true
     }

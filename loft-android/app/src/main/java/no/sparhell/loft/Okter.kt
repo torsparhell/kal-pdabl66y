@@ -2,6 +2,7 @@
 
 package no.sparhell.loft
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -18,6 +19,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -136,6 +138,24 @@ fun OkterFane() {
 private data class Utkast(val navn: String, val dato: LocalDate, val minutter: Int, val ovelser: List<OktOvelse>)
 
 /**
+ * Autolagring av skjemaet (gk 21.12.2026): det hun har skrevet, lagres på telefonen mens hun skriver, og kommer tilbake
+ * etter Tilbake, rotering eller appbytte. «Avbryt» kaster det (Tors regel: Avbryt betyr avbryt).
+ */
+private object Kladd {
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("okt-kladd", Context.MODE_PRIVATE)
+    fun nokkel(mal: Boolean, id: String?) = "${if (mal) "mal" else "okt"}-${id ?: "ny"}"
+    fun les(ctx: Context, n: String): Utkast? = prefs(ctx).getString(n, null)?.let { t ->
+        runCatching {
+            val o = org.json.JSONObject(t)
+            Utkast(o.optString("navn"), LocalDate.parse(o.getString("dato")), o.optInt("min"), Lager.ovelserFraJson(o.optJSONArray("ovelser")))
+        }.getOrNull()
+    }
+    fun lagre(ctx: Context, n: String, u: Utkast) = prefs(ctx).edit().putString(n, org.json.JSONObject()
+        .put("navn", u.navn).put("dato", u.dato.toString()).put("min", u.minutter).put("ovelser", Lager.ovelserJson(u.ovelser)).toString()).apply()
+    fun kast(ctx: Context, n: String) = prefs(ctx).edit().remove(n).apply()
+}
+
+/**
  * Skjemaet for både «legg inn gjennomført økt» og «bygg økt» (samme side, aldri to utgaver).
  * [mal] = false: dato, varighet, øvelser med sett (kg × reps) – lagres som en vanlig ferdig økt.
  * [mal] = true: navn og øvelser med planlagte sett – lagres som en bygd økt som kan startes.
@@ -148,9 +168,10 @@ fun OktRedigerSkjerm(mal: Boolean, id: String?) {
     val d = remember { Lager.last(ctx) }
     val gammelOkt = remember { if (!mal && id != null) d.okter.firstOrNull { it.id == id } else null }
     val gammelMal = remember { if (mal && id != null) d.maler.firstOrNull { it.id == id } else null }
+    val kladdNokkel = Kladd.nokkel(mal, id)
     var u by remember {
         mutableStateOf(
-            when {
+            Kladd.les(ctx, kladdNokkel) ?: when {
                 gammelOkt != null -> Utkast(
                     gammelOkt.navn, gammelOkt.dato,
                     runCatching { Duration.between(Instant.parse(gammelOkt.start), Instant.parse(gammelOkt.slutt!!)).toMinutes().toInt() }.getOrDefault(0),
@@ -161,7 +182,9 @@ fun OktRedigerSkjerm(mal: Boolean, id: String?) {
             },
         )
     }
-    var velgOvelse by remember { mutableStateOf(false) }
+    var forkastet by remember { mutableStateOf(false) }
+    LaunchedEffect(u) { kotlinx.coroutines.delay(300); if (!forkastet) Kladd.lagre(ctx, kladdNokkel, u) }
+    var velgOvelse by rememberSaveable { mutableStateOf(false) }
     var velgDato by remember { mutableStateOf(false) }
     val idag = LocalDate.now()
     val tittel = when { mal && id == null -> "Bygg økt"; mal -> "Rediger bygd økt"; id == null -> "Legg inn økt"; else -> "Rediger økt" }
@@ -173,8 +196,9 @@ fun OktRedigerSkjerm(mal: Boolean, id: String?) {
     Box(Modifier.fillMaxSize().background(p.flate)) {
         Column(Modifier.fillMaxSize().statusBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { nav.tilbake() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Tilbake uten å lagre") }
-                Text(tittel, style = MaterialTheme.typography.titleLarge)
+                IconButton(onClick = { Kladd.lagre(ctx, kladdNokkel, u); nav.tilbake() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Tilbake") }
+                Text(tittel, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                TextButton(onClick = { forkastet = true; Kladd.kast(ctx, kladdNokkel); nav.tilbake() }) { Text("Avbryt", color = p.dempet) }
             }
             OutlinedTextField(
                 u.navn, { u = u.copy(navn = it) }, label = { Text(if (mal) "Navn på økta" else "Navn på økta (valgfritt)") },
@@ -267,6 +291,7 @@ fun OktRedigerSkjerm(mal: Boolean, id: String?) {
                 Lager.lagreGjennomfort(ctx, Okt(gammelOkt?.id ?: java.util.UUID.randomUUID().toString(), start.toString(), slutt.toString(), ryddet, false, u.navn.trim()))
                 Bobler.vis(Boble("Økta er lagret", "${ryddet.sumOf { it.sett.size }} sett · ${tonnTekst(totaltKg(listOf(Okt(ovelser = ryddet))))}"))
             }
+            forkastet = true; Kladd.kast(ctx, kladdNokkel)
             nav.tilbake()
         }
     }
@@ -284,7 +309,7 @@ fun OktRedigerSkjerm(mal: Boolean, id: String?) {
                 TextButton(onClick = {
                     state.selectedDateMillis?.let { u = u.copy(dato = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) }
                     velgDato = false
-                }) { Text("OK") }
+                }) { Text("Velg dato") }
             },
             dismissButton = { TextButton(onClick = { velgDato = false }) { Text("Avbryt") } },
         ) { DatePicker(state) }
