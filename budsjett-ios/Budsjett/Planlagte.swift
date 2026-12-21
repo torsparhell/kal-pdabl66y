@@ -70,6 +70,7 @@ struct PlanlagtEditor: View {
     @State var planlagt: Planlagt
     @State private var ut = true
     @State private var belopTekst = ""
+    @State private var fylt = false
     @State private var valg: KategoriValg = .ingen
 
     private var erNy: Bool { !lager.alle.contains { $0.id == planlagt.id } }
@@ -128,6 +129,9 @@ struct PlanlagtEditor: View {
                 }
             }
             .onAppear {
+                // Bare første gang – ikke når Tor kommer tilbake fra kategorivelgeren (feiljakt 2026-12-22-ff-budsjett-2)
+                guard !fylt else { return }
+                fylt = true
                 ut = planlagt.belop <= 0
                 belopTekst = planlagt.belop == 0 ? "" : String(format: "%.2f", abs(planlagt.belop))
                     .replacingOccurrences(of: ".", with: ",")

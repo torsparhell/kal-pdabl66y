@@ -37,3 +37,10 @@ Bundle-ID: `no.sparhell.budsjett`. URL-skjema: `budsjett://`.
 - Fordeling, flytting, kategorisering og godkjenning uten nett legges i en kø (`budsjett-ko.json`) og regnes ut med en gang på telefonen: kategoriens fordelt/tilgjengelig, «Klar til fordeling», ukategorisert og ikke godkjent, og transaksjonslistene.
 - Når nettet er tilbake, sendes køen i rekkefølge, og tallene hentes på nytt fra databasen, som regner nøyaktig (for eksempel kredittkort og pengealder, som ikke regnes lokalt).
 - Ny transaksjon, sletting og autofordeling uten nett legges også i køen, men tallene oppdateres først når nettet er tilbake.
+
+## Rettet 22.12.2026 (feiljakt 2026-12-22-fe-budsjett-1 til -5)
+- **Planlagte på bankkontoer føres ikke dobbelt:** raden en plan fører, er merket (`transaksjoner.planlagt_id`). Leverer banken samme betaling (samme konto og beløp, høyst 5 dager unna), tar bankens rad over kategori, notat, flagg og deling, og plassholderen slettes. Ligger bankens rad der alt når planen forfaller, føres ingen ny rad.
+- **«Forny»/ny tilkobling åpner ikke skjulte kontoer:** en konto som finnes fra før, beholder «skjult». Bare helt nye kontoer fra banken kommer inn synlige.
+- **Skjult betyr utenfor:** en skjult konto hentes ikke fra banken, teller ikke i budsjettet (posteringer, startsaldo, «Klar til fordeling», historikk) og vises ikke i «Til gjennomgang». «Vis igjen» tar den inn igjen.
+- **«Ferdig» kaster ikke endringer** i en transaksjon med ugyldig beløp eller deling; rente «5.125» er 5,125 %.
+- **Mac lagrer ved ⌘Q (ff-budsjett-1):** avsluttes appen med et åpent skjema eller mens angre-boblen står (slettet transaksjon, godkjenning, slettet planlagt), legges endringen rett i køen på disk (`budsjett-ko.json`) og sendes ved neste start. Slettet sparemål, regel eller bankkobling mens boblen står, sendes fortsatt ikke ved ⌘Q.

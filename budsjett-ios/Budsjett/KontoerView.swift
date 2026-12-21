@@ -482,7 +482,7 @@ struct NyKontoView: View {
             b["startsaldo"] = s
         }
         if !renteTekst.trimmingCharacters(in: .whitespaces).isEmpty {
-            guard let r = tolkBelop(renteTekst) else { store.ugyldigBelop(renteTekst); return }
+            guard let r = tolkRente(renteTekst) else { store.ugyldigRente(renteTekst); return }
             b["rente"] = r
         }
         // Lukker med en gang; sendes i bakgrunnen med klient-id (gk-budsjett-07, -09)

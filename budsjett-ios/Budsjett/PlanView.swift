@@ -153,7 +153,7 @@ struct GjeldView: View {
     @State var renteTekst = ""
 
     private var saldo: Double { -gjeld.saldo }
-    private var rente: Double { tolkBelop(renteTekst) ?? gjeld.rente ?? 0 }
+    private var rente: Double { tolkRente(renteTekst) ?? gjeld.rente ?? 0 }
 
     struct Punkt: Identifiable { let dato: Date; let saldo: Double; var id: Date { dato } }
 

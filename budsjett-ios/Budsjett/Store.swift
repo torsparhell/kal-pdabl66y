@@ -136,6 +136,24 @@ final class Store: ObservableObject {
         return true
     }
 
+    /// Mac: satt når appen er i ferd med å avsluttes (⌘Q). Da rekker ingen Task å kjøre og ingenting kan vente på
+    /// nettet, så det som skal lagres, legges rett i køen på disk og sendes ved neste start (feiljakt 2026-12-22-ff-budsjett-1).
+    static var avslutter = false
+
+    /// Legger en endring rett i køen på disk, uten å prøve nettet. Bare for avslutning.
+    func skrivNa(_ handling: String, _ body: [String: Any]) {
+        guard let data = try? JSONSerialization.data(withJSONObject: body) else { return }
+        ko.append(BudsjettOp(handling: handling, body: data, maned: body["maned"] as? String))
+        BudsjettKo.skriv(ko)
+    }
+
+    /// Som `lagre`, men rett i køen på disk (avslutning)
+    func lagreNa(_ t: [String: Any]) {
+        var t = t
+        if t["id"] as? String == nil { t["id"] = nil; t["ny_id"] = UUID().uuidString.lowercased() }
+        skrivNa("transaksjon_lagre", t)
+    }
+
     /// «Prøv igjen» i feilbanneret sender den samme endringen på nytt (gk-budsjett-03).
     private func huskProvIgjen(_ handling: String, _ body: [String: Any]) {
         provIgjen = { [weak self] in
@@ -365,6 +383,10 @@ final class Store: ObservableObject {
     }
 
     /// Ugyldig beløp: sier fra i banneret i stedet for å hoppe over det (gk-budsjett-13).
+    func ugyldigRente(_ tekst: String) {
+        settFeil("Fant ikke en rente i «\(tekst)». Skriv f.eks. 5,25.", kode: "Budsjett · rente")
+    }
+
     func ugyldigBelop(_ tekst: String) {
         settFeil("Fant ikke et beløp i «\(tekst)». Skriv f.eks. 1 500 eller -30 000.", kode: "Budsjett · beløp")
     }
@@ -399,6 +421,8 @@ final class Store: ObservableObject {
     /// Forslag som er godtatt (eller venter på det). Skjules i Til gjennomgang.
     @Published var godtatt: Set<String> = []
     private var ventendeUtfor: (() async -> Void)?
+    /// Det samme som `ventendeUtfor`, men uten venting: brukes når appen avsluttes mens boblen står
+    private var ventendeVedAvslutning: (() -> Void)?
     private var ventendeAngre: (() async -> Void)?
     private var angreJobb: Task<Void, Never>?
 
@@ -417,14 +441,20 @@ final class Store: ObservableObject {
         }
     }
 
+    /// Kalles rett etter `tilbyAngre`: hva som skal legges i køen på disk hvis Mac-appen avsluttes mens boblen står
+    func vedAvslutning(_ f: @escaping () -> Void) { ventendeVedAvslutning = f }
+
     /// Utfører det som venter og tar bort boblen.
     func fullforVentende() {
         angreJobb?.cancel()
         angreJobb = nil
-        let utfor = ventendeUtfor
+        let utfor = ventendeUtfor, straks = ventendeVedAvslutning
         ventendeUtfor = nil
+        ventendeVedAvslutning = nil
         ventendeAngre = nil
         if angreTilbud != nil { withAnimation(Bevegelse.snappy) { angreTilbud = nil } }
+        // Ved ⌘Q rekker ikke en Task å kjøre: det som venter, legges rett i køen på disk (feiljakt 2026-12-22-ff-budsjett-1)
+        if Self.avslutter, let straks { straks(); return }
         if let utfor { Task { await utfor() } }
     }
 
@@ -434,6 +464,7 @@ final class Store: ObservableObject {
         angreJobb = nil
         let angre = ventendeAngre
         ventendeUtfor = nil
+        ventendeVedAvslutning = nil
         ventendeAngre = nil
         withAnimation(Bevegelse.snappy) { angreTilbud = nil }
         if let angre { Task { await angre() } }
@@ -454,6 +485,7 @@ final class Store: ObservableObject {
         } angre: { [weak self] in
             withAnimation(Bevegelse.snappy) { self?.slettet.subtract(ider) }
         }
+        vedAvslutning { [weak self] in for id in ider { self?.skrivNa("transaksjon_slett", ["id": id]) } }
     }
 
     /// Godtar forslagene med angre-boble (før: «Godta N forslag …?»-boks).
@@ -467,6 +499,7 @@ final class Store: ObservableObject {
         } angre: { [weak self] in
             withAnimation(Bevegelse.snappy) { self?.godtatt.subtract(ider) }
         }
+        vedAvslutning { [weak self] in self?.skrivNa("godkjenn", ["ids": ider]) }
     }
 
     /// Nullstiller fordelingen for måneden med en gang; Angre legger de gamle beløpene tilbake.
@@ -658,6 +691,7 @@ final class PlanlagteLager: ObservableObject {
         } angre: { [weak self] in
             withAnimation(Bevegelse.snappy) { self?.alle.append(p) }
         }
+        store.vedAvslutning { store.skrivNa("planlagt_slett", ["id": p.id]) }
     }
 
     /// Serveren fører det som har forfalt og flytter datoene frem. Tallene hentes på nytt bare når noe ble ført.

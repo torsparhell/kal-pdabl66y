@@ -193,6 +193,7 @@ struct MacTransaksjoner: View {
             await last()
             await store.last()
         }
+        store.vedAvslutning { store.skrivNa("godkjenn", ["ids": ids]) }
     }
 
     func last() async {
@@ -587,6 +588,8 @@ struct MacTransaksjonEditor: View {
         guard eksisterende != nil, !slettes, endret, gyldig else { return }
         lagret = tilstand
         let st = store
+        // ⌘Q: en Task rekker aldri å kjøre, så endringen legges rett i køen på disk (feiljakt 2026-12-22-ff-budsjett-1)
+        if Store.avslutter { if let f = felt() { st.lagreNa(f) }; return }
         Task { await lagre(lukk: false, st: st) }
     }
 
@@ -615,11 +618,9 @@ struct MacTransaksjonEditor: View {
         if lagret == nil { lagret = tilstand }
     }
 
-    private func lagre(lukk: Bool = true, st: Store? = nil) async {
-        let lager = st ?? self.store
-        guard let b = belop else { return }
-        lagrer = true
-        defer { lagrer = false }
+    /// Feltene slik de sendes til serveren (nil når beløpet ikke kan leses)
+    private func felt() -> [String: Any]? {
+        guard let b = belop else { return nil }
         var f: [String: Any] = [
             "konto_id": konto, "dato": Fmt.iso(dato), "belop": b,
             "motpart": jsonVerdi(motpart.isEmpty ? nil : motpart),
@@ -637,6 +638,14 @@ struct MacTransaksjonEditor: View {
             if valg.hasPrefix("o:") { f["overforing_konto_id"] = String(valg.dropFirst(2)) }
             else if !valg.isEmpty { f["kategori_id"] = valg }
         }
+        return f
+    }
+
+    private func lagre(lukk: Bool = true, st: Store? = nil) async {
+        let lager = st ?? self.store
+        guard let f = felt() else { return }
+        lagrer = true
+        defer { lagrer = false }
         if await lager.lagre(f) {
             if !splitt, husk, !valg.isEmpty, !valg.hasPrefix("o:"), let t = eksisterende, !motpart.isEmpty {
                 await lager.settKategori([t.id], valg, husk: motpart)

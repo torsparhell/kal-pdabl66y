@@ -4,8 +4,18 @@ import AppKit
 
 /// Budsjett for Mac (2.12.2026). Samme data og logikk som iPhone-appen (API, Store, Mellomlager, Ko deles),
 /// men med Mac-skjermer: sidepanel, regneark-tabell, inspektør, menyer og hurtigtaster.
+/// Sier fra FØR avslutningen (⌘Q) at appen avsluttes. `applicationShouldTerminate` kommer alltid før varselet
+/// `willTerminate`, så skjemaene og Store vet at de må lagre rett i køen på disk (feiljakt 2026-12-22-ff-budsjett-1).
+final class BudsjettAppDelegat: NSObject, NSApplicationDelegate {
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        Store.avslutter = true
+        return .terminateNow
+    }
+}
+
 @main
 struct BudsjettMacApp: App {
+    @NSApplicationDelegateAdaptor(BudsjettAppDelegat.self) private var delegat
     @StateObject var store = Store()
 
     init() { Krasjrapport.start(app: "budsjett"); Feillogg.tilgang = { try? await API.shared.token() } }

@@ -1200,3 +1200,9 @@ Hele beskrivelsen: `brev-windows/DESIGN.md` «Ni ting uten skisse». Ikke prøvd
 - Hjem-nettsiden: Handleliste-flisa bruker den felles lista. Synlig endring: en vare som krysses av, forsvinner fra flisa med Angre i boblen (før sto den gjennomstreket i seks timer); nye brikker «+ vare» (Pleier å kjøpe) og «Hele lista» under feltet.
 - Angre: revert commitene «Gjøreliste nett: …» og «Hjem nett: …» fra 22.12.2026.
 - Brev Windows 22.12.2026: søkefeltet heter «Søk i all e-post» og viser treff fra det lokale lageret og serveren, med linja «N treff i innboks og arkiv», knappen «Alle mapper» og blå navnebobler foran feltet. **Endrer oppførsel:** søket viste før bare det som var hentet i postkassen. Angre: revert «lokal søkeindeks».
+
+## 22.12.2026 – Møter 0.8.52 / Mac 0.4.49 og Budsjett 0.4.4 / Mac 1.0.10: feilrettinger fra gjennomgangen 22.12 som synes
+- Møter: den store opptaksklokka er oransje mens det tas opp (var rød), som «Opptak pågår». «Nytt møte» har tomt Organ og Sted (før sto forrige møtes organ og sted ferdig utfylt, uansett verv) – som i artefakten. iPhone: møtet åpner der han var i sakslista sist.
+- Budsjett iPhone: «Ferdig» i en transaksjon lukker ikke når beløpet mangler eller delene ikke går opp; oransje tekst ved feltet sier hva som mangler (Mac hadde dette fra før). Rente leses med punktum som desimaltegn.
+- Budsjett: en skjult konto teller ikke lenger i budsjettet og vises ikke i «Til gjennomgang».
+- Angre: revert commitene «Møter …» og «Budsjett …» fra 22.12.2026; databasen: migreringene `2026-12-22-budsjett_*` (visningene `budsjett.posteringer`/`budsjettposteringer` uten `NOT k.lukket`).

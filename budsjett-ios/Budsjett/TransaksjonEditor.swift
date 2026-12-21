@@ -21,6 +21,9 @@ struct TransaksjonEditor: View {
     /// Slik feltene så ut sist de ble lagret; autolagringen sender bare når noe er endret.
     @State var lagret: String?
     @State var slettes = false
+    /// Telles opp når «Ferdig» trykkes mens beløpet eller delene ikke går opp (gir et lite dunk; arket blir stående)
+    @State var ferdigAvvist = 0
+    @State private var fylt = false
 
     private var fraBank: Bool { eksisterende?.kilde == "bank" }
     private var belop: Double? { tolkBelop(belopTekst).map { ut ? -abs($0) : abs($0) } }
@@ -47,6 +50,11 @@ struct TransaksjonEditor: View {
                         .font(.title2.monospacedDigit())
                         .disabled(fraBank)
                     TextField("Betalt til / fra", text: $motpart)
+                } footer: {
+                    // Sier fra ved feltet i stedet for å lukke og kaste endringene (feiljakt 2026-12-22-fe-budsjett-3)
+                    if eksisterende != nil, endret, belop == nil {
+                        Text("Skriv et beløp, så lagres endringene.").foregroundStyle(.orange)
+                    }
                 }
                 Section {
                     if !splitt {
@@ -121,12 +129,15 @@ struct TransaksjonEditor: View {
                     // En transaksjon du har fra før, lagres av seg selv (autolagring, designgjennomgangen 20.12.2026)
                     ToolbarItem(placement: .confirmationAction) {
                         // Lukker med en gang; autolagringen i onDisappear sender endringen (før ventet arket opptil 20 s, gk-budsjett-07)
-                        Button("Ferdig") { dismiss() }
+                        // Går ikke beløpet eller delene opp, ville endringene blitt kastet uten melding: da blir arket
+                        // stående, og teksten ved feltet sier hva som mangler (feiljakt 2026-12-22-fe-budsjett-3)
+                        Button("Ferdig") { if endret && !gyldig { ferdigAvvist += 1 } else { dismiss() } }
                     }
                 }
             }
             .onAppear(perform: fyllUt)
             .sensoryFeedback(.success, trigger: lagrer) { gammel, ny in gammel && !ny }
+            .sensoryFeedback(.error, trigger: ferdigAvvist)
         }
         // Lukkes arket mens beløpet eller delene ikke går opp, ville endringen gått tapt: da blir arket stående.
         .interactiveDismissDisabled(eksisterende != nil && endret && !gyldig)
@@ -144,6 +155,10 @@ struct TransaksjonEditor: View {
     }
 
     private func fyllUt() {
+        // Bare første gang: onAppear kommer også når Tor går tilbake fra kategorivelgeren, og da ble det han hadde
+        // skrevet og valgt, satt tilbake (feiljakt 2026-12-22-ff-budsjett-2)
+        guard !fylt else { return }
+        fylt = true
         konto = kontoId
         guard let t = eksisterende else { return }
         dato = Fmt.dag(t.dato) ?? Date()

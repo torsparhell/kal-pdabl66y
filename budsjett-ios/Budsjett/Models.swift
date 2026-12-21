@@ -378,6 +378,15 @@ func tolkBelop(_ s: String, relativTil: Double? = nil) -> Double? {
     return relativ + v
 }
 
+/// Rente i prosent: punktum og komma er alltid desimaltegn («5.125» er 5,125 %, ikke 5125 – feiljakt 2026-12-22-fe-budsjett-4).
+/// Tall under 0 og over 100 avvises.
+func tolkRente(_ s: String) -> Double? {
+    let t = s.replacingOccurrences(of: "%", with: "").replacingOccurrences(of: ",", with: ".")
+        .replacingOccurrences(of: "\u{00a0}", with: "").replacingOccurrences(of: " ", with: "")
+    guard let v = Double(t), v >= 0, v <= 100 else { return nil }
+    return v
+}
+
 extension Historikk {
     /// Hvem inntekten er fra, slik databasen sier det – «Annet» sist
     var inntektHvem: [String] {

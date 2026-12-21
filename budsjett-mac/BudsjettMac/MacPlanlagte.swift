@@ -135,6 +135,8 @@ struct MacPlanlagtEditor: View {
         oppdater()
         if let gammel = lager.alle.first(where: { $0.id == planlagt.id }), gammel != planlagt {
             let p = planlagt, s = store
+            // ⌘Q: en Task rekker aldri å kjøre, så endringen legges rett i køen på disk (feiljakt 2026-12-22-ff-budsjett-1)
+            if Store.avslutter { s.skrivNa("planlagt_lagre", p.json); return }
             Task { await PlanlagteLager.shared.lagre(p, s) }
         }
     }

@@ -151,6 +151,33 @@ async function byttManuellMotpost(kontoId: string, nyeIder: string[]) {
   }
 }
 
+// En planlagt transaksjon som er ført på en bankkonto, er bare en plassholder til banken leverer den samme betalingen.
+// Da tar bankens rad over (kategori, notat, flagg og deling følger med) og plassholderen slettes – ellers sto husleia
+// to ganger og saldoen i appen ble ulik banken (feiljakt 2026-12-22-fe-budsjett-1). Samme konto, samme beløp, høyst
+// 5 dager fra hverandre; nærmeste dato vinner. Bare rader ført av planlagte_kjor (planlagt_id) – aldri det Tor har skrevet inn selv.
+const PLANLAGT_DAGER = 5;
+async function kobleTilPlanlagt(kontoId: string, nyeIder: string[]) {
+  const [m0] = await sql`select count(*)::int n from budsjett.transaksjoner where konto_id = ${kontoId}
+    and kilde = 'manuell' and planlagt_id is not null`;
+  if (!m0?.n) return;
+  for (const nyId of nyeIder) {
+    await sql.begin(async (tx) => {
+      const [b] = await tx`select id, belop, dato::text dato from budsjett.transaksjoner
+        where id = ${nyId} and planlagt_id is null and overforing_par_id is null`;
+      if (!b) return;
+      const [m] = await tx`select id, planlagt_id, kategori_id, notat, flagg, avstemt from budsjett.transaksjoner
+        where konto_id = ${kontoId} and kilde = 'manuell' and planlagt_id is not null and belop = ${b.belop}
+          and overforing_par_id is null and overforing_konto_id is null and abs(dato - ${b.dato}::date) <= ${PLANLAGT_DAGER}
+        order by abs(dato - ${b.dato}::date), dato limit 1 for update`;
+      if (!m) return;
+      await tx`update budsjett.transaksjoner set planlagt_id = ${m.planlagt_id}, kategori_id = ${m.kategori_id}, notat = ${m.notat},
+        flagg = ${m.flagg}, avstemt = ${m.avstemt}, godkjent = true, endret = now() where id = ${b.id}`;
+      await tx`update budsjett.transaksjon_deler set transaksjon_id = ${b.id} where transaksjon_id = ${m.id}`;
+      await tx`delete from budsjett.transaksjoner where id = ${m.id}`;
+    });
+  }
+}
+
 async function synkKobling(k: any, psu?: Record<string, string>) {
   const kontoer = await sql`select * from budsjett.kontoer where kobling_id = ${k.id} and eb_konto_uid is not null and not lukket and not manuell`;
   let nyeTotalt = 0;
@@ -208,7 +235,10 @@ async function synkKobling(k: any, psu?: Record<string, string>) {
         const res = await sql`insert into budsjett.transaksjoner ${(sql as any)(rader, "konto_id", "dato", "belop", "motpart", "tekst", "kilde", "eb_ref", "ra")}
           on conflict (konto_id, eb_ref) do nothing returning id`;
         nye = res.length;
-        if (nye) await byttManuellMotpost(konto.id, res.map((r: any) => r.id));
+        if (nye) {
+          await byttManuellMotpost(konto.id, res.map((r: any) => r.id));
+          await kobleTilPlanlagt(konto.id, res.map((r: any) => r.id));
+        }
       }
       nyeTotalt += nye;
 
@@ -274,18 +304,21 @@ async function registrerKontoer(k: any, kontoer: any[], sessionId: string) {
     const navn = kontonavn(a, k.aspsp);
     const type = /mastercard|kort|card|visa|norwegian|eurobonus/i.test(k.aspsp) && kontotype(a) === "brukskonto" ? "kredittkort" : kontotype(a);
     const [fra] = iban
-      ? await sql`select id from budsjett.kontoer where iban = ${iban} limit 1`
-      : await sql`select id from budsjett.kontoer where eb_konto_uid = ${uid} or (bank = ${k.aspsp} and navn = ${navn}) limit 1`;
+      ? await sql`select id, lukket from budsjett.kontoer where iban = ${iban} limit 1`
+      : await sql`select id, lukket from budsjett.kontoer where eb_konto_uid = ${uid} or (bank = ${k.aspsp} and navn = ${navn}) limit 1`;
     let id: string;
     if (fra) {
       id = fra.id;
-      await sql`update budsjett.kontoer set eb_konto_uid = ${uid}, kobling_id = ${k.id}, lukket = false, ra = ${JSON.stringify(a)} where id = ${id}`;
+      // En konto som finnes fra før, beholder «skjult» slik Tor har satt det. Før ble alle kontoer banken listet opp
+      // synlige igjen ved «Forny» – og dermed hentet og talt med på nytt (feiljakt 2026-12-22-fe-budsjett-2).
+      // «Skjult» er det eneste som holder en konto ute av bankhentingen, så det skal bare endres av Tor i appen.
+      await sql`update budsjett.kontoer set eb_konto_uid = ${uid}, kobling_id = ${k.id}, ra = ${JSON.stringify(a)} where id = ${id}`;
     } else {
       const [ny] = await sql`insert into budsjett.kontoer (navn, type, bank, kobling_id, eb_konto_uid, iban, pa_budsjett, ra)
         values (${navn}, ${type}, ${k.aspsp}, ${k.id}, ${uid}, ${iban}, ${type !== "lan"}, ${JSON.stringify(a)}) returning id`;
       id = ny.id;
     }
-    if (type === "kredittkort") await sikreKortkategori(id, navn);
+    if (type === "kredittkort" && !fra?.lukket) await sikreKortkategori(id, navn);
   }
   return liste.length;
 }
@@ -381,6 +414,8 @@ async function handling(navn: string, b: any, req: Request) {
           and (not ${!!b.ukategorisert} or (t.kategori_id is null and t.overforing_konto_id is null and t.kilde <> 'startsaldo'
                and not exists (select 1 from budsjett.transaksjon_deler d where d.transaksjon_id = t.id) and k.pa_budsjett))
           and (not ${!!b.ikke_godkjent} or not t.godkjent)
+          -- En skjult konto vises ikke til gjennomgang eller i samlelistene – bare når Tor åpner akkurat den kontoen (feiljakt 2026-12-22-fe-budsjett-5)
+          and (not k.lukket or ${b.konto_id ?? null}::uuid is not null)
           and (${b.sok ?? null}::text is null or t.motpart ilike '%' || ${b.sok ?? null} || '%' or t.tekst ilike '%' || ${b.sok ?? null} || '%' or t.notat ilike '%' || ${b.sok ?? null} || '%')
         order by t.dato desc, t.opprettet desc, t.id limit ${lim} offset ${Number(b.offset ?? 0)}`;
       return { transaksjoner: rows };
@@ -635,7 +670,8 @@ async function handling(navn: string, b: any, req: Request) {
     case "synk": return await synkAlle(navn === "synk" && b.fra_app ? psu : undefined);
     case "oppdater_kontoer": {
       // Henter kontodetaljer på nytt og retter navn/type for kontoer som fortsatt heter som innehaveren.
-      const kontoer = await sql`select k.*, b.aspsp from budsjett.kontoer k join budsjett.bankkoblinger b on b.id = k.kobling_id where k.eb_konto_uid is not null`;
+      const kontoer = await sql`select k.*, b.aspsp from budsjett.kontoer k join budsjett.bankkoblinger b on b.id = k.kobling_id
+        where k.eb_konto_uid is not null and not k.lukket and not k.manuell`;   // skjulte kontoer hentes aldri, heller ikke detaljene
       const ut: any[] = [];
       for (const k of kontoer) {
         try {
@@ -748,8 +784,26 @@ async function handling(navn: string, b: any, req: Request) {
         let fort = 0;
         for (const p of rader) {
           let neste: string | null = p.neste instanceof Date ? p.neste.toISOString().slice(0, 10) : String(p.neste);
+          // Henter banken denne kontoen selv? Da kan betalingen alt ligge der (feiljakt 2026-12-22-fe-budsjett-1).
+          const [kto] = await tx`select (kobling_id is not null and eb_konto_uid is not null and not manuell) bank
+            from budsjett.kontoer where id = ${p.konto_id}`;
           for (let i = 0; neste && neste <= idag && i < 24; i++) {
-            await tx`insert into budsjett.transaksjoner ${tx({ konto_id: p.konto_id, dato: neste, belop: p.belop, motpart: p.motpart, notat: p.notat, kategori_id: p.kategori_id, godkjent: true, kilde: "manuell" })}`;
+            // Har banken alt levert betalingen (samme konto og beløp, høyst 5 dager unna), føres ingen ny rad:
+            // bankens rad får kategorien og notatet fra planen hvis den mangler dem, og merkes så den ikke brukes to ganger.
+            const [b] = kto?.bank ? await tx`select id from budsjett.transaksjoner t
+              where konto_id = ${p.konto_id} and kilde = 'bank' and belop = ${p.belop} and planlagt_id is null
+                and overforing_konto_id is null and abs(dato - ${neste}::date) <= ${PLANLAGT_DAGER}
+              order by abs(dato - ${neste}::date), dato limit 1 for update` : [];
+            if (b) {
+              await tx`update budsjett.transaksjoner t set planlagt_id = ${p.id}, notat = coalesce(t.notat, ${p.notat}),
+                godkjent = t.godkjent or (t.kategori_id is null and ${p.kategori_id}::uuid is not null
+                  and not exists (select 1 from budsjett.transaksjon_deler d where d.transaksjon_id = t.id)),
+                kategori_id = case when exists (select 1 from budsjett.transaksjon_deler d where d.transaksjon_id = t.id)
+                  then t.kategori_id else coalesce(t.kategori_id, ${p.kategori_id}::uuid) end,
+                endret = now() where t.id = ${b.id}`;
+            } else {
+              await tx`insert into budsjett.transaksjoner ${tx({ konto_id: p.konto_id, dato: neste, belop: p.belop, motpart: p.motpart, notat: p.notat, kategori_id: p.kategori_id, godkjent: true, kilde: "manuell", planlagt_id: p.id })}`;
+            }
             fort++;
             const steg: Record<string, string> = { ukentlig: "7 days", annenhver: "14 days", manedlig: "1 month", kvartal: "3 months", arlig: "1 year" };
             if (!steg[p.gjentakelse]) { neste = null; break; }
