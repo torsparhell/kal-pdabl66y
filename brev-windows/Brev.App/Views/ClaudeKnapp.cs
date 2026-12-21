@@ -110,8 +110,22 @@ namespace Brev.Win.Views
         private void VisUnder(string? tekst)
         {
             _jobber = tekst != null;
-            VisIkon(tekst != null && (tekst.StartsWith("Tolker", StringComparison.Ordinal) || tekst.StartsWith("Laster", StringComparison.Ordinal)));
+            bool jobberNaa = tekst != null && (tekst.StartsWith("Tolker", StringComparison.Ordinal) || tekst.StartsWith("Laster", StringComparison.Ordinal));
+            bool varFerdig = _ringVises && !jobberNaa;
+            VisIkon(jobberNaa);
+            _ringVises = jobberNaa;
+            string forrige = _under.Text;
             _under.Text = tekst ?? (_venter > 0 ? _venter + " venter på bygging" : "Feil, ønsker og design");
+            // Litt liv i ventingen (gjennomgang 21.12.2026: KI skal være gøy): ny status tones inn, og knappen
+            // spretter når Claude er ferdig med å tolke
+            if (_under.Text != forrige)
+            {
+                Animasjon.TonInn(_under, 4, 160);
+            }
+            if (varFerdig)
+            {
+                Animasjon.Sprett(_sirkel);
+            }
             VisUnderSynlig();
             // Sluttbeskjeder («Hørte ingenting») står litt, så tilbake til tallet
             if (tekst != null && !tekst.StartsWith("Lytter", StringComparison.Ordinal) && !tekst.StartsWith("Tolker", StringComparison.Ordinal)
@@ -126,6 +140,8 @@ namespace Brev.Win.Views
                 }), TaskScheduler.Default);
             }
         }
+
+        private bool _ringVises;
 
         private void VisIkon(bool jobber)
         {
