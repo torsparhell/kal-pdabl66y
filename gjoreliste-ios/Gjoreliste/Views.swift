@@ -30,7 +30,7 @@ struct LoginView: View {
                     .textContentType(.password)
             }
             Section {
-                Button(busy ? "Logger inn …" : "Logg inn") { Task { await login() } }
+                Button(busy ? "Logger inn" : "Logg inn") { Task { await login() } }
                     .disabled(busy || email.isEmpty || password.isEmpty)
                 if !message.isEmpty {
                     Text(message).foregroundStyle(.red).font(.footnote)

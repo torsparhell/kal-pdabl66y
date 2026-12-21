@@ -80,7 +80,7 @@ struct GjorelisteCommands: Commands {
             Button("Ny oppgave") { ui.showNew = true }
                 .keyboardShortcut("n")
                 .disabled(!store.loggedIn)
-            Button("Sorter nye oppgaver …") { ui.showSort = true }
+            Button("Sorter nye oppgaver") { ui.showSort = true }
                 .keyboardShortcut("s", modifiers: [.command, .shift])
                 .disabled(!store.loggedIn || store.sorteringsListe().isEmpty)
         }

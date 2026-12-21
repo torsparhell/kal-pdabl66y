@@ -185,7 +185,7 @@ struct VarselDetaljView: View {
             Form {
                 Section {
                     Text(rad.tittel).font(.headline).fixedSize(horizontal: false, vertical: true)
-                    Text(rad.tekst).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                    Text(rad.tekst).font(.callout).foregroundStyle(.primary).textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                     Label(underlinje, systemImage: "bell")
                         .font(.footnote).foregroundStyle(.secondary)
@@ -197,7 +197,7 @@ struct VarselDetaljView: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(p.tittel).font(.subheadline.weight(.semibold))
                                 ForEach(p.linjer, id: \.self) { l in
-                                    Text(l).font(.subheadline).foregroundStyle(.secondary)
+                                    Text(l).font(.subheadline).foregroundStyle(.primary)
                                         .fixedSize(horizontal: false, vertical: true)
                                 }
                             }

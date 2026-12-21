@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import Felles
 import ImageIO
 import UniformTypeIdentifiers
 import QuickLook
@@ -288,7 +289,7 @@ struct VedleggRad: View {
                 HStack(spacing: 8) {
                     ForEach(task.vedlegg ?? [], id: \.sti) { v in
                         Button { Task { await apne(v) } } label: {
-                            Label(v.n, systemImage: v.erPdf ? "doc.richtext" : "photo")
+                            KnappEtikett(tekst: v.n, symbol: v.erPdf ? "doc.richtext" : "photo", hoyde: 28)
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
@@ -306,7 +307,7 @@ struct VedleggRad: View {
                         Button { velgBilde = true } label: { Label("Bilder", systemImage: "photo.on.rectangle") }
                         Button { velgFil = true } label: { Label("Filer", systemImage: "folder") }
                     } label: {
-                        Label("Legg ved", systemImage: "paperclip")
+                        KnappEtikett(tekst: "Legg ved", symbol: "paperclip", hoyde: 28)
                     }
                     .menuStyle(.button)
                     .buttonStyle(.bordered)

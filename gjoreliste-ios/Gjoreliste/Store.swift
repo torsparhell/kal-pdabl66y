@@ -821,7 +821,7 @@ final class Store: ObservableObject {
             var k = log.filter { $0 == day }.count
             if t.done == true, let da = t.done_at, naboer.contains(where: { da.hasPrefix($0) }),
                lokalDag(da) == day, !log.contains(day) { k += 1 }
-            n += k; p += k * pts(t)
+            if k > 0 { n += k; p += k * pts(t) }
         }
         for w in waiting { let k = (w.log ?? []).filter { $0 == day }.count; n += k; p += k * 10 }
         for w in wins where w.d == day { if !Self.bareBonus(w.id) { n += 1 }; p += w.pts ?? 15 }
@@ -1027,7 +1027,7 @@ final class Store: ObservableObject {
     func snooze(_ t: TaskRow, to: String) async {
         guard let cur = tasks.first(where: { $0.id == t.id }) else { return }
         var n = cur; n.snooze = to
-        await apply(n, undoText: "Lagt bort til \(Day.label(to, today: today)).", prev: cur)
+        await apply(n, undoText: "Lagt bort.", prev: cur)
         if let w = await utsattPoeng(cur, til: to), undoItem != nil { undoItem?.bonusWin = w }
     }
     /// «Ikke nå» (Tor 12.12.2026): legger oppgaven bort, og appen henter den tilbake selv (se `ikkeNaaDato`).

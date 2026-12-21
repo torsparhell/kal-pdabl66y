@@ -297,7 +297,7 @@ struct MacMainView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(t.t).foregroundStyle(.secondary).strikethrough(t.done == true)
                             .fixedSize(horizontal: false, vertical: true)
-                        Text(t.dropped == true ? "Strøket" : "Gjort").font(.caption).foregroundStyle(.tertiary)
+                        Text(t.dropped == true ? "Strøket" : "Gjort").font(.callout).foregroundStyle(.tertiary)
                     }
                     .padding(.vertical, 3)
                     .tag(t.id)
@@ -501,7 +501,7 @@ struct MacTaskRow: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 if lead {
-                    Text("Neste").font(.caption.bold()).textCase(.uppercase).foregroundStyle(accent)
+                    Text("Neste").font(.callout.bold()).textCase(.uppercase).foregroundStyle(accent)
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     // «(Tody)» vises som et lite hus-ikon, som på iPhone (Tor 19.12.2026)
@@ -516,7 +516,7 @@ struct MacTaskRow: View {
                         // Titler kuttes aldri (Tor 12.12.2026): hele teksten brytes over flere linjer
                         .fixedSize(horizontal: false, vertical: true)
                     if tody {
-                        Image(systemName: "house").font(.caption).foregroundStyle(.secondary).help("Husarbeid fra Tody")
+                        Image(systemName: "house").font(.callout).foregroundStyle(.secondary).help("Husarbeid fra Tody")
                     }
                     // ✦ = Claude har gjort denne klar; den blir kort når du har tatt en av de andre (Tor 18.12.2026)
                     if store.kanKlar(task) {
@@ -533,12 +533,12 @@ struct MacTaskRow: View {
                         // «Viktig» er grønn, som på iPhone (Tor 12.12.2026, designvalg 4) – aldri oransje
                         if task.star == 1 { Label("viktig", systemImage: "star.fill").foregroundStyle(accent) }
                     }
-                    .font(.caption)
+                    .font(.callout)
                     .foregroundStyle(.secondary)
                 }
                 // Lagt bort: diskret grå linje, aldri «i morgen» eller ukedag (Tor 12.12.2026)
                 if let bort = store.lagtBortTekst(task) {
-                    Text(bort).font(.caption).foregroundStyle(.secondary)
+                    Text(bort).font(.callout).foregroundStyle(.secondary)
                 }
                 // Uka fra kalenderen glir ned rett under oppgaven (Tor 21.12.2026, skisse godkjent)
                 if let a = task.avtale, ukePlassering != "oppgaven", task.done != true, task.dropped != true {
@@ -720,7 +720,6 @@ struct MacHero: View {
             Label(s.tekst, systemImage: "sparkles")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(farge)
-                .lineLimit(2)
         }
     }
 
@@ -1143,13 +1142,13 @@ struct MacMiniWeek: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             if let note = week.note, !note.isEmpty {
-                Text(note).font(.footnote).foregroundStyle(.secondary).padding(.bottom, 2)
+                Text(note).font(.callout).foregroundStyle(.secondary).padding(.bottom, 2)
             }
             ForEach(week.days ?? [], id: \.d) { day in
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Image(systemName: "arrowtriangle.right.fill").opacity(day.mark == true ? 1 : 0).accessibilityHidden(true).font(.caption.bold()).foregroundStyle(accent).frame(width: 12)
                     Text(Self.label(day.d))
-                        .font(.caption)
+                        .font(.callout)
                         .fontWeight(day.d == Day.today ? .bold : .regular)
                         .foregroundStyle(day.d == Day.today ? accent : Color.secondary)
                         .frame(width: 66, alignment: .leading)
@@ -1157,7 +1156,7 @@ struct MacMiniWeek: View {
                         if (day.items ?? []).isEmpty { Text("–").font(.caption).foregroundStyle(.secondary) }
                         ForEach(Array((day.items ?? []).enumerated()), id: \.offset) { _, it in
                             Text(it.t)
-                                .font(.caption.weight(it.k == "forslag" ? .semibold : .regular))
+                                .font(.callout.weight(it.k == "forslag" ? .semibold : .regular))
                                 .padding(.horizontal, 7).padding(.vertical, 2)
                                 .foregroundStyle(it.k == "forslag" ? Color.white : Color.primary)
                                 .background(Capsule().fill(it.k == "forslag" ? accent : Color.secondary.opacity(0.12)))
@@ -1279,7 +1278,7 @@ struct MacLoginView: View {
             .frame(width: 380, height: 130)
             HStack {
                 if adding { Button("Avbryt") { dismiss() }.keyboardShortcut(.cancelAction) }
-                Button(busy ? "Logger inn …" : "Logg inn") { Task { await login() } }
+                Button(busy ? "Logger inn" : "Logg inn") { Task { await login() } }
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.borderedProminent)
                     .tint(accent)
@@ -1350,7 +1349,7 @@ struct MacListSettings: View {
             } header: {
                 Text("Lista")
             } footer: {
-                Text("Innstillingene er de samme på iPhone, Mac og nettsiden.").font(.footnote).foregroundStyle(.secondary)
+                Text("Innstillingene er de samme på iPhone, Mac og nettsiden.").font(.callout).foregroundStyle(.secondary)
             }
             // Ukevisningen fra kalenderen (Tor 21.12.2026): hvor den vises og hvilke kalendere den tar med
             Section("Ukevisning") { UkeInnstillinger() }
@@ -1368,7 +1367,7 @@ struct MacListSettings: View {
                 Text("Hvor mye teller")
             } footer: {
                 Text("Scoren er opptil 100: din prioritet (dempet 10, normal 30, hevet 50) og Claudes del (opptil 50) – frist (opptil 20), Claudes vurdering av hast (opptil 20) og hvor lenge oppgaven har ventet (opptil 10).")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
