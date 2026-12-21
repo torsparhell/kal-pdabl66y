@@ -229,7 +229,7 @@ class Funksjonstester {
     @Test
     fun odelagt_fil_blir_ikke_stille_til_tom_data() {
         val fil = java.io.File(ctx.filesDir, "symptomer-test.json")
-        fil.writeText("{ikke json")
+        fil.writeText("{ikke json") // balanse-ok
         Lager.nullstill()
         val d = Lager.last(ctx)
         assertTrue(d.symptomer.isEmpty())
