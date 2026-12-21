@@ -42,6 +42,12 @@ namespace Brev.Win.ViewModels
 
         public string Tid => Datotekst.Liste(_epost.Date);
 
+        /// <summary>Gul stjerne foran navnet når avsenderen er VIP (som iPhone/Mac 20.12.2026).</summary>
+        public string VipStjerne => VipListe.Er(_epost.FromAddress) ? "★ " : "";
+
+        /// <summary>VIP-lista er endret: stjerna på raden oppdateres.</summary>
+        public void VipEndret() => Endret(nameof(VipStjerne));
+
         public string Initialer => Farger.Initialer(Avsender);
 
         public SolidColorBrush AvatarPensel { get; }

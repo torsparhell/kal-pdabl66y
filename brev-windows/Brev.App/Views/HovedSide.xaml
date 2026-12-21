@@ -131,9 +131,8 @@
                             </Rectangle>
                             <TextBlock
                                 Grid.Column="1"
-                                Text="{x:Bind Avsender}"
                                 FontWeight="{x:Bind AvsenderVekt, Mode=OneWay}"
-                                TextWrapping="Wrap" />
+                                TextWrapping="Wrap"><Run Text="{x:Bind VipStjerne, Mode=OneWay}" Foreground="#FFFFCC00" /><Run Text="{x:Bind Avsender}" /></TextBlock>
                             <FontIcon
                                 Grid.Column="2"
                                 Glyph="&#xE840;"
@@ -250,10 +249,9 @@
                         Fill="{x:Bind KontoPensel}" />
                     <TextBlock
                         Grid.Column="2"
-                        Text="{x:Bind Avsender}"
                         FontWeight="{x:Bind AvsenderVekt, Mode=OneWay}"
                         TextWrapping="Wrap"
-                        VerticalAlignment="Center" />
+                        VerticalAlignment="Center"><Run Text="{x:Bind VipStjerne, Mode=OneWay}" Foreground="#FFFFCC00" /><Run Text="{x:Bind Avsender}" /></TextBlock>
                     <TextBlock
                         Grid.Column="3"
                         MaxWidth="420"
@@ -399,9 +397,8 @@
                             </Rectangle>
                             <TextBlock
                                 Grid.Column="1"
-                                Text="{x:Bind Avsender}"
                                 FontWeight="{x:Bind AvsenderVekt, Mode=OneWay}"
-                                TextWrapping="Wrap" />
+                                TextWrapping="Wrap"><Run Text="{x:Bind VipStjerne, Mode=OneWay}" Foreground="#FFFFCC00" /><Run Text="{x:Bind Avsender}" /></TextBlock>
                             <FontIcon
                                 Grid.Column="2"
                                 Glyph="&#xE840;"

@@ -90,6 +90,9 @@ namespace Brev.Win.Services
         /// <summary>Hvor lenge «Sender · Angre» står før e-posten faktisk sendes (6, 10, 20 eller 30 sekunder; standard 6 som på iPhone/Mac).</summary>
         public int AngreSendingSekunder { get; set; } = 6;
 
+        /// <summary>VIP-avsendere (adresser med små bokstaver). Endres fra høyreklikkmenyen på en e-post, se <see cref="VipListe"/>.</summary>
+        public System.Collections.Generic.List<string> Vip { get; set; } = new System.Collections.Generic.List<string>();
+
         /// <summary>Postkassen som var valgt sist (åpnes igjen når Brev starter).</summary>
         public Brev.Win.ViewModels.Postkasse? SistePostkasse { get; set; }
 

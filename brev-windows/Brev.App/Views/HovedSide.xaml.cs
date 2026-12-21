@@ -383,6 +383,11 @@ namespace Brev.Win.Views
                 }
                 Meny.MenuItems.Add(_innboksPunkt);
                 Meny.MenuItems.Add(Punkt("Festet", "", new Postkasse(PostkasseType.Festet, "Festet")));
+                // VIP (som iPhone/Mac 20.12.2026): står bare når du har valgt VIP-avsendere
+                if (VipListe.Antall > 0 || _postkasse.Type == PostkasseType.Vip)
+                {
+                    Meny.MenuItems.Add(Punkt("VIP", "\uE735", new Postkasse(PostkasseType.Vip, "VIP")));
+                }
                 Meny.MenuItems.Add(Punkt("Sendt", "", new Postkasse(PostkasseType.Sendt, "Sendt")));
                 _utboksPunkt = Punkt("Utboks", "\uE724", new Postkasse(PostkasseType.Utboks, "Utboks"));
                 ToolTipService.SetToolTip(_utboksPunkt, "E-post som venter på å bli sendt");
@@ -864,6 +869,7 @@ namespace Brev.Win.Views
                 PostkasseType.Innboks => _innboks.Where(m => !_kopier.Contains(m.Id)),
                 PostkasseType.KontoInnboks => _innboks.Where(m => m.AccountId == _postkasse.KontoId),
                 PostkasseType.Festet => FestetListe(),
+                PostkasseType.Vip => _innboks.Where(m => !_kopier.Contains(m.Id) && VipListe.Er(m.FromAddress)),
                 PostkasseType.Kladd => KladdListe(),
                 PostkasseType.FraClaude => FraClaudeListe(),
                 PostkasseType.Filter => Filterverk.Finn(_postkasse.MappeSti ?? "") is Regel filter
@@ -982,6 +988,7 @@ namespace Brev.Win.Views
                     PostkasseType.Kladd => "Ingen kladder. Det du skriver lagres her av seg selv til det er sendt.",
                     PostkasseType.Utboks => "Utboks er tom – alt er sendt.",
                     PostkasseType.Filter => "Ingen e-post i innboksen passer filteret.",
+                    PostkasseType.Vip => "Ingen e-post fra VIP-avsendere i innboksen.",
                     PostkasseType.FraClaude => "Ingen forslag nå. Utkast Claude lager til deg, dukker opp her.",
                     _ => "Ingen e-post her.",
                 };
@@ -1675,6 +1682,11 @@ namespace Brev.Win.Views
                     () => _ = SettLestAsync(rad, !rad.ErLest)));
                 meny.Items.Add(Leser.Menypunkt(rad.ErFestet ? "Løsne" : "Fest", rad.ErFestet ? "" : "", "S",
                     () => _ = SettFestetAsync(rad, !rad.ErFestet)));
+                if (rad.Epost.FromAddress.Contains('@'))
+                {
+                    meny.Items.Add(Leser.Menypunkt(VipListe.Er(rad.Epost.FromAddress) ? "Fjern " + rad.Avsender + " fra VIP" : "Legg " + rad.Avsender + " til VIP",
+                        "\uE735", "", () => ByttVip(rad)));
+                }
                 meny.Items.Add(new MenuFlyoutSeparator());
                 meny.Items.Add(Leseren.FlyttMeny(rad));
             }
@@ -1690,6 +1702,28 @@ namespace Brev.Win.Views
             else
             {
                 meny.ShowAt(Liste);
+            }
+        }
+
+        /// <summary>
+        /// Legger avsenderen til VIP eller tar den bort (høyreklikk på en e-post): stjerna på radene og postkassen
+        /// «VIP» oppdateres med en gang, og bobla har Angre.
+        /// </summary>
+        private void ByttVip(EpostRad rad, bool boble = true)
+        {
+            bool erVip = VipListe.Bytt(rad.Epost.FromAddress);
+            foreach (EpostRad r in _liste.Rader.ToList())
+            {
+                r.VipEndret();
+            }
+            ByggMeny();
+            if (_postkasse.Type == PostkasseType.Vip)
+            {
+                VisListe();
+            }
+            if (boble)
+            {
+                Boble.Vis(erVip ? rad.Avsender + " er lagt til VIP" : rad.Avsender + " er fjernet fra VIP", () => ByttVip(rad, boble: false), 6);
             }
         }
 

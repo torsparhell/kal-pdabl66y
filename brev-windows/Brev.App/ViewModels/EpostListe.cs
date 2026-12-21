@@ -27,6 +27,8 @@ namespace Brev.Win.ViewModels
         FraClaude,
         /// <summary>Et smart filter over innboksene (MappeSti = filterets id).</summary>
         Filter,
+        /// <summary>E-post i innboksene fra VIP-avsendere.</summary>
+        Vip,
     }
 
     /// <summary>Postkassen som er valgt i venstre kolonne.</summary>
@@ -45,7 +47,7 @@ namespace Brev.Win.ViewModels
         };
 
         /// <summary>Lista bygger på den samlede innboksen (som hentes hvert 2. minutt).</summary>
-        public bool ErFraInnboksen => Type is PostkasseType.Innboks or PostkasseType.KontoInnboks or PostkasseType.Festet or PostkasseType.Filter;
+        public bool ErFraInnboksen => Type is PostkasseType.Innboks or PostkasseType.KontoInnboks or PostkasseType.Festet or PostkasseType.Filter or PostkasseType.Vip;
     }
 
     /// <summary>
