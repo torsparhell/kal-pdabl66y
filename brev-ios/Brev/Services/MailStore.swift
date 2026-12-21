@@ -577,8 +577,12 @@ final class MailStore: ObservableObject {
             sistLagretIndeks = Date()
             SearchIndexDisk.save(file)
         }
-        // Så teksten i det som er nytt (siste 30 dager)
-        Task { await oppdaterTekstIndeks() }
+        // Så teksten i det som er nytt (siste 30 dager), og så de nyeste e-postene hele på telefonen.
+        // Etter hverandre, så de ikke konkurrerer om forbindelsen
+        Task {
+            await oppdaterTekstIndeks()
+            await lagreNyesteEposter()
+        }
     }
 
     private var sistLagretIndeks = Date.distantPast
@@ -597,8 +601,9 @@ final class MailStore: ObservableObject {
     }
 
     /// Legger til teksten i en e-post som allerede er hentet (åpnet), uten nett
-    func husk(tekstFra message: Message, for item: MailItem) {
-        guard Date().timeIntervalSince(item.date) < Double(TekstIndeks.dager) * 86400 else { return }
+    /// `lagret`: e-posten ligger lagret på telefonen (de nyeste 1000 per konto) – teksten tas med uansett alder
+    func husk(tekstFra message: Message, for item: MailItem, lagret: Bool = false) {
+        guard lagret || Date().timeIntervalSince(item.date) < Double(TekstIndeks.dager) * 86400 else { return }
         let nøkkel = TekstIndeks.nøkkel(item)
         guard tekstIndeks?[nøkkel] == nil else { return }
         Task {
@@ -607,7 +612,8 @@ final class MailStore: ObservableObject {
             }.value
             guard let tekst else { return }
             if tekstIndeks == nil { await lastTekstIndeks() }
-            tekstIndeks?[nøkkel] = TekstIndeks.Post(item: item, tekst: tekst)
+            tekstIndeks?[nøkkel] = TekstIndeks.Post(item: item, tekst: tekst,
+                                                     maks: lagret ? TekstIndeks.maksTegnLagret : TekstIndeks.maksTegn)
         }
     }
 
@@ -625,9 +631,11 @@ final class MailStore: ObservableObject {
             let n = TekstIndeks.nøkkel(i)
             if tekstIndeks?[n] == nil, kandidater[n] == nil { kandidater[n] = i }
         }
-        // Fjern det som er eldre enn 30 dager
+        // Fjern det som er eldre enn ett år. Nye hentes bare for de siste 30 dagene; eldre kommer fra de lagrede
+        // e-postene (lagreNyesteEposter, Tor 21.12.2026) og skal bli liggende
         let førRydding = tekstIndeks?.count
-        tekstIndeks = tekstIndeks?.filter { $0.value.d >= grense.timeIntervalSince1970 }
+        let ettÅr = Date().addingTimeInterval(-Double(SearchIndexDisk.days) * 86400).timeIntervalSince1970
+        tekstIndeks = tekstIndeks?.filter { $0.value.d >= ettÅr }
         let perKonto = Dictionary(grouping: kandidater.values.sorted { $0.date > $1.date }.prefix(600), by: \.accountID)
         var nye = 0
         await withTaskGroup(of: [(String, TekstIndeks.Post)].self) { gruppe in
@@ -2246,6 +2254,8 @@ final class MailStore: ObservableObject {
         guard pathMonitor == nil else { return }
         let monitor = NWPathMonitor()
         monitor.pathUpdateHandler = { [weak self] path in
+            let begrenset = path.isConstrained
+            Task { @MainActor in self?.lavDatamodus = begrenset }
             guard path.status == .satisfied else { return }
             Task { @MainActor in
                 guard let self, self.harKøTilServer else { return }
@@ -2490,11 +2500,12 @@ final class MailStore: ObservableObject {
         guard !downloading else { return }
         downloading = true
         defer { downloading = false }
-        let targets = items.prefix(150).filter { bodies[$0.id] == nil && !BodyDisk.has($0.id) }
+        let targets = items.prefix(150).filter { bodies[$0.id] == nil && BodyDisk.lagretId($0) == nil }
         for item in targets {
             guard let svc = service(item.accountID),
                   let message = try? await svc.fetchMessage(item) else { continue }
             BodyDisk.save(message, id: item.id)
+            BodyDisk.lagrePeker(item)
             husk(tekstFra: message, for: item)
             if bilderPaForhand(item) { await Self.storeImages(message, id: item.id) }
             if item.preview == nil { await setPreview(item, message) }
@@ -2503,6 +2514,72 @@ final class MailStore: ObservableObject {
         for item in items.prefix(40) where BodyDisk.has(item.id) && !BodyDisk.hasInlinedHTML(item.id) && bilderPaForhand(item) {
             if let message = BodyDisk.load(item.id) { await Self.storeImages(message, id: item.id) }
         }
+    }
+
+    // MARK: De nyeste e-postene lagret på telefonen (Tor 21.12.2026)
+    // «Jeg vil ha langt flere e-poster cachet … 1000 eller mer»: en kvittering fra i går var ikke lagret, fordi
+    // bare de 150 øverste i innboksen ble lastet ned – aldri arkivert e-post eller andre mapper. Nå lagres de
+    // nyeste 1000 per konto fra innboks, arkiv og sendt (overskriftsindeksen sier hvilke), med vedlegg, men
+    // uten bildene fra nettet (de hentes når e-posten åpnes). Teksten legges i tekstindeksen, så de er søkbare.
+    // Én og én per konto i bakgrunnen; det du åpner går foran (fetchMessage først:). Første gang tar det en
+    // stund, etterpå hentes bare det nye. Ikke i Lav datamodus. Ingen KI-kreditter.
+
+    nonisolated static let lagresPerKonto = 1000
+    private var lagrerNyeste = false
+    private var sistLagretNyeste = Date.distantPast
+    /// Lav datamodus er slått på i iOS: hent ikke store mengder i bakgrunnen
+    var lavDatamodus = false
+
+    func lagreNyesteEposter() async {
+        guard !lagrerNyeste, !lavDatamodus, Date().timeIntervalSince(sistLagretNyeste) > 10 * 60 else { return }
+        if searchIndex == nil { await loadSearchIndex() }
+        guard let entries = searchIndex?.entries, !entries.isEmpty else { return }
+        lagrerNyeste = true
+        defer { lagrerNyeste = false }
+        sistLagretNyeste = Date()
+        let aktive = Set(accounts.active.map(\.id))
+        // Én gang i døgnet: berør de som allerede er lagret, så ryddingen (60 dager) ikke tar dem
+        let berørNå = Date().timeIntervalSince(UserDefaults.standard.object(forKey: "brev.lagretBerort") as? Date ?? .distantPast) > 20 * 3600
+        // Velg og sjekk disken utenfor hovedtråden: indeksen kan ha titusenvis av poster
+        let mangler = await Task.detached(priority: .utility) { () -> [UUID: [MailItem]] in
+            var perKonto: [UUID: [MailItem]] = [:]
+            var antall: [UUID: Int] = [:]
+            var sett = Set<String>()
+            for e in entries.sorted(by: { $0.item.date > $1.item.date })
+            where e.role != "drafts" && aktive.contains(e.item.accountID) {
+                let konto = e.item.accountID
+                guard antall[konto, default: 0] < MailStore.lagresPerKonto,
+                      sett.insert(TekstIndeks.nøkkel(e.item)).inserted else { continue }
+                antall[konto, default: 0] += 1
+                if let id = BodyDisk.lagretId(e.item) {
+                    if berørNå { BodyDisk.berør(id) }
+                } else {
+                    perKonto[konto, default: []].append(e.item)
+                }
+            }
+            return perKonto
+        }.value
+        if berørNå { UserDefaults.standard.set(Date(), forKey: "brev.lagretBerort") }
+        guard !mangler.isEmpty else { return }
+        await withTaskGroup(of: Void.self) { gruppe in
+            for (konto, liste) in mangler {
+                guard let svc = service(konto) else { continue }
+                gruppe.addTask { [weak self] in
+                    for item in liste {
+                        if Task.isCancelled { break }
+                        guard await self?.lavDatamodus == false else { break }
+                        // Feiler en (nett, flyttet): prøv igjen neste runde
+                        guard let message = try? await svc.fetchMessage(item) else { continue }
+                        BodyDisk.save(message, id: item.id)
+                        BodyDisk.lagrePeker(item)
+                        await self?.husk(tekstFra: message, for: item, lagret: true)
+                    }
+                }
+            }
+        }
+        // Teksten fra de nye lagres i tekstindeksen på disk én gang, ikke etter hver e-post
+        try? await Task.sleep(nanoseconds: 2_000_000_000)   // husk(…) regner teksten i egne oppgaver
+        if let t = tekstIndeks { TekstIndeks.lagre(t) }
     }
 
     /// Skal bildene i denne e-posten hentes før den åpnes? Innstillingen «Hent bilder på forhånd»
@@ -2596,6 +2673,7 @@ final class MailStore: ObservableObject {
         } else {
             guard let fetched = try? await svc.fetchMessage(item) else { return }
             BodyDisk.save(fetched, id: item.id)
+            BodyDisk.lagrePeker(item)
             message = fetched
         }
         // Teksten ligger klar uansett; bildene bare når innstillingen sier på forhånd
@@ -2614,15 +2692,18 @@ final class MailStore: ObservableObject {
 
     func message(for item: MailItem) async throws -> Message {
         if let cached = bodies[item.id] { return cached }
-        // Lagret på telefonen – virker uten nett
-        if let stored = BodyDisk.load(item.id) {
+        // Lagret på telefonen – virker uten nett. Også når e-posten er flyttet siden den ble lagret
+        // (arkivert fra innboksen gir ny id): da finnes den på Message-ID (Tor 21.12.2026)
+        if let lagret = BodyDisk.lagretId(item), let stored = BodyDisk.load(lagret) {
             bodies[item.id] = stored
             return stored
         }
         guard let svc = service(item.accountID) else { throw MailError.missingPassword }
-        let message = try await svc.fetchMessage(item)
+        // Går foran bakgrunnshentingen, så det du åpner aldri står i kø bak den
+        let message = try await svc.fetchMessage(item, først: true)
         bodies[item.id] = message
         BodyDisk.save(message, id: item.id)
+        BodyDisk.lagrePeker(item)
         husk(tekstFra: message, for: item)
         // Ellers lagres bildene når e-posten åpnes (lagreBilderVedApning)
         if bilderPaForhand(item) { Task { await Self.storeImages(message, id: item.id) } }
@@ -4250,6 +4331,8 @@ enum TekstIndeks {
     static let dager = 30
     /// Så mye av teksten lagres per e-post (nok til lange kjeder; resten finner serveren)
     static let maksTegn = 30_000
+    /// Eldre lagrede e-poster: nok til å finne et navn eller et ordrenummer, uten at indeksen blir tung
+    static let maksTegnLagret = 10_000
 
     struct Post: Codable, Sendable {
         /// Datoen (sekunder), for å rydde det som er eldre enn 30 dager
@@ -4257,9 +4340,9 @@ enum TekstIndeks {
         /// Teksten med små bokstaver
         var t: String
 
-        init(item: MailItem, tekst: String) {
+        init(item: MailItem, tekst: String, maks: Int = TekstIndeks.maksTegn) {
             d = item.date.timeIntervalSince1970
-            t = String(tekst.prefix(TekstIndeks.maksTegn)).lowercased()
+            t = String(tekst.prefix(maks)).lowercased()
         }
     }
 

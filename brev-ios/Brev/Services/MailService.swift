@@ -257,9 +257,10 @@ actor MailService {
     }
 
     /// Henter hele e-posten. Bruker BODY.PEEK, så den blir ikke merket som lest av seg selv.
-    func fetchMessage(_ item: MailItem) async throws -> Message {
+    /// `først`: e-posten Tor åpner går foran bakgrunnshentingen (lagring av de nyeste e-postene, Tor 21.12.2026)
+    func fetchMessage(_ item: MailItem, først: Bool = false) async throws -> Message {
         do {
-            return try await inMailbox(item.folder) { server, _ in
+            return try await inMailbox(item.folder, først: først) { server, _ in
                 do {
                     return try await server.fetchMessage(from: item.info)
                 } catch {
@@ -281,7 +282,7 @@ actor MailService {
             if let sendt = try? await folderName(.sent) { mapper.append(sendt) }
             var prøvd = Set<String>()
             for mappe in mapper where prøvd.insert(mappe).inserted {
-                let funnet: Message? = try? await inMailbox(mappe) { server, _ in
+                let funnet: Message? = try? await inMailbox(mappe, først: først) { server, _ in
                     let treff: UIDSet = try await server.search(criteria: [.header("Message-ID", mid)])
                     guard let uid = treff.toArray().last,
                           let info = try await server.fetchMessageInfosBulk(using: UIDSet(uid)).first else { return nil }

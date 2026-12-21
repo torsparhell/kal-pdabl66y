@@ -7,7 +7,10 @@ import SwiftMail
 /// Vedleggene ligger som egne filer ved siden av e-posten (`<hash>-<n>.bin`), ikke inne i JSON-en,
 /// så store PDF-er ikke må leses inn på nytt hver gang lista lagres (fra 0.24).
 /// E-poster som ikke er åpnet på 60 dager slettes fra telefonen. E-poster der du har åpnet et vedlegg,
-/// beholdes i ett år etter at du sist åpnet dem (merket med `<hash>.behold`).
+/// beholdes i ett år etter at du sist åpnet dem (merket med `<hash>.behold`). De nyeste 1000 per konto
+/// berøres én gang i døgnet av `lagreNyesteEposter`, så de blir liggende (Tor 21.12.2026).
+/// Peker fra Message-ID (`<hash>.peker`): e-posten finnes igjen når den er flyttet (arkivert fra innboksen
+/// får ny mappe og UID, og dermed ny id).
 enum BodyDisk {
     private static let folder: URL = {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -25,8 +28,34 @@ enum BodyDisk {
     private static func url(_ id: String) -> URL { folder.appendingPathComponent(hash(id) + ".json") }
     private static func partURL(_ id: String, _ n: Int) -> URL { folder.appendingPathComponent(hash(id) + "-\(n).bin") }
     private static func keepURL(_ id: String) -> URL { folder.appendingPathComponent(hash(id) + ".behold") }
+    private static func pekerURL(_ mid: String) -> URL { folder.appendingPathComponent(hash("m:" + mid) + ".peker") }
 
     static func has(_ id: String) -> Bool { FileManager.default.fileExists(atPath: url(id).path) }
+
+    /// Message-ID-en til e-posten, eller nil
+    static func mid(_ item: MailItem) -> String? {
+        guard let m = item.info.messageId?.description, !m.isEmpty else { return nil }
+        return m
+    }
+
+    /// Husker hvilken id e-posten ble lagret under, så den finnes igjen på Message-ID
+    static func lagrePeker(_ item: MailItem) {
+        guard let mid = mid(item) else { return }
+        try? Data(item.id.utf8).write(to: pekerURL(mid), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+
+    /// Id-en e-posten er lagret under (samme e-post i en annen mappe), når den fortsatt ligger på telefonen
+    static func lagretId(_ item: MailItem) -> String? {
+        if has(item.id) { return item.id }
+        guard let mid = mid(item), let data = try? Data(contentsOf: pekerURL(mid)),
+              let id = String(data: data, encoding: .utf8), has(id) else { return nil }
+        return id
+    }
+
+    /// «Fortsatt aktuell»: utsetter ryddingen (60 dager) uten å lese fila
+    static func berør(_ id: String) {
+        try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: url(id).path)
+    }
 
     static func load(_ id: String) -> Message? {
         guard let data = try? Data(contentsOf: url(id)),
@@ -98,6 +127,12 @@ enum BodyDisk {
                 let limit: TimeInterval = (kept ? 365 : 60) * 86400
                 guard now.timeIntervalSince(last) > limit else { continue }
                 for f in files where f.lastPathComponent.hasPrefix(base) { try? fm.removeItem(at: f) }
+            }
+            // Pekere til e-poster som er ryddet bort
+            for peker in files where peker.pathExtension == "peker" {
+                guard let data = try? Data(contentsOf: peker), let id = String(data: data, encoding: .utf8),
+                      !fm.fileExists(atPath: url(id).path) else { continue }
+                try? fm.removeItem(at: peker)
             }
         }
     }
