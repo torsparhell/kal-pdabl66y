@@ -384,6 +384,46 @@ public sealed class MailService : IAsyncDisposable
         }, cancellationToken);
 
     /// <summary>
+    /// De nyeste flaggede (festede) e-postene i en spesialmappe, nyeste først – til «Festet», som også viser
+    /// arkivert e-post du har festet. Mangler mappen, er lista tom.
+    /// </summary>
+    public Task<IReadOnlyList<MessageSummary>> FetchFlaggedAsync(Account account, MailFolderKind kind, int limit = 50, CancellationToken cancellationToken = default) =>
+        RunAsync<IReadOnlyList<MessageSummary>>(account, async (connection, client, ct) =>
+        {
+            IMailFolder folder;
+            try
+            {
+                folder = await SpecialFolderAsync(account, connection, client, kind, create: false, ct).ConfigureAwait(false);
+            }
+            catch (MailException ex) when (ex.Kind == MailErrorKind.FolderMissing)
+            {
+                return Array.Empty<MessageSummary>();
+            }
+            await OpenAsync(client, folder, write: false, ct).ConfigureAwait(false);
+            var treff = await folder.SearchAsync(SearchQuery.Flagged, ct).ConfigureAwait(false);
+            if (treff.Count == 0 || limit <= 0) return Array.Empty<MessageSummary>();
+            IList<UniqueId> uids = treff.OrderByDescending(u => u.Id).Take(limit).ToList();
+
+            const MessageSummaryItems basis = MessageSummaryItems.UniqueId | MessageSummaryItems.Envelope | MessageSummaryItems.Flags
+                | MessageSummaryItems.InternalDate | MessageSummaryItems.BodyStructure | MessageSummaryItems.References;
+            IList<IMessageSummary> fetched;
+            try
+            {
+                fetched = await folder.FetchAsync(uids, basis | MessageSummaryItems.PreviewText, ct).ConfigureAwait(false);
+            }
+            catch (ImapCommandException)
+            {
+                fetched = await folder.FetchAsync(uids, basis, ct).ConfigureAwait(false);
+            }
+            var validity = folder.UidValidity;
+            return fetched
+                .Where(s => s.UniqueId.IsValid)
+                .Select(s => ToSummary(account.Id, folder.FullName, validity, s))
+                .OrderByDescending(m => m.Date)
+                .ToList();
+        }, cancellationToken);
+
+    /// <summary>
     /// Mottakerne (Til og Kopi) i de nyeste e-postene i Sendt, med datoen de ble sendt. Henter bare hodene,
     /// ikke innhold eller forhåndsvisning. Mangler Sendt-mappa, er lista tom. Til adresseforslagene.
     /// </summary>

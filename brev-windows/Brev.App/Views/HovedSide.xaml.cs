@@ -325,6 +325,7 @@ namespace Brev.Win.Views
             _innboks.RemoveAll(m => !finnes.Contains(m.AccountId));
             OppdaterKopier();
             _eposter.RemoveAll(m => !finnes.Contains(m.AccountId));
+            _festetArkiv.RemoveAll(m => !finnes.Contains(m.AccountId));
             _sendt.RemoveAll(m => !finnes.Contains(m.AccountId));
             Mappebuffer.Rydd(finnes);
             if (_postkasse.KontoId is Guid valgt && !finnes.Contains(valgt))
@@ -838,6 +839,10 @@ namespace Brev.Win.Views
             _postkasseFeil = Array.Empty<AccountFailure>();
 
             OppdaterUtboksPunkt();
+            if (postkasse.Type == PostkasseType.Festet)
+            {
+                _ = HentFestetArkivAsync();
+            }
             if (postkasse.ErFraInnboksen || postkasse.Type == PostkasseType.Utboks)
             {
                 VisListe();
@@ -858,7 +863,7 @@ namespace Brev.Win.Views
             {
                 PostkasseType.Innboks => _innboks.Where(m => !_kopier.Contains(m.Id)),
                 PostkasseType.KontoInnboks => _innboks.Where(m => m.AccountId == _postkasse.KontoId),
-                PostkasseType.Festet => _innboks.Where(m => m.IsFlagged && !_kopier.Contains(m.Id)),
+                PostkasseType.Festet => FestetListe(),
                 PostkasseType.Kladd => KladdListe(),
                 PostkasseType.FraClaude => FraClaudeListe(),
                 PostkasseType.Filter => Filterverk.Finn(_postkasse.MappeSti ?? "") is Regel filter
@@ -892,6 +897,58 @@ namespace Brev.Win.Views
             RullTilHusketTopp();
         }
 
+        /// <summary>Festet e-post i arkivet hos kontoene (hentes når Festet vises).</summary>
+        private List<MessageSummary> _festetArkiv = new List<MessageSummary>();
+        private bool _henterFestet;
+
+        /// <summary>
+        /// Festet: festet e-post i innboksene, og arkivert e-post du har festet (som iPhone/Mac 17.12.2026).
+        /// Det som ligger i innboksen, står bare én gang (Gmails arkiv har alt).
+        /// </summary>
+        private IEnumerable<MessageSummary> FestetListe()
+        {
+            List<MessageSummary> festet = _innboks.Where(m => m.IsFlagged && !_kopier.Contains(m.Id)).ToList();
+            var iInnboks = new HashSet<string>(_innboks.Select(m => m.MessageId ?? m.Id), StringComparer.OrdinalIgnoreCase);
+            var sett = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            festet.AddRange(_festetArkiv.Where(m => m.IsFlagged && !iInnboks.Contains(m.MessageId ?? m.Id) && sett.Add(m.MessageId ?? m.Id)));
+            return festet.OrderByDescending(m => m.Date).ToList();
+        }
+
+        /// <summary>Henter festet e-post i arkivet hos alle kontoene. Stille ved feil (innboksen viser kontofeil alt).</summary>
+        private async Task HentFestetArkivAsync()
+        {
+            if (_henterFestet || Epost.Alle.Count == 0)
+            {
+                return;
+            }
+            _henterFestet = true;
+            try
+            {
+                var oppgaver = Epost.Alle.Select(async konto =>
+                {
+                    try
+                    {
+                        return await Epost.Tjeneste.FetchFlaggedAsync(konto, MailFolderKind.Archive, 50);
+                    }
+                    catch (Exception feil)
+                    {
+                        Logg.Feil("Hente festet e-post i arkivet", feil);
+                        return (IReadOnlyList<MessageSummary>)Array.Empty<MessageSummary>();
+                    }
+                }).ToList();
+                IReadOnlyList<MessageSummary>[] lister = await Task.WhenAll(oppgaver);
+                _festetArkiv = lister.SelectMany(l => l).ToList();
+                if (_postkasse.Type == PostkasseType.Festet)
+                {
+                    VisListe();
+                }
+            }
+            finally
+            {
+                _henterFestet = false;
+            }
+        }
+
         /// <summary>
         /// Kladd: kladdene på PC-en og dem i Kladd-mappa på serveren. En kladd fra serveren som er åpnet og
         /// endret her, står bare én gang (utgaven på PC-en).
@@ -921,7 +978,7 @@ namespace Brev.Win.Views
                 : _postkasse.Type switch
                 {
                     PostkasseType.Innboks or PostkasseType.KontoInnboks => "Innboksen er tom.",
-                    PostkasseType.Festet => "Ingen festede e-poster i innboksen. Fest en e-post med S eller festeknappen over e-posten.",
+                    PostkasseType.Festet => "Ingen festede e-poster. Fest en e-post med festeknappen over e-posten (eller S).",
                     PostkasseType.Kladd => "Ingen kladder. Det du skriver lagres her av seg selv til det er sendt.",
                     PostkasseType.Utboks => "Utboks er tom – alt er sendt.",
                     PostkasseType.Filter => "Ingen e-post i innboksen passer filteret.",
@@ -1113,6 +1170,10 @@ namespace Brev.Win.Views
             if (_postkasse.ErFraInnboksen)
             {
                 VisListe();
+                if (_postkasse.Type == PostkasseType.Festet)
+                {
+                    _ = HentFestetArkivAsync();
+                }
             }
             else
             {
@@ -1649,6 +1710,13 @@ namespace Brev.Win.Views
             {
                 return;
             }
+            // Festet e-post som alt ligger i arkivet, kan ikke arkiveres en gang til
+            bool festetIArkiv = _festetArkiv.Any(m => m.Id == rad.Id);
+            if (type == MoveKind.Archive && festetIArkiv)
+            {
+                VisBoble("Ligger alt i arkivet. Løsne den for å ta den ut av Festet.", angre: false);
+                return;
+            }
 
             bool varValgt = ReferenceEquals(_apen, rad) || ReferenceEquals(Liste.SelectedItem, rad);
             EpostRad? neste = _liste.Nabo(rad);
@@ -1660,7 +1728,7 @@ namespace Brev.Win.Views
                 MoveKind.Delete => Epost.Tjeneste.DeleteAsync(konto, rad.Epost),
                 _ => Epost.Tjeneste.MoveAsync(konto, rad.Epost, mappe ?? ""),
             };
-            var angring = new Angring(rad, konto, oppgave, _postkasse.ErFraInnboksen) { EtterAngre = etterAngre };
+            var angring = new Angring(rad, konto, oppgave, _postkasse.ErFraInnboksen && !festetIArkiv) { EtterAngre = etterAngre };
             // Kopiene i de andre innboksene følger bare med når raden selv ligger i innboksen. Fra Sendt, Arkiv
             // eller en mappe skal ikke en annen kontos innboks røres.
             if (type is (MoveKind.Archive or MoveKind.Delete) && angring.FraInnboks)
@@ -1935,6 +2003,13 @@ namespace Brev.Win.Views
                     _eposter[i] = ny;
                 }
             }
+            for (int i = 0; i < _festetArkiv.Count; i++)
+            {
+                if (_festetArkiv[i].Id == ny.Id)
+                {
+                    _festetArkiv[i] = ny;
+                }
+            }
         }
 
         private void FjernFraKilde(string id, bool innboks)
@@ -1947,11 +2022,13 @@ namespace Brev.Win.Views
             {
                 _eposter.RemoveAll(m => m.Id == id);
             }
+            _festetArkiv.RemoveAll(m => m.Id == id);
         }
 
         private void LeggTilKilde(MessageSummary epost, bool innboks)
         {
-            List<MessageSummary> liste = innboks ? _innboks : _eposter;
+            // Festet viser også arkivert e-post: den hører hjemme i sin egen liste, ikke i innboksen
+            List<MessageSummary> liste = innboks ? _innboks : _postkasse.Type == PostkasseType.Festet ? _festetArkiv : _eposter;
             if (!liste.Any(m => m.Id == epost.Id))
             {
                 liste.Add(epost);
