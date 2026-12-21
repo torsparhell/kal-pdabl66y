@@ -6,7 +6,7 @@
 # To jobber:
 #   1. «claude»: Claude gjør endringen (bare lesetilgang), så en egen kontrollør + trening/agent/kontroll.py sjekker at hvert
 #      ønske i hennes egne ord er bygget (én ekstra runde på det som mangler). Resultatet er en patch og svar.json.
-#   2. «publiser»: uten Claude. Sjekker at patchen bare endrer én av appmappene (loft-android/ eller hard75-android/, ikke
+#   2. «publiser»: uten Claude. Sjekker at patchen bare endrer én av appmappene (loft-android/, hard75-android/ eller symptomer-android/ med elisabeth-felles/, ikke
 #      gradle-filene utenom versionName), pusher, bygger appen og sender svaret når bygget er grønt.
 # Ingen oppgaver til Tor (Tor 14.12.2026: «dette er hennes apper og hennes kontroll er det som betyr noe»).
 # Mislykkes noe, får Elisabeth ærlig beskjed i chatten og kan skrive «prøv igjen».
@@ -99,7 +99,9 @@ jobs:
         if: steps.start.outputs.antall != '0'
         run: |
           # Hvilken app ble endret? Ingen endring: ta appen fra svar.json (eller loft).
-          ENDRET=$(git diff --name-only "$START_SHA..HEAD" | cut -d/ -f1 | grep -E '^(loft|hard75)-android$' | sort -u || true)
+          ENDRET=$(git diff --name-only "$START_SHA..HEAD" | cut -d/ -f1 | grep -E '^(loft|hard75|symptomer)-android$' | sort -u || true)
+          # Endring bare i fellesmodulen (21.12.2026): den brukes foreløpig bare av Symptomer.
+          if [ -z "$ENDRET" ] && git diff --name-only "$START_SHA..HEAD" | grep -q '^elisabeth-felles/'; then ENDRET=symptomer-android; fi
           if [ "$(echo "$ENDRET" | grep -c .)" -gt 1 ]; then echo "::warning::Begge appene endret – kontrollerer loft-android først"; fi
           APPMAPPE=$(echo "$ENDRET" | head -1)
           if [ -z "$APPMAPPE" ]; then A=$(jq -r '.app // "loft"' "$UT/svar.json" 2>/dev/null || echo loft); APPMAPPE="$A-android"; fi
@@ -281,13 +283,18 @@ jobs:
           sort -u -o filer.txt filer.txt
           cat filer.txt
           APPMAPPE=$(cut -d/ -f1 filer.txt | grep -v '^$' | sort -u)
+          # Fellesmodulen elisabeth-felles/ (21.12.2026) brukes foreløpig bare av Symptomer: lov sammen med symptomer-android/.
+          if echo "$APPMAPPE" | grep -qx 'elisabeth-felles'; then
+            RESTEN=$(echo "$APPMAPPE" | grep -vx 'elisabeth-felles' || true)
+            if [ -z "$RESTEN" ] || [ "$RESTEN" = "symptomer-android" ]; then APPMAPPE=symptomer-android; fi
+          fi
           GALT=""
-          if [ "$(echo "$APPMAPPE" | grep -c .)" -ne 1 ] || ! echo "$APPMAPPE" | grep -qE '^(loft|hard75)-android$'; then
-            GALT="patchen må endre nøyaktig én av loft-android/ og hard75-android/ (fant: $(echo $APPMAPPE))"
+          if [ "$(echo "$APPMAPPE" | grep -c .)" -ne 1 ] || ! echo "$APPMAPPE" | grep -qE '^(loft|hard75|symptomer)-android$'; then
+            GALT="patchen må endre nøyaktig én av loft-android/, hard75-android/ og symptomer-android/ (+ elisabeth-felles/) (fant: $(echo $APPMAPPE))"
           fi
           # Byggeskriptene kjøres med signeringsnøklene i miljøet: bare versionName i app/build.gradle.kts er lov.
           SPERRET=$(grep -E '^[^/]+/(gradle|buildSrc)/|/buildSrc/|\.gradle$|^[^/]+/(settings\.gradle\.kts|build\.gradle\.kts|gradle\.properties|gradlew|gradlew\.bat)$' filer.txt || true)
-          ANNET=$(awk '/^diff --git /{inne = ($0 ~ / b\/(loft|hard75)-android\/app\/build\.gradle\.kts$/)} inne && /^[+-]/ && !/^(\+\+\+|---)/ && !/^[+-][[:space:]]*versionName[[:space:]]*=[[:space:]]*"[0-9.]+"[[:space:]]*$/' ut/endring.patch || true)
+          ANNET=$(awk '/^diff --git /{inne = ($0 ~ / b\/(loft|hard75|symptomer)-android\/app\/build\.gradle\.kts$/)} inne && /^[+-]/ && !/^(\+\+\+|---)/ && !/^[+-][[:space:]]*versionName[[:space:]]*=[[:space:]]*"[0-9.]+"[[:space:]]*$/' ut/endring.patch || true)
           if [ -n "$ANNET" ]; then SPERRET="$SPERRET app/build.gradle.kts (mer enn versionName)"; fi
           if [ -n "$GALT$SPERRET" ]; then
             echo "::error::Patchen kan ikke publiseres automatisk: $GALT $SPERRET"

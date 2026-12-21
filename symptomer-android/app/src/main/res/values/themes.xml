@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bakgrunn">#05070F</color>
+    <color name="ikon_bakgrunn">#121832</color>
+    <style name="Theme.Symptomer" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bakgrunn</item>
+    </style>
+</resources>

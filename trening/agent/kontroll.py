@@ -16,7 +16,7 @@ ut-mappa lastes opp som artefakt). Mangler kontroll.json, eller er repoet endret
 import json, os, re, subprocess, sys
 
 kmappe, ut, start, head_for, runde, appmappe = sys.argv[1:7]
-PAKKE = {"loft-android": "loft", "hard75-android": "hard75"}[appmappe]
+PAKKE = {"loft-android": "loft", "hard75-android": "hard75", "symptomer-android": "symptomer"}[appmappe]
 TEST = f"{appmappe}/app/src/test/java/no/sparhell/{PAKKE}/Funksjonstester.kt"
 
 
@@ -94,6 +94,12 @@ if not k.get("patchnotes_ok", False):
 
 json.dump(k, open(sti, "w"), ensure_ascii=False, indent=1)
 print(f"Runde {runde}: {len(krav)} krav, {mangler} mangler.")
+# Hvorfor (Tor 21.12.2026): «1 krav mangler etter to runder» kom fire ganger på en uke uten at loggen sa hvorfor.
+# Skriver bare nummer, status, filene og den tekniske grunnen fra kontroll.py – aldri Elisabeths ord eller kravteksten.
+for i, kr in enumerate(krav, 1):
+    teknisk = re.findall(r"\[kontroll\.py: ([^\]]*)\]", kr.get("mangler") or "")
+    print(f"  krav {i}: {kr.get('status')} · filer={len(kr.get('filer') or [])} · test={'ja' if (kr.get('test') or '').strip() else 'nei'}"
+          + (f" · {teknisk[-1]}" if teknisk else (" · kontrolløren sier mangler" if kr.get("status") == "mangler" else "")))
 if mangler and runde == "2":
     open(os.path.join(ut, "mangler-antall"), "w").write(str(mangler))
 utdata(mangler=1 if mangler else 0, stopp=0)
