@@ -1210,7 +1210,12 @@ struct SiInput: View {
                 }
             }
             HStack(alignment: .bottom, spacing: 6) {
-                TextField(plassholder, text: $tekst, axis: .vertical)
+                // Uten etikett: i et Mac-skjema ble «Si noe om denne» en etikett til venstre og selve feltet en tom
+                // stripe til høyre, så det ikke gikk an å klikke og skrive (Tor 21.12.2026)
+                TextField("", text: $tekst, prompt: Text(plassholder), axis: .vertical)
+                    .labelsHidden()
+                    .textFieldStyle(.plain)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .lineLimit(1...4)
                     .font(.subheadline)
                     .focused($fokus)
