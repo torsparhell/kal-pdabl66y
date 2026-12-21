@@ -322,7 +322,7 @@ struct LangtidsmalEditor: View {
 /// Grafer over tid: inntekt (per person og annet), utgifter (valgfrie kategorier) og nettoformue.
 struct OverTidView: View {
     @EnvironmentObject var store: Store
-    enum Visning: String, CaseIterable, Identifiable { case inntekt = "Inntekt", utgifter = "Utgifter", netto = "Nettoformue"; var id: String { rawValue } }
+    typealias Visning = OverTidVisning
     @State var visning: Visning = .utgifter
     @State var data: Historikk?
     /// Inntektsseriene som er slått av. Navnene kommer fra dataene, ikke fra koden (repoet er offentlig, gk-budsjett-18)
@@ -333,52 +333,17 @@ struct OverTidView: View {
     @State var somLinje = true
     @State var lastFeil = false
 
-    struct Punkt: Identifiable { let maned: Date; let serie: String; let sum: Double; var id: String { "\(serie)\(maned.timeIntervalSince1970)" } }
+    typealias Punkt = OverTidPunkt
 
-    private var alleKategorier: [String] {
-        Array(Set((data?.utgifter ?? []).map(\.kategori))).sorted()
+    /// Regnet ut én gang når valgene eller tallene endres (gk-budsjett-37); felles med Mac (OverTid i Models.swift, gk-budsjett-38)
+    @State private var u = OverTid()
+    private var inndata: OverTidInndata {
+        OverTidInndata(data: data, visning: visning, skjulteHvem: skjulteHvem, valgteKategorier: valgteKategorier, hverForSeg: hverForSeg)
     }
-    private var punkter: [Punkt] {
-        guard let d = data else { return [] }
-        switch visning {
-        case .inntekt:
-            return d.inntekt.filter { !skjulteHvem.contains($0.hvem) }.compactMap { r in
-                Fmt.dag(r.maned).map { Punkt(maned: $0, serie: Historikk.inntektNavn(r.hvem), sum: r.sum) }
-            }
-        case .utgifter:
-            let valgte = valgteKategorier.isEmpty ? Set(alleKategorier) : valgteKategorier
-            let rader = d.utgifter.filter { valgte.contains($0.kategori) }.compactMap { r in
-                Fmt.dag(r.maned).map { Punkt(maned: $0, serie: r.kategori, sum: r.sum) }
-            }
-            if hverForSeg { return rader }
-            // Samlet: én sum per måned (før ble det ett punkt per kategori i samme serie, og grafen ble en sagtann).
-            return Dictionary(grouping: rader, by: { $0.maned })
-                .map { Punkt(maned: $0.key, serie: "Valgte kategorier", sum: $0.value.reduce(0) { $0 + $1.sum }) }
-                .sorted { $0.maned < $1.maned }
-        case .netto:
-            return d.nettoformue.compactMap { r in Fmt.dag(r.maned).map { Punkt(maned: $0, serie: "Nettoformue", sum: r.sum) } }
-        }
-    }
-    /// Sum per måned (alle valgte serier), sortert.
-    private var totalPerMnd: [(Date, Double)] {
-        Dictionary(grouping: punkter, by: \.maned).mapValues { $0.reduce(0) { $0 + $1.sum } }
-            .sorted { $0.key < $1.key }
-    }
-    /// Glidende snitt over 12 måneder (eller så mange som finnes) – viser trenden uten månedsstøy.
-    private var trend: [Punkt] {
-        let t = totalPerMnd
-        return t.indices.map { i in
-            let fra = max(0, i - 11)
-            let vindu = t[fra...i].map { $0.1 }
-            return Punkt(maned: t[i].0, serie: "Trend (12 mnd snitt)", sum: vindu.reduce(0, +) / Double(vindu.count))
-        }
-    }
-    private var snitt: Double {
-        let perMnd = Dictionary(grouping: punkter, by: \.maned).mapValues { $0.reduce(0) { $0 + $1.sum } }
-        let verdier = Array(perMnd.values)
-        guard !verdier.isEmpty else { return 0 }
-        return visning == .netto ? (verdier.last ?? 0) : verdier.reduce(0, +) / Double(verdier.count)
-    }
+    private var alleKategorier: [String] { u.alleKategorier }
+    private var punkter: [Punkt] { u.punkter }
+    private var trend: [Punkt] { u.trend }
+    private var snitt: Double { u.snitt }
 
     var body: some View {
         Section {
@@ -497,6 +462,7 @@ struct OverTidView: View {
             }
             .presentationDetents([.medium, .large])
         }
+        .onChange(of: inndata, initial: true) { _, ny in u = OverTid(ny) }
     }
 
     private func binding(for hvem: String) -> Binding<Bool> {

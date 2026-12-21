@@ -320,7 +320,7 @@ extension Date {
 
 // MARK: - Historikk (grafer i Plan)
 
-struct Historikk: Decodable {
+struct Historikk: Decodable, Equatable {
     struct Utgift: Decodable, Hashable { var maned: String; var kategori_id: String; var kategori: String; var gruppe: String?; var sum: Double }
     struct Inntekt: Decodable, Hashable { var maned: String; var hvem: String; var sum: Double }
     struct Netto: Decodable, Hashable { var maned: String; var sum: Double }
@@ -386,4 +386,66 @@ extension Historikk {
     }
     /// Navnet på serien: «Annen inntekt» eller «<navn>s lønn»
     static func inntektNavn(_ hvem: String) -> String { hvem == "Annet" ? "Annen inntekt" : "\(hvem)s lønn" }
+}
+
+// MARK: - Over tid (felles for iPhone og Mac, gk-budsjett-37 og -38)
+// Grafene regnes ut én gang når valgene eller tallene endres – ikke flere ganger per tegning, og ikke i to kopier.
+
+enum OverTidVisning: String, CaseIterable, Identifiable {
+    case inntekt = "Inntekt", utgifter = "Utgifter", netto = "Nettoformue"
+    var id: String { rawValue }
+}
+
+struct OverTidPunkt: Identifiable, Equatable {
+    let maned: Date; let serie: String; let sum: Double
+    var id: String { "\(serie)\(maned.timeIntervalSince1970)" }
+}
+
+struct OverTidInndata: Equatable {
+    var data: Historikk?
+    var visning: OverTidVisning
+    var skjulteHvem: Set<String>
+    var valgteKategorier: Set<String>
+    var hverForSeg: Bool
+}
+
+struct OverTid {
+    var alleKategorier: [String] = []
+    var punkter: [OverTidPunkt] = []
+    /// Glidende snitt over 12 måneder (eller så mange som finnes) – viser trenden uten månedsstøy.
+    var trend: [OverTidPunkt] = []
+    /// Snitt per måned, eller siste måned for nettoformue
+    var snitt: Double = 0
+
+    init() {}
+
+    init(_ i: OverTidInndata) {
+        guard let d = i.data else { return }
+        alleKategorier = Array(Set(d.utgifter.map(\.kategori))).sorted()
+        switch i.visning {
+        case .inntekt:
+            punkter = d.inntekt.filter { !i.skjulteHvem.contains($0.hvem) }.compactMap { r in
+                Fmt.dag(r.maned).map { OverTidPunkt(maned: $0, serie: Historikk.inntektNavn(r.hvem), sum: r.sum) }
+            }
+        case .utgifter:
+            let valgte = i.valgteKategorier.isEmpty ? Set(alleKategorier) : i.valgteKategorier
+            let rader = d.utgifter.filter { valgte.contains($0.kategori) }.compactMap { r in
+                Fmt.dag(r.maned).map { OverTidPunkt(maned: $0, serie: r.kategori, sum: r.sum) }
+            }
+            // Samlet: én sum per måned (ellers ett punkt per kategori i samme serie, og grafen ble en sagtann).
+            punkter = i.hverForSeg ? rader : Dictionary(grouping: rader, by: { $0.maned })
+                .map { OverTidPunkt(maned: $0.key, serie: "Valgte kategorier", sum: $0.value.reduce(0) { $0 + $1.sum }) }
+                .sorted { $0.maned < $1.maned }
+        case .netto:
+            punkter = d.nettoformue.compactMap { r in Fmt.dag(r.maned).map { OverTidPunkt(maned: $0, serie: "Nettoformue", sum: r.sum) } }
+        }
+        let total = Dictionary(grouping: punkter, by: \.maned).mapValues { $0.reduce(0) { $0 + $1.sum } }.sorted { $0.key < $1.key }
+        trend = total.indices.map { n in
+            let vindu = total[max(0, n - 11)...n].map(\.value)
+            return OverTidPunkt(maned: total[n].key, serie: "Trend (12 mnd snitt)", sum: vindu.reduce(0, +) / Double(vindu.count))
+        }
+        let v = total.map(\.value)
+        // Nettoformue: den siste måneden (før kunne iPhone vise en tilfeldig måned som «Nå»)
+        snitt = v.isEmpty ? 0 : (i.visning == .netto ? (v.last ?? 0) : v.reduce(0, +) / Double(v.count))
+    }
 }

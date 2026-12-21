@@ -16,47 +16,18 @@ struct MacPlan: View {
     @State private var redigerMal: Plan.Mal?
     @State private var nyttMal = false
 
-    enum Visning: String, CaseIterable, Identifiable { case inntekt = "Inntekt", utgifter = "Utgifter", netto = "Nettoformue"; var id: String { rawValue } }
-    struct Punkt: Identifiable { let maned: Date; let serie: String; let sum: Double; var id: String { "\(serie)\(maned.timeIntervalSince1970)" } }
+    typealias Visning = OverTidVisning
+    typealias Punkt = OverTidPunkt
 
-    private var alleKategorier: [String] { Array(Set((data?.utgifter ?? []).map(\.kategori))).sorted() }
-
-    private var punkter: [Punkt] {
-        guard let d = data else { return [] }
-        switch visning {
-        case .inntekt:
-            return d.inntekt.filter { !skjulteHvem.contains($0.hvem) }.compactMap { r in
-                Fmt.dag(r.maned).map { Punkt(maned: $0, serie: Historikk.inntektNavn(r.hvem), sum: r.sum) }
-            }
-        case .utgifter:
-            let valgte = valgteKategorier.isEmpty ? Set(alleKategorier) : valgteKategorier
-            let rader = d.utgifter.filter { valgte.contains($0.kategori) }.compactMap { r in
-                Fmt.dag(r.maned).map { Punkt(maned: $0, serie: r.kategori, sum: r.sum) }
-            }
-            if hverForSeg { return rader }
-            // Samlet: én sum per måned (før ble det ett punkt per kategori i samme serie, og grafen ble en sagtann).
-            return Dictionary(grouping: rader, by: { $0.maned })
-                .map { Punkt(maned: $0.key, serie: "Valgte kategorier", sum: $0.value.reduce(0) { $0 + $1.sum }) }
-                .sorted { $0.maned < $1.maned }
-        case .netto:
-            return d.nettoformue.compactMap { r in Fmt.dag(r.maned).map { Punkt(maned: $0, serie: "Nettoformue", sum: r.sum) } }
-        }
+    /// Regnet ut én gang når valgene eller tallene endres (gk-budsjett-37); felles med iPhone (OverTid i Models.swift, gk-budsjett-38)
+    @State private var u = OverTid()
+    private var inndata: OverTidInndata {
+        OverTidInndata(data: data, visning: visning, skjulteHvem: skjulteHvem, valgteKategorier: valgteKategorier, hverForSeg: hverForSeg)
     }
-    private var totalPerMnd: [(Date, Double)] {
-        Dictionary(grouping: punkter, by: \.maned).mapValues { $0.reduce(0) { $0 + $1.sum } }.sorted { $0.key < $1.key }
-    }
-    private var trend: [Punkt] {
-        let t = totalPerMnd
-        return t.indices.map { i in
-            let vindu = t[max(0, i - 11)...i].map { $0.1 }
-            return Punkt(maned: t[i].0, serie: "Trend (12 mnd snitt)", sum: vindu.reduce(0, +) / Double(vindu.count))
-        }
-    }
-    private var snitt: Double {
-        let v = totalPerMnd.map(\.1)
-        guard !v.isEmpty else { return 0 }
-        return visning == .netto ? (v.last ?? 0) : v.reduce(0, +) / Double(v.count)
-    }
+    private var alleKategorier: [String] { u.alleKategorier }
+    private var punkter: [Punkt] { u.punkter }
+    private var trend: [Punkt] { u.trend }
+    private var snitt: Double { u.snitt }
 
     private var inntekt: Double { -(plan?.snitt.filter { $0.spesial == "inntekt" }.reduce(0) { $0 + $1.snitt_mnd } ?? 0) }
     private var utgifter: [Plan.Snitt] { (plan?.snitt ?? []).filter { $0.spesial == nil && $0.snitt_mnd > 0.5 }.sorted { $0.snitt_mnd > $1.snitt_mnd } }
@@ -89,6 +60,7 @@ struct MacPlan: View {
         }
         .task { await last() }
         .onChange(of: store.transaksjonerEndret) { Task { await last() } }
+        .onChange(of: inndata, initial: true) { _, ny in u = OverTid(ny) }
         .sheet(item: $redigerMal, onDismiss: { Task { await last() } }) { m in MacLangtidsmal(mal: m).feilBannerIArk() }
         .sheet(isPresented: $nyttMal, onDismiss: { Task { await last() } }) { MacLangtidsmal(mal: nil).feilBannerIArk() }
         .sheet(item: $rapport) { r in

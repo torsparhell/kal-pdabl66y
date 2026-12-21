@@ -1121,3 +1121,7 @@ Se jobb-ios/DESIGN.md «Kodegjennomgang 21.12.2026». Angres ved å gå tilbake 
 ## 21.12.2026 – Almanakk: vedlegg i kortet (iPhone) og reisetid på Mac (skisse B)
 - iPhone og Brevs kalender: «Møtenotater» og «Legg ved» som bobler under vedleggene i hendelseskortet. Mac: reisetid under stedet i panelet.
 - Angre: revert commiten «Almanakk: vedlegg i hendelseskortet på iPhone og reisetid på Mac».
+
+## 21.12.2026 – Budsjett iPhone 0.4.2 / Mac 1.0.8: «Over tid» regnes én gang
+- Grafene i «Over tid» (iPhone) og Plan (Mac) regnes ut én gang når valgene eller tallene endres, med samme utregning i begge (før flere ganger per tegning, i to kopier). «Nå» for nettoformue er alltid siste måned. Ellers likt.
+- Angre: revert commiten.
