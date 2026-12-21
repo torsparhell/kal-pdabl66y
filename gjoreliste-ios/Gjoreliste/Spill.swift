@@ -1026,8 +1026,11 @@ struct SiRad: Codable, Identifiable, Equatable {
 
 extension Store {
     /// Siste åpne runde for en oppgave.
+    /// Bare den nyeste runden teller: er den lukket, vises ingen boks – eldre runder som aldri ble lukket, skal ikke
+    /// dukke opp igjen etter Ferdig (feiljakt 21.12.2026: «Legg bort til mandag» kom fram etter Ferdig).
     func siFor(_ taskId: String) -> SiRad? {
-        siRader.filter { $0.task_id == taskId && $0.lukket != true }.max { ($0.laget ?? "") < ($1.laget ?? "") }
+        guard let r = siRader.filter({ $0.task_id == taskId }).max(by: { ($0.laget ?? "") < ($1.laget ?? "") }), r.lukket != true else { return nil }
+        return r
     }
     /// Valgene som fortsatt kan tas: ikke valgt, ikke sveipet bort, og ikke utelukket av det han alt har valgt.
     func siSynlige(_ r: SiRad) -> [(nr: Int, v: SiValg)] {
@@ -1036,6 +1039,8 @@ extension Store {
         return (r.valg ?? []).enumerated().compactMap { (nr, v) in
             if bort.contains(nr) { return nil }
             if valgt.contains(nr) { return (nr, v) }   // valgte står igjen med grønn hake
+            // «Legg bort til mandag» når det alt er mandag: utgått forslag vises ikke (feiljakt 21.12.2026)
+            if v.type == "legg_bort", let til = v.til, til <= today { return nil }
             if tatt.contains(where: { ["stryk", "gjort"].contains($0) }) { return nil }
             if tatt.contains("legg_bort") && ["legg_bort", "stryk", "gjort"].contains(v.type) { return nil }
             if tatt.contains("del_opp") && ["del_opp", "omskriv"].contains(v.type) { return nil }
@@ -1052,7 +1057,12 @@ extension Store {
         guard let lest: [TaalRad<SiRad>] = try? await API.shared.select("gjoreliste_si", [
             URLQueryItem(name: "lukket", value: "eq.false"), URLQueryItem(name: "laget", value: "gte.\(fra)"),
             URLQueryItem(name: "order", value: "laget.asc")]) else { return }
-        let rader = lest.compactMap(\.verdi)
+        var rader = lest.compactMap(\.verdi)
+        // Bare den nyeste åpne runden per oppgave lever; eldre lukkes, så de ikke dukker opp igjen (feiljakt 21.12.2026)
+        let nyeste = Dictionary(grouping: rader, by: \.task_id).compactMapValues { $0.max { ($0.laget ?? "") < ($1.laget ?? "") }?.id }
+        let gamle = rader.filter { nyeste[$0.task_id] != $0.id && $0.status != "jobber" }
+        for g in gamle { await iKo(.oppdater("gjoreliste_si", g.id, ["lukket": true])) }
+        rader.removeAll { r in gamle.contains { $0.id == r.id } }
         // Runder som er lukket på en annen enhet, skal bort her også (feiljakt 20.12.2026)
         siRader.removeAll { r in !r.id.hasPrefix("lokal-") && r.status != "jobber" && !rader.contains { $0.id == r.id } }
         oppdaterSi(rader)
@@ -1167,6 +1177,13 @@ extension Store {
 
     func siLukk(_ r: SiRad, stille: Bool = false) async {
         if let i = siRader.firstIndex(where: { $0.id == r.id }) { siRader[i].lukket = true }
+        // Eldre runder for samme oppgave som står åpne, lukkes også (feiljakt 21.12.2026)
+        if !stille {
+            for g in siRader where g.task_id == r.task_id && g.id != r.id && g.lukket != true && g.status != "jobber" {
+                if let j = siRader.firstIndex(where: { $0.id == g.id }) { siRader[j].lukket = true }
+                if !g.id.hasPrefix("lokal-") { await iKo(.oppdater("gjoreliste_si", g.id, ["lukket": true])) }
+            }
+        }
         // «Fortell mer» lukker den gamle runden stille: da står oppgaven fortsatt til Ferdig i den nye
         if !stille { siApen.remove(r.task_id); siHold.remove(r.task_id); siHoldKort.remove(r.task_id) }
         await iKo(.oppdater("gjoreliste_si", r.id, ["lukket": true]))
@@ -1187,6 +1204,13 @@ extension Store {
         await iKo(.oppdater("gjoreliste_si", r.id, ["valgte": siRader[ri].valgte ?? [], "valgt": nr]))
         let v = alle[nr]
         guard let cur = tasks.first(where: { $0.id == t.id }) else { return }
+        // Legg bort, stryk og gjort tar oppgaven ut av lista. De gjøres først når Tor trykker Ferdig, så kortet ikke
+        // forsvinner under fingeren (feiljakt 21.12.2026). Haken står med en gang.
+        if Self.siVedFerdig.contains(v.type) {
+            if kanKlar(cur) { siHoldKort.insert(t.id) }
+            siHold.insert(t.id)
+            return
+        }
         // Oppgaven og kortet står til Tor trykker Ferdig, også når valget la den bort, strøk den eller endret den,
         // så han kan ta flere valg (Tor 19.12.2026)
         if kanKlar(cur) { siHoldKort.insert(t.id) }
@@ -1240,6 +1264,40 @@ extension Store {
         await loggHendelse(hendelseTekst(cur, v), symbol: v.symbol, taskId: t.id,
                            angre: HendelseAngre(forrige: v.type == "ny_oppgave" ? nil : cur, ny_id: nyId))
         // Boksen lukker seg ikke av seg selv – Tor ser hakene og trykker Ferdig (Tor 19.12.2026)
+    }
+
+    /// Valg som venter til Ferdig, fordi de tar oppgaven ut av lista.
+    static let siVedFerdig: Set<String> = ["legg_bort", "stryk", "gjort"]
+
+    /// Ferdig: boksen lukkes, og valgene som tar oppgaven ut av lista, gjøres nå – i samme bevegelse, så lista ikke
+    /// hakker av to animasjoner etter hverandre (feiljakt 21.12.2026). Trygt å kjøre to ganger: det som alt er gjort, hoppes over.
+    func siFerdig(_ t: TaskRow, _ r: SiRad) async {
+        let alle = r.valg ?? []
+        let valgte = (siRader.first { $0.id == r.id }?.valgte ?? r.valgte ?? []).filter { alle.indices.contains($0) }
+        let vent = valgte.map { alle[$0] }.filter { Self.siVedFerdig.contains($0.type) }
+        siApen.remove(t.id); siHold.remove(t.id); siHoldKort.remove(t.id)
+        if let i = siRader.firstIndex(where: { $0.id == r.id }) { siRader[i].lukket = true }
+        for v in vent {
+            guard let cur = tasks.first(where: { $0.id == t.id }), cur.done != true, cur.dropped != true else { break }
+            switch v.type {
+            case "legg_bort":
+                if let til = v.til, til > today {
+                    guard cur.snooze != til else { continue }
+                    await snooze(cur, to: til)
+                    if let g = v.grunn, let i = tasks.firstIndex(where: { $0.id == t.id }) {
+                        tasks[i].snooze_grunn = g
+                        await iKo(.oppdater("tasks", t.id, ["snooze_grunn": g]))
+                    }
+                } else {
+                    await ikkeNaa(cur)
+                }
+            case "stryk": await drop(cur)
+            case "gjort": await complete(cur)
+            default: break
+            }
+            await loggHendelse(hendelseTekst(cur, v), symbol: v.symbol, taskId: t.id, angre: HendelseAngre(forrige: cur, ny_id: nil))
+        }
+        await siLukk(r)
     }
 
     /// «Snipen: lagt bort til 4. januar» – kort tekst til Historikk.

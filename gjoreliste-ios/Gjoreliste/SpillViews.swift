@@ -790,6 +790,9 @@ struct SiValgBoks: View {
     @State private var synlig = 0          // hvor mange valg som har glidd inn
     @State private var glimt = false
     @State private var fortell = false
+    /// Gli inn ett og ett bare når valgene nettopp ble klare mens Tor så på (se .task under). Ellers står boksen
+    /// ferdig fra første bilde, også når den rulles inn på skjermen.
+    private var animer: Bool { !reduceMotion && (store.siPuls[task.id] ?? 0) > 0 && !store.siVist.contains(rad.id) }
 
     var body: some View {
         let liste = store.siSynlige(rad)
@@ -799,9 +802,9 @@ struct SiValgBoks: View {
                 // «Fortell mer» som feilet: feltet åpnes igjen med teksten og feilen (feiljakt 20.12.2026)
                 .onAppear { if store.siFeil[task.id] != nil { fortell = true } }
             ForEach(Array(liste.enumerated()), id: \.element.nr) { pos, e in
-                if pos < synlig || reduceMotion || store.siVist.contains(rad.id) { Divider() }
+                if pos < synlig || !animer { Divider() }
                 // Har boksen alt glidd inn én gang, står valgene der med en gang når raden rulles inn igjen (Tor 19.12.2026)
-                if pos < synlig || reduceMotion || store.siVist.contains(rad.id) {
+                if pos < synlig || !animer {
                     SiValgRad(task: task, rad: rad, nr: e.nr, valg: e.v, valgt: (rad.valgte ?? []).contains(e.nr))
                         .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity),
                                                 removal: .move(edge: .leading).combined(with: .opacity)))
@@ -817,8 +820,10 @@ struct SiValgBoks: View {
                 }
                 Spacer()
                 Button {
-                    withAnimation(.spring(duration: 0.4)) { store.siApen.remove(task.id); store.siHold.remove(task.id); store.siHoldKort.remove(task.id) }
-                    Task { try? await Task.sleep(for: .seconds(0.35)); await store.siLukk(rad) }
+                    // Én bevegelse: boksen lukkes og det som venter på Ferdig gjøres samtidig. Før lukket boksen seg
+                    // først og lista hoppet etterpå – det hakket (feiljakt 21.12.2026).
+                    // Lista og feltet har egne animasjoner på hva som vises, så ingen withAnimation rundt.
+                    Task { await store.siFerdig(task, rad) }
                 } label: {
                     Label("Ferdig", systemImage: "checkmark")
                 }
@@ -844,7 +849,9 @@ struct SiValgBoks: View {
         .clipShape(Rectangle())
         .animation(.spring(duration: 0.4, bounce: 0.25), value: liste.map(\.nr))
         .task(id: rad.id) {
-            guard !reduceMotion, !store.siVist.contains(rad.id) else { synlig = liste.count; glimt = true; return }
+            // Valgene glir inn bare når de nettopp ble klare mens Tor så på. Rulles boksen inn på skjermen, står den
+            // ferdig utvidet med en gang – ellers vokste den under rullingen og lista hakket (feiljakt 21.12.2026).
+            guard animer else { synlig = liste.count; store.siVist.insert(rad.id); return }
             withAnimation(.easeOut(duration: 0.8).delay(0.15)) { glimt = true }
             for i in 1...max(1, liste.count) {
                 try? await Task.sleep(for: .seconds(i == 1 ? 0.15 : 0.2))

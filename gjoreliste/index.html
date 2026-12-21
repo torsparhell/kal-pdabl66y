@@ -1712,16 +1712,21 @@ function hendelseTekst(t,v){const n=t.t,d=x=>{const p=String(x).split("-").map(N
     v.type==="ny_oppgave"?"Ny oppgave: "+(v.t||v.tittel):n+": "+v.tittel}
 let SIVIST=new Set(),SIRADER=[],SIAPEN=new Set(),SIPULS=new Set(),SIPOLL=null,SIFORTELL=new Set();const SITEKST={};
 const SI_SYMBOL={omskriv:"✎",del_opp:"⫶",forslag:"✨",legg_bort:"☾",stryk:"✕",gjort:"✓",ny_oppgave:"+"};
-function siFor(id){return SIRADER.filter(r=>r.task_id===id&&!r.lukket).sort((a,b)=>(a.laget||"")<(b.laget||"")?1:-1)[0]||null}
+/* Bare den nyeste runden teller; er den lukket, vises ingen boks (feiljakt 21.12.2026: gamle forslag kom fram etter Ferdig) */
+function siFor(id){const r=SIRADER.filter(r=>r.task_id===id).sort((a,b)=>(a.laget||"")<(b.laget||"")?1:-1)[0];return r&&!r.lukket?r:null}
 function siSynlige(r){const valgt=new Set(r.valgte||[]),bort=new Set(r.bortsveipet||[]),V=r.valg||[];
   const tatt=V.filter((v,i)=>valgt.has(i)).map(v=>v.type);
   return V.map((v,nr)=>({nr,v})).filter(({nr,v})=>{if(bort.has(nr))return false;if(valgt.has(nr))return true;
+    if(v.type==="legg_bort"&&v.til&&v.til<=TODAY)return false; /* utgått: «mandag» når det alt er mandag (feiljakt 21.12.2026) */
     if(tatt.some(x=>x==="stryk"||x==="gjort"))return false;
     if(tatt.includes("legg_bort")&&["legg_bort","stryk","gjort"].includes(v.type))return false;
     if(tatt.includes("del_opp")&&["del_opp","omskriv"].includes(v.type))return false;
     if(tatt.includes("omskriv")&&v.type==="omskriv")return false;return true})}
 async function lastSi(){lastHendelser();try{const {data}=await sb.from("gjoreliste_si").select("*").eq("lukket",false).gte("laget",add(TODAY,-7)).order("laget");
-  if(data){SIRADER=data;if(data.some(r=>r.status==="jobber"))startSiPoll();render()}}catch(e){}}
+  if(data){const ny={};data.forEach(r=>{if(!ny[r.task_id]||(ny[r.task_id].laget||"")<(r.laget||""))ny[r.task_id]=r});
+    /* eldre åpne runder per oppgave lukkes (feiljakt 21.12.2026) */
+    const levende=data.filter(r=>{if(ny[r.task_id]===r||r.status==="jobber")return true;koLegg({op:"update",table:"gjoreliste_si",id:r.id,row:{lukket:true}});return false});
+    SIRADER=levende;if(data.some(r=>r.status==="jobber"))startSiPoll();render()}}catch(e){}}
 function startSiPoll(){if(SIPOLL)return;SIPOLL=setInterval(async()=>{const ider=SIRADER.filter(r=>r.status==="jobber").map(r=>r.id);
   if(!ider.length){clearInterval(SIPOLL);SIPOLL=null;return}
   try{const {data}=await sb.from("gjoreliste_si").select("*").in("id",ider);(data||[]).forEach(n=>{const i=SIRADER.findIndex(r=>r.id===n.id);if(i<0)return;
@@ -1735,13 +1740,29 @@ async function siSend(t,tekst,forrige){tekst=String(tekst||"").trim();if(!tekst)
     SIRADER.push({id:j.id,task_id:t.id,tekst,status:"jobber",valgte:[],bortsveipet:[],lukket:false,laget:new Date().toISOString()});SIFORTELL.delete(t.id);startSiPoll();render()}
   catch(e){SITEKST[t.id]=tekst;SIRADER.push({id:"lokal"+Date.now(),task_id:t.id,tekst,status:"feil",feil:"Claude (gjoreliste-si): "+e.message,lokal:true,laget:new Date().toISOString()});render()}
   finally{SISENDER.delete(t.id)}}
-function siLukk(r,stille){r.lukket=true;SIAPEN.delete(r.task_id);SIHOLD.delete(r.task_id);if(!r.lokal)koLegg({op:"update",table:"gjoreliste_si",id:r.id,row:{lukket:true}});if(!stille)render()}
+function siLukk(r,stille){r.lukket=true;SIAPEN.delete(r.task_id);SIHOLD.delete(r.task_id);if(!r.lokal)koLegg({op:"update",table:"gjoreliste_si",id:r.id,row:{lukket:true}});
+  if(!stille)SIRADER.filter(g=>g.task_id===r.task_id&&g!==r&&!g.lukket&&g.status!=="jobber").forEach(g=>{g.lukket=true;if(!g.lokal)koLegg({op:"update",table:"gjoreliste_si",id:g.id,row:{lukket:true}})});
+  if(!stille)render()}
+/* Legg bort, stryk og gjort tar oppgaven ut av lista – de gjøres først ved Ferdig, så kortet ikke forsvinner under fingeren
+   (feiljakt 21.12.2026). Ferdig lukker boksen og gjør dem i samme bevegelse. */
+const SI_VED_FERDIG=["legg_bort","stryk","gjort"];
+function siFerdig(t,r){const V=r.valg||[];const vent=(r.valgte||[]).map(i=>V[i]).filter(v=>v&&SI_VED_FERDIG.includes(v.type));
+  const SY={legg_bort:"moon",stryk:"xmark",gjort:"checkmark.circle"};
+  r.lukket=true;SIHOLD.delete(t.id);
+  for(const v of vent){const row=ROWS.tasks[t.id];if(!row||row.done||row.dropped)break;const forrige=Object.assign({},row);const nu=()=>new Date().toISOString();
+    if(v.type==="legg_bort"){if(!v.til||v.til<=TODAY){const to=ikkeNaaDato(),p=put(t.id,{snooze:to},true),w=utsattPoeng(t,to);toast("Lagt bort.",()=>{angreUtsatt(w);restore(t.id,p)})}
+      else if(row.snooze!==v.til){const p=put(t.id,{snooze:v.til},true),w=utsattPoeng(t,v.til);if(v.grunn){row.snooze_grunn=v.grunn;koLegg({op:"update",table:"tasks",id:t.id,row:{snooze_grunn:v.grunn,updated_at:nu()}})}toast("Lagt bort til "+fmt(v.til)+".",()=>{angreUtsatt(w);restore(t.id,p)})}
+      else continue}
+    else if(v.type==="stryk")stryk(t);
+    else if(v.type==="gjort")complete(t);
+    loggHendelse(hendelseTekst(t,v),SY[v.type],t.id,{forrige})}
+  siLukk(r)}
 function siSveip(r,nr){r.bortsveipet=(r.bortsveipet||[]).concat([nr]);koLegg({op:"update",table:"gjoreliste_si",id:r.id,row:{bortsveipet:r.bortsveipet}});
   if(siSynlige(r).every(e=>(r.valgte||[]).includes(e.nr)))siLukk(r);else render()}
 function siVelg(t,r,nr){const v=(r.valg||[])[nr],row=ROWS.tasks[t.id];if(!v||!row)return;LASTACT=Date.now();
   r.valgte=(r.valgte||[]).concat([nr]);koLegg({op:"update",table:"gjoreliste_si",id:r.id,row:{valgte:r.valgte,valgt:nr}});
   const nu=()=>new Date().toISOString();
-  SIHOLD.add(t.id);const forrige=Object.assign({},row);
+  SIHOLD.add(t.id);if(SI_VED_FERDIG.includes(v.type)){render();return}const forrige=Object.assign({},row);
   loggHendelse(hendelseTekst(t,v),{legg_bort:"moon",stryk:"xmark",gjort:"checkmark.circle",ny_oppgave:"plus.circle",omskriv:"pencil",del_opp:"square.split.2x1"}[v.type]||"sparkles",t.id,v.type==="ny_oppgave"?null:{forrige});
   if(v.type==="omskriv"&&v.t)endreTekst(t.id,v.t,v.w??row.w??"");
   else if(v.type==="del_opp"&&(v.steg||[]).length){row.forslag=[{id:"si-"+Date.now(),type:"del_opp",tittel:v.tittel,steg:v.steg,status:"ny"}].concat(row.forslag||[]);
@@ -1765,7 +1786,8 @@ function siMerke(t){const r=siFor(t.id);if(!r)return null;const d=document.creat
   else{d.innerHTML='<span class="sifeil">⚠︎ Claude fikk det ikke til</span> ';const b=document.createElement("button");b.className="btn";b.textContent="Prøv igjen";b.onclick=e=>{e.stopPropagation();siLukk(r,true);siSend(t,r.tekst)};d.appendChild(b)}
   return d}
 /* Boksen – «lootbox light» */
-function siBoks(t,r){const d=document.createElement("div");d.className="siboks"+(SIVIST.has("b"+r.id)?" rolig":"");SIVIST.add("b"+r.id);d.onclick=e=>e.stopPropagation();
+/* Valgene glir inn bare når de nettopp ble klare mens Tor så på; ellers står boksen ferdig (feiljakt 21.12.2026) */
+function siBoks(t,r){const d=document.createElement("div");d.className="siboks"+(SIVIST.has("b"+r.id)||!SIPULS.has(t.id)?" rolig":"");SIVIST.add("b"+r.id);d.onclick=e=>e.stopPropagation();
   d.innerHTML='<div class="sih"><span>✨ Claude foreslår</span></div>';
   siSynlige(r).forEach(({nr,v},pos)=>{const valgt=(r.valgte||[]).includes(nr);const b=document.createElement("div");b.className="sivalg"+(valgt?" valgt":"");b.style.animationDelay=(0.15+pos*0.2)+"s";
     b.tabIndex=0;b.setAttribute("role","button");
@@ -1779,7 +1801,7 @@ function siBoks(t,r){const d=document.createElement("div");d.className="siboks"+
   if(SIFORTELL.has(t.id))d.appendChild(siInput(t,r,"Fortell Claude mer"));
   const f=document.createElement("div");f.className="sifot";
   const fm=document.createElement("button");fm.textContent="💬 Fortell mer";fm.onclick=()=>{if(SIFORTELL.has(t.id))SIFORTELL.delete(t.id);else SIFORTELL.add(t.id);render()};
-  const fe=document.createElement("button");fe.className="sife";fe.textContent="✓ Ferdig";fe.onclick=()=>{d.classList.add("lukker");setTimeout(()=>siLukk(r),320)};
+  const fe=document.createElement("button");fe.className="sife";fe.textContent="✓ Ferdig";fe.onclick=()=>siFerdig(t,r);
   f.append(fm,fe);d.appendChild(f);return d}
 function siInput(t,forrige,plass){const form=document.createElement("form");form.className="siform";form.onclick=e=>e.stopPropagation();
   form.innerHTML='<textarea rows="1" enterkeyhint="send" placeholder="'+(plass||"Si noe om denne")+'" aria-label="'+(plass||"Si noe om denne")+' til Claude"></textarea><button class="sisend" aria-label="Send til Claude">↑</button>';

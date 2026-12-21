@@ -273,3 +273,8 @@ iPhone 1.5.43, Mac 1.1.38 og nettsiden. Tors måte å sortere (triage) på.
 ## Gjentakelse i appen selv (Tor sa ja 20.12.2026)
 - Åpen oppgave (iPhone, Mac og nettsiden): ny del «Gjentakelse» over «Tidspunkt» med velgeren «Gjentas»: Aldri, Hver dag, Annenhver dag, Hver uke, Annenhver uke, Hver måned, Hvert kvartal, Hvert år. Endringen gir angreboble.
 - Bruker det samme feltet (`tasks.e`, dager) som gjentakende oppgaver fra Påminnelser, så «Gjort» flytter oppgaven frem som før.
+
+## «Claude foreslår»: valgene som tar oppgaven ut av lista, venter til Ferdig (feiljakt 21.12.2026)
+- «Legg bort», «Stryk» og «Gjort» i boksen får grønn hake med en gang, men gjøres først når Tor trykker **Ferdig** – før forsvant kortet under fingeren. Ferdig lukker boksen og gjør dem i samme bevegelse (iPhone, Mac og nettsiden).
+- Valgene glir inn ett og ett bare når de nettopp ble klare mens Tor så på. Rulles boksen inn på skjermen, står den ferdig utvidet (før vokste den under rullingen, og lista hakket).
+- Bare den nyeste runden for en oppgave vises; eldre åpne runder lukkes. «Legg bort til <dag>» som alt er passert, vises ikke.
