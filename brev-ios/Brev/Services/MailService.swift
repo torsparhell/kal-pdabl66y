@@ -89,9 +89,14 @@ actor MailService {
     /// Kjører en operasjon med en mappe valgt. Prøver én gang til med ny tilkobling hvis den feiler.
     /// `gjentaEtterStart: false` brukes for APPEND: har operasjonen startet, kan serveren ha tatt imot e-posten
     /// før forbindelsen falt, og et nytt forsøk ga da dobbel kladd eller to kopier i Sendt (feiljakt b07-05).
-    private func inMailbox<T>(_ name: String, først: Bool = false, gjentaEtterStart: Bool = true, _ operation: (IMAPServer, Mailbox.Selection) async throws -> T) async throws -> T {
+    private func inMailbox<T>(_ name: String, først: Bool = false, gjentaEtterStart: Bool = true, avbrytbar: Bool = false, _ operation: (IMAPServer, Mailbox.Selection) async throws -> T) async throws -> T {
         await lås(først: først)
         defer { låsOpp() }
+        // Ble jobben avbrutt mens den sto i kø (f.eks. Tor trykket på en annen mappe), kjøres den ikke:
+        // før ble hvert trykk liggende i køen og kjørt etter tur, så seks trykk på Sendt ga seks hentinger
+        // etter hverandre før noe skjedde (Tor 21.12.2026)
+        // Gjelder bare henting (avbrytbar), aldri arkiver/send/flytt.
+        if avbrytbar { try Task.checkCancellation() }
         var startet = false
         do {
             let server = try await tilkobletMedFrist()
@@ -221,10 +226,12 @@ actor MailService {
     }
 
     /// De nyeste e-postene i en spesialmappe
-    func fetchFolder(_ folder: SpecialFolder, limit: Int = 50) async throws -> [MailItem] {
+    /// `først`: mappen Tor nettopp trykket på går foran bakgrunnsarbeid (forhåndsvisninger, nedlasting, søkeindeks)
+    /// på den ene tilkoblingen – før sto den bak alt dette, og Sendt kunne bruke minutter (Tor 21.12.2026)
+    func fetchFolder(_ folder: SpecialFolder, limit: Int = 50, først: Bool = false) async throws -> [MailItem] {
         let id = account.id
         let name = try await folderName(folder)
-        return try await inMailbox(name) { server, selection in
+        return try await inMailbox(name, først: først, avbrytbar: true) { server, selection in
             guard let latest = selection.latest(limit) else { return [] }
             let infos = try await server.fetchMessageInfosBulk(using: latest)
             return infos.compactMap { info -> MailItem? in
@@ -236,9 +243,9 @@ actor MailService {
     }
 
     /// De nyeste e-postene i en av kontoens egne mapper (fullt IMAP-navn, f.eks. «Foreningen/Styret»)
-    func fetchNamed(_ name: String, limit: Int = 50) async throws -> [MailItem] {
+    func fetchNamed(_ name: String, limit: Int = 50, først: Bool = false) async throws -> [MailItem] {
         let id = account.id
-        return try await inMailbox(name) { server, selection in
+        return try await inMailbox(name, først: først, avbrytbar: true) { server, selection in
             guard let latest = selection.latest(limit) else { return [] }
             let infos = try await server.fetchMessageInfosBulk(using: latest)
             return infos.compactMap { info -> MailItem? in
@@ -289,8 +296,15 @@ actor MailService {
     /// Bare teksten i e-posten, uten vedlegg (Tor 17.12.2026: søk i teksten i e-postene fra de siste 30
     /// dagene). Henter strukturen og så én tekstdel – ren tekst om den finnes, ellers HTML.
     func fetchTekst(_ item: MailItem) async throws -> String? {
+        guard let melding = try await fetchTekstMelding(item) else { return nil }
+        return melding.textBody ?? melding.htmlBody.map { HTMLText.plain(String($0.prefix(150_000))) }
+    }
+
+    /// Bare tekstdelen som en `Message` (uten vedlegg) – til forhåndsvisning i mappene, så en mappe ikke
+    /// laster ned PDF-er og bilder i 25 e-poster bare for å vise første linje (Tor 21.12.2026: mappene hang)
+    func fetchTekstMelding(_ item: MailItem) async throws -> Message? {
         guard let uid = item.info.uid else { return nil }
-        return try await inMailbox(item.folder) { server, _ in
+        return try await inMailbox(item.folder, avbrytbar: true) { server, _ in
             let deler = try await server.fetchStructure(uid)
             let tekstdeler = deler.filter { d in
                 d.disposition?.lowercased().hasPrefix("attachment") != true && (d.filename ?? "").isEmpty
@@ -300,8 +314,7 @@ actor MailService {
                     ?? tekstdeler.first(where: { type($0).hasPrefix("text/html") }) else { return nil }
             var del = valgt
             del.data = try await server.fetchAndDecodeMessagePartData(messageInfo: item.info, part: valgt)
-            let melding = Message(header: item.info, parts: [del])
-            return melding.textBody ?? melding.htmlBody.map { HTMLText.plain(String($0.prefix(150_000))) }
+            return Message(header: item.info, parts: [del])
         }
     }
 

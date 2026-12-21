@@ -57,7 +57,6 @@ final class NettleserSide: NSObject, ObservableObject, WKNavigationDelegate, WKU
     weak var webView: WKWebView?
     private var observasjoner: [NSKeyValueObservation] = []
     /// Hvor hver nedlasting havner, så den kan vises i Finder når den er ferdig
-    fileprivate var nedlastinger: [ObjectIdentifier: URL] = [:]
 
     func koble(_ w: WKWebView) {
         webView = w
@@ -88,6 +87,7 @@ final class NettleserSide: NSObject, ObservableObject, WKNavigationDelegate, WKU
     /// åpnes aldri, så en nettside ikke kan starte programmer eller koble til fildelinger (gjennomgangen 7.12.2026).
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
+        if action.shouldPerformDownload { decisionHandler(.download); return }   // «Last ned bilde» o.l.
         if let url = action.request.url, let s = url.scheme?.lowercased(),
            !["http", "https", "about", "blob", "data"].contains(s) {
             if ["mailto", "tel", "facetime", "facetime-audio"].contains(s), action.navigationType == .linkActivated {
@@ -106,11 +106,22 @@ final class NettleserSide: NSObject, ObservableObject, WKNavigationDelegate, WKU
     }
 
     func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
-        download.delegate = self
+        download.delegate = MacNedlaster.delt
+    }
+
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        download.delegate = MacNedlaster.delt
     }
 }
 
-extension NettleserSide: WKDownloadDelegate {
+/// Nedlastinger fra Brevs nettleser og fra e-posten selv (høyreklikk → «Last ned bilde»). Alt lagres i Nedlastinger
+/// og vises i Finder. Felles, så e-postvisningen og nettleseren oppfører seg likt (Tor 21.12.2026: «Last ned bilde»
+/// lastet ikke ned – e-postvisningen avbrøt nedlastingen).
+@MainActor
+final class MacNedlaster: NSObject, WKDownloadDelegate {
+    static let delt = MacNedlaster()
+    private var nedlastinger: [ObjectIdentifier: URL] = [:]
+
     func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String,
                   completionHandler: @escaping @MainActor (URL?) -> Void) {
         guard let mappe = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first else {
@@ -118,9 +129,10 @@ extension NettleserSide: WKDownloadDelegate {
             return
         }
         // Finnes fila fra før (samme PDF to ganger), får den « (2)» – ellers feilet nedlastingen stille (feiljakt b12-09)
-        let navn = (suggestedFilename as NSString).deletingPathExtension
-        let endelse = (suggestedFilename as NSString).pathExtension
-        var mål = mappe.appendingPathComponent(suggestedFilename)
+        let forslag = suggestedFilename.isEmpty ? "Bilde" : suggestedFilename
+        let navn = (forslag as NSString).deletingPathExtension
+        let endelse = (forslag as NSString).pathExtension
+        var mål = mappe.appendingPathComponent(forslag)
         var nr = 2
         while FileManager.default.fileExists(atPath: mål.path) {
             mål = mappe.appendingPathComponent(endelse.isEmpty ? "\(navn) (\(nr))" : "\(navn) (\(nr)).\(endelse)")
@@ -137,11 +149,12 @@ extension NettleserSide: WKDownloadDelegate {
         }
     }
 
+    /// Feilet: feilbanneret øverst sier fra (før bare et pip, gk-brev-4-05), og feilen lagres i app_feil
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
         let mål = nedlastinger.removeValue(forKey: ObjectIdentifier(download))
         Feillogg.logg("nettleser-nedlasting", "Nedlastingen feilet: " + MailStore.describe(error),
                       detaljer: ["fil": mål?.lastPathComponent ?? "", "feil": String(describing: error)])
-        NSSound.beep()
+        MailStore.aktiv?.actionError = "Nedlastingen feilet: " + MailStore.describe(error)
     }
 }
 

@@ -316,6 +316,7 @@ struct MainView: View {
     private func refreshLoop() async {
         await mail.refresh()
         updateBadge()
+        var runde = 0
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(30))
             // Varslene kommer nå fra mail.refresh() (MailStore, bare Mac), så samme e-post i to kontoer
@@ -323,6 +324,11 @@ struct MainView: View {
             await mail.flushOutbox()
             await mail.refresh()
             updateBadge()
+            // Mappene holdes ferske i bakgrunnen, så de vises med en gang fra hurtigbufferet og er oppdatert
+            // når Tor trykker (Tor 21.12.2026). Én mappe hvert 30. s etter tur, aldri foran innboksen.
+            runde += 1
+            let mappe: SpecialFolder = [.sent, .drafts, .archive, .junk][runde % 4]
+            if mail.scope != .folder(mappe) { await mail.loadFolder(mappe, stille: true) }
         }
     }
 

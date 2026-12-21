@@ -149,7 +149,7 @@ final class MailStore: ObservableObject {
     func items(in scope: MailboxScope) -> [MailItem] {
         let active = Set(accounts.active.map(\.id))
         // Det en regel tar ut av innboksen, vises aldri – heller ikke mens serveren jobber (Tor 2.12.2026)
-        let skjult = hiddenByRule
+        let skjult = hiddenByRule.union(skjultSendOgArkiver)
         let liste = unfiltered(in: scope).filter { item in
             active.contains(item.accountID) && (accountFilter == nil || item.accountID == accountFilter)
                 && !skjult.contains(item.id)
@@ -161,7 +161,7 @@ final class MailStore: ObservableObject {
     /// Brukes til tallene i ☰-menyen.
     func items(in scope: MailboxScope, konto: UUID?) -> [MailItem] {
         let active = Set(accounts.active.map(\.id))
-        let skjult = hiddenByRule
+        let skjult = hiddenByRule.union(skjultSendOgArkiver)
         let liste = unfiltered(in: scope).filter { item in
             active.contains(item.accountID) && (konto == nil || item.accountID == konto)
                 && !skjult.contains(item.id)
@@ -820,7 +820,7 @@ final class MailStore: ObservableObject {
 
     /// Henter de nyeste e-postene i én av kontoens egne mapper. Uten nett beholdes det som alt var hentet.
     func loadEgenMappe(_ konto: UUID, _ navn: String) async {
-        guard let svc = service(konto), let hentet = try? await svc.fetchNamed(navn) else { return }
+        guard let svc = service(konto), let hentet = try? await svc.fetchNamed(navn, først: true) else { return }
         if Task.isCancelled { return }
         let iKø = queuedItemIDs
         egneMappeItems["\(konto.uuidString)|\(navn)"] = hentet
@@ -832,16 +832,19 @@ final class MailStore: ObservableObject {
     // MARK: Spesialmapper
 
     /// Henter Kladd/Sendt/Arkiv/Søppelpost fra alle kontoer
-    func loadFolder(_ folder: SpecialFolder) async {
-        loadingFolder = folder
-        defer { if loadingFolder == folder { loadingFolder = nil } }
+    /// `stille`: oppdatering i bakgrunnen (ingen lastevisning, ikke foran annet arbeid), så mappene er ferske
+    /// når Tor åpner dem (Tor 21.12.2026: «oppdater mappene i bakgrunnen … uten å krasje hele klienten»)
+    func loadFolder(_ folder: SpecialFolder, stille: Bool = false) async {
+        if !stille { loadingFolder = folder }
+        defer { if !stille && loadingFolder == folder { loadingFolder = nil } }
         var fetched: [MailItem] = []
         var feilet = Set<UUID>()
         let list = accounts.active.map { ($0.id, service(for: $0)) }
+        let først = !stille
         await withTaskGroup(of: FetchResult.self) { group in
             for (id, svc) in list {
                 group.addTask {
-                    do { return (id, .success(try await svc.fetchFolder(folder))) }
+                    do { return (id, .success(try await svc.fetchFolder(folder, først: først))) }
                     catch { return (id, .failure(error)) }
                 }
             }
@@ -852,6 +855,8 @@ final class MailStore: ObservableObject {
                 }
             }
         }
+        // Avbrutt (Tor byttet mappe): rør ikke lista – før kunne et avbrutt kall tømme mappen
+        if Task.isCancelled { return }
         // Kontoer som ikke svarte (uten nett): det som alt var hentet beholdes, i stedet for at mappen
         // blir tom eller e-posten fra kontoen forsvinner uten beskjed (gj-b08-03)
         if !feilet.isEmpty {
@@ -874,8 +879,8 @@ final class MailStore: ObservableObject {
         var nye: [(MailItem, String)] = []
         for item in (folderItems[folder] ?? []).prefix(25) where item.preview == nil {
             if Task.isCancelled { break }
-            guard let svc = service(item.accountID), let message = try? await svc.fetchMessage(item) else { continue }
-            bodies[item.id] = message
+            // Bare tekstdelen, ikke hele e-posten med vedlegg (Tor 21.12.2026: mappene hang)
+            guard let svc = service(item.accountID), let message = try? await svc.fetchTekstMelding(item) else { continue }
             nye.append((item, await Self.lagPreview(message)))
         }
         guard !nye.isEmpty else { return }
@@ -1392,6 +1397,19 @@ final class MailStore: ObservableObject {
             leggIUtboks(entry, context: context, at: sendAt)
         }
     }
+
+    /// «Send og arkiver»: samtalen går ut av lista med en gang Tor trykker (Tor 21.12.2026: «det tok flere
+    /// sekunder før den forsvant»). Selve arkiveringen skjer fortsatt først når svaret er levert (gj-b08-05),
+    /// så Angre eller en sendefeil får samtalen tilbake i lista.
+    var skjultSendOgArkiver: Set<String> {
+        var ider = arkiveresNa
+        for e in outbox where e.lastError == nil && e.delivered != true {
+            ider.formUnion(e.arkiverEtter ?? [])
+        }
+        return ider
+    }
+    /// Levert og på vei til arkivet – skjult til arkiveringen har tatt dem ut av lista
+    @Published private var arkiveresNa: Set<String> = []
 
     /// E-post som er på vei inn i utboksen (vedleggene skrives), så appen ikke legges ned før de er lagret
     private var skriverUtboks = 0
@@ -2173,7 +2191,13 @@ final class MailStore: ObservableObject {
             for i in ider.compactMap({ item($0) }) {
                 for t in [i] + samtale(for: i) where t.folder == "INBOX" { mål[t.id] = t }
             }
-            Task { for i in mål.values { await archive(i) } }
+            // Holdes skjult mens arkiveringen går, så raden ikke blinker tilbake (Tor 21.12.2026)
+            let skjul = Set(ider).union(mål.keys)
+            arkiveresNa.formUnion(skjul)
+            Task {
+                for i in mål.values { await archive(i) }
+                arkiveresNa.subtract(skjul)
+            }
         }
         OutboxEntry.saveAll(outbox)
         NotificationManager.shared.cancelOutboxReminder(id)

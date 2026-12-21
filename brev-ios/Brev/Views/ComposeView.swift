@@ -252,16 +252,6 @@ struct ComposeView: View {
                 .buttonStyle(.plain)
                 .accessibilityHint(!headerOpen && (bodyFocused || scrolledAway) ? "Viser mottakere og emne" : "Skjuler mottakere og emne")
             }
-            // Lukk lagrer kladden uten å spørre («Kladd lagret · Forkast» i boblen), søppelbøtta forkaster
-            // («Kladd forkastet · Angre») – som på Mac (Tor 20.12.2026; før «Avbryt» med Slett/Lagre kladd)
-            ToolbarItem(placement: .cancellationAction) {
-                Button { lukkOgLagre() } label: { Label("Lukk", systemImage: "xmark") }
-                    .accessibilityLabel("Lukk og lagre kladden")
-            }
-            ToolbarItem(placement: .cancellationAction) {
-                Button { forkast() } label: { Label("Forkast", systemImage: "trash") }
-                    .accessibilityLabel("Forkast kladden")
-            }
             // Send står først, så den aldri havner i «…» når det blir trangt
             // (innkommende samtale gjorde verktøylinjen lavere og skjøv Send ut, Tor 1.12.2026)
             ToolbarItem(placement: .topBarTrailing) {
@@ -271,6 +261,20 @@ struct ComposeView: View {
                 .buttonStyle(.borderedProminent)
                 .disabled(!canSend)
                 .accessibilityLabel("Send")
+            }
+            // Lukk lagrer kladden uten å spørre («Kladd lagret · Forkast» i boblen), søppelbøtta forkaster
+            // («Kladd forkastet · Angre») – som på Mac (Tor 20.12.2026; før «Avbryt» med Slett/Lagre kladd)
+            ToolbarItem(placement: .cancellationAction) {
+                Button { lukkOgLagre() } label: { Label("Lukk", systemImage: "xmark") }
+                    .accessibilityLabel("Lukk og lagre kladden")
+            }
+            // Med tastaturet oppe står søppelbøtta i «…» i Til-linja: søylen var så kort at
+            // Lukk + Forkast skjøv Send ut i «…» (Tor 21.12.2026: «Send-knappen er borte»)
+            if !tastaturOppe {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button { forkast() } label: { Label("Forkast", systemImage: "trash") }
+                        .accessibilityLabel("Forkast kladden")
+                }
             }
             // Med tastaturet oppe er søylen så kort (særlig med en Live Activity) at alt havnet i «…»,
             // også Send. Da står bare Send i søylen; de andre knappene flytter ned i linja «Til: …»
@@ -284,16 +288,9 @@ struct ComposeView: View {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     attachButtons
                 }
-            } else {
-                // Minimer også i søylen med tastaturet oppe, rett under Send (Tor 15.12.2026).
-                // Tor vet at den kan forsvinne når Dynamic Island/Live Activity gjør søylen kort –
-                // den står derfor også i «…» i Til-linja. Send står først og har forrang.
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { minimize() } label: {
-                        Label("Minimer", systemImage: "arrow.down.right.and.arrow.up.left")
-                    }
-                }
             }
+            // Med tastaturet oppe står Minimer i «…» i Til-linja (Tor 15.12.2026). Fra 21.12.2026 bare der:
+            // i søylen skjøv den Send ut når søylen var kort («Send-knappen er borte»). Send har forrang.
         }
     }
 
@@ -588,6 +585,9 @@ struct ComposeView: View {
                     }
                     Button { minimize() } label: {
                         Label("Minimer", systemImage: "arrow.down.right.and.arrow.up.left")
+                    }
+                    Button(role: .destructive) { forkast() } label: {
+                        Label("Forkast kladden", systemImage: "trash")
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle").frame(width: 44, height: 44)

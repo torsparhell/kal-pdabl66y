@@ -39,6 +39,16 @@ struct MottakerFelt<Felt: View>: View {
 
     /// Usynlig tegn foran det du skriver, så ⌫ i tomt felt merkes (tekstfeltet sier ellers ikke fra)
     private static var vakt: String { "\u{200B}" }
+    /// To ulike vakttegn som byttes etter hver ⌫ i tomt felt. Teksten i lista endres ikke når en boble bare
+    /// markeres, så feltet fikk aldri vakttegnet tilbake – andre ⌫ traff et helt tomt felt og gjorde ingenting
+    /// (Tor 21.12.2026: «kan fortsatt ikke backspace for å fjerne navnet»). Nytt tegn = feltet tegnes på nytt.
+    private static let vakter = ["\u{200B}", "\u{2060}"]
+    @State private var vaktNr = 0
+    private var vaktNå: String { Self.vakter[vaktNr % 2] }
+    private static func harVakt(_ s: String) -> Bool { vakter.contains { s.contains($0) } }
+    private static func utenVakt(_ s: String) -> String {
+        vakter.reduce(s) { $0.replacingOccurrences(of: $1, with: "") }
+    }
 
     var body: some View {
         let delt = Self.deler(tekst)
@@ -210,25 +220,27 @@ struct MottakerFelt<Felt: View>: View {
 
     private func utkastBinding(ferdige: [String], utkast: String) -> Binding<String> {
         Binding(
-            get: { Self.vakt + utkast },
+            get: { vaktNå + utkast },
             set: { rå in
-                let ny = rå.replacingOccurrences(of: Self.vakt, with: "")
+                let ny = Self.utenVakt(rå)
                 // Uendret tekst (Mac skriver feltet tilbake når det mister fokus): gjør ingenting.
                 // Før ble det du skrev borte når du trykket Kopi/Bcc – i det øyeblikket viser feltet tomt,
                 // og den tomme teksten ble skrevet over adressen (Tor 17.12.2026).
-                if rå.contains(Self.vakt), ny == utkast || ny == Self.deler(tekst).utkast { return }
+                if Self.harVakt(rå), ny == utkast || ny == Self.deler(tekst).utkast { return }
                 // Feltet har ikke fokus lenger: det er Mac som skriver tilbake, ikke deg som skriver.
                 // Det skal aldri viske ut en adresse som ikke er blitt boble ennå (Tor 17.12.2026).
                 if !fokus.aktiv { return }
                 // ⌫ i tomt felt: vakttegnet er borte og det var ingenting skrevet
-                if !rå.contains(Self.vakt), ny.isEmpty, utkast.isEmpty {
+                if !Self.harVakt(rå), ny.isEmpty, utkast.isEmpty {
                     guard let siste = ferdige.indices.last else { return }
-                    if markert == siste {
-                        fjern(siste)
+                    // Markert boble (med ⌫ eller et klikk på den) fjernes – ikke bare den siste
+                    if let m = markert, ferdige.indices.contains(m) {
+                        fjern(m)
                     } else {
                         markert = siste
-                        tekst = Self.sett(ferdige, "")   // tegner feltet på nytt med vakttegnet
+                        tekst = Self.sett(ferdige, "")
                     }
+                    vaktNr += 1   // nytt vakttegn, så feltet får det tilbake og neste ⌫ merkes
                     return
                 }
                 markert = nil

@@ -1033,6 +1033,12 @@ struct MacHTMLView: NSViewRepresentable {
 
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                      decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
+            // Høyreklikk → «Last ned bilde» / «Last ned lenket fil»: lagres i Nedlastinger. Før havnet den i
+            // «skal ikke navigere»-grenen under og ble avbrutt (Tor 21.12.2026)
+            if action.shouldPerformDownload {
+                decisionHandler(.download)
+                return
+            }
             if action.navigationType == .linkActivated, let url = action.request.url {
                 // Bare vanlige lenker åpnes utenfor Brev: aldri file:, smb:, vnc: o.l. fra en e-post (gjennomgangen 7.12.2026)
                 if !onLink(url), ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") {
@@ -1047,6 +1053,14 @@ struct MacHTMLView: NSViewRepresentable {
                 // Skjema, meta refresh og omdirigering skal ikke kunne sende e-postvisningen til en nettside
                 decisionHandler(.cancel)
             }
+        }
+
+        func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+            download.delegate = MacNedlaster.delt
+        }
+
+        func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+            download.delegate = MacNedlaster.delt
         }
     }
 }
@@ -1172,9 +1186,15 @@ struct MacSamtaleView: View {
             // Arkiverte e-poster tidligere i samtalen hentes og legges øverst, som i Spark (Tor 9.12.2026)
             .task(id: item.id) { await mail.hentTidligereISamtale(item) }
             .onChange(of: state.inlineSvar) { _, ny in
-                guard ny != nil else { return }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                    withAnimation(.snappy) { rull.scrollTo("bunn", anchor: .bottom) }
+                guard let ny else { return }
+                // Rull så hele svarfeltet synes, også når det vokser etter at det er tegnet (signatur, sitat).
+                // Før rullet den bare til bunnen 0,15 s etter, og svarfeltet lå halvveis under kanten
+                // (Tor 21.12.2026: «åpnet nytt vindu helt i bunn istedenfor å scrolle ned til det»).
+                for forsinkelse in [0.15, 0.45, 0.9] {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + forsinkelse) {
+                        guard state.inlineSvar?.id == ny.id else { return }
+                        withAnimation(.snappy) { rull.scrollTo(ny.id, anchor: .top) }
+                    }
                 }
             }
             // Svar som kommer mens samtalen er åpen: nederst med en gang, og boblen sier fra (Tor 8.12.2026)
