@@ -178,7 +178,7 @@ fun MonstreSkjerm(d: Data, idag: LocalDate, modifier: Modifier = Modifier) {
                         }
                         Rapport.del(ctx, fil)
                     }
-                }, modifier = Modifier.padding(top = 8.dp)) { Icon(Icons.Outlined.PictureAsPdf, null, Modifier.size(18.dp)); Text(" Lag PDF") }
+                }, modifier = Modifier.padding(top = 8.dp)) { Icon(Icons.Outlined.PictureAsPdf, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Lag PDF") }
             }
         }
         Spacer(Modifier.height(80.dp))
@@ -196,7 +196,7 @@ private fun ikon(navn: String): ImageVector = when (navn) {
 private fun FunnTittel(ikon: ImageVector, tekst: String) {
     Row(verticalAlignment = Alignment.Top) {
         Icon(ikon, null, Modifier.size(20.dp), tint = LocalPalett.current.aksent2)
-        Text(" $tekst", style = MaterialTheme.typography.bodyLarge)
+        Spacer(Modifier.width(6.dp)); Text(tekst, style = MaterialTheme.typography.bodyLarge)
     }
 }
 

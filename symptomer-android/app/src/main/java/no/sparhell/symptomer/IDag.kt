@@ -138,7 +138,7 @@ private fun PagaarKort(h: Hendelse, navn: String, onEndre: () -> Unit) {
         Column(Modifier.fillMaxWidth().padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Bolt, null, Modifier.size(18.dp))
-                Text(" $navn · ${if (varighet < 60) "$varighet min" else "${varighet / 60} t ${varighet % 60} min"}",
+                Spacer(Modifier.width(6.dp)); Text("$navn · ${if (varighet < 60) "$varighet min" else "${varighet / 60} t ${varighet % 60} min"}",
                     style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 StyrkeMerke(h.styrke)
             }
@@ -178,7 +178,7 @@ private fun FastKort(s: Symptom, maks: List<Int?>, fysioGjort: Int, onTrykk: () 
             }
             if (s.fysioPerUke > 0) Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.SelfImprovement, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(" Fysioøvelser $fysioGjort av ${s.fysioPerUke} denne uka", style = MaterialTheme.typography.bodyMedium,
+                Spacer(Modifier.width(6.dp)); Text("Fysioøvelser $fysioGjort av ${s.fysioPerUke} denne uka", style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
                 FilledTonalButton(onClick = { Handling.fysioGjort(ctx, s) }, contentPadding = PaddingValues(horizontal = 12.dp)) {
                     Icon(Icons.Outlined.Check, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Gjort")
@@ -202,7 +202,7 @@ private fun SyklusRad(d: Data, idag: LocalDate) {
                 sist != null -> "Syklusdag ${java.time.temporal.ChronoUnit.DAYS.between(sist.start, idag) + 1}"
                 else -> "Syklus"
             }
-            Text(" $tekst", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Spacer(Modifier.width(6.dp)); Text(tekst, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
             if (aapen) TextButton(onClick = { Handling.mensFerdig(ctx, idag) }) { Text("Ferdig") }
             else if (dag == null) TextButton(onClick = { Handling.mensStartet(ctx, idag) }) { Text("Mens startet") }
         }
@@ -276,7 +276,7 @@ fun LoggArk(d: Data, ark: Ark, onLukk: () -> Unit, onByttTil: (Ark) -> Unit) {
             Detaljer(d, symptom, h)
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (h.pagaar) OutlinedButton(onClick = { Handling.over(ctx, h.id); onLukk() }) { Text("Over") }
-                TextButton(onClick = { Handling.slett(ctx, h.id); onLukk() }) { Icon(Icons.Outlined.Delete, null, Modifier.size(18.dp)); Text(" Slett") }
+                TextButton(onClick = { Handling.slett(ctx, h.id); onLukk() }) { Icon(Icons.Outlined.Delete, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Slett") }
                 Spacer(Modifier.weight(1f))
                 Button(onClick = onLukk) { Text("Ferdig") }
             }

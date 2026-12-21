@@ -135,7 +135,7 @@ fun InnstillingerSkjerm(d: Data, onTilbake: () -> Unit) {
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
                         d.inn.helsePa && harHelse -> Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Outlined.CheckCircle, null, Modifier.size(18.dp))
-                            Text(" Koblet til", modifier = Modifier.weight(1f))
+                            Spacer(Modifier.width(6.dp)); Text("Koblet til", modifier = Modifier.weight(1f))
                             TextButton(onClick = { Handling.innstillinger(ctx) { it.copy(helsePa = false) }; Helse.sovn.value = emptyMap() }) { Text("Koble fra") }
                         }
                         else -> FilledTonalButton(onClick = { sporHelse.launch(Helse.TILLATELSER) }, modifier = Modifier.padding(top = 8.dp)) { Text("Koble til") }
@@ -217,7 +217,7 @@ private fun SymptomArk(s: Symptom, onLukk: () -> Unit) {
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = 16.dp)) {
-                TextButton(onClick = { Handling.skjulSymptom(ctx, s); onLukk() }) { Icon(Icons.Outlined.Delete, null, Modifier.size(18.dp)); Text(" Fjern fra lista") }
+                TextButton(onClick = { Handling.skjulSymptom(ctx, s); onLukk() }) { Icon(Icons.Outlined.Delete, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Fjern fra lista") }
                 Spacer(Modifier.weight(1f))
                 Button(onClick = onLukk) { Text("Ferdig") }
             }
