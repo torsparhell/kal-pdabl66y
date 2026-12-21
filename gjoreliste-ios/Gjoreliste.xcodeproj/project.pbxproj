@@ -106,6 +106,7 @@
 		BB0000000000000000000021 /* GjorelisteWidgets */ = {isa = PBXFileSystemSynchronizedRootGroup; path = GjorelisteWidgets; sourceTree = "<group>"; };
 		BB0000000000000000000022 /* Shared */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Shared; sourceTree = "<group>"; };
 		DD0000000000000000000002 /* GjorelisteDel */ = {isa = PBXFileSystemSynchronizedRootGroup; path = GjorelisteDel; sourceTree = "<group>"; };
+		FA0000000000000000000A01 /* Pausespill */ = {isa = PBXFileSystemSynchronizedRootGroup; name = Pausespill; path = ../felles/Pausespill; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -151,6 +152,7 @@
 		BB0000000000000000000004 = {
 			isa = PBXGroup;
 			children = (
+				FA0000000000000000000A01 /* Pausespill */,
 				BB0000000000000000000002 /* Gjoreliste */,
 				BB0000000000000000000021 /* GjorelisteWidgets */,
 				BB0000000000000000000022 /* Shared */,
@@ -254,6 +256,7 @@
 			fileSystemSynchronizedGroups = (
 				BB0000000000000000000002 /* Gjoreliste */,
 				BB0000000000000000000022 /* Shared */,
+				FA0000000000000000000A01 /* Pausespill */,
 			);
 			name = Gjoreliste;
 			packageProductDependencies = (

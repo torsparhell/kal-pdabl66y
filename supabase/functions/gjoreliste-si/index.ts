@@ -89,6 +89,9 @@ deler rundt 24 tegn til sammen, så er den ene kort, kan den andre være lengre.
 skriv heller lengre og tydelig – klar tekst er viktigere enn kort.
 Regler om Tor (følg dem): små biter, aldri en vegg; korte titler uten fyllord, aldri «…»; han velger aldri dager selv, så
 foreslå dato bare når teksten hans gir grunnlag; e-post til ledelsen: kort og saklig. Kontekst om ham står under.
+DATOER (Tor 21.12.2026: «du foreslår å sende "mandag" men da må det jo stå "i dag"»): valgene kan bli lest flere dager
+senere, så skriv aldri en ukedag alene («mandag», «sender mandag»). Skriv datoen med ukedag og dato («mandag 21.12»);
+appen gjør den om til «i dag» eller «i går» når Tor leser. Er datoen i dag når du skriver, skriv «i dag (21.12)».
 Svar BARE med JSON: {"valg": [ ... ]}`;
 
 // deno-lint-ignore no-explicit-any

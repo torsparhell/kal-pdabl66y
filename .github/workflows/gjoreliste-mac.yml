@@ -19,6 +19,7 @@ on:
       - "gjoreliste-ios/Gjoreliste/Tellere.swift"
       # Bare de delene av felles/ appen bruker (se felles/README.md)
       - "felles/Package.swift"
+      - "felles/Pausespill/**"
       - "felles/Sources/Felles/Krasjrapport.swift"
       - "felles/Sources/Felles/Supabase.swift"
       - "gjoreliste-ios/Gjoreliste/Spill.swift"

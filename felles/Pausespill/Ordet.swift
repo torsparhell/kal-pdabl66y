@@ -1,0 +1,245 @@
+// Ordet – norsk ordgjetting med fem bokstaver og seks forsøk (Pausespill, Tor 21.12.2026).
+// Dagens ord er likt hele dagen; «Nytt ord» gir et tilfeldig ord etterpå.
+// Grønn = riktig plass, gul = finnes et annet sted, grå = finnes ikke. Ingen rødfarge.
+import Foundation
+import SwiftUI
+
+struct OrdetTilstand: Codable, Equatable {
+    var ord: String
+    var gjetninger: [String] = []
+    var dag: String
+    var dagens: Bool
+    var vunnetPaRad: Int = 0
+    var ferdig: Bool { gjetninger.last == ord || gjetninger.count >= 6 }
+    var vunnet: Bool { gjetninger.last == ord }
+}
+
+enum OrdetFarge: Int { case ukjent, ikke, annetSted, riktig }
+
+private func vurder(_ gjett: [Character], _ svar: [Character]) -> [OrdetFarge] {
+    var res = Array(repeating: OrdetFarge.ikke, count: 5)
+    var igjen: [Character: Int] = [:]
+    for i in 0..<5 {
+        if gjett[i] == svar[i] { res[i] = .riktig } else { igjen[svar[i], default: 0] += 1 }
+    }
+    for i in 0..<5 where res[i] != .riktig {
+        if let n = igjen[gjett[i]], n > 0 { res[i] = .annetSted; igjen[gjett[i]] = n - 1 }
+    }
+    return res
+}
+
+struct OrdetView: View {
+    @Environment(\.pausespillFarge) private var farge
+    @State private var t: OrdetTilstand = OrdetView.start()
+    @State private var skriver = ""
+    @State private var rist = 0
+    @State private var beskjed: String?
+    @State private var vist = 0
+    @FocusState private var fokus: Bool
+
+    private static func dagensOrd() -> String {
+        let l = Ordlister.svar
+        var g = PausespillTilfeldig(UInt64(PausespillDag.nummer) &* 7919)
+        return l[Int(g.next() % UInt64(l.count))]
+    }
+    static func start() -> OrdetTilstand {
+        if let s = PausespillLager.les("ordet", OrdetTilstand.self) {
+            // Ny dag: nytt dagens ord, men rekka beholdes
+            if s.dagens && s.dag != PausespillDag.iso {
+                return OrdetTilstand(ord: dagensOrd(), dag: PausespillDag.iso, dagens: true, vunnetPaRad: s.vunnetPaRad)
+            }
+            return s
+        }
+        return OrdetTilstand(ord: dagensOrd(), dag: PausespillDag.iso, dagens: true)
+    }
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Text(t.dagens ? "Dagens ord" : "Fritt ord")
+                .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+            brett
+            if let b = beskjed {
+                Text(b).font(.subheadline).foregroundStyle(.secondary).transition(.opacity)
+            }
+            if t.ferdig {
+                VStack(spacing: 10) {
+                    if t.vunnet {
+                        PausespillFeiring(tekst: t.gjetninger.count == 1 ? "Første forsøk!" : "Riktig på \(t.gjetninger.count) forsøk")
+                    } else {
+                        Text("Ordet var \(Text(t.ord.uppercased()).bold())").font(.headline)
+                    }
+                    if t.vunnetPaRad > 1 { Text("\(t.vunnetPaRad) på rad").font(.subheadline).foregroundStyle(.secondary) }
+                    Button { nyttOrd() } label: { Label("Nytt ord", systemImage: "arrow.clockwise") }
+                        .buttonStyle(.borderedProminent)
+                }
+            }
+            Spacer(minLength: 4)
+            tastatur
+        }
+        .padding()
+        .frame(maxWidth: 520)
+        .frame(maxWidth: .infinity)
+        .focusable()
+        .focused($fokus)
+        .focusEffectDisabled()
+        .onKeyPress(phases: .down) { k in tast(k) }
+        .onAppear { fokus = true; vist = t.gjetninger.count }
+        .onChange(of: t) { _, ny in PausespillLager.lagre("ordet", ny) }
+        .sensoryFeedback(.error, trigger: rist)
+        .sensoryFeedback(.success, trigger: t.vunnet)
+    }
+
+    // MARK: Brettet
+
+    private var brett: some View {
+        VStack(spacing: 6) {
+            ForEach(0..<6, id: \.self) { rad in
+                HStack(spacing: 6) {
+                    let bokst = bokstaver(rad)
+                    let farger = rad < t.gjetninger.count ? vurder(Array(t.gjetninger[rad]), Array(t.ord)) : Array(repeating: OrdetFarge.ukjent, count: 5)
+                    ForEach(0..<5, id: \.self) { i in
+                        rute(i < bokst.count ? String(bokst[i]) : "", farger[i], snudd: rad < vist, forsinkelse: Double(i) * 0.12)
+                    }
+                }
+                .modifier(Rist(antall: rad == t.gjetninger.count ? CGFloat(rist) : 0))
+            }
+        }
+    }
+
+    private func bokstaver(_ rad: Int) -> [Character] {
+        if rad < t.gjetninger.count { return Array(t.gjetninger[rad]) }
+        if rad == t.gjetninger.count && !t.ferdig { return Array(skriver) }
+        return []
+    }
+
+    private func rute(_ b: String, _ f: OrdetFarge, snudd: Bool, forsinkelse: Double) -> some View {
+        let bak: Color = f == .riktig ? farge : f == .annetSted ? Color(red: 0.86, green: 0.68, blue: 0.18) : f == .ikke ? Color.gray.opacity(0.55) : .clear
+        return Text(b.uppercased())
+            .font(.system(size: 26, weight: .bold, design: .rounded))
+            .frame(width: 52, height: 52)
+            .foregroundStyle(f == .ukjent ? AnyShapeStyle(Color.primary) : AnyShapeStyle(Color.white))
+            .background(snudd ? bak : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(snudd && f != .ukjent ? .clear : (b.isEmpty ? Color.gray.opacity(0.3) : Color.gray.opacity(0.7)), lineWidth: 2)
+            }
+            .rotation3DEffect(.degrees(snudd && f != .ukjent ? 360 : 0), axis: (x: 1, y: 0, z: 0))
+            .animation(.easeInOut(duration: 0.45).delay(forsinkelse), value: snudd)
+            .scaleEffect(b.isEmpty || f != .ukjent ? 1 : 1.04)
+            .animation(.spring(duration: 0.15), value: b)
+    }
+
+    // MARK: Tastaturet
+
+    private static let rader: [[String]] = [
+        Array("qwertyuiopå").map(String.init),
+        Array("asdfghjkløæ").map(String.init),
+        ["⏎"] + Array("zxcvbnm").map(String.init) + ["⌫"],
+    ]
+
+    private var tastatur: some View {
+        let kjent = kjenteFarger()
+        return VStack(spacing: 6) {
+            ForEach(Array(Self.rader.enumerated()), id: \.offset) { _, rad in
+                HStack(spacing: 4) {
+                    ForEach(rad, id: \.self) { k in
+                        let f = kjent[k] ?? .ukjent
+                        Button { trykk(k) } label: {
+                            Group {
+                                if k == "⏎" { Image(systemName: "return") }
+                                else if k == "⌫" { Image(systemName: "delete.left") }
+                                else { Text(k.uppercased()) }
+                            }
+                            .font(.system(size: 17, weight: .semibold, design: .rounded))
+                            .frame(maxWidth: k.count > 1 || k == "⏎" || k == "⌫" ? 52 : 36, minHeight: 46)
+                            .frame(maxWidth: .infinity)
+                            .foregroundStyle(f == .ukjent ? AnyShapeStyle(Color.primary) : AnyShapeStyle(Color.white))
+                            .background(tastFarge(f), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(k == "⏎" ? "Gjett" : k == "⌫" ? "Slett" : k)
+                    }
+                }
+            }
+        }
+        .disabled(t.ferdig)
+        .opacity(t.ferdig ? 0.5 : 1)
+    }
+
+    private func tastFarge(_ f: OrdetFarge) -> Color {
+        switch f {
+        case .riktig: return farge
+        case .annetSted: return Color(red: 0.86, green: 0.68, blue: 0.18)
+        case .ikke: return Color.gray.opacity(0.55)
+        case .ukjent: return Color.gray.opacity(0.18)
+        }
+    }
+
+    private func kjenteFarger() -> [String: OrdetFarge] {
+        var m: [String: OrdetFarge] = [:]
+        for g in t.gjetninger.prefix(vist) {
+            for (c, f) in zip(g, vurder(Array(g), Array(t.ord))) {
+                let k = String(c)
+                if (m[k]?.rawValue ?? 0) < f.rawValue { m[k] = f }
+            }
+        }
+        return m
+    }
+
+    // MARK: Handlinger
+
+    private func tast(_ k: KeyPress) -> KeyPress.Result {
+        if k.key == .return { trykk("⏎"); return .handled }
+        if k.key == .delete || k.key == .deleteForward { trykk("⌫"); return .handled }
+        let c = k.characters.lowercased()
+        if c.count == 1, "abcdefghijklmnopqrstuvwxyzæøå".contains(c) { trykk(c); return .handled }
+        return .ignored
+    }
+
+    private func trykk(_ k: String) {
+        guard !t.ferdig else { return }
+        beskjed = nil
+        if k == "⌫" { if !skriver.isEmpty { skriver.removeLast() }; return }
+        if k == "⏎" { gjett(); return }
+        if skriver.count < 5 { skriver += k }
+    }
+
+    private func gjett() {
+        guard skriver.count == 5 else { avvis("For kort – ordet har fem bokstaver"); return }
+        guard Ordlister.gjett.contains(skriver) else { avvis("Finner ikke «\(skriver.uppercased())» i ordlista"); return }
+        t.gjetninger.append(skriver)
+        skriver = ""
+        if t.ferdig { t.vunnetPaRad = t.vunnet ? t.vunnetPaRad + 1 : 0 }
+        vist = t.gjetninger.count
+    }
+
+    private func avvis(_ tekst: String) {
+        withAnimation(.default) { rist += 1 }
+        withAnimation { beskjed = tekst }
+    }
+
+    private func nyttOrd() {
+        let l = Ordlister.svar
+        var ny = l.randomElement() ?? t.ord
+        while ny == t.ord { ny = l.randomElement() ?? ny }
+        withAnimation {
+            t = OrdetTilstand(ord: ny, dag: PausespillDag.iso, dagens: false, vunnetPaRad: t.vunnetPaRad)
+            vist = 0
+            skriver = ""
+            beskjed = nil
+        }
+    }
+}
+
+/// Raden rister sidelengs når ordet ikke godtas.
+struct Rist: GeometryEffect {
+    var antall: CGFloat
+    var animatableData: CGFloat {
+        get { antall }
+        set { antall = newValue }
+    }
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        ProjectionTransform(CGAffineTransform(translationX: 8 * sin(antall * .pi * 4), y: 0))
+    }
+}

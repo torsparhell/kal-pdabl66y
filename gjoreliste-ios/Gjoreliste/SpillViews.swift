@@ -395,6 +395,176 @@ struct PrioritetKnapper: View {
     }
 }
 
+// MARK: - Den nye høyre ruten / oppgavearket (Tor 21.12.2026, skisse godkjent: «Ellers er skissen god»)
+
+/// Prioritet som én valgknapp med tre deler. Erstatter Hev/Demp-knappene og «Viktig for meg» / «Kan vente» i oppgaven
+/// (Hev og Demp finnes fortsatt i menyene og på poengkapselen).
+struct PrioritetVelger: View {
+    @EnvironmentObject var store: Store
+    let task: TaskRow
+    var body: some View {
+        // Én linje når det er plass, ellers valgknappen under ordet (den ytre skjermen er smal)
+        ViewThatFits(in: .horizontal) {
+            HStack {
+                Text("Prioritet")
+                Spacer(minLength: 8)
+                velger.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Prioritet")
+                velger
+            }
+        }
+        .sensoryFeedback(.selection, trigger: store.prioritet(task))
+    }
+    private var velger: some View {
+        Picker("Prioritet", selection: Binding(get: { store.prioritet(task) }, set: { p in Task { await store.settPrioritet(task, p) } })) {
+            Text("Dempet").tag(Prioritet.dempet)
+            Text("Normal").tag(Prioritet.normal)
+            Text("Hevet").tag(Prioritet.hevet)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+    }
+}
+
+/// «Poeng 50 av 100»: trykk viser hva poengene består av, med Full / Halv / Av, i en lys grønn boks.
+struct PoengRad: View {
+    @EnvironmentObject var store: Store
+    let task: TaskRow
+    @State private var apen = false
+    var body: some View {
+        Button { withAnimation(.snappy) { apen.toggle() } } label: {
+            HStack {
+                Text("Poeng").foregroundStyle(.primary)
+                Spacer()
+                Text("\(store.score(task)) av 100").bold().monospacedDigit().foregroundStyle(accent)
+                Image(systemName: "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(apen ? 180 : 0))
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(apen ? "Skjul hva poengene består av" : "Vis hva poengene består av")
+        if apen {
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(store.scoreParts(task)) { part in
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(part.title).font(.subheadline.weight(.semibold))
+                            Spacer()
+                            Text(part.points > 0 ? "+\(part.points)" : "\(part.points)").monospacedDigit()
+                        }
+                        Text(part.detail).font(.footnote).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if part.adjustable && part.raw > 0 {
+                            Picker(part.title, selection: Binding(get: { part.adjust },
+                                                                  set: { v in Task { await store.setAdjust(task, part.key, v) } })) {
+                                Text("Full").tag(1.0)
+                                Text("Halv").tag(0.5)
+                                Text("Av").tag(0.0)
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                        }
+                    }
+                }
+            }
+            .padding(10)
+            .background(accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .transition(.opacity.combined(with: .move(edge: .top)))
+        }
+    }
+}
+
+/// Én grå linje under tittelen: hvor oppgaven kom fra. Trykk viser kildene (sitat, lenke), som «Hvor kommer dette fra» før.
+struct KildeLinje: View {
+    @EnvironmentObject var store: Store
+    let task: TaskRow
+    @State private var apen = false
+    var body: some View {
+        let kilder = task.src ?? []
+        let forste = kilder.first
+        let hvor = store.kildeKort(task)?.0
+        let tekst = ["Fra " + (forste?.who ?? hvor ?? "Claude"), forste?.at].compactMap { $0 }.joined(separator: " · ")
+        VStack(alignment: .leading, spacing: 6) {
+            Button { if !kilder.isEmpty { withAnimation(.snappy) { apen.toggle() } } } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: store.kildeKort(task)?.1 ?? "sparkles")
+                    Text(tekst).fixedSize(horizontal: false, vertical: true)
+                    if !kilder.isEmpty {
+                        Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                            .rotationEffect(.degrees(apen ? 90 : 0))
+                    }
+                }
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if apen {
+                ForEach(kilder, id: \.self) { s in
+                    VStack(alignment: .leading, spacing: 3) {
+                        let meta = [s.at, s.who, s.k].compactMap { $0 }.joined(separator: " · ")
+                        if !meta.isEmpty { Text(meta).font(.caption).foregroundStyle(.secondary) }
+                        if let q = s.q { Text("«\(q)»").italic().font(.subheadline).fixedSize(horizontal: false, vertical: true) }
+                        if let u = s.url, let url = URL(string: u) {
+                            Link(s.t ?? "Åpne", destination: url).font(.subheadline)
+                        } else if let tt = s.t {
+                            Text(tt).font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+            }
+        }
+    }
+}
+
+/// «Ikke før kl.» på én rad: bryter, og klokkeslettet når den er på.
+struct IkkeForKlRad: View {
+    @EnvironmentObject var store: Store
+    let task: TaskRow
+    var body: some View {
+        LabeledContent("Ikke før kl.") {
+            HStack(spacing: 8) {
+                if task.kl != nil {
+                    DatePicker("Tidspunkt", selection: Binding(get: { Self.tid(task.kl) },
+                                                               set: { d in Task { await store.setTime(task, Self.hhmm(d)) } }),
+                               displayedComponents: .hourAndMinute)
+                        .labelsHidden()
+                }
+                Toggle("Ikke før kl.", isOn: Binding(get: { task.kl != nil },
+                                                     set: { on in Task { await store.setTime(task, on ? (task.kl ?? "18:00") : nil) } }))
+                    .labelsHidden()
+            }
+        }
+    }
+    static func tid(_ kl: String?) -> Date {
+        let hm = (kl ?? "18:00").split(separator: ":").compactMap { Int($0) }
+        return Calendar.current.date(bySettingHour: hm.first ?? 18, minute: hm.count > 1 ? hm[1] : 0, second: 0, of: Date()) ?? Date()
+    }
+    static func hhmm(_ d: Date) -> String {
+        let c = Calendar.current.dateComponents([.hour, .minute], from: d)
+        return String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)
+    }
+}
+
+/// «Gjentas» på én rad, med de samme valgene som før.
+struct GjentasRad: View {
+    @EnvironmentObject var store: Store
+    let task: TaskRow
+    var body: some View {
+        Picker("Gjentas", selection: Binding(get: { task.e ?? 0 }, set: { v in Task { await store.setRepeat(task, v == 0 ? nil : v) } })) {
+            Text("Aldri").tag(0)
+            ForEach(Gjentas.valg, id: \.dager) { v in Text(v.navn).tag(v.dager) }
+            if let e = task.e, !Gjentas.valg.contains(where: { $0.dager == e }) { Text(Gjentas.navn(e)).tag(e) }
+        }
+    }
+}
+
 /// Valgene i menyer (langt trykk, høyreklikk og poengkapselen).
 struct PrioritetMenyvalg: View {
     @EnvironmentObject var store: Store
@@ -527,6 +697,7 @@ struct KlarKort: View {
     /// Kompakt som standard: knappene og linja om hva de bygger på glir ned når Tor trykker på kortet
     /// (Tor 21.12.2026: «syntes ikke de var så gode … putt de inn bak en click to slide down»).
     @State private var utvidet = false
+    @State private var huket = false
 
     var body: some View {
         let h = store.handlinger(task)
@@ -549,10 +720,21 @@ struct KlarKort: View {
                 menyKnapp(h)
             }
             HStack(alignment: .top, spacing: 10) {
+                // Haken fylles og blir stående et øyeblikk før kortet glir ut, som på radene (Tor 21.12.2026: «poppet vekk»)
                 Button {
-                    Task { await store.complete(task) }
+                    guard !huket else { return }
+                    withAnimation(.spring(duration: 0.35, bounce: 0.45)) { huket = true }
+                    Haptikk.suksess()
+                    Task {
+                        try? await Task.sleep(for: .seconds(0.9))
+                        await store.complete(task)
+                        if store.tasks.first(where: { $0.id == task.id }).map(store.isOpenIgnoringTime) ?? false { huket = false }
+                    }
                 } label: {
-                    Image(systemName: "circle").font(.title3).foregroundStyle(.secondary)
+                    Image(systemName: huket ? "checkmark.circle.fill" : "circle").font(.title3)
+                        .foregroundStyle(huket ? AnyShapeStyle(accent) : AnyShapeStyle(.secondary))
+                        .contentTransition(.symbolEffect(.replace))
+                        .symbolEffect(.bounce, value: huket)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Gjort")
@@ -561,6 +743,8 @@ struct KlarKort: View {
                 Button { veksle() } label: {
                     // Kuttes aldri med «…» (Tor 19.12.2026: «Send medlemsmailen for de…»)
                     Text(task.t).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                        .strikethrough(huket, color: .secondary)
+                        .opacity(huket ? 0.45 : 1)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -898,18 +1082,20 @@ struct SiValgRad: View {
     @State private var dx: CGFloat = 0
 
     var body: some View {
+        HStack(alignment: .top, spacing: 0) {
         Button {
-            guard !valgt else { return }
             Haptikk.valg()
-            Task { await store.siVelg(task, rad, nr) }
+            // Trykk igjen på et valgt forslag angrer det (Tor 21.12.2026)
+            if valgt { Task { await store.siAngreValg(task, rad, nr) } } else { Task { await store.siVelg(task, rad, nr) } }
         } label: {
         HStack(alignment: .top, spacing: 8) {
             Image(systemName: valgt ? "checkmark.circle.fill" : valg.symbol)
                 .foregroundStyle(accent).frame(width: 18)
                 .contentTransition(.symbolEffect(.replace))
             VStack(alignment: .leading, spacing: 2) {
-                Text(valg.tittel).font(.subheadline.weight(.semibold)).foregroundStyle(valgt ? accent : .primary)
-                if let b = valg.beskrivelse, !b.isEmpty { Text(b).font(.caption).foregroundStyle(.secondary) }
+                // «mandag 21.12» blir «i dag» når det er i dag (Tor 21.12.2026)
+                Text(store.relativDager(valg.tittel)).font(.subheadline.weight(.semibold)).foregroundStyle(valgt ? accent : .primary)
+                if let b = valg.beskrivelse, !b.isEmpty { Text(store.relativDager(b)).font(.caption).foregroundStyle(.secondary) }
             }
             .multilineTextAlignment(.leading)
             Spacer(minLength: 0)
@@ -919,6 +1105,20 @@ struct SiValgRad: View {
         .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        // Synlig «forkast» (Tor 21.12.2026: «kunne forkaste forslaget ditt») – sveip gjør det samme
+            if !valgt {
+                Button {
+                    Haptikk.valg()
+                    withAnimation(.easeOut(duration: 0.2)) { dx = 500 }
+                    Task { try? await Task.sleep(for: .seconds(0.2)); await store.siSveip(rad, nr) }
+                } label: {
+                    Image(systemName: "xmark").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        .frame(width: 28, height: 28).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Forkast forslaget")
+            }
+        }
         .offset(x: dx)
         .opacity(1 - min(0.6, abs(dx) / 220))
         #if os(iOS)
@@ -932,7 +1132,6 @@ struct SiValgRad: View {
                 .onEnded { g in slutt(g.translation.width) }
         )
         #endif
-        .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(named: "Fjern forslaget") { Task { await store.siSveip(rad, nr) } }
     }
@@ -1264,6 +1463,18 @@ struct RaskeHandlinger: View {
     }
 }
 
+/// Engangslenker til innlogging (…/auth?code=…, token=…) går i loop når de er brukt én gang (Tor 21.12.2026:
+/// newsletter.make.as/auth?code=…). Da åpnes forsiden til nettstedet i stedet.
+func tryggLenke(_ url: URL) -> URL {
+    guard var c = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+    let engang = Set(["code", "token", "access_token", "id_token", "auth", "magic", "otp", "ticket"])
+    let harKode = (c.queryItems ?? []).contains { engang.contains($0.name.lowercased()) }
+    let authSti = c.path.lowercased().range(of: #"(^|/)(auth|login|signin|callback|oauth|magic|verify)(/|$)"#, options: .regularExpression) != nil
+    guard harKode || authSti else { return url }
+    c.path = "/"; c.queryItems = nil; c.fragment = nil
+    return c.url ?? url
+}
+
 /// Det et forslag gjør når du trykker (felles for kortet «Klar til å trykke» og knappene ved feltet – aldri to utgaver).
 @MainActor func utforForslag(_ f: Forslag, task: TaskRow, store: Store, openURL: OpenURLAction) {
     switch f.type ?? "" {
@@ -1280,8 +1491,8 @@ struct RaskeHandlinger: View {
         Task { await store.settForslag(task, f.id, status: "apnet", tekst: "Ringer.") }
     default:
         if let l = f.lenke, let url = URL(string: l), ["http", "https"].contains(url.scheme ?? "") {
-            openURL(url)
-            Task { await store.settForslag(task, f.id, status: "apnet", tekst: "Åpnet.") }
+            // Lenken åpnes, og knappen blir stående til oppgaven er gjort (Tor 21.12.2026: «knappen forsvant»)
+            openURL(tryggLenke(url))
         } else {
             Task { await store.settForslag(task, f.id, status: "godkjent", tekst: "Godkjent. Claude gjør det i neste kjøring.") }
         }

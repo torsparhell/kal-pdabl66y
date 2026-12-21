@@ -302,6 +302,8 @@ final class Store: ObservableObject {
     /// per oppgave som starter den lille ristingen når valgene blir klare.
     @Published var siRader: [SiRad] = []
     @Published var siApen: Set<String> = []
+    /// «Legg bort til en dato» i ⋯-menyen (Tor 21.12.2026): oppgaven arket med datovelgeren gjelder
+    @Published var leggBortDatoId: String?
     @Published var siPuls: [String: Int] = [:]
     var siPoll: Task<Void, Never>?
     /// Oppgaver som blir stående i lista mens «Claude foreslår»-boksen er åpen, også når et valg la dem bort,
@@ -316,6 +318,8 @@ final class Store: ObservableObject {
     @Published var siFeil: [String: SiUtkast] = [:]
     /// Oppgaver som var kort i «Klar til å trykke» da Tor tok et valg: bare de står som kort til Ferdig.
     var siHoldKort: Set<String> = []
+    /// Rekkefølgen på «Klar til å trykke»-kortene sist lista ble tegnet, så et kort som venter på Ferdig ikke flytter seg
+    var sisteKlar: [String] = []
     /// Historikk: valgene i «Claude foreslår» (tabellen gjoreliste_hendelser, Tor 19.12.2026).
     @Published var hendelser: [Hendelse] = []
     /// Hvor langt «Vis N andre» har bladd i «Dagens hjemmeting» (nullstilles ikke – lista roterer)
@@ -1648,13 +1652,75 @@ extension Store {
         Haptikk.valg()
         await apply(n, undoText: "Tilbake i lista.", prev: cur)
     }
-    /// «Gi til …»: oppgaven ligger under Venter, og du blir minnet på å sjekke om tre dager
+    /// «Gi til» (Tor 21.12.2026): Claude skriver en e-post til personen i bakgrunnen og legger den som utkast i Brev
+    /// (samme kø som «Lag utkastet»: tasks.hjelp.status = bestilt → epost-live). Brev åpnes ikke. Oppgaven blir
+    /// stående som «Send utkastet til X: …», og når e-posten er sendt, krysser databasen den av og legger saken
+    /// under Venter (gjoreliste_gi_til_sendt på innsamling.epost).
     func giTil(_ t: TaskRow, _ person: String) async {
         guard let cur = tasks.first(where: { $0.id == t.id }) else { return }
-        let purr = Day.add(today, 3)
-        var n = cur; n.deleg = person; n.deleg_at = today; n.deleg_purr = purr
+        var n = cur
+        n.t = "Send utkastet til \(person): \(cur.t)"
+        let oppgave = [cur.t, cur.w].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
+        n.hjelp = Hjelp(status: "bestilt", knapp: "Lag utkastet", steg: [
+            HjelpSteg(id: "gi_til", tittel: "Gi oppgaven til \(person)",
+                      tekst: "Skriv en kort e-post til \(person) som ber hen ta denne oppgaven. Si hva det gjelder, hvorfor og eventuell frist. Korte avsnitt eller punkter – ingen tekstvegg. Finn adressen i tidligere e-poster.",
+                      pa: true, fast: true, valg: [HjelpValg(id: "person", tittel: person, valgt: true)]),
+            HjelpSteg(id: "oppgaven", tittel: "Oppgaven", tekst: oppgave, pa: true, fast: true),
+        ], resultat: nil, bestilt: Day.nowISO(), gi_til: person, opprinnelig: cur.t)
         Haptikk.valg()
-        await apply(n, undoText: "Gitt til \(person). Ligger under Venter, og jeg minner deg på \(Day.kort(purr)).", prev: cur)
+        await apply(n, undoText: nil, prev: cur)
+        await sendHjelp(t.id, n.hjelp)
+        showUndo("Claude skriver e-posten til \(person) og legger den i Brev.", nil) { [weak self] in
+            guard let self, let i = self.tasks.firstIndex(where: { $0.id == t.id }) else { return }
+            var tilbake = self.tasks[i]
+            tilbake.t = cur.t; tilbake.hjelp = cur.hjelp
+            self.tasks[i] = tilbake
+            await self.iKo(.oppdater("tasks", t.id, ["t": cur.t]))
+            await self.sendHjelp(t.id, cur.hjelp)
+            self.publishWidget()
+        }
+    }
+    private func sendHjelp(_ id: String, _ h: Hjelp?) async {
+        let obj: Any = h.flatMap { try? JSONEncoder().encode($0) }.flatMap { try? JSONSerialization.jsonObject(with: $0) } ?? NSNull()
+        await iKo(.oppdater("tasks", id, ["hjelp": obj]))
+        scheduleSync()
+    }
+    /// «Ikke purr» (Tor 21.12.2026: «muligheten til å drite i å purre»): ut av Venter uten at noen har svart.
+    /// En oppgave du har gitt bort, strykes.
+    func ikkePurr(_ r: VenterRad) async {
+        Haptikk.valg()
+        if r.gitt {
+            guard let cur = tasks.first(where: { $0.id == r.id }) else { return }
+            var n = cur; n.dropped = true; n.done_at = Day.nowISO()
+            await apply(n, undoText: "Purres ikke. Fjernet fra Venter.", prev: cur)
+        } else {
+            await endreVent(r.id, angre: "Purres ikke. Fjernet fra Venter.") { $0.dropped = true }
+        }
+    }
+    /// Teksten i en Venter-rad delt opp (Tor 21.12.2026: «helt latterlig grå wall of text»): den første setningen
+    /// som kort linje, resten som punkter – «NYTT 26.11:» blir et eget punkt som starter med datoen.
+    static func venterDeler(_ s: String) -> (kort: String, punkter: [String]) {
+        var t = s.replacingOccurrences(of: #"\s*NYTT\s+"#, with: ". ", options: .regularExpression)
+        t = t.replacingOccurrences(of: #"\.\s*\.\s"#, with: ". ", options: .regularExpression)
+        var deler: [String] = []
+        let ns = t as NSString
+        var fra = 0
+        let skille = try? NSRegularExpression(pattern: #"(?<!\bkl)(?<!\bca)(?<!\bnr)(?<!\beks)(?<!\binkl)(?<!\bevt)(?<!\bdvs)[.!?]\s+(?=[A-ZÆØÅ0-9«])"#)
+        for m in skille?.matches(in: t, range: NSRange(location: 0, length: ns.length)) ?? [] {
+            deler.append(ns.substring(with: NSRange(location: fra, length: m.range.location + 1 - fra)))
+            fra = m.range.location + m.range.length
+        }
+        if fra < ns.length { deler.append(ns.substring(from: fra)) }
+        deler = deler.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && $0 != "." }
+        guard var kort = deler.first else { return (s, []) }
+        var punkter = Array(deler.dropFirst())
+        // En lang første setning kortes ved tankestreken; resten blir første punkt
+        if kort.count > 90, let r = kort.range(of: " – ") {
+            punkter.insert(String(kort[r.upperBound...]), at: 0)
+            kort = String(kort[..<r.lowerBound])
+        }
+        if kort.hasSuffix(".") { kort.removeLast() }
+        return (kort, punkter)
     }
 
     /// Hele historikken, nyeste dag først (vGjort på nettsiden)

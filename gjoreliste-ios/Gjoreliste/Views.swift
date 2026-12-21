@@ -73,6 +73,10 @@ struct MainView: View {
     @State private var liste: SideList? = .idag
     /// Søk i oppgavene (2.12.2026, likt på nettsiden)
     @State private var sok = ""
+    /// Alle prosjektene i sidepanelet, eller bare de to største (Tor 21.12.2026)
+    @AppStorage("gjoreliste.visAlleProsjekter") private var visAlleProsjekter = false
+    /// Pausespillene i høyre rute når ingen oppgave er valgt (Tor 21.12.2026)
+    @State private var visSpill = false
     @Environment(\.horizontalSizeClass) private var bredde
 
     var body: some View {
@@ -104,6 +108,8 @@ struct MainView: View {
         .sheet(isPresented: Binding(get: { varsler.vist != nil }, set: { if !$0 { varsler.lukk() } })) {
             if let v = varsler.vist { VarselDetaljView(rad: v) }
         }
+        // «Legg bort → Til en dato» fra lista (fra oppgavearket viser arket det selv)
+        .modifier(LeggBortDatoArk(aktiv: selected == nil || bredde == .regular))
     }
 
     // MARK: Ytre skjerm: én liste
@@ -136,6 +142,7 @@ struct MainView: View {
         .sheet(item: $selected) { t in
             DetailView(taskId: t.id).environmentObject(store)
         }
+        .sheet(isPresented: $visSpill) { PausespillView(farge: accent) }
     }
 
     // MARK: Indre skjerm: lister | oppgaver | oppgaven, som Påminnelser (Tor 1.12.2026)
@@ -164,9 +171,21 @@ struct MainView: View {
                 let prosjekter = store.projects.keys.sorted { (store.projects[$0] ?? $0) < (store.projects[$1] ?? $1) }
                     .map { ($0, tall.prosjekt[$0] ?? 0) }.filter { $0.1 > 0 }
                 if !prosjekter.isEmpty {
+                    // Bare de to største prosjektene, resten bak «Vis alle prosjekter» (Tor 21.12.2026). Valgt vises alltid.
+                    let topp = Set(prosjekter.sorted { $0.1 > $1.1 }.prefix(2).map(\.0))
+                    let valgt: String? = { if case .prosjekt(let k) = liste { return k } else { return nil } }()
+                    let synlige = visAlleProsjekter ? prosjekter : prosjekter.filter { topp.contains($0.0) || $0.0 == valgt }
                     Section("Prosjekter") {
-                        ForEach(prosjekter, id: \.0) { k, n in
+                        ForEach(synlige, id: \.0) { k, n in
                             sideRow(.prosjekt(k), store.projects[k] ?? k, "folder", n)
+                        }
+                        if prosjekter.count > 2 {
+                            Button { withAnimation(.snappy) { visAlleProsjekter.toggle() } } label: {
+                                Label(visAlleProsjekter ? "Vis færre" : "Vis alle prosjekter (\(prosjekter.count - synlige.count) til)",
+                                      systemImage: visAlleProsjekter ? "chevron.up" : "chevron.down")
+                                    .foregroundStyle(.secondary)
+                            }
+                            .selectionDisabled()
                         }
                     }
                 }
@@ -195,9 +214,26 @@ struct MainView: View {
         } detail: {
             if let t = selected {
                 DetailView(taskId: t.id, iPanel: true).environmentObject(store).id(t.id)
+            } else if visSpill {
+                // Pausespill (Tor 21.12.2026): felles kode i felles/Pausespill
+                PausespillView(farge: accent)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button { visSpill = false } label: { Label("Lukk spillene", systemImage: "xmark") }
+                        }
+                    }
             } else {
-                ContentUnavailableView("Velg en oppgave", systemImage: "checklist",
-                                       description: Text("Trykk på en oppgave for å se den her. Dra oppgaver til listene til venstre for å flytte dem."))
+                VStack(spacing: 14) {
+                    Image(systemName: "checkmark.circle").font(.system(size: 40)).foregroundStyle(accent)
+                    Text("Velg en oppgave for å se den her").font(.title3)
+                    Text("Eller ta en kort pause").foregroundStyle(.secondary)
+                    Button { visSpill = true } label: {
+                        KnappEtikett(tekst: "Pausespill", symbol: "puzzlepiece", hoyde: 30)
+                    }
+                    .buttonStyle(.bordered)
+                    .padding(.top, 4)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .navigationSplitViewStyle(.balanced)
@@ -415,6 +451,10 @@ struct MainView: View {
                 } label: {
                     GjortSideLabel()
                 }
+                // Pausespill (Tor 21.12.2026): på den indre skjermen ligger de i den tomme høyre ruten
+                Button { visSpill = true } label: {
+                    Label("Pausespill", systemImage: "puzzlepiece")
+                }
             }
         }
         if let e = store.error {
@@ -519,7 +559,8 @@ struct MainView: View {
         } footer: {
             if left > 0 { Text("\(left) til i lista.") }
         }
-        .animation(.spring(duration: 0.45), value: list.map(\.id))
+        // Kortene er med, så et kort som forsvinner etter et valg i «Claude foreslår» glir ut (Tor 21.12.2026: «poppet vekk»)
+        .animation(.spring(duration: 0.45), value: list.map(\.id) + klar.map { "kort-" + $0.id })
     }
 
     /// Åpner oppgaven en widget pekte på, når lista er lastet.
@@ -799,7 +840,7 @@ struct HeroView: View {
         if let ajour {
             let trend = ajour.trend
             Chip(symbol: "target", tint: .teal, text: kort < 2 ? ajour.tekst : ajour.tekst.replacingOccurrences(of: "Ajour ", with: ""),
-                 pil: trend.map { $0 < 0 ? "arrow.down" : ($0 > 0 ? "arrow.up" : "equal") }, pilFarge: (trend ?? 0) < 0 ? accent : .secondary)
+                 pil: trend.map { $0 < 0 ? "arrow.down" : ($0 > 0 ? "arrow.up" : "arrow.right") }, pilFarge: (trend ?? 0) < 0 ? accent : .secondary)
                 .accessibilityLabel(ajour.tekst + (trend.map { $0 < 0 ? ", du tar innpå" : ($0 > 0 ? ", flytter seg lenger fram" : ", uendret") } ?? ""))
         }
         // Er det trangt, forsvinner «Siden sist» heller enn å bli et kryptisk «+80» (Tor 19.12.2026)
@@ -1176,6 +1217,7 @@ struct DetailView: View {
                 if let u = store.undoItem { UndoBanner(item: u) }
             }
             .animation(.spring(duration: 0.3), value: store.undoItem?.id)
+            .modifier(LeggBortDatoArk(aktiv: !iPanel))
             .onAppear { hentTekst() }
             .onChange(of: gjeldende?.t) { _, _ in if !skriver { hentTekst() } }
             .onChange(of: gjeldende?.w) { _, _ in if !skriver { hentTekst() } }
@@ -1210,26 +1252,20 @@ struct DetailView: View {
 
     @ViewBuilder
     private func form(_ t: TaskRow) -> some View {
-        let sources = t.src ?? []
         let docs: [(String, URL)] = (t.docs ?? []).compactMap { d in
             guard let u = d.url, let url = URL(string: u) else { return nil }
             return (d.t ?? "Åpne", url)
         }
         let apen = t.done != true && t.dropped != true
+        // Oppgavearket (Tor 21.12.2026, samme skisse som høyre rute på Mac): knappene rett under tittelen,
+        // notatet lesbart, hvor oppgaven kom fra som én grå linje og detaljene som korte rader.
+        // «Legg bort til en dato» og «Stryk» ligger i ⋯; «Viktig for meg» / «Kan vente» er slått sammen med Prioritet.
         Form {
-            // «Si noe om denne» (Tor 18.12.2026): samme felt som i kortet
-            if apen {
-                Section { SiNoeFelt(task: t) }
-            }
-            // Uka fra kalenderen i avtale- og kollisjonsoppgaver (Tor 19.12.2026)
-            if apen, let a = t.avtale {
-                Section { UkeKort(task: t, avtale: a) }
-            }
             Section {
                 // Blyanten viser at tittel og notat kan endres ved å trykke rett på dem (Tor 7.12.2026)
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     TextField("Oppgave", text: $tittel, axis: .vertical)
-                        .font(.headline)
+                        .font(.title3.weight(.semibold))
                         .focused($skriver)
                         .submitLabel(.done)
                         .onChange(of: tittel) { _, ny in
@@ -1242,17 +1278,10 @@ struct DetailView: View {
                     }
                 }
                 .accessibilityHint("Trykk for å endre")
-                // Vedlegg (bilde eller PDF) under tittelen, med «Legg ved» (Tor 12.12.2026, designvalg punkt 7)
-                VedleggRad(task: t)
-                TextField("Legg til notat", text: $notat, axis: .vertical)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .focused($skriver)
-                    .lineLimit(1...8)
-                // Lenkene i notatet som egne rader mens det ikke redigeres (Tor 12.12.2026)
-                if !skriver { NotatLenker(tekst: notat) }
-                // Gjort eller strøket (åpnet fra søk eller «Gjort i dag»): ingen knapper som krysser av en gang til,
-                // som på Mac (funksjonsgjennomgang 12.12.2026)
+                .listRowSeparator(.hidden)
+                KildeLinje(task: t)
+                    .listRowSeparator(.hidden)
+                // Gjort eller strøket (åpnet fra søk eller «Gjort»): ingen knapper som krysser av en gang til
                 if !apen {
                     HStack {
                         Label(t.done == true ? "Gjort" : "Strøket", systemImage: t.done == true ? "checkmark.circle.fill" : "xmark.circle")
@@ -1295,125 +1324,42 @@ struct DetailView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .listRowSeparator(.hidden)
                 }
+                // Notatet i vanlig tekstfarge (Tor 21.12.2026: «dårlig lesbarhet»)
+                TextField("Legg til notat", text: $notat, axis: .vertical)
+                    .font(.body)
+                    .focused($skriver)
+                    .lineLimit(1...12)
+                // Lenkene i notatet som egne rader mens det ikke redigeres (Tor 12.12.2026)
+                if !skriver { NotatLenker(tekst: notat) }
+                // Vedlegg (bilde eller PDF) med «Legg ved» (Tor 12.12.2026, designvalg punkt 7)
+                VedleggRad(task: t)
+                ForEach(docs.indices, id: \.self) { i in
+                    Link(destination: docs[i].1) { Label(docs[i].0, systemImage: "doc") }
+                }
+            }
+            // «Si noe om denne» (Tor 18.12.2026): samme felt som i kortet
+            if apen {
+                Section { SiNoeFelt(task: t) }
+            }
+            // Uka fra kalenderen i avtale- og kollisjonsoppgaver (Tor 19.12.2026)
+            if apen, let a = t.avtale {
+                Section { UkeKort(task: t, avtale: a) }
             }
             HjelpSeksjoner(task: t)
-            Section {
-                PrioritetKnapper(task: t)
-                HStack {
-                    Text("Score").bold()
-                    Spacer()
-                    Text("\(store.score(t)) av 100").bold().monospacedDigit()
+            if apen {
+                Section {
+                    PrioritetVelger(task: t)
+                    PoengRad(task: t)
+                    GjentasRad(task: t)
+                    IkkeForKlRad(task: t)
                 }
-                DisclosureGroup("Vis hvorfor") {
-                ForEach(store.scoreParts(t)) { part in
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(part.title)
-                            Spacer()
-                            Text(part.points > 0 ? "+\(part.points)" : "\(part.points)")
-                                .monospacedDigit().foregroundStyle(.secondary)
-                        }
-                        Text(part.detail + (part.weight != 1 && part.raw > 0 ? " Teller ×\(Self.num(part.weight)) i innstillingene." : ""))
-                            .font(.footnote).foregroundStyle(.secondary)
-                        if part.adjustable && part.raw > 0 {
-                            Picker(part.title, selection: Binding(get: { part.adjust },
-                                                                  set: { v in Task { await store.setAdjust(t, part.key, v) } })) {
-                                Text("Full").tag(1.0)
-                                Text("Halv").tag(0.5)
-                                Text("Av").tag(0.0)
-                            }
-                            .pickerStyle(.segmented)
-                        }
-                    }
-                    .padding(.vertical, 2)
-                }
-                }
-            } header: {
-                Text("Prioritet og score")
-            } footer: {
-                Text("Lista sorteres etter scoren. Hev eller demp med ett trykk; trykk igjen for normal. Er du uenig i en del, sett den til Halv eller Av.")
+            } else {
+                Section { PoengRad(task: t) }
             }
             ForEach(Array((t.weeks ?? []).enumerated()), id: \.offset) { _, wk in
                 Section(wk.title ?? "Uka") {
                     MiniWeek(week: wk)
                 }
-            }
-            if !sources.isEmpty {
-                Section("Hvor kommer dette fra") {
-                    ForEach(sources, id: \.self) { s in
-                        VStack(alignment: .leading, spacing: 4) {
-                            let metaText = [s.at, s.who, s.k].compactMap { $0 }.joined(separator: " · ")
-                            if !metaText.isEmpty {
-                                Text(metaText).font(.caption).foregroundStyle(.secondary)
-                            }
-                            if let q = s.q { Text("«\(q)»").italic() }
-                            if let u = s.url, let url = URL(string: u) {
-                                Link(s.t ?? "Åpne", destination: url).font(.footnote)
-                            } else if let tt = s.t {
-                                Text(tt).font(.footnote).foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                }
-            }
-            if !docs.isEmpty {
-                Section("Dokumenter") {
-                    ForEach(docs.indices, id: \.self) { i in
-                        Link(docs[i].0, destination: docs[i].1)
-                    }
-                }
-            }
-            if apen {
-            // Gjentakelse i appen selv (forslag 20.12.2026, gren forslag/gjoreliste-gjentakelse)
-            Section {
-                Picker("Gjentas", selection: Binding(
-                    get: { t.e ?? 0 },
-                    set: { v in Task { await store.setRepeat(t, v == 0 ? nil : v) } }
-                )) {
-                    Text("Aldri").tag(0)
-                    ForEach(Gjentas.valg, id: \.dager) { v in Text(v.navn).tag(v.dager) }
-                    if let e = t.e, !Gjentas.valg.contains(where: { $0.dager == e }) {
-                        Text(Gjentas.navn(e)).tag(e)
-                    }
-                }
-            } header: {
-                Text("Gjentakelse")
-            } footer: {
-                Text("Når du trykker Gjort, kommer oppgaven tilbake etter så mange dager.")
-            }
-            Section {
-                Toggle("Ikke før klokka", isOn: Binding(
-                    get: { t.kl != nil },
-                    set: { on in Task { await store.setTime(t, on ? (t.kl ?? "18:00") : nil) } }
-                ))
-                if t.kl != nil {
-                    DatePicker("Tidspunkt", selection: Binding(
-                        get: { Self.time(t.kl) },
-                        set: { d in Task { await store.setTime(t, Self.hhmm(d)) } }
-                    ), displayedComponents: .hourAndMinute)
-                }
-            } header: {
-                Text("Tidspunkt")
-            } footer: {
-                Text("Oppgaven dukker ikke opp i lista før dette klokkeslettet den dagen den skal gjøres.")
-            }
-            Section {
-                Button { Task { await store.star(t, 1) } } label: {
-                    Label(t.star == 1 ? "Viktig for meg (valgt)" : "Viktig for meg", systemImage: t.star == 1 ? "star.fill" : "star")
-                }
-                Button { Task { await store.star(t, -1) } } label: {
-                    Label(t.star == -1 ? "Kan vente (valgt)" : "Kan vente", systemImage: "tortoise")
-                }
-            }
-            Section("Legg bort til en dato") {
-                DatePicker("Dag", selection: $date, in: Date()..., displayedComponents: .date)
-                Button("Legg bort til valgt dag") { snooze(Day.iso(date)) }
-            }
-            Section {
-                Button("Ikke aktuelt – stryk", role: .destructive) {
-                    dismiss(); Task { await store.drop(t) }
-                }
-            }
             }
         }
     }

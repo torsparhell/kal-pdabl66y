@@ -71,6 +71,13 @@ Almanakk og Brev setter sitt eget oppsett ved oppstart i `Services/FellesOppsett
 Den filen har `@_exported import Felles`, så resten av appen ser typene uten egen `import`.
 De andre appene har bare `import Felles` i `<App>App.swift`, der `Krasjrapport.start(app:)` kalles.
 
+## Pausespill (`felles/Pausespill/`, fra 21.12.2026)
+Små spill å kaste bort fem minutter på (Tor 21.12.2026: «lag de spillene som en felles kodeblokk vi kan putte inn andre steder»):
+Ordet (norsk ordgjetting), Sudoku, Bokstavbrikker, 2048 og Minesveiper. Synkronisert mappe (som `felles/Kalender`), kompilert
+inn i **Gjøreliste iOS** og **Gjøreliste Mac**. Vis `PausespillView(farge: …)` – den har sin egen NavigationStack.
+Alt lagres i UserDefaults (`pausespill.*`), ingen nett og ingen KI. Ordlistene (`Ordlister.swift`) er laget av wordfreq (CC BY-SA 4.0).
+Vil en annen app ha spillene: legg mappa inn som synkronisert mappe og `"felles/Pausespill/**"` i workflowens `paths`.
+
 ## Plan (rekkefølge)
 1. ✅ Pilot i Almanakk: Krasjrapport, Google-innlogging, Yr.
 2. ✅ Brev bruker de samme filene, og Krasjrapport er felles i alle appene (3.12.2026).

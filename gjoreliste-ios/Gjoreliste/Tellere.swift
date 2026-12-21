@@ -79,6 +79,10 @@ struct Hjelp: Codable, Hashable {
     var steg: [HjelpSteg]
     var resultat: HjelpResultat?
     var bestilt: String?
+    /// «Gi til» (Tor 21.12.2026): personen utkastet skrives til, og tittelen oppgaven hadde før den ble
+    /// «Send utkastet til …». Databasen krysser av når e-posten er sendt og legger saken under Venter.
+    var gi_til: String? = nil
+    var opprinnelig: String? = nil
 }
 
 extension Store {
@@ -423,12 +427,19 @@ struct HjelpSeksjoner: View {
         if let h = task.hjelp, !h.steg.isEmpty, h.status != "selv" {
             if h.status == "bestilt" || h.status == "klar" {
                 Section("Claude kan hjelpe") {
-                    if h.status == "bestilt" {
+                    if h.status == "bestilt", let p = h.gi_til {
+                        // «Gi til» (Tor 21.12.2026): utkastet lages i det stille, Brev åpnes ikke
+                        Label("Claude skriver e-posten til \(p). Utkastet legges i Brev.", systemImage: "hourglass")
+                    } else if h.status == "bestilt" {
                         Label("Bestilt. Claude lager det i løpet av timen, og e-postutkast dukker opp i Brev.", systemImage: "hourglass")
                         Button("Endre valgene") { var n = h; n.status = "ny"; lagre(n) }
                     } else {
                         Label(h.resultat?.tekst ?? "Utkastet ligger i Brev. Les, rett og send selv.", systemImage: "checkmark.circle.fill")
                             .foregroundStyle(accent)
+                        if let p = h.gi_til {
+                            Text("Når e-posten til \(p) er sendt, krysses denne av og saken legges under Venter.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
                         if let l = h.resultat?.lenke, let url = URL(string: l) {
                             Button("Åpne") { openURL(url) }
                         }
@@ -601,7 +612,7 @@ struct VenterSeksjon: View {
                 VenterRadView(rad: r)
             }
         } footer: {
-            Text("Dette er ikke dine oppgaver. Gi en oppgave til noen med «Gi til …» i oppgaven.")
+            Text("Dette er ikke dine oppgaver. Gi en oppgave til noen med «Gi til» i oppgaven.")
         }
         .animation(.spring(duration: 0.45), value: liste.map(\.id))
     }
@@ -610,12 +621,15 @@ struct VenterSeksjon: View {
 struct VenterRadView: View {
     @EnvironmentObject var store: Store
     let rad: VenterRad
+    /// «Vis mer»: resten av teksten som punkter (Tor 21.12.2026: aldri en grå tekstvegg)
+    @State private var apen = false
     var body: some View {
         let na = rad.purr <= store.today
+        let deler = Store.venterDeler(rad.hva)
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
-                Text(rad.gitt ? "\(rad.hvem) (gitt av deg)" : rad.hvem)
-                    .font(.headline)
+                // Hvem i fet, så det det gjelder i vanlig tekst på samme linje – kort, aldri en grå blokk
+                (Text(rad.hvem).bold() + Text(deler.kort.isEmpty ? "" : " · \(deler.kort)"))
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 Text(store.purrTekst(rad))
@@ -623,11 +637,25 @@ struct VenterRadView: View {
                     .foregroundStyle(na ? AnyShapeStyle(accent) : AnyShapeStyle(.secondary))
                     .fixedSize()
             }
-            if !rad.hva.isEmpty {
-                Text(rad.hva)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+            if rad.gitt {
+                Text("Gitt av deg").font(.caption).foregroundStyle(.secondary)
+            }
+            if !deler.punkter.isEmpty {
+                if apen {
+                    VStack(alignment: .leading, spacing: 5) {
+                        ForEach(Array(deler.punkter.enumerated()), id: \.offset) { _, p in punkt(p) }
+                    }
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                }
+                Button { withAnimation(.snappy) { apen.toggle() } } label: {
+                    Label(apen ? "Vis mindre" : "Vis mer", systemImage: apen ? "chevron.up" : "chevron.down")
+                        .font(.subheadline)
+                }
+                .buttonStyle(.borderless)
+                .tint(accent)
             }
             // Synlige knapper på raden (sveip og høyreklikk/langt trykk gjør det samme)
             HStack(spacing: 8) {
@@ -643,6 +671,12 @@ struct VenterRadView: View {
                 }
                 .buttonStyle(.bordered)
                 .tint(.gray)
+                // «Ikke purr» (Tor 21.12.2026): ut av Venter uten svar, med Angre i boblen
+                Button { Task { await store.ikkePurr(rad) } } label: {
+                    KnappEtikett(tekst: "Ikke purr", symbol: "bell.slash", hoyde: 28)
+                }
+                .buttonStyle(.bordered)
+                .tint(.gray)
             }
             .controlSize(.small)
             .fixedSize()
@@ -653,6 +687,10 @@ struct VenterRadView: View {
                 Label(rad.gitt ? "Ferdig" : "Har svart", systemImage: "checkmark.circle")
             }
             .tint(accent)
+            Button { Task { await store.ikkePurr(rad) } } label: {
+                Label("Ikke purr", systemImage: "bell.slash")
+            }
+            .tint(.gray)
         }
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             Button { Task { await andre() } } label: {
@@ -669,6 +707,25 @@ struct VenterRadView: View {
                 Label(rad.gitt ? "Tilbake til meg" : "Purr senere",
                       systemImage: rad.gitt ? "arrow.uturn.backward" : "clock.arrow.circlepath")
             }
+            Button { Task { await store.ikkePurr(rad) } } label: {
+                Label("Ikke purr", systemImage: "bell.slash")
+            }
+        }
+    }
+    /// Et punkt: en dato først («26.11:», «24.11 kl. 08:45») står i fet
+    private func punkt(_ p: String) -> some View {
+        let dato = p.range(of: #"^\d{1,2}\.\d{1,2}(\.\d{2,4})?( kl\. \d{1,2}[:.]\d{2})?:?"#, options: .regularExpression)
+        return HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text("•").foregroundStyle(.secondary)
+            Group {
+                if let d = dato {
+                    Text(String(p[d])).bold() + Text(String(p[d.upperBound...]))
+                } else {
+                    Text(p)
+                }
+            }
+            .font(.subheadline)
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
     private func hoved() async {
@@ -795,22 +852,22 @@ struct GiTilMeny: View {
     /// Kalles før oppgaven gis bort (iPhone lukker arket)
     var etter: () -> Void = {}
     var body: some View {
-        if !store.personer.isEmpty, (task.deleg ?? "").isEmpty {
+        if !store.personer.isEmpty, (task.deleg ?? "").isEmpty, task.hjelp?.gi_til == nil {
             Menu {
                 ForEach(store.personer, id: \.self) { p in
                     Button(p) { etter(); Task { await store.giTil(task, p) } }
                 }
             } label: {
                 #if os(iOS)
-                Label("Gi til …", systemImage: "person.crop.circle.badge.arrow.forward").frame(minHeight: 36)
+                Label("Gi til", systemImage: "person.crop.circle.badge.arrow.forward").frame(minHeight: 36)
                 #else
-                Label("Gi til …", systemImage: "person.crop.circle.badge.arrow.forward")
+                Label("Gi til", systemImage: "person.crop.circle.badge.arrow.forward")
                 #endif
             }
             .menuStyle(.button)
             .buttonStyle(.bordered)
             .tint(.gray)
-            .accessibilityHint("Oppgaven havner under Venter, og du blir minnet på å sjekke om tre dager")
+            .accessibilityHint("Claude skriver en e-post til personen og legger den som utkast i Brev")
         }
     }
 }
@@ -846,7 +903,7 @@ struct FlereValgInnhold: View {
     var medGiTil = false
     var etter: () -> Void = {}
     var body: some View {
-        if medGiTil, !store.personer.isEmpty, (task.deleg ?? "").isEmpty {
+        if medGiTil, !store.personer.isEmpty, (task.deleg ?? "").isEmpty, task.hjelp?.gi_til == nil {
             Section("Gi til") {
                 ForEach(store.personer, id: \.self) { p in
                     Button { etter(); Task { await store.giTil(task, p) } } label: {
@@ -857,6 +914,11 @@ struct FlereValgInnhold: View {
         }
         if task.e == nil {
             Section("Legg bort") {
+                // «Legg bort til en dato» bor her nå, ikke nederst i oppgaven (Tor 21.12.2026, skisse godkjent)
+                // Arket lukkes ikke først: datovelgeren åpnes oppå (iPhone) eller i hovedvinduet (Mac)
+                Button { store.leggBortDatoId = task.id } label: {
+                    Label("Til en dato", systemImage: "calendar")
+                }
                 Button { etter(); Task { await store.leggBortLenge(task, ubestemt: false) } } label: {
                     Label("Noen uker", systemImage: "calendar.badge.clock")
                 }
@@ -879,6 +941,53 @@ struct FlereValgInnhold: View {
                 Label("Ikke lag flere sånne", systemImage: "nosign")
             }
         }
+    }
+}
+
+/// Arket med datovelgeren for «Legg bort → Til en dato» i ⋯-menyen. Henges på hovedvinduet (og oppgavearket på iPhone).
+struct LeggBortDatoArk: ViewModifier {
+    @EnvironmentObject var store: Store
+    /// iPhone: hovedvinduet viser arket bare når oppgavearket ikke er åpent (da viser oppgavearket det selv)
+    var aktiv = true
+    func body(content: Content) -> some View {
+        content.sheet(isPresented: Binding(get: { aktiv && store.leggBortDatoId != nil }, set: { if !$0 { store.leggBortDatoId = nil } })) {
+            if let id = store.leggBortDatoId, let t = store.tasks.first(where: { $0.id == id }) {
+                LeggBortDatoVelger(task: t)
+            }
+        }
+    }
+}
+
+struct LeggBortDatoVelger: View {
+    @EnvironmentObject var store: Store
+    @Environment(\.dismiss) private var dismiss
+    let task: TaskRow
+    @State private var dato = Date().addingTimeInterval(86_400 * 7)
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Text(task.t).font(.headline).fixedSize(horizontal: false, vertical: true)
+                    DatePicker("Kommer tilbake", selection: $dato, in: Date().addingTimeInterval(86_400)..., displayedComponents: .date)
+                        .datePickerStyle(.graphical)
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle("Legg bort til en dato")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Legg bort") {
+                        let t = task, d = Day.iso(dato)
+                        dismiss()
+                        Task { await store.snooze(t, to: d) }
+                    }
+                }
+            }
+        }
+        #if os(macOS)
+        .frame(minWidth: 360, minHeight: 460)
+        #endif
     }
 }
 

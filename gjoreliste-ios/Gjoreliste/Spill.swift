@@ -270,7 +270,9 @@ extension Store {
     func ajourTrend() -> Int? {
         guard apneGjoremal > 0, let na = ajourDato() else { return nil }
         let hist = (UserDefaults.standard.dictionary(forKey: Self.ajourNokkel) as? [String: String]) ?? [:]
-        guard let før = [3, 2, 1].lazy.compactMap({ hist[Day.add(self.today, -$0)] }).first else { return nil }
+        // Pila skal alltid synes (Tor 21.12.2026: «mangler pil»): ser en uke bakover, og uten historikk på denne
+        // maskinen (ny Mac, nylig installert) står den rett fram til i morgen
+        guard let før = [3, 2, 1, 4, 5, 6, 7].lazy.compactMap({ hist[Day.add(self.today, -$0)] }).first else { return 0 }
         let d = Day.diff(na, før)
         return d >= 1 ? 1 : (d <= -1 ? -1 : 0)
     }
@@ -729,7 +731,19 @@ extension Store {
         // Et kort med åpen «Claude foreslår» står til Ferdig, selv om et valg endret oppgaven (Tor 19.12.2026).
         // Bare de som var kort da valget ble tatt – en vanlig rad skal ikke hoppe opp til kortplass (feiljakt 20.12.2026)
         let gamle = list.filter { $0.kjede_id == nil && (kanKlar($0) || siHoldKort.contains($0.id)) }.sorted { liggeDager($0) > liggeDager($1) }
-        return Array((steg + gamle).prefix(maks))
+        var res = Array((steg + gamle).prefix(maks))
+        // Et kort med et valg som venter til Ferdig, blir stående på plassen sin (Tor 21.12.2026: «den ble skjøvet
+        // nedover så jeg trodde den var vekke»)
+        if !siHoldKort.isEmpty {
+            let alle = steg + gamle
+            var r = res.filter { !siHoldKort.contains($0.id) }
+            for (i, id) in sisteKlar.enumerated() where siHoldKort.contains(id) {
+                if let t = alle.first(where: { $0.id == id }) { r.insert(t, at: min(i, r.count)) }
+            }
+            res = Array(r.prefix(maks))
+        }
+        if res.map(\.id) != sisteKlar { sisteKlar = res.map(\.id) }
+        return res
     }
     /// Klar til å trykke: steg i en kjede, eller ligget 14+ dager med ferdige handlinger eller en oppdeling.
     /// Klare oppgaver som ikke har fått kort, får ✦ i lista (vink-vink, Tor 18.12.2026).
@@ -1264,6 +1278,44 @@ extension Store {
         await loggHendelse(hendelseTekst(cur, v), symbol: v.symbol, taskId: t.id,
                            angre: HendelseAngre(forrige: v.type == "ny_oppgave" ? nil : cur, ny_id: nyId))
         // Boksen lukker seg ikke av seg selv – Tor ser hakene og trykker Ferdig (Tor 19.12.2026)
+    }
+
+    /// Tekst fra Claude kan leses dager etter at den ble skrevet (Tor 21.12.2026: «mandag» skulle vært «i dag»).
+    /// «mandag 21.12», «mandag 21. desember» og «i dag (21.12)» blir «i dag», «i går» eller står som de er.
+    func relativDager(_ s: String) -> String {
+        let mnd = ["januar", "februar", "mars", "april", "mai", "juni", "juli", "august", "september", "oktober", "november", "desember"]
+        let mønster = #"(?:(?:i dag|i morgen)\s*\()?(?:(?:man|tirs|ons|tors|fre|lør|søn)dag\s+)?(\d{1,2})\.\s*(\d{1,2}|januar|februar|mars|april|mai|juni|juli|august|september|oktober|november|desember)\.?(?:\s*\d{4})?\)?"#
+        guard let re = try? NSRegularExpression(pattern: mønster, options: [.caseInsensitive]) else { return s }
+        let ns = s as NSString
+        var ut = s
+        let c = Calendar.current
+        let idag = Day.parse(today), igaar = Day.parse(Day.add(today, -1))
+        for m in re.matches(in: s, range: NSRange(location: 0, length: ns.length)).reversed() {
+            let hel = ns.substring(with: m.range)
+            // Bare når det står en ukedag eller «i dag»/«i morgen» foran – vanlige datoer («frist 21.12») står som de er
+            guard hel.range(of: #"dag"#, options: [.caseInsensitive]) != nil else { continue }
+            guard let d = Int(ns.substring(with: m.range(at: 1))) else { continue }
+            let mt = ns.substring(with: m.range(at: 2)).lowercased()
+            guard let mn = Int(mt) ?? mnd.firstIndex(of: mt).map({ $0 + 1 }) else { continue }
+            let dag = c.dateComponents([.day, .month], from: idag), dagI = c.dateComponents([.day, .month], from: igaar)
+            let ny: String? = (dag.day == d && dag.month == mn) ? "i dag" : (dagI.day == d && dagI.month == mn) ? "i går" : nil
+            if let ny, let r = Range(m.range, in: ut) { ut.replaceSubrange(r, with: ny) }
+        }
+        return ut
+    }
+
+    /// Trykk på et valg som alt er tatt, angrer det (Tor 21.12.2026: «Angre ved å klikke på denne igjen, ikke bare på
+    /// toasten»). Valg som venter til Ferdig, tas bare ut; de andre settes tilbake som Angre i Historikk gjør.
+    func siAngreValg(_ t: TaskRow, _ r: SiRad, _ nr: Int) async {
+        guard let alle = r.valg, alle.indices.contains(nr), let ri = siRader.firstIndex(where: { $0.id == r.id }) else { return }
+        siRader[ri].valgte = (siRader[ri].valgte ?? []).filter { $0 != nr }
+        await iKo(.oppdater("gjoreliste_si", r.id, ["valgte": siRader[ri].valgte ?? []]))
+        undoItem = nil
+        let v = alle[nr]
+        guard !Self.siVedFerdig.contains(v.type) else { return }
+        if let h = hendelser.first(where: { $0.task_id == t.id && $0.angret != true && $0.angre != nil }) {
+            await angreHendelse(h)
+        }
     }
 
     /// Valg som venter til Ferdig, fordi de tar oppgaven ut av lista.
