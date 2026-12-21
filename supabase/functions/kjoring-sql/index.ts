@@ -6,16 +6,38 @@
 // - Før transaksjonen lagres, fjernes nettkall (pg_net) til andre enn våre egne tjenester – databasen kan ikke nekte rollen
 //   pg_net (den er åpen for alle roller hos Supabase), så dette er sperren mot å sende data ut.
 // - Det rollen blir nektet, logges i public.kjoring_nektet.
+// - 22.12.2026 (feiljakt fe-supabase-01, sik-supabase-3): hver transaksjon merkes med hvilken jobb den er (kjoring_merk,
+//   med et bevis bare denne funksjonen kjenner), så databasen kan si nei per jobb – f.eks. får bare gjennomgang, retting og
+//   feilmeldinger skrive i feiljakt_funn. Oppryddingen i pg_net-køen tar bare kjøringens egne kall (kjoring_rydd_nettkall).
+//   pg_net-tabellene kan ikke stenges for rollen i databasen (Supabase gir dem til alle), så setninger som nevner dem,
+//   eller som kjører SQL bygget som tekst, avvises her. Det er en brems, ikke en vegg.
 import postgres from "npm:postgres@3.4.5";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const EGNE = "^https://(oqdjxiokzjepznvhbvkn\\.supabase\\.co|api\\.fiken\\.no)/";
-const FORBUDT = /^(begin|start|commit|end|rollback|abort|savepoint|release|prepare|deallocate|execute|set|reset|discard|listen|unlisten|notify|copy|call|lock)\b/i;
+const FORBUDT = /^(begin|start|commit|end|rollback|abort|savepoint|release|prepare|deallocate|execute|set|reset|discard|listen|unlisten|notify|copy|call|lock|do|declare|fetch|move|close)\b/i;
+// pg_net-køen og svarene kan inneholde nøkler fra andre jobber; query_to_xml o.l. kjører SQL bygget som tekst.
+const SPERRET = /http_request_queue|_http_response|http_collect_response|_await_response|query_to_xml|table_to_xml|cursor_to_xml|schema_to_xml|database_to_xml|kjoring_merk|kjoring_passord|pg_stat_statements|pg_stat_activity|dblink/i;
+// Tekst i strenger og kommentarer teller ikke (et funn i feiljakt_funn kan trygt NEVNE køen): bare selve SQL-en sjekkes.
+export function utenTekst(t: string): string {
+  let ut = "", i = 0; const n = t.length;
+  while (i < n) {
+    const c = t[i], d = t[i + 1];
+    if (c === "-" && d === "-") { const j = t.indexOf("\n", i); i = j < 0 ? n : j + 1; ut += " "; }
+    else if (c === "/" && d === "*") { let dybde = 1; i += 2; while (i < n && dybde) { if (t[i] === "/" && t[i + 1] === "*") { dybde++; i += 2; } else if (t[i] === "*" && t[i + 1] === "/") { dybde--; i += 2; } else i++; } ut += " "; }
+    else if (c === "'") { const esc = i > 0 && /[eE]/.test(t[i - 1]) && !(i > 1 && /[A-Za-z0-9_]/.test(t[i - 2])); i++; while (i < n) { if (esc && t[i] === "\\") i += 2; else if (t[i] === "'") { if (t[i + 1] === "'") i += 2; else { i++; break; } } else i++; } ut += "''"; }
+    else if (c === "$") { const m = /^\$([A-Za-z_][A-Za-z0-9_]*)?\$/.exec(t.slice(i, i + 70)); if (m && !(i > 0 && /[A-Za-z0-9_]/.test(t[i - 1]))) { const j = t.indexOf(m[0], i + m[0].length); i = j < 0 ? n : j + m[0].length; ut += "''"; } else { ut += c; i++; } }
+    else { ut += c; i++; }
+  }
+  return ut;
+}
+const sperret = (s: string) => { const u = utenTekst(s); return /\bu&"/i.test(u) || SPERRET.test(u.replace(/"/g, "")); };
 const MAKS_SVAR = 300_000;
 
 // deno-lint-ignore no-explicit-any
 let sql: any = null;
+let bevis = "";
 async function kobling() {
   if (sql) return sql;
   const { data: pw, error } = await db.rpc("kjoring_passord");
@@ -24,6 +46,7 @@ async function kobling() {
   const ref = u.username.split(".")[1];
   u.username = ref ? `kjoring.${ref}` : "kjoring";
   u.password = pw;
+  bevis = String(pw);
   sql = postgres(u.toString(), { max: 2, idle_timeout: 20, connect_timeout: 15, onnotice: () => {} });
   return sql;
 }
@@ -63,6 +86,10 @@ Deno.serve(async (req) => {
       await nektet(jobb, "forbudt", "Transaksjons- eller sesjonskommando", s);
       return svar({ feil: `Ikke lov i kjøringene: «${forst(s).slice(0, 30)}». Bruk vanlige select/insert/update. Ingenting i dette kallet ble lagret.` });
     }
+    if (sperret(s)) {
+      await nektet(jobb, "sperret", "Køen for nettkall, svarene og SQL bygget som tekst er stengt for kjøringene", s);
+      return svar({ feil: "Ikke lov i kjøringene: køen for nettkall (pg_net) og SQL bygget som tekst er stengt. Ikke prøv andre veier: hopp over, og skriv det i ikke_sjekket eller rapporten. Ingenting i dette kallet ble lagret.", kode: "42501" });
+    }
   }
   try {
     const q = await kobling();
@@ -71,9 +98,10 @@ Deno.serve(async (req) => {
     let fjernet = 0;
     // deno-lint-ignore no-explicit-any
     await q.begin(async (tx: any) => {
+      await tx.unsafe("select public.kjoring_merk($1, $2)", [jobb, bevis], { prepare: true });
       for (const s of setninger) siste = await tx.unsafe(s, [], { prepare: true });
-      const f = await tx.unsafe("delete from net.http_request_queue where url !~ $1 returning id", [EGNE], { prepare: true });
-      fjernet = f.length;
+      const f = await tx.unsafe("select public.kjoring_rydd_nettkall($1) as n", [EGNE], { prepare: true });
+      fjernet = Number(f?.[0]?.n ?? 0);
     });
     if (fjernet) await nektet(jobb, "nettkall", `${fjernet} nettkall ut av databasen ble stoppet`, tekst);
     const rader = Array.from(siste ?? []);

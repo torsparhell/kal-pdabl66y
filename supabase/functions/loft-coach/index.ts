@@ -199,8 +199,11 @@ async function claude(modell: string, system: string, innhold: unknown[], verkto
     signal: AbortSignal.timeout(55_000),
     headers: { "x-api-key": nokkel, "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({
-      model: modell, max_tokens: maks, system,
-      tools: [verktoy], tool_choice: { type: "tool", name: verktoy.name },
+      // Sonnet 5.5 avviser tvunget verktøyvalg med 400 (som i mote og brev-spam): den får «auto» og beskjed i
+      // systemteksten. Haiku tvinges som før (feiljakt fe-supabase-09).
+      model: modell, max_tokens: maks,
+      system: modell === HAIKU ? system : system + `\n\nSvar alltid ved å bruke verktøyet «${verktoy.name}», aldri som vanlig tekst.`,
+      tools: [verktoy], tool_choice: modell === HAIKU ? { type: "tool", name: verktoy.name } : { type: "auto" },
       messages: [{ role: "user", content: innhold }],
     }),
   });

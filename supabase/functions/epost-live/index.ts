@@ -91,13 +91,14 @@ async function logg(melding: string) {
 type Svar = { tekst: string; inn: number; ut: number; kost: number };
 // deno-lint-ignore no-explicit-any
 async function claude(modell: string, system: any[], bruker: string, maks: number): Promise<Svar> {
-  // Ingen tenking (billigst): Haiku vil ha «disabled», Sonnet/Opus 5.5 «between_tools». Avvises det, prøv uten.
+  // Ingen tenking (billigst): Haiku vil ha «disabled», Sonnet «between_tools». Opus 5.5 avviser innstillingen med 400
+  // (feiljakt fe-supabase-05, samme som i gjoreliste-si og brev-si), så den får ingen. Avvises det likevel, prøv uten.
   const kall = (thinking: unknown) => kiFetch("epost-live", "https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": Deno.env.get("ANTHROPIC_API_KEY") ?? "", "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({ model: modell, max_tokens: maks, ...(thinking ? { thinking } : {}), system, messages: [{ role: "user", content: bruker }] }),
   });
-  let r = await kall({ type: modell === HAIKU ? "disabled" : "between_tools" });
+  let r = await kall(modell === OPUS ? null : { type: modell === HAIKU ? "disabled" : "between_tools" });
   let j = await r.json();
   if (r.status === 400 && JSON.stringify(j).includes("thinking")) { r = await kall(null); j = await r.json(); }
   if (!r.ok) throw new Error(`${modell} svarte ${r.status}: ${JSON.stringify(j).slice(0, 300)}`);
@@ -322,13 +323,20 @@ async function utfør(e: any, svar: any): Promise<string[]> {
   // denne e-posttråden, eller når e-posten er sendt fra en av Tors egne kontoer. Avkryssingen merkes gjort_av = 'epost-live',
   // så den ikke teller som Tors egen og kan finnes igjen.
   const egne = new Set((await sql`select lower(epost) epost from public.brev_push_kontoer`.catch(() => [])).map((x) => String(x.epost)));
-  const fraEgen = egne.has(String(e.fra ?? "").toLowerCase());
+  // Beeper har ingen avsender-adresse og knyttes ikke til gjøremål: der teller det som Tors eget når han selv har
+  // skrevet i bolken (fra_meg settes av innsamleren, ikke av teksten i meldingene) – feiljakt fe-supabase-03.
+  const beeper = e.kilde === "beeper";
+  const fraEgen = beeper ? e.tor_skrev === true : egne.has(String(e.fra ?? "").toLowerCase());
   for (const k of (svar.kryss_av ?? []).slice(0, 5)) {
     if (!k?.id || !åpne.has(k.id)) continue;
     if (!fraEgen) {
       const [lenket] = await sql`select 1 from public.tasks_epost te where te.task_id = ${k.id}
         and (te.epost_id = ${e.id} or (${e.trad ?? null}::text is not null and te.trad = ${e.trad ?? null}))`;
-      if (!lenket) { gjort.push(`ikke krysset av ${k.id} (e-post fra utenforstående, ikke knyttet til oppgaven)`); continue; }
+      if (!lenket) {
+        gjort.push(beeper ? `ikke krysset av ${k.id} (Tor har ikke skrevet i samtalen)` : `ikke krysset av ${k.id} (e-post fra utenforstående, ikke knyttet til oppgaven)`);
+        await logg(`avkryssing nektet: ${k.id} fra ${beeper ? "Beeper-samtale uten melding fra Tor" : "e-post utenfra som ikke er knyttet til gjøremålet"} (${e.id})`);
+        continue;
+      }
     }
     await sql`update public.tasks set done = true, done_at = now(), gjort_av = 'epost-live',
       note = concat_ws(' – ', note, ${"krysset av fra e-post: " + String(k.grunn ?? "").slice(0, 300)}::text)
@@ -402,7 +410,8 @@ async function sendt(e: any, ferdig: (steg: string, kategori: string, resultat: 
 
 // ---------- Én e-post ----------
 async function behandle(id: string) {
-  const [e] = await sql`select id, konto, rolle, dato, fra_navn, fra, til, kopi, emne, tekst, message_id, behandlet_at, vedlegg_antall
+  // «trad» må med: utfør() krysser bare av gjøremål knyttet til samme e-post eller samme tråd (feiljakt fe-supabase-03)
+  const [e] = await sql`select id, konto, rolle, dato, fra_navn, fra, til, kopi, emne, tekst, message_id, trad, behandlet_at, vedlegg_antall
     from innsamling.epost where id = ${id}`;
   const ferdig = async (steg: string, kategori: string, resultat: unknown, bruk: Svar[]) => {
     const inn = bruk.reduce((a, b) => a + b.inn, 0), ut = bruk.reduce((a, b) => a + b.ut, 0), kost = bruk.reduce((a, b) => a + b.kost, 0);
@@ -740,7 +749,7 @@ async function beeperChat(chatId: string) {
   const svar = lesJson(s.tekst);
   const siste = m[m.length - 1];
   const e = { id: "beeper:" + chatId + ":" + siste.id, kilde: "beeper", konto: "beeper", dato: siste.tid, fra_navn: navn, fra: null,
-    emne: "Melding i " + navn, message_id: null };
+    emne: "Melding i " + navn, message_id: null, tor_skrev: m.some((x) => x.fra_meg === true) };
   const gjort = await utfør(e, { oppgaver: svar.oppgaver ?? [], kryss_av: svar.kryss_av ?? [] });
   await sql`update innsamling.beeper set behandlet_at = now(),
     behandlet_notat = ${"live (Sonnet): " + String(svar.notat ?? "").slice(0, 150) + (gjort.length ? " [" + gjort.join("; ") + "]" : "")} where id = any(${ider}::text[])`;

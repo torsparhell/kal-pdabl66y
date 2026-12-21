@@ -271,13 +271,14 @@ Deno.serve(async (req) => {
       headers: { "x-api-key": Deno.env.get("ANTHROPIC_API_KEY") ?? "", "anthropic-version": "2023-06-01", "content-type": "application/json" },
       body: JSON.stringify({
         model: MODELL, max_tokens: 4000, ...(thinking ? { thinking } : {}), system: SYSTEM,
-        // Opus tar ikke tvunget verktøy: «auto», og systemteksten sier at svaret alltid går gjennom «valg»
-        tools: [VERKTOY], tool_choice: MODELL === MODELLER.opus || thinking ? { type: "auto" } : { type: "tool", name: "valg" },
+        // Opus og Sonnet tar ikke tvunget verktøy (400, feiljakt fe-supabase-09): «auto», og systemteksten sier at
+        // svaret alltid går gjennom «valg». Bare Haiku tvinges.
+        tools: [VERKTOY], tool_choice: MODELL !== MODELLER.haiku || thinking ? { type: "auto" } : { type: "tool", name: "valg" },
         messages: [{ role: "user", content: deler }],
       }),
       signal: AbortSignal.timeout(100000),
     });
-    // Haiku og Sonnet: tvunget verktøy uten tenking (18.12.2026: Haiku svarte med fritekst to ganger på samme e-post)
+    // Haiku: tvunget verktøy uten tenking (18.12.2026: Haiku svarte med fritekst to ganger på samme e-post)
     // Opus 5.5 godtar ikke «between_tools» (400, 21.12.2026) – uten tenke-innstilling for alle modellene
     let r = await kall(null);
     let j = await r.json();

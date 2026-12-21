@@ -167,7 +167,59 @@ async function icloudAlbum(adresse: string) {
 // Header x-claude-ekstra: JSON (bare ASCII) med parametere til modusen.
 // Gjennomgang 21.12.2026: Claude-tilgangen rører aldri lås, port/rullegardin eller alarm – heller ikke via oppskrifter.
 // (Oppskriftene og koden kan ikke lenger skrives fra appene: policy owner_all på hjem_innstillinger.)
-const FARLIG = /\b(lock|cover|alarm_control_panel)[._\/]/i;
+// Feiljakt fe-supabase-04 (22.12.2026): den gamle sperra lette etter «lock.» o.l. i teksten og slapp gjennom
+// {type: call_service, domain: lock, service: unlock, target: {entity_id: all}}. Nå sjekkes ordene hver for seg
+// (delt på alt som ikke er bokstaver), i både nøkler og verdier, pluss veiene som treffer låser uten å nevne dem.
+const FARLIGE_ORD = new Set(["lock", "locks", "unlock", "unlocks", "locked", "unlocked", "cover", "covers", "alarm", "door", "doors",
+  "gate", "gates", "garage", "garasje", "garasjen", "dør", "døra", "døren", "dor", "dora", "lås", "låsen", "laas", "las", "porten"]);
+const FARLIG_DEL = /garasje|garage|doorlock|door_?bell|dørlås|dorlas|inngangsd|ytterd|hovedd|låsopp|las_?opp|lås_?opp|unlock|alarm_control_panel|alarmo/i;
+// Tjenester som slår av/på «alt» i et rom, en etasje eller på en enhet – også låser og porter.
+const BRED_TJENESTE = /^(turn_on|turn_off|toggle|open|close|stop|reload_all)$/i;
+function farlig(rot: unknown): string | null {
+  const tekster: string[] = [];
+  let funn: string | null = null;
+  // deno-lint-ignore no-explicit-any
+  const gå = (v: any, dybde: number) => {
+    if (funn) return;
+    if (dybde > 40) { funn = "for dyp struktur"; return; }
+    if (typeof v === "string") { tekster.push(v); return; }
+    if (Array.isArray(v)) { for (const x of v) gå(x, dybde + 1); return; }
+    if (!v || typeof v !== "object") return;
+    for (const [k, x] of Object.entries(v)) { if (k.toLowerCase() !== "port" || typeof x === "string") tekster.push(k); gå(x, dybde + 1); }
+    // Tjenestekall: domenet «homeassistant» (turn_on/turn_off/toggle virker på alle slags enheter), og mål som ikke er
+    // navngitte entiteter (all, rom, etasje, etikett, enhet) – da vet vi ikke hva som treffes.
+    const tj = typeof v.service === "string" ? v.service : typeof v.action === "string" ? v.action : "";
+    const dom = (typeof v.domain === "string" ? v.domain : "").toLowerCase() || (tj.includes(".") ? tj.split(".")[0].toLowerCase() : "");
+    const navn = tj.includes(".") ? tj.split(".").slice(1).join(".") : tj;
+    if (tj || v.type === "call_service") {
+      if (/[{%]/.test(tj + dom)) funn = "tjenestenavn laget med mal";
+      const mål = [v.target, v.service_data, v.data, v].filter((x) => x && typeof x === "object");
+      const bredt = mål.some((m) => m.area_id != null || m.floor_id != null || m.label_id != null || m.device_id != null
+        || [m.entity_id].flat().some((x: unknown) => typeof x === "string" && (/^(all|none)$/i.test(x.trim()) || /[{%*]/.test(x))));
+      if (dom === "homeassistant" && BRED_TJENESTE.test(navn)) funn = "homeassistant." + navn + " kan treffe lås og port";
+      else if (bredt && (BRED_TJENESTE.test(navn) || dom === "")) funn = "tjenestekall uten navngitte entiteter";
+      else if (["scene", "shell_command", "python_script", "pyscript", "rest_command", "hassio"].includes(dom)) funn = "tjenesten " + dom + " er ikke tillatt";
+    }
+    // Kommandoer som gir ny innlogging eller kjører fritt: aldri. Supervisor bare lesing.
+    if (typeof v.type === "string" && /^(auth\/|config\/auth|auth_provider|execute_script|supervisor\/api)/i.test(v.type)
+      && !(v.type === "supervisor/api" && String(v.method ?? "get").toLowerCase() === "get")) funn = "kommandoen " + v.type + " er ikke tillatt";
+    if (typeof v.sti === "string") {
+      const m = /^\/api\/services\/([^\/]+)\/([^\/?]+)/i.exec(v.sti);
+      if (m) { const f = farlig({ service: m[1] + "." + m[2], data: v.body ?? {} }); if (f) funn = f; }
+      if (!/^\/api\//.test(v.sti) || /\.\.|%|\/api\/(hassio|auth|onboarding|webhook|events\/)/i.test(v.sti)) funn = "stien er ikke tillatt";
+    }
+  };
+  gå(rot, 0);
+  if (funn) return funn;
+  for (const t of tekster) {
+    const lav = t.toLowerCase();
+    if (FARLIG_DEL.test(lav)) return "lås, dør, port, garasje og alarm er ikke tillatt";
+    for (const ord of lav.split(/[^a-zæøå]+/)) if (FARLIGE_ORD.has(ord)) return "lås, dør, port, garasje og alarm er ikke tillatt";
+    // «port» som eget ord i en verdi (cover.port, «Åpne port») – nøkkelen port med tall (nettverksport) er lov.
+    if (/(^|[^a-zæøå])port($|[^a-zæøå])/.test(lav)) return "lås, dør, port, garasje og alarm er ikke tillatt";
+  }
+  return null;
+}
 
 async function claudeSjekk(req: Request) {
   const SR = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -262,7 +314,8 @@ async function claudeSjekk(req: Request) {
     };
     const res: unknown[] = [];
     for (const s of o.steg) {
-      if (FARLIG.test(JSON.stringify(s))) { res.push({ steg: s.ws?.type || s.rest?.sti, feil: "lås, port og alarm er ikke tillatt" }); continue; }
+      const nei = farlig(s);
+      if (nei) { res.push({ steg: s.ws?.type || s.rest?.sti, feil: "Ikke tillatt: " + nei }); continue; }
       try {
         if (s.vent) { await new Promise((r) => setTimeout(r, Math.min(Number(s.vent), 60000))); res.push({ vent: s.vent }); continue; }
         if (s.ws) { const [r] = await haWs([s.ws], s.tid || 60000); res.push({ ws: s.ws.type, ok: r.success, feil: r.error, svar: kutt(r.result, s.filter, s.maks) }); continue; }
@@ -334,7 +387,8 @@ async function claudeSjekk(req: Request) {
     const or = await fetch(`${SB_URL}/rest/v1/hjem_innstillinger?id=eq.${encodeURIComponent(oppskrift)}&select=data`, { headers: h, signal: AbortSignal.timeout(TIDSGRENSE) });
     const o = (await or.json())?.[0]?.data;
     if (!o) return svar({ feil: `Fant ikke oppskriften ${oppskrift}` }, 400);
-    if (FARLIG.test(JSON.stringify(o))) return svar({ feil: "Oppskriften rører lås, port eller alarm – ikke tillatt" }, 400);
+    const nei = farlig(o);
+    if (nei) return svar({ feil: "Oppskriften er ikke tillatt: " + nei }, 400);
     ut.oppskrift = oppskrift;
     const logg: unknown[] = [];
     try {
