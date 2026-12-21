@@ -1,0 +1,9 @@
+{
+  "gjoreliste-ios": {
+    "prosjekt": "gjoreliste-ios/Gjoreliste.xcodeproj",
+    "skjema": "Gjoreliste",
+    "kildemappe": "gjoreliste-ios/Gjoreliste",
+    "hovedfil": "gjoreliste-ios/Gjoreliste/GjorelisteApp.swift",
+    "bundle": "no.sparhell.gjoreliste"
+  }
+}
