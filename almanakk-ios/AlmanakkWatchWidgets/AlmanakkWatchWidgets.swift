@@ -124,7 +124,7 @@ struct NesteVisning: View {
 /// ellipse – trykk åpner hendelseskortet med hele teksten (gjennomgang 21.12.2026).
 fileprivate extension View {
     func utenEllipse(_ krymp: CGFloat = 0.8) -> some View {
-        self.lineLimit(1)
+        self.lineLimit(1) // kutt-ok: ingen «…» – fixedSize + clipped under klipper uten ellipse
             .minimumScaleFactor(krymp)
             .fixedSize(horizontal: true, vertical: false)
             .frame(maxWidth: .infinity, alignment: .leading)

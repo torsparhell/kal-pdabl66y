@@ -631,7 +631,7 @@ struct MacNyttForslag: View {
                     HStack(spacing: 4) {
                         Rectangle().fill(c).frame(width: 3)
                         // Opptatt-blokk bak tidene: klippes av blokken uten «…» (gjennomgang 21.12.2026)
-                        Text(e.title).font(.callout).lineLimit(1).fixedSize(horizontal: true, vertical: false).foregroundStyle(.secondary)
+                        Text(e.title).font(.callout).lineLimit(1).fixedSize(horizontal: true, vertical: false).foregroundStyle(.secondary) // kutt-ok: ingen «…» – fixedSize, blokken klipper
                         Spacer(minLength: 0)
                     }
                     .frame(height: bunn - topp, alignment: .top)
