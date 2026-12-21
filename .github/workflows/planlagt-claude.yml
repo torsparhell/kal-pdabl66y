@@ -13,11 +13,11 @@ on:
   workflow_dispatch:
     inputs:
       jobb:
-        description: "time, innboks, kalender, brief, ettermiddag, avkryss, ukesjekk, nettside, ki-sjekk, feilmeldinger eller gjennomgang"
+        description: "time, innboks, kalender, brief, ettermiddag, avkryss, ukesjekk, nettside, ki-sjekk, feilmeldinger, gjennomgang eller retting"
         required: true
         default: time
       bit:
-        description: "Bare for gjennomgang: navnet på biten (python3 .github/scripts/gjennomgang-biter.py viser dem)"
+        description: "Bare for gjennomgang og retting: navnet på biten/gruppa (python3 .github/scripts/gjennomgang-biter.py viser dem)"
         required: false
         default: ""
 
@@ -31,7 +31,7 @@ permissions:
 jobs:
   # Alle jobbene utenom feilmeldinger: ingen kode, ingen skrivetilgang til repoet
   kjor:
-    if: inputs.jobb != 'feilmeldinger' && inputs.jobb != 'gjennomgang'
+    if: inputs.jobb != 'feilmeldinger' && inputs.jobb != 'gjennomgang' && inputs.jobb != 'retting'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -52,7 +52,7 @@ jobs:
 
   # Feilmeldinger i appene: retter kode, pusher til main og starter byggene (en push med GITHUB_TOKEN starter dem ikke selv)
   kode:
-    if: inputs.jobb == 'feilmeldinger'
+    if: inputs.jobb == 'feilmeldinger' || inputs.jobb == 'retting'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
@@ -75,17 +75,20 @@ jobs:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           GH_TOKEN: ${{ github.token }}
           JOBB: ${{ inputs.jobb }}
+          BIT: ${{ inputs.bit }}
         run: python3 .github/scripts/planlagt-claude.py "$JOBB" forbered
       - name: Kjør jobben
         env:
           GH_TOKEN: ${{ github.token }}
           JOBB: ${{ inputs.jobb }}
+          BIT: ${{ inputs.bit }}
         run: python3 .github/scripts/planlagt-claude.py "$JOBB" kjor
       - name: Lagre kostnad og sluttmelding
         if: always() && steps.forbered.outcome == 'success'
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           JOBB: ${{ inputs.jobb }}
+          BIT: ${{ inputs.bit }}
         run: python3 .github/scripts/planlagt-claude.py "$JOBB" lagre
 
   # Kodegjennomgang av én bit (Tor 21.12.2026): Sonnet leser koden og fører funn i feiljakt_funn. Bare lesetilgang til repoet,
