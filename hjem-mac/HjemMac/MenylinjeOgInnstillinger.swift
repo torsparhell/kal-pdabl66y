@@ -38,7 +38,7 @@ struct Menylinje: View {
                 let h = store.liste.filter { $0.liste == "handle" && !$0.done }
                 Text("Handleliste · \(h.count)").font(.headline)
                 if !h.isEmpty {
-                    Text(h.prefix(8).map(\.tekst).joined(separator: ", ") + (h.count > 8 ? " …" : "")).foregroundStyle(.secondary)
+                    Text(h.map(\.tekst).joined(separator: ", ")).foregroundStyle(.secondary)
                 }
                 TextField("Legg til vare", text: $ny)
                     .textFieldStyle(.roundedBorder)
@@ -51,7 +51,7 @@ struct Menylinje: View {
                 }
                 Divider()
                 HStack {
-                    Button("Ny beskjed …") { apne(nil); synk.visNyBeskjed = true }
+                    Button("Ny beskjed") { apne(nil); synk.visNyBeskjed = true }
                     Spacer()
                     Button("Åpne Hjem") { apne(.oversikt) }
                 }

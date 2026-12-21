@@ -61,7 +61,7 @@ struct OppgaveRad: View {
                 .avkrysning()
             Spacer()
             if let d = o.d {
-                Text(Dato.fristTekst(d)).font(.callout).foregroundStyle(d <= Dato.idag ? Color.red : Color.secondary)
+                Text(Dato.fristTekst(d)).font(.callout).foregroundStyle(d <= Dato.idag ? Color.orange : Color.secondary)
             }
         }
         .contextMenu {
@@ -190,7 +190,7 @@ struct MalRad: View {
             let igjen = max(0.01, slutt.timeIntervalSinceNow / 86400 / 30.44)
             let trengs = (mal.belop - naa) / igjen
             let ok = mnd >= trengs
-            return ((ok ? "I rute" : "Bak skjema") + " · trenger \(Penger.kort(trengs))/mnd, sparer \(Penger.kort(max(0, mnd)))/mnd · innen \(Dato.fristTekst(d))", ok)
+            return ((ok ? "I rute" : "Bak skjema") + " · innen \(Dato.fristTekst(d))\nTrenger \(Penger.kort(trengs))/mnd · sparer \(Penger.kort(max(0, mnd)))/mnd", ok)
         }
         if mnd > 0 {
             let naar = Date().addingTimeInterval((mal.belop - naa) / mnd * 30.44 * 86400)
@@ -226,7 +226,7 @@ struct SparingView: View {
                     GroupBox {
                         VStack(alignment: .leading, spacing: 14) {
                             if data.sparemal.isEmpty {
-                                Text("Ingen sparemål ennå. Med en dato viser Hjem om dere er i rute, regnet ut fra hvor mye kontoen har økt de siste tre månedene.")
+                                Text("Ingen sparemål ennå.")
                                     .foregroundStyle(.secondary)
                             }
                             ForEach(data.sparemal) { m in

@@ -33,7 +33,7 @@ struct ListeView: View {
                         Menu {
                             Button("I dag") { frist = Dato.idag }
                             Button("I morgen") { frist = Dato.imorgen }
-                            Button("Velg dato …") { visDato = true }
+                            Button("Velg dato") { visDato = true }
                             Divider()
                             Button("Ingen dato") { frist = nil }
                         } label: {
@@ -102,7 +102,7 @@ struct ListeRadMac: View {
             Spacer()
             if visFrist, let f = rad.frist {
                 Text(Dato.fristTekst(f))
-                    .foregroundStyle(!rad.done && f <= Dato.idag ? Color.red : Color.secondary)
+                    .foregroundStyle(!rad.done && f <= Dato.idag ? Color.orange : Color.secondary)
                     .font(.callout)
             }
             if let av = rad.laget_av, av != store.hvem {

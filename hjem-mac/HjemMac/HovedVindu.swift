@@ -123,7 +123,7 @@ struct Sidepanel: View {
         VStack(alignment: .leading, spacing: 6) {
             if !store.innlogget {
                 Button { visLogin = true } label: {
-                    Label("Logg inn …", systemImage: "person.crop.circle.badge.exclamationmark")
+                    Label("Logg inn", systemImage: "person.crop.circle.badge.exclamationmark")
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(.borderless)
@@ -132,7 +132,7 @@ struct Sidepanel: View {
                 Label("\(f)" + (store.oppdatert.map { " · \($0.formatted(.relative(presentation: .named).locale(Dato.norsk)))" } ?? ""), systemImage: "wifi.slash")
                     .foregroundStyle(.orange)
             } else if let m = data.melding {
-                Text(m).foregroundStyle(.secondary).lineLimit(2)
+                Text(m).foregroundStyle(.secondary)
             } else if synk.henter {
                 HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Oppdaterer …") }.foregroundStyle(.secondary)
             } else if let o = store.oppdatert {
@@ -404,7 +404,7 @@ struct HendelseRad: View {
             Text(h.heldag ? "Hele dagen" : h.start.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute().locale(Dato.norsk)))
                 .monospacedDigit().foregroundStyle(.secondary).frame(width: 78, alignment: .trailing)
             RoundedRectangle(cornerRadius: 2).fill(h.farge).frame(width: 4)
-            Text(h.tittel).lineLimit(2)
+            Text(h.tittel)
         }
         .fixedSize(horizontal: false, vertical: true)
     }

@@ -131,7 +131,7 @@ fun LoginSkjerm(m: HjemModell) {
                 onClick = { opptatt = true; m.loggInn(epost, passord) { opptatt = false; melding = it } },
                 enabled = epost.isNotBlank() && passord.isNotEmpty() && !opptatt,
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text(if (opptatt) "Logger inn …" else "Logg inn") }
+            ) { Text(if (opptatt) "Logger inn" else "Logg inn") }
             melding?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
     }
@@ -199,16 +199,16 @@ private fun LazyListScope.seksjon(tittel: String, m: HjemModell, innhold: @Compo
 private fun LazyListScope.frakoblet(m: HjemModell) {
     val grunn = m.frakoblet ?: return
     item(key = "frakoblet") {
-        Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+        Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
             Column(Modifier.padding(16.dp)) {
-                Text(grunn, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onErrorContainer)
+                Text(grunn, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 val tid = if (m.oppdatert > 0) java.time.Instant.ofEpochMilli(m.oppdatert).atZone(ZoneId.systemDefault())
                     .format(java.time.format.DateTimeFormatter.ofPattern("d. MMM 'kl.' HH:mm", java.util.Locale.forLanguageTag("nb"))) else null
                 Text(if (tid != null) "Viser det som var oppdatert $tid." else "Har ikke hentet noe ennå.",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer)
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (m.antallVentende > 0) Text(
                     if (m.antallVentende == 1) "1 endring sendes når nettet er tilbake." else "${m.antallVentende} endringer sendes når nettet er tilbake.",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer)
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -320,7 +320,7 @@ private fun ListeRadRad(m: HjemModell, r: ListeRad, visFrist: Boolean) {
         )
         if (visFrist && r.frist != null) {
             Text(Dato.fristTekst(r.frist), style = MaterialTheme.typography.bodyMedium,
-                color = if (!r.done && r.frist <= Dato.idag) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                color = if (!r.done && r.frist <= Dato.idag) Color(0xFFFF9500) else MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (visFrist) IconButton(onClick = { m.slett(r) }) { Icon(Icons.Filled.Close, contentDescription = "Slett", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
     }

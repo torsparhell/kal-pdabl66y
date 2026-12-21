@@ -278,7 +278,7 @@ struct ListeSeksjon: View {
                     Menu {
                         Button("I dag") { frist = Dato.idag }
                         Button("I morgen") { frist = Dato.imorgen }
-                        Button("Velg dato …") { velgDato = true }
+                        Button("Velg dato") { velgDato = true }
                         Button("Ingen dato") { frist = nil }
                     } label: {
                         Label(frist.map { Dato.fristTekst($0) } ?? "Dato", systemImage: "calendar")
@@ -338,7 +338,7 @@ struct ListeRadView: View {
             if visFrist, let f = rad.frist {
                 Text(Dato.fristTekst(f))
                     .font(.subheadline)
-                    .foregroundStyle(!rad.done && f <= Dato.idag ? Color.red : Color.secondary)
+                    .foregroundStyle(!rad.done && f <= Dato.idag ? Color.orange : Color.secondary)
             }
         }
         .frame(minHeight: 44)
@@ -651,7 +651,7 @@ private struct HandleFlis: View {
                 Text("Ingenting å handle.").font(.title2).foregroundStyle(.secondary)
             } else {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(h.prefix(9).map(\.tekst).joined(separator: " · ") + (h.count > 9 ? " …" : ""))
+                    Text(h.map(\.tekst).joined(separator: " · "))
                         .font(.title2.weight(.medium))
                     Spacer()
                     Text("\(h.count)").font(.title.weight(.bold)).foregroundStyle(.green).monospacedDigit()
@@ -724,7 +724,7 @@ private struct KalenderFlis: View {
                     .frame(width: 80, alignment: .trailing)
                 RoundedRectangle(cornerRadius: 2).fill(e.farge).frame(width: 5)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(e.tittel).font(.title3.weight(.medium)).lineLimit(2)
+                    Text(e.tittel).font(.title3.weight(.medium))
                     if !e.heldag {
                         Text("til " + e.slutt.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute().locale(Dato.norsk)))
                             .font(.subheadline).foregroundStyle(.secondary)

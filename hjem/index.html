@@ -79,7 +79,7 @@ body.rediger .leggtil-flis{display:grid}
 .done .tx{color:var(--fg2);text-decoration:line-through}
 .tx{flex:1;min-width:0;padding:9px 0;overflow-wrap:anywhere;font-size:16px}
 .meta{font-size:14px;color:var(--fg2);white-space:nowrap}
-.meta.rod{color:var(--red)}
+.meta.rod{color:var(--orange)}
 .slett{color:var(--fg3);font-size:18px;width:30px;height:36px}
 .nyfelt{display:flex;align-items:center;gap:10px;min-height:40px;border-top:.5px solid var(--sep);margin-top:2px}
 .nyfelt .pluss{width:22px;height:22px;border-radius:11px;background:var(--tint);color:#fff;display:grid;place-items:center;font-size:18px;line-height:1;flex:0 0 22px}
@@ -750,7 +750,7 @@ R.musikk=(f,el)=>{
   const tittel=e.attr?.media_title?esc(e.attr.media_title)+(e.attr.media_artist?` <span class="muted">· ${esc(e.attr.media_artist)}</span>`:""):`<span class="muted">${esc(e.navn)}</span>`;
   el.innerHTML=`<div style="display:flex;align-items:center;gap:12px;height:100%">
     <button class="stor-knapp${spiller?" paa":""}" data-m="media_play_pause" style="flex:0 0 60px;width:60px;height:60px" aria-label="${spiller?"Pause":"Spill"}"><span class="ik" style="font-size:24px">${spiller?"⏸":"▶"}</span></button>
-    <div style="flex:1;min-width:0"><div style="font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${tittel}</div>
+    <div style="flex:1;min-width:0"><div style="font-size:15px;overflow-wrap:anywhere">${tittel}</div>
     <div style="display:flex;gap:18px;margin-top:6px;font-size:20px"><button data-m="volume_down" aria-label="Lavere">🔉</button><button data-m="volume_up" aria-label="Høyere">🔊</button><button data-m="media_next_track" aria-label="Neste">⏭</button></div></div></div>`;
   el.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>haKall("media_player",b.dataset.m,{entity_id:e.id},800));
 };

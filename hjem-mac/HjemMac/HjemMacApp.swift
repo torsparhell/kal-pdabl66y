@@ -90,7 +90,7 @@ struct HjemKommandoer: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
-            Button("Ny beskjed …") { synk.visNyBeskjed = true }
+            Button("Ny beskjed") { synk.visNyBeskjed = true }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
         }
         CommandGroup(after: .undoRedo) {

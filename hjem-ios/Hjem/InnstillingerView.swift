@@ -24,7 +24,7 @@ struct InnstillingerView: View {
                 } header: {
                     Text("Denne enheten")
                 } footer: {
-                    Text("Veggskjerm holder skjermen på og viser alle uleste beskjeder som nye. På iPaden kan du låse den til appen med Veiledet tilgang (Innstillinger → Tilgjengelighet).")
+                    Text("Veggskjerm holder skjermen på.")
                 }
 
                 Section {
@@ -39,7 +39,7 @@ struct InnstillingerView: View {
                 } header: {
                     Text("Været")
                 } footer: {
-                    Text("Trykk her mens du er hjemme. Posisjonen deles av alle enhetene. Værdata fra MET Norway (yr).")
+                    Text("Trykk her mens du er hjemme. Deles av alle enhetene.")
                 }
 
                 Section {
@@ -48,7 +48,7 @@ struct InnstillingerView: View {
                 } header: {
                     Text("Varsler")
                 } footer: {
-                    Text("Du får varsel når noen legger igjen en beskjed til deg eller legger noe på handle- eller huskelista. Det du legger til selv, varsles ikke.")
+                    Text("Varsel om beskjeder til deg og nye ting på handle- og huskelista.")
                 }
 
                 KalenderValg()
