@@ -81,7 +81,10 @@ final class ClaudeUtkastStore: ObservableObject {
         }
         // Forkastede som venter på angre-fristen, og utkast som er sendt fra Brev, skal ikke komme tilbake i lista
         withAnimation(.easeInOut(duration: 0.2)) {
-            treff = funnet.filter { venter[$0.id] == nil && sendte[Self.nokkel($0.item.accountID, $0.item.uid, $0.item.folder)] == nil }
+            treff = funnet.filter {
+                venter[$0.id] == nil && sendte[Self.nokkel($0.item.accountID, $0.item.uid, $0.item.folder)] == nil
+                    && sendte["rad|" + $0.id.uuidString] == nil
+            }
         }
     }
 
@@ -110,6 +113,28 @@ final class ClaudeUtkastStore: ObservableObject {
             self?.sendte[n] = nil
         }
         return true
+    }
+
+    /// Raden i «Fra Claude» som ligger i denne kladden (brukes før kladden byttes ut av synken mens du skriver)
+    func rad(konto: UUID, uid: UInt32, mappe: String) -> UUID? {
+        treff.first { $0.item.accountID == konto && $0.item.uid == uid && $0.item.folder == mappe }?.id
+    }
+
+    /// Som `sendes(konto:uid:mappe:)`, men ut fra raden – virker også etter at kladden har fått ny UID (fe-brev-05)
+    func sendes(rad: UUID) {
+        guard let plass = treff.firstIndex(where: { $0.id == rad }) else { return }
+        let n = "rad|" + rad.uuidString
+        sendte[n] = (treff[plass], plass)
+        withAnimation(.easeInOut(duration: 0.3)) { _ = treff.remove(at: plass) }
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(600))
+            self?.sendte[n] = nil
+        }
+    }
+
+    func angretSending(rad: UUID) {
+        guard let s = sendte.removeValue(forKey: "rad|" + rad.uuidString) else { return }
+        settTilbake(s.treff, plass: s.plass)
     }
 
     /// «Angre sending»: utkastet kommer tilbake i lista

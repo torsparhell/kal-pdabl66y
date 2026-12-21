@@ -175,7 +175,7 @@ struct MessageListView: View {
             if isDrafts {
                 Task {
                     guard let message = await mail.hentForSkriving(item, feiltekst: "Fikk ikke hentet kladden") else { return }
-                    openWindow(id: "compose", value: state.newCompose(.fromDraft(item, message)))
+                    openWindow(id: "compose", value: state.newCompose(mail.kladdKontekst(item, message)))
                 }
             } else {
                 openWindow(id: "reader", value: item.id)

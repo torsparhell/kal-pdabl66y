@@ -200,6 +200,7 @@ struct InboxView: View {
                     await claudeUtkast.oppdater(mail: mail, kontoer: accounts.active, tving: true)
                     // Utkast lagt til side som alt er sendt et annet sted, forsvinner fra søylen (Tor 16.12.2026)
                     await mail.ryddSendteMinimerte()
+                    await mail.ryddOvertatteMinimerte()
                     // Én gang: rydd sparhell-innboksen for det du alt har arkivert i Gmail (Tor 1.12.2026)
                     await mail.catchUpMirrorArchive()
                 }
@@ -220,7 +221,7 @@ struct InboxView: View {
                 case .active:
                     Task { await neste.oppdater() }
                     Task { await claudeUtkast.oppdater(mail: mail, kontoer: accounts.active) }
-                    Task { await mail.ryddSendteMinimerte() }
+                    Task { await mail.ryddSendteMinimerte(); await mail.ryddOvertatteMinimerte() }
                     if let fra = iBakgrunnenFra, Date().timeIntervalSince(fra) >= Self.glemÅpenEtter,
                        notifications.openItemID == nil, Date().timeIntervalSince(varselÅpnet) > 5 {
                         path = []
@@ -767,7 +768,7 @@ struct InboxView: View {
             .simultaneousGesture(TapGesture().onEnded {
                 Task {
                     guard let message = await mail.hentForSkriving(item, feiltekst: "Fikk ikke hentet kladden") else { return }
-                    compose = .fromDraft(item, message)
+                    compose = mail.kladdKontekst(item, message)
                 }
             }, including: mail.scope == .folder(.drafts) ? .all : .subviews)
         .modifier(DirectSwipe(enabled: settings.directSwipe,
@@ -811,7 +812,7 @@ struct InboxView: View {
                 showFraClaude = false
                 Task {
                     guard let message = await mail.hentForSkriving(t.item, feiltekst: "Fikk ikke hentet kladden") else { return }
-                    compose = .fromDraft(t.item, message)
+                    compose = mail.kladdKontekst(t.item, message, claudeRad: t.id)
                 }
             }
             .navigationTitle("Fra Claude")
@@ -2418,6 +2419,7 @@ struct OppfolgingRad: View {
 struct OppfolgingListe: View {
     var følgOpp: (ComposeContext) -> Void
     @ObservedObject private var oppfolging = OppfolgingStore.shared
+    @EnvironmentObject private var mail: MailStore
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -2427,6 +2429,8 @@ struct OppfolgingListe: View {
                     OppfolgingRad(o: o) { følgOpp(o.composeContext) }
                 }
             }
+            // Angre på «Ferdig» må synes her: boblen i innboksen ligger bak arket (fe-brev-14)
+            .overlay(alignment: .bottom) { AngreBoble(angre: $mail.kladdAngre) }
             .overlay {
                 if oppfolging.all.isEmpty {
                     ContentUnavailableView("Ingen venter på svar", systemImage: "bell",

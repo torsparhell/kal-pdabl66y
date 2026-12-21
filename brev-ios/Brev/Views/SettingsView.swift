@@ -184,7 +184,7 @@ struct SettingsView: View {
         } header: {
             Text("Kalender")
         } footer: {
-            Text("Brev foreslår en kalenderhendelse når en e-post foreslår et møte eller en dato.")
+            Text("Brev foreslår en kalenderhendelse når en e-post foreslår et møte eller en dato. Er du logget inn i gjørelista, leser Claude et utdrag av e-posten for å finne møtet.")
         }
 
     }
@@ -251,7 +251,7 @@ struct SettingsView: View {
         } header: {
             Text("Fiken")
         } footer: {
-            Text("Når adressen er fylt inn, får fakturaer med PDF en knapp «Send til Fiken» i innboksen og i e-posten. Brev videresender e-posten med vedleggene til denne adressen.")
+            Text("Når adressen er fylt inn, får fakturaer med PDF en knapp «Send til Fiken» i innboksen og i e-posten. Brev videresender e-posten med vedleggene til denne adressen.\n\nHvilke e-poster som får knappen, avgjør Claude: avsender, emne, filnavn og et utdrag av teksten sendes dit av seg selv for e-post som ser ut som et bilag, i alle kontoene.")
         }
 
         Section {

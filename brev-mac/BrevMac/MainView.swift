@@ -178,7 +178,7 @@ struct MainView: View {
                     state.visFraClaude = false
                     Task {
                         guard let message = await mail.hentForSkriving(t.item, feiltekst: "Fikk ikke hentet kladden") else { return }
-                        openWindow(id: "compose", value: state.newCompose(.fromDraft(t.item, message)))
+                        openWindow(id: "compose", value: state.newCompose(mail.kladdKontekst(t.item, message, claudeRad: t.id)))
                     }
                 }
                 .navigationTitle("Fra Claude")

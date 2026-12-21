@@ -89,7 +89,7 @@ actor MailService {
     /// Kjører en operasjon med en mappe valgt. Prøver én gang til med ny tilkobling hvis den feiler.
     /// `gjentaEtterStart: false` brukes for APPEND: har operasjonen startet, kan serveren ha tatt imot e-posten
     /// før forbindelsen falt, og et nytt forsøk ga da dobbel kladd eller to kopier i Sendt (feiljakt b07-05).
-    private func inMailbox<T>(_ name: String, først: Bool = false, gjentaEtterStart: Bool = true, avbrytbar: Bool = false, _ operation: (IMAPServer, Mailbox.Selection) async throws -> T) async throws -> T {
+    private func inMailbox<T>(_ name: String, først: Bool = false, gjentaEtterStart: Bool = true, avbrytbar: Bool = false, frist: TimeInterval = 120, _ operation: (IMAPServer, Mailbox.Selection) async throws -> T) async throws -> T {
         await lås(først: først)
         defer { låsOpp() }
         // Ble jobben avbrutt mens den sto i kø (f.eks. Tor trykket på en annen mappe), kjøres den ikke:
@@ -99,9 +99,11 @@ actor MailService {
         if avbrytbar { try Task.checkCancellation() }
         // Frist for selve kommandoen (gk-brev-1-01): svarer serveren aldri, ble låsen holdt for alltid, og arkiver,
         // søk og flytt sto i kø bak den. Etter 120 s kobles forbindelsen fra, så kommandoen feiler og låsen slippes.
+        // Fristen gjelder hele kommandoen, så det som bare tar lang tid på tregt nett (store vedlegg opp eller ned,
+        // henting av mange e-poster) får lengre frist – før ble det kuttet etter 120 s og startet forfra (fe-brev-06).
         let fristGikk = FristFlagg()
         let vakt = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(120))
+            try? await Task.sleep(for: .seconds(frist))
             guard !Task.isCancelled else { return }
             fristGikk.gikk = true
             await self?.kobleFraEtterFrist()
@@ -129,6 +131,15 @@ actor MailService {
     }
 
     private final class FristFlagg: @unchecked Sendable { var gikk = false }
+
+    /// Frist for kommandoer som henter mye (en hel e-post med vedlegg, en hel mappe): 10 minutter
+    private static let langFrist: TimeInterval = 600
+    /// Frist for å laste opp en e-post (kladd, kopi i Sendt): 120 s + 1 s per 50 kB, høyst 15 minutter
+    private static func frist(for email: Email) -> TimeInterval {
+        let vedlegg = (email.attachments ?? []).reduce(0) { $0 + $1.data.count }
+        let byte = Double(vedlegg) * 1.37 + Double(email.textBody.utf8.count + (email.htmlBody?.utf8.count ?? 0))
+        return min(900, 120 + byte / 50_000)
+    }
 
     private func kobleFraEtterFrist() async {
         try? await imap?.disconnect()
@@ -191,7 +202,7 @@ actor MailService {
     /// feiljakt gk-brev-29). UID-er som ikke lenger finnes i innboksen, gir ingenting.
     func fetchInbox(limit: Int = 60, ogsa ekstra: [UInt32] = []) async throws -> [MailItem] {
         let id = account.id
-        return try await inMailbox("INBOX", først: true) { server, selection in
+        return try await inMailbox("INBOX", først: true, frist: Self.langFrist) { server, selection in
             guard let latest = selection.latest(limit) else { return [] }
             var infos = try await server.fetchMessageInfosBulk(using: latest)
             let har = Set(infos.compactMap { $0.uid?.value })
@@ -249,7 +260,7 @@ actor MailService {
     func fetchFolder(_ folder: SpecialFolder, limit: Int = 50, først: Bool = false) async throws -> [MailItem] {
         let id = account.id
         let name = try await folderName(folder)
-        return try await inMailbox(name, først: først, avbrytbar: true) { server, selection in
+        return try await inMailbox(name, først: først, avbrytbar: true, frist: Self.langFrist) { server, selection in
             guard let latest = selection.latest(limit) else { return [] }
             let infos = try await server.fetchMessageInfosBulk(using: latest)
             return infos.compactMap { info -> MailItem? in
@@ -263,7 +274,7 @@ actor MailService {
     /// De nyeste e-postene i en av kontoens egne mapper (fullt IMAP-navn, f.eks. «Foreningen/Styret»)
     func fetchNamed(_ name: String, limit: Int = 50, først: Bool = false) async throws -> [MailItem] {
         let id = account.id
-        return try await inMailbox(name, først: først, avbrytbar: true) { server, selection in
+        return try await inMailbox(name, først: først, avbrytbar: true, frist: Self.langFrist) { server, selection in
             guard let latest = selection.latest(limit) else { return [] }
             let infos = try await server.fetchMessageInfosBulk(using: latest)
             return infos.compactMap { info -> MailItem? in
@@ -278,7 +289,7 @@ actor MailService {
     /// `først`: e-posten Tor åpner går foran bakgrunnshentingen (lagring av de nyeste e-postene, Tor 21.12.2026)
     func fetchMessage(_ item: MailItem, først: Bool = false) async throws -> Message {
         do {
-            return try await inMailbox(item.folder, først: først) { server, _ in
+            return try await inMailbox(item.folder, først: først, frist: Self.langFrist) { server, _ in
                 do {
                     return try await server.fetchMessage(from: item.info)
                 } catch {
@@ -300,7 +311,7 @@ actor MailService {
             if let sendt = try? await folderName(.sent) { mapper.append(sendt) }
             var prøvd = Set<String>()
             for mappe in mapper where prøvd.insert(mappe).inserted {
-                let funnet: Message? = try? await inMailbox(mappe, først: først) { server, _ in
+                let funnet: Message? = try? await inMailbox(mappe, først: først, frist: Self.langFrist) { server, _ in
                     let treff: UIDSet = try await server.search(criteria: [.header("Message-ID", mid)])
                     guard let uid = treff.toArray().last,
                           let info = try await server.fetchMessageInfosBulk(using: UIDSet(uid)).first else { return nil }
@@ -426,7 +437,7 @@ actor MailService {
         let id = account.id
         var criteria = query.criteria
         if let since { criteria.append(.since(since)) }
-        return try await inMailbox(mailbox) { server, _ in
+        return try await inMailbox(mailbox, frist: Self.langFrist) { server, _ in
             let found: UIDSet = try await server.search(criteria: criteria)
             let newest = Array(found.toArray().suffix(limit))
             guard !newest.isEmpty else { return [] }
@@ -475,7 +486,7 @@ actor MailService {
         // De nyeste først, så søket får det viktigste tidlig.
         for start in stride(from: 0, to: newest.count, by: 200).reversed() {
             let chunk = Array(newest[start..<min(start + 200, newest.count)])
-            let infos = try await inMailbox(mailbox) { server, _ in
+            let infos = try await inMailbox(mailbox, frist: Self.langFrist) { server, _ in
                 try await server.fetchMessageInfosBulk(using: UIDSet(chunk))
             }
             out += infos.compactMap { info -> MailItem? in
@@ -540,14 +551,14 @@ actor MailService {
             email.additionalHeaders = headers
         }
         do {
-            try await inMailbox(name, gjentaEtterStart: false) { server, _ in
+            try await inMailbox(name, gjentaEtterStart: false, frist: Self.frist(for: email)) { server, _ in
                 _ = try await server.append(email: email, to: name, flags: [.draft, .seen])
             }
         } catch {
             // Nytt forsøk bare når vi kan se at kladden ikke kom fram (uten Message-ID: kladden ligger lokalt og prøves senere)
             guard let mid = Self.messageID(email), let finnes = try? await mappeHar(messageID: mid, i: name) else { throw error }
             if finnes { return }   // kladden kom fram selv om svaret ble borte (feiljakt 13.12.2026)
-            try await inMailbox(name, gjentaEtterStart: false) { server, _ in
+            try await inMailbox(name, gjentaEtterStart: false, frist: Self.frist(for: email)) { server, _ in
                 _ = try await server.append(email: email, to: name, flags: [.draft, .seen])
             }
         }
@@ -558,7 +569,21 @@ actor MailService {
     /// slik blir det aldri et øyeblikk uten kladd på serveren, og aldri mer enn én igjen etterpå.
     static let liveKladdFelt = "X-Brev-Kladd"
 
-    func erstattLiveKladd(_ email: Email, nøkkel: String) async throws {
+    /// Revisjonen av live-kladden: hver lagring får sin egen, så en enhet kan se om det er dens egen utgave som
+    /// ligger på serveren, eller om en annen enhet har tatt over (fe-brev-04)
+    static let liveRevFelt = "X-Brev-Kladd-Rev"
+
+    /// Ligger det en live-kladd med nøkkelen i Kladd, og er det utgaven med denne revisjonen?
+    func liveKladdStatus(nøkkel: String, rev: String) async throws -> (finnes: Bool, egen: Bool) {
+        let name = try await folderName(.drafts)
+        return try await inMailbox(name) { server, _ in
+            let alle: UIDSet = try await server.search(criteria: [.header(Self.liveKladdFelt, nøkkel)])
+            let egne: UIDSet = try await server.search(criteria: [.header(Self.liveRevFelt, rev)])
+            return (!alle.toArray().isEmpty, !egne.toArray().isEmpty)
+        }
+    }
+
+    func erstattLiveKladd(_ email: Email, nøkkel: String, rev: String? = nil) async throws {
         let name = try await folderName(.drafts)
         let gamle: UIDSet = try await inMailbox(name) { server, _ in
             try await server.search(criteria: [.header(Self.liveKladdFelt, nøkkel)])
@@ -566,6 +591,7 @@ actor MailService {
         var email = email
         var headers = email.additionalHeaders ?? [:]
         headers[Self.liveKladdFelt] = nøkkel
+        if let rev { headers[Self.liveRevFelt] = rev }
         email.additionalHeaders = headers
         try await saveDraft(email)
         guard !gamle.toArray().isEmpty else { return }
@@ -635,13 +661,13 @@ actor MailService {
            (try? await sentContains(messageID: mid)) == true { return }
         let sent = try await folderName(.sent)
         do {
-            try await inMailbox("INBOX", gjentaEtterStart: false) { server, _ in
+            try await inMailbox("INBOX", gjentaEtterStart: false, frist: Self.frist(for: email)) { server, _ in
                 _ = try await server.append(email: email, to: sent, flags: [.seen])
             }
         } catch {
             guard let mid = Self.messageID(email), let finnes = try? await mappeHar(messageID: mid, i: sent) else { throw error }
             if finnes { return }   // kopien kom fram selv om svaret ble borte (feiljakt 13.12.2026)
-            try await inMailbox("INBOX", gjentaEtterStart: false) { server, _ in
+            try await inMailbox("INBOX", gjentaEtterStart: false, frist: Self.frist(for: email)) { server, _ in
                 _ = try await server.append(email: email, to: sent, flags: [.seen])
             }
         }

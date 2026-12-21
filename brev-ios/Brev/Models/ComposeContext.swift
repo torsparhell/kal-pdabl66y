@@ -24,6 +24,21 @@ struct ComposeContext: Identifiable {
     var kladdTekst: String?
     /// Kladden som skal slettes når e-posten sendes eller lagres på nytt
     var serverDraft: DraftRef? { draftRef ?? draft.map { DraftRef(accountID: $0.accountID, uid: $0.uid, folder: $0.folder) } }
+    /// Raden i «Fra Claude» utkastet kom fra. Før ble dette utledet av kladdens UID, som byttes når kladden
+    /// synkes mens du skriver – da mistet utkastet koblingen (teller, poeng, Angre sending; fe-brev-05).
+    var claudeRad: UUID?
+    /// Revisjonen av live-kladden vi sist lagret OG så igjen på serveren (X-Brev-Kladd-Rev). Finnes den ikke
+    /// der lenger, har en annen enhet tatt over, sendt eller forkastet kladden (fe-brev-04).
+    var liveRev: String?
+    /// `liveInnhold` da kladden sist ble synket (eller da den ble åpnet fra Kladd). Likt = ingenting nytt å synke.
+    var liveSignatur: String?
+    /// Kort avtrykk av det som synkes: mottakere, emne, tekst, antall vedlegg og konto
+    var liveInnhold: String {
+        let alt = "\(to)|\(cc)|\(bcc)|\(subject)|\(body)|\(attachments.count)|\(innlimteBilder.count)|\(accountID?.uuidString ?? "")"
+        var h: UInt64 = 0xcbf29ce484222325   // FNV-1a: lik fra gang til gang (hashValue er det ikke)
+        for b in alt.utf8 { h ^= UInt64(b); h = h &* 0x100000001b3 }
+        return String(h, radix: 16) + "-" + String(alt.utf8.count)
+    }
     /// Signaturen som står i teksten nå (nil = ikke satt inn ennå)
     var insertedSignature: String?
     /// «Fra» er allerede valgt (ikke bytt til «send fra»-kontoen igjen)
@@ -176,6 +191,12 @@ struct ComposeContext: Identifiable {
         c.insertedSignature = ""
         c.accountResolved = true
         if let message { c.hentFiler(fraKladd: message) }
+        // Kladden ble synket mens den ble skrevet (på denne eller den andre enheten): fortsett på den samme
+        // nøkkelen, så det blir én kladd og ikke to som skriver over hverandre (fe-brev-04)
+        if let nøkkel = item.info.additionalFields?["x-brev-kladd"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+           let id = UUID(uuidString: nøkkel) {
+            c.draftKey = id
+        }
         return c
     }
 

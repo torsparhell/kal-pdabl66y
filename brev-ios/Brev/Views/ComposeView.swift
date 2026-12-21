@@ -320,7 +320,13 @@ struct ComposeView: View {
                 // «Send nå» fra utkast-kortet: samme Send som knappen, så angre-boblen og sjekkene er de samme
                 context.sendStraks = false
                 // Etter at arket er vist (designsjekken stopper asyncAfter)
-                Task { @MainActor in try? await Task.sleep(for: .milliseconds(350)); vanligSend() }
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(350))
+                    // Vinduet ble lukket eller dratt ned i mellomtiden: utkastet er lagt til side igjen og skal
+                    // ikke sendes bak ryggen på kortet «Utkast» (fe-brev-15)
+                    guard !borte else { return }
+                    vanligSend()
+                }
             } else if context.to.isEmpty { focus = .to } else { bodyFocused = true }
         }
         .onChange(of: context.accountID) { _, _ in applySignature() }
@@ -390,6 +396,26 @@ struct ComposeView: View {
     /// Se `.task(id: "live|…")` over
     private func synkKladdLive() async {
         guard hasContent, !sendt, let account else { return }
+        let innhold = context.liveInnhold
+        // Åpnet fra Kladd og ikke endret ennå: kladden på serveren røres ikke bare av å bli åpnet (fe-brev-03)
+        if context.liveSignatur == nil, context.serverDraft != nil {
+            context.liveSignatur = innhold
+            return
+        }
+        // Likt det som alt er synket, eller Lav datamodus: ingenting lastes opp (fe-brev-07). Kladden ligger
+        // uansett på enheten og lagres i Kladd når vinduet lukkes.
+        guard innhold != context.liveSignatur, !mail.lavDatamodus else { return }
+        let vekt = context.alleVedlegg.reduce(0) { $0 + $1.data.count }
+        let stor = vekt > 5_000_000
+        // Hver synk laster opp hele e-posten med vedleggene. Med vedlegg skjer det derfor høyst hvert 2. minutt,
+        // ikke ved hver skrivepause – et svar med en PDF på 4 MB ga fort 100–200 MB mobildata (fe-brev-07)
+        if vekt > 200_000, !stor, let sist = sisteLiveKladd {
+            let igjen = 120 - Date().timeIntervalSince(sist)
+            if igjen > 0 {
+                try? await Task.sleep(for: .seconds(igjen))
+                if Task.isCancelled { return }
+            }
+        }
         let førsteGang = sisteLiveKladd == nil
         let lengeSiden = sisteLiveKladd.map { Date().timeIntervalSince($0) > 30 } ?? true
         if !(førsteGang || lengeSiden) {
@@ -397,15 +423,25 @@ struct ComposeView: View {
             if Task.isCancelled { return }
         }
         guard !lagrerLiveKladd, !sendt, !borte else { return }
-        let stor = context.alleVedlegg.reduce(0) { $0 + $1.data.count } > 5_000_000
         guard let email = buildEmail(account, vedlegg: stor ? [] : nil) else { return }
         lagrerLiveKladd = true
         sisteLiveKladd = Date()
-        let gammel = context.serverDraft
-        let ok = await mail.kladdLive(email, accountID: account.id, nøkkel: context.draftKey, erstatter: gammel)
+        // Går ikke vedleggene med i live-kopien (over 5 MB), blir kladden du åpnet stående til denne lagres for
+        // godt – før ble den slettet, og vedleggene fantes bare i dette vinduet (fe-brev-03)
+        let gammel = stor ? nil : context.serverDraft
+        let svar = await mail.kladdLive(email, accountID: account.id, nøkkel: context.draftKey, erstatter: gammel)
         lagrerLiveKladd = false
-        // Kladden fra Kladd er erstattet av den nye: skrivevinduet skal ikke slette den igjen senere
-        if ok, gammel != nil { context.draftRef = nil; context.draft = nil }
+        guard svar.ok else { return }
+        context.liveSignatur = innhold
+        context.liveRev = svar.rev
+        // Kladden fra Kladd er erstattet av den nye: skrivevinduet skal ikke slette den igjen senere.
+        // Kom den fra Claude, følger raden med videre (fe-brev-05).
+        if let gammel {
+            context.claudeRad = context.claudeRad
+                ?? ClaudeUtkastStore.shared.rad(konto: gammel.accountID, uid: gammel.uid, mappe: gammel.folder)
+            context.draftRef = nil
+            context.draft = nil
+        }
     }
 
     private var bodyDel1Lag4: some View {

@@ -1417,6 +1417,11 @@ final class MailStore: ObservableObject {
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(6.5))
             guard let self, !f.forkastet else { return }
+            // Tatt over, sendt eller forkastet på den andre enheten, og ikke endret her: ikke legg den tilbake (fe-brev-04)
+            if await self.kladdTattOver(kopi) {
+                LocalDrafts.remove(key)
+                return
+            }
             await self.saveDraft(email, from: accountID, replacing: kopi.serverDraft, localKey: key)
         }
     }
@@ -1452,8 +1457,15 @@ final class MailStore: ObservableObject {
         let draftUID = context.serverDraft?.uid ?? context.draft?.uid
         let draftFolder = context.serverDraft?.folder ?? context.draft?.folder
         // Utkast fra Claude: telleren på KI-knappen går ned med en gang (Tor 18.12.2026)
-        let fraClaude = ClaudeUtkastStore.shared.sendes(konto: context.serverDraft?.accountID ?? context.draft?.accountID ?? accountID,
-                                        uid: draftUID, mappe: draftFolder)
+        // Raden følger utkastet (claudeRad), ikke kladdens UID – den byttes når kladden synkes mens du skriver (fe-brev-05)
+        let fraClaude: Bool
+        if let rad = context.claudeRad {
+            ClaudeUtkastStore.shared.sendes(rad: rad)
+            fraClaude = true
+        } else {
+            fraClaude = ClaudeUtkastStore.shared.sendes(konto: context.serverDraft?.accountID ?? context.draft?.accountID ?? accountID,
+                                                        uid: draftUID, mappe: draftFolder)
+        }
         skriverUtboks += 1
         Task {
             defer { skriverUtboks -= 1 }
@@ -1555,6 +1567,7 @@ final class MailStore: ObservableObject {
         pendingSend = nil
         removeFromOutbox(pending.entryID)
         let c = pending.context
+        if let rad = c.claudeRad { ClaudeUtkastStore.shared.angretSending(rad: rad) }
         ClaudeUtkastStore.shared.angretSending(konto: c.serverDraft?.accountID ?? c.draft?.accountID ?? UUID(),
                                                uid: c.serverDraft?.uid ?? c.draft?.uid,
                                                mappe: c.serverDraft?.folder ?? c.draft?.folder)
@@ -2464,16 +2477,64 @@ final class MailStore: ObservableObject {
     /// Kladden lagres på serveren mens du skriver, så den andre enheten ser den med en gang (Tor 21.12.2026).
     /// `erstatter`: kladden fra Kladd du åpnet – slettes når den nye ligger der. Svarer `true` når den er lagret
     /// (og den gamle er slettet), så skrivevinduet kan glemme den gamle.
-    func kladdLive(_ email: Email, accountID: UUID, nøkkel: UUID, erstatter gammel: DraftRef?) async -> Bool {
-        guard let svc = service(accountID) else { return false }
+    /// `rev` i svaret: revisjonen som ble lagret og funnet igjen på serveren rett etterpå (nil når serveren ikke
+    /// lar oss søke på den – da ryddes aldri noe ut fra den, fe-brev-04).
+    func kladdLive(_ email: Email, accountID: UUID, nøkkel: UUID, erstatter gammel: DraftRef?) async -> (ok: Bool, rev: String?) {
+        guard let svc = service(accountID) else { return (false, nil) }
+        let rev = UUID().uuidString
         do {
-            try await svc.erstattLiveKladd(email, nøkkel: nøkkel.uuidString)
+            try await svc.erstattLiveKladd(email, nøkkel: nøkkel.uuidString, rev: rev)
             if let gammel { try await slettKladd(gammel) }
+            let sett = (try? await svc.liveKladdStatus(nøkkel: nøkkel.uuidString, rev: rev))?.egen == true
             if scope == .folder(.drafts) { await loadFolder(.drafts, stille: true) }
-            return true
+            // Kladden et utkast fra Claude lå i, er byttet ut: la «Fra Claude» peke på den nye, ellers ga Forkast
+            // der feilbanner (fe-brev-05)
+            if gammel != nil, !ClaudeUtkastStore.shared.treff.isEmpty {
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    await ClaudeUtkastStore.shared.oppdater(mail: self, kontoer: self.accounts.active, tving: true)
+                }
+            }
+            return (true, sett ? rev : nil)
         } catch {
             // Uten nett: kladden ligger trygt på enheten (LocalDrafts) og prøves igjen ved neste lagring
-            return false
+            return (false, nil)
+        }
+    }
+
+    /// true = en annen enhet har tatt over, sendt eller forkastet kladden etter vår siste synk, og det er ikke
+    /// skrevet noe her siden. Da skal denne enheten ikke legge sin gamle utgave tilbake i Kladd (fe-brev-04:
+    /// en e-post sendt fra Mac-en dukket opp igjen som kladd fra iPhone). Uten svar fra serveren: false.
+    func kladdTattOver(_ c: ComposeContext) async -> Bool {
+        guard let rev = c.liveRev, c.liveSignatur == c.liveInnhold, let konto = c.accountID, let svc = service(konto),
+              let s = try? await svc.liveKladdStatus(nøkkel: c.draftKey.uuidString, rev: rev) else { return false }
+        return !s.egen
+    }
+
+    /// Åpner en kladd fra Kladd. Er den live-kopien av et utkast som ligger minimert på denne enheten, blir det
+    /// ett utkast, ikke to med samme nøkkel (fe-brev-04).
+    func kladdKontekst(_ item: MailItem, _ message: Message?, claudeRad: UUID? = nil) -> ComposeContext {
+        var c = ComposeContext.fromDraft(item, message)
+        c.claudeRad = claudeRad
+        if let i = minimizedDrafts.firstIndex(where: { $0.draftKey == c.draftKey }) {
+            let lokal = minimizedDrafts.remove(at: i)
+            // Skrevet videre her uten at det rakk å bli synket: det lokale er nyest
+            if lokal.liveSignatur != lokal.liveInnhold { return lokal }
+            c.claudeRad = c.claudeRad ?? lokal.claudeRad
+        }
+        return c
+    }
+
+    /// Minimerte utkast som en annen enhet har tatt over, sendt eller forkastet, og som ikke er endret her siden
+    /// siste synk, ryddes bort – ellers skrev denne enheten dem tilbake i Kladd senere (fe-brev-04).
+    func ryddOvertatteMinimerte() async {
+        for d in minimizedDrafts where d.liveRev != nil {
+            guard await kladdTattOver(d) else { continue }
+            // Bare hvis det fortsatt ligger minimert og uendret (Tor kan ha åpnet det mens serveren ble spurt)
+            if let nå = minimizedDrafts.first(where: { $0.draftKey == d.draftKey }), nå.liveInnhold == d.liveInnhold {
+                minimizedDrafts.removeAll { $0.draftKey == d.draftKey }
+                LocalDrafts.remove(d.draftKey)
+            }
         }
     }
 
@@ -2517,6 +2578,11 @@ final class MailStore: ObservableObject {
         defer { lagrerKladder = false }
         for d in LocalDrafts.all() where d.saveToServer == true {
             guard let accountID = d.accountID ?? accounts.active.first?.id, let account = accounts.account(accountID) else { continue }
+            // Tatt over på den andre enheten og ikke endret her: ikke legg den tilbake i Kladd (fe-brev-04)
+            if d.liveRev != nil, await kladdTattOver(d.context) {
+                LocalDrafts.remove(d.id)
+                continue
+            }
             do {
                 try await service(for: account).saveDraft(d.email(from: account))
                 LocalDrafts.remove(d.id)

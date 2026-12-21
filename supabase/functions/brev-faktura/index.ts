@@ -113,7 +113,7 @@ const VERKTOY = {
   },
 };
 
-// Norsk kontonummer: 11 sifre, vekter 5,4,3,2,7,6,5,4,3,2 og kontrollsiffer mod 11. Utenlandske (ikke 11 sifre) slipper gjennom.
+// Norsk kontonummer: 11 sifre, vekter 5,4,3,2,7,6,5,4,3,2 og kontrollsiffer mod 11. Kalles bare med 11 sifre (se under).
 function mod11(k: string): boolean {
   if (k.length !== 11) return true;
   const v = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
@@ -174,10 +174,17 @@ ${String(inn.tekst ?? "").slice(0, 12000)}`;
     // Gjennomgang 21.12.2026: fakturaen er data fra utenforstående. Kontonummeret kontrolleres med mod 11 og mot det
     // samme leverandør hadde på tidligere fakturaer; avvik gir advarsel og sikkerhet «lav», aldri stille betalingsforslag.
     const f = bruk.input as Record<string, unknown>;
-    const konto = String(f.kontonummer ?? "").replace(/\D/g, "");
+    const raa = String(f.kontonummer ?? "").trim();
+    // Bokstaver = utenlandsk (IBAN): kontrolleres ikke her, og nummeret beholdes som det står
+    const utenlandsk = /[A-Za-z]/.test(raa);
+    const konto = utenlandsk ? "" : raa.replace(/\D/g, "");
     if (konto) {
       f.kontonummer = konto;
-      if (!mod11(konto)) { f.kontonummer_advarsel = "Kontonummeret er ikke gyldig (kontrollsifferet stemmer ikke)"; f.sikkerhet = "lav"; }
+      // Bare sifre, men ikke 11 av dem: trolig feillest – før slapp det rett gjennom (fe-regnskap-12, 22.12.2026)
+      if (konto.length !== 11) {
+        f.kontonummer_advarsel = `Kontonummeret har ${konto.length} sifre, ikke 11. Det kan være lest feil – sjekk mot fakturaen.`;
+        f.sikkerhet = "lav";
+      } else if (!mod11(konto)) { f.kontonummer_advarsel = "Kontonummeret er ikke gyldig (kontrollsifferet stemmer ikke)"; f.sikkerhet = "lav"; }
       else if (f.leverandor) {
         const { data: tidligere } = await bruker.from("dokument_fakta").select("faktura")
           .ilike("faktura->>leverandor", String(f.leverandor)).not("faktura->>kontonummer", "is", null).limit(20);

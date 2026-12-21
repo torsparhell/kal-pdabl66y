@@ -46,6 +46,10 @@ struct LocalDraft: Codable, Identifiable, Sendable {
     /// knapp i søylen ved oppstart, ikke som åpent skrivevindu (Tor 13.12.2026). Autolagringen mens
     /// skrivevinduet står åpent lager kladden uten merket.
     var minimert: Bool?
+    /// Se ComposeContext (fe-brev-04 og fe-brev-05): følger med når utkastet legges til side og appen startes på nytt
+    var claudeRad: UUID?
+    var liveRev: String?
+    var liveSignatur: String?
 
     init(_ c: ComposeContext) {
         id = c.draftKey
@@ -56,6 +60,7 @@ struct LocalDraft: Codable, Identifiable, Sendable {
         draft = c.draft
         draftRef = c.draftRef
         kladdTekst = c.kladdTekst
+        claudeRad = c.claudeRad; liveRev = c.liveRev; liveSignatur = c.liveSignatur
         insertedSignature = c.insertedSignature
         sitatHode = c.sitatHode; sitat = c.sitat; sitatHTML = c.sitatHTML
         rik = c.richText ? true : nil
@@ -96,6 +101,7 @@ struct LocalDraft: Codable, Identifiable, Sendable {
         c.completeTaskID = completeTaskID
         c.followUp = followUp
         c.archiveAfterSend = archiveAfterSend == true
+        c.claudeRad = claudeRad; c.liveRev = liveRev; c.liveSignatur = liveSignatur
         return c
     }
 
