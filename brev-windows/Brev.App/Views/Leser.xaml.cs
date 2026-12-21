@@ -1210,6 +1210,7 @@ namespace Brev.Win.Views
         public async Task HentGjoremalAsync(EpostRad rad, int versjon)
         {
             _gjoremal = Array.Empty<EpostGjoremal>();
+            _forslag = null;
             OppdaterGjoremalKnapp();
             if (!Kontohenting.ErInnlogget)
             {
@@ -1222,6 +1223,11 @@ namespace Brev.Win.Views
                 {
                     _gjoremal = liste;
                     OppdaterGjoremalKnapp();
+                    // Ingen gjøremål ennå: har Claude et forslag? Da blir ✦ blå (som iPhone/Mac)
+                    if (liste.Count == 0)
+                    {
+                        await HentForslagAsync(rad, versjon);
+                    }
                 }
             }
             catch (Exception feil)
@@ -1242,10 +1248,14 @@ namespace Brev.Win.Views
         private void OppdaterGjoremalKnapp()
         {
             bool finnes = _gjoremal.Count > 0;
+            bool forslag = !finnes && _forslag != null;
             GjoremalIkon.Foreground = finnes
                 ? new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0x34, 0xC7, 0x59))
+                : forslag ? new SolidColorBrush(Farger.Blaa)
                 : (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"];
-            ToolTipService.SetToolTip(GjoremalKnapp, finnes ? "Ligger i Gjøreliste" : "Lag gjøremål");
+            string hjelp = finnes ? "Ligger i Gjøreliste" : forslag ? "Claude har forslag" : "Lag gjøremål";
+            ToolTipService.SetToolTip(GjoremalKnapp, hjelp);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(GjoremalKnapp, hjelp);
         }
 
         private void GjoremalMeny_Opening(object sender, object e)
@@ -1258,6 +1268,11 @@ namespace Brev.Win.Views
             EpostRad rad = _apen;
             if (_gjoremal.Count == 0)
             {
+                if (_forslag is Gjoremalforslag forslag)
+                {
+                    FyllForslagMeny(rad, forslag);
+                    return;
+                }
                 GjoremalMeny.Items.Add(Menypunkt("Lag gjøremål", "\uE73E", "", () => Be(LeserHandling.LagGjoremal, rad)));
                 return;
             }
