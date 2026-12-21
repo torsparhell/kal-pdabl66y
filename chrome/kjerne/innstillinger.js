@@ -29,17 +29,17 @@ const TV = (() => {
     'tv.yt.utenFeedrad': true,        // skjul raden med Custom feed øverst på forsiden
     'tv.yt.aboLukket': true,          // abonnementene lukket i sidemenyen
     'tv.yt.popout': true,             // popout-knapp (bilde-i-bilde) i spilleren
-    'tv.scrubbing.paa': true,
+    'tv.scrubbing.paa': true,         // finere spoling i videoer på 3 timer eller mer (alle nettsider)
     'tv.reddit.sett': true,           // innlegg du har sett, blir borte (og skjules med Reddits Hide)
     'tv.reddit.settSek': '2',         // sekunder på skjermen før et innlegg regnes som sett
     'tv.reddit.duplikater': true,     // ta bort reposts av det du har sett (samme bilde eller lenke)
     'tv.reddit.bland': true,          // bland Top (i dag) og Best inn i Hot på forsiden
     'tv.reddit.utenFlair': true,      // uten flair i lister
     'tv.reddit.utenSidefelt': true,   // uten sidefeltet til høyre
-    'tv.reddit.morkeBilder': true,
+    'tv.reddit.morkeBilder': true,    // lyse bilder av tekst (tweets, skjermbilder) snus mørke når mørk modus er på
     'tv.reddit.sammendrag': true,     // oppsummering av artikkellenker (Chromes innebygde Summarizer)
     'tv.reddit.kolonner': '2',        // innlegg i 1 eller 2 kolonner (valget står også oppe til høyre på Reddit)
-    'tv.reddit.videoAuto': true,      // videoer utvides av seg selv i lister, som bilder (alltid uten lyd)    // lyse bilder av tekst (tweets, skjermbilder) snus mørke når mørk modus er på         // finere spoling i videoer på 3 timer eller mer (alle nettsider)
+    'tv.reddit.videoAuto': true,      // videoer utvides av seg selv i lister, som bilder (alltid uten lyd)
   };
 
   const hent = (nokler) =>
@@ -49,7 +49,12 @@ const TV = (() => {
       chrome.storage.sync.get(std, (d) => ok(Array.isArray(nokler) ? d : d[nokler]));
     });
 
-  const sett = (nokkel, verdi) => new Promise((ok) => chrome.storage.sync.set({ [nokkel]: verdi }, ok));
+  // Avviser når Chrome ikke lagret (synk full: 8 KB per nøkkel, 100 KB i alt, 120 skrivinger i minuttet), så den
+  // som kaller kan si fra – før gikk det tapt uten et ord (kodegjennomgang 21.12.2026).
+  const sett = (nokkel, verdi) => new Promise((ok, nei) => chrome.storage.sync.set({ [nokkel]: verdi }, () => {
+    const f = chrome.runtime.lastError;
+    if (f) nei(new Error('Chrome-synk: ' + f.message)); else ok();
+  }));
 
   // Kaller fn(nokkel, nyVerdi) hver gang en tv.-innstilling endres, i hvilken som helst fane.
   const lytt = (fn) =>

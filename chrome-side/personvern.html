@@ -14,9 +14,12 @@
 <li>Utvidelsen skjuler nyhetsbrev-bokser og lignende på nettsider. Det skjer i nettleseren.</li>
 <li>Tekstretter retter YouTubes automatiske teksting. Videoens tittel, kanal, beskrivelse og tekstlinjer sendes da til KI-en du selv har valgt: en lokal KI på din egen maskin, Chromes innebygde KI, eller Claude (api.anthropic.com) med din egen API-nøkkel. Nøkkelen lagres bare i nettleseren.</li>
 <li>Ny fane-siden byttes ut med en tom, svart side.</li>
-<li>Den eneste informasjonen som lagres, er navnet og kalender-adressen til møterommene, om «Jevn lyd» er på og hvor kraftig, og valgene for mørk modus (også hvilke nettsteder du har låst til mørk eller lys). Den lagres i Chromes egen lagring på brukerens konto.</li>
+<li>På Reddit husker utvidelsen hvilke innlegg du har sett, så de kan skjules neste gang: innleggets id, lenkeadresse, tittel, subreddit og et lite fingeravtrykk av miniatyrbildet. Registeret lagres i nettleseren og i utviklerens egen database (Supabase), så det følger med mellom brukerens maskiner. Innlegget skjules også med Reddits egen «Hide» på kontoen din.</li>
+<li>Når «Oppsummer artikler» er på, henter utvidelsen artikkelen et Reddit-innlegg lenker til, og Chromes innebygde KI lager et sammendrag på maskinen. Artikkelen sendes ikke videre. Miniatyrbilder på Reddit hentes også for å se om de er lyse (mørkere bilder) og for fingeravtrykket.</li>
+<li>Utvidelsen husker det du selv har valgt for enkeltnettsteder: ting du har fjernet fra en side, nettsteder som får åpne nye faner eller vise popups, og valg for mørk modus. Det lagres i Chromes egen lagring på brukerens konto.</li>
+<li>Ellers lagres navnet og kalender-adressen til møterommene, om «Jevn lyd» er på og hvor kraftig, og de andre innstillingene i Chromes egen lagring på brukerens konto. Tekstretter lagrer rettingene for de siste videoene i nettleseren.</li>
 <li>Feilmeldinger fra utvidelsen selv (hvilken fil og linje som feilet, feilteksten, versjonen, nettleserens navn og vertsnavnet til siden det skjedde på – aldri hele adressen eller sidens innhold) sendes til utviklerens egen database (Supabase), så feilen kan rettes.</li>
-<li>Utover dette sendes ingenting til andre servere, og ingenting selges eller deles med noen.</li>
+<li>Utover det som står over, sendes ingenting til andre servere, og ingenting selges eller deles med noen.</li>
 </ul>
 <p>Spørsmål: tor@sparhell.no</p>
 </body></html>

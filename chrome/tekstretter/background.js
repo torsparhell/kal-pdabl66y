@@ -6,7 +6,11 @@ async function getSettings() {
   return { ...DEFAULTS, ...s };
 }
 
+// Feilene går også til app_feil (Tors verktøy, bakgrunn.js), så Claude finner dem uten at Tor må kopiere loggen
+// (kodegjennomgang 21.12.2026). Den lokale loggen under Feillogg i Tekstretter står som før.
 async function logError(where, message, extra = {}) {
+  try { globalThis.TV_LOGG_FEIL && globalThis.TV_LOGG_FEIL({ sted: 'tekstretter.' + where, melding: String(message), stack: extra.raa || '' }); } catch {}
+  delete extra.raa;
   try {
     const { errorLog = [] } = await chrome.storage.local.get('errorLog');
     errorLog.unshift({ time: new Date().toISOString(), where, message: String(message), ...extra });
@@ -16,6 +20,7 @@ async function logError(where, message, extra = {}) {
 
 // Hvor lenge den lokale KI-en får jobbe med én bit før vi regner den som for treg.
 const LOCAL_TIMEOUT_MS = 90000;
+const CLAUDE_TIMEOUT_MS = 120000;
 const warmed = new Set(); // modeller som allerede er lastet inn
 
 class LocalError extends Error {
@@ -23,6 +28,15 @@ class LocalError extends Error {
     super(message);
     this.code = code; // 'slow' | 'down'
   }
+}
+
+// Svar med feilkode: Tor får bare tjenesten og koden (og feiltypen fra Claude), hele svarteksten går til app_feil.
+async function httpFeil(tjeneste, r) {
+  const t = await r.text().catch(() => '');
+  let type = '';
+  try { type = JSON.parse(t)?.error?.type || ''; } catch {}
+  logError(tjeneste, `${tjeneste} svarte med feil ${r.status}`, { raa: t.slice(0, 2000) });
+  return new Error(`${tjeneste} svarte med feil ${r.status}${type ? ' (' + type + ')' : ''}`);
 }
 
 const baseUrl = (u) => String(u || '').trim().replace(/\/+$/, '').replace(/\/v1$/, '');
@@ -104,10 +118,13 @@ async function correctOllamaNative(base, model, msg) {
     if (/think/i.test(t)) {
       delete body.think; // modellen kan ikke tenke i det hele tatt – prøv uten
       r = await send();
-    } else throw new Error(`Lokal KI svarte med feil 400: ${t.slice(0, 300)}`);
+    } else {
+      logError('Lokal KI', 'Lokal KI svarte med feil 400', { raa: t.slice(0, 2000) });
+      throw new Error('Lokal KI svarte med feil 400');
+    }
   }
   if (r.status === 403) throw new Error('Ollama avviste forespørselen (403). Sett OLLAMA_ORIGINS=chrome-extension://* og start Ollama på nytt.');
-  if (!r.ok) throw new Error(`Lokal KI svarte med feil ${r.status}: ${(await r.text()).slice(0, 300)}`);
+  if (!r.ok) throw await httpFeil('Lokal KI', r);
   const j = await r.json();
   return parseJson(j.message?.content || '');
 }
@@ -149,17 +166,9 @@ async function correctLocal(msg, s) {
 
 async function correctLocalInner(msg, s) {
   const base = baseUrl(s.localUrl);
+  // Modellen er alt valgt av pickModel i correctLocal (den minste, skåner skjermkortet). Finnes ingen der,
+  // spør vi OpenAI-veien (LM Studio).
   let model = s.localModel;
-  if (!model) {
-    // Ingen modell valgt: ta den minste (skåner skjermkortet).
-    try {
-      const t = await fetch(base + '/api/tags');
-      if (t.ok) {
-        const list = ((await t.json()).models || []).filter((m) => !/embed/i.test(m.name)).sort((a, b) => a.size - b.size);
-        if (list[0]) model = list[0].name;
-      }
-    } catch {}
-  }
   if (!model) {
     const models = await listLocalModels(base);
     model = models[0];
@@ -204,7 +213,7 @@ async function correctLocalInner(msg, s) {
     throw new Error(`Fikk ikke kontakt med den lokale KI-en på ${base}. Er Ollama/LM Studio startet?`);
   }
   if (r.status === 403) throw new Error('Ollama avviste forespørselen (403). Sett OLLAMA_ORIGINS=chrome-extension://* og start Ollama på nytt.');
-  if (!r.ok) throw new Error(`Lokal KI svarte med feil ${r.status}: ${(await r.text()).slice(0, 300)}`);
+  if (!r.ok) throw await httpFeil('Lokal KI', r);
   const j = await r.json();
   return parseJson(j.choices?.[0]?.message?.content || '');
 }
@@ -231,12 +240,14 @@ async function correctClaude(msg, s) {
         tool_choice: { type: 'tool', name: 'report_fixes' },
         messages: [{ role: 'user', content: buildUserPrompt(msg) }],
       }),
+      signal: AbortSignal.timeout(CLAUDE_TIMEOUT_MS), // henger nettet, står ikke pillen på «Retter» for alltid
     });
-  } catch {
-    throw new Error('Fikk ikke kontakt med Claude (nettverksfeil).');
+  } catch (e) {
+    if (e?.name === 'TimeoutError') throw new Error(`Claude svarte ikke på ${CLAUDE_TIMEOUT_MS / 1000} sekunder`);
+    throw new Error('Fikk ikke kontakt med Claude (nettverksfeil)');
   }
   if (r.status === 401) throw new Error('Claude avviste API-nøkkelen (401). Sjekk nøkkelen i innstillingene.');
-  if (!r.ok) throw new Error(`Claude svarte med feil ${r.status}: ${(await r.text()).slice(0, 300)}`);
+  if (!r.ok) throw await httpFeil('Claude', r);
   const j = await r.json();
   const tool = (j.content || []).find((c) => c.type === 'tool_use');
   if (tool && tool.input) return parseJson(tool.input);

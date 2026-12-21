@@ -16,28 +16,27 @@
     } catch (e) { /* allerede låst av siden */ }
     return id;
   };
-  // Googles skript lager google.accounts.id bit for bit og gjenbruker det som finnes. Vi lager stien først,
-  // så havner deres prompt i setteren over. Finnes window.google fra før (Maps o.l.), bygger vi videre på den.
+  // Googles skript lager google.accounts.id bit for bit og gjenbruker det som finnes. Vi står klar i setterne, så
+  // deres prompt havner hos oss – men vi viser ingenting før noen har satt det: window.google, google.accounts og
+  // google.accounts.id er undefined til siden (eller Googles skript) lager dem. Før var de alltid tomme objekter,
+  // og kode som sjekker «if (window.google)» før bruk, kunne krasje (kodegjennomgang 21.12.2026).
   const lagAccounts = (acc) => {
-    let id = lagId(acc.id && typeof acc.id === 'object' ? acc.id : {});
+    let id = acc.id && typeof acc.id === 'object' ? lagId(acc.id) : undefined;
     try {
       Object.defineProperty(acc, 'id', { configurable: true, enumerable: true, get: () => id,
         set: (v) => { if (v && typeof v === 'object' && v !== id) { if (typeof v.prompt === 'function') ekte = v.prompt; id = lagId(v); } } });
     } catch (e) { /* */ }
     return acc;
   };
-  let g = window.google && typeof window.google === 'object' ? window.google : {};
-  let acc = lagAccounts(g.accounts && typeof g.accounts === 'object' ? g.accounts : {});
+  const lagGoogle = (v) => {
+    let acc = v.accounts && typeof v.accounts === 'object' ? lagAccounts(v.accounts) : undefined;
+    try { Object.defineProperty(v, 'accounts', { configurable: true, enumerable: true, get: () => acc,
+      set: (x) => { if (x && typeof x === 'object' && x !== acc) acc = lagAccounts(x); } }); } catch (e) { /* */ }
+    return v;
+  };
+  let g = window.google && typeof window.google === 'object' ? lagGoogle(window.google) : undefined;
   try {
-    Object.defineProperty(g, 'accounts', { configurable: true, enumerable: true, get: () => acc,
-      set: (v) => { if (v && typeof v === 'object' && v !== acc) acc = lagAccounts(v); } });
     Object.defineProperty(window, 'google', { configurable: true, enumerable: true, get: () => g,
-      set: (v) => {
-        if (!v || typeof v !== 'object' || v === g) return;
-        if (v.accounts && v.accounts !== acc) acc = lagAccounts(v.accounts);
-        g = v;
-        try { Object.defineProperty(g, 'accounts', { configurable: true, enumerable: true, get: () => acc,
-          set: (x) => { if (x && typeof x === 'object' && x !== acc) acc = lagAccounts(x); } }); } catch (e) { /* */ }
-      } });
+      set: (v) => { if (v && typeof v === 'object' && v !== g) g = lagGoogle(v); } });
   } catch (e) { /* siden har låst window.google */ }
 })();

@@ -6,7 +6,10 @@
   const tillatt = () => document.documentElement && document.documentElement.dataset.tvFaner === 'tillat';
   window.open = function (url, navn, ...resten) {
     const n = String(navn || '').toLowerCase();
-    if (tillatt() || n === '_self' || n === '_top' || n === '_parent') return ekte.call(this, url, navn, ...resten);
+    // Et lite vindu med mål (width/height/popup) er nesten alltid innlogging eller betaling (Google, Vipps, 3D Secure)
+    // og trenger koblingen tilbake til siden som åpnet det – det slippes gjennom (kodegjennomgang 21.12.2026).
+    const vindu = /\b(width|height|popup)\b/i.test(String(resten[0] || ''));
+    if (tillatt() || vindu || n === '_self' || n === '_top' || n === '_parent') return ekte.call(this, url, navn, ...resten);
     let adr = '';
     try { if (url) adr = new URL(String(url), location.href).href; } catch (e) { /* ugyldig adresse */ }
     if (adr && /^https?:/i.test(adr)) window.postMessage({ __tvFaner: adr }, '*');

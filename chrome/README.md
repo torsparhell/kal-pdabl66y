@@ -45,3 +45,10 @@ utvidelsen ikke plassene sine, legger den merket og knappen øverst til høyre, 
 Personvernerklæringen ligger i `chrome-side/personvern.html` (GitHub Pages).
 
 Lisens: GPL-3.0 (`LICENSE`), fordi filterlistene fra uBlock Origin er GPL-3.0. Dark Reader er MIT og autoconsent MPL-2.0 (lisensene ligger i `vendor/`).
+
+## Felles boble, feilbanner og hjelpetekster (0.7.28, kodegjennomgang 21.12.2026)
+- **Inne i nettsider** (innholdsskript): `kjerne/sideboble.js` gir `TV_BOBLE(tekst, { knapp: 'Angre', vedKnapp, tid })` – liten boble nederst som i Mail, glir inn og ut; `spiller: true, i: #movie_player` legger den i videospilleren (sponsorboblen). `TV_FEILBANNER({ tjeneste, kode, provIgjen })` – banner øverst, oransje kant, «Prøv igjen» og ✕, står til det lukkes. `TV_FEILKODE(e)` gir en kort kode (QUOTA_BYTES_PER_ITEM, «HTTP 500») – hele feilen sendes til app_feil med `TV_FEIL`. Lag aldri egne bobler eller toast.
+- **Menyen og innstillingssiden**: `TVS.boble` og `TVS.feil` i `kjerne/skjema.js`. `TVS.skriv` og `TV.sett` sier fra når Chrome-synken ikke lagret (8 KB per nøkkel, 120 skrivinger i minuttet) – før gikk det tapt uten et ord.
+- **Lange hjelpetekster** i `kjerne/moduler.js` skrives som liste: `hjelp: ['linje', 'linje']` (ikke grå tekstvegg).
+- **Spør før nye faner**: `window.open` med width/height/popup i tredje argument (innlogging, Vipps, 3D Secure) slippes gjennom, fordi vinduet trenger koblingen tilbake til siden som åpnet det.
+- **Musebevegelsen «åpne lukket fane igjen»** husker adressene i `chrome.storage.session` (bakgrunnsskriptet sovner etter 30 s).

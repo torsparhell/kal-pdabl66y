@@ -23,7 +23,13 @@
   function tekstdel(v) {
     const t = el('div', 'tekst');
     t.appendChild(el('div', 'navn', v.navn));
-    if (v.hjelp) t.appendChild(el('div', 'hjelp', v.hjelp));
+    if (Array.isArray(v.hjelp)) { // lang hjelp som korte linjer, ikke en grå tekstvegg (Tor 21.12.2026)
+      const h = el('div', 'hjelp');
+      const ul = el('ul');
+      for (const linje of v.hjelp) ul.appendChild(el('li', '', linje));
+      h.appendChild(ul);
+      t.appendChild(h);
+    } else if (v.hjelp) t.appendChild(el('div', 'hjelp', v.hjelp));
     return t;
   }
 
@@ -97,6 +103,7 @@
   }
 
   // Endres noe i menyen eller i en annen fane mens siden står åpen, tegnes den på nytt.
-  chrome.storage.onChanged.addListener((c, omraade) => { if (omraade === 'sync') tegn(); });
+  // Egne endringer (bryteren du nettopp trykket) tegnes ikke på nytt, så animasjonen får gå ferdig.
+  chrome.storage.onChanged.addListener((c, omraade) => { if (omraade === 'sync' && !TVS.egenEndring(c)) tegn(); });
   tegn();
 })();

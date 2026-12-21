@@ -31,7 +31,7 @@ Regler for alle skjermene (Tors faste ønsker, se også `design/TORS-SMAK.md`):
 |---|---|
 | `kjerne/innstillinger.js` | Standardverdier og lesing/skriving. Nøkler heter `tv.<modul>.<navn>` i `chrome.storage.sync`. |
 | `kjerne/moduler.js` | **Registeret.** Innstillingssiden og menyen tegnes ut fra denne lista. |
-| `kjerne/skjema.js`, `kjerne/stil.css` | Bryter, valgknapper, angre-boble og felles utseende. |
+| `kjerne/skjema.js`, `kjerne/stil.css`, `kjerne/sideboble.js` | Bryter, valgknapper, angre-boble, feilbanner (README) og felles utseende. |
 | `moduler/` | Ett verktøy per fil (innholdsskript). |
 | `bakgrunn.js` | Det innholdsskript ikke får lov til (henting fra andre domener; senere kapsler og regler). |
 | `vendor/` | Kode fra andre, uendret eller endret av et `oppdater.py` som ligger ved siden av. Lisens i samme mappe. |

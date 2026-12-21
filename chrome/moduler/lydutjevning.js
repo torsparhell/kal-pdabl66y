@@ -24,15 +24,6 @@
     return 'Maks jevnhet, stillhet forblir stille';
   };
 
-  function toast(melding) {
-    document.querySelectorAll('.lu-toast').forEach((t) => t.remove());
-    const t = document.createElement('div');
-    t.className = 'lu-toast';
-    t.textContent = melding;
-    document.body.appendChild(t);
-    setTimeout(() => t.remove(), 6000);
-  }
-
   // ---------- lyd ----------
   async function lydKlar() {
     if (!ctx) {
@@ -103,7 +94,8 @@
         if (e === VENTER) return;
         feilet.add(video);
         console.error('[Tors verktøy] Lydutjevning:', e);
-        toast('Lydutjevningen fikk ikke tak i lyden: ' + (e?.message || e));
+        // Kort kode i banneret, hele feilen i app_feil (console.error over). Prøv igjen slipper videoen løs igjen.
+        TV_FEILBANNER({ tjeneste: 'Jevn lyd', kode: TV_FEILKODE(e), provIgjen: () => { feilet.delete(video); oppdaterLyd(); } });
       }
     }
   }

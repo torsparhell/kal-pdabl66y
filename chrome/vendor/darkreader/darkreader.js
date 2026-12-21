@@ -5578,7 +5578,9 @@
                 asyncDeclarations.delete(key);
             }
             function rebuildVarRule(key) {
-                const {rule, target, index} = varDeclarations.get(key);
+                const tvVar = varDeclarations.get(key);
+                if (!tvVar) return;
+                const {rule, target, index} = tvVar;
                 target.deleteRule(index);
                 setRule(target, index, rule);
             }
@@ -8241,7 +8243,7 @@
         document.addEventListener("__darkreader__isDefined", handleIsDefined);
         collectUndefinedElements(document);
         addDOMReadyListener(() => {
-            forEach(document.body.children, (el) => {
+            forEach(document.body ? document.body.children : [], (el) => {
                 if (el.shadowRoot && !observedRoots.has(el)) {
                     subscribeForShadowRootChanges(el);
                     deepObserve(el.shadowRoot);

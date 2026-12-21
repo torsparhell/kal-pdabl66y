@@ -10,7 +10,28 @@ const TVS = (() => {
 
   const les = (nokkel, std) =>
     new Promise((ok) => chrome.storage.sync.get({ [nokkel]: std }, (d) => ok(d[nokkel])));
-  const skriv = (nokkel, verdi) => new Promise((ok) => chrome.storage.sync.set({ [nokkel]: verdi }, ok));
+  // Det vi selv nettopp har skrevet, så innstillingssiden ikke tegner seg på nytt for egne endringer (bryteren
+  // hoppet midt i animasjonen, kodegjennomgang 21.12.2026). Feiler lagringen (Chrome-synk full), sier et banner
+  // øverst fra med Prøv igjen, og feilen går til app_feil. Gir true når det ble lagret.
+  const egne = new Map();
+  const skriv = (nokkel, verdi) => new Promise((ok) => {
+    egne.set(nokkel, JSON.stringify(verdi));
+    chrome.storage.sync.set({ [nokkel]: verdi }, () => {
+      const f = chrome.runtime.lastError;
+      if (!f) return ok(true);
+      egne.delete(nokkel);
+      if (globalThis.TV_FEIL) TV_FEIL('innstillinger.lagre ' + nokkel, f.message);
+      feil('Chrome-synk', (f.message.match(/\b[A-Z][A-Z0-9_]{3,}\b/) || ['lagret ikke'])[0], () => skriv(nokkel, verdi));
+      ok(false);
+    });
+  });
+  // Sann når endringen kom fra denne siden selv (sammenlignet med det vi skrev).
+  const egenEndring = (endringer) => Object.entries(endringer).every(([n, e]) => {
+    const v = egne.get(n);
+    if (v === undefined || v !== JSON.stringify(e.newValue)) return false;
+    egne.delete(n);
+    return true;
+  });
   const std = (v) => (v.std !== undefined ? v.std : TV.STANDARD[v.nokkel]);
 
   function bryter(navn, paa, vedEndring) {
@@ -42,7 +63,9 @@ const TVS = (() => {
     return g;
   }
 
+  // Glir inn og ut (stil.css: .boble og .boble.inn).
   let bobleTid = null;
+  const ut = (b) => { b.classList.remove('inn'); setTimeout(() => b.remove(), 250); };
   function boble(tekst, angre) {
     document.querySelectorAll('.boble').forEach((b) => b.remove());
     clearTimeout(bobleTid);
@@ -50,11 +73,32 @@ const TVS = (() => {
     b.setAttribute('role', 'status');
     b.appendChild(el('span', '', tekst));
     const k = el('button', '', 'Angre');
-    k.addEventListener('click', () => { b.remove(); angre(); });
+    k.addEventListener('click', () => { ut(b); angre(); });
     b.appendChild(k);
     document.body.appendChild(b);
-    bobleTid = setTimeout(() => b.remove(), 7000);
+    requestAnimationFrame(() => requestAnimationFrame(() => b.classList.add('inn')));
+    bobleTid = setTimeout(() => ut(b), 7000);
   }
 
-  return { el, les, skriv, std, bryter, valg, boble };
+  // Feilbanner øverst (Tors regel 13.12.2026): tjenesten, feilkoden og «Prøv igjen». Står til det lukkes.
+  function feil(tjeneste, kode, provIgjen) {
+    document.querySelectorAll('.feilbanner').forEach((b) => b.remove());
+    const b = el('div', 'feilbanner');
+    b.setAttribute('role', 'alert');
+    const t = el('span');
+    t.append(el('b', '', tjeneste), document.createTextNode(': ' + kode));
+    b.appendChild(t);
+    if (provIgjen) {
+      const k = el('button', 'igjen', 'Prøv igjen');
+      k.addEventListener('click', () => { b.remove(); provIgjen(); });
+      b.appendChild(k);
+    }
+    const x = el('button', 'lukk', '✕');
+    x.title = 'Lukk';
+    x.addEventListener('click', () => b.remove());
+    b.appendChild(x);
+    document.body.prepend(b);
+  }
+
+  return { el, les, skriv, egenEndring, std, bryter, valg, boble, feil };
 })();

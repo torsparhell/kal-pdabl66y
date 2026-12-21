@@ -84,16 +84,8 @@ async function connectLocal() {
   await save({ localUrl: url });
   const state = $('localState');
   state.className = 'small';
-  state.textContent = 'Kobler til …';
-  try {
-    const origin = new URL(url).origin + '/*';
-    const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(url);
-    void origin; void isLocal; // Tors verktøy har alt tilgang til alle adresser – ingen ekstra spørsmål.
-  } catch (e) {
-    state.className = 'small feil';
-    state.textContent = e.message || String(e);
-    return;
-  }
+  state.textContent = 'Kobler til';
+  // Tors verktøy har alt tilgang til alle adresser – ingen ekstra spørsmål om tillatelse.
   const res = await chrome.runtime.sendMessage({ type: 'listLocalModels', url });
   if (res?.error) {
     state.className = 'small feil';
@@ -124,7 +116,7 @@ async function checkNano() {
   });
   btn.disabled = a === 'available' || a === 'unavailable';
   st.className = 'small' + (a === 'available' ? ' ok' : a === 'unavailable' ? ' feil' : '');
-  st.textContent = { available: 'Klar', downloadable: 'Ikke lastet ned', downloading: 'Laster ned …', unavailable: 'Kan ikke kjøre på denne maskinen' }[a] || a;
+  st.textContent = { available: 'Klar', downloadable: 'Ikke lastet ned', downloading: 'Laster ned', unavailable: 'Kan ikke kjøre på denne maskinen' }[a] || a;
 }
 $('nanoDownload').addEventListener('click', async () => {
   const st = $('nanoState');
@@ -134,7 +126,7 @@ $('nanoDownload').addEventListener('click', async () => {
       expectedOutputs: [{ type: 'text', languages: ['en'] }],
       monitor(m) {
         m.addEventListener('downloadprogress', (e) => {
-          st.textContent = `Laster ned … ${Math.round(e.loaded * 100)} %`;
+          st.textContent = `Laster ned ${Math.round(e.loaded * 100)} %`;
         });
       },
     });
@@ -246,9 +238,31 @@ $('logCopy').addEventListener('click', async () => {
   $('logCopy').textContent = ok ? `Kopiert (${errorLog.length})` : 'Kunne ikke kopiere';
   setTimeout(() => ($('logCopy').textContent = 'Kopier'), 1500);
 });
+// «Tøm» med Angre i boblen nederst (kodegjennomgang 21.12.2026: slettet alt med ett trykk).
+let angreTid = null;
 $('logClear').addEventListener('click', async () => {
+  const { errorLog = [] } = await chrome.storage.local.get('errorLog');
+  if (!errorLog.length) return;
   await chrome.storage.local.set({ errorLog: [] });
   loadLog();
+  document.querySelectorAll('.boble').forEach((b) => b.remove());
+  clearTimeout(angreTid);
+  const b = document.createElement('div');
+  b.className = 'boble';
+  b.setAttribute('role', 'status');
+  const t = document.createElement('span');
+  t.textContent = 'Feilloggen er tømt';
+  const k = document.createElement('button');
+  k.textContent = 'Angre';
+  k.addEventListener('click', async () => {
+    b.remove();
+    const { errorLog: nye = [] } = await chrome.storage.local.get('errorLog');
+    await chrome.storage.local.set({ errorLog: nye.concat(errorLog).slice(0, 50) });
+    loadLog();
+  });
+  b.append(t, k);
+  document.body.append(b);
+  angreTid = setTimeout(() => b.remove(), 7000);
 });
 
 // ---------- Start ----------

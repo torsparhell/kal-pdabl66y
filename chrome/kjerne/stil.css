@@ -38,9 +38,18 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blaa); outline-
 .fjern:hover { background: var(--flate); color: var(--tekst); }
 .merke { color: var(--svak); font-size: 12px; margin-left: auto; }
 
-.boble { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--tekst);
+.boble { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%) translateY(10px); background: var(--tekst);
   color: var(--bak); padding: 8px 8px 8px 14px; border-radius: 10px; display: flex; gap: 12px;
-  align-items: center; }
+  align-items: center; opacity: 0; transition: opacity .2s ease, transform .25s ease; }
+.boble.inn { opacity: 1; transform: translateX(-50%); }
+.feilbanner { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 10px;
+  padding: 8px 10px 8px 12px; background: var(--flate); border-left: 4px solid #ff9500; }
+.feilbanner span { flex: 1; }
+.feilbanner b { font-weight: 600; }
+.feilbanner button { border: 0; background: none; color: var(--blaa); font-weight: 600; padding: 4px 6px; border-radius: 6px; }
+.feilbanner .lukk { color: var(--svak); }
+.hjelp ul { margin: 2px 0 0; padding-left: 16px; }
+.hjelp li { margin: 1px 0; }
 .boble button { border: 0; border-radius: 7px; padding: 5px 10px; background: var(--blaa); color: #fff; }
 .knapp { border: 1px solid var(--linje); background: var(--flate); border-radius: 8px; padding: 6px 12px; flex: none; }
 .rad.lenke { display: flex; }

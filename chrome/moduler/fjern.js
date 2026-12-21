@@ -23,24 +23,38 @@
   TV.lytt((n, verdi) => { if (n === NOKKEL) brukListe((verdi || {})[side]); });
 
   // Så: velgeren.
+  // Velgeren skal treffe akkurat det som ble fjernet, også etter omlasting. Hvert forsøk sjekkes: én treff, og det
+  // er elementet selv. Før ble «#id tag» brukt (= noe inni #id, ikke #id) og en usjekket velger var reserven
+  // (kodegjennomgang 21.12.2026).
   function velger(el) {
     const stabil = (s) => s && !/\d{3,}|[A-Z0-9]{6,}|^css-|^sc-|__/.test(s);
-    if (el.id && stabil(el.id) && document.querySelectorAll('#' + CSS.escape(el.id)).length === 1) return '#' + CSS.escape(el.id);
+    const treffer = (v) => { try { const l = document.querySelectorAll(v); return l.length === 1 && l[0] === el; } catch (e) { return false; } };
+    if (el.id && stabil(el.id) && treffer('#' + CSS.escape(el.id))) return '#' + CSS.escape(el.id);
     const deler = [];
     let e = el;
     while (e && e !== document.body && e !== document.documentElement && deler.length < 5) {
       let d = e.tagName.toLowerCase();
-      if (e.id && stabil(e.id)) { deler.unshift('#' + CSS.escape(e.id) + ' ' + d); break; }
+      if (e.id && stabil(e.id)) {
+        deler.unshift(d + '#' + CSS.escape(e.id));
+        if (treffer(deler.join(' > '))) return deler.join(' > ');
+        break;
+      }
       const klasser = [...e.classList].filter(stabil).slice(0, 2);
       if (klasser.length) d += '.' + klasser.map((k) => CSS.escape(k)).join('.');
       const sosken = e.parentElement ? [...e.parentElement.children].filter((s) => s.tagName === e.tagName) : [];
       if (!klasser.length && sosken.length > 1) d += `:nth-of-type(${sosken.indexOf(e) + 1})`;
       deler.unshift(d);
-      const v = deler.join(' > ');
-      if (document.querySelectorAll(v).length === 1) return v;
+      if (treffer(deler.join(' > '))) return deler.join(' > ');
       e = e.parentElement;
     }
-    return deler.join(' > ');
+    // Reserve: hele stien fra <body> med plassnummer på hvert ledd – alltid ett treff.
+    const sti = [];
+    for (let x = el; x && x !== document.body && x !== document.documentElement; x = x.parentElement) {
+      const t = x.tagName.toLowerCase();
+      const n = x.parentElement ? [...x.parentElement.children].filter((s) => s.tagName === x.tagName).indexOf(x) + 1 : 1;
+      sti.unshift(t + ':nth-of-type(' + n + ')');
+    }
+    return 'body > ' + sti.join(' > ');
   }
 
   async function endreListe(fn) {
@@ -87,33 +101,30 @@
   }
   function mindre() { if (laast && stige.length) marker(stige.pop()); }
 
-  // Angre-boblen står igjen nederst etter at velgeren er lukket.
-  function boble(v) {
-    const b = document.createElement('div');
-    const s = b.attachShadow({ mode: 'closed' });
-    s.innerHTML = `<style>:host{all:initial}
-      .boble{position:fixed;left:50%;transform:translateX(-50%);bottom:24px;z-index:2147483647;display:flex;align-items:center;gap:14px;
-        font:14px -apple-system,system-ui,"Segoe UI",sans-serif;background:#1c1c1e;color:#fff;border-radius:12px;padding:8px 8px 8px 16px;
-        box-shadow:0 8px 30px rgba(0,0,0,.3)}
-      button{font:600 14px -apple-system,system-ui,"Segoe UI",sans-serif;min-height:34px;padding:0 12px;border:none;border-radius:9px;
-        background:transparent;color:#0a84ff;cursor:pointer}
-      @media (prefers-color-scheme:dark){.boble{background:#f2f2f7;color:#000}button{color:#007aff}}</style>
-      <div class="boble" role="status"><span>Fjernet</span><button>Angre</button></div>`;
-    s.querySelector('button').addEventListener('click', () => {
-      b.remove();
+  // Angre-boblen (felles, kjerne/sideboble.js) står igjen nederst etter at velgeren er lukket.
+  // Lagres det ikke (Chrome-synken er full), sier et banner øverst fra, med Prøv igjen.
+  function lagreFeil(e, igjen) {
+    TV_FEIL('fjern.lagre', e);
+    TV_FEILBANNER({ tjeneste: 'Chrome-synk', kode: TV_FEILKODE(e) + ' – det du fjernet, er ikke husket', provIgjen: igjen });
+  }
+  function lagre(v) {
+    endreListe((l) => (l.includes(v) ? l : [...l, v])).catch((e) => lagreFeil(e, () => lagre(v)));
+  }
+  function boble(v, el) {
+    TV_BOBLE('Fjernet', { knapp: 'Angre', vedKnapp: () => {
+      el.style.removeProperty('display'); // vises med en gang (stilarket slipper den når lista er lagret)
       endreListe((l) => l.filter((x) => x !== v)).catch((e) => TV_FEIL('fjern.angre', e));
-    });
-    document.documentElement.appendChild(b);
-    setTimeout(() => b.remove(), 7000);
+    } });
   }
 
   function fjern() {
     if (!laast || !valgt) return;
     const v = velger(valgt);
-    valgt.style.setProperty('display', 'none', 'important');
-    endreListe((l) => (l.includes(v) ? l : [...l, v])).catch((e) => TV_FEIL('fjern.lagre', e));
+    const el = valgt;
+    el.style.setProperty('display', 'none', 'important');
+    lagre(v);
     slutt();
-    boble(v);
+    boble(v, el);
   }
 
   // Siden skal ikke reagere på trykk mens velgeren er åpen (lenker, menyer som åpner seg på mousedown).

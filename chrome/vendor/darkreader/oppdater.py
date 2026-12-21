@@ -33,6 +33,18 @@ ny = ('document.dispatchEvent(new CustomEvent("__tv__proxy", {detail: JSON.strin
 kilde, antall = monster.subn(ny, kilde)
 assert antall == 1, f"fant {antall} proxy-blokker, ventet 1"
 
+# 2b. To feil i Dark Reader som krasjer på Google Sites og Drive (app_feil 20.12.2026): en variabel som alt er
+#     fjernet (varDeclarations.get gir undefined) og document.body som er null. Små vakter, samme oppførsel ellers.
+RETT = [
+    ("            function rebuildVarRule(key) {\n                const {rule, target, index} = varDeclarations.get(key);",
+     "            function rebuildVarRule(key) {\n                const tvVar = varDeclarations.get(key);\n                if (!tvVar) return;\n                const {rule, target, index} = tvVar;"),
+    ("            forEach(document.body.children, (el) => {",
+     "            forEach(document.body ? document.body.children : [], (el) => {"),
+]
+for gammel, ny in RETT:
+    assert kilde.count(gammel) == 1, "Dark Reader-retting passer ikke lenger: " + gammel[:60]
+    kilde = kilde.replace(gammel, ny)
+
 (her / "darkreader.js").write_text(
     f"// Tors verktøy: endret av oppdater.py (innebygd proxy-skript byttet med hendelsen __tv__proxy). // balanse-ok (tegn i tekststrenger)\n" + kilde)
 (her / "proxy.js").write_text(

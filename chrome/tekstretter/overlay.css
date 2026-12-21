@@ -61,5 +61,21 @@
   transform: none;
 }
 .tekstretter-pill.feil {
-  background: rgba(160, 30, 30, 0.9);
+  /* Oransje kant, aldri rødt (Tors regel). Knappene må kunne trykkes. */
+  border-left: 4px solid #ff9500;
+  border-radius: 12px;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
+.tekstretter-pill button {
+  border: 0;
+  background: none;
+  color: #0a84ff;
+  font: 600 13px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  padding: 2px 4px;
+  cursor: pointer;
+}
+.tekstretter-pill button.x { color: rgba(235, 235, 245, 0.6); }

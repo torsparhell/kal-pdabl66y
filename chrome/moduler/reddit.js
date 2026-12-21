@@ -210,7 +210,7 @@
       const b = document.createElement('button');
       b.dataset.v = v; b.textContent = t;
       b.addEventListener('click', () => {
-        valg['tv.reddit.kolonner'] = v; klasser(); TV.sett('tv.reddit.kolonner', v);
+        valg['tv.reddit.kolonner'] = v; klasser(); TV.sett('tv.reddit.kolonner', v).catch((e) => TV_FEIL('reddit.kolonner', e));
         document.querySelectorAll('#siteTable > .thing').forEach((t) => { hoyde.unobserve(t); hoyde.observe(t); });
       });
       g.appendChild(b);
@@ -228,8 +228,12 @@
     }
   }
 
+  // Fire ganger i sekundet, og bare når noe står på skjermen og venter (kodegjennomgang 21.12.2026: 10 i sekundet).
+  let viste = false;
   setInterval(() => {
     if (!valg['tv.reddit.sett'] || !ER_LISTE) return;
+    if (!paaSkjerm.size && !settKo.length) { if (viste) { viste = false; visNedtelling(0, 1); } return; }
+    viste = true;
     const grense = (parseFloat(valg['tv.reddit.settSek']) || 5) * 1000;
     if (document.hidden) { visNedtelling(0, grense); return; }
     const naa = Date.now();
@@ -249,7 +253,7 @@
       hide(ko.map((p) => p.id));
     }
     visNedtelling(lengst, grense);
-  }, 100);
+  }, 250);
 
   // ---------- ta bort det som er sett, og duplikater ----------
   const behandlet = new WeakSet();
@@ -627,7 +631,9 @@
     finally { lasterNeste = false; }
   }
   addEventListener('scroll', () => { if (!lasterNeste) requestAnimationFrame(nesteSide); }, { passive: true });
-  if (ER_LISTE) new MutationObserver(stoppResNer).observe(document.documentElement, { childList: true, subtree: true });
+  let resPlan = 0;
+  if (ER_LISTE) new MutationObserver(() => { if (!resPlan) resPlan = requestAnimationFrame(() => { resPlan = 0; stoppResNer(); }); })
+    .observe(document.documentElement, { childList: true, subtree: true });
 
   // ---------- RES sine bilder og videoer: høyst halv skjermhøyde (Tor vil ikke stille det i RES) ----------
   // Settes som bredde på selve bildet, slik RES gjør når du drar, så RES regner plassen riktig og dra-for-å-endre

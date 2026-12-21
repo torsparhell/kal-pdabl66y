@@ -20,14 +20,8 @@
   const tekst = (el) => (el?.innerText || el?.textContent || '').trim();
   const vent = (ms) => new Promise((r) => setTimeout(r, ms));
 
-  function toast(melding) {
-    document.querySelectorAll('.am-toast').forEach((t) => t.remove());
-    const t = document.createElement('div');
-    t.className = 'am-toast';
-    t.textContent = melding;
-    document.body.appendChild(t);
-    setTimeout(() => t.remove(), 5000);
-  }
+  // Beskjeder i den felles boblen nederst (kjerne/sideboble.js), feil i banneret øverst (kodegjennomgang 21.12.2026).
+  const toast = (melding) => TV_BOBLE(melding, { tid: 6000 });
 
   function lagreRom() {
     chrome.storage.sync.set({ [ROM_NOKKEL]: rom, [SIST_NOKKEL]: sistRom });
@@ -156,8 +150,8 @@
       lagreRom();
       toast(`${r.navn} er lagt til som gjest. Trykk Lagre for å sende.`);
     } catch (e) {
-      console.warn('[Avsender og møterom]', e);
-      toast(`Kunne ikke booke: ${e.message}. Send dette til Claude.`);
+      console.error('[Tors verktøy] Avsender og møterom: kunne ikke booke', e);
+      TV_FEILBANNER({ tjeneste: 'Booking av ' + r.navn, kode: e.message, provIgjen: () => book(r, knapp) });
     } finally {
       jobber = false;
       oppdater();
@@ -270,7 +264,7 @@
   let planlagt = null;
   new MutationObserver((muts) => {
     if (muts.every((m) => [...m.addedNodes, ...m.removedNodes]
-      .every((n) => n.nodeType === 1 && (n.dataset?.am === '1' || n.classList?.contains('am-flyt') || n.classList?.contains('am-toast'))))) return;
+      .every((n) => n.nodeType === 1 && (n.dataset?.am === '1' || n.classList?.contains('am-flyt') || n.dataset?.tvBoble === '1')))) return;
     clearTimeout(planlagt);
     planlagt = setTimeout(oppdater, 250);
   }).observe(document.body, { childList: true, subtree: true });

@@ -58,6 +58,18 @@
   const ccOn = () => document.querySelector('.ytp-subtitles-button')?.getAttribute('aria-pressed') === 'true';
   const engineNow = () => S.engineOverride || S.settings.engine;
 
+  // Rettingene lagres per video. Bare de 300 nyeste beholdes, så Chromes lokale lagring ikke fylles opp
+  // (kodegjennomgang 21.12.2026). Ryddes høyst én gang per side.
+  let ryddet = false;
+  async function ryddLager() {
+    if (ryddet) return;
+    ryddet = true;
+    const alt = await chrome.storage.local.get(null);
+    const fikser = Object.entries(alt).filter(([k]) => k.startsWith('fix:')).sort((a, b) => (b[1]?.savedAt || 0) - (a[1]?.savedAt || 0));
+    const gamle = fikser.slice(300).map(([k]) => k);
+    if (gamle.length) await chrome.storage.local.remove(gamle);
+  }
+
   function logError(message) {
     sendMelding({ type: 'logError', where: 'YouTube-side', message, videoId: S.videoId }).catch(() => {});
   }
@@ -195,14 +207,14 @@
       for (const [i, f] of S.fixes) fixes[i] = f.text;
       chrome.storage.local.set({
         [key]: { n, fixes, terms: S.terms, doneChunks: [...done], done: done.size === chunks.length, savedAt: Date.now() },
-      });
+      }).then(ryddLager).catch((e) => logError('Lagring av rettinger: ' + (e?.message || e)));
     };
 
     let k = done.size;
     for (const [a, b] of order) {
       if (gen !== S.gen) return;
       if (done.has(a)) continue;
-      setStatus('working', `Retter med ${ENGINE_NAME[engine]} …`, Math.round((k / chunks.length) * 100));
+      setStatus('working', `Retter med ${ENGINE_NAME[engine]}`, Math.round((k / chunks.length) * 100));
       const lines = S.cues.slice(a, b).map((c, idx) => ({ i: a + idx, text: c.text }));
       let res;
       try {
@@ -226,14 +238,14 @@
           if (S.settings.claudeKey) {
             S.engineOverride = 'claude';
             S.fallbackReason = res.code;
-            setStatus('working', res.code === 'slow' ? 'Lokal KI er for treg – bytter til Claude …' : 'Finner ikke lokal KI – bytter til Claude …', 0);
+            setStatus('working', res.code === 'slow' ? 'Lokal KI er for treg – bytter til Claude' : 'Finner ikke lokal KI – bytter til Claude', 0);
             setTimeout(() => startCorrection(), 1500);
             return;
           }
-          setStatus('error', res.error + ' Legg inn en Claude-nøkkel i Tekstretter, så bytter den automatisk neste gang.');
+          setStatus('error', res.error.replace(/\.$/, '') + ' – legg inn en Claude-nøkkel i Tekstretter');
           return;
         }
-        setStatus('error', res?.error || 'Ukjent feil');
+        setStatus('error', (res?.error || 'Ukjent feil').replace(/\.$/, ''));
         return;
       }
       for (const f of res.fixes || []) if (f.i >= a && f.i < b) applyFix(f.i, f.text);
@@ -280,6 +292,7 @@
     return true;
   }
 
+  // Feil vises oransje (aldri rødt, Tors regel) med «Prøv igjen», og står til du trykker eller lukker.
   function showPill() {
     if (!ensureEls()) return;
     const { state, message, progress } = S.status;
@@ -289,10 +302,20 @@
     }
     pill.textContent = state === 'working' && progress != null ? `${message} ${progress} %` : message;
     pill.classList.toggle('feil', state === 'error');
+    if (state === 'error') {
+      const igjen = document.createElement('button');
+      igjen.textContent = 'Prøv igjen';
+      igjen.addEventListener('click', (e) => { e.stopPropagation(); S.engineOverride = null; startCorrection(); });
+      const lukk = document.createElement('button');
+      lukk.textContent = '✕';
+      lukk.title = 'Lukk';
+      lukk.className = 'x';
+      lukk.addEventListener('click', (e) => { e.stopPropagation(); pill.classList.remove('vis'); });
+      pill.append(igjen, lukk);
+    }
     pill.classList.add('vis');
     clearTimeout(pillTimer);
     if (state === 'done') pillTimer = setTimeout(() => pill.classList.remove('vis'), 4000);
-    if (state === 'error') pillTimer = setTimeout(() => pill.classList.remove('vis'), 12000);
   }
 
   function render(i) {
@@ -323,15 +346,18 @@
     overlay.classList.add('vis');
   }
 
-  function tick() {
-    requestAnimationFrame(tick);
+  // Tegner hvert bilde bare mens tekstingen vises og videoen spiller. Ellers holder en sjekk tre ganger i
+  // sekundet (ny video, CC slått på), og ingenting når fanen er skjult (kodegjennomgang 21.12.2026: 60 ganger i
+  // sekundet på alle YouTube-faner, også når Tekstretter var av).
+  let sistHoyde = 0;
+  function steg() {
     const id = urlVideoId();
     if (id !== S.videoId && id) {
       resetForVideo(id);
       window.postMessage({ source: 'tekstretter-content', type: 'getMeta' }, location.origin);
     }
     const p = player();
-    if (!p) return;
+    if (!p) return false;
     const active = S.settings.enabled && !S.settings.showOriginal && S.cues.length && ccOn() && id;
     if (!active) {
       p.classList.remove('tekstretter-on');
@@ -340,18 +366,26 @@
         S.lastRendered = null;
       }
       if (id && S.meta && ccOn() && !S.cues.length && S.settings.enabled) tryDirectFetch();
-      return;
+      return false;
     }
-    if (!ensureEls()) return;
+    if (!ensureEls()) return false;
     p.classList.add('tekstretter-on');
     const h = p.clientHeight || 360;
-    overlay.style.fontSize = Math.max(14, Math.round(h * 0.042)) + 'px';
-    const ms = (video()?.currentTime || 0) * 1000;
+    if (h !== sistHoyde) { sistHoyde = h; overlay.style.fontSize = Math.max(14, Math.round(h * 0.042)) + 'px'; }
+    const v = video();
+    const ms = (v?.currentTime || 0) * 1000;
     let i = findCue(S.cues, ms);
     if (i >= 0 && ms > S.cues[i].end) i = -1;
     render(i);
+    return !!v && !v.paused;
   }
-  requestAnimationFrame(tick);
+  function tick() {
+    let fort = false;
+    if (!document.hidden) fort = steg();
+    if (fort) requestAnimationFrame(tick);
+    else setTimeout(tick, 330);
+  }
+  tick();
 
   // ---------- Popup ----------
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {

@@ -148,10 +148,16 @@ function lastMas() {
 const CSS_ESC = (s) => s.replace(/([^\w-])/g, '\\$1');
 const SKJUL = '{display:none!important}\n';
 
-async function masFor(adresse) {
+// Bare hovedsiden får de ca. 10 000 generelle reglene; rammer (reklame, innebygde spillere) får bare reglene
+// for sitt eget nettsted – nyhetsbrev-bokser ligger nesten alltid i selve siden (kodegjennomgang 21.12.2026).
+// Svaret huskes per nettsted, så det ikke regnes ut på nytt for hver side og ramme.
+const masMinne = new Map();
+async function masFor(adresse, hovedside) {
   const u = new URL(adresse);
   const d = await TV.hent(['tv.mas.popups', 'tv.mas.unntak']);
   if (!d['tv.mas.popups'] || (d['tv.mas.unntak'] || {})[TV.nettsted(u.hostname)]) return { css: '' };
+  const noek = u.hostname + '|' + (hovedside ? 1 : 0);
+  if (masMinne.has(noek)) return { css: masMinne.get(noek) };
   const r = await lastMas();
   const deler = u.hostname.split('.');
   const verter = deler.map((_, i) => deler.slice(i).join('.')).filter((v) => v.includes('.') || deler.length === 1);
@@ -162,31 +168,48 @@ async function masFor(adresse) {
     for (const x of r.steder[v] || []) egne.push(x);
   }
   const brukes = (velger) => !unntak.has(velger) && !(r.ikkePaa[velger] || []).some((n) => verter.includes(n));
-  return { css: [...r.generelle, ...egne].filter(brukes).map((v) => v + SKJUL).join('') };
+  const css = [...(hovedside ? r.generelle : []), ...egne].filter(brukes).map((v) => v + SKJUL).join('');
+  if (masMinne.size > 200) masMinne.clear();
+  masMinne.set(noek, css);
+  return { css };
 }
 
 // ---------- musebevegelser (moduler/musebevegelser.js) ----------
 // «Åpne lukket fane igjen» uten den nye tillatelsen «sessions» (den ville slått av utvidelsen på alle kontoene til
 // Tor godtok den): vi husker adressen til hver fane og de siste lukkede selv. Fanens historikk følger ikke med.
-const faneAdr = new Map();
-chrome.tabs.onUpdated.addListener((id, endring, fane) => { if (fane.url && /^https?:/.test(fane.url)) faneAdr.set(id, fane.url); });
-chrome.tabs.onRemoved.addListener((id, info) => {
-  const url = faneAdr.get(id);
-  faneAdr.delete(id);
-  if (!url || info.isWindowClosing) return;
-  chrome.storage.session.get({ 'tv.mus.lukket': [] }, (d) => {
-    chrome.storage.session.set({ 'tv.mus.lukket': [url, ...d['tv.mus.lukket']].slice(0, 25) });
-  });
-});
+// Adressene ligger i chrome.storage.session, ikke i minnet: bakgrunnsskriptet sovner etter ca. 30 s, og da var
+// kartet tomt når fanen ble lukket (kodegjennomgang 21.12.2026). session tømmes når Chrome lukkes.
+const FANER = 'tv.mus.faner';
+let faneKo = Promise.resolve(); // skrivingene i rekkefølge, så to raske endringer ikke overskriver hverandre
+const faneEndre = (fn) => (faneKo = faneKo.then(async () => {
+  const d = await chrome.storage.session.get({ [FANER]: {}, 'tv.mus.lukket': [] });
+  const ny = fn(d[FANER], d['tv.mus.lukket']);
+  if (ny) await chrome.storage.session.set(ny);
+}).catch((e) => globalThis.TV_LOGG_FEIL && globalThis.TV_LOGG_FEIL({ sted: 'bakgrunn.faner', melding: String(e && e.message || e) })));
+const husk = (id, url) => faneEndre((kart) => (kart[id] === url ? null : { [FANER]: { ...kart, [id]: url } }));
+chrome.tabs.onUpdated.addListener((id, endring, fane) => { if (endring.url && /^https?:/.test(endring.url)) husk(id, endring.url); });
+chrome.tabs.onRemoved.addListener((id, info) => faneEndre((kart, lukket) => {
+  const url = kart[id];
+  if (!url) return null;
+  const rest = { ...kart };
+  delete rest[id];
+  return info.isWindowClosing ? { [FANER]: rest } : { [FANER]: rest, 'tv.mus.lukket': [url, ...lukket].slice(0, 25) };
+}));
+// Faner som var åpne før utvidelsen startet (Chrome startet, utvidelsen oppdatert), får adressen med en gang.
+const huskAlle = () => chrome.tabs.query({}).then((faner) => faneEndre((kart) => {
+  const ny = { ...kart };
+  for (const f of faner) if (f.url && /^https?:/.test(f.url)) ny[f.id] = f.url;
+  return { [FANER]: ny };
+}));
+chrome.runtime.onStartup.addListener(huskAlle);
+chrome.runtime.onInstalled.addListener(huskAlle);
 async function gjenapne(fane) {
-  const d = await chrome.storage.session.get({ 'tv.mus.lukket': [] });
-  const [url, ...resten] = d['tv.mus.lukket'];
-  if (!url) return;
-  await chrome.storage.session.set({ 'tv.mus.lukket': resten });
-  await chrome.tabs.create({ url, index: fane.index + 1 });
+  let url = null;
+  await faneEndre((kart, lukket) => { url = lukket[0]; return url ? { 'tv.mus.lukket': lukket.slice(1) } : null; });
+  if (url) await chrome.tabs.create({ url, index: fane.index + 1 });
 }
 async function musHandling(m, fane) {
-  if (m.gjor === 'lukk') { if (fane.url) faneAdr.set(fane.id, fane.url); await chrome.tabs.remove(fane.id); }
+  if (m.gjor === 'lukk') { if (fane.url && /^https?:/.test(fane.url)) await husk(fane.id, fane.url); await chrome.tabs.remove(fane.id); }
   else if (m.gjor === 'nyFane') await chrome.tabs.create({ index: fane.index + 1, openerTabId: fane.id });
   else if (m.gjor === 'lenke' && /^https?:/.test(m.url || '')) await chrome.tabs.create({ url: m.url, index: fane.index + 1, openerTabId: fane.id, active: false });
   else if (m.gjor === 'gjenapne') await gjenapne(fane);
@@ -199,16 +222,25 @@ async function musHandling(m, fane) {
 // i timen, og høyst 40 i døgnet, så en feil i en løkke ikke fyller tabellen. Nettsiden lagres bare som vertsnavn.
 const SB = 'https://oqdjxiokzjepznvhbvkn.supabase.co/rest/v1/app_feil';
 const SB_NOKKEL = 'sb_publishable_PxQBW9-6M1Xm3YKiSWI6ow_1XNsT0YH';
-const sendtFeil = new Map();
-let feilIDag = { dag: '', antall: 0 };
+// Sperren ligger i chrome.storage.session, så den ikke nullstilles hver gang bakgrunnsskriptet sovner
+// (kodegjennomgang 21.12.2026). Databasen har i tillegg en egen grense per app (app_feil_sperre).
+let feilKo = Promise.resolve();
+const feilSperre = (noek) => (feilKo = feilKo.then(async () => {
+  const naa = Date.now(), dag = new Date().toISOString().slice(0, 10);
+  const d = await chrome.storage.session.get({ 'tv.feil.sendt': {}, 'tv.feil.dag': { dag: '', antall: 0 } });
+  const sendt = d['tv.feil.sendt'];
+  let idag = d['tv.feil.dag'].dag === dag ? d['tv.feil.dag'] : { dag, antall: 0 };
+  if (naa - (sendt[noek] || 0) < 3600e3 || idag.antall >= 40) return false;
+  for (const k of Object.keys(sendt)) if (naa - sendt[k] >= 3600e3) delete sendt[k];
+  sendt[noek] = naa;
+  idag = { dag, antall: idag.antall + 1 };
+  await chrome.storage.session.set({ 'tv.feil.sendt': sendt, 'tv.feil.dag': idag });
+  return true;
+}).catch(() => false));
 globalThis.TV_LOGG_FEIL = async (f, side) => {
   try {
-    const naa = Date.now(), dag = new Date().toISOString().slice(0, 10);
     const noek = (f.sted || '') + '|' + (f.melding || '');
-    if (naa - (sendtFeil.get(noek) || 0) < 3600e3) return;
-    if (feilIDag.dag !== dag) feilIDag = { dag, antall: 0 };
-    if (++feilIDag.antall > 40) return;
-    sendtFeil.set(noek, naa);
+    if (!(await feilSperre(noek))) return;
     const mf = chrome.runtime.getManifest();
     let vert = '';
     try { vert = side ? new URL(side).hostname : ''; } catch (e) { /* */ }
@@ -244,7 +276,7 @@ chrome.runtime.onMessage.addListener((melding, avsender, svar) => {
     hent: () => hent(melding.url),
     rettelser: () => rettelserFor(avsender.url || avsender.tab.url),
     sponsor: () => sponsorHent(melding.prefiks),
-    mas: () => masFor(avsender.url || avsender.tab.url),
+    mas: () => masFor(avsender.url || avsender.tab.url, avsender.frameId === 0),
     mus: () => musHandling(melding, avsender.tab),
     nyFane: () => nyFane(melding.url, avsender.tab),
     faneValg: async () => { await chrome.tabs.create({ url: melding.url, index: avsender.tab.index + 1, openerTabId: avsender.tab.id }); return { ok: true }; },

@@ -80,27 +80,18 @@
     window.postMessage({ 'tv-hopp-frem-spor': true }, location.origin);
   }
 
+  // Felles boble (kjerne/sideboble.js), lagt i spilleren så den også synes i fullskjerm.
   function boble(video, del) {
-    document.querySelectorAll('.tv-sponsor-boble').forEach((b) => b.remove());
-    const spiller = document.querySelector('#movie_player') || document.body;
-    const b = document.createElement('div');
-    b.className = 'tv-sponsor-boble';
-    b.setAttribute('role', 'status');
-    const tekst = document.createElement('span');
-    tekst.textContent = (BOBLE[del.kilde] || BOBLE.sponsorblock) + ' (' + Math.round(del.til - del.fra) + ' s)';
-    const angre = document.createElement('button');
-    angre.textContent = 'Angre';
-    angre.addEventListener('click', (e) => {
-      e.stopPropagation();
-      latVaere.add(del.id);
-      sistTrykk = Date.now() + 60000; // ikke trykk YouTubes knapp igjen på et minutt etter Angre
-      video.currentTime = del.fra;
-      b.remove();
+    TV_BOBLE((BOBLE[del.kilde] || BOBLE.sponsorblock) + ' (' + Math.round(del.til - del.fra) + ' s)', {
+      knapp: 'Angre',
+      spiller: true,
+      i: document.querySelector('#movie_player') || undefined,
+      vedKnapp: () => {
+        latVaere.add(del.id);
+        sistTrykk = Date.now() + 60000; // ikke trykk YouTubes knapp igjen på et minutt etter Angre
+        video.currentTime = del.fra;
+      },
     });
-    b.append(tekst, angre);
-    ['mousedown', 'keydown', 'dblclick'].forEach((t) => b.addEventListener(t, (e) => e.stopPropagation()));
-    spiller.appendChild(b);
-    setTimeout(() => b.remove(), 7000);
   }
 
   // timeupdate bobler ikke, så vi lytter i fangstfasen for alle videoer på siden.
@@ -145,8 +136,16 @@
       boble(video, del);
     }, 700);
   }
-  new MutationObserver(trykkHoppFrem).observe(document.documentElement, { childList: true, subtree: true });
-  setInterval(trykkHoppFrem, 1000);
+  // Høyst fire sjekker i sekundet: YouTube endrer siden hundrevis av ganger i sekundet, og hver sjekk leter
+  // gjennom knappene i spilleren (kodegjennomgang 21.12.2026: hakking og batteri).
+  let planlagt = false;
+  const planlegg = () => {
+    if (planlagt || !paa) return;
+    planlagt = true;
+    setTimeout(() => { planlagt = false; trykkHoppFrem(); }, 250);
+  };
+  new MutationObserver(planlegg).observe(document.documentElement, { childList: true, subtree: true });
+  setInterval(planlegg, 1000);
 
   chrome.storage.sync.get({ 'tv.sponsor.paa': true }, (d) => {
     paa = !!d['tv.sponsor.paa'];

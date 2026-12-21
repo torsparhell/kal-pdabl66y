@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Tors verktøy",
-  "version": "0.7.27",
+  "version": "0.7.28",
   "description": "Et roligere internett: mørk modus, nei til kapselspørsmål, mas og nye faner, fjern det du vil, og bedre YouTube.",
   "icons": {
     "16": "ikoner/ikon16.png",
@@ -69,6 +69,7 @@
       "js": [
         "kjerne/feillogg.js",
         "kjerne/innstillinger.js",
+        "kjerne/sideboble.js",
         "moduler/mork-for.js",
         "vendor/darkreader/darkreader.js",
         "moduler/mork.js",

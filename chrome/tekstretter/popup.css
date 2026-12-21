@@ -7,7 +7,7 @@
   --sub: #6e6e73;
   --line: rgba(60, 60, 67, 0.18);
   --accent: #0a84ff;
-  --red: #ff3b30;
+  --orange: #ff9500; /* feil vises oransje, aldri rødt (Tors regel) */
   --green: #34c759;
 }
 @media (prefers-color-scheme: dark) {
@@ -34,7 +34,7 @@ h2 { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacin
 .card { background: var(--card); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
 .title { font-weight: 600; overflow-wrap: anywhere; } /* hele tittelen vises, brytes over flere linjer */
 .status { color: var(--sub); margin-top: 2px; }
-.status.feil { color: var(--red); }
+.status.feil { color: var(--orange); }
 .bar { height: 4px; background: var(--line); border-radius: 2px; margin: 8px 0 2px; overflow: hidden; }
 .bar div { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
 .changes { list-style: none; margin: 8px 0 0; padding: 0; max-height: 150px; overflow-y: auto; }
@@ -64,7 +64,7 @@ button:disabled { opacity: .5; cursor: default; }
 }
 .small { color: var(--sub); font-size: 12px; }
 .small.ok { color: var(--green); }
-.small.feil { color: var(--red); }
+.small.feil { color: var(--orange); }
 details { margin: 12px 4px 0; }
 summary { color: var(--sub); cursor: pointer; }
 .log { list-style: none; padding: 0; margin: 6px 0 0; max-height: 140px; overflow-y: auto; font-size: 12px; }
@@ -76,3 +76,8 @@ summary { color: var(--sub); cursor: pointer; }
 .switch span::before { content: ""; position: absolute; width: 22px; height: 22px; left: 2px; top: 2px; background: #fff; border-radius: 50%; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: .2s; }
 .switch input:checked + span { background: var(--green); }
 .switch input:checked + span::before { transform: translateX(16px); }
+
+/* Angre-boble nederst, som i resten av Tors verktøy. */
+.boble { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px;
+  padding: 8px 8px 8px 14px; border-radius: 10px; background: var(--text); color: var(--bg); white-space: nowrap; z-index: 10; }
+.boble button { border: 0; border-radius: 7px; padding: 5px 10px; background: var(--accent); color: #fff; font: inherit; cursor: pointer; }

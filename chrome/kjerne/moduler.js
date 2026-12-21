@@ -42,7 +42,9 @@ const TV_KATEGORIER = [
     id: 'mus', navn: 'Mus', ikon: 'mus',
     valg: [
       { nokkel: 'tv.mus.paa', type: 'bryter', navn: 'Musebevegelser',
-        hjelp: 'Hold høyre knapp og dra. Venstre: tilbake. Høyre: fram. Opp-ned: last på nytt. Ned-høyre: lukk fanen. Ned: ny fane eller lenken i ny fane. Opp-venstre: åpne lukket fane igjen. Ned-opp: dupliser. Opp: til toppen. Hold høyre og klikk venstre: tilbake, og omvendt fram.' },
+        hjelp: ['Hold høyre knapp og dra:', '← tilbake · → fram', '↑ til toppen · ↑↓ last på nytt',
+          '↓ ny fane (på en lenke: lenken i ny fane)', '↓→ lukk fanen · ↑← åpne lukket fane igjen', '↓↑ dupliser fanen',
+          'Hold høyre og klikk venstre: tilbake. Omvendt: fram.'] },
     ],
   },
   {
@@ -76,7 +78,7 @@ const TV_KATEGORIER = [
     id: 'reddit', navn: 'Reddit', ikon: 'oye',
     valg: [
       { nokkel: 'tv.reddit.sett', type: 'bryter', navn: 'Det du har sett, blir borte',
-        hjelp: 'Et innlegg som har vært på skjermen en stund, skjules neste gang lista lastes, også med Reddits Hide så appen følger med. Gjelder gamle Reddit.' },
+        hjelp: ['Skjules neste gang lista lastes', 'Også med Reddits Hide, så appen følger med', 'Gjelder gamle Reddit'] },
       { nokkel: 'tv.reddit.settSek', type: 'valg', navn: 'Regnes som sett etter',
         alternativer: [['2', '2 s'], ['5', '5 s'], ['10', '10 s']] },
       { nokkel: 'tv.reddit.duplikater', type: 'bryter', navn: 'Ta bort reposts',
@@ -90,7 +92,8 @@ const TV_KATEGORIER = [
       { nokkel: 'tv.reddit.sammendrag', type: 'bryter', navn: 'Oppsummer artikler',
         hjelp: 'Lenker til nyhetssaker og artikler får beskrivelse og hovedpunkter under innlegget. Lages på maskinen av Chromes innebygde KI, uten kostnad.' },
       { nokkel: 'tv.reddit.videoAuto', type: 'bryter', navn: 'Vis video og tekst med en gang',
-        hjelp: 'Videoer og tekstinnlegg utvides av seg selv, som bilder. Bilder og video tar høyst halve skjermen. Lyd bare når du slår den på, med en lang lydstyrkelinje under videoen.' },
+        hjelp: ['Videoer og tekstinnlegg utvides av seg selv, som bilder', 'Bilder og video tar høyst halve skjermen',
+          'Lyd bare når du slår den på'] },
       { nokkel: 'tv.reddit.utenFlair', type: 'bryter', navn: 'Skjul flair i lister' },
       { nokkel: 'tv.reddit.utenSidefelt', type: 'bryter', navn: 'Skjul sidefeltet til høyre',
         hjelp: 'Søk, «Submit a new link», regler og reklame. Innleggene får bredden.' },

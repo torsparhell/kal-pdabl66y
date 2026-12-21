@@ -47,11 +47,28 @@
       if (t.length < 200 && tekster.some((x) => t.startsWith(x))) skjul(n);
     }
   }
+  // Bare det som er lagt til siden sist leses; hele siden bare ved oppstart og de faste sjekkene for skyggetrær
+  // (kodegjennomgang 21.12.2026: textContent på alle elementer ved hver endring).
+  let nye = new Set(), foreldre = new Set(), alt = true;
+  // Foreldrene sjekkes bare selv (ikke alt inni), i tilfelle teksten ble satt sammen av det som kom til.
+  const enkelt = (n) => { if (n.childElementCount <= 3) { const t = (n.textContent || '').trim(); if (t.length < 200 && tekster.some((x) => t.startsWith(x))) skjul(n); } };
   function sjekk() {
     venter = false;
-    if (paa && tekster.length && document.body) let_i(document.body, 0);
+    const liste = nye; nye = new Set();
+    const opp = foreldre; foreldre = new Set();
+    const helt = alt; alt = false;
+    if (!paa || !tekster.length || !document.body) return;
+    if (helt || liste.size > 200) { let_i(document.body, 0); return; }
+    for (const n of liste) if (n.isConnected) let_i(n, 0);
+    for (const n of opp) if (n.isConnected && n !== document.body && n !== document.documentElement) enkelt(n);
   }
-  function snart() { if (!venter) { venter = true; setTimeout(sjekk, 150); } }
+  function snart(muts) {
+    if (Array.isArray(muts)) {
+      for (const m of muts) for (const n of m.addedNodes) if (n.nodeType === 1) { nye.add(n); if (n.parentElement) foreldre.add(n.parentElement); }
+      if (!nye.size) return;
+    } else alt = true;
+    if (!venter) { venter = true; setTimeout(sjekk, 150); }
+  }
 
   async function oppdater() {
     const d = await TV.hent(['tv.mas.innlogging', 'tv.mas.unntak']);
