@@ -182,8 +182,17 @@ namespace Brev.Win.Views
             Dekk(false);
         }
 
+        private static readonly Windows.UI.ViewManagement.UISettings _innstillinger = new();
+
         private void Animer(double til, int millisekunder, Action ferdig)
         {
+            if (!_innstillinger.AnimationsEnabled)
+            {
+                _flytt.X = til;
+                _avstand = til;
+                ferdig();
+                return;
+            }
             var animasjon = new DoubleAnimation
             {
                 To = til,

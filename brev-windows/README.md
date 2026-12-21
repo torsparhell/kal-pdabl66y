@@ -145,7 +145,6 @@ Feil skrives også til tekstfiler her:
 | `Brev.App/Services/Adressebok.cs` | Adresseforslagene (fra e-posten som er hentet). |
 | `Brev.App/Views/SveipFlate.cs` | Sveip for å arkivere (styreflate og berøring). |
 | `Brev.App/Views/Feilbanner.xaml` | Feilbanneret øverst i vinduet. `Feilbanner.Vis(tjeneste, kode, melding, provIgjen)` fra hvor som helst. |
-| `Brev.App/Views/Feilvisning.cs` | Gammelt navn – sender bare videre til feilbanneret. |
 | `Brev.App/Services/Feillogg.cs` | Sender feilene til Supabase (`app_feil`), med kø på disken når det ikke går. |
 | `Brev.Core/Forhandsvisning.cs` | Renser forhåndsvisningen i lista (markdown, lenker, HTML-tegn, fylltegn) – samme regler som iPhone. |
 | `Brev.Core/Serverforslag.cs` | Serverne «Legg til konto» foreslår: kjente tilbydere, ellers `mail.<domene>`. |
