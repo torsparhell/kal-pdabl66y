@@ -1139,3 +1139,7 @@ Se jobb-ios/DESIGN.md «Kodegjennomgang 21.12.2026». Angres ved å gå tilbake 
 Leseren i Søppelpost viser «Ikke spam» i stedet for Arkiver (iPhone og Mac). «Flytt til» har Innboks øverst. På den ytre skjermen ligger «…»-valgene rett i verktøylinja, så systemet viser én flat «…» (før: «…» inni «…»). Trykk på bilde åpner bildevisningen. Angre: fjern `bredde == .compact`-grenen og `onBilde` i MessageDetailView.swift.
 - 21.12.2026 Regnskap iOS 2.36 / Mac 1.1.90: toppen av Superføring er ett statuskort (Alt sjekket / N bilag til grundig KI-sjekk + Sjekk nå / Leser N nye bilag) med siden «Grundig KI-sjekk» bak; e-post/bilag-telleren og «Kjør nå»/«Ukessjekk» er borte (skissen 21.12). Tilbake: `git revert` commiten.
 - 21.12.2026 Regnskap iOS/Mac: «Nytt bilag» tar flere filer om gangen (Velg filer, Velg fra Bilder, slipp på Mac), og maskinsjekken kjører rett etter opplasting (valg B). Fra 2.35 (alternativ e) starter opplastingen ingen Opus-agent: Haiku leser filene og live foreslår kobling; boblen sier «Leser dem nå.». Tilbake: fileImporter uten allowsMultipleSelection og photosPicker med ett valg i NyttBilag.swift.
+
+## 21.12.2026 – Gjøreliste iPhone 1.6.6 / Mac 1.2.6 / nett: knappetrykk vises med en gang, Gjort har nyeste øverst
+- Trykk på kjøkkenknappen (Home Assistant) vises ett og ett i det øyeblikket de kommer, uten å vente på at hele lista hentes. «Gjort» sorterer nyeste øverst også innenfor dagen (Tor: «ingenting kom opp i Gjort-listen»).
+- Angre: revert commitene «Gjøreliste iPhone, Mac og nett: …» fra 21.12.2026 kl. 22.

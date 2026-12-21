@@ -194,7 +194,7 @@ extension Store {
         guard !wins.contains(where: { $0.id == id }) else { return nil }
         let p = max(1, pts(t) / 3)
         let tekst = "Lagt bort: \(t.t)"
-        wins.append(Win(id: id, d: today, pts: p, t: tekst))
+        wins.append(Win(id: id, d: today, pts: p, t: tekst, at: Day.nowISO()))
         await iKo(.settInn("wins", id, ["id": id, "t": tekst, "d": today, "pts": p, "src": "utsatt"]))
         return id
     }
@@ -360,7 +360,7 @@ extension Store {
         guard bonus > 0 else { return (0, nil, nil) }
         let id = "spill-" + UUID().uuidString.lowercased()
         let tekst = deler.joined(separator: " · ")
-        wins.append(Win(id: id, d: today, pts: bonus))
+        wins.append(Win(id: id, d: today, pts: bonus, at: Day.nowISO()))
         await iKo(.settInn("wins", id, ["id": id, "t": tekst, "d": today, "pts": bonus, "src": "spill"]))
         return (bonus, tekst, id)
     }

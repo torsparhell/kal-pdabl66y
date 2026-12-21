@@ -127,7 +127,7 @@ struct WaitRow: Codable, Identifiable {
     var snooze: String?
     var purred: String?
 }
-struct Win: Codable, Identifiable { var id: String; var d: String; var pts: Int?; var t: String? = nil; var src: String? = nil }
+struct Win: Codable, Identifiable { var id: String; var d: String; var pts: Int?; var t: String? = nil; var src: String? = nil; var at: String? = nil }
 struct Meeting: Codable, Identifiable { var id: String; var d: String; var time: String?; var end: String?; var brief: Bool? }
 struct Project: Codable { var k: String; var n: String }
 
@@ -437,12 +437,30 @@ final class Store: ObservableObject {
     /// Rader fra sanntid som kom mens lista ble hentet – legges til igjen hvis hentingen var et øyeblikk for tidlig ute
     private var liveWins: [Win] = []
     private var liveChores: [ChoreEntry] = []
+    private var liveTasks: [String: [String: Any]] = [:]
+
+    /// Legger de mottatte feltene oppå raden vi har (felt som ikke er med i signalet, beholdes)
+    private func leggPaLive(_ id: String, _ rad: [String: Any]) {
+        guard let i = tasks.firstIndex(where: { $0.id == id }),
+              let gammel = try? JSONEncoder().encode(tasks[i]),
+              var obj = try? JSONSerialization.jsonObject(with: gammel) as? [String: Any] else { return }
+        obj.merge(rad) { _, ny in ny }
+        guard let d = try? JSONSerialization.data(withJSONObject: obj), var ny = try? JSONDecoder().decode(TaskRow.self, from: d) else { return }
+        if ny.reminder_id == nil { ny.reminder_id = tasks[i].reminder_id }
+        if ny != tasks[i] { tasks[i] = ny }
+    }
 
     /// Et knappetrykk hjemme (Home Assistant) skal synes med en gang, også når flere kommer rett etter hverandre
     func visMedEnGang(_ tabell: String, type: String, rad: [String: Any]?, slettet id: String?) {
         if type == "DELETE" {
             liveWins.removeAll { $0.id == id }
             liveChores.removeAll { $0.id == id }
+            return
+        }
+        // Husarbeid med egen oppgave gir poeng gjennom oppgavens logg, så raden må også oppdateres med en gang
+        if type == "UPDATE", tabell == "tasks", let id, let rad {
+            liveTasks[id] = rad
+            leggPaLive(id, rad)
             return
         }
         guard type == "INSERT", let rad, let d = try? JSONSerialization.data(withJSONObject: rad) else { return }
@@ -465,7 +483,7 @@ final class Store: ObservableObject {
         if !loggedIn { return }
         sendtUnderLasting = []
         defer { sendtUnderLasting = nil }
-        liveWins = []; liveChores = []
+        liveWins = []; liveChores = []; liveTasks = [:]
         do {
             async let t: [TaalRad<TaskRow>] = API.shared.selectAlle("tasks")
             async let w: [TaalRad<WaitRow>] = API.shared.select("waiting")
@@ -497,6 +515,7 @@ final class Store: ObservableObject {
             if !foreldet.isEmpty { UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: foreldet) }
             waiting = medKoWaiting(ww.compactMap(\.verdi)); wins = medKoWins(wiwi); meetings = mm
             chores = medKoChores(chch)
+            for (id, rad) in liveTasks { leggPaLive(id, rad) }
             for w in liveWins where !wins.contains(where: { $0.id == w.id }) { wins.append(w) }
             for c in liveChores where !chores.contains(where: { $0.id == c.id }) { chores.insert(c, at: 0) }
             projects = Dictionary(pp.map { ($0.k, $0.n) }, uniquingKeysWith: { a, _ in a })
@@ -1229,7 +1248,7 @@ final class Store: ObservableObject {
             showUndo("\(text) +\(pts(t)) poeng", nil, choreId: id)
         } else {
             // Databasen gjør trykket om til et husarbeid til 18 poeng (wins-raden «chore-<id>»), like mye som i Tody (Tor 18.12.2026).
-            wins.append(Win(id: "chore-" + id, d: today, pts: 18))
+            wins.append(Win(id: "chore-" + id, d: today, pts: 18, at: Day.nowISO()))
             publishWidget()
             showUndo("\(text) +18 poeng", nil, choreId: id)
         }
@@ -1605,7 +1624,7 @@ extension Store {
         await iKo(.settInn("chore_log", e.id, ["id": e.id, "chore": e.chore, "task_id": nn(e.task_id),
                                                "log_day": e.log_day, "run": nn(e.run), "kind": e.kind ?? "done",
                                                "pts": e.pts ?? 0, "label": nn(e.label)]))
-        if e.task_id == nil, let p = e.pts, p > 0 { wins.append(Win(id: "chore-" + e.id, d: e.log_day, pts: p)) }
+        if e.task_id == nil, let p = e.pts, p > 0 { wins.append(Win(id: "chore-" + e.id, d: e.log_day, pts: p, at: e.at)) }
         return true
     }
 
@@ -1685,6 +1704,8 @@ struct GjortRad: Identifiable, Hashable {
     let poeng: Int
     /// «ekstra · kilde» for ekstrapoeng (wins)
     let ekstra: String?
+    /// Når det ble gjort (UTC), så det nyeste står øverst i dagen. nil når bare dagen er kjent (f.eks. fra Tody).
+    var tid: String? = nil
     /// Oppgaven raden viser, når den er en gjort eller stroket oppgave (id «t:<oppgave>»), så den kan åpnes
     var oppgaveId: String? { id.hasPrefix("t:") ? String(id.dropFirst(2)) : nil }
 }
@@ -1854,14 +1875,18 @@ extension Store {
     /// Hele historikken, nyeste dag først (vGjort på nettsiden)
     func gjortHistorikk() -> [GjortRad] {
         var r: [GjortRad] = []
+        // Tidspunktet for gjentatt husarbeid (f.eks. fra knappen på kjøkkenet) står i chore_log, ikke i oppgavens logg
+        var tider: [String: [String]] = [:]
+        for c in chores { if let id = c.task_id { tider["\(id)|\(c.log_day)", default: []].append(c.at) } }
         for t in tasks {
             if t.done == true || t.dropped == true {
                 let stroket = t.dropped == true
                 r.append(GjortRad(id: "t:\(t.id)", angreId: t.e == nil ? t.id : nil, tekst: t.t, dag: lokalDag(t.done_at) ?? "",
-                                  stroket: stroket, poeng: stroket ? 0 : pts(t), ekstra: nil))
+                                  stroket: stroket, poeng: stroket ? 0 : pts(t), ekstra: nil, tid: t.done_at))
             }
             for (i, d) in (t.log ?? []).enumerated() {
-                r.append(GjortRad(id: "l:\(t.id):\(i)", angreId: nil, tekst: t.t, dag: d, stroket: false, poeng: pts(t), ekstra: nil))
+                let tid = tider["\(t.id)|\(d)"]?.popLast()
+                r.append(GjortRad(id: "l:\(t.id):\(i)", angreId: nil, tekst: t.t, dag: d, stroket: false, poeng: pts(t), ekstra: nil, tid: tid))
             }
         }
         for w in waiting {
@@ -1878,9 +1903,10 @@ extension Store {
         }
         for w in wins {
             r.append(GjortRad(id: "w:\(w.id)", angreId: nil, tekst: w.t ?? "Ekstra", dag: w.d, stroket: false, poeng: w.pts ?? 15,
-                              ekstra: "ekstra" + (w.src.map { " · \($0)" } ?? "")))
+                              ekstra: "ekstra" + (w.src.map { " · \($0)" } ?? ""), tid: w.at))
         }
-        return r.sorted { $0.dag > $1.dag }
+        // Nyeste øverst også innenfor dagen (Tor 21.12.2026: et knappetrykk forsvant nede i lista)
+        return r.sorted { ($0.dag, $0.tid ?? "") > ($1.dag, $1.tid ?? "") }
     }
     /// Historikken delt i dager: (dag, poeng den dagen, radene)
     struct GjortData {
