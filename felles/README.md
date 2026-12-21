@@ -87,7 +87,7 @@ Den delte dagligvarelista (Tor 21.12.2026, skisse 3A): `HandleLager` (data, kø 
 `HandleListeView` (hovedlista), `HandleNyVare`, `HandleHandletView`, `HandleInnstillinger`, og `HandleGjoremalRad`/`HandleArk` (raden og arket
 i Gjøreliste og Hjem). Synkronisert mappe (som `felles/Kalender`), kompilert inn i **Handle**, **Gjøreliste iOS/Mac** og **Hjem iOS/Mac**.
 Appen rundt setter `HandleOppsett.tilgang` (sin egen innlogging) ved oppstart. Dataene er `hjem_liste` med `liste = 'handle'` og
-databasefunksjonen `handle_varer`. Nettsidene (`gjoreliste/`, `hjem/`) bruker `felles/HandleWeb/handle.js` (samme logikk i JavaScript, én fil for begge; tjenestearbeiderne mellomlagrer den). Alt heter `Handle…`, så navnene ikke kolliderer med appenes `Store`/`API`. Lag aldri en egen handleliste i en app.
+databasefunksjonen `handle_varer`. Nettsidene (`gjoreliste/`, `hjem/`) bruker `felles/HandleWeb/handle.js` (samme logikk i JavaScript, én fil for begge; tjenestearbeiderne mellomlagrer den). Android (`handle-android/`, `hjem-android/`) bruker `felles/HandleAndroid/` (Kotlin: `HandleLager.kt`, `HandleSkjermer.kt`) som ekstra kildemappe i `app/build.gradle.kts`. Alt heter `Handle…`, så navnene ikke kolliderer med appenes `Store`/`API`. Lag aldri en egen handleliste i en app.
 
 ## Plan (rekkefølge)
 1. ✅ Pilot i Almanakk: Krasjrapport, Google-innlogging, Yr.

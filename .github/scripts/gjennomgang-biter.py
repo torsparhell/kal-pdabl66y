@@ -33,7 +33,7 @@ FAMILIER = {
     "elisabeth": ["hard75-android", "symptomer-android", "symptomer", "elisabeth-felles"],
     "vaner": ["vaner-android"],
     "ro": ["ro-ios"],
-    "handle": ["handle-ios"],
+    "handle": ["handle-ios", "handle-android"],
     "chrome": ["chrome", "chrome-side"],
     "felles": ["felles"],
     "supabase": ["supabase"],
