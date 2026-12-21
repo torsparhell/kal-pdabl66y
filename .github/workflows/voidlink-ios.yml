@@ -2,6 +2,9 @@
 # Koden ligger i forken torsparhell/VoidLink-previously-moonlight-zwm (grenen tor). Her ligger bare
 # voidlink-ios/KILDE, som sier hvilken commit som bygges. Endres den på main, bygges appen.
 # Bygges BARE på GitHubs maskiner, aldri på MacBooken: koden kommer utenfra (BYGG.md, sikkerhet).
+# To jobber (gjennomgang 21.12.2026): «bygg» kjører den fremmede koden UTEN noen hemmeligheter og lager et usignert
+# arkiv. «last-opp» henter bare arkivet (ingen fork, ingen byggeskript, ingen Swift-plugins), og først der ligger
+# App Store-nøkkelen. Slik kan ikke kode fra forken eller undermodulene lese nøkkelen.
 # Hemmelighetene er de samme som for de andre appene (ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8, APPLE_TEAM_ID).
 
 name: Moonbum iOS → TestFlight
@@ -23,20 +26,18 @@ permissions:
   contents: read
 
 jobs:
-  testflight:
+  # 1) Fremmed kode: ingen hemmeligheter, ingen nøkkel, bare lesetilgang.
+  bygg:
     runs-on: xcode-27
-    timeout-minutes: 60
-    # actions: read – leser byggemerkene på utviklersertifikatene (rydd-sertifikater.py). Fremmed kode: ikke write.
+    timeout-minutes: 50
     permissions:
       contents: read
-      actions: read
     env:
       PROJECT: voidlink-src/VoidLink.xcodeproj
       SCHEME: VoidLink
     steps:
       - uses: actions/checkout@v4
         with:
-          # Bygget kjører kode fra forken og undermodulene: la ikke repoets token ligge igjen i .git (gjennomgang 12.12.2026)
           persist-credentials: false
           sparse-checkout: |
             .github/scripts
@@ -68,6 +69,103 @@ jobs:
 
       - name: Navn på hjemskjermen
         run: /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Moonbum" voidlink-src/VoidLink/Limelight-Info.plist
+
+      - name: Sett stier
+        run: |
+          echo "ARCHIVE=$RUNNER_TEMP/Moonbum.xcarchive" >> "$GITHUB_ENV"
+          echo "EXPORT_DIR=$RUNNER_TEMP/export" >> "$GITHUB_ENV"
+          echo "KEY_PATH=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
+
+      - name: Velg Xcode (27.1 eller nyere, aldri beta)
+        run: |
+          # Nyeste ikke-beta Xcode som er 27.1 eller høyere (GitHub: /Applications/Xcode_27.*.app, Macen: /Applications/Xcode.app).
+          XC=""; BEST=""
+          for app in /Applications/Xcode*.app; do
+            [ -d "$app" ] || continue
+            case "$app" in *[Bb]eta*) continue;; esac
+            v=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$app/Contents/Info.plist" 2>/dev/null) || continue
+            [ "$(printf '%s\n27.1\n' "$v" | sort -V | head -1)" = "27.1" ] || continue
+            if [ -z "$BEST" ] || [ "$(printf '%s\n%s\n' "$v" "$BEST" | sort -V | tail -1)" = "$v" ]; then XC="$app"; BEST="$v"; fi
+          done
+          if [ -z "$XC" ]; then
+            echo "::error::Ingen Xcode 27.1 eller nyere (ikke beta) på byggemaskinen. Tilgjengelig:"; ls -d /Applications/Xcode*.app
+            [ "$RUNNER_ENVIRONMENT" = self-hosted ] && echo "::error::På MacBooken: oppdater Xcode i App Store."
+            exit 1
+          fi
+          export DEVELOPER_DIR="$XC/Contents/Developer"
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          xcodebuild -version
+          XV=$(xcodebuild -version | head -1 | awk '{print $2}')
+          echo "XCODE_VERSION=$XV" >> "$GITHUB_ENV"
+          SDK=$(xcrun --sdk iphoneos --show-sdk-version 2>/dev/null || echo mangler)
+          echo "Valgt $XC – Xcode $XV, iOS SDK $SDK"
+          echo "Xcode $XV, iOS SDK $SDK ($XC)" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$SDK" = mangler ] || [ "$(printf '%s\n27.1\n' "$SDK" | sort -V | head -1)" != "27.1" ]; then
+            echo "::error::iOS SDK ($SDK) mangler eller er under 27.1. På MacBooken: Xcode → Settings → Components → last ned iOS-plattformen."
+            exit 1
+          fi
+
+      - name: Metal-verktøy (VoidLink har Metal-shadere; nyere Xcode har dem ikke ferdig installert)
+        run: |
+          if xcrun -f metal >/dev/null 2>&1 && xcrun metal -v >/dev/null 2>&1; then
+            echo "Metal-verktøyene finnes"
+          else
+            xcodebuild -downloadComponent MetalToolchain
+          fi
+
+      - name: Bygg arkiv (usignert, uten nøkkel – signeres med Apples skysertifikat i neste jobb)
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project "$PROJECT" -skipPackagePluginValidation \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath "$ARCHIVE" \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            PRODUCT_BUNDLE_IDENTIFIER=no.sparhell.moonbum \
+            MARKETING_VERSION="$VERSJON" \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            | tee "$RUNNER_TEMP/archive.log" | grep -E "error:|ARCHIVE (SUCCEEDED|FAILED)" || true
+          test -d "$ARCHIVE" || { echo "::error::Arkivet ble ikke laget. Se archive.log i artefaktene."; exit 1; }
+          # tar beholder symlenker og rettigheter i rammeverkene
+          tar -czf "$RUNNER_TEMP/Moonbum.xcarchive.tgz" -C "$RUNNER_TEMP" Moonbum.xcarchive
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: moonbum-arkiv
+          path: ${{ runner.temp }}/Moonbum.xcarchive.tgz
+          retention-days: 1
+
+      - name: Lagre logg ved feil
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: byggelogger-bygg
+          path: ${{ runner.temp }}/archive.log
+          if-no-files-found: ignore
+
+      - name: Rydd arkivet
+        if: always()
+        run: rm -rf "$ARCHIVE" "$RUNNER_TEMP/Moonbum.xcarchive.tgz"
+
+  # 2) Nøkkelen: henter bare det ferdige arkivet. Forken og undermodulene sjekkes aldri ut her.
+  last-opp:
+    needs: bygg
+    runs-on: xcode-27
+    timeout-minutes: 30
+    # actions: read – leser byggemerkene på utviklersertifikatene (rydd-sertifikater.py).
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts
 
       - name: Sett stier
         run: |
@@ -120,13 +218,13 @@ jobs:
             exit 1
           fi
 
-      - name: Metal-verktøy (VoidLink har Metal-shadere; nyere Xcode har dem ikke ferdig installert)
-        run: |
-          if xcrun -f metal >/dev/null 2>&1 && xcrun metal -v >/dev/null 2>&1; then
-            echo "Metal-verktøyene finnes"
-          else
-            xcodebuild -downloadComponent MetalToolchain
-          fi
+      - uses: actions/download-artifact@v4
+        with:
+          name: moonbum-arkiv
+          path: ${{ runner.temp }}
+
+      - name: Pakk ut arkivet
+        run: tar -xzf "$RUNNER_TEMP/Moonbum.xcarchive.tgz" -C "$RUNNER_TEMP" && test -d "$ARCHIVE"
 
       - name: Legg API-nøkkelen på plass
         env:
@@ -145,6 +243,7 @@ jobs:
           python3 .github/scripts/rydd-sertifikater.py
 
       - name: Registrer bundle-ID-en hos Apple (bare første gang)
+        continue-on-error: true
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -156,50 +255,17 @@ jobs:
                             "aud": "appstoreconnect-v1"}, nokkel, algorithm="ES256", headers={"kid": os.environ["ASC_KEY_ID"]})
           h = {"Authorization": f"Bearer {tok}", "Content-Type": "application/json"}
           url = "https://api.appstoreconnect.apple.com/v1/bundleIds"
-          r = json.load(urllib.request.urlopen(urllib.request.Request(url + "?filter[identifier]=no.sparhell.moonbum", headers=h)))
-          if any(d["attributes"]["identifier"] == "no.sparhell.moonbum" for d in r["data"]):
-              print("Bundle-ID-en finnes allerede")
-          else:
-              body = {"data": {"type": "bundleIds", "attributes": {"identifier": "no.sparhell.moonbum", "name": "Moonbum", "platform": "IOS"}}}
-              try:
-                  urllib.request.urlopen(urllib.request.Request(url, data=json.dumps(body).encode(), headers=h, method="POST"))
+          try:
+              r = json.load(urllib.request.urlopen(urllib.request.Request(url + "?filter[identifier]=no.sparhell.moonbum", headers=h), timeout=30))
+              if any(d["attributes"]["identifier"] == "no.sparhell.moonbum" for d in r["data"]):
+                  print("Bundle-ID-en finnes allerede")
+              else:
+                  body = {"data": {"type": "bundleIds", "attributes": {"identifier": "no.sparhell.moonbum", "name": "Moonbum", "platform": "IOS"}}}
+                  urllib.request.urlopen(urllib.request.Request(url, data=json.dumps(body).encode(), headers=h, method="POST"), timeout=30)
                   print("Registrerte no.sparhell.moonbum")
-              except urllib.error.HTTPError as e:
-                  print("::warning::Kunne ikke registrere:", e.code, e.read().decode()[:500])
+          except Exception as e:  # et hikst hos Apple skal ikke stoppe bygget (samme som Budsjett, Hjem, Løft, Ro)
+              print("::warning::Kunne ikke sjekke/registrere bundle-ID-en:", e)
           PY
-
-      - name: Bygg arkiv (usignert – signeres med Apples skysertifikat ved opplasting)
-        env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: |
-          set -o pipefail
-          # Første gang lager Xcode profiler for app og widget samtidig og kan snuble i sin egen nedlasting.
-          # Andre forsøk finner profilene på plass, så vi prøver opptil to ganger.
-          for forsok in 1 2; do
-          xcodebuild archive \
-            -project "$PROJECT" -skipPackagePluginValidation \
-            -scheme "$SCHEME" \
-            -configuration Release \
-            -destination "generic/platform=iOS" \
-            -archivePath "$ARCHIVE" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$KEY_PATH" \
-            -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
-            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
-            CODE_SIGN_STYLE=Automatic \
-            CODE_SIGN_IDENTITY="" \
-            CODE_SIGNING_ALLOWED=NO \
-            PRODUCT_BUNDLE_IDENTIFIER=no.sparhell.moonbum \
-            MARKETING_VERSION="$VERSJON" \
-            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
-            | tee "$RUNNER_TEMP/archive.log" | grep -E "error:|warning: .*(sign|provision)|ARCHIVE (SUCCEEDED|FAILED)" || true
-          [ -d "$ARCHIVE" ] && break
-          echo "Forsøk $forsok feilet, prøver igjen …"
-          done
-          test -d "$ARCHIVE" || { echo "::error::Arkivet ble ikke laget. Se loggen over (og archive.log i artefaktene)."; exit 1; }
 
       # Usignert arkiv (2.12.2026): da trengs ikke utviklersertifikat på byggemaskinen (heller ikke på MacBooken).
       # Ad hoc-signatur før skysigneringen ved opplasting, som i de andre appene. VoidLink har ingen rettigheter (entitlements) i iOS-målet.
@@ -246,22 +312,19 @@ jobs:
 
       - name: Feilsammendrag (kort utdrag for Claude)
         if: failure()
-        run: python3 .github/scripts/feilsammendrag.py "$RUNNER_TEMP/build.log" "$RUNNER_TEMP/archive.log" "$RUNNER_TEMP/export.log"
+        run: python3 .github/scripts/feilsammendrag.py "$RUNNER_TEMP/export.log"
 
       - name: Lagre logger ved feil
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: byggelogger
-          path: |
-            ${{ runner.temp }}/build.log
-            ${{ runner.temp }}/archive.log
-            ${{ runner.temp }}/export.log
+          path: ${{ runner.temp }}/export.log
           if-no-files-found: ignore
 
-      - name: Rydd arkiv og eksport (Macen beholder bare DerivedData)
+      - name: Rydd arkiv og eksport
         if: always()
-        run: rm -rf "$ARCHIVE" "$EXPORT_DIR" "$RUNNER_TEMP"/*.xcarchive "$RUNNER_TEMP/export"
+        run: rm -rf "$ARCHIVE" "$EXPORT_DIR" "$RUNNER_TEMP"/*.xcarchive* "$RUNNER_TEMP/export"
 
       - name: Slett API-nøkkelen
         if: always()
