@@ -23,11 +23,16 @@
   les();
   TV.lytt((n) => { if (n === 'tv.faner.spor' || n === 'tv.faner.sider') les(); });
 
+  // sendMessage kan kaste eller gi undefined i stedet for et løfte (utvidelsen lastet på nytt e.l.) – tål begge.
+  const send = (m) => {
+    try { const p = chrome.runtime.sendMessage(m); if (p && p.catch) p.catch(() => {}); } catch (e) { /* utvidelsen er borte */ }
+  };
+
   let sist = 0;
-  async function spør(url) {
+  function spør(url) {
     if (Date.now() - sist < 1500) return; // reklame som prøver mange ganger på rad: ett spørsmål holder
     sist = Date.now();
-    chrome.runtime.sendMessage({ tv: 'nyFane', url }).catch(() => {});
+    send({ tv: 'nyFane', url });
   }
 
   addEventListener('click', (e) => {
@@ -73,7 +78,7 @@
     const esc = (e) => { if (e.key === 'Escape') lukk(); };
     addEventListener('keydown', esc, true);
     tidsur = setTimeout(lukk, 20000);
-    s.getElementById('ny').addEventListener('click', () => { chrome.runtime.sendMessage({ tv: 'faneValg', valg: 'ny', url }).catch(() => {}); lukk(); });
+    s.getElementById('ny').addEventListener('click', () => { send({ tv: 'faneValg', valg: 'ny', url }); lukk(); });
     s.getElementById('her').addEventListener('click', () => { lukk(); location.href = url; });
     s.getElementById('nei').addEventListener('click', lukk);
     document.documentElement.appendChild(vert);
