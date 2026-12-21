@@ -90,12 +90,12 @@ ERSTATNINGER = """
 DENNE KJØRINGEN GÅR PÅ API-KREDITTEN (fra 20.12.2026), IKKE I CLAUDE-APPEN. Det betyr:
 - Verktøyene er allerede lastet. ToolSearch finnes ikke – hopp over «last med ToolSearch».
 - Databasen: verktøyet mcp__Supabase_uten_masing__execute_sql. Du er databasebrukeren «kjoring», ikke administrator: du kan lese
-  og skrive det kjøringene trenger, men ikke slette rader (sett done/dropped/behandlet i stedet), ikke endre config eller
-  tabellstruktur, og ikke lese hemmeligheter. Sier databasen «permission denied»: ikke let etter omveier – hopp over, og skriv
+  og skrive det kjøringene trenger, men ikke slette rader (sett done/dropped/behandlet i stedet), ikke endre config (unntatt
+  radene regnskap-ki-sjekk, bakgrunn og hjemme-mal) eller tabellstruktur, og ikke lese hemmeligheter. Sier databasen «permission denied»: ikke let etter omveier – hopp over, og skriv
   det i ikke_sjekket eller rapporten. Flere setninger i ett kall er én transaksjon: feiler én, er ingenting lagret.
 - PushNotification finnes ikke. Der instruksen sier PushNotification, kjør i stedet:
     select public.planlagt_push('<teksten>', '<kort tittel, f.eks. Gjøreliste>');
-  Samme regler for når og hva som sendes. SendUserMessage finnes heller ikke og ingen leser chatten:
+  Samme regler for når og hva som sendes. Antall telefoner som får varsel: select public.gjoreliste_push_antall(); SendUserMessage finnes heller ikke og ingen leser chatten:
   skriv det du ellers ville sagt i kjoringer.rapport, og bruk planlagt_push bare der instruksen ber om varsel.
 - fire_trigger finnes ikke. Skal avkryssingen startes (BRIEF): select public.planlagt_start('avkryss');
 - Chrome, IMAP-søk på MacBooken, Beeper-, Gmail-, Google Kalender-, Drive- og Docs-koblingene finnes ikke her.

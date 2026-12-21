@@ -81,3 +81,7 @@ alter table public.kreditt_oppsett add column if not exists db_bruker text not n
 
 -- 9. Politikk-fanen (20.12.2026, migrasjonen politikk_hent): artikkelteksten hentes av Edge politikk-hent, ikke av Claude.
 --    kjoring kan bare oppdatere utvalgte kolonner i politikk_kilder, aldri lenke (ellers en vei ut via politikk-hent).
+
+-- 10. Første morgen (21.12.2026, migrasjonen kjoring_rolle_brief_tilganger): BRIEF får skrive sine egne config-rader
+--     bakgrunn og hjemme-mal (vernet i config_kjoring_vern), public.gjoreliste_push_antall() erstatter lesing av
+--     gjoreliste_push_enheter, og ukesjekken får lese kjoring_nektet.
