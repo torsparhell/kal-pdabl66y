@@ -80,6 +80,18 @@ og står under Innstillinger → Generelt.
 Kladder lagres også i Kladd-mappa på serveren når skrivevinduet lukkes (20.12.2026). Ikke ennå: bilder inni teksten (innlimte bilder
 blir vedlegg), «Send senere» og påminnelser, merke som besvart, søk på serveren, Utsett, Filtre.
 
+## Nytt natt til 22.12.2026 (paritet med iPhone og Mac)
+
+- **Ikke spam** står i leseren når e-posten ligger i Søppelpost. **Flytt til mappe** har Innboks øverst.
+- **Mottakere:** klikk på navnet i en boble for å flytte den mellom Til, Kopi og Blindkopi, eller fjerne den.
+- **Adresseforslag:** de du har skrevet til (500 siste i Sendt per konto, hentet høyst én gang i døgnet og husket i
+  `%APPDATA%\Brev\adressebok.json`) kommer først. Avsendere i Søppelpost foreslås ikke.
+- **Vedlegg:** en grå linje under filnavnet sier hva som er lest i fila og om den er ført i Fiken (PDF, bilder og
+  XML under 8 MB hentes i bakgrunnen for å slå det opp).
+- **Meld av** står til høyre under hodet på nyhetsbrev. **VIP:** høyreklikk på en e-post; stjerne i lista og egen postkasse.
+- **Festet** viser også arkivert e-post du har festet.
+- **Kladden** lagres i Kladd på serveren mens du skriver, ikke bare når vinduet lukkes. Svar merker originalen som besvart.
+
 ## Hvor dataene ligger
 
 | Hva | Hvor |
