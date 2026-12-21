@@ -219,7 +219,7 @@ namespace Brev.Win.Views
                 else
                 {
                     Logg.Feil("Legg til konto", feil);
-                    VisFeil("Kontoen kunne ikke legges til: " + Feiltekst.Norsk(feil));
+                    VisFeil("Kontoen kunne ikke legges til: " + Brev.Win.Services.Feiltekst.Norsk(feil));
                 }
             }
             finally
@@ -327,7 +327,7 @@ namespace Brev.Win.Views
                 VisSteg(Valg);
                 if (feil.Kind != GoogleAuthErrorKind.Cancelled || !avbryt.IsCancellationRequested)
                 {
-                    VisValgFeil(Feiltekst.Norsk(feil));
+                    VisValgFeil(Brev.Win.Services.Feiltekst.Norsk(feil));
                 }
                 Logg.Info("Google-innlogging: " + feil.Kind);
                 return null;
@@ -336,7 +336,7 @@ namespace Brev.Win.Views
             {
                 VisSteg(Valg);
                 Logg.Feil("Google-innlogging", feil);
-                VisValgFeil("Google-innloggingen gikk ikke: " + Feiltekst.Norsk(feil));
+                VisValgFeil("Google-innloggingen gikk ikke: " + Brev.Win.Services.Feiltekst.Norsk(feil));
                 return null;
             }
             finally
