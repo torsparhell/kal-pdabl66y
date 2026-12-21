@@ -47,6 +47,12 @@ const OM: Record<string, string> = {
   symptomer: "Symptomer, en symptomlogg (hodepine, mage, smerter, syklus) som Tor (mannen hennes) har fått laget for henne",
 };
 
+/** Tekniske feil lagres i app_feil (aldri hennes meldinger), så Claude finner dem (gk 21.12.2026, funn 2-07). */
+async function loggFeil(app: string, sted: string, melding: string) {
+  const a = NAVN[app] ? app : "loft";
+  await admin.from("app_feil").insert({ app: a, plattform: "android", sted: `edge:trening-claude:${sted}`, melding: melding.slice(0, 1000) }).then(() => {}, () => {});
+}
+
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
@@ -136,7 +142,8 @@ const VERKTOY = {
 // Lås mot doble svar (feiljakt_funn 2026-12-07-gj-b38-04): to samtidige kall for samme bruker kunne begge svare og
 // starte byggejobben. Et kortvarig lås i vaner_oppsett («svarer:<uid>[:app]», gyldig 90 s) tas før Anthropic-kallet;
 // er det tatt, svarer funksjonen {ok:true, ingenting:true}. Status «ny» er fortsatt signalet til byggejobben.
-const LAAS_MS = 90_000;
+// 150 s (gk 21.12.2026, funn 2-04): over det lengste ett kall kan ta (60 s Claude + GitHub-start), så låset ikke går ut midt i.
+const LAAS_MS = 150_000;
 async function taLaas(n: string): Promise<boolean> {
   const rad = () => ({ nokkel: n, verdi: String(Date.now() + LAAS_MS), oppdatert: new Date().toISOString() });
   const { error } = await admin.from("vaner_oppsett").insert(rad());
@@ -170,7 +177,11 @@ Deno.serve(async (req) => {
     const nokkel = Deno.env.get("ANTHROPIC_API_KEY");
     if (!nokkel) return svar(503, { feil: "Live-svar er ikke satt opp" });
     const laasNavn = `svarer:${bruker.id}:${app}`;
-    if (!(await taLaas(laasNavn))) return svar(200, { ok: true, ingenting: true, opptatt: true });
+    // Skrev hun to meldinger tett: vent til det første svaret er ferdig (høyst 70 s), og svar så på tråden slik den er da –
+    // før ble den andre meldingen stående uten svar (gk 21.12.2026, funn 2-04).
+    let fikk = await taLaas(laasNavn);
+    for (let i = 0; !fikk && i < 35; i++) { await new Promise((r) => setTimeout(r, 2000)); fikk = await taLaas(laasNavn); }
+    if (!fikk) return svar(200, { ok: true, ingenting: true, opptatt: true });
     laas = laasNavn;
 
     const dogn = new Date(Date.now() - 864e5).toISOString();
@@ -226,7 +237,18 @@ Deno.serve(async (req) => {
       body: JSON.stringify({ model: MODELL, max_tokens: 1500, system: lagSystem(app, verdi("det_appen_har"), utdatert, await andreBeskrivelser(admin, app as App)) + statusTekst(app as App, status) + (app === "symptomer" ? HELSE_REGLER + "\nLOGGEN HENNES (bare for svaret, gjenta den ikke):\n" + await symptomLogg(bruker.id) : ""), messages: msgs, tools: [VERKTOY] }),
       });
     } catch (e) { console.error("Anthropic", e); await startBygg(); return svar(504, { feil: "Claude svarte ikke i tide" }); }
-    if (!r.ok) { console.error("Anthropic", r.status, await r.text()); await startBygg(); return svar(502, { feil: "Claude svarte ikke" }); }
+    if (!r.ok) {
+      const t = await r.text();
+      console.error("Anthropic", r.status, t);
+      // KI-sperra (429 fra ki_kvote) skal stoppe kostnaden – da startes ikke byggejobben heller (gk 21.12.2026, funn 2-03).
+      if (r.status === 429 && t.includes("ki_sperre")) {
+        await loggFeil(app, "ki_sperre", "KI-sperra stoppet live-svaret (ki_grense)");
+        return svar(429, { feil: "Claude har svart på mange meldinger i dag. Prøv igjen litt senere." });
+      }
+      await loggFeil(app, "anthropic", `Anthropic svarte ${r.status}`);
+      await startBygg();
+      return svar(502, { feil: `Claude svarte ikke (feil ${r.status})` });
+    }
     const j = await r.json();
     let tolket: { svar?: string; bygg?: boolean; oppgave?: string; apper?: unknown } = (j.content ?? []).find((c: any) => c.type === "tool_use")?.input ?? {};
     if (!tolket.svar) {
@@ -267,7 +289,9 @@ Deno.serve(async (req) => {
     return svar(200, { ok: true, bygg: !!tolket.bygg, apper: mal });
   } catch (e) {
     console.error(e);
-    return svar(500, { feil: "Noe gikk galt" });
+    const m = e instanceof Error ? e.message : JSON.stringify(e);
+    await loggFeil("", "ukjent", m);
+    return svar(500, { feil: `trening-claude feilet: ${m.slice(0, 200)}` });
   } finally {
     if (laas) await slippLaas(laas);
   }

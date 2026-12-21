@@ -13,8 +13,9 @@ Inneholder det som før lå som nesten like kopier i `vaner-android/`, `loft-and
 | `SvarSjekk.kt` | Varsel når Claude har svart eller en ny versjon er klar |
 | `Tema.kt` | Creepy-cute, Søt goth, Mørk lime, Lyst, pynt (flaggermus, skaller, hjerter) |
 | `Krasj.kt` | Krasjrapporter |
+| `Feil.kt` | Feilbanner øverst (tjeneste, feilkode, «Prøv igjen») og `Feillogg` til `app_feil`, KI-venting (`KiVenter`, `KiFerdig`), logg ut-valget (`rememberLoggUt`, `rememberLoggUtValg`) – fra 21.12.2026 |
 
-**Bruker modulen nå:** Symptomer (`symptomer-android/`).
+**Bruker modulen nå:** Symptomer (`symptomer-android/`) fullt ut. 75 Hard og Løft bruker bare `Feil.kt` (feilbanner, feillogg, KI-venting, logg ut-valget) fra 21.12.2026 – de har ellers egne kopier. Endringer her bygger bare Symptomer av seg selv; 75 Hard og Løft får dem med ved sitt neste bygg.
 **Flyttes hit én om gangen:** 75 Hard, Løft, Vaner – hver med eget bygg og egne funksjonstester, aldri alle samtidig.
 
 Regler:

@@ -18,7 +18,17 @@ import { oppdateringTekst } from "./felles.ts";
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const REPO_ID = "1439429489"; // torsparhell/kal-pdabl66y (fast selv om repoet eller kontoen bytter navn)
 const WORKFLOW = "/.github/workflows/trening-claude.yml";
-const APPER = ["loft", "hard75"];
+// Symptomer kom til 21.12.2026: byggejobben kan svare og bygge ønsker der også (gk 21.12.2026, funn 2-01).
+const APPER = ["loft", "hard75", "symptomer"];
+// Helsedata i Symptomer kan byggejobben aldri lese eller rette (data_hent/data_lagre).
+const DATA_APPER = ["loft", "hard75"];
+const NAVN: Record<string, string> = { loft: "Løft", hard75: "75 Hard", symptomer: "Symptomer" };
+
+/** Feil lagres også i app_feil (bare teknisk tekst, aldri hennes data), så Claude finner dem (gk 21.12.2026). */
+async function loggFeil(app: string, sted: string, melding: string) {
+  const a = APPER.includes(app) ? app : "loft";
+  await admin.from("app_feil").insert({ app: a, plattform: "android", sted: `edge:trening-agent:${sted}`, melding: melding.slice(0, 1000) }).then(() => {}, () => {});
+}
 const JWKS = createRemoteJWKSet(new URL("https://token.actions.githubusercontent.com/.well-known/jwks"));
 const GYLDIG_MS = 3 * 3600e3;
 
@@ -65,7 +75,7 @@ async function onskerBehandlet(uid: string, ids: unknown[]) {
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return svar(405, { feil: "Bare POST" });
-  let inn: Record<string, any>;
+  let inn: Record<string, any> = {};
   try { inn = await req.json(); } catch { return svar(400, { feil: "Ugyldig forespørsel" }); }
   try {
     // 1) Start: bevis med GitHub OIDC, få engangsnøkkel.
@@ -118,7 +128,7 @@ Deno.serve(async (req) => {
       case "svar": {
         if (!(await vanerBruker(inn.user_id))) return svar(400, { feil: "Ikke en Vaner-konto" });
         const app = String(inn.app ?? "");
-        if (!APPER.includes(app)) return svar(400, { feil: "app mangler (loft eller hard75)" });
+        if (!APPER.includes(app)) return svar(400, { feil: "app mangler (loft, hard75 eller symptomer)" });
         let tekst = String(inn.tekst ?? "").trim();
         let knapp: string | null = null;
         // Ny versjon bygget (Tor 03.12.2026): bare «ny oppdatering – hent den», aldri hva som er nytt.
@@ -126,32 +136,38 @@ Deno.serve(async (req) => {
         const ny = String(inn.ny_versjon ?? "").trim();
         if (/^\d+(\.\d+)*$/.test(ny)) {
           await admin.from("vaner_oppsett").upsert({ nokkel: `${app}:siste_versjon`, verdi: ny, oppdatert: new Date().toISOString() });
-          ({ tekst, knapp } = oppdateringTekst(app === "loft" ? "Løft" : "75 Hard"));
+          ({ tekst, knapp } = oppdateringTekst(NAVN[app]));
         }
         if (!tekst || tekst.length > 4000) return svar(400, { feil: "Tekst mangler eller er for lang" });
         const { error: e1 } = await admin.from("trening_meldinger").insert({ user_id: inn.user_id, app, rolle: "claude", tekst, knapp, status: "behandlet" });
         if (e1) throw e1;
         const ids = Array.isArray(inn.ids) ? inn.ids : [];
         if (ids.length) {
-          await admin.from("trening_meldinger").update({ status: "behandlet" })
-            .in("id", ids).eq("user_id", inn.user_id).eq("rolle", "bruker");
+          // Sjekk feilen: ellers blir meldingen stående som «ny» og kan få svar to ganger (gk 21.12.2026, funn 2-06).
+          const { error: e2 } = await admin.from("trening_meldinger").update({ status: "behandlet" })
+            .in("id", ids).eq("user_id", inn.user_id).eq("app", app).eq("rolle", "bruker");
+          if (e2) throw e2;
           await onskerBehandlet(inn.user_id, ids);
         }
         return svar(200, { ok: true });
       }
       case "behandlet": {
         if (!(await vanerBruker(inn.user_id))) return svar(400, { feil: "Ikke en Vaner-konto" });
-        await admin.from("trening_meldinger").update({ status: "behandlet" })
+        let q = admin.from("trening_meldinger").update({ status: "behandlet" })
           .in("id", Array.isArray(inn.ids) ? inn.ids : []).eq("user_id", inn.user_id).eq("rolle", "bruker");
+        if (APPER.includes(String(inn.app ?? ""))) q = q.eq("app", String(inn.app));
+        const { error: e3 } = await q;
+        if (e3) throw e3;
         await onskerBehandlet(inn.user_id, Array.isArray(inn.ids) ? inn.ids : []);
         return svar(200, { ok: true });
       }
       case "ctx": {
         const linje = String(inn.linje ?? "").trim();
         if (!linje || linje.length > 600) return svar(400, { feil: "Linje mangler eller er for lang" });
-        const { data } = await admin.from("ctx").select("tekst").eq("id", "p-elisabeth-trening").maybeSingle();
-        if (!data) return svar(404, { feil: "Fant ikke p-elisabeth-trening" });
-        await admin.from("ctx").update({ tekst: `${data.tekst}\n${linje}`, oppdatert: new Date().toISOString().slice(0, 10) }).eq("id", "p-elisabeth-trening");
+        // Legges til i én SQL-setning (ctx_legg_til), så to samtidige kall ikke overskriver hverandre (gk 21.12.2026, funn 2-09).
+        const { data: ok, error } = await admin.rpc("ctx_legg_til", { p_id: "p-elisabeth-trening", p_linje: linje });
+        if (error) throw error;
+        if (!ok) return svar(404, { feil: "Fant ikke p-elisabeth-trening" });
         return svar(200, { ok: true });
       }
       case "godkjenning": {
@@ -161,16 +177,26 @@ Deno.serve(async (req) => {
       }
       case "data_hent": {
         if (!(await vanerBruker(inn.user_id))) return svar(400, { feil: "Ikke en Vaner-konto" });
-        if (!APPER.includes(String(inn.app))) return svar(400, { feil: "app mangler" });
+        if (!DATA_APPER.includes(String(inn.app))) return svar(400, { feil: "app mangler (loft eller hard75 – helsedata i Symptomer leses aldri)" });
         const { data } = await admin.from("trening_data").select("data, oppdatert").eq("user_id", inn.user_id).eq("app", inn.app).maybeSingle();
         return svar(200, data ?? { data: null });
       }
       case "data_lagre": {
         if (!(await vanerBruker(inn.user_id))) return svar(400, { feil: "Ikke en Vaner-konto" });
-        if (typeof inn.data !== "object" || inn.data === null) return svar(400, { feil: "data må være JSON" });
-        if (!APPER.includes(String(inn.app))) return svar(400, { feil: "app mangler" });
-        const { error } = await admin.from("trening_data").update({ data: inn.data, oppdatert: new Date().toISOString() }).eq("user_id", inn.user_id).eq("app", inn.app);
+        if (typeof inn.data !== "object" || inn.data === null || Array.isArray(inn.data)) return svar(400, { feil: "data må være et JSON-objekt" });
+        if (!DATA_APPER.includes(String(inn.app))) return svar(400, { feil: "app mangler (loft eller hard75)" });
+        // Bare hvis kontoen ikke er endret siden data_hent (send med «oppdatert» derfra), ellers kan det hun har
+        // logget i mellomtiden bli overskrevet (gk 21.12.2026, funn 2-02).
+        const forrige = String(inn.oppdatert ?? "");
+        if (!forrige) return svar(400, { feil: "oppdatert mangler – send med «oppdatert» fra data_hent" });
+        const { data: gammel } = await admin.from("trening_data").select("data, oppdatert").eq("user_id", inn.user_id).eq("app", inn.app).maybeSingle();
+        if (!gammel || gammel.oppdatert !== forrige) return svar(409, { feil: "Kontoen er endret siden data_hent. Hent på nytt og prøv igjen." });
+        // Sikkerhetskopi før endringen.
+        await admin.from("vaner_oppsett").upsert({ nokkel: `${inn.app}:data_for_agent`, verdi: JSON.stringify({ user_id: inn.user_id, data: gammel.data, oppdatert: gammel.oppdatert }), oppdatert: new Date().toISOString() });
+        const { data: rader, error } = await admin.from("trening_data").update({ data: inn.data, oppdatert: new Date().toISOString() })
+          .eq("user_id", inn.user_id).eq("app", inn.app).eq("oppdatert", forrige).select("app");
         if (error) throw error;
+        if (!rader?.length) return svar(409, { feil: "Kontoen er endret siden data_hent. Hent på nytt og prøv igjen." });
         return svar(200, { ok: true });
       }
       case "beskrivelse": {
@@ -189,6 +215,8 @@ Deno.serve(async (req) => {
     }
   } catch (e) {
     console.error(e);
-    return svar(500, { feil: "Noe gikk galt" });
+    const m = e instanceof Error ? e.message : JSON.stringify(e);
+    await loggFeil(String(inn?.app ?? ""), String(inn?.handling ?? "?"), m);
+    return svar(500, { feil: `trening-agent feilet (${String(inn?.handling ?? "?")}): ${m.slice(0, 200)}` });
   }
 });

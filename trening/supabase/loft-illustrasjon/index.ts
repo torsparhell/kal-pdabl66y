@@ -122,6 +122,19 @@ Deno.serve(async (req) => {
 
     const nokkel = Deno.env.get("ANTHROPIC_API_KEY");
     if (!nokkel) return svar(503, { feil: "Illustrasjoner er ikke satt opp" });
+    // Reserver plassen FØR Claude-kallet, så samtidige kall telles med i grensa og samme øvelse ikke tegnes to ganger
+    // (gk 21.12.2026, funn 2-10). Feiler tegningen, fjernes reservasjonen igjen.
+    const reservasjon = `loft:illustrasjon:${u.user.id}:${s}`;
+    const { error: eRes } = await admin.from("vaner_oppsett").insert({ nokkel: reservasjon, verdi: `(tegnes) ${navn}`, oppdatert: new Date().toISOString() });
+    if (eRes?.code === "23505") {
+      const { data: gml } = await admin.from("vaner_oppsett").select("oppdatert").eq("nokkel", reservasjon).maybeSingle();
+      if (gml && Date.now() - Date.parse(gml.oppdatert) < 120_000) return svar(202, { url, ny: false, tegnes: true });
+      await admin.from("vaner_oppsett").update({ oppdatert: new Date().toISOString() }).eq("nokkel", reservasjon);
+    }
+    const { count: etter } = await admin.from("vaner_oppsett").select("nokkel", { count: "exact", head: true })
+      .like("nokkel", `loft:illustrasjon:${u.user.id}:%`).gte("oppdatert", dogn);
+    if ((etter ?? 0) > MAKS_PER_DOGN) { await admin.from("vaner_oppsett").delete().eq("nokkel", reservasjon); return svar(429, { feil: "For mange nye illustrasjoner i dag" }); }
+    const slippReservasjon = () => admin.from("vaner_oppsett").delete().eq("nokkel", reservasjon).then(() => {}, () => {});
     const prompt = `Tegn en enkel, flat SVG-illustrasjon av treningsøvelsen «${navn}»${utstyr ? ` med ${utstyr}` : ""}.
 Krav: viewBox="0 0 200 140". En stilisert person (enkle former: sirkel for hodet, tykke avrundede streker for kropp, armer og bein) midt i øvelsen, sett fra siden, med utstyret hvis det finnes. 2–3 farger: #0F6E56, #5DCAA5 og #085041. Ingen tekst, ingen bakgrunn, ingen gradienter, ingen style-, script- eller image-elementer – bare svg, g, path, circle, rect, ellipse, line, polyline og polygon.
 Svar bare med SVG-koden, ingenting annet.`;
@@ -131,11 +144,11 @@ Svar bare med SVG-koden, ingenting annet.`;
       headers: { "x-api-key": nokkel, "anthropic-version": "2023-06-01", "content-type": "application/json" },
       body: JSON.stringify({ model: MODELL, max_tokens: 4000, messages: [{ role: "user", content: prompt }] }),
     });
-    if (!r.ok) { console.error("Anthropic", r.status, await r.text()); return svar(502, { feil: "Claude svarte ikke" }); }
+    if (!r.ok) { console.error("Anthropic", r.status, await r.text()); await slippReservasjon(); return svar(502, { feil: `Claude svarte ikke (feil ${r.status})` }); }
     const j = await r.json();
     const tekst = (j.content ?? []).filter((c: any) => c.type === "text").map((c: any) => c.text).join("");
     const ren = rens(tekst);
-    if (!ren) return svar(502, { feil: "Fikk ikke en gyldig tegning" });
+    if (!ren) { await slippReservasjon(); return svar(502, { feil: "Fikk ikke en gyldig tegning" }); }
 
     const { error: e2 } = await admin.storage.from(BOTTE).upload(sti, new Blob([ren], { type: "image/svg+xml" }), {
       contentType: "image/svg+xml", upsert: false, cacheControl: "604800",

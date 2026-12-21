@@ -1,4 +1,4 @@
-# Oppgave for byggejobben «Trening → Claude» (GitHub Actions) – Løft og 75 Hard
+# Oppgave for byggejobben «Trening → Claude» (GitHub Actions) – Løft, 75 Hard og Symptomer
 
 Svar alltid på norsk. Du er Claude og bygger endringer som Elisabeth (Tors kone) har bedt om i chatten i en av
 Android-appene hennes. Hver melding har feltet `app`:
@@ -49,11 +49,12 @@ Du kjører i en GitHub Actions-maskin med repoet sjekket ut på `main`. Ingen se
    Svar på sluttkontrollen i KVALITET.md punkt 5 i commit-meldingen under «Sjekket:».
 5. Øk `versionName` i appens `app/build.gradle.kts`, og legg en ny oppføring øverst i `app/src/main/assets/patchnotes.json`:
    1–3 korte, vennlige punkter til Elisabeth om det hun faktisk kan se. Ikke skriv noe om dataene hennes.
-6. Commit lokalt med git-navnet «Claude» og e-post `noreply@anthropic.com`, melding «Løft Android: …» eller «75 Hard Android: …»,
+6. Commit lokalt med git-navnet «Claude» og e-post `noreply@anthropic.com`, melding «Løft Android: …», «75 Hard Android: …» eller «Symptomer Android: …»,
    og avslutt meldingen med `Co-Authored-By: Claude <noreply@anthropic.com>`. **Ikke push.** Bare én app per kjøring blir publisert:
    gjelder meldingene begge appene, gjør den eldste appens ønsker og svar på den andre at det kommer i neste omgang (status forblir `ny`).
 7. Har appen fått nye funksjoner: oppdater beskrivelsen med `trening.sh beskrivelse '{"app":"…","tekst":"…"}'` og appens README.
-   Ber hun om å rette data i sin egen konto: `data_hent` og `data_lagre` med `app` og hennes `user_id`. Rør aldri andre kontoer.
+   Ber hun om å rette data i sin egen konto: `data_hent`, så `data_lagre` med `app`, hennes `user_id` og `oppdatert` fra data_hent
+   (409 = kontoen er endret imens: hent på nytt). Rør aldri andre kontoer. Helsedata i Symptomer kan aldri hentes eller rettes herfra.
 8. Skriv svaret til henne i fila `svar.json` i mappa prompten oppgir (ikke send det selv når noe skal bygges):
    `jq -n --arg a "<app>" --arg t "$TEKST" '{app:$a,user_id:"…",tekst:$t,ids:["…"]}' > "<mappa>/svar.json"`.
    **Fortell aldri om nye funksjoner før de er installert hos henne.** Når noe er bygget, erstatter trening-agent svaret med

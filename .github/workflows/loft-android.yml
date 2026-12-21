@@ -15,7 +15,6 @@ on:
     branches: [main, "loft-test/**"]
     paths:
       - "loft-android/**"
-      - "elisabeth-felles/**"
       - "!loft-android/app/src/test/**"
       - "!**/*.md"
   workflow_dispatch:

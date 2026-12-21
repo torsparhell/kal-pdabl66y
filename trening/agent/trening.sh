@@ -6,7 +6,8 @@
 #   trening.sh svar '{"app":"loft","user_id":"<uuid>","tekst":"…","ids":["<uuid>"]}'
 #   trening.sh behandlet '{"user_id":"<uuid>","ids":["<uuid>"]}'
 #   trening.sh ctx '{"linje":"30.11.2026: …"}'
-#   trening.sh data_hent '{"app":"loft","user_id":"<uuid>"}'   /  trening.sh data_lagre '{"app":"loft","user_id":"<uuid>","data":{…}}'
+#   trening.sh data_hent '{"app":"loft","user_id":"<uuid>"}'   /  trening.sh data_lagre '{"app":"loft","user_id":"<uuid>","oppdatert":"<fra data_hent>","data":{…}}'
+#   (data_lagre avvises med 409 hvis kontoen er endret siden data_hent – hent på nytt. Symptomer: aldri data_hent/data_lagre.)
 #   trening.sh beskrivelse '{"app":"loft","tekst":"…"}'
 set -euo pipefail
 H="${1:?handling mangler}"; EKSTRA="${2:-{\}}"
