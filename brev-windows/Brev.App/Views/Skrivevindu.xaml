@@ -381,13 +381,12 @@
                 TextWrapping="Wrap" />
         </StackPanel>
 
-        <!-- Vedleggene som kort over teksten -->
-        <views:Flytpanel
+        <!-- Vedleggene som foldbar liste over teksten (som iPhone/Mac 15.12.2026; før 22.12.2026 var de kort) -->
+        <StackPanel
             x:Name="VedleggPanel"
             Grid.Row="5"
             Margin="16,8,16,0"
-            Mellomrom="8"
-            Linjeavstand="8" />
+            Spacing="2" />
 
         <!-- Teksten -->
         <RichEditBox

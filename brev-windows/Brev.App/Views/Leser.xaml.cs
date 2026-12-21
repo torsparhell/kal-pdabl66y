@@ -679,7 +679,7 @@ namespace Brev.Win.Views
             }
         }
 
-        private static string Ikon(string? type)
+        internal static string Ikon(string? type)
         {
             string t = (type ?? "").ToLowerInvariant();
             return t.StartsWith("image/", StringComparison.Ordinal) ? ""

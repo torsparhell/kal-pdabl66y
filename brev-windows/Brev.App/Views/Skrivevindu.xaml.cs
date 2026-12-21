@@ -1152,19 +1152,59 @@ namespace Brev.Win.Views
                 VisFeil("Mapper kan ikke legges ved. Pakk mappa som en ZIP-fil (høyreklikk → Send til → Komprimert mappe) og legg ved den.");
             }
             VedleggsAdvarsel.Visibility = Visibility.Collapsed;
-            ByggVedlegg();
+            ByggVedlegg(foldUt: true);
             Endret();
             VarsleOmStorrelse();
         }
 
-        private void ByggVedlegg()
+        /// <summary>Lista over vedlegg er foldet ut (huskes mens vinduet er åpent).</summary>
+        private bool _vedleggApent = true;
+
+        /// <summary>
+        /// Vedleggene som foldbar liste (som iPhone/Mac 15.12.2026, VedleggListe.swift): én linje «N vedlegg · størrelse»
+        /// som foldes ut til én rad per fil med hele navnet. Åpnes av seg selv når noe legges ved.
+        /// </summary>
+        private void ByggVedlegg(bool foldUt = false)
         {
             VedleggPanel.Children.Clear();
-            foreach (KladdVedlegg vedlegg in _kladd.Vedlegg)
+            int antall = _kladd.Vedlegg.Count;
+            if (antall > 0)
             {
-                VedleggPanel.Children.Add(Vedleggskort(vedlegg));
+                if (foldUt)
+                {
+                    _vedleggApent = true;
+                }
+                var hode = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+                hode.Children.Add(new FontIcon { Glyph = "\uE723", FontSize = 14 });
+                hode.Children.Add(new TextBlock
+                {
+                    Text = (antall == 1 ? "1 vedlegg" : antall + " vedlegg") + " · " + Datotekst.Storrelse(_kladd.Vedlegg.Sum(v => v.Storrelse)),
+                });
+                hode.Children.Add(new FontIcon { Glyph = _vedleggApent ? "\uE70E" : "\uE70D", FontSize = 10, VerticalAlignment = VerticalAlignment.Center });
+                var knapp = new Button
+                {
+                    Content = hode,
+                    Background = new SolidColorBrush(Colors.Transparent),
+                    BorderThickness = new Thickness(0),
+                    Padding = new Thickness(4, 4, 8, 4),
+                };
+                ToolTipService.SetToolTip(knapp, _vedleggApent ? "Skjul vedleggene" : "Vis vedleggene");
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(knapp, antall == 1 ? "1 vedlegg" : antall + " vedlegg");
+                knapp.Click += (_, _) =>
+                {
+                    _vedleggApent = !_vedleggApent;
+                    ByggVedlegg();
+                };
+                VedleggPanel.Children.Add(knapp);
+                if (_vedleggApent)
+                {
+                    foreach (KladdVedlegg vedlegg in _kladd.Vedlegg)
+                    {
+                        VedleggPanel.Children.Add(Vedleggskort(vedlegg));
+                    }
+                }
             }
-            Animasjon.Synlig(VedleggPanel, _kladd.Vedlegg.Count > 0);
+            Animasjon.Synlig(VedleggPanel, antall > 0);
         }
 
         /// <summary>
@@ -1205,10 +1245,33 @@ namespace Brev.Win.Views
             VedleggPanel.Visibility = Visibility.Visible;
         }
 
-        /// <summary>Kortet for et vedlegg: klikk åpner fila, × tar den ut.</summary>
+        /// <summary>
+        /// Raden for et vedlegg i lista: ikon, hele navnet (brytes over linjer, kuttes aldri), størrelse og × til høyre.
+        /// Klikk på navnet åpner fila.
+        /// </summary>
         private UIElement Vedleggskort(KladdVedlegg vedlegg)
         {
-            Button kort = Leser.LagVedleggskort(vedlegg.Navn, vedlegg.Storrelse, vedlegg.Type);
+            var innhold = new Grid { ColumnSpacing = 10 };
+            innhold.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            innhold.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            innhold.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            innhold.Children.Add(new FontIcon { Glyph = Leser.Ikon(vedlegg.Type), FontSize = 16, VerticalAlignment = VerticalAlignment.Center });
+            var navn = new TextBlock { Text = vedlegg.Navn, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetColumn(navn, 1);
+            innhold.Children.Add(navn);
+            var storrelse = new TextBlock { Text = Datotekst.Storrelse(vedlegg.Storrelse), FontSize = 12, Opacity = 0.6, VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetColumn(storrelse, 2);
+            innhold.Children.Add(storrelse);
+            var kort = new Button
+            {
+                Content = innhold,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Background = new SolidColorBrush(Colors.Transparent),
+                BorderThickness = new Thickness(0),
+                Padding = new Thickness(8, 5, 8, 5),
+            };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(kort, "Vedlegg " + vedlegg.Navn);
             ToolTipService.SetToolTip(kort, "Åpne " + vedlegg.Navn);
             kort.Click += (_, _) =>
             {
@@ -1230,7 +1293,7 @@ namespace Brev.Win.Views
                 Padding = new Thickness(0),
                 CornerRadius = new CornerRadius(13),
                 VerticalAlignment = VerticalAlignment.Center,
-                Content = new FontIcon { Glyph = "", FontSize = 10 },
+                Content = new FontIcon { Glyph = "\uE711", FontSize = 10 },
             };
             ToolTipService.SetToolTip(fjern, "Ta ut " + vedlegg.Navn);
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(fjern, "Ta ut " + vedlegg.Navn);
@@ -1256,8 +1319,11 @@ namespace Brev.Win.Views
                 }
             };
 
-            var rad = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+            var rad = new Grid { ColumnSpacing = 4, MaxWidth = 640, HorizontalAlignment = HorizontalAlignment.Left };
+            rad.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            rad.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             rad.Children.Add(kort);
+            Grid.SetColumn(fjern, 1);
             rad.Children.Add(fjern);
             return rad;
         }
