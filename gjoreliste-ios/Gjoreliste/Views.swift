@@ -995,6 +995,7 @@ struct TaskRowView: View {
     }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
         HStack(alignment: .top, spacing: 12) {
             // Sirkelen fylles, telefonen gir et lite «suksess»-dunk, og raden står litt før den forsvinner,
             // som i Påminnelser (Tor 30.11.2026)
@@ -1082,12 +1083,6 @@ struct TaskRowView: View {
                 // Uka fra kalenderen glir ned rett under oppgaven (Tor 21.12.2026, skisse godkjent)
                 if let a = task.avtale, ukePlassering != "oppgaven", task.done != true, task.dropped != true {
                     UkeLinje(task: task, avtale: a, apen: $visUke)
-                    if visUke {
-                        UkeKort(task: task, avtale: a)
-                            .padding(8)
-                            .background(accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            .transition(.opacity.combined(with: .move(edge: .top)))
-                    }
                 }
                 SiMerke(task: task)
                 siDel
@@ -1112,6 +1107,8 @@ struct TaskRowView: View {
             .accessibilityAction { open() }
             Spacer(minLength: 0)
             ImportanceMenu(task: task)
+        }
+            ukeKortUnder
         }
         .modifier(DraIndreSkjerm(on: bred, id: task.id))
         // Låst grønn mens Claude jobber og når valgene er klare, og en liten risting når de blir klare
@@ -1141,17 +1138,32 @@ struct TaskRowView: View {
         }
         .modifier(StrykFordi(task: task, vis: $strykGrunn))
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
-            if lagtBort {
-                Button { Task { await store.bringBack(task) } } label: {
-                    Label("Hent tilbake", systemImage: "tray.and.arrow.up")
-                }
-                .tint(.gray)
-            } else {
-                Button { Task { await store.ikkeNaa(task) } } label: {
-                    Label("Ikke nå", systemImage: "tray.and.arrow.down")
-                }
-                .tint(.gray)
+            sveipHoyre
+        }
+    }
+
+    /// Uka får hele radens bredde, under poengkapselen (Tor 21.12.2026: «kalenderen må få full bredde»)
+    @ViewBuilder private var ukeKortUnder: some View {
+        if let a = task.avtale, ukePlassering != "oppgaven", task.done != true, task.dropped != true, visUke {
+            UkeKort(task: task, avtale: a)
+                .padding(8)
+                .background(accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .transition(.opacity.combined(with: .move(edge: .top)))
+        }
+    }
+
+    /// Sveip til høyre: «Ikke nå» eller «Hent tilbake» når oppgaven er lagt bort
+    @ViewBuilder private var sveipHoyre: some View {
+        if lagtBort {
+            Button { Task { await store.bringBack(task) } } label: {
+                Label("Hent tilbake", systemImage: "tray.and.arrow.up")
             }
+            .tint(.gray)
+        } else {
+            Button { Task { await store.ikkeNaa(task) } } label: {
+                Label("Ikke nå", systemImage: "tray.and.arrow.down")
+            }
+            .tint(.gray)
         }
     }
 

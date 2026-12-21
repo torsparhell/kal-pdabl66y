@@ -462,6 +462,7 @@ struct MacTaskRow: View {
     @State private var strykGrunn = false
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
         HStack(alignment: .top, spacing: 10) {
             Button {
                 guard !huket else { return }
@@ -542,12 +543,6 @@ struct MacTaskRow: View {
                 // Uka fra kalenderen glir ned rett under oppgaven (Tor 21.12.2026, skisse godkjent)
                 if let a = task.avtale, ukePlassering != "oppgaven", task.done != true, task.dropped != true {
                     UkeLinje(task: task, avtale: a, apen: $visUke)
-                    if visUke {
-                        UkeKort(task: task, avtale: a)
-                            .padding(8)
-                            .background(accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            .transition(.opacity.combined(with: .move(edge: .top)))
-                    }
                 }
                 Button {
                     if store.siFor(task.id)?.status == "klar" {
@@ -569,6 +564,14 @@ struct MacTaskRow: View {
                     .fixedSize()
             }
             MacImportance(task: task)
+        }
+            // Uka får hele radens bredde, under poengkapselen (Tor 21.12.2026: «kalenderen må få full bredde»)
+            if let a = task.avtale, ukePlassering != "oppgaven", task.done != true, task.dropped != true, visUke {
+                UkeKort(task: task, avtale: a)
+                    .padding(8)
+                    .background(accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
         }
         .padding(.vertical, 3)
         .listRowBackground(store.siFor(task.id).map { $0.status == "feil" } == false ? accent.opacity(0.12) : nil)
