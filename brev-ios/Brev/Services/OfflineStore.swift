@@ -201,6 +201,8 @@ struct OutboxEntry: Codable, Identifiable, Sendable {
     /// «Send og arkiver»: e-postene i innboksen som arkiveres når e-posten er levert – ikke når Send trykkes,
     /// så Angre, Rediger og feil ikke etterlater en arkivert samtale (gj-b08-05)
     var arkiverEtter: [String]?
+    /// Nøkkelen til kladden som ble synket mens du skrev (X-Brev-Kladd) – slettes når e-posten er levert
+    var liveKladd: String?
     var attempts = 0
     /// Stoppet av en feil som ikke går over av seg selv (ugyldig adresse, avvist av serveren). Prøves ikke
     /// igjen før du retter den eller trykker «Send nå» (Tor 2.12.2026).

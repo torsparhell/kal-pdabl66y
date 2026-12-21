@@ -41,6 +41,9 @@ struct ComposeContext: Identifiable {
     var followUp: Date?
     /// «Send og arkiver»: samtalen det svares på, arkiveres når svaret er sendt
     var archiveAfterSend = false
+    /// «Send nå» på utkast-kortet i samtalen (Tor 21.12.2026): skrivevinduet åpnes og sender med en gang, med de
+    /// samme sjekkene som Send (vedlegg nevnt, adresser, bilder). Stopper en sjekk, står vinduet åpent med spørsmålet.
+    var sendStraks = false
     /// Formatert tekst (fet, kursiv …). Av som standard: ren tekst (Tor 2.12.2026)
     var richText = false
     /// Merket som viktig («!» hos mottakeren, Tor 6.12.2026)

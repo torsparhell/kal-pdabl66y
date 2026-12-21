@@ -933,7 +933,7 @@ final class MailStore: ObservableObject {
                 let cids = Self.threadIDs(c)
                 let linked = !cids.isDisjoint(with: ids)
                 let sameSubject = key.count > 3 && Self.threadSubject(c.subject) == key
-                    && (Self.isReply(c.subject) || Self.isReply(item.subject))
+                    && Self.emneKobling(c, item)
                 if linked || sameSubject {
                     found[c.id] = c
                     ids.formUnion(cids)
@@ -1036,8 +1036,18 @@ final class MailStore: ObservableObject {
             let subject = threadSubject(item.subject)
             if subject.count > 3 { bySubject[acct + "|" + subject, default: []].append(i) }
         }
+        // Samme emne kobler bare svar som mangler referanser (Outlook o.l.), og aldri en ny e-post som er nyere enn
+        // svarene: før ble en ny utsendelse med samme emne lagt nederst i den gamle samtalen (Tor 21.12.2026,
+        // «[Test] God jul fra Osloforeningen»). Svar med In-Reply-To/References kobles via ID-ene over.
         for (_, idx) in bySubject where idx.count > 1 && idx.contains(where: { isReply(list[$0].subject) }) {
-            for i in idx.dropFirst() { union(idx[0], i) }
+            for i in idx where isReply(list[i].subject) && utenReferanser(list[i]) {
+                // Nærmeste eldre e-post med samme emne (helst den opprinnelige, ikke-svar)
+                let eldre = idx.filter { $0 != i && list[$0].date <= list[i].date }
+                let mål = eldre.filter { !isReply(list[$0].subject) }.max { list[$0].date < list[$1].date }
+                    ?? eldre.max { list[$0].date < list[$1].date }
+                    ?? idx.first { $0 != i }
+                if let mål { union(mål, i) }
+            }
         }
         // Svar på møteinvitasjoner (Tor 16.12.2026: seks «Tentative: Styremøte» fra samme person ble seks rader):
         // alle svar fra samme avsender samme dag blir én rad. Bare samtaler som består av svar alene slås sammen,
@@ -1139,6 +1149,21 @@ final class MailStore: ObservableObject {
         }
         let linje = rekkefolge.map { t in antall[t]! > 1 ? "\(t) (\(antall[t]!))" : t }.joined(separator: " · ")
         return (tittel, linje)
+    }
+
+    /// Svar uten In-Reply-To/References (Outlook, enkelte mobilprogram) – de kan bare kobles via emnet
+    private static func utenReferanser(_ item: MailItem) -> Bool {
+        item.info.inReplyTo == nil && (item.info.references ?? []).isEmpty
+    }
+
+    /// Hører to e-poster med samme emne til samme samtale? Bare når et svar mangler referanser, og aldri når den
+    /// som ikke er et svar, er nyere enn svaret – da er det en ny e-post (Tor 21.12.2026)
+    static func emneKobling(_ a: MailItem, _ b: MailItem) -> Bool {
+        let ra = isReply(a.subject), rb = isReply(b.subject)
+        guard ra || rb else { return false }
+        if ra && rb { return utenReferanser(a) || utenReferanser(b) }
+        let (svar, ny) = ra ? (a, b) : (b, a)
+        return utenReferanser(svar) && ny.date <= svar.date
     }
 
     private static func threadIDs(_ item: MailItem) -> Set<String> {
@@ -1374,7 +1399,9 @@ final class MailStore: ObservableObject {
         })
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(6.5))
-            guard let self, !f.angret, let old = kopi.serverDraft else { return }
+            guard let self, !f.angret else { return }
+            await self.slettLiveKladd(kopi.draftKey.uuidString)
+            guard let old = kopi.serverDraft else { return }
             await self.deleteDraft(old)
         }
     }
@@ -1427,6 +1454,7 @@ final class MailStore: ObservableObject {
         let accountID = entry.accountID
         let delay = settings.undoSendSeconds
         entry.completesTaskID = context.completeTaskID
+        entry.liveKladd = context.draftKey.uuidString
         // Påminn meg hvis ingen svarer (Tor 2.12.2026)
         if let due = context.followUp, let mid = entry.messageID {
             let first = entry.recipients.first
@@ -2191,6 +2219,11 @@ final class MailStore: ObservableObject {
     private func markDelivered(_ id: UUID) {
         guard let index = outbox.firstIndex(where: { $0.id == id }) else { return }
         outbox[index].delivered = true
+        // Kladden som ble synket mens du skrev, trengs ikke lenger (Tor 21.12.2026)
+        if let nøkkel = outbox[index].liveKladd {
+            outbox[index].liveKladd = nil
+            Task { await slettLiveKladd(nøkkel) }
+        }
         // «Send og arkiver»: nå er svaret levert, og samtalen går ut av innboksen (gj-b08-05)
         if let ider = outbox[index].arkiverEtter, !ider.isEmpty {
             outbox[index].arkiverEtter = nil
@@ -2268,12 +2301,38 @@ final class MailStore: ObservableObject {
 
     // MARK: Kladd
 
+    /// Kladden lagres på serveren mens du skriver, så den andre enheten ser den med en gang (Tor 21.12.2026).
+    /// `erstatter`: kladden fra Kladd du åpnet – slettes når den nye ligger der. Svarer `true` når den er lagret
+    /// (og den gamle er slettet), så skrivevinduet kan glemme den gamle.
+    func kladdLive(_ email: Email, accountID: UUID, nøkkel: UUID, erstatter gammel: DraftRef?) async -> Bool {
+        guard let svc = service(accountID) else { return false }
+        do {
+            try await svc.erstattLiveKladd(email, nøkkel: nøkkel.uuidString)
+            if let gammel { try await slettKladd(gammel) }
+            if scope == .folder(.drafts) { await loadFolder(.drafts, stille: true) }
+            return true
+        } catch {
+            // Uten nett: kladden ligger trygt på enheten (LocalDrafts) og prøves igjen ved neste lagring
+            return false
+        }
+    }
+
+    /// Sletter kladdene med denne nøkkelen i alle kontoene (kontoen kan ha blitt byttet underveis)
+    func slettLiveKladd(_ nøkkel: String) async {
+        for account in accounts.active {
+            try? await service(for: account).slettLiveKladd(nøkkel: nøkkel)
+        }
+        if scope == .folder(.drafts) { await loadFolder(.drafts, stille: true) }
+    }
+
     func saveDraft(_ email: Email, from accountID: UUID, replacing old: DraftRef?, localKey: UUID? = nil) async {
         guard let account = accounts.account(accountID) else { return }
         do {
             try await service(for: account).saveDraft(email)
             if let localKey { LocalDrafts.remove(localKey) }
             if let old { await deleteDraft(old) }
+            // Kladden som ble synket mens du skrev, er erstattet av den du lagret nå
+            if let localKey { await slettLiveKladd(localKey.uuidString) }
             folderItems[.drafts] = nil
             if scope == .folder(.drafts) { await loadFolder(.drafts) }
         } catch {
@@ -2301,6 +2360,7 @@ final class MailStore: ObservableObject {
             do {
                 try await service(for: account).saveDraft(d.email(from: account))
                 LocalDrafts.remove(d.id)
+                await slettLiveKladd(d.id.uuidString)
                 // Den gamle kladden på serveren, også når den bare er kjent som en referanse (Rediger i Utboks)
                 let gammel = d.draftRef ?? d.draft.map { DraftRef(accountID: $0.accountID, uid: $0.uid, folder: $0.folder) }
                 if let gammel { await deleteDraft(gammel) }

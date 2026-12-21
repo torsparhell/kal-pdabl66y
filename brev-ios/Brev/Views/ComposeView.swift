@@ -14,6 +14,9 @@ struct ComposeView: View {
     @State private var showCc = false
     /// Satt når e-posten er lagt i utboksen: Send kan ikke trykkes igjen mens vinduet lukkes (gjennomgangen 7.12.2026)
     @State private var sendt = false
+    /// Kladdesynken mens du skriver (Tor 21.12.2026)
+    @State private var sisteLiveKladd: Date?
+    @State private var lagrerLiveKladd = false
     /// «Lagre kladd» er trykket: kladden på telefonen skal ikke slettes når vinduet lukkes
     @State private var keepLocal = false
     /// Lukket med en knapp (sendt, avbrutt, lagret, minimert). Ellers er vinduet dratt ned: da minimeres det.
@@ -304,7 +307,11 @@ struct ComposeView: View {
                 context.accountResolved = true
             }
             if context.insertedSignature == nil { applySignature() }
-            if context.to.isEmpty { focus = .to } else { bodyFocused = true }
+            if context.sendStraks {
+                // «Send nå» fra utkast-kortet: samme Send som knappen, så angre-boblen og sjekkene er de samme
+                context.sendStraks = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { vanligSend() }
+            } else if context.to.isEmpty { focus = .to } else { bodyFocused = true }
         }
         .onChange(of: context.accountID) { _, _ in applySignature() }
         // Delt til Brev mens dette utkastet står åpent: legges inn her (Tor 11.12.2026)
@@ -360,7 +367,35 @@ struct ComposeView: View {
                 if !ok { mail.actionError = "Kladden ble ikke lagret på telefonen. Er lagringsplassen full?" }
             }
         }
+        // Kladden synkes til serveren mens du skriver, så Mac-en ser den med en gang (Tor 21.12.2026: «Kladd på
+        // iPhone og Macos må synkes UMIDDELBART»): første gang så snart teksten har noe, så ca. 3 s etter at du
+        // slutter å taste, og minst hvert 30. s mens du skriver uten pause. Store vedlegg (over 5 MB) venter
+        // til kladden lagres for godt.
+        .task(id: "live|\(context.to)|\(context.cc)|\(context.bcc)|\(context.subject)|\(context.body)|\(context.attachments.count)|\(context.accountID?.uuidString ?? "")") {
+            await synkKladdLive()
+        }
         .onAppear { borte = false }
+    }
+
+    /// Se `.task(id: "live|…")` over
+    private func synkKladdLive() async {
+        guard hasContent, !sendt, let account else { return }
+        let førsteGang = sisteLiveKladd == nil
+        let lengeSiden = sisteLiveKladd.map { Date().timeIntervalSince($0) > 30 } ?? true
+        if !(førsteGang || lengeSiden) {
+            try? await Task.sleep(for: .seconds(3))
+            if Task.isCancelled { return }
+        }
+        guard !lagrerLiveKladd, !sendt, !borte else { return }
+        let stor = context.alleVedlegg.reduce(0) { $0 + $1.data.count } > 5_000_000
+        guard let email = buildEmail(account, vedlegg: stor ? [] : nil) else { return }
+        lagrerLiveKladd = true
+        sisteLiveKladd = Date()
+        let gammel = context.serverDraft
+        let ok = await mail.kladdLive(email, accountID: account.id, nøkkel: context.draftKey, erstatter: gammel)
+        lagrerLiveKladd = false
+        // Kladden fra Kladd er erstattet av den nye: skrivevinduet skal ikke slette den igjen senere
+        if ok, gammel != nil { context.draftRef = nil; context.draft = nil }
     }
 
     private var bodyDel1Lag4: some View {

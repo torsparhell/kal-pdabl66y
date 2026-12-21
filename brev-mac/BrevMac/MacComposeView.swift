@@ -13,6 +13,9 @@ struct MacComposeView: View {
     @Environment(\.openWindow) private var openWindow
     /// Sendt, lukket eller flyttet til eget vindu
     @State private var ferdig = false
+    /// Kladdesynken mens du skriver (Tor 21.12.2026)
+    @State private var sisteLiveKladd: Date?
+    @State private var lagrerLiveKladd = false
     /// Satt når e-posten er lagt i utboksen, så Send ikke kan trykkes to ganger (gjennomgangen 7.12.2026)
     @State private var sendt = false
     @EnvironmentObject var mail: MailStore
@@ -269,6 +272,26 @@ struct MacComposeView: View {
         }
     }
 
+    /// Se `.task(id: "live|…")` i bodyLag3
+    private func synkKladdLive() async {
+        guard hasContent, !ferdig, let account else { return }
+        let førsteGang = sisteLiveKladd == nil
+        let lengeSiden = sisteLiveKladd.map { Date().timeIntervalSince($0) > 30 } ?? true
+        if !(førsteGang || lengeSiden) {
+            try? await Task.sleep(for: .seconds(3))
+            if Task.isCancelled { return }
+        }
+        guard !lagrerLiveKladd, !ferdig, !borte else { return }
+        let stor = context.alleVedlegg.reduce(0) { $0 + $1.data.count } > 5_000_000
+        guard let email = buildEmail(account, vedlegg: stor ? [] : nil) else { return }
+        lagrerLiveKladd = true
+        sisteLiveKladd = Date()
+        let gammel = context.serverDraft
+        let ok = await mail.kladdLive(email, accountID: account.id, nøkkel: context.draftKey, erstatter: gammel)
+        lagrerLiveKladd = false
+        if ok, gammel != nil { context.draftRef = nil; context.draft = nil }
+    }
+
     private var bodyLag3: some View {
         bodyLag2
         // Kladden lagres på Macen 1,5 sekunder etter at du sluttet å skrive (som på iPhone, fra 0.7).
@@ -278,6 +301,11 @@ struct MacComposeView: View {
             guard !Task.isCancelled, hasContent else { return }
             // I bakgrunnen, så store vedlegg ikke får skrivevinduet til å hakke (gj-b07-07)
             LocalDrafts.lagreIBakgrunnen(context)
+        }
+        // Kladden synkes til serveren mens du skriver, så iPhone ser den med en gang (Tor 21.12.2026, som på iPhone):
+        // første gang så snart det er noe å lagre, så ca. 3 s etter at du slutter å taste, minst hvert 30. s
+        .task(id: "live|\(context.to)|\(context.cc)|\(context.bcc)|\(context.subject)|\(context.body)|\(context.attachments.count)|\(context.accountID?.uuidString ?? "")") {
+            await synkKladdLive()
         }
         .onAppear {
             if !context.accountResolved {

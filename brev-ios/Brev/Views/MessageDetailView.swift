@@ -179,7 +179,13 @@ struct MessageDetailView: View {
                         }
                         // Minimert svar i samtalen: nederst som et utkast med «Fortsett» (Tor 4.12.2026)
                         ForEach(utkastISamtalen) { utkast in
-                            UtkastKort(utkast: utkast) { compose = mail.restoreMinimized(utkast.id) }
+                            UtkastKort(utkast: utkast) {
+                                compose = mail.restoreMinimized(utkast.id)
+                            } sendNa: {
+                                var c = mail.restoreMinimized(utkast.id)
+                                c?.sendStraks = true
+                                compose = c
+                            }
                                 .id(utkast.id.uuidString)
                                 .transition(.move(edge: .bottom).combined(with: .opacity))
                         }
@@ -2076,6 +2082,9 @@ struct OutgoingCard: View {
 struct UtkastKort: View {
     let utkast: ComposeContext
     var fortsett: () -> Void
+    /// «Send nå» når utkastet alt er bra (Tor 21.12.2026). Liten, nøytral og til venstre – unna tommelen og den
+    /// store «Fortsett å skrive» – så den ikke trykkes ved et uhell. Angre sending-boblen kommer etterpå.
+    var sendNa: () -> Void
 
     private var tekst: String {
         let egen = utkast.body.replacingOccurrences(of: utkast.insertedSignature ?? "", with: "")
@@ -2084,27 +2093,47 @@ struct UtkastKort: View {
     }
 
     var body: some View {
-        Button(action: fortsett) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text("Du").font(.headline)
-                    Spacer(minLength: 4)
-                    Label("Utkast", systemImage: "pencil").font(.footnote.weight(.semibold)).foregroundStyle(.orange)
+        VStack(alignment: .leading, spacing: 8) {
+            Button(action: fortsett) {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text("Du").font(.headline)
+                        Spacer(minLength: 4)
+                        Label("Utkast", systemImage: "pencil").font(.footnote.weight(.semibold)).foregroundStyle(.orange)
+                    }
+                    let til = ComposeView.addresses(utkast.to + "," + utkast.cc).map { ContactDirectory.shared.navn(for: $0) ?? $0 }
+                    if !til.isEmpty {
+                        // Hele mottakerlista, brytes heller enn å kuttes (aldri ellipser)
+                        Text("Til: " + til.joined(separator: ", "))
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.accent)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Text(tekst.isEmpty ? "Ingen tekst ennå" : tekst)
+                        .font(.body)
+                        .foregroundStyle(tekst.isEmpty ? .secondary : .primary)
+                        .lineLimit(4) // kutt-ok: forhåndsvisning av teksten, hele står i skrivevinduet
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                let til = ComposeView.addresses(utkast.to + "," + utkast.cc).map { ContactDirectory.shared.navn(for: $0) ?? $0 }
-                if !til.isEmpty {
-                    Text("Til: " + til.joined(separator: ", "))
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.accent)
-                        .lineLimit(1)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Utkast til svar: \(tekst)")
+            .accessibilityHint("Fortsett å skrive")
+            HStack {
+                if !tekst.isEmpty && !utkast.to.trimmingCharacters(in: .whitespaces).isEmpty {
+                    Button(action: sendNa) {
+                        Label("Send nå", systemImage: "paperplane")
+                            .font(.subheadline)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(.secondary)
+                    .controlSize(.small)
+                    .accessibilityHint("Sender utkastet med en gang, med Angre sending etterpå")
                 }
-                Text(tekst.isEmpty ? "Ingen tekst ennå" : tekst)
-                    .font(.body)
-                    .foregroundStyle(tekst.isEmpty ? .secondary : .primary)
-                    .lineLimit(4)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                HStack {
-                    Spacer()
+                Spacer()
+                Button(action: fortsett) {
                     Text("Fortsett å skrive")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.white)
@@ -2112,17 +2141,13 @@ struct UtkastKort: View {
                         .frame(minHeight: 36)
                         .background(Theme.accent, in: Capsule())
                 }
+                .buttonStyle(.plain)
             }
-            .padding(14)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Color.orange.opacity(0.6), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4])))
-            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Utkast til svar: \(tekst)")
-        .accessibilityHint("Fortsett å skrive")
+        .padding(14)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+            .strokeBorder(Color.orange.opacity(0.6), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4])))
     }
 }
 

@@ -535,6 +535,39 @@ actor MailService {
         }
     }
 
+    /// Kladd som synkes mens du skriver (Tor 21.12.2026: «Kladd på iPhone og Mac må synkes UMIDDELBART»).
+    /// Hver kladd har en fast nøkkel i X-Brev-Kladd. Den nye lagres først, så slettes de gamle med samme nøkkel –
+    /// slik blir det aldri et øyeblikk uten kladd på serveren, og aldri mer enn én igjen etterpå.
+    static let liveKladdFelt = "X-Brev-Kladd"
+
+    func erstattLiveKladd(_ email: Email, nøkkel: String) async throws {
+        let name = try await folderName(.drafts)
+        let gamle: UIDSet = try await inMailbox(name) { server, _ in
+            try await server.search(criteria: [.header(Self.liveKladdFelt, nøkkel)])
+        }
+        var email = email
+        var headers = email.additionalHeaders ?? [:]
+        headers[Self.liveKladdFelt] = nøkkel
+        email.additionalHeaders = headers
+        try await saveDraft(email)
+        guard !gamle.toArray().isEmpty else { return }
+        try await inMailbox(name) { server, _ in
+            try await server.store(flags: [.deleted], on: gamle, operation: .add)
+            try await server.expunge(messages: gamle)
+        }
+    }
+
+    /// Sletter kladdene som ble synket mens du skrev (sendt, lagret for godt eller forkastet)
+    func slettLiveKladd(nøkkel: String) async throws {
+        let name = try await folderName(.drafts)
+        try await inMailbox(name) { server, _ in
+            let funnet: UIDSet = try await server.search(criteria: [.header(Self.liveKladdFelt, nøkkel)])
+            guard !funnet.toArray().isEmpty else { return }
+            try await server.store(flags: [.deleted], on: funnet, operation: .add)
+            try await server.expunge(messages: funnet)
+        }
+    }
+
     static func messageID(_ email: Email) -> String? {
         email.additionalHeaders?.first(where: { $0.key.caseInsensitiveCompare("Message-ID") == .orderedSame })?.value
     }
