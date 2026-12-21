@@ -1134,3 +1134,6 @@ Se jobb-ios/DESIGN.md «Kodegjennomgang 21.12.2026». Angres ved å gå tilbake 
 ## 21.12.2026 – Gjøreliste iPhone 1.6.5 / Mac 1.2.5: kontekst ved trykk, uka i full bredde, tykkere glass i kjedemenyen
 - iPhone: trykk på en rad viser notatet (høyst tre linjer) og kilde/frist over «Si noe». Uka fra kalenderen får hele radbredden (også Mac). Kjedemenyen har `.thickMaterial`.
 - Angre: revert commitene «Gjøreliste iOS…: …» fra 21.12.2026 kl. 17.
+
+## 21.12.2026 – Brev: Ikke spam i leseren, Innboks i Flytt til, Slett i «…» på ytre skjerm
+Leseren i Søppelpost viser «Ikke spam» i stedet for Arkiver (iPhone og Mac). «Flytt til» har Innboks øverst. På den ytre skjermen ligger «…»-valgene rett i verktøylinja, så systemet viser én flat «…» (før: «…» inni «…»). Trykk på bilde åpner bildevisningen. Angre: fjern `bredde == .compact`-grenen og `onBilde` i MessageDetailView.swift.

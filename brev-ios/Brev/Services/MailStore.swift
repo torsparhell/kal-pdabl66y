@@ -2894,6 +2894,9 @@ final class MailStore: ObservableObject {
     }
 
     func move(_ item: MailItem, to folder: String, quiet: Bool = false) async {
+        // «Innboks» i Flytt til (Tor 21.12.2026): fra arkivet/Alle e-poster tas den ut av arkivet –
+        // en vanlig MOVE ut av Gmails «All Mail» ville fjernet den derfra
+        if folder == "INBOX", Self.isArchived(item) { await moveToInbox(item); return }
         await remove(item, quiet: quiet, kind: .move, target: folder) { try await $0.move(item.uid, to: folder, in: item.folder) }
     }
 
@@ -2903,6 +2906,12 @@ final class MailStore: ObservableObject {
             try await $0.unarchive(item.uid, in: item.folder)
         }
         await hentInnboks()
+    }
+
+    /// Ligger e-posten i Søppelpost/Spam? (leseren viser da «Ikke spam», Tor 21.12.2026)
+    static func erSpam(_ item: MailItem) -> Bool {
+        let f = item.folder.lowercased()
+        return f.contains("spam") || f.contains("junk") || f.contains("søppel")
     }
 
     /// Er e-posten i arkivet (ikke innboks, sendt, kladd eller papirkurv)?

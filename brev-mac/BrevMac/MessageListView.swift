@@ -826,6 +826,11 @@ struct MacFlyttValg: View {
     let velg: (String) -> Void
 
     var body: some View {
+        // Innboks øverst – serveren lister den ikke blant mappene (Tor 21.12.2026, som på iPhone)
+        if unntatt.uppercased() != "INBOX" {
+            Button("Innboks") { velg("INBOX") }
+            Divider()
+        }
         if let mapper {
             ForEach(mapper.filter { $0 != unntatt }, id: \.self) { mappe in
                 Button(mappe) { velg(mappe) }

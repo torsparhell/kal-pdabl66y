@@ -285,7 +285,7 @@ struct InboxView: View {
                 NavigationStack { FilterEditView(filter: filter, isNew: true) }
             }
             .sheet(item: $moving) { item in
-                FolderPicker(accountID: item.accountID) { folder in
+                FolderPicker(accountID: item.accountID, fraMappe: item.folder) { folder in
                     Task { await mail.move(item, to: folder) }
                 }
             }
@@ -1585,6 +1585,8 @@ struct FolderPicker: View {
 
     let accountID: UUID
     var flere: FlereKontoer? = nil
+    /// Mappa e-posten ligger i nå – «Innboks» vises ikke når den alt ligger der
+    var fraMappe: String? = nil
     let onPick: (String) -> Void
     @EnvironmentObject var mail: MailStore
     @Environment(\.dismiss) private var dismiss
@@ -1624,12 +1626,27 @@ struct FolderPicker: View {
         var kanOpprettes = true
     }
 
+    /// Søket treffer «Innboks» (eller er tomt)
+    private var visInnboks: Bool {
+        search.isEmpty || "innboks inbox".localizedCaseInsensitiveContains(search)
+    }
+
     var body: some View {
         NavigationStack {
             List {
                 if let flere {
                     flereRader(flere)
                 } else if let folders {
+                    // Innboks øverst (Tor 21.12.2026: «hvordan flytter jeg til Innboks?») – serveren
+                    // lister den ikke blant mappene
+                    if fraMappe?.uppercased() != "INBOX", visInnboks {
+                        Button {
+                            onPick("INBOX")
+                            dismiss()
+                        } label: {
+                            Label("Innboks", systemImage: "tray")
+                        }
+                    }
                     ForEach(folders.filter { search.isEmpty || $0.localizedCaseInsensitiveContains(search) }, id: \.self) { f in
                         Button {
                             onPick(f)
@@ -1700,6 +1717,16 @@ struct FolderPicker: View {
             let alle = Self.felles(kontoMapper)
             let synlige = alle.filter { $0.mangler.isEmpty && (search.isEmpty || $0.tittel.localizedCaseInsensitiveContains(search)) }
             let delvise = alle.filter { !$0.mangler.isEmpty && (search.isEmpty || $0.tittel.localizedCaseInsensitiveContains(search)) }
+            if visInnboks {
+                Section {
+                    Button {
+                        flere.felles(Dictionary(uniqueKeysWithValues: flere.kontoer.map { ($0.id, "INBOX") }), "Innboks")
+                        dismiss()
+                    } label: {
+                        Label("Innboks", systemImage: "tray")
+                    }
+                }
+            }
             if !synlige.isEmpty {
                 Section("Alle kontoene") {
                     ForEach(synlige) { mappe in

@@ -26,6 +26,8 @@ struct MessageDetailView: View {
     @State private var errors: [String: String] = [:]
     @State private var expanded: Set<String> = []
     @State private var moving: MailItem?
+    /// Ytre skjerm (smal): Slett flyttes inn i «…» så søylen ikke får «…» inni «…» (Tor 21.12.2026)
+    @Environment(\.horizontalSizeClass) private var bredde
     @State private var addingEvent: EventDraft?
     @State private var previewURL: URL?
     @State private var composingTask: TaskComposeRequest?
@@ -275,7 +277,7 @@ struct MessageDetailView: View {
             EventEditorView(draft: draft)
         }
         .sheet(item: $moving) { target in
-            FolderPicker(accountID: target.accountID) { folder in
+            FolderPicker(accountID: target.accountID, fraMappe: target.folder) { folder in
                 act(on: target, leaving: .move) { await mail.move(target, to: folder) }
             }
         }
@@ -441,7 +443,19 @@ struct MessageDetailView: View {
     /// Arkiver (eller «Til innboks» for arkivert e-post) – øverst i søylen, rett under tilbake-pila (Tor 1.12.2026)
     @ViewBuilder
     private func archiveButton(_ item: MailItem) -> some View {
-        if MailStore.isArchived(item) {
+        if MailStore.erSpam(item) {
+            // Åpnet fra Søppelpost: «Ikke spam» i stedet for Arkiver (Tor 21.12.2026: «Brev mangler knapp for
+            // Ikke Spam»). Samme handling som den grønne knappen på raden – hele samtalen til innboksen,
+            // avsenderen huskes, angre i boblen nederst.
+            Button {
+                let spam = thread.filter { MailStore.erSpam($0) }
+                mail.ikkeSpam(item, samtale: spam.isEmpty ? [item] : spam)
+                if !path.isEmpty { path.removeLast() }
+            } label: {
+                Label("Ikke spam", systemImage: "tray.and.arrow.down")
+            }
+            .tint(.green)
+        } else if MailStore.isArchived(item) {
             // Arkivert: ta den ut av arkivet og tilbake til innboksen (Tor 30.11.2026)
             Button {
                 act(on: item) { await mail.moveToInbox(item) }
@@ -479,6 +493,48 @@ struct MessageDetailView: View {
     private var gjoremalForslagMerke: Int {
         guard let item, tasks.task(for: item) == nil, tasks.suggestion(for: item) != nil else { return 0 }
         return 1
+    }
+
+    /// Valgene bak «…» i leseren: Fest, farge, lest, utsett, gjøremål, skriv ut, flytt
+    @ViewBuilder
+    private func flereValg(_ item: MailItem, iMeny: Bool = true) -> some View {
+                    ValgGruppe(seksjon: iMeny) {
+                        Button {
+                            Task { await mail.toggleFlag(item) }
+                        } label: {
+                            Label(item.isFlagged ? "Løsne" : "Fest", systemImage: item.isFlagged ? "pin.slash" : "pin")
+                        }
+                        FlaggfargeMeny(item: item)
+                        Button {
+                            Task { await mail.toggleSeen(item) }
+                        } label: {
+                            Label(item.isSeen ? "Merk som ulest" : "Merk som lest",
+                                  systemImage: item.isSeen ? "envelope.badge" : "envelope.open")
+                        }
+                        Menu {
+                            SnoozeMenuItems(item: item) { if !path.isEmpty { path.removeLast() } }
+                        } label: {
+                            Label("Utsett", systemImage: "clock")
+                        }
+                        Button { composingTask = TaskComposeRequest(item: item, suggestion: tasks.suggestion(for: item)) } label: {
+                            Label("Lag gjøremål", systemImage: "checklist")
+                        }
+                    }
+                    ValgGruppe(seksjon: iMeny) {
+                        // Skriv ut, eller lagre som PDF fra utskriftsvinduet (Del → Arkiver i Filer) (Tor 2.12.2026)
+                        Button {
+                            let c = UIPrintInteractionController.shared
+                            let info = UIPrintInfo.printInfo()
+                            info.jobName = item.subject
+                            info.outputType = .general
+                            c.printInfo = info
+                            c.printFormatter = UIMarkupTextPrintFormatter(markupText: Utskrift.html(item, message))
+                            c.present(animated: true)
+                        } label: { Label("Skriv ut / lagre som PDF", systemImage: "printer") }
+                    }
+                    ValgGruppe(seksjon: iMeny) {
+                        Button { moving = item } label: { Label("Flytt til mappe", systemImage: "folder") }
+                    }
     }
 
     /// Tilbake øverst (gir systemet) med Arkiver rett under; svar, videresend og «…» nederst, der tommelen er.
@@ -542,49 +598,20 @@ struct MessageDetailView: View {
                     Label("Slett", systemImage: "trash")
                 }
 
-                // «Svar alle» ligger i Svar-knappen (meny når flere fikk e-posten), ikke her også
-                Menu {
-                    Section {
-                        Button {
-                            Task { await mail.toggleFlag(item) }
-                        } label: {
-                            Label(item.isFlagged ? "Løsne" : "Fest", systemImage: item.isFlagged ? "pin.slash" : "pin")
-                        }
-                        FlaggfargeMeny(item: item)
-                        Button {
-                            Task { await mail.toggleSeen(item) }
-                        } label: {
-                            Label(item.isSeen ? "Merk som ulest" : "Merk som lest",
-                                  systemImage: item.isSeen ? "envelope.badge" : "envelope.open")
-                        }
-                        Menu {
-                            SnoozeMenuItems(item: item) { if !path.isEmpty { path.removeLast() } }
-                        } label: {
-                            Label("Utsett", systemImage: "clock")
-                        }
-                        Button { composingTask = TaskComposeRequest(item: item, suggestion: tasks.suggestion(for: item)) } label: {
-                            Label("Lag gjøremål", systemImage: "checklist")
-                        }
+                // Ytre skjerm (smal): søylen rommer ikke alle knappene, og vår egen «…» havnet da inni systemets
+                // «…» – «…» inni «…» (Tor 21.12.2026). Der legges valgene rett i verktøylinja, så systemet samler
+                // det som ikke får plass i ÉN flat «…». På den indre skjermen er det plass: vår «…» som før.
+                if bredde == .compact {
+                    flereValg(item, iMeny: false)
+                } else {
+                    // «Svar alle» ligger i Svar-knappen (meny når flere fikk e-posten), ikke her også
+                    Menu {
+                        flereValg(item)
+                    } label: {
+                        Label("Flere valg", systemImage: "ellipsis")
                     }
-                    Section {
-                        // Skriv ut, eller lagre som PDF fra utskriftsvinduet (Del → Arkiver i Filer) (Tor 2.12.2026)
-                        Button {
-                            let c = UIPrintInteractionController.shared
-                            let info = UIPrintInfo.printInfo()
-                            info.jobName = item.subject
-                            info.outputType = .general
-                            c.printInfo = info
-                            c.printFormatter = UIMarkupTextPrintFormatter(markupText: Utskrift.html(item, message))
-                            c.present(animated: true)
-                        } label: { Label("Skriv ut / lagre som PDF", systemImage: "printer") }
-                    }
-                    Section {
-                        Button { moving = item } label: { Label("Flytt til mappe", systemImage: "folder") }
-                    }
-                } label: {
-                    Image(systemName: "ellipsis")
+                    .accessibilityLabel("Flere valg")
                 }
-                .accessibilityLabel("Flere valg")
             }
         }
     }
@@ -943,6 +970,7 @@ private struct MessageCard: View {
                                  return true
                              },
                              rydd: !visOriginal, onRyddet: { if $0 { ryddet = true } },
+                             onBilde: { src in Task { if let fil = await BildeFil.lagre(src) { previewURL = fil } } },
                              height: $webHeight)
                         .frame(height: webHeight)
                         .id(visOriginal)   // nytt nettvindu uten/med ryddeskriptene
@@ -1575,9 +1603,27 @@ struct HTMLView: UIViewRepresentable {
     var rydd: Bool = true
     /// Svarer true når ryddingen endret noe synlig
     var onRyddet: ((Bool) -> Void)? = nil
+    /// Trykk på et bilde i e-posten (ikke bilder i lenker): adressen (data:, cid-erstattet eller http) – åpnes i
+    /// bildevisningen med zoom og lagring (Tor 21.12.2026)
+    var onBilde: ((String) -> Void)? = nil
     @Binding var height: CGFloat
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    /// Appens egen JS-verden: trykk på et bilde (ikke i en lenke, ikke små ikoner/sporingspiksler) sendes til appen
+    private static let bildeTrykk = """
+    (function () {
+      document.addEventListener('click', function (e) {
+        var t = e.target;
+        if (!t || t.tagName !== 'IMG' || t.closest('a')) return;
+        var r = t.getBoundingClientRect();
+        if (r.width < 60 || r.height < 60) return;
+        var src = t.currentSrc || t.src; if (!src) return;
+        e.preventDefault();
+        window.webkit.messageHandlers.brevBilde.postMessage(src);
+      }, true);
+    })();
+    """
 
     /// Kjøres i appens egen JS-verden (skript i selve e-posten er fortsatt av): sender ny høyde hver gang
     /// e-posten endrer størrelse, også når bilder lastes sent på dårlig dekning (Tor 1.12.2026).
@@ -1615,6 +1661,9 @@ struct HTMLView: UIViewRepresentable {
                                                   forMainFrameOnly: true, in: .defaultClient))
         }
         controller.add(WeakScriptHandler(context.coordinator), contentWorld: .defaultClient, name: "brevHoyde")
+        controller.addUserScript(WKUserScript(source: Self.bildeTrykk, injectionTime: .atDocumentEnd,
+                                              forMainFrameOnly: true, in: .defaultClient))
+        controller.add(WeakScriptHandler(context.coordinator), contentWorld: .defaultClient, name: "brevBilde")
         config.userContentController = controller
         config.dataDetectorTypes = [.link, .phoneNumber, .address, .calendarEvent]
         let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 100), configuration: config)
@@ -1674,6 +1723,10 @@ struct HTMLView: UIViewRepresentable {
         private var zoomTimer: Task<Void, Never>?
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+            if message.name == "brevBilde" {
+                if let src = message.body as? String { parent.onBilde?(src) }
+                return
+            }
             guard let number = message.body as? NSNumber, let web = message.webView else { return }
             // Ny høyde: skaler brede nyhetsbrev på nytt (bildene kan ha gjort dem bredere) og mål igjen
             zoomTimer?.cancel()
@@ -2213,5 +2266,49 @@ extension View {
         } message: {
             Text("Adressen i foreningens Fiken som fakturaer videresendes til. Den lagres i Innstillinger → Fiken.")
         }
+    }
+}
+
+/// Seksjon i «…»-menyen, men bare en gruppe når valgene ligger rett i verktøylinja (ytre skjerm, Tor 21.12.2026)
+private struct ValgGruppe<Innhold: View>: View {
+    let seksjon: Bool
+    @ViewBuilder let innhold: () -> Innhold
+
+    var body: some View {
+        if seksjon { Section { innhold() } } else { innhold() }
+    }
+}
+
+/// Bilde fra e-posten til en midlertidig fil, så det kan vises i bildevisningen (zoom, del, «Arkiver bilde»)
+/// (Tor 21.12.2026: «trykke på bildet for å åpne det i bildevisningsmodus hvor jeg zoome osv og knapp for å lagre»)
+enum BildeFil {
+    static func lagre(_ src: String) async -> URL? {
+        var data: Data?
+        var ext = "jpg"
+        if src.hasPrefix("data:") {
+            // data:image/png;base64,....
+            guard let komma = src.firstIndex(of: ",") else { return nil }
+            let hode = src[..<komma].lowercased()
+            if let skr = hode.range(of: "image/") {
+                let type = hode[skr.upperBound...].prefix { $0 != ";" }
+                if !type.isEmpty { ext = type == "jpeg" ? "jpg" : (type == "svg+xml" ? "svg" : String(type)) }
+            }
+            let innhold = String(src[src.index(after: komma)...])
+            data = hode.contains(";base64") ? Data(base64Encoded: innhold, options: .ignoreUnknownCharacters)
+                                            : innhold.removingPercentEncoding?.data(using: .utf8)
+        } else if let url = URL(string: src), ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+            guard let (d, svar) = try? await URLSession.shared.data(from: url) else {
+                Feillogg.logg("Bildevisning", "Fikk ikke hentet bildet", detaljer: ["adresse": src])
+                return nil
+            }
+            data = d
+            if let type = (svar as? HTTPURLResponse)?.mimeType?.lowercased(), type.hasPrefix("image/") {
+                let t = type.dropFirst(6)
+                ext = t == "jpeg" ? "jpg" : String(t)
+            } else if !url.pathExtension.isEmpty { ext = url.pathExtension }
+        }
+        guard let data, !data.isEmpty else { return nil }
+        let fil = FileManager.default.temporaryDirectory.appendingPathComponent("Bilde-\(UUID().uuidString.prefix(8)).\(ext)")
+        do { try data.write(to: fil); return fil } catch { return nil }
     }
 }

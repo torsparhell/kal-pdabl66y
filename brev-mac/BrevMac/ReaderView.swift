@@ -367,6 +367,15 @@ struct ReaderView: View {
                     .buttonStyle(.borderedProminent)
                     .help("Lag et gjøremål i gjørelista fra denne e-posten")
                 }
+                // «Ikke spam» i leseren når e-posten ligger i Søppelpost (Tor 21.12.2026, som på iPhone)
+                if MailStore.erSpam(item) {
+                    Button { mail.ikkeSpam(item, samtale: [item]) } label: {
+                        Label("Ikke spam", systemImage: "tray.and.arrow.down").labelStyle(.titleAndIcon)
+                    }
+                    .tint(.green)
+                    .buttonStyle(.borderedProminent)
+                    .help("Ikke spam – flytter e-posten til innboksen, og e-post fra avsenderen havner der i framtiden")
+                }
                 Menu {
                     if mail.snoozeDate(for: item) != nil {
                         Button("Avbryt utsettelse") { mail.unsnooze(item) }
