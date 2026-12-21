@@ -1,3 +1,4 @@
+import Felles
 import SwiftUI
 
 struct InnstillingerView: View {
@@ -18,7 +19,7 @@ struct InnstillingerView: View {
                             Spacer()
                             Text(k.statusTekst).font(.subheadline).foregroundStyle(k.status == "aktiv" ? Color.secondary : Color.orange)
                             // Synlig knapp – sveip alene er usynlig (Tor 11.12.2026, gk-budsjett-19)
-                            Button { fornyBank = k.aspsp } label: { Label("Forny", systemImage: "arrow.clockwise") }
+                            Button { fornyBank = k.aspsp } label: { KnappEtikett(tekst: "Forny", symbol: "arrow.clockwise", hoyde: 28) }   // ikke Label: ble en høy, tom pille
                                 .buttonStyle(.bordered).controlSize(.small)
                         }
                         if let g = Fmt.datoFraTid(k.gyldig_til), k.status == "aktiv" {
@@ -34,7 +35,7 @@ struct InnstillingerView: View {
                     }
                     .swipeActions {
                         Button(role: .destructive) { store.fjernKoblingMedAngre(k.id, bank: k.aspsp) } label: { Label("Fjern", systemImage: "trash") }
-                        Button { fornyBank = k.aspsp } label: { Label("Forny", systemImage: "arrow.clockwise") }.tint(.blue)
+                        Button { fornyBank = k.aspsp } label: { KnappEtikett(tekst: "Forny", symbol: "arrow.clockwise", hoyde: 28) }   // ikke Label: ble en høy, tom pille.tint(.blue)
                     }
                     .contextMenu {
                         Button { fornyBank = k.aspsp } label: { Label("Forny med BankID", systemImage: "arrow.clockwise") }
