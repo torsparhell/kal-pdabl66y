@@ -129,8 +129,21 @@ namespace Brev.Win.Views
                 VisBoble("E-posten sendes akkurat nå", angre: false);
                 return;
             }
+            if (kladd.Status == KladdStatus.Planlagt)
+            {
+                _ = FortsettPlanlagtAsync(kladd); // Tas tilbake fra serveren først, så den ikke sendes mens Tor skriver
+                return;
+            }
             Utsending.TaUtAvUtboks(kladd);
             Skrivevindu.Aapne(kladd);
+        }
+
+        private async Task FortsettPlanlagtAsync(Kladd kladd)
+        {
+            if (await Utsending.TaTilbakePlanlagtAsync(kladd))
+            {
+                Skrivevindu.Aapne(kladd);
+            }
         }
 
         /// <summary>
@@ -195,6 +208,11 @@ namespace Brev.Win.Views
             if (Utsending.SendesNaa(kladd))
             {
                 VisBoble("E-posten sendes akkurat nå", angre: false);
+                return;
+            }
+            // Planlagt («Send senere»): tas tilbake fra serveren før den forkastes. Er den alt sendt, står det i bobla.
+            if (!await Utsending.TaTilbakePlanlagtAsync(kladd))
+            {
                 return;
             }
             Utsending.TaUtAvUtboks(kladd);

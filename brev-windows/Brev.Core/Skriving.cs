@@ -31,6 +31,10 @@ public sealed record OutgoingMessage
     /// lete den opp i Sendt etter en sending som brøt. null = en ny lages når e-posten bygges.
     /// </summary>
     public string? MessageId { get; init; }
+    /// <summary>«Viktig» i arket Sending: X-Priority 1 og Importance high, som iPhone/Mac.</summary>
+    public bool Important { get; init; }
+    /// <summary>Be om lesekvittering (Disposition-Notification-To til avsenderen).</summary>
+    public bool ReadReceipt { get; init; }
 }
 
 /// <summary>Bygger nye e-poster, svar og videresendinger, og gjør dem om til MIME.</summary>
@@ -301,7 +305,30 @@ public static class MessageComposer
             builder.Attachments.Add(string.IsNullOrWhiteSpace(attachment.FileName) ? "vedlegg" : attachment.FileName, attachment.Data, type);
         }
         mime.Body = builder.ToMessageBody();
+        if (message.Important)
+        {
+            mime.Headers.Replace("X-Priority", "1");
+            mime.Headers.Replace("Importance", "high");
+        }
+        if (message.ReadReceipt)
+        {
+            mime.Headers.Replace("Disposition-Notification-To", ToMailbox(message.From, message.AccountId).ToString(true));
+        }
         return mime;
+    }
+
+    /// <summary>
+    /// Hele e-posten som rå MIME-tekst uten Bcc-hodet (til «Send senere», der serveren sender den – brev_planlagt.raw).
+    /// Blindkopiene står bare i konvolutten (mottakerlista), aldri i selve e-posten.
+    /// </summary>
+    public static string BuildRaw(OutgoingMessage message)
+    {
+        MimeMessage mime = Build(message);
+        FormatOptions valg = FormatOptions.Default.Clone();
+        valg.HiddenHeaders.Add(HeaderId.Bcc);
+        using var minne = new MemoryStream();
+        mime.WriteTo(valg, minne);
+        return System.Text.Encoding.UTF8.GetString(minne.ToArray());
     }
 
     /// <summary>En ny, unik Message-ID (uten vinkelparenteser) med domenet til avsenderadressen.</summary>

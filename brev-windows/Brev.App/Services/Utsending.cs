@@ -23,7 +23,7 @@ namespace Brev.Win.Services
     /// Message-ID) før et nytt forsøk, så mottakeren ikke får den to ganger.
     /// Alt her kjører på vindustråden.
     /// </summary>
-    public static class Utsending
+    public static partial class Utsending
     {
         /// <summary>Står i stedet for teksten din når svaret bygges, og byttes ut etterpå (se <see cref="Bygg"/>).</summary>
         private const string Merke = "BREVEGENTEKST7F3A9C";
@@ -81,7 +81,12 @@ namespace Brev.Win.Services
             _utboksKlokke = traad.CreateTimer();
             _utboksKlokke.Interval = TimeSpan.FromMinutes(1);
             _utboksKlokke.IsRepeating = true;
-            _utboksKlokke.Tick += (_, _) => _ = ProvUtboksAsync();
+            _utboksKlokke.Tick += (_, _) =>
+            {
+                _ = ProvUtboksAsync();
+                _ = SjekkPlanlagteAsync();
+            };
+            _ = SjekkPlanlagteAsync();
             _utboksKlokke.Start();
 
             bool noe = false;
@@ -201,20 +206,24 @@ namespace Brev.Win.Services
         /// «Følg opp» i bobla: påminnelse hvis ingen svarer innen <paramref name="dager"/> dager. Lagres i
         /// brev_oppfolging, den samme som «Påminn meg hvis ingen svarer» på iPhone/Mac.
         /// </summary>
-        private static async Task FolgOppAsync(Kladd kladd, int dager)
+        private static async Task FolgOppAsync(Kladd kladd, int dager, bool stille = false, DateTimeOffset? fra = null)
         {
             try
             {
                 EmailAddress? til = kladd.Til.FirstOrDefault() ?? kladd.Kopi.FirstOrDefault();
                 await Kontohenting.Synk.LagreOppfolgingAsync(Guid.NewGuid(), kladd.SendId ?? "", kladd.KontoId, kladd.Emne,
-                    til?.Display ?? "", til?.Address ?? "", DateTimeOffset.Now, DateTimeOffset.Now.AddDays(dager));
+                    til?.Display ?? "", til?.Address ?? "", fra ?? DateTimeOffset.Now, (fra ?? DateTimeOffset.Now).AddDays(dager));
+                if (stille)
+                {
+                    return;
+                }
                 string navn = til?.Display ?? "mottakeren";
                 Varsle?.Invoke(new Varsel(dager == 1 ? "Påminner deg i morgen hvis " + navn + " ikke svarer"
                     : "Påminner deg om " + (dager == 7 ? "en uke" : dager + " dager") + " hvis " + navn + " ikke svarer"));
             }
             catch (Exception feil)
             {
-                Views.Feilbanner.Vis("Følg opp", feil, () => FolgOppAsync(kladd, dager));
+                Views.Feilbanner.Vis("Følg opp", feil, () => FolgOppAsync(kladd, dager, stille, fra));
             }
         }
 
@@ -245,7 +254,8 @@ namespace Brev.Win.Services
                 klokke.Stop();
                 Venter.Remove(kladd.Id);
             }
-            if (kladd.Status != KladdStatus.Skriver && !Sendes.Contains(kladd.Id))
+            // Planlagt på serveren: den må tas tilbake derfra først (TaTilbakePlanlagtAsync), ellers sender serveren den likevel
+            if (kladd.Status != KladdStatus.Skriver && kladd.Status != KladdStatus.Planlagt && !Sendes.Contains(kladd.Id))
             {
                 kladd.Status = KladdStatus.Skriver;
                 GlemUsikker(kladd);
@@ -417,6 +427,12 @@ namespace Brev.Win.Services
             if (lyd)
             {
                 SpillSendtLyd();
+            }
+            // «Påminn hvis ingen svarer» fra arket Sending: lagres først nå, så en e-post som aldri gikk, ikke gir påminnelse
+            if (kladd.PaaminnDager > 0 && Kontohenting.ErInnlogget)
+            {
+                _ = FolgOppAsync(kladd, kladd.PaaminnDager, stille: true);
+                tekst += kladd.PaaminnDager == 1 ? " · påminner deg i morgen uten svar" : " · påminner deg om " + kladd.PaaminnDager + " dager uten svar";
             }
             Varsle?.Invoke(new Varsel(tekst, Sekunder: sekunder));
             Levert?.Invoke(kladd);
@@ -590,6 +606,8 @@ namespace Brev.Win.Services
                 HtmlBody = htmldel,
                 Attachments = vedlegg,
                 MessageId = kladd.SendId,
+                Important = kladd.Viktig,
+                ReadReceipt = kladd.Lesekvittering,
             };
         }
 

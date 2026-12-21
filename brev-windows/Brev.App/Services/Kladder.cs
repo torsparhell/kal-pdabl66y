@@ -32,6 +32,9 @@ namespace Brev.Win.Services
 
         /// <summary>Fikk ikke sendt (uten nett) – ligger i Utboks og prøves hvert minutt.</summary>
         Utboks,
+
+        /// <summary>«Send senere»: lastet opp til serveren (brev_planlagt), som sender den når tiden kommer. Står i Utboks.</summary>
+        Planlagt,
     }
 
     /// <summary>Et vedlegg i en kladd. Fila ligger i kladdens egen mappe under %APPDATA%\Brev\kladder\.</summary>
@@ -122,6 +125,26 @@ namespace Brev.Win.Services
         /// <summary>Hvor mange ganger Sendt er sjekket uten at e-posten ble funnet.</summary>
         public int SendtSjekker { get; set; }
 
+        // ---- Arket «Sending» (som iPhone/Mac 12.12.2026) ----
+
+        /// <summary>Sendes som viktig (X-Priority 1).</summary>
+        public bool Viktig { get; set; }
+
+        /// <summary>Ber om lesekvittering.</summary>
+        public bool Lesekvittering { get; set; }
+
+        /// <summary>«Påminn hvis ingen svarer»: antall dager (0 = ingen påminnelse). Lagres i brev_oppfolging når e-posten er levert.</summary>
+        public int PaaminnDager { get; set; }
+
+        /// <summary>«Send og arkiver»: samtalen arkiveres når svaret er levert.</summary>
+        public bool ArkiverEtterSending { get; set; }
+
+        /// <summary>«Send senere»: når serveren sender e-posten.</summary>
+        public DateTimeOffset? SendSenere { get; set; }
+
+        /// <summary>Raden i brev_planlagt på serveren (bare mens Status er Planlagt).</summary>
+        public Guid? PlanlagtId { get; set; }
+
         /// <summary>Teksten uten signaturen.</summary>
         [JsonIgnore]
         public string EgenTekst
@@ -187,7 +210,7 @@ namespace Brev.Win.Services
         /// Kladder i Utboks (fikk ikke sendt uten nett). De som står i «Sender · Angre» eller sendes akkurat nå,
         /// er ikke med – de er borte om noen sekunder.
         /// </summary>
-        public static IReadOnlyList<Kladd> Utboks => Alle.Where(k => k.Status == KladdStatus.Utboks).ToList();
+        public static IReadOnlyList<Kladd> Utboks => Alle.Where(k => k.Status is KladdStatus.Utboks or KladdStatus.Planlagt).ToList();
 
         public static Kladd? Finn(Guid id)
         {
@@ -383,6 +406,7 @@ namespace Brev.Win.Services
             string til = string.Join(", ", kladd.Til.Concat(kladd.Kopi).Concat(kladd.Blindkopi).Select(a => a.Display));
             string forhand = kladd.Status switch
             {
+                KladdStatus.Planlagt => "Sendes " + (kladd.SendSenere is DateTimeOffset naar ? Utsatt.Beskriv(naar) : "senere") + ". ",
                 KladdStatus.Utboks when kladd.Usikker => "Sjekker Sendt før nytt forsøk. ",
                 KladdStatus.Utboks => "Venter på nett – sendes av seg selv. ",
                 KladdStatus.Venter or KladdStatus.Sender => "Sendes nå. ",

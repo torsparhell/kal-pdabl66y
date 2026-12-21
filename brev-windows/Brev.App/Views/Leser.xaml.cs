@@ -282,7 +282,9 @@ namespace Brev.Win.Views
             LeserInnhold.Visibility = Visibility.Visible;
             LeserFeil.Visibility = Visibility.Collapsed;
             LeserEmne.Text = string.IsNullOrWhiteSpace(kladd.Emne) ? "(uten emne)" : kladd.Emne;
-            LeserDato.Text = (kladd.Status == KladdStatus.Utboks ? "I Utboks · " : "Kladd · ") + Datotekst.Lang(kladd.Endret);
+            LeserDato.Text = (kladd.Status == KladdStatus.Planlagt
+                    ? "Sendes " + (kladd.SendSenere is DateTimeOffset naar ? Utsatt.Beskriv(naar) : "senere") + " · "
+                    : kladd.Status == KladdStatus.Utboks ? "I Utboks · " : "Kladd · ") + Datotekst.Lang(kladd.Endret);
             Account? konto = Epost.Finn(kladd.KontoId);
             LeserAvatar.Background = new SolidColorBrush(Farger.Konto(konto?.ColorIndex ?? 0));
             LeserInitialer.Text = Farger.Initialer(konto == null ? "?" : Epost.Navn(konto));
@@ -343,7 +345,7 @@ namespace Brev.Win.Views
 
             Handlinger.Visibility = kladd ? Visibility.Collapsed : Visibility.Visible;
             KladdHandlinger.Visibility = kladd ? Visibility.Visible : Visibility.Collapsed;
-            SendNaaKnapp.Visibility = _kladd?.Status == KladdStatus.Utboks ? Visibility.Visible : Visibility.Collapsed;
+            SendNaaKnapp.Visibility = _kladd?.Status is KladdStatus.Utboks or KladdStatus.Planlagt ? Visibility.Visible : Visibility.Collapsed;
             FortsettKnapp.IsEnabled = har && (_kladd == null || !Utsending.SendesNaa(_kladd));
             ForkastKnapp.IsEnabled = har;
 

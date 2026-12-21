@@ -380,6 +380,7 @@ namespace Brev.Win.Views
             // Vedlegg, sitat og feil fra forrige forsøk
             ByggVedlegg();
             ByggSitat();
+            OppdaterSendingLinje();
             if (!string.IsNullOrWhiteSpace(_kladd.SendFeil))
             {
                 VisFeil(_kladd.SendFeil!);
@@ -561,7 +562,11 @@ namespace Brev.Win.Views
         // Sende og forkaste
         // =====================================================================
 
-        private void Send_Click(object sender, RoutedEventArgs e) => Send(sjekket: false);
+        private void Send_Click(object sender, RoutedEventArgs e)
+        {
+            _senere = null;
+            Send(sjekket: false);
+        }
 
         private void SendLikevel_Click(object sender, RoutedEventArgs e) => Send(sjekket: true);
 
@@ -613,7 +618,14 @@ namespace Brev.Win.Views
             Lagre(apen: false);
             _ferdig = true;
             Apne.Remove(_kladd.Id);
-            Utsending.Send(_kladd);
+            if (_senere is DateTimeOffset senere)
+            {
+                _ = Utsending.PlanleggAsync(_kladd, senere); // «Send senere» i arket Sending: serveren sender den
+            }
+            else
+            {
+                Utsending.Send(_kladd);
+            }
             Close();
         }
 
@@ -692,6 +704,7 @@ namespace Brev.Win.Views
             if (e.Key == VirtualKey.Enter)
             {
                 e.Handled = true;
+                _senere = null;
                 Send(sjekket: false);
             }
             else if (e.Key == VirtualKey.A && Holdes(VirtualKey.Shift))

@@ -260,6 +260,78 @@ public sealed class Kontosynk
 
     private Task<string> PostAsync(string sti, string body, CancellationToken ct) => KallAsync(HttpMethod.Post, sti, body, ct);
 
+    // ---- Åpne kall for det appen trenger utover de ferdige metodene (22.12.2026: Send senere, Fiken, kalender, forslag) ----
+
+    /// <summary>Kaller en databasefunksjon (rpc) med innloggingen til Tor. Gir svaret som JSON-tekst.</summary>
+    public Task<string> RpcAsync(string navn, System.Text.Json.Nodes.JsonObject argumenter, CancellationToken ct = default) =>
+        PostAsync("/rest/v1/rpc/" + navn, argumenter.ToJsonString(), ct);
+
+    /// <summary>Kaller en Edge-funksjon (lang ventetid – flere av dem spør Claude). Gir svaret som JSON-tekst.</summary>
+    public Task<string> FunksjonAsync(string navn, System.Text.Json.Nodes.JsonObject innhold, CancellationToken ct = default) =>
+        KallAsync(HttpMethod.Post, "/functions/v1/" + navn, innhold.ToJsonString(), ct, lang: true);
+
+    /// <summary>Leser rader (sti = «tabell?select=…» med PostgREST-filtre). Gir svaret som JSON-tekst.</summary>
+    public Task<string> RestHentAsync(string sti, CancellationToken ct = default) =>
+        KallAsync(HttpMethod.Get, "/rest/v1/" + sti, null, ct);
+
+    /// <summary>Legger inn eller oppdaterer én rad (upsert på primærnøkkelen). Gir raden som JSON-tekst.</summary>
+    public Task<string> RestLagreAsync(string tabell, System.Text.Json.Nodes.JsonObject rad, CancellationToken ct = default) =>
+        KallAsync(HttpMethod.Post, "/rest/v1/" + tabell, rad.ToJsonString(), ct, prefer: "return=representation,resolution=merge-duplicates");
+
+    // ---- «Send senere» (brev_planlagt, som iPhone/Mac): serveren sender e-posten når tiden kommer ----
+
+    /// <summary>Laster opp e-posten til brev_planlagt. Gir id-en til raden.</summary>
+    public async Task<Guid> PlanleggAsync(Guid konto, DateTimeOffset sendes, string smtpHost, int smtpPort, string fra,
+        IEnumerable<string> mottakere, string raa, string? messageId, string emne, bool lagreSendt, CancellationToken ct = default)
+    {
+        var liste = new System.Text.Json.Nodes.JsonArray();
+        foreach (var m in mottakere) liste.Add(m);
+        var rad = new System.Text.Json.Nodes.JsonObject
+        {
+            ["konto_id"] = konto.ToString("D"),
+            ["send_at"] = sendes.ToUniversalTime().ToString("o"),
+            ["smtp_host"] = smtpHost,
+            ["smtp_port"] = smtpPort,
+            ["fra"] = fra,
+            ["mottakere"] = liste,
+            ["raw"] = raa,
+            ["emne"] = emne,
+            ["lagre_sendt"] = lagreSendt,
+        };
+        if (!string.IsNullOrWhiteSpace(messageId)) rad["message_id"] = messageId;
+        string tekst = await KallAsync(HttpMethod.Post, "/rest/v1/brev_planlagt?select=id", rad.ToJsonString(), ct, lang: true, prefer: "return=representation").ConfigureAwait(false);
+        using var json = JsonDocument.Parse(tekst);
+        if (json.RootElement.ValueKind == JsonValueKind.Array && json.RootElement.GetArrayLength() > 0
+            && Guid.TryParse(Les(json.RootElement[0], "id"), out Guid id))
+        {
+            return id;
+        }
+        throw new KontosynkException(KontosynkFeilType.Server, "Serveren tok imot e-posten, men ga ikke noen id tilbake.", 200);
+    }
+
+    /// <summary>Status for planlagte e-poster: id → (status «venter»/«sender»/«sendt»/«feil», feil).</summary>
+    public async Task<Dictionary<Guid, (string Status, string? Feil)>> PlanlagtStatusAsync(IEnumerable<Guid> ider, CancellationToken ct = default)
+    {
+        var liste = new System.Text.Json.Nodes.JsonArray();
+        foreach (var id in ider) liste.Add(id.ToString("D"));
+        string tekst = await PostAsync("/rest/v1/rpc/brev_planlagt_status", new System.Text.Json.Nodes.JsonObject { ["p_ids"] = liste }.ToJsonString(), ct).ConfigureAwait(false);
+        var ut = new Dictionary<Guid, (string Status, string? Feil)>();
+        using var json = JsonDocument.Parse(tekst);
+        if (json.RootElement.ValueKind != JsonValueKind.Array) return ut;
+        foreach (var e in json.RootElement.EnumerateArray())
+        {
+            if (Guid.TryParse(Les(e, "id"), out Guid id)) ut[id] = (Les(e, "status") ?? "", Les(e, "feil"));
+        }
+        return ut;
+    }
+
+    /// <summary>Tar den planlagte e-posten tilbake fra serveren. False = den er alt sendt (eller sendes akkurat nå).</summary>
+    public async Task<bool> PlanlagtAvbrytAsync(Guid id, CancellationToken ct = default)
+    {
+        string tekst = await PostAsync("/rest/v1/rpc/brev_planlagt_avbryt", new System.Text.Json.Nodes.JsonObject { ["p_id"] = id.ToString("D") }.ToJsonString(), ct).ConfigureAwait(false);
+        return tekst.Trim().Equals("true", StringComparison.OrdinalIgnoreCase);
+    }
+
     private async Task<string> KallAsync(HttpMethod metode, string sti, string? body, CancellationToken ct, bool forsoktPaNytt = false, bool lang = false, string? prefer = null)
     {
         var tilgang = await TilgangAsync(ct).ConfigureAwait(false);

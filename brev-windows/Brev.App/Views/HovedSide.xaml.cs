@@ -156,6 +156,10 @@ namespace Brev.Win.Views
             Utsending.LagtTilSending += ClaudeUtkastSendes;
             Utsending.SendingAngret += ClaudeUtkastAngret;
             Utsending.Levert += ClaudeUtkastLevert;
+            Utsending.LagtTilSending += SendOgArkiverStartet;
+            Utsending.SendingAngret += SendOgArkiverAngret;
+            Utsending.SendingFeilet += (kladd, _) => SendOgArkiverAngret(kladd);
+            Utsending.Levert += SendOgArkiverLevert;
             // Sendingen feilet og kladden er åpnet igjen: utkastet skal tilbake i «Fra Claude»
             Utsending.SendingFeilet += (kladd, _) => ClaudeUtkastAngret(kladd);
             KladdLager.Endret += (_, _) => KladderEndret();
@@ -903,6 +907,11 @@ namespace Brev.Win.Views
             {
                 kilde = kilde.Where(m => !Utsatt.Er(m));
             }
+            // «Send og arkiver»: samtalen er ute av lista med en gang Send trykkes (arkiveres når svaret er levert)
+            if (_sendOgArkiver.Count > 0 && _postkasse.ErFraInnboksen)
+            {
+                kilde = kilde.Where(m => !SkjultAvSendOgArkiver(m));
+            }
             kilde = _postkasse.ErFraInnboksen ? SlaSammenMotesvar(kilde) : kilde;
 
             string sok = Sok.Text.Trim();
@@ -1070,6 +1079,7 @@ namespace Brev.Win.Views
                     Feilbanner.Skjul("Henting fra " + Epost.Navn(konto));
                 }
             }
+            VisUtbokslinje();
         }
 
         /// <summary>
@@ -1639,7 +1649,8 @@ namespace Brev.Win.Views
                 case LeserHandling.SendKladdNaa:
                     if (KladdLager.FraRad(rad.Epost) is Kladd ut)
                     {
-                        _ = Utsending.SendNaaAsync(ut);
+                        // Planlagt («Send senere»): tas tilbake fra serveren først, og sendes med «Sender · Angre» som vanlig
+                        _ = ut.Status == KladdStatus.Planlagt ? Utsending.SendPlanlagtNaaAsync(ut) : Utsending.SendNaaAsync(ut);
                     }
                     break;
                 case LeserHandling.ForkastKladd:
@@ -1681,6 +1692,10 @@ namespace Brev.Win.Views
                 if (kladd.Status == KladdStatus.Utboks)
                 {
                     meny.Items.Add(Leser.Menypunkt("Send nå", "", "", () => _ = Utsending.SendNaaAsync(kladd)));
+                }
+                else if (kladd.Status == KladdStatus.Planlagt)
+                {
+                    meny.Items.Add(Leser.Menypunkt("Send nå", "\uE724", "", () => _ = Utsending.SendPlanlagtNaaAsync(kladd)));
                 }
                 meny.Items.Add(Leser.Menypunkt("Forkast", "", "Delete", () => ForkastKladd(kladd)));
             }

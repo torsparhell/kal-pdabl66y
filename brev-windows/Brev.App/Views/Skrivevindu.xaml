@@ -74,6 +74,21 @@
                         <TextBlock Text="Legg ved" />
                     </StackPanel>
                 </Button>
+                <!-- Arket «Sending» (som iPhone/Mac 12.12.2026): påminn hvis ingen svarer, viktig, lesekvittering, send senere, send og arkiver -->
+                <Button
+                    x:Name="SendingKnapp"
+                    ToolTipService.ToolTip="Sending: påminn hvis ingen svarer, viktig, lesekvittering, send senere, send og arkiver"
+                    AutomationProperties.Name="Sending">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon x:Name="SendingIkon" Glyph="&#xE823;" FontSize="14" />
+                        <TextBlock Text="Sending" />
+                    </StackPanel>
+                    <Button.Flyout>
+                        <Flyout x:Name="SendingFlyt" Placement="BottomEdgeAlignedLeft" Opening="SendingFlyt_Opening">
+                            <StackPanel x:Name="SendingInnhold" Width="340" Spacing="10" />
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
                 <Border Width="1" Margin="4,6,4,6" Background="#FF3A3A3C" />
                 <Button
                     Click="Fet_Click"
@@ -356,6 +371,14 @@
                     <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#FF2172F2" />
                 </TextBox.Resources>
             </TextBox>
+            <!-- Det som er valgt i «Sending» står som én linje over teksten (som iPhone/Mac) -->
+            <TextBlock
+                x:Name="SendingLinje"
+                Visibility="Collapsed"
+                Margin="0,6,0,0"
+                FontSize="12"
+                Foreground="#FF7FB0FF"
+                TextWrapping="Wrap" />
         </StackPanel>
 
         <!-- Vedleggene som kort over teksten -->
