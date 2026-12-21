@@ -82,6 +82,15 @@ namespace Brev.Win.Views
             TilFelt.Endret += (_, _) => Endret();
             KopiFelt.Endret += (_, _) => Endret();
             BlindkopiFelt.Endret += (_, _) => Endret();
+            // Bobler kan flyttes mellom feltene fra menyen på boblen (som iPhone/Mac 15.12.2026)
+            TilFelt.Andre.Add(("Kopi", KopiFelt));
+            TilFelt.Andre.Add(("Blindkopi", BlindkopiFelt));
+            KopiFelt.Andre.Add(("Til", TilFelt));
+            KopiFelt.Andre.Add(("Blindkopi", BlindkopiFelt));
+            BlindkopiFelt.Andre.Add(("Til", TilFelt));
+            BlindkopiFelt.Andre.Add(("Kopi", KopiFelt));
+            KopiFelt.FlyttetHit += (_, _) => VisKopiFelter();
+            BlindkopiFelt.FlyttetHit += (_, _) => VisKopiFelter();
 
             Rot.PreviewKeyDown += Rot_PreviewKeyDown;
             // Filer sluppet i selve teksten skal legges ved, ikke settes inn som filsti (som Brev Mac, 16.12.2026).

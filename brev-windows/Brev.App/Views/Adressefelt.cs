@@ -22,6 +22,19 @@ namespace Brev.Win.Views
         private readonly AutoSuggestBox _felt;
         private readonly List<EmailAddress> _adresser = new List<EmailAddress>();
         private IReadOnlyList<EmailAddress> _forslag = Array.Empty<EmailAddress>();
+        private readonly Dictionary<EmailAddress, Border> _bobleFor = new Dictionary<EmailAddress, Border>();
+        private EmailAddress? _markert;
+        private static readonly Windows.UI.Color BobleFarge = Microsoft.UI.ColorHelper.FromArgb(255, 0x1E, 0x3A, 0x6B);
+        private static readonly Windows.UI.Color MarkertFarge = Microsoft.UI.ColorHelper.FromArgb(255, 0x21, 0x72, 0xF2);
+
+        /// <summary>
+        /// De andre adressefeltene i skrivevinduet («Kopi», «Blindkopi» …): en boble kan flyttes dit fra menyen sin,
+        /// og en adresse du velger her, tas bort der (som iPhone/Mac 15.12.2026).
+        /// </summary>
+        public List<(string Navn, Adressefelt Felt)> Andre { get; } = new List<(string Navn, Adressefelt Felt)>();
+
+        /// <summary>En boble er flyttet hit fra et annet felt (skrivevinduet viser da raden hvis den var skjult).</summary>
+        public event EventHandler? FlyttetHit;
 
         public Adressefelt()
         {
@@ -138,11 +151,59 @@ namespace Brev.Win.Views
             }
         }
 
+        /// <summary>Flytter boblen til et annet felt (menyen på boblen).</summary>
+        private void FlyttTil(EmailAddress adresse, Adressefelt mal)
+        {
+            if (!_adresser.Remove(adresse))
+            {
+                return;
+            }
+            ByggBobler();
+            Endret?.Invoke(this, EventArgs.Empty);
+            mal.TaImot(adresse);
+        }
+
+        private void TaImot(EmailAddress adresse)
+        {
+            LeggTil(adresse);
+            FlyttetHit?.Invoke(this, EventArgs.Empty);
+            _felt.Focus(FocusState.Programmatic);
+        }
+
+        /// <summary>Adressen er valgt i et annet felt: den skal bare stå ett sted.</summary>
+        private void FjernStille(EmailAddress adresse)
+        {
+            int plass = _adresser.FindIndex(x => Lik(x, adresse));
+            if (plass < 0)
+            {
+                return;
+            }
+            _adresser.RemoveAt(plass);
+            ByggBobler();
+            Endret?.Invoke(this, EventArgs.Empty);
+        }
+
+        /// <summary>Markerer én boble (klikk, eller første Backspace i tomt felt). Null fjerner markeringen.</summary>
+        private void Marker(EmailAddress? adresse)
+        {
+            if (_markert != null && _bobleFor.TryGetValue(_markert, out Border? gammel))
+            {
+                gammel.Background = new SolidColorBrush(BobleFarge);
+            }
+            _markert = adresse;
+            if (adresse != null && _bobleFor.TryGetValue(adresse, out Border? ny))
+            {
+                ny.Background = new SolidColorBrush(MarkertFarge);
+            }
+        }
+
         private static bool Lik(EmailAddress a, EmailAddress b) =>
             string.Equals(a.Address.Trim(), b.Address.Trim(), StringComparison.OrdinalIgnoreCase);
 
         private void ByggBobler()
         {
+            _bobleFor.Clear();
+            _markert = null;
             _panel.Children.Clear();
             foreach (EmailAddress a in _adresser)
             {
@@ -154,13 +215,14 @@ namespace Brev.Win.Views
         private UIElement Boble(EmailAddress adresse)
         {
             var innhold = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-            innhold.Children.Add(new TextBlock
+            var navnTekst = new TextBlock
             {
                 Text = adresse.Display,
                 FontSize = 13,
                 VerticalAlignment = VerticalAlignment.Center,
                 TextWrapping = TextWrapping.Wrap,
-            });
+            };
+            innhold.Children.Add(navnTekst);
             var fjern = new Button
             {
                 Width = 20,
@@ -181,11 +243,32 @@ namespace Brev.Win.Views
             {
                 CornerRadius = new CornerRadius(12),
                 Padding = new Thickness(10, 2, 3, 2),
-                Background = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 0x1E, 0x3A, 0x6B)),
+                Background = new SolidColorBrush(BobleFarge),
                 Child = innhold,
                 VerticalAlignment = VerticalAlignment.Center,
             };
             ToolTipService.SetToolTip(boble, adresse.Address);
+            _bobleFor[adresse] = boble;
+
+            // Klikk på navnet (eller høyreklikk) markerer boblen og viser menyen: flytt til et annet felt, eller fjern
+            var meny = new MenuFlyout();
+            foreach ((string Navn, Adressefelt Felt) annet in Andre)
+            {
+                Adressefelt mal = annet.Felt;
+                var flytt = new MenuFlyoutItem { Text = "Flytt til " + annet.Navn };
+                flytt.Click += (_, _) => FlyttTil(adresse, mal);
+                meny.Items.Add(flytt);
+            }
+            var fjernPunkt = new MenuFlyoutItem { Text = "Fjern " + adresse.Display };
+            fjernPunkt.Click += (_, _) => Fjern(adresse);
+            meny.Items.Add(fjernPunkt);
+            boble.ContextFlyout = meny;
+            navnTekst.Tapped += (_, e) =>
+            {
+                Marker(adresse);
+                meny.ShowAt(boble);
+                e.Handled = true;
+            };
             return boble;
         }
 
@@ -196,6 +279,10 @@ namespace Brev.Win.Views
             if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput)
             {
                 return;
+            }
+            if (_markert != null)
+            {
+                Marker(null);
             }
             string tekst = sender.Text;
             if (tekst.IndexOfAny(new[] { ',', ';' }) >= 0)
@@ -238,7 +325,20 @@ namespace Brev.Win.Views
             }
             else if (e.Key == VirtualKey.Back && _felt.Text.Length == 0 && _adresser.Count > 0)
             {
-                Fjern(_adresser[_adresser.Count - 1]);
+                // Første Backspace markerer den siste boblen, neste fjerner den (som iPhone/Mac 17.12.2026)
+                if (_markert != null && _adresser.Contains(_markert))
+                {
+                    Fjern(_markert);
+                }
+                else
+                {
+                    Marker(_adresser[_adresser.Count - 1]);
+                }
+                e.Handled = true;
+            }
+            else if (e.Key == VirtualKey.Delete && _felt.Text.Length == 0 && _markert != null && _adresser.Contains(_markert))
+            {
+                Fjern(_markert);
                 e.Handled = true;
             }
         }
@@ -262,6 +362,11 @@ namespace Brev.Win.Views
 
         private void Velg(EmailAddress adresse)
         {
+            // Adressen skal bare stå i ett felt: velges den her, flyttes den fra de andre
+            foreach ((string Navn, Adressefelt Felt) annet in Andre)
+            {
+                annet.Felt.FjernStille(adresse);
+            }
             LeggTil(adresse);
             _felt.Text = "";
             _felt.ItemsSource = null;
