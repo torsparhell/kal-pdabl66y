@@ -682,6 +682,10 @@ async def claude_del(jobb, t):
                 bygg += "\nByggene ble ikke ferdige på 60 minutter: " + ", ".join(res.get("ikke_ferdig", []))
                 break
             utdrag = "\n\n".join(f"== {wf}\n{v.get('utdrag', '')[-3000:]}" for wf, v in res.get("feilet", {}).items())
+            if not any((v.get("utdrag") or "").strip() for v in res["feilet"].values()):
+                # Rødt bygg uten feilutdrag: ingenting å gi Claude (funn ny-oppsett-1, 21.12.2026 – 30–48 turer på «ingenting å rette»)
+                bygg += "\nRødt bygg uten feilutdrag – ingen ny runde: " + ", ".join(res["feilet"])
+                break
             fra_sha = subprocess.run(["git", "rev-parse", "origin/main"], cwd=REPO_DIR, capture_output=True, text=True).stdout.strip()
             r2, f2, s2 = await en_runde(jobb, BYGGFEIL.format(utdrag=utdrag) + ERSTATNINGER, opts)
             kost += r2.total_cost_usd if r2 else 0
