@@ -18,7 +18,7 @@ struct MacForslagSeksjon: View {
     var body: some View {
         Section("Møteforslag") {
             Button { ui.nyttForslag = true } label: {
-                Label("Nytt møteforslag …", systemImage: "calendar.badge.plus")
+                Label("Nytt møteforslag", systemImage: "calendar.badge.plus")
             }
             .buttonStyle(.plain)
             .disabled(synk.innloggetSom == nil)
@@ -39,7 +39,7 @@ struct MacForslagSeksjon: View {
                             .foregroundStyle(f.åpen ? Theme.accent : .secondary)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(f.tittel).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                            Text(f.statusTekst).font(.caption).foregroundStyle(.secondary)
+                            Text(f.statusTekst).font(.callout).foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 0)
                         if ui.valgtForslag == f.id { Image(systemName: "chevron.right").foregroundStyle(.secondary) }
@@ -84,8 +84,8 @@ struct MacForslagDetalj: View {
                             Text("").frame(width: 170)
                             ForEach(tider) { t in
                                 VStack(spacing: 2) {
-                                    Text(dagTekst(t.start)).font(.caption.weight(.semibold))
-                                    Text(klTekst(t.start, t.slutt)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                    Text(dagTekst(t.start)).font(.callout.weight(.semibold))
+                                    Text(klTekst(t.start, t.slutt)).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
                                 }
                                 .frame(width: 104).padding(.vertical, 8)
                                 .background(t.id == beste?.id ? Color.green.opacity(0.12) : Color.clear)
@@ -96,8 +96,8 @@ struct MacForslagDetalj: View {
                             GridRow {
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(s.navn).fixedSize(horizontal: false, vertical: true)
-                                    if let e = s.epost { Text(e).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
-                                    if let k = s.kommentar { Text("«\(k)»").font(.caption2).foregroundStyle(.secondary).lineLimit(2) }
+                                    if let e = s.epost { Text(e).font(.callout).foregroundStyle(.secondary).lineLimit(1) }
+                                    if let k = s.kommentar { Text("«\(k)»").font(.callout).foregroundStyle(.secondary).lineLimit(2) }
                                 }
                                 .frame(width: 170, alignment: .leading).padding(.vertical, 6)
                                 ForEach(tider) { t in
@@ -114,7 +114,7 @@ struct MacForslagDetalj: View {
                             ForEach(tider) { t in
                                 let c = forslag.telling(t)
                                 VStack(spacing: 4) {
-                                    Text("\(c.ja) ja" + (c.kanskje > 0 ? ", \(c.kanskje) kanskje" : "")).font(.caption.weight(.semibold))
+                                    Text("\(c.ja) ja" + (c.kanskje > 0 ? ", \(c.kanskje) kanskje" : "")).font(.callout.weight(.semibold))
                                     if forslag.åpen {
                                         Button("Velg") { velger = t }
                                             .disabled(jobber)   // ellers to møter og to invitasjoner
@@ -147,8 +147,8 @@ struct MacForslagDetalj: View {
                 HStack {
                     Button { Task { await store.hent() } } label: { Label("Oppdater", systemImage: "arrow.clockwise") }
                     Spacer()
-                    if forslag.åpen { Button("Avlys …") { bekreftAvlys = true } }
-                    Button("Slett …", role: .destructive) { bekreftSlett = true }
+                    if forslag.åpen { Button("Avlys") { bekreftAvlys = true } }
+                    Button("Slett", role: .destructive) { bekreftSlett = true }
                 }
                 .disabled(jobber)
             }
@@ -189,7 +189,7 @@ struct MacForslagDetalj: View {
     @ViewBuilder private var toppDel: some View {
         // Topp
         VStack(alignment: .leading, spacing: 4) {
-            Text(forslag.statusTekst.uppercased()).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            Text(forslag.statusTekst.uppercased()).font(.callout.weight(.semibold)).foregroundStyle(.secondary)
             Text(forslag.tittel).font(.largeTitle.bold())
             HStack(spacing: 6) {
                 Text("\(forslag.varighetMin) min")
@@ -217,7 +217,7 @@ struct MacForslagDetalj: View {
                         NSPasteboard.general.setString(forslag.lenke.absoluteString, forType: .string)
                         kopiert = true
                     }
-                    Button("E-post …") { openURL(MacForslagEpost.mailto(forslag)) }
+                    Button("E-post") { openURL(MacForslagEpost.mailto(forslag)) }
                         .help("Åpner et utkast i e-postprogrammet ditt – du sender selv")
                     ShareLink(item: forslag.lenke) { Image(systemName: "square.and.arrow.up") }
                     Button { openURL(forslag.lenke) } label: { Image(systemName: "safari") }
@@ -380,7 +380,7 @@ struct MacNyttForslag: View {
                         }
                         .frame(width: 30, height: 30)
                         VStack(alignment: .leading, spacing: 0) {
-                            Text("Steg \(i + 1)").font(.caption2).foregroundStyle(.secondary)
+                            Text("Steg \(i + 1)").font(.callout).foregroundStyle(.secondary)
                             Text(navn[i].0).font(.headline).foregroundStyle(aktiv ? farge : .primary)
                         }
                     }
@@ -466,7 +466,7 @@ struct MacNyttForslag: View {
                     .accessibilityLabel("Forrige uke")
                     VStack(alignment: .leading, spacing: 0) {
                         Text("Uke \(CalendarMath.weekNumber(uke))").font(.headline)
-                        Text(ukeTekst).font(.caption).foregroundStyle(.secondary)
+                        Text(ukeTekst).font(.callout).foregroundStyle(.secondary)
                     }
                     Button { withAnimation(.snappy) { uke = CalendarMath.add(.day, 7, to: uke) } } label: {
                         Image(systemName: "chevron.right").font(.headline).frame(width: 30, height: 30)
@@ -497,7 +497,7 @@ struct MacNyttForslag: View {
                     Stepper("Fra kl. \(fraKl)", value: $fraKl, in: 6...(tilKl - 2)).fixedSize()
                     Stepper("til \(tilKl)", value: $tilKl, in: (fraKl + 2)...23).fixedSize()
                 }
-                .font(.caption)
+                .font(.callout)
                 .foregroundStyle(.secondary)
             }
             .padding(18)
@@ -522,7 +522,7 @@ struct MacNyttForslag: View {
                     let iDag = CalendarMath.cal.isDateInToday(d)
                     VStack(spacing: 0) {
                         Text(d.formatted(.dateTime.weekday(.abbreviated).locale(nb)).capitalizedFirst)
-                            .font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                            .font(.callout.weight(.semibold)).foregroundStyle(.secondary)
                         Text("\(CalendarMath.day(d))")
                             .font(.title3.weight(.bold))
                             .foregroundStyle(iDag ? Color.white : .primary)
@@ -539,7 +539,7 @@ struct MacNyttForslag: View {
                     VStack(spacing: 0) {
                         ForEach(fraKl..<tilKl, id: \.self) { h in
                             Text(String(format: "%02d", h))
-                                .font(.caption2.monospacedDigit())
+                                .font(.callout.monospacedDigit())
                                 .foregroundStyle(.tertiary)
                                 .frame(width: 38, height: timeHøyde, alignment: .topTrailing)
                                 .padding(.trailing, 6)
@@ -598,7 +598,7 @@ struct MacNyttForslag: View {
                     let c = calendar.calendar(e.calendarKey)?.color ?? .gray
                     HStack(spacing: 4) {
                         Rectangle().fill(c).frame(width: 3)
-                        Text(e.title).font(.caption2).lineLimit(1).foregroundStyle(.secondary)
+                        Text(e.title).font(.callout).lineLimit(1).foregroundStyle(.secondary)
                         Spacer(minLength: 0)
                     }
                     .frame(height: bunn - topp, alignment: .top)
@@ -618,8 +618,8 @@ struct MacNyttForslag: View {
                         withAnimation(.snappy) { ny.tider.removeAll { $0 == t } }
                     } label: {
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(klTekst(t.start, t.end)).font(.caption.weight(.bold)).monospacedDigit()
-                            if bunn - topp > 34 { Text("Klikk for å fjerne").font(.caption2).opacity(0.8) }
+                            Text(klTekst(t.start, t.end)).font(.callout.weight(.bold)).monospacedDigit()
+                            if bunn - topp > 34 { Text("Klikk for å fjerne").font(.callout).opacity(0.8) }
                         }
                         .foregroundStyle(.white)
                         .padding(5)
@@ -674,7 +674,7 @@ struct MacNyttForslag: View {
                                 RoundedRectangle(cornerRadius: 2).fill(farge).frame(width: 4, height: 30)
                                 VStack(alignment: .leading, spacing: 0) {
                                     Text(dagTekst(t.start)).font(.callout.weight(.semibold))
-                                    Text(klTekst(t.start, t.end)).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                                    Text(klTekst(t.start, t.end)).font(.callout).monospacedDigit().foregroundStyle(.secondary)
                                 }
                                 Spacer()
                                 Button { withAnimation(.snappy) { ny.tider.removeAll { $0 == t } } } label: {
@@ -734,7 +734,7 @@ struct MacNyttForslag: View {
                             HStack(spacing: 8) {
                                 Avatar(name: p.name.isEmpty ? p.address : p.name, key: p.address, size: 24)
                                 Text(p.name.isEmpty ? p.address : p.name).font(.callout)
-                                if !p.name.isEmpty { Text(p.address).font(.caption).foregroundStyle(.secondary) }
+                                if !p.name.isEmpty { Text(p.address).font(.callout).foregroundStyle(.secondary) }
                                 Spacer()
                                 Image(systemName: "plus.circle.fill").foregroundStyle(.orange)
                             }
@@ -756,7 +756,7 @@ struct MacNyttForslag: View {
                         Toggle(isOn: $ny.holdAv) {
                             VStack(alignment: .leading, spacing: 1) {
                                 Text("Hold av tidene")
-                                Text("«Holdt av: …» i kalenderen til du har valgt tid").font(.caption).foregroundStyle(.secondary)
+                                Text("«Holdt av: …» i kalenderen til du har valgt tid").font(.callout).foregroundStyle(.secondary)
                             }
                         }
                         .toggleStyle(.switch)
@@ -775,7 +775,7 @@ struct MacNyttForslag: View {
                     }
                     if !fristOK {
                         Text("Svarfristen må være fram i tid og før den første foreslåtte tiden.")
-                            .font(.caption).foregroundStyle(.orange)
+                            .font(.callout).foregroundStyle(.orange)
                             .padding(.leading, 48).padding(.bottom, 6)
                     }
                 }

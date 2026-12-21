@@ -28,7 +28,7 @@ struct MenuBarView: View {
                             let liste = calendar.events(on: dag)
                             if !liste.isEmpty || CalendarMath.cal.isDateInToday(dag) {
                                 Text(overskrift(dag))
-                                    .font(.caption.weight(.semibold))
+                                    .font(.callout.weight(.semibold))
                                     .foregroundStyle(.secondary)
                                 if liste.isEmpty {
                                     Text("Ingen hendelser").font(.callout).foregroundStyle(.tertiary)
@@ -49,7 +49,7 @@ struct MenuBarView: View {
             HStack {
                 Button("Åpne Almanakk") { åpneVindu() }
                 Spacer()
-                SettingsLink { Text("Innstillinger …") }
+                SettingsLink { Text("Innstillinger") }
             }
             .buttonStyle(.borderless)
         }

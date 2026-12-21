@@ -68,7 +68,7 @@
 </style>
 </head>
 <body>
-<main id="app"><p class="tom">Henter møteforslaget …</p></main>
+<main id="app"><p class="tom">Henter møteforslaget</p></main>
 <script>
 (() => {
   const URL_BASE = 'https://oqdjxiokzjepznvhbvkn.supabase.co/rest/v1/rpc/';
@@ -236,7 +236,7 @@
     if (!navn) { m.className = 'melding feil'; m.textContent = 'Skriv navnet ditt.'; document.getElementById('navn').focus(); return; }
     if (!Object.keys(mine).length) { m.className = 'melding feil'; m.textContent = 'Svar på minst én av tidene.'; return; }
     sender = true;
-    const knapp = document.getElementById('send'); knapp.disabled = true; knapp.textContent = 'Sender …';
+    const knapp = document.getElementById('send'); knapp.disabled = true; knapp.textContent = 'Sender';
     try {
       await rpc('mf_svar', { p_token: token, p_nokkel: minNokkel(), p_navn: navn, p_epost: epost || null, p_svar: mine, p_kommentar: kommentar || null });
       husk(navn, epost);

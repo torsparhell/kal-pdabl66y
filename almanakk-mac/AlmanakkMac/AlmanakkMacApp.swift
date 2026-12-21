@@ -89,22 +89,22 @@ struct AlmanakkCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
-            Button("Ny hendelse …") { ui.hurtig = true }
+            Button("Ny hendelse") { ui.hurtig = true }
                 .keyboardShortcut("n")
                 .disabled(arkApent)
-            Button("Ny hendelse med skjema …") { ui.nyHendelse() }
+            Button("Ny hendelse med skjema") { ui.nyHendelse() }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
                 .disabled(arkApent)
             // Uten innlogging for synk kan ikke forslaget lagres: vis innloggingen i stedet for et skjema
             // som først feiler på siste steg (feiljakt b04-02). Knappen i sidemenyen er sperret på samme måte.
-            Button("Nytt møteforslag …") {
+            Button("Nytt møteforslag") {
                 if AlmanakkSynk.shared.innloggetSom == nil { ui.visSynkInnlogging = true } else { ui.nyttForslag = true }
             }
             .keyboardShortcut("n", modifiers: [.command, .option])
         }
         // Arkiv → Skriv ut … (12.12.2026): visningen du står i (dag, uke eller måned) med tittelen øverst
         CommandGroup(replacing: .printItem) {
-            Button("Skriv ut …") { KalenderUtskrift.skrivUt(ui: ui, calendar: calendar) }
+            Button("Skriv ut") { KalenderUtskrift.skrivUt(ui: ui, calendar: calendar) }
                 .keyboardShortcut("p")
                 .disabled(calendar.googleAccounts.isEmpty)
         }
@@ -119,7 +119,7 @@ struct AlmanakkCommands: Commands {
             .keyboardShortcut("e")
             .disabled(ui.valgtHendelse == nil || arkApent)
             // Samme ark som «Dupliser …» i panelet (DupliserArk via ui.dupliser) – ikke en ny funksjon (12.12.2026)
-            Button("Dupliser …") {
+            Button("Dupliser") {
                 if let id = ui.valgtHendelse, let e = calendar.event(id) { ui.dupliser = e }
             }
             .keyboardShortcut("d")

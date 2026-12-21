@@ -56,7 +56,7 @@ private struct KontoerFane: View {
                 Text("Google-kontoer")
             } footer: {
                 Text("Kalendere som er delt med kontoen, vises også. Kontoene logges inn på hver enhet; innloggingen ligger bare i nøkkelringen.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
@@ -87,7 +87,7 @@ private struct KalendereFane: View {
                 }
             } footer: {
                 Text("Nye hendelser havner her når du ikke velger noe annet (eller skriver «/navn» i hurtigvinduet).")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(.secondary)
             }
 
             Section("Kalendersett") {
@@ -104,7 +104,7 @@ private struct KalendereFane: View {
                                     Circle().fill(c.color).frame(width: 8, height: 8)
                                     Text(c.name)
                                     Text(calendar.googleAccounts.first { $0.id == c.accountID }?.email ?? "")
-                                        .font(.caption).foregroundStyle(.secondary)
+                                        .font(.callout).foregroundStyle(.secondary)
                                 }
                             }
                         }
@@ -164,7 +164,7 @@ private struct GenereltFane: View {
                 }
             } footer: {
                 Text("Bursdager er hendelser med «bursdag» i navnet eller beskrivelsen. Hendelser skjules med «Skjul» når du sletter et møte med deltakere.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(.secondary)
             }
 
             Section("Varsler") {
@@ -184,7 +184,7 @@ private struct GenereltFane: View {
                     .onChange(of: settings.eventAlertMinutes) { _, _ in Task { await calendar.scheduleAlerts() } }
                     if !varsler.authorized {
                         Text("Slå på varsler for Almanakk i Systeminnstillinger → Varslinger.")
-                            .font(.caption).foregroundStyle(.orange)
+                            .font(.callout).foregroundStyle(.orange)
                     }
                 }
             }
@@ -216,7 +216,7 @@ private struct GenereltFane: View {
                 Text("Vær")
             } footer: {
                 Text("Værdata fra Yr, levert av NRK og Meteorologisk institutt.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)

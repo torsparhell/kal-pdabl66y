@@ -1,7 +1,7 @@
 import SwiftUI
 import PDFKit
 
-/// Skriv ut visningen du står i – dag, uke eller måned (Arkiv → Skriv ut …, ⌘P, 12.12.2026).
+/// Skriv ut visningen du står i – dag, uke eller måned (Arkiv → Skriv ut, ⌘P, 12.12.2026).
 ///
 /// Samme mønster som utskrift i Brev for Mac: lag en PDF og gi den til systemets utskriftsvindu
 /// (der ligger også «Lagre som PDF»). Skjermvisningene ruller og er laget for mus, så utskriften har sin

@@ -305,8 +305,8 @@ struct Sidebar: View {
                         Image(systemName: "exclamationmark.arrow.triangle.2.circlepath")
                             .foregroundStyle(.orange)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text("Logg inn for synk …").fontWeight(.medium)
-                            Text("Kalendersett og innstillinger synkes ikke med iPhone").font(.caption).foregroundStyle(.secondary)
+                            Text("Logg inn for synk").fontWeight(.medium)
+                            Text("Kalendersett og innstillinger synkes ikke med iPhone").font(.callout).foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 0)
                     }

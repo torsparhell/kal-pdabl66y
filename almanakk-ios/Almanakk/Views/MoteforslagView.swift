@@ -492,7 +492,7 @@ struct NyttMoteforslagArk: View {
                 Button { Task { await lag() } } label: {
                     HStack(spacing: 8) {
                         if lagrer { ProgressView() }
-                        Label(lagrer ? "Lager …" : "Lag spørreundersøkelsen", systemImage: "checkmark")
+                        Label(lagrer ? "Lager" : "Lag spørreundersøkelsen", systemImage: "checkmark")
                     }
                     .frame(maxWidth: .infinity, minHeight: 30)
                 }
