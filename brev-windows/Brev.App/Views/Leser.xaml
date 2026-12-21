@@ -124,6 +124,20 @@
                     AutomationProperties.Name="Merk som ulest">
                     <FontIcon x:Name="LestIkon" Glyph="&#xE715;" FontSize="14" />
                 </Button>
+                <!-- Utsett (som Brev iPhone/Mac): e-posten skjules til tidspunktet du velger og står i «Utsatt» -->
+                <Button
+                    x:Name="UtsettKnapp"
+                    Width="34"
+                    Height="34"
+                    Padding="0"
+                    CornerRadius="17"
+                    ToolTipService.ToolTip="Utsett"
+                    AutomationProperties.Name="Utsett">
+                    <FontIcon Glyph="&#xE823;" FontSize="14" />
+                    <Button.Flyout>
+                        <MenuFlyout x:Name="UtsettMeny" Placement="BottomEdgeAlignedLeft" Opening="UtsettMeny_Opening" />
+                    </Button.Flyout>
+                </Button>
                 <!-- ✦ Gjøremål (som Brev iPhone/Mac 18.12.2026): grå = ingen, grønn = ligger i Gjøreliste -->
                 <Button
                     x:Name="GjoremalKnapp"

@@ -38,6 +38,8 @@ namespace Brev.Win.Views
         LagGjoremal,
         /// <summary>«Ikke spam» i leseren når e-posten ligger i Søppelpost (som iPhone/Mac 21.12.2026).</summary>
         IkkeSpam,
+        /// <summary>Utsett e-posten til <see cref="LeserHandlingArgs.Tid"/> (null = ta bort utsettelsen).</summary>
+        Utsett,
     }
 
     public sealed class LeserHandlingArgs : EventArgs
@@ -55,6 +57,9 @@ namespace Brev.Win.Views
 
         /// <summary>Mappa ved «Flytt til mappe».</summary>
         public FolderInfo? Mappe { get; }
+
+        /// <summary>Tidspunktet ved «Utsett» (null = ta bort utsettelsen).</summary>
+        public DateTimeOffset? Tid { get; init; }
     }
 
     /// <summary>
@@ -351,6 +356,7 @@ namespace Brev.Win.Views
             SlettKnapp.IsEnabled = har;
             FestKnapp.IsEnabled = har;
             LestKnapp.IsEnabled = har;
+            UtsettKnapp.IsEnabled = har;
             FlereKnapp.IsEnabled = har;
             SvarKnapp.IsEnabled = har;
             VideresendKnapp.IsEnabled = har;
@@ -1421,6 +1427,36 @@ namespace Brev.Win.Views
         /// <summary>Er mappa innboksen til kontoen?</summary>
         public static bool ErInnboks(FolderInfo mappe) =>
             mappe.SpecialUse == MailFolderKind.Inbox || string.Equals(mappe.FullName, "INBOX", StringComparison.OrdinalIgnoreCase);
+
+        // ---- Utsett (som Brev iPhone/Mac): de vage tidsvalgene, eller «Avbryt utsettelsen» når den alt er utsatt ----
+
+        private void UtsettMeny_Opening(object sender, object e)
+        {
+            UtsettMeny.Items.Clear();
+            if (_apen == null)
+            {
+                return;
+            }
+            EpostRad rad = _apen;
+            FyllUtsettMeny(UtsettMeny.Items, rad.Epost, tid =>
+                Handling?.Invoke(this, new LeserHandlingArgs(LeserHandling.Utsett, rad) { Tid = tid }));
+        }
+
+        /// <summary>Valgene i «Utsett», de samme i leseren, på raden og i høyreklikkmenyen.</summary>
+        public static void FyllUtsettMeny(IList<MenuFlyoutItemBase> punkter, MessageSummary epost, Action<DateTimeOffset?> valgt)
+        {
+            if (Utsatt.Til(epost) is DateTimeOffset tilbake)
+            {
+                punkter.Add(new MenuFlyoutItem { Text = "Utsatt til " + Utsatt.Beskriv(tilbake), IsEnabled = false });
+                punkter.Add(Menypunkt("Avbryt utsettelsen", "\uE711", "", () => valgt(null)));
+                punkter.Add(new MenuFlyoutSeparator());
+            }
+            foreach (UtsettValg valg in Utsatt.Valg())
+            {
+                DateTimeOffset tid = valg.Tid;
+                punkter.Add(Menypunkt(valg.Tekst, valg.Ikon, "", () => valgt(tid)));
+            }
+        }
 
         public static MenuFlyoutItem Menypunkt(string tekst, string ikon, string tast, Action handling)
         {

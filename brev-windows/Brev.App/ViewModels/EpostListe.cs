@@ -29,6 +29,8 @@ namespace Brev.Win.ViewModels
         Filter,
         /// <summary>E-post i innboksene fra VIP-avsendere.</summary>
         Vip,
+        /// <summary>E-post i innboksene som er utsatt til senere (se Services/Utsatt).</summary>
+        Utsatt,
     }
 
     /// <summary>Postkassen som er valgt i venstre kolonne.</summary>
@@ -47,7 +49,7 @@ namespace Brev.Win.ViewModels
         };
 
         /// <summary>Lista bygger på den samlede innboksen (som hentes hvert 2. minutt).</summary>
-        public bool ErFraInnboksen => Type is PostkasseType.Innboks or PostkasseType.KontoInnboks or PostkasseType.Festet or PostkasseType.Filter or PostkasseType.Vip;
+        public bool ErFraInnboksen => Type is PostkasseType.Innboks or PostkasseType.KontoInnboks or PostkasseType.Festet or PostkasseType.Filter or PostkasseType.Vip or PostkasseType.Utsatt;
     }
 
     /// <summary>

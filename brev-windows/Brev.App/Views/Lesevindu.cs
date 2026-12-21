@@ -153,7 +153,7 @@ namespace Brev.Win.Views
             {
                 return;
             }
-            hoved.Utfor(e.Handling, e.Rad, e.Mappe);
+            hoved.Utfor(e.Handling, e.Rad, e.Mappe, e.Tid);
             switch (e.Handling)
             {
                 case LeserHandling.Arkiver:

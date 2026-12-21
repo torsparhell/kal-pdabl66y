@@ -247,7 +247,7 @@ namespace Brev.Win.Views
                     ? Strek(konto.ColorIndex)
                     : (punkt.Icon is FontIcon ikon ? new FontIcon { Glyph = ikon.Glyph } : null),
             };
-            if (punkt.InfoBadge is InfoBadge merke && merke.Value > 0)
+            if (punkt.InfoBadge is InfoBadge merke && (merke.Value > 0 || postkasse.Type == PostkasseType.Utsatt))
             {
                 valg.KeyboardAcceleratorTextOverride = merke.Value.ToString(Norsk);
             }

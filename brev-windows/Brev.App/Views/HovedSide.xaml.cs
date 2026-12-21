@@ -121,6 +121,14 @@ namespace Brev.Win.Views
                     VisListe();
                 }
             });
+            // Egen rekkefølge på postkassene (Innstillinger → Generelt): menyen bygges på nytt med en gang
+            Menyrekkefolgen.Endret += (_, _) => DispatcherQueue.TryEnqueue(() =>
+            {
+                if (Epost.Alle.Count > 0)
+                {
+                    ByggMeny();
+                }
+            });
             Kontohenting.Endret += (_, _) => DispatcherQueue.TryEnqueue(() =>
             {
                 // «Logg inn og hent kontoene» nederst i menyen kommer og går med innloggingen
@@ -381,24 +389,33 @@ namespace Brev.Win.Views
                     }
                     _innboksPunkt.IsExpanded = Innstillinger.Felles.InnboksUtfoldet;
                 }
-                Meny.MenuItems.Add(_innboksPunkt);
-                Meny.MenuItems.Add(Punkt("Festet", "", new Postkasse(PostkasseType.Festet, "Festet")));
+                // Postkassene samles først og legges inn i Tors egen rekkefølge (Innstillinger → Generelt), se Menyrekkefolgen
+                var postkasser = new List<NavigationViewItem> { _innboksPunkt };
+                postkasser.Add(Punkt("Festet", "\uE718", new Postkasse(PostkasseType.Festet, "Festet")));
+                // Utsatt (som iPhone/Mac): alltid med antallet, også 0
+                _utsattPunkt = Punkt("Utsatt", "\uE823", new Postkasse(PostkasseType.Utsatt, "Utsatt"));
+                ToolTipService.SetToolTip(_utsattPunkt, "E-post du har utsatt – kommer tilbake i innboksen av seg selv");
+                postkasser.Add(_utsattPunkt);
                 // VIP (som iPhone/Mac 20.12.2026): står bare når du har valgt VIP-avsendere
                 if (VipListe.Antall > 0 || _postkasse.Type == PostkasseType.Vip)
                 {
-                    Meny.MenuItems.Add(Punkt("VIP", "\uE735", new Postkasse(PostkasseType.Vip, "VIP")));
+                    postkasser.Add(Punkt("VIP", "\uE735", new Postkasse(PostkasseType.Vip, "VIP")));
                 }
-                Meny.MenuItems.Add(Punkt("Sendt", "", new Postkasse(PostkasseType.Sendt, "Sendt")));
+                postkasser.Add(Punkt("Sendt", "\uE724", new Postkasse(PostkasseType.Sendt, "Sendt")));
                 _utboksPunkt = Punkt("Utboks", "\uE724", new Postkasse(PostkasseType.Utboks, "Utboks"));
                 ToolTipService.SetToolTip(_utboksPunkt, "E-post som venter på å bli sendt");
-                Meny.MenuItems.Add(Punkt("Kladd", "", new Postkasse(PostkasseType.Kladd, "Kladd")));
+                postkasser.Add(Punkt("Kladd", "\uE70F", new Postkasse(PostkasseType.Kladd, "Kladd")));
                 // «Fra Claude» (som iPhone/Mac 15.12.2026): bare når Claude har laget utkast som venter
                 _fraClaudePunkt = Punkt("Fra Claude", "\uE734", new Postkasse(PostkasseType.FraClaude, "Fra Claude"));
                 ToolTipService.SetToolTip(_fraClaudePunkt, "Utkast Claude har laget til deg – du sender selv");
-                Meny.MenuItems.Add(_fraClaudePunkt);
+                postkasser.Add(_fraClaudePunkt);
                 OppdaterFraClaudePunkt();
-                Meny.MenuItems.Add(_utboksPunkt);
-                Meny.MenuItems.Add(Punkt("Arkiv", "", new Postkasse(PostkasseType.Arkiv, "Arkiv")));
+                postkasser.Add(_utboksPunkt);
+                postkasser.Add(Punkt("Arkiv", "\uE7B8", new Postkasse(PostkasseType.Arkiv, "Arkiv")));
+                foreach (NavigationViewItem punkt in postkasser.OrderBy(p => Menyrekkefolgen.Plass(((Postkasse)p.Tag).Type)))
+                {
+                    Meny.MenuItems.Add(punkt);
+                }
                 // Smarte filtre under postkassene (Tors valg 20.12.2026: i Magasin i menyen «Innboks ⌄»), som iPhone/Mac
                 IReadOnlyList<Regel> filtre = Filterverk.Filtre;
                 if (filtre.Count > 0)
@@ -800,7 +817,8 @@ namespace Brev.Win.Views
             {
                 return;
             }
-            SettTeller(_innboksPunkt, _innboks.Count(m => !m.IsRead && !_skjult.ContainsKey(m.Id) && !_kopier.Contains(m.Id)));
+            SettTeller(_innboksPunkt, _innboks.Count(m => !m.IsRead && !_skjult.ContainsKey(m.Id) && !_kopier.Contains(m.Id) && !Utsatt.Er(m)));
+            OppdaterUtsattPunkt();
             foreach (KeyValuePair<Guid, NavigationViewItem> par in _kontoInnbokser)
             {
                 SettTeller(par.Value, _innboks.Count(m => m.AccountId == par.Key && !m.IsRead && !_skjult.ContainsKey(m.Id)));
@@ -870,6 +888,7 @@ namespace Brev.Win.Views
                 PostkasseType.KontoInnboks => _innboks.Where(m => m.AccountId == _postkasse.KontoId),
                 PostkasseType.Festet => FestetListe(),
                 PostkasseType.Vip => _innboks.Where(m => !_kopier.Contains(m.Id) && VipListe.Er(m.FromAddress)),
+                PostkasseType.Utsatt => _innboks.Where(m => !_kopier.Contains(m.Id) && Utsatt.Er(m)),
                 PostkasseType.Kladd => KladdListe(),
                 PostkasseType.FraClaude => FraClaudeListe(),
                 PostkasseType.Filter => Filterverk.Finn(_postkasse.MappeSti ?? "") is Regel filter
@@ -879,6 +898,11 @@ namespace Brev.Win.Views
                 _ => _eposter,
             };
             kilde = kilde.Where(m => !_skjult.ContainsKey(m.Id) && Epost.Finn(m.AccountId) != null);
+            // Utsatt e-post står bare i «Utsatt» til den våkner (som iPhone/Mac)
+            if (_postkasse.ErFraInnboksen && _postkasse.Type != PostkasseType.Utsatt)
+            {
+                kilde = kilde.Where(m => !Utsatt.Er(m));
+            }
             kilde = _postkasse.ErFraInnboksen ? SlaSammenMotesvar(kilde) : kilde;
 
             string sok = Sok.Text.Trim();
@@ -1546,10 +1570,10 @@ namespace Brev.Win.Views
         // =====================================================================
 
         /// <summary>Knappene i leseren (hovedvinduet og e-post i eget vindu).</summary>
-        private void Leseren_Handling(object? sender, LeserHandlingArgs e) => Utfor(e.Handling, e.Rad, e.Mappe);
+        private void Leseren_Handling(object? sender, LeserHandlingArgs e) => Utfor(e.Handling, e.Rad, e.Mappe, e.Tid);
 
         /// <summary>Gjør handlingen på e-posten. Brukes av leseren her, e-post i eget vindu og Ctrl+K.</summary>
-        internal void Utfor(LeserHandling handling, EpostRad rad, FolderInfo? mappe = null)
+        internal void Utfor(LeserHandling handling, EpostRad rad, FolderInfo? mappe = null, DateTimeOffset? tid = null)
         {
             switch (handling)
             {
@@ -1567,6 +1591,9 @@ namespace Brev.Win.Views
                     break;
                 case LeserHandling.IkkeSpam:
                     _ = IkkeSpamAsync(rad);
+                    break;
+                case LeserHandling.Utsett:
+                    Utsett(rad, tid);
                     break;
                 case LeserHandling.Fest:
                     _ = SettFestetAsync(rad, !rad.ErFestet);
@@ -1687,6 +1714,9 @@ namespace Brev.Win.Views
                     meny.Items.Add(Leser.Menypunkt(VipListe.Er(rad.Epost.FromAddress) ? "Fjern " + rad.Avsender + " fra VIP" : "Legg " + rad.Avsender + " til VIP",
                         "\uE735", "", () => ByttVip(rad)));
                 }
+                var utsett = new MenuFlyoutSubItem { Text = "Utsett", Icon = new FontIcon { Glyph = "\uE823" } };
+                Leser.FyllUtsettMeny(utsett.Items, rad.Epost, tid => Utsett(rad, tid));
+                meny.Items.Add(utsett);
                 meny.Items.Add(new MenuFlyoutSeparator());
                 meny.Items.Add(Leseren.FlyttMeny(rad));
             }

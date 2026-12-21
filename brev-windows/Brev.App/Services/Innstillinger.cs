@@ -93,6 +93,15 @@ namespace Brev.Win.Services
         /// <summary>VIP-avsendere (adresser med små bokstaver). Endres fra høyreklikkmenyen på en e-post, se <see cref="VipListe"/>.</summary>
         public System.Collections.Generic.List<string> Vip { get; set; } = new System.Collections.Generic.List<string>();
 
+        /// <summary>Utsatt e-post: Message-ID → når den skal tilbake i innboksen (se <see cref="Brev.Win.Services.Utsatt"/>).</summary>
+        public System.Collections.Generic.Dictionary<string, DateTimeOffset>? UtsattEpost { get; set; }
+
+        /// <summary>
+        /// Egen rekkefølge på postkassene i menyen (Innstillinger → Generelt → «Rekkefølge i menyen»): navnene på
+        /// postkassetypene, øverst først. Tom = vanlig rekkefølge. Det som ikke står i lista, kommer til slutt.
+        /// </summary>
+        public System.Collections.Generic.List<string> Menyrekkefolge { get; set; } = new System.Collections.Generic.List<string>();
+
         /// <summary>Postkassen som var valgt sist (åpnes igjen når Brev starter).</summary>
         public Brev.Win.ViewModels.Postkasse? SistePostkasse { get; set; }
 

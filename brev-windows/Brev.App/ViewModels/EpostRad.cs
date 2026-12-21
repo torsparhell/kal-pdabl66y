@@ -40,13 +40,17 @@ namespace Brev.Win.ViewModels
 
         public string Forhandsvisning => (_epost.Preview ?? "").Replace("\r", " ").Replace("\n", " ").Trim();
 
-        public string Tid => Datotekst.Liste(_epost.Date);
+        /// <summary>Tiden til høyre på raden. Utsatt e-post viser når den kommer tilbake.</summary>
+        public string Tid => Utsatt.Til(_epost) is DateTimeOffset tilbake ? "Tilbake " + Utsatt.Beskriv(tilbake) : Datotekst.Liste(_epost.Date);
 
         /// <summary>Gul stjerne foran navnet når avsenderen er VIP (som iPhone/Mac 20.12.2026).</summary>
         public string VipStjerne => VipListe.Er(_epost.FromAddress) ? "★ " : "";
 
         /// <summary>VIP-lista er endret: stjerna på raden oppdateres.</summary>
         public void VipEndret() => Endret(nameof(VipStjerne));
+
+        /// <summary>E-posten er utsatt (eller ikke lenger utsatt): tiden på raden vises på nytt.</summary>
+        public void UtsattEndret() => Endret(nameof(Tid));
 
         public string Initialer => Farger.Initialer(Avsender);
 

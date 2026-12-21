@@ -88,6 +88,9 @@
                             Text="Så lenge står «Sender · Angre» etter Send."
                             TextWrapping="Wrap"
                             Opacity="0.7" />
+                        <!-- Postkassene i egen rekkefølge (som Brev Mac 17.12.2026 – her med Flytt opp/ned, ikke dra) -->
+                        <TextBlock Text="Rekkefølge i menyen" Margin="0,12,0,0" />
+                        <StackPanel x:Name="RekkefolgeListe" Spacing="4" />
                         <TextBlock
                             x:Name="VersjonTekst"
                             Margin="0,16,0,0"

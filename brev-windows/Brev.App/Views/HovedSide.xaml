@@ -48,8 +48,21 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <!-- Arkiver rett på raden (Tor 18.12.2026: på Windows sveiper han ikke, og musa skal flyttes kort) -->
-                    <Button
-                        Grid.Column="3"
+                    <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                        <!-- Utsett rett på raden (Tor 21.12.2026: «Utsett: knapp i leseren og på raden») -->
+                        <Button
+                            Width="32"
+                            Height="32"
+                            Padding="0"
+                            VerticalAlignment="Center"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Click="RadUtsett_Click"
+                            AutomationProperties.Name="Utsett"
+                            ToolTipService.ToolTip="Utsett">
+                            <FontIcon Glyph="&#xE823;" FontSize="14" />
+                        </Button>
+                        <Button
                         Width="36"
                         Height="32"
                         Padding="0"
@@ -61,6 +74,7 @@
                         ToolTipService.ToolTip="Arkiver (E)">
                         <FontIcon Glyph="&#xE7B8;" FontSize="15" />
                     </Button>
+                    </StackPanel>
 
                     <Ellipse
                         Width="8"
@@ -202,8 +216,21 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <!-- Arkiver rett på raden (Tor 18.12.2026: på Windows sveiper han ikke, og musa skal flyttes kort) -->
-                    <Button
-                        Grid.Column="8"
+                    <StackPanel Grid.Column="8" Orientation="Horizontal" VerticalAlignment="Center">
+                        <!-- Utsett rett på raden (Tor 21.12.2026: «Utsett: knapp i leseren og på raden») -->
+                        <Button
+                            Width="32"
+                            Height="32"
+                            Padding="0"
+                            VerticalAlignment="Center"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Click="RadUtsett_Click"
+                            AutomationProperties.Name="Utsett"
+                            ToolTipService.ToolTip="Utsett">
+                            <FontIcon Glyph="&#xE823;" FontSize="14" />
+                        </Button>
+                        <Button
                         Width="36"
                         Height="32"
                         Padding="0"
@@ -215,6 +242,7 @@
                         ToolTipService.ToolTip="Arkiver (E)">
                         <FontIcon Glyph="&#xE7B8;" FontSize="15" />
                     </Button>
+                    </StackPanel>
 
                     <!-- «Ikke spam» i Søppelpost: liten rund knapp til venstre på raden (Tor 20.12.2026: også i den brede lista) -->
                     <Button
@@ -314,8 +342,21 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <Button
-                        Grid.Column="3"
+                    <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                        <!-- Utsett rett på raden (Tor 21.12.2026: «Utsett: knapp i leseren og på raden») -->
+                        <Button
+                            Width="32"
+                            Height="32"
+                            Padding="0"
+                            VerticalAlignment="Center"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Click="RadUtsett_Click"
+                            AutomationProperties.Name="Utsett"
+                            ToolTipService.ToolTip="Utsett">
+                            <FontIcon Glyph="&#xE823;" FontSize="14" />
+                        </Button>
+                        <Button
                         Width="36"
                         Height="32"
                         Padding="0"
@@ -327,6 +368,7 @@
                         ToolTipService.ToolTip="Arkiver (E)">
                         <FontIcon Glyph="&#xE7B8;" FontSize="15" />
                     </Button>
+                    </StackPanel>
 
                     <Ellipse
                         Width="8"

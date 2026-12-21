@@ -92,6 +92,7 @@ namespace Brev.Win.Views
             AngreSendingBoks.SelectedIndex = sek <= 6 ? 0 : sek <= 10 ? 1 : sek <= 20 ? 2 : 3;
             _laster = false;
             VersjonTekst.Text = "Brev for Windows, versjon " + UpdateService.Felles.DenneVersjonen;
+            ByggRekkefolge();
 
             ReglerDel.Boble = ReglerBoble;
             ByggTasteliste();
