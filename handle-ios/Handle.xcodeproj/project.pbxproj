@@ -13,6 +13,7 @@
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		EA0000000000000000000002 /* Handle */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Handle; sourceTree = "<group>"; };
+		EA0000000000000000000090 /* FellesHandle */ = {isa = PBXFileSystemSynchronizedRootGroup; name = FellesHandle; path = ../felles/Handle; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -31,6 +32,7 @@
 			isa = PBXGroup;
 			children = (
 				EA0000000000000000000002 /* Handle */,
+				EA0000000000000000000090 /* FellesHandle */,
 				EA0000000000000000000012 /* Handle-Info.plist */,
 				EA0000000000000000000005 /* Products */,
 			);
@@ -61,6 +63,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				EA0000000000000000000002 /* Handle */,
+				EA0000000000000000000090 /* FellesHandle */,
 			);
 			name = Handle;
 			packageProductDependencies = (
@@ -186,7 +189,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.handle;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -218,7 +221,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.handle;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;

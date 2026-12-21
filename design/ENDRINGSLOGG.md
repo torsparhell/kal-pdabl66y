@@ -1151,3 +1151,8 @@ Leseren i Søppelpost viser «Ikke spam» i stedet for Arkiver (iPhone og Mac). 
 
 ## 21.12.2026 – Handle: ny app (skjelett)
 - Ny iPhone-app `handle-ios/` (bundle-ID `no.sparhell.handle`), foreløpig bare tittelen «Handle». Farge: rolig eplegrønn, ikon: hvit handlevogn (Claudes valg, Tor har ikke sett det). Lista bygges etter skisse 3A i `felles/Handle/`.
+
+## 21.12.2026 – Handle 1.1: hovedlista og «Ny vare» (skisse 3A), felles kode i `felles/Handle/`
+- Hovedlista (sirkel + vare, hvem som la den inn i grått når det er den andre, «Pleier å kjøpe» som brikker, tannhjul og klokke i søylen, uthevet + nederst), arket «Ny vare» (forslag fra tidligere kjøp, «Lagt til: …», Ferdig), «Handlet» bak klokka og Innstillinger bak tannhjulet. Angre i boblen nederst, virker uten nett.
+- Avvik fra skissen: liten grå Slett-knapp på raden (som Hjem har i dag), og en «Legg til»-knapp ved tekstfeltet.
+- Angre: revert commitene «Handle: …» fra 21.12.2026; databasen: `drop function public.handle_varer(integer); drop policy handle_delt on public.hjem_liste;`.

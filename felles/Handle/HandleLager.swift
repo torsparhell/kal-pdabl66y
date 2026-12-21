@@ -1,0 +1,408 @@
+import Felles
+import Foundation
+import SwiftUI
+
+// MARK: - Handle: den delte dagligvarelista (Tor 21.12.2026, skisse 3A)
+//
+// Synkronisert mappe (som felles/Kalender): kompileres rett inn i Handle, og etter hvert Hjem og Gjøreliste,
+// så alle viser nøyaktig samme side. Dataene er tabellen hjem_liste med liste = 'handle'.
+// Alt her heter Handle…, så navnene ikke kolliderer med appenes egne `Store`, `API` og `ListeRad`.
+
+/// Én vare på lista (en rad i hjem_liste).
+struct HandleVare: Codable, Identifiable, Equatable {
+    var id: String
+    var tekst: String
+    var done: Bool
+    var done_at: String?
+    var laget_av: String?
+    var created_at: String
+}
+
+/// En vare som er kjøpt før (fra databasefunksjonen handle_varer) – til «Pleier å kjøpe» og forslagene.
+struct HandleKjent: Codable, Identifiable, Equatable {
+    var tekst: String
+    var ganger: Int
+    var id: String { tekst.lowercased() }
+}
+
+/// Det appen rundt gir lista: innloggingen og hva som skjer når noe er endret.
+enum HandleOppsett {
+    /// Gyldig tilgangsnøkkel for Supabase (appens egen innlogging). nil = ikke logget inn.
+    nonisolated(unsafe) static var tilgang: (@Sendable () async -> String?)?
+    /// Kalles etter at en endring er lagret på enheten (Hjem oppdaterer widgeten, Gjøreliste raden sin).
+    nonisolated(unsafe) static var etterEndring: (@MainActor @Sendable () -> Void)?
+    /// Kalles når alt på lista er krysset av (Gjøreliste gir poeng). Antall varer som ble handlet.
+    nonisolated(unsafe) static var altHandlet: (@MainActor @Sendable (Int) -> Void)?
+    /// Bare Handle-appen: «Logg ut» i innstillingene. nil = raden vises ikke (Hjem og Gjøreliste har sin egen).
+    nonisolated(unsafe) static var loggUt: (@MainActor @Sendable () -> Void)?
+}
+
+/// Feilen i banneret øverst: hvilken tjeneste, feilkoden og hva som skjedde (designreglene 7b).
+struct HandleFeil: Identifiable, Equatable {
+    let id = UUID()
+    var tjeneste: String
+    var kode: String
+    var tekst: String
+}
+
+/// Det som står i angre-boblen nederst.
+struct HandleAngre: Identifiable, Equatable {
+    enum Art: Equatable { case handlet, slettet }
+    let id = UUID()
+    var art: Art
+    var vare: HandleVare
+}
+
+private struct HandleBuffer: Codable {
+    var varer: [HandleVare] = []
+    var kjente: [HandleKjent] = []
+    var handlet: [HandleVare] = []
+    var ko: [VentendeOp] = []
+    var oppdatert: Date?
+}
+
+private enum HandleNettFeil: Error {
+    case ikkeInnlogget
+    case http(Int, String)
+}
+
+@MainActor
+final class HandleLager: ObservableObject {
+    static let felles = HandleLager()
+
+    /// Alt som står på lista nå (ikke krysset av), eldste først.
+    @Published private(set) var varer: [HandleVare] = []
+    /// Tidligere kjøp, vanligste først.
+    @Published private(set) var kjente: [HandleKjent] = []
+    /// Det som er handlet de siste ukene, nyeste først (klokka i søylen).
+    @Published private(set) var handlet: [HandleVare] = []
+    @Published private(set) var ko: [VentendeOp] = []
+    @Published private(set) var oppdatert: Date?
+    @Published private(set) var lastet = false
+    /// Satt når siste forsøk mot serveren feilet på grunn av nett («Uten nett», «Får ikke kontakt»).
+    @Published private(set) var frakoblet: String?
+    @Published var feil: HandleFeil?
+    @Published var angre: HandleAngre?
+    /// Innloggingen mangler eller er gått ut – appen viser «Logg inn» i hovedvinduet.
+    @Published var utlogget = false
+
+    /// Hvem som bruker denne enheten («Tor» eller «Elisabeth»). Hjem bruker samme nøkkel («hvem»).
+    /// Leses hver gang, så et bytte i Hjems egne innstillinger gjelder her også.
+    var hvem: String {
+        get { UserDefaults.standard.string(forKey: "hvem") ?? "Tor" }
+        set { objectWillChange.send(); UserDefaults.standard.set(newValue, forKey: "hvem") }
+    }
+
+    private static let tabell = "hjem_liste"
+    private var endringsNr = 0
+    private var sender = false
+
+    private static let fil: URL = {
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("handle-lager.json")
+    }()
+
+    init() {
+        if let d = try? Data(contentsOf: Self.fil), let b = try? JSONDecoder().decode(HandleBuffer.self, from: d) {
+            varer = b.varer; kjente = b.kjente; handlet = b.handlet; ko = b.ko; oppdatert = b.oppdatert
+            lastet = b.oppdatert != nil
+        }
+    }
+
+    private func lagre() {
+        let b = HandleBuffer(varer: varer, kjente: kjente, handlet: handlet, ko: ko, oppdatert: oppdatert)
+        if let d = try? JSONEncoder().encode(b) { try? d.write(to: Self.fil, options: .atomic) }
+    }
+
+    // MARK: Det skjermene viser
+
+    /// «Pleier å kjøpe»: de vanligste tidligere varene som ikke står på lista nå.
+    var pleier: [HandleKjent] {
+        let paa = Set(varer.map { $0.tekst.lowercased() })
+        return Array(kjente.filter { !paa.contains($0.id) }.prefix(3))
+    }
+
+    /// Forslag mens han skriver: tidligere varer som begynner med (eller inneholder) teksten og ikke står på lista.
+    func forslag(_ sok: String) -> [HandleKjent] {
+        let s = sok.trimmingCharacters(in: .whitespaces).lowercased()
+        let paa = Set(varer.map { $0.tekst.lowercased() })
+        let ledige = kjente.filter { !paa.contains($0.id) }
+        guard !s.isEmpty else { return Array(ledige.prefix(6)) }
+        let starter = ledige.filter { $0.id.hasPrefix(s) }
+        let inneholder = ledige.filter { !$0.id.hasPrefix(s) && $0.id.contains(s) }
+        return Array((starter + inneholder).filter { $0.id != s }.prefix(6))
+    }
+
+    /// «Melk, egg, kaffe og kattemat» – hele navn, aldri kuttet. Mange varer: de fem første «og 7 til».
+    static func varetekst(_ navn: [String]) -> String {
+        guard let forste = navn.first else { return "" }
+        var deler = [forste] + navn.dropFirst().map { $0.prefix(1).lowercased() + $0.dropFirst() }
+        if deler.count > 6 {
+            let rest = deler.count - 5
+            deler = Array(deler.prefix(5)) + ["\(rest) til"]
+        }
+        if deler.count == 1 { return deler[0] }
+        return deler.dropLast().joined(separator: ", ") + " og " + (deler.last ?? "")
+    }
+
+    var ventendeTekst: String { ko.count == 1 ? "1 endring sendes når nettet er tilbake." : "\(ko.count) endringer sendes når nettet er tilbake." }
+
+    // MARK: Endringer (alt lagres på enheten med en gang og sendes når det er nett)
+
+    enum LagtTil { case ny, fantes, tom }
+
+    /// Legger en vare på lista. Står den der fra før, legges den ikke inn to ganger.
+    @discardableResult
+    func leggTil(_ tekst: String) -> LagtTil {
+        let t = tekst.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return .tom }
+        if varer.contains(where: { $0.tekst.lowercased() == t.lowercased() }) { return .fantes }
+        let id = UUID().uuidString.lowercased()
+        let naa = Self.iso()
+        let v = HandleVare(id: id, tekst: t, done: false, done_at: nil, laget_av: hvem, created_at: naa)
+        withAnimation(.snappy) { varer.append(v) }
+        iKo(.settInn(Self.tabell, id, ["id": id, "liste": "handle", "tekst": t, "laget_av": hvem]))
+        return .ny
+    }
+
+    /// Krysser av: raden klapper sammen, og Angre står i boblen nederst.
+    func kryssAv(_ v: HandleVare) {
+        guard let i = varer.firstIndex(where: { $0.id == v.id }) else { return }
+        fullforAngre()
+        var ferdig = varer[i]
+        let naa = Self.iso()
+        ferdig.done = true; ferdig.done_at = naa
+        let antall = varer.count
+        withAnimation(.snappy) {
+            varer.remove(at: i)
+            handlet.insert(ferdig, at: 0)
+            angre = HandleAngre(art: .handlet, vare: ferdig)
+        }
+        iKo(.oppdater(Self.tabell, v.id, ["done": true, "done_at": naa, "updated_at": naa]))
+        if varer.isEmpty { HandleOppsett.altHandlet?(antall) }
+        skjulAngreOmLitt()
+    }
+
+    /// Sletter en vare (skrevet feil). Slettingen sendes først når angre-boblen er borte.
+    func slett(_ v: HandleVare) {
+        guard varer.contains(where: { $0.id == v.id }) else { return }
+        fullforAngre()
+        endringsNr += 1
+        withAnimation(.snappy) {
+            varer.removeAll { $0.id == v.id }
+            angre = HandleAngre(art: .slettet, vare: v)
+        }
+        lagre()
+        HandleOppsett.etterEndring?()
+        skjulAngreOmLitt()
+    }
+
+    /// «Angre» i boblen: varen kommer tilbake på lista.
+    func angreSiste() {
+        guard let a = angre else { return }
+        var v = a.vare
+        v.done = false; v.done_at = nil
+        withAnimation(.snappy) {
+            angre = nil
+            handlet.removeAll { $0.id == v.id }
+            if !varer.contains(where: { $0.id == v.id }) {
+                varer.append(v)
+                varer.sort { $0.created_at < $1.created_at }
+            }
+        }
+        switch a.art {
+        case .handlet: iKo(.oppdater(Self.tabell, v.id, ["done": false, "done_at": NSNull(), "updated_at": Self.iso()]))
+        case .slettet: endringsNr += 1; lagre(); HandleOppsett.etterEndring?()
+        }
+    }
+
+    /// Legger en vare som er handlet før, på lista igjen (fra «Handlet» og «Pleier å kjøpe»).
+    @discardableResult
+    func leggPaaIgjen(_ tekst: String) -> LagtTil { leggTil(tekst) }
+
+    /// Gjør ferdig det som står i angre-boblen: en sletting legges i køen. Kalles når tiden er ute, ved neste
+    /// handling og når appen legges bort, så slettingen ikke går tapt om appen lukkes innen seks sekunder.
+    func fullforAngre() {
+        guard let a = angre else { return }
+        withAnimation(.snappy) { angre = nil }
+        if a.art == .slettet { iKo(.slett(Self.tabell, a.vare.id)) }
+    }
+
+    private func skjulAngreOmLitt() {
+        guard let id = angre?.id else { return }
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(6))   // angre-boblen står i seks sekunder, som i Mail
+            guard let self, self.angre?.id == id else { return }
+            self.fullforAngre()
+        }
+    }
+
+    private func iKo(_ op: VentendeOp) {
+        endringsNr += 1
+        Lagringsko.leggTil(op, i: &ko, sender: sender)
+        lagre()
+        HandleOppsett.etterEndring?()
+        Task { await sendVentende() }
+    }
+
+    // MARK: Nett
+
+    /// Sender det som venter, i rekkefølge. Stopper ved første feil som skyldes nett.
+    func sendVentende() async {
+        guard !sender else { return }
+        sender = true
+        defer { sender = false }
+        while let e = ko.first {
+            if let i = ko.firstIndex(where: { $0.id == e.id }) { ko[i].forsokt = true; lagre() }
+            do {
+                switch e.art {
+                case .settInn:
+                    try await rest("POST", Self.tabell, query: [URLQueryItem(name: "on_conflict", value: "id")], body: e.felter,
+                                   prefer: "resolution=ignore-duplicates,return=minimal")
+                case .oppdater:
+                    try await rest("PATCH", Self.tabell, query: [URLQueryItem(name: "id", value: "eq.\(e.radId)")], body: e.felter,
+                                   prefer: "return=minimal")
+                case .slett:
+                    try await rest("DELETE", Self.tabell, query: [URLQueryItem(name: "id", value: "eq.\(e.radId)")], body: nil,
+                                   prefer: "return=minimal")
+                }
+                ko.removeAll { $0.id == e.id }
+                lagre()
+            } catch HandleNettFeil.ikkeInnlogget {
+                utlogget = true; return
+            } catch let u as URLError {
+                frakoblet = Self.frakobletTekst(u); return
+            } catch HandleNettFeil.http(let kode, _) where Lagringsko.midlertidig(httpKode: kode) {
+                frakoblet = "Får ikke kontakt med serveren"; return
+            } catch let avvist as HandleNettFeil {   // sjekk-ok: bare 4xx utenom 401, 408 og 429 kommer hit – nett, 5xx og utløpt innlogging er tatt over
+                // Serveren har avvist selve endringen: ta den ut, så køen ikke låser seg, og si fra i banneret.
+                ko.removeAll { $0.id == e.id }
+                lagre()
+                visFeil("Lagring på serveren", "En endring i handlelista ble avvist.", avvist, sted: "handle-sending")
+            } catch {
+                // Ukjent feil: behold endringen og prøv igjen ved neste henting.
+                frakoblet = "Får ikke kontakt"; return
+            }
+        }
+    }
+
+    /// Henter lista og tidligere kjøp. Det som venter på å bli sendt, blir stående på skjermen.
+    func last() async {
+        guard HandleOppsett.tilgang != nil else { return }
+        await sendVentende()
+        let nr = endringsNr
+        do {
+            let siden = Self.iso(Date().addingTimeInterval(-30 * 24 * 3600))
+            async let aapne: [HandleVare] = hent(Self.tabell, [
+                URLQueryItem(name: "select", value: "id,tekst,done,done_at,laget_av,created_at"),
+                URLQueryItem(name: "liste", value: "eq.handle"),
+                URLQueryItem(name: "done", value: "eq.false"),
+                URLQueryItem(name: "order", value: "created_at"),
+            ])
+            async let ferdige: [HandleVare] = hent(Self.tabell, [
+                URLQueryItem(name: "select", value: "id,tekst,done,done_at,laget_av,created_at"),
+                URLQueryItem(name: "liste", value: "eq.handle"),
+                URLQueryItem(name: "done", value: "eq.true"),
+                URLQueryItem(name: "done_at", value: "gte.\(siden)"),
+                URLQueryItem(name: "order", value: "done_at.desc"),
+                URLQueryItem(name: "limit", value: "100"),
+            ])
+            async let kjent: [HandleKjent] = hentKjente()
+            let (a, f, k) = try await (aapne, ferdige, kjent)
+            utlogget = false
+            frakoblet = nil
+            guard nr == endringsNr, ko.isEmpty else { oppdatert = Date(); lastet = true; lagre(); return }
+            var nye = a
+            if let ang = angre, ang.art == .slettet { nye.removeAll { $0.id == ang.vare.id } }
+            if nye != varer { withAnimation(.snappy) { varer = nye } }
+            if f != handlet { handlet = f }
+            if k != kjente { kjente = k }
+            oppdatert = Date()
+            lastet = true
+            lagre()
+            HandleOppsett.etterEndring?()
+        } catch HandleNettFeil.ikkeInnlogget {
+            utlogget = true
+        } catch is CancellationError {
+        } catch let u as URLError where u.code == .cancelled {
+        } catch let u as URLError {
+            frakoblet = Self.frakobletTekst(u)
+        } catch {
+            frakoblet = "Får ikke kontakt med serveren"
+            if !lastet { visFeil("Henting av handlelista", "Lista kunne ikke hentes.", error, sted: "handle-henting") }
+            else { Feillogg.logg("handle-henting", "Henting av handlelista feilet (\(Self.kode(error)))", feil: error) }
+        }
+    }
+
+    /// Tømmer alt på enheten (når appen logger ut).
+    func tomAlt() {
+        varer = []; kjente = []; handlet = []; ko = []; oppdatert = nil; lastet = false; angre = nil; feil = nil
+        try? FileManager.default.removeItem(at: Self.fil)
+    }
+
+    private func visFeil(_ tjeneste: String, _ tekst: String, _ error: Error, sted: String) {
+        let f = HandleFeil(tjeneste: tjeneste, kode: Self.kode(error), tekst: tekst)
+        withAnimation(.snappy) { feil = f }
+        Feillogg.logg(sted, "\(tjeneste) feilet (\(f.kode)): \(tekst)", feil: error)
+    }
+
+    private func hentKjente() async throws -> [HandleKjent] {
+        let d = try await rest("POST", "rpc/handle_varer", query: [], body: Data("{\"antall\":200}".utf8), prefer: nil)
+        return try JSONDecoder().decode([HandleKjent].self, from: d)
+    }
+
+    private func hent<T: Decodable>(_ tabell: String, _ query: [URLQueryItem]) async throws -> T {
+        let d = try await rest("GET", tabell, query: query, body: nil, prefer: nil)
+        return try JSONDecoder().decode(T.self, from: d)
+    }
+
+    @discardableResult
+    private func rest(_ metode: String, _ sti: String, query: [URLQueryItem], body: Data?, prefer: String?) async throws -> Data {
+        guard let hentTilgang = HandleOppsett.tilgang, let nokkel = await hentTilgang() else { throw HandleNettFeil.ikkeInnlogget }
+        var deler = URLComponents(url: Supabase.url.appendingPathComponent("rest/v1/" + sti), resolvingAgainstBaseURL: false)!
+        if !query.isEmpty { deler.queryItems = query }
+        var req = URLRequest(url: deler.url!)
+        req.httpMethod = metode
+        req.timeoutInterval = 30
+        req.setValue(Supabase.nokkel, forHTTPHeaderField: "apikey")
+        req.setValue("Bearer \(nokkel)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let prefer { req.setValue(prefer, forHTTPHeaderField: "Prefer") }
+        req.httpBody = body
+        let (data, svar) = try await URLSession.shared.data(for: req)
+        let kode = (svar as? HTTPURLResponse)?.statusCode ?? 0
+        if kode == 401 { throw HandleNettFeil.ikkeInnlogget }
+        guard (200..<300).contains(kode) else { throw HandleNettFeil.http(kode, String(data: data, encoding: .utf8) ?? "") }
+        return data
+    }
+
+    // MARK: Hjelpere
+
+    private static func frakobletTekst(_ e: URLError) -> String {
+        switch e.code {
+        case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed, .internationalRoamingOff: return "Uten nett"
+        default: return "Får ikke kontakt"
+        }
+    }
+
+    private static func kode(_ error: Error) -> String {
+        if let u = error as? URLError { return "nett \(u.code.rawValue)" }
+        if let h = error as? HandleNettFeil, case .http(let k, _) = h { return "HTTP \(k)" }
+        let n = error as NSError
+        return "\(n.domain.split(separator: ".").last.map(String.init) ?? n.domain) \(n.code)"
+    }
+
+    private static let isoFormat: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f
+    }()
+    static func iso(_ d: Date = Date()) -> String { isoFormat.string(from: d) }
+    static func dato(_ s: String?) -> Date? {
+        guard let s else { return nil }
+        if let d = isoFormat.date(from: s) { return d }
+        let uten = ISO8601DateFormatter()
+        return uten.date(from: s)
+    }
+}
