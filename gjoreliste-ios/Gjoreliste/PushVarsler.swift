@@ -45,6 +45,18 @@ final class PushVarsler {
     }
 }
 
+/// Sørger for at et svar til iOS gis nøyaktig én gang – enten når jobben er ferdig eller når tiden er ute.
+final class EnGang: @unchecked Sendable {
+    private var gjort = false
+    private let las = NSLock()
+    func forste() -> Bool {
+        las.lock(); defer { las.unlock() }
+        if gjort { return false }
+        gjort = true
+        return true
+    }
+}
+
 final class GjorelisteAppDelegate: NSObject, UIApplicationDelegate {
     /// Widget i bakgrunnen (Tor 17.12.2026): hjemskjerm-widgeten viser bare det appen sist lagret.
     /// To veier vekker appen så den henter lista og skriver widgeten på nytt, uten at Tor åpner den:
@@ -56,14 +68,30 @@ final class GjorelisteAppDelegate: NSObject, UIApplicationDelegate {
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.widgetOppgave, using: nil) { oppgave in
             Self.planleggBakgrunn()
+            // iOS avslutter appen hvis jobben ikke melder seg ferdig når tiden er ute. Hentingen går i sin egen
+            // oppgave og lar seg ikke avbryte, så utløpet melder fra selv (fe-gjoreliste-05).
+            let meldt = EnGang()
             let jobb = Task { @MainActor in
-                if Store.shared.loggedIn { await Store.shared.load() }
-                oppgave.setTaskCompleted(success: true)
+                if Store.shared.loggedIn { await Self.hentIBakgrunnen() }
+                if meldt.forste() { oppgave.setTaskCompleted(success: true) }
             }
-            oppgave.expirationHandler = { jobb.cancel() }
+            oppgave.expirationHandler = {
+                jobb.cancel()
+                if meldt.forste() { oppgave.setTaskCompleted(success: false) }
+            }
         }
         Self.planleggBakgrunn()
         return true
+    }
+
+    /// Henter lista når iOS har vekket appen: ett forsøk uten ventepauser, og avkrysninger fra widgeten (som hentingen
+    /// tar med før widgeten skrives) er sendt før appen melder seg ferdig og kan fryses (fe-gjoreliste-02 og -05).
+    @MainActor static func hentIBakgrunnen() async {
+        Store.ettForsok = true
+        await Store.shared.load()
+        Store.ettForsok = false
+        await Store.shared.ventPaKo()
+        Store.shared.skrivCacheNa()
     }
 
     static func planleggBakgrunn() {
@@ -75,11 +103,20 @@ final class GjorelisteAppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
                      fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
         guard userInfo["type"] as? String == "widget" else { completionHandler(.noData); return }
+        // iOS gir 30 sekunder. Svaret gis når hentingen er ferdig, og senest etter 25 sekunder.
+        let meldt = EnGang()
         Task { @MainActor in
             // Er appen åpen, holder Live-koblingen lista oppdatert fra før.
-            guard Store.shared.loggedIn, application.applicationState != .active else { completionHandler(.noData); return }
-            await Store.shared.load()
-            completionHandler(.newData)
+            guard Store.shared.loggedIn, application.applicationState != .active else {
+                if meldt.forste() { completionHandler(.noData) }
+                return
+            }
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(25))
+                if meldt.forste() { completionHandler(.failed) }
+            }
+            await Self.hentIBakgrunnen()
+            if meldt.forste() { completionHandler(.newData) }
         }
     }
 
@@ -144,7 +181,8 @@ final class VarselVisning: ObservableObject {
     private var sist: (id: Int?, tittel: String?)
 
     /// Viser teksten fra varselet med en gang, og henter så hele varselet fra databasen.
-    /// Uten id (varsler sendt før 20.12.2026): det siste varselet med samme tittel, ellers det siste.
+    /// Uten id (varsler sendt før 20.12.2026): det siste varselet med samme tittel. Finnes det ikke, står teksten fra
+    /// selve varselet – før ble den byttet ut med det siste varselet i tabellen, altså et helt annet (fe-gjoreliste-04).
     func apne(id: Int?, tittel: String?, tekst: String?, dato: Date?) async {
         if let tekst, !tekst.isEmpty {
             vist = VarselRad(id: id ?? -1, sendt: dato.map { ISO8601DateFormatter().string(from: $0) },
@@ -165,10 +203,6 @@ final class VarselVisning: ObservableObject {
             if rad == nil, let tittel, !tittel.isEmpty {
                 rad = try await API.shared.select("gjoreliste_varsler", [URLQueryItem(name: "tittel", value: "eq.\(tittel)"),
                     URLQueryItem(name: "order", value: "sendt.desc"), URLQueryItem(name: "limit", value: "1")]).first
-            }
-            if rad == nil {
-                rad = try await API.shared.select("gjoreliste_varsler", [URLQueryItem(name: "order", value: "sendt.desc"),
-                                                                        URLQueryItem(name: "limit", value: "1")]).first
             }
             if let rad { vist = rad }
         } catch {

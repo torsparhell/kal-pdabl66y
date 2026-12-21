@@ -32,7 +32,7 @@ struct GjorelisteMacApp: App {
             .task { if store.loggedIn { GjoreLive.shared.start(store); await store.load(); store.sjekkSidenSist() } }
             .onChange(of: phase) { _, p in
                 if p == .active, store.loggedIn { GjoreLive.shared.start(store); Task { await store.load(); store.sjekkSidenSist(); await store.merkeVedAapning() } }
-                if p != .active { store.merkSidenSistSett() }
+                if p != .active { store.skrivCacheNa(); store.merkSidenSistSett() }
             }
             // Live (Tor 13.12.2026): på Macen står forbindelsen åpen også når vinduet ikke er i front,
             // så lista følger med mens du ser på den og skriver på telefonen
@@ -185,8 +185,7 @@ final class VarselKnapper: NSObject, UNUserNotificationCenterDelegate {
         guard let t = store.tasks.first(where: { $0.id == id }) else {
             // Oppgaven finnes ikke lenger (slettet, gjort et annet sted): si fra i stedet for å ikke gjøre noe (gk-gjoreliste-2-19)
             if handling == "gjort" || handling == "imorgen" {
-                store.error = "Fant ikke oppgaven fra varselet. Den kan være gjort eller strøket et annet sted."
-                store.errorKode = "Gjøreliste · varsel"
+                store.visFeil("Fant ikke oppgaven fra varselet. Den kan være gjort eller strøket et annet sted.", kode: "Gjøreliste · varsel")
             }
             return
         }

@@ -436,7 +436,7 @@ struct MacMainView: View {
 
     private func ticker() async {
         var n = 0
-        await store.oppdaterBorte()
+        var borteOk = await store.oppdaterBorte()
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(30))
             store.tick()
@@ -445,7 +445,10 @@ struct MacMainView: View {
             // Bare når innboksene vises og Live ikke står (Live melder endringer i tellerne, gk-gjoreliste-2-14)
             if n % 2 == 0 && store.settings.innbokser && !GjoreLive.shared.tilkoblet { await store.lastTellere() }
             // Kalenderen hvert femte minutt: møte eller kontordag legger hjemmetingene sammen
-            if n % 10 == 0 { await store.oppdaterBorte(); if !store.borteNa { visHjemmeLikevel = false } }
+            // Mellom hentingene regnes det på nytt hvert halve minutt fra kalenderen som alt er hentet, og en henting
+            // som feilet, prøves igjen ved neste tikk i stedet for å bli stående som «ikke borte» (Tors funn 21.12.2026)
+            borteOk = await store.oppdaterBorte(hent: n % 10 == 0 || !borteOk)
+            if !store.borteNa { visHjemmeLikevel = false }
         }
     }
 }
@@ -1297,8 +1300,8 @@ struct MacLoginView: View {
             await store.accountAdded()
         } catch {
             // I banneret øverst med tjeneste og kode, ikke rød tekst (gk-gjoreliste-2-09)
-            store.error = "Kunne ikke logge inn. \(norskFeil(error, innlogging: true))"
-            store.errorKode = Store.feilKode(error)
+            // «Prøv igjen» i banneret logger inn på nytt med det som står i feltene (fe-gjoreliste-15)
+            store.visFeil("Kunne ikke logge inn. \(norskFeil(error, innlogging: true))", kode: Store.feilKode(error)) { await login() }
         }
     }
 }

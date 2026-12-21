@@ -116,7 +116,7 @@ struct Vedlegg: Codable, Hashable {
 }
 struct Sted: Codable, Hashable { var navn: String?; var lat: Double; var lon: Double; var radius: Double? }
 /// Noe du venter på fra andre (tabellen waiting), samme felt som nettsidens Venter-fane (Tor 13.12.2026).
-struct WaitRow: Codable, Identifiable {
+struct WaitRow: Codable, Identifiable, Equatable {
     var id: String
     var log: [String]?
     var who: String?
@@ -128,8 +128,8 @@ struct WaitRow: Codable, Identifiable {
     var snooze: String?
     var purred: String?
 }
-struct Win: Codable, Identifiable { var id: String; var d: String; var pts: Int?; var t: String? = nil; var src: String? = nil; var at: String? = nil }
-struct Meeting: Codable, Identifiable { var id: String; var d: String; var time: String?; var end: String?; var brief: Bool? }
+struct Win: Codable, Identifiable, Equatable { var id: String; var d: String; var pts: Int?; var t: String? = nil; var src: String? = nil; var at: String? = nil }
+struct Meeting: Codable, Identifiable, Equatable { var id: String; var d: String; var time: String?; var end: String?; var brief: Bool? }
 struct Project: Codable { var k: String; var n: String }
 
 struct ChoreEntry: Codable, Identifiable, Hashable {
@@ -256,7 +256,13 @@ enum LocalCache {
     }
     static func read() -> CacheFile? {
         guard let data = try? Data(contentsOf: url) else { return nil }
-        return try? JSONDecoder().decode(CacheFile.self, from: data)
+        if let c = try? JSONDecoder().decode(CacheFile.self, from: data) { return c }
+        // Fila finnes, men lar seg ikke lese (f.eks. et nytt felt etter en oppdatering): køen med endringer som
+        // ikke er sendt, reddes for seg og føres i feilloggen – før ble den kastet stille (ff-felles-1). Lista
+        // hentes på nytt fra databasen.
+        guard let ko = Lagringsko.reddKo(fra: data, nokkel: "ko", app: "Gjøreliste"), !ko.isEmpty else { return nil }
+        return CacheFile(tasks: [], waiting: [], wins: [], meetings: [], projects: [:], chores: [], pending: [],
+                         savedAt: Day.nowISO(), ko: ko)
     }
     /// Skrives i rekkefølge i bakgrunnen, så avkryssing og rulling aldri venter på disken (Tor 5.12.2026).
     private static let ko = DispatchQueue(label: "no.sparhell.gjoreliste.cache", qos: .utility)
@@ -276,9 +282,13 @@ enum LocalCache {
 final class Store: ObservableObject {
     /// Én felles Store for appen og Siri/Snarveier (så de ikke skriver over hverandres lokale kø).
     static let shared = Store()
-    @Published var tasks: [TaskRow] = [] { didSet { rekkeMinne = nil; gjortMinne = nil } }
+    @Published var tasks: [TaskRow] = [] { didSet { rekkeMinne = nil; gjortMinne = nil; nettoMinne = nil } }
     @Published var waiting: [WaitRow] = [] { didSet { rekkeMinne = nil; gjortMinne = nil } }
-    @Published var wins: [Win] = [] { didSet { rekkeMinne = nil; gjortMinne = nil } }
+    @Published var wins: [Win] = [] { didSet { rekkeMinne = nil; gjortMinne = nil; nettoMinne = nil } }
+    /// Farten ajour-datoen regnes av (nettoPerDag i Spill.swift), husket til oppgavene, poengene eller husarbeidet
+    /// endres, dagen skifter eller dagsmålet nås. Toppen spurte om den ved hver tegning: 8 dager × 5 runder gjennom
+    /// alle oppgavene (ytelsesgjennomgang 22.12.2026). Tallene og toppen er uendret.
+    var nettoMinne: (dag: String, nadd: [String: String], verdi: Double)?
     /// Siden «Gjort», husket til lista endres eller dagen skifter. Før ble hele historikken (stats per dag × alle
     /// oppgaver) regnet ut ved hver opptegning (feiljakt 2026-12-13-gjoreliste-gjort-tungt).
     private var gjortMinne: (dag: String, data: GjortData)?
@@ -297,7 +307,18 @@ final class Store: ObservableObject {
     @Published var meetings: [Meeting] = []
     @Published var projects: [String: String] = [:]
     @Published var loggedIn = API.shared.isLoggedIn
-    @Published var error: String?
+    @Published var error: String? { didSet { errorProv = nil; errorUtenProv = false; errorBlir = false } }
+    /// Det «Prøv igjen» i feilbanneret skal gjøre for akkurat denne feilen. nil = send køen og hent lista (fe-gjoreliste-15).
+    var errorProv: (@MainActor () async -> Void)?
+    /// Feil der det ikke finnes noe å prøve igjen (endringen ble avvist, oppgaven er borte): banneret viser ingen «Prøv igjen».
+    var errorUtenProv = false
+    /// Feil som ikke kom fra hentingen av lista: en vellykket henting skal ikke ta dem bort, bare Tor eller «Prøv igjen».
+    var errorBlir = false
+    /// Viser en feil i banneret øverst. Sett alltid feil slik når den ikke gjelder hentingen av lista.
+    func visFeil(_ tekst: String, kode: String, prov: (@MainActor () async -> Void)? = nil) {
+        error = tekst; errorKode = kode
+        errorProv = prov; errorUtenProv = prov == nil; errorBlir = true
+    }
     /// Tjenesten og koden til `error`, vist i feilbanneret øverst (gk-gjoreliste-1-04, 2-09)
     @Published var errorKode: String?
     /// Rader Tor nettopp har endret selv: Live-signalet tilbake fra dem gir ingen full henting (gk-gjoreliste-1-06)
@@ -315,6 +336,10 @@ final class Store: ObservableObject {
     @Published var siApen: Set<String> = []
     /// Kalenderen sier at Tor er i et møte eller på kontoret nå (Mac legger da «Dagens hjemmeting» sammen, Tor 21.12.2026)
     @Published var borteNa = false
+    /// Dagens kalender slik den sist ble hentet for `borteNa` (Spill.swift oppdaterBorte)
+    var borteUke: (dag: String, hendelser: [UkeHendelse])?
+    /// Ukevisningen fra kalenderen, husket per mandag (Spill.swift hentUke)
+    var ukeMinne: [String: (hentet: Date, hendelser: [UkeHendelse])] = [:]
     /// «Legg bort til en dato» i ⋯-menyen (Tor 21.12.2026): oppgaven arket med datovelgeren gjelder
     @Published var leggBortDatoId: String?
     @Published var siPuls: [String: Int] = [:]
@@ -349,7 +374,7 @@ final class Store: ObservableObject {
     /// «Det Claude har lært» (config «gjoreliste-laert», Tor 15.12.2026): snevre regler fra «Ikke lag flere sånne»
     @Published var laert: [Laert] = []
     @Published var personer: [String] = UserDefaults.standard.stringArray(forKey: "gjorelistePersoner") ?? []
-    @Published var chores: [ChoreEntry] = []
+    @Published var chores: [ChoreEntry] = [] { didSet { nettoMinne = nil } }
     /// true mens appen henter nytt fra databasen i bakgrunnen.
     @Published var syncing = false
     /// Innstillingene for lista, felles med nettsiden.
@@ -378,10 +403,24 @@ final class Store: ObservableObject {
 
     /// Lagrer lista lokalt, så den kan vises med en gang neste gang appen åpnes.
     func saveCache() {
+        cacheVenter?.cancel(); cacheVenter = nil
         LocalCache.write(CacheFile(tasks: tasks, waiting: waiting, wins: wins, meetings: meetings,
                                    projects: projects, chores: chores, pending: [],
                                    savedAt: Day.nowISO(), ko: ko))
     }
+    /// Skriver kopien et halvt sekund etter siste endring, så én avkryssing gir én skriving i stedet for tre–fire
+    /// (ytelsesgjennomgang 22.12.2026). En ny endring i køen skrives fortsatt med en gang (iKo), så ingenting Tor
+    /// gjør kan gå tapt. Går appen i bakgrunnen, skrives det som venter straks (skrivCacheNa).
+    private var cacheVenter: Task<Void, Never>?
+    func saveCacheSnart() {
+        cacheVenter?.cancel()
+        cacheVenter = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            self?.saveCache()
+        }
+    }
+    func skrivCacheNa() { if cacheVenter != nil { saveCache() } }
 
     /// Hurtigknappene og Tody-oppgaven hver av dem krysser av.
     static let choreTask = ["oppvask": "tody-kitchen-do-the-dishes", "soppel": "tody-kitchen-take-out-garbage"]
@@ -429,12 +468,14 @@ final class Store: ObservableObject {
     private func lastInnhold() async {
         for forsok in 0..<3 {
             await lastInnholdEnGang()
-            guard nettfeil, forsok < 2, loggedIn else { return }
+            guard nettfeil, forsok < 2, loggedIn, !Store.ettForsok else { return }
             try? await Task.sleep(for: .seconds(forsok == 0 ? 1.5 : 4))
         }
     }
 
     private var nettfeil = false
+    /// Satt mens iOS har vekket appen i bakgrunnen: da er tiden knapp, og hentingen prøver bare én gang (fe-gjoreliste-05)
+    static var ettForsok = false
     /// Rader fra sanntid som kom mens lista ble hentet – legges til igjen hvis hentingen var et øyeblikk for tidlig ute
     private var liveWins: [Win] = []
     private var liveChores: [ChoreEntry] = []
@@ -447,6 +488,9 @@ final class Store: ObservableObject {
               var obj = try? JSONSerialization.jsonObject(with: gammel) as? [String: Any] else { return }
         obj.merge(rad) { _, ny in ny }
         guard let d = try? JSONSerialization.data(withJSONObject: obj), var ny = try? JSONDecoder().decode(TaskRow.self, from: d) else { return }
+        // Tors egne endringer på raden som ikke er sendt ennå (dårlig nett), ligger fortsatt øverst – ellers viste
+        // raden fra serveren den gamle tilstanden til neste henting (fe-gjoreliste-09)
+        if let medVentende = medKo([ny]).first { ny = medVentende }
         if ny.reminder_id == nil { ny.reminder_id = tasks[i].reminder_id }
         if ny != tasks[i] { tasks[i] = ny }
     }
@@ -476,8 +520,8 @@ final class Store: ObservableObject {
 
     private func lastInnholdEnGang() async {
         nettfeil = false
-        syncing = true
-        defer { syncing = false }
+        if !syncing { syncing = true }
+        defer { if syncing { syncing = false } }
         // Endringer gjort uten nett sendes før vi henter nytt
         await ventPaKo()
         await sendKo()
@@ -504,23 +548,34 @@ final class Store: ObservableObject {
             if lest.count < tt.count {
                 print("Gjøreliste: \(tt.count - lest.count) oppgaver kunne ikke leses og ble hoppet over")
             }
-            tasks = medKo(lest.map { r in
+            // Bare det som faktisk er nytt settes: hver setting tegner hele lista på nytt (ytelsesgjennomgang 22.12.2026)
+            let nyeTasks = medKo(lest.map { r in
                 var r = r
                 if r.reminder_id == nil, let rid = localLinks[r.id] { r.reminder_id = rid }
                 return r
             })
+            if nyeTasks != tasks { tasks = nyeTasks }
             // Kjedevarsler («Neste steg») for steg som er tatt på en annen enhet, ryddes bort her
             let apne = Set(tasks.filter { $0.done != true && $0.dropped != true }.map(\.id))
             let ventende = await UNUserNotificationCenter.current().pendingNotificationRequests().map(\.identifier)
             let foreldet = ventende.filter { $0.hasPrefix("kjede-") && !apne.contains($0) }
             if !foreldet.isEmpty { UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: foreldet) }
-            waiting = medKoWaiting(ww.compactMap(\.verdi)); wins = medKoWins(wiwi); meetings = mm
-            chores = medKoChores(chch)
+            let nyVent = medKoWaiting(ww.compactMap(\.verdi))
+            if nyVent != waiting { waiting = nyVent }
+            var nyeWins = medKoWins(wiwi)
+            for w in liveWins where !nyeWins.contains(where: { $0.id == w.id }) { nyeWins.append(w) }
+            if nyeWins != wins { wins = nyeWins }
+            if mm != meetings { meetings = mm }
+            var nyeChores = medKoChores(chch)
+            for c in liveChores where !nyeChores.contains(where: { $0.id == c.id }) { nyeChores.insert(c, at: 0) }
+            if nyeChores != chores { chores = nyeChores }
             for (id, rad) in liveTasks { leggPaLive(id, rad) }
-            for w in liveWins where !wins.contains(where: { $0.id == w.id }) { wins.append(w) }
-            for c in liveChores where !chores.contains(where: { $0.id == c.id }) { chores.insert(c, at: 0) }
-            projects = Dictionary(pp.map { ($0.k, $0.n) }, uniquingKeysWith: { a, _ in a })
-            error = nil; errorKode = nil
+            let nyeProsjekter = Dictionary(pp.map { ($0.k, $0.n) }, uniquingKeysWith: { a, _ in a })
+            if nyeProsjekter != projects { projects = nyeProsjekter }
+            if error != nil, !errorBlir { error = nil; errorKode = nil }
+            // Avkrysninger fra widgeten tas med FØR widgeten skrives på nytt fra databasen – ellers spratt oppgaven
+            // tilbake som ugjort i widgeten når appen ble vekket i bakgrunnen (fe-gjoreliste-02)
+            await taWidgetKryss()
             publishWidget()
         } catch APIError.notLoggedIn {
             loggedIn = false
@@ -539,15 +594,29 @@ final class Store: ObservableObject {
         guard loggedIn else { return }
         await lastTellere()
         await API.shared.syncEmail()
-        account = API.shared.email
-        // Avkrysninger gjort i en widget mens appen var lukket
-        // Avkrysningen tas ut av widget-køen først når den er lagt i appens egen kø (feiljakt gj-b20-01)
-        // Angre-boble for det som ble krysset av i widgeten, når appen åpnes (Tor 21.12.2026, gk-gjoreliste-2-17)
-        var fraWidget: [TaskRow] = []
+        if account != API.shared.email { account = API.shared.email }
+        // Avkrysninger gjort i en widget mens appen var lukket (også her, for når lista ikke kunne hentes)
+        await taWidgetKryss()
+        await hentDelte()
+        if let sl: [SpillHendelse] = try? await API.shared.selectAlle("spill_logg", [URLQueryItem(name: "dag", value: "gte.\(Day.add(today, -30))")]) {
+            if sl != spillLogg { spillLogg = sl }
+        }
+        // Påminnelser synkes etter en henting bare når oppgavene er endret siden sist, ellers høyst hvert 5. minutt.
+        // Endringer gjort i Påminnelser selv kommer som før med en gang (EKEventStoreChanged → scheduleSync).
+        if syncReminders {
+            if let s = sistSynket, s.tasks == tasks, Date().timeIntervalSince(s.tid) < 300 { return }
+            await RemindersSync.shared.run(store: self)
+            sistSynket = (tasks, Date())
+        }
+    }
+
+    /// Avkrysninger gjort i en widget mens appen var lukket.
+    /// Avkrysningen tas ut av widget-køen først når den er lagt i appens egen kø (feiljakt gj-b20-01).
+    private func taWidgetKryss() async {
         for id in Shared.pending() {
             if let t = tasks.first(where: { $0.id == id }) {
                 // Poengene på dagen avkryssingen ble gjort, ikke dagen appen åpnes (feiljakt 2026-12-12-gk-gjore-12)
-                if isOpen(t) { await complete(t, fromReminders: true, nar: Shared.pendingTid(id)); fraWidget.append(t) }
+                if isOpen(t) { await complete(t, fromReminders: true, nar: Shared.pendingTid(id)); widgetAngre.append(t) }
                 Shared.removePending(id)
             } else if error == nil, !tasks.isEmpty {
                 // Lista er hentet og oppgaven finnes ikke lenger
@@ -555,19 +624,29 @@ final class Store: ObservableObject {
             }
             // Ellers: lista kunne ikke hentes og oppgaven er ukjent – behold avkrysningen til neste gang
         }
-        if !fraWidget.isEmpty {
-            let tekst = fraWidget.count == 1 ? "«\(fraWidget[0].t)» krysset av i widgeten" : "\(fraWidget.count) krysset av i widgeten"
-            let forrige = fraWidget
-            undoItem = UndoItem(text: tekst, prev: nil, action: { [weak self] in
-                guard let self else { return }
-                for p in forrige { await self.apply(p, undoText: nil, prev: p) }
-            })
-        }
-        await hentDelte()
-        if let sl: [SpillHendelse] = try? await API.shared.selectAlle("spill_logg", [URLQueryItem(name: "dag", value: "gte.\(Day.add(today, -30))")]) {
-            spillLogg = sl
-        }
-        if syncReminders { await RemindersSync.shared.run(store: self) }
+        visWidgetAngre()
+    }
+
+    /// Oppgaver krysset av i widgeten som Tor ikke har fått angre-boblen for ennå
+    private var widgetAngre: [TaskRow] = []
+    /// Angre-boble for det som ble krysset av i widgeten (Tor 21.12.2026, gk-gjoreliste-2-17). Vises bare når appen er
+    /// framme, og går bort etter tre sekunder som de andre boblene – før ble den stående til neste boble (fe-gjoreliste-03).
+    func visWidgetAngre() {
+        guard !widgetAngre.isEmpty, Self.appenErFramme else { return }
+        let forrige = widgetAngre
+        widgetAngre = []
+        let tekst = forrige.count == 1 ? "«\(forrige[0].t)» krysset av i widgeten" : "\(forrige.count) krysset av i widgeten"
+        showUndo(tekst, nil, action: { [weak self] in
+            guard let self else { return }
+            for p in forrige { await self.apply(p, undoText: nil, prev: p) }
+        })
+    }
+    static var appenErFramme: Bool {
+        #if os(iOS)
+        return UIApplication.shared.applicationState == .active
+        #else
+        return true
+        #endif
     }
 
     @Published var account: String? = API.shared.email
@@ -705,7 +784,7 @@ final class Store: ObservableObject {
         #if os(iOS)
         Task { @MainActor in
             await withTaskGroup(of: Void.self) { g in
-                g.addTask { await PushVarsler.shared.fjernEnhet() }
+                g.addTask { await PushVarsler.shared.fjernEnhet(); await Klokke.shared.fjernNokkelPaServer() }
                 g.addTask { try? await Task.sleep(for: .seconds(3)) }
                 await g.next(); g.cancelAll()
             }
@@ -737,10 +816,14 @@ final class Store: ObservableObject {
         #endif
     }
 
+    private var harPublisert = false
+    /// Oppgavene slik de var sist Påminnelser ble synket etter en henting, og når
+    private var sistSynket: (tasks: [TaskRow], tid: Date)?
+
     /// Skriver toppen av lista til widgetene.
     func publishWidget() {
         lagreAjour()
-        saveCache()
+        saveCacheSnart()
         // Med oppgaver som venter på klokkeslettet sitt, så widgeten kan vise dem når tiden er inne.
         let all = openList(ignoringTime: true)
         let order = settings.tody_samlet ? ranked(all) : ranked(all.filter { !isChore($0) }) + ranked(all.filter(isChore))
@@ -750,13 +833,19 @@ final class Store: ObservableObject {
         }
         let st = todayStats()
         let dm = aktiv(.dagsmal)
-        Shared.saveSnapshot(WidgetSnapshot(points: st.p, goal: goal, doneToday: st.n,
-                                           urgentLeft: urgentCount(openList(ignoringTime: true)), items: Array(items),
-                                           day: today, loggedIn: true,
-                                           lukket: dm ? lukket(on: today) : nil, mal: dm ? dagsmal : nil,
-                                           ajour: aktiv(.ajour) ? ajourTekst() : nil))
-        WidgetCenter.shared.reloadAllTimelines()
+        let snap = WidgetSnapshot(points: st.p, goal: goal, doneToday: st.n,
+                                  urgentLeft: urgentCount(all), items: Array(items),
+                                  day: today, loggedIn: true,
+                                  lukket: dm ? lukket(on: today) : nil, mal: dm ? dagsmal : nil,
+                                  ajour: aktiv(.ajour) ? ajourTekst() : nil)
         oppdaterMerke()
+        // Likt det som alt ligger der (en henting uten endringer): ikke be widgetene tegne seg på nytt og ikke last opp
+        // til klokka. iOS gir appen et begrenset antall widget-oppdateringer i døgnet (ytelsesgjennomgang 22.12.2026).
+        // Første gang etter oppstart sendes det alltid, så klokka får bildet selv om den gikk glipp av det forrige.
+        if harPublisert, let ny = try? JSONEncoder().encode(snap), ny == Shared.lagretSnapshotData() { return }
+        harPublisert = true
+        Shared.saveSnapshot(snap)
+        WidgetCenter.shared.reloadAllTimelines()
         // Klokka (4.12.2026): samme øyeblikksbilde til Supabase og rett til klokka.
         if let d = try? JSONEncoder().encode(Shared.loadSnapshot()) {
             API.shared.lastOppKlokke(d)
@@ -1124,7 +1213,8 @@ final class Store: ObservableObject {
     func ikkeNaa(_ t: TaskRow) async {
         guard let cur = tasks.first(where: { $0.id == t.id }) else { return }
         var n = cur; n.snooze = ikkeNaaDato()
-        await apply(n, undoText: "Lagt bort.", prev: cur)
+        // Boblen sier valget (sveip, dra og varselknappen gir «Noen dager»), som menyen gjør (fe-gjoreliste-07)
+        await apply(n, undoText: "Lagt bort: noen dager.", prev: cur)
         if let w = await utsattPoeng(cur, til: n.snooze ?? today), undoItem != nil { undoItem?.bonusWin = w }
     }
     /// Lagt bort i noen uker eller på ubestemt tid (Tor 15.12.2026, skisse B): Tors måte å sortere på. Teller som unna i
@@ -1240,6 +1330,7 @@ final class Store: ObservableObject {
         chores.insert(ChoreEntry(id: id, chore: chore, at: Day.nowISO(), task_id: taskId, log_day: today), at: 0)
         Haptikk.suksess()
         await iKo(.settInn("chore_log", id, ["id": id, "chore": chore, "task_id": nn(taskId), "log_day": today]))
+        merkEgneHusarbeid(id)
         let text = Self.choreInfo[chore]?.done ?? "Registrert."
         if let tid = taskId, let t = tasks.first(where: { $0.id == tid }) {
             var n = t
@@ -1253,6 +1344,13 @@ final class Store: ObservableObject {
             publishWidget()
             showUndo("\(text) +18 poeng", nil, choreId: id)
         }
+    }
+
+    /// Databasen gjør et husarbeid-trykk om til poengraden «chore-<id>», som appen alt har lagt inn selv.
+    /// Signalet for den er svar på Tors eget trykk og skal ikke gi full henting av lista (fe-gjoreliste-10).
+    /// Hjemme-bonusen («hjemme-<dag>») lager databasen alene, så den hentes som før.
+    func merkEgneHusarbeid(_ id: String) {
+        egneEndringer["chore-" + id] = Date()
     }
 
     /// Fjerner et feiltrykk: sletter raden og tar bort dagen fra Tody-oppgavens logg.
@@ -1625,6 +1723,7 @@ extension Store {
         await iKo(.settInn("chore_log", e.id, ["id": e.id, "chore": e.chore, "task_id": nn(e.task_id),
                                                "log_day": e.log_day, "run": nn(e.run), "kind": e.kind ?? "done",
                                                "pts": e.pts ?? 0, "label": nn(e.label)]))
+        merkEgneHusarbeid(e.id)
         if e.task_id == nil, let p = e.pts, p > 0 { wins.append(Win(id: "chore-" + e.id, d: e.log_day, pts: p, at: e.at)) }
         return true
     }
@@ -1849,13 +1948,15 @@ extension Store {
     }
     /// Teksten i en Venter-rad delt opp (Tor 21.12.2026: «helt latterlig grå wall of text»): den første setningen
     /// som kort linje, resten som punkter – «NYTT 26.11:» blir et eget punkt som starter med datoen.
+    /// Bygges én gang, ikke per Venter-rad per tegning (yt-gjoreliste-7)
+    private static let venterSkille = try? NSRegularExpression(pattern: #"(?<!\bkl)(?<!\bca)(?<!\bnr)(?<!\beks)(?<!\binkl)(?<!\bevt)(?<!\bdvs)[.!?]\s+(?=[A-ZÆØÅ0-9«])"#)
     static func venterDeler(_ s: String) -> (kort: String, punkter: [String]) {
         var t = s.replacingOccurrences(of: #"\s*NYTT\s+"#, with: ". ", options: .regularExpression)
         t = t.replacingOccurrences(of: #"\.\s*\.\s"#, with: ". ", options: .regularExpression)
         var deler: [String] = []
         let ns = t as NSString
         var fra = 0
-        let skille = try? NSRegularExpression(pattern: #"(?<!\bkl)(?<!\bca)(?<!\bnr)(?<!\beks)(?<!\binkl)(?<!\bevt)(?<!\bdvs)[.!?]\s+(?=[A-ZÆØÅ0-9«])"#)
+        let skille = Self.venterSkille
         for m in skille?.matches(in: t, range: NSRange(location: 0, length: ns.length)) ?? [] {
             deler.append(ns.substring(with: NSRange(location: fra, length: m.range.location + 1 - fra)))
             fra = m.range.location + m.range.length

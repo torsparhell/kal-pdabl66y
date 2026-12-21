@@ -19,6 +19,8 @@ enum Shared {
     static func saveSnapshot(_ s: WidgetSnapshot) {
         if let data = try? JSONEncoder().encode(s) { defaults.set(data, forKey: snapshotKey) }
     }
+    /// Øyeblikksbildet slik det ligger lagret, så appen kan la være å skrive og tegne widgetene når ingenting er endret
+    static func lagretSnapshotData() -> Data? { defaults.data(forKey: snapshotKey) }
 
     static func pending() -> [String] { defaults.stringArray(forKey: pendingKey) ?? [] }
 

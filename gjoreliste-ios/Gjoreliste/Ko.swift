@@ -60,7 +60,7 @@ extension Store {
         sender = true
         defer { sender = false }
         while let op = ko.first {
-            if op.forsokt != true, let i = ko.firstIndex(where: { $0.id == op.id }) { ko[i].forsokt = true; saveCache() }
+            if op.forsokt != true, let i = ko.firstIndex(where: { $0.id == op.id }) { ko[i].forsokt = true; saveCacheSnart() }
             do {
                 switch op.art {
                 case .settInn:
@@ -73,7 +73,9 @@ extension Store {
                 }
                 ko.removeAll { $0.id == op.id }
                 sendtUnderLasting?.append(op)
-                saveCache()
+                // Skrives samlet et halvt sekund etter siste endring. Dør appen før det, sendes endringen én gang til
+                // ved neste start – det tåler databasen (oppdatering og sletting gir samme svar, innsetting gir 409).
+                saveCacheSnart()
             } catch APIError.notLoggedIn {
                 loggedIn = false; return
             } catch APIError.http(let code, _) where code == 401 {
@@ -90,8 +92,9 @@ extension Store {
             } catch {
                 ko.removeAll { $0.id == op.id }
                 saveCache()
-                self.error = "En endring kunne ikke lagres. \(norskFeil(error))"
-                self.errorKode = Self.feilKode(error)
+                // Serveren avviste endringen, og den er tatt ut av køen: det finnes ikke noe å prøve igjen, og en
+                // henting etterpå skal ikke ta bort beskjeden så det ser lagret ut (fe-gjoreliste-15)
+                visFeil("En endring ble ikke lagret. \(norskFeil(error))", kode: Self.feilKode(error))
             }
         }
     }

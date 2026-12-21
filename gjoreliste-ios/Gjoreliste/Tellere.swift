@@ -862,11 +862,8 @@ struct GiTilMeny: View {
                     Button(p) { etter(); Task { await store.giTil(task, p) } }
                 }
             } label: {
-                #if os(iOS)
-                Label("Gi til", systemImage: "person.crop.circle.badge.arrow.forward").frame(minHeight: 36)
-                #else
-                Label("Gi til", systemImage: "person.crop.circle.badge.arrow.forward")
-                #endif
+                // KnappEtikett, ikke Label: Label i en knapp med ramme ble en høy pille uten tekst (fe-gjoreliste-17)
+                KnappEtikett(tekst: "Gi til", symbol: "person.crop.circle.badge.arrow.forward", hoyde: 22, fyll: true)
             }
             .menuStyle(.button)
             .buttonStyle(.bordered)
@@ -1221,12 +1218,16 @@ struct GjoreFeilBanner: ViewModifier {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(e).font(.subheadline).fixedSize(horizontal: false, vertical: true)
                             if let k = store.errorKode { Text(k).font(.caption).foregroundStyle(.secondary) }
-                            Button {
-                                store.error = nil; store.errorKode = nil
-                                Task { await store.sendKo(); await store.load() }
-                            } label: { Label("Prøv igjen", systemImage: "arrow.clockwise") }
-                                .font(.subheadline.weight(.semibold))
-                                .buttonStyle(.borderless)
+                            // «Prøv igjen» prøver det som faktisk feilet, og står der bare når det finnes noe å prøve (fe-gjoreliste-15)
+                            if !store.errorUtenProv {
+                                Button {
+                                    let prov = store.errorProv
+                                    store.error = nil; store.errorKode = nil
+                                    Task { if let prov { await prov() } else { await store.sendKo(); await store.load() } }
+                                } label: { Label("Prøv igjen", systemImage: "arrow.clockwise") }
+                                    .font(.subheadline.weight(.semibold))
+                                    .buttonStyle(.borderless)
+                            }
                         }
                         Spacer(minLength: 0)
                         Button { store.error = nil; store.errorKode = nil } label: {

@@ -270,8 +270,10 @@ extension Store {
         lukket(on: d, medLose: false) + husarbeidGjort(on: d) + langBortPaDag(d) - innPaDag(d) - langTilbakePaDag(d)
     }
     private func nettoPerDag() -> Double {
+        if let m = nettoMinne, m.dag == today, m.nadd == naddKart { return m.verdi }
         var sum = 7.0 * Double(nettoDag(today))
         for i in 1...7 { sum += Double(8 - i) * Double(nettoDag(Day.add(today, -i))) }
+        nettoMinne = (today, naddKart, sum / 28)
         return sum / 28
     }
     private func ajourDato(apne: Int, ekstra: Int, netto: Double) -> String? {
@@ -923,12 +925,34 @@ extension Store {
         let ukedag = c.component(.weekday, from: d)   // 1 = søndag
         return Day.add(dag, -((ukedag + 5) % 7))
     }
+    /// Uka huskes per mandag. Er svaret under fem minutter gammelt, brukes det uten nytt nettkall; feiler hentingen,
+    /// står det sist kjente (ytelsesgjennomgang 22.12.2026, yt-gjoreliste-9).
     func hentUke(_ dag: String) async -> [UkeHendelse] {
-        (try? await API.shared.rpc("gjoreliste_uke", ["fra": ukeStart(dag)])) ?? []
+        let start = ukeStart(dag)
+        if let m = ukeMinne[start], Date().timeIntervalSince(m.hentet) < 300 { return m.hendelser }
+        if let ny: [UkeHendelse] = try? await API.shared.rpc("gjoreliste_uke", ["fra": start]) {
+            if ukeMinne.count > 12 { ukeMinne.removeAll() }
+            ukeMinne[start] = (Date(), ny)
+            return ny
+        }
+        return ukeMinne[start]?.hendelser ?? []
     }
     /// Er Tor i et møte eller på kontoret akkurat nå? Hendelser med klokkeslett i hans egne kalendere (heldagshendelser teller ikke).
-    func oppdaterBorte() async {
-        let uke = await hentUke(today)
+    /// `hent: false` regner bare på nytt ut fra kalenderen som alt er hentet (hvert halve minutt, uten nett), så et møte
+    /// som begynner, legger hjemmetingene sammen med en gang. Feiler hentingen, står forrige svar – før ble en feil
+    /// stille til «ikke borte», og neste sjekk kom først fem minutter senere (Tors funn 21.12.2026 kl. 15:30).
+    /// Svarer false når kalenderen ikke kunne hentes, så den som kaller kan prøve igjen snart.
+    @discardableResult
+    func oppdaterBorte(hent: Bool = true) async -> Bool {
+        var ok = true
+        if hent || borteUke?.dag != today {
+            if let ny: [UkeHendelse] = try? await API.shared.rpc("gjoreliste_uke", ["fra": ukeStart(today)]) {
+                borteUke = (today, ny)
+            } else {
+                ok = false
+            }
+        }
+        guard let uke = borteUke?.hendelser, borteUke?.dag == today else { return ok }
         let na = Date()
         let opptatt = uke.contains { h in
             guard h.dag == today, h.start_tekst.count > 10, let s = ISO8601DateFormatter.flex(h.start_tekst),
@@ -936,6 +960,7 @@ extension Store {
             return s <= na && na < e
         }
         if opptatt != borteNa { borteNa = opptatt }
+        return ok
     }
     /// Tor velger hendelsen han beholder (nil = angre valget).
     func velgAvtale(_ t: TaskRow, _ valgt: String?) async {
@@ -959,10 +984,12 @@ extension Store {
 
 extension Day {
     /// «tirsdag 5. januar» – aldri «i morgen» eller bare ukedag (Tors regel for datoer i Gjøreliste).
-    static func langDato(_ d: String) -> String {
+    static func langDato(_ d: String) -> String { langFormat.string(from: Day.parse(d)) }
+    /// Lages én gang – før ble en ny DateFormatter laget for hver rad som ble tegnet (yt-gjoreliste-7)
+    private static let langFormat: DateFormatter = {
         let f = DateFormatter(); f.locale = Locale(identifier: "nb_NO"); f.dateFormat = "EEEE d. MMMM"
-        return f.string(from: Day.parse(d))
-    }
+        return f
+    }()
 }
 
 /// Ett forslag fra Claude (tasks.forslag). type: epost, ring, lenke, dokument, oppgave, annet.
@@ -1215,7 +1242,9 @@ extension Store {
             struct Svar: Decodable { var id: String }
             let s = try JSONDecoder().decode(Svar.self, from: data)
             if let i = siRader.firstIndex(where: { $0.id == lokal }) { siRader[i].id = s.id }
-            if let f = forrige { await siLukk(f, stille: true) }
+            // Valg i den gamle runden som ventet til Ferdig (grønn hake), utføres før runden lukkes stille – ellers
+            // forsvant de sammen med runden (fe-gjoreliste-11). Oppgaven står i lista til Ferdig i den nye runden.
+            if let f = forrige { await siUtforVentende(t, f); await siLukk(f, stille: true) }
             startSiPoll()
         } catch {
             siRader.removeAll { $0.id == lokal }
@@ -1242,7 +1271,10 @@ extension Store {
         guard let i = siRader.firstIndex(where: { $0.id == r.id }) else { return }
         siRader[i].bortsveipet = (siRader[i].bortsveipet ?? []) + [nr]
         await iKo(.oppdater("gjoreliste_si", r.id, ["bortsveipet": siRader[i].bortsveipet ?? []]))
-        if siSynlige(siRader[i]).allSatisfy({ (siRader[i].valgte ?? []).contains($0.nr) }) { await siLukk(siRader[i]) }
+        guard siSynlige(siRader[i]).allSatisfy({ (siRader[i].valgte ?? []).contains($0.nr) }) else { return }
+        // Alt som er igjen, er valgt: boksen lukkes som med Ferdig, så valg som ventet (Legg bort, Stryk, Gjort)
+        // faktisk blir utført – før lukket boksen seg uten å gjøre dem (fe-gjoreliste-11).
+        if let t = tasks.first(where: { $0.id == r.task_id }) { await siFerdig(t, siRader[i]) } else { await siLukk(siRader[i]) }
     }
 
     /// Gjør et valg. Boksen blir stående så han kan ta flere; valget får grønn hake.
@@ -1319,7 +1351,8 @@ extension Store {
     func relativDager(_ s: String) -> String {
         let mnd = ["januar", "februar", "mars", "april", "mai", "juni", "juli", "august", "september", "oktober", "november", "desember"]
         let mønster = #"(?:(?:i dag|i morgen)\s*\()?(?:(?:man|tirs|ons|tors|fre|lør|søn)dag\s+)?(\d{1,2})\.\s*(\d{1,2}|januar|februar|mars|april|mai|juni|juli|august|september|oktober|november|desember)\.?(?:\s*\d{4})?\)?"#
-        guard let re = try? NSRegularExpression(pattern: mønster, options: [.caseInsensitive]) else { return s }
+        // Mønsteret bygges én gang, ikke for hvert forslag hver gang det tegnes (yt-gjoreliste-7)
+        guard let re = Self.relativRegex ?? { Self.relativRegex = try? NSRegularExpression(pattern: mønster, options: [.caseInsensitive]); return Self.relativRegex }() else { return s }
         let ns = s as NSString
         var ut = s
         let c = Calendar.current
@@ -1337,6 +1370,8 @@ extension Store {
         }
         return ut
     }
+
+    static var relativRegex: NSRegularExpression?
 
     /// Trykk på et valg som alt er tatt, angrer det (Tor 21.12.2026: «Angre ved å klikke på denne igjen, ikke bare på
     /// toasten»). Valg som venter til Ferdig, tas bare ut; de andre settes tilbake som Angre i Historikk gjør.
@@ -1358,11 +1393,17 @@ extension Store {
     /// Ferdig: boksen lukkes, og valgene som tar oppgaven ut av lista, gjøres nå – i samme bevegelse, så lista ikke
     /// hakker av to animasjoner etter hverandre (feiljakt 21.12.2026). Trygt å kjøre to ganger: det som alt er gjort, hoppes over.
     func siFerdig(_ t: TaskRow, _ r: SiRad) async {
+        siApen.remove(t.id); siHold.remove(t.id); siHoldKort.remove(t.id)
+        if let i = siRader.firstIndex(where: { $0.id == r.id }) { siRader[i].lukket = true }
+        await siUtforVentende(t, r)
+        await siLukk(r)
+    }
+
+    /// Utfører valgene i runden som ventet til Ferdig. Det som alt er gjort, hoppes over.
+    func siUtforVentende(_ t: TaskRow, _ r: SiRad) async {
         let alle = r.valg ?? []
         let valgte = (siRader.first { $0.id == r.id }?.valgte ?? r.valgte ?? []).filter { alle.indices.contains($0) }
         let vent = valgte.map { alle[$0] }.filter { Self.siVedFerdig.contains($0.type) }
-        siApen.remove(t.id); siHold.remove(t.id); siHoldKort.remove(t.id)
-        if let i = siRader.firstIndex(where: { $0.id == r.id }) { siRader[i].lukket = true }
         for v in vent {
             guard let cur = tasks.first(where: { $0.id == t.id }), cur.done != true, cur.dropped != true else { break }
             switch v.type {
@@ -1383,7 +1424,6 @@ extension Store {
             }
             await loggHendelse(hendelseTekst(cur, v), symbol: v.symbol, taskId: t.id, angre: HendelseAngre(forrige: cur, ny_id: nil))
         }
-        await siLukk(r)
     }
 
     /// «Snipen: lagt bort til 4. januar» – kort tekst til Historikk.

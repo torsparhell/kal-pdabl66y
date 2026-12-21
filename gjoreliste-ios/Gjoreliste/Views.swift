@@ -58,6 +58,66 @@ struct LoginView: View {
 /// Listene i sidepanelet på den indre skjermen.
 enum SideList: Hashable {
     case idag, gjoremal, husarbeid, senereIDag, lagtBort, gjort, venter, prosjekt(String)
+
+    /// Navnet lista lagres under, så valget huskes når iOS har kastet appen ut av minnet
+    var lagret: String {
+        switch self {
+        case .idag: return "idag"
+        case .gjoremal: return "gjoremal"
+        case .husarbeid: return "husarbeid"
+        case .senereIDag: return "senereIDag"
+        case .lagtBort: return "lagtBort"
+        case .gjort: return "gjort"
+        case .venter: return "venter"
+        case .prosjekt(let k): return "p:" + k
+        }
+    }
+    init?(lagret s: String) {
+        switch s {
+        case "idag": self = .idag
+        case "gjoremal": self = .gjoremal
+        case "husarbeid": self = .husarbeid
+        case "senereIDag": self = .senereIDag
+        case "lagtBort": self = .lagtBort
+        case "gjort": self = .gjort
+        case "venter": self = .venter
+        default:
+            guard s.hasPrefix("p:") else { return nil }
+            self = .prosjekt(String(s.dropFirst(2)))
+        }
+    }
+}
+
+/// Holder rede på hvilke rader som synes i hovedlista, så appen kan rulle tilbake dit Tor var (ytelsesgjennomgang
+/// 22.12.2026). En vanlig klasse som ingen skjerm observerer: rulling gir ingen ny tegning.
+final class SynligeRader {
+    private var synlige: [String] = []
+    /// Radene som syntes sist en rad kom til syne. Når skjermen rives ned (bytte mellom ytre og indre), forsvinner
+    /// radene én og én uten at nye kommer – da står dette igjen som det siste Tor faktisk så.
+    private var sist: [String] = []
+    func inn(_ id: String) {
+        if !synlige.contains(id) { synlige.append(id) }
+        sist = synlige
+    }
+    func ut(_ id: String) { synlige.removeAll { $0 == id } }
+    /// Den øverste av radene som syntes, i listas rekkefølge
+    func topp(_ rekke: [String]) -> String? {
+        let sett = Set(sist)
+        return rekke.first { sett.contains($0) } ?? sist.first
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var synligeRader: SynligeRader? = nil
+}
+
+/// Melder fra når en rad kommer til syne og forsvinner
+struct SporRad: ViewModifier {
+    @Environment(\.synligeRader) private var synlige
+    let id: String
+    func body(content: Content) -> some View {
+        content.onAppear { synlige?.inn(id) }.onDisappear { synlige?.ut(id) }
+    }
 }
 
 struct MainView: View {
@@ -65,8 +125,19 @@ struct MainView: View {
     /// Varsel uten gjøremål som Tor har trykket på (Tor 20.12.2026)
     @ObservedObject private var varsler = VarselVisning.shared
     @State private var selected: TaskRow?
-    @State private var extra = 0   // hvor mange flere enn toppen som vises («Vis fem til»)
-    @State private var extraChores = 0
+    // Huskes også når iOS har kastet appen ut av minnet i bakgrunnen (ytelsesgjennomgang 22.12.2026, Tors regel:
+    // «aldri bytt hvor på en side jeg ser når appen åpner»)
+    @SceneStorage("gjoreliste.extra") private var extra = 0   // hvor mange flere enn toppen som vises («Vis fem til»)
+    @SceneStorage("gjoreliste.extraChores") private var extraChores = 0
+    /// Valgt liste i sidepanelet og øverste synlige oppgave, lagret når appen går i bakgrunnen
+    @SceneStorage("gjoreliste.liste") private var listeLagret = ""
+    @SceneStorage("gjoreliste.topp") private var toppLagret = ""
+    /// Hvilke rader som synes nå, én for hver skjerm (ytre og indre). Ikke observert, så rulling tegner ingenting på nytt.
+    @State private var synligSmal = SynligeRader()
+    @State private var synligBred = SynligeRader()
+    /// Skjermen rulleposisjonen sist ble satt tilbake for (én gang per bytte mellom ytre og indre, og ved oppstart)
+    @State private var rulletFor: UserInterfaceSizeClass?
+    @Environment(\.scenePhase) private var fase
     @State private var showSettings = false
     @State private var showNew = false
     @State private var showSort = false
@@ -84,6 +155,11 @@ struct MainView: View {
             if bredde == .regular { wide } else { narrow }
         }
         .tint(accent)
+        .onAppear { if liste == .idag, let l = SideList(lagret: listeLagret) { liste = l } }
+        .onChange(of: liste) { _, ny in listeLagret = ny?.lagret ?? "" }
+        .onChange(of: fase) { _, f in
+            if f != .active { toppLagret = (bredde == .regular ? synligBred : synligSmal).topp(rekkefolge()) ?? "" }
+        }
         .onChange(of: store.openTaskId) { _, _ in openRequested() }
         .onReceive(store.$tasks) { _ in openRequested() }
         // Åpnes en oppgave eller et ark, lukkes tastaturet – og det kommer ikke tilbake når arket lukkes (Tor 19.12.2026)
@@ -112,6 +188,28 @@ struct MainView: View {
         .modifier(LeggBortDatoArk(aktiv: selected == nil || bredde == .regular))
     }
 
+    /// Radene i den rekkefølgen hovedlista viser dem, for å finne den øverste som synes
+    private func rekkefolge() -> [String] {
+        store.dagensHjemmeting().map(\.id) + store.todoList().map(\.id) + store.choreList().map(\.id)
+    }
+
+    /// Ruller tilbake dit Tor var: ved bytte mellom ytre og indre skjerm til raden som sto øverst på den andre
+    /// skjermen, og ved oppstart til raden som sto øverst da appen gikk i bakgrunnen. Én gang per bytte – ikke når
+    /// han kommer tilbake fra en underliste. Sto han øverst, røres ingenting.
+    private func rullTilbake(_ rull: ScrollViewProxy, fra andre: SynligeRader) {
+        guard rulletFor != bredde else { return }
+        let forste = rulletFor == nil
+        rulletFor = bredde
+        let rekke = rekkefolge()
+        let lagret = toppLagret.isEmpty ? nil : toppLagret
+        guard let id = forste ? lagret : andre.topp(rekke), id != rekke.first,
+              store.tasks.contains(where: { $0.id == id }) else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(60))
+            rull.scrollTo(id, anchor: .top)
+        }
+    }
+
     // MARK: Ytre skjerm: én liste
     private var narrow: some View {
         NavigationStack {
@@ -129,6 +227,8 @@ struct MainView: View {
                 }
             }
             .environment(\.rullTil, { (id: String) in withAnimation(.snappy) { rull.scrollTo(id, anchor: .top) } })
+            .environment(\.synligeRader, synligSmal)
+            .onAppear { rullTilbake(rull, fra: synligBred) }
             // Tastaturet lukkes når du ruller, som i Mail og Meldinger (Tor 19.12.2026)
             .scrollDismissesKeyboard(.immediately)
             .modifier(SidemargTest())
@@ -202,6 +302,8 @@ struct MainView: View {
                 }
             }
             .environment(\.rullTil, { (id: String) in withAnimation(.snappy) { rull.scrollTo(id, anchor: .top) } })
+            .environment(\.synligeRader, synligBred)
+            .onAppear { rullTilbake(rull, fra: synligSmal) }
             // Tastaturet lukkes når du ruller, som i Mail og Meldinger (Tor 19.12.2026)
             .scrollDismissesKeyboard(.immediately)
             }
@@ -379,6 +481,7 @@ struct MainView: View {
             Section {
                 ForEach(hjemme) { t in
                     TaskRowView(task: t, lead: false, bred: bred) { selected = t }
+                        .modifier(SporRad(id: t.id))
                 }
             } header: {
                 // Stokke-knappen helt til høyre i overskriften viser tre andre – erstatter raden «Vis 3 andre»
@@ -533,6 +636,7 @@ struct MainView: View {
             // Kortene spres: etter rad 3, 6, 9 og 12 (Tor 18.12.2026). Er lista kortere, kommer resten nederst.
             ForEach(Array(synlige.enumerated()), id: \.element.id) { i, t in
                 TaskRowView(task: t, lead: leadFirst && t.id == list.first?.id, bred: bred) { selected = t }
+                    .modifier(SporRad(id: t.id))
                 if (i + 1) % 3 == 0, (i + 1) / 3 - 1 < klar.count {
                     let k = klar[(i + 1) / 3 - 1]
                     KlarKort(task: k) { selected = k }.id(k.id)

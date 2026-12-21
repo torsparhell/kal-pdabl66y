@@ -31,7 +31,7 @@ h2{font-size:1.05rem}
 .hi{color:var(--muted);font-size:.95rem}
 .bigrow{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
 /* Hjemme-ringen (Tor 18.12.2026) */
-.ukeb{margin:6px 0 10px}.ukerad{display:flex;gap:3px;margin-bottom:8px}.ukedag{flex:1;min-width:0;text-align:center;font-size:.75rem}.ukedag small{display:block;color:var(--muted)}.ukedag.valgt b{color:var(--accent)}.ukedag span{display:block;font-size:.6rem;text-align:left;background:color-mix(in srgb,var(--muted) 14%,transparent);border-radius:3px;padding:1px 2px;margin-top:2px;overflow-wrap:anywhere}.ukedag.valgt span{background:color-mix(in srgb,var(--accent) 14%,transparent)}.ukevalg{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--line)}.ukevalg .strk{text-decoration:line-through;color:var(--muted)}.ukedag.forslag{outline:1.5px solid var(--accent);border-radius:6px}
+.ukeb{margin:6px 0 10px}.ukerad{display:flex;gap:3px;margin-bottom:8px}.ukedag{flex:1;min-width:0;text-align:center;font-size:.75rem}.ukedag small{display:block;color:var(--muted)}.ukedag.valgt b{color:var(--accent)}.ukedag span{display:block;font-size:.6rem;text-align:left;background:color-mix(in srgb,var(--muted) 14%,transparent);border-radius:3px;padding:1px 2px;margin-top:2px;overflow-wrap:anywhere}.ukedag.valgt span{background:color-mix(in srgb,var(--accent) 14%,transparent)}.ukevalg{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--line)}.ukevalg .strk{text-decoration:line-through;color:var(--muted)}.ukedag.forslag{outline:1.5px solid var(--accent);border-radius:6px}.ukedag em{display:block;font-style:normal;font-weight:600;font-size:.6rem;color:var(--muted);margin-top:2px}.ukealt{font-size:.8rem;margin-bottom:8px}.ukealt b{display:block}.ukealt small{color:var(--muted);font-variant-numeric:tabular-nums}
 .hjring{margin-left:auto;align-self:center;position:relative;width:74px;text-align:center;color:var(--accent);flex:none}
 .hjring svg{display:block}.hjring .hjt{position:absolute;top:0;left:0;width:74px;height:74px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:.8rem;font-weight:700;line-height:1.15}
 .hjring small{display:block;font-size:.68rem;font-weight:600;margin-top:2px}
@@ -64,7 +64,7 @@ li.card.sirist{animation:sirist .45s 2}@keyframes sirist{0%,100%{transform:rotat
 .sih{display:flex;justify-content:space-between;align-items:baseline;font-size:.78rem;font-weight:700;color:var(--accent)}.sih small{font-weight:400;color:var(--muted);font-size:.72rem}
 .sivalg{display:flex;gap:8px;text-align:left;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--surface);color:inherit;cursor:pointer;touch-action:pan-y;user-select:none;opacity:0;transform:translateY(10px);animation:siinn .4s forwards}
 @keyframes siinn{to{opacity:1;transform:none}}
-.sivalg.valgt{background:color-mix(in srgb,var(--accent) 12%,var(--surface));border-color:transparent;cursor:default}.sivalg.valgt b{color:var(--accent)}
+.sivalg.valgt{background:color-mix(in srgb,var(--accent) 12%,var(--surface));border-color:transparent}.sitx{flex:1;min-width:0}.six{flex:none;align-self:flex-start;width:28px;height:28px;border:0;background:none;color:var(--muted);cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}.sivalg.valgt b{color:var(--accent)}
 .sivalg b{display:block;font-size:.9rem}.sivalg small{display:block;color:var(--muted);font-size:.8rem}.sisy{color:var(--accent);width:16px;flex:none}
 .sifot{display:flex;justify-content:space-between}.sifot button{border:0;background:none;color:var(--accent);font-size:.8rem;cursor:pointer}.sifot .sife{font-weight:700}
 .rolig,.rolig .sivalg,.rolig::after{animation:none!important;opacity:1!important;transform:none!important}.siboks.rolig::after{display:none}.siboks.rolig.lukker{animation:silukk .32s ease-in forwards!important}
@@ -76,7 +76,7 @@ li.card.sirist{animation:sirist .45s 2}@keyframes sirist{0%,100%{transform:rotat
 .goal i{display:block;height:100%;width:0;background:var(--accent);border-radius:5px;transition:width .7s ease}
 .chips{display:flex;gap:6px;flex-wrap:nowrap;overflow:hidden;margin-top:12px}
 /* Brikkene får alltid plass – aldri sideveis rulling; er det trangt, kortes tekstene (Tor 19.12.2026) */
-.tody{color:var(--muted);font-size:.85em}.hjemh{display:flex;align-items:center}.stokk{margin-left:auto;background:none;border:0;font-size:1rem;cursor:pointer}.chips.kort .lg,.chips.kort .siden{display:none}.chips i.lg{font-style:normal}.apil{margin-left:3px;color:var(--muted)}.apil.ned{color:var(--accent)}
+.tody{color:var(--muted);font-size:.85em}.hjemh{display:flex;align-items:center}.stokk{margin-left:auto;background:none;border:0;font-size:1rem;cursor:pointer;color:var(--muted);display:flex}.chips.kort .lg,.chips.kort .siden{display:none}.chips i.lg{font-style:normal}.apil{margin-left:3px;color:var(--muted)}.apil.ned{color:var(--accent)}
 .siden{font-weight:600;font-size:.92rem;color:var(--accent);margin-top:4px}
 .sk{list-style:none;margin:0 0 10px;padding:0}.sk li{display:flex;align-items:center;gap:12px;background:color-mix(in srgb,var(--accent) 12%,transparent);border-radius:12px;padding:10px 12px;margin:4px 0;cursor:pointer;overflow:hidden;transition:max-height .35s ease,opacity .35s ease,margin .35s ease,padding .35s ease;max-height:120px}
 .sk li.lukk{max-height:0;opacity:0;margin:0;padding-top:0;padding-bottom:0}.sk .skc{width:22px;height:22px;border-radius:50%;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-size:.8rem;flex:none}
@@ -548,17 +548,23 @@ const IK_BINDERS='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" str
 const erPdf=v=>v.type==="pdf"||/\.pdf$/i.test(v.sti||"");
 let VEDLFEIL={};
 /* Uka fra kalenderen i avtale- og kollisjonsoppgaver, med «Behold» (Tor 19.12.2026, likt appene) */
-const UKE={};
+const UKE={},UKEDAG={};
 function ukeStart(d){const x=new Date(d+"T12:00:00");return add(d,-((x.getDay()+6)%7))}
-function ukeBox(t){const r=ROWS.tasks[t.id];const a=r&&r.avtale;if(!a||!a.dato)return null;const s0=ukeStart(a.dato);
+function ukeBox(t){const r=ROWS.tasks[t.id];const a=r&&r.avtale;if(!a||!a.dato)return null;const s0=ukeStart(a.forslag_dato||a.dato); /* uka rundt datoen Claude foreslår, som appene (fe-gjoreliste-12) */
   if(!(s0 in UKE)){UKE[s0]=null;sb.rpc("gjoreliste_uke",{fra:s0}).then(({data})=>{UKE[s0]=data||[];render()})}
   const box=document.createElement("div");box.className="ukeb";const L=UKE[s0]||[],nv=["ma","ti","on","to","fr","lø","sø"];
   let h='<div class="ukerad">';for(let n=0;n<7;n++){const d=add(s0,n),v=d===a.dato,fo=d===a.forslag_dato;h+='<div class="ukedag'+(v?' valgt':'')+(fo?' forslag':'')+'"'+(fo?' aria-label="Foreslått dato"':'')+'><small>'+nv[n]+'</small><b>'+Number(d.slice(8))+'</b>'+
-    L.filter(e=>e.start_tekst.slice(0,10)===d).slice(0,3).map(e=>'<span>'+(e.start_tekst.length>10?e.start_tekst.slice(11,13)+' ':'')+esc(e.tittel||"")+'</span>').join("")+'</div>'}
-  h+='</div>';box.innerHTML=h;
+    (D=>D.slice(0,3).map(e=>'<span>'+(e.start_tekst.length>10?e.start_tekst.slice(11,13)+' ':'')+esc(e.tittel||"")+'</span>').join("")+(D.length>3?'<em>+'+(D.length-3)+'</em>':''))(L.filter(e=>e.start_tekst.slice(0,10)===d))+'</div>'}
+  h+='</div>';
+  /* Trykk på en dag: alt som står den dagen, med hele teksten (fe-gjoreliste-18, likt appene) */
+  const apen=UKEDAG[t.id],DA=apen?L.filter(e=>e.start_tekst.slice(0,10)===apen):[];
+  if(DA.length){const ld=langDato(apen);h+='<div class="ukealt"><b>'+esc(ld.charAt(0).toUpperCase()+ld.slice(1))+'</b>'+DA.map(e=>'<div>'+(e.start_tekst.length>10?'<small>'+esc(e.start_tekst.slice(11,16))+'</small> ':'')+esc(e.tittel||"")+'</div>').join("")+'</div>'}
+  box.innerHTML=h;
+  box.querySelectorAll(".ukedag").forEach((el,n)=>{const d=add(s0,n);if(!L.some(e=>e.start_tekst.slice(0,10)===d))return;el.style.cursor="pointer";el.setAttribute("role","button");el.tabIndex=0;
+    el.onclick=e=>{e.stopPropagation();UKEDAG[t.id]=UKEDAG[t.id]===d?null:d;render()};el.onkeydown=e=>{if(e.key==="Enter")el.onclick(e)}});
   (a.valg||[]).forEach(v=>{const rad=document.createElement("div");rad.className="ukevalg";const str=a.valgt&&a.valgt!==v.id;
     rad.innerHTML='<span'+(str?' class="strk"':'')+'>'+esc(v.tittel)+(v.tid?'<small> '+esc(v.tid)+'</small>':'')+'</span>';
-    if(!a.valgt){const b=document.createElement("button");b.className="btn";b.textContent="✓ Behold";b.onclick=e=>{e.stopPropagation();velgAvtale(t,v.id)};rad.appendChild(b)}
+    if(!a.valgt){const b=document.createElement("button");b.className="btn";b.textContent="Behold";b.onclick=e=>{e.stopPropagation();velgAvtale(t,v.id)};rad.appendChild(b)}
     else if(a.valgt===v.id){rad.insertAdjacentHTML("beforeend",'<b aria-label="Beholdt" style="color:var(--accent)">✓</b>')}
     else{const b=document.createElement("button");b.className="btn";b.textContent="Angre";b.onclick=e=>{e.stopPropagation();velgAvtale(t,null)};rad.appendChild(b)}
     box.appendChild(rad)});
@@ -566,22 +572,22 @@ function ukeBox(t){const r=ROWS.tasks[t.id];const a=r&&r.avtale;if(!a||!a.dato)r
   /* Datoen Claude foreslår, med «Godta» – så lages e-postutkastet (Tor 19.12.2026, likt appene) */
   if(a.forslag_dato){const rad=document.createElement("div");rad.className="ukevalg";const ld=langDato(a.forslag_dato);
     rad.innerHTML='<span><b>'+esc(ld.charAt(0).toUpperCase()+ld.slice(1))+'</b><small> '+esc(a.forslag_tekst||"Claudes forslag")+'</small></span>';
-    const b=document.createElement("button");b.className="btn";b.textContent=a.godtatt?"Angre":"✓ Godta";
+    const b=document.createElement("button");b.className="btn";b.textContent=a.godtatt?"Angre":"Godta";
     b.onclick=e=>{e.stopPropagation();godtaAvtaleDato(t,a.godtatt?null:a.forslag_dato)};rad.appendChild(b);box.appendChild(rad);
     if(a.godtatt)box.insertAdjacentHTML("beforeend",'<p class="meta" style="color:var(--accent)">✓ Claude lager e-postutkastet</p>')}
   return box}
 function langDato(d){return new Date(d+"T12:00:00").toLocaleDateString("nb-NO",{weekday:"long",day:"numeric",month:"long"})}
 function godtaAvtaleDato(t,dato){const r=ROWS.tasks[t.id];if(!r||!r.avtale)return;r.avtale={...r.avtale,godtatt:dato};rebuild();render();
   koLegg({op:"update",table:"tasks",id:t.id,row:{avtale:r.avtale,updated_at:new Date().toISOString()}});
-  if(dato&&typeof loggHendelse==="function")loggHendelse("Godtok "+langDato(dato)+" i «"+t.t+"»","📅",t.id)}
+  if(dato&&typeof loggHendelse==="function")loggHendelse("Godtok "+langDato(dato)+" i «"+t.t+"»","calendar.badge.checkmark",t.id)}
 function velgAvtale(t,id){const r=ROWS.tasks[t.id];if(!r||!r.avtale)return;r.avtale={...r.avtale,valgt:id};rebuild();render();
   koLegg({op:"update",table:"tasks",id:t.id,row:{avtale:r.avtale,updated_at:new Date().toISOString()}});
-  if(id){const v=(r.avtale.valg||[]).find(x=>x.id===id);if(v&&typeof loggHendelse==="function")loggHendelse("Beholdt «"+v.tittel+"» i «"+t.t+"»","📅",t.id)}}
+  if(id){const v=(r.avtale.valg||[]).find(x=>x.id===id);if(v&&typeof loggHendelse==="function")loggHendelse("Beholdt «"+v.tittel+"» i «"+t.t+"»","calendar.badge.checkmark",t.id)}}
 /* Ring og nettside i åpen oppgave; ringeknappen viser navn og nummer, så du ser at det er rett kontakt (Tor 19.12.2026) */
 function raskeKnapper(t){const r=ROWS.tasks[t.id];const F=((r&&r.forslag)||[]).filter(f=>(f.status||"ny")==="ny"&&((f.type==="ring"&&f.tlf)||(f.type==="lenke"&&/^https?:/i.test(f.lenke||""))));
   if(!F.length)return null;const d=document.createElement("div");d.className="acts";
   F.slice(0,2).forEach(f=>{const a=document.createElement("a");a.className="btn";
-    if(f.type==="ring"){a.href="tel:"+String(f.tlf).replace(/[^0-9+]/g,"");a.textContent="📞 Ring "+(f.navn||"")+" · "+f.tlf}else{a.href=trygUrl(engangFri(f.lenke));a.target="_blank";a.rel="noopener";a.textContent="🌐 "+(f.knapp||"Åpne")}
+    if(f.type==="ring"){a.href="tel:"+String(f.tlf).replace(/[^0-9+]/g,"");a.textContent="Ring "+(f.navn||"")+" · "+f.tlf}else{a.href=trygUrl(engangFri(f.lenke));a.target="_blank";a.rel="noopener";a.textContent=(f.knapp||"Åpne")}
     a.onclick=e=>e.stopPropagation();d.appendChild(a)});return d}
 function settVedlegg(id,liste){const r=ROWS.tasks[id];if(!r)return;const v=liste&&liste.length?liste:null;
   r.vedlegg=v;rebuild();render();koLegg({op:"update",table:"tasks",id,row:{vedlegg:v,updated_at:new Date().toISOString()}})}
@@ -861,7 +867,7 @@ function laertBox(f){const L=LAERT();if(!L.length)return; /* vises bare når det
 function historikkBox(f){f.insertAdjacentHTML("beforeend",'<div class="lbl">Historikk</div>');
   const fm=x=>{const d=new Date(x);return ["søn","man","tir","ons","tor","fre","lør"][d.getDay()]+" "+d.getDate()+"."+(d.getMonth()+1)+". kl. "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")};
   const rad=h=>{const r=document.createElement("div");r.className="laert";r.innerHTML='<span>'+esc(h.tekst)+' <small>'+esc(fm(h.tid))+'</small></span>';
-    if(h.angre){if(h.angret)r.insertAdjacentHTML("beforeend",'<small>Angret</small>');else{const b=document.createElement("button");b.className="btn";b.textContent="↩︎ Angre";b.onclick=e=>{e.preventDefault();angreHendelse(h)};r.appendChild(b)}}return r};
+    if(h.angre){if(h.angret)r.insertAdjacentHTML("beforeend",'<small>Angret</small>');else{const b=document.createElement("button");b.className="btn";b.textContent="Angre";b.onclick=e=>{e.preventDefault();angreHendelse(h)};r.appendChild(b)}}return r};
   if(!HENDELSER.length){f.insertAdjacentHTML("beforeend",'<p class="spd">Ingenting ennå.</p>');return}
   HENDELSER.slice(0,3).forEach(h=>f.appendChild(rad(h)));
   if(HENDELSER.length>3){const d=document.createElement("details");d.innerHTML='<summary>Vis alle</summary>';HENDELSER.slice(3).forEach(h=>d.appendChild(rad(h)));f.appendChild(d)}}
@@ -1188,7 +1194,7 @@ function complete(t,li){
 function ikkeNaaDato(){let best=add(TODAY,2),min=Infinity;
   for(let k=2;k<=6;k++){const d=add(TODAY,k);const n=allTasks().filter(t=>{const s=st(t.id);return !t.hist&&!s.done&&!s.drop&&s.snooze===d}).length;if(n<min){min=n;best=d}}
   return best}
-function ikkeNaa(t){const to=ikkeNaaDato();const p=t.purrDeleg?put(t.id,{delegPurr:to},true):put(t.id,{snooze:to},true);const w=t.purrDeleg?null:utsattPoeng(t,to);if(openId===t.id)openId=null;render();toast("Lagt bort.",()=>{angreUtsatt(w);restore(t.id,p)})}
+function ikkeNaa(t){const to=ikkeNaaDato();const p=t.purrDeleg?put(t.id,{delegPurr:to},true):put(t.id,{snooze:to},true);const w=t.purrDeleg?null:utsattPoeng(t,to);if(openId===t.id)openId=null;render();toast("Lagt bort: noen dager.",()=>{angreUtsatt(w);restore(t.id,p)})}
 /* «Sett tilbake» (Tor 12.12.2026, skisse 5): gjort eller strøket blir åpen igjen. Samme funksjon i Gjort-fanen, arket og «Gjort i dag». */
 function settTilbake(id){const p=put(id,{done:null,drop:null,doneAt:null,answered:null,answeredAt:null},true);if(openId===id)openId=null;render();toast("Tilbake i lista.",()=>restore(id,p))}
 function hentTilbake(t){if(!st(t.id).snooze)return;const p=put(t.id,erLangtBort(t)?{snooze:null,langTil:TODAY}:{snooze:null},true);if(openId===t.id)openId=null;render();toast("Tilbake i lista.",()=>restore(t.id,p))}
@@ -1675,7 +1681,7 @@ function hjemmeGjort(d){let n=0;allTasks().forEach(t=>{if(!isChore(t)||String(t.
 function hjemmeStatus(){return{gjort:hjemmeGjort(TODAY),mal:hjemmeMal(TODAY)}}
 let HJEMOFF=0;/* «Vis N andre» blar videre på samme sted (Tor 18.12.2026: ser aldri sidelistene) */
 function dagensHjemmeting(){if(SET().tody_samlet)return[];const s=hjemmeStatus(),igjen=s.mal-s.gjort;if(igjen<=0)return[];const a=choreList(),k=Math.min(a.length,Math.min(3,Math.max(2,igjen)));if(!k)return[];const st0=(HJEMOFF*k)%a.length,r=[];for(let i=0;i<k;i++){const t=a[(st0+i)%a.length];if(!r.includes(t))r.push(t)}return r}
-function hjemmeBytt(n){if(choreList().length<=n)return null;const b=document.createElement("button");b.className="stokk";b.textContent="🔀";b.title="Vis "+n+" andre husarbeid";b.setAttribute("aria-label","Vis "+n+" andre husarbeid");b.onclick=()=>{HJEMOFF++;render()};return b}
+function hjemmeBytt(n){if(choreList().length<=n)return null;const b=document.createElement("button");b.className="stokk";b.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>';b.title="Vis "+n+" andre husarbeid";b.setAttribute("aria-label","Vis "+n+" andre husarbeid");b.onclick=()=>{HJEMOFF++;render()};return b}
 function hjemmeRing(){const s=hjemmeStatus(),f=Math.min(1,s.gjort/Math.max(1,s.mal)),C=2*Math.PI*31,full=s.gjort>=s.mal;
   return '<div class="hjring" role="img" aria-label="'+(full?"Hjemme-målet er nådd":"Hjemme: "+s.gjort+" av "+s.mal+" husarbeid i dag")+'"><svg viewBox="0 0 74 74" width="74" height="74" aria-hidden="true"><circle cx="37" cy="37" r="31" fill="none" stroke="currentColor" stroke-opacity=".2" stroke-width="7"/><circle cx="37" cy="37" r="31" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-dasharray="'+(f*C).toFixed(1)+' '+C.toFixed(1)+'" transform="rotate(-90 37 37)"/></svg><span class="hjt" aria-hidden="true">'+(full?"🏠":"⌂")+'<br>'+Math.min(s.gjort,s.mal)+'/'+s.mal+'</span></div>'}
 /* Del opp i steg (Tor 18.12.2026): stegene er oppgaver med kjede_id/steg/steg_av; bare det laveste åpne steget vises. */
@@ -1722,7 +1728,7 @@ function klarKort(t){const r=ROWS.tasks[t.id]||{},H=handlinger(t),li=document.cr
   const a=document.createElement("div");a.className="ka";
   H.forEach(f=>{let h;
     if(f.type==="epost"){h=document.createElement("a");h.textContent="✉︎ "+(f.knapp||"E-post");h.href="mailto:"+encodeURIComponent(f.til||"")+"?subject="+encodeURIComponent(f.emne||"")+"&body="+encodeURIComponent(f.utkast||"");h.onclick=()=>setTimeout(()=>settForslag(t,f.id,"apnet"),300)}
-    else if(f.type==="ring"&&f.tlf){h=document.createElement("a");h.textContent="📞 "+(f.knapp||"Ring");h.href="tel:"+String(f.tlf).replace(/[^0-9+]/g,"");h.onclick=()=>setTimeout(()=>settForslag(t,f.id,"apnet"),300)}
+    else if(f.type==="ring"&&f.tlf){h=document.createElement("a");h.textContent=(f.knapp||"Ring");h.href="tel:"+String(f.tlf).replace(/[^0-9+]/g,"");h.onclick=()=>setTimeout(()=>settForslag(t,f.id,"apnet"),300)}
     else if(f.lenke&&/^https?:/i.test(f.lenke)){h=document.createElement("a");h.textContent=f.knapp||"Åpne";h.href=trygUrl(engangFri(f.lenke));h.target="_blank";h.rel="noopener"} /* knappen blir stående (Tor 21.12.2026) */
     else{h=document.createElement("button");h.textContent=f.knapp||"Godkjenn";h.onclick=()=>settForslag(t,f.id,"godkjent")}
     h.className="btn";a.appendChild(h)});
@@ -1797,7 +1803,8 @@ async function siSend(t,tekst,forrige){tekst=String(tekst||"").trim();if(!tekst)
   try{const {data:{session}}=await sb.auth.getSession();
     const r=await fetch(SB_URL+"/functions/v1/gjoreliste-si",{method:"POST",headers:{apikey:SB_KEY,Authorization:"Bearer "+(session?session.access_token:""),"Content-Type":"application/json"},body:JSON.stringify(Object.assign({task_id:t.id,tekst},forrige?{forrige:forrige.id}:{}))});
     const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error("HTTP "+r.status+(j.feil?": "+j.feil:""));
-    if(forrige)siLukk(forrige,true);
+    /* Valg i den gamle runden som ventet til Ferdig, utføres før den lukkes stille (fe-gjoreliste-11) */
+    if(forrige){siUtfor(t,forrige);siLukk(forrige,true)}
     SIRADER.push({id:j.id,task_id:t.id,tekst,status:"jobber",valgte:[],bortsveipet:[],lukket:false,laget:new Date().toISOString()});SIFORTELL.delete(t.id);startSiPoll();render()}
   catch(e){SITEKST[t.id]=tekst;SIRADER.push({id:"lokal"+Date.now(),task_id:t.id,tekst,status:"feil",feil:"Claude (gjoreliste-si): "+e.message,lokal:true,laget:new Date().toISOString()});render()}
   finally{SISENDER.delete(t.id)}}
@@ -1807,19 +1814,27 @@ function siLukk(r,stille){r.lukket=true;SIAPEN.delete(r.task_id);SIHOLD.delete(r
 /* Legg bort, stryk og gjort tar oppgaven ut av lista – de gjøres først ved Ferdig, så kortet ikke forsvinner under fingeren
    (feiljakt 21.12.2026). Ferdig lukker boksen og gjør dem i samme bevegelse. */
 const SI_VED_FERDIG=["legg_bort","stryk","gjort"];
-function siFerdig(t,r){const V=r.valg||[];const vent=(r.valgte||[]).map(i=>V[i]).filter(v=>v&&SI_VED_FERDIG.includes(v.type));
+function siFerdig(t,r){r.lukket=true;SIHOLD.delete(t.id);siUtfor(t,r);siLukk(r)}
+/* Utfører valgene som ventet til Ferdig. Det som alt er gjort, hoppes over. */
+function siUtfor(t,r){const V=r.valg||[];const vent=(r.valgte||[]).map(i=>V[i]).filter(v=>v&&SI_VED_FERDIG.includes(v.type));
   const SY={legg_bort:"moon",stryk:"xmark",gjort:"checkmark.circle"};
-  r.lukket=true;SIHOLD.delete(t.id);
   for(const v of vent){const row=ROWS.tasks[t.id];if(!row||row.done||row.dropped)break;const forrige=Object.assign({},row);const nu=()=>new Date().toISOString();
-    if(v.type==="legg_bort"){if(!v.til||v.til<=TODAY){const to=ikkeNaaDato(),p=put(t.id,{snooze:to},true),w=utsattPoeng(t,to);toast("Lagt bort.",()=>{angreUtsatt(w);restore(t.id,p)})}
+    if(v.type==="legg_bort"){if(!v.til||v.til<=TODAY){const to=ikkeNaaDato(),p=put(t.id,{snooze:to},true),w=utsattPoeng(t,to);toast("Lagt bort: noen dager.",()=>{angreUtsatt(w);restore(t.id,p)})}
       else if(row.snooze!==v.til){const p=put(t.id,{snooze:v.til},true),w=utsattPoeng(t,v.til);if(v.grunn){row.snooze_grunn=v.grunn;koLegg({op:"update",table:"tasks",id:t.id,row:{snooze_grunn:v.grunn,updated_at:nu()}})}toast("Lagt bort til "+fmt(v.til)+".",()=>{angreUtsatt(w);restore(t.id,p)})}
       else continue}
     else if(v.type==="stryk")stryk(t);
     else if(v.type==="gjort")complete(t);
-    loggHendelse(hendelseTekst(t,v),SY[v.type],t.id,{forrige})}
-  siLukk(r)}
-function siSveip(r,nr){r.bortsveipet=(r.bortsveipet||[]).concat([nr]);koLegg({op:"update",table:"gjoreliste_si",id:r.id,row:{bortsveipet:r.bortsveipet}});
-  if(siSynlige(r).every(e=>(r.valgte||[]).includes(e.nr)))siLukk(r);else render()}
+    loggHendelse(hendelseTekst(t,v),SY[v.type],t.id,{forrige})}}
+/* Er alt som er igjen valgt, lukkes boksen som med Ferdig, så ventende valg blir utført (fe-gjoreliste-11) */
+function siSveip(r,nr,t){r.bortsveipet=(r.bortsveipet||[]).concat([nr]);koLegg({op:"update",table:"gjoreliste_si",id:r.id,row:{bortsveipet:r.bortsveipet}});
+  if(siSynlige(r).every(e=>(r.valgte||[]).includes(e.nr))){if(t&&ROWS.tasks[t.id])siFerdig(t,r);else siLukk(r)}else render()}
+/* Trykk på et valg som alt er tatt, angrer det (Tor 21.12.2026, likt appene – siAngreValg i Spill.swift).
+   Valg som venter til Ferdig, tas bare ut; de andre settes tilbake som Angre i Historikk gjør. */
+function siAngreValg(t,r,nr){const v=(r.valg||[])[nr];if(!v)return;r.valgte=(r.valgte||[]).filter(x=>x!==nr);
+  koLegg({op:"update",table:"gjoreliste_si",id:r.id,row:{valgte:r.valgte}});
+  document.querySelectorAll(".toast").forEach(x=>x.remove());
+  if(!SI_VED_FERDIG.includes(v.type)){const h=HENDELSER.find(x=>x.task_id===t.id&&!x.angret&&x.angre);if(h){angreHendelse(h);return}}
+  render()}
 function siVelg(t,r,nr){const v=(r.valg||[])[nr],row=ROWS.tasks[t.id];if(!v||!row)return;LASTACT=Date.now();
   r.valgte=(r.valgte||[]).concat([nr]);koLegg({op:"update",table:"gjoreliste_si",id:r.id,row:{valgte:r.valgte,valgt:nr}});
   const nu=()=>new Date().toISOString();
@@ -1831,7 +1846,7 @@ function siVelg(t,r,nr){const v=(r.valg||[])[nr],row=ROWS.tasks[t.id];if(!v||!ro
   else if(v.type==="forslag"&&(v.forslag||[]).length){const prev=row.forslag||[],st0=Date.now();
     const L=prev.map(f=>(f.status||"ny")==="ny"&&f.type!=="del_opp"?Object.assign({},f,{status:"avvist",svar_at:nu()}):f).concat(v.forslag.map((f,k)=>Object.assign({},f,{id:"si"+st0+"-"+k,status:"ny"})));
     const sett=x=>{row.forslag=x;koLegg({op:"update",table:"tasks",id:t.id,row:{forslag:x,updated_at:nu()}});render()};sett(L);toast("Nye forslag.",()=>sett(prev))}
-  else if(v.type==="legg_bort"){if(!v.til||v.til<=TODAY){const to=ikkeNaaDato(),p=put(t.id,{snooze:to},true),w=utsattPoeng(t,to);toast("Lagt bort.",()=>{angreUtsatt(w);restore(t.id,p)})}
+  else if(v.type==="legg_bort"){if(!v.til||v.til<=TODAY){const to=ikkeNaaDato(),p=put(t.id,{snooze:to},true),w=utsattPoeng(t,to);toast("Lagt bort: noen dager.",()=>{angreUtsatt(w);restore(t.id,p)})}
     else{const p=put(t.id,{snooze:v.til},true),w=utsattPoeng(t,v.til);if(v.grunn){row.snooze_grunn=v.grunn;koLegg({op:"update",table:"tasks",id:t.id,row:{snooze_grunn:v.grunn,updated_at:nu()}})}toast("Lagt bort til "+fmt(v.til)+".",()=>{angreUtsatt(w);restore(t.id,p)})}}
   else if(v.type==="stryk")stryk(t);
   else if(v.type==="gjort")complete(t);
@@ -1852,17 +1867,21 @@ function siBoks(t,r){const d=document.createElement("div");d.className="siboks"+
   d.innerHTML='<div class="sih"><span>✨ Claude foreslår</span></div>';
   siSynlige(r).forEach(({nr,v},pos)=>{const valgt=(r.valgte||[]).includes(nr);const b=document.createElement("div");b.className="sivalg"+(valgt?" valgt":"");b.style.animationDelay=(0.15+pos*0.2)+"s";
     b.tabIndex=0;b.setAttribute("role","button");
-    b.innerHTML='<span class="sisy" aria-hidden="true">'+(valgt?"✓":(SI_SYMBOL[v.type]||"→"))+'</span><span><b>'+esc(v.tittel)+'</b>'+(v.beskrivelse?'<small>'+esc(v.beskrivelse)+'</small>':'')+'</span>';
-    let x0=null,dx=0;b.onpointerdown=e=>{if(valgt)return;x0=e.clientX;dx=0;b.setPointerCapture(e.pointerId)};
-    b.onpointermove=e=>{if(x0===null)return;dx=e.clientX-x0;if(Math.abs(dx)>8){b.style.transform="translateX("+dx+"px)";b.style.opacity=String(1-Math.min(.6,Math.abs(dx)/220))}};
-    b.onpointerup=()=>{if(x0===null)return;x0=null;if(Math.abs(dx)>90){b.style.transition="transform .2s,opacity .2s";b.style.transform="translateX("+(dx>0?500:-500)+"px)";b.style.opacity="0";setTimeout(()=>siSveip(r,nr),200)}
-      else if(Math.abs(dx)<8){if(!valgt)siVelg(t,r,nr)}else{b.style.transition="transform .25s";b.style.transform="";b.style.opacity=""}};
-    b.onkeydown=e=>{if(e.key==="Enter"&&!valgt)siVelg(t,r,nr);if(e.key==="Delete"||e.key==="Backspace")siSveip(r,nr)};
+    b.innerHTML='<span class="sisy" aria-hidden="true">'+(valgt?"✓":(SI_SYMBOL[v.type]||"→"))+'</span><span class="sitx"><b>'+esc(v.tittel)+'</b>'+(v.beskrivelse?'<small>'+esc(v.beskrivelse)+'</small>':'')+'</span>';
+    /* Synlig «forkast» på forslag som ikke er valgt – sveip gjør det samme (Tor 21.12.2026, likt appene) */
+    if(!valgt){const x=document.createElement("button");x.className="six";x.setAttribute("aria-label","Forkast forslaget");
+      x.innerHTML='<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+      x.onpointerdown=e=>e.stopPropagation();x.onpointerup=e=>e.stopPropagation();x.onclick=e=>{e.stopPropagation();siSveip(r,nr,t)};b.appendChild(x)}
+    let x0=null,dx=0;b.onpointerdown=e=>{x0=e.clientX;dx=0;b.setPointerCapture(e.pointerId)};
+    b.onpointermove=e=>{if(x0===null||valgt)return;dx=e.clientX-x0;if(Math.abs(dx)>8){b.style.transform="translateX("+dx+"px)";b.style.opacity=String(1-Math.min(.6,Math.abs(dx)/220))}};
+    b.onpointerup=()=>{if(x0===null)return;x0=null;if(Math.abs(dx)>90){b.style.transition="transform .2s,opacity .2s";b.style.transform="translateX("+(dx>0?500:-500)+"px)";b.style.opacity="0";setTimeout(()=>siSveip(r,nr,t),200)}
+      else if(Math.abs(dx)<8){if(valgt)siAngreValg(t,r,nr);else siVelg(t,r,nr)}else{b.style.transition="transform .25s";b.style.transform="";b.style.opacity=""}};
+    b.onkeydown=e=>{if(e.key==="Enter"){if(valgt)siAngreValg(t,r,nr);else siVelg(t,r,nr)}if((e.key==="Delete"||e.key==="Backspace")&&!valgt)siSveip(r,nr,t)};
     d.appendChild(b)});
   if(SIFORTELL.has(t.id))d.appendChild(siInput(t,r,"Fortell Claude mer"));
   const f=document.createElement("div");f.className="sifot";
-  const fm=document.createElement("button");fm.textContent="💬 Fortell mer";fm.onclick=()=>{if(SIFORTELL.has(t.id))SIFORTELL.delete(t.id);else SIFORTELL.add(t.id);render()};
-  const fe=document.createElement("button");fe.className="sife";fe.textContent="✓ Ferdig";fe.onclick=()=>siFerdig(t,r);
+  const fm=document.createElement("button");fm.textContent="Fortell mer";fm.onclick=()=>{if(SIFORTELL.has(t.id))SIFORTELL.delete(t.id);else SIFORTELL.add(t.id);render()};
+  const fe=document.createElement("button");fe.className="sife";fe.textContent="Ferdig";fe.onclick=()=>siFerdig(t,r);
   f.append(fm,fe);d.appendChild(f);return d}
 function siInput(t,forrige,plass){const form=document.createElement("form");form.className="siform";form.onclick=e=>e.stopPropagation();
   form.innerHTML='<textarea rows="1" enterkeyhint="send" placeholder="'+(plass||"Si noe om denne")+'" aria-label="'+(plass||"Si noe om denne")+' til Claude"></textarea><button class="sisend" aria-label="Send til Claude">↑</button>';

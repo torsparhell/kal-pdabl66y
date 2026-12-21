@@ -931,6 +931,11 @@ struct SiRist: ViewModifier {
 struct SiMerke: View {
     @EnvironmentObject var store: Store
     let task: TaskRow
+    /// Sender runden til Claude en gang til. En ny feil vises i banneret, og «Prøv igjen» der sender på nytt.
+    @MainActor static func sendIgjen(_ store: Store, _ t: TaskRow, _ r: SiRad) async {
+        do { try await store.siSend(t, r.tekst, forrige: r) }
+        catch { store.visFeil("Fikk ikke sendt til Claude.", error) { await SiMerke.sendIgjen(store, t, r) } }
+    }
     var body: some View {
         if let r = store.siFor(task.id) {
             switch r.status ?? "" {
@@ -951,10 +956,8 @@ struct SiMerke: View {
                         .font(.caption).foregroundStyle(.orange)
                     Button("Prøv igjen") {
                         // En ny feil vises i banneret med tjeneste og kode (før try?, så ingenting skjedde, gk-gjoreliste-1-11)
-                        Task {
-                            do { try await store.siSend(task, r.tekst, forrige: r) }
-                            catch { store.error = "Fikk ikke sendt til Claude. \(norskFeil(error))"; store.errorKode = Store.feilKode(error) }
-                        }
+                        let oppgave = task, runde = r
+                        Task { await Self.sendIgjen(store, oppgave, runde) }
                     }
                     .font(.caption.weight(.semibold)).buttonStyle(.borderless)
                 }
@@ -1311,6 +1314,8 @@ struct UkeKort: View {
     let avtale: Avtale
     @State private var uke: [UkeHendelse] = []
     @State private var lastet = false
+    /// Dagen Tor har trykket på: alt som står den dagen vises med hele teksten under uka (feiljakt 22.12.2026)
+    @State private var apenDag: String?
 
     private static let ukedager = ["ma", "ti", "on", "to", "fr", "lø", "sø"]
 
@@ -1328,23 +1333,36 @@ struct UkeKort: View {
                     let dag = Day.add(start, n)
                     let valgtDag = dag == avtale.dato
                     let forslagDag = dag == avtale.forslag_dato
+                    let dagens = uke.filter { $0.dag == dag && !av.contains($0.kalender ?? "") }
+                    Button {
+                        withAnimation(.snappy(duration: 0.2)) { apenDag = apenDag == dag ? nil : dag }
+                    } label: {
                     VStack(spacing: 3) {
                         Text(Self.ukedager[n]).font(.caption2).foregroundStyle(.secondary)
                         Text("\(Calendar.current.component(.day, from: Day.parse(dag)))")
                             .font(.footnote.weight(valgtDag ? .bold : .regular))
                             .foregroundStyle(valgtDag ? accent : .primary)
-                        ForEach(uke.filter { $0.dag == dag && !av.contains($0.kalender ?? "") }.prefix(3), id: \.self) { h in
+                        ForEach(dagens.prefix(3), id: \.self) { h in
                             Text(h.klokke.map { "\($0.prefix(2)) \(h.tittel ?? "")" } ?? (h.tittel ?? ""))
                                 .font(.caption2)
                                 .minimumScaleFactor(0.7)
-                                .lineLimit(2)
+                                .lineLimit(2) // kutt-ok: trang ukerute, trykk på dagen viser hele teksten under uka
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.horizontal, 2).padding(.vertical, 1)
                                 .background((valgtDag ? accent : Color.secondary).opacity(0.14), in: .rect(cornerRadius: 3))
                         }
+                        // Flere enn tre samme dag: si det, så en kollisjon ikke skjules (fe-gjoreliste-18)
+                        if dagens.count > 3 {
+                            Text("+\(dagens.count - 3)").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                        }
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 2)
+                    .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(dagens.isEmpty)
+                    .accessibilityHint(dagens.isEmpty ? "" : "Viser alt som står denne dagen")
                     // Datoen Claude foreslår: grønn ramme rundt dagen (Tor 19.12.2026)
                     .overlay {
                         if forslagDag {
@@ -1355,6 +1373,23 @@ struct UkeKort: View {
                 }
             }
             .redacted(reason: lastet ? [] : .placeholder)
+            // Hele teksten for dagen Tor trykket på – ingenting kuttet, og alle hendelsene
+            if let d = apenDag {
+                let dagens = uke.filter { $0.dag == d && !av.contains($0.kalender ?? "") }
+                if !dagens.isEmpty {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(String(Day.langDato(d).prefix(1)).uppercased() + String(Day.langDato(d).dropFirst()))
+                            .font(.caption.weight(.semibold))
+                        ForEach(dagens, id: \.self) { h in
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                if let k = h.klokke { Text(k).font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
+                                Text(h.tittel ?? "").font(.caption).fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
             if let fd = avtale.forslag_dato {
                 HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 1) {
@@ -1413,6 +1448,8 @@ struct UkeKort: View {
             }
         }
         .task(id: senter) {
+            // Sist kjente uke vises straks, så kortet ikke står grått og hopper i høyden mens nytt hentes (yt-gjoreliste-9)
+            if let husket = store.ukeMinne[store.ukeStart(senter)] { uke = husket.hendelser; lastet = true }
             uke = await store.hentUke(senter)
             UkeValg.husk(uke.compactMap(\.kalender))
             lastet = true
@@ -1506,10 +1543,17 @@ extension Store {
         } catch is URLError {
             return nil
         } catch {
-            self.error = "Fikk ikke hentet utkastet. \(norskFeil(error))"
-            self.errorKode = Self.feilKode(error)
+            // Ingen «Prøv igjen» i banneret: utkastet hentes på nytt når oppgaven åpnes igjen
+            visFeil("Fikk ikke hentet utkastet.", error)
             return nil
         }
+    }
+}
+
+extension Store {
+    /// Feil utenfor hentingen av lista, med det «Prøv igjen» skal gjøre (fe-gjoreliste-15)
+    func visFeil(_ tekst: String, _ feil: Error, prov: (@MainActor () async -> Void)? = nil) {
+        visFeil("\(tekst) \(norskFeil(feil))", kode: Store.feilKode(feil), prov: prov)
     }
 }
 

@@ -23,7 +23,7 @@ struct GjorelisteApp: App {
             .task { if store.loggedIn { GjoreLive.shared.start(store); await store.load(); store.sjekkSidenSist(); await PushVarsler.shared.oppdater() } }
             .onChange(of: phase) { _, p in
                 if p == .active, store.loggedIn { GjoreLive.shared.start(store); Task { await store.load(); store.sjekkSidenSist(); await store.merkeVedAapning() } }
-                if p == .background { GjoreLive.shared.stopp(); store.oppdaterMerke(); store.merkSidenSistSett(); GjorelisteAppDelegate.planleggBakgrunn() }
+                if p == .background { store.skrivCacheNa(); GjoreLive.shared.stopp(); store.oppdaterMerke(); store.merkSidenSistSett(); GjorelisteAppDelegate.planleggBakgrunn() }
             }
             // Live (Tor 13.12.2026): koble til når du logger inn, steng når du logger ut
             .onChange(of: store.loggedIn) { _, inne in
@@ -127,8 +127,15 @@ final class VarselKnapper: NSObject, UNUserNotificationCenterDelegate {
         let store = Store.shared
         // Startet av varselet mens appen var lukket: lista er ikke lastet ennå. Vent på den, ellers forsvinner
         // «Gjort» og «Ikke nå» (feiljakt 20.12.2026).
-        if !store.tasks.contains(where: { $0.id == id }), store.loggedIn { await store.load() }
+        // «Neste steg i kjeden» er et lokalt varsel: er lista lastet og oppgaven borte, er steget alt tatt – da trengs
+        // ingen full henting for å finne det ut (fe-gjoreliste-04).
+        let lokaltKjedevarsel = id.hasPrefix("kjede-") && !store.tasks.isEmpty
+        if !store.tasks.contains(where: { $0.id == id }), store.loggedIn, !lokaltKjedevarsel { await store.load() }
         guard let t = store.tasks.first(where: { $0.id == id }) else {
+            // «Gjort» eller «Ikke nå» på en oppgave som ikke finnes lenger: si fra i banneret, som på Mac (fe-gjoreliste-16)
+            if handling == "gjort" || handling == "imorgen", store.loggedIn {
+                store.visFeil("Fant ikke oppgaven fra varselet. Den kan være gjort eller strøket et annet sted.", kode: "Gjøreliste · varsel")
+            }
             // Ikke et gjøremål (kreditt-vakta, morgenhilsenen m.fl.): vis varselet som infopunkt med hele teksten,
             // i stedet for bare å åpne lista (Tor 20.12.2026).
             if handling == UNNotificationDefaultActionIdentifier, let v = varsel, store.loggedIn {

@@ -63,6 +63,14 @@ final class Klokke: NSObject, WCSessionDelegate {
         SecItemAdd(q as CFDictionary, nil)
     }
 
+    /// Ved utlogging, mens innloggingen ennå finnes: nøkkelen slettes også på serveren, så en klokke som ikke fikk
+    /// beskjeden (ikke i nærheten), ikke kan hente flere bilder med den gamle nøkkelen (fe-gjoreliste-19).
+    func fjernNokkelPaServer() async {
+        guard API.shared.isLoggedIn, let n = lesNokkel() else { return }
+        let hash = SHA256.hash(data: Data(n.utf8)).map { String(format: "%02x", $0) }.joined()
+        try? await API.shared.delete("klokke_nokler", hvor: "hash", er: hash)
+    }
+
     /// Ved utlogging: glem nøkkelen og be klokka slette sin, så klokka og klokke-widgeten
     /// slutter å vise oppgavene (feiljakt gj-b19-10). Ny innlogging lager en ny nøkkel.
     func koblFra() {
