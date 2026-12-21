@@ -1,4 +1,5 @@
 import Foundation
+import Felles
 
 /// Snakker med Gjøreliste i Supabase gjennom brev_*-funksjonene, med Tors innlogging (GjorelisteInnlogging).
 /// Krever innlogging i gjørelista (den felles nøkkelen BREV_TOKEN ble fjernet 7.12.2026).
@@ -61,6 +62,17 @@ enum GjorelisteAPI {
     struct Created: Decodable {
         let id: String
         let t: String
+    }
+
+    /// Kort norsk forklaring på en HTTP-feil fra gjørelista
+    static func norsk(_ status: Int) -> String {
+        switch status {
+        case 401, 403: return "innloggingen er utløpt eller mangler tilgang (\(status)). Logg inn på nytt."
+        case 404: return "fant ikke det Brev ba om (\(status))."
+        case 408, 504: return "serveren svarte ikke i tide (\(status)). Prøv igjen."
+        case 500...599: return "serveren har en feil (\(status)). Prøv igjen om litt."
+        default: return "serveren sa nei (\(status))."
+        }
     }
 
     enum APIError: LocalizedError {
@@ -213,7 +225,9 @@ enum GjorelisteAPI {
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
-            throw APIError.server("HTTP \(status) " + String((String(data: data, encoding: .utf8) ?? "").prefix(160)))
+            // Serverens rå tekst lagres i app_feil; Tor får en norsk melding med feilkoden (gk-brev-1-05)
+            Feillogg.logg("gjoreliste-api", "HTTP \(status)", detaljer: ["svar": String((String(data: data, encoding: .utf8) ?? "").prefix(400))])
+            throw APIError.server(Self.norsk(status))
         }
         return data
     }

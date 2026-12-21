@@ -376,7 +376,8 @@ enum MoterVedlegg {
         var errorDescription: String? {
             switch self {
             case .ikkeInnlogget: return "Brev er ikke logget inn i Gjøreliste-kontoen, så vedlegget kan ikke legges i Møter."
-            case .server(let kode, let tekst): return "Møter svarte \(kode): \(tekst.prefix(300))"
+            // Serverens tekst står i app_feil (detaljene i Feillogg-kallet), ikke i meldingen (gk-brev-3-09)
+            case .server(let kode, _): return "Møter-serveren svarte med feil \(kode). Prøv igjen om litt."
             }
         }
     }
@@ -393,7 +394,11 @@ enum MoterVedlegg {
 
     private static func sjekk(_ svar: (Data, URLResponse)) throws -> Data {
         let kode = (svar.1 as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200..<300).contains(kode) else { throw Feil.server(kode, String(data: svar.0, encoding: .utf8) ?? "") }
+        guard (200..<300).contains(kode) else {
+            let tekst = String(data: svar.0, encoding: .utf8) ?? ""
+            Feillogg.logg("moter-vedlegg", "HTTP \(kode)", detaljer: ["svar": String(tekst.prefix(400))])
+            throw Feil.server(kode, tekst)
+        }
         return svar.0
     }
 

@@ -8,8 +8,22 @@ enum NameBook {
     private static let key = "brev.navn"
 
     static func name(for address: String) -> String? {
-        let all = UserDefaults.standard.dictionary(forKey: key) as? [String: String]
-        return all?[address.lowercased()]
+        alleNavn[address.lowercased()]
+    }
+
+    /// Navnene i minnet: før ble hele ordboka lest fra UserDefaults for hver avsender i hver rad, i søk og i
+    /// regel-treff (hakking, gk-brev-3-13). Leses på nytt når et navn endres.
+    private final class Buffer: @unchecked Sendable {
+        let lås = NSLock()
+        var navn: [String: String]?
+    }
+    private static let buffer = Buffer()
+    private static var alleNavn: [String: String] {
+        buffer.lås.lock(); defer { buffer.lås.unlock() }
+        if let n = buffer.navn { return n }
+        let lest = (UserDefaults.standard.dictionary(forKey: key) as? [String: String]) ?? [:]
+        buffer.navn = lest
+        return lest
     }
 
     /// `synk`: send navnet til serveren, så iPhone og Mac har de samme navnene (Tor 5.12.2026)
@@ -18,6 +32,7 @@ enum NameBook {
         let clean = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         all[address.lowercased()] = clean.isEmpty ? nil : clean
         UserDefaults.standard.set(all, forKey: key)
+        buffer.lås.lock(); buffer.navn = all; buffer.lås.unlock()
         // Fjernes ditt navn, forsvinner de eldre navnene også (navnet i e-posten brukes igjen overalt)
         if clean.isEmpty, !tidligere(for: address).isEmpty {
             settTidligere([], for: address, synk: synk)
@@ -30,9 +45,7 @@ enum NameBook {
     }
 
     /// Alle dine egne navn (adresse → navn)
-    static var alle: [String: String] {
-        (UserDefaults.standard.dictionary(forKey: key) as? [String: String]) ?? [:]
-    }
+    static var alle: [String: String] { alleNavn }
 
     // MARK: Eldre navn (adresser som går på omgang, Tor 10.12.2026)
 

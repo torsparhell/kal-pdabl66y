@@ -185,8 +185,8 @@ struct ReaderView: View {
                 let url = avmeldLenke
                 avmeldLenke = nil
                 Task {
+                    // Resultatet står i statuslinja i e-posten – ingen boks som må trykkes bort (gk-brev-4-03)
                     await avmelder.unsubscribe(item, info: item.info, clicked: url)
-                    visAvmeldResultat = true
                 }
             }
             Button("Åpne avmeldingssiden") {
@@ -196,14 +196,6 @@ struct ReaderView: View {
             Button("Avbryt", role: .cancel) { avmeldLenke = nil }
         } message: {
             Text("Brev melder deg av i bakgrunnen, uten å åpne nettsiden.")
-        }
-        .alert(avmeldTittel, isPresented: $visAvmeldResultat) {
-            if case .needsPage(let side) = avmelder.status[item.id] {
-                Button("Åpne siden") { openWindow(id: "nettleser", value: side) }
-            }
-            Button("Lukk", role: .cancel) {}
-        } message: {
-            Text(avmeldTekst)
         }
         .task(id: hentForsøk) {
             loadError = nil

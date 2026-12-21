@@ -2177,7 +2177,6 @@ private struct AvmeldDialog: ViewModifier {
     let item: MailItem
     let header: MessageInfo
     @Binding var lenke: URL?
-    @State private var visResultat = false
     @ObservedObject private var avmelder = Unsubscriber.shared
 
     func body(content: Content) -> some View {
@@ -2188,9 +2187,13 @@ private struct AvmeldDialog: ViewModifier {
                 Button("Meld av", role: .destructive) {
                     let url = lenke
                     lenke = nil
+                    // Resultatet står i linja øverst i e-posten (UnsubscribeStatusRow) – ingen boks som må trykkes
+                    // bort etterpå (gk-brev-2-03). Feil logges også i app_feil.
                     Task {
                         await avmelder.unsubscribe(item, info: header, clicked: url)
-                        visResultat = true
+                        if case .failed(let t) = avmelder.status[item.id] {
+                            Feillogg.logg("avmelding", t, detaljer: ["avsender": item.senderAddress])
+                        }
                     }
                 }
                 Button("Åpne avmeldingssiden") {
@@ -2201,31 +2204,6 @@ private struct AvmeldDialog: ViewModifier {
             } message: {
                 Text("Brev melder deg av i bakgrunnen, uten å åpne nettsiden.")
             }
-            .alert(tittel, isPresented: $visResultat) {
-                if case .needsPage(let side) = avmelder.status[item.id] {
-                    Button("Åpne siden") { NettleserIOS.apne(side) }
-                }
-                Button("Lukk", role: .cancel) {}
-            } message: {
-                Text(tekst)
-            }
     }
 
-    private var tittel: String {
-        switch avmelder.status[item.id] {
-        case .done: return "Meldt av"
-        case .needsPage: return "Siden må bekreftes"
-        case .failed: return "Kunne ikke melde av"
-        default: return "Melder av"
-        }
-    }
-
-    private var tekst: String {
-        switch avmelder.status[item.id] {
-        case .done(let t): return t
-        case .needsPage: return "Avsenderen vil at du bekrefter på nettsiden deres."
-        case .failed(let t): return t
-        default: return ""
-        }
-    }
 }

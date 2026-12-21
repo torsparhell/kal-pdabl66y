@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import Felles
 
 /// Innlogging i gjørelista (Supabase) med Tors vanlige e-post og passord, som de andre appene (01.12.2026).
 /// Erstatter den felles nøkkelen BREV_TOKEN som var bakt inn i appen. Hver enhet (iPhone, Mac) logger inn én gang;
@@ -52,14 +53,22 @@ struct GjorelisteInnloggingView: View {
                         Task {
                             jobber = true; feil = nil
                             do { try await GjorelisteInnlogging.loggInn(epost: epost, passord: passord); som = GjorelisteInnlogging.innloggetSom ?? epost; passord = "" }
-                            catch { feil = error.localizedDescription }
+                            catch {
+                                feil = "Fikk ikke logget inn: " + error.localizedDescription
+                                Feillogg.logg("gjoreliste-innlogging", feil ?? "", detaljer: ["feil": String(describing: error)])
+                            }
                             jobber = false
                         }
                     } label: {
                         if jobber { ProgressView() } else { Text("Logg inn") }
                     }
                     .disabled(jobber || epost.isEmpty || passord.isEmpty)
-                    if let feil { Text(feil).foregroundStyle(.red) }
+                    if let feil {
+                        // Oransje, ikke rødt (Tor: rødt stresser), og lagret i app_feil (gk-brev-1-05)
+                        Label(feil, systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 } footer: {
                     Text("Samme e-post og passord som i Gjøreliste. Gjøres én gang på hver enhet.")
                 }

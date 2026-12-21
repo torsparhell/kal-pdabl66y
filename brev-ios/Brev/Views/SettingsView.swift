@@ -352,6 +352,8 @@ struct AccountEditView: View {
     @State private var account: Account
     @State private var password: String
     @State private var testing = false
+    /// Lagret med Lagre-knappen (ny konto), så Tilbake ikke lagrer en gang til
+    @State private var lagret = false
     @State private var testResult: String?
     @State private var signingIn = false
     let isNew: Bool
@@ -493,12 +495,18 @@ struct AccountEditView: View {
         }
         .navigationTitle(isNew ? "Ny konto" : account.label)
         .navigationBarTitleDisplayMode(.inline)
+        // En konto du har fra før, lagres av seg selv når du går Tilbake, som regler og filtre (gk-brev-2-05).
+        // «Lagre» bare for nye kontoer; Avbryt forkaster.
+        .onDisappear {
+            guard !isNew, !lagret, isComplete else { return }
+            if accounts.account(account.id) != account || Keychain.password(for: account.id) != password { save() }
+        }
         .toolbar {
             if isNew {
                 ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { dismiss() } }
-            }
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Lagre") { save(); dismiss() }.disabled(!isComplete)
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Lagre") { lagret = true; save(); dismiss() }.disabled(!isComplete)
+                }
             }
         }
     }
@@ -527,7 +535,7 @@ struct AccountEditView: View {
             password = result.refreshToken
             Keychain.setPassword(result.refreshToken, for: account.id)
             await GoogleAuth.shared.remember(result, for: account.id)
-            testResult = "✅ Logget inn som \(result.email). Trykk Lagre."
+            testResult = "✅ Logget inn som \(result.email)." + (isNew ? " Trykk Lagre." : "")
         } catch GoogleAuthError.cancelled {
             // brukeren lukket vinduet – ingen melding
         } catch {

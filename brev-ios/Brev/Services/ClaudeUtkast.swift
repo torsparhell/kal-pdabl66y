@@ -135,6 +135,8 @@ final class ClaudeUtkastStore: ObservableObject {
     @Published var angre: Angring?
     /// Kort norsk melding når kladden ikke kunne slettes
     @Published var forkastFeil: String?
+    /// Utkastet som ikke ble forkastet, til «Prøv igjen» i feilbanneret (gk-brev-3-07)
+    var forkastFeiletTreff: Treff?
     /// Forkastede utkast som venter på at angre-fristen går ut, før kladden slettes
     private var venter: [UUID: Task<Void, Never>] = [:]
 
@@ -157,6 +159,7 @@ final class ClaudeUtkastStore: ObservableObject {
                 let melding = "Fikk ikke slettet utkastet. Det ligger fortsatt i Kladd – prøv igjen om litt."
                 Feillogg.logg("Fra Claude: forkast", melding, detaljer: ["feil": String(describing: error)])
                 self.settTilbake(t, plass: plass)
+                self.forkastFeiletTreff = t
                 self.forkastFeil = melding
             }
         }

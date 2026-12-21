@@ -99,6 +99,8 @@ struct MacInvitationCard: View {
             try await InvitationReply.send(invitation, response: response, item: item, accounts: accounts)
         } catch {
             result = "Svaret ble ikke sendt: " + MailStore.describe(error)
+            // Også i feilbanneret øverst, så det ikke er lett å tro at svaret gikk (gk-brev-4-02)
+            NotificationCenter.default.post(name: .brevNedlastingFeilet, object: "Svaret på invitasjonen ble ikke sendt: " + MailStore.describe(error))
             return
         }
         answered = response
@@ -394,13 +396,9 @@ enum MacLagring {
     }
 
     /// Skrivefeil vises (før ble de svelget, og Tor trodde fila var lagret)
+    /// Feilbanneret øverst i stedet for en boks som må trykkes bort (gk-brev-4-03); lagres i app_feil
     @MainActor static func feil(_ hva: String, _ error: Error) {
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = "Fikk ikke lagret \(hva)"
-        alert.informativeText = MailStore.describe(error)
-        alert.addButton(withTitle: "Lukk")
-        alert.runModal()
+        NotificationCenter.default.post(name: .brevNedlastingFeilet, object: "Fikk ikke lagret \(hva): " + MailStore.describe(error))
     }
 }
 
@@ -479,7 +477,7 @@ private struct VedleggKort: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(fil.navn).font(.callout.weight(.medium))
                     Text("\(fil.type) · \(ByteCountFormatter.string(fromByteCount: Int64(fil.data.count), countStyle: .file))")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.callout).foregroundStyle(.secondary)
                     if let info {
                         Text(info).font(.callout).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -756,13 +754,10 @@ final class MacUtskrift: NSObject, WKNavigationDelegate {
     }
 
     /// Melding når PDF-en ikke kunne lages (før skjedde det ingenting)
+    /// Feilbanneret øverst i stedet for en boks som må trykkes bort (gk-brev-4-03)
     private static func visFeil() {
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = "Fikk ikke laget PDF av e-posten"
-        alert.informativeText = "E-posten lot seg ikke laste for utskrift. Prøv igjen."
-        alert.addButton(withTitle: "Lukk")
-        alert.runModal()
+        NotificationCenter.default.post(name: .brevNedlastingFeilet,
+                                        object: "Fikk ikke laget PDF av e-posten – den lot seg ikke laste. Prøv igjen.")
     }
 
     /// Skriv ut (utskriftsvinduet har også «Lagre som PDF»)

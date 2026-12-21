@@ -21,8 +21,9 @@ enum GoogleDokument {
                 return "Google Disk er ikke slått på for Brev. «Google Drive API» må slås på i Google Cloud-prosjektet brev-516113."
             case .ikkeInnlogget:
                 return "Brev er ikke logget inn i Gjøreliste-kontoen, så dokumentet kan ikke legges i Møter."
-            case .server(let k, let t):
-                return "Google Disk: HTTP \(k) \(t.prefix(160))"
+            case .server(let k, _):
+                // Serverens tekst står i app_feil, ikke i meldingen (gk-brev-3-08)
+                return k == 0 ? "Fikk ikke hentet dokumentet fra Google Disk." : "Google Disk svarte med feil \(k). Prøv igjen om litt."
             }
         }
     }
@@ -122,6 +123,7 @@ enum GoogleDokument {
         if tekst.contains("accessNotConfigured") || tekst.contains("SERVICE_DISABLED") { throw Feil.ikkeSlåttPå }
         if status == 401 || (status == 403 && (tekst.contains("insufficient") || tekst.contains("SCOPE"))) { throw Feil.tillatelse }
         if status == 404 || status == 403 { throw Feil.ikkeFunnet }
+        Feillogg.logg("google-disk", "HTTP \(status)", detaljer: ["svar": String(tekst.prefix(400))])
         throw Feil.server(status, tekst)
     }
 
@@ -179,7 +181,9 @@ enum GoogleDokument {
         func sjekk(_ svar: (Data, URLResponse)) throws -> Data {
             let status = (svar.1 as? HTTPURLResponse)?.statusCode ?? 0
             guard (200..<300).contains(status) else {
-                throw Feil.server(status, String(data: svar.0, encoding: .utf8) ?? "")
+                let tekst = String(data: svar.0, encoding: .utf8) ?? ""
+                Feillogg.logg("google-disk", "HTTP \(status)", detaljer: ["svar": String(tekst.prefix(400))])
+                throw Feil.server(status, tekst)
             }
             return svar.0
         }
@@ -231,6 +235,8 @@ struct GoogleDokumentVisning: View {
     @State private var hentet: GoogleDokument.Hentet?
     @State private var feil: GoogleDokument.Feil?
     @State private var annenFeil: String?
+    /// Det som feilet, til «Prøv igjen» i feilbanneret
+    @State private var provIgjen: (() async -> Void)?
     @State private var legger = false
 
     var body: some View {
@@ -271,6 +277,18 @@ struct GoogleDokumentVisning: View {
                     }
                 }
         }
+        // Feilbanner øverst med feilkode, Prøv igjen og ×, lagret i app_feil – ikke en kapsel nederst (gk-brev-3-08)
+        .overlay(alignment: .top) {
+            if let annenFeil {
+                Feilbanner(tjeneste: "Google Disk", kode: "DISK", melding: annenFeil,
+                           handling: {
+                               self.annenFeil = nil
+                               if let p = provIgjen { Task { await p() } }
+                           },
+                           lukk: { self.annenFeil = nil })
+            }
+        }
+        .onChange(of: annenFeil) { _, f in if let f { Feillogg.logg("google-dokument", f) } }
         .task(id: foresporsel) { await hent() }
         #if os(macOS)
         .frame(minWidth: 720, minHeight: 640)
@@ -290,15 +308,7 @@ struct GoogleDokumentVisning: View {
         } else if let hentet {
             PDFVisning(fil: hentet.fil)
                 .ignoresSafeArea(edges: .bottom)
-                .overlay(alignment: .bottom) {
-                    if let annenFeil {
-                        Text(annenFeil)
-                            .font(.footnote)
-                            .padding(10)
-                            .background(.regularMaterial, in: Capsule())
-                            .padding()
-                    }
-                }
+
         } else if let feil {
             ContentUnavailableView {
                 Label("Kunne ikke vise dokumentet", systemImage: "doc.questionmark")
@@ -313,7 +323,7 @@ struct GoogleDokumentVisning: View {
                                 self.feil = nil
                                 await hent()
                             } catch GoogleAuthError.cancelled {
-                            } catch { annenFeil = MailStore.describe(error) }
+                            } catch { provIgjen = nil; annenFeil = MailStore.describe(error) }
                         }
                     }
                     .buttonStyle(.borderedProminent)
@@ -332,6 +342,7 @@ struct GoogleDokumentVisning: View {
         } catch let f as GoogleDokument.Feil {
             feil = f
         } catch {
+            Feillogg.logg("google-dokument", MailStore.describe(error))
             feil = .server(0, MailStore.describe(error))
         }
     }
@@ -348,6 +359,7 @@ struct GoogleDokumentVisning: View {
         do {
             openURL(try await GoogleDokument.moterLenke(hentet, kilde: foresporsel.url))
         } catch {
+            provIgjen = { await leggIMoter(hentet) }
             annenFeil = MailStore.describe(error)
         }
     }

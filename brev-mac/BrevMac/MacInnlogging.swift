@@ -50,7 +50,7 @@ struct MacInnloggingLinje: View {
                 .font(.callout.weight(.semibold))
                 .foregroundStyle(.orange)
             Text("Regler, filtre, Send senere og gjøremål virker ikke.")
-                .font(.caption)
+                .font(.callout)
                 .foregroundStyle(.secondary)
             Button("Logg inn", action: loggInn)
                 .buttonStyle(.borderedProminent)

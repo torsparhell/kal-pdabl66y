@@ -354,6 +354,18 @@ struct ConditionsSection: View {
                             ForEach(RuleOperator.allCases) { Text($0.title).tag($0) }
                         }
                         .labelsHidden()
+                        // Synlig knapp, ikke bare sveip (gk-brev-2-06)
+                        if conditions.count > 1 {
+                            Spacer(minLength: 0)
+                            Button(role: .destructive) {
+                                let id = condition.id
+                                withAnimation { conditions.removeAll { $0.id == id } }
+                            } label: {
+                                Image(systemName: "minus.circle.fill").frame(width: 44, height: 44)
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Fjern betingelsen")
+                        }
                     }
                     TextField("Tekst eller adresse", text: $condition.value)
                         .textInputAutocapitalization(.never)
@@ -371,7 +383,7 @@ struct ConditionsSection: View {
         } header: {
             Text("Når")
         } footer: {
-            Text("Sveip en betingelse mot venstre for å fjerne den.")
+            Text("Fjern en betingelse med − eller ved å sveipe.")
         }
     }
 }

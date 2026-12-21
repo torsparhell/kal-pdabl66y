@@ -23,7 +23,15 @@ struct PersonMeny: View {
             }
         }
         Button { nyEpost(adresse.address) } label: { Label("Ny e-post til \(navn.isEmpty ? adresse.address : navn)", systemImage: "square.and.pencil") }
-        Button { Task { await Kontakter.leggTil(navn: navn, adresse: adresse.address) } } label: {
+        // Gikk det ikke (ingen tilgang til Kontakter o.l.), sier feilbanneret fra (gk-brev-3-03)
+        Button {
+            Task {
+                if !(await Kontakter.leggTil(navn: navn, adresse: adresse.address)) {
+                    NotificationCenter.default.post(name: .brevLagringFeilet,
+                        object: "Fikk ikke lagt \(navn.isEmpty ? adresse.address : navn) til i Kontakter. Har Brev tilgang til Kontakter?")
+                }
+            }
+        } label: {
             Label("Legg til i Kontakter", systemImage: "person.crop.circle.badge.plus")
         }
     }

@@ -49,7 +49,7 @@ private struct GeneralPane: View {
                 .pickerStyle(.radioGroup)
                 .labelsHidden()
                 Text(BilderPaForhand.forklaring)
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(.secondary)
             }
             Section("Varsler") {
                 Toggle("Antall uleste på ikonet i Dock", isOn: $settings.badgeUnread)
@@ -66,7 +66,7 @@ private struct GeneralPane: View {
                 Text("Fiken")
             } footer: {
                 Text("Høyreklikk en faktura → Send til Fiken, eller trykk Fiken-knappen over e-posten. Brev videresender e-posten med vedleggene til denne adressen.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(.secondary)
             }
             Section {
                 // Samme valg som på iPhone (Tor 3.12.2026)
@@ -85,7 +85,7 @@ private struct GeneralPane: View {
                 Text(settings.directSwipe
                      ? "Handlingen skjer idet du slipper, uten knapper i mellom."
                      : "Sveiper du helt over, skjer handlingen med en gang. Sveiper du litt, ser du begge knappene.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
@@ -110,7 +110,7 @@ private struct SignaturePane: View {
                 }
             }
             Text("Signaturen settes inn nederst i nye e-poster og over sitatet når du svarer.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.callout).foregroundStyle(.secondary)
         }
         .formStyle(.grouped)
     }
@@ -162,7 +162,7 @@ private struct AccountsPane: View {
                             Circle().fill(acc.isPaused ? Color.gray : acc.color).frame(width: 10, height: 10)
                             VStack(alignment: .leading) {
                                 Text(acc.label)
-                                Text(acc.isPaused ? "Pauset" : acc.email).font(.caption).foregroundStyle(.secondary)
+                                Text(acc.isPaused ? "Pauset" : acc.email).font(.callout).foregroundStyle(.secondary)
                             }
                         }
                         .tag(acc.id)

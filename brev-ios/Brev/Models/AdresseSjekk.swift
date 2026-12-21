@@ -1,4 +1,5 @@
 import Foundation
+import Felles
 
 /// Sjekker e-postadresser før sending (Tor 2.12.2026: «aud.oland@jbf@no» lå i utboksen og ble aldri sendt,
 /// uten at Brev sa hvorfor). Gir forslag til retting når feilen er åpenbar.
@@ -70,8 +71,12 @@ enum SendeFeil {
         } else {
             hva = "Sendingen feilet"
         }
+        // Serverens rå engelske tekst lagres i app_feil, ikke i meldingen til Tor; bare feilkoden følger med (gk-brev-3-09)
         let rå = tekst.trimmingCharacters(in: .whitespacesAndNewlines)
-        return rå.isEmpty || rå.lowercased() == hva.lowercased() ? hva : "\(hva) (\(rå.prefix(160)))"
+        if rå.isEmpty || rå.lowercased() == hva.lowercased() { return hva }
+        Feillogg.logg("sending", hva, detaljer: ["svar": String(rå.prefix(400))])
+        if let kode = rå.range(of: #"\b[45]\d\d\b"#, options: .regularExpression) { return "\(hva) (kode \(rå[kode]))" }
+        return hva
     }
 
     static let mistetForbindelsen = "Mistet forbindelsen – prøver igjen"

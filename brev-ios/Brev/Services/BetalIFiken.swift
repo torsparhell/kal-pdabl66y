@@ -102,12 +102,12 @@ struct BetalIFikenRad: View {
             default:
                 betalKnapp(tekst: henter ? "Henter fakturaen" : "Betal i Fiken") { Task { await apne() } }
             }
-            if let feil {
-                Label(feil, systemImage: "exclamationmark.triangle.fill")
-                    .font(.footnote)
-                    .foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+        }
+        // Feil vises i feilbanneret øverst (tjeneste, feilkode) og lagres i app_feil – ikke som rød tekst (gk-brev-1-04)
+        .onChange(of: feil) { _, f in
+            guard let f else { return }
+            mail.actionError = "Betal i Fiken: " + f
+            feil = nil
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .task(id: BetalIFiken.mid(item)) { await regninger.hent(BetalIFiken.mid(item)) }
@@ -170,7 +170,7 @@ struct BetalIFikenRad: View {
             fil = f
         }
         guard API.innlogging.les() != nil else {
-            feil = "Logg inn i gjørelista først (Innstillinger → Gjøremål) – Brev bruker den innloggingen mot Fiken."
+            feil = "Ikke logget inn i gjørelista – Brev bruker den innloggingen mot Fiken. Logg inn i Brev og prøv igjen."
             return
         }
         // Feilet oppslaget da kortet ble vist, viste knappen «Betal i Fiken» også for en regning som alt var

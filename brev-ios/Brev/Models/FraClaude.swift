@@ -53,13 +53,16 @@ struct FraClaudeView: View {
             }
         }
         .overlay(alignment: .bottom) { AngreBoble(angre: $store.angre) }
-        .alert("Fikk ikke forkastet utkastet", isPresented: Binding(
-            get: { store.forkastFeil != nil },
-            set: { if !$0 { store.forkastFeil = nil } })) {
-            // Hele handlingen på knappen, ikke bare «OK» (designgjennomgang 20.12.2026)
-            Button("Behold utkastet i lista", role: .cancel) { store.forkastFeil = nil }
-        } message: {
-            Text(store.forkastFeil ?? "")
+        // Feilbanner øverst med «Prøv igjen», ikke en boks som må trykkes bort (gk-brev-3-07). Logget i app_feil.
+        .overlay(alignment: .top) {
+            if let feil = store.forkastFeil {
+                Feilbanner(tjeneste: "Fra Claude", kode: "FORKAST", melding: feil,
+                           handling: {
+                               store.forkastFeil = nil
+                               if let t = store.forkastFeiletTreff { store.forkastFeiletTreff = nil; store.forkast(t, mail: mail) }
+                           },
+                           lukk: { store.forkastFeil = nil; store.forkastFeiletTreff = nil })
+            }
         }
     }
 

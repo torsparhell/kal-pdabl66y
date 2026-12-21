@@ -101,7 +101,7 @@ final class PoengStore: ObservableObject {
                 leggIKøen(t.id)
             }
         } else {
-            _ = try? await GjorelisteAPI.poeng("arkiv")
+            await poengMedKø("arkiv")
         }
         await oppdater(tving: true)
     }
@@ -115,8 +115,34 @@ final class PoengStore: ObservableObject {
         UserDefaults.standard.set(kø, forKey: Self.køNøkkel)
     }
 
+    private static let poengKøNøkkel = "brev.poengKo"
+
+    /// Poeng som ikke nådde serveren (uten nett) legges i kø og sendes neste gang, som avhukingene – så boblen
+    /// aldri viser poeng som aldri blir lagret (gk-brev-1-14)
+    private func poengMedKø(_ hendelse: String, id: String? = nil, tekst: String? = nil) async {
+        if (try? await GjorelisteAPI.poeng(hendelse, id: id, tekst: tekst)) != nil { return }
+        var kø = UserDefaults.standard.array(forKey: Self.poengKøNøkkel) as? [[String: String]] ?? []
+        var p = ["h": hendelse]
+        if let id { p["id"] = id }
+        if let tekst { p["t"] = String(tekst.prefix(200)) }
+        kø.append(p)
+        UserDefaults.standard.set(Array(kø.suffix(200)), forKey: Self.poengKøNøkkel)
+    }
+
+    private func sendPoengKøen() async {
+        let kø = UserDefaults.standard.array(forKey: Self.poengKøNøkkel) as? [[String: String]] ?? []
+        guard !kø.isEmpty else { return }
+        var igjen: [[String: String]] = []
+        for p in kø {
+            guard let h = p["h"] else { continue }
+            if (try? await GjorelisteAPI.poeng(h, id: p["id"], tekst: p["t"])) == nil { igjen.append(p) }
+        }
+        UserDefaults.standard.set(igjen, forKey: Self.poengKøNøkkel)
+    }
+
     /// Gjøremål som skulle vært huket av da e-posten ble arkivert uten nett
     func hukAvKøen() async {
+        await sendPoengKøen()
         let kø = UserDefaults.standard.stringArray(forKey: Self.køNøkkel) ?? []
         guard !kø.isEmpty else { return }
         var igjen: [String] = []
@@ -135,7 +161,7 @@ final class PoengStore: ObservableObject {
     /// Svar levert uten gjøremål: 10 poeng og én «ut» i dagsmålet
     func svar(messageID: String?, tekst: String) async {
         vis(10, lukket: 1)
-        _ = try? await GjorelisteAPI.poeng("svar", id: messageID ?? UUID().uuidString, tekst: tekst)
+        await poengMedKø("svar", id: messageID ?? UUID().uuidString, tekst: tekst)
         await oppdater(tving: true)
     }
 

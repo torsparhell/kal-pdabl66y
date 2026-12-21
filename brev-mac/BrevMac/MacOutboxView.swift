@@ -85,7 +85,7 @@ struct MacOutboxView: View {
                     .font(.headline)
                 Spacer(minLength: 6)
                 Text(entry.created, format: .dateTime.hour().minute())
-                    .font(.footnote)
+                    .font(.callout)
                     .foregroundStyle(.secondary)
             }
             Text(entry.subject.isEmpty ? "(uten emne)" : entry.subject)
@@ -94,6 +94,17 @@ struct MacOutboxView: View {
                 .font(.callout)
             // Påminn meg hvis ingen svarer, som på iPhone (Tor 11.12.2026, skisse A)
             FolgOppLinje(entry: entry)
+            // Synlige knapper på raden, ikke bare høyreklikk (gk-brev-4-14)
+            HStack(spacing: 14) {
+                if entry.delivered != true {
+                    Button { sendNow(entry) } label: { Label("Send nå", systemImage: "paperplane") }
+                    Button { mail.editOutbox(entry.id) } label: { Label("Rediger", systemImage: "pencil") }
+                }
+                Button(role: .destructive) { slett(entry) } label: { Label("Slett", systemImage: "trash") }
+            }
+            .buttonStyle(.borderless)
+            .font(.callout)
+            .padding(.top, 2)
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .contain)
