@@ -36,6 +36,12 @@ final class BilagInfoLager: ObservableObject {
     /// Navnene Tor selv har gitt (regnskap_vedlegg_navn kilde 'tor' + KI-navnene), nøkkel som info
     @Published private(set) var navn: [String: String] = [:]
     private var henter = false
+    /// Ble hent() kalt mens en henting pågikk (f.eks. rett etter at Tor rettet datoen): hent én gang til etterpå,
+    /// så siden ikke viser den gamle datoen (gjennomgang 21.12.2026)
+    private var hentIgjen = false
+    /// Sjekkede beløp som ikke er bekreftet lagret på serveren ennå. De vinner over serverens svar til lagringen har
+    /// gått, så en henting ikke overstyrer det Tor nettopp sjekket (gjennomgang 21.12.2026)
+    private var ulagret: [String: Double] = [:]
 
     /// Beløpet Tor har sjekket i bilaget (Lagre beløpet / haken), ellers nil
     func sjekketBelop(_ nokkel: String) -> Double? {
@@ -49,20 +55,34 @@ final class BilagInfoLager: ObservableObject {
         i.belop = belop
         i.belop_sjekket = true
         info[nokkel] = i
+        ulagret[nokkel] = belop
     }
 
+    /// Beløpet er lagret på serveren – serverens svar gjelder igjen
+    func sjekketLagret(_ nokkel: String) { ulagret[nokkel] = nil }
+
     func hent() async {
-        guard !henter else { return }
+        guard !henter else { hentIgjen = true; return }
         henter = true
         defer { henter = false }
-        if let d = try? await API.rpc("regnskap_bilag_info"),
-           let liste = try? JSONDecoder().decode([BilagInfo].self, from: d) {
-            info = Dictionary(liste.map { ($0.nokkel, $0) }, uniquingKeysWith: { a, _ in a })
-        }
-        if let d = try? await API.rpc("regnskap_bilag_navn_alle"),
-           let n = try? JSONDecoder().decode([String: String].self, from: d) {
-            navn = n
-        }
+        repeat {
+            hentIgjen = false
+            if let d = try? await API.rpc("regnskap_bilag_info"),
+               let liste = try? JSONDecoder().decode([BilagInfo].self, from: d) {
+                var ny = Dictionary(liste.map { ($0.nokkel, $0) }, uniquingKeysWith: { a, _ in a })
+                for (k, b) in ulagret {
+                    var i = ny[k] ?? BilagInfo(nokkel: k)
+                    i.belop = b
+                    i.belop_sjekket = true
+                    ny[k] = i
+                }
+                info = ny
+            }
+            if let d = try? await API.rpc("regnskap_bilag_navn_alle"),
+               let n = try? JSONDecoder().decode([String: String].self, from: d) {
+                navn = n
+            }
+        } while hentIgjen
         await flyttLokaleNavn()
     }
 

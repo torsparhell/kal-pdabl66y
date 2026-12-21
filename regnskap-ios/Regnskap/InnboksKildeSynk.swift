@@ -10,11 +10,35 @@ enum InnboksKildeSynk {
     @MainActor static func synk(web: FikenWeb, store: Store) async -> Bool {
         guard web.innlogget == true else { return false }
         let mangler = Set(store.data.innboks.filter { $0.kilde_info == nil }.map(\.document_id))
-        guard !mangler.isEmpty,
-              let svar = try? await web.get("innkommende-bilag/dokumenter/paginering?kunKanBrukesSomBilag=false&size=200&sok=&status=ubrukt&type="),
-              let liste = svar["data"].v as? [[String: Any]] else { return false }
-        let nye = liste.filter { ($0["id"] as? NSNumber).map { mangler.contains($0.intValue) } ?? false }
-        guard !nye.isEmpty, (try? await API.rpc("regnskap_innboks_kilde_lagre", ["p": nye])) != nil else { return false }
-        return true
+        guard !mangler.isEmpty else { return false }
+        // Alle sidene, ikke bare de 200 første (gjennomgang 21.12.2026): stopper når alle som mangler er funnet,
+        // en side er kortere enn 200, eller en side ikke gir nye bilag (sidetallet ble ikke forstått). Høyst 10 sider.
+        // Sidetallet sendes både som page og pageNumber – Fikens nettsidekall bruker begge navnene andre steder.
+        var nye: [[String: Any]] = []
+        var sett = Set<Int>()
+        do {
+            for side in 0..<10 {
+                let svar = try await web.get("innkommende-bilag/dokumenter/paginering?kunKanBrukesSomBilag=false&size=200&sok=&status=ubrukt&type=&page=\(side)&pageNumber=\(side)")
+                guard let liste = svar["data"].v as? [[String: Any]] else { break }
+                var nyeHer = 0
+                for d in liste {
+                    guard let id = (d["id"] as? NSNumber)?.intValue, sett.insert(id).inserted else { continue }
+                    nyeHer += 1
+                    if mangler.contains(id) { nye.append(d) }
+                }
+                if liste.count < 200 || nyeHer == 0 || mangler.isSubset(of: sett) { break }
+            }
+        } catch {
+            // Bakgrunnsarbeid Tor ikke venter på: logges, så Claude finner det (før svelget med try?)
+            API.loggFeil("Fiken (innkommende-bilag) svarte ikke for kilden til innboksbilagene: \(norskFeil(error))", sted: "regnskap-innboks-kilde")
+        }
+        guard !nye.isEmpty else { return false }
+        do {
+            _ = try await API.rpc("regnskap_innboks_kilde_lagre", ["p": nye])
+            return true
+        } catch {
+            API.loggFeil("Supabase regnskap_innboks_kilde_lagre feilet: \(norskFeil(error))", sted: "regnskap-innboks-kilde")
+            return false
+        }
     }
 }

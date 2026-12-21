@@ -25,10 +25,18 @@ final class GoogleDisk: ObservableObject {
 
     static func start() {
         GoogleAuth.oppsett = GoogleOppsett(
-            // https://mail.google.com/ = sende e-post fra kasserer-kontoen (SMTP, felles/Epost) – Kvittering ettersendes
+            // https://mail.google.com/ = sende e-post fra kasserer-kontoen (SMTP, felles/Epost) – Kvittering ettersendes.
+            // Gmail SMTP med XOAUTH2 krever hele dette omfanget (gmail.send gjelder bare Gmail-API-et), så det kan ikke snevres inn
+            // uten å bytte sendemåte (gjennomgang 21.12.2026)
             scopes: "https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/calendar.readonly https://mail.google.com/ openid email",
             utgattTekst: "Google-innloggingen har gått ut. Logg inn med kasserer-kontoen på nytt (Kontingent eller Kurs).",
             refreshToken: { Nokkelring.les($0.uuidString) })
+        // Innlogginger lagret før 21.12.2026 hadde AfterFirstUnlock (kunne følge med sikkerhetskopi): lagres på nytt
+        // som ThisDeviceOnly én gang
+        if !UserDefaults.standard.bool(forKey: "googleNokkelDenneEnheten-v1") {
+            if let t = Nokkelring.les(kontoId.uuidString) { Nokkelring.lagre(t, for: kontoId.uuidString) }
+            UserDefaults.standard.set(true, forKey: "googleNokkelDenneEnheten-v1")
+        }
     }
 
     /// Kontoen Regnskap skal logge inn med. Sendes til Google, så kasserer-kontoen er valgt på forhånd,
@@ -101,9 +109,22 @@ final class GoogleDisk: ObservableObject {
                 let lenke = "https://console.cloud.google.com/apis/library/\(api)?project=\(prosjekt)"
                 throw Feil(errorDescription: "\(tjeneste) er ikke slått på for appen ennå. [Slå på \(tjeneste)-tilgang](\(lenke)) (trykk «Aktiver»), vent et par minutter og prøv igjen.")
             }
-            throw Feil(errorDescription: "\(tjeneste) svarte \(kode): \(tekst.prefix(200))")
+            // Norsk tekst med tjeneste og feilkode, ikke Googles rå engelske JSON (gjennomgang 21.12.2026)
+            throw Feil(errorDescription: "\(tjeneste) svarte med feilkode \(kode): \(Self.googleFeil(kode))")
         }
         return data
+    }
+
+    /// Hva en feilkode fra Google betyr, på norsk
+    private static func googleFeil(_ kode: Int) -> String {
+        switch kode {
+        case 401: "innloggingen godtas ikke lenger. Logg inn med Google på nytt."
+        case 403: "appen har ikke tilgang. Sjekk at du er logget inn med kasserer-kontoen."
+        case 404: "fant ikke disken eller kalenderen."
+        case 429: "for mange forespørsler. Vent litt og prøv igjen."
+        case 500...599: "feil hos Google. Prøv igjen om litt."
+        default: "uventet svar."
+        }
     }
 
     struct Ark: Identifiable, Hashable {
@@ -226,7 +247,8 @@ enum Nokkelring {
         SecItemDelete(sok as CFDictionary)
         var ny = sok
         ny[kSecValueData as String] = Data(verdi.utf8)
-        ny[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        // Bare på denne enheten (følger ikke med sikkerhetskopi), som Aritma-innloggingen (gjennomgang 21.12.2026)
+        ny[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         SecItemAdd(ny as CFDictionary, nil)
     }
 

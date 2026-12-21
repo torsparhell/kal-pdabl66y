@@ -114,9 +114,25 @@ struct UtenBetalingView: View {
     /// Fjernet med «Ikke foreningens bilag» – skjules med en gang, slettes fra Fiken-innboksen når angre-boblen går ut
     @State private var fjernet: Set<Int> = []
 
-    private var liste: [(Bilag, UtenBetaling)] {
-        store.data.innboks.filter { !fjernet.contains($0.document_id) }
+    /// Lista og kurset per bilag regnes ut én gang når innboksen, kursene eller fjernet endrer seg – før ble lista
+    /// filtrert og sortert flere ganger per tegning, og kurset lett opp i alle kurs for hvert bilag (gk-regnskap-3-18)
+    @State private var liste: [(Bilag, UtenBetaling)] = []
+    @State private var kursAv: [Int: Kurs] = [:]
+    /// Lista er regnet ut (ellers ville «Alle bilag har en betaling» blinket før første utregning)
+    @State private var klar = false
+
+    private func oppdater() {
+        liste = store.data.innboks.filter { !fjernet.contains($0.document_id) }
             .compactMap { b in b.uten_betaling.map { (b, $0) } }.sorted { $0.1.dato < $1.1.dato }
+        // Kurset bilaget hører til (kurssidens egne funn): første kurs som har bilaget, som før
+        var av: [Int: Kurs] = [:]
+        for k in kurs.kurs {
+            for x in kurs.bilagFor(k) {
+                if case .fiken(let b) = x.kilde, av[b.document_id] == nil { av[b.document_id] = k }
+            }
+        }
+        kursAv = av
+        klar = true
     }
 
     /// Bilaget hører ikke til foreningens regnskap (lastet opp ved en feil): ut av lista nå, angre i 6 sekunder,
@@ -140,13 +156,13 @@ struct UtenBetalingView: View {
     private var forbundet: Kontakt? { store.kunder.first { $0.navn.localizedCaseInsensitiveContains("lokomotivførerforbund") } }
 
     /// Kurset bilaget hører til (kurssidens egne funn), så kjøpet føres på kurset som der
-    private func kursFor(_ b: Bilag) -> Kurs? {
-        kurs.kurs.first { k in kurs.bilagFor(k).contains { if case .fiken(let x) = $0.kilde { x.document_id == b.document_id } else { false } } }
-    }
+    private func kursFor(_ b: Bilag) -> Kurs? { kursAv[b.document_id] }
 
     var body: some View {
         List {
-            if liste.isEmpty {
+            if !klar {
+                EmptyView()
+            } else if liste.isEmpty {
                 ContentUnavailableView("Alle bilag har en betaling", systemImage: "checkmark.circle")
                     .listRowBackground(Color.clear)
             } else {
@@ -171,6 +187,11 @@ struct UtenBetalingView: View {
         }
         .navigationTitle("Bilag uten betaling")
         .tittelInline()
+        .onAppear { oppdater() }
+        .onChange(of: store.data.innboks) { _, _ in oppdater() }
+        .onChange(of: fjernet) { _, _ in oppdater() }
+        // Kursmodellen (kurs, bilag, avvist) varsler før endringen: regn ut når den er på plass
+        .onReceive(kurs.objectWillChange) { _ in Task { oppdater() } }
         .toolbar {
             if liste.count > 1 {
                 ToolbarItem(placement: .confirmationAction) {

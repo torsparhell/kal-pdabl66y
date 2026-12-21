@@ -180,9 +180,6 @@ struct KvitteringSakView: View {
                     }
                 }
 
-                if let feil {
-                    Section { Text(feil).foregroundStyle(.orange) }
-                }
             } else {
                 ContentUnavailableView("Ferdig", systemImage: "checkmark.circle",
                                        description: Text("Kvitteringen er festet og sendt."))
@@ -190,6 +187,8 @@ struct KvitteringSakView: View {
             }
         }
         .listeGruppert()
+        // Feilen som banner øverst (gjennomgang 21.12.2026). Prøv igjen henter saken på nytt – laster ikke opp fila igjen.
+        .feilBanner($feil, sted: "kvittering ettersendes") { Task { await saker.last() } }
         .navigationTitle("Kvittering ettersendes")
         .tittelInline()
         .onAppear { if let s = saker.sak(sakId) { sist = s } }
@@ -272,18 +271,21 @@ struct KvitteringSakView: View {
             let navn = KvitteringFil.logiskNavn(sak, endelse: f.endelse)
             _ = try await API.funksjon("vedlegg_kjop", ["kjop_id": kjop, "base64": f.data.base64EncodedString(),
                                                         "navn": navn.fikenTrygg, "type": f.type])
-            // Fila er festet: feiler bare merkingen, skal et nytt forsøk ikke laste opp fila en gang til (feiljakt 2026-12-16)
-            try? await saker.sett(sak, steg: "festet")
+            // Fila er festet: feiler bare merkingen, skal et nytt forsøk ikke laste opp fila en gang til (feiljakt 2026-12-16).
+            // Ikke stille (gjennomgang 21.12.2026): lagres i app_feil. Saken ser vedlegget på kjøpet selv ved neste sjekk.
+            do { try await saker.sett(sak, steg: "festet") }
+            catch { API.loggFeil("Kvittering ettersendes: festet til kjøp \(kjop), men Supabase merket ikke saken: \(norskFeil(error))", sted: "kvittering ettersendes") }
             store.melding = "Kvitteringen er festet til kjøpet i Fiken"
         } catch {
             feil = FikenWeb.uklart(error)
-                ? "Fiken svarte ikke i tide, så kvitteringen kan være festet likevel. Sjekk kjøpet i Fiken før du prøver igjen."
+                ? "Fiken svarte ikke i tide, så kvitteringen kan være festet likevel (\(norskFeil(error))). Sjekk kjøpet i Fiken før du prøver igjen."
                 : norskFeil(error)
         }
     }
 }
 
-/// Fila Tor legger ved: bilde blir JPEG, PDF går som den er (Fiken godtar PDF, PNG, JPG og GIF)
+/// Fila Tor legger ved: bilde blir JPEG, PDF går som den er (Fiken godtar PDF, PNG, JPG og GIF).
+/// Brukes også av «Nytt bilag» i Innboks (NyttBilag.swift) – én kopi av filvalget (gjennomgang 21.12.2026).
 struct KvitteringFil {
     let data: Data
     let type: String
@@ -382,10 +384,9 @@ struct KvitteringEpostView: View {
             } header: {
                 Text("Vedlegg")
             }
-            if let feil {
-                Section { Text(feil).foregroundStyle(.orange) }
-            }
         }
+        // Feilen som banner øverst (gjennomgang 21.12.2026). Prøv igjen henter vedlegget på nytt – sender aldri e-posten igjen.
+        .feilBanner($feil, sted: "kvittering-epost") { Task { await hentFiler() } }
         .navigationTitle("Kvittering til forbundet")
         .tittelInline()
         .toolbar {
@@ -442,7 +443,7 @@ struct KvitteringEpostView: View {
                 filer = alle
             }
         } catch {
-            feil = norskFeil(error)
+            feil = "Fiken-vedleggene ble ikke hentet: \(norskFeil(error))"
         }
     }
 
@@ -452,6 +453,8 @@ struct KvitteringEpostView: View {
         defer { sender = false }
         feil = nil
         let mottaker = til.trimmingCharacters(in: .whitespaces)
+        // Satt når selve sendingen er startet: feiler den da med tidsavbrudd, kan e-posten være sendt likevel
+        var iSending = false
         do {
             let avsender = try disk.epostsender()
             var vedlegg: [Attachment] = []
@@ -467,12 +470,18 @@ struct KvitteringEpostView: View {
                 textBody: tekst,
                 attachments: vedlegg
             )
+            iSending = true
             try await avsender.send(email)
-            try? await KvitteringSaker.delt.sett(sak, steg: "sendt", til: mottaker)
+            // E-posten ER sendt. Feiler bare merkingen, må det ikke se ut som om den ikke gikk – da sendte Tor den to
+            // ganger (gjennomgang 21.12.2026, gk-regnskap-1-10). Saken finner e-posten i Sendt selv; feilen lagres.
+            do { try await KvitteringSaker.delt.sett(sak, steg: "sendt", til: mottaker) }
+            catch { API.loggFeil("Kvittering ettersendes: e-posten til \(mottaker) er sendt, men Supabase merket ikke saken: \(norskFeil(error))", sted: "kvittering-epost") }
             sendt(mottaker)
         } catch {
-            feil = "E-posten ble ikke sendt: \(norskFeil(error))"
-            API.loggFeil("Kvittering ettersendes: \(norskFeil(error))", sted: "kvittering-epost")
+            // Tidsavbrudd under selve sendingen: kan være sendt (samme sjekk som vedlegg-steget over). Feilen lagres via banneret.
+            feil = iSending && FikenWeb.uklart(error)
+                ? "Gmail svarte ikke i tide, så e-posten kan være sendt likevel (\(norskFeil(error))). Se i Sendt i kasserer-kontoen før du sender igjen."
+                : iSending ? "Gmail: e-posten ble ikke sendt (\(norskFeil(error)))." : "E-posten ble ikke sendt: \(norskFeil(error))"
         }
     }
 }

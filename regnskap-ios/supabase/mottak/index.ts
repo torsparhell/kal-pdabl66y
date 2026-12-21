@@ -19,7 +19,8 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import PostalMime from "npm:postal-mime@2.4.4";
 import { extractText, getDocumentProxy } from "npm:unpdf@2.2.3";
 import { analyser, belopIListe, dokumentTotal, hovedbelop, norgesBankKurs, samletSum, type Kjent, type Valuta } from "./analyse.ts";
-import { delNokkel, postkasse, epostSomPdf, dec, enc, type Imap, type Svar } from "./postkasse.ts";
+import { delNokkel, postkasse, epostSomPdf, dec, enc, type Imap, type Svar } from "../_felles/postkasse.ts";
+import { fikenFeiltekst } from "../_felles/fiken-feil.ts";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 2 });
 const lager = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } })
@@ -133,7 +134,11 @@ async function epostSok(inn: { belop: number; dato: string; navn?: string; navne
     }
     const ut = [];
     let pdfer = 0;
+    // Samlet tidsgrense (gjennomgang 21.12.2026, gk-regnskap-3-17): appen får det som er funnet innen ca. 40 s i stedet
+    // for tidsavbrudd fra Edge-grensen. Sist i lista ligger de eldste treffene, som sjeldnest er de riktige.
+    const frist = Date.now() + 40_000;
     for (const [uid, person] of funnet.entries()) {
+      if (Date.now() > frist) break;
       const meta = await imap.cmd(`UID FETCH ${uid} (RFC822.SIZE)`);
       const str = Number(meta.map((s) => s.tekst).join(" ").match(/RFC822\.SIZE (\d+)/i)?.[1] ?? 0);
       const del = str > 8_000_000 ? "BODY.PEEK[HEADER]" : "BODY.PEEK[]";
@@ -276,7 +281,7 @@ async function tilFikenInnboks(bytes: Uint8Array, mime: string, navn: string, be
   let r: Response;
   try { r = await fetch(`${FIKEN}/inbox`, { method: "POST", signal: AbortSignal.timeout(60000), headers: { Authorization: `Bearer ${t.t}` }, body: fd }); }
   catch { throw new SvarFeil("Uvisst om bilaget kom fram i Fiken-innboksen (Fiken svarte ikke). Sjekk innboksen i Fiken før du henter igjen.", 504); }
-  if (!r.ok) throw new SvarFeil(`Fiken svarte ${r.status}: ${(await r.text()).slice(0, 300)}`, 502);
+  if (!r.ok) throw new SvarFeil(fikenFeiltekst(r.status, await r.text(), "regnskap-mottak"), 502);
   try { await sql`select fiken.kjor()`; } catch { /* synken tar den neste gang */ }
 }
 

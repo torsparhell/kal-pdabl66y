@@ -47,7 +47,7 @@ struct OversiktView: View {
                         Text(forfalte.isEmpty ? "Penger vi venter på" : "Penger vi venter på · \(kr(sumForfalt)) over forfall")
                     } footer: {
                         if !forfalte.isEmpty {
-                            Text("Sveip til høyre for å sende påminnelse. Trykk for fakturaen, betalingen som kan passe og hva du kan gjøre.")
+                            Text("Trykk for fakturaen og hva du kan gjøre.\nPåminnelse: sveip til høyre eller hold inne.")
                         }
                     }
                 }
@@ -60,7 +60,7 @@ struct OversiktView: View {
                     } header: {
                         Text("Regninger vi skal betale")
                     } footer: {
-                        Text("Kjøp som er ført i Fiken uten at betalingen er registrert. Står det «kanskje betalt», trykk og koble banklinja.")
+                        Text("Ført i Fiken, betalingen er ikke registrert.\n**Kanskje betalt:** trykk og koble banklinja.")
                     }
                 }
 
@@ -89,10 +89,11 @@ struct OversiktView: View {
                     } header: {
                         Text("Bankkontoene")
                     } footer: {
-                        Text("Saldoen er slik den var på avstemt dato. Trykk for å føre linjene i Superføring.")
+                        Text("Saldo på avstemt dato.\nTrykk for å føre linjene i Superføring.")
                     }
                 }
             }
+            .background(HuskRulling())  // samme sted i lista når appen kommer tilbake (Tor 13.12.2026, gjennomgang 21.12.2026)
             .navigationTitle("Oppfølging")
             .navigationSubtitle(undertittel)
             .navigationDestination(for: ABetale.self) { KjopDetaljView(k: $0) }

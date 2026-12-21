@@ -96,7 +96,13 @@ struct KvitteringButikk: Identifiable, Hashable {
 extension KursModell {
     /// Alle kurskjøp uten kvittering, samlet per butikk, eldste først. Både kjøp som er ført i Fiken uten kvittering
     /// og banklinjer i kursdagene som ikke er ført (samme utvalg som «Bare en banklinje» på kurssiden).
+    /// Regnes én gang og huskes til kurs- eller Superføring-modellen endrer seg (gjennomgang 21.12.2026, gk-regnskap-1-01):
+    /// før ble lista regnet ut i flere body-er og to ganger per tegning av butikksiden.
     func manglerKvittering(sm: SuperforingModell) -> [KvitteringButikk] {
+        bufret("manglerKvittering", sm: sm) { regnManglerKvittering(sm: sm) }
+    }
+
+    private func regnManglerKvittering(sm: SuperforingModell) -> [KvitteringButikk] {
         var kjop: [(navn: String, adresse: String?, k: KvitteringKjop)] = []
         var sett: Set<String> = []
 
@@ -217,8 +223,9 @@ struct KvitteringButikkView: View {
     private var b: KvitteringButikk? { m.manglerKvittering(sm: sm).first { $0.navn == navn } }
 
     var body: some View {
+        let butikk = b   // én gang per tegning, ikke to (gjennomgang 21.12.2026)
         List {
-            if let b {
+            if let b = butikk {
                 Section {
                     ForEach(b.kjop) { k in
                         if let l = k.linje {
@@ -253,7 +260,7 @@ struct KvitteringButikkView: View {
             }
         }
         .navigationTitle(navn)
-        .navigationSubtitle(b.map { $0.kjop.count == 1 ? "1 kjøp uten kvittering" : "\($0.kjop.count) kjøp uten kvittering" } ?? "")
+        .navigationSubtitle(butikk.map { $0.kjop.count == 1 ? "1 kjøp uten kvittering" : "\($0.kjop.count) kjøp uten kvittering" } ?? "")
         .sheet(item: $epost) { KvitteringArk(f: $0) }
         .task {
             await Kortbruk.delt.hent()

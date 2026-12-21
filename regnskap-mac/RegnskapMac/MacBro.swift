@@ -89,14 +89,15 @@ struct UIGraphicsPDFRenderer {
 
 /// De små tekststilene er 10–11 pt på Mac. Regelen er minst 12 pt (Tor 10.12.2026: «for liten og uleselig tekst»).
 /// Skjermene skriver `.font(.footnote)`, `.caption`, `.caption2` og `.subheadline` som på iPhone; på Mac treffer de
-/// `font(_:)` under og blir 12 pt. Alle andre stiler (body, headline, title …) går til SwiftUI som før.
+/// `font(_:)` under og blir `.callout` (12 pt på Mac, tekststil i stedet for fast størrelse – gk-regnskap-3-19).
+/// Alle andre stiler (body, headline, title og de andre) går til SwiftUI som før.
 struct MacSkrift {
     let font: Font
 
-    static let footnote = MacSkrift(font: .system(size: 12))
-    static let caption = MacSkrift(font: .system(size: 12))
-    static let caption2 = MacSkrift(font: .system(size: 12))
-    static let subheadline = MacSkrift(font: .system(size: 12))
+    static let footnote = MacSkrift(font: .callout)
+    static let caption = MacSkrift(font: .callout)
+    static let caption2 = MacSkrift(font: .callout)
+    static let subheadline = MacSkrift(font: .callout)
 
     func weight(_ w: Font.Weight) -> MacSkrift { MacSkrift(font: font.weight(w)) }
     func bold() -> MacSkrift { MacSkrift(font: font.bold()) }

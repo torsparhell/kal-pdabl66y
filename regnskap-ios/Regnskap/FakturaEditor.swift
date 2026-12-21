@@ -96,6 +96,12 @@ struct FakturaEditor: View {
     @AppStorage("fakturautkast.utseende") private var variant = "B"
     /// Linja som er åpen i linjearket (utseende A)
     @State private var aapenLinje: LinjeValg?
+    /// Inntektskontoene sortert etter hvor ofte de er brukt (regnet ut i onAppear og etter hver henting)
+    @State private var kontoerSortert: [Konto] = []
+    /// Lagringsfeilen med tjenesten foran, til banneret
+    private var lagreFeilTekst: Binding<String?> {
+        Binding(get: { lagreFeil.map { "Utkastet ble ikke lagret i Fiken: \($0)" } }, set: { if $0 == nil { lagreFeil = nil } })
+    }
 
     private var erUtkast: Bool { mal.utkastId != nil }
     /// Alt som skal lagres – endres den, lagres utkastet
@@ -119,9 +125,6 @@ struct FakturaEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                // Feil øverst, der Tor ser dem (før lå de nederst i skjemaet, utenfor skjermen – Tor 15.12.2026)
-                if let feil { Section { Text(feil).foregroundStyle(.red) } }
-                if let lagreFeil { Section { Text("Ble ikke lagret i Fiken: \(lagreFeil)").foregroundStyle(.red) } }
                 if let id = lagetId {
                     Section {
                         Label("Faktura laget i Fiken", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
@@ -158,6 +161,10 @@ struct FakturaEditor: View {
                 }
 
             }
+            // Feil som banner øverst med «Prøv igjen», lagret i app_feil (Tor 15.12.2026, gjennomgang 21.12.2026).
+            // Lag faktura prøves ikke automatisk på nytt (kan være laget etter tidsavbrudd); lagringen av utkastet kan.
+            .feilBanner($feil, sted: "fakturautkast")
+            .feilBanner(lagreFeilTekst, sted: "fakturautkast-lagring", provIgjen: { Task { await lagreUtkast() } })
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(erUtkast ? "Fakturautkast" : "Ny faktura")
             .tittelInline()
@@ -195,12 +202,13 @@ struct FakturaEditor: View {
             }
         }
         .interactiveDismissDisabled(sender)
-        .onChange(of: feil) { _, ny in if let ny { API.loggFeil(ny, sted: "fakturautkast") } }
-        .onChange(of: lagreFeil) { _, ny in if let ny { API.loggFeil("Lagring av utkast: \(ny)", sted: "fakturautkast") } }
         .onAppear {
             if kunde == nil, let id = mal.kundeId { kunde = store.data.kontakter.first { $0.id == id } }
+            kontoerSortert = sorterKontoer()
             fyllKonto()
         }
+        // Kontolista sorteres én gang per henting, ikke for hver fakturalinje ved hver tegning (gjennomgang 21.12.2026)
+        .onChange(of: store.sistHentet) { _, _ in kontoerSortert = sorterKontoer() }
         .onChange(of: kunde?.id) { _, _ in fyllKonto() }
         .onChange(of: mal.linjer.map(\.tekst)) { _, _ in fyllKonto() }
         .sheet(item: $aapenLinje) { valg in
@@ -377,7 +385,7 @@ extension FakturaEditor {
     }
 
     /// Kontoer sortert etter hvor ofte de er brukt på fakturaer før
-    var kontoerSortert: [Konto] {
+    func sorterKontoer() -> [Konto] {
         var bruk: [String: Int] = [:]
         for f in store.data.salg { for l in f.linjer { if let k = l.konto { bruk[k, default: 0] += 1 } } }
         return store.inntektskontoer.sorted { (bruk[$0.kode] ?? 0, $1.kode) > (bruk[$1.kode] ?? 0, $0.kode) }

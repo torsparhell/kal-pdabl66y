@@ -346,17 +346,23 @@ enum Bilagsvurdering {
 // MARK: Visning
 
 /// Bevisene under hverandre: ikon i farge, tekst, og linja fra bilaget i grått
+/// `kompakt` (radene i «Andre bilag»): bare det som sier noe – det som stemmer eller ikke stemmer og konteksten, uten
+/// sitatene og uten «fant ingen …»-linjene. Hele lista med sitater står når bilaget åpnes (gjennomgang 21.12.2026:
+/// tre–fem grå linjer per rad ble en grå tekstvegg).
 struct BevisListe: View {
     let bevis: [Bevis]
+    var kompakt = false
+    private var synlige: [Bevis] { kompakt ? Array(bevis.filter { $0.utfall != .ukjent }.prefix(3)) : bevis }
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            ForEach(bevis) { b in
+            ForEach(synlige) { b in
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
                     Image(systemName: ikon(b.utfall)).foregroundStyle(farge(b.utfall)).imageScale(.small)
                     VStack(alignment: .leading, spacing: 1) {
+                        // Hele teksten brytes over flere linjer – aldri kuttet med ellipse
                         Text(b.tekst).foregroundStyle(b.utfall == .ukjent ? .secondary : .primary)
-                            .lineLimit(b.utfall == .kontekst ? 2 : nil)
-                        if let s = b.sitat {
+                            .fixedSize(horizontal: false, vertical: true)
+                        if !kompakt, let s = b.sitat {
                             Text("«\(s)»").foregroundStyle(.secondary).italic()
                         }
                     }
@@ -395,7 +401,7 @@ struct BilagBevisRad: View {
     @ObservedObject private var lager = BilagInfoLager.delt
     var body: some View {
         BilagRad(b: BilagVis.fra(d, lager: lager), valgt: valgt) {
-            BevisListe(bevis: vurdering.bevis)
+            BevisListe(bevis: vurdering.bevis, kompakt: true)
         }
     }
 }

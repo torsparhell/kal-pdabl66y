@@ -65,7 +65,8 @@ struct GrunnlagSeksjon: View {
                             : "\(antallOk) av \(t.count) som i skjemaet")
                 statusRad(ok: prisOk == t.count, tittel: "Priser",
                           tekst: "Faktura ÷ stk, \(prisOk) av \(t.count)")
-                ForEach(Array(t.enumerated()), id: \.offset) { i, par in
+                // Fakturalinjas egen id, så raden ikke hopper når Tor legger til eller sletter linjer (gjennomgang 21.12.2026)
+                ForEach(Array(t.enumerated()), id: \.element.0.id) { i, par in
                     NavigationLink {
                         GrunnlagLinjeSide(kundeNavn: kundeNavn, nr: i + 1, av: t.count, linje: par.0, vare: par.1)
                     } label: {

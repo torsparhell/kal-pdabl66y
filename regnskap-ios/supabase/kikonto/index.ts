@@ -35,6 +35,8 @@ const SUPA = Deno.env.get("SUPABASE_URL")!;
 const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const MODELL = "claude-sonnet-5-5";
 const BOLK = 30;
+/** Bolker som sendes til Claude samtidig (gjennomgang 21.12.2026: alle samtidig ga 429 ved mange nye linjer) */
+const SAMTIDIG = 2;
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type, authorization, apikey, x-regnskap-nokkel", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 
 async function erTor(req: Request) {
@@ -107,7 +109,12 @@ async function spor(nokkel: string, linjer: unknown[], historikk: unknown, konto
     headers: { "x-api-key": nokkel, "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({
       model: MODELL, max_tokens: 8000, system: REGLER,
-      messages: [{ role: "user", content: JSON.stringify({ kontoplan: kontoer, historikk, moter, arrangementer, banklinjer: linjer }) }],
+      // Kontoplan, historikk, møter og arrangementer er like i alle bolkene: de står først og mellomlagres hos Claude,
+      // så bare banklinjene betales fullt for hver bolk (gjennomgang 21.12.2026, gk-regnskap-3-06)
+      messages: [{ role: "user", content: [
+        { type: "text", text: JSON.stringify({ kontoplan: kontoer, historikk, moter, arrangementer }), cache_control: { type: "ephemeral" } },
+        { type: "text", text: JSON.stringify({ banklinjer: linjer }) },
+      ] }],
     }),
   });
   if (!r.ok) throw new Error(`Claude ${r.status}: ${(await r.text()).slice(0, 300)}`);
@@ -156,20 +163,38 @@ Deno.serve(async (req) => {
     const gyldige = new Set((g.kontoer as { kode: string }[]).map((k) => k.kode));
     const bolker: unknown[][] = [];
     for (let i = 0; i < linjer.length; i += BOLK) bolker.push(linjer.slice(i, i + BOLK));
-    const svarene = (await Promise.all(bolker.map((b) => spor(nokkel, b, g.historikk, g.kontoer, moter, arrangementer)))).flat();
-    const ids = new Set(linjer.map((l) => String(l.id)));
+    // To bolker om gangen (ikke alle samtidig – mange nye linjer ga mange samtidige kall og 429), og hver bolk lagres
+    // når den er ferdig: feiler én, er svarene fra de andre (alt betalt) likevel tatt vare på (gjennomgang 21.12.2026)
     let lagret = 0;
-    for (const f of svarene) {
-      if (!ids.has(String(f.id)) || !gyldige.has(String(f.konto))) continue;
-      await sql`insert into public.regnskap_ki_konto (linje_id, konto, beskrivelse, hvorfor, sikker, laget)
-        values (${f.id}, ${String(f.konto)}, ${f.beskrivelse ?? null}, ${f.hvorfor ?? null}, ${f.sikker !== false}, now())
-        on conflict (linje_id) do update set konto = excluded.konto, beskrivelse = excluded.beskrivelse,
-          hvorfor = excluded.hvorfor, sikker = excluded.sikker, laget = now()`;
-      lagret++;
+    const feil: string[] = [];
+    const lagreBolk = async (bolk: { id: number }[], svarene: Awaited<ReturnType<typeof spor>>) => {
+      const ids = new Set(bolk.map((l) => String(l.id)));
+      for (const f of svarene) {
+        if (!ids.has(String(f.id)) || !gyldige.has(String(f.konto))) continue;
+        await sql`insert into public.regnskap_ki_konto (linje_id, konto, beskrivelse, hvorfor, sikker, laget)
+          values (${f.id}, ${String(f.konto)}, ${f.beskrivelse ?? null}, ${f.hvorfor ?? null}, ${f.sikker !== false}, now())
+          on conflict (linje_id) do update set konto = excluded.konto, beskrivelse = excluded.beskrivelse,
+            hvorfor = excluded.hvorfor, sikker = excluded.sikker, laget = now()`;
+        lagret++;
+      }
+      // Husk linjene som ble sendt, også dem KI utelot, så «Bare nye» ikke sender dem igjen
+      const sendt = bolk.map((l) => String(l.id));
+      if (sendt.length) await sql`insert into public.regnskap_ki_sett (linje_id) select unnest(${sendt}::text[]) on conflict (linje_id) do update set sett = now()`;
+    };
+    for (let i = 0; i < bolker.length; i += SAMTIDIG) {
+      const runde = bolker.slice(i, i + SAMTIDIG) as { id: number }[][];
+      const utfall = await Promise.allSettled(runde.map((b) => spor(nokkel, b, g.historikk, g.kontoer, moter, arrangementer)));
+      for (let k = 0; k < runde.length; k++) {
+        const s = utfall[k];
+        if (s.status === "fulfilled") await lagreBolk(runde[k], s.value);
+        else feil.push(String((s.reason as Error)?.message ?? s.reason).slice(0, 200));
+      }
     }
-    // Husk alle linjene som ble sendt, også dem KI utelot, så «Bare nye» ikke sender dem igjen
-    const sendt = linjer.map((l) => String(l.id));
-    if (sendt.length) await sql`insert into public.regnskap_ki_sett (linje_id) select unnest(${sendt}::text[]) on conflict (linje_id) do update set sett = now()`;
+    if (feil.length) {
+      const f = `${feil.length} av ${bolker.length} bolker feilet (de andre er lagret): ${feil[0]}`.slice(0, 500);
+      await sql`update public.regnskap_ki_kjoring set ferdig = now(), linjer = ${lagret}, feil = ${f} where id = ${id}`;
+      return svar({ ok: lagret > 0, linjer: lagret, feil: f }, lagret > 0 ? 200 : 500);
+    }
     await sql`update public.regnskap_ki_kjoring set ferdig = now(), linjer = ${lagret} where id = ${id}`;
     return svar({ ok: true, linjer: lagret });
   } catch (e) {

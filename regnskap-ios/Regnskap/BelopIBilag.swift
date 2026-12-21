@@ -38,13 +38,19 @@ struct BelopValg: Codable, Equatable {
 enum BelopFinner {
     // MARK: Sidene som bilder
 
-    /// Sidene i vedlegget som bilder (høyst 8 sider). Tom liste når filen ikke er PDF eller bilde.
+    /// Høyst så mange sider tegnes og holdes i minnet samtidig, og høyst så mange punkter på den lengste siden.
+    /// Før 8 sider à 2200 punkter (ca. 100 MB) – iOS kunne avslutte appen. 1400 punkter er rundt 170 dpi på en A4-side,
+    /// nok for tekstgjenkjenningen (gjennomgang 21.12.2026).
+    static let maksSider = 6
+    static let maksPunkter: CGFloat = 1400
+
+    /// Sidene i vedlegget som bilder (høyst `maksSider`). Tom liste når filen ikke er PDF eller bilde.
     static func sider(_ data: Data, type: String) async -> [PlattformBilde] {
         await Task.detached(priority: .userInitiated) { () -> [PlattformBilde] in
             if type.lowercased().contains("pdf") || data.starts(with: [0x25, 0x50, 0x44, 0x46]) {
                 guard let pdf = PDFDocument(data: data) else { return [] }
-                return (0..<min(pdf.pageCount, 8)).compactMap { i in
-                    pdf.page(at: i)?.thumbnail(of: CGSize(width: 2200, height: 2200), for: .mediaBox)
+                return (0..<min(pdf.pageCount, maksSider)).compactMap { i in
+                    pdf.page(at: i)?.thumbnail(of: CGSize(width: maksPunkter, height: maksPunkter), for: .mediaBox)
                 }
             }
             guard let bilde = PlattformBilde(data: data) else { return [] }
@@ -52,9 +58,9 @@ enum BelopFinner {
         }.value
     }
 
-    /// Bildet rett vei og høyst 2200 punkter på den lengste siden (tekstgjenkjenningen ser bort fra retningen i bildet)
+    /// Bildet rett vei og høyst `maksPunkter` på den lengste siden (tekstgjenkjenningen ser bort fra retningen i bildet)
     private static func opprett(_ b: PlattformBilde) -> PlattformBilde {
-        let skala = min(1, 2200 / max(b.size.width, b.size.height))
+        let skala = min(1, maksPunkter / max(b.size.width, b.size.height))
         let str = CGSize(width: (b.size.width * skala).rounded(), height: (b.size.height * skala).rounded())
         #if os(iOS)
         let f = UIGraphicsImageRendererFormat()
@@ -354,6 +360,9 @@ struct InnboksBilagVisning: View {
     @State private var valg: [Int: BelopValg] = [:]
     /// Beløpet som står lagret på serveren (så det ikke lagres på nytt bare fordi siden åpnes)
     @State private var lagretOre: Int?
+    /// Lagringen av beløpet feilet: banner øverst med «Prøv igjen» (gjennomgang 21.12.2026 – før bare logget)
+    @State private var feil: String?
+    @State private var ulagretOre: Int?
 
     var body: some View {
         BelopVisning(filer: [SoknadForslag.Fil(id: dokument, navn: navn)], indeks: 0, tittel: { _ in "Beløpet i bilaget" },
@@ -369,15 +378,25 @@ struct InnboksBilagVisning: View {
                 guard let ore, valg[dokument]?.sjekket == true, ore != lagretOre else { return }
                 lagretOre = ore
                 BilagInfoLager.delt.settSjekket("innboks:\(dokument)", belop: Double(ore) / 100)
-                Task {
-                    do {
-                        _ = try await Bilagsbelop.lagre(dokument: dokument, ore: ore, leverandor: leverandor)
-                        await BilagInfoLager.delt.hent()
-                    } catch {
-                        API.loggFeil(norskFeil(error), sted: "Lagre beløpet i bilaget")
-                    }
-                }
+                Task { await lagre(ore) }
             }
+            .feilBanner($feil, sted: "Lagre beløpet i bilaget", provIgjen: {
+                if let ore = ulagretOre { Task { await lagre(ore) } }
+            })
+    }
+
+    /// Lagrer beløpet på serveren. Feiler det, står beløpet fortsatt som sjekket på telefonen (serverens svar overstyrer
+    /// det ikke) og Tor får banneret med «Prøv igjen»
+    private func lagre(_ ore: Int) async {
+        do {
+            _ = try await Bilagsbelop.lagre(dokument: dokument, ore: ore, leverandor: leverandor)
+            ulagretOre = nil
+            BilagInfoLager.delt.sjekketLagret("innboks:\(dokument)")
+            await BilagInfoLager.delt.hent()
+        } catch {
+            ulagretOre = ore
+            feil = "Beløpet ble ikke lagret: \(norskFeil(error))"
+        }
     }
 }
 

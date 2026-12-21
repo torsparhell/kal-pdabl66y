@@ -528,25 +528,79 @@ as $function$
   );
 $function$;
 
--- regnskap_tilbakebetaling leser regnskap_kobling: e-postforslagene (gmail) skal ikke med der
-do $$
-declare d text := pg_get_functiondef('public.regnskap_tilbakebetaling(numeric, date, text[])'::regprocedure);
-begin
-  if d !~ 'kilde <> ''gmail''' then
-    execute regexp_replace(d, 'laget from regnskap_kobling(\s)', 'laget from regnskap_kobling where kilde <> ''gmail''\1');
-  end if;
-end $$;
+-- regnskap_tilbakebetaling leser regnskap_kobling uten e-postforslagene (gmail). Før ble funksjonen rettet med regex på
+-- pg_get_functiondef, som ikke gjorde noe hvis mønsteret ikke traff (gjennomgang 21.12.2026, gk-regnskap-3-16).
+-- Nå står hele definisjonen her, hentet fra databasen 21.12.2026.
+CREATE OR REPLACE FUNCTION public.regnskap_tilbakebetaling(p_belop numeric, p_dato date, p_navn text[])
+ RETURNS TABLE(purchase_id bigint, nummer text, dato date, leverandor text, fakturanr text, konto text, tekst text, betalt_dato date, betalt_belop numeric, dobbel boolean, annet_kjop_id bigint, annet_nummer text, annet_fakturanr text, annet_konto text, annet_betalt_dato date, utlegg_merknad text, har_bilag boolean)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'fiken'
+AS $function$
+  with navn as (
+    select distinct regexp_replace(regexp_replace(lower(x), '\m(as|asa|ans|da|sa)\M', '', 'g'), '[^a-zæøå0-9]', '', 'g') as n
+    from unnest(coalesce(p_navn, '{}')) x
+  ), navn2 as (select n from navn where length(n) >= 3),
+  betalinger as (
+    select k.purchase_id, k.nummer, k.dato, k.leverandor, k.data->>'identifier' as fakturanr,
+           k.data->'lines'->0->>'account' as konto, k.data->'lines'->0->>'description' as tekst,
+           (p->>'date')::date as betalt_dato, (p->>'amount')::numeric / 100 as betalt_belop,
+           regexp_replace(regexp_replace(lower(k.leverandor), '\m(as|asa|ans|da|sa)\M', '', 'g'), '[^a-zæøå0-9]', '', 'g') as lev
+    from fiken.kjop k cross join lateral jsonb_array_elements(coalesce(k.data->'payments', '[]')) p
+    where public.is_owner()
+  ), treff as (
+    select b.* from betalinger b
+    where abs(b.betalt_belop - abs(p_belop)) <= 1
+      and b.betalt_dato between p_dato - 400 and p_dato
+      and exists (select 1 from navn2 where b.lev like '%' || navn2.n || '%' or navn2.n like '%' || b.lev || '%')
+      and length(b.lev) >= 3
+  ),
+  -- Tor 11.12.2026: et par (samme beløp ut og inn) som er koblet sammen med interne bilag – f.eks. et privat kjøp
+  -- på foreningens kort som Tor betalte tilbake. Innbetalingen føres tilbake på kontoen utbetalingen ble ført på,
+  -- så de to går i null. Bilaget for innbetalingen finnes alt (har_bilag).
+  alle_k as (select kilde, kilde_id, mal, mal_id, belop, dato, tekst, laget from regnskap_kobling where kilde <> 'gmail'
+             union all select kilde, kilde_id, mal, mal_id, belop, dato, tekst, laget from regnskap_kobling_claude),
+  par as (
+    select distinct on (p.journal_entry_id)
+           p.journal_entry_id as pid, p.dato as pdato,
+           coalesce(nullif(ku.tekst, ''), 'utbetalingen') as plev,
+           (select l->>'account' from jsonb_array_elements(p.data->'lines') l
+             where (l->>'account') !~ '^19' order by abs((l->>'amount')::numeric) desc limit 1) as pkonto,
+           p.tekst as ptekst, abs(p.belop) as pbelop,
+           ki.kilde = 'innboks' as pbilag
+    from alle_k ki
+    join alle_k ku on ku.laget = ki.laget and ku.mal = 'banklinje' and ku.mal_id <> ki.mal_id
+                  and abs(ku.belop - ki.belop) <= 1 and ku.dato <= ki.dato
+    join fiken.posteringer p on p.dato = ku.dato and p.belop < 0 and abs(abs(p.belop) - ku.belop) <= 1
+    where public.is_owner() and ki.mal = 'banklinje' and ki.dato = p_dato and abs(ki.belop - abs(p_belop)) <= 1
+    order by p.journal_entry_id desc
+  )
+  select * from (
+    select p.pid, null::text, p.pdato, p.plev, null::text, p.pkonto, p.ptekst, p.pdato, p.pbelop,
+           false, null::bigint, null::text, null::text, null::text, null::date, null::text, p.pbilag
+    from par p where p.pkonto is not null
+    union all
+    select t.purchase_id, t.nummer, t.dato, t.leverandor, t.fakturanr, t.konto, t.tekst, t.betalt_dato, t.betalt_belop,
+           a.purchase_id is not null,
+           a.purchase_id, a.nummer, a.fakturanr, a.konto, a.betalt_dato,
+           (select u.merknad from public.regnskap_utlegg u
+             where regexp_replace(regexp_replace(lower(u.mottaker), '\m(as|asa|ans|da|sa)\M', '', 'g'), '[^a-zæøå0-9]', '', 'g') = t.lev
+               and abs(u.belop - t.betalt_belop) <= 1 limit 1),
+           false
+    from treff t
+    left join lateral (
+      select b2.* from betalinger b2
+      where b2.lev = t.lev and b2.purchase_id <> t.purchase_id
+        and abs(b2.betalt_belop - t.betalt_belop) <= 1
+        and abs(b2.betalt_dato - t.betalt_dato) <= 60
+      order by abs(b2.betalt_dato - t.betalt_dato) limit 1
+    ) a on true
+  ) x
+  order by 17 desc, 10 desc, 8 desc
+$function$;
 
--- regnskap_uten_betaling_merk (se uten_betaling.sql): et bilag er ikke «uten betaling» når kjøpet alt er registrert
-do $$
-declare d text := pg_get_functiondef('public.regnskap_uten_betaling_merk()'::regprocedure);
-begin
-  if d !~ 'fiken\.kjop kj' then
-    execute replace(d, 'and p.dato between b.d - 30 and b.d + 90)',
-      'and p.dato between b.d - 30 and b.d + 90)' || chr(10) ||
-      '       and not exists (select 1 from fiken.kjop kj where abs(kj.belop) = b.bel and kj.dato between b.d - 30 and b.d + 90)');
-  end if;
-end $$;
+-- regnskap_uten_betaling_merk: hele definisjonen står i uten_betaling.sql (et bilag er ikke «uten betaling» når kjøpet
+-- alt er registrert i fiken.kjop).
 
 -- ───────────────────────── 7. Rydding ─────────────────────────
 drop function if exists public.regnskap_innboks_auto_fest();

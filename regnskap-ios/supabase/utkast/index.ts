@@ -3,6 +3,7 @@
 // utkastet på banklinja og kan legge bilaget tilbake i innboksen (via Fikens nettside, med Tors innlogging).
 // Bare lesing her. Nøkkelen ligger i Vault (fiken.token()).
 import postgres from "npm:postgres@3.4.5";
+import { fikenFeiltekst } from "../_felles/fiken-feil.ts";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 2 });
 const SUPA = Deno.env.get("SUPABASE_URL")!;
@@ -44,7 +45,7 @@ Deno.serve(async (req) => {
       for (let side = 0; side < 50; side++) {
         const r = await fetch(`${FIKEN}/${type}/drafts?pageSize=100&page=${side}`,
           { headers: { Authorization: `Bearer ${t.t}` }, signal: AbortSignal.timeout(20000) });
-        if (!r.ok) return json({ feil: `Fiken svarte ${r.status}` }, 502);
+        if (!r.ok) return json({ feil: fikenFeiltekst(r.status, await r.text(), "regnskap-utkast") }, 502);
         const del = (await r.json()) as any[];
         alle.push(...del);
         const sider = Number(r.headers.get("Fiken-Api-Page-Count") ?? NaN);

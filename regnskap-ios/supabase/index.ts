@@ -75,6 +75,46 @@ function erFikenAdresse(url: string): boolean {
   try { const u = new URL(url); return u.protocol === "https:" && u.hostname === "api.fiken.no" && !u.username && !u.password && (u.port === "" || u.port === "443"); }
   catch { return false; }
 }
+// Fikens feilsvar på norsk – kopi av _felles/fiken-feil.ts (denne funksjonen legges ut fra en annen mappe og kan ikke
+// importere derfra). Hold dem like.
+/** Kjente meldinger fra Fiken, oversatt. Mønsteret testes mot Fikens tekst. */
+const KJENTE: [RegExp, string][] = [
+  [/email-address for the recipient is required/i, "kunden har ingen e-postadresse i Fiken"],
+  [/already (been )?(settled|paid)/i, "den er alt betalt"],
+  [/not found|does not exist/i, "fant den ikke i Fiken"],
+  [/account.*(locked|closed)|period.*(locked|closed)|låst/i, "perioden eller kontoen er låst i Fiken"],
+  [/duplicate|already exists/i, "den finnes alt i Fiken"],
+  [/invalid.*date|date.*invalid/i, "datoen ble ikke godtatt"],
+  [/invalid.*account|account.*invalid/i, "kontoen ble ikke godtatt"],
+  [/vat|mva/i, "mva-koden ble ikke godtatt"],
+  [/file.*(type|format)|unsupported media/i, "Fiken godtar ikke filtypen"],
+  [/too large|payload/i, "fila er for stor for Fiken"],
+];
+
+/** Hva statuskoden betyr, på norsk */
+function statusTekst(status: number): string {
+  if (status === 400 || status === 422) return "Fiken avviste forespørselen";
+  if (status === 401 || status === 403) return "Fiken godtok ikke innloggingen";
+  if (status === 404) return "fant ikke det i Fiken";
+  if (status === 409) return "Fiken sier det alt er gjort";
+  if (status === 429) return "Fiken ba oss vente litt";
+  if (status >= 500) return "Fiken hadde en feil på sin side – sjekk i Fiken om det ble gjort";
+  return "Fiken avviste forespørselen";
+}
+
+/** «Fiken svarte 400 – Fiken avviste forespørselen: kunden har ingen e-postadresse i Fiken» */
+function fikenFeiltekst(status: number, ra: string, sted = "regnskap"): string {
+  let melding = ra;
+  try {
+    const j = JSON.parse(ra);
+    melding = j.error_description ?? j.message ?? j.errors?.map?.((e: { message?: string }) => e.message ?? e).join("; ") ?? ra;
+  } catch { /* ikke JSON */ }
+  if (/^\s*</.test(String(melding))) melding = "";   // HTML-side
+  console.error(`[${sted}] Fiken ${status}: ${String(melding).slice(0, 500)}`);
+  const kjent = KJENTE.find(([m]) => m.test(String(melding)))?.[1];
+  return `Fiken svarte ${status} – ${statusTekst(status)}${kjent ? ": " + kjent : ""}.`;
+}
+
 async function fiken(sti: string, init: RequestInit = {}) {
   const tok = await fikenToken();
   const url = sti.startsWith("http") ? sti : `${FIKEN}/${sti}`;
@@ -82,15 +122,7 @@ async function fiken(sti: string, init: RequestInit = {}) {
   if (!erFikenAdresse(url)) throw new Feil("Adressen er ikke Fikens", 400);
   // Tidsgrense, så appen får en klar feil i stedet for å henge (feiljakt gj-b35-11)
   const r = await fetch(url, { signal: AbortSignal.timeout(60000), ...init, headers: { ...(init.headers ?? {}), Authorization: `Bearer ${tok}` } });
-  if (!r.ok) {
-    const tekst = await r.text();
-    let melding = /^\s*</.test(tekst) ? (r.status === 404 ? "fant ikke adressen" : "uventet svar") : tekst.slice(0, 400);
-    try {
-      const j = JSON.parse(tekst);
-      melding = j.error_description ?? j.message ?? j.errors?.map?.((e: any) => e.message ?? e).join("; ") ?? melding;
-    } catch { /* ikke JSON */ }
-    throw new Feil(`Fiken svarte ${r.status}: ${melding}`, 502);
-  }
+  if (!r.ok) throw new Feil(fikenFeiltekst(r.status, await r.text()), 502);
   return r;
 }
 const idFraLocation = (r: Response) => (r.headers.get("location") ?? "").split("/").pop() ?? null;
@@ -394,12 +426,29 @@ async function regnearkTilPdf(fil: { bytes: Uint8Array; type: string; filnavn: s
   const B = 595, H = 842, M = 40, str = 9, linje = 13;
   let side = pdf.addPage([B, H]); let y = H - M;
   const ny = () => { side = pdf.addPage([B, H]); y = H - M; };
+  // Lang tekst brytes over flere linjer i stedet for å kuttes stille (gjennomgang 21.12.2026, gk-regnskap-3-13)
+  const bryt = (t: string, f: typeof font, s: number, maks: number): string[] => {
+    const ut: string[] = []; let l = "";
+    for (const ord of t.split(/\s+/)) {
+      let o = ord;
+      // Ett ord som er bredere enn plassen deles der det må
+      while (f.widthOfTextAtSize(o, s) > maks && o.length > 1) {
+        if (l) { ut.push(l); l = ""; }
+        let n = o.length; while (n > 1 && f.widthOfTextAtSize(o.slice(0, n), s) > maks) n--;
+        ut.push(o.slice(0, n)); o = o.slice(n);
+      }
+      const prøv = l ? `${l} ${o}` : o;
+      if (f.widthOfTextAtSize(prøv, s) > maks && l) { ut.push(l); l = o; } else l = prøv;
+    }
+    if (l) ut.push(l);
+    return ut.length ? ut : [""];
+  };
   const skriv = (t: string, f = font, s = str) => {
-    if (y < M) ny();
-    let tekst = trygg(t);
-    while (tekst.length > 1 && f.widthOfTextAtSize(tekst, s) > B - 2 * M) tekst = tekst.slice(0, -1);
-    side.drawText(tekst, { x: M, y, size: s, font: f, color: rgb(0, 0, 0) });
-    y -= s === str ? linje : s + 6;
+    for (const del of bryt(trygg(t), f, s, B - 2 * M)) {
+      if (y < M) ny();
+      side.drawText(del, { x: M, y, size: s, font: f, color: rgb(0, 0, 0) });
+      y -= s === str ? linje : s + 6;
+    }
   };
   skriv(fil.filnavn, fet, 13);
   for (const navn of bok.SheetNames) {
@@ -409,13 +458,14 @@ async function regnearkTilPdf(fil: { bytes: Uint8Array; type: string; filnavn: s
     const kol = Math.max(...rader.map((r) => r.length));
     const bredde = (B - 2 * M) / Math.max(kol, 1);
     for (const r of rader) {
-      if (y < M) ny();
+      // Cellene brytes over flere linjer i stedet for å kuttes; raden blir så høy som den høyeste cellen
+      const celler = Array.from({ length: kol }, (_, i) => bryt(trygg(String(r[i] ?? "")), font, str, Math.max(bredde - 4, 8)));
+      const hoyde = Math.max(...celler.map((c) => c.length));
+      if (y - (hoyde - 1) * linje < M) ny();
       for (let i = 0; i < kol; i++) {
-        let c = trygg(String(r[i] ?? ""));
-        while (c.length > 1 && font.widthOfTextAtSize(c, str) > bredde - 4) c = c.slice(0, -1);
-        if (c) side.drawText(c, { x: M + i * bredde, y, size: str, font, color: rgb(0, 0, 0) });
+        celler[i].forEach((c, n) => { if (c) side.drawText(c, { x: M + i * bredde, y: y - n * linje, size: str, font, color: rgb(0, 0, 0) }); });
       }
-      y -= linje;
+      y -= hoyde * linje;
     }
   }
   return { bytes: await pdf.save(), type: "application/pdf", filnavn: fil.filnavn.replace(/\.[^.]+$/, "") + ".pdf" };
@@ -568,7 +618,11 @@ async function vippsBilag(arrangement: string) {
   };
   const sum = (k: "brutto" | "gebyr" | "netto") => deler.reduce((a: number, d: any) => a + Number(d[k]), 0);
   skriv(`Vipps-bilag: ${arrangement}`, 15, fb); y -= 4;
-  skriv("Lokomotivpersonalets Forening Oslo, org.nr. 997 107 543. Internt bilag laget av kasserer fra Vipps sin oppgjørsrapport (Vipps-portalen, 1.12.2025–6.12.2026).");
+  // Perioden er utbetalingene bilaget gjelder – før sto en fast periode fra da rapporten ble hentet første gang (gjennomgang 21.12.2026)
+  const datoer = deler.map((d: any) => String(d.utbetalt ?? "").slice(0, 10)).filter(Boolean).sort();
+  const norsk = (iso: string) => { const [å, m, d] = iso.split("-").map(Number); return `${d}.${m}.${å}`; };
+  const periode = datoer.length ? (datoer[0] === datoer[datoer.length - 1] ? norsk(datoer[0]) : `${norsk(datoer[0])}–${norsk(datoer[datoer.length - 1])}`) : "";
+  skriv(`Lokomotivpersonalets Forening Oslo, org.nr. 997 107 543. Internt bilag laget av kasserer fra Vipps sin oppgjørsrapport (Vipps-portalen${periode ? ", utbetalinger " + periode : ""}).`);
   if (OM_ARR[arrangement]) skriv(OM_ARR[arrangement]);
   const steder = [...new Set(deler.map((d: any) => Number(d.vippsnr)))].sort();
   skriv("Salgssted: " + steder.map((n) => n === 565897 ? "Vippsnummer 565897 «Osloforeningen» (salg på stedet)" : `Vipps på nettsiden, ${n} (billettsalg/påmelding)`).join("; ") + ".");

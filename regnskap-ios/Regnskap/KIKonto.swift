@@ -29,7 +29,10 @@ final class KIKonto: ObservableObject {
     @Published private(set) var liveSist: Date?
     @Published private(set) var liveVenter = 0
     @Published private(set) var jobber = false
-    @Published private(set) var feil: String?
+    /// Feilen fra siste kjøring – lagres i app_feil når den kommer, så Claude finner den (gjennomgang 21.12.2026)
+    @Published private(set) var feil: String? {
+        didSet { if let feil, feil != oldValue { API.loggFeil("KI-sjekken (regnskap-kikonto) feilet: \(feil)", sted: "regnskap-ki-sjekk") } }
+    }
     /// «Kjør nå» trykket på denne telefonen og ikke ferdig ennå
     private var kjorerHer = false
 
@@ -108,21 +111,38 @@ final class KIKonto: ObservableObject {
 /// Raden på forsiden av Superføring (skisse B, Tor 11.12.2026): når KI-sjekken sist gikk + «Kjør nå». Alltid på samme plass.
 struct KISjekkRad: View {
     @ObservedObject private var ki = KIKonto.delt
+    /// Kort ✓ som toner ut når sjekken er ferdig (gjennomgang 21.12.2026: presist, ikke lekent – ingen belønning)
+    @State private var visFerdig = false
 
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "sparkles").font(.footnote).foregroundStyle(.indigo).accessibilityHidden(true)
             TimelineView(.periodic(from: .now, by: 60)) { _ in
-                Text(tekst).font(.footnote).foregroundStyle(ki.feil == nil ? Color.secondary : Color.red)
+                // Oransje, ikke rødt: rødt er bare for det Tor selv har avvist
+                Text(tekst).font(.footnote).foregroundStyle(ki.feil == nil ? Color.secondary : Color.orange)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 4)
             if ki.jobber {
-                ProgressView().controlSize(.small)
+                KIRing()
+            } else if visFerdig {
+                Image(systemName: "checkmark.circle")
+                    .font(.footnote.weight(.semibold)).foregroundStyle(.green)
+                    .transition(.opacity)
+                    .accessibilityLabel("KI-sjekken er ferdig")
             } else {
-                Button("Kjør nå") { Task { await ki.kjor() } }
+                // Etter en feil er knappen «Prøv igjen» – den kjører sjekken på nytt (trygt: den bare leser og foreslår)
+                Button(ki.feil == nil ? "Kjør nå" : "Prøv igjen") { Task { await ki.kjor() } }
                     .font(.footnote.weight(.semibold))
                     .buttonStyle(.borderedProminent).tint(.indigo).controlSize(.small)
+            }
+        }
+        .onChange(of: ki.jobber) { forrige, ny in
+            guard forrige, !ny, ki.feil == nil else { return }
+            withAnimation(.easeIn(duration: 0.2)) { visFerdig = true }
+            Task {
+                try? await Task.sleep(for: .seconds(1.5))
+                withAnimation(.easeOut(duration: 0.5)) { visFerdig = false }
             }
         }
         .task { await ki.hentStatus() }
@@ -187,5 +207,24 @@ struct KISjekkRad: View {
         let f = DateFormatter()
         f.locale = Locale(identifier: "nb_NO"); f.timeZone = kal.timeZone; f.dateFormat = "EEEE HH:mm"
         return f.string(from: d)
+    }
+}
+
+/// Rolig, roterende ring mens KI-sjekken går (gjennomgang 21.12.2026). Står stille med «Reduser bevegelse».
+private struct KIRing: View {
+    @Environment(\.accessibilityReduceMotion) private var redusert
+    @State private var vinkel = 0.0
+
+    var body: some View {
+        Circle()
+            .trim(from: 0, to: 0.7)
+            .stroke(Color.indigo, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+            .frame(width: 14, height: 14)
+            .rotationEffect(.degrees(vinkel))
+            .onAppear {
+                guard !redusert else { return }
+                withAnimation(.linear(duration: 1.2).repeatForever(autoreverses: false)) { vinkel = 360 }
+            }
+            .accessibilityLabel("KI-sjekken går")
     }
 }

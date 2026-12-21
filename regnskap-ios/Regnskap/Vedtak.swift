@@ -48,9 +48,9 @@ struct VedtakSeksjon: View {
     /// Kalles med filnavnet når utdraget er lagt i Fiken-innboksen
     let leggVed: (String) async -> Void
 
+    @EnvironmentObject var store: Store
     @State private var jobber: Set<String> = []
     @State private var ferdig: Set<String> = []
-    @State private var feil: String?
 
     var body: some View {
             Section {
@@ -72,7 +72,6 @@ struct VedtakSeksjon: View {
                         Button("Legg ved protokollutdraget", systemImage: "doc.badge.plus") { Task { await leggVedUtdrag(t) } }
                     }
                 }
-                if let feil { Text(feil).font(.footnote).foregroundStyle(.red) }
             } header: {
                 Text("Vedtak i protokollen")
             } footer: {
@@ -92,7 +91,6 @@ struct VedtakSeksjon: View {
     private func leggVedUtdrag(_ t: Vedtakstreff) async {
         jobber.insert(t.id)
         defer { jobber.remove(t.id) }
-        feil = nil
         do {
             let navn = "Protokollutdrag \(t.overskrift).pdf".replacingOccurrences(of: "/", with: "-").fikenTrygg
             let pdf = VedtakPDF.lag(t)
@@ -100,7 +98,11 @@ struct VedtakSeksjon: View {
                                                 "beskrivelse": ("Protokollutdrag – \(t.overskrift) – \(t.tittel ?? "")").fikenTrygg])
             await leggVed(navn)
             ferdig.insert(t.id)
-        } catch { feil = norskFeil(error) }
+        } catch {
+            // Banneret øverst, som resten av føringssiden (gk-regnskap-3-02). Prøv igjen laster bare på nytt – en ny
+            // opplasting etter tidsavbrudd kunne gitt utdraget to ganger i innboksen.
+            store.feil = "Fiken (last_opp) tok ikke imot protokollutdraget: \(norskFeil(error))"
+        }
     }
 }
 

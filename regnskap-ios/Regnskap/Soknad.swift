@@ -49,9 +49,13 @@ extension Store {
     func iSoknad(epost: Epost) -> Bool { soknader.contains { $0.epost_id == epost.id } }
 
     func hentSoknader() async {
-        guard let d = try? await API.rpc("regnskap_soknader"),
-              let s = try? JSONDecoder().decode([Soknad].self, from: d) else { return }
-        soknader = s
+        // Feilen vises i banneret øverst (Prøv igjen laster på nytt) – før så Tor bare ingen søknader (gk-regnskap-3-20)
+        do {
+            soknader = try JSONDecoder().decode([Soknad].self, from: try await API.rpc("regnskap_soknader"))
+        } catch where erAvbrutt(error) {
+        } catch {
+            feil = "Søknadene (regnskap_soknader) ble ikke hentet: \(norskFeil(error))"
+        }
     }
 }
 
@@ -76,6 +80,11 @@ struct SoknadView: View {
     /// «det burde ha åpnet Fiken i intern nettleser og gått rett dit») – samme side som Betal i Fiken i Brev og Kjøp
     @State private var betalSide: BetalKjop?
     @State private var ventendeMelding: String?
+    /// Feil som skal vises når Fiken-arket er lukket (arket ville ellers dekket banneret)
+    @State private var ventendeFeil: String?
+    /// Autolagring (gk-regnskap-3-01): linjene og kontoen Tor retter overlever Tilbake. Lagrer ikke før skjemaet er lest
+    /// og et eventuelt utkast er hentet inn.
+    @State private var autolagrer = false
 
     struct BetalKjop: Identifiable { let id: Int; var regning: String? }
     struct ApentVedlegg: Identifiable { let indeks: Int; var id: Int { indeks } }
@@ -87,11 +96,8 @@ struct SoknadView: View {
         List {
             if let f = forslag {
                 innhold(f)
-            } else if let feil {
-                Section {
-                    Label(feil, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                    Button("Prøv igjen") { Task { await hent() } }
-                }
+            } else if feil != nil {
+                Section { Text("Søknaden er ikke lest.").foregroundStyle(.secondary) }
             } else {
                 Section { HStack { ProgressView(); Text("Leser skjemaet og kvitteringene").foregroundStyle(.secondary) } }
             }
@@ -122,6 +128,7 @@ struct SoknadView: View {
         }
         .sheet(item: $betalSide, onDismiss: {
             if let m = ventendeMelding { store.melding = m; ventendeMelding = nil }
+            if let f = ventendeFeil { store.feil = f; ventendeFeil = nil }
             store.soknader.removeAll { $0.id == soknad.id }
             Task { await store.last() }
             dismiss()
@@ -131,6 +138,11 @@ struct SoknadView: View {
             }
         }
         .onChange(of: valg) { _, v in BelopFinner.lagre(v, soknad: soknad.message_id) }
+        .onChange(of: linjer) { _, _ in autolagre() }
+        .onChange(of: konto) { _, _ in autolagre() }
+        // Prøv igjen leser søknaden på nytt (aldri en ny registrering – den kan ha gått gjennom). Står søknaden som
+        // registrert i Fiken, viser forslaget det.
+        .feilBanner($feil, sted: "regnskap søknad") { Task { await hent() } }
         .sensoryFeedback(.error, trigger: feil)
         .task { await hent() }
     }
@@ -184,14 +196,11 @@ struct SoknadView: View {
         } header: {
             Text("Vedlegg (\(filer.count)) · \(filer.filter { valg[$0.id]?.sjekket == true }.count) av \(filer.count) sjekket")
         } footer: {
-            Text("Trykk på et vedlegg for å se hvor beløpet står og bekrefte det. Alle legges på kjøpet, nummerert: 1 søknaden, så kvitteringene i samme rekkefølge som linjene. De løse kopiene i Fiken-innboksen fjernes etterpå.")
+            Text("Trykk på et vedlegg for å sjekke beløpet.\nAlle legges på kjøpet, de løse kopiene i innboksen fjernes.")
         }
         sumSeksjon(f)
         if registrerer {
             Section { HStack { ProgressView(); Text("Lager kjøpet og laster opp vedleggene").foregroundStyle(.secondary) } }
-        }
-        if let feil {
-            Section { Label(feil, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red) }
         }
     }
 
@@ -387,6 +396,28 @@ struct SoknadView: View {
         }
     }
 
+    // MARK: Autolagring (gk-regnskap-3-01) – samme lager som føringssiden (Autolagring)
+
+    private var autolagringId: String { "soknad-v1:\(soknad.message_id)" }
+
+    /// Linjene lagres per plass (tekst og beløp) sammen med antallet, så et utkast bare brukes på samme søknad
+    private func autolagre() {
+        guard autolagrer, forslag != nil else { return }
+        var felt = ["konto": konto, "antall": String(linjer.count)]
+        for (i, l) in linjer.enumerated() { felt["t\(i)"] = l.tekst; felt["b\(i)"] = String(l.belop) }
+        Autolagring.lagre(autolagringId, felt)
+    }
+
+    private func hentAutolagret() {
+        guard let f = Autolagring.hent(autolagringId) else { return }
+        if let k = f["konto"], !k.isEmpty, forslag?.kontoer.contains(where: { $0.kode == k }) == true { konto = k }
+        guard f["antall"].flatMap(Int.init) == linjer.count else { return }
+        for i in linjer.indices {
+            if let t = f["t\(i)"] { linjer[i].tekst = t }
+            if let b = f["b\(i)"].flatMap(Int.init) { linjer[i].belop = b }
+        }
+    }
+
     private func kontonummer(_ s: String) -> String {
         let d = s.filter(\.isNumber)
         guard d.count == 11 else { return s }
@@ -398,9 +429,13 @@ struct SoknadView: View {
         do {
             let f = try JSONDecoder().decode(SoknadForslag.self, from: try await API.soknad("forslag", ["message_id": soknad.message_id]))
             forslag = f
+            autolagrer = false
             linjer = f.linjer
             konto = f.konto
+            if f.registrert?.kjop_id == nil { hentAutolagret() } else { Autolagring.slett(autolagringId) }
             valg = BelopFinner.valg(soknad: soknad.message_id)
+            // Først når onChange for innlastingen er kjørt, så det serveren foreslo ikke lagres som Tors retting
+            Task { autolagrer = true }
             Task { await lesBelop() }
         } catch {
             feil = norskFeil(error)
@@ -420,7 +455,8 @@ struct SoknadView: View {
         if let k = f.kontakt { body["kontakt_id"] = k.id }
         do {
             let s = try JSONDecoder().decode(SoknadSvar.self, from: try await API.soknad("registrer", body, timeout: 180))
-            guard s.ok == true else { feil = s.feil ?? "Fiken tok ikke imot søknaden."; return }
+            guard s.ok == true else { feil = "Fiken (regnskap-soknad) tok ikke imot søknaden: \(s.feil ?? "ingen forklaring")"; return }
+            Autolagring.slett(autolagringId)
             let melding = "Registrert som ett kjøp på \(kroner(sum))."
             guard let id = s.kjop_id else {
                 store.melding = melding
@@ -432,11 +468,15 @@ struct SoknadView: View {
             // Husk regningen, så Regnskap ser hva som venter på godkjenning, og åpne Fikens side for kjøpet.
             // Melding og omlasting venter til arket lukkes – ellers lukker varselet arket (som i Kjøp).
             var regning: String?
-            if let d = try? await API.rpc("regnskap_regning_ny", [
-                "p_kjop_id": id, "p_message_id": "", "p_emne": "Søknad om utgiftsdekning",
-                "p_leverandor": f.kontakt?.navn ?? f.navn, "p_belop": Double(sum) / 100,
-                "p_forfall": f.dato, "p_filnavn": "Søknad (\(f.vedlegg.count) vedlegg)"]) {
+            do {
+                let d = try await API.rpc("regnskap_regning_ny", [
+                    "p_kjop_id": id, "p_message_id": "", "p_emne": "Søknad om utgiftsdekning",
+                    "p_leverandor": f.kontakt?.navn ?? f.navn, "p_belop": Double(sum) / 100,
+                    "p_forfall": f.dato, "p_filnavn": "Søknad (\(f.vedlegg.count) vedlegg)"])
                 regning = (try? JSONSerialization.jsonObject(with: d, options: [.fragmentsAllowed])) as? String
+            } catch {
+                // Kjøpet er registrert, men regningen kom ikke i «Regninger å betale» – si det i banneret (gk-regnskap-3-20)
+                ventendeFeil = "Kjøpet er registrert i Fiken, men databasen (regnskap_regning_ny) la det ikke i «Regninger å betale»: \(norskFeil(error))"
             }
             ventendeMelding = melding
             betalSide = BetalKjop(id: id, regning: regning)

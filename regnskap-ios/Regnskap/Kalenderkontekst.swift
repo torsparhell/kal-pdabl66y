@@ -68,6 +68,11 @@ enum Kalenderkontekst {
     @MainActor private static var hurtig: [Int: [GoogleDisk.Hendelse]] = [:]
     /// Foreningens interne møter per år (fra Supabase, uavhengig av Google-innloggingen)
     @MainActor private static var moter: [Int: [GoogleDisk.Hendelse]] = [:]
+    /// Når hvert år sist ble hentet. Hentes på nytt etter et kvarter, så et nytt kurs i kalenderen vises uten at
+    /// appen må startes på nytt (gjennomgang 21.12.2026)
+    @MainActor private static var hentetNar: [Int: Date] = [:]
+    @MainActor private static var moterNar: [Int: Date] = [:]
+    private static let fornyEtter: TimeInterval = 15 * 60
 
     /// Kontoen mat og servering på foreningens egne møter føres på
     static let serveringKonto = "7710"
@@ -76,7 +81,7 @@ enum Kalenderkontekst {
 
     @MainActor
     private static func interneMoter(_ ar: Int) async -> [GoogleDisk.Hendelse] {
-        if let m = moter[ar] { return m }
+        if let m = moter[ar], let t = moterNar[ar], Date().timeIntervalSince(t) < fornyEtter { return m }
         guard let d = try? await API.rpc("regnskap_interne_moter", ["p_fra": "\(ar - 1)-12-15", "p_til": "\(ar + 1)-01-31"]),
               let rader = try? JSONDecoder().decode([InterntMote].self, from: d) else { return [] }
         let iso = ISO8601DateFormatter()
@@ -90,6 +95,7 @@ enum Kalenderkontekst {
                                        internt: r.organ ?? "Osloforeningen")
         }
         moter[ar] = liste
+        moterNar[ar] = Date()
         return liste
     }
 
@@ -99,12 +105,14 @@ enum Kalenderkontekst {
         guard let d = dag(dato) else { return [] }
         let kal = Calendar.current
         let ar = kal.component(.year, from: d)
-        if disk.innlogget, hurtig[ar] == nil {
+        let gammel = hentetNar[ar].map { Date().timeIntervalSince($0) >= fornyEtter } ?? true
+        if disk.innlogget, hurtig[ar] == nil || gammel {
             var c = DateComponents(); c.year = ar; c.month = 1; c.day = 1
             guard let fra = kal.date(from: c).flatMap({ kal.date(byAdding: .day, value: -14, to: $0) }),
                   let til = kal.date(byAdding: .year, value: 1, to: fra).flatMap({ kal.date(byAdding: .day, value: 28, to: $0) }) else { return [] }
             // Svarer ikke Google, vises de interne møtene likevel (gjennomgang 12.12.2026)
-            if let alle = try? await disk.hendelser(fra: fra, til: til) { hurtig[ar] = alle }
+            if let alle = try? await disk.hendelser(fra: fra, til: til) { hurtig[ar] = alle; hentetNar[ar] = Date() }
+            else if hurtig[ar] != nil { hentetNar[ar] = Date() }   // svarte ikke: bruk det gamle et kvarter til
         }
         let ord = navneord(tekster)
         let alle = (disk.innlogget ? (hurtig[ar] ?? []) : []) + (await interneMoter(ar))

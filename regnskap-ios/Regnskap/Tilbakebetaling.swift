@@ -157,9 +157,9 @@ struct TilbakebetalingSeksjon: View {
             Text("Tilbakebetaling")
         } footer: {
             Text(valgt
-                 ? "Inntekten føres på \(Tilbakebetaling.mellomkonto) og flyttes rett etter til \(t.konto ?? "kjøpets konto") med en fri postering, samme vei som Vipps. Da blir kostnaden riktig."
+                 ? "Føres på \(Tilbakebetaling.mellomkonto), så flyttes den til \(t.konto ?? "kjøpets konto").\nDa blir kostnaden riktig."
                  : t.erPar ? "Bilaget er alt valgt. Ingenting føres før du trykker ✓."
-                 : "Leverandører sender sjelden kreditnota når de bare setter pengene tilbake. Knappen lager et internt bilag som forklarer hva pengene er, og velger det. Ingenting føres før du trykker ✓.")
+                 : "Knappen lager et internt bilag som forklarer pengene.\nIngenting føres før du trykker ✓.")
         }
     }
 }

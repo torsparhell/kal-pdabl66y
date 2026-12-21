@@ -1,4 +1,5 @@
 // Regnskap-kilde – hvor et bilag i Fiken-innboksen kom fra (Regnskap 0.20).
+// balanse-ok: parentesene i regex- og IMAP-tekstene er med vilje (TypeScript-parseren leser fila feilfritt, 21.12.2026)
 // Tor 6.12.2026: «alltid vis kontekst om du kan og du tror det er nødvendig». Et innboksbilag har bare filnavn
 // (f.eks. BILAG123.pdf). Her finnes e-posten det kom med i kasserer-postkassen (Gmail filename:), og appen får
 // avsender, emne, dato og de første linjene («Utlegg Lokomotiv, Ola Nordmann» fra Kari Nordmann).
@@ -8,6 +9,7 @@
 // IMAP-koden er den samme som i regnskap-mottak (kasserer-postkassen med Brevs Google-innlogging).
 import postgres from "npm:postgres@3.4.5";
 import PostalMime from "npm:postal-mime@2.4.4";
+import { postkasse } from "../_felles/postkasse.ts";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 2 });
 const SUPA = Deno.env.get("SUPABASE_URL")!;
@@ -28,77 +30,10 @@ async function erTor(req: Request) {
 }
 
 
-// ---------------- Kasserer-postkassen (Gmail via IMAP, samme innlogging som Brev/innsamleren) ----------------
-const GOOGLE_CLIENT_ID = "519873067283-3ncrts506266do5o4nvgafrrvbj5a5ne.apps.googleusercontent.com";
-const dec = new TextDecoder("utf-8", { fatal: false });
-const enc = new TextEncoder();
-type Svar = { tekst: string; lit: Uint8Array[] };
-class Imap {
-  private conn!: Deno.TlsConn;
-  private buf = new Uint8Array(0);
-  private tag = 0;
-  async koble(host: string, port: number) { this.conn = await Deno.connectTls({ hostname: host, port }); await this.linje(); }
-  private async fyll() {
-    const c = new Uint8Array(65536);
-    const n = await this.conn.read(c);
-    if (n === null) return false;
-    const ny = new Uint8Array(this.buf.length + n); ny.set(this.buf); ny.set(c.subarray(0, n), this.buf.length); this.buf = ny;
-    return true;
-  }
-  private async linje(): Promise<string> {
-    while (true) {
-      const i = this.buf.indexOf(10);
-      if (i >= 0) { const l = dec.decode(this.buf.subarray(0, i)).replace(/\r$/, ""); this.buf = this.buf.subarray(i + 1); return l; }
-      if (!(await this.fyll())) throw new Error("IMAP-forbindelsen ble brutt");
-    }
-  }
-  private async bytes(n: number) {
-    const ut = new Uint8Array(n);
-    let pos = Math.min(n, this.buf.length);
-    ut.set(this.buf.subarray(0, pos)); this.buf = this.buf.subarray(pos);
-    while (pos < n) { const r = await this.conn.read(ut.subarray(pos)); if (r === null) throw new Error("IMAP-forbindelsen ble brutt"); pos += r; }
-    return ut;
-  }
-  async cmd(k: string, skjul = false): Promise<Svar[]> {
-    const t = "A" + (++this.tag);
-    await this.conn.write(enc.encode(`${t} ${k}\r\n`));
-    const svar: Svar[] = [];
-    while (true) {
-      let l = await this.linje();
-      if (l.startsWith(t + " ")) { if (!/^\S+ OK/i.test(l)) throw new Error(skjul ? "Innloggingen ble avvist" : l.slice(t.length + 1, 200)); return svar; }
-      if (l.startsWith("+")) { await this.conn.write(enc.encode("\r\n")); continue; }
-      const s: Svar = { tekst: "", lit: [] };
-      while (true) {
-        const m = l.match(/\{(\d+)\}$/);
-        if (!m) { s.tekst += l; break; }
-        s.tekst += l.slice(0, -m[0].length) + `\u0000${s.lit.length}\u0000`;
-        s.lit.push(await this.bytes(Number(m[1])));
-        l = await this.linje();
-      }
-      svar.push(s);
-    }
-  }
-  async ut() { try { await this.cmd("LOGOUT"); } catch { /* */ } try { this.conn.close(); } catch { /* */ } }
-}
-
-async function kassererPostkasse(): Promise<Imap> {
-  const [k] = await sql`select k.brukernavn, k.imap_host, k.imap_port, s.decrypted_secret as hemmelighet
-    from public.brev_push_kontoer k left join vault.decrypted_secrets s on s.id = k.hemmelighet_id where k.epost like 'kasserer' || chr(64) || '%' limit 1`;
-  if (!k?.hemmelighet) throw new Error("Fant ikke innloggingen til kasserer-e-posten (Ekte push i Brev)");
-  const r = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ client_id: GOOGLE_CLIENT_ID, refresh_token: k.hemmelighet, grant_type: "refresh_token" }) });
-  const j = await r.json();
-  if (!j.access_token) throw new Error("Google-innloggingen for kasserer-e-posten må fornyes i Brev");
-  const imap = new Imap();
-  await imap.koble(k.imap_host, k.imap_port);
-  await imap.cmd("AUTHENTICATE XOAUTH2 " + btoa(`user=${k.brukernavn}\x01auth=Bearer ${j.access_token}\x01\x01`), true);
-  const liste = await imap.cmd('LIST "" "*"');
-  let alle = "[Gmail]/All Mail";
-  for (const s of liste) {
-    const m = s.tekst.match(/^\* LIST \(([^)]*)\) (?:"[^"]*"|NIL) (.+)$/i);
-    if (m && /\\All\b/i.test(m[1])) { alle = m[2].trim().replace(/^"(.*)"$/, "$1"); break; }
-  }
-  await imap.cmd(`EXAMINE "${alle}"`);
+// Kasserer-postkassen: felles IMAP-kode med regnskap-mottak og -epostindeks (postkasse nr. 0 i regnskap_epost_konto).
+// Før hadde kilde sin egen eldre kopi uten tidsgrense på Google-kallet (gjennomgang 21.12.2026, gk-regnskap-3-15).
+async function kassererPostkasse() {
+  const { imap } = await postkasse(sql, 0);
   return imap;
 }
 
@@ -139,8 +74,11 @@ async function bilagKilde(inn: { bilag?: { id: number; filnavn: string }[]; dato
   const ut: Record<string, unknown> = {};
   if (!liste.length) return { kilder: ut };
   const imap = await kassererPostkasse();
+  // Samlet tidsgrense (gjennomgang 21.12.2026, gk-regnskap-3-17): bilag som ikke rekkes, får ingen kilde denne gangen
+  const frist = Date.now() + 35_000;
   try {
     for (const b of liste) {
+      if (Date.now() > frist) break;
       // Filnavnet kommer fra e-postvedlegg andre har sendt: også \ og kontrolltegn (linjeskift) vaskes bort,
       // ellers kunne resten av navnet bli en egen IMAP-kommando
       const navn = b.filnavn.replace(/["\\\u0000-\u001f\u007f]/g, " ");
@@ -152,7 +90,8 @@ async function bilagKilde(inn: { bilag?: { id: number; filnavn: string }[]; dato
       for (const uid of uids) {
         const meta = await imap.cmd(`UID FETCH ${uid} (RFC822.SIZE)`);
         const str = Number(meta.map((s) => s.tekst).join(" ").match(/RFC822\.SIZE (\d+)/i)?.[1] ?? 0);
-        const f = await imap.cmd(`UID FETCH ${uid} (${str > 12_000_000 ? "BODY.PEEK[HEADER]" : "BODY.PEEK[]"})`);
+        // Over 4 MB: bare hodet – kilden trenger avsender, emne og de første linjene, ikke vedleggene
+        const f = await imap.cmd(`UID FETCH ${uid} (${str > 4_000_000 ? "BODY.PEEK[HEADER]" : "BODY.PEEK[]"})`);
         const raw = f.find((s) => s.lit.length)?.lit[0];
         if (!raw) continue;
         // deno-lint-ignore no-explicit-any

@@ -373,7 +373,7 @@ struct KursForslagView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Label("Trolig ikke hotell", systemImage: "bed.double")
                     .font(.body.weight(.semibold))
-                Text("Ingen e-post om kurset nevner hotell eller overnatting. Kom det et hotellkjøp likevel, står det under.")
+                Text("Ingen e-post om kurset nevner hotell eller overnatting.\nKom det et hotellkjøp likevel, står det under.")
                     .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             .padding(.vertical, 2)
@@ -414,9 +414,10 @@ struct KursForslagView: View {
                             .font(.subheadline.weight(.semibold)).foregroundStyle(.red).textCase(nil)
                     }
                 }
-                if let feil { Section { Label(feil, systemImage: "exclamationmark.octagon.fill").foregroundStyle(.red) } }
             }
             .listeGruppert()
+            // Feilen som banner øverst (gjennomgang 21.12.2026). Prøv igjen henter kurset på nytt – gjør ikke valget en gang til.
+            .feilBanner($feil, sted: "kursforslag") { Task { await m.last(web: web, disk: disk, data: store.data) } }
             .navigationTitle(leggTil ? "Legg til på kurset" : KursForslagFinner.tittel(kat, kurs: kurs))
             .tittelInline()
             .navigationSubtitle(kat == nil ? Text("") : Text("Kjøp og banklinjer \(periode)"))

@@ -79,6 +79,33 @@ struct VippsGruppeRad: Identifiable {
     var id: Int { rad.id }
 }
 
+/// Overføring til Arrangementer som venter (gk-regnskap-3-03): inntektene er ført, men «omfor» feilet. Lagres på
+/// enheten, så Prøv igjen bare gjør dette steget – inntektene føres aldri en gang til. Linjene står i lista til
+/// overføringen er gjort.
+struct VippsOmforVenter {
+    let navn: String
+    let dato: String
+    let linjer: [[String: Any]]
+    let ider: [Int]
+
+    private static let nokkel = "vipps-omfor-venter-v1"
+
+    static func alle() -> [VippsOmforVenter] {
+        guard let a = UserDefaults.standard.array(forKey: nokkel) as? [[String: Any]] else { return [] }
+        return a.compactMap { d in
+            guard let n = d["navn"] as? String, let dt = d["dato"] as? String,
+                  let l = d["linjer"] as? [[String: Any]], let i = d["ider"] as? [Int] else { return nil }
+            return VippsOmforVenter(navn: n, dato: dt, linjer: l, ider: i)
+        }
+    }
+
+    static func lagre(_ v: [VippsOmforVenter]) {
+        if v.isEmpty { UserDefaults.standard.removeObject(forKey: nokkel); return }
+        let liste: [[String: Any]] = v.map { ["navn": $0.navn, "dato": $0.dato, "linjer": $0.linjer, "ider": $0.ider] }
+        UserDefaults.standard.set(liste, forKey: nokkel)
+    }
+}
+
 struct VippsSamleView: View {
     @EnvironmentObject var m: SuperforingModell
     @EnvironmentObject var web: FikenWeb
@@ -92,6 +119,10 @@ struct VippsSamleView: View {
     @State private var feil: String?
     @State private var ferdig = 0
     @State private var apen: Banklinje?
+    /// Overføringer til Arrangementer som feilet og kan prøves igjen (gk-regnskap-3-03)
+    @State private var venter: [VippsOmforVenter] = VippsOmforVenter.alle()
+    /// Linjer som er ført, men venter på overføringen – står i lista, men kan ikke føres på nytt
+    private var venterIder: Set<Int> { Set(venter.flatMap(\.ider)) }
 
     private var rader: [VippsRad] {
         m.vippsLinjer.compactMap { l in vm.oppgjor[l.id].map { VippsRad(linje: l, oppgjor: $0) } }
@@ -111,14 +142,14 @@ struct VippsSamleView: View {
         return g.map { (navn: $0.key, rader: $0.value) }
             .sorted { ($0.rader.first?.rad.linje.dato ?? "", $0.navn) < ($1.rader.first?.rad.linje.dato ?? "", $1.navn) }
     }
-    private var valgte: [VippsRad] { rader.filter { !fravalgt.contains($0.id) } }
+    private var valgte: [VippsRad] {
+        let v = venterIder
+        return rader.filter { !fravalgt.contains($0.id) && !v.contains($0.id) }
+    }
     private var sum: Double { valgte.reduce(0) { $0 + $1.linje.belop } }
 
     var body: some View {
         List {
-            if let feil {
-                Section { Label(feil, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
-            }
             if forer {
                 Section { HStack(spacing: 10) { ProgressView(); Text(framdrift).foregroundStyle(.secondary).monospacedDigit() } }
             }
@@ -133,9 +164,18 @@ struct VippsSamleView: View {
                 }
             }
             if !rader.isEmpty {
+                // Før en kort tekstvegg i grått (gk-regnskap-3-10): nå bak et trykk, i vanlig tekstfarge
                 Section {
+                    DisclosureGroup("Slik føres det") {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("**Hver linje:** Vipps-salg (3908)")
+                            Text("**Per arrangement:** internt bilag til Arrangementer (6861) med Vipps-bilaget, søkbart på navnet i Fiken")
+                            Text("**Gebyret** på nettsalget: 7770")
+                        }
+                        .font(.subheadline)
+                    }
                 } footer: {
-                    Text("Hver linje føres som Vipps-salg (3908). Så flyttes salget til Arrangementer (6861) med ett internt bilag per arrangement – arrangementnavnet står i teksten, så du kan søke på det i Fiken – og Vipps-bilaget legges ved. Gebyret på nettsalget føres på 7770. Trykk på en linje for å se den eller rette arrangementet.")
+                    Text("Trykk på en linje for å se den eller rette arrangementet.")
                 }
             } else if vm.henter {
                 Section { HStack(spacing: 10) { ProgressView(); Text("Henter Vipps-oppgjøret").foregroundStyle(.secondary) } }
@@ -160,7 +200,19 @@ struct VippsSamleView: View {
             }
         }
         .navigationDestination(item: $apen) { l in BanklinjeView(linje: l, bankkonto: m.konto(for: l)) }
-        .task { await vm.hent(m.vippsLinjer) }
+        .task {
+            if !venter.isEmpty, feil == nil {
+                feil = "Overføringen til Arrangementer venter for \(venter.map(\.navn).joined(separator: ", ")). Inntektene er ført – Prøv igjen gjør bare overføringen."
+            }
+            await vm.hent(m.vippsLinjer)
+        }
+        // Prøv igjen: venter en overføring, gjøres bare den (aldri føringen av inntektene på nytt); ellers hentes
+        // oppgjøret på nytt
+        .feilBanner($feil, sted: "regnskap vipps") {
+            Task {
+                if !venter.isEmpty { await provOmforIgjen() } else { await vm.hent(m.vippsLinjer, paNytt: true) }
+            }
+        }
         // Tilbake fra banklinjesiden: arrangementet kan være rettet der
         .onChange(of: apen) { gammel, ny in
             if ny == nil, let l = gammel { Task { await vm.hent([l], paNytt: true) } }
@@ -171,17 +223,27 @@ struct VippsSamleView: View {
 
     private func rad(_ r: VippsRad, del: VippsOppgjor.Del?) -> some View {
         let pa = !fravalgt.contains(r.id)
+        let venterHer = venterIder.contains(r.id)
         return HStack(spacing: 12) {
-            Button {
-                if pa { fravalgt.insert(r.id) } else { fravalgt.remove(r.id) }
-            } label: {
-                Image(systemName: pa ? "checkmark.circle.fill" : "circle")
+            if venterHer {
+                // Ført, men overføringen til Arrangementer feilet: kan ikke føres på nytt, Prøv igjen i banneret
+                Image(systemName: "clock.badge.exclamationmark")
                     .font(.title2)
-                    .foregroundStyle(pa ? Color.green : Color.secondary)
+                    .foregroundStyle(.orange)
                     .frame(width: 44, height: 44)
+                    .accessibilityLabel("Ført, overføringen til Arrangementer venter")
+            } else {
+                Button {
+                    if pa { fravalgt.insert(r.id) } else { fravalgt.remove(r.id) }
+                } label: {
+                    Image(systemName: pa ? "checkmark.circle.fill" : "circle")
+                        .font(.title2)
+                        .foregroundStyle(pa ? Color.green : Color.secondary)
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(pa ? "Avhuket" : "Ikke avhuket")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(pa ? "Avhuket" : "Ikke avhuket")
             Button { apen = r.linje } label: {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
@@ -228,7 +290,6 @@ struct VippsSamleView: View {
                 try await forInntekt(r)
                 fort.append(r)
                 m.gi(r.linje, pts: Okttype.klare.poeng)
-                m.fjern(r.linje.id)
             } catch {
                 feilet.append("Utb. \(r.oppgjor.utbetalingsnr): \(norskFeil(error))")
                 if (error as? FikenWeb.Feil)?.uvisst == true { break }
@@ -237,8 +298,8 @@ struct VippsSamleView: View {
         // Ett internt bilag per arrangement for det som ble ført
         var arr: [String: [VippsOppgjor]] = [:]
         for r in fort { for d in r.oppgjor.deler { arr[d.arrangement, default: []].append(r.oppgjor) } }
+        var jobber: [VippsOmforVenter] = []
         for (navn, oppgjor) in arr.sorted(by: { $0.key < $1.key }) {
-            framdrift = "Flytter \(navn) til Arrangementer"
             let linjer: [[String: Any]] = oppgjor.flatMap { o in
                 let kunDette = VippsOppgjor(utbetalingsnr: o.utbetalingsnr, vippsnr: o.vippsnr,
                                             deler: o.deler.filter { $0.arrangement == navn }, salgsdager: nil)
@@ -248,18 +309,17 @@ struct VippsSamleView: View {
                     return l
                 }
             }
-            let dato = fort.filter { $0.oppgjor.deler.contains { $0.arrangement == navn } }.map(\.linje.dato).max() ?? idagTekst()
-            do {
-                let svar = try await API.handling("omfor", ["dato": dato, "tekst": "Vipps \(navn) – overført fra Vipps-salg",
-                                                            "linjer": linjer, "vipps_arrangement": [navn]])
-                if let f = svar.bilag_feil, !f.isEmpty { feilet.append("Vipps-bilaget for \(navn): \(f.joined(separator: "; "))") }
-            } catch {
-                // Ved tidsavbrudd kan Fiken ha ført det likevel: ikke be Tor lage bilaget en gang til uten å se etter
-                feilet.append(FikenWeb.uklart(error)
-                    ? "Uvisst om overføringen til Arrangementer for \(navn) ble ført. Se etter «Vipps \(navn) – overført fra Vipps-salg» i Fiken før du lager bilaget selv."
-                    : "Overføringen til Arrangementer for \(navn) feilet: \(norskFeil(error)). Inntektene er ført – lag det interne bilaget i Fiken.")
-            }
+            let medHer = fort.filter { $0.oppgjor.deler.contains { $0.arrangement == navn } }
+            let dato = medHer.map(\.linje.dato).max() ?? idagTekst()
+            jobber.append(VippsOmforVenter(navn: navn, dato: dato, linjer: linjer, ider: medHer.map(\.id)))
         }
+        let (omforFeil, igjen) = await kjorOmfor(jobber)
+        feilet += omforFeil
+        venter += igjen
+        VippsOmforVenter.lagre(venter)
+        // Linjene fjernes først når også overføringen til Arrangementer er gjort (gk-regnskap-3-03)
+        let v = venterIder
+        for r in fort where !v.contains(r.id) { m.fjern(r.linje.id) }
         fravalgt.subtract(fort.map(\.id))
         Task { await store.last() }
         if feilet.isEmpty {
@@ -269,6 +329,51 @@ struct VippsSamleView: View {
         } else {
             feil = (fort.isEmpty ? "" : "\(fort.count) er ført. ") + "Feil: " + feilet.joined(separator: " · ")
         }
+    }
+
+    /// Prøv igjen i banneret: bare overføringene til Arrangementer som venter – inntektene er ført fra før
+    private func provOmforIgjen() async {
+        guard !venter.isEmpty, !forer else { return }
+        forer = true
+        defer { forer = false; framdrift = "" }
+        let jobber = venter
+        let (omforFeil, igjen) = await kjorOmfor(jobber)
+        venter = igjen
+        VippsOmforVenter.lagre(igjen)
+        let v = venterIder
+        for id in Set(jobber.flatMap(\.ider)) where !v.contains(id) { m.fjern(id) }
+        Task { await store.last() }
+        if omforFeil.isEmpty {
+            ferdig += 1
+            store.melding = "Overføringen til Arrangementer er ført."
+            if rader.isEmpty { lukk() }
+        } else {
+            feil = omforFeil.joined(separator: " · ")
+        }
+    }
+
+    /// Kjører «omfor» (internt bilag 3908 → 6861 med Vipps-bilaget) for hvert arrangement. Gir tilbake feilene og
+    /// overføringene som trygt kan prøves igjen (en klar feil – ikke tidsavbrudd, der Fiken kan ha ført det likevel).
+    private func kjorOmfor(_ jobber: [VippsOmforVenter]) async -> ([String], [VippsOmforVenter]) {
+        var feilet: [String] = []
+        var igjen: [VippsOmforVenter] = []
+        for j in jobber {
+            framdrift = "Flytter \(j.navn) til Arrangementer"
+            do {
+                let svar = try await API.handling("omfor", ["dato": j.dato, "tekst": "Vipps \(j.navn) – overført fra Vipps-salg",
+                                                            "linjer": j.linjer, "vipps_arrangement": [j.navn]])
+                if let f = svar.bilag_feil, !f.isEmpty { feilet.append("Vipps-bilaget for \(j.navn): \(f.joined(separator: "; "))") }
+            } catch {
+                if FikenWeb.uklart(error) {
+                    // Ved tidsavbrudd kan Fiken ha ført det likevel: ikke prøv igjen uten at Tor har sett etter
+                    feilet.append("Uvisst om overføringen til Arrangementer for \(j.navn) ble ført. Se etter «Vipps \(j.navn) – overført fra Vipps-salg» i Fiken før du lager bilaget selv.")
+                } else {
+                    feilet.append("Overføringen til Arrangementer for \(j.navn) feilet: \(norskFeil(error)). Inntektene er ført – Prøv igjen gjør bare overføringen.")
+                    igjen.append(j)
+                }
+            }
+        }
+        return (feilet, igjen)
     }
 
     /// Fører Vipps-utbetalingen som salg på 3908 mot banklinja (samme kall som banklinjesiden)

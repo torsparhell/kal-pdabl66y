@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 
 /// Superføring slik Fiken har den (Tor 7.12.2026: «Ingen av forslagene dine ser ut som Superføring i Fiken»):
 /// én liste med de ikke-førte banklinjene, eldste dag først, gruppert per dag. Trykk folder ut Fikens forslag med
@@ -38,15 +39,18 @@ struct Banklinjeliste: View {
     private func passer(_ l: Banklinje) -> Bool {
         sok.isEmpty || "\(l.tittel) \(l.tekst) \(belopTekst(abs(l.belop)))".localizedCaseInsensitiveContains(sok)
     }
-    private var synlige: [Banklinje] {
-        (alleKontoer ? m.samlet : m.linjer)
-            .filter { (visIgnorerte || !$0.ignorert) && passer($0) }.sorted { ($0.dato, $0.id) < ($1.dato, $1.id) }
+    /// Regnet ut én gang når lista, søket eller filteret endres – ikke flere ganger per tegning (gjennomgang 21.12.2026)
+    @State private var synlige: [Banklinje] = []
+    @State private var antallKlare = 0
+    private func regnUt() {
+        let alle = alleKontoer ? m.samlet : m.linjer
+        synlige = alle.filter { (visIgnorerte || !$0.ignorert) && passer($0) }.sorted { ($0.dato, $0.id) < ($1.dato, $1.id) }
+        antallKlare = alle.filter { !$0.ignorert && !m.erKontingent($0) && m.status($0).erKlar }.count
     }
-    /// Linjene «Legg til alle klare» kan ta (alt unntatt kontingent og ignorerte), og hvor mange som er klare nå
+    /// Linjene «Legg til alle klare» kan ta (alt unntatt kontingent og ignorerte)
     private var kandidater: [Banklinje] {
         (alleKontoer ? m.samlet : m.linjer).filter { !$0.ignorert && !m.erKontingent($0) }
     }
-    private var antallKlare: Int { kandidater.filter { m.status($0).erKlar }.count }
     /// Kontovalget i menyen: "alle" eller bankkonto-id-en
     private var kontovalg: Binding<String> {
         Binding(
@@ -79,7 +83,6 @@ struct Banklinjeliste: View {
                     Text("Banklinjene hentes fra Fiken med din vanlige Fiken-innlogging.")
                 }
             } else {
-                if let f = m.feil { Section { Text(f).foregroundStyle(.red) } }
                 if synlige.isEmpty && !sok.isEmpty {
                     ContentUnavailableView.search(text: sok)
                         .listRowBackground(Color.clear)
@@ -95,7 +98,14 @@ struct Banklinjeliste: View {
             }
         }
         .listeGruppert()
+        // Feilen som banner øverst med «Prøv igjen», lagret i app_feil (gjennomgang 21.12.2026)
+        .feilBanner($m.feil, sted: "regnskap-banklinjer", provIgjen: { Task { await m.last() } })
         .environment(\.defaultMinListRowHeight, 34)
+        .onAppear { regnUt() }
+        .onChange(of: sok) { _, _ in regnUt() }
+        .onChange(of: visIgnorerte) { _, _ in regnUt() }
+        .onChange(of: valgtAlleKontoer) { _, _ in regnUt() }
+        .onReceive(m.objectWillChange.debounce(for: .milliseconds(150), scheduler: RunLoop.main)) { _ in regnUt() }
         .animation(.spring(duration: 0.3), value: apen)
         .navigationTitle(tittel)
         .toolbar { InnstillingerKnapp() }   // forslag 20.12.2026: tannhjul på alle fanene
@@ -280,18 +290,10 @@ struct Banklinjeliste: View {
 
     /// Ignorerer linja (eller viser den igjen) med angre-boble – samme handling fra knappen, menyen og sveipet
     private func ignorer(_ l: Banklinje) {
-        let ja = !l.ignorert
         Task {
             do {
-                try await m.ignorer(l, ja)
+                try await m.ignorerMedAngre(l, store: store)
                 apen = nil
-                store.vis(.init(tekst: ja ? "«\(l.tittel)» er ignorert" : "«\(l.tittel)» vises igjen") {
-                    do { try await m.ignorer(l, !ja) }
-                    catch {
-                        let tekst = "Fikk ikke angret for «\(l.tittel)»: \(norskFeil(error))"
-                        await MainActor.run { store.feil = tekst }
-                    }
-                })
             } catch { store.feil = "Fikk ikke endret «\(l.tittel)»: \(norskFeil(error))" }
         }
     }
@@ -307,10 +309,26 @@ struct Banklinjeliste: View {
             } catch {
                 store.feil = (error as? FikenWeb.Feil)?.uvisst == true
                     ? "«\(l.tittel)»: \(norskFeil(error))"
-                    : "Fikk ikke ført «\(l.tittel)» i Fiken. Prøv igjen, eller åpne linja."
+                    : "Fikk ikke ført «\(l.tittel)» i Fiken: \(norskFeil(error))"
             }
         }
     }
 
 
+}
+
+extension SuperforingModell {
+    /// Ignorerer linja (eller viser den igjen) og gir angre-boble. Én funksjon for lista og banklinjesiden
+    /// (gjennomgang 21.12.2026: «Ignorer linjen» på banklinjesiden hadde ingen angre).
+    func ignorerMedAngre(_ l: Banklinje, store: Store) async throws {
+        let ja = !l.ignorert
+        try await ignorer(l, ja)
+        store.vis(.init(tekst: ja ? "«\(l.tittel)» er ignorert" : "«\(l.tittel)» vises igjen") {
+            do { try await self.ignorer(l, !ja) }
+            catch {
+                let tekst = "Fikk ikke angret for «\(l.tittel)»: \(norskFeil(error))"
+                await MainActor.run { store.feil = tekst }
+            }
+        })
+    }
 }

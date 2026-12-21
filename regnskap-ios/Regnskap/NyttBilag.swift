@@ -18,12 +18,6 @@ struct NyttBilagKnapp: ViewModifier {
     /// Bilaget som nettopp ble lastet opp – åpner kjøpssiden
     @State private var nytt: Bilag?
 
-    private struct Fil {
-        let data: Data
-        let type: String
-        let endelse: String
-    }
-
     private static let dato: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "nb_NO")
@@ -53,11 +47,11 @@ struct NyttBilagKnapp: ViewModifier {
             .onChange(of: bildeValg) { _, valg in
                 guard let valg else { return }
                 bildeValg = nil
-                Task { await lastOpp { try await bilde(valg) } }
+                Task { await lastOpp { try await KvitteringFil.bilde(valg) } }
             }
             .fileImporter(isPresented: $visFiler, allowedContentTypes: [.pdf, .image]) { resultat in
                 switch resultat {
-                case .success(let url): Task { await lastOpp { try fil(url) } }
+                case .success(let url): Task { await lastOpp { try KvitteringFil.fil(url) } }
                 case .failure(let error): store.feil = norskFeil(error)
                 }
             }
@@ -65,7 +59,7 @@ struct NyttBilagKnapp: ViewModifier {
             .fullScreenCover(isPresented: $visKamera) {
                 KameraVelger { bilde in
                     visKamera = false
-                    if let bilde { Task { await lastOpp { try jpeg(bilde) } } }
+                    if let bilde { Task { await lastOpp { try KvitteringFil.jpeg(bilde) } } }
                 }
                 .ignoresSafeArea()
             }
@@ -73,7 +67,7 @@ struct NyttBilagKnapp: ViewModifier {
             // Mac: slipp en PDF eller et bilde hvor som helst i Innboks
             .dropDestination(for: URL.self) { filer, _ in
                 guard let url = filer.first else { return false }
-                Task { await lastOpp { try fil(url) } }
+                Task { await lastOpp { try KvitteringFil.fil(url) } }
                 return true
             }
             #endif
@@ -93,34 +87,13 @@ struct NyttBilagKnapp: ViewModifier {
     #endif
 
     // MARK: Fila
-
-    private func jpeg(_ bilde: PlattformBilde) throws -> Fil {
-        guard let data = bilde.jpegData(compressionQuality: 0.85) else { throw API.Feil(errorDescription: "Fikk ikke lagret bildet") }
-        return Fil(data: data, type: "image/jpeg", endelse: "jpg")
-    }
-
-    private func bilde(_ valg: PhotosPickerItem) async throws -> Fil {
-        guard let data = try await valg.loadTransferable(type: Data.self) else { throw API.Feil(errorDescription: "Fikk ikke tak i bildet") }
-        let jpeg = PlattformBilde(data: data)?.jpegData(compressionQuality: 0.85) ?? data
-        return Fil(data: jpeg, type: "image/jpeg", endelse: "jpg")
-    }
-
-    private func fil(_ url: URL) throws -> Fil {
-        let apnet = url.startAccessingSecurityScopedResource()
-        defer { if apnet { url.stopAccessingSecurityScopedResource() } }
-        let data = try Data(contentsOf: url)
-        // «%PDF» først i fila
-        if url.pathExtension.lowercased() == "pdf" || data.starts(with: [0x25, 0x50, 0x44, 0x46]) {
-            return Fil(data: data, type: "application/pdf", endelse: "pdf")
-        }
-        guard let bilde = PlattformBilde(data: data) else { throw API.Feil(errorDescription: "Velg en PDF eller et bilde.") }
-        return try jpeg(bilde)
-    }
+    // Bilde → JPEG og filvalg står ett sted: KvitteringFil i KvitteringEttersendes.swift (gjennomgang 21.12.2026,
+    // gk-regnskap-1-18 – før fantes samme kode i begge filene)
 
     // MARK: Opplasting
 
     /// Laster opp til Fiken-innboksen og åpner kjøpssiden for bilaget når Fiken har fått det
-    private func lastOpp(_ hent: () async throws -> Fil) async {
+    private func lastOpp(_ hent: () async throws -> KvitteringFil) async {
         guard !lasterOpp else { return }
         lasterOpp = true
         defer { lasterOpp = false }

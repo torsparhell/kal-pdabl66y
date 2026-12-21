@@ -241,7 +241,7 @@ struct KontingentView: View {
                     Label("Logg inn med Google (kasserer-kontoen)", systemImage: "person.crop.circle.badge.checkmark")
                 }
             } footer: {
-                Text("Trengs for å lese kontingentarkene på den delte disken «Kontingentutbetaling» og kursene i Nettside Kalender. Appen får bare lesetilgang.")
+                Text("Trengs for å lese kontingentarkene på disken «Kontingentutbetaling».\nBare lesetilgang.")
             }
         }
 
@@ -264,7 +264,7 @@ struct KontingentView: View {
             Text("Utbetalt \(periode) · \(linjer.count) linjer, samme bilag")
         } footer: {
             if arkMangler && ark == nil {
-                Text("Ingen ark på den delte disken «Kontingentutbetaling» er laget nær \(datoTekst(dato)). Har du glemt å laste det opp? Legg det der og dra ned for å oppdatere – eller velg et ark over.")
+                Text("Ingen ark på disken «Kontingentutbetaling» er laget nær \(datoTekst(dato)).\n**Last det opp og dra ned** – eller velg et ark over.")
             }
         }
 
@@ -305,8 +305,9 @@ struct KontingentView: View {
                                     Text(k.navn ?? "").font(.subheadline)
                                 }
                             } else {
+                                // Oransje: Tor skal gjøre noe med den – rødt er bare for det han selv har avvist (gjennomgang 21.12.2026)
                                 Label("Ukjent konto – kan ikke føres", systemImage: "exclamationmark.triangle.fill")
-                                    .font(.subheadline).foregroundStyle(.red)
+                                    .font(.subheadline).foregroundStyle(.orange)
                             }
                             Group {
                                 FastFelt(etikett: "Banklinje", verdi: datoTekst(l.dato))
@@ -323,7 +324,7 @@ struct KontingentView: View {
                 } header: {
                     ForingsHode(inntekt: false)
                 } footer: {
-                    Text("Hver klubb blir et kontantkjøp på sin kontingentkonto, med arket som bilag. Banklinja kvitteres ut, som «Legg til» i Superføring.")
+                    Text("Ett kontantkjøp per klubb, med arket som bilag.\nBanklinja kvitteres ut.")
                 }
 
                 // Posteringen før ✓: én debetlinje per klubb, banken i kredit
@@ -374,7 +375,7 @@ struct KontingentView: View {
                 } header: {
                     Text("Ikke funnet")
                 } footer: {
-                    Text("Verken en åpen banklinje på \(periode) med beløpet i arket eller et kontingentkjøp i Fiken. Kanskje betalt en annen dag, fra en annen konto eller ikke betalt.")
+                    Text("Ingen åpen banklinje på \(periode) med beløpet i arket, og ikke ført i Fiken.\nKanskje betalt en annen dag, fra en annen konto, eller ikke betalt.")
                 }
             }
 
@@ -387,9 +388,11 @@ struct KontingentView: View {
             } header: {
                 Text("Kontroll")
             } footer: {
-                Text(klareLinjer.isEmpty
-                     ? "Sjekker formelen, fordelingsnøkkelen og summene i arket. Ingen åpne banklinjer har beløpene i arket, så det er ingenting å registrere her."
-                     : "Sjekker formelen (grunnbeløp × medlemmer × faktor), fordelingsnøkkelen og summene i arket. \(klareLinjer.count) klubber har åpen banklinje med samme beløp som arket.")
+                if klareLinjer.isEmpty {
+                    Text("Sjekker formelen, fordelingsnøkkelen og summene i arket.\nIngen åpne banklinjer har beløpene i arket.")
+                } else {
+                    Text("Sjekker formelen (grunnbeløp × medlemmer × faktor), fordelingsnøkkelen og summene.\n**\(klareLinjer.count) klubber** har åpen banklinje med samme beløp som arket.")
+                }
             }
         }
 
@@ -404,7 +407,7 @@ struct KontingentView: View {
         }
 
         if !framdrift.isEmpty { Section { HStack { ProgressView(); Text(framdrift) } } }
-        if let feil { Section { feilTekst(feil).foregroundStyle(.red) } }
+        // Feilen står som banner øverst (feilBanner under), ikke som rød tekst nederst (gjennomgang 21.12.2026)
     }
 
     private var bodyLag1: some View {
@@ -426,6 +429,8 @@ struct KontingentView: View {
             Text("\(klareLinjer.map { "\($0.1.klubb) \(kr($0.1.utbetaling)) → \($0.2.kode)" }.joined(separator: "\n"))\n\nKontantkjøp med «\(innboksArk?.tittel ?? ark?.navn ?? "")» som bilag på hver klubb. Banklinjene kvitteres ut.\(innboksArk != nil ? " Arket flyttes fra innboksen til kjøpene." : "")\(gamleKopier.isEmpty ? "" : " \(gamleKopier.count) kopi(er) fra forrige forsøk fjernes fra innboksen.")\((innhold?.avvik.count ?? 0) + bankAvvik.count > 0 ? "\nNB: Kontrollen fant avvik." : "")")
         }
         .disabled(jobber)
+        // Prøv igjen henter arket og Fiken på nytt – fører ikke en gang til (kan ha gått gjennom etter tidsavbrudd)
+        .feilBanner($feil, sted: "kontingent") { alleArk = []; Task { await last() } }
         .oppdaterbar { alleArk = []; await last() }
         .task { await last() }
         .onChange(of: ark) { _, ny in if let ny { Task { await lesArk(ny) } } }
@@ -523,8 +528,14 @@ struct KontingentView: View {
                     case .fort:
                         svar = J(nil)   // ført, men uten kjøpet i svaret: arket legges ikke ved (meldes under)
                     case .ikkeFort:
-                        _ = try? await web.delete("handelsutkast/\(uuid)?flyttBilagTilInnboks=true")
-                        throw FikenWeb.Feil(errorDescription: "\(r.klubb): \(norskFeil(error))")
+                        var tekst = "\(r.klubb): \(norskFeil(error))"
+                        do {
+                            _ = try await web.delete("handelsutkast/\(uuid)?flyttBilagTilInnboks=true")
+                        } catch let slett {
+                            // Ikke stille (gjennomgang 21.12.2026): et utkast som blir liggende, må Tor vite om
+                            tekst += " Fiken slettet heller ikke utkastet (\(norskFeil(slett))) – slett det under Utkast i Fiken."
+                        }
+                        throw FikenWeb.Feil(errorDescription: tekst)
                     case .uvisst:
                         throw FikenWeb.Feil(errorDescription: "\(r.klubb): \(SuperforingModell.uvisstTekst)", uvisst: true)
                     }
@@ -550,7 +561,12 @@ struct KontingentView: View {
             // Arket er brukt: ut av innboksen, som når Fiken bruker et bilag. Kopier fra forrige forsøk også.
             if utenBilag.isEmpty {
                 for d in ([innboks].compactMap { $0 } + gamleKopier) {
-                    try? await API.funksjon("slett_innboks", ["document_id": d.document_id])
+                    do {
+                        try await API.funksjon("slett_innboks", ["document_id": d.document_id])
+                    } catch {
+                        // Ikke stille (gjennomgang 21.12.2026): siden lukkes etterpå, så det går til appens felles banner
+                        store.feil = "Fiken-innboksen: arket ble ikke fjernet etter kontingentføringen (\(norskFeil(error))). Flytt det til papirkurven i Fiken."
+                    }
                 }
             }
             // Mangler arket på noen, står det som feil på siden (under) – ikke i boblen

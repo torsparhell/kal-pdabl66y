@@ -1,5 +1,8 @@
 import Felles
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 // Samme start på iPhone og Mac. Macens eget (vindusstørrelse, menyer, sidemeny) ligger i regnskap-mac/RegnskapMac/.
 @main
@@ -82,7 +85,21 @@ struct RegnskapApp: App {
             .animation(.spring(duration: 0.3), value: disk.kontoFeil)
             .animation(.spring(duration: 0.3), value: store.feil)
             .onChange(of: store.feil) { _, ny in if let ny { API.loggFeil(ny) } }
+            // Banklinjer serveren alt har koblet til et bilag: forarbeidet hopper over dem (gk-regnskap-2-08)
+            .onChange(of: store.data.innboks, initial: true) { _, innboks in
+                superforing.koblet = Set(innboks.compactMap(\.bank_linje))
+            }
             .onChange(of: fase) { _, ny in
+                // Appen går bort fra skjermen: det som venter på at angre-boblen skal gå ut (sletting av utkast,
+                // flytting til annen konto), utføres nå – ellers ble det borte om appen ble lukket i angrefristen
+                // (gjennomgang 21.12.2026, gk-regnskap-1-12)
+                // iPhone: også ved «inaktiv» (appveksleren), der appen kan bli lukket uten å gå i bakgrunnen.
+                // Mac: bare i bakgrunnen – vinduet blir inaktivt hver gang Tor bytter app, og da skal boblen stå.
+                #if os(iOS)
+                if ny != .active { utforVentende() }
+                #else
+                if ny == .background { utforVentende() }
+                #endif
                 // Tor 13.12.2026: «aldri bytt hvor på en side jeg ser når appen åpner». Hver gang appen kom tilbake ble
                 // alt hentet på nytt, og siden hoppet. Nå hentes det bare når dataene er over 10 min gamle
                 // (dra ned for å oppdatere med en gang).
@@ -100,6 +117,22 @@ struct RegnskapApp: App {
             // hentingen ikke går samtidig med resten av oppstarten (2.29 krasjet ved åpning, Tor 19.12.2026)
             .task { try? await Task.sleep(for: .seconds(20)); await BanklinjeHenter.forgrunn() }
         }
+    }
+
+    /// Angre-boblen har en handling som venter på fristen (`Angre.utfor`): ta boblen bort og utfør den med en gang.
+    /// På iPhone bes det om litt ekstra tid i bakgrunnen, så kallet til Fiken rekker å gå ferdig.
+    private func utforVentende() {
+        guard let a = store.angre, let utfor = a.utfor else { return }
+        store.angre = nil   // boblens egen frist ser at den er borte, og utfører den ikke en gang til
+        #if os(iOS)
+        let bakgrunn = UIApplication.shared.beginBackgroundTask(withName: "Angrefrist", expirationHandler: nil)
+        Task {
+            await utfor()
+            UIApplication.shared.endBackgroundTask(bakgrunn)
+        }
+        #else
+        Task { await utfor() }
+        #endif
     }
 }
 
@@ -120,19 +153,21 @@ struct Hovedvisning: View {
         #if os(macOS)
         MacHoved(merker: merker)
         #else
+        // Merkene regnes én gang per tegning (før: hele utregningen for hver fane, gjennomgang 21.12.2026)
+        let mk = merker
         TabView(selection: $store.fane) {
             // Tor 10.12.2026: forsiden (kort og fliser) er igjen først og heter Superføring;
             // Fiken-lista med banklinjer er nr. 2 og heter Regnskap.
             Tab("Superføring", systemImage: "bolt.shield.fill", value: Store.Fane.superforing) { SuperforingView() }
             Tab("Regnskap", systemImage: "building.columns", value: Store.Fane.fiken) { FikenSuperforingView() }
-                .badge(merker[.fiken] ?? 0)
+                .badge(mk[.fiken] ?? 0)
             Tab("Innboks", systemImage: "tray", value: Store.Fane.innboks) { InnboksView() }
-                .badge(merker[.innboks] ?? 0)
+                .badge(mk[.innboks] ?? 0)
             Tab("Salg", systemImage: "doc.text", value: Store.Fane.salg) { SalgView() }
-                .badge(merker[.salg] ?? 0)
+                .badge(mk[.salg] ?? 0)
             // Tor 11.12.2026: het Oversikt
             Tab("Oppfølging", systemImage: "chart.bar.doc.horizontal", value: Store.Fane.oversikt) { OversiktView() }
-                .badge(merker[.oversikt] ?? 0)
+                .badge(mk[.oversikt] ?? 0)
         }
         #endif
     }
@@ -144,14 +179,49 @@ struct Hovedvisning: View {
             .fiken: superforing.samlet.filter { !$0.ignorert }.count,
             // Bare det som faktisk står i Innboks: bilag som er flyttet til flisene i Superføring (Tor 9.12.2026)
             // trekkes fra, så tallet stemmer med «N i Fiken · M fra e-post» (funksjonsgjennomgangen 12.12.2026)
-            .innboks: max(0, store.innboksAntall - store.data.innboks.filter { b in
-                !store.iSoknad(b) && (b.fest_kjop != nil || klareBilag.klare.contains { $0.id == b.document_id })
-            }.count),
+            .innboks: {
+                // Settet lages én gang, ikke et søk i klare bilag for hvert bilag i innboksen (gjennomgang 21.12.2026)
+                let klare = Set(klareBilag.klare.map(\.id))
+                return max(0, store.innboksAntall - store.data.innboks.filter { b in
+                    !store.iSoknad(b) && (b.fest_kjop != nil || klare.contains(b.document_id))
+                }.count)
+            }(),
             // Tor 11.12.2026: fakturering og viderefaktureringer som må gjøres
             .salg: kursModell.maaFaktureres(utkast: fakturautkast.rader, usendte: usendte.rader.count),
             // Tor 11.12.2026: forfalte fakturaer som må purres
             .oversikt: store.data.utestaende.filter { FakturaStatus.skalPurres($0, m: superforing) }.count,
         ]
+    }
+
+    /// Bakgrunnsarbeidet etter hver henting. Før var det sju .task(id: sistHentet) hver for seg; når synken av hvor
+    /// bilagene kom fra fant noe nytt, hentet den dataene på nytt mens de seks andre allerede jobbet med de gamle –
+    /// og alt ble gjort to ganger. Nå går synken først; finner den noe, hentes dataene og resten kjøres én gang
+    /// med de nye (oppgaven startes på nytt når sistHentet endres). Resten går samtidig, som før.
+    private func etterHenting() async {
+        let data = store.data
+        // Les alle bilag i bakgrunnen, så føringssiden er klar når Tor trykker (Tor 8.12.2026)
+        async let tekster: Void = BilagTekstLager.forhandsles(
+            bilag: data.innboks.map(\.document_id),
+            vedlegg: data.epost.flatMap { $0.ubehandlede.map(\.id) })
+        guard store.sistHentet != nil else { await tekster; return }
+        // Hvor bilagene kom fra (Tor 12.12.2026): lagres én gang per bilag, hentes så med dataene
+        let hentet = store.sistHentet
+        if await InnboksKildeSynk.synk(web: web, store: store) {
+            await store.last()
+            // Nye data: oppgaven startes på nytt med dem. Feilet hentingen, kjøres resten med dataene vi har.
+            if store.sistHentet != hentet { await tekster; return }
+        }
+        // Kurssiden hentes i bakgrunnen, så den er klar når Tor åpner den (Tor 10.12.2026)
+        async let kurs: Void = KursModell.delt.oppdaterIBakgrunnen(web: web, disk: GoogleDisk.delt, data: data)
+        // Bilag fra e-posten for alle banklinjene på én gang, lagret (Tor 10.12.2026)
+        async let epost: Void = EpostForslag.delt.oppdater()
+        async let ki: Void = KIKonto.delt.hent()
+        // Felles bilagsvisning (Tor 13.12.2026): dato, beløp, status og navn for alle åpne bilag i ett kall
+        async let info: Void = BilagInfoLager.delt.hent()
+        // Merket på Salg-fanen trenger utkastene og de usendte fakturaene før Salg åpnes
+        await Fakturautkastene.delt.last()
+        await UsendteFakturaer.delt.last()
+        await tekster; await kurs; await epost; await ki; await info
     }
 
     var body: some View {
@@ -182,29 +252,8 @@ struct Hovedvisning: View {
             }
             await KursModell.delt.oppdaterIBakgrunnen(web: web, disk: GoogleDisk.delt, data: store.data)
         }
-        // Kurssiden hentes i bakgrunnen, så den er klar når Tor åpner den (Tor 10.12.2026)
-        .task(id: store.sistHentet) {
-            guard store.sistHentet != nil else { return }
-            await KursModell.delt.oppdaterIBakgrunnen(web: web, disk: GoogleDisk.delt, data: store.data)
-        }
-        // Hvor bilagene kom fra (Tor 12.12.2026): lagres én gang per bilag, hentes så med dataene
-        .task(id: store.sistHentet) {
-            guard store.sistHentet != nil else { return }
-            if await InnboksKildeSynk.synk(web: web, store: store) { await store.last() }
-        }
-        // Les alle bilag i bakgrunnen, så føringssiden er klar når Tor trykker (Tor 8.12.2026)
-        .task(id: store.sistHentet) {
-            await BilagTekstLager.forhandsles(
-                bilag: store.data.innboks.map(\.document_id),
-                vedlegg: store.data.epost.flatMap { $0.ubehandlede.map(\.id) })
-        }
-        // Bilag fra e-posten for alle banklinjene på én gang, lagret (Tor 10.12.2026)
-        .task(id: store.sistHentet) { await EpostForslag.delt.oppdater() }
-        .task(id: store.sistHentet) { await KIKonto.delt.hent() }
-        // Felles bilagsvisning (Tor 13.12.2026): dato, beløp, status og navn for alle åpne bilag i ett kall
-        .task(id: store.sistHentet) { await BilagInfoLager.delt.hent() }
-        // Merket på Salg-fanen trenger utkastene og de usendte fakturaene før Salg åpnes
-        .task(id: store.sistHentet) { await Fakturautkastene.delt.last(); await UsendteFakturaer.delt.last() }
+        // Alt som hentes i bakgrunnen etter en ny henting, i én oppgave (gjennomgang 21.12.2026, gk-regnskap-1-17)
+        .task(id: store.sistHentet) { await etterHenting() }
         .sheet(isPresented: $fikenInnlogging) { FikenInnlogging {}.arkStorrelse() }
         .sheet(item: Binding(get: { fraBrev.map { FraBrevArk(u: $0) } }, set: { if $0 == nil { fraBrev = nil } })) { a in
             FraBrevView(utfylling: a.u).arkStorrelse()
@@ -243,7 +292,10 @@ struct LoggInnView: View {
                     }
                     .disabled(epost.isEmpty || passord.isEmpty || jobber)
                 }
-                if let feil { Section { Text(feil).foregroundStyle(.red) } }
+            }
+            // Feilen som banner øverst med Prøv igjen, lagret i app_feil (gjennomgang 21.12.2026)
+            .feilBanner($feil, sted: "innlogging") {
+                if !epost.isEmpty && !passord.isEmpty { Task { await loggInn() } }
             }
             .navigationTitle("Regnskap")
         }
@@ -333,28 +385,4 @@ private struct FraBrevArk: Identifiable {
 }
 
 
-/// Feilen som et banner øverst (Tor 13.12.2026): hva som feilet, Prøv igjen og lukk. Oransje, ikke rødt.
-struct FeilBanner: View {
-    let tekst: String
-    let provIgjen: () -> Void
-    let lukk: () -> Void
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(tekst).font(.subheadline).fixedSize(horizontal: false, vertical: true)
-                Button { provIgjen() } label: { Label("Prøv igjen", systemImage: "arrow.clockwise") }
-                    .font(.subheadline.weight(.semibold))
-                    .buttonStyle(.borderless)
-            }
-            Spacer(minLength: 0)
-            Button { lukk() } label: { Image(systemName: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(.secondary) }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("Lukk")
-        }
-        .padding(12)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
-    }
-}
+// FeilBanner er flyttet til felles/Regnskap/RegnskapFeil.swift (21.12.2026), så Brev og føringssiden bruker den samme.

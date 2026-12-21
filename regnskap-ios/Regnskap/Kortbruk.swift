@@ -72,7 +72,16 @@ struct KortholderFelt: View {
                 .foregroundStyle(.tint)
                 .textContentType(.name)
                 .submitLabel(.done)
-            if let feil { Text(feil).font(.footnote).foregroundStyle(.red) }
+            // Feltet er en liten rad i føringen: et banner over den ville dekket feltet. Feilen står derfor her, oransje,
+            // med Prøv igjen, og lagres i app_feil (gjennomgang 21.12.2026, gk-regnskap-1-07)
+            if let feil {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(feil).font(.footnote).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 4)
+                    Button { Task { await lagre() } } label: { Label("Prøv igjen", systemImage: "arrow.clockwise") }
+                        .font(.footnote.weight(.semibold)).buttonStyle(.borderless)
+                }
+            }
         }
         .padding(.vertical, 2)
         .onAppear {
@@ -91,8 +100,7 @@ struct KortholderFelt: View {
             guard navn != (k.eier(kort, dato: dato) ?? "") else { return }
             try? await Task.sleep(for: .milliseconds(900))
             guard !Task.isCancelled else { return }
-            do { try await k.sett(kort, navn: navn); feil = nil }
-            catch { feil = "Fikk ikke lagret kortholderen: \(norskFeil(error))" }
+            await lagre()
         }
         // Går Tor ut før ventetiden er over, lagres navnet likevel (gjennomgang 12.12.2026)
         .onDisappear {
@@ -101,7 +109,20 @@ struct KortholderFelt: View {
             // Tomt felt lagres ikke herfra: raden kan forsvinne før navnet er hentet, og da ville navnet blitt slettet
             guard !navn.isEmpty, navn != (k.eier(kort, dato: dato) ?? "") else { return }
             let kortet = kort, modell = k
-            Task { try? await modell.sett(kortet, navn: navn) }
+            Task {
+                do { try await modell.sett(kortet, navn: navn) }
+                catch { API.loggFeil("Kortholder *\(kortet) ble ikke lagret: \(norskFeil(error))", sted: "kortholder") }
+            }
+        }
+    }
+
+    private func lagre() async {
+        let navn = tekst.trimmingCharacters(in: .whitespaces)
+        do { try await k.sett(kort, navn: navn); feil = nil }
+        catch {
+            let f = "Supabase lagret ikke kortholderen: \(norskFeil(error))"
+            feil = f
+            API.loggFeil(f, sted: "kortholder")
         }
     }
 }

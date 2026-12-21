@@ -13,7 +13,7 @@
 import postgres from "npm:postgres@3.4.5";
 import PostalMime from "npm:postal-mime@2.4.4";
 import { extractText, getDocumentProxy } from "npm:unpdf@2.2.3";
-import { NOKKEL, postkasse, epostTekst, sokTreff, dec, enc, type Imap } from "./postkasse.ts";
+import { NOKKEL, postkasse, epostTekst, sokTreff, dec, enc, type Imap } from "../_felles/postkasse.ts";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 2 });
 const SUPA = Deno.env.get("SUPABASE_URL")!;

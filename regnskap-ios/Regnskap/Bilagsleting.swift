@@ -108,6 +108,9 @@ struct FunnetSeksjon: View {
     let hentet: (String) async -> Void
     /// 0.21: flere filer som alt ligger i Fiken-innboksen (vedleggene i e-post du sendte dit) – det første blir bilaget, resten legges ved
     var hentetFlere: ([String]) async -> Void = { _ in }
+    /// Feil vises som banner øverst på banklinjesiden og lagres i app_feil (gjennomgang 21.12.2026).
+    /// Den andre verdien er «Prøv igjen» der det er trygt (nytt søk), ellers nil.
+    var meldFeil: (String, (() -> Void)?) -> Void = { t, _ in API.loggFeil(t, sted: "regnskap-bilagsleting") }
 
     @State private var funnet: FunnetBilag?
     @State private var post: [FunnetPost]?
@@ -115,7 +118,8 @@ struct FunnetSeksjon: View {
     @State private var bildeValg: PhotosPickerItem?
     @State private var jobber: Set<String> = []
     @State private var ferdig: Set<String> = []
-    @State private var feil: String?
+    /// Funn som kanskje kom fram til Fiken (tidsavbrudd): sendes ikke på nytt uten at Tor ber om det (feiljakt 2-04)
+    @State private var uvisse: Set<String> = []
     /// E-poster der telefonen leser bildevedleggene for å legge dem sammen
     @State private var leserBilder: Set<Int> = []
 
@@ -130,13 +134,15 @@ struct FunnetSeksjon: View {
                     .foregroundStyle(.secondary)
             }
             ForEach(rader) { r in rad(r) }
-            if let feil { Text(feil).font(.footnote).foregroundStyle(.red) }
         } header: {
             Text("Funnet i e-post og meldinger")
         } footer: {
-            Text("Bilag fra e-posten finnes for alle linjene på én gang og velges av seg selv når beløpet stemmer. Her vises bare treff med samme beløp. «Hent» legger bilaget i Fiken-innboksen.")
+            Text("Bare treff med **samme beløp**. «Hent» legger bilaget i Fiken-innboksen.")
         }
-        .task { await last() }
+        .task {
+            uvisse = Set(UserDefaults.standard.stringArray(forKey: uvissNokkel) ?? [])
+            await last()
+        }
         .photosPicker(isPresented: Binding(get: { bildeFor != nil }, set: { if !$0 && bildeValg == nil { bildeFor = nil } }),
                       selection: $bildeValg, matching: .images)
         .onChange(of: bildeValg) { _, valg in
@@ -274,6 +280,15 @@ struct FunnetSeksjon: View {
             HStack { ProgressView(); Text(underveis).foregroundStyle(.secondary) }
         } else if ferdig.contains(id) {
             Label(ferdigTekst, systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+        } else if uvisse.contains(id) {
+            // Forrige forsøk fikk tidsavbrudd: bilaget kan alt ligge i Fiken. Ikke samme knapp igjen (dobbelt bilag),
+            // men en tydelig «Send likevel» etter at Tor har sett etter under «Andre bilag» (feiljakt 2-04)
+            VStack(alignment: .leading, spacing: 6) {
+                Label("Kan alt ligge i Fiken-innboksen – se under «Andre bilag»", systemImage: "questionmark.circle")
+                    .foregroundStyle(.orange)
+                Button("Send likevel", systemImage: ikon) { Task { await kjor(id, handling, likevel: true) } }
+                    .font(.subheadline)
+            }
         } else {
             Button(sendt ? "\(tekst) (igjen)" : tekst, systemImage: ikon) { Task { await kjor(id, handling) } }
         }
@@ -337,76 +352,8 @@ struct FunnetSeksjon: View {
             funnet = try JSONDecoder().decode(FunnetBilag.self, from: d)
         } catch {
             funnet = FunnetBilag(epost: [], meldinger: [])
-            feil = norskFeil(error)
+            meldFeil("Fikk ikke søkt i e-post og meldinger: \(norskFeil(error))", { Task { await last() } })
         }
-    }
-
-    /// 0.21: Fiken sier ofte «Ukjent». Navnet i nettbanken («OPPGAVE Til: Ola Nordmann») sendes også med,
-    /// og bankteksten, så søket finner e-posten personen sendte og den du videresendte til Fiken.
-    private func hentPost(dato: String, navn: String) async -> [FunnetPost]? {
-        let navnene = [mottaker, BanklinjeTopp.navnIBankteksten(linje.tekst)].compactMap { $0 }
-        guard let svar = try? await API.mottak("epost-sok", ["belop": belop, "dato": dato, "navn": navn,
-                                                            "navnene": navnene, "tekst": linje.tekst]) else { return nil }
-        return try? JSONDecoder().decode(FunnetPost.Svar.self, from: svar.0).epost
-    }
-
-    /// 0.21 (Tor: «vedleggene lagt sammen»): e-poster fra personen med flere vedlegg, der summen ikke er funnet ennå.
-    /// Bildene (kvitteringer tatt med mobilen) leses på telefonen med Vision – gratis, ingen KI-kreditter.
-    /// PDF-ene har Edge-funksjonen alt lest. Står det ett beløp i hvert, og noen av dem til sammen er banklinja, er det treff.
-    private func leggSammenPaaTelefonen() async {
-        guard var liste = post else { return }
-        let mal = Int((belop * 100).rounded())
-        for (n, p) in liste.enumerated() where (p.samlet ?? 0) < 2 && p.belop_treff != true && p.vedlegg.count >= 2
-            && (p.person != nil || p.til_fiken == true) {
-            leserBilder.insert(p.uid)
-            var deler: [(indeks: Int, navn: String, belop: [Int])] = []
-            for v in p.vedlegg.prefix(10) {
-                var b = (v.belop ?? []).map { Int(($0 * 100).rounded()) }
-                if v.lest != true, let svar = try? await API.mottak("epost-fil", ["uid": p.uid, "indeks": v.indeks]) {
-                    let data = svar.0
-                    let ext = (v.filnavn as NSString).pathExtension.lowercased()
-                    let tekst = await Tolker.tekst(fra: data, type: ext.isEmpty ? (v.mime.contains("pdf") ? "pdf" : "jpg") : ext, qos: .utility)
-                    let innhold = BilagLeser.tolk(tekst)
-                    b = innhold.belop.sorted(by: >).map { Int(($0 * 100).rounded()) }
-                }
-                var unike: [Int] = []
-                for x in b where !unike.contains(x) { unike.append(x) }
-                deler.append((v.indeks, v.filnavn, Array(unike.prefix(6))))
-            }
-            leserBilder.remove(p.uid)
-            // Utenfor hovedtråden: med mange vedlegg kan søket bli tungt, og appen frøs (feiljakt gj-b33-06)
-            let belopene = deler.map(\.belop)
-            guard let treff = await Task.detached(priority: .utility, operation: { Self.delsum(mal, belopene) }).value else { continue }
-            let brukt = treff.enumerated().compactMap { i, b in b.map { (deler[i].navn, $0) } }
-            var ny = p
-            ny.samlet = brukt.count
-            ny.belop_treff = true
-            ny.lestPaaTelefonen = true
-            ny.forklaring = "Summen av \(brukt.count) vedlegg: " + brukt.map { kr(Double($0.1) / 100) }.joined(separator: " + ")
-                + " = \(kr(belop)) – samme som banklinja"
-            liste[n] = ny
-            post = liste
-        }
-    }
-
-    /// Ett beløp (eller ingen) fra hvert vedlegg, minst to, som til sammen er målet (i øre).
-    /// Gir opp etter `grense` steg, så søket aldri kan bli så stort at telefonen henger (feiljakt gj-b33-06).
-    nonisolated static func delsum(_ mal: Int, _ deler: [[Int]], grense: Int = 2_000_000) -> [Int?]? {
-        var valgt = [Int?](repeating: nil, count: deler.count)
-        var steg = 0
-        func gaa(_ i: Int, _ sum: Int, _ antall: Int) -> Bool {
-            steg += 1
-            if steg > grense { return false }
-            if sum > mal { return false }
-            if i == deler.count { return sum == mal && antall >= 2 }
-            for b in deler[i] where b > 0 {
-                valgt[i] = b
-                if gaa(i + 1, sum + b, antall + 1) { return true }
-            }
-            valgt[i] = nil
-            return gaa(i + 1, sum, antall)
-        }
-        return gaa(0, 0, 0) ? valgt : nil
     }
 
     /// Tor har lagret bildet fra chatten i Bilder og valgt det her: lastes opp til Fiken-innboksen som JPEG
@@ -420,14 +367,31 @@ struct FunnetSeksjon: View {
         await hentet(navn)
     }
 
-    private func kjor(_ id: String, _ handling: @escaping () async throws -> Void) async {
+    private var uvissNokkel: String { "funnet-uvisst-v1:\(linje.id)" }
+
+    private func settUvisst(_ id: String, _ ja: Bool) {
+        if ja { uvisse.insert(id) } else { uvisse.remove(id) }
+        UserDefaults.standard.set(Array(uvisse), forKey: uvissNokkel)
+    }
+
+    private func kjor(_ id: String, _ handling: @escaping () async throws -> Void, likevel: Bool = false) async {
+        // Sperre (feiljakt 2-04): et funn som kanskje alt er sendt, sendes bare når Tor trykker «Send likevel»
+        guard likevel || !uvisse.contains(id) else { return }
         jobber.insert(id)
         defer { jobber.remove(id) }
-        feil = nil
         do {
             try await handling()
             ferdig.insert(id)
-        } catch { feil = norskFeil(error) }
+            settUvisst(id, false)
+        } catch {
+            if FikenWeb.uklart(error) {
+                // Tidsavbrudd: kan ha kommet fram. Ingen automatisk «Prøv igjen» – det kunne gitt dobbelt bilag.
+                settUvisst(id, true)
+                meldFeil("Uvisst om bilaget kom fram til Fiken-innboksen: \(norskFeil(error))", nil)
+            } else {
+                meldFeil("Fikk ikke lagt bilaget i Fiken-innboksen: \(norskFeil(error))", nil)
+            }
+        }
     }
 
     private func hentMelding(_ m: FunnetMelding) async throws {

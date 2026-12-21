@@ -32,7 +32,11 @@ struct BanklinjeView: View {
     @Environment(\.dismiss) var lukk
 
     // Bilag
-    @State private var treff: [J] = []
+    /// Treffene fra Fikens bilagssøk. Radene (unike dokumenter) regnes ut én gang når treffene endres, ikke per tegning.
+    @State private var treff: [J] = [] { didSet { treffRader = Self.rader(treff) } }
+    @State private var treffRader: [JRad] = []
+    /// Treffene med bevis, best først – regnes ut i oppdaterVurderinger (gjennomgang 21.12.2026)
+    @State private var vurderteRader: [VurdertRad] = []
     @State private var bilag: J?
     /// 0.21: flere bilag på samme linje – f.eks. alle vedleggene i en reiseregning, eller protokollutdraget for vedtaket
     @State private var ekstraBilag: [J] = []
@@ -68,6 +72,9 @@ struct BanklinjeView: View {
     @State private var bekreftLeggTil: (navn: String, handling: Klarhandling)?
     @State private var jobber = false
     @State private var feil: String?
+    /// Det «Prøv igjen» i feilbanneret gjør – bare der det er trygt å gjøre på nytt (søk, henting, lagring av navn).
+    /// nil = banneret lukkes bare (føring i Fiken prøves aldri automatisk på nytt: kan være ført etter tidsavbrudd).
+    @State private var provIgjen: (() -> Void)?
     @State private var utfylt = false
     @State private var kvittering: KvitteringForesporsel?
     /// Slår opp mottakerens e-post før arket åpnes – knappen er av imens, så den ikke trykkes flere ganger (feiljakt gj-b32-03)
@@ -127,9 +134,6 @@ struct BanklinjeView: View {
     /// Fiken foreslår en registrert betaling som avviker litt: skjemaet for nytt kjøp vises bare hvis Tor sier forslaget er feil
     /// (Tor 6.12.2026: «hvorfor står det legg til i Fiken her?» – regningen var allerede registrert og betalt fra Fiken)
     @State private var visNyHandel = false
-    /// Redesign B (Tor 8.12.2026): hvilke steg som er åpne. Til appen har fylt ut, er stegene som mangler noe åpne;
-    /// så låses valget, så et steg ikke klapper sammen midt i at Tor velger flere bilag.
-    @State private var stegValg: [Int: Bool] = [:]
     /// «Bytt» på det valgte bilaget viser forslagene, e-posten og søket
     @State var visBilagValg = false
     @State var visValgtBilag = false
@@ -261,8 +265,8 @@ struct BanklinjeView: View {
                 } footer: {
                     if case .kobleSjekk(_, _, let hvorfor) = status {
                         Text(hvorfor == "Annen dato"
-                             ? "Samme beløp, men en annen dato enn i Fiken. Det er vanlig når regningen er betalt fra Fiken: banken bokfører den en dag eller to senere."
-                             : "\(hvorfor) enn det som er registrert – sjekk at det er riktig.")
+                             ? "**Annen dato** enn i Fiken – vanlig når regningen er betalt derfra."
+                             : "**\(hvorfor)** enn det som er registrert – sjekk at det er riktig.")
                     }
                 }
             case .klar(let navn, let h), .betaling(let navn, let h, _):
@@ -310,7 +314,7 @@ struct BanklinjeView: View {
                 } header: {
                     Text("Påbegynt i Fiken")
                 } footer: {
-                    Text("Et tidligere forsøk på denne linja lagde et utkast i Fiken, og bilaget ligger i utkastet. Legg det tilbake, så blir det valgt her.")
+                    Text("Bilaget ligger i et utkast fra et tidligere forsøk – legg det tilbake for å velge det her.")
                 }
             }
 
@@ -396,7 +400,7 @@ struct BanklinjeView: View {
                             .swipeActions { Button("Fjern", systemImage: "xmark", role: .destructive) { ekstraBilag.removeAll { $0["id"].i == e["id"].i } } }
                         }
                         Button(ekstraBilag.isEmpty ? "Fjern valgt bilag" : "Fjern alle \(ekstraBilag.count + 1) valgte bilag", systemImage: "xmark.circle") { ekstraBilag = []; bilag = nil }
-                            .foregroundStyle(.red)
+                            .foregroundStyle(.orange)
                     } else if henterEpost {
                         HStack { ProgressView(); Text("Henter bilaget fra e-posten").foregroundStyle(.secondary) }
                     } else if soker {
@@ -476,14 +480,15 @@ struct BanklinjeView: View {
                     } footer: {
                         if bilag != nil && !visBilagValg { EmptyView() }
                         else if case .bilag(_, let h) = status, !h.isEmpty { Text("Fiken: \(h)") }
-                        else if kort.isEmpty && !soker && !erVipps { Text("Ingen bilag i innboksen har samme beløp, dato eller navn. Søk under «Andre bilag».") }
+                        else if kort.isEmpty && !soker && !erVipps { Text("Ingen treff på beløp, dato eller navn – søk under «Andre bilag».") }
                         else if !kort.isEmpty { Text("Trykk på et bilag for å se det og hvorfor appen tror det passer.") }
                     }
 
                     // Når bilaget mangler: det som er funnet i kasserer-e-posten og i meldingene (0.9)
                     if erUt && bilag == nil && !soker && !henterEpost {
                         FunnetSeksjon(linje: linje, mottaker: mottaker, hentet: { navn in await ventPaa(navn) },
-                                      hentetFlere: { navnene in await velgFlere(navnene) })
+                                      hentetFlere: { navnene in await velgFlere(navnene) },
+                                      meldFeil: { tekst, igjen in provIgjen = igjen; feil = tekst })
                     }
 
                     // Vedtak i protokollen (0.21) – kontekst bak et trykk (Tor 8.12.2026: «la meg klikke for å få frem kontekst»)
@@ -622,8 +627,9 @@ struct BanklinjeView: View {
                 Section { ignorerKnapp }
             }
 
-            if let feil { Section { Text(feil).foregroundStyle(.red) } }
         }
+        // Feilen som banner øverst med «Prøv igjen», lagret i app_feil (gjennomgang 21.12.2026)
+        .feilBanner($feil, sted: "regnskap-banklinje", provIgjen: { provIgjen?() })
         .navigationTitle(okt?.tittel ?? linje.tittel)
         .tittelInline()
         .toolbar {
@@ -715,9 +721,6 @@ struct BanklinjeView: View {
         .task { await forbered() }
         .onDisappear { if !arrEndret.isEmpty { Task { await lagreArrangement() } } }
         .onChange(of: visNyHandel) { _, ny in if ny { Task { await forbered() } } }
-        .onChange(of: utfylt && !soker, initial: true) { _, klar in
-            if klar && stegValg.isEmpty { for n in 1...3 { stegValg[n] = !stegFerdig(n) } }
-        }
         .onChange(of: autolagretFelt) { _, _ in autolagre() }
         .task(id: beskrivelse) {
             // Vent til Tor har stoppet å skrive, så kontoen ikke hopper for hver bokstav
@@ -847,19 +850,17 @@ struct BanklinjeView: View {
         }
         if let b = bilag, let id = b["id"].i, ny[id] == nil { ny[id] = beregn(b, fiken: false) }
         vurderinger = ny
+        vurderteRader = treffRader.map { VurdertRad(id: $0.id, d: $0.d, v: ny[$0.id] ?? beregn($0.d, fiken: false)) }
+            .sorted { $0.v.poeng > $1.v.poeng }
         lestAntall = leser.lest(av: treffRader.map(\.id))
     }
 
-    private struct VurdertRad: Identifiable {
+    fileprivate struct VurdertRad: Identifiable {
         let id: Int
         let d: J
         let v: BilagVurdering
     }
 
-    /// Alle treffene med bevis, best først
-    private var vurderteRader: [VurdertRad] {
-        treffRader.map { VurdertRad(id: $0.id, d: $0.d, v: vurdering($0.d)) }.sorted { $0.v.poeng > $1.v.poeng }
-    }
 
     /// Trykk viser bilaget med bevisene øverst (der velger du det); sveip til høyre velger med en gang
     @ViewBuilder private func bevisRad(_ r: VurdertRad) -> some View {
@@ -906,7 +907,7 @@ struct BanklinjeView: View {
     }
 
     /// Bilagstreffene med dokument-id som ID, så listen ikke hopper
-    private var treffRader: [JRad] {
+    private static func rader(_ treff: [J]) -> [JRad] {
         var sett = Set<Int>()
         return treff.compactMap { t in
             guard let id = t["dokument"]["id"].i, sett.insert(id).inserted else { return nil }
@@ -1025,6 +1026,8 @@ struct BanklinjeView: View {
             }
             if bilag != nil { fraEpost = f }
         } catch {
+            // Trygt å prøve igjen: et vedlegg som kanskje kom fram, er merket og sendes ikke en gang til
+            provIgjen = { Task { await brukEpostForslag() } }
             feil = "Fikk ikke hentet bilaget fra e-posten: \(norskFeil(error))"
         }
     }
@@ -1193,13 +1196,16 @@ struct BanklinjeView: View {
                 try await API.funksjon("last_opp", ["navn": navn, "base64": Tilbakebetaling.pdf(t, linje: linje).base64EncodedString(),
                                                     "type": "application/pdf", "beskrivelse": t.beskrivelse.fikenTrygg])
             } catch {
+                provIgjen = nil
                 feil = "Fikk ikke laget det interne bilaget: \(norskFeil(error))"
                 return
             }
             await ventPaa(navn, ekstra: false)
         }
         guard bilag != nil else {
-            feil = "Det interne bilaget er lagt i Fiken-innboksen, men dukket ikke opp her ennå. Dra ned for å oppdatere, eller finn det under «Andre bilag»."
+            // Trygt: brukTilbakebetaling ser etter bilaget i innboksen før det lager et nytt
+            provIgjen = { Task { await brukTilbakebetaling(t) } }
+            feil = "Det interne bilaget er lagt i Fiken-innboksen, men dukket ikke opp her ennå. Prøv igjen, eller finn det under «Andre bilag»."
             return
         }
         // Etter at bilaget er valgt (velgBilag fyller ut på nytt): konto, tekst og avsender for tilbakebetalingen
@@ -1367,7 +1373,10 @@ struct BanklinjeView: View {
         do {
             let r = try await web.post("ai?cmd=sokEtterBilag", ["belop": linje.belop, "dato": linje.dato, "linjetekst": tekst])
             treff = r.a.sorted { ($0["poengsum"].d ?? 0) > ($1["poengsum"].d ?? 0) }
-        } catch { feil = norskFeil(error) }
+        } catch {
+            provIgjen = { Task { await sok(tekst) } }
+            feil = norskFeil(error)
+        }
     }
 
     /// 0.21: vedlegg som alt ligger i Fiken-innboksen (e-post Tor sendte til Fiken): det første blir bilaget, resten legges ved
@@ -1382,7 +1391,10 @@ struct BanklinjeView: View {
         ekstraBilag.append(d)
     }
 
-    private func ventPaa(_ navn: String, ekstra: Bool) async {
+    /// Fiken trenger noen sekunder på å ta imot en fil i innboksen: søk på filnavnet til den dukker opp (maks ca. 12 s)
+    /// og velg den (eller legg den ved, `ekstra`). Én funksjon – før fantes en nesten lik variant som søkte på banklinjeteksten
+    /// (gjennomgang 21.12.2026).
+    private func ventPaa(_ navn: String, ekstra: Bool = false) async {
         // Fiken får navnet med vanlige tegn (fikenTrygg), så sammenlign begge sider slik
         let n = navn.fikenTrygg.lowercased()
         func passer(_ t: J) -> Bool {
@@ -1400,27 +1412,6 @@ struct BanklinjeView: View {
         if let ny = (like.isEmpty ? treff.filter(passer) : like).max(by: { ($0["dokument"]["id"].i ?? 0) < ($1["dokument"]["id"].i ?? 0) }) {
             if ekstra { leggVed(ny["dokument"]) } else { velgBilag(ny["dokument"]) }
         } else { await sok("") }
-    }
-
-    /// Fiken trenger noen sekunder på å ta imot en fil i innboksen: søk til den dukker opp (maks ca. 12 s) og velg den
-    private func ventPaa(_ navn: String) async {
-        // Fiken får navnet med vanlige tegn (fikenTrygg), så sammenlign begge sider slik
-        let n = navn.fikenTrygg.lowercased()
-        func passer(_ t: J) -> Bool {
-            let d = (t["dokument"]["navn"].s ?? t["dokument"]["fil"]["name"].s ?? "").fikenTrygg.lowercased()
-            return !n.isEmpty && (d == n || d.hasPrefix(String(n.prefix(20))))
-        }
-        for _ in 0..<6 {
-            try? await Task.sleep(for: .seconds(2))
-            await sok(linje.tekst)
-            if treff.contains(where: passer) { break }
-        }
-        func navnAv(_ t: J) -> String { (t["dokument"]["navn"].s ?? t["dokument"]["fil"]["name"].s ?? "").fikenTrygg.lowercased() }
-        let like = treff.filter { navnAv($0) == n }
-        if let ny = (like.isEmpty ? treff.filter(passer) : like).max(by: { ($0["dokument"]["id"].i ?? 0) < ($1["dokument"]["id"].i ?? 0) }) {
-            velgBilag(ny["dokument"])
-        }
-        else { await sok("") }
     }
 
     /// Flytter bilaget fra et påbegynt utkast tilbake til innboksen (Fikens eget valg ved sletting) og velger det
@@ -1441,7 +1432,7 @@ struct BanklinjeView: View {
                 try? await Task.sleep(for: .seconds(2))
             }
             store.melding = "Bilaget «\(navn)» er lagt tilbake i innboksen. Finn det under «Andre bilag»."
-        } catch { feil = norskFeil(error) }
+        } catch { provIgjen = nil; feil = norskFeil(error) }
     }
 
     private func utfor(_ h: Klarhandling) async {
@@ -1452,14 +1443,15 @@ struct BanklinjeView: View {
             try await m.utfor(linje, h)
             Task { await store.last() }
             if let okt { okt.ferdig(pts); return }
-            store.melding = "Ført. Linjen er kvittert ut. +\(pts) poeng"
+            store.melding = "Ført. Linjen er kvittert ut."
             lukk()
-        } catch { feil = norskFeil(error) }
+        } catch { provIgjen = nil; feil = norskFeil(error) }
     }
 
     private func registrer(ferdig: Bool) async {
         guard let bank, let konto else { return }
         if !erUt, !inntektsvalg.contains(where: { $0.kode == konto.kode }) {
+            provIgjen = nil
             feil = "\(konto.visning) er ikke en inntektskonto. Velg en inntektskonto for innbetalingen."
             return
         }
@@ -1608,13 +1600,15 @@ struct BanklinjeView: View {
                 return
             }
             // Feilet viderefaktureringen, er det en feil Tor må gjøre noe med – ikke en kvittering i boblen
-            if maaSes { store.feil = melding } else { store.melding = melding + " +\(pts) poeng" }
+            // Ingen poeng i Regnskap (DESIGN.md: nøyaktig og presist) – poengene lagres for Gjøreliste, men vises ikke
+            if maaSes { store.feil = melding } else { store.melding = melding }
             lukk()
         } catch {
             // Feilet registreringen etter at utkastet ble laget: slett utkastet (bilaget tilbake i innboksen),
             // så et nytt forsøk ikke etterlater dobbelt utkast i Fiken
             // Men ikke hvis det er uvisst om linja ble ført: da kan utkastet være blitt til et kjøp i Fiken
             if ferdig, utkastLaget, !uvisst { _ = try? await web.delete("handelsutkast/\(uuid)?flyttBilagTilInnboks=true") }
+            provIgjen = nil
             feil = uvisst ? SuperforingModell.uvisstTekst : norskFeil(error)
         }
     }
@@ -1878,69 +1872,12 @@ struct PosteringRad: View {
     }
 }
 
-// MARK: Redesign B – tre steg som foldes sammen når de er klare (Tor 8.12.2026: «Lag B»)
+// MARK: Redesign B – stegene er borte; alle seksjonene står åpne (død stegkode fjernet 21.12.2026)
 extension BanklinjeView {
-    func stegFerdig(_ n: Int) -> Bool {
-        switch n {
-        case 1: return bilag != nil || erVipps
-        case 2:
-            guard let k = konto else { return false }
-            if beskrivelse.trimmingCharacters(in: .whitespaces).isEmpty { return false }
-            if !erUt && !inntektsvalg.contains(where: { $0.kode == k.kode }) { return false }
-            if KontoAdvarsel.tekst(k, inntekt: !erUt) != nil { return false }
-            if erUt && viderefakturer && kunde == nil { return false }
-            return true
-        default:
-            return !(erVipps && vippsOverfor && vippsOppgjor == nil && arrangement.trimmingCharacters(in: .whitespaces).isEmpty)
-        }
-    }
-
     /// Alle seksjonene står åpne (Tor 11.12.2026: stegkortet tok for mye plass og krevde rulling)
     func stegApen(_ n: Int) -> Bool { true }
 
-    func vekslSteg(_ n: Int) {
-        let ny = !stegApen(n)
-        withAnimation { stegValg[n] = ny }
-    }
-
-    var bilagOppsummering: String {
-        if fraEpost != nil, bilag != nil { return "Fra e-posten – stemmer med linja" }
-        if let navn = bilagNavn {
-            return ekstraBilag.isEmpty ? navn : "\(navn) + \(ekstraBilag.count) til"
-        }
-        if erVipps {
-            if let o = vippsOppgjor { return "Vipps-bilag \(o.arrangementer) – stemmer med utbetalingen" }
-            return "Vipps – banklinja er dokumentasjonen"
-        }
-        if soker { return "Leter etter bilag" }
-        let n = kort.count
-        return n > 0 ? "Ikke valgt – \(n) mulig\(n == 1 ? "" : "e")" : "Mangler bilag"
-    }
-
     var harInterntSteg: Bool { erVipps || tilbakeAktiv }
-
-    /// Lett å skjønne (Tor 8.12.2026): sier om det er inntekt eller kjøp, og hva som mangler med vanlige ord
-    var foringOppsummering: String {
-        let type = erUt ? "Kjøp" : "Inntekt"
-        guard let k = konto else { return "\(type) – velg konto: hva \(erUt ? "gikk pengene til" : "er pengene")?" }
-        if !erUt && !inntektsvalg.contains(where: { $0.kode == k.kode }) { return "\(type) – \(k.kode) er ikke en inntektskonto" }
-        if beskrivelse.trimmingCharacters(in: .whitespaces).isEmpty { return "\(type) på \(k.kode) – skriv en beskrivelse" }
-        if erUt && viderefakturer && kunde == nil { return "\(type) på \(k.kode) – velg hvem som viderefaktureres" }
-        var t = "\(type): \(k.kode) \(beskrivelse)"
-        if erUt && viderefakturer { t += " · viderefaktureres\(kunde.map { " til \($0.navn)" } ?? "")" }
-        // Hvilken bankkonto og hvilket kort (Tor 10.12.2026: «denne er vel fra Kortkonto? Skriv det»)
-        if let b = bank { t += erUt ? "\nBetalt fra \(b.navn)" : "\nTil \(b.navn)" }
-        if let kort = Kortbruk.kort(i: linje.tekst) { t += " med kort *\(kort)\(kortEiere.eier(kort, dato: linje.dato).map { " (\($0))" } ?? "")" }
-        return t
-    }
-
-    var interntOppsummering: String {
-        if tilbakeAktiv, let k = tilbake?.konto { return "\(Tilbakebetaling.mellomkonto) → \(k) – tilbake på kjøpet" }
-        if !vippsOverfor { return "Av – bare inntekten føres" }
-        let hva = vippsOppgjor?.arrangementer ?? arrangement.trimmingCharacters(in: .whitespaces)
-        return "\(vippsFra) → \(Self.arrangementKonto) Arrangementer\(hva.isEmpty ? "" : " · \(hva)")"
-    }
-
 
     @ViewBuilder var vippsInnhold: some View {
         Toggle("Overfør til Arrangementer", isOn: $vippsOverfor.animation())
@@ -1997,6 +1934,7 @@ extension BanklinjeView {
                 tittelFraApp = beskrivelse
             }
         } catch {
+            provIgjen = { Task { await lagreArrangement() } }
             feil = "Fikk ikke lagret arrangementet: \(norskFeil(error))"
         }
     }
@@ -2011,18 +1949,23 @@ extension BanklinjeView {
         }
     }
 
+    /// Samme handling som i lista: ignorer (eller vis igjen) med angre-boble (gjennomgang 21.12.2026)
     var ignorerKnapp: some View {
-        Button(linje.ignorert ? "Vis igjen" : "Ignorer linjen", systemImage: linje.ignorert ? "eye" : "eye.slash") {
-            Task {
-                do {
-                    try await m.ignorer(linje, !linje.ignorert)
-                    if let okt { okt.ferdig(nil) } else { lukk() }
-                } catch {
-                    feil = "Fikk ikke \(linje.ignorert ? "vist linja igjen" : "ignorert linja"): \(norskFeil(error))"
-                }
+        Button(linje.ignorert ? "Vis igjen" : "Ignorer linjen", systemImage: linje.ignorert ? "eye" : "eye.slash") { ignorerLinja() }
+            .foregroundStyle(.secondary)
+    }
+
+    func ignorerLinja() {
+        let varIgnorert = linje.ignorert
+        Task {
+            do {
+                try await m.ignorerMedAngre(linje, store: store)
+                if let okt { okt.ferdig(nil) } else { lukk() }
+            } catch {
+                provIgjen = { ignorerLinja() }
+                feil = "Fikk ikke \(varIgnorert ? "vist linja igjen" : "ignorert linja"): \(norskFeil(error))"
             }
         }
-        .foregroundStyle(.secondary)
     }
 }
 
@@ -2049,44 +1992,5 @@ struct KontekstKnapp: View {
         }
         .buttonStyle(.plain)
         .accessibilityHint(apen ? "Skjul" : "Vis")
-    }
-}
-
-/// Én stegrad: grønt hake-merke når steget er klart, oransje tall når noe mangler; trykk folder ut eller sammen
-struct StegRad: View {
-    let nummer: Int
-    let tittel: String
-    let oppsummering: String
-    let ferdig: Bool
-    let apen: Bool
-    let veksle: () -> Void
-
-    var body: some View {
-        Button(action: veksle) {
-            HStack(spacing: 12) {
-                ZStack {
-                    Circle().fill(ferdig ? Color.green : Color.orange).frame(width: 26, height: 26)
-                    if ferdig {
-                        Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(.white)
-                    } else {
-                        Text("\(nummer)").font(.subheadline.weight(.bold)).foregroundStyle(.white)
-                    }
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(ferdig ? "\(nummer) \(tittel)" : tittel).font(.headline)
-                    Text(oppsummering).font(.subheadline)
-                        .foregroundStyle(ferdig ? Color.secondary : Color.orange)
-                }
-                Spacer(minLength: 4)
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                    .rotationEffect(.degrees(apen ? 90 : 0))
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .sensoryFeedback(.selection, trigger: apen)
-        .accessibilityLabel("Steg \(nummer), \(tittel): \(ferdig ? "klart" : "mangler noe"). \(oppsummering)")
-        .accessibilityHint(apen ? "Fold sammen" : "Fold ut")
     }
 }

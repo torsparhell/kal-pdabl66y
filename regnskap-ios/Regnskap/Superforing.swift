@@ -67,6 +67,9 @@ final class SuperforingModell: ObservableObject {
     @Published var linjer: [Banklinje] = []
     /// Linjene på de andre kontoene – forsiden viser alle kontoene samlet (Tor 10.12.2026: «vis samlet»)
     @Published var andre: [Banklinje] = []
+    /// Banklinjer serveren alt har koblet til et innboksbilag (regnskap_kobling via innboks[].bank_linje). Forarbeidet
+    /// hopper over dem – de trenger ikke Fiken-søk, kalender og Vipps per linje (gk-regnskap-2-08). Settes av visningen.
+    var koblet: Set<Int> = []
     /// Hvilken bankkonto hver linje står på (linje-id → konto)
     private(set) var kontoAv: [Int: Bankkontovalg] = [:]
     /// Beløpet i kroner per linje (Fikens linjeBelop). For kortkjøp i valuta er `belop` valutabeløpet (EUR 124,10),
@@ -256,15 +259,35 @@ final class SuperforingModell: ObservableObject {
                 g.addTask { [web] in (id, try? await web.get("bank/bkbf/linjer/\(id)")) }
             }
             for _ in 0..<4 { neste() }
+            // Svarene legges inn åtte om gangen: hver endring i detaljer tegnet forsiden og Arbeidsbordet på nytt og
+            // regnet status for alle linjene – én gang per linje (gk-regnskap-3-05)
+            var nye: [Int: J] = [:]
+            var feilet: Set<Int> = []
+            var ferdige: Set<Int> = []
             for await (id, d) in g {
-                if let d { detaljer[id] = d; forslagFeilet.remove(id) } else { forslagFeilet.insert(id) }
-                henter.remove(id)
+                if let d { nye[id] = d } else { feilet.insert(id) }
+                ferdige.insert(id)
                 neste()
+                if ferdige.count >= 8 { leggInnForslag(&nye, &feilet, &ferdige) }
             }
+            leggInnForslag(&nye, &feilet, &ferdige)
         }
         if !mangler.isEmpty { await lagreMangler() }
         forberedLinjer()
         await lagreBanklinjer()
+    }
+
+    /// Legger en bunke svar fra hentForslag inn i de publiserte listene (én oppdatering per bunke, ikke per linje)
+    private func leggInnForslag(_ nye: inout [Int: J], _ feilet: inout Set<Int>, _ ferdige: inout Set<Int>) {
+        if !nye.isEmpty {
+            detaljer.merge(nye) { _, ny in ny }
+            if !forslagFeilet.isDisjoint(with: nye.keys) { forslagFeilet.subtract(nye.keys) }
+        }
+        if !feilet.isEmpty { forslagFeilet.formUnion(feilet) }
+        henter.subtract(ferdige)
+        nye = [:]
+        feilet = []
+        ferdige = []
     }
 
     /// Henter i bakgrunnen det banklinjesiden trenger for linjer som skal føres som nytt kjøp eller ny inntekt,
@@ -278,7 +301,7 @@ final class SuperforingModell: ObservableObject {
         }
         var mottakere: [Int: String] = [:]
         for l in aktuelle { if let t = detaljer[l.id]?["motpartInfo"]["tekst"].s ?? l.mottaker { mottakere[l.id] = t } }
-        BanklinjeForarbeid.delt.forbered(aktuelle, mottakere: mottakere, web: web)
+        BanklinjeForarbeid.delt.forbered(aktuelle, mottakere: mottakere, web: web, koblet: koblet)
     }
 
     /// Sant når siste henting fikk med alle linjene på kontoen (ikke stoppet ved 20-sidersgrensen)
@@ -294,8 +317,25 @@ final class SuperforingModell: ObservableObject {
         }
     }
 
+    /// Det som sist ble lagret per konto (signatur og tid). lagreBanklinjer kjøres både fra lastEn og hentAndre, og
+    /// sendte før alle åpne linjer med Fikens forslag to eller flere ganger per oppdatering (gk-regnskap-3-05).
+    /// Uendret innhold sendes ikke på nytt før det har gått fem minutter.
+    private var sistLagret: [String: (signatur: Int, tid: Date)] = [:]
+
     private func lagreBanklinjer(_ konto: String, _ her: [Banklinje], komplett: Bool) async {
         guard !her.isEmpty || komplett else { return }
+        var h = Hasher()
+        h.combine(komplett)
+        for l in her {
+            h.combine(l.id)
+            h.combine(l.ignorert)
+            h.combine(detaljer[l.id]?["aktivtForslag"]["_t"].s)
+        }
+        let signatur = h.finalize()
+        if let s = sistLagret[konto], s.signatur == signatur, Date().timeIntervalSince(s.tid) < 300 { return }
+        // Settes før kallet, så to samtidige runder ikke sender det samme
+        let forrige = sistLagret[konto]
+        sistLagret[konto] = (signatur, Date())
         let liste: [[String: Any]] = her.map { l in
             let f = detaljer[l.id]?["aktivtForslag"]
             var r: [String: Any] = ["id": l.id, "dato": l.dato, "belop": kronerAv[l.id] ?? l.belop, "tittel": l.tittel, "tekst": l.tekst,
@@ -304,7 +344,15 @@ final class SuperforingModell: ObservableObject {
             if let v = f?.v, JSONSerialization.isValidJSONObject(["d": v]) { r["data"] = v }
             return r
         }
-        _ = try? await API.rpc("regnskap_banklinjer_lagre", ["p_konto": konto, "p_linjer": liste, "p_komplett": komplett])
+        do {
+            _ = try await API.rpc("regnskap_banklinjer_lagre", ["p_konto": konto, "p_linjer": liste, "p_komplett": komplett])
+        } catch where erAvbrutt(error) {
+            sistLagret[konto] = forrige
+        } catch {
+            // Bakgrunnsarbeid for Claude: logges i app_feil i stedet for å svelges (gk-regnskap-3-20)
+            sistLagret[konto] = forrige
+            API.loggFeil("Supabase (regnskap_banklinjer_lagre) tok ikke imot banklinjene for \(konto): \(norskFeil(error))", sted: "regnskap banklinjer til Claude")
+        }
     }
 
     /// Utbetalinger uten bilag lagres i Supabase, så den daglige gjennomgangen kan lete etter kvitteringen
@@ -316,7 +364,13 @@ final class SuperforingModell: ObservableObject {
             if case .trenger = status(l) { return true }
             return false
         }.map { ["id": $0.id, "dato": $0.dato, "belop": $0.belop, "tekst": $0.tekst, "mottaker": $0.mottaker ?? $0.tittel] }
-        _ = try? await API.rpc("regnskap_mangler_lagre", ["p_konto": konto, "p_linjer": liste])
+        do {
+            _ = try await API.rpc("regnskap_mangler_lagre", ["p_konto": konto, "p_linjer": liste])
+        } catch where erAvbrutt(error) {
+        } catch {
+            // Bakgrunnsarbeid for Claude: logges i app_feil i stedet for å svelges (gk-regnskap-3-20)
+            API.loggFeil("Supabase (regnskap_mangler_lagre) tok ikke imot manglene for \(konto): \(norskFeil(error))", sted: "regnskap mangler til Claude")
+        }
     }
 
     func glem(_ id: Int) { detaljer[id] = nil; BanklinjeForarbeid.delt.glem(id) }
@@ -646,7 +700,7 @@ struct SuperforingView: View {
                 Text("Superføring hentes fra Fiken med din vanlige Fiken-innlogging. Bruk e-post og passord (Google-innlogging virker ikke inne i apper), og kryss av for «Husk meg».")
             }
         } else {
-            if let f = m.feil { Section { Text(f).foregroundStyle(.red) } }
+            // Feilen vises som banner øverst (feilBanner på skjermen), ikke rød tekst i lista (gk-regnskap-3-02)
 
             // Utbetalinger som venter på godkjenning i Fiken (Tor 7.12.2026): øverst, bare når det er noen
             if !utbetalinger.venter.isEmpty {
@@ -660,10 +714,13 @@ struct SuperforingView: View {
             // Fast toppseksjon (skisse B, Tor 11.12.2026): e-post og bilag i én rad, KI-sjekken under – hopper aldri
             EpostNedtelling(kb: kb)
 
-            if !handlinger.isEmpty || !utenBetaling.isEmpty || !kvitteringer.saker.isEmpty || !store.soknader.isEmpty || !store.festGrupper.isEmpty || !m.vippsLinjer.isEmpty || !utkast.rader.isEmpty || !kb.klare.isEmpty || !store.data.a_betale.isEmpty {
+            // Regnes én gang per tegning, ikke tre (status for alle linjene, gk-regnskap-3-05)
+            let alle = handlinger
+            let henterN = henter
+            if !alle.isEmpty || !utenBetaling.isEmpty || !kvitteringer.saker.isEmpty || !store.soknader.isEmpty || !store.festGrupper.isEmpty || !m.vippsLinjer.isEmpty || !utkast.rader.isEmpty || !kb.klare.isEmpty || !store.data.a_betale.isEmpty {
                 // Forsidens fliser (Tor 8.12.2026, skisse A): fylte fliser for det som er klart, grå for det som må letes opp
-                let klare = handlinger.filter { $0.type != .trenger }
-                let mangler = handlinger.filter { $0.type == .trenger }
+                let klare = alle.filter { $0.type != .trenger }
+                let mangler = alle.filter { $0.type == .trenger }
                 if !klare.isEmpty || !store.soknader.isEmpty || !store.festGrupper.isEmpty || !m.vippsLinjer.isEmpty || !utkast.rader.isEmpty || !kb.klare.isEmpty || !store.data.a_betale.isEmpty {
                     Section {
                         #if os(macOS)
@@ -678,7 +735,7 @@ struct SuperforingView: View {
                         Text("Alt er klart – bare sveip")
                         #endif
                     } footer: {
-                        if henter > 0 && mangler.isEmpty { Text("Henter Fikens forslag for \(henter) linjer") }
+                        if henterN > 0 && mangler.isEmpty { Text("Henter Fikens forslag for \(henterN) linjer") }
                     }
                 }
                 if !mangler.isEmpty || !utenBetaling.isEmpty || !kvitteringer.saker.isEmpty {
@@ -691,7 +748,7 @@ struct SuperforingView: View {
                     } header: {
                         Text("Må letes opp")
                     } footer: {
-                        if henter > 0 { Text("Henter Fikens forslag for \(henter) linjer") }
+                        if henterN > 0 { Text("Henter Fikens forslag for \(henterN) linjer") }
                     }
                 }
             } else if !m.laster && m.feil == nil && alleAktive.isEmpty && !m.kontoer.isEmpty {
@@ -732,6 +789,7 @@ struct SuperforingView: View {
         bodyDel1Kjerne
         .navigationTitle("Superføring")
         .toolbar { InnstillingerKnapp() }   // forslag 20.12.2026: tannhjul på alle fanene
+        .feilBanner($m.feil, sted: "regnskap superføring") { Task { await m.last() } }
         .navigationSubtitle(m.laster ? "Henter fra Fiken" : undertittel)
         .navigationDestination(for: Banklinje.self) { BanklinjeView(linje: $0) }
         .navigationDestination(for: Soknad.self) { SoknadView(soknad: $0) }
@@ -1002,6 +1060,8 @@ struct LeggTilAlleView: View {
     @State private var ferdig = 0
     @State private var antall = 0
     @State private var feil: [String] = []
+    /// Feilene som banner øverst (gk-regnskap-3-02)
+    @State private var feilTekst: String?
 
     private var klare: [Banklinje] { kandidater.filter { m.status($0).erKlar } }
     private var henter: Int { kandidater.filter { if case .henter = m.status($0) { return true }; return false }.count }
@@ -1025,7 +1085,6 @@ struct LeggTilAlleView: View {
                     Text("Øverst står banklinjen, under den kjøpet i Fiken den kobles mot. Trykk på sirkelen for å ta en linje ut, eller på linjen for å se hele forslaget med bilag.")
                 }
                 if jobber { Section { ProgressView(value: Double(ferdig), total: Double(max(antall, 1))) } }
-                if !feil.isEmpty { Section("Feilet") { ForEach(feil, id: \.self) { Text($0).foregroundStyle(.red) } } }
             }
             .navigationTitle("Legg til alle klare")
             .tittelInline()
@@ -1041,6 +1100,8 @@ struct LeggTilAlleView: View {
                 Button("Avbryt", role: .cancel) {}
             }
             .interactiveDismissDisabled(jobber)
+            // Prøv igjen henter bare forslagene på nytt: en linje som feilet etter tidsavbrudd kan være ført i Fiken
+            .feilBanner($feilTekst, sted: "regnskap legg til alle klare") { Task { await m.last() } }
         }
     }
 
@@ -1071,15 +1132,16 @@ struct LeggTilAlleView: View {
         ferdig = 0
         antall = liste.count
         feil = []
+        feilTekst = nil
         for l in liste {
             guard case .klar(let navn, let h) = m.status(l) else { continue }
             do { try await m.utfor(l, h) } catch { feil.append("\(navn) \(kr(l.kroner)): \(norskFeil(error))") }
             ferdig += 1
         }
         let ok = ferdig - feil.count
-        // Feilene står i arket under «Feilet» – boblen er bare for kvitteringen
-        if feil.isEmpty { store.melding = "\(ok) linjer lagt til og kvittert ut." }
-        if feil.isEmpty { lukk() }
+        // Feilene står i banneret øverst i arket – boblen er bare for kvitteringen
+        if feil.isEmpty { store.melding = "\(ok) linjer lagt til og kvittert ut."; lukk(); return }
+        feilTekst = (ok > 0 ? "\(ok) lagt til. " : "") + "Feilet for \(feil.count): " + feil.joined(separator: " · ")
     }
 }
 

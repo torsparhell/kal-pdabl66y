@@ -1,5 +1,12 @@
 import SwiftUI
 
+/// Innstillinger-menyen med ⌘, (gk-regnskap-3-07). Åpner den samme siden som tannhjulet (InnstillingerView) som ark
+/// i hovedvinduet, så innstillingene finnes ett sted.
+@MainActor final class MacInnstillinger: ObservableObject {
+    static let felles = MacInnstillinger()
+    @Published var vis = false
+}
+
 /// Menyene og hurtigtastene (Tor 2.12.2026: sidemeny og hurtigtaster på Mac).
 /// ⌘↩ Registrer/Godkjenn og ⌘→ Hopp over står på knappene selv, i de felles skjermene.
 struct MacKommandoer: Commands {
@@ -12,6 +19,12 @@ struct MacKommandoer: Commands {
     var body: some Commands {
         // Ett vindu holder: «Nytt vindu» ville gitt to vinduer som fører i de samme linjene
         CommandGroup(replacing: .newItem) {}
+
+        // Regnskap → Innstillinger (⌘,): samme side som tannhjulet
+        CommandGroup(replacing: .appSettings) {
+            Button("Innstillinger") { MacInnstillinger.felles.vis = true }
+                .keyboardShortcut(",", modifiers: .command)
+        }
 
         CommandMenu("Gå til") {
             Button("Superføring") { store.fane = .superforing }.keyboardShortcut("1", modifiers: .command)

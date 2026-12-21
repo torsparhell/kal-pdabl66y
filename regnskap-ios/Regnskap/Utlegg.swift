@@ -43,66 +43,102 @@ struct UtleggTreff: Hashable {
 enum UtleggSjekk {
     static func sifre(_ s: String?) -> String { (s ?? "").filter(\.isNumber) }
 
-    static func gjelder(_ l: Banklinje, _ u: Utlegg) -> Bool {
-        let tekst = "\(l.tittel) \(l.tekst) \(l.mottaker ?? "")".lowercased()
-        if tekst.contains(u.mottaker.lowercased()) { return true }
-        // Første og siste navn (banken skriver av og til «Grøndal», e-posten «Grondal»)
-        let deler = u.mottaker.lowercased().split(separator: " ")
-        if deler.count >= 2, let f = deler.first, let e = deler.last, tekst.contains(f), tekst.contains(e) { return true }
-        let k = sifre(u.konto)
-        return k.count == 11 && sifre(l.tekst).contains(k)
-    }
-
     static func dag(_ s: String) -> Date? { ISO8601DateFormatter.dato.date(from: String(s.prefix(10))) }
 
+    // Ytelse (gk-regnskap-3-04): små tekst, sifre og dato regnes ut én gang per linje og krav – før ble de bygd på nytt
+    // for hver sammenligning (alle banklinjer i året × alle krav). Selve sjekken kjøres utenfor hovedtråden (UtleggModell).
+
+    /// Banklinja med det sammenligningen trenger, regnet ut én gang
+    private struct Linje {
+        let l: Banklinje
+        let tekst: String
+        let sifre: String
+        let dag: Date?
+        init(_ l: Banklinje) {
+            self.l = l
+            tekst = "\(l.tittel) \(l.tekst) \(l.mottaker ?? "")".lowercased()
+            sifre = UtleggSjekk.sifre(l.tekst)
+            dag = UtleggSjekk.dag(l.dato)
+        }
+    }
+
+    /// Kravet med det sammenligningen trenger, regnet ut én gang
+    private struct Krav {
+        let mottaker: String
+        let forst: String?
+        let sist: String?
+        let konto: String
+        let dag: Date?
+        init(_ u: Utlegg) {
+            mottaker = u.mottaker.lowercased()
+            let deler = mottaker.split(separator: " ")
+            forst = deler.count >= 2 ? deler.first.map(String.init) : nil
+            sist = deler.count >= 2 ? deler.last.map(String.init) : nil
+            konto = UtleggSjekk.sifre(u.konto)
+            dag = UtleggSjekk.dag(u.dato)
+        }
+    }
+
+    private static func gjelder(_ l: Linje, _ k: Krav) -> Bool {
+        if l.tekst.contains(k.mottaker) { return true }
+        // Første og siste navn (banken skriver av og til «Grøndal», e-posten «Grondal»)
+        if let f = k.forst, let e = k.sist, l.tekst.contains(f), l.tekst.contains(e) { return true }
+        return k.konto.count == 11 && l.sifre.contains(k.konto)
+    }
+
     /// Linja kan være betalingen: utgående, og tidligst ti dager før kravet kom (folk sender kvitteringen etterpå)
-    static func mulig(_ l: Banklinje, _ u: Utlegg) -> Bool {
-        guard l.belop < 0, let ld = dag(l.dato), let ud = dag(u.dato) else { return false }
-        return ld >= ud.addingTimeInterval(-10 * 86400) && gjelder(l, u)
+    private static func mulig(_ l: Linje, _ k: Krav) -> Bool {
+        guard l.l.belop < 0, let ld = l.dag, let ud = k.dag else { return false }
+        return ld >= ud.addingTimeInterval(-10 * 86400) && gjelder(l, k)
     }
 
     static func sjekk(krav: [Utlegg], linjer: [Banklinje]) -> [Int: UtleggTreff] {
         var brukt = Set<Int>()
         var svar: [Int: UtleggTreff] = [:]
         let sortert = krav.sorted { ($0.dato, $0.id) < ($1.dato, $1.id) }
-        let ut = linjer.filter { $0.belop < 0 }.sorted { $0.dato < $1.dato }
+        var kravAv: [Int: Krav] = [:]
+        for u in krav { kravAv[u.id] = Krav(u) }
+        let alle = linjer.map(Linje.init)
+        let ut = alle.filter { $0.l.belop < 0 }.sorted { $0.l.dato < $1.l.dato }
         // 1) Samme beløp
         for u in sortert {
-            if let l = ut.first(where: { !brukt.contains($0.id) && mulig($0, u) && abs(abs($0.belop) - u.belop) < 0.01 }) {
-                brukt.insert(l.id)
-                svar[u.id] = .init(tilstand: .betalt, linje: l)
+            guard let k = kravAv[u.id] else { continue }
+            if let l = ut.first(where: { !brukt.contains($0.l.id) && abs(abs($0.l.belop) - u.belop) < 0.01 && mulig($0, k) }) {
+                brukt.insert(l.l.id)
+                svar[u.id] = .init(tilstand: .betalt, linje: l.l)
             }
         }
         // 2) Flere krav fra samme mottaker betalt samlet (samme gruppe, ellers alle som gjenstår før linja)
         for u in sortert where svar[u.id] == nil {
+            guard let k = kravAv[u.id] else { continue }
             let rest = sortert.filter { svar[$0.id] == nil && $0.mottaker == u.mottaker }
-            for l in ut where !brukt.contains(l.id) && mulig(l, u) {
-                let kandidater = rest.filter { ($0.gruppe != nil && $0.gruppe == u.gruppe) || (u.gruppe == nil && $0.dato <= l.dato) }
+            for l in ut where !brukt.contains(l.l.id) && mulig(l, k) {
+                let kandidater = rest.filter { ($0.gruppe != nil && $0.gruppe == u.gruppe) || (u.gruppe == nil && $0.dato <= l.l.dato) }
                 let sum = kandidater.reduce(0) { $0 + $1.belop }
-                if kandidater.count > 1, abs(abs(l.belop) - sum) < 0.01 {
-                    brukt.insert(l.id)
-                    for k in kandidater { svar[k.id] = .init(tilstand: .betalt, linje: l, samlet: sum) }
+                if kandidater.count > 1, abs(abs(l.l.belop) - sum) < 0.01 {
+                    brukt.insert(l.l.id)
+                    for c in kandidater { svar[c.id] = .init(tilstand: .betalt, linje: l.l, samlet: sum) }
                     break
                 }
             }
         }
         // 3) Betalt to ganger? Ny utgående linje til samme mottaker med (nesten) samme beløp innen 60 dager
         for u in sortert {
-            guard var t = svar[u.id], let l = t.linje, t.samlet == nil, let ld = dag(l.dato) else { continue }
-            if let to = ut.first(where: { !brukt.contains($0.id) && $0.id != l.id && gjelder($0, u)
-                && abs(abs($0.belop) - u.belop) < 1 && (dag($0.dato).map { abs($0.timeIntervalSince(ld)) < 60 * 86400 } ?? false) }) {
-                brukt.insert(to.id)
+            guard var t = svar[u.id], let l = t.linje, t.samlet == nil, let ld = dag(l.dato), let k = kravAv[u.id] else { continue }
+            if let to = ut.first(where: { !brukt.contains($0.l.id) && $0.l.id != l.id && abs(abs($0.l.belop) - u.belop) < 1
+                && ($0.dag.map { abs($0.timeIntervalSince(ld)) < 60 * 86400 } ?? false) && gjelder($0, k) }) {
+                brukt.insert(to.l.id)
                 t.tilstand = .betaltToGanger
-                t.ekstra = to
+                t.ekstra = to.l
                 // Pengene tilbake? Innbetaling fra samme mottaker med samme beløp etter den andre betalingen, innen et år.
                 // Leverandører sender sjelden kreditnota for dette, så banklinja er det eneste sporet.
-                let siste = max(ld, dag(to.dato) ?? ld)
-                if let tilbake = linjer.first(where: { $0.belop > 0 && !brukt.contains($0.id) && gjelder($0, u)
-                    && (abs($0.belop - abs(to.belop)) < 1 || abs($0.belop - abs(l.belop)) < 1)
-                    && (dag($0.dato).map { $0 >= siste && $0.timeIntervalSince(siste) < 366 * 86400 } ?? false) }) {
-                    brukt.insert(tilbake.id)
+                let siste = max(ld, to.dag ?? ld)
+                if let tilbake = alle.first(where: { $0.l.belop > 0 && !brukt.contains($0.l.id)
+                    && (abs($0.l.belop - abs(to.l.belop)) < 1 || abs($0.l.belop - abs(l.belop)) < 1)
+                    && ($0.dag.map { $0 >= siste && $0.timeIntervalSince(siste) < 366 * 86400 } ?? false) && gjelder($0, k) }) {
+                    brukt.insert(tilbake.l.id)
                     t.tilstand = .tilbakebetalt
-                    t.retur = tilbake
+                    t.retur = tilbake.l
                 }
                 svar[u.id] = t
             }
@@ -112,6 +148,11 @@ enum UtleggSjekk {
             svar[u.id] = .init(tilstand: u.markert_betalt != nil ? .markertBetalt : u.annen_konto != nil ? .annenKonto : .ikkeBetalt)
         }
         return svar
+    }
+
+    /// Sjekken utenfor hovedtråden, så siden ikke hakker når den åpnes eller Betalt markeres (gk-regnskap-3-04)
+    static func sjekkIBakgrunnen(krav: [Utlegg], linjer: [Banklinje]) async -> [Int: UtleggTreff] {
+        await Task.detached(priority: .userInitiated) { sjekk(krav: krav, linjer: linjer) }.value
     }
 
     /// Uten banklinjer (ikke logget inn i Fiken): bruk gjennomgangen som står i databasen
@@ -173,22 +214,35 @@ final class UtleggModell: ObservableObject {
                     .filter { ["1920:10001", "1920:10002"].contains($0.kontokode) }
             }
             var ufullstendig: [String] = []
-            for k in valg {
-                var side = 0, antall = 0, totalt = 0
-                while side < 40 {
-                    let s = try await web.get("bank/bkbf/linjer?bankkonto=\(k.id)&inkluderBehandlet=true&inkluderIgnorert=true&nyesteForst=false&pageNumber=\(side)")
-                    let nye = s["data"].a.map(Banklinje.init)
-                    alle += nye
-                    antall += nye.count
-                    totalt = s["totalResults"].i ?? 0
-                    if nye.isEmpty || antall >= totalt { break }
-                    side += 1
+            // De to kontoene hentes samtidig (før etter hverandre, opptil 40 sider hver – gk-regnskap-3-04).
+            // Resultatet settes sammen i kontorekkefølgen, så sjekken blir den samme hver gang.
+            var perKonto: [Int: (linjer: [Banklinje], helt: Bool)] = [:]
+            try await withThrowingTaskGroup(of: (Int, [Banklinje], Bool).self) { g in
+                for (i, k) in valg.enumerated() {
+                    g.addTask { @MainActor in
+                        var funnet: [Banklinje] = []
+                        var side = 0, antall = 0, totalt = 0
+                        while side < 40 {
+                            let s = try await web.get("bank/bkbf/linjer?bankkonto=\(k.id)&inkluderBehandlet=true&inkluderIgnorert=true&nyesteForst=false&pageNumber=\(side)")
+                            let nye = s["data"].a.map(Banklinje.init)
+                            funnet += nye
+                            antall += nye.count
+                            totalt = s["totalResults"].i ?? 0
+                            if nye.isEmpty || antall >= totalt { break }
+                            side += 1
+                        }
+                        return (i, funnet, antall >= totalt)
+                    }
                 }
+                for try await (i, funnet, helt) in g { perKonto[i] = (funnet, helt) }
+            }
+            for (i, k) in valg.enumerated() {
+                alle += perKonto[i]?.linjer ?? []
                 // Grensen nådd uten at alt er hentet: si fra i stedet for å stoppe stille (feiljakt gj-b35-07)
-                if antall < totalt { ufullstendig.append(k.navn) }
+                if perKonto[i]?.helt == false { ufullstendig.append(k.navn) }
             }
             linjer = alle
-            treff = UtleggSjekk.sjekk(krav: krav, linjer: alle)
+            treff = await UtleggSjekk.sjekkIBakgrunnen(krav: krav, linjer: alle)
             sjekketMotBanken = true
             if !ufullstendig.isEmpty {
                 feil = "Fikk ikke hentet alle banklinjene på \(ufullstendig.joined(separator: " og ")). Nye utbetalinger kan mangle, så «Ikke betalt» kan være feil."
@@ -211,7 +265,11 @@ final class UtleggModell: ObservableObject {
         if let data = try? await API.rpc("regnskap_utlegg"), let nye = try? JSONDecoder().decode([Utlegg].self, from: data) {
             krav = nye
         }
-        treff[u.id] = sjekketMotBanken ? UtleggSjekk.sjekk(krav: krav, linjer: linjer)[u.id] : UtleggSjekk.fraDatabasen(krav)[u.id]
+        if sjekketMotBanken {
+            treff[u.id] = await UtleggSjekk.sjekkIBakgrunnen(krav: krav, linjer: linjer)[u.id]
+        } else {
+            treff[u.id] = UtleggSjekk.fraDatabasen(krav)[u.id]
+        }
         return true
     }
 }
@@ -248,10 +306,9 @@ struct UtleggView: View {
                 Section {
                     Label("Logg inn på Fiken i Superføring for å sjekke mot banken nå", systemImage: "person.crop.circle.badge.exclamationmark")
                 } footer: {
-                    Text("Til da vises gjennomgangen fra 5. desember.")
+                    Text("Til da vises den lagrede gjennomgangen.")
                 }
             }
-            if let f = m.feil { Section { Text(f).foregroundStyle(.red) } }
 
             if !m.ikkeBetalt.isEmpty {
                 Section {
@@ -267,7 +324,7 @@ struct UtleggView: View {
                 } header: {
                     Text("Ikke betalt · \(kr(m.sumIkkeBetalt))")
                 } footer: {
-                    Text("Fant ingen utbetaling til mottakeren med dette beløpet i driftskontoen eller kortkontoen. Sveip til høyre hvis den er betalt på en annen måte.")
+                    Text("Ingen utbetaling med dette beløpet til mottakeren i banken.\nBetalt på en annen måte: trykk på kravet og «Marker som betalt».")
                 }
             }
 
@@ -284,7 +341,7 @@ struct UtleggView: View {
                 } header: {
                     Text("Betalt to ganger?")
                 } footer: {
-                    Text("To utbetalinger av samme beløp til samme mottaker, og ingen penger tilbake fra dem i banken. Sjekk om det er samme regning, og be om pengene tilbake.")
+                    Text("To like utbetalinger, ingen penger tilbake.\nEr det samme regning: be om pengene tilbake.")
                 }
             }
 
@@ -327,17 +384,19 @@ struct UtleggView: View {
             if m.krav.isEmpty && m.laster { Venter("Sjekker banklinjene i Fiken") }
         }
         .task { if m.krav.isEmpty || !m.sjekketMotBanken { await m.last(web: web, kontoer: sm.kontoer) } }
+        // Feilen som banner øverst i stedet for rød tekst i lista (gk-regnskap-3-02); Prøv igjen henter på nytt
+        .feilBanner($m.feil, sted: "regnskap utlegg") { Task { await m.last(web: web, kontoer: sm.kontoer) } }
     }
 
     private var undertittel: String {
         if m.laster { return "Sjekker banklinjene" }
         let bedt = m.krav.reduce(0) { $0 + $1.belop }
-        return "Bedt om \(kr(bedt)) i år · \(m.sjekketMotBanken ? "sjekket mot banken nå" : "fra gjennomgangen 5.12.")"
+        return "Bedt om \(kr(bedt)) i år · \(m.sjekketMotBanken ? "sjekket mot banken nå" : "fra den lagrede gjennomgangen")"
     }
 
     private func marker(_ u: Utlegg) {
         Task {
-            guard await m.marker(u, betalt: true) else { return }   // feilen vises øverst i lista
+            guard await m.marker(u, betalt: true) else { return }   // feilen vises i banneret øverst
             store.vis(.init(tekst: "Markert som betalt") { _ = await m.marker(u, betalt: false) })
         }
     }

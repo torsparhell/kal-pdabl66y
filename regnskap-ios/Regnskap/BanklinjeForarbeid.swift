@@ -120,10 +120,13 @@ final class BanklinjeForarbeid {
         }
     }
 
-    /// Henter forarbeidet for alle linjene som kan trenge et nytt kjøp eller en ny inntekt, to om gangen
-    /// (skånsomt mot Fiken). Linjene tas i den rekkefølgen lista viser dem.
-    func forbered(_ linjer: [Banklinje], mottakere: [Int: String], web: FikenWeb) {
-        let mangler = linjer.filter { klart($0.id) == nil && pagar[$0.id] == nil }
+    /// Henter forarbeidet for alle linjene som kan trenge et nytt kjøp eller en ny inntekt, én linje om gangen
+    /// (skånsomt mot Fiken og Supabase – før to linjer samtidig, dvs. opptil 14 kall på én gang; gjennomgang 21.12.2026).
+    /// Linjene tas i den rekkefølgen lista viser dem.
+    /// `koblet`: linjer serverens felles kobling (regnskap_kobling) alt har funnet bilaget til – de hoppes over her og
+    /// hentes først når linja åpnes. Fast regel 0.67 (ett samlet kall) krever en ny serverfunksjon; se rapporten 21.12.2026.
+    func forbered(_ linjer: [Banklinje], mottakere: [Int: String], web: FikenWeb, koblet: Set<Int> = []) {
+        let mangler = linjer.filter { klart($0.id) == nil && pagar[$0.id] == nil && !koblet.contains($0.id) }
         guard !mangler.isEmpty else { return }
         // Flere kan be om forarbeid (Superføring-lista og Klare bilag): ta dem etter hverandre, ikke avbryt den forrige
         let forrige = bakgrunn
@@ -131,14 +134,11 @@ final class BanklinjeForarbeid {
             await forrige?.value
             // Vipps-oppgjørene i ett kall for alle, før linjene tas én og én
             await VippsSamleModell.delt.hent(mangler.filter { Self.erVipps($0, mottaker: mottakere[$0.id]) })
-            var i = 0
-            while i < mangler.count, !Task.isCancelled {
-                let biter = mangler[i..<min(i + 2, mangler.count)]
-                await withTaskGroup(of: Void.self) { g in
-                    for l in biter { g.addTask { @MainActor in _ = await self.resultat(for: l, mottaker: mottakere[l.id] ?? l.mottaker, web: web) } }
-                }
-                i += 2
-                if i % 10 == 0 { lagre() }
+            for (i, l) in mangler.enumerated() {
+                if Task.isCancelled { break }
+                // Kan ha blitt hentet i mellomtiden (Tor åpnet linja)
+                if klart(l.id) == nil { _ = await resultat(for: l, mottaker: mottakere[l.id] ?? l.mottaker, web: web) }
+                if (i + 1) % 10 == 0 { lagre() }
             }
             lagre()
         }

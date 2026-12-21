@@ -13,6 +13,7 @@
 //   utkast_liste / utkast_hent / utkast_lagre / utkast_slett – fakturautkastene i Fiken, endres fra Salg (Tor 10.12.2026)
 // Ingenting skjer uten at Tor har trykket i appen og bekreftet. Nøkkelen ligger i Vault (fiken.token()).
 import postgres from "npm:postgres@3.4.5";
+import { fikenFeiltekst } from "../_felles/fiken-feil.ts";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 2 });
 const SUPA = Deno.env.get("SUPABASE_URL")!;
@@ -41,6 +42,13 @@ async function eier(req: Request) {
 }
 
 let token: string | null = null;
+function erFikenAdresse(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" && (u.hostname === "api.fiken.no" || u.hostname === "fiken.no")
+      && !u.username && !u.password && (u.port === "" || u.port === "443");
+  } catch { return false; }
+}
 async function fiken(sti: string, init: RequestInit = {}) {
   if (!token) {
     const [r] = await sql`select fiken.token() as t`;
@@ -48,6 +56,9 @@ async function fiken(sti: string, init: RequestInit = {}) {
     if (!token) throw new Feil("Fiken-nøkkelen mangler i Vault", 500);
   }
   const url = sti.startsWith("http") ? sti : `${FIKEN}/${sti}`;
+  // Nøkkelen sendes bare til Fikens egne https-adresser (som erFikenAdresse i index.ts). Før var sikkerheten bare
+  // regex-ene i fil() og leggVed() (gjennomgang 21.12.2026, gk-regnskap-3-14). Vedlegg kan ligge på fiken.no.
+  if (!erFikenAdresse(url)) throw new Feil("Adressen er ikke Fikens", 400);
   const r = await fetch(url, { ...init, signal: AbortSignal.timeout(30000), headers: { ...(init.headers ?? {}), Authorization: `Bearer ${token}` } });
   if (!r.ok) {
     const tekst = await r.text();
@@ -60,7 +71,7 @@ async function fiken(sti: string, init: RequestInit = {}) {
     if (/email-address for the recipient is required/i.test(String(melding))) {
       throw new Feil("Fiken lager ikke fakturaen: utkastet er satt til å sendes på e-post, men kunden har ingen e-postadresse i Fiken. Legg inn e-post på kunden i Fiken (Kontakter), eller velg en annen sendemåte på utkastet i Fiken, og prøv igjen.", 502);
     }
-    throw new Feil(`Fiken svarte ${r.status}: ${melding}`, 502);
+    throw new Feil(fikenFeiltekst(r.status, tekst, "regnskap-faktura"), 502);
   }
   return r;
 }

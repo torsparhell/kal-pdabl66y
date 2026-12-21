@@ -32,6 +32,8 @@ enum FestetLager {
     private static let nokkel = "fest-festet-v1"
     static var alle: Set<Int> { Set(UserDefaults.standard.array(forKey: nokkel) as? [Int] ?? []) }
     static func legg(_ id: Int) { UserDefaults.standard.set(Array(alle.union([id])), forKey: nokkel) }
+    /// Kjøp som venter på angre-fristen – skjult også om siden lukkes og åpnes igjen før festingen er gjort
+    @MainActor static var venter: Set<Int> = []
 }
 
 extension Store {
@@ -50,17 +52,15 @@ struct FestVedleggView: View {
     @State private var valgt: Set<Int> = []
     @State private var startet = false
     @State private var fester = false
-    @State private var feil: String?
     @State private var ferdig = 0
     @State private var vis: FestGruppe?
+    /// Kjøp som venter på at angre-fristen går ut: tatt ut av lista, men ikke festet ennå (gjennomgang 21.12.2026)
+    @State private var venter: Set<Int> = []
 
-    private var grupper: [FestGruppe] { store.festGrupper }
+    private var grupper: [FestGruppe] { store.festGrupper.filter { !venter.contains($0.id) && !FestetLager.venter.contains($0.id) } }
 
     var body: some View {
         List {
-            if let feil {
-                Section { Label(feil, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
-            }
             Section {
                 ForEach(grupper) { g in rad(g) }
             } footer: {
@@ -72,6 +72,8 @@ struct FestVedleggView: View {
             }
         }
         .navigationTitle("Fest på ført kjøp")
+        // Dra ned henter innboksen på nytt (gjennomgang 21.12.2026)
+        .oppdaterbar { await store.last() }
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button { Task { await fest() } } label: {
@@ -125,12 +127,32 @@ struct FestVedleggView: View {
         .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 16))
     }
 
+    /// Fest: radene forsvinner med en gang og angre-boblen vises. Selve festingen (og fjerningen fra Fiken-innboksen,
+    /// som ikke kan angres) skjer først når fristen i boblen er ute – Angre legger radene tilbake (gjennomgang 21.12.2026)
     private func fest() async {
+        let valgte = grupper.filter { valgt.contains($0.id) }
+        guard !valgte.isEmpty else { return }
+        let ider = Set(valgte.map(\.id))
+        let antall = valgte.reduce(0) { $0 + $1.bilag.count }
+        FestetLager.venter.formUnion(ider)
+        withAnimation { venter.formUnion(ider); valgt.subtract(ider) }
+        ferdig += 1
+        store.vis(Store.Angre(tekst: antall == 1 ? "1 bilag festes på kjøpet" : "\(antall) bilag festes på kjøpene", handling: {
+            await MainActor.run {
+                FestetLager.venter.subtract(ider)
+                withAnimation { venter.subtract(ider); valgt.formUnion(ider) }
+            }
+        }, utfor: {
+            await utforFest(valgte)
+        }))
+        if grupper.isEmpty { lukk() }
+    }
+
+    private func utforFest(_ valgte: [FestGruppe]) async {
         fester = true
-        feil = nil
         defer { fester = false }
         var feilet: [String] = []
-        for g in grupper where valgt.contains(g.id) {
+        for g in valgte {
             var ok = true
             for b in g.bilag where !FestetLager.alle.contains(b.document_id) {
                 do {
@@ -149,17 +171,14 @@ struct FestVedleggView: View {
                     feilet.append("\(b.tittel) er festet, men ble ikke fjernet fra Fiken-innboksen: \(norskFeil(error))")
                 }
             }
-            // Det som feilet blir stående huket av, så Tor kan trykke Fest igjen (8.12.2026)
-            if ok { valgt.remove(g.id) }
+            // Det som feilet kommer tilbake i lista, huket av, så Tor kan trykke Fest igjen (8.12.2026)
+            if !ok { valgt.insert(g.id) }
         }
         await store.last()
-        if feilet.isEmpty {
-            // Ingen OK-boks (IOS-DESIGNREGLER): radene forsvinner og telefonen gir et lite dunk (Tor 11.12.2026)
-            ferdig += 1
-            if grupper.isEmpty { lukk() }
-        } else {
-            feil = feilet.joined(separator: "\n")
-        }
+        venter.subtract(valgte.map(\.id))
+        FestetLager.venter.subtract(valgte.map(\.id))
+        // Feilen som banner øverst (appens felles banner, lagres i app_feil) – siden kan være lukket nå
+        if !feilet.isEmpty { store.feil = feilet.joined(separator: "\n") }
     }
 }
 

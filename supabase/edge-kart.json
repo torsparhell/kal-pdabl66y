@@ -105,17 +105,26 @@
   {
    "slug": "regnskap-faktura",
    "mappe": "regnskap-ios/supabase/faktura",
-   "verify_jwt": true
+   "verify_jwt": true,
+   "delt": [
+    "regnskap-ios/supabase/_felles"
+   ]
   },
   {
    "slug": "regnskap-mottak",
    "mappe": "regnskap-ios/supabase/mottak",
-   "verify_jwt": false
+   "verify_jwt": false,
+   "delt": [
+    "regnskap-ios/supabase/_felles"
+   ]
   },
   {
    "slug": "regnskap-epostindeks",
    "mappe": "regnskap-ios/supabase/epostindeks",
-   "verify_jwt": false
+   "verify_jwt": false,
+   "delt": [
+    "regnskap-ios/supabase/_felles"
+   ]
   },
   {
    "slug": "regnskap-kikonto",
@@ -125,17 +134,26 @@
   {
    "slug": "regnskap-kilde",
    "mappe": "regnskap-ios/supabase/kilde",
-   "verify_jwt": false
+   "verify_jwt": false,
+   "delt": [
+    "regnskap-ios/supabase/_felles"
+   ]
   },
   {
    "slug": "regnskap-soknad",
    "mappe": "regnskap-ios/supabase/soknad",
-   "verify_jwt": true
+   "verify_jwt": true,
+   "delt": [
+    "regnskap-ios/supabase/_felles"
+   ]
   },
   {
    "slug": "regnskap-utkast",
    "mappe": "regnskap-ios/supabase/utkast",
-   "verify_jwt": true
+   "verify_jwt": true,
+   "delt": [
+    "regnskap-ios/supabase/_felles"
+   ]
   },
   {
    "slug": "budsjett",

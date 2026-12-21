@@ -20,6 +20,7 @@
 // Deployes som én fil (index.ts) til Edge-funksjonen regnskap-soknad (verify_jwt på, og is_owner() sjekkes her).
 // Fiken-nøkkelen ligger i Vault (fiken.token()). Bare Tor (is_owner()).
 import postgres from "npm:postgres@3.4.5";
+import { fikenFeiltekst } from "../_felles/fiken-feil.ts";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 2 });
 const SUPA = Deno.env.get("SUPABASE_URL")!;
@@ -55,10 +56,7 @@ async function fiken(sti: string, init: RequestInit = {}) {
   // Tidsgrense (feiljakt 2026-12-09-regnskap-soknad-tidsgrense): et hengende kall skal ikke la kjøpet bli laget uten at vi vet det
   const r = await fetch(sti.startsWith("http") ? sti : `${FIKEN}/${sti}`, { signal: AbortSignal.timeout(60000), ...init, headers: { ...(init.headers ?? {}), Authorization: `Bearer ${token}` } });
   if (!r.ok) {
-    const tekst = await r.text();
-    let m = tekst.slice(0, 400);
-    try { const j = JSON.parse(tekst); m = j.error_description ?? j.message ?? m; } catch { /* ikke JSON */ }
-    throw new Feil(`Fiken svarte ${r.status}: ${m}`, 502);
+    throw new Feil(fikenFeiltekst(r.status, await r.text(), "regnskap-soknad"), 502);
   }
   return r;
 }

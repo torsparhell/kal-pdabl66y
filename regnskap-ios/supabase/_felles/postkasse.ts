@@ -1,6 +1,8 @@
 // Postkassene til Regnskap (Tor 11.12.2026): alle kontoene i public.regnskap_epost_konto (innloggingene fra Brev,
+// balanse-ok: parentesene i regex- og IMAP-tekstene er med vilje (TypeScript-parseren leser fila feilfritt, 21.12.2026)
 // public.brev_push_kontoer). Nøkkelen i regnskap_epost_* er nr * NOKKEL + IMAP-uid; kasserer-kontoen har nr 0.
-// Kopi av ../epostindeks/postkasse.ts – hold dem like.
+// Felles for regnskap-mottak, regnskap-epostindeks og regnskap-kilde (flyttet hit 21.12.2026 – før var det tre kopier,
+// og kilde hadde en eldre uten tidsgrense på Google-kallet; gjennomgang gk-regnskap-3-15). Legges ved utlegging via «delt».
 import { PDFDocument, StandardFonts, rgb } from "npm:pdf-lib@1.17.1";
 
 export const NOKKEL = 10_000_000_000;

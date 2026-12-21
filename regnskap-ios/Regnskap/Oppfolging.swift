@@ -161,13 +161,13 @@ struct FakturaOppfolgingView: View {
             Section {
                 Button("Send påminnelse", systemImage: "paperplane") { paminnelse = true }
             } footer: {
-                Text("Fakturaen sendes på nytt fra Fiken med en kort melding. Du kan sende en test til deg selv først.")
+                Text("Sendes på nytt fra Fiken med en kort melding.\nDu kan sende en test til deg selv først.")
             }
 
             Section {
                 Button("Krediter fakturaen", role: .destructive) { krediter = true }.disabled(jobber)
             } footer: {
-                Text("Bare hvis fakturaen ikke skal betales (feil beløp, feil kunde, avlyst). Fiken lager da en kreditnota.")
+                Text("**Bare hvis den ikke skal betales:** feil beløp, feil kunde, avlyst.\nFiken lager en kreditnota.")
             }
         }
         .navigationTitle("Faktura \(u.fakturanr.map(String.init) ?? "")")
@@ -182,7 +182,7 @@ struct FakturaOppfolgingView: View {
         .confirmationDialog("Kreditere faktura \(u.fakturanr.map(String.init) ?? "")?", isPresented: $krediter, titleVisibility: .visible) {
             Button("Krediter \(kr(u.belop))", role: .destructive) { Task { await gjorKreditering() } }
         } message: {
-            Text("Fiken lager en kreditnota for hele fakturaen, datert i dag, og den regnes ikke lenger som utestående. Det kan ikke angres i appen.")
+            Text("Kreditnota for hele fakturaen, datert i dag.\nKan ikke angres i appen.")
         }
         .overlay { if jobber { ProgressView().controlSize(.large) } }
         .sensoryFeedback(.success, trigger: store.melding)

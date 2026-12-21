@@ -197,9 +197,10 @@ struct OktView: View {
     @State private var i = 0
     @State private var fort = 0
     @State private var hoppet = 0
-    @State private var optjent = 0
     @State private var jobber = false
     @State private var feil: String?
+    /// Det «Prøv igjen» i feilbanneret gjør: ignorer på nytt. Godkjenn prøves ikke automatisk (kan være ført etter tidsavbrudd).
+    @State private var provIgjen: (() -> Void)?
     @State private var pluss: Int?
     @State private var startMaaned: String?
     @State private var bonusGitt = false
@@ -336,7 +337,7 @@ struct OktView: View {
                     .toolbar { hoppKnapp }
                 }
             } else {
-                OktFerdig(type: start.type, fort: fort, hoppet: hoppet, optjent: optjent, startMaaned: startMaaned, fortsett: fortsett)
+                OktFerdig(type: start.type, fort: fort, hoppet: hoppet, startMaaned: startMaaned, fortsett: fortsett)
             }
         }
         .overlay(alignment: .top) {
@@ -425,19 +426,12 @@ struct OktView: View {
             }
 
             Section {
-                Button("Ignorer linjen", systemImage: "eye.slash") {
-                    Task {
-                        do {
-                            try await m.ignorer(l, true)
-                            feil = nil
-                            hopp(teller: false)
-                        } catch { feil = "Fikk ikke ignorert linja: \(norskFeil(error))" }
-                    }
-                }
+                Button("Ignorer linjen", systemImage: "eye.slash") { ignorer(l) }
                 .foregroundStyle(.secondary)
             }
-            if let feil { Section { Text(feil).foregroundStyle(.red) } }
         }
+        // Feilen som banner øverst med «Prøv igjen», lagret i app_feil (gjennomgang 21.12.2026)
+        .feilBanner($feil, sted: "regnskap-okt", provIgjen: { provIgjen?() })
         .id(l.id)
         .task(id: l.id) { await m.hentKjop(l) }
         .navigationTitle(tittel)
@@ -452,6 +446,16 @@ struct OktView: View {
                 .keyboardShortcut(.return, modifiers: .command)
             }
             hoppKnapp
+        }
+    }
+
+    private func ignorer(_ l: Banklinje) {
+        Task {
+            do {
+                try await m.ignorer(l, true)
+                feil = nil
+                hopp(teller: false)
+            } catch { provIgjen = { ignorer(l) }; feil = "Fikk ikke ignorert linja: \(norskFeil(error))" }
         }
     }
 
@@ -478,13 +482,13 @@ struct OktView: View {
             try await m.utfor(l, h)   // gir poengene
             belonn(pts)
         } catch {
+            provIgjen = nil
             feil = norskFeil(error)
         }
     }
 
     private func belonn(_ pts: Int, videre: Bool = true) {
         fort += 1
-        optjent += pts
         withAnimation(redusert ? .default : .spring(response: 0.35, dampingFraction: 0.6)) { pluss = pts }
         Task {
             try? await Task.sleep(for: .seconds(1.1))
@@ -512,7 +516,6 @@ struct OktView: View {
             bonusGitt = true
             let id = "okt-\(Int(Date().timeIntervalSince1970))"
             Task { if let p = try? await RegnskapPoeng.send("bonus", id: id, tekst: "Fullførte en økt i Regnskap", pts: 25) { m.poeng = p } }
-            optjent += 25
         }
     }
 }
@@ -533,7 +536,6 @@ struct OktFerdig: View {
     let type: Okttype
     let fort: Int
     let hoppet: Int
-    let optjent: Int
     let startMaaned: String?
     var fortsett: (OktStart?) -> Void
 

@@ -53,10 +53,12 @@ struct SalgView: View {
                     // 1.24 (Tor 11.12.2026): kurs, viderefakturering og fakturautkast på samme side, i egne kort –
                     // ikke lenger en undermeny «Kurs og viderefakturering». Samme seksjoner som Kurs-siden.
                     KursSeksjoner(butikkSide: $butikkSide, visFerdige: false)
+                    // Gruppene regnes én gang per tegning – ikke én gang til for hver gruppe i bunnteksten (21.12.2026)
+                    let grupper = utkastGrupper
                     // 0.71 (Tor 10.12.2026): fakturautkastene i Fiken – trykk for å endre antall og pris.
                     // 0.92 (Tor 11.12.2026, skisse A): utkast laget fra viderefaktureringen (kurs) står bare i
                     // «Kurs og viderefakturering». Resten gruppert etter fakturateksten, én rad per kunde med kort navn.
-                    ForEach(utkastGrupper, id: \.tekst) { g in
+                    ForEach(grupper, id: \.tekst) { g in
                         Section {
                             // Laget i Fiken, men ikke sendt: blir stående i gruppa si med Send-knapp (Tor 16.12.2026, skisse A –
                             // før forsvant de ned i en grå liste «Opprettet, ikke sendt» som var for lite synlig)
@@ -126,7 +128,7 @@ struct SalgView: View {
                             }
                             .textCase(nil)
                         } footer: {
-                            if g.tekst == utkastGrupper.last?.tekst {
+                            if g.tekst == grupper.last?.tekst {
                                 Text("Trykk for å endre antall og pris.")
                             }
                         }
@@ -144,6 +146,9 @@ struct SalgView: View {
                     }
                 }
             }
+            .background(HuskRulling())  // samme sted i lista når appen kommer tilbake (Tor 13.12.2026, gjennomgang 21.12.2026)
+            // Feil fra kurs-hentingen som banner øverst, ikke rød rad i lista (gjennomgang 21.12.2026)
+            .feilBanner($kursModell.feil, sted: "salg") { Task { await kursModell.last(web: web, disk: disk, data: store.data) } }
             .navigationTitle("Salg")
             .toolbar { InnstillingerKnapp() }   // forslag 20.12.2026: tannhjul på alle fanene
             .navigationDestination(for: Kunde.self) { KundeView(kunde: $0) }
@@ -252,26 +257,28 @@ struct SalgView: View {
         catch { store.feil = "Fikk ikke åpnet utkastet: \(norskFeil(error))"; await utkast.last() }
     }
 
-    /// Fjernes fra lista med en gang; slettingen i Fiken venter til angre-boblen er borte (kan ikke angres i Fiken)
+    /// Fjernes fra lista med en gang; slettingen i Fiken venter til angre-boblen er borte (kan ikke angres i Fiken).
+    /// Slettingen henger på boblen (som i Innboks): den kjøres når boblen går ut eller erstattes, aldri etter Angre – og
+    /// med en gang appen går i bakgrunnen (RegnskapApp), så den ikke forsvinner om appen lukkes i angrefristen
+    /// (gjennomgang 21.12.2026, gk-regnskap-1-12). Før ventet en egen oppgave 6,5 s, og ble borte om appen ble lukket.
     private func slett(_ u: Fakturautkastene.Rad) {
         guard let i = utkast.rader.firstIndex(of: u) else { return }
         withAnimation(.spring) { _ = utkast.rader.remove(at: i) }
-        final class Flagg { var angret = false }
-        let flagg = Flagg()
         let liste = utkast
         let s = store
-        store.vis(.init(tekst: "Utkastet til \(u.kunde) slettet") {
+        store.vis(.init(tekst: "Utkastet til \(u.kunde) slettet", handling: {
             await MainActor.run {
-                flagg.angret = true
-                withAnimation(.spring) { liste.rader.insert(u, at: min(i, liste.rader.count)) }
+                if !liste.rader.contains(where: { $0.id == u.id }) {
+                    withAnimation(.spring) { liste.rader.insert(u, at: min(i, liste.rader.count)) }
+                }
             }
-        })
-        Task {
-            try? await Task.sleep(for: .seconds(6.5))
-            guard !flagg.angret else { return }
+        }, utfor: {
             do { _ = try await API.faktura("utkast_slett", ["utkast_id": u.id, "uuid": u.uuid]) }
-            catch { s.feil = "Fikk ikke slettet utkastet til \(u.kunde): \(norskFeil(error))"; await liste.last() }
-        }
+            catch {
+                await MainActor.run { s.feil = "Fiken slettet ikke utkastet til \(u.kunde): \(norskFeil(error))" }
+                await liste.last()
+            }
+        }))
     }
 }
 

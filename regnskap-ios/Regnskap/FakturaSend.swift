@@ -145,10 +145,12 @@ struct SendFakturaView: View {
                     sendesSom
                     dokumentasjon
                     if fakturanr != nil && !sendt { test }
-                    if let feil { Section { Label(feil, systemImage: "exclamationmark.triangle.fill").foregroundStyle(uvisst ? Color.orange : Color.red) } }
                     knapper
                 }
             }
+            // Feil som banner øverst, lagret i app_feil (gjennomgang 21.12.2026). «Prøv igjen» henter bare fakturaen
+            // og status på nytt – sendingen gjentas aldri automatisk (kunne gitt dobbel e-post/EHF)
+            .feilBanner($feil, sted: "regnskap-send-faktura", provIgjen: { Task { await hent() } })
             .navigationTitle("Send faktura")
             .navigationSubtitle(fakturanr.map { "Faktura \($0) · \(kr(brutto))" } ?? "Fakturautkast · \(kr(brutto))")
             .tittelInline()
@@ -383,7 +385,7 @@ struct SendFakturaView: View {
             }
             Section {
             } footer: {
-                Text("\(antallValgt) kvitteringer legges ved\(antallLagtVed > 0 ? " (\(antallLagtVed) ligger ved fra før)" : "") – som «Legg til» i Fiken: dokumentasjon til bokføringen, og de følger med \(metode == "ehf" ? "EHF-en" : "e-posten").")
+                Text("**\(antallValgt) kvitteringer** legges ved\(antallLagtVed > 0 ? " (\(antallLagtVed) fra før)" : "") og følger med \(metode == "ehf" ? "EHF-en" : "e-posten").")
             }
         }
     }
@@ -637,7 +639,7 @@ struct SendFakturaView: View {
             }
         } footer: {
             if erUtkast {
-                Text("Fakturaen føres i regnskapet når den opprettes, og kan da bare krediteres. «Bare opprett» lar deg sende en test til deg selv først.")
+                Text("Opprettet faktura kan bare **krediteres** – «Bare opprett» lar deg teste først.")
             }
         }
     }

@@ -1,4 +1,5 @@
 import SwiftUI
+import Felles
 
 // Magasin – Regnskaps alternative design på Mac (Tor 13.12.2026: «La oss kalle dette for vår magasin-design … lene mer i
 // den retningen for desktop. Vi kan ha det som et alternativt design i starten … så tester vi det en ukes tid»).
@@ -41,19 +42,43 @@ enum Magasin {
 
 // MARK: - Hovedvinduet
 
+/// Det som bare nås fra flisene i Superføring, som Arbeidsbord erstatter i Magasin (Tor 21.12.2026, skisse 5B:
+/// «brikker under toppen med tall når noe venter + tannhjul»). Hver brikke åpner den samme visningen som flisen.
+enum MagasinSide: Hashable {
+    case vipps, utenBetaling, festVedlegg, bankavstemming
+    case klareBilag(KlareBilagStart)
+    case okt(OktStart)
+    case kvittering(KvitteringSak)
+}
+
 struct MagasinHoved: View {
     let merker: [Store.Fane: Int]
     @EnvironmentObject var store: Store
+    @EnvironmentObject var web: FikenWeb
+    @EnvironmentObject var m: SuperforingModell
+    @EnvironmentObject var kb: KlareBilagModell
+    @EnvironmentObject var disk: GoogleDisk
+    @ObservedObject private var kvitteringer = KvitteringSaker.delt
+    /// Utbetalinger som venter på godkjenning i Fiken – samme modell og henting som kortet i Superføring
+    @StateObject private var utbetalinger = UtbetalingerModell()
+    @State private var apen: MagasinSide?
+    @State private var visGodkjenning = false
 
     var body: some View {
         VStack(spacing: 0) {
-            MagasinTopp(merker: merker)
+            MagasinTopp(merker: merker) { lukkSide() }
+            brikker
+            Divider()
             Group {
-                switch store.fane {
-                case .superforing, .fiken: Arbeidsbord()
-                case .innboks: InnboksView()
-                case .salg: MagasinSalg()
-                case .oversikt: OversiktView()
+                if let s = apen {
+                    sideVisning(s)
+                } else {
+                    switch store.fane {
+                    case .superforing, .fiken: Arbeidsbord()
+                    case .innboks: InnboksView()
+                    case .salg: MagasinSalg()
+                    case .oversikt: OversiktView()
+                    }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -61,12 +86,149 @@ struct MagasinHoved: View {
         .toolbar { ToolbarItem(placement: .primaryAction) { DesignBryter() } }
         .labelStyle(.titleAndIcon)
         .formStyle(.grouped)
+        // Samme ark som «Godkjenn i Fiken» på kortet i Superføring
+        .sheet(isPresented: $visGodkjenning, onDismiss: { Task { await utbetalinger.last(web: web) } }) {
+            NavigationStack {
+                FikenBetalingsside(kjopId: nil, regningId: nil, app: "regnskap", sti: "utbetalingsoversikt/") {}
+            }
+        }
+        // Tallene på brikkene hentes som på forsiden av Superføring (den vises ikke i Magasin)
+        .task {
+            await utbetalinger.last(web: web)
+            await kb.finn(store: store, web: web, sm: m, disk: disk)
+        }
+        .onChange(of: store.data.innboks.map(\.document_id)) { _, _ in Task { await kb.finn(store: store, web: web, sm: m, disk: disk) } }
+        .onChange(of: web.innlogget) { _, ny in if ny == true { Task { await utbetalinger.last(web: web) } } }
+        .onChange(of: store.fane) { _, _ in lukkSide() }
+    }
+
+    // MARK: Brikkene under toppen
+
+    private var brikker: some View {
+        let kvittering = kvitteringer.saker
+        return FlytBrikker {
+            brikke("Vipps fra nettsiden", "arrow.down", antall: m.vippsLinjer.count, side: .vipps)
+            brikke("Bilag uten betaling", "creditcard.trianglebadge.exclamationmark",
+                   antall: store.data.innboks.compactMap(\.uten_betaling).count, side: .utenBetaling)
+            brikke("Fest på ført kjøp", "paperclip", antall: store.festGrupper.count, side: .festVedlegg)
+            brikke("Kontroll mot banksaldo", "checkmark.seal", antall: nil, side: .bankavstemming)
+            brikke("Klare bilag", "play.fill", antall: kb.klare.count,
+                   side: kb.klare.isEmpty ? nil : .klareBilag(KlareBilagStart(bilag: kb.klare)))
+            Button { visGodkjenning = true } label: {
+                brikkeEtikett("Godkjenn utbetalinger", "checkmark.shield", antall: utbetalinger.venter.count)
+            }
+            .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
+            brikke("Kvittering ettersendes", "doc.badge.clock", antall: kvittering.count,
+                   side: kvittering.first.map { .kvittering($0) })
+        }
+        .padding(.horizontal, 18).padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Én brikke: symbol, kort navn og tallet når noe venter. Den åpne er uthevet; nytt trykk lukker den.
+    @ViewBuilder private func brikke(_ navn: String, _ symbol: String, antall: Int?, side: MagasinSide?) -> some View {
+        let erApen: Bool = {
+            guard let side, let apen else { return false }
+            return erSammeSlag(apen, side)
+        }()
+        let knapp = Button {
+            withAnimation(.snappy) {
+                if erApen { lukkSide() } else { apen = side }
+            }
+        } label: {
+            brikkeEtikett(navn, symbol, antall: antall)
+        }
+        .buttonBorderShape(.capsule)
+        .controlSize(.small)
+        .disabled(side == nil)
+        if erApen { knapp.buttonStyle(.borderedProminent) } else { knapp.buttonStyle(.bordered) }
+    }
+
+    private func brikkeEtikett(_ navn: String, _ symbol: String, antall: Int?) -> some View {
+        HStack(spacing: 5) {
+            Label(navn, systemImage: symbol)
+            if let antall, antall > 0 { Text("\(antall)").monospacedDigit().fontWeight(.semibold) }
+        }
+    }
+
+    /// Klare bilag og økta etter den regnes som samme brikke, og hver kvitteringssak som «Kvittering ettersendes»
+    private func erSammeSlag(_ a: MagasinSide, _ b: MagasinSide) -> Bool {
+        switch (a, b) {
+        case (.klareBilag, .klareBilag), (.okt, .klareBilag), (.kvittering, .kvittering): return true
+        default: return a == b
+        }
+    }
+
+    private func lukkSide() {
+        apen = nil
+        // Økta slår på «økt-modus» (sidemenyen skjules i Klassisk) – slå den av igjen når siden lukkes
+        MacOkt.felles.aktiv = false
+    }
+
+    // MARK: Siden brikken åpner
+
+    /// De samme visningene og destinasjonene som flisene åpner i Superføring (SuperforingView), i en egen stabel
+    @ViewBuilder private func sideVisning(_ s: MagasinSide) -> some View {
+        NavigationStack {
+            sideInnhold(s)
+                .navigationDestination(for: Banklinje.self) { BanklinjeView(linje: $0) }
+                .navigationDestination(for: Soknad.self) { SoknadView(soknad: $0) }
+                .navigationDestination(for: ABetale.self) { KjopDetaljView(k: $0) }
+                .navigationDestination(for: KvitteringSak.self) { KvitteringSakView(sakId: $0.id) }
+                .navigationDestination(for: KontingentValg.self) { KontingentView(dato: $0.dato, linjer: $0.linjer) }
+                .toolbar {
+                    ToolbarItem(placement: .navigation) {
+                        Button { withAnimation(.snappy) { lukkSide() } } label: { Label("Tilbake", systemImage: "chevron.backward") }
+                            .help("Tilbake til \(store.fane == .innboks ? "Innboks" : store.fane == .salg ? "Salg" : store.fane == .oversikt ? "Oppfølging" : "Arbeidsbord")")
+                    }
+                    InnstillingerKnapp()
+                }
+        }
+        .id(s)
+    }
+
+    @ViewBuilder private func sideInnhold(_ s: MagasinSide) -> some View {
+        switch s {
+        case .vipps: VippsSamleView()
+        case .utenBetaling: UtenBetalingView()
+        case .festVedlegg: FestVedleggView()
+        case .bankavstemming: BankavstemmingView()
+        case .klareBilag(let start):
+            KlareBilagOkt(start: start) { neste in
+                if let neste { apen = .okt(neste) } else { lukkSide() }
+            }
+        case .okt(let start):
+            OktView(start: start) { neste in
+                if let neste { apen = .okt(neste) } else { lukkSide() }
+            }
+        case .kvittering(let sak): KvitteringSakView(sakId: sak.id)
+        }
+    }
+}
+
+/// Google-innloggingen fra Mac-vinduet. Feiler den, vises feilen i banneret øverst med Prøv igjen (det samme banneret
+/// som for feil Google-konto) og lagres i app_feil – før svelget Magasin-toppen den (gk-regnskap-3-09).
+extension GoogleDisk {
+    func loggInnMedBanner() async {
+        do {
+            try await loggInn()
+        } catch GoogleAuthError.cancelled {
+            // Tor lukket innloggingen selv
+        } catch GoogleAuthError.feilKonto {
+            // loggInn har alt satt banneret med hvilken konto som trengs
+        } catch {
+            let tekst = "Google-innloggingen feilet: \(norskFeil(error))"
+            kontoFeil = tekst
+            API.loggFeil(tekst, sted: "regnskap mac google")
+        }
     }
 }
 
 /// Den mørke toppen: delene som segmentknapper, året stort, linjer igjen og månedsstripa
 struct MagasinTopp: View {
     let merker: [Store.Fane: Int]
+    /// Kalles når Tor trykker på en del, så en side åpnet fra brikkene lukkes (også når delen alt er valgt)
+    var valgtDel: () -> Void = {}
     @EnvironmentObject var store: Store
     @EnvironmentObject var web: FikenWeb
     @EnvironmentObject var disk: GoogleDisk
@@ -97,7 +259,7 @@ struct MagasinTopp: View {
             HStack(spacing: 10) {
                 HStack(spacing: 2) {
                     ForEach(Self.deler) { d in
-                        Button { withAnimation(.snappy) { store.fane = d.fane } } label: {
+                        Button { withAnimation(.snappy) { store.fane = d.fane; valgtDel() } } label: {
                             HStack(spacing: 5) {
                                 Text(d.navn)
                                 if let n = merker[d.merke], n > 0 { Text("\(n)").monospacedDigit().opacity(0.75) }
@@ -122,11 +284,11 @@ struct MagasinTopp: View {
                         .foregroundStyle(Magasin.dempet)
                 }
                 if !disk.innlogget {
-                    Button("Logg inn med Google") { Task { try? await disk.loggInn() } }
+                    Button("Logg inn med Google") { Task { await disk.loggInnMedBanner() } }
                 }
             }
             HStack(alignment: .firstTextBaseline, spacing: 14) {
-                Text(aar).font(.system(size: 30, weight: .semibold)).foregroundStyle(.white)
+                Text(aar).font(.largeTitle.weight(.semibold)).foregroundStyle(.white)
                 Text(aktive.count == 1 ? "1 linje igjen" : "\(aktive.count) linjer igjen")
                     .font(.title3).monospacedDigit()
                 if let e = m.eldsteMaaned, let f = forrigeMaaned(e), f.hasPrefix(aar) {
@@ -228,6 +390,8 @@ struct Arbeidsbord: View {
             if let v = valgt, !linjer.contains(where: { $0.id == v }) { valgt = linjer.first?.id }
         }
         .sheet(isPresented: $visFiken) { FikenInnlogging { Task { await m.last(samleNye: true) } }.arkStorrelse() }
+        // Tannhjulet som på de andre skjermene (gk-regnskap-3-07): Hent fra Fiken nå, Logg ut av Fiken, Aritma
+        .toolbar { InnstillingerKnapp() }
     }
 
     private var stromm: some View {
@@ -351,10 +515,10 @@ private struct LinjeHode: View {
             Text([m.konto(for: linje)?.navn, datoTekst(linje.dato)].compactMap { $0 }.joined(separator: " · "))
                 .font(.callout).foregroundStyle(.secondary)
             HStack(alignment: .firstTextBaseline) {
-                Text(linje.mottaker ?? linje.tittel).font(.system(size: 22, weight: .semibold))
+                Text(linje.mottaker ?? linje.tittel).font(.title.weight(.semibold))
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer()
-                Text(kr(linje.kroner)).font(.system(size: 28, weight: .semibold)).monospacedDigit().fixedSize()
+                Text(kr(linje.kroner)).font(.largeTitle.weight(.semibold)).monospacedDigit().fixedSize()
                     .foregroundStyle(linje.belop > 0 ? Color.green : Color.primary)
             }
             if let b = brikke(s) {
@@ -469,6 +633,8 @@ struct KursTavle: View {
                 }
             }
             .navigationTitle("Kurs til faktura")
+            // Tannhjulet som på de andre skjermene (gk-regnskap-3-07)
+            .toolbar { InnstillingerKnapp() }
             .navigationDestination(for: Kurs.self) { k in
                 KursView(kurs: k)
                     .environmentObject(km).environmentObject(sm).environmentObject(web).environmentObject(store).environmentObject(disk)

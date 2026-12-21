@@ -14,7 +14,8 @@ struct MacHoved: View {
     @EnvironmentObject var web: FikenWeb
     @EnvironmentObject var disk: GoogleDisk
     @State private var visFiken = false
-    @State private var googleFeil: String?
+    /// Innstillinger-menyen (⌘,) åpner samme side som tannhjulet (gk-regnskap-3-07)
+    @ObservedObject private var innstillinger = MacInnstillinger.felles
 
     private struct Del: Identifiable {
         let fane: Store.Fane
@@ -42,12 +43,15 @@ struct MacHoved: View {
     @AppStorage("regnskap-mac-design") private var design = MacDesign.klassisk.rawValue
 
     var body: some View {
-        // Magasin er et alternativt design som testes en uke (Tor 13.12.2026). Bryteren står i verktøylinja i begge.
-        if design == MacDesign.magasin.rawValue {
-            MagasinHoved(merker: merker)
-        } else {
-            klassisk
+        Group {
+            // Magasin er et alternativt design som testes en uke (Tor 13.12.2026). Bryteren står i verktøylinja i begge.
+            if design == MacDesign.magasin.rawValue {
+                MagasinHoved(merker: merker)
+            } else {
+                klassisk
+            }
         }
+        .sheet(isPresented: $innstillinger.vis) { InnstillingerView().arkStorrelse() }
     }
 
     private var klassisk: some View {
@@ -100,17 +104,13 @@ struct MacHoved: View {
                 Label("Google: innlogget", systemImage: "checkmark.circle")
                     .font(.callout).foregroundStyle(.secondary)
             } else {
+                // Feiler innloggingen, kommer feilen i banneret øverst med Prøv igjen (gk-regnskap-3-09)
                 Button("Logg inn med Google", systemImage: "person.crop.circle.badge.exclamationmark") {
-                    Task {
-                        do { try await disk.loggInn(); googleFeil = nil } catch { googleFeil = norskFeil(error) }
-                    }
+                    Task { await disk.loggInnMedBanner() }
                 }
                 Text("Uten Google kjenner ikke appen kursene i kalenderen og arkene på Disk.")
                     .font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-            }
-            if let googleFeil {
-                Text(googleFeil).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(.horizontal, 12)

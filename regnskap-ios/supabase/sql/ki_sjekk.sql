@@ -81,4 +81,5 @@ grant execute on function public.regnskap_ki_sjekk_siste() to authenticated;
 -- Feiljakt 2026-12-13-regnskap-ki-aldri-ny: linjer KI-sjekken har sett men ikke foreslått konto for (kikonto fyller den)
 create table if not exists public.regnskap_ki_sett (linje_id text primary key, sett timestamptz not null default now());
 alter table public.regnskap_ki_sett enable row level security;
--- policy owner_all: is_owner()
+drop policy if exists owner_all on public.regnskap_ki_sett;
+create policy owner_all on public.regnskap_ki_sett for all using (is_owner()) with check (is_owner());

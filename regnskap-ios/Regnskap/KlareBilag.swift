@@ -85,19 +85,46 @@ final class KlareBilagModell: ObservableObject {
         // Bare nye eller endrede tekster sendes (huskes som lengde per bilag).
         var sendt = (UserDefaults.standard.dictionary(forKey: "tlf-tekst-sendt-v1") as? [String: Int]) ?? [:]
         let nyeTekster = tekster.filter { sendt[String($0.key)] != $0.value.count }
+        // Sendes i biter på høyst ca. 200 000 tegn, ikke alle i ett stort kall (gjennomgang 21.12.2026)
         if !nyeTekster.isEmpty {
-            let body: [String: Any] = ["p_tekster": Dictionary(uniqueKeysWithValues: nyeTekster.map { (String($0.key), String($0.value.prefix(20000))) })]
-            if (try? await API.rpc("regnskap_tlf_tekst", body)) != nil {
-                for (k, v) in nyeTekster { sendt[String(k)] = v.count }
+            var biter: [[(Int, String)]] = [[]]
+            var storrelse = 0
+            for (k, v) in nyeTekster {
+                let t = String(v.prefix(20000))
+                if storrelse + t.count > 200_000, !(biter.last ?? []).isEmpty { biter.append([]); storrelse = 0 }
+                biter[biter.count - 1].append((k, t))
+                storrelse += t.count
+            }
+            var noeSendt = false
+            for bit in biter where !bit.isEmpty {
+                let body: [String: Any] = ["p_tekster": Dictionary(uniqueKeysWithValues: bit.map { (String($0.0), $0.1) })]
+                do {
+                    _ = try await API.rpc("regnskap_tlf_tekst", body)
+                    for (k, _) in bit { sendt[String(k)] = nyeTekster[k]?.count }
+                    noeSendt = true
+                } catch {
+                    // Bakgrunnsarbeid Tor ikke venter på: logges, og tekstene sendes på nytt neste gang
+                    API.loggFeil("Supabase regnskap_tlf_tekst feilet: \(norskFeil(error))", sted: "regnskap-klare-bilag")
+                    break
+                }
+            }
+            if noeSendt {
                 UserDefaults.standard.set(sendt, forKey: "tlf-tekst-sendt-v1")
                 await store.last()
             }
         }
 
         // 2. Alle åpne utbetalinger på alle bankkontoene
+        // Linjene forsiden alt har hentet brukes – Fiken spørres bare for kontoer forsiden ikke har linjer fra
+        // (gjennomgang 21.12.2026: før ble alle kontoene hentet side for side på nytt)
         if sm.kontoer.isEmpty { await sm.last() }
         var linjer: [(Banklinje, Bankkontovalg)] = []
         for konto in sm.kontoer {
+            let kjente = sm.samlet.filter { !$0.ignorert && sm.konto(for: $0)?.id == konto.id }
+            if !kjente.isEmpty || sm.ikkeFort[konto.id] == 0 {
+                linjer += kjente.map { ($0, konto) }
+                continue
+            }
             var side = 0, antall = 0
             while side < 20 {
                 guard let s = try? await web.get("bank/bkbf/linjer?bankkonto=\(konto.id)&inkluderBehandlet=false&inkluderIgnorert=false&nyesteForst=false&pageNumber=\(side)") else { break }
@@ -305,7 +332,6 @@ struct KlareBilagOkt: View {
     @State private var i = 0
     @State private var fort = 0
     @State private var hoppet = 0
-    @State private var optjent = 0
     @State private var startMaaned: String?
     @State private var ferdigVist = false
 
@@ -348,9 +374,8 @@ struct KlareBilagOkt: View {
             if let b = naa {
                 BanklinjeView(linje: b.linje,
                               okt: OktKobling(tittel: "\(i + 1) av \(alle.count)", direkte: true) { pts in
-                                  if let pts {
+                                  if pts != nil {
                                       fort += 1
-                                      optjent += pts
                                       kb.fjern(b.id)
                                       withAnimation(redusert ? .default : .spring(response: 0.35, dampingFraction: 0.6)) { ferdigVist = true }
                                       Task {
@@ -373,7 +398,7 @@ struct KlareBilagOkt: View {
                         }
                     }
             } else {
-                OktFerdig(type: .bilag, fort: fort, hoppet: hoppet, optjent: optjent, startMaaned: startMaaned, fortsett: fortsett)
+                OktFerdig(type: .bilag, fort: fort, hoppet: hoppet, startMaaned: startMaaned, fortsett: fortsett)
             }
         }
         .overlay(alignment: .top) {

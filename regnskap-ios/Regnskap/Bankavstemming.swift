@@ -63,7 +63,15 @@ struct BankavstemmingRad: View {
                     }
                 }
             } else if let feil {
-                Text(feil).foregroundStyle(.red)
+                // Oransje med «Prøv igjen» i raden (én feil per måned), lagret i app_feil (gjennomgang 21.12.2026)
+                VStack(alignment: .leading, spacing: 6) {
+                    Label(feil, systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Prøv igjen", systemImage: "arrow.clockwise") { Task { await hent() } }
+                        .buttonStyle(.borderless)
+                        .font(.subheadline.weight(.semibold))
+                }
             } else {
                 HStack { ProgressView(); Text("Henter saldoen i Fiken").foregroundStyle(.secondary) }
             }
@@ -88,10 +96,11 @@ struct BankavstemmingRad: View {
             let (data, _) = try await API.funksjon("saldo", ["kontokode": konto, "dato": dato], timeout: 30)
             struct Svar: Decodable { let saldo: Double?; let feil: String? }
             let s = try JSONDecoder().decode(Svar.self, from: data)
-            if let v = s.saldo { fiken = v } else { feil = s.feil ?? "Fikk ingen saldo fra Fiken" }
+            if let v = s.saldo { fiken = v } else { feil = "Fiken (saldo): \(s.feil ?? "svarte uten saldo")" }
         } catch {
-            feil = norskFeil(error)
+            feil = "Fikk ikke saldoen fra Fiken: \(norskFeil(error))"
         }
+        if let feil { API.loggFeil(feil, sted: "regnskap-banksaldo") }
     }
 }
 
