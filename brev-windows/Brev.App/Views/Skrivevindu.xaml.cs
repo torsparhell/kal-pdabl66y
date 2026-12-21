@@ -1198,8 +1198,6 @@ namespace Brev.Win.Views
             }
         }
 
-        }
-
         private async void Rot_Drop(object sender, DragEventArgs e)
         {
             if (!e.DataView.Contains(StandardDataFormats.StorageItems))
