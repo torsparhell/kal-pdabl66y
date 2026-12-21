@@ -247,9 +247,25 @@ namespace Brev.Win.Views
 
             try
             {
-                MessageBody innhold = _innholdId == rad.Id && _innhold != null
-                    ? _innhold
-                    : await Epost.Tjeneste.FetchBodyAsync(konto, rad.Epost);
+                MessageBody innhold;
+                if (_innholdId == rad.Id && _innhold != null)
+                {
+                    innhold = _innhold;
+                }
+                else
+                {
+                    try
+                    {
+                        innhold = await Epost.Tjeneste.FetchBodyAsync(konto, rad.Epost);
+                        Soklager.LeggTekst(rad.Epost, innhold);
+                    }
+                    catch (Exception) when (Soklager.Innhold(rad.Epost) is MessageBody lagret)
+                    {
+                        // Serveren svarer ikke, eller e-posten er flyttet siden søket fant den: vis det som ligger på PC-en
+                        // (tekst uten bilder og vedlegg)
+                        innhold = lagret;
+                    }
+                }
                 if (versjon != _versjon)
                 {
                     return;

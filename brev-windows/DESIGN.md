@@ -26,6 +26,7 @@
 - **Samme e-post i flere kontoer** (Tor 18.12.2026, som iPhone/Mac): en konto kan skjule dubletter (`hideInbox`, bryteren «Vis alt fra innboksen» under Kontoer i Innstillinger). Kopien vises da ikke i Innboks og Festet, men står i kontoens egen innboks. Arkiver, slett, lest og festet gjøres på alle kopiene; Angre tar dem tilbake. Bryteren følger kontosynken (`brev_push_kontoer.skjul_innboks`); sparhell.no er satt til å skjule.
 - **«✦ Hva gjør vi med denne?»** (Tor 18.12.2026, skisse godkjent): stor blå knapp rett under e-posten i leseren, med «Si noe» ved siden av; svaret kommer på samme sted, med «Sonnet»/«Haiku» og «Skjul». Hele punktet ordrett: seksjonen «Hva gjør vi med denne – hele punktet» nederst.
 - **De ni tingene uten skisse (Tor 21.12.2026 kl. 23:41):** dra navnebobler, Sending, Utsett/Utsatt, Fiken-kort, invitasjon og møter, utkast-kort, bildevisning, foldbar vedleggsliste, egen menyrekkefølge, blå ✦. Valgene står i seksjonen «Ni ting uten skisse» nederst – Tor kan snu hver av dem.
+- **Søk** (Tor 21.12.2026, uten skisse): «Søk i all e-post» – treff fra PC-en med en gang, serveren fyller på; linje med antall treff og «Alle mapper»; blå navnebobler foran feltet. Se «Søk og lokalt lager» nederst.
 - **Aldri ellipser** i knapper, titler og navn. Forhåndsvisningen av e-postteksten kan kuttes, som i Mail.
 - Rødt brukes ikke for ting Tor skal gjøre.
 - **Feil vises i et banner øverst**, aldri i bokser (Tor 13.12.2026): hva som feilet, feilkoden, meldingen, «Prøv igjen», «Kopier feilteksten» og ×. Rolig mørk grå med rav-gult merke, ikke rødt. Høyst tre, nyeste øverst.
@@ -105,3 +106,11 @@ Tor: «Og brev på windows vil jeg drag and droppe navneboblene. Og bygg de ni t
 - **Rekkefølge i menyen:** Innstillinger → Generelt → «Rekkefølge i menyen», med pil opp og pil ned på hver postkasse og «Tilbake til vanlig rekkefølge». Gjelder venstremenyen i Klassisk og «Innboks ⌄» i Magasin. Ikke dra.
 - **Blå ✦:** når Claude har et forslag til gjøremål, er ✦ i leseren blå («Claude har forslag»); menyen har «Legg til i Gjøreliste», «Avvis forslaget» og «Lag eget gjøremål».
 - «Filtre som egne postkasser» fantes alt (under postkassene i venstremenyen og i «Innboks ⌄»).
+
+## Søk og lokalt lager (Tor 21.12.2026: «Lokal søkeindeks … søk i teksten, og søk på serveren med navnebobler», ingen skisse)
+- Det lokale lageret (`%LOCALAPPDATA%\Brev\sok\epost.db`, SQLite): de 1000 nyeste e-postene per konto fra innboks, arkiv og sendt, med hode, tekst og HTML uten bilder og vedlegg. Fylles i bakgrunnen, én e-post om gangen, høyst hvert 20. minutt, ikke på målt nett. En e-post kjennes igjen på Message-ID, så den finnes igjen etter flytting.
+- Søket: lokale treff med en gang, serveren etter 0,45 s pause (Enter: straks) – innboks og arkiv, eller mappen du står i; «Alle mapper» tar også Søppelpost, Papirkurv og Sendt. Siste 35 dager først, så resten. Høyst 300 treff, nyeste først, i de vanlige datogruppene.
+- `fra:`, `til:`, `emne:` og "eksakt frase" kan også skrives rett i feltet (som på iPhone/Mac).
+- Svarer ikke serveren når en e-post åpnes, vises teksten som ligger på PC-en.
+- Valg tatt uten Tor: navneboblene står foran feltet (ikke inni), og knappen heter «Alle mapper» (Mac har «Innboks / Alle mapper» som to valg).
+

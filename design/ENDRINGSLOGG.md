@@ -1199,3 +1199,4 @@ Hele beskrivelsen: `brev-windows/DESIGN.md` «Ni ting uten skisse». Ikke prøvd
 - Gjøreliste-nettsiden: raden «Handle N ting» øverst i Gjøremål (som i appene), åpner den felles lista; +15 poeng når alt er krysset av.
 - Hjem-nettsiden: Handleliste-flisa bruker den felles lista. Synlig endring: en vare som krysses av, forsvinner fra flisa med Angre i boblen (før sto den gjennomstreket i seks timer); nye brikker «+ vare» (Pleier å kjøpe) og «Hele lista» under feltet.
 - Angre: revert commitene «Gjøreliste nett: …» og «Hjem nett: …» fra 22.12.2026.
+- Brev Windows 22.12.2026: søkefeltet heter «Søk i all e-post» og viser treff fra det lokale lageret og serveren, med linja «N treff i innboks og arkiv», knappen «Alle mapper» og blå navnebobler foran feltet. **Endrer oppførsel:** søket viste før bare det som var hentet i postkassen. Angre: revert «lokal søkeindeks».

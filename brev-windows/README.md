@@ -46,7 +46,7 @@ og står under Innstillinger → Generelt.
   øverst i lista med «Prøv igjen» – aldri en boks.
 - **Taster:** E arkiver, Delete/# slett, U lest/ulest, S fest, Enter åpne, Esc lukk e-posten (lista blir bred), F5 hent,
   Ctrl+Z angre, `/` smal venstrekolonne. Lista står også i Innstillinger → Hurtigtaster.
-- **Søket** leter bare i e-posten som alt er hentet (avsender, emne, forhåndsvisning). Søk på serveren kommer senere.
+- **Søket** (22.12.2026) leter i all e-post: først i det som ligger på PC-en (de 1000 nyeste per konto, også i teksten), så på serveren i innboks og arkiv. «Alle mapper» tar med resten. Velg en person fra forslagene for å søke bare på e-post fra eller til den personen (navneboble foran feltet).
 - **Festet** viser festede e-poster i innboksene.
 
 ## Skrive, svare og sende (steg 3, 13.12.2026)
@@ -126,6 +126,7 @@ resten går til Edge-funksjonen `brev-stemme` (Claude Haiku, ca. 5 øre per svar
 | Logg | `%LOCALAPPDATA%\Brev\logg\` |
 | Feil som venter på å bli sendt til Supabase | `%LOCALAPPDATA%\Brev\feil-ventende\` |
 | Buffer for visning av e-post (WebView2) | `%LOCALAPPDATA%\Brev\visning\` |
+| Det lokale lageret til søket (kan slettes, bygges opp igjen) | `%LOCALAPPDATA%\Brev\sok\epost.db` |
 
 Brev viser ingen feilbokser (fra 13.12.2026). Feil som du må vite om, står i **feilbanneret** øverst i vinduet:
 hva som feilet (for eksempel «Henting fra sparhell.no»), feilkoden, meldingen, **Prøv igjen** når det går an,

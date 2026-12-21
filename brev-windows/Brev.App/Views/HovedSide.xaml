@@ -706,13 +706,22 @@
                         FontWeight="SemiBold"
                         TextWrapping="Wrap" />
 
-                    <AutoSuggestBox
-                        x:Name="Sok"
-                        Grid.Row="1"
-                        Margin="12,4,12,8"
-                        PlaceholderText="Søk i e-posten som er hentet"
-                        QueryIcon="Find"
-                        TextChanged="Sok_TextChanged" />
+                    <!-- Søkefeltet: navneboblene (fra:/til:/emne:) står foran teksten. Flyttes til toppen i Magasin. -->
+                    <Grid x:Name="SokFelt" Grid.Row="1" Margin="12,4,12,8" ColumnSpacing="6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel x:Name="SokBobler" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" />
+                        <AutoSuggestBox
+                            x:Name="Sok"
+                            Grid.Column="1"
+                            PlaceholderText="Søk i all e-post"
+                            QueryIcon="Find"
+                            UpdateTextOnSelect="False"
+                            TextChanged="Sok_TextChanged"
+                            QuerySubmitted="Sok_QuerySubmitted" />
+                    </Grid>
 
                     <ProgressBar
                         x:Name="Henter"
@@ -720,7 +729,31 @@
                         IsIndeterminate="True"
                         Visibility="Collapsed" />
 
-                    <StackPanel x:Name="Feillinjer" Grid.Row="3" Spacing="2" />
+                    <StackPanel Grid.Row="3">
+                        <!-- Mens du søker: hvor det letes og hvor mange treff, og knappen som tar med alle mappene -->
+                        <Grid x:Name="SokLinje" Margin="16,0,12,6" ColumnSpacing="8" Visibility="Collapsed">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <ProgressRing x:Name="SokRing" Width="14" Height="14" IsActive="False" VerticalAlignment="Center" />
+                            <TextBlock
+                                x:Name="SokStatus"
+                                Grid.Column="1"
+                                VerticalAlignment="Center"
+                                TextWrapping="Wrap"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <ToggleButton
+                                x:Name="SokAlleMapper"
+                                Grid.Column="2"
+                                Content="Alle mapper"
+                                Padding="10,3,10,4"
+                                Click="SokAlleMapper_Click"
+                                ToolTipService.ToolTip="Søk også i Sendt, Søppelpost og de andre mappene" />
+                        </Grid>
+                        <StackPanel x:Name="Feillinjer" Spacing="2" />
+                    </StackPanel>
 
                     <ListView
                         x:Name="Liste"

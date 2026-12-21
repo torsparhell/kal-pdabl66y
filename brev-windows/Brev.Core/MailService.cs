@@ -456,6 +456,115 @@ public sealed class MailService : IAsyncDisposable
             return ut;
         }, cancellationToken);
 
+    /// <summary>
+    /// Hodene (uten forhåndsvisning) til de nyeste e-postene i en spesialmappe – til det lokale lageret.
+    /// Mangler mappen, er lista tom.
+    /// </summary>
+    public Task<IReadOnlyList<MessageSummary>> FetchHeadersAsync(Account account, MailFolderKind kind, int limit, CancellationToken cancellationToken = default) =>
+        RunAsync<IReadOnlyList<MessageSummary>>(account, async (connection, client, ct) =>
+        {
+            IMailFolder folder;
+            try
+            {
+                folder = await SpecialFolderAsync(account, connection, client, kind, create: false, ct).ConfigureAwait(false);
+            }
+            catch (MailException ex) when (ex.Kind == MailErrorKind.FolderMissing)
+            {
+                return Array.Empty<MessageSummary>();
+            }
+            await OpenAsync(client, folder, write: false, ct).ConfigureAwait(false);
+            if (limit <= 0 || folder.Count == 0) return Array.Empty<MessageSummary>();
+            var min = Math.Max(0, folder.Count - limit);
+            var fetched = await folder.FetchAsync(min, -1, HodeDeler, ct).ConfigureAwait(false);
+            var validity = folder.UidValidity;
+            return fetched
+                .Where(s => s.UniqueId.IsValid)
+                .Select(s => ToSummary(account.Id, folder.FullName, validity, s))
+                .ToList();
+        }, cancellationToken);
+
+    private const MessageSummaryItems HodeDeler = MessageSummaryItems.UniqueId | MessageSummaryItems.Envelope | MessageSummaryItems.Flags
+        | MessageSummaryItems.InternalDate | MessageSummaryItems.BodyStructure | MessageSummaryItems.References;
+
+    /// <summary>
+    /// Bare teksten i e-posten (tekstdelen og HTML-delen) – ikke bilder, vedlegg eller kalender. Til det lokale
+    /// lageret. Merker IKKE e-posten som lest.
+    /// </summary>
+    public Task<(string? Text, string? Html)> FetchTextAsync(Account account, MessageSummary message, CancellationToken cancellationToken = default) =>
+        RunAsync<(string? Text, string? Html)>(account, async (connection, client, ct) =>
+        {
+            var folder = await FolderAsync(connection, client, message.Folder, ct).ConfigureAwait(false);
+            await OpenAsync(client, folder, write: false, ct).ConfigureAwait(false);
+            CheckValidity(account, folder, message.UidValidity);
+            var uid = new UniqueId(message.Uid);
+            var fetched = await folder.FetchAsync(new[] { uid }, MessageSummaryItems.UniqueId | MessageSummaryItems.BodyStructure, ct).ConfigureAwait(false);
+            var structure = fetched.FirstOrDefault() ?? throw NotFound(account);
+            if (structure.Body == null) return (null, null);
+            string? html = null, text = null;
+            // Tekstdelen holder til søket; HTML-en hentes bare når den er liten nok til å lagres
+            var textPart = structure.TextBody;
+            var htmlPart = structure.HtmlBody;
+            if (textPart != null)
+                text = (await folder.GetBodyPartAsync(uid, textPart, ct).ConfigureAwait(false) as TextPart)?.Text;
+            if (htmlPart != null && htmlPart.Octets <= EpostLager.MaksHtml)
+                html = (await folder.GetBodyPartAsync(uid, htmlPart, ct).ConfigureAwait(false) as TextPart)?.Text;
+            return (text, html);
+        }, cancellationToken);
+
+    /// <summary>
+    /// Søker på serveren i en spesialmappe og gir de nyeste treffene (høyst <paramref name="limit"/>).
+    /// <paramref name="since"/>: bare e-post fra og med denne datoen. Mangler mappen, er lista tom.
+    /// </summary>
+    public Task<IReadOnlyList<MessageSummary>> SearchAsync(Account account, MailFolderKind kind, Sokesporsmal query, DateTimeOffset? since = null, int limit = 60, CancellationToken cancellationToken = default) =>
+        RunAsync<IReadOnlyList<MessageSummary>>(account, async (connection, client, ct) =>
+        {
+            IMailFolder folder;
+            try
+            {
+                folder = await SpecialFolderAsync(account, connection, client, kind, create: false, ct).ConfigureAwait(false);
+            }
+            catch (MailException ex) when (ex.Kind == MailErrorKind.FolderMissing)
+            {
+                return Array.Empty<MessageSummary>();
+            }
+            return await SearchCoreAsync(account, client, folder, query, since, limit, ct).ConfigureAwait(false);
+        }, cancellationToken);
+
+    /// <summary>Søker på serveren i en navngitt mappe.</summary>
+    public Task<IReadOnlyList<MessageSummary>> SearchAsync(Account account, string folderPath, Sokesporsmal query, DateTimeOffset? since = null, int limit = 60, CancellationToken cancellationToken = default) =>
+        RunAsync<IReadOnlyList<MessageSummary>>(account, async (connection, client, ct) =>
+        {
+            var folder = await FolderAsync(connection, client, folderPath, ct).ConfigureAwait(false);
+            return await SearchCoreAsync(account, client, folder, query, since, limit, ct).ConfigureAwait(false);
+        }, cancellationToken);
+
+    private static async Task<IReadOnlyList<MessageSummary>> SearchCoreAsync(Account account, ImapClient client, IMailFolder folder,
+        Sokesporsmal query, DateTimeOffset? since, int limit, CancellationToken cancellationToken)
+    {
+        if (query.ErTomt || limit <= 0) return Array.Empty<MessageSummary>();
+        await OpenAsync(client, folder, write: false, cancellationToken).ConfigureAwait(false);
+        var imap = query.TilImap();
+        if (since is DateTimeOffset fra) imap = imap.And(SearchQuery.DeliveredAfter(fra.UtcDateTime.Date));
+        var treff = await folder.SearchAsync(imap, cancellationToken).ConfigureAwait(false);
+        if (treff.Count == 0) return Array.Empty<MessageSummary>();
+        IList<UniqueId> uids = treff.OrderByDescending(u => u.Id).Take(limit).ToList();
+        IList<IMessageSummary> fetched;
+        try
+        {
+            fetched = await folder.FetchAsync(uids, HodeDeler | MessageSummaryItems.PreviewText, cancellationToken).ConfigureAwait(false);
+        }
+        catch (ImapCommandException)
+        {
+            fetched = await folder.FetchAsync(uids, HodeDeler, cancellationToken).ConfigureAwait(false);
+        }
+        var validity = folder.UidValidity;
+        return fetched
+            .Where(s => s.UniqueId.IsValid)
+            .Select(s => ToSummary(account.Id, folder.FullName, validity, s))
+            .OrderByDescending(m => m.Date)
+            .ToList();
+    }
+
     /// <summary>De nyeste e-postene i en navngitt mappe, nyeste først.</summary>
     public Task<IReadOnlyList<MessageSummary>> FetchSummariesAsync(Account account, string folderPath, int limit = 60, CancellationToken cancellationToken = default) =>
         RunAsync<IReadOnlyList<MessageSummary>>(account, async (connection, client, ct) =>

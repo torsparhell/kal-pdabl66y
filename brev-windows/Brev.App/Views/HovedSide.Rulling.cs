@@ -164,6 +164,10 @@ namespace Brev.Win.Views
         /// <summary>Husker e-posten øverst i lista (den første raden som synes).</summary>
         private void HuskTopp()
         {
+            if (SokLinje.Visibility == Visibility.Visible)
+            {
+                return; // Lista viser søketreff – plassen i postkassen skal stå som den var
+            }
             string? id = ToppId();
             if (id == null || _maaRulle)
             {

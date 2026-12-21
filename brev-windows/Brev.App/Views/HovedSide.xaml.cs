@@ -862,7 +862,7 @@ namespace Brev.Win.Views
             _postkasseVersjon++;
             _postkasseHenter = false;
             PostkasseTittel.Text = postkasse.Tittel;
-            Sok.Text = "";
+            TomSok(stille: true);
             _eposter = new List<MessageSummary>();
             _postkasseFeil = Array.Empty<AccountFailure>();
 
@@ -902,31 +902,29 @@ namespace Brev.Win.Views
                 PostkasseType.Utboks => KladdLager.Utboks.Select(KladdLager.SomRad),
                 _ => _eposter,
             };
+            // Mens du søker, viser lista treffene (lageret, det som er hentet og serveren) – ikke postkassen
+            bool soker = SokAktivt && SokLinje.Visibility == Visibility.Visible;
+            if (soker)
+            {
+                kilde = _sokTreff;
+            }
             kilde = kilde.Where(m => !_skjult.ContainsKey(m.Id) && Epost.Finn(m.AccountId) != null);
             // Utsatt e-post står bare i «Utsatt» til den våkner (som iPhone/Mac)
-            if (_postkasse.ErFraInnboksen && _postkasse.Type != PostkasseType.Utsatt)
+            if (!soker && _postkasse.ErFraInnboksen && _postkasse.Type != PostkasseType.Utsatt)
             {
                 kilde = kilde.Where(m => !Utsatt.Er(m));
             }
             // «Send og arkiver»: samtalen er ute av lista med en gang Send trykkes (arkiveres når svaret er levert)
-            if (_sendOgArkiver.Count > 0 && _postkasse.ErFraInnboksen)
+            if (!soker && _sendOgArkiver.Count > 0 && _postkasse.ErFraInnboksen)
             {
                 kilde = kilde.Where(m => !SkjultAvSendOgArkiver(m));
             }
-            kilde = _postkasse.ErFraInnboksen ? SlaSammenMotesvar(kilde) : kilde;
-
-            string sok = Sok.Text.Trim();
-            if (sok.Length > 0)
-            {
-                kilde = kilde.Where(m =>
-                    Inneholder(m.FromDisplay, sok) || Inneholder(m.FromAddress, sok)
-                    || Inneholder(m.Subject, sok) || Inneholder(m.Preview, sok));
-            }
+            kilde = _postkasse.ErFraInnboksen && !soker ? SlaSammenMotesvar(kilde) : kilde;
 
             _liste.Sett(kilde.ToList(), Epost.Finn);
 
             // Var den åpne e-posten borte fra lista (flyttet et annet sted), står leseren tom
-            if (_apen != null && _liste.Finn(_apen.Id) == null && sok.Length == 0)
+            if (_apen != null && _liste.Finn(_apen.Id) == null && !soker)
             {
                 VisIngenEpost();
             }
@@ -1000,21 +998,20 @@ namespace Brev.Win.Views
             return _eposter.Where(m => !fraServer.Contains(m.Id)).Concat(lokale.Select(KladdLager.SomRad));
         }
 
-        private static bool Inneholder(string? tekst, string sok) =>
-            !string.IsNullOrEmpty(tekst) && tekst.Contains(sok, StringComparison.CurrentCultureIgnoreCase);
-
         private void OppdaterTomTilstand()
         {
             bool tom = _liste.Antall == 0;
-            bool laster = _postkasse.ErFraInnboksen ? !_forsteHentingFerdig
+            bool sokVises = SokAktivt && SokLinje.Visibility == Visibility.Visible;
+            bool laster = sokVises ? _sokSoker
+                : _postkasse.ErFraInnboksen ? !_forsteHentingFerdig
                 : _postkasse.Type != PostkasseType.Utboks && _postkasseHenter;
 
             ForsteHenting.Visibility = tom && laster ? Visibility.Visible : Visibility.Collapsed;
             ForsteRing.IsActive = tom && laster;
             Liste.Visibility = tom ? Visibility.Collapsed : Visibility.Visible;
             TomTekst.Visibility = tom && !laster ? Visibility.Visible : Visibility.Collapsed;
-            TomTekst.Text = Sok.Text.Trim().Length > 0
-                ? "Ingen treff i e-posten som er hentet."
+            TomTekst.Text = sokVises
+                ? "Ingen treff."
                 : _postkasse.Type switch
                 {
                     PostkasseType.Innboks or PostkasseType.KontoInnboks => "Innboksen er tom.",
@@ -1026,7 +1023,7 @@ namespace Brev.Win.Views
                     PostkasseType.FraClaude => "Ingen forslag nå. Utkast Claude lager til deg, dukker opp her.",
                     _ => "Ingen e-post her.",
                 };
-            Henter.Visibility = !tom && (_henter || _postkasseHenter) ? Visibility.Visible : Visibility.Collapsed;
+            Henter.Visibility = !tom && !sokVises && (_henter || _postkasseHenter) ? Visibility.Visible : Visibility.Collapsed;
         }
 
         // Kontoer og generell feil som alt står i feilbanneret – så samme feil ikke lagres i app_feil hvert 2. minutt
@@ -1132,8 +1129,6 @@ namespace Brev.Win.Views
             }
         }
 
-        private void Sok_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args) => VisListe();
-
         // =====================================================================
         // Henting
         // =====================================================================
@@ -1165,6 +1160,8 @@ namespace Brev.Win.Views
                     _innboks.RemoveAll(m => tattUt.Contains(m.Id));
                 }
                 Adressebok.Legg(_innboks);
+                Soklager.Legg(_innboks);       // hodene i det lokale lageret, så ny e-post er søkbar med en gang
+                Soklager.FyllIBakgrunnen();    // de 1000 nyeste per konto med tekst (høyst hvert 20. minutt)
                 OppdaterKopier();
                 _generellFeil = null;
                 foreach (MailException feil in svar.Failures.Select(f => f.Error))
@@ -1302,6 +1299,7 @@ namespace Brev.Win.Views
                 IReadOnlyList<MessageSummary>[] lister = await Task.WhenAll(oppgaver);
                 _sendt = lister.SelectMany(l => l).ToList();
                 Adressebok.Legg(_sendt);
+                Soklager.Legg(_sendt);
                 // Mottakerne i Sendt (500 siste per konto), høyst én gang i døgnet – de du har skrevet til, foreslås først
                 _ = Adressebok.HentFraSendtAsync();
             }
@@ -1389,6 +1387,10 @@ namespace Brev.Win.Views
             }
             _eposter = MailService.Merge(lister).ToList();
             Adressebok.Legg(_eposter);
+            if (postkasse.Type is PostkasseType.Sendt or PostkasseType.Arkiv)
+            {
+                Soklager.Legg(_eposter);
+            }
             _postkasseFeil = feil;
             if (generell != null)
             {
@@ -2322,9 +2324,9 @@ namespace Brev.Win.Views
             }
             if (SkriverITekst())
             {
-                if (e.Key == VirtualKey.Escape && Sok.Text.Length > 0)
+                if (e.Key == VirtualKey.Escape && SokAktivt)
                 {
-                    Sok.Text = "";
+                    TomSok();
                     Liste.Focus(FocusState.Programmatic);
                     e.Handled = true;
                 }

@@ -12,6 +12,8 @@
 
   <ItemGroup>
     <PackageReference Include="MailKit" Version="5.0.0" />
+    <!-- Det lokale lageret (søkeindeksen, 22.12.2026): SQLite følger med som e_sqlite3.dll, ingenting å installere. -->
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.11" />
   </ItemGroup>
 
   <ItemGroup>

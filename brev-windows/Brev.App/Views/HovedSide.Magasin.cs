@@ -56,8 +56,8 @@ namespace Brev.Win.Views
             MagasinClaude.Child = null;
             MagasinLinjer.Children.Remove(InnloggingMangler);
             MagasinLinjer.Children.Remove(Oppdatering);
-            ListeFlate.Children.Remove(Sok);
-            MagasinSok.Children.Remove(Sok);
+            ListeFlate.Children.Remove(SokFelt);
+            MagasinSok.Children.Remove(SokFelt);
 
             if (magasin)
             {
@@ -69,9 +69,9 @@ namespace Brev.Win.Views
                 MagasinClaude.Child = ClaudeKnappen;
                 MagasinLinjer.Children.Insert(0, InnloggingMangler);
                 MagasinLinjer.Children.Add(Oppdatering);
-                Grid.SetRow(Sok, 0);
-                Sok.Margin = new Thickness(0, 6, 0, 0);
-                MagasinSok.Children.Add(Sok);
+                Grid.SetRow(SokFelt, 0);
+                SokFelt.Margin = new Thickness(0, 6, 0, 0);
+                MagasinSok.Children.Add(SokFelt);
                 ListeKolonne.MinWidth = 0;
                 Leseren.Magasin = true;
                 Leseren.VisLukk = false;
@@ -85,9 +85,9 @@ namespace Brev.Win.Views
                 Fot.Children.Insert(0, InnloggingMangler);
                 Fot.Children.Insert(1, ClaudeKnappen);
                 Fot.Children.Insert(2, Oppdatering);
-                Grid.SetRow(Sok, 1);
-                Sok.Margin = new Thickness(12, 4, 12, 8);
-                ListeFlate.Children.Add(Sok);
+                Grid.SetRow(SokFelt, 1);
+                SokFelt.Margin = new Thickness(12, 4, 12, 8);
+                ListeFlate.Children.Add(SokFelt);
                 ListeKolonne.MinWidth = 300;
                 Leseren.Magasin = false;
                 Leseren.VisLukk = true;
