@@ -15,14 +15,20 @@ enum SitatTekst {
         let ren = RenTekst.ryddet(tekst).replacingOccurrences(of: "\r", with: "")
         let linjer = ren.components(separatedBy: "\n")
         guard let i = startPåHistorikk(linjer) else { return nil }
-        var nytt = linjer[..<i].joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-        var hist = Array(linjer[i...])
+        let delt = delSitat(Array(linjer[i...]))
+        var hist = delt.sitat
+        let under = delt.under
+        // Svar skrevet UNDER sitatet (eller mellom sitatene) er ny tekst og skal vises, mens sitatet
+        // skjules – samme hvor avsenderen svarte (Tor 21.12.2026: Egil Dammen svarte under, og svaret
+        // forsvant sammen med Tors egen tekst)
+        var topp = linjer[..<i].joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
         // «Notert! Den 2026-12-05 13:05, skrev Tor Sparhell:» på samme linje: hodet hører til historikken
-        if let r = nytt.range(of: #"(?:(?:Den|On)\s|\d{1,2}\.\s+[A-Za-zæøåÆØÅ]+\.?,?\s+\d{4})[^\n]{0,160}\b(?:skrev|wrote)\b[^:\n]{0,120}:\s*$"#,
+        if let r = topp.range(of: #"(?:(?:Den|On)\s|\d{1,2}\.\s+[A-Za-zæøåÆØÅ]+\.?,?\s+\d{4})[^\n]{0,160}\b(?:skrev|wrote)\b[^:\n]{0,120}:\s*$"#,
                               options: .regularExpression) {
-            hist.insert(String(nytt[r.lowerBound...]), at: 0)
-            nytt = String(nytt[..<r.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+            hist.insert(String(topp[r.lowerBound...]), at: 0)
+            topp = String(topp[..<r.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
         }
+        let nytt = [topp, under].filter { !$0.isEmpty }.joined(separator: "\n\n")
         let historikk = rydd(hist)
         guard !historikk.isEmpty else { return nil }
         // Bare historikk (f.eks. videresendt uten egen tekst): ryddes, men legges ikke i et sitat,
@@ -49,6 +55,33 @@ enum SitatTekst {
     /// Teksten nøyaktig som den kom, for «Vis original»
     static func original(_ tekst: String) -> String {
         "<div style=\"white-space: pre-wrap\">\(lenk(esc(tekst)))</div>"
+    }
+
+    /// Skiller sitatet (hodet «… skrev:» og linjene med «>») fra tekst avsenderen har skrevet under
+    /// eller mellom sitatene. Gjelder bare sitat med «>»: videresendinger og Outlooks «Fra:»-hoder har
+    /// ingen haker, og der er alt under hodet historikk.
+    static func delSitat(_ hist: [String]) -> (sitat: [String], under: String) {
+        let harHaker = { (l: String) in l.trimmingCharacters(in: .whitespaces).hasPrefix(">") }
+        guard hist.contains(where: harHaker) else { return (hist, "") }
+        let første = hist[0].trimmingCharacters(in: .whitespaces).lowercased()
+        let svarHode = harHaker(hist[0]) || første.hasSuffix("skrev:") || første.hasSuffix("wrote:")
+        guard svarHode else { return (hist, "") }
+        var sitat: [String] = [], under: [String] = []
+        var sistISitat = true
+        for (k, linje) in hist.enumerated() {
+            let t = linje.trimmingCharacters(in: .whitespaces)
+            if k == 0 || harHaker(linje) {
+                sitat.append(linje); sistISitat = true
+            } else if t.isEmpty {
+                if sistISitat { sitat.append(linje) } else { under.append(linje) }
+            } else {
+                // Et nytt «… skrev:»-hode midt i (sitat i sitatet uten haker) hører til sitatet
+                let l = t.lowercased()
+                if l.hasSuffix(" skrev:") || l.hasSuffix(" wrote:") { sitat.append(linje); sistISitat = true; continue }
+                under.append(linje); sistISitat = false
+            }
+        }
+        return (sitat, under.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     // MARK: - Hvor historikken starter (samme tegn som iPhone-leseren bruker for «Vis historikk»)

@@ -892,9 +892,13 @@ final class MailStore: ObservableObject {
     /// regner den ut når e-postene endres, ikke ved hver tegning (gj-b14-02).
     func samtale(for item: MailItem) -> [MailItem] {
         let alle = Self.collapseThreads(visibleItems).members
-        var liste = alle.values.first(where: { $0.contains { $0.id == item.id } }) ?? [item]
-        var sett = Set(liste.map { $0.info.messageId?.description ?? $0.id })
-        for t in thread(for: item) where sett.insert(t.info.messageId?.description ?? t.id).inserted {
+        // Samme e-post to ganger (f.eks. i Sendt og i «Alle e-poster») vises én gang, og kladder aldri
+        // (Tor 21.12.2026: «de to øverste er vel like og trengs ikke å vises begge»)
+        var sett = Set<String>()
+        var liste: [MailItem] = []
+        let medlemmer = alle.values.first(where: { $0.contains { $0.id == item.id } }) ?? [item]
+        for t in medlemmer + thread(for: item) where (t.id == item.id || !t.erKladd)
+            && sett.insert(t.info.messageId?.description ?? t.id).inserted {
             liste.append(t)
         }
         return liste.sorted { $0.date < $1.date }
@@ -910,7 +914,7 @@ final class MailStore: ObservableObject {
         var changed = true
         while changed {
             changed = false
-            for c in pool where found[c.id] == nil && c.accountID == item.accountID {
+            for c in pool where found[c.id] == nil && c.accountID == item.accountID && !c.erKladd {
                 let cids = Self.threadIDs(c)
                 let linked = !cids.isDisjoint(with: ids)
                 let sameSubject = key.count > 3 && Self.threadSubject(c.subject) == key
@@ -965,7 +969,7 @@ final class MailStore: ObservableObject {
         guard let svc = service(item.accountID) else { return }
         let funnet = await svc.finnISamtale(messageIDs: mangler, rot: rot)
         let finnes = Set((items + folderItems.values.flatMap { $0 } + searchResults + samtaleTillegg).map(\.id))
-        let nye = funnet.filter { !finnes.contains($0.id) }
+        let nye = funnet.filter { !finnes.contains($0.id) && !$0.erKladd }
         guard !nye.isEmpty else { return }
         samtaleTillegg += nye.map { var i = $0; i.preview = PreviewDisk.get(i); return i }
     }

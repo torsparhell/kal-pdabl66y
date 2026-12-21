@@ -43,6 +43,10 @@ struct MailItem: Identifiable, Hashable, Sendable {
 
     var date: Date { info.date ?? info.internalDate ?? .distantPast }
 
+    /// Kladd (\\Draft). Gmails «Alle e-poster» har med kladdene, og de har samme References som samtalen –
+    /// da sto en gammel kladd som egen e-post i samtalen, dobbelt med den sendte (Tor 21.12.2026)
+    var erKladd: Bool { info.flags.contains { if case .draft = $0 { return true } else { return false } } }
+
     var sender: EmailAddress? { Self.firstAddress(info.fromAddresses) }
 
     var senderName: String {
