@@ -15,6 +15,7 @@ on:
     branches: [main]
     paths:
       - "hjem-android/**"
+      - "felles/HandleAndroid/**"
       - ".github/workflows/hjem-android.yml"
       - "!**/*.md"
   workflow_dispatch:

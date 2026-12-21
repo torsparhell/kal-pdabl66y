@@ -164,11 +164,12 @@ class HjemModell : ViewModel() {
         if (dag != Dato.idag) dag = Dato.idag
         if (!innlogget) return
         sendVentende()
+        no.sparhell.handlefelles.HandleLager.last()   // handlelista hentes av den felles koden
         val nr = endringsNr
         try {
             val seksTimer = Instant.now().minusSeconds(6 * 3600).toString()
             val l = viewModelScope.async {
-                Api.rest("GET", "hjem_liste", Api.q("select" to "*", "or" to "(done.eq.false,done_at.gte.$seksTimer)", "order" to "created_at"))
+                Api.rest("GET", "hjem_liste", Api.q("select" to "*", "liste" to "neq.handle", "or" to "(done.eq.false,done_at.gte.$seksTimer)", "order" to "created_at"))
             }
             val b = viewModelScope.async {
                 Api.rest("GET", "hjem_beskjed", Api.q("select" to "*", "arkivert" to "eq.false", "order" to "created_at.desc", "limit" to "20"))
@@ -258,6 +259,7 @@ class HjemModell : ViewModel() {
         Api.loggUt()
         innlogget = false
         liste = emptyList(); beskjeder = emptyList()
+        no.sparhell.handlefelles.HandleLager.tomAlt()
         Api.prefs.edit().remove("cache-liste").remove("cache-beskjed").remove("cache-sted").remove("cache-tid").remove("ventende").apply()
         antallVentende = 0
     }
@@ -267,6 +269,7 @@ class HjemModell : ViewModel() {
     fun leggTil(tekst: String, type: String, frist: String?) {
         val t = tekst.trim()
         if (t.isEmpty()) return
+        if (type == "handle") { no.sparhell.handlefelles.HandleLager.leggTil(t); return }   // den felles handlelista
         val id = java.util.UUID.randomUUID().toString()
         val body = JSONObject().put("id", id).put("liste", type).put("tekst", t).put("laget_av", hvem)
             .put("frist", if (type == "huske" && frist != null) frist else JSONObject.NULL)
