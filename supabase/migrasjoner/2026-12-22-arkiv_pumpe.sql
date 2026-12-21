@@ -11,17 +11,17 @@ begin
          feil = 'avbrutt (tid, minne eller CPU-grense i Edge)', rekkefolge = null, lagt_i_ko = now()
    where status = 'henter' and indeksert < now() - interval '150 seconds';
   select count(*) into ko from arkiv.dokument where status = 'ko';
-  select count(*) into aktive from arkiv.dokument where status = 'henter';
+  select count(*) into aktive from arkiv.dokument where status = 'henter' and indeksert > now() - interval '20 seconds';   -- eldre = trolig drept, opptar ikke plass
   mb := round(pg_database_size(current_database()) / 1048576.0, 1);
   if mb >= grense_mb then
-    if aktive = 0 then
+    if not exists (select 1 from arkiv.dokument where status = 'henter') then
       insert into arkiv.kjoringslogg (handling, status, feil) values ('pumpe', 'stopp_plass', mb || ' MB, ' || ko || ' i kø');
       perform arkiv.pumpe_stopp();
     end if;
     return 'stopp: plass ' || mb || ' MB';
   end if;
   if ko = 0 then
-    if aktive = 0 then
+    if not exists (select 1 from arkiv.dokument where status = 'henter') then
       insert into arkiv.kjoringslogg (handling, status, feil) values ('pumpe', 'ferdig', mb || ' MB');
       perform arkiv.pumpe_stopp();
     end if;
