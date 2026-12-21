@@ -1027,9 +1027,9 @@ async function feirKjor(){
     if(!rolig){
       m.animate([{transform:"scale(.4)",opacity:0},{transform:"scale(1.12)",opacity:1,offset:.6},{transform:"scale(1)",opacity:1}],{duration:320,easing:"ease-out"});
       for(let i=0;i<70;i++){const k=document.createElement("div");k.dataset.feir="1";
-        k.style.cssText="position:absolute;left:50%;top:50%;width:10px;height:15px;border-radius:2px;opacity:0;background:"+["#F4C542","#fff","#7FD1AE","#F08A5D","#6EB5FF"][i%5];b.appendChild(k);
+        k.style.cssText="position:absolute;left:50%;top:50%;width:"+(b.clientWidth>700?16:11)+"px;height:"+(b.clientWidth>700?24:16)+"px;border-radius:2px;opacity:0;background:"+["#F4C542","#fff","#7FD1AE","#F08A5D","#6EB5FF"][i%5];b.appendChild(k);
         const a=Math.random()*6.283,l=(.25+Math.random()*.75)*Math.max(innerWidth,innerHeight)*.62;
-        k.animate([{transform:"none",opacity:1},{transform:"translate("+Math.cos(a)*l+"px,"+(Math.sin(a)*l+180)+"px) rotate("+Math.random()*720+"deg)",opacity:0}],{duration:1150,easing:"cubic-bezier(.1,.7,.4,1)"})}}
+        k.animate([{opacity:1},{opacity:1,offset:.6},{opacity:0}],{duration:1150});k.animate([{transform:"none"},{transform:"translate("+Math.cos(a)*l+"px,"+(Math.sin(a)*l+180)+"px) rotate("+Math.random()*720+"deg)"}],{duration:1150,easing:"cubic-bezier(.1,.7,.4,1)"})}}
     for(let t=0;t<1200&&(t<450||!feirKo.length);t+=50)await vent(50);
   }
   if(!rolig)await b.animate([{opacity:1},{opacity:0}],{duration:200}).finished;
@@ -1044,7 +1044,7 @@ async function start(){
   lesLayout();tegnRute();
   await lastAlt();
   const ch=sb.channel("hjem");
-  ch.on("postgres_changes",{event:"INSERT",schema:"public",table:"chore_log"},p=>{feire(p);lastSenere("tasks")});
+  ch.on("postgres_changes",{event:"INSERT",schema:"public",table:"chore_log"},p=>{feire(p);if(harType("gjoremal")||harType("husk"))lastOppgaver().then(()=>oppdater(["gjoremal","husk"])).catch(()=>{})});
   ["hjem_liste","hjem_beskjed","hjem_innstillinger"].forEach(t=>ch.on("postgres_changes",{event:"*",schema:"public",table:t},()=>lastSenere(t)));
   ch.subscribe();
   setInterval(()=>{tittel();oppdater(["klokke"])},15000);
