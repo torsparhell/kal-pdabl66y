@@ -1049,3 +1049,6 @@ Almanakk: endrede vakter oransje med ⚠ i måneden (iPhone og Mac), vaktbånd l
 
 ## 21.12.2026 – Ro: kodegjennomgang, tomme tilstander og bevegelse (lette funn)
 - Fokus og Nettsteder: tom tilstand som ContentUnavailableView med korte linjer. Angre-boblen respekterer Reduser bevegelse. Størrelses-glidebryteren har VoiceOver-etikett. Angre: tilbakestill commiten.
+
+## 21.12.2026 – Budsjett: kodegjennomgang, lette funn
+- Ingen tekst kuttes med «…» (kategori, gruppe, mottaker), rødt → oransje for negative tall og feil, «Mer» → «Flere valg», feilbanneret med systemglass uten skygge, feil i Diverse og Over tid går til feilbanneret. Død kode fjernet. Angre: tilbakestill commiten.

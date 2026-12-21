@@ -562,17 +562,6 @@ enum Gjentakelse: String, Codable, CaseIterable, Identifiable {
         case .arlig: return "Hvert år"
         }
     }
-    func neste(etter d: Date) -> Date? {
-        let c = Calendar(identifier: .gregorian)
-        switch self {
-        case .aldri: return nil
-        case .ukentlig: return c.date(byAdding: .day, value: 7, to: d)
-        case .annenhver: return c.date(byAdding: .day, value: 14, to: d)
-        case .manedlig: return c.date(byAdding: .month, value: 1, to: d)
-        case .kvartal: return c.date(byAdding: .month, value: 3, to: d)
-        case .arlig: return c.date(byAdding: .year, value: 1, to: d)
-        }
-    }
 }
 
 struct Planlagt: Codable, Identifiable, Hashable {

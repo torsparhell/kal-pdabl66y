@@ -231,7 +231,7 @@ struct KlarTilFordelingLinje: View {
         }
         .foregroundStyle(klar < -0.5 ? Color.white : (klar > 0.5 ? Color.white : Color.primary))
         .padding(.horizontal, 16).padding(.vertical, 8)
-        .background(klar < -0.5 ? Color.red : (klar > 0.5 ? Color.green : Color.secondary.opacity(0.12)))
+        .background(klar < -0.5 ? Color.orange : (klar > 0.5 ? Color.green : Color.secondary.opacity(0.12)))
     }
 }
 
@@ -348,7 +348,7 @@ struct MacKategoriInspektor: View {
                 ForEach(transaksjoner) { t in
                     HStack {
                         VStack(alignment: .leading) {
-                            Text(t.tittel).lineLimit(1)
+                            Text(t.tittel)
                             Text("\(Fmt.kortDato(t.dato)) · \(t.konto ?? "")").font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()

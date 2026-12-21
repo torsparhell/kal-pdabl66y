@@ -30,7 +30,7 @@ struct PlanView: View {
                         LabeledContent("Utgifter", value: Fmt.belop(sumUtgifter)).monospacedDigit()
                         LabeledContent("Til overs") {
                             Text(Fmt.belop(inntekt - sumUtgifter)).monospacedDigit().fontWeight(.semibold)
-                                .foregroundStyle(inntekt - sumUtgifter < 0 ? Color.red : Color.green)
+                                .foregroundStyle(inntekt - sumUtgifter < 0 ? Color.orange : Color.green)
                         }
                         if !utgifter.isEmpty {
                             NavigationLink("Utgifter per kategori") { SnittView(snitt: utgifter) }
@@ -196,7 +196,7 @@ struct GjeldView: View {
                     LabeledContent("Gjeldfri", value: f.formatted(.dateTime.month(.wide).year().locale(Locale(identifier: "nb_NO"))))
                     LabeledContent("Renter totalt", value: Fmt.belop(b.renter)).monospacedDigit()
                 } else {
-                    Text("Beløpet dekker ikke rentene. Øk nedbetalingen.").foregroundStyle(.red)
+                    Text("Beløpet dekker ikke rentene. Øk nedbetalingen.").foregroundStyle(.orange)
                 }
             } footer: {
                 Text("Budsjetter beløpet i kategorien «Nedbetaling forbrukslån» hver måned, så ser du at gjelda går ned uten å logge inn i banken.")
@@ -450,7 +450,7 @@ struct OverTidView: View {
                 Button { visVelger = true } label: {
                     LabeledContent("Kategorier") {
                         Text(valgteKategorier.isEmpty ? "Alle" : valgteKategorier.sorted().joined(separator: ", "))
-                            .lineLimit(1).foregroundStyle(.secondary)
+                            .foregroundStyle(.secondary)
                     }
                 }
                 .foregroundStyle(.primary)
@@ -499,6 +499,7 @@ struct OverTidView: View {
         catch {
             if (error as? URLError)?.code == .cancelled || error is CancellationError { return }
             lastFeil = true
+            store.vis(error)
         }
     }
 }

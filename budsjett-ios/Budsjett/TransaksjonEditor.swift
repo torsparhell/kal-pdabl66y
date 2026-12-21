@@ -285,7 +285,7 @@ struct KategoriVelger: View {
                 Text(navn).foregroundStyle(.primary)
                 Spacer()
                 if let belop {
-                    Text(Fmt.belop(belop)).monospacedDigit().foregroundStyle(belop < 0 ? Color.red : Color.secondary)
+                    Text(Fmt.belop(belop)).monospacedDigit().foregroundStyle(belop < 0 ? Color.orange : Color.secondary)
                 }
                 if valg == v { Image(systemName: "checkmark").foregroundStyle(.tint) }
             }

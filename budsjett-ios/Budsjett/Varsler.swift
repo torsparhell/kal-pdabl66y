@@ -31,8 +31,7 @@ struct FeilBanner: View {
                 .accessibilityLabel("Lukk")
         }
         .padding(12)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .frame(maxWidth: 560)
     }
 }

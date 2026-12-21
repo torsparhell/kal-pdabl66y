@@ -141,7 +141,7 @@ struct KontoRad: View {
             Spacer()
             Text(Fmt.belop(konto.saldo))
                 .monospacedDigit()
-                .foregroundStyle(konto.saldo < 0 ? Color.red : Color.primary)
+                .foregroundStyle(konto.saldo < 0 ? Color.orange : Color.primary)
         }
     }
 }
@@ -285,7 +285,7 @@ struct TransaksjonRad: View {
                     if !t.godkjent {
                         Circle().fill(.tint).frame(width: 8, height: 8).accessibilityLabel("Ikke godkjent")
                     }
-                    Text(t.tittel).lineLimit(1)
+                    Text(t.tittel)
                 }
                 HStack(spacing: 4) {
                     if t.erForslag {
@@ -295,7 +295,6 @@ struct TransaksjonRad: View {
                     Text(t.kategoriTekst + (t.erForslag && t.detalj != nil && t.detalj != t.kategori ? " · \(t.detalj!)" : ""))
                         .font(.subheadline)
                         .foregroundStyle(t.trengerKategori ? Color.orange : Color.secondary)
-                        .lineLimit(1)
                 }
                 if visKonto, let k = t.konto {
                     Text(k).font(.caption).foregroundStyle(.tertiary)
@@ -341,7 +340,7 @@ struct KobleBankView: View {
         NavigationStack {
             List {
                 if let feil {
-                    Section { Text(feil).foregroundStyle(.red) }
+                    Section { Text(feil).foregroundStyle(.orange) }
                 }
                 Section {
                     ForEach(treff) { b in

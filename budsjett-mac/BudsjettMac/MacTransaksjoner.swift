@@ -50,17 +50,17 @@ struct MacTransaksjoner: View {
                 TableColumn("") { t in statusIkon(t) }.width(22)
                 TableColumn("Dato", value: \.dato) { t in Text(Fmt.kortDato(t.dato)).monospacedDigit() }
                     .width(min: 70, ideal: 80)
-                TableColumn("Konto") { t in Text(t.konto ?? "").foregroundStyle(.secondary).lineLimit(1) }
+                TableColumn("Konto") { t in Text(t.konto ?? "").foregroundStyle(.secondary) }
                     .width(min: 90, ideal: 140)
                 TableColumn("Mottaker") { t in
-                    Text(t.tittel).lineLimit(1).help(t.tekst ?? t.tittel)
+                    Text(t.tittel).help(t.tekst ?? t.tittel)
                 }
                 .width(min: 160, ideal: 260)
                 TableColumn("Kategori") { t in
                     KategoriCelle(t: t) { await last() }
                 }
                 .width(min: 140, ideal: 200)
-                TableColumn("Notat") { t in Text(t.notat ?? t.detalj ?? "").foregroundStyle(.secondary).lineLimit(1) }
+                TableColumn("Notat") { t in Text(t.notat ?? t.detalj ?? "").foregroundStyle(.secondary) }
                     .width(min: 80, ideal: 160)
                 TableColumn("Beløp", value: \.belop) { t in
                     Text(Fmt.belop(t.belop, presis: true)).monospacedDigit()
@@ -230,7 +230,7 @@ struct KategoriCelle: View {
 
     var body: some View {
         if t.overforing_konto_id != nil || !(t.deler ?? []).isEmpty || t.kilde == "startsaldo" {
-            Text(t.kategoriTekst).foregroundStyle(.secondary).lineLimit(1)
+            Text(t.kategoriTekst).foregroundStyle(.secondary)
         } else {
             Menu {
                 if let a = t.forslag?.alternativer, !a.isEmpty {
@@ -243,7 +243,6 @@ struct KategoriCelle: View {
             } label: {
                 Text(t.kategoriTekst)
                     .foregroundStyle(t.trengerKategori ? Color.orange : (t.erForslag ? Color.purple : Color.primary))
-                    .lineLimit(1)
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
@@ -352,7 +351,7 @@ struct MacGjennomgang: View {
             Image(systemName: t.erForslag ? "sparkles" : "questionmark.circle")
                 .foregroundStyle(t.erForslag ? Color.purple : Color.orange)
             VStack(alignment: .leading, spacing: 1) {
-                Text(t.tittel).lineLimit(1)
+                Text(t.tittel)
                 Text("\(Fmt.kortDato(t.dato)) · \(t.konto ?? "")").font(.caption).foregroundStyle(.secondary)
             }
             Spacer()

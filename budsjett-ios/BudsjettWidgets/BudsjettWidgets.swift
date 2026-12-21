@@ -67,7 +67,7 @@ struct BudsjettWidgetView: View {
     let entry: BudsjettEntry
     var body: some View {
         let d = entry.data
-        let farge: Color = d.klar < -0.5 ? .red : d.klar > 0.5 ? .green : .secondary
+        let farge: Color = d.klar < -0.5 ? .orange : d.klar > 0.5 ? .green : .secondary
         switch family {
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 1) {
@@ -91,7 +91,7 @@ struct BudsjettWidgetView: View {
                     if !d.overforbruk.isEmpty {
                         Label(family == .systemMedium ? "Over: " + d.overforbruk.prefix(3).joined(separator: ", ") : "\(d.overforbruk.count) over budsjett",
                               systemImage: "exclamationmark.circle.fill")
-                            .font(.caption).foregroundStyle(.red).lineLimit(1)
+                            .font(.caption).foregroundStyle(.orange).lineLimit(1)
                     }
                     if d.aaSePaa > 0 {
                         Label("\(d.aaSePaa) å se på", systemImage: "tray.full").font(.caption).foregroundStyle(.secondary)

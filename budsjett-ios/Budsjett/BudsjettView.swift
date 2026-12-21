@@ -3,7 +3,7 @@ import SwiftUI
 extension BudsjettKategori.Status {
     var farge: Color {
         switch self {
-        case .negativ: return .red
+        case .negativ: return .orange
         case .kreditt: return .orange
         case .underfinansiert: return .yellow
         case .ok: return .green
@@ -88,7 +88,7 @@ struct BudsjettView: View {
                 Divider()
                 Button { visOmMetoden = true } label: { Label("Slik virker budsjettet", systemImage: "questionmark.circle") }
             } label: { Image(systemName: "ellipsis") }
-                .accessibilityLabel("Mer")
+                .accessibilityLabel("Flere valg")
         }
         // «Fordel automatisk» uthevet nederst i søylen, der tommelen hviler (Tor 30.11.2026)
         ToolbarItemGroup(placement: .bottomBar) {
@@ -229,7 +229,6 @@ struct GruppeRad: View {
                         .rotationEffect(.degrees(lukket ? 0 : 90))
                         .foregroundStyle(.secondary)
                     Text(gruppe.navn == "Kredittkortbetalinger" ? "Kredittkort" : gruppe.navn)
-                        .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Text(Fmt.kolonne(kat.reduce(0) { $0 + $1.fordelt })).frame(width: Kolonne.bredde, alignment: .trailing)
@@ -253,7 +252,7 @@ struct RegnearkRad: View {
     var body: some View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(kategori.navn).font(.subheadline).lineLimit(1)
+                Text(kategori.navn).font(.subheadline)
                 if let f = kategori.malFremdrift {
                     ProgressView(value: f)
                         .tint(f >= 1 ? Color.green : Color.yellow)
@@ -293,7 +292,7 @@ struct KlarTilFordeling: View {
     let pengealder: Int?
     // En rolig linje under tittelen, ikke et helfarget felt (Tor 30.11.2026)
     var body: some View {
-        let farge: Color = belop < -0.5 ? .red : (belop > 0.5 ? .green : .secondary)
+        let farge: Color = belop < -0.5 ? .orange : (belop > 0.5 ? .green : .secondary)
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Circle().fill(farge).frame(width: 8, height: 8).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
             Text(belop < -0.5 ? "Fordelt for mye" : "Klar til fordeling")

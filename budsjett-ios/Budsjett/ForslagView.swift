@@ -322,6 +322,7 @@ struct UndergrupperView: View {
     }
 
     private func last() async {
-        grupper = (try? await API.shared.hent(UndergruppeListe.self, "undergrupper").undergrupper) ?? []
+        do { grupper = try await API.shared.hent(UndergruppeListe.self, "undergrupper").undergrupper }
+        catch { grupper = []; store.vis(error) }
     }
 }

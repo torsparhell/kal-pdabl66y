@@ -210,7 +210,7 @@ struct Hovedvindu: View {
                         Spacer()
                         Text(Fmt.kolonne(k.saldo))
                             .monospacedDigit()
-                            .foregroundStyle(k.saldo < -0.5 ? Color.red : Color.secondary)
+                            .foregroundStyle(k.saldo < -0.5 ? Color.orange : Color.secondary)
                     }
                     .tag(Seksjon.konto(k.id))
                 }
@@ -248,7 +248,7 @@ struct MacLogin: View {
             }
             .formStyle(.grouped)
             .frame(width: 380)
-            if let feil { Text(feil).foregroundStyle(.red).font(.callout) }
+            if let feil { Text(feil).foregroundStyle(.orange).font(.callout) }
             Button {
                 Task { await login() }
             } label: {
@@ -283,7 +283,7 @@ struct MacLogin: View {
 extension BudsjettKategori.Status {
     var farge: Color {
         switch self {
-        case .negativ: return .red
+        case .negativ: return .orange
         case .kreditt: return .orange
         case .underfinansiert: return .yellow
         case .ok: return .green

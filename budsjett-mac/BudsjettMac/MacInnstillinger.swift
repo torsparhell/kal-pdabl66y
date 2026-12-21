@@ -35,7 +35,7 @@ private struct BankerFane: View {
                         VStack(alignment: .leading) {
                             Text(k.aspsp)
                             Group {
-                                if let f = k.feilTekst { Text(f).foregroundStyle(.red) }
+                                if let f = k.feilTekst { Text(f).foregroundStyle(.orange) }
                                 else if let g = k.gyldig_til.flatMap(Fmt.datoFraTid) {
                                     Text("Samtykket gjelder til \(g.formatted(date: .long, time: .omitted))")
                                         .foregroundStyle(g.timeIntervalSinceNow < 14 * 86400 ? Color.orange : Color.secondary)
@@ -330,7 +330,7 @@ struct MacKobleBank: View {
                 }
             }
             .overlay { if laster { ProgressView() } }
-            if let feil { Text(feil).foregroundStyle(.red).font(.callout).padding(8) }
+            if let feil { Text(feil).foregroundStyle(.orange).font(.callout).padding(8) }
             Divider()
             HStack {
                 Text("Du logger inn med BankID hos banken. Appen får bare lese saldo og transaksjoner – den kan aldri flytte penger.")

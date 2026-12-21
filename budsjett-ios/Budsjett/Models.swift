@@ -283,11 +283,14 @@ enum Fmt {
     }()
     static func dag(_ s: String) -> Date? { isoDag.date(from: String(s.prefix(10))) }
     static func iso(_ d: Date) -> String { isoDag.string(from: d) }
-    static func manedNavn(_ d: Date) -> String {
+    private static let manedFormat: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "nb_NO")
         f.dateFormat = "LLLL yyyy"
-        return f.string(from: d).capitalized(with: Locale(identifier: "nb_NO"))
+        return f
+    }()
+    static func manedNavn(_ d: Date) -> String {
+        manedFormat.string(from: d).capitalized(with: Locale(identifier: "nb_NO"))
     }
     static func kortDato(_ s: String) -> String {
         guard let d = dag(s) else { return s }

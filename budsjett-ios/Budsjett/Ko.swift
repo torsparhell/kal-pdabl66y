@@ -22,8 +22,6 @@ struct BudsjettOp: Codable, Identifiable {
 }
 
 enum BudsjettKo {
-    static let handlinger: Set<String> = ["fordel", "flytt", "sett_kategori", "godkjenn", "auto_fordel", "transaksjon_lagre", "transaksjon_slett"]
-
     private static var url: URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
