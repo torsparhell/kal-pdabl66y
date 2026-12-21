@@ -31,6 +31,22 @@ struct EventEditorView: View {
     @State private var tolketSlutt: Date?
     /// Arket der sluttdag og sluttid velges (Tor 11.12.2026, skisse A)
     @State private var velgerSlutt = false
+    /// Slik hendelsen var da skjemaet åpnet – endret Tor noe, kan arket ikke dras bort ved et uhell
+    /// (gjennomgang 21.12.2026: endringer i en eksisterende hendelse forsvant ved sveip ned)
+    @State private var opprinnelig: Avtrykk
+
+    private struct Avtrykk: Equatable {
+        var title, location, notes: String
+        var start, end: Date
+        var allDay: Bool
+        var attendees: [Attendee]
+        var alertMinutes: Int?
+        init(_ d: EventDraft) {
+            title = d.title; location = d.location; notes = d.notes
+            start = d.start; end = d.end; allDay = d.allDay
+            attendees = d.attendees; alertMinutes = d.alertMinutes
+        }
+    }
 
     private let initialFocus: EditorField?
     /// Det lille arket «Endre tid» fra tidsraden på hendelseskortet (Tor 12.12.2026): bare start, slutt og
@@ -45,6 +61,7 @@ struct EventEditorView: View {
         _originalRecurrence = State(initialValue: draft.recurrence)
         _recurrenceLoaded = State(initialValue: draft.recurrence != nil || draft.existing?.recurring != true)
         _tolkning = State(initialValue: TittelTolkning(draft))
+        _opprinnelig = State(initialValue: Avtrykk(draft))
         initialFocus = focus
         self.bareTid = bareTid
         self.onSaved = onSaved
@@ -190,7 +207,8 @@ struct EventEditorView: View {
         }
         // Ny hendelse med noe skrevet i: arket kan ikke dras bort ved et uhell (feiljakt gk-felles-17).
         // «Avbryt» lukker som før.
-        .interactiveDismissDisabled(harSkrevetNy)
+        // Gjelder også endringer i en hendelse som finnes (gjennomgang 21.12.2026).
+        .interactiveDismissDisabled(harSkrevetNy || (isEditing && Avtrykk(draft) != opprinnelig))
         .presentationDetents(bareTid ? [.height(540), .large] : [.large])
         .presentationDragIndicator(bareTid ? .visible : .automatic)
     }
@@ -639,6 +657,8 @@ struct RecurrenceEditor: View {
         }
     }
 
+    private static let dager: [(String, String)] = [("MO", "M"), ("TU", "T"), ("WE", "O"), ("TH", "T"), ("FR", "F"), ("SA", "L"), ("SU", "S")]
+
     private var preset: Preset {
         guard let r = rule else { return .none }
         if custom { return .custom }
@@ -664,6 +684,28 @@ struct RecurrenceEditor: View {
                 }
                 Picker("Enhet", selection: Binding(get: { r.frequency }, set: { rule?.frequency = $0; rule?.byDay = [] })) {
                     ForEach(RecurrenceFrequency.allCases) { Text($0.title).tag($0) }
+                }
+                // Ukedager, som på Mac (gjennomgang 21.12.2026: fantes bare der)
+                if r.frequency == .weekly {
+                    HStack(spacing: 6) {
+                        ForEach(Self.dager, id: \.0) { kode, bokstav in
+                            let på = r.byDay.contains(kode)
+                            Button {
+                                var d = rule?.byDay ?? []
+                                if på { d.removeAll { $0 == kode } } else { d.append(kode) }
+                                rule?.byDay = Self.dager.map(\.0).filter { d.contains($0) }
+                            } label: {
+                                Text(bokstav)
+                                    .font(.subheadline.weight(.semibold))
+                                    .frame(maxWidth: .infinity, minHeight: 36)
+                                    .foregroundStyle(på ? Color.white : Color.primary)
+                                    .background(på ? Color.accentColor : Color(.tertiarySystemFill), in: Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(på ? .isSelected : [])
+                        }
+                    }
+                    .sensoryFeedback(.selection, trigger: r.byDay)
                 }
             }
             Picker("Slutter", selection: Binding(get: { endMode }, set: setEndMode)) {

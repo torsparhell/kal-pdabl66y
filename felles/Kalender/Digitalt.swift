@@ -102,10 +102,19 @@ extension CalendarStore {
         // Få om gangen (Google-kvoten); resten tas neste gang kalenderen hentes
         for k in kandidater.prefix(15) {
             guard let kal = calendar(k.kalender) else { continue }
-            forsokt.insert(k.kalender + "|" + k.googleID)
             let ny = Digitalt.tittel(k.tittel, digital: true)
-            guard (try? await GoogleCalendarAPI.patch(k.googleID, in: kal, fields: ["summary": ny], send: false)) != nil
-            else { continue }
+            // Nettfeil: prøv igjen neste gang. Andre feil (Google sier nei): ikke prøv igjen, men logg det
+            // (gjennomgang 21.12.2026: et nettbrudd stoppet merkingen for godt)
+            do {
+                _ = try await GoogleCalendarAPI.patch(k.googleID, in: kal, fields: ["summary": ny], send: false)
+                forsokt.insert(k.kalender + "|" + k.googleID)
+            } catch let feil where Self.erNettfeil(feil) {
+                continue
+            } catch {
+                forsokt.insert(k.kalender + "|" + k.googleID)
+                KalenderFeil.logg("digitalt", KalenderApp.beskriv(error), detaljer: ["feil": String(describing: error), "tittel": k.tittel])
+                continue
+            }
             for (id, e) in allEvents where e.calendarKey == k.kalender
                 && (e.eventID == k.googleID || e.recurringEventID == k.googleID) && e.title == k.tittel {
                 allEvents[id]?.title = ny

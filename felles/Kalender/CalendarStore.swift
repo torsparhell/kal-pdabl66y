@@ -35,6 +35,8 @@ final class CalendarStore: ObservableObject {
     @Published private(set) var feilkode: String?
     /// Endringen Google avviste, så «Prøv igjen» kan sende den på nytt
     private var avvistOp: KoOp?
+    /// Kalenderne som ikke svarte i siste søk (vises øverst i søket med «Prøv igjen»)
+    @Published var sokManglet: [String] = []
     private var iMeldFeil = false
     @Published private(set) var isLoading = false
     /// Sist skjulte hendelse – viser angre-boblen (Skjul.swift, 3.12.2026)
@@ -166,7 +168,7 @@ final class CalendarStore: ObservableObject {
         return false
     }
 
-    private static func erNettfeil(_ e: Error) -> Bool {
+    static func erNettfeil(_ e: Error) -> Bool {
         if erTravel(e) { return true }
         if e is URLError { return true }
         if e is CancellationError { return true }   // oppgaven ble avbrutt mens den ventet: endringen blir i køen
@@ -208,6 +210,7 @@ final class CalendarStore: ObservableObject {
             && (draft.attendees[i].status == nil || draft.attendees[i].status == "needsAction") {
             draft.attendees[i].status = "accepted"
         }
+        if let e = draft.existing { Reisevarsel.flyttet(e.id, nyStart: draft.start) }
         let id = leggIKo(draft, in: target, scope: scope, send: send)
         Task {
             await sendKo()
@@ -289,6 +292,9 @@ final class CalendarStore: ObservableObject {
         if event.id.hasPrefix("lokal-") {
             fjernLokal(event); return
         }
+        // Dobbelttrykk på Slett: den andre slettingen ble liggende i køen, så Angre fjernet bare den ene og
+        // hendelsen ble slettet likevel (gjennomgang 21.12.2026). Én sletting per hendelse.
+        if ko.contains(where: { $0.slett && $0.event?.id == event.id }) { return }
         let op = KoOp(slett: true, scope: KoOp.navn(scope), send: send, event: event)
         ko.append(op); lagreKo()
         var fjernet = [event.id]
@@ -314,6 +320,7 @@ final class CalendarStore: ObservableObject {
         }
         merkSlettet(fjernet)
         fjernFraVisning(Set(fjernet))
+        for id in fjernet { Reisevarsel.fjern(id) }
         // Slettes med en gang på skjermen, med angre-boble (designgjennomgang 20.12.2026). Google får slettingen
         // når boblen er borte; lukkes appen før det, ligger den i køen og sendes neste gang.
         holdtTilbake.insert(op.id)
@@ -680,22 +687,25 @@ final class CalendarStore: ObservableObject {
         let future = CalendarMath.add(.year, 2, to: now)
         let list = calendars.filter { cal in activeSet.map { $0.calendarKeys.contains(cal.id) } ?? true }
         var found: [CalEvent] = []
-        var failures = 0
-        await withTaskGroup(of: [CalEvent]?.self) { group in
+        var mangler: [String] = []
+        await withTaskGroup(of: (String, [CalEvent]?).self) { group in
             for c in list {
                 group.addTask {
                     // Fram i tid og bakover hver for seg, så en ukentlig serie ikke fyller opp alle plassene
                     async let ahead = GoogleCalendarAPI.search(text, in: c, from: now, to: future, limit: 250)
                     async let behind = GoogleCalendarAPI.search(text, in: c, from: past, to: now, limit: 2500)
-                    guard let a = try? await ahead, let b = try? await behind else { return nil }
-                    return a + b.suffix(250)
+                    guard let a = try? await ahead, let b = try? await behind else { return (c.name, nil) }
+                    return (c.name, a + b.suffix(250))
                 }
             }
-            for await events in group {
-                if let events { found += events } else { failures += 1 }
+            for await (navn, events) in group {
+                if let events { found += events } else { mangler.append(navn) }
             }
         }
-        if failures > 0 && failures == list.count { throw CalendarAPIError.server("søket feilet") }
+        // Feiler bare noen av kalenderne, skal søket si det – ellers tror Tor at hendelsen ikke finnes
+        // (gjennomgang 21.12.2026)
+        sokManglet = mangler.sorted()
+        if !mangler.isEmpty && mangler.count == list.count { throw CalendarAPIError.server("søket feilet") }
         // Google søker også i deltakere; behold bare treff der alle ordene finnes et sted
         let hits = found.filter { isVisible($0) && Self.matches($0, words, includeAttendees: true) }
         var added = false

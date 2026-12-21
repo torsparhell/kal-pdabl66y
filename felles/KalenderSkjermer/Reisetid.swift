@@ -11,6 +11,9 @@ struct ReisetidRad: View {
     let event: CalEvent
     @State private var minutter: Int?
     @State private var varslet = false
+    /// Kart fant ikke stedet eller posisjonen mangler: raden skjules i stedet for å stå på «Regner ut» for alltid
+    /// (gjennomgang 21.12.2026)
+    @State private var fantIkke = false
 
     private var aktuell: Bool {
         guard let sted = event.location?.trimmingCharacters(in: .whitespaces), !sted.isEmpty, !event.allDay else { return false }
@@ -19,10 +22,10 @@ struct ReisetidRad: View {
         return om > 0 && om < 48 * 3600
     }
     private var draTid: Date? { minutter.map { event.start.addingTimeInterval(-Double($0) * 60) } }
-    private var noekkel: String { "reisevarsel-" + event.id }
+    private var noekkel: String { Reisevarsel.nokkel(event.id) }
 
     var body: some View {
-        if aktuell {
+        if aktuell && !fantIkke {
             HStack(spacing: 8) {
                 Image(systemName: "car.fill").foregroundStyle(.secondary).frame(width: 20)
                 if let minutter, let draTid {
@@ -47,8 +50,11 @@ struct ReisetidRad: View {
             }
             .padding(.vertical, 2)
             .task(id: event.id) {
-                varslet = UserDefaults.standard.bool(forKey: noekkel)
+                // Varsel lagt før hendelsen ble flyttet, gjelder ikke lenger
+                Reisevarsel.flyttet(event.id, nyStart: event.start)
+                varslet = Reisevarsel.lagtFor(event.id) != nil
                 minutter = await Self.reisetid(til: event.location ?? "", ankomst: event.start)
+                fantIkke = minutter == nil
             }
         }
     }
@@ -74,9 +80,8 @@ struct ReisetidRad: View {
     private func veksleVarsel() async {
         let sentral = UNUserNotificationCenter.current()
         if varslet {
-            sentral.removePendingNotificationRequests(withIdentifiers: [noekkel])
+            Reisevarsel.fjern(event.id)
             varslet = false
-            UserDefaults.standard.set(false, forKey: noekkel)
             return
         }
         guard let draTid, let minutter else { return }
@@ -89,6 +94,6 @@ struct ReisetidRad: View {
         let utloser = UNCalendarNotificationTrigger(dateMatching: Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: naar), repeats: false)
         try? await sentral.add(UNNotificationRequest(identifier: noekkel, content: innhold, trigger: utloser))
         varslet = true
-        UserDefaults.standard.set(true, forKey: noekkel)
+        Reisevarsel.merk(event.id, start: event.start)
     }
 }

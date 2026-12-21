@@ -257,22 +257,38 @@ enum EndringsforslagLager {
         return r
     }
 
+    /// Sant når Supabase svarte 2xx (før ble svaret ikke sjekket, og et forslag kom tilbake uten forklaring –
+    /// gjennomgang 21.12.2026)
+    private static func sendt(_ r: URLRequest, sted: String) async -> Bool {
+        do {
+            let (_, svar) = try await URLSession.shared.data(for: r)
+            let kode = (svar as? HTTPURLResponse)?.statusCode ?? 0
+            if (200..<300).contains(kode) { return true }
+            KalenderFeil.logg(sted, "Supabase svarte HTTP \(kode)", detaljer: ["kode": "HTTP \(kode)"])
+        } catch {
+            KalenderFeil.logg(sted, KalenderApp.beskriv(error), detaljer: ["feil": String(describing: error)])
+        }
+        return false
+    }
+
     /// Lagrer forslaget én gang (finnes det fra før, røres det ikke – Tor kan ha svart på det)
-    static func lagre(_ f: Endringsforslag) async {
+    @discardableResult
+    static func lagre(_ f: Endringsforslag) async -> Bool {
         let rad = Rad(nokkel: f.nokkel, event_id: f.eventID, kalender_id: f.kalenderID, hendelse_tittel: f.hendelseTittel,
                       start: f.start, endringer: f.endringer, emne: f.emne, fra: f.fra, item_id: f.itemID, message_id: f.messageID)
         guard let data = try? enc.encode([rad]),
               let r = await foresporsel("?on_conflict=nokkel", metode: "POST", kropp: data,
-                                        prefer: "resolution=ignore-duplicates,return=minimal") else { return }
-        _ = try? await URLSession.shared.data(for: r)
+                                        prefer: "resolution=ignore-duplicates,return=minimal") else { return false }
+        return await sendt(r, sted: "endringsforslag-lagre")
     }
 
     /// Tor trykket Oppdater («oppdatert») eller Ikke nå («avvist»)
-    static func svar(_ f: Endringsforslag, status: String) async {
+    @discardableResult
+    static func svar(_ f: Endringsforslag, status: String) async -> Bool {
         guard let nokkel = f.nokkel.addingPercentEncoding(withAllowedCharacters: .alphanumerics),
               let data = try? JSONSerialization.data(withJSONObject: ["status": status, "endret": ISO8601DateFormatter().string(from: Date())]),
-              let r = await foresporsel("?nokkel=eq." + nokkel, metode: "PATCH", kropp: data, prefer: "return=minimal") else { return }
-        _ = try? await URLSession.shared.data(for: r)
+              let r = await foresporsel("?nokkel=eq." + nokkel, metode: "PATCH", kropp: data, prefer: "return=minimal") else { return false }
+        return await sendt(r, sted: "endringsforslag-svar")
     }
 
     /// Er forslaget alt besvart (på en annen enhet eller i den andre appen)?
@@ -359,7 +375,7 @@ struct EndringsforslagKort: View {
             } else {
                 ForEach($forslag.endringer) { $d in rad($d) }
                 if let feil {
-                    Text(feil).font(.caption).foregroundStyle(.red)
+                    Label(feil, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange)
                 }
                 HStack(spacing: 8) {
                     Button {
@@ -370,7 +386,9 @@ struct EndringsforslagKort: View {
                     .buttonStyle(.borderedProminent)
                     .disabled(jobber)
                     Button("Ikke nå") {
-                        Task { await EndringsforslagLager.svar(forslag, status: "avvist") }
+                        Task {
+                            if !(await EndringsforslagLager.svar(forslag, status: "avvist")) { svarFeilet() }
+                        }
                         ferdig()
                     }
                     .buttonStyle(.bordered)
@@ -426,6 +444,12 @@ struct EndringsforslagKort: View {
         .accessibilityValue(e.valgt ? "tas med" : "tas ikke med")
     }
 
+    /// Svaret kom ikke fram til Supabase: forslaget kan dukke opp igjen, og det skal Tor få vite
+    private func svarFeilet() {
+        calendar.meldFeil("Svaret på endringsforslaget ble ikke lagret, så forslaget kan komme tilbake.",
+                          tjeneste: "Supabase", sted: "endringsforslag-svar")
+    }
+
     private func oppdater() async {
         let valgte = forslag.endringer.filter(\.valgt)
         guard !valgte.isEmpty else { feil = "Velg minst én linje, eller trykk Ikke nå."; return }
@@ -437,11 +461,12 @@ struct EndringsforslagKort: View {
             let navn = try await calendar.oppdater(calendar.event(hendelse.id) ?? hendelse, med: valgte)
             resultat = "Oppdatert i «\(navn)»"
             lagretOK += 1
-            await EndringsforslagLager.svar(forslag, status: "oppdatert")
+            if !(await EndringsforslagLager.svar(forslag, status: "oppdatert")) { svarFeilet() }
             try? await Task.sleep(for: .seconds(1.6))
             ferdig()
         } catch {
-            feil = "Kom ikke i kalenderen: " + KalenderApp.beskriv(error)
+            calendar.meldFeil("Endringen kom ikke i kalenderen: " + KalenderApp.beskriv(error), feil: error,
+                              sted: "endringsforslag")
         }
     }
 }

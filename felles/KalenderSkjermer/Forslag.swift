@@ -67,7 +67,9 @@ struct ProposalLine: View {
     }()
 
     var body: some View {
-        Text((event.isExistingProposal ? "✓ " : "") + (CellMetrics.isSpanning(event) ? event.title : "\(Self.time.string(from: event.start)) \(event.title)"))
+        // SF Symbol i stedet for tegnet ✓ (gjennomgang 21.12.2026)
+        (event.isExistingProposal ? Text(Image(systemName: "checkmark")) + Text(" ") : Text(""))
+            + Text(CellMetrics.isSpanning(event) ? event.title : "\(Self.time.string(from: event.start)) \(event.title)")
             .font(.caption2.weight(.bold))
             .foregroundStyle(.black)
             .lineLimit(1)

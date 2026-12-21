@@ -138,7 +138,7 @@ struct MacEventDetail: View {
                         }
                         .controlSize(.small)
                     }
-                    if let vedleggFeil { Text(vedleggFeil).font(.caption).foregroundStyle(.red) }
+                    // Feil med vedlegg vises i feilbanneret øverst (gjennomgang 21.12.2026)
                 }
 
                 // Den opprinnelige e-posten, med «Åpne i Brev» (Tor 10.12.2026, skisse B). Er notatet bare en kopi

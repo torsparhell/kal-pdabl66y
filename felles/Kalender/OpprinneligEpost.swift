@@ -369,7 +369,10 @@ struct OpprinneligEpostIHendelsen: View {
             }
             .buttonStyle(.borderedProminent)
             .padding(.top, 2)
-            if let feil { Text(feil).font(.caption).foregroundStyle(.red) }
+            if let feil {
+                Label(feil, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .padding(10)
         .background(.background, in: RoundedRectangle(cornerRadius: 12, style: .continuous))

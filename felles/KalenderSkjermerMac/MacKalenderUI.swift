@@ -143,10 +143,9 @@ enum MacFlytt {
         d.start = start
         // Heldags: skjemaet bruker siste dag, ikke dagen etter
         d.end = e.allDay ? max(start, CalendarMath.add(.day, -1, to: end)) : end
-        Task {
-            do { _ = try await calendar.save(d, in: cal, scope: .this, send: send) }
-            catch { calendar.error = KalenderApp.beskriv(error) }
-        }
+        // Flyttes med en gang og sendes i bakgrunnen, som skjemaet (gjennomgang 21.12.2026: hendelsen stod på
+        // gammel plass til Google svarte). Avviser Google, kommer feilbanneret med «Prøv igjen».
+        calendar.lagreIBakgrunnen(d, in: cal, scope: .this, send: send)
     }
 }
 

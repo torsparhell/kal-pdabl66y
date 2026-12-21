@@ -52,7 +52,7 @@ struct MacVedleggKnapper: View {
 
     @EnvironmentObject var calendar: CalendarStore
     @State private var jobber = false
-    @State private var feil: Error?
+    @State private var manglerTilgang = false
     @State private var visLenke = false
     @State private var lenke = ""
     @State private var lenkeTittel = ""
@@ -84,6 +84,16 @@ struct MacVedleggKnapper: View {
             }
             .fixedSize()
             if jobber { ProgressView().controlSize(.small) }
+            if manglerTilgang, let konto {
+                Button {
+                    manglerTilgang = false
+                    Task { await calendar.grantAccess(konto) }
+                } label: {
+                    Label("Gi tilgang til Disk", systemImage: "lock.open")
+                }
+                .help("Almanakk trenger tilgang til Google Disk for vedlegg og møtenotater")
+                .fixedSize()
+            }
         }
         .disabled(konto == nil || jobber)
         .fileImporter(isPresented: $velgFil, allowedContentTypes: [.item], allowsMultipleSelection: true) { resultat in
@@ -114,14 +124,13 @@ struct MacVedleggKnapper: View {
             .padding(20)
             .frame(width: 440)
         }
-        .alert("Vedlegg", isPresented: Binding(get: { feil != nil }, set: { if !$0 { feil = nil } })) {
-            if case .manglerTilgang? = feil as? GoogleDrive.Feil, let konto {
-                Button("Gi tilgang til Google Disk") { Task { await calendar.grantAccess(konto) } }
-            }
-            Button("Lukk", role: .cancel) {}
-        } message: {
-            Text(feil.map { KalenderApp.beskriv($0) } ?? "")
-        }
+    }
+
+    /// Feil vises i banneret øverst (tjeneste, feilkode, «Prøv igjen»), ikke som OK-boks (gjennomgang 21.12.2026).
+    /// Mangler Disk-tilgangen, står knappen for å gi den rett ved vedleggsknappene i stedet.
+    private func vis(_ error: Error) {
+        if case .manglerTilgang? = error as? GoogleDrive.Feil { manglerTilgang = true; return }
+        calendar.meldFeil(KalenderApp.beskriv(error), feil: error, tjeneste: "Google Disk", sted: "vedlegg")
     }
 
     private func møtenotater() async {
@@ -129,13 +138,17 @@ struct MacVedleggKnapper: View {
         jobber = true
         defer { jobber = false }
         do {
-            let v = try await GoogleDrive.lagMøtenotater(tittel: tittel, start: start, end: end, allDay: allDay, sted: sted,
+            let r = try await GoogleDrive.lagMøtenotater(tittel: tittel, start: start, end: end, allDay: allDay, sted: sted,
                                                        deltakere: gjester, konto: konto.id,
                                                        delMed: delMedDeltakere ? gjester.map(\.email) : [])
-            onLagt([v])
-            NSWorkspace.shared.open(v.url)
+            onLagt([r.vedlegg])
+            NSWorkspace.shared.open(r.vedlegg.url)
+            if !r.ikkeDelt.isEmpty {
+                calendar.meldFeil("Møtenotatene er laget, men disse fikk ikke tilgang: " + r.ikkeDelt.joined(separator: ", "),
+                                  tjeneste: "Google Disk", sted: "vedlegg-deling")
+            }
         } catch {
-            feil = error
+            vis(error)
         }
     }
 
@@ -146,7 +159,7 @@ struct MacVedleggKnapper: View {
         var lagt: [Vedlegg] = []
         for fil in filer {
             do { lagt.append(try await GoogleDrive.lastOpp(fil: fil, konto: konto.id)) }
-            catch { feil = error; break }
+            catch { vis(error); break }
         }
         // De som kom opp før en eventuell feil, legges ved
         if !lagt.isEmpty { onLagt(lagt) }
@@ -157,14 +170,14 @@ struct MacVedleggKnapper: View {
 enum MacVedleggLagring {
     @MainActor
     static func sett(_ vedlegg: [Vedlegg], på e: CalEvent, calendar: CalendarStore) async -> String? {
-        guard let cal = calendar.calendar(e.calendarKey) else { return "Fant ikke kalenderen." }
+        guard let cal = calendar.calendar(e.calendarKey) else {
+            calendar.meldFeil("Fant ikke kalenderen vedlegget skulle lagres i.", sted: "vedlegg")
+            return nil
+        }
         var d = EventDraft.editing(e)
         d.vedlegg = vedlegg
-        do {
-            _ = try await calendar.save(d, in: cal, scope: .this, send: false)
-            return nil
-        } catch {
-            return KalenderApp.beskriv(error)
-        }
+        // I bakgrunnen, som skjemaet (gjennomgang 21.12.2026); avviser Google, kommer feilbanneret
+        calendar.lagreIBakgrunnen(d, in: cal, scope: .this, send: false)
+        return nil
     }
 }

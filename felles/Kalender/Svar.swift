@@ -129,16 +129,12 @@ struct SvarPaaMotet: View {
                         do {
                             try await calendar.svarPaaMote(event, valg)
                         } catch {
-                            feil = "Svaret ble ikke lagret: " + KalenderApp.beskriv(error)
+                            // Banner øverst med tjeneste, feilkode og «Prøv igjen», ikke rød tekst (gjennomgang 21.12.2026)
+                            calendar.meldFeil("Svaret ble ikke lagret: " + KalenderApp.beskriv(error), feil: error,
+                                              sted: "svar-paa-mote")
                         }
                         sender = nil
                     }
-                }
-                if let feil {
-                    Label(feil, systemImage: "exclamationmark.triangle")
-                        .font(.footnote)
-                        .foregroundStyle(.red)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .sensoryFeedback(.selection, trigger: event.mittSvar)

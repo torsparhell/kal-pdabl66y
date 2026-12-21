@@ -89,7 +89,8 @@ struct MacEventEditor: View {
 
                 Section("Varsel") {
                     Picker("Varsel", selection: $draft.alertMinutes) {
-                        ForEach([nil, -1, 0, 5, 10, 15, 30, 60, 120, 1440] as [Int?], id: \.self) { m in
+                        // Samme valg som iPhone, med «2 dager» (gjennomgang 21.12.2026)
+                        ForEach([nil, -1, 0, 5, 10, 15, 30, 60, 120, 1440, 2880] as [Int?], id: \.self) { m in
                             Text(CalEvent.varselTekst(m)).tag(m)
                         }
                     }
@@ -129,7 +130,8 @@ struct MacEventEditor: View {
                         if !isEditing { draft.title = tolkning.ferdigTittel(draft.title) }
                         startSave()
                     }
-                        .disabled(calendar.calendar(calendarKey) == nil || !recurrenceLoaded || draft.title.trimmingCharacters(in: .whitespaces).isEmpty)
+                        // Ikke tittelkrav: iPhone lar deg lagre uten tittel, og utgavene skal virke likt (gjennomgang 21.12.2026)
+                        .disabled(calendar.calendar(calendarKey) == nil || !recurrenceLoaded)
                 }
             }
         }
@@ -468,15 +470,11 @@ struct MacHurtigView: View {
             feil = "Fant ingen kalender å legge den i."
             return
         }
-        do {
-            if let id = try await calendar.save(r.draft, in: mål, scope: .all, send: false) {
-                ui.valgtHendelse = id
-            }
-            ui.dato = CalendarMath.cal.startOfDay(for: r.start)
-            dismiss()
-        } catch {
-            feil = KalenderApp.beskriv(error)
-        }
+        // Lukkes med en gang og lagres i bakgrunnen (gjennomgang 21.12.2026: vinduet ble stående til Google svarte).
+        // Avviser Google, kommer feilbanneret med «Prøv igjen».
+        ui.valgtHendelse = calendar.lagreIBakgrunnen(r.draft, in: mål, scope: .all, send: false)
+        ui.dato = CalendarMath.cal.startOfDay(for: r.start)
+        dismiss()
     }
 }
 
@@ -519,7 +517,10 @@ struct HurtigFelt: View {
                         .foregroundStyle(.orange)
                 }
             }
-            if let feil { Text(feil).font(.callout).foregroundStyle(.red) }
+            if let feil {
+                // Oransje, ikke rødt (Tor 12.12.2026)
+                Label(feil, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.orange)
+            }
         }
     }
 

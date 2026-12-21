@@ -513,7 +513,7 @@ struct EventDetailView: View {
 
     /// Slett: valgboks bare for serier og møter med andre, ellers med en gang med angre-boble
     private func slettTrykk(_ event: CalEvent) {
-        if event.recurring || harAndre(event) { askDelete = true } else { Task { await delete(event, .this) } }
+        if event.recurring || harAndre(event) { askDelete = true } else { deleting = true; Task { await delete(event, .this) } }
     }
 
     private func skjul(_ event: CalEvent, serie: Bool) {

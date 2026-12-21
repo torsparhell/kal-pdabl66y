@@ -24,7 +24,7 @@ extension CalendarStore {
     }
 
     /// Nytt møte lagt rett i en møteromskalender (Tor 15.12.2026): flyttes til kasserer-kalenderen med rommet
-    /// som gjest, så invitasjonen går fra kasserer@ og ikke fra kontoen rommet er delt med (batblib).
+    /// som gjest, så invitasjonen går fra kasserer-kontoen og ikke fra kontoen rommet er delt med.
     /// Gir tilbake kalendernøkkelen møtet skal lagres i. Endrer ikke hendelser som alt finnes.
     func moteromTilKasserer(_ draft: inout EventDraft, key: String) -> String {
         guard draft.existing == nil, erMoterom(key), let rom = calendar(key), let k = kassererKalender else { return key }
@@ -35,7 +35,7 @@ extension CalendarStore {
         return k.id
     }
 
-    /// En annen persons jobbkalender i foreningen (nestleder@, leder.vy@, sekreter.vy@ osv. på oslo.lokmann.no),
+    /// En annen persons jobbkalender i foreningens domene (funksjonsadressene),
     /// ikke Tors egen kasserer-kalender, ikke møterom (Tor 15.12.2026, skisse A1). Elisabeths og Tors egne
     /// kalendere er ikke med.
     func erAndresJobbkalender(_ key: String) -> Bool {

@@ -15,9 +15,27 @@ struct EventSearchView: View {
     @State private var searching = false
     @State private var error: String?
     @State private var searchedFor = ""
+    @State private var omSok = 0
 
     var body: some View {
         List {
+            // Noen kalendere svarte ikke: si det, så Tor ikke tror hendelsen mangler (gjennomgang 21.12.2026)
+            if !calendar.sokManglet.isEmpty && !trimmed.isEmpty && !searching {
+                Section {
+                    HStack(alignment: .firstTextBaseline) {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Søket fant kanskje ikke alt").font(.subheadline.weight(.semibold))
+                            Text("Svarte ikke: " + calendar.sokManglet.joined(separator: ", "))
+                                .font(.footnote).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 8)
+                        Button { omSok += 1 } label: { Label("Prøv igjen", systemImage: "arrow.clockwise") }
+                            .buttonStyle(.bordered).controlSize(.small)
+                    }
+                }
+            }
             if !upcoming.isEmpty {
                 daySections(upcoming)
             }
@@ -44,7 +62,7 @@ struct EventSearchView: View {
         .onChange(of: searchActive) { _, active in
             if !active && trimmed.isEmpty { dismiss() }
         }
-        .task(id: text) { await runSearch() }
+        .task(id: "\(text)#\(omSok)") { await runSearch() }
     }
 
     // MARK: Lister

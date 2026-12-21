@@ -11,9 +11,10 @@ enum GoogleDrive {
             case .manglerTilgang:
                 return "Almanakk har ikke tilgang til Google Disk ennå. Logg inn med Google på nytt (Innstillinger → Kontoer → Gi tilgang)."
             case .ikkeSlåttPå:
-                return "Google Disk er ikke slått på for Almanakk. Tor må slå på «Google Drive API» i Google Cloud-prosjektet brev-516113."
-            case .server(let k, let t):
-                return "Google Disk: HTTP \(k) \(t.prefix(160))"
+                return "Google Disk er ikke slått på for kalenderappene i Google Cloud (Google Drive API)."
+            case .server(let k, _):
+                // Rå svartekst bare i feilloggen, ikke på skjermen (gjennomgang 21.12.2026)
+                return "Google Disk svarte med en feil (HTTP \(k))."
             case .forStor:
                 return "Filen er for stor (maks 100 MB)."
             }
@@ -34,8 +35,9 @@ enum GoogleDrive {
 
     /// Lager et Google-dokument med møtenotater for hendelsen og gir det tilbake som vedlegg.
     /// Deles med deltakerne (kan redigere) når `delMed` ikke er tom – uten e-post fra Google.
+    /// `ikkeDelt` er adressene som ikke fikk tilgang (før feilet det stille – gjennomgang 21.12.2026).
     static func lagMøtenotater(tittel: String, start: Date, end: Date, allDay: Bool, sted: String?,
-                               deltakere: [Attendee], konto: UUID, delMed: [String]) async throws -> Vedlegg {
+                               deltakere: [Attendee], konto: UUID, delMed: [String]) async throws -> (vedlegg: Vedlegg, ikkeDelt: [String]) {
         let f = DateFormatter()
         f.locale = Locale(identifier: "nb_NO")
         f.dateFormat = "d. MMM yyyy"
@@ -61,10 +63,11 @@ enum GoogleDrive {
 
         let fil = try await lastOpp(navn: navn, data: Data(html.utf8), mimeType: "text/html",
                                     somType: "application/vnd.google-apps.document", konto: konto)
-        for epost in Set(delMed.map { $0.lowercased() }) {
-            try? await del(fil.id, med: epost, konto: konto)
+        var ikkeDelt: [String] = []
+        for epost in Set(delMed.map { $0.lowercased() }).sorted() {
+            do { try await del(fil.id, med: epost, konto: konto) } catch { ikkeDelt.append(epost) }
         }
-        return vedlegg(fil, standardNavn: navn)
+        return (vedlegg(fil, standardNavn: navn), ikkeDelt)
     }
 
     // MARK: Laste opp en fil

@@ -76,9 +76,7 @@ struct CalendarsAndSetsView: View {
                 }
             }
 
-            if let error = calendar.error {
-                Text(error).font(.footnote).foregroundStyle(.red)
-            }
+            // Feilen står i banneret øverst (gjennomgang 21.12.2026: vistes to ganger)
         }
         .environment(\.editMode, $editMode)
         .navigationTitle("Kalendere og sett")
