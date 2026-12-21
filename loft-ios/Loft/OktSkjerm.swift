@@ -1,3 +1,4 @@
+import Felles
 import SwiftUI
 
 /// Fokusmodus: én øvelse om gangen, store tall, rekorden før settet, hvile med ring og coachen i øret.
@@ -20,7 +21,7 @@ struct OktSkjerm: View {
                     } description: {
                         Text("Trykk Ferdig for å avslutte økta, legg til en øvelse selv, eller be coachen om én til.")
                     } actions: {
-                        Button { velger = .leggTil } label: { Label("Legg til øvelse", systemImage: "plus") }.buttonStyle(.bordered)
+                        Button { velger = .leggTil } label: { KnappEtikett(tekst: "Legg til øvelse", symbol: "plus", hoyde: 28) }.buttonStyle(.bordered)
                     }
                 } else {
                     ContentUnavailableView("Ingen økt pågår", systemImage: "figure.strengthtraining.traditional")
@@ -157,6 +158,8 @@ struct OktSkjerm: View {
                     Label(tips, systemImage: "lightbulb").font(.caption).foregroundStyle(Farge.dempet)
                 }
                 TextField("Notat for \(ov.navn), f.eks. setehøyde eller grep", text: Binding(
+                    // Øvelsens eget notat. Forrige notat vises bare til han har rørt feltet: et tømt felt er tom tekst,
+                    // ikke «ingen notat», så det gamle ikke hopper tilbake mens han visker (fe-loft-1)
                     get: { lager.aktiv?.aktivOvelse?.notat ?? lager.sisteNotat(ov.navn) ?? "" },
                     set: { lager.settNotat($0) }), axis: .vertical)
                     .font(.subheadline)
@@ -180,7 +183,7 @@ struct OktSkjerm: View {
                         if neste.type == t.kode { Label(t.navn, systemImage: "checkmark") } else { Text(t.navn) }
                     }
                 }
-            } label: { Label(neste.typeNavn, systemImage: "tag") }
+            } label: { KnappEtikett(tekst: neste.typeNavn, symbol: "tag", hoyde: 22) }
             .accessibilityLabel("Settype for neste sett: \(neste.typeNavn)")
             if let siste = ov.sett.last(where: \.ferdig) {
                 Menu {
@@ -190,7 +193,7 @@ struct OktSkjerm: View {
                             if siste.rpe == v { Label("RPE \(Format.kg(v))", systemImage: "checkmark") } else { Text("RPE \(Format.kg(v))") }
                         }
                     }
-                } label: { Label(siste.rpe.map { "RPE \(Format.kg($0))" } ?? "RPE siste sett", systemImage: "gauge.with.dots.needle.50percent") }
+                } label: { KnappEtikett(tekst: siste.rpe.map { "RPE \(Format.kg($0))" } ?? "RPE siste sett", symbol: "gauge.with.dots.needle.50percent", hoyde: 22) }
             }
             Spacer(minLength: 0)
         }

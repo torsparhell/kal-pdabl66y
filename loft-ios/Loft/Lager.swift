@@ -39,6 +39,8 @@ final class Lager: ObservableObject {
         Task {
             let status = await senter.notificationSettings().authorizationStatus
             if status == .notDetermined { _ = try? await senter.requestAuthorization(options: [.alert, .sound]) }
+            // Hvilen kan være hoppet over eller endret mens vi ventet: da legges ikke dette varselet inn (fe-loft-4)
+            guard self.hvileSlutt == slutt else { return }
             try? await senter.add(UNNotificationRequest(identifier: "hvile", content: innhold,
                                                          trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(1, slutt.timeIntervalSinceNow), repeats: false)))
         }
@@ -142,6 +144,8 @@ final class Lager: ObservableObject {
         }
     }
 
+    private static let skriveko = DispatchQueue(label: "no.sparhell.loft.lagring", qos: .utility)
+
     func lagreLokaltNaa() {
         skriveJobb?.cancel()
         let filer: [(Data?, String)] = [
@@ -149,7 +153,8 @@ final class Lager: ObservableObject {
             (try? API.koder.encode(profil), "profil.json"), (aktiv.flatMap { try? API.koder.encode($0) }, "aktiv.json"),
         ]
         let mappe = self.mappe
-        DispatchQueue.global(qos: .utility).async {
+        // Én fast kø som skriver i rekkefølge: to lagringer tett på hverandre kan ikke ende med den eldste sist (fe-loft-3)
+        Self.skriveko.async {
             for (d, navn) in filer {
                 let url = mappe.appendingPathComponent(navn)
                 if let d { try? d.write(to: url, options: .atomic) } else { try? FileManager.default.removeItem(at: url) }
@@ -189,6 +194,22 @@ final class Lager: ObservableObject {
     /// som sine (gk 21.12.2026). Det som ikke rakk skyen, sendes først hvis det går.
     func loggUt() async {
         await sendVentende()
+        // Ingenting Tor har logget skal forsvinne (ny-loft-1): ligger noe bare på telefonen, logges det ikke ut.
+        // Banneret sier hva som venter, og «Prøv igjen» sender og logger ut når det har gått.
+        var venterPa: [String] = []
+        if aktiv != nil { venterPa.append("økta som pågår (gjør den ferdig eller forkast den)") }
+        if !venter.okter.isEmpty { venterPa.append(venter.okter.count == 1 ? "1 økt" : "\(venter.okter.count) økter") }
+        if !venter.utstyr.isEmpty { venterPa.append(venter.utstyr.count == 1 ? "1 apparat" : "\(venter.utstyr.count) apparater") }
+        if venter.profil { venterPa.append("profilen") }
+        let slettinger = venter.slettOkter.count + venter.slettUtstyr.count
+        if slettinger > 0 { venterPa.append(slettinger == 1 ? "1 sletting" : "\(slettinger) slettinger") }
+        if !venterPa.isEmpty {
+            feil = Feilbanner(tjeneste: "Skyen", kode: 0,
+                              tekst: "Du er fortsatt logget inn. Dette er ikke lagret i skyen ennå og ligger bare på telefonen: " + venterPa.joined(separator: ", ") + ".",
+                              prov: { [weak self] in Task { await self?.loggUt() } })
+            Feillogg.logg("loggUt", "Utlogging stoppet: noe er ikke lagret i skyen", detaljer: ["venter": venterPa.joined(separator: ", ")])
+            return
+        }
         Coach.delt.stopp()
         LiveAktivitet.avslutt()
         aktiv = nil; hvileSlutt = nil; visOkt = false; visFerdig = false
@@ -274,7 +295,8 @@ final class Lager: ObservableObject {
             if let s = o.slutt { rad["slutt"] = ISO8601DateFormatter().string(from: s) }
             if let s = o.oppsummering { rad["oppsummering"] = s }
             try await API.rest("loft_tor_okter?on_conflict=id", metode: "POST", body: rad, prefer: "resolution=merge-duplicates,return=minimal")
-            venter.okter.remove(o.id)
+            // Er økta rettet igjen mens denne opplastingen gikk, står den på ventelista til den nye utgaven er sendt
+            if okter.first(where: { $0.id == o.id }).map({ $0 == o }) ?? true { venter.okter.remove(o.id) }
         } catch {
             venter.okter.insert(o.id)
             Feillogg.logg("lastOpp", error.localizedDescription)   // prøves igjen ved neste henting
@@ -576,7 +598,10 @@ final class Lager: ObservableObject {
 
     func endreAktiv(_ endre: (inout Okt) -> Void) {
         guard var o = aktiv else { return }
+        let ferdigeFor = o.ovelser.flatMap(\.ferdigeSett)
         endre(&o)
+        // Endres settene etter «Tilbake til økta», gjelder ikke coachens oppsummering lenger (fe-loft-5)
+        if o.oppsummering != nil, o.ovelser.flatMap(\.ferdigeSett) != ferdigeFor { o.oppsummering = nil; o.neste = nil }
         aktiv = o
         lagreLokalt()
     }
@@ -605,13 +630,17 @@ final class Lager: ObservableObject {
     func settNotat(_ tekst: String) {
         endreAktiv { o in
             guard o.ovelser.indices.contains(o.aktiv) else { return }
-            o.ovelser[o.aktiv].notat = tekst.isEmpty ? nil : tekst
+            // Tomt felt lagres som tom tekst: «tømt med vilje». nil betyr «ikke rørt», og da vises forrige notat (fe-loft-1)
+            o.ovelser[o.aktiv].notat = tekst
         }
     }
 
     /// Siste notat du skrev på en øvelse (fra tidligere økter).
     func sisteNotat(_ navn: String) -> String? {
-        okter.lazy.flatMap(\.ovelser).first { $0.navn.lowercased() == navn.lowercased() && !($0.notat ?? "").isEmpty }?.notat
+        // Det nyeste notatet gjelder, også når det er tømt: et gammelt notat (gammel setehøyde) kommer ikke tilbake
+        guard let n = okter.lazy.flatMap(\.ovelser).first(where: { $0.navn.lowercased() == navn.lowercased() && $0.notat != nil })?.notat,
+              !n.isEmpty else { return nil }
+        return n
     }
 
     func justerNeste(kg: Double? = nil, reps: Int? = nil) {
@@ -842,7 +871,12 @@ final class Lager: ObservableObject {
     /// «Tilbake til økta» etter Ferdig: hele økta kommer tilbake, også planlagte øvelser og sett som ikke var gjort.
     func angreAvslutt() {
         if var o = forAvslutt {
-            if let naa = aktiv { o.humor = naa.humor }
+            if let naa = aktiv {
+                o.humor = naa.humor
+                // Coachens oppsummering tas vare på, så neste Ferdig ikke kjøper en ny når ingenting er endret (fe-loft-5).
+                // Endres økta etterpå, nullstilles den der settene endres.
+                o.oppsummering = naa.oppsummering; o.neste = naa.neste
+            }
             o.slutt = nil
             aktiv = o
         } else {
@@ -872,7 +906,13 @@ final class Lager: ObservableObject {
         o.folelse = folelse
         o.delt = deles
         if o.slutt == nil { o.slutt = Date() }
+        // Notatet som ble vist fra forrige gang, men ikke rørt, følger med økta – så det blir med i «Lagre som rutine»
+        // og «Gjenta økta» (fe-loft-1)
+        for i in o.ovelser.indices where o.ovelser[i].notat == nil { o.ovelser[i].notat = sisteNotat(o.ovelser[i].navn) }
         okter.insert(o, at: 0)
+        // På ventelista før opplastingen starter: lukkes appen før skyen har svart, sendes økta ved neste start –
+        // ellers la neste henting skyens gamle utgave over den lokale (ny-loft-2). lastOpp tar den ut når skyen har svart.
+        venter.okter.insert(o.id)
         aktiv = nil
         visOkt = false
         visFerdig = false
@@ -947,6 +987,7 @@ final class Lager: ObservableObject {
     private func rettOkt(_ id: UUID, _ endre: (inout Okt) -> Void) {
         guard let i = okter.firstIndex(where: { $0.id == id }) else { return }
         endre(&okter[i])
+        venter.okter.insert(id)   // med en gang, ikke først når opplastingen feiler (ny-loft-2)
         lagreLokalt()
         let o = okter[i]
         // Lastes opp når han har sluttet å skrive et øyeblikk.

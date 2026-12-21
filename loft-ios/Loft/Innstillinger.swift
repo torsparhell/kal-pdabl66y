@@ -1,3 +1,4 @@
+import Felles
 import SwiftUI
 
 /// Innstillinger bak tannhjulet på I dag (designgjennomgangen 20.12.2026): navnet ditt, senteret,
@@ -74,9 +75,9 @@ struct VenneListe: View {
                         HStack {
                             Text(lager.navn[d.ser] ?? "Ukjent venn")
                             Spacer()
-                            Button { lager.godta(d) } label: { Label("Godta", systemImage: "checkmark") }
+                            Button { lager.godta(d) } label: { KnappEtikett(tekst: "Godta", symbol: "checkmark", hoyde: 22) }
                                 .buttonStyle(.borderedProminent).controlSize(.small)
-                            Button { lager.fjernVenn(d.ser) } label: { Label("Avslå", systemImage: "xmark") }
+                            Button { lager.fjernVenn(d.ser) } label: { KnappEtikett(tekst: "Avslå", symbol: "xmark", hoyde: 22) }
                                 .buttonStyle(.bordered).controlSize(.small)
                         }
                     }
@@ -94,7 +95,7 @@ struct VenneListe: View {
                             Text(beskrivelse(v, meg: meg)).font(.caption).foregroundStyle(Farge.dempet)
                         }
                         Spacer()
-                        Button { lager.fjernVenn(v) } label: { Label("Fjern", systemImage: "person.badge.minus") }
+                        Button { lager.fjernVenn(v) } label: { KnappEtikett(tekst: "Fjern", symbol: "person.badge.minus", hoyde: 22) }
                             .buttonStyle(.bordered).controlSize(.small)
                     }
                     .swipeActions { Button(role: .destructive) { lager.fjernVenn(v) } label: { Label("Fjern", systemImage: "person.badge.minus") } }
@@ -108,7 +109,7 @@ struct VenneListe: View {
                     Button {
                         leggerTil = true
                         Task { await lager.leggTilVenn(kode: kode); kode = ""; leggerTil = false }
-                    } label: { Label("Legg til", systemImage: "person.badge.plus") }
+                    } label: { KnappEtikett(tekst: "Legg til", symbol: "person.badge.plus", hoyde: 22) }
                         .buttonStyle(.bordered).controlSize(.small)
                         .disabled(kode.isEmpty || leggerTil)
                 }
