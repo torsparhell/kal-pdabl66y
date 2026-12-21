@@ -115,15 +115,20 @@ async function hent() {
         catch (e) { info.samle_feil = e.message; feil.push(`samleNye ${kode}: ${e.message}`); }
         const linjer = [];
         let antall = 0;
+        // Oppgir ikke Fiken antallet, er lista «ukjent», ikke komplett: da merker databasen ingen linjer som behandlet
+        // (feiljakt 2026-12-22-fe-visning-1 – før ble en halv liste uten antall regnet som hele lista).
+        let antallKjent = false;
         for (let s = 0; s < 20; s++) {
           const side_ = await kall(side, "GET",
             `bank/bkbf/linjer?bankkonto=${k.bankkontoId}&inkluderBehandlet=false&inkluderIgnorert=true&nyesteForst=false&pageNumber=${s}`);
           const data = side_?.data ?? [];
-          antall = side_?.totalResults ?? 0;
+          antallKjent = typeof side_?.totalResults === "number";
+          antall = antallKjent ? side_.totalResults : 0;
           for (const l of data) linjer.push(tilLagring(l));
-          if (!data.length || linjer.length >= antall) break;
+          if (!data.length || (antallKjent && linjer.length >= antall)) break;
         }
-        const komplett = linjer.length >= antall;
+        const komplett = antallKjent && linjer.length >= antall;
+        if (!antallKjent) feil.push(`linjer ${kode}: Fiken oppga ikke antall – lista regnes ikke som komplett`);
         const n = await rpc("regnskap_banklinjer_lagre", { p_konto: kode, p_linjer: linjer, p_komplett: komplett });
         nye += n ?? 0; totalt += linjer.length;
         Object.assign(info, { linjer: linjer.length, nye: n ?? 0, komplett });
