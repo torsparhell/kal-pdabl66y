@@ -40,8 +40,16 @@ enum API {
     }
 
     /// Tors bruker-ID (sub i innloggingsnøkkelen).
+    nonisolated(unsafe) private static var idHuskes: (token: String, id: UUID?)?
     static func minId() -> UUID? {
         guard let t = innlogging.les()?.access_token else { return nil }
+        if let h = idHuskes, h.token == t { return h.id }
+        let id = lesId(t)
+        idHuskes = (t, id)
+        return id
+    }
+
+    private static func lesId(_ t: String) -> UUID? {
         let deler = t.split(separator: ".")
         guard deler.count > 1 else { return nil }
         var b = String(deler[1]).replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")

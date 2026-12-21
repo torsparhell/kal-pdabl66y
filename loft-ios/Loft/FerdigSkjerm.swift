@@ -9,6 +9,8 @@ struct FerdigSkjerm: View {
     @State var sagt = ""
     @State var deles = UserDefaults.standard.bool(forKey: "delMedVenner")
     @State var henter = false
+    @State var delebilde: Image?
+    @Environment(\.accessibilityReduceMotion) var reduserBevegelse
 
     var body: some View {
         NavigationStack {
@@ -22,12 +24,19 @@ struct FerdigSkjerm: View {
                                 if let t = o.oppsummering {
                                     Text(t).fixedSize(horizontal: false, vertical: true)
                                 } else if henter {
-                                    Text("Coachen skriver").foregroundStyle(Farge.dempet)
+                                    HStack(spacing: 8) {
+                                        ProgressView().tint(Farge.coach)
+                                        Text("Coachen skriver")
+                                    }
                                 } else {
                                     Text(o.snittHvile.map { "Snitt hvile \(Format.tid($0))." } ?? "Godt jobba.")
                                 }
-                            } icon: { Image(systemName: "sparkles").foregroundStyle(Farge.coach) }
+                            } icon: {
+                                Image(systemName: "sparkles").foregroundStyle(Farge.coach)
+                                    .symbolEffect(.bounce, value: o.oppsummering)
+                            }
                             .font(.subheadline)
+                            .animation(reduserBevegelse ? nil : .easeInOut(duration: 0.3), value: o.oppsummering)
                         }
                         VStack(alignment: .leading, spacing: 6) {
                             Text("Hvordan føltes det?").font(.caption).foregroundStyle(Farge.dempet)
@@ -60,7 +69,7 @@ struct FerdigSkjerm: View {
                     Button { tilbake() } label: { Label("Tilbake til økta", systemImage: "chevron.backward") }
                 }
                 ToolbarItemGroup(placement: .primaryAction) {
-                    if let o = lager.aktiv, let bilde = delbart(o) {
+                    if let o = lager.aktiv, let bilde = delebilde {
                         ShareLink(item: bilde, preview: SharePreview(o.navn, image: bilde)) { Label("Del bilde", systemImage: "square.and.arrow.up") }
                     }
                     Button { lagre() } label: { Label("Lagre", systemImage: "checkmark") }
@@ -106,6 +115,7 @@ struct FerdigSkjerm: View {
     private func start() async {
         guard let o = lager.aktiv else { return }
         if o.slutt == nil { lager.avslutt() }
+        if let n = lager.aktiv { delebilde = delbart(n) }
         guard lager.aktiv?.oppsummering == nil, let ferdig = lager.aktiv else { return }
         henter = true
         if let s = await lager.oppsummer(ferdig) {
