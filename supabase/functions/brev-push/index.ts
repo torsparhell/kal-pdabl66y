@@ -463,19 +463,41 @@ function rfc2822(d: Date): string {
     `${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())} +0000`;
 }
 
+// smtp_host og smtp_port i raden brukes ALDRI (sik-supabase-1, 22.12.2026) – appene sender dem fortsatt, men
+// tjeneren hentes fra den lagrede kontoen. Feltene står her bare fordi raden har dem.
 type Planlagt = { id: string; konto_id: string; smtp_host: string; smtp_port: number; fra: string; mottakere: string[];
   raw: string; lagre_sendt: boolean; emne: string | null };
 
+/** SMTP-tjeneren for en konto: alltid fra den lagrede kontoen (brev_push_kontoer), aldri fra raden i brev_planlagt.
+ *  Ellers kunne en som får skrevet i køen, få kontoens passord sendt til en fremmed tjener. */
+function smtpTjener(k: Konto): { host: string; port: number } {
+  const host = (k.smtp_host ?? "").trim();
+  if (host) return { host, port: Number(k.smtp_port) || 465 };
+  if (k.type === "gmail") return { host: "smtp.gmail.com", port: 465 };
+  throw new Error("Kontoen mangler SMTP-tjener på serveren – åpne Brev på iPhone, så lagres den");
+}
+
 async function sendPlanlagt(p: Planlagt, kontoer: Konto[], enheter: string[], nøkkel: string, logg: string[]) {
-  const k = kontoer.find((x) => x.konto_id.toLowerCase() === p.konto_id.toLowerCase());
+  const k = kontoer.find((x) => x.konto_id.toLowerCase() === String(p.konto_id ?? "").toLowerCase());
   let feil: string | null = null;
   try {
-    if (!k?.hemmelighet) throw new Error("Kontoen mangler innlogging på serveren – slå Ekte push av og på i Brev");
+    // Raden kan bare peke på en konto som finnes på serveren (sik-supabase-1)
+    if (!k) throw new Error("Kontoen e-posten skulle sendes fra, finnes ikke på serveren – ikke sendt");
+    if (!k.hemmelighet) throw new Error("Kontoen mangler innlogging på serveren – slå Ekte push av og på i Brev");
+    // Avsenderen må være kontoens egen adresse, og tjeneren er kontoens egen
+    const egen = (k.epost ?? "").trim();
+    if (!egen || String(p.fra ?? "").trim().toLowerCase() !== egen.toLowerCase()) {
+      throw new Error("Avsenderen er ikke kontoens egen adresse – ikke sendt");
+    }
+    const tjener = smtpTjener(k);
+    if (String(p.smtp_host ?? "").trim().toLowerCase() !== tjener.host.toLowerCase()) {
+      logg.push(`planlagt ${p.id}: raden oppga en annen SMTP-tjener enn kontoens – kontoens er brukt`);
+    }
     // Datoen i e-posten blir tidspunktet den faktisk sendes
     const melding = p.raw.replace(/^Date: .*$/m, `Date: ${rfc2822(new Date())}`);
     const smtp = new Smtp();
     try {
-      await smtp.koble(p.smtp_host, p.smtp_port);
+      await smtp.koble(tjener.host, tjener.port);
       if (k.type === "gmail") {
         const tilgang = await googleTilgang(k.hemmelighet);
         await smtp.cmd("AUTH XOAUTH2 " + btoa(`user=${k.brukernavn}\x01auth=Bearer ${tilgang}\x01\x01`), 235, true);
@@ -484,7 +506,7 @@ async function sendPlanlagt(p: Planlagt, kontoer: Konto[], enheter: string[], n�
         const plain = new TextEncoder().encode(`\u0000${k.brukernavn}\u0000${k.hemmelighet}`);
         await smtp.cmd("AUTH PLAIN " + btoa(String.fromCharCode(...plain)), 235, true);
       }
-      await smtp.send(p.fra, p.mottakere, melding);
+      await smtp.send(egen, p.mottakere, melding);
     } finally {
       await smtp.lukk();
     }
@@ -539,6 +561,7 @@ async function sendtMappe(imap: Imap): Promise<string | null> {
 // ---------- Én konto ----------
 type Konto = {
   konto_id: string; etikett: string; epost: string; type: "imap" | "gmail"; imap_host: string; imap_port: number;
+  smtp_host: string | null; smtp_port: number | null;   // fra brev_push_kontoer (22.12.2026), brukes av «Send senere»
   brukernavn: string; varsle: boolean; lyd: boolean; forhandsvisning: boolean;
   siste_uid: number | null; uidvalidity: number | null; hemmelighet: string | null;
 };
