@@ -11,7 +11,9 @@
 // at det finnes en ny oppdatering og en knapp for å hente den – aldri hva som er nytt før det er installert.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5";
-import { oppdateringTekst } from "./felles.ts";
+import { oppdateringTekst } from "../_felles/versjon.ts";
+// Første Vaner-versjon med knappen «Hent oppdateringen» under Claude-meldinger (knapp = 'oppdater').
+const KNAPP_FRA = "0.6.5";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const REPO_ID = "1439429489"; // torsparhell/kal-pdabl66y (fast selv om repoet eller kontoen bytter navn)
@@ -121,7 +123,7 @@ Deno.serve(async (req) => {
           await admin.from("vaner_oppsett").upsert({ nokkel: "siste_versjon", verdi: ny, oppdatert: new Date().toISOString() });
           const { data: sist } = await admin.from("vaner_meldinger").select("versjon").eq("user_id", inn.user_id)
             .eq("rolle", "bruker").not("versjon", "is", null).order("opprettet", { ascending: false }).limit(1).maybeSingle();
-          ({ tekst, knapp } = oppdateringTekst(sist?.versjon ?? null));
+          ({ tekst, knapp } = oppdateringTekst("Vaner", sist?.versjon ?? null, KNAPP_FRA));
         }
         if (!tekst || tekst.length > 4000) return svar(400, { feil: "Tekst mangler eller er for lang" });
         const { error: e1 } = await admin.from("vaner_meldinger").insert({ user_id: inn.user_id, rolle: "claude", tekst, knapp, status: "behandlet" });

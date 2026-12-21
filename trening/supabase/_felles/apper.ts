@@ -1,5 +1,6 @@
 // Elisabeths apper henger sammen (Symptomer kom til 21.12.2026) (Tor 15.12.2026: «hver app skal ikke være siloet»).
-// SAMME FIL ligger i trening/supabase/trening-claude/apper.ts og vaner-android/supabase/vaner-claude/apper.ts – endre begge.
+// Én fil for trening-claude, trening-agent og vaner-claude (fra 21.12.2026, gk-loft-2-08 – før to kopier som begynte å skille seg).
+// vaner-android/supabase/_felles er en lenke hit.
 //
 // Live-Claude i hver app kjenner alle tre appene. Ber hun om en endring uten å si hvilken app, gjelder den appen hun står i.
 // Ber hun om en annen app eller «alle appene», legges ønsket for de andre appene i tabellen elisabeth_onsker, og
@@ -8,6 +9,9 @@
 
 export const APPER = ["vaner", "loft", "hard75", "symptomer"] as const;
 export type App = typeof APPER[number];
+/** Appene som trening-claude og trening-agent svarer for (Vaner har egne funksjoner). */
+export const TRENING_APPER = ["loft", "hard75", "symptomer"] as const;
+export const erTreningApp = (a: string): a is typeof TRENING_APPER[number] => (TRENING_APPER as readonly string[]).includes(a);
 
 export const NAVN: Record<App, string> = { vaner: "Vaner", loft: "Løft", hard75: "75 Hard", symptomer: "Symptomer" };
 export const OM: Record<App, string> = {

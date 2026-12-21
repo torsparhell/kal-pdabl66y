@@ -14,42 +14,20 @@
 // 03.12.2026 (Tor): Har telefonen hennes en eldre versjon enn vaner_oppsett.siste_versjon, skal Claude aldri
 // fortelle om funksjoner hun ikke har ennå – bare at det finnes en ny oppdatering, med knapp for å hente den.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { oppdateringTekst, sammenlign } from "./felles.ts";
-import { andreBeskrivelser, APPER_FELT, byggestatus, dispatch, loverBygging, malApper, statusTekst, tid, tvers, videresend, type App } from "./apper.ts";
+import { kiFetch } from "../_felles/ki.ts";
+import { oppdateringTekst, sammenlign } from "../_felles/versjon.ts";
+import { andreBeskrivelser, APPER_FELT, erTreningApp, NAVN, OM, byggestatus, dispatch, loverBygging, malApper, statusTekst, tid, tvers, videresend, type App } from "../_felles/apper.ts";
 
-// KI-sperre (Tor 17.12.2026: «sett på noen sperrer … så du ikke raser av gårde med alle credittene mine»):
-// spør databasen (ki_kvote) før hvert Claude-kall. Over grensa per time/døgn (tabellen ki_grense) blir kallet ikke
-// sendt, og funksjonen får svar 429 som en vanlig feil. Svarer ikke databasen, går kallet som før.
-async function kiFetch(funksjon: string, url: string, init: RequestInit): Promise<Response> {
-  try {
-    const n = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-    const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/rest/v1/rpc/ki_kvote`, {
-      method: "POST", headers: { apikey: n, Authorization: `Bearer ${n}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ p_funksjon: funksjon }),
-    });
-    if (r.ok && (await r.json()) === false) {
-      return new Response(JSON.stringify({ type: "error", error: { type: "ki_sperre", message: `KI-sperra: ${funksjon} har brukt opp kvoten for Claude-kall (ki_grense)` } }),
-        { status: 429, headers: { "Content-Type": "application/json" } });
-    }
-  } catch { /* sperra skal ikke stoppe alt når databasen ikke svarer */ }
-  return fetch(url, init);
-}
 
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const MODELL = "claude-sonnet-5-5";
 const MAKS_PER_DOGN = 80;
-// 15.12.2026: hun kan be om endringer i alle tre appene herfra (apper.ts).
-const NAVN: Record<string, string> = { loft: "Løft", hard75: "75 Hard", symptomer: "Symptomer" };
-const OM: Record<string, string> = {
-  loft: "Løft, en treningslogg for vektløfting som Tor (mannen hennes) har fått laget for henne",
-  hard75: "75 Hard, en sjekkliste for 75-dagersutfordringen som Tor (mannen hennes) har fått laget for henne",
-  symptomer: "Symptomer, en symptomlogg (hodepine, mage, smerter, syklus) som Tor (mannen hennes) har fått laget for henne",
-};
+// NAVN og OM kommer fra ../_felles/apper.ts (gk-loft-2-08, 21.12.2026).
 
 /** Tekniske feil lagres i app_feil (aldri hennes meldinger), så Claude finner dem (gk 21.12.2026, funn 2-07). */
 async function loggFeil(app: string, sted: string, melding: string) {
-  const a = NAVN[app] ? app : "loft";
+  const a = erTreningApp(app) ? app : "loft";
   await admin.from("app_feil").insert({ app: a, plattform: "android", sted: `edge:trening-claude:${sted}`, melding: melding.slice(0, 1000) }).then(() => {}, () => {});
 }
 
@@ -109,7 +87,7 @@ async function symptomLogg(uid: string): Promise<string> {
 // Starter byggejobben. Feiler stille hvis tokenet mangler; da blir meldingen liggende som «ny» til neste gang.
 async function startBygg() { await dispatch("trening-claude.yml", "trening-claude"); }
 
-const lagSystem = (app: string, beskrivelse: string, utdatert: string, andre: string) => `Du er Claude, laget av Anthropic. Du snakker med Elisabeth i chatten inne i Android-appen ${OM[app]}. Svar alltid på norsk, varmt, kort og tydelig, i du-form, slik du svarer i Claude-appen. Ingen overskrifter, lite punktlister.
+const lagSystem = (app: App, beskrivelse: string, utdatert: string, andre: string) => `Du er Claude, laget av Anthropic. Du snakker med Elisabeth i chatten inne i Android-appen ${OM[app]}. Svar alltid på norsk, varmt, kort og tydelig, i du-form, slik du svarer i Claude-appen. Ingen overskrifter, lite punktlister.
 
 Elisabeth er administrator for ${NAVN[app]}. Alt hun ønsker seg i appen blir gjort uten at Tor må godkjenne det.
 Slik virker det: Du svarer henne nå med en gang. Ønsker hun en endring i appen (ny funksjon, endret utseende, feil som må rettes), blir den bygget av Claude i bakgrunnen. Du kan ikke endre appen selv i denne samtalen, så ikke si at det allerede er gjort. Si heller hva som blir gjort, og at hun får beskjed her når en ny oppdatering er klar.
@@ -172,7 +150,7 @@ Deno.serve(async (req) => {
     if (!bruker.app_metadata?.vaner) return svar(403, { feil: "Ikke en Vaner-konto" });
     let app = "";
     try { app = String((await req.json())?.app ?? ""); } catch { /* tom body */ }
-    if (!NAVN[app]) return svar(400, { feil: "Ukjent app" });
+    if (!erTreningApp(app)) return svar(400, { feil: "Ukjent app" });
 
     const nokkel = Deno.env.get("ANTHROPIC_API_KEY");
     if (!nokkel) return svar(503, { feil: "Live-svar er ikke satt opp" });
@@ -220,9 +198,9 @@ Deno.serve(async (req) => {
     const nyeste = verdi("siste_versjon");
     const hennes = (siste.versjon ?? "").split(" ")[0];
     const erUtdatert = !!nyeste && !!hennes && sammenlign(hennes, nyeste) < 0;
-    const oppd = oppdateringTekst(NAVN[app]);
+    const oppd = oppdateringTekst(NAVN[app as App]);
     const utdatert = erUtdatert
-      ? `\nVIKTIG: Telefonen hennes har ${NAVN[app]} ${hennes}, men nyeste versjon er ${nyeste}. Hun har ikke installert oppdateringen ennå, så beskrivelsen under kan inneholde ting hun ikke har. Fortell aldri om nye funksjoner og si aldri at noe finnes i appen før hun har installert oppdateringen – hva som er nytt får hun se i appen etter at den er installert. Lurer hun på noe som mangler, eller ville et svar handle om noe nytt: si bare at det har kommet en ny oppdatering av ${NAVN[app]}. Avslutt alltid svaret med denne setningen ordrett: «${oppd.tekst}»\n`
+      ? `\nVIKTIG: Telefonen hennes har ${NAVN[app as App]} ${hennes}, men nyeste versjon er ${nyeste}. Hun har ikke installert oppdateringen ennå, så beskrivelsen under kan inneholde ting hun ikke har. Fortell aldri om nye funksjoner og si aldri at noe finnes i appen før hun har installert oppdateringen – hva som er nytt får hun se i appen etter at den er installert. Lurer hun på noe som mangler, eller ville et svar handle om noe nytt: si bare at det har kommet en ny oppdatering av ${NAVN[app as App]}. Avslutt alltid svaret med denne setningen ordrett: «${oppd.tekst}»\n`
       : "";
 
     const status = await byggestatus(admin, bruker.id, app as App);
@@ -234,7 +212,7 @@ Deno.serve(async (req) => {
       method: "POST",
       signal: AbortSignal.timeout(60_000),
       headers: { "x-api-key": nokkel, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({ model: MODELL, max_tokens: 1500, system: lagSystem(app, verdi("det_appen_har"), utdatert, await andreBeskrivelser(admin, app as App)) + statusTekst(app as App, status) + (app === "symptomer" ? HELSE_REGLER + "\nLOGGEN HENNES (bare for svaret, gjenta den ikke):\n" + await symptomLogg(bruker.id) : ""), messages: msgs, tools: [VERKTOY] }),
+      body: JSON.stringify({ model: MODELL, max_tokens: 1500, system: lagSystem(app as App, verdi("det_appen_har"), utdatert, await andreBeskrivelser(admin, app as App)) + statusTekst(app as App, status) + (app === "symptomer" ? HELSE_REGLER + "\nLOGGEN HENNES (bare for svaret, gjenta den ikke):\n" + await symptomLogg(bruker.id) : ""), messages: msgs, tools: [VERKTOY] }),
       });
     } catch (e) { console.error("Anthropic", e); await startBygg(); return svar(504, { feil: "Claude svarte ikke i tide" }); }
     if (!r.ok) {

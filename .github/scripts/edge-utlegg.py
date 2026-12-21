@@ -33,12 +33,23 @@ def filer_i(f):
     return sorted(p for p in mappe.rglob("*") if p.is_file())
 
 
+def delte_filer(f):
+    """Delte mapper (feltet «delt», 21.12.2026): kode flere funksjoner bruker, lagt ved siden av funksjonen ved utlegging,
+    så den kan importeres som "../<mappenavn>/fil.ts" – samme sti som i repoet."""
+    ut = []
+    for d in f.get("delt", []):
+        mappe = ROT / d
+        ut += [(p, pathlib.PurePath(mappe.name) / p.relative_to(mappe)) for p in sorted(mappe.rglob("*")) if p.is_file()]
+    return ut
+
+
 def endrede(for_sha, etter_sha):
     ut = subprocess.run(["git", "-C", str(ROT), "diff", "--name-only", for_sha, etter_sha], capture_output=True, text=True)
     if ut.returncode != 0:
         return None
     endret = {l.strip() for l in ut.stdout.splitlines() if l.strip()}
-    return [f for f in KART["funksjoner"] if any(str(p.relative_to(ROT)) in endret for p in filer_i(f))]
+    return [f for f in KART["funksjoner"]
+            if any(str(p.relative_to(ROT)) in endret for p in filer_i(f) + [q for q, _ in delte_filer(f)])]
 
 
 def kopier(f, mal):
@@ -47,6 +58,10 @@ def kopier(f, mal):
     kilde = ROT / f["mappe"]
     for p in filer_i(f):
         ny = d / p.relative_to(kilde)
+        ny.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(p, ny)
+    for p, rel in delte_filer(f):
+        ny = mal / "supabase" / "functions" / rel
         ny.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(p, ny)
     return d

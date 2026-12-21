@@ -12,8 +12,10 @@
 // 03.12.2026 (Tor): Har telefonen hennes en eldre versjon enn vaner_oppsett.siste_versjon, skal Claude aldri
 // fortelle om funksjoner hun ikke har ennå – bare at det finnes en ny oppdatering, med knapp for å hente den.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { andreBeskrivelser, APPER_FELT, byggestatus, dispatch, loverBygging, malApper, statusTekst, tid, tvers, videresend } from "./apper.ts";
-import { oppdateringTekst, sammenlign } from "./felles.ts";
+import { andreBeskrivelser, APPER_FELT, byggestatus, dispatch, loverBygging, malApper, statusTekst, tid, tvers, videresend } from "../_felles/apper.ts";
+import { oppdateringTekst, sammenlign } from "../_felles/versjon.ts";
+// Første Vaner-versjon med knappen «Hent oppdateringen» under Claude-meldinger (knapp = 'oppdater').
+const KNAPP_FRA = "0.6.5";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const MODELL = "claude-sonnet-5-5";
@@ -142,7 +144,7 @@ Deno.serve(async (req) => {
     const nyeste = verdi("siste_versjon");
     const hennes = (siste.versjon ?? "").split(" ")[0];
     const erUtdatert = !!nyeste && !!hennes && sammenlign(hennes, nyeste) < 0;
-    const oppd = oppdateringTekst(hennes || null);
+    const oppd = oppdateringTekst("Vaner", hennes || null, KNAPP_FRA);
     const utdatert = erUtdatert
       ? `\nVIKTIG: Telefonen hennes har Vaner ${hennes}, men nyeste versjon er ${nyeste}. Hun har ikke installert oppdateringen ennå, så beskrivelsen under kan inneholde ting hun ikke har. Fortell aldri om nye funksjoner og si aldri at noe finnes i appen før hun har installert oppdateringen – hva som er nytt får hun se i appen etter at den er installert. Lurer hun på noe som mangler, eller ville et svar handle om noe nytt: si bare at det har kommet en ny oppdatering av Vaner. Avslutt alltid svaret med denne setningen ordrett: «${oppd.tekst}»\n`
       : "";
