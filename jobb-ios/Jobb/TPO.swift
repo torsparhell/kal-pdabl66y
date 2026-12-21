@@ -1,4 +1,5 @@
 import SwiftUI
+import Felles
 import WebKit
 import Security
 
@@ -175,11 +176,15 @@ struct TPOPage: View {
             List {
                 if let s = store.tpo {
                     if q.isEmpty {
+                        // Kalenderen fra Almanakk hentes én gang og sammenlignes med TPO én gang per tegning;
+                        // før spurte tre seksjoner hver for seg, og sammenligningen gikk to ganger (feiljakt 22.12.2026)
+                        let privat = PrivateCalendar.load()
+                        let samlet = TPOAvvik.samlet(s, privat)
                         // Bare når kopien er gammel eller TPO har logget ut (12.12.2026). Ellers står
                         // «Hentet …» i undertittelen, og «Oppdater fra TPO» i verktøylinja.
                         if isOld(s) || store.tpoTrengerInnlogging { hentSection(s) }
-                        avvikSection(s)
-                        frikjopSection(s)
+                        avvikSection(samlet)
+                        frikjopSection(samlet.ok)
                         // Ukeslinje fra kalenderen øverst, som i Brev, og dine to dager rett under (Tor 21.12.2026)
                         Section {
                             TPOUkeslinje(snap: s, store: store, apneDag: { sti.append($0) }, apneKalender: { visKalender = true })
@@ -189,7 +194,7 @@ struct TPOPage: View {
                         avvistSection
                         varselSection(s)
                         rammeSection(s)
-                        ledigeSection(s)
+                        ledigeSection(s, privat)
                         kommendeSection(s)
                     } else {
                         // Søk: bare treffene i «På jobb»
@@ -216,7 +221,7 @@ struct TPOPage: View {
                     .task { try? await Task.sleep(for: .seconds(6)); withAnimation { tomtForrige = nil } }
                 }
             }
-            .onAppear { avvist = JobbKvittering.avvist() }
+            .onAppear { avvist = JobbKvittering.avvist(); svar = JobbSvar.les() }
             .navigationDestination(for: String.self) { d in
                 TPODagDetalj(dato: d, store: store) { showLogin = true }
             }
@@ -265,7 +270,8 @@ struct TPOPage: View {
 
     @State private var settNaa = Set<String>()
     /// Godta/Avvis som venter på Almanakk (Tor 20.12.2026)
-    @State private var svar: [JobbSvar.Svar] = JobbSvar.les()
+    /// Leses når siden vises – ikke i startverdien, som regnes ut (og leste nøkkelringen) hver gang siden lages på nytt
+    @State private var svar: [JobbSvar.Svar] = []
     @State private var sistSvar: JobbSvar.Svar?
     /// Endringer Tor har avvist på vakta i Almanakk – til e-posten til planavdelingen (Tor 18.12.2026)
     @State private var avvist: [JobbKvittering.Svar] = []
@@ -334,10 +340,7 @@ struct TPOPage: View {
         }
     }
 
-    @ViewBuilder private func avvikSection(_ s: TPOSnapshot) -> some View {
-        let privat = PrivateCalendar.load()
-        // Én sammenligning TPO mot kalender per tegning, ikke tre (feiljakt 20.12.2026)
-        let samlet = TPOAvvik.samlet(s, privat)
+    @ViewBuilder private func avvikSection(_ samlet: (avvik: [String], feil: Set<String>, ok: [String], forslag: [String: TPOAvvik.Forslag])) -> some View {
         let ventende = Set(svar.map(\.nokkel))
         let avvik = samlet.avvik.filter { !settNaa.contains($0) && !ventende.contains(TPOAvvik.nokkelFor($0)) }
         let rode = samlet.feil
@@ -416,8 +419,7 @@ struct TPOPage: View {
     /// Frikjøp som stemmer: én grønn linje (Tor 18.12.2026). Kan trykkes bort, og kommer bare igjen
     /// når dagene endrer seg (Tor 21.12.2026).
     @AppStorage("tpo.frikjop.sett") private var frikjopSett = ""
-    @ViewBuilder private func frikjopSection(_ s: TPOSnapshot) -> some View {
-        let okDager = TPOAvvik.frikjopOK(s, PrivateCalendar.load())
+    @ViewBuilder private func frikjopSection(_ okDager: [String]) -> some View {
         let nokkel = okDager.sorted().joined(separator: ",")
         if !okDager.isEmpty && nokkel != frikjopSett {
             Section {
@@ -558,8 +560,7 @@ struct TPOPage: View {
         }
     }
 
-    @ViewBuilder private func ledigeSection(_ s: TPOSnapshot) -> some View {
-        let privat = PrivateCalendar.load()
+    @ViewBuilder private func ledigeSection(_ s: TPOSnapshot, _ privat: PrivateCalendar?) -> some View {
         let kommende = s.ledige.filter { $0.start >= TPOFormat.today() }.sorted { $0.start < $1.start }
         Section {
             if kommende.isEmpty {
@@ -1062,13 +1063,13 @@ struct TPOEndringRad: View {
             }
             .font(.subheadline.monospacedDigit())
             HStack(spacing: 8) {
+                // KnappEtikett, ikke Label: Label i en knapp med ramme ble en høy pille uten tekst når raden var trang
                 Button(action: godta) {
-                    Label(forslag.slett ? "Slett vakta" : "Godta", systemImage: forslag.slett ? "trash" : "checkmark")
-                        .frame(maxWidth: .infinity)
+                    KnappEtikett(tekst: forslag.slett ? "Slett vakta" : "Godta", symbol: forslag.slett ? "trash" : "checkmark", hoyde: 44, fyll: true)
                 }
                 .buttonStyle(.borderedProminent).tint(forslag.slett ? .red : .green)
                 Button(action: avvis) {
-                    Label("Avvis", systemImage: "xmark").frame(maxWidth: .infinity)
+                    KnappEtikett(tekst: "Avvis", symbol: "xmark", hoyde: 44, fyll: true)
                 }
                 .buttonStyle(.bordered)
             }

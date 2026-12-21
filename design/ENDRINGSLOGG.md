@@ -1162,3 +1162,9 @@ Leseren i Søppelpost viser «Ikke spam» i stedet for Arkiver (iPhone og Mac). 
 
 ## 22.12.2026 – Hjem iPhone 0.3.16 / Mac 1.0.15: handlelista er den felles lista
 - iPhone: «Handleliste» i velgeren er én rad som åpner den felles lista (før: varene og «Legg til vare» rett i lista). Mac: «Handleliste» i sidepanelet viser den felles lista. Veggvisning, oversikt, widget og Siri er ikke endret. Angre: revert commiten «Hjem iPhone og Mac: handlelista er den felles lista».
+
+## 22.12.2026 – Jobb 0.4.41: rettinger etter gjennomgangen (ingen ny skjerm)
+- Innstillinger → Personvern: teksten under «Slett alt» lister nå de tre tingene som forlater telefonen (Lokhjelp, krasjrapport, Almanakk), én kort linje hver med fet start. Før sto det at bare «Spør» sendte noe.
+- TPO, «Endret i TPO»: Godta/Slett vakta og Avvis bruker `KnappEtikett` (44 høy) i stedet for Label. Fargene er som Tor valgte 20.12 (grønn, rød på «Slett vakta»).
+- Bretting: siden som vises følger med mellom ytre skjerm («Mer») og indre skjerm (sidepanelet).
+- Angre: revert commiten «Jobb iOS: …» fra 22.12.2026.

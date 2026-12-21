@@ -52,6 +52,24 @@ struct ContentView: View {
                 store.selected = .innstillinger
             }
         }
+        // Bretting: siden Tor ser på følger med begge veier (feiljakt 22.12.2026). Før flyttet koden bare når
+        // valgt side endret seg, så TPO under «Mer» ble til Innstillinger på indre skjerm, og en side utenfor de
+        // fire fanene hadde ingen fane på ytre skjerm.
+        .onChange(of: smal) { _, erSmal in
+            if erSmal {
+                // Indre → ytre: Innstillinger og sidene utenfor de fire fanene vises under «Mer»
+                if store.selected == .innstillinger { store.merValgt = .innstillinger }
+                else if !faste.contains(store.selected) {
+                    store.merValgt = store.selected
+                    store.selected = .innstillinger
+                }
+            } else if store.selected == .innstillinger {
+                // Ytre → indre: siden som sto åpen under «Mer» har egen rad i sidepanelet.
+                // Sto lista «Mer» fremme, finnes det ingen slik side på indre skjerm – da vises Innstillinger.
+                if let s = store.merValgt, s != .innstillinger, innst.synlige.contains(s) { store.selected = s }
+                store.merValgt = nil
+            }
+        }
         // Sidepanel med alle sidene på den indre skjermen til iPhone Duo og på iPad (design-review 30.11.2026)
         .tabViewStyle(.sidebarAdaptable)
         // Menyen med alle sidene skal alltid stå fremme, aldri krympes til bare gjeldende side
