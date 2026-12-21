@@ -1,7 +1,7 @@
 // Edge-funksjonen «regnskap-live» i Supabase-prosjektet gjoreliste (verify_jwt = false, krever x-nokkel).
 //
 // Regnskap live (Tor 18.12.2026, «Plan: Brev og Regnskap live – les hvert dokument én gang», trinn 4):
-// nye bilag (Fiken-innboks, e-postvedlegg) og banklinjer som reglene (regnskap_koble) ikke fant noe til, vurderes
+// nye bilag (Fiken-innboks, e-postvedlegg) og banklinjer (siste 7 dager) som reglene (regnskap_koble) ikke fant noe til, vurderes
 // med en gang i stedet for å vente på KI-sjekken tirsdag/fredag.
 //   1. Haiku foreslår en kobling ut fra bilaget og kandidatene (regnskap_live_kandidater).
 //   2. Prøvemåned til 18.1.2027: Sonnet går gjennom HVERT Haiku-svar og kan endre det. Endringene logges
@@ -143,6 +143,12 @@ async function vurder(sak: { kilde: string; id: string; belop: number | null; da
     sak.belop != null ? `BELØP: ${sak.belop}` : "", sak.dato ? `DATO: ${sak.dato}` : "",
     `TEKST: ${sak.tekst.slice(0, 1500)}`, "", "KANDIDATER:", JSON.stringify(k.k),
   ].filter(Boolean).join("\n");
+  // Ingen kandidater = ingenting å koble mot: ikke noe KI-kall (0 kr). Saken går videre som «ingen».
+  // deno-lint-ignore no-explicit-any
+  const kand = (navn: string): any[] => (Array.isArray(k.k?.[navn]) ? k.k[navn] : []);
+  if (!["banklinjer", "kjop", "innboks", "epost"].some((n) => kand(n).length > 0)) {
+    return { haiku: { mal: null, mal_id: null, sikker: false, grunn: "ingen kandidater – ikke spurt" }, sonnet: null, overstyrt: null, resultat: "ingen", kost: 0 };
+  }
   const h = await claude(HAIKU, HAIKU_SYSTEM, bruker);
   let endelig = h.json, kost = h.kost, s: Svar | null = null, overstyrt: boolean | null = null;
   if (sonnet === "alltid" || (sonnet === "usikre" && !h.json?.sikker && h.json?.mal_id != null)) {
@@ -159,13 +165,20 @@ async function vurder(sak: { kilde: string; id: string; belop: number | null; da
     const bilagId = fraBilag ? Number(sak.id) : Number(endelig.mal_id);
     const mal = fraBilag ? String(endelig.mal) : "banklinje";
     const malId = fraBilag ? Number(endelig.mal_id) : Number(sak.id);
-    if (["innboks", "epost"].includes(bilagKilde) && ["banklinje", "kjop"].includes(mal) && Number.isFinite(bilagId) && Number.isFinite(malId)) {
-      await sql`insert into public.regnskap_kobling_claude (kilde, kilde_id, mal, mal_id, belop, dato, tekst, grunn)
+    // Bare id-er som faktisk sto i kandidatlista godtas (feiljakt 2026-12-22-fe-regnskap-03): en id modellen har funnet på
+    // eller lest ut av bilagsteksten, skal aldri bli en kobling. Mot et kjøp («alt ført») kreves i tillegg at bilagets
+    // leste beløp er kjent og likt kjøpets – ellers kunne et forslag ta bilaget ut av Innboks uten at Tor trykket.
+    const liste = kand(({ banklinje: "banklinjer", kjop: "kjop", innboks: "innboks", epost: "epost" } as Record<string, string>)[String(endelig.mal)] ?? "");
+    const valgt = liste.find((x) => String(x?.id) === String(endelig.mal_id));
+    const belopLikt = mal !== "kjop" || (sak.belop != null && valgt?.belop != null && Math.abs(Math.abs(Number(valgt.belop)) - Math.abs(Number(sak.belop))) < 1);
+    if (valgt && belopLikt && ["innboks", "epost"].includes(bilagKilde) && ["banklinje", "kjop"].includes(mal) && Number.isFinite(bilagId) && Number.isFinite(malId)) {
+      const lagt = await sql`insert into public.regnskap_kobling_claude (kilde, kilde_id, mal, mal_id, belop, dato, tekst, grunn)
         values (${bilagKilde}, ${bilagId}, ${mal}, ${malId}, ${Number(endelig.belop) || sak.belop},
                 ${/^\d{4}-\d{2}-\d{2}$/.test(endelig.dato ?? "") ? endelig.dato : sak.dato}, ${sak.tekst.slice(0, 200)},
                 ${"Fra Claude (live): " + String(endelig.grunn ?? "").slice(0, 300)})
-        on conflict (kilde, kilde_id) do nothing`;
-      resultat = "koblet";
+        on conflict (kilde, kilde_id) do nothing returning kilde_id`;
+      // «koblet» bare når raden faktisk ble lagret (fantes det alt en kobling for bilaget, er dette ingen ny kobling)
+      if (lagt.length > 0) resultat = "koblet";
     }
   }
   return { haiku: h.json, sonnet: s?.json ?? null, overstyrt, resultat, kost };
@@ -179,7 +192,18 @@ Deno.serve(async (req) => {
   try { await sql`select public.regnskap_koble()`; } catch { /* reglene kan feile uten at live stopper */ }
   // Det nye og uløste – samme utvalg som KI-sjekken bruker
   const [g] = await sql`select public.regnskap_ki_sjekk_grunnlag(now() - interval '3 days', null) g`;
-  // deno-lint-ignore no-explicit-any
+  // Banklinjene har sitt eget utvalg (feiljakt 2026-12-22-fe-regnskap-05). KI-sjekkens grunnlag regner en banklinje som ny
+  // bare til KI-kontoforslaget har sett den, og det skjer minutter etter at linja er lagret – før live rekker den. Derfor
+  // kom ingen banklinje hit (0 av 10 saker 18.–21.12). Nå: uførte, ikke ignorerte linjer fra de siste 7 dagene uten kobling.
+  // Hver linje vurderes én gang (regnskap_live_ko), og uten kandidater blir det ikke noe KI-kall.
+  const bank = await sql`
+    select b.linje_id id, b.konto, b.dato::text dato, b.belop, left(concat_ws(' · ', b.tittel, b.mottaker, b.tekst), 160) tekst
+      from public.regnskap_banklinjer b
+      left join public.regnskap_banklinjer_status st on st.linje_id = b.linje_id
+     where not coalesce(b.ignorert, false) and st.fort_id is null and b.dato >= current_date - 7
+       and not exists (select 1 from public.regnskap_kobling k where k.mal = 'banklinje' and k.mal_id = b.linje_id)
+       and not exists (select 1 from public.regnskap_kobling_claude k where k.mal = 'banklinje' and k.mal_id = b.linje_id)
+     order by b.dato`;
   // Beløp og dato til kandidatsøket (alternativ e, 21.12.2026). Før fikk e-postvedlegg null/null, og da fikk Haiku 20
   // tilfeldige kjøp som kandidater – derfor traff live aldri på REMA-skannene. Nå: det Haiku leste (dato, totalbelop),
   // ellers dato og beløp i filnavnet («Torggata 09.05.26 840,02.pdf»).
@@ -189,9 +213,7 @@ Deno.serve(async (req) => {
     // deno-lint-ignore no-explicit-any
     ...(g.g.epost ?? []).map((x: any) => { const f = fakta(x.les, x.fil); return { kilde: "epost", id: String(x.id), belop: f.belop, dato: f.dato, tekst: `${x.fil ?? ""} · ${x.les ?? ""}` }; }),
     // deno-lint-ignore no-explicit-any
-    ...(g.g.banklinjer ?? []).filter((x: any) => x.dato >= new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10))
-      // deno-lint-ignore no-explicit-any
-      .map((x: any) => ({ kilde: "banklinje", id: String(x.id), belop: x.belop ?? null, dato: x.dato ?? null, tekst: `${x.konto ?? ""} · ${x.tekst ?? ""}` })),
+    ...bank.map((x: any) => ({ kilde: "banklinje", id: String(x.id), belop: x.belop == null ? null : Number(x.belop), dato: x.dato ?? null, tekst: `${x.konto ?? ""} · ${x.tekst ?? ""}` })),
   ];
   // Bilag som ennå ikke er lest (innboks-skann har ikke vært der, eller et skannet e-postvedlegg venter på Haiku), venter
   // til neste runde. Før ble de vurdert med bare filnavnet og merket ferdige for godt med «ingen».
@@ -204,9 +226,16 @@ Deno.serve(async (req) => {
     union all
     select 'innboks:' || i.document_id from fiken.innboks i
      where i.document_id::text = any(${ventIds("innboks")}::text[])
-       and not exists (select 1 from fiken.innboks_skann s where s.document_id = i.document_id)`).map((r) => r.k));
+       -- ikke lest ennå, eller lesingen feilet og innboks-skann prøver fortsatt (hver time i tre døgn) – feiljakt 2026-12-22-fe-regnskap-07
+       and (not exists (select 1 from fiken.innboks_skann s where s.document_id = i.document_id)
+            or exists (select 1 from fiken.innboks_skann s where s.document_id = i.document_id and s.feil is not null
+                        and s.feil <> 'for stor for AI' and s.skannet >= now() - interval '3 days'))`).map((r) => r.k));
   // Hver sak vurderes én gang (unique kilde+kilde_id); KI-sjekken (ukentlig reserve) tar det live ikke fant
   // En sak som feilet, prøves igjen høyst 3 ganger (forsok); feilen står i raden, så Claude finner den igjen
+  // Saker som er gitt opp (tre forsøk) merkes ferdige med feil, så de kommer på ventelista for grundig KI-sjekk
+  // («Live-sjekken feilet») i stedet for å forsvinne fra statuskortet (feiljakt 2026-12-22-fe-regnskap-04).
+  await sql`update public.regnskap_live_ko set ferdig = now(), resultat = 'feil', feil = coalesce(feil, 'avbrutt tre ganger uten svar')
+    where ferdig is null and forsok >= 3`;
   const ferdige = new Set((await sql`select kilde || ':' || kilde_id k from public.regnskap_live_ko
     where (ferdig is not null and resultat is distinct from 'feil') or forsok >= 3`).map((r) => r.k));
   const ko = nye.filter((s) => !ferdige.has(`${s.kilde}:${s.id}`) && !venter.has(`${s.kilde}:${s.id}`)).slice(0, MAKS_PER_RUNDE);
@@ -227,7 +256,8 @@ Deno.serve(async (req) => {
       const f = String((e as Error).message).slice(0, 500);
       // KI-sperra (kvoten er brukt opp) er ikke sakens feil: forsøket telles ikke, og resten av runden venter
       const sperre = f.includes("KI-sperra");
-      await sql`update public.regnskap_live_ko set resultat = 'feil', feil = ${f}, forsok = forsok - ${sperre ? 1 : 0}
+      await sql`update public.regnskap_live_ko set resultat = 'feil', feil = ${f}, forsok = forsok - ${sperre ? 1 : 0},
+          ferdig = case when forsok - ${sperre ? 1 : 0} >= 3 then now() else ferdig end
         where kilde = ${s.kilde} and kilde_id = ${s.id}`;
       if (sperre) break;
     }

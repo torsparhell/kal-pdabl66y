@@ -460,6 +460,8 @@ begin
   update regnskap_vedlegg_vurdering g set fort_postering = k.mal_id, fort_grunn = k.grunn
     from regnskap_kobling k where k.kilde = 'epost' and k.mal in ('kjop','postering') and g.vedlegg_id = k.kilde_id
      and g.fort_postering is distinct from k.mal_id;
+  -- Samme fil i e-post og i Fiken (feiljakt 2026-12-22-fe-regnskap-01): e-postvedlegget følger tvillingen som er ført
+  perform regnskap_tvilling_folg();
   -- Kvitteringer uten betaling fra foreningens kontoer (Tor 12.12.2026)
   perform regnskap_uten_betaling_merk();
   return n;
@@ -696,3 +698,43 @@ revoke execute on function public.regnskap_koble_ved_behov() from public, anon, 
 -- cron: select cron.alter_job(20, schedule := '* * * * *', command := 'select public.regnskap_koble_ved_behov()');
 --       select cron.schedule('regnskap-koble-fast', '33,48 * * * *', 'select public.regnskap_koble_merk()');
 -- regnskap_banklinjer_lagre skriver bare linjer som faktisk er endret (where … is distinct from …).
+
+-- ───────── Samme fil i e-post og i Fiken: e-postvedlegget følger tvillingen (22.12.2026) ─────────
+CREATE OR REPLACE FUNCTION public.regnskap_tvilling_folg()
+ RETURNS integer
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'fiken', 'innsamling'
+AS $function$
+-- Samme fil (sha256) som e-postvedlegg og i Fiken (feiljakt 2026-12-22-fe-regnskap-01). Mens tvillingen ligger ubrukt i
+-- Fiken-innboksen, skjuler regnskap_data e-postvedlegget (regnskap_epost_dublett). Når tvillingen er ført, merkes
+-- e-postvedlegget «alt ført» her, så det ikke kommer tilbake i Innboks med «Til Fiken» og kan føres en gang til.
+-- To kilder: fila ligger på et kjøp i Fiken (fiken.kjop_vedlegg_hash), eller innboksbilaget ble ført eller festet fra
+-- appen (regnskap_festet: document_id → kjop:N eller bilag:N; Edge-funksjonen regnskap skriver den før innboksraden fjernes).
+-- Fører ingenting i Fiken – setter bare merket appen leser.
+declare n int;
+begin
+  if auth.uid() is not null and not is_owner() then raise exception 'Ikke tilgang'; end if;
+  insert into regnskap_vedlegg_vurdering (vedlegg_id, hjemme, grunn, vurdert_at, vurdert_av, fort_postering, fort_grunn)
+  select distinct on (v.id) v.id, true, 'Samme fil som et bilag som alt er ført', v.laget, 'dublett', x.fort_id, x.grunn
+    from innsamling.vedlegg v
+    join innsamling.epost p on p.id = v.epost_id and p.konto like 'kasserer' || chr(64) || '%'
+    join lateral (
+      select h.purchase_id fort_id, 'Samme fil ligger på kjøpet i Fiken' grunn, 1 rang
+        from fiken.kjop_vedlegg_hash h where h.sha256 = v.sha256 and h.purchase_id is not null
+      union all
+      select substring(f.mal from '\d+$')::bigint, 'Samme fil ble ført fra Fiken-innboksen', 2
+        from regnskap_festet f join fiken.innboks_skann s on s.document_id = f.document_id
+       where s.sha256 = v.sha256 and f.mal ~ '^(kjop|bilag):\d+$'
+    ) x on true
+   where v.sha256 is not null and length(v.sha256) = 64
+     and not exists (select 1 from regnskap_vedlegg_vurdering g
+                      where g.vedlegg_id = v.id and (not g.hjemme or g.fort_postering is not null))
+   order by v.id, x.rang, x.fort_id desc
+  on conflict (vedlegg_id) do update set fort_postering = excluded.fort_postering, fort_grunn = excluded.fort_grunn
+   where regnskap_vedlegg_vurdering.hjemme and regnskap_vedlegg_vurdering.fort_postering is null;
+  get diagnostics n = row_count;
+  return n;
+end $function$;
+revoke all on function public.regnskap_tvilling_folg() from public, anon, authenticated;
+grant execute on function public.regnskap_tvilling_folg() to kjoring;

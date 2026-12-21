@@ -185,13 +185,16 @@ final class SuperforingModell: ObservableObject {
             var alle: [Banklinje] = []
             var side = 0
             var totalt = 0
+            // Uten antall fra Fiken er lista «ukjent», ikke komplett (feiljakt 2026-12-22-fe-visning-1)
+            var totaltKjent = false
             while side < 20 {
                 let s = try await web.get("bank/bkbf/linjer?bankkonto=\(konto.id)&inkluderBehandlet=false&inkluderIgnorert=true&nyesteForst=false&pageNumber=\(side)")
                 let nye = s["data"].a.map(Banklinje.init)
                 for j in s["data"].a { if let id = j["id"].i, let kr = j["linjeBelop"].d { kronerAv[id] = kr } }
+                totaltKjent = s["totalResults"].i != nil
                 totalt = s["totalResults"].i ?? 0
                 alle += nye
-                if nye.isEmpty || alle.count >= totalt { break }
+                if nye.isEmpty || (totaltKjent && alle.count >= totalt) { break }
                 side += 1
             }
             await hentVipps()
@@ -200,7 +203,7 @@ final class SuperforingModell: ObservableObject {
             guard valgt?.id == konto.id else { lastPaNytt = true; return }
             linjer = alle.filter { nyligFort[$0.id].map { Date().timeIntervalSince($0) >= 120 } ?? true }
             andre.removeAll { kontoAv[$0.id]?.id == konto.id }
-            sisteKomplett = alle.count >= totalt
+            sisteKomplett = totaltKjent && alle.count >= totalt
             ikkeFort[konto.id] = alle.filter { !$0.ignorert }.count
             if alle.count < totalt {
                 feil = "Viser bare de \(alle.count) eldste av \(totalt) linjer. Før noen og dra ned for å hente resten."

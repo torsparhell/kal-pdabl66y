@@ -212,7 +212,8 @@ struct GrundigKISjekkView: View {
         List {
             if !ki.venter.isEmpty {
                 Section {
-                    ForEach(Array(ki.venter.enumerated()), id: \.offset) { _, v in
+                    ForEach(KISjekkTid.medId(ki.venter), id: \.id) { rad in
+                        let v = rad.v
                         VStack(alignment: .leading, spacing: 2) {
                             Text(v.navn ?? "Bilag").fixedSize(horizontal: false, vertical: true)
                             Text(v.hvorfor ?? "").font(.footnote).foregroundStyle(.secondary)
@@ -229,7 +230,8 @@ struct GrundigKISjekkView: View {
                     Text(ki.grundigSist == nil ? "Ikke kjørt ennå" : (ki.grundigOppsummering ?? "Fant ingen feil"))
                         .foregroundStyle(.secondary)
                 } else {
-                    ForEach(Array(ki.grundigDetaljer.enumerated()), id: \.offset) { _, d in
+                    ForEach(KISjekkTid.medId(ki.grundigDetaljer), id: \.id) { rad in
+                        let d = rad.v
                         VStack(alignment: .leading, spacing: 2) {
                             Text(d.navn ?? "Bilag").fixedSize(horizontal: false, vertical: true)
                             Text(d.utfall ?? "").font(.footnote)
@@ -260,11 +262,28 @@ struct GrundigKISjekkView: View {
 
 /// Klokkeslett for kortet: «19:12» i dag, ellers «20.12 19:12»
 enum KISjekkTid {
-    static func klokke(_ d: Date) -> String {
+    // To faste formatere – før ble en ny laget for hvert kall, også hvert minutt i kortet (feiljakt 2026-12-22-fe-regnskap-11)
+    private static func formaterer(_ format: String) -> DateFormatter {
         let f = DateFormatter()
         f.locale = Locale(identifier: "nb_NO"); f.timeZone = TimeZone(identifier: "Europe/Oslo") ?? .current
-        f.dateFormat = Calendar.current.isDateInToday(d) ? "HH:mm" : "d.M HH:mm"
-        return f.string(from: d)
+        f.dateFormat = format
+        return f
+    }
+    private static let iDag = formaterer("HH:mm")
+    private static let annenDag = formaterer("d.M HH:mm")
+
+    static func klokke(_ d: Date) -> String {
+        (Calendar.current.isDateInToday(d) ? iDag : annenDag).string(from: d)
+    }
+
+    /// Fast id per rad ut fra innholdet (like rader får et løpenummer), så lista ikke bytter om på radene når den hentes på nytt
+    static func medId<T: Hashable>(_ rader: [T]) -> [(id: String, v: T)] {
+        var sett: [T: Int] = [:]
+        return rader.map { r in
+            let n = sett[r, default: 0]
+            sett[r] = n + 1
+            return (id: "\(r.hashValue)-\(n)", v: r)
+        }
     }
 }
 

@@ -20,6 +20,16 @@ struct NyttBilagKnapp: ViewModifier {
     @State private var lasterOpp = false
     /// Bilaget som nettopp ble lastet opp – åpner kjøpssiden
     @State private var nytt: Bilag?
+    /// Tidsavbrudd under opplasting: det er uvisst om fila kom fram. Banner øverst – aldri «er lastet opp» (feiljakt 2026-12-22-fe-regnskap-02)
+    @State private var uvisst: String?
+    /// Det «Prøv igjen» i banneret ser etter i Fiken-innboksen (ser bare etter – laster aldri opp på nytt)
+    @State private var uvisstSok: UvisstSok?
+
+    private struct UvisstSok {
+        let stamme: String
+        let fra: Set<Int>
+        let ventet: Int
+    }
 
     private static let dato: DateFormatter = {
         let f = DateFormatter()
@@ -76,6 +86,7 @@ struct NyttBilagKnapp: ViewModifier {
             #endif
             // Samme kjøpsside som når Tor trykker på et bilag i lista
             .navigationDestination(item: $nytt) { b in BokforView(kilde: Kilde.fiken(b)) }
+            .feilBanner($uvisst, sted: "nytt-bilag", provIgjen: { Task { await seIgjen() } })
     }
 
     #if os(iOS)
@@ -105,7 +116,7 @@ struct NyttBilagKnapp: ViewModifier {
         let stamme = "Kvittering \(Self.dato.string(from: Date()))"
         let fra = Set(store.data.innboks.map(\.document_id))
         var lastet = 0
-        var uklart = false
+        var uvisse: [Int] = []
         var feil: [String] = []
         for (n, hent) in hentere.enumerated() {
             let navnStamme = hentere.count == 1 ? stamme : "\(stamme) \(n + 1)"
@@ -116,18 +127,20 @@ struct NyttBilagKnapp: ViewModifier {
                 lastet += 1
             } catch {
                 // Tidsavbrudd: Fiken kan ha tatt imot fila likevel – ikke last opp på nytt (feiljakt 13.12.2026)
-                if FikenWeb.uklart(error) || (error as? URLError)?.code == .timedOut { uklart = true }
+                if FikenWeb.uklart(error) || (error as? URLError)?.code == .timedOut { uvisse.append(n + 1) }
                 else { feil.append("fil \(n + 1): \(norskFeil(error))") }
             }
         }
-        guard lastet > 0 || uklart else {
+        guard lastet > 0 || !uvisse.isEmpty else {
             store.feil = "Fikk ikke lastet opp \(hentere.count == 1 ? "bilaget" : "bilagene"): \(feil.joined(separator: "; "))"
             return
         }
-        store.melding = hentere.count == 1 ? "Lastet opp til Fiken-innboksen. Henter bilaget." : "Laster opp \(hentere.count) bilag. Henter dem."
+        if lastet == 0 { store.melding = hentere.count == 1 ? "Ser etter bilaget i Fiken-innboksen." : "Ser etter bilagene i Fiken-innboksen." }
+        else { store.melding = hentere.count == 1 ? "Lastet opp til Fiken-innboksen. Henter bilaget." : "Laster opp \(hentere.count) bilag. Henter dem." }
+        let ventet = lastet + uvisse.count
         await store.oppdaterFraFiken()
         var nye = finnAlle(stamme, ikke: fra)
-        if nye.count < lastet {
+        if nye.count < ventet {
             // Fiken kan bruke noen sekunder på å vise et nytt bilag: ett forsøk til
             await store.oppdaterFraFiken()
             nye = finnAlle(stamme, ikke: fra)
@@ -143,11 +156,20 @@ struct NyttBilagKnapp: ViewModifier {
             API.loggFeil("Sjekken etter opplasting feilet: \(norskFeil(error))", sted: "nytt-bilag")
         }
         if !feil.isEmpty { store.feil = "Ikke lastet opp: \(feil.joined(separator: "; "))" }
+        // Uvisst etter tidsavbrudd: si det som er sant, og la «Prøv igjen» se etter i Fiken-innboksen en gang til
+        let manglerUvisse = !uvisse.isEmpty && nye.count < ventet
+        if manglerUvisse {
+            uvisstSok = UvisstSok(stamme: stamme, fra: fra, ventet: ventet)
+            let hva = hentere.count == 1 ? "bilaget" : "fil " + uvisse.map(String.init).joined(separator: ", ")
+            uvisst = "Usikkert om \(hva) kom fram til Fiken (tidsavbrudd). Sjekk Fiken-innboksen før du laster opp på nytt."
+        }
         if hentere.count == 1 {
             if let ny = nye.first { nytt = ny }
-            else { store.melding = "Bilaget er lastet opp til Fiken-innboksen. Dra ned i Innboks for å hente det." }
+            else if lastet > 0 { store.melding = "Bilaget er lastet opp til Fiken-innboksen. Dra ned i Innboks for å hente det." }
+            else { store.melding = nil }
             return
         }
+        guard lastet > 0 else { store.melding = nil; return }
         // Flere: kort boble med hva sjekken fant (skissen 21.12.2026)
         let koblet = nye.filter { $0.bank_linje != nil }.count
         let utlegg = nye.filter { $0.bank_linje == nil && $0.uten_betaling != nil }.count
@@ -158,6 +180,22 @@ struct NyttBilagKnapp: ViewModifier {
         if resten > 0 { deler.append("\(resten) trenger deg") }
         let ki = kiStartet ? "Leser dem nå." : ""
         store.melding = "\(lastet) bilag lastet opp\n" + (deler.isEmpty ? ki : deler.joined(separator: " · ") + (ki.isEmpty ? "" : "\n" + ki))
+    }
+
+    /// «Prøv igjen» i banneret om uvisst opplasting: henter Fiken-innboksen og ser om bilaget kom fram. Laster ikke opp noe.
+    private func seIgjen() async {
+        guard let s = uvisstSok, !lasterOpp else { return }
+        lasterOpp = true
+        defer { lasterOpp = false }
+        await store.oppdaterFraFiken()
+        let nye = finnAlle(s.stamme, ikke: s.fra)
+        if nye.count >= s.ventet {
+            uvisstSok = nil
+            store.melding = s.ventet == 1 ? "Bilaget kom fram til Fiken-innboksen." : "Alle bilagene kom fram til Fiken-innboksen."
+            if s.ventet == 1, let ny = nye.first { nytt = ny }
+        } else {
+            uvisst = "Fant ikke \(s.ventet == 1 ? "bilaget" : "alle bilagene") i Fiken-innboksen (tidsavbrudd under opplasting). Sjekk i Fiken før du laster opp på nytt."
+        }
     }
 
     /// De nye bilagene i innboksen: de som ikke var der før opplastingen, med navnet vi ga dem (nyeste først)

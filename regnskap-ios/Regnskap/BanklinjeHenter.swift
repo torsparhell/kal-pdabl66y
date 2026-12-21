@@ -79,19 +79,22 @@ enum BanklinjeHenter {
                 var alle: [[String: Any]] = []
                 var side = 0
                 var antall = 0
+                // Oppgir ikke Fiken antallet, er lista «ukjent», ikke komplett – da merkes ingen linjer som behandlet (feiljakt 2026-12-22-fe-visning-1)
+                var antallKjent = false
                 while side < 20 {
                     let s = try await web.get("bank/bkbf/linjer?bankkonto=\(kid)&inkluderBehandlet=false&inkluderIgnorert=true&nyesteForst=false&pageNumber=\(side)")
                     let data = s["data"].a
+                    antallKjent = s["totalResults"].i != nil
                     antall = s["totalResults"].i ?? 0
                     for d in data {
                         let l = Banklinje(d)
                         alle.append(["id": l.id, "dato": l.dato, "belop": l.kroner, "tittel": l.tittel,
                                      "tekst": l.tekst, "mottaker": l.mottaker ?? "", "ignorert": l.ignorert])
                     }
-                    if data.isEmpty || alle.count >= antall { break }
+                    if data.isEmpty || (antallKjent && alle.count >= antall) { break }
                     side += 1
                 }
-                let komplett = alle.count >= antall
+                let komplett = antallKjent && alle.count >= antall
                 let svar = try await API.rpc("regnskap_banklinjer_lagre", ["p_konto": kode, "p_linjer": alle, "p_komplett": komplett])
                 let n = Int(String(data: svar, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "") ?? 0
                 nye += n
