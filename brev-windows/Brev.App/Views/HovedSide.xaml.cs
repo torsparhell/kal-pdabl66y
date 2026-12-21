@@ -1199,6 +1199,8 @@ namespace Brev.Win.Views
                 IReadOnlyList<MessageSummary>[] lister = await Task.WhenAll(oppgaver);
                 _sendt = lister.SelectMany(l => l).ToList();
                 Adressebok.Legg(_sendt);
+                // Mottakerne i Sendt (500 siste per konto), høyst én gang i døgnet – de du har skrevet til, foreslås først
+                _ = Adressebok.HentFraSendtAsync();
             }
             catch (Exception feil)
             {

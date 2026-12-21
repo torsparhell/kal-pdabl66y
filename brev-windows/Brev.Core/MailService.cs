@@ -383,6 +383,39 @@ public sealed class MailService : IAsyncDisposable
             return await FetchNewestAsync(account, client, folder, limit, ct).ConfigureAwait(false);
         }, cancellationToken);
 
+    /// <summary>
+    /// Mottakerne (Til og Kopi) i de nyeste e-postene i Sendt, med datoen de ble sendt. Henter bare hodene,
+    /// ikke innhold eller forhåndsvisning. Mangler Sendt-mappa, er lista tom. Til adresseforslagene.
+    /// </summary>
+    public Task<IReadOnlyList<(EmailAddress Adresse, DateTimeOffset Dato)>> FetchSentRecipientsAsync(Account account, int limit = 500, CancellationToken cancellationToken = default) =>
+        RunAsync<IReadOnlyList<(EmailAddress Adresse, DateTimeOffset Dato)>>(account, async (connection, client, ct) =>
+        {
+            var ut = new List<(EmailAddress Adresse, DateTimeOffset Dato)>();
+            IMailFolder folder;
+            try
+            {
+                folder = await SpecialFolderAsync(account, connection, client, MailFolderKind.Sent, create: false, ct).ConfigureAwait(false);
+            }
+            catch (MailException ex) when (ex.Kind == MailErrorKind.FolderMissing)
+            {
+                return ut;
+            }
+            await OpenAsync(client, folder, write: false, ct).ConfigureAwait(false);
+            if (limit <= 0 || folder.Count == 0) return ut;
+            var min = Math.Max(0, folder.Count - limit);
+            var fetched = await folder.FetchAsync(min, -1,
+                MessageSummaryItems.UniqueId | MessageSummaryItems.Envelope | MessageSummaryItems.InternalDate, ct).ConfigureAwait(false);
+            foreach (var s in fetched)
+            {
+                var dato = s.Envelope?.Date ?? s.InternalDate ?? DateTimeOffset.MinValue;
+                foreach (var a in Addresses(s.Envelope?.To).Concat(Addresses(s.Envelope?.Cc)))
+                {
+                    if (!string.IsNullOrWhiteSpace(a.Address)) ut.Add((a, dato));
+                }
+            }
+            return ut;
+        }, cancellationToken);
+
     /// <summary>De nyeste e-postene i en navngitt mappe, nyeste først.</summary>
     public Task<IReadOnlyList<MessageSummary>> FetchSummariesAsync(Account account, string folderPath, int limit = 60, CancellationToken cancellationToken = default) =>
         RunAsync<IReadOnlyList<MessageSummary>>(account, async (connection, client, ct) =>

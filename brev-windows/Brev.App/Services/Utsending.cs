@@ -412,7 +412,7 @@ namespace Brev.Win.Services
             KladdLager.Slett(kladd);
             foreach (EmailAddress a in mottakere)
             {
-                Adressebok.Legg(a.Name, a.Address, DateTimeOffset.Now);
+                Adressebok.LeggSendt(a.Name, a.Address, DateTimeOffset.Now);
             }
             if (lyd)
             {

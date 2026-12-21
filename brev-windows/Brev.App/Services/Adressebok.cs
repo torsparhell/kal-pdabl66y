@@ -1,6 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Threading.Tasks;
 using Brev.Core;
 
 namespace Brev.Win.Services
@@ -19,6 +23,40 @@ namespace Brev.Win.Services
             public int Antall;
             public DateTimeOffset Sist;
             public string Sok = "";
+            /// <summary>Navnet, normalisert – treff hvor som helst.</summary>
+            public string NavnSok = "";
+            /// <summary>Adressen delt i deler (ved @ . - _ +) med mellomrom foran hver – treff bare på starten av en del.</summary>
+            public string AdrSok = "";
+            /// <summary>Hvor mange ganger du har skrevet til adressen (fra Sendt-mappen og det du sender herfra).</summary>
+            public int Skrevet;
+        }
+
+        private static readonly char[] Skilletegn = { '@', '.', '-', '_', '+', ' ' };
+
+        /// <summary>Avsendere sett i Søppelpost: gir ikke forslag (med mindre du selv har skrevet til dem).</summary>
+        private static readonly HashSet<string> Sperret = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        private static void Indekser(Oppforing o)
+        {
+            o.Sok = Tekstsok.Normaliser(o.Navn + " " + o.Adresse);
+            o.NavnSok = Tekstsok.Normaliser(o.Navn);
+            o.AdrSok = " " + string.Join(" ", Tekstsok.Normaliser(o.Adresse).Split(Skilletegn, StringSplitOptions.RemoveEmptyEntries));
+        }
+
+        /// <summary>
+        /// Hvert ord i søket finnes i navnet, eller står først i en del av adressen (ikke midt i et ord) –
+        /// som iPhone/Mac 15.12.2026. <paramref name="ordMedMellomrom"/> er de samme ordene med mellomrom foran.
+        /// </summary>
+        private static bool Treffer(Oppforing o, string[] ord, string[] ordMedMellomrom)
+        {
+            for (int i = 0; i < ord.Length; i++)
+            {
+                if (!o.NavnSok.Contains(ord[i], StringComparison.Ordinal) && !o.AdrSok.Contains(ordMedMellomrom[i], StringComparison.Ordinal))
+                {
+                    return false;
+                }
+            }
+            return true;
         }
 
         private static readonly Dictionary<string, Oppforing> Alle = new Dictionary<string, Oppforing>(StringComparer.OrdinalIgnoreCase);
@@ -31,6 +69,12 @@ namespace Brev.Win.Services
             {
                 if (!Sett.Add(e.Id))
                 {
+                    continue;
+                }
+                if (SpecialFolders.IsSpamName(e.Folder))
+                {
+                    // Søppelpost: avsenderen gir ikke forslag og glemmes
+                    Sperr(e.FromAddress);
                     continue;
                 }
                 Legg(e.FromName, e.FromAddress, e.Date);
@@ -49,12 +93,52 @@ namespace Brev.Win.Services
             {
                 return;
             }
+            LeggInn(navn, a, dato, skrevet: 0);
+        }
+
+        /// <summary>En adresse du har skrevet til: kommer alltid først blant forslagene, og er aldri sperret.</summary>
+        public static void LeggSendt(string? navn, string? adresse, DateTimeOffset dato, int ganger = 1)
+        {
+            string a = (adresse ?? "").Trim();
+            if (a.Length == 0 || !a.Contains('@') || ErAutomatisk(a))
+            {
+                return;
+            }
+            Sperret.Remove(a);
+            LeggInn(navn, a, dato, Math.Max(1, ganger));
+        }
+
+        private static void Sperr(string? adresse)
+        {
+            string a = (adresse ?? "").Trim();
+            if (a.Length == 0)
+            {
+                return;
+            }
+            if (Alle.TryGetValue(a, out Oppforing? kjent))
+            {
+                if (kjent.Skrevet > 0)
+                {
+                    return; // Du har skrevet til den selv
+                }
+                Alle.Remove(a);
+            }
+            Sperret.Add(a);
+        }
+
+        private static void LeggInn(string? navn, string a, DateTimeOffset dato, int skrevet)
+        {
+            if (skrevet == 0 && Sperret.Contains(a))
+            {
+                return;
+            }
             if (!Alle.TryGetValue(a, out Oppforing? o))
             {
                 o = new Oppforing { Adresse = a };
                 Alle[a] = o;
             }
-            o.Antall++;
+            o.Antall += Math.Max(1, skrevet);
+            o.Skrevet += skrevet;
             if (dato > o.Sist)
             {
                 o.Sist = dato;
@@ -64,7 +148,142 @@ namespace Brev.Win.Services
             {
                 o.Navn = n;
             }
-            o.Sok = Tekstsok.Normaliser(o.Navn + " " + o.Adresse);
+            Indekser(o);
+        }
+
+        // ---- Mottakerne i Sendt-mappen (500 siste per konto, høyst én gang i døgnet) ----
+
+        private static string Fil => Path.Combine(Appmapper.Data, "adressebok.json");
+        private static bool _lest;
+        private static bool _henterSendt;
+        private static DateTimeOffset _hentet = DateTimeOffset.MinValue;
+
+        /// <summary>
+        /// Henter mottakerne i Sendt hos alle kontoene (bare hodene, 500 siste per konto) høyst én gang i døgnet,
+        /// og husker dem på PC-en mellom hver gang. Stille ved feil – forslagene fra e-posten som er hentet, virker uansett.
+        /// </summary>
+        public static async Task HentFraSendtAsync()
+        {
+            if (_henterSendt)
+            {
+                return;
+            }
+            _henterSendt = true;
+            try
+            {
+                if (!_lest)
+                {
+                    _lest = true;
+                    LesFil();
+                }
+                if (DateTimeOffset.Now - _hentet < TimeSpan.FromHours(24))
+                {
+                    return;
+                }
+                var funnet = new Dictionary<string, (string Navn, int Antall, DateTimeOffset Sist)>(StringComparer.OrdinalIgnoreCase);
+                bool noeHentet = false;
+                foreach (Account konto in Epost.Alle.ToList())
+                {
+                    try
+                    {
+                        foreach ((EmailAddress adresse, DateTimeOffset dato) in await Epost.Tjeneste.FetchSentRecipientsAsync(konto, 500))
+                        {
+                            string a = adresse.Address.Trim();
+                            if (a.Length == 0)
+                            {
+                                continue;
+                            }
+                            funnet.TryGetValue(a, out (string Navn, int Antall, DateTimeOffset Sist) f);
+                            funnet[a] = (string.IsNullOrWhiteSpace(adresse.Name) ? (f.Navn ?? "") : adresse.Name.Trim(), f.Antall + 1, dato > f.Sist ? dato : f.Sist);
+                        }
+                        noeHentet = true;
+                    }
+                    catch (Exception feil)
+                    {
+                        Logg.Feil("Hente mottakerne i Sendt", feil);
+                    }
+                }
+                if (!noeHentet)
+                {
+                    return; // Prøves igjen ved neste henting
+                }
+                // Det ferske svaret erstatter tallene fra forrige gang, så ingenting telles to ganger
+                foreach (Oppforing o in Alle.Values)
+                {
+                    o.Antall = Math.Max(1, o.Antall - o.Skrevet);
+                    o.Skrevet = 0;
+                }
+                foreach (KeyValuePair<string, (string Navn, int Antall, DateTimeOffset Sist)> par in funnet)
+                {
+                    LeggSendt(par.Value.Navn, par.Key, par.Value.Sist, par.Value.Antall);
+                }
+                _hentet = DateTimeOffset.Now;
+                SkrivFil();
+            }
+            finally
+            {
+                _henterSendt = false;
+            }
+        }
+
+        private static void LesFil()
+        {
+            try
+            {
+                if (!File.Exists(Fil))
+                {
+                    return;
+                }
+                if (JsonNode.Parse(File.ReadAllText(Fil)) is not JsonObject rot)
+                {
+                    return;
+                }
+                if (DateTimeOffset.TryParse((string?)rot["hentet"], out DateTimeOffset hentet))
+                {
+                    _hentet = hentet;
+                }
+                if (rot["adresser"] is JsonArray liste)
+                {
+                    foreach (JsonNode? node in liste)
+                    {
+                        if (node is not JsonObject o)
+                        {
+                            continue;
+                        }
+                        DateTimeOffset.TryParse((string?)o["sist"], out DateTimeOffset sist);
+                        LeggSendt((string?)o["navn"], (string?)o["adresse"], sist, (int?)o["antall"] ?? 1);
+                    }
+                }
+            }
+            catch (Exception feil)
+            {
+                Logg.Feil("Lese adresseboka", feil);
+            }
+        }
+
+        private static void SkrivFil()
+        {
+            try
+            {
+                var liste = new JsonArray();
+                foreach (Oppforing o in Alle.Values.Where(p => p.Skrevet > 0))
+                {
+                    liste.Add(new JsonObject
+                    {
+                        ["navn"] = o.Navn,
+                        ["adresse"] = o.Adresse,
+                        ["antall"] = o.Skrevet,
+                        ["sist"] = o.Sist.ToString("o"),
+                    });
+                }
+                var rot = new JsonObject { ["hentet"] = _hentet.ToString("o"), ["adresser"] = liste };
+                Directory.CreateDirectory(Appmapper.Data);
+                File.WriteAllText(Fil, rot.ToJsonString());
+            }
+            catch (Exception feil)
+            {
+                Logg.Feil("Lagre adresseboka", feil);
+            }
         }
 
         /// <summary>
@@ -80,23 +299,25 @@ namespace Brev.Win.Services
             }
             var hopp = new HashSet<string>(utenom ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
             // Søket deles og bygges én gang, ikke for hver adresse (gjennomgang 21.12.2026: hakking ved skriving)
-            string[] ord = Tekstsok.Ord(sok);
+            string[] ord = sok.Split(Skilletegn, StringSplitOptions.RemoveEmptyEntries);
+            string[] ordMedMellomrom = ord.Select(o => " " + o).ToArray();
             string medMellomrom = " " + sok;
 
             var kontoer = Epost.Alle
                 .Where(k => !string.IsNullOrWhiteSpace(k.Email))
-                .Select(k => new Oppforing
+                .Select(k =>
                 {
-                    Navn = k.DisplayName,
-                    Adresse = k.Email,
-                    Antall = 1,
-                    Sok = Tekstsok.Normaliser(k.DisplayName + " " + k.Email),
+                    var egen = new Oppforing { Navn = k.DisplayName ?? "", Adresse = k.Email, Antall = 1 };
+                    Indekser(egen);
+                    return egen;
                 });
 
             return Alle.Values
                 .Concat(kontoer.Where(k => !Alle.ContainsKey(k.Adresse)))
-                .Where(o => !hopp.Contains(o.Adresse) && Tekstsok.Passer(o.Sok, ord))
-                .OrderByDescending(o => o.Sok.StartsWith(sok, StringComparison.Ordinal) || o.Sok.Contains(medMellomrom, StringComparison.Ordinal))
+                .Where(o => !hopp.Contains(o.Adresse) && Treffer(o, ord, ordMedMellomrom))
+                // De du har skrevet til, kommer alltid først (som iPhone/Mac 15.12.2026)
+                .OrderByDescending(o => o.Skrevet > 0)
+                .ThenByDescending(o => o.Sok.StartsWith(sok, StringComparison.Ordinal) || o.Sok.Contains(medMellomrom, StringComparison.Ordinal))
                 .ThenByDescending(o => o.Antall)
                 .ThenByDescending(o => o.Sist)
                 .Take(maks)
