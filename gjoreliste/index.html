@@ -459,6 +459,8 @@ li.card>.flerevalg{grid-column:1/-1;margin:0 10px 10px auto}
 .laert{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:6px 0}
 </style>
 <script src="vendor/supabase-2.120.0.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV"></script>
+<!-- Den felles handlelista (Tor 21.12.2026, skisse 3A) – samme fil som Hjem-nettsiden bruker -->
+<script src="../felles/HandleWeb/handle.js"></script>
 </head><body>
 <form class="login" id="loginform" hidden>
   <h1>Gjøreliste</h1>
@@ -1463,6 +1465,7 @@ function vNaaBred(root,a,ax,nb){
   const N=Math.max(1,o.antall||12)+5;
   const ul=(list,lead)=>{const u=document.createElement("ul");u.className="list";list.forEach((t,i)=>u.appendChild(card(t,lead&&i===0,{bred:true,noMore:true})));return u};
   const sec=(h,list,more,setMore,empty,lead,klar)=>{if(h)mid.insertAdjacentHTML("beforeend","<h2>"+esc(h)+"</h2>");
+    if(h&&h.startsWith("Gjøremål")){const hr=handleRad();if(hr)mid.appendChild(hr)}
     if(!list.length&&!(klar&&klar.length)){mid.insertAdjacentHTML("beforeend",'<div class="empty">'+empty+'</div>');return}
     const shown=Math.min(more,list.length-N),left=list.length-N-Math.max(0,shown);const u=ul(list.slice(0,N+Math.max(0,shown)),lead);
     if(klar&&klar.length)settInnKort(u,klar);mid.appendChild(u);
@@ -1523,6 +1526,7 @@ function vNaa(root){
   const o=SET(),N=Math.max(1,o.antall||12);
   const section=(title,list,more,setMore,empty,lead,klar)=>{
     const h=document.createElement("h2");h.textContent=title;root.appendChild(h);
+    if(title.startsWith("Gjøremål")){const hr=handleRad();if(hr)root.appendChild(hr)}
     if(!list.length&&!(klar&&klar.length)){root.insertAdjacentHTML("beforeend",'<div class="empty">'+empty+'</div>');return}
     const shown=Math.min(more,list.length-N),left=list.length-N-Math.max(0,shown);
     const ul=document.createElement("ul");ul.className="list";list.slice(0,N+Math.max(0,shown)).forEach((t,i)=>ul.appendChild(card(t,lead&&i===0)));
@@ -2077,6 +2081,13 @@ function fetchMedFrist(u,o){o=o||{};const c=new AbortController(),t=setTimeout((
   if(o.signal){if(o.signal.aborted)c.abort();else o.signal.addEventListener("abort",()=>c.abort())}
   return fetch(u,Object.assign({},o,{signal:c.signal})).finally(()=>clearTimeout(t))}
 const sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true},global:{fetch:fetchMedFrist}});
+/* Handlelista (Tor 21.12.2026, skisse 3A): ÉN rad «Handle N ting» øverst i Gjøremål som åpner den felles lista
+   (felles/HandleWeb/handle.js). 15 poeng én gang per dag når alt er krysset av – likt Store.handlePoeng i appene. */
+const HANDLE_POENG=15;
+function handlePoeng(n){const id="handle-"+TODAY;if(WINS[id])return;const tekst=n===1?"Handlet 1 ting":"Handlet "+n+" ting";
+  WINS[id]={t:tekst,d:TODAY,pts:HANDLE_POENG,src:"handle",at:new Date().toISOString()};koLegg({op:"insert",table:"wins",id,row:{id,t:tekst,d:TODAY,pts:HANDLE_POENG,src:"handle"}})}
+function handleRad(){return window.Handle?Handle.rad(HANDLE_POENG):null}
+if(window.Handle){Handle.init({sb,altHandlet:handlePoeng,endret:()=>{if(!Handle.aapen())renderNarLedig()}});sb.auth.getSession().then(({data})=>{if(data&&data.session)Handle.last()}).catch(()=>{})}
 let CONFIG={};
 const TMAP={e:"e",done:"done",doneAt:"done_at",drop:"dropped",snooze:"snooze",star:"star",deleg:"deleg",delegAt:"deleg_at",delegPurr:"deleg_purr",log:"log",next:"next",note:"note",kl:"kl",imp:"imp",juster:"score_juster",p:"p",triage:"sorteres",gjortAv:"gjort_av",strykGrunn:"stryk_grunn",langBort:"lang_bort",langTil:"lang_til"};
 const WMAP={answered:"answered",answeredAt:"answered_at",drop:"dropped",snooze:"snooze",purred:"purred",log:"log"};
@@ -2327,6 +2338,7 @@ async function start(session){
   // Hele tasks-tabellen hentes bare når siden har vært borte i over ett minutt; ellers holder sanntid lista oppdatert (feiljakt gj-b21-06)
   let skjultFra=0;
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){nyDag();SIDEN_SJEKK=true;
+      if(window.Handle)Handle.last();
       const lenge=!skjultFra||Date.now()-skjultFra>60000;Object.keys(TABLES).forEach(t=>{if(t!=="tasks"||lenge)reloadLater(t)})}
     else{skjultFra=Date.now();if(SIDEN)SIDEN.ny=false;merkSidenSist();lagreKopiNa()}});
   }
@@ -2368,7 +2380,7 @@ async function loggUt(){
   /* Den lokale kopien av alle oppgaver, notater og innstillinger og køen slettes, så ingenting ligger igjen på en delt maskin
      eller sendes under neste innlogging (gk-gjoreliste-2-07) */
   try{Object.keys(localStorage).filter(k=>k==="gl-kopi"||k==="gl-ko"||k.startsWith("gl-ko-")).forEach(k=>localStorage.removeItem(k))}catch(e){}
-  KO=[];await sb.auth.signOut({scope:"local"});location.reload()}/* bare denne nettleseren – uten scope ble appene og nettbrettet også logget ut */
+  KO=[];if(window.Handle)Handle.tom();await sb.auth.signOut({scope:"local"});location.reload()}/* bare denne nettleseren – uten scope ble appene og nettbrettet også logget ut */
 document.getElementById("logout").onclick=async()=>{
   if(!KO.length)return loggUt();
   document.querySelectorAll("dialog.valg").forEach(x=>x.remove());
