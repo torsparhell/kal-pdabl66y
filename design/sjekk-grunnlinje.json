@@ -50,6 +50,19 @@
   "budsjett-mac": {
     "kutter tekst": 7
   },
+  "felles": {
+    ".monospaced()": 0,
+    "ToolbarSpacer(.fixed)": 0,
+    "UIScreen.main": 0,
+    "asyncAfter": 1,
+    "egen linje øverst/nederst": 1,
+    "font(.system(size:))": 31,
+    "kutter tekst": 16,
+    "onTapGesture": 10,
+    "skjult navigasjonslinje": 0,
+    "skjult tilbake-knapp": 0,
+    "tabBarMinimizeBehavior(.never)": 0
+  },
   "gjoreliste-ios": {
     ".monospaced()": 0,
     "ToolbarSpacer(.fixed)": 0,

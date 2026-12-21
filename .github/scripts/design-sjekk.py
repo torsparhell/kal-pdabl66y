@@ -23,6 +23,13 @@ Mac og Windows (Tor 20.12.2026: «sett opp designsjekken for brev på Mac og Win
     Kommentarer telles ikke. Forhåndsvisning av lengre innhold er lov: skriv «// kutt-ok: <hvorfor>» på linja i C#,
     og i XAML «<!-- kutt-ok: <hvorfor> -->» på linja rett over elementet (eller på samme linje).
 
+Felles kode (Tor 21.12.2026, rapporten feilregister-analyse punkt 3): felles/ har egen grunnlinje (59 steder da den ble
+satt) med de samme reglene som iPhone-appene. Den sjekkes sammen med hver Swift-app:
+  * lokalt, når pushen din endrer noe i felles/: STOPPER hvis tallet øker. Rett de nye stedene (meldingen lister dem).
+  * ellers (andres endring, eller i bygget): bare en advarsel, så ingen blir stoppet av andres kode.
+  python3 .github/scripts/design-sjekk.py felles           # bare felles (stopper alltid ved økning)
+  python3 .github/scripts/design-sjekk.py --senk felles    # senk etter opprydding
+
 Grunnlinja skal ALDRI økes for å få et bygg gjennom. Bare Tor kan godkjenne det.
 
 FØR PUSH (12.12.2026): kjørt lokalt for en app kjøres også sperren i for_push.py (bestilling, skisse før kode,
@@ -35,7 +42,9 @@ ROT = pathlib.Path(__file__).resolve().parents[2]
 GRUNNLINJE = ROT / "design" / "sjekk-grunnlinje.json"
 APPER = ["gjoreliste-ios", "almanakk-ios", "brev-ios", "budsjett-ios", "jobb-ios", "hjem-ios", "loft-ios", "ro-ios",
          "regnskap-ios", "mote-ios",
-         "brev-mac", "almanakk-mac", "budsjett-mac", "gjoreliste-mac", "hjem-mac", "mote-mac", "regnskap-mac", "brev-windows"]
+         "brev-mac", "almanakk-mac", "budsjett-mac", "gjoreliste-mac", "hjem-mac", "mote-mac", "regnskap-mac", "brev-windows",
+         "felles"]
+FELLES = "felles"   # delt Swift-kode: reglene for iPhone, egen grunnlinje
 
 # (navn, regex, forklaring)
 FORBUDT = [
@@ -203,10 +212,33 @@ def main(argv):
             print(f"::error title=Designsjekk {app}::{f}")
         if feil:
             status = 1
-            print(f"\n{app}: designsjekken stoppet bygget. Se design/IOS-DESIGNREGLER.md og {app}/DESIGN.md"
-                  + (" (Mac: brev-ios/DESIGN.md)." if app.endswith("-mac") else "."))
+            if app == FELLES:
+                print("\nfelles: designsjekken stoppet. Rett de nye stedene over (design/IOS-DESIGNREGLER.md) – grunnlinja økes ikke.")
+            else:
+                print(f"\n{app}: designsjekken stoppet bygget. Se design/IOS-DESIGNREGLER.md og {app}/DESIGN.md"
+                      + (" (Mac: brev-ios/DESIGN.md)." if app.endswith("-mac") else "."))
         else:
             print(f"{app}: designsjekk OK")
+    # felles/ følger med hver Swift-app. Stopper bare lokalt og bare når denne pushen endrer felles/ (se toppen).
+    if (not senk and "--alle" not in argv and FELLES not in apper and (ROT / FELLES).is_dir()
+            and any(plattform(a) != "windows" for a in apper)):
+        feil, merknader = sjekk(FELLES, grunn)
+        min_endring = False
+        if feil and for_push.lokalt():
+            try:
+                min_endring = any(f.startswith(FELLES + "/") for f in for_push.endring()[0])
+            except Exception:
+                min_endring = False
+        for m in merknader:
+            print(f"::notice title=Designsjekk felles::{m}")
+        for f in feil:
+            print(f"::{'error' if min_endring else 'warning'} title=Designsjekk felles::{f}")
+        if feil and min_endring:
+            status = 1
+            print("\nfelles: pushen din øker designbrudd i felles/. Rett de nye stedene over før du pusher – grunnlinja økes ikke.\n"
+                  "   Kuttet tekst: skriv den kortere eller la den bryte. Forhåndsvisning av lengre innhold: // kutt-ok: <hvorfor> på linja.")
+        elif feil:
+            print("felles: over grunnlinja, men ikke fra denne pushen – stopper ikke. Den som endrer felles/ neste gang, må rette det.")
     if senk:
         GRUNNLINJE.write_text(json.dumps(grunn, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
         print(f"Grunnlinja skrevet: {GRUNNLINJE.relative_to(ROT)}")

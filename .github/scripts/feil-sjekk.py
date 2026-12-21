@@ -8,11 +8,23 @@ og hvilken feil hvert mønster kom fra.
 Sjekken stopper ingen bygg. Den lager en rapport som den faste feiljakten (planlagt oppgave)
 og app-chattene bruker til å finne kandidater. Hvert treff må vurderes – ikke alle er feil.
 
+TRE TING STOPPER PUSHEN (exit 1) med --nye, kjørt lokalt (Tor 21.12.2026: «Ok hvis du anbefaler det»). Bare på linjer
+som er nye eller endret i det som skal pushes – aldri på gammel kode:
+  * knappe-pillen: Label i en knapp med ramme (kategorien label-knapp)
+  * kø-kasteren: køen fjerner endringen i catch (kategorien ko-kaster)
+  * tre prikker («…» eller «...») skrevet i tekst som vises, i Swift, Kotlin, C#, JS/TS og HTML
+Meldingen sier fil:linje og hvordan det rettes, så chatten retter selv og kjører på nytt – Tor skal ikke spørres.
+Ett unntak per linje: kommentaren  // sjekk-ok: <grunn>  på samme linje (HTML: <!-- sjekk-ok: <grunn> -->).
+Unntakene telles ved hver kjøring;  --unntak  lister alle med grunn (til gjennomgangene).
+
 Bruk:
   python3 .github/scripts/feil-sjekk.py                 # rapport for alle appene
   python3 .github/scripts/feil-sjekk.py brev-ios        # bare én mappe
   python3 .github/scripts/feil-sjekk.py --nye           # bare treff som ikke var der sist (mot design/feil-grunnlinje.json)
-  python3 .github/scripts/feil-sjekk.py --lagre         # skriv dagens treff som ny grunnlinje
+  python3 .github/scripts/feil-sjekk.py --lagre         # senk grunnlinja etter opprydding. Den kan bare SYNKE (21.12.2026):
+                                                        # treff som ikke sto der fra før, legges aldri inn uten Tors ja
+                                                        # (--lagre --tors-ja "<det Tor skrev, ordrett>")
+  python3 .github/scripts/feil-sjekk.py --unntak        # alle linjer merket sjekk-ok, med grunn
   python3 .github/scripts/feil-sjekk.py --siden <commit> # bare filer endret siden den commiten (feiljakten bruker dette)
 
 FØR PUSH (12.12.2026): med --nye kjøres også sperren i for_push.py. Den stopper (exit 1) når bestillingen
@@ -166,12 +178,208 @@ def endrede_filer(sha):
     return {l.strip() for l in ut.stdout.splitlines() if l.strip()}
 
 
+# ───────────── Nye linjer som stopper pushen (Tor 21.12.2026) ─────────────
+# Rapporten feilregister-analyse 21.12.2026: knappe-pillen ble meldt fem ganger og kom tilbake som «kjent» i grunnlinja,
+# og tre prikker i knapper og statustekst ble funnet 25 ganger 7.12 og 32 ganger 21.12. Varsel hjalp ikke, så de stopper.
+# Ingen grunnlinje: bare linjer som er nye i det som skal pushes, blir sett på.
+UNNTAK = re.compile(r"sjekk-ok:\s*\S")
+PRIKK_FILER = (".swift", ".kt", ".cs", ".js", ".ts", ".html")
+PRIKK_HOPP = ("supabase/", "/supabase/", "/functions/", ".github/", "feiljakt/", ".min.js",
+              # Elisabeths apper: designet der bestemmer hun
+              "vaner-android/", "loft-android/", "hard75-android/", "symptomer-android/", "trening/")
+_STRENG = {
+    "c": re.compile(r'"((?:[^"\\\n]|\\.)*)"|//.*$'),
+    "js": re.compile(r'"((?:[^"\\\n]|\\.)*)"|\'((?:[^\'\\\n]|\\.)*)\'|`((?:[^`\\\n]|\\.)*)`|//.*$|<!--.*?-->'),
+}
+_TEKSTNODE = re.compile(r">([^<>{}$=;]*(?:…|\.\.\.|&hellip;|&#8230;|&#x2026;)[^<>{}$=;]*)<")
+_PRIKKER = re.compile(r"…|\\u2026|&hellip;|&#8230;|&#x2026;|[\wæøåÆØÅ»)!?%] ?\.\.\.(?!\w)")
+_BARE_PRIKKER = re.compile(r"^\s*(?:…|\.\.\.)\s*$")
+# Ikke tekst Tor ser: logg og feilsøking, tekst til KI, og kode som bare leter etter eller bytter ut tegnet
+_LOGG = re.compile(r"\bprint\(|debugPrint\(|NSLog\(|os_log|console\.\w+\(|\w*[Ll]ogg?(?:er)?\w*\s*[.(]|\bLog\.\w+\(|Debug\.|Trace\.|assert\w*\(|fatalError\(|precondition")
+_KI = re.compile(r"(?i)prompt|instruks|claude|gemini|anthropic|haiku|sonnet|\bsystem\s*:|\bki[_.]|ki(?:tekst|svar|kall)")
+_KI2 = re.compile(r"\bKI\b|\bki[A-Z]\w*|\w+KI\b")
+_TEKSTKODE = re.compile(r"hasSuffix|hasPrefix|replacingOccurrences|\.replace(?:All)?\(|\.contains\(|components\(|\.split\(|range\(of|"
+                        r"trimmingCharacters|endsWith|startsWith|indexOf|\.includes\(|[Rr]egex|RegExp|==|!=|\bcase\b|\.trim\w*\(")
+# Forhåndsvisning av lengre innhold kortes av som i Mail (designreglene punkt 6)
+_UTDRAG = re.compile(r"(?i)\.prefix\(|\.slice\(|substring|\.take\(|truncat|forh[aå]ndsvis|preview|snippet|sammendrag|utdrag|kutt-ok")
+
+
+def _git(*a):
+    return subprocess.run(["git", "-C", str(ROT), *a], capture_output=True, text=True).stdout
+
+
+def nye_linjenumre():
+    """{fil: {linjenummer}} for linjer som er nye eller endret i det som skal pushes: commits som ikke er på
+    origin/main, arbeidskopien og nye filer. Linjer som bare er flyttet (samme tekst fjernet et annet sted), er ikke nye."""
+    basis = _git("merge-base", "origin/main", "HEAD").strip() or "HEAD"
+    fjernet, lagt, fil, nr = {}, {}, None, 0
+    for l in _git("diff", "-U0", basis).splitlines():
+        if l.startswith("+++ "):
+            fil = l[6:] if l.startswith("+++ b/") else None
+        elif l.startswith("---"):
+            continue
+        elif l.startswith("@@"):
+            m = re.match(r"@@ -\S+ \+(\d+)", l)
+            nr = int(m.group(1)) if m else 0
+        elif l.startswith("-"):
+            k = l[1:].strip()
+            if len(k) > 12:           # korte linjer («} catch {», «}») sier ingenting om flytting
+                fjernet[k] = fjernet.get(k, 0) + 1
+        elif l.startswith("+") and fil:
+            lagt.setdefault(fil, []).append((nr, l[1:].strip()))
+            nr += 1
+    nye = {}
+    for f, linjer in lagt.items():
+        for n, k in linjer:
+            if fjernet.get(k, 0) > 0:
+                fjernet[k] -= 1
+            else:
+                nye.setdefault(f, set()).add(n)
+    for f in _git("ls-files", "-o", "--exclude-standard").splitlines():
+        f = f.strip()
+        try:
+            nye[f] = set(range(1, len((ROT / f).read_text(encoding="utf-8", errors="ignore").splitlines()) + 1))
+        except (OSError, UnicodeError):
+            pass
+    return nye
+
+
+def _er_kommentar(s):
+    return s.startswith(("//", "*", "/*", "<!--", "#"))
+
+
+def stopp_monstre_swift(linjer):
+    """Knappe-pillen og kø-kasteren: [(kategori, linjenummer, linjene som utgjør mønsteret)]. Samme mønstre som sjekk_swift."""
+    funn = []
+    for i, l in enumerate(linjer):
+        if _er_kommentar(l.strip()):
+            continue
+        if "Label(" in l and re.search(r"\bButton\b|label:", "\n".join(linjer[max(0, i - 1):i + 1])):
+            stil = [j for j in range(i, min(len(linjer), i + 7))
+                    if re.search(r"buttonStyle\(\.(bordered|borderedProminent|glass|glassProminent)\)", linjer[j])]
+            if stil or ("frame(" in l and "Height" in l):
+                funn.append(("label-knapp", i + 1, {i + 1} | {j + 1 for j in stil[:1]}))
+        if re.search(r"\}\s*catch\s*\{", l):
+            kast = [j for j in range(i, min(len(linjer), i + 4))
+                    if re.search(r"\b(ko|ventende|queue|koen|outbox)\.remove(All|First)?\b", linjer[j])]
+            if kast:
+                funn.append(("ko-kaster", i + 1, {i + 1} | {j + 1 for j in kast}))
+    return funn
+
+
+def prikker_i_linje(l, endelse):
+    """Tekst med tre prikker som Tor vil se på skjermen, i én linje. Gir teksten, eller None når linja er grei."""
+    s = l.strip()
+    if not s or _er_kommentar(s) or UNNTAK.search(l):
+        return None
+    rx = _STRENG["c" if endelse in (".swift", ".kt", ".cs") else "js"]
+    strenger = [next((g for g in m.groups() if g is not None), None) for m in rx.finditer(l)]
+    strenger = [x for x in strenger if x is not None]
+    kode = rx.sub(lambda m: '""' if any(g is not None for g in m.groups()) else "", l)   # linja uten tekst og kommentarer
+    if endelse in (".html", ".js", ".ts"):
+        strenger += [m.group(1) for m in _TEKSTNODE.finditer(l)]
+    for tekst in strenger:
+        rent = re.sub(r"\$\{[^{}]*\}", "X", tekst)     # innsatte verdier er kode: ${...x} og \(a...b), også med parenteser inni
+        for _ in range(6):
+            kortere = re.sub(r"\\?\([^()]*\)", "X", rent) if "\\(" in rent else rent
+            if kortere == rent:
+                break
+            rent = kortere
+        if not _PRIKKER.search(rent) and not _BARE_PRIKKER.match(rent):
+            continue
+        if _LOGG.search(kode) or _KI.search(kode) or _KI2.search(kode) or _TEKSTKODE.search(kode) or _UTDRAG.search(l):
+            return None
+        if _BARE_PRIKKER.match(rent) and not re.search(r'\+\s*""|""\s*\+', kode):
+            # En ren «…» alene er lov: knappen som bare tar fram flere valg (Tor 21.12.2026), eller tegnet i en tabell.
+            # «…» limt på en tekst med + er kutting og stopper (forhåndsvisning med prefix/utdrag er alt sluppet gjennom).
+            continue
+        return tekst.strip()
+    return None
+
+
+def unntak_i_koden():
+    """Alle linjer merket sjekk-ok i appkoden: [(fil, linje, grunn)]."""
+    ut = _git("grep", "-n", "-I", "sjekk-ok:", "--", *[f"*{e}" for e in PRIKK_FILER])
+    funn = []
+    for l in ut.splitlines():
+        d = l.split(":", 2)
+        if len(d) == 3 and not d[0].startswith(".github/"):
+            funn.append((d[0], d[1], d[2].split("sjekk-ok:", 1)[1].replace("-->", "").strip()[:100]))
+    return funn
+
+
+def nye_linjer_stopp():
+    """Stopper pushen (gir 1) når en NY linje har knappe-pillen, kø-kasteren eller tre prikker i tekst som vises."""
+    try:
+        nye = nye_linjenumre()
+    except Exception as e:   # sjekken skal aldri velte resten
+        print(f"(nye linjer ble ikke sjekket: {e})")
+        return 0
+    piller, kastere, prikker, unntak, sett = [], [], [], 0, 0
+    for f in sorted(nye):
+        p = ROT / f
+        if p.suffix not in PRIKK_FILER or any(h in f for h in HOPP_OVER) or not p.is_file():
+            continue
+        linjer = p.read_text(encoding="utf-8", errors="ignore").splitlines()
+        mine = {n for n in nye[f] if n <= len(linjer)}
+        sett += len(mine)
+        unntak += sum(1 for n in mine if UNNTAK.search(linjer[n - 1]))
+        if p.suffix == ".swift" and not f.startswith(".github/"):
+            for kat, nr, deler in stopp_monstre_swift(linjer):
+                if not deler & mine or any(UNNTAK.search(linjer[d - 1]) for d in deler):
+                    continue
+                (piller if kat == "label-knapp" else kastere).append(f"{f}:{nr}  {linjer[nr - 1].strip()[:90]}")
+        if not any(h in f or f.startswith(h) for h in PRIKK_HOPP):
+            for n in sorted(mine):
+                tekst = prikker_i_linje(linjer[n - 1], p.suffix)
+                if tekst is not None:
+                    prikker.append(f"{f}:{n}  «{tekst[:70]}»")
+    strek = "═" * 72
+    alle = len(unntak_i_koden())
+    if not (piller or kastere or prikker):
+        print(f"✓ Nye linjer ({sett}): ingen knappe-pille, kø-kaster eller tre prikker i tekst. "
+              f"Unntak merket sjekk-ok: {unntak} i denne pushen, {alle} i hele koden.")
+        return 0
+    print(f"\n{strek}\nSTOPP – IKKE PUSH ENNÅ (nye linjer). Rett selv og kjør sjekken på nytt – ikke spør Tor.\n{strek}")
+    if piller:
+        print(f"KNAPPE-PILLEN – {len(piller)} ny(e) knapp(er) med Label og ramme. Blir en høy pille uten tekst når plassen er trang\n"
+              "(Tor har meldt den fem ganger):\n" + "\n".join("   " + x for x in piller[:12]) + "\n"
+              "   Slik retter du: bytt  Label(\"Tekst\", systemImage: \"x\")  med  KnappEtikett(tekst: \"Tekst\", symbol: \"x\")\n"
+              "   fra pakken Felles (felles/Sources/Felles/KnappEtikett.swift: egen Text + Image, fixedSize, fast høyde).\n"
+              "   Ikke Label, og ikke minHeight/maxHeight på knappeteksten.\n"
+              "   Har knappen garantert god plass (alene på full bredde):  // sjekk-ok: <hvorfor>  på Label-linja.\n")
+    if kastere:
+        print(f"KØ-KASTEREN – {len(kastere)} nytt sted der køen fjerner endringen i catch. Det Tor skrev, blir borte ved 429/5xx:\n"
+              + "\n".join("   " + x for x in kastere[:12]) + "\n"
+              "   Slik retter du: fjern endringen fra køen bare når den er lagret, eller når feilen skyldes selve raden (4xx utenom\n"
+              "   408 og 429). Ved nettfeil, 408, 429, 5xx og utløpt innlogging skal den bli liggende og prøves igjen.\n"
+              "   Skiller koden alt på feilkoden:  // sjekk-ok: <hvorfor>  på catch-linja.\n")
+    if prikker:
+        print(f"TRE PRIKKER I TEKST SOM VISES – {len(prikker)} ny(e) linje(r) (Tor: «aldri vis elipser», presisert 21.12.2026):\n"
+              + "\n".join("   " + x for x in prikker[:15]) + ("\n   (og flere)" if len(prikker) > 15 else "") + "\n"
+              "   Slik retter du: ta bort prikkene og skriv teksten kortere, så hele får plass. «Sender…» blir «Sender»\n"
+              "   (hjulet viser at det jobbes), «Søk…» blir «Søk», «Endre…» blir «Endre».\n"
+              "   I menyer og på knapper som åpner flere valg: symbol (systemImage: \"ellipsis\" eller \"ellipsis.circle\"), ikke prikker.\n"
+              "   Lov uten merke: en ren «…»-knapp som bare åpner en meny, kommentarer, logg og tekst som sendes til KI.\n"
+              "   Forhåndsvisning av lengre innhold (e-posttekst, sammendrag, notat) som kortes av som i Mail:\n"
+              "   // sjekk-ok: <hvorfor>  på samme linje (HTML: <!-- sjekk-ok: <hvorfor> -->).\n")
+    print(f"Unntak merket sjekk-ok: {unntak} i denne pushen, {alle} i hele koden (liste: feil-sjekk.py --unntak).\n")
+    return 1
+
+
 def main():
     argv = sys.argv[1:]
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
     import for_push
     bestilt, skisse, argv = for_push.fra_argv(argv)
+    tors_ja, argv = for_push.ta_flagg(argv, "--tors-ja")
     sys.argv = sys.argv[:1] + argv
+    if "--unntak" in argv:
+        alle = unntak_i_koden()
+        print(f"# Unntak merket sjekk-ok – {len(alle)}")
+        for f, n, grunn in alle:
+            print(f"- `{f}:{n}` {grunn}")
+        return 0
     for_push_status = 0
     siden = None
     if "--siden" in argv:
@@ -195,8 +403,22 @@ def main():
                     return False
                 return not prefikser or rel.startswith(prefikser)
             nye_nokler |= {k for k in json.loads(GRUNNLINJE.read_text()) if not i_omfang(k)}
+        # Grunnlinja kan bare SYNKE (Tor 21.12.2026). Den vokste fra 263 til 678 på 16 dager fordi hver feiljakt lagret alt
+        # som var pushet siden sist som «kjent». Treff som ikke sto der fra før, legges ikke inn uten Tors ja.
+        nektet = 0
+        if GRUNNLINJE.exists():
+            gammel = set(json.loads(GRUNNLINJE.read_text()))
+            if tors_ja and tors_ja.strip():
+                print(f"Tors ja: «{tors_ja.strip()[:160]}» – {len(nye_nokler - gammel)} nye treff legges inn i grunnlinja.")
+            else:
+                nektet = len(nye_nokler - gammel)
+                nye_nokler &= gammel
+            print(f"Grunnlinje: {len(gammel)} → {len(nye_nokler)} treff ({GRUNNLINJE.relative_to(ROT)})")
         GRUNNLINJE.write_text(json.dumps(sorted(nye_nokler), ensure_ascii=False, indent=1) + "\n")
-        print(f"Grunnlinje lagret: {len(treff)} treff → {GRUNNLINJE.relative_to(ROT)}")
+        if nektet:
+            print(f"{nektet} treff sto ikke i grunnlinja fra før og er IKKE lagt inn – den kan bare synke.\n"
+                  "   De vises fortsatt med --nye til de er rettet. Ikke spør Tor om dette for å få en kjøring gjennom.\n"
+                  "   Bare hvis Tor selv har sagt at de skal godtas: --lagre --tors-ja \"<det Tor skrev, ordrett>\".")
         return
     if "--nye" in sys.argv and GRUNNLINJE.exists():
         kjent = set(json.loads(GRUNNLINJE.read_text()))
@@ -213,6 +435,8 @@ def main():
         print()
     if "--nye" in argv and not siden:
         for_push_status = for_push.sjekk(bestilt, skisse)
+        if for_push.lokalt() and nye_linjer_stopp():
+            for_push_status = 1
     return for_push_status
 
 

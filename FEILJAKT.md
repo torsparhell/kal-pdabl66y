@@ -27,7 +27,7 @@ Kilde: historikken i ctx (`p-*-logg`). Hver type har et kodemønster som `feil-s
 python3 .github/scripts/feil-sjekk.py            # alle treff, gruppert etter type
 python3 .github/scripts/feil-sjekk.py --nye      # bare det som er nytt siden grunnlinja (design/feil-grunnlinje.json)
 python3 .github/scripts/feil-sjekk.py brev-ios   # én mappe
-python3 .github/scripts/feil-sjekk.py --lagre    # ny grunnlinje (etter opprydding)
+python3 .github/scripts/feil-sjekk.py --lagre    # senk grunnlinja etter opprydding (kan bare synke, 21.12.2026 – nye treff legges ikke inn uten Tors ja)
 ```
 Sjekken stopper ingen bygg. Hvert treff er en **kandidat** som må vurderes – mange er ufarlige (f.eks. formatter i en funksjon som kjøres én gang).
 Grunnlinja 4.12.2026: 284 treff, de fleste gamle formatere og faste pauser.
@@ -86,4 +86,4 @@ Hver kjøring avslutter med en rapport (én linje per feil) i chatten «Feiljakt
 
 
 ## Label i knapp med ramme → høy pille uten tekst (Tor 15.12 og 18.12.2026, fem ganger)
-`Button { } label: { Label("Purr", systemImage: …) }` med `.buttonStyle(.bordered)` kan SwiftUI vise som bare symbol i en høy, smal pille når raden er trang (lister, kort, ark). `fixedSize`, `minHeight` og `ViewThatFits` rundt Label hjelper ikke. **Bruk `KnappEtikett`** (Gjøreliste `SpillViews.swift`: egen `Text` + `Image`, `fixedSize`, fast høyde). `feil-sjekk.py` har kategorien `label-knapp`, så nye tilfeller stoppes før push.
+`Button { } label: { Label("Purr", systemImage: …) }` med `.buttonStyle(.bordered)` kan SwiftUI vise som bare symbol i en høy, smal pille når raden er trang (lister, kort, ark). `fixedSize`, `minHeight` og `ViewThatFits` rundt Label hjelper ikke. **Bruk `KnappEtikett`** (Gjøreliste `SpillViews.swift`: egen `Text` + `Image`, `fixedSize`, fast høyde). `feil-sjekk.py --nye` stopper pushen (exit 1) når en ny eller endret linje har mønsteret (`label-knapp`, fra 21.12.2026; før det var det bare et varsel). Gamle steder stopper ikke. Unntak: `// sjekk-ok: <grunn>` på linja.

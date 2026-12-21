@@ -52,6 +52,7 @@ Systemet flytter verktøylinja, navigasjonen og fanelinja til en søyle langs h�
 - Norsk overalt («Uke 49», ikke «CW 49»). SF Symbols, ikke tegn som ★ ☆ ↓.
 - **Aldri ellipser** (Tor 9.12, skjerpet 11.12.2026: «aldri vis elipser»): ingen tekst kuttes med «…» – ikke `lineLimit` som kutter, ikke `.truncationMode`. I denne rekkefølgen: 1) få plass til hele teksten (la den bryte over flere linjer, beløp med `fixedSize()`), 2) omskriv eller forkort (det som skiller like rader først, felles tekst i overskriften; maskinlagde filnavn som `VedleggNavn.lesbart`), 3) i siste fall: trykk på raden viser hele teksten. Gjelder knapper, titler, navn, overskrifter og infobokser – ikke forhåndsvisninger av lengre innhold (e-posttekst, sammendrag, notater), som kan kortes av som i Mail.
   Designsjekken teller `lineLimit(1)`, `truncationMode`, `numberOfLines = 1` og `byTruncating` (12.12.2026). Er det forhåndsvisning av lengre innhold, skriv `// kutt-ok: <hvorfor>` på samme linje.
+  Presisert (Tor 21.12.2026): regelen gjelder mest tekstfelt der det står for mye tekst som så blir kuttet – skriv teksten kortere. Skriv heller ikke prikker selv («Sender…», «Endre…»). I menyer: symbol, ikke prikker. En knapp som bare tar fram flere valg, kan i enkelte tilfeller ha «…». `feil-sjekk.py --nye` stopper nye linjer med prikker i tekst som vises.
 - **Lesbar tekst på Mac** (Tor 10.12.2026, Møter: «for liten og uleselig tekst»): det som skal leses er minst 13 pt, tilleggsinfo minst 12 pt.
 - Systemfarger og appens `tint`. Hver app har én tydelig farge (se appens `DESIGN.md`).
 
