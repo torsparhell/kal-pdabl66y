@@ -1,5 +1,6 @@
 # Bygger Android-appen Jobb og legger APK-fila ut som GitHub-release «jobb-android».
-# Kjører når noe i jobb-android/ endres på main, eller manuelt (Actions → «Jobb Android → APK» → Run workflow).
+# ARKIVERT (Tor 12.12.2026, presisert 21.12.2026: «arkivert betyr at den ikke skal bygges»): bygger ALDRI av seg selv
+# ved push. Bare manuelt (Actions → «Jobb Android → APK» → Run workflow) når Tor aktiverer prosjektet igjen.
 #
 # Hemmeligheter (Settings → Secrets and variables → Actions):
 #   ANDROID_KEYSTORE_B64       Signeringsnøkkelen (keystore) som base64-tekst
@@ -11,13 +12,6 @@
 name: Jobb Android → APK
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "jobb-android/**"
-      - "jobb-ios/Jobb/Scripts/**"
-      - ".github/workflows/jobb-android.yml"
-      - "!**/*.md"
   workflow_dispatch:
 
 concurrency:
