@@ -4,7 +4,7 @@ Startet 21.12.2026 (Elisabeth: «Kan du lage en symptomapp for meg? Som jeg kan 
 
 - Pakkenavn: `no.sparhell.symptomer` (kan ikke endres etter at appen er laget i Play Console)
 - Workflow: `.github/workflows/symptomer-android.yml` – funksjonstester som sperre, signert AAB (release `symptomer-android`, fila `Symptomer.aab`). Grener `symptomer-test/**` kjører bare tester og bygg.
-  Automatisk opplasting til Play er AV til Tor skriver «Play klar» (variabelen `PLAY_SYMPTOMER`, standard «nei» i workflowen).
+  Automatisk opplasting til Intern testing er PÅ fra 21.12.2026 (også første versjon, som for Løft). Skrus av med repo-variabelen `PLAY_SYMPTOMER=nei`.
 - **Fellesmodul:** `../elisabeth-felles/` (chat, innlogging, tema, oppdatering, varsler, krasj). Første app som bruker den. Se `elisabeth-felles/README.md`.
 - Konto: samme som Vaner. Data: `trening_data` med `app = 'symptomer'`, låst per bruker; telefonen har en kopi; to telefoner flettes per ting (sist endret vinner, slettet står igjen som merke).
 - Chat: `trening_meldinger` (`app = 'symptomer'`), live-svar fra `trening-claude`. I Symptomer kan hun også spørre om helsa: svarene bygger på loggen hennes, ingen diagnoser, tydelig om lege/legevakt (`HELSE_REGLER` i `trening/supabase/trening-claude/index.ts`). Ønsker bygges av `trening-claude.yml` med den harde kontrollen.
