@@ -54,6 +54,8 @@ struct MacMainView: View {
     @AppStorage("gjoreliste.visAlleProsjekter") private var visAlleProsjekter = false
     /// Pausespillene i høyre rute når ingen oppgave er valgt (Tor 21.12.2026)
     @State private var visSpill = false
+    /// «Dagens hjemmeting» vist selv om kalenderen sier møte/kontor
+    @State private var visHjemmeLikevel = false
 
     var body: some View {
         NavigationSplitView {
@@ -322,11 +324,20 @@ struct MacMainView: View {
         SidenSistKort()
         let hjemme = ui.search.isEmpty ? store.dagensHjemmeting() : []
         if !hjemme.isEmpty {
+            // I møte eller på kontoret (kalenderen): lagt sammen, med et trykk for å vise dem (Tor 21.12.2026)
+            let sammen = store.borteNa && !visHjemmeLikevel
             Section {
+                if sammen {
+                    Button { withAnimation(.snappy) { visHjemmeLikevel = true } } label: {
+                        Label("Vis \(hjemme.count) hjemmeting – du er borte nå", systemImage: "chevron.down")
+                    }
+                    .buttonStyle(.link)
+                } else {
                 ForEach(hjemme) { t in
                     MacTaskRow(task: t, lead: false).tag(t.id)
                 }
-                if store.choreList().count > hjemme.count {
+                }
+                if !sammen, store.choreList().count > hjemme.count {
                     Button { withAnimation { store.hjemmeForskyv += 1 } } label: {
                         Label("Vis \(hjemme.count) andre", systemImage: "arrow.triangle.2.circlepath")
                     }
@@ -425,12 +436,15 @@ struct MacMainView: View {
 
     private func ticker() async {
         var n = 0
+        await store.oppdaterBorte()
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(30))
             store.tick()
             // Tellerne teller ned av seg selv (Tor 7.12.2026): nytt tall hvert minutt mens appen er åpen
             n += 1
             if n % 2 == 0 { await store.lastTellere() }
+            // Kalenderen hvert femte minutt: møte eller kontordag legger hjemmetingene sammen
+            if n % 10 == 0 { await store.oppdaterBorte(); if !store.borteNa { visHjemmeLikevel = false } }
         }
     }
 }
@@ -442,6 +456,8 @@ struct MacTaskRow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let task: TaskRow
     let lead: Bool
+    @State private var visUke = false
+    @AppStorage(UkeValg.plasseringNokkel) private var ukePlassering = "begge"
     @State private var huket = false
     /// Sveip «Stryk» spør om grunnen, som «Stryk fordi» i ⋯-menyen (Tor 20.12.2026)
     @State private var strykGrunn = false
@@ -524,6 +540,16 @@ struct MacTaskRow: View {
                 if let bort = store.lagtBortTekst(task) {
                     Text(bort).font(.caption).foregroundStyle(.secondary)
                 }
+                // Uka fra kalenderen glir ned rett under oppgaven (Tor 21.12.2026, skisse godkjent)
+                if let a = task.avtale, ukePlassering != "oppgaven", task.done != true, task.dropped != true {
+                    UkeLinje(task: task, avtale: a, apen: $visUke)
+                    if visUke {
+                        UkeKort(task: task, avtale: a)
+                            .padding(8)
+                            .background(accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .transition(.opacity.combined(with: .move(edge: .top)))
+                    }
+                }
                 Button {
                     if store.siFor(task.id)?.status == "klar" {
                         withAnimation(.spring(duration: 0.45, bounce: 0.3)) { _ = store.siApen.insert(task.id) }
@@ -582,7 +608,7 @@ struct MacTaskMenu: View {
         if let z = task.snooze, z > store.today {
             Button { Task { await store.bringBack(task) } } label: { Label("Hent tilbake", systemImage: "tray.and.arrow.up") }
         } else {
-            Button { Task { await store.ikkeNaa(task) } } label: { Label("Ikke nå", systemImage: "tray.and.arrow.down") }
+            Menu { IkkeNaaInnhold(task: task) } label: { Label("Ikke nå", systemImage: "tray.and.arrow.down") }
         }
         PrioritetMenyvalg(task: task)
         Menu { FlereValgInnhold(task: task) } label: { Label("Flere valg", systemImage: "ellipsis.circle") }
@@ -931,6 +957,7 @@ struct MacChainMenu: View {
 struct MacDetailView: View {
     @EnvironmentObject var store: Store
     let taskId: String
+    @AppStorage(UkeValg.plasseringNokkel) private var ukePlassering = "begge"
     @State private var tittel = ""
     @State private var notat = ""
     @FocusState private var skriver: Bool
@@ -1014,20 +1041,10 @@ struct MacDetailView: View {
                         .tint(accent)
                         .controlSize(.large)
                         .keyboardShortcut(.return, modifiers: .command)
-                        // «Ikke nå»: appen velger dagen selv. Er oppgaven alt lagt bort, står «Hent tilbake» her (Tor 12.12.2026).
-                        if let z = t.snooze, z > store.today {
-                            Button { Task { await store.bringBack(t) } } label: {
-                                KnappEtikett(tekst: "Hent tilbake", symbol: "tray.and.arrow.up", hoyde: 22, fyll: true)
-                            }
-                            .buttonStyle(.bordered)
+                        // «Ikke nå» med vage valg (Tor 21.12.2026, skisse godkjent). «Hent tilbake» når den alt er lagt bort.
+                        IkkeNaaMeny(task: t)
                             .controlSize(.large)
-                        } else {
-                            Button { Task { await store.ikkeNaa(t) } } label: {
-                                KnappEtikett(tekst: "Ikke nå", symbol: "tray.and.arrow.down", hoyde: 22, fyll: true)
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.large)
-                        }
+                            .fixedSize()
                         GiTilMeny(task: t)
                             .controlSize(.large)
                             .fixedSize()
@@ -1072,11 +1089,15 @@ struct MacDetailView: View {
                 Section { SiNoeFelt(task: t) }
             }
             // Uka fra kalenderen og ringeknappen, som på iPhone (Tor 19.12.2026)
-            if open, let a = t.avtale {
+            if open, let a = t.avtale, ukePlassering != "lista" {
                 Section { UkeKort(task: t, avtale: a) }
             }
             if open {
                 Section { RaskeHandlinger(task: t) }
+            }
+            // Utkastet som hører til oppgaven (Tor 21.12.2026)
+            if UtkastKort.gjelder(t) {
+                Section { UtkastKort(task: t) }
             }
             HjelpSeksjoner(task: t)
             if open {
@@ -1331,6 +1352,8 @@ struct MacListSettings: View {
             } footer: {
                 Text("Innstillingene er de samme på iPhone, Mac og nettsiden.").font(.footnote).foregroundStyle(.secondary)
             }
+            // Ukevisningen fra kalenderen (Tor 21.12.2026): hvor den vises og hvilke kalendere den tar med
+            Section("Ukevisning") { UkeInnstillinger() }
             Section {
                 ForEach(ListSettings.deler, id: \.key) { d in
                     Picker(d.name, selection: vektBind(d.key)) {

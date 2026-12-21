@@ -567,8 +567,8 @@ async function hjelp(id: string) {
   // fra Gmail, lages ikke noe nytt (det kan ligge en kladd der); etter tre forsøk tar timesjekken den som før.
   // deno-lint-ignore no-explicit-any
   const fullfør = async (u: any, kost: number) => {
-    await sql`insert into public.brev_claude_utkast (konto, til, emne, grunn)
-      select ${u.konto}, ${u.til.join(", ")}, ${u.emne}, ${"Lag utkastet: " + o.t}
+    await sql`insert into public.brev_claude_utkast (konto, til, emne, grunn, task_id)
+      select ${u.konto}, ${u.til.join(", ")}, ${u.emne}, ${"Lag utkastet: " + o.t}, ${id}
       where not exists (select 1 from public.brev_claude_utkast where konto = ${u.konto} and emne = ${u.emne}
         and grunn = ${"Lag utkastet: " + o.t} and laget > now() - interval '1 hour')`;
     const tekst = `Utkastet ligger i Brev: til ${u.til.join(", ") || "(mangler mottaker)"}, «${u.emne}».` + (u.mangler ? ` Fant ikke: ${u.mangler}.` : "");

@@ -99,8 +99,12 @@ struct TaskRow: Codable, Identifiable, Hashable {
     var hast_maks: Int?      // høyeste hast oppgaven har hatt mens den lå – poengene synker aldri (Tor 18.12.2026)
     var forslag: [Forslag]?  // Claudes forslag til neste steg (tasks.forslag, Tor 3.12 / kortet «Klar til å trykke» 18.12.2026)
     var avtale: Avtale?      // avtale eller kollisjon: ukevisningen fra kalenderen og valgene (Tor 19.12.2026, Spill.swift)
+    var ikke_naa_forslag: IkkeNaaForslag? // gjennomgangens forslag øverst i «Ikke nå»-menyen (Tor 21.12.2026)
     var lang_til: String?    // dagen den kommer tilbake (9999-12-31 = ubestemt) – ny i ajour den dagen  // bilder og PDF-er i Storage-bøtta «gjoreliste» (Tor 12.12.2026, Tellere.swift)
 }
+/// «Etter FU-møtet» → 2027-01-08: et logisk tidspunkt gjennomgangen av gjøremålene har foreslått (Tor 21.12.2026)
+struct IkkeNaaForslag: Codable, Hashable { var tekst: String?; var til: String? }
+
 /// Et vedlegg på en oppgave: navnet som vises, stien i bøtta «gjoreliste» og «pdf» eller «bilde».
 struct Vedlegg: Codable, Hashable {
     var n: String
@@ -302,6 +306,8 @@ final class Store: ObservableObject {
     /// per oppgave som starter den lille ristingen når valgene blir klare.
     @Published var siRader: [SiRad] = []
     @Published var siApen: Set<String> = []
+    /// Kalenderen sier at Tor er i et møte eller på kontoret nå (Mac legger da «Dagens hjemmeting» sammen, Tor 21.12.2026)
+    @Published var borteNa = false
     /// «Legg bort til en dato» i ⋯-menyen (Tor 21.12.2026): oppgaven arket med datovelgeren gjelder
     @Published var leggBortDatoId: String?
     @Published var siPuls: [String: Int] = [:]
@@ -1038,6 +1044,47 @@ final class Store: ObservableObject {
         await apply(n, undoText: ubestemt ? "Lagt bort på ubestemt tid." : "Lagt bort i fire uker.", prev: cur)
         if let w = await utsattPoeng(cur, til: til), undoItem != nil { undoItem?.bonusWin = w }
     }
+    /// «Ikke nå»-menyen (Tor 21.12.2026: «det er litt stressende at jeg ikke vet hvor lenge den blir lagt bort»):
+    /// vage valg der appen finner dagen selv. Angre-boblen sier valget, ikke datoen.
+    struct IkkeNaaValg: Identifiable { let id: String; let navn: String; let symbol: String; let til: String; let claude: Bool }
+    func ikkeNaaValg(_ t: TaskRow) -> [IkkeNaaValg] {
+        var v: [IkkeNaaValg] = []
+        if let f = t.ikke_naa_forslag, let til = f.til, til > today, let navn = f.tekst, !navn.isEmpty {
+            v.append(IkkeNaaValg(id: "claude", navn: navn, symbol: "sparkles", til: til, claude: true))
+        }
+        v.append(IkkeNaaValg(id: "dager", navn: "Noen dager", symbol: "sun.max", til: ikkeNaaDato(), claude: false))
+        v.append(IkkeNaaValg(id: "uke", navn: "En ukes tid", symbol: "calendar", til: Day.add(today, 7), claude: false))
+        if let s = sesongValg(), s.1 > Day.add(today, 7) {
+            v.append(IkkeNaaValg(id: "sesong", navn: s.0, symbol: "sparkle", til: s.1, claude: false))
+        }
+        return v
+    }
+    /// «Etter jul», «Etter nyttår», «Etter påske» eller «Etter ferien» når det passer med årstida.
+    func sesongValg() -> (String, String)? {
+        let d = Day.parse(today), c = Calendar.current
+        let ar = c.component(.year, from: d), mnd = c.component(.month, from: d), dag = c.component(.day, from: d)
+        func iso(_ y: Int, _ m: Int, _ dd: Int) -> String { String(format: "%04d-%02d-%02d", y, m, dd) }
+        if mnd == 12 && dag <= 23 { return ("Etter jul", iso(ar, 12, 27)) }
+        if mnd == 12 { return ("Etter nyttår", iso(ar + 1, 1, 4)) }
+        if mnd == 1 && dag <= 2 { return ("Etter nyttår", iso(ar, 1, 4)) }
+        // Påskedag (gaussisk formel) – «Etter påske» de tre siste ukene før
+        let a = ar % 19, b = ar / 100, cc = ar % 100, dd = b / 4, e = b % 4, f = (b + 8) / 25, g = (b - f + 1) / 3
+        let h = (19 * a + b - dd - g + 15) % 30, i = cc / 4, k = cc % 4, l = (32 + 2 * e + 2 * i - h - k) % 7
+        let m = (a + 11 * h + 22 * l) / 451, pm = (h + l - 7 * m + 114) / 31, pd = ((h + l - 7 * m + 114) % 31) + 1
+        let paske = iso(ar, pm, pd)
+        if today < paske && today >= Day.add(paske, -21) { return ("Etter påske", Day.add(paske, 2)) }
+        if mnd == 6 || (mnd == 7 && dag <= 10) { return ("Etter ferien", iso(ar, 8, 11)) }
+        return nil
+    }
+    func leggBort(_ t: TaskRow, _ valg: IkkeNaaValg) async {
+        guard let cur = tasks.first(where: { $0.id == t.id }) else { return }
+        var n = cur; n.snooze = valg.til; n.sorteres = false
+        lastAction = Date()
+        Haptikk.valg()
+        await apply(n, undoText: "Lagt bort: \(valg.navn.prefix(1).lowercased() + valg.navn.dropFirst()).", prev: cur)
+        if let w = await utsattPoeng(cur, til: valg.til), undoItem != nil { undoItem?.bonusWin = w }
+    }
+
     /// «Stryk fordi» (Tor 15.12.2026): grunnen lagres, så Claude lærer. «Ikke lag flere sånne» tolkes snevert av Claude
     /// og havner i «Det Claude har lært» i Innstillinger.
     func drop(_ t: TaskRow, grunn: String? = nil) async {

@@ -912,21 +912,7 @@ struct FlereValgInnhold: View {
                 }
             }
         }
-        if task.e == nil {
-            Section("Legg bort") {
-                // «Legg bort til en dato» bor her nå, ikke nederst i oppgaven (Tor 21.12.2026, skisse godkjent)
-                // Arket lukkes ikke først: datovelgeren åpnes oppå (iPhone) eller i hovedvinduet (Mac)
-                Button { store.leggBortDatoId = task.id } label: {
-                    Label("Til en dato", systemImage: "calendar")
-                }
-                Button { etter(); Task { await store.leggBortLenge(task, ubestemt: false) } } label: {
-                    Label("Noen uker", systemImage: "calendar.badge.clock")
-                }
-                Button { etter(); Task { await store.leggBortLenge(task, ubestemt: true) } } label: {
-                    Label("På ubestemt tid", systemImage: "archivebox")
-                }
-            }
-        }
+        // «Legg bort» (til en dato, noen uker, på ubestemt tid) ligger i «Ikke nå»-menyen fra 21.12.2026
         Section("Stryk fordi") {
             Button { etter(); Task { await store.complete(task) } } label: {
                 Label("Var allerede gjort", systemImage: "checkmark.circle")
@@ -940,6 +926,54 @@ struct FlereValgInnhold: View {
             Button { etter(); Task { await store.drop(task, grunn: "ikke_flere") } } label: {
                 Label("Ikke lag flere sånne", systemImage: "nosign")
             }
+        }
+    }
+}
+
+/// Valgene i «Ikke nå»-menyen (Tor 21.12.2026, skisse godkjent). Brukes i knappen og i høyreklikk/langt trykk.
+struct IkkeNaaInnhold: View {
+    @EnvironmentObject var store: Store
+    let task: TaskRow
+    var etter: () -> Void = {}
+    var body: some View {
+        let valg = store.ikkeNaaValg(task)
+        ForEach(valg) { v in
+            Button { etter(); Task { await store.leggBort(task, v) } } label: { Label(v.navn, systemImage: v.symbol) }
+            if v.claude { Divider() }
+        }
+        Button { etter(); Task { await store.leggBortLenge(task, ubestemt: false) } } label: {
+            Label("Noen uker", systemImage: "calendar.badge.clock")
+        }
+        Button { etter(); Task { await store.leggBortLenge(task, ubestemt: true) } } label: {
+            Label("På ubestemt tid", systemImage: "archivebox")
+        }
+        Divider()
+        // Arket lukkes ikke først: datovelgeren åpnes oppå (iPhone) eller i hovedvinduet (Mac)
+        Button { store.leggBortDatoId = task.id } label: { Label("Velg dato", systemImage: "calendar") }
+    }
+}
+
+/// «Ikke nå» som knapp med meny. Er oppgaven alt lagt bort, står «Hent tilbake» i stedet.
+struct IkkeNaaMeny: View {
+    @EnvironmentObject var store: Store
+    let task: TaskRow
+    var hoyde: CGFloat = 22
+    var etter: () -> Void = {}
+    var body: some View {
+        if let z = task.snooze, z > store.today {
+            Button { etter(); Task { await store.bringBack(task) } } label: {
+                KnappEtikett(tekst: "Hent tilbake", symbol: "tray.and.arrow.up", hoyde: hoyde, fyll: true)
+            }
+            .buttonStyle(.bordered)
+            .tint(.gray)
+        } else {
+            Menu { IkkeNaaInnhold(task: task, etter: etter) } label: {
+                KnappEtikett(tekst: "Ikke nå", symbol: "tray.and.arrow.down", hoyde: hoyde, fyll: true)
+            }
+            .menuStyle(.button)
+            .buttonStyle(.bordered)
+            .tint(.gray)
+            .accessibilityHint("Velg hvor lenge oppgaven skal ligge")
         }
     }
 }

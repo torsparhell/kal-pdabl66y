@@ -227,6 +227,7 @@ details.ctx{border:1px dashed var(--line);border-radius:8px;padding:6px 10px;fon
 details.ctx summary{cursor:pointer;font-weight:600}
 details.ctx .ctxt{white-space:pre-wrap;margin-top:6px;color:var(--fg)}
 details.ctx .ctxd{font:500 .72rem var(--mono);margin-top:4px}
+.utkast .utkasttekst{font-size:.95rem;line-height:1.5;max-height:16em;overflow:auto;color:var(--text,inherit)}
 .prionavn{align-self:center;margin-right:auto;font-size:.9rem}
 .fvdato{display:flex;gap:6px;align-items:center}.fvdato input{font:inherit;padding:4px 6px}
 details.src>summary{cursor:pointer;color:var(--muted);font-size:.85rem;list-style:none}details.src>summary::after{content:" ›"}details.src[open]>summary::after{content:" ⌄"}
@@ -1185,19 +1186,31 @@ const UBESTEMT="9999-12-31";
 function erLangtBort(t){const s=st(t.id);return !!s.langBort&&!!s.langTil&&!s.done&&!s.drop&&s.snooze===s.langTil&&s.langTil>TODAY}
 function leggBortLenge(t,ubestemt){LASTACT=Date.now();const til=ubestemt?UBESTEMT:add(TODAY,28);const p=put(t.id,{snooze:til,langBort:TODAY,langTil:til,triage:null},true);const w=utsattPoeng(t,til);if(openId===t.id)openId=null;FLEREID=null;render();toast(ubestemt?"Lagt bort på ubestemt tid.":"Lagt bort i fire uker.",()=>{angreUtsatt(w);restore(t.id,p)})}
 /* «Flere valg» bak tre prikker (Tor 15.12.2026, skisse B): samme valg som menyen i appen */
-let FLEREID=null;
+let FLEREID=null,IKKEID=null;
+/* «Ikke nå» som meny med vage valg (Tor 21.12.2026, skisse godkjent): appen finner dagen, boblen sier valget, ikke datoen.
+   Øverst: tidspunktet gjennomgangen foreslår (tasks.ikke_naa_forslag). Samme valg som appene (Store.ikkeNaaValg). */
+function sesongValg(){const d=parse(TODAY),ar=d.getFullYear(),m=d.getMonth()+1,dg=d.getDate(),iso=(y,mm,dd)=>y+"-"+String(mm).padStart(2,"0")+"-"+String(dd).padStart(2,"0");
+  if(m===12&&dg<=23)return["Etter jul",iso(ar,12,27)];if(m===12)return["Etter nyttår",iso(ar+1,1,4)];if(m===1&&dg<=2)return["Etter nyttår",iso(ar,1,4)];
+  const a=ar%19,b=Math.floor(ar/100),c=ar%100,dd=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-dd-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,mm=Math.floor((a+11*h+22*l)/451),pm=Math.floor((h+l-7*mm+114)/31),pd=((h+l-7*mm+114)%31)+1,pa=iso(ar,pm,pd);
+  if(TODAY<pa&&TODAY>=add(pa,-21))return["Etter påske",add(pa,2)];if(m===6||(m===7&&dg<=10))return["Etter ferien",iso(ar,8,11)];return null}
+function leggBortTil(t,til,navn){LASTACT=Date.now();const p=put(t.id,{snooze:til},true);const w=utsattPoeng(t,til);if(openId===t.id)openId=null;IKKEID=null;render();toast("Lagt bort: "+navn.charAt(0).toLowerCase()+navn.slice(1)+".",()=>{angreUtsatt(w);restore(t.id,p)})}
+function ikkeNaaMeny(t){if(IKKEID!==t.id)return null;const m=document.createElement("div");m.className="flerevalg";m.onclick=e=>e.stopPropagation();
+  const V=(txt,fn)=>{const b=document.createElement("button");b.className="fvi";b.textContent=txt;b.onclick=e=>{e.stopPropagation();fn()};m.appendChild(b)};
+  const r=ROWS.tasks[t.id]||{},f=r.ikke_naa_forslag;
+  if(f&&f.tekst&&f.til&&f.til>TODAY){V("✦ "+f.tekst,()=>leggBortTil(t,f.til,f.tekst));m.insertAdjacentHTML("beforeend",'<div class="fvh"></div>')}
+  V("Noen dager",()=>leggBortTil(t,ikkeNaaDato(),"Noen dager"));V("En ukes tid",()=>leggBortTil(t,add(TODAY,7),"En ukes tid"));
+  const sv=sesongValg();if(sv&&sv[1]>add(TODAY,7))V(sv[0],()=>leggBortTil(t,sv[1],sv[0]));
+  V("Noen uker",()=>{IKKEID=null;leggBortLenge(t,false)});V("På ubestemt tid",()=>{IKKEID=null;leggBortLenge(t,true)});
+  {const rr=document.createElement("div");rr.className="fvi fvdato";const di=document.createElement("input");di.type="date";di.min=add(TODAY,1);di.value=add(TODAY,7);di.setAttribute("aria-label","Velg dato");di.onclick=e=>e.stopPropagation();
+   const b=document.createElement("button");b.className="btn";b.textContent="Velg dato";b.onclick=e=>{e.stopPropagation();const to=di.value;if(!to||to<=TODAY){di.focus();return}leggBortTil(t,to,"til "+fmt(to))};rr.append(b,di);m.appendChild(rr)}
+  return m}
 /* Sveip til venstre spør om grunnen, med de samme valgene som «Stryk fordi» i ⋯ (Tor 20.12.2026) */
 let STRYKID=null;
 function flereValgKnapp(t){const b=document.createElement("button");b.className="btn";b.textContent="⋯";b.title="Flere valg";b.setAttribute("aria-label","Flere valg");b.setAttribute("aria-expanded",FLEREID===t.id?"true":"false");b.onclick=e=>{e.stopPropagation();FLEREID=FLEREID===t.id?null:t.id;render()};return b}
 function flereValgMeny(t,kunStryk){if(kunStryk?STRYKID!==t.id:FLEREID!==t.id)return null;const m=document.createElement("div");m.className="flerevalg";m.onclick=e=>e.stopPropagation();
   const H=x=>m.insertAdjacentHTML("beforeend",'<div class="fvh">'+x+'</div>');
   const V=(txt,fn)=>{const b=document.createElement("button");b.className="fvi";b.textContent=txt;b.onclick=e=>{e.stopPropagation();FLEREID=null;STRYKID=null;openId=null;fn()};m.appendChild(b)};
-  if(!t.e&&!kunStryk){H("Legg bort");
-    /* «Til en dato» bor her nå (Tor 21.12.2026): datovelger og knapp på samme linje */
-    {const r=document.createElement("div");r.className="fvi fvdato";const di=document.createElement("input");di.type="date";di.min=add(TODAY,1);di.value=add(TODAY,7);di.setAttribute("aria-label","Velg dato");di.onclick=e=>e.stopPropagation();
-     const b=document.createElement("button");b.className="btn";b.textContent="Til en dato";b.onclick=e=>{e.stopPropagation();const to=di.value;if(!to||to<=TODAY){di.focus();return}FLEREID=null;openId=null;const p=put(t.id,{snooze:to},true);const w=utsattPoeng(t,to);render();toast("Lagt bort til "+fmt(to)+".",()=>{angreUtsatt(w);restore(t.id,p)})};
-     r.append(b,di);m.appendChild(r)}
-    V("Noen uker",()=>leggBortLenge(t,false));V("På ubestemt tid",()=>leggBortLenge(t,true))}
+  /* «Legg bort» ligger i «Ikke nå»-menyen fra 21.12.2026 */
   H("Stryk fordi");V("Var allerede gjort",()=>complete(t));V("Ikke viktig",()=>stryk(t,"uviktig"));V("Stemmer ikke",()=>stryk(t,"feil"));V("Ikke lag flere sånne",()=>stryk(t,"ikke_flere"));
   if(kunStryk)V("Avbryt",()=>render());
   return m}
@@ -1268,8 +1281,9 @@ function card(t,lead,opt){
     if(!t.purr&&!t.purrDeleg&&!s.done&&!s.drop){
       const top=document.createElement("div");top.className="acts topacts";
       const g=document.createElement("button");g.className="btn primary";g.textContent="Gjort";g.onclick=e=>{e.stopPropagation();openId=null;complete(t,li)};
-      const m=document.createElement("button");m.className="btn";m.textContent=bort?"Hent tilbake":"Ikke nå";m.onclick=e=>{e.stopPropagation();if(bort)hentTilbake(t);else ikkeNaa(t)};
+      const m=document.createElement("button");m.className="btn";m.textContent=bort?"Hent tilbake":"Ikke nå ▾";m.onclick=e=>{e.stopPropagation();if(bort)hentTilbake(t);else{IKKEID=IKKEID===t.id?null:t.id;FLEREID=null;render()}};
       top.append(g,m,flereValgKnapp(t));more.appendChild(top);
+      {const im=ikkeNaaMeny(t);if(im)more.appendChild(im)}
       {const fm=flereValgMeny(t);if(fm)more.appendChild(fm)}
     }
     // Gjort eller strøket: grå linje, og «Sett tilbake» til høyre for det som ikke gjentar seg (Tor 12.12.2026, skisse 5)
@@ -1278,6 +1292,7 @@ function card(t,lead,opt){
       if(!t.e){const b=document.createElement("button");b.className="btn";b.textContent="↩ Sett tilbake";b.onclick=e=>{e.stopPropagation();settTilbake(t.id)};top.appendChild(b)}
       more.appendChild(top);
     }
+    {const ub=utkastBox(t);if(ub)more.appendChild(ub)}
     {const hb=hjelpBox(t);if(hb)more.appendChild(hb)}
     {if(!st(t.id).done&&!st(t.id).drop)more.appendChild(siFelt(t))}{const fb=forslagBox(t);if(fb)more.appendChild(fb)}
     more.appendChild(scoreBox(t));
@@ -1865,6 +1880,19 @@ function tellerBox(){if(!TELLERE.length)return null;
     if(url&&x.igjen>0){const a=document.createElement("a");a.className="btn primary";a.href=url;a.target="_blank";a.rel="noopener";a.textContent=x.kilde==="brev"?"Åpne Brev":(x.knapp||"Åpne");d.appendChild(a)}
     box.appendChild(d)});
   return box}
+/* Utkastet som hører til oppgaven (Tor 21.12.2026: «Her burde utkastet vært vist»): hentes fra Gmail-kladdene av
+   edge-funksjonen gjoreliste-utkast (leser bare, ingen KI), som i appene (UtkastKort). */
+const UTKAST={};
+function utkastGjelder(t){const r=ROWS.tasks[t.id]||{};const h=r.hjelp||{};if(h.status==="klar"||h.gi_til)return true;const x=(t.t+" "+(r.w||"")).toLowerCase();return x.includes("utkast")||x.includes("kladd")}
+function utkastBox(t){if(!utkastGjelder(t))return null;const d=document.createElement("div");d.className="src utkast";d.onclick=e=>e.stopPropagation();
+  const vis=u=>{if(!u){d.remove();return}const F=(n,v)=>v?'<div><span class="srcat">'+n+'</span> '+esc(v)+'</div>':'';
+    d.innerHTML='<div class="srch">✉︎ Utkastet i Brev</div>'+(u.emne?'<b>'+esc(u.emne)+'</b>':'')+F("Til",u.til)+F("Kopi",u.kopi)+F("Blindkopi",u.blindkopi)+F("Fra",u.konto)+
+      '<div class="utkasttekst">'+esc(u.tekst||"").replace(/\n/g,"<br>")+'</div><small>Les, rett og send selv fra Brev.</small>'};
+  if(t.id in UTKAST){vis(UTKAST[t.id]);return d}
+  d.innerHTML='<div class="srch">✉︎ Ser etter utkastet</div>';
+  (async()=>{try{const r=await fetch(SB_URL+"/functions/v1/gjoreliste-utkast",{method:"POST",headers:{apikey:SB_KEY,Authorization:"Bearer "+(session?session.access_token:""),"Content-Type":"application/json"},body:JSON.stringify({task_id:t.id})});
+    const j=await r.json();UTKAST[t.id]=j.utkast||null;vis(UTKAST[t.id])}catch(e){UTKAST[t.id]=null;vis(null)}})();
+  return d}
 /* ---------- Trinnvis hjelp fra Claude (Tor 7.12.2026) ----------
    tasks.hjelp = {status ny|bestilt|klar|selv, knapp, steg:[{id,tittel,tekst,pa,fast,flere,valg:[{id,tittel,tekst,bilde,valgt}]}], resultat:{tekst,lenke}}.
    Tor slår trinn av og på og velger, «Lag utkastet» bestiller (timesjekken lager det, e-post havner i Brev). Claude sender aldri selv. */

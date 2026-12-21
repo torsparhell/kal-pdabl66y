@@ -943,6 +943,8 @@ struct TaskRowView: View {
     let lead: Bool
     var bred: Bool = false
     let open: () -> Void
+    @State private var visUke = false
+    @AppStorage(UkeValg.plasseringNokkel) private var ukePlassering = "begge"
     @State private var huket = false
     /// Sveip «Stryk» spør om grunnen, som «Stryk fordi» i ⋯-menyen (Tor 20.12.2026)
     @State private var strykGrunn = false
@@ -1081,6 +1083,16 @@ struct TaskRowView: View {
                         }
                     }
                 }
+                // Uka fra kalenderen glir ned rett under oppgaven (Tor 21.12.2026, skisse godkjent)
+                if let a = task.avtale, ukePlassering != "oppgaven", task.done != true, task.dropped != true {
+                    UkeLinje(task: task, avtale: a, apen: $visUke)
+                    if visUke {
+                        UkeKort(task: task, avtale: a)
+                            .padding(8)
+                            .background(accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .transition(.opacity.combined(with: .move(edge: .top)))
+                    }
+                }
                 SiMerke(task: task)
                 siDel
             }
@@ -1116,7 +1128,7 @@ struct TaskRowView: View {
             if lagtBort {
                 Button { Task { await store.bringBack(task) } } label: { Label("Hent tilbake", systemImage: "tray.and.arrow.up") }
             } else {
-                Button { Task { await store.ikkeNaa(task) } } label: { Label("Ikke nå", systemImage: "tray.and.arrow.down") }
+                Menu { IkkeNaaInnhold(task: task) } label: { Label("Ikke nå", systemImage: "tray.and.arrow.down") }
             }
             PrioritetMenyvalg(task: task)
             Menu { FlereValgInnhold(task: task) } label: { Label("Flere valg", systemImage: "ellipsis.circle") }
@@ -1342,8 +1354,12 @@ struct DetailView: View {
                 Section { SiNoeFelt(task: t) }
             }
             // Uka fra kalenderen i avtale- og kollisjonsoppgaver (Tor 19.12.2026)
-            if apen, let a = t.avtale {
+            if apen, let a = t.avtale, UserDefaults.standard.string(forKey: UkeValg.plasseringNokkel) != "lista" {
                 Section { UkeKort(task: t, avtale: a) }
+            }
+            // Utkastet som hører til oppgaven (Tor 21.12.2026)
+            if UtkastKort.gjelder(t) {
+                Section { UtkastKort(task: t) }
             }
             HjelpSeksjoner(task: t)
             if apen {
@@ -1373,22 +1389,9 @@ struct DetailView: View {
         .tint(accent)
     }
 
-    // «Ikke nå»: appen velger dagen selv. Er oppgaven alt lagt bort, står «Hent tilbake» her (Tor 12.12.2026).
-    @ViewBuilder
+    // «Ikke nå» med vage valg (Tor 21.12.2026, skisse godkjent). «Hent tilbake» når den alt er lagt bort.
     private func ikkeNaaKnapp(_ t: TaskRow) -> some View {
-        if let z = t.snooze, z > store.today {
-            Button { dismiss(); Task { await store.bringBack(t) } } label: {
-                KnappEtikett(tekst: "Hent tilbake", symbol: "tray.and.arrow.up", fyll: true)
-            }
-            .buttonStyle(.bordered)
-            .tint(.gray)
-        } else {
-            Button { dismiss(); Task { await store.ikkeNaa(t) } } label: {
-                KnappEtikett(tekst: "Ikke nå", symbol: "tray.and.arrow.down", fyll: true)
-            }
-            .buttonStyle(.bordered)
-            .tint(.gray)
-        }
+        IkkeNaaMeny(task: t, hoyde: 36) { dismiss() }
     }
 
     static func num(_ d: Double) -> String { d == d.rounded() ? String(Int(d)) : String(d).replacingOccurrences(of: ".", with: ",") }
@@ -1547,6 +1550,8 @@ struct ListSettingsSections: View {
     }
 
     var body: some View {
+        // Ukevisningen fra kalenderen (Tor 21.12.2026): hvor den vises og hvilke kalendere den tar med
+        Section("Ukevisning") { UkeInnstillinger() }
         Section {
             Picker("Toppen", selection: bind(\.topp)) {
                 Text("Poengtavla").tag("tavle")

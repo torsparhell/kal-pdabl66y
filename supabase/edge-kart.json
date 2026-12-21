@@ -252,6 +252,11 @@
    "slug": "politikk-hent",
    "mappe": "supabase/functions/politikk-hent",
    "verify_jwt": false
+  },
+  {
+   "slug": "gjoreliste-utkast",
+   "mappe": "supabase/functions/gjoreliste-utkast",
+   "verify_jwt": true
   }
  ]
 }

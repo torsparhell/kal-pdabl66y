@@ -1336,8 +1336,14 @@ struct UkeKort: View {
 
     private static let ukedager = ["ma", "ti", "on", "to", "fr", "lø", "sø"]
 
+    /// Kalenderne Tor har slått av i ukevisningen (Innstillinger › Lista, Tor 21.12.2026)
+    @AppStorage(UkeValg.skjulteNokkel) private var skjulte = ""
+    /// Uka rundt datoen Claude foreslår – ikke uka avtalen ble laget i (21.12.2026: viste 18.–24. desember for 21. januar)
+    private var senter: String { avtale.forslag_dato ?? avtale.dato }
+
     var body: some View {
-        let start = store.ukeStart(avtale.dato)
+        let start = store.ukeStart(senter)
+        let av = UkeValg.liste(skjulte)
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 3) {
                 ForEach(0..<7, id: \.self) { n in
@@ -1349,7 +1355,7 @@ struct UkeKort: View {
                         Text("\(Calendar.current.component(.day, from: Day.parse(dag)))")
                             .font(.footnote.weight(valgtDag ? .bold : .regular))
                             .foregroundStyle(valgtDag ? accent : .primary)
-                        ForEach(uke.filter { $0.dag == dag }.prefix(3), id: \.self) { h in
+                        ForEach(uke.filter { $0.dag == dag && !av.contains($0.kalender ?? "") }.prefix(3), id: \.self) { h in
                             Text(h.klokke.map { "\($0.prefix(2)) \(h.tittel ?? "")" } ?? (h.tittel ?? ""))
                                 .font(.caption2)
                                 .minimumScaleFactor(0.7)
@@ -1428,9 +1434,154 @@ struct UkeKort: View {
                 }
             }
         }
-        .task(id: avtale.dato) {
-            uke = await store.hentUke(avtale.dato)
+        .task(id: senter) {
+            uke = await store.hentUke(senter)
+            UkeValg.husk(uke.compactMap(\.kalender))
             lastet = true
+        }
+    }
+}
+
+// MARK: - Utkastet i oppgaven (Tor 21.12.2026: «Her burde utkastet vært vist i menyen til høyre»)
+
+struct Utkast: Codable, Equatable {
+    var id: String?
+    var konto: String?
+    var til: String?
+    var kopi: String?
+    var blindkopi: String?
+    var emne: String?
+    var tekst: String?
+}
+
+/// E-postutkastet som hører til oppgaven, hentet fra Gmail-kladdene (edge-funksjonen gjoreliste-utkast – leser bare,
+/// ingen KI). Vises når oppgaven handler om et utkast. Teksten i vanlig farge med avsnitt; lang tekst kan foldes ut.
+struct UtkastKort: View {
+    @EnvironmentObject var store: Store
+    let task: TaskRow
+    @State private var utkast: Utkast?
+    @State private var lastet = false
+    @State private var hele = false
+
+    static func gjelder(_ t: TaskRow) -> Bool {
+        if t.hjelp?.status == "klar" || t.hjelp?.gi_til != nil { return true }
+        let x = (t.t + " " + (t.w ?? "")).lowercased()
+        return x.contains("utkast") || x.contains("kladd")
+    }
+
+    var body: some View {
+        Group {
+            if let u = utkast {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("Utkastet i Brev", systemImage: "envelope.badge")
+                        .font(.caption.weight(.semibold)).foregroundStyle(accent)
+                    if let e = u.emne, !e.isEmpty { Text(e).font(.headline).fixedSize(horizontal: false, vertical: true) }
+                    VStack(alignment: .leading, spacing: 2) {
+                        felt("Til", u.til)
+                        felt("Kopi", u.kopi)
+                        felt("Blindkopi", u.blindkopi)
+                        felt("Fra", u.konto)
+                    }
+                    if let tekst = u.tekst, !tekst.isEmpty {
+                        Text(tekst)
+                            .font(.body)
+                            .lineLimit(hele ? nil : 10)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
+                        if tekst.split(separator: "\n").count > 9 || tekst.count > 700 {
+                            Button { withAnimation(.snappy) { hele.toggle() } } label: {
+                                Label(hele ? "Vis mindre" : "Vis hele", systemImage: hele ? "chevron.up" : "chevron.down").font(.subheadline)
+                            }
+                            .buttonStyle(.borderless).tint(accent)
+                        }
+                    }
+                    Text("Les, rett og send selv fra Brev.").font(.caption).foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 4)
+            } else if !lastet {
+                Label("Ser etter utkastet", systemImage: "envelope").font(.subheadline).foregroundStyle(.secondary)
+                    .redacted(reason: .placeholder)
+            }
+        }
+        .task(id: task.id) {
+            utkast = await store.hentUtkast(task.id)
+            lastet = true
+        }
+    }
+
+    @ViewBuilder private func felt(_ navn: String, _ v: String?) -> some View {
+        if let v, !v.isEmpty {
+            (Text(navn + " ").foregroundStyle(.secondary) + Text(v))
+                .font(.subheadline)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+extension Store {
+    func hentUtkast(_ taskId: String) async -> Utkast? {
+        struct Svar: Decodable { var utkast: Utkast? }
+        guard let d = try? await API.shared.funksjon("gjoreliste-utkast", ["task_id": taskId], timeout: 40) else { return nil }
+        return (try? JSONDecoder().decode(Svar.self, from: d))?.utkast
+    }
+}
+
+/// Hvor ukevisningen vises og hvilke kalendere den tar med (Tor 21.12.2026). Lagres på enheten.
+enum UkeValg {
+    static let plasseringNokkel = "gjoreliste.ukevisning"     // begge | lista | oppgaven
+    static let skjulteNokkel = "gjoreliste.skjulteKalendere"  // navn skilt med linjeskift
+    static let kjenteNokkel = "gjoreliste.kjenteKalendere"
+    static func liste(_ s: String) -> Set<String> { Set(s.split(separator: "\n").map(String.init)) }
+    static func husk(_ navn: [String]) {
+        let d = UserDefaults.standard
+        let alle = liste(d.string(forKey: kjenteNokkel) ?? "").union(navn.filter { !$0.isEmpty })
+        d.set(alle.sorted().joined(separator: "\n"), forKey: kjenteNokkel)
+    }
+}
+
+/// Linja under en avtale-oppgave i lista: «Forslag: torsdag 21. januar ⌄». Trykk = uka glir ned under oppgaven.
+struct UkeLinje: View {
+    @EnvironmentObject var store: Store
+    let task: TaskRow
+    let avtale: Avtale
+    @Binding var apen: Bool
+    var body: some View {
+        let dato = avtale.forslag_dato ?? avtale.dato
+        Button { withAnimation(.snappy) { apen.toggle() } } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "calendar")
+                Text((avtale.forslag_dato != nil ? "Forslag: " : "") + Day.langDato(dato))
+                Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).rotationEffect(.degrees(apen ? 180 : 0))
+            }
+            .font(.caption)
+            .foregroundStyle(accent)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(apen ? "Skjul uka" : "Vis uka fra kalenderen")
+    }
+}
+
+/// Valgene i Innstillinger › Lista: hvor uka vises, og hvilke kalendere den tar med.
+struct UkeInnstillinger: View {
+    @AppStorage(UkeValg.plasseringNokkel) private var plassering = "begge"
+    @AppStorage(UkeValg.skjulteNokkel) private var skjulte = ""
+    @AppStorage(UkeValg.kjenteNokkel) private var kjente = ""
+    var body: some View {
+        Picker("Ukevisning", selection: $plassering) {
+            Text("I lista og i oppgaven").tag("begge")
+            Text("Bare i lista").tag("lista")
+            Text("Bare i oppgaven").tag("oppgaven")
+        }
+        let alle = UkeValg.liste(kjente).sorted()
+        if !alle.isEmpty {
+            ForEach(alle, id: \.self) { k in
+                Toggle(k, isOn: Binding(get: { !UkeValg.liste(skjulte).contains(k) }, set: { på in
+                    var s = UkeValg.liste(skjulte)
+                    if på { s.remove(k) } else { s.insert(k) }
+                    skjulte = s.sorted().joined(separator: "\n")
+                }))
+            }
         }
     }
 }

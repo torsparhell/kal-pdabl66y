@@ -903,6 +903,17 @@ extension Store {
     func hentUke(_ dag: String) async -> [UkeHendelse] {
         (try? await API.shared.rpc("gjoreliste_uke", ["fra": ukeStart(dag)])) ?? []
     }
+    /// Er Tor i et møte eller på kontoret akkurat nå? Hendelser med klokkeslett i hans egne kalendere (heldagshendelser teller ikke).
+    func oppdaterBorte() async {
+        let uke = await hentUke(today)
+        let na = Date()
+        let opptatt = uke.contains { h in
+            guard h.dag == today, h.start_tekst.count > 10, let s = ISO8601DateFormatter.flex(h.start_tekst),
+                  let e = h.slutt_tekst.flatMap({ ISO8601DateFormatter.flex($0) }) else { return false }
+            return s <= na && na < e
+        }
+        if opptatt != borteNa { borteNa = opptatt }
+    }
     /// Tor velger hendelsen han beholder (nil = angre valget).
     func velgAvtale(_ t: TaskRow, _ valgt: String?) async {
         guard let i = tasks.firstIndex(where: { $0.id == t.id }), var a = tasks[i].avtale else { return }
