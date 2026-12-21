@@ -5,6 +5,8 @@
 **Farge:** rolig eplegrønn (`AccentColor`, #3FA66B lys / #5FD08F mørk) – lysere enn Gjørelistes mørke skogsgrønne. Ikonet er en hvit handlevogn uten tekst. (Valgt av Claude 21.12.2026 – Tor har ikke sett den ennå.)
 
 ## GJELDER NÅ
+- **Navn:** appen heter «Huskelista» i App Store Connect (Tor 22.12.2026: «den heter nå Huskelista hos apple» – Handle og Handlelisten var tatt). Under ikonet står det fortsatt «Handle» til Tor bestemmer noe annet. Bundle-ID-en `no.sparhell.handle` endres aldri.
+- **Bygget 21.–22.12.2026 (1.1):** hovedlista, «Ny vare», «Handlet» (klokka) og Innstillinger (tannhjulet) i `felles/Handle/`. Avvik fra skissen: liten grå Slett-knapp på raden (som Hjem hadde) og en «Legg til»-knapp ved tekstfeltet. Mac-app, nettside og Android mangler.
 - **Hva appen er:** delt dagligvareliste for Tor og Elisabeth. Dataene er `hjem_liste` med `liste = 'handle'` – samme liste som Hjem viser.
 - **Felles kode (Tor 21.12.2026):** «Handleliste appen skal definitivt ha felles kodebase så det er mulig å se samme listen på samme måten i Hjem, og dataene må kunne vises i Gjøremål på en god måte». Lista og arket «Ny vare» ligger i `felles/Handle/` og brukes uendret av Handle, Hjem og Gjøreliste. Lag aldri en egen kopi i en av appene.
 - **Skissen Tor valgte (3A, iPhone Duo ytre skjerm):**

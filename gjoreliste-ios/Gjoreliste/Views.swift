@@ -401,7 +401,7 @@ struct MainView: View {
             .animation(.spring(duration: 0.45), value: hjemme.map(\.id))
         }
         listSection(store.settings.tody_samlet ? "Gjøremål og husarbeid" : "Gjøremål", todo.filter { t in !klar.contains { $0.id == t.id } }, extra: $extra,
-                    empty: "Alt er gjort. Ta fri.", leadFirst: store.settings.forste_stor, bred: bred, klar: klar)
+                    empty: "Alt er gjort. Ta fri.", leadFirst: store.settings.forste_stor, bred: bred, klar: klar, handle: true)
         TellerSeksjon()
         let later = store.laterToday()
         if !later.isEmpty {
@@ -521,12 +521,14 @@ struct MainView: View {
     /// Viser de øverste (antall i innstillingene) og «Vis 5 til» for resten. Den brede skjermen viser 5 flere.
     @ViewBuilder
     private func listSection(_ title: String, _ list: [TaskRow], extra: Binding<Int>, empty: String,
-                             leadFirst: Bool = false, bred: Bool = false, klar: [TaskRow] = []) -> some View {
+                             leadFirst: Bool = false, bred: Bool = false, klar: [TaskRow] = [], handle: Bool = false) -> some View {
         let n = min(list.count, max(1, store.settings.antall) + (bred ? 5 : 0))
         let shown = min(extra.wrappedValue, list.count - n)
         let left = list.count - n - shown
         let synlige = Array(list.prefix(n + shown))
         Section {
+            // Handlelista som ÉN rad (Tor 21.12.2026, skisse 3A): borte når lista er tom, trykk åpner den felles lista
+            if handle { HandleGjoremalRad(poeng: Store.handlePoengVerdi, farge: accent) }
             if list.isEmpty && klar.isEmpty { Text(empty).foregroundStyle(.secondary) }
             // Kortene spres: etter rad 3, 6, 9 og 12 (Tor 18.12.2026). Er lista kortere, kommer resten nederst.
             ForEach(Array(synlige.enumerated()), id: \.element.id) { i, t in

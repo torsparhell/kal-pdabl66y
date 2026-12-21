@@ -269,6 +269,8 @@ final class HandleLager: ObservableObject {
                 }
                 ko.removeAll { $0.id == e.id }
                 lagre()
+                // Køen er tom: appen rundt kan hente sine egne tall på nytt (Hjem: widgeten og flisene)
+                if ko.isEmpty { HandleOppsett.etterEndring?() }
             } catch HandleNettFeil.ikkeInnlogget {
                 utlogget = true; return
             } catch let u as URLError {
@@ -321,7 +323,6 @@ final class HandleLager: ObservableObject {
             oppdatert = Date()
             lastet = true
             lagre()
-            HandleOppsett.etterEndring?()
         } catch HandleNettFeil.ikkeInnlogget {
             utlogget = true
         } catch is CancellationError {

@@ -81,6 +81,13 @@ inn i **Gjøreliste iOS** og **Gjøreliste Mac**. Vis `PausespillView(farge: …
 Alt lagres i UserDefaults (`pausespill.*`), ingen nett og ingen KI. Ordlistene (`Ordlister.swift`) er laget av wordfreq (CC BY-SA 4.0).
 Vil en annen app ha spillene: legg mappa inn som synkronisert mappe og `"felles/Pausespill/**"` i workflowens `paths`.
 
+## Handle (`felles/Handle/`, fra 21.12.2026)
+Den delte dagligvarelista (Tor 21.12.2026, skisse 3A): `HandleLager` (data, kø uten nett med `Lagringsko`, hurtigbuffer i `handle-lager.json`),
+`HandleListeView` (hovedlista), `HandleNyVare`, `HandleHandletView`, `HandleInnstillinger`, og `HandleGjoremalRad`/`HandleArk` (raden og arket
+i Gjøreliste og Hjem). Synkronisert mappe (som `felles/Kalender`), kompilert inn i **Handle**, **Gjøreliste iOS/Mac** og **Hjem iOS/Mac**.
+Appen rundt setter `HandleOppsett.tilgang` (sin egen innlogging) ved oppstart. Dataene er `hjem_liste` med `liste = 'handle'` og
+databasefunksjonen `handle_varer`. Alt heter `Handle…`, så navnene ikke kolliderer med appenes `Store`/`API`. Lag aldri en egen handleliste i en app.
+
 ## Plan (rekkefølge)
 1. ✅ Pilot i Almanakk: Krasjrapport, Google-innlogging, Yr.
 2. ✅ Brev bruker de samme filene, og Krasjrapport er felles i alle appene (3.12.2026).

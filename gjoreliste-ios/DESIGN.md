@@ -30,6 +30,7 @@ Dekker til og med: «Runde 21.12.2026» (høyre rute, Venter, Gi til, Pausespill
 - **Spill og eksperimenter:** hvert spill er et eksperiment med Auto/På/Av og 👍/👎. Gull ×3, sorteringsrunde (Stryk / Ikke nå / Behold, flagget `tasks.sorteres`, merket viser høyst 20), widgeten «Dagsmålet» og merket på ikonet (antall igjen til dagsmålet, aldri hele bunken). Kombo er fjernet 18.12.2026; om kombo-nedtellingen i Dynamic Island også er borte, står ikke – sjekk koden. (Spill og eksperimenter, Nye poeng)
 - **Widgeter:** når dagsmålet er nådd får stor og mellomstor widget den grønne poengtoppen og bonuskort. Widgeter og klokke kan kutte titler (trange flater); poengtallet krymper i stedet for å kuttes. (Grunnen i «Lagt bort», Tor 12.12.2026)
 - **Varsel:** trykk åpner gjøremålet, ellers et infopunkt i arket til en åpen oppgave. (Trykk på et varsel)
+- **Handlelista (21.12.2026, skisse 3A):** én rad «Handle N ting» øverst i Gjøremål, borte når lista er tom; åpner den felles lista. (Handlelista)
 - **Del til Gjøreliste:** arket er som «Ny oppgave» med tittelen fylt ut, virker uten nett, og «Avbryt» lagrer ingenting. («Del til Gjøreliste», Designvalg fra feiljakten)
 
 ## Hva appen er for (Tor 30.11.2026)
@@ -305,3 +306,9 @@ iPhone 1.5.43, Mac 1.1.38 og nettsiden. Tors måte å sortere (triage) på.
 - **Trykk på en rad (ytre skjerm):** over «Si noe»-feltet står nå litt kontekst: notatet (`tasks.w`) i vanlig tekst, høyst tre linjer (forhåndsvisning, som i Mail), og kilde og frist på én grå linje. Tor: «trenger mer kontekst nå som alt er 1 linje … men ikke gi meg 8 linjer». Nettsiden viste alt notatet når oppgaven åpnes.
 - **Uka fra kalenderen** i avtale- og kollisjonsoppgaver får hele radens bredde, fra sirkelen til poengkapselen (før bare tekstkolonnen). iPhone og Mac.
 - **Kjedemenyen** (Søppel, Oppvask, Klesvask) har tykt frostet glass (`.thickMaterial`) i stedet for systemets tynne glass, så kortet bak ikke skinner gjennom. Tor: «litt mer opak Liquid Glass».
+
+## Handlelista (Tor 21.12.2026, skisse 3A: «Bygg handlelista med 3A: én rad i Gjøreliste som åpner lista»)
+- ÉN rad øverst i seksjonen Gjøremål (iPhone og Mac): handlekurv, «Handle N ting», varene i grått under («Melk, egg, kaffe og kattemat» – brytes, kuttes aldri; mer enn seks varer: de fem første «og N til»), +15 i kapsel. Borte når handlelista er tom.
+- Trykk åpner den felles lista som ark (`HandleArk` → `HandleListeView` i `felles/Handle/`) – samme side som Handle-appen og Hjem. Lag aldri en egen handleliste her.
+- Poeng: 15 når alt er krysset av, én gang per dag (`wins`-raden `handle-<dato>`, «Handlet N ting», teller som en «annen ting»). `Store.handlePoeng` i Spill.swift.
+- Mangler: nettsiden `gjoreliste/` har ikke raden ennå. Plasseringen øverst i Gjøremål er Claudes valg – skissen sa bare «i hovedlista».

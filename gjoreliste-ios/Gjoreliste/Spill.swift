@@ -185,6 +185,26 @@ extension Store {
     /// Unna i dagsmålet teller også oppgaver lagt bort ut av lista (Tor 19.12.2026). Ikke i ajour – bunken er like stor.
     func lukket(on dag: String, medLose: Bool = true) -> Int { lukketEkte(on: dag) + (medLose ? loseOppgaver(on: dag) + husarbeidGjort(on: dag) + utsattPaDag(dag) : 0) }
     func utsattPaDag(_ dag: String) -> Int { wins.filter { $0.d == dag && $0.id.hasPrefix("utsatt-") }.count }
+    // MARK: Handlelista (Tor 21.12.2026, skisse 3A)
+
+    /// Poengene raden «Handle N ting» viser, og som gis når alt på handlelista er krysset av.
+    static let handlePoengVerdi = 15
+
+    /// Gir handlelista (felles/Handle) Gjørelistes innlogging, og poeng når lista er tom. Kalles én gang ved oppstart.
+    static func koblHandle() {
+        HandleOppsett.tilgang = { try? await API.shared.token() }
+        HandleOppsett.altHandlet = { antall in Task { await Store.shared.handlePoeng(antall) } }
+    }
+
+    /// Alt på handlelista er krysset av: poeng én gang per dag, som en «annen ting» i Gjort.
+    func handlePoeng(_ antall: Int) async {
+        let id = "handle-\(today)"
+        guard !wins.contains(where: { $0.id == id }) else { return }
+        let tekst = antall == 1 ? "Handlet 1 ting" : "Handlet \(antall) ting"
+        wins.append(Win(id: id, d: today, pts: Self.handlePoengVerdi, t: tekst, at: Day.nowISO()))
+        await iKo(.settInn("wins", id, ["id": id, "t": tekst, "d": today, "pts": Self.handlePoengVerdi, "src": "handle"]))
+    }
+
     /// Å legge bort en oppgave så den forsvinner fra lista, teller i dagsmålet og gir en tredjedel av poengene
     /// (Tor 19.12.2026: «jeg har fått lista til å krympe»). Én gang per oppgave per dag, og ikke når den bare
     /// flyttes én dag fram. Gir id-en på poengene, så Angre kan ta dem bort igjen.

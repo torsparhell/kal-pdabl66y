@@ -70,7 +70,7 @@
 					"@executable_path/../../../../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.2.7;
+				MARKETING_VERSION = 1.2.8;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.gjoreliste.del;
 				PRODUCT_MODULE_NAME = GjorelisteMacDel;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -99,7 +99,7 @@
 					"@executable_path/../../../../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.2.7;
+				MARKETING_VERSION = 1.2.8;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.gjoreliste.del;
 				PRODUCT_MODULE_NAME = GjorelisteMacDel;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -172,8 +172,11 @@
 		FA0000000000000000000A01 = {
 			isa = PBXFileSystemSynchronizedRootGroup; name = Pausespill; path = ../felles/Pausespill; sourceTree = "<group>";
 		};
+		FA0000000000000000000A02 = {
+			isa = PBXFileSystemSynchronizedRootGroup; name = FellesHandle; path = ../felles/Handle; sourceTree = "<group>";
+		};
 		D3A3DA1B2CCE42D9B39E7644 = {
-			isa = PBXGroup; children = ( E8867DBD69194F7090AC0326, FA0000000000000000000A01, 125BFA8764F94B92AFC3524F, AD0000000000000000000014, E10BBE9AD2904ED2A710EB5C, ); sourceTree = "<group>";
+			isa = PBXGroup; children = ( E8867DBD69194F7090AC0326, FA0000000000000000000A01, FA0000000000000000000A02, 125BFA8764F94B92AFC3524F, AD0000000000000000000014, E10BBE9AD2904ED2A710EB5C, ); sourceTree = "<group>";
 		};
 		E10BBE9AD2904ED2A710EB5C = {
 			isa = PBXGroup; children = ( 227EF1EFB79B4709BE70BBEB, AD0000000000000000000001, ); name = Products; sourceTree = "<group>";
@@ -191,7 +194,7 @@
 			isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = ( ); runOnlyForDeploymentPostprocessing = 0;
 		};
 		21372B7B9ECF4FDC868B6675 = {
-			isa = PBXNativeTarget; buildConfigurationList = 46E444701B7B438F8983CAEB; buildPhases = ( E48A4A0E5F534BE788750842, AA4FCE940951494AA573B8C6, 3F02691B8FC643B4909A76B3, AD0000000000000000000009, ); buildRules = ( ); dependencies = ( AD0000000000000000000019, ); fileSystemSynchronizedGroups = ( E8867DBD69194F7090AC0326, FA0000000000000000000A01, ); name = GjorelisteMac;
+			isa = PBXNativeTarget; buildConfigurationList = 46E444701B7B438F8983CAEB; buildPhases = ( E48A4A0E5F534BE788750842, AA4FCE940951494AA573B8C6, 3F02691B8FC643B4909A76B3, AD0000000000000000000009, ); buildRules = ( ); dependencies = ( AD0000000000000000000019, ); fileSystemSynchronizedGroups = ( E8867DBD69194F7090AC0326, FA0000000000000000000A01, FA0000000000000000000A02, ); name = GjorelisteMac;
 			packageProductDependencies = ( FE0000000000000000000002, ); productName = "Gjøreliste"; productReference = 227EF1EFB79B4709BE70BBEB; productType = "com.apple.product-type.application";
 		};
 		BFCB8DE099A148FAAEEDA2B5 = {
@@ -272,7 +275,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.2.7;
+				MARKETING_VERSION = 1.2.8;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.gjoreliste;
 				PRODUCT_MODULE_NAME = GjorelisteMac;
 				PRODUCT_NAME = Gjoreliste;
@@ -306,7 +309,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.2.7;
+				MARKETING_VERSION = 1.2.8;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.gjoreliste;
 				PRODUCT_MODULE_NAME = GjorelisteMac;
 				PRODUCT_NAME = Gjoreliste;

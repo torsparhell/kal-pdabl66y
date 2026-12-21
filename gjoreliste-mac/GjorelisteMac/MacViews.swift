@@ -347,7 +347,7 @@ struct MacMainView: View {
             .animation(.spring(duration: 0.45), value: hjemme.map(\.id))
         }
         listSection(store.settings.tody_samlet ? "Gjøremål og husarbeid" : "Gjøremål", todo.filter { t in !klar.contains { $0.id == t.id } }, extra: $extra,
-                    empty: "Alt er gjort. Ta fri.", leadFirst: store.settings.forste_stor, klar: klar)
+                    empty: "Alt er gjort. Ta fri.", leadFirst: store.settings.forste_stor, klar: klar, handle: true)
         TellerSeksjon()
         let later = filtered(store.laterToday())
         if !later.isEmpty {
@@ -376,12 +376,14 @@ struct MacMainView: View {
     /// De øverste (antall i innstillingene + 5 på Mac) og «Vis 5 til» for resten.
     @ViewBuilder
     private func listSection(_ title: String, _ list: [TaskRow], extra: Binding<Int>, empty: String, leadFirst: Bool = false,
-                             klar: [TaskRow] = []) -> some View {
+                             klar: [TaskRow] = [], handle: Bool = false) -> some View {
         let n = min(list.count, max(1, store.settings.antall) + 5)
         let shown = min(extra.wrappedValue, list.count - n)
         let left = list.count - n - shown
         let synlige = Array(list.prefix(n + shown))
         Section {
+            // Handlelista som ÉN rad (Tor 21.12.2026, skisse 3A), som på iPhone. Ikke i søk.
+            if handle && ui.search.isEmpty { HandleGjoremalRad(poeng: Store.handlePoengVerdi, farge: accent) }
             if list.isEmpty && klar.isEmpty { Text(ui.search.isEmpty ? empty : "Ingen treff.").foregroundStyle(.secondary) }
             // Kortene spres: etter rad 3, 6, 9 og 12 (Tor 18.12.2026). Hvert kort er sin egen rad som ikke kan
             // velges – før lå kortet i samme rad som oppgaven over, og valget farget begge grønne (Tor 21.12.2026)
