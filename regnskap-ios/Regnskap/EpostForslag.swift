@@ -163,19 +163,7 @@ struct EpostNedtelling: View {
     /// Står alltid på samme plass og viser «ferdig» i stedet for å forsvinne – så skjermen ikke hopper.
     var body: some View {
         Section {
-            HStack(spacing: 8) {
-                Image(systemName: "envelope").font(.footnote).foregroundStyle(.tint).accessibilityHidden(true)
-                Text(tekst).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 4)
-                if let a = andel {
-                    ProgressView(value: a).tint(.accentColor).frame(width: 70)
-                }
-                if ef.jobber || kb.leter { ProgressView().controlSize(.mini) }
-            }
-            .frame(minHeight: 22)
-            .accessibilityElement(children: .combine)
-            KISjekkRad().frame(minHeight: 22)
+            KIStatusKort(nyeHer: nyeHer)
             // Filer telefonen ikke klarte å lese (Tor 10.12.2026, valgte skissen): Tor leser dem selv
             if let n = ef.status?.les_selv, n > 0 {
                 NavigationLink(value: SuperforingSide.lesSelv) {
@@ -194,23 +182,11 @@ struct EpostNedtelling: View {
         }
     }
 
-    /// Bare denne økta: lest siden appen ble åpnet av det som var igjen da (+ det som er funnet siden)
-    private var epost: (gjort: Int, alt: Int)? {
-        guard let s = ef.status else { return nil }
-        let igjen = (s.igjen ?? 0) + s.bilder
-        let gjort = max(0, s.lest - (ef.startLest ?? s.lest))
-        return igjen > 0 ? (gjort, gjort + igjen) : nil
-    }
-
-    private var andel: Double? {
-        guard let e = epost, e.alt > 0 else { return nil }
-        return min(Double(e.gjort) / Double(e.alt), 0.99)
-    }
-
-    private var tekst: String {
-        let e = epost.map { "E-post \($0.gjort)/\($0.alt)" } ?? (ef.status == nil ? "E-post" : "E-post lest")
-        let b = kb.leter ? "bilag \(kb.lest)/\(kb.totalt)" : "bilag sjekket"
-        return "\(e) · \(b)"
+    /// Det telefonen selv leser nå (Tor 21.12.2026: bare nye filer telles – ikke alle bilagene den alt husker)
+    private var nyeHer: Int {
+        let bilag = kb.leter ? max(0, kb.nye - kb.nyeLest) : 0
+        let epost = ef.jobber ? (ef.status?.bilder ?? 0) : 0
+        return bilag + epost
     }
 }
 

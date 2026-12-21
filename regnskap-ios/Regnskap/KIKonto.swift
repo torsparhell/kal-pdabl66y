@@ -16,7 +16,12 @@ final class KIKonto: ObservableObject {
         let sikker: Bool?
     }
     struct Status: Codable { let sist: Double?; let jobber: Bool?; let feil: String?; let oppsummering: String?; let billig: Double?; let dyr: Double?
-        let live_sist: Double?; let live_venter: Int? }
+        let live_sist: Double?; let live_venter: Int?
+        // Kortet (Tor 21.12.2026): den grundige KI-sjekken og det som venter på den
+        let grundig_sist: Double?; let grundig_oppsummering: String?; let grundig_detaljer: [Detalj]?
+        let grundig_jobber: Bool?; let grundig_auto: Double?; let venter: [Vent]?; let leser: Int? }
+    struct Detalj: Codable, Hashable { let navn: String?; let utfall: String? }
+    struct Vent: Codable, Hashable { let navn: String?; let hvorfor: String? }
 
     @Published private(set) var forslag: [Int: Forslag] = [:]
     @Published private(set) var sist: Date?
@@ -28,6 +33,14 @@ final class KIKonto: ObservableObject {
     /// Regnskap live (Tor 18.12.2026): når nye bilag og banklinjer sist ble vurdert, og hvor mange som venter
     @Published private(set) var liveSist: Date?
     @Published private(set) var liveVenter = 0
+    /// Den grundige KI-sjekken (Tor 21.12.2026: «gjør det tydelig at dette er en grundig KI-sjekk så jeg har tillit til den»)
+    @Published private(set) var grundigSist: Date?
+    @Published private(set) var grundigOppsummering: String?
+    @Published private(set) var grundigDetaljer: [Detalj] = []
+    @Published private(set) var grundigAuto: Date?
+    @Published private(set) var venter: [Vent] = []
+    /// Bilag serveren leser nå (Haiku) eller live vurderer
+    @Published private(set) var leser = 0
     @Published private(set) var jobber = false
     /// Feilen fra siste kjøring – lagres i app_feil når den kommer, så Claude finner den (gjennomgang 21.12.2026)
     @Published private(set) var feil: String? {
@@ -67,39 +80,31 @@ final class KIKonto: ObservableObject {
         dyr = s.dyr.map { Date(timeIntervalSince1970: $0) }
         liveSist = s.live_sist.map { Date(timeIntervalSince1970: $0) }
         liveVenter = s.live_venter ?? 0
+        grundigSist = s.grundig_sist.map { Date(timeIntervalSince1970: $0) }
+        grundigOppsummering = s.grundig_oppsummering
+        grundigDetaljer = s.grundig_detaljer ?? []
+        grundigAuto = s.grundig_auto.map { Date(timeIntervalSince1970: $0) }
+        venter = s.venter ?? []
+        leser = s.leser ?? 0
         // Serveren er fasit: står den ferdig, er raden ferdig – før ble «går» stående for alltid når appen
         // hadde sett en kjøring Claude startet (Tor 11.12.2026: «Har ikke KI-sjekken holdt på i en time nå?»)
-        jobber = kjorerHer || (s.jobber ?? false)
+        jobber = kjorerHer || (s.grundig_jobber ?? false)
     }
 
-    /// «Kjør nå»: hele sjekken på serveren, så nye forslag
+    /// «Sjekk nå» (Tor 21.12.2026): starter den grundige KI-sjekken på serveren med en gang. Kontoforslagene lages
+    /// av seg selv hver time (regnskap-kontoforslag-live), så knappen trengs bare for den grundige sjekken.
     func kjor() async {
         guard !jobber else { return }
         jobber = true
         kjorerHer = true
-        defer { kjorerHer = false }
         feil = nil
-        defer { jobber = false }
-        let start = Date()
         do {
-            let d = try await API.kikonto()
-            if let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let f = j["feil"] as? String { feil = f }
+            _ = try await API.rpc("regnskap_grundig_start", ["p_tor": true])
         } catch {
-            // Tor 11.12.2026: «KI-sjekken feilet» selv om sjekken gikk fint på serveren (200, 30 s) – telefonen mistet
-            // svaret (appen i bakgrunnen, nettet). Serveren er fasit: vent til den er ferdig og les utfallet der.
-            // Tor 11.12.2026: mistet kontakt er ikke «feilet» – vis ventehjulet til serveren har svart
-            var utfall: String? = norskFeil(error)
-            for _ in 0..<36 {
-                guard let s = await serverStatus() else { try? await Task.sleep(for: .seconds(5)); continue }
-                if s.jobber == true { try? await Task.sleep(for: .seconds(5)); continue }
-                if let t = s.sist, Date(timeIntervalSince1970: t) >= start.addingTimeInterval(-5) { utfall = nil }
-                else if let f = s.feil { utfall = f }
-                break
-            }
-            feil = utfall
+            feil = norskFeil(error)
         }
-        jobber = false
-        await hent()
+        kjorerHer = false
+        await hentStatus()
     }
 
     private func serverStatus() async -> Status? {
@@ -108,104 +113,157 @@ final class KIKonto: ObservableObject {
     }
 }
 
-/// Raden på forsiden av Superføring (skisse B, Tor 11.12.2026): når KI-sjekken sist gikk + «Kjør nå». Alltid på samme plass.
-struct KISjekkRad: View {
+/// Statuskortet øverst i Superføring (Tor 21.12.2026, valgte skissen): ett kort, én beskjed.
+/// A «Alt sjekket» (ingen knapp) · B «N bilag til grundig KI-sjekk» + «Sjekk nå» · C «Leser N nye bilag».
+/// Tor: «jeg blir stresset av at om den står der så kan jeg ikke gjøre regnskapet om jeg ikke trykker på den først» –
+/// knappen finnes bare når noe faktisk venter, og raden sier hva. Trykk på raden: hva den grundige sjekken så på og fant.
+struct KIStatusKort: View {
     @ObservedObject private var ki = KIKonto.delt
-    /// Kort ✓ som toner ut når sjekken er ferdig (gjennomgang 21.12.2026: presist, ikke lekent – ingen belønning)
-    @State private var visFerdig = false
+    /// Filer telefonen selv leser nå (nye bilag i Fiken-innboksen og bilder i e-posten)
+    var nyeHer: Int = 0
 
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "sparkles").font(.footnote).foregroundStyle(.indigo).accessibilityHidden(true)
-            TimelineView(.periodic(from: .now, by: 60)) { _ in
-                // Oransje, ikke rødt: rødt er bare for det Tor selv har avvist
-                Text(tekst).font(.footnote).foregroundStyle(ki.feil == nil ? Color.secondary : Color.orange)
-                    .fixedSize(horizontal: false, vertical: true)
+        // Raden åpner siden bak kortet; «Sjekk nå» er en egen knapp som ikke åpner siden (lenken ligger i bakgrunnen)
+        HStack(spacing: 12) {
+                ikon.frame(width: 24)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(tittel).font(.subheadline)
+                        .fixedSize(horizontal: false, vertical: true)
+                    TimelineView(.periodic(from: .now, by: 60)) { _ in
+                        Text(undertekst).font(.footnote)
+                            .foregroundStyle(ki.feil == nil ? Color.secondary : Color.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Spacer(minLength: 4)
+                if tilstand == .venter {
+                    Button("Sjekk nå") { Task { await ki.kjor() } }
+                        .font(.footnote.weight(.semibold))
+                        .buttonStyle(.borderedProminent).tint(.indigo).controlSize(.small)
+                }
             }
-            Spacer(minLength: 4)
-            if ki.jobber {
-                KIRing()
-            } else if visFerdig {
-                Image(systemName: "checkmark.circle")
-                    .font(.footnote.weight(.semibold)).foregroundStyle(.green)
-                    .transition(.opacity)
-                    .accessibilityLabel("KI-sjekken er ferdig")
-            } else {
-                // Etter en feil er knappen «Prøv igjen» – den kjører sjekken på nytt (trygt: den bare leser og foreslår)
-                Button(ki.feil == nil ? "Kjør nå" : "Prøv igjen") { Task { await ki.kjor() } }
-                    .font(.footnote.weight(.semibold))
-                    .buttonStyle(.borderedProminent).tint(.indigo).controlSize(.small)
-            }
-        }
-        .onChange(of: ki.jobber) { forrige, ny in
-            guard forrige, !ny, ki.feil == nil else { return }
-            withAnimation(.easeIn(duration: 0.2)) { visFerdig = true }
-            Task {
-                try? await Task.sleep(for: .seconds(1.5))
-                withAnimation(.easeOut(duration: 0.5)) { visFerdig = false }
-            }
-        }
+            .frame(minHeight: 36)
+            .contentShape(Rectangle())
+            .background(NavigationLink(value: SuperforingSide.grundig) { EmptyView() }.opacity(0))
         .task { await ki.hentStatus() }
-        // Mens den går: spør serveren hvert 10. sekund, og hent forslagene når den er ferdig
-        .task(id: ki.jobber) {
-            guard ki.jobber else { return }
-            while ki.jobber && !Task.isCancelled {
+        // Mens noe leses eller sjekkes: spør serveren hvert 10. sekund
+        .task(id: tilstand) {
+            guard tilstand == .sjekker || tilstand == .leser else { return }
+            while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(10))
                 await ki.hentStatus()
             }
-            if !Task.isCancelled { await ki.hent() }
         }
     }
 
-    /// To linjer (Tor 13.12.2026): den billige sjekken (hver planlagte kjøring – ser om noe er nytt) med det den fant,
-    /// og den dyre, hele KI-sjekken (bare når noe var nytt) + når neste kjøring er
-    private var tekst: String {
-        if ki.jobber { return "KI-sjekken går" }
-        if let f = ki.feil { return "KI-sjekken feilet: \(f)" }
-        let forste: String
-        if let l = ki.liveSist {
-            // Regnskap live (Tor 18.12.2026, skissen): nye bilag vurderes med en gang; KI-sjekken er ukentlig reserve
-            forste = "Sist vurdert \(Self.klokke(l)) · \(ki.liveVenter) venter på Claude"
-        } else if let b = ki.billig {
-            forste = "Sjekk \(Self.siden(b))" + ((ki.oppsummering ?? "").isEmpty ? "" : ": \(ki.oppsummering!)")
-        } else if let s = ki.sist {
-            forste = "KI-sjekk \(Self.siden(s))"
-        } else {
-            forste = "KI-sjekk ikke kjørt"
+    enum Tilstand { case sjekker, leser, venter, ferdig }
+
+    private var tilstand: Tilstand {
+        if ki.jobber { return .sjekker }
+        if ki.leser + nyeHer > 0 { return .leser }
+        if !ki.venter.isEmpty { return .venter }
+        return .ferdig
+    }
+
+    @ViewBuilder private var ikon: some View {
+        switch tilstand {
+        case .sjekker: KIRing()
+        case .leser: ProgressView().controlSize(.small)
+        case .venter:
+            Image(systemName: "sparkles").font(.title3).foregroundStyle(.indigo).accessibilityHidden(true)
+        case .ferdig:
+            Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(.green).accessibilityHidden(true)
         }
-        let andre = "Ukessjekk " + (ki.dyr.map { Self.siden($0) } ?? "ikke kjørt ennå") + " · neste \(Self.neste())"
-        return forste + "\n" + andre
     }
 
-    static func siden(_ d: Date, na: Date = Date()) -> String {
-        let min = Int(na.timeIntervalSince(d) / 60)
-        if min < 1 { return "akkurat nå" }
-        if min < 60 { return "for \(min) min siden" }
-        let t = min / 60
-        if t < 24 { return "for \(t) t siden" }
-        return "for \(t / 24) d siden"
+    private var tittel: String {
+        switch tilstand {
+        case .sjekker: return "Grundig KI-sjekk går"
+        case .leser:
+            let n = ki.leser + nyeHer
+            return n == 1 ? "Leser 1 nytt bilag" : "Leser \(n) nye bilag"
+        case .venter:
+            let n = ki.venter.count
+            return n == 1 ? "1 bilag til grundig KI-sjekk" : "\(n) bilag til grundig KI-sjekk"
+        case .ferdig: return "Alt sjekket"
+        }
     }
 
-    /// Klokkeslett i dag, ellers dag og klokkeslett
+    private var undertekst: String {
+        if let f = ki.feil { return "Fikk ikke startet sjekken: \(f)" }
+        switch tilstand {
+        case .sjekker, .leser: return "Du kan føre som vanlig imens"
+        case .venter:
+            if let t = ki.grundigAuto, t > Date() { return "Starter av seg selv ca. \(KISjekkTid.klokke(t))" }
+            return "Starter av seg selv om litt"
+        case .ferdig:
+            guard let s = ki.grundigSist else { return "Grundig KI-sjekk ikke kjørt ennå" }
+            let fant = (ki.grundigOppsummering ?? "").isEmpty ? "" : " · \(ki.grundigOppsummering!)"
+            return "Grundig KI-sjekk \(KISjekkTid.klokke(s))\(fant)"
+        }
+    }
+}
+
+/// Siden bak kortet: hva som venter, og hva den grundige KI-sjekken så på sist og hva den gjorde
+struct GrundigKISjekkView: View {
+    @ObservedObject private var ki = KIKonto.delt
+
+    var body: some View {
+        List {
+            if !ki.venter.isEmpty {
+                Section {
+                    ForEach(Array(ki.venter.enumerated()), id: \.offset) { _, v in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(v.navn ?? "Bilag").fixedSize(horizontal: false, vertical: true)
+                            Text(v.hvorfor ?? "").font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                } header: {
+                    Text("Venter på grundig KI-sjekk")
+                } footer: {
+                    Text("Live-sjekken fant ingen sikker kobling. Den grundige KI-sjekken leser bilaget, e-posten og det som er ført, og starter av seg selv en halvtime etter.")
+                }
+            }
+            Section {
+                if ki.grundigDetaljer.isEmpty {
+                    Text(ki.grundigSist == nil ? "Ikke kjørt ennå" : (ki.grundigOppsummering ?? "Fant ingen feil"))
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(Array(ki.grundigDetaljer.enumerated()), id: \.offset) { _, d in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(d.navn ?? "Bilag").fixedSize(horizontal: false, vertical: true)
+                            Text(d.utfall ?? "").font(.footnote)
+                                .foregroundStyle((d.utfall ?? "").hasPrefix("Trenger deg") ? Color.orange : Color.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+            } header: {
+                Text(ki.grundigSist.map { "Siste grundige KI-sjekk \(KISjekkTid.klokke($0))" } ?? "Siste grundige KI-sjekk")
+            } footer: {
+                Text("Ingenting føres i regnskapet uten at du trykker. Sjekken kobler bilag og sier fra om det som mangler.")
+            }
+        }
+        .navigationTitle("Grundig KI-sjekk")
+        .tittelInline()
+        .refreshable { await ki.hentStatus() }
+        .task { await ki.hentStatus() }
+        .toolbar {
+            if !ki.venter.isEmpty && !ki.jobber {
+                ToolbarItem(placement: .soyleTopp) {
+                    Button { Task { await ki.kjor() } } label: { Label("Sjekk nå", systemImage: "sparkles") }
+                }
+            }
+        }
+    }
+}
+
+/// Klokkeslett for kortet: «19:12» i dag, ellers «20.12 19:12»
+enum KISjekkTid {
     static func klokke(_ d: Date) -> String {
         let f = DateFormatter()
         f.locale = Locale(identifier: "nb_NO"); f.timeZone = TimeZone(identifier: "Europe/Oslo") ?? .current
         f.dateFormat = Calendar.current.isDateInToday(d) ? "HH:mm" : "d.M HH:mm"
-        return f.string(from: d)
-    }
-
-    /// Den planlagte KI-sjekken går fredag kl. 20:41 (ukentlig reserve fra 18.12.2026; før tirsdag og fredag)
-    static func neste(etter na: Date = Date()) -> String {
-        var kal = Calendar(identifier: .gregorian)
-        kal.timeZone = TimeZone(identifier: "Europe/Oslo") ?? .current
-        let kandidater = [6].compactMap { ukedag in   // 6 = fredag
-            kal.nextDate(after: na, matching: DateComponents(hour: 20, minute: 41, weekday: ukedag), matchingPolicy: .nextTime)
-        }
-        guard let d = kandidater.min() else { return "fredag 20:41" }
-        if kal.isDateInToday(d) { return "i dag 20:41" }
-        if kal.isDateInTomorrow(d) { return "i morgen 20:41" }
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "nb_NO"); f.timeZone = kal.timeZone; f.dateFormat = "EEEE HH:mm"
         return f.string(from: d)
     }
 }

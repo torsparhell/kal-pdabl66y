@@ -43,6 +43,9 @@ final class KlareBilagModell: ObservableObject {
     @Published private(set) var leter = false
     @Published private(set) var lest = 0
     @Published private(set) var totalt = 0
+    /// Filer som ikke var lest fra før (Tor 21.12.2026: kortet viser bare det som faktisk leses nå)
+    @Published private(set) var nye = 0
+    @Published private(set) var nyeLest = 0
     /// Bilag som er ført i en økt (tas ut med en gang, før Fiken-innboksen er hentet på nytt)
     private var fort: Set<Int> = []
 
@@ -68,6 +71,8 @@ final class KlareBilagModell: ObservableObject {
         for b in innboks {
             if let t = KlareBilagTekst.lagret(b.document_id) { tekster[b.document_id] = t; lest += 1 } else { ko.append(b) }
         }
+        nye = ko.count
+        nyeLest = 0
         var i = 0
         while i < ko.count, !Task.isCancelled {
             let del = Array(ko[i..<min(i + 2, ko.count)])
@@ -77,6 +82,7 @@ final class KlareBilagModell: ObservableObject {
                 for await (id, t) in g {
                     if let t { tekster[id] = t }
                     lest += 1
+                    nyeLest += 1
                 }
             }
         }

@@ -805,6 +805,7 @@ struct SuperforingView: View {
             case .festVedlegg: FestVedleggView()
             case .vipps: VippsSamleView()
             case .lesSelv: LesSelvView()
+            case .grundig: GrundigKISjekkView()
             case .utenBetaling: UtenBetalingView()
             }
         }
@@ -1186,7 +1187,7 @@ extension Klarhandling {
 }
 
 /// Undersider i Superføring som åpnes med verdi-lenker (så de blir i stien)
-enum SuperforingSide: Hashable { case alleLinjer, bankavstemming, kurs, festVedlegg, vipps, lesSelv, utenBetaling }
+enum SuperforingSide: Hashable { case alleLinjer, bankavstemming, kurs, festVedlegg, vipps, lesSelv, utenBetaling, grundig }
 
 struct KontingentValg: Identifiable, Hashable {
     let dato: String
