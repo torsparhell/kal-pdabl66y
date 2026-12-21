@@ -434,6 +434,26 @@ final class Store: ObservableObject {
     }
 
     private var nettfeil = false
+    /// Rader fra sanntid som kom mens lista ble hentet – legges til igjen hvis hentingen var et øyeblikk for tidlig ute
+    private var liveWins: [Win] = []
+    private var liveChores: [ChoreEntry] = []
+
+    /// Et knappetrykk hjemme (Home Assistant) skal synes med en gang, også når flere kommer rett etter hverandre
+    func visMedEnGang(_ tabell: String, type: String, rad: [String: Any]?, slettet id: String?) {
+        if type == "DELETE" {
+            liveWins.removeAll { $0.id == id }
+            liveChores.removeAll { $0.id == id }
+            return
+        }
+        guard type == "INSERT", let rad, let d = try? JSONSerialization.data(withJSONObject: rad) else { return }
+        if tabell == "wins", let w = try? JSONDecoder().decode(Win.self, from: d), !wins.contains(where: { $0.id == w.id }) {
+            liveWins.append(w)
+            wins.append(w)
+        } else if tabell == "chore_log", let c = try? JSONDecoder().decode(ChoreEntry.self, from: d), !chores.contains(where: { $0.id == c.id }) {
+            liveChores.append(c)
+            chores.insert(c, at: 0)
+        }
+    }
 
     private func lastInnholdEnGang() async {
         nettfeil = false
@@ -445,6 +465,7 @@ final class Store: ObservableObject {
         if !loggedIn { return }
         sendtUnderLasting = []
         defer { sendtUnderLasting = nil }
+        liveWins = []; liveChores = []
         do {
             async let t: [TaalRad<TaskRow>] = API.shared.selectAlle("tasks")
             async let w: [TaalRad<WaitRow>] = API.shared.select("waiting")
@@ -476,6 +497,8 @@ final class Store: ObservableObject {
             if !foreldet.isEmpty { UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: foreldet) }
             waiting = medKoWaiting(ww.compactMap(\.verdi)); wins = medKoWins(wiwi); meetings = mm
             chores = medKoChores(chch)
+            for w in liveWins where !wins.contains(where: { $0.id == w.id }) { wins.append(w) }
+            for c in liveChores where !chores.contains(where: { $0.id == c.id }) { chores.insert(c, at: 0) }
             projects = Dictionary(pp.map { ($0.k, $0.n) }, uniquingKeysWith: { a, _ in a })
             error = nil; errorKode = nil
             publishWidget()
@@ -1917,6 +1940,8 @@ final class GjoreLive {
     private var nyNokkel: Task<Void, Never>?
     private var samle: Task<Void, Never>?
     private var samleTellere: Task<Void, Never>?
+    private var nyHenting = false
+    private var nyeTellere = false
     private static let topic = "realtime:gjoreliste"
 
     /// Forbindelsen står og har fått svar: endringer i tellerne kommer da av seg selv
@@ -2048,28 +2073,39 @@ final class GjoreLive {
             // Signalet fra en endring Tor nettopp gjorde selv, gir ingen ny henting av alt (gk-gjoreliste-1-06)
             let rad = (data?["record"] as? [String: Any])?["id"] as? String ?? (data?["old_record"] as? [String: Any])?["id"] as? String
             if let rad, store?.erEgenEndring(rad) == true { break }
+            // Poeng og husarbeid vises i det øyeblikket de kommer, ett og ett trykk (Tor 21.12.2026). Hentingen etterpå retter opp resten.
+            if let type = data?["type"] as? String {
+                store?.visMedEnGang(tabell ?? "", type: type, rad: data?["record"] as? [String: Any], slettet: rad)
+            }
             if tabell == "tellere" { tellereEndret() } else { endret() }
         default:
             break
         }
     }
 
-    /// Flere raske endringer (f.eks. Claude som legger inn fem gjøremål) gir én henting
+    /// Hentingen starter med en gang endringen kommer – ingen pause først (Tor 21.12.2026: «ingen fake delay»).
+    /// Kommer det flere endringer mens lista hentes, hentes den én gang til rett etterpå, så ingenting mangler.
     private func endret() {
-        samle?.cancel()
+        guard samle == nil else { nyHenting = true; return }
         samle = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(600))
-            guard !Task.isCancelled, let store = self?.store, store.loggedIn else { return }
-            await store.load()
+            repeat {
+                self?.nyHenting = false
+                guard let store = self?.store, store.loggedIn else { break }
+                await store.load()
+            } while self?.nyHenting == true
+            self?.samle = nil
         }
     }
 
     private func tellereEndret() {
-        samleTellere?.cancel()
+        guard samleTellere == nil else { nyeTellere = true; return }
         samleTellere = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(600))
-            guard !Task.isCancelled, let store = self?.store, store.loggedIn else { return }
-            await store.lastTellere()
+            repeat {
+                self?.nyeTellere = false
+                guard let store = self?.store, store.loggedIn else { break }
+                await store.lastTellere()
+            } while self?.nyeTellere == true
+            self?.samleTellere = nil
         }
     }
 }

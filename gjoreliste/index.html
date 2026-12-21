@@ -2213,13 +2213,21 @@ const klokke=t=>new Date(t).toLocaleString("nb-NO",{day:"numeric",month:"short",
 window.addEventListener("online",()=>{koSend().then(()=>Object.keys(TABLES).forEach(reloadLater))});
 /* Henter alle radene side for side (4.12.2026): Supabase gir høyst 1000 rader per kall og kutter resten uten å si fra. tasks passerer 1000 i slutten av desember. */
 async function alleSider(lag){const alle=[];for(let fra=0;;fra+=500){const {data,error}=await lag().order("id").range(fra,fra+499);if(error)throw error;alle.push(...data);if(data.length<500||fra>50000)return alle}}
+/* Poeng som kom i sanntid mens wins ble hentet */
+let LIVEWINS={};
+/* Et knappetrykk hjemme vises med en gang, ett og ett (Tor 21.12.2026). Hentingen etterpå retter opp resten. */
+function winsEndring(p){
+  if(p&&p.eventType==="DELETE"&&p.old)delete LIVEWINS[p.old.id];
+  if(p&&p.eventType==="INSERT"&&p.new&&p.new.id&&!WINS[p.new.id]){const w=p.new;LIVEWINS[w.id]=WINS[w.id]={t:w.t,d:w.d,pts:w.pts,src:w.src};
+    if(!busy()){rebuild();render()}}
+  reloadLater("wins")}
 const TABLES={
   tasks:async()=>{const alle=await alleSider(()=>sb.from("tasks").select("*"));ROWS.tasks={};alle.forEach(r=>ROWS.tasks[r.id]=r)},
   waiting:async()=>{const {data,error}=await sb.from("waiting").select("*");if(error)throw error;ROWS.waiting={};data.forEach(r=>ROWS.waiting[r.id]=r)},
   projects:async()=>{const {data,error}=await sb.from("projects").select("*").order("ord");if(error)throw error;DATA.projects=data.map(p=>[p.k,p.n,p.s||""])},
   events:async()=>{const {data,error}=await sb.from("events").select("d,t,w").order("d");if(error)throw error;DATA.events=data},
   meetings:async()=>{const {data,error}=await sb.from("meetings").select("*").order("d");if(error)throw error;DATA.meetings=data},
-  wins:async()=>{const data=await alleSider(()=>sb.from("wins").select("*"));const m={};data.forEach(w=>m[w.id]={t:w.t,d:w.d,pts:w.pts,src:w.src});WINS=m},
+  wins:async()=>{LIVEWINS={};const data=await alleSider(()=>sb.from("wins").select("*"));const m={...LIVEWINS};data.forEach(w=>m[w.id]={t:w.t,d:w.d,pts:w.pts,src:w.src});WINS=m},
   ctx:async()=>{/* bare det siden viser: historikk (-logg) og dok-* er ~250 kB som ble lastet og lagret ved hver åpning (4.12.2026) */const {data,error}=await sb.from("ctx").select("id,tekst,oppdatert").not("id","like","%-logg").not("id","like","dok-%");if(error)throw error;const m={};data.forEach(c=>m[c.id]={tekst:c.tekst,oppdatert:c.oppdatert});CTX=m},
   notes:async()=>{const {data,error}=await sb.from("notes").select("*");if(error)throw error;const m={};data.forEach(n=>m[n.id]=n.data||{});NOTES=m},
   tellere:async()=>{const {data,error}=await sb.from("tellere_vis").select("*").order("rekkefolge");if(!error)TELLERE=data||[]},
@@ -2227,21 +2235,27 @@ const TABLES={
   config:async()=>{const {data,error}=await sb.from("config").select("id,tekst,oppdatert").in("id",["gjoreliste-innstillinger","dagsmal-plan","bakgrunn","gjoreliste-personer","gjoreliste-laert","dagsmal-nadd","hjemme-mal"]);if(error)throw error;const m={};data.forEach(c=>m[c.id]=c);CONFIG=m;lastSi()}
 };
 const busy=()=>{const a=document.activeElement;return document.querySelector(".toast")||(a&&(a.tagName==="TEXTAREA"||a.tagName==="INPUT"))};
-let pending=new Set(), reloadT=null;
-function reloadLater(t){pending.add(t);clearTimeout(reloadT);reloadT=setTimeout(async()=>{
-  if(busy()){reloadLater(t);return}
+let pending=new Set(), reloadT=null, henterNa=false;
+/* Henter med en gang – ingen pause først (Tor 21.12.2026: «ingen fake delay»). Endringer som kommer underveis, hentes rett etterpå. */
+function reloadLater(t,ms=0){pending.add(t);if(reloadT||henterNa)return;reloadT=setTimeout(async()=>{
+  reloadT=null;
+  if(busy()){reloadLater(t,600);return}
+  henterNa=true;
   const list=[...pending];pending.clear();
   try{await Promise.all(list.map(x=>TABLES[x]()));medKo();rebuild();if(SIDEN_SJEKK){SIDEN_SJEKK=false;sjekkSidenSist()}render();lagreKopi();{const m=sync.querySelector("span").textContent;if(m.startsWith("Uten nett")||m.startsWith("Kunne ikke hente"))setSync(true)}}catch(e){setSync(false)}
-},600)}
+  henterNa=false;if(pending.size)reloadLater([...pending][0])
+},ms)}
 /* Sanntid for tasks (feiljakt gj-b21-06): henter bare radene som er endret, ikke hele tabellen (over 1000 rader) ved hver endring. */
-let rtIds=new Set(), rtSlett=new Set(), rtT=null;
+let rtIds=new Set(), rtSlett=new Set(), rtT=null, rtHenter=false;
 function tasksEndring(p){
   const id=(p&&p.new&&p.new.id)||(p&&p.old&&p.old.id);
   if(!id){reloadLater("tasks");return}
   if(p.eventType==="DELETE")rtSlett.add(id);else rtIds.add(id);
-  clearTimeout(rtT);rtT=setTimeout(rtHent,600)}
+  if(!rtT&&!rtHenter)rtT=setTimeout(rtHent,0)}
 async function rtHent(){
+  rtT=null;
   if(busy()){rtT=setTimeout(rtHent,600);return}
+  rtHenter=true;
   const ids=[...rtIds],slett=[...rtSlett];rtIds.clear();rtSlett.clear();
   try{
     if(ids.length){const {data,error}=await sb.from("tasks").select("*").in("id",ids);if(error)throw error;
@@ -2249,7 +2263,8 @@ async function rtHent(){
       ids.forEach(id=>{if(!fikk.has(id))delete ROWS.tasks[id]})}
     slett.forEach(id=>{if(!ids.includes(id))delete ROWS.tasks[id]});
     medKo();rebuild();if(SIDEN_SJEKK){SIDEN_SJEKK=false;sjekkSidenSist()}render();lagreKopi()
-  }catch(e){reloadLater("tasks")}}
+  }catch(e){reloadLater("tasks")}
+  rtHenter=false;if((rtIds.size||rtSlett.size)&&!rtT)rtT=setTimeout(rtHent,0)}
 async function start(session){
   document.getElementById("loginform").hidden=true;document.getElementById("app").hidden=false;
   document.getElementById("who").textContent=session.user.email;
@@ -2273,7 +2288,8 @@ async function start(session){
   const ch=sb.channel("gjoreliste");
   ch.on("postgres_changes",{event:"*",schema:"public",table:"tellere"},()=>reloadLater("tellere"));
   ch.on("postgres_changes",{event:"*",schema:"public",table:"tasks"},tasksEndring);
-  ["waiting","wins","ctx","events","meetings"].forEach(t=>ch.on("postgres_changes",{event:"*",schema:"public",table:t},()=>reloadLater(t)));
+  ch.on("postgres_changes",{event:"*",schema:"public",table:"wins"},winsEndring);
+  ["waiting","ctx","events","meetings"].forEach(t=>ch.on("postgres_changes",{event:"*",schema:"public",table:t},()=>reloadLater(t)));
   ch.subscribe();
   // Hele tasks-tabellen hentes bare når siden har vært borte i over ett minutt; ellers holder sanntid lista oppdatert (feiljakt gj-b21-06)
   let skjultFra=0;
