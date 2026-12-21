@@ -61,6 +61,8 @@ struct ListeVisning: View {
                     }
                 }
                 .scrollTargetLayout()
+                // Ingen rull-til-toppen ved trykk på toppen av skjermen (Tor 21.12.2026)
+                .ingenRullTilTopp()
             }
             .scrollPosition(id: $toppDag, anchor: .top)
             .refreshable { await calendar.reload(around: valgtDag) }

@@ -94,6 +94,8 @@ struct CalendarMonthView: View {
                     }
                 }
                 .scrollTargetLayout()
+                // Trykk på toppen av skjermen skal ikke rulle til 1970 (Tor 21.12.2026)
+                .ingenRullTilTopp()
             }
             // Snapper til hele uker når du slipper, som i Fantastical
             .scrollTargetBehavior(.viewAligned(limitBehavior: .never))

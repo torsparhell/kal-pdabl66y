@@ -50,6 +50,8 @@ struct DagTidslinje: View {
                         }
                     }
                     .frame(height: timeHoyde * 24 + 8)
+                    // Ingen rull-til-toppen ved trykk på toppen av skjermen (Tor 21.12.2026)
+                    .ingenRullTilTopp()
                 }
                 .onAppear {
                     // Start ved klokka nå (i dag) eller kl. 7, så morgenen og dagen er synlig
