@@ -225,3 +225,19 @@ enum GoogleDrive {
         }
     }
 }
+
+/// Lagrer nye eller fjernede vedlegg på en hendelse som finnes (bare denne forekomsten i en serie)
+/// Felles for iPhone og Mac (flyttet fra MacVedlegg.swift 21.12.2026, da iPhone fikk vedlegg i kortet)
+enum VedleggLagring {
+    @MainActor
+    static func sett(_ vedlegg: [Vedlegg], på e: CalEvent, calendar: CalendarStore) {
+        guard let cal = calendar.calendar(e.calendarKey) else {
+            calendar.meldFeil("Fant ikke kalenderen vedlegget skulle lagres i.", sted: "vedlegg")
+            return
+        }
+        var d = EventDraft.editing(e)
+        d.vedlegg = vedlegg
+        // I bakgrunnen, som skjemaet (gjennomgang 21.12.2026); avviser Google, kommer feilbanneret
+        calendar.lagreIBakgrunnen(d, in: cal, scope: .this, send: false)
+    }
+}

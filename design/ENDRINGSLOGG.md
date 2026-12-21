@@ -1117,3 +1117,7 @@ Se jobb-ios/DESIGN.md «Kodegjennomgang 21.12.2026». Angres ved å gå tilbake 
 - «Send til Fiken» bestemmes av Claude Haiku; hytteregninger får merket «Til Lillebu/Granholtet» og hyttekortet (samme som EHF-kortet).
 - Angre: tilbakestill commitene «Brev iOS/Mac: … 21.12» fra Fiken-chatten.
 
+
+## 21.12.2026 – Almanakk: vedlegg i kortet (iPhone) og reisetid på Mac (skisse B)
+- iPhone og Brevs kalender: «Møtenotater» og «Legg ved» som bobler under vedleggene i hendelseskortet. Mac: reisetid under stedet i panelet.
+- Angre: revert commiten «Almanakk: vedlegg i hendelseskortet på iPhone og reisetid på Mac».

@@ -259,30 +259,8 @@ struct EventDetailView: View {
                 }
             }
         }
-        // Vedlegg under deltakerne, som på Mac: én boble per vedlegg, trykk åpner fila eller lenken (Tor 12.12.2026, skisse 3)
-        if let vedlegg = event.vedlegg, !vedlegg.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
-                Label("Vedlegg", systemImage: "paperclip")
-                    .font(.subheadline)
-                    .padding(.top, 5)
-                ForEach(vedlegg) { v in
-                    Button { openURL(v.url) } label: {
-                        Label(v.tittel, systemImage: "paperclip")
-                            .font(.caption)
-                            .multilineTextAlignment(.leading)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 5)
-                            .background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Vedlegg: " + v.tittel)
-                    .accessibilityHint("Åpner vedlegget")
-                }
-            }
-        }
+        // Vedlegg under deltakerne som bobler; «Møtenotater» og «Legg ved» rett i kortet (Tor 21.12.2026, skisse B)
+        VedleggIKortet(event: event)
         if let notes = event.notes, !notes.isEmpty, !notatErKopiAvEposten(event) {
             row(event, .notes) {
                 if JobbNotat.erJobb(cal?.name) {

@@ -10,7 +10,6 @@ struct MacEventDetail: View {
     @Environment(\.openURL) private var openURL
     @ObservedObject private var epostListe = OpprinneligEpostListe.shared
     @State private var regel: RecurrenceRule?
-    @State private var vedleggFeil: String?
     @State private var dupliser = false
 
     var body: some View {
@@ -82,6 +81,8 @@ struct MacEventDetail: View {
                     .buttonStyle(.link)
                     .help("Åpne i Kart")
                 }
+                // Reisetid og «Dra kl.» som på iPhone (Tor valgte skissen 21.12.2026)
+                ReisetidRad(event: e)
 
                 if e.alertMinutes != nil {
                     Label("Varsel: " + CalEvent.varselTekst(e.alertMinutes), systemImage: "bell")
@@ -121,7 +122,7 @@ struct MacEventDetail: View {
                         Text("Vedlegg").font(.headline)
                         if cal?.writable == true {
                             MacVedleggListe(vedlegg: e.vedlegg ?? [], onFjern: { v in
-                                Task { vedleggFeil = await MacVedleggLagring.sett((e.vedlegg ?? []).filter { $0 != v }, på: e, calendar: calendar) }
+                                VedleggLagring.sett((e.vedlegg ?? []).filter { $0 != v }, på: e, calendar: calendar)
                             })
                         } else {
                             MacVedleggListe(vedlegg: e.vedlegg ?? [])
@@ -131,10 +132,8 @@ struct MacEventDetail: View {
                         MacVedleggKnapper(konto: calendar.googleAccounts.first { $0.id == cal?.accountID },
                                           tittel: e.title, start: e.start, end: e.end, allDay: e.allDay,
                                           sted: e.location ?? "", deltakere: e.attendees) { nye in
-                            Task {
-                                let nå = calendar.event(e.id) ?? e
-                                vedleggFeil = await MacVedleggLagring.sett((nå.vedlegg ?? []) + nye, på: nå, calendar: calendar)
-                            }
+                            let nå = calendar.event(e.id) ?? e
+                            VedleggLagring.sett((nå.vedlegg ?? []) + nye, på: nå, calendar: calendar)
                         }
                         .controlSize(.small)
                     }

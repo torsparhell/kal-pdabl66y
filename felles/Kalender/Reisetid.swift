@@ -1,4 +1,4 @@
-// FORSLAG (grenen forslag/almanakk-langtrykk-reisetid, 20.12.2026 – ikke slått sammen før Tor sier ja):
+// Reisetid i hendelseskortet (vedtatt 20.12.2026; på Mac fra 21.12.2026, derfor i felles/Kalender):
 // «Tid å dra» som i Apple Kalender: under stedet i hendelseskortet står reisetiden med bil fra der du er nå
 // og når du må dra. Knappen «Varsle» legger et lokalt varsel 5 minutter før du må dra – bare når Tor trykker,
 // aldri av seg selv (regel 7.12.2026), og ingenting endres i Google-kalenderen.
