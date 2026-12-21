@@ -107,6 +107,10 @@ const AC_OPPSETT = TV_AC.extensionDefaultConfig({
 async function autoconsent(melding, avsender) {
   const tabId = avsender.tab.id;
   const frameId = avsender.frameId;
+  // Svar til akkurat det dokumentet som spurte (Tor 21.12.2026, «no eval #» i feillista): med bare frameId kan
+  // svaret havne i et nytt dokument i samme ramme (siden er lastet på nytt eller byttet), som ikke kjenner spørsmålet.
+  const hvem = avsender.documentId ? { documentId: avsender.documentId } : { frameId };
+  const maal = avsender.documentId ? { tabId, documentIds: [avsender.documentId] } : { tabId, frameIds: [frameId] };
   if (melding.type === 'init') {
     const adresse = avsender.url || avsender.origin + '/';
     const d = await TV.hent(['tv.mas.klikk', 'tv.mas.unntak']);
@@ -114,18 +118,18 @@ async function autoconsent(melding, avsender) {
     const regler = paa
       ? { autoconsent: [], compact: TV_AC.filterCompactRules(await acLastRegler(), { url: adresse, mainFrame: frameId === 0 }) }
       : { autoconsent: [] };
-    chrome.tabs.sendMessage(tabId, { type: 'initResp', rules: regler, config: { ...AC_OPPSETT, enabled: paa } }, { frameId })
+    chrome.tabs.sendMessage(tabId, { type: 'initResp', rules: regler, config: { ...AC_OPPSETT, enabled: paa } }, hvem)
       .catch(() => { /* fanen er lukket */ });
   } else if (melding.type === 'eval') {
     const funksjon = TV_AC.snippets[melding.snippetId];
     let resultat = false;
     if (funksjon) {
       try {
-        const [r] = await chrome.scripting.executeScript({ target: { tabId, frameIds: [frameId] }, world: 'MAIN', func: funksjon });
+        const [r] = await chrome.scripting.executeScript({ target: maal, world: 'MAIN', func: funksjon });
         resultat = r && r.result;
       } catch (e) { /* siden er borte eller sperret */ }
     }
-    chrome.tabs.sendMessage(tabId, { id: melding.id, type: 'evalResp', result: resultat }, { frameId })
+    chrome.tabs.sendMessage(tabId, { id: melding.id, type: 'evalResp', result: resultat }, hvem)
       .catch(() => { /* fanen er lukket */ });
   }
 }
