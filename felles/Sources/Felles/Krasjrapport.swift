@@ -8,6 +8,9 @@ import MetricKit
 public final class Krasjrapport: NSObject, MXMetricManagerSubscriber, @unchecked Sendable {
     static let shared = Krasjrapport()
     private var app = ""
+    /// Én sending om gangen: start() og didReceive() kunne sende den samme fila to ganger (gjennomgang 21.12.2026)
+    private let sendeLas = NSLock()
+    private var sender = false
     private static let url = URL(string: "https://oqdjxiokzjepznvhbvkn.supabase.co/rest/v1/krasjrapporter")!
     private static let nokkel = "sb_publishable_PxQBW9-6M1Xm3YKiSWI6ow_1XNsT0YH"
 
@@ -35,6 +38,11 @@ public final class Krasjrapport: NSObject, MXMetricManagerSubscriber, @unchecked
     }
 
     private func sendLagrede() async {
+        sendeLas.lock()
+        if sender { sendeLas.unlock(); return }
+        sender = true
+        sendeLas.unlock()
+        defer { sendeLas.lock(); sender = false; sendeLas.unlock() }
         let filer = (try? FileManager.default.contentsOfDirectory(at: Self.mappe, includingPropertiesForKeys: nil)) ?? []
         for fil in filer {
             guard let data = try? Data(contentsOf: fil), let innhold = try? JSONSerialization.jsonObject(with: data) else {

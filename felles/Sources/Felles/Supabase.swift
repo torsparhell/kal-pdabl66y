@@ -137,12 +137,16 @@ public struct LagretInnlogging: Sendable {
     }
 
     public func lagre(_ o: SupabaseOkt?) {
-        SecItemDelete(base as CFDictionary)
-        guard let o, let d = try? JSONEncoder().encode(o) else { return }
-        var q = base
-        q[kSecValueData as String] = d
-        q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        SecItemAdd(q as CFDictionary, nil)
+        guard let o, let d = try? JSONEncoder().encode(o) else { SecItemDelete(base as CFDictionary); return }
+        // Oppdater på stedet i stedet for slett-og-legg-inn: feilet innleggingen før, var innloggingen borte (gjennomgang 21.12.2026)
+        var status = SecItemUpdate(base as CFDictionary, [kSecValueData as String: d] as CFDictionary)
+        if status == errSecItemNotFound {
+            var q = base
+            q[kSecValueData as String] = d
+            q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            status = SecItemAdd(q as CFDictionary, nil)
+        }
+        if status != errSecSuccess { Feillogg.logg("Nøkkelring", "Kunne ikke lagre innloggingen (\(tjeneste))", detaljer: ["OSStatus": "\(status)"]) }
     }
 
     public var innloggetSom: String? { les()?.email }
@@ -162,11 +166,27 @@ public struct LagretInnlogging: Sendable {
     public func tilgang() async -> String? {
         guard var o = les() else { return nil }
         if o.gaarUtSnart {
-            do { o = try await Supabase.forny(o); lagre(o) }
+            // Én fornying om gangen per innlogging: samtidige kall venter på den samme i stedet for å bruke den samme
+            // fornyingsnøkkelen hver for seg (da fikk én 200 og de andre 400/409 – gjennomgang 21.12.2026)
+            do { o = try await Fornyingsvakt.felles.forny(tjeneste + "/" + konto, o); lagre(o) }
             catch let f as SupabaseFeil where f.erUtlopt { lagre(nil); return nil }   // utløpt (400/401): logg inn på nytt
             catch { return o.access_token }   // uten nett eller Supabase nede et øyeblikk (429/5xx): behold innloggingen
             // (Gjennomgangen 7.12.2026: før logget en 502 under fornyingen Tor ut av Brev, Almanakk og Gjøreliste.)
         }
         return o.access_token
+    }
+}
+
+/// Sørger for at bare én fornying av samme innlogging går om gangen (single-flight).
+private actor Fornyingsvakt {
+    static let felles = Fornyingsvakt()
+    private var pagaar: [String: Task<SupabaseOkt, Error>] = [:]
+
+    func forny(_ nokkel: String, _ okt: SupabaseOkt) async throws -> SupabaseOkt {
+        if let t = pagaar[nokkel] { return try await t.value }
+        let t = Task { try await Supabase.forny(okt) }
+        pagaar[nokkel] = t
+        defer { pagaar[nokkel] = nil }
+        return try await t.value
     }
 }

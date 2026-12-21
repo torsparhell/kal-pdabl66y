@@ -51,6 +51,7 @@ struct BrikkeView: View {
     @State private var rist = 0
     @State private var siste: (String, Int)?
     @Namespace private var ns
+    @FocusState private var fokus: Bool
 
     var body: some View {
         VStack(spacing: 18) {
@@ -77,8 +78,9 @@ struct BrikkeView: View {
                         .frame(height: 52)
                 }
                 ForEach(t.ord) { b in
-                    brikke(b).matchedGeometryEffect(id: b.id, in: ns)
-                        .onTapGesture { flytt(b, tilOrd: false) }
+                    Button { flytt(b, tilOrd: false) } label: { brikke(b) }
+                        .buttonStyle(.plain)
+                        .matchedGeometryEffect(id: b.id, in: ns)
                 }
             }
             .frame(maxWidth: .infinity, minHeight: 60)
@@ -88,8 +90,9 @@ struct BrikkeView: View {
             // Hylla
             HStack(spacing: 6) {
                 ForEach(t.hylle) { b in
-                    brikke(b).matchedGeometryEffect(id: b.id, in: ns)
-                        .onTapGesture { flytt(b, tilOrd: true) }
+                    Button { flytt(b, tilOrd: true) } label: { brikke(b) }
+                        .buttonStyle(.plain)
+                        .matchedGeometryEffect(id: b.id, in: ns)
                 }
             }
             .frame(minHeight: 60)
@@ -120,6 +123,12 @@ struct BrikkeView: View {
         .padding()
         .frame(maxWidth: 520)
         .frame(maxWidth: .infinity)
+        // Tastatur på Mac som i de andre spillene (gjennomgang 21.12.2026): bokstav legger brikken, ⌫ tar den siste tilbake, ↩ legger ordet
+        .focusable()
+        .focused($fokus)
+        .focusEffectDisabled()
+        .onKeyPress(phases: .down) { tast($0) }
+        .onAppear { fokus = true }
         .onChange(of: t) { _, ny in PausespillLager.lagre("brikker", ny) }
         .sensoryFeedback(.error, trigger: rist)
         .sensoryFeedback(.success, trigger: t.poeng)
@@ -140,7 +149,18 @@ struct BrikkeView: View {
         .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Color(red: 0.8, green: 0.68, blue: 0.45), lineWidth: 1))
         .contentShape(Rectangle())
         .accessibilityLabel("\(b.b), \(BrikkeRegler.verdi[b.b] ?? 0) poeng")
-        .accessibilityAddTraits(.isButton)
+    }
+
+    private func tast(_ k: KeyPress) -> KeyPress.Result {
+        guard !t.ferdig else { return .ignored }
+        if k.key == .return { if t.ord.count >= 2 { legg() }; return .handled }
+        if k.key == .delete || k.key == .deleteForward {
+            if let b = t.ord.last { flytt(b, tilOrd: false) }
+            return .handled
+        }
+        let c = k.characters.lowercased()
+        if c.count == 1, let b = t.hylle.first(where: { $0.b == c }) { flytt(b, tilOrd: true); return .handled }
+        return .ignored
     }
 
     private func flytt(_ b: Brikke, tilOrd: Bool) {

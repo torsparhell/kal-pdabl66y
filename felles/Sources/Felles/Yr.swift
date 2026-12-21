@@ -61,11 +61,27 @@ public enum Yr {
                             kalender cal: Calendar) async throws -> [Date: DayWeather] {
         // Yr krever maks fire desimaler
         let url = URL(string: String(format: "https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=%.4f&lon=%.4f", lat, lon))!
-        var request = URLRequest(url: url)
-        request.timeoutInterval = 20
-        request.setValue(brukerAgent, forHTTPHeaderField: "User-Agent")
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+        // Yr krever at klienter respekterer Expires og bruker If-Modified-Since (vilkårene; ellers kan brukeragenten sperres).
+        // Svaret holdes i minnet til Expires, og spørres så med If-Modified-Since (gjennomgang 21.12.2026).
+        let data: Data
+        if let lagret = await YrLager.felles.ferskt(url) {
+            data = lagret
+        } else {
+            var request = URLRequest(url: url)
+            request.timeoutInterval = 20
+            request.setValue(brukerAgent, forHTTPHeaderField: "User-Agent")
+            if let sist = await YrLager.felles.sistEndret(url) { request.setValue(sist, forHTTPHeaderField: "If-Modified-Since") }
+            let (svar, response) = try await URLSession.shared.data(for: request)
+            let http = response as? HTTPURLResponse
+            let utloper = http?.value(forHTTPHeaderField: "Expires")
+            if http?.statusCode == 304, let gammel = await YrLager.felles.gjenbruk(url, utloper: utloper) {
+                data = gammel
+            } else {
+                guard http?.statusCode == 200 else { throw URLError(.badServerResponse) }
+                await YrLager.felles.lagre(url, svar, utloper: utloper, sistEndret: http?.value(forHTTPHeaderField: "Last-Modified"))
+                data = svar
+            }
+        }
         let forecast = try JSONDecoder().decode(Forecast.self, from: data)
 
         let iso = ISO8601DateFormatter()
@@ -90,5 +106,32 @@ public enum Yr {
             result[day] = DayWeather(symbol: symbol, high: high, low: low)
         }
         return result
+    }
+}
+
+/// Hurtigbuffer for Yr-svarene (i minnet, per app-kjøring).
+actor YrLager {
+    static let felles = YrLager()
+    private struct Rad { var data: Data; var utloper: Date; var sistEndret: String? }
+    private var rader: [URL: Rad] = [:]
+    private static let http: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(identifier: "GMT")
+        f.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
+        return f
+    }()
+    private static func dato(_ s: String?) -> Date { s.flatMap { http.date(from: $0) } ?? Date().addingTimeInterval(30 * 60) }
+
+    func ferskt(_ url: URL) -> Data? { rader[url].flatMap { $0.utloper > Date() ? $0.data : nil } }
+    func sistEndret(_ url: URL) -> String? { rader[url]?.sistEndret }
+    func lagre(_ url: URL, _ data: Data, utloper: String?, sistEndret: String?) {
+        rader[url] = Rad(data: data, utloper: Self.dato(utloper), sistEndret: sistEndret)
+    }
+    func gjenbruk(_ url: URL, utloper: String?) -> Data? {
+        guard var r = rader[url] else { return nil }
+        r.utloper = Self.dato(utloper)
+        rader[url] = r
+        return r.data
     }
 }

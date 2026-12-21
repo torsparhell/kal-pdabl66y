@@ -10,7 +10,10 @@ struct SudokuTilstand: Codable, Equatable {
     var notater: [[Int]]
     var niva: Int             // 0 lett, 1 middels
     var tid: Int = 0          // sekunder brukt (bare mens spillet er åpent)
-    var ferdig: Bool { tall == losning }
+    var ferdig: Bool { tall == losning && !losning.isEmpty }
+    var paabegynt: Bool { tall != start && !ferdig }
+    static let tomt = SudokuTilstand(losning: [], start: Array(repeating: 0, count: 81), tall: Array(repeating: 0, count: 81),
+                                     notater: Array(repeating: [], count: 81), niva: 0)
 }
 
 enum SudokuLager {
@@ -72,7 +75,9 @@ enum SudokuLager {
 
 struct SudokuView: View {
     @Environment(\.pausespillFarge) private var farge
-    @State private var t: SudokuTilstand = PausespillLager.les("sudoku", SudokuTilstand.self) ?? SudokuLager.lag(niva: 0)
+    // Brettet lages ikke på hovedtråden ved hver init: står ingenting lagret, lages det i bakgrunnen (gjennomgang 21.12.2026)
+    @State private var t: SudokuTilstand = PausespillLager.les("sudoku", SudokuTilstand.self) ?? .tomt
+    @State private var forrige: SudokuTilstand?   // brettet før «nytt brett» – kan angres
     @State private var valgt: Int?
     @State private var notatModus = false
     @State private var lager = false
@@ -89,7 +94,7 @@ struct SudokuView: View {
                 .labelsHidden()
                 .frame(maxWidth: 220)
                 Spacer()
-                Text(tidTekst).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                SudokuKlokke(start: t.tid, stopp: t.ferdig || t.losning.isEmpty) { t.tid = $0 }
             }
             brett
                 .opacity(lager ? 0.3 : 1)
@@ -112,11 +117,22 @@ struct SudokuView: View {
         .onAppear { fokus = true }
         .onChange(of: t) { _, ny in PausespillLager.lagre("sudoku", ny) }
         .sensoryFeedback(.success, trigger: t.ferdig)
-        .task {
-            // Klokka går bare mens spillet er åpent
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(1))
-                if !t.ferdig { t.tid += 1 }
+        .task { if t.losning.isEmpty { nytt(0) } }
+        .overlay(alignment: .bottom) {
+            // Angre-boble når et påbegynt brett ble byttet ut (gjennomgang 21.12.2026)
+            if let gammelt = forrige {
+                Button {
+                    withAnimation { t = gammelt; forrige = nil; valgt = nil }
+                } label: {
+                    HStack(spacing: 6) { Image(systemName: "arrow.uturn.backward"); Text("Angre nytt brett") }.fixedSize()
+                }
+                .buttonStyle(.borderedProminent).tint(.gray)
+                .clipShape(Capsule())
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .task(id: gammelt.start) {
+                    try? await Task.sleep(for: .seconds(6))
+                    withAnimation { forrige = nil }
+                }
             }
         }
     }
@@ -225,6 +241,7 @@ struct SudokuView: View {
             if t.notater[i].contains(n) { t.notater[i].removeAll { $0 == n } } else { t.notater[i].append(n) }
             return
         }
+        if n == 0 && t.tall[i] == 0 { withAnimation { t.notater[i] = [] }; return }   // «Visk ut» i tom rute tar notatene
         withAnimation { t.tall[i] = n }
         if n != 0 {
             t.notater[i] = []
@@ -250,12 +267,40 @@ struct SudokuView: View {
     }
 
     private func nytt(_ niva: Int) {
+        let gammelt = t.paabegynt ? t : nil
         lager = true
         Task.detached(priority: .userInitiated) {
             let ny = SudokuLager.lag(niva: niva)
             await MainActor.run {
-                withAnimation { t = ny; valgt = nil; lager = false }
+                withAnimation { t = ny; valgt = nil; lager = false; forrige = gammelt }
             }
         }
+    }
+}
+
+/// Klokka har egen tilstand, så bare teksten tegnes på nytt hvert sekund – ikke de 81 rutene, og spillet lagres ikke
+/// hvert sekund (gjennomgang 21.12.2026). Tiden skrives tilbake hvert 15. sekund, når spillet er løst og når det lukkes.
+private struct SudokuKlokke: View {
+    let start: Int
+    let stopp: Bool
+    let lagre: (Int) -> Void
+    @State private var sek: Int?
+
+    var body: some View {
+        let s = sek ?? start
+        Text(String(format: "%d:%02d", s / 60, s % 60)).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+            .onChange(of: start) { _, ny in sek = ny }
+            .onChange(of: stopp) { _, ferdig in if ferdig, let sek { lagre(sek) } }
+            .onDisappear { if let sek { lagre(sek) } }
+            .task(id: stopp) {
+                guard !stopp else { return }
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(1))
+                    if Task.isCancelled || stopp { break }
+                    let ny = (sek ?? start) + 1
+                    sek = ny
+                    if ny % 15 == 0 { lagre(ny) }
+                }
+            }
     }
 }

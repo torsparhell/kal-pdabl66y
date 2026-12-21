@@ -47,7 +47,7 @@ public actor GoogleAuth {
     /// Settes av appen ved oppstart (GoogleAuth.oppsett = GoogleOppsett(...))
     nonisolated(unsafe) public static var oppsett = GoogleOppsett(
         scopes: "openid email",
-        utgattTekst: "Google-innloggingen har gått ut. Logg inn på nytt under Innstillinger.",
+        utgattTekst: "Google-innloggingen har gått ut. Trykk «Logg inn med Google» for å fortsette.",
         refreshToken: { _ in nil })
 
     /// OAuth-klienten «Brev iOS» i Google Cloud-prosjektet brev-516113 (torsparhell@gmail.com)

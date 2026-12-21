@@ -52,7 +52,6 @@ extension EnvironmentValues {
 /// Lista med spillene. Trykk på et spill åpner det.
 public struct PausespillView: View {
     var farge: Color
-    @AppStorage("pausespill.sist") private var sist = ""
     @State private var vei: [PausespillType] = []
 
     public init(farge: Color = Color(red: 0.12, green: 0.42, blue: 0.33)) { self.farge = farge }
@@ -79,18 +78,24 @@ public struct PausespillView: View {
                         }
                     }
                 } footer: {
-                    Text("Alt lagres med en gang, så du kan gå fra et spill og fortsette der du slapp.")
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Alt lagres med en gang, så du kan gå fra et spill og fortsette der du slapp.")
+                        // Navngivelsen lisensen krever (CC BY-SA 4.0, gjennomgang 21.12.2026)
+                        Text("Ordlistene er laget fra wordfreq av Robyn Speer m.fl., CC BY-SA 4.0.")
+                    }
                 }
             }
             .navigationTitle("Pausespill")
             .navigationDestination(for: PausespillType.self) { s in
                 spill(s)
+                    .modifier(PausespillRoligBevegelse())
                     .navigationTitle(s.navn)
-                    .onAppear { sist = s.rawValue }
             }
         }
         .tint(farge)
         .environment(\.pausespillFarge, farge)
+        // Ordlistene (ca. 250 kB tekst) gjøres klare i bakgrunnen, så første gjetning ikke hakker (gjennomgang 21.12.2026)
+        .task { await Task.detached(priority: .utility) { _ = Ordlister.gjett.count; _ = Ordlister.ordbok.count }.value }
     }
 
     @ViewBuilder
@@ -155,5 +160,13 @@ struct PausespillTilfeldig: RandomNumberGenerator {
         z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
         z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
         return z ^ (z >> 31)
+    }
+}
+
+/// «Reduser bevegelse» (gjennomgang 21.12.2026): uten vending, risting, sprett og skalering i spillene når den er på.
+struct PausespillRoligBevegelse: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var rolig
+    func body(content: Content) -> some View {
+        content.transaction { if rolig { $0.animation = nil; $0.disablesAnimations = true } }
     }
 }

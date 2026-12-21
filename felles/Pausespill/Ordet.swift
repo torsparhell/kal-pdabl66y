@@ -10,6 +10,9 @@ struct OrdetTilstand: Codable, Equatable {
     var dag: String
     var dagens: Bool
     var vunnetPaRad: Int = 0
+    /// Bokstavene i raden som ikke er gjettet ennå – lagres, så de ikke forsvinner når spillet lukkes (gjennomgang 21.12.2026).
+    /// Valgfri, så lagrede spill fra før fortsatt kan leses.
+    var utkast: String?
     var ferdig: Bool { gjetninger.last == ord || gjetninger.count >= 6 }
     var vunnet: Bool { gjetninger.last == ord }
 }
@@ -31,7 +34,10 @@ private func vurder(_ gjett: [Character], _ svar: [Character]) -> [OrdetFarge] {
 struct OrdetView: View {
     @Environment(\.pausespillFarge) private var farge
     @State private var t: OrdetTilstand = OrdetView.start()
-    @State private var skriver = ""
+    private var skriver: String {
+        get { t.utkast ?? "" }
+        nonmutating set { t.utkast = newValue.isEmpty ? nil : newValue }
+    }
     @State private var rist = 0
     @State private var beskjed: String?
     @State private var vist = 0
@@ -44,8 +50,9 @@ struct OrdetView: View {
     }
     static func start() -> OrdetTilstand {
         if let s = PausespillLager.les("ordet", OrdetTilstand.self) {
-            // Ny dag: nytt dagens ord, men rekka beholdes
-            if s.dagens && s.dag != PausespillDag.iso {
+            // Ny dag: nytt dagens ord, men rekka beholdes. Også etter «Nytt ord» i går, når det frie ordet er ferdig
+            // (gjennomgang 21.12.2026: før kom dagens ord aldri tilbake).
+            if s.dag != PausespillDag.iso && (s.dagens || s.ferdig) {
                 return OrdetTilstand(ord: dagensOrd(), dag: PausespillDag.iso, dagens: true, vunnetPaRad: s.vunnetPaRad)
             }
             return s

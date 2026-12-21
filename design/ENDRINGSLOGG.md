@@ -1076,3 +1076,11 @@ Ellipser fjernet (nettskript bryter linja, widgeter skalerer ned), rødt → ora
 - iPhone: sparemål- og «Fest oppgaver»-arkene har Avbryt/Lagre/Ferdig i verktøylinja og fyller skjermen (før fast Mac-bredde).
 - Dra for å oppdatere på Gjøremål, Sparing, Julegaver og Huset. «Prøv igjen» i uten-nett-linja.
 - Angre: revert commiten for hjem.
+
+## 21.12.2026 – Pausespill (felles): rettinger fra kodegjennomgangen
+- Sudoku: bytter du nivå eller tar «Nytt brett» midt i et brett, kommer en angre-boble nederst («Angre nytt brett», 6 sekunder). «Visk ut» i en tom rute fjerner notatene. Klokka tegner bare seg selv hvert sekund.
+- Ordet: bokstavene du har skrevet lagres; dagens ord kommer tilbake neste dag også etter «Nytt ord».
+- Minesveiper: langt trykk åpner bare menyen (satte før flagg og åpnet menyen samtidig).
+- Bokstavbrikker: tastatur på Mac (bokstav, ⌫, ↩), brikkene er knapper.
+- Alle spillene: «Reduser bevegelse» slår av animasjonene. Navngivelse av ordlistene (CC BY-SA) i bunnteksten.
+- Angre: tilbakestill commiten «Felles: rettinger fra kodegjennomgangen 21.12».

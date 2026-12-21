@@ -126,7 +126,9 @@ struct MineView: View {
         .frame(width: s, height: s)
         .contentShape(Rectangle())
         .onTapGesture { trykk(i) }
-        .onLongPressGesture(minimumDuration: 0.35) { flagg(i) }
+        // Langt trykk åpner bare menyen (før satte det flagg OG åpnet menyen, så valget fjernet flagget igjen – gjennomgang 21.12.2026)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(named: t.flagg.contains(i) ? "Fjern flagg" : "Sett flagg") { flagg(i) }
         .contextMenu { Button { flagg(i) } label: { Label(t.flagg.contains(i) ? "Fjern flagg" : "Sett flagg", systemImage: "flag") } }
         .animation(.easeOut(duration: 0.15), value: apen)
         .accessibilityLabel(apen ? (mine ? "Mine" : n > 0 ? "\(n)" : "Tom") : (t.flagg.contains(i) ? "Flagg" : "Lukket"))

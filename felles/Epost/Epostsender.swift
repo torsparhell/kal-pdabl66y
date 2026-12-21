@@ -70,9 +70,14 @@ struct Epostsender {
         Epostsender(host: "smtp.gmail.com", port: 465, innlogging: .google(epost: epost, token: token))
     }
 
-    /// Tilkobling og innlogging med frist
+    /// Tilkobling og innlogging med frist. Går fristen ut eller feiler den, kobles forbindelsen fra, så innloggingen
+    /// ikke fortsetter i bakgrunnen (gjennomgang 21.12.2026).
     func koblTil(_ smtp: SMTPServer) async throws {
         let innlogging = innlogging
+        do { try await koblTilUtenOpprydding(smtp, innlogging) } catch { try? await smtp.disconnect(); throw error }
+    }
+
+    private func koblTilUtenOpprydding(_ smtp: SMTPServer, _ innlogging: Innlogging) async throws {
         try await Tidsgrense.kjør(frist, feil: tidsfeil) {
             try await smtp.connect()
             switch innlogging {
@@ -95,7 +100,9 @@ struct Epostsender {
     func send(_ email: Email) async throws {
         let smtp = SMTPServer(host: host, port: port)
         try await koblTil(smtp)
-        _ = try await smtp.sendEmail(email)
+        // Selve sendingen får ingen frist: en e-post som går ut etter fristen ville sett ut som feilet og blitt sendt to ganger.
+        // Men forbindelsen lukkes alltid, også når sendingen feiler (gjennomgang 21.12.2026).
+        do { _ = try await smtp.sendEmail(email) } catch { try? await smtp.disconnect(); throw error }
         try? await smtp.disconnect()
     }
 
@@ -103,7 +110,7 @@ struct Epostsender {
     func sendRaw(_ data: Data, fra avsender: EmailAddress, til mottakere: [EmailAddress]) async throws {
         let smtp = SMTPServer(host: host, port: port)
         try await koblTil(smtp)
-        _ = try await smtp.sendRawMessage(data, from: avsender, to: mottakere)
+        do { _ = try await smtp.sendRawMessage(data, from: avsender, to: mottakere) } catch { try? await smtp.disconnect(); throw error }
         try? await smtp.disconnect()
     }
 }
