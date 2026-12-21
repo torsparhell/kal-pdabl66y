@@ -59,11 +59,6 @@ const _fetch = globalThis.fetch;
 // deno-lint-ignore no-explicit-any
 const fetch = (inn: any, init: RequestInit = {}) => _fetch(inn, { signal: AbortSignal.timeout(60000), ...init });
 
-// Tidsgrense på alle utgående kall (som i brev-hendelse)
-const _fetch = globalThis.fetch;
-// deno-lint-ignore no-explicit-any
-const fetch = (inn: any, init: RequestInit = {}) => _fetch(inn, { signal: AbortSignal.timeout(60000), ...init });
-
 const MODELL = "claude-haiku-5-5";
 
 const cors = {
