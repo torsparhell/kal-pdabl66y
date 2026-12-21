@@ -24,6 +24,16 @@ const TV = (() => {
     'tv.mus.paa': true,               // musebevegelser som i gamle Opera
     'tv.yt.volum': true,              // lang lydstyrkelinje i spilleren (YouTube og Nebula)
     'tv.yt.kurve': true,              // lydstyrken følger hørselen (linje^(5/3)) på YouTube
+    'tv.yt.original': true,           // originalt lydspor og originale titler (ikke KI-dubbing/oversatt)
+    'tv.yt.kvalitet': true,           // høyeste kvalitet i stedet for Auto
+    'tv.yt.fart': true,               // avspillingsfarten huskes per kanal
+    'tv.nett.datoer': true,           // ekte datoer i stedet for «for 3 uker siden»
+    'tv.nett.rulling': true,          // Tilbake havner der du var i lange lister
+    'tv.nett.autoplay': true,         // videoer starter ikke av seg selv (unntatt videotjenester)
+    'tv.nett.renLenker': true,        // fjern sporing og omveier fra lenker og adresser
+    'tv.nett.lim': true,              // liming, høyreklikk og merking virker der siden sperrer dem
+    'tv.nett.varsler': true,          // «Vil du ha varsler?» avvises når siden spør av seg selv
+    'tv.nett.felt': true,             // tekst du skriver i felt tas vare på lokalt og kan hentes tilbake
     'tv.yt.utenTv': true,             // skjul «Spill på TV»
     'tv.yt.utenAutoplay': true,       // skjul bryteren for autoavspilling
     'tv.yt.utenAnbefalt': true,       // skjul anbefalte videoer til høyre

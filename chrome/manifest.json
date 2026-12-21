@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Tors verktøy",
-  "version": "0.7.31",
+  "version": "0.7.32",
   "description": "Et roligere internett: mørk modus, nei til kapselspørsmål, mas og nye faner, fjern det du vil, og bedre YouTube.",
   "icons": {
     "16": "ikoner/ikon16.png",
@@ -197,9 +197,43 @@
         "https://www.youtube.com/*"
       ],
       "js": [
-        "moduler/youtube-kurve-side.js"
+        "moduler/youtube-kurve-side.js",
+        "moduler/youtube-smaafiks-side.js"
       ],
       "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "kjerne/innstillinger.js",
+        "kjerne/sideboble.js",
+        "moduler/smaafiks.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "moduler/smaafiks-side.js"
+      ],
+      "run_at": "document_idle",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "moduler/varsler-side.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true,
       "world": "MAIN"
     },
     {

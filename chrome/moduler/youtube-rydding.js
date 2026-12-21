@@ -6,6 +6,9 @@
   const DELER = {
     'tv.yt.volum': 'tv-yt-volum',
     'tv.yt.kurve': 'tv-yt-kurve',
+    'tv.yt.original': 'tv-yt-original',
+    'tv.yt.kvalitet': 'tv-yt-kvalitet',
+    'tv.yt.fart': 'tv-yt-fart',
     'tv.yt.utenTv': 'tv-yt-uten-tv',
     'tv.yt.utenAutoplay': 'tv-yt-uten-autoplay',
     'tv.yt.utenAnbefalt': 'tv-yt-uten-anbefalt',

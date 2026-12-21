@@ -65,6 +65,7 @@ Gamle nøkler (`lydPaa`, `lydStyrke`, møterom) beholdes som de er, så ingentin
 | YouTube-rydding: lang lydstyrkelinje, popout, uten Spill på TV/Autoavspilling, anbefalte, Shorts, Custom feed-raden; abonnementer lukket | 0.6.8 | egen kode (`moduler/youtube-rydding.*`, `moduler/youtube-volum-side.js`) | – |
 | Lang lydstyrkelinje på Nebula (samme bryter som YouTube) + hjulet | 0.7.0 | egen kode (`moduler/nebula-volum.*`): Nebulas egen linje er en vanlig range-input, så boksen gjøres bare bredere | – |
 | Lydstyrke etter hørselen (YouTube), se Historikk 21.12 | 0.7.31 | egen kode (`moduler/youtube-kurve-side.js`) | – |
+| Småfikser 21.12 (YouTube: originalt språk, høyeste kvalitet, fart per kanal; Nettsider: datoer, rulling, autoplay, rene lenker, liming, varsler, tekst i felt), se Historikk 21.12 | 0.7.32 | egen kode | – |
 | Musebevegelser som i gamle Opera (+ rocker) | 0.6.9 | gjenkjenningen fra smartUp Gestures (`zimocode/smartup`, js/event.js), resten egen kode (`moduler/musebevegelser.js`) | Apache-2.0 |
 | Tekstretter (YouTube-teksting) | 0.6.0 | Tors egen Tekstretter 1.0.7, lagt i `tekstretter/` nesten uendret | – |
 
@@ -171,3 +172,15 @@ Ved hvert stopp: hva virker, hva brukte det av kvote, hva er neste.
   først stille helt nederst. `youtube-kurve-side.js` (sidens verden, document_start) bytter ut `video.volume`:
   lyden ut blir linje^(5/3) (50 % ≈ −10 dB), mens YouTube leser sin egen verdi som før. Bryter i lydpanelet under
   Mindre bass og på innstillingssiden, nøkkel `tv.yt.kurve` (klassen `tv-yt-kurve`), på som standard.
+- 21.12.2026 (0.7.32) **Småfikser («kjente irritasjoner», Tor: «gold mine»):** YouTube i `youtube-smaafiks-side.js`
+  (sidens verden; klassene tv-yt-original/-kvalitet/-fart fra youtube-rydding.js): originalt lydspor (sporet med
+  «original» i navnet) og originale titler (oEmbed, høyst fire hentinger om gangen), høyeste kvalitet, fart per kanal
+  (localStorage på youtube.com). Kategorien **Nettsider** (`smaafiks.js`, alle sider og rammer): ekte datoer
+  (`time[datetime]`, GitHubs relative-time, Reddits faceplate-timeago – YouTube-lister har ikke datoen, så de står
+  som før), Tilbake til samme sted (sessionStorage per adresse, høyst 8 s, stopper når du rører siden), videoer uten
+  autoplay (ikke på videotjenester/samtaler, ikke loop/kamera; brukeraktivering slipper gjennom), rene lenker
+  (adressen vaskes med replaceState, lenker ved klikk/høyreklikk/dra, kopiert URL-tekst), liming (siden får prøve
+  først; ble den stoppet og feltet er uendret, limes teksten inn) + høyreklikk/merking på gammelmåten
+  (`smaafiks-side.js`), «Vil du ha varsler?» avvist (`varsler-side.js`, bare uten brukeraktivering), tekst i felt
+  (chrome.storage.local, 20–20 000 tegn, ikke passord/kort/koder, slettes ved send/tomt felt/7 dager, boble
+  «Hent teksten»; ikke Google Docs). Alle på som standard. Ingen nye tillatelser.
