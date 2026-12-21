@@ -174,9 +174,12 @@ Deno.serve(async (req) => {
     const rader = await sql`select v.id, v.filnavn, v.mime, v.sti from innsamling.vedlegg v
       left join public.regnskap_vedlegg_vurdering r on r.vedlegg_id = v.id
       where v.mime ~* 'pdf|image' and coalesce(v.storrelse, 0) <= 4500000 and v.sti is not null
-        and length(regexp_replace(coalesce(v.tekst, ''), '<!--.*?-->', '', 'g')) < 40
-        and (v.ki_lest is null or (v.ki_feil is not null and v.ki_lest <= now() - interval '1 hour' and v.laget >= now() - interval '3 days'))
-        and (r.hjemme or (r.vedlegg_id is null and v.laget >= now() - interval '3 days' and coalesce(v.storrelse, 0) > 30000))
+        and ((length(regexp_replace(coalesce(v.tekst, ''), '<!--.*?-->', '', 'g')) < 40
+              and (v.ki_lest is null or (v.ki_feil is not null and v.ki_lest <= now() - interval '1 hour' and v.laget >= now() - interval '3 days'))
+              and (r.hjemme or (r.vedlegg_id is null and v.laget >= now() - interval '3 days' and coalesce(v.storrelse, 0) > 30000)))
+             -- Fingeravtrykk (sha256) på bilagene, så samme fil i e-post og Fiken-innboksen telles én gang (Tor 21.12.2026:
+             -- «Jeg trenger ikke duplikater i livet mitt»). Bare hashing – ingen KI når teksten finnes.
+             or (v.sha256 is null and r.hjemme and (v.ki_feil is null or v.ki_lest <= now() - interval '1 day')))
       order by v.ki_lest nulls first, v.id desc limit ${maks}`;
     for (const r of rader) {
       if (Date.now() - start > 110_000) break;
@@ -188,6 +191,9 @@ Deno.serve(async (req) => {
         const mime = mimeAv(r.filnavn ?? "", r.mime ?? "", buf);
         const hash = await sha(buf);
         let tekst: string | null = null, ai: string | null = null;
+        const [harTekst] = await sql`select 1 from innsamling.vedlegg where id = ${r.id}
+          and length(regexp_replace(coalesce(tekst, ''), '<!--.*?-->', '', 'g')) >= 40`;
+        if (harTekst) { await sql`update innsamling.vedlegg set sha256 = ${hash} where id = ${r.id}`; n++; continue; }
         const [kjent] = await sql`update public.dokument_fakta set brukt = brukt + 1 where sha256 = ${hash} and (ai is not null or tekst is not null) returning tekst, ai`;
         if (kjent) { tekst = kjent.tekst; ai = kjent.ai; }
         else if (mime === "application/pdf") {
@@ -202,7 +208,7 @@ Deno.serve(async (req) => {
         }
         const dato = new Date().toISOString().slice(0, 10);
         const ny = ai ? `<!-- side 1, lest av Claude Haiku (skannet) ${dato} -->\n${ai}` : (tekst && tekst.length >= 40 ? tekst : null);
-        await sql`update innsamling.vedlegg set ki_lest = now(), ki_feil = null, tekst = coalesce(${ny}, tekst) where id = ${r.id}`;
+        await sql`update innsamling.vedlegg set ki_lest = now(), ki_feil = null, sha256 = ${hash}, tekst = coalesce(${ny}, tekst) where id = ${r.id}`;
         if (ai) await sql`insert into public.regnskap_vedlegg_navn (nokkel, navn, opprinnelig, kilde)
           select ${"epost:" + r.id}, n, ${r.filnavn}, 'ki' from (select public.regnskap_navn_fra_skann(${ai}) n) x where n is not null
           on conflict do nothing`;
