@@ -213,15 +213,36 @@ struct Hovedvisning: View {
         }
         // Kurssiden hentes i bakgrunnen, så den er klar når Tor åpner den (Tor 10.12.2026)
         async let kurs: Void = KursModell.delt.oppdaterIBakgrunnen(web: web, disk: GoogleDisk.delt, data: data)
+        // E-postforslagene, KI-status og bilagsinfoen bygger på bilagene (Fiken-innboksen og e-postvedleggene). De hentes
+        // bare når bilagene er endret siden sist, eller det er over 5 minutter siden – før gikk de etter HVER henting,
+        // også når Tor bare ignorerte en linje eller lukket et ark (ytelse 2026-12-22-yt-regnskap-01: 2,5–3 s databasetid
+        // og 8–10 nettkall per lille endring). Alt serveren kobler, kommer med i bilagene (bank_linje, fest_kjop, sendt),
+        // så en ny kobling gir nytt avtrykk. Utkast og usendte fakturaer står ikke i dataene og hentes derfor alltid.
+        var avtrykk = Hasher()
+        avtrykk.combine(data.innboks); avtrykk.combine(data.epost)
+        let bilagAvtrykk = avtrykk.finalize()
+        let bilagNytt = EtterHentingVakt.avtrykk != bilagAvtrykk
+            || EtterHentingVakt.sist.map { Date().timeIntervalSince($0) > 5 * 60 } ?? true
+        if bilagNytt {
+            EtterHentingVakt.avtrykk = bilagAvtrykk
+            EtterHentingVakt.sist = Date()
+        }
+        async let bilagDel: Void = etterBilag(kjor: bilagNytt)
+        // Merket på Salg-fanen trenger utkastene og de usendte fakturaene før Salg åpnes
+        await Fakturautkastene.delt.last()
+        await UsendteFakturaer.delt.last()
+        await tekster; await kurs; await bilagDel
+    }
+
+    /// Delene som bare bygger på bilagene (se etterHenting). Går samtidig, som før.
+    private func etterBilag(kjor: Bool) async {
+        guard kjor else { return }
         // Bilag fra e-posten for alle banklinjene på én gang, lagret (Tor 10.12.2026)
         async let epost: Void = EpostForslag.delt.oppdater()
         async let ki: Void = KIKonto.delt.hent()
         // Felles bilagsvisning (Tor 13.12.2026): dato, beløp, status og navn for alle åpne bilag i ett kall
         async let info: Void = BilagInfoLager.delt.hent()
-        // Merket på Salg-fanen trenger utkastene og de usendte fakturaene før Salg åpnes
-        await Fakturautkastene.delt.last()
-        await UsendteFakturaer.delt.last()
-        await tekster; await kurs; await epost; await ki; await info
+        await epost; await ki; await info
     }
 
     var body: some View {
@@ -386,3 +407,10 @@ private struct FraBrevArk: Identifiable {
 
 
 // FeilBanner er flyttet til felles/Regnskap/RegnskapFeil.swift (21.12.2026), så Brev og føringssiden bruker den samme.
+
+/// Husker hvilke bilag bakgrunnsarbeidet sist ble kjørt for (se etterHenting)
+@MainActor
+enum EtterHentingVakt {
+    static var avtrykk: Int?
+    static var sist: Date?
+}

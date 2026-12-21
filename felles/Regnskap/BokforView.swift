@@ -808,20 +808,31 @@ struct BokforView: View {
         let fra = Calendar.current.date(byAdding: .day, value: -10, to: dato) ?? dato
         let til = Calendar.current.date(byAdding: .month, value: 4, to: dato) ?? dato
         var funnet: [Kandidat] = []
+        // Faktura i euro: kortkjøpet står i kroner, men banken skriver «EUR 124.10» i teksten (Tor 11.12.2026)
+        let passer: (Banklinje) -> Bool = { l in
+            guard l.belop < 0, (valuta.map { v in l.valutaBelop.map { $0.kode == v && abs($0.belop - abs(b)) < 0.01 } ?? false }
+                                ?? (abs(abs(l.belop) - abs(b)) < 0.01)) else { return false }
+            guard let d = dag(l.dato) else { return false }
+            return d >= fra && d <= til
+        }
+        // Superføring har alt hentet alle åpne linjer på alle kontoene: bruk dem når de er hele og under 10 minutter gamle,
+        // i stedet for å hente alt fra Fiken en gang til hver gang et bilag åpnes (ytelse 2026-12-22-yt-regnskap-05)
+        if let a = sm.linjerHentet, let c = sm.andreHentet, Date().timeIntervalSince(min(a, c)) < 10 * 60 {
+            for l in sm.samlet where !l.ignorert && passer(l) {
+                if let konto = sm.konto(for: l) { funnet.append(Kandidat(linje: l, konto: konto)) }
+            }
+        } else {
         for konto in sm.kontoer {
             var side = 0, antall = 0
             while side < 20 {
                 guard let s = try? await web.get("bank/bkbf/linjer?bankkonto=\(konto.id)&inkluderBehandlet=false&inkluderIgnorert=false&nyesteForst=false&pageNumber=\(side)") else { break }
                 let nye = s["data"].a.map(Banklinje.init)
                 antall += nye.count
-                // Faktura i euro: kortkjøpet står i kroner, men banken skriver «EUR 124.10» i teksten (Tor 11.12.2026)
-                for l in nye where l.belop < 0 && (valuta.map { v in l.valutaBelop.map { $0.kode == v && abs($0.belop - abs(b)) < 0.01 } ?? false }
-                                                   ?? (abs(abs(l.belop) - abs(b)) < 0.01)) {
-                    if let d = dag(l.dato), d >= fra, d <= til { funnet.append(Kandidat(linje: l, konto: konto)) }
-                }
+                for l in nye where passer(l) { funnet.append(Kandidat(linje: l, konto: konto)) }
                 if nye.isEmpty || antall >= (s["totalResults"].i ?? 0) { break }
                 side += 1
             }
+        }
         }
         kandidater = funnet.sorted { abs((dag($0.linje.dato) ?? dato).timeIntervalSince(dato)) < abs((dag($1.linje.dato) ?? dato).timeIntervalSince(dato)) }
         withAnimation(.spring) { betaltModus = !kandidater.isEmpty }

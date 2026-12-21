@@ -55,6 +55,8 @@ final class FikenWeb: ObservableObject {
     func synkInformasjonskapsler() async {
         let alle = await WKWebsiteDataStore.default().httpCookieStore.allCookies()
         for c in alle where c.domain.contains("fiken.no") { HTTPCookieStorage.shared.setCookie(c) }
+        // Nettvisningen kan ha fått nye kapsler (ny innlogging): neste svar kopieres uansett
+        kapselAvtrykk = nil
     }
 
     /// Sjekker innloggingen med et kall vi vet finnes (bankkontoene). «/data/bruker» fantes ikke,
@@ -77,9 +79,22 @@ final class FikenWeb: ObservableObject {
     /// Fiken fornyer sesjonen med nye informasjonskapsler i svarene. De lagres også i nettvisningens lager,
     /// ellers ville neste oppstart kopiert gamle informasjonskapsler over de nye.
     private func lagreInformasjonskapsler() {
+        let kapsler = (HTTPCookieStorage.shared.cookies ?? []).filter { $0.domain.contains("fiken.no") }
+        // Bare når noe er endret (ytelse 2026-12-22-yt-regnskap-03): før ble alle kapslene kopiert én og én etter HVERT
+        // kall – tusenvis av meldinger til WebKit når Superføring laster banklinjene. Utløpstiden er med i avtrykket,
+        // så en fornyet sesjon alltid kopieres.
+        var h = Hasher()
+        for c in kapsler.sorted(by: { ($0.domain, $0.path, $0.name) < ($1.domain, $1.path, $1.name) }) {
+            h.combine(c.domain); h.combine(c.path); h.combine(c.name); h.combine(c.value); h.combine(c.expiresDate)
+        }
+        let avtrykk = h.finalize()
+        guard avtrykk != kapselAvtrykk else { return }
+        kapselAvtrykk = avtrykk
         let lager = WKWebsiteDataStore.default().httpCookieStore
-        for c in HTTPCookieStorage.shared.cookies ?? [] where c.domain.contains("fiken.no") { lager.setCookie(c) }
+        for c in kapsler { lager.setCookie(c) }
     }
+    /// Avtrykket av kapslene som sist ble kopiert til nettvisningens lager
+    private var kapselAvtrykk: Int?
 
     private var fornyer: Task<Bool, Never>?
 
