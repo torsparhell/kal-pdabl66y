@@ -172,6 +172,11 @@
    "verify_jwt": false
   },
   {
+   "slug": "arkiv-indekser",
+   "mappe": "supabase/functions/arkiv-indekser",
+   "verify_jwt": false
+  },
+  {
    "slug": "innboks-skann",
    "mappe": "supabase/functions/innboks-skann",
    "verify_jwt": false
