@@ -22,6 +22,7 @@ on:
       - "felles/Sources/Felles/Feiring.swift"
       - "felles/Pausespill/**"
       - "felles/Sources/Felles/Krasjrapport.swift"
+      - "felles/Sources/Felles/Lagringsko.swift"
       - "felles/Sources/Felles/Supabase.swift"
       - "gjoreliste-ios/Gjoreliste/Spill.swift"
       - "gjoreliste-ios/Gjoreliste/SpillViews.swift"

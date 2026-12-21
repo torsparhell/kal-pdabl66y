@@ -10,31 +10,8 @@ import Felles
 // Konflikt med Claude-kjøringene: en endring sender bare feltene du faktisk endret. Har Claude endret andre felt
 // (viktighet, hast, tekst, dato) i mellomtiden, blir de stående. Endrer dere samme felt, vinner den som kom sist.
 
-struct VentendeOp: Codable, Identifiable {
-    enum Art: String, Codable { case settInn, oppdater, slett }
-    var id = UUID()
-    var art: Art
-    var tabell: String
-    var radId: String
-    var felter: Data?
-    var stempel: Bool?
-    /// Sendt minst én gang. Kom svaret aldri tilbake, kan raden likevel finnes i databasen (feiljakt 2026-12-12-gk-gjore-12).
-    var forsokt: Bool?
-
-    static func settInn(_ tabell: String, _ id: String, _ f: [String: Any]) -> VentendeOp {
-        VentendeOp(art: .settInn, tabell: tabell, radId: id, felter: try? JSONSerialization.data(withJSONObject: f))
-    }
-    static func oppdater(_ tabell: String, _ id: String, _ f: [String: Any], stempel: Bool = true) -> VentendeOp {
-        VentendeOp(art: .oppdater, tabell: tabell, radId: id, felter: try? JSONSerialization.data(withJSONObject: f), stempel: stempel)
-    }
-    static func slett(_ tabell: String, _ id: String) -> VentendeOp {
-        VentendeOp(art: .slett, tabell: tabell, radId: id)
-    }
-
-    var dict: [String: Any] {
-        felter.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
-    }
-}
+// Typen `VentendeOp` og regelen for sammenslåing ligger i felles/Sources/Felles/Lagringsko.swift fra 21.12.2026
+// (delt med Hjem). Feltnavnene er de samme som før, så køen som alt ligger i hurtigbufferen leses uendret.
 
 extension Store {
     /// Sammenligner to JSON-verdier (for å finne feltene som er endret)
@@ -61,23 +38,7 @@ extension Store {
     /// Legger en endring i køen (slår sammen med en ventende oppdatering av samme rad) og sender den i bakgrunnen.
     func iKo(_ op: VentendeOp) async {
         egneEndringer[op.radId] = Date()
-        if op.art == .oppdater,
-           let i = ko.lastIndex(where: { $0.art != .slett && $0.tabell == op.tabell && $0.radId == op.radId }),
-           // Bare inn i en ventende oppdatering – ikke i en innsetting: har den alt nådd databasen (svaret ble
-           // borte), svelges neste forsøk som «finnes allerede», og endringen ville aldri blitt sendt
-           ko[i].art == .oppdater,
-           !(i == 0 && sender) {
-            var samlet = ko[i].dict
-            op.dict.forEach { samlet[$0.key] = $0.value }
-            ko[i].felter = try? JSONSerialization.data(withJSONObject: samlet)
-        } else if op.art == .slett, ko.contains(where: { $0.art == .settInn && $0.tabell == op.tabell && $0.radId == op.radId && $0.forsokt != true }),
-                  !(sender && ko.first?.tabell == op.tabell && ko.first?.radId == op.radId) {
-            // Laget og slettet uten nett: databasen trenger aldri vite om den. Er innsettingen alt forsøkt sendt
-            // (svaret kan ha blitt borte), sendes slettingen også – ellers ble raden liggende i databasen.
-            ko.removeAll { $0.tabell == op.tabell && $0.radId == op.radId }
-        } else {
-            ko.append(op)
-        }
+        Lagringsko.leggTil(op, i: &ko, sender: sender)
         saveCache()
         // Sendes i bakgrunnen, så appen aldri venter på nettet (Tor 3.12.2026: avkryssing skal lukke med en gang)
         if koTask == nil {
