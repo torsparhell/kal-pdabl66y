@@ -10,6 +10,8 @@ import java.net.URLEncoder
 import java.time.Instant
 import java.time.LocalDate
 import kotlin.math.ceil
+import no.sparhell.felles.Konto
+import no.sparhell.felles.nettKall
 
 /**
  * Vannet synkes med Vaner (Tor 14.12.2026): hun bruker samme konto. Finnes en teller-vane med «vann» i navnet,

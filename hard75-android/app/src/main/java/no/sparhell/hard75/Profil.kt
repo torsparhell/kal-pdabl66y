@@ -34,6 +34,17 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import no.sparhell.felles.Fargetema
+import no.sparhell.felles.FlaggermusFlokk
+import no.sparhell.felles.HvaErNyttArk
+import no.sparhell.felles.Konto
+import no.sparhell.felles.LocalClaude
+import no.sparhell.felles.Oppdatering
+import no.sparhell.felles.PassordFelt
+import no.sparhell.felles.PyntFigur
+import no.sparhell.felles.visAngre
+import no.sparhell.felles.Figur
+import no.sparhell.felles.Tema
 
 /**
  * Profil (innstillingene): alle reglene kan endres av henne (Tor 14.12.2026), ferdige varianter, ny start, konto og hva som er nytt.
@@ -234,11 +245,7 @@ private fun KontoKort() {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { bytt = true; melding = null }) { Text("Bytt passord") }
                     // Logg ut (skisse 1, valg A): valgboks bare når noe ikke er sendt til kontoen.
-                    val loggUt = no.sparhell.felles.rememberLoggUtValg(
-                        antall = { c -> Konto.id(c)?.let { if (Sky.harUlagret(c, it)) -1 else 0 } ?: 0 },
-                        send = { c -> Sky.push(c) },
-                        loggUt = { c -> Konto.loggUt(c) },
-                    )
+                    val loggUt = no.sparhell.felles.rememberLoggUt()
                     OutlinedButton(onClick = loggUt) { Text("Logg ut") }
                 }
             }

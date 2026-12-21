@@ -13,6 +13,9 @@ import okhttp3.WebSocketListener
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
+import no.sparhell.felles.Konto
+import no.sparhell.felles.SUPABASE_NOKKEL
+import no.sparhell.felles.SUPABASE_URL
 
 /**
  * Live synk (Tor 14.12.2026) med Supabase Realtime: abonnerer på endringer i vaner_data (vannet fra Vaner)

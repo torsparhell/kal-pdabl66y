@@ -9,8 +9,10 @@ import java.io.File
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import java.util.Locale
+import no.sparhell.felles.Konto
+import no.sparhell.felles.Norsk
+import no.sparhell.felles.lesTid
 
-val Norsk: Locale = Locale.forLanguageTag("nb-NO")
 
 /** Hva som skjer når en dag glipper: start på nytt fra dag 1, eller bare fortsett. */
 enum class Glipp { START_PA_NYTT, FORTSETT }

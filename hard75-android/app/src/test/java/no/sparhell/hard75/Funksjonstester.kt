@@ -24,6 +24,16 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import java.time.LocalDate
+import no.sparhell.felles.CreepyCute
+import no.sparhell.felles.ElisabethTema
+import no.sparhell.felles.Fargetema
+import no.sparhell.felles.Konto
+import no.sparhell.felles.Oppdatering
+import no.sparhell.felles.Ulest
+import no.sparhell.felles.Varsel
+import no.sparhell.felles.angreBoble
+import no.sparhell.felles.velgVarsel
+import no.sparhell.felles.Tema
 
 /**
  * Funksjonstester: trykker seg gjennom 75 Hard slik Elisabeth gjør, og sjekker både skjermen og det som er lagret.
@@ -40,6 +50,7 @@ class Funksjonstester {
     @Before
     fun oppsett() {
         WorkManagerTestInitHelper.initializeTestWorkManager(ctx)
+        settOppAppInfo()
         // Oppdiktet konto uten tilgangsnøkkel, så appen prøver ikke å hente noe fra skyen.
         ctx.getSharedPreferences("konto", Context.MODE_PRIVATE).edit()
             .putString("id", "test").putString("epost", "test@eksempel.no").commit()
@@ -71,7 +82,7 @@ class Funksjonstester {
     fun alt_krysset_av_gir_fullfort_dag() {
         startMed(Data(regler = Regler.HARD.copy(bilde = false), start = idag.minusDays(2),
             dager = (0L..1L).associate { idag.minusDays(2 - it) to Dag(true, true, listOf(true, true), 3800, 10) }))
-        rule.setContent { Hard75Tema { Hard75App() } }
+        rule.setContent { ElisabethTema { Hard75App() } }
         rule.waitForIdle()
         assertTrue("Viser dag 3", finnes("Dag 3"))
         assertTrue(finnes("av 75 · 72 igjen"))
@@ -92,7 +103,7 @@ class Funksjonstester {
     @Test
     fun bok_spores_nar_leseoppgaven_krysses_av_og_lagres() {
         startMed(Data(regler = Regler.HARD, start = idag))
-        rule.setContent { Hard75Tema { Hard75App() } }
+        rule.setContent { ElisabethTema { Hard75App() } }
         rule.waitForIdle()
         assertFalse("Ingen dialog før hun har lest", finnes("Hvilken bok leste du?"))
         trykk("Alle")
@@ -114,7 +125,7 @@ class Funksjonstester {
     @Test
     fun bok_kan_hoppes_over_og_gamle_data_uten_bok_leses() {
         startMed(Data(regler = Regler.HARD, start = idag))
-        rule.setContent { Hard75Tema { Hard75App() } }
+        rule.setContent { ElisabethTema { Hard75App() } }
         rule.waitForIdle()
         trykk("Alle")
         trykk("Hopp over")
@@ -131,7 +142,7 @@ class Funksjonstester {
     fun trening_spores_per_okt_foreslar_tidligere_svar_og_lagres() {
         startMed(Data(regler = Regler.HARD.copy(bilde = false), start = idag.minusDays(1),
             dager = mapOf(idag.minusDays(1) to Dag(okter = listOf(true, true), trente = listOf("Løping", "Styrke")))))
-        rule.setContent { Hard75Tema { Hard75App() } }
+        rule.setContent { ElisabethTema { Hard75App() } }
         rule.waitForIdle()
         trykk("Økt 1")
         assertTrue("Spørsmålet står på skjermen og spør hva hun trente", finnes("Hva trente du?"))
@@ -156,7 +167,7 @@ class Funksjonstester {
     @Test
     fun statistikk_er_tom_uten_logg() {
         startMed(Data(regler = Regler.HARD, start = idag))
-        rule.setContent { Hard75Tema { Hard75App() } }
+        rule.setContent { ElisabethTema { Hard75App() } }
         rule.waitForIdle()
         trykk("Reisen")
         assertTrue(finnes("Ingen bøker logget ennå"))
@@ -166,7 +177,7 @@ class Funksjonstester {
     @Test
     fun ny_vannmengde_i_innstillinger_gjelder_pa_i_dag() {
         startMed(Data(regler = Regler.HARD, start = idag))
-        rule.setContent { Hard75Tema { Hard75App() } }
+        rule.setContent { ElisabethTema { Hard75App() } }
         rule.waitForIdle()
         assertTrue(finnes("av 10 glass", substring = true))
         trykk("Profil")
@@ -183,7 +194,7 @@ class Funksjonstester {
     @Test
     fun soft_fortsetter_nar_en_dag_glipper() {
         startMed(Data(regler = Regler.SOFT, start = idag.minusDays(3)))
-        rule.setContent { Hard75Tema { Hard75App() } }
+        rule.setContent { ElisabethTema { Hard75App() } }
         rule.waitForIdle()
         assertEquals("Start er urørt", idag.minusDays(3), data().start)
         assertTrue(finnes("Dag 4"))
@@ -194,7 +205,7 @@ class Funksjonstester {
     fun hard_starter_pa_nytt_og_kan_angres() {
         val gammel = idag.minusDays(3)
         startMed(Data(regler = Regler.HARD, start = gammel))
-        rule.setContent { Hard75Tema { Hard75App() } }
+        rule.setContent { ElisabethTema { Hard75App() } }
         rule.waitForIdle()
         assertEquals("Ny start fra i dag", idag, data().start)
         assertTrue(finnes("Dag 1"))
@@ -207,7 +218,7 @@ class Funksjonstester {
         val boble = angreBoble.value
         assertNotNull("Angre-boblen vises", boble)
         assertTrue(boble!!.tekst.contains("dag 1 igjen"))
-        boble.angre()
+        boble.angre!!.invoke()
         assertEquals(gammel, data().start)
         assertTrue(data().tidligere.isEmpty())
         sjekkGlipp(ctx, idag)
@@ -217,7 +228,7 @@ class Funksjonstester {
     @Test
     fun forste_gang_velger_hun_variant_og_starter() {
         startMed(Data())
-        rule.setContent { Hard75Tema { Hard75App() } }
+        rule.setContent { ElisabethTema { Hard75App() } }
         rule.waitForIdle()
         trykk("Soft")
         assertEquals("Soft", data().regler.variant)
@@ -264,7 +275,7 @@ class Funksjonstester {
         val tilbake = Lager.fraJson(Lager.tilJson(lagret))
         assertEquals(2.5, tilbake.regler.vannLiter, 0.0001)
         startMed(tilbake)
-        rule.setContent { Hard75Tema { Hard75App() } }
+        rule.setContent { ElisabethTema { Hard75App() } }
         rule.waitForIdle()
         trykk("Profil")
         assertTrue("Profil viser 2,5 l", finnes("10 glass · 2,5 l"))
@@ -274,7 +285,7 @@ class Funksjonstester {
     @Test
     fun vann_vises_i_glass_og_krysses_av_nar_10_glass_er_nadd() {
         startMed(Data(regler = Regler.HARD, start = idag, dager = mapOf(idag to Dag(vannMl = 2250))))
-        rule.setContent { Hard75Tema { Hard75App() } }
+        rule.setContent { ElisabethTema { Hard75App() } }
         rule.waitForIdle()
         assertTrue(finnes("9 av 10 glass"))
         assertFalse(data().dag(idag).vannOk(data().regler))
@@ -287,7 +298,7 @@ class Funksjonstester {
     @Test
     fun overskrifter_er_lyse_pa_mork_bakgrunn() {
         var farge: androidx.compose.ui.graphics.Color? = null
-        rule.setContent { Hard75Tema { farge = androidx.compose.material3.LocalContentColor.current } }
+        rule.setContent { ElisabethTema { farge = androidx.compose.material3.LocalContentColor.current } }
         rule.waitForIdle()
         assertEquals(CreepyCute.tekst, farge)
         assertTrue(farge!!.red > 0.8f && farge!!.green > 0.8f)
@@ -299,7 +310,7 @@ class Funksjonstester {
         val k = VanerVann.finnVane(vanerData())!!
         VanerVann.kobling.value = k
         VanerVann.bruk(ctx, idag, VanerVann.mlFor(vanerData(), k, idag))
-        rule.setContent { Hard75Tema { Hard75App() } }
+        rule.setContent { ElisabethTema { Hard75App() } }
         rule.waitForIdle()
         assertEquals("Det største av egen logg og Vaner", 2500, data().dag(idag).vannMl)
         assertTrue(finnes("10 av 10 glass"))
@@ -314,7 +325,7 @@ class Funksjonstester {
     fun creepy_cute_er_standard_og_tema_kan_byttes() {
         ctx.getSharedPreferences("innstillinger", Context.MODE_PRIVATE).edit().clear().commit()
         startMed(Data(regler = Regler.HARD, start = idag))
-        rule.setContent { Hard75Tema { Hard75App() } }
+        rule.setContent { ElisabethTema { Hard75App() } }
         rule.waitForIdle()
         assertEquals(Tema.CREEPY_CUTE, Fargetema.valgt.value)
         assertTrue(Tema.CREEPY_CUTE.palett.tegning)
@@ -339,7 +350,7 @@ class Funksjonstester {
     fun creepy_cute_tegner_flere_flaggermus_og_ingen_vampyr_i_tom_tilstand_og_valget_huskes() {
         ctx.getSharedPreferences("innstillinger", Context.MODE_PRIVATE).edit().clear().commit()
         startMed(Data(regler = Regler.HARD, start = idag.plusDays(1)))
-        rule.setContent { Hard75Tema { Hard75App() } }
+        rule.setContent { ElisabethTema { Hard75App() } }
         rule.waitForIdle()
         assertEquals(Tema.CREEPY_CUTE, Fargetema.valgt.value)
         assertTrue(finnes("Du starter i morgen"))
@@ -376,7 +387,7 @@ class Funksjonstester {
         assertEquals(AppIkon.Ikon.FLAGGERMUS, AppIkon.valgt(ctx))
         bareDenne(AppIkon.Ikon.FLAGGERMUS)
         startMed(Data(regler = Regler.HARD, start = idag))
-        rule.setContent { Hard75Tema { Hard75App() } }
+        rule.setContent { ElisabethTema { Hard75App() } }
         rule.waitForIdle()
         trykk("Profil")
         trykk("Ring")
@@ -427,7 +438,7 @@ class Funksjonstester {
     @Test
     fun kostholdsnavn_skrives_i_profil_lagres_og_vises_pa_i_dag() {
         startMed(Data(regler = Regler.HARD, start = idag))
-        rule.setContent { Hard75Tema { Hard75App() } }
+        rule.setContent { ElisabethTema { Hard75App() } }
         rule.waitForIdle()
         assertEquals("", data().regler.kostholdNavn)
         trykk("Profil")
@@ -450,7 +461,7 @@ class Funksjonstester {
     fun paminnelse_er_pa_kl_20_som_standard_og_kan_endres_i_profil() {
         startMed(Data(regler = Regler.HARD, start = idag))
         ctx.getSharedPreferences("paminnelse", Context.MODE_PRIVATE).edit().clear().commit()
-        rule.setContent { Hard75Tema { Hard75App() } }
+        rule.setContent { ElisabethTema { Hard75App() } }
         rule.waitForIdle()
         assertTrue(Paminnelse.pa(ctx))
         assertEquals(20 * 60, Paminnelse.minutt(ctx))

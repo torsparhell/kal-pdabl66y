@@ -28,23 +28,85 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import no.sparhell.felles.AppInfo
+import no.sparhell.felles.Chat
+import no.sparhell.felles.ClaudeChatSkjerm
+import no.sparhell.felles.ClaudeKnapp
+import no.sparhell.felles.ElisabethTema
+import no.sparhell.felles.InnloggingSkjerm
+import no.sparhell.felles.Konto
+import no.sparhell.felles.Krasj
+import no.sparhell.felles.LocalClaude
+import no.sparhell.felles.LocalPalett
+import no.sparhell.felles.Norsk
+import no.sparhell.felles.NyttBoble
+import no.sparhell.felles.NyttPassordSkjerm
+import no.sparhell.felles.Oppdatering
+import no.sparhell.felles.Skjul
+import no.sparhell.felles.SvarSjekk
+import no.sparhell.felles.angreBoble
+import no.sparhell.felles.apneClaude
+import no.sparhell.felles.taSkjermbilde
+import no.sparhell.felles.visAngre
+
+/**
+ * Setter opp fellesmodulen (elisabeth-felles) for 75 Hard. Kalles før alt annet, også fra testene.
+ * Innlogging, Claude-chatten, varsler, tema, oppdatering og krasjrapporter ligger der fra 21.12.2026 (gk-elisabeth-23).
+ */
+fun settOppAppInfo() {
+    AppInfo.navn = "75 Hard"
+    AppInfo.nokkel = "hard75"
+    AppInfo.claudeFunksjon = "trening-claude"
+    AppInfo.varselIkon = R.drawable.ic_varsel
+    AppInfo.hovedAktivitet = MainActivity::class.java
+    AppInfo.chatTom = "Skriv hva du savner, hva som er tungvint, eller hva du vil ha annerledes. Skjermbildet viser hvor du var. Claude lager en ny versjon og svarer deg her."
+    AppInfo.vedNyBruker = { Lager.nullstill() }
+    AppInfo.vedUtlogging = { ctx, id, behold ->
+        // Logger ut og fjerner dagene fra telefonen – de ligger trygt i kontoen. Ble økta ugyldig uten at hun ba om det
+        // og noe ikke er lagret i kontoen, blir det liggende og slås sammen når hun logger inn igjen.
+        if (!behold) {
+            Sky.glem(ctx, id)
+            if (id != null) { java.io.File(ctx.filesDir, "hard75-$id.json").delete(); Sky.slettGrunn(ctx, id) }
+        }
+        Lager.nullstill()
+    }
+    AppInfo.harUlagret = { ctx, id -> Sky.harUlagret(ctx, id) }
+    AppInfo.sendNaa = { ctx -> Sky.push(ctx) }
+    // Bildene hennes skjules før skjermbildet til Claude tas (IDag og Reisen følger Skjul.aktiv).
+    Skjul.iDenneAppen = true
+}
+
+/**
+ * Setter opp fellesmodulen også når appen startes uten MainActivity (varsler og synk i bakgrunnen).
+ * Varselsjekken lå før i 75 Hard selv; den gamle planlagte jobben byttes én gang ut med fellesmodulens.
+ */
+class Hard75Application : android.app.Application() {
+    override fun onCreate() {
+        super.onCreate()
+        settOppAppInfo()
+        Konto.init(this)
+        val p = getSharedPreferences("felles", Context.MODE_PRIVATE)
+        if (!p.getBoolean("svar-sjekk-flyttet", false)) {
+            androidx.work.WorkManager.getInstance(this).cancelUniqueWork("svar-sjekk")
+            p.edit().putBoolean("svar-sjekk-flyttet", true).apply()
+        }
+    }
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        settOppAppInfo()
         Krasj.start(applicationContext)
-        // Fellesmodulen (feilbanner og feillogg) skal vite hvilken app den er.
-        no.sparhell.felles.AppInfo.navn = "75 Hard"; no.sparhell.felles.AppInfo.nokkel = "hard75"
         enableEdgeToEdge()
         Konto.init(applicationContext)
         Lager.last(applicationContext)
         AppIkon.sikre(applicationContext)
         if (intent?.getBooleanExtra("apne_claude", false) == true) apneClaude.value = true
         setContent {
-            Hard75Tema {
+            ElisabethTema {
                 Box {
                     Hard75App()
                     no.sparhell.felles.FeilBannerVisning(Modifier.align(Alignment.TopCenter))
@@ -59,18 +121,10 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** Satt når hun trykker på varselet «Claude har svart». */
-val apneClaude = MutableStateFlow(false)
-
 /** «I dag» kan byttes ut i testene, så de ikke avhenger av datoen de kjøres. */
 object Klokke {
     var idag: () -> LocalDate = { LocalDate.now() }
 }
-
-/** Angre-boblen nederst (som i Mail): handlingen er gjort, og «Angre» setter den tilbake. Ingen bekreftelsesbokser. */
-data class AngreBoble(val tekst: String, val angre: () -> Unit, val id: Long = System.nanoTime())
-val angreBoble = MutableStateFlow<AngreBoble?>(null)
-fun visAngre(tekst: String, angre: () -> Unit) { angreBoble.value = AngreBoble(tekst, angre) }
 
 enum class Fane(val tekst: String, val valgt: ImageVector, val ikkeValgt: ImageVector) {
     IDAG("I dag", Icons.Filled.CheckCircle, Icons.Outlined.CheckCircle),
@@ -140,7 +194,7 @@ fun Hard75App() {
         Lager.last(ctx)
         Sky.hent(ctx)
         sjekkGlipp(ctx, Klokke.idag())
-        Sky.hentMeldinger(ctx)
+        Chat.hentMeldinger(ctx)
         SvarSjekk.planlegg(ctx)
         Paminnelse.planlegg(ctx)
     }
@@ -153,7 +207,7 @@ fun Hard75App() {
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         idag = Klokke.idag()
-        Sky.scope.launch { Sky.hent(ctx); sjekkGlipp(ctx, Klokke.idag()); VanerVann.hent(ctx, Klokke.idag()); Sky.hentMeldinger(ctx) }
+        Sky.scope.launch { Sky.hent(ctx); sjekkGlipp(ctx, Klokke.idag()); VanerVann.hent(ctx, Klokke.idag()); Chat.hentMeldinger(ctx) }
         // Live synk med Vaner og den andre telefonen, bare mens appen er i forgrunnen (Tor 14.12.2026).
         Sanntid.start(ctx) { Klokke.idag() }
     }
@@ -185,7 +239,7 @@ fun Hard75App() {
         val b = boble ?: return@LaunchedEffect
         snackbar.currentSnackbarData?.dismiss()
         val r = snackbar.showSnackbar(b.tekst, actionLabel = "Angre", withDismissAction = true, duration = SnackbarDuration.Short)
-        if (r == SnackbarResult.ActionPerformed) b.angre()
+        if (r == SnackbarResult.ActionPerformed) b.angre?.invoke()
         if (angreBoble.value?.id == b.id) angreBoble.value = null
     }
 
