@@ -127,6 +127,16 @@ async function claude(buf: Uint8Array, mime: string): Promise<string> {
   return t;
 }
 
+// Når noe nytt er lest, startes regnskap-live med en gang (via pg_net, så den får sin egen tidsgrense) i stedet for å
+// vente opptil 10 min på neste cron-runde (alternativ e, 21.12.2026). Feiler det, tar cron-runden det.
+async function liveNa() {
+  try {
+    await sql`select net.http_post(url := ${Deno.env.get("SUPABASE_URL") + "/functions/v1/regnskap-live"}, body := '{}'::jsonb,
+      headers := jsonb_build_object('content-type','application/json','x-nokkel',(select decrypted_secret from vault.decrypted_secrets where name='innboks_rydd')),
+      timeout_milliseconds := 150000)`;
+  } catch { /* cron-runden tar det */ }
+}
+
 Deno.serve(async (req) => {
   const [nk] = await sql`select decrypted_secret as s from vault.decrypted_secrets where name = 'innboks_rydd'`;
   if (!nk?.s || req.headers.get("x-nokkel") !== nk.s) return new Response("nei", { status: 401 });
@@ -153,6 +163,59 @@ Deno.serve(async (req) => {
     }
     const [igjen] = await sql`select count(*)::int c from fiken.kjop k, jsonb_array_elements(k.data->'purchaseAttachments') a where k.dato >= '2025-12-01' and not exists (select 1 from fiken.kjop_vedlegg_hash h where h.uuid = a->>'uuid')`;
     return json({ ok: true, n, feil, igjen: igjen.c });
+  }
+  // E-postvedlegg uten tekst (alternativ e, Tor 21.12.2026): skannede PDF-er og bilder i innsamling.vedlegg leses av Haiku
+  // på samme måte som Fiken-innboksen. Før ble de aldri lest – live fikk bare filnavnet («Torggata 09.05.26.pdf»), og
+  // Opus-sjekken kunne heller ikke åpne dem. Teksten skrives i innsamling.vedlegg.tekst, så live, reglene og appen ser den.
+  // Bare vedlegg som er vurdert som bilag (hjemme), eller nye uvurderte over 30 kB. Feil prøves igjen høyst hver time i 3 døgn.
+  if (modus === "epost") {
+    const lager = `${Deno.env.get("SUPABASE_URL")}/storage/v1/object/innsamling/`;
+    const nokkel = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+    const rader = await sql`select v.id, v.filnavn, v.mime, v.sti from innsamling.vedlegg v
+      left join public.regnskap_vedlegg_vurdering r on r.vedlegg_id = v.id
+      where v.mime ~* 'pdf|image' and coalesce(v.storrelse, 0) <= 4500000 and v.sti is not null
+        and length(regexp_replace(coalesce(v.tekst, ''), '<!--.*?-->', '', 'g')) < 40
+        and (v.ki_lest is null or (v.ki_feil is not null and v.ki_lest <= now() - interval '1 hour' and v.laget >= now() - interval '3 days'))
+        and (r.hjemme or (r.vedlegg_id is null and v.laget >= now() - interval '3 days' and coalesce(v.storrelse, 0) > 30000))
+      order by v.ki_lest nulls first, v.id desc limit ${maks}`;
+    for (const r of rader) {
+      if (Date.now() - start > 110_000) break;
+      try {
+        const sti = String(r.sti).split("/").map(encodeURIComponent).join("/");
+        const f = await fetch(lager + sti, { headers: { apikey: nokkel, Authorization: `Bearer ${nokkel}` } });
+        if (!f.ok) throw new Error(`Lager ${f.status}`);
+        const buf = new Uint8Array(await f.arrayBuffer());
+        const mime = mimeAv(r.filnavn ?? "", r.mime ?? "", buf);
+        const hash = await sha(buf);
+        let tekst: string | null = null, ai: string | null = null;
+        const [kjent] = await sql`update public.dokument_fakta set brukt = brukt + 1 where sha256 = ${hash} and (ai is not null or tekst is not null) returning tekst, ai`;
+        if (kjent) { tekst = kjent.tekst; ai = kjent.ai; }
+        else if (mime === "application/pdf") {
+          try {
+            const pdf = await getDocumentProxy(buf.slice());
+            const { text } = await extractText(pdf, { mergePages: true });
+            tekst = String(text).replace(/\s+/g, " ").trim().slice(0, 2500);
+          } catch { tekst = null; }
+          if (!tekst || tekst.length < 40) ai = await claude(buf, mime);
+        } else if (mime.startsWith("image/")) {
+          ai = await claude(buf, mime);
+        }
+        const dato = new Date().toISOString().slice(0, 10);
+        const ny = ai ? `<!-- side 1, lest av Claude Haiku (skannet) ${dato} -->\n${ai}` : (tekst && tekst.length >= 40 ? tekst : null);
+        await sql`update innsamling.vedlegg set ki_lest = now(), ki_feil = null, tekst = coalesce(${ny}, tekst) where id = ${r.id}`;
+        if (ai) await sql`insert into public.regnskap_vedlegg_navn (nokkel, navn, opprinnelig, kilde)
+          select ${"epost:" + r.id}, n, ${r.filnavn}, 'ki' from (select public.regnskap_navn_fra_skann(${ai}) n) x where n is not null
+          on conflict do nothing`;
+        if (!kjent && (tekst || ai)) await sql`insert into public.dokument_fakta (sha256, tekst, ai, kilde) values (${hash}, ${tekst}, ${ai}, 'innboks-skann') on conflict do nothing`;
+        n++;
+      } catch (e) {
+        const forStor = (e as { forStor?: boolean }).forStor;
+        await sql`update innsamling.vedlegg set ki_lest = now(), ki_feil = ${forStor ? null : String((e as Error).message).slice(0, 300)} where id = ${r.id}`;
+        if (!forStor) feil++;
+      }
+    }
+    if (n > 0) await liveNa();
+    return json({ ok: true, modus, n, feil });
   }
   // Et bilag som feilet, prøves igjen høyst én gang i timen (sist_forsokt), i tre døgn fra første feil (skannet) – før ble
   // det aldri skannet. Feiljakt 16.12.2026: feil-oppdateringen satte ikke tidspunktet, så bilaget ble prøvd (med betalt
@@ -197,6 +260,7 @@ Deno.serve(async (req) => {
       feil++;
     }
   }
+  if (n > 0) await liveNa();
   const [igjen] = await sql`select count(*)::int c from fiken.innboks i where borte_siden is null and not exists (select 1 from fiken.innboks_skann s where s.document_id = i.document_id)`;
   return json({ ok: true, n, feil, igjen: igjen.c });
 });

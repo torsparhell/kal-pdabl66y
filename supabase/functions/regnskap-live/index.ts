@@ -94,6 +94,39 @@ Du er kontrollør: en rask modell har alt foreslått en kobling (FORSLAG). Sjekk
  "sikker": <true|false>, "grunn": "<kort: hva som er riktig, og hvorfor du endret forslaget hvis du gjorde det>"}
 Godkjenner du, gjenta forslagets felt. Endrer du, gi den riktige koblingen (eller mal_id null).`;
 
+// Dato og beløp fra det Haiku leste (JSON med dato/totalbelop) eller fra filnavnet. Filnavnets dato kan være skannedatoen
+// («Skann 2026-12-08.pdf»); kandidatsøket tåler det (±45 dager). Beløp fra filnavnet bare når det står rett etter en dato.
+function fakta(les: unknown, fil: unknown): { belop: number | null; dato: string | null } {
+  let belop: number | null = null, dato: string | null = null;
+  const t = String(les ?? "");
+  const a = t.indexOf("{"), b = t.lastIndexOf("}");
+  if (a >= 0 && b > a) {
+    try {
+      const j = JSON.parse(t.slice(a, b + 1));
+      if (typeof j.totalbelop === "number" && j.totalbelop > 0) belop = j.totalbelop;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(j.dato ?? "")) dato = j.dato;
+    } catch {
+      const m = t.match(/"totalbelop"\s*:\s*([\d.]+)/); if (m) belop = Number(m[1]) || null;
+      const d = t.match(/"dato"\s*:\s*"(\d{4}-\d{2}-\d{2})"/); if (d) dato = d[1];
+    }
+  }
+  const navn = String(fil ?? "").replace(/\.[a-z0-9]{2,4}$/i, "");
+  if (!dato) {
+    let m = navn.match(/(\d{4})-(\d{2})-(\d{2})/);
+    if (m) dato = `${m[1]}-${m[2]}-${m[3]}`;
+    else if ((m = navn.match(/\b(\d{1,2})[.](\d{1,2})[.](\d{2}|\d{4})\b/))) {
+      const aar = m[3].length === 2 ? "20" + m[3] : m[3];
+      dato = `${aar}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+    }
+    if (dato && isNaN(Date.parse(dato))) dato = null;
+  }
+  if (belop == null) {
+    const m = navn.match(/\d{1,2}[.]\d{1,2}[.]\d{2,4}\s+(\d{1,6}(?:,\d{1,2})?)\b/);
+    if (m) belop = Number(m[1].replace(",", ".")) || null;
+  }
+  return { belop, dato };
+}
+
 async function sonnetModus(): Promise<string> {
   try {
     const [r] = await sql`select tekst from public.config where id = 'regnskap-live-sonnet'`;
@@ -147,21 +180,36 @@ Deno.serve(async (req) => {
   // Det nye og uløste – samme utvalg som KI-sjekken bruker
   const [g] = await sql`select public.regnskap_ki_sjekk_grunnlag(now() - interval '3 days', null) g`;
   // deno-lint-ignore no-explicit-any
+  // Beløp og dato til kandidatsøket (alternativ e, 21.12.2026). Før fikk e-postvedlegg null/null, og da fikk Haiku 20
+  // tilfeldige kjøp som kandidater – derfor traff live aldri på REMA-skannene. Nå: det Haiku leste (dato, totalbelop),
+  // ellers dato og beløp i filnavnet («Torggata 09.05.26 840,02.pdf»).
   const nye: { kilde: string; id: string; belop: number | null; dato: string | null; tekst: string }[] = [
     // deno-lint-ignore no-explicit-any
-    ...(g.g.innboks ?? []).map((x: any) => ({ kilde: "innboks", id: String(x.id), belop: x.belop ?? null, dato: x.opprettet ?? null, tekst: `${x.navn ?? ""} · ${x.les ?? ""}` })),
+    ...(g.g.innboks ?? []).map((x: any) => { const f = fakta(x.les, x.navn); return { kilde: "innboks", id: String(x.id), belop: x.belop ?? f.belop, dato: f.dato ?? x.opprettet ?? null, tekst: `${x.navn ?? ""} · ${x.les ?? ""}` }; }),
     // deno-lint-ignore no-explicit-any
-    ...(g.g.epost ?? []).map((x: any) => ({ kilde: "epost", id: String(x.id), belop: null, dato: null, tekst: `${x.fil ?? ""} · ${x.les ?? ""}` })),
+    ...(g.g.epost ?? []).map((x: any) => { const f = fakta(x.les, x.fil); return { kilde: "epost", id: String(x.id), belop: f.belop, dato: f.dato, tekst: `${x.fil ?? ""} · ${x.les ?? ""}` }; }),
     // deno-lint-ignore no-explicit-any
     ...(g.g.banklinjer ?? []).filter((x: any) => x.dato >= new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10))
       // deno-lint-ignore no-explicit-any
       .map((x: any) => ({ kilde: "banklinje", id: String(x.id), belop: x.belop ?? null, dato: x.dato ?? null, tekst: `${x.konto ?? ""} · ${x.tekst ?? ""}` })),
   ];
+  // Bilag som ennå ikke er lest (innboks-skann har ikke vært der, eller et skannet e-postvedlegg venter på Haiku), venter
+  // til neste runde. Før ble de vurdert med bare filnavnet og merket ferdige for godt med «ingen».
+  const ventIds = (k: string) => nye.filter((s) => s.kilde === k).map((s) => s.id);
+  const venter = new Set((await sql`
+    select 'epost:' || v.id k from innsamling.vedlegg v
+     where v.id::text = any(${ventIds("epost")}::text[]) and v.mime ~* 'pdf|image' and coalesce(v.storrelse, 0) <= 4500000
+       and length(regexp_replace(coalesce(v.tekst, ''), '<!--.*?-->', '', 'g')) < 40
+       and (v.ki_lest is null or (v.ki_feil is not null and v.laget >= now() - interval '3 days'))
+    union all
+    select 'innboks:' || i.document_id from fiken.innboks i
+     where i.document_id::text = any(${ventIds("innboks")}::text[])
+       and not exists (select 1 from fiken.innboks_skann s where s.document_id = i.document_id)`).map((r) => r.k));
   // Hver sak vurderes én gang (unique kilde+kilde_id); KI-sjekken (ukentlig reserve) tar det live ikke fant
   // En sak som feilet, prøves igjen høyst 3 ganger (forsok); feilen står i raden, så Claude finner den igjen
   const ferdige = new Set((await sql`select kilde || ':' || kilde_id k from public.regnskap_live_ko
     where (ferdig is not null and resultat is distinct from 'feil') or forsok >= 3`).map((r) => r.k));
-  const ko = nye.filter((s) => !ferdige.has(`${s.kilde}:${s.id}`)).slice(0, MAKS_PER_RUNDE);
+  const ko = nye.filter((s) => !ferdige.has(`${s.kilde}:${s.id}`) && !venter.has(`${s.kilde}:${s.id}`)).slice(0, MAKS_PER_RUNDE);
   const sonnet = await sonnetModus();
   let n = 0, koblet = 0, kost = 0;
   for (const s of ko) {

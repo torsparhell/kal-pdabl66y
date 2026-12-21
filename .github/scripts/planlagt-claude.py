@@ -28,9 +28,11 @@ TILSTAND = os.path.join(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir(), 
 RESULTAT = os.path.join(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir(), "planlagt-resultat.json")
 PROXY = f"https://{REF}.supabase.co/functions/v1/claude-proxy"
 
+# ki-sjekk på Sonnet fra 21.12.2026 (alternativ e): skannede filer leses nå av Haiku (innboks-skann) og koblingene
+# foreslås live; den ukentlige reserven trenger ikke Opus. Bytt tilbake her hvis kursdatoene (punkt 5) blir dårligere.
 MODELL = {"time": "claude-sonnet-5-5", "innboks": "claude-sonnet-5-5", "kalender": "claude-sonnet-5-5",
           "brief": "claude-sonnet-5-5", "ettermiddag": "claude-sonnet-5-5", "avkryss": "claude-opus-5-5",
-          "ukesjekk": "claude-sonnet-5-5", "nettside": "claude-sonnet-5-5", "ki-sjekk": "claude-opus-5-5",
+          "ukesjekk": "claude-sonnet-5-5", "nettside": "claude-sonnet-5-5", "ki-sjekk": "claude-sonnet-5-5",
           "feilmeldinger": "claude-opus-5-5", "gjennomgang": "claude-sonnet-5-5", "retting": "claude-sonnet-5-5"}
 # Tak per kjøring i USD, så en kjøring som går i ring ikke tømmer kreditten.
 TAK = {"time": 1.5, "innboks": 6, "kalender": 4, "brief": 5, "ettermiddag": 5, "avkryss": 6, "ukesjekk": 3,

@@ -83,3 +83,18 @@ create table if not exists public.regnskap_ki_sett (linje_id text primary key, s
 alter table public.regnskap_ki_sett enable row level security;
 drop policy if exists owner_all on public.regnskap_ki_sett;
 create policy owner_all on public.regnskap_ki_sett for all using (is_owner()) with check (is_owner());
+
+-- Nye bilag fra appen (alternativ e, 21.12.2026): hent Fiken-innboksen nå og kjør reglene. Haiku leser (innboks-skann,
+-- hver 2. min) og live foreslår kobling. Starter IKKE lenger KI-sjekken (Opus-agent per opplasting, ca. 0,26 USD).
+-- Svarer 'ki': 'startet' fordi lesingen og live-forslaget kommer av seg selv innen et par minutter.
+create or replace function public.regnskap_nye_bilag_sjekk()
+returns jsonb language plpgsql security definer set search_path to 'public' as $$
+declare n int;
+begin
+  if not is_owner() then raise exception 'Ikke tilgang'; end if;
+  perform fiken.hent_innboks();
+  n := regnskap_koble();
+  return jsonb_build_object('koblet', n, 'ki', 'startet');
+end $$;
+revoke all on function public.regnskap_nye_bilag_sjekk() from public, anon;
+grant execute on function public.regnskap_nye_bilag_sjekk() to authenticated;
