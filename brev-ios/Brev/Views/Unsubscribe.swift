@@ -23,7 +23,7 @@ struct UnsubscribeStatusRow: View {
                     Spacer(minLength: 4)
                     Button("Åpne siden") { openURL(url) }
                 case .failed(let text):
-                    Image(systemName: "xmark.circle").foregroundStyle(.red)
+                    Image(systemName: "xmark.circle").foregroundStyle(.orange)
                     Text(text).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)

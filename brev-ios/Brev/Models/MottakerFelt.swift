@@ -101,7 +101,7 @@ struct MottakerFelt<Felt: View>: View {
         let (navn, adresse) = Self.navnOgAdresse(bit)
         let visning = navn ?? kontakter.navn(for: adresse) ?? adresse
         let gyldig = AdresseSjekk.gyldig(adresse)
-        let farge: Color = gyldig ? Theme.accent : .red
+        let farge: Color = gyldig ? Theme.accent : .orange
         let valgt = markert == indeks
         let etikett = Text(visning)
             // Hele navnet, brytes heller over to linjer enn å kuttes med «…» (aldri ellipser, Tor 11.12.2026)

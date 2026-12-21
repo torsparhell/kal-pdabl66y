@@ -108,10 +108,10 @@ struct NotificationSettingsView: View {
                 .disabled(push.arbeider)
                 ForEach(push.status.filter { $0.feil != nil }) { konto in
                     Label("\(konto.etikett): \(konto.feil ?? "")", systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.red)
+                        .foregroundStyle(.orange)
                 }
                 if let feil = push.feil {
-                    Text(feil).foregroundStyle(.red)
+                    Text(feil).foregroundStyle(.orange)
                 }
             } header: {
                 Text("Varsel med en gang")
@@ -229,7 +229,7 @@ struct WeatherSettingsView: View {
                 }
 
                 if let error = weather.error {
-                    Text(error).font(.footnote).foregroundStyle(.red)
+                    Text(error).font(.footnote).foregroundStyle(.orange)
                 }
 
                 Section {

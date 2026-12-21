@@ -54,6 +54,17 @@ final class Unsubscriber: NSObject, ObservableObject, WKNavigationDelegate {
         return headerLinks(info).https.contains { $0.absoluteString == url.absoluteString }
     }
 
+    /// «nyhetsbrev.firma.no» → «firma.no», «mail.firma.co.uk» → «firma.co.uk» (godt nok til å sammenligne avsender og lenke)
+    static func hovedDomene(_ host: String) -> String {
+        let deler = host.lowercased().split(separator: ".").map(String.init)
+        guard deler.count >= 2 else { return host.lowercased() }
+        let to = deler.suffix(2)
+        if deler.count >= 3, ["co", "com", "org", "net", "ac", "gov"].contains(to.first!), to.last!.count == 2 {
+            return deler.suffix(3).joined(separator: ".")
+        }
+        return to.joined(separator: ".")
+    }
+
     // MARK: Avmelding
 
     func unsubscribe(_ item: MailItem, info: MessageInfo, clicked: URL?) async {
@@ -69,8 +80,17 @@ final class Unsubscriber: NSObject, ObservableObject, WKNavigationDelegate {
             return
         }
 
-        // 2. Lenken (den du trykket på, ellers den i overskriften) i en usynlig nettleser
+        // 2. Lenken (den du trykket på, ellers den i overskriften) i en usynlig nettleser.
+        // Brev trykker bare på knapper på en https-side som hører til avsenderen eller står i List-Unsubscribe –
+        // ellers åpner du siden selv (gk-brev-2-01: før kunne en lenke i e-posten få Brev til å sende skjema hvor som helst)
         if let page = clicked ?? links.https.first {
+            let trygg = page.scheme == "https"
+                && (links.https.contains { $0.absoluteString == page.absoluteString }
+                    || Self.hovedDomene(page.host ?? "") == Self.hovedDomene(item.senderAddress.split(separator: "@").last.map(String.init) ?? ""))
+            if !trygg {
+                status[item.id] = .needsPage(page)
+                return
+            }
             if await viaPage(page) {
                 status[item.id] = .done("Du er meldt av \(sender)")
                 Self.haptikk()
@@ -80,6 +100,17 @@ final class Unsubscriber: NSObject, ObservableObject, WKNavigationDelegate {
             return
         }
         // 3. Bare e-postadresse (mailto:) i overskriften: Brev sender avmeldingen for deg, som Gmail gjør (Tor 6.12.2026)
+        // Bare til en adresse hos avsenderen selv – en falsk e-post skal ikke kunne få Brev til å sende e-post
+        // fra kontoen din til en fremmed (gk-brev-1-17)
+        if let adresse = links.mailto.first {
+            let mottaker = (URLComponents(url: adresse, resolvingAgainstBaseURL: false)?.path ?? "").lowercased()
+            let mDomene = Self.hovedDomene(mottaker.split(separator: "@").last.map(String.init) ?? "")
+            let aDomene = Self.hovedDomene(item.senderAddress.lowercased().split(separator: "@").last.map(String.init) ?? "")
+            if mDomene.isEmpty || mDomene != aDomene {
+                status[item.id] = .failed("Avmeldingen skulle sendes til \(mottaker), som ikke hører til avsenderen. Brev sendte ingenting.")
+                return
+            }
+        }
         if let adresse = links.mailto.first, let send = Self.sendMailto, await send(item, adresse) {
             status[item.id] = .done("Avmeldingen er sendt til \(sender)")
             Self.haptikk()
@@ -125,7 +156,19 @@ final class Unsubscriber: NSObject, ObservableObject, WKNavigationDelegate {
     })();
     """
 
+    /// Én side om gangen: to avmeldinger samtidig delte `loaded` og `web`, og den første kunne henge for alltid (gk-brev-2-02)
+    private var sideKø: Task<Bool, Never>?
     private func viaPage(_ url: URL) async -> Bool {
+        let forrige = sideKø
+        let ny = Task { @MainActor [weak self] () -> Bool in
+            _ = await forrige?.value
+            return await self?.viaPageEnGang(url) ?? false
+        }
+        sideKø = ny
+        return await ny.value
+    }
+
+    private func viaPageEnGang(_ url: URL) async -> Bool {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 800), configuration: config)

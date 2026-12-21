@@ -233,7 +233,7 @@ enum Fiken {
             .contains { tekst.contains($0) }
     }
 
-    /// Kontingentfordelingen fra forbundet (Catharina i NLF, «KONTINGENTFORDELING OKTOBER.pdf», Tor 6.12.2026):
+    /// Kontingentfordelingen fra forbundet (en i forbundet, «KONTINGENTFORDELING OKTOBER.pdf», Tor 6.12.2026):
     /// bilaget til kontingentinnbetalingen fra forbundet. Sendes til Fiken som en faktura, og Brev legger
     /// i tillegg Oslo-beløpet i Supabase (regnskap_bilag_kobling) så Regnskap velger bilaget på banklinja.
     static func erKontingentfordeling(_ item: MailItem) -> Bool {

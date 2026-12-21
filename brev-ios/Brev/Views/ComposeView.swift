@@ -577,6 +577,10 @@ struct ComposeView: View {
         if hasContent, let account, let email = buildEmail(account) {
             keepLocal = true
             mail.kladdLukket(context, email: email, accountID: account.id) { [mail] k in mail.reopenCompose = k }
+        } else if hasContent {
+            // Ingen aktiv konto (alle pauset): kladden blir liggende på telefonen i stedet for å slettes (gk-brev-2-20)
+            keepLocal = true
+            LocalDrafts.save(LocalDraft(context))
         }
         lukk()
     }

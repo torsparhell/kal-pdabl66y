@@ -37,7 +37,7 @@ struct Invitation: Equatable, Sendable {
     /// Noen har svart på en invitasjon du sendte (METHOD:REPLY) – ikke noe du skal svare på (Tor 6.12.2026)
     var isReply: Bool { ["REPLY", "COUNTER"].contains(method?.uppercased() ?? "") }
 
-    /// Svarene i en REPLY: hvem og hva («Stine Høivik», .accepted)
+    /// Svarene i en REPLY: hvem og hva («<navn>», .accepted)
     var svarene: [(navn: String, svar: Response)] {
         zip(attendeeNames, attendeeStatus).compactMap { navn, status in
             Response(rawValue: status.uppercased()).map { (navn, $0) }

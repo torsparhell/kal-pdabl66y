@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Det som kommer i tillegg i invitasjonskortet (Tor 6.12.2026), delt mellom iPhone og Mac:
-/// - svar på en invitasjon du sendte («Stine Høivik har svart Ja»)
+/// - svar på en invitasjon du sendte («Kari Nordmann har svart Ja»)
 /// - avlyst møte: «Fjern fra kalenderen» når det står der
 /// - endret møte etter at du svarte: be om nytt svar
 struct InvitasjonsTillegg: View {
@@ -59,7 +59,7 @@ struct InvitasjonsTillegg: View {
             if let feil {
                 Label(feil, systemImage: "exclamationmark.triangle")
                     .font(.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.orange)
             }
         }
         .sensoryFeedback(.success, trigger: melding)
@@ -94,7 +94,7 @@ struct InvitasjonsTillegg: View {
         switch r {
         case .accepted: return .green
         case .tentative: return .orange
-        case .declined: return .red
+        case .declined: return .secondary   // som MoteSvarLinje: rødt stresser (gk-brev-3-17)
         }
     }
 }

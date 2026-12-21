@@ -133,21 +133,13 @@ struct InboxView: View {
                 }
             }
             // Fiken-adressen mangler: skriv den inn én gang, så sendes fakturaen (Tor 2.12.2026)
-            .alert("Fiken-adressen", isPresented: Binding(get: { mail.fikenAddressPrompt != nil },
-                                                           set: { if !$0 { mail.fikenAddressPrompt = nil } })) {
-                TextField("navn@fiken.no", text: $fikenAddressDraft)
-                    .keyboardType(.emailAddress)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                Button("Lagre og send") {
-                    let item = mail.fikenAddressPrompt
-                    settings.fikenAddress = fikenAddressDraft.trimmingCharacters(in: .whitespaces)
-                    mail.fikenAddressPrompt = nil
-                    if let item, settings.fikenOn { Task { await mail.sendToFiken(item) } }
-                }
-                Button("Avbryt", role: .cancel) {}
-            } message: {
-                Text("Adressen i NLF Oslo sin Fiken som fakturaer skal videresendes til. Den lagres i Innstillinger → Fiken.")
+            .fikenAdresseSpørsmål(vis: Binding(get: { mail.fikenAddressPrompt != nil },
+                                               set: { if !$0 { mail.fikenAddressPrompt = nil } }),
+                                  adresse: $fikenAddressDraft) {
+                let item = mail.fikenAddressPrompt
+                settings.fikenAddress = fikenAddressDraft.trimmingCharacters(in: .whitespaces)
+                mail.fikenAddressPrompt = nil
+                if let item, settings.fikenOn { Task { await mail.sendToFiken(item) } }
             }
             // Feilbanner øverst i stedet for popupen «Det gikk ikke» (designgjennomgang 20.12.2026)
             .brevFeilbanner(mail)
@@ -539,7 +531,7 @@ struct InboxView: View {
                         Text(shortSearchStatus)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                            .fixedSize(horizontal: false, vertical: true)   // aldri ellipse (gk-brev-2-09)
                             .accessibilityLabel(searchStatus)
                     }
                 }
@@ -1547,7 +1539,7 @@ struct MessagePeek: View {
             HStack(spacing: 10) {
                 Avatar(name: item.senderName, key: item.senderAddress, size: 34)
                 VStack(alignment: .leading) {
-                    Text(item.senderName).font(.headline).lineLimit(1)
+                    Text(item.senderName).font(.headline).fixedSize(horizontal: false, vertical: true)
                     Text(DateText.list(item.date)).font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -1901,7 +1893,7 @@ struct MessageRow: View {
                 HStack(spacing: 6) {
                     Text(personName)
                         .font(.body.weight(item.isSeen ? style.readWeight : style.nameWeight))
-                        .lineLimit(1)
+                        .lineLimit(1) // kutt-ok: rad i e-postlista, som i Mail (hele står i e-posten)
                     Spacer(minLength: 4)
                     if let task {
                         // Poengene gjøremålet gir (Tor 3.12.2026)
@@ -1935,7 +1927,7 @@ struct MessageRow: View {
                 Text(svar?.tittel ?? item.subject)
                     .font(.subheadline.weight(item.isSeen && ruleFailure == nil ? style.readWeight : style.subjectWeight))
                     .foregroundStyle(ruleFailure != nil ? Color.orange : item.isSeen ? Color.secondary : Color.primary)
-                    .lineLimit(1)
+                    .lineLimit(1) // kutt-ok: rad i e-postlista, som i Mail (hele står i e-posten)
                 if let account, account.inboxHidden, item.folder == "INBOX" {
                     SkjultInnboksMerke(konto: account.label)
                 }
@@ -1954,7 +1946,7 @@ struct MessageRow: View {
                     Text(item.preview.flatMap { $0.isEmpty ? nil : $0 } ?? " ")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lineLimit(1) // kutt-ok: rad i e-postlista, som i Mail (hele står i e-posten)
                         .redacted(reason: item.preview == nil ? .placeholder : [])
                 }
                 if !vedlegg.isEmpty {
@@ -2338,6 +2330,7 @@ struct OppfolgingRad: View {
     let o: Oppfolging
     var følgOpp: () -> Void
     @ObservedObject private var oppfolging = OppfolgingStore.shared
+    @EnvironmentObject private var mail: MailStore
 
     var body: some View {
         HStack(spacing: 10) {
@@ -2366,7 +2359,7 @@ struct OppfolgingRad: View {
         }
         .frame(minHeight: 44)
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-            Button { oppfolging.remove(o.id) } label: { Label("Ferdig", systemImage: "checkmark") }
+            Button { mail.kladdAngre = oppfolging.ferdigMedAngre(o.id) } label: { Label("Ferdig", systemImage: "checkmark") }
                 .tint(.green)
         }
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
@@ -2379,7 +2372,7 @@ struct OppfolgingRad: View {
             Button { oppfolging.snooze(o.id, until: Date().addingTimeInterval(7 * 86400)) } label: {
                 Label("Om 1 uke", systemImage: "clock")
             }
-            Button { oppfolging.remove(o.id) } label: { Label("Ferdig – trenger ikke svar", systemImage: "checkmark") }
+            Button { mail.kladdAngre = oppfolging.ferdigMedAngre(o.id) } label: { Label("Ferdig – trenger ikke svar", systemImage: "checkmark") }
         }
         .accessibilityElement(children: .combine)
         .accessibilityHint("Sveip mot venstre for Ferdig, mot høyre for å utsette")

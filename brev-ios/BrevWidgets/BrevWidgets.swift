@@ -76,7 +76,7 @@ struct BrevWidgetView: View {
             VStack(alignment: .leading, spacing: 1) {
                 Label("\(d.fraPersoner.count) fra personer", systemImage: "envelope.badge").font(.caption.weight(.semibold))
                 ForEach(Array(d.fraPersoner.prefix(2).enumerated()), id: \.offset) { _, p in
-                    Text("\(p.fra): \(p.emne)").font(.caption2).lineLimit(1).privacySensitive()
+                    Text("\(p.fra): \(p.emne)").font(.caption2).lineLimit(1).privacySensitive() // kutt-ok: widget-rad, hele står i appen
                 }
             }
         default:
@@ -91,8 +91,8 @@ struct BrevWidgetView: View {
                 }
                 ForEach(Array(d.fraPersoner.prefix(family == .systemSmall ? 2 : 3).enumerated()), id: \.offset) { _, p in
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(p.fra).font(.subheadline.weight(.semibold)).lineLimit(1)
-                        Text(p.emne).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Text(p.fra).font(.subheadline.weight(.semibold)).lineLimit(1) // kutt-ok: widget-rad
+                        Text(p.emne).font(.caption).foregroundStyle(.secondary).lineLimit(1) // kutt-ok: widget-rad
                     }
                     .privacySensitive()
                 }

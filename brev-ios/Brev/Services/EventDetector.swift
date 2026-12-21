@@ -10,7 +10,7 @@ enum EventDetector {
     @MainActor static var finnesIKalender: ((EventSuggestion) async -> String?)?
 
     static func detect(subject: String, body: String, sender: String, received: Date, vedlegg: String = "") async -> EventSuggestion? {
-        // Svarlinjene («lør. 12. des. 2026 kl. 20:20 skrev Cato Berg:», «Sendt: …») tas ut før modellen leser:
+        // Svarlinjene («lør. 12. des. 2026 kl. 20:20 skrev <navn>:», «Sendt: …») tas ut før modellen leser:
         // de er når noen sendte e-post, aldri møtet (Tor 17.12.2026: «Kan vi låne lokal lørdag 23/1» ble
         // foreslått som søndag 12. desember – datoen fra svarlinja)
         let body = utenSvarlinjer(body)
@@ -94,7 +94,7 @@ enum EventDetector {
 
     private static func finn(subject: String, body: String, sender: String, received: Date, vedlegg: String) async -> EventSuggestion? {
         // Claude Haiku avgjør om e-posten foreslår et møte (Tor 21.12.2026). Apples språkmodell på enheten fant
-        // «Møte med Odin Ihlen 5. januar kl. 12:00, Oslo Kongressenter» i «… ikke kommer tilbake før 5. januar» –
+        // «Møte med <navn> 5. januar kl. 12:00, Oslo Kongressenter» i «… ikke kommer tilbake før 5. januar» –
         // klokkeslett og sted var kopiert fra eksempelet i instruksen. Den gratis sjekken over bestemmer bare om
         // Claude får e-posten. Er Claude ikke tilgjengelig (ingen innlogging, nett eller kvote), brukes enheten som før.
         guard kanHaMote(subject: subject, body: body, vedlegg: vedlegg) else { return nil }

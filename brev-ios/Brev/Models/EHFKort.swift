@@ -26,6 +26,7 @@ struct EHFKort: View {
     }
 
     @State private var tilstand: Tilstand = .laster
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var loggInn = false
     @State private var visTekst = false
     @State private var slettFeil: String?
@@ -39,6 +40,9 @@ struct EHFKort: View {
         Group {
             if let regel { kort(regel) } else { Color.clear.frame(height: 0) }
         }
+        // Rolig overgang mellom Henter/Logg inn/Klar/Sender/Sendt, så kortet ikke hopper (gk-brev-3-22)
+        .animation(reduceMotion ? nil : .snappy, value: tilstand)
+        .animation(reduceMotion ? nil : .snappy, value: sletter)
         .task { if !ehf.oppsettLastet { await ehf.lastOppsett() } }
     }
 
@@ -116,17 +120,17 @@ struct EHFKort: View {
 
     @ViewBuilder
     private func forslag(_ f: FikenEHFFaktura, pdf: Data, regel: EHFRegel, mottaker: String, sender: Bool) -> some View {
+        // Ikke grå tekstvegg (gk-brev-3-20): beløpet fett, innholdet i vanlig tekstfarge, bare etikettene grå
         VStack(alignment: .leading, spacing: 4) {
-            Text("kr \(FikenEHF.belop(f.belop))" + (f.forfall.map { " · forfall " + FikenEHF.dato($0) } ?? "")
-                 + (regel.gjelder.map { " · " + $0 } ?? ""))
-                .font(.footnote)
-            Text("Til: \(mottaker)").font(.footnote)
-            Text("Emne: \(FikenEHF.emne(f))").font(.footnote)
+            Text("kr \(FikenEHF.belop(f.belop))").font(.subheadline.weight(.semibold))
+                + Text((f.forfall.map { " · forfall " + FikenEHF.dato($0) } ?? "") + (regel.gjelder.map { " · " + $0 } ?? ""))
+                    .font(.subheadline)
+            (Text("Til ").foregroundStyle(.secondary) + Text(mottaker)).font(.footnote)
+            (Text("Emne ").foregroundStyle(.secondary) + Text(FikenEHF.emne(f))).font(.footnote)
             Label("\(f.filnavn) (\(ByteCountFormatter.string(fromByteCount: Int64(pdf.count), countStyle: .file)))", systemImage: "paperclip")
                 .font(.footnote)
                 .foregroundStyle(Color.accentColor)
         }
-        .foregroundStyle(.secondary)
         DisclosureGroup(isExpanded: $visTekst) {
             Text(FikenEHF.tekst(f))
                 .font(.footnote)
@@ -143,7 +147,7 @@ struct EHFKort: View {
         .buttonStyle(.borderedProminent)
         .buttonBorderShape(.capsule)
         .disabled(sender)
-        Text("EHF-en flyttes til papirkurven i Fikens EHF-oversikt etter sendingen (kan hentes tilbake der).")
+        Text("EHF-en går i papirkurven i Fiken (kan hentes tilbake).")
             .font(.caption)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)

@@ -958,6 +958,7 @@ struct MacGjortLinje: View {
 struct MacOppfolgingRad: View {
     let o: Oppfolging
     @EnvironmentObject var state: MacState
+    @EnvironmentObject var mail: MailStore
     @ObservedObject private var oppfolging = OppfolgingStore.shared
     @Environment(\.openWindow) private var openWindow
 
@@ -982,7 +983,7 @@ struct MacOppfolgingRad: View {
                 Button("Om 2 dager") { oppfolging.snooze(o.id, until: Date().addingTimeInterval(2 * 86400)) }
                 Button("Om 1 uke") { oppfolging.snooze(o.id, until: Date().addingTimeInterval(7 * 86400)) }
                 Divider()
-                Button("Ferdig – trenger ikke svar") { oppfolging.remove(o.id) }
+                Button("Ferdig – trenger ikke svar") { mail.kladdAngre = oppfolging.ferdigMedAngre(o.id) }
             } label: { Image(systemName: "ellipsis.circle") }
             .accessibilityLabel("Flere valg").help("Flere valg")
             .menuStyle(.borderlessButton)

@@ -79,7 +79,7 @@ enum Lesekvittering {
     }
 }
 
-/// «Stine ber om lesekvittering» – oransje rad over teksten, som signaturvarselet
+/// «Kari ber om lesekvittering» – oransje rad over teksten, som signaturvarselet
 struct LesekvitteringRad: View {
     let item: MailItem
     @EnvironmentObject var mail: MailStore
@@ -121,7 +121,7 @@ struct LesekvitteringRad: View {
                         .disabled(sender)
                     }
                     if let feil {
-                        Label(feil, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.red)
+                        Label(feil, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange)
                     }
                 }
             }

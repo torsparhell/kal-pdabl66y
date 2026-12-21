@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// «↓ Nytt svar fra Remi Filiberto» nederst i samtalen når et svar kommer mens samtalen står åpen
+/// «↓ Nytt svar fra <navn>» nederst i samtalen når et svar kommer mens samtalen står åpen
 /// (Tor 8.12.2026). Svaret legges inn nederst med en gang; boblen sier fra og ruller ned til det.
 /// Forsvinner når svaret er synlig eller boblen trykkes. Felles for iPhone og Mac.
 struct NyeSvarBoble: View {

@@ -2,7 +2,7 @@ import Foundation
 import SwiftMail
 
 /// Dine egne navn på e-postadresser (Tor 1.12.2026). Navnet i en e-post kommer fra avsenderens
-/// adressebok («"Mary Ohlanders" <leder@…>») og kan være feil. Trykker du på navnet, ser du hvor det
+/// adressebok («"Fornavn Etternavn" <leder@…>») og kan være feil. Trykker du på navnet, ser du hvor det
 /// kommer fra og kan gi adressen ditt eget navn, som da brukes overalt i Brev.
 enum NameBook {
     private static let key = "brev.navn"
@@ -40,6 +40,7 @@ enum NameBook {
         NotificationCenter.default.post(name: .brevNavnEndret, object: nil)
         if synk {
             let navn: String? = clean.isEmpty ? nil : clean
+            if Thread.isMainThread { MainActor.assumeIsolated { NavnSynk.merkVenterNå(address) } }
             Task.detached(priority: .utility) { await NavnSynk.lastOpp(navn, for: address) }
         }
     }

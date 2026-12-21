@@ -289,7 +289,15 @@ function haKnapper() {
         const type = ny.attributes?.event_type;
         if (!type) return;
         try {
-          const r = await rpc("hjem_knapp", { p_entity: id, p_type: type, p_tid: ny.state });
+          // Tre forsøk (2 s og 6 s mellom): før gikk trykket tapt om Supabase var treg én gang (gk-brev-4-25).
+          // p_tid er knappens tidsstempel, så serveren kan se det samme trykket to ganger.
+          let r = null, sisteFeil = null;
+          for (const vent of [0, 2000, 6000]) {
+            if (vent) await new Promise((ok) => setTimeout(ok, vent));
+            try { r = await rpc("hjem_knapp", { p_entity: id, p_type: type, p_tid: ny.state }); sisteFeil = null; break; }
+            catch (f) { sisteFeil = f; logg(`knapp ${id}: forsøk feilet (${f.message})`); }
+          }
+          if (sisteFeil) throw sisteFeil;
           if (!r) return;
           logg(`knapp ${id} (${type}): ${r.melding ?? JSON.stringify(r)}`);
           // 0.6.0: HA-handlinger (f.eks. Teslaen) kjøres her, rett i Home Assistant

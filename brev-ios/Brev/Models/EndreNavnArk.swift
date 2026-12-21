@@ -235,7 +235,7 @@ struct EndreNavnArk: View {
                 case .ok?:
                     Text("Lagret").font(.caption).foregroundStyle(.green)
                 case .feil(let tekst)?:
-                    Text(tekst).font(.caption).foregroundStyle(.red)
+                    Text(tekst).font(.caption).foregroundStyle(.orange)
                 case .tillatelse?:
                     Text("Google må gi Brev lov til å endre kontakter").font(.caption).foregroundStyle(.orange)
                 case nil:

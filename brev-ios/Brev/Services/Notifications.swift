@@ -124,7 +124,8 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
             let kopier = EgenKopi.ids   // kopien til deg selv av det du sender fra sparhell, varsles ikke
             let fresh = mails.filter { $0.uid > lastSeen && !$0.isSeen && !kopier.contains($0.info.messageId?.description ?? "") }
                 .sorted { $0.date < $1.date }
-            if let maxUID = mails.map(\.uid).max() { Self.setLastSeenUID(maxUID, for: account.id) }
+            // Høyeste UID lagres først når varslene er vist: går bakgrunnstiden ut midt i, varsles de neste gang (gk-brev-1-18)
+            let maxUID = mails.map(\.uid).max()
             // Reglene kjøres også når appen ikke er åpen, og det de rydder bort (spam o.l.) varsles ikke (fra 0.24)
             let quiet = await self.mail?.applyRulesInBackground(fresh) ?? []
             for m in mails where !m.isSeen && !quiet.contains(m.id) {
@@ -134,6 +135,7 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
             }
             // Med ekte push varsler serveren (brev-push), så Brev ikke varsler to ganger
             guard prefs.enabled, lastSeen > 0, !PushAPI.aktiv else {
+                if let maxUID { Self.setLastSeenUID(maxUID, for: account.id) }
                 await service.disconnect()
                 continue
             }
@@ -142,7 +144,9 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
                 var message: Message?
                 if prefs.showPreview { message = try? await service.fetchMessage(mail) }
                 await notify(mail, message: message, account: account, prefs: prefs)
+                Self.setLastSeenUID(mail.uid, for: account.id)
             }
+            if let maxUID { Self.setLastSeenUID(maxUID, for: account.id) }
             await service.disconnect()
         }
         await mail?.ryddEgenKopi()

@@ -13,8 +13,8 @@ struct MacInnloggingArk: View {
             VStack(alignment: .leading, spacing: 8) {
                 Label("Logg inn i gjørelista", systemImage: "person.crop.circle.badge.exclamationmark")
                     .font(.title2.weight(.semibold))
-                Text("Brev på Macen trenger innloggingen for å hente reglene og filtrene fra iPhone, sende «Send senere» fra serveren, lage gjøremål og hente standardsignaturene. Uten den blir for eksempel e-post som en regel skulle ryddet bort, liggende i innboksen.")
-                    .foregroundStyle(.secondary)
+                Text("Trengs for **regler og filtre**, **Send senere**, **gjøremål** og **signaturer**.\nUten den blir e-post som en regel skulle ryddet, liggende i innboksen.")
+                    .foregroundStyle(.primary)   // ikke grå tekstvegg (gk-brev-4-17)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding([.horizontal, .top], 20)

@@ -28,7 +28,8 @@ struct TaskComposerView: View {
                         .lineLimit(2...6)
                 } footer: {
                     if drafting {
-                        Label("Fyller ut med Apple Intelligence", systemImage: "sparkles")
+                        // Gøy KI-venting, ikke tørr statuslinje (gk-brev-2-19)
+                        KIVenter(tekst: "Fyller ut med Apple Intelligence", liten: true)
                     } else if filled {
                         Label("Foreslått ut fra e-posten – rett det du vil", systemImage: "sparkles")
                     }
@@ -75,7 +76,7 @@ struct TaskComposerView: View {
                 }
 
                 if let error {
-                    Text(error).font(.footnote).foregroundStyle(.red)
+                    Text(error).font(.footnote).foregroundStyle(.orange)
                 }
             }
             .navigationTitle("Nytt gjøremål")
@@ -112,7 +113,7 @@ struct TaskComposerView: View {
         if let drafted = await TaskDrafter.draft(subject: item.subject, body: text, sender: item.senderName,
                                                  received: item.date, projects: tasks.projects),
            draft.title.isEmpty {
-            draft = drafted
+            withAnimation(.snappy) { draft = drafted }
             filled = true
         }
     }
@@ -256,7 +257,7 @@ struct GjoremalArk: View {
                         Text("Slik ser det ut i Gjøreliste")
                     } footer: {
                         if let feil = tasks.error {
-                            Text(feil).foregroundStyle(.red)
+                            Text(feil).foregroundStyle(.orange)
                         } else if t.isOpen {
                             Text("Arkiverer du e-posten, er gjøremålet gjort og du får poengene.")
                         }

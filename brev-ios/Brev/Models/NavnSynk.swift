@@ -87,6 +87,11 @@ enum NavnSynk {
         set { UserDefaults.standard.set(Array(newValue), forKey: venterKey) }
     }
 
+    /// Merkes som «venter» med en gang navnet lagres, før opplastingen starter: avsluttes appen før den rakk
+    /// å starte, slettet neste synk navnet som «fjernet på den andre enheten» (gk-brev-3-23)
+    @MainActor
+    static func merkVenterNå(_ adresse: String) { merkVenter(adresse.lowercased(), true) }
+
     @MainActor
     private static func merkVenter(_ adresse: String, _ på: Bool) {
         if på { venter.insert(adresse) } else { venter.remove(adresse) }
@@ -185,9 +190,17 @@ enum NavnSynk {
         for adresse in venterTidligere {
             await lastOppTidligere(NameBook.tidligere(for: adresse), for: adresse)
         }
-        guard let (data, status) = await request("/rest/v1/brev_navn_tidligere?select=adresse,til,navn&order=til&limit=1000",
-                                                 method: "GET"),
-              status == 200, let rader = try? JSONDecoder().decode([TidligereRad].self, from: data) else { return }
+        // Side for side, som brev_navn: før kom bare de første 1000, og resten forsvant ved erstattTidligere (gk-brev-3-23)
+        var rader: [TidligereRad] = []
+        var fra = 0
+        while true {
+            guard let (data, status) = await request("/rest/v1/brev_navn_tidligere?select=adresse,til,navn&order=til,adresse&limit=1000&offset=\(fra)",
+                                                     method: "GET"),
+                  status == 200, let side = try? JSONDecoder().decode([TidligereRad].self, from: data) else { return }
+            rader += side
+            if side.count < 1000 { break }
+            fra += 1000
+        }
         let ventende = venterTidligere
         var alle: [String: [NameBook.Tidligere]] = [:]
         for r in rader {

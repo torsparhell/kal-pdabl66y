@@ -2,7 +2,7 @@ import SwiftUI
 import SwiftMail
 
 /// Varsel når navnet på avsenderen ikke stemmer med navnet i signaturen (Tor 5.12.2026).
-/// Eksempel: «Nestleder Foreningen» <nestleder@…> som signerer «Janne L. Håkonsen».
+/// Eksempel: «Nestleder Foreningen» <nestleder@…> som signerer «Kari L. Nordmann».
 /// Alt skjer på enheten, uten KI: signaturen finnes ut fra hilsenen («Mvh», «Hilsen», «Best regards» …)
 /// eller skillelinja «-- », og navnet er linja etter.
 enum Signaturnavn {
@@ -17,8 +17,8 @@ enum Signaturnavn {
     static func navn(i tekst: String) -> String? { kandidater(i: tekst).first }
 
     /// Navnet etter hilsenen først, så navnelinjer helt nederst i teksten.
-    /// Varselet vises bare når ingen av dem stemmer med avsenderen: «Takk Tuva.» øverst og
-    /// «Stine Høivik» nederst er Stine som takker Tuva, ikke Tuva som signerer (Tor 9.12.2026).
+    /// Varselet vises bare når ingen av dem stemmer med avsenderen: «Takk Ola.» øverst og
+    /// «Kari Nordmann» nederst er Kari som takker Ola, ikke Ola som signerer (Tor 9.12.2026).
     static func kandidater(i tekst: String) -> [String] {
         var linjer: [String] = []
         for rå in tekst.components(separatedBy: .newlines) {
@@ -28,11 +28,11 @@ enum Signaturnavn {
             if erSitatstart(l, lower) { break }
             linjer.append(l)
         }
-        // Siste hilsen eller «-- » i teksten. «Takk Tuva» er en takk til mottakeren, ikke en signatur.
+        // Siste hilsen eller «-- » i teksten. «Takk Ola» er en takk til mottakeren, ikke en signatur.
         guard let i = linjer.lastIndex(where: { (erHilsen($0) && !erTakkTil($0)) || $0 == "--" || $0 == "-- " })
         else { return [] }
         var navn: String?
-        // «Mvh Janne» / «Hilsen, Janne» på samme linje
+        // «Mvh Kari» / «Hilsen, Kari» på samme linje
         if let rest = navnEtterHilsen(linjer[i]), let n = somNavn(rest) { navn = n }
         else if let l = linjer.dropFirst(i + 1).prefix(3).first(where: { !$0.isEmpty }) { navn = somNavn(l) }
         guard let navn else { return [] }
@@ -41,7 +41,7 @@ enum Signaturnavn {
         return [navn] + nederst.filter { $0 != navn }
     }
 
-    /// «Takk Tuva» / «Tusen takk, Janne» – takken går til noen, navnet er ikke avsenderens
+    /// «Takk Ola» / «Tusen takk, Per» – takken går til noen, navnet er ikke avsenderens
     private static func erTakkTil(_ linje: String) -> Bool {
         let l = linje.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: " ,.!:-"))
         guard let t = ["tusen takk", "takk"].first(where: { l.hasPrefix($0) }) else { return false }
@@ -95,8 +95,8 @@ enum Signaturnavn {
         return Set(renset.components(separatedBy: CharacterSet.letters.inverted).filter { $0.count >= 2 })
     }
 
-    /// Stemmer navnet med signaturen? Ett felles ord holder («Janne» = «Janne L. Håkonsen»).
-    /// Ordene i adressen teller også (janne.hakonsen@… signert «Janne»).
+    /// Stemmer navnet med signaturen? Ett felles ord holder («Kari» = «Kari L. Nordmann»).
+    /// Ordene i adressen teller også (janne.hakonsen@… signert «Kari»).
     static func stemmer(navn: String, adresse: String, signatur: String) -> Bool {
         let sig = ord(signatur)
         guard !sig.isEmpty else { return true }
@@ -142,7 +142,7 @@ enum Signaturnavn {
     }
 }
 
-/// Raden over teksten i leseren: «Signert Janne L. Håkonsen – navnet er Nestleder Foreningen». Endre navn / Ikke vis igjen.
+/// Raden over teksten i leseren: «Signert Kari L. Nordmann – navnet er Nestleder Foreningen». Endre navn / Ikke vis igjen.
 struct SignaturVarsel: View {
     let item: MailItem
     let tekst: () -> String

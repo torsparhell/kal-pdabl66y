@@ -65,9 +65,13 @@ struct MoteSvarLinje: View {
 
     /// «ons. 3. feb 2027 kl. 09:00», heldagsmøter uten klokkeslett
     static func tid(_ inv: Invitation) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "nb_NO")
-        f.dateFormat = inv.allDay ? "EEE d. MMM yyyy" : "EEE d. MMM yyyy 'kl.' HH:mm"
-        return f.string(from: inv.start)
+        (inv.allDay ? dagFormat : tidFormat).string(from: inv.start)
     }
+    /// Lages én gang, ikke per rad (gk-brev-3-26)
+    private static let dagFormat: DateFormatter = {
+        let f = DateFormatter(); f.locale = Locale(identifier: "nb_NO"); f.dateFormat = "EEE d. MMM yyyy"; return f
+    }()
+    private static let tidFormat: DateFormatter = {
+        let f = DateFormatter(); f.locale = Locale(identifier: "nb_NO"); f.dateFormat = "EEE d. MMM yyyy 'kl.' HH:mm"; return f
+    }()
 }

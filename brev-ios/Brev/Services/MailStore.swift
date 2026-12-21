@@ -309,7 +309,7 @@ final class MailStore: ObservableObject {
         let tekster = tekstIndeks ?? [:]
         let local = await Task.detached(priority: .userInitiated) {
             let pool = loaded + Self.indexPool(indexFilter)
-            // Også teksten i e-postene fra de siste 30 dagene (Tor 17.12.2026: «Iren» sto bare i teksten)
+            // Også teksten i e-postene fra de siste 30 dagene (Tor 17.12.2026: et navn sto bare i teksten)
             return Self.merge(pool.filter { query.matches($0, tekst: tekster[TekstIndeks.nøkkel($0)]?.t) },
                               cached?.results ?? [])
         }.value
@@ -800,7 +800,7 @@ final class MailStore: ObservableObject {
     }
 
     /// Alle du har sendt e-post til, hentet fra Sendt-mappen på serveren (ikke bare det som er lastet i appen),
-    /// så de blir foreslått i Til/Kopi (Tor 15.12.2026: Oresta ble ikke foreslått). Høyst én gang i døgnet;
+    /// så de blir foreslått i Til/Kopi (Tor 15.12.2026: en kontakt ble ikke foreslått). Høyst én gang i døgnet;
     /// bare toppfeltene hentes, ikke selve e-postene. Jo oftere du har skrevet til noen, jo høyere opp.
     func hentSendtMottakere() async {
         let nøkkel = "brev.sendtMottakereHentet"
@@ -2104,7 +2104,12 @@ final class MailStore: ObservableObject {
             if adresse.contains("@") {
                 // Lagringen huskes, så Angre kan vente på den før adressen fjernes igjen (gjennomgang 12.12.2026)
                 let navn = item.senderName
-                let lagring = Task { _ = await IkkeSpam.lagre(adresse, navn: navn) }
+                // Feiler lagringen, sier feilbanneret fra – ellers havner neste e-post fra avsenderen i spam igjen (gk-brev-3-04)
+                let lagring = Task { @MainActor [weak self] in
+                    if !(await IkkeSpam.lagre(adresse, navn: navn)) {
+                        self?.actionError = "«Ikke spam» for \(adresse) ble ikke lagret på serveren. Neste e-post derfra kan havne i spam."
+                    }
+                }
                 ikkeSpamLagring[adresse] = lagring
                 await lagring.value
             }

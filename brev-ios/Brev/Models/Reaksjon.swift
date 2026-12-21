@@ -182,7 +182,7 @@ enum ReaksjonLokal {
     }
 }
 
-/// Reaksjonene under en e-post (😊 Stine Høivik, 👍 2) og knappen for å reagere selv.
+/// Reaksjonene under en e-post (😊 Kari Nordmann, 👍 2) og knappen for å reagere selv.
 /// Plassert nederst til venstre i kortet, med Svar/Videresend til høyre (iPhone), og over
 /// svarknappene på Mac.
 struct ReaksjonsRad: View {

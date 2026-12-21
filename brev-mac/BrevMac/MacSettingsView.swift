@@ -65,7 +65,7 @@ private struct GeneralPane: View {
             } header: {
                 Text("Fiken")
             } footer: {
-                Text("Høyreklikk en faktura → Send til Fiken, eller trykk Fiken-knappen over e-posten. Brev videresender e-posten med vedleggene til denne adressen.")
+                Text("Høyreklikk en faktura → **Send til Fiken**. E-posten videresendes hit med vedleggene.")
                     .font(.callout).foregroundStyle(.secondary)
             }
             Section {

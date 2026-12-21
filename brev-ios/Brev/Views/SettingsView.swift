@@ -184,7 +184,7 @@ struct SettingsView: View {
         } header: {
             Text("Kalender")
         } footer: {
-            Text("Brev leser e-posten på telefonen (ingenting sendes noe sted) og foreslår en kalenderhendelse når noen foreslår et møte, en avtale eller en dato.")
+            Text("Brev foreslår en kalenderhendelse når en e-post foreslår et møte eller en dato.")
         }
 
     }
@@ -240,7 +240,7 @@ struct SettingsView: View {
         } header: {
             Text("Gjøremål")
         } footer: {
-            Text("Gjøremålet øverst velges ut fra fristene dine, tiden på døgnet og hvor mye du har gjort i dag – det viktigste, en kjapp start eller mest igjen for minst tid. Trykk for å åpne det i Gjøreliste, på sirkelen for å huke det av. Forslag fra e-post er eksperimentelt. Brev leser nye e-poster på telefonen og foreslår et gjøremål når noen ber deg om noe. Forslaget lagres i gjørelista som et forslag du godkjenner, endrer eller avviser. Du kan alltid lage et gjøremål selv fra en e-post (hold inne, eller menyen i e-posten).")
+            Text("**Gjøremålet øverst:** valgt ut fra frister og hva du har gjort i dag. Trykk for å åpne, sirkelen huker av.\n**Forslag fra e-post:** du godkjenner, endrer eller avviser dem.\nLag selv: hold inne på en e-post.")
         }
 
         Section {
@@ -291,7 +291,7 @@ struct SettingsView: View {
         } header: {
             Text("Samme e-post i flere kontoer")
         } footer: {
-            Text("tor@sparhell.no videresender til Gmail. Når du arkiverer eller sletter en e-post, arkiveres samme e-post i innboksen til de andre kontoene også. «Rydd opp nå» arkiverer det i sparhell-innboksen som du allerede har arkivert eller slettet i Gmail. E-post som ikke finnes i Gmail, røres ikke.")
+            Text("**Arkiverer eller sletter du**, skjer det samme med kopien i de andre innboksene.\n**«Rydd opp nå»** arkiverer det du alt har ryddet i den andre kontoen.")
         }
 
         Section("Sortering") {
@@ -413,7 +413,7 @@ struct AccountEditView: View {
                 } header: {
                     Text("Innboks og sending")
                 } footer: {
-                    Text("Slå av «Vis innboksen» hvis e-posten til denne kontoen videresendes til en annen konto, så du ikke ser alt to ganger. Sendt og Kladd vises fortsatt, og du kan sende fra kontoen. «Svar og send fra» gjør at svar på e-post i denne kontoen sendes fra en annen adresse, for eksempel at Gmail-svar går ut fra tor@sparhell.no.")
+                    Text("**Vis innboksen av:** når kontoen videresendes til en annen, så du ikke ser alt to ganger.\n**Svar og send fra:** svar går ut fra en annen av adressene dine.")
                 }
 
                 Section {
@@ -425,7 +425,7 @@ struct AccountEditView: View {
                             if paused { mail.pause(account.id) } else { Task { await mail.refresh() } }
                         }))
                 } footer: {
-                    Text("En pauset konto hentes ikke, og e-posten fra den vises ikke i Brev. Ingenting slettes på serveren, og innstillingene beholdes. Slå av pausen for å hente e-posten igjen.")
+                    Text("**Pauset:** e-posten hentes og vises ikke. Ingenting slettes.")
                 }
             }
 

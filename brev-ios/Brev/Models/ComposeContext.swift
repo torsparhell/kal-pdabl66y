@@ -260,6 +260,7 @@ struct ComposeContext: Identifiable {
             switch q.name.lowercased() {
             case "to": c.to = [c.to, v].filter { !$0.isEmpty }.joined(separator: ", ")
             case "cc": c.cc = v
+            case "bcc": c.bcc = v   // før forsvant blindkopien stille (gk-brev-3-27)
             case "subject": c.subject = v
             case "body": c.body = v
             default: break

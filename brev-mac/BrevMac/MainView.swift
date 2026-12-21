@@ -109,6 +109,14 @@ struct MainView: View {
                 .help("Ny e-post (⌘N)")
             }
         }
+        // Postkassen fra forrige gang (gk-brev-4-22): scope og mappe settes ved oppstart, uten å tømme valget
+        .task {
+            guard let item = state.sidebar, item != .inbox(nil) else { return }
+            mail.accountFilter = item.accountFilter
+            mail.scope = item.scope
+            if case .folder(let folder) = item.scope { await mail.loadFolder(folder) }
+            if case .egenMappe(let konto, let navn) = item.scope { await mail.loadEgenMappe(konto, navn) }
+        }
         .onChange(of: state.sidebar) { _, item in
             guard let item else { return }
             state.selection = []

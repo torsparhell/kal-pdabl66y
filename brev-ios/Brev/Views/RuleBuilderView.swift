@@ -125,10 +125,8 @@ struct RuleBuilderView: View {
                         .foregroundStyle(Theme.accent)
                 }
             case .working:
-                HStack(spacing: 10) {
-                    ProgressView()
-                    Text("Claude undersøker e-posten").foregroundStyle(.secondary)
-                }
+                KIVenter(tekst: "Claude undersøker e-posten")
+                    .transition(.opacity)
             case .ready:
                 if let suggestion {
                     let target = existingRule(for: suggestion)

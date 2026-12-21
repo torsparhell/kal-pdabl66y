@@ -417,7 +417,7 @@ private struct VedleggsvisningAnker: UIViewControllerRepresentable {
             // Bare tydelig nedover, og ikke når bildet er zoomet inn (da skal det rulle)
             guard ned.y > 0, ned.y > abs(ned.x) * 1.2 else { return false }
             // Bare bildet under fingeren teller. Med flere vedlegg ligger nabobildene klare utenfor skjermen,
-            // ofte i en annen zoom, og da startet dra-ned aldri (Tor 15.12.2026, tre bilder fra Bård)
+            // ofte i en annen zoom, og da startet dra-ned aldri (Tor 15.12.2026, tre bilder i én e-post)
             let punkt = pan.location(in: v)
             let underFingeren = Self.scrollvisninger(i: v).filter { s in
                 !s.isPagingEnabled && s.window != nil && !s.isHidden

@@ -85,7 +85,7 @@ final class ContactDirectory: ObservableObject {
         }
         for person in history { add(person.name, person.address, points: 3) }
         for contact in stored { add(contact.name, contact.address, points: 1) }
-        // Folk du selv har skrevet til, kommer alltid først (Tor 15.12.2026: Oresta ble ikke foreslått,
+        // Folk du selv har skrevet til, kommer alltid først (Tor 15.12.2026: en kontakt ble ikke foreslått,
         // mens avsendere fra søppelpost ble det)
         lastKjente()
         for (key, var verdi) in score {

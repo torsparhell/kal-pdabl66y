@@ -87,7 +87,7 @@ struct MailItem: Identifiable, Hashable, Sendable {
         return [replyAddress ?? sender].compactMap { $0 }
     }
 
-    /// Navnet på den «Svar» går til, til knappen («Svar Stine»)
+    /// Navnet på den «Svar» går til, til knappen («Svar Kari»)
     var svarNavn: String {
         let til = svarTil
         guard fraMeg, let første = til.first else { return senderName }

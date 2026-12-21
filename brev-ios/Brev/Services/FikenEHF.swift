@@ -110,7 +110,11 @@ final class FikenEHF: NSObject, ObservableObject, WKNavigationDelegate {
     /// Er e-posten et EHF-varsel fra en leverandør vi har regel for? (Laster reglene første gang.)
     func gjelder(_ item: MailItem) -> Bool {
         guard let navn = Self.leverandor(i: item) else { return false }
-        if !oppsettLastet { Task { await lastOppsett() } }
+        // Høyst ett forsøk i minuttet når oppsettet ikke kan hentes – før startet hver tegning et nytt nettkall (gk-brev-1-13)
+        if !oppsettLastet, Date().timeIntervalSince(sistForsøkt) > 60 {
+            sistForsøkt = Date()
+            Task { await lastOppsett() }
+        }
         return regel(for: navn) != nil
     }
 
@@ -124,6 +128,7 @@ final class FikenEHF: NSObject, ObservableObject, WKNavigationDelegate {
     // MARK: Supabase (reglene og hva som er sendt – felles for iPhone og Mac)
 
     private var laster: Task<Void, Never>?
+    private var sistForsøkt = Date.distantPast
 
     private static let køNøkkel = "brev.ehfSendtKø"
 

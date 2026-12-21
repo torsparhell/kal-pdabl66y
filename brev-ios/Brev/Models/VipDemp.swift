@@ -28,8 +28,20 @@ final class VipDemp: ObservableObject {
     /// Demper eller opphever dempingen for hele samtalen e-postene hører til
     func byttDemp(_ samtale: [MailItem]) {
         let ider = samtale.reduce(into: Set<String>()) { $0.formUnion(Self.samtaleIder($1)) }
-        if samtale.contains(where: erDempet) { dempet.subtract(ider) } else { dempet.formUnion(ider) }
-        UserDefaults.standard.set(Array(dempet.suffix(5000)), forKey: Self.dempNokkel)
+        // Lista lagres i rekkefølge, så det er de eldste som faller ut over 5000 – et Set har ingen rekkefølge,
+        // og suffix kastet tilfeldige samtaler (gk-brev-3-24)
+        var liste = UserDefaults.standard.stringArray(forKey: Self.dempNokkel) ?? Array(dempet)
+        if samtale.contains(where: erDempet) {
+            dempet.subtract(ider)
+            liste.removeAll { ider.contains($0) }
+        } else {
+            let nye = ider.subtracting(dempet)
+            dempet.formUnion(ider)
+            liste += nye.sorted()
+        }
+        liste = Array(liste.suffix(5000))
+        dempet = Set(liste)
+        UserDefaults.standard.set(liste, forKey: Self.dempNokkel)
     }
 
     /// Message-ID, In-Reply-To og References – samme nøkler som samtalene i MailStore bruker

@@ -131,7 +131,9 @@ struct DirectSwipe: ViewModifier {
 
     // MARK: Gest
 
-    @State private var haptic = UIImpactFeedbackGenerator(style: .medium)
+    /// Én felles generator: @State-startverdien ble laget på nytt hver gang raden ble tegnet (gk-brev-2-17)
+    private var haptic: UIImpactFeedbackGenerator { Self.fellesHaptikk }
+    private static let fellesHaptikk = UIImpactFeedbackGenerator(style: .medium)
 
     private func began() {
         haptic.prepare()

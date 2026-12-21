@@ -39,13 +39,13 @@ struct MacInvitationCard: View {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: invitation.isCancelled ? "calendar.badge.exclamationmark" : "calendar")
                     .font(.title2)
-                    .foregroundStyle(invitation.isCancelled ? .red : Theme.accent)
+                    .foregroundStyle(invitation.isCancelled ? .orange : Theme.accent)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(invitation.isCancelled ? "Avlyst: \(invitation.title)" : invitation.title)
                         .font(.headline)
                     // Året vises alltid, så du ser om møtet alt har vært (Tor 2.12.2026)
                     Text(whenText.capitalizedFirst)
-                        .foregroundStyle(invitation.end < Date() ? .red : .primary)
+                        .foregroundStyle(invitation.end < Date() ? .secondary : .primary)
                     if invitation.end < Date() {
                         Text("Dette møtet har allerede vært").font(.callout).foregroundStyle(.orange)
                     }
@@ -418,13 +418,32 @@ struct Vedleggsfil: Identifiable {
         navn = part.filename ?? part.suggestedFilename
         self.data = data
         let mappe = FileManager.default.temporaryDirectory
-            .appendingPathComponent("Brev-vedlegg/\(data.hashValue)", isDirectory: true)
+            // sha-en, ikke hashValue (som er ny for hver oppstart): samme vedlegg får samme mappe, og filene hoper seg
+            // ikke opp. Mapper eldre enn et døgn ryddes (gk-brev-4-11)
+            .appendingPathComponent("Brev-vedlegg/\(String(sha.prefix(24)))", isDirectory: true)
+        Self.ryddGamle()
         try? FileManager.default.createDirectory(at: mappe, withIntermediateDirectories: true)
         // Filnavnet kommer fra e-posten: bare siste ledd brukes, så «../» ikke kan skrive utenfor mappa
         // (som på iPhone; gjennomgang 12.12.2026)
         let trygt = (navn as NSString).lastPathComponent
         url = mappe.appendingPathComponent(trygt.isEmpty || trygt == "." || trygt == ".." ? "Vedlegg" : trygt)
         if !FileManager.default.fileExists(atPath: url.path) { try? data.write(to: url) }
+    }
+
+    /// Sletter vedleggsmapper som ikke er brukt på et døgn (én gang per oppstart)
+    private static var ryddet = false
+    private static func ryddGamle() {
+        guard !ryddet else { return }
+        ryddet = true
+        let rot = FileManager.default.temporaryDirectory.appendingPathComponent("Brev-vedlegg", isDirectory: true)
+        DispatchQueue.global(qos: .utility).async {
+            let fm = FileManager.default
+            let grense = Date().addingTimeInterval(-86400)
+            for u in (try? fm.contentsOfDirectory(at: rot, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] {
+                let dato = (try? u.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+                if dato < grense { try? fm.removeItem(at: u) }
+            }
+        }
     }
 
     var type: String {
@@ -543,7 +562,7 @@ struct MacUnsubscribeRow: View {
                     Text("Siden må bekreftes").foregroundStyle(.secondary)
                     Button("Åpne siden") { NSWorkspace.shared.open(url) }
                 case .failed(let text):
-                    Image(systemName: "xmark.circle").foregroundStyle(.red)
+                    Image(systemName: "xmark.circle").foregroundStyle(.orange)
                     Text(text).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -580,9 +599,16 @@ struct MacTaskSheet: View {
     @State private var due = Date()
     @State private var saving = false
     @State private var error: String?
+    /// Claude lager forslaget nå (gk-brev-4-21: før endret skjemaet seg plutselig uten noe tegn)
+    @State private var lagerForslag = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if lagerForslag {
+                KIVenter(tekst: "Claude fyller inn gjøremålet")
+                    .padding([.horizontal, .top], 20)
+                    .transition(.opacity)
+            }
             Form {
                 TextField("Gjøremål", text: $draft.title)
                 TextField("Beskrivelse", text: $draft.description, axis: .vertical).lineLimit(3...6)
@@ -618,15 +644,18 @@ struct MacTaskSheet: View {
             draft.title = item.subject
             let før = draft
             let body = message?.textBody ?? ""
-            if let forslag = await TaskDrafter.draft(subject: item.subject, body: body, sender: item.senderName,
-                                                   received: item.date, projects: tasks.projects) {
+            withAnimation(.snappy) { lagerForslag = true }
+            let forslag = await TaskDrafter.draft(subject: item.subject, body: body, sender: item.senderName,
+                                                  received: item.date, projects: tasks.projects)
+            withAnimation(.snappy) { lagerForslag = false }
+            if let forslag {
                 // Har du begynt å skrive i tittel eller beskrivelse, beholdes det du skrev (feiljakt b13-10)
                 let endretTittel = draft.title != før.title
                 let endretTekst = draft.description != før.description
                 var ny = forslag
                 if endretTittel { ny.title = draft.title }
                 if endretTekst { ny.description = draft.description }
-                draft = ny
+                withAnimation(.snappy) { draft = ny }
                 if let d = forslag.due, !hasDue { hasDue = true; due = d }
             }
         }

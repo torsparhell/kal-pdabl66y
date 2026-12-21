@@ -87,6 +87,24 @@ final class OppfolgingStore: ObservableObject {
         Task { await lastOpp(o) }
     }
 
+    /// «Ferdig» med angre-boble (gk-brev-2-14, 4-19): raden går ut av lista med en gang, men fjernes for godt
+    /// (og meldes til serveren) først når angrefristen er ute. Angre setter den tilbake.
+    func ferdigMedAngre(_ id: UUID) -> Angring? {
+        guard let i = all.firstIndex(where: { $0.id == id }) else { return nil }
+        let o = all.remove(at: i)
+        venterFerdig[id] = (o, i)
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(7))   // boblen står i 6 sekunder
+            guard let self, self.venterFerdig.removeValue(forKey: id) != nil else { return }
+            self.remove(id)
+        }
+        return Angring(tekst: "Påminnelsen er ferdig", fjernet: [], tilbake: { [weak self] in
+            guard let self, let (o, i) = self.venterFerdig.removeValue(forKey: id) else { return }
+            self.all.insert(o, at: min(i, self.all.count))
+        })
+    }
+    private var venterFerdig: [UUID: (Oppfolging, Int)] = [:]
+
     func remove(_ id: UUID) {
         all.removeAll { $0.id == id }
         save()

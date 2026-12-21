@@ -140,10 +140,8 @@ struct MacRuleBuilderView: View {
                 }
                 .buttonStyle(.plain)
             case .working:
-                HStack(spacing: 10) {
-                    ProgressView().controlSize(.small)
-                    Text("Claude undersøker e-posten").foregroundStyle(.secondary)
-                }
+                KIVenter(tekst: "Claude undersøker e-posten")
+                    .transition(.opacity)
             case .ready:
                 if let suggestion {
                     let target = existingRule(for: suggestion)

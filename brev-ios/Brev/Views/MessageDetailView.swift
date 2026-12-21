@@ -1298,7 +1298,7 @@ private struct InvitationCard: View {
         switch choice {
         case .accepted: return .green
         case .tentative: return .orange
-        case .declined: return .red
+        case .declined: return .secondary
         }
     }
 
@@ -1451,7 +1451,7 @@ private struct InvitationCard: View {
                 if let error {
                     Label(error, systemImage: "exclamationmark.triangle")
                         .font(.footnote)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(.orange)
                 }
             }
         }
@@ -1784,7 +1784,7 @@ struct InvitationDateTile: View {
     private static let month = format("MMMM")
 
     var body: some View {
-        let color = cancelled ? Color.red : Theme.accent
+        let color = cancelled ? Color.orange : Theme.accent
         let otherYear = !CalendarMath.cal.isDate(date, equalTo: Date(), toGranularity: .year)
         let showYear = true   // året står alltid (Tor 2.12.2026); rødt når det ikke er i år
         VStack(spacing: 0) {
@@ -1803,7 +1803,7 @@ struct InvitationDateTile: View {
             if showYear {
                 Text(String(CalendarMath.cal.component(.year, from: date)))
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(otherYear ? Color.red : Color.secondary)
+                    .foregroundStyle(otherYear ? Color.orange : Color.secondary)
                     .padding(.bottom, 3)
             }
         }
@@ -1893,22 +1893,13 @@ struct FikenCard: View {
                 if let feil {
                     Label(feil, systemImage: "exclamationmark.triangle.fill")
                         .font(.footnote)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .alert("Fiken-adressen", isPresented: $spørAdresse) {
-                TextField("navn@fiken.no", text: $adresse)
-                    .keyboardType(.emailAddress)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                Button("Lagre og send") {
-                    settings.fikenAddress = adresse.trimmingCharacters(in: .whitespaces)
-                    if settings.fikenOn { send() }
-                }
-                Button("Avbryt", role: .cancel) {}
-            } message: {
-                Text("Adressen i NLF Oslo sin Fiken som fakturaer skal videresendes til. Den lagres i Innstillinger → Fiken.")
+            .fikenAdresseSpørsmål(vis: $spørAdresse, adresse: $adresse) {
+                settings.fikenAddress = adresse.trimmingCharacters(in: .whitespaces)
+                if settings.fikenOn { send() }
             }
             .sensoryFeedback(.error, trigger: feil)
             .padding(12)
@@ -2083,7 +2074,7 @@ struct OutgoingCard: View {
         if entry.delivered == true {
             Label("Sendt", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
         } else if let error = entry.lastError {
-            Label("Ikke sendt: \(error)", systemImage: "exclamationmark.circle.fill").foregroundStyle(.red)
+            Label("Ikke sendt: \(error)", systemImage: "exclamationmark.circle.fill").foregroundStyle(.orange)
         } else if entry.scheduled == true, let at = entry.sendAfter {
             Label(at.formatted(.dateTime.weekday().hour().minute()), systemImage: "clock").foregroundStyle(Theme.accent)
         } else if let after = entry.sendAfter, after > Date() {
@@ -2206,4 +2197,21 @@ private struct AvmeldDialog: ViewModifier {
             }
     }
 
+}
+
+
+/// Spørsmålet om Fiken-adressen – ett sted, brukt både i innboksen og i e-posten (gk-brev-2-13: var laget to ganger)
+extension View {
+    func fikenAdresseSpørsmål(vis: Binding<Bool>, adresse: Binding<String>, lagreOgSend: @escaping () -> Void) -> some View {
+        alert("Fiken-adressen", isPresented: vis) {
+            TextField("navn@fiken.no", text: adresse)
+                .keyboardType(.emailAddress)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            Button("Lagre og send", action: lagreOgSend)
+            Button("Avbryt", role: .cancel) {}
+        } message: {
+            Text("Adressen i foreningens Fiken som fakturaer videresendes til. Den lagres i Innstillinger → Fiken.")
+        }
+    }
 }

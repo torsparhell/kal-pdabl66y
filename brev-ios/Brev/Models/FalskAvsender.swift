@@ -9,11 +9,14 @@ import SwiftMail
 extension MailItem {
     var avsenderAdvarsel: String? {
         let adresse = senderAddress.lowercased()
-        guard !adresse.isEmpty, !MailItem.egneAdresser.contains(adresse) else { return nil }
+        guard !adresse.isEmpty else { return nil }
+        let egen = MailItem.egneAdresser.contains(adresse)
         let domene = adresse.split(separator: "@").last.map(String.init) ?? ""
 
         // 1. Navnet viser en annen adresse enn den e-posten faktisk kommer fra («PayPal <service@paypal.com>» <x@svindel.ru>)
-        if let navn = sender?.name?.lowercased(),
+        // Egne adresser: navnesjekken hoppes over (egne svar og videresendinger), men DMARC-sjekken under gjelder
+        // fortsatt – svindel som later som den er fra deg selv skal advares (gk-brev-3-25)
+        if !egen, let navn = sender?.name?.lowercased(),
            let treff = navn.range(of: #"[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}"#, options: .regularExpression) {
             let vist = String(navn[treff])
             let vistDomene = vist.split(separator: "@").last.map(String.init) ?? ""
@@ -47,10 +50,10 @@ struct FalskAvsenderRad: View {
             } icon: {
                 Image(systemName: "exclamationmark.shield.fill")
             }
-            .foregroundStyle(.red)
+            .foregroundStyle(.orange)
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .accessibilityElement(children: .combine)
         }
     }

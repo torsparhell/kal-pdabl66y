@@ -6,11 +6,7 @@ import SwiftUI
 struct MoteLeserLinje: View {
     var body: some View {
         HStack(spacing: 8) {
-            ProgressView()
-                .controlSize(.small)
-            Text("Ser etter møter i e-posten")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+            KIVenter(tekst: "Claude ser etter møter i e-posten", liten: true)
             Spacer(minLength: 0)
         }
         .padding(.vertical, 6)
