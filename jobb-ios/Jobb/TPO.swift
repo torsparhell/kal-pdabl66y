@@ -169,6 +169,7 @@ struct TPOPage: View {
     @State private var sok = ""
     /// Dagen som er åpnet (trykk på en dag, eller «Se i Jobb» i Almanakk)
     @State private var sti: [String] = []
+    @State private var visKalender = false
 
     var body: some View {
         NavigationStack(path: $sti) {
@@ -179,10 +180,16 @@ struct TPOPage: View {
                         // «Hentet …» i undertittelen, og «Oppdater fra TPO» i verktøylinja.
                         if isOld(s) || store.tpoTrengerInnlogging { hentSection(s) }
                         avvikSection(s)
+                        frikjopSection(s)
+                        // Ukeslinje fra kalenderen øverst, som i Brev, og dine to dager rett under (Tor 21.12.2026)
+                        Section {
+                            TPOUkeslinje(snap: s, store: store, apneDag: { sti.append($0) }, apneKalender: { visKalender = true })
+                                .listRowInsets(EdgeInsets())
+                        }
+                        mineSection(s)
                         avvistSection
                         varselSection(s)
-                        mineSection(s)
-                        dagslisteSection(s)
+                        rammeSection(s)
                         ledigeSection(s)
                         kommendeSection(s)
                     } else {
@@ -200,6 +207,7 @@ struct TPOPage: View {
                 }
             }
             .listStyle(.insetGrouped)
+            .navigationDestination(isPresented: $visKalender) { if let s = store.tpo { LedigeKalender(snap: s, store: store) } }
             .overlay(alignment: .bottom) {
                 if let forrige = tomtForrige {
                     AngreBoble(angre: {
@@ -225,12 +233,6 @@ struct TPOPage: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showLogin = true } label: { Label("Oppdater fra TPO", systemImage: "arrow.clockwise") }
-                }
-                // Kalender med dagsverkene dine, som i TPO (Tor 21.12.2026, skisse B) – samme side som «Ledige tjenester»
-                if let s = store.tpo {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        NavigationLink { LedigeKalender(snap: s, store: store) } label: { Label("Kalender", systemImage: "calendar") }
-                    }
                 }
             }
             .sheet(isPresented: $showLogin) {
@@ -340,15 +342,6 @@ struct TPOPage: View {
         let ventende = Set(svar.map(\.nokkel))
         let avvik = samlet.avvik.filter { !settNaa.contains($0) && !ventende.contains(TPOAvvik.nokkelFor($0)) }
         let rode = samlet.feil
-        let okDager = samlet.ok
-        // Frikjøp som stemmer: én grønn linje i stedet for et avvik (Tor 18.12.2026)
-        if !okDager.isEmpty {
-            Section {
-                Label("Frikjøp registrert: \(TPOFormat.korteDatoer(okDager))", systemImage: "checkmark.circle.fill")
-                    .font(.subheadline)
-                    .foregroundStyle(.green)
-            }
-        }
         if !avvik.isEmpty || sistSvar != nil {
             Section {
                 if let g = sistSvar {
@@ -418,6 +411,89 @@ struct TPOPage: View {
                     }
                 }
             }
+        }
+    }
+
+    /// Frikjøp som stemmer: én grønn linje (Tor 18.12.2026). Kan trykkes bort, og kommer bare igjen
+    /// når dagene endrer seg (Tor 21.12.2026).
+    @AppStorage("tpo.frikjop.sett") private var frikjopSett = ""
+    @ViewBuilder private func frikjopSection(_ s: TPOSnapshot) -> some View {
+        let okDager = TPOAvvik.frikjopOK(s, PrivateCalendar.load())
+        let nokkel = okDager.sorted().joined(separator: ",")
+        if !okDager.isEmpty && nokkel != frikjopSett {
+            Section {
+                HStack(alignment: .firstTextBaseline) {
+                    Label("Frikjøp registrert: \(TPOFormat.korteDatoer(okDager))", systemImage: "checkmark.circle.fill")
+                        .font(.subheadline)
+                        .foregroundStyle(.green)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 4)
+                    Button { withAnimation { frikjopSett = nokkel } } label: {
+                        Image(systemName: "xmark.circle.fill").font(.title3).foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Skjul til noe endrer seg")
+                }
+            }
+        }
+    }
+
+    /// Rammene på stasjonen. Trykk på en ramme viser dagsverket deres. Alle andre på jobb ligger bak
+    /// «Alle på jobb» (Tor 21.12.2026: «vis meg bare rammene og la resten ligge bak en meny»).
+    @State private var apneRammer = Set<String>()
+    @ViewBuilder private func rammeSection(_ s: TPOSnapshot) -> some View {
+        let dager = s.dagsliste.keys.sorted()
+        let rader = (s.dagsliste[dag] ?? s.dagsliste[dager.first ?? ""] ?? [])
+        let ramme = rader.filter(\.erRamme)
+        Section {
+            if dager.count > 1 {
+                Picker("Dag", selection: $dag) {
+                    ForEach(dager, id: \.self) { Text(TPOFormat.dayLabel($0)).tag($0) }
+                }
+                .pickerStyle(.segmented)
+            }
+            if ramme.isEmpty {
+                Text("Ingen ramme").font(.subheadline).foregroundStyle(.secondary)
+            }
+            ForEach(ramme) { r in
+                Button {
+                    withAnimation(.snappy) { if apneRammer.contains(r.id) { apneRammer.remove(r.id) } else { apneRammer.insert(r.id) } }
+                } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(r.navn).bold().fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 6)
+                            Text("\(r.start)–\(r.slutt)").monospacedDigit().fixedSize()
+                            Image(systemName: "chevron.down").font(.caption.bold()).foregroundStyle(.secondary)
+                                .rotationEffect(.degrees(apneRammer.contains(r.id) ? 180 : 0))
+                        }
+                        if apneRammer.contains(r.id) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack(spacing: 8) {
+                                    Text("Dv \(r.dv)").font(.subheadline.bold())
+                                    if !r.materiell.isEmpty { Text(r.materiell).font(.subheadline.bold()).foregroundStyle(.orange) }
+                                }
+                                Text(r.oppgaver).font(.subheadline).foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .transition(.opacity.combined(with: .move(edge: .top)))
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            NavigationLink {
+                TPOPaaJobb(snap: s, dag: dag)
+            } label: {
+                HStack {
+                    Label("Alle på jobb", systemImage: "person.2")
+                    Spacer()
+                    Text("\(rader.count)").foregroundStyle(.secondary).monospacedDigit()
+                }
+            }
+        } header: {
+            Text("Ramme – \(s.base)")
         }
     }
 
@@ -501,6 +577,9 @@ struct TPOPage: View {
         let privat = PrivateCalendar.load()
         let kommende = s.ledige.filter { $0.start >= TPOFormat.today() }.sorted { $0.start < $1.start }
         Section {
+            if kommende.isEmpty {
+                Text("Ingen ledige tjenester nå").font(.subheadline).foregroundStyle(.secondary)
+            }
             ForEach(kommende.prefix(8)) { v in
                 let r = LedigeKalender.vurder(v, snap: s, privat: privat)
                 HStack {
@@ -521,6 +600,8 @@ struct TPOPage: View {
                     Text("\(s.ledige.count) neste 31 dager").foregroundStyle(.secondary)
                 }
             }
+        } header: {
+            Text("Ledige tjenester")
         } footer: {
             Text("Kalender med dine dagsverk, ledige tjenester og private avtaler fra Almanakk – og hva som krasjer. Trykk en dag for å se dagsverket.")
         }
@@ -593,7 +674,8 @@ struct LedigeKalender: View {
     @State private var visKalendere = false
     /// Kalendere du har slått av (nøkkel fra Almanakk, eller «dagsverk» / «ledige»)
     @AppStorage("kal.skjult") private var skjultRaw = ""
-    private var skjult: Set<String> { Set(skjultRaw.split(separator: "\n").map(String.init)) }
+    private var skjult: Set<String> { Self.skjult(skjultRaw) }
+    static func skjult(_ raw: String) -> Set<String> { Set(raw.split(separator: "\n").map(String.init)) }
     private func sett(_ key: String, vis: Bool) {
         var s = skjult
         if vis { s.remove(key) } else { s.insert(key) }
@@ -628,12 +710,14 @@ struct LedigeKalender: View {
     }
 
     /// Det som står på en dag i kalenderen
-    private func items(_ day: Date) -> [JKItem] {
+    private func items(_ day: Date) -> [JKItem] { Self.items(day, snap: snap, privat: privat, skjult: skjult) }
+
+    /// Samme innhold i hele kalenderen og i ukeslinja øverst i TPO (Tor 21.12.2026)
+    static func items(_ day: Date, snap: TPOSnapshot, privat: PrivateCalendar?, skjult: Set<String>) -> [JKItem] {
         let key = TPOTime.ymd(day)
         let cal = JK.cal
         let dayStart = cal.startOfDay(for: day), dayEnd = JK.add(.day, 1, dayStart)
         var out: [JKItem] = []
-        let skjult = self.skjult
         for e in privat?.visibleEvents ?? [] where e.start < dayEnd && e.end > dayStart && !skjult.contains(e.calendarKey) {
             if !e.allDay && e.end.timeIntervalSince(e.start) < 20 * 3600 && TPOTime.ymd(e.start) != key { continue }
             out.append(JKItem(id: "p-" + e.id, title: e.title, start: e.start, end: e.end, allDay: e.allDay,
@@ -653,7 +737,7 @@ struct LedigeKalender: View {
         }
         let ledige = snap.ledige.filter { $0.start.hasPrefix(key) }
         if !ledige.isEmpty && !skjult.contains("ledige") {
-            let ok = ledige.contains { vurder($0).nivaa == .passer }
+            let ok = ledige.contains { vurder($0, snap: snap, privat: privat).nivaa == .passer }
             out.append(JKItem(id: "l-" + key, title: "\(ledige.count) ledig", start: dayStart.addingTimeInterval(12 * 3600), end: dayStart.addingTimeInterval(13 * 3600),
                               allDay: false, color: ok ? .green : .gray, kind: .ledig))
         }
@@ -1062,3 +1146,114 @@ enum JobbSvar {
         }
     }
 }
+
+
+// MARK: - Ukeslinje øverst i TPO (Tor 21.12.2026: «gjør som Brev gjør»)
+
+/// Én ukesrad fra kalenderen med dagsverkene dine. «Uka før og etter» viser tre uker, og månedsnavnet
+/// åpner hele kalenderen. Trykk på en dag åpner dagssiden.
+struct TPOUkeslinje: View {
+    let snap: TPOSnapshot
+    @ObservedObject var store: WebStore
+    var apneDag: (String) -> Void
+    var apneKalender: () -> Void
+    @State private var utvidet = false
+    @State private var privat = PrivateCalendar.load()
+    @AppStorage("kal.skjult") private var skjultRaw = ""
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private static let maaned: DateFormatter = {
+        let f = DateFormatter(); f.locale = Locale(identifier: "nb_NO"); f.timeZone = TPOTime.tz; f.dateFormat = "LLLL yyyy"; return f
+    }()
+
+    var body: some View {
+        let mandag = JK.monday(Date())
+        let skjult = LedigeKalender.skjult(skjultRaw)
+        VStack(spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Button { apneKalender() } label: {
+                    HStack(spacing: 4) {
+                        Text(Self.maaned.string(from: Date()).capitalized(with: Locale(identifier: "nb_NO"))).font(.headline)
+                        Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Åpner hele kalenderen")
+                Spacer(minLength: 4)
+                Button {
+                    withAnimation(reduceMotion ? nil : .snappy) { utvidet.toggle() }
+                } label: {
+                    Label(utvidet ? "Bare denne uka" : "Uka før og etter", systemImage: utvidet ? "chevron.up" : "chevron.down")
+                        .font(.subheadline)
+                }
+                .buttonStyle(.borderless)
+                .frame(minHeight: 44)
+            }
+            .padding(.horizontal, 12)
+            HStack(spacing: 0) {
+                ForEach(Array(["M", "T", "O", "T", "F", "L", "S"].enumerated()), id: \.offset) { _, n in
+                    Text(n).font(.caption2.weight(.semibold)).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                }
+            }
+            .padding(.bottom, 4)
+            ForEach(utvidet ? [-1, 0, 1] : [0], id: \.self) { o in
+                JKWeekRow(monday: JK.add(.weekOfYear, o, mandag), displayedMonth: JK.startOfMonth(Date()), height: 64,
+                          items: { LedigeKalender.items($0, snap: snap, privat: privat, skjult: skjult) },
+                          onTap: { apneDag(TPOTime.ymd($0)) }, visGrense: false, visUkenr: false)
+            }
+        }
+        .padding(.top, 4)
+        .onAppear { privat = PrivateCalendar.load() }
+    }
+}
+
+// MARK: - Alle på jobb (bak en knapp, Tor 21.12.2026)
+
+struct TPOPaaJobb: View {
+    let snap: TPOSnapshot
+    @State var dag: String
+    @State private var sok = ""
+
+    var body: some View {
+        let dager = snap.dagsliste.keys.sorted()
+        let rader = snap.dagsliste[dag] ?? []
+        let q = sok.trimmingCharacters(in: .whitespaces).lowercased()
+        let vis = q.isEmpty ? rader : rader.filter { ($0.navn + " " + $0.dv + " " + $0.oppgaver + " " + $0.materiell).lowercased().contains(q) }
+        List {
+            if dager.count > 1 {
+                Picker("Dag", selection: $dag) {
+                    ForEach(dager, id: \.self) { Text(TPOFormat.dayLabel($0)).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+            }
+            if vis.isEmpty {
+                Text(q.isEmpty ? "Ingen på jobb" : "Ingen treff på «\(sok)»").foregroundStyle(.secondary)
+            }
+            ForEach(vis) { r in
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(r.navn).bold().fixedSize(horizontal: false, vertical: true)
+                        if r.erRamme { Text("Ramme").font(.caption2.bold()).padding(.horizontal, 5).background(Color.orange.opacity(0.25), in: Capsule()).fixedSize() }
+                        Spacer()
+                        Text("\(r.start)–\(r.slutt)").monospacedDigit().foregroundStyle(.secondary).fixedSize()
+                    }
+                    Text(r.oppgaver).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    HStack {
+                        Text("Dv \(r.dv)").font(.caption).foregroundStyle(.secondary)
+                        if !r.materiell.isEmpty { Text(r.materiell).font(.caption.bold()) }
+                    }
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("På jobb – \(snap.base)")
+        .navigationSubtitle(TPOFormat.dayLabel(dag))
+        .navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $sok, prompt: "Søk navn, lok, tog")
+        .textInputAutocapitalization(.never)
+        .autocorrectionDisabled()
+    }
+}
+

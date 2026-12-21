@@ -122,6 +122,9 @@ struct JKWeekRow: View {
     let height: CGFloat
     let items: (Date) -> [JKItem]
     let onTap: (Date) -> Void
+    /// Blå strek rundt måneden og ukenummer – av i ukeslinja i TPO, som i Brev
+    var visGrense = true
+    var visUkenr = true
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -137,11 +140,11 @@ struct JKWeekRow: View {
                         let covering = spans.filter { $0.startCol <= i && $0.endCol >= i }
                         let lanes = covering.map { $0.lane + 1 }.max() ?? 0
                         Button { onTap(days[i]) } label: {
-                            JKDayCell(day: days[i], weekNumber: i == 0 ? JK.cal.component(.weekOfYear, from: days[i]) : nil,
+                            JKDayCell(day: days[i], weekNumber: i == 0 && visUkenr ? JK.cal.component(.weekOfYear, from: days[i]) : nil,
                                       inMonth: JK.sameMonth(days[i], displayedMonth),
                                       timed: dayItems[i].filter { !$0.spanning },
                                       reserved: min(lanes, total), hiddenSpans: covering.filter { $0.lane >= total }.count,
-                                      total: total, border: border(days[i], i))
+                                      total: total, border: visGrense ? border(days[i], i) : [])
                                 .frame(width: w, height: height, alignment: .topLeading)
                                 .clipped()
                                 .contentShape(Rectangle())

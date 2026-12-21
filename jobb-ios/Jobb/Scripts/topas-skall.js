@@ -851,7 +851,9 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     if (NATIV) {
       // Tittel, dag, forrige/neste dag og Oppdater står i appens egne linjer – oppmøtet blir øverst
       meldTopp({ tittel: nums.length ? 'Dagsverk ' + nums.join(' → ') : 'Dagsverk', dag: S.day !== 'curr' ? String(label[S.day] || '') : '', forrige: di > 0, neste: di < 2 });
-      h = '<div style="height:6px"></div>';
+      // Forrige/neste dag vannrett øverst i siden, som i TPO – ikke i søylen (Tor 21.12.2026)
+      const dagTxt = parts[0] && parts[0].p && parts[0].p.date ? dayLabel(parts[0].p.date) : String(label[S.day] || '');
+      h = `<div class="hdr dagnav">${dayNav.split('</button>')[0]}</button><div class="grow" style="text-align:center;font-weight:600">${esc(dagTxt)}</div>${dayNav.split('</button>')[1]}</button></div>`;
     } else {
       h = `<div class="hdr"><div class="grow"><h1>${nums.length ? 'Dagsverk ' + esc(nums.join(' → ')) : 'Dagsverk'}</h1>${S.day !== 'curr' ? `<div class="sm" style="color:var(--late);font-weight:600">${esc(label[S.day])}</div>` : ''}</div>
       ${dayNav}<button class="iconbtn" data-act="refresh" aria-label="Oppdater">${ICON_REFRESH}</button></div>`;

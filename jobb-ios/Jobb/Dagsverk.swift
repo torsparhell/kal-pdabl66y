@@ -159,6 +159,7 @@ struct TPODagDetalj: View {
     /// Dagen som vises – pilene ▲▼ i søylen blar én dag om gangen (Tor 21.12.2026, skisse B)
     @State private var dato: String
     @State private var privat = PrivateCalendar.load()
+    @State private var visKal = false
 
     init(dato: String, store: WebStore, visKalender: Bool = true, loggInn: @escaping () -> Void) {
         _dato = State(initialValue: dato)
@@ -173,12 +174,42 @@ struct TPODagDetalj: View {
     private var neste: String? { alleDager.first { $0 > dato } }
     private var ledige: [TPODagsverk] { store.tpo?.ledige.filter { $0.start.hasPrefix(dato) } ?? [] }
     private var private_: [PrivateCalendar.Event] {
-        (privat?.visibleEvents ?? []).filter { TPOTime.ymd($0.start) == dato || ($0.allDay && TPOTime.ymd($0.start) <= dato && TPOTime.ymd($0.end.addingTimeInterval(-1)) >= dato) }
+        let alle = (privat?.visibleEvents ?? []).filter { TPOTime.ymd($0.start) == dato || ($0.allDay && TPOTime.ymd($0.start) <= dato && TPOTime.ymd($0.end.addingTimeInterval(-1)) >= dato) }
+        // Samme avtale i to kalendere vises én gang (Tor 21.12.2026: «Fredrikstad» sto to ganger)
+        var sett = Set<String>()
+        return alle.filter { sett.insert("\($0.title)|\($0.start.timeIntervalSince1970)|\($0.end.timeIntervalSince1970)").inserted }
     }
     private var iTopas: Bool { store.topasDager[dato] != nil }
 
     var body: some View {
         List {
+            // Dato med ‹ › vannrett øverst, som i TPO (Tor 21.12.2026: «ikke vertikale knapper»)
+            Section {
+                HStack(spacing: 10) {
+                    Button { if let f = forrige { withAnimation { dato = f } } } label: {
+                        Image(systemName: "chevron.left").font(.body.bold()).frame(width: 44, height: 40)
+                    }
+                    .buttonStyle(.bordered).buttonBorderShape(.capsule)
+                    .disabled(forrige == nil)
+                    .accessibilityLabel("Forrige dag")
+                    Text(TPOFormat.dayLabel(dato)).font(.headline).frame(maxWidth: .infinity)
+                    Button { if let n = neste { withAnimation { dato = n } } } label: {
+                        Image(systemName: "chevron.right").font(.body.bold()).frame(width: 44, height: 40)
+                    }
+                    .buttonStyle(.bordered).buttonBorderShape(.capsule)
+                    .disabled(neste == nil)
+                    .accessibilityLabel("Neste dag")
+                    if visKalender, let s = store.tpo {
+                        Button { visKal = true } label: {
+                            Image(systemName: "calendar").font(.body.bold()).frame(width: 44, height: 40)
+                        }
+                        .buttonStyle(.bordered).buttonBorderShape(.capsule)
+                        .accessibilityLabel("Kalender")
+                    }
+                }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+            }
             if iTopas {
                 Section {
                     Button { store.visDagsverk(dato) } label: {
@@ -205,18 +236,25 @@ struct TPODagDetalj: View {
                         }
                     }
                 }
+                // Som i TPO: farget topp med nummeret, tider og strekning stort, så én tett rad per oppgave (Tor 21.12.2026)
                 ForEach(d.dagsverk) { v in
-                    Section("Dagsverk \(v.id)") {
-                        LabeledContent("Oppmøte", value: "\(TPOFormat.hm(v.start)) \(v.fra)")
-                        LabeledContent("Ferdig", value: "\(TPOFormat.hm(v.slutt)) \(v.til)")
-                        if !v.varighet.isEmpty { LabeledContent("Varighet", value: Self.varighet(v.varighet)) }
-                    }
-                    .monospacedDigit()
-                    if !v.oppgaver.isEmpty {
-                        Section("Oppgaver") {
-                            ForEach(Array(v.oppgaver.enumerated()), id: \.offset) { _, o in
-                                Text(o).font(.subheadline)
+                    Section {
+                        TPODagsverkKort(v: v)
+                            .listRowInsets(EdgeInsets())
+                        ForEach(Array(Self.rader(v).enumerated()), id: \.offset) { _, r in
+                            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(r.tid).font(.subheadline.bold()).monospacedDigit()
+                                    if !r.strekning.isEmpty { Text(r.strekning).font(.subheadline.bold()).foregroundStyle(.secondary) }
+                                }
+                                .fixedSize()
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(r.tekst).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                                    if !r.type.isEmpty { Text(r.type).font(.caption).foregroundStyle(.secondary) }
+                                }
+                                Spacer(minLength: 0)
                             }
+                            .padding(.vertical, 2)
                         }
                     }
                 }
@@ -262,7 +300,8 @@ struct TPODagDetalj: View {
                     Label("Fra TPO, hentet \(TPOFormat.ago(s.hentetDato))", systemImage: "clock.arrow.circlepath")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-                if !store.tpoStatus.isEmpty {
+                // «Lagret fra TPO …» sier det samme som linja over (Tor 21.12.2026)
+                if !store.tpoStatus.isEmpty, !store.tpoStatus.hasPrefix("Lagret fra TPO") {
                     Text(store.tpoStatus).font(.footnote).foregroundStyle(.secondary)
                 }
                 if store.tpoTrengerInnlogging {
@@ -271,29 +310,29 @@ struct TPODagDetalj: View {
             }
         }
         .listStyle(.insetGrouped)
+        .navigationDestination(isPresented: $visKal) { if let s = store.tpo { LedigeKalender(snap: s, store: store) } }
         .navigationTitle(Self.tittel(dato))
         .navigationBarTitleDisplayMode(.inline)
-        // Samme piler som i Dagsverk: ▲ forrige dag, ▼ neste dag (Tor 21.12.2026)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { if let f = forrige { withAnimation { dato = f } } } label: { Label("Forrige dag", systemImage: "chevron.up") }
-                    .disabled(forrige == nil)
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { if let n = neste { withAnimation { dato = n } } } label: { Label("Neste dag", systemImage: "chevron.down") }
-                    .disabled(neste == nil)
-            }
-            if visKalender, let s = store.tpo {
-                ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink { LedigeKalender(snap: s, store: store) } label: { Label("Kalender", systemImage: "calendar") }
-                }
-            }
-        }
         .sensoryFeedback(.selection, trigger: dato)
         .onAppear { privat = PrivateCalendar.load() }
         .refreshable { store.refreshTPO(force: true) }
         // Vis kopien med en gang, og prøv å hente nytt (og logge inn) i bakgrunnen
         .onAppear { store.refreshTPO() }
+    }
+
+    struct Rad { var tid: String; var strekning: String; var tekst: String; var type: String }
+
+    /// Oppgavene med tid og strekning når TPO har gitt dem, ellers bare teksten
+    static func rader(_ v: TPODagsverk) -> [Rad] {
+        guard let t = v.oppgaveTider, !t.isEmpty else { return v.oppgaver.map { Rad(tid: "", strekning: "", tekst: $0, type: "") } }
+        var fra = v.fra
+        return t.map { o in
+            let r = Rad(tid: "\(TPOFormat.hm(o.start))–\(TPOFormat.hm(o.slutt))",
+                        strekning: o.til.isEmpty || o.til == fra ? fra : "\(fra)–\(o.til)",
+                        tekst: o.tekst, type: o.type == o.tekst ? "" : o.type)
+            if !o.til.isEmpty { fra = o.til }
+            return r
+        }
     }
 
     static func tittel(_ ymd: String) -> String {
@@ -310,3 +349,37 @@ struct TPODagDetalj: View {
         return "\(tall[0]) t \(tall[1]) min"
     }
 }
+
+/// Toppen av et dagsverk, som i TPO: farget linje med nummeret, tidene og strekningen stort, varighet og vaktnavn
+struct TPODagsverkKort: View {
+    let v: TPODagsverk
+    static let farge = Color(red: 0.0, green: 0.45, blue: 0.70)
+
+    var body: some View {
+        let s = TPOTime.date(v.start), e = TPOTime.date(v.slutt)
+        VStack(alignment: .leading, spacing: 0) {
+            Label("Dagsverk \(v.id)", systemImage: "briefcase.fill")
+                .font(.headline)
+                .foregroundStyle(.white)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 16).padding(.vertical, 10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Self.farge)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("\(TPOFormat.hm(v.start))–\(TPOFormat.hm(v.slutt))").font(.title2.bold()).monospacedDigit()
+                    if !v.varighet.isEmpty { Text(TPODagDetalj.varighet(v.varighet)).font(.subheadline).foregroundStyle(.secondary) }
+                    Spacer(minLength: 4)
+                    if let s, let e {
+                        Text(TPOAvvik.vaktnavn(s, e)).font(.caption.bold())
+                            .padding(.horizontal, 8).padding(.vertical, 3)
+                            .background(Color(.systemGray5), in: Capsule())
+                    }
+                }
+                Text("\(v.fra)–\(v.til)").font(.title3.bold())
+            }
+            .padding(.horizontal, 16).padding(.vertical, 10)
+        }
+    }
+}
+

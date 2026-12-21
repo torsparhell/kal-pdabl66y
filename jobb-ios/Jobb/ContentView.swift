@@ -8,28 +8,48 @@ struct ContentView: View {
     @StateObject private var store = WebStore()
     @ObservedObject private var innst = Innstillinger.shared
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.horizontalSizeClass) private var bredde
     @State private var backgroundSince: Date? = .distantPast   // første start teller som «lenge borte»
+
+    /// Ytre skjerm: høyst fire faner + «Mer» (designreglene: 4 faner, Tor 21.12.2026: Dagsverk, Tog, FIDO, SharePoint).
+    /// Med flere ble systemets fanemeny så høy at den la seg over knappene. Indre skjerm har alle i sidepanelet.
+    private var smal: Bool { bredde == .compact }
+    private var faste: [Site] { Array(innst.synlige.filter { $0 != .innstillinger }.prefix(4)) }
+    private var iMer: [Site] { innst.synlige.filter { $0 != .innstillinger && !faste.contains($0) } }
 
     /// Trykk på fanen du allerede står i = gå til startsiden for den siden.
     private var selection: Binding<Site> {
         Binding(
             get: { store.selected },
             set: { new in
-                if new == store.selected { store.goHome(new) } else { store.selected = new }
+                if new == store.selected {
+                    // Trykk på «Mer» igjen: tilbake til lista
+                    if smal && new == .innstillinger { store.merValgt = nil } else { store.goHome(new) }
+                } else { store.selected = new }
             })
     }
 
     var body: some View {
         TabView(selection: selection) {
-            ForEach(innst.synlige) { site in
+            ForEach(smal ? faste : innst.synlige) { site in
                 Tab(site.title, systemImage: site.symbol, value: site) {
-                    if site == .tpo { TPOPage(store: store) }
-                    else if site == .innstillinger { InnstillingerPage(store: store) }
-                    else if site == .lokhjelp { LokhjelpPage() }
-                    else { SitePage(site: site, store: store) }
+                    Self.side(site, store: store)
                 }
                 // Antallet som må kvitteres i TOPAS (sirkulærer og dagsverk), til det er kvittert (Tor 12.12.2026)
                 .badge(site == .dagsverk ? store.kvitterAntall : 0)
+            }
+            if smal {
+                // «Mer» bruker verdien til Innstillinger, så alle steder som åpner en side virker som før
+                Tab("Mer", systemImage: "ellipsis", value: Site.innstillinger) {
+                    MerSide(store: store, sider: iMer)
+                }
+            }
+        }
+        // En side som ikke står blant de fire fanene, åpnes under «Mer» (varsel, Almanakk, knapper i appen)
+        .onChange(of: store.selected, initial: true) { _, valgt in
+            if smal, valgt != .innstillinger, !faste.contains(valgt) {
+                store.merValgt = valgt
+                store.selected = .innstillinger
             }
         }
         // Sidepanel med alle sidene på den indre skjermen til iPhone Duo og på iPad (design-review 30.11.2026)
@@ -86,6 +106,62 @@ struct ContentView: View {
 
 /// Én jobbside med sine knapper. Knappene ligger i systemets verktøylinje, så de
 /// flyttes ut på siden sammen med fanene på iPhone Duo.
+extension ContentView {
+    @ViewBuilder static func side(_ site: Site, store: WebStore) -> some View {
+        if site == .tpo { TPOPage(store: store) }
+        else if site == .innstillinger { InnstillingerPage(store: store) }
+        else if site == .lokhjelp { LokhjelpPage() }
+        else { SitePage(site: site, store: store) }
+    }
+}
+
+/// «Mer» på den ytre skjermen: sidene som ikke står blant de fire fanene, og Innstillinger.
+/// Valgt side vises i stedet for lista; trykk på «Mer» igjen går tilbake.
+struct MerSide: View {
+    @ObservedObject var store: WebStore
+    let sider: [Site]
+
+    var body: some View {
+        if let s = store.merValgt {
+            ContentView.side(s, store: store)
+        } else {
+            NavigationStack {
+                List {
+                    Section {
+                        ForEach(sider) { s in
+                            Button { store.merValgt = s } label: {
+                                HStack {
+                                    Label(s.title, systemImage: s.symbol)
+                                    Spacer()
+                                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    Section {
+                        Button { store.merValgt = .innstillinger } label: {
+                            HStack {
+                                Label("Innstillinger", systemImage: "gearshape")
+                                Spacer()
+                                Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    } footer: {
+                        Text("De fire første sidene under Innstillinger → Sider i menyen står som faner. Resten ligger her.")
+                    }
+                }
+                .listStyle(.insetGrouped)
+                .navigationTitle("Mer")
+                .navigationBarTitleDisplayMode(.inline)
+            }
+        }
+    }
+}
+
 struct SitePage: View {
     let site: Site
     @ObservedObject var store: WebStore
@@ -203,9 +279,7 @@ struct SitePage: View {
                     Button("Avbryt", role: .cancel) {}
                 }
                 .toolbar {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button { store.back(site) } label: { Label("Tilbake", systemImage: "chevron.backward") }
-                    }
+                    // Dagsverk: ingen knapper i søylen – dra ned for å oppdatere, dagene blas i siden (Tor 21.12.2026)
                     // Vanlig TOPAS vises: tilbake til skallet øverst i søylen (erstatter «Skall»-pillen, 13.12.2026). Tom ellers.
                     ToolbarItemGroup(placement: .topBarTrailing) {
                         if site.topasView != nil, store.topasOriginal.contains(site) {
@@ -214,17 +288,15 @@ struct SitePage: View {
                             }
                         }
                     }
+                    if site != .dagsverk {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button { store.back(site) } label: { Label("Tilbake", systemImage: "chevron.backward") }
+                    }
                     ToolbarItem(placement: .topBarTrailing) {
                         Button { store.reload(site) } label: { Label("Last inn på nytt", systemImage: "arrow.clockwise") }
                     }
-                    // Forrige og neste dagsverk (lå før som ‹ › inne i siden). Tom gruppe på de andre sidene.
                     ToolbarItemGroup(placement: .topBarTrailing) {
-                        if site == .dagsverk {
-                            Button { store.byttDag(-1) } label: { Label("Forrige dag", systemImage: "chevron.up") }
-                                .disabled(!store.dagTopp.forrige)
-                            Button { store.byttDag(1) } label: { Label("Neste dag", systemImage: "chevron.down") }
-                                .disabled(!store.dagTopp.neste)
-                        } else if site == .gtps {
+                        if site == .gtps {
                             // Kartknappene (lå før i en egen stripe øverst i GTPS, 13.12.2026)
                             Button { store.visGtpsVelger = true } label: { Label("Velg lok", systemImage: "tram.fill") }
                             Button { store.gtpsVisAlle() } label: { Label("Vis alle", systemImage: "arrow.up.left.and.arrow.down.right") }
@@ -250,23 +322,13 @@ struct SitePage: View {
                                     Label("Mobilvisning i FIDO", systemImage: "iphone")
                                 }
                             }
-                            Button { store.stederFokus = "" } label: { Label("Koder og telefonnumre", systemImage: "key") }
                             if site == .vognopptak && store.spPdf != nil {
                                 Button { store.atcHidden = false } label: { Label("ATC-tabell", systemImage: "tablecells") }
                             }
-                            Divider()
-                            Button { store.refreshPhonebook(force: true) } label: {
-                                Label(store.phonebookCount > 0 ? "Oppdater telefonliste (\(store.phonebookCount))" : "Hent telefonliste",
-                                      systemImage: "person.crop.circle.badge.checkmark")
-                            }
-                            if !store.phonebookStatus.isEmpty { Text(store.phonebookStatus) }
-                            Button { store.syncContacts(userInitiated: true) } label: {
-                                Label("Synk kolleger til Kontakter", systemImage: "person.crop.circle.badge.plus")
-                            }
-                            if !store.contactsStatus.isEmpty { Text(store.contactsStatus) }
                         } label: {
                             Label("Flere valg", systemImage: "ellipsis.circle")
                         }
+                    }
                     }
                 }
         }

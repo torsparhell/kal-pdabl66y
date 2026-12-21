@@ -23,7 +23,18 @@ final class Innstillinger: ObservableObject {
     private init() {
         let alle = Site.allCases.filter { $0 != .innstillinger }
         let lagret = (d.stringArray(forKey: "innst.rekkefolge") ?? []).compactMap(Site.init(rawValue:)).filter { $0 != .innstillinger }
-        rekkefolge = lagret + alle.filter { !lagret.contains($0) }
+        var r = lagret + alle.filter { !lagret.contains($0) }
+        // Én gang (Tor 21.12.2026): de fire fanene på den ytre skjermen er Dagsverk, Tog, FIDO og SharePoint
+        if !d.bool(forKey: "innst.fireFaner") {
+            let fire: [Site] = [.dagsverk, .tog, .fido, .vognopptak]
+            r = fire + r.filter { !fire.contains($0) }
+            d.set(r.map(\.rawValue), forKey: "innst.rekkefolge")
+            var sk = Set((d.stringArray(forKey: "innst.skjult") ?? ["sirkulaerer"]))
+            fire.forEach { sk.remove($0.rawValue) }
+            d.set(Array(sk), forKey: "innst.skjult")
+            d.set(true, forKey: "innst.fireFaner")
+        }
+        rekkefolge = r
         // Sirkulærer er skjult som standard, så menyen har like mange sider som før Innstillinger kom
         skjult = Set((d.stringArray(forKey: "innst.skjult") ?? ["sirkulaerer"]).compactMap(Site.init(rawValue:)))
         fidoKpluss = d.object(forKey: "innst.fido.kpluss") as? Bool ?? true
@@ -92,8 +103,24 @@ struct InnstillingerPage: View {
         } header: {
             Text("Sider i menyen")
         } footer: {
-            Text("Dra i håndtaket for å endre rekkefølgen. Slå av en side for å skjule den. Innstillinger står alltid nederst."
+            Text("Dra i håndtaket for å endre rekkefølgen. Slå av en side for å skjule den. På den ytre skjermen står de fire øverste som faner, og resten under «Mer»."
                  + (innst.kiNokkel ? "" : " Lokhjelp kommer fram når du har lagt inn API-nøkkelen lenger ned."))
+        }
+
+        // Lå før under ⋯ → «Flere valg» i hver fane (Tor 21.12.2026: «en meny inni en meny, virkelig?!»)
+        Section {
+            Button { store.stederFokus = "" } label: { Label("Koder og telefonnumre", systemImage: "key") }
+            Button { store.refreshPhonebook(force: true) } label: {
+                Label(store.phonebookCount > 0 ? "Oppdater telefonliste (\(store.phonebookCount))" : "Hent telefonliste",
+                      systemImage: "person.crop.circle.badge.checkmark")
+            }
+            if !store.phonebookStatus.isEmpty { Text(store.phonebookStatus).font(.footnote).foregroundStyle(.secondary) }
+            Button { store.syncContacts(userInitiated: true) } label: {
+                Label("Synk kolleger til Kontakter", systemImage: "person.crop.circle.badge.plus")
+            }
+            if !store.contactsStatus.isEmpty { Text(store.contactsStatus).font(.footnote).foregroundStyle(.secondary) }
+        } header: {
+            Text("Telefonliste og koder")
         }
 
         Section {

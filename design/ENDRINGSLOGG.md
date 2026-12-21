@@ -1036,3 +1036,6 @@ Almanakk: endrede vakter oransje med ⚠ i måneden (iPhone og Mac), vaktbånd l
 - Ny Android-app `symptomer-android/` etter skisse v2 (Tor: «da kan du sette i gang og bygge»): I dag med Pågår nå, Faste plager (fysio per uke), Logg noe nytt og Bra dag; loggeark der ett trykk på 1–10 lagrer; Kalender; Mønstre med PDF til legen; Innstillinger; første oppstart. Søt goth/creepy-cute fra de andre appene, flaggermus-pynt, ikon med svart hjerte og flaggermusvinger (eget silhuettlag).
 - Fellesmodul `elisabeth-felles/` (chat, innlogging, tema, oppdatering, varsler, krasj) – foreløpig bare brukt av Symptomer; Vaner, Løft og 75 Hard er uendret.
 - Angre: slett mappene `symptomer-android/` og `elisabeth-felles/` og workflowen `symptomer-android.yml`.
+
+## 21.12.2026 – Jobb: fire faner, Innstillinger i stedet for meny-i-meny, TPO tettere (runde uten skisse)
+- Se jobb-ios/DESIGN.md «Runde 21.12.2026». Hvorfor: Tor ba om det i en lang rekke meldinger og sa «push og bygg». Angre: tilbakestill commiten.

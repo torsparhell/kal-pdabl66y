@@ -7,6 +7,8 @@ import QuickLook
 /// uten at sidene lastes på nytt.
 @MainActor
 final class WebStore: NSObject, ObservableObject {
+    /// Siden som vises under «Mer» på den ytre skjermen (nil = lista)
+    @Published var merValgt: Site?
     @Published var selected: Site = .dagsverk {
         // GTPS: vis hvor loket er nå hver gang fanen åpnes, ikke der det var sist
         didSet { if selected == .gtps, oldValue != .gtps { views[.gtps]?.evaluateJavaScript("window.__jobbVisLok && window.__jobbVisLok()", in: nil, in: .page, completionHandler: nil) } }
