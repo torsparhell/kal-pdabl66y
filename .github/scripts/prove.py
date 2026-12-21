@@ -49,7 +49,9 @@ def main():
         print(f"IKKE FERDIG etter {MAKS // 60} min (Macen kan være opptatt). → Push til main som før; det vanlige bygget kompilerer også.")
         sys.exit(2)
     jobber = api(f"/actions/runs/{run['id']}/jobs?per_page=50")["jobs"]
-    komp = [j for j in jobber if j["name"].startswith("kompiler")]
+    # Berører endringen ingen Apple-app, hopper GitHub over kompileringen og viser jobben med malnavnet
+    # («kompiler ${{ matrix.app.app }}», conclusion skipped). Det er ikke en feil (22.12.2026: prove.py meldte rødt og «ikke push»).
+    komp = [j for j in jobber if j["name"].startswith("kompiler") and j.get("conclusion") != "skipped"]
     minutter = round((time.time() - start) / 60, 1)
     if not komp:
         plan = next((j for j in jobber if j["name"] == "plan"), None)
@@ -61,7 +63,7 @@ def main():
         if plan.get("conclusion") != "success":
             print("Planleggingen av prøvebygget feilet – se run", run["id"], "→ push til main som før.")
             sys.exit(2)
-        print("Ingen iPhone- eller Mac-app berøres av endringen. → Push til main.")
+        print("✓ Grønt: ingen iPhone- eller Mac-app berøres av endringen, så det var ingenting å kompilere. → Push til main.")
         sys.exit(0)
     feil = False
     for j in komp:

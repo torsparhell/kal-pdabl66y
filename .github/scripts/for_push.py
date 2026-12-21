@@ -19,7 +19,15 @@ Den VARSLER (stopper ikke) om det åpenbare som Tor har måttet be om selv: list
 og ny skjerm uten linje i design/ENDRINGSLOGG.md. «Kan jeg få …?» og «Kan du …?» er bestillinger, ikke spørsmål.
 
 Ellers skriver den bare ut det som gjelder akkurat denne pushen: hvilke apper som bygger, målt byggetid og
-når påminnelsen skal settes, og kommandoen som sier hvor det bygges. Kjøres aldri i GitHub Actions.
+når påminnelsen skal settes, og kommandoen som sier hvor det bygges.
+
+I GITHUB ACTIONS (22.12.2026): byggene kjører designsjekken som første steg, og der er sperren av – bygget skal ikke stoppes av
+en manglende bestilling. Men kreditt-jobbene «retting» og «feilmeldinger» (planlagt-claude.py), der Claude retter kode og pusher
+til main uten Tor, setter SPERRE_PAA=1. Da gjelder ALLE kode-stoppene (parenteser, Swift-syntaks, for stor kodebit, ellipser,
+tegngrenser, og i feil-sjekk.py knappe-pille, kø-kaster og tre prikker) akkurat som i en chat. Det som krever Tors ord, har en
+egen vei der: bestillingen må være «feil: …» eller «planlagt: …», og en ny skjerm eller ny flyt godtas bare som
+«ikke ny skjerm: <hvorfor>» – en planlagt jobb bygger aldri nye skjermer. Før 22.12 var hele sperren av der, med exit 0.
+SPERRE_BASIS=<commit> sammenligner mot den commiten i stedet for origin/main (etterkontrollen i planlagt-claude.py, etter push).
 """
 import fnmatch, json, os, pathlib, re, subprocess, sys, urllib.request
 
@@ -49,8 +57,28 @@ ELLIPSE = re.compile(r"^\+(?!.*kutt-ok).*(\.lineLimit\(\s*1\s*\)|truncationMode|
                      r"|TextTrimming\s*(?:=\s*\"\s*|=\s*TextTrimming\.|\.)(?:Character|Word)Ellipsis)")
 
 
+def uten_tor():
+    """Kreditt-jobb i GitHub Actions der Claude retter kode og pusher uten Tor (planlagt-claude.py setter SPERRE_PAA=1)."""
+    return bool(os.environ.get("GITHUB_ACTIONS")) and os.environ.get("SPERRE_PAA") == "1"
+
+
 def lokalt():
-    return not os.environ.get("GITHUB_ACTIONS")
+    """Skal sperren gjelde? Ja i en chat, og i kreditt-jobbene som pusher kode. Nei i byggene (designsjekken er første steg der)."""
+    return not os.environ.get("GITHUB_ACTIONS") or uten_tor()
+
+
+def basis():
+    """Commiten endringen måles mot: det som ligger på origin/main, eller SPERRE_BASIS når den er satt (etterkontroll etter push)."""
+    b = os.environ.get("SPERRE_BASIS", "").strip()
+    if b and git("rev-parse", "--verify", "--quiet", b + "^{commit}").strip():
+        return b
+    return git("merge-base", "origin/main", "HEAD").strip() or "HEAD"
+
+
+def bare_filer():
+    """SPERRE_FILER (ett filnavn per linje): etterkontrollen ser bare på disse. None = alle."""
+    v = os.environ.get("SPERRE_FILER")
+    return {x.strip() for x in v.splitlines() if x.strip()} if v else None
 
 
 def git(*a):
@@ -69,15 +97,15 @@ def ta_flagg(argv, navn):
 
 def endring():
     """(endrede filer, nye linjer per fil) for alt som ikke ligger på main ennå: commits + arbeidskopien + nye filer."""
-    basis = git("merge-base", "origin/main", "HEAD").strip() or "HEAD"
-    filer = {l.strip() for l in git("diff", "--name-only", basis).splitlines() if l.strip()}
+    basis_ = basis()
+    filer = {l.strip() for l in git("diff", "--name-only", basis_).splitlines() if l.strip()}
     nye = {l.strip() for l in git("ls-files", "-o", "--exclude-standard").splitlines() if l.strip()}
     lagt_til = {}
     fil = None
     # Flyttet kode er ikke ny kode (15.12.2026): når en stor skjerm deles i biter, flyttes linjene uendret med nytt
     # innrykk. Linjer som bare er flyttet (samme tekst fjernet et annet sted i endringen) telles ikke som nye.
     fjernet = {}
-    for l in git("diff", "-U0", basis).splitlines():
+    for l in git("diff", "-U0", basis_).splitlines():
         if l.startswith("+++ "):
             fil = l[6:] if l.startswith("+++ b/") else None
         elif l.startswith("---"):
@@ -100,6 +128,9 @@ def endring():
             lagt_til[f] = ["+" + x for x in (ROT / f).read_text(encoding="utf-8", errors="ignore").splitlines()]
         except OSError:
             pass
+    bare = bare_filer()
+    if bare is not None:   # etterkontrollen: bare filene jobben selv har endret
+        return (filer | nye) & bare, {f: l for f, l in lagt_til.items() if f in bare}, nye & bare
     return filer | nye, lagt_til, nye
 
 
@@ -110,7 +141,7 @@ def balanse(tekst):
 def ubalanse(filer, nye_filer):
     """Kodefiler der pushen endrer balansen i {} () [] – nesten alltid en glemt eller ekstra parentes.
     Sammenligner med fila på main, så tegn i tekststrenger som sto der fra før ikke gir utslag."""
-    basis = git("merge-base", "origin/main", "HEAD").strip() or "HEAD"
+    basis_ = basis()
     funn = []
     for f in sorted(filer):
         if not (f.endswith(BALANSE_FILER) and er_appkode(f)):
@@ -121,7 +152,7 @@ def ubalanse(filer, nye_filer):
             continue  # slettet fil
         if "balanse-ok" in na:
             continue
-        for_ = (0, 0, 0) if f in nye_filer else balanse(git("show", f"{basis}:{f}"))
+        for_ = (0, 0, 0) if f in nye_filer else balanse(git("show", f"{basis_}:{f}"))
         etter = balanse(na)
         if etter != for_:
             hva = ", ".join(f"{p[0]}{p[1]} {e - b:+d}" for p, b, e in zip(PAR, for_, etter) if e != b)
@@ -158,7 +189,7 @@ def store_biter(tekst):
 def for_store(filer, nye_filer):
     """Endrede Swift-filer der en SwiftUI-bit er over grensen OG har vokst (eller er ny) siden main.
     Gamle store biter som ikke røres, stopper ikke pushen (de står i grunnlinja under)."""
-    basis = git("merge-base", "origin/main", "HEAD").strip() or "HEAD"
+    basis_ = basis()
     funn = []
     for f in sorted(filer):
         if not (f.endswith(".swift") and er_appkode(f)):
@@ -169,7 +200,7 @@ def for_store(filer, nye_filer):
             continue
         if "storrelse-ok" in na:
             continue
-        for_ = {} if f in nye_filer else {n: l for n, _, l in store_biter(git("show", f"{basis}:{f}"))}
+        for_ = {} if f in nye_filer else {n: l for n, _, l in store_biter(git("show", f"{basis_}:{f}"))}
         for navn, linje, lengde in store_biter(na):
             if lengde > for_.get(navn, 0):
                 funn.append(f"{f}:{linje} `{navn}` er {lengde} linjer (grense {GRENSE_BIT})")
@@ -209,7 +240,7 @@ def syntaksfeil(filer, nye_filer):
     leser = swift_leser()
     if leser is None:
         return [], False
-    basis = git("merge-base", "origin/main", "HEAD").strip() or "HEAD"
+    basis_ = basis()
     funn = []
     for f in sorted(filer):
         if not (f.endswith(".swift") and er_appkode(f)):
@@ -221,7 +252,7 @@ def syntaksfeil(filer, nye_filer):
         etter = syntaksfeil_i(leser, na)
         if not etter:
             continue
-        for_ = [] if f in nye_filer else syntaksfeil_i(leser, git("show", f"{basis}:{f}").encode("utf-8"))
+        for_ = [] if f in nye_filer else syntaksfeil_i(leser, git("show", f"{basis_}:{f}").encode("utf-8"))
         if len(etter) > len(for_):
             funn.append(f"{f}: linje {', '.join(str(x) for x in etter[:6])} ({len(for_)} → {len(etter)} steder)")
     return funn, True
@@ -311,10 +342,12 @@ def tak_brudd(filer):
         return []
 
 
-def sjekk(bestilt, skisse):
-    """Skriver ut påminnelsene og gir 1 hvis pushen skal stoppes. Kalles av feil-sjekk.py og design-sjekk.py."""
+def sjekk(bestilt, skisse, bare_kode=False):
+    """Skriver ut påminnelsene og gir 1 hvis pushen skal stoppes. Kalles av feil-sjekk.py og design-sjekk.py.
+    bare_kode: etterkontrollen i planlagt-claude.py – bare kode-stoppene, ikke bestilling og skisse (de ble sjekket før push)."""
     if not lokalt():
         return 0
+    planlagt = uten_tor()
     try:
         filer, lagt_til, nye = endring()
     except Exception as e:  # sperren skal aldri velte selve sjekken
@@ -332,7 +365,13 @@ def sjekk(bestilt, skisse):
         return 0
 
     # 1. Er dette bestilt? Et spørsmål er ikke en bestilling.
-    if bestilt is None or not bestilt.strip():
+    if bare_kode:
+        print("Etterkontroll: bare kode-stoppene (bestilling og skisse hører til sjekken før push).")
+    elif planlagt and not re.match(r"\s*(feil|planlagt)\s*:\s*\S", bestilt or ""):
+        # Uten Tor finnes det ingen «Tors ord» å vise til – bare en meldt feil eller en planlagt oppgave er bestilling her.
+        stopp.append("BESTILLING I PLANLAGT JOBB. Her er ikke Tor med, så bestillingen må være en av disse:\n"
+                     "   --bestilt \"feil: <feilen som rettes>\"   eller   --bestilt \"planlagt: <oppgave og funn>\".")
+    elif bestilt is None or not bestilt.strip():
         stopp.append("BESTILLING MANGLER. Kjør på nytt med --bestilt \"<det Tor skrev, ordrett>\".\n"
                      "   Retter du en feil han har meldt eller en feil fra feilregisteret/app_feil: --bestilt \"feil: <hva som ikke virker>\".\n"
                      "   Planlagt oppgave uten Tor: --bestilt \"planlagt: <oppgave og funn>\".")
@@ -353,7 +392,14 @@ def sjekk(bestilt, skisse):
             hva.append("   Nye visninger: " + ", ".join(visninger[:8]) + (" …" if len(visninger) > 8 else ""))
         if flyt:
             hva.append(f"   Nye ark/dialoger/lenker ({len(flyt)}): " + " | ".join(flyt[:3]))
-        if skisse is None or not skisse.strip():
+        if bare_kode:
+            print("! Ny skjerm eller ny flyt i endringen (skal ikke komme fra en planlagt jobb – se over den):\n" + "\n".join(hva))
+        elif planlagt and not re.match(r"\s*ikke ny skjerm\s*:\s*\S", skisse or "", re.I):
+            # Ingen kan ha valgt en skisse her. Eneste vei: si hvorfor det ikke er en ny skjerm (hjelpevisning, feilretting).
+            stopp.append("NY SKJERM ELLER NY FLYT I PLANLAGT JOBB – det bygges aldri uten Tor:\n" + "\n".join(hva) + "\n"
+                         "   Er det ikke en ny skjerm (hjelpevisning i en skjerm som finnes, eller en feilretting):\n"
+                         "   --skisse \"ikke ny skjerm: <hvorfor>\". Ellers: ta endringen ut og la funnet ligge til en chat med Tor.")
+        elif skisse is None or not skisse.strip():
             stopp.append("SKISSE FØR KODE. Endringen har ny skjerm eller ny flyt:\n" + "\n".join(hva) + "\n"
                          "   Har Tor valgt en skisse i chatten? Da: --skisse \"<hva han valgte, og når>\".\n"
                          "   Skissen skal være TEGNET (show_widget/mockup) og vise hele flyten: knapp → neste skjerm → hva trykkene gjør.\n"
@@ -427,8 +473,10 @@ def sjekk(bestilt, skisse):
               "  Sier den at nøkkelen mangler: legg funksjonen ut for hånd (deploy_edge_function) og si fra til Tor.")
 
     # 3. Bygget: hvor lenge, hvor, og aldri vente.
-    wfs = workflows_for(kode)
-    if wfs:
+    wfs = [] if (planlagt or bare_kode) else workflows_for(kode)
+    if planlagt or bare_kode:
+        print("\nPlanlagt jobb: skriptet starter byggene etter deg og venter på dem. Ingen prøvebygg, ingen påminnelse.")
+    elif wfs:
         tider = {w: byggetid(w) for w in wfs[:8]}
         lengst = max([t for t in tider.values() if t] or [8])
         ekstra = 3 if len(wfs) > 1 else 1

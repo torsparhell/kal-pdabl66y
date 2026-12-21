@@ -25,22 +25,40 @@ def tid(s):
     return datetime.strptime(s, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
 
 
+# Jobber som ikke bygger noe: maskinvalg, vakt, sjekker og opprydding. De går alltid på GitHub og skal ikke avgjøre linja
+# «Byggemaskin» (22.12.2026: Brev Windows viste «GitHub (ubuntu-latest)» fra jobben designsjekk mens selve bygget gikk på Windows-PC-en).
+HJELPEJOBBER = ("velg-maskin", "mac-vakt", "designsjekk", "plan", "rydd", "maal")
+
+
+def en_maskin(j):
+    """Hvor én jobb går (eller står i kø), eller None når GitHub ikke har sagt det ennå."""
+    navn = j.get("runner_name") or ""
+    etiketter = j.get("labels") or []
+    selv = "self-hosted" in etiketter
+    if navn.lower().startswith("torspc") or (selv and "Windows" in etiketter):
+        return f"Windows-PC-en ({navn})" if navn else "Windows-PC-en (står i kø der, ikke startet)"
+    if navn.lower().startswith("torsmbp") or selv:
+        return f"MacBooken ({navn})" if navn else "MacBooken (står i kø der, ikke startet)"
+    if navn:
+        return f"GitHub ({', '.join(etiketter) or navn})"
+    if etiketter:
+        return f"GitHub ({', '.join(etiketter)}, ikke startet)"
+    return None
+
+
 def maskin(jobber):
-    bygg = [j for j in jobber if j["name"] not in ("velg-maskin", "mac-vakt")]
-    valg = [j for j in jobber if j["name"] == "velg-maskin"]
+    """Linja «Byggemaskin»: hentet fra jobbene som faktisk bygger (runner og labels på hver av dem), aldri fra hjelpejobbene.
+    Går byggejobbene på flere maskiner, nevnes alle."""
+    bygg = [j for j in jobber if j["name"] not in HJELPEJOBBER and j.get("conclusion") != "skipped"]
+    steder = []
     for j in bygg:
-        navn = j.get("runner_name") or ""
-        etiketter = j.get("labels") or []
-        if navn.startswith("torspc") or "Windows" in etiketter and "self-hosted" in etiketter:
-            return f"Windows-PC-en ({navn})" if navn else "Windows-PC-en (står i kø der, ikke startet)"
-        if navn.startswith("torsmbp") or "self-hosted" in etiketter and navn:
-            return f"MacBooken ({navn})"
-        if navn:
-            return f"GitHub ({', '.join(etiketter) or navn})"
-        if "self-hosted" in etiketter:
-            return "MacBooken (står i kø der, ikke startet)"
-        if etiketter:
-            return f"GitHub ({', '.join(etiketter)}, ikke startet)"
+        m = en_maskin(j)
+        if m and m not in steder:
+            steder.append(m)
+    if steder:
+        venter = [j["name"] for j in bygg if en_maskin(j) is None]
+        return " + ".join(steder) + (f" (jobben {', '.join(venter)} er ikke startet ennå)" if venter else "")
+    valg = [j for j in jobber if j["name"] == "velg-maskin"]
     if valg and valg[0]["status"] != "completed":
         return "ikke valgt ennå (maskinvalget venter på MacBooken) – si til Tor at du ikke vet ennå"
     return "ikke valgt ennå – si til Tor at du ikke vet ennå"
@@ -54,7 +72,7 @@ def en(app):
         print(f"{app}: fant ikke bygget ({type(e).__name__}: {e})")
         return
     try:
-        jobber = api(f"/actions/runs/{r['id']}/jobs")["jobs"]
+        jobber = api(f"/actions/runs/{r['id']}/jobs?per_page=100")["jobs"]
     except Exception:
         jobber = []
     gatt = round((datetime.now(timezone.utc) - tid(r["run_started_at"])).total_seconds() / 60)

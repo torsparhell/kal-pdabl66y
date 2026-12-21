@@ -9,6 +9,7 @@ To slags regler:
   * sperre:  mønsteret finnes fra før i noen apper. Antallet per app står i
              design/sjekk-grunnlinje.json og kan bare gå NED. Går det opp,
              stopper bygget. Går det ned, skal grunnlinja senkes i samme commit.
+             Fra 22.12.2026 også «knappe-pille»: Label i en knapp med ramme (iPhone, Mac og felles). Unntak: // sjekk-ok: <grunn>.
   * påkrevd: mønsteret MÅ finnes i appen (for eksempel systemets fanelinje i Jobb).
 
 Bruk:
@@ -89,12 +90,51 @@ PAAKREVD = {
 }
 
 
+# ---- Knappe-pillen (22.12.2026) ----
+# Tors høye funn «alle-apper-label-hoy-tom-pille» kom tilbake dagen etter rettingen: stoppen lå bare i feil-sjekk.py --nye,
+# som kjøres for hånd, og ingen workflow kjørte den. Nå telles den her, i hvert bygg, med grunnlinje per app (kan bare synke).
+# Gjelder iPhone-appene, Mac-appene og felles/ (Pausespill, Kalender, KalenderSkjermer – 16 av de nye pillene lå der).
+# Samme mønster som stoppen i feil-sjekk.py (stopp_monstre_swift), og samme unntak:  // sjekk-ok: <grunn>  på Label-linja.
+class _Treff:
+    def __init__(self, pos):
+        self._pos = pos
+
+    def start(self):
+        return self._pos
+
+
+def _knappe_pille(rå, er_xaml=False):
+    if "Label(" not in rå or "buttonStyle" not in rå and "Height" not in rå:
+        return []
+    import importlib.util
+    global _FEILSJEKK
+    try:
+        _FEILSJEKK
+    except NameError:
+        s = importlib.util.spec_from_file_location("feil_sjekk", pathlib.Path(__file__).resolve().parent / "feil-sjekk.py")
+        _FEILSJEKK = importlib.util.module_from_spec(s)
+        s.loader.exec_module(_FEILSJEKK)
+    linjer = rå.split("\n")
+    start, pos = [], 0
+    for l in linjer:
+        start.append(pos)
+        pos += len(l) + 1
+    return [_Treff(start[nr - 1]) for kat, nr, _ in _FEILSJEKK.stopp_monstre_swift(linjer)
+            if kat == "label-knapp" and not _FEILSJEKK.UNNTAK.search(linjer[nr - 1])]
+
+
+PILLE = ("knappe-pille", _knappe_pille,
+         "Label i en knapp med ramme (.bordered, .borderedProminent, .glass) blir en høy pille uten tekst når plassen er trang "
+         "(Tor har meldt den fem ganger). Bruk KnappEtikett(tekst:symbol:) fra pakken Felles – ikke Label. "
+         "Har knappen garantert god plass: skriv «// sjekk-ok: <hvorfor>» på Label-linja.")
+SPERRE.append(PILLE)
+
 # ---- Mac og Windows (20.12.2026) ----
 ELLIPSE_HVORFOR = ("Tekst som kuttes med «…». Få plass til hele teksten, ellers skriv den kortere, ellers la Tor trykke for å "
                    "se alt (Tor 9.12/11.12.2026: «aldri vis elipser»). Forhåndsvisning av lengre innhold (e-posttekst) er lov: "
                    "merk den med kutt-ok, se toppen av dette skriptet.")
 # Mac: samme regel som på iPhone, ikke Duo-reglene
-MAC_SPERRE = [r for r in SPERRE if r[0] == "kutter tekst"]
+MAC_SPERRE = [r for r in SPERRE if r[0] in ("kutter tekst", "knappe-pille")]
 
 # Windows: TextTrimming med ellipse, og ellipsetegnet i strenger/XAML-tekst
 WIN_TRIM = re.compile(r"TextTrimming\s*(?:=\s*\"\s*|=\s*TextTrimming\.|\.)(?:Character|Word)Ellipsis")
@@ -155,7 +195,7 @@ def tell(app):
     tekst = {p: p.read_text(encoding="utf-8", errors="ignore") for p in filer(app)}
     def antall(rx):
         if callable(rx):
-            alle = [(p, t, m) for p, t in tekst.items() for m in rx(t, p.suffix == ".xaml")]
+            alle = [(p, t, m) for p, t in tekst.items() if p.suffix in (".swift", ".cs", ".xaml") for m in rx(t, p.suffix == ".xaml")]
         else:
             r = re.compile(rx)
             alle = [(p, t, m) for p, t in tekst.items() for m in r.finditer(t)]

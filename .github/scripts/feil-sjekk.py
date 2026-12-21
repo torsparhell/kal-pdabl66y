@@ -8,7 +8,8 @@ og hvilken feil hvert mønster kom fra.
 Sjekken stopper ingen bygg. Den lager en rapport som den faste feiljakten (planlagt oppgave)
 og app-chattene bruker til å finne kandidater. Hvert treff må vurderes – ikke alle er feil.
 
-TRE TING STOPPER PUSHEN (exit 1) med --nye, kjørt lokalt (Tor 21.12.2026: «Ok hvis du anbefaler det»). Bare på linjer
+TRE TING STOPPER PUSHEN (exit 1) med --nye (Tor 21.12.2026: «Ok hvis du anbefaler det») – i chatter og, fra 22.12.2026, i
+kreditt-jobbene som retter kode og pusher uten Tor (SPERRE_PAA=1, se for_push.py). I byggene er de av. Bare på linjer
 som er nye eller endret i det som skal pushes – aldri på gammel kode:
   * knappe-pillen: Label i en knapp med ramme (kategorien label-knapp)
   * kø-kasteren: køen fjerner endringen i catch (kategorien ko-kaster)
@@ -24,7 +25,8 @@ Bruk:
   python3 .github/scripts/feil-sjekk.py --lagre         # senk grunnlinja etter opprydding. Den kan bare SYNKE (21.12.2026):
                                                         # treff som ikke sto der fra før, legges aldri inn uten Tors ja
                                                         # (--lagre --tors-ja "<det Tor skrev, ordrett>")
-  python3 .github/scripts/feil-sjekk.py --unntak        # alle linjer merket sjekk-ok, med grunn
+  python3 .github/scripts/feil-sjekk.py --unntak        # alle linjer merket sjekk-ok, balanse-ok, storrelse-ok og kutt-ok
+  SPERRE_BASIS=<commit> python3 .github/scripts/feil-sjekk.py --nye --bare-kode   # etterkontroll: kode-stoppene mot en commit
   python3 .github/scripts/feil-sjekk.py --siden <commit> # bare filer endret siden den commiten (feiljakten bruker dette)
 
 FØR PUSH (12.12.2026): med --nye kjøres også sperren i for_push.py. Den stopper (exit 1) når bestillingen
@@ -192,14 +194,24 @@ _STRENG = {
     "js": re.compile(r'"((?:[^"\\\n]|\\.)*)"|\'((?:[^\'\\\n]|\\.)*)\'|`((?:[^`\\\n]|\\.)*)`|//.*$|<!--.*?-->'),
 }
 _TEKSTNODE = re.compile(r">([^<>{}$=;]*(?:…|\.\.\.|&hellip;|&#8230;|&#x2026;)[^<>{}$=;]*)<")
-_PRIKKER = re.compile(r"…|\\u2026|&hellip;|&#8230;|&#x2026;|[\wæøåÆØÅ»)!?%] ?\.\.\.(?!\w)")
-_BARE_PRIKKER = re.compile(r"^\s*(?:…|\.\.\.)\s*$")
+_PRIKKER = re.compile(r"…|\\u\{?2026\}?|&hellip;|&#8230;|&#x2026;|[\wæøåÆØÅ»)!?%] ?\.\.\.(?!\w)")   # også Swifts \\u{2026}
+_BARE_PRIKKER = re.compile(r"^\s*(?:…|\.\.\.|\\u\{?2026\}?)\s*$")
 # Ikke tekst Tor ser: logg og feilsøking, tekst til KI, og kode som bare leter etter eller bytter ut tegnet
-_LOGG = re.compile(r"\bprint\(|debugPrint\(|NSLog\(|os_log|console\.\w+\(|\w*[Ll]ogg?(?:er)?\w*\s*[.(]|\bLog\.\w+\(|Debug\.|Trace\.|assert\w*\(|fatalError\(|precondition")
-_KI = re.compile(r"(?i)prompt|instruks|claude|gemini|anthropic|haiku|sonnet|\bsystem\s*:|\bki[_.]|ki(?:tekst|svar|kall)")
-_KI2 = re.compile(r"\bKI\b|\bki[A-Z]\w*|\w+KI\b")
+# 22.12.2026 (feiljakt fe-oppsett-2): unntakene var for vide og slapp gjennom de vanligste formene.
+# Logg: bare navn som faktisk er logging (logg, Feillogg, kiLogg, loggFeil, logError …) – ikke «Dialog», loggUt/loggInn, logo.
+_LOGG = re.compile(r"\bprint\(|debugPrint\(|NSLog\(|os_log|console\.\w+\(|"
+                   r"\b(?:[Ll]ogg?|[Ll]ogger|\w*(?:Logg|logg|Log|Logger|logger)|logg?(?!Ut|Inn|In[A-Z(]|Out|ged)[A-Z]\w*)\s*[.(]|"
+                   r"\bLog\.\w+\(|Debug\.|Trace\.|assert\w*\(|fatalError\(|precondition")
+# Tekst til KI: bare når strengen selv er det som sendes – tilordnet en prompt/instruks, eller første argument i et kall
+# på noe med KI-navn. En variabel som heter claudeJobber gjør ikke «Tenker…» til KI-tekst.
+_KI = re.compile(r'(?i)\b(?:\w*(?:prompt|instruks)\w*|system)\s*(?:\+?=(?!=)|:)\s*(?:\[\s*)?""|'
+                 r'\b\w*(?:claude|gemini|anthropic|haiku|sonnet)\w*(?:\.\w+)*\s*\(\s*(?:\w+\s*:\s*)?""')
+_KI2 = re.compile(r'\b(?:KI|ki[A-Z_]\w*|\w+KI|ki(?:tekst|svar|kall)\w*)(?:\.\w+)*\s*\(\s*(?:\w+\s*:\s*)?""')
+# Kode som leter etter eller bytter ut tegnet. Sammenligning (==, !=, case "…":) gjelder bare strengen som selv sammenlignes
+# – se _SAMMENLIGNES_FOR/_ETTER – ikke hele linja: «case .laster: return "Laster…"» og «x == nil ? "Sender…" : "Send"» vises.
 _TEKSTKODE = re.compile(r"hasSuffix|hasPrefix|replacingOccurrences|\.replace(?:All)?\(|\.contains\(|components\(|\.split\(|range\(of|"
-                        r"trimmingCharacters|endsWith|startsWith|indexOf|\.includes\(|[Rr]egex|RegExp|==|!=|\bcase\b|\.trim\w*\(")
+                        r"trimmingCharacters|endsWith|startsWith|indexOf|\.includes\(|[Rr]egex|RegExp|\.trim\w*\(")
+_SAMMENLIGNES_ETTER = re.compile(r"\s*(?:==|!=)")
 # Forhåndsvisning av lengre innhold kortes av som i Mail (designreglene punkt 6)
 _UTDRAG = re.compile(r"(?i)\.prefix\(|\.slice\(|substring|\.take\(|truncat|forh[aå]ndsvis|preview|snippet|sammendrag|utdrag|kutt-ok")
 
@@ -211,7 +223,8 @@ def _git(*a):
 def nye_linjenumre():
     """{fil: {linjenummer}} for linjer som er nye eller endret i det som skal pushes: commits som ikke er på
     origin/main, arbeidskopien og nye filer. Linjer som bare er flyttet (samme tekst fjernet et annet sted), er ikke nye."""
-    basis = _git("merge-base", "origin/main", "HEAD").strip() or "HEAD"
+    import for_push
+    basis = for_push.basis()
     fjernet, lagt, fil, nr = {}, {}, None, 0
     for l in _git("diff", "-U0", basis).splitlines():
         if l.startswith("+++ "):
@@ -241,6 +254,9 @@ def nye_linjenumre():
             nye[f] = set(range(1, len((ROT / f).read_text(encoding="utf-8", errors="ignore").splitlines()) + 1))
         except (OSError, UnicodeError):
             pass
+    bare = for_push.bare_filer()
+    if bare is not None:
+        nye = {f: n for f, n in nye.items() if f in bare}
     return nye
 
 
@@ -248,20 +264,57 @@ def _er_kommentar(s):
     return s.startswith(("//", "*", "/*", "<!--", "#"))
 
 
+_RAMME = re.compile(r"buttonStyle\(\.(bordered|borderedProminent|glass|glassProminent)\)")
+# Køer heter ko, koen, ventende, venter (Løft), queue, outbox – eller noe som slutter på «ko» (handleKo, lagringsko)
+_KO_KAST = re.compile(r"\b(?:\w*[kK]o|koen|ventende|venter|queue|outbox)(?:\.\w+)*\.remove(?:All|First)?\b")
+
+
+def _knappeblokk(linjer, i):
+    """Linjene en Button som starter på linje i (0-basert) dekker: (slutt, rammelinje eller None). Følger parenteser og
+    krøllparenteser til knappen er lukket (også «} label: {»), og tar med modifikatorene under (.buttonStyle står ofte der)."""
+    dybde, j, apnet = 0, i, False
+    while j < len(linjer) and j < i + 80:
+        kode = re.sub(r'"(?:[^"\\\n]|\\.)*"', '""', linjer[j])
+        dybde += kode.count("{") + kode.count("(") - kode.count("}") - kode.count(")")
+        apnet = apnet or "{" in kode or "(" in kode
+        neste = linjer[j + 1].strip() if j + 1 < len(linjer) else ""
+        if apnet and dybde <= 0 and not neste.startswith(("label:", "} label", "{")):
+            break
+        j += 1
+    slutt = min(j, len(linjer) - 1)
+    k = slutt + 1
+    while k < len(linjer) and k <= slutt + 12 and linjer[k].strip().startswith((".", "//", "#if", "#endif", "#else")):
+        k += 1
+    ramme = next((x for x in range(i, k) if _RAMME.search(linjer[x])), None)
+    return slutt, ramme
+
+
 def stopp_monstre_swift(linjer):
-    """Knappe-pillen og kø-kasteren: [(kategori, linjenummer, linjene som utgjør mønsteret)]. Samme mønstre som sjekk_swift."""
-    funn = []
+    """Knappe-pillen og kø-kasteren: [(kategori, linjenummer, linjene som utgjør mønsteret)].
+    22.12.2026 (fe-oppsett-2): knappen følges fra Button-linja til den er lukket, så Label i en HStack inne i knappen og
+    .buttonStyle langt under også fanges – før så sjekken bare én linje opp og seks ned."""
+    funn, sett = [], set()
     for i, l in enumerate(linjer):
         if _er_kommentar(l.strip()):
             continue
-        if "Label(" in l and re.search(r"\bButton\b|label:", "\n".join(linjer[max(0, i - 1):i + 1])):
-            stil = [j for j in range(i, min(len(linjer), i + 7))
-                    if re.search(r"buttonStyle\(\.(bordered|borderedProminent|glass|glassProminent)\)", linjer[j])]
+        if re.search(r"\bButton\b\s*[({]", l) or re.search(r"\bButton\b\s*$", l.split("//")[0].rstrip()):
+            slutt, ramme = _knappeblokk(linjer, i)
+            if ramme is not None:
+                for x in range(i, slutt + 1):
+                    if "Label(" in linjer[x] and not _er_kommentar(linjer[x].strip()) and x not in sett:
+                        # en knapp inni knappen (meny-rad) har sin egen blokk; Label der hører ikke til denne rammen
+                        indre = any(y != i and re.search(r"\b(Button|Menu|Picker)\b\s*[({]", linjer[y]) for y in range(i + 1, x + 1))
+                        if not indre:
+                            sett.add(x)
+                            funn.append(("label-knapp", x + 1, {x + 1, ramme + 1}))
+        # Den gamle nærhetsregelen beholdes ved siden av: rammen kan stå på beholderen rundt knappene (HStack { … }.buttonStyle(.bordered))
+        if "Label(" in l and i not in sett and re.search(r"\bButton\b|label:", "\n".join(linjer[max(0, i - 1):i + 1])):
+            stil = [j for j in range(i, min(len(linjer), i + 7)) if _RAMME.search(linjer[j])]
             if stil or ("frame(" in l and "Height" in l):
+                sett.add(i)
                 funn.append(("label-knapp", i + 1, {i + 1} | {j + 1 for j in stil[:1]}))
-        if re.search(r"\}\s*catch\s*\{", l):
-            kast = [j for j in range(i, min(len(linjer), i + 4))
-                    if re.search(r"\b(ko|ventende|queue|koen|outbox)\.remove(All|First)?\b", linjer[j])]
+        if re.search(r"\}\s*catch\s*\{", l):   # bare catch uten mønster: «catch let avvist as …» er nettopp den bevisste 4xx-veien
+            kast = [j for j in range(i, min(len(linjer), i + 4)) if _KO_KAST.search(linjer[j])]
             if kast:
                 funn.append(("ko-kaster", i + 1, {i + 1} | {j + 1 for j in kast}))
     return funn
@@ -273,12 +326,13 @@ def prikker_i_linje(l, endelse):
     if not s or _er_kommentar(s) or UNNTAK.search(l):
         return None
     rx = _STRENG["c" if endelse in (".swift", ".kt", ".cs") else "js"]
-    strenger = [next((g for g in m.groups() if g is not None), None) for m in rx.finditer(l)]
-    strenger = [x for x in strenger if x is not None]
+    # (tekst, det som står foran strengen, det som står etter) – for å se om akkurat denne strengen sammenlignes
+    strenger = [(next((g for g in m.groups() if g is not None), None), l[:m.start()], l[m.end():]) for m in rx.finditer(l)]
+    strenger = [x for x in strenger if x[0] is not None]
     kode = rx.sub(lambda m: '""' if any(g is not None for g in m.groups()) else "", l)   # linja uten tekst og kommentarer
     if endelse in (".html", ".js", ".ts"):
-        strenger += [m.group(1) for m in _TEKSTNODE.finditer(l)]
-    for tekst in strenger:
+        strenger += [(m.group(1), "", "") for m in _TEKSTNODE.finditer(l)]
+    for tekst, foran, etter in strenger:
         rent = re.sub(r"\$\{[^{}]*\}", "X", tekst)     # innsatte verdier er kode: ${...x} og \(a...b), også med parenteser inni
         for _ in range(6):
             kortere = re.sub(r"\\?\([^()]*\)", "X", rent) if "\\(" in rent else rent
@@ -286,6 +340,10 @@ def prikker_i_linje(l, endelse):
                 break
             rent = kortere
         if not _PRIKKER.search(rent) and not _BARE_PRIKKER.match(rent):
+            continue
+        # Strengen sammenlignes med noe (== "…", case "…":) – da er den kode, ikke tekst som vises. Bare denne strengen slippes.
+        if _SAMMENLIGNES_ETTER.match(etter) or (re.search(r"(?:==|!=)\s*$", foran)
+                                               or re.search(r"\bcase\s+(?:\"\"\s*,\s*)*$", rx.sub('""', foran))):
             continue
         if _LOGG.search(kode) or _KI.search(kode) or _KI2.search(kode) or _TEKSTKODE.search(kode) or _UTDRAG.search(l):
             return None
@@ -306,6 +364,21 @@ def unntak_i_koden():
         if len(d) == 3 and not d[0].startswith(".github/"):
             funn.append((d[0], d[1], d[2].split("sjekk-ok:", 1)[1].replace("-->", "").strip()[:100]))
     return funn
+
+
+def andre_unntak():
+    """De andre merkene som slår av en stopp (22.12.2026, fe-oppsett-3: de ble ikke talt noe sted):
+    balanse-ok og storrelse-ok gjelder HELE fila (parentes- og størrelsessjekken i for_push.py), kutt-ok gjelder linja.
+    Gir {merke: [(fil, linje, teksten etter merket)]}."""
+    ut = {}
+    for merke in ("balanse-ok", "storrelse-ok", "kutt-ok"):
+        rader = []
+        for l in _git("grep", "-n", "-I", merke, "--", "*.swift", "*.kt", "*.kts", "*.ts", "*.js", "*.cs", "*.xaml", "*.html", "*.css").splitlines():
+            d = l.split(":", 2)
+            if len(d) == 3 and not d[0].startswith((".github/", "design/")):
+                rader.append((d[0], d[1], d[2].split(merke, 1)[1].lstrip(": ").replace("-->", "").strip()[:100]))
+        ut[merke] = rader
+    return ut
 
 
 def nye_linjer_stopp():
@@ -367,6 +440,21 @@ def nye_linjer_stopp():
     return 1
 
 
+def nye_unntak_i_pushen():
+    """Linjer i det som skal pushes, som legger til et merke som slår av en stopp. Skrives ut så det synes i chatten og loggen."""
+    try:
+        import for_push
+        _, lagt_til, _ = for_push.endring()
+    except Exception:
+        return
+    nye = [(f, l[1:].strip()[:110]) for f, linjer in lagt_til.items() if not f.startswith((".github/", "design/"))
+           for l in linjer if re.search(r"balanse-ok|storrelse-ok|kutt-ok|sjekk-ok:", l)]
+    if nye:
+        print(f"! {len(nye)} ny(e) linje(r) i denne pushen slår av en stopp (balanse-ok/storrelse-ok gjelder hele fila). Si det til Tor i svaret:")
+        for f, l in nye[:10]:
+            print(f"    {f}: {l}")
+
+
 def main():
     argv = sys.argv[1:]
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -379,6 +467,12 @@ def main():
         print(f"# Unntak merket sjekk-ok – {len(alle)}")
         for f, n, grunn in alle:
             print(f"- `{f}:{n}` {grunn}")
+        for merke, rader in andre_unntak().items():
+            hva = {"balanse-ok": "slår av parentessjekken for HELE fila", "storrelse-ok": "slår av størrelsessjekken for HELE fila",
+                   "kutt-ok": "lar linja kutte tekst (forhåndsvisning)"}[merke]
+            print(f"\n# Merket {merke} – {len(rader)} ({hva})")
+            for f, n, grunn in rader:
+                print(f"- `{f}:{n}` {grunn}")
         return 0
     for_push_status = 0
     siden = None
@@ -434,9 +528,11 @@ def main():
             print(f"- `{rel}:{ln}` {s[:110]}")
         print()
     if "--nye" in argv and not siden:
-        for_push_status = for_push.sjekk(bestilt, skisse)
-        if for_push.lokalt() and nye_linjer_stopp():
-            for_push_status = 1
+        for_push_status = for_push.sjekk(bestilt, skisse, bare_kode="--bare-kode" in argv)
+        if for_push.lokalt():
+            if nye_linjer_stopp():
+                for_push_status = 1
+            nye_unntak_i_pushen()
     return for_push_status
 
 

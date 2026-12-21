@@ -41,25 +41,32 @@ jobs:
   edge:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    env:
-      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+    # SUPABASE_ACCESS_TOKEN står på hvert steg som bruker den, ikke på hele jobben (sikkerhetsfunn sik-oppsett-3, 22.12.2026):
+    # da får ikke tredjeparts-actionen setup-cli nøkkelen.
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 100
-      - uses: supabase/setup-cli@v1
+      # Festet til commiten grenen v1 pekte på 22.12.2026 (v1.7.3), så en kapret action ikke kan bytte kode under oss.
+      # CLI-versjonen er fortsatt «latest»: en fast versjon bør settes av noen som kan prøve utleggingen med den.
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
         with:
           version: latest
           # Uten nøkkelen slår GitHub av oppslaget av «latest» (rate limit) – første kjøring 12.12.2026 feilet slik.
           github-token: ${{ github.token }}
       - name: Legg ut endrede funksjoner
         if: github.event_name == 'push'
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: python3 .github/scripts/edge-utlegg.py utlegg "${{ github.event.before }}" "${{ github.sha }}"
       - name: Kontroller alle funksjonene mot repoet
         if: github.event_name == 'workflow_dispatch' && inputs.funksjoner == ''
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: python3 .github/scripts/edge-utlegg.py kontroll
       - name: Legg ut navngitte funksjoner fra repoet
         if: github.event_name == 'workflow_dispatch' && inputs.funksjoner != ''
         env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           FUNKSJONER: ${{ inputs.funksjoner }}
         run: python3 .github/scripts/edge-utlegg.py navn "$FUNKSJONER"
