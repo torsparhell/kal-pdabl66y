@@ -29,7 +29,10 @@ Deno.serve(async (req) => {
   let kropp: { model?: string; max_tokens?: number } = {};
   try { kropp = JSON.parse(tekst); } catch { return nei(400, "invalid_request_error", "ugyldig JSON"); }
   if (!MODELLER.test(kropp.model ?? "")) return nei(400, "invalid_request_error", `modellen ${kropp.model} er ikke tillatt i proxyen`);
-  if ((kropp.max_tokens ?? 0) > MAKS_TOKENS) return nei(400, "invalid_request_error", `max_tokens over ${MAKS_TOKENS}`);
+  // Over taket: kortes ned til taket i stedet for å avvises (21.12.2026: Agent SDK ber om mer enn 64 000 som standard,
+  // og avvisningen stoppet alle faste kjøringer fra ca. 15:42). Taket virker fortsatt som brems på svarlengden.
+  let kroppTekst = tekst;
+  if ((kropp.max_tokens ?? 0) > MAKS_TOKENS) { kropp.max_tokens = MAKS_TOKENS; kroppTekst = JSON.stringify(kropp); }
   if (!url.pathname.endsWith("/count_tokens")) {
     const { data: ok } = await db.rpc("ki_kvote", { p_funksjon: "claude-proxy" });
     if (ok === false) return nei(429, "ki_sperre", "KI-sperra: claude-proxy har brukt opp kvoten (ki_grense)");
@@ -40,7 +43,7 @@ Deno.serve(async (req) => {
   const svar = await fetch(`https://api.anthropic.com${url.pathname.slice(i)}${url.search}`, {
     method: "POST",
     headers: hoder,
-    body: tekst,
+    body: kroppTekst,
   });
   // Feil fra API-et logges i ki_kall (Tor 20.12.2026): avvist pga. kreditt eller fakturering betyr at nøkkelen trekker fra
   // feil pott eller at kreditten er tom – kredittvakta varsler da med en gang. Kostnaden for vellykkede kall står i kreditt_kjoring.
