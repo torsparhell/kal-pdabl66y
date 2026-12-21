@@ -519,6 +519,10 @@ struct ReaderView: View {
                 } else {
                     MacSuggestionCard(item: item, suggestion: suggestion)
                 }
+            } else if mail.leserForMote.contains(item.id) {
+                // Claude leser e-posten for møter – forslaget kommer her om noen sekunder (Tor 21.12.2026)
+                MoteLeserLinje()
+                    .frame(maxWidth: 640, alignment: .leading)
             }
         }
         .padding(20)

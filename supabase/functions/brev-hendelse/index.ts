@@ -1,7 +1,7 @@
-// Brev: finner møtet/hendelsen i en e-post MED vedlegg (Tor 3.12.2026).
-// Uten vedlegg gjør telefonen/Macen det selv (Apples språkmodell, gratis). Med PDF-er (innkallinger,
-// sakslister) står tid og sted ofte bare i vedlegget, og da leser Claude både e-posten og vedlegget,
-// og sjekker mot Tors kalender om møtet alt står der (også når navnet er forkortet, f.eks. «FSmøte»).
+// Brev: finner møtet/hendelsen i en e-post (Tor 3.12.2026 for e-post med vedlegg; fra 21.12.2026 all e-post
+// der telefonen/Macen finner en dato eller en ukedag – Apples språkmodell foreslo møter som ikke fantes).
+// Med PDF-er (innkallinger, sakslister) står tid og sted ofte bare i vedlegget, og da leser Claude både e-posten
+// og vedlegget, og sjekker mot Tors kalender om møtet alt står der (også når navnet er forkortet, f.eks. «FSmøte»).
 // Nøkkelen ligger i hemmeligheten ANTHROPIC_API_KEY. Bare Tor (is_owner()) kan bruke den.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -85,6 +85,11 @@ konferanser, kurs og samlinger).
   Klokkeslettet i vedlegget går foran et gjetning. Står det ikke noe klokkeslett noe sted, la time stå tom.
   Gjett ALDRI et klokkeslett.
 - found = false for reklame, kvitteringer, fakturaer, forfallsdatoer, frister alene og ting som allerede har vært.
+- En dato er ikke et møte bare fordi den står der. found = false når datoen bare sier når noen er borte, reiser,
+  er på ferie, kommer tilbake eller kan svare igjen («jeg reiser bort og kommer ikke tilbake før 5. januar»),
+  eller når et svar bare sier at noe ser greit ut. Det må være et konkret møte, en avtale eller et arrangement
+  som Tor er invitert til, skal være med på eller avtaler.
+- Sted: bruk bare et sted som står i e-posten eller vedlegget som møtested. Står det ikke, la location stå tom.
 - Regn ut datoen ut fra når e-posten ble sendt. Sendetidspunktet er aldri møtetiden. Tidspunkter i videresendte
   e-poster og svarlinjer («Fra: …», «Sendt: …», «Kari · 8. des. 13:34», «Skanningsdato: …») er når noe ble sendt
   eller skannet, aldri et møte. Adresser i signaturer er aldri et møtested.

@@ -58,6 +58,8 @@ final class MailStore: ObservableObject {
 
     /// Hendelser Brev har funnet i e-post (nøkkel: MailItem.id)
     @Published private(set) var suggestions: [String: EventSuggestion] = [:]
+    /// E-post Claude leser for møter akkurat nå – leseren viser «Ser etter møter» øverst (Tor 21.12.2026)
+    @Published private(set) var leserForMote: Set<String> = []
     private var scanCache = ScanCache.load()
     private var scanning = false
 
@@ -2959,6 +2961,9 @@ final class MailStore: ObservableObject {
             message.textBody ?? message.htmlBody.map { HTMLText.plain(String($0.prefix(150_000))) } ?? ""
         }.value
         let vedlegg = await vedleggTekst(item, message)
+        let viser = EventDetector.kanHaMote(subject: item.subject, body: text, vedlegg: vedlegg)
+        if viser { leserForMote.insert(item.id) }
+        defer { if viser { leserForMote.remove(item.id) } }
         var found = await EventDetector.detect(subject: item.subject, body: text,
                                                sender: item.senderName, received: item.date, vedlegg: vedlegg)
         // Står møtet alt i kalenderen? Da vises bare «Står i kalenderen: …» med OK, ikke «Legg til» (Tor 3.12.2026)
@@ -4143,7 +4148,7 @@ struct ScanCache: Codable {
     var dismissed: [String] = []
     /// Øk når gjenkjenningen blir bedre, så e-post uten treff sjekkes på nytt
     var versjon: Int?
-    static let gjeldende = 6   // 6 (20.12.2026): «Dato:» på egen linje i teksten fjernes ikke lenger. 5 (17.12.2026): datoer fra svarlinjer brukes ikke, og datoen må stå i teksten
+    static let gjeldende = 7   // 7 (21.12.2026): Claude Haiku avgjør møteforslag – alt sjekkes på nytt. 6 (20.12.2026): «Dato:» på egen linje i teksten fjernes ikke lenger. 5 (17.12.2026): datoer fra svarlinjer brukes ikke, og datoen må stå i teksten
 
     private static let key = "brev.scanCache"
 

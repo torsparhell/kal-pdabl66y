@@ -61,6 +61,46 @@ struct MessageDetailView: View {
         bodyLag1
     }
 
+    /// Kalenderforslaget under emnet, eller «Ser etter møter» mens Claude leser (skilt ut av bodyKjerne 21.12.2026)
+    @ViewBuilder private func kalenderforslag(_ item: MailItem) -> some View {
+        if !thread.contains(where: { del in messages[del.id].map { m in LeserCache.invitasjon(del.id, m) != nil } ?? false }),
+           let suggestion = mail.suggestion(for: item.id) {
+            // Ikke når e-posten har en invitasjon – den har sitt eget kort (Tor 4.12.2026)
+            if let par = kalenderen.endringsforslag(suggestion, item: item, tekst: tekstFor(item)) {
+                // Står alt i kalenderen, men e-posten har nye detaljer: foreslå å oppdatere (skisse A, Tor 7.12.2026)
+                EndringsforslagKort(forslag: par.forslag, hendelse: par.hendelse) {
+                    mail.dismissSuggestion(item.id)
+                }
+                .id(par.forslag.visningsID)
+                .padding(.horizontal)
+                .padding(.bottom, 10)
+                .task(id: par.forslag.nokkel) {
+                    if await Endringsforslag.sjekkOgLagre(par.forslag) { mail.dismissSuggestion(item.id) }
+                }
+            } else {
+            // Én boble: forslaget, «Samme dag: …», og uka bak «Vis uka» (Tor 3.12.2026)
+            SuggestionBanner(suggestion: suggestion,
+                             altIKalenderen: suggestion.iKalenderen ?? kalenderen.samme(som: suggestion)?.title,
+                             sammeDag: sammeDag(suggestion),
+                             uke: AnyView(InvitationWeek(event: ProposedEvent(title: suggestion.title, start: suggestion.start,
+                                                                            end: suggestion.end, allDay: suggestion.allDay)) {
+                                 addingEvent = suggestion.draft(from: item.id, subject: item.subject, sender: item.senderName)
+                                 return nil
+                             }),
+                             onVelgDag: { mail.velgDag(item.id, $0) }) {
+                addingEvent = suggestion.draft(from: item.id, subject: item.subject, sender: item.senderName)
+            } onDismiss: {
+                mail.dismissSuggestion(item.id)
+            }
+            }
+        } else if mail.leserForMote.contains(item.id) {
+            // Claude leser e-posten for møter – forslaget kommer her om noen sekunder (Tor 21.12.2026)
+            MoteLeserLinje()
+                .padding(.horizontal)
+                .padding(.bottom, 6)
+        }
+    }
+
     // body er delt i biter så kompilatoren klarer den (15.12.2026) – rekkefølgen er den samme som før
     @ViewBuilder private var bodyKjerne: some View {
         ScrollViewReader { proxy in
@@ -87,37 +127,7 @@ struct MessageDetailView: View {
                             .padding(.bottom, 2)
                         }
 
-                        if !thread.contains(where: { del in messages[del.id].map { m in LeserCache.invitasjon(del.id, m) != nil } ?? false }),
-                           let suggestion = mail.suggestion(for: item.id) {
-                            // Ikke når e-posten har en invitasjon – den har sitt eget kort (Tor 4.12.2026)
-                            if let par = kalenderen.endringsforslag(suggestion, item: item, tekst: tekstFor(item)) {
-                                // Står alt i kalenderen, men e-posten har nye detaljer: foreslå å oppdatere (skisse A, Tor 7.12.2026)
-                                EndringsforslagKort(forslag: par.forslag, hendelse: par.hendelse) {
-                                    mail.dismissSuggestion(item.id)
-                                }
-                                .id(par.forslag.visningsID)
-                                .padding(.horizontal)
-                                .padding(.bottom, 10)
-                                .task(id: par.forslag.nokkel) {
-                                    if await Endringsforslag.sjekkOgLagre(par.forslag) { mail.dismissSuggestion(item.id) }
-                                }
-                            } else {
-                            // Én boble: forslaget, «Samme dag: …», og uka bak «Vis uka» (Tor 3.12.2026)
-                            SuggestionBanner(suggestion: suggestion,
-                                             altIKalenderen: suggestion.iKalenderen ?? kalenderen.samme(som: suggestion)?.title,
-                                             sammeDag: sammeDag(suggestion),
-                                             uke: AnyView(InvitationWeek(event: ProposedEvent(title: suggestion.title, start: suggestion.start,
-                                                                                            end: suggestion.end, allDay: suggestion.allDay)) {
-                                                 addingEvent = suggestion.draft(from: item.id, subject: item.subject, sender: item.senderName)
-                                                 return nil
-                                             }),
-                                             onVelgDag: { mail.velgDag(item.id, $0) }) {
-                                addingEvent = suggestion.draft(from: item.id, subject: item.subject, sender: item.senderName)
-                            } onDismiss: {
-                                mail.dismissSuggestion(item.id)
-                            }
-                            }
-                        }
+                        kalenderforslag(item)
                         // Gjøremålet ligger bak knappen i søylen (Tor 3.12.2026)
 
                         let bareSvar = MailStore.svarOppsummering(kortene) != nil

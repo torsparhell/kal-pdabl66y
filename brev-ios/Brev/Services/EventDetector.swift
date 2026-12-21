@@ -3,8 +3,8 @@ import Foundation
 import FoundationModels
 #endif
 
-/// Finner møter, avtaler og datoer i e-post – helt på telefonen.
-/// Bruker Apples innebygde språkmodell når den finnes, ellers vanlig datogjenkjenning.
+/// Finner møter, avtaler og datoer i e-post. Claude Haiku (Edge-funksjonen brev-hendelse) avgjør fra 21.12.2026;
+/// Apples innebygde språkmodell og vanlig datogjenkjenning brukes bare når Claude ikke er tilgjengelig.
 enum EventDetector {
     /// Sjekker om et forslag alt står i kalenderen (samme dag og omtrent samme tid, eller samme navn). Settes av appen.
     @MainActor static var finnesIKalender: ((EventSuggestion) async -> String?)?
@@ -78,13 +78,29 @@ enum EventDetector {
         return !harDato && relative.contains(where: t.contains)
     }
 
+    /// Kan e-posten handle om et møte? Gratis sjekk på enheten før Claude får den: står det en dato
+    /// («5. januar», «23/1», «2027-01-23») eller en dag med ord («tirsdag», «i morgen»), eller har den PDF-vedlegg?
+    /// Uten noe av dette sendes den ikke til Claude.
+    static func kanHaMote(subject: String, body: String, vedlegg: String) -> Bool {
+        if !vedlegg.isEmpty { return true }
+        let t = (subject + "\n" + utenSvarlinjer(body)).lowercased()
+        let dato = #"(?<!\d)\d{1,2}\s*[./]\s*\d{1,2}(?!\d)|(?<!\d)\d{1,2}\.?\s+(jan|feb|mar|apr|mai|may|jun|jul|aug|sep|okt|oct|nov|des|dec)|(january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{1,2}|\d{4}-\d{2}-\d{2}"#
+        if t.range(of: dato, options: .regularExpression) != nil { return true }
+        let dager = ["i dag", "i morgen", "i overmorgen", "neste uke", "denne uken", "mandag", "tirsdag", "onsdag",
+                     "torsdag", "fredag", "lørdag", "søndag", "today", "tomorrow", "monday", "tuesday", "wednesday",
+                     "thursday", "friday", "saturday", "sunday", "next week"]
+        return dager.contains(where: t.contains)
+    }
+
     private static func finn(subject: String, body: String, sender: String, received: Date, vedlegg: String) async -> EventSuggestion? {
-        // Med PDF-vedlegg: Claude leser vedleggene og sjekker kalenderen (Tor 3.12.2026). Ellers gratis på enheten.
-        if !vedlegg.isEmpty {
-            let (funnet, tilgjengelig) = await HendelseAI.finn(subject: subject, body: body, vedlegg: vedlegg,
-                                                             sender: sender, received: received)
-            if tilgjengelig { return funnet }
-        }
+        // Claude Haiku avgjør om e-posten foreslår et møte (Tor 21.12.2026). Apples språkmodell på enheten fant
+        // «Møte med Odin Ihlen 5. januar kl. 12:00, Oslo Kongressenter» i «… ikke kommer tilbake før 5. januar» –
+        // klokkeslett og sted var kopiert fra eksempelet i instruksen. Den gratis sjekken over bestemmer bare om
+        // Claude får e-posten. Er Claude ikke tilgjengelig (ingen innlogging, nett eller kvote), brukes enheten som før.
+        guard kanHaMote(subject: subject, body: body, vedlegg: vedlegg) else { return nil }
+        let (funnet, tilgjengelig) = await HendelseAI.finn(subject: subject, body: body, vedlegg: vedlegg,
+                                                         sender: sender, received: received)
+        if tilgjengelig { return funnet }
         let text = String((body + (vedlegg.isEmpty ? "" : "\n\nVedlegg:\n" + vedlegg)).prefix(3500))
         #if canImport(FoundationModels)
         if #available(iOS 26.0, *) {

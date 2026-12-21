@@ -12,6 +12,7 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 - **Ryddet historikk:** «Ryddet av Brev · Vis original» nederst i kortet; arket Original fra prikke-menyen.
 - **Lenker:** Google-lenker åpnes som kontoen e-posten kom til; Google-dokumenter vises som PDF i et ark. For protokoller står «Møter» (Møter-symbol + «Møter») som egen knapp ved ⋯ øverst, ikke inne i menyen (12.12).
 - **Kalenderforslaget** i e-posten: «Legg til» og «Nei takk» har minst 44 pt trykkflate, men ser ut som før (12.12).
+- **«Ser etter møter i e-posten»** (21.12): liten linje med snurrende ikon der kalenderforslaget kommer, mens Claude Haiku leser e-posten. E-posten vises først; linja forsvinner når svaret kommer (iPhone og Mac).
 - **Følg opp etter sending:** linja «Påminn meg hvis ingen svarer» på det sendte kortet nederst i samtalen (11.12).
 - **✦ Gjøremål i søylen** (18.12): står alltid i søylen når en e-post er åpen (Mac: verktøylinja). Grå = lag gjøremål, blå med merke = Claude har forslag, grønn = ligger i Gjøreliste. Arket: «Ligger i Gjøreliste», gjøremålet som i Gjøreliste (tittel, grå notat, frist, poeng), «Huk av og arkiver», «Arkiver, behold gjøremålet», «Åpne i Gjøreliste». Arkiver-knappen huker fortsatt av.
 - **Gjøremålet øverst i innboksen:** én lav rad øverst i lista (ikke i topplinja), sirkel huker av, av/på i Innstillinger.
@@ -113,3 +114,6 @@ Tor: «en sånn Spark/KI/fancy knapp i menyen til høyre … grå til standard �
 - **Grå:** ingen gjøremål – trykk åpner «Lag gjøremål» (samme ark som i ⋯-menyen). **Blå med merke 1:** Claude har et forslag – arket «Forslag fra Claude» med «Legg til i Gjøreliste» / «Avvis». **Grønn:** gjøremålet ligger i Gjøreliste (også når det er gjort).
 - Arket: grønn bekreftelse «Ligger i Gjøreliste» (Gjort/Strøket), så «Slik ser det ut i Gjøreliste» med tittel (kan endres), grå notat, frist og poeng. Så «Huk av og arkiver» (oransje) og **«Arkiver, behold gjøremålet»**, og til slutt «Åpne i Gjøreliste».
 - «Arkiver, behold gjøremålet» arkiverer hele samtalen uten å huke av (2 poeng som vanlig arkivering). Brev sier fra til databasen (`brev_behold_gjoremal`), så triggeren `innsamling.epost_arkivert` heller ikke krysser av. Arkiver-knappen huker fortsatt av gjøremålet.
+
+## 21.12.2026 – «Ser etter møter i e-posten» mens Claude leser
+Tor: Brev foreslo «Møte med Odin Ihlen 5. januar» fra «kommer ikke tilbake før 5. januar». Fra nå avgjør Claude Haiku møteforslagene (ikke Apples modell på enheten). Tor: «det er helt ok at eposten kommer først også tar møtescanningen noen ekstra sekunder … progressbar eller spinnende ikon øverst i mailen». Linja står der forslaget kommer (`Models/MoteLeserLinje.swift`, felles iPhone/Mac).

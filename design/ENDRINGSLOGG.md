@@ -1043,3 +1043,6 @@ Almanakk: endrede vakter oransje med ⚠ i måneden (iPhone og Mac), vaktbånd l
 
 ## 21.12.2026 – Gjøreliste: «Klar til å trykke» kompakt med knappene bak et trykk, lys grønn bunn (uten skisse, Tor: «bygg du det du føler er best»)
 - Se gjoreliste-ios/DESIGN.md «Klar til å trykke kompakt». Gjelder iPhone, Mac og nettsiden. Angre: tilbakestill commiten.
+
+## 21.12.2026 – Brev: «Ser etter møter i e-posten» med snurrende ikon øverst i e-posten (Tor beskrev den selv)
+- Se brev-ios/DESIGN-lese.md 21.12. iPhone og Mac. Angre: tilbakestill commiten.
