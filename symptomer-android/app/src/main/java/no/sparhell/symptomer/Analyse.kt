@@ -53,11 +53,11 @@ object Analyse {
         for (s in d.aktive) {
             val hendelser = d.logget.filter { it.symptomId == s.id && !it.start.dato().isBefore(fra) }
             if (hendelser.isEmpty()) continue
-            // Varighet for episoder som er avsluttet med «Over».
+            // Varighet bare for episoder hun selv har avsluttet med «Over» – og teksten sier det (bare det loggen viser).
             val varigheter = hendelser.mapNotNull { h -> h.slutt?.let { Duration.between(h.start, it).toMinutes() } }.filter { it > 0 }.sorted()
             if (s.type == Type.EPISODE && varigheter.size >= 3) {
                 val median = varigheter[varigheter.size / 2]
-                ut += Funn.Varighet(s.navn, "${s.navn} varer vanligvis ${varighetTekst(median)}, og den har alltid gått over")
+                ut += Funn.Varighet(s.navn, "${s.navn} varer vanligvis ${varighetTekst(median)} (de ${varigheter.size} gangene du trykket Over)")
             }
             // Det hun tok, og om det hjalp.
             hendelser.filter { it.tatt.isNotBlank() && it.virket != null }.groupBy { it.tatt }.forEach { (hva, l) ->
@@ -100,9 +100,20 @@ object Rapport {
         var side = 0
         var p = doc.startPage(PdfDocument.PageInfo.Builder(595, 842, ++side).create())
         var y = 50f
+        // Lange linjer brytes ved ordskifte innenfor margen, så ingenting forsvinner over sidekanten (gk 21.12.2026).
         fun linje(tekst: String, paint: Paint = vanlig, luft: Float = 15f) {
-            if (y > 800) { doc.finishPage(p); p = doc.startPage(PdfDocument.PageInfo.Builder(595, 842, ++side).create()); y = 50f }
-            p.canvas.drawText(tekst, 40f, y, paint); y += luft
+            val bredde = 595f - 80f
+            val linjer = mutableListOf<String>()
+            var naa = ""
+            tekst.split(" ").forEach { ord ->
+                val forsok = if (naa.isEmpty()) ord else "$naa $ord"
+                if (paint.measureText(forsok) <= bredde || naa.isEmpty()) naa = forsok else { linjer += naa; naa = "    $ord" }
+            }
+            linjer += naa
+            linjer.forEachIndexed { i, l ->
+                if (y > 800) { doc.finishPage(p); p = doc.startPage(PdfDocument.PageInfo.Builder(595, 842, ++side).create()); y = 50f }
+                p.canvas.drawText(l, 40f, y, paint); y += if (i == linjer.lastIndex) luft else paint.textSize + 3f
+            }
         }
         linje("Symptomlogg ${fra.format(dato)} – ${til.format(dato)}", tittel, 26f)
         val iPerioden = d.logget.filter { !it.start.dato().isBefore(fra) && !it.start.dato().isAfter(til) }

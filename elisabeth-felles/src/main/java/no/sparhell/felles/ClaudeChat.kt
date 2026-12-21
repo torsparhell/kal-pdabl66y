@@ -37,7 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -90,7 +90,7 @@ fun ClaudeKnapp(skjerm: String, modifier: Modifier = Modifier) {
     var boble by remember { mutableStateOf(false) }
     val avstand = with(androidx.compose.ui.platform.LocalDensity.current) { 52.dp.roundToPx() }
     Box(modifier) {
-        BadgedBox(badge = { if (ulest || nyVersjon != null) Badge() }) {
+        BadgedBox(badge = { if (ulest || nyVersjon != null) Badge(containerColor = MaterialTheme.colorScheme.primary) }) {
             FilledTonalButton(
                 onClick = { if (nyVersjon != null) boble = true else apne(skjerm) },
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
@@ -166,13 +166,19 @@ fun ClaudeChatSkjerm(skjermbilde: Bitmap?, skjerm: String, onTilbake: () -> Unit
     var vedlegg by remember { mutableStateOf(skjermbilde) }
     var sender by remember { mutableStateOf(false) }
     var skriver by remember { mutableStateOf(false) }
-    var feil by remember { mutableStateOf<String?>(null) }
+    // Samme id ved nytt forsøk, så en melding som kom fram tross tidsavbrudd ikke lagres to ganger.
+    var sendId by rememberSaveable { mutableStateOf(java.util.UUID.randomUUID().toString()) }
+    // Svar som kom mens chatten var åpen, får en liten sprett (KI-venting skal være gøy).
+    val forsteSett = remember { mutableStateOf<Set<String>?>(null) }
+    LaunchedEffect(meldinger) { if (forsteSett.value == null && meldinger.isNotEmpty()) forsteSett.value = meldinger.map { it.id }.toSet() }
     val liste = rememberLazyListState()
 
-    // Hent nytt mens chatten er åpen, og marker svarene som lest.
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { scope.launch { Chat.hentMeldinger(ctx) } }
-    LaunchedEffect(Unit) {
-        while (true) { Chat.hentMeldinger(ctx); Chat.markerLest(ctx); delay(20_000) }
+    // Hent nytt mens chatten er åpen og synlig (ikke i bakgrunnen), og marker svarene som lest.
+    val livslop = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(livslop) {
+        livslop.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) { Chat.hentMeldinger(ctx); Chat.markerLest(ctx); delay(20_000) }
+        }
     }
     LaunchedEffect(meldinger.size, skriver) { if (meldinger.isNotEmpty()) liste.animateScrollToItem(meldinger.size) }
 
@@ -194,7 +200,6 @@ fun ClaudeChatSkjerm(skjermbilde: Bitmap?, skjerm: String, onTilbake: () -> Unit
         bottomBar = {
             Surface(color = MaterialTheme.colorScheme.surface) {
                 Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
-                    feil?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 6.dp)) }
                     Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                         Column(Modifier.fillMaxWidth().padding(8.dp)) {
                             vedlegg?.let { b ->
@@ -231,24 +236,25 @@ fun ClaudeChatSkjerm(skjermbilde: Bitmap?, skjerm: String, onTilbake: () -> Unit
                                 FilledIconButton(
                                     enabled = tekst.isNotBlank() && !sender,
                                     onClick = {
-                                        sender = true; feil = null
+                                        sender = true; FeilBanner.lukk()
                                         val t = tekst.trim(); val b = vedlegg
                                         scope.launch {
-                                            if (Chat.sendMelding(ctx, t, b, b?.let { tilBase64(it) }, skjerm)) {
+                                            if (Chat.sendMelding(ctx, t, b, b?.let { tilBase64(it) }, skjerm, sendId)) {
                                                 tekst = ""; vedlegg = null; sender = false
+                                                sendId = java.util.UUID.randomUUID().toString()
                                                 skriver = true
                                                 Chat.liveSvar(ctx)
                                                 skriver = false
                                                 Chat.markerLest(ctx)
                                             } else {
-                                                feil = "Fikk ikke sendt. Sjekk at du er på nett, og prøv igjen."
+                                                FeilBanner.vis(ctx, "Claude-chatten", "send", "Meldingen ble ikke sendt. Teksten står der fortsatt – trykk send igjen når du er på nett.", "ClaudeChat.send")
                                                 sender = false
                                             }
                                         }
                                     },
                                     modifier = Modifier.padding(start = 4.dp, bottom = 4.dp).size(44.dp),
                                 ) {
-                                    if (sender) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                    if (sender) KiVenter(Modifier.size(22.dp))
                                     else Icon(Icons.Filled.ArrowUpward, "Send")
                                 }
                             }
@@ -274,11 +280,11 @@ fun ClaudeChatSkjerm(skjermbilde: Bitmap?, skjerm: String, onTilbake: () -> Unit
                     )
                 }
             }
-            items(meldinger, key = { it.id }) { m -> MeldingRad(m) }
+            items(meldinger, key = { it.id }) { m -> MeldingRad(m, ny = forsteSett.value?.let { m.fraClaude && m.id !in it } ?: false) }
             if (skriver) item {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                    Text("Claude skriver …", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    KiVenter(Modifier.size(30.dp))
+                    Text("Claude tenker", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
                 }
             }
             if (venter && !skriver) item {
@@ -295,12 +301,12 @@ fun ClaudeChatSkjerm(skjermbilde: Bitmap?, skjerm: String, onTilbake: () -> Unit
 }
 
 @Composable
-private fun MeldingRad(m: Melding) {
+private fun MeldingRad(m: Melding, ny: Boolean = false) {
     val tid = m.opprettet.atZone(ZoneId.systemDefault())
     val tidTekst = if (tid.toLocalDate() == java.time.LocalDate.now()) tid.format(ChatKlokke) else tid.format(DagKlokke)
     if (m.fraClaude) {
         Column(Modifier.fillMaxWidth(0.92f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(Icons.Filled.AutoAwesome, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+            if (ny) KiFerdig(Modifier.size(18.dp)) else Icon(Icons.Filled.AutoAwesome, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
             Text(m.tekst, style = MaterialTheme.typography.bodyLarge)
             // «Hent oppdateringen» (Tor 03.12.2026): vises bare så lenge Play har en nyere versjon klar.
             val klar by Oppdatering.oppdateringKlar.collectAsStateWithLifecycle()

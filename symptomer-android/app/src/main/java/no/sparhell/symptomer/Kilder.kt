@@ -50,8 +50,13 @@ object Vaner {
         return ut
     }
 
-    suspend fun hent(ctx: Context) {
+    private var sistHentet = 0L
+
+    /** Henter vann og kaffe fra Vaner – høyst hvert tiende minutt, ikke ved hver gjenåpning (gk 21.12.2026). */
+    suspend fun hent(ctx: Context, tving: Boolean = false) {
+        if (!tving && System.currentTimeMillis() - sistHentet < 10 * 60_000) return
         val s = nettKall(ctx, "GET", "/rest/v1/vaner_data?select=data") ?: return
+        sistHentet = System.currentTimeMillis()
         if (!s.ok) return
         val data = runCatching { JSONArray(s.tekst).getJSONObject(0).getJSONObject("data") }.getOrNull() ?: return
         perDag.value = tolk(data)
@@ -97,7 +102,10 @@ object Helse {
                 d.copy(mens = d.mens + nye)
             }
             feil.value = null
-        }.onFailure { feil.value = "Health Connect svarte ikke (${it.javaClass.simpleName})" }
+        }.onFailure {
+            feil.value = "Health Connect svarte ikke. Søvn og mens hentes neste gang du åpner appen."
+            no.sparhell.felles.Feillogg.logg(ctx, "Helse.hent", "Health Connect: ${it.javaClass.simpleName}")
+        }
     }
 }
 

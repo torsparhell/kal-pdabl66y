@@ -112,6 +112,15 @@ fun KalenderSkjerm(d: Data, idag: LocalDate, modifier: Modifier = Modifier) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
             }
         }
+        // Logg i ettertid (gk 21.12.2026): en plage eller «Bra dag» for dagen hun har valgt.
+        val ctx = LocalContext.current.applicationContext
+        FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            d.aktive.forEach { s -> AssistChip(onClick = { ark = Ark.Ny(s.id, valgtDag.toString()) }, label = { Text(s.navn) },
+                leadingIcon = { Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)) }) }
+            val bra = d.erBraDag(valgtDag)
+            FilterChip(selected = bra, onClick = { Handling.braDag(ctx, valgtDag, !bra) }, label = { Text("Bra dag") },
+                leadingIcon = { Icon(Icons.Outlined.Spa, null, Modifier.size(18.dp)) })
+        }
         Spacer(Modifier.height(80.dp))
     }
     ark?.let { a -> LoggArk(d, a, onLukk = { ark = null }, onByttTil = { ark = it }) }
@@ -171,14 +180,22 @@ fun MonstreSkjerm(d: Data, idag: LocalDate, modifier: Modifier = Modifier) {
                         FilterChip(selected = periode == m, onClick = { periode = m }, label = { Text(t) })
                     }
                 }
-                Button(onClick = {
+                var lager by remember { mutableStateOf(false) }
+                Button(enabled = !lager, onClick = {
+                    lager = true
                     scope.launch {
                         val fil = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                            Rapport.lag(ctx, d, idag.minusMonths(periode.toLong()).plusDays(1), idag)
+                            runCatching { Rapport.lag(ctx, d, idag.minusMonths(periode.toLong()).plusDays(1), idag) }
                         }
-                        Rapport.del(ctx, fil)
+                        lager = false
+                        fil.onSuccess { Rapport.del(ctx, it) }.onFailure { e ->
+                            no.sparhell.felles.FeilBanner.vis(ctx, "PDF", e.javaClass.simpleName, "PDF-en ble ikke laget.", "Rapport.lag") { }
+                        }
                     }
-                }, modifier = Modifier.padding(top = 8.dp)) { Icon(Icons.Outlined.PictureAsPdf, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Lag PDF") }
+                }, modifier = Modifier.padding(top = 8.dp)) {
+                    if (lager) no.sparhell.felles.KiVenter(Modifier.size(18.dp)) else Icon(Icons.Outlined.PictureAsPdf, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp)); Text(if (lager) "Lager PDF" else "Lag PDF")
+                }
             }
         }
         Spacer(Modifier.height(80.dp))
@@ -203,6 +220,11 @@ private fun FunnTittel(ikon: ImageVector, tekst: String) {
 @Composable
 private fun Andel(andel: Float, farge: androidx.compose.ui.graphics.Color) {
     Box(Modifier.fillMaxWidth().padding(vertical = 8.dp).height(8.dp).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
-        Box(Modifier.fillMaxWidth(andel.coerceIn(0f, 1f)).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(farge))
+        // Søylen vokser fram i stedet for å hoppe (gk 21.12.2026).
+        var vist by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { vist = true }
+        val a by androidx.compose.animation.core.animateFloatAsState(if (vist) andel.coerceIn(0f, 1f) else 0f,
+            androidx.compose.animation.core.tween(600), label = "andel")
+        Box(Modifier.fillMaxWidth(a).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(farge))
     }
 }
