@@ -215,6 +215,80 @@ namespace Brev.Win.Views
             _ = Serverkladd.SlettEtterAngreAsync(kladd, 10);
         }
 
+        // ---- «Fra Claude»: telleren og poengene når et utkast sendes (som iPhone/Mac 18.12.2026) ----
+
+        /// <summary>Utkast fra Claude som er på vei ut: kladdens id → utkastet og plassen det hadde i lista.</summary>
+        private readonly Dictionary<Guid, (ClaudeUtkastRad Utkast, int Plass)> _claudeSendes = new Dictionary<Guid, (ClaudeUtkastRad Utkast, int Plass)>();
+
+        /// <summary>Send er trykket på et utkast fra Claude: ut av lista og telleren med en gang, før angrefristen er ute.</summary>
+        private void ClaudeUtkastSendes(Kladd kladd)
+        {
+            if (_claudeSendes.ContainsKey(kladd.Id) || kladd.ServerKladd is not MessageSummary serverkladd)
+            {
+                return;
+            }
+            string konto = Epost.Finn(kladd.KontoId)?.Email ?? "";
+            List<ClaudeUtkastRad> liste = _claudeUtkast.ToList();
+            int plass = liste.FindIndex(u => u.Passer(konto, serverkladd));
+            if (plass < 0)
+            {
+                return;
+            }
+            _claudeSendes[kladd.Id] = (liste[plass], plass);
+            liste.RemoveAt(plass);
+            _claudeUtkast = liste;
+            OppdaterFraClaudePunkt();
+            if (_postkasse.Type == PostkasseType.FraClaude)
+            {
+                VisListe();
+            }
+        }
+
+        /// <summary>«Angre» på sendingen: utkastet tilbake på samme plass.</summary>
+        private void ClaudeUtkastAngret(Kladd kladd)
+        {
+            if (!_claudeSendes.Remove(kladd.Id, out (ClaudeUtkastRad Utkast, int Plass) sendes))
+            {
+                return;
+            }
+            List<ClaudeUtkastRad> liste = _claudeUtkast.ToList();
+            if (!liste.Any(u => u.Id == sendes.Utkast.Id))
+            {
+                liste.Insert(Math.Min(sendes.Plass, liste.Count), sendes.Utkast);
+            }
+            _claudeUtkast = liste;
+            OppdaterFraClaudePunkt();
+            if (_postkasse.Type == PostkasseType.FraClaude)
+            {
+                VisListe();
+            }
+        }
+
+        /// <summary>Utkastet er levert: ferdig på alle enhetene, og 10 poeng som for et svar (Tor 18.12.2026).</summary>
+        private void ClaudeUtkastLevert(Kladd kladd)
+        {
+            if (_claudeSendes.Remove(kladd.Id, out (ClaudeUtkastRad Utkast, int Plass) sendes))
+            {
+                _ = ClaudeUtkastFerdigAsync(kladd, sendes.Utkast);
+            }
+        }
+
+        private static async Task ClaudeUtkastFerdigAsync(Kladd kladd, ClaudeUtkastRad utkast)
+        {
+            try
+            {
+                await Kontohenting.Synk.ClaudeUtkastFerdigAsync(utkast.Id);
+                EmailAddress? til = kladd.Til.FirstOrDefault() ?? kladd.Kopi.FirstOrDefault();
+                string emne = string.IsNullOrWhiteSpace(kladd.Emne) ? "(uten emne)" : kladd.Emne.Trim();
+                await Kontohenting.Synk.PoengAsync("svar", kladd.SendId, "Sendte " + (til?.Display ?? "") + ": " + emne);
+            }
+            catch (Exception feil)
+            {
+                // Stille: e-posten er sendt. Lista rettes ved neste henting, og feilen ligger i loggen
+                Logg.Feil("Melde utkastet fra Claude som sendt", feil);
+            }
+        }
+
         /// <summary>Sending feilet (ikke nettet): kladden er åpnet igjen, og feilen står i banneret øverst.</summary>
         private void SendingFeilet(Kladd kladd, Exception feil)
         {

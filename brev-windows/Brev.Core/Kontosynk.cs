@@ -545,6 +545,13 @@ public sealed class Kontosynk
         return PostAsync("/rest/v1/rpc/brev_claude_utkast_ferdig", body.ToJsonString(), ct);
     }
 
+    /// <summary>Poeng i Gjøreliste (brev_poeng): «svar» gir 10 poeng og én «ut» i dagsmålet, som på iPhone/Mac.</summary>
+    public Task PoengAsync(string hendelse, string? id, string? tekst, CancellationToken ct = default)
+    {
+        var body = new System.Text.Json.Nodes.JsonObject { ["p_hendelse"] = hendelse, ["p_id"] = id, ["p_tekst"] = tekst };
+        return PostAsync("/rest/v1/rpc/brev_poeng", body.ToJsonString(), ct);
+    }
+
     // ---- «Påminn meg hvis ingen svarer» (brev_oppfolging, som iPhone/Mac) ----
 
     public Task LagreOppfolgingAsync(Guid id, string messageId, Guid konto, string emne, string til, string tilAdresse,

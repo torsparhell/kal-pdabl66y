@@ -145,6 +145,11 @@ namespace Brev.Win.Views
             Utsending.Varsle += VisVarsel;
             Utsending.AapneKladd += FortsettKladd;
             Utsending.SendingFeilet += SendingFeilet;
+            Utsending.LagtTilSending += ClaudeUtkastSendes;
+            Utsending.SendingAngret += ClaudeUtkastAngret;
+            Utsending.Levert += ClaudeUtkastLevert;
+            // Sendingen feilet og kladden er åpnet igjen: utkastet skal tilbake i «Fra Claude»
+            Utsending.SendingFeilet += (kladd, _) => ClaudeUtkastAngret(kladd);
             KladdLager.Endret += (_, _) => KladderEndret();
 
             AddHandler(KeyDownEvent, new KeyEventHandler(Side_KeyDown), false);
@@ -524,7 +529,10 @@ namespace Brev.Win.Views
             }
             try
             {
-                _claudeUtkast = await Kontohenting.Synk.ClaudeUtkastAsync();
+                IReadOnlyList<ClaudeUtkastRad> hentet = await Kontohenting.Synk.ClaudeUtkastAsync();
+                // Utkast som er på vei ut herfra, skal ikke tilbake i lista før de er angret
+                var paaVeiUt = new HashSet<Guid>(_claudeSendes.Values.Select(v => v.Utkast.Id));
+                _claudeUtkast = hentet.Where(u => !paaVeiUt.Contains(u.Id)).ToList();
             }
             catch (Exception feil)
             {

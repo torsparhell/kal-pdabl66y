@@ -55,6 +55,15 @@ namespace Brev.Win.Services
         /// <summary>Kladden skal åpnes i skrivevinduet igjen (Angre, eller sending som feilet).</summary>
         public static event Action<Kladd>? AapneKladd;
 
+        /// <summary>Send er trykket: e-posten står i angrefristen eller sendes (telleren «Fra Claude» går ned med en gang).</summary>
+        public static event Action<Kladd>? LagtTilSending;
+
+        /// <summary>«Angre» på sendingen: e-posten sendes ikke likevel.</summary>
+        public static event Action<Kladd>? SendingAngret;
+
+        /// <summary>E-posten er levert (eller funnet i Sendt).</summary>
+        public static event Action<Kladd>? Levert;
+
         /// <summary>Sending feilet av en annen grunn enn manglende nett (kladden er åpnet igjen).</summary>
         public static event Action<Kladd, Exception>? SendingFeilet;
 
@@ -161,6 +170,7 @@ namespace Brev.Win.Services
                 kladd.SendId = MessageComposer.NewMessageId(fraKonto.Email);
             }
             KladdLager.Lagre(kladd);
+            LagtTilSending?.Invoke(kladd);
 
             int sekunder = Math.Clamp(Innstillinger.Felles.AngreSendingSekunder, 0, 60);
             if (sekunder == 5) sekunder = 6; // gammel verdi – valgene er 6/10/20/30 som på iPhone/Mac (16.12.2026)
@@ -223,6 +233,7 @@ namespace Brev.Win.Services
             kladd.Status = KladdStatus.Skriver;
             GlemUsikker(kladd);
             KladdLager.Lagre(kladd);
+            SendingAngret?.Invoke(kladd);
             AapneKladd?.Invoke(kladd);
         }
 
@@ -408,6 +419,7 @@ namespace Brev.Win.Services
                 SpillSendtLyd();
             }
             Varsle?.Invoke(new Varsel(tekst, Sekunder: sekunder));
+            Levert?.Invoke(kladd);
 
             // Svaret er levert: originalen merkes som besvart på serveren (som iPhone/Mac). Stille ved feil –
             // er originalen arkivert imens, finnes den ikke lenger der den lå.
