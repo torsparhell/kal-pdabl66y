@@ -1168,3 +1168,29 @@ Leseren i Søppelpost viser «Ikke spam» i stedet for Arkiver (iPhone og Mac). 
 - TPO, «Endret i TPO»: Godta/Slett vakta og Avvis bruker `KnappEtikett` (44 høy) i stedet for Label. Fargene er som Tor valgte 20.12 (grønn, rød på «Slett vakta»).
 - Bretting: siden som vises følger med mellom ytre skjerm («Mer») og indre skjerm (sidepanelet).
 - Angre: revert commiten «Jobb iOS: …» fra 22.12.2026.
+
+## 22.12.2026 – Brev Windows: Windows-pakka natt til 22.12 (11 punkter, Tor 21.12 kl. 23:11 «Ja start med … 5») – ført i etterkant
+Bygget uten ny skisse fordi alt fantes på iPhone/Mac; valgene står i `brev-windows/DESIGN.md` «Paritet med Mac, natt til 22.12.2026». Angre ett punkt: `git revert <commit>`.
+- Ikke spam i leseren fra Søppelpost + Innboks øverst i «Flytt til mappe» (7a05d36).
+- Svar merker originalen som besvart på serveren (ec19d48) – synes ikke på skjermen.
+- Fra Claude: telleren går ned ved Send, Angre legger tilbake, 10 poeng når levert (e7a9542).
+- Kladder aldri som kort i samtalen (d73ccbb).
+- Mottakerbobler flyttes mellom Til/Kopi/Blindkopi fra meny på boblen, Backspace markerer så fjerner (9195693). Valg: meny, ikke dra (snudd 22.12 – nå begge).
+- Linje under vedlegg fra brev_vedlegg_info (6af11b1). Valg: henter PDF/bilde/XML under 8 MB i bakgrunnen for å regne sha256.
+- Adresseforslag fra Sendt-mappen, ingen fra Søppelpost (8eb33b9).
+- Festet viser også arkivert e-post du har festet (2380872).
+- Meld av i leseren (102cb36). Valg: trykker ikke på nettsider og sender ikke avmeldings-e-post selv.
+- Kladden synkes til serveren mens du skriver (a94c614) – synes ikke på skjermen.
+- VIP-avsendere: høyreklikk, gul stjerne, postkassen VIP (695db95). Valg: VIP-postkassen vises bare når det finnes VIP-avsendere; Demp samtalen ikke bygget.
+
+## 22.12.2026 – Brev Windows: de ni tingene uten skisse (Tor 21.12 kl. 23:41 «bygg de ni tingene på windows uten skisse. jeg fikser i etterkant heller»)
+Hele beskrivelsen: `brev-windows/DESIGN.md` «Ni ting uten skisse». Ikke prøvd på PC. Angre ett punkt: `git revert` commiten med navnet under (alle heter «Brev Windows: …», 22.12.2026).
+- Navneboblene kan dras mellom Til, Kopi og Blindkopi. Angre: revert «navneboblene kan dras» (menyen på boblen står uansett).
+- Knappen «Sending» i skrivevinduet (påminn, viktig, lesekvittering, send senere, send og arkiver) + Utboks «Send nå» på planlagt og «Send alle nå». Angre: revert «Sending i skrivevinduet». Planlagt e-post som alt ligger på serveren, sendes da fortsatt av serveren.
+- Utsett (knapp i leseren, på raden, høyreklikk) og postkassen Utsatt + postkassene i egen rekkefølge (Innstillinger → Generelt). **Endrer etablert design:** hver rad har fått en klokkeknapp til venstre for Arkiver. Angre: revert «Utsett (knapp i leseren …» (tar begge deler; utsatt e-post dukker da opp i innboksen igjen).
+- Vedlegg i skrivevinduet som foldbar liste. **Erstatter vedleggskortene** (etablert design fra 13.12). Angre: revert «vedlegg i skrivevinduet som foldbar liste».
+- Bildevisning i leseren og utkast-kort i samtalen. **Endrer oppførsel:** klikk på et bildevedlegg åpner det i Brev, ikke i Windows' bildeprogram (høyreklikk → Åpne gjør det gamle). Angre: revert «bildevisning i leseren».
+- Invitasjonskort (Ja, kommer / Kanskje / Nei, kommer ikke / Legg i kalender), møtesvar som linjer, møter Claude finner («Ser etter møter»). Angre: revert «invitasjonskort med Ja/Kanskje/Nei».
+- Fiken-kort (Send til Fiken, Til Lillebu/Granholtet). Angre: revert «Fiken-kort i leseren».
+- Blå ✦ «Claude har forslag» med Legg til og Avvis. Angre: revert «blå ✦ når Claude har forslag».
+

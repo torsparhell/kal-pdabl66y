@@ -92,6 +92,15 @@ blir vedlegg), «Send senere» og påminnelser, merke som besvart, søk på serv
 - **Festet** viser også arkivert e-post du har festet.
 - **Kladden** lagres i Kladd på serveren mens du skriver, ikke bare når vinduet lukkes. Svar merker originalen som besvart.
 
+## Nytt 22.12.2026 (de ni tingene, bygget uten skisse – ikke prøvd på PC)
+- **Dra navneboblene** mellom Til, Kopi og Blindkopi.
+- **Sending** i skrivevinduet: påminn hvis ingen svarer, viktig, lesekvittering, send senere og «Send og arkiver». Send senere sendes av serveren og virker for kontoer hentet fra iPhone.
+- **Utsett** i leseren, på raden og i høyreklikkmenyen, og postkassen **Utsatt**.
+- **Fiken-kort** («Send til Fiken», «Til Lillebu»), **invitasjonskort** (Ja / Kanskje / Nei, Legg i kalender), møtesvar som linjer og møter Claude finner i teksten.
+- **Utkast-kort** i samtalen med «Send nå», **bildevisning** med Lagre og Kopier, **vedlegg som foldbar liste** i skrivevinduet.
+- **Rekkefølge i menyen** i Innstillinger → Generelt, og **blå ✦** når Claude har forslag til gjøremål.
+- Ikke med: «Betal i Fiken», uka rundt møtet i invitasjonskortet, «Del» i bildevisningen. Se `DESIGN.md`, «Ni ting uten skisse».
+
 ## Hvor dataene ligger
 
 | Hva | Hvor |
