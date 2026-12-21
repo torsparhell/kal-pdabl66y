@@ -499,16 +499,26 @@ final class Store: ObservableObject {
         account = API.shared.email
         // Avkrysninger gjort i en widget mens appen var lukket
         // Avkrysningen tas ut av widget-køen først når den er lagt i appens egen kø (feiljakt gj-b20-01)
+        // Angre-boble for det som ble krysset av i widgeten, når appen åpnes (Tor 21.12.2026, gk-gjoreliste-2-17)
+        var fraWidget: [TaskRow] = []
         for id in Shared.pending() {
             if let t = tasks.first(where: { $0.id == id }) {
                 // Poengene på dagen avkryssingen ble gjort, ikke dagen appen åpnes (feiljakt 2026-12-12-gk-gjore-12)
-                if isOpen(t) { await complete(t, fromReminders: true, nar: Shared.pendingTid(id)) }
+                if isOpen(t) { await complete(t, fromReminders: true, nar: Shared.pendingTid(id)); fraWidget.append(t) }
                 Shared.removePending(id)
             } else if error == nil, !tasks.isEmpty {
                 // Lista er hentet og oppgaven finnes ikke lenger
                 Shared.removePending(id)
             }
             // Ellers: lista kunne ikke hentes og oppgaven er ukjent – behold avkrysningen til neste gang
+        }
+        if !fraWidget.isEmpty {
+            let tekst = fraWidget.count == 1 ? "«\(fraWidget[0].t)» krysset av i widgeten" : "\(fraWidget.count) krysset av i widgeten"
+            let forrige = fraWidget
+            undoItem = UndoItem(text: tekst, prev: nil, action: { [weak self] in
+                guard let self else { return }
+                for p in forrige { await self.apply(p, undoText: nil, prev: p) }
+            })
         }
         await hentDelte()
         if let sl: [SpillHendelse] = try? await API.shared.selectAlle("spill_logg", [URLQueryItem(name: "dag", value: "gte.\(Day.add(today, -30))")]) {
