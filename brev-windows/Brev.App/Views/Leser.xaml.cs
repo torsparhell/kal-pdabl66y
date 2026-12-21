@@ -36,6 +36,8 @@ namespace Brev.Win.Views
         Stemme,
         /// <summary>✦ Lag gjøremål i Gjøreliste fra e-posten.</summary>
         LagGjoremal,
+        /// <summary>«Ikke spam» i leseren når e-posten ligger i Søppelpost (som iPhone/Mac 21.12.2026).</summary>
+        IkkeSpam,
     }
 
     public sealed class LeserHandlingArgs : EventArgs
@@ -333,6 +335,11 @@ namespace Brev.Win.Views
             ForkastKnapp.IsEnabled = har;
 
             ArkiverKnapp.IsEnabled = har;
+            // Åpnet fra Søppelpost: «Ikke spam» står der Arkiver ellers står (som iPhone/Mac 21.12.2026)
+            bool spam = rad != null && SpecialFolders.IsSpamName(rad.Epost.Folder);
+            ArkiverKnapp.Visibility = spam ? Visibility.Collapsed : Visibility.Visible;
+            IkkeSpamKnapp.Visibility = spam ? Visibility.Visible : Visibility.Collapsed;
+            IkkeSpamKnapp.IsEnabled = har;
             SlettKnapp.IsEnabled = har;
             FestKnapp.IsEnabled = har;
             LestKnapp.IsEnabled = har;
@@ -886,6 +893,8 @@ namespace Brev.Win.Views
 
         private void Arkiver_Click(object sender, RoutedEventArgs e) => Be(LeserHandling.Arkiver);
 
+        private void IkkeSpam_Click(object sender, RoutedEventArgs e) => Be(LeserHandling.IkkeSpam);
+
         private void Slett_Click(object sender, RoutedEventArgs e) => Be(LeserHandling.Slett);
 
         private void Fest_Click(object sender, RoutedEventArgs e) => Be(LeserHandling.Fest);
@@ -1153,13 +1162,14 @@ namespace Brev.Win.Views
             IReadOnlyList<FolderInfo>? mapper = konto == null ? null : Mappebuffer.Finn(konto.Id);
             if (mapper != null)
             {
-                foreach (FolderInfo mappe in mapper)
+                // Innboks står øverst (som iPhone/Mac 21.12.2026), så en arkivert e-post er ett klikk fra innboksen
+                foreach (FolderInfo mappe in mapper.OrderBy(m => ErInnboks(m) ? 0 : 1))
                 {
                     if (string.Equals(mappe.FullName, rad.Epost.Folder, StringComparison.Ordinal) || !mappe.Selectable)
                     {
                         continue;
                     }
-                    var punkt = new MenuFlyoutItem { Text = mappe.FullName };
+                    var punkt = new MenuFlyoutItem { Text = ErInnboks(mappe) ? "Innboks" : mappe.FullName };
                     FolderInfo valgt = mappe;
                     punkt.Click += (_, _) => Be(LeserHandling.Flytt, rad, valgt);
                     meny.Items.Add(punkt);
@@ -1175,6 +1185,10 @@ namespace Brev.Win.Views
             }
             return meny;
         }
+
+        /// <summary>Er mappa innboksen til kontoen?</summary>
+        public static bool ErInnboks(FolderInfo mappe) =>
+            mappe.SpecialUse == MailFolderKind.Inbox || string.Equals(mappe.FullName, "INBOX", StringComparison.OrdinalIgnoreCase);
 
         public static MenuFlyoutItem Menypunkt(string tekst, string ikon, string tast, Action handling)
         {

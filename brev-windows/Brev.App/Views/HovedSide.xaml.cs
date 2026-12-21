@@ -1483,8 +1483,11 @@ namespace Brev.Win.Views
                 case LeserHandling.Flytt:
                     if (mappe != null)
                     {
-                        _ = FlyttAsync(rad, MoveKind.Move, mappe.FullName, mappe.Name);
+                        _ = FlyttAsync(rad, MoveKind.Move, mappe.FullName, Leser.ErInnboks(mappe) ? "Innboks" : mappe.Name);
                     }
+                    break;
+                case LeserHandling.IkkeSpam:
+                    _ = IkkeSpamAsync(rad);
                     break;
                 case LeserHandling.Fest:
                     _ = SettFestetAsync(rad, !rad.ErFestet);

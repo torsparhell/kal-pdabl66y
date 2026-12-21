@@ -159,6 +159,7 @@ namespace Brev.Win.Views
                 case LeserHandling.Arkiver:
                 case LeserHandling.Slett:
                 case LeserHandling.Flytt:
+                case LeserHandling.IkkeSpam:
                     Close(); // Bobla med «Angre» står i hovedvinduet
                     break;
                 default:
