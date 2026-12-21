@@ -153,20 +153,26 @@ end $$;
 
 -- ───────────────────────── 4. Regnereglene (skriver ingenting) ─────────────────────────
 -- p_alle = true tar med alle bilag som finnes (også brukte innboksbilag og alle kasserer-vedlegg med tekst) – bare til testing.
-create or replace function public.regnskap_koble_beregn(p_alle boolean default false)
- returns table (kilde text, kilde_id bigint, mal text, mal_id bigint, belop numeric, dato date, tekst text, grunn text, ekstra jsonb)
- language sql
- stable
- set search_path to 'public', 'fiken', 'innsamling'
-as $function$
+-- FASIT ER DATABASEN (feiljakt 2026-12-22-fe-regnskap-06): teksten under er hentet uendret med pg_get_functiondef 22.12.2026.
+-- Endrer du funksjonen med replace i databasen, før den nye teksten inn her i samme commit.
+-- Det teksten ikke sier selv:
+--  * regnskap_epost_dublett (21.12.2026): et e-postvedlegg som er samme fil (sha256) som et bilag i Fiken-innboksen
+--    eller på et kjøp, regnes ikke som eget bilag her. regnskap_koble() lar det følge tvillingen (se der).
+--  * Det Haiku leste (totalbeløpet, regnskap_ai_belop) vinner over tall plukket fra teksten (Tor 21.12.2026: et møtereferat
+--    med «800 til 1000 kr pr person» ble foreslått festet på et kjøp på 800 kr).
+--  * Datoen Tor har rettet i appen vinner (regnskap_bilag_rettet, Tor 13.12.2026 – se bilag_info.sql).
+CREATE OR REPLACE FUNCTION public.regnskap_koble_beregn(p_alle boolean DEFAULT false)
+ RETURNS TABLE(kilde text, kilde_id bigint, mal text, mal_id bigint, belop numeric, dato date, tekst text, grunn text, ekstra jsonb)
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'public', 'fiken', 'innsamling'
+AS $function$
   with
   -- ── Bilagene: Fiken-innboksen og vedlegg i kasserer-e-posten ──
   innb as (
     select 'innboks'::text kilde, i.document_id id, i.opprettet::date mottatt,
-           coalesce(f.tekst,'') || ' ' || coalesce(i.navn,'') || ' ' || coalesce(i.beskrivelse,'') || ' ' || coalesce(s.tekst,'') || ' ' || coalesce(f.tlf_tekst,'') tekst,
+           coalesce(f.tekst,'') || ' ' || (case when i.navn ~ '^\d{1,2}\.\d{1,2}\.\d{4}-\d{1,2}:\d{2}$' then '' else coalesce(i.navn,'') end) || ' ' || coalesce(i.beskrivelse,'') || ' ' || coalesce(s.tekst,'') || ' ' || coalesce(f.tlf_tekst,'') tekst,
            case when f.belop is not null then array[abs(f.belop)]
-                -- Det Haiku leste (totalbeløpet) vinner over tall plukket fra teksten (Tor 21.12.2026: et møtereferat med
-                -- «800 til 1000 kr pr person» ble foreslått festet på et kjøp på 800 kr). Se regnskap_ai_belop.
                 else coalesce(regnskap_ai_belop(s.ai), regnskap_belop_i(coalesce(f.tekst,'') || ' ' || coalesce(s.tekst,'') || ' ' || coalesce(f.tlf_tekst,''))) end belop,
            f.belop is not null bekreftet,
            regexp_replace(coalesce(nullif(i.navn,''), i.filnavn), '\.[A-Za-z0-9]{2,5}$', '') stamme,
@@ -182,13 +188,12 @@ as $function$
            coalesce(regnskap_ai_belop(v.tekst), regnskap_belop_i(coalesce(v.tekst,'') || ' ' || coalesce(p.emne,''))), false, null::text, null::numeric
       from innsamling.epost p join innsamling.vedlegg v on v.epost_id = p.id
       left join regnskap_vedlegg_vurdering g on g.vedlegg_id = v.id
-     where p.konto like 'kasserer' || chr(64) || '%' and p.rolle = 'innboks'
+     where not regnskap_epost_dublett(v.id::text) and p.konto like 'kasserer' || chr(64) || '%' and p.rolle = 'innboks'
        and ((g.hjemme and p.dato > now() - interval '120 days'
              and not exists (select 1 from regnskap_sendt s where s.vedlegg_id = v.id and s.svar <> 'sending uvisst'))
             or (p_alle and p.dato > now() - interval '400 days' and length(coalesce(v.tekst,'')) > 30))
   ),
   bilag as (
-    -- Datoen Tor har rettet i appen vinner (regnskap_bilag_rettet, Tor 13.12.2026 – se bilag_info.sql)
     select b.*, coalesce((select r.dato from regnskap_bilag_rettet r where r.nokkel = b.kilde || ':' || b.id), regnskap_dato_i(b.tekst, b.mottatt)) tdato,
            -- lange tall i bilaget (KID, fakturanummer) – sammenlignes med KID-en i betalingen
            array(select m[1] from regexp_matches(b.tekst, '(?<!\d)(\d{7,25})(?!\d)', 'g') m) nums
@@ -210,7 +215,7 @@ as $function$
            (l.dato::date between v.fra and v.til) naer, nt.navn, l.fort_id
       -- Kortkjøp i valuta: bilaget kan stå i kroner eller i valutaen. Valutabeløpet teller bare når bilaget er i samme valuta
       -- (12.12.2026: Netflix 119 kr ≠ Google EUR 119)
-      from vindu v join linjer l on l.belop_nok = any(v.belop)
+      from vindu v join linjer l on (cardinality(v.belop) <= 6 or v.bekreftet) and l.belop_nok = any(v.belop)
         or (l.belop_valuta = any(v.belop)
             and v.tekst ~* (case l.valuta when 'EUR' then 'EUR|€' when 'USD' then 'USD|\$' when 'GBP' then 'GBP|£' else l.valuta end))
       cross join lateral (select regnskap_navn_treff(coalesce(l.tittel,'') || ' ' || coalesce(l.mottaker,'') || ' ' || coalesce(l.tekst,''), v.tekst) navn) nt
@@ -243,7 +248,7 @@ as $function$
   ),
   fa as (
     select v.kilde, v.id, p.journal_entry_id, p.dato pdato, p.tekst ptekst, p.belop, p.vedlegg, p.kid
-      from vindu v join post p on p.belop = any(v.belop) or (p.kid is not null and p.kid = any(v.nums))
+      from vindu v join post p on (p.belop = any(v.belop) and (cardinality(v.belop) <= 6 or v.bekreftet)) or (p.kid is not null and p.kid = any(v.nums))
   ),
   maal as (
     select a.kilde, a.id, case when k.purchase_id is not null then 'kjop' else 'postering' end mal,
@@ -263,7 +268,7 @@ as $function$
            coalesce(nullif(k.leverandor,'cash_purchase'),'') || ' ' || coalesce(k.beskrivelse,''),
            coalesce(nullif(k.leverandor,'cash_purchase') || ': ', '') || coalesce(k.beskrivelse,''),
            coalesce(jsonb_array_length(k.data->'purchaseAttachments'), 0)
-      from vindu v join fiken.kjop k on abs(k.belop) = any(v.belop)
+      from vindu v join fiken.kjop k on abs(k.belop) = any(v.belop) and (cardinality(v.belop) <= 6 or v.bekreftet)
   ),
   fk0 as (
     select v.kilde, v.id, v.fra, v.til, v.ref, v.bekreftet, m.mal, m.mal_id, m.belop, m.pdato, m.kdato, m.vis, m.vedlegg,
@@ -395,12 +400,12 @@ as $function$
 $function$;
 
 -- ───────────────────────── 5. Jobben ─────────────────────────
-create or replace function public.regnskap_koble()
- returns integer
- language plpgsql
- security definer
- set search_path to 'public', 'fiken', 'innsamling'
-as $function$
+CREATE OR REPLACE FUNCTION public.regnskap_koble()
+ RETURNS integer
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'fiken', 'innsamling'
+AS $function$
 declare n int;
 begin
   if auth.uid() is not null and not is_owner() then raise exception 'Ikke tilgang'; end if;
@@ -425,6 +430,22 @@ begin
     left join fiken.kjop kj on kj.data->>'transactionId' = po.data->>'transactionId'
    where not exists (select 1 from regnskap_kobling_avvist a where a.kilde = c.kilde and a.kilde_id = c.kilde_id
                       and a.mal_id in (c.mal_id, coalesce(kj.purchase_id, s.fort_id)));
+
+  -- Fikens egen kobling (Claude 17.12.2026): har Fiken selv festet et innboksdokument til en uført banklinje
+  -- (data.innboksDel.dokument.id, «Før med bilag»), skal bilaget vises på linja selv om reglene ikke fant det
+  -- (f.eks. et bilde som ikke er lest ennå). Bare når verken linja eller dokumentet er koblet fra før.
+  insert into regnskap_kobling (kilde, kilde_id, mal, mal_id, belop, dato, tekst, grunn)
+  select distinct on ((b.data#>>'{innboksDel,dokument,id}')::bigint)
+         'innboks', (b.data#>>'{innboksDel,dokument,id}')::bigint, 'banklinje', b.linje_id, abs(b.belop), b.dato, b.tekst,
+         'Fiken har selv koblet bilaget til banklinja ' || to_char(b.dato, 'FMDD.FMMM')
+    from regnskap_banklinjer b
+    join fiken.innboks i on i.document_id = (b.data#>>'{innboksDel,dokument,id}')::bigint and i.borte_siden is null
+   where b.data#>>'{innboksDel,dokument,id}' is not null
+     and coalesce(b.behandlet, false) = false and coalesce(b.ignorert, false) = false
+     and not exists (select 1 from regnskap_kobling k where k.mal = 'banklinje' and k.mal_id = b.linje_id)
+     and not exists (select 1 from regnskap_kobling k where k.kilde = 'innboks' and k.kilde_id = i.document_id)
+     and not exists (select 1 from regnskap_kobling_avvist a where a.kilde = 'innboks' and a.kilde_id = i.document_id and a.mal_id = b.linje_id)
+   order by (b.data#>>'{innboksDel,dokument,id}')::bigint, b.dato;
 
   -- Det appen leser andre steder: «fest på kjøpet» i innboksen og «alt ført» på e-postvedlegg
   insert into regnskap_innboks_forklaring (document_id, fest_kjop_id, auto, laget)
