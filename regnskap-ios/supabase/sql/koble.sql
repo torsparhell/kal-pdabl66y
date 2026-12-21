@@ -132,6 +132,25 @@ select linje_id, konto, dato, belop, tittel, tekst, mottaker, ignorert, forslag,
   from r;
 comment on view public.regnskap_banklinjer_status is 'regnskap_banklinjer + fort_id (posteringen som alt har ført linja), valuta/kurs, belop_valuta og belop_nok (kroner, alltid positivt). Åpne linjer = ikke ignorert, ikke behandlet og fort_id is null.';
 
+-- Beløpet Haiku leste i et bilag (JSON fra innboks-skann: {"type":…,"totalbelop":…}). Tor 21.12.2026: tall plukket fra
+-- teksten («800 til 1000 kr pr person» i et møtereferat) ga feil kobling. Totalbeløp → bare det. Oppsummering/annet uten
+-- totalbeløp → ingen beløp (kobles ikke på beløp). Ellers null → regnskap_belop_i som før.
+create or replace function public.regnskap_ai_belop(p text) returns numeric[]
+language plpgsql immutable set search_path to '' as $$
+declare j jsonb; a int; b int;
+begin
+  if p is null then return null; end if;
+  a := position('{' in p); b := length(p) - position('}' in reverse(p)) + 1;
+  if a = 0 or b <= a then return null; end if;
+  begin j := substring(p from a for b - a + 1)::jsonb; exception when others then return null; end;
+  if jsonb_typeof(j) <> 'object' or not (j ? 'type') then return null; end if;
+  if jsonb_typeof(j->'totalbelop') = 'number' and (j->>'totalbelop')::numeric > 0 then
+    return array[abs((j->>'totalbelop')::numeric)];
+  end if;
+  if j->>'type' in ('oppsummering', 'annet') then return '{}'::numeric[]; end if;
+  return null;
+end $$;
+
 -- ───────────────────────── 4. Regnereglene (skriver ingenting) ─────────────────────────
 -- p_alle = true tar med alle bilag som finnes (også brukte innboksbilag og alle kasserer-vedlegg med tekst) – bare til testing.
 create or replace function public.regnskap_koble_beregn(p_alle boolean default false)
@@ -146,7 +165,9 @@ as $function$
     select 'innboks'::text kilde, i.document_id id, i.opprettet::date mottatt,
            coalesce(f.tekst,'') || ' ' || coalesce(i.navn,'') || ' ' || coalesce(i.beskrivelse,'') || ' ' || coalesce(s.tekst,'') || ' ' || coalesce(f.tlf_tekst,'') tekst,
            case when f.belop is not null then array[abs(f.belop)]
-                else regnskap_belop_i(coalesce(f.tekst,'') || ' ' || coalesce(s.tekst,'') || ' ' || coalesce(f.tlf_tekst,'')) end belop,
+                -- Det Haiku leste (totalbeløpet) vinner over tall plukket fra teksten (Tor 21.12.2026: et møtereferat med
+                -- «800 til 1000 kr pr person» ble foreslått festet på et kjøp på 800 kr). Se regnskap_ai_belop.
+                else coalesce(regnskap_ai_belop(s.ai), regnskap_belop_i(coalesce(f.tekst,'') || ' ' || coalesce(s.tekst,'') || ' ' || coalesce(f.tlf_tekst,''))) end belop,
            f.belop is not null bekreftet,
            regexp_replace(coalesce(nullif(i.navn,''), i.filnavn), '\.[A-Za-z0-9]{2,5}$', '') stamme,
            f.belop fbelop
@@ -158,7 +179,7 @@ as $function$
   epost as (
     select 'epost'::text, v.id, p.dato::date,
            coalesce(p.emne,'') || ' ' || coalesce(p.fra_navn,'') || ' ' || coalesce(v.filnavn,'') || ' ' || coalesce(v.tekst,''),
-           regnskap_belop_i(coalesce(v.tekst,'') || ' ' || coalesce(p.emne,'')), false, null::text, null::numeric
+           coalesce(regnskap_ai_belop(v.tekst), regnskap_belop_i(coalesce(v.tekst,'') || ' ' || coalesce(p.emne,''))), false, null::text, null::numeric
       from innsamling.epost p join innsamling.vedlegg v on v.epost_id = p.id
       left join regnskap_vedlegg_vurdering g on g.vedlegg_id = v.id
      where p.konto like 'kasserer' || chr(64) || '%' and p.rolle = 'innboks'
