@@ -278,7 +278,8 @@ Deno.serve(async (req) => {
       signal: AbortSignal.timeout(100000),
     });
     // Haiku og Sonnet: tvunget verktøy uten tenking (18.12.2026: Haiku svarte med fritekst to ganger på samme e-post)
-    let r = await kall(MODELL === MODELLER.opus ? { type: "between_tools" } : null);
+    // Opus 5.5 godtar ikke «between_tools» (400, 21.12.2026) – uten tenke-innstilling for alle modellene
+    let r = await kall(null);
     let j = await r.json();
     if (r.status === 400 && JSON.stringify(j).includes("thinking")) { r = await kall(null); j = await r.json(); }
     if (!r.ok) return svar(502, { feil: `Claude svarte ${r.status}`, detaljer: JSON.stringify(j).slice(0, 300) });

@@ -243,7 +243,8 @@ async function jobb(id: string, taskId: string, tekst: string, modell: string, f
       body: JSON.stringify({ model: modell, max_tokens: 3000, ...(thinking ? { thinking } : {}), system: SYSTEM, messages: [{ role: "user", content: bruker }] }),
       signal: AbortSignal.timeout(90000),
     });
-    let r = await kall({ type: "between_tools" });
+    // Opus 5.5 godtar ikke «between_tools» (400, 21.12.2026) – uten tenke-innstilling med en gang, ikke først et kall som feiler
+    let r = await kall(null);
     let j = await r.json();
     if (r.status === 400 && JSON.stringify(j).includes("thinking")) { r = await kall(null); j = await r.json(); }
     if (!r.ok) throw new Error(`Claude svarte ${r.status}: ${JSON.stringify(j).slice(0, 200)}`);
