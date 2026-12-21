@@ -62,6 +62,7 @@ import no.sparhell.felles.visAngre
 import no.sparhell.felles.Figur
 import no.sparhell.felles.Tema
 import no.sparhell.felles.hjerte
+import no.sparhell.felles.Konto
 
 /** Dagens bilde: lagres bare på telefonen (appens private mappe), komprimert. Aldri i skyen. */
 object Bilder {
