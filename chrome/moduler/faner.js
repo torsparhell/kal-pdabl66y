@@ -1,7 +1,8 @@
 // «Spør før nye faner» (Tor 18.12.2026: «en hard blokkering mot at nettsider og linker kan åpne nye faner, da må
 // jeg først bekrefte det via en popup fra verktøy», og popupen skal springe ut fra T-ikonet).
 // Lenker med target=_blank og window.open (moduler/faner-side.js) stoppes, og en liten linje øverst i siden spør:
-// «Ny fane: nettsted  Åpne · Åpne her · ✕» (Tor 20.12.2026: ikke stor popup/T-menyen lenger).
+// «Ny fane: nettsted  Åpne · Åpne her · Alltid åpne · ✕» (Tor 20.12.2026: ikke stor popup/T-menyen lenger;
+// «Alltid åpne» 21.12.2026: gjelder nettstedet du står på, med alle subdomener).
 // Det Tor selv gjør med vilje – Ctrl-, Cmd- eller Shift-klikk og midtklikk – går rett gjennom.
 // Av/på: tv.faner.spor (Innstillinger > Mas). Unntak per nettsted: tv.faner.sider ({ 'side.no': 'tillat' }).
 (() => {
@@ -69,7 +70,7 @@
         background:none;color:#007aff;cursor:pointer}button:hover{background:rgba(120,120,128,.16)}
       #nei{color:rgba(60,60,67,.6);padding:0 7px}
       @media (prefers-color-scheme:dark){.k{background:rgba(44,44,46,.96);color:#fff}.u,#nei{color:rgba(235,235,245,.6)}button{color:#0a84ff}}</style>
-      <div class="k" role="status">Ny fane<span class="u"></span><button id="ny">Åpne</button><button id="her">Åpne her</button><button id="nei" title="Ikke åpne">✕</button></div>`;
+      <div class="k" role="status">Ny fane<span class="u"></span><button id="ny">Åpne</button><button id="her">Åpne her</button><button id="alltid">Alltid åpne</button><button id="nei" title="Ikke åpne">✕</button></div>`;
     let navn = url;
     try { navn = new URL(url).hostname.replace(/^www\./, ''); } catch (e) { /* vis adressen */ }
     s.querySelector('.u').textContent = ': ' + navn;
@@ -81,6 +82,17 @@
     s.getElementById('ny').addEventListener('click', () => { send({ tv: 'faneValg', valg: 'ny', url }); lukk(); });
     s.getElementById('her').addEventListener('click', () => { lukk(); location.href = url; });
     s.getElementById('nei').addEventListener('click', lukk);
+    // «Alltid åpne» (Tor 21.12.2026): nettstedet du står på får åpne nye faner fra nå av, med alle subdomener
+    // (side er alt gjort om med TV.nettsted). Samme nøkkel som «Nye faner her: Tillat» i T-menyen; angres der
+    // eller i Innstillinger > Mas. Fanen åpnes med en gang.
+    const alltid = s.getElementById('alltid');
+    alltid.title = 'Nye faner fra ' + side + ' åpnes uten å spørre';
+    alltid.addEventListener('click', () => {
+      send({ tv: 'faneValg', valg: 'ny', url });
+      lukk();
+      TV.hent('tv.faner.sider').then((d) => TV.sett('tv.faner.sider', { ...(d || {}), [side]: 'tillat' }))
+        .catch((e) => TV_FEIL('faner.alltid', e));
+    });
     document.documentElement.appendChild(vert);
   }
   chrome.runtime.onMessage.addListener((m) => { if (m && m.tv === 'faneBoks' && window.top === window) boks(m.url); });
