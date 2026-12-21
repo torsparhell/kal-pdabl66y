@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.work.testing.WorkManagerTestInitHelper
@@ -46,6 +47,7 @@ class Funksjonstester {
         Konto.init(ctx)
         Fargetema.last(ctx)
         Lager.nullstill()
+        OkterValg.del.intValue = 0
         Illustrasjoner.paa = false
         Bobler.naa.value = null
         Bobler.konfetti.value = 0L
@@ -291,6 +293,123 @@ class Funksjonstester {
     fun json_tilOgFra_erLik() {
         val d = Data(okter = listOf(ferdigOkt(40.0, 8, 2)), innst = Innst(Feiring(elefant = false), ukesmaal = 4, hviletid = 120))
         assertEquals(d, Lager.fraJson(Lager.tilJson(d)))
+    }
+
+    // ---------- Fanen «Økter» (21.12.2026) ----------
+    private fun skriv(beskrivelse: String, tekst: String) {
+        rule.onNodeWithContentDescription(beskrivelse).performTextReplacement(tekst); rule.waitForIdle()
+    }
+
+    @Test
+    fun okter_fanenLiggerMellomFremgangOgProfil() {
+        assertEquals(listOf("Hjem", "Øvelser", "Fremgang", "Økter", "Profil"), Fane.entries.map { it.tekst })
+        Lager.erstatt(ctx, Data())
+        start()
+        trykk("Økter")
+        assertTrue("Tomtilstanden for gjennomførte økter mangler", finnes("Her kan du legge inn økter", substring = true))
+        trykk("Bygg økt")
+        assertTrue("Tomtilstanden for bygde økter mangler", finnes("Bygg en økt på forhånd", substring = true))
+    }
+
+    @Test
+    fun okter_leggInnGjennomfortOkt_iEtterkant_tellerSomVanlig() {
+        Lager.erstatt(ctx, Data())
+        start()
+        trykk("Økter")
+        trykk("Legg inn økt")
+        trykkBeskrivelse("Dagen før"); trykkBeskrivelse("Dagen før")
+        skriv("Varighet i minutter", "50")
+        trykk("Øvelse"); trykk("Knebøy")
+        skriv("kg, Knebøy, sett 1", "60"); skriv("reps, Knebøy, sett 1", "5")
+        trykk("Sett")
+        skriv("kg, Knebøy, sett 2", "62,5"); skriv("reps, Knebøy, sett 2", "4")
+        trykk("Lagre")
+        val k = data().ferdigeOkter.single()
+        assertEquals("Dato ble ikke satt to dager tilbake", java.time.LocalDate.now().minusDays(2), k.dato)
+        assertEquals(listOf(Sett(60.0, 5, 0, true), Sett(62.5, 4, 0, true)), k.ovelser.single().sett)
+        assertEquals("Varigheten ble ikke lagret", "50 min", varighet(k))
+        assertEquals("Økta teller ikke med i XP", 2 * XP_PER_SETT, xp(data()))
+        assertTrue("Økta vises ikke i lista", finnes("Knebøy", substring = true))
+        trykk("Fremgang")
+        assertTrue("Økta vises ikke i Fremgang", rule.onAllNodesWithContentDescription("Graf: Beste kg for Knebøy").fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test
+    fun okter_redigerOgSlettLoggetOkt() {
+        val k = Okt(start = dagerSiden(3), slutt = dagerSiden(3), navn = "Beindag", ovelser = listOf(OktOvelse("std-knebøy", listOf(Sett(40.0, 8, ferdig = true)))))
+        Lager.erstatt(ctx, Data(okter = listOf(k)))
+        start()
+        trykk("Økter")
+        trykk("Beindag")
+        skriv("kg, Knebøy, sett 1", "45")
+        trykk("Lagre")
+        val ny = data().ferdigeOkter.single()
+        assertEquals("Redigering skal beholde samme økt", k.id, ny.id)
+        assertEquals(k.start, ny.start)
+        assertEquals(45.0, ny.ovelser.single().sett.single().kg, 0.001)
+        trykkBeskrivelse("Slett Beindag ${ny.dato.format(java.time.format.DateTimeFormatter.ofPattern("d. MMM", Norsk))}")
+        assertTrue("Økta ble ikke slettet", data().ferdigeOkter.isEmpty())
+        trykk("Angre")
+        assertEquals("Angre brakte ikke økta tilbake", 1, data().ferdigeOkter.size)
+    }
+
+    @Test
+    fun okter_byggOkt_lagres_redigeres_startes_ogSlettes() {
+        Lager.erstatt(ctx, Data())
+        start()
+        trykk("Økter")
+        trykk("Bygg økt")
+        trykk("Bygg ny økt")
+        skriv("Navn på økta", "Spesialdag")
+        trykk("Øvelse"); trykk("Benkpress")
+        skriv("kg, Benkpress, sett 1", "30"); skriv("reps, Benkpress, sett 1", "10")
+        trykk("Lagre")
+        val m = data().synligeMaler.single()
+        assertEquals("Spesialdag", m.navn)
+        assertEquals(listOf(Sett(30.0, 10)), m.ovelser.single().sett)
+        assertTrue("Den bygde økta vises ikke i lista", finnes("Spesialdag"))
+        assertEquals("En bygd økt skal ikke telle som gjennomført", 0, data().ferdigeOkter.size)
+
+        trykk("Spesialdag")
+        skriv("kg, Benkpress, sett 1", "35")
+        trykk("Lagre")
+        assertEquals(35.0, data().synligeMaler.single().ovelser.single().sett.single().kg, 0.001)
+        assertEquals("Redigering skal ikke lage en ny", 1, data().synligeMaler.size)
+
+        trykk("Start")
+        val a = data().aktivOkt
+        assertTrue("Økta startet ikke", a != null)
+        assertEquals("Spesialdag", a!!.navn)
+        assertEquals("Planlagt vekt og reps skal være utfylt", Sett(35.0, 10, 0, false), a.ovelser.single().sett.single())
+        assertTrue("Aktiv-skjermen vises ikke", finnes("Ferdig"))
+    }
+
+    @Test
+    fun okter_slettBygdOkt_medAngre_ogJsonOgFlettingTarMed() {
+        val m = Mal(navn = "Armer", ovelser = listOf(OktOvelse("std-skulderpress", listOf(Sett(10.0, 12)))))
+        val d = Data(maler = listOf(m))
+        assertEquals(d, Lager.fraJson(Lager.tilJson(d)))
+        Lager.erstatt(ctx, d)
+        start()
+        trykk("Økter"); trykk("Bygg økt")
+        trykkBeskrivelse("Slett bygd økt Armer")
+        assertTrue("Bygd økt ble ikke slettet", data().synligeMaler.isEmpty())
+        trykk("Angre")
+        assertEquals(1, data().synligeMaler.size)
+        val grunn = Data()
+        val a = Lager.stemple(grunn, grunn.copy(maler = listOf(m)))
+        val b = Lager.stemple(grunn, grunn.copy(maler = listOf(m.copy(id = "x", navn = "Bein"))))
+        assertEquals("Fletting mistet en bygd økt", 2, Flett.flett(grunn, a, b).maler.size)
+    }
+
+    @Test
+    fun okter_startBygdOkt_naarEnPaagaar_gjorIngenting() {
+        val m = Mal(navn = "Armer", ovelser = listOf(OktOvelse("std-skulderpress", listOf(Sett(10.0, 12)))))
+        Lager.erstatt(ctx, Data(maler = listOf(m), okter = listOf(Okt(navn = "Pågår"))))
+        start()
+        trykk("Økter"); trykk("Bygg økt"); trykk("Start")
+        assertTrue("Meldingen om pågående økt mangler", finnes("Du har en økt som pågår"))
+        assertEquals("Pågående økt skal ikke erstattes", "Pågår", data().aktivOkt!!.navn)
     }
 
     // ---------- Varseltekst etter meldingstype (Tor 15.12.2026). Ren funksjon. ----------

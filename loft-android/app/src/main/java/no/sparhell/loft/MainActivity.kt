@@ -23,10 +23,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.material.icons.outlined.Home
@@ -76,6 +78,7 @@ enum class Fane(val tekst: String, val valgt: ImageVector, val ikkeValgt: ImageV
     HJEM("Hjem", Icons.Filled.Home, Icons.Outlined.Home),
     OVELSER("Øvelser", Icons.Filled.FitnessCenter, Icons.Outlined.FitnessCenter),
     FREMGANG("Fremgang", Icons.Filled.BarChart, Icons.Outlined.BarChart),
+    OKTER("Økter", Icons.Filled.EditNote, Icons.Outlined.EditNote),
     PROFIL("Profil", Icons.Filled.Person, Icons.Outlined.Person),
 }
 
@@ -86,6 +89,8 @@ sealed interface Side {
     data object OktFerdig : Side
     data class VisOkt(val id: String) : Side
     data object Rekorder : Side
+    /** Ett felles skjema for å legge inn/endre en gjennomført økt ([mal] = false) eller bygge/endre en bygd økt ([mal] = true). */
+    data class Rediger(val mal: Boolean, val id: String?) : Side
     data class Chat(val skjerm: String) : Side
 }
 
@@ -178,6 +183,7 @@ fun LoftApp() {
                 Side.OktFerdig -> OktFerdigSkjerm()
                 is Side.VisOkt -> VisOktSkjerm(s.id)
                 Side.Rekorder -> RekorderSkjerm()
+                is Side.Rediger -> OktRedigerSkjerm(s.mal, s.id)
                 Side.Hoved -> Scaffold(
                     containerColor = p.flate,
                     bottomBar = {
@@ -202,6 +208,7 @@ fun LoftApp() {
                             Fane.HJEM -> HjemFane()
                             Fane.OVELSER -> OvelserFane()
                             Fane.FREMGANG -> FremgangFane()
+                            Fane.OKTER -> OkterFane()
                             Fane.PROFIL -> ProfilFane()
                         }
                         NyttBoble(Modifier.align(Alignment.TopEnd).padding(top = 72.dp, end = 12.dp))

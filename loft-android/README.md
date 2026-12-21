@@ -29,6 +29,12 @@ slug: små bokstaver, æ→ae, ø→o, å→a, alt annet enn a–z og 0–9 blir
   merker, «du har løftet en elefant», ukesmål-ring. Også ukesmål, hviletid, fargetema, hva er nytt, konto.
 - Claude-knapp øverst på hver fane (som i Vaner).
 
+## Økter (0.1.6, 21.12.2026 – ønsket av Elisabeth)
+Fane «Økter» mellom Fremgang og Profil (`Okter.kt`). **Gjennomførte:** legg inn en økt i etterkant (dato med ‹ › eller datovelger, varighet,
+øvelser med sett) og rett/slett loggede økter (angre-boble). Lagres som vanlige ferdige økter, så de teller i ukemål, muskelkart, XP og Fremgang.
+**Bygg økt:** `Mal` (navn + øvelser med planlagte sett) i `Data.maler`, synket og flettet som øvrige poster (`m:<id>`); rediger, slett, «Start»
+lager en vanlig økt med kg/reps ferdig utfylt. Ett felles skjema (`OktRedigerSkjerm`) for begge deler.
+
 ## App-ikon (0.1.3, 15.12.2026 – valgt av Tor)
 Tre adaptive ikoner (vektor-drawables `ikon_*_forgrunn.xml`, bakgrunnsfarger i `values/ikoner.xml`, `mipmap-anydpi-v26/ikon_*.xml`):
 **Søt goth** (standard: lilla stang, rosa skiver, søt hodeskalle med rosa sløyfe), **Lime vektstang** og **Lime pil**.

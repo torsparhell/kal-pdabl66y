@@ -50,6 +50,14 @@ data class Okt(
     val aktiv get() = slutt == null && !slettet
 }
 
+/** En bygd økt som venter: navn og øvelser med planlagte sett (kg og reps). Startes fra fanen «Økter». */
+data class Mal(
+    val id: String = UUID.randomUUID().toString(),
+    val navn: String = "",
+    val ovelser: List<OktOvelse> = emptyList(),
+    val slettet: Boolean = false,
+)
+
 /** De seks spillmodusene. Hver kan slås av i Innstillinger › Feiring. */
 data class Feiring(
     val konfetti: Boolean = true,
@@ -68,7 +76,9 @@ data class Data(
     val innst: Innst = Innst(),
     /** Når hver post sist ble endret (o:<id>, k:<id>, i), så flettingen mellom telefoner vet hva som er nyest. */
     val tider: Map<String, String> = emptyMap(),
+    val maler: List<Mal> = emptyList(),
 ) {
+    val synligeMaler get() = maler.filterNot { it.slettet }
     val synligeOvelser get() = ovelser.filterNot { it.slettet }.sortedBy { it.navn.lowercase(Norsk) }
     val ferdigeOkter get() = okter.filter { !it.slettet && it.slutt != null }.sortedBy { it.start }
     val aktivOkt get() = okter.firstOrNull { it.aktiv }
@@ -151,6 +161,8 @@ object Lager {
         (go.keys + no.keys).forEach { if (go[it] != no[it]) t["o:$it"] = naa }
         val gk = g.okter.associateBy { it.id }; val nk = n.okter.associateBy { it.id }
         (gk.keys + nk.keys).forEach { if (gk[it] != nk[it]) t["k:$it"] = naa }
+        val gm = g.maler.associateBy { it.id }; val nm = n.maler.associateBy { it.id }
+        (gm.keys + nm.keys).forEach { if (gm[it] != nm[it]) t["m:$it"] = naa }
         if (g.innst != n.innst) t["i"] = naa
         return n.copy(tider = t)
     }
@@ -170,6 +182,23 @@ object Lager {
         val ny = Okt(navn = fra?.navn ?: "", ovelser = fra?.ovelser?.map { o -> OktOvelse(o.ovelseId, o.sett.map { Sett() }.ifEmpty { listOf(Sett()) }) } ?: emptyList())
         endre(ctx) { d -> d.copy(okter = d.okter + ny) }
         return ny.id
+    }
+    /** Starter en ny økt fra en bygd økt, med de planlagte kg og reps ferdig utfylt (ikke avhaket). Null hvis en økt allerede pågår. */
+    fun startMal(ctx: Context, mal: Mal): String? {
+        if (last(ctx).aktivOkt != null) return null
+        val ny = Okt(navn = mal.navn, ovelser = mal.ovelser.map { o -> OktOvelse(o.ovelseId, o.sett.map { it.copy(ferdig = false) }.ifEmpty { listOf(Sett()) }) })
+        endre(ctx) { d -> d.copy(okter = d.okter + ny) }
+        return ny.id
+    }
+    /** Lagrer en økt hun legger inn i etterkant (ny eller endret). Alle sett med innhold regnes som gjennomført. */
+    fun lagreGjennomfort(ctx: Context, okt: Okt) = endre(ctx) { d ->
+        d.copy(okter = if (d.okter.any { it.id == okt.id }) d.okter.map { if (it.id == okt.id) okt else it } else d.okter + okt)
+    }
+    fun lagreMal(ctx: Context, m: Mal) = endre(ctx) { d ->
+        d.copy(maler = if (d.maler.any { it.id == m.id }) d.maler.map { if (it.id == m.id) m else it } else d.maler + m)
+    }
+    fun settMalSlettet(ctx: Context, id: String, slettet: Boolean) = endre(ctx) { d ->
+        d.copy(maler = d.maler.map { if (it.id == id) it.copy(slettet = slettet) else it })
     }
     fun endreOkt(ctx: Context, id: String, f: (Okt) -> Okt) = endre(ctx) { d -> d.copy(okter = d.okter.map { if (it.id == id) f(it) else it }) }
     fun leggTilOvelse(ctx: Context, oktId: String, ovelseId: String) = endreOkt(ctx, oktId) { k ->
@@ -195,6 +224,9 @@ object Lager {
                     .put("maal", o.maal.name).put("slettet", o.slettet))
             }
         })
+        put("maler", JSONArray().apply {
+            d.maler.forEach { m -> put(JSONObject().put("id", m.id).put("navn", m.navn).put("slettet", m.slettet).put("ovelser", ovelserJson(m.ovelser))) }
+        })
         put("okter", JSONArray().apply {
             d.okter.forEach { k ->
                 put(JSONObject().put("id", k.id).put("start", k.start).put("slutt", k.slutt ?: JSONObject.NULL).put("slettet", k.slettet).put("navn", k.navn)
@@ -211,6 +243,26 @@ object Lager {
         put("innst", JSONObject().put("ukesmaal", d.innst.ukesmaal).put("hviletid", d.innst.hviletid).put("feiring", JSONObject()
             .put("konfetti", f.konfetti).put("rekke", f.rekke).put("xp", f.xp).put("merker", f.merker).put("elefant", f.elefant).put("ring", f.ring)))
         put("tider", JSONObject(d.tider))
+    }
+
+    private fun ovelserJson(l: List<OktOvelse>) = JSONArray().apply {
+        l.forEach { o ->
+            put(JSONObject().put("ovelse", o.ovelseId).put("sett", JSONArray().apply {
+                o.sett.forEach { s -> put(JSONObject().put("kg", s.kg).put("reps", s.reps).put("sek", s.sek).put("ferdig", s.ferdig)) }
+            }))
+        }
+    }
+
+    private fun ovelserFraJson(oo: JSONArray?): List<OktOvelse> {
+        oo ?: return emptyList()
+        return (0 until oo.length()).map { j ->
+            val y = oo.getJSONObject(j)
+            val ss = y.optJSONArray("sett") ?: JSONArray()
+            OktOvelse(y.optString("ovelse"), (0 until ss.length()).map { k ->
+                val z = ss.getJSONObject(k)
+                Sett(z.optDouble("kg", 0.0), z.optInt("reps"), z.optInt("sek"), z.optBoolean("ferdig"))
+            })
+        }
     }
 
     fun fraJson(o: JSONObject): Data {
@@ -246,7 +298,12 @@ object Lager {
             i.optInt("ukesmaal", 3), i.optInt("hviletid", 90),
         )
         val t = o.optJSONObject("tider") ?: JSONObject()
-        return Data(ovelser, okter, innst, t.keys().asSequence().associateWith { t.getString(it) })
+        val ma = o.optJSONArray("maler") ?: JSONArray()
+        val maler = (0 until ma.length()).map { i ->
+            val x = ma.getJSONObject(i)
+            Mal(x.getString("id"), x.optString("navn"), ovelserFraJson(x.optJSONArray("ovelser")), x.optBoolean("slettet"))
+        }
+        return Data(ovelser, okter, innst, t.keys().asSequence().associateWith { t.getString(it) }, maler)
     }
 }
 
@@ -288,6 +345,7 @@ object Flett {
             perId(grunn.ovelser, lokal.ovelser, fjern.ovelser, "o:", lokal.tider, fjern.tider) { it.id },
             perId(grunn.okter, lokal.okter, fjern.okter, "k:", lokal.tider, fjern.tider) { it.id },
             innst, tider,
+            perId(grunn.maler, lokal.maler, fjern.maler, "m:", lokal.tider, fjern.tider) { it.id },
         )
     }
 }

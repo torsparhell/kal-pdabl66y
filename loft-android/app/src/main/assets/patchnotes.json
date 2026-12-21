@@ -1,5 +1,13 @@
 [
   {
+    "versjon": "0.1.6",
+    "dato": "2026-12-21",
+    "punkter": [
+      "Ny fane «Økter» mellom Fremgang og Profil.",
+      "Gjennomførte: legg inn en økt i etterkant med dato, øvelser, sett, reps og vekt, og rett eller slett økter du har logget.",
+      "Bygg økt: lag og lagre egne økter på forhånd, og start dem herfra når du skal trene."
+    ]
+  },  {
     "versjon": "0.1.5",
     "dato": "2026-12-16",
     "punkter": [
