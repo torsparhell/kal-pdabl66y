@@ -290,22 +290,38 @@ struct MacAttachmentsRow: View {
     var nøkkel: String = ""
     @MainActor private static var buffer: [String: [Vedleggsfil]] = [:]
 
+    /// Dekoding, sjekksum og skriving til disk skjer i bakgrunnen første gang (gk-brev-4-10: store vedlegg ga et
+    /// hakk på hovedtråden). Til de er klare, vises antallet uten kort.
+    @State private var lastetFor: (nøkkel: String, filer: [Vedleggsfil])?
+    private var lastet: [Vedleggsfil]? { lastetFor?.nøkkel == bufferNøkkel ? lastetFor?.filer : nil }
+    private var bufferNøkkel: String {
+        nøkkel + "|" + parts.map { "\($0.suggestedFilename)|\($0.size.map { String($0) } ?? "")" }.joined(separator: ",")
+    }
     private var filer: [Vedleggsfil] {
-        let lag = { parts.enumerated().compactMap { Vedleggsfil($0.element, nr: $0.offset) } }
-        guard !nøkkel.isEmpty else { return lag() }
-        let k = nøkkel + "|" + parts.map { "\($0.suggestedFilename)|\($0.size.map { String($0) } ?? "")" }.joined(separator: ",")
-        if let funnet = Self.buffer[k] { return funnet }
-        let nye = lag()
-        if Self.buffer.count > 20 { Self.buffer.removeAll() }
-        Self.buffer[k] = nye
-        return nye
+        if let lastet { return lastet }
+        if !nøkkel.isEmpty, let funnet = Self.buffer[bufferNøkkel] { return funnet }
+        return []
+    }
+    private func lagFiler() async {
+        let k = bufferNøkkel
+        if !nøkkel.isEmpty, let funnet = Self.buffer[k] { lastetFor = (k, funnet); return }
+        let deler = parts
+        let nye = await Task.detached(priority: .userInitiated) {
+            deler.enumerated().compactMap { Vedleggsfil($0.element, nr: $0.offset) }
+        }.value
+        if !nøkkel.isEmpty {
+            if Self.buffer.count > 20 { Self.buffer.removeAll() }
+            Self.buffer[k] = nye
+        }
+        lastetFor = (k, nye)
     }
 
     var body: some View {
         let alle = filer
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Label(alle.count == 1 ? "1 vedlegg" : "\(alle.count) vedlegg", systemImage: "paperclip")
+                let antall = lastet == nil ? parts.count : alle.count
+                Label(antall == 1 ? "1 vedlegg" : "\(antall) vedlegg", systemImage: "paperclip")
                     .font(.headline)
                 Text(ByteCountFormatter.string(fromByteCount: Int64(alle.reduce(0) { $0 + $1.data.count }), countStyle: .file))
                     .foregroundStyle(.secondary)
@@ -338,6 +354,7 @@ struct MacAttachmentsRow: View {
             }
         }
         .quickLookPreview($hurtigvisning, in: alle.map(\.url))
+        .task(id: bufferNøkkel) { await lagFiler() }
         .task(id: alle.map(\.sha).joined()) { await VedleggFakta.delt.hent(alle.map(\.sha)) }
     }
 

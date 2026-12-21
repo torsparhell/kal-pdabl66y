@@ -55,7 +55,8 @@ private struct VedleggsvisningAnker: UIViewControllerRepresentable {
         /// Trykk på bildet skjuler alle knappene, trykk igjen viser dem (Tor 15.12.2026)
         private var knapperSkjult = false
         private var indeksVakt: NSKeyValueObservation?
-        private var autoutfyllVakt: Timer?
+        private var autoutfyllIndeks: NSKeyValueObservation?
+        private var autoutfyllOppgave: Task<Void, Never>?
 
         func vis(_ url: URL, alle: [URL], fra anker: UIViewController) {
             paVei = false
@@ -87,14 +88,25 @@ private struct VedleggsvisningAnker: UIViewControllerRepresentable {
         // iOS 26 viser «Autoutfyll kan være til hjelp med å fylle ut skjemaet» øverst på PDF-er som ser ut
         // som skjemaer (f.eks. reiseregninger). Brev skal bare vise vedlegget. Apple har ingen offentlig bryter,
         // så vi slår av dokumentanalysen i PDF-visningen og skjuler boblen hvis den likevel dukker opp.
-        // Sjekkes jevnlig mens vedlegget er åpent, siden Quick Look bygger visningen når du blar til en PDF.
+        // Før ble hele visningstreet gått gjennom hvert 0,4 sekund så lenge vedlegget var åpent (gk-brev-2-18).
+        // Nå bare noen få ganger rett etter at vedlegget åpnes og når du blar til et annet – det er da Quick Look
+        // bygger PDF-visningen og boblen kan dukke opp.
 
         private func startAutoutfyllVakt(_ ql: QLPreviewController) {
-            autoutfyllVakt?.invalidate()
-            Self.fjernAutoutfyll(i: ql.view)
-            autoutfyllVakt = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { [weak self, weak ql] t in
-                guard self != nil, let ql, ql.viewIfLoaded?.window != nil else { t.invalidate(); return }
-                Self.fjernAutoutfyll(i: ql.view)
+            sjekkAutoutfyll(ql)
+            autoutfyllIndeks = ql.observe(\.currentPreviewItemIndex, options: [.new]) { [weak self] ql, _ in
+                Task { @MainActor in self?.sjekkAutoutfyll(ql) }
+            }
+        }
+
+        private func sjekkAutoutfyll(_ ql: QLPreviewController) {
+            autoutfyllOppgave?.cancel()
+            autoutfyllOppgave = Task { @MainActor [weak ql] in
+                for ms in [0, 250, 700, 1500, 3000] {
+                    if ms > 0 { try? await Task.sleep(for: .milliseconds(ms)) }
+                    guard !Task.isCancelled, let ql, ql.viewIfLoaded?.window != nil else { return }
+                    Self.fjernAutoutfyll(i: ql.view)
+                }
             }
         }
 
@@ -382,8 +394,8 @@ private struct VedleggsvisningAnker: UIViewControllerRepresentable {
             vist = nil
             filer = []
             indeksVakt = nil
-            autoutfyllVakt?.invalidate()
-            autoutfyllVakt = nil
+            autoutfyllIndeks = nil
+            autoutfyllOppgave?.cancel()
             forrigeKnapp = nil
             nesteKnapp = nil
             lagreKnapp = nil
