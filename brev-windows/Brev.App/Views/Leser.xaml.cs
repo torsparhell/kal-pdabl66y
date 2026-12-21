@@ -570,9 +570,96 @@ namespace Brev.Win.Views
         private void ByggVedlegg(EpostRad rad, Account konto, MessageBody innhold)
         {
             Vedlegg.Children.Clear();
+            var kort = new List<(AttachmentInfo Vedlegg, Button Kort)>();
             foreach (AttachmentInfo vedlegg in innhold.Attachments)
             {
-                Vedlegg.Children.Add(Vedleggskort(rad, konto, vedlegg));
+                UIElement element = Vedleggskort(rad, konto, vedlegg);
+                Vedlegg.Children.Add(element);
+                if (element is Button knapp)
+                {
+                    kort.Add((vedlegg, knapp));
+                }
+            }
+            if (kort.Count > 0)
+            {
+                _ = HentVedleggslinjerAsync(rad, konto, kort, _versjon);
+            }
+        }
+
+        // Vedleggslinjene (som iPhone/Mac 18.12.2026): sha256 → linje (tom = spurt, ingenting å vise), og
+        // e-post + del → sha256, så fila bare hentes og regnes én gang mens Brev er åpen.
+        private static readonly Dictionary<string, string> Vedleggslinjer = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, string> VedleggSha = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        /// <summary>Bare dokumenter som kan være lest av serveren (PDF, bilde, EHF/XML) og som ikke er for store.</summary>
+        private static bool KanHaLinje(AttachmentInfo vedlegg)
+        {
+            if (vedlegg.Size <= 200 || vedlegg.Size > 8_000_000)
+            {
+                return false;
+            }
+            string type = (vedlegg.ContentType ?? "").ToLowerInvariant();
+            string endelse = Path.GetExtension(vedlegg.Name ?? "").ToLowerInvariant();
+            return type.Contains("pdf") || type.StartsWith("image/", StringComparison.Ordinal) || type.Contains("xml")
+                || endelse is ".pdf" or ".xml" or ".jpg" or ".jpeg" or ".png" or ".heic";
+        }
+
+        /// <summary>
+        /// Liten grå linje under filnavnet: hva som er lest i vedlegget og Fiken-status («Faktura LO Media ·
+        /// 18 818,75 kr · forfall 30.10 · Ført i Fiken»). Ingen linje når serveren ikke har noe. Stille ved feil.
+        /// </summary>
+        private async Task HentVedleggslinjerAsync(EpostRad rad, Account konto, List<(AttachmentInfo Vedlegg, Button Kort)> kort, int versjon)
+        {
+            if (!Kontohenting.ErInnlogget)
+            {
+                return;
+            }
+            try
+            {
+                var funnet = new List<(string Sha, Button Kort)>();
+                foreach ((AttachmentInfo vedlegg, Button knapp) in kort)
+                {
+                    if (!KanHaLinje(vedlegg))
+                    {
+                        continue;
+                    }
+                    string nokkel = rad.Id + "|" + vedlegg.PartId;
+                    if (!VedleggSha.TryGetValue(nokkel, out string? sha))
+                    {
+                        byte[] data = await Epost.Tjeneste.DownloadAttachmentAsync(konto, rad.Epost, vedlegg.PartId);
+                        sha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data)).ToLowerInvariant();
+                        VedleggSha[nokkel] = sha;
+                    }
+                    if (versjon != _versjon)
+                    {
+                        return; // En annen e-post vises nå
+                    }
+                    funnet.Add((sha, knapp));
+                }
+                List<string> nye = funnet.Select(f => f.Sha).Distinct().Where(s => !Vedleggslinjer.ContainsKey(s)).ToList();
+                if (nye.Count > 0)
+                {
+                    Dictionary<string, string> svar = await Kontohenting.Synk.VedleggInfoAsync(nye);
+                    foreach (string s in nye)
+                    {
+                        Vedleggslinjer[s] = svar.TryGetValue(s, out string? linje) ? linje : "";
+                    }
+                }
+                if (versjon != _versjon)
+                {
+                    return;
+                }
+                foreach ((string sha, Button knapp) in funnet)
+                {
+                    if (Vedleggslinjer.TryGetValue(sha, out string? linje) && linje.Length > 0 && knapp.Tag is StackPanel tekster)
+                    {
+                        tekster.Children.Add(new TextBlock { Text = linje, FontSize = 12, Opacity = 0.6, TextWrapping = TextWrapping.Wrap, MaxWidth = 260 });
+                    }
+                }
+            }
+            catch (Exception feil)
+            {
+                Logg.Feil("Hente linjene under vedleggene", feil);
             }
         }
 
@@ -615,6 +702,7 @@ namespace Brev.Win.Views
                 Content = innhold,
                 Padding = new Thickness(10, 8, 12, 8),
                 HorizontalContentAlignment = HorizontalAlignment.Left,
+                Tag = tekster, // linja om hva som er lest i fila legges her (HentVedleggslinjerAsync)
             };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(kort, "Vedlegg " + navn);
             return kort;

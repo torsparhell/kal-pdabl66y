@@ -545,6 +545,32 @@ public sealed class Kontosynk
         return PostAsync("/rest/v1/rpc/brev_claude_utkast_ferdig", body.ToJsonString(), ct);
     }
 
+    /// <summary>
+    /// Linja under et vedlegg (brev_vedlegg_info, som iPhone/Mac 18.12.2026): hva som alt er lest i fila og hvor
+    /// langt den har kommet i Fiken. Slås opp på sha256 av fila; filer uten linje er ikke med i svaret.
+    /// </summary>
+    public async Task<Dictionary<string, string>> VedleggInfoAsync(IEnumerable<string> sha256, CancellationToken ct = default)
+    {
+        var liste = new System.Text.Json.Nodes.JsonArray();
+        foreach (var s in sha256.Distinct()) liste.Add(s);
+        var body = new System.Text.Json.Nodes.JsonObject { ["p_sha256"] = liste };
+        string tekst = await PostAsync("/rest/v1/rpc/brev_vedlegg_info", body.ToJsonString(), ct).ConfigureAwait(false);
+        var ut = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            using var json = JsonDocument.Parse(tekst);
+            if (json.RootElement.ValueKind != JsonValueKind.Array) return ut;
+            foreach (var e in json.RootElement.EnumerateArray())
+            {
+                string? sha = Les(e, "sha256");
+                string? linje = Les(e, "linje");
+                if (!string.IsNullOrEmpty(sha) && !string.IsNullOrWhiteSpace(linje)) ut[sha] = linje.Trim();
+            }
+        }
+        catch (JsonException) { /* tomt svar */ }
+        return ut;
+    }
+
     /// <summary>Poeng i Gjøreliste (brev_poeng): «svar» gir 10 poeng og én «ut» i dagsmålet, som på iPhone/Mac.</summary>
     public Task PoengAsync(string hendelse, string? id, string? tekst, CancellationToken ct = default)
     {
