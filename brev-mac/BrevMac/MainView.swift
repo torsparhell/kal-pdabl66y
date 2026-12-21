@@ -219,7 +219,7 @@ struct MainView: View {
         .task {
             while !Task.isCancelled {
                 await claudeUtkast.oppdater(mail: mail, kontoer: accounts.active, tving: true)
-                try? await Task.sleep(for: .seconds(60))
+                try? await Task.sleep(for: .seconds(PushAPI.aktiv ? 180 : 60))   // gk-brev-4-08
             }
         }
         .sheet(item: $state.ruleDraft) { rule in
@@ -330,7 +330,9 @@ struct MainView: View {
         updateBadge()
         var runde = 0
         while !Task.isCancelled {
-            try? await Task.sleep(for: .seconds(30))
+            // Med ekte push sier serveren fra om ny e-post, så Brev trenger ikke spørre hvert 30. sekund
+            // (gk-brev-4-08): hvert 2. minutt som reserve. Uten push som før.
+            try? await Task.sleep(for: .seconds(PushAPI.aktiv ? 120 : 30))
             // Varslene kommer nå fra mail.refresh() (MailStore, bare Mac), så samme e-post i to kontoer
             // varsles én gang og ingen henting «spiser» varselet (Tor 8.12.2026)
             await mail.flushOutbox()

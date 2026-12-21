@@ -687,10 +687,18 @@ struct InboxView: View {
 
     @ViewBuilder private var feilRader: some View {
         // Rolig linje, ikke rødt banner (Tor 30.11)
+        // Kontofeil med «Prøv igjen», tydeligere enn en grå linje (gk-brev-2-08)
         ForEach(errorBanners) { banner in
-            Label(banner.text, systemImage: "wifi.exclamationmark")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                Label(banner.text, systemImage: "wifi.exclamationmark")
+                    .font(.footnote)
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 4)
+                Button("Prøv igjen") { Task { await mail.refresh() } }
+                    .font(.footnote.weight(.semibold))
+                    .buttonStyle(.borderless)
+            }
                 .listRowInsets(EdgeInsets(top: 2, leading: 32, bottom: 2, trailing: 16))
                 .listRowSeparator(.hidden)
                 .listRowBackground(Theme.background)

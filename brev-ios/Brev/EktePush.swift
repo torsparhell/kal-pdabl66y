@@ -1,4 +1,5 @@
 import SwiftUI
+import Felles
 import UIKit
 
 /// Tar imot push-tokenet fra iOS
@@ -46,7 +47,15 @@ final class EktePush: ObservableObject {
 
     @Published private(set) var aktiv = PushAPI.aktiv
     @Published private(set) var arbeider = false
-    @Published var feil: String?
+    /// Feil i push-oppsettet: lagres i app_feil og vises i feilbanneret, ikke bare på push-siden i Innstillinger –
+    /// ellers kunne varslene stoppe uten at noen merket det (gk-brev-3-10)
+    @Published var feil: String? {
+        didSet {
+            guard let feil, feil != oldValue else { return }
+            Feillogg.logg("ekte-push", feil)
+            NotificationCenter.default.post(name: .brevLagringFeilet, object: "Push-varsler: " + feil)
+        }
+    }
     @Published private(set) var status: [KontoStatus] = []
     private var sistSynket: Date?
 

@@ -432,6 +432,16 @@ final class SamtaleBuffer {
     private var resultat: (rows: [MailItem], members: [String: [MailItem]]) = ([], [:])
     private(set) var medlemmer: [String: [MailItem]] = [:]
 
+    private var sistVersjon: Int?
+
+    /// `versjon`: endres når noe i lista kan ha endret seg (MailStore.endringer m.m.). Er den lik forrige gang,
+    /// gis forrige svar uten å gå gjennom alle e-postene (gk-brev-4-09: lista ble hashet flere ganger per tegning).
+    func samtaler(versjon: Int, _ items: () -> [MailItem]) -> (rows: [MailItem], members: [String: [MailItem]]) {
+        if versjon == sistVersjon, nøkkel != nil { return resultat }
+        sistVersjon = versjon
+        return samtaler(items())
+    }
+
     func samtaler(_ items: [MailItem]) -> (rows: [MailItem], members: [String: [MailItem]]) {
         var h = Hasher()
         h.combine(items.count)
@@ -452,7 +462,7 @@ final class SamtaleBuffer {
     }
 
     /// Lista viser ikke samtaler (søk, kladd, utsatt, innstillingen av)
-    func ingen() { medlemmer = [:] }
+    func ingen() { medlemmer = [:]; sistVersjon = nil }
 }
 
 

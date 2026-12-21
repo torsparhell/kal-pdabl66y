@@ -241,24 +241,34 @@ struct SamtaleVedlegg: View {
     }
 
     /// Skriver alle vedleggene til tmp (så du kan bla mellom dem) og åpner det du trykket på
+    /// Dekoding og skriving skjer utenfor hovedtråden, og alt legges i én fast mappe som tømmes hver gang –
+    /// før ble alle vedleggene skrevet på hovedtråden, og mappene (navn av hashValue) ble aldri ryddet (gk-brev-3-15)
     private func åpne(_ fil: Fil) {
-        var urler: [URL] = []
-        var valgt: URL?
-        for f in filer {
-            guard let data = f.part.decodedData() else { continue }
-            let mappe = FileManager.default.temporaryDirectory
-                .appendingPathComponent("samtale-" + String(f.id.hashValue.magnitude), isDirectory: true)
-            try? FileManager.default.createDirectory(at: mappe, withIntermediateDirectories: true)
-            var navn = f.navn
-            if navn == "." || navn == ".." { navn = "Vedlegg" }
-            let url = mappe.appendingPathComponent(navn)
-            guard (try? data.write(to: url, options: .atomic)) != nil else { continue }
-            urler.append(url)
-            if f.id == fil.id { valgt = url }
-        }
         BodyDisk.keep(fil.item.id)
-        alleURL = urler
-        visning = valgt
+        let deler = filer.map { (id: $0.id, navn: $0.navn, part: $0.part) }
+        let valgtID = fil.id
+        Task {
+            let (urler, valgt) = await Task.detached(priority: .userInitiated) { () -> ([URL], URL?) in
+                let rot = FileManager.default.temporaryDirectory.appendingPathComponent("samtale-vedlegg", isDirectory: true)
+                try? FileManager.default.removeItem(at: rot)
+                var urler: [URL] = []
+                var valgt: URL?
+                for (i, f) in deler.enumerated() {
+                    guard let data = f.part.decodedData() else { continue }
+                    let mappe = rot.appendingPathComponent("\(i)", isDirectory: true)
+                    try? FileManager.default.createDirectory(at: mappe, withIntermediateDirectories: true)
+                    var navn = (f.navn as NSString).lastPathComponent
+                    if navn.isEmpty || navn == "." || navn == ".." { navn = "Vedlegg" }
+                    let url = mappe.appendingPathComponent(navn)
+                    guard (try? data.write(to: url, options: .atomic)) != nil else { continue }
+                    urler.append(url)
+                    if f.id == valgtID { valgt = url }
+                }
+                return (urler, valgt)
+            }.value
+            alleURL = urler
+            visning = valgt
+        }
     }
 
     private func leggIMøtet(_ fil: Fil, _ møte: MoterVedlegg.Møte) async {

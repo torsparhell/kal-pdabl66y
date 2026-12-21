@@ -150,10 +150,18 @@ final class TaskStore: ObservableObject {
         do {
             var tasks: [GjorelisteAPI.LinkedTask] = []
             var pending: [GjorelisteAPI.Suggestion] = []
-            for start in stride(from: 0, to: ids.count, by: 80) {
-                let bolk = Array(ids[start..<min(start + 80, ids.count)])
-                tasks += try await GjorelisteAPI.linkedTasks(messageIDs: bolk)
-                pending += try await GjorelisteAPI.suggestions(messageIDs: bolk)
+            // Alle bolkene samtidig, og gjøremål og forslag parallelt – før gikk det to kall etter hverandre per
+            // 80 e-poster, og oppdatering og oppstart ventet på hele rekka (gk-brev-2-16)
+            let bolker = stride(from: 0, to: ids.count, by: 80).map { Array(ids[$0..<min($0 + 80, ids.count)]) }
+            try await withThrowingTaskGroup(of: ([GjorelisteAPI.LinkedTask], [GjorelisteAPI.Suggestion]).self) { gruppe in
+                for bolk in bolker {
+                    gruppe.addTask {
+                        async let t = GjorelisteAPI.linkedTasks(messageIDs: bolk)
+                        async let p = GjorelisteAPI.suggestions(messageIDs: bolk)
+                        return (try await t, try await p)
+                    }
+                }
+                for try await (t, p) in gruppe { tasks += t; pending += p }
             }
             linked = Dictionary(tasks.compactMap { t in t.mid.map { ($0, t) } }, uniquingKeysWith: { a, _ in a })
             suggestions = Dictionary(pending.map { ($0.message_id, $0) }, uniquingKeysWith: { a, _ in a })

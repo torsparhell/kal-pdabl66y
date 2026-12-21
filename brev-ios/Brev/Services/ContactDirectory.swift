@@ -62,19 +62,30 @@ final class ContactDirectory: ObservableObject {
         }
     }
 
+    private var forrigeSøk: (needle: String, treff: Set<String>, grunnlag: Int)?
+
     /// Forslag for det siste ordet i feltet. Folk du ofte har e-post med kommer først.
     func suggestions(for fieldText: String, history: [(name: String, address: String)], exclude: Set<String>,
                      limit: Int = 8) -> [Contact] {
         let needle = Self.lastToken(fieldText).lowercased()
         guard !needle.isEmpty else { return [] }
 
+        // Skriver du videre på samme ord, letes det bare blant forrige treff – ikke hele kontaktlista per
+        // tastetrykk (gk-brev-1-12). Navnene leses fra minnet (NameBook er bufret).
+        let grunnlag = history.count &* 31 &+ stored.count
+        let fraForrige: Set<String>? = forrigeSøk.flatMap { needle.hasPrefix($0.needle) && $0.grunnlag == grunnlag
+            && !needle.contains(where: { "@._-+".contains($0) }) ? $0.treff : nil }
+        var treff = Set<String>()
         var score: [String: (contact: Contact, points: Int)] = [:]
         func add(_ name: String, _ address: String, points: Int) {
             let key = address.lowercased()
-            guard key.contains("@"), !exclude.contains(key) else { return }
+            if let fraForrige, !fraForrige.contains(key) { return }
+            guard key.contains("@") else { return }
             // Ditt eget navn på adressen går foran (Tor 5.12.2026)
             let clean = NameBook.name(for: key) ?? name.trimmingCharacters(in: CharacterSet(charactersIn: "\"' "))
             guard Self.matches(needle, name: clean, address: key) else { return }
+            treff.insert(key)
+            guard !exclude.contains(key) else { return }
             if var existing = score[key] {
                 existing.points += points
                 if existing.contact.name.isEmpty || existing.contact.name.lowercased() == key { existing.contact.name = clean }
@@ -85,6 +96,7 @@ final class ContactDirectory: ObservableObject {
         }
         for person in history { add(person.name, person.address, points: 3) }
         for contact in stored { add(contact.name, contact.address, points: 1) }
+        forrigeSøk = (needle, treff, grunnlag)
         // Folk du selv har skrevet til, kommer alltid først (Tor 15.12.2026: en kontakt ble ikke foreslått,
         // mens avsendere fra søppelpost ble det)
         lastKjente()

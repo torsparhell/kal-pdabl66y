@@ -78,7 +78,11 @@ struct MessageListView: View {
             state.samtaler.ingen()
             return (items, [:])
         }
-        return state.samtaler.samtaler(items)
+        var v = Hasher()
+        v.combine(mail.endringer)
+        v.combine(utgangRader.fjernes)
+        v.combine(settings.groupThreads)
+        return state.samtaler.samtaler(versjon: v.finalize()) { items }
     }
 
     /// Radene i den rekkefølgen de vises, så «neste e-post» etter arkivering blir riktig

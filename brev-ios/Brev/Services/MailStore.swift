@@ -113,6 +113,7 @@ final class MailStore: ObservableObject {
             .debounce(for: .seconds(5), scheduler: RunLoop.main)
             .sink { items, folders in Self.saveCache(items: items, folders: folders) }
         endringsTeller = objectWillChange.sink { [weak self] _ in self?.endringer &+= 1 }
+        PreviewDisk.forvarm()
         lagringsfeil = NotificationCenter.default.publisher(for: .brevLagringFeilet)
             .receive(on: RunLoop.main)
             .sink { [weak self] n in if let m = n.object as? String { self?.actionError = m } }
@@ -139,7 +140,7 @@ final class MailStore: ObservableObject {
         return dir.appendingPathComponent("brev-epostliste.json")
     }
 
-    private static func loadCache() -> MailCache? {
+    nonisolated private static func loadCache() -> MailCache? {
         guard let data = try? Data(contentsOf: cacheURL) else { return nil }
         return try? JSONDecoder().decode(MailCache.self, from: data)
     }
@@ -149,16 +150,23 @@ final class MailStore: ObservableObject {
     private static var sistLagretCache: Data?
 
     private static func saveCache(items: [MailItem], folders: [SpecialFolder: [MailItem]]) {
-        // Kodes på hovedtråden (MailItem er hovedaktør-isolert); bare skrivingen til disk skjer i bakgrunnen.
-        guard let data = try? JSONEncoder().encode(MailCache(items: items, folders: folders)) else { return }
-        // Uendret siden sist: ikke skriv
-        if data == sistLagretCache { return }
-        sistLagretCache = data
+        // Kodes i bakgrunnen (MailItem er Sendable): før ble hele lista kodet på hovedtråden ved hver endring,
+        // og lista hakket, særlig på Mac (gk-brev-1-09). Sammenligningen med forrige utgave skjer der også.
         let url = cacheURL
-        Task.detached(priority: .utility) {
+        lagreCacheOppgave?.cancel()
+        lagreCacheOppgave = Task.detached(priority: .utility) {
+            guard let data = try? JSONEncoder().encode(MailCache(items: items, folders: folders)),
+                  !Task.isCancelled else { return }
+            let uendret = await MainActor.run { () -> Bool in
+                if data == sistLagretCache { return true }
+                sistLagretCache = data
+                return false
+            }
+            if uendret { return }
             try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         }
     }
+    private static var lagreCacheOppgave: Task<Void, Never>?
 
     var visibleItems: [MailItem] { items(in: scope) }
 
@@ -1397,7 +1405,9 @@ final class MailStore: ObservableObject {
     func kladdLukket(_ kopi: ComposeContext, email: Email, accountID: UUID,
                      gjenapne: @escaping @MainActor (ComposeContext) -> Void) {
         let key = kopi.draftKey
-        LocalDrafts.save(LocalDraft(kopi))
+        // I bakgrunnen (kontrollsum av vedleggene og skriving): Lukk hang med flere bilder (gk-brev-1-11).
+        // LocalDrafts har sin egen kø, så kladden er skrevet før den lagres på serveren 6,5 s senere.
+        LocalDrafts.lagreIBakgrunnen(kopi)
         final class Flagg { var forkastet = false }
         let f = Flagg()
         kladdAngre = Angring(tekst: "Kladd lagret", fjernet: [], tilbake: { [weak self] in

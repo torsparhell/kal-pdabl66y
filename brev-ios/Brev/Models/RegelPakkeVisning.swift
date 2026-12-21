@@ -33,12 +33,16 @@ struct RegelPakkeVisning: View {
     @ObservedObject private var teller = TreffTeller.shared
     let pakke: String
     @State private var spørFjernDøde = false
+    /// Hvor mange e-poster reglene som er på, ville tatt nå. Regnes i bakgrunnen når reglene eller innboksen
+    /// endres – ikke i visningen, som tegnes på nytt for hver regel treff-telleren blir ferdig med (gk-brev-3-14)
+    @State private var villeTatt: Int?
     @State private var angre: Angring?
 
     private var regler: [MailRule] { settings.rules.filter { $0.pakke == pakke } }
 
     var body: some View {
         let alle = regler
+        let tellNøkkel = alle.filter(\.pakkePa).map(\.id).hashValue &+ mail.items.count
         let døde = alle.filter(RegelPakke.erDød)
         let levende = alle.filter { !RegelPakke.erDød($0) }
         let sjekkes = levende.filter { $0.borSjekkes == true }
@@ -88,6 +92,13 @@ struct RegelPakkeVisning: View {
                     Text("Ingen treff på 3 år")
                 }
             }
+        }
+        .task(id: tellNøkkel) {
+            let på = alle.filter(\.pakkePa).map { r -> MailRule in var r = r; r.enabled = true; return r }
+            let innboks = mail.items
+            villeTatt = await Task.detached(priority: .utility) {
+                innboks.filter { item in på.contains { $0.applies(to: item) } }.count
+            }.value
         }
         #if os(iOS)
         .listStyle(.insetGrouped)
@@ -153,10 +164,7 @@ struct RegelPakkeVisning: View {
             }
         } footer: {
             if fra != nil {
-                let på = alle.filter(\.pakkePa)
-                let ville = mail.items.filter { item in
-                    på.contains { var r = $0; r.enabled = true; return r.applies(to: item) }
-                }.count
+                let ville = villeTatt ?? 0
                 Text(ville == 0 ? "Ingen e-poster i innboksen ville blitt tatt nå."
                      : "\(ville) e-post\(ville == 1 ? "" : "er") i innboksen ville blitt tatt nå. Slå av testmodus for å ta reglene i bruk.")
             }

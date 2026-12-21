@@ -6,14 +6,31 @@ import Foundation
 /// forhåndsvisningen fra innboksen også brukes for treffet i «Alle e-poster».
 @MainActor
 enum PreviewDisk {
-    private struct Entry: Codable { var p: String; var t: Double }
+    private struct Entry: Codable, Sendable { var p: String; var t: Double }
 
     /// Holder rikelig for et år med e-post (ca. 200 byte per post)
     private static let limit = 25_000
-    private static var map: [String: Entry] = load()
+    /// Tom til fila er lest i bakgrunnen (forvarm): før ble ca. 5 MB dekodet på hovedtråden første gang
+    /// lista tegnet en rad (gk-brev-1-22)
+    private static var map: [String: Entry] = [:]
+    private static var lest = false
+    /// Fila skrives ikke før den er lest, ellers kunne en halv liste skrive over den
+    private static var ferdigLest = false
+
+    /// Leser fila utenfor hovedtråden ved oppstart og legger den under det som alt er satt
+    static func forvarm() {
+        guard !lest else { return }
+        lest = true
+        Task {
+            let fraDisk = await Task.detached(priority: .userInitiated) { load() }.value
+            map = fraDisk.merging(map) { _, ny in ny }
+            renset.removeAll()
+            ferdigLest = true
+        }
+    }
     private static var saveTask: Task<Void, Never>?
 
-    private static var url: URL {
+    nonisolated private static var url: URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent("brev-forhandsvisning.json")
@@ -51,7 +68,7 @@ enum PreviewDisk {
         for item in items { if let p = item.preview { set(p, for: item) } }
     }
 
-    private static func load() -> [String: Entry] {
+    nonisolated private static func load() -> [String: Entry] {
         guard let data = try? Data(contentsOf: url),
               let decoded = try? JSONDecoder().decode([String: Entry].self, from: data) else { return [:] }
         return decoded
@@ -65,6 +82,7 @@ enum PreviewDisk {
         saveTask = Task {
             try? await Task.sleep(for: .seconds(60))
             saveTask = nil
+            guard ferdigLest else { scheduleSave(); return }
             if map.count > limit {
                 // De eldste e-postene går ut først
                 let drop = map.sorted { $0.value.t < $1.value.t }.prefix(map.count - limit * 9 / 10)
