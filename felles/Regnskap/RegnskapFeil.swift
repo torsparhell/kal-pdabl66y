@@ -1,0 +1,63 @@
+import SwiftUI
+
+/// Feilen som et banner øverst (Tor 13.12.2026): hva som feilet, Prøv igjen og lukk. Oransje, ikke rødt.
+struct FeilBanner: View {
+    let tekst: String
+    let provIgjen: () -> Void
+    let lukk: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            VStack(alignment: .leading, spacing: 6) {
+                // Markdown, så lenker i feiltekstene (f.eks. «Slå på Google Disk-tilgang») kan trykkes
+                Text((try? AttributedString(markdown: tekst)) ?? AttributedString(tekst)).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                Button { provIgjen() } label: { Label("Prøv igjen", systemImage: "arrow.clockwise") }
+                    .font(.subheadline.weight(.semibold))
+                    .buttonStyle(.borderless)
+            }
+            Spacer(minLength: 0)
+            Button { lukk() } label: { Image(systemName: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(.secondary) }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Lukk")
+        }
+        .padding(12)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
+    }
+}
+
+
+/// Lokal feil på en skjerm som banner øverst, i stedet for rød tekst inne i skjemaet (Tor 13.12.2026, gjennomgang 21.12.2026).
+/// Feilen lagres i app_feil (via `API.loggFeil`) med en gang den vises, så Claude finner den igjen.
+/// Teksten bør si hvilken tjeneste som feilet og feilkoden – `API`-feilene gjør det allerede.
+/// Uten `provIgjen` viser banneret likevel «Prøv igjen», som da bare lukker det (Tor prøver handlingen på nytt selv).
+private struct LokalFeilBanner: ViewModifier {
+    @Binding var feil: String?
+    let sted: String
+    let provIgjen: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .top) {
+                if let f = feil {
+                    FeilBanner(tekst: f) {
+                        feil = nil
+                        provIgjen?()
+                    } lukk: { feil = nil }
+                    .padding(.horizontal, 12).padding(.top, 4)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                }
+            }
+            .animation(.spring(duration: 0.3), value: feil)
+            .onChange(of: feil) { _, ny in if let ny { API.loggFeil(ny, sted: sted) } }
+    }
+}
+
+extension View {
+    /// Viser `feil` som banner øverst med «Prøv igjen» og lagrer den i app_feil. Bruk denne i stedet for
+    /// `Text(feil).foregroundStyle(.red)` i lister og skjemaer.
+    func feilBanner(_ feil: Binding<String?>, sted: String = "regnskap", provIgjen: (() -> Void)? = nil) -> some View {
+        modifier(LokalFeilBanner(feil: feil, sted: sted, provIgjen: provIgjen))
+    }
+}

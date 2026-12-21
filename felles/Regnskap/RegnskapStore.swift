@@ -37,10 +37,27 @@ final class Store: ObservableObject {
         if let lagret = Mellomlager.les() { data = lagret.0; sistHentet = lagret.1 }
     }
 
+    /// Ble last() kalt mens en henting pågikk? Da hentes det én gang til når den er ferdig.
+    private var lastIgjen = false
+
+    /// Henter alt på nytt. Pågår en henting alt, venter kallet til en ny henting etter den er ferdig – før avbrøt det
+    /// stille, så et nettopp ført bilag kunne bli stående i listene (gjennomgang 21.12.2026, gk-felles-3-09).
     func last() async {
-        guard innlogget, !laster else { return }
+        guard innlogget else { return }
+        if laster {
+            lastIgjen = true
+            while laster { try? await Task.sleep(for: .milliseconds(150)) }
+            return
+        }
         laster = true
         defer { laster = false }
+        repeat {
+            lastIgjen = false
+            await lastEn()
+        } while lastIgjen && innlogget
+    }
+
+    private func lastEn() async {
         do {
             let ny = try await API.hentData()
             data = ny
@@ -63,7 +80,10 @@ final class Store: ObservableObject {
     /// Ber Supabase hente Fiken på nytt nå, og laster etter et lite øyeblikk.
     /// Venter til dataene er nye – for steder som trenger svaret (nytt bilag i innboksen).
     func oppdaterFraFiken() async {
-        _ = try? await API.funksjon("oppdater")
+        // Feilen svelges ikke lenger (gjennomgang 21.12.2026): den lagres i app_feil. Ventetiden står igjen – Fiken-synken
+        // (fiken.start) sender kallene og svarene kommer inn i løpet av noen sekunder; runden merkes ferdig først etter 1–2 min.
+        do { try await API.funksjon("oppdater", timeout: 30) }
+        catch { API.loggFeil("Fikk ikke bedt Fiken-synken hente nytt: \(norskFeil(error))", sted: "oppdater") }
         try? await Task.sleep(for: .seconds(8))
         await last()
     }
@@ -90,6 +110,11 @@ final class Store: ObservableObject {
         innlogget = false
         data = .tom
         Mellomlager.slett()
+        // Bilagsfiler, lest bilagstekst, autolagrede føringer og lokale bilagsnavn skal ikke bli liggende etter
+        // utlogging (gjennomgang 21.12.2026, gk-felles-3-15)
+        FilHenter.slettAlt()
+        BilagTekstLager.slettAlt()
+        Autolagring.slettAlt()
     }
 
     func vis(_ a: Angre) {

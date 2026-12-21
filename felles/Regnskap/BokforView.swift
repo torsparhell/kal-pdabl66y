@@ -113,7 +113,6 @@ struct BokforView: View {
     /// av bilaget ikke overstyres av den forrige (feiljakt 2026-12-12-gk-felles-13).
     @State private var appForslag: Forhandsutfylling?
     @State private var leverandor: Kontakt?
-    @State private var kontant = false
     @State private var dato = Date()
     @State private var forfall = Calendar.current.date(byAdding: .day, value: 14, to: Date()) ?? Date()
     @State private var fakturanr = ""
@@ -122,9 +121,6 @@ struct BokforView: View {
     @State private var konto: Konto?
     @State private var mva = MVA.NONE
     @State private var belop = ""
-    @State private var betalt = false
-    @State private var betaltFra: Bankkonto?
-    @State private var betaltDato = Date()
     @State private var bekreft = false
     @State private var sender = false
     @State private var feil: String?
@@ -163,6 +159,8 @@ struct BokforView: View {
     /// Meldingen og omlastingen venter til Fiken-siden er lukket. Satt mens arket var oppe, viste rot-varselet seg over arket,
     /// SwiftUI lukket arket (hvitt blink) og onDismiss lukket føringssiden (Tor 7.12.2026: frikjøpet til CN «lukket seg selv»)
     @State private var ventendeMelding: String?
+    /// Den ventende meldingen er noe Tor må gjøre noe med (banner), ikke en kvittering (gjennomgang 21.12.2026)
+    @State private var ventendeErFeil = false
 
     struct BetalKjop: Identifiable { let id: Int; var regning: String? }
 
@@ -182,8 +180,7 @@ struct BokforView: View {
         return klarSkjema
     }
     private var klarSkjema: Bool {
-        (leverandor != nil || kontant) && konto != nil && (tolkBelop(belop) ?? 0) != 0
-            && (!(kontant || betalt) || betaltFra != nil)
+        leverandor != nil && konto != nil && (tolkBelop(belop) ?? 0) != 0
     }
 
     /// Maskinlagde filnavn («receipt_7d64b2c2-…pdf») vises som leverandør og dato (Tor 11.12.2026)
@@ -311,6 +308,19 @@ struct BokforView: View {
 
     @ViewBuilder private var bodyDel3: some View {
         if !betaltModus {
+        // Utfylt fra en lenke (regnskap://bokfor – Brev eller en annen app): si det tydelig, så Tor sjekker feltene før
+        // han registrerer (gjennomgang 21.12.2026, gk-regnskap-1-15)
+        if forhand != nil {
+            Section {
+                Label {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Fylt ut fra en lenke").fontWeight(.semibold)
+                        Text("Sjekk beløp, konto, forfall og KID.")
+                    }
+                } icon: { Image(systemName: "link").foregroundStyle(.orange) }
+                .font(.footnote)
+            }
+        }
         Section("Leverandør") {
             NavigationLink {
                 KontaktVelger(tittel: "Leverandør", kontakter: store.leverandorer, valgt: $leverandor, leverandor: true)
@@ -328,11 +338,9 @@ struct BokforView: View {
 
         Section("Bilaget") {
             DatePicker("Dato", selection: $dato, displayedComponents: .date)
-            if !kontant {
-                DatePicker("Forfall", selection: $forfall, displayedComponents: .date)
-                TextField("Fakturanummer", text: $fakturanr)
-                TextField("KID", text: $kid).tastatur(.tall)
-            }
+            DatePicker("Forfall", selection: $forfall, displayedComponents: .date)
+            TextField("Fakturanummer", text: $fakturanr)
+            TextField("KID", text: $kid).tastatur(.tall)
         }
 
         // Samme mønster som Banklinje-siden (0.15): type-overskrift, merket beskrivelse, konto med kontoklasse
@@ -363,8 +371,8 @@ struct BokforView: View {
 
         // Posteringen (uten mva – med mva fordeler Fiken beløpet på inngående mva, så vi viser ikke en tabell som ikke stemmer)
         if let konto, let b = tolkBelop(belop), b != 0, [.NONE, .EXEMPT, .OUTSIDE].contains(mva) {
-            let motKode = (kontant || betalt) ? (betaltFra?.kontokode ?? "1920") : "2400"
-            let motNavn = (kontant || betalt) ? (betaltFra?.navn ?? "Bank") : "Leverandørgjeld"
+            let motKode = "2400"
+            let motNavn = "Leverandørgjeld"
             Section("Slik føres det i Fiken") {
                 PosteringVisning(linjer: [
                     .init(kode: konto.kode, navn: konto.navn ?? "", debet: abs(b), kredit: nil),
@@ -392,7 +400,6 @@ struct BokforView: View {
     }
 
     @ViewBuilder private var bodyDel4: some View {
-        if let feil { Section { Text(feil).foregroundStyle(.orange) } }
         if let v = valuta, !betaltModus {
             Section {
                 Text("Fakturaen ser ut til å være i \(v). Beløpet må stå i kroner før den kan føres.").foregroundStyle(.orange)
@@ -447,6 +454,9 @@ struct BokforView: View {
         }
         .navigationTitle(brev != nil ? "Betal i Fiken" : "Kjøp")
         .tittelInline()
+        // Feil som banner øverst med Prøv igjen, lagret i app_feil (Tor 13.12.2026, gjennomgang 21.12.2026).
+        // Uvisst om kjøpet ble ført: Prøv igjen fører ikke på nytt før Tor har sjekket Fiken.
+        .feilBanner($feil, sted: brev != nil ? "brev-betal" : "foring") { if !uvisst && klar { bekreft = true } }
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button {
@@ -459,8 +469,9 @@ struct BokforView: View {
         }
         .sheet(item: $betalSide, onDismiss: {
             if let m = ventendeMelding {
-                if m.contains("feilet") || m.contains("Fant ikke kjøpet igjen") { store.feil = m } else { store.melding = m }
+                if ventendeErFeil { store.feil = m } else { store.melding = m }
                 ventendeMelding = nil
+                ventendeErFeil = false
             }
             Task { await store.last() }
             lukk()
@@ -544,12 +555,13 @@ struct BokforView: View {
     }
 
     /// Kilden til bilaget: Fikens opplysninger og den opprinnelige e-posten (innboks), eller e-posten vedlegget kom med
-    private var kildeLinjer: [String] {
+    /// Kilden kort (gjennomgang 21.12.2026, ingen grå tekstvegg): hvem i fet og når – e-postemnet står der bilaget åpnes
+    private var kildeLinjer: [KildeKort] {
         switch kilde {
         case .fiken(let b):
-            return (store.data.innboks.first { $0.document_id == b.document_id } ?? b).kilde_info?.linjer ?? []
+            return (store.data.innboks.first { $0.document_id == b.document_id } ?? b).kilde_info?.korte ?? []
         case .epost(let e, _):
-            return ["E-post fra \(e.avsender) \(InnboksKilde.tid(e.dato))" + (e.emne.map { " – «\($0)»" } ?? "")]
+            return [KildeKort(foran: "E-post fra", hvem: e.avsender, naar: InnboksKilde.tid(e.dato))]
         case .fil: return []
         }
     }
@@ -566,8 +578,9 @@ struct BokforView: View {
                             .font(.footnote).monospacedDigit().foregroundStyle(sjekket ? Color.green : Color.orange)
                     }
                     // Hvor og når bilaget kom (Tor 12.12.2026: «Jeg må se kilde»)
-                    ForEach(kildeLinjer, id: \.self) { t in
-                        Text(t).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    ForEach(kildeLinjer, id: \.self) { k in
+                        Text("\(k.foran) \(Text(k.hvem).bold().foregroundStyle(.primary))\(k.naar.isEmpty ? "" : " · " + k.naar)")
+                            .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 Spacer()
@@ -655,19 +668,19 @@ struct BokforView: View {
     private func kortDag(_ d: Date) -> String { kortDato(d) }
 
     private var oppsummering: String {
-        var linjer = [leverandor?.navn ?? "Kontantkjøp", "\(konto?.visning ?? "") · \(mva.navn)"]
+        var linjer = [leverandor?.navn ?? "", "\(konto?.visning ?? "") · \(mva.navn)"]
         if !tekst.isEmpty { linjer.append(tekst) }
-        linjer.append(kontant || betalt ? "Betalt fra \(betaltFra?.navn ?? "")" : "Forfall \(isoTekst(forfall))")
+        linjer.append("Forfall \(isoTekst(forfall))")
         if vfPa, let k = vfKunde { linjer.append("Viderefaktureres til \(k.navn).") }
         linjer.append("Bilaget legges ved\(kilde.bilagId != nil ? " og tas ut av innboksen" : "").")
-        if !kontant && !betalt { linjer.append("Etterpå åpnes Fikens side for kjøpet, så du kan legge det til utbetaling.") }
+        linjer.append("Etterpå åpnes Fikens side for kjøpet, så du kan legge det til utbetaling.")
         return linjer.joined(separator: "\n")
     }
 
     /// Hva som mangler før regningen kan registreres (vises under knappen i Brev)
     private var mangler: [String] {
         var m: [String] = []
-        if leverandor == nil && !kontant { m.append("leverandør") }
+        if leverandor == nil { m.append("leverandør") }
         if konto == nil { m.append("konto") }
         if (tolkBelop(belop) ?? 0) == 0 { m.append("beløp") }
         return m
@@ -719,7 +732,6 @@ struct BokforView: View {
         if let d = f.forfall { forfall = d }
         kid = f.kid ?? ""
         fakturanr = f.fakturanr ?? ""
-        betaltFra = store.bankkontoer.first { $0.kontokode.hasPrefix("1920") } ?? store.bankkontoer.first
         #if REGNSKAP
         if let kt = kursTekst {
             if let k = store.konto("6864") { konto = k }
@@ -824,26 +836,23 @@ struct BokforView: View {
         feil = nil
         var body: [String: Any] = [
             "dato": isoTekst(dato),
-            "kontant": kontant,
-            "betalt": betalt,
+            "kontant": false,
+            "betalt": false,
             "linjer": [["tekst": tekst, "konto": konto?.kode ?? "", "mva": mva.rawValue, "belop": tolkBelop(belop) ?? 0]],
         ]
         if let l = leverandor { body["kontakt_id"] = l.id }
-        if !kontant {
-            body["forfall"] = isoTekst(forfall)
-            if !fakturanr.isEmpty { body["fakturanr"] = fakturanr }
-            if !kid.isEmpty { body["kid"] = kid }
-        }
-        if kontant || betalt, let b = betaltFra {
-            body["betalt_fra"] = b.kontokode
-            body["betalt_dato"] = isoTekst(betaltDato)
-        }
+        body["forfall"] = isoTekst(forfall)
+        if !fakturanr.isEmpty { body["fakturanr"] = fakturanr }
+        if !kid.isEmpty { body["kid"] = kid }
         if let id = kilde.bilagId { body["document_id"] = id }
         if let id = kilde.vedleggId { body["vedlegg_id"] = id }
         do {
             let svar = try await API.handling("bokfor_kjop", body)
             Autolagring.slett(autolagringId)
             var melding = svar.merknad ?? "Bokført i Fiken."
+            // Noe Tor må gjøre noe med (banner), ikke en kvittering (boble). Før ble det avgjort ved å lete etter
+            // «feilet» i teksten, så en merknad fra serveren med det ordet ble vist som feil (gjennomgang 21.12.2026)
+            var maaGjores = false
             if vfPa, let k = vfKunde {
                 if let id = svar.kjop_id.flatMap({ Int($0) }) {
                     do {
@@ -851,9 +860,11 @@ struct BokforView: View {
                         melding += " Lagt til viderefakturering til \(k.navn)."
                     } catch {
                         melding += " Viderefaktureringen feilet (\(norskFeil(error))) – gjør det fra kurssiden."
+                        maaGjores = true
                     }
                 } else {
                     melding += " Fant ikke kjøpet igjen – viderefakturer det fra kurssiden."
+                    maaGjores = true
                 }
             }
             if let brev {
@@ -862,20 +873,26 @@ struct BokforView: View {
             }
             // Ikke betalt ennå: åpne Fikens side for kjøpet, så den kan legges til utbetaling (Tor 7.12.2026: «samme i Regnskap som i Brev»).
             // Melding og omlasting venter til arket lukkes – ellers lukker varselet arket og føringssiden med det.
-            if !kontant && !betalt, let id = svar.kjop_id.flatMap({ Int($0) }) {
+            if let id = svar.kjop_id.flatMap({ Int($0) }) {
                 // Husk regningen, så Regnskap ser hva som venter på godkjenning (som regninger fra Brev)
                 var regning: String?
-                if let d = try? await API.rpc("regnskap_regning_ny", [
-                    "p_kjop_id": id, "p_message_id": "", "p_emne": tekst,
-                    "p_leverandor": leverandor?.navn ?? "", "p_belop": tolkBelop(belop) ?? 0,
-                    "p_forfall": isoTekst(forfall), "p_filnavn": kilde.navn]) {
+                do {
+                    let d = try await API.rpc("regnskap_regning_ny", [
+                        "p_kjop_id": id, "p_message_id": "", "p_emne": tekst,
+                        "p_leverandor": leverandor?.navn ?? "", "p_belop": tolkBelop(belop) ?? 0,
+                        "p_forfall": isoTekst(forfall), "p_filnavn": kilde.navn])
                     regning = (try? JSONSerialization.jsonObject(with: d, options: [.fragmentsAllowed])) as? String
+                } catch {
+                    // Ikke stille (gjennomgang 21.12.2026): uten den mangler regningen under «Å betale»
+                    melding += " Regningen kom ikke under «Å betale» (\(norskFeil(error)))."
+                    maaGjores = true
                 }
                 ventendeMelding = melding
+                ventendeErFeil = maaGjores
                 betalSide = BetalKjop(id: id, regning: regning)
             } else {
                 // Feilet viderefaktureringen, er det en feil Tor må gjøre noe med – ikke en kvittering
-                if melding.contains("feilet") || melding.contains("Fant ikke kjøpet igjen") { store.feil = melding } else { store.melding = melding }
+                if maaGjores { store.feil = melding } else { store.melding = melding }
                 Task { await store.last() }
                 lukk()
             }
@@ -896,7 +913,12 @@ extension BokforView {
     fileprivate func ferdigFraBrev(_ brev: BrevRegning, kjop: Int?) async {
         var regningId: String?
         var vedlagt = false
-        if let kjop, let id = kilde.lokalId, let fil = try? await FilHenter.hent(bilag: nil, vedlegg: nil, navn: kilde.navn, lokal: id) {
+        var fil: FilHenter.Fil?
+        if kjop != nil, let id = kilde.lokalId {
+            do { fil = try await FilHenter.hent(bilag: nil, vedlegg: nil, navn: kilde.navn, lokal: id) }
+            catch { store.feil = "Regningen er registrert, men PDF-en fra e-posten ble ikke funnet (\(norskFeil(error))). Legg den ved i Fiken." }
+        }
+        if let kjop, let fil {
             do {
                 _ = try await API.funksjon("vedlegg_kjop", ["kjop_id": kjop, "base64": fil.data.base64EncodedString(),
                                                             "navn": kilde.navn.fikenTrygg, "type": fil.type])
@@ -905,11 +927,17 @@ extension BokforView {
                 store.feil = "Regningen er registrert, men PDF-en ble ikke lagt ved kjøpet (\(norskFeil(error))). Legg den ved i Fiken."
             }
         }
-        if let kjop, let d = try? await API.rpc("regnskap_regning_ny", [
-            "p_kjop_id": kjop, "p_message_id": brev.messageId ?? "", "p_emne": brev.emne,
-            "p_leverandor": leverandor?.navn ?? "", "p_belop": tolkBelop(belop) ?? 0,
-            "p_forfall": isoTekst(forfall), "p_filnavn": kilde.navn]) {
-            regningId = (try? JSONSerialization.jsonObject(with: d, options: [.fragmentsAllowed])) as? String
+        if let kjop {
+            do {
+                let d = try await API.rpc("regnskap_regning_ny", [
+                    "p_kjop_id": kjop, "p_message_id": brev.messageId ?? "", "p_emne": brev.emne,
+                    "p_leverandor": leverandor?.navn ?? "", "p_belop": tolkBelop(belop) ?? 0,
+                    "p_forfall": isoTekst(forfall), "p_filnavn": kilde.navn])
+                regningId = (try? JSONSerialization.jsonObject(with: d, options: [.fragmentsAllowed])) as? String
+            } catch {
+                // Ikke stille (gjennomgang 21.12.2026): uten den mangler regningen under «Å betale» og status i Brev
+                store.feil = "Regningen er registrert i Fiken, men kom ikke under «Å betale» i Regnskap (\(norskFeil(error)))."
+            }
         }
         let navn = kilde.navn.fikenTrygg.lowercased()
         let s = store
@@ -1010,10 +1038,10 @@ struct NyKontakt: View {
                 TextField("Org.nr. (valgfritt)", text: $orgnr).tastatur(.tall)
                 TextField("E-post (valgfritt)", text: $epost)
                     .tastatur(.epost)
-                if let feil { Text(feil).foregroundStyle(.red) }
             }
             .navigationTitle(leverandor ? "Ny leverandør" : "Ny kunde")
             .tittelInline()
+            .feilBanner($feil, sted: "ny-kontakt") { Task { await lagre() } }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { lukk() } }
                 ToolbarItem(placement: .confirmationAction) {

@@ -193,7 +193,9 @@ enum API {
     static func hentData() async throws -> RegnskapData {
         do {
             return try JSONDecoder().decode(RegnskapData.self, from: try await rpc("regnskap_data"))
-        } catch where "\(error)".localizedCaseInsensitiveContains("statement timeout") {
+        } catch where "\(error)".localizedCaseInsensitiveContains("statement timeout") || "\(error)".contains("57014") {
+            // feiltekst() skriver 57014 om til norsk uten «statement timeout», så sjekken så aldri feilen før
+            // (gjennomgang 21.12.2026, gk-felles-3-13)
             // Databasen var travel et øyeblikk (Tor 11.12.2026 fikk «canceling statement due to statement timeout»
             // midt i en økt – spørringen tar vanligvis under et halvt sekund): prøv én gang til i det stille
             try await Task.sleep(for: .seconds(2))

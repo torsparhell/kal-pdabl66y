@@ -148,8 +148,13 @@ struct BanklinjeTopp: View {
                 .padding(.top, 2)
             }
             if uenige, let motpart, let navnIBanken {
+                // Kort (gjennomgang 21.12.2026, ingen tekstvegg): de to navnene i fet, forklaringen i én linje
                 Label {
-                    Text("Ikke samme navn: Fiken mener pengene gikk \(ut ? "til" : "fra") \(motpart) (trolig ut fra kontonummeret), mens det står \(navnIBanken) i nettbanken. Bilaget avgjør hva dette er.")
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Ikke samme navn").fontWeight(.semibold)
+                        Text("Fiken: \(Text(motpart).bold()) · Banken: \(Text(navnIBanken).bold())")
+                        Text("Bilaget avgjør.").foregroundStyle(.secondary)
+                    }
                 } icon: {
                     Image(systemName: "exclamationmark.triangle.fill")
                 }

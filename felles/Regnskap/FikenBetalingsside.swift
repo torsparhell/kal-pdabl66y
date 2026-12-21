@@ -1,6 +1,7 @@
 import SwiftUI
 import WebKit
 import Security
+import Felles
 
 /// Fikens egen side for kjøpet (Brev og Regnskap), der Tor legger kjøpet til utbetaling og godkjenner med SMS-koden.
 /// Alle kall Fiken gjør her (unntatt GET) og sidene som åpnes, logges i fiken_kartlegging. Ser et kall ut som at
@@ -19,6 +20,14 @@ struct FikenBetalingsside: View {
     /// Aritma-innloggingen (Tor 12.12.2026): status i undertittelen og arket bak nøkkelen
     @State private var aritmaStatus: String?
     @State private var visAritma = false
+    @State private var tilBankFeil: String?
+
+    /// Merker regningen «lagt til utbetaling» i Supabase. Ikke stille (gjennomgang 21.12.2026): feiler det,
+    /// står regningen som «ikke betalt» i Brev og Regnskap – da kommer banneret med Prøv igjen.
+    private func merkTilBank(_ r: String) async {
+        do { _ = try await API.rpc("regnskap_regning_til_bank", ["p_id": r]) }
+        catch { tilBankFeil = "Regningen er lagt til utbetaling i Fiken, men statusen ble ikke lagret i Supabase (\(norskFeil(error)))." }
+    }
 
     var body: some View {
         // Parameteren het «sti» og skygget for egenskapen under, så «sti == nil» var alltid usant og regningen ble
@@ -30,7 +39,7 @@ struct FikenBetalingsside: View {
             }
             if self.sti == nil, !tilBank, Self.lagtTilUtbetaling(metode: metode, adresse: adresse, status: status, kjopId: kjopId) {
                 tilBank = true
-                if let r = regningId { Task { _ = try? await API.rpc("regnskap_regning_til_bank", ["p_id": r]) } }
+                if let r = regningId { Task { await merkTilBank(r) } }
             }
         } aritma: { status in
             aritmaStatus = status
@@ -40,6 +49,7 @@ struct FikenBetalingsside: View {
         // Status i tittelfeltet, ikke en egen linje (designreglene): hva som skjedde, og hva Tor gjør nå
         .navigationSubtitle(aritmaStatus ?? (sti != nil ? "Kryss av og trykk «Godkjenn betalinger»" : tilBank ? "Godkjenn med SMS-koden i Fiken" : registrertNa ? "Registrert – trykk «Betal» på kjøpet" : "Trykk «Betal» på kjøpet"))
         .tittelInline()
+        .feilBanner($tilBankFeil, sted: "fiken-betaling") { if let r = regningId { Task { await merkTilBank(r) } } }
         #if os(macOS)
         .frame(minWidth: 900, minHeight: 680)
         #endif
@@ -128,7 +138,12 @@ private struct FikenNettside: BetalRepresentable {
           const op = XMLHttpRequest.prototype.open, sd = XMLHttpRequest.prototype.send;
           XMLHttpRequest.prototype.open = function(m,u){ this._m=String(m).toUpperCase(); this._u=u; return op.apply(this, arguments); };
           XMLHttpRequest.prototype.send = function(b){ if (this._m!=='GET') this.addEventListener('loadend', ()=>send(this._m,this._u,b,this.status)); return sd.apply(this, arguments); };
-          let sist = location.href; setInterval(()=>{ if (location.href!==sist){ sist=location.href; send('NAV', sist, '', 200); } }, 700);
+          // Adresseendring meldes når den skjer (pushState/replaceState/popstate), ikke ved å spørre hvert 700. ms
+          // (gjennomgang 21.12.2026: unødig batteribruk mens siden står åpen)
+          let sist = location.href;
+          const sjekk = () => { if (location.href!==sist){ sist=location.href; send('NAV', sist, '', 200); } };
+          ['pushState','replaceState'].forEach(n => { const o = history[n]; history[n] = function(){ const r = o.apply(this, arguments); sjekk(); return r; }; });
+          window.addEventListener('popstate', sjekk); window.addEventListener('hashchange', sjekk);
         })();
         """
         k.userContentController.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: false))
@@ -140,12 +155,13 @@ private struct FikenNettside: BetalRepresentable {
         w.customUserAgent = FikenWeb.nettleser
         w.allowsBackForwardNavigationGestures = true
         w.uiDelegate = context.coordinator
+        w.navigationDelegate = context.coordinator
         w.load(URLRequest(url: start, timeoutInterval: 20))
         return w
     }
     func makeCoordinator() -> Delegat { Delegat(logg, aritma) }
 
-    final class Delegat: NSObject, WKScriptMessageHandler, WKUIDelegate {
+    final class Delegat: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNavigationDelegate {
         let logg: (String, String, String, Int) -> Void
         let aritma: (String?) -> Void
         init(_ logg: @escaping (String, String, String, Int) -> Void, _ aritma: @escaping (String?) -> Void) {
@@ -156,6 +172,16 @@ private struct FikenNettside: BetalRepresentable {
         private var fylt: [String: Int] = [:]
         private var sistBrukt: AritmaInnlogging.Data?
 
+        // MARK: Hvor nettvisningen får gå (gjennomgang 21.12.2026)
+
+        /// Bare vanlige nettsider (https, og about/blob/data for Fikens egne rammer og nedlastinger). Andre adresser
+        /// – app-lenker, tel:, mailto: og ukryptert http – åpnes ikke fra Fiken-siden.
+        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                     decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
+            let skjema = navigationAction.request.url?.scheme?.lowercased() ?? ""
+            decisionHandler(["https", "about", "blob", "data"].contains(skjema) ? .allow : .cancel)
+        }
+
         // MARK: Nye vinduer og dialoger fra Fiken
 
         /// Nytt vindu (window.open / target=_blank): vises oppå siden i samme nettvisning, så Fiken-siden
@@ -165,6 +191,7 @@ private struct FikenNettside: BetalRepresentable {
             let ny = WKWebView(frame: webView.bounds, configuration: configuration)
             ny.customUserAgent = webView.customUserAgent
             ny.uiDelegate = self
+            ny.navigationDelegate = self
             #if os(iOS)
             ny.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             #else
@@ -220,8 +247,16 @@ private struct FikenNettside: BetalRepresentable {
 extension FikenNettside.Delegat {
     /// Aritma spør etter brukernavn eller passord: fyll inn fra nøkkelringen, bare i Aritmas egne sider
     fileprivate func aritmaSporsmal(_ message: WKScriptMessage, behov: String) {
-        guard message.frameInfo.securityOrigin.host.lowercased().contains("aritma"),
-              behov == "bruker" || behov == "passord", let w = message.webView else { return }
+        // Bare Aritmas egne domener over https – ikke alle verter der navnet inneholder «aritma» (gjennomgang 21.12.2026)
+        let opphav = message.frameInfo.securityOrigin
+        guard AritmaInnlogging.erAritma(vert: opphav.host, protokoll: opphav.protocol) else {
+            if opphav.host.lowercased().contains("aritma") {
+                Feillogg.logg("Aritma", "Ukjent Aritma-adresse – innloggingen ble ikke fylt inn", detaljer: ["vert": opphav.host])
+                aritma("Ukjent Aritma-adresse – skriv innloggingen selv")
+            }
+            return
+        }
+        guard behov == "bruker" || behov == "passord", let w = message.webView else { return }
         guard let d = AritmaInnlogging.hent() else {
             aritma("Trykk nøkkelen for å lagre Aritma-innloggingen"); return
         }
@@ -275,11 +310,18 @@ enum AritmaInnlogging {
 
     static func slett() { SecItemDelete(sok as CFDictionary) }
 
+    /// Aritmas egne domener. Innloggingen fylles bare inn her, og bare over https.
+    static let domener = ["aritma.no", "aritma.com", "aritma.io", "aritma.net"]
+    static func erAritma(vert: String, protokoll: String) -> Bool {
+        let v = vert.lowercased()
+        return protokoll.lowercased() == "https" && domener.contains { v == $0 || v.hasSuffix("." + $0) }
+    }
+
     /// Kjøres i alle sider og rammer, men gjør bare noe på Aritmas sider. Meldingen inneholder bare hvilket felt
     /// som mangler – brukernavn og passord sendes inn fra appen til Aritma-rammen og ligger aldri i skriptet.
     static let skript = #"""
     (function(){
-      if (!/aritma/i.test(location.hostname)) return;
+      if (location.protocol !== 'https:' || !/(^|\.)aritma\.(no|com|io|net)$/i.test(location.hostname)) return;
       const synlig = e => e && e.offsetParent !== null && !e.disabled && !e.readOnly;
       const kode = /otp|one-time|kode|code|sms|token|pin/i;
       const tekst = i => [i.name, i.id, i.autocomplete, i.placeholder, i.getAttribute('aria-label'),
@@ -294,13 +336,18 @@ enum AritmaInnlogging {
         return { pw: pw, bruker: bruker };
       };
       let sist = 0;
-      setInterval(() => {
+      const se = () => {
         const f = finn();
         const behov = f.pw && !f.pw.value ? 'passord' : (f.bruker && !f.bruker.value && !f.pw ? 'bruker' : null);
         if (!behov || Date.now() - sist < 2500) return;
         sist = Date.now();
         try { window.webkit.messageHandlers.aritma.postMessage({ behov: behov }); } catch (e) {}
-      }, 600);
+      };
+      // Ser etter feltene når siden endrer seg, ikke hvert 600. ms (gjennomgang 21.12.2026)
+      let venter = false;
+      new MutationObserver(() => { if (venter) return; venter = true; setTimeout(() => { venter = false; se(); }, 300); })
+        .observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class', 'hidden'] });
+      se();
       window.__torAritma = function(b, p) {
         const f = finn();
         const sett = (el, v) => {

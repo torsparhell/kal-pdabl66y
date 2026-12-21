@@ -224,6 +224,19 @@ enum FilHenter {
     }
     private static var lager: [String: Fil] = [:]
 
+    /// Ved utlogging: alle bilagsfiler appen har lagt i tmp (gjennomgang 21.12.2026, gk-felles-3-15)
+    static func slettAlt() {
+        let fm = FileManager.default
+        for f in lager.values { try? fm.removeItem(at: f.url.deletingLastPathComponent()) }
+        lager = [:]
+        // Fiken-bilag og -vedlegg fra tidligere økter (mappene heter b<id> og v<id>)
+        let tmp = fm.temporaryDirectory
+        for navn in (try? fm.contentsOfDirectory(atPath: tmp.path)) ?? []
+        where navn.count > 1 && (navn.hasPrefix("b") || navn.hasPrefix("v")) && navn.dropFirst().allSatisfy(\.isNumber) {
+            try? fm.removeItem(at: tmp.appendingPathComponent(navn, isDirectory: true))
+        }
+    }
+
     /// Fil som appen alt har (Brev: vedlegget i e-posten). Hentes siden med `lokal: id`.
     static func registrer(id: String, data: Data, navn: String, type: String) {
         lagre(nokkel: "l" + id, data: data, type: type, navn: navn)
@@ -351,6 +364,12 @@ enum Autolagring {
         guard alle.removeValue(forKey: id) != nil else { return }
         UserDefaults.standard.set(alle, forKey: nokkel)
     }
+
+    /// Ved utlogging: alle autolagrede føringer og de lokale bilagsnavnene (gjennomgang 21.12.2026)
+    static func slettAlt() {
+        UserDefaults.standard.removeObject(forKey: nokkel)
+        UserDefaults.standard.removeObject(forKey: Bilag.lokaleNavnNokkel)
+    }
 }
 
 /// Teksten i bilagene (Fiken-innboksen og e-postvedlegg), lest på telefonen og husket på disk.
@@ -384,13 +403,29 @@ enum BilagTekstLager {
     /// Lagres også når teksten er tom (bilde uten tekst), så den ikke leses om og om igjen.
     static func les(bilag: Int? = nil, vedlegg: Int? = nil, qos: DispatchQoS.QoSClass = .utility) async -> String? {
         if let t = lagret(bilag: bilag, vedlegg: vedlegg) { return t }
-        guard let (data, type) = try? await API.fil(bilag: bilag, vedlegg: vedlegg) else { return nil }
+        guard let (data, type) = try? await API.fil(bilag: bilag, vedlegg: vedlegg) else {
+            await MainActor.run { BilagTekstLager.mislyktes[url(bilag: bilag, vedlegg: vedlegg)?.lastPathComponent ?? ""] = Date() }
+            return nil
+        }
         let tekst = await Tolker.tekst(fra: data, type: type, qos: qos)
         lagre(tekst, bilag: bilag, vedlegg: vedlegg)
         return tekst
     }
 
     @MainActor private static var pagar = false
+    /// Bilag der nedlastingen feilet: prøves ikke på nytt ved hver oppdatering, først etter en time
+    /// (gjennomgang 21.12.2026: før ble de lastet ned og forsøkt igjen hver gang, i løkke)
+    @MainActor static var mislyktes: [String: Date] = [:]
+    @MainActor private static func nylig(bilag: Int?, vedlegg: Int?) -> Bool {
+        guard let n = url(bilag: bilag, vedlegg: vedlegg)?.lastPathComponent, let t = mislyktes[n] else { return false }
+        return Date().timeIntervalSince(t) < 3600
+    }
+
+    /// Ved utlogging: all lest bilagstekst
+    @MainActor static func slettAlt() {
+        try? FileManager.default.removeItem(at: mappe)
+        mislyktes = [:]
+    }
 
     /// Leser alle bilag som ikke er lest før, to om gangen, i bakgrunnen. Kalles når appen åpnes og etter hver oppdatering.
     @MainActor
@@ -398,8 +433,8 @@ enum BilagTekstLager {
         guard !pagar else { return }
         pagar = true
         defer { pagar = false }
-        let ko: [(Int?, Int?)] = bilag.filter { lagret(bilag: $0) == nil }.map { ($0, nil) }
-            + vedlegg.filter { lagret(vedlegg: $0) == nil }.map { (nil, $0) }
+        let ko: [(Int?, Int?)] = bilag.filter { lagret(bilag: $0) == nil && !nylig(bilag: $0, vedlegg: nil) }.map { ($0, nil) }
+            + vedlegg.filter { lagret(vedlegg: $0) == nil && !nylig(bilag: nil, vedlegg: $0) }.map { (nil, $0) }
         var i = 0
         while i < ko.count, !Task.isCancelled {
             let del = Array(ko[i..<min(i + 2, ko.count)])

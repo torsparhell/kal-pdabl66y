@@ -186,6 +186,29 @@ struct InnboksKilde: Codable, Hashable {
     }
 
     var linjer: [String] { [inn, opprinnelig].compactMap { $0 } }
+
+    /// Kort utgave for rader (gjennomgang 21.12.2026, ingen grå tekstvegg): hvem i fet, når, uten e-postemnet.
+    /// Hele teksten (`linjer`) står der bilaget åpnes.
+    var korte: [KildeKort] {
+        var ut: [KildeKort] = []
+        let naar = Self.tid(opprettet)
+        switch hvordan {
+        case "EPOST": ut.append(.init(foran: "E-post til Fiken fra", hvem: fra_navn ?? fra_epost ?? "ukjent", naar: naar))
+        case "WEB": ut.append(.init(foran: "Lastet opp i Fiken", hvem: avDeg ? "av deg" : (av ?? ""), naar: naar))
+        case "APP": ut.append(.init(foran: "Fiken-appen", hvem: avDeg ? "av deg" : (av ?? ""), naar: naar))
+        case "API": ut.append(.init(foran: "Lagt inn av", hvem: "Regnskap/Claude", naar: naar))
+        default: ut.append(.init(foran: "Kom til Fiken", hvem: "", naar: naar))
+        }
+        if let e = epost { ut.append(.init(foran: "Opprinnelig fra", hvem: e.fra_navn ?? e.fra ?? "ukjent", naar: Self.tid(e.dato))) }
+        return ut
+    }
+}
+
+/// Én kort kildelinje i en rad: «E-post fra **Navn** 12.12 kl. 14.03»
+struct KildeKort: Hashable {
+    var foran: String
+    var hvem: String
+    var naar: String
 }
 
 /// Et ubrukt bilag i Fiken-innboksen
