@@ -409,6 +409,22 @@ namespace Brev.Win.Services
             }
             Varsle?.Invoke(new Varsel(tekst, Sekunder: sekunder));
 
+            // Svaret er levert: originalen merkes som besvart på serveren (som iPhone/Mac). Stille ved feil –
+            // er originalen arkivert imens, finnes den ikke lenger der den lå.
+            if ((kladd.Type is KladdType.Svar or KladdType.SvarAlle)
+                && kladd.Original is MessageSummary original
+                && Epost.Finn(original.AccountId) is Account originalKonto)
+            {
+                try
+                {
+                    await Epost.Tjeneste.SetAnsweredAsync(originalKonto, original);
+                }
+                catch (Exception feil)
+                {
+                    Logg.Feil("Merke originalen som besvart", feil);
+                }
+            }
+
             if (kladd.ServerKladd != null)
             {
                 try

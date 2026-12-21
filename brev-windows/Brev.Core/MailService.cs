@@ -835,6 +835,10 @@ public sealed class MailService : IAsyncDisposable
     public Task SetFlaggedAsync(Account account, MessageSummary message, bool flagged, CancellationToken cancellationToken = default) =>
         SetFlagAsync(account, message, MessageFlags.Flagged, flagged, cancellationToken);
 
+    /// <summary>Merker e-posten som besvart (\Answered), så andre e-postprogrammer viser svar-pila.</summary>
+    public Task SetAnsweredAsync(Account account, MessageSummary message, CancellationToken cancellationToken = default) =>
+        SetFlagAsync(account, message, MessageFlags.Answered, true, cancellationToken);
+
     private Task SetFlagAsync(Account account, MessageSummary message, MessageFlags flag, bool on, CancellationToken cancellationToken) =>
         RunAsync(account, async (connection, client, ct) =>
         {
