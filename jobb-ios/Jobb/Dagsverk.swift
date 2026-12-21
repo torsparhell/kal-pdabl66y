@@ -284,7 +284,7 @@ struct TPODagDetalj: View {
                                 if !v.oppgaver.isEmpty { Text(v.oppgaver.joined(separator: " · ")).font(.footnote).foregroundStyle(.secondary) }
                                 Label(r.tekst, systemImage: r.nivaa == .passer ? "checkmark.circle.fill" : r.nivaa == .krasj ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
                                     .font(.footnote.bold())
-                                    .foregroundStyle(r.nivaa == .passer ? Color.green : r.nivaa == .krasj ? Color.red : Color.orange)
+                                    .foregroundStyle(r.nivaa == .passer ? Color.green : Color.orange)
                             }
                         }
                     }

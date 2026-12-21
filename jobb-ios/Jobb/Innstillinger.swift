@@ -148,11 +148,7 @@ struct InnstillingerPage: View {
             }
         } footer: {
             Text((varslerAv ? "Varsler er slått av for Jobb. Da kommer ingen togvarsler eller varsler om endringer i TPO.\n\n" : "")
-                 + "Neste oppgave og framdrift på låseskjermen og i Dynamic Island, fra 1 time før oppmøte til vakta er slutt. Oppdateres når Jobb er åpen.")
-        }
-
-        Section {
-            Button { store.stederFokus = "" } label: { Label("Koder og telefonnumre", systemImage: "key") }
+                 + "Neste oppgave på låseskjermen og i Dynamic Island, fra 1 time før oppmøte.")
         }
 
         Section {
@@ -195,10 +191,8 @@ struct InnstillingerPage: View {
             Text("Lokhjelp (KI)")
         } footer: {
             Text((innst.kiNokkel ? "" : "Fanen Lokhjelp kommer fram i menyen når nøkkelen er lagt inn. ")
-                 + "Lokhjelp hjelper med feilsøking på lok ut fra håndbøker du selv importerer som PDF. Svarene skrives av Claude (Anthropic) "
-                 + "med din egen API-nøkkel, og det koster: hvert spørsmål fra noen øre til noen titalls øre, mer med bilde. "
-                 + "Spørsmålet, håndboksidene som passer og eventuelt bildet sendes til Anthropic. Nøkkelen ligger bare i nøkkelringen på telefonen. "
-                 + "Kontroller alltid svaret mot håndboka – Claude kan ta feil.")
+                 + "Svarene skrives av Claude (Anthropic) med din egen API-nøkkel og koster noen øre per spørsmål.\n"
+                 + "Kontroller alltid svaret mot håndboka.")
         }
 
         Section {
@@ -219,7 +213,7 @@ struct InnstillingerPage: View {
         } header: {
             Text("Innlogginger")
         } footer: {
-            Text("Appen husker brukernavn og passord du logger inn med på sidene i appen, og fyller dem inn selv neste gang (for eksempel når TPO har logget deg ut). Lagres bare i nøkkelringen på telefonen. Trykk Glem for å fjerne en innlogging.")
+            Text("Innloggingene ligger bare i nøkkelringen på telefonen.\nTrykk Glem for å fjerne en.")
         }
 
     }
@@ -244,7 +238,7 @@ struct InnstillingerPage: View {
         } header: {
             Text("Personvern")
         } footer: {
-            Text("Alt Jobb lagrer, ligger bare på denne telefonen: ikke i iCloud-sikkerhetskopien, ikke på noen server. Telefonlisten og TPO-kopien er kryptert når telefonen er låst. Krasjer appen, sendes en anonym krasjrapport (uten innhold) til utvikleren. Bruker du Lokhjelp, sendes spørsmålet, håndboksidene som passer og eventuelt bildet til Anthropic når du trykker Spør.")
+            Text("Alt Jobb lagrer, ligger bare på denne telefonen.\nBare «Spør» i Lokhjelp sender noe (til Anthropic).")
         }
     }
 

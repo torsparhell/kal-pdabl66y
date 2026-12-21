@@ -69,7 +69,7 @@
   .ruteInfo, .ruteInfo > .block { margin: 0 !important; }
   .ruteInfo > .block { display: flex !important; flex-direction: row !important; flex-wrap: wrap !important; align-items: center !important; gap: 2px 10px !important; padding: 6px 12px 4px !important; }
   .ruteInfo > .block > div:first-child { display: contents !important; }
-  .ruteInfo .tognavn { flex: 1 1 100% !important; margin: 0 !important; padding: 0 !important; font-size: 17px !important; font-weight: 700 !important; line-height: 1.25 !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }
+  .ruteInfo .tognavn { flex: 1 1 100% !important; margin: 0 !important; padding: 0 !important; font-size: 17px !important; font-weight: 700 !important; line-height: 1.25 !important; white-space: normal !important; overflow-wrap: anywhere !important; }
   .ruteInfo .tognavn * { display: inline !important; }
   .ruteInfo .togInfo { display: flex !important; flex-wrap: wrap !important; align-items: center !important; gap: 0 !important; font-size: 14px !important; line-height: 1.3 !important; margin: 0 !important; padding: 0 !important; }
   .ruteInfo .togInfo > div { display: inline-flex !important; align-items: center !important; gap: 3px !important; border: 0 !important; padding: 0 !important; margin: 0 !important; float: none !important; }
@@ -198,7 +198,7 @@
      Type, tittel, gyldighet og TRASÉ skjules. */
   .bekjentgjoring { display: flex !important; flex-wrap: wrap !important; align-items: center !important; gap: 6px 6px !important;
     padding: 8px 10px !important; margin: 2px 0 8px !important; border-radius: 10px !important; background: rgba(127,127,127,.12) !important; white-space: normal !important; }
-  .bekjentgjoring.fd-ukvittert { background: rgba(220,60,60,.16) !important; box-shadow: inset 0 0 0 1px rgba(230,80,80,.7) !important; }
+  .bekjentgjoring.fd-ukvittert { background: rgba(242,166,90,.16) !important; box-shadow: inset 0 0 0 1px rgba(242,166,90,.8) !important; }
   .bekjentgjoring > div:first-child { order: 0; flex: 1 1 100% !important; display: flex !important; align-items: center !important; gap: 6px !important; font-size: 12px !important; opacity: .7; margin: 0 !important; padding: 0 !important; }
   .bekjentgjoring > div:first-child img { width: 18px !important; height: auto !important; }
   .bekjentgjoring > div:first-child h3 { display: none !important; }

@@ -99,7 +99,7 @@
   }
   #gm-bar { position: fixed; left: 0; right: 0; top: 0; z-index: 1000; height: calc(52px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 8px 0; align-items: center; gap: 6px;
     background: #3d3d3d; color: #fff; font: 15px/1.2 -apple-system, system-ui, sans-serif; box-sizing: border-box; }
-  #gm-bar .ttl { flex: 1; min-width: 0; font-weight: 700; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #gm-bar .ttl { flex: 1; min-width: 0; font-weight: 700; font-size: 17px; white-space: normal; overflow-wrap: anywhere; }
   #gm-bar button { height: 38px; padding: 0 12px; border: 0; border-radius: 10px; background: #f5a623; color: #222; font: 600 15px -apple-system, system-ui, sans-serif; }
   #gm-bar button.sec { background: #555; color: #fff; padding: 0 10px; }
   #gm-on { position: fixed; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 1000; height: 36px; padding: 0 14px; border: 0; border-radius: 18px; background: #f5a623; color: #222; font: 600 14px -apple-system, system-ui, sans-serif; }
@@ -115,7 +115,7 @@
   #gm-sheet a.lok.cur { outline: 2px solid #f5a623; }
   #gm-sheet .nm { width: 86px; flex-shrink: 0; font-weight: 700; font-size: 16px; font-variant-numeric: tabular-nums; }
   #gm-sheet .mid { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-  #gm-sheet .mid b, #gm-sheet .mid span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #gm-sheet .mid b, #gm-sheet .mid span { white-space: normal; overflow-wrap: anywhere; }
   #gm-sheet .mid b { font-size: 14px; } #gm-sheet .mid span { font-size: 12px; color: #777; }
   #gm-sheet .rt { flex-shrink: 0; text-align: right; display: flex; flex-direction: column; font-size: 12px; color: #777; }
   #gm-sheet .rt b { font-size: 14px; }

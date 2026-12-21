@@ -43,13 +43,13 @@
   .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 5px; }
   .card { border-radius: 10px; padding: 6px 8px; color: #fff; min-height: 52px; position: relative; overflow: hidden; }
   .card .pos { position: absolute; top: 4px; right: 6px; font-size: 11px; font-weight: 800; opacity: .75; }
-  .card .no { font-size: 18px; font-weight: 800; letter-spacing: .01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 14px; }
+  .card .no { font-size: 18px; font-weight: 800; letter-spacing: .01em; white-space: normal; overflow-wrap: anywhere; padding-right: 14px; }
   .card .l { font-size: 13px; opacity: .92; }
   .card .flag { font-size: 11px; font-weight: 700; text-transform: uppercase; opacity: .85; }
   .card.ute { opacity: .72; outline: 2px dashed rgba(255,255,255,.55); outline-offset: -2px; }
   .card .avg { display: inline-block; margin-top: 2px; padding: 0 5px; border-radius: 5px; font-size: 11px; font-weight: 700; color: #111; }
   .card .avg.gul { background: #f5c518; }
-  .card .avg.rod { background: #ff6b5e; }
+  .card .avg.rod { background: #f2a65a; }
   .hjelp { margin: 18px 2px 0; padding: 10px 12px; border-radius: 10px; background: var(--surf); border: 1px solid var(--line); font-size: 13px; color: var(--mut); }
   .hjelp b { color: var(--tx); }
   .hjelp ul { margin: 6px 0 0; padding-left: 18px; }

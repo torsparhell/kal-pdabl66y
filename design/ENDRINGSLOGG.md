@@ -1054,3 +1054,5 @@ Almanakk: endrede vakter oransje med ⚠ i måneden (iPhone og Mac), vaktbånd l
 - Ingen tekst kuttes med «…» (kategori, gruppe, mottaker), rødt → oransje for negative tall og feil, «Mer» → «Flere valg», feilbanneret med systemglass uten skygge, feil i Diverse og Over tid går til feilbanneret. Død kode fjernet. Angre: tilbakestill commiten.
 ## 21.12.2026 – Brev: kodegjennomgang, lette funn (iPhone og Mac)
 - Ingen «…» i knapper, menyer og statuslinjer; navn, emne og angre-bobler brytes i stedet for å kuttes. Feil og «ikke sendt» er oransje i stedet for rødt. Mac: større tekst (.callout) i utboks, regler, vedlegg og innstillinger; «Flere valg» på tre-prikker-menyene; riktig sjekkeintervall i innstillingene. Angre-sending-boblen respekterer Reduser bevegelse. Angre: tilbakestill commiten.
+## 21.12.2026 – Jobb: lette funn fra kodegjennomgangen (v0.4.37)
+Ellipser fjernet (nettskript bryter linja, widgeter skalerer ned), rødt → oransje for ting Tor skal gjøre, «CW» → «Uke», «Mer» i togsiden → symbol med «Flere valg», feilkode i TOPAS-feilen, kortere grå footere i Innstillinger, dobbel «Koder og telefonnumre» fjernet, statiske datoformattere.

@@ -74,11 +74,11 @@ private struct OppgRad: View {
                     VStack(alignment: .leading, spacing: 1) {
                         HStack {
                             Text(JobbTekst.kl(o.start)).monospacedDigit().foregroundStyle(ferdig ? AnyShapeStyle(.secondary) : AnyShapeStyle(.orange))
-                            Text(o.tittel).lineLimit(1)
+                            Text(o.tittel).lineLimit(1).minimumScaleFactor(0.7)
                         }
                         .font(.footnote.weight(.semibold))
-                        if !o.sub.isEmpty { Text(o.sub).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
-                        if let l = lok { Text(l).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
+                        if !o.sub.isEmpty { Text(o.sub).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7) }
+                        if let l = lok { Text(l).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7) }
                     }
                     .opacity(ferdig ? 0.5 : 1)
     }

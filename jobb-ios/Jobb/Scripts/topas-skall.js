@@ -219,7 +219,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   .task.skjema { display: flex; align-items: center; gap: 10px; border: 1px dashed rgba(127,127,127,.5); }
   .task.skjema.due { border: 2px solid var(--late); background: rgba(242,166,90,.14); }
   .task.skjema.done { opacity: .8; border-style: solid; border-color: rgba(52,199,89,.6); }
-  .task.skjema.err { border: 2px solid #d33; } .task.skjema.err .sk-sub { color: #d33; }
+  .task.skjema.err { border: 2px solid var(--late); } .task.skjema.err .sk-sub { color: var(--late); }
   .task.skjema.sending { opacity: .85; }
   .task.skjema .t-main { flex: 1; min-width: 0; } .task.skjema .sk-sub { white-space: normal; }
   .skban { margin: 0 0 10px; } .skban .task.skjema { background: var(--surf2); }
@@ -262,7 +262,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   .t-time { width: 44px; flex-shrink: 0; display: flex; flex-direction: column; line-height: 1.15; }
   .t-time b { font-size: 14px; } .t-time span { font-size: 11px; color: var(--dim); }
   .t-main { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
-  .t-main b, .t-main span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .t-main b, .t-main span { white-space: normal; overflow-wrap: anywhere; }
   .t-main b { font-size: 14px; } .t-main span { font-size: 12px; color: var(--mut); }
   .t-main b.light { font-weight: 500; }
   .live { flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
@@ -277,7 +277,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   .stop.cur { background: var(--hi); font-weight: 600; }
   .stop.you { background: var(--you); color: var(--youtx); }
   .dot { width: 8px; height: 8px; border-radius: 4px; flex-shrink: 0; }
-  .c-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
+  .c-name { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; font-size: 14px; }
   .c-sp { width: 22px; text-align: right; font-size: 13px; color: var(--mut); }
   .stop.dwell { height: auto; min-height: 28px; padding-top: 4px; padding-bottom: 4px; }
   .fm { display: inline-block; margin-left: 5px; padding: 0 4px; border-radius: 4px; font-size: 10px; font-weight: 700; line-height: 15px; vertical-align: 1px; background: rgba(127,127,127,.25); color: var(--tx); }
@@ -321,7 +321,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   .tr-st.pass::before { width: 5px; height: 5px; left: -4px; margin-top: -2.5px; }
   .tr-st.pass .tr-nm { font-style: italic; font-weight: 400; color: var(--mut); }
   .tr-st.here { background: var(--hi); border-radius: 0 8px 8px 0; }
-  .tr-nm { flex: 0 0 104px; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tr-nm { flex: 0 0 104px; font-size: 14px; font-weight: 600; white-space: normal; overflow-wrap: anywhere; }
   .tr-ch, .tr-gap { display: flex; flex-wrap: wrap; gap: 4px; }
   .tr-gap { padding: 3px 0 3px 122px; position: relative; }
   .tr-gap::before { content: 'mellom'; position: absolute; left: 10px; top: 50%; transform: translateY(-50%); font-size: 11px; color: var(--dim); }
@@ -369,7 +369,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   .task.skjema, .task.skjema.due, .task.skjema.done, .task.skjema.err { border: 0; border-radius: 0; background: transparent; }
   .task.skjema.due { background: rgba(255,149,0,.12); box-shadow: inset 4px 0 0 #ff9500; }
   .task.skjema .t-time span { color: #ff9500; font-weight: 600; }
-  .task.skjema.err .t-time span { color: #ff3b30; }
+  .task.skjema.err .t-time span { color: var(--late); }
   .sk-btns button { min-width: 50px; height: 36px; border-radius: 18px; font-size: 15px; }
   .sk-btns button + button { border: 0; background: var(--surf2); }
   /* Trykkflate 44 pt uten å endre utseendet (gjennomgang 12.12.2026) */
@@ -1318,14 +1318,14 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     const dcls = d.delayInMinutes > 0 ? 'late' : 'early';
     h += `<div class="grow"><div style="display:flex;align-items:baseline;gap:8px">${NATIV ? '' : `<h1>${esc(d.trainId)}</h1>`}
       ${d.trainCompany ? `<span class="badge">${esc(d.trainCompany)}</span>` : ''}
-      <span class="sm mut" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(shortName(stops[0] && stops[0].stopName))} → ${esc(shortName(stops[stops.length - 1] && stops[stops.length - 1].stopName))}</span></div>
+      <span class="sm mut" style="white-space: normal; overflow-wrap: anywhere">${esc(shortName(stops[0] && stops[0].stopName))} → ${esc(shortName(stops[stops.length - 1] && stops[stops.length - 1].stopName))}</span></div>
       <div class="xs mut">${ts.finished ? 'Framme' : ts.started ? 'Ved ' + esc(ts.pos) : 'Ikke startet'}${leg ? ` · du kjører ${esc(shortName(leg.startStationName))} ${hm(leg.startTime)} → ${esc(shortName(leg.endStationName))}` : ''}</div></div>
       <div style="text-align:right;line-height:1.1"><div class="${dcls}" style="font-size:20px;font-weight:700">${d.cancelled === 'Y' ? 'Innst.' : fmtDelay(d.delayInMinutes)}</div><div class="xs dim">min</div></div></div>`;
     // FIDO for dette toget, og meny med TOPAS' andre togsider
     const [yy, mm, dd] = S.train.date.split('-');
     const fidoUrl = `https://fido.banenor.no/Rolle/Rute/${dd}.${mm}.${yy}/${encodeURIComponent(trainNo(d.trainId) || S.train.id)}`;
     h += `<div class="togknapper"><a class="tk tk-fido" href="${esc(fidoUrl)}" target="_blank" rel="noopener">FIDO for ${esc(d.trainId)}</a>
-      <button class="tk" data-act="togmeny" aria-expanded="${S.togMeny ? 'true' : 'false'}">Mer ${S.togMeny ? '▴' : '▾'}</button></div>`;
+      <button class="tk" data-act="togmeny" aria-label="Flere valg" aria-expanded="${S.togMeny ? 'true' : 'false'}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle cx="8" cy="12" r=".6"/><circle cx="12" cy="12" r=".6"/><circle cx="16" cy="12" r=".6"/></svg></button></div>`;
     if (S.togMeny) {
       const nominal = S.train.date + 'T00:00:00.000Z';
       const hash = '#trainId=' + encodeURIComponent(d.trainId) + '&nominalDate=' + encodeURIComponent(nominal);
@@ -1580,7 +1580,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
       S.err = navn === 'TimeoutError' || navn === 'AbortError' ? 'TOPAS svarte ikke på 20 sekunder. Sjekk dekningen og prøv igjen.'
         : e instanceof TypeError && /load failed|failed to fetch|network/i.test(msg) ? 'Fikk ikke kontakt med TOPAS. Sjekk dekningen og prøv igjen.'
         : / 5\d\d$/.test(msg) ? 'TOPAS har problemer akkurat nå. Prøv igjen om litt.'
-        : 'Klarte ikke hente data fra TOPAS. Prøv igjen.';
+        : 'TOPAS: klarte ikke hente data (' + msg + '). Prøv igjen.';
     }
     S.loading = false;
     render();

@@ -222,7 +222,7 @@ struct JKDayCell: View {
             HStack(alignment: .top, spacing: 0) {
                 if let weekNumber {
                     VStack(alignment: .leading, spacing: -1) {
-                        Text("CW").font(.system(size: 8, weight: .medium))
+                        Text("Uke").font(.system(size: 8, weight: .medium))
                         Text("\(weekNumber)").font(.system(size: 10, weight: .bold))
                     }
                     .foregroundStyle(JK.cal.isDate(day, equalTo: Date(), toGranularity: .weekOfYear) ? JK.accent : .secondary)

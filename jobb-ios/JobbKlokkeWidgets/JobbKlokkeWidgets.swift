@@ -56,10 +56,10 @@ struct KlokkeWidgetView: View {
                     }
                     if paVakt {
                         Text(neste.map { JobbTekst.kl($0.start) } ?? "Ferdig").font(.system(.title3, design: .rounded).weight(.bold)).monospacedDigit()
-                        Text(neste?.tittel ?? pagar?.tittel ?? "").font(.caption).lineLimit(1)
+                        Text(neste?.tittel ?? pagar?.tittel ?? "").font(.caption).lineLimit(1).minimumScaleFactor(0.7)
                     } else {
                         Text(JobbTekst.kl(okt.oppmote)).font(.system(.title3, design: .rounded).weight(.bold)).monospacedDigit()
-                        Text(okt.oppg.first?.tittel ?? okt.sted).font(.caption).lineLimit(1)
+                        Text(okt.oppg.first?.tittel ?? okt.sted).font(.caption).lineLimit(1).minimumScaleFactor(0.7)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

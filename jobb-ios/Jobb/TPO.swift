@@ -120,20 +120,21 @@ enum TPOFormat {
         return String(t.prefix(5))
     }
     static func today(_ offset: Int = 0) -> String {
-        var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "Europe/Oslo")!
+        let cal = TPOTime.cal
         let d = cal.date(byAdding: .day, value: offset, to: Date())!
         let c = cal.dateComponents([.year, .month, .day], from: d)
         return String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
     }
+    private static let ymdFormat: DateFormatter = { let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.timeZone = TimeZone(identifier: "Europe/Oslo"); return f }()
+    private static let dagFormat: DateFormatter = { let o = DateFormatter(); o.locale = Locale(identifier: "nb_NO"); o.dateFormat = "EEE d. MMM"; o.timeZone = TimeZone(identifier: "Europe/Oslo"); return o }()
+    private static let agoIDag: DateFormatter = { let f = DateFormatter(); f.locale = Locale(identifier: "nb_NO"); f.timeZone = TimeZone(identifier: "Europe/Oslo"); f.dateFormat = "'i dag kl.' HH:mm"; return f }()
+    private static let agoAnnen: DateFormatter = { let f = DateFormatter(); f.locale = Locale(identifier: "nb_NO"); f.timeZone = TimeZone(identifier: "Europe/Oslo"); f.dateFormat = "d. MMM 'kl.' HH:mm"; return f }()
     static func dayLabel(_ ymd: String) -> String {
         if ymd == today() { return "I dag" }
         if ymd == today(1) { return "I morgen" }
         if ymd == today(-1) { return "I går" }
-        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.timeZone = TimeZone(identifier: "Europe/Oslo")
-        guard let d = f.date(from: ymd) else { return ymd }
-        let o = DateFormatter(); o.locale = Locale(identifier: "nb_NO"); o.dateFormat = "EEE d. MMM"
-        o.timeZone = f.timeZone
-        return o.string(from: d).capitalized
+        guard let d = ymdFormat.date(from: ymd) else { return ymd }
+        return dagFormat.string(from: d).capitalized
     }
     /// «5., 7., 12. jan. og 3. feb.» – datoene (yyyy-MM-dd) samlet per måned, uten dagnavn
     static func korteDatoer(_ ymd: [String]) -> String {
@@ -152,9 +153,7 @@ enum TPOFormat {
     }
     static func ago(_ date: Date?) -> String {
         guard let date else { return "ukjent" }
-        let f = DateFormatter(); f.locale = Locale(identifier: "nb_NO"); f.timeZone = TimeZone(identifier: "Europe/Oslo")
-        f.dateFormat = Calendar.current.isDateInToday(date) ? "'i dag kl.' HH:mm" : "d. MMM 'kl.' HH:mm"
-        return f.string(from: date)
+        return (Calendar.current.isDateInToday(date) ? agoIDag : agoAnnen).string(from: date)
     }
 }
 
@@ -362,7 +361,7 @@ struct TPOPage: View {
                         let rod = rode.contains(a)
                         HStack(alignment: .firstTextBaseline) {
                             Label(a, systemImage: rod ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
-                                .foregroundStyle(rod ? Color.red : Color.orange).font(.subheadline)
+                                .foregroundStyle(Color.orange).font(.subheadline)
                             Spacer(minLength: 4)
                             Button("Sett") { merk(a) }.buttonStyle(.bordered).controlSize(.small).fixedSize()
                         }
@@ -402,7 +401,7 @@ struct TPOPage: View {
                         HStack {
                             if let st = v.status {
                                 Text(st).font(.caption.bold()).padding(.horizontal, 6).padding(.vertical, 1)
-                                    .background((st == "Innvilget" ? Color.green : Color.red).opacity(0.25), in: Capsule())
+                                    .background((st == "Innvilget" ? Color.green : Color.orange).opacity(0.25), in: Capsule())
                             }
                             Spacer()
                             Text(v.dato).font(.caption).foregroundStyle(.secondary)
@@ -584,7 +583,7 @@ struct TPOPage: View {
                 let r = LedigeKalender.vurder(v, snap: s, privat: privat)
                 HStack {
                     Image(systemName: r.nivaa == .passer ? "checkmark.circle.fill" : r.nivaa == .krasj ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
-                        .foregroundStyle(r.nivaa == .passer ? Color.green : r.nivaa == .krasj ? Color.red : Color.orange)
+                        .foregroundStyle(r.nivaa == .passer ? Color.green : Color.orange)
                     VStack(alignment: .leading, spacing: 1) {
                         Text("\(TPOFormat.dayLabel(String(v.start.prefix(10)))) · dv \(v.id)").font(.subheadline.bold())
                         Text("\(v.fra) \(TPOFormat.hm(v.start))–\(v.til) \(TPOFormat.hm(v.slutt)) · \(r.tekst)").font(.caption).foregroundStyle(.secondary)
@@ -636,7 +635,8 @@ struct TPOPage: View {
 
 enum TPOTime {
     static let tz = TimeZone(identifier: "Europe/Oslo")!
-    static var cal: Calendar { var c = Calendar(identifier: .gregorian); c.timeZone = tz; c.firstWeekday = 2; c.minimumDaysInFirstWeek = 4; return c }
+    static let cal: Calendar = { var c = Calendar(identifier: .gregorian); c.timeZone = tz; c.firstWeekday = 2; c.minimumDaysInFirstWeek = 4; return c }()
+    private static let hmFormat: DateFormatter = { let f = DateFormatter(); f.timeZone = tz; f.dateFormat = "HH:mm"; return f }()
     // Én formatter per format, laget én gang (før: en ny for hvert dagsverk ved hver tegning – gjennomgangen 7.12.2026)
     private static let medSekunder: DateFormatter = {
         let f = DateFormatter(); f.timeZone = tz; f.locale = Locale(identifier: "en_US_POSIX")
@@ -654,7 +654,7 @@ enum TPOTime {
         return String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
     }
     static func hm(_ d: Date) -> String {
-        let f = DateFormatter(); f.timeZone = tz; f.dateFormat = "HH:mm"; return f.string(from: d)
+        hmFormat.string(from: d)
     }
 }
 
@@ -1055,7 +1055,7 @@ struct TPOEndringRad: View {
         VStack(alignment: .leading, spacing: 6) {
             Label(TPOEndringRad.dag(tekst), systemImage: rod ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(rod ? Color.red : Color.orange)
+                .foregroundStyle(Color.orange)
             Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 3) {
                 GridRow {
                     Text("Før").foregroundStyle(.secondary)

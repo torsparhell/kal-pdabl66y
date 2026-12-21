@@ -127,7 +127,7 @@
   button, a { font: inherit; color: inherit; }
   button { background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
   .top { display: flex; align-items: center; gap: 10px; padding: 10px 12px 8px; border-bottom: 1px solid var(--line); }
-  .top h1 { margin: 0; font-size: 19px; font-weight: 700; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .top h1 { margin: 0; font-size: 19px; font-weight: 700; flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
   .ib { width: 44px; height: 44px; border-radius: 10px; background: var(--surf2); display: flex; align-items: center; justify-content: center; flex-shrink: 0; text-align: center; }
   .main { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 10px 12px 24px; }
   .today { display: block; width: 100%; padding: 14px; border-radius: 14px; background: var(--acc); color: #fff; margin-bottom: 8px; }
@@ -143,8 +143,8 @@
   .row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 12px; border-radius: 12px; background: var(--surf); text-decoration: none; }
   .row .ic { width: 28px; flex-shrink: 0; color: var(--dim); display: flex; justify-content: center; }
   .row .t { flex: 1; min-width: 0; }
-  .row .t b { display: block; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .row .t span { display: block; font-size: 13px; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .t b { display: block; font-size: 16px; white-space: normal; overflow-wrap: anywhere; }
+  .row .t span { display: block; font-size: 13px; color: var(--mut); white-space: normal; overflow-wrap: anywhere; }
   .row .n { font-size: 13px; color: var(--dim); flex-shrink: 0; }
   .vo .tog { font-size: 22px; font-weight: 800; min-width: 64px; font-variant-numeric: tabular-nums; }
   .vo.mine { box-shadow: inset 0 0 0 2px var(--acc); }
