@@ -646,6 +646,19 @@ public sealed class MailService : IAsyncDisposable
             }
         }, cancellationToken);
 
+    /// <summary>
+    /// Avmeldingslenkene i hodet på e-posten (List-Unsubscribe), til «Meld av». Henter bare hodet, ikke innholdet.
+    /// </summary>
+    public Task<AvmeldLenker> FetchUnsubscribeAsync(Account account, MessageSummary message, CancellationToken cancellationToken = default) =>
+        RunAsync<AvmeldLenker>(account, async (connection, client, ct) =>
+        {
+            var folder = await FolderAsync(connection, client, message.Folder, ct).ConfigureAwait(false);
+            await OpenAsync(client, folder, write: false, ct).ConfigureAwait(false);
+            CheckValidity(account, folder, message.UidValidity);
+            var hode = await folder.GetHeadersAsync(new UniqueId(message.Uid), ct).ConfigureAwait(false);
+            return Avmelding.Les(hode["List-Unsubscribe"], hode["List-Unsubscribe-Post"]);
+        }, cancellationToken);
+
     private static MailException NotFound(Account account) =>
         new(MailErrorKind.MessageMissing,
             "E-posten finnes ikke lenger i denne mappen. Den kan være flyttet eller slettet fra en annen enhet. Oppdater lista.", account.Id);

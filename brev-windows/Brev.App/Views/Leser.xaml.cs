@@ -210,6 +210,8 @@ namespace Brev.Win.Views
                 ClaudeForEpost?.Invoke(this, rad);
             }
             Vedlegg.Children.Clear();
+            AvmeldRad.Visibility = Visibility.Collapsed;
+            _avmeld = null;
             Visning.Visibility = Visibility.Visible;
             Visning.Opacity = 0;
             LasterRing.IsActive = true;
@@ -240,6 +242,10 @@ namespace Brev.Win.Views
                 _innhold = innhold;
                 ByggVedlegg(rad, konto, innhold);
                 await VisHtmlAsync(EpostHtml.Lag(innhold, rad.Epost.FromDisplay), versjon);
+                if (!serverKladd && versjon == _versjon)
+                {
+                    _ = HentAvmeldingAsync(rad, konto, versjon);
+                }
             }
             catch (Exception feil)
             {
@@ -293,6 +299,8 @@ namespace Brev.Win.Views
                 Bobler.Children.Add(new TextBlock { Text = "ingen ennå", Opacity = 0.6, VerticalAlignment = VerticalAlignment.Center });
             }
 
+            AvmeldRad.Visibility = Visibility.Collapsed;
+            _avmeld = null;
             Vedlegg.Children.Clear();
             foreach (KladdVedlegg v in kladd.Vedlegg)
             {
@@ -827,6 +835,142 @@ namespace Brev.Win.Views
                 sti = Path.Combine(mappe, start + " (" + n + ")" + endelse);
             }
             return sti;
+        }
+
+        // =====================================================================
+        // Meld av (List-Unsubscribe), som Brev på iPhone og Mac
+        // =====================================================================
+
+        private sealed record AvmeldStatus(string Tekst, Uri? Side);
+
+        private static readonly Dictionary<string, AvmeldLenker> Avmeldinger = new Dictionary<string, AvmeldLenker>(StringComparer.Ordinal);
+        private static readonly Dictionary<string, AvmeldStatus> AvmeldStatuser = new Dictionary<string, AvmeldStatus>(StringComparer.Ordinal);
+        private static readonly System.Net.Http.HttpClient AvmeldKlient = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+        private AvmeldLenker? _avmeld;
+
+        /// <summary>Henter avmeldingslenkene i hodet på e-posten og viser «Meld av» når de finnes. Stille ved feil.</summary>
+        private async Task HentAvmeldingAsync(EpostRad rad, Account konto, int versjon)
+        {
+            try
+            {
+                if (!Avmeldinger.TryGetValue(rad.Id, out AvmeldLenker? lenker))
+                {
+                    lenker = await Epost.Tjeneste.FetchUnsubscribeAsync(konto, rad.Epost);
+                    Avmeldinger[rad.Id] = lenker;
+                }
+                if (versjon != _versjon || !lenker.Finnes)
+                {
+                    return;
+                }
+                _avmeld = lenker;
+                AvmeldRad.Visibility = Visibility.Visible;
+                VisAvmelding(rad.Id);
+            }
+            catch (Exception feil)
+            {
+                Logg.Feil("Hente avmeldingslenkene", feil);
+            }
+        }
+
+        /// <summary>Knappen «Meld av», eller hvordan det gikk når den alt er trykket for denne e-posten.</summary>
+        private void VisAvmelding(string id)
+        {
+            AvmeldStatuser.TryGetValue(id, out AvmeldStatus? status);
+            AvmeldRing.IsActive = false;
+            AvmeldRing.Visibility = Visibility.Collapsed;
+            AvmeldKnapp.Visibility = status == null ? Visibility.Visible : Visibility.Collapsed;
+            AvmeldTekst.Text = status?.Tekst ?? "";
+            AvmeldTekst.Visibility = status == null ? Visibility.Collapsed : Visibility.Visible;
+            AvmeldSide.Visibility = status?.Side != null ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void Avmeld_Click(object sender, RoutedEventArgs e) => _ = MeldAvAsync();
+
+        private void AvmeldSide_Click(object sender, RoutedEventArgs e)
+        {
+            if (_apen != null && AvmeldStatuser.TryGetValue(_apen.Id, out AvmeldStatus? status) && status.Side != null)
+            {
+                _ = Epost.AapneINettleserAsync(status.Side);
+            }
+        }
+
+        /// <summary>
+        /// «Meld av»: tar avsenderen imot avmelding med ett trykk (RFC 8058), gjøres det i bakgrunnen. Ellers må
+        /// avmeldingen bekreftes på avsenderens side («Åpne siden»), eller den står klar som e-post i skrivevinduet
+        /// – Brev på Windows sender aldri noe av seg selv.
+        /// </summary>
+        private async Task MeldAvAsync()
+        {
+            EpostRad? rad = _apen;
+            AvmeldLenker? lenker = _avmeld;
+            if (rad == null || lenker == null)
+            {
+                return;
+            }
+            string id = rad.Id;
+            AvmeldKnapp.Visibility = Visibility.Collapsed;
+            AvmeldRing.Visibility = Visibility.Visible;
+            AvmeldRing.IsActive = true;
+            AvmeldTekst.Text = "Melder deg av";
+            AvmeldTekst.Visibility = Visibility.Visible;
+
+            AvmeldStatus status;
+            try
+            {
+                Uri? side = lenker.Https.FirstOrDefault();
+                if (lenker.EttTrykk && side != null && side.Scheme == Uri.UriSchemeHttps && await EttTrykkAsync(side))
+                {
+                    status = new AvmeldStatus("Du er meldt av " + rad.Avsender, null);
+                }
+                else if (side != null)
+                {
+                    status = new AvmeldStatus("Avmeldingen må bekreftes på siden til avsenderen", side);
+                }
+                else if (lenker.Mailto.FirstOrDefault() is Uri post && Avmelding.Mottaker(post) is string til)
+                {
+                    Skrivevindu.Aapne(new Kladd
+                    {
+                        KontoId = rad.Epost.AccountId,
+                        Type = KladdType.Ny,
+                        Til = new List<EmailAddress> { new EmailAddress("", til) },
+                        Emne = Avmelding.Emne(post),
+                    });
+                    status = new AvmeldStatus("Avmeldingen står klar i skrivevinduet. Du sender selv.", null);
+                }
+                else
+                {
+                    status = new AvmeldStatus("Fant ingen måte å melde av på.", null);
+                }
+            }
+            catch (Exception feil)
+            {
+                Feilbanner.Vis("Meld av", feil, MeldAvAsync);
+                if (_apen?.Id == id)
+                {
+                    VisAvmelding(id);
+                }
+                return;
+            }
+            AvmeldStatuser[id] = status;
+            if (_apen?.Id == id)
+            {
+                VisAvmelding(id);
+            }
+        }
+
+        /// <summary>Ett-trykks avmelding: POST «List-Unsubscribe=One-Click» til adressen i hodet. Sann når avsenderen svarte OK.</summary>
+        private static async Task<bool> EttTrykkAsync(Uri adresse)
+        {
+            try
+            {
+                using var innhold = new System.Net.Http.FormUrlEncodedContent(new[] { new KeyValuePair<string, string>("List-Unsubscribe", "One-Click") });
+                using System.Net.Http.HttpResponseMessage svar = await AvmeldKlient.PostAsync(adresse, innhold);
+                return svar.IsSuccessStatusCode;
+            }
+            catch (Exception feil) when (feil is System.Net.Http.HttpRequestException or TaskCanceledException)
+            {
+                return false; // Da må siden bekreftes for hånd
+            }
         }
 
         // =====================================================================
