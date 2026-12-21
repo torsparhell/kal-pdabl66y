@@ -65,12 +65,16 @@
         original = null;
       }
     }
-    overskrifter();
+    overskrifter(true);
   }
 
   // ---------- mindre overskrifter ----------
   const VELGERE = 'h1, h2, h3, [class*="headline" i], [class*="heading" i], [class*="title" i]';
-  function overskrifter() {
+  // Hvert element måles bare én gang (getComputedStyle er det tunge); små overskrifter ble før målt på nytt hvert
+  // 400. ms mens siden endret seg (kodegjennomgang 21.12.2026, ro-7). Nullstilles når visningen endres.
+  let maalt = new WeakSet();
+  function overskrifter(paaNytt) {
+    if (paaNytt) maalt = new WeakSet();
     const paa = modus() !== 'safari' && innst.indreOverskrifter;
     if (!stil) { stil = document.createElement('style'); stil.id = 'ro-indre'; }
     stil.textContent = paa
@@ -79,7 +83,8 @@
     if (!stil.isConnected) (document.head || document.documentElement).appendChild(stil);
     if (!paa || !document.body) return;
     for (const el of document.body.querySelectorAll(VELGERE)) {
-      if (el.hasAttribute('data-ro-overskrift') || !el.textContent.trim()) continue;
+      if (maalt.has(el) || el.hasAttribute('data-ro-overskrift') || !el.textContent.trim()) continue;
+      maalt.add(el);
       if (parseFloat(getComputedStyle(el).fontSize) > OVERSKRIFT) el.setAttribute('data-ro-overskrift', '');
     }
   }

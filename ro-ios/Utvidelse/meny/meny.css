@@ -1,5 +1,5 @@
-:root { color-scheme: light dark; --bla: #007aff; --gronn: #34c759; --linje: rgba(60,60,67,.29); --grupper: #fff; --bak: #f2f2f7; }
-@media (prefers-color-scheme: dark) { :root { --bla: #0a84ff; --gronn: #30d158; --linje: rgba(84,84,88,.6); --grupper: #1c1c1e; --bak: #000; } }
+:root { color-scheme: light dark; --bla: #2E8B7A; /* appens grønnblå (AccentColor), kodegjennomgang 21.12.2026 */ --gronn: #34c759; --linje: rgba(60,60,67,.29); --grupper: #fff; --bak: #f2f2f7; }
+@media (prefers-color-scheme: dark) { :root { --bla: #4FC4AA; --gronn: #30d158; --linje: rgba(84,84,88,.6); --grupper: #1c1c1e; --bak: #000; } }
 body { margin: 0; padding: 12px; min-width: 300px; font: -apple-system-body; font-family: -apple-system, system-ui, sans-serif; background: var(--bak); color: CanvasText; }
 .side { font: -apple-system-headline; margin: 4px 4px 10px; overflow-wrap: anywhere; }
 .liste { list-style: none; margin: 0; padding: 0; background: var(--grupper); border-radius: 12px; overflow: hidden; }
@@ -20,3 +20,5 @@ small { color: GrayText; font: -apple-system-footnote; }
 .bryter:checked::after { transform: translateX(20px); }
 .hjelp { color: GrayText; font: -apple-system-footnote; margin: 10px 4px 0; }
 .velg { appearance: none; -webkit-appearance: none; border: none; background: transparent; color: GrayText; font: -apple-system-body; text-align: right; padding: 8px 18px 8px 0; flex: none; background-image: linear-gradient(45deg, transparent 50%, GrayText 50%), linear-gradient(135deg, GrayText 50%, transparent 50%); background-size: 5px 5px; background-position: right 6px center, right 1px center; background-repeat: no-repeat; }
+
+.status { margin: 10px 4px 0; font: -apple-system-footnote; border-left: 3px solid #ff9500; padding-left: 8px; }

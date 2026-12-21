@@ -63,9 +63,34 @@
   const LOGGINN = /(logg (inn|på)|sign (in|up)|log ?in|registrer deg|opprett (en )?konto|create (an )?account|continue with (google|apple|facebook)|fortsett med (google|apple|facebook)|join (now|today)|see more on|se mer på)/i;
   const NYHETSBREV = /(nyhetsbrev|newsletter|meld deg på|abonner på|subscribe|sign up for|få (de )?siste nyhet|motta (våre|vårt))/i;
   let aktivInnlogging = true;
+  // Står boksen faktisk på skjermen? Sidemenyer som er skjøvet ut av bildet (transform/left) og venter på et trykk,
+  // skal ikke skjules for alltid (kodegjennomgang 21.12.2026, ro-3).
+  function paaSkjermen(el) {
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) return false;
+    const b = Math.min(r.right, innerWidth) - Math.max(r.left, 0);
+    const h = Math.min(r.bottom, innerHeight) - Math.max(r.top, 0);
+    return b > 0 && h > 0 && b * h >= r.width * r.height * 0.6;
+  }
+  const MENY = 'nav, [role="navigation"], [role="menu"], [role="menubar"]';
   function dekker(el, andel) {
     const r = el.getBoundingClientRect();
     return r.width >= innerWidth * andel && r.height >= innerHeight * andel;
+  }
+  // Bare det som er nytt siden sist (og barna til <body>) gås gjennom; hele siden ved oppstart og når den er lastet
+  // (kodegjennomgang 21.12.2026, ro-8: alle div-er hvert sekund).
+  let nye = new Set(), helt = true;
+  function kandidater() {
+    const SOK = 'div, section, aside, dialog, form, [role="dialog"]';
+    if (helt || nye.size > 300) { helt = false; nye = new Set(); return document.body.querySelectorAll(SOK); }
+    const ut = new Set(document.body.children);
+    for (const n of nye) {
+      if (!n.isConnected) continue;
+      if (n.matches(SOK)) ut.add(n);
+      for (const x of n.querySelectorAll(SOK)) ut.add(x);
+    }
+    nye = new Set();
+    return ut;
   }
   function finnInnlogging() {
     if (RO.pauset(innst, side) || !document.body || (!innst.innlogging && !innst.mas)) return;
@@ -75,14 +100,16 @@
     const sjekkBrev = innst.mas;
     if (!sjekkLogg && !sjekkBrev) return;
     let fant = false;
-    for (const el of document.body.querySelectorAll('div, section, aside, dialog, form, [role="dialog"]')) {
+    for (const el of kandidater()) {
       if (el.hasAttribute('data-ro-skjult') || el.closest('[data-ro-skjult]')) continue;
+      if (el.matches(MENY) || el.closest(MENY) || el.querySelector(MENY)) continue; // sidens egen meny
       const cs = getComputedStyle(el);
       const modal = el.tagName === 'DIALOG' || el.getAttribute('aria-modal') === 'true';
       if (cs.position !== 'fixed' && cs.position !== 'sticky' && !modal) continue;
       if (cs.display === 'none' || cs.visibility === 'hidden') continue;
       const tekst = el.innerText || '';
       if (tekst.length > 1500) continue; // for mye tekst: dette er innholdet, ikke en boks
+      if (!paaSkjermen(el)) continue;
       if (dekker(el, 0.9) && tekst.trim().length < 20) { el.dataset.roBakteppe = '1'; continue; }
       if (!dekker(el, 0.35) && !(cs.position === 'fixed' && el.getBoundingClientRect().height >= innerHeight * 0.25)) continue;
       if (!el.querySelector('button, a, input')) continue;
@@ -127,36 +154,33 @@
     if (ny) location.replace(ny);
   }
 
-  // ---------- endeløs rulling: en stopp etter tre nye lastinger ----------
-  let hoyde = 0, lastinger = 0, kort = null;
+  // ---------- endeløs rulling (skisse 6 A, Tor 21.12.2026) ----------
+  // Har Tor rullet i 10 minutter på en side som laster mer av seg selv, kommer en liten boble nederst:
+  // «Du har rullet i 10 minutter» med «Last mer» (rull videre, ny runde på 10 min) og «Til toppen».
+  // Ingen boks over innholdet, ingen «Fortsett»-knapp. Pauser over 30 s teller ikke som rulling.
+  const GRENSE = 10 * 60 * 1000;
+  let hoyde = 0, lastinger = 0, rulletMs = 0, sistRull = 0, boble = null;
   function rulling() {
     if (!innst.rulling || RO.pauset(innst, side) || !document.body) return;
+    const naa = Date.now();
+    if (sistRull && naa - sistRull < 30000) rulletMs += naa - sistRull;
+    sistRull = naa;
     const se = document.scrollingElement || document.documentElement;
     const h = se.scrollHeight;
     if (!hoyde) { hoyde = h; return; }
     const nesteBunn = se.scrollTop + innerHeight > hoyde - innerHeight * 1.5;
     if (h > hoyde + innerHeight * 0.5 && nesteBunn) lastinger += 1;
     if (h > hoyde) hoyde = h;
-    if (lastinger >= 3 && !kort) visStopp();
+    if (rulletMs >= GRENSE && lastinger >= 1 && !boble) visStopp();
   }
+  function nyRunde() { boble = null; rulletMs = 0; lastinger = 0; }
   function visStopp() {
-    kort = document.createElement('div');
-    kort.id = 'ro-stopp';
-    const skygge = kort.attachShadow({ mode: 'closed' });
-    skygge.innerHTML = `<style>
-      :host{all:initial;position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:2147483647}
-      div{font:-apple-system-body;font-family:-apple-system,system-ui,sans-serif;background:#fff;color:#000;border-radius:18px;
-        padding:16px;box-shadow:0 8px 30px rgba(0,0,0,.25);display:flex;flex-direction:column;gap:10px;text-align:center}
-      @media (prefers-color-scheme:dark){div{background:#1c1c1e;color:#fff}}
-      p{margin:0}.b{display:flex;gap:8px}
-      button{flex:1;font:-apple-system-headline;min-height:44px;border-radius:12px;border:none;background:rgba(120,120,128,.16);color:inherit}
-      .h{background:#007aff;color:#fff}</style>
-      <div><p>Du har rullet gjennom mye nå.</p><div class="b"><button class="h" id="topp">Til toppen</button><button id="videre">Fortsett</button></div></div>`;
-    skygge.getElementById('topp').addEventListener('click', () => { scrollTo({ top: 0, behavior: 'smooth' }); lukkStopp(); });
-    skygge.getElementById('videre').addEventListener('click', lukkStopp);
-    document.documentElement.appendChild(kort);
+    boble = RO.boble('Du har rullet i ' + Math.round(rulletMs / 60000) + ' minutter', [
+      ['Last mer', nyRunde],
+      ['Til toppen', () => { scrollTo({ top: 0, behavior: 'smooth' }); nyRunde(); }],
+    ], null, Infinity);
   }
-  function lukkStopp() { kort?.remove(); kort = null; lastinger = 0; }
+  function lukkStopp() { boble?.(); nyRunde(); hoyde = 0; }
 
   // ---------- app-reklame øverst i Safari («CNN: Live & Breaking … Vis», Tor 15.12.2026) ----------
   // Banneret er Safaris eget og tegnes ut fra <meta name="apple-itunes-app">. Fjernes taggen før siden er
@@ -185,7 +209,8 @@
   // ---------- oppstart ----------
   // Høyst én runde i sekundet, så store sider ikke hakker (å lete etter bokser er tungt).
   let venter = false;
-  const observator = new MutationObserver(() => {
+  const observator = new MutationObserver((endringer) => {
+    for (const e of endringer) for (const n of e.addedNodes) if (n.nodeType === 1) nye.add(n);
     if (venter) return;
     venter = true;
     setTimeout(() => { venter = false; finnInnlogging(); stoppLokker(); }, 1000);
@@ -210,8 +235,11 @@
     stoppLokker();
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iGang, { once: true }); else iGang();
+  addEventListener('load', () => { helt = true; finnInnlogging(); }, { once: true });
   addEventListener('scroll', () => requestAnimationFrame(rulling), { passive: true });
   // Nettsider som bytter side uten å laste på nytt (YouTube, Instagram): sjekk adressen når den endres.
+  // Bare nettstedene med Shorts/Reels trenger det raskt; ellers holder hvert 3. sekund (nullstiller rulletiden ved
+  // sidebytte) – mindre batteri (kodegjennomgang 21.12.2026, ro-8).
   let sist = location.href;
-  setInterval(() => { if (location.href !== sist) { sist = location.href; hoyde = 0; lastinger = 0; kortvideoAdresse(); } }, 700);
+  setInterval(() => { if (location.href !== sist) { sist = location.href; lukkStopp(); kortvideoAdresse(); } }, kortvideoSted ? 700 : 3000);
 })();

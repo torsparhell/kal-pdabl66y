@@ -85,13 +85,15 @@ struct NettstedSkjerm: View {
                 }
                 ForEach(j.wrappedValue.fjernet, id: \.self) { v in
                     HStack {
-                        Text(v).font(.footnote).foregroundStyle(.secondary)
+                        // Lesbar beskrivelse i stedet for rå CSS-velger (kodegjennomgang 21.12.2026, ro-5).
+                        Text(j.wrappedValue.beskrivelse(v))
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer()
                         Button("Vis igjen") {
                             lager.endre("Vises igjen på \(side)") { i in
                                 var ny = i.sider[side] ?? Justering()
                                 ny.fjernet.removeAll { $0 == v }
+                                ny.navn[v] = nil
                                 i.sider[side] = ny.tom ? nil : ny
                             }
                         }

@@ -51,8 +51,12 @@ globalThis.RO = globalThis.RO || (() => {
     const dag = ((naa.getDay() + 6) % 7) + 1;
     const min = naa.getHours() * 60 + naa.getMinutes();
     const fra = b.fra ?? 480, til = b.til ?? 960;
-    const iTid = fra <= til ? (min >= fra && min < til) : (min >= fra || min < til);
-    return (b.dager || [1, 2, 3, 4, 5]).includes(dag) && iTid;
+    const dager = b.dager || [1, 2, 3, 4, 5];
+    if (fra <= til) return dager.includes(dag) && min >= fra && min < til;
+    // Over midnatt (fre 22–06): før midnatt gjelder dagen i dag, etter midnatt gjelder dagen før
+    // (kodegjennomgang 21.12.2026, ro-10: lørdag 02:00 ble sjekket mot lørdag og sluppet gjennom).
+    const igaar = dag === 1 ? 7 : dag - 1;
+    return (min >= fra && dager.includes(dag)) || (min < til && dager.includes(igaar));
   };
   const klokke = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
   const DAGER = ['man', 'tir', 'ons', 'tor', 'fre', 'lør', 'søn'];
@@ -66,5 +70,66 @@ globalThis.RO = globalThis.RO || (() => {
     return `${dager} ${klokke(b.fra ?? 480)}–${klokke(b.til ?? 960)}`;
   };
 
-  return { api, send, STANDARD, fyll, hent, lytt, nettsted, renSide, passer, juster, pauset, aktiv, beskriv };
+  // Felles boble nederst (med én knapp, vanligvis Angre) og feilbanner øverst for det Ro viser i nettsider.
+  // Appens farge (grønnblå), glir inn og ut, én om gangen. Feilbanneret står til det lukkes (Tors regel 13.12.2026).
+  const STIL = `:host{all:initial}.b{position:fixed;left:12px;right:12px;z-index:2147483647;display:flex;align-items:center;gap:12px;
+    font:-apple-system-body;font-family:-apple-system,system-ui,sans-serif;border-radius:16px;padding:10px 10px 10px 16px;
+    box-shadow:0 8px 30px rgba(0,0,0,.3);opacity:0;transition:opacity .2s ease,transform .25s ease}
+    .b.inn{opacity:1;transform:none!important}.t{flex:1}.t b{font-weight:600}
+    .nede{bottom:calc(16px + env(safe-area-inset-bottom));transform:translateY(12px);background:#1c1c1e;color:#fff}
+    .oppe{top:calc(10px + env(safe-area-inset-top));transform:translateY(-12px);background:#fff;color:#000;border-left:4px solid #ff9500}
+    button{font:-apple-system-headline;min-height:44px;padding:0 12px;border:none;border-radius:12px;background:transparent;color:#4FC4AA}
+    .oppe button{color:#2E8B7A}.x{color:rgba(60,60,67,.6)!important}
+    @media (prefers-color-scheme:dark){.nede{background:#f2f2f7;color:#000}.nede button{color:#2E8B7A}
+      .oppe{background:#2c2c2e;color:#fff}.oppe button{color:#4FC4AA}.x{color:rgba(235,235,245,.6)!important}}`;
+  const lag = (klasse) => {
+    const vert = document.createElement('div');
+    vert.dataset.roBoble = '1';
+    const sk = vert.attachShadow({ mode: 'closed' });
+    sk.innerHTML = '<style>' + STIL + '</style><div class="b ' + klasse + '" role="status"></div>';
+    document.documentElement.appendChild(vert);
+    const b = sk.querySelector('.b');
+    requestAnimationFrame(() => requestAnimationFrame(() => b.classList.add('inn')));
+    let borte = false;
+    const fjern = () => { if (borte) return; borte = true; b.classList.remove('inn'); setTimeout(() => vert.remove(), 250); };
+    ['click', 'touchstart', 'pointerdown'].forEach((t) => b.addEventListener(t, (e) => e.stopPropagation()));
+    return { b, fjern };
+  };
+  const knapp = (tekst, fn, klasse) => {
+    const k = document.createElement('button');
+    k.textContent = tekst;
+    if (klasse) k.className = klasse;
+    k.addEventListener('click', fn);
+    return k;
+  };
+  let nede = null, oppe = null;
+  const boble = (tekst, knappTekst, vedKnapp, tid = 7000) => {
+    nede?.fjern();
+    const n = (nede = lag('nede'));
+    const t = document.createElement('span');
+    t.className = 't';
+    t.textContent = tekst;
+    n.b.appendChild(t);
+    // Én knapp (tekst + vedKnapp) eller flere: [['Last mer', fn], ['Til toppen', fn]]. tid = Infinity: står til trykk.
+    const knapper = Array.isArray(knappTekst) ? knappTekst : knappTekst ? [[knappTekst, vedKnapp]] : [];
+    for (const [kt, fn] of knapper) n.b.appendChild(knapp(kt, () => { n.fjern(); fn && fn(); }));
+    if (Number.isFinite(tid)) setTimeout(n.fjern, tid);
+    return n.fjern;
+  };
+  const feilbanner = (tjeneste, kode, provIgjen) => {
+    oppe?.fjern();
+    const n = (oppe = lag('oppe'));
+    n.b.setAttribute('role', 'alert');
+    const t = document.createElement('span');
+    t.className = 't';
+    const f = document.createElement('b');
+    f.textContent = tjeneste;
+    t.append(f, document.createTextNode(': ' + kode));
+    n.b.appendChild(t);
+    if (provIgjen) n.b.appendChild(knapp('Prøv igjen', () => { n.fjern(); provIgjen(); }));
+    n.b.appendChild(knapp('✕', n.fjern, 'x'));
+    return n.fjern;
+  };
+
+  return { api, send, STANDARD, fyll, hent, lytt, nettsted, renSide, passer, juster, pauset, aktiv, beskriv, boble, feilbanner };
 })();

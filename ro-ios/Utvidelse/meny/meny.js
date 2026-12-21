@@ -15,7 +15,24 @@
   document.getElementById('blokkerTekst').textContent = `Blokker ${side}`;
   document.getElementById('pauseTekst').textContent = `Pause verktøyene på ${side}`;
   document.getElementById('liste').hidden = false;
-  RO.send({ ro: 'synk', tving: true }).catch(() => {});
+  // Det appen har endret, hentes før menyen viser valgene (ro-1). Svarer ikke appen, vises det vi har.
+  await Promise.race([RO.send({ ro: 'synk', tving: true }).catch(() => {}), new Promise((r) => setTimeout(r, 800))]);
+
+  // Alt lagres med en gang. Sa noe nei, står det i en linje nederst i menyen (oransje kant), og valget
+  // vises som det faktisk er lagret.
+  const status = document.getElementById('status');
+  async function send(m) {
+    let svar;
+    try { svar = await RO.send(m); } catch (e) { svar = { feil: String((e && e.message) || e) }; }
+    if (svar && svar.feil) {
+      status.textContent = 'Ikke lagret: ' + svar.feil;
+      status.hidden = false;
+      vis(await RO.hent());
+      return false;
+    }
+    status.hidden = true;
+    return true;
+  }
 
   const segment = [...document.querySelectorAll('.segment button')];
   const pause = document.getElementById('pause');
@@ -33,20 +50,21 @@
   for (const b of segment) {
     b.addEventListener('click', () => {
       for (const x of segment) x.setAttribute('aria-checked', String(x === b));
-      RO.send({ ro: 'mork', side, valg: b.dataset.valg });
+      send({ ro: 'mork', side, valg: b.dataset.valg });
     });
   }
-  indre.addEventListener('change', () => RO.send({ ro: 'indre', side, valg: indre.value }));
+  indre.addEventListener('change', () => send({ ro: 'indre', side, valg: indre.value }));
   pause.addEventListener('change', async () => {
-    await RO.send({ ro: 'pause', side, paa: pause.checked });
-    api.tabs.reload(fane.id);
+    if (await send({ ro: 'pause', side, paa: pause.checked })) api.tabs.reload(fane.id);
   });
   document.getElementById('fjern').addEventListener('click', async () => {
     await api.tabs.sendMessage(fane.id, { ro: 'plukk' }).catch(() => {});
     window.close();
   });
+  // Blokkert-siden viser «Angre» i boblen nederst de første sekundene (ro-6), så Tor ikke låses ute ved et feiltrykk.
   document.getElementById('blokker').addEventListener('click', async () => {
-    await RO.send({ ro: 'blokker', side });
+    if (!(await send({ ro: 'blokker', side }))) return;
+    await api.storage.local.set({ roNyBlokk: { side, tid: Date.now() } });
     api.tabs.reload(fane.id);
     window.close();
   });

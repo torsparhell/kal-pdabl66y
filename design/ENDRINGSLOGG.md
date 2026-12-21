@@ -1058,3 +1058,12 @@ Almanakk: endrede vakter oransje med ⚠ i måneden (iPhone og Mac), vaktbånd l
 Ellipser fjernet (nettskript bryter linja, widgeter skalerer ned), rødt → oransje for ting Tor skal gjøre, «CW» → «Uke», «Mer» i togsiden → symbol med «Flere valg», feilkode i TOPAS-feilen, kortere grå footere i Innstillinger, dobbel «Koder og telefonnumre» fjernet, statiske datoformattere.
 ## 21.12.2026 – Regnskap: kodegjennomgang, lette funn
 - Ingen «…» i status og knapper. «Penger ut»-beløpet er ikke lenger rødt og kuttes aldri; kontoadvarselen er oransje. «Fortsett i Regnskap» bruker KnappEtikett. Månedsmilepælen sier «Start neste måned». Fikens meldinger har knapper som sier hva som skjer. Fjær-animasjonene i Kurs følger Reduser bevegelse. Dato-formatene lages én gang. Angre: tilbakestill commiten.
+
+## 21.12.2026 – Ro 0.1.8 / utvidelsen 0.1.7: resten av kodegjennomgangen (skisse 6 A)
+- Endeløs rulling: liten boble nederst «Du har rullet i 10 minutter» med «Last mer» og «Til toppen» (Tor valgte A) i stedet for kortet med «Fortsett» etter tre lastinger.
+- Angre-boble i Safari etter «Fjern noe på siden» og etter «Blokker nettstedet» (på blokkert-siden de første sekundene).
+- Feilbanner øverst (oransje, «Prøv igjen») i appen når nøkkelringen ikke lagrer/leser, og i Safari når noe ikke ble lagret; menyen viser en linje nederst.
+- Nettsteder viser fjernede ting med lesbart navn («Boks: Abonner nå», «Sidefelt (newsletter-box)») i stedet for CSS-velgere.
+- Første start: «Hopp over» oppe til høyre, og «Åpne Innstillinger» viser alltid tekst og symbol.
+- Safari-delene (meny, blokkert side, Fjern-linja) bruker appens grønnblå i stedet for systemblått.
+- Angre: revert commiten for ro-ios/.

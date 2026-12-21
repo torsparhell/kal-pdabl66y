@@ -6,7 +6,8 @@
 // med «dark». Da følger siden telefonen selv. Låser Tor en av Lokmann-sidene (oslo.lokmann.no, jernbanekonferansen.no),
 // sender vi ønsket til sidens egen mørk modus (samme lagring som bryteren på siden) i stedet for å bruke Dark Reader.
 (() => {
-  if (!(document.documentElement instanceof HTMLHtmlElement) || !globalThis.DarkReader) return;
+  if (!(document.documentElement instanceof HTMLHtmlElement)) return;
+  if (!globalThis.DarkReader) { document.getElementById('ro-mork-teppe')?.remove(); return; } // ro-9
   const side = RO.nettsted(location.hostname);
   const mql = matchMedia('(prefers-color-scheme: dark)');
   const TEMA = { brightness: 100, contrast: 100, sepia: 0 };
@@ -126,7 +127,7 @@
     bruk();
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', maalOgBruk, { once: true });
     else maalOgBruk();
-  });
+  }).catch(() => teppe()?.remove()); // lagringen svarte ikke: vis siden som den er (ro-9)
   RO.lytt((innst) => {
     les(innst);
     if (valg === 'system') maalOgBruk(); else bruk();

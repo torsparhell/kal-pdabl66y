@@ -14,4 +14,7 @@
     'body :not(iframe):not(img):not(video):not(canvas):not(svg){background-color:#181a1b!important;' +
     'border-color:#776e62!important;color:#e8e6e3!important}';
   document.documentElement.appendChild(s);
+  // Nødutgang (kodegjennomgang 21.12.2026, ro-9): har ikke mork.js tatt teppet bort etter 4 s (lagringen svarte
+  // ikke, Dark Reader mangler eller feilet), tas det bort her, så siden aldri blir stående grå uten farger.
+  setTimeout(() => s.remove(), 4000);
 })();

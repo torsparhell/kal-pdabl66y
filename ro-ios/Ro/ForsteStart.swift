@@ -5,6 +5,8 @@ import SwiftUI
 struct ForsteStart: View {
     @EnvironmentObject var lager: Lager
     @Environment(\.openURL) private var aapne
+    /// Vei forbi skjermen hvis appen ikke merker at utvidelsen er på (kodegjennomgang 21.12.2026, ro-12).
+    @AppStorage("forbiForsteStart") private var forbi = false
 
     var body: some View {
         List {
@@ -26,7 +28,9 @@ struct ForsteStart: View {
                         if !ok, let egen = URL(string: UIApplication.openSettingsURLString) { aapne(egen) }
                     } }
                 } label: {
-                    Label("Åpne Innstillinger", systemImage: "gear").frame(maxWidth: .infinity)
+                    Label("Åpne Innstillinger", systemImage: "gear")
+                        .labelStyle(.titleAndIcon) // ellers kan knappen bli bare symbol i en høy pille (ro-12)
+                        .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
@@ -36,6 +40,12 @@ struct ForsteStart: View {
         }
         .navigationTitle("Slå på i Safari")
         .refreshable { lager.hentPaaNytt() }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button("Hopp over", systemImage: "forward") { forbi = true }
+                    .labelStyle(.titleAndIcon)
+            }
+        }
     }
 
     private func steg(_ n: Int, _ tekst: String) -> some View {

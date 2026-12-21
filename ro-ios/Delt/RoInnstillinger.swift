@@ -54,6 +54,7 @@ struct Justering: Codable, Equatable {
     var fjernet: [String] = [] // CSS-velgere Tor har fjernet med «Fjern noe på siden»
     var pauset: Bool = false
     var indre: String?         // safari | zoom | pc – låst for nettstedet på den indre skjermen (nil = følg appen)
+    var navn: [String: String] = [:] // velger → lesbar beskrivelse («Bilde: Abonner nå»), fra 21.12.2026 (ro-5)
 
     init() {}
     init(from d: Decoder) throws {
@@ -62,6 +63,22 @@ struct Justering: Codable, Equatable {
         fjernet = try c.decodeIfPresent([String].self, forKey: .fjernet) ?? []
         pauset = try c.decodeIfPresent(Bool.self, forKey: .pauset) ?? false
         indre = try c.decodeIfPresent(String.self, forKey: .indre)
+        navn = try c.decodeIfPresent([String: String].self, forKey: .navn) ?? [:]
+    }
+
+    /// Det som vises for en fjernet ting under Nettsteder: beskrivelsen, eller (eldre rader uten navn) hva slags
+    /// ting det var og navnet siden har gitt den, f.eks. «Sidefelt (newsletter-box)».
+    func beskrivelse(_ velger: String) -> String {
+        if let n = navn[velger], !n.isEmpty { return n }
+        let siste = velger.components(separatedBy: " > ").last ?? velger
+        let tag = String(siste.prefix { $0.isLetter || $0.isNumber }).lowercased()
+        let typer = ["img": "Bilde", "picture": "Bilde", "video": "Video", "iframe": "Innebygd innhold", "aside": "Sidefelt",
+                     "nav": "Meny", "header": "Toppfelt", "footer": "Bunnfelt", "form": "Skjema", "button": "Knapp",
+                     "a": "Lenke", "section": "Del av siden", "article": "Artikkel", "dialog": "Boks", "ul": "Liste"]
+        let type = typer[tag] ?? "Boks"
+        let navnet = siste.drop { $0 != "#" && $0 != "." }.dropFirst()
+            .prefix { $0 != "." && $0 != ":" && $0 != " " && $0 != "#" }.replacingOccurrences(of: "\\", with: "")
+        return navnet.isEmpty ? type : "\(type) (\(navnet))"
     }
     var tom: Bool { mork == nil && fjernet.isEmpty && !pauset && indre == nil }
 }
@@ -159,13 +176,33 @@ enum RoLager {
         return SecItemAdd(ny as CFDictionary, nil)
     }
 
-    static func innstillinger() -> RoInnstillinger? {
-        guard let d = les("innstillinger") else { return nil }
-        return try? JSONDecoder().decode(RoInnstillinger.self, from: d)
+    static func innstillinger() -> RoInnstillinger? { lesInnstillinger().innst }
+
+    /// Leser innstillingene og sier fra når det feiler. «Finnes ikke» er ingen feil (første start); alt annet er det,
+    /// og da skal appen IKKE skrive standardverdier over blokkeringslista (kodegjennomgang 21.12.2026, ro-2).
+    static func lesInnstillinger() -> (innst: RoInnstillinger?, feil: String?) {
+        let q: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: tjeneste,
+            kSecAttrAccount as String: "innstillinger",
+            kSecAttrAccessGroup as String: gruppe,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]
+        var svar: CFTypeRef?
+        let s = SecItemCopyMatching(q as CFDictionary, &svar)
+        if s == errSecItemNotFound { return (nil, nil) }
+        guard s == errSecSuccess, let d = svar as? Data else { return (nil, "les feilet (\(s))") }
+        do { return (try JSONDecoder().decode(RoInnstillinger.self, from: d), nil) }
+        catch { return (nil, "kunne ikke tolke innstillingene") }
     }
 
-    static func lagre(_ i: RoInnstillinger) {
-        if let d = try? JSONEncoder().encode(i) { skriv("innstillinger", d) }
+    /// Lagrer og gir en kort feiltekst når nøkkelringen sa nei (nil = lagret).
+    @discardableResult
+    static func lagre(_ i: RoInnstillinger) -> String? {
+        guard let d = try? JSONEncoder().encode(i) else { return "kunne ikke gjøre om innstillingene" }
+        let s = skriv("innstillinger", d)
+        return s == errSecSuccess ? nil : "lagring feilet (\(s))"
     }
 
     /// Når utvidelsen sist var i bruk (settes hver gang Safari spør). Brukes av appen til å se at den er slått på.

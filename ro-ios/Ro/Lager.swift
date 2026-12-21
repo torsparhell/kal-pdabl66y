@@ -9,8 +9,13 @@ final class Lager: ObservableObject {
     }
     @Published private(set) var utvidelsenErPaa: Bool
     @Published var angre: Angre?
+    /// Feil fra nøkkelringen, vist i banneret øverst med «Prøv igjen» (Tors regel 13.12.2026).
+    @Published var feil: String?
 
     private var henter = false
+    /// Sant når innstillingene ikke kunne leses: da lagres ingenting, så blokkeringslista ikke skrives over med
+    /// standardverdier (kodegjennomgang 21.12.2026, ro-2).
+    private var lesingFeilet = false
 
     struct Angre: Identifiable {
         let id = UUID()
@@ -19,14 +24,25 @@ final class Lager: ObservableObject {
     }
 
     init() {
-        innst = RoLager.innstillinger() ?? RoInnstillinger()
+        let l = RoLager.lesInnstillinger()
+        innst = l.innst ?? RoInnstillinger()
         utvidelsenErPaa = RoLager.sistSett() != nil
+        if let f = l.feil { lesingFeilet = true; feil = "Nøkkelringen: " + f }
     }
 
     /// Kalles når appen kommer fram: henter det utvidelsen har endret, og ser om den er slått på.
     func hentPaaNytt() {
         utvidelsenErPaa = RoLager.sistSett() != nil
-        if let lagret = RoLager.innstillinger(), lagret.endret > innst.endret {
+        let l = RoLager.lesInnstillinger()
+        if let f = l.feil { lesingFeilet = true; feil = "Nøkkelringen: " + f; return }
+        if lesingFeilet {
+            // Lesingen virker igjen: det som ligger der, er fasit.
+            lesingFeilet = false
+            feil = nil
+            if let lagret = l.innst { henter = true; innst = lagret; henter = false }
+            return
+        }
+        if let lagret = l.innst, lagret.endret > innst.endret {
             henter = true
             innst = lagret
             henter = false
@@ -34,10 +50,17 @@ final class Lager: ObservableObject {
     }
 
     private func lagre() {
+        guard !lesingFeilet else { return }
         henter = true
         innst.endret = Date().timeIntervalSince1970
         henter = false
-        RoLager.lagre(innst)
+        if let f = RoLager.lagre(innst) { feil = "Nøkkelringen: " + f } else { feil = nil }
+    }
+
+    /// «Prøv igjen» i feilbanneret: les på nytt, og lagre det som står i appen hvis lesingen virker.
+    func provIgjen() {
+        hentPaaNytt()
+        if !lesingFeilet { lagre() }
     }
 
     /// Endring som kan angres i boblen nederst (sletting).

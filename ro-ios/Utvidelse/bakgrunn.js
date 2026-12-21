@@ -6,30 +6,50 @@ const api = RO.api;
 const MAKS_BYTES = 6 * 1024 * 1024;
 
 // ---------- appen: innstillingene ligger i nøkkelringen, delt med appen (SafariWebExtensionHandler) ----------
+// Endringer fra menyen merkes «usendt» til appen har bekreftet dem. Svarer ikke appen (eller nøkkelringen sier nei),
+// står merket, og neste synk sender dem før den henter – så de verken blir liggende bare i Safari eller blir
+// overskrevet av appen (kodegjennomgang 21.12.2026, ro-1).
 let sistSynk = 0;
+const tilApp = (innst) => api.runtime.sendNativeMessage('no.sparhell.ro', { type: 'lagre', innst });
 async function fraApp(tving) {
   if (!tving && Date.now() - sistSynk < 20000) return;
   sistSynk = Date.now();
   try {
+    let lokal = await RO.hent();
+    if (lokal.usendt) {
+      const s = await tilApp(lokal);
+      if (s && s.ok !== false) { lokal = { ...lokal }; delete lokal.usendt; await api.storage.local.set({ ro: lokal }); }
+    }
     const svar = await api.runtime.sendNativeMessage('no.sparhell.ro', { type: 'hent' });
     if (!svar || !svar.innst) return;
-    const lokal = await RO.hent();
-    if ((svar.innst.endret || 0) > (lokal.endret || 0)) await api.storage.local.set({ ro: RO.fyll(svar.innst) });
-  } catch (e) { /* appen svarte ikke – vi bruker det vi har */ }
+    lokal = await RO.hent();
+    if (!lokal.usendt && (svar.innst.endret || 0) > (lokal.endret || 0)) await api.storage.local.set({ ro: RO.fyll(svar.innst) });
+  } catch (e) { /* appen svarte ikke – vi bruker det vi har og prøver igjen neste gang */ }
 }
+// Gir { ok: true } når appen har lagret, ellers { ok: true, venter: '<grunn>' }: endringen virker i Safari med en gang
+// og sendes til appen ved neste synk.
 async function lagre(innst) {
   innst.endret = Date.now() / 1000;
+  innst.usendt = true;
   await api.storage.local.set({ ro: innst });
-  try { await api.runtime.sendNativeMessage('no.sparhell.ro', { type: 'lagre', innst }); } catch (e) { /* prøver ved neste endring */ }
+  try {
+    const s = await tilApp(innst);
+    if (s && s.ok === false) return { ok: true, venter: s.feil || 'appen lagret ikke' };
+    const naa = await RO.hent();
+    if (naa.endret === innst.endret) { delete naa.usendt; await api.storage.local.set({ ro: naa }); }
+    return { ok: true };
+  } catch (e) {
+    return { ok: true, venter: 'fikk ikke kontakt med appen' };
+  }
 }
 async function endreSide(side, fn) {
+  await fraApp(true); // det appen har endret siden sist, først – ellers skrives det over
   const innst = await RO.hent();
   const j = { ...(innst.sider[side] || {}) };
   fn(j);
   if (!j.mork && !(j.fjernet || []).length && !j.pauset && !j.indre) delete innst.sider[side];
   else innst.sider = { ...innst.sider, [side]: j };
-  await lagre(innst);
-  return { ok: true };
+  return lagre(innst);
 }
 
 // ---------- reklame: regelsettet i regler/reklame.json, og unntak for nettsteder som er satt på pause ----------
@@ -188,15 +208,26 @@ api.runtime.onMessage.addListener((melding, avsender, svar) => {
     mork: () => endreSide(melding.side, (j) => { if (melding.valg === 'folg') delete j.mork; else j.mork = melding.valg; }),
     indre: () => endreSide(melding.side, (j) => { if (melding.valg === 'folg') delete j.indre; else j.indre = melding.valg; }),
     pause: () => endreSide(melding.side, (j) => { if (melding.paa) j.pauset = true; else delete j.pauset; }),
-    fjern: () => endreSide(melding.side, (j) => { j.fjernet = [...new Set([...(j.fjernet || []), melding.velger])]; }),
+    // Med en lesbar beskrivelse (navn), så Nettsteder i appen kan vise hva det var (ro-5).
+    fjern: () => endreSide(melding.side, (j) => {
+      j.fjernet = [...new Set([...(j.fjernet || []), melding.velger])];
+      if (melding.navn) j.navn = { ...(j.navn || {}), [melding.velger]: String(melding.navn).slice(0, 80) };
+    }),
     blokker: async () => {
+      await fraApp(true);
       const innst = await RO.hent();
-      if (!innst.blokkert.some((b) => b.side === melding.side)) {
-        innst.blokkert = [...innst.blokkert, { side: melding.side, modus: 'alltid', dager: [1, 2, 3, 4, 5], fra: 480, til: 960 }];
-        await lagre(innst);
-      }
-      return { ok: true };
+      if (innst.blokkert.some((b) => b.side === melding.side)) return { ok: true };
+      innst.blokkert = [...innst.blokkert, { side: melding.side, modus: 'alltid', dager: [1, 2, 3, 4, 5], fra: 480, til: 960 }];
+      return lagre(innst);
     },
+    // Angre fra boblen i siden (ro-6): ta bort en blokkering eller en fjernet ting igjen.
+    avblokker: async () => {
+      await fraApp(true);
+      const innst = await RO.hent();
+      innst.blokkert = innst.blokkert.filter((b) => b.side !== melding.side);
+      return lagre(innst);
+    },
+    angreFjern: () => endreSide(melding.side, (j) => { j.fjernet = (j.fjernet || []).filter((v) => v !== melding.velger); if (j.navn) delete j.navn[melding.velger]; }),
   };
   if (!jobber[melding.ro]) return false;
   jobber[melding.ro]().then(svar, (e) => svar({ feil: String((e && e.message) || e) }));

@@ -8,6 +8,7 @@ struct RoApp: App {
     @Environment(\.scenePhase) private var fase
     @Environment(\.accessibilityReduceMotion) private var reduserBevegelse
     @AppStorage("fane") private var fane = Fane.verktoy
+    @AppStorage("forbiForsteStart") private var forbiForsteStart = false
 
     enum Fane: String { case verktoy, fokus, nettsteder }
 
@@ -16,7 +17,7 @@ struct RoApp: App {
             TabView(selection: $fane) {
                 Tab("Verktøy", systemImage: "slider.horizontal.3", value: Fane.verktoy) {
                     NavigationStack {
-                        if lager.utvidelsenErPaa { VerktoySkjerm() } else { ForsteStart() }
+                        if lager.utvidelsenErPaa || forbiForsteStart { VerktoySkjerm() } else { ForsteStart() }
                     }
                 }
                 Tab("Fokus", systemImage: "scope", value: Fane.fokus) {
@@ -28,7 +29,9 @@ struct RoApp: App {
             }
             .tabViewStyle(.sidebarAdaptable)
             .overlay(alignment: .bottom) { AngreBoble().padding(.bottom, 64) }
+            .overlay(alignment: .top) { FeilBanner() }
             .animation(reduserBevegelse ? .easeInOut(duration: 0.2) : .spring, value: lager.angre?.id)
+            .animation(reduserBevegelse ? .easeInOut(duration: 0.2) : .spring, value: lager.feil)
             .environmentObject(lager)
             .onChange(of: fase) { _, ny in if ny == .active { lager.hentPaaNytt() } }
             // «Åpne appen» i menyen i Safari åpner ro://
@@ -57,6 +60,29 @@ struct AngreBoble: View {
                 try? await Task.sleep(for: .seconds(6))
                 if lager.angre?.id == a.id { lager.angre = nil }
             }
+        }
+    }
+}
+
+/// Feilbanner øverst (Tors regel 13.12.2026): hvilken tjeneste som feilet, feilkoden og «Prøv igjen». Står til
+/// feilen er borte. Oransje, aldri rødt.
+struct FeilBanner: View {
+    @EnvironmentObject var lager: Lager
+    @Environment(\.accessibilityReduceMotion) private var reduserBevegelse
+    var body: some View {
+        if let f = lager.feil {
+            HStack(spacing: 12) {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                Text(f).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Button("Prøv igjen") { lager.provIgjen() }.fontWeight(.semibold)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .glassEffect(.regular, in: .rect(cornerRadius: 16))
+            .padding(.horizontal, 16)
+            .padding(.top, 4)
+            .transition(reduserBevegelse ? .opacity : .move(edge: .top).combined(with: .opacity))
         }
     }
 }

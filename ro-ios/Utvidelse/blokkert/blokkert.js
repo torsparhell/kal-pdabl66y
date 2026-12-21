@@ -15,6 +15,17 @@
       .replace(/^Helg/, 'i helgene').replace(/^Hver dag/, 'hver dag')
     + (pusterom ? '. Pusterom: vent litt, så er det åpent i 10 minutter' : '');
 
+  // Nettopp blokkert fra menyen: Angre i boblen nederst (ro-6) – tar bort blokkeringen og åpner siden igjen.
+  const ny = (await api.storage.local.get('roNyBlokk')).roNyBlokk;
+  if (ny && ny.side === side && Date.now() - ny.tid < 15000) {
+    await api.storage.local.remove('roNyBlokk');
+    RO.boble('Blokkert', 'Angre', async () => {
+      const svar = await RO.send({ ro: 'avblokker', side }).catch((e) => ({ feil: String(e && e.message || e) }));
+      if (svar && svar.feil) { RO.feilbanner('Ro', 'ikke angret (' + svar.feil + ')'); return; }
+      if (/^https?:/.test(adresse)) location.replace(adresse);
+    });
+  }
+
   const tilbake = document.getElementById('tilbake');
   if (history.length <= 1) tilbake.textContent = 'Lukk fanen';
   tilbake.addEventListener('click', () => {

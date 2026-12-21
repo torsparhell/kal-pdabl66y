@@ -1,5 +1,5 @@
-:root { color-scheme: light dark; --bla: #007aff; --gronn: #34c759; }
-@media (prefers-color-scheme: dark) { :root { --bla: #0a84ff; --gronn: #30d158; } }
+:root { color-scheme: light dark; --bla: #2E8B7A; /* appens grønnblå (AccentColor), kodegjennomgang 21.12.2026 */ --gronn: #34c759; }
+@media (prefers-color-scheme: dark) { :root { --bla: #4FC4AA; --gronn: #30d158; } }
 html, body { margin: 0; height: 100%; }
 body {
   font: -apple-system-body; font-family: -apple-system, system-ui, sans-serif;
@@ -16,5 +16,6 @@ button {
   -webkit-tap-highlight-color: transparent;
 }
 .hoved { background: var(--bla); color: #fff; }
+@media (prefers-color-scheme: dark) { .hoved { color: #000; } }
 .rolig { background: transparent; color: var(--bla); border: 1px solid color-mix(in srgb, CanvasText 18%, transparent); }
 .rolig:disabled { color: GrayText; }
