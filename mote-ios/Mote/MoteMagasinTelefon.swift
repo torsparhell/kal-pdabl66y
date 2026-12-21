@@ -141,10 +141,15 @@ struct OpptakStripeTelefon: View {
                     Button((s.nr.map { "Sak \($0): " } ?? "") + s.tittel) { o.viErHer(s) }
                 }
             } label: {
-                Label(sisteSak.map { "Vi er her: \($0)" } ?? "Vi er her: velg sak", systemImage: "mappin.and.ellipse")
-                    .font(.footnote)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .multilineTextAlignment(.leading)
+                // Ikke Label: i en knapp med ramme ble den en høy, tom pille (alle-apper-label-hoy-tom-pille).
+                // Bilde og tekst side om side, og teksten får bryte over flere linjer (KnappEtikett er alltid én linje).
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: "mappin.and.ellipse")
+                    Text(sisteSak.map { "Vi er her: \($0)" } ?? "Vi er her: velg sak")
+                        .fixedSize(horizontal: false, vertical: true)
+                        .multilineTextAlignment(.leading)
+                }
+                .font(.footnote)
             }
             .buttonStyle(.bordered).tint(.white)
         }
