@@ -124,7 +124,7 @@ struct FunnetSeksjon: View {
     var body: some View {
         Section {
             if funnet == nil {
-                HStack { ProgressView(); Text("Leter i e-post og meldinger …").foregroundStyle(.secondary) }
+                HStack { ProgressView(); Text("Leter i e-post og meldinger").foregroundStyle(.secondary) }
             } else if rader.isEmpty {
                 Text("Ingen vedlegg i e-posten eller meldingene har \(kr(belop))")
                     .foregroundStyle(.secondary)
@@ -201,7 +201,7 @@ struct FunnetSeksjon: View {
             if m.har_fil == false {
                 visning
                 if jobber.contains(r.id) {
-                    HStack { ProgressView(); Text("Legger i Fiken-innboksen …").foregroundStyle(.secondary) }
+                    HStack { ProgressView(); Text("Legger i Fiken-innboksen").foregroundStyle(.secondary) }
                 } else if ferdig.contains(r.id) {
                     Label("Lagt i Fiken-innboksen", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                 } else {
@@ -233,7 +233,7 @@ struct FunnetSeksjon: View {
             if p.til_fiken == true {
                 // Vedleggene ligger alt i Fiken-innboksen: velg dem der i stedet for å legge dem inn en gang til
                 knappRad("f\(p.uid)", sendt: false, tekst: "Velg de \(p.vedlegg.count) vedleggene i Fiken-innboksen",
-                         ikon: "checkmark.circle", underveis: "Finner dem i Fiken-innboksen …", ferdigTekst: "Valgt fra Fiken-innboksen") {
+                         ikon: "checkmark.circle", underveis: "Finner dem i Fiken-innboksen", ferdigTekst: "Valgt fra Fiken-innboksen") {
                     await hentetFlere(p.vedlegg.map(\.filnavn))
                 }
             }
@@ -267,7 +267,7 @@ struct FunnetSeksjon: View {
 
     /// Egen rad med «Hent» under hvert funn (tydeligere enn en liten knapp inni raden)
     @ViewBuilder private func knappRad(_ id: String, sendt: Bool, tekst: String = "Hent til Fiken-innboksen",
-                                       ikon: String = "tray.and.arrow.down", underveis: String = "Legger i Fiken-innboksen …",
+                                       ikon: String = "tray.and.arrow.down", underveis: String = "Legger i Fiken-innboksen",
                                        ferdigTekst: String = "Lagt i Fiken-innboksen",
                                        _ handling: @escaping () async throws -> Void) -> some View {
         if jobber.contains(id) {
@@ -282,7 +282,7 @@ struct FunnetSeksjon: View {
     /// 0.21: hva vi vet om summen av vedleggene
     private func samletMerke(_ p: FunnetPost) -> String {
         if (p.samlet ?? 0) > 1 { return "Samme beløp – \(p.samlet ?? p.vedlegg.count) vedlegg til sammen" + (p.lestPaaTelefonen == true ? " (lest på telefonen)" : "") }
-        if leserBilder.contains(p.uid) { return "Leser vedleggene på telefonen …" }
+        if leserBilder.contains(p.uid) { return "Leser vedleggene på telefonen" }
         return "Sendt til Fiken av deg – summen av vedleggene er ikke \(kr(belop))"
     }
 

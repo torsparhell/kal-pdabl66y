@@ -135,19 +135,28 @@ struct InnboksKilde: Codable, Hashable {
         var emne: String?
     }
 
-    /// «9.10.2026 kl. 15:44» – året står alltid, så gamle bilag synes (Tor 11.12.2026)
-    static func tid(_ iso: String?) -> String {
-        guard let iso else { return "" }
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        var d = f.date(from: iso)
-        if d == nil { f.formatOptions = [.withInternetDateTime]; d = f.date(from: iso) }
-        guard let d else { return String(iso.prefix(10)) }
+    // Formaterne lages én gang, ikke per rad og tegning (kodegjennomgangen 21.12.2026)
+    nonisolated(unsafe) private static let isoMedBrokdel: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f
+    }()
+    nonisolated(unsafe) private static let isoUtenBrokdel: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime]; return f
+    }()
+    nonisolated(unsafe) private static let tidFormat: DateFormatter = {
         let u = DateFormatter()
         u.locale = Locale(identifier: "nb_NO")
         u.timeZone = TimeZone(identifier: "Europe/Oslo")
         u.dateFormat = "d.M.yyyy 'kl.' HH:mm"
-        return u.string(from: d)
+        return u
+    }()
+
+    /// «9.10.2026 kl. 15:44» – året står alltid, så gamle bilag synes (Tor 11.12.2026)
+    static func tid(_ iso: String?) -> String {
+        guard let iso else { return "" }
+        var d = Self.isoMedBrokdel.date(from: iso)
+        if d == nil { d = Self.isoUtenBrokdel.date(from: iso) }
+        guard let d else { return String(iso.prefix(10)) }
+        return Self.tidFormat.string(from: d)
     }
 
     private var avDeg: Bool { (av_epost ?? "").hasPrefix("kasserer") }

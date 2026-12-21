@@ -223,7 +223,7 @@ struct UtleggOversiktRad: View {
         let n = m.ikkeBetalt.count, d = m.toGanger.count
         RadInnhold(prikk: n + d > 0 ? .orange : (m.krav.isEmpty ? .gray : .green),
                    tittel: "Utlegg og utbetalinger",
-                   under: m.krav.isEmpty ? (m.laster ? "Sjekker …" : "Ingen utlegg registrert")
+                   under: m.krav.isEmpty ? (m.laster ? "Sjekker" : "Ingen utlegg registrert")
                        : n + d == 0 ? "Alle \(m.krav.count) er betalt"
                        : [n > 0 ? "\(n) ikke betalt" : nil, d > 0 ? "\(d) betalt to ganger?" : nil].compactMap { $0 }.joined(separator: " · "),
                    underFarge: n + d > 0 ? .orange : .secondary,
@@ -330,7 +330,7 @@ struct UtleggView: View {
     }
 
     private var undertittel: String {
-        if m.laster { return "Sjekker banklinjene …" }
+        if m.laster { return "Sjekker banklinjene" }
         let bedt = m.krav.reduce(0) { $0 + $1.belop }
         return "Bedt om \(kr(bedt)) i år · \(m.sjekketMotBanken ? "sjekket mot banken nå" : "fra gjennomgangen 5.12.")"
     }

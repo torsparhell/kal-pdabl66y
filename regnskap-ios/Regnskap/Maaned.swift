@@ -231,7 +231,7 @@ struct MaanedFortInnhold: View {
                                 .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
                         }
                         Spacer()
-                        if start != nil && fortsett != nil { Text("Fortsett").foregroundStyle(.tint) }
+                        if start != nil && fortsett != nil { Text("Start neste måned").foregroundStyle(.tint) }
                     }
                 }
                 .foregroundStyle(.primary)

@@ -143,7 +143,7 @@ struct TilbakebetalingSeksjon: View {
                        systemImage: "xmark.circle", action: angre)
                     .foregroundStyle(.secondary)
             } else if jobber {
-                HStack { ProgressView(); Text("Lager det interne bilaget …").foregroundStyle(.secondary) }
+                HStack { ProgressView(); Text("Lager det interne bilaget").foregroundStyle(.secondary) }
             } else {
                 Button {
                     Task { jobber = true; await bruk(); jobber = false }

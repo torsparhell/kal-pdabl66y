@@ -246,7 +246,7 @@ struct KontingentView: View {
         }
 
         Section {
-            if laster { HStack { ProgressView(); Text("Leter etter arket …").foregroundStyle(.secondary) } }
+            if laster { HStack { ProgressView(); Text("Leter etter arket").foregroundStyle(.secondary) } }
             if arkMangler && ark == nil {
                 Label("Fant ikke arket for denne utbetalingen", systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
@@ -491,11 +491,11 @@ struct KontingentView: View {
         var ferdig = 0, utenBilag: [String] = []
         do {
             if innboks == nil {
-                framdrift = "Henter arket som PDF …"
+                framdrift = "Henter arket som PDF"
                 pdf = try await disk.pdf(ark.id)
             }
             for (l, r, k) in klareLinjer {
-                framdrift = "\(r.klubb): registrerer …"
+                framdrift = "\(r.klubb): registrerer"
                 let uuid = UUID().uuidString.lowercased()
                 let belop = abs(l.belop)
                 try await web.post("handelsutkast/\(uuid)", [
@@ -534,7 +534,7 @@ struct KontingentView: View {
                 registrerte.insert(l.id)
                 ferdig += 1
                 // Bilaget: samme ark på hver klubb
-                framdrift = "\(r.klubb): legger ved arket …"
+                framdrift = "\(r.klubb): legger ved arket"
                 do {
                     guard let kjop = svar["handelId"].i else { throw FikenWeb.Feil(errorDescription: "Fiken ga ikke kjøpet tilbake") }
                     if let innboks {

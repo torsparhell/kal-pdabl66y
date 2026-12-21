@@ -122,7 +122,7 @@ struct BanklinjeTopp: View {
 
     var body: some View {
         let ut = linje.belop < 0
-        let farge: Color = ut ? .red : .green
+        let farge: Color = ut ? .primary : .green
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Label(ut ? "Penger ut" : "Penger inn", systemImage: ut ? "arrow.up.right.circle.fill" : "arrow.down.left.circle.fill")
@@ -131,7 +131,7 @@ struct BanklinjeTopp: View {
                 Text(datoTekst(linje.dato)).font(.subheadline).foregroundStyle(.secondary)
             }
             Text(kr(linje.kroner)).font(.largeTitle.weight(.bold)).monospacedDigit().foregroundStyle(farge)
-                .minimumScaleFactor(0.6).lineLimit(1)
+                .fixedSize(horizontal: false, vertical: true)
             if let bank { Text("\(ut ? "Fra" : "Til") \(bank)").font(.subheadline).foregroundStyle(.secondary) }
             if !bankTekst.isEmpty {
                 VStack(alignment: .leading, spacing: 1) {
@@ -293,7 +293,7 @@ struct KontoAdvarsel: View {
     var body: some View {
         if let konto, let tekst = Self.tekst(konto, inntekt: inntekt) {
             Label(tekst, systemImage: "exclamationmark.triangle.fill")
-                .font(.subheadline).foregroundStyle(.red)
+                .font(.subheadline).foregroundStyle(.orange)
         }
     }
 

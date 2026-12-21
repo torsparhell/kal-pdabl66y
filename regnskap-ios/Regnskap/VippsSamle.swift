@@ -138,7 +138,7 @@ struct VippsSamleView: View {
                     Text("Hver linje føres som Vipps-salg (3908). Så flyttes salget til Arrangementer (6861) med ett internt bilag per arrangement – arrangementnavnet står i teksten, så du kan søke på det i Fiken – og Vipps-bilaget legges ved. Gebyret på nettsalget føres på 7770. Trykk på en linje for å se den eller rette arrangementet.")
                 }
             } else if vm.henter {
-                Section { HStack(spacing: 10) { ProgressView(); Text("Henter Vipps-oppgjøret …").foregroundStyle(.secondary) } }
+                Section { HStack(spacing: 10) { ProgressView(); Text("Henter Vipps-oppgjøret").foregroundStyle(.secondary) } }
             } else if vm.feilet {
                 // Hentingen feilet: ikke si at alt er ført (gjennomgang 12.12.2026)
                 ContentUnavailableView("Fikk ikke hentet Vipps-oppgjøret", systemImage: "wifi.exclamationmark",
@@ -223,7 +223,7 @@ struct VippsSamleView: View {
         var fort: [VippsRad] = []
         var feilet: [String] = []
         for (n, r) in liste.enumerated() {
-            framdrift = "Fører \(n + 1) av \(liste.count) …"
+            framdrift = "Fører \(n + 1) av \(liste.count)"
             do {
                 try await forInntekt(r)
                 fort.append(r)
@@ -238,7 +238,7 @@ struct VippsSamleView: View {
         var arr: [String: [VippsOppgjor]] = [:]
         for r in fort { for d in r.oppgjor.deler { arr[d.arrangement, default: []].append(r.oppgjor) } }
         for (navn, oppgjor) in arr.sorted(by: { $0.key < $1.key }) {
-            framdrift = "Flytter \(navn) til Arrangementer …"
+            framdrift = "Flytter \(navn) til Arrangementer"
             let linjer: [[String: Any]] = oppgjor.flatMap { o in
                 let kunDette = VippsOppgjor(utbetalingsnr: o.utbetalingsnr, vippsnr: o.vippsnr,
                                             deler: o.deler.filter { $0.arrangement == navn }, salgsdager: nil)

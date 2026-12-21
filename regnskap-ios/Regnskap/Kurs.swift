@@ -446,7 +446,7 @@ final class KursModell: ObservableObject {
     func bekreft(kjop handel: Int, belop: Double, kurs k: Kurs, kategori: Kurs.Kategori?, angre: Bool = false) async throws {
         let n = Self.kjopNokkel(handel, belop)
         let forrige = bekreftetKjop[n]
-        withAnimation(.spring) {
+        withAnimation(.fjaer) {
             bekreftetKjop[n] = angre ? nil : KjopBekreftelse(kjop: handel, belop: abs(belop), kurs: k.id, tittel: k.tittel,
                                                              kategori: kategori?.rawValue, laget: isoTekst(Date()))
         }
@@ -471,7 +471,7 @@ final class KursModell: ObservableObject {
     /// Bekrefter banklinja til kurset (eller angrer). Vises med en gang, lagres i databasen.
     func bekreft(_ l: Banklinje, kurs k: Kurs, kategori: Kurs.Kategori?, angre: Bool = false) async throws {
         let forrige = bekreftet[l.id]
-        withAnimation(.spring) {
+        withAnimation(.fjaer) {
             bekreftet[l.id] = angre ? nil : LinjeBekreftelse(linje: l.id, kurs: k.id, tittel: k.tittel, kategori: kategori?.rawValue,
                                                             laget: isoTekst(Date()))
         }
@@ -586,7 +586,7 @@ final class KursModell: ObservableObject {
 
     func avvis(_ b: KursBilag, kurs k: Kurs, angre: Bool = false) {
         let n = "\(k.id)|\(b.id)"
-        withAnimation(.spring) { if angre { avvist.remove(n) } else { avvist.insert(n) } }
+        withAnimation(.fjaer) { if angre { avvist.remove(n) } else { avvist.insert(n) } }
         lagreAvvist([n], angre: angre)
     }
 
@@ -681,7 +681,7 @@ final class KursModell: ObservableObject {
     func aldriKurs(_ f: KursForslag) -> Bool { avvist.contains(Self.aldriNokkel(f)) }
     func settAldriKurs(_ f: KursForslag, angre: Bool = false) {
         let n = Self.aldriNokkel(f)
-        withAnimation(.spring) { if angre { avvist.remove(n) } else { avvist.insert(n) } }
+        withAnimation(.fjaer) { if angre { avvist.remove(n) } else { avvist.insert(n) } }
         lagreAvvist([n], angre: angre)
     }
 
@@ -697,7 +697,7 @@ final class KursModell: ObservableObject {
         let sd = BilagInfoLager.delt.datoTabell
         let nye = await Task.detached(priority: .userInitiated) { KursBilagFinner.finn(kurs: k, data: data, tekster: KlareBilagTekst.alle(), serverDatoer: sd) }.value
         guard nye != bilag else { return }
-        withAnimation(.spring) { bilag = nye }
+        withAnimation(.fjaer) { bilag = nye }
     }
 
     /// Samme e-post fra innsamleren og fra postkassen: likt emne og samme minutt
@@ -820,7 +820,7 @@ final class KursModell: ObservableObject {
         if (feil != nil || kalenderFeil != nil) && !kurs.isEmpty { return }
         let sd = BilagInfoLager.delt.datoTabell
         let nyeBilag = await Task.detached(priority: .userInitiated) { KursBilagFinner.finn(kurs: nyeKurs, data: data, tekster: KlareBilagTekst.alle(), serverDatoer: sd) }.value
-        withAnimation(.spring) {
+        withAnimation(.fjaer) {
             ventende = nyVentende
             utkast = nyeUtkast
             kurs = nyeKurs
@@ -1231,7 +1231,7 @@ final class KursModell: ObservableObject {
     /// Tor 12.12.2026: «Ikke aktuell» i forslagslista – huskes per kurs, sammen med de gamle «Hører ikke til»-merkene
     func forslagAvvist(_ f: KursForslag, kurs k: Kurs) -> Bool { f.avvistNokler(k).contains { avvist.contains($0) } }
     func avvisForslag(_ f: KursForslag, kurs k: Kurs, angre: Bool = false) {
-        withAnimation(.spring) {
+        withAnimation(.fjaer) {
             if angre { for n in f.avvistNokler(k) { avvist.remove(n) } } else { avvist.insert("\(k.id)|f-\(f.id)") }
         }
         lagreAvvist(angre ? f.avvistNokler(k) : ["\(k.id)|f-\(f.id)"], angre: angre)
@@ -1241,7 +1241,7 @@ final class KursModell: ObservableObject {
     func ingen(_ kat: Kurs.Kategori, kurs k: Kurs) -> Bool { avvist.contains("\(k.id)|ingen-\(kat.rawValue)") }
     func settIngen(_ kat: Kurs.Kategori, kurs k: Kurs, angre: Bool = false) {
         let n = "\(k.id)|ingen-\(kat.rawValue)"
-        withAnimation(.spring) { if angre { avvist.remove(n) } else { avvist.insert(n) } }
+        withAnimation(.fjaer) { if angre { avvist.remove(n) } else { avvist.insert(n) } }
         lagreAvvist([n], angre: angre)
     }
     /// Kategoriene som står oransje («mangler») eller grått (hotell uten tegn) på kurssiden – samme regel som merkene
@@ -1271,12 +1271,12 @@ final class KursModell: ObservableObject {
     func erAvvist(linje l: Banklinje, kurs k: Kurs) -> Bool { avvist.contains("\(k.id)|l-\(l.id)") }
     func avvisLinje(_ l: Banklinje, kurs k: Kurs, angre: Bool = false) {
         let n = "\(k.id)|l-\(l.id)"
-        withAnimation(.spring) { if angre { avvist.remove(n) } else { avvist.insert(n) } }
+        withAnimation(.fjaer) { if angre { avvist.remove(n) } else { avvist.insert(n) } }
         lagreAvvist([n], angre: angre)
     }
     func avvisTrolig(_ t: Trolig, kurs k: Kurs, angre: Bool = false) {
         let n = "\(k.id)|t-\(t.id)"
-        withAnimation(.spring) { if angre { avvist.remove(n) } else { avvist.insert(n) } }
+        withAnimation(.fjaer) { if angre { avvist.remove(n) } else { avvist.insert(n) } }
         lagreAvvist([n], angre: angre)
     }
 
@@ -1490,7 +1490,7 @@ final class KursModell: ObservableObject {
         _ = try await API.rpc("regnskap_kurs_oslo_sett", ["p_handel": k.handel, "p_tekst": k.tekst ?? "", "p_belop": k.belop, "p_dekker": dekker])
         let n = Self.osloNokkel(k.handel, k.tekst, k.belop)
         if dekker { osloMerket.insert(n) } else { osloMerket.remove(n) }
-        withAnimation(.spring) { status[k.id] = dekker ? .oslo : .ikkeLagtTil }
+        withAnimation(.fjaer) { status[k.id] = dekker ? .oslo : .ikkeLagtTil }
     }
 
     /// Lager et fakturautkast i Fiken av linjene, slik Fiken gjør det fra viderefaktureringen.
@@ -1833,8 +1833,8 @@ struct KursSeksjoner: View {
     var undertittel: String { Self.undertittel(m) }
     static func undertittel(_ m: KursModell) -> String {
         if m.laster {
-            if let f = m.framdrift, f.totalt > 0 { return "Sjekker Fiken … \(f.ferdig) av \(f.totalt) kjøp" }
-            return "Oppdaterer …"
+            if let f = m.framdrift, f.totalt > 0 { return "Sjekker Fiken: \(f.ferdig) av \(f.totalt) kjøp" }
+            return "Oppdaterer"
         }
         let klare = m.kurs.filter { !m.tilFaktura($0).isEmpty }
         let sum = klare.flatMap { m.tilFaktura($0) }.reduce(0) { $0 + $1.netto }
@@ -3685,7 +3685,7 @@ struct KjopFlyt<Side: View>: View {
             side(v, KjopBekreft(kursTekst: "\(kurs.tittel) \(Kurs.dagerTekst(kurs.start, kurs.sisteDag))", nr: i + 1, antall: linjer.count,
                                 bekreftet: erBekreftet(v), gjor: { bekreft(v, nr: i) }))
                 .id(v.id)
-                .transition(.push(from: .trailing))
+                .transition(Animation.reduserBevegelse ? .opacity : .push(from: .trailing))
                 .sensoryFeedback(.success, trigger: bekreftelser)
         }
     }
@@ -3705,7 +3705,7 @@ struct KjopFlyt<Side: View>: View {
                 // Neste som ikke er bekreftet, etter denne og så fra starten
                 let rekke = Array(linjer[(i + 1)...]) + Array(linjer[..<i])
                 if let neste = rekke.first(where: { !erBekreftet($0) }) {
-                    withAnimation(.snappy) { valgt = neste.id }
+                    withAnimation(.fjaerRaskt) { valgt = neste.id }
                 } else {
                     lukk()
                 }
@@ -4308,7 +4308,7 @@ struct KursUtkastView: View {
                     if let feil { Section { Label(feil, systemImage: "exclamationmark.octagon.fill").foregroundStyle(.red) } }
 
                     Section {
-                        ListeKnapp(tittel: jobber ? "Lager fakturaen …" : "Lag faktura", symbol: "doc.badge.plus") { Task { await lag() } }
+                        ListeKnapp(tittel: jobber ? "Lager fakturaen" : "Lag faktura", symbol: "doc.badge.plus") { Task { await lag() } }
                             .disabled(valgt.isEmpty || jobber)
                     } footer: {
                         Text("Lages først som utkast i Fiken (konto 3291). Neste side viser fakturaen med kvitteringene, og den sendes bare når du trykker Send.")
@@ -4425,7 +4425,7 @@ struct KursUtkastView: View {
         do {
             let valgte = linjer.filter { valgt.contains($0.id) }
             let uuid = try await m.lagUtkast(valgte, kundeId: kundeId, fakturatekst: fakturatekst, linjetekster: tekster, web: web)
-            withAnimation(.spring) { laget = uuid }
+            withAnimation(.fjaer) { laget = uuid }
             await tilSend()
         } catch {
             feil = norskFeil(error)

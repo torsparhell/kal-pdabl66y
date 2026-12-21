@@ -381,7 +381,7 @@ struct OktView: View {
                 } else if let f = m.bilagFil(l) {
                     BilagMiniatyr(sti: f.sti, navn: f.navn)
                 } else if kj == nil {
-                    HStack { ProgressView(); Text("Henter bilaget …").foregroundStyle(.secondary) }
+                    HStack { ProgressView(); Text("Henter bilaget").foregroundStyle(.secondary) }
                 } else {
                     Label("Kjøpet har ikke bilag i Fiken", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
                 }

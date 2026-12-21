@@ -230,7 +230,7 @@ struct BanklinjeView: View {
             }
 
             if case .henter = status {
-                Section { HStack { ProgressView(); Text("Henter Fikens forslag …").foregroundStyle(.secondary) } }
+                Section { HStack { ProgressView(); Text("Henter Fikens forslag").foregroundStyle(.secondary) } }
             }
 
             // Pengene tilbake fra en leverandør (Tor 7.12.2026): sammenhengen, og én knapp som lager internt bilag
@@ -400,7 +400,7 @@ struct BanklinjeView: View {
                     } else if henterEpost {
                         HStack { ProgressView(); Text("Henter bilaget fra e-posten").foregroundStyle(.secondary) }
                     } else if soker {
-                        HStack { ProgressView(); Text("Leter etter bilag …").foregroundStyle(.secondary) }
+                        HStack { ProgressView(); Text("Leter etter bilag").foregroundStyle(.secondary) }
                     } else if erVipps, let o = vippsOppgjor {
                         // Grønn når Vipps-rapporten er funnet og stemmer med utbetalingen (Tor 8.12.2026: «skal være grønn, ikke grå»).
                         // Trykk åpner Vipps-bilaget (PDF fra edge regnskap/vipps_bilag) i samme visning som andre bilag.
@@ -442,7 +442,7 @@ struct BanklinjeView: View {
                         if lest < ider.count {
                             HStack(spacing: 8) {
                                 ProgressView()
-                                Text("Leser bilagene på telefonen … \(lest) av \(ider.count)")
+                                Text("Leser bilagene på telefonen: \(lest) av \(ider.count)")
                                     .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
                             }
                         }
@@ -1912,7 +1912,7 @@ extension BanklinjeView {
             if let o = vippsOppgjor { return "Vipps-bilag \(o.arrangementer) – stemmer med utbetalingen" }
             return "Vipps – banklinja er dokumentasjonen"
         }
-        if soker { return "Leter etter bilag …" }
+        if soker { return "Leter etter bilag" }
         let n = kort.count
         return n > 0 ? "Ikke valgt – \(n) mulig\(n == 1 ? "" : "e")" : "Mangler bilag"
     }

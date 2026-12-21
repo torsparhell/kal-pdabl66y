@@ -194,7 +194,7 @@ private struct FikenNettside: BetalRepresentable {
             #if os(iOS)
             let a = UIAlertController(title: nil, message: tekst, preferredStyle: .alert)
             if avbryt { a.addAction(UIAlertAction(title: "Avbryt", style: .cancel) { _ in svar(false) }) }
-            a.addAction(UIAlertAction(title: "OK", style: .default) { _ in svar(true) })
+            a.addAction(UIAlertAction(title: avbryt ? "Godkjenn i Fiken" : "Lukk meldingen", style: .default) { _ in svar(true) })
             let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
             var topp = scene?.keyWindow?.rootViewController
             while let neste = topp?.presentedViewController { topp = neste }
@@ -203,7 +203,7 @@ private struct FikenNettside: BetalRepresentable {
             #else
             let a = NSAlert()
             a.messageText = tekst
-            a.addButton(withTitle: "OK")
+            a.addButton(withTitle: avbryt ? "Godkjenn i Fiken" : "Lukk meldingen")
             if avbryt { a.addButton(withTitle: "Avbryt") }
             svar(a.runModal() == .alertFirstButtonReturn)
             #endif

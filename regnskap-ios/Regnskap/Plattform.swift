@@ -1,4 +1,9 @@
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 
 // Broer mellom iPhone og Mac for skjermene i Regnskap (12.12.2026, da Mac-utgaven kom).
 // Skjermene er de samme i begge utgavene. Det som bare finnes på iPhone (søylen, fanelinja) går gjennom disse,
@@ -224,4 +229,18 @@ struct Oppdaterbar: ViewModifier {
             }
         #endif
     }
+}
+
+
+// Animasjoner som respekterer «Reduser bevegelse» (kodegjennomgangen 21.12.2026): fjær blir en rolig toning.
+extension Animation {
+    static var reduserBevegelse: Bool {
+        #if os(iOS)
+        UIAccessibility.isReduceMotionEnabled
+        #else
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        #endif
+    }
+    static var fjaer: Animation { reduserBevegelse ? .easeInOut(duration: 0.2) : .spring }
+    static var fjaerRaskt: Animation { reduserBevegelse ? .easeInOut(duration: 0.2) : .snappy }
 }

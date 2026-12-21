@@ -1,4 +1,5 @@
 import SwiftUI
+import Felles
 
 /// Hvor bilaget kommer fra
 enum Kilde: Hashable {
@@ -245,7 +246,7 @@ struct BokforView: View {
             }
             #endif
             if leser {
-                HStack { ProgressView(); Text("Leser bilaget …").foregroundStyle(.secondary) }
+                HStack { ProgressView(); Text("Leser bilaget").foregroundStyle(.secondary) }
             } else if let f = forslag, f.sikkerhet > 0 {
                 Label {
                     VStack(alignment: .leading) {
@@ -391,7 +392,7 @@ struct BokforView: View {
     }
 
     @ViewBuilder private var bodyDel4: some View {
-        if let feil { Section { Text(feil).foregroundStyle(.red) } }
+        if let feil { Section { Text(feil).foregroundStyle(.orange) } }
         if let v = valuta, !betaltModus {
             Section {
                 Text("Fakturaen ser ut til å være i \(v). Beløpet må stå i kroner før den kan føres.").foregroundStyle(.orange)
@@ -406,7 +407,7 @@ struct BokforView: View {
                 } label: {
                     HStack {
                         if sender { ProgressView().tint(.white) }
-                        Text(sender ? "Registrerer i Fiken …" : "Registrer og legg til utbetaling").fontWeight(.semibold)
+                        Text(sender ? "Registrerer i Fiken" : "Registrer og legg til utbetaling").fontWeight(.semibold)
                     }
                     .frame(maxWidth: .infinity, minHeight: 36)
                 }
@@ -418,9 +419,8 @@ struct BokforView: View {
                     } label: {
                         HStack {
                             if fortsetter { ProgressView() }
-                            Label(fortsetter ? "Åpner Regnskap …" : "Fortsett i Regnskap", systemImage: "arrow.up.forward.app")
+                            KnappEtikett(tekst: fortsetter ? "Åpner Regnskap" : "Fortsett i Regnskap", symbol: "arrow.up.forward.app", fyll: true)
                         }
-                        .frame(maxWidth: .infinity, minHeight: 36)
                     }
                     .buttonStyle(.bordered)
                     .disabled(sender || fortsetter)
@@ -512,7 +512,7 @@ struct BokforView: View {
     /// Hva appen fant da den lette etter banklinja
     @ViewBuilder private var banklinjeStatus: some View {
         if leterLinjer {
-            HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Leter etter banklinja …") }
+            HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Leter etter banklinja") }
                 .font(.footnote).foregroundStyle(.secondary)
         } else if web.innlogget != true {
             Label("Logg inn i Fiken for å lete etter banklinja", systemImage: "person.crop.circle.badge.exclamationmark")

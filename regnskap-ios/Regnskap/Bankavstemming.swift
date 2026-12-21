@@ -65,7 +65,7 @@ struct BankavstemmingRad: View {
             } else if let feil {
                 Text(feil).foregroundStyle(.red)
             } else {
-                HStack { ProgressView(); Text("Henter saldoen i Fiken …").foregroundStyle(.secondary) }
+                HStack { ProgressView(); Text("Henter saldoen i Fiken").foregroundStyle(.secondary) }
             }
         }
         .task(id: "\(ym)\(m.valgt?.kontokode ?? "")") { await hent() }

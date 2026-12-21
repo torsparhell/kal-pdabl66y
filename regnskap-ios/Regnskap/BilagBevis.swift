@@ -272,7 +272,7 @@ enum Bilagsvurdering {
             v.poeng -= 4
             v.annetBelop = true
         } else if leses || (innhold == nil && d["fil"]["url"].s != nil) {
-            v.bevis.append(.init(id: "belop", utfall: .ukjent, tekst: leses ? "Leser bilaget …" : "Ikke lest ennå"))
+            v.bevis.append(.init(id: "belop", utfall: .ukjent, tekst: leses ? "Leser bilaget" : "Ikke lest ennå"))
             v.ulest = true
         } else {
             v.bevis.append(.init(id: "belop", utfall: .ukjent, tekst: "Fant ingen beløp i bilaget"))

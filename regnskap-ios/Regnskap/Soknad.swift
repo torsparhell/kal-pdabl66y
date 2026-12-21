@@ -93,7 +93,7 @@ struct SoknadView: View {
                     Button("Prøv igjen") { Task { await hent() } }
                 }
             } else {
-                Section { HStack { ProgressView(); Text("Leser skjemaet og kvitteringene …").foregroundStyle(.secondary) } }
+                Section { HStack { ProgressView(); Text("Leser skjemaet og kvitteringene").foregroundStyle(.secondary) } }
             }
         }
         .navigationTitle("Søknad om utgiftsdekning")
@@ -188,7 +188,7 @@ struct SoknadView: View {
         }
         sumSeksjon(f)
         if registrerer {
-            Section { HStack { ProgressView(); Text("Lager kjøpet og laster opp vedleggene …").foregroundStyle(.secondary) } }
+            Section { HStack { ProgressView(); Text("Lager kjøpet og laster opp vedleggene").foregroundStyle(.secondary) } }
         }
         if let feil {
             Section { Label(feil, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red) }

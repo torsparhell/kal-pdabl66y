@@ -65,7 +65,7 @@ struct VedtakSeksjon: View {
                         }
                     }
                     if jobber.contains(t.id) {
-                        HStack { ProgressView(); Text("Lager utdraget …").foregroundStyle(.secondary) }
+                        HStack { ProgressView(); Text("Lager utdraget").foregroundStyle(.secondary) }
                     } else if ferdig.contains(t.id) {
                         Label("Protokollutdraget er lagt ved", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                     } else {

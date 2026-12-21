@@ -366,7 +366,7 @@ struct KvitteringEpostView: View {
             }
             Section {
                 if henter {
-                    HStack { ProgressView(); Text("Henter kvitteringen fra kjøpet …").foregroundStyle(.secondary) }
+                    HStack { ProgressView(); Text("Henter kvitteringen fra kjøpet").foregroundStyle(.secondary) }
                 } else if filer.isEmpty {
                     Text("Fant ingen kvittering på kjøpet i Fiken ennå. Prøv igjen om litt – Fiken kan bruke noen minutter.")
                         .foregroundStyle(.secondary)

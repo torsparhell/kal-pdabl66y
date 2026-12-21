@@ -31,7 +31,7 @@ struct OversiktView: View {
                                     Button("Påminnelse", systemImage: "paperplane") { paminnelse = u }.tint(.accentColor)
                                 }
                                 .contextMenu {
-                                    Button("Send påminnelse …", systemImage: "paperplane") { paminnelse = u }
+                                    Button("Send påminnelse", systemImage: "paperplane") { paminnelse = u }
                                 }
                         }
                         if !ikkeForfalt.isEmpty {
@@ -127,7 +127,7 @@ struct OversiktView: View {
     }
 
     private var undertittel: String {
-        if store.laster { return "Oppdaterer …" }
+        if store.laster { return "Oppdaterer" }
         guard let h = tidspunkt(store.data.hentet) else { return "" }
         return "Fiken hentet " + h.formatted(.relative(presentation: .named).locale(Locale(identifier: "nb_NO")))
     }
@@ -227,12 +227,16 @@ struct IkkeForfaltView: View {
 /// Tidspunkt fra Postgres («2026-12-04T14:20:11.123456+00:00»)
 func tidspunkt(_ s: String?) -> Date? {
     guard let s, s.count >= 19 else { return nil }
+    return tidspunktFormat.date(from: String(s.prefix(19)))
+}
+
+nonisolated(unsafe) private let tidspunktFormat: DateFormatter = {
     let f = DateFormatter()
     f.locale = Locale(identifier: "en_US_POSIX")
     f.timeZone = TimeZone(identifier: "UTC")
     f.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
-    return f.date(from: String(s.prefix(19)))
-}
+    return f
+}()
 
 func forfallTekst(_ dager: Int?, _ forfall: String?) -> String {
     guard let dager else { return forfall.map { "Forfall \(datoTekst($0))" } ?? "Uten forfall" }

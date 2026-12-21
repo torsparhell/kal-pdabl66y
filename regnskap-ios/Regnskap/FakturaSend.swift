@@ -137,7 +137,7 @@ struct SendFakturaView: View {
         NavigationStack {
             Form {
                 if laster {
-                    Section { HStack { ProgressView(); Text("Henter fakturaen og kvitteringene …").foregroundStyle(.secondary) } }
+                    Section { HStack { ProgressView(); Text("Henter fakturaen og kvitteringene").foregroundStyle(.secondary) } }
                 } else {
                     oversikt
                     if let foran, !sendt { foran }
@@ -734,7 +734,7 @@ struct SendFakturaView: View {
         feil = nil
         do {
             if fakturaId == nil, case .utkast(let u, _, _) = kilde.hva {
-                steg = "Oppretter fakturaen …"
+                steg = "Oppretter fakturaen"
                 // Andelen må være lagret i utkastet før fakturaen lages av det
                 if andelLagres != nil { lagreAndel(etter: 0); await andelLagres?.value }
                 // Ble ikke andelen lagret, stopper vi her: fakturaen ville blitt laget med hele beløpet
@@ -746,7 +746,7 @@ struct SendFakturaView: View {
             guard let id = fakturaId else { throw API.Feil(errorDescription: "Fiken ga ingen faktura tilbake.") }
             let filer = linjer.flatMap(\.vedlegg).filter { !$0.lagtVed && valgt.contains($0.url) }
             if !filer.isEmpty {
-                steg = "Legger ved \(filer.count) kvitteringer …"
+                steg = "Legger ved \(filer.count) kvitteringer"
                 try await API.faktura("legg_ved", ["faktura_id": id, "vedlegg": filer.map { ["url": $0.url, "navn": $0.navn] }], timeout: 120)
                 // Hent på nytt, så det som er lagt ved vises som «Lagt ved» og ikke sendes opp to ganger
                 let svar = try await API.faktura("dokumentasjon", ["faktura_id": id])
@@ -768,7 +768,7 @@ struct SendFakturaView: View {
 
     private func sendAlt() async {
         guard await opprettOgLeggVed(), let id = fakturaId else { return }
-        steg = metode == "ehf" ? "Sender EHF …" : "Sender e-post …"
+        steg = metode == "ehf" ? "Sender EHF" : "Sender e-post"
         defer { steg = nil }
         // Tor 15.12.2026: notert før sendingen, så Sendingsvakt sier fra om appen lukkes eller krasjer midt i
         let vfIder = vfLinjer.map(\.id)
@@ -823,7 +823,7 @@ struct SendFakturaView: View {
 
     private func sendTest() async {
         guard await opprettOgLeggVed(), let nr = fakturanr else { return }
-        steg = "Sender test til deg …"
+        steg = "Sender test til deg"
         defer { steg = nil }
         do {
             let sendSom = await FikenSendSom.epost(web)

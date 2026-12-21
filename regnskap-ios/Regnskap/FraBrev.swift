@@ -19,7 +19,7 @@ struct FraBrevView: View {
                 } else if leter {
                     VStack(spacing: 12) {
                         ProgressView()
-                        Text("Henter «\(utfylling.filnavn)» fra Fiken-innboksen …").foregroundStyle(.secondary)
+                        Text("Henter «\(utfylling.filnavn)» fra Fiken-innboksen").foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
                     }
                     .padding()

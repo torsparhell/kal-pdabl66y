@@ -99,7 +99,7 @@ struct Banklinjeliste: View {
         .animation(.spring(duration: 0.3), value: apen)
         .navigationTitle(tittel)
         .toolbar { InnstillingerKnapp() }   // forslag 20.12.2026: tannhjul på alle fanene
-        .navigationSubtitle(m.laster ? "Henter fra Fiken …" : undertittel)
+        .navigationSubtitle(m.laster ? "Henter fra Fiken" : undertittel)
         .searchable(text: $sok, prompt: "Tekst eller beløp")
         .oppdaterbar { await m.last(samleNye: true) }
         .toolbar {
@@ -183,7 +183,7 @@ struct Banklinjeliste: View {
         VStack(alignment: .leading, spacing: 8) {
             switch s {
             case .henter:
-                HStack(spacing: 8) { ProgressView(); Text("Henter Fikens forslag …").foregroundStyle(.secondary) }
+                HStack(spacing: 8) { ProgressView(); Text("Henter Fikens forslag").foregroundStyle(.secondary) }
                     .font(.footnote)
             case .klar(let navn, let h):
                 overskrift("Registrert kjøp fra \(navn)")

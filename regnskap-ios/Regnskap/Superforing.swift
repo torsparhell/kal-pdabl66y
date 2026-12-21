@@ -678,7 +678,7 @@ struct SuperforingView: View {
                         Text("Alt er klart – bare sveip")
                         #endif
                     } footer: {
-                        if henter > 0 && mangler.isEmpty { Text("Henter Fikens forslag for \(henter) linjer …") }
+                        if henter > 0 && mangler.isEmpty { Text("Henter Fikens forslag for \(henter) linjer") }
                     }
                 }
                 if !mangler.isEmpty || !utenBetaling.isEmpty || !kvitteringer.saker.isEmpty {
@@ -691,7 +691,7 @@ struct SuperforingView: View {
                     } header: {
                         Text("Må letes opp")
                     } footer: {
-                        if henter > 0 { Text("Henter Fikens forslag for \(henter) linjer …") }
+                        if henter > 0 { Text("Henter Fikens forslag for \(henter) linjer") }
                     }
                 }
             } else if !m.laster && m.feil == nil && alleAktive.isEmpty && !m.kontoer.isEmpty {
@@ -732,7 +732,7 @@ struct SuperforingView: View {
         bodyDel1Kjerne
         .navigationTitle("Superføring")
         .toolbar { InnstillingerKnapp() }   // forslag 20.12.2026: tannhjul på alle fanene
-        .navigationSubtitle(m.laster ? "Henter fra Fiken …" : undertittel)
+        .navigationSubtitle(m.laster ? "Henter fra Fiken" : undertittel)
         .navigationDestination(for: Banklinje.self) { BanklinjeView(linje: $0) }
         .navigationDestination(for: Soknad.self) { SoknadView(soknad: $0) }
         .navigationDestination(for: ABetale.self) { KjopDetaljView(k: $0) }
@@ -1012,7 +1012,7 @@ struct LeggTilAlleView: View {
             List {
                 if henter > 0 {
                     Section {
-                        HStack { ProgressView(); Text("Henter Fikens forslag for \(henter) linjer til …").foregroundStyle(.secondary) }
+                        HStack { ProgressView(); Text("Henter Fikens forslag for \(henter) linjer til").foregroundStyle(.secondary) }
                     } footer: {
                         Text("Blir noen av dem klare, kommer de med i lista – avkrysset.")
                     }

@@ -159,13 +159,13 @@ struct FakturaOppfolgingView: View {
             }
 
             Section {
-                Button("Send påminnelse …", systemImage: "paperplane") { paminnelse = true }
+                Button("Send påminnelse", systemImage: "paperplane") { paminnelse = true }
             } footer: {
                 Text("Fakturaen sendes på nytt fra Fiken med en kort melding. Du kan sende en test til deg selv først.")
             }
 
             Section {
-                Button("Krediter fakturaen …", role: .destructive) { krediter = true }.disabled(jobber)
+                Button("Krediter fakturaen", role: .destructive) { krediter = true }.disabled(jobber)
             } footer: {
                 Text("Bare hvis fakturaen ikke skal betales (feil beløp, feil kunde, avlyst). Fiken lager da en kreditnota.")
             }
