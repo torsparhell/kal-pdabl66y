@@ -102,6 +102,12 @@ namespace Brev.Win.Services
         /// </summary>
         public System.Collections.Generic.List<string> Menyrekkefolge { get; set; } = new System.Collections.Generic.List<string>();
 
+        /// <summary>Det du har svart på møteinvitasjoner: hendelsens UID → ACCEPTED, TENTATIVE eller DECLINED.</summary>
+        public System.Collections.Generic.Dictionary<string, string>? MotesvarSendt { get; set; }
+
+        /// <summary>Fikens e-postadresse for bilag («Send til Fiken»). Spørres første gang, i kortet i leseren.</summary>
+        public string? FikenAdresse { get; set; }
+
         /// <summary>Postkassen som var valgt sist (åpnes igjen når Brev starter).</summary>
         public Brev.Win.ViewModels.Postkasse? SistePostkasse { get; set; }
 

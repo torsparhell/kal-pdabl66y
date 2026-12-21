@@ -148,6 +148,7 @@ namespace Brev.Win.Views
             Leseren.EpostVist += Leseren_EpostVist;
             Leseren.Melding += Leseren_Melding;
             Leseren.FinnRad = RadFor;
+            Leseren.FinnMotesvar = epost => _svarGrupper.TryGetValue(epost.Id, out List<MessageSummary>? andre) ? (IReadOnlyList<MessageSummary>)andre : Array.Empty<MessageSummary>();
             KobleClaude();
 
             Utsending.Varsle += VisVarsel;
