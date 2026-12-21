@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Personvern – Symptomer</title>
+<style>
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:680px;margin:2rem auto;padding:0 1rem;line-height:1.6;color:#222}
+h1{font-size:1.6rem}h2{font-size:1.15rem;margin-top:1.6rem}
+</style>
+</head>
+<body>
+<h1>Personvern for Symptomer</h1>
+<p>Symptomer er en privat app for å logge plager (som hodepine, mage og smerter) og syklus. Den er laget av Tor Sparhell for familiebruk, er ikke til salg og har ingen reklame. Appen stiller ingen diagnoser og erstatter ikke lege. Sist oppdatert 21. desember 2026.</p>
+
+<h2>Hva som lagres</h2>
+<ul>
+<li><b>Konto:</b> e-postadresse og passord (passordet lagres kryptert av Supabase).</li>
+<li><b>Helsedata du logger selv:</b> plager, styrke, tidspunkt, hva du tok og om det hjalp, mulige utløsere, notater, fysioøvelser, gode dager og mensperioder.</li>
+<li><b>Fra Health Connect (bare hvis du slår det på):</b> søvn og mensperioder. Appen leser bare, og skriver aldri noe til Health Connect. Du kan slå det av når som helst i appen eller i Health Connect.</li>
+<li><b>Fra Vaner (samme konto):</b> vann og kaffe du har logget der, for å vise mønstre.</li>
+<li><b>Meldinger:</b> det du skriver til Claude i appen. Skjermbildet som følger med, viser aldri tallene dine – de gjøres uskarpe før bildet tas.</li>
+<li><b>Krasjrapporter:</b> teknisk informasjon når appen krasjer (ingen helsedata).</li>
+</ul>
+
+<h2>Hvor det lagres og hvem som ser det</h2>
+<p>Data lagres i en database hos Supabase og er låst til din konto, slik at bare du kan lese dem. Data overføres kryptert (HTTPS). Når du spør Claude om helsa di i appen, sendes en oppsummering av loggen din til Anthropic for å lage svaret. Data fra Health Connect brukes bare til å vise deg mønstre i appen og deles ikke med andre. Ingen data selges, brukes til reklame eller deles med andre.</p>
+
+<h2>Sletting</h2>
+<p>Du kan slette enkeltlogginger i appen, og be om at kontoen og alle data slettes ved å skrive det i Claude-chatten i appen eller kontakte tor@sparhell.no.</p>
+
+<h2>Kontakt</h2>
+<p>Tor Sparhell, tor@sparhell.no</p>
+</body>
+</html>
