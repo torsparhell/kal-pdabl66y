@@ -303,7 +303,10 @@ struct MessageListView: View {
     private func fikenTilstand(_ item: MailItem) -> MacMessageRow.FikenTilstand {
         _ = mail.fikenSent
         if let sendt = Fiken.sentDate(item) { return .sendt(sendt) }
-        return Fiken.looksLikeInvoice(item) ? .kan : .ingen
+        if Fiken.looksLikeInvoice(item) { return .kan }
+        // Regning for en hytte: merket viser hvor den foreslås sendt (Tor 21.12.2026); kortet i e-posten sender
+        if let h = Fiken.hytte(item) { return .hytte(MacMessageRow.FikenTilstand.hytteNavn(h)) }
+        return .ingen
     }
 
     private func row(_ item: MailItem, count: Int = 1, vedlegg: [String]? = nil,
@@ -594,7 +597,10 @@ struct MacMessageRow: View {
     var count = 1
     /// Gjøremålet e-posten er koblet til: poengene vises på raden (Tor 3.12.2026)
     var task: GjorelisteAPI.LinkedTask? = nil
-    enum FikenTilstand: Equatable { case ingen, kan, sendt(Date) }
+    enum FikenTilstand: Equatable {
+        case ingen, kan, sendt(Date), hytte(String)
+        static func hytteNavn(_ h: String) -> String { h == "granholtet" ? "Granholtet" : h == "lillebu" ? "Lillebu" : h.capitalized }
+    }
     var fiken: FikenTilstand = .ingen
     var onFiken: () -> Void = {}
     /// Sendingen til Fiken pågår: knappen slås av, som på iPhone (gjennomgang 12.12.2026)
@@ -704,6 +710,11 @@ struct MacMessageRow: View {
                     Label("Sendt til Fiken \(DateText.list(d))", systemImage: "checkmark.circle.fill")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.green)
+                case .hytte(let navn):
+                    Label("Til \(navn)", systemImage: "house")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.teal)
+                        .padding(.top, 2)
                 case .ingen:
                     EmptyView()
                 }

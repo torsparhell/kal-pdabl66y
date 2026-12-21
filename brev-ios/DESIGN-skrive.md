@@ -4,7 +4,9 @@ Flyttet uendret fra `DESIGN.md` 12.12.2026, eldst først. **Nyere seksjoner går
 
 ## GJELDER NÅ (sammendrag – les dette først)
 Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her.
-- **Send er alltid synlig.** Send står først i søylen. Med tastaturet oppe står Send og Minimer i søylen (Minimer kan forsvinne når Dynamic Island gjør søylen kort, 15.12); Legg ved, klokka og tre prikker (Formatering, Minimer) står da i linja «Til: …» over teksten.
+- **Send er alltid synlig.** Send står først i søylen. Med tastaturet oppe står bare Lukk og Send i søylen (21.12: søppelbøtta og Minimer skjøv Send ut); Legg ved, klokka og tre prikker (Formatering, Minimer, Forkast kladden) står da i linja «Til: …» over teksten.
+- **Utkast-kortet i samtalen** (21.12): liten nøytral «Send nå» til venstre, «Fortsett å skrive» til høyre. Send nå bruker samme Send som knappen (sjekker og angre-boble).
+- **Kladden synkes mens du skriver** (21.12): til Kladd på serveren første gang med en gang, så ca. 3 s etter siste tastetrykk og minst hvert 30. s, så den andre enheten ser den. Slettes når e-posten er sendt, lagret for godt eller forkastet.
 - **Toppen** (Til/Kopi/Bcc/Fra/Emne) er lave linjer som i Spark, emnet stort uten etikett. Den foldes sammen til én linje når du ruller eller skriver; trykk på emnet åpner den, ⌃ eller trykk i teksten folder den sammen igjen.
 - **Minimerte utkast** står som ÉN knapp øverst i søylen i innboksen med symbolet «side med tekst» (`doc.text`), ikke blyanten – ett utkast åpnes med ett trykk, flere viser emnene i en meny. Ikke i leseren. Utkast fra Kladd som alt er sendt et annet sted, tas bort av seg selv (16.12). **Utboks** ligger i «Innboks ⌄»-menyen med status, Send nå, Rediger og Slett. «Send alle nå» står øverst til høyre ved «3 i utboksen» (undertittelen) og sender med en gang, uten å spørre (12.12). «Send nå» (sveip til høyre, ikke helt sveip) vises ikke på det som er sendt; på en planlagt e-post spør den først: «Send nå i stedet for <tid>» / Avbryt (13.12, også Mac).
 - **Arket «Sending»** (klokka, 12.12): «Påminn meg hvis ingen svarer» øverst, så viktig og lesekvittering, så Send senere, nederst «Send og arkiver». Valgt påminnelse står som en linje over teksten. Ark med liste, ikke meny.
@@ -103,3 +105,8 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 ## Vedtatt (Tor 16.12.2026) – mer plass til teksten, angre i 6 sekunder
 - Mens du skriver i teksten og toppen er foldet sammen, tar vedleggslinja ingen plass: linja «Til: … 📎 N» viser antallet. Lista foldes også sammen når du skriver videre etter at noe ble lagt ved midt i skrivingen.
 - Alle angre-bobler i Brev står i 6 sekunder (arkiver/slett/flytt, «Sendt · gjøremålet er huket av»). «Angre sending» er 6 sekunder som standard (valgene 6/10/20/30); den som sto på 5, blir 6.
+
+## 21.12.2026 – Send synlig, Send nå på utkastet, kladden synkes (Tor)
+- «Send-knappen er borte i Brev for iPhone»: med tastaturet oppe tok Lukk + søppelbøtta + Minimer plassen i den korte søylen. Nå står bare Lukk og Send der; Forkast kladden og Minimer ligger i «…» i Til-linja.
+- Utkast-kortet nederst i samtalen fikk «Send nå» (liten, nøytral, til venstre – vanskelig å treffe ved et uhell) – Tor: «må ikke være så lett å trykke på at jeg kan feiltrykke».
+- «Kladd på iPhone og Macos må synkes UMIDDELBART»: kladden lagres i Kladd på serveren mens du skriver (X-Brev-Kladd), iPhone og Mac.

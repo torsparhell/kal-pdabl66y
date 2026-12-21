@@ -5,6 +5,105 @@ import Felles
 /// «Send til Fiken» (Tor 1.12.2026): fakturaer videresendes med vedleggene til NLF Oslo sin
 /// Fiken-adresse (settes i Innstillinger → Fiken). Brev husker hva som er sendt og hva du har sagt
 /// ikke er en faktura.
+/// Claude Haiku sin vurdering av om en e-post skal til Fiken (Edge-funksjonen brev-fiken-sjekk, Tor 21.12.2026).
+/// Svaret lagres i databasen (brev_fiken_vurdering) og her på enheten, så hver e-post vurderes én gang.
+/// Bare kandidater sendes: foreningskontoene med vedlegg eller fakturalenke, og private kontoer når ordsjekken
+/// tror det er en regning – så KI-kreditten bare brukes der det trengs.
+@MainActor
+final class FikenVurdering: ObservableObject {
+    static let delt = FikenVurdering()
+
+    struct Svar: Codable, Equatable {
+        let til_fiken: Bool
+        let type: String?
+        let sikker: Bool?
+        let hytte: String?
+        let videre_til_hytte: Bool?
+        let grunn: String?
+    }
+
+    private static let lagerNøkkel = "brev.fiken.vurdering"
+    @Published private(set) var svar: [String: Svar] = {
+        guard let data = UserDefaults.standard.data(forKey: lagerNøkkel),
+              let lagret = try? JSONDecoder().decode([String: Svar].self, from: data) else { return [:] }
+        return lagret
+    }()
+    /// Haiku svarte ikke (nett, kvote): ordsjekken brukes for disse
+    private(set) var feilet: Set<String> = []
+    private var bestilt: Set<String> = []
+    private var køen = 0
+
+    /// Verdt et KI-kall? Bare e-post som kan være et bilag.
+    func kandidat(_ item: MailItem) -> Bool {
+        guard item.folder == "INBOX" || item.folder.lowercased().contains("all") else { return false }
+        let konto = MailStore.aktiv?.accounts.account(item.accountID)?.email.lowercased() ?? ""
+        let forening = konto.hasSuffix("@oslo.lokmann.no")
+        let harBilag = Fiken.harBildeEllerPDF(item) || FikenLenkefaktura.gjelder(item)
+            || Fiken.erKontingentfordeling(item)
+        return forening ? harBilag || Fiken.ordsjekk(item) : Fiken.ordsjekk(item)
+    }
+
+    func bestill(_ item: MailItem) {
+        let k = Fiken.key(item)
+        guard svar[k] == nil, !bestilt.contains(k), køen < 6 else { return }
+        bestilt.insert(k)
+        køen += 1
+        let konto = MailStore.aktiv?.accounts.account(item.accountID)?.email ?? ""
+        let kropp: [String: Any] = [
+            "nokkel": k,
+            "message_id": item.info.messageId?.description ?? "",
+            "konto": konto,
+            "fra": "\(item.senderName) <\(item.senderAddress)>",
+            "til": MailItem.all(item.info.toAddresses).map(\.address).joined(separator: ", "),
+            "emne": item.subject,
+            "filnavn": item.info.parts.compactMap(\.filename).joined(separator: ", "),
+            "tekst": MailStore.aktiv?.lagretTekst(item) ?? item.preview ?? "",
+        ]
+        Task {
+            defer { køen -= 1 }
+            if let s = await Self.spør(kropp) {
+                svar[k] = s
+                lagre()
+            } else {
+                feilet.insert(k)
+                bestilt.remove(k)
+                objectWillChange.send()
+            }
+            MailStore.aktiv?.objectWillChange.send()
+        }
+    }
+
+    private func lagre() {
+        var alle = svar
+        if alle.count > 3000 { alle = Dictionary(uniqueKeysWithValues: alle.prefix(3000).map { ($0.key, $0.value) }) }
+        if let data = try? JSONEncoder().encode(alle) { UserDefaults.standard.set(data, forKey: Self.lagerNøkkel) }
+    }
+
+    private static func spør(_ kropp: [String: Any]) async -> Svar? {
+        guard let tilgang = await GjorelisteInnlogging.tilgang(),
+              let url = URL(string: Secrets.supabaseURL + "/functions/v1/brev-fiken-sjekk") else { return nil }
+        var req = URLRequest(url: url, timeoutInterval: 30)
+        req.httpMethod = "POST"
+        req.setValue(Secrets.supabaseAnonKey, forHTTPHeaderField: "apikey")
+        req.setValue("Bearer " + tilgang, forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: kropp)
+        do {
+            let (data, res) = try await URLSession.shared.data(for: req)
+            let kode = (res as? HTTPURLResponse)?.statusCode ?? 0
+            guard (200..<300).contains(kode) else {
+                Feillogg.logg("fiken-sjekk", "Haiku-sjekken for Fiken svarte \(kode)",
+                              detaljer: ["tjeneste": "Claude (Fiken-sjekk)", "kode": "\(kode)", "svar": String(decoding: data.prefix(300), as: UTF8.self)])
+                return nil
+            }
+            return try JSONDecoder().decode(Svar.self, from: data)
+        } catch {
+            Feillogg.logg("fiken-sjekk", "Haiku-sjekken for Fiken feilet", feil: error)
+            return nil
+        }
+    }
+}
+
 enum Fiken {
     private static let sentKey = "brev.fiken.sendt"
     private static let dismissedKey = "brev.fiken.ikkeFaktura"
@@ -12,8 +111,34 @@ enum Fiken {
     /// Fast nøkkel for e-posten (Message-ID om den finnes, ellers Brevs egen id)
     static func key(_ item: MailItem) -> String { item.info.messageId?.description ?? item.id }
 
-    /// Har PDF-vedlegg og ord som tyder på en faktura i emnet eller starten av teksten
+    /// Skal «Send til Fiken» vises? Claude Haiku avgjør (Tor 21.12.2026: «slutt med den maskinelle sjekken og ta
+    /// det via api calls»). Ordsjekken under (`ordsjekk`) brukes bare som reserve når Haiku ikke svarer.
+    /// Mens Haiku leser, vises ingen knapp – langt trykk → Send til Fiken virker alltid.
+    @MainActor
     static func looksLikeInvoice(_ item: MailItem) -> Bool {
+        guard !isDismissed(item) else { return false }
+        guard !sendtAvMegTilAndre(item) else { return false }
+        let v = FikenVurdering.delt
+        if let svar = v.svar[key(item)] {
+            // Usikker: begge valgene vises (Send til Fiken og hytta), Tor avgjør
+            return svar.til_fiken || svar.sikker == false
+        }
+        if v.kandidat(item) {
+            if v.feilet.contains(key(item)) { return ordsjekk(item) }
+            v.bestill(item)
+        }
+        return false
+    }
+
+    /// Haiku mener e-posten skal videre til en hyttekomité (Lillebu/Granholtet) – foreslås, Tor avgjør
+    @MainActor
+    static func hytte(_ item: MailItem) -> String? {
+        guard !isDismissed(item), let svar = FikenVurdering.delt.svar[key(item)], let h = svar.hytte else { return nil }
+        return (svar.videre_til_hytte == true || svar.sikker == false) ? h : nil
+    }
+
+    /// Den gamle ordsjekken: PDF-vedlegg og ord som tyder på en faktura. Bare reserve når Haiku ikke svarer.
+    static func ordsjekk(_ item: MailItem) -> Bool {
         guard !isDismissed(item) else { return false }
         guard !sendtAvMegTilAndre(item) else { return false }
         // Signerte protokoller, referater, sakslister o.l. er aldri regninger (Tor 10.12.2026)

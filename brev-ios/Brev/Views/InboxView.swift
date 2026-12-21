@@ -722,7 +722,10 @@ struct InboxView: View {
     private func fikenState(_ item: MailItem) -> MessageRow.FikenState {
         _ = mail.fikenSent
         if let sent = Fiken.sentDate(item) { return .sent(sent) }
-        return Fiken.looksLikeInvoice(item) ? .available : .none
+        if Fiken.looksLikeInvoice(item) { return .available }
+        // Regning for en hytte: merket viser hvor den foreslås sendt (Tor 21.12.2026); kortet i e-posten sender
+        if let h = Fiken.hytte(item) { return .hytte(h == "granholtet" ? "Granholtet" : h == "lillebu" ? "Lillebu" : h.capitalized) }
+        return .none
     }
 
     private func messageRow(_ item: MailItem, alle: [MailItem]) -> some View {
@@ -1857,7 +1860,7 @@ struct MessageRow: View {
     var task: GjorelisteAPI.LinkedTask?
     /// En regel fikk ikke arkivert/slettet/flyttet denne: rødt emne og forklaring
     var ruleFailure: String?
-    enum FikenState: Equatable { case none, available, sent(Date) }
+    enum FikenState: Equatable { case none, available, sent(Date), hytte(String) }
     var fiken: FikenState = .none
     var onFiken: () -> Void = {}
     /// Sendingen til Fiken pågår: knappen står, men er slått av, med hjul ved siden av (gjennomgangen 7.12.2026)
@@ -1976,6 +1979,11 @@ struct MessageRow: View {
                     Label("Sendt til Fiken \(DateText.list(date))", systemImage: "checkmark.circle.fill")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.green)
+                        .padding(.top, 2)
+                case .hytte(let navn):
+                    Label("Til \(navn)", systemImage: "house")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.teal)
                         .padding(.top, 2)
                 case .none:
                     EmptyView()

@@ -903,6 +903,13 @@ private struct MessageCard: View {
                     EHFKort(item: item) { message.textBody ?? message.htmlBody.map(HTMLText.plain) ?? "" }
                         .padding(.horizontal, 14)
                 }
+                // Regning for en av hyttene: foreslå å sende den videre til hyttekomiteen (Tor 21.12.2026)
+                if let hytte = Fiken.hytte(item) {
+                    HytteKort(item: item, hytte: hytte, filer: message.attachments) {
+                        message.textBody ?? message.htmlBody.map(HTMLText.plain) ?? ""
+                    }
+                        .padding(.horizontal, 14)
+                }
                 if let invitation {
                     // Teksten fra møtet står i e-posten under kortet når e-posten vises (Tor 16.12.2026)
                     invitasjonsDel(invitation, visNotater: !LeserCache.visTilhorende(item.id, message, invitation))

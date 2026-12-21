@@ -4,6 +4,8 @@ Flyttet uendret fra `DESIGN.md` 12.12.2026, eldst først. **Nyere seksjoner går
 
 ## GJELDER NÅ (sammendrag – les dette først)
 Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her.
+- **Hvem som får «Send til Fiken»** (21.12): Claude Haiku avgjør (Edge `brev-fiken-sjekk`, instruksen i config `brev-fiken-instruks`), ikke ordsjekk. Mens Haiku leser, vises ingen knapp; svarer ikke Haiku, brukes den gamle ordsjekken. Usikker: både Fiken og hytta vises. Langt trykk → Send til Fiken virker alltid.
+- **Hytteregninger** (21.12): regning for Lillebu/Granholtet foreslås sendt videre til hyttekomiteen – merket «Til Lillebu» på raden og hyttekortet i e-posten (samme kort og sending som EHF videre, vedleggene fra e-posten). Regninger fra/for Fiken (Fiken AS) går alltid til foreningens Fiken.
 - **Fiken-kortet** øverst i e-poster med bilag: «Send til Fiken». Utlegg med kvitteringer sendes bare til Fiken og merkes som søknad – Brev viser ingen linjer, kontoer eller beløp; Regnskap gjør det til ett kjøp.
 - **«Betal i Fiken»**: rad under Fiken-kortet for vanlige fakturaer. Arket er SAMME side som «Bokfør kjøp» i Regnskap (`felles/Regnskap/BokforView.swift`) – aldri en kopi. Etterpå Fikens side for kjøpet; status i tittelfeltet. Mac har samme rad og ark, uten «Fortsett i Regnskap».
 - **Fila i «Betal i Fiken»** vises som i Regnskap (`FilVisning` → `BilagFilVisning`, felles/Regnskap/EHFVisning.swift, 0.183): EHF/XML som lesbar faktura med «Vis rå fil» nederst, «Del» øverst i søylen (Mac: verktøylinja).
@@ -41,3 +43,7 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 - Plan «Brev og Regnskap live – les hvert dokument én gang», trinn 5. Tor godtok skissen.
 - Under filnavnet: hva som er lest (type, leverandør, beløp, forfall) og status: «Sendt til Fiken», «I Fiken-innboksen» eller «Ført i Fiken». Slås opp på sha256 av fila (`brev_vedlegg_info`), bare fra det som alt er lest – intet KI-kall. Ingen linje når ingenting finnes.
 - iPhone: i `AttachmentRow`. Mac: i `VedleggKort`. Felles kode: `Services/VedleggFakta.swift`. Windows: i `brev_windows_venter` (id 36).
+
+## 21.12.2026 – Haiku avgjør Fiken, hytteregninger videre (Tor)
+- «Lokomotivpersonalets forening Drammen vil ha dine fakturaer som EHF» fikk «Send til Fiken» (alt fra fiken.no med «faktura» i emnet). Tor: «slutt med den maskinelle sjekken og ta det via api calls». Testet 21.12: Haiku 34 av 34 riktige, Sonnet ikke bedre.
+- Lillebu/Granholtet: «Better safe than sorry og foreslår» – kortet foreslår, Tor sender. Tor: «Hvis det er snakk om regninger FOR eller FRA Fiken så skal foreningen dekke det for alle hyttene og klubbene». Tor valgte å bruke samme kort som EHF videre i stedet for et nytt Videresend-vindu.

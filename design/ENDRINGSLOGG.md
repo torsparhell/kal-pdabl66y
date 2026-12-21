@@ -1111,3 +1111,9 @@ Se jobb-ios/DESIGN.md «Kodegjennomgang 21.12.2026». Angres ved å gå tilbake 
 - Søket sier fra når noen kalendere ikke svarte. Angre-boblen synes over søket. Ukedager i egendefinert gjentakelse på iPhone, «2 dager før» på Mac, Mac lagrer uten tittel som iPhone.
 - Klokka viser «Fra 13:05» når kalenderen er gammel eller iPhonen ikke svarer.
 - Angre: revert commitene «Almanakk iOS/Mac: rettinger fra kodegjennomgangen 21.12» og «Felles kalender: rettinger fra kodegjennomgangen 21.12».
+## 21.12.2026 – Brev: Send synlig, Send nå på utkastet, hyttekortet, Haiku avgjør Fiken
+- iPhone skrivevindu: med tastaturet oppe bare Lukk og Send i søylen; Forkast kladden og Minimer i «…» i Til-linja.
+- Utkast-kortet: liten «Send nå» til venstre.
+- «Send til Fiken» bestemmes av Claude Haiku; hytteregninger får merket «Til Lillebu/Granholtet» og hyttekortet (samme som EHF-kortet).
+- Angre: tilbakestill commitene «Brev iOS/Mac: … 21.12» fra Fiken-chatten.
+

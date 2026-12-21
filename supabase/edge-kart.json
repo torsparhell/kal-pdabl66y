@@ -17,6 +17,11 @@
    "verify_jwt": true
   },
   {
+   "slug": "brev-fiken-sjekk",
+   "mappe": "supabase/functions/brev-fiken-sjekk",
+   "verify_jwt": true
+  },
+  {
    "slug": "brev-hendelse",
    "mappe": "supabase/functions/brev-hendelse",
    "verify_jwt": true

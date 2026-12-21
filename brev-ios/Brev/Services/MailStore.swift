@@ -905,6 +905,14 @@ final class MailStore: ObservableObject {
     /// Hele samtalen e-posten hører til, eldste først: raden i lista den står i, pluss svarene dine fra
     /// Sendt og e-poster fra Arkiv og søk. Tung (går gjennom all e-post): visningene mellomlagrer den og
     /// regner den ut når e-postene endres, ikke ved hver tegning (gj-b14-02).
+    /// Teksten i e-posten hvis den alt er hentet (i minnet eller på disk) – ingen henting fra serveren.
+    /// Brukes av Fiken-sjekken (Haiku), som ellers klarer seg med forhåndsvisningen og vedleggsteksten fra innsamleren.
+    func lagretTekst(_ item: MailItem) -> String? {
+        guard let m = bodies[item.id] ?? BodyDisk.load(item.id) else { return nil }
+        if let t = m.textBody, !t.isEmpty { return String(t.prefix(4000)) }
+        return m.htmlBody.map { String(HTMLText.plain(String($0.prefix(60_000))).prefix(4000)) }
+    }
+
     func samtale(for item: MailItem) -> [MailItem] {
         let alle = Self.collapseThreads(visibleItems).members
         // Samme e-post to ganger (f.eks. i Sendt og i «Alle e-poster») vises én gang, og kladder aldri
@@ -3588,6 +3596,14 @@ final class MailStore: ObservableObject {
     /// EHF fra Fiken videre som PDF (Tor 5.12.2026, se FikenEHF): sendes fra kontoen varselet kom til.
     /// Svarer true bare når serveren har tatt imot e-posten – først da slettes EHF-en i Fiken.
     func sendEHF(fra item: MailItem, til: EmailAddress, emne: String, tekst: String, pdf: Data, filnavn: String) async -> Bool {
+        await sendVidere(fra: item, til: til, emne: emne, tekst: tekst,
+                         vedlegg: [Attachment(filename: filnavn, mimeType: "application/pdf", data: pdf)], merke: "videresendt")
+    }
+
+    /// Sender et bilag videre fra kontoen e-posten kom til – EHF-PDF-er og hytteregninger (Tor 21.12.2026) bruker
+    /// den samme sendingen og det samme kortet
+    func sendVidere(fra item: MailItem, til: EmailAddress, emne: String, tekst: String, vedlegg: [Attachment],
+                    merke: String) async -> Bool {
         guard let account = accounts.account(item.accountID) else {
             actionError = "Fant ikke kontoen e-posten ligger i."
             return false
@@ -3598,9 +3614,9 @@ final class MailStore: ObservableObject {
             recipients: [til],
             subject: emne,
             textBody: tekst,
-            attachments: [Attachment(filename: filnavn, mimeType: "application/pdf", data: pdf)]
+            attachments: vedlegg.isEmpty ? nil : vedlegg
         )
-        email.additionalHeaders = ["X-Brev-EHF": "videresendt"]
+        email.additionalHeaders = ["X-Brev-EHF": merke]
         var entry = OutboxEntry(email, accountID: sending.id, draft: nil)
         entry.sendAfter = nil
         outbox.append(entry)

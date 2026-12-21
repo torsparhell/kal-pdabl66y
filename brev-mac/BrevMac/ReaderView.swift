@@ -490,6 +490,12 @@ struct ReaderView: View {
                     EHFOversiktKnapp { openWindow(id: "nettleser", value: $0) }
                     EHFKort(item: item) { message.textBody ?? message.htmlBody.map(HTMLText.plain) ?? "" }
                 }
+                // Regning for en av hyttene: foreslå å sende den videre til hyttekomiteen (Tor 21.12.2026)
+                if let hytte = Fiken.hytte(item) {
+                    HytteKort(item: item, hytte: hytte, filer: message.attachments) {
+                        message.textBody ?? message.htmlBody.map(HTMLText.plain) ?? ""
+                    }
+                }
                 // «Betal i Fiken» (Tor 7.12.2026): Regnskaps føringsside i et ark, som på iPhone
                 if Fiken.looksLikeInvoice(item), BetalIFiken.gjelder(item), !Fiken.isDismissed(item) || Fiken.sentDate(item) != nil {
                     BetalIFikenRad(item: item, files: message.attachments)

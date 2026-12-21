@@ -20,6 +20,14 @@ struct EHFRegel: Decodable, Hashable, Sendable {
     let gjelder: String?
 }
 
+/// Hyttekomiteen en regning for hytta foreslås sendt videre til (Tor 21.12.2026, tabellen brev_hytte_mottaker)
+struct HytteMottaker: Decodable, Hashable, Sendable {
+    let hytte: String
+    let navn: String
+    let mottaker: String
+    let mottaker_navn: String?
+}
+
 struct EHFSendt: Decodable, Hashable, Sendable {
     let ehf_id: Int64
     let fakturanr: String?
@@ -62,6 +70,7 @@ final class FikenEHF: NSObject, ObservableObject, WKNavigationDelegate {
 
     @Published private(set) var regler: [EHFRegel] = []
     @Published private(set) var sendt: [Int64: EHFSendt] = [:]
+    @Published private(set) var hytter: [HytteMottaker] = []
     @Published private(set) var oppsettLastet = false
 
     enum Feil: LocalizedError {
@@ -119,10 +128,11 @@ final class FikenEHF: NSObject, ObservableObject, WKNavigationDelegate {
     func lastOppsett() async {
         if let laster { return await laster.value }
         let t = Task { @MainActor in
-            struct Svar: Decodable { let regler: [EHFRegel]; let sendt: [EHFSendt] }
+            struct Svar: Decodable { let regler: [EHFRegel]; let sendt: [EHFSendt]; let hytter: [HytteMottaker]? }
             guard let data = try? await PushAPI.rpc("brev_ehf_oppsett"),
                   let svar = try? JSONDecoder().decode(Svar.self, from: data) else { return }
             self.regler = svar.regler
+            self.hytter = svar.hytter ?? []
             self.sendt = Dictionary(svar.sendt.map { ($0.ehf_id, $0) }, uniquingKeysWith: { a, _ in a })
             self.oppsettLastet = true
         }

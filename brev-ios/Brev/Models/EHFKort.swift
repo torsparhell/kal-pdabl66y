@@ -234,6 +234,97 @@ struct EHFKort: View {
     }
 }
 
+// MARK: Hytteregninger videre til hyttekomiteen
+
+/// Regning eller bilag som gjelder Lillebu eller Granholtet (Tor 21.12.2026): Claude Haiku foreslår å sende den videre
+/// til hyttekomiteen, Tor avgjør. Samme kort og samme sending som EHF videre (ikke en egen side), men vedleggene kommer
+/// fra e-posten og det er ingen EHF å slette i Fiken. Er Haiku usikker, står «Send til Fiken» også.
+struct HytteKort: View {
+    let item: MailItem
+    let hytte: String
+    /// Vedleggene i e-posten (regningen) – sendes med
+    let filer: [MessagePart]
+    /// Teksten i e-posten (sendes med under en kort linje)
+    let tekst: () -> String
+
+    @EnvironmentObject var mail: MailStore
+    @ObservedObject private var ehf = FikenEHF.delt
+    @State private var sender = false
+    @State private var feil: String?
+    @AppStorage("brev.hytte.sendt") private var sendtListe = ""
+
+    private var nøkkel: String { Fiken.key(item) }
+    private var mottaker: HytteMottaker? { ehf.hytter.first { $0.hytte == hytte } }
+    private var erSendt: Bool { sendtListe.split(separator: "\n").contains { $0 == nøkkel } }
+
+    var body: some View {
+        Group {
+            if let m = mottaker { kort(m) } else { Color.clear.frame(height: 0) }
+        }
+        .task { if !ehf.oppsettLastet { await ehf.lastOppsett() } }
+    }
+
+    private func kort(_ m: HytteMottaker) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("Gjelder \(m.navn)", systemImage: "house")
+                .font(.subheadline.weight(.semibold))
+            if erSendt {
+                Label("Sendt til \(m.mottaker_navn ?? m.mottaker)", systemImage: "checkmark.circle.fill")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.green)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Til: \(m.mottaker_navn.map { "\($0) (\(m.mottaker))" } ?? m.mottaker)")
+                    ForEach(Array(filer.enumerated()), id: \.offset) { _, f in
+                        Label(VedleggMerke.lesbart(f.suggestedFilename, type: f.contentType), systemImage: "paperclip")
+                            .foregroundStyle(Color.accentColor)
+                    }
+                }
+                .font(.footnote)
+                Button { Task { await send(m) } } label: {
+                    KnappEtikett(tekst: sender ? "Sender" : "Send til \(m.navn.components(separatedBy: " ").first ?? m.navn)",
+                                 symbol: "paperplane", hoyde: 30, fyll: true)
+                }
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
+                .disabled(sender)
+                if let feil {
+                    Label(feil, systemImage: "exclamationmark.triangle.fill")
+                        .font(.footnote).foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.accentColor.opacity(0.35), lineWidth: 0.5)
+        }
+    }
+
+    private func send(_ m: HytteMottaker) async {
+        guard !sender else { return }
+        sender = true
+        defer { sender = false }
+        let emne = "Vs: " + Emne.rent(item.subject)
+        let tekst = "Hei, denne gjelder \(m.navn).\n\n---------- Videresendt ----------\nFra: \(item.senderName) <\(item.senderAddress)>\nEmne: \(item.subject)\n\n" + tekst()
+        let vedlegg = filer.compactMap { f in
+            f.decodedData().map { Attachment(filename: f.suggestedFilename, mimeType: f.contentType, data: $0) }
+        }
+        let ok = await mail.sendVidere(fra: item, til: EmailAddress(name: m.mottaker_navn, address: m.mottaker),
+                                       emne: emne, tekst: tekst, vedlegg: vedlegg, merke: "hytte")
+        if ok {
+            sendtListe = (sendtListe.split(separator: "\n").map(String.init).suffix(500) + [nøkkel]).joined(separator: "\n")
+            feil = nil
+        } else {
+            feil = mail.actionError ?? "E-posten er ikke sendt ennå."
+            mail.actionError = nil
+        }
+    }
+}
+
 // MARK: «Gå til EHF-oversikten» øverst
 
 /// Fiken har lenka nederst i hvert EHF-varsel; i Brev står den som knapp øverst og åpnes i nettleseren
