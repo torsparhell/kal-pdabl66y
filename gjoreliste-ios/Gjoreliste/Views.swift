@@ -224,7 +224,7 @@ struct MainView: View {
                     }
             } else {
                 VStack(spacing: 14) {
-                    Image(systemName: "checkmark.circle").font(.system(size: 40)).foregroundStyle(accent)
+                    Image(systemName: "checkmark.circle").font(.largeTitle).foregroundStyle(accent)
                     Text("Velg en oppgave for å se den her").font(.title3)
                     Text("Eller ta en kort pause").foregroundStyle(.secondary)
                     Button { visSpill = true } label: {

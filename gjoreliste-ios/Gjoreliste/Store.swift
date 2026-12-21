@@ -577,6 +577,15 @@ final class Store: ObservableObject {
         Haptikk.valg()
         await apply(n, undoText: "Viktighet \(v).", prev: cur)
     }
+    /// Prioritet fra valgknappen Dempet / Normal / Hevet (Tor 21.12.2026). «Viktig for meg» og «Kan vente» er slått
+    /// sammen med den, så et gammelt stjernemerke tas bort samtidig.
+    func settPrioritet(_ t: TaskRow, _ p: Prioritet) async {
+        guard let cur = tasks.first(where: { $0.id == t.id }), prioritet(cur) != p || cur.star != nil else { return }
+        freezeOrder()
+        var n = cur; n.imp = p.rawValue; n.star = nil
+        Haptikk.valg()
+        await apply(n, undoText: "Prioritet: \(p.navn.lowercased()).", prev: cur)
+    }
     /// Full (1), halv (0.5) eller av (0) for en del av scoren på denne oppgaven.
     func setAdjust(_ t: TaskRow, _ key: String, _ v: Double) async {
         guard let cur = tasks.first(where: { $0.id == t.id }) else { return }

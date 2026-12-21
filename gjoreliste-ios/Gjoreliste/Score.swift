@@ -90,15 +90,6 @@ extension Store {
     func hev(_ t: TaskRow) async { await setImp(t, prioritet(t) == .hevet ? 3 : 5) }
     /// Ett klikk: demp (eller tilbake til normal hvis den alt er dempet).
     func demp(_ t: TaskRow) async { await setImp(t, prioritet(t) == .dempet ? 3 : 1) }
-    /// Prioritet fra valgknappen Dempet / Normal / Hevet (Tor 21.12.2026). «Viktig for meg» og «Kan vente» er slått
-    /// sammen med den, så et gammelt stjernemerke tas bort samtidig.
-    func settPrioritet(_ t: TaskRow, _ p: Prioritet) async {
-        guard let cur = tasks.first(where: { $0.id == t.id }), prioritet(cur) != p || cur.star != nil else { return }
-        freezeOrder()
-        var n = cur; n.imp = p.rawValue; n.star = nil
-        Haptikk.valg()
-        await apply(n, undoText: "Prioritet: \(p.navn.lowercased()).", prev: cur)
-    }
 
     func scoreParts(_ t: TaskRow, dag: String? = nil) -> [ScorePart] {
         let today = dag ?? self.today
