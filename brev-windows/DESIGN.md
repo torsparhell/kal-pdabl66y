@@ -123,3 +123,9 @@ Tor: «Og brev på windows vil jeg drag and droppe navneboblene. Og bygg de ni t
 - Svarer ikke serveren når en e-post åpnes, vises teksten som ligger på PC-en.
 - Valg tatt uten Tor: navneboblene står foran feltet (ikke inni), og knappen heter «Alle mapper» (Mac har «Innboks / Alle mapper» som to valg).
 
+## Bilder inni teksten i skrivevinduet (Tor 21.12.2026: «innlimte og dratte bilder settes inn der markøren står, andre filer legges ved», ingen skisse)
+- Lim inn et bilde (skjermklipp, kopiert bilde) eller bildefiler (PNG, JPEG, GIF, BMP), eller dra bildefiler inn i teksten: bildet settes inn der markøren står, høyst 560 punkter bredt, og markøren står rett etter. Andre filer legges ved som før. Filer sluppet utenfor teksten legges alltid ved.
+- Bilder i teksten står ikke i vedleggslista og gir ikke binders i Kladd. De sendes sammen med teksten (cid), ikke som vedlegg. Et bilde som er tatt ut av teksten igjen, sendes ikke.
+- Bilder med lengste kant over 1600 punkter krympes til JPEG før de settes inn.
+- Erstatter «innlimte filer og bilder blir vedlegg» fra steg 3 (13.12.2026).
+

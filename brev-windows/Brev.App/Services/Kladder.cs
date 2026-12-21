@@ -48,6 +48,20 @@ namespace Brev.Win.Services
         public string Type { get; set; } = "application/octet-stream";
 
         public long Storrelse { get; set; }
+
+        /// <summary>
+        /// Bildet står inni teksten (limt eller dratt inn der markøren sto): Content-ID-en HTML-en peker på
+        /// («cid:…»). null = vanlig vedlegg. Tas bildet ut av teksten igjen, sendes det ikke.
+        /// </summary>
+        public string? InniTeksten { get; set; }
+
+        /// <summary>
+        /// Størrelsen bildet vises med i teksten (punkter). Hvert bilde i en kladd har sin egen størrelse – slik
+        /// kjennes det igjen i teksten (se RikTekst.BilderIDokumentet).
+        /// </summary>
+        public int Bredde { get; set; }
+
+        public int Hoyde { get; set; }
     }
 
     /// <summary>
@@ -430,7 +444,7 @@ namespace Brev.Win.Services
                 Preview = forhand + kladd.EgenTekst.Replace("\n", " "),
                 Date = kladd.Endret,
                 IsRead = true,
-                HasAttachments = kladd.Vedlegg.Count > 0,
+                HasAttachments = kladd.Vedlegg.Any(v => v.InniTeksten == null), // bilder inni teksten er ikke vedlegg
                 To = kladd.Til.ToList(),
                 Cc = kladd.Kopi.ToList(),
             };

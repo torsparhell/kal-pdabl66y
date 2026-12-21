@@ -1210,4 +1210,4 @@ Hele beskrivelsen: `brev-windows/DESIGN.md` «Ni ting uten skisse». Ikke prøvd
 
 ## 22.12.2026 – Brev Windows: rettinger etter de ni tingene (samme bestilling, Tor 21.12 kl. 23:41)
 - Utsatt e-post kommer alltid tilbake (også når den er eldre enn de 60 nyeste), angre på «Avvis forslaget» og på «Send og arkiver», møtetidspunkt på møtesvar-linjene, Googles invitasjonstekst ryddes («Ryddet av Brev · Vis original»), merket «· Til Lillebu»/«· Til Granholtet» på raden, og «Ingen svar fra …» med «Ferdig» øverst i innboksen. Nytt på skjermen: merket på raden og linjene øverst i innboksen. Angre: `git revert` commiten «Brev Windows: utsatt e-post kommer alltid tilbake …».
-
+- Brev Windows 22.12.2026: bilder som limes eller dras inn i teksten i skrivevinduet, settes inn der markøren står. **Endrer oppførsel:** før ble de vedlegg. Angre: revert «bilder inni teksten i skrivevinduet».

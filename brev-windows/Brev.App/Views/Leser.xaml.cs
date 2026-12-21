@@ -351,7 +351,7 @@ namespace Brev.Win.Views
             AvmeldRad.Visibility = Visibility.Collapsed;
             _avmeld = null;
             Vedlegg.Children.Clear();
-            foreach (KladdVedlegg v in kladd.Vedlegg)
+            foreach (KladdVedlegg v in kladd.Vedlegg.Where(v => v.InniTeksten == null))
             {
                 Vedlegg.Children.Add(KladdVedleggskort(kladd, v));
             }
@@ -375,7 +375,24 @@ namespace Brev.Win.Views
                     (kladd.Type == KladdType.Videresend ? "Videresender e-post fra " : "Svar på e-post fra ")
                     + kladd.Original.FromDisplay + " (" + Datotekst.Lang(kladd.Original.Date) + ")") + "</div>";
             }
-            await VisHtmlAsync(EpostHtml.Lag(new MessageBody { Html = "<div style=\"font-family:'Segoe UI',sans-serif\">" + html + "</div>" }), versjon);
+            // Bildene som står inni teksten, vises der de står
+            var bilder = new Dictionary<string, InlineImage>(StringComparer.Ordinal);
+            foreach (KladdVedlegg v in kladd.Vedlegg.Where(v => v.InniTeksten != null && html.Contains("cid:" + v.InniTeksten, StringComparison.Ordinal)))
+            {
+                try
+                {
+                    bilder[v.InniTeksten!] = new InlineImage(v.InniTeksten!, v.Type, await File.ReadAllBytesAsync(KladdLager.VedleggsSti(kladd, v)));
+                }
+                catch (Exception feil)
+                {
+                    Logg.Feil("Lese bilde i kladden", feil);
+                }
+            }
+            if (versjon != _versjon)
+            {
+                return;
+            }
+            await VisHtmlAsync(EpostHtml.Lag(new MessageBody { Html = "<div style=\"font-family:'Segoe UI',sans-serif\">" + html + "</div>", InlineImages = bilder }), versjon);
         }
 
         /// <summary>Lest/ulest og festet på knappene, og hvilke knapper som vises (e-post eller kladd).</summary>

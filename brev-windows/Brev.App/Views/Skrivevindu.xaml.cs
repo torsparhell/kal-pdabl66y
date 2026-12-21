@@ -546,7 +546,7 @@ namespace Brev.Win.Views
                 _kladd.Emne = EmneFelt.Text ?? "";
                 Tekstfelt.Document.GetText(TextGetOptions.FormatRtf, out string rtf);
                 _kladd.Rtf = rtf ?? "";
-                (string html, string tekst) = RikTekst.Lag(Tekstfelt.Document);
+                (string html, string tekst) = RikTekst.Lag(Tekstfelt.Document, BilderITeksten(), _kladd.Rtf);
                 _kladd.Html = html;
                 _kladd.Tekst = tekst;
                 _kladd.Apen = apen;
@@ -838,7 +838,8 @@ namespace Brev.Win.Views
         }
 
         /// <summary>
-        /// Lim inn: tekst limes inn uten fremmed formatering (skrift, farger), filer og bilder legges ved.
+        /// Lim inn: tekst limes inn uten fremmed formatering (skrift, farger). Bilder settes inn der markøren står
+        /// (som iPhone/Mac); andre filer legges ved.
         /// </summary>
         private void Tekstfelt_Paste(object sender, TextControlPasteEventArgs e)
         {
@@ -865,7 +866,7 @@ namespace Brev.Win.Views
             else if (innhold.Contains(StandardDataFormats.Bitmap))
             {
                 e.Handled = true;
-                _ = LeggVedBildeAsync(innhold);
+                _ = LimInnBildeAsync(innhold);
             }
         }
 
@@ -890,7 +891,7 @@ namespace Brev.Win.Views
             try
             {
                 IReadOnlyList<IStorageItem> filer = await innhold.GetStorageItemsAsync();
-                await LeggVedAsync(filer);
+                await SettInnEllerLeggVedAsync(filer);
             }
             catch (Exception feil)
             {
@@ -899,36 +900,169 @@ namespace Brev.Win.Views
             }
         }
 
-        /// <summary>Et kopiert bilde (skjermklipp o.l.) legges ved som PNG.</summary>
-        private async Task LeggVedBildeAsync(DataPackageView innhold)
+        /// <summary>Et kopiert bilde (skjermklipp o.l.) settes inn i teksten der markøren står.</summary>
+        private async Task LimInnBildeAsync(DataPackageView innhold)
         {
             try
             {
                 RandomAccessStreamReference referanse = await innhold.GetBitmapAsync();
                 using IRandomAccessStreamWithContentType kilde = await referanse.OpenReadAsync();
-                BitmapDecoder leser = await BitmapDecoder.CreateAsync(kilde);
-                PixelDataProvider punkter = await leser.GetPixelDataAsync();
-                using var ut = new InMemoryRandomAccessStream();
-                BitmapEncoder skriver = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, ut);
-                skriver.SetPixelData(leser.BitmapPixelFormat, leser.BitmapAlphaMode, leser.PixelWidth, leser.PixelHeight,
-                    leser.DpiX, leser.DpiY, punkter.DetachPixelData());
-                await skriver.FlushAsync();
-
-                ut.Seek(0);
-                using Stream strom = ut.AsStream();
                 using var minne = new MemoryStream();
-                await strom.CopyToAsync(minne);
-
+                using (Stream strom = kilde.AsStreamForRead())
+                {
+                    await strom.CopyToAsync(minne);
+                }
                 string navn = "Bilde " + DateTime.Now.ToString("dd.MM.yyyy HH.mm") + ".png";
-                _kladd.Vedlegg.Add(await KladdLager.LeggVedAsync(_kladd, navn, minne.ToArray(), "image/png"));
-                ByggVedlegg();
+                await SettInnBildeAsync(minne.ToArray(), navn);
                 Endret();
             }
             catch (Exception feil)
             {
                 Logg.Feil("Lime inn bilde", feil);
-                VisFeil("Bildet kunne ikke legges ved", feil);
+                VisFeil("Bildet kunne ikke settes inn", feil);
             }
+        }
+
+        // =====================================================================
+        // Bilder inni teksten
+        // =====================================================================
+
+        /// <summary>Bredeste bilde i teksten (punkter). Større bilder vises så brede, men åpnes i full størrelse hos mottakeren.</summary>
+        private const int MaksBildebredde = 560;
+
+        /// <summary>Bilder med flere punkter enn dette på den lengste kanten krympes før de settes inn (Tor: bilder trenger ikke høy oppløsning).</summary>
+        private const uint MaksBildekant = 1600;
+
+        /// <summary>Filtypene skrivefeltet kan vise inni teksten. Andre bilder (HEIC, WebP, SVG) legges ved som filer.</summary>
+        private static readonly string[] BildeTyper = { ".png", ".jpg", ".jpeg", ".gif", ".bmp" };
+
+        private static bool ErBildefil(string navn) =>
+            BildeTyper.Contains(Path.GetExtension(navn ?? "").ToLowerInvariant());
+
+        /// <summary>Bildene som er satt inn i teksten i denne kladden (også dem som er tatt ut igjen – de sendes ikke).</summary>
+        private List<RikTekst.Bilde> BilderITeksten() =>
+            _kladd.Vedlegg.Where(v => v.InniTeksten != null)
+                .Select(v => new RikTekst.Bilde(v.InniTeksten!, v.Bredde, v.Hoyde))
+                .ToList();
+
+        /// <summary>Vedleggene som står i vedleggslista (ikke bildene inni teksten).</summary>
+        private List<KladdVedlegg> VanligeVedlegg() => _kladd.Vedlegg.Where(v => v.InniTeksten == null).ToList();
+
+        /// <summary>
+        /// Setter bildet inn i teksten der markøren står. Bildet gjøres om til PNG eller JPEG i passe størrelse,
+        /// lagres i kladdens mappe og sendes sammen med teksten («cid:…»), ikke som eget vedlegg.
+        /// Kan det ikke vises inni teksten, legges det ved som fil i stedet.
+        /// </summary>
+        private async Task SettInnBildeAsync(byte[] data, string navn)
+        {
+            byte[] ferdig;
+            string type;
+            uint bredde, hoyde;
+            try
+            {
+                using var inn = new InMemoryRandomAccessStream();
+                await inn.WriteAsync(System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.AsBuffer(data));
+                inn.Seek(0);
+                BitmapDecoder leser = await BitmapDecoder.CreateAsync(inn);
+                bredde = leser.OrientedPixelWidth;
+                hoyde = leser.OrientedPixelHeight;
+                uint lengst = Math.Max(bredde, hoyde);
+                bool erPng = leser.DecoderInformation.CodecId == BitmapDecoder.PngDecoderId;
+                bool erJpeg = leser.DecoderInformation.CodecId == BitmapDecoder.JpegDecoderId;
+                bool erGif = leser.DecoderInformation.CodecId == BitmapDecoder.GifDecoderId;
+                if (lengst <= MaksBildekant && (erPng || erJpeg || erGif))
+                {
+                    ferdig = data; // passe stort og i et format alle e-postprogrammer viser: brukes som det er
+                    type = erPng ? "image/png" : erJpeg ? "image/jpeg" : "image/gif";
+                }
+                else
+                {
+                    double skala = lengst > MaksBildekant ? (double)MaksBildekant / lengst : 1;
+                    var form = new BitmapTransform
+                    {
+                        ScaledWidth = Math.Max(1, (uint)Math.Round(bredde * skala)),
+                        ScaledHeight = Math.Max(1, (uint)Math.Round(hoyde * skala)),
+                        InterpolationMode = BitmapInterpolationMode.Fant,
+                    };
+                    PixelDataProvider punkter = await leser.GetPixelDataAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied,
+                        form, ExifOrientationMode.RespectExifOrientation, ColorManagementMode.DoNotColorManage);
+                    // Bilder og skjermklipp blir JPEG når de er krympet (små filer); ellers PNG (skarp tekst)
+                    bool somJpeg = lengst > MaksBildekant;
+                    using var ut = new InMemoryRandomAccessStream();
+                    BitmapEncoder skriver = await BitmapEncoder.CreateAsync(somJpeg ? BitmapEncoder.JpegEncoderId : BitmapEncoder.PngEncoderId, ut);
+                    skriver.SetPixelData(BitmapPixelFormat.Bgra8, somJpeg ? BitmapAlphaMode.Ignore : BitmapAlphaMode.Premultiplied,
+                        form.ScaledWidth, form.ScaledHeight, 96, 96, punkter.DetachPixelData());
+                    await skriver.FlushAsync();
+                    ut.Seek(0);
+                    using var minne = new MemoryStream();
+                    using (Stream strom = ut.AsStreamForRead())
+                    {
+                        await strom.CopyToAsync(minne);
+                    }
+                    ferdig = minne.ToArray();
+                    type = somJpeg ? "image/jpeg" : "image/png";
+                    bredde = form.ScaledWidth;
+                    hoyde = form.ScaledHeight;
+                    navn = Path.ChangeExtension(navn, somJpeg ? ".jpg" : ".png");
+                }
+            }
+            catch (Exception feil)
+            {
+                // Ikke et bilde Windows kan lese: legg det ved som vanlig fil, så ingenting går tapt
+                Logg.Feil("Lese bildet som skulle inn i teksten", feil);
+                _kladd.Vedlegg.Add(await KladdLager.LeggVedAsync(_kladd, navn, data));
+                ByggVedlegg(foldUt: true);
+                return;
+            }
+
+            int visBredde = (int)Math.Min(bredde, (uint)MaksBildebredde);
+            int visHoyde = Math.Max(1, (int)Math.Round((double)hoyde * visBredde / Math.Max(1, bredde)));
+            // Hvert bilde i kladden får sin egen størrelse (høyden justeres et punkt om gangen): slik kjennes det
+            // igjen i teksten når e-posten lages
+            while (visHoyde > 1 && _kladd.Vedlegg.Any(v => v.InniTeksten != null && v.Bredde == visBredde && v.Hoyde == visHoyde))
+            {
+                visHoyde--;
+            }
+            KladdVedlegg vedlegg = await KladdLager.LeggVedAsync(_kladd, navn, ferdig, type);
+            vedlegg.InniTeksten = Guid.NewGuid().ToString("N") + "@brev";
+            vedlegg.Bredde = visBredde;
+            vedlegg.Hoyde = visHoyde;
+            _kladd.Vedlegg.Add(vedlegg);
+
+            using var bilde = new InMemoryRandomAccessStream();
+            await bilde.WriteAsync(System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.AsBuffer(ferdig));
+            bilde.Seek(0);
+            ITextSelection valg = Tekstfelt.Document.Selection;
+            // Beskrivelsen er Content-ID-en: slik kjennes bildet igjen når teksten gjøres om til HTML (RikTekst)
+            int plass = Math.Min(valg.StartPosition, valg.EndPosition);
+            valg.InsertImage(visBredde, visHoyde, 0, VerticalCharacterAlignment.Baseline, vedlegg.InniTeksten, bilde);
+            // Markøren rett etter bildet, så det du skriver videre havner etter det (bildet er ett tegn i teksten)
+            Tekstfelt.Document.Selection.SetRange(plass + 1, plass + 1);
+            Tekstfelt.Focus(FocusState.Programmatic);
+        }
+
+        /// <summary>Bildefiler settes inn i teksten der markøren står; resten gis tilbake og legges ved som vanlig.</summary>
+        private async Task<List<IStorageItem>> SettInnBildefilerAsync(IEnumerable<IStorageItem> elementer)
+        {
+            var resten = new List<IStorageItem>();
+            foreach (IStorageItem element in elementer)
+            {
+                if (element is StorageFile fil && ErBildefil(fil.Name))
+                {
+                    try
+                    {
+                        byte[] data = await File.ReadAllBytesAsync(fil.Path);
+                        await SettInnBildeAsync(data, fil.Name);
+                        continue;
+                    }
+                    catch (Exception feil)
+                    {
+                        Logg.Feil("Sette bildefil inn i teksten", feil);
+                    }
+                }
+                resten.Add(element);
+            }
+            return resten;
         }
 
         // =====================================================================
@@ -1127,6 +1261,20 @@ namespace Brev.Win.Views
             }
         }
 
+        /// <summary>Limt eller dratt inn i teksten: bilder inn der markøren står, andre filer legges ved.</summary>
+        private async Task SettInnEllerLeggVedAsync(IEnumerable<IStorageItem> elementer)
+        {
+            List<IStorageItem> resten = await SettInnBildefilerAsync(elementer);
+            if (resten.Count > 0)
+            {
+                await LeggVedAsync(resten);
+            }
+            else
+            {
+                Endret();
+            }
+        }
+
         private async Task LeggVedAsync(IEnumerable<IStorageItem> elementer)
         {
             int mapper = 0;
@@ -1167,7 +1315,8 @@ namespace Brev.Win.Views
         private void ByggVedlegg(bool foldUt = false)
         {
             VedleggPanel.Children.Clear();
-            int antall = _kladd.Vedlegg.Count;
+            List<KladdVedlegg> vanlige = VanligeVedlegg();
+            int antall = vanlige.Count;
             if (antall > 0)
             {
                 if (foldUt)
@@ -1178,7 +1327,7 @@ namespace Brev.Win.Views
                 hode.Children.Add(new FontIcon { Glyph = "\uE723", FontSize = 14 });
                 hode.Children.Add(new TextBlock
                 {
-                    Text = (antall == 1 ? "1 vedlegg" : antall + " vedlegg") + " · " + Datotekst.Storrelse(_kladd.Vedlegg.Sum(v => v.Storrelse)),
+                    Text = (antall == 1 ? "1 vedlegg" : antall + " vedlegg") + " · " + Datotekst.Storrelse(vanlige.Sum(v => v.Storrelse)),
                 });
                 hode.Children.Add(new FontIcon { Glyph = _vedleggApent ? "\uE70E" : "\uE70D", FontSize = 10, VerticalAlignment = VerticalAlignment.Center });
                 var knapp = new Button
@@ -1198,7 +1347,7 @@ namespace Brev.Win.Views
                 VedleggPanel.Children.Add(knapp);
                 if (_vedleggApent)
                 {
-                    foreach (KladdVedlegg vedlegg in _kladd.Vedlegg)
+                    foreach (KladdVedlegg vedlegg in vanlige)
                     {
                         VedleggPanel.Children.Add(Vedleggskort(vedlegg));
                     }
@@ -1349,7 +1498,15 @@ namespace Brev.Win.Views
             try
             {
                 IReadOnlyList<IStorageItem> filer = await e.DataView.GetStorageItemsAsync();
-                await LeggVedAsync(filer);
+                // Sluppet i teksten: bilder inn der markøren står. Sluppet et annet sted i vinduet: alt legges ved.
+                if (ReferenceEquals(sender, Tekstfelt))
+                {
+                    await SettInnEllerLeggVedAsync(filer);
+                }
+                else
+                {
+                    await LeggVedAsync(filer);
+                }
             }
             catch (Exception feil)
             {

@@ -77,8 +77,7 @@ og står under Innstillinger → Generelt.
 - **Lista blir stående** der du var: henting og ny e-post flytter den aldri, og Brev åpner i samme postkasse og på
   samme sted som da du lukket den.
 
-Kladder lagres også i Kladd-mappa på serveren når skrivevinduet lukkes (20.12.2026). Ikke ennå: bilder inni teksten (innlimte bilder
-blir vedlegg), «Send senere» og påminnelser, merke som besvart, søk på serveren, Utsett, Filtre.
+Kladder lagres også i Kladd-mappa på serveren når skrivevinduet lukkes (20.12.2026). Bilder du limer eller drar inn i teksten, settes inn der markøren står (22.12.2026); andre filer legges ved. Ikke ennå: «Send senere» og påminnelser, merke som besvart, søk på serveren, Utsett, Filtre.
 
 ## Nytt natt til 22.12.2026 (paritet med iPhone og Mac)
 

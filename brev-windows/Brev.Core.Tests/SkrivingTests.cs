@@ -220,4 +220,30 @@ public class SkrivingTests
             MessageComposer.UtenGoogleOmdirigering(inn));
         Assert.Equal("Ingen lenker her", MessageComposer.UtenGoogleOmdirigering("Ingen lenker her"));
     }
+
+    [Fact]
+    public void Bilde_inni_teksten_sendes_sammen_med_teksten_ikke_som_vedlegg()
+    {
+        var melding = new OutgoingMessage
+        {
+            From = new EmailAddress("Tor", "tor@eksempel.no"),
+            To = new[] { new EmailAddress("Kari", "kari@eksempel.no") },
+            Subject = "Bilde",
+            TextBody = "Se her",
+            HtmlBody = "<div>Se her <img src=\"cid:abc@brev\"></div>",
+            Attachments = new[]
+            {
+                new OutgoingAttachment("bilde.png", "image/png", new byte[] { 1, 2, 3 }, "abc@brev"),
+                new OutgoingAttachment("tatt-ut.png", "image/png", new byte[] { 4 }, "borte@brev"),
+                new OutgoingAttachment("notat.pdf", "application/pdf", new byte[] { 5 }),
+            },
+        };
+        var mime = MessageComposer.Build(melding);
+        var deler = mime.BodyParts.OfType<MimeKit.MimePart>().ToList();
+        var bilde = deler.Single(d => d.ContentId == "abc@brev");
+        Assert.False(bilde.IsAttachment);
+        // Et bilde HTML-en ikke peker på (tatt ut av teksten), og vanlige filer, er vanlige vedlegg
+        Assert.Equal(new[] { "notat.pdf", "tatt-ut.png" }, mime.Attachments.OfType<MimeKit.MimePart>().Select(a => a.FileName).OrderBy(n => n).ToArray());
+        Assert.Contains("cid:abc@brev", mime.HtmlBody);
+    }
 }

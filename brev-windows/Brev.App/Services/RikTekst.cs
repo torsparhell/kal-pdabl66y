@@ -19,20 +19,104 @@ namespace Brev.Win.Services
 
         private static readonly Regex Nettadresse = new Regex(@"\b(https?://[^\s<>""]+|www\.[^\s<>""]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-        /// <summary>Teksten i dokumentet som ren tekst (linjeskift som \n, uten det siste tomme avsnittet).</summary>
+        /// <summary>Tegnet skrivefeltet har der et bilde står inni teksten.</summary>
+        public const char Bildetegn = '\uFFFC';
+
+        /// <summary>Et bilde inni teksten: Content-ID-en («cid:…») og størrelsen det vises med (punkter).</summary>
+        public sealed record Bilde(string Id, int Bredde, int Hoyde);
+
+        // Hvert bilde i RTF-en: {\pict … \picwgoal<bredde i twips>\pichgoal<høyde i twips> <data>}
+        private static readonly Regex BildeIRtf = new Regex(@"\\pict\b(.{0,600}?)\\picwgoal(\d+)\\pichgoal(\d+)",
+            RegexOptions.Compiled | RegexOptions.Singleline);
+
+        /// <summary>Teksten i dokumentet som ren tekst (linjeskift som \n, uten det siste tomme avsnittet og uten bilder).</summary>
         public static string Ren(RichEditTextDocument dokument)
         {
             dokument.GetText(TextGetOptions.NoHidden, out string tekst);
-            return Normaliser(tekst);
+            return Normaliser((tekst ?? "").Replace(Bildetegn.ToString(), ""));
         }
 
-        /// <summary>HTML-utgaven og ren tekst-utgaven av dokumentet.</summary>
-        public static (string Html, string Tekst) Lag(RichEditTextDocument dokument)
+        /// <summary>
+        /// Bildene som står i dokumentet nå, i rekkefølgen de står. Skrivefeltet husker ikke hvilket bilde som er
+        /// hvilket (beskrivelsen blir borte når kladden lagres), men RTF-en har bildene i rekkefølge med størrelsen
+        /// de vises med – og hvert bilde i en kladd settes inn med sin egen størrelse. Slik stemmer rekkefølgen også
+        /// etter at bilder er flyttet eller tatt ut.
+        /// </summary>
+        public static List<Bilde> BilderIDokumentet(string? rtf, IReadOnlyList<Bilde> kjente)
+        {
+            var ut = new List<Bilde>();
+            if (string.IsNullOrEmpty(rtf) || kjente.Count == 0)
+            {
+                return ut;
+            }
+            var brukt = new HashSet<string>(StringComparer.Ordinal);
+            foreach (Match m in BildeIRtf.Matches(rtf))
+            {
+                if (!int.TryParse(m.Groups[2].Value, out int bredde) || !int.TryParse(m.Groups[3].Value, out int hoyde))
+                {
+                    continue;
+                }
+                // Et bilde som er satt inn mens vinduet har stått åpent, har Content-ID-en som beskrivelse
+                Bilde? medNavn = null;
+                foreach (Bilde b in kjente)
+                {
+                    if (m.Groups[1].Value.Contains(b.Id, StringComparison.Ordinal))
+                    {
+                        medNavn = b;
+                        break;
+                    }
+                }
+                if (medNavn != null)
+                {
+                    brukt.Add(medNavn.Id);
+                    ut.Add(medNavn);
+                    continue;
+                }
+                // 15 twips per punkt. Først et bilde som ikke er brukt ennå; samme bilde kan stå to ganger (kopiert i teksten)
+                Bilde? treff = Finn(kjente, bredde, hoyde, brukt, noyaktig: true)
+                    ?? Finn(kjente, bredde, hoyde, brukt, noyaktig: false)
+                    ?? Finn(kjente, bredde, hoyde, null, noyaktig: true)
+                    ?? Finn(kjente, bredde, hoyde, null, noyaktig: false);
+                if (treff != null)
+                {
+                    brukt.Add(treff.Id);
+                    ut.Add(treff);
+                }
+            }
+            return ut;
+        }
+
+        private static Bilde? Finn(IReadOnlyList<Bilde> kjente, int breddeTwips, int hoydeTwips, HashSet<string>? brukt, bool noyaktig)
+        {
+            foreach (Bilde b in kjente)
+            {
+                if (brukt != null && brukt.Contains(b.Id))
+                {
+                    continue;
+                }
+                bool bredde = Math.Abs(b.Bredde * 15 - breddeTwips) <= 8;
+                // Kladder fra før høyden ble lagret (0), og bilder Tor har dratt i størrelsen på: bredden holder
+                bool hoyde = b.Hoyde > 0 && Math.Abs(b.Hoyde * 15 - hoydeTwips) <= 8;
+                if (noyaktig ? bredde && hoyde : bredde || b.Hoyde == 0)
+                {
+                    return b;
+                }
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// HTML-utgaven og ren tekst-utgaven av dokumentet. <paramref name="bilder"/>: bildene som er satt inn i
+        /// teksten i denne kladden, og <paramref name="rtf"/>: dokumentet som RTF (sier hvilke som står der nå).
+        /// </summary>
+        public static (string Html, string Tekst) Lag(RichEditTextDocument dokument, IReadOnlyList<Bilde>? bilder = null, string? rtf = null)
         {
             string ren = Ren(dokument);
             try
             {
-                return (LagHtml(dokument), ren);
+                IReadOnlyList<Bilde> kjente = bilder ?? new List<Bilde>();
+                var ko = new Queue<Bilde>(BilderIDokumentet(rtf, kjente));
+                return (LagHtml(dokument, kjente.Count > 0, ko), ren);
             }
             catch (Exception feil)
             {
@@ -55,7 +139,7 @@ namespace Brev.Win.Services
         private static string Normaliser(string tekst) =>
             (tekst ?? "").Replace("\r\n", "\n").Replace('\r', '\n').Replace('\v', '\n').TrimEnd('\n', ' ');
 
-        private static string LagHtml(RichEditTextDocument dokument)
+        private static string LagHtml(RichEditTextDocument dokument, bool harBilder, Queue<Bilde> bilder)
         {
             ITextRange alt = dokument.GetRange(0, 0);
             int lengde = alt.StoryLength;
@@ -96,7 +180,7 @@ namespace Brev.Win.Services
                     apenListe = liste;
                 }
 
-                string innhold = Avsnitt(dokument, start, slutt, ref biter);
+                string innhold = Avsnitt(dokument, start, slutt, ref biter, harBilder, bilder);
                 if (liste != null)
                 {
                     html.Append("<li>").Append(innhold).Append("</li>");
@@ -122,7 +206,7 @@ namespace Brev.Win.Services
         }
 
         /// <summary>Ett avsnitt: bitene med lik formatering etter hverandre.</summary>
-        private static string Avsnitt(RichEditTextDocument dokument, int start, int slutt, ref int biter)
+        private static string Avsnitt(RichEditTextDocument dokument, int start, int slutt, ref int biter, bool harBilder, Queue<Bilde> bilder)
         {
             var ut = new StringBuilder();
             int pos = start;
@@ -138,6 +222,10 @@ namespace Brev.Win.Services
                 }
                 bit = dokument.GetRange(b0, b1);
                 bit.GetText(TextGetOptions.NoHidden, out string tekst);
+                if (harBilder)
+                {
+                    tekst = MedBildetegn(dokument, b0, b1, tekst ?? "");
+                }
                 tekst = (tekst ?? "").Replace("\r", "").Replace("\n", "").Replace('\v', '\n');
 
                 if (tekst.Length > 0)
@@ -149,7 +237,16 @@ namespace Brev.Win.Services
                     string lenke = LenkeAdresse(bit);
 
                     string del = WebUtility.HtmlEncode(tekst).Replace("\n", "<br>");
-                    if (lenke.Length > 0)
+                    bool harBilde = del.IndexOf(Bildetegn) >= 0;
+                    if (harBilde)
+                    {
+                        del = SettInnBilder(del, bilder);
+                    }
+                    if (harBilde)
+                    {
+                        understrek = false; // et bilde skal ikke lenkes eller strekes under som tekst
+                    }
+                    else if (lenke.Length > 0)
                     {
                         del = "<a href=\"" + WebUtility.HtmlEncode(lenke) + "\">" + del + "</a>";
                         understrek = false;
@@ -176,6 +273,62 @@ namespace Brev.Win.Services
             }
             return ut.ToString();
         }
+
+        /// <summary>
+        /// Teksten i biten med et bildetegn der det står et bilde. Skrivefeltet tar ikke bildene med i vanlig tekst,
+        /// men gir en beskrivelse («Image») når det blir bedt om det: gir biten mer tekst da, står det bilder i den,
+        /// og tegnene sjekkes ett for ett (bare i biter med bilder, så det koster lite).
+        /// </summary>
+        private static string MedBildetegn(RichEditTextDocument dokument, int b0, int b1, string tekst)
+        {
+            dokument.GetRange(b0, b1).GetText(TextGetOptions.NoHidden | TextGetOptions.UseObjectText, out string medBilder);
+            if ((medBilder ?? "").Length == tekst.Length)
+            {
+                return tekst;
+            }
+            var ut = new StringBuilder(tekst.Length + 4);
+            for (int p = b0; p < b1 && p - b0 < 20_000; p++)
+            {
+                ITextRange ett = dokument.GetRange(p, p + 1);
+                ett.GetText(TextGetOptions.NoHidden, out string vanlig);
+                ett.GetText(TextGetOptions.NoHidden | TextGetOptions.UseObjectText, out string somBilde);
+                // Et bilde er ett tegn (et mellomrom i vanlig tekst) som blir til beskrivelsen når den bes om
+                if (!string.Equals(vanlig ?? "", somBilde ?? "", StringComparison.Ordinal) && !string.IsNullOrEmpty(somBilde))
+                {
+                    ut.Append(Bildetegn);
+                }
+                else
+                {
+                    ut.Append(vanlig);
+                }
+            }
+            return ut.ToString();
+        }
+
+        /// <summary>Bytter hvert bildetegn med bildet som står der (eller ingenting når bildet ikke er kjent).</summary>
+        private static string SettInnBilder(string kodet, Queue<Bilde> bilder)
+        {
+            var ut = new StringBuilder(kodet.Length + 96);
+            foreach (char c in kodet)
+            {
+                if (c != Bildetegn)
+                {
+                    ut.Append(c);
+                    continue;
+                }
+                if (bilder.Count == 0)
+                {
+                    continue;
+                }
+                ut.Append(BildeTagg(bilder.Dequeue()));
+            }
+            return ut.ToString();
+        }
+
+        private static string BildeTagg(Bilde b) =>
+            "<img src=\"cid:" + WebUtility.HtmlEncode(b.Id) + "\" alt=\"\""
+            + (b.Bredde > 0 ? " width=\"" + b.Bredde + "\"" : "")
+            + " style=\"max-width:100%;height:auto\">";
 
         /// <summary>Lenken på biten (RichEditBox lagrer den som «"adresse"»), eller tom tekst.</summary>
         private static string LenkeAdresse(ITextRange bit)

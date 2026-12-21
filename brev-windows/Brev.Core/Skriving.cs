@@ -7,7 +7,11 @@ using MimeKit.Utils;
 namespace Brev.Core;
 
 /// <summary>Et vedlegg som skal sendes.</summary>
-public sealed record OutgoingAttachment(string FileName, string ContentType, byte[] Data);
+/// <param name="ContentId">
+/// Satt når vedlegget er et bilde som står inni teksten (HTML-en peker på det med «cid:…»). Da sendes det
+/// sammen med teksten, ikke som eget vedlegg.
+/// </param>
+public sealed record OutgoingAttachment(string FileName, string ContentType, byte[] Data, string? ContentId = null);
 
 /// <summary>En e-post som skal sendes (eller er under skriving).</summary>
 public sealed record OutgoingMessage
@@ -304,7 +308,16 @@ public static class MessageComposer
         {
             if (!ContentType.TryParse(attachment.ContentType, out var type) || type == null)
                 type = new ContentType("application", "octet-stream");
-            builder.Attachments.Add(string.IsNullOrWhiteSpace(attachment.FileName) ? "vedlegg" : attachment.FileName, attachment.Data, type);
+            var navn = string.IsNullOrWhiteSpace(attachment.FileName) ? "vedlegg" : attachment.FileName;
+            // Bilde inni teksten: følger HTML-en (multipart/related) og vises der «cid:…» står
+            if (!string.IsNullOrWhiteSpace(attachment.ContentId) && !string.IsNullOrEmpty(message.HtmlBody)
+                && message.HtmlBody.Contains("cid:" + attachment.ContentId, StringComparison.Ordinal))
+            {
+                var bilde = builder.LinkedResources.Add(navn, attachment.Data, type);
+                bilde.ContentId = attachment.ContentId;
+                continue;
+            }
+            builder.Attachments.Add(navn, attachment.Data, type);
         }
         mime.Body = builder.ToMessageBody();
         if (message.ExtraHeaders != null)

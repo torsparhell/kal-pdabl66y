@@ -569,13 +569,18 @@ namespace Brev.Win.Services
             var vedlegg = new List<OutgoingAttachment>();
             foreach (KladdVedlegg v in kladd.Vedlegg)
             {
+                // Et bilde som er tatt ut av teksten igjen, sendes ikke
+                if (v.InniTeksten != null && !(kladd.Html ?? "").Contains("cid:" + v.InniTeksten, StringComparison.Ordinal))
+                {
+                    continue;
+                }
                 string sti = KladdLager.VedleggsSti(kladd, v);
                 if (!File.Exists(sti))
                 {
                     throw new MailException(MailErrorKind.InvalidMessage,
                         "Vedlegget «" + v.Navn + "» finnes ikke lenger på PC-en. Fjern det og legg det ved på nytt.", konto.Id);
                 }
-                vedlegg.Add(new OutgoingAttachment(v.Navn, v.Type, await File.ReadAllBytesAsync(sti)));
+                vedlegg.Add(new OutgoingAttachment(v.Navn, v.Type, await File.ReadAllBytesAsync(sti), v.InniTeksten));
             }
             return Bygg(kladd, konto, vedlegg);
         }
