@@ -28,6 +28,9 @@ gjennomgått»). **Les denne før du starter en gjennomgang av koden**, uansett 
 Hele kodebasen skal **ikke** leses på nytt. Det gjøres bare når Tor sier det uttrykkelig («les hele kodebasen på
 nytt»), og da sier du først hva det koster (over 5 mill. tokens).
 
+## På API-kreditten (fra 21.12.2026)
+En gjennomgang kan kjøres uten abonnementskvote: `python3 .github/scripts/gjennomgang-biter.py` viser bitene (én app-familie per bit, høyst ca. 150k tokens). Start én bit: `gh api -X POST repos/torsparhell/kal-pdabl66y/actions/workflows/planlagt-claude.yml/dispatches -f ref=main -f 'inputs[jobb]=gjennomgang' -f 'inputs[bit]=<bit>'`. Flere biter kan gå samtidig. Sonnet leser og fører funn i `feiljakt_funn` (kilde `gjennomgang-kreditt`, status `sett`); den retter ikke. Kostnad og sluttmelding: `kreditt_kjoring` der `jobb = 'gjennomgang:<bit>'`.
+
 ## Fremgangsmåte
 ### 0. Les notatene til deg (Tor 7.12.2026)
 Les `ctx`-raden `notater-review` (`select tekst from ctx where id='notater-review'`). Der legger Tor og andre chatter
@@ -99,3 +102,4 @@ ny skjerm eller ny flyt. «Jeg har vel bedt om at du skal gjøre det bedre så l
 | 6.–7.12.2026 | Hele repoet, 38 biter, Sonnet-underagenter | 4,7 MB | ca. 5,7 mill. tokens |
 | 7.12.2026 | Kontroll av 77 funn mot koden, Fable, uten underagenter | utdrag | én lang chat |
 | 7.12.2026 | Diffen siden gjennomgangen (34 timer, 53 commits) | 5 135 nye linjer | anslått ca. 200 000 tokens å lese |
+| 21.12.2026 | Test på API-kreditten: biten «almanakk» (`gjennomgang-biter.py`), Sonnet, jobben `gjennomgang` i planlagt-claude.yml | 38 filer, ca. 103k tokens | 1,10 USD, 3,5 min, 55 turer, 18 funn (5 middels). Hele kodebasen (33 biter) anslått 35–45 USD |
