@@ -35,6 +35,16 @@ final class WifiVakt: NSObject, ObservableObject, CLLocationManagerDelegate {
     private var jobb: Task<Void, Never>?
     private var sisteSkann: Date = .distantPast
     private var varsletIOkt = false
+    /// Skanninger på rad uten 6 GHz på nettet vi står på nå. En skanning gir et kort hikk på Wi-Fi-en, så på et
+    /// sted uten 6 GHz (kontoret, på reise) skannes det sjeldnere etter tre tomme forsøk (fe-hjem-04).
+    private var tommeSkann = 0
+    private var skannetNett: String?
+    private static let kjenteNokkel = "wifiVakt.nettMed6GHz"
+    /// Nettene (navn) der 6 GHz er sett før: der skannes det hvert 2. minutt som før
+    private var kjente6: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: Self.kjenteNokkel) ?? []) }
+        set { UserDefaults.standard.set(Array(Array(newValue).suffix(30)), forKey: Self.kjenteNokkel) }
+    }
 
     /// Sterkt nok til at 6 GHz er bedre enn det vi har (6 GHz rekker kort)
     private let sterktSignal = -67
@@ -85,7 +95,11 @@ final class WifiVakt: NSObject, ObservableObject, CLLocationManagerDelegate {
         // Skann bare hvert 2. minutt, og bare når vi ikke er på 6 GHz
         var ledig6: String?
         var fant6 = false
-        if Date().timeIntervalSince(sisteSkann) >= 120 {
+        if nett != skannetNett { skannetNett = nett; tommeSkann = 0; sisteSkann = .distantPast }
+        let kjent = nett.map { kjente6.contains($0) } ?? false
+        // Hvert 2. minutt der 6 GHz er sett før (og de tre første forsøkene på et nytt nett), ellers hver halvtime
+        let pause: TimeInterval = (kjent || tommeSkann < 3) ? 120 : 1800
+        if Date().timeIntervalSince(sisteSkann) >= pause {
             sisteSkann = Date()
             let funn: [(String?, Int)] = await Task.detached(priority: .utility) {
                 guard let liste = try? CWWiFiClient.shared().interface()?.scanForNetworks(withName: nil) else { return [] }
@@ -94,6 +108,10 @@ final class WifiVakt: NSObject, ObservableObject, CLLocationManagerDelegate {
                     return (n.ssid, n.rssiValue)
                 }
             }.value
+            if funn.isEmpty { tommeSkann += 1 } else {
+                tommeSkann = 0
+                if let nett, !kjente6.contains(nett) { kjente6.insert(nett) }
+            }
             if let beste = funn.filter({ $0.1 >= sterktSignal }).max(by: { $0.1 < $1.1 }) {
                 fant6 = true
                 ledig6 = beste.0

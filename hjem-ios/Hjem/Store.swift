@@ -56,7 +56,8 @@ final class Store: ObservableObject {
         if let d = UserDefaults.standard.data(forKey: "vaer"), let v = try? JSONDecoder().decode(Vaer.self, from: d) { vaer = v }
         if let c = HjemCache.les() {
             liste = c.liste; beskjeder = c.beskjeder; sted = c.sted; oppdatert = c.oppdatert; ventende = c.ventende
-            lastet = true
+            // Bare køen ble reddet ut av en fil som ikke lot seg lese (HjemCache.les): da er ingenting lastet ennå
+            lastet = !(c.liste.isEmpty && c.beskjeder.isEmpty && c.sted == nil && c.oppdatert == .distantPast)
         }
     }
 
@@ -200,18 +201,27 @@ final class Store: ObservableObject {
                 URLQueryItem(name: "order", value: "created_at.desc"),
                 URLQueryItem(name: "limit", value: "20"),
             ])
-            async let i: [Innstilling] = API.shared.hent([Innstilling].self, "hjem_innstillinger", query: [URLQueryItem(name: "select", value: "*")])
+            // Bare raden «sted» brukes her. Før ble alle innstillingene (73 kB) hentet hver runde – hvert 30. sekund på
+            // veggen (ytelsesgjennomgang 22.12.2026).
+            async let i: [Innstilling] = API.shared.hent([Innstilling].self, "hjem_innstillinger", query: [
+                URLQueryItem(name: "select", value: "*"), URLQueryItem(name: "id", value: "eq.sted")])
             let (nyL0, nyB0, nyI) = try await (l, b, i)
             guard nr == endringsNr else { return }
             // Det som fortsatt venter på å bli sendt, skal ikke forsvinne fra skjermen.
             let (nyL, nyB) = medVentende(nyL0, nyB0)
-            if nyL != liste { withAnimation(.snappy) { liste = nyL } }
-            if nyB != beskjeder { withAnimation(.snappy) { beskjeder = nyB } }
-            sted = nyI.first(where: { $0.id == "sted" })?.data.som(Sted.self) ?? sted
-            lastet = true
-            oppdatert = Date()
-            frakoblet = nil
-            lagreCache()
+            // Skriv og tegn bare når noe faktisk er endret. Før ble fila skrevet og alt tegnet på nytt hver runde.
+            var endret = false
+            if nyL != liste { withAnimation(.snappy) { liste = nyL }; endret = true }
+            if nyB != beskjeder { withAnimation(.snappy) { beskjeder = nyB }; endret = true }
+            if let nyttSted = nyI.first(where: { $0.id == "sted" })?.data.som(Sted.self), nyttSted != sted { sted = nyttSted; endret = true }
+            if !lastet { lastet = true; endret = true }
+            // «Sist oppdatert» vises bare når enheten er uten nett: holdes fersk innenfor fem minutter
+            if endret || frakoblet != nil || oppdatert.map({ Date().timeIntervalSince($0) > 300 }) ?? true {
+                oppdatert = Date()
+                endret = true
+            }
+            if frakoblet != nil { frakoblet = nil }
+            if endret { lagreCache() }
             await hentVaer()
             await markerSett()
         } catch APIError.notLoggedIn {
@@ -242,6 +252,9 @@ final class Store: ObservableObject {
         }
         // Raden som står i angre-vinduet, skal ikke komme tilbake når appen henter på nytt (gj-b22-01).
         if let a = angreRad { l.removeAll { $0.id == a.id } }
+        // Det samme for beskjeden som nettopp er fjernet (fe-hjem-01): den spratt tilbake hvis appen hentet mens
+        // angre-boblen sto. Android gjør det slik fra før.
+        if let a = angreBeskjed { b.removeAll { $0.id == a.id } }
         return (l, b)
     }
 

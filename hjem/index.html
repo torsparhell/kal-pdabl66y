@@ -246,22 +246,27 @@ const krKort=n=>Math.abs(n)>=1e6?(n/1e6).toFixed(1).replace(".",",")+" mill":Mat
 const eink=()=>document.body.classList.contains("eink");
 /* Kort norsk feiltekst; den rå teksten går bare til konsollen (feiljakt gj-b22-10) */
 function feilTekst(e){console.warn("Hjem-feil",e);const m=String(e?.message||e||"");if(!navigator.onLine||/Failed to fetch|NetworkError|Load failed/i.test(m))return"Ingen nett. Prøv igjen når du er på nett.";if(/JWT|not logged|401/i.test(m))return"Du er ikke logget inn.";return"Noe gikk galt. Prøv igjen."}
-function status(t,ms){const s=$("status");if(!t){s.hidden=true;return}s.textContent=t;s.hidden=false;if(ms)setTimeout(()=>{if(s.textContent===t)s.hidden=true},ms)}
+function status(t,ms){const s=$("status");if(!t){s.hidden=true;return}s._v=null;s.textContent=t;s.hidden=false;if(ms)setTimeout(()=>{if(s.textContent===t)s.hidden=true},ms)}
 /* Feil: tjenesten, kort kode og «Prøv igjen», står til den lukkes (Tors regel 13.12.2026; kodegjennomgang 21.12.2026). */
 function feilKode(e){const m=String(e?.message||e||"");if(!navigator.onLine||/Failed to fetch|NetworkError|Load failed/i.test(m))return"uten nett";const k=e?.code||e?.status||(m.match(/\b\d{3}\b/)||[])[0];return k?"feil "+k:"ukjent feil"}
-function feilStatus(tjeneste,e,prov){console.warn("Hjem-feil",tjeneste,e);const s=$("status");
+function feilStatus(tjeneste,e,prov){console.warn("Hjem-feil",tjeneste,e);const s=$("status");s._v=null; /* boblens tidsur skal ikke ta bort feilmeldingen (fe-hjem-02) */
   s.innerHTML=`<b>${esc(tjeneste)}</b>: ${esc(feilKode(e))}${prov?` <button data-igjen style="color:var(--tint);font-weight:600;min-height:44px;margin-left:8px">Prøv igjen</button>`:""} <button data-x aria-label="Lukk" style="min-height:44px;margin-left:4px;color:var(--fg2)">✕</button>`;s.hidden=false;
   const b=s.querySelector("[data-igjen]");if(b)b.onclick=()=>{status();prov()};s.querySelector("[data-x]").onclick=()=>status()}
 /* Angre i boblen nederst: handlingen gjøres når boblen går bort (6 s), Angre legger alt tilbake. */
-function angreBoble(tekst,utfor,angre){const s=$("status");const v={};
-  v.t=setTimeout(()=>{if(s._v===v){s._v=null;status()}utfor()},6000);s._v=v;
+/* Handlingen som venter, føres i bobleVent: en ny boble og lukking av siden (pagehide) utfører den med en gang,
+   så den aldri går tapt (fe-hjem-02). skjulId: beskjeden som er fjernet, så hentingen ikke viser den igjen (fe-hjem-01). */
+let bobleVent=null;
+function angreBoble(tekst,utfor,angre,skjulId){const s=$("status");const v={skjulId};
+  if(bobleVent)bobleVent.na();
+  v.na=()=>{clearTimeout(v.t);if(bobleVent===v)bobleVent=null;if(s._v===v){s._v=null;status()}utfor()};
+  v.t=setTimeout(v.na,6000);s._v=v;bobleVent=v;
   s.innerHTML=`${esc(tekst)} <button style="color:var(--tint);font-weight:600;min-height:44px;margin-left:8px">Angre</button>`;s.hidden=false;
-  s.querySelector("button").onclick=()=>{clearTimeout(v.t);s._v=null;status();angre()}}
+  s.querySelector("button").onclick=()=>{if(bobleVent!==v)return;clearTimeout(v.t);bobleVent=null;s._v=null;status();angre()}}
 /* Kø uten nett (gk-hjem-12): endringer som ikke kom fram, lagres her og sendes igjen; hentingen legger dem oppå
    det serveren svarer, så en avkryssing ikke hopper tilbake. */
 function ko(){return LS.get("ko",[])}
 function iKo(tabell,id,felter){const k=ko().filter(x=>!(x.tabell===tabell&&x.id===id));k.push({tabell,id,felter:{...(ko().find(x=>x.tabell===tabell&&x.id===id)?.felter||{}),...felter}});LS.set("ko",k)}
-async function sendKo(){for(const x of ko()){const{error}=await sb.from(x.tabell).update(x.felter).eq("id",x.id);if(error)return;LS.set("ko",ko().filter(y=>!(y.tabell===x.tabell&&y.id===x.id)))}}
+async function sendKo(){for(const x of ko()){const{error}=await sb.from(x.tabell).update(x.felter).eq("id",x.id);if(error)return error;LS.set("ko",ko().filter(y=>!(y.tabell===x.tabell&&y.id===x.id)))}}
 function brukKo(tabell,rader){for(const x of ko())if(x.tabell===tabell){const r=rader.find(y=>y.id===x.id);if(r)Object.assign(r,x.felter)}return rader}
 function fristTekst(f){if(!f)return"";if(f<=idag())return"I dag";if(f===imorgen())return"I morgen";const d=new Date(f+"T12:00");const diff=Math.round((d-new Date())/864e5);if(diff<7)return d.toLocaleDateString("nb-NO",{weekday:"long"});return d.toLocaleDateString("nb-NO",{day:"numeric",month:"short"})}
 function haptikk(){try{navigator.vibrate&&navigator.vibrate(10)}catch(e){}}
@@ -324,11 +329,16 @@ function maal(){
   return false;
 }
 let resizeTid;
-addEventListener("resize",()=>{clearTimeout(resizeTid);resizeTid=setTimeout(()=>{maal();if(startet)tegnRute()},150)});
+/* Rutenettet bygges bare om når antall kolonner eller størrelsen faktisk skifter. Høyden styres av CSS-variablene.
+   Før ble alt bygget om ved hver størrelsesendring (tastaturet på iPad), og tekst i «Legg til»-feltet forsvant (yt-hjem-5). */
+addEventListener("resize",()=>{clearTimeout(resizeTid);resizeTid=setTimeout(()=>{const k0=KOL;const byttet=maal();if(startet&&(byttet||KOL!==k0))tegnRute()},150)});
 
 /* ---------- data ---------- */
 async function lastListe(){const{data,error}=await sb.from("hjem_liste").select("*").or("done.eq.false,done_at.gte."+new Date(Date.now()-6*3600e3).toISOString()).order("created_at");if(error)throw error;D.liste=brukKo("hjem_liste",angreVent?data.filter(x=>x.id!==angreVent.r.id):data)}
-async function lastBeskjed(){const{data,error}=await sb.from("hjem_beskjed").select("*").eq("arkivert",false).order("created_at",{ascending:false}).limit(20);if(error)throw error;D.beskjed=data}
+async function lastBeskjed(){const{data,error}=await sb.from("hjem_beskjed").select("*").eq("arkivert",false).order("created_at",{ascending:false}).limit(20);if(error)throw error;
+  /* Beskjeden i angre-boblen, og fjerninger som venter i køen, vises ikke igjen (fe-hjem-01, som Android) */
+  const borte=new Set(ko().filter(x=>x.tabell==="hjem_beskjed"&&x.felter&&x.felter.arkivert).map(x=>x.id));if(bobleVent&&bobleVent.skjulId)borte.add(bobleVent.skjulId);
+  D.beskjed=borte.size?data.filter(x=>!borte.has(x.id)):data}
 async function lastInnst(){const{data,error}=await sb.from("hjem_innstillinger").select("*");if(error)throw error;D.innst=Object.fromEntries(data.map(r=>[r.id,r.data]))}
 async function lastOppgaver(){
   const fo=D.innst?.festede_oppgaver||{};
@@ -582,7 +592,7 @@ function slettListeRad(r){
   const s=$("status");s.innerHTML=`Slettet «${esc(r.tekst)}» <button style="color:var(--tint);font-weight:600;min-height:44px;margin-left:8px">Angre</button>`;s.hidden=false;
   s.querySelector("button").onclick=()=>{if(angreVent!==v)return;clearTimeout(v.t);angreVent=null;status();if(!D.liste.some(x=>x.id===r.id))D.liste.push(r);oppdater(["handle","huske","husk"])};
 }
-addEventListener("pagehide",()=>{if(angreVent)angreVent.utfor()});
+addEventListener("pagehide",()=>{if(angreVent)angreVent.utfor();if(bobleVent)bobleVent.na()});
 const nyFrist={};
 function listeFlis(type){return(f,el,hoyre)=>{
   const rader=D.liste.filter(r=>r.liste===type).sort((a,b)=>(a.done-b.done)||((a.frist||"9")<(b.frist||"9")?-1:(a.frist||"9")>(b.frist||"9")?1:0)||(a.created_at<b.created_at?-1:1));
@@ -636,9 +646,10 @@ R.beskjeder=(f,el,hoyre)=>{
       ${b.tekst?`<div class="bt">${esc(b.tekst)}</div>`:""}${b.tegning?tegningSvg(b.tegning):""}</div>`}).join("")||`<div class="tom">Ingen beskjeder. Trykk «Ny» for å skrive eller tegne en.</div>`;
   el.querySelectorAll("[data-fjern]").forEach(k=>k.onclick=()=>{const id=k.closest("[data-bid]").dataset.bid;const b=D.beskjed.find(x=>x.id===id);if(!b)return;
     const plass=D.beskjed.indexOf(b);D.beskjed=D.beskjed.filter(x=>x!==b);oppdater(["beskjeder","husk"]);
-    const fjern=async()=>{const felter={arkivert:true,updated_at:new Date().toISOString()};const{error}=await sb.from("hjem_beskjed").update(felter).eq("id",id);
-      if(error){iKo("hjem_beskjed",id,felter);feilStatus("Fjern beskjed",error,()=>sendKo())}};
-    angreBoble("Beskjeden er fjernet",fjern,()=>{if(!D.beskjed.includes(b))D.beskjed.splice(plass,0,b);oppdater(["beskjeder","husk"])})});
+    /* Fjerningen legges i køen FØR nettkallet, så den overlever at siden lukkes midt i (fe-hjem-02) */
+    const fjern=async()=>{iKo("hjem_beskjed",id,{arkivert:true,updated_at:new Date().toISOString()});const error=await sendKo();
+      if(error&&ko().some(x=>x.tabell==="hjem_beskjed"&&x.id===id))feilStatus("Fjern beskjed",error,()=>sendKo())};
+    angreBoble("Beskjeden er fjernet",fjern,()=>{if(!D.beskjed.includes(b))D.beskjed.splice(plass,0,b);oppdater(["beskjeder","husk"])},id)});
   markerSett(antall);
 };
 let settTid;
@@ -814,7 +825,12 @@ R.nedtelling=(f,el)=>{
     // Lyden må låses opp i selve trykket, ellers er den stum på iPad/iPhone når alarmen går (feiljakt gj-b24-10)
     try{lydCtx=lydCtx||new (window.AudioContext||window.webkitAudioContext)();if(lydCtx.state==="suspended")lydCtx.resume()}catch(e){}
     const s={slutt:Date.now()+b.dataset.min*60e3};TID[f.id]=s;
-    s.iv=setInterval(()=>{tegnFlis(f);if(Date.now()>=s.slutt&&!s.ringt){s.ringt=true;alarm()}},1000);tegnFlis(f);
+    /* Hvert sekund byttes bare tallet (og teksten på knappen). Før ble hele flisa bygget om hvert sekund, så et
+       trykk på «Stopp alarmen» kunne treffe en knapp som nettopp var byttet ut og gå tapt (yt-hjem-5). */
+    s.iv=setInterval(()=>{const flis=document.querySelector('.flis[data-id="'+f.id+'"]'),vis=flis&&flis.querySelector(".timer-vis"),kn=flis&&flis.querySelector("[data-stopp]");
+      if(vis&&kn){const igjen=Math.max(0,Math.round((s.slutt-Date.now())/1000));vis.textContent=(igjen>=3600?Math.floor(igjen/3600)+":":"")+pad(Math.floor(igjen/60)%60)+":"+pad(igjen%60);const tx=igjen?"Avbryt":"Stopp alarmen";if(kn.textContent!==tx)kn.textContent=tx}
+      else tegnFlis(f);
+      if(Date.now()>=s.slutt&&!s.ringt){s.ringt=true;alarm()}},1000);tegnFlis(f);
   });
 };
 let lydCtx,lydIv;

@@ -205,7 +205,11 @@ struct HjemCache: Codable {
     }
     static func les() -> HjemCache? {
         guard let d = try? Data(contentsOf: fil) else { return nil }
-        return try? JSONDecoder().decode(HjemCache.self, from: d)
+        if let c = try? JSONDecoder().decode(HjemCache.self, from: d) { return c }
+        // Fila finnes, men lar seg ikke lese: køen med endringer uten nett reddes for seg og føres i feilloggen
+        // (ff-felles-1). Lista og beskjedene hentes på nytt.
+        guard let ko = Lagringsko.reddKo(fra: d, nokkel: "ventende", app: "Hjem"), !ko.isEmpty else { return nil }
+        return HjemCache(liste: [], beskjeder: [], sted: nil, oppdatert: .distantPast, ventende: ko)
     }
     func skriv() {
         if let d = try? JSONEncoder().encode(self) { try? d.write(to: Self.fil, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
