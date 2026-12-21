@@ -58,11 +58,20 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Krasj.start(applicationContext)
+        // Fellesmodulen (feilbanner og feillogg) skal vite hvilken app den er.
+        no.sparhell.felles.AppInfo.navn = "Løft"; no.sparhell.felles.AppInfo.nokkel = "loft"
         enableEdgeToEdge()
         Konto.init(applicationContext)
         Lager.last(applicationContext)
         if (intent?.getBooleanExtra("apne_claude", false) == true) apneClaude.value = true
-        setContent { LoftTema { LoftApp() } }
+        setContent {
+            LoftTema {
+                Box {
+                    LoftApp()
+                    no.sparhell.felles.FeilBannerVisning(Modifier.align(Alignment.TopCenter))
+                }
+            }
+        }
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
@@ -158,6 +167,7 @@ fun LoftApp() {
     val prefs = remember { ctx.getSharedPreferences("innstillinger", Context.MODE_PRIVATE) }
     var fane by rememberSaveable { mutableStateOf(Fane.entries.firstOrNull { it.name == prefs.getString("fane", null) } ?: Fane.HJEM) }
     var stabel by remember { mutableStateOf(listOf<Side>(Side.Hoved)) }
+    val faneMinne = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     var skjermbilde by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var ark by remember { mutableStateOf<OvelseArkValg?>(null) }
     val side = stabel.last()
@@ -204,12 +214,15 @@ fun LoftApp() {
                     },
                 ) { innrykk ->
                     Box(Modifier.padding(innrykk).fillMaxSize()) {
-                        when (fane) {
-                            Fane.HJEM -> HjemFane()
-                            Fane.OVELSER -> OvelserFane()
-                            Fane.FREMGANG -> FremgangFane()
-                            Fane.OKTER -> OkterFane()
-                            Fane.PROFIL -> ProfilFane()
+                        // Hver fane husker rulling og valg (periode og graf i Fremgang) når hun bytter (gk 21.12.2026).
+                        faneMinne.SaveableStateProvider(fane.name) {
+                            when (fane) {
+                                Fane.HJEM -> HjemFane()
+                                Fane.OVELSER -> OvelserFane()
+                                Fane.FREMGANG -> FremgangFane()
+                                Fane.OKTER -> OkterFane()
+                                Fane.PROFIL -> ProfilFane()
+                            }
                         }
                         NyttBoble(Modifier.align(Alignment.TopEnd).padding(top = 72.dp, end = 12.dp))
                     }

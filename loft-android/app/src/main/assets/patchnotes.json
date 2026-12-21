@@ -1,5 +1,14 @@
 [
   {
+    "versjon": "0.1.7",
+    "dato": "2026-12-21",
+    "punkter": [
+      "Telefonen vibrerer når hvilen er over.",
+      "«Fjern» tar bort det siste settet i en økt, og en økt uten avhakede sett lagres ikke.",
+      "«Legg inn økt» og «Bygg økt» husker det du har skrevet hvis du går tilbake. «Avbryt» kaster det."
+    ]
+  },
+  {
     "versjon": "0.1.6",
     "dato": "2026-12-21",
     "punkter": [

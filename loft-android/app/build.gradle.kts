@@ -18,7 +18,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
-        versionName = "0.1.6"
+        versionName = "0.1.7"
     }
 
     signingConfigs {
@@ -55,6 +55,8 @@ android {
 }
 
 dependencies {
+    // Felles kode for Elisabeths apper (feilbanner, KI-venting, logg ut-valg).
+    implementation(project(":felles"))
     val bom = platform("androidx.compose:compose-bom:2025.06.01")
     implementation(bom)
     implementation("androidx.compose.ui:ui")

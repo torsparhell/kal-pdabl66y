@@ -20,3 +20,6 @@ dependencyResolutionManagement {
 }
 rootProject.name = "Hard75"
 include(":app")
+// Felles kode for Elisabeths apper: her bare feilbanneret, KI-ventingen og logg ut-valget (gk 21.12.2026).
+include(":felles")
+project(":felles").projectDir = file("../elisabeth-felles")

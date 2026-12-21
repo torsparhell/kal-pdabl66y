@@ -437,4 +437,36 @@ class Funksjonstester {
         assertEquals(Varsel.NyVersjon, velgVarsel(nye, false))
         assertEquals("Play-varselet er alt vist: ingen dobbelt", null, velgVarsel(nye, true))
     }
+
+    // --- Rettinger fra kodegjennomgangen 21.12.2026 ---
+
+    @Test
+    fun tom_okt_lagres_ikke_som_ferdig() {
+        Lager.erstatt(ctx, Data())
+        start()
+        trykk("Start økt")
+        trykk("Øvelse")
+        trykk("Knebøy")
+        trykk("Ferdig")
+        trykk("Lagre økta")
+        assertEquals("En økt uten avhakede sett ble lagret", 0, data().ferdigeOkter.size)
+    }
+
+    @Test
+    fun legg_inn_okt_husker_det_hun_har_skrevet_etter_tilbake() {
+        Lager.erstatt(ctx, Data())
+        start()
+        trykk("Økter")
+        trykk("Legg inn økt")
+        rule.onNodeWithContentDescription("Navn på økta").performTextInput("Bein")
+        rule.mainClock.advanceTimeBy(500)
+        rule.waitForIdle()
+        trykkBeskrivelse("Tilbake")
+        trykk("Legg inn økt")
+        assertTrue("Utkastet ble borte etter Tilbake", finnes("Bein"))
+        trykk("Avbryt")
+        trykk("Legg inn økt")
+        assertFalse("Avbryt skal kaste utkastet", finnes("Bein"))
+    }
 }
+

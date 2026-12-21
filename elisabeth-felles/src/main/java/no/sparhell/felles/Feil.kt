@@ -93,44 +93,51 @@ fun FeilBannerVisning(modifier: Modifier = Modifier) {
  * Bruk denne i stedet for å kalle Konto.loggUt direkte fra en knapp.
  */
 @Composable
-fun rememberLoggUt(): () -> Unit {
+fun rememberLoggUt(): () -> Unit = rememberLoggUtValg(
+    antall = { c -> Konto.id(c)?.let { AppInfo.antallUlagret(c, it) } ?: 0 },
+    send = { c -> AppInfo.sendNaa(c) },
+    loggUt = { c -> Konto.loggUt(c) },
+)
+
+/** Samme valg for apper som har sin egen Konto (75 Hard, Løft, Vaner): de gir antall, sending og utlogging selv. */
+@Composable
+fun rememberLoggUtValg(antall: (Context) -> Int, send: suspend (Context) -> Boolean, loggUt: (Context) -> Unit): () -> Unit {
     val ctx = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
-    var antall by remember { mutableStateOf<Int?>(null) }
+    var antallNaa by remember { mutableStateOf<Int?>(null) }
     var sender by remember { mutableStateOf(false) }
-    antall?.let { n ->
+    antallNaa?.let { n ->
         val kast = when {
             n == 1 -> "Logg ut og kast 1 endring"
             n > 1 -> "Logg ut og kast $n endringer"
             else -> "Logg ut og kast endringene"
         }
         AlertDialog(
-            onDismissRequest = { if (!sender) antall = null },
+            onDismissRequest = { if (!sender) antallNaa = null },
             text = { Text(if (n == 1) "1 endring er ikke sendt til kontoen ennå." else if (n > 1) "$n endringer er ikke sendt til kontoen ennå." else "Noe er ikke sendt til kontoen ennå.") },
             confirmButton = {
                 Column(horizontalAlignment = Alignment.End) {
                     TextButton(enabled = !sender, onClick = {
                         sender = true
                         scope.launch {
-                            val ok = AppInfo.sendNaa(ctx)
-                            sender = false; antall = null
-                            if (ok) Konto.loggUt(ctx)
+                            val ok = send(ctx)
+                            sender = false; antallNaa = null
+                            if (ok) loggUt(ctx)
                             else FeilBanner.vis(ctx, "Kontoen", "ikke sendt", "Endringene ligger trygt på telefonen. Du er fortsatt logget inn – prøv igjen når du er på nett.", "LoggUt.sendNaa")
                         }
                     }) {
                         if (sender) { KiVenter(Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)) }
                         Text("Logg ut når de er sendt")
                     }
-                    TextButton(enabled = !sender, onClick = { antall = null; Konto.loggUt(ctx) }) { Text(kast) }
-                    TextButton(enabled = !sender, onClick = { antall = null }) { Text("Avbryt") }
+                    TextButton(enabled = !sender, onClick = { antallNaa = null; loggUt(ctx) }) { Text(kast) }
+                    TextButton(enabled = !sender, onClick = { antallNaa = null }) { Text("Avbryt") }
                 }
             },
         )
     }
     return {
-        val id = Konto.id(ctx)
-        val n = if (id == null) 0 else AppInfo.antallUlagret(ctx, id)
-        if (n == 0) Konto.loggUt(ctx) else antall = n
+        val n = antall(ctx)
+        if (n == 0) loggUt(ctx) else antallNaa = n
     }
 }
 

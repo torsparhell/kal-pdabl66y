@@ -59,7 +59,12 @@ object VanerVann {
     }
 
     /** Løfter 75 Hards egen logg til Vaners verdi når Vaner har mer (så fullført-dager og Reisen stemmer). */
+    /** Når hun selv har satt vannet ned (Angre), løftes det ikke tilbake før skrivingen til Vaner har rukket fram (gk 21.12.2026). */
+    private val senket = java.util.concurrent.ConcurrentHashMap<LocalDate, Long>()
+    fun senketLokalt(dato: LocalDate) { senket[dato] = System.currentTimeMillis() }
+
     fun bruk(ctx: Context, dato: LocalDate, vanerMl: Int) {
+        if (System.currentTimeMillis() - (senket[dato] ?: 0L) < 15_000) return
         if (vanerMl > Lager.last(ctx).dag(dato).vannMl) Lager.settDag(ctx, dato) { it.copy(vannMl = maxOf(it.vannMl, vanerMl)) }
     }
 

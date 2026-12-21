@@ -102,7 +102,13 @@ fun ProfilFane() {
             }
             Gruppe("Konto") {
                 Rad(okt?.epost ?: "Ikke logget inn", status.ifBlank { "Samme konto som i Vaner" }, onClick = null) {
-                    TextButton(onClick = { Konto.loggUt(ctx) }) { Text("Logg ut", color = p.aksent) }
+                    // Logg ut (skisse 1, valg A): valgboks bare når noe ikke er sendt til kontoen.
+                    val loggUt = no.sparhell.felles.rememberLoggUtValg(
+                        antall = { c -> Konto.id(c)?.let { if (Sky.harUlagret(c, it)) -1 else 0 } ?: 0 },
+                        send = { c -> Sky.push(c) },
+                        loggUt = { c -> Konto.loggUt(c) },
+                    )
+                    TextButton(onClick = loggUt) { Text("Logg ut", color = p.aksent) }
                 }
             }
         }

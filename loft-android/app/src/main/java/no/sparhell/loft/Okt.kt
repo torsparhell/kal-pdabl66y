@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.EmojiEvents
@@ -150,6 +151,10 @@ fun HvilePille(standard: Int, modifier: Modifier = Modifier) {
     LaunchedEffect(slutt) { while (slutt != null) { naa = System.currentTimeMillis(); delay(500) } }
     val s = slutt
     val igjen = if (s == null) 0 else ((s - naa) / 1000).toInt()
+    // Når hvilen er over: vibrasjon (VIBRATE står i manifestet), ikke bare teksten (gk 21.12.2026).
+    val ctxV = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val ferdig = s != null && igjen <= 0
+    LaunchedEffect(ferdig) { if (ferdig) vibrer(ctxV) }
     Surface(shape = RoundedCornerShape(28.dp), color = p.kort2, contentColor = p.tekst, shadowElevation = 6.dp, modifier = modifier) {
         Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (s == null) {
@@ -261,16 +266,30 @@ fun OvelseIOkt(okt: Okt, indeks: Int, d: Data) {
                 }
             }
         }
-        TextButton(
-            onClick = {
-                Lager.endreOkt(ctx, okt.id) { k ->
-                    k.copy(ovelser = k.ovelser.mapIndexed { i, o -> if (i != indeks) o else o.copy(sett = o.sett + (o.sett.lastOrNull()?.copy(ferdig = false) ?: Sett())) })
-                }
-            },
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.textButtonColors(containerColor = p.kort2, contentColor = p.tekst),
-            shape = RoundedCornerShape(12.dp),
-        ) { Icon(Icons.Filled.Add, null); Spacer(Modifier.width(4.dp)); Text("Sett") }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Fjern siste sett (gk 21.12.2026: aktiv økt hadde ingen måte å fjerne et sett på). Angre i boblen.
+            if (oo.sett.size > 1) TextButton(
+                onClick = {
+                    val foer = oo.sett
+                    Lager.endreOkt(ctx, okt.id) { k -> k.copy(ovelser = k.ovelser.mapIndexed { i, o -> if (i != indeks) o else o.copy(sett = o.sett.dropLast(1)) }) }
+                    Bobler.angre("Sett ${foer.size} er fjernet") {
+                        Lager.endreOkt(ctx, okt.id) { k -> k.copy(ovelser = k.ovelser.mapIndexed { i, o -> if (i != indeks) o else o.copy(sett = foer) }) }
+                    }
+                },
+                colors = ButtonDefaults.textButtonColors(containerColor = p.kort2, contentColor = p.tekst),
+                shape = RoundedCornerShape(12.dp),
+            ) { Icon(Icons.Filled.Remove, null); Spacer(Modifier.width(4.dp)); Text("Fjern") }
+            TextButton(
+                onClick = {
+                    Lager.endreOkt(ctx, okt.id) { k ->
+                        k.copy(ovelser = k.ovelser.mapIndexed { i, o -> if (i != indeks) o else o.copy(sett = o.sett + (o.sett.lastOrNull()?.copy(ferdig = false) ?: Sett())) })
+                    }
+                },
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.textButtonColors(containerColor = p.kort2, contentColor = p.tekst),
+                shape = RoundedCornerShape(12.dp),
+            ) { Icon(Icons.Filled.Add, null); Spacer(Modifier.width(4.dp)); Text("Sett") }
+        }
     }
 }
 
@@ -405,6 +424,15 @@ fun OktFerdigSkjerm() {
             }
         }
         LimeKnapp("Lagre økta", Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp), ikon = Icons.Filled.Check) {
+            // Uten ett eneste avhaket sett lagres ikke økta (den ville telt i ukemål og rekke) – med angre (gk 21.12.2026).
+            val tom = okt.ovelser.none { ov -> ov.sett.any { it.ferdig } }
+            if (tom) {
+                Lager.settOktSlettet(ctx, okt.id, true)
+                Hvile.slutt.value = null
+                nav.hjem()
+                Bobler.angre("Økta hadde ingen avhakede sett og ble ikke lagret") { Lager.settOktSlettet(ctx, okt.id, false) }
+                return@LimeKnapp
+            }
             Lager.ferdigOkt(ctx, okt.id)
             Hvile.slutt.value = null
             nav.hjem()
@@ -501,5 +529,16 @@ fun VisOktSkjerm(id: String) {
             }
         }
         item { LimeKnapp("Gjenta økta") { Lager.startOkt(ctx, k); nav.til(Side.AktivOkt) } }
+    }
+}
+
+
+/** To korte dunk når hvilen er over. */
+fun vibrer(ctx: android.content.Context) {
+    runCatching {
+        val v = if (android.os.Build.VERSION.SDK_INT >= 31)
+            ctx.getSystemService(android.os.VibratorManager::class.java).defaultVibrator
+        else @Suppress("DEPRECATION") ctx.getSystemService(android.os.Vibrator::class.java)
+        v.vibrate(android.os.VibrationEffect.createWaveform(longArrayOf(0, 180, 120, 180), -1))
     }
 }

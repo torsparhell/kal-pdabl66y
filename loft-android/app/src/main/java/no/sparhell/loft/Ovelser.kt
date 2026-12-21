@@ -43,19 +43,21 @@ fun OvelseBilde(o: Ovelse, modifier: Modifier = Modifier) {
     val app = ctx.applicationContext
     val scope = rememberCoroutineScope()
     val p = LocalPalett.current
-    var versjon by remember(o.navn) { mutableIntStateOf(0) }
-    var feilet by remember(o.navn, versjon) { mutableStateOf(!Illustrasjoner.paa) }
+    // Mens hun skriver navnet: vent til det har stått stille litt før Claude bes tegne (ikke for K, Kn, Kne …, gk 21.12.2026).
+    val navn by produceState(o.navn, o.navn) { kotlinx.coroutines.delay(1200); value = o.navn }
+    var versjon by remember(navn) { mutableIntStateOf(0) }
+    var feilet by remember(navn, versjon) { mutableStateOf(!Illustrasjoner.paa) }
     Box(modifier.clip(RoundedCornerShape(12.dp)).background(p.kort2), contentAlignment = Alignment.Center) {
         if (feilet) Icon(Icons.Outlined.FitnessCenter, null, Modifier.fillMaxSize(0.5f), tint = p.dempet)
-        if (Illustrasjoner.paa && o.navn.isNotBlank()) AsyncImage(
-            model = ImageRequest.Builder(ctx).data(illustrasjonUrl(o.navn, versjon)).decoderFactory(SvgDecoder.Factory()).build(),
+        if (Illustrasjoner.paa && navn.isNotBlank()) AsyncImage(
+            model = ImageRequest.Builder(ctx).data(illustrasjonUrl(navn, versjon)).decoderFactory(SvgDecoder.Factory()).build(),
             contentDescription = null,
             contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize().padding(3.dp),
             onSuccess = { feilet = false },
             onError = {
                 feilet = true
-                if (versjon == 0) scope.launch { if (Sky.lagIllustrasjon(app, o.navn, o.utstyr)) versjon = 1 }
+                if (versjon == 0 && navn.trim().length >= 3) scope.launch { if (Sky.lagIllustrasjon(app, navn, o.utstyr)) versjon = 1 }
             },
         )
     }

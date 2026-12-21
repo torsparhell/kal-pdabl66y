@@ -18,7 +18,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
-        versionName = "0.1.9"
+        versionName = "0.1.10"
     }
 
     signingConfigs {
@@ -69,6 +69,8 @@ dependencies {
     implementation("com.google.android.play:app-update-ktx:2.1.0")
     // Live synk med Supabase Realtime (websocket), Tor 14.12.2026.
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Felles kode for Elisabeths apper (feilbanner, KI-venting, logg ut-valg).
+    implementation(project(":felles"))
 
     // Skjermbilder med eksempeldata (bare tester).
     testImplementation(bom)
