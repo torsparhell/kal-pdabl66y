@@ -8,6 +8,7 @@
 // Inn { handling: "lagre", app, plattform, type, tittel, tekst, tale, skjerm, pek, elementer, versjon, bilde? (base64 JPEG) } → { id }
 // Inn { handling: "liste", app? }  → { rader: [{ id, opprettet, app, plattform, type, tittel }] }
 // Inn { handling: "dropp", id }    → { ok }
+// Inn { handling: "gjenopprett", id } → { ok }  (angre dropp)
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 // KI-sperre (Tor 17.12.2026: «sett på noen sperrer … så du ikke raser av gårde med alle credittene mine»):
@@ -96,6 +97,13 @@ Deno.serve(async (req) => {
       const { data, error } = await q;
       if (error) return svar(500, { feil: error.message });
       return svar(200, { rader: data ?? [] });
+    }
+
+    // Angre på «Ta ut av køen» (Brev Windows, gjennomgang 21.12.2026): bare en droppet rad settes tilbake til venter
+    if (inn.handling === "gjenopprett") {
+      const { error } = await bruker.from("app_tilbakemelding").update({ status: "venter" }).eq("id", t(inn.id, 60)).eq("status", "droppet");
+      if (error) return svar(500, { feil: error.message });
+      return svar(200, { ok: true });
     }
 
     if (inn.handling === "dropp") {
