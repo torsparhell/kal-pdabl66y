@@ -159,8 +159,8 @@ struct VaerSeksjon: View {
             if store.sted == nil {
                 Text("Velg hvor været skal vises fra.").foregroundStyle(.secondary)
                 Button("Bruk posisjonen til denne enheten") { Task { await store.settPosisjon() } }
-            } else if let v = store.vaer, let naa = naaTime(v) {
-                let idag = resten(v)
+            } else if let v = store.vaer, let naa = VaerHjelp.naa(v) {
+                let idag = VaerHjelp.resten(v)
                 HStack(spacing: 14) {
                     Image(systemName: VaerTjeneste.sfSymbol(naa.symbol))
                         .symbolRenderingMode(.multicolor)
@@ -180,7 +180,7 @@ struct VaerSeksjon: View {
 
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 0) {
-                        ForEach(Array(timeliste(v).enumerated()), id: \.element.id) { i, t in
+                        ForEach(Array(VaerHjelp.timeliste(v).enumerated()), id: \.element.id) { i, t in
                             VStack(spacing: 6) {
                                 Text(i == 0 ? "Nå" : t.tid.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).locale(Dato.norsk)))
                                     .font(.footnote).foregroundStyle(.secondary)
@@ -203,14 +203,6 @@ struct VaerSeksjon: View {
         }
     }
 
-    private func naaTime(_ v: Vaer) -> Vaer.Time? { v.timer.first { $0.tid > Date().addingTimeInterval(-3600) } }
-    private func resten(_ v: Vaer) -> [Vaer.Time] {
-        let slutt = Calendar.current.date(bySettingHour: 23, minute: 59, second: 0, of: Date())!
-        return v.timer.filter { $0.tid > Date().addingTimeInterval(-3600) && $0.tid <= slutt }
-    }
-    private func timeliste(_ v: Vaer) -> [Vaer.Time] {
-        Array(v.timer.filter { $0.tid > Date().addingTimeInterval(-3600) }.prefix(24))
-    }
     private func oppsummering(_ t: [Vaer.Time]) -> String {
         guard let lo = t.map(\.temp).min(), let hi = t.map(\.temp).max() else { return "" }
         let mm = t.compactMap(\.nedbor).reduce(0, +)
@@ -466,7 +458,7 @@ private func storSkrift(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Fo
 
 struct VeggView: View {
     @EnvironmentObject var store: Store
-    @StateObject private var kalender = KalenderKilde()
+    @ObservedObject private var kalender = MacData.shared
 
     var body: some View {
         GeometryReader { g in
@@ -482,11 +474,11 @@ struct VeggView: View {
                     HStack(alignment: .top, spacing: 16) {
                         VStack(spacing: 16) { KlokkeFlis(); VaerFlis() }
                         VStack(spacing: 16) { HuskFlis(); BeskjedFlis() }
-                        VStack(spacing: 16) { KalenderFlis(kilde: kalender); HandleFlis() }
+                        VStack(spacing: 16) { KalenderFlis(data: kalender); HandleFlis() }
                     }
                 } else {
                     HStack(alignment: .top, spacing: 16) {
-                        VStack(spacing: 16) { KlokkeFlis(); VaerFlis(); KalenderFlis(kilde: kalender) }
+                        VStack(spacing: 16) { KlokkeFlis(); VaerFlis(); KalenderFlis(data: kalender) }
                         VStack(spacing: 16) { HuskFlis(); BeskjedFlis(); HandleFlis() }
                     }
                 }
@@ -499,12 +491,12 @@ struct VeggView: View {
         .task {
             // Hent på nytt hvert femte minutt, så ferdige avtaler forsvinner og «i morgen» følger med over midnatt
             while !Task.isCancelled {
-                await kalender.last()
+                await kalender.lastKalender()
                 try? await Task.sleep(for: .seconds(300))
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)) { _ in Task { await kalender.last() } }
-        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in Task { await kalender.last() } }
+        .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)) { _ in Task { await kalender.lastKalender() } }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in Task { await kalender.lastKalender() } }
     }
 }
 
@@ -557,24 +549,24 @@ private struct VaerFlis: View {
     @EnvironmentObject var store: Store
 
     var body: some View {
-        let natt = store.vaer.flatMap { naa($0) }?.symbol?.hasSuffix("_night") ?? false
+        let natt = store.vaer.flatMap { VaerHjelp.naa($0) }?.symbol?.hasSuffix("_night") ?? false
         Flis(tittel: "Været" + (store.sted?.navn.map { " · \($0)" } ?? ""), farge: .white.opacity(0.8),
              bakgrunn: AnyShapeStyle((natt ? Color.indigo : Color.blue).gradient)) {
             if store.sted == nil {
                 Text("Velg posisjon i Innstillinger.").foregroundStyle(.white)
-            } else if let v = store.vaer, let n = naa(v) {
+            } else if let v = store.vaer, let n = VaerHjelp.naa(v) {
                 HStack(spacing: 16) {
                     Image(systemName: VaerTjeneste.sfSymbol(n.symbol))
                         .symbolRenderingMode(.multicolor)
                         .font(storSkrift(72))
                     VStack(alignment: .leading, spacing: 0) {
                         Text("\(Int(n.temp.rounded()))°").font(storSkrift(76, .light)).monospacedDigit()
-                        Text(VaerTjeneste.navn(n.symbol) + spenn(v)).font(.title3.weight(.medium))
+                        Text(VaerTjeneste.navn(n.symbol) + VaerHjelp.spenn(v)).font(.title3.weight(.medium))
                     }
                 }
                 .foregroundStyle(.white)
                 .accessibilityElement(children: .combine)
-                if let varsel = varsel(v) {
+                if let varsel = VaerHjelp.varsel(v) {
                     Label(varsel, systemImage: "umbrella.fill")
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(.white)
@@ -584,7 +576,7 @@ private struct VaerFlis: View {
                 }
                 Spacer(minLength: 0)
                 HStack(spacing: 0) {
-                    ForEach(Array(hvert3(v).enumerated()), id: \.element.id) { i, t in
+                    ForEach(Array(VaerHjelp.hvert3(v).enumerated()), id: \.element.id) { i, t in
                         VStack(spacing: 6) {
                             Text(i == 0 ? "Nå" : t.tid.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).locale(Dato.norsk)))
                                 .font(.subheadline).opacity(0.8)
@@ -599,29 +591,6 @@ private struct VaerFlis: View {
                 HStack { ProgressView().tint(.white); Text("Henter været …") }.foregroundStyle(.white)
             }
         }
-    }
-
-    private func naa(_ v: Vaer) -> Vaer.Time? { v.timer.first { $0.tid > Date().addingTimeInterval(-3600) } }
-    private func hvert3(_ v: Vaer) -> [Vaer.Time] {
-        let t = v.timer.filter { $0.tid > Date().addingTimeInterval(-3600) }
-        return Array(stride(from: 0, to: min(t.count, 18), by: 3).map { t[$0] })
-    }
-    private func spenn(_ v: Vaer) -> String {
-        let slutt = Calendar.current.date(bySettingHour: 23, minute: 59, second: 0, of: Date())!
-        let t = v.timer.filter { $0.tid > Date().addingTimeInterval(-3600) && $0.tid <= slutt }.map(\.temp)
-        guard let lo = t.min(), let hi = t.max(), Int(lo.rounded()) != Int(hi.rounded()) else { return "" }
-        return " · \(Int(lo.rounded()))° til \(Int(hi.rounded()))°"
-    }
-    /// Første nedbør de neste 24 timene, som en kort beskjed: «Regn fra kl. 07 i morgen – ta med paraply».
-    private func varsel(_ v: Vaer) -> String? {
-        let naa = Date()
-        guard let f = v.timer.first(where: { $0.tid > naa && $0.tid < naa.addingTimeInterval(24 * 3600) && ($0.nedbor ?? 0) >= 0.3 }) else { return nil }
-        let kode = f.symbol ?? ""
-        let hva = kode.contains("snow") ? "Snø" : kode.contains("sleet") ? "Sludd" : "Regn"
-        let kl = f.tid.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).locale(Dato.norsk))
-        let dag = Calendar.current.isDateInToday(f.tid) ? "" : " i morgen"
-        if f.tid < naa.addingTimeInterval(3600) { return hva + " nå" + (hva == "Regn" ? " – ta med paraply" : "") }
-        return "\(hva) fra kl. \(kl)\(dag)" + (hva == "Regn" ? " – ta med paraply" : "")
     }
 }
 
@@ -686,43 +655,18 @@ private struct HandleFlis: View {
 
 // MARK: Kalender (fra kalenderne på iPaden)
 
-// Hendelse ligger i HjemData.swift (delt med Mac fra 20.12.2026)
-
-@MainActor
-final class KalenderKilde: ObservableObject {
-    @Published var hendelser: [Hendelse] = []
-    @Published var tilgang: Bool?
-    private let es = EKEventStore()
-
-    func last() async {
-        if EKEventStore.authorizationStatus(for: .event) == .notDetermined {
-            _ = try? await es.requestFullAccessToEvents()
-        }
-        guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { tilgang = false; return }
-        tilgang = true
-        let start = Calendar.current.startOfDay(for: Date())
-        let slutt = Calendar.current.date(byAdding: .day, value: 2, to: start)!
-        // Kalendere som er slått av i Innstillinger → Kalendere på veggen
-        let skjult = Set(UserDefaults.standard.stringArray(forKey: "skjulteKalendere") ?? [])
-        let valgt = es.calendars(for: .event).filter { !skjult.contains($0.calendarIdentifier) }
-        let pred = es.predicateForEvents(withStart: start, end: slutt, calendars: valgt.isEmpty ? nil : valgt)
-        hendelser = es.events(matching: pred)
-            .filter { $0.endDate > Date() || $0.isAllDay }
-            .sorted { ($0.isAllDay ? 0 : 1, $0.startDate) < ($1.isAllDay ? 0 : 1, $1.startDate) }
-            .map { Hendelse(id: ($0.eventIdentifier ?? UUID().uuidString) + $0.startDate.description, tittel: $0.title ?? "",
-                            start: $0.startDate, slutt: $0.endDate, heldag: $0.isAllDay, farge: Color(cgColor: $0.calendar.cgColor), kalender: $0.calendar.title) }
-    }
-}
+// Hendelse og hentingen (MacData.lastKalender) ligger i HjemData.swift, delt med Mac – veggen bruker den samme
+// fra 21.12.2026 (før en egen kopi, KalenderKilde – gk-hjem-27).
 
 private struct KalenderFlis: View {
-    @ObservedObject var kilde: KalenderKilde
+    @ObservedObject var data: MacData
 
     var body: some View {
         let cal = Calendar.current
-        let idag = kilde.hendelser.filter { cal.isDateInToday($0.start) || ($0.start < Date() && $0.slutt > Date()) }
-        let imorgen = kilde.hendelser.filter { cal.isDateInTomorrow($0.start) }
+        let idag = data.hendelser.filter { cal.isDateInToday($0.start) || ($0.start < Date() && $0.slutt > Date()) }
+        let imorgen = data.hendelser.filter { cal.isDateInTomorrow($0.start) }
         Flis(tittel: "Kalender", ikon: "calendar", farge: .red) {
-            if kilde.tilgang == false {
+            if data.kalenderTilgang == false {
                 Text("Hjem trenger tilgang til kalenderen.").font(.title3).foregroundStyle(.secondary)
                 Button("Åpne Innstillinger") {
                     if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) }

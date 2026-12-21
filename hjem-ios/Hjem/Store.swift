@@ -394,38 +394,7 @@ final class Store: ObservableObject {
     }
 }
 
-// MARK: - Felles med widgeten (samme definisjon ligger i HjemWidgets/HjemWidgets.swift og Hjem/Store.swift – hold dem like)
-
-struct HjemWidgetData: Codable, Equatable {
-    var handle: [String] = []
-    var huske: [String] = []
-    var beskjed: String?
-    var beskjedFra: String?
-    /// Lagres i en egen delt nøkkelring-gruppe (bare denne enheten), ikke i en app-gruppe:
-    /// appen signeres i skyen ved opplasting, og det tåler ikke app-grupper (1.12.2026).
-    static let gruppe = "58JTXHRBED.no.sparhell.hjem.widget"
-    private static var sok: [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "no.sparhell.hjem.widget",
-         kSecAttrAccount as String: "widget", kSecAttrAccessGroup as String: gruppe]
-    }
-    static func lesData() -> Data? {
-        var q = sok; q[kSecReturnData as String] = true; q[kSecMatchLimit as String] = kSecMatchLimitOne
-        var r: AnyObject?
-        return SecItemCopyMatching(q as CFDictionary, &r) == errSecSuccess ? r as? Data : nil
-    }
-    static func skriv(_ d: Data) {
-        let st = SecItemUpdate(sok as CFDictionary, [kSecValueData as String: d] as CFDictionary)
-        if st == errSecItemNotFound {
-            var q = sok; q[kSecValueData as String] = d; q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-            SecItemAdd(q as CFDictionary, nil)
-        }
-    }
-    static func les() -> HjemWidgetData {
-        guard let d = lesData(),
-              let v = try? JSONDecoder().decode(HjemWidgetData.self, from: d) else { return HjemWidgetData() }
-        return v
-    }
-}
+// HjemWidgetData (det widgeten viser) ligger i Delt/HjemWidgetData.swift, felles for appen og widgeten (gk-hjem-27).
 
 // MARK: - Feilbanner (designreglene 7b, Tor 13.12.2026)
 

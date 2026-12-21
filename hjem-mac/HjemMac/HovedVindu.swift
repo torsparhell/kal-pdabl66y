@@ -322,31 +322,6 @@ struct VaerBoks: View {
     }
 }
 
-enum VaerHjelp {
-    static func naa(_ v: Vaer) -> Vaer.Time? { v.timer.first { $0.tid > Date().addingTimeInterval(-3600) } }
-    static func hvert3(_ v: Vaer) -> [Vaer.Time] {
-        let t = v.timer.filter { $0.tid > Date().addingTimeInterval(-3600) }
-        return Array(stride(from: 0, to: min(t.count, 18), by: 3).map { t[$0] })
-    }
-    static func spenn(_ v: Vaer) -> String {
-        let slutt = Calendar.current.date(bySettingHour: 23, minute: 59, second: 0, of: Date())!
-        let t = v.timer.filter { $0.tid > Date().addingTimeInterval(-3600) && $0.tid <= slutt }.map(\.temp)
-        guard let lo = t.min(), let hi = t.max(), Int(lo.rounded()) != Int(hi.rounded()) else { return "" }
-        return " · \(Int(lo.rounded()))° til \(Int(hi.rounded()))°"
-    }
-    /// Første nedbør de neste 24 timene (samme tekst som på iPaden)
-    static func varsel(_ v: Vaer) -> String? {
-        let naa = Date()
-        guard let f = v.timer.first(where: { $0.tid > naa && $0.tid < naa.addingTimeInterval(24 * 3600) && ($0.nedbor ?? 0) >= 0.3 }) else { return nil }
-        let kode = f.symbol ?? ""
-        let hva = kode.contains("snow") ? "Snø" : kode.contains("sleet") ? "Sludd" : "Regn"
-        let kl = f.tid.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).locale(Dato.norsk))
-        let dag = Calendar.current.isDateInToday(f.tid) ? "" : " i morgen"
-        if f.tid < naa.addingTimeInterval(3600) { return hva + " nå" + (hva == "Regn" ? " – ta med paraply" : "") }
-        return "\(hva) fra kl. \(kl)\(dag)" + (hva == "Regn" ? " – ta med paraply" : "")
-    }
-}
-
 struct HuskBoks: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var data: MacData
