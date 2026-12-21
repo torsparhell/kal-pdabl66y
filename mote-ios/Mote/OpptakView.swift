@@ -21,7 +21,7 @@ private struct OpptakStorKlokke: View {
     var body: some View {
         let o = OpptakStore.shared
         Text(Opptak.tid(o.naa)).font(.largeTitle.monospacedDigit().bold())
-            .foregroundStyle(o.tarOpp ? .red : .primary)
+            .foregroundStyle(o.tarOpp ? .orange : .primary)   // oransje som «Opptak pågår» (feiljakt 2026-12-22-fe-mote-5)
     }
 }
 

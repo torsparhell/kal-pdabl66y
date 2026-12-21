@@ -473,10 +473,11 @@ struct NyttMoteArk: View {
     var endre: String? = nil
     var laget: (String) -> Void = { _ in }
     @State private var tittel = ""
-    /// Organ og sted huskes fra forrige nye møte (gk-mote-1-13: ikke faste navn og adresser i koden)
-    @State private var organ = UserDefaults.standard.string(forKey: "sisteOrgan") ?? ""
+    /// Organ og sted står tomme i et nytt møte, som i artefakten (feiljakt 2026-12-22-fe-mote-6): før sto organet fra
+    /// forrige møte ferdig utfylt uansett verv, og organet er det eneste som skiller vervene i appen.
+    @State private var organ = ""
     @State private var start = Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: .now.addingTimeInterval(86400)) ?? .now
-    @State private var sted = UserDefaults.standard.string(forKey: "sisteSted") ?? ""
+    @State private var sted = ""
     /// «Hele dagen» som i Kalender (feiljakt b29-10): møtet har ingen klokkeslett og lagres kl. 12:00 med heldag = true
     @State private var heldag = false
     @State private var heldagFor: Bool? = nil
@@ -523,8 +524,6 @@ struct NyttMoteArk: View {
                         lager = true; Feilbanner.shared.lukk()
                         Task {
                             if let m = await store.nyttMote(tittel: tittel, organ: organ, start: lagretStart, sted: sted, heldag: heldag) {
-                                UserDefaults.standard.set(organ, forKey: "sisteOrgan")
-                                UserDefaults.standard.set(sted, forKey: "sisteSted")
                                 laget(m.id); lukk()
                             } else {
                                 // Feilen står i banneret øverst (Store.feil, gk-mote-1-02). Arket blir stående med det Tor skrev.

@@ -9,8 +9,7 @@ extension Mote {
     /// «MANDAG 15. FEBRUAR · STYRET» – overlinja i Magasin (Mac og iPhone)
     var magasinOverlinje: String {
         let dag = startDato.map { d in
-            let f = DateFormatter(); f.locale = Locale(identifier: "nb_NO"); f.dateFormat = "EEEE d. MMMM"
-            return f.string(from: d)
+            return Dato.fUkedagDato.string(from: d)
         } ?? "Uten dato"
         return "\(dag) · \(organKort)".uppercased()
     }
@@ -23,8 +22,7 @@ extension Mote {
             if s > .now { let r = Dato.relativ(s); return r.isEmpty ? Dato.kort(s) : "Hele dagen · \(r.lowercased())" }
             return "Var \(Dato.kort(s))"
         }
-        let k = DateFormatter(); k.dateFormat = "HH:mm"
-        let kl = k.string(from: s)
+        let kl = Dato.fKlokke.string(from: s)
         if pagar() { return "Startet \(kl)" }
         let igjen = s.timeIntervalSinceNow
         if igjen > 0 && Calendar.current.isDateInToday(s) {

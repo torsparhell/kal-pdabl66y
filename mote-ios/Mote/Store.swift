@@ -70,7 +70,22 @@ final class Store {
     init() {
         if let d = try? Data(contentsOf: Self.lagerFil), let l = try? JSONDecoder().decode(Lager.self, from: d) {
             moter = l.moter; saker = l.saker; dokumenter = l.dokumenter
+            ryddGammeltLager()
         }
+    }
+
+    /// Lageret vokste for hvert møte som noen gang var åpnet (alle sakene med full saksframstilling), og alt leses
+    /// før første skjerm (feiljakt 2026-12-22-yt-mote-1). Saker og dokumentlister for møter som var for mer enn
+    /// 60 dager siden, tas ut ved oppstart – samme grense som for originalfilene (ryddFiler). De hentes fra
+    /// serveren igjen når møtet åpnes. Venter det usendte endringer, røres ingenting.
+    private func ryddGammeltLager() {
+        guard ventende.isEmpty else { return }
+        let grense = Date().addingTimeInterval(-60 * 86400)
+        let gamle = Set(moter.filter { ($0.startDato ?? .distantFuture) < grense }.map(\.id))
+        let ut = gamle.filter { saker[$0] != nil || dokumenter[$0] != nil }
+        guard !ut.isEmpty else { return }
+        for id in ut { saker[id] = nil; dokumenter[id] = nil }
+        skrivLager(etter: 2)
     }
 
     /// Skriver lageret på enheten et halvt sekund etter siste endring, og koder og skriver det utenfor hovedtråden.
@@ -244,7 +259,18 @@ final class Store {
                 if e.forsok! < 3 { ventende.insert(e, at: 0); lagreVentende(); return }
                 e.forsok = 0
                 Feillogg.logg("Store sendVentende", "Endring i \(e.tabell) får serverfeil \(kode) – lagt bakerst i køen", feil: error)
-                ventende.append(e); lagreVentende()
+                // Ligger det en nyere endring av samme rad bak i køen, slås den gamle inn i den (nyeste verdi per felt
+                // vinner) i stedet for å legges bakerst – ellers ble den gamle teksten sendt sist og sto igjen på
+                // serveren (feiljakt 2026-12-22-fe-mote-4).
+                if let j = ventende.firstIndex(where: { $0.tabell == e.tabell && $0.id == e.id }),
+                   var samlet = (try? JSONSerialization.jsonObject(with: e.felt)) as? [String: Any],
+                   let nyere = (try? JSONSerialization.jsonObject(with: ventende[j].felt)) as? [String: Any] {
+                    samlet.merge(nyere) { _, ny in ny }
+                    if let data = try? JSONSerialization.data(withJSONObject: samlet) { ventende[j].felt = data }
+                } else {
+                    ventende.append(e)
+                }
+                lagreVentende()
                 continue
             }
             ventende.removeFirst(); lagreVentende()
@@ -290,6 +316,15 @@ final class Store {
     var tidligere: [Mote] { synlige.filter { !$0.erKommende && !$0.erUtsatt } }
     /// Møter utsatt på ubestemt tid (Tor 6.12.2026)
     var utsatte: [Mote] { synlige.filter(\.erUtsatt).sorted { ($0.startDato ?? .distantPast) > ($1.startDato ?? .distantPast) } }
+
+    /// Etter «Logg ut» skal møtene ikke ligge igjen utenfor appen: widgeten «Neste møte» (også på låseskjermen),
+    /// Spotlight og varslene «Møtet starter om 15 minutter» tømmes (feiljakt 2026-12-22-fe-mote-7).
+    /// De fylles igjen ved neste henting etter innlogging.
+    func ryddEtterUtlogging() {
+        Varsler.shared.planlegg([])
+        NesteMoter.skriv([])
+        MoteSpotlight.tom()
+    }
 
     /// `stille`: hentet fordi noe endret seg (Live) – ingen «Laster …» og ingen forberedelse av filer.
     func lastMoter(stille: Bool = false) async {

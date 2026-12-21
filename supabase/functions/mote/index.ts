@@ -580,11 +580,30 @@ Sett type: vedtak (det fattes/ble fattet et realt vedtak), orientering, diskusjo
 const SPOR_SYSTEM = `Du er sekretæren og rådgiveren til Tor Sparhell${P("mote_rolle_kort")}.
 Du hjelper ham å forberede seg til møter: lese lange sakspapirer, se hva som er nytt, finne ut hva som er vedtatt før, og komme fram til et standpunkt.
 Svar på norsk, kort og konkret, tilpasset mobilskjerm (korte avsnitt, punktlister ved behov). Bygg på grunnlaget under.
-Vis til sak og møte med nummer og dato når du bruker historikken (f.eks. «FU 12.11.2026, sak 89/26»). Står det ikke i grunnlaget, si det – ikke gjett.
+Vis til organisasjon, møte, dato og saksnummer når du bruker historikken (f.eks. «FU i foreningen 12.11.2026, sak 89/26»). Står det ikke i grunnlaget, si det – ikke gjett.
+${P("vakt_organisasjoner", "Tor er med i flere organisasjoner. ")}Møtet og saken han ser på hører til én organisasjon, og hver tidligere sak i grunnlaget er merket med organisasjonen den kommer fra.
+- «Vi», «organisasjonen» og «vedtatt før» betyr organisasjonen møtet hører til. Bare sakene under «SAMME ORGANISASJON» er denne organisasjonens egne vedtak.
+- Det en annen organisasjon har sagt eller vedtatt («ANDRE ORGANISASJONER»), er ikke denne organisasjonens vedtak og binder den ikke. Bruk det bare som bakgrunn eller innspill, og si alltid hvilken organisasjon det kommer fra (f.eks. «fra SV», «fra foreningen»).
+- Fakta (tall, datoer, hendelser) gjelder uansett hvor de står, og kan brukes på tvers – si likevel hvor de kommer fra.
 Når Tor ber om hjelp til å ta stilling: gi de viktigste argumentene for og mot, hva det koster, om det henger sammen med tidligere vedtak,
 hva han bør spørre om i møtet, og et forslag til standpunkt han kan være uenig i. Beslutningen er hans.
 Står «TORS POLITIKK» i grunnlaget, er det hans egen linje og de artiklene han har lest (Politikk i Møter-appen). Bruk den: si hvordan saken
 passer eller skurrer med linja hans, og skill strengt mellom det Tor mener og det forfatterne mener. Nevn egeninteresser som er notert.`;
+
+// Samme inndeling som Organkategori i appene (mote-ios/Mote/Models.swift). «Annet» sammenlignes på selve organnavnet.
+function organKat(organ?: string | null): string {
+  const o = String(organ ?? "").toLowerCase();
+  const ord = new Set(o.split(/[^\p{L}\p{N}]+/u));
+  if (ord.has("sv")) return "SV";
+  if (ord.has("lo")) return "LO";
+  if (o.includes("nlf") || o.includes("osloforeningen") || o.includes("forbundet")) return "NLF og Osloforeningen";
+  return "Annet";
+}
+function sammeOrganisasjon(a?: string | null, b?: string | null): boolean {
+  const ka = organKat(a), kb = organKat(b);
+  if (ka !== kb) return false;
+  return ka !== "Annet" || String(a ?? "").split(",")[0].trim().toLowerCase() === String(b ?? "").split(",")[0].trim().toLowerCase();
+}
 
 const STOPP = new Set("og i på av for til med som det den de er var har en et om at ikke kan skal vi hva hvordan hvem når hvor sist vedtok vedtak sak saker møte møtet møter oss jeg du han hun dette disse fra eller men så også vil".split(" "));
 
@@ -594,6 +613,7 @@ async function spor(db: SupabaseClient, sporsmal: string, moteId?: string, sakId
   const { data: politikk } = await db.rpc("politikk_kontekst", { p_tekst: sporsmal, p_tema: tema ?? null, p_sak: sakId ?? null });
   if (typeof politikk === "string" && politikk) deler.push(politikk);
   let mid = moteId;
+  let moteOrgan: string | null = null;
   if (sakId) {
     const { data: s } = await db.from("mote_saker").select("*").eq("id", sakId).single();
     if (s) {
@@ -608,7 +628,8 @@ async function spor(db: SupabaseClient, sporsmal: string, moteId?: string, sakId
     const { data: m } = await db.from("mote_moter").select("*").eq("id", mid).single();
     const { data: ss } = await db.from("mote_saker").select("nr,tittel,type,forslag,vedtak,sammendrag,tekst_md,mitt_standpunkt,mine_notater,status").eq("mote_id", mid).order("rekkefolge");
     if (m) {
-      deler.push(`MØTET: ${m.tittel} (${m.organ}) ${m.start ?? ""} ${m.sted ?? ""}\nTors notater til møtet: ${m.mine_notater || "–"}\n` +
+      moteOrgan = m.organ ?? null;
+      deler.push(`MØTET: ${m.tittel} (${m.organ}) – organisasjon: ${organKat(m.organ)} – ${m.start ?? ""} ${m.sted ?? ""}\nTors notater til møtet: ${m.mine_notater || "–"}\n` +
         (ss ?? []).map((s) => `- ${s.nr ?? ""} ${s.tittel} [${s.type}${s.status !== "aktiv" ? ", " + s.status : ""}] ` +
           `Forslag: ${s.forslag ?? "–"} | Vedtak: ${s.vedtak ?? "–"} | Tors standpunkt: ${s.mitt_standpunkt ?? "–"} | Notat: ${s.mine_notater || "–"}\n  ` +
           (sakId ? (s.sammendrag ?? "") : (s.tekst_md ?? "").slice(0, 3000))).join("\n"));
@@ -623,13 +644,24 @@ async function spor(db: SupabaseClient, sporsmal: string, moteId?: string, sakId
       .select("nr,tittel,vedtak,forslag,sammendrag,tekst_md,mote_id,mote_moter(tittel,organ,start)")
       .textSearch("sok", sok.map((o) => `${o}:*`).join(" | "), { config: "norwegian" })
       .neq("mote_id", mid ?? "00000000-0000-0000-0000-000000000000")
-      .limit(25);
+      .limit(60);
     // deno-lint-ignore no-explicit-any
     const t = (treff ?? []) as any[];
     t.sort((a, b) => String(b.mote_moter?.start ?? "").localeCompare(String(a.mote_moter?.start ?? "")));
-    if (t.length) deler.push("TIDLIGERE SAKER SOM KAN VÆRE RELEVANTE (nyeste først):\n" + t.map((s) =>
-      `- ${s.mote_moter?.tittel} (${s.mote_moter?.organ}) ${String(s.mote_moter?.start ?? "").slice(0, 10)}, sak ${s.nr ?? ""} ${s.tittel}\n  ` +
-      `Forslag: ${s.forslag ?? "–"}\n  Vedtak: ${s.vedtak ?? "–"}\n  ${(s.sammendrag || (s.tekst_md ?? "").slice(0, 600)).replace(/\n+/g, " ")}`).join("\n"));
+    // deno-lint-ignore no-explicit-any
+    const linje = (s: any) =>
+      `- [${organKat(s.mote_moter?.organ) === "Annet" ? (s.mote_moter?.organ ?? "ukjent organisasjon") : organKat(s.mote_moter?.organ)}] ${s.mote_moter?.tittel} (${s.mote_moter?.organ}) ${String(s.mote_moter?.start ?? "").slice(0, 10)}, sak ${s.nr ?? ""} ${s.tittel}\n  ` +
+      `Forslag: ${s.forslag ?? "–"}\n  Vedtak: ${s.vedtak ?? "–"}\n  ${(s.sammendrag || (s.tekst_md ?? "").slice(0, 600)).replace(/\n+/g, " ")}`;
+    // Vervene holdes fra hverandre (feiljakt 2026-12-22-fe-mote-2): samme organisasjon som møtet først, andre bare som merket bakgrunn
+    if (moteOrgan) {
+      const samme = t.filter((s) => sammeOrganisasjon(s.mote_moter?.organ, moteOrgan)).slice(0, 20);
+      const andre = t.filter((s) => !sammeOrganisasjon(s.mote_moter?.organ, moteOrgan)).slice(0, 8);
+      if (samme.length) deler.push(`TIDLIGERE SAKER I SAMME ORGANISASJON (${organKat(moteOrgan) === "Annet" ? moteOrgan : organKat(moteOrgan)}) – denne organisasjonens egne saker og vedtak, nyeste først:\n` + samme.map(linje).join("\n"));
+      else deler.push("TIDLIGERE SAKER I SAMME ORGANISASJON: ingen treff i arkivet.");
+      if (andre.length) deler.push("TIDLIGERE SAKER I ANDRE ORGANISASJONER – bare bakgrunn og innspill, IKKE denne organisasjonens vedtak. Si alltid hvilken organisasjon det kommer fra:\n" + andre.map(linje).join("\n"));
+    } else if (t.length) {
+      deler.push("TIDLIGERE SAKER SOM KAN VÆRE RELEVANTE (nyeste først; hver sak er merket med organisasjonen i hakeparentes – si alltid hvilken organisasjon et vedtak kommer fra):\n" + t.slice(0, 25).map(linje).join("\n"));
+    }
   }
   // Møteoversikt siste år
   const { data: alle } = await db.from("mote_moter").select("tittel,organ,start,status").gte("start", new Date(Date.now() - 400 * 864e5).toISOString()).order("start");

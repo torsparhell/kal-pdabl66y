@@ -750,6 +750,30 @@ const tekstSql=v=>v==null?'null':`convert_from(decode('${b64(String(v))}','base6
 const SKRIVKO='mote-skrivko',KO_LOV={mote_moter:['mine_notater','tittel','organ','sted','start','heldag','arkivert'],mote_saker:['mine_notater','mitt_standpunkt']};
 let skrivKo={};try{skrivKo=JSON.parse(localStorage.getItem(SKRIVKO)||'{}')||{}}catch(e){skrivKo={}}
 function lagreSkrivKo(){try{localStorage.setItem(SKRIVKO,JSON.stringify(skrivKo))}catch(e){}}
+/* Feiljakt 2026-12-22-fe-mote-1: start og arkivert er tidspunkt og heldag er ja/nei i databasen. Sendt som ren tekst
+   nektet Postgres, og raden ble liggende først i køen og sperret notater og standpunkt bak seg. Nå sendes hvert felt
+   med riktig type (som appene, som sender ekte tidspunkt, true/false og null). */
+const KO_TYPE={start:'timestamptz',arkivert:'timestamptz',heldag:'boolean'};
+const koVerdiSql=(felt,v)=>KO_TYPE[felt]?(v==null||v===''?'null':tekstSql(v)+'::'+KO_TYPE[felt]):tekstSql(v);
+const koVilkarSql=(felt,base)=>KO_TYPE[felt]?`${felt} is not distinct from ${koVerdiSql(felt,base)}`:`coalesce(${felt},'')=coalesce(${tekstSql(base)},'')`;
+/* En rad databasen avviser for godt (feil i selve raden, ikke nett, innlogging eller for mange forespørsler) skal ikke
+   sperre resten av køen: den legges til side i nettleseren («mote-skrivko-avvist», de 50 siste), vises i feilbanneret
+   og lagres i app_feil. Ingenting kastes stille. */
+const KO_AVVIST='mote-skrivko-avvist',KO_HVA={mine_notater:'notatene',mitt_standpunkt:'standpunktet',tittel:'tittelen',organ:'organet',sted:'stedet',start:'tidspunktet',heldag:'«Hele dagen»',arkivert:'arkiveringen'};
+function koVarig(e){const c=String(e&&e.code||''),m=String(e&&e.message||e||''),st=+(e&&e.status)||0;
+  if(e&&e.ingenRad)return true;
+  if(c==='server_not_connected'||c==='rate_limited'||/denied|consent|authz|forbidden/i.test(c))return false;
+  if(st)return st>=400&&st<500&&![401,403,408,429].includes(st);
+  if(/failed to fetch|network|offline|timeout|timed out|aborted|bad gateway|rate.?limit|permission denied|connection|too many|unauthori[sz]ed/i.test(m))return false;
+  return /\bERROR\b|SQLSTATE|is of type|invalid input|violates|does not exist|syntax error|out of range/.test(m)}
+function koLeggTilSide(n,j,e){
+  try{const l=JSON.parse(localStorage.getItem(KO_AVVIST)||'[]')||[];l.push(Object.assign({},j,{feil:String(e&&e.message||e).slice(0,500),tid:new Date().toISOString()}));
+    localStorage.setItem(KO_AVVIST,JSON.stringify(l.slice(-50)))}catch(_){}
+  if(skrivKo[n]===j){delete skrivKo[n];lagreSkrivKo()}
+  const f=new Error(String(e&&e.message||e));f.norsk=e&&e.ingenRad?'raden finnes ikke lenger – endringen er lagt til side':'databasen tok ikke imot endringen – den er lagt til side';
+  if(e&&(e.status||e.code))f.code=e.status||e.code;
+  f.stack=String(e&&e.message||e)+' | '+j.tabell+'.'+j.felt+' id '+j.id+' verdi '+String(j.verdi).slice(0,200);
+  visFeil('Fikk ikke lagret '+(KO_HVA[j.felt]||j.felt)+' i Supabase',f,null,'koSend')}
 /* Feiljakt gk-mote-14 (a): hver kø-post husker serverens verdi da du begynte å skrive (base) og hvilken økt den
    ble skrevet i. Ligger posten igjen fra en tidligere åpning av siden, sendes den bare hvis serverens verdi
    fortsatt er den samme – er teksten endret i appene etterpå, beholdes den, og utkastet herfra forkastes. */
@@ -765,17 +789,20 @@ function koSett(tabell,id,felt,verdi){const n=tabell+':'+id+':'+felt,f=skrivKo[n
 let koPagar=null,koMelding='';
 function koSend(){
   if(!koPagar)koPagar=(async()=>{
-    let forkastet=0;
+    let forkastet=0,feilet=0;
     for(const [n,j] of Object.entries(skrivKo)){
       if(!mcp)break;
       if(!(KO_LOV[j.tabell]||[]).includes(j.felt)||!UUID.test(j.id)){delete skrivKo[n];lagreSkrivKo();continue}
       const vilkar=j.okt!==OKT&&'base' in j;   // fra en tidligere åpning: bare hvis ingen har endret feltet siden
-      try{const ut=await sql(`update ${j.tabell} set ${j.felt}=${tekstSql(j.verdi)} where id='${j.id}'${vilkar?` and coalesce(${j.felt},'')=coalesce(${tekstSql(j.base)},'')`:''} returning id`);
+      try{const ut=await sql(`update ${j.tabell} set ${j.felt}=${koVerdiSql(j.felt,j.verdi)} where id='${j.id}'${vilkar?` and ${koVilkarSql(j.felt,j.base)}`:''} returning id`);
+        if(!vilkar&&!String(ut).includes(j.id)){const f=new Error('Ingen rad oppdatert: '+String(ut).slice(0,300));f.ingenRad=!/\bERROR\b|SQLSTATE/.test(String(ut));throw f}
         const avvist=vilkar&&!String(ut).includes(j.id);
         if(skrivKo[n]===j){delete skrivKo[n];lagreSkrivKo()}
         else if(!avvist&&skrivKo[n]){skrivKo[n].base=j.verdi;skrivKo[n].okt=OKT;lagreSkrivKo()}   // skrevet mer mens den ble sendt
         if(avvist)forkastet++;else serverV[n]=j.verdi}
-      catch(e){break}
+      catch(e){
+        if(koVarig(e)){koLeggTilSide(n,j,e);continue}   // feil i selve raden: til side, resten av køen går videre
+        if(++feilet>=2)break}                           // nett, innlogging eller ukjent: raden blir liggende og prøves igjen
     }
     if(forkastet)koMelding=(forkastet===1?'Et usendt utkast fra nettleseren ble forkastet – teksten er endret i appen etterpå, og den er beholdt':forkastet+' usendte utkast fra nettleseren ble forkastet – teksten er endret i appen etterpå, og den er beholdt');
     if(forkastet&&!synker){syncSt(koMelding);koMelding=''}

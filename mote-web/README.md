@@ -19,3 +19,5 @@ Publiser aldri artefakten mens Tor tar opp med den.
 **Slett opptak (feiljakt gj-b29-09, Tor valgte B 12.12.2026):** knappen «Slett» ved «Lagre»/«Kopier alt» under transkripsjonen sletter opptaket som vises – med en gang, med «Angre» i boblen i 6 sekunder, som i appene. I databasen (`referat_sessions.deleted`) først når boblen er borte eller siden skjules; id-en huskes i nettleseren (`mote-opptak-slettet`) til serveren har tatt imot slettingen. Ikke publisert ennå.
 
 **Feiljakt gammel kode (13.12.2026):** heldagsmøte pågår hele dagen (som i appene), og «Endre møtet» legger verdiene tilbake når lagringen feiler, så neste forsøk sender endringen. Ikke publisert ennå.
+
+**Køen sperres ikke lenger av én rad (feiljakt 2026-12-22-fe-mote-1):** «Arkiver møtet» og endring av tid/«Hele dagen» sendes med riktig type (tidspunkt og ja/nei, ikke tekst). En rad databasen avviser for godt, legges til side i nettleseren (`mote-skrivko-avvist`, de 50 siste), vises i feilbanneret og lagres i `app_feil` – resten av køen (notater, standpunkt) går videre. Nett- og innloggingsfeil lar raden ligge og prøver igjen som før.

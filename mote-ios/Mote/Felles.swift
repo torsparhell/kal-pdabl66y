@@ -80,9 +80,13 @@ struct AngreBoble: View {
 /// Viser saksframstillingen som lesbar tekst på mobilen: avsnitt, fet skrift og punktlister.
 struct MarkdownTekst: View {
     let tekst: String
+    /// Avsnittene deles opp én gang per tekst, ikke for hver tegning (feiljakt 2026-12-22-yt-mote-2)
+    @State private var delt: (tekst: String, avsnitt: [String])?
+    private var avsnittNaa: [String] { delt?.tekst == tekst ? (delt?.avsnitt ?? []) : avsnitt }
     var body: some View {
+        // Ikke LazyVStack: teksten står i listerader, der lat tegning gir feil radhøyde og hopp i rullingen
         VStack(alignment: .leading, spacing: 10) {
-            ForEach(Array(avsnitt.enumerated()), id: \.offset) { _, a in
+            ForEach(Array(avsnittNaa.enumerated()), id: \.offset) { _, a in
                 if let t = Tabell(a) {
                     TabellListe(tabell: t)
                 } else if a.hasPrefix("### ") || a.hasPrefix("## ") {
@@ -96,6 +100,7 @@ struct MarkdownTekst: View {
         }
         .textSelection(.enabled)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .task(id: tekst) { delt = (tekst, avsnitt) }
     }
 
     private var avsnitt: [String] {

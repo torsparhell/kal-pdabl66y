@@ -64,6 +64,12 @@ enum MoteSpotlight {
         }
     }
 
+    /// Tar møtene ut av Spotlight (ved utlogging, feiljakt 2026-12-22-fe-mote-7)
+    static func tom() {
+        sist = 0
+        CSSearchableIndex.default().deleteSearchableItems(withDomainIdentifiers: [domene]) { _ in }
+    }
+
     /// Lenka til møtet Tor trykket på i Spotlight
     static func lenke(_ aktivitet: NSUserActivity) -> URL? {
         (aktivitet.userInfo?[CSSearchableItemActivityIdentifier] as? String).flatMap(URL.init(string:))

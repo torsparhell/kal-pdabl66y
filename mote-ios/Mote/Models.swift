@@ -6,6 +6,20 @@ enum Dato {
         let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f
     }()
     private static let utenBrok = ISO8601DateFormatter()
+    /// Faste formatere (feiljakt 2026-12-22-yt-mote-2): før ble en ny DateFormatter laget for hver rad og hver tegning.
+    /// Bare til lesing fra hovedtråden; formatet endres aldri etter at de er laget.
+    static func formater(_ format: String, norsk: Bool = true) -> DateFormatter {
+        let f = DateFormatter(); if norsk { f.locale = Locale(identifier: "nb_NO") }; f.dateFormat = format; return f
+    }
+    static let fUkedagDatoArKl = formater("EEEE d. MMMM yyyy 'kl.' HH:mm")
+    static let fUkedagDatoAr = formater("EEEE d. MMMM yyyy")
+    static let fUkedagDato = formater("EEEE d. MMMM")
+    static let fUkedag = formater("EEEE")
+    static let fDagManed = formater("d. MMMM")
+    static let fDag = formater("d.")
+    static let fKlokkeNorsk = formater("HH:mm")
+    /// Klokkeslett uten fast språk (som før i Magasin og designvisningene)
+    static let fKlokke = formater("HH:mm", norsk: false)
     static func les(_ s: String?) -> Date? {
         guard let s, !s.isEmpty else { return nil }
         return medBrok.date(from: s) ?? utenBrok.date(from: s)
@@ -18,14 +32,12 @@ enum Dato {
     }
     static func medTid(_ d: Date?) -> String {
         guard let d else { return "Uten dato" }
-        let f = DateFormatter(); f.locale = Locale(identifier: "nb_NO"); f.dateFormat = "EEEE d. MMMM yyyy 'kl.' HH:mm"
-        return f.string(from: d).capitalizedFirst
+        return fUkedagDatoArKl.string(from: d).capitalizedFirst
     }
     /// Heldagsmøter: «Mandag 15. februar 2027», uten klokkeslett
     static func utenTid(_ d: Date?) -> String {
         guard let d else { return "Uten dato" }
-        let f = DateFormatter(); f.locale = Locale(identifier: "nb_NO"); f.dateFormat = "EEEE d. MMMM yyyy"
-        return f.string(from: d).capitalizedFirst
+        return fUkedagDatoAr.string(from: d).capitalizedFirst
     }
     static func relativ(_ d: Date?) -> String {
         guard let d else { return "" }
@@ -87,8 +99,7 @@ struct Mote: Codable, Identifiable, Hashable {
 
     /// Hva som skjer nå og neste, ut fra programmet: («Nå: …», «Neste 14:30: …» / «Fortsetter torsdag kl. 09:00»)
     func naaOgNeste(naa: Date = Date()) -> (naa: String?, neste: String?) {
-        let f = DateFormatter(); f.locale = Locale(identifier: "nb_NO")
-        let kl: (Date) -> String = { d in f.dateFormat = "HH:mm"; return f.string(from: d) }
+        let kl: (Date) -> String = { d in Dato.fKlokkeNorsk.string(from: d) }
         let punkter = (tidsplan ?? []).compactMap { p in Dato.les(p.tid).map { (p, $0) } }.sorted { $0.1 < $1.1 }
         guard !punkter.isEmpty else {
             if let s = startDato, s > naa { return (nil, erHeldag ? "Hele dagen" : "Starter kl. \(kl(s))") }
@@ -97,8 +108,7 @@ struct Mote: Codable, Identifiable, Hashable {
         let kal = Calendar.current
         let forrige = punkter.last { $0.1 <= naa }
         let neste = punkter.first { $0.1 > naa }
-        f.dateFormat = "EEEE"
-        let dag: (Date) -> String = { d in kal.isDateInToday(d) ? "i dag" : kal.isDateInTomorrow(d) ? "i morgen" : f.string(from: d) }
+        let dag: (Date) -> String = { d in kal.isDateInToday(d) ? "i dag" : kal.isDateInTomorrow(d) ? "i morgen" : Dato.fUkedag.string(from: d) }
         guard let fo = forrige else {
             return (nil, neste.map { "Starter \(dag($0.1)) kl. \(kl($0.1)): \($0.0.tekst)" })
         }
@@ -232,8 +242,7 @@ struct Programdag: Identifiable, Hashable {
     var punkter: [Linje]
     var id: Int { nr }
     var tittel: String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "nb_NO"); f.dateFormat = "EEEE d. MMMM"
-        return "Dag \(nr) · " + f.string(from: dato)
+        return "Dag \(nr) · " + Dato.fUkedagDato.string(from: dato)
     }
 }
 

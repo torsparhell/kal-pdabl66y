@@ -129,14 +129,12 @@ struct DesignData {
         return l.tid.addingTimeInterval(30 * 60)
     }
     var datoTekst: String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "nb_NO"); f.dateFormat = "d. MMMM"
+        let f = Dato.fDagManed
         guard let s = mote.startDato else { return "" }
         if let e = mote.sluttDato, !Calendar.current.isDate(s, inSameDayAs: e) {
-            let d = DateFormatter(); d.locale = f.locale; d.dateFormat = "d."
-            return "\(d.string(from: s))–\(f.string(from: e))"
+            return "\(Dato.fDag.string(from: s))–\(f.string(from: e))"
         }
-        let k = DateFormatter(); k.dateFormat = "HH:mm"
-        return f.string(from: s) + " kl. " + k.string(from: s)
+        return f.string(from: s) + " kl. " + Dato.fKlokke.string(from: s)
     }
 }
 
