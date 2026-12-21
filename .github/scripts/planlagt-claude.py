@@ -385,6 +385,7 @@ RETTE_GRUPPER = {
     "mote": ("('mote','referat')", "mote-ios/ mote-mac/ mote-web/", None),
     "hjem": ("('hjem')", "hjem-ios/ hjem-mac/ hjem-android/ hjem/", None),
     "ro": ("('ro')", "ro-ios/", None),
+    "handle": ("('handle')", "handle-ios/ felles/Handle/", None),
     "loft": ("('loft')", "loft-ios/", "bare Løft for iPhone (loft-ios) – Android og Elisabeths apper tas i en chat"),
 }
 

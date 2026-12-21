@@ -41,7 +41,7 @@ import json, pathlib, re, sys
 ROT = pathlib.Path(__file__).resolve().parents[2]
 GRUNNLINJE = ROT / "design" / "sjekk-grunnlinje.json"
 APPER = ["gjoreliste-ios", "almanakk-ios", "brev-ios", "budsjett-ios", "jobb-ios", "hjem-ios", "loft-ios", "ro-ios",
-         "regnskap-ios", "mote-ios",
+         "regnskap-ios", "mote-ios", "handle-ios",
          "brev-mac", "almanakk-mac", "budsjett-mac", "gjoreliste-mac", "hjem-mac", "mote-mac", "regnskap-mac", "brev-windows",
          "felles"]
 FELLES = "felles"   # delt Swift-kode: reglene for iPhone, egen grunnlinje

@@ -1148,3 +1148,6 @@ Leseren i Søppelpost viser «Ikke spam» i stedet for Arkiver (iPhone og Mac). 
 ## 21.12.2026 – Feiring ved knappetrykk hjemme: Gjøreliste og Hjem (iPhone, Mac, nett, Hjem Android)
 - Hele skjermen blir grønn med konfetti, poeng og hva som ble gjort i 1,2 sekund (skisse A, Tor 21.12.2026). Raske trykk får hvert sitt blink. Bare fysiske knapper (`chore_log.feires`). Koden: `felles/Sources/Felles/Feiring.swift`; nett og Android har egne kopier. «Reduser bevegelse» og e-ink: uten konfetti.
 - Angre: fjern `.feiring()` i appene, eller sett `feires` til null i `husarbeid_knapp`.
+
+## 21.12.2026 – Handle: ny app (skjelett)
+- Ny iPhone-app `handle-ios/` (bundle-ID `no.sparhell.handle`), foreløpig bare tittelen «Handle». Farge: rolig eplegrønn, ikon: hvit handlevogn (Claudes valg, Tor har ikke sett det). Lista bygges etter skisse 3A i `felles/Handle/`.
