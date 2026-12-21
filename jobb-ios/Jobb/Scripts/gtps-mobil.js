@@ -184,7 +184,7 @@
   function renderList() {
     if (!sheet) return;   // iPhone-appen har eget lokark
     const list = sheet.querySelector('.list');
-    if (loadErr) { list.innerHTML = `<div class="empty">${esc(loadErr)}</div>`; return; }
+    if (loadErr) { list.innerHTML = `<div class="empty">${esc(loadErr)}<br><br><button type="button" data-a="igjen">Prøv igjen</button></div>`; return; }
     if (!vehicles) { list.innerHTML = '<div class="empty">Henter lok …</div>'; return; }
     const q = sheet.querySelector('input').value.trim().toLowerCase().replace(/\s+/g, '');
     const hit = (v) => !q || sokOf(v).includes(q);
@@ -240,6 +240,7 @@
     sheet.addEventListener('click', (e) => {
       const b = e.target.closest('button[data-a="close"]');
       if (b) { sheet.classList.remove('open'); return; }
+      if (e.target.closest('button[data-a="igjen"]')) { vehicles = null; renderList(); loadVehicles().then(renderList); return; }
       const l = e.target.closest('a.lok');
       if (l && l.dataset.id !== '1') remember(l.dataset.id);
     });

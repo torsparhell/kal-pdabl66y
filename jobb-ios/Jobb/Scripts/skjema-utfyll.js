@@ -101,7 +101,8 @@
     }, 20000);
     if (ok === 'ok') report(true, 'Sendt', { sendt: true, oppsummering });
     else if (ok === 'feil') report(false, 'Skjemaet svarte at noe mangler – åpne det og se');
-    else report(false, 'Fikk ikke bekreftelse på at skjemaet ble sendt – åpne og sjekk');
+    // Send er trykket: skjemaet kan være sendt. Ikke send blindt på nytt (FEILJAKT, kodegjennomgang 21.12.2026)
+    else report(false, 'Fikk ikke bekreftelse – skjemaet kan likevel være sendt', { usikker: true });
   }
   run().catch((e) => report(false, 'Feil i utfyllingen: ' + (e && e.message)));
 })();

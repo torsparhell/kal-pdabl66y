@@ -1084,3 +1084,5 @@ Ellipser fjernet (nettskript bryter linja, widgeter skalerer ned), rødt → ora
 - Bokstavbrikker: tastatur på Mac (bokstav, ⌫, ↩), brikkene er knapper.
 - Alle spillene: «Reduser bevegelse» slår av animasjonene. Navngivelse av ordlistene (CC BY-SA) i bunnteksten.
 - Angre: tilbakestill commiten «Felles: rettinger fra kodegjennomgangen 21.12».
+## 21.12.2026 – Jobb iOS: kodegjennomgang rettet
+Se jobb-ios/DESIGN.md «Kodegjennomgang 21.12.2026». Angres ved å gå tilbake til commiten før «Jobb iOS: retter funnene fra kodegjennomgangen 21.12».

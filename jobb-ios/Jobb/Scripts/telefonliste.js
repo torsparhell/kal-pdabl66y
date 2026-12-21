@@ -18,9 +18,15 @@ return (async () => {
   const sr = await hent('/_api/search/query?querytext=' + q + "&rowlimit=20&selectproperties='Title,Path,LastModifiedTime'", H);
   if (!sr.ok) throw new Error('Søk i SharePoint feilet (' + sr.status + ')');
   const rows = ((((await sr.json()).PrimaryQueryResult || {}).RelevantResults || {}).Table || {}).Rows || [];
-  const docs = rows.map((r) => Object.fromEntries(r.Cells.map((c) => [c.Key, c.Value])))
+  const alleDocs = rows.map((r) => Object.fromEntries(r.Cells.map((c) => [c.Key, c.Value])))
     .filter((d) => /telefonliste/i.test(d.Path || '') && /\.pdf$/i.test(d.Path || ''))
     .sort((a, b) => String(b.LastModifiedTime).localeCompare(String(a.LastModifiedTime)));
+  // Lista i ditt eget SharePoint-område går foran en nyere kopi et annet sted (en annen regions liste ga feil
+  // nummer, kodegjennomgang 21.12.2026). Bare uten treff i området brukes resten av SharePoint.
+  const SITE = (window.__jobbOppsett || {}).sp || '';
+  const iOmradet = SITE ? alleDocs.filter((d) => { try { return new URL(d.Path).pathname.toLowerCase().startsWith(SITE.toLowerCase() + '/'); } catch (e) { return false; } }) : [];
+  const lokpers = alleDocs.filter((d) => /lokpersonale/i.test((d.Title || '') + ' ' + decodeURIComponent(d.Path || '')));
+  const docs = iOmradet.length ? iOmradet : lokpers.length ? lokpers : alleDocs;
   if (!docs.length) throw new Error('Fant ingen telefonliste på SharePoint');
   const doc = docs[0];
   const url = new URL(doc.Path);

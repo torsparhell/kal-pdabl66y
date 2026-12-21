@@ -199,7 +199,7 @@ struct TPODagDetalj: View {
                     .buttonStyle(.bordered).buttonBorderShape(.capsule)
                     .disabled(neste == nil)
                     .accessibilityLabel("Neste dag")
-                    if visKalender, let s = store.tpo {
+                    if visKalender, store.tpo != nil {
                         Button { visKal = true } label: {
                             Image(systemName: "calendar").font(.body.bold()).frame(width: 44, height: 40)
                         }

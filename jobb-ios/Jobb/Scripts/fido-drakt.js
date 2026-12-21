@@ -7,8 +7,8 @@
 // @noframes
 // ==/UserScript==
 
-// Viktig: Dette skriptet sender aldri noe til FIDO, og det trykker aldri på knapper.
-// Det legger bare på CSS og setter tastaturtype på tallfelt.
+// Viktig: Dette skriptet sender aldri noe til FIDO. Det legger på CSS, setter tastaturtype på tallfelt,
+// og trykker bare på FIDOs egne visningsknapper (vognopptak-knappen, «I dag»/«I morgen») – aldri noe som endrer data.
 
 (function () {
   'use strict';

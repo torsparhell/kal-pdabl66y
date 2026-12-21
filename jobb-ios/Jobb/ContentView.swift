@@ -70,7 +70,7 @@ struct ContentView: View {
         // Telefonlisten hentes fra SharePoint av seg selv (én gang i døgnet)
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .active {
-                JobbAlarm.removeAll()
+                JobbAlarm.ryddEnGang()
                 JobbEksport.skriv(store.tpo)   // jobbkalenderen fra Almanakk kan ha endret seg
                 store.pushTPOEndringer()       // banneret på Dagsverk (Godta/Avvis kan være gjort i Almanakk)
                 store.refreshPhonebook()
@@ -100,8 +100,6 @@ struct ContentView: View {
             }
         }
     }
-
-    static func hm(_ d: Date) -> String { d.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits)) }
 }
 
 /// Én jobbside med sine knapper. Knappene ligger i systemets verktøylinje, så de
@@ -184,6 +182,9 @@ struct SitePage: View {
                 } actions: {
                     Button {
                         store.visInterneAdresser = true
+                        // Ytre skjerm: fanen ligger under «Mer», som har verdien til Innstillinger –
+                        // da må Mer vise Innstillinger, ellers skjer ingenting (kodegjennomgang 21.12.2026)
+                        if store.selected == .innstillinger { store.merValgt = .innstillinger }
                         store.selected = .innstillinger
                     } label: { HStack(spacing: 6) { Image(systemName: "link"); Text("Legg inn") }.fixedSize() }
                         .buttonStyle(.borderedProminent)
@@ -226,6 +227,8 @@ struct SitePage: View {
                         .background(Color(.systemBackground))
                     }
                 }
+                // Nedlasting som feilet: banner øverst med feilkode og «Prøv igjen» (kodegjennomgang 21.12.2026)
+                .overlay(alignment: .top) { FeilBanner(store: store, site: site) }
                 .overlay(alignment: .top) {
                     if store.loading[site] == true {
                         ProgressView().progressViewStyle(.linear).tint(.orange)
@@ -244,7 +247,7 @@ struct SitePage: View {
                     }
                 }
                 .animation(.snappy, value: store.skjemaVenter?.id)
-                .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
                     store.sendVentendeSkjemaNaa()
                 }
                 // Dagsverk: nummeret står i tittelen og dagen i undertittelen, ikke en gang til i siden (12.12.2026)
@@ -320,6 +323,14 @@ struct SitePage: View {
                             } else if site == .fido {
                                 Toggle(isOn: Binding(get: { store.fidoDrakt }, set: { store.settFidoDrakt($0) })) {
                                     Label("Mobilvisning i FIDO", systemImage: "iphone")
+                                }
+                            } else if site == .lok {
+                                Toggle(isOn: Binding(get: { store.lokMobil }, set: { store.settLokMobil($0) })) {
+                                    Label("Mobilvisning", systemImage: "iphone")
+                                }
+                            } else if site == .vognopptak {
+                                Toggle(isOn: Binding(get: { store.spMobil }, set: { store.settSpMobil($0) })) {
+                                    Label("Mobilvisning", systemImage: "iphone")
                                 }
                             }
                             if site == .vognopptak && store.spPdf != nil {
@@ -590,5 +601,37 @@ struct SporSheet: View {
         .presentationDetents(valg.totrinn ? [.large] : [.height(valg.valg.count > 4 ? 420 : 320), .medium])
         .presentationDragIndicator(.visible)
         .sensoryFeedback(.selection, trigger: picked)
+    }
+}
+
+/// Banner øverst i fanen når en nedlasting eller et valg i valgarket feilet: hva, feilkode og «Prøv igjen»
+/// (Tors regel 13.12.2026: feil er aldri en boks som må trykkes bort)
+struct FeilBanner: View {
+    @ObservedObject var store: WebStore
+    let site: Site
+
+    var body: some View {
+        Group {
+            if let f = store.nedlastFeil, f.site == site {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(f.tittel).font(.subheadline.weight(.semibold))
+                        Text("\(f.tekst) · feilkode \(f.kode)").font(.footnote).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    Button("Prøv igjen") { store.provNedlastingIgjen() }
+                        .buttonStyle(.bordered).fixedSize()
+                    Button { store.nedlastFeil = nil } label: { Image(systemName: "xmark") }
+                        .buttonStyle(.borderless).foregroundStyle(.secondary)
+                        .accessibilityLabel("Skjul")
+                }
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+                .padding(.horizontal, 10).padding(.top, 6)
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(.snappy, value: store.nedlastFeil?.id)
     }
 }

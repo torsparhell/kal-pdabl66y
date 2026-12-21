@@ -9,6 +9,8 @@ import QuickLook
 final class WebStore: NSObject, ObservableObject {
     /// Siden som vises under «Mer» på den ytre skjermen (nil = lista)
     @Published var merValgt: Site?
+    /// Nedlasting som feilet: banner øverst i fanen (kodegjennomgang 21.12.2026)
+    @Published var nedlastFeil: NedlastFeil?
     @Published var selected: Site = .dagsverk {
         // GTPS: vis hvor loket er nå hver gang fanen åpnes, ikke der det var sist
         didSet { if selected == .gtps, oldValue != .gtps { views[.gtps]?.evaluateJavaScript("window.__jobbVisLok && window.__jobbVisLok()", in: nil, in: .page, completionHandler: nil) } }
@@ -53,6 +55,9 @@ final class WebStore: NSObject, ObservableObject {
     @Published var visGtpsVelger = false
     @Published var gtpsMobil = true
     @Published var fidoDrakt = true
+    /// «Mobilvisning» i Lokparkering og SharePoint (bryteren under «Flere valg», 21.12.2026)
+    @Published var lokMobil = true
+    @Published var spMobil = true
     /// TOPAS-fanene som viser vanlig TOPAS (ikke skallet): «Kompakt visning» står da øverst i søylen (13.12.2026)
     @Published var topasOriginal: Set<Site> = []
     /// Langt trykk på et tog i Dagsverk: Apples valgark (13.12.2026)
@@ -595,11 +600,17 @@ final class WebStore: NSObject, ObservableObject {
         pushSkjemaStatus(req.key, ["status": "sender", "svar": req.svar])
         let sender = SkjemaSender()
         skjemaSender = sender
-        sender.send(req) { [weak self] ok, msg, sum in
+        // Ferdig også om appen legges bort midt i sendingen (kodegjennomgang 21.12.2026)
+        var bg = UIBackgroundTaskIdentifier.invalid
+        bg = UIApplication.shared.beginBackgroundTask(withName: "skjema") { UIApplication.shared.endBackgroundTask(bg); bg = .invalid }
+        sender.send(req) { [weak self] ok, msg, sum, usikker in
+            defer { if bg != .invalid { UIApplication.shared.endBackgroundTask(bg); bg = .invalid } }
             guard let self else { return }
             self.skjemaSender = nil
             let f = DateFormatter(); f.dateFormat = "HH:mm"
-            self.pushSkjemaStatus(req.key, ["status": ok ? "sendt" : "feil", "svar": req.svar, "tid": f.string(from: Date()), "msg": ok ? sum : msg])
+            // «usikker»: kan være sendt – raden ber deg sjekke før du sender igjen, aldri en blind ny sending
+            let status = ok ? "sendt" : (usikker ? "usikker" : "feil")
+            self.pushSkjemaStatus(req.key, ["status": status, "svar": req.svar, "tid": f.string(from: Date()), "msg": ok ? sum : msg])
             self.skjemaResult += ok ? 1 : 0
         }
     }
@@ -621,7 +632,8 @@ final class WebStore: NSObject, ObservableObject {
         }
     }
 
-    /// Appen forlates mens skjemaet venter (låst skjerm, byttet app): send med en gang, så svaret aldri blir liggende usendt.
+    /// Appen går i bakgrunnen mens skjemaet venter (låst skjerm, byttet app): send med en gang, så svaret aldri blir
+    /// liggende usendt. Kontrollsenter og varselsenter teller ikke – da står boblen og angrefristen (21.12.2026).
     func sendVentendeSkjemaNaa() {
         skjemaVentTask?.cancel()
         skjemaVentTask = nil
@@ -723,6 +735,7 @@ final class WebStore: NSObject, ObservableObject {
                 return
             }
             ContactsSync.enabled = true
+            UserDefaults.standard.set(true, forKey: "kontakter.harSynket")
             contactsStatus = "Synker kontakter"
             do {
                 let r = try await Task.detached(priority: .utility) { try ContactsSync.sync(lines) }.value
@@ -764,7 +777,9 @@ final class WebStore: NSObject, ObservableObject {
         v.navigationDelegate = self
         v.uiDelegate = self
         v.allowsBackForwardNavigationGestures = true
+        #if DEBUG
         v.isInspectable = true
+        #endif
         v.scrollView.contentInsetAdjustmentBehavior = .automatic
         // Dra ned for å laste siden på nytt, som i Safari (design-review 30.11.2026)
         let rc = UIRefreshControl()
@@ -783,7 +798,9 @@ final class WebStore: NSObject, ObservableObject {
         ucc.removeAllUserScripts()
         // Interne adresser (SharePoint-område, mapper) fra nøkkelringen, i begge skriptverdenene
         for world in [WKContentWorld.page, .defaultClient] {
-            ucc.addUserScript(WKUserScript(source: Oppsett.js, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: world))
+            // Bare på jobbsidene som bruker dem (TOPAS og SharePoint), ikke på sider en lenke fører til (21.12.2026)
+            ucc.addUserScript(WKUserScript(source: "if (location.hostname === 'tog.personell.vy.no' || location.hostname === 'nsbas.sharepoint.com') { \(Oppsett.js) }",
+                                           injectionTime: .atDocumentStart, forMainFrameOnly: true, in: world))
         }
         // GTPS og FIDO: appen har kartknappene og mobilvisningen i søylen, så skriptene tegner ikke egne
         // knapper (Tor 13.12.2026). Android setter ikke flagget og beholder knappene i siden.
@@ -813,6 +830,12 @@ final class WebStore: NSObject, ObservableObject {
         ucc.addUserScript(WKUserScript(
             source: "if (location.hostname === 'tog.personell.vy.no') { window.__jobbTlf = \(tlfJSON); }",
             injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
+
+        // Lokparkering og SharePoint-snarveien (isolert verden): appen har tittelen og «Mobilvisning» under «Flere valg»,
+        // så skriptene tegner ikke egen topplinje eller flytende knapp (kodegjennomgang 21.12.2026)
+        ucc.addUserScript(WKUserScript(
+            source: "if (/(^|\\.)cnlok\\.org$/.test(location.hostname) || location.hostname === 'nsbas.sharepoint.com') { window.__jobbNativ = true; }",
+            injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
 
         let mine = (try? String(data: JSONSerialization.data(withJSONObject: UserDefaults.standard.stringArray(forKey: "mineTog") ?? []), encoding: .utf8)) ?? "[]"
         ucc.addUserScript(WKUserScript(
@@ -862,6 +885,11 @@ final class WebStore: NSObject, ObservableObject {
     /// Meldinger fra TOPAS-skallet: bytt fane, eller vis et tog i Tog-fanen.
     func handle(_ body: Any, opphav: String? = nil) {
         guard let msg = body as? [String: Any] else { return }
+        // Bare jobbsidene får styre appen (kodegjennomgang 21.12.2026): en annen side som havner i en fane
+        // (lenke, innloggingsside) kan bare melde innlogging for sitt eget domene, sjekket under.
+        if msg["innlogging"] == nil {
+            guard let opphav, !opphav.isEmpty, let u = URL(string: "https://" + opphav), Site.owner(of: u) != nil else { return }
+        }
         if let list = msg["next"] as? [[String: Any]] {
             let tog: [NextTrain] = list.compactMap { d in
                 guard let id = d["id"] as? String, let date = d["date"] as? String else { return nil }
@@ -945,8 +973,7 @@ final class WebStore: NSObject, ObservableObject {
                 if ny != togTittel { togTittel = ny }
                 return
             }
-            let ny = DagTopp(tittel: t["tittel"] as? String ?? "", dag: t["dag"] as? String ?? "",
-                             forrige: t["forrige"] as? Bool ?? false, neste: t["neste"] as? Bool ?? false)
+            let ny = DagTopp(tittel: t["tittel"] as? String ?? "", dag: t["dag"] as? String ?? "")
             if ny != dagTopp { dagTopp = ny }
             return
         }
@@ -1008,11 +1035,6 @@ final class WebStore: NSObject, ObservableObject {
     /// Søkefeltet i Tog er åpnet eller lukket: skallet viser «Dine tog» mens det er åpent
     func togListe(_ vis: Bool) {
         views[.tog]?.evaluateJavaScript("window.__jobbTogListe && window.__jobbTogListe(\(vis ? "true" : "false"))", in: nil, in: .page, completionHandler: nil)
-    }
-
-    /// Forrige (-1) eller neste (1) dagsverk i Dagsverk-fanen
-    func byttDag(_ steg: Int) {
-        views[.dagsverk]?.evaluateJavaScript("window.__jobbDag && window.__jobbDag(\(steg))", in: nil, in: .page, completionHandler: nil)
     }
 
     private func showTrain(id: String, date: String, in v: WKWebView) {
@@ -1230,15 +1252,47 @@ extension WebStore: WKDownloadDelegate {
         if let delFra = delNedlasting.removeValue(forKey: download) { delingFerdig(delFra) }
         let e = error as NSError
         if e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled { return }
-        // Ekte feilmelding (kan sendes til Claude): systemets boks, som for sidenes egne meldinger
-        let a = UIAlertController(title: "Fikk ikke lastet ned fila", message: e.localizedDescription, preferredStyle: .alert)
-        a.addAction(UIAlertAction(title: "Lukk", style: .cancel))
-        guard let root = UIApplication.shared.connectedScenes
-            .compactMap({ ($0 as? UIWindowScene)?.keyWindow?.rootViewController }).first else { return }
-        var top = root
-        while let p = top.presentedViewController { top = p }
-        top.present(a, animated: true)
+        // Banner øverst med tjeneste, feilkode og «Prøv igjen» – ikke en boks som må trykkes bort (kodegjennomgang 21.12.2026)
+        let site = download.webView.flatMap { self.site(of: $0) } ?? selected
+        let req = download.originalRequest
+        nedlastFeil = NedlastFeil(site: site, tittel: "Fikk ikke lastet ned fila fra \(site.title)", kode: e.code,
+                                  tekst: Self.norskNettfeil(e)) { [weak self] in
+            guard let self else { return }
+            guard let req else { self.reload(site); return }
+            self.view(for: site).startDownload(using: req) { [weak self] d in
+                MainActor.assumeIsolated { d.delegate = self }
+            }
+        }
     }
+
+    /// «Prøv igjen» i banneret
+    func provNedlastingIgjen() {
+        guard let f = nedlastFeil else { return }
+        nedlastFeil = nil
+        f.provIgjen()
+    }
+
+    /// Kort norsk forklaring av en nettverksfeil (localizedDescription kan være engelsk)
+    nonisolated static func norskNettfeil(_ e: NSError) -> String {
+        guard e.domain == NSURLErrorDomain else { return "Nedlastingen stoppet" }
+        switch e.code {
+        case NSURLErrorNotConnectedToInternet, NSURLErrorNetworkConnectionLost: return "Uten nett"
+        case NSURLErrorTimedOut: return "Siden svarte ikke i tide"
+        case NSURLErrorUserAuthenticationRequired, NSURLErrorUserCancelledAuthentication: return "Logget ut – logg inn og prøv igjen"
+        case NSURLErrorCannotFindHost, NSURLErrorCannotConnectToHost, NSURLErrorDNSLookupFailed: return "Fant ikke serveren"
+        default: return "Nedlastingen stoppet"
+        }
+    }
+}
+
+/// Feil ved nedlasting, vist som banner øverst i fanen
+struct NedlastFeil: Identifiable {
+    let id = UUID()
+    let site: Site
+    let tittel: String
+    let kode: Int
+    let tekst: String
+    let provIgjen: () -> Void
 }
 
 /// Fila som vises i systemets forhåndsvisning. Slettes fra telefonen når visningen lukkes.
@@ -1260,8 +1314,6 @@ final class Forhandsvisning: NSObject, QLPreviewControllerDataSource, QLPreviewC
 struct DagTopp: Equatable {
     var tittel = ""
     var dag = ""
-    var forrige = false
-    var neste = false
 }
 
 /// Holder svak referanse til WebStore, så meldingskanalen ikke holder den i live.
@@ -1392,6 +1444,17 @@ extension WebStore {
                          fersk: (d["fersk"] as? NSNumber)?.intValue ?? 0)
     }
 
+    // Lokparkering og SharePoint: skriptene ligger i den isolerte verdenen
+    func settLokMobil(_ on: Bool) {
+        lokMobil = on
+        views[.lok]?.evaluateJavaScript("window.__jobbLokMobil && window.__jobbLokMobil(\(on ? "true" : "false"))", in: nil, in: .defaultClient, completionHandler: nil)
+    }
+
+    func settSpMobil(_ on: Bool) {
+        spMobil = on
+        views[.vognopptak]?.evaluateJavaScript("window.__jobbSpMobil && window.__jobbSpMobil(\(on ? "true" : "false"))", in: nil, in: .defaultClient, completionHandler: nil)
+    }
+
     // FIDO
     func settFidoDrakt(_ on: Bool) {
         fidoDrakt = on
@@ -1420,9 +1483,18 @@ extension WebStore {
     func lpValg(_ valg: String, _ m: LpMeny) {
         guard let v = views[m.site] else { return }
         Task {
-            let r = try? await v.callAsyncJavaScript("return window.__jobbLpValg ? window.__jobbLpValg(valg, id, dato) : null",
-                                                     arguments: ["valg": valg, "id": m.id, "dato": m.dato],
-                                                     in: nil, contentWorld: .page)
+            let r: Any?
+            do {
+                r = try await v.callAsyncJavaScript("return window.__jobbLpValg ? window.__jobbLpValg(valg, id, dato) : null",
+                                                    arguments: ["valg": valg, "id": m.id, "dato": m.dato],
+                                                    in: nil, contentWorld: .page)
+            } catch {
+                // Før skjedde det ingenting når kallet feilet (kodegjennomgang 21.12.2026): banner med «Prøv igjen»
+                let e = error as NSError
+                nedlastFeil = NedlastFeil(site: m.site, tittel: valg == "vognopptak" ? "Fikk ikke åpnet vognopptaket" : valg == "lok" ? "Fikk ikke hentet lokparkering" : "Fikk ikke vist toget",
+                                          kode: e.code, tekst: "Siden svarte ikke – er TOPAS innlogget?") { [weak self] in self?.lpValg(valg, m) }
+                return
+            }
             // «Åpne vognopptak»: som lenka i menyen (target=_blank) – i fanen adressen hører til
             guard valg == "vognopptak", let s = r as? String, let url = URL(string: s) else { return }
             if let target = Site.owner(of: url), !target.sameSite(as: m.site) { open(url, in: target) }

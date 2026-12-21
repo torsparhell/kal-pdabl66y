@@ -59,6 +59,10 @@ struct InnstillingerPage: View {
     @State private var nyKINokkel = ""
     /// Varsler avslått for Jobb i iOS: da vises en rad som åpner iOS-innstillingene (12.12.2026)
     @State private var varslerAv = false
+    /// «Glem» og «Fjern» skjer med en gang, med Angre i boblen nederst (kodegjennomgang 21.12.2026)
+    @State private var angre: InnstAngre?
+    @AppStorage("kontakter.synk") private var kontakterSynk = false
+    @AppStorage("kontakter.harSynket") private var harSynket = false
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -119,6 +123,10 @@ struct InnstillingerPage: View {
                 Label("Synk kolleger til Kontakter", systemImage: "person.crop.circle.badge.plus")
             }
             if !store.contactsStatus.isEmpty { Text(store.contactsStatus).font(.footnote).foregroundStyle(.secondary) }
+            // Etter første synk kan den slås av igjen – før skrev appen til Kontakter for alltid (kodegjennomgang 21.12.2026)
+            if harSynket || kontakterSynk {
+                Toggle(isOn: $kontakterSynk) { Label("Oppdater Kontakter av seg selv", systemImage: "arrow.triangle.2.circlepath") }
+            }
         } header: {
             Text("Telefonliste og koder")
         }
@@ -173,8 +181,12 @@ struct InnstillingerPage: View {
                     Spacer()
                     Text("Lagt inn").foregroundStyle(.secondary)
                     Button("Fjern", role: .destructive) {
+                        let gml = KINokkel.hent()
                         KINokkel.slett()
                         innst.kiNokkel = KINokkel.finnes
+                        if let gml {
+                            angre = InnstAngre(tekst: "API-nøkkelen er fjernet") { KINokkel.lagre(gml); innst.kiNokkel = KINokkel.finnes }
+                        }
                     }
                     .buttonStyle(.borderless)
                 }
@@ -206,7 +218,13 @@ struct InnstillingerPage: View {
                         Text(Innlogginger.hent(host)?.user ?? "").font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button("Glem", role: .destructive) { Innlogginger.slett(host); lagrede = Innlogginger.alle() }
+                    Button("Glem", role: .destructive) {
+                        let gml = Innlogginger.hent(host)
+                        Innlogginger.slett(host); lagrede = Innlogginger.alle()
+                        if let gml {
+                            angre = InnstAngre(tekst: "Glemte \(host)") { Innlogginger.gjenopprett(host, gml); lagrede = Innlogginger.alle() }
+                        }
+                    }
                         .buttonStyle(.borderless)
                 }
             }
@@ -253,6 +271,18 @@ struct InnstillingerPage: View {
             if vis { visAdresser = true; store.visInterneAdresser = false }
         }
         .onAppear { lagrede = Innlogginger.alle() }
+        .overlay(alignment: .bottom) {
+            if let a = angre {
+                AngreBoble(angre: { a.gjor(); angre = nil }) { Text(a.tekst) }
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.snappy, value: angre?.id)
+        .task(id: angre?.id) {
+            guard angre != nil else { return }
+            try? await Task.sleep(for: .seconds(6))
+            if !Task.isCancelled { angre = nil }
+        }
         // Hentes på nytt når Tor kommer tilbake fra iOS-innstillingene
         .task(id: scenePhase) { varslerAv = await TogVarsel.varslerAvslaatt() }
     }
@@ -325,4 +355,11 @@ struct InterneAdresser: View {
         if annetEndret { store.oppsettEndret() }
         if iuEndret { store.innsettUttakEndret() }
     }
+}
+
+/// Det som kan angres i Innstillinger (det slettede ligger bare i minnet til boblen er borte)
+struct InnstAngre {
+    let id = UUID()
+    let tekst: String
+    let gjor: () -> Void
 }

@@ -5,8 +5,8 @@ import ActivityKit
 #endif
 
 // Felles for appen, widgetene, live-aktiviteten og klokka (Tor 7.12.2026).
-// Fila ligger i tre like kopier: Jobb/JobbFelles.swift, JobbWidgets/JobbFelles.swift og
-// JobbKlokkeFelles/JobbFelles.swift. Endrer du én, kopier den til de andre (cp), så de alltid er like.
+// Én fil for alle fire målene (fra 21.12.2026): mappen JobbKlokkeFelles er med i Jobb, JobbWidgets,
+// JobbKlokke og JobbKlokkeWidgets i Xcode-prosjektet. Før lå den i tre kopier som måtte holdes like for hånd.
 
 // MARK: - Data
 

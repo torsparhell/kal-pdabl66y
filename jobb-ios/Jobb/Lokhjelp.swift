@@ -66,6 +66,8 @@ struct Loktype: Codable, Identifiable, Equatable {
     var id: String
     var navn: String
     var boker: [Handbok]
+    /// Navnet slik det vises i velgeren: aldri en blank rad
+    var visningsnavn: String { navn.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Uten navn" : navn }
 }
 
 /// Én side i en håndbok som svaret viser til (side = sidenummeret i PDF-en, fra 1)
@@ -467,7 +469,8 @@ final class Lokhjelp: ObservableObject {
     func endreNavn(type id: String, til navn: String) {
         guard let i = typer.firstIndex(where: { $0.id == id }), typer[i].navn != navn else { return }
         typer[i].navn = navn
-        lagre()
+        // Tomt navn mens Tor skriver lagres ikke – da står det forrige navnet igjen på disken (kodegjennomgang 21.12.2026)
+        if !navn.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { lagre() }
     }
 
     /// Importerer én eller flere PDF-er til loktypen, én om gangen, med framdrift.

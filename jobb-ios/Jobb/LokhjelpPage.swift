@@ -61,7 +61,7 @@ struct LokhjelpPage: View {
         List {
             Section {
                 Picker(selection: $lok.valgt) {
-                    ForEach(lok.typer) { Text($0.navn).tag($0.id) }
+                    ForEach(lok.typer) { Text($0.visningsnavn).tag($0.id) }
                 } label: {
                     Label("Loktype", systemImage: "tram")
                 }
@@ -111,8 +111,9 @@ struct LokhjelpPage: View {
                         .buttonStyle(.borderedProminent)
                         .disabled(!kanSporre)
                     if lok.sporrer {
-                        ProgressView()
-                        Text("Leter i håndbøkene og spør Claude").font(.footnote).foregroundStyle(.secondary)
+                        KIVenter()
+                        Text("Leter i håndbøkene og spør Claude").font(.footnote)
+                            .transition(.opacity)
                     }
                 }
                 .frame(minHeight: 44)
@@ -133,6 +134,7 @@ struct LokhjelpPage: View {
             if let svar = lok.svar {
                 Section {
                     Text(svar.tekst).textSelection(.enabled)
+                        .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.96, anchor: .top)), removal: .opacity))
                 } header: {
                     Text("Svar")
                 }
@@ -152,6 +154,31 @@ struct LokhjelpPage: View {
         .listStyle(.insetGrouped)
         .scrollDismissesKeyboard(.interactively)
         .sensoryFeedback(trigger: lok.svar) { _, ny in ny == nil ? nil : .success }
+        // Svaret glir fram i stedet for å bare dukke opp (kodegjennomgang 21.12.2026: KI-venting skal være gøy)
+        .animation(.spring(response: 0.45, dampingFraction: 0.8), value: lok.svar)
+        .animation(.snappy, value: lok.sporrer)
+    }
+}
+
+/// Mens Claude tenker: en ring i appens farger som går rundt, med gnister i midten som blinker
+struct KIVenter: View {
+    @State private var dreid = false
+    var body: some View {
+        ZStack {
+            Circle()
+                .trim(from: 0.08, to: 0.92)
+                .stroke(AngularGradient(colors: [.orange, .pink, .purple, .orange], center: .center),
+                        style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                .rotationEffect(.degrees(dreid ? 360 : 0))
+                .animation(.linear(duration: 1.1).repeatForever(autoreverses: false), value: dreid)
+            Image(systemName: "sparkles")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.orange)
+                .symbolEffect(.variableColor.iterative, options: .repeating)
+        }
+        .frame(width: 26, height: 26)
+        .onAppear { dreid = true }
+        .accessibilityLabel("Venter på svar")
     }
 }
 

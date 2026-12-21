@@ -61,6 +61,8 @@ if (medVending) {
   const order = ['alnabru', 'utestasjoner', 'diesel', 'are'];
   const vl = (await files(SITE + '/Delte dokumenter/Vendingslister/' + dd)).filter((f) => /\.pdf$/i.test(f.Name))
     .sort((a, b) => { const ia = order.findIndex((o) => a.Name.toLowerCase().startsWith(o)), ib = order.findIndex((o) => b.Name.toLowerCase().startsWith(o)); return (ia < 0 ? 9 : ia) - (ib < 0 ? 9 : ib); });
-  for (const f of vl) out.vending.push({ navn: f.Name, data: await b64(f.ServerRelativeUrl) });
+  // Alle listene hentes samtidig, ikke etter hverandre (kodegjennomgang 21.12.2026). En som feiler, hoppes over.
+  const hentet = await Promise.all(vl.map((f) => b64(f.ServerRelativeUrl).then((data) => ({ navn: f.Name, data })).catch(() => null)));
+  for (const v of hentet) if (v) out.vending.push(v);
 }
 return out;

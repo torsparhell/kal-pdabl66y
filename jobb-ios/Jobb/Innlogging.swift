@@ -39,6 +39,9 @@ enum Innlogginger {
         }
     }
 
+    /// Angre etter «Glem»: legg innloggingen tilbake slik den var
+    static func gjenopprett(_ host: String, _ k: Kred) { skriv(host, k) }
+
     static func slett(_ host: String) {
         let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: host]
         SecItemDelete(q as CFDictionary)

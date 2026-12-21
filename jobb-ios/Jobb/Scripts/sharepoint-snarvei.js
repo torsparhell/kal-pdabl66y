@@ -93,6 +93,7 @@
   if (hashParams.get('fd-tog')) localStorage.setItem(MINE_KEY, hashParams.get('fd-tog'));
   // Hvor er vi? Mappevisning (…/Forms/AllItems.aspx?id=…), forsiden, eller en side.
   const OFF_KEY = 'sp-snarvei-av';
+  const NATIV = window.__jobbNativ === true;
   const decPath = decodeURIComponent(location.pathname);
   const inSite = decPath.toLowerCase().startsWith(SITE.toLowerCase());
   const isHome = inSite && /^\/sites\/[^/]+\/?(sitepages\/home\.aspx)?$/i.test(decPath);
@@ -165,7 +166,7 @@
   function mount() {
     host = document.createElement('div');
     root = host.attachShadow({ mode: 'open' });
-    root.innerHTML = `<style>${CSS}</style><div class="app"><div class="top"><button class="ib" data-act="back" aria-label="Tilbake">${I_BACK}</button><h1>Vognopptak</h1><button class="ib" data-act="close" aria-label="Lukk og vis vanlig SharePoint">${I_X}</button></div><div class="main"></div></div>`;
+    root.innerHTML = `<style>${CSS}</style><div class="app"><div class="top"><button class="ib" data-act="back" aria-label="Tilbake">${I_BACK}</button><h1>Vognopptak</h1>${NATIV ? '<span class="ib"></span>' : `<button class="ib" data-act="close" aria-label="Lukk og vis vanlig SharePoint">${I_X}</button>`}</div><div class="main"></div></div>`;
     document.documentElement.appendChild(host);
     mainEl = root.querySelector('.main');
     titleEl = root.querySelector('h1');
@@ -179,7 +180,8 @@
 
   // Liten knapp på vanlig SharePoint for å åpne snarveien
   function showPill() {
-    if (document.getElementById('sp-snarvei-pill') || !document.body) return;
+    // iPhone-appen: «Mobilvisning» står under «Flere valg», ingen flytende knapp (kodegjennomgang 21.12.2026)
+    if (NATIV || document.getElementById('sp-snarvei-pill') || !document.body) return;
     const b = document.createElement('button');
     b.id = 'sp-snarvei-pill';
     b.type = 'button';
@@ -190,6 +192,11 @@
   }
 
   function open() { S.open = true; if (!host) mount(); render(); load(); }
+  window.__jobbSpMobil = (on) => {
+    if (on) { try { sessionStorage.removeItem(OFF_KEY); } catch (e) { /* ok */ } if (!host) open(); }
+    else if (host) unmount();
+    return true;
+  };
   // Bygg sti fra biblioteket ned til mappen i adressen, så «tilbake» virker
   if (startFolder && !hashParams.get('fd-tog')) {
     const parts = startFolder.slice(SITE.length + 1).split('/').filter(Boolean);
@@ -271,7 +278,7 @@
     h += `<div class="chips">${[-1, 0, 1].map((n) => { const d = addDays(new Date(), n); const on = folderName(d) === folderName(S.day); return `<button class="chip ${on ? 'on' : ''}" data-act="day" data-n="${n}">${n === -1 ? 'I går' : n === 0 ? 'I dag' : 'I morgen'}</button>`; }).join('')}
       <button class="chip ${S.visAlle ? 'on' : ''}" data-act="alle">${S.visAlle ? 'Viser alle' : 'Vis alle'}</button></div>
       <div class="mineBox"><input type="text" inputmode="numeric" placeholder="Dine tog, f.eks. 5070, 5071" value="${esc(S.mine.join(', '))}" data-inp="mine" aria-label="Dine tognummer"></div>`;
-    if (S.err) h += `<div class="err">${esc(S.err)}</div>`;
+    if (S.err) h += `${errBox()}`;
     if (S.files === null) return h + (S.err ? '' : '<div class="empty">Henter …</div>');
     if (!total) return h + `<div class="empty">Ingen vognopptak i mappen ${esc(folderName(S.day))} ennå.</div>`;
     if (!rows.length) return h + `<div class="empty">Ingen vognopptak for ${esc(S.mine.join(', '))} denne dagen.<br><br><button class="chip" data-act="alle">Vis alle ${total}</button></div>`;
@@ -285,9 +292,12 @@
     return h;
   }
 
+  // Feil har alltid «Prøv igjen» (kodegjennomgang 21.12.2026)
+  const errBox = () => `<div class="err">${esc(S.err)}<br><button class="chip" data-act="igjen" style="margin-top:8px">Prøv igjen</button></div>`;
+
   function renderHjem() {
     let h = `<div class="mineBox"><input type="search" enterkeyhint="search" placeholder="Søk i alle dokumenter og sider" value="${esc(S.sok)}" data-inp="sok" aria-label="Søk"></div>`;
-    if (S.err) h += `<div class="err">${esc(S.err)}</div>`;
+    if (S.err) h += `${errBox()}`;
     if (!S.roots) return h + '<div class="empty">Henter …</div>';
     const n = S.files ? voRows().rows.length : null;
     const mineTxt = S.mine.length ? 'Dine tog: ' + S.mine.join(', ') : 'Alle tog';
@@ -301,7 +311,7 @@
   function renderMappe() {
     const cur = S.path[S.path.length - 1];
     let h = `<div class="crumb">${esc(S.path.map((p) => p.name).join(' › '))}</div>`;
-    if (S.err) h += `<div class="err">${esc(S.err)}</div>`;
+    if (S.err) h += `${errBox()}`;
     if (!S.folderData) return h + '<div class="empty">Henter …</div>';
     const { dirs, files } = S.folderData;
     // datomapper (dd.mm.åååå): nyeste først; ellers alfabetisk
@@ -316,13 +326,13 @@
   }
 
   function renderSider() {
-    if (S.err) return `<div class="err">${esc(S.err)}</div>`;
+    if (S.err) return `${errBox()}`;
     if (!S.pages) return '<div class="empty">Henter …</div>';
     return '<div class="list">' + S.pages.map((p) => `<a class="row" href="${esc(encodeURI(p.url))}"><span class="ic">${I_PDF}</span><span class="t"><b>${esc(p.title)}</b></span></a>`).join('') + '</div>';
   }
   function renderSok() {
     let h = `<div class="mineBox"><input type="search" enterkeyhint="search" placeholder="Søk i alle dokumenter og sider" value="${esc(S.sok)}" data-inp="sok" aria-label="Søk"></div>`;
-    if (S.err) return h + `<div class="err">${esc(S.err)}</div>`;
+    if (S.err) return h + `${errBox()}`;
     if (!S.sokRes) return h + '<div class="empty">Søker …</div>';
     if (!S.sokRes.length) return h + '<div class="empty">Ingen treff.</div>';
     return h + '<div class="list">' + S.sokRes.map((r) => `<a class="row" href="${esc(fileHref(r.url, r.url))}" ${/\.aspx$/i.test(r.url) ? '' : 'target="_blank" rel="noopener"'}><span class="ic">${/\.aspx$/i.test(r.url) ? I_DIR : I_PDF}</span><span class="t"><b>${esc(r.title)}</b><span>${esc((r.ext || 'side').toUpperCase())}${r.mod ? ' · ' + esc(new Date(r.mod).toLocaleDateString('nb-NO')) : ''}</span></span></a>`).join('') + '</div>';
@@ -359,6 +369,7 @@
     } else if (a === 'vo') { S.view = 'vo'; mainEl.scrollTop = 0; render(); }
     else if (a === 'day') { S.day = addDays(new Date(), Number(b.dataset.n)); load(); }
     else if (a === 'alle') { S.visAlle = !S.visAlle; render(); }
+    else if (a === 'igjen') { load(); }
     else if (a === 'sider') { S.view = 'sider'; mainEl.scrollTop = 0; load(); }
     else if (a === 'dir') { S.view = 'mappe'; S.path.push({ name: b.dataset.name, rel: b.dataset.rel }); S.folderData = null; mainEl.scrollTop = 0; load(); }
   }

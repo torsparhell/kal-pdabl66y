@@ -40,7 +40,11 @@ enum Phonebook {
         let clean = parse(lines.joined(separator: "\n"))
         guard !clean.isEmpty else { return false }
         let changed = clean != load()
-        if changed { try? clean.joined(separator: "\n").write(to: file, atomically: true, encoding: .utf8); Personvern.beskytt(file) }
+        if changed {
+            // Feilet skrivingen, står lista ikke som fersk – da hentes den igjen neste gang (kodegjennomgang 21.12.2026)
+            do { try clean.joined(separator: "\n").write(to: file, atomically: true, encoding: .utf8) } catch { return false }
+            Personvern.beskytt(file)
+        }
         UserDefaults.standard.set(Date(), forKey: "telefonliste.hentet")
         UserDefaults.standard.set(source, forKey: "telefonliste.kilde")
         return changed

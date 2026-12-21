@@ -17,6 +17,13 @@
   if (window.__lokMobil) return;
   window.__lokMobil = true;
   const OFF_KEY = 'lok-mobil-av';
+  const NATIV = window.__jobbNativ === true;
+  // Bryteren «Mobilvisning» i appen
+  window.__jobbLokMobil = (on) => {
+    try { on ? sessionStorage.removeItem(OFF_KEY) : sessionStorage.setItem(OFF_KEY, '1'); } catch (e) { /* ok */ }
+    if (on) start(); else { skjul(); }
+    return true;
+  };
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   const CSS = `
@@ -50,7 +57,8 @@
   .card .avg { display: inline-block; margin-top: 2px; padding: 0 5px; border-radius: 5px; font-size: 11px; font-weight: 700; color: #111; }
   .card .avg.gul { background: #f5c518; }
   .card .avg.rod { background: #f2a65a; }
-  .hjelp { margin: 18px 2px 0; padding: 10px 12px; border-radius: 10px; background: var(--surf); border: 1px solid var(--line); font-size: 13px; color: var(--mut); }
+  .hjelp { margin: 18px 2px 0; padding: 10px 12px; border-radius: 10px; background: var(--surf); border: 1px solid var(--line); font-size: 14px; color: var(--tx); }
+  .hjelp summary { cursor: pointer; color: var(--acc, var(--tx)); }
   .hjelp b { color: var(--tx); }
   .hjelp ul { margin: 6px 0 0; padding-left: 18px; }
   .hjelp li { margin: 3px 0; }
@@ -60,14 +68,15 @@
   let host, root, mainEl, infoEl;
 
   // Slik leses lokparkeringen (vaktleder, 5.12.2026)
-  const HJELP = `<div class="hjelp"><b>Slik leser du lokparkeringen</b><ul>
+  // Lukket som standard, trykk for å lese – ingen grå tekstvegg under lista (kodegjennomgang 21.12.2026)
+  const HJELP = `<details class="hjelp"><summary><b>Slik leser du lokparkeringen</b></summary><ul>
     <li><b>Ikke kommet</b> (stiplet kant, skrått kort på siden): loket har ikke kommet til gruppen ennå, men skal stå der.</li>
     <li><b>Lik farge:</b> lokene går i mult eller i samme tog.</li>
     <li><b>Syd</b> er først i lista (gul kant på siden). Tallet i hjørnet er plassen fra syd.</li>
-    <li><b>Under 1 t:</b> gult tognummer, under én time til avgang fra gruppen. <b>Avgang passert:</b> rødt.</li>
+    <li><b>Under 1 t:</b> gult tognummer, under én time til avgang fra gruppen. <b>Avgang passert:</b> oransje.</li>
     <li><b>Parkering ikke planlagt:</b> loket ankommer Alnabru uten planlagt plass. Ring vaktleder eller lokoppsetter før du parkerer på gruppe 5.</li>
     <li>Sjekk vendingslista før du parkerer, og hvilket lok du skal stå inntil. Stemmer det ikke: ring vaktleder eller lokoppsetter.</li>
-    <li>Lodalen: gruppene viser når lokene er planlagt ferdige. Det er ikke alltid oppdatert.</li></ul></div>`;
+    <li>Lodalen: gruppene viser når lokene er planlagt ferdige. Det er ikke alltid oppdatert.</li></ul></details>`;
 
   // Finn spor/grupper ut fra overskriftene siden viser (R52, R53 …, Tømmer, Sarpsborg, Fuel)
   // For appen Jobb: hvor står lokene? [{ spor, lok: ['16-2202', …] }] (venstre → høyre)
@@ -192,20 +201,34 @@
     // valgt sted: knappen med sterkest skrift/understrek
     const active = places.find((b) => /border-b|text-primary|font-semibold|active/.test(b.el.className)) || places[0];
     root.querySelector('.seg').innerHTML = places.map((b, i) => `<button data-place="${i}" class="${b === active ? 'on' : ''}">${esc(b.t)}</button>`).join('');
-    root.querySelector('h1').textContent = 'Lokparkering';
+    const h1 = root.querySelector('h1'); if (h1) h1.textContent = 'Lokparkering';
     infoEl.textContent = upd ? upd.t : '';
     const gs = readBoard();
     // Viser siden innloggingen (f.eks. utlogget): ta bort mobilvisningen så den ikke dekker feltene (feiljakt 2026-12-12-gk-jobb-15)
     if (!gs && loginSynlig()) { skjul(); vent(); return; }
-    if (!gs) { mainEl.innerHTML = '<div class="empty">Venter på siden …</div>'; return; }
+    // Kommer sporene aldri, står det ikke «venter» for alltid: etter 20 s sier den fra, med «Prøv igjen» (21.12.2026)
+    if (!gs) {
+      if (!ventetFra) ventetFra = Date.now();
+      mainEl.innerHTML = Date.now() - ventetFra > 20000
+        ? '<div class="empty">Fant ingen spor på siden.<br><br><button class="btn" data-act="igjen">Prøv igjen</button></div>'
+        : '<div class="empty">Venter på siden</div>';
+      if (Date.now() - ventetFra <= 20000) setTimeout(() => { if (host) render(); }, 21000 - (Date.now() - ventetFra));
+      return;
+    }
+    ventetFra = 0;
     mainEl.innerHTML = gs.map((g) => `<div class="sec"><b>${esc(g.name)}</b><span>${g.cards.length ? g.cards.length + ' lok' + (g.track ? ' · syd → nord' : g === gs.utenfor ? ' · ring vaktleder eller lokoppsetter før du parkerer' : '') : ''}</span></div>` +
       (g.cards.length ? `<div class="cards">${g.cards.map((c, i) => `<div class="card${c.skra ? ' ute' : ''}" style="background:${esc(c.bg || '#3a4148')}">${g.track && g.cards.length > 1 ? `<span class="pos">${i + 1}</span>` : ''}${c.flag ? `<div class="flag">${esc(c.flag)}</div>` : ''}<div class="no">${esc(c.no)}</div>${c.rest.map((l) => `<div class="l">${esc(l)}</div>`).join('')}${c.avg ? `<span class="avg ${c.avg}">${c.avg === 'rod' ? 'avgang passert' : 'under 1 t'}</span>` : ''}</div>`).join('')}</div>` : '<div class="empty">Tomt</div>')).join('') + HJELP;
   }
 
+  let ventetFra = 0;
   function mount() {
     host = document.createElement('div');
     root = host.attachShadow({ mode: 'open' });
-    root.innerHTML = `<style>${CSS}</style><div class="app"><div class="top"><h1>Lokparkering</h1><div class="seg"></div><button class="btn" data-act="upd">Oppdater</button><button class="btn" data-act="orig">Original</button></div><div class="info"></div><div class="main"></div></div>`;
+    // iPhone-appen (window.__jobbNativ): tittelen står i navigasjonslinja, oppdatering er dra ned og
+    // «Mobilvisning» står under «Flere valg» – ingen egen topplinje eller flytende knapp (kodegjennomgang 21.12.2026)
+    root.innerHTML = NATIV
+      ? `<style>${CSS}</style><div class="app"><div class="top"><div class="seg"></div></div><div class="info"></div><div class="main"></div></div>`
+      : `<style>${CSS}</style><div class="app"><div class="top"><h1>Lokparkering</h1><div class="seg"></div><button class="btn" data-act="upd">Oppdater</button><button class="btn" data-act="orig">Original</button></div><div class="info"></div><div class="main"></div></div>`;
     document.documentElement.appendChild(host);
     mainEl = root.querySelector('.main');
     infoEl = root.querySelector('.info');
@@ -215,13 +238,14 @@
       const a = e.target.closest('[data-act]');
       if (!a) return;
       if (a.dataset.act === 'upd') { const u = pageButtons().find((b) => /^Oppdatert/i.test(b.t)); if (u) u.el.click(); else location.reload(); setTimeout(render, 800); }
+      if (a.dataset.act === 'igjen') { ventetFra = 0; location.reload(); }
       if (a.dataset.act === 'orig') { sessionStorage.setItem(OFF_KEY, '1'); host.remove(); host = null; document.documentElement.style.overflow = ''; showPill(); }
     });
     document.documentElement.style.overflow = 'hidden';
   }
 
   function showPill() {
-    if (document.getElementById('lok-mobil-pill')) return;
+    if (NATIV || document.getElementById('lok-mobil-pill')) return;
     const b = document.createElement('button');
     b.id = 'lok-mobil-pill';
     b.type = 'button';

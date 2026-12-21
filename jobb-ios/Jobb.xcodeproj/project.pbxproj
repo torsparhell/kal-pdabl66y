@@ -192,6 +192,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				CC0000000000000000000002 /* Jobb */,
+				DD0000000000000000000005 /* JobbKlokkeFelles */,
 			);
 			name = Jobb;
 			packageProductDependencies = (
@@ -215,6 +216,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				AB9528CB420D2A21D3E15F18 /* JobbWidgets */,
+				DD0000000000000000000005 /* JobbKlokkeFelles */,
 			);
 			name = JobbWidgets;
 			packageProductDependencies = (

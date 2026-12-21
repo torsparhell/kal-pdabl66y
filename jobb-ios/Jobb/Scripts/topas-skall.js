@@ -10,6 +10,8 @@
 // ==/UserScript==
 
 (function () {
+  let lastMainHtml = '';   // det som sist ble tegnet i hovedfeltet (render)
+  let wbMemo = { plan: undefined, v: null }, adMemo = { plan: undefined, v: null };   // workBlocks/allDrives
 // SharePoint-området legges inn i appen (Innstillinger → Interne adresser), ikke i koden
 const SP_SITE = () => (window.__jobbOppsett || {}).sp || '';
 const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharepoint.com';
@@ -43,7 +45,6 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   // ---------- telefonliste ----------
   // Kilde: «250219 Telefonliste lokpersonale Sør Norge.pdf» på CargoNets SharePoint (Operativ driftsinformasjon CN),
   // supplert med en kopi i «Dokumenter for togframføring». Lest 28.11.2026. Ligger bare i denne filen på telefonen din.
-  const PHONEBOOK_DATE = '28.11.2026';
   // I appen Jobb kommer telefonlisten fra appen selv (importert fil), ikke fra skriptet.
   const PHONEBOOK = String(window.__jobbTlf || '').trim().split('\n').filter(Boolean).map((l) => { const [ln, fn, tel, depot] = l.split(';'); return { ln, fn, tel, depot }; });
   const norm = (s) => String(s || '').toLowerCase().normalize('NFKC').replace(/ö/g, 'ø').replace(/[éè]/g, 'e').replace(/ä/g, 'æ').replace(/[.\-]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -219,6 +220,11 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   .task.skjema { display: flex; align-items: center; gap: 10px; border: 1px dashed rgba(127,127,127,.5); }
   .task.skjema.due { border: 2px solid var(--late); background: rgba(242,166,90,.14); }
   .task.skjema.done { opacity: .8; border-style: solid; border-color: rgba(52,199,89,.6); }
+  /* Sendt: raden spretter litt og haken lyser grønt (kodegjennomgang 21.12.2026) */
+  .task.skjema.pop { animation: skPop .55s cubic-bezier(.3,1.6,.5,1); }
+  .task.skjema.pop .sk-sub { color: #34c759; font-weight: 600; }
+  @keyframes skPop { 0% { transform: scale(.97); } 60% { transform: scale(1.02); } 100% { transform: scale(1); } }
+  @media (prefers-reduced-motion: reduce) { .task.skjema.pop { animation: none; } }
   .task.skjema.err { border: 2px solid var(--late); } .task.skjema.err .sk-sub { color: var(--late); }
   .task.skjema.sending { opacity: .85; }
   .task.skjema .t-main { flex: 1; min-width: 0; } .task.skjema .sk-sub { white-space: normal; }
@@ -424,7 +430,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
       <button data-act="tab" data-v="sirk">Sirkulærer</button>
       <button data-act="tab" data-v="lenker">Lenker</button></nav></div>`;
     document.documentElement.appendChild(host);
-    mainEl = root.querySelector('.main');
+    mainEl = root.querySelector('.main'); lastMainHtml = '';
     root.addEventListener('click', onClick);
     // Langt trykk på et tog i Dagsverk: liten meny (design-review 1.12.2026)
     let lpT = null, lpSkip = false;
@@ -788,26 +794,6 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     return `<li class="pinfo"><span class="pico" aria-hidden="true">↳</span><span>${text.replace(PERSON, name)}${c.duty ? ` <span class="dim">· dv ${esc(c.duty)}</span>` : ''}</span></li>`;
   }
 
-  function renderPeople(list) {
-    if (!list.length) return '';
-    return `<section class="people" aria-label="Kollegaer"><div class="xs dim" style="padding:0 2px 4px;font-weight:600;text-transform:uppercase;letter-spacing:.04em">Jobber med deg · ${list.length}</div>` + list.map((c) => {
-      const own = tels[c.emp] || c.listTel;
-      const editing = S.editTel === c.emp;
-      const badges = (c.verne ? ' · verneombud' : '') + (c.akan ? ' · AKAN' : '');
-      let right = '';
-      if (editing) right = '';
-      else if (own) right = `<a class="call" href="${esc(telHref(own))}">Ring</a>`;
-      else if (c.gsmr) right = `<a class="call" href="${esc(telHref(c.gsmr))}">GSM-R</a>`;
-      else right = `<button class="addtel" data-act="addtel" data-emp="${esc(c.emp)}">+ nr</button>`;
-      return `<div class="person"><div class="grow"><b>${esc(c.name || 'Ukjent')}</b>
-        <div class="xs mut">${esc(c.role)}${c.duty ? ' · dagsverk ' + esc(c.duty) : ''}${esc(badges)}</div>
-        <div class="xs mut">${esc(c.rel)}</div>
-        ${own && !editing ? `<div class="xs"><a href="${esc(telHref(own))}" style="color:var(--acc)">${esc(own)}</a> <button class="xs dim" data-act="addtel" data-emp="${esc(c.emp)}" style="text-decoration:underline">endre</button></div>` : ''}
-        ${editing ? `<div style="display:flex;gap:6px;margin-top:6px"><input class="search" style="height:36px" type="tel" inputmode="tel" placeholder="Mobilnummer" value="${esc(own || '')}" data-telinp="1" aria-label="Mobilnummer til ${esc(c.name)}"><button class="addtel" data-act="savetel" data-emp="${esc(c.emp)}">Lagre</button></div>` : ''}
-        </div>${right}</div>`;
-    }).join('') + '</section>';
-  }
-
   // Delt dagsverk: del 1 slutter et annet sted enn den starter (f.eks. Alnabru → KRS), og del 2
   // starter der neste dag. Gir [del1, del2] som { key, p, duties, tasks }, eller bare én del.
   function dayPart(k) {
@@ -845,8 +831,8 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     for (const k of ['prev', 'curr', 'next']) label[k] = relLabel(S.plan && S.plan[k] && S.plan[k].date) || { prev: 'Forrige', curr: 'Denne', next: 'Neste' }[k];
     const nums = parts.map((x) => x.duties.map((d) => d.dutyId).join(', ')).filter(Boolean);
     const ord = ['prev', 'curr', 'next'], di = ord.indexOf(S.day);
-    const dayNav = `<button class="iconbtn" data-act="day" data-v="${ord[di - 1] || ''}" ${di > 0 ? '' : 'disabled'} aria-label="${esc(label[ord[di - 1]] || 'Forrige dag')}">‹</button>` +
-      `<button class="iconbtn" data-act="day" data-v="${ord[di + 1] || ''}" ${di < 2 ? '' : 'disabled'} aria-label="${esc(label[ord[di + 1]] || 'Neste dag')}">›</button>`;
+    const dayNav = `<button class="iconbtn" data-act="day" data-v="${ord[di - 1] || ''}" ${di > 0 ? '' : 'disabled'} aria-label="${esc(label[ord[di - 1]] || 'Forrige dag')}">${ICON_BACK}</button>` +
+      `<button class="iconbtn" data-act="day" data-v="${ord[di + 1] || ''}" ${di < 2 ? '' : 'disabled'} aria-label="${esc(label[ord[di + 1]] || 'Neste dag')}">${ICON_FWD}</button>`;
     let h;
     if (NATIV) {
       // Tittel, dag, forrige/neste dag og Oppdater står i appens egne linjer – oppmøtet blir øverst
@@ -902,6 +888,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   // Uten status (Angre i appen): raden får knappene tilbake.
   window.__jobbSkjemaStatus = (key, st) => {
     if (st && (st.status === 'sender' || st.status === 'venter') && !st.at) st.at = Date.now();
+    if (st && st.status === 'sendt') st.sendtAt = Date.now();   // liten belønning når raden blir grønn
     if (st) skjemaDone[key] = st; else delete skjemaDone[key];
     saveSkjema(); if (host) render();
   };
@@ -917,7 +904,9 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   const skjemaState = (key) => {
     const v = skjemaDone[key];
     if (typeof v === 'string') return { svar: v, status: 'aapnet' };
-    if (v && (v.status === 'sender' || v.status === 'venter') && Date.now() - (v.at || 0) > 120e3) return { ...v, status: 'feil', msg: 'Sendingen ble avbrutt – åpne skjemaet og sjekk' };
+    // Avbrutt mens den sendte: kan være sendt – aldri «ikke sendt» (kodegjennomgang 21.12.2026)
+    if (v && v.status === 'sender' && Date.now() - (v.at || 0) > 120e3) return { ...v, status: 'usikker', msg: 'Sendingen ble avbrutt – skjemaet kan likevel være sendt' };
+    if (v && v.status === 'venter' && Date.now() - (v.at || 0) > 120e3) return { ...v, status: 'feil', msg: 'Sendingen ble avbrutt før den startet' };
     return v || null;
   };
   function skjemaInfo(p, t) {
@@ -925,16 +914,19 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     const at = new Date(new Date(t.startTime).getTime() - 40 * 60e3);
     const st = skjemaState(key);
     let sub = 'Var loket på stammen 40 min før avgang?', cls = '';
-    if (st && st.status === 'sender') { sub = 'Sender skjemaet …'; cls = ' sending'; }
+    if (st && st.status === 'sender') { sub = 'Sender skjemaet'; cls = ' sending'; }
     // iPhone-appen venter noen sekunder før den sender, med «Angre» i boblen nederst
     else if (st && st.status === 'venter') { sub = `Sender «${st.svar === 'ja' ? 'Ja' : 'Nei'}» om noen sekunder`; cls = ' sending'; }
-    else if (st && st.status === 'sendt') { sub = `✓ Sendt kl. ${esc(st.tid || '')}: ${esc(st.msg || (st.svar === 'ja' ? 'Ja' : 'Nei'))}`; cls = ' done'; }
+    else if (st && st.status === 'sendt') { sub = `✓ Sendt kl. ${esc(st.tid || '')}: ${esc(st.msg || (st.svar === 'ja' ? 'Ja' : 'Nei'))}`; cls = ' done' + (Date.now() - (st.sendtAt || 0) < 1500 ? ' pop' : ''); }
     else if (st && st.status === 'feil') { sub = `✗ Ikke sendt: ${esc(st.msg || '')}`; cls = ' err'; }
+    // Kan være sendt: si det, og la Tor sjekke i skjemaet før han sender igjen (aldri blindt to ganger)
+    else if (st && st.status === 'usikker') { sub = `<b>Kan være sendt</b> (${st.svar === 'ja' ? 'Ja' : 'Nei'}): ${esc(st.msg || '')}.<br>Åpne og se om Forms sier at svaret er registrert, før du trykker Send.`; cls = ' err'; }
     else if (st) sub = `Åpnet med «${st.svar === 'ja' ? 'Ja' : 'Nei'}» – husk å trykke Send`;
     const t0 = now(), due = !(st && st.status === 'sendt') && t0 >= at.getTime() - 30 * 60e3 && t0 < new Date(t.startTime).getTime() + 30 * 60e3;
     // Sendt: ingen Send-knapper igjen – ett trykk til ville sendt skjemaet en gang til
     const btns = st && st.status === 'sendt' ? ''
-      : st && (st.status === 'sender' || st.status === 'venter') ? '<span class="pill">…</span>'
+      : st && (st.status === 'sender' || st.status === 'venter') ? '<span class="pill">Sender</span>'
+      : st && st.status === 'usikker' ? `<div class="sk-btns"><button data-act="skjemasendt" data-tog="${esc(tog)}" data-dato="${esc(dato)}">Var sendt</button><button data-act="skjema" data-v="${esc(st.svar)}" data-aapne="1" data-tog="${esc(tog)}" data-dato="${esc(dato)}">Åpne</button></div>`
       : st && st.status === 'feil' ? `<div class="sk-btns"><button data-act="skjema" data-v="${esc(st.svar)}" data-aapne="1" data-tog="${esc(tog)}" data-dato="${esc(dato)}">Åpne</button></div>`
       : `<div class="sk-btns"><button data-act="skjema" data-v="ja" data-tog="${esc(tog)}" data-dato="${esc(dato)}">Send Ja</button><button data-act="skjema" data-v="nei" data-tog="${esc(tog)}" data-dato="${esc(dato)}">Send Nei</button></div>`;
     return { tog, at, due, html: `<div class="task skjema${due ? ' due' : ''}${cls}"><div class="t-time"><b>${hm(at.toISOString())}</b><span>skjema</span></div>
@@ -974,7 +966,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     // Tor 7.12.2026: hver kode er én kompakt rad i oppgavelista (trykk = endre), i stedet for grå boks med svarte fliser
     const nokkel = '<svg class="srad-ik" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M10.85 12.15 19 4M18 5l2 2M15 8l2 2"/></svg>';
     const koder = felt.filter((f) => f.type !== 'tlf').map((f) => `<li><button class="srad" data-act="steder" data-v="${esc(st.navn)}" aria-label="${esc(st.navn)}, ${esc(f.navn)}: ${esc(f.verdi)}. Trykk for å endre">${nokkel}<span class="srad-tx"><span>${esc(st.navn)}</span><small>${esc(f.navn)}</small></span><b class="srad-kode">${esc(f.verdi)}</b><span class="srad-chev" aria-hidden="true">›</span></button></li>`).join('');
-    const tlf = felt.filter((f) => f.type === 'tlf').map((f) => `<a class="tk sm" href="${esc(telHref(f.verdi))}">☎ ${esc(f.navn)}</a>`).join('');
+    const tlf = felt.filter((f) => f.type === 'tlf').map((f) => `<a class="tk sm" href="${esc(telHref(f.verdi))}">${ICON_PHONE} ${esc(f.navn)}</a>`).join('');
     const tlfLi = tlf ? `<li><div class="sted-tlf srad-tlf">${tlf}${koder ? '' : `<button class="tk sm" data-act="steder" data-v="${esc(st.navn)}" aria-label="Endre koder og telefonnumre for ${esc(st.navn)}">Endre</button>`}</div></li>` : '';
     return koder + tlfLi;
   }
@@ -1081,7 +1073,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
       h += `<div class="irow"><span class="ilab">Tog</span><span class="grow"><b>${v.lengde ? v.lengde + ' m' : '–'} · ${v.vekt ? v.vekt + ' t' : '–'}</b>
         <div class="xs mut">Brems ${v.bremseprosent ? v.bremseprosent + ' %' : '–'} ${esc(v.bremsegruppe || '')} · sth ${v.sth || '–'}${v.loktype ? ' · ' + esc(v.loktype) : ''}</div></span></div>
         <div class="atc"><div><span>Sth</span><b>${a.sth || '–'}</b></div><div><span>Lengde</span><b>${a.lengde || '–'}</b></div><div><span>T</span><b>${a.t || '–'}</b></div><div><span>R</span><b>${a.r || (a.rLav ? '&lt;30 %' : '–')}</b></div></div>
-        <div class="xs dim" style="padding:2px 2px 0">ATC-verdier for bremsegruppe ${a.gruppe === 'G' ? 'G' : 'P-R'} fra vognopptaket${v.laget ? ' (laget ' + esc(v.laget) + ')' : ''}. Kontroller mot vognopptaket.</div>`;
+        <div class="xs mut" style="padding:2px 2px 0">ATC for gruppe <b>${a.gruppe === 'G' ? 'G' : 'P-R'}</b>${v.laget ? ' · vognopptak laget ' + esc(v.laget) : ''}<br>Kontroller mot vognopptaket</div>`;
     } else if (APP) {
       h += `<div class="irow"><span class="ilab">Tog</span><span class="grow mut sm">${esc(inf.vognStatus || 'Vognopptaket er ikke klart ennå')}</span></div>`;
     }
@@ -1091,7 +1083,15 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
 
   // Arbeidsøkter: oppgaver med under 3 t mellomrom hører sammen. Et delt dagsverk (f.eks. ut
   // til KRS, hvile, og retur neste dag) blir da to økter. Lange oppgaver som ikke er kjøring (hvile/overnatting) teller ikke.
+  // Regnes bare ut på nytt når S.plan er byttet ut – før ble alle arbeidsøktene bygget for hver kjøreoppgave
+  // (kvadratisk med antall oppgaver, kodegjennomgang 21.12.2026)
   function workBlocks() {
+    if (wbMemo.plan === S.plan && wbMemo.v) return wbMemo.v;
+    const v = workBlocksBeregn();
+    wbMemo = { plan: S.plan, v };
+    return v;
+  }
+  function workBlocksBeregn() {
     const iv = [], seen = new Set();
     for (const k of ['prev', 'curr', 'next']) {
       const p = S.plan && S.plan[k];
@@ -1134,7 +1134,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     const lest = APP ? (inf.lokHenter ? ' · henter …' : inf.lokHentet ? ` · lest ${esc(inf.lokHentet)}` : '') : '';
     lokBannerShown = true;
     const chips = skiftParts().chips;
-    return `<div class="lokwrap"><button class="lokban" data-act="train" data-id="${esc(t.id)}" data-date="${esc(t.date)}"><span class="grow">${main.replace(/<\/div>$/, lest + '</div>')}</span>›</button>${APP ? `<button class="lokre" data-act="lokrefresh" ${inf.lokHenter ? 'disabled' : ''} aria-label="Hent lokparkering på nytt">↻</button>` : ''}${chips}</div>`;
+    return `<div class="lokwrap"><button class="lokban" data-act="train" data-id="${esc(t.id)}" data-date="${esc(t.date)}"><span class="grow">${main.replace(/<\/div>$/, lest + '</div>')}</span>›</button>${APP ? `<button class="lokre" data-act="lokrefresh" ${inf.lokHenter ? 'disabled' : ''} aria-label="Hent lokparkering på nytt">${ICON_REFRESH}</button>` : ''}${chips}</div>`;
   }
   // Skifting og parkering: to svarte bokser (lok og stamme) med knapp for å ringe teamleder.
   // Start: lokets spor er forhåndsutfylt fra lokparkering. Slutt (siste tog hjem til Alnabru):
@@ -1146,6 +1146,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   const getTL = () => { try { return localStorage.getItem(TL_KEY) || ''; } catch (e) { return ''; } };
   // Lokoppsetter: vises når loket ikke har et spor i lokparkering. Nummeret lagres bare på telefonen.
   const LO_KEY = 'jobb-lokoppsetter';
+  const kladd = (k) => { try { return localStorage.getItem(k + '-kladd') || ''; } catch (e) { return ''; } };
   const getLO = () => { try { return localStorage.getItem(LO_KEY) || ''; } catch (e) { return ''; } };
   const isAln = (t) => /alnabru/i.test(t.endStationName || '') || /^aln/i.test(t.endStation || '');
   const drv = (x) => ({ id: trainNo(x.t.display), date: togDato(x.t, x.p), st: new Date(x.t.startTime), en: new Date(x.t.endTime), task: x.t });
@@ -1178,7 +1179,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   function loCall() {
     const lo = getLO();
     return lo ? `<div class="sref-lo"><a class="sref-call" href="${esc(telHref(lo))}">Ring lokoppsetter</a></div>`
-              : `<div class="sref-lo"><span class="sref-tl"><input type="tel" inputmode="tel" placeholder="Lokoppsetters nr." data-loinp="1" aria-label="Lokoppsetters telefonnummer"><button class="tk sm" data-act="losave">Lagre</button></span></div>`;
+              : `<div class="sref-lo"><span class="sref-tl"><input type="tel" inputmode="tel" placeholder="Lokoppsetters nr." value="${esc(kladd(LO_KEY))}" data-loinp="1" aria-label="Lokoppsetters telefonnummer"><button class="tk sm" data-act="losave">Lagre</button></span></div>`;
   }
   function skiftBox(kind, d) {
     const key = kind + '|' + d.id + '|' + d.date;
@@ -1198,17 +1199,17 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     const title = kind === 'start' ? `Skifting ${esc(d.id)}` : `Parkering ${esc(d.id)}`;
     if (mine.min) {
       // Minimert: liten knapp på lok-linja over (se lokBanner)
-      return { chip: `<button class="sref-chip" data-act="skiftmin" data-key="${esc(key)}" data-v="0" aria-label="Vis ${kind === 'start' ? 'skifting' : 'parkering'}: lok ${esc(lok || 'ikke valgt')}, stamme ${esc(stamme || 'ikke valgt')}">${kind === 'start' ? '⇄' : 'P'} ${esc(lok || '–')}/${esc(stamme || '–')}</button>` };
+      return { chip: `<button class="sref-chip" data-act="skiftmin" data-key="${esc(key)}" data-v="0" aria-label="Vis ${kind === 'start' ? 'skifting' : 'parkering'}: lok ${esc(lok || 'ikke valgt')}, stamme ${esc(stamme || 'ikke valgt')}">${kind === 'start' ? ICON_SWAP : '<b>P</b>'} ${esc(lok || '–')}/${esc(stamme || '–')}</button>` };
     }
     // Trykk på et felt: appen viser et ark med store knapper (lett å treffe i farta)
     const gspor = (v) => /^G-spor/.test(v || '');
     const box = (felt, label, val, opts) => gspor(val) ? `<button class="sref sref-g" data-act="sporvalg" data-key="${esc(key)}" data-felt="${felt}" data-opts="${opts.join(',')}" data-val="${esc(val)}" data-title="${esc(label)}" aria-label="${label}: G-spor. Trykk for å velge spor"><span class="sref-lab">${label}</span><span class="sref-val">🎉 G-spor 🥳</span></button>` : `<button class="sref" data-act="sporvalg" data-key="${esc(key)}" data-felt="${felt}" data-opts="${opts.join(',')}" data-val="${esc(val || '')}" data-title="${esc(label + ' – ' + (kind === 'start' ? 'skifting ' : 'parkering ') + d.id)}" aria-label="${label}: ${esc(val || 'ikke valgt')}. Trykk for å velge spor"><span class="sref-lab">${label}</span><span class="sref-val">${esc(val || 'Velg')}</span></button>`;
     const tl = getTL();
     const call = tl ? `<a class="sref-call" href="${esc(telHref(tl))}">Ring teamleder</a>`
-                    : `<span class="sref-tl"><input type="tel" inputmode="tel" placeholder="Teamleders nr." data-tlinp="1" aria-label="Teamleders telefonnummer"><button class="tk sm" data-act="tlsave">Lagre</button></span>`;
+                    : `<span class="sref-tl"><input type="tel" inputmode="tel" placeholder="Teamleders nr." value="${esc(kladd(TL_KEY))}" data-tlinp="1" aria-label="Teamleders telefonnummer"><button class="tk sm" data-act="tlsave">Lagre</button></span>`;
     return `<section class="sref-wrap"><div class="sref-top"><b class="grow">${title}</b>${call}
-      <button class="lokre" data-act="lokrefresh" data-id="${esc(d.id)}" data-date="${esc(d.date)}" ${inf.lokHenter ? 'disabled' : ''} aria-label="Les lokparkering på nytt">↻</button>
-      <button class="lokre" data-act="skiftmin" data-key="${esc(key)}" data-v="1" aria-label="Minimer">⌃</button></div>
+      <button class="lokre" data-act="lokrefresh" data-id="${esc(d.id)}" data-date="${esc(d.date)}" ${inf.lokHenter ? 'disabled' : ''} aria-label="Les lokparkering på nytt">${ICON_REFRESH}</button>
+      <button class="lokre" data-act="skiftmin" data-key="${esc(key)}" data-v="1" aria-label="Minimer">${ICON_UP}</button></div>
       ${note}${auto ? '' : loCall()}<div class="srefs">${box('lok', 'Lok', lok, LOK_SPOR)}${box('stamme', 'Stamme', stamme, kind === 'park' ? ['totrinn'] : STAMME_SPOR)}</div></section>`;
   }
   // Skifting (start) står øverst i Dagsverk. Parkering (når du er ferdig for dagen) står nederst.
@@ -1233,7 +1234,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   function lokMeta(inf) {
     if (!APP || !inf) return '';
     const txt = inf.lokHenter ? 'Henter lokparkering …' : inf.lokHentet ? `Lokparkering lest ${esc(inf.lokHentet)}` : '';
-    return `<div class="lokmeta"><span class="grow">${txt}</span><button class="tk sm" data-act="lokrefresh" ${inf.lokHenter ? 'disabled' : ''} aria-label="Hent lokparkering på nytt">↻ Hent på nytt</button></div>`;
+    return `<div class="lokmeta"><span class="grow">${txt}</span><button class="tk sm" data-act="lokrefresh" ${inf.lokHenter ? 'disabled' : ''} aria-label="Hent lokparkering på nytt">${ICON_REFRESH} Hent på nytt</button></div>`;
   }
 
   // Resten av dagsverket etter dette toget
@@ -1408,7 +1409,12 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
         h += `<li class="tdrow"><button class="tdbtn" data-act="togdata" data-key="${esc(tdKey)}"><span class="tdbox" aria-hidden="true"></span>Nye togdata lagt inn</button></li>`;
       }
     });
-    h += `</ol><div class="xs dim" style="padding:8px 6px">Fet = stopp · liten tid over = ankomst der toget står · kursiv = beregnet (${S.prognose === 'topas' ? 'TOPAS' : 'grønn bølge: kryssinger bortfaller, aldri før rutetid fra stopp'}) · rødt spor = sporendring${APP ? (ts.finished ? ' · toget er framme i TOPAS, så det er ingen varsler å slå på' : ' · trykk på en stasjon for varsel') : ''} · oppdatert ${hm(new Date(c.at).toISOString())}</div>`;
+    // Forklaringen bak et trykk, med én ting per linje – ikke en lang grå linje (kodegjennomgang 21.12.2026)
+    h += `</ol><div class="xs mut" style="padding:8px 6px 2px">Oppdatert ${hm(new Date(c.at).toISOString())}${APP && !ts.finished ? ' · trykk på en stasjon for varsel' : ''}</div>
+      <details class="xs" style="padding:2px 6px 8px"><summary class="mut">Slik leser du lista</summary><ul style="margin:4px 0 0;padding-left:18px;color:var(--tx)">
+      <li><b>Fet</b> = stopp</li><li>Liten tid over = ankomst der toget står</li>
+      <li><i>Kursiv</i> = beregnet (${S.prognose === 'topas' ? 'TOPAS' : 'grønn bølge: kryssinger bortfaller, aldri før rutetid fra stopp'})</li>
+      <li>Farget spor = sporendring</li>${APP && ts.finished ? '<li>Toget er framme i TOPAS, så det er ingen varsler å slå på</li>' : ''}</ul></details>`;
     h += restOfDuty(leg);
     return h;
   }
@@ -1477,6 +1483,11 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   }
 
   const ICON_BACK = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>';
+  // Ikoner på knappene i stedet for tegn og emoji (kodegjennomgang 21.12.2026)
+  const ICON_FWD = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>';
+  const ICON_UP = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>';
+  const ICON_SWAP = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px"><path d="M7 7h13l-4-4M17 17H4l4 4"/></svg>';
+  const ICON_PHONE = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="vertical-align:-2px"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></svg>';
   const ICON_REFRESH = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>';
 
   let lastView = '';
@@ -1505,9 +1516,14 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
         <button role="menuitem" data-act="lokrefresh" data-id="${esc(m.id)}" data-date="${esc(m.date)}">Hent lokparkering på nytt</button>
         <button class="lp-av" data-act="lpclose">Avbryt</button></div>`;
     }
-    mainEl.innerHTML = html;
-    if (telVal != null) { const n = root.querySelector('[data-telinp]'); if (n) { n.value = telVal; n.focus(); } }
-    for (const [k, v, f] of beh) { const n = root.querySelector('[data-' + k + ']'); if (n) { n.value = v; if (f) n.focus(); } }
+    // Bare bytt ut innholdet når noe faktisk er endret: før ble hele siden tegnet på nytt opptil tre ganger per
+    // henting, og et trykk midt i en ny tegning kunne gå tapt (kodegjennomgang 21.12.2026)
+    if (html !== lastMainHtml) {
+      lastMainHtml = html;
+      mainEl.innerHTML = html;
+      if (telVal != null) { const n = root.querySelector('[data-telinp]'); if (n) { n.value = telVal; n.focus(); } }
+      for (const [k, v, f] of beh) { const n = root.querySelector('[data-' + k + ']'); if (n) { n.value = v; if (f) n.focus(); } }
+    }
     root.querySelectorAll('.tabs button[data-v]').forEach((b) => b.classList.toggle('on', b.dataset.v === S.view));
     if (active) { const el = root.querySelector(`[data-inp="${active}"]`); if (el) { el.focus(); el.setSelectionRange(caret, caret); } }
     const key = S.view + (S.train ? S.train.id : '') + S.day + S.togFane + (S.togListe ? 'L' : '');
@@ -1583,11 +1599,16 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
         : 'TOPAS: klarte ikke hente data (' + msg + '). Prøv igjen.';
     }
     S.loading = false;
+    S.sistHentet = Date.now();
     render();
   }
 
   // velg toget som pågår eller er neste i dagens dagsverk
   function allDrives() {
+    if (adMemo.plan !== S.plan || !adMemo.v) adMemo = { plan: S.plan, v: allDrivesBeregn() };
+    return adMemo.v.slice();
+  }
+  function allDrivesBeregn() {
     const out = [];
     for (const k of ['prev', 'curr', 'next']) {
       const p = S.plan && S.plan[k];
@@ -1738,22 +1759,31 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
       toApp({ skjema: { svar: v, tog: b.dataset.tog, dato: b.dataset.dato, aapne } });
       render();
     }
-    else if (a === 'skiftmin') { const k = b.dataset.key; skift[k] = { ...(skift[k] || {}), min: v === '1' }; saveSkift(); render(); }
-    else if (a === 'losave') { const i = root.querySelector('[data-loinp]'); const n = i && i.value.trim(); if (n) { try { localStorage.setItem(LO_KEY, n); } catch (e) { /* privat modus */ } } render(); }
-    else if (a === 'tlsave') { const i = root.querySelector('[data-tlinp]'); const n = i && i.value.trim(); if (n) { try { localStorage.setItem(TL_KEY, n); } catch (e) { /* privat modus */ } } render(); }
-    else if (a === 'togfane') { S.togFane = v; render(); refresh(false); }
-    else if (a === 'addtel') { S.editTel = b.dataset.emp; render(); const i = root.querySelector('[data-telinp]'); if (i) i.focus(); }
-    else if (a === 'savetel') {
-      const i = root.querySelector('[data-telinp]');
-      const val = i ? i.value.trim() : '';
-      if (val) tels[b.dataset.emp] = val; else delete tels[b.dataset.emp];
-      saveTels(); S.editTel = null; render();
+    else if (a === 'skjemasendt') {
+      // «Var sendt»: Tor har sett at svaret kom fram – raden blir grønn og mister Send-knappene
+      const key = b.dataset.tog + '|' + b.dataset.dato, gml = skjemaDone[key] || {};
+      skjemaDone[key] = { svar: gml.svar, status: 'sendt', tid: gml.tid || hm(new Date().toISOString()), msg: gml.svar === 'ja' ? 'Ja' : 'Nei', at: Date.now(), sendtAt: Date.now() };
+      saveSkjema(); render();
     }
+    else if (a === 'skiftmin') { const k = b.dataset.key; skift[k] = { ...(skift[k] || {}), min: v === '1' }; saveSkift(); render(); }
+    else if (a === 'losave' || a === 'tlsave') {
+      const lo = a === 'losave', i = root.querySelector(lo ? '[data-loinp]' : '[data-tlinp]'), n = i && i.value.trim();
+      // Tomt felt: sett markøren i feltet i stedet for å ikke gjøre noe
+      if (!n) { if (i) { i.placeholder = 'Skriv nummeret først'; i.focus(); } return; }
+      try { localStorage.setItem(lo ? LO_KEY : TL_KEY, n); localStorage.removeItem((lo ? LO_KEY : TL_KEY) + '-kladd'); } catch (e) { /* privat modus */ }
+      render();
+    }
+    else if (a === 'togfane') { S.togFane = v; render(); refresh(false); }
     else if (a === 'circ') { const id = b.dataset.id; openOriginal(`/resources/circulars#pdfId=${encodeURIComponent(id)}&pdfOrigin=documentdistribution-circulars&pdfName=${encodeURIComponent(id)}`); }
     else if (a === 'orig') openOriginal(b.dataset.path || '');
   }
   let qTimer;
   function onInput(e) {
+    // Telefonnummer som skrives, lagres som kladd med en gang – borte bare når Lagre er trykket (kodegjennomgang 21.12.2026)
+    if (e.target.dataset && (e.target.dataset.loinp || e.target.dataset.tlinp)) {
+      try { localStorage.setItem((e.target.dataset.loinp ? LO_KEY : TL_KEY) + '-kladd', e.target.value); } catch (er) { /* privat modus */ }
+      return;
+    }
     const k = e.target.dataset && e.target.dataset.inp;
     if (!k) return;
     S[k] = e.target.value;
@@ -1847,7 +1877,8 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   let lastDay = osloToday();
   setInterval(() => { if (osloToday() !== lastDay) { lastDay = osloToday(); S.dayAuto = true; S.planAt = 0; if (host) refresh(true); } }, 60000);
 
-  document.addEventListener('visibilitychange', () => { if (host && document.visibilityState === 'visible') refresh(true); });
+  // Tilbake i forgrunnen: hent alt på nytt bare når det er over et minutt siden sist (kodegjennomgang 21.12.2026)
+  document.addEventListener('visibilitychange', () => { if (host && document.visibilityState === 'visible' && Date.now() - (S.sistHentet || 0) > 60e3) refresh(true); });
 
   if (sessionStorage.getItem(OFF_KEY)) showReturnPill();
   else start();

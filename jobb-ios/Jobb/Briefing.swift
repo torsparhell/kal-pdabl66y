@@ -183,7 +183,8 @@ extension WebStore {
         // 3. Vendingslista (håndskrevet, tekstgjenkjenning) – bekrefter eller erstatter
         var shorts: [String] = []
         for v in vending {
-            shorts = await Self.lokFromVendingsliste(pdf: v.data, train: t.id)
+            let pdf = v.data, tog = t.id
+            shorts = await Task.detached(priority: .utility) { await Self.lokFromVendingsliste(pdf: pdf, train: tog) }.value
             if !shorts.isEmpty { break }
         }
         vendingShorts[t.id] = shorts
@@ -377,7 +378,8 @@ extension WebStore {
         }
         if let vo = res["vognopptak"] as? [String: Any], let b64 = vo["data"] as? String, let data = Data(base64Encoded: b64) {
             let navn = vo["navn"] as? String ?? ""
-            var info = Self.parseVognopptak(data: data, fileName: navn)
+            // PDF-tolkingen går utenfor hovedtråden, så appen ikke hakker (kodegjennomgang 21.12.2026)
+            var info = await Task.detached(priority: .utility) { Self.parseVognopptak(data: data, fileName: navn) }.value
             info.fil = navn + "|" + (vo["endret"] as? String ?? "")
             setInfo(t.id) {
                 if let old = $0.vogn?.fil, old != info.fil {

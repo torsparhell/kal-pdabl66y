@@ -40,10 +40,11 @@ struct SkjemaRequest: Identifiable {
 @MainActor
 final class SkjemaSender: NSObject, WKScriptMessageHandler {
     private var web: WKWebView?
-    private var done: ((Bool, String, String) -> Void)?
+    private var done: ((Bool, String, String, Bool) -> Void)?
     private var timeout: Task<Void, Never>?
 
-    func send(_ req: SkjemaRequest, done: @escaping (_ ok: Bool, _ melding: String, _ oppsummering: String) -> Void) {
+    /// `usikker`: Send kan være trykket uten at bekreftelsen kom – skjemaet kan alt være sendt (kodegjennomgang 21.12.2026)
+    func send(_ req: SkjemaRequest, done: @escaping (_ ok: Bool, _ melding: String, _ oppsummering: String, _ usikker: Bool) -> Void) {
         self.done = done
         var r = req; r.auto = true
         let v = r.makeWebView(handler: WeakHandler(self))
@@ -56,7 +57,7 @@ final class SkjemaSender: NSObject, WKScriptMessageHandler {
         web = v
         timeout = Task { [weak self] in
             try? await Task.sleep(for: .seconds(60))
-            self?.finish(false, "Tidsavbrudd – fikk ikke svar fra skjemaet", "")
+            self?.finish(false, "Fikk ikke svar fra skjemaet i tide – det kan likevel være sendt", "", usikker: true)
         }
     }
 
@@ -64,17 +65,18 @@ final class SkjemaSender: NSObject, WKScriptMessageHandler {
         let d = message.body as? [String: Any] ?? [:]
         let ok = d["ok"] as? Bool ?? false, sendt = d["sendt"] as? Bool ?? false
         let msg = d["msg"] as? String ?? "", sum = d["oppsummering"] as? String ?? ""
-        Task { @MainActor in self.finish(ok && sendt, msg, sum) }
+        let usikker = d["usikker"] as? Bool ?? false
+        Task { @MainActor in self.finish(ok && sendt, msg, sum, usikker: usikker) }
     }
 
-    private func finish(_ ok: Bool, _ msg: String, _ sum: String) {
+    private func finish(_ ok: Bool, _ msg: String, _ sum: String, usikker: Bool = false) {
         guard let done else { return }
         self.done = nil
         timeout?.cancel()
         web?.configuration.userContentController.removeScriptMessageHandler(forName: "jobbSkjema")
         web?.removeFromSuperview()
         web = nil
-        done(ok, msg, sum)
+        done(ok, msg, sum, usikker)
     }
 }
 

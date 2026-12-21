@@ -82,7 +82,7 @@ enum StedLager {
     static func save(_ list: [Sted]) {
         guard let d = try? JSONEncoder().encode(list) else { return }
         let base: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service]
-        let attrs: [String: Any] = [kSecValueData as String: d, kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock]
+        let attrs: [String: Any] = [kSecValueData as String: d, kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]  // bare denne telefonen, som alt annet (21.12.2026)
         if SecItemUpdate(base as CFDictionary, attrs as CFDictionary) == errSecItemNotFound {
             SecItemAdd(base.merging(attrs) { $1 } as CFDictionary, nil)
         }
@@ -145,13 +145,35 @@ struct StederSheet: View {
                                 Button { nyttFelt = (sted.id, "tlf") } label: { Label("Telefonnummer", systemImage: "phone") }
                             } label: { Label("Legg til", systemImage: "plus.circle") }
                         } header: {
-                            Text(sted.navn)
-                                .contextMenu {
+                            // Synlig slett-knapp i overskriften – sveip og langt trykk kommer i tillegg (kodegjennomgang 21.12.2026)
+                            HStack {
+                                Text(sted.navn)
+                                Spacer()
+                                Menu {
+                                    ForEach(sted.felt) { f in
+                                        Button(role: .destructive) {
+                                            let fid = f.id, sid = sted.id
+                                            slett("\(f.navn) slettet") {
+                                                if let i = store.steder.firstIndex(where: { $0.id == sid }) { store.steder[i].felt.removeAll { $0.id == fid } }
+                                            }
+                                        } label: { Label("Slett \(f.navn)", systemImage: f.type == "tlf" ? "phone" : "key") }
+                                    }
+                                    if !sted.felt.isEmpty { Divider() }
                                     Button(role: .destructive) {
                                         let sid = sted.id
                                         slett("\(sted.navn) slettet") { store.steder.removeAll { $0.id == sid } }
-                                    } label: { Label("Slett \(sted.navn)", systemImage: "trash") }
+                                    } label: { Label("Slett hele \(sted.navn)", systemImage: "trash") }
+                                } label: {
+                                    Image(systemName: "trash").font(.footnote)
                                 }
+                                .accessibilityLabel("Slett i \(sted.navn)")
+                            }
+                            .contextMenu {
+                                Button(role: .destructive) {
+                                    let sid = sted.id
+                                    slett("\(sted.navn) slettet") { store.steder.removeAll { $0.id == sid } }
+                                } label: { Label("Slett \(sted.navn)", systemImage: "trash") }
+                            }
                         }
                         .id(sted.navn)
                     }

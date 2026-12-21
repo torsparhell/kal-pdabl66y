@@ -552,21 +552,7 @@ struct TPOPage: View {
             } else if vis.isEmpty {
                 Text("Ingen treff på «\(sok)»").font(.subheadline).foregroundStyle(.secondary)
             }
-            ForEach(vis) { r in
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(r.navn).bold().fixedSize(horizontal: false, vertical: true)
-                        if r.erRamme { Text("Ramme").font(.caption2.bold()).padding(.horizontal, 5).background(Color.orange.opacity(0.25), in: Capsule()).fixedSize() }
-                        Spacer()
-                        Text("\(r.start)–\(r.slutt)").monospacedDigit().foregroundStyle(.secondary).fixedSize()
-                    }
-                    Text(r.oppgaver).font(.footnote).foregroundStyle(.secondary).lineLimit(3)
-                    HStack {
-                        Text("Dv \(r.dv)").font(.caption).foregroundStyle(.secondary)
-                        if !r.materiell.isEmpty { Text(r.materiell).font(.caption.bold()) }
-                    }
-                }
-            }
+            ForEach(vis) { PaaJobbRad(r: $0) }
         } header: {
             Text("På jobb – \(s.base)")
         }
@@ -1209,6 +1195,27 @@ struct TPOUkeslinje: View {
 
 // MARK: - Alle på jobb (bak en knapp, Tor 21.12.2026)
 
+/// Én rad i «På jobb» – den samme i søket i TPO-fanen og på siden «Alle på jobb» (kodegjennomgang 21.12.2026).
+/// Oppgavene kuttes aldri med ellipse.
+struct PaaJobbRad: View {
+    let r: TPORad
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(r.navn).bold().fixedSize(horizontal: false, vertical: true)
+                if r.erRamme { Text("Ramme").font(.caption2.bold()).padding(.horizontal, 5).background(Color.orange.opacity(0.25), in: Capsule()).fixedSize() }
+                Spacer()
+                Text("\(r.start)–\(r.slutt)").monospacedDigit().foregroundStyle(.secondary).fixedSize()
+            }
+            Text(r.oppgaver).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Text("Dv \(r.dv)").font(.caption).foregroundStyle(.secondary)
+                if !r.materiell.isEmpty { Text(r.materiell).font(.caption.bold()) }
+            }
+        }
+    }
+}
+
 struct TPOPaaJobb: View {
     let snap: TPOSnapshot
     @State var dag: String
@@ -1231,21 +1238,7 @@ struct TPOPaaJobb: View {
             if vis.isEmpty {
                 Text(q.isEmpty ? "Ingen på jobb" : "Ingen treff på «\(sok)»").foregroundStyle(.secondary)
             }
-            ForEach(vis) { r in
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(r.navn).bold().fixedSize(horizontal: false, vertical: true)
-                        if r.erRamme { Text("Ramme").font(.caption2.bold()).padding(.horizontal, 5).background(Color.orange.opacity(0.25), in: Capsule()).fixedSize() }
-                        Spacer()
-                        Text("\(r.start)–\(r.slutt)").monospacedDigit().foregroundStyle(.secondary).fixedSize()
-                    }
-                    Text(r.oppgaver).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    HStack {
-                        Text("Dv \(r.dv)").font(.caption).foregroundStyle(.secondary)
-                        if !r.materiell.isEmpty { Text(r.materiell).font(.caption.bold()) }
-                    }
-                }
-            }
+            ForEach(vis) { PaaJobbRad(r: $0) }
         }
         .listStyle(.insetGrouped)
         .navigationTitle("På jobb – \(snap.base)")
