@@ -41,8 +41,12 @@ const PERSONVERN: [RegExp, string][] = [
   [/oppsigelse/i, "oppsigelse"],
   [/advarsel/i, "advarsel"],
   [/varsling/i, "varsling"],
+  [/deltaker ?list|deltager ?list|deltakeroversikt/i, "deltakerliste"],   // eieren 22.12.2026: lister over hvem som var med
+  [/p[åa]meld/i, "påmelding"],
+  [/\((svar|responses)\)/i, "skjemasvar"],                              // svararket til et Google-skjema
 ];
-export const personvern = (s: string) => PERSONVERN.filter(([r]) => r.test(s)).map(([, n]) => n).join(", ") || null;
+// NFC: filnavn lastet opp fra Mac har ofte æøå som bokstav + løst tegn, og da treffer ikke mønstrene.
+export const personvern = (s: string) => { const n = s.normalize("NFC"); return PERSONVERN.filter(([r]) => r.test(n)).map(([, m]) => m).join(", ") || null; };
 
 const MAKS_BYTES = 20 * 1024 * 1024;   // større filer leses ikke (status for_stor)
 const MAKS_TEGN = 3_000_000;           // tak på tekst per dokument
