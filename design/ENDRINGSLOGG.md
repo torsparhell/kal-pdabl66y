@@ -1233,3 +1233,9 @@ Hele beskrivelsen: `brev-windows/DESIGN.md` «Ni ting uten skisse». Ikke prøvd
 
 ## 22.12.2026 – Budsjett iOS 0.4.6 / Mac 1.0.12: resten av ytelsesgjennomgangen (yt-budsjett-3)
 - iPhone, Til gjennomgang: raden forsvinner med en gang kategorien er valgt, og lista hentes ikke på nytt etter hvert kort. Ingen skjermer, knapper eller menyer er flyttet. Angre: revert `velg` i `budsjett-ios/Budsjett/ForslagView.swift`.
+
+## 22.12.2026 – Kalenderen (Almanakk og Brev): Slett fra langt trykk-menyen er lik Slett i kortet, og uke/dag på Mac hopper ikke
+- Langt trykk → Slett bruker nå samme kode som hendelseskortet (`felles/Kalender/SlettValg.swift`): enkle hendelser slettes med en gang med angre-boble; serier og møter med andre får samme valgboks uten tittel, knappene sier «… og send avlysning» når deltakerne får beskjed, og «Skjul bare i min kalender» er med. Før hadde menyen den gamle boksen med tittel og sendte avlysning uten at knappen sa det. Almanakk for Mac bruker samme kode (ingen synlig endring der).
+- Uke- og dagsvisningen på Mac ruller til kl. 07 bare første gang den åpnes, ikke ved hvert bytte av uke eller dag.
+- «Legg til»/«Avvis» (Ny på lenken) og «Prøv igjen» i søket bruker KnappEtikett.
+- Angre: revert commiten «Almanakk … (felles kalender): ytelse og Slett fra langt trykk» fra 22.12.2026.

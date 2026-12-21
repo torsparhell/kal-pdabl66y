@@ -169,7 +169,9 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active, !accounts.accounts.isEmpty {
                 Task {
-                    await calendar.reload(around: Date())
+                    // Måneden som vises, ikke månedene rundt i dag – og ikke når forrige henting er under to
+                    // minutter gammel og Tor ikke har endret noe (ytelse 22.12.2026, som på Mac)
+                    await calendar.hentVedForgrunn()
                     await AlmanakkSynk.shared.synk()   // innstillinger og kalendersett fra Mac (2.12.2026)
                 }
             }

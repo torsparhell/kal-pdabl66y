@@ -19,31 +19,107 @@ enum KalenderLogg {
         let laget_av: String?
     }
 
-    /// Samme bilde sendes ikke på nytt før det er endret, eller det er gått et kvarter
+    /// Samme bilde sendes ikke på nytt før det er endret (ytelse 22.12.2026). Før lå sperren bare i minnet og slapp
+    /// alt gjennom etter et kvarter og etter hver omstart: 1167 kall på ti timer, det tyngste app-kallet i databasen.
+    /// Nå lagres en sjekksum per kalender og måned på enheten (`kalender-logg-summer.json` i appens mappe).
+    /// Sikkerhetsnett: et uendret bilde sendes likevel én gang i døgnet, i tilfelle en annen enhet har meldt noe
+    /// imellom som siden er endret tilbake.
     private static let sist = Sist()
     private actor Sist {
-        var sendt: [String: (hash: Int, tid: Date)] = [:]
-        func skalSende(_ nokkel: String, _ hash: Int) -> Bool {
-            if let s = sendt[nokkel], s.hash == hash, Date().timeIntervalSince(s.tid) < 15 * 60 { return false }
-            sendt[nokkel] = (hash, Date())
-            return true
+        struct Sendt: Codable { var sum: UInt64; var tid: Double }
+        private var sendt: [String: Sendt] = [:]
+        private var lest = false
+        private var lagring: Task<Void, Never>?
+        private static let etDogn: Double = 24 * 3600
+
+        private static var fil: URL {
+            let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            return dir.appendingPathComponent("kalender-logg-summer.json")
         }
-        func glem(_ nokkel: String) { sendt[nokkel] = nil }
+
+        private func les() {
+            guard !lest else { return }
+            lest = true
+            guard let d = try? Data(contentsOf: Self.fil),
+                  let alt = try? JSONDecoder().decode([String: Sendt].self, from: d) else { return }
+            // Måneder Tor ikke har sett på to måneder, ryddes bort så fila ikke vokser
+            let grense = Date().timeIntervalSince1970 - 60 * Self.etDogn
+            sendt = alt.filter { $0.value.tid > grense }
+        }
+
+        /// Sant når minst én av sjekksummene er ny, endret eller eldre enn et døgn
+        func maaSendes(_ summer: [String: UInt64]) -> Bool {
+            les()
+            let naa = Date().timeIntervalSince1970
+            return summer.contains { nokkel, sum in
+                guard let s = sendt[nokkel] else { return true }
+                return s.sum != sum || naa - s.tid > Self.etDogn
+            }
+        }
+
+        /// Databasen tok imot bildet: husk det, også til neste gang appen starter
+        func husk(_ summer: [String: UInt64]) {
+            les()
+            let naa = Date().timeIntervalSince1970
+            for (nokkel, sum) in summer { sendt[nokkel] = Sendt(sum: sum, tid: naa) }
+            lagring?.cancel()
+            lagring = Task {
+                try? await Task.sleep(for: .seconds(3))   // en henting gir ett kall per kalender: skriv fila én gang
+                guard !Task.isCancelled else { return }
+                self.skriv()
+            }
+        }
+
+        private func skriv() {
+            guard let d = try? JSONEncoder().encode(sendt) else { return }
+            try? d.write(to: Self.fil, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        }
+    }
+
+    /// Sjekksum som er lik fra gang til gang (Swifts Hasher får nytt frø ved hver oppstart)
+    private static func fnv(_ deler: [String?]) -> UInt64 {
+        var h: UInt64 = 14695981039346656037
+        for d in deler {
+            for b in (d ?? "\u{1}").utf8 { h = (h ^ UInt64(b)) &* 1099511628211 }
+            h = (h ^ 0xFF) &* 1099511628211
+        }
+        return h
+    }
+
+    /// Én sjekksum per måned i tidsrommet (etter måneden i starttiden), pluss én for det som starter utenfor
+    /// (flerdagshendelser som går inn i tidsrommet). Rekkefølgen på radene spiller ingen rolle.
+    private static func summer(_ kalender: GCalendar, fra: Date, til: Date, rader: [Rad]) -> [String: UInt64] {
+        let cal = Calendar(identifier: .gregorian)
+        var maaneder: [String] = []
+        var m = fra
+        while m < til && maaneder.count < 36 {
+            let k = cal.dateComponents([.year, .month], from: m)
+            maaneder.append(String(format: "%04d-%02d", k.year ?? 0, k.month ?? 0))
+            m = cal.date(byAdding: .month, value: 1, to: m) ?? til
+        }
+        let utenfor = "utenfor-" + (maaneder.first ?? "") + "-" + (maaneder.last ?? "")
+        var ut: [String: UInt64] = [:]
+        for k in maaneder + [utenfor] { ut[kalender.id + "|" + k] = 0 }
+        for r in rader {
+            let maaned = String((r.start ?? "").prefix(7))
+            let nokkel = kalender.id + "|" + (maaneder.contains(maaned) ? maaned : utenfor)
+            ut[nokkel] = (ut[nokkel] ?? 0) &+ fnv([r.id, r.status, r.tittel, r.start, r.slutt])
+        }
+        return ut
     }
 
     /// Det appen fikk fra Google for én kalender og ett tidsrom
     static func synk(_ kalender: GCalendar, fra: Date, til: Date, rader: [Rad]) {
         Task.detached(priority: .background) {
-            let nokkel = kalender.id + "|" + String(fra.timeIntervalSince1970)
-            var h = Hasher()
-            for r in rader { h.combine(r.id); h.combine(r.status); h.combine(r.tittel); h.combine(r.start); h.combine(r.slutt) }
-            guard await sist.skalSende(nokkel, h.finalize()) else { return }
+            let nye = summer(kalender, fra: fra, til: til, rader: rader)
+            guard await sist.maaSendes(nye) else { return }
             let iso = ISO8601DateFormatter()
             let ok = await kall("kalender_logg_synk", [
                 "p_kalender": kalender.calendarID, "p_navn": kalender.name,
                 "p_fra": iso.string(from: fra), "p_til": iso.string(from: til), "p_hendelser": rader
             ] as [String: any Encodable])
-            if !ok { await sist.glem(nokkel) }
+            if ok { await sist.husk(nye) }
         }
     }
 

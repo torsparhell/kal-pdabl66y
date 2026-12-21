@@ -38,7 +38,8 @@ final class CalendarStore: ObservableObject {
     /// Kalenderne som ikke svarte i siste søk (vises øverst i søket med «Prøv igjen»)
     @Published var sokManglet: [String] = []
     private var iMeldFeil = false
-    @Published private(set) var isLoading = false
+    /// Ikke @Published: ingen visning leser den, og hver endring tegnet alle ukeradene på nytt (ytelse 22.12.2026)
+    private(set) var isLoading = false
     /// Sist skjulte hendelse – viser angre-boblen (Skjul.swift, 3.12.2026)
     @Published var sistSkjult: SkjultHendelse?
     /// Sist slettede hendelse – angre-boblen (designgjennomgang 20.12.2026). Google får slettingen først når boblen er borte.
@@ -55,6 +56,16 @@ final class CalendarStore: ObservableObject {
     private var loadingMonths: Set<String> = []
     private var calendarsLoaded = false
     private var lastMonth = CalendarMath.startOfMonth(Date())
+    /// Måneden kalenderskjermen viser nå (settes bare av skjermene, `ensureLoaded(…, vist: true)`). Brukes når
+    /// appen kommer fram og etter endringer i en serie, så det er måneden Tor ser på som hentes – ikke månedene
+    /// rundt i dag (ytelse 22.12.2026).
+    private(set) var vistMaaned: Date?
+    /// Siste vellykkede «hent alt» (når den startet, og for hvilken måned)
+    private var sistFullHentet: (tid: Date, maaned: Date)?
+    /// Sist Tor selv endret noe i kalenderen i appen
+    private var sistEgenEndring: Date?
+    /// Resten av hurtigbufferen leses i bakgrunnen etter oppstart; henting venter til den er ferdig
+    private var startLesing: Task<Void, Never>?
     /// Måneder appen har et helt bilde av (hentet fra Google eller lest fra disk) – bare de lagres på disk
     private var kjenteMaaneder: Set<String> = []
     private var masterCache: [String: [String]] = [:]
@@ -87,13 +98,54 @@ final class CalendarStore: ObservableObject {
             kjenteMaaneder = Set(naer)
         } else {
             calendars = Maanedslager.lesKalendere() ?? []
-            let lest = Maanedslager.les(naer)
-            for e in lest.hendelser { allEvents[e.id] = e }
-            kjenteMaaneder = lest.funnet
-            Task { await Maanedslager.shared.husk(lest.summer) }
+            // Ytelse 22.12.2026: før ble alle 25 månedsfilene lest og hele indeksen bygget på hovedtråden før
+            // første skjerm. Nå leses bare det første skjermbildet trenger (måneden før, denne og de to neste;
+            // i Brev ingenting, kalenderen er ikke første skjerm der). Resten leses i bakgrunnen rett etter.
+            var straks: [String] = []
+            for m in KalenderApp.startMaaneder() {
+                let start = CalendarMath.startOfMonth(m)
+                for n in -1...2 {
+                    let k = CalendarMath.monthKey(CalendarMath.add(.month, n, to: start))
+                    if !straks.contains(k) { straks.append(k) }
+                }
+            }
+            if !straks.isEmpty {
+                let lest = Maanedslager.les(straks)
+                for e in lest.hendelser { allEvents[e.id] = e }
+                kjenteMaaneder = lest.funnet
+                Task { await Maanedslager.shared.husk(lest.summer) }
+            }
+            let resten = naer.filter { !straks.contains($0) }
+            let ingenLest = straks.isEmpty
+            startLesing = Task { [weak self] in
+                let lest = await Task.detached(priority: .userInitiated) { Maanedslager.les(resten) }.value
+                await self?.flettInnFraDisk(lest, byggUansett: ingenLest)
+                self?.startLesing = nil
+            }
         }
-        if !allEvents.isEmpty || !calendars.isEmpty { rebuild() }
+        // Leses ingenting før første skjerm (Brev), bygges indeksen når bakgrunnslesingen er ferdig
+        if !allEvents.isEmpty || (!calendars.isEmpty && startLesing == nil) { rebuild() }
         if !ko.isEmpty { startNettvakt() }
+    }
+
+    /// Legger inn månedene som ble lest fra disk i bakgrunnen etter oppstart. Det som alt vises, røres ikke:
+    /// bare hendelser appen ikke har fra før legges til, så ingenting blinker eller flytter seg.
+    private func flettInnFraDisk(_ lest: Maanedslager.Lest, byggUansett: Bool) async {
+        await Maanedslager.shared.husk(lest.summer)
+        guard !lest.funnet.isEmpty else {
+            if byggUansett, !calendars.isEmpty { rebuild() }
+            return
+        }
+        let finnes = Set(calendars.map(\.id))
+        let slettet = slettedeIds()
+        for e in lest.hendelser where allEvents[e.id] == nil && !slettet.contains(e.id)
+            && (finnes.isEmpty || finnes.contains(e.calendarKey)) {
+            // En måned som alt er hentet fersk fra Google, skal ikke få tilbake noe som er slettet der
+            if !loadedMonths.isEmpty, Maanedslager.maaneder(for: e).contains(where: { loadedMonths.contains($0) }) { continue }
+            allEvents[e.id] = e
+        }
+        kjenteMaaneder.formUnion(lest.funnet)
+        await rebuildIBakgrunnen(from: .distantPast, to: .distantFuture)
     }
 
     // MARK: Kø uten nett (01.12.2026)
@@ -140,6 +192,7 @@ final class CalendarStore: ObservableObject {
     private var nyligSlettet: [String: Date] = [:]
     private func merkSlettet(_ ids: [String]) {
         let naa = Date()
+        sistEgenEndring = naa
         for id in ids { nyligSlettet[id] = naa }
     }
     /// Slettet de siste to minuttene, eller ligger i køen og venter på å bli slettet hos Google
@@ -250,6 +303,7 @@ final class CalendarStore: ObservableObject {
         if let gammel = draft.existing, gammel.calendarKey != target.id { allEvents[gammel.id] = nil }
         allEvents[id] = vist
         if let i = usendt { ko[i] = op } else { ko.append(op) }
+        sistEgenEndring = Date()
         lagreKo(); rebuild()
         return id
     }
@@ -345,6 +399,7 @@ final class CalendarStore: ObservableObject {
             allEvents[e.id] = e
             nyligSlettet[e.id] = nil
         }
+        sistEgenEndring = Date()
         rebuild()
         Task { await sendKo() }
     }
@@ -486,9 +541,9 @@ final class CalendarStore: ObservableObject {
     /// startet før lagringen, skal ikke skrive det gamle bildet over det nye
     private var nyligLagret: [String: Date] = [:]
     /// Legger Googles svar inn og husker at det er ferskere enn hentinger som alt er underveis
-    func settLagret(_ e: CalEvent) { allEvents[e.id] = e; nyligLagret[e.id] = Date() }
+    func settLagret(_ e: CalEvent) { allEvents[e.id] = e; nyligLagret[e.id] = Date(); sistEgenEndring = Date() }
     /// Husker at en hendelse nettopp er lagret (når appens egne utvidelser legger inn svaret selv)
-    func merkLagret(_ id: String) { nyligLagret[id] = Date() }
+    func merkLagret(_ id: String) { nyligLagret[id] = Date(); sistEgenEndring = Date() }
     /// Lagret etter at hentingen startet (5 s slakk); ryddes etter to minutter
     private func lagretEtter(_ start: Date) -> Set<String> {
         let grense = Date().addingTimeInterval(-120)
@@ -731,13 +786,12 @@ final class CalendarStore: ObservableObject {
 
     func event(_ id: String) -> CalEvent? { allEvents[id] }
 
-    /// Forrige og neste hendelse i tid, blant det som vises (kalendersett og bursdagsvalg gjelder)
+    /// Forrige og neste hendelse som starter samme dag, blant det som vises (kalendersett og bursdagsvalg gjelder).
+    /// Kortet viser bare naboer fra samme dag, så bare den dagen sorteres – før ble alle hentede hendelser
+    /// sortert hver gang kortet ble tegnet (feiljakt gk-felles-1-17).
     func neighbors(of event: CalEvent) -> (previous: CalEvent?, next: CalEvent?) {
-        var seen = Set<String>()
-        var list: [CalEvent] = []
-        for day in byDay.keys {
-            for e in events(on: day) where seen.insert(e.id).inserted { list.append(e) }
-        }
+        let cal = CalendarMath.cal
+        var list = events(on: event.start).filter { cal.isDate($0.start, inSameDayAs: event.start) }
         list.sort { ($0.start, $0.allDay ? 0 : 1, $0.title) < ($1.start, $1.allDay ? 0 : 1, $1.title) }
         guard let i = list.firstIndex(where: { $0.id == event.id }) else { return (nil, nil) }
         return (i > 0 ? list[i - 1] : nil, i + 1 < list.count ? list[i + 1] : nil)
@@ -780,7 +834,11 @@ final class CalendarStore: ObservableObject {
 
     /// Sørger for at månedene rundt er hentet – tre måneder i den retningen du ruller, så du sjelden ser tomme uker.
     /// Måneder som ligger på telefonen vises med en gang, og Google oppdaterer dem i bakgrunnen (7.12.2026).
-    func ensureLoaded(around month: Date) async {
+    /// `vist: true` bare fra kalenderskjermene: da huskes måneden som den Tor ser på.
+    func ensureLoaded(around month: Date, vist: Bool = false) async {
+        if vist { vistMaaned = CalendarMath.startOfMonth(month) }
+        // Hurtigbufferen fra disk skal være inne før Google spørres, så svaret aldri blandes med eldre filer
+        if let lesing = startLesing { await lesing.value }
         if !ko.isEmpty { await sendKo() }
         let start = CalendarMath.startOfMonth(month)
         let bakover = start < lastMonth
@@ -857,10 +915,26 @@ final class CalendarStore: ObservableObject {
     /// Hent alt på nytt (dra ned for å oppdatere)
     func reload(around month: Date) async {
         // Det som vises, blir stående til det nye er hentet (og hvis det er uten nett)
+        let startet = Date()
         loadedMonths = []
         masterCache = [:]
         calendarsLoaded = false
         await ensureLoaded(around: month)
+        let maaned = CalendarMath.startOfMonth(month)
+        if loadedMonths.contains(CalendarMath.monthKey(maaned)) { sistFullHentet = (startet, maaned) }
+    }
+
+    /// Appen kommer fram: hent måneden som VISES (ikke månedene rundt i dag), og hopp over når forrige vellykkede
+    /// henting av samme måned er under to minutter gammel – men aldri når Tor selv har endret noe etter den
+    /// (ytelse 22.12.2026). Dra ned for å oppdatere henter alltid (`reload`).
+    func hentVedForgrunn(around month: Date? = nil) async {
+        let maaned = CalendarMath.startOfMonth(month ?? vistMaaned ?? Date())
+        if let s = sistFullHentet, s.maaned == maaned, Date().timeIntervalSince(s.tid) < 120,
+           sistEgenEndring.map({ $0 < s.tid }) ?? true {
+            if !ko.isEmpty { await sendKo() }
+            return
+        }
+        await reload(around: maaned)
     }
 
     /// Telles opp ved hver ny henting etter en endring, så hentinger som startet før, forkastes
@@ -872,7 +946,14 @@ final class CalendarStore: ObservableObject {
         loadedMonths = []
         loadingMonths = []
         masterCache = [:]
-        await ensureLoaded(around: lastMonth)
+        // Måneden Tor ser på først. Før ble månedene rundt siste henting hentet, og etter en endring i en serie
+        // i en annen måned ble forekomsten borte fra skjermen til han rullet (ytelse 22.12.2026).
+        let sist = lastMonth
+        await ensureLoaded(around: vistMaaned ?? sist)
+        // Gjaldt siste henting en annen måned (f.eks. Brev som sjekket et forslag), hentes den også
+        if !loadedMonths.contains(CalendarMath.monthKey(sist)), !loadingMonths.contains(CalendarMath.monthKey(sist)) {
+            await ensureLoaded(around: sist)
+        }
     }
 
     // MARK: Gjentakelse
@@ -1148,7 +1229,7 @@ final class CalendarStore: ObservableObject {
         byDay = Self.indeks(alle)
         lagreCache()
         KalenderApp.oppdatert()
-        if settings.eventAlerts { Task { await scheduleAlerts() } }
+        planleggVarsler()
     }
 
     /// Som `rebuild()`, men regner ut indeksen utenfor hovedtråden, så rullingen ikke hakker mens
@@ -1167,11 +1248,29 @@ final class CalendarStore: ObservableObject {
         let (fra, til) = Self.cacheVindu
         guard to > fra && from < til else { return }
         KalenderApp.oppdatert()
-        if settings.eventAlerts { Task { await scheduleAlerts() } }
+        planleggVarsler()
     }
 
-    /// Planlegger kalendervarsler for kalenderne i settet som vises
-    func scheduleAlerts() async {
+    private var varselOppgave: Task<Void, Never>?
+    /// Det varslene sist ble planlagt ut fra (hendelsene de neste sju dagene, minutter før, tillatelse)
+    private var varselBilde: Int?
+
+    /// Samler varselplanleggingen (ytelse 22.12.2026): før ble alle ventende varsler fjernet og lagt inn på nytt
+    /// etter hver lagring, sletting, henting og månedsbytte, og flere runder kunne gå samtidig. Nå ventes det til
+    /// det har vært stille i to sekunder, og ingenting gjøres når de neste sju dagene er uendret.
+    private func planleggVarsler() {
+        guard settings.eventAlerts else { return }
+        varselOppgave?.cancel()
+        varselOppgave = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            await self?.scheduleAlerts(bareVedEndring: true)
+        }
+    }
+
+    /// Planlegger kalendervarsler for kalenderne i settet som vises. Kalt direkte (innstillingene, Skjul)
+    /// planlegges alltid; `bareVedEndring` hopper over når ingenting varslene bygger på er endret.
+    func scheduleAlerts(bareVedEndring: Bool = false) async {
         let visible = activeSet.map { Set($0.calendarKeys) }
         let dobbelt = dobbeltKalendere
         let kopi = synligKopi
@@ -1184,6 +1283,18 @@ final class CalendarStore: ObservableObject {
             }
             return (visible?.contains(key) ?? true) && !erSkjult(e)
         }
+        let naa = Date()
+        let grense = naa.addingTimeInterval(7 * 86400)
+        var h = Hasher()
+        h.combine(settings.eventAlerts); h.combine(settings.eventAlertMinutes)
+        h.combine(NotificationManager.shared.authorized)
+        for e in events.filter({ $0.end > naa && $0.start < grense }).sorted(by: { ($0.start, $0.id) < ($1.start, $1.id) }) {
+            h.combine(e.id); h.combine(e.title); h.combine(e.start); h.combine(e.end)
+            h.combine(e.allDay); h.combine(e.location); h.combine(e.alertMinutes)
+        }
+        let bilde = h.finalize()
+        if bareVedEndring, bilde == varselBilde { return }
+        varselBilde = bilde
         await NotificationManager.shared.scheduleEventAlerts(Array(events),
                                                              minutesBefore: settings.eventAlertMinutes,
                                                              enabled: settings.eventAlerts)

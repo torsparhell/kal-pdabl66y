@@ -1,6 +1,7 @@
 // FORSLAG (grenen forslag/almanakk-langtrykk-reisetid, 20.12.2026 – ikke slått sammen før Tor sier ja):
 // Langt trykk på hendelsesrader i dagslista og søket gir de samme fire handlingene som hendelseskortet:
-// Rediger, Dupliser, Del og Slett (pluss Åpne øverst). Slett spør på samme måte som i kortet.
+// Rediger, Dupliser, Del og Slett (pluss Åpne øverst). Slett er samme kode som i kortet (felles/Kalender/SlettValg.swift):
+// enkle hendelser slettes med en gang med angre-boble, ellers samme valgboks med samme tekster (22.12.2026).
 // Andres jobbkalendere får bare Åpne (som kortet, skisse A1 15.12.2026). Delt med Brev (felles/KalenderSkjermer).
 import SwiftUI
 
@@ -42,27 +43,25 @@ private struct Hendelsemeny: ViewModifier {
                     }
                     if egen {
                         Divider()
-                        Button(role: .destructive) { sporSlett = true } label: { Label("Slett", systemImage: "trash") }
+                        Button(role: .destructive) { slettTrykk() } label: { Label("Slett", systemImage: "trash") }
                     }
                 }
             }
             .sheet(item: $redigerer) { utkast in EventEditorView(draft: utkast, focus: .title) }
             .sheet(isPresented: $dupliser) { DupliserArk(event: event) }
-            // Samme spørsmål som i hendelseskortet (EventDetailView), så Slett virker likt begge steder
-            .confirmationDialog(event.recurring ? "Dette er en gjentakende hendelse" : "Slette «\(event.title)»?",
-                                isPresented: $sporSlett, titleVisibility: .visible) {
-                if event.recurring {
-                    Button("Slett bare denne", role: .destructive) { slett(.this) }
-                    Button("Slett denne og fremtidige", role: .destructive) { slett(.following) }
-                    Button("Slett hele serien", role: .destructive) { slett(.all) }
-                } else {
-                    Button("Slett hendelse", role: .destructive) { slett(.this) }
-                }
-            }
+            // Samme valgboks som i hendelseskortet (EventDetailView) – samme kode, så de kan ikke bli ulike igjen
+            .slettValg(event, vises: $sporSlett,
+                       slett: { e, omfang in slett(e, omfang) },
+                       skjul: { e, serie in calendar.skjul(e, serie: serie) })
     }
 
-    private func slett(_ scope: EditScope) {
-        let andre = event.attendees.contains { !$0.isSelf }
-        calendar.slettIBakgrunnen(event, scope: scope, send: event.megSomGjest == nil && andre)
+    /// Som i kortet: valgboks bare for serier og møter med andre, ellers med en gang med angre-boble
+    private func slettTrykk() {
+        if SlettValg.trengerValg(event) { sporSlett = true } else { slett(event, .this) }
+    }
+
+    private func slett(_ e: CalEvent, _ scope: EditScope) {
+        // Avlysning bare når knappen sa det (Tor er arrangør og møtet har andre deltakere)
+        calendar.slettIBakgrunnen(e, scope: scope, send: SlettValg.senderAvlysning(e))
     }
 }

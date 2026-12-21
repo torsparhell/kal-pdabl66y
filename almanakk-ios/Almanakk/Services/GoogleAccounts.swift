@@ -19,7 +19,7 @@ enum GoogleAccounts {
             }
             await GoogleAuth.shared.remember(result, for: account.id)
             accounts.upsert(account)
-            await calendar.reload(around: Date())
+            await calendar.reload(around: calendar.vistMaaned ?? Date())
             // Kontoen kan gjøre at sett fra den andre enheten nå kan oversettes
             await AlmanakkSynk.shared.hentFraServer()
             return nil

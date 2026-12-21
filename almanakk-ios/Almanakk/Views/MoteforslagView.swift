@@ -356,11 +356,11 @@ struct MoteforslagDetalj: View {
                             .fixedSize(horizontal: false, vertical: true)
                         HStack(spacing: 8) {
                             Button { kjør { try await store.godkjenn(s, true) } } label: {
-                                Label("Legg til", systemImage: "person.badge.plus")
+                                KnappEtikett(tekst: "Legg til", symbol: "person.badge.plus", hoyde: 30)
                             }
                             .buttonStyle(.borderedProminent)
                             Button { kjør { try await store.godkjenn(s, false) } } label: {
-                                Label("Avvis", systemImage: "person.badge.minus")
+                                KnappEtikett(tekst: "Avvis", symbol: "person.badge.minus", hoyde: 30)
                             }
                             .buttonStyle(.bordered)
                         }

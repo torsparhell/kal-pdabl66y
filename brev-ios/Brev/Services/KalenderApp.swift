@@ -9,6 +9,10 @@ enum KalenderApp {
 
     static let navn = "Brev"
 
+    /// Kalenderen er ikke Brevs første skjerm: ingenting av kalenderlageret leses før appen tegner,
+    /// alt leses i bakgrunnen rett etter (ytelse 22.12.2026, felles/Kalender/CalendarStore.swift).
+    static func startMaaneder() -> [Date] { [] }
+
     /// Feiltekst til brukeren
     static func beskriv(_ error: Error) -> String { MailStore.describe(error) }
 

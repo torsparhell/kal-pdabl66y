@@ -11,6 +11,9 @@ actor Maanedslager {
 
     /// Det som sist ble skrevet for hver måned (sjekksum), så bare måneder som er endret skrives på nytt
     private var skrevet: [String: Int] = [:]
+    /// Hendelsene som sist ble sett for hver måned (sjekksum i minnet). Er de uendret, kodes ikke måneden på nytt
+    /// bare for å sammenlikne – før ble alle kjente måneder JSON-kodet ved hver endring (feiljakt gk-felles-1-17).
+    private var sett: [String: Int] = [:]
 
     nonisolated static var mappe: URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -98,10 +101,14 @@ actor Maanedslager {
         for m in maaneder {
             if Task.isCancelled { return }
             let liste = (perMaaned[m] ?? []).sorted { ($0.start, $0.id) < ($1.start, $1.id) }
+            var h = Hasher()
+            h.combine(liste)
+            let innhold = h.finalize()
+            if sett[m] == innhold, skrevet[m] != nil { continue }
             guard let d = try? koder.encode(liste) else { continue }
             let sum = Self.sum(d)
-            if skrevet[m] == sum { continue }
-            if (try? d.write(to: Self.fil(m), options: vern)) != nil { skrevet[m] = sum }
+            if skrevet[m] == sum { sett[m] = innhold; continue }
+            if (try? d.write(to: Self.fil(m), options: vern)) != nil { skrevet[m] = sum; sett[m] = innhold }
         }
         if let d = try? koder.encode(kalendere), skrevet["kalendere"] != Self.sum(d),
            (try? d.write(to: Self.kalenderFil, options: vern)) != nil {

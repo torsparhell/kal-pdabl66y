@@ -70,8 +70,9 @@ struct MacTimeGrid: View {
                         }
                     }
                 }
+                // Bare første gang visningen åpnes. Før rullet den til kl. 07 ved hvert bytte av uke eller dag –
+                // Tors regel: aldri bytt hvor på siden han ser (ytelse 22.12.2026)
                 .onAppear { proxy.scrollTo(7, anchor: .top) }
-                .onChange(of: days.first) { _, _ in proxy.scrollTo(7, anchor: .top) }
             }
         }
         .background(Color(nsColor: .textBackgroundColor))

@@ -144,7 +144,7 @@ struct MacMonthView: View {
         }
         .onChange(of: ui.synligMåned) { _, m in
             guard let m else { return }
-            Task { await calendar.ensureLoaded(around: m) }
+            Task { await calendar.ensureLoaded(around: m, vist: true) }
         }
         .onChange(of: ui.dato) { _, dato in
             // Valgt dag utenfor ukene du ser (pilene, «I dag», søk): rull dit

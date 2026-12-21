@@ -139,7 +139,7 @@ struct CalendarMonthView: View {
                 topWeek = CalendarMath.add(.weekOfYear, -1, to: CalendarMath.monday(of: day))
             }
         }
-        .task { await calendar.ensureLoaded(around: visibleMonth) }
+        .task { await calendar.ensureLoaded(around: visibleMonth, vist: true) }
         .task { await weather.refreshIfNeeded() }
         .onChange(of: topWeek) { _, monday in
             guard let monday else { return }
@@ -148,7 +148,7 @@ struct CalendarMonthView: View {
             if month != visibleMonth { visibleMonth = month }
         }
         .onChange(of: visibleMonth) { _, month in
-            Task { await calendar.ensureLoaded(around: month) }
+            Task { await calendar.ensureLoaded(around: month, vist: true) }
         }
         .sheet(item: $selectedDay, onDismiss: arkLukket) { day in
             DayEventsView(day: day.date) {

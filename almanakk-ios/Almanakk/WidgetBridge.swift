@@ -24,26 +24,29 @@ final class WidgetBridge {
     private func write() {
         guard let store = calendar else { return }
         let start = CalendarMath.cal.startOfDay(for: Date())
+        // Detaljene fra Jobb leses fra nøkkelringen ÉN gang per skriving og sendes videre (ytelse 22.12.2026:
+        // før tre lesinger på hovedtråden etter hver kalenderendring)
+        let harJobb = store.calendars.contains { JobbSynk.erJobb($0.name) }
+        let jobb = harJobb ? JobbDetaljer.load() : nil
         // Widgetene på iPhone: i går og en måned fram
         // Koding og nøkkelringen skjer utenfor hovedtråden, så rullingen ikke hakker (gjennomgang 21.12.2026)
-        let iPhone = snapshot(store, from: CalendarMath.add(.day, -1, to: start), days: 33)
+        let iPhone = snapshot(store, from: CalendarMath.add(.day, -1, to: start), days: 33, jobb: jobb)
         Task.detached(priority: .utility) {
             iPhone.save()
             WidgetCenter.shared.reloadAllTimelines()
         }
         // Apple Watch: en uke tilbake og to måneder fram, så du kan bla med kronen (6.12.2026)
-        KlokkeSynk.shared.send(snapshot(store, from: CalendarMath.add(.day, -7, to: start), days: 70))
+        KlokkeSynk.shared.send(snapshot(store, from: CalendarMath.add(.day, -7, to: start), days: 70, jobb: jobb))
         // Detaljene fra Jobb lagres også i selve kalenderhendelsen i Google (Tor 7.12.2026)
-        JobbSynk.shared.kjør(store)
+        JobbSynk.shared.kjør(store, jobb: jobb)
     }
 
-    private func snapshot(_ store: CalendarStore, from: Date, days: Int) -> WidgetSnapshot {
+    private func snapshot(_ store: CalendarStore, from: Date, days: Int, jobb: JobbDetaljer?) -> WidgetSnapshot {
         let settings = store.settings
         let to = CalendarMath.add(.day, days, to: from)
 
         // Vaktene i jobbkalenderen får detaljene fra Jobb-appen (Tor 7.12.2026)
         let jobbKeys = Set(store.calendars.filter { JobbSynk.erJobb($0.name) }.map(\.id))
-        let jobb = jobbKeys.isEmpty ? nil : JobbDetaljer.load()
 
         var seen = Set<String>()
         var events: [WidgetSnapshot.Event] = []

@@ -31,7 +31,7 @@ struct EventSearchView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 8)
-                        Button { omSok += 1 } label: { Label("Prøv igjen", systemImage: "arrow.clockwise") }
+                        Button { omSok += 1 } label: { KnappEtikett(tekst: "Prøv igjen", symbol: "arrow.clockwise", hoyde: 30) }
                             .buttonStyle(.bordered).controlSize(.small)
                     }
                 }

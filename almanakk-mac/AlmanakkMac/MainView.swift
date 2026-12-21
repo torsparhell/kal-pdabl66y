@@ -38,30 +38,11 @@ struct MainView: View {
             .sheet(isPresented: $ui.nyttForslag) { MacNyttForslag() }
             // Valgboksen bare for serier og møter med andre; ellers slettes det med en gang, med angre-boble
             // (designgjennomgang 20.12.2026). Knappene sier hele handlingen.
-            .confirmationDialog("Slett", isPresented: Binding(get: { ui.slettValgt && trengerValg },
-                                                               set: { if !$0 { ui.slettValgt = false } }),
-                                titleVisibility: .hidden) {
-                if let e = valgt {
-                    let avlys = e.megSomGjest == nil && e.attendees.contains(where: { !$0.isSelf }) ? " og send avlysning" : ""
-                    if e.recurring {
-                        Button("Slett bare denne" + avlys, role: .destructive) { slett(e, .this) }
-                        Button("Slett denne og alle senere" + avlys, role: .destructive) { slett(e, .following) }
-                        Button("Slett hele serien" + avlys, role: .destructive) { slett(e, .all) }
-                    } else {
-                        Button(avlys.isEmpty ? "Slett fra kalenderen" : "Slett og send avlysning", role: .destructive) { slett(e, .this) }
-                    }
-                    // «Skjul» (Tor 3.12.2026): fjerner møtet bare fra din kalender – ingen avlysning til deltakerne
-                    if e.attendees.contains(where: { !$0.isSelf }) {
-                        if e.recurring {
-                            Button("Skjul bare denne i min kalender") { skjul(e, serie: false) }
-                            Button("Skjul hele serien i min kalender") { skjul(e, serie: true) }
-                        } else {
-                            Button("Skjul bare i min kalender") { skjul(e, serie: false) }
-                        }
-                    }
-                }
-                Button("Avbryt", role: .cancel) {}
-            }
+            // Samme boks som iPhone (felles/Kalender/SlettValg.swift, 22.12.2026)
+            .slettValg(valgt, vises: Binding(get: { ui.slettValgt && trengerValg },
+                                             set: { if !$0 { ui.slettValgt = false } }),
+                       slett: { e, omfang in slett(e, omfang) },
+                       skjul: { e, serie in skjul(e, serie: serie) })
             .onChange(of: ui.slettValgt) { _, ny in
                 guard ny, !trengerValg else { return }
                 ui.slettValgt = false
@@ -84,7 +65,7 @@ struct MainView: View {
                                 set: { forslag.feil = $0 }),
                         tjeneste: "Finn et tidspunkt", sted: "moteforslag-liste", provIgjen: { await forslag.hent() })
             .task(id: CalendarMath.monthKey(ui.dato)) {
-                await calendar.ensureLoaded(around: ui.dato)
+                await calendar.ensureLoaded(around: ui.dato, vist: true)
             }
             .task {
                 // Innlogging skal synes (CLAUDE.md 2.12.2026): be om den ved oppstart hvis den mangler
@@ -108,7 +89,9 @@ struct MainView: View {
             .onChange(of: scenePhase) { _, fase in
                 if fase == .active {
                     Task {
-                        await calendar.reload(around: ui.dato)
+                        // Hoppes over når forrige henting er under to minutter gammel og Tor ikke har endret noe
+                        // (ytelse 22.12.2026) – vinduet blir aktivt hver gang han klikker i det
+                        await calendar.hentVedForgrunn(around: ui.dato)
                         await AlmanakkSynk.shared.synk()
                         await forslag.hent()
                     }
@@ -208,7 +191,7 @@ struct MainView: View {
     /// Serie eller møte med andre: da må Tor velge. Ellers slettes det med en gang.
     private var trengerValg: Bool {
         guard let e = valgt else { return false }
-        return e.recurring || e.attendees.contains(where: { !$0.isSelf })
+        return SlettValg.trengerValg(e)
     }
 
     private func skjul(_ e: CalEvent, serie: Bool) {
@@ -219,7 +202,7 @@ struct MainView: View {
     private func slett(_ e: CalEvent, _ scope: EditScope) {
         // Panelet lukkes med en gang, Google får slettingen i bakgrunnen (Tor 4.12.2026)
         // Bare når du er arrangør: som gjest skal det ikke gå e-post til de andre (gjennomgang 12.12.2026)
-        calendar.slettIBakgrunnen(e, scope: scope, send: e.megSomGjest == nil && e.attendees.contains { !$0.isSelf })
+        calendar.slettIBakgrunnen(e, scope: scope, send: SlettValg.senderAvlysning(e))
         ui.valgtHendelse = nil
     }
 

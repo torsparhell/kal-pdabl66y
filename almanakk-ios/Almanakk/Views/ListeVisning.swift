@@ -78,12 +78,12 @@ struct ListeVisning: View {
             UserDefaults.standard.set(dag.timeIntervalSince1970, forKey: "almanakkListeDag")
             let mandag = CalendarMath.monday(of: dag)
             if mandag != uke { withAnimation(.snappy) { uke = mandag } }
-            Task { await calendar.ensureLoaded(around: CalendarMath.startOfMonth(dag)) }
+            Task { await calendar.ensureLoaded(around: CalendarMath.startOfMonth(dag), vist: true) }
         }
         .onReceive(NotificationCenter.default.publisher(for: .almanakkIDag)) { _ in
             withAnimation(.snappy) { toppDag = CalendarMath.cal.startOfDay(for: Date()) }
         }
-        .task { await calendar.ensureLoaded(around: CalendarMath.startOfMonth(valgtDag)) }
+        .task { await calendar.ensureLoaded(around: CalendarMath.startOfMonth(valgtDag), vist: true) }
         .sheet(item: $apen) { ref in
             NavigationStack { EventDetailView(eventID: ref.id, fitsSheet: true) }
         }

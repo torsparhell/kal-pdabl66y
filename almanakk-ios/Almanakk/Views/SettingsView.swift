@@ -114,7 +114,7 @@ struct SettingsView: View {
                                 presenting: fjernKonto) { konto in
                 Button("Fjern kontoen fra denne iPhonen", role: .destructive) {
                     accounts.delete(konto)
-                    Task { await calendar.reload(around: Date()) }
+                    Task { await calendar.reload(around: calendar.vistMaaned ?? Date()) }
                 }
                 Button("Avbryt", role: .cancel) {}
             } message: { konto in

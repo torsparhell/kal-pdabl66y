@@ -23,9 +23,10 @@ final class JobbSynk {
     private var sendt: [String: String] = [:]
     private var kjører = false
 
-    func kjør(_ store: CalendarStore) {
+    /// `jobb` er detaljene WidgetBridge alt har lest fra nøkkelringen (leses ikke én gang til her)
+    func kjør(_ store: CalendarStore, jobb: JobbDetaljer?) {
         brukSvarFraJobb(store)
-        guard !kjører, let jobb = JobbDetaljer.load() else { return }
+        guard !kjører, let jobb else { return }
         let jobbKal = store.calendars.filter { Self.erJobb($0.name) && $0.writable }
         guard !jobbKal.isEmpty else { return }
         let keys = Set(jobbKal.map(\.id))

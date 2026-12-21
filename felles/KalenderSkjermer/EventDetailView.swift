@@ -138,28 +138,10 @@ struct EventDetailView: View {
         .scrollBounceBehavior(.basedOnSize)
         // Valgboksen bare når det er et ekte valg: serie (bare denne / alle) eller møte med andre (slett / skjul).
         // Ellers slettes det med en gang, med angre-boble (designgjennomgang 20.12.2026). Knappene sier hele handlingen.
-        .confirmationDialog("Slett", isPresented: $askDelete, titleVisibility: .hidden) {
-            let avlys = event.megSomGjest == nil && harAndre(event) ? " og send avlysning" : ""
-            if event.recurring {
-                Button("Slett bare denne" + avlys, role: .destructive) { Task { await delete(event, .this) } }
-                Button("Slett denne og alle senere" + avlys, role: .destructive) { Task { await delete(event, .following) } }
-                Button("Slett hele serien" + avlys, role: .destructive) { Task { await delete(event, .all) } }
-            } else {
-                Button(avlys.isEmpty ? "Slett fra kalenderen" : "Slett og send avlysning", role: .destructive) {
-                    Task { await delete(event, .this) }
-                }
-            }
-            // «Skjul» (Tor 3.12.2026): fjerner møtet bare fra din kalender – ingen avlysning til deltakerne
-            if harAndre(event) {
-                if event.recurring {
-                    Button("Skjul bare denne i min kalender") { skjul(event, serie: false) }
-                    Button("Skjul hele serien i min kalender") { skjul(event, serie: true) }
-                } else {
-                    Button("Skjul bare i min kalender") { skjul(event, serie: false) }
-                }
-            }
-            Button("Avbryt", role: .cancel) {}
-        }
+        // Samme boks som langt trykk-menyen bruker (felles/Kalender/SlettValg.swift, 22.12.2026)
+        .slettValg(event, vises: $askDelete,
+                   slett: { e, omfang in Task { await delete(e, omfang) } },
+                   skjul: { e, serie in skjul(e, serie: serie) })
     }
 
     /// Hendelsen selv, uthevet. Trykk på et felt for å endre det.
@@ -487,11 +469,11 @@ struct EventDetailView: View {
         return (Array(liste[..<i]), Array(liste[(i + 1)...]))
     }
 
-    private func harAndre(_ event: CalEvent) -> Bool { event.attendees.contains { !$0.isSelf } }
+    private func harAndre(_ event: CalEvent) -> Bool { SlettValg.harAndre(event) }
 
     /// Slett: valgboks bare for serier og møter med andre, ellers med en gang med angre-boble
     private func slettTrykk(_ event: CalEvent) {
-        if event.recurring || harAndre(event) { askDelete = true } else { deleting = true; Task { await delete(event, .this) } }
+        if SlettValg.trengerValg(event) { askDelete = true } else { deleting = true; Task { await delete(event, .this) } }
     }
 
     private func skjul(_ event: CalEvent, serie: Bool) {
@@ -507,7 +489,7 @@ struct EventDetailView: View {
     /// Lukker med en gang og sletter i bakgrunnen (Tor 4.12.2026: kortet skal ikke henge mens Google svarer)
     private func delete(_ event: CalEvent, _ scope: EditScope) async {
         // Bare når du er arrangør: som gjest skal det ikke gå e-post til de andre (gjennomgang 12.12.2026)
-        let notify = event.megSomGjest == nil && harAndre(event)
+        let notify = SlettValg.senderAvlysning(event)
         calendar.slettIBakgrunnen(event, scope: scope, send: notify)
         lukkAlt()
     }

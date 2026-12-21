@@ -449,10 +449,10 @@ final class MoteforslagStore: ObservableObject {
                let slutt = t[punktum...].firstIndex(where: { $0 == "+" || $0 == "-" || $0 == "Z" }) {
                 t.removeSubrange(punktum..<slutt)
             }
-            if t.range(of: #"[+-]\d\d$"#, options: .regularExpression) != nil { t += ":00" }
-            let f = ISO8601DateFormatter()
-            f.formatOptions = [.withInternetDateTime]
-            if let dato = f.date(from: t) { return dato }
+            // Uten regex og uten ny formatter per dato (ytelse 22.12.2026): «+00» på slutten blir «+00:00»
+            let hale = Array(t.suffix(3))
+            if hale.count == 3, hale[0] == "+" || hale[0] == "-", hale[1].isNumber, hale[2].isNumber { t += ":00" }
+            if let dato = try? Date(t, strategy: .iso8601) { return dato }
             throw DecodingError.dataCorrupted(.init(codingPath: dec.codingPath, debugDescription: "Ugyldig tid: \(s)"))
         }
         return d
