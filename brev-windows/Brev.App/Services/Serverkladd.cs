@@ -11,8 +11,39 @@ namespace Brev.Win.Services
     /// </summary>
     public static class Serverkladd
     {
-        /// <summary>Laster opp kladden (stille ved feil – den ligger trygt på PC-en og prøves igjen neste gang).</summary>
+        // Én opplasting om gangen per kladd (bare fra vindustråden): kommer det en ny mens en pågår, kjøres den
+        // etterpå. Ellers ville to opplastinger samtidig gitt to kopier i Kladd på serveren.
+        private static readonly System.Collections.Generic.HashSet<Guid> Lagrer = new System.Collections.Generic.HashSet<Guid>();
+        private static readonly System.Collections.Generic.HashSet<Guid> Igjen = new System.Collections.Generic.HashSet<Guid>();
+
+        /// <summary>
+        /// Laster opp kladden (stille ved feil – den ligger trygt på PC-en og prøves igjen neste gang). Kalles mens
+        /// du skriver (Skrivevindu, som iPhone/Mac 21.12.2026) og når skrivevinduet lukkes.
+        /// </summary>
         public static async Task LagreAsync(Kladd kladd)
+        {
+            if (!Lagrer.Add(kladd.Id))
+            {
+                Igjen.Add(kladd.Id);
+                return;
+            }
+            try
+            {
+                do
+                {
+                    Igjen.Remove(kladd.Id);
+                    await LagreEnGangAsync(kladd);
+                }
+                while (Igjen.Contains(kladd.Id));
+            }
+            finally
+            {
+                Lagrer.Remove(kladd.Id);
+                Igjen.Remove(kladd.Id);
+            }
+        }
+
+        private static async Task LagreEnGangAsync(Kladd kladd)
         {
             if (kladd.ErTom || kladd.Status != KladdStatus.Skriver)
             {

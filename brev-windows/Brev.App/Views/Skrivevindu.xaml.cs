@@ -45,6 +45,9 @@ namespace Brev.Win.Views
 
         private readonly Kladd _kladd;
         private readonly DispatcherQueueTimer _lagreKlokke;
+        private readonly DispatcherQueueTimer _serverKlokke;
+        private DateTime _sistServer = DateTime.MinValue;
+        private bool _lukket;
         private bool _laster = true;
         private bool _ferdig;
         private bool _appenAvslutter;
@@ -74,6 +77,14 @@ namespace Brev.Win.Views
             {
                 _lagreKlokke.Stop();
                 Lagre();
+                PlanleggServerkladd();
+            };
+            _serverKlokke = DispatcherQueue.CreateTimer();
+            _serverKlokke.IsRepeating = false;
+            _serverKlokke.Tick += (_, _) =>
+            {
+                _serverKlokke.Stop();
+                SynkServerkladd();
             };
 
             TilFelt.Navn = "Til";
@@ -206,8 +217,44 @@ namespace Brev.Win.Views
             }
         }
 
+        /// <summary>
+        /// Kladden synkes til Kladd på serveren mens du skriver (som iPhone/Mac 21.12.2026): første gang med en gang,
+        /// så ca. 3 sekunder etter siste tastetrykk, og minst hvert 30. sekund. Med store vedlegg bare hvert
+        /// 30. sekund, så de ikke lastes opp for hver setning.
+        /// </summary>
+        private void PlanleggServerkladd()
+        {
+            if (_ferdig || _lukket || _kladd.ErTom)
+            {
+                return;
+            }
+            TimeSpan siden = DateTime.UtcNow - _sistServer;
+            if (siden >= TimeSpan.FromSeconds(30))
+            {
+                SynkServerkladd();
+                return;
+            }
+            bool tunge = _kladd.Vedlegg.Sum(v => v.Storrelse) > 1_000_000;
+            _serverKlokke.Stop();
+            // Autolagringen har alt ventet 1,5 sekunder etter siste tastetrykk
+            _serverKlokke.Interval = tunge ? TimeSpan.FromSeconds(30) - siden : TimeSpan.FromMilliseconds(1500);
+            _serverKlokke.Start();
+        }
+
+        private void SynkServerkladd()
+        {
+            if (_ferdig || _lukket || _kladd.ErTom)
+            {
+                return;
+            }
+            _sistServer = DateTime.UtcNow;
+            _ = Serverkladd.LagreAsync(_kladd);
+        }
+
         private void Vindu_Closed(object sender, WindowEventArgs args)
         {
+            _lukket = true;
+            _serverKlokke.Stop();
             _lagreKlokke.Stop();
             Apne.Remove(_kladd.Id);
             if (_ferdig)
@@ -465,6 +512,7 @@ namespace Brev.Win.Views
                 return;
             }
             VedleggsAdvarsel.Visibility = Visibility.Collapsed;
+            _serverKlokke.Stop();
             _lagreKlokke.Stop();
             _lagreKlokke.Start();
         }
