@@ -167,9 +167,13 @@
   // ================= 14. Tekst i felt tas vare på =================
   // Det du skriver i tekstfelt og skrivebokser (minst 20 tegn) lagres lokalt i Chrome (chrome.storage.local, aldri
   // på nettet) per side og felt. Kommer du tilbake og feltet er tomt, tilbyr en boble å hente teksten. Sendes
-  // skjemaet, slettes den lagrede teksten. Passord, kortnummer og lignende lagres aldri. Eldre enn 7 dager: borte.
+  // skjemaet, merkes teksten som sendt og beholdes i 30 minutter – feiler sendingen (utlogget, nettfeil) og feltet
+  // kommer tomt tilbake, er teksten der fortsatt (feilregisteret 21.12.2026: før ble den slettet i det du sendte).
+  // Passord, kortnummer og lignende lagres aldri. Eldre enn 7 dager: borte (bakgrunn.js rydder).
   const FPREFIKS = 'tv-felt:';
   const FMAKS_ALDER = 7 * 864e5;
+  const FSENDT_ALDER = 30 * 60e3;
+  const utgaatt = (l) => !l || Date.now() - (l.tid || 0) > FMAKS_ALDER || (l.sendt && Date.now() - l.sendt > FSENDT_ALDER);
   const AUTO_NEI = /^(cc-|current-password|new-password|one-time-code|username)/;
   const FELT_UNNTAK = ['docs.google.com', 'sheets.google.com', 'slides.google.com']; // lagrer selv
   function tekstfelt(el) {
@@ -188,7 +192,7 @@
   function feltNokkel(f) {
     const navn = f.name || f.id || f.getAttribute('aria-label') || f.getAttribute('placeholder') || f.tagName;
     const like = [...document.querySelectorAll(f.tagName)].filter((x) => (x.name || x.id || x.getAttribute('aria-label') || x.getAttribute('placeholder') || x.tagName) === navn);
-    return FPREFIKS + location.origin + location.pathname + '#' + navn + '#' + Math.max(0, like.indexOf(f));
+    return FPREFIKS + location.origin + location.pathname + location.search + '#' + navn + '#' + Math.max(0, like.indexOf(f));
   }
   const fTimer = new WeakMap();
   document.addEventListener('input', (e) => {
@@ -203,15 +207,26 @@
     }, 600));
   }, true);
   // Chatter sender med Enter og tømmer feltet uten skjema: er feltet tomt like etter, er teksten sendt.
+  // Tekst som er merket som sendt fra et skjema, får stå til de 30 minuttene er gått.
   const sjekkTomt = (e) => {
     const f = tekstfelt(e.target); if (!f) return;
-    setTimeout(() => { if (!verdi(f).trim()) chrome.storage.local.remove(feltNokkel(f)); }, 400);
+    setTimeout(() => {
+      if (verdi(f).trim()) return;
+      const k = feltNokkel(f);
+      chrome.storage.local.get(k, (d) => { if (d[k] && !d[k].sendt) chrome.storage.local.remove(k); });
+    }, 400);
   };
   document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) sjekkTomt(e); }, true);
   document.addEventListener('focusout', sjekkTomt, true);
   document.addEventListener('submit', (e) => {
+    if (!valg['tv.nett.felt']) return;
     for (const el of e.target.querySelectorAll?.('textarea, input, [contenteditable]') || []) {
-      const f = tekstfelt(el); if (f) chrome.storage.local.remove(feltNokkel(f));
+      const f = tekstfelt(el); if (!f) continue;
+      clearTimeout(fTimer.get(f)); // en ventende lagring skal ikke skrive over merket
+      const t = verdi(f);
+      const k = feltNokkel(f);
+      if (t.trim().length < 20 || t.length > 20000) { chrome.storage.local.remove(k); continue; }
+      chrome.storage.local.set({ [k]: { t, tid: Date.now(), sendt: Date.now(), tittel: document.title.slice(0, 120) } });
     }
   }, true);
   const tilbudt = new WeakSet();
@@ -221,7 +236,8 @@
     const k = feltNokkel(f);
     chrome.storage.local.get(k, (d) => {
       const lagret = d[k];
-      if (!lagret || Date.now() - lagret.tid > FMAKS_ALDER || verdi(f).trim()) return;
+      if (utgaatt(lagret)) { if (lagret) chrome.storage.local.remove(k); return; }
+      if (verdi(f).trim()) return;
       const kl = new Date(lagret.tid);
       const naar = (Date.now() - lagret.tid < 864e5 ? '' : kl.toLocaleDateString('nb-NO', { day: 'numeric', month: 'short' }) + ' ') +
         'kl. ' + kl.toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit' });
@@ -235,11 +251,8 @@
     });
   }
   document.addEventListener('focusin', (e) => { const f = tekstfelt(e.target); if (f) tilbyTekst(f); }, true);
-  // Rydd gammelt én gang per sideinnlasting (billig: bare nøklene våre).
-  setTimeout(() => chrome.storage.local.get(null, (alt) => {
-    const gamle = Object.entries(alt).filter(([n, v]) => n.startsWith(FPREFIKS) && Date.now() - (v?.tid || 0) > FMAKS_ALDER).map(([n]) => n);
-    if (gamle.length) chrome.storage.local.remove(gamle);
-  }), 5000);
+  // Gammel tekst ryddes av bakgrunnsskriptet (bakgrunn.js, ryddLokalt). Her leses aldri hele lageret: der ligger
+  // også Claude-nøkkelen til Tekstretter og Reddit-nøkkelen, og de skal ikke inn på nettsider (feilregisteret 21.12.2026).
 
   // ================= felles =================
   let planlagt = false;

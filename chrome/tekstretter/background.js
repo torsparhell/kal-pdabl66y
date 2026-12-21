@@ -306,6 +306,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 
+  // Innholdsskriptet på YouTube får bare vite OM det finnes en nøkkel, aldri selve nøkkelen.
+  if (msg.type === 'harClaudeNokkel') {
+    getSettings().then((s) => sendResponse({ har: !!s.claudeKey }), () => sendResponse({ har: false }));
+    return true;
+  }
+
   if (msg.type === 'unloadLocal') {
     unloadLocal().then(() => sendResponse({ ok: true }));
     return true;

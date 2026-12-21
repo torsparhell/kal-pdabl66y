@@ -24,13 +24,40 @@
   }
 
   // ---------- 1b. Originale titler ----------
-  // oEmbed gir alltid opplasterens egen tittel. Hentes én gang per video, høyst fire om gangen.
-  const titler = new Map(); // id → tittel | Promise
+  // oEmbed gir alltid opplasterens egen tittel. Ett nettkall per video, så det spares på dem (feilregisteret
+  // 21.12.2026: før ble det hentet for hver video i alle lister mens Tor rullet):
+  //  - bare for videoer som faktisk synes på skjermen (IntersectionObserver), ikke hele lista
+  //  - høyst fire om gangen; har videoen rullet ut av syne før det ble dens tur, hentes den ikke
+  //  - titlene huskes per video-id i YouTubes localStorage (de 400 sist hentede), så samme video ikke hentes igjen
+  const TITTELNOKKEL = 'tv-yt-titler';
+  const TITTELTAK = 400;
+  const titler = new Map(); // id → tittel | null (fantes ikke) | Promise (hentes nå)
+  try {
+    for (const [id, t] of Object.entries(JSON.parse(localStorage.getItem(TITTELNOKKEL) || '{}'))) {
+      if (typeof t === 'string') titler.set(id, t);
+    }
+  } catch {}
+  let lagreTimer = 0;
+  function lagreTitler() {
+    clearTimeout(lagreTimer);
+    lagreTimer = setTimeout(() => {
+      // Map husker rekkefølgen: de eldste først. Hold lista kort, også i minnet.
+      for (const id of [...titler.keys()].slice(0, Math.max(0, titler.size - TITTELTAK))) {
+        if (!(titler.get(id) instanceof Promise)) titler.delete(id);
+      }
+      const ut = {};
+      for (const [id, t] of titler) if (typeof t === 'string') ut[id] = t;
+      try { localStorage.setItem(TITTELNOKKEL, JSON.stringify(ut)); } catch {}
+    }, 2000);
+  }
+  const HOPPET_OVER = Symbol('hoppet over');
   let aktive = 0; const ko = [];
-  function hentTittel(id) {
-    if (titler.has(id)) return titler.get(id);
+  // aktuell() spørres når det blir videoens tur: er den ikke lenger på skjermen, brukes ikke nettkallet.
+  function hentTittel(id, aktuell) {
+    if (titler.has(id)) return Promise.resolve(titler.get(id));
     const p = new Promise((ok) => {
       const kjor = () => {
+        if (aktuell && !aktuell()) { ok(HOPPET_OVER); ko.shift()?.(); return; }
         aktive++;
         fetch('/oembed?format=json&url=' + encodeURIComponent('https:/' + '/www.youtube.com/watch?v=' + id))
           .then((r) => (r.ok ? r.json() : null)).then((d) => ok(d?.title || null)).catch(() => ok(null))
@@ -39,7 +66,11 @@
       if (aktive < 4) kjor(); else ko.push(kjor);
     });
     titler.set(id, p);
-    p.then((t) => titler.set(id, t));
+    p.then((t) => {
+      if (t === HOPPET_OVER) { titler.delete(id); return; } // prøves igjen når videoen synes på nytt
+      titler.set(id, t);
+      if (t) lagreTitler();
+    });
     return p;
   }
   const idFra = (href) => /[?&]v=([\w-]{11})/.exec(href || '')?.[1] || /\/shorts\/([\w-]{11})/.exec(href || '')?.[1];
@@ -48,7 +79,7 @@
     const tekst = el.querySelector('span') || el;
     if (tekst.textContent.trim() !== t) { tekst.textContent = t; el.title = t; }
   }
-  async function rettTittel(el, id) {
+  async function rettTittel(el, id, aktuell) {
     if (!id) return;
     if (el.dataset.tvOrig === id) { // allerede hentet – YouTube kan ha skrevet sin tittel tilbake
       const t = titler.get(id);
@@ -56,9 +87,22 @@
       return;
     }
     el.dataset.tvOrig = id;
-    const t = await hentTittel(id);
+    const t = await hentTittel(id, aktuell);
+    if (t === HOPPET_OVER) { if (el.dataset.tvOrig === id) delete el.dataset.tvOrig; return; }
     if (t && el.isConnected && el.dataset.tvOrig === id) skrivTittel(el, t);
   }
+
+  // Lenkene i lister: hentes først når de synes (med litt margin, så tittelen er på plass når du ruller dit).
+  const synlige = new WeakSet();
+  const fulgt = new WeakSet();
+  const lenkeId = (a) => idFra(a.getAttribute('href'));
+  const rettLenke = (a) => rettTittel(a, lenkeId(a), () => a.isConnected && synlige.has(a) && paa('tv-yt-original'));
+  const ser = typeof IntersectionObserver === 'function' ? new IntersectionObserver((rader) => {
+    for (const r of rader) {
+      if (r.isIntersecting) { synlige.add(r.target); if (paa('tv-yt-original')) rettLenke(r.target); }
+      else synlige.delete(r.target);
+    }
+  }, { rootMargin: '300px 0px' }) : null;
 
   function originalTitler() {
     // Videosiden
@@ -69,7 +113,12 @@
     }
     // Lister og anbefalinger (gammel og ny utforming)
     for (const a of document.querySelectorAll('a#video-title, a#video-title-link, a.yt-lockup-metadata-view-model__title, a.yt-lockup-metadata-view-model-wiz__title')) {
-      rettTittel(a, idFra(a.getAttribute('href')));
+      const vid = lenkeId(a);
+      if (!vid) continue;
+      if (typeof titler.get(vid) === 'string') { a.dataset.tvOrig = vid; skrivTittel(a, titler.get(vid)); continue; } // kjent: ingen nettkall
+      if (!ser) { rettTittel(a, vid); continue; }
+      if (!fulgt.has(a)) { fulgt.add(a); ser.observe(a); }
+      else if (synlige.has(a)) rettLenke(a); // YouTube gjenbruker rader: samme lenke, ny video
     }
   }
 
@@ -89,10 +138,12 @@
     try { return s.getPlayerResponse?.()?.videoDetails?.channelId || s.getVideoData?.()?.author || ''; } catch { return ''; }
   };
   let stilleTil = 0; // ignorer fartsendringer mens YouTube laster ny video
+  // En kanal uten lagret fart skal gå i vanlig fart (1×). YouTube beholder selv farten fra forrige video,
+  // så uten dette arvet neste kanal farten til den forrige (feilregisteret 21.12.2026).
   function settFart(s) {
     const k = kanal(s); if (!k) return;
-    const f = farter()[k];
-    if (f && s.getPlaybackRate?.() !== f) s.setPlaybackRate(f);
+    const f = farter()[k] || 1;
+    if (s.getPlaybackRate?.() !== f) s.setPlaybackRate(f);
   }
   document.addEventListener('ratechange', (e) => {
     if (!paa('tv-yt-fart') || Date.now() < stilleTil || !(e.target instanceof HTMLVideoElement)) return;

@@ -55,3 +55,9 @@ Lisens: GPL-3.0 (`LICENSE`), fordi filterlistene fra uBlock Origin er GPL-3.0. D
 
 ## Fiken: advarsel når det ikke er Oslo (0.7.30, Tor 21.12.2026)
 `moduler/fiken.js` på fiken.no: står adressen på en annen bedrift enn `lokomotivpersonalets-forening-oslo`, vises et oransje bånd med store bokstaver øverst, en ramme rundt vinduet og «⚠ IKKE OSLO» foran fanetittelen, hele tiden mens du er der. Ingen klikk sperres. Bryter: Innstillinger → Mas → «Varsle når Fiken ikke er Oslo». Bedriften leses fra `/foretak/<navn>` i adressen; ikke testet på ekte Fiken (adresseformen er hentet fra Fikens data-kall).
+
+## Fire rettinger fra feilregisteret (0.7.34, 21.12.2026)
+- **Tekst i felt**: sendes skjemaet, merkes teksten som sendt og beholdes i 30 minutter (før: slettet i det du sendte). Nøkkelen har med spørredelen av adressen, så to tråder på samme side ikke blander tekst.
+- **Hemmelige nøkler leses bare i bakgrunnsskriptet**: ingen innholdsskript leser hele `chrome.storage.local` eller Claude-nøkkelen. Tekstretter på YouTube spør bakgrunnen om nøkkelen finnes (`harClaudeNokkel`). Rydding av gammel tekst i felt og Tekstretters rettinger gjøres av `ryddLokalt` i `bakgrunn.js`, høyst én gang i timen. Nye innholdsskript: hent bare navngitte nøkler, aldri `get(null)`.
+- **Fart per kanal**: en kanal uten lagret fart starter på 1× (arvet før farten fra forrige kanal).
+- **Originale titler**: oEmbed hentes bare for videoer som synes, og titlene huskes per video-id (de 400 siste, i YouTubes localStorage).

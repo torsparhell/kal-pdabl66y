@@ -269,6 +269,40 @@ async function nyFane(url, fane) {
   return { ok: true };
 }
 
+// ---------- rydding i lokal lagring ----------
+// Gjøres her og ikke i innholdsskriptene: i chrome.storage.local ligger også Claude-nøkkelen til Tekstretter og
+// Reddit-nøkkelen, og et innholdsskript som leser hele lageret, drar dem inn på fremmede nettsider
+// (feilregisteret 21.12.2026). Høyst én gang i timen, når bakgrunnsskriptet våkner. Leser bare navnene på
+// nøklene først, og så bare «tv-felt:» (tekst i felt) og «fix:» (Tekstretters rettinger).
+const RYDD_TID = 'tv.rydd.tid';
+async function ryddLokalt() {
+  const naa = Date.now();
+  const sist = (await chrome.storage.local.get(RYDD_TID))[RYDD_TID] || 0;
+  if (naa - sist < 3600e3) return;
+  await chrome.storage.local.set({ [RYDD_TID]: naa });
+  const navn = chrome.storage.local.getKeys
+    ? await chrome.storage.local.getKeys()
+    : Object.keys(await chrome.storage.local.get(null)); // eldre Chrome enn 130
+  const gamle = [];
+  const felt = navn.filter((n) => n.startsWith('tv-felt:'));
+  if (felt.length) {
+    const d = await chrome.storage.local.get(felt);
+    for (const n of felt) {
+      const v = d[n];
+      // 7 dager for tekst som står igjen, 30 minutter for tekst som er sendt med et skjema (moduler/smaafiks.js).
+      if (!v || naa - (v.tid || 0) > 7 * 864e5 || (v.sendt && naa - v.sendt > 30 * 60e3)) gamle.push(n);
+    }
+  }
+  const fikser = navn.filter((n) => n.startsWith('fix:'));
+  if (fikser.length > 300) {
+    const d = await chrome.storage.local.get(fikser);
+    fikser.sort((a, b) => (d[b]?.savedAt || 0) - (d[a]?.savedAt || 0));
+    gamle.push(...fikser.slice(300));
+  }
+  if (gamle.length) await chrome.storage.local.remove(gamle);
+}
+ryddLokalt().catch((e) => console.error('[Tors verktøy] Rydding i lokal lagring:', e));
+
 // ---------- meldinger ----------
 chrome.runtime.onMessage.addListener((melding, avsender, svar) => {
   if (!melding || !avsender.tab || avsender.id !== chrome.runtime.id) return false; // bare våre egne innholdsskript

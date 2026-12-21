@@ -9,8 +9,13 @@
     engine: 'local',
     markFixes: true,
     showOriginal: false,
-    claudeKey: '',
     autoFallback: true,
+  };
+  // Claude-nøkkelen leses aldri her på nettsiden – bare i bakgrunnsskriptet, som gjør kallet til Claude.
+  // Siden spør bare om det finnes en nøkkel (feilregisteret 21.12.2026). Får vi ikke svar, prøver vi likevel:
+  // bakgrunnsskriptet gir da den riktige feilmeldingen.
+  const harClaudeNokkel = async () => {
+    try { const r = await sendMelding({ type: 'harClaudeNokkel' }); return r ? !!r.har : true; } catch { return true; }
   };
   const CHUNK = { local: 15, nano: 30, claude: 150 };
   const ENGINE_NAME = { local: 'lokal KI', nano: 'Chromes innebygde KI', claude: 'Claude' };
@@ -58,17 +63,7 @@
   const ccOn = () => document.querySelector('.ytp-subtitles-button')?.getAttribute('aria-pressed') === 'true';
   const engineNow = () => S.engineOverride || S.settings.engine;
 
-  // Rettingene lagres per video. Bare de 300 nyeste beholdes, så Chromes lokale lagring ikke fylles opp
-  // (kodegjennomgang 21.12.2026). Ryddes høyst én gang per side.
-  let ryddet = false;
-  async function ryddLager() {
-    if (ryddet) return;
-    ryddet = true;
-    const alt = await chrome.storage.local.get(null);
-    const fikser = Object.entries(alt).filter(([k]) => k.startsWith('fix:')).sort((a, b) => (b[1]?.savedAt || 0) - (a[1]?.savedAt || 0));
-    const gamle = fikser.slice(300).map(([k]) => k);
-    if (gamle.length) await chrome.storage.local.remove(gamle);
-  }
+  // Rettingene lagres per video. Bare de 300 nyeste beholdes; bakgrunnsskriptet rydder (bakgrunn.js, ryddLokalt).
 
   function logError(message) {
     sendMelding({ type: 'logError', where: 'YouTube-side', message, videoId: S.videoId }).catch(() => {});
@@ -178,7 +173,8 @@
     S.lastRendered = null;
     if (!S.settings.enabled || !S.cues.length) return;
     const engine = engineNow();
-    if (engine === 'claude' && !S.settings.claudeKey) {
+    if (engine === 'claude' && !(await harClaudeNokkel())) {
+      if (gen !== S.gen) return;
       setStatus('error', 'Mangler Claude API-nøkkel – legg den inn i Tekstretter.');
       logError('Mangler Claude API-nøkkel');
       return;
@@ -207,7 +203,7 @@
       for (const [i, f] of S.fixes) fixes[i] = f.text;
       chrome.storage.local.set({
         [key]: { n, fixes, terms: S.terms, doneChunks: [...done], done: done.size === chunks.length, savedAt: Date.now() },
-      }).then(ryddLager).catch((e) => logError('Lagring av rettinger: ' + (e?.message || e)));
+      }).catch((e) => logError('Lagring av rettinger: ' + (e?.message || e)));
     };
 
     let k = done.size;
@@ -235,7 +231,9 @@
         // Lokal KI for treg eller borte: bytt til Claude for resten av videoen.
         if (engine === 'local') sendMelding({ type: 'unloadLocal' }).catch(() => {});
         if (engine === 'local' && (res?.code === 'slow' || res?.code === 'down') && S.settings.autoFallback) {
-          if (S.settings.claudeKey) {
+          const harNokkel = await harClaudeNokkel();
+          if (gen !== S.gen) return;
+          if (harNokkel) {
             S.engineOverride = 'claude';
             S.fallbackReason = res.code;
             setStatus('working', res.code === 'slow' ? 'Lokal KI er for treg – bytter til Claude' : 'Finner ikke lokal KI – bytter til Claude', 0);
