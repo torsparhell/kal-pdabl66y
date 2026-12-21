@@ -257,11 +257,11 @@ struct MacUkeRad: View {
         .background(valgt ? Theme.accent.opacity(0.08) : iMåned ? Color.clear : Color.primary.opacity(0.025))
         .overlay(alignment: .leading) { Rectangle().fill(Color(nsColor: .separatorColor).opacity(0.6)).frame(width: 0.5) }
         .contentShape(Rectangle())
-        .onTapGesture(count: 2) { ui.nyHendelse(dag) }
-        .onTapGesture {
+        // Klikk uten ventetid (Tor 21.12.2026)
+        .klikk(enkelt: {
             ui.dato = dag
             ui.valgtHendelse = nil
-        }
+        }, dobbelt: { ui.nyHendelse(dag) })
         .contextMenu {
             // Høyreklikk i en tom del av ruta (Tor 17.12.2026); hendelsene har sin egen meny
             Button { ui.nyHendelse(dag) } label: { Label("Ny hendelse", systemImage: "plus") }
@@ -295,8 +295,8 @@ struct MacUkeRad: View {
                 }
             }
             .contentShape(Rectangle())
-            .onTapGesture { ui.velg(s.event); ui.dato = CalendarMath.add(.day, s.fra, to: mandag) }
-            .onTapGesture(count: 2) { ui.skjema = EventDraft.editing(s.event) }
+            .klikk(enkelt: { ui.velg(s.event); ui.dato = CalendarMath.add(.day, s.fra, to: mandag) },
+                   dobbelt: { ui.skjema = EventDraft.editing(s.event) })
             .draggable(s.event.id)
             .contextMenu { MacHendelseMeny(event: s.event) }
             .help(s.event.title)
@@ -333,8 +333,7 @@ struct MacHendelseLinje: View {
         .background { if valgt { RoundedRectangle(cornerRadius: 4).fill(farge) } }
         .padding(.horizontal, 2)
         .contentShape(Rectangle())
-        .onTapGesture(count: 2) { ui.skjema = EventDraft.editing(event) }
-        .onTapGesture { ui.velg(event); ui.dato = dag }
+        .klikk(enkelt: { ui.velg(event); ui.dato = dag }, dobbelt: { ui.skjema = EventDraft.editing(event) })
         .draggable(event.id)
         .contextMenu { MacHendelseMeny(event: event) }
         .help("\(event.title)\n\(event.whenText)")

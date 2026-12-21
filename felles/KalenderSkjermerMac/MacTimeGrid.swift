@@ -103,8 +103,8 @@ struct MacTimeGrid: View {
         }
         .font(.callout)
         .contentShape(Rectangle())
-        .onTapGesture(count: 2) { ui.dato = dag; ui.visning = .dag }
-        .onTapGesture { ui.dato = dag }
+        // Klikk uten ventetid (Tor 21.12.2026)
+        .klikk(enkelt: { ui.dato = dag }, dobbelt: { ui.dato = dag; ui.visning = .dag })
     }
 
     private var timelinjer: some View {
@@ -238,8 +238,7 @@ struct MacTimeGrid: View {
         .overlay(alignment: .leading) { RoundedRectangle(cornerRadius: 1.5).fill(farge).frame(width: 3) }
         .clipped()
         .contentShape(Rectangle())
-        .onTapGesture(count: 2) { ui.skjema = EventDraft.editing(e) }
-        .onTapGesture { ui.velg(e) }
+        .klikk(enkelt: { ui.velg(e) }, dobbelt: { ui.skjema = EventDraft.editing(e) })
         .draggable(e.id)
         .contextMenu { MacHendelseMeny(event: e) }
         .help("\(e.title)\n\(e.whenText)")
@@ -257,8 +256,7 @@ struct MacTimeGrid: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .background(valgt ? farge : farge.opacity(scheme == .dark ? 0.32 : 0.22), in: RoundedRectangle(cornerRadius: 4))
             .contentShape(Rectangle())
-            .onTapGesture(count: 2) { ui.skjema = EventDraft.editing(s.event) }
-            .onTapGesture { ui.velg(s.event) }
+            .klikk(enkelt: { ui.velg(s.event) }, dobbelt: { ui.skjema = EventDraft.editing(s.event) })
             .draggable(s.event.id)
             .contextMenu { MacHendelseMeny(event: s.event) }
             .help(s.event.title)
