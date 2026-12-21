@@ -45,7 +45,7 @@ struct HovedVindu: View {
             Group {
                 switch synk.valgt ?? .oversikt {
                 case .oversikt: OversiktView()
-                case .handle: ListeView(type: "handle")
+                case .handle: HandleListeView()   // den felles handlelista (felles/Handle), samme side som i Handle og Gjøreliste
                 case .huske: ListeView(type: "huske")
                 case .beskjeder: BeskjederView()
                 case .kalender: KalenderView()

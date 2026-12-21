@@ -266,6 +266,11 @@ struct ListeSeksjon: View {
             .listRowInsets(EdgeInsets())
         }
         Section {
+            // Handlelista er den felles lista (felles/Handle, Tor 21.12.2026 skisse 3A): én rad som åpner samme side
+            // som Handle-appen og Gjøreliste – ingen egen kopi her.
+            if valgt == "handle" {
+                HandleGjoremalRad(poeng: nil, farge: .green, visTom: true)
+            } else {
             ForEach(rader) { r in ListeRadView(rad: r, visFrist: true) }
             HStack(spacing: 12) {
                 Image(systemName: "plus.circle.fill")
@@ -293,6 +298,7 @@ struct ListeSeksjon: View {
                 }
             }
             .frame(minHeight: 44)
+            }
         }
         .sheet(isPresented: $velgDato) {
             NavigationStack {

@@ -22,3 +22,10 @@
 - Vanlig visning (ikke veggskjerm): ny seksjon nederst i lista med fire rader: Gjøremål (antall), Sparing, Julegaver og Huset. Hver åpner den samme siden som på Mac – koden er delt (hjem-ios/Hjem/Seksjoner.swift og HjemData.swift, flyttet fra hjem-mac).
 - Veggvisningen er ikke endret. iPad på veggen får de nye sidene bare i vanlig visning.
 - Kjent svakhet arvet fra Mac: sparemål endres med dobbelttrykk/langt trykk, ingen synlig Endre-knapp (står i designgjennomgangen).
+
+## Handlelista er den felles lista (Tor 21.12.2026, skisse 3A)
+- Tor: «Handleliste appen skal definitivt ha felles kodebase så det er mulig å se samme listen på samme måten i Hjem».
+- iPhone (vanlig visning): under «Handleliste» i velgeren står én rad (handlekurv, «Handle N ting», varene i grått) som åpner den felles lista som ark (`felles/Handle/`). Før sto varene og feltet «Legg til vare» rett i lista. Huskelista er som før.
+- Mac: «Handleliste» i sidepanelet viser den felles lista i stedet for Hjems egen.
+- Ikke endret: veggvisningen, oversikten på Mac, menylinjevinduet, widgeten og Siri – de leser og legger til som før (samme tabell). Nettsiden `hjem/` og Android har fortsatt sin egen handleliste.
+- Angre: revert commiten «Hjem iPhone og Mac: handlelista er den felles lista».

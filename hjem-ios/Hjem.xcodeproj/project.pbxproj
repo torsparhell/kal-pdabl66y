@@ -54,6 +54,7 @@
 		CC0000000000000000000002 /* Hjem */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Hjem; sourceTree = "<group>"; };
 		FCA18FA509D0106841E00F83 /* HjemWidgets */ = {isa = PBXFileSystemSynchronizedRootGroup; path = HjemWidgets; sourceTree = "<group>"; };
 		DE1700000000000000000001 /* Delt */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Delt; sourceTree = "<group>"; };
+		DE1700000000000000000002 /* FellesHandle */ = {isa = PBXFileSystemSynchronizedRootGroup; name = FellesHandle; path = ../felles/Handle; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -82,6 +83,7 @@
 				78F3F26F8D9B6A5E7E82452E /* HjemWidgets-Info.plist */,
 				D6DDCE4FFF1695F890BEF3C0 /* HjemWidgets.entitlements */,
 				CC0000000000000000000002 /* Hjem */,
+				DE1700000000000000000002 /* FellesHandle */,
 				DE1700000000000000000001 /* Delt */,
 				CC0000000000000000000012 /* Hjem-Info.plist */,
 				CC0000000000000000000005 /* Products */,
@@ -117,6 +119,7 @@
 			fileSystemSynchronizedGroups = (
 				CC0000000000000000000002 /* Hjem */,
 				DE1700000000000000000001 /* Delt */,
+				DE1700000000000000000002 /* FellesHandle */,
 			);
 			name = Hjem;
 			packageProductDependencies = (
@@ -287,7 +290,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.3.15;
+				MARKETING_VERSION = 0.3.16;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.hjem;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -321,7 +324,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.3.15;
+				MARKETING_VERSION = 0.3.16;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.hjem;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -347,7 +350,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.3.15;
+				MARKETING_VERSION = 0.3.16;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.hjem.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -375,7 +378,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.3.15;
+				MARKETING_VERSION = 0.3.16;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.hjem.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;

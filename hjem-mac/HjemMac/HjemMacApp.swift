@@ -14,6 +14,7 @@ struct HjemMacApp: App {
         Krasjrapport.start(app: "hjem")
         // Feilloggen sender med Tors innlogging, så databasen merker radene som hans (app_feil.fra_eier, 21.12.2026)
         Feillogg.tilgang = { try? await API.shared.token() }
+        Store.koblHandle()
         Synk.shared.start()
     }
 

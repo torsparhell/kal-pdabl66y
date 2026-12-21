@@ -60,6 +60,13 @@ final class Store: ObservableObject {
         }
     }
 
+    /// Gir handlelista (felles/Handle) Hjems innlogging. Når den har lagret noe, henter Hjem sine egne tall på nytt,
+    /// så widgeten, Siri og flisene viser det samme (Tor 21.12.2026, skisse 3A). Kalles én gang ved oppstart.
+    static func koblHandle() {
+        HandleOppsett.tilgang = { try? await API.shared.token() }
+        HandleOppsett.etterEndring = { Task { await Store.shared.last() } }
+    }
+
     private func lagreCache() {
         HjemCache(liste: liste, beskjeder: beskjeder, sted: sted, oppdatert: oppdatert ?? .distantPast, ventende: ventende).skriv()
     }

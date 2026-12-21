@@ -1156,3 +1156,9 @@ Leseren i Søppelpost viser «Ikke spam» i stedet for Arkiver (iPhone og Mac). 
 - Hovedlista (sirkel + vare, hvem som la den inn i grått når det er den andre, «Pleier å kjøpe» som brikker, tannhjul og klokke i søylen, uthevet + nederst), arket «Ny vare» (forslag fra tidligere kjøp, «Lagt til: …», Ferdig), «Handlet» bak klokka og Innstillinger bak tannhjulet. Angre i boblen nederst, virker uten nett.
 - Avvik fra skissen: liten grå Slett-knapp på raden (som Hjem har i dag), og en «Legg til»-knapp ved tekstfeltet.
 - Angre: revert commitene «Handle: …» fra 21.12.2026; databasen: `drop function public.handle_varer(integer); drop policy handle_delt on public.hjem_liste;`.
+
+## 22.12.2026 – Gjøreliste iPhone 1.6.8 / Mac 1.2.8: raden «Handle N ting» (skisse 3A)
+- Én rad øverst i Gjøremål som åpner den felles handlelista, +15 poeng når alt er krysset av. Nettsiden mangler raden. Angre: revert commiten «Gjøreliste iPhone og Mac: raden Handle N ting».
+
+## 22.12.2026 – Hjem iPhone 0.3.16 / Mac 1.0.15: handlelista er den felles lista
+- iPhone: «Handleliste» i velgeren er én rad som åpner den felles lista (før: varene og «Legg til vare» rett i lista). Mac: «Handleliste» i sidepanelet viser den felles lista. Veggvisning, oversikt, widget og Siri er ikke endret. Angre: revert commiten «Hjem iPhone og Mac: handlelista er den felles lista».
