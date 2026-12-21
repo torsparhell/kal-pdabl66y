@@ -151,6 +151,9 @@ struct InboxView: View {
             }
             // Feilbanner øverst i stedet for popupen «Det gikk ikke» (designgjennomgang 20.12.2026)
             .brevFeilbanner(mail)
+            // Kalenderfeil (Google avviste en endring) vises som banner her også, ellers forsvant endringen stille
+            // i Brevs kalender (gjennomgang 21.12.2026)
+            .kalenderFeilbanner(calendar)
     }
 
 
