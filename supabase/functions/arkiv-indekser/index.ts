@@ -316,10 +316,11 @@ async function indekser(nokkel: string, igjen: number, kjede: string, ledd: numb
 
 // ---------------- Finn det som mangler ----------------
 // Går gjennom de to diskene (bare filliste: id og filtype) og legger filer som kan leses, og som ikke er kjent fra før, i køen.
-// Leser ingen filer. Starter ikke indekseringen – kjør arkiv.kjor(n) etterpå. Svaret står i kjoringslogg (biter = nye i kø, tegn = filer sett).
+// Leser ingen filer. Starter ikke indekseringen – kjør arkiv.kjor(n) etterpå. Svaret står i kjoringslogg (biter = nye i kø, tegn = filer sett, feil = opptelling per filtype).
 async function finn(kjede: string) {
   const start = Date.now();
   let nye = 0, sett = 0, feil: string | null = null;
+  const typer: Record<string, number> = {};
   try {
     const token = await googleTilgang();
     for (const disk of Object.keys(DISKER)) {
@@ -333,6 +334,12 @@ async function finn(kjede: string) {
         const j = await r.json();
         const filer = (j.files ?? []) as { id: string; mimeType: string; driveId?: string }[];
         sett += filer.length;
+        for (const f of filer) {   // bare en opptelling per filtype, så vi vet hva som gjenstår (ingen navn)
+          const m = f.mimeType;
+          const g = STOTTET(m) ? "lesbare" : m.endsWith(".folder") ? "mapper" : m.startsWith("image/") ? "bilder" : m.startsWith("video/") ? "video"
+            : m.startsWith("audio/") ? "lyd" : /msword|ms-excel|ms-powerpoint|opendocument|macroEnabled/.test(m) ? "eldre kontorfiler" : m.startsWith("application/vnd.google-apps.") ? "andre Google-typer" : "annet";
+          typer[g] = (typer[g] ?? 0) + 1;
+        }
         const ider = filer.filter((f) => f.driveId === disk && STOTTET(f.mimeType)).map((f) => f.id);
         if (ider.length) {
           const [x] = await sql`with inn as (insert into arkiv.dokument (drive_id, status)
@@ -345,7 +352,8 @@ async function finn(kjede: string) {
     }
   } catch (e) { feil = kort(e); }
   await sql`insert into arkiv.kjoringslogg (kjede, ledd, handling, status, ms, biter, tegn, feil)
-    values (${kjede}, 0, 'finn', ${feil ? "feil" : "ok"}, ${Date.now() - start}, ${nye}, ${sett}, ${feil})`.catch(() => {});
+    values (${kjede}, 0, 'finn', ${feil ? "feil" : "ok"}, ${Date.now() - start}, ${nye}, ${sett},
+      ${feil ?? Object.entries(typer).map(([k, v]) => `${k} ${v}`).join(", ")})`.catch(() => {});
 }
 
 // ---------------- Betydningssøk (gte-small, innebygd i Edge – gratis) ----------------
