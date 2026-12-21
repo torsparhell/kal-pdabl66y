@@ -1199,3 +1199,9 @@ Hele beskrivelsen: `brev-windows/DESIGN.md` «Ni ting uten skisse». Ikke prøvd
 - Gjøreliste-nettsiden: raden «Handle N ting» øverst i Gjøremål (som i appene), åpner den felles lista; +15 poeng når alt er krysset av.
 - Hjem-nettsiden: Handleliste-flisa bruker den felles lista. Synlig endring: en vare som krysses av, forsvinner fra flisa med Angre i boblen (før sto den gjennomstreket i seks timer); nye brikker «+ vare» (Pleier å kjøpe) og «Hele lista» under feltet.
 - Angre: revert commitene «Gjøreliste nett: …» og «Hjem nett: …» fra 22.12.2026.
+
+## 22.12.2026 – Handle for Android 1.0 (ny), Hjem Android 0.3.12, Hjem iPhone 0.3.17 / Mac 1.0.16
+- Handle for Android: ny app (`handle-android/`), samme skjermer som iPhone etter skisse 3A, tilpasset Android. Lista ligger i `felles/HandleAndroid/`.
+- Hjem Android: «Handleliste» bruker den felles lista. Synlig: sirkel i stedet for avkryssingsboks, avkrysset vare forsvinner med Angre i boblen (før sto den gjennomstreket), brikker «Pleier å kjøpe» og «Hele lista».
+- Hjem iPhone/Mac: veggvisning, Mac-oversikt, menylinje, widget og Siri bruker den felles datakoden. Ikke noe endret på skjermen.
+- Angre: revert commitene «Handle Android: …», «Hjem Android: …» og «Hjem iPhone og Mac: resten av handlelista …».
