@@ -23,6 +23,7 @@ const TV = (() => {
     'tv.sponsor.paa': true,
     'tv.mus.paa': true,               // musebevegelser som i gamle Opera
     'tv.yt.volum': true,              // lang lydstyrkelinje i spilleren (YouTube og Nebula)
+    'tv.yt.kurve': true,              // lydstyrken følger hørselen (linje^(5/3)) på YouTube
     'tv.yt.utenTv': true,             // skjul «Spill på TV»
     'tv.yt.utenAutoplay': true,       // skjul bryteren for autoavspilling
     'tv.yt.utenAnbefalt': true,       // skjul anbefalte videoer til høyre

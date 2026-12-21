@@ -5,6 +5,7 @@
 (() => {
   const DELER = {
     'tv.yt.volum': 'tv-yt-volum',
+    'tv.yt.kurve': 'tv-yt-kurve',
     'tv.yt.utenTv': 'tv-yt-uten-tv',
     'tv.yt.utenAutoplay': 'tv-yt-uten-autoplay',
     'tv.yt.utenAnbefalt': 'tv-yt-uten-anbefalt',

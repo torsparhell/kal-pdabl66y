@@ -64,6 +64,7 @@ Gamle nøkler (`lydPaa`, `lydStyrke`, møterom) beholdes som de er, så ingentin
 | Fjern oversatte søketreff | trinn 3 | egen kode: Reddit `?tl=`, `translate.goog`, treff i Google etter lenkeadresse | – |
 | YouTube-rydding: lang lydstyrkelinje, popout, uten Spill på TV/Autoavspilling, anbefalte, Shorts, Custom feed-raden; abonnementer lukket | 0.6.8 | egen kode (`moduler/youtube-rydding.*`, `moduler/youtube-volum-side.js`) | – |
 | Lang lydstyrkelinje på Nebula (samme bryter som YouTube) + hjulet | 0.7.0 | egen kode (`moduler/nebula-volum.*`): Nebulas egen linje er en vanlig range-input, så boksen gjøres bare bredere | – |
+| Lydstyrke etter hørselen (YouTube): linja følger øret, linje^(5/3) – 50 % ≈ −10 dB i stedet for −6 dB. Bryter i lydpanelet (under Mindre bass) og på innstillingssiden, nøkkel `tv.yt.kurve`, på som standard | 0.7.31 | egen kode (`moduler/youtube-kurve-side.js`, sidens verden, bytter ut `video.volume` så YouTube ser sin egen verdi) | – |
 | Musebevegelser som i gamle Opera (+ rocker) | 0.6.9 | gjenkjenningen fra smartUp Gestures (`zimocode/smartup`, js/event.js), resten egen kode (`moduler/musebevegelser.js`) | Apache-2.0 |
 | Tekstretter (YouTube-teksting) | 0.6.0 | Tors egen Tekstretter 1.0.7, lagt i `tekstretter/` nesten uendret | – |
 

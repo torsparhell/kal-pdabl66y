@@ -3,7 +3,8 @@
 // Lyden sendes gjennom lydutjevning-prosessor.js. Null forsinkelse: ingen framsyn.
 
 (() => {
-  const NOKLER = { paa: 'lydPaa', styrke: 'lydStyrke', bass: 'lydBass' };
+  const NOKLER = { paa: 'lydPaa', styrke: 'lydStyrke', bass: 'lydBass', kurve: 'tv.yt.kurve' };
+  let kurve = true; // «Lydstyrke etter hørselen» (Tor 21.12.2026) – selve kurven: youtube-kurve-side.js
   let paa = false;
   let styrke = 70;
   let bass = 0; // «Mindre bass» 0–100 % (Tor 12.12.2026: utjevningen sendte mye til subwooferen)
@@ -101,7 +102,8 @@
   }
 
   // ---------- lagring ----------
-  chrome.storage.sync.get([NOKLER.paa, NOKLER.styrke, NOKLER.bass], (d) => {
+  chrome.storage.sync.get([NOKLER.paa, NOKLER.styrke, NOKLER.bass, NOKLER.kurve], (d) => {
+    if (typeof d[NOKLER.kurve] === 'boolean') kurve = d[NOKLER.kurve];
     paa = !!d[NOKLER.paa];
     if (typeof d[NOKLER.styrke] === 'number') styrke = d[NOKLER.styrke];
     if (typeof d[NOKLER.bass] === 'number') bass = d[NOKLER.bass];
@@ -110,6 +112,9 @@
   });
   const lagre = () => chrome.storage.sync.set({ [NOKLER.paa]: paa, [NOKLER.styrke]: styrke, [NOKLER.bass]: bass });
   // Bryteren finnes også i menyen på T-knappen – følg med når den endres der.
+  chrome.storage.onChanged.addListener((c, omraade) => {
+    if (omraade === 'sync' && c[NOKLER.kurve]) { kurve = c[NOKLER.kurve].newValue ?? true; oppdaterPanel(); }
+  });
   chrome.storage.onChanged.addListener((c, omraade) => {
     if (omraade !== 'sync' || !c[NOKLER.paa] || !!c[NOKLER.paa].newValue === paa) return;
     paa = !!c[NOKLER.paa].newValue;
@@ -135,7 +140,10 @@
       '<div class="lu-hint"></div>' +
       '<div class="lu-rad lu-skille"><span>Mindre bass</span><span class="lu-bass-verdi"></span></div>' +
       '<div class="lu-rad"><input class="lu-bass" type="range" min="0" max="100" step="5" ' +
-      'aria-label="Hvor mye bassen dempes"></div>';
+      'aria-label="Hvor mye bassen dempes"></div>' +
+      '<div class="lu-rad lu-skille"><span>Lydstyrke etter hørselen</span>' +
+      '<button class="lu-bryter lu-kurve" role="switch" aria-label="Lydstyrke etter hørselen på eller av"></button></div>' +
+      '<div class="lu-hint">Like lange trekk på lydstyrken gir like stor forskjell.</div>';
     spiller.appendChild(panel);
 
     panel.querySelector('.lu-bryter').addEventListener('click', (e) => {
@@ -153,6 +161,12 @@
     const bassGlider = panel.querySelector('.lu-bass');
     bassGlider.addEventListener('input', () => { bass = +bassGlider.value; oppdaterPanel(); oppdaterLyd(); });
     bassGlider.addEventListener('change', lagre);
+    panel.querySelector('.lu-kurve').addEventListener('click', (e) => {
+      e.stopPropagation();
+      kurve = !kurve;
+      chrome.storage.sync.set({ [NOKLER.kurve]: kurve });
+      oppdaterPanel();
+    });
     // YouTube skal ikke tolke klikk og taster i panelet som spillerkommandoer.
     ['click', 'mousedown', 'keydown', 'wheel'].forEach((t) =>
       panel.addEventListener(t, (e) => e.stopPropagation()));
@@ -169,6 +183,8 @@
     panel.querySelector('.lu-styrke').value = styrke;
     panel.querySelector('.lu-prosent').textContent = styrke + ' %';
     panel.querySelector('.lu-hint').textContent = hint(styrke);
+    panel.querySelector('.lu-kurve').classList.toggle('lu-paa', kurve);
+    panel.querySelector('.lu-kurve').setAttribute('aria-checked', kurve ? 'true' : 'false');
     panel.querySelector('.lu-bass').value = bass;
     panel.querySelector('.lu-bass-verdi').textContent = bass ? '−' + Math.round((-BASS_MAKS_DB * bass) / 100) + ' dB' : 'Av';
   }
