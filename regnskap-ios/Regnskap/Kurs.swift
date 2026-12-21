@@ -1575,6 +1575,11 @@ final class KursModell: ObservableObject {
         withAnimation(.fjaer) { status[k.id] = dekker ? .oslo : .ikkeLagtTil }
     }
 
+    /// Viser kostnaden som lagt til viderefakturering med en gang – hentingen etterpå gir Fikens egen status
+    func merkLagtTil(_ k: Kurskostnad, kunde: String) {
+        withAnimation(.fjaer) { status[k.id] = .klar(kunde: kunde) }
+    }
+
     /// Lager et fakturautkast i Fiken av linjene, slik Fiken gjør det fra viderefaktureringen.
     /// Bare et utkast: ingenting føres i regnskapet og ingenting sendes. Svarer med utkastets uuid.
     func lagUtkast(_ valgte: [Viderefakturering], kundeId: Int, fakturatekst: String,
@@ -2795,7 +2800,7 @@ struct KursView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     KvitteringSteg(nr: 3, tekst: "Følg opp kvitteringen")
-                    Button { Task { await gjor { try await m.merkOslo(k, dekker: true); angreOslo(k) } } } label: {
+                    Button { Task { await gjor(frigi: true) { try await m.merkOslo(k, dekker: true); angreOslo(k) } } } label: {
                         HStack(spacing: 6) { Image(systemName: "house"); Text("Ikke fakturer – foreningen dekker \(kr(k.belop)) selv").multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }.frame(maxWidth: .infinity, minHeight: 34)
                     }
                     .buttonStyle(.bordered)
@@ -2818,7 +2823,7 @@ struct KursView: View {
                     KnappEtikett(tekst: "Viderefakturer", symbol: "arrowshape.turn.up.right.fill", hoyde: 34, fyll: true)
                 }
                 .buttonStyle(.borderedProminent)
-                Button { Task { await gjor { try await m.merkOslo(k, dekker: true); angreOslo(k) } } } label: {
+                Button { Task { await gjor(frigi: true) { try await m.merkOslo(k, dekker: true); angreOslo(k) } } } label: {
                     KnappEtikett(tekst: "Oslo dekker", symbol: "house", hoyde: 34, fyll: true)
                 }
                 .buttonStyle(.bordered)
@@ -2973,7 +2978,7 @@ struct KursView: View {
         kursSideKjerne
         .sheet(item: $leggTil) { k in
             VelgKundeView(tittel: "Viderefakturer \(kr(k.belop))", forslag: forbundet) { kunde in
-                Task { await gjor { try await m.viderefakturer(k, til: kunde.id, web: web) } }
+                Task { await gjor(frigi: true) { try await m.viderefakturer(k, til: kunde.id, web: web); m.merkLagtTil(k, kunde: kunde.navn) } }
             }
             .environmentObject(store).arkStorrelse()
         }
@@ -3450,7 +3455,7 @@ struct KursView: View {
                           kursType: kurs.type,
                           ikkeKurset: { ikkeKursetKost(k) },
                           ikkeViderefakturer: ut,
-                          godkjenn: st == .ikkeLagtTil ? { kunde in Task { await gjor { try await m.viderefakturer(k, til: kunde.id, web: web) } } } : nil,
+                          godkjenn: st == .ikkeLagtTil ? { kunde in Task { await gjor(frigi: true) { try await m.viderefakturer(k, til: kunde.id, web: web); m.merkLagtTil(k, kunde: kunde.navn) } } } : nil,
                           godkjennForslag: forbundet,
                           bekreft: bekreft)
             .apnetFra("k-\(k.id)")
@@ -3555,13 +3560,24 @@ struct KursView: View {
         }
     }
 
-    private func gjor(_ f: () async throws -> Void) async {
+    /// frigi: siden låses bare mens selve handlingen går, og hentes så på nytt i bakgrunnen uten hjul (ytelse
+    /// 2026-12-22-yt-regnskap-04 – før var siden låst i flere sekunder etter hvert trykk). Brukes BARE der handlingen
+    /// selv viser resultatet på raden med en gang («Oslo dekker», «Viderefakturer»), så knappen ikke kan trykkes en gang
+    /// til mens den gamle tilstanden står. De andre handlingene (flytt, knytt, utkast) viser først resultatet etter
+    /// hentingen og holder derfor låsen – ellers kunne et nytt trykk gjøre det samme to ganger i Fiken.
+    private func gjor(frigi: Bool = false, _ f: () async throws -> Void) async {
         jobber = true
         defer { jobber = false }
         feil = nil
+        // En handling starter aldri mens forrige henting ennå går: da kunne den bygge på tilstanden fra før hentingen
+        // (f.eks. «viderefaktureres ikke» på en linje som nettopp ble lagt til). Høyst 20 s, så siden aldri henger.
+        var ventet = 0
+        while m.laster && ventet < 200 { try? await Task.sleep(for: .milliseconds(100)); ventet += 1 }
+        var gikk = true
         do {
             try await f()
-        } catch { feil = norskFeil(error) }
+        } catch { feil = norskFeil(error); gikk = false }
+        if frigi && gikk { jobber = false }
         // Hent på nytt også ved feil, så siden viser det som faktisk står i Fiken (feiljakt gj-b34-06)
         await m.last(web: web, disk: disk, data: store.data)
     }

@@ -188,8 +188,45 @@ Deno.serve(async (req) => {
   const [nk] = await sql`select decrypted_secret as s from vault.decrypted_secrets where name = 'innboks_rydd'`;
   if (!nk?.s || req.headers.get("x-nokkel") !== nk.s) return new Response("nei", { status: 401 });
   const start = Date.now();
-  // Først reglene (gratis): det de finner, trenger ingen KI
-  try { await sql`select public.regnskap_koble()`; } catch { /* reglene kan feile uten at live stopper */ }
+  // Reglene (gratis) kjøres før KI – men bare når det faktisk er en sak å vurdere (ytelse 22.12.2026). Før kjørte hver
+  // runde hele koblingen (1,3 s) hvert 10. minutt døgnet rundt, også når ingenting var nytt: 63 kjøringer på 10,5 timer.
+  // Nå: finn sakene, og er det noen, kjør reglene og finn sakene på nytt – det reglene fant, trenger ingen KI.
+  let ko = await finnSaker();
+  if (ko.length > 0) {
+    try { await sql`select public.regnskap_koble()`; } catch { /* reglene kan feile uten at live stopper */ }
+    ko = await finnSaker();
+  }
+  const sonnet = await sonnetModus();
+  let n = 0, koblet = 0, kost = 0;
+  for (const s of ko) {
+    if (Date.now() - start > 120_000) break;
+    // Forsøket telles først når saken faktisk tas (før: alle 12 ble talt med en gang, så saker runden ikke rakk
+    // på 120 s, brukte opp de tre forsøkene uten å bli vurdert). En sak som blir avbrutt midt i, er talt og tas igjen.
+    await sql`insert into public.regnskap_live_ko (kilde, kilde_id) values (${s.kilde}, ${s.id})
+      on conflict (kilde, kilde_id) do update set forsok = regnskap_live_ko.forsok + 1, resultat = null`;
+    try {
+      const v = await vurder(s, sonnet);
+      kost += v.kost; n++; if (v.resultat === "koblet") koblet++;
+      await sql`update public.regnskap_live_ko set ferdig = now(), feil = null, haiku = ${sql.json(v.haiku)}, sonnet = ${v.sonnet ? sql.json(v.sonnet) : null},
+        overstyrt = ${v.overstyrt}, resultat = ${v.resultat}, kost_usd = ${v.kost} where kilde = ${s.kilde} and kilde_id = ${s.id}`;
+    } catch (e) {
+      const f = String((e as Error).message).slice(0, 500);
+      // KI-sperra (kvoten er brukt opp) er ikke sakens feil: forsøket telles ikke, og resten av runden venter
+      const sperre = f.includes("KI-sperra");
+      await sql`update public.regnskap_live_ko set resultat = 'feil', feil = ${f}, forsok = forsok - ${sperre ? 1 : 0},
+          ferdig = case when forsok - ${sperre ? 1 : 0} >= 3 then now() else ferdig end
+        where kilde = ${s.kilde} and kilde_id = ${s.id}`;
+      if (sperre) break;
+    }
+  }
+  if (koblet) { try { await sql`select public.regnskap_koble()`; } catch { /* forslagene vises uansett neste gang */ } }
+  return json({ ok: true, sonnet, vurdert: n, koblet, kost_usd: Math.round(kost * 10000) / 10000 });
+});
+
+type Sak = { kilde: string; id: string; belop: number | null; dato: string | null; tekst: string };
+
+/** Sakene denne runden skal vurdere: det nye og uløste som ikke er vurdert før og som er ferdig lest. */
+async function finnSaker(): Promise<Sak[]> {
   // Det nye og uløste – samme utvalg som KI-sjekken bruker
   const [g] = await sql`select public.regnskap_ki_sjekk_grunnlag(now() - interval '3 days', null) g`;
   // Banklinjene har sitt eget utvalg (feiljakt 2026-12-22-fe-regnskap-05). KI-sjekkens grunnlag regner en banklinje som ny
@@ -207,7 +244,7 @@ Deno.serve(async (req) => {
   // Beløp og dato til kandidatsøket (alternativ e, 21.12.2026). Før fikk e-postvedlegg null/null, og da fikk Haiku 20
   // tilfeldige kjøp som kandidater – derfor traff live aldri på REMA-skannene. Nå: det Haiku leste (dato, totalbelop),
   // ellers dato og beløp i filnavnet («Torggata 09.05.26 840,02.pdf»).
-  const nye: { kilde: string; id: string; belop: number | null; dato: string | null; tekst: string }[] = [
+  const nye: Sak[] = [
     // deno-lint-ignore no-explicit-any
     ...(g.g.innboks ?? []).map((x: any) => { const f = fakta(x.les, x.navn); return { kilde: "innboks", id: String(x.id), belop: x.belop ?? f.belop, dato: f.dato ?? x.opprettet ?? null, tekst: `${x.navn ?? ""} · ${x.les ?? ""}` }; }),
     // deno-lint-ignore no-explicit-any
@@ -238,30 +275,5 @@ Deno.serve(async (req) => {
     where ferdig is null and forsok >= 3`;
   const ferdige = new Set((await sql`select kilde || ':' || kilde_id k from public.regnskap_live_ko
     where (ferdig is not null and resultat is distinct from 'feil') or forsok >= 3`).map((r) => r.k));
-  const ko = nye.filter((s) => !ferdige.has(`${s.kilde}:${s.id}`) && !venter.has(`${s.kilde}:${s.id}`)).slice(0, MAKS_PER_RUNDE);
-  const sonnet = await sonnetModus();
-  let n = 0, koblet = 0, kost = 0;
-  for (const s of ko) {
-    if (Date.now() - start > 120_000) break;
-    // Forsøket telles først når saken faktisk tas (før: alle 12 ble talt med en gang, så saker runden ikke rakk
-    // på 120 s, brukte opp de tre forsøkene uten å bli vurdert). En sak som blir avbrutt midt i, er talt og tas igjen.
-    await sql`insert into public.regnskap_live_ko (kilde, kilde_id) values (${s.kilde}, ${s.id})
-      on conflict (kilde, kilde_id) do update set forsok = regnskap_live_ko.forsok + 1, resultat = null`;
-    try {
-      const v = await vurder(s, sonnet);
-      kost += v.kost; n++; if (v.resultat === "koblet") koblet++;
-      await sql`update public.regnskap_live_ko set ferdig = now(), feil = null, haiku = ${sql.json(v.haiku)}, sonnet = ${v.sonnet ? sql.json(v.sonnet) : null},
-        overstyrt = ${v.overstyrt}, resultat = ${v.resultat}, kost_usd = ${v.kost} where kilde = ${s.kilde} and kilde_id = ${s.id}`;
-    } catch (e) {
-      const f = String((e as Error).message).slice(0, 500);
-      // KI-sperra (kvoten er brukt opp) er ikke sakens feil: forsøket telles ikke, og resten av runden venter
-      const sperre = f.includes("KI-sperra");
-      await sql`update public.regnskap_live_ko set resultat = 'feil', feil = ${f}, forsok = forsok - ${sperre ? 1 : 0},
-          ferdig = case when forsok - ${sperre ? 1 : 0} >= 3 then now() else ferdig end
-        where kilde = ${s.kilde} and kilde_id = ${s.id}`;
-      if (sperre) break;
-    }
-  }
-  if (koblet) { try { await sql`select public.regnskap_koble()`; } catch { /* forslagene vises uansett neste gang */ } }
-  return json({ ok: true, sonnet, vurdert: n, koblet, kost_usd: Math.round(kost * 10000) / 10000 });
-});
+  return nye.filter((s) => !ferdige.has(`${s.kilde}:${s.id}`) && !venter.has(`${s.kilde}:${s.id}`)).slice(0, MAKS_PER_RUNDE);
+}

@@ -79,6 +79,10 @@ final class SuperforingModell: ObservableObject {
     func kroner(_ l: Banklinje) -> Double { kronerAv[l.id] ?? l.belop }
     /// Alle ikke-førte linjer på alle kontoene
     var samlet: [Banklinje] { linjer + andre }
+    /// Når linjene på den valgte kontoen og på de andre kontoene sist ble hentet HELT. Føringssiden (BokforView.finnLinjer)
+    /// bruker da disse i stedet for å hente alle banklinjene side for side en gang til (ytelse 2026-12-22-yt-regnskap-05).
+    private(set) var linjerHentet: Date?
+    private(set) var andreHentet: Date?
     func linje(_ id: Int) -> Banklinje? { linjer.first { $0.id == id } ?? andre.first { $0.id == id } }
     /// Kontoen linja står på (føringen må gå mot den, ikke mot kontoen som er valgt i menyen)
     func konto(for l: Banklinje) -> Bankkontovalg? { kontoAv[l.id] ?? valgt }
@@ -204,6 +208,7 @@ final class SuperforingModell: ObservableObject {
             linjer = alle.filter { nyligFort[$0.id].map { Date().timeIntervalSince($0) >= 120 } ?? true }
             andre.removeAll { kontoAv[$0.id]?.id == konto.id }
             sisteKomplett = totaltKjent && alle.count >= totalt
+            linjerHentet = sisteKomplett ? Date() : nil
             ikkeFort[konto.id] = alle.filter { !$0.ignorert }.count
             if alle.count < totalt {
                 feil = "Viser bare de \(alle.count) eldste av \(totalt) linjer. Før noen og dra ned for å hente resten."
@@ -219,6 +224,7 @@ final class SuperforingModell: ObservableObject {
     /// (Tor 10.12.2026: Vipps-linjene på kortkontoen kom aldri på noen flis fordi appen starter på driftskontoen)
     func hentAndre(unntatt: Int) async {
         var nye: [Banklinje] = []
+        var alleHentet = true
         for k in kontoer where k.id != unntatt {
             var alle: [Banklinje] = []
             var side = 0
@@ -233,13 +239,14 @@ final class SuperforingModell: ObservableObject {
                 if biter.isEmpty || alle.count >= (s["totalResults"].i ?? 0) { break }
                 side += 1
             }
-            if !hentet { nye += andre.filter { kontoAv[$0.id]?.id == k.id }; continue }
+            if !hentet { alleHentet = false; nye += andre.filter { kontoAv[$0.id]?.id == k.id }; continue }
             for l in alle { kontoAv[l.id] = k }
             nye += alle
         }
         guard valgt?.id == unntatt else { return }
         nyligFort = nyligFort.filter { Date().timeIntervalSince($0.value) < 120 }
         andre = nye.filter { nyligFort[$0.id] == nil }
+        andreHentet = alleHentet ? Date() : nil
         await hentForslag()
     }
 

@@ -255,9 +255,24 @@ enum Mellomlager {
     }
     private struct Lagret: Codable { let tid: Date; let data: Data }
 
+    /// Løpenummer for lagringene, så en eldre lagring som blir ferdig sent ikke skriver over en nyere
+    private static let rekke = Rekke()
+    private final class Rekke: @unchecked Sendable {
+        private let las = NSLock()
+        private var siste = 0
+        func ny() -> Int { las.lock(); defer { las.unlock() }; siste += 1; return siste }
+        /// Kjører `skriv` bare når `nr` fortsatt er den nyeste lagringen (låsen holdes, så to skrivinger aldri krysser)
+        func hvisNyest(_ nr: Int, _ skriv: () -> Void) { las.lock(); defer { las.unlock() }; if nr == siste { skriv() } }
+    }
+
+    /// Koder og skriver i bakgrunnen (ytelse 2026-12-22-yt-regnskap-02): før ble hele datasettet kodet til JSON to ganger
+    /// og skrevet på hovedtråden rett før appen tegnes om etter hver henting. Filformatet er uendret. Siste utgave vinner.
     static func lagre(_ d: RegnskapData) {
-        if let rå = try? JSONEncoder().encode(d), let ut = try? JSONEncoder().encode(Lagret(tid: Date(), data: rå)) {
-            try? ut.write(to: fil, options: .completeFileProtection)
+        let nr = rekke.ny()
+        let tid = Date()
+        Task.detached(priority: .utility) {
+            guard let rå = try? JSONEncoder().encode(d), let ut = try? JSONEncoder().encode(Lagret(tid: tid, data: rå)) else { return }
+            rekke.hvisNyest(nr) { try? ut.write(to: fil, options: .completeFileProtection) }
         }
     }
     static func les() -> (RegnskapData, Date)? {
@@ -265,5 +280,9 @@ enum Mellomlager {
               let r = try? JSONDecoder().decode(RegnskapData.self, from: l.data) else { return nil }
         return (r, l.tid)
     }
-    static func slett() { try? FileManager.default.removeItem(at: fil) }
+    /// Slettingen teller som nyeste «lagring», så en skriving som ennå er underveis ikke legger fila tilbake etter utlogging
+    static func slett() {
+        let nr = rekke.ny()
+        rekke.hvisNyest(nr) { try? FileManager.default.removeItem(at: fil) }
+    }
 }

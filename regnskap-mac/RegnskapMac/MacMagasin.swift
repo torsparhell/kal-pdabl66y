@@ -357,12 +357,14 @@ struct Arbeidsbord: View {
         m.samlet.filter { !$0.ignorert }.sorted { ($0.dato, $0.id) < ($1.dato, $1.id) }
     }
     private var linjer: [Banklinje] { alle.filter(passer) }
+    /// Tallene på filterknappene trenger ikke rekkefølgen: tell uten å sortere lista for hver knapp (ytelse 22.12.2026)
     private func antall(_ f: Filter) -> Int {
+        let apne = m.samlet.lazy.filter { !$0.ignorert }
         switch f {
-        case .alle: return alle.count
-        case .klare: return alle.filter { m.status($0).erKlar }.count
-        case .bilag: return alle.filter { m.status($0).harBilag }.count
-        case .mangler: return alle.filter { if case .trenger = m.status($0) { return true }; return false }.count
+        case .alle: return apne.count
+        case .klare: return apne.filter { m.status($0).erKlar }.count
+        case .bilag: return apne.filter { m.status($0).harBilag }.count
+        case .mangler: return apne.filter { if case .trenger = m.status($0) { return true }; return false }.count
         }
     }
     /// Linjene gruppert per måned, eldste først
