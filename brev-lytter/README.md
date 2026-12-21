@@ -52,3 +52,26 @@ tjenestene selv i Home Assistant med en gang (f.eks. Tap Dial «Gang Svart» = T
 ## 0.6.2: veksle (20.12.2026)
 En HA-handling kan være `{"veksle": {"entity_id", "hvis": [tilstander], "da": [tjenester], "ellers": [tjenester]}}`.
 Lytteren leser tilstanden i HA først: står den i `hvis`, kjøres `da`, ellers `ellers` (også når tilstanden er ukjent).
+
+## 0.7.0: bare ekte trykk, og en fast liste over hva knapper får gjøre (22.12.2026)
+To sikkerhetsfunn fra gjennomgangene 22.12.2026 (fe-lytter-1 og sik-hjem-1):
+
+**Bare ekte trykk teller.** Før regnet lytteren enhver endring av en knapp som et trykk – også når knappen bare kom
+tilbake etter å ha vært utilgjengelig (Hue-broen mistet kontakten, eller Home Assistant startet på nytt). Da kunne
+bilen bli låst opp uten at noen trykket. Nå (`vurderTrykk`):
+- en endring fra eller til «utilgjengelig»/«ukjent» er aldri et trykk
+- en knapp som dukker opp uten forrige tilstand (omstart) er aldri et trykk; det første lytteren ser etter en ny
+  forbindelse er bare utgangspunktet
+- tidspunktet må være nytt, og ikke eldre enn 15 sekunder
+- svarer Supabase mer enn 30 sekunder etter trykket, kjøres ingenting i Home Assistant (trykk en gang til)
+
+**Fast liste (`TILLATT` i `lytter.mjs`).** Raden `knapp-kart` i databasen velger blant det som står i lista, men kan
+aldri gi noe nytt. Klima, avising, ratt- og setevarme, lukke bagasjerommet og låse bilen er lov fra alle knapper.
+Det som åpner bilen (lås opp, bagasjerom, frunk, ladekabel) er bare lov fra knappen og trykket det sto på 22.12.2026
+(Tap Dial «Gang Svart»). Alt annet logges som «STOPPET» og hoppes over.
+
+**Skal en knapp gjøre noe nytt i Home Assistant** (ny entitet, ny tjeneste, eller Tesla-knappene flyttes til en annen
+bryter): legg det i `TILLATT`, øk versjonen i `config.yaml`, og oppdater tillegget. Husarbeid-knapper (tekstverdier i
+`knapp-kart`) berøres ikke – de kan fortsatt legges til bare i databasen.
+
+Selvtest uten nett (oppdiktede hendelser): `node brev-lytter/lytter.test.mjs`

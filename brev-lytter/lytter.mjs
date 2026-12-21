@@ -12,6 +12,10 @@
 // 0.6.2 (Tor 20.12.2026): «veksle» – samme knapp slår av hvis noe står på (klima, avising, bagasjerom, lås).
 // 0.6.1 (20.12.2026): kobler seg til HA igjen også når forbindelsen henger etter en omstart av HA (vakt + ping).
 // 0.6.0 (Tor 20.12.2026): knapp-kart kan også gi HA-handlinger (Tesla-knappen «Gang Svart»), som lytteren kjører selv.
+// 0.7.0 (22.12.2026, feiljakt fe-lytter-1 og sik-hjem-1): en knapp som kommer tilbake fra «utilgjengelig» (Hue-broen
+// mistet kontakten, Home Assistant startet på nytt) er ALDRI et trykk – bare en ny, fersk trykk-hendelse teller.
+// Og lytteren har sin egen faste liste (TILLATT) over hva knapper får gjøre i Home Assistant: databasen kan velge
+// blant det som står der, men aldri gi noe nytt. Selvtest uten nett: node brev-lytter/lytter.test.mjs
 import tls from "node:tls";
 import fs from "node:fs";
 
@@ -26,7 +30,9 @@ function nøkkel() {
   } catch { /* ikke i Home Assistant */ }
   return (process.env.BREV_LYTTER_NOKKEL ?? "").trim();
 }
-const NØKKEL = nøkkel();
+// Selvtesten (lytter.test.mjs) laster fila for å prøve reglene under, uten nøkkel, nett eller forbindelser.
+const SELVTEST = process.env.BREV_LYTTER_SELVTEST === "1";
+const NØKKEL = SELVTEST ? "selvtest" : nøkkel();
 if (!NØKKEL) { console.error("Mangler nøkkel (valget «nokkel» eller BREV_LYTTER_NOKKEL)."); process.exit(1); }
 
 const logg = (...a) => console.log(new Date().toISOString().slice(0, 19).replace("T", " "), ...a);
@@ -232,9 +238,122 @@ function stoppAlle() {
   sist = "";
 }
 
+// ───────── Knapper: hva er et trykk, og hva får en knapp gjøre (0.7.0) ─────────
+
+const UTE = ["unknown", "unavailable"];
+/** Et trykk som er eldre enn dette når vi får det, er ikke et trykk nå (gammel tilstand som kommer tilbake). */
+export const TRYKK_MAKS_ALDER_MS = 15_000;
+
+const tidMs = (s) => {
+  if (typeof s !== "string" || UTE.includes(s) || !/^\d{4}-\d\d-\d\dT/.test(s)) return null;
+  const t = Date.parse(s);
+  return Number.isFinite(t) ? t : null;
+};
+
+/**
+ * Avgjør om en tilstandsendring i Home Assistant er et ekte knappetrykk.
+ * `sett` (Map entitet → tidsstempel i ms for siste tilstand vi har sett) tømmes ved hver ny forbindelse til HA,
+ * så det første vi ser av en knapp etter en omstart bare blir utgangspunktet – aldri et trykk.
+ * Svarer { trykk: true, type } eller { trykk: false, grunn }.
+ */
+export function vurderTrykk(sett, hendelse, nå = Date.now()) {
+  const id = hendelse?.entity_id, ny = hendelse?.new_state, gammel = hendelse?.old_state;
+  if (typeof id !== "string" || !id.startsWith("event.")) return { trykk: false, grunn: "ikke en knapp" };
+  if (!ny) return { trykk: false, grunn: "knappen er fjernet" };
+  const nyTid = tidMs(ny.state);
+  // Til «utilgjengelig»/«ukjent»: ikke et trykk. Det vi husker om knappen beholdes.
+  if (nyTid === null) return { trykk: false, grunn: "knappen er utilgjengelig" };
+  const forrige = sett.get(id);
+  // Husk alltid det nyeste vi har sett, også når vi svarer nei – da kan samme tilstand aldri telle senere.
+  if (forrige === undefined || nyTid > forrige) sett.set(id, nyTid);
+  // Fra «utilgjengelig»/«ukjent», eller en knapp som dukker opp (omstart av HA): knappen får bare tilbake
+  // tidspunktet for forrige trykk. Aldri et trykk.
+  const gammelTid = gammel ? tidMs(gammel.state) : null;
+  if (gammelTid === null) return { trykk: false, grunn: "knappen kom tilbake – ikke et trykk" };
+  if (gammel.state === ny.state || nyTid <= gammelTid) return { trykk: false, grunn: "samme tidspunkt som før" };
+  if (forrige !== undefined && nyTid <= forrige) return { trykk: false, grunn: "trykket er sett før" };
+  const alder = nå - nyTid;
+  if (alder > TRYKK_MAKS_ALDER_MS) return { trykk: false, grunn: `gammelt trykk (${Math.round(alder / 1000)} s)` };
+  if (alder < -TRYKK_MAKS_ALDER_MS) return { trykk: false, grunn: "tidspunktet ligger fram i tid" };
+  const type = ny.attributes?.event_type;
+  if (typeof type !== "string" || !type) return { trykk: false, grunn: "mangler trykktype" };
+  return { trykk: true, type };
+}
+
+/** Handlinger i Home Assistant kjøres bare mens trykket er ferskt (30 s), ikke etter lange nye forsøk mot Supabase. */
+export const HANDLING_MAKS_ALDER_MS = 30_000;
+export function forSent(trykkTid, nå = Date.now()) {
+  const t = tidMs(trykkTid);
+  return t === null || nå - t > HANDLING_MAKS_ALDER_MS;
+}
+
+/** Utgangspunktet ved ny forbindelse: tilstanden hver knapp har akkurat nå (svaret på get_states). */
+export function settUtgangspunkt(sett, tilstander) {
+  for (const t of tilstander ?? []) {
+    if (typeof t?.entity_id !== "string" || !t.entity_id.startsWith("event.")) continue;
+    const ms = tidMs(t.state);
+    if (ms !== null && (sett.get(t.entity_id) ?? -Infinity) < ms) sett.set(t.entity_id, ms);
+  }
+}
+
+// DET KNAPPER FÅR GJØRE I HOME ASSISTANT. Fast liste i koden (sik-hjem-1): raden «knapp-kart» i databasen velger
+// blant dette, men kan aldri gi noe som ikke står her. Skal en knapp gjøre noe nytt, må det inn her (ny versjon).
+// «alle»: ufarlig, lov fra hvilken som helst knapp. Det som ÅPNER bilen er låst til knappen og trykket det står på
+// i knapp-kartet 22.12.2026 (Hue Tap Dial «Gang Svart»).
+const VALG = { nøkler: ["option"], option: ["off", "low", "medium", "high"] };
+export const TILLATT = [
+  { tjeneste: "climate.turn_on",      entitet: "climate.blodstrupmoen_climate", fra: "alle" },
+  { tjeneste: "climate.turn_off",     entitet: "climate.blodstrupmoen_climate", fra: "alle" },
+  { tjeneste: "switch.turn_on",       entitet: "switch.blodstrupmoen_defrost", fra: "alle" },
+  { tjeneste: "switch.turn_off",      entitet: "switch.blodstrupmoen_defrost", fra: "alle" },
+  { tjeneste: "select.select_option", entitet: "select.blodstrupmoen_steering_wheel_heater", fra: "alle", data: VALG },
+  { tjeneste: "select.select_option", entitet: "select.blodstrupmoen_seat_heater_front_left", fra: "alle", data: VALG },
+  { tjeneste: "cover.close_cover",    entitet: "cover.blodstrupmoen_trunk_2", fra: "alle" },
+  { tjeneste: "lock.lock",            entitet: "lock.blodstrupmoen_lock", fra: "alle" },
+  // Åpner bilen – bare fra knappen og trykket de står på i dag:
+  { tjeneste: "cover.open_cover", entitet: "cover.blodstrupmoen_trunk_2", fra: ["event.hue_tap_dial_switch_3_button_2:short_release"] },
+  { tjeneste: "cover.open_cover", entitet: "cover.blodstrupmoen_frunk_2", fra: ["event.hue_tap_dial_switch_3_button_2:long_press"] },
+  { tjeneste: "lock.unlock",      entitet: "lock.blodstrupmoen_lock", fra: ["event.hue_tap_dial_switch_3_button_3:short_release"] },
+  { tjeneste: "lock.unlock",      entitet: "lock.blodstrupmoen_charge_cable_lock", fra: ["event.hue_tap_dial_switch_3_button_4:short_release"] },
+];
+/** Entiteter «veksle» får lese tilstanden til (bare de som står i lista over). */
+const LESBARE = new Set(TILLATT.map((t) => t.entitet));
+
+const bareNøkler = (o, lov) => o !== null && typeof o === "object" && !Array.isArray(o) && Object.keys(o).every((k) => lov.includes(k));
+
+/**
+ * Sjekker ett tjenestekall fra knapp-kartet mot TILLATT. Svarer { ok: true, kall } med et kall bygget på nytt av
+ * bare de godkjente feltene, eller { ok: false, grunn }.
+ */
+export function sjekkKall(knapp, type, h) {
+  if (!bareNøkler(h, ["domain", "service", "target", "data"])) return { ok: false, grunn: "ukjent felt i handlingen" };
+  if (typeof h.domain !== "string" || typeof h.service !== "string") return { ok: false, grunn: "mangler tjeneste" };
+  const tjeneste = `${h.domain}.${h.service}`;
+  // Målet må være nøyaktig én entitet – aldri område, enhet, etikett eller liste.
+  if (!bareNøkler(h.target, ["entity_id"]) || typeof h.target.entity_id !== "string") return { ok: false, grunn: `${tjeneste}: målet må være én entitet` };
+  const entitet = h.target.entity_id;
+  const regel = TILLATT.find((t) => t.tjeneste === tjeneste && t.entitet === entitet);
+  if (!regel) return { ok: false, grunn: `${tjeneste} på ${entitet} står ikke i lytterens liste` };
+  if (regel.fra !== "alle" && !regel.fra.includes(`${knapp}:${type}`)) return { ok: false, grunn: `${tjeneste} på ${entitet} er ikke lov fra ${knapp} (${type})` };
+  const data = h.data ?? {};
+  if (!bareNøkler(data, regel.data?.nøkler ?? [])) return { ok: false, grunn: `${tjeneste}: data er ikke lov` };
+  for (const [k, v] of Object.entries(data)) {
+    if (typeof v !== "string" || !regel.data[k].includes(v)) return { ok: false, grunn: `${tjeneste}: ${k} er ikke lov` };
+  }
+  return { ok: true, kall: { domain: h.domain, service: h.service, service_data: { ...data }, target: { entity_id: entitet } } };
+}
+
+/** Sjekker en «veksle» før tilstanden leses: entiteten må stå i lista, og resten må ha riktig form. */
+export function sjekkVeksle(v) {
+  if (!bareNøkler(v, ["entity_id", "hvis", "da", "ellers"])) return { ok: false, grunn: "ukjent felt i veksle" };
+  if (typeof v.entity_id !== "string" || !LESBARE.has(v.entity_id)) return { ok: false, grunn: `veksle: ${String(v.entity_id).slice(0, 80)} står ikke i lytterens liste` };
+  for (const f of ["hvis", "da", "ellers"]) if (v[f] !== undefined && !Array.isArray(v[f])) return { ok: false, grunn: `veksle: ${f} må være en liste` };
+  return { ok: true };
+}
+
 // Livstegn hvert 5. minutt. Kommer det ikke (Home Assistant nede), eller lytter den ikke på alle innboksene,
 // sender brev-vakt deg et varsel (Tor 2.12.2026).
-setInterval(async () => {
+if (!SELVTEST) setInterval(async () => {
   const alle = [...aktive.values()];
   // En innboks regnes som nede først når den har vært uten forbindelse i over 5 minutter (korte brudd er vanlige)
   const nede = alle.filter((i) => !i.tilkoblet && i.feilSiden && Date.now() - i.feilSiden > 5 * 60_000);
@@ -252,6 +371,10 @@ function haKnapper() {
   let sistSvar = Date.now();
   const start = () => {
     let ws, innlogget = false, ferdig = false;
+    // 0.7.0: siste tilstand vi har sett per knapp. Ny for hver forbindelse, så det første etter en omstart
+    // (av lytteren eller Home Assistant) bare blir utgangspunktet.
+    const sett = new Map();
+    let tilstanderNr = null;
     const prøvIgjen = (hvorfor) => {
       if (ferdig) return;
       ferdig = true;
@@ -278,16 +401,25 @@ function haKnapper() {
       else if (d.type === "auth_ok") {
         innlogget = true;
         ws.send(JSON.stringify({ id: nr++, type: "subscribe_events", event_type: "state_changed" }));
+        tilstanderNr = nr++;
+        ws.send(JSON.stringify({ id: tilstanderNr, type: "get_states" }));
         logg("HA-knapper: lytter");
+      } else if (d.type === "result" && d.id === tilstanderNr && d.success && Array.isArray(d.result)) {
+        settUtgangspunkt(sett, d.result);
       } else if (d.type === "result" && d.success === false) {
         logg("HA-handling feilet:", JSON.stringify(d.error));
       } else if (d.type === "event") {
         const e = d.event?.data;
         const id = e?.entity_id, ny = e?.new_state;
-        if (!id || !id.startsWith("event.") || !ny) return;
-        if (["unknown", "unavailable"].includes(ny.state) || e.old_state?.state === ny.state) return;
-        const type = ny.attributes?.event_type;
-        if (!type) return;
+        if (typeof id !== "string" || !id.startsWith("event.") || !ny) return;
+        // 0.7.0: bare en ny, fersk trykk-hendelse er et trykk (se vurderTrykk). En knapp som kommer tilbake fra
+        // «utilgjengelig», eller det første vi ser etter en omstart, er det aldri.
+        const v = vurderTrykk(sett, e);
+        if (!v.trykk) {
+          if (v.grunn !== "knappen er utilgjengelig" && v.grunn !== "samme tidspunkt som før") logg(`knapp ${id}: ikke et trykk (${v.grunn})`);
+          return;
+        }
+        const type = v.type;
         try {
           // Tre forsøk (2 s og 6 s mellom): før gikk trykket tapt om Supabase var treg én gang (gk-brev-4-25).
           // p_tid er knappens tidsstempel, så serveren kan se det samme trykket to ganger.
@@ -300,20 +432,29 @@ function haKnapper() {
           if (sisteFeil) throw sisteFeil;
           if (!r) return;
           logg(`knapp ${id} (${type}): ${r.melding ?? JSON.stringify(r)}`);
-          // 0.6.0: HA-handlinger (f.eks. Teslaen) kjøres her, rett i Home Assistant
-          const kjør = (h) => ws.send(JSON.stringify({ id: nr++, type: "call_service", domain: h.domain, service: h.service,
-            service_data: h.data ?? {}, target: h.target ?? {} }));
-          for (const h of r.ha ?? []) {
+          // 0.6.0: HA-handlinger (f.eks. Teslaen) kjøres her, rett i Home Assistant.
+          // 0.7.0: bare det som står i TILLATT for akkurat denne knappen og dette trykket. Resten logges og hoppes over.
+          const kjør = (h) => {
+            const s = sjekkKall(id, type, h);
+            if (!s.ok) return logg(`  STOPPET (ikke i lytterens liste): ${s.grunn}`);
+            ws.send(JSON.stringify({ id: nr++, type: "call_service", ...s.kall }));
+          };
+          const handlinger = Array.isArray(r.ha) ? r.ha : [];
+          // Svarte Supabase sent (nye forsøk), skal ikke bilen låses opp lenge etter at knappen ble trykket.
+          if (handlinger.length && forSent(ny.state)) { logg("  STOPPET: svaret kom for sent etter trykket – trykk en gang til"); return; }
+          for (const h of handlinger) {
             // 0.6.2: {"veksle": {"entity_id", "hvis": [tilstander], "da": [...], "ellers": [...]}} – leser tilstanden først
-            if (h.veksle) {
+            if (h && typeof h === "object" && h.veksle) {
+              const sv = sjekkVeksle(h.veksle);
+              if (!sv.ok) { logg(`  STOPPET (ikke i lytterens liste): ${sv.grunn}`); continue; }
               let tilstand = "unknown";
               try {
                 const sr = await fetch(`http://supervisor/core/api/states/${h.veksle.entity_id}`,
-                  { headers: { Authorization: `Bearer ${token}` } });
+                  { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) });
                 if (sr.ok) tilstand = (await sr.json()).state;
               } catch { /* ukjent tilstand → «ellers» */ }
               const valg = (h.veksle.hvis ?? []).includes(tilstand) ? h.veksle.da : h.veksle.ellers;
-              logg(`  ${h.veksle.entity_id} er ${tilstand} → ${(valg ?? []).map((x) => x.domain + "." + x.service).join(", ")}`);
+              logg(`  ${h.veksle.entity_id} er ${tilstand} → ${(valg ?? []).map((x) => x?.domain + "." + x?.service).join(", ")}`);
               for (const x of valg ?? []) kjør(x);
             } else kjør(h);
           }
@@ -325,10 +466,12 @@ function haKnapper() {
   };
   start();
 }
-haKnapper();
+if (!SELVTEST) haKnapper();
 
-logg(RESERVE ? "Brev-lytteren starter som reserve" : "Brev-lytteren starter");
-if (!RESERVE) {
+if (!SELVTEST) logg(RESERVE ? "Brev-lytteren starter som reserve" : "Brev-lytteren starter");
+if (SELVTEST) {
+  // lastet av lytter.test.mjs: ingen forbindelser
+} else if (!RESERVE) {
   while (true) {
     try { await oppdaterKontoer(); } catch (e) { logg("kunne ikke hente kontoene:", e.message); }
     await vent(30 * 60_000);   // nye kontoer eller passord fanges opp innen en halvtime
