@@ -316,24 +316,22 @@ async function vektor(tekst: string): Promise<number[]> {
   return await modell.run(tekst.slice(0, 2000), { mean_pool: true, normalize: true });
 }
 
+// Én bit per kall: Edge dreper kjøringen etter omtrent to vektorer (CPU-grensen, målt 21.12.2026), så kjeden tar én om gangen.
+// Tilfeldig bit blant dem som mangler, så flere kjeder kan gå samtidig. Stopper kjeden: kjør arkiv.kjor(n, 'embed') igjen.
 async function embed(nokkel: string, igjen: number, kjede: string, ledd: number) {
   const start = Date.now();
   let n = 0, feil: string | null = null;
   try {
-    while (n < igjen && Date.now() - start < 60_000) {
-      const rader = await sql`select b.dokument, b.nr, d.tittel, b.tekst from arkiv.bit b join arkiv.dokument d on d.drive_id = b.dokument
-        where b.embedding is null order by b.dokument, b.nr limit 8`;
-      if (!rader.length) break;
-      for (const r of rader) {
-        const v = await vektor(`${r.tittel}\n${r.tekst}`);
-        await sql`update arkiv.bit set embedding = ${JSON.stringify(v)}::extensions.vector where dokument = ${r.dokument} and nr = ${r.nr}`;
-        n++;
-      }
-    }
+    const [r] = await sql`select b.dokument, b.nr, d.tittel, b.tekst from arkiv.bit b join arkiv.dokument d on d.drive_id = b.dokument
+      where b.embedding is null order by random() limit 1`;
+    if (!r) return;
+    const v = await vektor(`${r.tittel}\n${r.tekst}`.slice(0, 1200));
+    await sql`update arkiv.bit set embedding = ${JSON.stringify(v)}::extensions.vector where dokument = ${r.dokument} and nr = ${r.nr}`;
+    n = 1;
   } catch (e) { feil = kort(e); }
-  await sql`insert into arkiv.kjoringslogg (kjede, ledd, handling, status, ms, biter, feil)
+  if (feil || ledd % 50 === 0) await sql`insert into arkiv.kjoringslogg (kjede, ledd, handling, status, ms, biter, feil)
     values (${kjede}, ${ledd}, 'embed', ${feil ? "feil" : "ok"}, ${Date.now() - start}, ${n}, ${feil})`.catch(() => {});
-  if (!feil && n > 0 && igjen - n > 0 && ledd < MAKS_LEDD) await nesteLedd(nokkel, { handling: "embed", antall: igjen - n, kjede, ledd: ledd + 1 });
+  if (!feil && igjen > 1 && ledd < 20000) await nesteLedd(nokkel, { handling: "embed", antall: igjen - 1, kjede, ledd: ledd + 1 });
 }
 
 // Hvilke Google-kontoer når diskene? Bare ja/nei og tilgangsnivå – ingen filer, ingen innhold.

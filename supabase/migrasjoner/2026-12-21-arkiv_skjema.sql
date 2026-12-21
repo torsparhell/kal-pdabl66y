@@ -153,7 +153,7 @@ end $$;
 -- SØK. Det eneste framtidige chatter trenger: select * from arkiv.sok('spørsmål');
 -- Blander ordsøk (norsk ordbok: alle ordene, noen av ordene, starten av sammensatte ord, treff i tittel)
 -- og – når arkiv.oppsett «betydning» = 'på' – betydningssøk (gte-small, vektoren til spørsmålet hentes fra Edge-funksjonen).
--- Én rad per dokument, beste bit som utdrag. treff sier hva som ga treffet.
+-- Én rad per dokument, beste bit som utdrag. poeng 0–100. treff sier hva som ga treffet.
 create or replace function arkiv.sok(sporsmal text, antall int default 8)
 returns table (tittel text, dato date, utdrag text, lenke text, poeng numeric, disk text, mappesti text, side int, treff text, mulig_personsak boolean)
 language plpgsql set search_path = '' as $$
@@ -208,30 +208,29 @@ begin
     where q_noen is not null and d.tsv @@ q_noen and d.status <> 'ko'
   ), ord as (
     select coalesce(o.dokument, t.dokument) as dokument, o.beste,
-           coalesce(o.p, 0) + 0.2 * ln(1 + coalesce(o.n, 0)) + 2.5 * coalesce(t.dekning, 0) * coalesce(t.dekning, 0) as p,
+           (coalesce(o.p, 0) + 0.2 * ln(1 + coalesce(o.n, 0)) + 2.5 * coalesce(t.dekning, 0) * coalesce(t.dekning, 0))::numeric as p,
            o.dokument is not null as i_tekst, t.dokument is not null as i_tittel
     from orddok o full join tittel t on t.dokument = o.dokument
-  ), ord_r as (
-    select o.*, row_number() over (order by o.p desc, o.dokument) as r from ord o
   ), vekbit as (
     select b.dokument, b.nr, (b.embedding operator(extensions.<=>) v) as avstand
     from arkiv.bit b where v is not null and b.embedding is not null
-    order by b.embedding operator(extensions.<=>) v limit 60
+    order by b.embedding operator(extensions.<=>) v limit 40
   ), vekdok as (
-    select k.dokument, min(k.avstand) as avstand, (array_agg(k.nr order by k.avstand))[1] as beste from vekbit k group by k.dokument
-  ), vek_r as (
-    select k.*, row_number() over (order by k.avstand, k.dokument) as r from vekdok k
+    select k.dokument, min(k.avstand)::numeric as avstand, (array_agg(k.nr order by k.avstand))[1] as beste from vekbit k group by k.dokument
   ), samlet as (
+    -- ord_n: 0–1 for ordtreffet (6,5 = alle ordene i både tittel og tekst). vek_n: 0–1 for likhet i betydning (0,80 → 0, 0,90 → 1).
     select coalesce(o.dokument, k.dokument) as dokument,
            coalesce(o.beste, k.beste) as beste,
-           coalesce(1.0 / (10 + o.r), 0) + coalesce(0.5 / (10 + k.r), 0) as rrf,
-           coalesce(o.p, 0) as p_ord, k.avstand,
+           least(coalesce(o.p, 0) / 6.5, 1) as ord_n,
+           case when k.dokument is null then 0 else least(greatest((1 - k.avstand - 0.80) / 0.10, 0), 1) end as vek_n,
            case when o.dokument is not null and k.dokument is not null then 'ord + betydning'
                 when o.dokument is null then 'betydning'
                 when o.i_tekst and o.i_tittel then 'tittel + tekst'
                 when o.i_tittel then 'bare tittel'
                 else 'tekst' end as treff
-    from ord_r o full join vek_r k on k.dokument = o.dokument
+    from ord o full join vekdok k on k.dokument = o.dokument
+  ), poengsatt as (
+    select s.*, round(100 * case when v is null then s.ord_n else 0.75 * s.ord_n + 0.25 * s.vek_n end, 1) as poeng from samlet s
   )
   select d.tittel, d.endret::date,
          case when b.tekst is null then
@@ -241,12 +240,13 @@ begin
                 ts_headline('norwegian', b.tekst, q_noen, 'MaxWords=45, MinWords=20, MaxFragments=2, FragmentDelimiter=" [...] ", StartSel=«, StopSel=»')
               else left(regexp_replace(b.tekst, '\s+', ' ', 'g'), 300) end,
          d.lenke,
-         round((s.rrf * 1000)::numeric + least(s.p_ord, 9.99) / 100, 2),
+         s.poeng,
          d.disk, d.mappesti, b.side, s.treff, d.mulig_personsak
-  from samlet s
+  from poengsatt s
   join arkiv.dokument d on d.drive_id = s.dokument
   left join arkiv.bit b on b.dokument = s.dokument and b.nr = s.beste
-  order by s.rrf desc, s.p_ord desc, d.endret desc nulls last
+  where s.poeng > 0
+  order by s.poeng desc, d.endret desc nulls last
   limit antall;
 end $$;
 
