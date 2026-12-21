@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Tors verktøy",
-  "version": "0.7.29",
+  "version": "0.7.30",
   "description": "Et roligere internett: mørk modus, nei til kapselspørsmål, mas og nye faner, fjern det du vil, og bedre YouTube.",
   "icons": {
     "16": "ikoner/ikon16.png",
@@ -157,6 +157,17 @@
         "moduler/innlogging.js"
       ],
       "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://fiken.no/*",
+        "https://*.fiken.no/*"
+      ],
+      "js": [
+        "kjerne/innstillinger.js",
+        "moduler/fiken.js"
+      ],
+      "run_at": "document_idle"
     },
     {
       "matches": [

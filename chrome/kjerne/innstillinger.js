@@ -16,6 +16,7 @@ const TV = (() => {
     'tv.mas.popups': true,            // skjul nyhetsbrev-bokser og annet mas
     'tv.mas.innlogging': true,        // stopp «Logg inn med Google»-boblen og innloggingsbokser
     'tv.mas.unntak': {},              // { 'side.no': true } – la siden være i fred
+    'tv.fiken.oslo': true,            // store bokstaver hele tiden når Fiken er åpen på en annen bedrift enn Oslo
     'tv.faner.spor': true,            // spør før nettsider og lenker åpner nye faner
     'tv.faner.sider': {},             // { 'side.no': 'tillat' } – får åpne nye faner uten å spørre
     'tv.fjern.sider': {},             // { 'vg.no': [css-velgere] } – ting Tor har fjernet selv («Fjern noe på siden»)

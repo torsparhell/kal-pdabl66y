@@ -164,3 +164,4 @@ Ved hvert stopp: hva virker, hva brukte det av kvote, hva er neste.
   Raden «La popups være her» er nå i menyen, kategorien Mas på innstillingssiden.
 - 12.12.2026 (0.6.0): «kjør ublock nå og tekstretter». Tor vil ikke laste opp zip selv – opplasting skal gå av seg selv
   som for iPhone-appene. Det krever nøklene i GitHub Secrets (se README «Oppsett»).
+- 21.12.2026 (0.7.30): Fiken-advarsel (`moduler/fiken.js`): oransje bånd i store bokstaver, ramme og «⚠ IKKE OSLO» i fanetittelen hele tiden når Fiken er åpen på en annen bedrift enn Oslo (Tor: «99.99 % alltid Oslos regnskap»). Bryter `tv.fiken.oslo` under Mas. Detaljer i README.

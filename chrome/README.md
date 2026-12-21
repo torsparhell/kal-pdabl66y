@@ -52,3 +52,6 @@ Lisens: GPL-3.0 (`LICENSE`), fordi filterlistene fra uBlock Origin er GPL-3.0. D
 - **Lange hjelpetekster** i `kjerne/moduler.js` skrives som liste: `hjelp: ['linje', 'linje']` (ikke grå tekstvegg).
 - **Spør før nye faner**: `window.open` med width/height/popup i tredje argument (innlogging, Vipps, 3D Secure) slippes gjennom, fordi vinduet trenger koblingen tilbake til siden som åpnet det.
 - **Musebevegelsen «åpne lukket fane igjen»** husker adressene i `chrome.storage.session` (bakgrunnsskriptet sovner etter 30 s).
+
+## Fiken: advarsel når det ikke er Oslo (0.7.30, Tor 21.12.2026)
+`moduler/fiken.js` på fiken.no: står adressen på en annen bedrift enn `lokomotivpersonalets-forening-oslo`, vises et oransje bånd med store bokstaver øverst, en ramme rundt vinduet og «⚠ IKKE OSLO» foran fanetittelen, hele tiden mens du er der. Ingen klikk sperres. Bryter: Innstillinger → Mas → «Varsle når Fiken ikke er Oslo». Bedriften leses fra `/foretak/<navn>` i adressen; ikke testet på ekte Fiken (adresseformen er hentet fra Fikens data-kall).
