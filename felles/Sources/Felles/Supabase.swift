@@ -146,7 +146,8 @@ public struct LagretInnlogging: Sendable {
             q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
             status = SecItemAdd(q as CFDictionary, nil)
         }
-        if status != errSecSuccess { Feillogg.logg("Nøkkelring", "Kunne ikke lagre innloggingen (\(tjeneste))", detaljer: ["OSStatus": "\(status)"]) }
+        // Ingen Feillogg her: Jobb bruker denne fila uten Feillogg (personvernløftet – ingenting sendes til serveren)
+        if status != errSecSuccess { print("Nøkkelring: kunne ikke lagre innloggingen (\(tjeneste)), OSStatus \(status)") }
     }
 
     public var innloggetSom: String? { les()?.email }
