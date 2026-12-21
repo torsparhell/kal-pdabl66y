@@ -96,19 +96,6 @@
     "skjult tilbake-knapp": 0,
     "tabBarMinimizeBehavior(.never)": 0
   },
-  "motelogg-ios": {
-    ".monospaced()": 0,
-    "ToolbarSpacer(.fixed)": 0,
-    "UIScreen.main": 0,
-    "asyncAfter": 0,
-    "egen linje øverst/nederst": 0,
-    "font(.system(size:))": 1,
-    "kutter tekst": 4,
-    "onTapGesture": 1,
-    "skjult navigasjonslinje": 0,
-    "skjult tilbake-knapp": 0,
-    "tabBarMinimizeBehavior(.never)": 0
-  },
   "regnskap-ios": {
     ".monospaced()": 0,
     "ToolbarSpacer(.fixed)": 0,

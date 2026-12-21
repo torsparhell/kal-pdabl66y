@@ -37,7 +37,6 @@ FAMILIER = {
     "felles": ["felles"],
     "supabase": ["supabase"],
     "oppsett": [".github"],
-    "referat": ["motelogg-ios", "motelogg", "referat"],
     "diverse": ["visning", "beeper-lytter", "snarveier", "voidlink-ios"],
 }
 

@@ -12,7 +12,6 @@ Flere Claude-chatter jobber i dette repoet samtidig, gjerne én per app. Jobb ba
 | App | iOS-mappe | Nettside (GitHub Pages) | Workflow | Bundle-ID |
 |---|---|---|---|---|
 | Gjøreliste | `gjoreliste-ios/` | `gjoreliste/` | `gjoreliste-ios.yml` | `no.sparhell.gjoreliste` (+ `.widgets`) |
-| Referat (tidl. Møtelogg) | `motelogg-ios/` | `referat/`, `motelogg/` | `referat-ios.yml` | `no.sparhell.motelogg` (+ `.widget`) |
 | Jobb | `jobb-ios/` | – | `jobb-ios.yml` | `no.sparhell.jobb` |
 | Almanakk (kalender) | `almanakk-ios/` | – | `almanakk-ios.yml` | `no.sparhell.almanakk` |
 | Brev (e-post) | `brev-ios/` | `brev/` | `brev-ios.yml` | `no.sparhell.brev` |

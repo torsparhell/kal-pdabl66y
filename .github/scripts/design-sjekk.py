@@ -33,7 +33,7 @@ import json, pathlib, re, sys
 
 ROT = pathlib.Path(__file__).resolve().parents[2]
 GRUNNLINJE = ROT / "design" / "sjekk-grunnlinje.json"
-APPER = ["gjoreliste-ios", "motelogg-ios", "almanakk-ios", "brev-ios", "budsjett-ios", "jobb-ios", "hjem-ios", "loft-ios", "ro-ios",
+APPER = ["gjoreliste-ios", "almanakk-ios", "brev-ios", "budsjett-ios", "jobb-ios", "hjem-ios", "loft-ios", "ro-ios",
          "brev-mac", "brev-windows"]
 
 # (navn, regex, forklaring)

@@ -375,7 +375,7 @@ RETTE_GRUPPER = {
     "gjoreliste": ("('gjoreliste')", "gjoreliste-ios/ gjoreliste-mac/ gjoreliste/", None),
     "budsjett": ("('budsjett')", "budsjett-ios/ budsjett-mac/", None),
     "jobb": ("('jobb')", "jobb-ios/ jobb-android/", None),
-    "mote": ("('mote','referat')", "mote-ios/ mote-mac/ mote-web/ motelogg-ios/ motelogg/ referat/", None),
+    "mote": ("('mote','referat')", "mote-ios/ mote-mac/ mote-web/", None),
     "hjem": ("('hjem')", "hjem-ios/ hjem-mac/ hjem-android/ hjem/", None),
     "ro": ("('ro')", "ro-ios/", None),
     "loft": ("('loft')", "loft-ios/", "bare Løft for iPhone (loft-ios) – Android og Elisabeths apper tas i en chat"),

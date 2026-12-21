@@ -49,7 +49,7 @@ Alle feil som blir funnet – av vakta, feiljakten, app-chattene eller Tor – f
 og grunnlaget for bedre skript og filtre senere: går en kategori igjen, lag et nytt mønster i `feil-sjekk.py`.
 **App-chatter:** når du retter en feil Tor har meldt, legg den i registeret også (kilde `tor`).
 Gammel kode (før 4.12.2026) leses ikke av de faste kjøringene. Den er delt i fem omtrent like store grupper (~700 kB kode hver) i `feiljakt_status` id `gammel`:
-1) brev-ios · 2) jobb-ios, jobb-android, felles · 3) brev-mac, gjoreliste-ios/-mac, gjoreliste, referat · 4) mote-ios/-mac/-web, budsjett-ios/-mac, regnskap-ios · 5) supabase/functions, motelogg-ios, almanakk-ios/-mac, hjem-ios/-mac, hjem, hjem-android.
+1) brev-ios · 2) jobb-ios, jobb-android, felles · 3) brev-mac, gjoreliste-ios/-mac, gjoreliste · 4) mote-ios/-mac/-web, budsjett-ios/-mac, regnskap-ios · 5) supabase/functions, almanakk-ios/-mac, hjem-ios/-mac, hjem, hjem-android.
 Tor starter den planlagte oppgaven «Feiljakt – gammel kode (neste gruppe)» selv når han har kvote til overs (eller skriver «kjør feiljakt gammel kode» i en chat). Vakta legger en påminnelse i gjørelista hver lørdag til alle fem er ferdige.
 Hver kjøring avslutter med en rapport (én linje per feil) i chatten «Feiljakt i appene» og et push-varsel når noe er funnet.
 
