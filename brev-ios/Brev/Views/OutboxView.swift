@@ -161,7 +161,7 @@ struct OutboxView: View {
         } else if let error = entry.lastError {
             VStack(alignment: .leading, spacing: 6) {
                 Label("Ikke sendt: \(error)", systemImage: "exclamationmark.circle.fill")
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.orange)
                 // Åpenbar feil i adressen: rett og send med ett trykk
                 if let feil = AdresseSjekk.ugyldige((entry.recipients + entry.cc + entry.bcc).map(\.address)).first,
                    let riktig = AdresseSjekk.forslag(feil) {
@@ -175,7 +175,7 @@ struct OutboxView: View {
                 }
             }
         } else if entry.attempts == 0 {
-            Label("Sender …", systemImage: "paperplane")
+            Label("Sender", systemImage: "paperplane")
                 .foregroundStyle(.secondary)
         } else {
             Label("Venter på nett · \(entry.attempts) forsøk", systemImage: "wifi.slash")

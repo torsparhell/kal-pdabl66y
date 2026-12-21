@@ -142,7 +142,7 @@ struct MacRuleBuilderView: View {
             case .working:
                 HStack(spacing: 10) {
                     ProgressView().controlSize(.small)
-                    Text("Claude undersøker e-posten …").foregroundStyle(.secondary)
+                    Text("Claude undersøker e-posten").foregroundStyle(.secondary)
                 }
             case .ready:
                 if let suggestion {

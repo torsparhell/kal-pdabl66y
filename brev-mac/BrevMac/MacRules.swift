@@ -38,12 +38,12 @@ struct MacRulesPane: View {
                             Toggle("", isOn: $rule.enabled).labelsHidden()
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(rule.name.isEmpty ? "Uten navn" : rule.name)
-                                Text(rule.summary).font(.caption).foregroundStyle(.secondary)
+                                Text(rule.summary).font(.callout).foregroundStyle(.secondary)
                             }
                         }
                         .tag(rule.id)
                         .contextMenu {
-                            Button("Rediger …") { editing = rule }
+                            Button("Rediger") { editing = rule }
                             Button("Slett regelen", role: .destructive) { slett(rule.id) }
                         }
                     }
@@ -72,13 +72,13 @@ struct MacRulesPane: View {
                 Button { if let selection { slett(selection) } } label: { Image(systemName: "minus") }
                     .disabled(selection == nil)
                     .help("Slett regelen")
-                Button("Rediger …") {
+                Button("Rediger") {
                     editing = settings.rules.first { $0.id == selection }
                 }
                 .disabled(selection == nil)
                 Spacer()
                 Text("Reglene kjøres ovenfra og ned når innboksen oppdateres. Dra for å endre rekkefølgen.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(.secondary)
             }
             .buttonStyle(.borderless)
             .padding(8)

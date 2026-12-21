@@ -21,7 +21,6 @@ struct SitatBlokk: View {
                     Text(hode)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
                     Spacer(minLength: 4)
                     Button {
                         withAnimation(reduceMotion ? nil : .spring(duration: 0.3)) { åpen.toggle() }

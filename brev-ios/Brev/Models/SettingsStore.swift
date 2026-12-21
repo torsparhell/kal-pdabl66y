@@ -12,7 +12,7 @@ enum SwipeAction: String, Codable, CaseIterable, Identifiable, Sendable {
         case .trash: return "Slett"
         case .toggleRead: return "Lest/ulest"
         case .flag: return "Fest"
-        case .move: return "Flytt …"
+        case .move: return "Flytt"
         }
     }
 }

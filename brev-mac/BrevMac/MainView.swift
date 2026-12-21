@@ -408,7 +408,7 @@ struct SidebarView: View {
                 if mail.isLoading {
                     ProgressView()
                         .controlSize(.small)
-                        .help("Henter e-post …")
+                        .help("Henter e-post")
                 } else {
                     Button {
                         Task { await mail.refresh() }

@@ -246,7 +246,7 @@ struct MacComposeView: View {
         .confirmationDialog("Du skriver om et vedlegg, men ingenting er lagt ved.",
                             isPresented: Binding(get: { mangler != nil }, set: { if !$0 { mangler = nil } }),
                             titleVisibility: .visible) {
-            Button("Legg ved fil …") { mangler = nil; velgerFiler = true }
+            Button("Legg ved fil") { mangler = nil; velgerFiler = true }
             Button("Send likevel") {
                 let tid = mangler?.1
                 mangler = nil
@@ -350,7 +350,7 @@ struct MacComposeView: View {
                         .padding(.trailing, 16)
                     }
                     .contextMenu {
-                        Button("Endre navn …") {
+                        Button("Endre navn") {
                             endrerNavn = EmailAddress(name: kontakt.name.isEmpty ? nil : kontakt.name, address: kontakt.address)
                         }
                         Button("Kopier adressen") { Utklipp.kopier(kontakt.address) }
@@ -570,7 +570,7 @@ struct MacComposeView: View {
                 ForEach(SendLater.choices(), id: \.date) { valg in
                     Button { vanligSend(at: valg.date) } label: { Label(valg.title, systemImage: valg.icon) }
                 }
-                Button("Velg tidspunkt …") { velgTidspunkt = true }
+                Button("Velg tidspunkt") { velgTidspunkt = true }
             }
             if context.replyItem != nil {
                 Section {

@@ -47,7 +47,7 @@ struct MacInvitationCard: View {
                     Text(whenText.capitalizedFirst)
                         .foregroundStyle(invitation.end < Date() ? .red : .primary)
                     if invitation.end < Date() {
-                        Text("Dette møtet har allerede vært").font(.caption).foregroundStyle(.red)
+                        Text("Dette møtet har allerede vært").font(.callout).foregroundStyle(.orange)
                     }
                     if let location = invitation.location, !location.isEmpty {
                         Label(location, systemImage: "mappin.and.ellipse").font(.callout).foregroundStyle(.secondary)
@@ -463,7 +463,7 @@ private struct VedleggKort: View {
                     HStack(spacing: 4) {
                         Button(action: vis) { Image(systemName: "eye") }.help("Hurtigvisning")
                             .accessibilityLabel("Hurtigvisning")
-                        Button(action: lagre) { Image(systemName: "arrow.down.circle") }.help("Lagre som …")
+                        Button(action: lagre) { Image(systemName: "arrow.down.circle") }.help("Lagre som")
                             .accessibilityLabel("Lagre")
                         Button { NSWorkspace.shared.open(fil.url) } label: { Image(systemName: "arrow.up.forward.app") }
                             .help("Åpne i standardprogrammet").accessibilityLabel("Åpne")
@@ -481,7 +481,7 @@ private struct VedleggKort: View {
                     Text("\(fil.type) · \(ByteCountFormatter.string(fromByteCount: Int64(fil.data.count), countStyle: .file))")
                         .font(.caption).foregroundStyle(.secondary)
                     if let info {
-                        Text(info).font(.caption).foregroundStyle(.secondary)
+                        Text(info).font(.callout).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -509,7 +509,7 @@ private struct VedleggKort: View {
         .contextMenu {
             Button("Hurtigvisning", action: vis)
             Button("Åpne") { NSWorkspace.shared.open(fil.url) }
-            Button("Lagre som …", action: lagre)
+            Button("Lagre som", action: lagre)
             Button("Vis i Finder") { NSWorkspace.shared.activateFileViewerSelecting([fil.url]) }
         }
         .help("Klikk for å markere, mellomrom for forhåndsvisning, dobbeltklikk for å åpne, dra til Finder for å lagre")
@@ -536,7 +536,7 @@ struct MacUnsubscribeRow: View {
                 switch status {
                 case .working:
                     ProgressView().controlSize(.small)
-                    Text("Melder deg av …").foregroundStyle(.secondary)
+                    Text("Melder deg av").foregroundStyle(.secondary)
                 case .done(let text):
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                     Text(text)
@@ -595,7 +595,7 @@ struct MacTaskSheet: View {
                 }
                 Toggle("Frist", isOn: $hasDue)
                 if hasDue { DatePicker("Dato", selection: $due, displayedComponents: .date) }
-                if let error { Text(error).foregroundStyle(.red) }
+                if let error { Text(error).foregroundStyle(.orange) }
             }
             .formStyle(.grouped)
             HStack {
@@ -1092,7 +1092,7 @@ struct MacGjoremalPopover: View {
                         .onChange(of: redigerer) { _, fokus in if !fokus { lagre() } }
                         .onAppear { if tittel.isEmpty { tittel = task.t } }
                         .onDisappear { lagre() }
-                    if let feil = tasks.error { Text(feil).font(.callout).foregroundStyle(.red) }
+                    if let feil = tasks.error { Text(feil).font(.callout).foregroundStyle(.orange) }
                     if let note = task.note, !note.isEmpty {
                         Text(note).font(.callout).foregroundStyle(.secondary)
                     }

@@ -622,7 +622,7 @@ struct InboxView: View {
                 ContentUnavailableView.search(text: searchText)
             } else if !isSearchActive && samtaler.rows.isEmpty {
                 if mail.isLoading || (isFolderScope && mail.loadingFolder != nil) {
-                    ProgressView("Henter e-post …")
+                    ProgressView("Henter e-post")
                 } else if mail.scope == .all, let tom = poeng.tomFeiring {
                     // Tom innboks: +25 første gang i dag, og rekken (Tor 3.12.2026)
                     ContentUnavailableView {
@@ -669,13 +669,12 @@ struct InboxView: View {
                               : entry.scheduled == true && (entry.sendAfter ?? .distantPast) > Date()
                               ? "Planlagt \(DateText.list(entry.sendAfter!)): " : "Venter på å bli sendt: ") + (entry.subject.isEmpty ? "(uten emne)" : entry.subject))
                             .font(.subheadline.weight(.medium))
-                            .lineLimit(1)
                         Text(entry.delivered == true ? "Kopien lagres i Sendt når nettet er tilbake"
                              : entry.lastError.map { "Ikke sendt: \($0)" }
                              ?? (entry.attempts == 0 ? "Sendes så snart det er nett"
                                  : "Sendes av seg selv når nettet er tilbake · trykk for å se Utboks"))
                             .font(.caption)
-                            .foregroundStyle(entry.lastError != nil && entry.delivered != true ? Color.red : Color.secondary)
+                            .foregroundStyle(entry.lastError != nil && entry.delivered != true ? Color.orange : Color.secondary)
                     }
                 }
             }
@@ -998,7 +997,7 @@ struct InboxView: View {
 
     private var shortSearchStatus: String {
         let n = mail.searchResults.count
-        if mail.isSearching && n == 0 { return "Søker …" }
+        if mail.isSearching && n == 0 { return "Søker" }
         if n >= MailStore.searchLimit { return "\(n)+ treff" }
         return n == 1 ? "1 treff" : "\(n) treff"
     }
@@ -1006,7 +1005,7 @@ struct InboxView: View {
     private var searchStatus: String {
         let n = mail.searchResults.count
         let place = searchScope == .all ? "alle mapper" : (isFolderScopeForSearch ? title.lowercased() : "\(title.lowercased()) og arkiv")
-        if mail.isSearching { return n == 0 ? "Søker i \(place) …" : "\(n) treff så langt i \(place) …" }
+        if mail.isSearching { return n == 0 ? "Søker i \(place)" : "\(n) treff så langt i \(place)" }
         if n >= MailStore.searchLimit { return "Over \(n) treff i \(place) – de nyeste vises" }
         return n == 1 ? "1 treff i \(place)" : "\(n) treff i \(place)"
     }
@@ -1525,7 +1524,7 @@ struct MessageActions: View {
         if Fiken.sentDate(item) == nil && item.hasAttachments {
             Button { Task { await mail.sendToFiken(item) } } label: { Label("Send til Fiken", systemImage: "doc.text") }
         }
-        Button { moving = item } label: { Label("Flytt til …", systemImage: "folder") }
+        Button { moving = item } label: { Label("Flytt til", systemImage: "folder") }
         Button { Task { await mail.archive(item) } } label: { Label("Arkiver", systemImage: "archivebox") }
         Button(role: .destructive) { Task { await mail.trash(item) } } label: { Label("Slett", systemImage: "trash") }
     }
@@ -1929,7 +1928,7 @@ struct MessageRow: View {
                 }
                 Text(svar?.tittel ?? item.subject)
                     .font(.subheadline.weight(item.isSeen && ruleFailure == nil ? style.readWeight : style.subjectWeight))
-                    .foregroundStyle(ruleFailure != nil ? Color.red : item.isSeen ? Color.secondary : Color.primary)
+                    .foregroundStyle(ruleFailure != nil ? Color.orange : item.isSeen ? Color.secondary : Color.primary)
                     .lineLimit(1)
                 if let account, account.inboxHidden, item.folder == "INBOX" {
                     SkjultInnboksMerke(konto: account.label)
@@ -1937,7 +1936,7 @@ struct MessageRow: View {
                 if let ruleFailure {
                     Label(ruleFailure, systemImage: "exclamationmark.triangle.fill")
                         .font(.caption)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(.orange)
                         .lineLimit(2)
                 }
                 if let svar {
@@ -1959,7 +1958,7 @@ struct MessageRow: View {
                 case .available:
                     HStack(spacing: 8) {
                         Button(action: onFiken) {
-                            KnappEtikett(tekst: fikenSender ? "Sender til Fiken …" : "Send til Fiken", symbol: "arrow.right", hoyde: 22)
+                            KnappEtikett(tekst: fikenSender ? "Sender til Fiken" : "Send til Fiken", symbol: "arrow.right", hoyde: 22)
                                 .font(.subheadline.weight(.semibold))
                         }
                         .buttonStyle(.borderedProminent)
@@ -2037,7 +2036,6 @@ struct UndoRemovalBar: View {
                 HStack(spacing: 14) {
                     Text(bubble.text)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
                     Spacer(minLength: 12)
                     Button("Angre") {
                         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
@@ -2095,7 +2093,6 @@ struct NesteGjoremalRad: View {
                         .labelStyle(.titleAndIcon)
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
@@ -2153,7 +2150,6 @@ struct TaskDoneBar: View {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                     Text(tasks.doneTekst)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
                     Spacer(minLength: 12)
                     Button("Angre") {
                         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
@@ -2181,6 +2177,7 @@ struct TaskDoneBar: View {
 /// «Sender … Angre» nederst, som «Angre sending» i Apple Mail
 struct UndoSendBar: View {
     @EnvironmentObject var mail: MailStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         if let pending = mail.pendingSend {
@@ -2192,14 +2189,14 @@ struct UndoSendBar: View {
                         .progressViewStyle(.circular)
                         .controlSize(.small)
                         .overlay { Text("\(left)").font(.caption2.monospacedDigit()) }
-                    Text("Sender …")
+                    Text("Sender")
                         .foregroundStyle(.secondary)
                     Spacer(minLength: 12)
                     // Påminn meg hvis ingen svarer, rett fra boblen (Tor 15.12.2026)
                     FolgOppKnapp(entryID: pending.entryID)
                     Button("Angre sending") {
                         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        withAnimation(.snappy) { mail.undoSend() }
+                        withAnimation(reduceMotion ? nil : .snappy) { mail.undoSend() }
                     }
                     .fontWeight(.semibold)
                 }
@@ -2209,7 +2206,7 @@ struct UndoSendBar: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 8)
             }
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
         }
     }
 }

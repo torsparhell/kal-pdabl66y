@@ -94,7 +94,7 @@ struct MagasinVindu: View {
             ToolbarItem(placement: .primaryAction) {
                 // Fra sidemenyen i Klassisk: hent ny e-post, med hjul mens den hentes
                 if mail.isLoading {
-                    ProgressView().controlSize(.small).help("Henter e-post …")
+                    ProgressView().controlSize(.small).help("Henter e-post")
                 } else {
                     Button { Task { await mail.refresh() } } label: {
                         Label("Hent ny e-post", systemImage: "arrow.clockwise")

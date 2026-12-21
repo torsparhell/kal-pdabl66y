@@ -52,7 +52,7 @@ struct MacInnloggingLinje: View {
             Text("Regler, filtre, Send senere og gjøremål virker ikke.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Button("Logg inn …", action: loggInn)
+            Button("Logg inn", action: loggInn)
                 .buttonStyle(.borderedProminent)
                 .tint(.orange)
         }

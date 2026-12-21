@@ -18,7 +18,7 @@ struct MacFiltersPane: View {
                     Label(filter.name.isEmpty ? "Uten navn" : filter.name, systemImage: filter.icon)
                         .tag(filter.id)
                         .contextMenu {
-                            Button("Rediger …") { editing = filter }
+                            Button("Rediger") { editing = filter }
                             Button("Slett filteret", role: .destructive) { slett(filter.id) }
                         }
                 }
@@ -38,7 +38,7 @@ struct MacFiltersPane: View {
                 Button { if let selection { slett(selection) } } label: { Image(systemName: "minus") }
                     .disabled(selection == nil)
                     .help("Slett filteret")
-                Button("Rediger …") { editing = settings.filters.first { $0.id == selection } }
+                Button("Rediger") { editing = settings.filters.first { $0.id == selection } }
                     .disabled(selection == nil)
                 Spacer()
                 Text("Filtrene er egne postkasser i sidemenyen.").font(.caption).foregroundStyle(.secondary)

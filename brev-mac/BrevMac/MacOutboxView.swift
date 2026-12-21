@@ -91,7 +91,7 @@ struct MacOutboxView: View {
             Text(entry.subject.isEmpty ? "(uten emne)" : entry.subject)
                 .font(.subheadline)
             status(entry)
-                .font(.footnote)
+                .font(.callout)
             // Påminn meg hvis ingen svarer, som på iPhone (Tor 11.12.2026, skisse A)
             FolgOppLinje(entry: entry)
         }
@@ -124,19 +124,19 @@ struct MacOutboxView: View {
         } else if let error = entry.lastError {
             VStack(alignment: .leading, spacing: 6) {
                 Label("Ikke sendt: \(error)", systemImage: "exclamationmark.circle.fill")
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.orange)
                 HStack {
                     if let feil = AdresseSjekk.ugyldige((entry.recipients + entry.cc + entry.bcc).map(\.address)).first,
                        let riktig = AdresseSjekk.forslag(feil) {
                         Button("Bruk \(riktig) og send") { mail.rettAdresse(entry.id, feil: feil, riktig: riktig) }
                             .buttonStyle(.borderedProminent)
                     }
-                    Button("Rediger …") { mail.editOutbox(entry.id) }
+                    Button("Rediger") { mail.editOutbox(entry.id) }
                 }
                 .controlSize(.small)
             }
         } else if entry.attempts == 0 {
-            Label("Sender …", systemImage: "paperplane")
+            Label("Sender", systemImage: "paperplane")
                 .foregroundStyle(.secondary)
         } else {
             Label("Venter på nett · \(entry.attempts) forsøk", systemImage: "wifi.slash")

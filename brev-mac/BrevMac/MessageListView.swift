@@ -108,13 +108,13 @@ struct MessageListView: View {
     @ViewBuilder private var bodyDel1: some View {
         ForEach(errorLines, id: \.self) { line in
             Label(line, systemImage: "exclamationmark.triangle.fill")
-                .font(.caption)
-                .foregroundStyle(.red)
+                .font(.callout)
+                .foregroundStyle(.orange)
         }
         if isSearchActive {
             HStack(spacing: 6) {
                 if mail.isSearching { ProgressView().controlSize(.small) }
-                Text(searchStatus).font(.caption).foregroundStyle(.secondary)
+                Text(searchStatus).font(.callout).foregroundStyle(.secondary)
             }
         }
         // Ett gjøremål øverst, valgt for å få deg i gang (Tor 4.12.2026)
@@ -375,7 +375,7 @@ struct MessageListView: View {
     private var searchStatus: String {
         let n = mail.searchResults.count
         let place = searchScope == .all ? "alle mapper" : (isFolderScopeForSearch ? title.lowercased() : "\(title.lowercased()) og arkiv")
-        if mail.isSearching { return "Søker i \(place) … \(n) treff så langt" }
+        if mail.isSearching { return "Søker i \(place): \(n) treff så langt" }
         if n >= MailStore.searchLimit { return "Over \(n) treff i \(place) – de nyeste vises" }
         return n == 1 ? "1 treff i \(place)" : "\(n) treff i \(place)"
     }
@@ -527,7 +527,7 @@ struct MessageListView: View {
         }
         if let item = selected.first, selected.count == 1 {
             Divider()
-            Button("Lag regel for \(item.senderName) …") { state.ruleBuilderItem = item }
+            Button("Lag regel for \(item.senderName)") { state.ruleBuilderItem = item }
             // Forslag 20.12.2026: VIP-avsender
             Button(VipDemp.shared.erVip(item) ? "Fjern \(item.senderName) fra VIP" : "Legg \(item.senderName) til VIP",
                    systemImage: VipDemp.shared.erVip(item) ? "star.slash" : "star") { VipDemp.shared.byttVip(item) }
@@ -742,7 +742,7 @@ struct MacUndoSendBar: View {
             TimelineView(.periodic(from: .now, by: 0.25)) { timeline in
                 let left = max(0, Int(ceil(pending.deadline.timeIntervalSince(timeline.date))))
                 HStack(spacing: 12) {
-                    Text("Sender om \(left) s …").foregroundStyle(.secondary).monospacedDigit()
+                    Text("Sender om \(left) s").foregroundStyle(.secondary).monospacedDigit()
                     // Påminn meg hvis ingen svarer, rett fra boblen (Tor 15.12.2026)
                     FolgOppKnapp(entryID: pending.entryID)
                         .controlSize(.small)
@@ -878,6 +878,7 @@ struct MacNesteGjoremalRad: View {
             Menu {
                 meny
             } label: { Image(systemName: "ellipsis.circle") }
+            .accessibilityLabel("Flere valg").help("Flere valg")
             .menuStyle(.borderlessButton)
             .fixedSize()
         }
@@ -965,6 +966,7 @@ struct MacOppfolgingRad: View {
                 Divider()
                 Button("Ferdig – trenger ikke svar") { oppfolging.remove(o.id) }
             } label: { Image(systemName: "ellipsis.circle") }
+            .accessibilityLabel("Flere valg").help("Flere valg")
             .menuStyle(.borderlessButton)
             .fixedSize()
         }

@@ -28,7 +28,7 @@ struct TaskComposerView: View {
                         .lineLimit(2...6)
                 } footer: {
                     if drafting {
-                        Label("Fyller ut med Apple Intelligence …", systemImage: "sparkles")
+                        Label("Fyller ut med Apple Intelligence", systemImage: "sparkles")
                     } else if filled {
                         Label("Foreslått ut fra e-posten – rett det du vil", systemImage: "sparkles")
                     }

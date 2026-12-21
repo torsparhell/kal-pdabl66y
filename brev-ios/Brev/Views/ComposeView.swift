@@ -168,7 +168,7 @@ struct ComposeView: View {
                             }
                         } label: {
                             HStack(spacing: 4) {
-                                Text(account?.email ?? "").lineLimit(1)
+                                Text(account?.email ?? "")
                                 Image(systemName: "chevron.up.chevron.down").font(.caption2)
                             }
                             .foregroundStyle(.secondary)
@@ -246,7 +246,6 @@ struct ComposeView: View {
                 Button { toggleHeader() } label: {
                     Text(context.subject.isEmpty ? "Ny e-post" : context.subject)
                         .font(.headline)
-                        .lineLimit(1)
                         .foregroundStyle(.primary)
                         .frame(minHeight: 44)
                 }
@@ -593,7 +592,7 @@ struct ComposeView: View {
                 } label: {
                     Image(systemName: "ellipsis.circle").frame(width: 44, height: 44)
                 }
-                .accessibilityLabel("Mer")
+                .accessibilityLabel("Flere valg")
                 .padding(.trailing, 8)
             }
         }
@@ -609,7 +608,6 @@ struct ComposeView: View {
             HStack(spacing: 6) {
                 Text(Self.addresses(context.to).first.map { "Til: \($0)" } ?? "Til: –")
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
                 let everyone = Self.addresses(context.to + "," + context.cc + "," + context.bcc).count
                 if everyone > 1 {
                     Text("+\(everyone - 1)").foregroundStyle(.secondary)
@@ -917,7 +915,7 @@ struct ComposeView: View {
             }
             // Endre navn og velg hvor det synkes (Tor 5.12.2026): ⓘ, langt trykk eller sveip
             .contextMenu {
-                Button { endreNavn(contact) } label: { Label("Endre navn …", systemImage: "pencil") }
+                Button { endreNavn(contact) } label: { Label("Endre navn", systemImage: "pencil") }
                 Button { Utklipp.kopier(contact.address) } label: { Label("Kopier adressen", systemImage: "doc.on.doc") }
             }
             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -1046,7 +1044,7 @@ struct ComposeView: View {
                         // Vent til arket er lukket før datovelgeren åpnes
                         Task { try? await Task.sleep(for: .milliseconds(450)); pickingSendTime = true }
                     } label: {
-                        Label("Velg tidspunkt …", systemImage: "calendar.badge.clock")
+                        Label("Velg tidspunkt", systemImage: "calendar.badge.clock")
                     }
                 }
                 if context.replyItem != nil {

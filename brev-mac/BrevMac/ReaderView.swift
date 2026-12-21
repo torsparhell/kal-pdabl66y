@@ -155,7 +155,7 @@ struct ReaderView: View {
                 VStack(spacing: 0) {
                     header
                         // Høyreklikk: se e-posten slik den kom, uten Brevs rydding (Tor 7.12.2026)
-                        .contextMenu { if message != nil { Button("Vis original …") { originalArk = true } } }
+                        .contextMenu { if message != nil { Button("Vis original") { originalArk = true } } }
                     if !iSamtale { Divider() }
                     content
                 }
@@ -281,11 +281,11 @@ struct ReaderView: View {
                         Task { await mail.sendToFiken(item); senderFiken = false }
                     } label: {
                         let _ = mail.fikenSent
-                        Label(senderFiken ? "Sender til Fiken …" : Fiken.sentDate(item) == nil ? "Send til Fiken" : "Sendt til Fiken",
+                        Label(senderFiken ? "Sender til Fiken" : Fiken.sentDate(item) == nil ? "Send til Fiken" : "Sendt til Fiken",
                               systemImage: senderFiken ? "hourglass" : Fiken.sentDate(item) == nil ? "doc.text.magnifyingglass" : "checkmark.circle")
                     }
                     .disabled(senderFiken)
-                    .help(senderFiken ? "Henter vedleggene og sender …" : "Send fakturaen til Fiken")
+                    .help(senderFiken ? "Henter vedleggene og sender" : "Send fakturaen til Fiken")
                 }
                 if MailStore.isArchived(item) {
                     // Arkivert e-post: «Til innboks» i stedet for «Arkiver», som på iPhone (skisse 2, Tor 12.12.2026)
@@ -321,9 +321,9 @@ struct ReaderView: View {
                 }
                 .help(item.isFlagged ? "Løsne" : "Fest")
                 Menu {
-                    Button("Skriv ut …") { Task { await MacUtskrift.skrivUt(item, message) } }
+                    Button("Skriv ut") { Task { await MacUtskrift.skrivUt(item, message) } }
                         .keyboardShortcut("p")
-                    Button("Lagre som PDF …") { Task { await MacUtskrift.lagrePDF(item, message) } }
+                    Button("Lagre som PDF") { Task { await MacUtskrift.lagrePDF(item, message) } }
                 } label: {
                     Label("Skriv ut", systemImage: "printer")
                 }
@@ -614,7 +614,7 @@ struct ReaderView: View {
         case .done: "Meldt av"
         case .needsPage: "Siden må bekreftes"
         case .failed: "Kunne ikke melde av"
-        default: "Melder av …"
+        default: "Melder av"
         }
     }
 
@@ -1262,7 +1262,7 @@ struct MacSamtaleView: View {
                     Text("Du").fontWeight(.semibold)
                     Text(e.textBody.replacingOccurrences(of: "\n", with: " ")).foregroundStyle(.secondary).lineLimit(1) // kutt-ok: forhåndsvisning av svaret ditt, hele teksten står i e-posten
                     Spacer()
-                    Text(e.delivered == true ? "Sendt" : (e.scheduled == true ? "Planlagt" : "Sendes …"))
+                    Text(e.delivered == true ? "Sendt" : (e.scheduled == true ? "Planlagt" : "Sendes"))
                         .foregroundStyle(.secondary)
                 }
                 // Mottakerne som bobler, som i de andre e-postene (Tor 7.12.2026)

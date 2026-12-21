@@ -74,7 +74,7 @@ struct EHFKort: View {
             case .laster:
                 HStack(spacing: 8) {
                     ProgressView()
-                    Text("Henter PDF-en fra Fiken …").font(.footnote).foregroundStyle(.secondary)
+                    Text("Henter PDF-en fra Fiken").font(.footnote).foregroundStyle(.secondary)
                 }
             case .innlogging:
                 Text("Brev må være logget inn på Fiken for å hente PDF-en. Bruk e-post og passord (Google-innlogging virker ikke inne i apper).")
@@ -92,7 +92,7 @@ struct EHFKort: View {
                 Button("Prøv igjen") { Task { await hent() } }.buttonStyle(.bordered).buttonBorderShape(.capsule)
             case .feil(let melding):
                 Label(melding, systemImage: "exclamationmark.triangle.fill")
-                    .font(.footnote).foregroundStyle(.red)
+                    .font(.footnote).foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Prøv igjen") { Task { await hent() } }.buttonStyle(.bordered).buttonBorderShape(.capsule)
             case .klar(let f, let pdf), .sender(let f, let pdf):
@@ -106,7 +106,7 @@ struct EHFKort: View {
                     .font(.footnote).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Button { Task { await slettEtterpaa(f, til: regel.mottaker) } } label: {
-                    KnappEtikett(tekst: sletter ? "Sletter …" : "Slett EHF-en i Fiken", symbol: "trash", hoyde: 22)
+                    KnappEtikett(tekst: sletter ? "Sletter" : "Slett EHF-en i Fiken", symbol: "trash", hoyde: 22)
                 }
                 .buttonStyle(.bordered).buttonBorderShape(.capsule)
                 .disabled(sletter)
@@ -138,7 +138,7 @@ struct EHFKort: View {
             Text("Teksten som sendes").font(.footnote)
         }
         Button { Task { await send(f, pdf: pdf, regel: regel) } } label: {
-            KnappEtikett(tekst: sender ? "Sender …" : "Send PDF og slett EHF-en", symbol: "paperplane", hoyde: 30, fyll: true)
+            KnappEtikett(tekst: sender ? "Sender" : "Send PDF og slett EHF-en", symbol: "paperplane", hoyde: 30, fyll: true)
         }
         .buttonStyle(.borderedProminent)
         .buttonBorderShape(.capsule)
@@ -162,13 +162,13 @@ struct EHFKort: View {
             Text("EHF-en ligger fortsatt i Fiken.").font(.footnote).foregroundStyle(.orange)
             if case .klar(let f, _) = tilstand {
                 Button { Task { await slettEtterpaa(f, til: s.sendt_til) } } label: {
-                    KnappEtikett(tekst: sletter ? "Sletter …" : "Slett EHF-en i Fiken", symbol: "trash", hoyde: 22)
+                    KnappEtikett(tekst: sletter ? "Sletter" : "Slett EHF-en i Fiken", symbol: "trash", hoyde: 22)
                 }
                 .buttonStyle(.bordered).buttonBorderShape(.capsule)
                 .disabled(sletter)
             }
             if let slettFeil {
-                Text(slettFeil).font(.footnote).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                Text(slettFeil).font(.footnote).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             }
         }
     }

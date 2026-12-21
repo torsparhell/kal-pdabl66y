@@ -13,7 +13,7 @@ struct UnsubscribeStatusRow: View {
                 switch status {
                 case .working:
                     ProgressView()
-                    Text("Melder deg av …").foregroundStyle(.secondary)
+                    Text("Melder deg av").foregroundStyle(.secondary)
                 case .done(let text):
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                     Text(text)

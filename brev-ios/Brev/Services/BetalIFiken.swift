@@ -100,7 +100,7 @@ struct BetalIFikenRad: View {
                     .fixedSize(horizontal: false, vertical: true)
                 betalKnapp(tekst: "Legg til utbetaling") { betalingsside = status?.kjop_id ?? 0 }
             default:
-                betalKnapp(tekst: henter ? "Henter fakturaen …" : "Betal i Fiken") { Task { await apne() } }
+                betalKnapp(tekst: henter ? "Henter fakturaen" : "Betal i Fiken") { Task { await apne() } }
             }
             if let feil {
                 Label(feil, systemImage: "exclamationmark.triangle.fill")
@@ -208,7 +208,7 @@ struct BetalIFikenArk: View {
                 } else if store.data.kontoer.isEmpty {
                     VStack(spacing: 12) {
                         ProgressView()
-                        Text(lastet ? "Fikk ikke hentet kontoene fra Fiken." : "Henter leverandører og kontoer fra Fiken …")
+                        Text(lastet ? "Fikk ikke hentet kontoene fra Fiken." : "Henter leverandører og kontoer fra Fiken")
                             .foregroundStyle(.secondary)
                         if lastet { Button("Prøv igjen") { Task { await store.last() } }.buttonStyle(.bordered) }
                     }

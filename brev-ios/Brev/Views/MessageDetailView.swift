@@ -1847,7 +1847,7 @@ struct FikenCard: View {
                     Button {
                         send()
                     } label: {
-                        KnappEtikett(tekst: sending ? "Sender …" : "Send til Fiken", symbol: "arrow.right", hoyde: 30, fyll: true)
+                        KnappEtikett(tekst: sending ? "Sender" : "Send til Fiken", symbol: "arrow.right", hoyde: 30, fyll: true)
                     }
                     .buttonStyle(.borderedProminent)
                     .buttonBorderShape(.capsule)
@@ -1860,7 +1860,7 @@ struct FikenCard: View {
                 if sending {
                     HStack(spacing: 8) {
                         ProgressView()
-                        Text(FikenLenkefaktura.gjelder(item) ? "Henter PDF-en fra lenka og sender …" : "Henter vedleggene og sender …").font(.footnote).foregroundStyle(.secondary)
+                        Text(FikenLenkefaktura.gjelder(item) ? "Henter PDF-en fra lenka og sender" : "Henter vedleggene og sender").font(.footnote).foregroundStyle(.secondary)
                     }
                 }
                 if let feil {
@@ -2065,7 +2065,7 @@ struct OutgoingCard: View {
                     .foregroundStyle(.secondary)
             }
         } else {
-            Label("Sender …", systemImage: "paperplane").foregroundStyle(.secondary)
+            Label("Sender", systemImage: "paperplane").foregroundStyle(.secondary)
         }
     }
 }
@@ -2170,7 +2170,7 @@ private struct AvmeldDialog: ViewModifier {
         case .done: return "Meldt av"
         case .needsPage: return "Siden må bekreftes"
         case .failed: return "Kunne ikke melde av"
-        default: return "Melder av …"
+        default: return "Melder av"
         }
     }
 

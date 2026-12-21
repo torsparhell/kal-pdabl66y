@@ -321,7 +321,7 @@ struct GoogleDokumentVisning: View {
                 Button("Åpne i nettleseren") { apne() }
             }
         } else {
-            ProgressView("Henter dokumentet …")
+            ProgressView("Henter dokumentet")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }

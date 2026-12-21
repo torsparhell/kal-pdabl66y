@@ -92,7 +92,7 @@ struct BrevCommands: Commands {
             Button("Merk som lest / ulest") { sett(\.isSeen) { await mail.toggleSeen($0) } }
                 .keyboardShortcut("u", modifiers: [.command, .shift])
                 .disabled(selected.isEmpty)
-            Button("Utsett …") { state.snoozing = single }
+            Button("Utsett") { state.snoozing = single }
                 .keyboardShortcut("s", modifiers: [.command, .control])
                 .disabled(single == nil)
         }

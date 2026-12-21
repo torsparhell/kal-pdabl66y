@@ -115,7 +115,7 @@ struct RegelPakkeVisning: View {
             if teller.kjører {
                 VStack(alignment: .leading, spacing: 6) {
                     ProgressView(value: Double(teller.ferdige), total: Double(max(teller.totalt, 1)))
-                    Text("Teller … \(teller.ferdige) av \(teller.totalt) avsendere")
+                    Text("Teller \(teller.ferdige) av \(teller.totalt) avsendere")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 .padding(.vertical, 4)
@@ -130,7 +130,7 @@ struct RegelPakkeVisning: View {
                 .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
             }
             if let feil = teller.feil {
-                Text(feil).font(.footnote).foregroundStyle(.red)
+                Text(feil).font(.footnote).foregroundStyle(.orange)
             }
         } footer: {
             let sist = alle.compactMap(\.talt).max()
@@ -187,7 +187,7 @@ struct RegelPakkeVisning: View {
             Image(systemName: g.ikon).foregroundStyle(.tint).frame(width: 26)
             VStack(alignment: .leading, spacing: 2) {
                 Text(g.navn)
-                Text(under).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(under).font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
             Text(status).foregroundStyle(.secondary)
@@ -316,7 +316,7 @@ struct AngreBoble: View {
     var body: some View {
         if let a = angre {
             HStack(spacing: 14) {
-                Text(a.tekst).lineLimit(1)
+                Text(a.tekst)
                 Button(a.knapp) {
                     if let tilbake = a.tilbake { tilbake() } else { RegelPakke.angre(a.fjernet, settings: settings) }
                     // tilbake() kan vise en ny boble («Kladd lagret» → «Kladd forkastet»): den skal bli stående

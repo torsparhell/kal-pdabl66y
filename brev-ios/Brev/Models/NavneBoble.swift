@@ -43,7 +43,6 @@ struct NavneBoble: View {
     private var boble: some View {
         Button(action: veksle) {
             Text(tekst)
-                .lineLimit(1)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

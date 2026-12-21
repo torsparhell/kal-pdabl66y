@@ -151,7 +151,7 @@ struct MottakerFelt<Felt: View>: View {
     private func boblemeny(_ bit: String, indeks: Int, visning: String, adresse: String, gyldig: Bool) -> some View {
         Section(visning == adresse ? adresse : "\(visning)\n\(adresse)") {
             Button { endrerNavn = EmailAddress(name: visning == adresse ? nil : visning, address: adresse) } label: {
-                Label("Endre navn …", systemImage: "pencil")
+                Label("Endre navn", systemImage: "pencil")
             }
             .disabled(!gyldig)
             Button { Utklipp.kopier(adresse) } label: { Label("Kopier adressen", systemImage: "doc.on.doc") }

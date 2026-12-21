@@ -31,7 +31,7 @@ final class Hurtigtaster: ObservableObject {
             case .nyEpost: return "Ny e-post"
             case .lestUlest: return "Merk som lest / ulest"
             case .fest: return "Fest / løsne"
-            case .utsett: return "Utsett …"
+            case .utsett: return "Utsett"
             }
         }
 

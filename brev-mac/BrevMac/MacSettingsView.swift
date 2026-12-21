@@ -56,8 +56,8 @@ private struct GeneralPane: View {
                 if !notifications.authorized {
                     Button("Slå på varsler for Brev") { Task { await notifications.requestPermission() } }
                 }
-                Text("Varsel om ny e-post slås på per konto under Kontoer. Brev sjekker hvert 2. minutt mens appen er åpen.")
-                    .font(.caption).foregroundStyle(.secondary)
+                Text("Varsel om ny e-post slås på per konto under Kontoer. Brev sjekker hvert 30. sekund mens appen er åpen.")
+                    .font(.callout).foregroundStyle(.secondary)
             }
             Section {
                 TextField("Fiken-adressen til NLF Oslo", text: $settings.fikenAddress)

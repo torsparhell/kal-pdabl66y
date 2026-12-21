@@ -13,7 +13,7 @@ struct EldreBoble: View {
         Button(action: trykk) {
             HStack(spacing: 8) {
                 Image(systemName: "arrow.up")
-                Text(tekst).lineLimit(1)
+                Text(tekst)
             }
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(.tint)

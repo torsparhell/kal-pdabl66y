@@ -2086,17 +2086,17 @@ final class MailStore: ObservableObject {
         var total = 0
         do {
             for source in sources {
-                mirrorStatus = "Leser innboksen til \(source.email) …"
+                mirrorStatus = "Leser innboksen til \(source.email)"
                 let srcItems = try await service(for: source).fetchInbox(limit: 3000)
                 var remaining = srcItems
                 for gmail in gmails {
                     let gs = service(for: gmail)
                     let mids = remaining.compactMap { $0.info.messageId?.description }
                     guard !mids.isEmpty else { break }
-                    mirrorStatus = "Sjekker \(mids.count) e-poster mot innboksen i \(gmail.email) …"
+                    mirrorStatus = "Sjekker \(mids.count) e-poster mot innboksen i \(gmail.email)"
                     let inInbox = try await gs.messageIDs(present: mids, in: "INBOX")
                     let candidates = mids.filter { !inInbox.contains($0) }
-                    mirrorStatus = "Sjekker \(candidates.count) e-poster mot arkivet i \(gmail.email) …"
+                    mirrorStatus = "Sjekker \(candidates.count) e-poster mot arkivet i \(gmail.email)"
                     let archiveName = (try? await gs.folderName(.archive)) ?? "[Gmail]/All Mail"
                     var handled = try await gs.messageIDs(present: candidates, in: archiveName)
                     if let trashName = try? await gs.folderName(.trash) {
@@ -2105,7 +2105,7 @@ final class MailStore: ObservableObject {
                     }
                     let done = remaining.filter { handled.contains($0.info.messageId?.description ?? "") }
                     if !done.isEmpty {
-                        mirrorStatus = "Arkiverer \(done.count) e-poster hos \(source.email) …"
+                        mirrorStatus = "Arkiverer \(done.count) e-poster hos \(source.email)"
                         let uids = done.map(\.uid)
                         var start = 0
                         while start < uids.count {

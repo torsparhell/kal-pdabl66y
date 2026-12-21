@@ -19,7 +19,7 @@ struct NyeSvarBoble: View {
         Button(action: trykk) {
             HStack(spacing: 8) {
                 Image(systemName: "arrow.down")
-                Text(tekst).lineLimit(1)
+                Text(tekst)
             }
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(.tint)

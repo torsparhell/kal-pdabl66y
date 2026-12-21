@@ -127,7 +127,7 @@ struct RuleBuilderView: View {
             case .working:
                 HStack(spacing: 10) {
                     ProgressView()
-                    Text("Claude undersøker e-posten …").foregroundStyle(.secondary)
+                    Text("Claude undersøker e-posten").foregroundStyle(.secondary)
                 }
             case .ready:
                 if let suggestion {

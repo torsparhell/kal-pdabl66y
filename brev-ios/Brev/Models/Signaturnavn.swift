@@ -166,7 +166,7 @@ struct SignaturVarsel: View {
                 Button("Endre navn") { endrer = true }
                     .buttonStyle(.borderless)
                 Menu {
-                    Button { endrer = true } label: { Label("Endre navn …", systemImage: "pencil") }
+                    Button { endrer = true } label: { Label("Endre navn", systemImage: "pencil") }
                     Button {
                         Signaturnavn.ignorer(fra.address, avvik.signatur)
                         withAnimation(.snappy) { skjult = true }
@@ -177,7 +177,7 @@ struct SignaturVarsel: View {
                 }
                 .menuIndicator(.hidden)
                 .buttonStyle(.borderless)
-                .accessibilityLabel("Mer")
+                .accessibilityLabel("Flere valg")
             }
             .font(.subheadline)
             .padding(.vertical, 8)
