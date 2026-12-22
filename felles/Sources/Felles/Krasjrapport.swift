@@ -66,22 +66,66 @@ public final class Krasjrapport: NSObject, MXMetricManagerSubscriber, @unchecked
         Task.detached(priority: .background) { await self.sendLagrede() }
     }
 
+    /// Resultatet av én sending. Avvist = serveren sa 4xx (f.eks. en tilgangsregel som ikke slipper raden inn).
+    private enum Svar { case sendt, avvist, feilet }
+    /// Rapporter som blir avvist, beholdes og prøves igjen (22.12.2026: før ble de slettet ved 4xx, og alle rapportene
+    /// gikk tapt mens tilgangsregelen i databasen var feil). Tak, så ingenting blir liggende evig: høyst 10 forsøk per
+    /// rapport, høyst ett forsøk hver 6. time etter en avvisning, og ingen rapport eldre enn 14 dager.
+    private static let maksForsok = 10
+    private static let maksAlder: TimeInterval = 14 * 86400
+    private static let pauseEtterAvvist: TimeInterval = 6 * 3600
+    private static let forsokNokkel = "krasjrapport-forsok"
+    private static let pauseNokkel = "krasjrapport-pause-til"
+
     private func sendLagrede() async {
         sendeLas.lock()
         if sender { sendeLas.unlock(); return }
         sender = true
         sendeLas.unlock()
         defer { sendeLas.lock(); sender = false; sendeLas.unlock() }
-        let filer = (try? FileManager.default.contentsOfDirectory(at: Self.mappe, includingPropertiesForKeys: nil)) ?? []
+        let lager = UserDefaults.standard
+        var forsok = (lager.dictionary(forKey: Self.forsokNokkel) as? [String: Int]) ?? [:]
+        let filer = (try? FileManager.default.contentsOfDirectory(at: Self.mappe, includingPropertiesForKeys: [.creationDateKey])) ?? []
+        // Rydd først: for gamle rapporter, og tellere for filer som ikke finnes lenger
+        var igjen: [URL] = []
         for fil in filer {
+            let laget = (try? fil.resourceValues(forKeys: [.creationDateKey]))?.creationDate ?? Date()
+            if Date().timeIntervalSince(laget) > Self.maksAlder {
+                try? FileManager.default.removeItem(at: fil)
+            } else {
+                igjen.append(fil)
+            }
+        }
+        let navn = Set(igjen.map(\.lastPathComponent))
+        forsok = forsok.filter { navn.contains($0.key) }
+        defer { lager.set(forsok, forKey: Self.forsokNokkel) }
+        // Etter en avvisning: vent før neste forsøk, så appen ikke spør serveren ved hver oppstart
+        if Date().timeIntervalSince1970 < lager.double(forKey: Self.pauseNokkel) { return }
+        for fil in igjen {
             guard let data = try? Data(contentsOf: fil), let innhold = try? JSONSerialization.jsonObject(with: data) else {
                 try? FileManager.default.removeItem(at: fil); continue
             }
-            if await send(innhold) { try? FileManager.default.removeItem(at: fil) } else { return }
+            switch await send(innhold) {
+            case .sendt:
+                try? FileManager.default.removeItem(at: fil)
+                forsok[fil.lastPathComponent] = nil
+            case .avvist:
+                let n = (forsok[fil.lastPathComponent] ?? 0) + 1
+                if n >= Self.maksForsok {
+                    try? FileManager.default.removeItem(at: fil)
+                    forsok[fil.lastPathComponent] = nil
+                } else {
+                    forsok[fil.lastPathComponent] = n
+                }
+                lager.set(Date().timeIntervalSince1970 + Self.pauseEtterAvvist, forKey: Self.pauseNokkel)
+                return
+            case .feilet:
+                return
+            }
         }
     }
 
-    private func send(_ innhold: Any) async -> Bool {
+    private func send(_ innhold: Any) async -> Svar {
         #if os(macOS)
         let plattform = "mac"
         #else
@@ -92,7 +136,7 @@ public final class Krasjrapport: NSObject, MXMetricManagerSubscriber, @unchecked
         var u = utsname(); uname(&u)
         let enhet = withUnsafeBytes(of: &u.machine) { buf in String(decoding: buf.prefix(while: { b in b != 0 }), as: UTF8.self) }
         let rad: [String: Any] = ["app": app, "plattform": plattform, "versjon": versjon, "enhet": enhet, "data": innhold]
-        guard let body = try? JSONSerialization.data(withJSONObject: rad) else { return true }
+        guard let body = try? JSONSerialization.data(withJSONObject: rad) else { return .sendt }   // kan ikke sendes: fjernes
         var req = URLRequest(url: Self.url)
         req.httpMethod = "POST"
         req.timeoutInterval = 30
@@ -100,8 +144,11 @@ public final class Krasjrapport: NSObject, MXMetricManagerSubscriber, @unchecked
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("return=minimal", forHTTPHeaderField: "Prefer")
         req.httpBody = body
-        guard let (_, resp) = try? await URLSession.shared.data(for: req) else { return false }
+        guard let (_, resp) = try? await URLSession.shared.data(for: req) else { return .feilet }
         let kode = (resp as? HTTPURLResponse)?.statusCode ?? 0
-        return (200..<300).contains(kode) || (400..<500).contains(kode)   // 4xx: ikke prøv igjen
+        if (200..<300).contains(kode) { return .sendt }
+        // 408 og 429 er forbigående (som 5xx). Andre 4xx: serveren avviser raden – behold den og prøv igjen senere.
+        if (400..<500).contains(kode) && kode != 408 && kode != 429 { return .avvist }
+        return .feilet
     }
 }
