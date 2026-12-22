@@ -9,7 +9,7 @@ s=open('/tmp/u.xml').read()
 n=[x for x in re.findall(r'<node[^>]*>',s) if sys.argv[1] in x]
 i=int(sys.argv[2])
 if n:
-    a=list(map(int,re.search(r'bounds="\\[(\d+),(\d+)\\]\\[(\d+),(\d+)\\]"',n[i]).groups())); print((a[0]+a[2])//2,(a[1]+a[3])//2)
+    a=list(map(int,re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',n[i]).groups())); print((a[0]+a[2])//2,(a[1]+a[3])//2)
 PP
 echo "tap $1: $(cat /tmp/tap)"; [ -s /tmp/tap ] && adb shell input tap $(cat /tmp/tap); }
 adb shell input swipe 500 1900 500 500 400; sleep 2
