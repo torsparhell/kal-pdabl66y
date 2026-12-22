@@ -17,3 +17,19 @@ s=s.replace('                    Api.init(applicationContext)\n','''            
                     android.util.Log.i("PROVE", "init ms " + (android.os.SystemClock.uptimeMillis() - t0))
 ''')
 open(p,'w').write(s)
+
+if "rot.viewTree" in open(b+'MainActivity.kt').read():
+    p=b+'MainActivity.kt';s=open(p).read()
+    s=s.replace("            lifecycleScope.launch {\n                withContext","            var tegnet = 0; rot.viewTreeObserver.addOnDrawListener { if (tegnet++ < 3) android.util.Log.i(\"PROVE\", \"DRAW $tegnet klar=$klar bygget=$bygget\") }\n            lifecycleScope.launch {\n                withContext",1)
+    open(p,'w').write(s)
+    p=b+'Skjermer.kt';s=open(p).read()
+    s=s.replace("""        Modifier.fillMaxWidth().heightIn(min = 52.dp)
+            .clickable(role = Role.Checkbox)""","""        Modifier.fillMaxWidth().heightIn(min = 52.dp).then(if (visFrist) Modifier.logg(r.id) else Modifier)
+            .clickable(role = Role.Checkbox)""")
+    s+="""
+fun Modifier.logg(id: String) = this.then(androidx.compose.ui.Modifier.lagt { android.util.Log.i("PROVE", "rad $id y=$it") })
+private fun Modifier.lagt(f: (Int) -> Unit): Modifier = this.then(object : androidx.compose.ui.layout.OnGloballyPositionedModifier { override fun onGloballyPositioned(coordinates: androidx.compose.ui.layout.LayoutCoordinates) { f(coordinates.localToRoot(androidx.compose.ui.geometry.Offset.Zero).y.toInt()) } })
+"""
+    open(p,'w').write(s)
+    p=b+'HjemModell.kt';s=open(p).read()
+    s=s.replace("        henterDratt = true\n","        henterDratt = true; android.util.Log.i(\"PROVE\", \"DRATT\")\n");open(p,'w').write(s)

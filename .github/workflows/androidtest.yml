@@ -16,7 +16,10 @@ jobs:
         with: { gradle-version: "8.11.1" }
       - name: Kjør
         run: |
-          python3 androidtest/patch.py; (cd hjem-android; gradle --no-daemon assembleDebug 2>&1 | tail -15)
+          cp androidtest/patch.py /tmp/p.py; O=hjem-android/app/build/outputs/apk/debug/app-debug.apk
+          python3 /tmp/p.py; (cd hjem-android; gradle --no-daemon assembleDebug 2>&1 | grep -E "^e:|BUILD"); cp $O /tmp/ny.apk
+          git checkout -q .; git fetch -q --depth=1 origin main; git rm -rq hjem-android; git checkout -q FETCH_HEAD -- hjem-android; sed -i 's/        Api.init(applicationContext)/                    Api.init(applicationContext)/' hjem-android/app/src/main/java/no/sparhell/hjem/MainActivity.kt
+          python3 /tmp/p.py; (cd hjem-android; gradle --no-daemon assembleDebug 2>&1 | grep -E "^e:|BUILD"); cp $O /tmp/gammel.apk
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
           S=$ANDROID_HOME/cmdline-tools/latest/bin; I="system-images;android-34;google_apis;x86_64"
           yes | $S/sdkmanager --install emulator platform-tools "$I" > /dev/null
