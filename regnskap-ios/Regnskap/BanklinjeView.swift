@@ -29,7 +29,9 @@ struct BanklinjeView: View {
     @EnvironmentObject var web: FikenWeb
     @EnvironmentObject var store: Store
     @EnvironmentObject var m: SuperforingModell
-    @Environment(\.dismiss) var lukk
+    @Environment(\.dismiss) private var systemLukk
+    @Environment(\.lukkSide) private var lukkSide
+    private func lukk() { if let lukkSide { lukkSide() } else { systemLukk() } }
 
     // Bilag
     /// Treffene fra Fikens bilagssøk. Radene (unike dokumenter) regnes ut én gang når treffene endres, ikke per tegning.
@@ -931,7 +933,9 @@ struct BanklinjeView: View {
         if bilag == nil, let id = forvalgtBilag, let b = store.data.innboks.first(where: { $0.document_id == id }) {
             bilag = J(["id": id, "navn": b.navn ?? b.filnavn ?? "", "beskrivelse": b.beskrivelse ?? ""] as [String: Any])
         }
-        if let f = forslag, erUt { bruk(f) }
+        // Bare første gang: .task går på nytt når Tor kommer tilbake fra kontovelgeren eller bilaget, og da skrev forslaget
+        // over valget hans før autolagringen ble lest (feiljakt 2026-12-22-ko-regnskap-27)
+        if let f = forslag, erUt, !autolagrer { bruk(f) }
         // Hentet i bakgrunnen da lista ble lastet (Tor 10.12.2026) – ellers alle kallene samtidig nå
         let f = await BanklinjeForarbeid.delt.resultat(for: linje, mottaker: mottaker, web: web)
         // Utkast som Fiken selv sier hører til en annen banklinje, vises ikke her: de ble funnet på beløpet alene, og
@@ -1406,7 +1410,7 @@ struct BanklinjeView: View {
         let stamme = (n as NSString).deletingPathExtension
         let kjente = ny ? Set(store.data.innboks.map(\.document_id)) : []
         /// Samme navn, eller hele navnet med noe etter («faktura (1).pdf») – ikke bare lik begynnelse
-        // balance-ok: parentesen står i en tekststreng
+        // balanse-ok: parentesen står i en tekststreng
         func passer(_ t: J) -> Bool {
             let d = (t["dokument"]["navn"].s ?? t["dokument"]["fil"]["name"].s ?? "").fikenTrygg.lowercased()
             return !n.isEmpty && (d == n || d == stamme || d.hasPrefix(stamme + " (") || (stamme.count >= 20 && d.hasPrefix(stamme)))

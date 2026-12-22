@@ -98,6 +98,8 @@ struct FakturaEditor: View {
     /// Fakturautkast: autolagring i Fiken
     @State private var lagrer = false
     @State private var lagretNokkel: String?
+    /// Uvisst om forrige lagring kom fram: linjenes plass i Fiken-utkastet kan ha flyttet seg (feiljakt 2026-12-22-ko-regnskap-28)
+    @State private var nrUsikker = false
     @State private var lagreFeil: String?
     /// Grunnlaget for linjene (skjemasvar, leverandørfakturaer, prisen underveis) – bare for utkast som har det
     @State private var grunnlag: [GrunnlagVare] = []
@@ -265,6 +267,7 @@ struct FakturaEditor: View {
             "deres_ref": mal.deresRef, "var_ref": mal.varRef,
         ]
         if let a = mal.avtrykk { body["avtrykk"] = a }
+        if nrUsikker { body["nr_usikker"] = true }
         body["linjer"] = mal.linjer.filter { !$0.erTom }.map { l -> [String: Any] in
             var x: [String: Any] = ["tekst": l.tekst, "antall": tolkBelop(l.antall) ?? 1, "enhetspris": tolkBelop(l.pris) ?? 0, "mva": l.mva.rawValue]
             if let k = l.konto { x["konto"] = k }
@@ -300,11 +303,12 @@ struct FakturaEditor: View {
                 for (nr, id) in sendte.enumerated() {
                     if let i = mal.linjer.firstIndex(where: { $0.id == id }) { mal.linjer[i].fikenNr = nr }
                 }
+                nrUsikker = false
                 lagretNokkel = nokkel
                 lagreFeil = nil
             } catch {
                 // Uvisst om lagringen kom fram: da vet vi ikke hva Fiken har, og kan ikke melde konflikt med oss selv
-                if FikenWeb.uklart(error) { mal.avtrykk = nil }
+                if FikenWeb.uklart(error) { mal.avtrykk = nil; nrUsikker = true }
                 lagreFeil = norskFeil(error)
                 return
             }
