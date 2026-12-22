@@ -42,10 +42,8 @@ const svar = (status: number, body: unknown) =>
 
 
 
-// HELSESVAR I SYMPTOMER (Tor 21.12.2026: «hun googler symptomer hele tiden – bedre at hun får svar i appen som har mer kontekst»).
-// Rammene: bare når hun spør, svar bygd på loggen hennes, ingen diagnoser eller lister over hva det «kan være», tydelig når hun
-// bør kontakte lege/legevakt, og vennlig påminnelse om hva loggen viser når hun spør om det samme igjen og igjen (helseangst:
-// appen skal gi oversikt og ro, ikke mer å bekymre seg for). Loggen hennes leses her og sendes bare til Anthropic for svaret.
+// HELSESVAR I SYMPTOMER (21.12.2026). Rammene: bare på spørsmål, svar bygd på loggen, ingen diagnoser eller lister over hva det
+// «kan være», og tydelig når noe bør tas med lege eller legevakt. Loggen leses her og sendes bare til Anthropic for svaret.
 const HELSE_REGLER = `
 HELSESPØRSMÅL (bare i Symptomer). Elisabeth kan spørre deg om plagene sine i stedet for å google. Da gjelder dette:
 - Svar bare på det hun spør om, rolig og kort. Bygg svaret på loggen hennes under: hvor ofte, hvor lenge det pleier å vare, hva som har hjulpet, hva som har endret seg. Si hva loggen viser, med tall.

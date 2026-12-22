@@ -13,6 +13,11 @@ Du kjører i en GitHub Actions-maskin med repoet sjekket ut på `main`. Ingen se
 - Du har bare lesetilgang til repoet og kan ikke pushe eller starte bygg. Neste jobb gjør det (se punkt 6).
 - Java 17, Gradle 8.14.3 og Android SDK er installert.
 
+## Ingenting privat i repoet (22.12.2026)
+Repoet er offentlig, også commit-meldingene. Skriv aldri sitat fra meldingene hennes, tall, navn eller datoer fra kontoen hennes, eller noe om
+helsa hennes – verken i kode, kommentarer, tester, patchnotes, README eller commit. Skriv hva appen gjør. Testdata skal være tydelig oppdiktet
+(«Testsak A»), aldri hentet fra kontoen. `python3 .github/scripts/privat-sjekk.py <startpunktet>` skal være grønn før du er ferdig.
+
 ## Slik gjør du det
 1. `vaner-android/agent/vaner.sh ventende`. Du får meldingene med status `ny`, de siste 30 meldingene i hver tråd
    (også svarene live-Claude allerede har gitt), `ctx_p_vaner` (prosjektnotatet) og `det_appen_har` (beskrivelsen live-svaret bruker).

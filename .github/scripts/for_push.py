@@ -374,6 +374,10 @@ def sjekk(bestilt, skisse, bare_kode=False):
         return 0
     kode = sorted(f for f in filer if er_appkode(f))
     stopp = tak_brudd(filer | nye)
+    # Elisabeths ord og tall skal aldri inn i det offentlige repoet (22.12.2026). Skriver bare fil og linje, aldri teksten.
+    privat = subprocess.run([sys.executable, str(ROT / ".github/scripts/privat-sjekk.py"), basis()], capture_output=True, text=True)
+    if privat.returncode == 1 and privat.stdout.strip():
+        stopp.append(privat.stdout.strip())
     strek = "═" * 72
     print(f"\n{strek}\nFØR PUSH – reglene som oftest glipper (BYGG.md, design/TORS-SMAK.md, config chat)\n{strek}")
     if not kode:

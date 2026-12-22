@@ -80,23 +80,23 @@ class Funksjonstester {
         rule.onAllNodesWithText(tekst, substring = substring, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
     private val hodepine = Symptom("h", "Hodepine", Type.EPISODE, rekkefolge = 0, endret = 1)
-    private val arm = Symptom("a", "Venstre arm", Type.FAST, vanlig = 3, fysioPerUke = 3, rekkefolge = 1, endret = 1)
-    private val klar = Data(symptomer = listOf(hodepine, arm), inn = Innstillinger(oppsettFerdig = true, endret = 1))
+    private val fast = Symptom("a", "Testplage", Type.FAST, vanlig = 3, fysioPerUke = 3, rekkefolge = 1, endret = 1)
+    private val klar = Data(symptomer = listOf(hodepine, fast), inn = Innstillinger(oppsettFerdig = true, endret = 1))
 
     @Test
     fun forste_oppstart_velger_symptomer_og_faste_plager() {
         startMed(Data())
         start()
         assertTrue(finnes("Hva vil du følge med på?"))
-        trykk("Arm")
-        // «Fast plage» for Arm: den siste av radene (Hodepine, Mage, Arm).
+        trykk("Kne")
+        // «Fast plage» for Kne: den siste av radene (Hodepine, Mage, Kne).
         rule.onAllNodesWithText("Fast plage", useUnmergedTree = true).fetchSemanticsNodes().let { assertEquals(3, it.size) }
         rule.onAllNodesWithText("Fast plage", useUnmergedTree = true)[2].performClick(); rule.waitForIdle()
         trykk("Start")
         val d = data()
         assertTrue(d.inn.oppsettFerdig)
-        assertEquals(listOf("Hodepine", "Mage", "Arm"), d.aktive.map { it.navn })
-        assertEquals(Type.FAST, d.aktive.first { it.navn == "Arm" }.type)
+        assertEquals(listOf("Hodepine", "Mage", "Kne"), d.aktive.map { it.navn })
+        assertEquals(Type.FAST, d.aktive.first { it.navn == "Kne" }.type)
         assertTrue("Startskjermen vises", finnes("Faste plager", substring = true))
     }
 
@@ -155,7 +155,7 @@ class Funksjonstester {
     fun fast_plage_logges_som_verre_og_pagaar_ikke() {
         startMed(klar)
         start()
-        trykkBeskrivelse("Venstre arm, logg at den er verre")
+        trykkBeskrivelse("Testplage, logg at den er verre")
         trykkBeskrivelse("Styrke 7")
         val h = data().logget.single()
         assertEquals("a", h.symptomId); assertEquals(7, h.styrke); assertFalse(h.pagaar)
@@ -347,7 +347,7 @@ class Funksjonstester {
         startMed(klar)
         val min = Handling.logg(ctx, hodepine, 5)
         val angre = angreBoble.value!!.angre!!
-        Lager.flettInn(ctx) { it.copy(hendelser = it.hendelser + Hendelse("annen", arm.id, naa, 3, endret = 5)) }
+        Lager.flettInn(ctx) { it.copy(hendelser = it.hendelser + Hendelse("annen", fast.id, naa, 3, endret = 5)) }
         angre()
         assertFalse("Det fra den andre telefonen ble slettet", data().hendelser.single { it.id == "annen" }.slettet)
         assertTrue(data().hendelser.single { it.id == min }.slettet)

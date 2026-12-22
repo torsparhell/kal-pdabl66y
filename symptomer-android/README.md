@@ -1,6 +1,6 @@
 # Symptomer (Android) – Elisabeths symptomlogg
 
-Startet 21.12.2026 (Elisabeth: «Kan du lage en symptomapp for meg? Som jeg kan spore hodepiner og mageproblemer og sånn med?»).
+Startet 21.12.2026.
 
 - Pakkenavn: `no.sparhell.symptomer` (kan ikke endres etter at appen er laget i Play Console)
 - Workflow: `.github/workflows/symptomer-android.yml` – funksjonstester som sperre, signert AAB (release `symptomer-android`, fila `Symptomer.aab`). Grener `symptomer-test/**` kjører bare tester og bygg.
@@ -9,7 +9,7 @@ Startet 21.12.2026 (Elisabeth: «Kan du lage en symptomapp for meg? Som jeg kan 
 - Konto: samme som Vaner. Data: `trening_data` med `app = 'symptomer'`, låst per bruker; telefonen har en kopi; to telefoner flettes per ting (sist endret vinner, slettet står igjen som merke).
 - Chat: `trening_meldinger` (`app = 'symptomer'`), live-svar fra `trening-claude`. I Symptomer kan hun også spørre om helsa: svarene bygger på loggen hennes, ingen diagnoser, tydelig om lege/legevakt (`HELSE_REGLER` i `trening/supabase/trening-claude/index.ts`). Ønsker bygges av `trening-claude.yml` med den harde kontrollen.
 - **Personvern:** skjermbildet til Claude gjøres uskarpt med «Tallene dine er skjult» (`Skjul`, `SkjulForSkjermbilde`).
-- Elisabeths data er hellige: Tor skal aldri se dem. Testene bruker bare oppdiktede data.
+- Elisabeths data er hellige: Tor skal aldri se dem. Testene bruker bare oppdiktede data. Ingenting privat i repoet: se `vaner-android/REGLER.md`.
 
 ## Slik er appen bygget (0.1.0)
 - **I dag** (`IDag.kt`): «Hjalp det?»-kort, Pågår nå (Bedre/Verre/Over), Faste plager (liten graf 14 dager, vanlig nivå, fysio «x av y denne uka» med Gjort), Syklus-rad (når på), Logg noe nytt (episoder som brikker, Nytt, Bra dag), dagens logg.
