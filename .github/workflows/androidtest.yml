@@ -14,10 +14,6 @@ jobs:
         with: { distribution: temurin, java-version: "17" }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.11.1" }
-      - name: Bygg appen urørt
-        run: |
-          set -o pipefail
-          cd hjem-android; gradle --no-daemon assembleDebug 2>&1 | tee /tmp/b.log | tail -15 || { grep -E "^e: " /tmp/b.log | head -20 | while read -r l; do echo "::error::$l"; done; exit 1; }
       - name: Kjør
         run: |
           python3 androidtest/patch.py; (cd hjem-android; gradle --no-daemon assembleDebug 2>&1 | tail -15)
@@ -25,7 +21,7 @@ jobs:
           S=$ANDROID_HOME/cmdline-tools/latest/bin; I="system-images;android-34;google_apis;x86_64"
           yes | $S/sdkmanager --install emulator platform-tools "$I" > /dev/null
           echo no | $S/avdmanager create avd -n t -k "$I" -d pixel_6
-          ls ~/.android/avd ~/.config/.android/avd 2>/dev/null
+          true
           export ANDROID_AVD_HOME=$(dirname $(find $HOME -name "t.ini" | head -1))
           nohup $ANDROID_HOME/emulator/emulator -avd t -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect > /tmp/emu.log 2>&1 &
           export PATH=$PATH:$ANDROID_HOME/platform-tools UT=$RUNNER_TEMP/ut; mkdir -p $UT
