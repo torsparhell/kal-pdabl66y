@@ -45,6 +45,20 @@ globalThis.RO = globalThis.RO || (() => {
   const juster = (innst, side) => innst.sider[side] || {};
   const pauset = (innst, side) => !!juster(innst, side).pauset;
 
+  // Har blokkeringen pusterom? Eldre data: modusen «pusterom» og det globale «Etter 10 s» blir pusterom per nettsted.
+  const harPusterom = (b, innst) => b.modus === 'pusterom' || (b.pusterom ?? innst.aapneLikevel !== 'aldri');
+  // Blokkeringen som stopper verten nå, eller undefined. `tillatt` = det som er åpnet i pusterommet: { nøkkel: til når }.
+  // Dekker flere blokkeringer samme vert (google.com og news.google.com), er ett pusterom nok: verten han åpnet, er åpen
+  // for alle blokkeringer med pusterom. En uten pusterom stopper alltid, og vises først, så han aldri venter for ingenting
+  // (kontroll 2026-12-22-ko-ro-5).
+  const vertNokkel = (vert) => '@' + vert.replace(/^www\./, '');
+  const stopper = (innst, tillatt, vert, naa = Date.now()) => {
+    const gjelder = innst.blokkert.filter((b) => passer(vert, b.side) && aktiv(b, new Date(naa)));
+    const aapen = (n) => ((tillatt || {})[n] || 0) > naa;
+    return gjelder.find((b) => !harPusterom(b, innst))
+      || gjelder.find((b) => !aapen(b.side) && !aapen(vertNokkel(vert)));
+  };
+
   // Er en blokkering aktiv nå? Dager 1 = mandag … 7 = søndag, fra/til i minutter etter midnatt.
   const aktiv = (b, naa = new Date()) => {
     if (b.modus !== 'tider') return true;
@@ -131,5 +145,5 @@ globalThis.RO = globalThis.RO || (() => {
     return n.fjern;
   };
 
-  return { api, send, STANDARD, fyll, hent, lytt, nettsted, renSide, passer, juster, pauset, aktiv, beskriv, boble, feilbanner };
+  return { api, send, STANDARD, fyll, hent, lytt, nettsted, renSide, passer, harPusterom, vertNokkel, stopper, juster, pauset, aktiv, beskriv, boble, feilbanner };
 })();
