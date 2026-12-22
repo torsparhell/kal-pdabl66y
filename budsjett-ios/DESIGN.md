@@ -6,13 +6,14 @@
 
 ## GJELDER NÅ (sammendrag – les dette først)
 Skrevet 20.12.2026 ut fra seksjonene under (ikke fra koden). Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her. Navnet i parentes er seksjonen med detaljene.
-Dekker til og med: Nettoformue sier fra når en konto er skjult (13.12.2026)
+Dekker til og med: Nettoformue sier fra når en konto er skjult (13.12.2026) og faste regler (22.12.2026)
 - **Farge:** systemets blå, grønn for «Klar til fordeling».
 - **Budsjett-fanen:** regnearket med fire kolonner (flest kategorier på den lave skjermen); kolonnetitlene er første rad i lista. Måneden som tittel med meny (`toolbarTitleMenu`), ingen piler i egen linje. «Klar til fordeling» som grønn linje under tittelen, ikke helgrønt felt. (Vedtatt)
 - **Søylen og fanene:** Fordel automatisk uthevet i søylen, innboksen med systemets `.badge()`. Fanelinja Budsjett, Kontoer, Plan er systemets `TabView`. (Vedtatt)
 - **Indre skjerm:** kategorien åpnes i `.inspector` til høyre, ikke som ark. (Vedtatt)
 - **Skjulte kontoer:** «Skjul» virker med en gang med angreboble («Sparekonto skjult  Angre», 6 s). Innstillinger → «Skjulte kontoer  N ›» under Kategorier åpner lista med «Vis igjen»; Mac har knappen «Skjulte kontoer  N» i Kontoer-fanen. (Skjulte kontoer)
 - **Nettoformue:** grå fotnote «Uten N skjulte kontoer» under Nettoformue bare når noe er skjult; trykk åpner den samme `SkjulteKontoerView`. Mac har ingen nettoformue-sum, så ingen fotnote der. (Nettoformue sier fra når en konto er skjult)
+- **«Bruk alltid for» / «Husk valget»:** av fra start på iPhone og Mac. Uten fast regel foreslås kategorien fra sist. Mac forklarer på og av når pekeren holdes over. (Faste regler bare når Tor slår dem på, 22.12.2026)
 
 # Historikk – beslutningene slik de ble tatt, eldst først
 
@@ -48,3 +49,7 @@ Dekker til og med: Nettoformue sier fra når en konto er skjult (13.12.2026)
 - Mac: knappene «Inntekt mot utgift» og «Alder på pengene» i verktøylinja i Plan åpner de samme sidene som ark. Samme fil (Rapporter.swift) på begge.
 - Forbruk per kategori over tid fantes fra før («Over tid» → Utgifter) og er ikke endret.
 - Ved sammenslåing: legg ut budsjett-funksjonen på nytt (ny handling pengealder_historikk). Ingen databaseendring.
+## Faste regler bare når Tor slår dem på (Tor 22.12.2026)
+- «Bruk alltid for «…»» på en transaksjon og «Husk valget» i gjennomgangen er av fra start på iPhone og Mac (før: på på iPhone, av på Mac). Tor: «kjør din anbefaling … av som default men med en god beskrivelse på hover på macOS».
+- Grunnen: ett uvanlig kjøp skal ikke bli en fast regel uten at han merker det. Budsjett foreslår uansett kategorien han brukte sist hos samme mottaker.
+- Mac: hover på bryteren sier hva På og Av gjør.

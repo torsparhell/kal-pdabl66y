@@ -14,7 +14,8 @@ struct TransaksjonEditor: View {
     @State var motpart = ""
     @State var notat = ""
     @State var valg: KategoriValg = .ingen
-    @State var husk = true
+    /// Av fra start på iPhone og Mac (Tor 22.12.2026): en fast regel lages bare når han slår den på. Uten regel foreslås kategorien fra sist.
+    @State var husk = false
     @State var splitt = false
     @State var deler: [Del] = []
     @State var lagrer = false

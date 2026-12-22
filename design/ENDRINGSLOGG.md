@@ -1297,3 +1297,6 @@ Hele beskrivelsen: `brev-windows/DESIGN.md` «Ni ting uten skisse». Ikke prøvd
 ## 22.12.2026 – Kontroll runde tre: Møter 0.8.58 / 0.4.55, Budsjett, Jobb 0.4.48
 - Ingen skjermer, knapper eller menyer er endret. Møter: linja di i et Politikk-tema kan ikke skrives i før temaet er hentet. Artefakten viser ikke strøkne saker i «Ta stilling», som appene (kilden er rettet, ikke publisert).
 - Angre: revert commitene «… kontroll runde tre …».
+
+## 22.12.2026 – Budsjett iOS 0.4.9 / Mac 1.0.15: «Bruk alltid for» er av fra start
+- «Bruk alltid for «…»» og «Husk valget» er av fra start på iPhone, som på Mac. Mac forklarer på og av når pekeren holdes over bryteren (Tor 22.12.2026). Angre: sett `husk = true` i TransaksjonEditor.swift og ForslagView.swift.

@@ -364,7 +364,7 @@ struct MacGjennomgang: View {
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 Toggle(isOn: $husk) { Label("Husk valget", systemImage: "wand.and.rays") }
-                    .help("Når du velger en annen kategori: bruk den alltid for samme mottaker")
+                    .help("På: kategorien du velger, blir en fast regel for samme mottaker, og nye kjøp der får den automatisk.\nAv: valget gjelder bare transaksjonen du endrer. Neste gang foreslår Budsjett kategorien du brukte sist.")
                 Button { Task { await godkjenn(Array(valgte)) } } label: { Label("Godta valgte", systemImage: "checkmark.circle") }
                     .keyboardShortcut(.return, modifiers: .command)
                     .disabled(valgte.isEmpty)
@@ -592,6 +592,7 @@ struct MacTransaksjonEditor: View {
                         }
                         if !valg.isEmpty && !valg.hasPrefix("o:") && !motpart.isEmpty {
                             Toggle("Bruk alltid for «\(motpart)»", isOn: $husk)
+                                .help("På: lager en fast regel. Nye kjøp hos «\(motpart)» får denne kategorien automatisk. Regelen kan slettes under Regler i Innstillinger.\nAv: gjelder bare dette kjøpet. Neste gang foreslår Budsjett kategorien du brukte sist hos «\(motpart)».")
                         }
                     }
                 }

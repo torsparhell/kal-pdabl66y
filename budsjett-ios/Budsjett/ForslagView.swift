@@ -155,7 +155,8 @@ struct ForslagKort: View {
     let t: Transaksjon
     /// Kategorien som er valgt, og mottakeren når valget skal huskes. Innboksen lagrer og oppdaterer lista.
     let vedValg: (_ kategori: String, _ motpart: String?) -> Void
-    @State var husk = true
+    /// Av fra start, som på Mac og i «Bruk alltid for» (Tor 22.12.2026)
+    @State var husk = false
     @State var visVelger = false
     @State var valg: KategoriValg = .ingen
     @State var visSkrivSelv = false
