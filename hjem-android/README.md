@@ -24,3 +24,7 @@ Samme data og strekformat for tegninger som iPhone-appen og nettsiden.
 ## Kryptert innlogging (0.3.4, 12.12.2026)
 - Tilgangs- og fornyelsesnøkkelen ligger nå kryptert (`EncryptedSharedPreferences`, nøkkel i Android Keystore), ikke i de vanlige innstillingene.
 - Ved første oppstart flyttes nøklene fra de gamle innstillingene, så ingen blir logget ut. Andre innstillinger og bufferen ligger der de lå.
+
+## Oppstart og bevegelse (0.3.16, 22.12.2026)
+- Nøkkellageret og den lagrede kopien leses utenfor hovedtråden. Androids eget startbilde står til den første ekte skjermen er bygget, så ingenting blinker.
+- Radene glir når noe krysses av, slettes eller legges til (`Rader.kt`). E-ink tegner uten bevegelse. Dra ned for å hente nytt.
