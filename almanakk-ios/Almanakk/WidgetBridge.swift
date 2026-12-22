@@ -33,7 +33,8 @@ final class WidgetBridge {
         // Uendret innhold lagres og sendes ikke på nytt (ytelse 22.12.2026): før ble alle widgetene tegnet på nytt og
         // klokka fikk en ny pakke etter hver henting, også når ingenting var endret. Dagen er med, så det alltid
         // skrives etter midnatt.
-        let iPhone = snapshot(store, from: CalendarMath.add(.day, -1, to: start), days: 33, jobb: jobb)
+        // Vaktdetaljene fra Jobb er ikke med her: bare klokka viser dem
+        let iPhone = snapshot(store, from: CalendarMath.add(.day, -1, to: start), days: 33, jobb: nil)
         let iPhoneBilde = Self.bilde(iPhone, dag: start)
         if iPhoneBilde != sistIPhone {
             sistIPhone = iPhoneBilde

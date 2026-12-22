@@ -52,16 +52,18 @@ struct NesteProvider: TimelineProvider {
             }
         }
         let tider = Array(Set(punkter)).sorted().prefix(30)
-        let entries = tider.map { entry(at: $0, snap: .some(snap)) }
+        // Valgt sett leses fra nøkkelringen én gang for hele tidslinjen, ikke for hver av opptil 30 oppføringer (ytelse 22.12.2026)
+        let sett = KlokkeValg.hent()
+        let entries = tider.map { entry(at: $0, snap: .some(snap), sett: .some(sett)) }
         let neste = KlokkeFormat.cal.date(byAdding: .hour, value: 6, to: nå) ?? nå
         completion(Timeline(entries: entries, policy: .after(tider.count > 1 ? (tider.last ?? neste) : neste)))
     }
 
-    private func entry(at nå: Date, snap lastet: WidgetSnapshot?? = nil) -> NesteEntry {
+    private func entry(at nå: Date, snap lastet: WidgetSnapshot?? = nil, sett valgt: String?? = nil) -> NesteEntry {
         guard let snap = lastet ?? WidgetSnapshot.load() else {
             return NesteEntry(date: nå, neste: nil, hex: "#2173F2", harData: false, relevance: nil)
         }
-        let neste = snap.nesteHendelse(sett: KlokkeValg.hent(), etter: nå)
+        let neste = snap.nesteHendelse(sett: valgt ?? KlokkeValg.hent(), etter: nå)
         return NesteEntry(date: nå, neste: neste, hex: neste.map { snap.hex(for: $0.calendarKey) } ?? "#2173F2",
                           harData: true, relevance: relevans(neste, nå: nå))
     }

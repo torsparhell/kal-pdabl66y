@@ -524,17 +524,20 @@ struct HurtigFelt: View {
         }
     }
 
+    // Lages én gang – forhåndsvisningen tegnes for hvert tegn (ytelse 22.12.2026)
+    private static func formatter(_ format: String) -> DateFormatter {
+        let f = DateFormatter(); f.locale = Locale(identifier: "nb_NO"); f.dateFormat = format; return f
+    }
+    private static let dagFormat = formatter("EEEE d. MMMM")
+    private static let dagTidFormat = formatter("EEEE d. MMMM 'kl.' HH:mm")
+    private static let tidFormat = formatter("HH:mm")
+
     static func når(_ r: Hurtigtolk.Resultat) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "nb_NO")
         if r.allDay {
-            f.dateFormat = "EEEE d. MMMM"
-            let a = f.string(from: r.start).capitalizedFirst
-            return CalendarMath.cal.isDate(r.start, inSameDayAs: r.end) ? "Hele dagen, " + a : "Hele dagen, " + a + " – " + f.string(from: r.end)
+            let a = dagFormat.string(from: r.start).capitalizedFirst
+            return CalendarMath.cal.isDate(r.start, inSameDayAs: r.end) ? "Hele dagen, " + a : "Hele dagen, " + a + " – " + dagFormat.string(from: r.end)
         }
-        f.dateFormat = "EEEE d. MMMM 'kl.' HH:mm"
-        let t = DateFormatter(); t.locale = f.locale; t.dateFormat = "HH:mm"
-        return f.string(from: r.start).capitalizedFirst + "–" + t.string(from: r.end)
+        return dagTidFormat.string(from: r.start).capitalizedFirst + "–" + tidFormat.string(from: r.end)
             + (CalendarMath.cal.isDate(r.start, inSameDayAs: r.end) ? "" : " (neste dag)")
     }
 }

@@ -349,29 +349,43 @@ final class MoteforslagStore: ObservableObject {
         _ = try await request("mote_forslag?id=eq." + f.id.uuidString, method: "PATCH", body: rad)
         UserDefaults.standard.removeObject(forKey: husk)
         let ikkeFjernet = await fjernHold(f, calendar: calendar)
-        await hent()
+        endreLokalt(f.id) { $0.status = "avgjort"; $0.valgtTid = tid.id; if let h = rad["hendelse"] as? String { $0.hendelse = h } }
         siFra(ikkeFjernet)
         return id
+    }
+
+    /// Endringen vises med en gang, og lista hentes i bakgrunnen uten at siden står låst med hjul (ytelse 22.12.2026:
+    /// før ventet «Velg», «Avlys», «Slett», «Legg til» og «Avvis» på at alle undersøkelsene ble hentet på nytt)
+    private func endreLokalt(_ id: UUID, _ endring: (inout Moteforslag) -> Void) {
+        if let i = forslag.firstIndex(where: { $0.id == id }) { endring(&forslag[i]) }
+        Task { await hent() }
     }
 
     /// «Legg til» eller «Avvis» for en som er ny på lenken (skisse B, 21.12.2026)
     func godkjenn(_ s: Moteforslag.Svar, _ ja: Bool) async throws {
         _ = try await request("mote_forslag_svar?id=eq." + s.id.uuidString, method: "PATCH", body: ["godkjent": ja])
-        await hent()
+        if let f = forslag.first(where: { $0.svar.contains { $0.id == s.id } }) {
+            endreLokalt(f.id) { f in
+                if let i = f.svar.firstIndex(where: { $0.id == s.id }) { f.svar[i].godkjent = ja }
+            }
+        } else {
+            await hent()
+        }
     }
 
     func avlys(_ f: Moteforslag, calendar: CalendarStore) async throws {
         let ikkeFjernet = await fjernHold(f, calendar: calendar)
         _ = try await request("mote_forslag?id=eq." + f.id.uuidString, method: "PATCH",
                               body: ["status": "avlyst", "oppdatert": Self.iso.string(from: Date())])
-        await hent()
+        endreLokalt(f.id) { $0.status = "avlyst" }
         siFra(ikkeFjernet)
     }
 
     func slett(_ f: Moteforslag, calendar: CalendarStore) async throws {
         let ikkeFjernet = f.åpen ? await fjernHold(f, calendar: calendar) : 0
         _ = try await request("mote_forslag?id=eq." + f.id.uuidString, method: "DELETE")
-        await hent()
+        forslag.removeAll { $0.id == f.id }
+        Task { await hent() }
         siFra(ikkeFjernet)
     }
 

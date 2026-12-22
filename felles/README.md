@@ -10,7 +10,7 @@ så en endring her bygger alle appene som bruker pakken.
 ## Hva som ligger her
 | Fil | Innhold | Brukes av |
 |---|---|---|
-| `Krasjrapport.swift` | Krasjrapporter til Supabase (MetricKit). Fra 22.12.2026 også måletallene én gang i døgnet (oppstartstid, hengetid, rullehakk, avslutninger i bakgrunnen) med `data.type = "metrikk"` – bare tall, beholdes 30 dager. **Jobb sender ikke måletall** (personvernløftet), verken fra koden eller gjennom policyen i databasen | Alle iOS- og Mac-appene |
+| `Krasjrapport.swift` | Krasjrapporter til Supabase (MetricKit). Fra 22.12.2026 også måletallene én gang i døgnet (oppstartstid, hengetid, rullehakk, avslutninger i bakgrunnen) med `data.type = "metrikk"` – bare tall, beholdes 30 dager. **Jobb bruker den ikke** (Tor 22.12.2026: Jobb sender ingenting til Tors server), og policyen i databasen avviser alt fra Jobb | Alle iOS- og Mac-appene unntatt Jobb |
 | `GoogleAuth.swift` | «Logg inn med Google» (OAuth + PKCE), fornying av tilgangsnøkler | Almanakk og Brev (iOS/Mac) |
 | `Yr.swift` | `DayWeather` og henting av værvarsel fra Yr | Almanakk og Brev (iOS/Mac) |
 | `Komprimering.swift` | Krymper bilder på enheten før opplasting (høyst 1600 px, JPEG 75 %, Tor 14.12.2026). Ikke for Fiken-bilag. Plan: ctx dok-komprimering | Møter (opplasting, Politikk), Gjøreliste (vedlegg) |
