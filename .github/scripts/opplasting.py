@@ -174,8 +174,8 @@ def utlop(tekst):
     return tid(til) if til else None
 
 
-def kjoringer(app):
-    return api(f"/actions/workflows/{app}.yml/runs?branch=main&per_page=40")["workflow_runs"]
+def kjoringer(app, gren="main"):
+    return api(f"/actions/workflows/{app}.yml/runs?branch={gren}&per_page=40")["workflow_runs"]
 
 
 # --- I workflowene --------------------------------------------------------------------------------------
@@ -218,7 +218,7 @@ def port():
     try:
         app = utgave()
         s = hent()
-        runs = kjoringer(app)
+        runs = kjoringer(app, os.environ.get("GITHUB_REF_NAME") or "main")
         if os.environ.get("GITHUB_RUN_ID"):      # denne kjøringen kan mangle i lista
             runs.append(api(f"/actions/runs/{os.environ['GITHUB_RUN_ID']}"))
         bestilt = er_bestilt(runs, s.sist_opp(app), s.na)
