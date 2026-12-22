@@ -103,7 +103,23 @@ def hent(sti, runner=False):
             if e.code == 304 and gammel:
                 return gammel[1]
             feil = e
+            forklar(e, "RUNNER_TOKEN" if n and n == os.environ.get("RUNNER_TOKEN") else "github.token" if n else "uten nøkkel", sti)
     raise feil
+
+
+def forklar(e, nokkel, sti):
+    """Skriver hvorfor GitHub sa nei (grense, utløpt eller manglende rettighet). Aldri selve nøkkelen."""
+    h = e.headers
+    try:
+        tekst = json.loads(e.read()).get("message", "")[:200]
+    except Exception:  # noqa: BLE001
+        tekst = ""
+    igjen = h.get("X-RateLimit-Remaining")
+    nullstilles = h.get("X-RateLimit-Reset")
+    kl = dt.datetime.fromtimestamp(int(nullstilles), dt.timezone.utc).strftime("%H:%M UTC") if nullstilles else "?"
+    print(f"GitHub svarte {e.code} på {sti.split('?')[0]} med {nokkel}: «{tekst}» – igjen {igjen} av {h.get('X-RateLimit-Limit')} "
+          f"(brukt {h.get('X-RateLimit-Used')}, nullstilles {kl}), Retry-After {h.get('Retry-After')}, "
+          f"nøkkelen utløper {h.get('github-authentication-token-expiration') or 'ikke oppgitt'}", flush=True)
 
 
 def tid(s):
