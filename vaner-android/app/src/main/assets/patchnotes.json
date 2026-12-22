@@ -1,5 +1,12 @@
 [
   {
+    "versjon": "0.9.15",
+    "dato": "2026-12-22",
+    "punkter": [
+      "Oppgaver du allerede har krysset av uten å få poeng, får nå poengene sine."
+    ]
+  },
+  {
     "versjon": "0.9.14",
     "dato": "2026-12-22",
     "punkter": [

@@ -90,6 +90,18 @@ object PoengRegler {
         return ny.copy(poeng = p)
     }
 
+    /** Etterbetaling (Elisabeth 22.12.2026): ferdige oppgaver fra de siste 7 dagene som står uten poeng (avkrysset før oppgaver alltid ga poeng) får poengene sine nå. */
+    fun etterbetal(d: Data, idag: LocalDate): Data {
+        val mangler = d.oppgaver.filter { o ->
+            o.gjort && "o:${o.id}" !in d.poeng &&
+                !(o.frist ?: o.planlagt ?: o.opprettet).isBefore(idag.minusDays(7))
+        }
+        if (mangler.isEmpty()) return d
+        val p = d.poeng.toMutableMap()
+        mangler.forEach { o -> oppgave(o, idag)?.let { p["o:${o.id}"] = it } }
+        return d.copy(poeng = p)
+    }
+
     /** Oppdaterer poengene etter at en oppgave ble krysset av eller fikk haken fjernet. */
     fun etterOppgave(gammel: Data, ny: Data, id: String, idag: LocalDate): Data {
         val o = ny.oppgaver.firstOrNull { it.id == id } ?: return ny

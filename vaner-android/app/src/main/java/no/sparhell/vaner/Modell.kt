@@ -388,8 +388,9 @@ object Lager {
             runCatching { f.copyTo(File(ctx.filesDir, f.name + ".bad"), overwrite = true) }
             Data()
         } else Data()
-        _data.value = d
-        return d
+        val d2 = PoengRegler.etterbetal(d, LocalDate.now())
+        _data.value = d2
+        return d2
     }
 
     @Synchronized
@@ -407,7 +408,7 @@ object Lager {
     }
 
     fun endre(ctx: Context, endring: (Data) -> Data) {
-        synchronized(this) { val gammel = last(ctx); skriv(ctx, stemple(gammel, endring(gammel))) }
+        synchronized(this) { val gammel = last(ctx); skriv(ctx, stemple(gammel, PoengRegler.etterbetal(endring(gammel), LocalDate.now()))) }
         Sky.planleggPush(ctx)
     }
 

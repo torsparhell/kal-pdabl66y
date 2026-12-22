@@ -1335,6 +1335,23 @@ class Funksjonstester {
         assertEquals(1 + PoengRegler.IGJEN_BONUS + 1 + 2 + PoengRegler.RUTINE_BONUS, data().langPoeng())
     }
 
+    /** Etterbetaling: en oppgave som ble krysset av uten poeng får poeng neste gang noe endres. */
+    @Test
+    fun poeng_oppgaveUtenPoengEtterbetales() {
+        val i = LocalDate.now()
+        Lager.erstatt(ctx, Data(oppgaver = listOf(
+            Oppgave(id = "g1", tittel = "Pakke julegaver", frist = i.minusDays(3), opprettet = i.minusDays(8), gjort = true),
+            Oppgave(id = "g2", tittel = "Ny sak", planlagt = i, opprettet = i),
+        )))
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        trykk("Oppgaver")
+        rule.onAllNodes(hasContentDescription("Kryss av Ny sak")).onFirst().performClick(); rule.waitForIdle()
+        androidx.test.espresso.Espresso.pressBack(); rule.waitForIdle()
+        assertEquals("ferdig oppgave uten poeng får poeng", 1, data().poeng["o:g1"]?.p)
+        assertEquals(1, data().poeng["o:g2"]?.p)
+    }
+
     /** Krav 4: hun lager belønninger selv med pris og type, bruker dem, og daglige poeng nullstilles hver dag mens langtidspoeng blir. */
     @Test
     fun belonninger_lagesPrisesOgBrukes() {
