@@ -112,7 +112,9 @@ struct KvitteringSakView: View {
     @EnvironmentObject var store: Store
     @ObservedObject private var saker = KvitteringSaker.delt
     @ObservedObject private var disk = GoogleDisk.delt
-    @Environment(\.dismiss) private var lukk
+    @Environment(\.dismiss) private var systemLukk
+    @Environment(\.lukkSide) private var lukkSide
+    private func lukk() { if let lukkSide { lukkSide() } else { systemLukk() } }
 
     @State private var visBilder = false
     @State private var visFiler = false

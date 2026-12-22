@@ -48,7 +48,9 @@ extension Store {
 
 struct FestVedleggView: View {
     @EnvironmentObject var store: Store
-    @Environment(\.dismiss) private var lukk
+    @Environment(\.dismiss) private var systemLukk
+    @Environment(\.lukkSide) private var lukkSide
+    private func lukk() { if let lukkSide { lukkSide() } else { systemLukk() } }
     @State private var valgt: Set<Int> = []
     @State private var startet = false
     @State private var fester = false

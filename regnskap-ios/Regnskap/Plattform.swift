@@ -12,6 +12,19 @@ import AppKit
 // `.soyleTopp` og `.soyleBunn` ligger i felles/Regnskap/RegnskapPlattform.swift fra 13.12.2026, så bilagsvisningen
 // (felles/Regnskap/EHFVisning.swift) kan bruke dem i Brev også.
 
+private struct LukkSideNokkel: EnvironmentKey {
+    static var defaultValue: (() -> Void)? { nil }
+}
+
+extension EnvironmentValues {
+    /// Hva «lukk» gjør når en side står rett i Mac-vinduet (Magasin) og ikke er åpnet oppå en annen. Systemets `dismiss` lukker
+    /// da hele vinduet (feiljakt 2026-12-22-ko-regnskap-26). nil = systemets egen lukking, som på iPhone.
+    var lukkSide: (() -> Void)? {
+        get { self[LukkSideNokkel.self] }
+        set { self[LukkSideNokkel.self] = newValue }
+    }
+}
+
 extension View {
     /// Stor tittel på iPhone (Mac har bare én slags)
     @ViewBuilder func tittelStor() -> some View {

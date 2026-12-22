@@ -116,7 +116,9 @@ struct VippsSamleView: View {
     @EnvironmentObject var web: FikenWeb
     @EnvironmentObject var store: Store
     @ObservedObject private var vm = VippsSamleModell.delt
-    @Environment(\.dismiss) private var lukk
+    @Environment(\.dismiss) private var systemLukk
+    @Environment(\.lukkSide) private var lukkSide
+    private func lukk() { if let lukkSide { lukkSide() } else { systemLukk() } }
 
     @State private var fravalgt: Set<Int> = []
     @State private var forer = false
@@ -204,7 +206,10 @@ struct VippsSamleView: View {
                 .disabled(valgte.isEmpty || forer)
             }
         }
-        .navigationDestination(item: $apen) { l in BanklinjeView(linje: l, bankkonto: m.konto(for: l)) }
+        .navigationDestination(item: $apen) { l in
+            // Åpnet oppå denne siden: lukkes som vanlig, tilbake hit
+            BanklinjeView(linje: l, bankkonto: m.konto(for: l)).environment(\.lukkSide, nil)
+        }
         .task {
             if !venter.isEmpty, feil == nil {
                 feil = "Overføringen til Arrangementer venter for \(venter.map(\.navn).joined(separator: ", ")). Inntektene er ført – Prøv igjen gjør bare overføringen."

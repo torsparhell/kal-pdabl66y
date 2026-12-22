@@ -533,6 +533,13 @@ async function utkastLagre(b: any) {
   /** Linja i Fiken som appens linje kom fra: plassen fra utkast_hent, ellers (eldre app) samme tekst */
   const gammelFor = (l: any) => {
     const nr = typeof l.nr === "number" ? l.nr : NaN;
+    // Forrige lagring kan ha kommet fram uten at appen fikk svaret, og da er plassene kanskje flyttet (en linje slettet):
+    // teksten først, og plassen bare når antallet linjer er det samme (feiljakt 2026-12-22-ko-regnskap-28)
+    if (b.nr_usikker === true) {
+      const i = gamle.findIndex((g, j) => !brukt.has(j) && String(g.description ?? "") === String(l.tekst ?? ""));
+      if (i >= 0) { brukt.add(i); return gamle[i]; }
+      if (gamle.length !== b.linjer.length) return null;
+    }
     if (Number.isInteger(nr) && nr >= 0 && nr < gamle.length && !brukt.has(nr)) { brukt.add(nr); return gamle[nr]; }
     if (l.nr === undefined || l.nr === null) {
       const i = gamle.findIndex((g, j) => !brukt.has(j) && String(g.description ?? "") === String(l.tekst ?? ""));
@@ -580,7 +587,9 @@ async function utkastLagre(b: any) {
   // fram uten at appen fikk svaret), er det ingen konflikt. Eldre apper sender ikke avtrykk og lagrer som før.
   if (b.avtrykk) {
     const naa = await avtrykkAv(u);
-    if (naa !== String(b.avtrykk) && naa !== await avtrykkAv(body)) {
+    if (naa !== String(b.avtrykk)) {
+      // Alt lagret slik (kallet ble sendt på nytt av appen): ikke skriv igjen – linjenes plasser gjelder utkastet slik det var før
+      if (naa === await avtrykkAv(body)) return { ok: true, uuid: u.uuid, sum: sumAv(u), avtrykk: naa };
       throw new Feil("Utkastet er endret på en annen enhet eller i Fiken etter at du åpnet det her. Lukk det og åpne det på nytt.", 409);
     }
   }

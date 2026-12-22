@@ -249,6 +249,10 @@ const MND_RE = "(jan(?:uar)?|feb(?:ruar)?|mars?|apr(?:il)?|mai|juni?|juli?|aug(?
 type Span = { fra: string; til: string };
 const iso = (y: number, m: number, d: number) => `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 
+/** Året til en måned skrevet uten år, ut fra kjøpet. Kjøpt i november/desember for et kurs i januar/februar (høyst to måneder
+ *  fram) er neste år – før ble det januar samme år, og kurset så feil ut (feiljakt 2026-12-22-ko-regnskap-30). */
+const aarFor = (mm: number, aar: number, kjopMnd: number) => mm + 12 - kjopMnd <= 2 ? aar + 1 : mm > kjopMnd + 1 ? aar - 1 : aar;
+
 /** «7-8 okt», «7.–8. oktober 2026», «14. okt» → dager. aar = kjøpets år (måned etter kjøpet = året før). */
 function tekstSpenn(t: string, aar: number, kjopMnd: number): Span[] {
   const ut: Span[] = [];
@@ -256,7 +260,7 @@ function tekstSpenn(t: string, aar: number, kjopMnd: number): Span[] {
   for (const m of t.matchAll(re)) {
     const fra = Number(m[1]), til = m[2] ? Number(m[2]) : fra, mm = MND_NR[m[3].toLowerCase().slice(0, 3)];
     if (!mm || fra < 1 || til > 31 || til < fra) continue;
-    const y = m[4] ? Number(m[4]) : (mm > kjopMnd + 1 ? aar - 1 : aar);
+    const y = m[4] ? Number(m[4]) : aarFor(mm, aar, kjopMnd);
     ut.push({ fra: iso(y, mm, fra), til: iso(y, mm, til) });
   }
   return ut;
@@ -279,7 +283,7 @@ function isoOgPunktum(t: string, aar: number, kjopMnd: number, punktum: boolean)
     for (const m of t.matchAll(/(?<![\d.,])(\d{1,2})\.(\d{1,2})(?![\d,]|\.\d)/g)) {
       const d = +m[1], mm = +m[2];
       if (d < 1 || d > 31 || mm < 1 || mm > 12) continue;
-      const y = mm > kjopMnd + 1 ? aar - 1 : aar;
+      const y = aarFor(mm, aar, kjopMnd);
       ut.push({ fra: iso(y, mm, d), til: iso(y, mm, d) });
     }
   }

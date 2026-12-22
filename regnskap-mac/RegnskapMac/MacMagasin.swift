@@ -176,6 +176,8 @@ struct MagasinHoved: View {
     @ViewBuilder private func sideVisning(_ s: MagasinSide) -> some View {
         NavigationStack {
             sideInnhold(s)
+                // Er siden ferdig (alt ført), går den tilbake til delen – ikke «lukk vinduet» (ko-regnskap-26)
+                .environment(\.lukkSide, { lukkSide() })
                 .navigationDestination(for: Banklinje.self) { BanklinjeView(linje: $0) }
                 .navigationDestination(for: Soknad.self) { SoknadView(soknad: $0) }
                 .navigationDestination(for: ABetale.self) { KjopDetaljView(k: $0) }
@@ -464,6 +466,8 @@ struct Arbeidsbord: View {
                     LinjeHode(linje: l)
                     Divider()
                     BanklinjeView(linje: l)
+                        // Ført, lagret som utkast eller ignorert: gå til neste linje (ko-regnskap-26)
+                        .environment(\.lukkSide, { neste(etter: l.id) })
                 }
                 .id(l.id)
             }
@@ -472,6 +476,14 @@ struct Arbeidsbord: View {
                                    description: Text("Linja åpnes her, med bilaget ved siden av. Piltastene flytter i strømmen."))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+    }
+
+    /// Linja er gjort ferdig: den neste i strømmen. Er linja alt borte, har bordet gått videre selv (onChange over).
+    private func neste(etter id: Int) {
+        guard valgt == id else { return }
+        let ider = linjer.map(\.id)
+        guard let i = ider.firstIndex(of: id) else { return }
+        valgt = i + 1 < ider.count ? ider[i + 1] : ider.first { $0 != id }
     }
 
     private func farge(_ f: Filter) -> Color {
