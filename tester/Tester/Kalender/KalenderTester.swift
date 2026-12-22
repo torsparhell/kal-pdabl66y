@@ -271,6 +271,8 @@ final class KalenderkoTester: XCTestCase {
         _ = s.lagreIBakgrunnen(rettet, in: kal, scope: .this, send: false)   // «Lagre uten å sende» på rettingen
         XCTAssertEqual(s.ko.map(\.location), ["Møterom 2"])
         XCTAssertEqual(s.ko.map(\.send), [true], "gjestene har ikke fått invitasjonen ennå")
+        s.slettIBakgrunnen(try! XCTUnwrap(s.event(id)), scope: .this, send: false)   // køen ligger på disk: rydd til neste test
+        XCTAssertTrue(s.ko.isEmpty)
     }
 
     func testAngreSlettingFjernerDenFraKoen() async {
