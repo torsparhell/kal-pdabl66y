@@ -140,7 +140,7 @@ fun BelonningerSkjerm(d: Data, idag: LocalDate, onTilbake: () -> Unit) {
             item {
                 Text(
                     "Alt du gjør gir poeng, både vaner, rutiner og oppgaver, og like mange av begge typene.\n" +
-                        "• 1 poeng for å gjøre det på dagen (oppgaver: innen frist eller planlagt dag).\n" +
+                        "• 1 poeng for å gjøre det på dagen (oppgaver gir alltid minst 1 poeng, også etter fristen).\n" +
                         "• +1 for å gjøre en oppgave før fristen eller planlagt dag (vaner gir like mye uansett klokkeslett).\n" +
                         "• Bonus når rekka når 7, 14, 30, 60, 100 og 365 dager.\n" +
                         "• +${PoengRegler.IGJEN_BONUS} når du endelig gjør noe du ikke har gjort på over en uke.\n" +

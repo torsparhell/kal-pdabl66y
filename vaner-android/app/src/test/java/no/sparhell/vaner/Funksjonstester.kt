@@ -1322,8 +1322,8 @@ class Funksjonstester {
             androidx.test.espresso.Espresso.pressBack(); rule.waitForIdle()
         }
         assertEquals("i tide + tidlig", 2, data().poeng["o:o1"]?.p)
-        assertEquals("over en uke forsinket: bare «endelig»-bonusen", PoengRegler.IGJEN_BONUS, data().poeng["o:o2"]?.p)
-        assertEquals("litt forsinket gir ingenting", null, data().poeng["o:o3"])
+        assertEquals("over en uke forsinket: 1 + «endelig»-bonusen", 1 + PoengRegler.IGJEN_BONUS, data().poeng["o:o2"]?.p)
+        assertEquals("litt forsinket gir likevel 1 poeng (oppgaver gir alltid poeng)", 1, data().poeng["o:o3"]?.p)
         // Fjerner hun haken, trekkes poengene tilbake (Ferdige er sammenfoldet som standard).
         trykk("Ferdige")
         rule.onAllNodes(hasContentDescription("Ringe tannlegen, gjort")).onFirst().performClick(); rule.waitForIdle()
@@ -1332,7 +1332,7 @@ class Funksjonstester {
         kryssVane("Frokost"); kryssVane("Dusje")
         assertEquals(1, data().poeng["v:a:$i"]?.p); assertEquals(1, data().poeng["v:b:$i"]?.p)
         assertEquals(PoengRegler.RUTINE_BONUS, data().poeng["r:r1:$i"]?.p)
-        assertEquals(PoengRegler.IGJEN_BONUS + 2 + PoengRegler.RUTINE_BONUS, data().langPoeng())
+        assertEquals(1 + PoengRegler.IGJEN_BONUS + 1 + 2 + PoengRegler.RUTINE_BONUS, data().langPoeng())
     }
 
     /** Krav 4: hun lager belønninger selv med pris og type, bruker dem, og daglige poeng nullstilles hver dag mens langtidspoeng blir. */

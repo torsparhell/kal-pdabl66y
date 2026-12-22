@@ -60,16 +60,15 @@ object PoengRegler {
         return Poeng(dato, p, tekst(deler), v.navn)
     }
 
-    /** Poeng for en oppgave som ble krysset av [idag]. Etter fristen (eller planlagt dag) gir den ingenting, men etter over en uke gir den «endelig»-bonusen. */
+    /** Poeng for en oppgave som ble krysset av [idag]. Oppgaver gir alltid minst 1 poeng, også etter fristen (Elisabeth 21.12.2026). Tidlig = +1, over en uke forsinket = «endelig»-bonus. */
     fun oppgave(o: Oppgave, idag: LocalDate): Poeng? {
         val dl = o.frist ?: o.planlagt
         val forsinket = dl != null && idag.isAfter(dl)
         var p = 0
         val deler = mutableListOf<String>()
-        if (!forsinket) { p += 1; deler += "gjort i tide" }
+        if (!forsinket) { p += 1; deler += "gjort i tide" } else { p += 1; deler += "gjort" }
         if (dl != null && idag.isBefore(dl)) { p += 1; deler += "tidlig" }
         if (dl != null && java.time.temporal.ChronoUnit.DAYS.between(dl, idag) >= 7) { p += IGJEN_BONUS; deler += "endelig gjort" }
-        if (p == 0) return null
         return Poeng(idag, p, tekst(deler), o.tittel)
     }
 
