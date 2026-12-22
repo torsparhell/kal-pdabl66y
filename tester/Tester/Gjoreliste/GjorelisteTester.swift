@@ -267,6 +267,15 @@ final class GjorelisteKoTester: ListeTest {
         XCTAssertEqual(ny.tasks.map(\.t), ["Kjøp melk"])
     }
 
+    /// Kopien leses før første skjerm, så gamle ferdige oppgaver skal ikke med i den (yt-gjoreliste-13)
+    func testGamleFerdigeErUteAvKopienSomLesesVedStart() {
+        s.tasks = [oppgave("apen"), oppgave("nylig") { $0.done = true; $0.done_at = Day.add(self.idag, -59) + "T10:00:00Z" },
+                   oppgave("gammel") { $0.done = true; $0.done_at = Day.add(self.idag, -61) + "T10:00:00Z" },
+                   oppgave("gjentas") { $0.e = 7; $0.done = true; $0.done_at = Day.add(self.idag, -90) + "T10:00:00Z" }]
+        s.saveCache(); LocalCache.flush()
+        XCTAssertEqual(Store().tasks.map(\.id), ["apen", "nylig", "gjentas"])
+    }
+
     func testEndringerSomVenterLeggesOppaaDetSomHentes() async {
         s.tasks = [oppgave("a"), oppgave("ny", "Laget uten nett"), oppgave("c")]
         s.ko = [.oppdater("tasks", "a", ["t": "Endret her", "snooze": NSNull()]), .settInn("tasks", "ny", [:]), .slett("tasks", "b")]
