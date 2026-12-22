@@ -185,6 +185,10 @@ struct FordeltCelle: View {
     /// Teksten slik den sto da feltet fikk fokus – er den uendret, lagres ingenting
     /// (ellers ville det avrundede tallet i cellen blitt skrevet tilbake over øre/snitt).
     @State private var vist = ""
+    /// Måneden og beløpet feltet gjaldt da det fikk fokus: byttes måneden mens han skriver, lagres det i riktig måned
+    /// (kontroll 2026-12-22-ko-budsjett-1)
+    @State private var vistManed = ""
+    @State private var vistBelop = 0.0
     @FocusState private var fokus: Bool
 
     var body: some View {
@@ -195,22 +199,27 @@ struct FordeltCelle: View {
             .focused($fokus)
             .onAppear { tekst = Fmt.kolonne(kategori.fordelt) }
             .onChange(of: kategori.fordelt) { _, ny in if !fokus { tekst = Fmt.kolonne(ny) } }
-            .onChange(of: fokus) { _, f in if !f { lagre() } else { vist = tekst; tekst = tekst == "0" ? "" : tekst } }
+            .onChange(of: fokus) { _, f in if !f { lagre() } else { huskVist(); tekst = tekst == "0" ? "" : tekst } }
+            .onChange(of: store.manedIso) { if fokus { lagre(); tekst = Fmt.kolonne(kategori.fordelt); huskVist() } }
             .onSubmit { lagre() }
     }
 
+    private func huskVist() { vist = tekst; vistManed = store.manedIso; vistBelop = kategori.fordelt }
+
     private func lagre() {
+        let maned = vistManed.isEmpty ? store.manedIso : vistManed
+        let basis = maned == store.manedIso ? kategori.fordelt : vistBelop
         let t = tekst.trimmingCharacters(in: .whitespaces)
         if t == vist.trimmingCharacters(in: .whitespaces) || (t.isEmpty && vist == "0") {
             tekst = Fmt.kolonne(kategori.fordelt); return
         }
-        guard let v = tolkBelop(t, relativTil: kategori.fordelt) else {
+        guard let v = tolkBelop(t, relativTil: basis) else {
             tekst = Fmt.kolonne(kategori.fordelt); return
         }
         tekst = Fmt.kolonne(v)
         vist = tekst  // ↩ og så tap av fokus skal ikke lagre det avrundede tallet en gang til
-        guard abs(v - kategori.fordelt) > 0.004 else { return }
-        Task { await store.fordel(kategori.id, v) }
+        guard abs(v - basis) > 0.004 else { return }
+        Task { await store.fordel(kategori.id, v, maned: maned) }
     }
 }
 

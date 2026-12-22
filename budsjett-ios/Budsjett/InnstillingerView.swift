@@ -35,7 +35,7 @@ struct InnstillingerView: View {
                     }
                     .swipeActions {
                         Button(role: .destructive) { store.fjernKoblingMedAngre(k.id, bank: k.aspsp) } label: { Label("Fjern", systemImage: "trash") }
-                        Button { fornyBank = k.aspsp } label: { KnappEtikett(tekst: "Forny", symbol: "arrow.clockwise", hoyde: 28) }   // ikke Label: ble en høy, tom pille.tint(.blue)
+                        Button { fornyBank = k.aspsp } label: { Label("Forny", systemImage: "arrow.clockwise") }.tint(.blue)   // sveip: Label, som de andre
                     }
                     .contextMenu {
                         Button { fornyBank = k.aspsp } label: { Label("Forny med BankID", systemImage: "arrow.clockwise") }

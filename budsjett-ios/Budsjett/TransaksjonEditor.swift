@@ -202,7 +202,8 @@ struct TransaksjonEditor: View {
             // «Husk valget» går i bakgrunnen, så arket lukkes uten å vente på et nytt nettkall.
             if case .kategori(let id) = valg, !splitt, husk, let t = eksisterende, !motpart.isEmpty {
                 let s = lager, mp = motpart
-                Task { await s.settKategori([t.id], id, husk: mp) }
+                // De andre hos samme sted får kategorien på serveren: listene hentes igjen etterpå (kontroll 2026-12-22-ko-budsjett-5)
+                Task { if await s.settKategori([t.id], id, husk: mp) { s.transaksjonerEndret += 1 } }
             }
             if lukk { dismiss() } else if lager.ko.isEmpty { await lager.last() }
         }
