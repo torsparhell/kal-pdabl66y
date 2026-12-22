@@ -72,10 +72,13 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -94,7 +97,10 @@ import java.util.Locale
 fun HandleListeSkjerm(lukk: (() -> Unit)? = null, loggUt: (() -> Unit)? = null) {
     var side by rememberSaveable { mutableStateOf("liste") }
     // Henter når lista åpnes og hvert minutt mens den er åpen, så det den andre legger inn dukker opp
-    LaunchedEffect(Unit) { while (true) { HandleLager.last(); delay(60_000) } }
+    // Bare mens appen er framme, og med en gang den kommer fram igjen (som på iPhone). Før gikk den i bakgrunnen også, og
+    // lista kunne være opptil et minutt gammel når appen ble åpnet (kontroll 22.12.2026)
+    val eier = LocalLifecycleOwner.current
+    LaunchedEffect(eier) { eier.repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { HandleLager.last(); delay(60_000) } } }
     DisposableEffect(Unit) { onDispose { HandleLager.fullforAngre() } }
     BackHandler(enabled = side != "liste" || lukk != null) { if (side != "liste") side = "liste" else lukk?.invoke() }
     when (side) {
@@ -401,6 +407,7 @@ private fun HandleHandlet(ferdig: () -> Unit) {
 private fun HandleInnstillinger(loggUt: (() -> Unit)?, ferdig: () -> Unit) {
     val l = HandleLager
     BackHandler { ferdig() }
+    LaunchedEffect(Unit) { l.fullforAngre() }   // en sletting i angre-boblen skal med i køen før «Logg ut» (kontroll 22.12.2026)
     Scaffold(
         topBar = {
             TopAppBar(

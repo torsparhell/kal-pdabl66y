@@ -323,7 +323,10 @@ object HandleLager {
                 val k = if (medAlt) async { rest("POST", "rpc/handle_varer", "", "{\"antall\":200}") } else null
                 Triple(a.await(), f?.await(), k?.await())
             }
-            if (utlogget) utlogget = false
+            if (utlogget) {
+                if (nr != endringsNr) return   // logget ut mens hentingen gikk: innloggingen skal fortsatt vises (kontroll 22.12.2026)
+                utlogget = false
+            }
             if (frakoblet != null) frakoblet = null
             var endret = false
             if (nr == endringsNr && ko.isEmpty()) {

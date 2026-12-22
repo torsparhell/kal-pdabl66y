@@ -332,7 +332,10 @@ final class HandleLager: ObservableObject {
                 k = try await kjent
             }
             let a = try await aapne
-            if utlogget { utlogget = false }
+            if utlogget {
+                if nr != endringsNr { return }   // logget ut mens hentingen gikk: innloggingen skal fortsatt vises (kontroll 22.12.2026)
+                utlogget = false
+            }
             if frakoblet != nil { frakoblet = nil }
             var endret = false
             if nr == endringsNr, ko.isEmpty {

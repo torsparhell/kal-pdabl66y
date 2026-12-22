@@ -401,6 +401,7 @@ struct HandleInnstillinger: View {
         #if os(macOS)
         .frame(minWidth: 380, minHeight: 360)
         #endif
+        .onAppear { lager.fullforAngre() }   // en sletting i angre-boblen skal med i køen, så «Logg ut» ikke mister den (kontroll 22.12.2026)
     }
 }
 
