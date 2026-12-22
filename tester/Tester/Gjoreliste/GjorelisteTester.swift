@@ -267,6 +267,23 @@ final class GjorelisteKoTester: ListeTest {
         XCTAssertEqual(ny.tasks.map(\.t), ["Kjøp melk"])
     }
 
+    func testMaalLesing() {
+        s.tasks = (0..<800).map { i in oppgave("o\(i)", "Oppdiktet oppgave \(i)") { $0.done = i > 130; $0.done_at = i > 130 ? self.idag + "T10:00:00Z" : nil; $0.w = String(repeating: "Notat med tekst. ", count: 60); $0.log = [self.idag] } }
+        s.saveCache(); LocalCache.flush()
+        let n = (try? Data(contentsOf: LocalCache.url))?.count ?? 0
+        var t: [Double] = []
+        for _ in 0..<15 { let a = Date(); _ = LocalCache.read(); t.append(Date().timeIntervalSince(a) * 1000) }
+        print("MAAL bytes=\(n) ms=\(t.map { Int($0) }) ")
+    }
+    /// Kopien leses før første skjerm, så gamle ferdige oppgaver skal ikke med i den (yt-gjoreliste-13)
+    func testGamleFerdigeErUteAvKopienSomLesesVedStart() {
+        s.tasks = [oppgave("apen"), oppgave("nylig") { $0.done = true; $0.done_at = Day.add(self.idag, -59) + "T10:00:00Z" },
+                   oppgave("gammel") { $0.done = true; $0.done_at = Day.add(self.idag, -61) + "T10:00:00Z" },
+                   oppgave("gjentas") { $0.e = 7; $0.done = true; $0.done_at = Day.add(self.idag, -90) + "T10:00:00Z" }]
+        s.saveCache(); LocalCache.flush()
+        XCTAssertEqual(Store().tasks.map(\.id), ["apen", "nylig", "gjentas"])
+    }
+
     func testEndringerSomVenterLeggesOppaaDetSomHentes() async {
         s.tasks = [oppgave("a"), oppgave("ny", "Laget uten nett"), oppgave("c")]
         s.ko = [.oppdater("tasks", "a", ["t": "Endret her", "snooze": NSNull()]), .settInn("tasks", "ny", [:]), .slett("tasks", "b")]

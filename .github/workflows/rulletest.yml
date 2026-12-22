@@ -29,3 +29,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: rulletest, path: "${{ runner.temp }}/ut/", retention-days: 3 }
+  maal:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          [ "$RUNNER_ENVIRONMENT" != self-hosted ] || exit 1
+          XC=$(ls -d /Applications/Xcode*27*.app | grep -vi "beta\|candidate" | sort -V | tail -1); export DEVELOPER_DIR="$XC/Contents/Developer"
+          tester/kjor.sh Gjoreliste 2>&1 | tail -60
