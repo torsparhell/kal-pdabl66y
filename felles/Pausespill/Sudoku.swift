@@ -95,7 +95,7 @@ struct SudokuView: View {
                 .labelsHidden()
                 .frame(maxWidth: 220)
                 Spacer()
-                SudokuKlokke(start: t.tid, stopp: t.ferdig || t.losning.isEmpty) { t.tid = $0 }
+                SudokuKlokke(brett: t.start, start: t.tid, stopp: t.ferdig || t.losning.isEmpty) { t.tid = $0 }
             }
             brett
                 .opacity(lager ? 0.3 : 1)
@@ -282,6 +282,7 @@ struct SudokuView: View {
 /// Klokka har egen tilstand, så bare teksten tegnes på nytt hvert sekund – ikke de 81 rutene, og spillet lagres ikke
 /// hvert sekund (gjennomgang 21.12.2026). Tiden skrives tilbake hvert 15. sekund, når spillet er løst og når det lukkes.
 private struct SudokuKlokke: View {
+    let brett: [Int]
     let start: Int
     let stopp: Bool
     let lagre: (Int) -> Void
@@ -291,6 +292,8 @@ private struct SudokuKlokke: View {
         let s = sek ?? start
         Text(String(format: "%d:%02d", s / 60, s % 60)).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
             .onChange(of: start) { _, ny in sek = ny }
+            // Nytt brett før første lagring av tiden (15 s): starttallet er 0 begge gangene, så klokka gikk videre
+            .onChange(of: brett) { _, _ in sek = start }
             .onChange(of: stopp) { _, ferdig in if ferdig, let sek { lagre(sek) } }
             .onDisappear { if let sek { lagre(sek) } }
             .task(id: stopp) {

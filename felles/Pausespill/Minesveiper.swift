@@ -28,13 +28,14 @@ struct MineTilstand: Codable, Equatable {
     func tall(_ i: Int) -> Int { Self.naboer(i).filter { miner.contains($0) }.count }
 
     mutating func apne(_ i: Int) {
+        // Trykk på et flagg starter ikke spillet: før ble minene lagt rundt flagget, og det første ordentlige trykket kunne treffe en mine
+        guard !flagg.contains(i), !apnet.contains(i) else { return }
         if !startet {
             // Første trykk: minene legges unna ruta og naboene, så du alltid får en åpning
             let fri = Set([i] + Self.naboer(i))
             miner = Set((0..<(Self.n * Self.n)).filter { !fri.contains($0) }.shuffled().prefix(Self.antallMiner))
             startet = true
         }
-        guard !flagg.contains(i), !apnet.contains(i) else { return }
         if miner.contains(i) { tapt = true; vunnetIRad = 0; return }
         var ko = [i]
         while let j = ko.popLast() {
