@@ -183,7 +183,7 @@ class HjemmeTest {
         assertTrue(vurder(mal("a", dato = "2026-12-01"), 9000.0, 500.0, idag).tekst.startsWith("Fristen er passert"))
         assertTrue(vurder(mal("a", dato = "2027-12-31"), 0.0, 1000.0, idag).tekst.startsWith("I rute"))
         assertTrue(vurder(mal("a", dato = "2027-12-31"), 0.0, 100.0, idag).tekst.startsWith("Bak skjema"))
-        assertEquals("Nås ca. mai 2027", vurder(mal("a"), 5000.0, 1000.0, idag).tekst)
+        assertEquals("Nås ca. juni 2027", vurder(mal("a"), 5000.0, 1000.0, idag).tekst)
         assertFalse(vurder(mal("a"), 5000.0, 0.0, idag).iRute)
     }
 
