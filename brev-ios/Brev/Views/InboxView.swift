@@ -679,7 +679,10 @@ struct InboxView: View {
             .listRowSeparator(.hidden)
             .listRowBackground(Theme.background)
             .swipeActions(edge: .trailing) {
-                Button(role: .destructive) { mail.removeFromOutbox(entry.id) } label: {
+                Button(role: .destructive) {
+                    // Samme sletting som inne i Utboks, med angreboble – før var e-posten borte for godt (kontroll 22.12.2026)
+                    if let a = mail.slettFraUtboksMedAngre(entry.id) { mail.kladdAngre = a }
+                } label: {
                     Label("Slett", systemImage: "trash")
                 }
             }
@@ -791,7 +794,7 @@ struct InboxView: View {
             }
         }
         .contextMenu {
-            MessageActions(item: item, compose: $compose, moving: $moving, taskCompose: $taskCompose)
+            MessageActions(item: item, samtale: alle, compose: $compose, moving: $moving, taskCompose: $taskCompose)
         } preview: {
             MessagePeek(item: item)
                 .environmentObject(mail)
@@ -1491,6 +1494,10 @@ struct InboxView: View {
 /// Handlingene i menyen ved langt trykk (og i lesevisningen)
 struct MessageActions: View {
     let item: MailItem
+    /// E-postene raden står for. Lest, Fest, Arkiver og Slett gjelder hele samtalen, som sveip og som på Mac: før traff
+    /// de bare den nyeste, så raden ble stående som ulest, festet eller i innboksen (kontroll 22.12.2026)
+    var samtale: [MailItem] = []
+    private var alle: [MailItem] { samtale.isEmpty ? [item] : samtale }
     @Binding var compose: ComposeContext?
     @Binding var moving: MailItem?
     @Binding var taskCompose: TaskComposeRequest?
@@ -1512,11 +1519,16 @@ struct MessageActions: View {
             }
         } label: { Label("Videresend", systemImage: "arrow.right") }
         Divider()
-        Button { Task { await mail.toggleSeen(item) } } label: {
+        Button { Task { for m in alle where m.isSeen == item.isSeen { await mail.toggleSeen(m) } } } label: {
             Label(item.isSeen ? "Merk som ulest" : "Merk som lest",
                   systemImage: item.isSeen ? "envelope.badge" : "envelope.open")
         }
-        Button { Task { await mail.toggleFlag(item) } } label: {
+        Button {
+            Task {
+                if item.isFlagged { for m in alle where m.isFlagged { await mail.toggleFlag(m) } }
+                else { await mail.toggleFlag(alle.first { $0.id == item.id } ?? item) }
+            }
+        } label: {
             Label(item.isFlagged ? "Løsne" : "Fest", systemImage: item.isFlagged ? "pin.slash" : "pin")
         }
         FlaggfargeMeny(item: item)   // samme farge som i Apple Mail (Tor 6.12.2026)
@@ -1532,8 +1544,8 @@ struct MessageActions: View {
             Button { Task { await mail.sendToFiken(item) } } label: { Label("Send til Fiken", systemImage: "doc.text") }
         }
         Button { moving = item } label: { Label("Flytt til", systemImage: "folder") }
-        Button { Task { await mail.archive(item) } } label: { Label("Arkiver", systemImage: "archivebox") }
-        Button(role: .destructive) { Task { await mail.trash(item) } } label: { Label("Slett", systemImage: "trash") }
+        Button { Task { for m in alle { await mail.archive(m) } } } label: { Label("Arkiver", systemImage: "archivebox") }
+        Button(role: .destructive) { Task { for m in alle { await mail.trash(m) } } } label: { Label("Slett", systemImage: "trash") }
     }
 }
 

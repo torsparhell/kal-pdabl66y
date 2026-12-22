@@ -486,12 +486,24 @@ final class MailStore: ObservableObject {
         }
 
         // 2. Serveren: hvilke mapper i hvilke kontoer
-        let wanted = accounts.active.filter { accountFilter == nil || $0.id == accountFilter }
+        var wanted = accounts.active.filter { accountFilter == nil || $0.id == accountFilter }
+        // Står du i én konto eller en egen mappe, søkes det bare der. Før ble innboks og arkiv i alle kontoene søkt gjennom,
+        // og e-postene i selve mappa ble aldri funnet på serveren (kontroll 22.12.2026)
+        var egenMappe: String?
+        if scope == .current {
+            switch self.scope {
+            case .account(let id): wanted = accounts.active.filter { $0.id == id }
+            case .egenMappe(let id, let navn): wanted = accounts.active.filter { $0.id == id }; egenMappe = navn
+            default: break
+            }
+        }
         var jobs: [(UUID, MailService, [String])] = []
         for acc in wanted {
             let svc = service(for: acc)
             var boxes: [String] = []
-            if scope == .all {
+            if let egenMappe {
+                boxes = [egenMappe]
+            } else if scope == .all {
                 boxes = await svc.allSearchMailboxes()
             } else if case .folder(let f) = self.scope {
                 if let name = try? await svc.folderName(f) { boxes = [name] }
@@ -505,17 +517,21 @@ final class MailStore: ObservableObject {
             if !boxes.isEmpty { jobs.append((acc.id, svc, boxes)) }
         }
         var remote: [MailItem] = []
+        // Svarte ikke en konto (uten nett), er svaret ikke ferskt: neste gang du søker på det samme, spørres serveren igjen.
+        // Før sto det halve svaret som «ferskt» i fem minutter også etter at nettet var tilbake (kontroll 22.12.2026)
+        var ufullstendig = jobs.count < wanted.count
         // Først siste 35 dager i alle mapper, så resten av historikken – da kommer ferske treff
         // før de eldgamle, og søket i store arkiver (Gmail «Alle e-poster») blir raskt (Tor 10.12.2026)
         let sisteMåned = Calendar.current.date(byAdding: .day, value: -35, to: Date())
         for since in [sisteMåned, nil] {
-            await withTaskGroup(of: [MailItem].self) { group in
+            await withTaskGroup(of: [MailItem]?.self) { group in
                 for (_, svc, boxes) in jobs {
                     for box in boxes {
-                        group.addTask { (try? await svc.search(query, in: box, since: since)) ?? [] }
+                        group.addTask { try? await svc.search(query, in: box, since: since) }
                     }
                 }
-                for await found in group {
+                for await svar in group {
+                    guard let found = svar else { ufullstendig = true; continue }
                     remote += found
                     // Vis treffene fra hver konto så snart de kommer, uten å ta bort noe som står der
                     guard searchedText == text else { continue }
@@ -535,10 +551,11 @@ final class MailStore: ObservableObject {
         let merged = await Task.detached(priority: .userInitiated) { Self.merge(local, filtered) }.value
         guard searchedText == text else { return }
         searchResults = withPreviews(Self.capped(merged))
-        searchCache[key] = (Date(), searchResults)
+        let hentet = ufullstendig ? Date.distantPast : Date()
+        searchCache[key] = (hentet, searchResults)
         trimSearchCache()
         await fillSearchPreviews(text)
-        if searchedText == text { searchCache[key] = (Date(), searchResults) }
+        if searchedText == text { searchCache[key] = (hentet, searchResults) }
     }
 
     /// Forhåndsvisning for de øverste treffene som mangler den: fra telefonen hvis e-posten er lagret,
@@ -641,7 +658,7 @@ final class MailStore: ObservableObject {
         if searchScope == .current {
             switch self.scope {
             case .folder(let f): filter.roles = [f.rawValue]
-            case .filter, .snoozed: return nil
+            case .filter, .snoozed, .egenMappe: return nil
             case .account(let id): filter.roles = ["inbox", "archive"]; filter.account = id
             default: filter.roles = ["inbox", "archive"]
             }
@@ -1904,6 +1921,7 @@ final class MailStore: ObservableObject {
         await Feillogg.sendLagrede()   // feilmeldinger som ble lagret uten nett
         await flushKontingentKø()
         await PoengStore.shared.hukAvKøen()   // gjøremål som ikke ble huket av uten nett (feiljakt b09-07)
+        await flushMerkeKø()
         await flushActions()
         await flushLocalDrafts()
         if !liveSlettes.isEmpty { await fullførLiveSletting() }
@@ -2101,9 +2119,38 @@ final class MailStore: ObservableObject {
     /// «Rediger» i Utboks: ta e-posten ut av utboksen og åpne den i skrivevinduet igjen
     func editOutbox(_ id: UUID) {
         Task {
-            guard await reclaimFromServer(id) else { return }
+            guard await reclaimFromServer(id), await ikkeAltSendt(id) else { return }
             openOutboxForEditing(id)
         }
+    }
+
+    /// Brøt et tidligere sendeforsøk etter at alt var overført, kan e-posten være sendt likevel: se i Sendt før den
+    /// åpnes for retting. Ellers fikk mottakeren både originalen og den rettede (kontroll 22.12.2026).
+    private func ikkeAltSendt(_ id: UUID) async -> Bool {
+        guard let entry = outbox.first(where: { $0.id == id }), entry.usikker == true, entry.delivered != true,
+              let mid = entry.messageID, let account = accounts.account(entry.accountID) else { return true }
+        guard !sending.contains(id) else {
+            actionError = "E-posten sendes akkurat nå. Prøv igjen om litt."
+            return false
+        }
+        // Holdes ute av utbokskøen mens Sendt sjekkes
+        sending.insert(id)
+        // Brøt det for få sekunder siden, kan Sendt henge etter (som i `send`)
+        if let sist = sistFeilet[id], Date().timeIntervalSince(sist) < 30 { try? await Task.sleep(for: .seconds(5)) }
+        let funnet: Bool?
+        if account.serverSavesSent { funnet = try? await service(for: account).sentContains(messageID: mid) }
+        else { funnet = await finnesIInnboks(mid) }
+        sending.remove(id)
+        switch funnet {
+        case .some(false):
+            return true
+        case .some(true):
+            await send(id)   // finner den i Sendt igjen og gjør ferdig det som følger med levering, uten å sende
+            actionError = "E-posten er allerede sendt."
+        case .none:
+            actionError = "Fikk ikke sjekket om e-posten alt er sendt. Prøv igjen når du har nett."
+        }
+        return false
     }
 
     private func openOutboxForEditing(_ id: UUID) {
@@ -2361,21 +2408,35 @@ final class MailStore: ObservableObject {
                     else { already = await finnesIInnboks(mid) ?? false }
                 }
                 if !already {
-                    if let i = outbox.firstIndex(where: { $0.id == entry.id }), outbox[i].startet != true {
+                    if let i = outbox.firstIndex(where: { $0.id == entry.id }), outbox[i].startet != true || outbox[i].usikker != true {
                         outbox[i].startet = true
+                        outbox[i].usikker = true
                         OutboxEntry.saveAll(outbox)
                     }
-                    if kopi, let mid = entry.messageID {
-                        EgenKopi.legg(mid)   // før sendingen, så kopien ryddes bort selv om svaret fra serveren forsvinner
-                        try await svc.deliver(EgenKopi.medKopi(email, account: account))
-                    } else {
-                        try await svc.deliver(email)
+                    do {
+                        if kopi, let mid = entry.messageID {
+                            EgenKopi.legg(mid)   // før sendingen, så kopien ryddes bort selv om svaret fra serveren forsvinner
+                            try await svc.deliver(EgenKopi.medKopi(email, account: account))
+                        } else {
+                            try await svc.deliver(email)
+                        }
+                    } catch {
+                        // Bevist ikke sendt (kom aldri til serveren, eller serveren sa nei): da kan den rettes trygt.
+                        // Var et tidligere forsøk usikkert, er den fortsatt det. Lagres med feilen under.
+                        if (error as? SMTPSendError)?.acceptance != .ambiguous, entry.usikker != true,
+                           let i = outbox.firstIndex(where: { $0.id == entry.id }) {
+                            outbox[i].usikker = nil
+                        }
+                        throw error
                     }
                 }
                 markDelivered(entry.id)
                 // «Send til Fiken» som ble levert senere fra utboksen, merkes som sendt her – ellers sto knappen der
                 // fortsatt, og nytt trykk ga to bilag (gjennomgang 12.12.2026)
-                if let kilde = entry.headers?["X-Brev-Fiken-Kilde"] { Fiken.markSent(key: kilde); fikenSent.insert(kilde) }
+                if let kilde = entry.headers?["X-Brev-Fiken-Kilde"] {
+                    Fiken.markSent(key: kilde); fikenSent.insert(kilde)
+                    if FikenEtterarbeid.levert(kilde) { Task { await flushKontingentKø() } }
+                }
                 // Hytteregning levert fra utboksen: merk en gang til, i tilfelle serveren ikke fikk merket uten nett
                 if let kilde = entry.headers?[HytteSendt.overskrift] { HytteSendt.merk(kilde) }
                 // EHF-faktura levert senere fra utboksen: husk det, så EHF-kortet ikke tilbyr «Send PDF» en gang til
@@ -2383,6 +2444,7 @@ final class MailStore: ObservableObject {
                     var levert = UserDefaults.standard.stringArray(forKey: "brev.ehf.levert") ?? []
                     levert.append(entry.subject)
                     UserDefaults.standard.set(Array(levert.suffix(200)), forKey: "brev.ehf.levert")
+                    FikenEHF.levertFraUtboks(emne: entry.subject)
                 }
                 playSentSound(entry)
             }
@@ -2762,7 +2824,7 @@ final class MailStore: ObservableObject {
     /// Kladdene telte ikke før, så de ble liggende til noe annet tømte køen (gj-25).
     var harKøTilServer: Bool {
         !outbox.isEmpty || !pendingActions.isEmpty || !liveSlettes.isEmpty || !KontingentKø.alle().isEmpty
-            || LocalDrafts.all().contains { $0.saveToServer == true }
+            || LocalDrafts.all().contains { $0.saveToServer == true } || !merkeKø.alle.isEmpty
     }
 
     func startNetworkWatch() {
@@ -3428,8 +3490,10 @@ final class MailStore: ObservableObject {
     private func setSeen(_ item: MailItem, _ seen: Bool) async {
         update(item.id) { $0.isSeen = seen }
         lokalEndring(lest: seen, item.id)
+        merkeKø.glem(item, lest: true)   // den nye verdien gjelder, ikke den som venter
         if seen { NotificationManager.shared.fjernVarsler(for: [item]); fjernVarslerAndreSteder([item]) }
         do { try await service(item.accountID)?.setSeen(item.uid, seen, in: item.folder) }
+        catch where Self.kanVente(error) { merkeKø.legg(item, lest: seen); scheduleRetry() }
         catch { update(item.id) { $0.isSeen = !seen }; lestLokalt[item.id] = nil; actionError = Self.describe(error) }
     }
 
@@ -3438,11 +3502,39 @@ final class MailStore: ObservableObject {
         update(item.id) { $0.isFlagged = flagged }
         lokalEndring(stjerne: flagged, item.id)
         merkFestetUtenfor(item, flagged)
+        merkeKø.glem(item, festet: true)
         do { try await service(item.accountID)?.setFlagged(item.uid, flagged, in: item.folder) }
+        catch where Self.kanVente(error) { merkeKø.legg(item, festet: flagged); scheduleRetry() }
         catch {
             update(item.id) { $0.isFlagged = !flagged }; stjerneLokalt[item.id] = nil
             merkFestetUtenfor(item, !flagged)
             actionError = Self.describe(error)
+        }
+    }
+
+    // MARK: Lest og festet uten nett (kontroll 22.12.2026)
+    // Før ble det satt tilbake med en feilmelding: alt Tor leste uten dekning, sto som ulest igjen etterpå.
+    // Nå venter det i en kø på enheten, som arkiver og slett, og sendes når nettet er tilbake.
+
+    private var merkeKø = MerkeKø()
+
+    /// Nettet mangler eller falt: kan sendes senere. Sa serveren nei, eller trengs innlogging, sies det fra som før.
+    private static func kanVente(_ error: Error) -> Bool { !needsUser(error) && !serverSaNei(error) }
+
+    /// Kjøres før arkiver/slett/flytt i køen: etter en flytting har e-posten nytt nummer på serveren
+    private func flushMerkeKø() async {
+        for e in merkeKø.alle {
+            guard let svc = service(e.accountID), e.laget > Date().addingTimeInterval(-14 * 86400) else { merkeKø.ferdig(e); continue }
+            do {
+                if let lest = e.lest { try await svc.setSeen(e.uid, lest, in: e.folder); lokalEndring(lest: lest, e.itemID) }
+                if let festet = e.festet { try await svc.setFlagged(e.uid, festet, in: e.folder); lokalEndring(stjerne: festet, e.itemID) }
+                merkeKø.ferdig(e)
+            } catch where Self.serverSaNei(error) {
+                merkeKø.ferdig(e)
+            } catch {
+                scheduleRetry()
+                return   // fortsatt uten nett: resten venter også
+            }
         }
     }
 
@@ -3934,12 +4026,18 @@ final class MailStore: ObservableObject {
         fjernetLokalt = fjernetLokalt.filter { $0.value > gammel }
         lestLokalt = lestLokalt.filter { $0.value.når > gammel }
         stjerneLokalt = stjerneLokalt.filter { $0.value.når > gammel }
-        guard !fjernetLokalt.isEmpty || !lestLokalt.isEmpty || !stjerneLokalt.isEmpty else { return hentet }
+        let venter = merkeKø.poster
+        guard !fjernetLokalt.isEmpty || !lestLokalt.isEmpty || !stjerneLokalt.isEmpty || !venter.isEmpty else { return hentet }
         return hentet.compactMap { m in
             if let når = fjernetLokalt[m.id], når > grense { return nil }
             var m = m
             if let l = lestLokalt[m.id], l.når > grense { m.isSeen = l.verdi }
             if let f = stjerneLokalt[m.id], f.når > grense { m.isFlagged = f.verdi }
+            // Venter på å komme til serveren: det Tor gjorde her gjelder
+            if let e = venter[m.id] {
+                if let lest = e.lest { m.isSeen = lest }
+                if let festet = e.festet { m.isFlagged = festet }
+            }
             return m
         }
     }
@@ -4242,20 +4340,22 @@ final class MailStore: ObservableObject {
             if let left = outbox.first(where: { $0.id == entry.id }), left.delivered != true {
                 actionError = "Fakturaen ligger i utboksen og er ikke sendt ennå"
                     + (left.lastError.map { ": \($0)" } ?? ". Den sendes når nettet er tilbake.")
+                // Regnskap får beskjed når utboksen har levert den – før ble det glemt helt når sendingen ikke gikk
+                // med en gang, så søknaden og kontingentbilaget manglet i Regnskap (kontroll 22.12.2026)
+                var jobber: [[String: Any]] = []
+                if Fiken.erKontingentfordeling(item) { jobber.append(kontingentParams(item, files)) }
+                if var p = soknadParams(item, files, sendtID: entry.messageID) {
+                    p[KontingentKø.rpcNøkkel] = "regnskap_soknad_ny"
+                    jobber.append(p)
+                }
+                FikenEtterarbeid.vent(kilde, jobber)
                 return
             }
             Fiken.markSent(item)
             fikenSent.insert(Fiken.key(item))
             if Fiken.erKontingentfordeling(item) { await kobleKontingent(item, files) }
             // Regnskap skal se filene som ÉN søknad om utgiftsdekning (Tor 7.12.2026)
-            if Fiken.erUtgiftsdekning(item), let mid = item.info.messageId?.description {
-                // Med Message-ID på videresendingen: Regnskap leser filene fra det som faktisk gikk til Fiken, ikke
-                // fra originalen – der ligger bilder som IMG_0189.JPG innebygd og kommer ikke med i innsamlingen (Tor 9.12.2026)
-                var params: [String: Any] = [
-                    "p_message_id": mid, "p_emne": item.subject, "p_person": item.senderName,
-                    "p_filnavn": files.map(\.filename),
-                ]
-                if let sendtID = entry.messageID { params["p_sendt_message_id"] = sendtID }
+            if let params = soknadParams(item, files, sendtID: entry.messageID) {
                 // Feiler dette, ser ikke Regnskap søknaden – si fra i stedet for å tie (feiljakt 9.12.2026)
                 do { _ = try await PushAPI.rpc("regnskap_soknad_ny", params) }
                 catch { actionError = "Sendt til Fiken, men Regnskap fikk ikke beskjed om søknaden. Registrer den i Regnskap selv." }
@@ -4268,13 +4368,7 @@ final class MailStore: ObservableObject {
     /// Kontingentfordelingen fra forbundet (Tor 6.12.2026): Regnskap skal koble bilaget til innbetalingen fra
     /// forbundet. Oslo-beløpet leses av PDF-en her på enheten (gratis) og lagres med filnavnet i regnskap_bilag_kobling.
     private func kobleKontingent(_ item: MailItem, _ files: [Attachment]) async {
-        let pdf = files.first { $0.filename.lowercased().hasSuffix(".pdf") }
-        let belop = pdf.flatMap { Fiken.osloBelop(iPDF: $0.data) }
-        let iso = ISO8601DateFormatter().string(from: item.date)
-        let params: [String: Any] = [
-            "p_type": "nlf-kontingent", "p_filnavn": pdf?.filename ?? item.subject, "p_emne": item.subject,
-            "p_belop": belop.map { $0 as Any } ?? NSNull(), "p_epost_dato": iso, "p_message_id": Fiken.key(item),
-        ]
+        let params = kontingentParams(item, files)
         do {
             try await PushAPI.rpc("regnskap_bilag_kobling_ny", params)
         } catch {
@@ -4284,11 +4378,36 @@ final class MailStore: ObservableObject {
         }
     }
 
+    /// Søknaden om utgiftsdekning, slik Regnskap vil ha den. nil = e-posten er ikke en søknad
+    private func soknadParams(_ item: MailItem, _ files: [Attachment], sendtID: String?) -> [String: Any]? {
+        guard Fiken.erUtgiftsdekning(item), let mid = item.info.messageId?.description else { return nil }
+        // Med Message-ID på videresendingen: Regnskap leser filene fra det som faktisk gikk til Fiken, ikke
+        // fra originalen – der ligger bilder som IMG_0189.JPG innebygd og kommer ikke med i innsamlingen (Tor 9.12.2026)
+        var params: [String: Any] = [
+            "p_message_id": mid, "p_emne": item.subject, "p_person": item.senderName,
+            "p_filnavn": files.map(\.filename),
+        ]
+        if let sendtID { params["p_sendt_message_id"] = sendtID }
+        return params
+    }
+
+    private func kontingentParams(_ item: MailItem, _ files: [Attachment]) -> [String: Any] {
+        let pdf = files.first { $0.filename.lowercased().hasSuffix(".pdf") }
+        let belop = pdf.flatMap { Fiken.osloBelop(iPDF: $0.data) }
+        let iso = ISO8601DateFormatter().string(from: item.date)
+        return [
+            "p_type": "nlf-kontingent", "p_filnavn": pdf?.filename ?? item.subject, "p_emne": item.subject,
+            "p_belop": belop.map { $0 as Any } ?? NSNull(), "p_epost_dato": iso, "p_message_id": Fiken.key(item),
+        ]
+    }
+
     /// Prøver koblinger til Regnskap som feilet tidligere på nytt.
     func flushKontingentKø() async {
         // Fjernes etter message-id, ikke plass i lista (feiljakt 2026-12-13-brev-kontingentko): lista kan endres mens vi venter
         for params in KontingentKø.alle() {
-            if (try? await PushAPI.rpc("regnskap_bilag_kobling_ny", params)) != nil { KontingentKø.fjern(params) }
+            var p = params
+            let rpc = p.removeValue(forKey: KontingentKø.rpcNøkkel) as? String ?? "regnskap_bilag_kobling_ny"
+            if (try? await PushAPI.rpc(rpc, p)) != nil { KontingentKø.fjern(params) }
         }
     }
 
@@ -5162,9 +5281,62 @@ extension Notification.Name {
     static let brevGjoremalFullfort = Notification.Name("brevGjoremalFullfort")
 }
 
+/// Lest/ulest og festet/løsnet som ikke har nådd serveren ennå (kontroll 22.12.2026). Én post per e-post; ny verdi
+/// erstatter den gamle. Lagres på enheten, så det overlever at appen lukkes.
+struct MerkeKø {
+    struct Post: Codable, Equatable {
+        var itemID: String
+        var accountID: UUID
+        var uid: UInt32
+        var folder: String
+        var lest: Bool?
+        var festet: Bool?
+        var laget = Date()
+    }
+    private static let nøkkel = "brev.merkeKø"
+    private(set) var poster: [String: Post]
+    var alle: [Post] { poster.values.sorted { $0.laget < $1.laget } }
+
+    init() {
+        poster = UserDefaults.standard.data(forKey: Self.nøkkel)
+            .flatMap { try? JSONDecoder().decode([String: Post].self, from: $0) } ?? [:]
+    }
+
+    mutating func legg(_ item: MailItem, lest: Bool? = nil, festet: Bool? = nil) {
+        var p = poster[item.id] ?? Post(itemID: item.id, accountID: item.accountID, uid: item.uid, folder: item.folder)
+        if let lest { p.lest = lest }
+        if let festet { p.festet = festet }
+        p.laget = Date()
+        poster[item.id] = p
+        lagre()
+    }
+
+    mutating func glem(_ item: MailItem, lest: Bool = false, festet: Bool = false) {
+        guard var p = poster[item.id] else { return }
+        if lest { p.lest = nil }
+        if festet { p.festet = nil }
+        poster[item.id] = p.lest == nil && p.festet == nil ? nil : p
+        lagre()
+    }
+
+    /// Sendt: tas ut, men ikke hvis Tor endret den igjen mens den ble sendt
+    mutating func ferdig(_ p: Post) {
+        guard poster[p.itemID] == p else { return }
+        poster[p.itemID] = nil
+        lagre()
+    }
+
+    private func lagre() {
+        guard !poster.isEmpty else { UserDefaults.standard.removeObject(forKey: Self.nøkkel); return }
+        if let d = try? JSONEncoder().encode(poster) { UserDefaults.standard.set(d, forKey: Self.nøkkel) }
+    }
+}
+
 /// Kø for koblinger til Regnskap (regnskap_bilag_kobling_ny) som ikke kom fram (feiljakt 12.12.2026).
+/// Fra 22.12.2026 også søknader om utgiftsdekning som ble levert fra utboksen (med navnet på kallet i `rpcNøkkel`).
 enum KontingentKø {
     private static let nøkkel = "brev.kontingentKø"
+    static let rpcNøkkel = "_rpc"
 
     static func alle() -> [[String: Any]] {
         guard let data = UserDefaults.standard.data(forKey: nøkkel),
@@ -5175,7 +5347,8 @@ enum KontingentKø {
     static func legg(_ params: [String: Any]) {
         var liste = alle()
         let id = params["p_message_id"] as? String
-        liste.removeAll { id != nil && ($0["p_message_id"] as? String) == id }
+        let rpc = params[rpcNøkkel] as? String
+        liste.removeAll { id != nil && ($0["p_message_id"] as? String) == id && ($0[rpcNøkkel] as? String) == rpc }
         liste.append(params)
         lagre(liste)
     }
@@ -5186,7 +5359,8 @@ enum KontingentKø {
         let fil = params["p_filnavn"] as? String, dato = params["p_epost_dato"] as? String
         var liste = alle()
         if let id {
-            liste.removeAll { ($0["p_message_id"] as? String) == id }
+            let rpc = params[rpcNøkkel] as? String
+            liste.removeAll { ($0["p_message_id"] as? String) == id && ($0[rpcNøkkel] as? String) == rpc }
         } else if let i = liste.firstIndex(where: { ($0["p_message_id"] as? String) == nil && ($0["p_filnavn"] as? String) == fil && ($0["p_epost_dato"] as? String) == dato }) {
             liste.remove(at: i)
         }
@@ -5279,4 +5453,35 @@ enum TekstIndeks {
     @MainActor private static var venter: [String: Post]?
     @MainActor private static var skriveOppgave: Task<Void, Never>?
     @MainActor private static var sistSkrevet = Date.distantPast
+}
+
+/// Det Regnskap skal vite om en «Send til Fiken» som ligger i utboksen. Lagres på enheten og flyttes til køen over når
+/// e-posten er levert. Slettes e-posten fra Utboks, blir den liggende uten å bli brukt (nytt trykk skriver over den).
+enum FikenEtterarbeid {
+    private static let nøkkel = "brev.fiken.etterarbeid"
+
+    private static func alle() -> [String: [[String: Any]]] {
+        guard let d = UserDefaults.standard.data(forKey: nøkkel) else { return [:] }
+        return (try? JSONSerialization.jsonObject(with: d) as? [String: [[String: Any]]]) ?? [:]
+    }
+    private static func lagre(_ a: [String: [[String: Any]]]) {
+        guard let d = try? JSONSerialization.data(withJSONObject: a) else { return }
+        UserDefaults.standard.set(d, forKey: nøkkel)
+    }
+
+    static func vent(_ kilde: String, _ jobber: [[String: Any]]) {
+        guard !jobber.isEmpty else { return }
+        var a = alle()
+        a[kilde] = jobber
+        lagre(a)
+    }
+
+    /// Levert: legg jobbene i køen. Svarer om det var noen.
+    static func levert(_ kilde: String) -> Bool {
+        var a = alle()
+        guard let jobber = a.removeValue(forKey: kilde) else { return false }
+        jobber.forEach { KontingentKø.legg($0) }
+        lagre(a)
+        return true
+    }
 }

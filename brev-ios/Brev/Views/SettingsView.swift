@@ -512,7 +512,8 @@ struct AccountEditView: View {
         // En konto du har fra før, lagres av seg selv når du går Tilbake, som regler og filtre (gk-brev-2-05).
         // «Lagre» bare for nye kontoer; Avbryt forkaster.
         .onDisappear {
-            guard !isNew, !lagret, isComplete else { return }
+            // Slettet på den andre enheten mens siden sto åpen: ikke legg den til igjen
+            guard !isNew, !lagret, isComplete, accounts.account(account.id) != nil else { return }
             if testing || accounts.account(account.id) != account || Keychain.password(for: account.id) != password { save() }
         }
         .toolbar {

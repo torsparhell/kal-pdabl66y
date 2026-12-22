@@ -115,9 +115,13 @@ Deno.serve(async (req) => {
     if (!instruks) return svar(503, { feil: "Instruksen brev-fiken-instruks mangler" });
 
     let vedlegg = String(inn.vedlegg ?? "");
+    // Innsamleren har ikke hentet e-posten ennå (Tor åpnet den rett fra varselet): da er PDF-en ulest, og et «nei» bygger
+    // bare på e-postteksten. Svaret vises, men lagres ikke, så den vurderes på nytt når teksten finnes (kontroll 22.12.2026)
+    let forelopig = false;
     if (!vedlegg && inn.message_id) {
-      const { data } = await db.rpc("brev_fiken_vedleggstekst", { p_message_id: String(inn.message_id) });
+      const { data, error } = await db.rpc("brev_fiken_vedleggstekst", { p_message_id: String(inn.message_id) });
       if (typeof data === "string") vedlegg = data;
+      else forelopig = !!error || String(inn.filnavn ?? "") !== "";
     }
     const melding = `Konto e-posten kom til: ${inn.konto ?? ""}
 Fra: ${inn.fra ?? ""}
@@ -162,7 +166,9 @@ ${vedlegg.slice(0, 12000) || "(ingen vedleggstekst lagret)"}`;
       grunn: s.grunn ?? null,
       modell: j.model ?? MODELL,
     };
-    await db.from("brev_fiken_vurdering").upsert(rad);
+    if (forelopig) return svar(200, { ...rad, forelopig: true });
+    const { error: lagreFeil } = await db.from("brev_fiken_vurdering").upsert(rad);
+    if (lagreFeil) console.error("brev-fiken-sjekk: lagring", lagreFeil.message);
     return svar(200, rad);
   } catch (e) {
     return svar(500, { feil: String(e).slice(0, 300) });

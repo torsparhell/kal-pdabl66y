@@ -121,8 +121,13 @@ final class FikenEHF: NSObject, ObservableObject, WKNavigationDelegate {
     func sendtFor(fakturanr: String?, leverandor: String) -> EHFSendt? {
         guard let fakturanr else { return nil }
         let navn = leverandor.lowercased()
-        return sendt.values.first { $0.fakturanr == fakturanr && (($0.leverandor ?? "").lowercased() == navn || navn.isEmpty) }
-            ?? sendt.values.first { $0.fakturanr == fakturanr }
+        // Samme sammenligning som `finn`: navnet i varselet og i Fiken kan være litt ulikt. Et likt nummer fra en helt
+        // annen leverandør (f.eks. «1001») er ikke samme faktura – kortet sa da «PDF sendt» (kontroll 22.12.2026)
+        func samme(_ s: EHFSendt) -> Bool {
+            let l = (s.leverandor ?? "").lowercased()
+            return l.isEmpty || navn.isEmpty || l == navn || l.contains(navn) || navn.contains(l)
+        }
+        return sendt.values.first { $0.fakturanr == fakturanr && samme($0) }
     }
 
     // MARK: Supabase (reglene og hva som er sendt – felles for iPhone og Mac)
@@ -173,6 +178,28 @@ final class FikenEHF: NSObject, ObservableObject, WKNavigationDelegate {
         laster = t
         await t.value
         laster = nil
+    }
+
+    // EHF-er som ligger i utboksen: merkes som sendt på serveren idet de er levert, ikke først når kortet åpnes igjen på
+    // denne enheten. Før kunne den andre enheten tilby «Send PDF» for en faktura som alt var sendt (kontroll 22.12.2026)
+    private static let ventNøkkel = "brev.ehfVenterUtboks"
+
+    static func venterIUtboks(_ f: FikenEHFFaktura, til: String) {
+        var alle = UserDefaults.standard.dictionary(forKey: ventNøkkel) as? [String: [String: Any]] ?? [:]
+        alle[emne(f)] = ["p_ehf_id": f.id, "p_leverandor": f.leverandor, "p_fakturanr": f.nummer, "p_belop": f.belop,
+                         "p_til": til, "p_slettet": false, "p_merknad": ""]
+        UserDefaults.standard.set(alle, forKey: ventNøkkel)
+    }
+
+    static func levertFraUtboks(emne: String) {
+        var alle = UserDefaults.standard.dictionary(forKey: ventNøkkel) as? [String: [String: Any]] ?? [:]
+        guard let params = alle.removeValue(forKey: emne) else { return }
+        // I køen først, så merkingen ikke går tapt om appen legges ned
+        var kø = UserDefaults.standard.array(forKey: køNøkkel) as? [[String: Any]] ?? []
+        kø.append(params)
+        UserDefaults.standard.set(kø, forKey: køNøkkel)
+        UserDefaults.standard.set(alle, forKey: ventNøkkel)
+        Task { await delt.lastOppsett() }   // sender køen og henter «sendt» på nytt
     }
 
     func merkSendt(_ f: FikenEHFFaktura, til: String, slettet: Bool, merknad: String? = nil) async {
@@ -254,6 +281,8 @@ final class FikenEHF: NSObject, ObservableObject, WKNavigationDelegate {
 
     private var w: WKWebView?
     private var klar = false
+    /// Siden lot seg ikke laste (uten nett): før ble det vist som «ikke logget inn»
+    private var lasteFeil = false
     private var venter: [CheckedContinuation<Void, Never>] = []
 
     /// Etter innlogging: last siden på nytt, så kallene bruker den nye innloggingen
@@ -261,6 +290,9 @@ final class FikenEHF: NSObject, ObservableObject, WKNavigationDelegate {
         w?.navigationDelegate = nil
         w = nil
         klar = false
+        // De som ventet på den gamle visningen, skal ikke henge: de ser selv at den ikke er innlogget
+        let v = venter; venter = []
+        v.forEach { $0.resume() }
     }
 
     private func side() async throws -> WKWebView {
@@ -271,11 +303,16 @@ final class FikenEHF: NSObject, ObservableObject, WKNavigationDelegate {
             let n = WKWebView(frame: CGRect(x: 0, y: 0, width: 400, height: 400), configuration: k)
             n.navigationDelegate = self
             self.w = n
+            lasteFeil = false
             n.load(URLRequest(url: URL(string: "https://fiken.no/foretak/\(Self.foretak)/ehf/")!, timeoutInterval: 20))
-            Task { try? await Task.sleep(for: .seconds(20)); self.ferdigLastet() }
+            Task { try? await Task.sleep(for: .seconds(20)); self.ferdigLastet(n) }
             return n
         }()
         if !klar { await withCheckedContinuation { venter.append($0) } }
+        if lasteFeil {
+            if self.w === w { nullstill() }
+            throw Feil.fiken(Self.httpFeil(0))
+        }
         // Uten innlogging havner siden på innloggingssiden
         if w.url?.path.contains("logg-inn") == true || w.url?.host?.contains("fiken.no") != true {
             nullstill()
@@ -284,8 +321,10 @@ final class FikenEHF: NSObject, ObservableObject, WKNavigationDelegate {
         return w
     }
 
-    private func ferdigLastet() {
-        guard !klar else { return }
+    /// `side`: visningen beskjeden gjelder. En gammel visning (før innlogging) skal ikke melde den nye som ferdig.
+    private func ferdigLastet(_ side: WKWebView, feil: Bool = false) {
+        guard side === w, !klar else { return }
+        if feil { lasteFeil = true }
         klar = true
         let v = venter; venter = []
         v.forEach { $0.resume() }
@@ -295,14 +334,16 @@ final class FikenEHF: NSObject, ObservableObject, WKNavigationDelegate {
         Task { @MainActor in
             // Fikens side bytter adresse med skript etter lasting; vent litt så vi ser hvor den havnet
             try? await Task.sleep(for: .milliseconds(600))
-            self.ferdigLastet()
+            self.ferdigLastet(w)
         }
     }
     nonisolated func webView(_ w: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        Task { @MainActor in self.ferdigLastet() }
+        let avbrutt = (error as NSError).code == NSURLErrorCancelled   // siden gikk videre selv
+        Task { @MainActor in self.ferdigLastet(w, feil: !avbrutt) }
     }
     nonisolated func webView(_ w: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        Task { @MainActor in self.ferdigLastet() }
+        let avbrutt = (error as NSError).code == NSURLErrorCancelled
+        Task { @MainActor in self.ferdigLastet(w, feil: !avbrutt) }
     }
 
     /// Fiken-kall med nettleserens innlogging, fra Fikens egen side (Origin og informasjonskapsler som i nettleseren)

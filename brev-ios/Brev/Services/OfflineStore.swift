@@ -200,6 +200,10 @@ struct OutboxEntry: Codable, Identifiable, Sendable {
     /// Et sendeforsøk er påbegynt (lagres før sendingen): fryses appen midt i, sjekkes Sendt før nytt forsøk
     /// (gjennomgang 12.12.2026)
     var startet: Bool?
+    /// Serveren kan ha tatt imot e-posten selv om svaret aldri kom (forbindelsen falt etter at alt var sendt, eller
+    /// appen ble drept midt i). Settes før sendingen og tas bort når det er bevist at den ikke gikk. «Rediger»
+    /// sjekker da Sendt først, ellers gikk både originalen og den rettede (kontroll 22.12.2026)
+    var usikker: Bool?
     /// «Send og arkiver»: e-postene i innboksen som arkiveres når e-posten er levert – ikke når Send trykkes,
     /// så Angre, Rediger og feil ikke etterlater en arkivert samtale (gj-b08-05)
     var arkiverEtter: [String]?

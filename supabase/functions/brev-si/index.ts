@@ -217,10 +217,12 @@ Deno.serve(async (req) => {
     const tom = ["%__ingenting__%"];
 
     const [trad] = await L(async () => mid ? await sql`select trad from innsamling.epost where lower(trim(both '<>' from message_id)) = ${mid} and trad is not null limit 1` : [], [] as any);
-    const samtale = await L(async () => await sql`select dato, fra_navn, til, emne, left(regexp_replace(tekst, '\\s+', ' ', 'g'), 1500) tekst
+    // De ti NYESTE i samtalen, vist eldst først – før kom de ti eldste med, så i lange samtaler manglet det siste som var
+    // skrevet. Tomt emne kobler ikke lenger sammen alle e-poster uten emne (kontroll 22.12.2026)
+    const samtale = await L(async () => await sql`select * from (select dato, fra_navn, til, emne, left(regexp_replace(tekst, '\\s+', ' ', 'g'), 1500) tekst
       from innsamling.epost where dato > now() - interval '120 days'
-      and (${trad?.trad ?? null}::text is not null and trad = ${trad?.trad ?? null} or regexp_replace(emne, '^\\s*((re|sv|vs|fw|fwd|aw)\\s*:\\s*)+', '', 'i') = ${normEmne(emne)})
-      order by dato limit 10`.catch(() => []), [] as any);
+      and (${trad?.trad ?? null}::text is not null and trad = ${trad?.trad ?? null} or (${normEmne(emne)} <> '' and regexp_replace(emne, '^\\s*((re|sv|vs|fw|fwd|aw)\\s*:\\s*)+', '', 'i') = ${normEmne(emne)}))
+      order by dato desc limit 10) x order by dato`.catch(() => []), [] as any);
     const gjoremal = await L(async () => await sql`select distinct t.id, t.t, left(t.w, 400) w, t.frist, t.snooze from public.tasks t
       left join public.tasks_epost k on k.task_id = t.id
       where coalesce(t.done, false) = false and coalesce(t.dropped, false) = false
@@ -237,7 +239,7 @@ Deno.serve(async (req) => {
       where coalesce(slettet, false) = false and start between now() - interval '30 days' and now() + interval '60 days'
       and (tittel ilike any(${ordM}::text[]) or beskrivelse ilike any(${ordM}::text[])) order by start limit 6`.catch(() => []) : [], [] as any);
     const tidligere = await L(async () => await sql`select laget, emne, hint, valgt from public.brev_si
-      where hint is not null and (lower(message_id) = ${mid} or emne = ${normEmne(emne)}) order by laget desc limit 5`.catch(() => []), [] as any);
+      where hint is not null and (lower(message_id) = ${mid} or (${normEmne(emne)} <> '' and emne = ${normEmne(emne)})) order by laget desc limit 5`.catch(() => []), [] as any);
     const [laert] = await L(async () => await sql`select left(tekst, 4000) tekst from public.config where id = 'brev-laert'`, [] as any);
     const [tor] = await L(async () => await sql`select left(tekst, 3500) tekst from public.ctx where id = 'tor-slik-fungerer-jeg'`, [] as any);
     const [fakta] = await L(async () => await sql`select left(tekst, 6000) tekst from public.config where id = 'fakta'`, [] as any);
@@ -297,11 +299,16 @@ Deno.serve(async (req) => {
         return svar(502, { feil: "Claude svarte ikke med valg som kunne leses. Prøv igjen.", detaljer: ut.slice(0, 300) });
       }
     }
+    // Uten valg (svaret ble kuttet, eller feltet kom som tekst) er det ingenting å klikke på: si fra i stedet for å vise tomt
+    if (!Array.isArray(s.valg) || !s.valg.length) {
+      return svar(502, { feil: "Claude svarte uten valg. Prøv igjen.", detaljer: String(j.stop_reason ?? "") });
+    }
+    const liste = (v: unknown) => Array.isArray(v) ? v.map(String) : [];
     const resultat = {
       les: String(s.les ?? ""),
-      grunnlag: (s.grunnlag ?? []).map(String).slice(0, 5),
-      valg: (s.valg ?? []).slice(0, ettValg ? 1 : 4),
-      hint: (s.hint ?? []).map(String).slice(0, 6),
+      grunnlag: liste(s.grunnlag).slice(0, 5),
+      valg: s.valg.slice(0, ettValg ? 1 : 4),
+      hint: liste(s.hint).slice(0, 6),
     };
     const [rad] = await sql`insert into public.brev_si (message_id, emne, fra, tale, modell, sekunder, kost_usd, svar, forhand, kontekst)
       values (${mid || null}, ${normEmne(emne)}, ${fraNavn}, ${tale || null}, ${MODELL}, ${sekunder}, ${kost}, ${sql.json(resultat)}, ${forhand}, ${forhand ? kontekst : null}) returning id`;

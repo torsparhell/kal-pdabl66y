@@ -20,6 +20,8 @@ final class FikenVurdering: ObservableObject {
         let hytte: String?
         let videre_til_hytte: Bool?
         let grunn: String?
+        /// Vedlegget var ikke lest på serveren ennå: gjelder bare til Brev startes på nytt, så spørres det igjen
+        var forelopig: Bool?
     }
 
     private static let lagerNøkkel = "brev.fiken.vurdering"
@@ -74,7 +76,7 @@ final class FikenVurdering: ObservableObject {
     }
 
     private func lagre() {
-        var alle = svar
+        var alle = svar.filter { $0.value.forelopig != true }
         if alle.count > 3000 { alle = Dictionary(uniqueKeysWithValues: alle.prefix(3000).map { ($0.key, $0.value) }) }
         if let data = try? JSONEncoder().encode(alle) { UserDefaults.standard.set(data, forKey: Self.lagerNøkkel) }
     }

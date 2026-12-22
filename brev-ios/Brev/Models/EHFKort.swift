@@ -212,6 +212,7 @@ struct EHFKort: View {
         let til = EmailAddress(name: regel.mottaker_navn, address: regel.mottaker)
         let ok = await mail.sendEHF(fra: item, til: til, emne: FikenEHF.emne(f), tekst: FikenEHF.tekst(f), pdf: pdf, filnavn: f.filnavn)
         guard ok else {
+            FikenEHF.venterIUtboks(f, til: regel.mottaker)
             tilstand = .iUtboks(f, mail.actionError ?? "E-posten er ikke sendt ennå.")
             mail.actionError = nil
             return
