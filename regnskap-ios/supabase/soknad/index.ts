@@ -228,10 +228,18 @@ async function hentFil(id: number) {
   if (!r.ok) throw new Feil("Kunne ikke hente vedlegget fra lageret", 502);
   return { bytes: new Uint8Array(await r.arrayBuffer()), type: (v.mime as string) || "application/pdf", filnavn: v.filnavn as string };
 }
+/** Fiken leser filnavn i opplastingen som Latin-1 («Søknad» → «SÃ¸knad»), så vi sender vanlige tegn. Samme regel som i
+ *  regnskap/index.ts (feiljakt 2026-12-22-ko-regnskap-18: søknadsbilagene var de eneste som ikke brukte den). */
+function fikenTrygg(t: string): string {
+  const bytt: Record<string, string> = { "æ": "ae", "Æ": "Ae", "ø": "o", "Ø": "O", "å": "a", "Å": "A",
+    "·": "-", "–": "-", "—": "-", "/": "-", "«": '"', "»": '"' };
+  return [...t].map((c) => bytt[c] ?? c).join("").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^\x20-\x7e]/g, "").replace(/  +/g, " ").trim();
+}
 /** Fiken godtar bare .pdf/.png/.jpg/.jpeg/.gif i filnavnet */
 function fikenFilnavn(nr: number, tittel: string, filnavn: string) {
   const ext = (filnavn.match(/\.(pdf|png|jpe?g|gif)$/i)?.[0] ?? ".pdf").toLowerCase();
-  const t = tittel.replace(/[\\/:*?"<>|]/g, "-").replace(/\s+/g, " ").trim().slice(0, 80);
+  const t = fikenTrygg(tittel).replace(/[\\/:*?"<>|]/g, "-").replace(/\s+/g, " ").trim().slice(0, 80);
   return `${nr} ${t}${ext}`;
 }
 

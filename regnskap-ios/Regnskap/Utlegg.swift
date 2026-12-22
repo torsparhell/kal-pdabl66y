@@ -221,17 +221,17 @@ final class UtleggModell: ObservableObject {
                 for (i, k) in valg.enumerated() {
                     g.addTask { @MainActor in
                         var funnet: [Banklinje] = []
-                        var side = 0, antall = 0, totalt = 0
+                        var side = 0, antall = 0, helt = false
                         while side < 40 {
                             let s = try await web.get("bank/bkbf/linjer?bankkonto=\(k.id)&inkluderBehandlet=true&inkluderIgnorert=true&nyesteForst=false&pageNumber=\(side)")
                             let nye = s["data"].a.map(Banklinje.init)
                             funnet += nye
                             antall += nye.count
-                            totalt = s["totalResults"].i ?? 0
-                            if nye.isEmpty || antall >= totalt { break }
+                            // Oppgir ikke Fiken antallet, leses det til en tom side – ellers sto «Ikke betalt» på det som lå lenger bak
+                            if nye.isEmpty || antall >= (s["totalResults"].i ?? .max) { helt = true; break }
                             side += 1
                         }
-                        return (i, funnet, antall >= totalt)
+                        return (i, funnet, helt)
                     }
                 }
                 for try await (i, funnet, helt) in g { perKonto[i] = (funnet, helt) }

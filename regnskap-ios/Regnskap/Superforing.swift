@@ -261,7 +261,7 @@ final class SuperforingModell: ObservableObject {
                 for j in s["data"].a { if let id = j["id"].i, let kr = j["linjeBelop"].d { kronerAv[id] = kr } }
                 alle += biter
                 if side == 0 { ikkeFort[k.id] = s["totalResults"].i ?? 0 }
-                if biter.isEmpty || alle.count >= (s["totalResults"].i ?? 0) { break }
+                if biter.isEmpty || alle.count >= (s["totalResults"].i ?? .max) { break }   // ukjent antall: les til en tom side
                 side += 1
             }
             if !hentet { alleHentet = false; nye += andre.filter { kontoAv[$0.id]?.id == k.id }; continue }
@@ -495,7 +495,9 @@ final class SuperforingModell: ObservableObject {
                     let ider = s["data"].a.compactMap { $0["id"].i }
                     if ider.contains(id) { break }
                     antall += ider.count
-                    if ider.isEmpty || antall >= (s["totalResults"].i ?? 0) { helt = true; break }
+                    // Uten antall fra Fiken er lista ukjent, ikke ferdig: les til en tom side. Før ble en linje lenger bak
+                    // meldt som «ført» etter et tidsavbrudd (feiljakt 2026-12-22-ko-regnskap-12)
+                    if ider.isEmpty || antall >= (s["totalResults"].i ?? .max) { helt = true; break }
                     side += 1
                 }
                 // Gikk gjennom alle de åpne linjene uten å finne den: ført
@@ -640,7 +642,8 @@ struct SuperforingView: View {
         Button { sti.append(SuperforingSide.vipps) } label: {
             FlisRamme(symbol: "arrow.down", farge: .green, tittel: "Vipps fra nettsiden",
                       antall: n, fylt: true, hint: "Huk av og før alle") {
-                Text("Bilag og arrangement er klare. Du bare huker av.").foregroundStyle(.secondary)
+                Text(n == 0 ? "Overføringen til Arrangementer venter. Trykk og prøv igjen." : "Bilag og arrangement er klare. Du bare huker av.")
+                    .foregroundStyle(.secondary)
             }
         }
         .buttonStyle(.plain)
@@ -678,7 +681,7 @@ struct SuperforingView: View {
         // Klare bilag er en flis som de andre, øverst (forsiden 1.07, Tor 11.12.2026: skisse A)
         if !kb.klare.isEmpty { klareBilagFlis }
         if !store.festGrupper.isEmpty { festFlis }
-        if !m.vippsLinjer.isEmpty { vippsFlis }
+        if !m.vippsLinjer.isEmpty || !VippsOmforVenter.alle().isEmpty { vippsFlis }
         ForEach(klare, id: \.type) { o in flis(o) }
         // Søknader om utgiftsdekning lå bare i Innboks – «for usynlig» (Tor 8.12.2026)
         if !store.soknader.isEmpty { soknadFlis }
@@ -753,11 +756,11 @@ struct SuperforingView: View {
             // Regnes én gang per tegning, ikke tre (status for alle linjene, gk-regnskap-3-05)
             let alle = handlinger
             let henterN = henter
-            if !alle.isEmpty || !utenBetaling.isEmpty || !kvitteringer.saker.isEmpty || !store.soknader.isEmpty || !store.festGrupper.isEmpty || !m.vippsLinjer.isEmpty || !utkast.rader.isEmpty || !kb.klare.isEmpty || !store.data.a_betale.isEmpty {
+            if !alle.isEmpty || !utenBetaling.isEmpty || !kvitteringer.saker.isEmpty || !store.soknader.isEmpty || !store.festGrupper.isEmpty || !m.vippsLinjer.isEmpty || !VippsOmforVenter.alle().isEmpty || !utkast.rader.isEmpty || !kb.klare.isEmpty || !store.data.a_betale.isEmpty {
                 // Forsidens fliser (Tor 8.12.2026, skisse A): fylte fliser for det som er klart, grå for det som må letes opp
                 let klare = alle.filter { $0.type != .trenger }
                 let mangler = alle.filter { $0.type == .trenger }
-                if !klare.isEmpty || !store.soknader.isEmpty || !store.festGrupper.isEmpty || !m.vippsLinjer.isEmpty || !utkast.rader.isEmpty || !kb.klare.isEmpty || !store.data.a_betale.isEmpty {
+                if !klare.isEmpty || !store.soknader.isEmpty || !store.festGrupper.isEmpty || !m.vippsLinjer.isEmpty || !VippsOmforVenter.alle().isEmpty || !utkast.rader.isEmpty || !kb.klare.isEmpty || !store.data.a_betale.isEmpty {
                     Section {
                         #if os(macOS)
                         Flisrutenett { klareFliser(klare) }

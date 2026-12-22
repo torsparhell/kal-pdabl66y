@@ -1716,7 +1716,10 @@ final class KursModell: ObservableObject {
         guard let u = utkast[uid] else {
             throw FikenWeb.Feil(errorDescription: "Fant ikke fakturautkastet linja ligger i. Oppdater kurssiden og prøv igjen.")
         }
-        guard var dto = try await web.get("fakturautkast/\(u.uuid)").v as? [String: Any] else { return }
+        guard var dto = try await web.get("fakturautkast/\(u.uuid)").v as? [String: Any] else {
+            // Ikke stille: linja ville blitt slettet fra viderefaktureringen, men stått igjen i utkastet og blitt fakturert
+            throw FikenWeb.Feil(errorDescription: "Fikk ikke lest fakturautkastet linja ligger i. Prøv igjen.")
+        }
         let vl = (dto["varelinjer"] as? [[String: Any]] ?? []).filter {
             (($0["viderefakturering"] ?? $0["viderefaktureringAvKjop"]) as? NSNumber)?.intValue != vf
         }

@@ -1008,21 +1008,24 @@ struct BanklinjeView: View {
         defer { henterEpost = false }
         do {
             for (i, indeks) in f.indekser.enumerated() {
+                var nySendt = false
                 let nokkel = "epost-sendt-v1:\(f.uid)-\(indeks)"
                 var navn = f.navn[i]
                 if !UserDefaults.standard.bool(forKey: nokkel) {
                     let d: Data
-                    do { d = try await API.mottak("epost-til-fiken", ["uid": f.uid, "indeks": indeks]).0 }
+                    do { d = try await API.mottak("epost-til-fiken", ["uid": f.uid, "indeks": indeks, "auto": true]).0 }
                     catch {
                         // Uvisst om fila kom fram (tidsavbrudd): ikke send den blindt en gang til neste gang linja åpnes
                         // (regnskap-mottak svarer 500 på alle egne feil, også «fant ikke e-posten» – de er ikke uvisse)
                         if FikenWeb.uklart(error), (error as? API.Feil)?.kode != 500 { UserDefaults.standard.set(true, forKey: nokkel) }
                         throw error
                     }
-                    if let n = (try? JSONSerialization.jsonObject(with: d) as? [String: Any])?["filnavn"] as? String { navn = n }
+                    let svar = try? JSONSerialization.jsonObject(with: d) as? [String: Any]
+                    if let n = svar?["filnavn"] as? String { navn = n }
+                    nySendt = svar?["fantes"] as? Bool != true   // den andre enheten kan ha lagt det inn fra før
                     UserDefaults.standard.set(true, forKey: nokkel)
                 }
-                await ventPaa(navn, ekstra: i > 0)
+                await ventPaa(navn, ekstra: i > 0, ny: nySendt)
             }
             if bilag != nil { fraEpost = f }
         } catch {
@@ -1381,7 +1384,7 @@ struct BanklinjeView: View {
 
     /// 0.21: vedlegg som alt ligger i Fiken-innboksen (e-post Tor sendte til Fiken): det første blir bilaget, resten legges ved
     private func velgFlere(_ navnene: [String]) async {
-        for (i, n) in navnene.enumerated() { await ventPaa(n, ekstra: i > 0) }
+        for (i, n) in navnene.enumerated() { await ventPaa(n, ekstra: i > 0, ny: false) }
     }
 
     /// Bilag som legges ved i tillegg (protokollutdrag, flere vedlegg). Er ingen bilag valgt, blir det bilaget.
@@ -1394,22 +1397,32 @@ struct BanklinjeView: View {
     /// Fiken trenger noen sekunder på å ta imot en fil i innboksen: søk på filnavnet til den dukker opp (maks ca. 12 s)
     /// og velg den (eller legg den ved, `ekstra`). Én funksjon – før fantes en nesten lik variant som søkte på banklinjeteksten
     /// (gjennomgang 21.12.2026).
-    private func ventPaa(_ navn: String, ekstra: Bool = false) async {
+    ///
+    /// `ny`: fila er nettopp lagt inn. Da ventes det på et dokument som ikke lå i innboksen fra før: et eldre bilag med samme
+    /// filnavn («Faktura.pdf») eller samme begynnelse ble valgt i stedet for det nye (feiljakt 2026-12-22-ko-regnskap-19).
+    private func ventPaa(_ navn: String, ekstra: Bool = false, ny: Bool = true) async {
         // Fiken får navnet med vanlige tegn (fikenTrygg), så sammenlign begge sider slik
         let n = navn.fikenTrygg.lowercased()
+        let stamme = (n as NSString).deletingPathExtension
+        let kjente = ny ? Set(store.data.innboks.map(\.document_id)) : []
+        /// Samme navn, eller hele navnet med noe etter («faktura (1).pdf») – ikke bare lik begynnelse
+        // balance-ok: parentesen står i en tekststreng
         func passer(_ t: J) -> Bool {
             let d = (t["dokument"]["navn"].s ?? t["dokument"]["fil"]["name"].s ?? "").fikenTrygg.lowercased()
-            return !n.isEmpty && (d == n || d.hasPrefix(String(n.prefix(20))))
+            return !n.isEmpty && (d == n || d == stamme || d.hasPrefix(stamme + " (") || (stamme.count >= 20 && d.hasPrefix(stamme)))
         }
+        func erNy(_ t: J) -> Bool { t["dokument"]["id"].i.map { !kjente.contains($0) } ?? false }
         for forsok in 0..<6 {
             await sok((navn as NSString).deletingPathExtension)
-            if treff.contains(where: passer) { break }
+            if treff.contains(where: { passer($0) && erNy($0) }) { break }
             if forsok < 5 { try? await Task.sleep(for: .seconds(2)) }
         }
         // Eksakt navn først, og det nyeste ved flere – før kunne et eldre bilag fra samme person bli valgt
         func navnAv(_ t: J) -> String { (t["dokument"]["navn"].s ?? t["dokument"]["fil"]["name"].s ?? "").fikenTrygg.lowercased() }
-        let like = treff.filter { navnAv($0) == n }
-        if let ny = (like.isEmpty ? treff.filter(passer) : like).max(by: { ($0["dokument"]["id"].i ?? 0) < ($1["dokument"]["id"].i ?? 0) }) {
+        // Kom det nye aldri fram, brukes det som lå der bare når navnet er helt likt
+        let nye = treff.filter(erNy)
+        let like = nye.contains(where: passer) ? nye.filter { navnAv($0) == n } : treff.filter { navnAv($0) == n }
+        if let ny = (like.isEmpty ? nye.filter(passer) : like).max(by: { ($0["dokument"]["id"].i ?? 0) < ($1["dokument"]["id"].i ?? 0) }) {
             if ekstra { leggVed(ny["dokument"]) } else { velgBilag(ny["dokument"]) }
         } else { await sok("") }
     }
