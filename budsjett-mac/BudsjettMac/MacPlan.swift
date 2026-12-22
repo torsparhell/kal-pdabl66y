@@ -270,7 +270,7 @@ struct MacMalRad: View {
     }
     private var manedligBehov: Double? {
         guard let m = mal.malbelop, let d = mal.dato.flatMap(Fmt.dag) else { return mal.manedlig }
-        let mnd = max(1, Calendar.current.dateComponents([.month], from: Date().forsteIManed, to: d.forsteIManed).month ?? 1)
+        let mnd = max(1, Date().manederTil(d))
         return max(0, (m - naa) / Double(mnd))
     }
 

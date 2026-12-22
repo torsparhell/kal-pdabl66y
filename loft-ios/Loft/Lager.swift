@@ -767,9 +767,11 @@ final class Lager: ObservableObject {
     /// settet tilbake (gk 21.12.2026; klokka og låseskjermen manglet sperren, ko-loft-09).
     private var sistSettFerdig = Date.distantPast
     @discardableResult
-    func settFerdigFraKnapp(reps: Int? = nil, boble: Bool = true) -> Bool {
-        guard Date().timeIntervalSince(sistSettFerdig) > 0.8, let for0 = aktiv else { return false }
-        sistSettFerdig = Date()
+    func settFerdigFraKnapp(reps: Int? = nil, boble: Bool = true, trykket: Date = Date()) -> Bool {
+        // Når det ble trykket, ikke når meldingen kom fram: sett fra klokka uten kontakt kommer alle på én gang, og da ble
+        // bare det første hakket av (kontroll 2026-12-22-slutt-apper-7)
+        guard abs(trykket.timeIntervalSince(sistSettFerdig)) > 0.8, let for0 = aktiv else { return false }
+        sistSettFerdig = trykket
         fullforSett(reps: reps)
         if boble, let s = aktiv?.alleFerdigeSett.filter({ s in !for0.alleFerdigeSett.contains { $0.id == s.id } }).last {
             visOktAngre("Sett ferdig: \(Format.kg(s.kg)) kg × \(s.reps)", for: for0) {

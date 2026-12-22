@@ -203,6 +203,8 @@ struct FordeltCelle: View {
             .onChange(of: fokus) { _, f in if !f { lagre() } else { huskVist(); tekst = tekst == "0" ? "" : tekst } }
             .onChange(of: store.manedIso) { if fokus { lagre(); tekst = Fmt.kolonne(kategori.fordelt); huskVist() } }
             .onSubmit { lagre() }
+            // ⌘Q mens beløpet skrives (kontroll 2026-12-22-slutt-apper-3)
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in if fokus { lagre() } }
     }
 
     private func huskVist() { vist = tekst; vistManed = store.manedIso; vistBelop = kategori.fordelt }
@@ -220,6 +222,7 @@ struct FordeltCelle: View {
         tekst = Fmt.kolonne(v)
         vist = tekst  // ↩ og så tap av fokus skal ikke lagre det avrundede tallet en gang til
         guard abs(v - basis) > 0.004 else { return }
+        if Store.avslutter { store.skrivNa("fordel", ["kategori_id": kategori.id, "maned": maned, "belop": v]); return }
         Task { await store.fordel(kategori.id, v, maned: maned) }
     }
 }
@@ -421,6 +424,8 @@ struct MacKategoriInspektor: View {
     private var malMangler: Bool { malType != "ingen" && tolkBelop(malBelop) == nil }
     private func lagreMalNa() {
         malLagret = malTilstand
+        // ⌘Q: en Task rekker aldri å kjøre, så målet legges rett i køen på disk (kontroll 2026-12-22-slutt-apper-3)
+        if Store.avslutter { if let b = malFelt() { store.skrivNa("kategori_lagre", b) }; return }
         Task { await lagreMal() }
     }
 
@@ -437,18 +442,24 @@ struct MacKategoriInspektor: View {
     }
 
     private func lagreMal() async {
-        guard let i = info else { return }
+        guard let b = malFelt() else { return }
+        // Gjennom køen, som på iPhone: uten nett lagres målet når nettet er tilbake
+        if await store.skriv("kategori_lagre", b), store.ko.isEmpty { await store.last() }
+    }
+
+    /// Målet slik det sendes til serveren
+    private func malFelt() -> [String: Any]? {
+        guard let i = info else { return nil }
         var b: [String: Any] = ["id": i.id, "navn": i.navn, "gruppe_id": jsonVerdi(i.gruppe_id), "skjult": i.skjult,
                                 "sortering": i.sortering ?? 0, "notat": jsonVerdi(i.notat)]
         if malType == "ingen" {
             b["mal_type"] = NSNull(); b["mal_belop"] = NSNull(); b["mal_dato"] = NSNull()
         } else {
             b["mal_type"] = malType
-            guard let belop = (malBelop == vistMalBelop ? i.mal_belop : nil) ?? tolkBelop(malBelop) else { return }
+            guard let belop = (malBelop == vistMalBelop ? i.mal_belop : nil) ?? tolkBelop(malBelop) else { return nil }
             b["mal_belop"] = belop
             b["mal_dato"] = jsonVerdi(malType == "innen_dato" ? Fmt.iso(malDato) : nil)
         }
-        // Gjennom køen, som på iPhone: uten nett lagres målet når nettet er tilbake
-        if await store.skriv("kategori_lagre", b), store.ko.isEmpty { await store.last() }
+        return b
     }
 }
