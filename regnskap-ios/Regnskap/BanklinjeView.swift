@@ -1678,7 +1678,7 @@ struct FikenBilagVisning: View {
                 else { data = try await web.fil(sti) }
                 var navn = navn
                 if vippsArrangement != nil, !navn.lowercased().hasSuffix(".pdf") { navn += ".pdf" }
-                let mappe = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+                let mappe = VisningsMappe.ny()
                 try FileManager.default.createDirectory(at: mappe, withIntermediateDirectories: true)
                 let fil = mappe.appendingPathComponent(await hurtignavn(navn, data: data))
                 try data.write(to: fil)

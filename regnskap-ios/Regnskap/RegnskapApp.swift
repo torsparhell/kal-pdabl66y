@@ -205,6 +205,10 @@ struct Hovedvisning: View {
         async let tekster: Void = BilagTekstLager.forhandsles(
             bilag: data.innboks.map(\.document_id),
             vedlegg: data.epost.flatMap { $0.ubehandlede.map(\.id) })
+        // Nye bilag: banklinjer uten bilagstreff søkes på nytt (ytelse 2026-12-22-yt-regnskap-22, se BanklinjeForarbeid.levetid)
+        var bilagIder = Hasher()
+        bilagIder.combine(data.innboks.map(\.document_id)); bilagIder.combine(data.epost.flatMap { $0.ubehandlede.map(\.id) })
+        BanklinjeForarbeid.delt.bilagEndret(bilagIder.finalize())
         guard store.sistHentet != nil else { await tekster; return }
         // Hvor bilagene kom fra (Tor 12.12.2026): lagres én gang per bilag, hentes så med dataene
         let hentet = store.sistHentet

@@ -82,13 +82,29 @@ final class BilagLeser: ObservableObject {
 
     /// Leser bilagene som ikke er lest før, tre om gangen, i rekkefølgen de kommer
     func les(_ dokumenter: [J], web: FikenWeb) async {
-        var ko: [(id: Int, sti: String, navn: String)] = []
+        var kandidater: [(id: Int, sti: String, navn: String)] = []
         for d in dokumenter {
             guard let id = d["id"].i, innhold[id] == nil, !leser.contains(id), !harFeilet(id),
                   let sti = d["fil"]["url"].s, !sti.isEmpty else { continue }
-            if let lagret = fraDisk(id) { innhold[id] = lagret; continue }
-            ko.append((id, sti, d["fil"]["name"].s ?? d["navn"].s ?? ""))
+            kandidater.append((id, sti, d["fil"]["name"].s ?? d["navn"].s ?? ""))
         }
+        guard !kandidater.isEmpty else { return }
+        // Lesingene som alt ligger på telefonen, hentes samlet utenfor hovedtråden og legges ut i én oppdatering
+        // (ytelse 2026-12-22-yt-regnskap-14: før ble én fil om gangen lest og tolket på hovedtråden, med en tegning per fil)
+        let mappe = self.mappe
+        let ider = kandidater.map(\.id)
+        let fraFil = await Task.detached(priority: .userInitiated) { () -> [Int: BilagInnhold] in
+            var ut: [Int: BilagInnhold] = [:]
+            for id in ider {
+                guard let data = try? Data(contentsOf: mappe.appendingPathComponent("\(id).json")),
+                      let i = try? JSONDecoder().decode(BilagInnhold.self, from: data) else { continue }
+                ut[id] = i
+            }
+            return ut
+        }.value
+        if !fraFil.isEmpty { innhold.merge(fraFil) { gammel, _ in gammel } }
+        // Kan være lest eller startet av en annen side mens vi leste fra disk
+        let ko = kandidater.filter { innhold[$0.id] == nil && !leser.contains($0.id) }
         var i = 0
         while i < ko.count, !Task.isCancelled {
             let del = Array(ko[i..<min(i + 2, ko.count)])

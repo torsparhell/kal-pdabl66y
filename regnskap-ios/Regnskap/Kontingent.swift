@@ -29,7 +29,8 @@ struct Kontingentark {
     /// Medlemstallet i bankteksten «Kontingent mai medlemmer 46» (BaneNor og OnRail fra mai 2026, uten klubbnavn)
     static func medlemmer(i l: Banklinje) -> Int? {
         let t = l.tekst.lowercased()
-        guard let r = t.range(of: #"konti(n)?gent\s+\S+\s+medlemmer\s+\d+"#, options: .regularExpression) else { return nil }
+        // Billig forsjekk og ferdig bygget regex (yt-regnskap-17): kalles for hver banklinje i hver tegning av forsiden
+        guard t.contains("medlemmer"), let r = t.treff(#"konti(n)?gent\s+\S+\s+medlemmer\s+\d+"#) else { return nil }
         return Int(t[r].split(separator: " ").last ?? "")
     }
 

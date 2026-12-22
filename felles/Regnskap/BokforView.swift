@@ -715,7 +715,7 @@ struct BokforView: View {
         if kilde.lokalId == nil, let lagret = BilagTekstLager.lagret(bilag: kilde.bilagId, vedlegg: kilde.vedleggId) {
             alt += "\n" + lagret
         } else if let fil = try? await FilHenter.hent(bilag: kilde.bilagId, vedlegg: kilde.vedleggId, navn: lesbartNavn, lokal: kilde.lokalId) {
-            let filtekst = await Tolker.tekst(fra: fil.data, type: fil.type)
+            let filtekst = await Tolker.tekst(fra: await fil.lesData(), type: fil.type)
             if kilde.lokalId == nil { BilagTekstLager.lagre(filtekst, bilag: kilde.bilagId, vedlegg: kilde.vedleggId) }
             alt += "\n" + filtekst
         }
@@ -931,7 +931,8 @@ extension BokforView {
         }
         if let kjop, let fil {
             do {
-                _ = try await API.funksjon("vedlegg_kjop", ["kjop_id": kjop, "base64": fil.data.base64EncodedString(),
+                let innhold = await fil.lesData()
+                _ = try await API.funksjon("vedlegg_kjop", ["kjop_id": kjop, "base64": innhold.base64EncodedString(),
                                                             "navn": kilde.navn.fikenTrygg, "type": fil.type])
                 vedlagt = true
             } catch {

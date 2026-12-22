@@ -34,7 +34,7 @@ const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers
 async function erTor(req: Request) {
   const jwt = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
   if (!jwt) return false;
-  const r = await fetch(`${SUPA}/auth/v1/user`, { headers: { Authorization: `Bearer ${jwt}`, apikey: req.headers.get("apikey") ?? SERVICE } });
+  const r = await fetch(`${SUPA}/auth/v1/user`, { signal: AbortSignal.timeout(10000), headers: { Authorization: `Bearer ${jwt}`, apikey: req.headers.get("apikey") ?? SERVICE } });
   if (!r.ok) return false;
   const u = await r.json();
   return await sql.begin(async (t) => {
@@ -218,7 +218,11 @@ async function kursEpost(inn: { fra?: string }) {
     const uids = r.flatMap((s) => s.tekst.match(/^\* SEARCH(.*)$/i)?.[1].trim().split(/\s+/).filter(Boolean).map(Number) ?? [])
       .sort((a, b) => b - a).slice(0, 80);
     const ut = [];
+    // Samlet frist (ytelse 2026-12-22-yt-regnskap-09): appen venter 120 s. Etter 100 s svares det med e-postene som er hentet
+    // (de nyeste først), i stedet for at hele svaret går tapt.
+    const start = Date.now();
     for (const uid of uids) {
+      if (Date.now() - start > 100_000) break;
       const meta = await imap.cmd(`UID FETCH ${uid} (RFC822.SIZE)`);
       const str = Number(meta.map((s) => s.tekst).join(" ").match(/RFC822\.SIZE (\d+)/i)?.[1] ?? 0);
       // Store e-poster: bare hodet og starten av innholdet (vedleggene trengs ikke her)

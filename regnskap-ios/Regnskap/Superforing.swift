@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 
 /// Det ene trykket som fører en klar linje
 enum Klarhandling: Hashable {
@@ -79,6 +80,30 @@ final class SuperforingModell: ObservableObject {
     func kroner(_ l: Banklinje) -> Double { kronerAv[l.id] ?? l.belop }
     /// Alle ikke-førte linjer på alle kontoene
     var samlet: [Banklinje] { linjer + andre }
+
+    // MARK: Husk innenfor én tegning (ytelse 2026-12-22-yt-regnskap-17)
+    // Forsiden regnet øktene åtte ganger per tegning (handlingene, Start-knappen og hver flis). Skjermene kan nå hente
+    // svaret herfra: det huskes bare til modellen endres eller til neste runde på hovedtråden, så det blir aldri gammelt.
+    private var tegneHusk: [String: Any] = [:]
+    private var tegneVakt: AnyCancellable?
+    private var tegneRydding = false
+
+    func huskITegning<T>(_ nokkel: String, _ lag: () -> T) -> T {
+        if tegneVakt == nil {
+            tegneVakt = objectWillChange.sink { [weak self] _ in MainActor.assumeIsolated { self?.tegneHusk = [:] } }
+        }
+        if let v = tegneHusk[nokkel] as? T { return v }
+        let v = lag()
+        tegneHusk[nokkel] = v
+        if !tegneRydding {
+            tegneRydding = true
+            Task { @MainActor [weak self] in
+                self?.tegneHusk = [:]
+                self?.tegneRydding = false
+            }
+        }
+        return v
+    }
     /// Når linjene på den valgte kontoen og på de andre kontoene sist ble hentet HELT. Føringssiden (BokforView.finnLinjer)
     /// bruker da disse i stedet for å hente alle banklinjene side for side en gang til (ytelse 2026-12-22-yt-regnskap-05).
     private(set) var linjerHentet: Date?
@@ -136,7 +161,7 @@ final class SuperforingModell: ObservableObject {
         guard tekst.localizedCaseInsensitiveContains("vipps") else { return false }
         return vipps.contains { v in
             guard abs(v.netto - l.belop) < 0.005 else { return false }
-            if tekst.range(of: #"Utb\.?\s*"# + String(v.utbetalingsnr), options: .regularExpression) != nil { return true }
+            if tekst.treffer(#"Utb\.?\s*"# + String(v.utbetalingsnr)) { return true }
             guard let a = dag(v.utbetalt), let b = dag(l.dato) else { return false }
             return abs(a.timeIntervalSince(b)) <= 5 * 86_400
         }
@@ -508,19 +533,20 @@ struct SuperforingView: View {
 
     private var alleAktive: [Banklinje] { m.samlet.filter { !$0.ignorert } }
     /// Handlingene for hele året, letteste først (Tor 5.12.2026: store knapper som får meg i gang, ikke en statusrapport)
-    private var handlinger: [OktStart] { Okttype.allCases.map { m.oktAlle($0) }.filter { !$0.tom } }
+    private var handlinger: [OktStart] { m.huskITegning("handlinger") { Okttype.allCases.map { m.oktAlle($0) }.filter { !$0.tom } } }
     private var henter: Int { alleAktive.filter { if case .henter = m.status($0) { return true }; return false }.count }
     /// «Start» åpner den letteste handlingen – klare bilag først (de er ferdig utfylt)
     private var start: (() -> Void)? {
         if !kb.klare.isEmpty { return { startKlare() } }
-        guard let o = m.forsteHandling else { return nil }
+        // Samme som m.forsteHandling (første handling med noe å gjøre), men uten å regne øktene en gang til
+        guard let o = handlinger.first else { return nil }
         return { sti.append(o) }
     }
     private func startKlare() { sti.append(KlareBilagStart(bilag: kb.klare)) }
     @ViewBuilder private func flis(_ o: OktStart) -> some View {
         let linjer = o.ider.compactMap { m.linje($0) }
         Button { sti.append(o) } label: {
-            HandlingFlis(type: o.type, antall: m.antall(o),
+            HandlingFlis(type: o.type, antall: m.huskITegning("antall|\(o.hashValue)") { m.antall(o) },
                          inn: linjer.filter { $0.belop > 0 }.count, ut: linjer.filter { $0.belop < 0 }.count)
         }
         .buttonStyle(.plain)
@@ -831,7 +857,18 @@ struct SuperforingView: View {
                 if let neste { sti.append(neste) }
             }
         }
-        .oppdaterbar { await m.last(samleNye: true); await m.hentPoeng(); await store.last(); await utbetalinger.last(web: web); await finnKlare(); await utkast.last(); await kvitteringer.last() }
+        // Det som ikke bygger på hverandre, hentes samtidig (ytelse 2026-12-22-yt-regnskap-25: før sju ting etter hverandre).
+        // Letingen etter klare bilag venter på banklinjene og bilagene, som før.
+        .oppdaterbar {
+            async let poeng: Void = m.hentPoeng()
+            async let godkjenning: Void = utbetalinger.last(web: web)
+            async let utkastene: Void = utkast.last()
+            async let saker: Void = kvitteringer.last()
+            await m.last(samleNye: true)
+            await store.last()
+            await finnKlare()
+            await poeng; await godkjenning; await utkastene; await saker
+        }
         .toolbar {
             if web.innlogget == true {
                 ToolbarItem(placement: .soyleTopp) {
@@ -887,11 +924,13 @@ struct SuperforingView: View {
         }
         .task {
             if web.innlogget == nil { await web.sjekk(forny: true) }
+            // Poeng, utbetalinger og utkast hentes samtidig med banklinjene; klare bilag venter bare på banklinjene (yt-regnskap-25)
+            async let poeng: Void = m.hentPoeng()
+            async let godkjenning: Void = utbetalinger.last(web: web)
+            async let utkastene: Void = utkast.last()
             if web.innlogget == true, m.linjer.isEmpty { await m.last(samleNye: true) }
-            await m.hentPoeng()
-            await utbetalinger.last(web: web)
-            await utkast.last()
             await finnKlare()
+            await poeng; await godkjenning; await utkastene
         }
         .onChange(of: fase) { _, ny in if ny == .active { Task { await utbetalinger.last(web: web) } } }
         .onChange(of: store.data.innboks.map(\.document_id)) { _, _ in Task { await finnKlare() } }

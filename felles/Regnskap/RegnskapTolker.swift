@@ -81,10 +81,13 @@ enum Tolker {
 
         // 1. Leverandør: organisasjonsnummer først (sikrest), så navn
         let orgnumre = Set(finnAlle(#"(?<!\d)(\d{3}\s?\d{3}\s?\d{3})(?!\d)"#, i: tekst).map { $0.filter(\.isNumber) })
+        // Ordene i teksten deles opp én gang, så navnetreff slår opp i settet i stedet for å kjøre en regex per ord i hvert
+        // navn mot hele teksten (ytelse 2026-12-22-yt-regnskap-08: rundt 600 regex-søk per bilag)
+        let ordITekst = ordSett(liten)
         var best: (Double, Leverandormonster?, Kontakt?, String) = (0, nil, nil, "")
         for m in data.monstre {
             if let o = m.orgnr, orgnumre.contains(o) { best = beste(best, (1.0, m, nil, "org.nr. \(o)")); continue }
-            let s = navnetreff(m.leverandor, liten)
+            let s = navnetreff(m.leverandor, liten, ord: ordITekst)
             if s > best.0 { best = (s, m, nil, "navnet «\(m.leverandor)»") }
         }
         if best.0 < 1 {
@@ -92,7 +95,7 @@ enum Tolker {
                 if let o = k.orgnr?.filter(\.isNumber), o.count == 9, orgnumre.contains(o) {
                     best = (1.0, data.monstre.first { $0.kontakt_id == k.id }, k, "org.nr. \(o)"); break
                 }
-                let s = navnetreff(k.navn, liten) * 0.95
+                let s = navnetreff(k.navn, liten, ord: ordITekst) * 0.95
                 if s > best.0 { best = (s, data.monstre.first { $0.kontakt_id == k.id }, k, "navnet «\(k.navn)»") }
             }
         }
@@ -137,17 +140,41 @@ enum Tolker {
         return f
     }
 
-    /// 0–1: hvor godt et leverandørnavn finnes i teksten
-    static func navnetreff(_ navn: String, _ liten: String) -> Double {
+    private static let stoppord: Set<String> = ["as", "asa", "sa", "ba", "ans", "da", "norge", "norway", "avd", "og", "the", "for", "i", "av", "drift", "service", "services", "no", "com", "se", "dk", "eu", "ab", "oy", "ltd", "inc", "gmbh", "nr", "co"]
+
+    /// Bokstav eller siffer slik regex-en `[\p{L}\d]` regner det
+    private static func erOrdtegn(_ u: Unicode.Scalar) -> Bool {
+        switch u.properties.generalCategory {
+        case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter, .decimalNumber: return true
+        default: return false
+        }
+    }
+
+    /// Alle hele ord i teksten (sammenhengende bokstaver og sifre) – det samme som regex-en med ordgrenser fant før
+    static func ordSett(_ liten: String) -> Set<String> {
+        var ut = Set<String>()
+        var naa = String.UnicodeScalarView()
+        for u in liten.unicodeScalars {
+            if erOrdtegn(u) { naa.append(u) } else if !naa.isEmpty { ut.insert(String(naa)); naa = String.UnicodeScalarView() }
+        }
+        if !naa.isEmpty { ut.insert(String(naa)) }
+        return ut
+    }
+
+    /// 0–1: hvor godt et leverandørnavn finnes i teksten. `ord` er ordSett(liten), laget én gang av den som kaller.
+    static func navnetreff(_ navn: String, _ liten: String, ord ordITekst: Set<String>? = nil) -> Double {
         let n = navn.lowercased()
         guard n.count >= 3 else { return 0 }
         if liten.contains(n) { return 0.95 }
-        let stopp: Set<String> = ["as", "asa", "sa", "ba", "ans", "da", "norge", "norway", "avd", "og", "the", "for", "i", "av", "drift", "service", "services", "no", "com", "se", "dk", "eu", "ab", "oy", "ltd", "inc", "gmbh", "nr", "co"]
         // Korte ord teller også (Tor 11.12.2026): «Klubb SJ» ble før bare «klubb», så en skannet faktura
         // videresendt av «Leder Klubb Vy» ble gjettet som Klubb SJ. Nå må både «klubb» og «sj» stå i teksten.
-        let ord = n.split { !$0.isLetter && !$0.isNumber }.map { String($0) }.filter { $0.count >= 2 && !stopp.contains($0) }
+        let ord = n.split { !$0.isLetter && !$0.isNumber }.map { String($0) }.filter { $0.count >= 2 && !stoppord.contains($0) }
         guard !ord.isEmpty else { return 0 }
-        let treff = ord.filter { o in liten.range(of: #"(?<![\p{L}\d])"# + NSRegularExpression.escapedPattern(for: o) + #"(?![\p{L}\d])"#, options: .regularExpression) != nil }
+        let treff = ord.filter { o in
+            // Ord med bare bokstaver og sifre slås opp i settet; alt annet (sjeldne tegn) går den gamle veien
+            if let ordITekst, o.unicodeScalars.allSatisfy(erOrdtegn) { return ordITekst.contains(o) }
+            return liten.range(of: #"(?<![\p{L}\d])"# + NSRegularExpression.escapedPattern(for: o) + #"(?![\p{L}\d])"#, options: .regularExpression) != nil
+        }
         guard !treff.isEmpty, treff.contains(where: { $0.count >= 4 }) else { return 0 }
         return 0.85 * Double(treff.count) / Double(ord.count)
     }
@@ -198,13 +225,19 @@ enum Tolker {
         return Double(s)
     }
 
-    static func dato(_ s: String?) -> Date? {
-        guard let s else { return nil }
+    /// Én ferdig formaterer per datoformat (yt-regnskap-08: før ble en ny DateFormatter laget ved hvert kall).
+    /// De endres aldri etter at de er laget, så de er trygge å lese fra flere tråder.
+    private static let datoformaterere: [DateFormatter] = ["yyyy-MM-dd", "dd.MM.yyyy", "d.M.yyyy", "dd.MM.yy", "d.M.yy", "dd/MM/yyyy", "d/M/yyyy"].map { format in
         let f = DateFormatter()
         f.locale = Locale(identifier: "nb_NO")
         f.timeZone = TimeZone(identifier: "Europe/Oslo")
-        for format in ["yyyy-MM-dd", "dd.MM.yyyy", "d.M.yyyy", "dd.MM.yy", "d.M.yy", "dd/MM/yyyy", "d/M/yyyy"] {
-            f.dateFormat = format
+        f.dateFormat = format
+        return f
+    }
+
+    static func dato(_ s: String?) -> Date? {
+        guard let s else { return nil }
+        for f in datoformaterere {
             if let d = f.date(from: s), (2000...2100).contains(Calendar.current.component(.year, from: d)) { return d }
         }
         return nil
@@ -286,5 +319,20 @@ enum RegexLager {
         if lager.count > 600 { lager.removeAll() }
         lager[nokkel] = r
         return r
+    }
+}
+
+extension String {
+    /// Som range(of:options: .regularExpression), men med ferdig bygget regex fra RegexLager (bygges én gang per mønster)
+    func treff(_ monster: String, _ valg: NSRegularExpression.Options = []) -> Range<String.Index>? {
+        guard let re = RegexLager.hent(monster, valg) else { return nil }
+        let ns = self as NSString
+        guard let m = re.firstMatch(in: self, range: NSRange(location: 0, length: ns.length)) else { return nil }
+        return Range(m.range, in: self)
+    }
+
+    func treffer(_ monster: String, _ valg: NSRegularExpression.Options = []) -> Bool {
+        guard let re = RegexLager.hent(monster, valg) else { return false }
+        return re.firstMatch(in: self, range: NSRange(location: 0, length: (self as NSString).length)) != nil
     }
 }

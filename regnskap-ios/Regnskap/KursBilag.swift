@@ -16,7 +16,42 @@ enum KursBilagFinner {
     private static let maaneder = ["jan", "feb", "mar", "apr", "mai", "jun", "jul", "aug", "sep", "okt", "nov", "des"]
 
     /// (år, måned, dag) funnet i teksten. År er nil når teksten bare har dag og måned («21 okt»).
+    /// Svaret huskes per tekst (ytelse 2026-12-22-yt-regnskap-13, -19 og -21): den samme bilagsteksten ble lest med fem
+    /// regex-søk på nytt for hvert kurs, i hver runde av «klare bilag» og ved hvert tastetrykk på banklinjesiden.
     static func datoer(i tekst: String) -> [(Int?, Int, Int)] {
+        huskLas.lock()
+        if let d = datoHusk[tekst] { huskLas.unlock(); return d }
+        huskLas.unlock()
+        let d = finnDatoer(i: tekst)
+        huskLas.lock()
+        if datoHusk.count > 800 { datoHusk.removeAll() }
+        datoHusk[tekst] = d
+        huskLas.unlock()
+        return d
+    }
+    private static let huskLas = NSLock()
+    nonisolated(unsafe) private static var datoHusk: [String: [(Int?, Int, Int)]] = [:]
+    nonisolated(unsafe) private static var tekstHusk: [String: Forberedt] = [:]
+    nonisolated(unsafe) private static var dagerHusk: [String: Set<DateComponents>] = [:]
+
+    /// Det som er likt for alle kursene, regnet én gang per bilagstekst
+    private struct Forberedt {
+        let liten: String
+        let kategori: Kurs.Kategori
+    }
+    private static func forbered(_ tekst: String) -> Forberedt {
+        huskLas.lock()
+        if let f = tekstHusk[tekst] { huskLas.unlock(); return f }
+        huskLas.unlock()
+        let f = Forberedt(liten: tekst.lowercased(), kategori: Kurs.kategori(tekst: tekst, leverandor: ""))
+        huskLas.lock()
+        if tekstHusk.count > 800 { tekstHusk.removeAll() }
+        tekstHusk[tekst] = f
+        huskLas.unlock()
+        return f
+    }
+
+    private static func finnDatoer(i tekst: String) -> [(Int?, Int, Int)] {
         var ut: [(Int?, Int, Int)] = []
         func alle(_ moenster: String, _ h: ([String]) -> Void) {
             guard let re = regex(moenster) else { return }
@@ -67,6 +102,19 @@ enum KursBilagFinner {
     private static let engelske = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
 
     private static func dager(_ k: Kurs) -> Set<DateComponents> {
+        let nokkel = "\(k.id)|\(k.start.timeIntervalSince1970)|\(k.slutt.timeIntervalSince1970)|\(k.dager)"
+        huskLas.lock()
+        if let s = dagerHusk[nokkel] { huskLas.unlock(); return s }
+        huskLas.unlock()
+        let s = regnDager(k)
+        huskLas.lock()
+        if dagerHusk.count > 800 { dagerHusk.removeAll() }
+        dagerHusk[nokkel] = s
+        huskLas.unlock()
+        return s
+    }
+
+    private static func regnDager(_ k: Kurs) -> Set<DateComponents> {
         let kal = Calendar.current
         var s = Set<DateComponents>()
         var d = kal.startOfDay(for: k.start)
@@ -79,8 +127,8 @@ enum KursBilagFinner {
     }
 
     /// Poeng for at teksten hører til kurset, med en kort grunn
-    private static func vurder(_ tekst: String, mottatt: Date?, kurs k: Kurs, kursdager: Set<DateComponents>, fast: Date? = nil) -> (Int, String)? {
-        let l = tekst.lowercased()
+    private static func vurder(_ tekst: String, forberedt: Forberedt, datoerITekst: [(Int?, Int, Int)], mottatt: Date?, kurs k: Kurs, kursdager: Set<DateComponents>, fast: Date? = nil) -> (Int, String)? {
+        let l = forberedt.liten
         if l.contains("kontingentutbetaling") { return nil }
         // Konferanser og andre arrangementer er ikke kurs (Tor 7.12.2026: innleder på Jernbanekonferansen havnet på pensjonskurset)
         if !l.contains(k.type) && ["konferanse", "årsmøte", "arsmote", "årsfest", "quiz", "curling"].contains(where: { l.contains($0) }) { return nil }
@@ -105,7 +153,7 @@ enum KursBilagFinner {
         let lest: [(Int?, Int, Int)] = fast.map { f in
             let c = kal.dateComponents([.year, .month, .day], from: f)
             return [(c.year, c.month ?? 0, c.day ?? 0)]
-        } ?? datoer(i: tekst)
+        } ?? datoerITekst
         for (y, mo, d) in lest {
             let c = DateComponents(year: y ?? aarFor(mo), month: mo, day: d)
             if kursdager.contains(c) { datoTreff = true }
@@ -113,7 +161,7 @@ enum KursBilagFinner {
         }
         // «kurs» alene sier ikke hvilket kurs – bare en bestemt kurstype (listekurs, lønnskurs …) teller
         let typeOrd = k.type != "kurs" && (l.contains(k.type) || l.contains(k.type.replacingOccurrences(of: "kurs", with: " kurs")))
-        let kat = Kurs.kategori(tekst: tekst, leverandor: "")
+        let kat = forberedt.kategori
         let matOgHotell = [Kurs.Kategori.hotell, .middag, .lunsj].contains(kat)
         var innenfor = false
         if let mottatt {
@@ -142,8 +190,11 @@ enum KursBilagFinner {
     /// («Kurskostnader <måned>») har ingen kursdato å sjekke mot.
     static func beste(_ tekst: String, mottatt: Date?, kurs: [Kurs], fast: Date? = nil) -> (kurs: Kurs, grunn: String)? {
         var best: (Kurs, Int, String)?
+        // Små bokstaver og kategorien er like for alle kursene: regnes én gang per bilag (yt-regnskap-21)
+        let forberedt = forbered(tekst)
+        let datoerITekst = fast == nil ? datoer(i: tekst) : []
         for k in kurs where k.fraKalender {
-            guard let (p, g) = vurder(tekst, mottatt: mottatt, kurs: k, kursdager: dager(k), fast: fast) else { continue }
+            guard let (p, g) = vurder(tekst, forberedt: forberedt, datoerITekst: datoerITekst, mottatt: mottatt, kurs: k, kursdager: dager(k), fast: fast) else { continue }
             if best == nil || p > best!.1 { best = (k, p, g) }
         }
         return best.map { ($0.0, $0.2) }

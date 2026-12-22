@@ -28,10 +28,23 @@ const json = (d: unknown, status = 200) =>
   new Response(JSON.stringify(d), { status, headers: { ...cors, "content-type": "application/json; charset=utf-8" } });
 class Feil extends Error { constructor(m: string, public status = 400) { super(m); } }
 
+// Tilgangssjekken huskes i 5 minutter per innlogging, som i regnskap/index.ts (ytelse 2026-12-22-yt-regnskap-10): før gikk
+// hvert kall – også hver autolagring av et fakturautkast og hver filnedlasting – først til auth-tjenesten og databasen.
+// Bare et ja huskes; et nei sjekkes på nytt hver gang.
+const godkjent = new Map<string, number>();
 async function eier(req: Request) {
   const jwt = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
   if (!jwt) return false;
-  const r = await fetch(`${SUPA}/auth/v1/user`, { headers: { Authorization: `Bearer ${jwt}`, apikey: req.headers.get("apikey") ?? SERVICE } });
+  if ((godkjent.get(jwt) ?? 0) > Date.now()) return true;
+  const ok = await eierSjekk(req, jwt);
+  if (ok) {
+    if (godkjent.size > 50) godkjent.clear();
+    godkjent.set(jwt, Date.now() + 5 * 60 * 1000);
+  }
+  return ok;
+}
+async function eierSjekk(req: Request, jwt: string) {
+  const r = await fetch(`${SUPA}/auth/v1/user`, { signal: AbortSignal.timeout(10000), headers: { Authorization: `Bearer ${jwt}`, apikey: req.headers.get("apikey") ?? SERVICE } });
   if (!r.ok) return false;
   const u = await r.json();
   return await sql.begin(async (t) => {

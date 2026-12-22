@@ -38,7 +38,7 @@ class Feil extends Error { constructor(m: string, public status = 400) { super(m
 async function sjekkTilgang(req: Request) {
   const jwt = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
   if (!jwt) throw new Feil("Ikke logget inn", 401);
-  const r = await fetch(`${SUPA}/auth/v1/user`, { headers: { Authorization: `Bearer ${jwt}`, apikey: req.headers.get("apikey") ?? SERVICE } });
+  const r = await fetch(`${SUPA}/auth/v1/user`, { signal: AbortSignal.timeout(10000), headers: { Authorization: `Bearer ${jwt}`, apikey: req.headers.get("apikey") ?? SERVICE } });
   if (!r.ok) throw new Feil("Ikke logget inn", 401);
   const u = await r.json();
   const ok = await sql.begin(async (t) => {

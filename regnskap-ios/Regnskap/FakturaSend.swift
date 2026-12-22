@@ -106,6 +106,24 @@ struct SendFakturaView: View {
     /// på vedlegget for å se det og bekrefte og ikke trenge gå tilbake»)
     /// nokkel er unik per rad (feiljakt 2026-12-13-regnskap-kontroll-id): to linjer med lik tekst hoppet og ble bekreftet sammen
     private var kontrollLinjer: [(tekst: String, linje: Int?, nokkel: String)] {
+        // Regnes bare på nytt når fakturateksten, linjene eller kursdagene er endret (ytelse 2026-12-22-yt-regnskap-18):
+        // før ble hele datokontrollen kjørt fem–seks ganger for hvert tegn Tor skrev i e-postfeltene.
+        var h = Hasher()
+        h.combine(fakturatekst)
+        for l in linjer {
+            h.combine(l.tekst); h.combine(l.kjopDato); h.combine(l.kjopId)
+            for f in l.vedlegg { h.combine(f.pentNavn ?? f.navn) }
+            if let g = l.kjopId.flatMap({ gjelder[$0] }) { h.combine(g.fra); h.combine(g.til); h.combine(g.kilde) }
+            h.combine(0)
+        }
+        let avtrykk = h.finalize()
+        if kontrollHusk.avtrykk == avtrykk { return kontrollHusk.svar }
+        let svar = regnKontrollLinjer()
+        kontrollHusk.avtrykk = avtrykk
+        kontrollHusk.svar = svar
+        return svar
+    }
+    private func regnKontrollLinjer() -> [(tekst: String, linje: Int?, nokkel: String)] {
         func kort(_ l: DokLinje) -> (tekst: String, kjopDato: String?, filer: [String], gjelder: (fra: String, til: String, kilde: String)?) {
             (tekst: l.tekst, kjopDato: l.kjopDato, filer: l.vedlegg.map { f in f.pentNavn ?? f.navn }, gjelder: l.kjopId.flatMap { gjelder[$0] })
         }
@@ -127,6 +145,12 @@ struct SendFakturaView: View {
     private var erKursfaktura: Bool {
         !FakturaKontroll.datoer(fakturatekst).isEmpty || fakturatekst.localizedCaseInsensitiveContains("kurs")
     }
+    /// Siste utregning av kontrollLinjer (se der). En vanlig klasse: å skrive til den tegner ikke skjermen på nytt.
+    private final class KontrollHusk {
+        var avtrykk: Int?
+        var svar: [(tekst: String, linje: Int?, nokkel: String)] = []
+    }
+    @State private var kontrollHusk = KontrollHusk()
     /// Problemer Tor har sett på vedlegget og bekreftet hører til kurset
     @State private var bekreftet: Set<String> = []
     /// Problemet som gjelder vedlegget som er åpent nå
@@ -672,8 +696,11 @@ struct SendFakturaView: View {
                 ])
             }
             les(svar)
-            if case .utkast = kilde.hva { await lesAndeler() }
+            // Andelene (Fiken) og dagene kjøpene gjelder (databasen) bygger ikke på hverandre: hentes samtidig (yt-regnskap-25)
+            func andelene() async { if case .utkast = kilde.hva { await lesAndeler() } }
+            async let andeler: Void = andelene()
             await lesGjelder()
+            await andeler
         } catch {
             feil = norskFeil(error)
         }
@@ -936,6 +963,21 @@ enum FakturaKontroll {
 
     /// Dag som tall (måned * 100 + dag), uten år
     static func datoer(_ tekst: String) -> [Int] {
+        datoLas.lock()
+        if let d = datoHusk[tekst] { datoLas.unlock(); return d }
+        datoLas.unlock()
+        let d = finnDatoer(tekst)
+        datoLas.lock()
+        if datoHusk.count > 300 { datoHusk.removeAll() }
+        datoHusk[tekst] = d
+        datoLas.unlock()
+        return d
+    }
+    /// Datoene i en tekst huskes (yt-regnskap-18): fakturateksten ble tolket på nytt for hver linje i hver tegning
+    private static let datoLas = NSLock()
+    nonisolated(unsafe) private static var datoHusk: [String: [Int]] = [:]
+
+    private static func finnDatoer(_ tekst: String) -> [Int] {
         let ns = tekst as NSString
         var ut: [Int] = []
         for m in iso.matches(in: tekst, range: NSRange(location: 0, length: ns.length)) {
@@ -961,8 +1003,8 @@ enum FakturaKontroll {
         guard let kursord = r.split(separator: " ").first.map(String.init), kursord.hasSuffix("kurs"), t.contains(kursord) else { return nil }
         let dager = datoer(fakturatekst)
         guard let a = dager.min(), let b = dager.max() else { return nil }
-        let aarITekst = t.range(of: #"20\d\d"#, options: .regularExpression).map { String(t[$0]) }
-        let aarIRef = r.range(of: #"20\d\d"#, options: .regularExpression).map { String(r[$0]) }
+        let aarITekst = t.treff(#"20\d\d"#).map { String(t[$0]) }
+        let aarIRef = r.treff(#"20\d\d"#).map { String(r[$0]) }
         if let x = aarIRef, let y = aarITekst, x != y { return nil }
         if r.contains("høst"), a / 100 < 7 { return nil }
         if r.contains("vår"), a / 100 > 6 { return nil }
@@ -980,8 +1022,8 @@ enum FakturaKontroll {
         let l = f.lowercased()
         if l.hasPrefix("fiken-bilag-") || l.hasPrefix("skjermbilde") || l.hasPrefix("screenshot") || l.hasPrefix("img_")
             || l.hasPrefix("img-") || l.hasPrefix("resized_") { return true }
-        return f.range(of: #"^\d{1,2}\.\d{1,2}\.\d{4}-\d{2}:\d{2}"#, options: .regularExpression) != nil
-            || f.range(of: #"^\d{8}[_-]?\d{6}"#, options: .regularExpression) != nil
+        return f.treffer(#"^\d{1,2}\.\d{1,2}\.\d{4}-\d{2}:\d{2}"#)
+            || f.treffer(#"^\d{8}[_-]?\d{6}"#)
     }
 
     private static func ordinal(_ k: Int) -> Int { (k / 100) * 31 + k % 100 }

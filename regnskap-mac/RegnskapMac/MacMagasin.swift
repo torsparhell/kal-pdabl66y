@@ -353,10 +353,12 @@ struct Arbeidsbord: View {
             return false
         }
     }
+    /// Regnes én gang per tegning (ytelse 2026-12-22-yt-regnskap-11): før ble alle linjene filtrert og sortert, med status
+    /// per linje, rundt åtte ganger for hver tegning. Huskes bare til modellen endres (SuperforingModell.huskITegning).
     private var alle: [Banklinje] {
-        m.samlet.filter { !$0.ignorert }.sorted { ($0.dato, $0.id) < ($1.dato, $1.id) }
+        m.huskITegning("magasin-alle") { m.samlet.filter { !$0.ignorert }.sorted { ($0.dato, $0.id) < ($1.dato, $1.id) } }
     }
-    private var linjer: [Banklinje] { alle.filter(passer) }
+    private var linjer: [Banklinje] { m.huskITegning("magasin-linjer|\(filter.rawValue)") { alle.filter(passer) } }
     /// Tallene på filterknappene trenger ikke rekkefølgen: tell uten å sortere lista for hver knapp (ytelse 22.12.2026)
     private func antall(_ f: Filter) -> Int {
         let apne = m.samlet.lazy.filter { !$0.ignorert }

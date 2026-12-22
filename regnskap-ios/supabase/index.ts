@@ -48,6 +48,7 @@ async function sjekkTilgang(req: Request) {
   if (!jwt) throw new Feil("Ikke logget inn", 401);
   if ((godkjent.get(jwt) ?? 0) > Date.now()) return;
   const r = await fetch(`${SUPA}/auth/v1/user`, {
+    signal: AbortSignal.timeout(10000),
     headers: { Authorization: `Bearer ${jwt}`, apikey: req.headers.get("apikey") ?? SERVICE },
   });
   if (!r.ok) throw new Feil("Ikke logget inn", 401);
