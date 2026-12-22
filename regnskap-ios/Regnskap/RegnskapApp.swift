@@ -104,6 +104,8 @@ struct RegnskapApp: App {
                 // alt hentet på nytt, og siden hoppet. Nå hentes det bare når dataene er over 10 min gamle
                 // (dra ned for å oppdatere med en gang).
                 if ny == .active { Task { await Sendingsvakt.delt.sjekk(); await KvitteringSaker.delt.last() } }
+                // Bilag som ikke kom opp sist (uten nett, appen ble lukket): prøv igjen når appen kommer fram (22.12.2026)
+                if ny == .active { Task { await VentendeBilag.delt.provAlle(store: store) } }
                 // Banklinjer: logget henting når Tor åpner appen selv (kilde app-forgrunn), Tor 19.12.2026
                 if ny == .active { Task { await BanklinjeHenter.forgrunn() } }
                 #if os(iOS)
@@ -260,6 +262,7 @@ struct Hovedvisning: View {
         .task {
             await store.last()
             await KvitteringSaker.delt.last()
+            Task { await VentendeBilag.delt.provAlle(store: store) }
             // Fiken-innloggingen trengs for banklinjer og Superføring: spør ved oppstart hvis den mangler
             await web.sjekk(forny: true)
             if web.innlogget == false { fikenInnlogging = true }

@@ -7,6 +7,7 @@ struct InnboksView: View {
     @EnvironmentObject var kb: KlareBilagModell
     /// Felles bilagsvisning (Tor 13.12.2026): dato, beløp, status og navn fra serveren
     @ObservedObject private var bilagInfo = BilagInfoLager.delt
+    @ObservedObject private var ventende = VentendeBilag.delt
     @State private var sok = ""
     @State private var sender: Int?
     /// Ferdig utregnede gjett (fylles i bakgrunnen, så rullingen ikke hakker)
@@ -64,7 +65,17 @@ struct InnboksView: View {
     var body: some View {
         NavigationStack {
             List {
-                if bilag.isEmpty && epostrader.isEmpty && soknader.isEmpty {
+                // Bilag som er tatt, men ikke oppe i Fiken ennå (uten nett, tidsavbrudd) – kopien ligger på enheten (22.12.2026)
+                if !ventende.rader.isEmpty {
+                    Section {
+                        ForEach(ventende.rader) { r in VentendeBilagRad(rad: r) }
+                    } header: {
+                        Text("Ikke lastet opp ennå (\(ventende.rader.count))")
+                    } footer: {
+                        Text("Kopien ligger på denne enheten til Fiken har tatt imot bilaget.")
+                    }
+                }
+                if bilag.isEmpty && epostrader.isEmpty && soknader.isEmpty && ventende.rader.isEmpty {
                     ContentUnavailableView(sok.isEmpty ? "Innboksen er tom" : "Ingen treff", systemImage: "tray")
                         .listRowBackground(Color.clear)
                 }

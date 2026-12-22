@@ -1,6 +1,7 @@
 import SwiftUI
 import PhotosUI
 import UniformTypeIdentifiers
+import Felles
 
 // Skisse 6 (Tor 12.12.2026): «Nytt bilag» nederst i søylen i Innboks. Ta bilde, velg fra Bilder eller velg en fil.
 // Fila lastes opp til Fiken-innboksen med den samme edge-handlingen som resten av appen bruker (`last_opp`),
@@ -22,14 +23,6 @@ struct NyttBilagKnapp: ViewModifier {
     @State private var nytt: Bilag?
     /// Tidsavbrudd under opplasting: det er uvisst om fila kom fram. Banner øverst – aldri «er lastet opp» (feiljakt 2026-12-22-fe-regnskap-02)
     @State private var uvisst: String?
-    /// Det «Prøv igjen» i banneret ser etter i Fiken-innboksen (ser bare etter – laster aldri opp på nytt)
-    @State private var uvisstSok: UvisstSok?
-
-    private struct UvisstSok {
-        let stamme: String
-        let fra: Set<Int>
-        let ventet: Int
-    }
 
     private static let dato: DateFormatter = {
         let f = DateFormatter()
@@ -86,7 +79,7 @@ struct NyttBilagKnapp: ViewModifier {
             #endif
             // Samme kjøpsside som når Tor trykker på et bilag i lista
             .navigationDestination(item: $nytt) { b in BokforView(kilde: Kilde.fiken(b)) }
-            .feilBanner($uvisst, sted: "nytt-bilag", provIgjen: { Task { await seIgjen() } })
+            .feilBanner($uvisst, sted: "nytt-bilag", provIgjen: { Task { await VentendeBilag.delt.provAlle(store: store, sifra: true) } })
     }
 
     #if os(iOS)
@@ -108,31 +101,63 @@ struct NyttBilagKnapp: ViewModifier {
 
     /// Laster opp til Fiken-innboksen, kjører maskinsjekken og henter Fiken-innboksen, så Haiku leser filene. Én fil: kjøpssiden åpnes som før.
     /// Flere: boblen sier hva sjekken fant.
+    /// Hver fil skrives til enheten FØR opplastingen (VentendeBilag) og slettes først når Fiken har tatt imot den – et bilde
+    /// tatt uten dekning, eller mens appen legges bort, går aldri tapt (feiljakt 2026-12-22-fl-regnskap-01).
     private func lastOpp(_ hentere: [() async throws -> KvitteringFil]) async {
         guard !lasterOpp, !hentere.isEmpty else { return }
         lasterOpp = true
         defer { lasterOpp = false }
+        #if os(iOS)
+        // Noen sekunder til å gjøre opplastingen ferdig når Tor legger bort telefonen
+        let bakgrunn = UIApplication.shared.beginBackgroundTask(withName: "nytt-bilag")
+        defer { UIApplication.shared.endBackgroundTask(bakgrunn) }
+        #endif
+        let ko = VentendeBilag.delt
         // Logisk navn (Tor 11.12.2026). Flere samme dag får et nummer; Haiku-lesingen (innboks-skann) gir dem navn etter innholdet etterpå.
         let stamme = "Kvittering \(Self.dato.string(from: Date()))"
         let fra = Set(store.data.innboks.map(\.document_id))
         var lastet = 0
         var uvisse: [Int] = []
+        var lagret = 0
         var feil: [String] = []
+        var mine: [String] = []
         for (n, hent) in hentere.enumerated() {
             let navnStamme = hentere.count == 1 ? stamme : "\(stamme) \(n + 1)"
+            var radId: String?
             do {
                 let f = try await hent()
                 guard f.data.count <= 15_000_000 else { throw API.Feil(errorDescription: "Fila er for stor (over 15 MB).") }
-                _ = try await API.funksjon("last_opp", ["navn": "\(navnStamme).\(f.endelse)", "base64": f.data.base64EncodedString(), "type": f.type])
+                let navn = "\(navnStamme).\(f.endelse)"
+                // Til disk først. Går det ikke (full disk), lastes den opp likevel som før.
+                radId = ko.leggTil(f, navn: navn, fra: fra)
+                if let radId { mine.append(radId); ko.starter(radId) }
+                _ = try await API.funksjon("last_opp", ["navn": navn, "base64": f.data.base64EncodedString(), "type": f.type])
+                if let radId { ko.fjern(radId) }
                 lastet += 1
             } catch {
-                // Tidsavbrudd: Fiken kan ha tatt imot fila likevel – ikke last opp på nytt (feiljakt 13.12.2026)
-                if FikenWeb.uklart(error) || (error as? URLError)?.code == .timedOut { uvisse.append(n + 1) }
-                else { feil.append("fil \(n + 1): \(norskFeil(error))") }
+                if let radId, VentendeBilag.ikkeSendt(error) {
+                    // Uten nett: fila ble ikke sendt. Den står i køen og lastes opp når nettet er tilbake.
+                    ko.ferdig(radId, uvisst: false, feil: nil)
+                    lagret += 1
+                } else if FikenWeb.uklart(error) || (error as? URLError)?.code == .timedOut {
+                    // Tidsavbrudd: Fiken kan ha tatt imot fila likevel (feiljakt 13.12.2026). Kopien beholdes til det er avklart.
+                    if let radId { ko.ferdig(radId, uvisst: true, feil: nil) }
+                    uvisse.append(n + 1)
+                } else {
+                    // Avvist: kopien beholdes med grunnen, så Tor kan prøve igjen eller slette den selv
+                    if let radId { ko.ferdig(radId, uvisst: false, feil: norskFeil(error)) }
+                    feil.append("fil \(n + 1): \(norskFeil(error))")
+                }
             }
         }
+        if lagret > 0 {
+            store.melding = lagret == 1 ? "Uten nett. Bilaget er lagret her og lastes opp når nettet er tilbake."
+                                        : "Uten nett. \(lagret) bilag er lagret her og lastes opp når nettet er tilbake."
+        }
         guard lastet > 0 || !uvisse.isEmpty else {
-            store.feil = "Fikk ikke lastet opp \(hentere.count == 1 ? "bilaget" : "bilagene"): \(feil.joined(separator: "; "))"
+            if !feil.isEmpty {
+                store.feil = "Fikk ikke lastet opp \(hentere.count == 1 ? "bilaget" : "bilagene"): \(feil.joined(separator: "; "))"
+            }
             return
         }
         if lastet == 0 { store.melding = hentere.count == 1 ? "Ser etter bilaget i Fiken-innboksen." : "Ser etter bilagene i Fiken-innboksen." }
@@ -155,13 +180,14 @@ struct NyttBilagKnapp: ViewModifier {
         } catch {
             API.loggFeil("Sjekken etter opplasting feilet: \(norskFeil(error))", sted: "nytt-bilag")
         }
-        if !feil.isEmpty { store.feil = "Ikke lastet opp: \(feil.joined(separator: "; "))" }
-        // Uvisst etter tidsavbrudd: si det som er sant, og la «Prøv igjen» se etter i Fiken-innboksen en gang til
-        let manglerUvisse = !uvisse.isEmpty && nye.count < ventet
-        if manglerUvisse {
-            uvisstSok = UvisstSok(stamme: stamme, fra: fra, ventet: ventet)
+        // De uvisse som likevel kom fram, er trygt i Fiken: kopien slettes. Resten blir stående i køen.
+        ko.ryddFunnet(mine, innboks: store.data.innboks)
+        ko.kjenner(nye.map(\.document_id), unntatt: mine)
+        if !feil.isEmpty { store.feil = "Ikke lastet opp: \(feil.joined(separator: "; ")). Kopien ligger øverst i Innboks." }
+        // Uvisst etter tidsavbrudd: si det som er sant. «Prøv igjen» ser etter i Fiken-innboksen og laster opp kopien hvis den mangler.
+        if !uvisse.isEmpty && nye.count < ventet {
             let hva = hentere.count == 1 ? "bilaget" : "fil " + uvisse.map(String.init).joined(separator: ", ")
-            uvisst = "Usikkert om \(hva) kom fram til Fiken (tidsavbrudd). Sjekk Fiken-innboksen før du laster opp på nytt."
+            uvisst = "Usikkert om \(hva) kom fram til Fiken (tidsavbrudd). Kopien ligger øverst i Innboks."
         }
         if hentere.count == 1 {
             if let ny = nye.first { nytt = ny }
@@ -182,22 +208,6 @@ struct NyttBilagKnapp: ViewModifier {
         store.melding = "\(lastet) bilag lastet opp\n" + (deler.isEmpty ? ki : deler.joined(separator: " · ") + (ki.isEmpty ? "" : "\n" + ki))
     }
 
-    /// «Prøv igjen» i banneret om uvisst opplasting: henter Fiken-innboksen og ser om bilaget kom fram. Laster ikke opp noe.
-    private func seIgjen() async {
-        guard let s = uvisstSok, !lasterOpp else { return }
-        lasterOpp = true
-        defer { lasterOpp = false }
-        await store.oppdaterFraFiken()
-        let nye = finnAlle(s.stamme, ikke: s.fra)
-        if nye.count >= s.ventet {
-            uvisstSok = nil
-            store.melding = s.ventet == 1 ? "Bilaget kom fram til Fiken-innboksen." : "Alle bilagene kom fram til Fiken-innboksen."
-            if s.ventet == 1, let ny = nye.first { nytt = ny }
-        } else {
-            uvisst = "Fant ikke \(s.ventet == 1 ? "bilaget" : "alle bilagene") i Fiken-innboksen (tidsavbrudd under opplasting). Sjekk i Fiken før du laster opp på nytt."
-        }
-    }
-
     /// De nye bilagene i innboksen: de som ikke var der før opplastingen, med navnet vi ga dem (nyeste først)
     private func finnAlle(_ stamme: String, ikke fra: Set<Int>) -> [Bilag] {
         store.data.innboks
@@ -205,6 +215,237 @@ struct NyttBilagKnapp: ViewModifier {
                 !fra.contains(b.document_id) && ((b.navn ?? "").hasPrefix(stamme) || (b.filnavn ?? "").hasPrefix(stamme))
             }
             .sorted { $0.document_id > $1.document_id }
+    }
+}
+
+// MARK: - Bilag som ikke er lastet opp ennå
+
+/// Bilag som er tatt eller valgt, men ikke bekreftet mottatt i Fiken (feiljakt 2026-12-22-fl-regnskap-01, Tors regel: det
+/// han lager skal aldri kunne gå tapt). Fila og en liten beskrivelse ligger i appens mappe «ventende-bilag» til Fiken har
+/// svart OK. Køen prøver igjen ved oppstart og når appen kommer fram, og radene står øverst i Innboks til de er oppe.
+/// Fører ingenting – laster bare opp til Fiken-innboksen, som «Nytt bilag» ellers gjør.
+@MainActor
+final class VentendeBilag: ObservableObject {
+    static let delt = VentendeBilag()
+
+    struct Rad: Codable, Identifiable, Hashable {
+        let id: String
+        var navn: String
+        var type: String
+        var endelse: String
+        var laget: Date
+        /// Bilagene som lå i Fiken-innboksen da fila ble laget – et bilag med samme navn som IKKE står her, er denne fila
+        var fra: [Int]
+        /// Opplastingen ble startet uten svar (tidsavbrudd, eller appen ble lukket underveis): se i Fiken før den sendes igjen
+        var uvisst: Bool
+        /// Fiken avviste fila – grunnen vises på raden
+        var feil: String?
+    }
+
+    @Published private(set) var alle: [Rad] = []
+    /// Radene som lastes opp akkurat nå
+    @Published private(set) var laster: Set<String> = []
+    /// Slettet med Angre-boblen oppe: skjult til fristen er ute
+    @Published private var skjulte: Set<String> = []
+    private var jobber = false
+
+    /// Radene Innboks viser, eldste først
+    var rader: [Rad] { alle.filter { !skjulte.contains($0.id) } }
+
+    private static var mappe: URL {
+        let m = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("ventende-bilag", isDirectory: true)
+        try? FileManager.default.createDirectory(at: m, withIntermediateDirectories: true)
+        return m
+    }
+    private static func filUrl(_ r: Rad) -> URL { mappe.appendingPathComponent("\(r.id).\(r.endelse)") }
+    private static func infoUrl(_ id: String) -> URL { mappe.appendingPathComponent("\(id).json") }
+
+    private init() {
+        let filer = (try? FileManager.default.contentsOfDirectory(at: Self.mappe, includingPropertiesForKeys: nil)) ?? []
+        let dekoder = JSONDecoder()
+        var lest: [Rad] = []
+        for f in filer where f.pathExtension == "json" {
+            guard let d = try? Data(contentsOf: f), let r = try? dekoder.decode(Rad.self, from: d),
+                  FileManager.default.fileExists(atPath: Self.filUrl(r).path) else { continue }
+            lest.append(r)
+        }
+        alle = lest.sorted { $0.laget < $1.laget }
+    }
+
+    /// Uten nett ble ingenting sendt: fila kan trygt lastes opp på nytt uten å se etter den i Fiken først
+    nonisolated static func ikkeSendt(_ e: Error) -> Bool {
+        guard let u = e as? URLError else { return false }
+        let koder: [URLError.Code] = [.notConnectedToInternet, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed,
+                                      .dataNotAllowed, .internationalRoamingOff]
+        return koder.contains(u.code)
+    }
+
+    /// Skriver fila til enheten. Svarer med radens id, eller nil når den ikke lot seg lagre.
+    func leggTil(_ f: KvitteringFil, navn: String, fra: Set<Int>) -> String? {
+        let r = Rad(id: UUID().uuidString, navn: navn, type: f.type, endelse: f.endelse, laget: Date(), fra: Array(fra), uvisst: false, feil: nil)
+        do {
+            try f.data.write(to: Self.filUrl(r), options: [.atomic])
+            try JSONEncoder().encode(r).write(to: Self.infoUrl(r.id), options: [.atomic])
+        } catch {
+            try? FileManager.default.removeItem(at: Self.filUrl(r))
+            API.loggFeil("Fikk ikke lagret bilaget på enheten før opplasting: \(norskFeil(error))", sted: "nytt-bilag")
+            return nil
+        }
+        alle.append(r)
+        return r.id
+    }
+
+    private func skriv(_ r: Rad) {
+        try? JSONEncoder().encode(r).write(to: Self.infoUrl(r.id), options: [.atomic])
+    }
+
+    /// Opplastingen starter: merkes uvisst på disk FØR kallet, så en app som lukkes midt i ikke sender fila blindt en gang til
+    func starter(_ id: String) {
+        laster.insert(id)
+        guard let i = alle.firstIndex(where: { $0.id == id }) else { return }
+        alle[i].uvisst = true
+        alle[i].feil = nil
+        skriv(alle[i])
+    }
+
+    /// Opplastingen endte uten at Fiken bekreftet: raden blir stående
+    func ferdig(_ id: String, uvisst: Bool, feil: String?) {
+        laster.remove(id)
+        guard let i = alle.firstIndex(where: { $0.id == id }) else { return }
+        alle[i].uvisst = uvisst
+        alle[i].feil = feil
+        skriv(alle[i])
+    }
+
+    /// Fiken har tatt imot fila (eller Tor har slettet kopien): fila og beskrivelsen fjernes
+    func fjern(_ id: String) {
+        laster.remove(id)
+        skjulte.remove(id)
+        guard let i = alle.firstIndex(where: { $0.id == id }) else { return }
+        try? FileManager.default.removeItem(at: Self.filUrl(alle[i]))
+        try? FileManager.default.removeItem(at: Self.infoUrl(id))
+        alle.remove(at: i)
+    }
+
+    fileprivate func angreSlett(_ id: String) { skjulte.remove(id) }
+
+    /// Ligger fila alt i Fiken-innboksen? Samme navn som vi ga den, på et bilag som ikke var der da fila ble laget.
+    private func finnes(_ r: Rad, i innboks: [Bilag]) -> Bool {
+        let stamme = String(r.navn.dropLast(r.endelse.count + 1))
+        let kjente = Set(r.fra)
+        return innboks.contains { b in
+            guard !kjente.contains(b.document_id) else { return false }
+            return b.filnavn == r.navn || b.filnavn == stamme || b.navn == r.navn || b.navn == stamme
+        }
+    }
+
+    /// Uvisse rader som likevel kom fram, er trygt i Fiken: kopien slettes
+    func ryddFunnet(_ ider: [String], innboks: [Bilag]) {
+        let funnet = alle.filter { ider.contains($0.id) && $0.uvisst && !laster.contains($0.id) && finnes($0, i: innboks) }
+        for r in funnet { fjern(r.id) }
+    }
+
+    /// Nye bilag som hører til andre filer: de andre radene skal ikke tro at det er dem (samme dato gir samme navn)
+    func kjenner(_ dokumenter: [Int], unntatt: [String]) {
+        guard !dokumenter.isEmpty else { return }
+        for i in alle.indices where !unntatt.contains(alle[i].id) {
+            alle[i].fra = Array(Set(alle[i].fra).union(dokumenter))
+            skriv(alle[i])
+        }
+    }
+
+    /// Slett kopien (Tor trykket Slett på raden). Angre i boblen; fila fjernes først når fristen er ute.
+    func slett(_ r: Rad, store: Store) {
+        skjulte.insert(r.id)
+        let id = r.id
+        store.vis(Store.Angre(tekst: "Slettet «\(r.navn)»", handling: { await VentendeBilag.delt.angreSlett(id) },
+                              utfor: { await VentendeBilag.delt.fjern(id) }))
+    }
+
+    private func aktuelle(_ bare: String?) -> [Rad] {
+        alle.filter { !laster.contains($0.id) && !skjulte.contains($0.id) && (bare == nil || $0.id == bare) }
+    }
+
+    /// Laster opp alt som venter. Uvisse rader: ser først i Fiken-innboksen, og laster bare opp det som mangler.
+    /// sifra: Tor trykket selv (Prøv igjen) – da sier boblen også fra når ingenting kunne lastes opp.
+    func provAlle(store: Store, sifra: Bool = false, bare: String? = nil) async {
+        guard !jobber, store.innlogget, !aktuelle(bare).isEmpty else { return }
+        jobber = true
+        defer { jobber = false }
+        #if os(iOS)
+        let bakgrunn = UIApplication.shared.beginBackgroundTask(withName: "ventende-bilag")
+        defer { UIApplication.shared.endBackgroundTask(bakgrunn) }
+        #endif
+        if aktuelle(bare).contains(where: { $0.uvisst }) {
+            await store.oppdaterFraFiken()
+            ryddFunnet(aktuelle(bare).map(\.id), innboks: store.data.innboks)
+        }
+        var oppe = 0
+        var utenNett = false
+        for r in aktuelle(bare) {
+            guard let data = try? Data(contentsOf: Self.filUrl(r)) else { continue }
+            starter(r.id)
+            do {
+                _ = try await API.funksjon("last_opp", ["navn": r.navn, "base64": data.base64EncodedString(), "type": r.type])
+                fjern(r.id)
+                oppe += 1
+            } catch {
+                if Self.ikkeSendt(error) {
+                    ferdig(r.id, uvisst: false, feil: nil)
+                    utenNett = true
+                    break
+                } else if FikenWeb.uklart(error) || (error as? URLError)?.code == .timedOut {
+                    ferdig(r.id, uvisst: true, feil: nil)
+                } else {
+                    ferdig(r.id, uvisst: false, feil: norskFeil(error))
+                }
+            }
+        }
+        if oppe > 0 {
+            store.melding = oppe == 1 ? "Bilaget som ventet er lastet opp til Fiken-innboksen." : "\(oppe) bilag som ventet er lastet opp til Fiken-innboksen."
+            await store.oppdaterFraFiken()
+            _ = try? await API.rpc("regnskap_nye_bilag_sjekk")
+        } else if sifra {
+            if utenNett { store.melding = "Fortsatt uten nett. Bilaget ligger trygt her." }
+            else if aktuelle(bare).isEmpty { store.melding = "Bilaget lå alt i Fiken-innboksen." }
+        }
+    }
+}
+
+/// Raden øverst i Innboks for et bilag som ikke er oppe i Fiken ennå
+struct VentendeBilagRad: View {
+    let rad: VentendeBilag.Rad
+    @EnvironmentObject var store: Store
+    @ObservedObject private var ko = VentendeBilag.delt
+
+    private var status: String {
+        if ko.laster.contains(rad.id) { return "Laster opp" }
+        if let f = rad.feil { return f }
+        return rad.uvisst ? "Usikkert om det kom fram til Fiken" : "Venter på nett"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Image(systemName: "icloud.slash").foregroundStyle(.orange)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(rad.navn).fixedSize(horizontal: false, vertical: true)
+                    Text(status).font(.footnote).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            HStack(spacing: 10) {
+                Button { Task { await ko.provAlle(store: store, sifra: true, bare: rad.id) } } label: {
+                    KnappEtikett(tekst: "Prøv igjen", symbol: "arrow.clockwise", hoyde: 30)
+                }
+                .buttonStyle(.bordered)
+                Button { ko.slett(rad, store: store) } label: {
+                    KnappEtikett(tekst: "Slett", symbol: "trash", hoyde: 30)
+                }
+                .buttonStyle(.bordered)
+            }
+            .disabled(ko.laster.contains(rad.id))
+        }
+        .padding(.vertical, 2)
     }
 }
 

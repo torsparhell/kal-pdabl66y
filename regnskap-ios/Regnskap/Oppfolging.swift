@@ -321,7 +321,8 @@ struct PaminnelseView: View {
             .onAppear {
                 if til.isEmpty { til = u.epost ?? "" }
                 if melding.isEmpty { melding = standardMelding }
-                if testTil.isEmpty { Task { testTil = (try? await web.kall("GET", "/data/bruker"))?["epost"].s ?? "" } }
+                // Testadressen er den Tor sist sendte en test til (husket på enheten, se testTil over). Det gjettede Fiken-kallet
+                // «/data/bruker» som sto her, finnes ikke hos Fiken og ga alltid tomt svar (feiljakt 2026-12-22-holdt-regnskap-1).
             }
         }
         .presentationDragIndicator(.visible)
