@@ -440,7 +440,17 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
         return id.hasPrefix("event-") || id.hasPrefix("snooze-") ? [.banner, .sound] : []
     }
 
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+    /// Med ferdig-svar i stedet for `async`: async-utgaven svarte iOS fra en bakgrunnstråd, og UIKit kan da stoppe appen
+    /// (krasj i Gjøreliste 21.12.2026). Svaret gis alltid på hovedtråden (kontroll 22.12.2026).
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                            withCompletionHandler completionHandler: @escaping () -> Void) {
+        Task { @MainActor in
+            await self.varselTrykket(response)
+            completionHandler()
+        }
+    }
+
+    private func varselTrykket(_ response: UNNotificationResponse) async {
         let action = response.actionIdentifier
         if action == "archive" {
             await handleMailAction(response)
@@ -449,14 +459,12 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
         let info = response.notification.request.content.userInfo
         // «E-post ikke sendt – trykk for å rette»: åpne Utboks (gk-brev-40)
         if info["outbox"] != nil {
-            await MainActor.run { self.openOutbox = true }
+            openOutbox = true
             return
         }
         let id = info["itemID"] as? String
         let messageID = info["messageID"] as? String
-        await MainActor.run {
-            self.openMessageID = messageID
-            self.openItemID = id
-        }
+        openMessageID = messageID
+        openItemID = id
     }
 }

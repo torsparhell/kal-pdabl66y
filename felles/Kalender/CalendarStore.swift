@@ -16,7 +16,12 @@ final class CalendarStore: ObservableObject {
         didSet { dobbeltGyldig = false }   // dobbeltKalendere regnes ut på nytt bare når lista endres
     }
     /// Hendelser per dag (starten av dagen), alle kalendere – filtreres på kalendersett når de vises
-    @Published private(set) var byDay: [Date: [CalEvent]] = [:]
+    @Published private(set) var byDay: [Date: [CalEvent]] = [:] {
+        didSet { dagVersjon &+= 1 }
+    }
+    /// Øker når `byDay` faktisk er byttet. `indeksVersjon` øker alt når et bakgrunnsbygg STARTER: en liste som ble regnet
+    /// ut imens, ble lagret som ny og viste gamle vakter og folk etterpå (kontroll 22.12.2026)
+    private(set) var dagVersjon = 0
     /// Kontoer der Brev må få tilgang til kalenderen (ny Google-innlogging)
     @Published private(set) var needsAccess: Set<UUID> = []
     /// Feilen som vises i banneret øverst (designgjennomgang 20.12.2026: banner i stedet for popup).
@@ -310,11 +315,12 @@ final class CalendarStore: ObservableObject {
 
     /// Sletter en hendelse. Uten nett forsvinner den med en gang og slettes hos Google når nettet er tilbake.
     func delete(_ event: CalEvent, scope: EditScope, send: Bool) async throws {
-        await sendKo()
         if event.id.hasPrefix("lokal-") {
-            // Laget uten nett og aldri sendt: fjern den fra køen
+            // Laget uten nett og aldri sendt: fjern den fra køen – FØR køen sendes, ellers ble den laget hos Google
+            // i samme øyeblikk og sto igjen der («Holdt av» som ingen visste om, kontroll 22.12.2026)
             fjernLokal(event); return
         }
+        await sendKo()
         do {
             guard ko.isEmpty else { throw URLError(.notConnectedToInternet) }
             try await deleteNett(event, scope: scope, send: send)
@@ -1201,7 +1207,7 @@ final class CalendarStore: ObservableObject {
     // MARK: Indeks per dag
 
     /// Teller opp hver gang indeksen bygges, så et bakgrunnsbygg som er blitt utdatert forkastes
-    private(set) var indeksVersjon = 0
+    private var indeksVersjon = 0
     /// Lister som bare endres når hendelsene endres, regnet ut én gang per indeks i stedet for ved hver tegning og
     /// hvert tastetrykk (ytelse 22.12.2026): forslag til deltakere og vaktene som venter på Godta/Avvis.
     var folkBuffer: (versjon: Int, liste: [Person])?

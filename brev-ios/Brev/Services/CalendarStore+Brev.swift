@@ -95,7 +95,9 @@ extension CalendarStore {
             // svaret til arrangøren ikke sier forskjellige ting (fl-brev-02)
             Self.sistFersk = .distantPast
             await oppdaterFersk(around: inv.start)
-            guard let e = avlystHendelse(inv), let target = calendar(e.calendarKey) else { return .nothing }
+            // Et møte Tor selv har kalt inn andre til, slettes aldri herfra: det ville forsvunnet for alle uten beskjed
+            // (kontroll 22.12.2026)
+            guard let e = avlystHendelse(inv), !SlettValg.senderAvlysning(e), let target = calendar(e.calendarKey) else { return .nothing }
             try await GoogleCalendarAPI.delete(e.eventID, in: target, send: false)
             UserDefaults.standard.removeObject(forKey: key)
             allEvents[e.id] = nil
@@ -133,12 +135,8 @@ extension CalendarStore {
                 && abs($0.start.timeIntervalSince(inv.start)) < 60
                 && $0.title.trimmingCharacters(in: .whitespaces).lowercased() == inv.title.trimmingCharacters(in: .whitespaces).lowercased()
         }) {
-            // Er det nøyaktig samme møte (egen kalender, samme start og tittel), huskes koblingen, så et senere
-            // Nei tar det ut – også når Brev ikke la det inn selv (fl-brev-02). Møter med annet navn røres ikke.
-            if isOwn(existing.calendarKey), abs(existing.start.timeIntervalSince(inv.start)) < 60,
-               existing.title.trimmingCharacters(in: .whitespaces).lowercased() == inv.title.trimmingCharacters(in: .whitespaces).lowercased() {
-                UserDefaults.standard.set(existing.calendarKey + "||" + existing.eventID, forKey: key)
-            }
+            // Koblingen huskes bare for møter Brev la inn selv: med den ble Tors egen (eller Googles) hendelse slettet og
+            // laget på nytt når møtet ble endret (kontroll 22.12.2026). Et senere Nei finner møtet på start og tittel.
             return .alreadyThere(calendar(existing.calendarKey)?.name ?? "kalenderen")
         }
         // Samme kalender som invitasjonen kom til (Tor 30.11): kalenderen med invitert adresse som id

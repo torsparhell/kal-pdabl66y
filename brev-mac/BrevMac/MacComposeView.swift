@@ -299,15 +299,15 @@ struct MacComposeView: View {
     /// Se `.task(id: "live|…")` i bodyLag3
     private func synkKladdLive() async {
         guard hasContent, !ferdig, let account else { return }
-        let innhold = context.liveInnhold
+        let vedStart = context.liveInnhold
         // Åpnet fra Kladd og ikke endret ennå: kladden på serveren røres ikke bare av å bli åpnet (fe-brev-03)
         if context.liveSignatur == nil, context.serverDraft != nil {
-            context.liveSignatur = innhold
+            context.liveSignatur = vedStart
             return
         }
         // Likt det som alt er synket, eller Lav datamodus: ingenting lastes opp (fe-brev-07). Kladden ligger
         // uansett på enheten og lagres i Kladd når vinduet lukkes.
-        guard innhold != context.liveSignatur, !mail.lavDatamodus else { return }
+        guard vedStart != context.liveSignatur, !mail.lavDatamodus else { return }
         let vekt = context.alleVedlegg.reduce(0) { $0 + $1.data.count }
         let stor = vekt > 5_000_000
         // Hver synk laster opp hele e-posten med vedleggene. Med vedlegg skjer det derfor høyst hvert 2. minutt,
@@ -325,7 +325,8 @@ struct MacComposeView: View {
             try? await Task.sleep(for: .seconds(3))
             if Task.isCancelled { return }
         }
-        guard !lagrerLiveKladd, !ferdig, !borte else { return }
+        guard !lagrerLiveKladd, !ferdig, !borte, context.liveInnhold != context.liveSignatur else { return }
+        let innhold = context.liveInnhold   // slik det er nå, etter ventingen
         guard let email = buildEmail(account, vedlegg: stor ? [] : nil) else { return }
         lagrerLiveKladd = true
         sisteLiveKladd = Date()
@@ -334,6 +335,9 @@ struct MacComposeView: View {
         let gammel = stor ? nil : context.serverDraft
         let svar = await mail.kladdLive(email, accountID: account.id, nøkkel: context.draftKey, erstatter: gammel)
         lagrerLiveKladd = false
+        // Skrevet videre mens opplastingen gikk (tregt nett): det siste synkes også. Før ble det hoppet over til neste
+        // tastetrykk, og den andre enheten viste en gammel kladd (kontroll 22.12.2026)
+        if context.liveInnhold != innhold, !borte, !ferdig { Task { await synkKladdLive() } }
         guard svar.ok else { return }
         context.liveSignatur = innhold
         context.liveRev = svar.rev

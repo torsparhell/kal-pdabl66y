@@ -77,9 +77,13 @@ struct MainView: View {
                 // Hent på nytt hvert 5. minutt mens appen er i front – ikke når den er skjult eller i bakgrunnen
                 // (gjennomgang 21.12.2026: spurte Google hele tiden). Kommer den fram igjen, hentes alt med en gang
                 // (onChange av scenePhase under).
+                // I bakgrunnen: hver halvtime, så menylinja og varslene før møter ikke bygger på en gammel kalender
+                // (kontroll 22.12.2026).
+                var sist = Date()
                 while !Task.isCancelled {
                     try? await Task.sleep(for: .seconds(300))
-                    guard NSApp.isActive, !NSApp.isHidden else { continue }
+                    guard (NSApp.isActive && !NSApp.isHidden) || Date().timeIntervalSince(sist) >= 1790 else { continue }
+                    sist = Date()
                     await calendar.reload(around: ui.dato)
                     await weather.refreshIfNeeded()
                     await AlmanakkSynk.shared.synk()

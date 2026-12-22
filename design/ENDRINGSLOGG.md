@@ -1271,3 +1271,7 @@ Hele beskrivelsen: `brev-windows/DESIGN.md` «Ni ting uten skisse». Ikke prøvd
 
 ## 22.12.2026 – Uavhengig kontroll: Møter 0.8.56 / 0.4.53, Budsjett 0.4.7 / 1.0.13, Jobb 0.4.46, Ro 0.1.9
 - Ingen skjermer, knapper eller menyer er flyttet. **Endrer oppførsel:** Møter: Angre etter markering i et dokument tar bort bare den siste markeringen. Budsjett: står du i inneværende måned, åpner appen i den nye måneden etter et månedsskifte. Angre: revert commitene «… uavhengig kontroll 22.12».
+
+## 22.12.2026 – Brev iOS 0.233 / Mac 0.190, Almanakk iOS 0.13.71 / Mac 0.11.65: uavhengig kontroll av endringene siden 21.12
+- Ingen skjermer, tekster eller menyer er endret. Send-knappen i Brev på iPhone er grå det øyeblikket et skann eller kamerabilde legges ved, så e-posten ikke går uten det.
+- Nei på en invitasjon sletter ikke et møte Tor selv har kalt inn andre til. Angre: revert commiten «Kontroll 22.12: Brev og Almanakk …».

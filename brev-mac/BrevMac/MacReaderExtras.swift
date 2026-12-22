@@ -438,7 +438,7 @@ struct Vedleggsfil: Identifiable {
             // sha-en, ikke hashValue (som er ny for hver oppstart): samme vedlegg får samme mappe, og filene hoper seg
             // ikke opp. Mapper eldre enn et døgn ryddes (gk-brev-4-11)
             .appendingPathComponent("Brev-vedlegg/\(String(sha.prefix(24)))", isDirectory: true)
-        Self.ryddGamle()
+        _ = Self.ryddGamle
         try? FileManager.default.createDirectory(at: mappe, withIntermediateDirectories: true)
         // Filnavnet kommer fra e-posten: bare siste ledd brukes, så «../» ikke kan skrive utenfor mappa
         // (som på iPhone; gjennomgang 12.12.2026)
@@ -448,20 +448,17 @@ struct Vedleggsfil: Identifiable {
     }
 
     /// Sletter vedleggsmapper som ikke er brukt på et døgn (én gang per oppstart)
-    private static var ryddet = false
-    private static func ryddGamle() {
-        guard !ryddet else { return }
-        ryddet = true
-        let rot = FileManager.default.temporaryDirectory.appendingPathComponent("Brev-vedlegg", isDirectory: true)
-        DispatchQueue.global(qos: .utility).async {
-            let fm = FileManager.default
-            let grense = Date().addingTimeInterval(-86400)
-            for u in (try? fm.contentsOfDirectory(at: rot, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] {
-                let dato = (try? u.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
-                if dato < grense { try? fm.removeItem(at: u) }
-            }
+    /// Kjøres ferdig FØR den første fila legges ut (de andre venter på den): gikk den samtidig, kunne den slette mappa til
+    /// et vedlegg fra i går som akkurat var åpnet igjen, og vedlegget lot seg ikke åpne (kontroll 22.12.2026)
+    private static let ryddGamle: Void = {
+        let fm = FileManager.default
+        let rot = fm.temporaryDirectory.appendingPathComponent("Brev-vedlegg", isDirectory: true)
+        let grense = Date().addingTimeInterval(-86400)
+        for u in (try? fm.contentsOfDirectory(at: rot, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] {
+            let dato = (try? u.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+            if dato < grense { try? fm.removeItem(at: u) }
         }
-    }
+    }()
 
     var type: String {
         let ext = (navn as NSString).pathExtension.uppercased()

@@ -141,7 +141,11 @@ final class FikenEHF: NSObject, ObservableObject, WKNavigationDelegate {
     }
 
     /// Merkingene som ikke nådde serveren, sendes nå
+    private static var senderKø = false
     private static func sendKøen() async {
+        guard !senderKø else { return }
+        senderKø = true
+        defer { senderKø = false }
         guard let kø = UserDefaults.standard.array(forKey: køNøkkel) as? [[String: Any]], !kø.isEmpty else { return }
         var igjen: [[String: Any]] = []
         for p in kø {
@@ -149,7 +153,9 @@ final class FikenEHF: NSObject, ObservableObject, WKNavigationDelegate {
             if (params["p_merknad"] as? String) == "" { params["p_merknad"] = NSNull() }
             if (try? await PushAPI.rpc("brev_ehf_sendt", params)) == nil { igjen.append(p) }
         }
-        UserDefaults.standard.set(igjen, forKey: køNøkkel)
+        // Det som ble lagt i køen mens den ble sendt, beholdes (kontroll 22.12.2026)
+        let nå = UserDefaults.standard.array(forKey: køNøkkel) as? [[String: Any]] ?? []
+        UserDefaults.standard.set(igjen + Array(nå.dropFirst(kø.count)), forKey: køNøkkel)
     }
 
     func lastOppsett() async {

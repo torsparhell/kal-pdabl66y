@@ -40,14 +40,16 @@ enum BodyDisk {
 
     /// Husker hvilken id e-posten ble lagret under, så den finnes igjen på Message-ID
     static func lagrePeker(_ item: MailItem) {
-        guard let mid = mid(item) else { return }
+        guard !item.erKladd, let mid = mid(item) else { return }
         try? Data(item.id.utf8).write(to: pekerURL(mid), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 
     /// Id-en e-posten er lagret under (samme e-post i en annen mappe), når den fortsatt ligger på telefonen
+    /// Aldri for kladder: en kladd som er redigert et annet sted, kan beholde Message-ID-en og få ny UID. Da ble den gamle
+    /// teksten vist, og lagret over den nye (kontroll 22.12.2026)
     static func lagretId(_ item: MailItem) -> String? {
         if has(item.id) { return item.id }
-        guard let mid = mid(item), let data = try? Data(contentsOf: pekerURL(mid)),
+        guard !item.erKladd, let mid = mid(item), let data = try? Data(contentsOf: pekerURL(mid)),
               let id = String(data: data, encoding: .utf8), has(id) else { return nil }
         return id
     }

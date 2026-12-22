@@ -141,7 +141,11 @@ final class PoengStore: ObservableObject {
         UserDefaults.standard.set(Array(kø.suffix(200)), forKey: Self.poengKøNøkkel)
     }
 
+    private var senderPoengKø = false
     private func sendPoengKøen() async {
+        guard !senderPoengKø else { return }
+        senderPoengKø = true
+        defer { senderPoengKø = false }
         let kø = UserDefaults.standard.array(forKey: Self.poengKøNøkkel) as? [[String: String]] ?? []
         guard !kø.isEmpty else { return }
         var igjen: [[String: String]] = []
@@ -156,7 +160,10 @@ final class PoengStore: ObservableObject {
                 Feillogg.logg("brev-poeng", "Poeng i kø ble avvist (\(h))", feil: error)
             }
         }
-        UserDefaults.standard.set(igjen, forKey: Self.poengKøNøkkel)
+        // Det som ble lagt i køen mens den ble sendt, beholdes (kontroll 22.12.2026)
+        let nå = UserDefaults.standard.array(forKey: Self.poengKøNøkkel) as? [[String: String]] ?? []
+        let nye = nå.filter { p in !kø.contains { $0["n"] == p["n"] } }
+        UserDefaults.standard.set(igjen + nye, forKey: Self.poengKøNøkkel)
     }
 
     /// Gjøremål som skulle vært huket av da e-posten ble arkivert uten nett
