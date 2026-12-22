@@ -461,6 +461,7 @@ struct KvitteringEpostView: View {
             } else {
                 filer = alle
             }
+        } catch where erAvbrutt(error) {   // Tor gikk videre: ingen feil
         } catch {
             feil = "Fiken-vedleggene ble ikke hentet: \(norskFeil(error))"
         }

@@ -335,6 +335,7 @@ struct LesSelvFilView: View {
             let f = mappe.appendingPathComponent(await hurtignavn(fil.navn, data: data, type: fil.mime ?? ""))
             try data.write(to: f)
             url = f
+        } catch where erAvbrutt(error) {   // siden ble lukket: hentes neste gang
         } catch { feil = norskFeil(error) }
     }
 

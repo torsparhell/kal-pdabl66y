@@ -100,6 +100,58 @@ struct FunnetPost: Decodable, Identifiable, Hashable {
                                             belop_treff: belop_treff, i_teksten: belop_treff, vedlegg: []) }
 }
 
+/// Svarene fra søket i e-post og meldinger (regnskap_bilagsok) per banklinje. Søket går i bakgrunnen for linjene som mangler
+/// bilag, så svaret er klart når Tor åpner linja (Tor 22.12.2026). Søket eies av lageret, ikke av skjermen: lukkes siden,
+/// blir det ikke avbrutt, og to som spør samtidig deler det samme. Ligger bare i minnet (tekst fra e-poster).
+@MainActor
+final class BilagsokLager {
+    static let delt = BilagsokLager()
+    private let levetid: TimeInterval = 2 * 3600
+    private var ferdig: [Int: (svar: FunnetBilag, hentet: Date)] = [:]
+    private var pagar: [Int: Task<FunnetBilag, Error>] = [:]
+    private var ko: [(Banklinje, String?)] = []
+    private var bakgrunn: Task<Void, Never>?
+
+    /// Svaret hvis det er klart, uten å vente
+    func klart(_ id: Int) -> FunnetBilag? {
+        guard let f = ferdig[id], Date().timeIntervalSince(f.hentet) < levetid else { return nil }
+        return f.svar
+    }
+
+    func hent(_ l: Banklinje, mottaker: String?) async throws -> FunnetBilag {
+        if let f = klart(l.id) { return f }
+        if let t = pagar[l.id] { return try await t.value }
+        let t = Task { () async throws -> FunnetBilag in
+            let d = try await API.rpc("regnskap_bilagsok", ["p_belop": abs(l.belop), "p_dato": String(l.dato.prefix(10)), "p_navn": mottaker ?? l.tittel])
+            return try JSONDecoder().decode(FunnetBilag.self, from: d)
+        }
+        pagar[l.id] = t
+        defer { pagar[l.id] = nil }
+        let svar = try await t.value
+        ferdig[l.id] = (svar, Date())
+        return svar
+    }
+
+    /// Ett søk om gangen, skånsomt mot databasen. Feiler det (uten nett), stopper runden stille – siden søker selv når den åpnes.
+    func forbered(_ linjer: [(Banklinje, String?)]) {
+        ko = linjer.filter { klart($0.0.id) == nil && pagar[$0.0.id] == nil }
+        guard bakgrunn == nil, !ko.isEmpty else { return }
+        bakgrunn = Task {
+            while !ko.isEmpty {
+                let (l, mottaker) = ko.removeFirst()
+                do { _ = try await hent(l, mottaker: mottaker) } catch { ko = []; break }
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+            bakgrunn = nil
+        }
+    }
+
+    /// Et funn er lagt i Fiken-innboksen: neste gang vises det som sendt
+    func glem(_ id: Int) { ferdig[id] = nil }
+    /// Nye bilag, eller Tor dro ned: søk på nytt
+    func tom() { ferdig = [:] }
+}
+
 /// Seksjonen «Funnet i e-post og meldinger» på banklinja
 struct FunnetSeksjon: View {
     let linje: Banklinje
@@ -112,7 +164,9 @@ struct FunnetSeksjon: View {
     /// Den andre verdien er «Prøv igjen» der det er trygt (nytt søk), ellers nil.
     var meldFeil: (String, (() -> Void)?) -> Void = { t, _ in API.loggFeil(t, sted: "regnskap-bilagsleting") }
 
-    @State private var funnet: FunnetBilag?
+    @State private var hentetNaa: FunnetBilag?
+    /// Svaret fra bakgrunnssøket vises fra første bilde
+    private var funnet: FunnetBilag? { hentetNaa ?? BilagsokLager.delt.klart(linje.id) }
     @State private var post: [FunnetPost]?
     @State private var bildeFor: FunnetMelding?
     @State private var bildeValg: PhotosPickerItem?
@@ -346,12 +400,12 @@ struct FunnetSeksjon: View {
     private func last() async {
         // Tor 10.12.2026: det trege søket i hele postkassen per linje er tatt bort. E-postbilagene finnes nå for alle
         // linjene på én gang (EpostForslag) og velges av seg selv. Her vises bare meldingene og e-post med samme beløp.
-        let dato = String(linje.dato.prefix(10)), navn = mottaker ?? linje.tittel
         do {
-            let d = try await API.rpc("regnskap_bilagsok", ["p_belop": belop, "p_dato": dato, "p_navn": navn])
-            funnet = try JSONDecoder().decode(FunnetBilag.self, from: d)
+            hentetNaa = try await BilagsokLager.delt.hent(linje, mottaker: mottaker)
         } catch {
-            funnet = FunnetBilag(epost: [], meldinger: [])
+            // Avbrudd er ingen feil: bilaget ble funnet på en annen måte, eller Tor gikk videre (Tor 22.12.2026: «Avbrutt.» i banner)
+            if erAvbrutt(error) || Task.isCancelled { return }
+            hentetNaa = FunnetBilag(epost: [], meldinger: [])
             meldFeil("Fikk ikke søkt i e-post og meldinger: \(norskFeil(error))", { Task { await last() } })
         }
     }
@@ -386,6 +440,7 @@ struct FunnetSeksjon: View {
             try await handling()
             ferdig.insert(id)
             settUvisst(id, false)
+            BilagsokLager.delt.glem(linje.id)
         } catch {
             if FikenWeb.uklart(error) {
                 // Tidsavbrudd: kan ha kommet fram. Ingen automatisk «Prøv igjen» – det kunne gitt dobbelt bilag.
@@ -462,6 +517,7 @@ struct MeldingsbilagVisning: View {
                 let fil = mappe.appendingPathComponent(await hurtignavn(m.filnavn ?? "bilag", data: data, type: m.mime ?? ""))
                 try data.write(to: fil)
                 url = fil
+            } catch where erAvbrutt(error) {   // siden ble lukket: hentes neste gang
             } catch { feil = norskFeil(error) }
         }
     }
@@ -490,6 +546,7 @@ struct PostVedleggVisning: View {
                 let fil = mappe.appendingPathComponent(await hurtignavn(navn, data: data))
                 try data.write(to: fil)
                 url = fil
+            } catch where erAvbrutt(error) {   // siden ble lukket: hentes neste gang
             } catch { feil = norskFeil(error) }
         }
     }

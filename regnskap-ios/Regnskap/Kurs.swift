@@ -4068,7 +4068,7 @@ struct KjopSide: View {
         }
         let svar = await handelSvar
         if case .success(let h) = svar { handel = h }
-        if case .failure(let e) = svar { feil = norskFeil(e) }
+        if case .failure(let e) = svar, !erAvbrutt(e) { feil = norskFeil(e) }
         await flyttetHentet
         if !flytterNa { flyttet = KontoFlytting.les(v.handel) }
     }

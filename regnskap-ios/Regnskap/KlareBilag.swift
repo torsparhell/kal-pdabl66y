@@ -114,6 +114,8 @@ final class KlareBilagModell: ObservableObject {
                     _ = try await API.rpc("regnskap_tlf_tekst", body)
                     for (k, _) in bit { sendt[String(k)] = nyeTekster[k]?.count }
                     noeSendt = true
+                } catch where erAvbrutt(error) {
+                    break
                 } catch {
                     // Bakgrunnsarbeid Tor ikke venter på: logges, og tekstene sendes på nytt neste gang
                     API.loggFeil("Supabase regnskap_tlf_tekst feilet: \(norskFeil(error))", sted: "regnskap-klare-bilag")

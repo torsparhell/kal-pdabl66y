@@ -107,9 +107,13 @@ func erAvbrutt(_ e: Error) -> Bool {
     return n.domain == NSURLErrorDomain && n.code == NSURLErrorCancelled
 }
 
+/// Teksten for et avbrudd. Bannerne viser den aldri alene (RegnskapFeil.swift).
+let avbruttTekst = "Avbrutt."
+
 /// Feilen slik Tor skal se den: norsk tekst, aldri rå «NSURLError …» (FEILJAKT: rå feiltekst).
 /// Appens egne feil (Fiken, Supabase) har allerede norsk tekst og vises som de er.
 func norskFeil(_ e: Error) -> String {
+    if erAvbrutt(e) { return avbruttTekst }
     let u: URLError? = (e as? URLError) ?? {
         let n = e as NSError
         return n.domain == NSURLErrorDomain ? URLError(URLError.Code(rawValue: n.code)) : nil
@@ -125,8 +129,6 @@ func norskFeil(_ e: Error) -> String {
         return "Mistet nettforbindelsen. Prøv igjen når du er på nett."
     case .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed:
         return "Fikk ikke kontakt med tjenesten. Prøv igjen om litt."
-    case .cancelled:
-        return "Avbrutt."
     default:
         return "Nettverksfeil mot \(hvem.lowercased())\(kode)."
     }
@@ -206,6 +208,7 @@ struct FilVisning: View {
         .tittelInline()
         .task {
             do { url = try await FilHenter.hent(bilag: bilag, vedlegg: vedlegg, navn: navn, lokal: lokal, fikenUrl: fikenUrl).url }
+            catch where erAvbrutt(error) {}   // siden ble lukket: hentes neste gang
             catch { feil = norskFeil(error) }
         }
     }

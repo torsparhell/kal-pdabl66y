@@ -40,7 +40,7 @@ private struct LokalFeilBanner: ViewModifier {
     func body(content: Content) -> some View {
         content
             .overlay(alignment: .top) {
-                if let f = feil {
+                if let f = feil, f != avbruttTekst {
                     FeilBanner(tekst: f) {
                         feil = nil
                         provIgjen?()
@@ -50,7 +50,10 @@ private struct LokalFeilBanner: ViewModifier {
                 }
             }
             .animation(.spring(duration: 0.3), value: feil)
-            .onChange(of: feil) { _, ny in if let ny { API.loggFeil(ny, sted: sted) } }
+            // Et avbrudd (Tor gikk videre) er ingen feil: ikke vis det, og ikke logg det (Tor 22.12.2026)
+            .onChange(of: feil) { _, ny in
+                if ny == avbruttTekst { feil = nil } else if let ny { API.loggFeil(ny, sted: sted) }
+            }
     }
 }
 

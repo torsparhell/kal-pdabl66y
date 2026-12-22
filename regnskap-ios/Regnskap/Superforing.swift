@@ -27,7 +27,8 @@ enum Linjestatus {
     var harBilag: Bool { if case .bilag = self { return true }; return false }
     var erBetaling: Bool { if case .betaling = self { return true }; return false }
 
-    static func fra(_ d: J, linje: Banklinje) -> Linjestatus {
+    /// `bilagsdato`: datoen bilagsraden viser (serverens, eller rettet av Tor) når den er kjent – ellers brukes Fikens
+    static func fra(_ d: J, linje: Banklinje, bilagsdato: String? = nil) -> Linjestatus {
         let a = d["aktivtForslag"]
         switch a["_t"].s ?? "" {
         case "forslagTilEksisterendePosteringslinje":
@@ -40,7 +41,8 @@ enum Linjestatus {
             if likBelop && likDato && !ider.isEmpty { return .klar(navn: navn, handling: .leggTil(ider: ider)) }
             return .kobleSjekk(navn: navn, ider: ider, hvorfor: likBelop ? "Annen dato" : "Annet beløp")
         case "nyBetalingForNyHandel" where a["innboksDel"].finnes:
-            let f = ["belopSammenligning", "datoSammenligning"].compactMap { a[$0]["kortForklaring"].s }.joined(separator: " · ")
+            let dato = datoforklaring(a["datoSammenligning"], linje: linje, hva: a["innboksDel"]["tittel"]["objektet"].s ?? "bilaget", dato: bilagsdato)
+            let f = [a["belopSammenligning"]["kortForklaring"].s, dato].compactMap { $0 }.joined(separator: " · ")
             return .bilag(dokument: a["innboksDel"]["dokument"], hvorfor: f)
         case "nyBetalingTilEksisterendeHandel":
             let h = a["handel"]
@@ -51,12 +53,69 @@ enum Linjestatus {
             let belopOk = a["belopSammenligning"]["treff"].s == "PERFEKT_LIKHET" && abs((h["restbelopNok"].d ?? 0) - abs(linje.kroner)) < 0.005
             let motpartOk = (a["motpartSammenligning"]["treff"].s ?? "").hasPrefix("PERFEKT")
             if belopOk && motpartOk { return .klar(navn: navn, handling: handling) }
-            let hvorfor = ["belopSammenligning", "motpartSammenligning", "datoSammenligning"]
-                .compactMap { a[$0]["kortForklaring"].s }.joined(separator: " · ")
+            let hvorfor = [a["belopSammenligning"]["kortForklaring"].s, a["motpartSammenligning"]["kortForklaring"].s,
+                           datoforklaring(a["datoSammenligning"], linje: linje, hva: "kjøpet")].compactMap { $0 }.joined(separator: " · ")
             return .betaling(navn: navn, handling: handling, hvorfor: hvorfor)
         default:
             return .trenger
         }
+    }
+
+    /// Fikens egen tekst har retningen feil vei («21 dager før dato i kvittering» når kvitteringen er 21 dager ELDRE enn
+    /// banklinja). Her regnes den ut fra de to datoene (Tor 22.12.2026). Uten dato: Fikens tekst som den er.
+    static func datoforklaring(_ s: J, linje: Banklinje, hva: String, dato: String? = nil) -> String? {
+        guard let iso = dato ?? s["dato"].s, let a = dag(iso), let b = dag(linje.dato) else { return s["kortForklaring"].s }
+        let n = Int((a.timeIntervalSince(b) / 86_400).rounded())
+        if n == 0 { return "samme dato" }
+        return "\(hva) er fra \(kortDato(iso)), \(abs(n)) \(abs(n) == 1 ? "dag" : "dager") \(n < 0 ? "før" : "etter") banklinja"
+    }
+}
+
+/// Hvilket bilag linja har. ÉN regel for forsiden (blå «Før med bilag») og for banklinjesiden: før godtok forsiden alt Fiken
+/// foreslo, mens siden først spurte Fiken på nytt og sjekket beløp og dato – så en blå linje kunne åpne med «Ingen bilag
+/// valgt» (Tor 22.12.2026).
+@MainActor
+enum Bilagsvalg {
+    /// Bilaget kan ikke høre til linja: kjent beløp som er et annet, en leverandørfaktura på en innbetaling, eller en dato langt unna
+    static func motsier(_ d: J, linje: Banklinje, belop: Double) -> Bool {
+        let nokkel = "innboks:\(d["id"].i ?? -1)"
+        // Beløpet Tor selv har sjekket i bilaget, går foran det Fiken gjettet
+        if let b = BilagInfoLager.delt.sjekketBelop(nokkel) {
+            if abs(abs(b) - belop) > 1 { return true }
+        } else if let b = d["gjettetInfo"]["belop"].d, b > 0, abs(b - belop) > 1 { return true }
+        if linje.belop >= 0, d["faktura"].b, d["gjettetInfo"]["belop"].d == nil { return true }
+        // Datoen i bilagsnavnet er langt fra banklinja (Tor 11.12.2026: «TU abonnement 50 kr 23.09.2026» ble valgt
+        // for Google Cloud 50 kr 25.11 bare fordi beløpet var likt)
+        if let l = dag(linje.dato) {
+            let navn = [Bilagsnavn.tittel(d), d["navn"].s, d["fil"]["name"].s].compactMap { $0 }.joined(separator: " ")
+            // Serverens dato for bilaget først (samme som bilagsraden, Tor kan rette den) – 13.12.2026
+            let datoer = BilagInfoLager.delt.dato(nokkel).map { [$0] }
+                ?? KursBilagFinner.datoer(i: navn).compactMap { y, mo, dg -> Date? in
+                guard let y else { return nil }
+                return Calendar.current.date(from: DateComponents(year: y, month: mo, day: dg))
+            }
+            // Fakturaer betales ofte 30–60 dager etter fakturadatoen, så de får romsligere grense (gjennomgang 12.12.2026)
+            let grense: TimeInterval = (d["faktura"].b ? 75 : 20) * 86_400
+            if !datoer.isEmpty, datoer.allSatisfy({ abs($0.timeIntervalSince(l)) > grense }) { return true }
+        }
+        return false
+    }
+
+    /// Bilaget appen alt kjenner når linja åpnes, uten å spørre noen: det Tor kom fra, så Fikens forslag (det som gjør linja
+    /// blå), så et treff fra forarbeidet med samme beløp. nil = linja mangler bilag, og da må det letes.
+    static func kjent(forvalgt: Int?, innboks: [Bilag], status: Linjestatus, treff: [J], linje: Banklinje, belop: Double) -> J? {
+        var fiken: J?
+        if case .bilag(let d, _) = status { fiken = d }
+        if let id = forvalgt {
+            // Fikens fulle dokument (med fila) når det finnes, ellers raden i innboksen
+            if let d = fiken, d["id"].i == id { return d }
+            if let t = treff.first(where: { $0["dokument"]["id"].i == id }) { return t["dokument"] }
+            if let b = innboks.first(where: { $0.document_id == id }) {
+                return J(["id": id, "navn": b.navn ?? b.filnavn ?? "", "beskrivelse": b.beskrivelse ?? ""] as [String: Any])
+            }
+        }
+        if let fiken { return fiken }
+        return treff.first { $0["belopTreff"].b && !motsier($0["dokument"], linje: linje, belop: belop) }?["dokument"]
     }
 }
 
@@ -135,6 +194,7 @@ final class SuperforingModell: ObservableObject {
     /// Kjøpet (med bilag) som klare linjer føres mot, fra fiken.kjop
     @Published var kjop: [Int: KjopInfo] = [:]
     private var henter = Set<Int>()
+    private var henterKjop = false
     /// Overføringer til klubbene som kontingentarket viste ikke er kontingent (annet beløp) – føres som vanlige linjer.
     /// Huskes mellom oppstarter: ellers telte «Før med bilag» dem på nytt hver gang, og økta sa «0 linjer» når arket
     /// var lest (Tor 7.12.2026: tak-overføringene 10.4 til BaneNor/OnRail ga «2» på forsiden).
@@ -197,7 +257,11 @@ final class SuperforingModell: ObservableObject {
 
     func status(_ l: Banklinje) -> Linjestatus {
         guard let d = detaljer[l.id] else { return forslagFeilet.contains(l.id) ? .trenger : .henter }
-        return Linjestatus.fra(d, linje: l)
+        let id = d["aktivtForslag"]["innboksDel"]["dokument"]["id"].i
+        let s = Linjestatus.fra(d, linje: l, bilagsdato: id.flatMap { BilagInfoLager.delt.info["innboks:\($0)"]?.dato })
+        // Bare blå når siden også velger bilaget (Bilagsvalg): ellers mangler linja bilag
+        if case .bilag(let dok, _) = s, Bilagsvalg.motsier(dok, linje: l, belop: abs(kroner(l))) { return .trenger }
+        return s
     }
 
     /// Ble last() kalt mens en henting pågikk (f.eks. kontobytte)? Da hentes det på nytt når den er ferdig,
@@ -264,6 +328,8 @@ final class SuperforingModell: ObservableObject {
                 feil = "Viser bare de \(alle.count) eldste av \(totalt) linjer. Før noen og dra ned for å hente resten."
             }
             Task { await hentAndre(unntatt: konto.id) }
+        } catch where erAvbrutt(error) {
+            // Tor gikk videre: ingen feil. Hentes på nytt neste gang.
         } catch {
             feil = norskFeil(error)
         }
@@ -362,7 +428,22 @@ final class SuperforingModell: ObservableObject {
         }
         var mottakere: [Int: String] = [:]
         for l in aktuelle { if let t = detaljer[l.id]?["motpartInfo"]["tekst"].s ?? l.mottaker { mottakere[l.id] = t } }
-        BanklinjeForarbeid.delt.forbered(aktuelle, mottakere: mottakere, web: web, koblet: koblet)
+        // Blå linjer tas alltid med, også når serveren har koblet dem: siden skal åpne ferdig utfylt (Tor 22.12.2026)
+        let blaa = Set(aktuelle.filter { status($0).harBilag }.map(\.id))
+        BanklinjeForarbeid.delt.forbered(aktuelle.filter { blaa.contains($0.id) } + aktuelle.filter { !blaa.contains($0.id) },
+                                         mottakere: mottakere, web: web, koblet: koblet.subtracting(blaa))
+        // Linjer som mangler bilag: søket i e-post og meldinger gjøres nå, så svaret er klart når Tor åpner linja
+        BilagsokLager.delt.forbered(aktuelle.filter { l in
+            guard l.belop < 0, !koblet.contains(l.id), EpostForslag.delt.forslag[l.id] == nil else { return false }
+            if case .trenger = status(l) { return true }
+            return false
+        }.map { ($0, mottakere[$0.id]) })
+        // Grønne linjer: kjøpet og bilaget de føres mot, så økta ikke viser «Henter bilaget»
+        let klare = samlet.filter { !$0.ignorert && kjop[$0.id] == nil && status($0).erKlar }
+        if !klare.isEmpty, !henterKjop {
+            henterKjop = true
+            Task { for l in klare { await hentKjop(l) }; henterKjop = false }
+        }
     }
 
     /// Sant når siste henting fikk med alle linjene på kontoen (ikke stoppet ved 20-sidersgrensen)

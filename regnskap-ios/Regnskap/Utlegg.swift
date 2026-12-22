@@ -247,6 +247,7 @@ final class UtleggModell: ObservableObject {
             if !ufullstendig.isEmpty {
                 feil = "Fikk ikke hentet alle banklinjene på \(ufullstendig.joined(separator: " og ")). Nye utbetalinger kan mangle, så «Ikke betalt» kan være feil."
             }
+        } catch where erAvbrutt(error) {   // Tor gikk videre: ingen feil
         } catch {
             feil = "Fikk ikke hentet banklinjene: \(norskFeil(error)). Viser gjennomgangen fra databasen."
         }

@@ -28,6 +28,7 @@ enum InnboksKildeSynk {
                 }
                 if liste.count < 200 || nyeHer == 0 || mangler.isSubset(of: sett) { break }
             }
+        } catch where erAvbrutt(error) {   // Tor gikk videre: ingen feil
         } catch {
             // Bakgrunnsarbeid Tor ikke venter på: logges, så Claude finner det (før svelget med try?)
             API.loggFeil("Fiken (innkommende-bilag) svarte ikke for kilden til innboksbilagene: \(norskFeil(error))", sted: "regnskap-innboks-kilde")

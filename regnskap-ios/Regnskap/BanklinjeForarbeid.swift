@@ -116,6 +116,7 @@ final class BanklinjeForarbeid {
     /// Tor drar ned for å hente nye linjer: linjer uten treff søkes på nytt (nye bilag kan ha kommet). Treff beholdes.
     func tom() {
         if !lastet { tomUnderLasting = true }
+        BilagsokLager.delt.tom()
         ferdig = ferdig.filter { $0.value.harTreff }
         lagre()
     }

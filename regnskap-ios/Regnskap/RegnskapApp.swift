@@ -63,7 +63,7 @@ struct RegnskapApp: App {
             // Tor 13.12.2026: ikke en «Noe gikk galt»-boks som står i veien – et banner øverst som sier hva som feilet,
             // med Prøv igjen. Feilen lagres i app_feil, så Claude finner den uten at Tor må skrive den av.
             .overlay(alignment: .top) {
-                if let f = store.feil {
+                if let f = store.feil, f != avbruttTekst {
                     FeilBanner(tekst: f) {
                         store.feil = nil
                         Task { await store.last() }
@@ -84,7 +84,9 @@ struct RegnskapApp: App {
             }
             .animation(.spring(duration: 0.3), value: disk.kontoFeil)
             .animation(.spring(duration: 0.3), value: store.feil)
-            .onChange(of: store.feil) { _, ny in if let ny { API.loggFeil(ny) } }
+            .onChange(of: store.feil) { _, ny in
+                if ny == avbruttTekst { store.feil = nil } else if let ny { API.loggFeil(ny) }
+            }
             // Banklinjer serveren alt har koblet til et bilag: forarbeidet hopper over dem (gk-regnskap-2-08)
             .onChange(of: store.data.innboks, initial: true) { _, innboks in
                 superforing.koblet = Set(innboks.compactMap(\.bank_linje))

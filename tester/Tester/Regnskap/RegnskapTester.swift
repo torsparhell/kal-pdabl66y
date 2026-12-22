@@ -278,3 +278,71 @@ final class LaeringTester: XCTestCase {
         XCTAssertFalse(FikenWeb.uklart(FikenWeb.Feil(errorDescription: "x", kode: 400)))
     }
 }
+
+/// Den blå linja «Før med bilag» åpner ferdig utfylt, uten søk (Tor 22.12.2026)
+@MainActor
+final class BilagsvalgTester: XCTestCase {
+    private let l = linje(41, "2026-12-21", -640, tittel: "Testhytta")
+    private func dok(_ id: Int, belop: Double? = 640, navn: String = "Kvittering middag.pdf") -> J {
+        var g: [String: Any] = [:]
+        if let belop { g["belop"] = belop }
+        return J(["id": id, "navn": navn, "fil": ["name": navn, "url": "/filer/x"], "faktura": false, "gjettetInfo": g] as [String: Any])
+    }
+    private func forslag(_ d: J, dato: String = "2026-11-30") -> J {
+        J(["aktivtForslag": ["_t": "nyBetalingForNyHandel", "innboksDel": ["tittel": ["objektet": "kvitteringen"], "dokument": d.v!] as [String: Any],
+                             "belopSammenligning": ["kortForklaring": "Samme beløp"],
+                             "datoSammenligning": ["dato": dato, "kortForklaring": "21 dager før dato i kvittering"]] as [String: Any]])
+    }
+    private func treff(_ d: J, likt: Bool = true) -> J { J(["dokument": d.v!, "belopTreff": likt] as [String: Any]) }
+
+    func testBlaaLinjeKjennerBilagetUtenNett() {
+        FalsktNett.utenNett()
+        let m = SuperforingModell()
+        m.detaljer[41] = forslag(dok(7))
+        XCTAssertTrue(m.status(l).harBilag)
+        XCTAssertEqual(Bilagsvalg.kjent(forvalgt: nil, innboks: [], status: m.status(l), treff: [], linje: l, belop: 640)?["id"].i, 7)
+        XCTAssertEqual(FalsktNett.kall.count, 0)
+    }
+    /// Samme regel begge steder: velger ikke siden bilaget, er linja heller ikke blå
+    func testAnnetBelopErIkkeBlaa() {
+        let m = SuperforingModell()
+        m.detaljer[41] = forslag(dok(7, belop: 64))
+        XCTAssertFalse(m.status(l).harBilag)
+        XCTAssertNil(Bilagsvalg.kjent(forvalgt: nil, innboks: [], status: m.status(l), treff: [treff(dok(8, belop: 64))], linje: l, belop: 640))
+    }
+    func testRekkefolgen() {
+        let s = Linjestatus.fra(forslag(dok(7)), linje: l)
+        func id(_ forvalgt: Int?, _ s: Linjestatus, _ t: [J]) -> Int? { Bilagsvalg.kjent(forvalgt: forvalgt, innboks: [], status: s, treff: t, linje: l, belop: 640)?["id"].i }
+        XCTAssertEqual([id(9, s, [treff(dok(9))]), id(nil, s, [treff(dok(9))]), id(nil, .trenger, [treff(dok(8), likt: false), treff(dok(9))]), id(nil, .trenger, [])], [9, 7, 9, nil])
+    }
+    /// Fiken skriver «21 dager før dato i kvittering» når kvitteringen er eldst
+    func testDatoenHarRiktigRetning() {
+        func t(_ dato: String, bilagsdato: String? = nil) -> String {
+            guard case .bilag(_, let h) = Linjestatus.fra(forslag(dok(7), dato: dato), linje: l, bilagsdato: bilagsdato) else { return "" }
+            return h
+        }
+        XCTAssertTrue(t("2026-11-30").hasSuffix("21 dager før banklinja"), t("2026-11-30"))
+        XCTAssertTrue(t("2026-11-30", bilagsdato: "2026-12-01").hasSuffix("20 dager før banklinja"))
+        XCTAssertTrue(t("2026-12-22").hasSuffix("1 dag etter banklinja"))
+        XCTAssertEqual(t("2026-12-21"), "Samme beløp · samme dato")
+    }
+}
+
+/// Et avbrudd (Tor gikk videre) er aldri en feil
+@MainActor
+final class AvbruddTester: XCTestCase {
+    func testAvbruddKjennesIgjen() {
+        for e in [CancellationError(), URLError(.cancelled), NSError(domain: NSURLErrorDomain, code: NSURLErrorCancelled)] as [Error] {
+            XCTAssertTrue(erAvbrutt(e)); XCTAssertEqual(norskFeil(e), avbruttTekst)
+        }
+        XCTAssertFalse(erAvbrutt(URLError(.timedOut))); XCTAssertNotEqual(norskFeil(URLError(.timedOut)), avbruttTekst)
+    }
+}
+
+/// Kopien i Fiken-innboksen slettes bare når innholdet er det samme – ikke på filnavnet alene
+final class BilagskopiTester: XCTestCase {
+    func testBareLiktInnhold() {
+        let a = Data("oppdiktet faktura 1".utf8), b = Data("oppdiktet faktura 2".utf8)
+        XCTAssertEqual([Bilagskopi.erLik(a, a), Bilagskopi.erLik(a, b), Bilagskopi.erLik(a, a + b), Bilagskopi.erLik(Data(), Data())], [true, false, false, false])
+    }
+}

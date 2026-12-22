@@ -78,6 +78,13 @@ struct BanklinjeView: View {
     /// nil = banneret lukkes bare (føring i Fiken prøves aldri automatisk på nytt: kan være ført etter tidsavbrudd).
     @State private var provIgjen: (() -> Void)?
     @State private var utfylt = false
+    /// Siden er fylt ut fra det forsiden alt visste (bilag, beskrivelse, konto) før noe ble hentet (Tor 22.12.2026)
+    @State private var forutfylt = false
+    /// Forarbeidet (kalenderen m.m.) var klart da siden ble fylt ut
+    @State private var forarbeidKlart = false
+    /// Det siste hentes ennå: siden sier ikke «Ingen bilag valgt» før det er lett
+    @State private var forbereder = true
+    private var leterForst: Bool { forbereder && !forutfylt }
     @State private var kvittering: KvitteringForesporsel?
     /// Slår opp mottakerens e-post før arket åpnes – knappen er av imens, så den ikke trykkes flere ganger (feiljakt gj-b32-03)
     @State private var henterKvitteringEpost = false
@@ -189,447 +196,81 @@ struct BanklinjeView: View {
         #endif
     }
 
-    /// Føringssiden – den samme på iPhone og Mac
+    /// Føringssiden – den samme på iPhone og Mac. Delt i biter (22.12.2026) så kompilatoren klarer den; utseendet er det samme.
     @ViewBuilder private var skjema: some View {
-        Form {
-            // Banklinja er fakta fra nettbanken: retning og beløp i farge, kan ikke endres
-            // Redesign 11.12.2026 (Tor: «kortene tar for stor plass»): banklinja på én linje, låst; trykk viser nettbankteksten
-            Section {
-                BanklinjeKompakt(linje: linje, motpart: mottaker, bank: bank?.navn)
-            }
-
-            // Fra kurssiden (Tor 14.12.2026, skisse godkjent): kurset som egen del øverst med stor grønn knapp,
-            // ikke gjemt i bilaglista
-            if let bk = bekreftTilKurs {
-                Section {
-                    if !kursBekreftet && !kursErBekreftet {
-                        Button {
-                            bk.gjor()
-                            withAnimation { kursBekreftet = true }
-                        } label: {
-                            KnappEtikett(tekst: "Hører til kurset", symbol: "checkmark.circle", hoyde: 40, fyll: true)
-                        }
-                        .buttonStyle(.borderedProminent).tint(.green)
-                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-                        .listRowBackground(Color.clear)
-                    } else {
-                        Label("Bekreftet til \(bk.tittel)", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                    }
-                } header: {
-                    Text(bk.tittel.prefix(1).uppercased() + bk.tittel.dropFirst())
-                } footer: {
-                    if !kursBekreftet && !kursErBekreftet { Text("Uten bilag – føres ikke i Fiken") }
-                }
-            }
-
-            // Regningen er allerede registrert (ofte betalt fra Fiken med betalingsfil): bare koble, ikke registrere på nytt
-            switch status {
-            case .klar(_, .leggTil), .kobleSjekk:
-                if !visNyHandel {
-                    Section {
-                        Label {
-                            Text("Regningen er allerede registrert i Fiken\(betaltMedFil ? " og betalt derfra" : ""). Banklinja skal bare kobles til den – ikke registreres på nytt.")
-                        } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
-                    }
-                }
-            default: EmptyView()
-            }
-
-            if case .henter = status {
-                Section { HStack { ProgressView(); Text("Henter Fikens forslag").foregroundStyle(.secondary) } }
-            }
-
-            // Pengene tilbake fra en leverandør (Tor 7.12.2026): sammenhengen, og én knapp som lager internt bilag
-            if nyHandel && !erUt, let t = tilbake {
-                TilbakebetalingSeksjon(t: t, linje: linje, valgt: tilbakeAktiv,
-                                       bruk: { await brukTilbakebetaling(t) },
-                                       angre: { somTilbake = false; if !t.erPar { bilag = nil }; utfylt = false; fyllUt() })
-            }
-
-            // Fiken har funnet et registrert kjøp: «Legg til»
-            switch status {
-            case .klar(let navn, .leggTil(let ider)), .kobleSjekk(let navn, let ider, _):
-                Section {
-                    eksisterende
-                    Button {
-                        bekreftLeggTil = (navn, .leggTil(ider: ider))
-                    } label: {
-                        HStack(spacing: 6) { Image(systemName: "link"); Text("Legg til – koble banklinja hit").multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    if case .kobleSjekk = status, !visNyHandel {
-                        Button("Forslaget er feil – før som nytt kjøp", systemImage: "plus.circle") { visNyHandel = true }
-                            .foregroundStyle(.secondary)
-                    }
-                } header: {
-                    Text("Allerede registrert i Fiken")
-                } footer: {
-                    if case .kobleSjekk(_, _, let hvorfor) = status {
-                        Text(hvorfor == "Annen dato"
-                             ? "**Annen dato** enn i Fiken – vanlig når regningen er betalt derfra."
-                             : "**\(hvorfor)** enn det som er registrert – sjekk at det er riktig.")
-                    }
-                }
-            case .klar(let navn, let h), .betaling(let navn, let h, _):
-                Section {
-                    betalingsforslag
-                    Button {
-                        bekreftLeggTil = (navn, h)
-                    } label: {
-                        HStack(spacing: 6) { Image(systemName: "creditcard"); Text("Registrer betaling til \(navn)").multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                } header: {
-                    Text("Fikens forslag: betaling av registrert kjøp")
-                } footer: {
-                    if case .betaling(_, _, let hvorfor) = status, !hvorfor.isEmpty { Text("Fiken: \(hvorfor)") }
-                }
-            default:
-                EmptyView()
-            }
-
-            // Et tidligere forsøk kan ha laget et utkast i Fiken – bilaget ligger da i utkastet, ikke i innboksen
-            if nyHandel, !utkastListe.isEmpty {
-                Section {
-                    ForEach(utkastListe) { rad in
-                        let u = rad.d
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack {
-                                Label(u["type"].s == "SALG" ? "Utkast til salg" : "Utkast til kjøp", systemImage: "doc.badge.clock")
-                                    .font(.subheadline.weight(.semibold)).foregroundStyle(.orange)
-                                Spacer()
-                                if let k = u["konto"].s { KontoMerke(kode: k) }
-                            }
-                            if let t = u["tekst"].s, !t.isEmpty { Text(t).font(.subheadline) }
-                            ForEach(Array(u["bilag"].a.enumerated()), id: \.offset) { _, f in
-                                HStack(spacing: 10) {
-                                    BilagBilde(sti: f["url"].s ?? "", navn: f["navn"].s ?? "Bilag", hoyde: 60)
-                                        .frame(width: 48)
-                                    Text(f["navn"].s ?? "Bilag").font(.footnote)
-                                }
-                            }
-                        }
-                        Button("Legg bilaget tilbake og slett utkastet", systemImage: "arrow.uturn.backward") { bekreftUtkast = rad }
-                    }
-                } header: {
-                    Text("Påbegynt i Fiken")
-                } footer: {
-                    Text("Bilaget ligger i et utkast fra et tidligere forsøk – legg det tilbake for å velge det her.")
-                }
-            }
-
-            // Nytt kjøp eller ny inntekt (som «Registrer» i Fiken). Bilag er valgfritt for innbetalinger.
-            if nyHandel {
-                // Steg 1 – Bilag
-                if stegApen(1) {
-                    Section {
-                    // Valgt bilag på én rad (Tor 11.12.2026); «Bytt» viser forslagene, e-posten og søket som før
-                    if let b = bilag, !visBilagValg {
-                        valgtBilagRad(b)
-                        ForEach(ekstraBilag, id: \.["id"].i) { e in
-                            Label(Bilagsnavn.tittel(e), systemImage: "paperclip")
-                                .swipeActions { Button("Fjern", systemImage: "xmark", role: .destructive) { ekstraBilag.removeAll { $0["id"].i == e["id"].i } } }
-                        }
-                    } else {
-                    if bilag != nil {
-                        Button("Behold det valgte bilaget", systemImage: "chevron.up") { withAnimation { visBilagValg = false } }
-                    }
-                    // Appen leter, Tor velger: bilagene som kanskje passer som kort med miniatyr (designskissen 5.12.2026)
-                    if !kort.isEmpty {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
-                                ForEach(kort) { k in
-                                    let erValgt = erMed(k.d)
-                                    // Trykk viser bilaget (der velger eller fjerner du det); hold inne for snarveier
-                                    Button { forhandsvis = k } label: {
-                                        BilagKort(d: k.d, hvorfor: k.hvorfor, valgt: erValgt, kilde: vurdering(k.d).kildeKort)
-                                    }
-                                    .buttonStyle(.plain)
-                                    .contextMenu {
-                                        if erValgt {
-                                            Button("Fjern valget", systemImage: "xmark.circle") { fjernBilag(k.d) }
-                                        } else if bilag == nil {
-                                            Button("Velg dette bilaget", systemImage: "checkmark.circle") { velgBilag(k.d) }
-                                        } else {
-                                            Button("Velg dette også", systemImage: "plus.circle") { leggVed(k.d) }
-                                            Button("Velg bare dette", systemImage: "checkmark.circle") { ekstraBilag = []; velgBilag(k.d) }
-                                        }
-                                        Button("Vis bilaget", systemImage: "doc.text.magnifyingglass") { forhandsvis = k }
-                                    }
-                                }
-                            }
-                        }
-                        .listRowInsets(EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12))
-                    }
-                    if let b = bilag {
-                        NavigationLink {
-                            bilagSkjerm(b)
-                        } label: {
-                            BilagBevisRad(d: b, vurdering: vurdering(b), valgt: true)
-                        }
-                        .swipeActions { Button("Fjern", systemImage: "xmark", role: .destructive) { bilag = nil } }
-                        // Funnet i e-posten: hvor det kom fra og hvorfor det stemmer (Tor 10.12.2026, skissen)
-                        if let f = fraEpost {
-                            Label {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Fra e-posten: \(f.avsender) · \(datoTekst(f.dato))")
-                                    Text("\(kr(f.belop)) står i \(f.indekser.count > 1 ? "vedleggene til sammen" : "vedlegget") · ikke brukt i Fiken")
-                                        .font(.caption.weight(.semibold)).foregroundStyle(.green)
-                                }
-                            } icon: { Image(systemName: "envelope").foregroundStyle(.green) }
-                            Button("Ikke dette bilaget", systemImage: "xmark.circle") {
-                                Task {
-                                    await EpostForslag.delt.avvis(f)
-                                    fraEpost = nil
-                                    ekstraBilag = []
-                                    bilag = nil
-                                }
-                            }
-                        }
-                        ForEach(ekstraBilag, id: \.["id"].i) { e in
-                            NavigationLink {
-                                bilagSkjerm(e)
-                            } label: {
-                                Label {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(Bilagsnavn.tittel(e))
-                                        Text("Legges også ved").font(.footnote).foregroundStyle(.secondary)
-                                    }
-                                } icon: { Image(systemName: "paperclip").foregroundStyle(.tint) }
-                            }
-                            .swipeActions { Button("Fjern", systemImage: "xmark", role: .destructive) { ekstraBilag.removeAll { $0["id"].i == e["id"].i } } }
-                        }
-                        Button(ekstraBilag.isEmpty ? "Fjern valgt bilag" : "Fjern alle \(ekstraBilag.count + 1) valgte bilag", systemImage: "xmark.circle") { ekstraBilag = []; bilag = nil }
-                            .foregroundStyle(.orange)
-                    } else if henterEpost {
-                        HStack { ProgressView(); Text("Henter bilaget fra e-posten").foregroundStyle(.secondary) }
-                    } else if soker {
-                        HStack { ProgressView(); Text("Leter etter bilag").foregroundStyle(.secondary) }
-                    } else if erVipps, let o = vippsOppgjor {
-                        // Grønn når Vipps-rapporten er funnet og stemmer med utbetalingen (Tor 8.12.2026: «skal være grønn, ikke grå»).
-                        // Trykk åpner Vipps-bilaget (PDF fra edge regnskap/vipps_bilag) i samme visning som andre bilag.
-                        if o.deler.count == 1, let d = o.deler.first {
-                            NavigationLink {
-                                FikenBilagVisning(sti: "", navn: "Vipps-bilag \(d.arrangement)", vippsArrangement: d.arrangement)
-                            } label: { vippsRad(o) }
-                        } else {
-                            vippsRad(o)
-                            ForEach(o.deler) { d in
-                                NavigationLink {
-                                    FikenBilagVisning(sti: "", navn: "Vipps-bilag \(d.arrangement)", vippsArrangement: d.arrangement)
-                                } label: {
-                                    Label("Vipps-bilag \(d.arrangement)", systemImage: "doc.text").foregroundStyle(.primary)
-                                }
-                            }
-                        }
-                    } else if erVipps {
-                        Label("Vipps-utbetalinger føres uten bilag – banklinja fra Vipps er dokumentasjonen.", systemImage: "info.circle")
-                            .foregroundStyle(.secondary)
-                    } else if !erUt {
-                        Label("Ingen bilag valgt – velg et under. Alle linjer må ha bilag.", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
-                    } else {
-                        Label("Ingen bilag valgt – velg et under. Alle linjer må ha bilag.", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
-                        Button("Be om kvittering", systemImage: "envelope") {
-                            guard !henterKvitteringEpost else { return }
-                            henterKvitteringEpost = true
-                            Task {
-                                let til = await m.epost(for: mottaker)
-                                henterKvitteringEpost = false
-                                kvittering = .lag(linje, mottaker: mottaker, epost: til)
-                            }
-                        }
-                        .disabled(henterKvitteringEpost)
-                    }
-                    DisclosureGroup("Andre bilag (\(treffRader.filter { !erMed($0.d) }.count))") {
-                        let ider = treffRader.map(\.id)
-                        let lest = lestAntall
-                        if lest < ider.count {
-                            HStack(spacing: 8) {
-                                ProgressView()
-                                Text("Leser bilagene på telefonen: \(lest) av \(ider.count)")
-                                    .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
-                            }
-                        }
-                        let rader = vurderteRader.filter { !erMed($0.d) }
-                        let passer = rader.filter { $0.v.harGrunn }
-                        let annet = rader.filter { $0.v.annetBelop }
-                        let ingen = rader.filter { !$0.v.harGrunn && !$0.v.annetBelop }
-                        if passer.isEmpty && lest == ider.count {
-                            Text("Ingen av bilagene har beløp, dato eller navn som passer med banklinja.")
-                                .font(.footnote).foregroundStyle(.secondary)
-                        }
-                        ForEach(passer) { bevisRad($0) }
-                        if !annet.isEmpty {
-                            DisclosureGroup("Annet beløp i bilaget (\(annet.count))", isExpanded: $visAnnetBelop) {
-                                ForEach(annet) { bevisRad($0) }
-                            }
-                        }
-                        if !ingen.isEmpty {
-                            DisclosureGroup("Uten tegn på at de passer (\(ingen.count))", isExpanded: $visIngenTegn) {
-                                ForEach(ingen) { bevisRad($0) }
-                            }
-                        }
-                        HStack {
-                            TextField("Søk i innboksen", text: $egetSok).submitLabel(.search)
-                                .onSubmit { Task { await sok(egetSok) } }
-                        }
-                    }
-                    }
-                    } header: {
-                        Text("Bilag")
-                    } footer: {
-                        if bilag != nil && !visBilagValg { EmptyView() }
-                        else if case .bilag(_, let h) = status, !h.isEmpty { Text("Fiken: \(h)") }
-                        else if kort.isEmpty && !soker && !erVipps { Text("Ingen treff på beløp, dato eller navn – søk under «Andre bilag».") }
-                        else if !kort.isEmpty { Text("Trykk på et bilag for å se det og hvorfor appen tror det passer.") }
-                    }
-
-                    // Når bilaget mangler: det som er funnet i kasserer-e-posten og i meldingene (0.9)
-                    if erUt && bilag == nil && !soker && !henterEpost {
-                        FunnetSeksjon(linje: linje, mottaker: mottaker, hentet: { navn in await ventPaa(navn) },
-                                      hentetFlere: { navnene in await velgFlere(navnene) },
-                                      meldFeil: { tekst, igjen in provIgjen = igjen; feil = tekst })
-                    }
-
-                    // Vedtak i protokollen (0.21) – kontekst bak et trykk (Tor 8.12.2026: «la meg klikke for å få frem kontekst»)
-                    if erUt && !vedtak.isEmpty {
-                        Section {
-                            KontekstKnapp(tittel: "Vedtak i protokollen", antall: vedtak.count, ikon: "building.columns", apen: $visVedtak)
-                        }
-                        if visVedtak {
-                            VedtakSeksjon(treff: vedtak) { navn in await ventPaa(navn, ekstra: true) }
-                        }
-                    }
-                }
-
-                // Steg 2 – Føring: felt i appens farge kan endres. Dato, beløp og bankkonto står i banklinja øverst,
-                // mva under «Slik føres det i Fiken».
-                if stegApen(2) {
-                    Section {
-                    if !erUt {
-                        NavigationLink {
-                            KontaktVelger(tittel: "Fra", kontakter: store.data.kontakter, valgt: $betaler, leverandor: false)
-                        } label: {
-                            EndreFelt(etikett: "Kunde (fra)", verdi: betaler?.navn, tom: "Ingen – valgfritt")
-                        }
-                    }
-                    // Etikett til venstre, verdien i appens farge – ingen blyant over ordet (Tor 11.12.2026)
-                    // Hele teksten brytes over flere linjer – aldri kuttet (Tor 11.12.2026)
-                    HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        Text("Beskrivelse")
-                        TextField("Hva gjelder dette?", text: $beskrivelse, axis: .vertical)
-                            .lineLimit(1...6)
-                            .multilineTextAlignment(.trailing)
-                            .foregroundStyle(.tint)
-                            .frame(maxWidth: .infinity, alignment: .trailing)
-                    }
-                    NavigationLink {
-                        if erUt {
-                            KontoVelger(kontoer: store.kostnadskontoer.isEmpty ? store.data.kontoer : store.kostnadskontoer, valgt: $konto,
-                                        nokler: laeringsnokler, tittelord: Set(Store.ordnokler(beskrivelse)))
-                        } else {
-                            KontoVelger(kontoer: inntektsvalg, valgt: $konto,
-                                        nokler: laeringsnokler, tittelord: Set(Store.ordnokler(beskrivelse)))
-                        }
-                    } label: {
-                        KontoRadKompakt(konto: konto, plassTilHvorfor: konto?.kode == foreslattKonto && kontoHvorfor != nil)
-                    }
-                    // Hvorfor appen foreslo kontoen: bak et trykk, ikke som tekst (Tor 11.12.2026: «spar denne plassen»)
-                    .overlay(alignment: .trailing) {
-                        if konto?.kode == foreslattKonto, let h = kontoHvorfor { HvorforKnapp(tekst: h).padding(.trailing, 22) }
-                    }
-                    KontoAdvarsel(konto: konto, inntekt: !erUt)
-                    // Hvem som hadde kortet (Tor 10.12.2026)
-                    // Bare når bilaget mangler – da trengs den for å be om kvittering (Tor 11.12.2026)
-                    if bilag == nil, let kort = Kortbruk.kort(i: linje.tekst) { KortholderFelt(kort: kort, dato: linje.dato) }
-                    // Viderefakturering hører til føringen (flyttet hit fra egen seksjon i redesign B)
-                    if erUt {
-                        Toggle("Viderefakturer", isOn: $viderefakturer.animation())
-                        if viderefakturer {
-                            NavigationLink {
-                                KontaktVelger(tittel: "Viderefakturer til", kontakter: store.kunder, valgt: $kunde, leverandor: false)
-                            } label: {
-                                EndreFelt(etikett: "Kunde", verdi: kunde?.navn, tom: "Velg")
-                            }
-                        }
-                    }
-                        // Kalenderen rundt datoen – kontekst bak et trykk (Tor 8.12.2026)
-                        if erUt && !kalender.isEmpty {
-                            KontekstKnapp(tittel: "I kalenderen", antall: kalender.count, ikon: "calendar", apen: $visKalender)
-                        }
-                    } header: {
-                        ForingsHode(inntekt: !erUt)
-                    } footer: {
-                        // Erstatter stegkortet: sier hvorfor ✓ er grå
-                        if !mangler.isEmpty {
-                            Text("\(Image(systemName: "checkmark")) er grå: mangler \(listeTekst(mangler)).").foregroundStyle(.orange)
-                        }
-                    }
-                    if visKalender && erUt && !kalender.isEmpty {
-                        KalenderSeksjon(treff: kalender, valgt: beskrivelse) { brukKalender($0) }
-                    }
-                }
-
-                // Steg 3 – Internt bilag (Vipps til Arrangementer, eller tilbakebetaling til kjøpets konto)
-                if harInterntSteg && stegApen(3) {
-                    Section {
-                            if tilbakeAktiv, let t = tilbake, let k = t.konto {
-                                PosteringVisning(linjer: [
-                                    .init(kode: Tilbakebetaling.mellomkonto, navn: store.konto(Tilbakebetaling.mellomkonto)?.navn ?? "Annen driftsrelatert inntekt", debet: belop, kredit: nil),
-                                    .init(kode: k, navn: store.konto(k)?.navn ?? "", debet: nil, kredit: belop),
-                                ])
-                            }
-                            if erVipps { vippsInnhold }
-                    } header: {
-                        Text("Internt bilag")
-                    } footer: {
-                        if tilbakeAktiv, let t = tilbake, let k = t.konto {
-                            Text("Føres rett etter inntekten, samme dato. Til sammen: \(kr(belop)) inn på banken og tilbake på \(k) – \(Tilbakebetaling.mellomkonto) går i null.")
-                        } else if erVipps {
-                            vippsFooter
-                        }
-                    }
-                }
-
-
-                // Posteringen før ✓: debet og kredit, som bilagsjournalen i Fiken
-                if let konto, let bank {
-                    // To korte rader (Tor 11.12.2026: «mye dødplass og rare linjeskift og streker»)
-                    Section {
-                        if erUt {
-                            PosteringRad(side: "Debet", kode: konto.kode, navn: nil, belop: belop)
-                            PosteringRad(side: "Kredit", kode: bank.kontokode, navn: bank.navn, belop: belop)
-                        } else {
-                            PosteringRad(side: "Debet", kode: bank.kontokode, navn: bank.navn, belop: belop)
-                            PosteringRad(side: "Kredit", kode: konto.kode, navn: nil, belop: belop)
-                        }
-                    } header: {
-                        Text(erUt ? "Slik føres det i Fiken · uten mva" : "Slik føres det i Fiken · utenfor mva")
-                    }
-                }
-
-                // Mer (redesign B, Tor 8.12.2026): det som sjelden brukes, samlet på én rad nederst
-                // Sjelden brukt: to små knapper nederst, uten å folde ut noe (Tor 11.12.2026)
-                Section {
-                    HStack {
-                        Button("Lagre som utkast", systemImage: "doc.badge.clock") { Task { await registrer(ferdig: false) } }
-                            .disabled(jobber || konto == nil)
-                        Spacer()
-                        ignorerKnapp
-                    }
-                    .buttonStyle(.borderless)
-                    .font(.subheadline)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
-                }
-            } else {
-                // Ignorer som vanlig rad nederst, ikke i en «…»-meny i søylen (Tor 5.12.2026)
-                Section { ignorerKnapp }
-            }
-
+        skjemaMedDialoger
+        .disabled(jobber)
+        // Før første bilde: det forsiden vet om linja, står der med en gang
+        .onAppear { forutfyll() }
+        .task { await forbered() }
+        .onDisappear { if !arrEndret.isEmpty { Task { await lagreArrangement() } } }
+        .onChange(of: visNyHandel) { _, ny in if ny { Task { await forbered() } } }
+        .onChange(of: autolagretFelt) { _, _ in autolagre() }
+        .task(id: beskrivelse) {
+            // Vent til Tor har stoppet å skrive, så kontoen ikke hopper for hver bokstav
+            guard beskrivelse != tittelFraApp else { return }
+            try? await Task.sleep(for: .milliseconds(600))
+            if !Task.isCancelled { foreslaFraTittel() }
         }
+        // Les bilagene (de mest lovende først) så bevisene kan vises; huskes på telefonen
+        .onReceive(BilagLeser.felles.objectWillChange.debounce(for: .milliseconds(400), scheduler: RunLoop.main)) { _ in
+            oppdaterVurderinger()
+        }
+        .onReceive(BilagKildeLeser.felles.objectWillChange.debounce(for: .milliseconds(300), scheduler: RunLoop.main)) { _ in
+            oppdaterVurderinger()
+        }
+        .onChange(of: treffRader.map(\.id)) { _, _ in oppdaterVurderinger() }
+        .onChange(of: bilag?["id"].i) { _, _ in
+            // Fjernes hovedbilaget, blir det første som legges ved det nye bilaget
+            if bilag == nil, !ekstraBilag.isEmpty { bilag = ekstraBilag.removeFirst() }
+            oppdaterVurderinger()
+        }
+        .task(id: treffRader.map(\.id)) {
+            oppdaterVurderinger()
+            let forst = treffRader.sorted { poeng($0.d) > poeng($1.d) }.map(\.d)
+            // Hvor bilagene kom fra (e-posten), de mest lovende først – samtidig med lesingen (0.20)
+            async let kilder: Void = BilagKildeLeser.felles.hent(Array(((bilag.map { [$0] } ?? []) + forst).prefix(10)), dato: linje.dato)
+            await leser.les((bilag.map { [$0] } ?? []) + forst, web: web)
+            await kilder
+        }
+    }
+
+    /// Spørsmålene før noe føres
+    @ViewBuilder private var skjemaMedDialoger: some View {
+        skjemaMedArk
+        .confirmationDialog("Legge bilaget tilbake?", isPresented: Binding(get: { bekreftUtkast != nil }, set: { if !$0 { bekreftUtkast = nil } }),
+                            titleVisibility: .visible, presenting: bekreftUtkast) { rad in
+            Button("Legg tilbake og slett utkastet") { Task { await hentFraUtkast(rad.d) } }
+            Button("Avbryt", role: .cancel) {}
+        } message: { _ in
+            Text("Bilaget flyttes tilbake til Fiken-innboksen og velges på denne linja. Utkastet slettes – ingenting er ført fra det.")
+        }
+        .confirmationDialog(erUt ? "Registrere kjøpet?" : "Registrere inntekten?", isPresented: $bekreftRegistrer, titleVisibility: .visible) {
+            Button("Registrer \(kr(belop))") { Task { await registrer(ferdig: true) } }
+            Button("Avbryt", role: .cancel) {}
+        } message: {
+            if erUt {
+                Text("\(konto?.visning ?? "") · \(beskrivelse)\(bilagNavn.map { "\nBilag: \($0)" } ?? "")\(viderefakturer ? "\nViderefaktureres til \(kunde?.navn ?? "")" : "")\nBanklinjen kvitteres ut.")
+            } else {
+                Text("\(konto?.visning ?? "") · \(beskrivelse)\(betaler.map { "\nFra \($0.navn)" } ?? "")\(bilagNavn.map { "\nBilag: \($0)" } ?? "")\(erVipps && vippsOverfor ? "\nOverføres til Arrangementer: \(arrangement)" : "")\(tilbakeAktiv ? "\nFlyttes tilbake til \(tilbake?.konto ?? "kjøpets konto")" : "")\nBanklinjen kvitteres ut.")
+            }
+        }
+        .confirmationDialog("Føre linjen?", isPresented: Binding(get: { bekreftLeggTil != nil }, set: { if !$0 { bekreftLeggTil = nil } }),
+                            titleVisibility: .visible, presenting: bekreftLeggTil) { k in
+            Button("\(k.handling.etikett): \(k.navn)") { Task { await utfor(k.handling) } }
+            Button("Avbryt", role: .cancel) {}
+        } message: { k in
+            if case .betaling = k.handling {
+                Text("Betalingen registreres på kjøpet, og banklinjen forsvinner fra Superføring.")
+            } else {
+                Text("Banklinjen kobles til det registrerte kjøpet og forsvinner fra Superføring.")
+            }
+        }
+    }
+
+    /// Feilbanner, ✓ i søylen og arkene
+    @ViewBuilder private var skjemaMedArk: some View {
+        skjemaInnhold
         // Feilen som banner øverst med «Prøv igjen», lagret i app_feil (gjennomgang 21.12.2026)
         .feilBanner($feil, sted: "regnskap-banklinje", provIgjen: { provIgjen?() })
         .navigationTitle(okt?.tittel ?? linje.tittel)
@@ -691,65 +332,491 @@ struct BanklinjeView: View {
             }
             .arkStorrelse()
         }
-        .confirmationDialog("Legge bilaget tilbake?", isPresented: Binding(get: { bekreftUtkast != nil }, set: { if !$0 { bekreftUtkast = nil } }),
-                            titleVisibility: .visible, presenting: bekreftUtkast) { rad in
-            Button("Legg tilbake og slett utkastet") { Task { await hentFraUtkast(rad.d) } }
-            Button("Avbryt", role: .cancel) {}
-        } message: { _ in
-            Text("Bilaget flyttes tilbake til Fiken-innboksen og velges på denne linja. Utkastet slettes – ingenting er ført fra det.")
+    }
+
+    /// Seksjonene på siden
+    @ViewBuilder private var skjemaInnhold: some View {
+        Form {
+            linjeSeksjoner
+            registrertSeksjoner
+            utkastSeksjon
+            // Nytt kjøp eller ny inntekt (som «Registrer» i Fiken). Bilag er valgfritt for innbetalinger.
+            if nyHandel {
+                bilagSteg
+                foringSteg
+                interntSteg
+                posteringSeksjon
+                bunnSeksjon
+            } else {
+                // Ignorer som vanlig rad nederst, ikke i en «…»-meny i søylen (Tor 5.12.2026)
+                Section { ignorerKnapp }
+            }
+
         }
-        .confirmationDialog(erUt ? "Registrere kjøpet?" : "Registrere inntekten?", isPresented: $bekreftRegistrer, titleVisibility: .visible) {
-            Button("Registrer \(kr(belop))") { Task { await registrer(ferdig: true) } }
-            Button("Avbryt", role: .cancel) {}
-        } message: {
+    }
+
+    /// Banklinja, kurset den hører til og det Fiken har svart
+    @ViewBuilder private var linjeSeksjoner: some View {
+        // Banklinja er fakta fra nettbanken: retning og beløp i farge, kan ikke endres
+        // Redesign 11.12.2026 (Tor: «kortene tar for stor plass»): banklinja på én linje, låst; trykk viser nettbankteksten
+        Section {
+            BanklinjeKompakt(linje: linje, motpart: mottaker, bank: bank?.navn)
+        }
+
+        // Fra kurssiden (Tor 14.12.2026, skisse godkjent): kurset som egen del øverst med stor grønn knapp,
+        // ikke gjemt i bilaglista
+        if let bk = bekreftTilKurs {
+            Section {
+                if !kursBekreftet && !kursErBekreftet {
+                    Button {
+                        bk.gjor()
+                        withAnimation { kursBekreftet = true }
+                    } label: {
+                        KnappEtikett(tekst: "Hører til kurset", symbol: "checkmark.circle", hoyde: 40, fyll: true)
+                    }
+                    .buttonStyle(.borderedProminent).tint(.green)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                    .listRowBackground(Color.clear)
+                } else {
+                    Label("Bekreftet til \(bk.tittel)", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                }
+            } header: {
+                Text(bk.tittel.prefix(1).uppercased() + bk.tittel.dropFirst())
+            } footer: {
+                if !kursBekreftet && !kursErBekreftet { Text("Uten bilag – føres ikke i Fiken") }
+            }
+        }
+
+        // Regningen er allerede registrert (ofte betalt fra Fiken med betalingsfil): bare koble, ikke registrere på nytt
+        switch status {
+        case .klar(_, .leggTil), .kobleSjekk:
+            if !visNyHandel {
+                Section {
+                    Label {
+                        Text("Regningen er allerede registrert i Fiken\(betaltMedFil ? " og betalt derfra" : ""). Banklinja skal bare kobles til den – ikke registreres på nytt.")
+                    } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
+                }
+            }
+        default: EmptyView()
+        }
+
+        if case .henter = status {
+            Section { HStack { ProgressView(); Text("Henter Fikens forslag").foregroundStyle(.secondary) } }
+        }
+
+        // Pengene tilbake fra en leverandør (Tor 7.12.2026): sammenhengen, og én knapp som lager internt bilag
+        if nyHandel && !erUt, let t = tilbake {
+            TilbakebetalingSeksjon(t: t, linje: linje, valgt: tilbakeAktiv,
+                                   bruk: { await brukTilbakebetaling(t) },
+                                   angre: { somTilbake = false; if !t.erPar { bilag = nil }; utfylt = false; fyllUt() })
+        }
+    }
+
+    /// Kjøpet som alt er registrert i Fiken
+    @ViewBuilder private var registrertSeksjoner: some View {
+        // Fiken har funnet et registrert kjøp: «Legg til»
+        switch status {
+        case .klar(let navn, .leggTil(let ider)), .kobleSjekk(let navn, let ider, _):
+            Section {
+                eksisterende
+                Button {
+                    bekreftLeggTil = (navn, .leggTil(ider: ider))
+                } label: {
+                    HStack(spacing: 6) { Image(systemName: "link"); Text("Legg til – koble banklinja hit").multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                if case .kobleSjekk = status, !visNyHandel {
+                    Button("Forslaget er feil – før som nytt kjøp", systemImage: "plus.circle") { visNyHandel = true }
+                        .foregroundStyle(.secondary)
+                }
+            } header: {
+                Text("Allerede registrert i Fiken")
+            } footer: {
+                if case .kobleSjekk(_, _, let hvorfor) = status {
+                    Text(hvorfor == "Annen dato"
+                         ? "**Annen dato** enn i Fiken – vanlig når regningen er betalt derfra."
+                         : "**\(hvorfor)** enn det som er registrert – sjekk at det er riktig.")
+                }
+            }
+        case .klar(let navn, let h), .betaling(let navn, let h, _):
+            Section {
+                betalingsforslag
+                Button {
+                    bekreftLeggTil = (navn, h)
+                } label: {
+                    HStack(spacing: 6) { Image(systemName: "creditcard"); Text("Registrer betaling til \(navn)").multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+            } header: {
+                Text("Fikens forslag: betaling av registrert kjøp")
+            } footer: {
+                if case .betaling(_, _, let hvorfor) = status, !hvorfor.isEmpty { Text("Fiken: \(hvorfor)") }
+            }
+        default:
+            EmptyView()
+        }
+    }
+
+    /// Påbegynte utkast i Fiken
+    @ViewBuilder private var utkastSeksjon: some View {
+        // Et tidligere forsøk kan ha laget et utkast i Fiken – bilaget ligger da i utkastet, ikke i innboksen
+        if nyHandel, !utkastListe.isEmpty {
+            Section {
+                ForEach(utkastListe) { rad in
+                    let u = rad.d
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Label(u["type"].s == "SALG" ? "Utkast til salg" : "Utkast til kjøp", systemImage: "doc.badge.clock")
+                                .font(.subheadline.weight(.semibold)).foregroundStyle(.orange)
+                            Spacer()
+                            if let k = u["konto"].s { KontoMerke(kode: k) }
+                        }
+                        if let t = u["tekst"].s, !t.isEmpty { Text(t).font(.subheadline) }
+                        ForEach(Array(u["bilag"].a.enumerated()), id: \.offset) { _, f in
+                            HStack(spacing: 10) {
+                                BilagBilde(sti: f["url"].s ?? "", navn: f["navn"].s ?? "Bilag", hoyde: 60)
+                                    .frame(width: 48)
+                                Text(f["navn"].s ?? "Bilag").font(.footnote)
+                            }
+                        }
+                    }
+                    Button("Legg bilaget tilbake og slett utkastet", systemImage: "arrow.uturn.backward") { bekreftUtkast = rad }
+                }
+            } header: {
+                Text("Påbegynt i Fiken")
+            } footer: {
+                Text("Bilaget ligger i et utkast fra et tidligere forsøk – legg det tilbake for å velge det her.")
+            }
+        }
+    }
+
+    /// Steg 1: bilaget
+    @ViewBuilder private var bilagSteg: some View {
+        // Steg 1 – Bilag
+        if stegApen(1) {
+            Section {
+            // Valgt bilag på én rad (Tor 11.12.2026); «Bytt» viser forslagene, e-posten og søket som før
+            if let b = bilag, !visBilagValg {
+                valgtBilagRad(b)
+                ForEach(ekstraBilag, id: \.["id"].i) { e in
+                    Label(Bilagsnavn.tittel(e), systemImage: "paperclip")
+                        .swipeActions { Button("Fjern", systemImage: "xmark", role: .destructive) { ekstraBilag.removeAll { $0["id"].i == e["id"].i } } }
+                }
+            } else {
+                bilagsvalget
+                andreBilag
+            }
+            } header: {
+                Text("Bilag")
+            } footer: {
+                if bilag != nil && !visBilagValg { EmptyView() }
+                else if case .bilag(_, let h) = status, !h.isEmpty { Text("Fiken: \(h)") }
+                else if kort.isEmpty && !soker && !leterForst && !erVipps { Text("Ingen treff på beløp, dato eller navn – søk under «Andre bilag».") }
+                else if !kort.isEmpty { Text("Trykk på et bilag for å se det og hvorfor appen tror det passer.") }
+            }
+
+            // Når bilaget mangler, eller Tor trykker «Bytt»: det som er funnet i kasserer-e-posten og i meldingene (0.9).
+            // Aldri når bilaget er kjent, og ikke før appen har sett om det er det (Tor 22.12.2026)
+            if erUt && (bilag == nil || visBilagValg) && !soker && !henterEpost && !leterForst {
+                FunnetSeksjon(linje: linje, mottaker: mottaker, hentet: { navn in await ventPaa(navn) },
+                              hentetFlere: { navnene in await velgFlere(navnene) },
+                              meldFeil: { tekst, igjen in provIgjen = igjen; feil = tekst })
+            }
+
+            // Vedtak i protokollen (0.21) – kontekst bak et trykk (Tor 8.12.2026: «la meg klikke for å få frem kontekst»)
+            if erUt && !vedtak.isEmpty {
+                Section {
+                    KontekstKnapp(tittel: "Vedtak i protokollen", antall: vedtak.count, ikon: "building.columns", apen: $visVedtak)
+                }
+                if visVedtak {
+                    VedtakSeksjon(treff: vedtak) { navn in await ventPaa(navn, ekstra: true) }
+                }
+            }
+        }
+    }
+
+    /// Forslagene, det valgte bilaget, eller hvorfor det mangler
+    @ViewBuilder private var bilagsvalget: some View {
+        if bilag != nil {
+            Button("Behold det valgte bilaget", systemImage: "chevron.up") { withAnimation { visBilagValg = false } }
+        }
+        // Appen leter, Tor velger: bilagene som kanskje passer som kort med miniatyr (designskissen 5.12.2026)
+        if !kort.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(kort) { k in
+                        let erValgt = erMed(k.d)
+                        // Trykk viser bilaget (der velger eller fjerner du det); hold inne for snarveier
+                        Button { forhandsvis = k } label: {
+                            BilagKort(d: k.d, hvorfor: k.hvorfor, valgt: erValgt, kilde: vurdering(k.d).kildeKort)
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu {
+                            if erValgt {
+                                Button("Fjern valget", systemImage: "xmark.circle") { fjernBilag(k.d) }
+                            } else if bilag == nil {
+                                Button("Velg dette bilaget", systemImage: "checkmark.circle") { velgBilag(k.d) }
+                            } else {
+                                Button("Velg dette også", systemImage: "plus.circle") { leggVed(k.d) }
+                                Button("Velg bare dette", systemImage: "checkmark.circle") { ekstraBilag = []; velgBilag(k.d) }
+                            }
+                            Button("Vis bilaget", systemImage: "doc.text.magnifyingglass") { forhandsvis = k }
+                        }
+                    }
+                }
+            }
+            .listRowInsets(EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12))
+        }
+        if let b = bilag {
+            NavigationLink {
+                bilagSkjerm(b)
+            } label: {
+                BilagBevisRad(d: b, vurdering: vurdering(b), valgt: true)
+            }
+            .swipeActions { Button("Fjern", systemImage: "xmark", role: .destructive) { bilag = nil } }
+            // Funnet i e-posten: hvor det kom fra og hvorfor det stemmer (Tor 10.12.2026, skissen)
+            if let f = fraEpost {
+                Label {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Fra e-posten: \(f.avsender) · \(datoTekst(f.dato))")
+                        Text("\(kr(f.belop)) står i \(f.indekser.count > 1 ? "vedleggene til sammen" : "vedlegget") · ikke brukt i Fiken")
+                            .font(.caption.weight(.semibold)).foregroundStyle(.green)
+                    }
+                } icon: { Image(systemName: "envelope").foregroundStyle(.green) }
+                Button("Ikke dette bilaget", systemImage: "xmark.circle") {
+                    Task {
+                        await EpostForslag.delt.avvis(f)
+                        fraEpost = nil
+                        ekstraBilag = []
+                        bilag = nil
+                    }
+                }
+            }
+            ForEach(ekstraBilag, id: \.["id"].i) { e in
+                NavigationLink {
+                    bilagSkjerm(e)
+                } label: {
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(Bilagsnavn.tittel(e))
+                            Text("Legges også ved").font(.footnote).foregroundStyle(.secondary)
+                        }
+                    } icon: { Image(systemName: "paperclip").foregroundStyle(.tint) }
+                }
+                .swipeActions { Button("Fjern", systemImage: "xmark", role: .destructive) { ekstraBilag.removeAll { $0["id"].i == e["id"].i } } }
+            }
+            Button(ekstraBilag.isEmpty ? "Fjern valgt bilag" : "Fjern alle \(ekstraBilag.count + 1) valgte bilag", systemImage: "xmark.circle") { ekstraBilag = []; bilag = nil }
+                .foregroundStyle(.orange)
+        } else if henterEpost {
+            HStack { ProgressView(); Text("Henter bilaget fra e-posten").foregroundStyle(.secondary) }
+        } else if soker || (leterForst && !erVipps && !utenKvittering) {
+            HStack { ProgressView(); Text("Leter etter bilag").foregroundStyle(.secondary) }
+        } else if erVipps, let o = vippsOppgjor {
+            // Grønn når Vipps-rapporten er funnet og stemmer med utbetalingen (Tor 8.12.2026: «skal være grønn, ikke grå»).
+            // Trykk åpner Vipps-bilaget (PDF fra edge regnskap/vipps_bilag) i samme visning som andre bilag.
+            if o.deler.count == 1, let d = o.deler.first {
+                NavigationLink {
+                    FikenBilagVisning(sti: "", navn: "Vipps-bilag \(d.arrangement)", vippsArrangement: d.arrangement)
+                } label: { vippsRad(o) }
+            } else {
+                vippsRad(o)
+                ForEach(o.deler) { d in
+                    NavigationLink {
+                        FikenBilagVisning(sti: "", navn: "Vipps-bilag \(d.arrangement)", vippsArrangement: d.arrangement)
+                    } label: {
+                        Label("Vipps-bilag \(d.arrangement)", systemImage: "doc.text").foregroundStyle(.primary)
+                    }
+                }
+            }
+        } else if erVipps {
+            Label("Vipps-utbetalinger føres uten bilag – banklinja fra Vipps er dokumentasjonen.", systemImage: "info.circle")
+                .foregroundStyle(.secondary)
+        } else if !erUt {
+            Label("Ingen bilag valgt – velg et under. Alle linjer må ha bilag.", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+        } else {
+            Label("Ingen bilag valgt – velg et under. Alle linjer må ha bilag.", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+            Button("Be om kvittering", systemImage: "envelope") {
+                guard !henterKvitteringEpost else { return }
+                henterKvitteringEpost = true
+                Task {
+                    let til = await m.epost(for: mottaker)
+                    henterKvitteringEpost = false
+                    kvittering = .lag(linje, mottaker: mottaker, epost: til)
+                }
+            }
+            .disabled(henterKvitteringEpost)
+        }
+    }
+
+    /// Resten av Fiken-innboksen, med søk
+    @ViewBuilder private var andreBilag: some View {
+        DisclosureGroup(leterForst ? "Andre bilag" : "Andre bilag (\(treffRader.filter { !erMed($0.d) }.count))") {
+            let ider = treffRader.map(\.id)
+            let lest = lestAntall
+            if lest < ider.count {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text("Leser bilagene på telefonen: \(lest) av \(ider.count)")
+                        .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                }
+            }
+            let rader = vurderteRader.filter { !erMed($0.d) }
+            let passer = rader.filter { $0.v.harGrunn }
+            let annet = rader.filter { $0.v.annetBelop }
+            let ingen = rader.filter { !$0.v.harGrunn && !$0.v.annetBelop }
+            if passer.isEmpty && lest == ider.count {
+                Text("Ingen av bilagene har beløp, dato eller navn som passer med banklinja.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            ForEach(passer) { bevisRad($0) }
+            if !annet.isEmpty {
+                DisclosureGroup("Annet beløp i bilaget (\(annet.count))", isExpanded: $visAnnetBelop) {
+                    ForEach(annet) { bevisRad($0) }
+                }
+            }
+            if !ingen.isEmpty {
+                DisclosureGroup("Uten tegn på at de passer (\(ingen.count))", isExpanded: $visIngenTegn) {
+                    ForEach(ingen) { bevisRad($0) }
+                }
+            }
+            HStack {
+                TextField("Søk i innboksen", text: $egetSok).submitLabel(.search)
+                    .onSubmit { Task { await sok(egetSok) } }
+            }
+        }
+    }
+
+    /// Steg 2: føringen
+    @ViewBuilder private var foringSteg: some View {
+        // Steg 2 – Føring: felt i appens farge kan endres. Dato, beløp og bankkonto står i banklinja øverst,
+        // mva under «Slik føres det i Fiken».
+        if stegApen(2) {
+            Section {
+            if !erUt {
+                NavigationLink {
+                    KontaktVelger(tittel: "Fra", kontakter: store.data.kontakter, valgt: $betaler, leverandor: false)
+                } label: {
+                    EndreFelt(etikett: "Kunde (fra)", verdi: betaler?.navn, tom: "Ingen – valgfritt")
+                }
+            }
+            // Etikett til venstre, verdien i appens farge – ingen blyant over ordet (Tor 11.12.2026)
+            // Hele teksten brytes over flere linjer – aldri kuttet (Tor 11.12.2026)
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text("Beskrivelse")
+                TextField("Hva gjelder dette?", text: $beskrivelse, axis: .vertical)
+                    .lineLimit(1...6)
+                    .multilineTextAlignment(.trailing)
+                    .foregroundStyle(.tint)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            NavigationLink {
+                if erUt {
+                    KontoVelger(kontoer: store.kostnadskontoer.isEmpty ? store.data.kontoer : store.kostnadskontoer, valgt: $konto,
+                                nokler: laeringsnokler, tittelord: Set(Store.ordnokler(beskrivelse)))
+                } else {
+                    KontoVelger(kontoer: inntektsvalg, valgt: $konto,
+                                nokler: laeringsnokler, tittelord: Set(Store.ordnokler(beskrivelse)))
+                }
+            } label: {
+                KontoRadKompakt(konto: konto, plassTilHvorfor: konto?.kode == foreslattKonto && kontoHvorfor != nil)
+            }
+            // Hvorfor appen foreslo kontoen: bak et trykk, ikke som tekst (Tor 11.12.2026: «spar denne plassen»)
+            .overlay(alignment: .trailing) {
+                if konto?.kode == foreslattKonto, let h = kontoHvorfor { HvorforKnapp(tekst: h).padding(.trailing, 22) }
+            }
+            KontoAdvarsel(konto: konto, inntekt: !erUt)
+            // Hvem som hadde kortet (Tor 10.12.2026)
+            // Bare når bilaget mangler – da trengs den for å be om kvittering (Tor 11.12.2026)
+            if bilag == nil, let kort = Kortbruk.kort(i: linje.tekst) { KortholderFelt(kort: kort, dato: linje.dato) }
+            // Viderefakturering hører til føringen (flyttet hit fra egen seksjon i redesign B)
             if erUt {
-                Text("\(konto?.visning ?? "") · \(beskrivelse)\(bilagNavn.map { "\nBilag: \($0)" } ?? "")\(viderefakturer ? "\nViderefaktureres til \(kunde?.navn ?? "")" : "")\nBanklinjen kvitteres ut.")
-            } else {
-                Text("\(konto?.visning ?? "") · \(beskrivelse)\(betaler.map { "\nFra \($0.navn)" } ?? "")\(bilagNavn.map { "\nBilag: \($0)" } ?? "")\(erVipps && vippsOverfor ? "\nOverføres til Arrangementer: \(arrangement)" : "")\(tilbakeAktiv ? "\nFlyttes tilbake til \(tilbake?.konto ?? "kjøpets konto")" : "")\nBanklinjen kvitteres ut.")
+                Toggle("Viderefakturer", isOn: $viderefakturer.animation())
+                if viderefakturer {
+                    NavigationLink {
+                        KontaktVelger(tittel: "Viderefakturer til", kontakter: store.kunder, valgt: $kunde, leverandor: false)
+                    } label: {
+                        EndreFelt(etikett: "Kunde", verdi: kunde?.navn, tom: "Velg")
+                    }
+                }
+            }
+                // Kalenderen rundt datoen – kontekst bak et trykk (Tor 8.12.2026)
+                if erUt && !kalender.isEmpty {
+                    KontekstKnapp(tittel: "I kalenderen", antall: kalender.count, ikon: "calendar", apen: $visKalender)
+                }
+            } header: {
+                ForingsHode(inntekt: !erUt)
+            } footer: {
+                // Erstatter stegkortet: sier hvorfor ✓ er grå
+                if !mangler.isEmpty, !forbereder {
+                    Text("\(Image(systemName: "checkmark")) er grå: mangler \(listeTekst(mangler)).").foregroundStyle(.orange)
+                }
+            }
+            if visKalender && erUt && !kalender.isEmpty {
+                KalenderSeksjon(treff: kalender, valgt: beskrivelse) { brukKalender($0) }
             }
         }
-        .confirmationDialog("Føre linjen?", isPresented: Binding(get: { bekreftLeggTil != nil }, set: { if !$0 { bekreftLeggTil = nil } }),
-                            titleVisibility: .visible, presenting: bekreftLeggTil) { k in
-            Button("\(k.handling.etikett): \(k.navn)") { Task { await utfor(k.handling) } }
-            Button("Avbryt", role: .cancel) {}
-        } message: { k in
-            if case .betaling = k.handling {
-                Text("Betalingen registreres på kjøpet, og banklinjen forsvinner fra Superføring.")
-            } else {
-                Text("Banklinjen kobles til det registrerte kjøpet og forsvinner fra Superføring.")
+    }
+
+    /// Steg 3: internt bilag
+    @ViewBuilder private var interntSteg: some View {
+        // Steg 3 – Internt bilag (Vipps til Arrangementer, eller tilbakebetaling til kjøpets konto)
+        if harInterntSteg && stegApen(3) {
+            Section {
+                    if tilbakeAktiv, let t = tilbake, let k = t.konto {
+                        PosteringVisning(linjer: [
+                            .init(kode: Tilbakebetaling.mellomkonto, navn: store.konto(Tilbakebetaling.mellomkonto)?.navn ?? "Annen driftsrelatert inntekt", debet: belop, kredit: nil),
+                            .init(kode: k, navn: store.konto(k)?.navn ?? "", debet: nil, kredit: belop),
+                        ])
+                    }
+                    if erVipps { vippsInnhold }
+            } header: {
+                Text("Internt bilag")
+            } footer: {
+                if tilbakeAktiv, let t = tilbake, let k = t.konto {
+                    Text("Føres rett etter inntekten, samme dato. Til sammen: \(kr(belop)) inn på banken og tilbake på \(k) – \(Tilbakebetaling.mellomkonto) går i null.")
+                } else if erVipps {
+                    vippsFooter
+                }
             }
         }
-        .disabled(jobber)
-        .task { await forbered() }
-        .onDisappear { if !arrEndret.isEmpty { Task { await lagreArrangement() } } }
-        .onChange(of: visNyHandel) { _, ny in if ny { Task { await forbered() } } }
-        .onChange(of: autolagretFelt) { _, _ in autolagre() }
-        .task(id: beskrivelse) {
-            // Vent til Tor har stoppet å skrive, så kontoen ikke hopper for hver bokstav
-            guard beskrivelse != tittelFraApp else { return }
-            try? await Task.sleep(for: .milliseconds(600))
-            if !Task.isCancelled { foreslaFraTittel() }
+    }
+
+    /// Slik føres det i Fiken
+    @ViewBuilder private var posteringSeksjon: some View {
+        // Posteringen før ✓: debet og kredit, som bilagsjournalen i Fiken
+        if let konto, let bank {
+            // To korte rader (Tor 11.12.2026: «mye dødplass og rare linjeskift og streker»)
+            Section {
+                if erUt {
+                    PosteringRad(side: "Debet", kode: konto.kode, navn: nil, belop: belop)
+                    PosteringRad(side: "Kredit", kode: bank.kontokode, navn: bank.navn, belop: belop)
+                } else {
+                    PosteringRad(side: "Debet", kode: bank.kontokode, navn: bank.navn, belop: belop)
+                    PosteringRad(side: "Kredit", kode: konto.kode, navn: nil, belop: belop)
+                }
+            } header: {
+                Text(erUt ? "Slik føres det i Fiken · uten mva" : "Slik føres det i Fiken · utenfor mva")
+            }
         }
-        // Les bilagene (de mest lovende først) så bevisene kan vises; huskes på telefonen
-        .onReceive(BilagLeser.felles.objectWillChange.debounce(for: .milliseconds(400), scheduler: RunLoop.main)) { _ in
-            oppdaterVurderinger()
-        }
-        .onReceive(BilagKildeLeser.felles.objectWillChange.debounce(for: .milliseconds(300), scheduler: RunLoop.main)) { _ in
-            oppdaterVurderinger()
-        }
-        .onChange(of: treffRader.map(\.id)) { _, _ in oppdaterVurderinger() }
-        .onChange(of: bilag?["id"].i) { _, _ in
-            // Fjernes hovedbilaget, blir det første som legges ved det nye bilaget
-            if bilag == nil, !ekstraBilag.isEmpty { bilag = ekstraBilag.removeFirst() }
-            oppdaterVurderinger()
-        }
-        .task(id: treffRader.map(\.id)) {
-            oppdaterVurderinger()
-            let forst = treffRader.sorted { poeng($0.d) > poeng($1.d) }.map(\.d)
-            // Hvor bilagene kom fra (e-posten), de mest lovende først – samtidig med lesingen (0.20)
-            async let kilder: Void = BilagKildeLeser.felles.hent(Array(((bilag.map { [$0] } ?? []) + forst).prefix(10)), dato: linje.dato)
-            await leser.les((bilag.map { [$0] } ?? []) + forst, web: web)
-            await kilder
+    }
+
+    /// Utkast og ignorer
+    @ViewBuilder private var bunnSeksjon: some View {
+        // Mer (redesign B, Tor 8.12.2026): det som sjelden brukes, samlet på én rad nederst
+        // Sjelden brukt: to små knapper nederst, uten å folde ut noe (Tor 11.12.2026)
+        Section {
+            HStack {
+                Button("Lagre som utkast", systemImage: "doc.badge.clock") { Task { await registrer(ferdig: false) } }
+                    .disabled(jobber || konto == nil)
+                Spacer()
+                ignorerKnapp
+            }
+            .buttonStyle(.borderless)
+            .font(.subheadline)
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
         }
     }
 
@@ -795,25 +862,7 @@ struct BanklinjeView: View {
 
     /// Hvorfor et bilag kan passe: samme beløp, dato nær banklinja eller samme navn. nil = ingen grunn.
     /// Bilaget kan ikke høre til linja: kjent beløp som er et annet, eller en leverandørfaktura på en innbetaling
-    private func motsier(_ d: J) -> Bool {
-        if let b = d["gjettetInfo"]["belop"].d, b > 0, abs(b - belop) > 1 { return true }
-        if !erUt, d["faktura"].b, d["gjettetInfo"]["belop"].d == nil { return true }
-        // Datoen i bilagsnavnet er langt fra banklinja (Tor 11.12.2026: «TU abonnement 50 kr 23.09.2026» ble valgt
-        // for Google Cloud 50 kr 25.11 bare fordi beløpet var likt)
-        if let l = dag(linje.dato) {
-            let navn = [Bilagsnavn.tittel(d), d["navn"].s, d["fil"]["name"].s].compactMap { $0 }.joined(separator: " ")
-            // Serverens dato for bilaget først (samme som bilagsraden, Tor kan rette den) – 13.12.2026
-            let datoer = BilagInfoLager.delt.dato("innboks:\(d["id"].i ?? -1)").map { [$0] }
-                ?? KursBilagFinner.datoer(i: navn).compactMap { y, mo, dg -> Date? in
-                guard let y else { return nil }
-                return Calendar.current.date(from: DateComponents(year: y, month: mo, day: dg))
-            }
-            // Fakturaer betales ofte 30–60 dager etter fakturadatoen, så de får romsligere grense (gjennomgang 12.12.2026)
-            let grense: TimeInterval = (d["faktura"].b ? 75 : 20) * 86_400
-            if !datoer.isEmpty, datoer.allSatisfy({ abs($0.timeIntervalSince(l)) > grense }) { return true }
-        }
-        return false
-    }
+    private func motsier(_ d: J) -> Bool { Bilagsvalg.motsier(d, linje: linje, belop: belop) }
 
     /// Hvor godt et bilag passer (beløp i bilaget > Fikens beløp > navn > dato); annet beløp nederst
     private func poeng(_ d: J) -> Int { vurdering(d).poeng }
@@ -919,23 +968,45 @@ struct BanklinjeView: View {
 
     // MARK: Utfylling
 
+    /// Fyller ut siden fra det appen alt vet, uten å spørre Fiken eller databasen: bilaget forsiden viste (blå og grønn
+    /// linje), beskrivelsen og kontoen. Kjøres før første bilde. Kjenner ikke appen noe bilag, gjøres ingenting – da leter forbered().
+    private func forutfyll() {
+        guard !forutfylt, nyHandel, !erVipps, bilag == nil else { return }
+        let f = BanklinjeForarbeid.delt.klart(linje.id, apnet: true)
+        // Innbetaling med bilag fra Brev: koblingen velges i forbered()
+        let treffHer = !erUt && f?.koblinger.isEmpty == false ? [] : f?.treff ?? []
+        guard let kjent = Bilagsvalg.kjent(forvalgt: forvalgtBilag, innboks: store.data.innboks, status: status,
+                                           treff: treffHer, linje: linje, belop: belop) else { return }
+        bilag = kjent
+        if let f { treff = f.treff; kalender = f.kalender; vedtak = f.vedtak }
+        forarbeidKlart = f != nil
+        fyllUtMedForslag()
+        hentAutolagret()
+        // Fra nå kan Tor endre felt mens resten hentes: endringene autolagres og settes tilbake etterpå
+        appFylte = autolagretFelt.filter { !torsNokler.contains($0.key) }
+        autolagrer = true
+        forutfylt = true
+    }
+
+    /// Føringen slik appen foreslår den: læring, kurset siden ble åpnet fra, og forslaget fra klare bilag
+    private func fyllUtMedForslag() {
+        fyllUt()
+        if let kt = kursTekst, erUt { brukKurs(kt) }
+        if utenKvittering { viderefakturer = false }
+        if let f = forslag, erUt { bruk(f) }
+    }
+
     private func forbered() async {
         // Det appen fylte ut, huskes som utgangspunkt: bare det Tor endrer etterpå autolagres (Tor 11.12.2026 –
         // gammel utfylling (7710, «Epost-emne: …») ble lagret som «Ditt valg» og slo ut KI-sjekkens forslag)
         // Feltene Tor selv hadde endret (hentet fra autolagringen) regnes ikke som appens – de lagres videre
-        defer { appFylte = autolagretFelt.filter { !torsNokler.contains($0.key) }; autolagrer = true }
+        defer { appFylte = autolagretFelt.filter { !torsNokler.contains($0.key) }; autolagrer = true; forbereder = false }
         if detaljer == nil, let d = try? await web.get("bank/bkbf/linjer/\(linje.id)") { m.detaljer[linje.id] = d }
         // Trenger ikke svaret: sendes uten å vente, så utfyllingen ikke står og venter på Fiken
         Task { try? await web.post("bank/bkbf/hentEventuellManglendeFolioMetadata/\(linje.id)", [String: Any]()) }
+        // Linja ble åpnet før Fikens forslag var hentet: fyll ut nå
+        forutfyll()
         guard nyHandel else { vedtak = await VedtakSeksjon.hent(linje, mottaker: linje.mottaker) ?? []; return }
-        // Klare bilag: bilaget og føringen er alt funnet – vis dem med en gang, ikke «Mangler bilag» mens Fiken søker
-        // (Tor 11.12.2026: «Denne var jo ikke klar?» – siden sto oransje til Fikens bilagssøk kom tilbake)
-        if bilag == nil, let id = forvalgtBilag, let b = store.data.innboks.first(where: { $0.document_id == id }) {
-            bilag = J(["id": id, "navn": b.navn ?? b.filnavn ?? "", "beskrivelse": b.beskrivelse ?? ""] as [String: Any])
-        }
-        // Bare første gang: .task går på nytt når Tor kommer tilbake fra kontovelgeren eller bilaget, og da skrev forslaget
-        // over valget hans før autolagringen ble lest (feiljakt 2026-12-22-ko-regnskap-27)
-        if let f = forslag, erUt, !autolagrer { bruk(f) }
         // Hentet i bakgrunnen da lista ble lastet (Tor 10.12.2026) – ellers alle kallene samtidig nå
         let f = await BanklinjeForarbeid.delt.resultat(for: linje, mottaker: mottaker, web: web)
         // Utkast som Fiken selv sier hører til en annen banklinje, vises ikke her: de ble funnet på beløpet alene, og
@@ -949,11 +1020,14 @@ struct BanklinjeView: View {
         // Fikens eget forslag velges bare når beløpet ikke motsier det (Tor 5.12.2026: Google-faktura på noen
         // hundrelapper foreslått til en innbetaling på 184 000 kr)
         treff = f.treff
-        if !f.sokt { await sok(linje.tekst) }
+        // Er bilaget kjent, trengs ikke et nytt søk om forarbeidet ikke gikk (uten nett): «Bytt» har søkefeltet
+        if !f.sokt, bilag == nil { await sok(linje.tekst) }
+        // Tok Tor bort bilaget siden kom med, skal det ikke velges igjen bak ryggen på ham
+        let fjernet = forutfylt && bilag == nil
         vedtak = f.vedtak
         // Bilaget Tor kom fra (Innboks eller kurssiden) velges først
         // Bytt det foreløpige bilaget (fra innboks-lista) med Fikens fulle dokument når det finnes
-        if let id = forvalgtBilag, bilag == nil || (bilag?["id"].i == id && bilag?["fil"].v == nil) {
+        if let id = forvalgtBilag, !fjernet, bilag == nil || (bilag?["id"].i == id && bilag?["fil"].v == nil) {
             if let t = treff.first(where: { $0["dokument"]["id"].i == id }) {
                 bilag = t["dokument"]
             } else if let r = try? await web.post("ai?cmd=sokEtterBilag", ["belop": linje.belop, "dato": linje.dato, "linjetekst": ""]),
@@ -962,9 +1036,9 @@ struct BanklinjeView: View {
                 bilag = t["dokument"]
             }
         }
-        if case .bilag(let d, _) = status, bilag == nil, !motsier(d) { bilag = d }
-        if !erUt, bilag == nil { await brukKobling(f.koblinger) }
-        if bilag == nil, let beste = treff.first(where: { $0["belopTreff"].b && !motsier($0["dokument"]) }) { bilag = beste["dokument"] }
+        if case .bilag(let d, _) = status, bilag == nil, !fjernet { bilag = d }
+        if !erUt, bilag == nil, !fjernet { await brukKobling(f.koblinger) }
+        if bilag == nil, !fjernet, let beste = treff.first(where: { $0["belopTreff"].b && !motsier($0["dokument"]) }) { bilag = beste["dokument"] }
         kalender = f.kalender
         tilbake = f.tilbake
         // Paret (samme beløp ut og inn) finnes først når utbetalingen er ført – forarbeidet kan være lagret fra før
@@ -975,6 +1049,9 @@ struct BanklinjeView: View {
             vippsOppgjor = o
             arrangement = o.deler.map(\.arrangement).joined(separator: " + ")
         }
+        // Kalenderen kom først nå, og Tor har ikke endret noe: et sikkert kurs kan gi en bedre konto
+        if forutfylt, !forarbeidKlart, !autolagretFelt.contains(where: { $0.key != "bilag" && appFylte[$0.key] != $0.value }) { utfylt = false }
+        forarbeidKlart = true
         fyllUt()
         // Beskrivelsen skal si hvilket arrangement salget gjaldt (Tor 8.12.2026: «ordet som beskriver arrangementet må stå»)
         // Vipps-oppgjøret er fasit: teksten lært fra en tidligere Vipps-føring (f.eks. «Vipps-salg NLF Sommerfest 6.6.2026»)
@@ -1001,7 +1078,7 @@ struct BanklinjeView: View {
             beskrivelse = "Vipps-salg \(o.arrangementer)"
             tittelFraApp = beskrivelse
         }
-        await brukEpostForslag()
+        if !fjernet { await brukEpostForslag() }
     }
 
     /// Bilaget fra e-posten (funnet for alle linjene på én gang): legges i Fiken-innboksen og velges, så linja er klar.
@@ -1033,6 +1110,7 @@ struct BanklinjeView: View {
             }
             if bilag != nil { fraEpost = f }
         } catch {
+            if erAvbrutt(error) { return }
             // Trygt å prøve igjen: et vedlegg som kanskje kom fram, er merket og sendes ikke en gang til
             provIgjen = { Task { await brukEpostForslag() } }
             feil = "Fikk ikke hentet bilaget fra e-posten: \(norskFeil(error))"
@@ -1380,6 +1458,8 @@ struct BanklinjeView: View {
         do {
             let r = try await web.post("ai?cmd=sokEtterBilag", ["belop": linje.belop, "dato": linje.dato, "linjetekst": tekst])
             treff = r.a.sorted { ($0["poengsum"].d ?? 0) > ($1["poengsum"].d ?? 0) }
+        } catch where erAvbrutt(error) {
+            // Tor gikk videre: ingen feil
         } catch {
             provIgjen = { Task { await sok(tekst) } }
             feil = norskFeil(error)
@@ -1703,6 +1783,7 @@ struct FikenBilagVisning: View {
                 let fil = mappe.appendingPathComponent(await hurtignavn(navn, data: data))
                 try data.write(to: fil)
                 url = fil
+            } catch where erAvbrutt(error) {   // siden ble lukket: hentes neste gang
             } catch { feil = norskFeil(error) }
         }
     }

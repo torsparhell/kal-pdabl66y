@@ -996,13 +996,14 @@ extension BokforView {
         var regningId: String?
         var vedlagt = false
         var fil: FilHenter.Fil?
+        var innhold = Data()
         if kjop != nil, let id = kilde.lokalId {
             do { fil = try await FilHenter.hent(bilag: nil, vedlegg: nil, navn: kilde.navn, lokal: id) }
             catch { store.feil = "Regningen er registrert, men PDF-en fra e-posten ble ikke funnet (\(norskFeil(error))). Legg den ved i Fiken." }
         }
         if let kjop, let fil {
             do {
-                let innhold = await fil.lesData()
+                innhold = await fil.lesData()
                 _ = try await API.funksjon("vedlegg_kjop", ["kjop_id": kjop, "base64": innhold.base64EncodedString(),
                                                             "navn": kilde.navn.fikenTrygg, "type": fil.type])
                 vedlagt = true
@@ -1027,12 +1028,16 @@ extension BokforView {
         // Kopien i Fiken-innboksen fjernes bare når PDF-en sikkert ligger på kjøpet, innbokslista er fersk og
         // nøyaktig ett dokument har filnavnet. Før ble ALLE med samme navn slettet (to ulike «Faktura.pdf»),
         // også når vedlegget ikke kom med. Verste utfall nå: en kopi blir liggende.
-        if vedlagt {
+        // Filnavnet alene holder ikke: en annen leverandørs «Faktura.pdf» som ikke er ført, kunne bli slettet. Derfor hentes
+        // dokumentet, og det slettes bare når innholdet er helt likt (feiljakt 2026-12-22-slutt-fiken-8)
+        if vedlagt, !innhold.isEmpty {
+            let sendt = innhold
             Task { @MainActor in
                 guard (try? await API.funksjon("oppdater")) != nil else { return }
                 await s.last()
                 let kopier = s.data.innboks.filter { [$0.filnavn, $0.navn].compactMap { $0?.fikenTrygg.lowercased() }.contains(navn) }
-                guard kopier.count == 1, let b = kopier.first else { return }
+                guard kopier.count == 1, let b = kopier.first,
+                      let (data, _) = try? await API.fil(bilag: b.document_id), Bilagskopi.erLik(data, sendt) else { return }
                 _ = try? await API.funksjon("slett_innboks", ["document_id": b.document_id])
             }
         }
@@ -1281,3 +1286,10 @@ struct KandidatRad: View {
     }
 }
 #endif
+
+enum Bilagskopi {
+    /// Samme fil: lik størrelse og samme kontrollsum. Et tomt svar er aldri likt.
+    static func erLik(_ a: Data, _ b: Data) -> Bool {
+        !a.isEmpty && a.count == b.count && SHA256.hash(data: a) == SHA256.hash(data: b)
+    }
+}
