@@ -109,6 +109,7 @@
     view: hashParams.get('fd-tog') ? 'vo' : 'hjem', // hjem | vo | mappe | sider | sok
     day: hashParams.get('dato') ? new Date(hashParams.get('dato') + 'T12:00:00') : new Date(),
     mine: (localStorage.getItem(MINE_KEY) || '').split(/[,\s]+/).map(trainNo).filter(Boolean),
+    dagValgt: !!hashParams.get('dato') && hashParams.get('dato').split('-').reverse().join('.') !== folderName(new Date()), // false: følger dagens dato
     visAlle: false,
     voRoot: null, roots: null,
     files: null, err: '', loading: false,
@@ -227,7 +228,14 @@
   }
   // Teller: svar fra en eldre henting (raske trykk på I går / I morgen) forkastes (feiljakt 12.12)
   let loadSeq = 0;
+  // Fanen står åpen over natta: «Vognopptak i dag» skal være i dag, ikke dagen siden ble åpnet
+  // (kontroll 2026-12-22-ko-jobb-3). En dag du har valgt selv, står.
+  const nyDag = () => !S.dagValgt && folderName(S.day) !== folderName(new Date());
+  const sjekkDag = () => { if (S.open && document.visibilityState === 'visible' && nyDag()) { load(); } };
+  document.addEventListener('visibilitychange', sjekkDag);
+  setInterval(sjekkDag, 60000);
   async function load() {
+    if (nyDag()) S.day = new Date();
     const my = ++loadSeq;
     S.err = ''; S.loading = true; render();
     try {
@@ -367,7 +375,7 @@
       if (S.view === 'mappe' && S.path.length > 1) { S.path.pop(); S.folderData = null; mainEl.scrollTop = 0; load(); }
       else { S.view = 'hjem'; S.path = []; render(); load(); }
     } else if (a === 'vo') { S.view = 'vo'; mainEl.scrollTop = 0; render(); }
-    else if (a === 'day') { S.day = addDays(new Date(), Number(b.dataset.n)); load(); }
+    else if (a === 'day') { S.day = addDays(new Date(), Number(b.dataset.n)); S.dagValgt = Number(b.dataset.n) !== 0; load(); }
     else if (a === 'alle') { S.visAlle = !S.visAlle; render(); }
     else if (a === 'igjen') { load(); }
     else if (a === 'sider') { S.view = 'sider'; mainEl.scrollTop = 0; load(); }

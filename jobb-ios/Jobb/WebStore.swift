@@ -111,7 +111,9 @@ final class WebStore: NSObject, ObservableObject {
     /// Køen av skriptkall mot fanene (Briefing.swift, `iKo`): ett om gangen
     var faneOpptatt = false
     var faneVentere: [CheckedContinuation<Void, Never>] = []
-    private var lokVarselSig: [String: String] = [:]
+    var lokVarselSig: [String: String] = [:]
+    /// Datoen opplysningene i `trainInfo` gjelder, per tognummer (Briefing.swift, `trainsChanged`)
+    var infoDato: [String: String] = [:]
     /// Lok lest fra vendingslista per tog (tekstgjenkjenning er treg, så den gjøres ikke på nytt ved hver oppfrisking)
     var vendingShorts: [String: [String]] = [:]
     /// Det tekstgjenkjenningen fant i en vendingsliste, per tog og filinnhold (Briefing.swift) – bare i minnet

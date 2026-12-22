@@ -1119,6 +1119,8 @@ enum JobbSvar {
 
     static func legg(_ s: Svar) { skriv(les().filter { $0.nokkel != s.nokkel } + [s]) }
     static func fjern(_ s: Svar) { skriv(les().filter { $0 != s }) }
+    /// «Slett alt på denne telefonen»
+    static func slettAlle() { SecItemDelete(query as CFDictionary) }
 
     private static func skriv(_ liste: [Svar]) {
         let enc = JSONEncoder()
