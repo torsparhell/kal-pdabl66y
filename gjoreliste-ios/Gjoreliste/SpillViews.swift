@@ -89,7 +89,8 @@ struct SorteringView: View {
                     .padding()
                 } else {
                     // Oppgaven er borte fra lista (slettet mens runden var åpen): hopp til neste kort
-                    Color.clear.onAppear { pos += 1 }
+                    // `.id`: er flere kort på rad borte, må hoppet skje for hvert av dem, ellers ble arket stående tomt (kontroll 22.12.2026)
+                    Color.clear.onAppear { pos += 1 }.id(pos)
                 }
             }
             .navigationTitle(ferdig || runde.isEmpty ? "Sortering" : "Kort \(pos + 1) av \(runde.count)")
@@ -1183,6 +1184,8 @@ struct SiInput: View {
     @State private var tekst = ""
     @State private var feil: String?
     @State private var sender = false
+    /// Kladden for dette feltet: det Tor har skrevet, står der igjen når feltet lukkes og åpnes (som på nettsiden, kontroll 22.12.2026)
+    private var kladd: String { forrige == nil ? task.id : task.id + "·mer" }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -1204,13 +1207,18 @@ struct SiInput: View {
                     .lineLimit(1...4)
                     .font(.subheadline)
                     .focused($fokus)
-                    .onAppear { hentFeil(); if autofokus { fokus = true } }
+                    .onAppear {
+                        hentFeil()
+                        if tekst.isEmpty { tekst = SiKladd.les(kladd) }
+                        if autofokus { fokus = true }
+                    }
                     .onChange(of: store.siFeil[task.id]) { _, _ in hentFeil() }
                     // Enter-tasten heter Send og sender (Tor 19.12.2026). I et felt som brytes linjer, blir Enter
                     // et linjeskift – det fanges og sendes i stedet.
                     .submitLabel(.send)
                     .onSubmit(send)
                     .onChange(of: tekst) { _, ny in
+                        SiKladd.lagre(kladd, ny)
                         guard ny.contains("\n") else { return }
                         tekst = ny.replacingOccurrences(of: "\n", with: "")
                         send()
@@ -1254,6 +1262,7 @@ struct SiInput: View {
         // Feltet tømmes og tastaturet lukkes med en gang; «Claude jobber med den» vises før serveren svarer
         // (Tor 19.12.2026). Feiler det, kommer teksten tilbake i feltet.
         fokus = false
+        SiKladd.lagre(kladd, "")   // feltet kan være borte før onChange rekker å tømme kladden
         withAnimation(.spring(duration: 0.4)) { tekst = ""; if store.siSkriv == task.id { store.siSkriv = nil } }
         let oppgave = task, f = forrige
         Task {
@@ -1276,6 +1285,21 @@ struct SiInput: View {
         if tekst.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { tekst = u.tekst }
         feil = u.feil
     }
+}
+
+/// Det Tor har begynt på i «Si noe om denne», per oppgave. Ligger på enheten, så det også tåler at systemet rydder bort appen.
+enum SiKladd {
+    private static let nokkel = "gjoreliste.siKladd"
+    private static func alle() -> [String: String] { UserDefaults.standard.dictionary(forKey: nokkel) as? [String: String] ?? [:] }
+    static func les(_ id: String) -> String { alle()[id] ?? "" }
+    static func lagre(_ id: String, _ tekst: String) {
+        var d = alle()
+        let ny = tekst.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : tekst
+        guard d[id] != ny else { return }
+        d[id] = ny
+        UserDefaults.standard.set(d, forKey: nokkel)
+    }
+    static func tom() { UserDefaults.standard.removeObject(forKey: nokkel) }
 }
 
 /// I kortet og øverst i oppgaven: feltet, eller status og valgene når en runde er i gang.
@@ -1459,9 +1483,20 @@ struct UkeKort: View {
         .task(id: senter) {
             // Sist kjente uke vises straks, så kortet ikke står grått og hopper i høyden mens nytt hentes (yt-gjoreliste-9)
             if let husket = store.ukeMinne[store.ukeStart(senter)] { uke = husket.hendelser; lastet = true }
-            uke = await store.hentUke(senter)
-            UkeValg.husk(uke.compactMap(\.kalender))
-            lastet = true
+            // Kom kalenderen ikke fram (uten nett), blir uka stående grå og hentes igjen. Før så den ut som en helt ledig
+            // uke, også når noe kolliderte (kontroll 22.12.2026)
+            while !Task.isCancelled {
+                let ny = await store.hentUke(senter)
+                if Task.isCancelled { return }
+                if store.ukeMinne[store.ukeStart(senter)] != nil {
+                    uke = ny
+                    UkeValg.husk(ny.compactMap(\.kalender))
+                    lastet = true
+                    return
+                }
+                lastet = false
+                try? await Task.sleep(for: .seconds(20))
+            }
         }
     }
 }

@@ -56,7 +56,10 @@ struct GjorelisteMacApp: App {
 @MainActor
 final class MacUI: ObservableObject {
     static let shared = MacUI()
-    @Published var liste: MacListe? = .idag
+    /// Lista han sto i sist, huskes – som på iPhone (Tor 13.12.2026: «aldri bytt hvor på en side jeg ser når appen åpner»)
+    @Published var liste: MacListe? = UserDefaults.standard.string(forKey: "gjoreliste.liste").flatMap(MacListe.init(lagret:)) ?? .idag {
+        didSet { UserDefaults.standard.set(liste?.lagret, forKey: "gjoreliste.liste") }
+    }
     @Published var selectedId: String?
     @Published var showNew = false
     @Published var showSort = false

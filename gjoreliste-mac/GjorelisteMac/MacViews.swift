@@ -10,6 +10,25 @@ let accent = Color(red: 0.12, green: 0.42, blue: 0.33)
 enum MacListe: Hashable {
     case idag, gjoremal, husarbeid, senereIDag, lagtBort, gjort, venter, prosjekt(String)
 
+    /// Navnet lista lagres under, så den er valgt neste gang appen åpnes (samme navn som SideList på iPhone)
+    var lagret: String {
+        switch self {
+        case .idag: return "idag"
+        case .gjoremal: return "gjoremal"
+        case .husarbeid: return "husarbeid"
+        case .senereIDag: return "senereIDag"
+        case .lagtBort: return "lagtBort"
+        case .gjort: return "gjort"
+        case .venter: return "venter"
+        case .prosjekt(let k): return "p:" + k
+        }
+    }
+    init?(lagret s: String) {
+        if s.hasPrefix("p:") { self = .prosjekt(String(s.dropFirst(2))); return }
+        guard let l = Self.faste.first(where: { $0.lagret == s }) else { return nil }
+        self = l
+    }
+
     /// Listene med fast plass (⌘1–⌘7). «I morgen» og «Senere» er slått sammen til «Lagt bort» (Tor 12.12.2026).
     /// Venter (⌘7) kom til 13.12.2026 (skisse fg-gjoreliste-07). «Gjort i dag» og «Gjort» er slått sammen
     /// til én side «Gjort» (⌘6) samme dag, så ⌘8 er borte.
@@ -46,8 +65,8 @@ enum MacListe: Hashable {
 struct MacMainView: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var ui: MacUI
-    @State private var extra = 0
-    @State private var extraChores = 0
+    /// Huskes til neste gang, som på iPhone (Tor 13.12.2026: aldri bytt hvor på siden han ser når appen åpner)
+    @AppStorage("gjoreliste.extra") private var extra = 0
     /// ⌘F setter markøren i søkefeltet (funksjonsgjennomgang 12.12.2026)
     @FocusState private var sokFokus: Bool
     /// Alle prosjektene i sidepanelet, eller bare de to største (Tor 21.12.2026)
@@ -840,30 +859,47 @@ struct MacHero: View {
     }
 
     private func chips(_ st: (n: Int, p: Int)) -> some View {
+        // Er sidepanelet for smalt til alle brikkene, kortes tekstene, og «Siden sist» forsvinner først – som på iPhone
+        // (GJELDER NÅ › Toppen). Før stakk raden ut over kanten på Mac (kontroll 22.12.2026).
         let andre = store.andreTing(on: store.today)
-        return HStack(spacing: 6) {
-            // Dager på rad er tatt ut; «andre ting» fra de andre appene står ved siden av gjøremålene (Tor 16.12.2026)
-            if !store.aktiv(.dagsmal) { chip("checkmark.circle.fill", accent, "\(max(0, st.n - andre.rader)) gjort").help("Gjøremål gjort i dag") }
-            if andre.antall > 0 { chip("checkmark.circle.fill", .green, "+\(andre.antall) andre").help("Andre ting gjort i dag: svar og arkivering i Brev, føringer i Regnskap, vedlegg i Fiken") }
-            if store.aktiv(.ajour) {
-                // Pil: ned = du tar innpå, opp = datoen flytter seg fram (Tor 19.12.2026)
-                let trend = store.ajourTrend()
-                HStack(spacing: 4) {
-                    Image(systemName: "target").foregroundStyle(.teal)
-                    Text(store.ajourTekst()).fixedSize()
-                    if let trend {
-                        Image(systemName: trend < 0 ? "arrow.down" : (trend > 0 ? "arrow.up" : "arrow.right")).font(.caption.weight(.bold))
-                            .foregroundStyle(trend < 0 ? accent : .secondary)
-                    }
+        let ajour: (tekst: String, trend: Int?)? = store.aktiv(.ajour) ? (store.ajourTekst(), store.ajourTrend()) : nil
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) { chipItems(st, kort: 0, ajour: ajour, andre: andre) }
+            HStack(spacing: 6) { chipItems(st, kort: 1, ajour: ajour, andre: andre) }
+            HStack(spacing: 5) { chipItems(st, kort: 2, ajour: ajour, andre: andre) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private func chipItems(_ st: (n: Int, p: Int), kort: Int, ajour: (tekst: String, trend: Int?)?,
+                                        andre: (antall: Int, rader: Int)) -> some View {
+        // Dager på rad er tatt ut; «andre ting» fra de andre appene står ved siden av gjøremålene (Tor 16.12.2026)
+        if !store.aktiv(.dagsmal) {
+            let n = max(0, st.n - andre.rader)
+            chip("checkmark.circle.fill", accent, kort == 2 ? "\(n)" : "\(n) gjort").help("Gjøremål gjort i dag")
+        }
+        if andre.antall > 0 {
+            chip("checkmark.circle.fill", .green, kort < 2 ? "+\(andre.antall) andre" : "+\(andre.antall)")
+                .help("Andre ting gjort i dag: svar og arkivering i Brev, føringer i Regnskap, vedlegg i Fiken")
+        }
+        if let ajour {
+            // Pil: ned = du tar innpå, opp = datoen flytter seg fram (Tor 19.12.2026)
+            let trend = ajour.trend
+            HStack(spacing: 4) {
+                Image(systemName: "target").foregroundStyle(.teal)
+                Text(kort < 2 ? ajour.tekst : ajour.tekst.replacingOccurrences(of: "Ajour ", with: "")).fixedSize()
+                if let trend {
+                    Image(systemName: trend < 0 ? "arrow.down" : (trend > 0 ? "arrow.up" : "arrow.right")).font(.caption.weight(.bold))
+                        .foregroundStyle(trend < 0 ? accent : .secondary)
                 }
-                .font(.callout.weight(.semibold))
-                .padding(.horizontal, 9).padding(.vertical, 4)
-                .background(Color(nsColor: .controlBackgroundColor), in: .capsule)
-                .help("Ajour med alt i tempoet ditt den siste uka" + ((trend ?? 0) < 0 ? " – du tar innpå" : (trend ?? 0) > 0 ? " – flytter seg lenger fram" : ""))
             }
-            if let s = store.sidenSist, !s.ny, s.dag == store.today, s.pluss > 0 {
-                chip("sparkles", .green, "Siden sist +\(s.pluss)").help(s.tekst)
-            }
+            .font(.callout.weight(.semibold))
+            .padding(.horizontal, 9).padding(.vertical, 4)
+            .background(Color(nsColor: .controlBackgroundColor), in: .capsule)
+            .help("Ajour med alt i tempoet ditt den siste uka" + ((trend ?? 0) < 0 ? " – du tar innpå" : (trend ?? 0) > 0 ? " – flytter seg lenger fram" : ""))
+        }
+        if kort == 0, let s = store.sidenSist, !s.ny, s.dag == store.today, s.pluss > 0 {
+            chip("sparkles", .green, "Siden sist +\(s.pluss)").help(s.tekst)
         }
     }
 
@@ -958,6 +994,9 @@ struct MacDetailView: View {
     @AppStorage(UkeValg.plasseringNokkel) private var ukePlassering = "begge"
     @State private var tittel = ""
     @State private var notat = ""
+    /// Teksten slik oppgaven hadde den sist feltene ble fylt: bare det Tor selv har endret, lagres (som på iPhone)
+    @State private var grunnTittel = ""
+    @State private var grunnNotat = ""
     @FocusState private var skriver: Bool
 
     var body: some View {
@@ -967,15 +1006,16 @@ struct MacDetailView: View {
                 .onChange(of: taskId) { gammel, _ in
                     // Lagre det som ble skrevet i forrige oppgave før den nye vises
                     if let o = store.tasks.first(where: { $0.id == gammel }) { lagreTekst(o) }
-                    if let n = gjeldende { hentTekst(n) }
                     skriver = false
+                    if let n = gjeldende { hentTekst(n, alt: true) }
                 }
-                .onChange(of: t.t) { _, _ in if !skriver { hentTekst(t) } }
-                .onChange(of: t.w) { _, _ in if !skriver { hentTekst(t) } }
+                .onChange(of: t.t) { _, _ in if let n = gjeldende { hentTekst(n) } }
+                .onChange(of: t.w) { _, _ in if let n = gjeldende { hentTekst(n) } }
                 .onChange(of: skriver) { _, på in if !på, let n = gjeldende { lagreTekst(n) } }
                 // Visningen lages på nytt for hver oppgave, så det som står i feltene lagres når den forsvinner
                 // (som på iPhone; gjennomgang 12.12.2026)
-                .onDisappear { if let n = gjeldende { lagreTekst(n) } }
+                // Står angre-boblen for en annen handling («Gjort»), får den stå: «Teksten er endret» byttet den ut (kontroll 22.12.2026)
+                .onDisappear { if let n = gjeldende { lagreTekst(n, angre: store.undoItem == nil) } }
                 // Bytter du til en annen app mens du skriver, lagres teksten (som på iPhone)
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willResignActiveNotification)) { _ in
                     if let n = gjeldende { lagreTekst(n) }
@@ -987,17 +1027,20 @@ struct MacDetailView: View {
 
     private var gjeldende: TaskRow? { store.tasks.first { $0.id == taskId } }
 
-    private func hentTekst(_ t: TaskRow) {
-        tittel = t.t
-        notat = t.w ?? ""
+    /// Mens Tor skriver, står det han har skrevet. Feltet han ikke har rørt, følger oppgaven – ellers ble en endring fra
+    /// Claude eller en annen enhet skrevet over av den gamle teksten (som på iPhone, kontroll 22.12.2026).
+    private func hentTekst(_ t: TaskRow, alt: Bool = false) {
+        if alt || !skriver || tittel == grunnTittel { tittel = t.t }
+        if alt || !skriver || notat == grunnNotat { notat = t.w ?? "" }
+        grunnTittel = t.t; grunnNotat = t.w ?? ""
     }
 
-    private func lagreTekst(_ t: TaskRow) {
-        let ny = tittel.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !ny.isEmpty else { tittel = t.t; return }
-        guard ny != t.t || notat.trimmingCharacters(in: .whitespacesAndNewlines) != (t.w ?? "") else { return }
-        let (a, b) = (tittel, notat)
-        Task { await store.endreTekst(t, tittel: a, notat: b) }
+    private func lagreTekst(_ t: TaskRow, angre: Bool = true) {
+        func ren(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
+        if ren(tittel).isEmpty { tittel = t.t; grunnTittel = t.t }   // tom tittel lagres ikke, men notatet gjør det
+        let a = tittel == grunnTittel ? t.t : tittel, b = notat == grunnNotat ? (t.w ?? "") : notat
+        guard ren(a) != ren(t.t) || ren(b) != ren(t.w ?? "") else { return }
+        Task { await store.endreTekst(t, tittel: a, notat: b, angre: angre) }
     }
 
     /// Høyre rute (Tor 21.12.2026, skisse godkjent): knappene rett under tittelen, notatet lesbart og venstrestilt,

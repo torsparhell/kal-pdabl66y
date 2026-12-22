@@ -699,12 +699,15 @@ struct NewTaskSheet: View {
             .navigationTitle("Ny oppgave")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { text = ""; NyKladd.tom(); dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Legg til") { legg(.lukk) }.disabled(tom) }
             }
         }
         .presentationDetents([.height(220)])
         .presentationDragIndicator(.visible)
+        // Sveipes arket ned, eller rydder systemet bort appen, står teksten der neste gang (kontroll 22.12.2026)
+        .onAppear { if text.isEmpty { text = NyKladd.les() } }
+        .onChange(of: text) { _, ny in NyKladd.lagre(ny) }
     }
 
     private enum Modus { case lukk, neste, gjort }
@@ -712,6 +715,7 @@ struct NewTaskSheet: View {
         let v = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !v.isEmpty else { return }
         text = ""
+        NyKladd.tom()
         switch m {
         case .lukk: Task { await store.add(v) }; dismiss()
         case .neste: Task { await store.add(v) }
@@ -1348,6 +1352,9 @@ struct DetailView: View {
     /// Endre tekst (2.12.2026): tittelen og notatet kan skrives rett i feltene, som i Påminnelser
     @State private var tittel = ""
     @State private var notat = ""
+    /// Teksten slik oppgaven hadde den sist feltene ble fylt: bare det Tor selv har endret, lagres
+    @State private var grunnTittel = ""
+    @State private var grunnNotat = ""
     @Environment(\.scenePhase) private var fase
     @FocusState private var skriver: Bool
 
@@ -1366,8 +1373,8 @@ struct DetailView: View {
             .animation(.spring(duration: 0.3), value: store.undoItem?.id)
             .modifier(LeggBortDatoArk(aktiv: !iPanel))
             .onAppear { hentTekst() }
-            .onChange(of: gjeldende?.t) { _, _ in if !skriver { hentTekst() } }
-            .onChange(of: gjeldende?.w) { _, _ in if !skriver { hentTekst() } }
+            .onChange(of: gjeldende?.t) { _, _ in hentTekst() }
+            .onChange(of: gjeldende?.w) { _, _ in hentTekst() }
             .onChange(of: skriver) { _, på in if !på, let t = gjeldende { lagreTekst(t) } }
             .onDisappear { if let t = gjeldende { lagreTekst(t, angre: false) } }
             // Appbytte mens du skriver: lagre, så teksten ikke forsvinner hvis systemet rydder bort appen
@@ -1385,15 +1392,18 @@ struct DetailView: View {
 
     private func hentTekst() {
         guard let t = gjeldende else { return }
-        tittel = t.t
-        notat = t.w ?? ""
+        // Mens Tor skriver, står det han har skrevet. Feltet han ikke har rørt, følger oppgaven – ellers ble en endring fra
+        // Claude eller en annen enhet skrevet over av den gamle teksten når feltet ble forlatt (kontroll 22.12.2026)
+        if !skriver || tittel == grunnTittel { tittel = t.t }
+        if !skriver || notat == grunnNotat { notat = t.w ?? "" }
+        grunnTittel = t.t; grunnNotat = t.w ?? ""
     }
 
     private func lagreTekst(_ t: TaskRow, angre: Bool = true) {
-        let ny = tittel.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !ny.isEmpty else { tittel = t.t; return }
-        guard ny != t.t || notat.trimmingCharacters(in: .whitespacesAndNewlines) != (t.w ?? "") else { return }
-        let (a, b) = (tittel, notat)
+        func ren(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
+        if ren(tittel).isEmpty { tittel = t.t; grunnTittel = t.t }   // tom tittel lagres ikke, men notatet gjør det
+        let a = tittel == grunnTittel ? t.t : tittel, b = notat == grunnNotat ? (t.w ?? "") : notat
+        guard ren(a) != ren(t.t) || ren(b) != ren(t.w ?? "") else { return }
         Task { await store.endreTekst(t, tittel: a, notat: b, angre: angre) }
     }
 

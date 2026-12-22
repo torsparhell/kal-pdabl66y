@@ -52,6 +52,17 @@ struct WeekItem: Codable, Hashable { var t: String; var k: String? }
 struct WeekDay: Codable, Hashable { var d: String; var mark: Bool?; var items: [WeekItem]? }
 struct WeekProp: Codable, Hashable { var title: String?; var note: String?; var days: [WeekDay]? }
 
+/// Det Tor har begynt på i «Ny oppgave» når arket sveipes ned eller systemet rydder bort appen. «Avbryt» tømmer den
+/// (Tor 12.12.2026: Avbryt lagrer ikke kladd).
+enum NyKladd {
+    private static let nokkel = "gjoreliste.nyKladd"
+    static func les() -> String { UserDefaults.standard.string(forKey: nokkel) ?? "" }
+    static func lagre(_ tekst: String) {
+        if tekst.isEmpty { tom() } else { UserDefaults.standard.set(tekst, forKey: nokkel) }
+    }
+    static func tom() { UserDefaults.standard.removeObject(forKey: nokkel) }
+}
+
 /// Teksten Tor skrev i «Si noe om denne» da sendingen feilet, og feilmeldingen (Store.siFeil).
 struct SiUtkast: Equatable {
     var tekst: String
@@ -947,6 +958,7 @@ final class Store: ObservableObject {
     var ventendeTekst: String { antallVentende == 1 ? "1 endring" : "\(antallVentende) endringer" }
     private func resetLocal() {
         tasks = []; waiting = []; wins = []; meetings = []; chores = []; ko = []
+        SiKladd.tom(); NyKladd.tom()
         glemServerRader()
         HandleLager.felles.tomAlt()   // handlelista hører til kontoen, som resten av lista
         LocalCache.clear()
@@ -980,6 +992,7 @@ final class Store: ObservableObject {
         loggedIn = false
         tasks = []
         ko = []
+        SiKladd.tom(); NyKladd.tom()   // det han hadde begynt å skrive, hører til kontoen
         glemServerRader()
         HandleLager.felles.tomAlt()   // ellers lå handlelista igjen, og køen dens ble sendt med neste konto
         personer = []
@@ -1251,6 +1264,7 @@ final class Store: ObservableObject {
         await apply(n, undoText: "Vedlegget er fjernet.", prev: cur)
     }
     /// Endrer teksten på en oppgave: tittel og notat (2.12.2026, likt på nettsiden). Kan angres.
+    /// Bare feltet som er endret, byttes: skjermene sender inn oppgavens egen tekst for det Tor ikke har rørt.
     /// `angre: false` når teksten lagres idet arket lukkes av en annen handling (Gjort, Stryk) – ellers byttet
     /// «Teksten er endret» ut angre-boblen for selve handlingen.
     func endreTekst(_ t: TaskRow, tittel: String, notat: String, angre: Bool = true) async {
@@ -1383,14 +1397,15 @@ final class Store: ObservableObject {
     }
     func snooze(_ t: TaskRow, to: String) async {
         guard let cur = tasks.first(where: { $0.id == t.id }) else { return }
-        var n = cur; n.snooze = to
+        var n = cur; n.snooze = to; n.sorteres = false   // lagt bort = sortert, som i «Ikke nå»-menyen
         await apply(n, undoText: "Lagt bort.", prev: cur)
         if let w = await utsattPoeng(cur, til: to), undoItem != nil { undoItem?.bonusWin = w }
     }
     /// «Ikke nå» (Tor 12.12.2026): legger oppgaven bort, og appen henter den tilbake selv (se `ikkeNaaDato`).
     func ikkeNaa(_ t: TaskRow) async {
         guard let cur = tasks.first(where: { $0.id == t.id }) else { return }
-        var n = cur; n.snooze = ikkeNaaDato()
+        // Lagt bort = sortert, som i «Ikke nå»-menyen: før kom den igjen som kort i sorteringsrunden (kontroll 22.12.2026)
+        var n = cur; n.snooze = ikkeNaaDato(); n.sorteres = false
         // Boblen sier valget (sveip, dra og varselknappen gir «Noen dager»), som menyen gjør (fe-gjoreliste-07)
         await apply(n, undoText: "Lagt bort: noen dager.", prev: cur)
         if let w = await utsattPoeng(cur, til: n.snooze ?? today), undoItem != nil { undoItem?.bonusWin = w }

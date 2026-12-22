@@ -548,11 +548,17 @@ const IK_BINDERS='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" str
 const erPdf=v=>v.type==="pdf"||/\.pdf$/i.test(v.sti||"");
 let VEDLFEIL={};
 /* Uka fra kalenderen i avtale- og kollisjonsoppgaver, med «Behold» (Tor 19.12.2026, likt appene) */
-const UKE={},UKEDAG={};
+const UKE={},UKEDAG={},UKE_T={};
+/* Uka huskes i fem minutter, som i appene. Feiler hentingen, prøves den igjen – før ble uka stående helt ledig til siden
+   ble lastet på nytt, også når noe kolliderte (kontroll 22.12.2026) */
+function hentUke(s0){const n=Date.now();if(n-(UKE_T[s0]||0)<(UKE[s0]?300e3:20e3))return;UKE_T[s0]=n;
+  const feilet=()=>{if(!UKE[s0])setTimeout(renderNarLedig,21e3)};
+  sb.rpc("gjoreliste_uke",{fra:s0}).then(({data,error})=>{if(error||!data){feilet();return}
+    const nytt=JSON.stringify(data)!==JSON.stringify(UKE[s0]||null);UKE[s0]=data;if(nytt)renderNarLedig()},feilet)}
 function ukeStart(d){const x=new Date(d+"T12:00:00");return add(d,-((x.getDay()+6)%7))}
 function ukeBox(t){const r=ROWS.tasks[t.id];const a=r&&r.avtale;if(!a||!a.dato)return null;const s0=ukeStart(a.forslag_dato||a.dato); /* uka rundt datoen Claude foreslår, som appene (fe-gjoreliste-12) */
-  if(!(s0 in UKE)){UKE[s0]=null;sb.rpc("gjoreliste_uke",{fra:s0}).then(({data})=>{UKE[s0]=data||[];render()})}
-  const box=document.createElement("div");box.className="ukeb";const L=UKE[s0]||[],nv=["ma","ti","on","to","fr","lø","sø"];
+  hentUke(s0);
+  const box=document.createElement("div");box.className="ukeb";if(!UKE[s0])box.style.opacity=".4"; /* ikke hentet ennå: grå, ikke en uke som ser ledig ut */const L=UKE[s0]||[],nv=["ma","ti","on","to","fr","lø","sø"];
   let h='<div class="ukerad">';for(let n=0;n<7;n++){const d=add(s0,n),v=d===a.dato,fo=d===a.forslag_dato;h+='<div class="ukedag'+(v?' valgt':'')+(fo?' forslag':'')+'"'+(fo?' aria-label="Foreslått dato"':'')+'><small>'+nv[n]+'</small><b>'+Number(d.slice(8))+'</b>'+
     (D=>D.slice(0,3).map(e=>'<span>'+(e.start_tekst.length>10?e.start_tekst.slice(11,13)+' ':'')+esc(e.tittel||"")+'</span>').join("")+(D.length>3?'<em>+'+(D.length-3)+'</em>':''))(L.filter(e=>e.start_tekst.slice(0,10)===d))+'</div>'}
   h+='</div>';
@@ -707,19 +713,22 @@ function putText(p){
 /* Endre teksten på en oppgave (2.12.2026, likt i appen): tittel og notat */
 let EDITID=null,EDITUTK=null;
 /* Det Tor har skrevet lagres når skjemaet lukkes på annen måte enn Avbryt, og når siden lukkes (gk-gjoreliste-2-06) */
-function lagreEditUtkast(){if(!EDITUTK)return false;const u=EDITUTK;EDITUTK=null;endreTekst(u.id,u.t,u.w);return true}
+function lagreEditUtkast(){if(!EDITUTK)return false;const u=EDITUTK;EDITUTK=null;endreTekst(u.id,u.t,u.w,u.g);return true}
 addEventListener("pagehide",()=>lagreEditUtkast());
 function editBox(t){
   const f=document.createElement("form");f.className="edit";f.onclick=e=>e.stopPropagation();
   f.innerHTML='<input id="edt" maxlength="200" aria-label="Oppgaven"><textarea id="edw" rows="3" placeholder="Notat (valgfritt)" aria-label="Notat"></textarea><div class="acts"><button class="btn primary">Lagre</button><button type="button" class="btn quiet">Avbryt</button></div>';
-  const ti=f.querySelector("#edt"),wi=f.querySelector("#edw");{/* tegnes siden på nytt mens skjemaet er åpent, står det Tor har skrevet der fortsatt (kontroll 22.12.2026) */const u=EDITUTK&&EDITUTK.id===t.id?EDITUTK:null;ti.value=u?u.t:t.t;wi.value=u?u.w:(ROWS.tasks[t.id]||{}).w||""}
+  const ti=f.querySelector("#edt"),wi=f.querySelector("#edw");let g;{/* tegnes siden på nytt mens skjemaet er åpent, står det Tor har skrevet der fortsatt (kontroll 22.12.2026) */const u=EDITUTK&&EDITUTK.id===t.id?EDITUTK:null;ti.value=u?u.t:t.t;wi.value=u?u.w:(ROWS.tasks[t.id]||{}).w||"";/* teksten før Tor begynte: bare det han har endret, lagres */g=u&&u.g?u.g:{t:ti.value,w:wi.value}}
   ti.style.cssText=wi.style.cssText="width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--fg);margin-bottom:8px";
-  ti.oninput=wi.oninput=()=>{EDITUTK={id:t.id,t:ti.value,w:wi.value}};
+  ti.oninput=wi.oninput=()=>{EDITUTK={id:t.id,t:ti.value,w:wi.value,g}};
   f.querySelector(".quiet").onclick=()=>{EDITUTK=null;EDITID=null;render()};
-  f.onsubmit=e=>{e.preventDefault();EDITUTK=null;EDITID=null;endreTekst(t.id,ti.value,wi.value)};
+  f.onsubmit=e=>{e.preventDefault();EDITUTK=null;EDITID=null;endreTekst(t.id,ti.value,wi.value,g)};
   return f}
-function endreTekst(id,tittel,notat){
-  const r=ROWS.tasks[id];if(!r)return;const ny=tittel.trim(),w=notat.trim();
+function endreTekst(id,tittel,notat,g){
+  const r=ROWS.tasks[id];if(!r)return;
+  /* Feltet Tor ikke har rørt, følger oppgaven, så en endring fra Claude eller en annen enhet ikke skrives over (kontroll 22.12.2026) */
+  if(g){if(tittel===g.t)tittel=r.t;if(notat===g.w)notat=r.w||""}
+  const ny=tittel.trim(),w=notat.trim();
   if(!ny||(ny===r.t&&w===(r.w||""))){render();return}
   const forrige={t:r.t,w:r.w||null};
   const sett=(t,w)=>{Object.assign(ROWS.tasks[id],{t,w});rebuild();render();koLegg({op:"update",table:"tasks",id,row:{t,w,updated_at:new Date().toISOString()}})};
@@ -1204,7 +1213,8 @@ function complete(t,li){
 function ikkeNaaDato(){let best=add(TODAY,2),min=Infinity;
   for(let k=2;k<=6;k++){const d=add(TODAY,k);const n=allTasks().filter(t=>{const s=st(t.id);return !t.hist&&!s.done&&!s.drop&&s.snooze===d}).length;if(n<min){min=n;best=d}}
   return best}
-function ikkeNaa(t){const to=ikkeNaaDato();const p=t.purrDeleg?put(t.id,{delegPurr:to},true):put(t.id,{snooze:to},true);const w=t.purrDeleg?null:utsattPoeng(t,to);if(openId===t.id)openId=null;render();toast("Lagt bort: noen dager.",()=>{angreUtsatt(w);restore(t.id,p)})}
+/* triage:null: lagt bort = sortert, så den ikke kommer igjen som kort i sorteringsrunden (kontroll 22.12.2026) */
+function ikkeNaa(t){const to=ikkeNaaDato();const p=t.purrDeleg?put(t.id,{delegPurr:to},true):put(t.id,{snooze:to,triage:null},true);const w=t.purrDeleg?null:utsattPoeng(t,to);if(openId===t.id)openId=null;render();toast("Lagt bort: noen dager.",()=>{angreUtsatt(w);restore(t.id,p)})}
 /* «Sett tilbake» (Tor 12.12.2026, skisse 5): gjort eller strøket blir åpen igjen. Samme funksjon i Gjort-fanen, arket og «Gjort i dag». */
 function settTilbake(id){const p=put(id,{done:null,drop:null,doneAt:null,answered:null,answeredAt:null},true);if(openId===id)openId=null;render();toast("Tilbake i lista.",()=>restore(id,p))}
 function hentTilbake(t){if(!st(t.id).snooze)return;const p=put(t.id,erLangtBort(t)?{snooze:null,langTil:TODAY}:{snooze:null},true);if(openId===t.id)openId=null;render();toast("Tilbake i lista.",()=>restore(t.id,p))}
@@ -1223,7 +1233,7 @@ function sesongValg(){const d=parse(TODAY),ar=d.getFullYear(),m=d.getMonth()+1,d
   if(m===12&&dg<=23)return["Etter jul",iso(ar,12,27)];if(m===12)return["Etter nyttår",iso(ar+1,1,4)];if(m===1&&dg<=2)return["Etter nyttår",iso(ar,1,4)];
   const a=ar%19,b=Math.floor(ar/100),c=ar%100,dd=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-dd-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,mm=Math.floor((a+11*h+22*l)/451),pm=Math.floor((h+l-7*mm+114)/31),pd=((h+l-7*mm+114)%31)+1,pa=iso(ar,pm,pd);
   if(TODAY<pa&&TODAY>=add(pa,-21))return["Etter påske",add(pa,2)];if(m===6||(m===7&&dg<=10))return["Etter ferien",iso(ar,8,11)];return null}
-function leggBortTil(t,til,navn){LASTACT=Date.now();const p=put(t.id,{snooze:til},true);const w=utsattPoeng(t,til);if(openId===t.id)openId=null;IKKEID=null;render();toast("Lagt bort: "+navn.charAt(0).toLowerCase()+navn.slice(1)+".",()=>{angreUtsatt(w);restore(t.id,p)})}
+function leggBortTil(t,til,navn){LASTACT=Date.now();const p=put(t.id,{snooze:til,triage:null},true);const w=utsattPoeng(t,til);if(openId===t.id)openId=null;IKKEID=null;render();toast("Lagt bort: "+navn.charAt(0).toLowerCase()+navn.slice(1)+".",()=>{angreUtsatt(w);restore(t.id,p)})}
 function ikkeNaaMeny(t){if(IKKEID!==t.id)return null;const m=document.createElement("div");m.className="flerevalg";m.onclick=e=>e.stopPropagation();
   const V=(txt,fn)=>{const b=document.createElement("button");b.className="fvi";b.textContent=txt;b.onclick=e=>{e.stopPropagation();fn()};m.appendChild(b)};
   const r=ROWS.tasks[t.id]||{},f=r.ikke_naa_forslag;

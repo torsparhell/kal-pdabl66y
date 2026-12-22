@@ -1282,3 +1282,11 @@ Hele beskrivelsen: `brev-windows/DESIGN.md` «Ni ting uten skisse». Ikke prøvd
 ## 22.12.2026 – Kontroll runde to: Møter 0.8.57 / 0.4.54, Budsjett 0.4.8 / 1.0.14, Jobb 0.4.47, Ro 0.1.10
 - Ingen skjermer, knapper eller menyer er flyttet. **Synes:** Møter-artefakten viser år i datoene i topplinja, som appene (kilden er rettet, ikke publisert). Budsjett på Mac: øre kan skrives i delt beløp, og rader i gjennomgangen blir stående når serveren avviser. Jobb: et tog du kjører to dager på rad viser ikke lenger lok, lengde og ATC-tall fra dagen før.
 - Angre: revert commitene «… kontroll runde to …».
+
+## 22.12.2026 – Gjøreliste 1.6.15 / 1.2.15 / nett, Hjem 0.3.22 / 1.0.21 / Android 0.3.15 / nett, Handle 1.2.2 / Android 1.0.2: kontroll, runde tre
+- Ingen skjermer, knapper eller menyer er flyttet. **Det som synes:**
+  - Hjem på iPhone: Angre-boblen vises nå også på sidene «Gjøremål» og «Sparing» (den lå skjult bak siden), og slettet sparemål kan angres som på Mac.
+  - Gjøreliste på Mac: brikkene under poengtallet kortes når sidepanelet er smalt, som på iPhone (regelen i «GJELDER NÅ» › Toppen). Appen åpner i lista du sto i sist, som på iPhone.
+  - Gjøreliste: teksten du har begynt på i «Si noe om denne» og «Ny oppgave» (iPhone), står igjen når feltet eller arket lukkes. «Avbryt» tømmer den fortsatt.
+  - Gjøreliste: uka fra kalenderen er grå til den er hentet, i stedet for å se ledig ut uten nett.
+- Angre: revert commitene «… kontroll runde 3 (22.12)».
