@@ -30,3 +30,8 @@
 - Ikke endret: veggvisningen, oversikten på Mac, menylinjevinduet, widgeten og Siri – de leser og legger til som før (samme tabell). Nettsiden `hjem/` (22.12.2026): Handleliste-flisa ser ut som før, men bruker den felles nettlista (`felles/HandleWeb/handle.js`): avkryssing klapper raden sammen med Angre i boblen (før ble den stående gjennomstreket), «Pleier å kjøpe» som brikker under feltet, og «Hele lista» åpner den felles lista med Handlet.
 - Angre: revert commiten «Hjem iPhone og Mac: handlelista er den felles lista».
 - 22.12.2026: veggvisningen, oversikten og menylinjevinduet på Mac, widgeten og Siri får handlelista fra den felles datakoden (`Store.handleFraFelles`) – ingenting er endret på skjermen. Android (0.3.12): «Handleliste» viser radene fra den felles lista (sirkel i stedet for avkryssingsboks, en avkrysset vare forsvinner med Angre i boblen), «Pleier å kjøpe» som brikker og «Hele lista».
+
+## Android: Huset og Sparing på forsiden (Tor 22.12.2026: «Og skissene er gode bygg det»)
+- Android «Vanlig», én kolonne: «Hjemme» nederst med Huset (hvor mange lys som er på) og Sparing (første mål som ikke er nådd, i prosent – aldri beløp på forsiden). Bare når enheten står på «Tor».
+- Huset: lys to i bredden, «Alle av», støvsuger, musikk. Forrige, neste og volum vises bare når noe spilles eller er satt på pause. Bilen og lydboka er ikke med på Android; de var ikke tegnet.
+- Veggskjerm og e-ink er ikke endret. Kalenderen vises ikke før Tor har valgt hvilken kalender den skal hente fra.

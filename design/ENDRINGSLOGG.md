@@ -1366,3 +1366,9 @@ Brev 0.236 / 0.194, Almanakk 0.13.74 / 0.11.68, Budsjett 0.4.11 / 1.0.17, Jobb 0
 ## 22.12.2026 – Brev iOS 0.245 / Mac 0.203: mer luft i innboksen, og «E-poster på skjermen» (Tor kl. 15:08–15:12)
 - Ny glidebryter i Innstillinger, fra 4,5 til 7,5 e-poster. Standard 5,5; omtrent 7,4 er slik det var i 0.241. Mac: «Luft mellom e-postene».
 - Angre: revert commiten «Brev iOS 0.245 / Mac 0.203».
+
+## 22.12.2026 – Hjem Android 0.3.16: Huset og Sparing på forsiden (Tor kl. 15:28: «Og skissene er gode bygg det»)
+- Nederst på forsiden: «Hjemme» med «Huset» (lys, støvsuger, musikk) og «Sparing» (sum, graf, kontoer, sparemål). Bare når enheten står på «Tor» og «Vanlig». Veggskjerm og e-ink er som før.
+- Dra ned for å oppdatere på forsiden og de to sidene.
+- Avvik fra skissen: «Kalenderen» vises ikke (Hjem har ingen delt kalender på Android), og «Huset» viser antall lys på, ikke temperatur (ingen innetemperatur er valgt i Hjem).
+- Angre: revert commiten «Hjem Android 0.3.16».

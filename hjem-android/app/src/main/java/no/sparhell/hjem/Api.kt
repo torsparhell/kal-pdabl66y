@@ -169,6 +169,24 @@ object Api {
             svar!!
         }
 
+    /** Kall til Edge-funksjonen «hjem» (Home Assistant), som API.funksjon på iPhone. */
+    suspend fun funksjon(handling: String, body: JSONObject = JSONObject()): String = withContext(Dispatchers.IO) {
+        if (hemmelig.getLong("utloper", 0) - 60 < System.currentTimeMillis() / 1000) forny()
+        for (forsok in 0..1) {
+            val brukt = hemmelig.getString("access", "") ?: ""
+            val req = Request.Builder().url("$URL/functions/v1/hjem/$handling")
+                .header("apikey", KEY).header("Authorization", "Bearer $brukt")
+                .post(body.toString().toRequestBody(JSON)).build()
+            http.newCall(req).execute().use { r ->
+                val t = r.body?.string() ?: ""
+                if (r.isSuccessful) return@withContext t
+                if (r.code != 401 || forsok > 0) throw ApiFeil(r.code, runCatching { JSONObject(t).getString("feil") }.getOrElse { feiltekst(t, r.code) })
+            }
+            forny(avvist = brukt)
+        }
+        throw ApiFeil(401, "Du er ikke logget inn.")
+    }
+
     suspend fun oppdater(tabell: String, id: String, felter: JSONObject) {
         rest("PATCH", tabell, q("id" to "eq.$id"), felter.toString(), "return=minimal")
     }

@@ -42,6 +42,16 @@ class HjemModell : ViewModel() {
     /// Teller lokale endringer, så en henting som startet før endringen ikke legger gammel liste over den
     private var endringsNr = 0
 
+    /** Huset og Sparing (samme kilder og regler som iPhone og Mac). */
+    val hjemme = HjemmeData(
+        viewModelScope, ServerKilde,
+        meldFeil = { tjeneste, e, sted, prov -> visFeil(tjeneste, e, sted, prov) },
+        // Uten nett er ikke en feil i appen, som ellers i Hjem
+        loggFeil = { tjeneste, e, sted -> if (e !is java.io.IOException) Feillogg.logg(sted, "$tjeneste feilet (${Feillogg.kode(e)})", e) },
+        lesKo = { Api.prefs.getString("sparemal-venter", null) },
+        skrivKo = { Api.prefs.edit().putString("sparemal-venter", it).apply() },
+    )
+
     init { lesCache() }
 
     // ---------- uten nett (30.11.2026) ----------
@@ -156,14 +166,40 @@ class HjemModell : ViewModel() {
     val erVegg get() = visning != "auto"
     val erEink get() = visning == "eink"
 
-    fun settHvem(v: String) { hvem = v; Api.prefs.edit().putString("hvem", v).apply() }
-    fun settVisning(v: String) { visning = v; Api.prefs.edit().putString("visning", v).apply() }
+    fun settHvem(v: String) { hvem = v; Api.prefs.edit().putString("hvem", v).apply(); hjemmeByttet() }
+    fun settVisning(v: String) { visning = v; Api.prefs.edit().putString("visning", v).apply(); hjemmeByttet() }
+
+    /** «Hjemme» nederst på forsiden: bare når telefonen står på Tor, aldri på veggskjerm eller e-ink. */
+    val visHjemme get() = visesHjemme(hvem, visning)
+    private fun hjemmeByttet() {
+        if (!visHjemme) { hjemme.tom(); return }
+        if (innlogget && hjemme.ha == null) viewModelScope.launch { hjemme.hent() }
+    }
+    /** Hendelsene i «Kalenderen». Tom: Hjem har ingen delt kalender på Android ennå, og seksjonen vises ikke (22.12.2026). */
+    var hendelser by mutableStateOf(listOf<Hendelse>())
+        private set
+
+    /** Dra ned for å oppdatere på forsiden. */
+    var drar by mutableStateOf(false)
+        private set
+    fun dra() {
+        if (drar) return
+        drar = true
+        viewModelScope.launch {
+            // Huset og Sparing fyller radene sine når de svarer; hjulet venter ikke på dem
+            if (visHjemme) viewModelScope.launch { hjemme.hent(trykk = true) }
+            try { last(trykk = true) } finally { drar = false }
+            if (innlogget) markerSett()
+        }
+    }
     var varsler by mutableStateOf(Varsler.pa)
     fun settVarsler(ctx: android.content.Context, på: Boolean) { varsler = på; Varsler.sett(ctx, på) }
 
-    suspend fun last() {
+    /** `trykk`: Tor dro selv. Da henter dra() Huset og Sparing, og merker beskjedene som sett etterpå. */
+    suspend fun last(trykk: Boolean = false) {
         if (dag != Dato.idag) dag = Dato.idag
         if (!innlogget) return
+        if (visHjemme && !trykk) viewModelScope.launch { hjemme.hent() }
         sendVentende()
         no.sparhell.handlefelles.HandleLager.last()   // handlelista hentes av den felles koden
         val nr = endringsNr
@@ -202,7 +238,7 @@ class HjemModell : ViewModel() {
             oppdatert = System.currentTimeMillis()
             if (endret) lagreCache() else Api.prefs.edit().putLong("cache-tid", oppdatert).apply()
             hentVaer()
-            markerSett()
+            if (!trykk) markerSett()
         } catch (e: ApiFeil) {
             if (e.kode == 401 || !Api.innlogget) innlogget = false else {
                 frakoblet = "Får ikke kontakt (HTTP ${e.kode})"
@@ -260,13 +296,14 @@ class HjemModell : ViewModel() {
         while (sender) delay(200)
         sendVentende()
         val handleSendt = no.sparhell.handlefelles.HandleLager.sendForUtlogging()
-        ferdig(ventende().length() == 0 && handleSendt)
+        hjemme.sendMal(stille = true)
+        ferdig(ventende().length() == 0 && handleSendt && hjemme.antallVenter == 0)
     }
 
     /** «1 endring» / «3 endringer» – til knappene i valgboksen */
     val ventendeTekst get() = if (venterVedUtlogging == 1) "1 endring" else "$venterVedUtlogging endringer"
     /** Handlelista har sin egen kø (felles/HandleAndroid), som også tømmes ved utlogging (kontroll 22.12.2026) */
-    val venterVedUtlogging get() = antallVentende + no.sparhell.handlefelles.HandleLager.antallVenter
+    val venterVedUtlogging get() = antallVentende + no.sparhell.handlefelles.HandleLager.antallVenter + hjemme.antallVenter
 
     fun loggUt() {
         Api.loggUt()
@@ -274,6 +311,7 @@ class HjemModell : ViewModel() {
         angreJobb?.cancel(); angre = null
         liste = emptyList(); beskjeder = emptyList()
         no.sparhell.handlefelles.HandleLager.tomAlt()
+        hjemme.tomAlt()
         Api.prefs.edit().remove("cache-liste").remove("cache-beskjed").remove("cache-sted").remove("cache-tid").remove("ventende").apply()
         antallVentende = 0
     }
@@ -324,6 +362,12 @@ class HjemModell : ViewModel() {
         medAngre(r.id, "«${r.tekst}» er slettet", { iKo("slett", "hjem_liste", r.id) }) {
             if (liste.none { it.id == r.id }) liste = liste + r
         }
+    }
+
+    /** Sletter sparemålet med en gang; «Angre» i boblen legger det tilbake på samme plass, som på iPhone. */
+    fun slettSparemal(s: Sparemal) {
+        val tilbake = hjemme.slettMal(s)
+        medAngre("mal-" + s.id, "Sparemålet «${s.visNavn}» er slettet", {}, tilbake)
     }
 
     // Beskjeder

@@ -79,6 +79,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -109,7 +110,17 @@ fun HjemApp(m: HjemModell) {
     }
     // Feil vises som banner øverst med tjeneste, feilkode og «Prøv igjen» – ingen popup (gk-hjem-09).
     Box(Modifier.fillMaxSize()) {
-        if (m.innlogget) HovedSkjerm(m) else LoginSkjerm(m)
+        if (m.innlogget) {
+            // Forsiden husker hvor langt den er rullet mens en side er åpen
+            val husker = rememberSaveableStateHolder()
+            var side by rememberSaveable { mutableStateOf<String?>(null) }
+            LaunchedEffect(m.visHjemme) { if (!m.visHjemme) side = null }
+            when (side.takeIf { m.visHjemme }) {
+                HjemmeData.HUSET -> HusetSkjerm(m.hjemme) { side = null }
+                HjemmeData.SPARING -> SparingSkjerm(m.hjemme, slett = { m.slettSparemal(it) }) { side = null }
+                else -> husker.SaveableStateProvider("forside") { HovedSkjerm(m) { side = it } }
+            }
+        } else LoginSkjerm(m)
         m.feil?.let { f -> Feilbanner(f, lukk = { m.feil = null }) }
         // Angre-boblen for den felles handlelista (når Hjems egen boble ikke står der)
         if (m.angre == null) HandleAngreBoble(Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp))
@@ -157,7 +168,7 @@ fun LoginSkjerm(m: HjemModell) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HovedSkjerm(m: HjemModell) {
+fun HovedSkjerm(m: HjemModell, aapne: (String) -> Unit = {}) {
     var visTegn by remember { mutableStateOf(false) }
     var visInnst by remember { mutableStateOf(false) }
     Scaffold(
@@ -171,7 +182,7 @@ fun HovedSkjerm(m: HjemModell) {
             )
         },
     ) { pad ->
-        BoxWithConstraints(Modifier.padding(pad).fillMaxSize()) {
+        Box(Modifier.padding(pad).fillMaxSize()) { Oppdaterbar(!m.erVegg, m.drar, { m.dra() }) { BoxWithConstraints(Modifier.fillMaxSize()) {
             val innhold = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
             if (maxWidth >= 840.dp) {
                 Row(Modifier.fillMaxSize()) {
@@ -188,10 +199,10 @@ fun HovedSkjerm(m: HjemModell) {
                 LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = innhold) {
                     frakoblet(m)
                     if (m.erVegg) klokke(m)
-                    vaer(m); husk(m); beskjeder(m); lister(m)
+                    vaer(m); husk(m); kalenderen(m); beskjeder(m); lister(m); hjemme(m, aapne)
                 }
             }
-        }
+        } } }
     }
     if (visTegn) TegneArk(m) { visTegn = false }
     if (visInnst) InnstillingerDialog(m) { visInnst = false }
@@ -342,6 +353,18 @@ private fun ListeRadRad(m: HjemModell, r: ListeRad, visFrist: Boolean) {
         }
         if (visFrist) IconButton(onClick = { m.slett(r) }) { Icon(Icons.Filled.Close, contentDescription = "Slett", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
+}
+
+/** Bare på telefonen (én kolonne, «Vanlig»). Ingen hendelser: ingen seksjon. */
+private fun LazyListScope.kalenderen(m: HjemModell) {
+    if (m.erVegg) return
+    val naa = java.time.Instant.now()
+    val rader = kommende(m.hendelser, naa, ZoneId.systemDefault())
+    if (rader.isNotEmpty()) seksjon("Kalenderen", m) { KalenderRader(rader, naa) }
+}
+
+private fun LazyListScope.hjemme(m: HjemModell, aapne: (String) -> Unit) {
+    if (m.visHjemme) seksjon("Hjemme", m) { HjemmeRader(m.hjemme, aapne) }
 }
 
 private fun LazyListScope.lister(m: HjemModell) {
