@@ -62,7 +62,7 @@ const meta = (dok, ...navn) => {
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg || msg.target !== 'offscreen' || msg.type !== 'sammendrag') return false;
   (async () => {
-    const r = await fetch(msg.url, { credentials: 'omit' });
+    const r = await fetch(msg.url, { credentials: 'omit', signal: AbortSignal.timeout(15000) });
     if (!r.ok) return { feil: 'HTTP ' + r.status };
     const dok = new DOMParser().parseFromString(await r.text(), 'text/html');
     const beskrivelse = meta(dok, 'og:description', 'twitter:description', 'description');

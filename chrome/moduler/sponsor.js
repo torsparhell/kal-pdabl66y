@@ -50,19 +50,29 @@
 
   async function lastFor(id) {
     if (hentet.has(id)) return hentet.get(id);
-    let funnet = [];
+    let funnet = [], svarte = false;
     try {
       const svar = await send({ tv: 'sponsor', prefiks: await hash4(id) });
       if (Array.isArray(svar)) {
         const video = svar.find((v) => v.videoID === id);
+        svarte = true;
         funnet = ((video && video.segments) || [])
           .filter((s) => s.category === 'sponsor' && (s.actionType || 'skip') === 'skip' && Array.isArray(s.segment))
           .map((s) => ({ fra: +s.segment[0], til: +s.segment[1], id: s.UUID || s.segment.join('-'), kilde: 'sponsorblock' }))
           .filter((s) => s.til - s.fra >= 1);
       }
-    } catch (e) { /* uten nett eller tjeneren nede: ingen hopping for denne videoen */ }
+    } catch (e) { /* uten nett eller tjeneren nede: prøves igjen under */ }
+    // Bare et ekte svar huskes. Før ble også feil husket som «ingen sponsorer», så videoen ble uten hopping (ko-chrome-05).
+    if (!svarte) return null;
     hentet.set(id, funnet);
     return funnet;
+  }
+
+  async function hentSponsor(id, forsok) {
+    const d = await lastFor(id);
+    if (videoId !== id || !paa) return;
+    if (d) { sponsorDeler = d; brukHoppFrem(); }
+    else if (forsok < 4) setTimeout(() => { if (videoId === id && paa) hentSponsor(id, forsok + 1); }, 20000 * forsok);
   }
 
   async function nyVideo() {
@@ -73,10 +83,9 @@
     sponsorDeler = [];
     latVaere.clear();
     if (!id || !paa) return;
-    const d = await lastFor(id);
+    await hentSponsor(id, 1);
     if (videoId !== id) return;
-    sponsorDeler = d;
-    brukHoppFrem();
+    brukHoppFrem(); // YouTubes egne hopp gjelder også når SponsorBlock ikke svarer
     window.postMessage({ 'tv-hopp-frem-spor': true }, location.origin);
   }
 

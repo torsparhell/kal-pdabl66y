@@ -51,16 +51,23 @@
     }, 2000);
   }
   const HOPPET_OVER = Symbol('hoppet over');
+  let pauseTil = 0; // YouTube svarte ikke: vent et minutt før neste forsøk
   let aktive = 0; const ko = [];
   // aktuell() spørres når det blir videoens tur: er den ikke lenger på skjermen, brukes ikke nettkallet.
   function hentTittel(id, aktuell) {
     if (titler.has(id)) return Promise.resolve(titler.get(id));
+    if (Date.now() < pauseTil) return Promise.resolve(HOPPET_OVER);
     const p = new Promise((ok) => {
       const kjor = () => {
-        if (aktuell && !aktuell()) { ok(HOPPET_OVER); ko.shift()?.(); return; }
+        if ((aktuell && !aktuell()) || Date.now() < pauseTil) { ok(HOPPET_OVER); ko.shift()?.(); return; }
         aktive++;
         fetch('/oembed?format=json&url=' + encodeURIComponent('https:/' + '/www.youtube.com/watch?v=' + id))
-          .then((r) => (r.ok ? r.json() : null)).then((d) => ok(d?.title || null)).catch(() => ok(null))
+          .then((r) => {
+            // Uten nett, for mange kall eller feil hos YouTube: prøv igjen senere. Før ble svaret husket som «finnes
+            // ikke», og tittelen forble oversatt til fanen ble lastet på nytt (ko-chrome-02).
+            if (r.status === 429 || r.status >= 500) throw new Error('HTTP ' + r.status);
+            return r.ok ? r.json() : null;
+          }).then((d) => ok(d?.title || null)).catch(() => { pauseTil = Date.now() + 60e3; ok(HOPPET_OVER); })
           .finally(() => { aktive--; ko.shift()?.(); });
       };
       if (aktive < 4) kjor(); else ko.push(kjor);
@@ -104,12 +111,20 @@
     }
   }, { rootMargin: '300px 0px' }) : null;
 
+  // Skrives bare når den er en annen: å sette samme tittel på nytt regnes også som en endring i siden, og da kjørte
+  // alt her om igjen for hvert bilde (60 ganger i sekundet) så lenge en video var åpen (ko-chrome-01).
+  function fanetittel(t) {
+    const antall = /^\(\d+\) /.exec(document.title)?.[0] || ''; // «(3) » = varsler, det skal YouTube få vise
+    const ny = antall + t + ' - YouTube';
+    if (document.title !== ny) document.title = ny;
+  }
+
   function originalTitler() {
     // Videosiden
     const h1 = document.querySelector('ytd-watch-metadata #title h1 yt-formatted-string, ytd-watch-metadata h1');
     const id = new URLSearchParams(location.search).get('v');
     if (h1 && id && location.pathname === '/watch') {
-      rettTittel(h1, id).then(() => { const t = titler.get(id); if (typeof t === 'string') document.title = t + ' - YouTube'; });
+      rettTittel(h1, id).then(() => { const t = titler.get(id); if (typeof t === 'string') fanetittel(t); });
     }
     // Lister og anbefalinger (gammel og ny utforming)
     for (const a of document.querySelectorAll('a#video-title, a#video-title-link, a.yt-lockup-metadata-view-model__title, a.yt-lockup-metadata-view-model-wiz__title')) {
@@ -148,6 +163,7 @@
   document.addEventListener('ratechange', (e) => {
     if (!paa('tv-yt-fart') || Date.now() < stilleTil || !(e.target instanceof HTMLVideoElement)) return;
     const s = spiller(); if (!s || !s.contains(e.target)) return;
+    if (s.classList.contains('ad-showing')) return; // reklame går alltid i 1×: ikke glem kanalens fart
     const k = kanal(s); if (!k) return;
     const alle = farter();
     if (e.target.playbackRate === 1) delete alle[k]; else alle[k] = e.target.playbackRate;

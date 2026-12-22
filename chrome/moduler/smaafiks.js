@@ -18,7 +18,7 @@
   // ================= 7. Rene lenker =================
   const SPORING = /^(utm_\w+|fbclid|gclid|gclsrc|dclid|gbraid|wbraid|msclkid|yclid|twclid|ttclid|li_fat_id|mc_cid|mc_eid|igshid|igsh|_hsenc|_hsmi|__hssc|__hstc|__hsfp|hsCtaTracking|mkt_tok|oly_anon_id|oly_enc_id|vero_id|vero_conv|ref_src|ref_url|s_cid|_ga|_gl|spm|scm|trk|trkCampaign|sc_cid|ncid|cmpid|wt_mc|at_medium|at_campaign|ocid|srsltid)$/i;
   const SPORING_STED = { 'youtube.com': /^(si|pp|feature)$/, 'youtu.be': /^(si|feature)$/, 'spotify.com': /^si$/,
-    'twitter.com': /^(s|t)$/, 'x.com': /^(s|t)$/, 'instagram.com': /^(igshid|igsh|img_index)$/, 'amazon.com': /^(ref|ref_|pf_rd_\w+|pd_rd_\w+|psc|qid|sr)$/ };
+    'twitter.com': /^(s|t)$/, 'x.com': /^(s|t)$/, 'instagram.com': /^(igshid|igsh)$/, 'amazon.com': /^(ref|ref_|pf_rd_\w+|pd_rd_\w+|psc|qid|sr)$/ };
   function renUrl(href) {
     let u; try { u = new URL(href, location.href); } catch { return href; }
     if (!/^https?:$/.test(u.protocol)) return href;
@@ -96,14 +96,31 @@
     if (!valg['tv.nett.autoplay'] || !(v instanceof HTMLVideoElement) || tillatt.has(v)) return;
     if (paaSted(VIDEOSTEDER) || v.loop || v.srcObject) return; // videotjenester, GIF-erstattere, kamera i samtaler
     if (navigator.userActivation?.isActive) { tillatt.add(v); return; } // du trykket nettopp
+    // Spilleren viser ofte reklame eller en intro i et eget element først. Startet du den, skal videoen etterpå også få
+    // gå (trykket ditt gjelder bare i noen sekunder, så den ble satt på pause – ko-chrome-03).
+    let p = v.parentElement;
+    for (let n = 0; n < 3 && p && p !== document.body; n++, p = p.parentElement) {
+      if ([...p.querySelectorAll('video')].some((x) => x !== v && tillatt.has(x))) { tillatt.add(v); return; }
+    }
     v.pause(); // trykker du play selv, har siden «brukeraktivering» og videoen får spille
   }, true);
 
   // ================= 4. Ekte datoer =================
   const RELATIV = /\b(ago|siden|just now|akkurat nå|nå nettopp|yesterday|i går|today|i dag|last (week|month|year)|forrige|now)\b|^\s*\d+\s*(s|m|min|h|t|d|w|u|mo|y|år|hr|hrs|mins?|sek|timer?|dager?|uker?|måneder?)\.?\s*$/i;
-  const fmt = (d) => {
+  // Bare dato (2026-12-20): JavaScript leser den som midnatt i London, så det sto «20. des. 01:00». Klokkeslettet er
+  // ukjent og vises ikke. Bare årstall eller måned er for lite til å bytte ut teksten (ko-chrome-04).
+  function lesDato(tekst) {
+    const t = String(tekst || '').trim();
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
+    if (m) return { d: new Date(+m[1], +m[2] - 1, +m[3]), bareDato: true };
+    if (/^\d{4}(-\d{2})?$/.test(t)) return null;
+    const d = new Date(t);
+    return isNaN(d) ? null : { d, bareDato: false };
+  }
+  const fmt = (d, bareDato) => {
     const iAar = d.getFullYear() === new Date().getFullYear();
     const dato = d.toLocaleDateString('nb-NO', { day: 'numeric', month: 'short', ...(iAar ? {} : { year: 'numeric' }) });
+    if (bareDato) return dato;
     return dato + ' ' + d.toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit' });
   };
   function ekteDatoer() {
@@ -114,9 +131,9 @@
       if (t.dataset.tvDato === t.textContent) continue;
       const tekst = t.textContent.trim();
       if (!tekst || tekst.length > 40 || !RELATIV.test(tekst)) continue;
-      const d = new Date(t.getAttribute('datetime'));
-      if (isNaN(d)) continue;
-      const ny = fmt(d);
+      const l = lesDato(t.getAttribute('datetime'));
+      if (!l) continue;
+      const ny = fmt(l.d, l.bareDato);
       if (!t.title) t.title = tekst;
       t.textContent = ny;
       t.dataset.tvDato = ny;
@@ -258,7 +275,8 @@
   let planlagt = false;
   const obs = new MutationObserver(() => {
     if (planlagt) return; planlagt = true;
-    requestAnimationFrame(() => { planlagt = false; if (valg['tv.nett.datoer']) ekteDatoer(); });
+    // Høyst fire ganger i sekundet: sider som endrer seg hele tiden, ble ellers gjennomsøkt for hvert bilde, i alle rammer
+    setTimeout(() => { planlagt = false; if (valg['tv.nett.datoer']) ekteDatoer(); }, 250);
   });
   function bruk() {
     document.documentElement.classList.toggle('tv-lim', !!valg['tv.nett.lim']);
@@ -269,6 +287,7 @@
       obs.observe(document.documentElement, { childList: true, subtree: true });
     } else obs.disconnect();
   }
+  if (globalThis.TV_TEST) Object.assign(globalThis.TV_TEST, { renUrl, lesDato, fmt }); // chrome-tester/
   TV.hent(NOKLER).then((d) => {
     Object.assign(valg, d);
     bruk();

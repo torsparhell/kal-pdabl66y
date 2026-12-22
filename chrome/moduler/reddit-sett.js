@@ -85,7 +85,8 @@ function nokkel() {
 async function server(kropp) {
   const n = await nokkel();
   if (!n) return null;
-  const r = await fetch(FN, { method: 'POST', headers: { 'content-type': 'application/json', 'x-tv-nokkel': n, apikey: PUB }, body: JSON.stringify(kropp) });
+  const r = await fetch(FN, { method: 'POST', headers: { 'content-type': 'application/json', 'x-tv-nokkel': n, apikey: PUB }, body: JSON.stringify(kropp),
+    signal: AbortSignal.timeout(15000) }); // henger tjeneren, skal ikke innleggene vente på den
   if (!r.ok) throw new Error('reddit-sett ' + r.status);
   return r.json();
 }

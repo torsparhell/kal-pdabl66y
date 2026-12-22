@@ -34,6 +34,9 @@
       const epost = l.match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/);
       if (!epost || epost[0].includes('calendar.google.com')) continue;
       const navn = (l.split(':')[1] || '').split('(')[0].trim();
+      // Uten navn kan vi ikke vite hvilken kalender som er din: alt «inneholder» en tom tekst, så brikken ble grønn
+      // («Sendes fra …») uansett hvilken kalender som var valgt (ko-chrome-07).
+      if (!navn) continue;
       return { epost: epost[0], navn };
     }
     return null;
@@ -269,7 +272,9 @@
     planlagt = setTimeout(oppdater, 250);
   }).observe(document.body, { childList: true, subtree: true });
 
-  chrome.storage.onChanged.addListener((c) => {
+  chrome.storage.onChanged.addListener((c, omraade) => {
+    // Bare rommene: tekst i felt o.l. lagres stadig i andre faner, og hver gang ble hele kalendersiden lest på nytt
+    if (omraade !== 'sync' || !(c[ROM_NOKKEL] || c[SIST_NOKKEL])) return;
     if (c[ROM_NOKKEL]) rom = c[ROM_NOKKEL].newValue || [];
     if (c[SIST_NOKKEL]) sistRom = c[SIST_NOKKEL].newValue || null;
     forrige = '';

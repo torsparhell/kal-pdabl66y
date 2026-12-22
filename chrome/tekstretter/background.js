@@ -222,6 +222,8 @@ async function correctLocalInner(msg, s) {
 
 async function correctClaude(msg, s) {
   if (!s.claudeKey) throw new Error('Mangler Claude API-nøkkel. Legg den inn i innstillingene.');
+  const modell = s.claudeModel || DEFAULTS.claudeModel;
+  const tvungen = /haiku/.test(modell);
   let r;
   try {
     r = await fetch('https://api.anthropic.com/v1/messages', {
@@ -233,11 +235,13 @@ async function correctClaude(msg, s) {
         'anthropic-dangerous-direct-browser-access': 'true',
       },
       body: JSON.stringify({
-        model: s.claudeModel || DEFAULTS.claudeModel,
+        model: modell,
         max_tokens: 8000,
-        system: SYSTEM,
+        // Sonnet 5.5 avviser tvunget verktøyvalg med 400 (som i loft-coach og mote): da virket ikke Claude her i det hele
+        // tatt. Den får velge selv og beskjed i systemteksten; svarer den med JSON i teksten, leses det under (ko-chrome-10).
+        system: tvungen ? SYSTEM : SYSTEM + '\n\nReport the result by calling the tool report_fixes.',
         tools: [{ name: 'report_fixes', description: 'Report the corrected caption lines.', input_schema: SCHEMA }],
-        tool_choice: { type: 'tool', name: 'report_fixes' },
+        tool_choice: tvungen ? { type: 'tool', name: 'report_fixes' } : { type: 'auto' },
         messages: [{ role: 'user', content: buildUserPrompt(msg) }],
       }),
       signal: AbortSignal.timeout(CLAUDE_TIMEOUT_MS), // henger nettet, står ikke pillen på «Retter» for alltid

@@ -224,7 +224,10 @@
     if (!paa || !erLang(video)) { if (st) fjern(st); return; }
     if (st && (beholder(video) !== st.beholder || !st.vert.isConnected)) { fjern(st); st = null; }
     if (!st) { st = lag(video); tilstander.set(video, st); return; }
-    if (Math.abs(st.lengde - video.duration) > 0.5) { if (st.valgt >= 0) velg(st, -1); tegnDeler(st); }
+    const endring = Math.abs(st.lengde - video.duration);
+    // Direktesendinger vokser hele tiden: den åpne tidslinja skal ikke lukkes for det (ko-chrome-08)
+    if (st.valgt >= 0 && endring < 60) return;
+    if (endring > 0.5) { if (st.valgt >= 0) velg(st, -1); tegnDeler(st); }
   }
 
   const sjekkAlle = () => {

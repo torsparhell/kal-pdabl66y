@@ -34,7 +34,11 @@
   function sendKo() {
     let ko = [];
     try { ko = JSON.parse(localStorage.getItem(KO) || '[]'); localStorage.removeItem(KO); } catch (e) { /* */ }
-    if (ko.length) { koSendt = send({ tv: 'redditSett', innlegg: ko }); hide(ko.map((p) => p.id)); }
+    // Registeret tar høyst 200 om gangen, køen kan ha 500: resten gikk før tapt (ko-chrome-09)
+    if (ko.length) {
+      koSendt = (async () => { for (let i = 0; i < ko.length; i += 200) await send({ tv: 'redditSett', innlegg: ko.slice(i, i + 200) }); })();
+      hide(ko.map((p) => p.id));
+    }
     return ko.length;
   }
 
@@ -132,8 +136,9 @@
     if (modhash !== null) return modhash;
     try {
       const r = await fetch('/api/me.json', { credentials: 'include' });
+      if (!r.ok) return null; // Reddit svarte ikke nå – ikke det samme som «ikke innlogget»
       modhash = (await r.json())?.data?.modhash || '';
-    } catch (e) { modhash = ''; }
+    } catch (e) { return null; }
     return modhash;
   }
   const tilHide = new Set();
@@ -150,10 +155,17 @@
     const ider = [...tilHide];
     tilHide.clear();
     for (let i = 0; i < ider.length; i += 50) {
-      const kropp = new URLSearchParams({ id: ider.slice(i, i + 50).join(','), uh });
+      const del = ider.slice(i, i + 50);
+      const kropp = new URLSearchParams({ id: del.join(','), uh });
+      // Nådde det ikke fram, skjules de neste gang siden lastes – ellers kom de tilbake i appen (ko-chrome-09)
+      const igjen = () => tilKo(del.map((id) => ({ id })));
       fetch('/api/hide', { method: 'POST', credentials: 'include', body: kropp, keepalive: !!kort })
-        .then((r) => { if (!r.ok) console.error('[Tors verktøy] Reddit hide svarte ' + r.status); })
-        .catch((e) => console.error('[Tors verktøy] Reddit hide feilet', e));
+        .then((r) => {
+          if (r.ok) return;
+          if (r.status === 429 || r.status >= 500) igjen();
+          console.error('[Tors verktøy] Reddit hide svarte ' + r.status);
+        })
+        .catch((e) => { igjen(); if (!kort) console.error('[Tors verktøy] Reddit hide feilet', e); });
     }
   }
   addEventListener('pagehide', () => sendHide(true));

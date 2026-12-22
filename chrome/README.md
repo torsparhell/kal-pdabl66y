@@ -61,3 +61,5 @@ Lisens: GPL-3.0 (`LICENSE`), fordi filterlistene fra uBlock Origin er GPL-3.0. D
 - **Hemmelige nøkler leses bare i bakgrunnsskriptet**: ingen innholdsskript leser hele `chrome.storage.local` eller Claude-nøkkelen. Tekstretter på YouTube spør bakgrunnen om nøkkelen finnes (`harClaudeNokkel`). Rydding av gammel tekst i felt og Tekstretters rettinger gjøres av `ryddLokalt` i `bakgrunn.js`, høyst én gang i timen. Nye innholdsskript: hent bare navngitte nøkler, aldri `get(null)`.
 - **Fart per kanal**: en kanal uten lagret fart starter på 1× (arvet før farten fra forrige kanal).
 - **Originale titler**: oEmbed hentes bare for videoer som synes, og titlene huskes per video-id (de 400 siste, i YouTubes localStorage).
+
+**Prøver (22.12.2026):** `node --test chrome-tester/*.mjs` (uten nettleser og nett). Kjør dem før push. De ligger utenfor `chrome/`, så de ikke pakkes med til butikken.

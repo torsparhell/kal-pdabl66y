@@ -1,0 +1,157 @@
+// Prøver av Tors verktøy (Chrome) uten nettleser og nett: node --test chrome-tester/*.mjs
+// Ligger utenfor chrome/, så de ikke pakkes med til butikken. 22.12.2026.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+
+const rot = new URL('../chrome/', import.meta.url);
+const les = (f) => fs.readFileSync(new URL(f, rot), 'utf8');
+const vent = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+
+function lager(start = {}) {
+  const data = { ...start }, lyttere = [];
+  return {
+    data, lyttere,
+    get(n, cb) {
+      const ut = {};
+      for (const [k, s] of Array.isArray(n) ? n.map((x) => [x]) : typeof n === 'string' ? [[n]] : Object.entries(n)) {
+        const v = k in data ? data[k] : s; if (v !== undefined) ut[k] = v;
+      }
+      if (cb) cb(ut); return Promise.resolve(ut);
+    },
+    set(o, cb) { Object.assign(data, o); cb && cb(); return Promise.resolve(); },
+  };
+}
+const chromeStub = (sync = {}) => ({ runtime: { id: 'x', lastError: null }, storage: { sync: lager(sync), local: lager(), onChanged: { addListener() {} } } });
+
+// Et lite dokument: nok til at innholdsskriptene starter. Alt ukjent er en funksjon som gjør ingenting.
+function side(href, ekstra = {}) {
+  const el = { classList: { toggle() {}, contains: () => false, add() {}, remove() {} }, dataset: {}, appendChild() {}, getAttribute: () => null };
+  const d = { documentElement: el, body: el, readyState: 'complete', title: '', addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], createElement: () => ({ ...el }) };
+  const g = { console, URL, URLSearchParams, setTimeout, clearTimeout, setInterval() {}, requestAnimationFrame: (f) => setTimeout(f, 0), Date, Promise, performance,
+    location: new URL(href), history: { replaceState() {} }, navigator: {}, sessionStorage: { getItem: () => null, setItem() {} },
+    localStorage: { getItem: () => null, setItem() {} }, document: d, addEventListener() {}, MutationObserver: class { observe() {} disconnect() {} },
+    HTMLVideoElement: class {}, HTMLInputElement: class {}, HTMLTextAreaElement: class {}, chrome: chromeStub(), ...ekstra };
+  g.window = g; g.top = g; g.globalThis = g;
+  vm.createContext(g);
+  g.kjor = (...filer) => filer.forEach((f) => vm.runInContext(les(f), g, { filename: f }));
+  return g;
+}
+
+test('manifestet peker bare på filer som finnes, og versjonen er gyldig', () => {
+  const m = JSON.parse(les('manifest.json'));
+  const filer = [m.background.service_worker, m.action.default_popup, m.options_ui.page, m.chrome_url_overrides.newtab, ...Object.values(m.icons),
+    ...m.content_scripts.flatMap((c) => [...(c.js || []), ...(c.css || [])]), ...m.web_accessible_resources.flatMap((w) => w.resources)];
+  for (const f of filer) assert.ok(fs.existsSync(new URL(f, rot)), f);
+  assert.match(m.version, /^\d+\.\d+\.\d+$/);
+  assert.ok([...m.description].length <= 132);
+  assert.deepEqual([...m.permissions].sort(), ['activeTab', 'offscreen', 'scripting', 'storage'], 'nye tillatelser slår av utvidelsen til Tor godtar dem');
+});
+
+test('hver innstilling i registeret har en standardverdi', () => {
+  const g = side('https://x.no/');
+  g.kjor('kjerne/innstillinger.js');
+  vm.runInContext(les('kjerne/moduler.js') + ';globalThis.K = TV_KATEGORIER; globalThis.S = TV_STEDSVALG;', g);
+  for (const v of [...g.K.flatMap((k) => k.valg), ...g.S]) if (v.nokkel && v.std === undefined) assert.ok(v.nokkel in g.TV.STANDARD, v.nokkel);
+});
+
+test('nettsted', () => {
+  const g = side('https://x.no/'); g.kjor('kjerne/innstillinger.js');
+  const { nettsted } = g.TV;
+  assert.equal(nettsted('www.vg.no'), 'vg.no');
+  assert.equal(nettsted('old.reddit.com'), 'reddit.com');
+  assert.equal(nettsted('news.bbc.co.uk'), 'bbc.co.uk');
+  assert.equal(nettsted('192.168.1.10'), '192.168.1.10');
+  assert.equal(nettsted('localhost'), 'localhost');
+});
+
+function smaafiks(href = 'https://vg.no/', ekstra) {
+  const g = side(href, ekstra); g.TV_TEST = {}; g.kjor('kjerne/innstillinger.js', 'moduler/smaafiks.js'); return g.TV_TEST;
+}
+test('rene lenker', () => {
+  const { renUrl } = smaafiks();
+  assert.equal(renUrl('https://vg.no/a?utm_source=x&id=4&fbclid=y'), 'https://vg.no/a?id=4');
+  assert.equal(renUrl('https://vg.no/a?id=4'), 'https://vg.no/a?id=4');
+  assert.equal(renUrl('https://www.google.com/url?q=https%3A%2F%2Fnrk.no%2F%3Futm_medium%3Dm'), 'https://nrk.no/');
+  assert.equal(renUrl('https://www.youtube.com/watch?v=abc&t=30&si=z'), 'https://www.youtube.com/watch?v=abc&t=30');
+  assert.equal(renUrl('https://www.instagram.com/p/A/?img_index=3&igsh=q'), 'https://www.instagram.com/p/A/?img_index=3', 'hvilket bilde beholdes');
+  assert.equal(renUrl('mailto:a@b.no?utm_source=x'), 'mailto:a@b.no?utm_source=x');
+});
+
+test('ekte datoer: bare dato gir ikke et oppdiktet klokkeslett, og årsskiftet', () => {
+  const { lesDato, fmt } = smaafiks();
+  const iAar = new Date().getFullYear();
+  const a = lesDato(`${iAar}-12-20`);
+  assert.equal(a.bareDato, true);
+  assert.equal(a.d.getDate(), 20);
+  assert.doesNotMatch(fmt(a.d, a.bareDato), /\d\d:\d\d/);
+  const nyttaar = lesDato(`${iAar}-01-01`);
+  assert.equal(nyttaar.d.getFullYear(), iAar, 'blir ikke nyttårsaften året før');
+  assert.match(fmt(lesDato('2019-12-31T23:30:00+01:00').d), /2019/);
+  assert.doesNotMatch(fmt(new Date()), new RegExp(String(iAar)));
+  assert.equal(lesDato('2026'), null);
+  assert.equal(lesDato('P3D'), null);
+  assert.equal(lesDato(null), null);
+});
+
+test('Reddit-registeret: adresser og fingeravtrykk', async () => {
+  const { _test: t } = await import(new URL('moduler/reddit-sett.js', rot));
+  assert.equal(t.normUrl('https://www.youtube.com/watch?v=AbC&t=1'), 'youtu.be/AbC');
+  assert.equal(t.normUrl('/r/norge/comments/1/'), '');
+  assert.equal(t.normUrl('https://i.redd.it/ab.jpg?x=1'), t.normUrl('https://i.redd.it/ab.jpg'));
+  assert.equal(t.bits(0xffffffff), 32);
+  t.leggIMinnet({ id: 't3_a', hi: 0b1111, lo: 0 });
+  assert.equal(t.likSett([0b1111 ^ 0b11, 0]), 't3_a');
+  assert.equal(t.likSett([0xffff0000, 0xffff]), null);
+});
+
+test('Tekstretter: rettinger som ligner godtas, omskriving avvises, og svaret kan være JSON i tekst', async () => {
+  const g = side('https://x.no/'); g.kjor('tekstretter/core.js');
+  const { analyzeFix, buildCues, findCue } = g.TekstCore;
+  assert.ok(analyzeFix('so when i finally wrote miss peregrine', 'so when i finally wrote Mistborn'));
+  assert.equal(analyzeFix('hello there', 'hello there'), null);
+  assert.equal(analyzeFix('a b c', ''), null);
+  assert.equal(analyzeFix('one two three', 'elephants dance tonight'), null);
+  const c = buildCues(JSON.stringify({ events: [{ tStartMs: 0, dDurationMs: 900, segs: [{ utf8: 'hei' }] }, { tStartMs: 9000, dDurationMs: 900, segs: [{ utf8: 'der' }] }] }));
+  assert.equal(c.length, 2);
+  assert.equal(findCue(c, 9100), 1);
+  const { parseJson } = await import(new URL('tekstretter/prompt.js', rot));
+  assert.deepEqual(parseJson('Her:\n```json\n{"fixes":[{"i":3,"text":"x"}],"terms":[]}\n```').fixes, [{ i: 3, text: 'x' }]);
+});
+
+test('Tekstretter: Sonnet får ikke tvunget verktøyvalg (400), Haiku får det', async () => {
+  const kropper = [];
+  const lok = lager({ engine: 'claude', claudeKey: 'k' });
+  let mottak;
+  globalThis.chrome = { storage: { local: lok }, runtime: { onMessage: { addListener: (f) => { mottak = f; } }, onInstalled: { addListener() {} } }, offscreen: {} };
+  const ekte = globalThis.fetch;
+  globalThis.fetch = async (u, o) => { kropper.push(JSON.parse(o.body)); return new Response(JSON.stringify({ content: [{ type: 'text', text: '{"fixes":[{"i":0,"text":"hei"}],"terms":[]}' }] })); };
+  try {
+    await import(new URL('tekstretter/background.js', rot));
+    const spor = () => new Promise((ok) => mottak({ type: 'correct', lines: [{ i: 0, text: 'hai' }] }, {}, ok));
+    lok.data.claudeModel = 'claude-sonnet-5-5';
+    assert.deepEqual((await spor()).fixes, [{ i: 0, text: 'hei' }]);
+    lok.data.claudeModel = 'claude-haiku-5-5';
+    await spor();
+  } finally { globalThis.fetch = ekte; delete globalThis.chrome; }
+  assert.deepEqual(kropper[0].tool_choice, { type: 'auto' });
+  assert.equal(kropper[1].tool_choice.type, 'tool');
+});
+
+test('sponsor: en feil huskes ikke som «ingen sponsorer»', async () => {
+  let kall = 0;
+  const ur = [];
+  const g = side('https://www.youtube.com/watch?v=abcdefghijk', {
+    crypto: globalThis.crypto, TextEncoder, postMessage() {}, TV_SEND: async () => (++kall === 1 ? { feil: 'HTTP 503' } : []),
+    setTimeout: (f, ms) => { ur.push([f, ms]); return 0; },
+  });
+  g.kjor('moduler/sponsor.js');
+  await vent(20);
+  assert.equal(kall, 1);
+  const igjen = ur.find(([, ms]) => ms === 20000);
+  assert.ok(igjen, 'nytt forsøk er planlagt');
+  igjen[0](); await vent(20);
+  assert.equal(kall, 2);
+  assert.equal(ur.filter(([, ms]) => ms >= 20000).length, 1, 'ferdig når tjeneren har svart');
+});

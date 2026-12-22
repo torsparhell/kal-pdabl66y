@@ -110,15 +110,22 @@
     oppdaterPanel();
     if (paa || bass) oppdaterLyd();
   });
-  const lagre = () => chrome.storage.sync.set({ [NOKLER.paa]: paa, [NOKLER.styrke]: styrke, [NOKLER.bass]: bass });
-  // Bryteren finnes også i menyen på T-knappen – følg med når den endres der.
+  // Bare det som ble endret, lagres. Før skrev hver fane alle tre, så en gammel fane satte styrken tilbake (ko-chrome-06).
+  const lagre = (...navn) => {
+    const alt = { paa, styrke, bass };
+    chrome.storage.sync.set(Object.fromEntries(navn.map((n) => [NOKLER[n], alt[n]])));
+  };
+  // Følg med når noe endres i menyen på T-knappen eller i en annen YouTube-fane.
   chrome.storage.onChanged.addListener((c, omraade) => {
-    if (omraade === 'sync' && c[NOKLER.kurve]) { kurve = c[NOKLER.kurve].newValue ?? true; oppdaterPanel(); }
-  });
-  chrome.storage.onChanged.addListener((c, omraade) => {
-    if (omraade !== 'sync' || !c[NOKLER.paa] || !!c[NOKLER.paa].newValue === paa) return;
-    paa = !!c[NOKLER.paa].newValue;
-    oppdaterPanel(); oppdaterLyd();
+    if (omraade !== 'sync') return;
+    if (c[NOKLER.kurve]) kurve = c[NOKLER.kurve].newValue ?? true;
+    const for0 = [paa, styrke, bass].join();
+    if (c[NOKLER.paa]) paa = !!c[NOKLER.paa].newValue;
+    if (typeof c[NOKLER.styrke]?.newValue === 'number') styrke = c[NOKLER.styrke].newValue;
+    if (typeof c[NOKLER.bass]?.newValue === 'number') bass = c[NOKLER.bass].newValue;
+    const endret = for0 !== [paa, styrke, bass].join();
+    if (endret || c[NOKLER.kurve]) oppdaterPanel();
+    if (endret) oppdaterLyd();
   });
 
   // ---------- knapp og panel ----------
@@ -149,7 +156,7 @@
     panel.querySelector('.lu-bryter').addEventListener('click', (e) => {
       e.stopPropagation();
       paa = !paa;
-      lagre(); oppdaterPanel(); oppdaterLyd();
+      lagre('paa'); oppdaterPanel(); oppdaterLyd();
     });
     const glider = panel.querySelector('.lu-styrke');
     glider.addEventListener('input', () => {
@@ -157,10 +164,10 @@
       if (!paa && styrke > 0) paa = true;
       oppdaterPanel(); oppdaterLyd();
     });
-    glider.addEventListener('change', lagre);
+    glider.addEventListener('change', () => lagre('styrke', 'paa'));
     const bassGlider = panel.querySelector('.lu-bass');
     bassGlider.addEventListener('input', () => { bass = +bassGlider.value; oppdaterPanel(); oppdaterLyd(); });
-    bassGlider.addEventListener('change', lagre);
+    bassGlider.addEventListener('change', () => lagre('bass'));
     panel.querySelector('.lu-kurve').addEventListener('click', (e) => {
       e.stopPropagation();
       kurve = !kurve;
