@@ -5,30 +5,6 @@ on:
 permissions:
   contents: read
 jobs:
-  test:
-    runs-on: xcode-27
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - run: |
-          [ "$RUNNER_ENVIRONMENT" != self-hosted ] || exit 1
-          cp rulletest/*.swift mote-ios/Mote/
-          sed -i '' 's/^@main$//' mote-ios/Mote/MoteApp.swift
-          sed -i '' 's/@SceneStorage("valgtMote") private var valgt: String?/@State private var valgt: String? = "m1"/' mote-ios/Mote/MoterView.swift
-          sed -i '' 's/private(set) var saker/var saker/' mote-ios/Mote/Store.swift
-          XC=$(ls -d /Applications/Xcode*27*.app | grep -vi "beta\|candidate" | sort -V | tail -1); export DEVELOPER_DIR="$XC/Contents/Developer"; echo "$XC"
-          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; a=sorted((k,x['udid']) for k,v in d.items() for x in v if x['name']=='iPhone Duo'); print(a[-1][1] if a else '')"); echo "UDID $UDID"
-          xcodebuild build -project mote-ios/Mote.xcodeproj -scheme Mote -configuration Debug -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath "$RUNNER_TEMP/dd" > "$RUNNER_TEMP/b.log" 2>&1 || { grep -E "error:" "$RUNNER_TEMP/b.log" | sort -u | head -20 | while read -r l; do echo "::error::$l"; done; tail -30 "$RUNNER_TEMP/b.log"; exit 1; }
-          APP=$(find "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name "*.app" | head -1)
-          xcrun simctl boot "$UDID" || true; xcrun simctl bootstatus "$UDID" -b | tail -1
-          xcrun simctl install "$UDID" "$APP"
-          xcrun simctl launch --stderr="$RUNNER_TEMP/feil.txt" "$UDID" no.sparhell.mote
-          D="$(xcrun simctl get_app_container "$UDID" no.sparhell.mote data)/Documents"
-          for i in $(seq 1 180); do sleep 1; grep -q FERDIG "$D/logg.txt" 2>/dev/null && break; done
-          mkdir -p "$RUNNER_TEMP/ut"; cp "$D"/* "$RUNNER_TEMP/ut/"; echo LOGGSTART; cat "$D/logg.txt"; echo LOGGSLUTT; tail -20 "$RUNNER_TEMP/feil.txt"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: rulletest, path: "${{ runner.temp }}/ut/", retention-days: 3 }
   maal:
     runs-on: xcode-27
     timeout-minutes: 30
