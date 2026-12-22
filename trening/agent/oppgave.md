@@ -45,6 +45,10 @@ Du kjører i en GitHub Actions-maskin med repoet sjekket ut på `main`. Ingen se
    og alle tre skal bygges og ha hver sin funksjonstest. Etter deg kommer en egen kontrollør (`trening/agent/kontroll.md` + `kontroll.py`) som
    sjekker hvert krav mot koden. Det du ikke har laget, får du én runde til på – og står det fortsatt igjen, blir ønsket stående i kø
    til neste kjøring. Skriv aldri i patchnotes, svar eller commit at noe er laget som ikke er laget.
+3c. **Feilrettinger som venter (Tor 22.12.2026):** testede feilrettinger i Løft, 75 Hard, Symptomer og `elisabeth-felles/` legges på `main` med
+   `[skip ci]` og sendes ikke ut alene. De blir med i den neste versjonen hun ber om. Se `git log` siden sist slupne versjon: behold dem,
+   rør dem ikke, og nevn i patchnotes med ett kort punkt det hun faktisk kan merke. Feiler en test på grunn av en slik retting og du ikke
+   får rettet den raskt, tilbakefør akkurat den (`git revert`) – ønsket hennes går alltid foran.
 4. **Kvalitetssjekk – samme regler som `vaner-android/KVALITET.md`.** Før du skriver kode: skriv ned hva hun skal kunne gjøre og hva som
    ikke er sagt, men må være på plass (tomtilstand, hvordan hun kommer dit, lagring, synk). Lag eller utvid en test i
    `<app>-android/app/src/test/java/no/sparhell/<pakke>/Funksjonstester.kt` som trykker seg gjennom appen fra start og sjekker både skjermen og
