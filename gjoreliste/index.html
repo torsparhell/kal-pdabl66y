@@ -1020,10 +1020,11 @@ const LDAG=new Map();
 function lokalDag(s){if(!s)return null;let v=LDAG.get(s);if(v===undefined){const d=new Date(s);v=isNaN(d)?String(s).slice(0,10):iso(d);if(LDAG.size>20000)LDAG.clear();LDAG.set(s,v)}return v}
 /* Når dagsmålet er nådd (Tor 17.12.2026): nye oppgaver etter det øyeblikket teller som morgendagens, så dagsmålet og
    ajour-datoen ikke flytter seg jo mer han jobber. Tidspunktet settes i Supabase (config «dagsmal-nadd»); appen husker også selv når den så målet nådd. */
-let NADD_C=[null,null];
+let NADD_C=[null,null],NADD_L=[null,null];
 function naddKart(){const tx=(CONFIG["dagsmal-nadd"]||{}).tekst||"{}";let k=NADD_C[0]===tx?NADD_C[1]:null;if(!k){k={};try{k=JSON.parse(tx)||{}}catch(e){}NADD_C=[tx,k]}
-  try{const l=localStorage.getItem("dagsmalNadd-"+TODAY);if(l&&(!k[TODAY]||l<k[TODAY]))k={...k,[TODAY]:l}}catch(e){}return k}
-function huskNadd(){try{const n="dagsmalNadd-"+TODAY;if(!localStorage.getItem(n)&&!naddKart()[TODAY])localStorage.setItem(n,new Date().toISOString())}catch(e){}}
+  /* Nettleserlageret leses én gang per dag, ikke for hver oppgave som telles – det ble rundt 15 000 oppslag per tegning (yt-gjoreliste-12) */
+  try{if(NADD_L[0]!==TODAY)NADD_L=[TODAY,localStorage.getItem("dagsmalNadd-"+TODAY)];const l=NADD_L[1];if(l&&(!k[TODAY]||l<k[TODAY]))k={...k,[TODAY]:l}}catch(e){}return k}
+function huskNadd(){try{const n="dagsmalNadd-"+TODAY;if(!localStorage.getItem(n)&&!naddKart()[TODAY]){const na=new Date().toISOString();localStorage.setItem(n,na);NADD_L=[TODAY,na]}}catch(e){}}
 function tellerDag(at){const d=lokalDag(at);if(!d)return d;const k=naddKart()[d];return k&&new Date(at)>=new Date(k)?add(d,1):d}
 function innPaDag(d){return allTasks().filter(t=>!isChore(t)&&(ROWS.tasks[t.id]||{}).origin!=="oppdelt"&&tellerDag(t.at)===d).length}
 const bareBonus=id=>/^(spill-|utsatt-|brev-arkiv-|brev-tom-|hjemme-)/.test(id);
@@ -1793,8 +1794,10 @@ async function lastSi(){lastHendelser();try{const {data}=await sb.from("gjorelis
     SIRADER=levende;if(data.some(r=>r.status==="jobber"))startSiPoll();render()}}catch(e){}}
 function startSiPoll(){if(SIPOLL)return;SIPOLL=setInterval(async()=>{const ider=SIRADER.filter(r=>r.status==="jobber").map(r=>r.id);
   if(!ider.length){clearInterval(SIPOLL);SIPOLL=null;return}
-  try{const {data}=await sb.from("gjoreliste_si").select("*").in("id",ider);(data||[]).forEach(n=>{const i=SIRADER.findIndex(r=>r.id===n.id);if(i<0)return;
-    if(SIRADER[i].status==="jobber"&&n.status==="klar"){SIPULS.add(n.task_id);setTimeout(()=>SIPULS.delete(n.task_id),1500)}SIRADER[i]=n});renderNarLedig()}catch(e){}},3000)}
+  /* Siden tegnes bare når en runde faktisk har fått ny status – før ble hele siden bygget på nytt hvert 3. sekund mens Claude jobbet (yt-gjoreliste-10) */
+  try{const {data}=await sb.from("gjoreliste_si").select("*").in("id",ider);let endret=false;(data||[]).forEach(n=>{const i=SIRADER.findIndex(r=>r.id===n.id);if(i<0)return;
+    if(SIRADER[i].status!==n.status)endret=true;
+    if(SIRADER[i].status==="jobber"&&n.status==="klar"){SIPULS.add(n.task_id);setTimeout(()=>SIPULS.delete(n.task_id),1500)}SIRADER[i]=n});if(endret)renderNarLedig()}catch(e){}},3000)}
 /* Tegner ikke siden på nytt mens Tor skriver – ellers mistet han markøren og teksten (gk-gjoreliste-2-05) */
 let LEDIG_T=null;
 function renderNarLedig(){if(!busy()){clearTimeout(LEDIG_T);LEDIG_T=null;render();return}if(!LEDIG_T)LEDIG_T=setTimeout(()=>{LEDIG_T=null;renderNarLedig()},2000)}

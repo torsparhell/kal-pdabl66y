@@ -1617,6 +1617,8 @@ enum Chains {
 
 extension Store {
     static func isoDate(_ s: String) -> Date? {
+        // Felles tolker med hurtigminne – før ble et regex kjørt for hver rad hver gang (yt-gjoreliste-7)
+        if let d = ISO8601DateFormatter.flex(s) { return d }
         let clean = s.replacingOccurrences(of: #"\.\d+"#, with: "", options: .regularExpression)
         return isoInn.date(from: clean)
     }
