@@ -55,6 +55,8 @@ Gammel kode (før 4.12.2026) leses ikke av de faste kjøringene. Den er delt i f
 Tor starter den planlagte oppgaven «Feiljakt – gammel kode (neste gruppe)» selv når han har kvote til overs (eller skriver «kjør feiljakt gammel kode» i en chat). Vakta legger en påminnelse i gjørelista hver lørdag til alle fem er ferdige.
 Hver kjøring avslutter med en rapport (én linje per feil) i chatten «Feiljakt i appene» og et push-varsel når noe er funnet.
 
+**Krasj og diskskriving:** når et `krasj-…`-funn settes til rettet, sett også versjonen rettingen er i, i `feiljakt_status` id `krasj-rettet-i` (`{"brev-ios": "0.242"}`). Ellers åpner vakta funnet igjen på rapporter fra eldre versjoner (22.12.2026).
+
 ### Hva gjennomgangen ser etter
 - Mønstrene i tabellen over (`feil-sjekk.py --siden <commit>`).
 - I selve diffen, også det skriptet ikke kan se: logikkfeil, feil i kø/synk uten nett, data som kan gå tapt, dobbeltsending, tidssone/dato, ting som ikke er bygget i alle utgavene (iPhone/Mac/nett), sikkerhet (nøkler i koden, tabeller uten RLS, Edge-funksjoner uten tilgangssjekk), og om en feil Tor har meldt finnes i andre apper også.
