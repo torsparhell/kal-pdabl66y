@@ -1,0 +1,64 @@
+# Prøver Hjem for Android UTEN å gi ut noe: tester (oppdiktede data), skjermbilder og et usignert testbygg.
+# Kjører bare på grener som heter hjem-android-prove/… Ingen nøkler og ingen release – utgivelsen er hjem-android.yml på main.
+# Slik: git push origin HEAD:hjem-android-prove/<navn>, og slett grenen når den er grønn.
+
+name: Hjem Android → prøve
+
+on:
+  push:
+    branches: ["hjem-android-prove/**"]
+
+concurrency:
+  group: hjem-android-prove-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  prove:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Mellomlagre Robolectric
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-hjem-${{ hashFiles('hjem-android/app/build.gradle.kts') }}
+          restore-keys: robolectric-
+
+      - name: Bygg (usignert)
+        working-directory: hjem-android
+        run: |
+          set -o pipefail
+          gradle --no-daemon assembleDebug assembleRelease 2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      - name: Tester og skjermbilder
+        working-directory: hjem-android
+        run: |
+          set -o pipefail
+          gradle --no-daemon :app:testDebugUnitTest 2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      - name: Feilsammendrag (kort utdrag for Claude)
+        if: failure()
+        run: python3 .github/scripts/feilsammendrag.py "$RUNNER_TEMP/build.log"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Hjem-skjermbilder
+          path: |
+            hjem-android/app/build/skjermbilder/*.png
+            hjem-android/app/build/reports/tests/
+          if-no-files-found: warn
