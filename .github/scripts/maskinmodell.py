@@ -77,6 +77,7 @@ def fordel(jobber, mac_ledig, github_ledig, ko):
 API = "https://api.github.com/repos/" + os.environ.get("REPO", "torsparhell/kal-pdabl66y")
 _husket = {}
 _stengt = {"til": 0.0}
+sett_runnere = "ikke spurt"      # torsmbp var ute i elleve dager uten at noen så det (11.–22.12.2026), så hver runner nevnes i loggen
 
 
 def hent(sti, runner=False):
@@ -154,7 +155,10 @@ def macer():
     except Exception:
         _stengt["til"] = time.time() + 600      # ikke bruk flere kall på en grense som er nådd
         raise
-    return [r for r in alle if r["name"].startswith("torsmbp") and r["status"] == "online"]
+    mac = [r for r in alle if r["name"].startswith("torsmbp")]
+    global sett_runnere
+    sett_runnere = ", ".join(f"{r['name']} {('opptatt' if r['busy'] else 'ledig') if r['status'] == 'online' else 'IKKE PÅ NETT'}" for r in mac) or "ingen"
+    return [r for r in mac if r["status"] == "online"]
 
 
 def macer_fra_jobber(t):

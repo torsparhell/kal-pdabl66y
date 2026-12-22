@@ -99,6 +99,7 @@ def main():
     hvor = " + ".join(NAVN[s] + (f" [{', '.join(paa[s])}]" if paa["mac"] and paa["github"] else "") for s in paa if paa[s])
     linje = f"Byggemaskin: {hvor} – {grunn}"
     print(linje)
+    print(f"Mac-runnere: {M.sett_runnere}")
     ut = {"mac": "true" if paa["mac"] else "false", "flytt": "ja" if flytt else "nei",
           "anslag_mac": round(max([f[a][2] for a in paa["mac"]], default=0), 1),
           "anslag_github": round(max([f[a][2] for a in paa["github"]], default=0), 1)}
