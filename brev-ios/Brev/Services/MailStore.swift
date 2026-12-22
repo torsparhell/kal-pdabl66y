@@ -83,7 +83,23 @@ final class MailStore: ObservableObject {
         let dismissed = Set(scanCache.dismissed)
         suggestions = scanCache.found.filter { !dismissed.contains($0.key) && $0.value.end > Date() }
         // Vis lista slik den var sist med en gang; synk erstatter den når den er ferdig
-        if let cached = Self.loadCache() {
+        // Innboksen og mappene ligger i hver sin fil (yt-brev-05): innboksen leses med en gang, så lista står der
+        // når første skjerm vises. På iPhone (som alltid åpner i innboksen) leses og dekodes mappene – Sendt, Arkiv
+        // og de andre, ofte mye større enn innboksen – i bakgrunnen rett etterpå. Mac kan åpne rett i en mappe og
+        // leser dem derfor med en gang, som før.
+        if let innboks = Self.lesInnboksCache() {
+            items = innboks
+            #if os(iOS)
+            mapperLest = false
+            Task.detached(priority: .userInitiated) { [weak self] in
+                let mapper = MailStore.lesMappeCache() ?? [:]
+                await self?.leggInnLagredeMapper(mapper)
+            }
+            #else
+            folderItems = Self.lesMappeCache() ?? [:]
+            #endif
+        } else if let cached = Self.loadCache() {
+            // Fila fra før 0.230 (innboks og mapper samlet)
             items = cached.items
             folderItems = cached.folders
         }
@@ -114,7 +130,10 @@ final class MailStore: ObservableObject {
         cacheSaver = Publishers.CombineLatest($items, $folderItems)
             .dropFirst()
             .debounce(for: .seconds(5), scheduler: RunLoop.main)
-            .sink { items, folders in Self.saveCache(items: items, folders: folders) }
+            .sink { [weak self] items, folders in
+                // Mappene skrives ikke før de er lest inn – ellers ville en tom liste skrevet over fila
+                Self.saveCache(items: items, folders: self?.mapperLest == false ? nil : folders)
+            }
         endringsTeller = objectWillChange.sink { [weak self] _ in self?.endringer &+= 1 }
         // Tallene i menyene avhenger også av kontoer, filtre og VIP-lista (yt-brev-15/23)
         ytreTellere = [
@@ -216,25 +235,67 @@ final class MailStore: ObservableObject {
         return try? JSONDecoder().decode(MailCache.self, from: data)
     }
 
+    nonisolated private static var innboksCacheURL: URL {
+        cacheURL.deletingLastPathComponent().appendingPathComponent("brev-epostliste-innboks.json")
+    }
+    nonisolated private static var mappeCacheURL: URL {
+        cacheURL.deletingLastPathComponent().appendingPathComponent("brev-epostliste-mapper.json")
+    }
+    nonisolated private static func lesInnboksCache() -> [MailItem]? {
+        guard let data = try? Data(contentsOf: innboksCacheURL) else { return nil }
+        return try? JSONDecoder().decode([MailItem].self, from: data)
+    }
+    nonisolated private static func lesMappeCache() -> [SpecialFolder: [MailItem]]? {
+        guard let data = try? Data(contentsOf: mappeCacheURL) else { return nil }
+        return try? JSONDecoder().decode([SpecialFolder: [MailItem]].self, from: data)
+    }
+
+    /// False bare mens de lagrede mappene leses i bakgrunnen ved oppstart (iPhone)
+    private var mapperLest = true
+
+    /// Mappene fra disken er lest: de legges inn der ingenting nyere er hentet i mellomtiden
+    private func leggInnLagredeMapper(_ lagret: [SpecialFolder: [MailItem]]) {
+        var ny = folderItems
+        var endret = false
+        for (mappe, liste) in lagret where ny[mappe] == nil {
+            ny[mappe] = liste
+            endret = true
+        }
+        mapperLest = true
+        if endret { folderItems = ny }
+    }
+
     /// Det som sist ble skrevet. Brev Mac skrev hele lista på nytt ved hver oppdatering (hvert 30. sekund),
     /// også når ingenting var endret: 2–8,6 GB skriving i døgnet (krasjrapport 0.100 og 0.106, 12.12.2026).
-    private static var sistLagretCache: Data?
+    private static var sistLagretInnboks: Data?
+    private static var sistLagretMapper: Data?
 
-    private static func saveCache(items: [MailItem], folders: [SpecialFolder: [MailItem]]) {
+    /// `folders` nil = mappene er ikke lest inn ennå og skal ikke skrives
+    private static func saveCache(items: [MailItem], folders: [SpecialFolder: [MailItem]]?) {
         // Kodes i bakgrunnen (MailItem er Sendable): før ble hele lista kodet på hovedtråden ved hver endring,
         // og lista hakket, særlig på Mac (gk-brev-1-09). Sammenligningen med forrige utgave skjer der også.
-        let url = cacheURL
+        let innboksURL = innboksCacheURL, mappeURL = mappeCacheURL, gammelURL = cacheURL
         lagreCacheOppgave?.cancel()
         lagreCacheOppgave = Task.detached(priority: .utility) {
-            guard let data = try? JSONEncoder().encode(MailCache(items: items, folders: folders)),
-                  !Task.isCancelled else { return }
-            let uendret = await MainActor.run { () -> Bool in
-                if data == sistLagretCache { return true }
-                sistLagretCache = data
-                return false
+            guard let innboks = try? JSONEncoder().encode(items), !Task.isCancelled else { return }
+            let mapper = folders.flatMap { try? JSONEncoder().encode($0) }
+            guard !Task.isCancelled else { return }
+            let (skrivInnboks, skrivMapper) = await MainActor.run { () -> (Bool, Bool) in
+                let a = innboks != sistLagretInnboks
+                let b = mapper != nil && mapper != sistLagretMapper
+                if a { sistLagretInnboks = innboks }
+                if b { sistLagretMapper = mapper }
+                return (a, b)
             }
-            if uendret { return }
-            try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            let valg: Data.WritingOptions = [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
+            if skrivInnboks { try? innboks.write(to: innboksURL, options: valg) }
+            if skrivMapper, let mapper { try? mapper.write(to: mappeURL, options: valg) }
+            // Den gamle samlede fila trengs ikke når begge de nye finnes
+            if FileManager.default.fileExists(atPath: gammelURL.path),
+               FileManager.default.fileExists(atPath: innboksURL.path),
+               FileManager.default.fileExists(atPath: mappeURL.path) {
+                try? FileManager.default.removeItem(at: gammelURL)
+            }
         }
     }
     private static var lagreCacheOppgave: Task<Void, Never>?
