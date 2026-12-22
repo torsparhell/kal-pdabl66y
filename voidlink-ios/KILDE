@@ -1,4 +1,4 @@
 # Hvilken commit av Tors VoidLink-fork som bygges (torsparhell/VoidLink-previously-moonlight-zwm, grenen tor).
 # Endres denne fila på main, bygges appen og sendes til TestFlight.
-REF=dc6e11711dec9bcaa20f1c650f060efdc28de258
-VERSJON=0.1.24
+REF=afab32f45eafeaeac43cf6d85d238a47803c8baf
+VERSJON=0.1.25

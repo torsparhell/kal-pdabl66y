@@ -35,3 +35,5 @@ Alle kjøres som den påloggede brukeren, også når Vibepollo er en tjeneste. D
 | 60 | 2,33 | 1,00 |
 
 Spill som leser musa rått (raw input), bryr seg ikke om akselerasjonen og påvirkes ikke.
+
+**Indre skjerm (23.12.2026):** akselerasjonen i Windows er av også der, men Moonbum (fra 0.1.25) lager den samme kurven selv ut fra tabellen over. Endres tabellen, endre `MoonbumAcceleration` i forken.
