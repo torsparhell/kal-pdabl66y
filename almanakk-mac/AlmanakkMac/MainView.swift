@@ -64,6 +64,8 @@ struct MainView: View {
             .feilbanner(Binding(get: { AlmanakkSynk.shared.innloggetSom == nil ? nil : forslag.feil },
                                 set: { forslag.feil = $0 }),
                         tjeneste: "Finn et tidspunkt", sted: "moteforslag-liste", provIgjen: { await forslag.hent() })
+            // Forslaget fra Gjøreliste tas bort når han går videre til en annen dag
+            .onChange(of: ui.dato) { _, dag in calendar.glemForslag(utenom: dag) }
             .task(id: CalendarMath.monthKey(ui.dato)) {
                 await calendar.ensureLoaded(around: ui.dato, vist: true)
             }

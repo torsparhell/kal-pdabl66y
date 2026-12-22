@@ -179,7 +179,7 @@ struct MacUkeRad: View {
 
     var body: some View {
         let dager = (0..<7).map { CalendarMath.add(.day, $0, to: mandag) }
-        let hendelser = dager.map { calendar.events(on: $0) }
+        let hendelser = dager.map { calendar.visteHendelser($0) }
         let spenn = MacSpenn.legg(hendelser, bånd: MacRegler.erBånd, forsteDag: mandag) { calendar.calendar($0.calendarKey)?.name }
         let linjer = max(1, Int((høyde - topp - 4) / linje))
 
@@ -206,7 +206,13 @@ struct MacUkeRad: View {
                         }
                     }
                     ForEach(spenn.filter { $0.linje < linjer }) { s in
-                        bånd(s, bredde: bredde)
+                        if s.event.erForslag {
+                            MacForslagMerke(event: s.event)
+                                .frame(width: CGFloat(s.x1 - s.x0) * bredde - 4, height: linje - 2)
+                                .offset(x: CGFloat(s.x0) * bredde + 2, y: topp + CGFloat(s.linje) * linje)
+                        } else {
+                            bånd(s, bredde: bredde)
+                        }
                     }
                 }
             }
@@ -241,8 +247,12 @@ struct MacUkeRad: View {
             .padding(.horizontal, 4)
             Color.clear.frame(height: CGFloat(reservert) * linje)
             ForEach(viste) { e in
-                MacHendelseLinje(event: e, dag: dag)
-                    .frame(height: linje)
+                if e.erForslag {
+                    MacForslagMerke(event: e).padding(.horizontal, 2).frame(height: linje - 1).padding(.bottom, 1)
+                } else {
+                    MacHendelseLinje(event: e, dag: dag)
+                        .frame(height: linje)
+                }
             }
             if skjult > 0 {
                 Text("\(skjult) til")

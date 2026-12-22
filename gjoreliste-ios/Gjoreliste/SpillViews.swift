@@ -1410,7 +1410,7 @@ struct UkeBrikke: View {
             var del = Array(ord.prefix(n))
             if n < ord.count {   // ikke slutt på en løs parentes, strek eller et komma
                 while let s = del.last, s.trimmingCharacters(in: .punctuationCharacters.union(.symbols)).isEmpty { del.removeLast() }
-                if let s = del.last { del[del.count - 1] = s.trimmingCharacters(in: CharacterSet(charactersIn: "(,;:–-/&")) }
+                if let s = del.last { del[del.count - 1] = s.trimmingCharacters(in: CharacterSet(charactersIn: "\u{28},;:–-/&")) }
             }
             if del.isEmpty { continue }
             let alt = (klokke.map { [$0] } ?? []) + del
@@ -1447,6 +1447,52 @@ struct UkeKort: View {
     @AppStorage(UkeValg.skjulteNokkel) private var skjulte = ""
     /// Uka rundt datoen Claude foreslår – ikke uka avtalen ble laget i (21.12.2026: viste 18.–24. desember for 21. januar)
     private var senter: String { avtale.forslag_dato ?? avtale.dato }
+
+    private func forslagTekst(_ fd: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(String(Day.langDato(fd).prefix(1)).uppercased() + String(Day.langDato(fd).dropFirst()))
+                .font(.subheadline.weight(.semibold))
+            Text(avtale.forslag_tekst ?? "Claudes forslag").font(.caption).foregroundStyle(.secondary)
+        }
+    }
+    @ViewBuilder private func svarKnapp(_ fd: String) -> some View {
+        if avtale.godtatt == nil {
+            Button { Task { await store.godtaAvtaleDato(task, fd) } } label: {
+                KnappEtikett(tekst: "Godta", symbol: "checkmark", hoyde: 28).font(.subheadline)
+            }
+            .buttonStyle(.borderedProminent).tint(accent)
+        } else {
+            Button { Task { await store.godtaAvtaleDato(task, nil) } } label: {
+                KnappEtikett(tekst: "Angre", symbol: "arrow.uturn.backward", hoyde: 28).font(.subheadline)
+            }
+            .buttonStyle(.bordered).tint(.secondary)
+        }
+    }
+    private var almanakkKnapp: some View {
+        Button { aapneAlmanakk() } label: {
+            KnappEtikett(tekst: "Almanakk", symbol: "calendar", hoyde: 28).font(.subheadline)
+                .padding(.horizontal, 10)
+                .overlay { Capsule().strokeBorder(accent, lineWidth: 1) }
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain).foregroundStyle(accent)
+        .accessibilityLabel("Åpne i Almanakk")
+    }
+    /// Lenken Almanakk leser (felles/Kalender/Gjoremalsforslag.swift). Dagen er den som er valgt i uka.
+    private func aapneAlmanakk() {
+        var c = URLComponents(); c.scheme = "almanakk"; c.host = "forslag"
+        c.queryItems = [URLQueryItem(name: "dato", value: visDag), URLQueryItem(name: "tittel", value: Store.todyTittel(task.t).0),
+                        URLQueryItem(name: "id", value: task.id)]
+        guard let url = c.url else { return }
+        Haptikk.valg()
+        #if os(macOS)
+        if NSWorkspace.shared.urlForApplication(toOpen: url) != nil { NSWorkspace.shared.open(url) } else { store.visFeil("Almanakk er ikke installert her.", kode: "Almanakk · finnes ikke") }
+        #else
+        UIApplication.shared.open(url) { ok in
+            if !ok { MainActor.assumeIsolated { Store.shared.visFeil("Almanakk er ikke installert her.", kode: "Almanakk · finnes ikke") } }
+        }
+        #endif
+    }
 
     var body: some View {
         let start = store.ukeStart(senter)
@@ -1514,23 +1560,13 @@ struct UkeKort: View {
                 }
             }
             if let fd = avtale.forslag_dato {
-                HStack(spacing: 8) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(String(Day.langDato(fd).prefix(1)).uppercased() + String(Day.langDato(fd).dropFirst()))
-                            .font(.subheadline.weight(.semibold))
-                        Text(avtale.forslag_tekst ?? "Claudes forslag").font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer(minLength: 6)
-                    if avtale.godtatt == nil {
-                        Button { Task { await store.godtaAvtaleDato(task, fd) } } label: {
-                            KnappEtikett(tekst: "Godta", symbol: "checkmark", hoyde: 28).font(.subheadline)
-                        }
-                        .buttonStyle(.borderedProminent).tint(accent)
-                    } else {
-                        Button { Task { await store.godtaAvtaleDato(task, nil) } } label: {
-                            KnappEtikett(tekst: "Angre", symbol: "arrow.uturn.backward", hoyde: 28).font(.subheadline)
-                        }
-                        .buttonStyle(.bordered).tint(.secondary)
+                // «Almanakk» viser den valgte dagen med forslaget blant avtalene (Tor 22.12.2026). Får knappen ikke plass på
+                // linja, står den under datoen – teksten brytes og kuttes aldri.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { forslagTekst(fd).fixedSize(); Spacer(minLength: 6); almanakkKnapp; svarKnapp(fd) }
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 8) { forslagTekst(fd); Spacer(minLength: 6); svarKnapp(fd) }
+                        almanakkKnapp
                     }
                 }
                 if avtale.godtatt != nil {

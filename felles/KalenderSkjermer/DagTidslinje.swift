@@ -95,7 +95,7 @@ struct DagTidslinje: View {
     }
 
     private func blokk(_ e: CalEvent, kompakt: Bool) -> some View {
-        let farge = calendar.calendar(e.calendarKey)?.color ?? Theme.accent
+        let farge = e.erForslag ? Color.orange : (calendar.calendar(e.calendarKey)?.color ?? Theme.accent)
         return HStack(alignment: .top, spacing: 6) {
             RoundedRectangle(cornerRadius: 2).fill(farge).frame(width: 3)
             VStack(alignment: .leading, spacing: 1) {
@@ -109,6 +109,7 @@ struct DagTidslinje: View {
         .padding(.vertical, 3).padding(.trailing, 4)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(farge.opacity(scheme == .dark ? 0.28 : 0.16), in: RoundedRectangle(cornerRadius: 5))
+        .modifier(ForslagHvis(e.erForslag))
         .contentShape(Rectangle())
     }
 

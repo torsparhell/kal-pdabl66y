@@ -24,6 +24,8 @@ final class CalendarStore: ObservableObject {
     private(set) var dagVersjon = 0
     /// Kontoer der Brev må få tilgang til kalenderen (ny Google-innlogging)
     @Published private(set) var needsAccess: Set<UUID> = []
+    /// Forslag fra Gjøreliste som vises midlertidig. Bare i minnet – lagres og synkes aldri (Gjoremalsforslag.swift).
+    @Published var forslag: Gjoremalsforslag?
     /// Feilen som vises i banneret øverst (designgjennomgang 20.12.2026: banner i stedet for popup).
     /// Settes den direkte, lagres den i feilloggen; `meldFeil` gir også tjeneste og feilkode.
     @Published var error: String? {
