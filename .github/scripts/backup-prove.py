@@ -123,16 +123,27 @@ def main():
     galt = 0
     if modus == "kopi":
         # Originalen har fått nye rader siden kopien ble tatt: avvik er tabeller som mangler, er tomme eller har under 80 %
-        borte = [t for t in r0 if t not in r1]
+        # Tabeller laget etter kopien har høyere nummer (oid) i originalen enn alle som er med: de er nye, ikke tapt
+        oid = json.loads(spor(kilde, "select json_object_agg(n.nspname || '.' || c.relname, c.oid::bigint) from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.relkind = 'r' and n.nspname in ('public', 'budsjett')", les=True))
+        grense = max(oid[t] for t in r1 if t in oid)
+        nye = [t for t in r0 if t not in r1 and oid.get(t, 0) > grense]
+        borte = [t for t in r0 if t not in r1 and t not in nye]
         tomme = [t for t in r0 if r0[t] > 0 and r1.get(t) == 0]
         faa = [t for t in r0 if r0[t] >= 20 and 0 < r1.get(t, 0) < 0.8 * r0[t]]
         print(f"{'rader i alt':52}{sum(r0.values()):>10}{sum(r1.values()):>10}")
-        print(f"Tabeller som mangler: {len(borte)}. Tomme i kopien: {len(tomme)}. Med under 80 % av radene: {len(faa)}")
+        print(f"Tabeller laget etter kopien: {len(nye)}. Tabeller som mangler: {len(borte)}. Tomme i kopien: {len(tomme)}. Med under 80 % av radene: {len(faa)}")
         alder = spor(LOKAL, "select coalesce(round(extract(epoch from now() - max(created_at)) / 3600)::int, 9999) from public.tasks")
         print(f"Nyeste gjøremål i kopien er {alder} timer gammelt")
         galt = len(borte) + len(tomme) + (int(alder) > 72)
-        bruker = spor(LOKAL, "select count(*) from auth.users")
-        print(f"Innlogginger (auth) hentet tilbake: {bruker} av {spor(kilde, 'select count(*) from auth.users', les=True)}")
+        auth = "select count(*) || '/' || (select count(*) from auth.identities) from auth.users"
+        print(f"Brukere/innloggingsmåter: original {spor(kilde, auth, les=True)}, hentet {spor(LOKAL, auth)}")
+        # Andre forsøk på auth: bare data, uten kontroll av rekkefølgen (tabellene finnes fra før i et nytt prosjekt)
+        spor(LOKAL, "truncate auth.users cascade")
+        sqlfil = ARB / "auth.sql"
+        kjor([BIN + "pg_restore", "--data-only", "--schema=auth", "--exclude-schema=public", "-f", str(sqlfil), str(dump)])
+        sqlfil.write_text("set session_replication_role = replica;\n" + sqlfil.read_text())
+        kjor([BIN + "psql", LOKAL, "-X", "-q", "-v", "ON_ERROR_STOP=0", "-v", "VERBOSITY=sqlstate", "-f", str(sqlfil)], ut=ARB / "auth.logg")
+        print(f"  … med riktig fremgangsmåte for auth: {spor(LOKAL, auth)}")
     apne = f1["av dem med utvidede rettigheter"] - f0["av dem med utvidede rettigheter"]
     print(f"Funksjoner som blir stående åpne for alle etter gjenoppretting: {apne}")
     print(f"Setninger som feilet: {sum(feil.values())}")
