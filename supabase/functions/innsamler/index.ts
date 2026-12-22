@@ -613,6 +613,12 @@ const RSS_RESERVE: Record<string, string[]> = {
   frifagbevegelse: ["https://frifagbevegelse.no/rss", "https://frifagbevegelse.no/service/rss",
     "https://www.frifagbevegelse.no/rss/rss-frifagbevegelse/index.xml", "https://frifagbevegelse.no/?lab_viewport=rss"],
 };
+// Bare faste nettsteder (beredskap 22.12.2026): adressene står i databasen, og en adresse kan bære tekst ut. Ny kilde = ny linje her.
+const RSS_VERTER = new Set(["frifagbevegelse.no", "www.frifagbevegelse.no"]);
+const rssTillatt = (u: string) => {
+  try { const a = new URL(u); return a.protocol === "https:" && RSS_VERTER.has(a.hostname) && a.search.length < 60 && a.pathname.length < 100; }
+  catch { return false; }
+};
 const tagg = (x: string, t: string) => {
   const m = x.match(new RegExp(`<${t}[^>]*>([\\s\\S]*?)<\\/${t}>`, "i"));
   return m ? m[1].replace(/^<!\[CDATA\[([\s\S]*)\]\]>$/, "$1").trim() : "";
@@ -623,6 +629,7 @@ async function rss(rapport: string[]) {
     const urler = [kilde.url, ...(RSS_RESERVE[kilde.id] ?? [])].filter((u, i, a) => u && a.indexOf(u) === i);
     let ok = false, sisteFeil = "";
     for (const url of urler) {
+      if (!rssTillatt(url)) { sisteFeil = "adressen er ikke på lista over faste nettsteder"; continue; }
       try {
         const r = await fetch(url, { headers: { "user-agent": "Mozilla/5.0 (innsamler)", accept: "application/rss+xml, application/xml, text/xml" } });
         const x = await r.text();
