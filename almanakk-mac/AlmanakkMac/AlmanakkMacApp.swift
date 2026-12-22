@@ -34,6 +34,24 @@ struct AlmanakkMacApp: App {
         }
     }
 
+    /// Klikk i widgeten (22.12.2026), som på iPhone: «+» er skjemaet for i dag, en hendelse vises i panelet
+    private func åpne(_ lenke: Kalenderlenke) {
+        guard !accounts.accounts.isEmpty else { return }
+        if case .ny = lenke {
+            if !ui.arkÅpent { ui.nyHendelse(Date()) }   // et skjema han holder på med, byttes ikke ut
+            return
+        }
+        ui.søk = ""; ui.søkAktiv = false
+        if case .hendelse(let id, let dato) = lenke {
+            ui.visPanel = true
+            ui.valgtHendelse = id   // vises i panelet så snart hendelsen er hentet
+            ui.gaaTil(dato ?? Date())
+        } else {
+            ui.valgtHendelse = nil
+            ui.iDag()
+        }
+    }
+
     var body: some Scene {
         Window("Almanakk", id: "main") {
             MainView()
@@ -52,6 +70,7 @@ struct AlmanakkMacApp: App {
                         calendar.forslag = f
                         return
                     }
+                    if let lenke = Kalenderlenke(url) { åpne(lenke); return }
                     guard url.isFileURL else { return }
                     // Uten konto skjedde ingenting: nå åpnes fila når kontoen er lagt til (gjennomgang 21.12.2026)
                     if accounts.accounts.isEmpty { ventendeFil = url; return }
@@ -100,6 +119,11 @@ struct Miljø: ViewModifier {
 
 // Visning, Flytting og MacUI ligger i felles/KalenderSkjermerMac/MacKalenderUI.swift (3.12.2026)
 
+extension MacUI {
+    /// Et skjema, et ark eller slettevalget er oppe
+    var arkÅpent: Bool { skjema != nil || dupliser != nil || hurtig || slettValgt }
+}
+
 /// Menylinja med hurtigtaster
 struct AlmanakkCommands: Commands {
     @ObservedObject var ui: MacUI
@@ -115,7 +139,7 @@ struct AlmanakkCommands: Commands {
 
     /// Et skjema eller ark er oppe: hurtigtastene skal ikke bytte det ut (⌘E og ⌘⇧N kastet det Tor holdt på med)
     /// eller åpne «Slette?» mens han skriver (⌘⌫ i et tekstfelt) – feiljakt 13.12.2026
-    private var arkApent: Bool { ui.skjema != nil || ui.dupliser != nil || ui.hurtig || ui.slettValgt }
+    private var arkApent: Bool { ui.arkÅpent }
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
@@ -196,13 +220,4 @@ struct AlmanakkCommands: Commands {
             Divider()
         }
     }
-}
-
-/// Mac har ingen widgets ennå; kalenderkoden kaller denne når data endres.
-@MainActor
-final class WidgetBridge {
-    static let shared = WidgetBridge()
-    weak var calendar: CalendarStore?
-    var weather: [Date: DayWeather] = [:]
-    func scheduleWrite() {}
 }

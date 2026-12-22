@@ -489,3 +489,77 @@ final class ListeTester: XCTestCase {
         XCTAssertEqual(["cloud.sun.snow.fill", "cloud.sleet.fill", "cloud.sun.rain.fill", "cloud.sun.fill"].map(Vaerord.ord), ["snø", "sludd", "regnbyger", "delvis skyet"])
     }
 }
+
+/// Widgetene på iPhone og Mac: hva som vises, hva som får plass, og lenkene inn i appen (22.12.2026)
+final class WidgetTester: XCTestCase {
+    private func bilde(_ h: [WidgetSnapshot.Event]) -> WidgetSnapshot {
+        WidgetSnapshot(updated: tid("2027-01-18 08:00"), calendars: [.init(key: "k", name: "Test", colorHex: "#000000"), .init(key: "b", name: "Bursdager", colorHex: "#000000")],
+                       sets: [.init(id: "s", name: "Bare test", keys: ["k"])], activeSetID: nil, hideBirthdays: false, events: h,
+                       weather: [.init(day: tid("2027-01-18"), icon: "sun.max.fill", high: -4, low: -9)])
+    }
+    private func h(_ id: String, _ fra: String, _ til: String, heldag: Bool = false, kal: String = "k") -> WidgetSnapshot.Event {
+        .init(id: id, calendarKey: kal, title: id, start: tid(fra), end: tid(til), allDay: heldag, location: nil, birthday: kal == "b")
+    }
+    private lazy var uke = bilde([h("kveld", "2027-01-18 13:00", "2027-01-18 22:10"), h("kontor", "2027-01-19 09:00", "2027-01-19 12:00"),
+                                  h("mote", "2027-01-19 16:00", "2027-01-19 19:00"), h("kurs", "2027-01-20 15:00", "2027-01-20 17:00"),
+                                  h("bursdag", "2027-01-19", "2027-01-20", heldag: true, kal: "b")])
+    private func ider(_ d: [WidgetDay]) -> [[String]] { d.map { $0.items.map(\.id) } }
+
+    func testDageneIWidgeten() {
+        let e = EntryBuilder.entry(at: tid("2027-01-18 08:00"), settID: "app", visVaer: true, snap: .some(uke))
+        XCTAssertEqual(ider(e.days), [["kveld"], ["bursdag", "kontor", "mote"], ["kurs"]])
+        XCTAssertEqual(e.days[0].weather?.high, -4)
+        XCTAssertEqual(e.next?.id, "kveld")
+        XCTAssertEqual(ider(EntryBuilder.entry(at: tid("2027-01-18 08:00"), settID: "s", visVaer: false, snap: .some(uke)).days)[1], ["kontor", "mote"], "bare settet")
+        XCTAssertEqual(ider(EntryBuilder.entry(at: tid("2027-01-18 22:30"), settID: nil, visVaer: false, snap: .some(uke)).days)[0], [], "i dag står der selv om alt er ferdig")
+        XCTAssertFalse(EntryBuilder.entry(at: Date(), settID: nil, visVaer: true, snap: .some(nil)).hasData)
+    }
+
+    func testHvaSomFaarPlass() {
+        let dager = EntryBuilder.entry(at: tid("2027-01-18 08:00"), settID: "s", visVaer: false, snap: .some(uke)).days
+        // Middels på iPhone: sju linjer. Liten: seks, og den tredje dagen får ikke plass
+        XCTAssertEqual(Widgetliste.fyll(dager, plass: 7) { _ in 1 }.days.map { $0.items.count }, [1, 2, 1])
+        XCTAssertEqual(Widgetliste.fyll(dager, plass: 6) { _ in 1 }.days.map { $0.items.count }, [1, 2])
+        // To linjer per hendelse og for lite plass: resten telles, og «2 hendelser til» får linja til den siste
+        let lav = Widgetliste.fyll(dager, plass: 6) { _ in 2 }
+        XCTAssertEqual(lav.days.map { $0.items.count }, [1, 0]); XCTAssertEqual(lav.hidden, 2)
+        // Mac, punkter: liten (138 høy) viser i dag og i morgen, stor (350 høy) alle tre dagene
+        let liten = Widgetliste.fyll(dager, plass: 138, hode: 27, linje: 21) { $0.id == "kveld" ? 36 : 21 }
+        XCTAssertEqual(liten.days.map { $0.items.count }, [1, 2])
+        XCTAssertEqual(Widgetliste.fyll(dager, plass: 350, hode: 27, linje: 21) { _ in 36 }.days.map { $0.items.count }, [1, 2, 1])
+    }
+
+    func testLenkeneInnIAppen() {
+        let l = Kalenderlenke.hendelse(id: "konto|a+b@test.no&x|abc_20270119T150000Z", dato: tid("2027-01-19 16:00"))
+        XCTAssertEqual(Kalenderlenke(l.url), l)
+        XCTAssertEqual(Kalenderlenke(URL(string: "almanakk://new")!), .ny)
+        XCTAssertEqual(Kalenderlenke(URL(string: "almanakk://today")!), .iDag)
+        XCTAssertNil(Kalenderlenke(URL(string: "almanakk://event")!), "uten id")
+        XCTAssertNil(Kalenderlenke(URL(string: "almanakk://forslag?dato=2027-01-19")!))
+        XCTAssertNil(Kalenderlenke(URL(string: "https://new")!))
+    }
+}
+
+@MainActor
+final class WidgetskriverTester: XCTestCase {
+    func testBildetTilWidgetene() async {
+        let kal = GCalendar(accountID: UUID(), calendarID: "test", name: "Test", colorHex: "#000000", writable: true, primary: true, eier: true)
+        await Maanedslager().skriv(hendelser: [], maaneder: [], kalendere: [kal])
+        FalsktNett.utenNett()
+        let s = CalendarStore(accounts: AccountStore(), settings: SettingsStore())
+        for (id, dag) in [("1", "2027-01-19"), ("2", "2027-01-20"), ("3", "2027-03-01")] {
+            let e = hendelse(dag + " 10:00", dag + " 11:00", id: kal.id + "|" + id, eventID: id)
+            s.allEvents[e.id] = e
+        }
+        s.settings.hiddenEvents = ["2"]
+        s.rebuild()
+        let b = Widgetskriver.bilde(s, vaer: [:], from: tid("2027-01-18"), days: 33, jobb: nil)
+        XCTAssertEqual(b.events.map(\.id), [kal.id + "|1"], "skjulte hendelser og måneden etter er ikke med")
+        var senere = b; senere.updated = Date(timeIntervalSince1970: 0)
+        XCTAssertEqual(Widgetskriver.avtrykk(b, dag: tid("2027-01-18")), Widgetskriver.avtrykk(senere, dag: tid("2027-01-18")), "tidspunktet alene gir ingen ny skriving")
+        XCTAssertNotEqual(Widgetskriver.avtrykk(b, dag: tid("2027-01-18")), Widgetskriver.avtrykk(b, dag: tid("2027-01-19")), "ny dag skrives alltid")
+        s.settings.hiddenEvents = []
+        b.save()
+        XCTAssertEqual(WidgetSnapshot.load()?.events, b.events)
+    }
+}

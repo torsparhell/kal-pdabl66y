@@ -5,17 +5,114 @@
 	};
 	objectVersion = 77;
 	objects = {
+		AB0000000000000000000001 = {
+			isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = AlmanakkWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		AB0000000000000000000002 = {
+			isa = PBXFileSystemSynchronizedRootGroup; name = AlmanakkWidgets; path = ../almanakk-ios/AlmanakkWidgets; sourceTree = "<group>";
+		};
+		AB0000000000000000000003 = {
+			isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "AlmanakkMacWidgets-Info.plist"; sourceTree = "<group>";
+		};
+		AB0000000000000000000004 = {
+			isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = AlmanakkMacWidgets.entitlements; sourceTree = "<group>";
+		};
+		AB0000000000000000000005 = {
+			isa = PBXBuildFile; fileRef = AB0000000000000000000001; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); };
+		};
+		AB0000000000000000000006 = {
+			isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = ( AB0000000000000000000005, ); name = "Embed Foundation Extensions"; runOnlyForDeploymentPostprocessing = 0;
+		};
+		AB0000000000000000000010 = {
+			isa = PBXNativeTarget; buildConfigurationList = AB0000000000000000000015; buildPhases = ( AB0000000000000000000011, AB0000000000000000000012, AB0000000000000000000013, ); buildRules = ( ); dependencies = ( ); fileSystemSynchronizedGroups = ( AB0000000000000000000002, AA0000000000000000000033, ); name = AlmanakkWidgets; packageProductDependencies = ( ); productName = AlmanakkWidgets; productReference = AB0000000000000000000001; productType = "com.apple.product-type.app-extension";
+		};
+		AB0000000000000000000011 = {
+			isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = ( ); runOnlyForDeploymentPostprocessing = 0;
+		};
+		AB0000000000000000000012 = {
+			isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = ( ); runOnlyForDeploymentPostprocessing = 0;
+		};
+		AB0000000000000000000013 = {
+			isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = ( ); runOnlyForDeploymentPostprocessing = 0;
+		};
+		AB0000000000000000000015 = {
+			isa = XCConfigurationList; buildConfigurations = ( AB0000000000000000000016, AB0000000000000000000017, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;
+		};
+		AB0000000000000000000016 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = AlmanakkMacWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 58JTXHRBED;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "AlmanakkMacWidgets-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Almanakk;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.11.74;
+				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.almanakk.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		AB0000000000000000000017 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = AlmanakkMacWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 58JTXHRBED;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "AlmanakkMacWidgets-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Almanakk;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.11.74;
+				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.almanakk.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		AB0000000000000000000018 = {
+			isa = PBXContainerItemProxy; containerPortal = AA0000000000000000000001; proxyType = 1; remoteGlobalIDString = AB0000000000000000000010; remoteInfo = AlmanakkWidgets;
+		};
+		AB0000000000000000000019 = {
+			isa = PBXTargetDependency; target = AB0000000000000000000010; targetProxy = AB0000000000000000000018;
+		};
 		AA0000000000000000000001 = {
-			isa = PBXProject; attributes = { BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 2600; LastUpgradeCheck = 2600; TargetAttributes = { AA0000000000000000000010 = { CreatedOnToolsVersion = 26.0; }; }; }; buildConfigurationList = AA0000000000000000000020; developmentRegion = nb; hasScannedForEncodings = 0; knownRegions = ( en, Base, nb, ); mainGroup = AA0000000000000000000002; minimizedProjectReferenceProxies = 1; packageReferences = ( FE0000000000000000000001, ); preferredProjectObjectVersion = 77; productRefGroup = AA0000000000000000000003; projectDirPath = ""; projectRoot = ""; targets = ( AA0000000000000000000010, );
+			isa = PBXProject; attributes = { BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 2600; LastUpgradeCheck = 2600; TargetAttributes = { AA0000000000000000000010 = { CreatedOnToolsVersion = 26.0; }; AB0000000000000000000010 = { CreatedOnToolsVersion = 26.0; }; }; }; buildConfigurationList = AA0000000000000000000020; developmentRegion = nb; hasScannedForEncodings = 0; knownRegions = ( en, Base, nb, ); mainGroup = AA0000000000000000000002; minimizedProjectReferenceProxies = 1; packageReferences = ( FE0000000000000000000001, ); preferredProjectObjectVersion = 77; productRefGroup = AA0000000000000000000003; projectDirPath = ""; projectRoot = ""; targets = ( AA0000000000000000000010, AB0000000000000000000010, );
 		};
 		AA0000000000000000000002 = {
-			isa = PBXGroup; children = ( AA0000000000000000000030, AA0000000000000000000031, AA0000000000000000000032, AA0000000000000000000033, AA0000000000000000000040, AA0000000000000000000041, AA0000000000000000000003, FE0000000000000000000010, FE0000000000000000000012, ); sourceTree = "<group>";
+			isa = PBXGroup; children = ( AA0000000000000000000030, AA0000000000000000000031, AA0000000000000000000032, AA0000000000000000000033, AA0000000000000000000040, AA0000000000000000000041, AB0000000000000000000002, AB0000000000000000000003, AB0000000000000000000004, AA0000000000000000000003, FE0000000000000000000010, FE0000000000000000000012, ); sourceTree = "<group>";
 		};
 		AA0000000000000000000003 = {
-			isa = PBXGroup; children = ( AA0000000000000000000011, ); name = Products; sourceTree = "<group>";
+			isa = PBXGroup; children = ( AA0000000000000000000011, AB0000000000000000000001, ); name = Products; sourceTree = "<group>";
 		};
 		AA0000000000000000000010 = {
-			isa = PBXNativeTarget; buildConfigurationList = AA0000000000000000000021; buildPhases = ( AA0000000000000000000050, AA0000000000000000000051, AA0000000000000000000052, ); buildRules = ( ); dependencies = ( ); packageProductDependencies = ( FE0000000000000000000002, ); fileSystemSynchronizedGroups = ( AA0000000000000000000030, AA0000000000000000000031, AA0000000000000000000032, AA0000000000000000000033, FE0000000000000000000010, FE0000000000000000000012, ); name = AlmanakkMac; productName = Almanakk; productReference = AA0000000000000000000011; productType = "com.apple.product-type.application";
+			isa = PBXNativeTarget; buildConfigurationList = AA0000000000000000000021; buildPhases = ( AA0000000000000000000050, AA0000000000000000000051, AA0000000000000000000052, AB0000000000000000000006, ); buildRules = ( ); dependencies = ( AB0000000000000000000019, ); packageProductDependencies = ( FE0000000000000000000002, ); fileSystemSynchronizedGroups = ( AA0000000000000000000030, AA0000000000000000000031, AA0000000000000000000032, AA0000000000000000000033, FE0000000000000000000010, FE0000000000000000000012, ); name = AlmanakkMac; productName = Almanakk; productReference = AA0000000000000000000011; productType = "com.apple.product-type.application";
 		};
 		AA0000000000000000000011 = {
 			isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Almanakk.app; sourceTree = BUILT_PRODUCTS_DIR;

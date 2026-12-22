@@ -19,6 +19,7 @@ Bygges av `.github/workflows/almanakk-mac.yml` og sendes til TestFlight.
 - **Søk (⌘F)** i tittel, sted, notater og deltakere, fem år tilbake og to år fram.
 - **Sidemeny**: minikalender, kalendersett, kalenderne per konto med avkryssing (endrer settet som vises).
 - **Menylinja**: kalenderikon med fritekstfelt og de neste sju dagene.
+- **Widget på skrivebordet og i varslingssenteret** («Hendelsesliste», tre størrelser): høyreklikk på skrivebordet → Rediger widgeter → Almanakk. Viser det appen sist hentet.
 - **Innstillinger (⌘,)**: Google-kontoer, standardkalender og kalendersett, utseende, bursdager, varsler, vær og synk.
 - Henter på nytt hvert 5. minutt og når appen kommer fram (⌘R for nå). Fungerer uten nett (kø som på iPhone).
 

@@ -57,16 +57,21 @@ struct WidgetSnapshot: Codable {
     /// Klokkeslett i ukevisningen på klokka: "A" = sluttid høyrestilt under navnet, "B" = start og slutt på én linje over (Tor 7.12.2026)
     var klokkeTider: String? = nil
 
-    /// Delt nøkkelring-gruppe (team-prefiks + navn). Står også i begge .entitlements-filene.
+    /// Delt nøkkelring-gruppe (team-prefiks + navn). Står også i .entitlements-filene (iPhone og Mac, app og widget).
     static let accessGroup = "58JTXHRBED.no.sparhell.almanakk.shared"
     static let kind = "AlmanakkEventList"
     private static let account = "widget-snapshot"
 
     private static var query: [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword,
-         kSecAttrService as String: "no.sparhell.almanakk",
-         kSecAttrAccount as String: account,
-         kSecAttrAccessGroup as String: accessGroup]
+        var q: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                kSecAttrService as String: "no.sparhell.almanakk",
+                                kSecAttrAccount as String: account,
+                                kSecAttrAccessGroup as String: accessGroup]
+        #if os(macOS)
+        // Delte grupper finnes bare i den nye nøkkelringen på Mac (som Keychain.swift)
+        q[kSecUseDataProtectionKeychain as String] = true
+        #endif
+        return q
     }
 
     static func load() -> WidgetSnapshot? {

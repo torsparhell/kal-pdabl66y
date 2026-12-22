@@ -1,6 +1,6 @@
 # Bygger Mac-utgaven av kalenderappen Almanakk og sender den til TestFlight.
 # Kjører når noe i almanakk-mac/ eller den delte koden i almanakk-ios/Almanakk (Models, Services,
-# Theme.swift, Support.swift, almanakk-ios/Shared og felles/) endres på main, eller manuelt (Actions → Run workflow).
+# Theme.swift, Support.swift, almanakk-ios/Shared, almanakk-ios/AlmanakkWidgets og felles/) endres på main, eller manuelt (Actions → Run workflow).
 #
 # Trenger hemmelighetene ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 og APPLE_TEAM_ID (felles for alle appene).
 
@@ -16,6 +16,7 @@ on:
       - "almanakk-ios/Almanakk/Theme.swift"
       - "almanakk-ios/Almanakk/Support.swift"
       - "almanakk-ios/Shared/**"
+      - "almanakk-ios/AlmanakkWidgets/**"
       # Bare de delene av felles/ appen bruker (Tor 15.12.2026: en endring i Regnskaps felleskode skal ikke bygge denne appen)
       - "felles/Package.swift"
       - "felles/Sources/Felles/**"
@@ -214,12 +215,22 @@ jobs:
       # Arkivet bygges uten signering, og signeres ved opplasting med det skyadministrerte
       # distribusjonssertifikatet. Da lages det ikke et nytt utviklersertifikat for hvert bygg
       # (Apple har et tak, og hvert bygg på en ny maskin laget et nytt).
-      - name: Legg rettighetene (sandkasse, nett) inn i arkivet
+      # Widgetene (22.12.2026) har egne rettigheter, så de signeres først og appen uten --deep
+      # (--deep ville gitt widgetene appens rettigheter).
+      - name: Legg rettighetene (sandkasse, nett, delt nøkkelring) inn i arkivet
         run: |
           APP="$ARCHIVE/Products/Applications/Almanakk.app"
-          codesign --force --deep --sign - --options runtime \
+          for f in "$APP"/Contents/Frameworks/*; do
+            [ -e "$f" ] && codesign --force --sign - --options runtime "$f"
+          done
+          WID="$APP/Contents/PlugIns/AlmanakkWidgets.appex"
+          test -d "$WID" || { echo "::error::Widgetene mangler i arkivet ($WID)."; exit 1; }
+          codesign --force --sign - --options runtime --generate-entitlement-der \
+            --entitlements almanakk-mac/AlmanakkMacWidgets.entitlements "$WID"
+          codesign --force --sign - --options runtime --generate-entitlement-der \
             --entitlements almanakk-mac/AlmanakkMac/AlmanakkMac.entitlements "$APP"
-          codesign -d --entitlements - "$APP" 2>&1 | grep -E "app-sandbox|network.client"
+          codesign -d --entitlements - "$APP" 2>&1 | grep -E "app-sandbox|network.client|keychain-access-groups"
+          codesign -d --entitlements - "$WID" 2>&1 | grep -E "app-sandbox|keychain-access-groups"
 
       # Apples dagstak (22.12.2026): venter når det samles eller Apple har sagt stopp. Reglene: BYGG.md «Opplastinger til Apple».
       - name: Opplastingssperre (.github/scripts/opplasting.py)

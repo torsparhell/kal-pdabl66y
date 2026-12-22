@@ -6,7 +6,7 @@
 
 ## GJELDER NÅ (sammendrag – les dette først)
 Skrevet 18.12.2026 ut fra seksjonene under (ikke fra koden). Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her. Navnet i parentes er seksjonen med detaljene; les den før du endrer akkurat den delen.
-Dekker til og med: «Samme dag», møterom og andres jobbkalendere, og Liste på Mac
+Dekker til og med: «Samme dag», møterom og andres jobbkalendere, og Liste og widgeter på Mac
 - **Utgaver:** iPhone, Mac (`almanakk-mac/`) og Apple Watch. Kalendermodulen er delt med Brev (`felles/Kalender/`) – endringer der gjelder også Brevs kalender. Blå, årstallet i rødt. (Vedtatt, Mac)
 - **Søylen (iPhone):** søk øverst. Nederst: «I dag» (symbolet `calendar`, ikke tekst), Kalendere, hurtigknappene for kalendersett, Bursdager (gave) og «+». Kalendere og «+» står alltid; blir det trangt, flyttes hurtigknappene og Bursdager til «…» først. Innstillinger bak tannhjul øverst i søylen, som i de andre appene – ikke lenger i Kalendere-arket (Tor 20.12.2026). Liste/Måned-knappen øverst bare når bryteren i Innstillinger er på. (Vedtatt, Designvalg fra feiljakten, Bursdager-knappen, Ukeliste bak bryter)
 - **Hurtigknapper for sett:** ikon Tor velger, omriss når settet ikke vises og fylt når det vises; trykk igjen går tilbake til alle. Aldri dobbelttrykk eller langt trykk på Kalendere-knappen – Tor valgte det bort. (Vedtatt)
@@ -24,9 +24,9 @@ Dekker til og med: «Samme dag», møterom og andres jobbkalendere, og Liste på
 - **Ny info fra e-post:** oransje kort i hendelseskortet med «Se endringer» og «Åpne e-posten». Ingenting endres av seg selv, og påminnelser røres aldri. (Ny info fra e-post)
 - **Andres jobbkalendere** (oslo.lokmann.no utenom kasserer og møterom): kalendernavnet i grått under tittelen, og kortet har ikke Rediger, Dupliser, Del eller Slett. Møterombookinger har stiplet strek og dør-symbol. («Samme dag»)
 - **Forslag fra Gjøreliste (22.12.2026):** oransje med stiplet kant, bare i minnet; trykk åpner gjøremålet. (Forslag fra Gjøreliste)
-- **Mac:** sidemeny, kalenderen i midten, panel til høyre, verktøylinje med ‹ I dag › og Dag/Uke/Måned/Liste. Liste: dagene nedover med dato, ukedag og vær til venstre og hendelsene til høyre; åpner der han var sist. Innstillinger og sett synkes med iPhone. (Mac, Liste på Mac)
+- **Mac:** sidemeny, kalenderen i midten, panel til høyre, verktøylinje med ‹ I dag › og Dag/Uke/Måned/Liste. Liste: dagene nedover; åpner der han var sist. Innstillinger og sett synkes med iPhone. (Mac, Liste på Mac)
 - **Apple Watch:** én ukesrad og tre dagskolonner, bare visning; vaktkortet fra Jobb er en tidslinje med TPO-tidene; Smart Stack viser bare neste hendelse. Mange detaljer – les seksjonen før du endrer klokka. (Apple Watch)
-- **Widgeten:** trykk på et møte åpner hendelseskortet direkte. (Vedtatt)
+- **Widgeten:** trykk på et møte åpner hendelseskortet direkte. Også på Mac. (Vedtatt, Widgeter på Mac)
 - **Nøkkelring:** Almanakks egen gruppe står først, før den delte. (Innloggingen i Almanakks egen nøkkelring)
 
 ## Vedtatt (Tor 30.11.2026)
@@ -154,3 +154,9 @@ Laget som kode uten skisse fordi Tor ba om det 20.12.2026; Tor velger om det sl�
 - Tittelen er måneden øverst i lista. Pilene går til den første i måneden før eller etter, «I dag» til i dag. Går han innom en annen visning eller starter appen på nytt, åpner lista der han var – med mindre han har gått til en annen dag.
 - Regnereglene er delt med iPhone: `felles/Kalender/Listelogikk.swift`. Visningen: `almanakk-mac/AlmanakkMac/MacListeVisning.swift`. Kalendervinduet i Brev for Mac har fortsatt bare Dag, Uke og Måned.
 - Utskrift fra Liste gir måneden øverst i lista.
+
+## Widgeter på Mac (Tor 22.12.2026 kl. 15:28: «Og skissene er gode bygg det»)
+- «Hendelsesliste» i liten, middels og stor, på skrivebordet og i varslingssenteret. Samme data, kalendersett-valg og regler for hva som får plass som på iPhone. Låseskjerm-widgeten finnes bare på iPhone.
+- Utseendet følger skissen: «Mandag 18. januar» (i dag i blått) med været i ord til høyre, fargestrek, navn og tid. Stor: tid og sted under navnet. Middels: tid og navn på én linje. Liten: «Mandag 18.», og bare den første hendelsen har tiden under.
+- Klikk på en hendelse viser den i panelet i Almanakk, dagsoverskriften og tomrommet går til i dag, og «+» (middels og stor) åpner skjemaet for ny hendelse i dag. Den lille kan ikke ha flere lenker (macOS), så den åpner den første hendelsen.
+- Appen skriver bildet til den delte nøkkelringen, som på iPhone – ingen app-gruppe. Koden: `almanakk-ios/AlmanakkWidgets/` (`WidgetData.swift` og `MacHendelsesliste.swift`), `Services/Widgetskriver.swift` og `Shared/Kalenderlenke.swift`.

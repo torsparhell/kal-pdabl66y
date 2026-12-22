@@ -1375,4 +1375,8 @@ Brev 0.236 / 0.194, Almanakk 0.13.74 / 0.11.68, Budsjett 0.4.11 / 1.0.17, Jobb 0
 
 ## 22.12.2026 – Almanakk Mac: Liste (Tor kl. 15:28, skissen «Liste i vinduet»)
 - Fjerde valg ved Dag/Uke/Måned: dagene nedover med dato, ukedag og vær til venstre og hendelsene til høyre. iPhone ser ut som før.
-- Angre: revert commiten «Almanakk Mac: Liste».
+- Angre: revert commiten «Almanakk Mac 0.11.74: Liste».
+
+## 22.12.2026 – Almanakk Mac: widgeter (Tor kl. 15:28, skissen «Almanakk Mac: widgeter på skrivebordet»)
+- «Hendelsesliste» i liten, middels og stor på Mac. Klikk på en hendelse åpner den, «+» lager en ny. Widgetene på iPhone ser ut som før.
+- Angre: revert commiten «Almanakk Mac: widgeter».

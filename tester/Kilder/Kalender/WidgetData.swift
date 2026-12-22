@@ -1,0 +1,1 @@
+../../../almanakk-ios/AlmanakkWidgets/WidgetData.swift

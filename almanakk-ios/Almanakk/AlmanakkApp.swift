@@ -150,21 +150,19 @@ struct RootView: View {
                         }
                         return
                     }
-                    if url.host == "new" { newEvent = EventDraft.at(Date()) }
+                    switch Kalenderlenke(url) {
+                    case .ny: newEvent = EventDraft.at(Date())
                     // Dagsoverskriften og tomrommet i widgeten (almanakk://today) gjorde ingenting her: gå til i dag,
                     // samme som «I dag»-knappen (gjennomgang 12.12.2026)
-                    if url.host == "today" {
+                    case .iDag:
                         showSearch = false
                         showSets = false
                         NotificationCenter.default.post(name: .almanakkIDag, object: nil)
-                    }
-                    if url.host == "event",
-                       let deler = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
-                       let id = deler.first(where: { $0.name == "id" })?.value {
-                        let sek = deler.first(where: { $0.name == "dato" })?.value.flatMap(Double.init)
+                    case .hendelse(let id, let dato):
                         showSearch = false
                         showSets = false
-                        aapneHendelse = AapneHendelse(id: id, dato: sek.map(Date.init(timeIntervalSince1970:)) ?? Date())
+                        aapneHendelse = AapneHendelse(id: id, dato: dato ?? Date())
+                    case nil: break
                     }
                 }
             }
