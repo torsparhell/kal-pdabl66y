@@ -16,9 +16,19 @@ on:
       - "voidlink-ios/KILDE"
       - ".github/workflows/voidlink-ios.yml"
   workflow_dispatch:
+    inputs:
+      last_opp:
+        description: "Last opp til TestFlight (av = bare prøvebygg, 22.12.2026)"
+        type: boolean
+        default: true
+      ref:
+        description: "Commit i forken (tom = REF i voidlink-ios/KILDE)"
+        type: string
+        default: ""
 
 concurrency:
-  group: voidlink-ios
+  # Et prøvebygg uten opplasting avbryter ikke et ekte bygg
+  group: voidlink-ios${{ github.event_name == 'workflow_dispatch' && !inputs.last_opp && '-prove' || '' }}
   cancel-in-progress: true
 
 # Fremmed kode bygges her – bare lesetilgang til repoet (gjennomgang 12.12.2026)
@@ -44,8 +54,12 @@ jobs:
             voidlink-ios
 
       - name: Les KILDE
+        env:
+          PROVE_REF: ${{ !inputs.last_opp && inputs.ref || '' }}
         run: |
           . voidlink-ios/KILDE
+          # Annen commit bare i prøvebygg: det som lastes opp, er alltid det som står i KILDE
+          case "$PROVE_REF" in *[!0-9a-f]*) echo "::error::ref må være en commit"; exit 1;; ?*) REF="$PROVE_REF";; esac
           echo "REF=$REF" >> "$GITHUB_ENV"
           echo "VERSJON=$VERSJON" >> "$GITHUB_ENV"
           echo "Bygger forken på $REF, versjon $VERSJON" >> "$GITHUB_STEP_SUMMARY"
@@ -154,6 +168,7 @@ jobs:
   # 2) Nøkkelen: henter bare det ferdige arkivet. Forken og undermodulene sjekkes aldri ut her.
   last-opp:
     needs: bygg
+    if: github.event_name == 'push' || inputs.last_opp
     runs-on: xcode-27
     timeout-minutes: 30
     # actions: read – leser byggemerkene på utviklersertifikatene (rydd-sertifikater.py).
