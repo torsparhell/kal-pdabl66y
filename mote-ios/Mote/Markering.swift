@@ -55,8 +55,13 @@ enum Markering {
         }
 
         /// Prøv igjen viser feilen på nytt hvis den feiler igjen (gk-mote-1-16: før ble den svelget stille med try?)
+        @MainActor private static var iGang: [String: Task<Void, Never>] = [:]
         @MainActor static func lagre(fil: URL, dok: Dokument, store: Store) {
-            Task {
+            // Én opplasting per dokument om gangen: en ny lagring venter på den som går, og leser fila når det er
+            // dens tur – så siste utgave alltid er den som blir liggende (feiljakt 2026-12-22-yt-mote-9)
+            let forrige = iGang[dok.id]
+            iGang[dok.id] = Task {
+                await forrige?.value
                 do { try await store.lagreMarkering(fil: fil, dok: dok) }
                 catch {
                     Feilbanner.shared.vis(tjeneste: "Fikk ikke lagret markeringen i «\(dok.filnavn)» i dokumentlageret", feil: error,
@@ -73,7 +78,7 @@ extension Store {
     /// som legger originalen tilbake (gk-mote-1-16: før ble originalen overskrevet uten kopi og uten Angre).
     func lagreMarkering(fil: URL, dok: Dokument) async throws {
         guard let sti = dok.sti else { return }
-        let data = try Data(contentsOf: fil)
+        let data = try await Task.detached(priority: .userInitiated) { try Data(contentsOf: fil) }.value   // ikke på hovedtråden
         let mime = dok.mime ?? (fil.pathExtension.lowercased() == "pdf" ? "application/pdf" : "application/octet-stream")
         let kopi = sti + ".original"
         do {

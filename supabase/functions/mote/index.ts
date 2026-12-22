@@ -523,10 +523,22 @@ async function sendVidere(db: SupabaseClient, fraMote: string, fraSak: string, s
   const { data: har } = await db.from("mote_saker").select("id,fra_sak").eq("mote_id", m.id);
   const lik = (har ?? []).find((x) => x.fra_sak === fraSak);
   if (lik) return;
-  const { data: alle } = await db.from("mote_saker").select("id,nr,tittel,fra_sak,rekkefolge").eq("mote_id", m.id);
+  const { data: alle } = await db.from("mote_saker").select("id,nr,tittel,fra_sak,rekkefolge,mitt_standpunkt,mine_notater").eq("mote_id", m.id);
   const samme = (alle ?? []).find((x) => !x.fra_sak && ((s.nr && x.nr && norm(x.nr) === norm(s.nr)) || norm(x.tittel) === norm(s.tittel ?? "")));
-  if (samme) { await db.from("mote_saker").update({ fra_sak: fraSak }).eq("id", samme.id); return; }
+  // Standpunktet og notatene følger saken til det nye møtet (feiljakt fl-mote-01, 22.12.2026).
+  // Bare tomme felt fylles – det Tor alt har skrevet på den nye saken, røres aldri.
+  const { data: gammel } = await db.from("mote_saker").select("mitt_standpunkt,mine_notater").eq("id", fraSak).maybeSingle();
+  const medStandpunkt = (gammel?.mitt_standpunkt ?? "").trim() ? gammel!.mitt_standpunkt : null;
+  const medNotater = (gammel?.mine_notater ?? "").trim() ? `Fra ${kilde?.tittel ?? "forrige møte"}:\n\n${gammel!.mine_notater}` : null;
+  if (samme) {
+    const opp: Record<string, unknown> = { fra_sak: fraSak };
+    if (medStandpunkt && !(samme.mitt_standpunkt ?? "").trim()) opp.mitt_standpunkt = medStandpunkt;
+    if (medNotater && !(samme.mine_notater ?? "").trim()) opp.mine_notater = medNotater;
+    await db.from("mote_saker").update(opp).eq("id", samme.id);
+    return;
+  }
   await db.from("mote_saker").insert({
+    ...(medStandpunkt ? { mitt_standpunkt: medStandpunkt } : {}), ...(medNotater ? { mine_notater: medNotater } : {}),
     mote_id: m.id, nr: s.nr || null, tittel: s.tittel, type: s.type ?? "vedtak",
     rekkefolge: Math.max(0, ...(alle ?? []).map((x) => x.rekkefolge ?? 0)) + 1, tekst_md: "",
     sammendrag: `Utsatt fra ${kilde?.tittel ?? "et tidligere møte"}.${s.utfall ? " " + s.utfall : ""}`,

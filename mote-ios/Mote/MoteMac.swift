@@ -267,7 +267,7 @@ struct SaksMeny: View {
         .refreshable { await store.lastMote(moteId); await o.hent() }
         .task(id: moteId) {
             Task { await o.hent() }
-            await store.lastMote(moteId)
+            await store.lastMoteVedVisning(moteId)
         }
         .toolbar {
             ToolbarItem(placement: .navigation) {

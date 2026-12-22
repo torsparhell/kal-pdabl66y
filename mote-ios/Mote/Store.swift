@@ -70,23 +70,11 @@ final class Store {
     init() {
         if let d = try? Data(contentsOf: Self.lagerFil), let l = try? JSONDecoder().decode(Lager.self, from: d) {
             moter = l.moter; saker = l.saker; dokumenter = l.dokumenter
-            ryddGammeltLager()
         }
     }
 
-    /// Lageret vokste for hvert møte som noen gang var åpnet (alle sakene med full saksframstilling), og alt leses
-    /// før første skjerm (feiljakt 2026-12-22-yt-mote-1). Saker og dokumentlister for møter som var for mer enn
-    /// 60 dager siden, tas ut ved oppstart – samme grense som for originalfilene (ryddFiler). De hentes fra
-    /// serveren igjen når møtet åpnes. Venter det usendte endringer, røres ingenting.
-    private func ryddGammeltLager() {
-        guard ventende.isEmpty else { return }
-        let grense = Date().addingTimeInterval(-60 * 86400)
-        let gamle = Set(moter.filter { ($0.startDato ?? .distantFuture) < grense }.map(\.id))
-        let ut = gamle.filter { saker[$0] != nil || dokumenter[$0] != nil }
-        guard !ut.isEmpty else { return }
-        for id in ut { saker[id] = nil; dokumenter[id] = nil }
-        skrivLager(etter: 2)
-    }
+    // Lageret ryddes ikke for gamle møter (prøvd 22.12.2026, feiljakt yt-mote-1, og tatt ut igjen samme natt):
+    // da sto gamle møter uten saksliste når han var uten nett. Alt han har åpnet, skal kunne leses på toget.
 
     /// Skriver lageret på enheten et halvt sekund etter siste endring, og koder og skriver det utenfor hovedtråden.
     /// Før ble hele lageret (alle møter, saker og dokumenter) kodet og skrevet på hovedtråden ved hver endring,
@@ -320,7 +308,10 @@ final class Store {
     /// Etter «Logg ut» skal møtene ikke ligge igjen utenfor appen: widgeten «Neste møte» (også på låseskjermen),
     /// Spotlight og varslene «Møtet starter om 15 minutter» tømmes (feiljakt 2026-12-22-fe-mote-7).
     /// De fylles igjen ved neste henting etter innlogging.
+    @ObservationIgnored private var sistLagtUt: Date?
+
     func ryddEtterUtlogging() {
+        sistLagtUt = nil
         Varsler.shared.planlegg([])
         NesteMoter.skriv([])
         MoteSpotlight.tom()
@@ -334,10 +325,16 @@ final class Store {
         do {
             let nye: [Mote] = try await api.select("mote_moter", [URLQueryItem(name: "order", value: "start.desc.nullsfirst")])
             let flettet = nye.map { flett($0) }
-            if flettet != moter { moter = flettet; lagre() }
-            Varsler.shared.planlegg(kommende)   // varsel 15 min før møtet starter (Tor: ja 20.12.2026)
-            NesteMoter.skriv(kommende)          // widgeten og Snarveier (Snarveier.swift)
-            MoteSpotlight.indekser(synlige)     // møtene i Spotlight
+            let endret = flettet != moter
+            if endret { moter = flettet; lagre() }
+            // Varsler, widget og Spotlight legges ut når møtelista er endret, og ellers høyst hvert 10. minutt
+            // (tiden går, så «kommende» endrer seg) – før ved hver henting, også Lives (feiljakt yt-mote-8)
+            if endret || sistLagtUt.map({ Date().timeIntervalSince($0) > 600 }) ?? true {
+                sistLagtUt = Date()
+                Varsler.shared.planlegg(kommende)   // varsel 15 min før møtet starter (Tor: ja 20.12.2026)
+                NesteMoter.skriv(kommende)          // widgeten og Snarveier (Snarveier.swift)
+                MoteSpotlight.indekser(synlige)     // møtene i Spotlight
+            }
             feil = nil
             utenNett = nil
             if !stille { Task { await forbered() } }
@@ -369,6 +366,7 @@ final class Store {
     /// Saker og dokumenter hentes hver for seg, så en feil i den ene ikke tømmer den andre.
     private func hentMote(_ id: String) async {
         await sendVentende()
+        var noeEndret = false
         do {
             let s: [Sak] = try decode(try await api.rest("GET", "mote_saker", query: [
                 URLQueryItem(name: "select", value: Sak.kolonner),
@@ -376,7 +374,7 @@ final class Store {
                 URLQueryItem(name: "order", value: "rekkefolge")]))
             let gamle = saker[id] ?? []
             let flettet = s.map { ny in flett(ny, gammel: gamle.first { $0.id == ny.id }) }
-            if saker[id] != flettet { saker[id] = flettet }
+            if saker[id] != flettet { saker[id] = flettet; noeEndret = true }
         } catch let e where !erAvbrutt(e) && !Self.erNett(e) { feil = "Fikk ikke hentet sakene: \(Feiltekst.norsk(e))" } catch {}
         do {
             let d: [Dokument] = try decode(try await api.rest("GET", "mote_dokumenter", query: [
@@ -384,7 +382,7 @@ final class Store {
                 URLQueryItem(name: "mote_id", value: "eq.\(id)"),
                 URLQueryItem(name: "order", value: "mottatt.desc")]))
             let forrige = dokumenter[id]
-            if forrige != d { dokumenter[id] = d }
+            if forrige != d { dokumenter[id] = d; noeEndret = true }
             // Forslag: varsel om nye sakspapirer, og last dem ned med en gang så de kan leses uten nett
             Varsler.shared.dokumenterHentet(mote(id), gamle: forrige, nye: d)
             let nyeIder = Set(d.map(\.id)).subtracting((forrige ?? []).map(\.id))
@@ -395,9 +393,10 @@ final class Store {
         if let m: [Mote] = try? await api.select("mote_moter", [URLQueryItem(name: "id", value: "eq.\(id)")]),
            let ny = m.first, let i = moter.firstIndex(where: { $0.id == id }) {
             let f = flett(ny)
-            if moter[i] != f { moter[i] = f }
+            if moter[i] != f { moter[i] = f; noeEndret = true }
         }
-        lagre()
+        sistHentet[id] = Date()
+        if noeEndret { lagre() }   // før ble hele lageret skrevet til disk etter hver henting, også uten endring
     }
 
     // MARK: Live (Tor 9.12.2026)
@@ -406,6 +405,19 @@ final class Store {
     // holder på med ikke byttes ut av en eldre utgave fra serveren.
 
     @ObservationIgnored private var lokaleSkriv: [String: Date] = [:]
+
+    /// Skrev denne enheten raden selv nå nettopp? (Live bruker den til å vente med å hente sitt eget ekko)
+    func skrevHer(_ id: String) -> Bool { endretLokalt(id) }
+
+    /// Når hvert møte sist ble hentet (feiljakt 2026-12-22-yt-mote-8)
+    @ObservationIgnored private var sistHentet: [String: Date] = [:]
+
+    /// Møtesiden kommer fram (også hver gang han går tilbake fra en sak): hent ikke på nytt når møtet er hentet
+    /// siste minutt og sanntidskanalen står – den sier fra om alt som endres. Dra ned for å oppdatere henter alltid.
+    func lastMoteVedVisning(_ id: String) async {
+        if saker[id] != nil, let t = sistHentet[id], Date().timeIntervalSince(t) < 60, Live.shared.erTilkoblet { return }
+        await lastMote(id)
+    }
 
     private func endretLokalt(_ id: String) -> Bool {
         if ventende.contains(where: { $0.id == id }) { return true }
@@ -446,7 +458,16 @@ final class Store {
         // Bare møter som er aktuelle nå (kommende, pågående eller siste uke) – før ble alle møter som noen gang
         // er lastet hentet ett og ett hver gang appen ble åpnet. Eldre møter oppdateres når de åpnes.
         let aktuelle = Set(moter.filter { $0.erKommende || $0.pagar() || ($0.startDato ?? .distantPast) > Date().addingTimeInterval(-7 * 86400) }.map(\.id))
-        for id in Set(saker.keys).union(dokumenter.keys) where aktuelle.contains(id) { await oppfrisk(id) }
+        // Fire møter om gangen i stedet for ett og ett (feiljakt 2026-12-22-yt-mote-4)
+        let ider = Set(saker.keys).union(dokumenter.keys).filter { aktuelle.contains($0) }
+        await withTaskGroup(of: Void.self) { g in
+            var i = 0
+            for id in ider {
+                if i >= 4 { await g.next() }
+                i += 1
+                g.addTask { await self.oppfrisk(id) }
+            }
+        }
     }
 
     /// Alle møtene saken har vært eller skal være oppe i, eldst først (tom når saken bare er i ett møte)

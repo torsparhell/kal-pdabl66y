@@ -176,7 +176,11 @@ final class Live {
                 return
             }
             let moteId = tabell == "mote_moter" ? rad["id"] as? String : rad["mote_id"] as? String
-            endret(moteId: moteId, moteliste: tabell == "mote_moter")
+            // Det denne enheten nettopp skrev selv (autolagring av notat eller standpunkt), kommer tilbake hit som
+            // ekko. Da ventes det 8 s og slås sammen, så en hel skriveøkt blir én henting i stedet for én per
+            // lagring (feiljakt 2026-12-22-yt-mote-8). Endringer fra andre hentes etter 0,4 s som før.
+            let egen = (rad["id"] as? String).map { store?.skrevHer($0) ?? false } ?? false
+            endret(moteId: moteId, moteliste: tabell == "mote_moter", egen: egen)
         default:
             break
         }
@@ -192,13 +196,22 @@ final class Live {
         }
     }
 
-    private func endret(moteId: String?, moteliste: Bool) {
+    /// Møter der en endring fra andre venter på henting – et eget ekko skal ikke utsette den
+    private var venterAndre: Set<String> = []
+    private var venterListe: Set<String> = []
+
+    private func endret(moteId: String?, moteliste: Bool, egen: Bool = false) {
         let nokkel = moteId ?? "*"
+        if !egen { venterAndre.insert(nokkel) }
+        if moteliste { venterListe.insert(nokkel) }
+        let vent = venterAndre.contains(nokkel) ? 400 : 8000
         samle[nokkel]?.cancel()
         samle[nokkel] = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(400))
-            guard !Task.isCancelled, let store = self?.store else { return }
-            self?.samle[nokkel] = nil
+            try? await Task.sleep(for: .milliseconds(vent))
+            guard !Task.isCancelled, let self, let store = self.store else { return }
+            self.samle[nokkel] = nil
+            self.venterAndre.remove(nokkel)
+            let moteliste = self.venterListe.remove(nokkel) != nil
             if let moteId {
                 if moteliste { await store.lastMoter(stille: true) }
                 await store.oppfrisk(moteId)

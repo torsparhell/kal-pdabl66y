@@ -57,9 +57,13 @@ struct MoteView: View {
                 bodyDel2
             }
             .task(id: saker.isEmpty) {
-                guard !rull.gjenopprettet, !saker.isEmpty else { return }
-                if let id = Rullested.les(moteId), saker.contains(where: { $0.id == id }) {
-                    try? await Task.sleep(for: .milliseconds(120))   // lista må være lagt ut før den kan rulles
+                guard !rull.gjenopprettet else { return }
+                // Kommer sakene først fra nettet etter at møtet er åpnet, kan han alt ha rullet selv:
+                // da flyttes ingenting (Tor: «aldri bytt hvor på en side jeg ser»).
+                guard !saker.isEmpty else { rull.komTom = true; return }
+                if !rull.komTom, let id = Rullested.les(moteId), saker.contains(where: { $0.id == id }) {
+                    // lista må være lagt ut før den kan rulles; går han ut igjen imens, rulles det ikke bak ryggen hans
+                    do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
                     rulle.scrollTo("sak-\(id)", anchor: .top)
                 }
                 rull.gjenopprettet = true
@@ -75,7 +79,7 @@ struct MoteView: View {
 
     // Brukes bare på iPhone (på Mac blir `gjenopprettet` aldri satt, så ingenting skrives)
     /// Hvilke saksrader som er på skjermen nå. Vanlig klasse (ikke @Observable), så rulling ikke tegner møtet på nytt.
-    private final class Rull { var synlige: Set<String> = []; var gjenopprettet = false }
+    private final class Rull { var synlige: Set<String> = []; var gjenopprettet = false; var komTom = false }
     @State private var rull = Rull()
     private func sakSynlig(_ id: String, _ synlig: Bool) {
         if synlig { rull.synlige.insert(id) } else { rull.synlige.remove(id) }
@@ -236,7 +240,7 @@ struct MoteView: View {
             // tomt til nettkallene var ferdige, og det Tor skrev imens, erstattet hele notatet (gjennomgang 12.12.2026)
             notater = mote?.mine_notater ?? ""
             Task { await OpptakStore.shared.hent() }
-            await store.lastMote(moteId)
+            await store.lastMoteVedVisning(moteId)
         }
         .toolbar {
             #if os(iOS)

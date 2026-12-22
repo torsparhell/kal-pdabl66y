@@ -20,9 +20,15 @@ enum Dato {
     static let fKlokkeNorsk = formater("HH:mm")
     /// Klokkeslett uten fast språk (som før i Magasin og designvisningene)
     static let fKlokke = formater("HH:mm", norsk: false)
+    /// Hver tekst tolkes én gang (feiljakt 2026-12-22-yt-mote-7): datoene leses inne i sortering og filtrering,
+    /// flere tusen ganger for hver tegning av møtelista. NSCache tåler flere tråder og tømmer seg selv.
+    private static let lest: NSCache<NSString, NSDate> = { let c = NSCache<NSString, NSDate>(); c.countLimit = 2000; return c }()
     static func les(_ s: String?) -> Date? {
         guard let s, !s.isEmpty else { return nil }
-        return medBrok.date(from: s) ?? utenBrok.date(from: s)
+        if let d = lest.object(forKey: s as NSString) { return d as Date }
+        guard let d = medBrok.date(from: s) ?? utenBrok.date(from: s) else { return nil }
+        lest.setObject(d as NSDate, forKey: s as NSString)
+        return d
     }
     static func skriv(_ d: Date) -> String { utenBrok.string(from: d) }
 

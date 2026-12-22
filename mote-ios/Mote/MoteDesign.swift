@@ -59,45 +59,6 @@ extension View {
 enum DesignFarge {
     /// Flaten bak kort og felt
     static let flate = Color.primary.opacity(0.07)
-    static func organ(_ organ: String) -> Color {
-        let o = organ.lowercased()
-        if o.contains("osloforeningen") { return .orange }
-        switch Organkategori(organ: organ) {
-        case .nlf: return .red
-        case .sv: return .pink
-        case .lo: return .blue
-        case .annet: return .gray
-        }
-    }
-    static func sak(_ s: Sak) -> Color {
-        if s.skalVedtas && s.mitt_standpunkt == nil && !s.vedtatt { return .orange }
-        switch s.type {
-        case "diskusjon": return .indigo
-        case "orientering": return .teal
-        case "vedtak", "valg": return .orange
-        default: return .gray
-        }
-    }
-}
-
-extension Mote {
-    /// Hele programmet per dag, også etter at møtet er over (til kalender- og fokusvisningen)
-    func programAlle(naa: Date = Date()) -> [Programdag] {
-        guard let plan = tidsplan, !plan.isEmpty else { return [] }
-        let punkter = plan.compactMap { p in Dato.les(p.tid).map { (p, $0) } }.sorted { $0.1 < $1.1 }
-        let kal = Calendar.current
-        var dager: [Programdag] = []
-        for (p, d) in punkter {
-            if let i = dager.firstIndex(where: { kal.isDate($0.dato, inSameDayAs: d) }) { dager[i].punkter.append(.init(punkt: p, tid: d)) }
-            else { dager.append(Programdag(nr: dager.count + 1, dato: d, punkter: [.init(punkt: p, tid: d)])) }
-        }
-        let over = (sluttDato ?? punkter.last?.1 ?? naa).addingTimeInterval(30 * 60)
-        if naa <= over, let naaIdx = punkter.lastIndex(where: { $0.1 <= naa }) {
-            let naaTid = punkter[naaIdx].1
-            for i in dager.indices { for j in dager[i].punkter.indices where dager[i].punkter[j].tid == naaTid { dager[i].punkter[j].naa = true } }
-        }
-        return dager
-    }
 }
 
 /// Alt designene trenger om ett møte
@@ -105,69 +66,12 @@ extension Mote {
 struct DesignData {
     let mote: Mote
     let saker: [Sak]
-    let dager: [Programdag]
     let opptak: [Opptak]
 
     init(mote: Mote, saker: [Sak], naa: Date = Date()) {
         self.mote = mote
         self.saker = saker
-        self.dager = mote.programAlle(naa: naa)
         self.opptak = OpptakStore.shared.opptak(forMote: mote.id)
-    }
-
-    func saker(i l: Programdag.Linje) -> [Sak] { (l.punkt.saker ?? []).compactMap { k in saker.first { $0.erPunktnokkel(k) } } }
-    var naaLinje: Programdag.Linje? { dager.flatMap(\.punkter).first { $0.naa } }
-    var nesteLinjer: [Programdag.Linje] {
-        let alle = dager.flatMap(\.punkter)
-        guard let i = alle.firstIndex(where: { $0.naa }) else { return Array(alle.filter { $0.tid > Date() }.prefix(2)) }
-        return Array(alle.dropFirst(i + 1).filter { $0.punkt.erSak }.prefix(2))
-    }
-    var naaSak: Sak? { naaLinje.flatMap { saker(i: $0).first } }
-    var taStilling: [Sak] { saker.filter { $0.skalVedtas && $0.mitt_standpunkt == nil && !$0.vedtatt } }
-    func slutt(for l: Programdag.Linje, i dag: Programdag) -> Date {
-        if let i = dag.punkter.firstIndex(of: l), i + 1 < dag.punkter.count { return dag.punkter[i + 1].tid }
-        return l.tid.addingTimeInterval(30 * 60)
-    }
-    var datoTekst: String {
-        let f = Dato.fDagManed
-        guard let s = mote.startDato else { return "" }
-        if let e = mote.sluttDato, !Calendar.current.isDate(s, inSameDayAs: e) {
-            return "\(Dato.fDag.string(from: s))–\(f.string(from: e))"
-        }
-        return f.string(from: s) + " kl. " + Dato.fKlokke.string(from: s)
-    }
-}
-
-/// Opptaksknappen: «Ta opp» eller «Opptak pågår 12:34»
-struct DesignOpptaksknapp: View {
-    let moteId: String
-    var sakId: String? = nil
-    var stor = false
-    let aapne: (OpptakLenke) -> Void
-    private var o: OpptakStore { OpptakStore.shared }
-
-    var body: some View {
-        let aktiv = o.erAktivt(forMote: moteId)
-        Button {
-            aapne(OpptakLenke(moteId: moteId, opptakId: aktiv ? o.aktivt?.id : nil, sakId: aktiv ? o.aktivt?.sak_id : sakId))
-        } label: {
-            HStack(spacing: 10) {
-                Image(systemName: aktiv ? "waveform" : "mic.fill")
-                    .font(stor ? .title2.bold() : .headline)
-                    .frame(width: stor ? 40 : 28, height: stor ? 40 : 28)
-                    .background(.white.opacity(0.22), in: .circle)
-                    .symbolEffect(.variableColor.iterative, isActive: aktiv)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(aktiv ? "Opptak pågår" : "Ta opp").font(stor ? .title3.bold() : .headline)
-                    Text(aktiv ? Opptak.tid(o.sekunder) : "Claude følger med").font(.callout).opacity(0.85)
-                }
-            }
-            .padding(.leading, 10).padding(.trailing, 20).padding(.vertical, stor ? 12 : 8)
-            .foregroundStyle(.white)
-            .background(Color.red.gradient, in: .capsule)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(aktiv ? "Opptak pågår, åpne" : "Ta opp møtet")
     }
 }
 
@@ -202,29 +106,6 @@ struct SakOpptaksknapp: View {
     }
 }
 
-/// Toppen av møtet: organisasjon, stor tittel, tid og sted
-struct DesignHelt: View {
-    let d: DesignData
-    var storrelse: CGFloat = 40
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Merke(tekst: d.mote.organKort, farge: DesignFarge.organ(d.mote.organ))
-                if d.mote.pagar() { Merke(tekst: "Pågår", farge: .orange) }
-                else if d.mote.status == "avholdt" { Merke(tekst: "Avholdt", farge: .green) }
-                else if d.mote.erUtsatt { Merke(tekst: "Utsatt – venter på ny dato", farge: .orange) }
-            }
-            Text(d.mote.tittel).storSkrift(storrelse, .heavy).lineLimit(2).minimumScaleFactor(0.6)
-            HStack(spacing: 16) {
-                Label(d.datoTekst, systemImage: "calendar")
-                if let s = d.mote.sted, !s.isEmpty { Label(s, systemImage: "mappin.and.ellipse") }
-                Label("\(d.saker.count) saker" + (d.dager.count > 1 ? " · \(d.dager.count) dager" : ""), systemImage: "list.number")
-            }
-            .font(.callout).foregroundStyle(.secondary)
-        }
-    }
-}
-
 struct Merke: View {
     let tekst: String
     let farge: Color
@@ -232,39 +113,6 @@ struct Merke: View {
         Text(tekst).font(.callout.bold()).foregroundStyle(farge)
             .padding(.horizontal, 10).padding(.vertical, 3)
             .background(farge.opacity(0.18), in: .capsule)
-    }
-}
-
-/// Notater og dokumenter til møtet (samme som i den klassiske visningen)
-struct DesignNotaterOgDokumenter: View {
-    @Environment(Store.self) private var store
-    let moteId: String
-    @State private var notater = ""
-    var body: some View {
-        let dok = store.dokumenter[moteId] ?? []
-        HStack(alignment: .top, spacing: 16) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Mine notater").font(.headline)
-                NotatFelt("Notater til møtet …", tekst: $notater, minLinjer: 4)
-                    .padding(12).background(DesignFarge.flate, in: .rect(cornerRadius: 12))
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Dokumenter · \(dok.count)").font(.headline)
-                ForEach(dok.prefix(6)) { DokumentRad(dok: $0) }
-                if dok.isEmpty { Text("Ingen dokumenter ennå.").foregroundStyle(.secondary) }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .onAppear { notater = store.mote(moteId)?.mine_notater ?? "" }
-        .folgServer(store.mote(moteId)?.mine_notater ?? "", tekst: $notater)
-        .onChange(of: notater) { _, ny in
-            let id = moteId
-            store.lagreSnart("mote-\(id)") { [store] in
-                guard ny != store.mote(id)?.mine_notater else { return }
-                store.oppdaterMote(id, ["mine_notater": ny])
-            }
-        }
     }
 }
 

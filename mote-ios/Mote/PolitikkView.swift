@@ -115,7 +115,15 @@ struct PolitikkSak: Codable, Identifiable, Hashable {
     var mote_tittel: String
     var start: String?
     var mitt_standpunkt: String?
+    /// Organet møtet hører til – vises på raden så vervene ikke blandes (feiljakt fl-mote-02)
+    var organ: String?
     var id: String { sak_id }
+    /// «Organ · møtetittel · dato». Organet gjentas ikke når møtetittelen alt sier det.
+    var undertekst: String {
+        let o = (organ ?? "").components(separatedBy: ",").first?.trimmingCharacters(in: .whitespaces) ?? ""
+        let medOrgan = !o.isEmpty && !mote_tittel.localizedCaseInsensitiveContains(o)
+        return [medOrgan ? o : nil, mote_tittel, Dato.kort(Dato.les(start))].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+    }
 }
 
 // MARK: - Lageret
@@ -350,25 +358,30 @@ final class Politikk {
     private struct Opplastet { let sti: String; let mime: String; let storrelse: Int; let tekst: String?; let tittel: String? }
 
     private func lastOppOriginal(_ fil: URL, kildeId: String) async throws -> Opplastet {
-        let tilgang = fil.startAccessingSecurityScopedResource()
-        defer { if tilgang { fil.stopAccessingSecurityScopedResource() } }
-        var data = try Data(contentsOf: fil)
-        let type = UTType(filenameExtension: fil.pathExtension)
-        var navn = fil.lastPathComponent
-        var mime = type?.preferredMIMEType ?? "application/octet-stream"
-        var tekst: String?
-        var tittel: String?
-        if type?.conforms(to: .image) == true {
-            // Bilder er bare illustrasjon (Tor 14.12.2026): høyst 1600 px, JPEG – teksten rundt beholdes uendret
-            if let liten = Komprimering.bilde(data) {
-                data = liten
-                navn = fil.deletingPathExtension().lastPathComponent + ".jpg"
-                mime = "image/jpeg"
+        // Lesing, krymping og PDF-tekst skjer utenfor hovedtråden, så arket ikke står stille ved lange PDF-er
+        // (feiljakt 2026-12-22-yt-mote-9, samme grep som Store.lastOpp)
+        let (data, navn, mime, tekst, tittel) = try await Task.detached(priority: .userInitiated) { () throws -> (Data, String, String, String?, String?) in
+            let tilgang = fil.startAccessingSecurityScopedResource()
+            defer { if tilgang { fil.stopAccessingSecurityScopedResource() } }
+            var data = try Data(contentsOf: fil)
+            let type = UTType(filenameExtension: fil.pathExtension)
+            var navn = fil.lastPathComponent
+            var mime = type?.preferredMIMEType ?? "application/octet-stream"
+            var tekst: String?
+            var tittel: String?
+            if type?.conforms(to: .image) == true {
+                // Bilder er bare illustrasjon (Tor 14.12.2026): høyst 1600 px, JPEG – teksten rundt beholdes uendret
+                if let liten = Komprimering.bilde(data) {
+                    data = liten
+                    navn = fil.deletingPathExtension().lastPathComponent + ".jpg"
+                    mime = "image/jpeg"
+                }
+            } else if type?.conforms(to: .pdf) == true, let pdf = PDFDocument(data: data) {
+                tekst = pdf.string
+                tittel = (pdf.documentAttributes?[PDFDocumentAttribute.titleAttribute] as? String).flatMap { $0.isEmpty ? nil : $0 }
             }
-        } else if type?.conforms(to: .pdf) == true, let pdf = PDFDocument(data: data) {
-            tekst = pdf.string
-            tittel = (pdf.documentAttributes?[PDFDocumentAttribute.titleAttribute] as? String).flatMap { $0.isEmpty ? nil : $0 }
-        }
+            return (data, navn, mime, tekst, tittel)
+        }.value
         let trygt = navn.replacingOccurrences(of: "[^A-Za-z0-9._ -]", with: "_", options: .regularExpression)
         let sti = "politikk/\(kildeId)/\(trygt)"
         do {
@@ -552,7 +565,7 @@ struct TemaView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text([s.nr.map { "Sak \($0)" }, s.tittel].compactMap { $0 }.joined(separator: " "))
                                 .font(.body.weight(.medium)).fixedSize(horizontal: false, vertical: true)
-                            Text("\(s.mote_tittel) · \(Dato.kort(Dato.les(s.start)))").font(.footnote).foregroundStyle(.secondary)
+                            Text(s.undertekst).font(.footnote).foregroundStyle(.secondary)
                         }
                     }
                 }

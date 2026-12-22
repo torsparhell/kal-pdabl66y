@@ -1795,6 +1795,8 @@ async function hentPolitikk(stille){
   if(!stille||hovedFane==='politikk')visPolitikk();
   if(polVis.tema)hentPolSaker(polVis.tema);
 }
+// «Organ · møtetittel · dato» – organet gjentas ikke når møtetittelen alt sier det (fl-mote-02)
+function polUnder(s){const o=organKort(s.organ).trim(),t=s.mote_tittel||'';return[o&&!t.toLowerCase().includes(o.toLowerCase())?o:'',t,sokDato(s.start)].filter(Boolean).join(' · ')}
 async function hentPolSaker(tema){try{polSaker=(await hentJson(`select json_agg(x) from politikk_saker(${tekstSql(tema)}) x`))||[];if(polVis.tema===tema&&!polVis.kilde)visPolitikk()}catch(e){}}
 const polKnapper=(valgt,attr)=>`<div class="spRad">${HOLD.map(h=>`<button ${attr}="${h[0]}" class="${valgt===h[0]?'paa':''}" aria-pressed="${valgt===h[0]}">${h[1]}</button>`).join('')}</div>`;
 const polKildeRad=k=>`<div class="stRad"><div class="t" data-polkilde="${esc(k.id)}"><b>${k.min_holdning?HOLD_IKON[k.min_holdning]+' ':''}${esc(k.tittel)}</b><small>${esc([k.min_holdning&&HOLD.find(h=>h[0]===k.min_holdning)[1],k.forfatter,k.medium,k.publisert,k.status==='ny'?'Claude leser den snart':''].filter(Boolean).join(' · '))}</small></div></div>`;
@@ -1820,7 +1822,7 @@ function visPolitikk(){
     <div class="spRad"><button class="hjelp" data-polhjelp>${STJERNE} Hjelp meg forme linja</button></div><div id="polSvar"></div>
     ${q.length?`<h2>Ta stilling til (${q.filter(x=>!x.svar).length})</h2><div class="groupe">${q.map((x,i)=>`<div class="stRad"><span>${esc(x.sporsmal)}</span>${x.fra==='claude'?'<small>Spørsmål fra Claude</small>':''}${polKnapper(holdAv(x.svar),'data-polsvar="'+i+'" data-h')}</div>`).join('')}</div>`:''}
     <h2>Kilder (${kk.length})</h2><div class="groupe">${kk.map(polKildeRad).join('')||'<p class="tom">Ingen kilder ennå.</p>'}</div>
-    <h2>Brukt i møter (${polSaker.length})</h2><div class="groupe">${polSaker.map(s=>`<div class="stRad"><div class="t" data-gaasak="${esc(s.sak_id)}" data-gaamote="${esc(s.mote_id)}"><b>${esc((s.nr?'Sak '+s.nr+' ':'')+s.tittel)}</b><small>${esc(s.mote_tittel)} · ${esc(sokDato(s.start))}</small></div></div>`).join('')||'<p class="tom">Ingen møtesaker om temaet ennå.</p>'}</div>`}
+    <h2>Brukt i møter (${polSaker.length})</h2><div class="groupe">${polSaker.map(s=>`<div class="stRad"><div class="t" data-gaasak="${esc(s.sak_id)}" data-gaamote="${esc(s.mote_id)}"><b>${esc((s.nr?'Sak '+s.nr+' ':'')+s.tittel)}</b><small>${esc(polUnder(s))}</small></div></div>`).join('')||'<p class="tom">Ingen møtesaker om temaet ennå.</p>'}</div>`}
   else{
     h=`<h1>Politikk</h1><h2>Temaene dine</h2><div class="groupe">${polTemaer.map(t=>{const n=polKilder.filter(k=>(k.tema||[]).includes(t.tema)).length,a=(t.sporsmal||[]).filter(x=>!x.svar).length;
       return `<div class="stRad"><div class="t" data-poltema="${esc(t.tema)}"><b>${esc(t.tema)}</b>${t.min_linje?`<small>${esc(t.min_linje.slice(0,160))}</small>`:''}<small>${esc([n?n+(n===1?' kilde':' kilder'):'Ingen kilder ennå',a?a+(a===1?' spørsmål':' spørsmål')+' å ta stilling til':''].filter(Boolean).join(' · '))}</small></div></div>`}).join('')}</div>
