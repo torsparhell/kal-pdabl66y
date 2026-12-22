@@ -196,6 +196,7 @@ object Konto {
         if (token != null) scope.launch { http("POST", "/auth/v1/logout", "{}", token) }
         prefs(ctx).edit().clear().commit()
         AppInfo.vedUtlogging(ctx, id, behold)
+        if (!behold) FellesTema.glem(ctx)
         innlogget.value = null
     }
 }
