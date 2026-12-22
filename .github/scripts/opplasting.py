@@ -218,7 +218,10 @@ def port():
     try:
         app = utgave()
         s = hent()
-        bestilt = er_bestilt(kjoringer(app), s.sist_opp(app), s.na)
+        runs = kjoringer(app)
+        if os.environ.get("GITHUB_RUN_ID"):      # denne kjøringen kan mangle i lista
+            runs.append(api(f"/actions/runs/{os.environ['GITHUB_RUN_ID']}"))
+        bestilt = er_bestilt(runs, s.sist_opp(app), s.na)
         navn, tekst = vurder(s, app, bestilt)
         print(linje(s) + (" · denne er bestilt/haster" if bestilt else ""))
     except Exception as e:  # noqa: BLE001
