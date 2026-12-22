@@ -4,6 +4,7 @@ import AppKit
 let accent = Color(red: 0.12, green: 0.42, blue: 0.33)
 final class Mal: ObservableObject {
     @Published var utvidet: Set<Int> = []
+    @Published var borte: Set<String> = []
     @Published var ekstra = false          // «Claude foreslår»-boksen
     @Published var hoyder: [Int: CGFloat] = [:]
     @Published var titler: [Int: String] = [0: "Send medlemsmailen for desember", 1: "Sett Workspace-brukerne til Starter og sjekk at alle har riktig lisens før fakturaen kommer ved månedsskiftet"]
@@ -57,16 +58,18 @@ struct Kort: View {
 }
 struct Liste: View {
     @ObservedObject var m: Mal; let fast: Bool
+    var rader: [String] { (0..<12).map { "o\($0)" }.filter { !m.borte.contains($0) } }
     @State private var valgt: String?
+    var elementer: [String] { var u: [String] = []; for (i, r) in rader.enumerated() { u.append(r); if (i + 1) % 3 == 0, (i + 1) / 3 - 1 < 2 { u.append("k\((i + 1) / 3 - 1)") } }; return u }
     var body: some View {
         List(selection: $valgt) {
             Section {
-                ForEach(0..<3, id: \.self) { n in Text("Oppgave \(n)").tag("o\(n)") }
-                Kort(m: m, id: 0, fast: fast).selectionDisabled()
-                ForEach(3..<6, id: \.self) { n in Text("Oppgave \(n)").tag("o\(n)") }
-                Kort(m: m, id: 1, fast: fast).selectionDisabled()
-                Text("Siste")
+                ForEach(elementer, id: \.self) { e in
+                    if e.hasPrefix("k") { Kort(m: m, id: Int(e.dropFirst())!, fast: fast).selectionDisabled() }
+                    else { Text("Oppgave \(e) med en litt lengre tittel som brytes over to linjer når ruta er smal nok").fixedSize(horizontal: false, vertical: true).tag(e) }
+                }
             } header: { Text("Gjøremål") }
+            .animation(.spring(duration: 0.45), value: elementer)
         }.listStyle(.inset)
     }
 }
@@ -79,36 +82,36 @@ func vent(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
 
 MainActor.assumeIsolated {
     let app = NSApplication.shared; app.setActivationPolicy(.accessory)
-    for fast in [false, true] {
-        let m = Mal()
-        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 900), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
-        w.contentView = NSHostingView(rootView: Liste(m: m, fast: fast)); w.orderFrontRegardless()
-        func maal(_ navn: String) {
-            guard let t = finnTabell(w.contentView!) else { print("::notice::\(navn): fant ingen tabell"); return }
-            var ut: [String] = []
-            for r in 0..<t.numberOfRows { let h = t.rect(ofRow: r).height
-                if h > 45 { ut.append("rad \(r) høyde \(Int(h))") } }
-            let k = m.hoyder.sorted { $0.key < $1.key }.map { "kort \($0.key) høyde \(Int($0.value))" }
-            print("::notice::\(fast ? "MED fixedSize" : "SOM I DAG") · \(navn): \(ut.joined(separator: ", ")) | \(k.joined(separator: ", "))")
-            if let c = w.contentView, let b = c.bitmapImageRepForCachingDisplay(in: c.bounds) { c.cacheDisplay(in: c.bounds, to: b)
-                try? b.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "ut/\(fast ? "fast" : "idag")-\(navn.replacingOccurrences(of: " ", with: "_")).png")) }
-        }
-        vent(1.5); maal("1 start 520")
-        withAnimation(.snappy) { m.utvidet = [0, 1] }; vent(1.5); maal("2 utvidet")
-        w.setContentSize(NSSize(width: 400, height: 900)); vent(1.5); maal("3 smalere 400")
-        withAnimation(.snappy) { m.utvidet = [] }; vent(1.5); maal("4 skjult")
-        w.setContentSize(NSSize(width: 330, height: 900)); vent(1.5); maal("5 smalere 330")
-        m.titler[0] = "Send medlemsmailen for desember til alle medlemmene, også de som har meldt seg inn etter årsmøtet i november"; vent(1.5); maal("6 lengre tittel")
-        m.ekstra = true; vent(2); maal("7 Claude foreslår")
-        m.ekstra = false; withAnimation(.snappy) { m.utvidet = [0] }; vent(0.05); w.setContentSize(NSSize(width: 480, height: 900)); vent(1.5); maal("8 utvidet mens bredden endres")
-        w.setContentSize(NSSize(width: 340, height: 900)); vent(1.5); maal("9 smalt igjen")
-        w.close()
-    }
     let sett: [(String, [(String, String)])] = [
         ("alle tre", [("checkmark.circle.fill", "+12 andre"), ("target", "Ajour 21. des"), ("sparkles", "Siden sist +214")]),
         ("to", [("checkmark.circle.fill", "+12 andre"), ("target", "Ajour 21. des")])]
-    for (n, l) in sett {
-        let v = NSHostingView(rootView: HStack(spacing: 6) { ForEach(l, id: \.1) { Brikke(s: $0.0, t: $0.1) } })
-        print("::notice::Brikker \(n): bredde \(Int(v.fittingSize.width)) punkter (sidepanelet er 230–340, vanlig 270)")
+    var br: [String] = []
+    for (n, l) in sett { let v = NSHostingView(rootView: HStack(spacing: 6) { ForEach(l, id: \.1) { Brikke(s: $0.0, t: $0.1) } }); br.append("\(n) \(Int(v.fittingSize.width))") }
+    print("::notice::Brikker, bredde i punkter: \(br.joined(separator: ", "))")
+    for fast in [false, true] {
+        let m = Mal(); var avvik: [String] = [], antall = 0
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 420), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        w.contentView = NSHostingView(rootView: NavigationSplitView { Text("side") } content: { Liste(m: m, fast: fast).navigationSplitViewColumnWidth(min: 300, ideal: 520) } detail: { Text("d") }.frame(minWidth: 400)); w.setContentSize(NSSize(width: 1100, height: 420)); w.orderFrontRegardless()
+        func maal(_ navn: String, _ t0: Double) {
+            vent(t0)
+            var tabeller: [NSTableView] = []; func gaa(_ v: NSView) { if let t = v as? NSTableView { tabeller.append(t) }; v.subviews.forEach(gaa) }; gaa(w.contentView!)
+            guard let t = tabeller.max(by: { $0.numberOfRows < $1.numberOfRows }) else { return }
+            // Kortradene er 4. og 8. element etter overskriften
+            let start = t.numberOfRows - (12 - m.borte.count) - 2
+            for (k, r) in [(0, start + 3), (1, start + 7)] where r < t.numberOfRows { antall += 1
+                let h = t.rect(ofRow: r).height, k0 = m.hoyder[k] ?? 0
+                if k0 > h - 2, t.rows(in: t.visibleRect).contains(r) { avvik.append("\(navn): kort \(k) \(Int(k0)) i rad \(Int(h))") } }
+        }
+        func rull(_ y: CGFloat) { func f(_ v: NSView) { if let s = v as? NSScrollView, let d = s.documentView, d.frame.height > 300 { d.scroll(NSPoint(x: 0, y: y)) }; v.subviews.forEach(f) }; f(w.contentView!) }
+        maal("start", 1.5)
+        for runde in 0..<6 {
+            withAnimation(.snappy) { m.utvidet = runde % 2 == 0 ? [0, 1] : [] }; for p in [0.05, 0.15, 0.3, 1.0] { maal("r\(runde) utvid +\(p)", p) }
+            rull(5000); vent(0.3); m.ekstra.toggle(); vent(0.3); rull(0); maal("r\(runde) endret utenfor skjermen", 0.6); maal("r\(runde) senere", 1)
+            m.titler[0] = runde % 2 == 0 ? String(repeating: "Send medlemsmailen for desember til alle ", count: 4) : "Send medlemsmailen"; maal("r\(runde) tittel", 0.8)
+            m.borte.insert("o\(runde)"); maal("r\(runde) rad borte +0.2", 0.2); maal("r\(runde) rad borte", 1)
+            w.setContentSize(NSSize(width: runde % 2 == 0 ? 800 : 1100, height: 420)); maal("r\(runde) bredde", 1)
+        }
+        print("::notice::\(fast ? "MED fixedSize" : "SOM I DAG"): \(avvik.count) avvik av \(antall) målinger. \(avvik.prefix(12).joined(separator: " · "))")
+        w.close()
     }
 }
