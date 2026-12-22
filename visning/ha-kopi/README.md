@@ -6,7 +6,7 @@ deCONZ, der Zigbee-knappene er paret), innstillinger, historikk, `share` og `ssl
 
 | Sted | Beholder | Hvis stedet er nede |
 |---|---|---|
-| Pi-en | 3 nyeste | – |
+| Pi-en | 10 nyeste | – |
 | Nabu Casa | 1 (den nyeste) | hoppes over, de andre får kopien |
 | Visning (`F:\HA-kopier`) | 30 nyeste | hoppes over til neste dag, de andre får kopien |
 
