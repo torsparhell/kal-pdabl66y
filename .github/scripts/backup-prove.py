@@ -5,16 +5,19 @@ REPOET OG LOGGEN ER OFFENTLIGE. Skriptet skriver bare tall: antall tabeller, rad
 Aldri tabellinnhold, aldri feiltekst (den kan inneholde rader), aldri adresser. Alt av verktøyutskrift går til filer som slettes.
 Originalen leses med default_transaction_read_only. Kopien slettes i steget «Slett alt» i workflowen, også når noe feiler.
 
-  python3 backup-prove.py kopi       # siste nattkopi slik den er i dag
-  python3 backup-prove.py struktur   # hva en utvidet kopi ville gitt: alle skjemaene med rettigheter, uten data
+Kopien hentes tilbake med skriptet som ligger inni den (backup-gjenopprett.sh), i samme rekkefølge som i et nytt prosjekt.
+
+  KOPI_MAPPE=<mappe> python3 backup-prove.py
 """
-import collections, json, os, pathlib, re, subprocess, sys
+import collections, json, os, pathlib, re, shutil, subprocess, sys
 
 ARB = pathlib.Path(os.environ.get("RUNNER_TEMP", "/tmp")) / "gjenoppretting"
 BIN = "/usr/lib/postgresql/17/bin/"
 LOKAL = "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
-NATT = ["public", "budsjett"]                      # auth finnes fra før i et nytt prosjekt og telles for seg
 ALLE = ["public", "budsjett", "fiken", "innsamling", "arkiv", "backup"]
+
+APNE = """select coalesce(json_agg(p.oid::regprocedure::text), '[]') from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prosecdef
+  and p.prorettype <> 'trigger'::regtype and has_function_privilege('anon', p.oid, 'execute')"""
 
 
 def kjor(args, inn=None, miljo=None, ut=None):
@@ -55,30 +58,6 @@ def fakta(url, skjemaer, les=False):
     return f, rader
 
 
-def feil_per_type(sqlfil, logg):
-    """Teller feilkoder per type objekt. psql gir linjenummer og feilkode (VERBOSITY=sqlstate), aldri teksten."""
-    linjer = {int(m[1]): m[2] for m in re.finditer(r"^psql:[^\n:]*:(\d+): ERROR:\s+(\w{5})\s*$", logg.read_text(errors="replace"), re.M)}
-    teller, naa, siste = collections.Counter(), ("?", "?"), max(linjer, default=0)
-    with open(sqlfil, errors="replace") as f:
-        for nr, l in enumerate(f, 1):
-            m = re.match(r"-- (?:Data for )?Name: .*; Type: ([A-Z ]+); Schema: ([\w-]+)", l)
-            if m:
-                naa = (m[1], m[2])
-            if nr in linjer:
-                teller[(naa[0], naa[1] if naa[1] in ALLE + ["auth", "-"] else "annet", linjer[nr])] += 1
-            if nr >= siste:
-                break
-    return teller
-
-
-def les_inn(dump, navn, ekstra=()):
-    sqlfil, logg = ARB / f"{navn}.sql", ARB / f"{navn}.logg"
-    if kjor([BIN + "pg_restore", "--no-owner", *ekstra, "-f", str(sqlfil), str(dump)], ut=ARB / "restore.logg"):
-        sys.exit("Kopien kunne ikke leses av pg_restore")
-    kjor([BIN + "psql", LOKAL, "-X", "-q", "-v", "ON_ERROR_STOP=0", "-v", "VERBOSITY=sqlstate", "-f", str(sqlfil)], ut=logg)
-    return feil_per_type(sqlfil, logg)
-
-
 def vis(f0, f1):
     print(f"{'':52}{'original':>10}{'hentet':>10}")
     for k in f0:
@@ -86,72 +65,46 @@ def vis(f0, f1):
 
 
 def main():
-    modus = sys.argv[1]
     kilde = os.environ["DB_URL"]
-    ARB.mkdir(parents=True, exist_ok=True)
+    shutil.rmtree(ARB, ignore_errors=True)
+    ARB.mkdir(parents=True)
     os.chmod(ARB, 0o700)
-    f0 = None
-    if modus == "kopi":
-        filer = list(ARB.glob("last/**/*.dump.gpg"))
-        if len(filer) != 1:
-            sys.exit("Fant ikke nøyaktig én kopi")
-        dump = ARB / "kopi.dump"
-        if kjor(["gpg", "--batch", "--yes", "--pinentry-mode", "loopback", "--passphrase-fd", "0", "--output", str(dump), "--decrypt", str(filer[0])], inn=os.environ["PASSFRASE"].encode()):
-            sys.exit("Kopien lot seg ikke låse opp med passfrasen")
-        print(f"Kopien er låst opp: {dump.stat().st_size / 1e6:.1f} MB")
-        skjemaer = NATT
-        feil = les_inn(dump, "kopi")
-    else:
-        dump = ARB / "struktur.dump"
-        f0, r0 = fakta(kilde, ALLE, les=True)   # før dumpen, så andres endringer imens ikke ser ut som avvik
-        if kjor([BIN + "pg_dump", kilde, "--format=custom", "--no-owner", "--schema-only", *[f"--schema={s}" for s in ALLE], f"--file={dump}"],
-                miljo={"PGOPTIONS": "-c default_transaction_read_only=on"}, ut=ARB / "dump.logg"):
-            sys.exit("pg_dump feilet")
-        skjemaer = ALLE
-        # Rollen må finnes før rettighetene leses inn. Uten passord: den kan ikke logge inn her.
-        spor(LOKAL, "create role kjoring nologin")
-        spor(LOKAL, "create extension if not exists pg_net; create extension if not exists pg_trgm schema extensions; create extension if not exists vector schema extensions; create extension if not exists http schema extensions")
-        # Et nytt Supabase-prosjekt gir anon og authenticated alt på nye tabeller og funksjoner, og pg_dump tar ikke høyde for det:
-        # uten disse linjene ble 173 lukkede funksjoner stående åpne (prøvd 22.12.2026), selv med rettighetene i kopien.
-        for t in ("functions", "tables", "sequences"):
-            spor(LOKAL, f"alter default privileges for role postgres in schema public revoke all on {t} from anon, authenticated, service_role")
-        feil = les_inn(dump, "struktur")
-    if f0 is None:
-        f0, r0 = fakta(kilde, skjemaer, les=True)
-    f1, r1 = fakta(LOKAL, skjemaer)
-    vis(f0, f1)
-    galt = 0
-    if modus == "kopi":
-        # Originalen har fått nye rader siden kopien ble tatt: avvik er tabeller som mangler, er tomme eller har under 80 %
-        # Tabeller laget etter kopien har høyere nummer (oid) i originalen enn alle som er med: de er nye, ikke tapt
-        oid = json.loads(spor(kilde, "select json_object_agg(n.nspname || '.' || c.relname, c.oid::bigint) from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.relkind = 'r' and n.nspname in ('public', 'budsjett')", les=True))
-        grense = max(oid[t] for t in r1 if t in oid)
-        nye = [t for t in r0 if t not in r1 and oid.get(t, 0) > grense]
-        borte = [t for t in r0 if t not in r1 and t not in nye]
-        tomme = [t for t in r0 if r0[t] > 0 and r1.get(t) == 0]
-        faa = [t for t in r0 if r0[t] >= 20 and 0 < r1.get(t, 0) < 0.8 * r0[t]]
-        print(f"{'rader i alt':52}{sum(r0.values()):>10}{sum(r1.values()):>10}")
-        print(f"Tabeller laget etter kopien: {len(nye)}. Tabeller som mangler: {len(borte)}. Tomme i kopien: {len(tomme)}. Med under 80 % av radene: {len(faa)}")
-        alder = spor(LOKAL, "select coalesce(round(extract(epoch from now() - max(created_at)) / 3600)::int, 9999) from public.tasks")
-        print(f"Nyeste gjøremål i kopien er {alder} timer gammelt")
-        galt = len(borte) + len(tomme) + (int(alder) > 72)
-        auth = "select count(*) || '/' || (select count(*) from auth.identities) from auth.users"
-        print(f"Brukere/innloggingsmåter: original {spor(kilde, auth, les=True)}, hentet {spor(LOKAL, auth)}")
-        # Andre forsøk på auth: bare data, uten kontroll av rekkefølgen (tabellene finnes fra før i et nytt prosjekt)
-        spor(LOKAL, "truncate auth.users cascade")
-        sqlfil = ARB / "auth.sql"
-        kjor([BIN + "pg_restore", "--data-only", "--schema=auth", "--exclude-schema=public", "-f", str(sqlfil), str(dump)])
-        sqlfil.write_text("set session_replication_role = replica;\n" + sqlfil.read_text())
-        kjor([BIN + "psql", LOKAL, "-X", "-q", "-v", "ON_ERROR_STOP=0", "-v", "VERBOSITY=sqlstate", "-f", str(sqlfil)], ut=ARB / "auth.logg")
-        print(f"  … med riktig fremgangsmåte for auth: {spor(LOKAL, auth)}")
-    apne = f1["av dem med utvidede rettigheter"] - f0["av dem med utvidede rettigheter"]
-    print(f"Funksjoner som blir stående åpne for alle etter gjenoppretting: {apne}")
-    print(f"Setninger som feilet: {sum(feil.values())}")
-    for (typ, skjema, kode), n in sorted(feil.items(), key=lambda x: -x[1]):
-        print(f"  {n:>5}  {typ.lower():22} i {skjema:12} feilkode {kode}")
-    if galt:
-        sys.exit("Prøven fant avvik i dataene")
-    print("Dataene kom tilbake." if modus == "kopi" else "Strukturen er prøvd.")
+    filer = sorted(pathlib.Path(os.environ["KOPI_MAPPE"]).rglob("*.tar.gpg"))
+    if not filer:
+        sys.exit("Fant ingen kopi")
+    tar = ARB / "kopi.tar"
+    if kjor(["gpg", "--batch", "--yes", "--pinentry-mode", "loopback", "--passphrase-fd", "0", "--output", str(tar), "--decrypt", str(filer[-1])], inn=os.environ["PASSFRASE"].encode()):
+        sys.exit("Kopien lot seg ikke låse opp med passfrasen")
+    kjor(["tar", "xf", str(tar), "-C", str(ARB)])
+    kopi = ARB / "kopi"
+    fasit = json.loads((kopi / "fasit.json").read_text())
+    print(f"Kopien er låst opp: {tar.stat().st_size / 1e6:.1f} MB")
+    kjor(["bash", str(kopi / "backup-gjenopprett.sh"), str(kopi), LOKAL], ut=ARB / "inn.logg")
+    f0, _ = fakta(kilde, ALLE, les=True)
+    f1, r1 = fakta(LOKAL, ALLE)
+    vis(f0, f1)   # originalen kan ha fått nye tabeller og funksjoner siden kopien ble tatt
+    uten = tuple(u.rstrip("*") for u in fasit["uten_data"])
+    r0 = {t.replace('"', ""): n for t, n in fasit["rader"].items()}
+    med = {t: n for t, n in r0.items() if not t.startswith(uten)}
+    mangler = [t for t in r0 if t not in r1]
+    faerre = [t for t, n in med.items() if t in r1 and r1[t] < n * 0.98 - 5]   # litt slingring: rader slettes mens kopien tas
+    print(f"Rader i kopiens fasit: {sum(med.values())}, hentet tilbake: {sum(r1.get(t, 0) for t in med)}")
+    print(f"Tabeller i fasiten: {len(r0)}, mangler: {len(mangler)}, med for få rader: {len(faerre)}. Bare struktur (med vilje uten innhold): {len(r0) - len(med)}")
+    koder = collections.Counter(re.findall(r"ERROR:\s+(\w{5})\b", (ARB / "inn.logg").read_text(errors="replace")))
+    print("Feilkoder: " + (", ".join(f"{k} × {n}" for k, n in koder.most_common()) or "ingen"))
+    auth = "select (select count(*) from auth.users) || '/' || (select count(*) from auth.identities)"
+    a0, a1 = spor(kilde, auth, les=True), spor(LOKAL, auth)
+    print(f"Brukere/innloggingsmåter: original {a0}, hentet {a1}")
+    print("Jobber lagt inn (alle av): " + spor(LOKAL, "select count(*) || ', på: ' || count(*) filter (where active) from cron.job")
+          + ". Bøtter: " + spor(LOKAL, "select count(*) from storage.buckets") + ". Filregler: " + spor(LOKAL, "select count(*) from pg_policies where schemaname = 'storage'")
+          + ". Sanntid: " + spor(LOKAL, "select count(*) from pg_publication_tables where pubname = 'supabase_realtime'"))
+    apne = [f for f in json.loads(spor(LOKAL, APNE)) if f not in set(json.loads(spor(kilde, APNE, les=True)))]
+    print(f"Funksjoner som er åpne for alle i kopien, men ikke i originalen: {len(apne)}")
+    alder = int(spor(LOKAL, "select coalesce(round(extract(epoch from now() - max(created_at)) / 3600)::int, 9999) from public.tasks"))
+    print(f"Nyeste gjøremål i kopien er {alder} timer gammelt")
+    if mangler or faerre or apne or a0 != a1 or alder > 72 or f1["triggere"] < 0.9 * f0["triggere"] or not f1["databasebrukeren kjoring finnes"]:
+        sys.exit("Prøven fant avvik")
+    print("Alt kom tilbake.")
 
 
 main()

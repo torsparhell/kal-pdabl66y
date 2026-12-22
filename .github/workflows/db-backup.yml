@@ -1,8 +1,9 @@
 # Kryptert sikkerhetskopi av databasen utenfor Supabase (Tor 01.12.2026).
 #
-# Hver natt kl. 04:23 (norsk vintertid) tas en pg_dump av skjemaene public, budsjett og auth i Supabase-prosjektet
-# «gjoreliste». Dumpen krypteres med AES-256 (gpg, passfrase) før den forlater byggemaskinen, og lagres som
-# artefakt i GitHub i 7 dager. Uten passfrasen kan ingen lese den, heller ikke GitHub.
+# Hver natt lager .github/scripts/backup-utvidet.py (natt) ÉN fil: innholdet i skjemaene public og budsjett og brukerne, pluss strukturen
+# rundt – triggere, funksjoner og rettigheter i alle skjemaene, databasebrukeren kjoring, cron-lista og filreglene (fra 22.12.2026).
+# Innholdet i fiken, innsamling, arkiv og backup og filene i Storage er IKKE med. Fila krypteres med AES-256 (gpg, passfrase) før den
+# forlater byggemaskinen, og ligger som artefakt i GitHub i 7 dager. Uten passfrasen kan ingen lese den, heller ikke GitHub.
 #
 # Hemmeligheter (Settings → Secrets and variables → Actions), lagt inn av Tor:
 #   SUPABASE_DB_URL     Tilkoblingsstrengen fra Supabase → Connect → «Session pooler» (med passordet til databasen)
@@ -10,16 +11,10 @@
 # Senere, når serveren finnes (valgfritt):
 #   BACKUP_RCLONE_CONF  rclone-oppsett, og BACKUP_RCLONE_MAL (f.eks. «server:sikkerhetskopi/gjoreliste») – da lastes fila også opp dit
 #
-# Gjenopprette: last ned artefakten, så
-#   gpg --decrypt gjoreliste-<dato>.dump.gpg > gjoreliste.dump
-#   FØRST, i det nye prosjektet (ellers blir ca. 160 lukkede funksjoner stående åpne for alle, prøvd 22.12.2026):
-#     alter default privileges for role postgres in schema public revoke all on functions from anon, authenticated, service_role;
-#     (samme linje for tables og sequences)
-#   pg_restore --no-owner --dbname "<tilkoblingsstreng>" gjoreliste.dump
-#   Innloggingene for seg: pg_restore --data-only --schema=auth -f auth.sql gjoreliste.dump, legg
-#     «set session_replication_role = replica;» øverst i fila, og kjør den med psql.
-#   Kopien mangler rettighetene (grant), brukeren kjoring, angre-opplegget (kjør supabase/backup-oppsett.sql) og triggerne som
-#   bruker det. Feil om tabeller i auth er ventet: de finnes fra før. Prøves hver søndag av backup-prove.yml.
+# Gjenopprette: last ned artefakten, så (i et nytt, tomt Supabase-prosjekt)
+#   gpg --decrypt gjoreliste-<dato>.tar.gpg | tar x
+#   bash kopi/backup-gjenopprett.sh kopi "<tilkoblingsstreng>"
+# Det som må gjøres for hånd etterpå, står øverst i det skriptet. Prøves hver søndag av backup-prove.yml.
 
 name: Database → kryptert sikkerhetskopi
 
@@ -46,17 +41,14 @@ jobs:
       RCLONE_MAL: ${{ secrets.BACKUP_RCLONE_MAL }}
     steps:
       - name: Sjekk hemmelighetene
-        id: sjekk
         run: |
+          # Rødt, ikke bare en merknad: kjøring 1–16 var grønne uten at det fantes noen kopi (22.12.2026)
           if [ -z "$DB_URL" ] || [ -z "$PASSFRASE" ]; then
-            echo "::notice::SUPABASE_DB_URL eller BACKUP_PASSPHRASE mangler – ingen sikkerhetskopi ennå."
-            echo "klar=0" >> "$GITHUB_OUTPUT"
-          else
-            echo "klar=1" >> "$GITHUB_OUTPUT"
+            echo "::error::SUPABASE_DB_URL eller BACKUP_PASSPHRASE mangler – ingen sikkerhetskopi er laget."
+            exit 1
           fi
-
+      - uses: actions/checkout@v4
       - name: Installer pg_dump 17
-        if: steps.sjekk.outputs.klar == '1'
         run: |
           sudo install -d /usr/share/postgresql-common/pgdg
           sudo curl -sSfo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
@@ -64,33 +56,20 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-17
           /usr/lib/postgresql/17/bin/pg_dump --version
 
+      # Artefakter i et offentlig repo kan lastes ned av alle med GitHub-konto, så krypteringen er hele vernet
+      # (gjennomgangen 7.12.2026): sterk nøkkelstrekking (s2k 65 mill. runder SHA-512), og passfrasen gis på standard inn.
       - name: Ta kopi og krypter den
-        if: steps.sjekk.outputs.klar == '1'
-        run: |
-          set -euo pipefail
-          DATO=$(date -u +%Y-%m-%d)
-          mkdir -p ut
-          /usr/lib/postgresql/17/bin/pg_dump "$DB_URL" --format=custom --no-owner --no-privileges \
-            --schema=public --schema=budsjett --schema=auth --file=gjoreliste.dump
-          ls -la gjoreliste.dump
-          # Artefakter i et offentlig repo kan lastes ned av alle med GitHub-konto, så krypteringen er hele vernet
-          # (gjennomgangen 7.12.2026): sterk nøkkelstrekking (s2k 65 mill. runder SHA-512) gjør gjetting av passfrasen
-          # svært dyr, og passfrasen gis på standard inn i stedet for på kommandolinja.
-          printf '%s' "$PASSFRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
-            --symmetric --cipher-algo AES256 --s2k-mode 3 --s2k-digest-algo SHA512 --s2k-count 65011712 \
-            --output "ut/gjoreliste-$DATO.dump.gpg" gjoreliste.dump
-          shred -u gjoreliste.dump
-          ls -la ut
+        run: python3 .github/scripts/backup-utvidet.py natt
 
       - uses: actions/upload-artifact@v4
-        if: steps.sjekk.outputs.klar == '1'
         with:
           name: db-backup-${{ github.run_number }}
           path: ut/
+          if-no-files-found: error
           retention-days: 7   # kortere tid åpent for nedlasting (gjennomgangen 7.12.2026)
 
       - name: Last opp til egen server (når den finnes)
-        if: steps.sjekk.outputs.klar == '1' && env.RCLONE_CONF != '' && env.RCLONE_MAL != ''
+        if: env.RCLONE_CONF != '' && env.RCLONE_MAL != ''
         run: |
           curl -sSf https://rclone.org/install.sh | sudo bash >/dev/null
           mkdir -p ~/.config/rclone && printf '%s' "$RCLONE_CONF" > ~/.config/rclone/rclone.conf
