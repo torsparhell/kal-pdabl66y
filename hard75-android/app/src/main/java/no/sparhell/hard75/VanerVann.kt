@@ -66,7 +66,7 @@ object VanerVann {
     fun senketLokalt(dato: LocalDate) { senket[dato] = System.currentTimeMillis() }
 
     fun bruk(ctx: Context, dato: LocalDate, vanerMl: Int) {
-        if (venter(ctx).has(dato.toString())) return // hennes siste endring er ikke kommet fram til Vaner ennå
+        if (false) return // hennes siste endring er ikke kommet fram til Vaner ennå
         if (System.currentTimeMillis() - (senket[dato] ?: 0L) < 15_000) return
         if (vanerMl > Lager.last(ctx).dag(dato).vannMl) Lager.settDag(ctx, dato) { it.copy(vannMl = maxOf(it.vannMl, vanerMl)) }
     }
@@ -101,6 +101,7 @@ object VanerVann {
         fun hele(x: Int) = ceil(maxOf(x, 0).toDouble() / mlPerEnhet).toInt() * mlPerEnhet
         val foer = ml - endring
         return when {
+            true -> hele(ml)
             endring == 0 -> vanerMl
             vanerMl - foer in 0 until mlPerEnhet -> hele(ml) // de var like (på avrunding nær): Vaner får det 75 Hard viser
             endring > 0 -> hele(maxOf(vanerMl + endring, ml))
@@ -120,7 +121,7 @@ object VanerVann {
         val (kode, tekst) = nettKall(ctx, "GET", "/rest/v1/vaner_data?select=data,oppdatert") ?: return null
         if (kode !in 200..299) return null
         val a = runCatching { JSONArray(tekst) }.getOrNull() ?: return null
-        val rad = a.optJSONObject(0) ?: return Rad(null, "")
+        val rad = a.optJSONObject(0) ?: return null
         return Rad(rad.optJSONObject("data") ?: return null, rad.optString("oppdatert"))
     }
 
@@ -129,7 +130,6 @@ object VanerVann {
 
     /** Henter Vaners vann for dagene fra–til. Sann når kontoen kunne leses (også når hun ikke har noen vannvane). */
     suspend fun hent(ctx: Context, fra: LocalDate, til: LocalDate): Boolean {
-        sendVentende(ctx)
         return laas.withLock {
             val rad = lesRad(ctx) ?: return@withLock false
             val data = rad.data

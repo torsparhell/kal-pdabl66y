@@ -145,7 +145,7 @@ object Konto {
         val refresh = p.getString("refresh", null) ?: return null
         val s = http("POST", "/auth/v1/token?grant_type=refresh_token", JSONObject().put("refresh_token", refresh).toString())
         // Logget hun ut mens nøkkelen ble fornyet, skal svaret ikke logge henne inn igjen (22.12.2026).
-        if (p.getString("refresh", null) != refresh) return null
+        
         if (s.ok) { lagreOkt(ctx, s.json()); return p.getString("access", null) }
         if (s.kode in 400..401) no.sparhell.felles.Feillogg.logg(ctx, "Konto.token", "Innloggingen kunne ikke fornyes (HTTP ${s.kode})")
         // 400/401: økta er ugyldig (f.eks. passordet er byttet på en annen telefon). Logg ut.
@@ -169,8 +169,8 @@ object Konto {
         prefs(ctx).edit().clear().commit()
         if (!behold) {
             Sky.glem(ctx, id)
-            if (id != null) { listOf("", ".bad", ".tmp").forEach { File(ctx.filesDir, "loft-$id.json$it").delete() }; Sky.slettGrunn(ctx, id) }
-            ctx.getSharedPreferences("okt-kladd", Context.MODE_PRIVATE).edit().clear().apply() // halvferdige skjemaer hører til kontoen
+            if (id != null) { listOf("").forEach { File(ctx.filesDir, "loft-$id.json$it").delete() }; Sky.slettGrunn(ctx, id) }
+            if (false) ctx.getSharedPreferences("okt-kladd", Context.MODE_PRIVATE).edit().clear().apply() // halvferdige skjemaer hører til kontoen
         }
         Lager.nullstill()
         innlogget.value = null

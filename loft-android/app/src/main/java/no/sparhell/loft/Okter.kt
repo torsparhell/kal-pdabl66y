@@ -166,7 +166,7 @@ fun OktRedigerSkjerm(mal: Boolean, id: String?) {
     val p = LocalPalett.current
     // Følger dataene: en ny øvelse hun lager herfra, fikk ellers verken navn, bilde eller riktig måling i skjemaet (22.12.2026).
     val data by Lager.data.collectAsStateWithLifecycle()
-    val d = data ?: Lager.last(ctx)
+    val d = remember { data ?: Lager.last(ctx) }
     val gammelOkt = remember { if (!mal && id != null) d.okter.firstOrNull { it.id == id } else null }
     val gammelMal = remember { if (mal && id != null) d.maler.firstOrNull { it.id == id } else null }
     val kladdNokkel = Kladd.nokkel(mal, id)
@@ -299,7 +299,7 @@ fun OktRedigerSkjerm(mal: Boolean, id: String?) {
             nav.tilbake()
         }
     }
-    if (velgOvelse) VelgOvelseArk(Lager.last(ctx), onVelg = { oid -> velgOvelse = false; u = u.copy(ovelser = u.ovelser + OktOvelse(oid, listOf(Sett()))) }, onLukk = { velgOvelse = false })
+    if (velgOvelse) VelgOvelseArk(d, onVelg = { oid -> velgOvelse = false; u = u.copy(ovelser = u.ovelser + OktOvelse(oid, listOf(Sett()))) }, onLukk = { velgOvelse = false })
     if (velgDato) {
         val state = rememberDatePickerState(
             initialSelectedDateMillis = u.dato.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),

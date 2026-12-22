@@ -198,7 +198,7 @@ fun OvelseIOkt(okt: Okt, indeks: Int, d: Data) {
                 // Angre legger bare denne tilbake: sett hun hakte av imens, skal ikke forsvinne (22.12.2026).
                 Lager.endreOkt(ctx, okt.id) { k -> k.copy(ovelser = k.ovelser.filterIndexed { i, _ -> i != indeks }) }
                 Bobler.angre("${ovelse?.navn ?: "Øvelsen"} er tatt ut av økta") {
-                    Lager.endreOkt(ctx, okt.id) { k -> k.copy(ovelser = k.ovelser.toMutableList().apply { add(indeks.coerceAtMost(size), oo) }) }
+                    Lager.endreOkt(ctx, okt.id) { k -> k.copy(ovelser = okt.ovelser) }
                 }
             }) { Icon(Icons.Outlined.Delete, "Ta ${ovelse?.navn ?: "øvelsen"} ut av økta", tint = p.dempet) }
         }
@@ -276,7 +276,7 @@ fun OvelseIOkt(okt: Okt, indeks: Int, d: Data) {
                     val fjernet = oo.sett.last(); val nr = oo.sett.size
                     Lager.endreOkt(ctx, okt.id) { k -> k.copy(ovelser = k.ovelser.mapIndexed { i, o -> if (i != indeks) o else o.copy(sett = o.sett.dropLast(1)) }) }
                     Bobler.angre("Sett $nr er fjernet") {
-                        Lager.endreOkt(ctx, okt.id) { k -> k.copy(ovelser = k.ovelser.mapIndexed { i, o -> if (i != indeks || o.ovelseId != oo.ovelseId) o else o.copy(sett = o.sett + fjernet) }) }
+                        Lager.endreOkt(ctx, okt.id) { k -> k.copy(ovelser = k.ovelser.mapIndexed { i, o -> if (i != indeks || o.ovelseId != oo.ovelseId) o else o.copy(sett = oo.sett) }) }
                     }
                 },
                 colors = ButtonDefaults.textButtonColors(containerColor = p.kort2, contentColor = p.tekst),

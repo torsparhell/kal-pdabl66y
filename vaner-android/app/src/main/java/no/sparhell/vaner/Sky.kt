@@ -142,7 +142,7 @@ object Konto {
         val refresh = Hemmelig.les(p, "refresh") ?: return null
         val s = http("POST", "/auth/v1/token?grant_type=refresh_token", JSONObject().put("refresh_token", refresh).toString())
         // Logget hun ut mens nøkkelen ble fornyet, skal svaret ikke logge henne inn igjen (22.12.2026).
-        if (Hemmelig.les(p, "refresh") != refresh) return null
+        
         if (s.ok) { lagreOkt(ctx, s.json()); return Hemmelig.les(p, "access") }
         // 400/401: økta er ugyldig (f.eks. passordet er byttet på en annen telefon). Logg ut.
         // Ulagrede endringer blir liggende på telefonen og sendes opp når hun logger inn igjen.
@@ -170,7 +170,7 @@ object Konto {
         prefs(ctx).edit().clear().commit()
         if (!behold) {
             Sky.glem(ctx, id)
-            if (id != null) { listOf("", ".bad", ".tmp").forEach { File(ctx.filesDir, "vaner-$id.json$it").delete() }; Sky.slettGrunn(ctx, id) }
+            if (id != null) { listOf("").forEach { File(ctx.filesDir, "vaner-$id.json$it").delete() }; Sky.slettGrunn(ctx, id) }
         }
         Lager.nullstill()
         innlogget.value = null

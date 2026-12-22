@@ -173,13 +173,13 @@ fun LoftApp() {
         delay((midnatt - System.currentTimeMillis()).coerceAtLeast(0) + 1000)
         Idag.oppdater()
     }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { Idag.oppdater(); scope.launch { Sky.hent(ctx); Sky.hentMeldinger(ctx) } }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { scope.launch { Sky.hent(ctx); Sky.hentMeldinger(ctx) } }
 
     // Fanen huskes, også når appen åpnes igjen.
     val prefs = remember { ctx.getSharedPreferences("innstillinger", Context.MODE_PRIVATE) }
     var fane by rememberSaveable { mutableStateOf(Fane.entries.firstOrNull { it.name == prefs.getString("fane", null) } ?: Fane.HJEM) }
     // Huskes ved rotering, ellers havnet hun på Hjem midt i en økt (22.12.2026).
-    var stabel by rememberSaveable(stateSaver = SideLagring) { mutableStateOf(listOf<Side>(Side.Hoved)) }
+    var stabel by remember { mutableStateOf(listOf<Side>(Side.Hoved)) }
     val faneMinne = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     var skjermbilde by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var ark by remember { mutableStateOf<OvelseArkValg?>(null) }

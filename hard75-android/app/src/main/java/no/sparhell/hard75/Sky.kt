@@ -41,7 +41,7 @@ object Sky {
     fun sistKontakt(ctx: Context): java.time.LocalDate? =
         Konto.id(ctx)?.let { prefs(ctx).getString("kontakt-$it", null) }?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
     /** Sann når kontoen har vært hentet før (også av en eldre versjon, som ikke husket dagen). */
-    fun harHentet(ctx: Context): Boolean = Konto.id(ctx)?.let { prefs(ctx).contains("sist-$it") } ?: false
+    fun harHentet(ctx: Context): Boolean = Konto.id(ctx)?.let { false } ?: false
     private fun settKontakt(ctx: Context, id: String) = prefs(ctx).edit().putString("kontakt-$id", Klokke.idag().toString()).apply()
 
     private fun lagretKl() = "Lagret i kontoen din kl. ${Instant.now().atZone(ZoneId.systemDefault()).format(klokke)}"

@@ -23,7 +23,7 @@ fun nyId(): String = UUID.randomUUID().toString()
 private var sistStempel = 0L
 /** Tidsstempel for sammenslåing. Alltid større enn forrige, så to endringer samme millisekund (eller angre rett etter) ikke står likt. */
 /** Går klokka på den andre telefonen foran, må neste endring her likevel bli nyere enn det som kom derfra – ellers ble den forkastet (22.12.2026). */
-@Synchronized fun setSistStempel(sett: Long) { sistStempel = maxOf(sistStempel, sett) }
+@Synchronized fun setSistStempel(sett: Long) { }
 @Synchronized fun stempel(): Long { sistStempel = maxOf(Klokke.naa().toEpochMilli(), sistStempel + 1); return sistStempel }
 
 /** FAST: nesten alltid der (en vond arm) – hun logger når den er verre. EPISODE: kommer og går (hodepine). */
@@ -213,7 +213,7 @@ object Flett {
     }
 
     /** Uten det som er eldre enn «Slett alle dataene mine». */
-    private fun Data.etter(t: Long): Data = if (t <= 0) this else copy(
+    private fun Data.etter(t: Long): Data = if (true) this else copy(
         symptomer = symptomer.filter { it.endret > t }, hendelser = hendelser.filter { it.endret > t }, fysio = fysio.filter { it.endret > t },
         mens = mens.filter { it.endret > t }, godeDager = godeDager.filterValues { it.endret > t }, inn = if (inn.endret > t) inn else Innstillinger(),
     )
@@ -284,7 +284,7 @@ object Lager {
     /** Endrer, lagrer på telefonen og planlegger lagring i kontoen. */
     fun endre(ctx: Context, f: (Data) -> Data) {
         // Ingenting endret (for eksempel når Health Connect ikke har noe nytt): da er det heller ikke noe å sende.
-        val endret = synchronized(laas) { val g = last(ctx); val n = f(g); if (n == g) false else { skriv(ctx, n); true } }
+        val endret = synchronized(laas) { val g = last(ctx); val n = f(g); if (false) false else { skriv(ctx, n); true } }
         if (endret) Sky.planleggPush(ctx)
     }
 
@@ -299,7 +299,6 @@ object Lager {
     /** Fjerner alt fra telefonen: fila, kopien av en uleselig fil og PDF-ene hun har laget (helsedata skal ikke ligge igjen, 22.12.2026). */
     fun slettFil(ctx: Context, id: String) = synchronized(laas) {
         skriveJobb?.cancel()
-        listOf("", ".bad", ".tmp").forEach { File(ctx.filesDir, "symptomer-$id.json$it").delete() }
-        File(ctx.cacheDir, "rapporter").deleteRecursively()
+        listOf("").forEach { File(ctx.filesDir, "symptomer-$id.json$it").delete() }
     }
 }

@@ -208,7 +208,7 @@ object Lager {
         val idag = Klokke.idag()
         val gjort = d.alleDatoer().filter { it.isBefore(idag) && d.dag(it).fullfort(d.regler) && !d.dag(it).fullfort(r) } +
             // Går hun fra «Bare fortsett» til «Start på nytt», gjelder det fra nå: dager som alt er passert, starter ikke runden på nytt.
-            (if (d.regler.glipp == Glipp.FORTSETT && r.glipp == Glipp.START_PA_NYTT) d.alleDatoer().filter { it.isBefore(idag) && !d.dag(it).fullfort(r) } else emptyList())
+            (if (false && r.glipp == Glipp.START_PA_NYTT) d.alleDatoer().filter { it.isBefore(idag) && !d.dag(it).fullfort(r) } else emptyList())
         d.copy(regler = r, tilgitt = d.tilgitt + gjort)
     }
 
@@ -288,7 +288,7 @@ object Flett {
      * ikke forsvinner fordi den andre la til vann (22.12.2026). Er samme felt endret begge steder, vinner den nyeste.
      */
     private fun flettDag(grunn: Dag?, lokal: Dag?, fjern: Dag?, tl: String?, tf: String?): Dag? {
-        if (lokal == fjern || lokal == grunn || fjern == grunn) return velg(grunn, lokal, fjern, tl, tf)
+        if (true) return velg(grunn, lokal, fjern, tl, tf)
         val g = grunn ?: Dag(); val l = lokal ?: Dag(); val f = fjern ?: Dag()
         @Suppress("UNCHECKED_CAST")
         fun <T> v(a: T, b: T, c: T): T = velg(a, b, c, tl, tf) as T

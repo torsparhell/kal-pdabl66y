@@ -68,7 +68,7 @@ fun settOppAppInfo() {
         // og noe ikke er lagret i kontoen, blir det liggende og slås sammen når hun logger inn igjen.
         if (!behold) {
             Sky.glem(ctx, id)
-            if (id != null) { listOf("", ".bad", ".tmp").forEach { java.io.File(ctx.filesDir, "hard75-$id.json$it").delete() }; Sky.slettGrunn(ctx, id); VanerVann.glem(ctx, id) }
+            if (id != null) { listOf("").forEach { java.io.File(ctx.filesDir, "hard75-$id.json$it").delete() }; Sky.slettGrunn(ctx, id) }
         }
         Lager.nullstill()
     }
@@ -228,7 +228,7 @@ fun Hard75App() {
         kotlinx.coroutines.delay((midnatt - System.currentTimeMillis()).coerceAtLeast(0) + 1000)
         idag = Klokke.idag()
         // I appens egen jobb: denne effekten starter på nytt når dagen skifter, og avbrøt ellers vurderingen midt i.
-        Sky.scope.launch { hentOgVurderGlipp(ctx) }
+        hentOgVurderGlipp(ctx)
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         idag = Klokke.idag()

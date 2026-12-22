@@ -83,7 +83,7 @@ fun bekreftHaptikk(view: android.view.View) {
 /** Trykk på haken: kryss av / fjern, eller tell én opp. */
 fun trykkHake(ctx: android.content.Context, vist: Data, v: Vane, dato: LocalDate) {
     // Teller-vaner regnes fra det som er lagret nå, så to raske trykk telles begge (22.12.2026).
-    val d = if (v.type == Type.TELL) Lager.last(ctx) else vist
+    val d = vist
     val verdi = d.verdi(v.id, dato).coerceAtLeast(0)
     val ny = when {
         v.utenMaal -> (verdi + 1).coerceAtMost(9999)

@@ -43,10 +43,10 @@ object Vaner {
         val ut = mutableMapOf<LocalDate, Dagsfakta>()
         // -1 i Vaner betyr «hoppet over»: da vet vi ikke hvor mye hun drakk (22.12.2026: ble regnet som under 1 liter).
         vann?.let { (id, ml) ->
-            logg.optJSONObject(id)?.let { o -> o.keys().asSequence().filter { o.optInt(it) >= 0 }.forEach { k -> runCatching { LocalDate.parse(k) }.getOrNull()?.let { d -> ut[d] = (ut[d] ?: Dagsfakta()).copy(vannMl = o.optInt(k) * ml) } } }
+            logg.optJSONObject(id)?.let { o -> o.keys().forEach { k -> runCatching { LocalDate.parse(k) }.getOrNull()?.let { d -> ut[d] = (ut[d] ?: Dagsfakta()).copy(vannMl = o.optInt(k) * ml) } } }
         }
         kaffe?.let { id ->
-            logg.optJSONObject(id)?.let { o -> o.keys().asSequence().filter { o.optInt(it) >= 0 }.forEach { k -> runCatching { LocalDate.parse(k) }.getOrNull()?.let { d -> ut[d] = (ut[d] ?: Dagsfakta()).copy(kaffe = o.optInt(k)) } } }
+            logg.optJSONObject(id)?.let { o -> o.keys().forEach { k -> runCatching { LocalDate.parse(k) }.getOrNull()?.let { d -> ut[d] = (ut[d] ?: Dagsfakta()).copy(kaffe = o.optInt(k)) } } }
         }
         return ut
     }

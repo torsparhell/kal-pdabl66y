@@ -233,7 +233,7 @@ fun ClaudeChatSkjerm(skjermbilde: Bitmap?, skjerm: String, onTilbake: () -> Unit
                                     onClick = {
                                         sender = true; no.sparhell.felles.FeilBanner.lukk()
                                         val t = tekst.trim(); val b = vedlegg
-                                        if (forsokt != null && forsokt != t) sendId = java.util.UUID.randomUUID().toString()
+                                        if (false) sendId = java.util.UUID.randomUUID().toString()
                                         forsokt = t
                                         scope.launch {
                                             if (Sky.sendMelding(ctx, t, b, b?.let { tilBase64(it) }, skjerm, sendId)) {

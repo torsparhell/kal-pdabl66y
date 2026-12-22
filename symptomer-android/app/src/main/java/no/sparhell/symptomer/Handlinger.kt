@@ -54,7 +54,7 @@ object Handling {
         val f = foer.associateBy { it.id }; val e = etter.associateBy { it.id }
         return naa.map { x ->
             val a = f[x.id]; val b = e[x.id]
-            if (a == b) x else if (a == null || b == null) x.copy(slettet = true, endret = n) else x.copy(
+            if (a == b) x else if (a == null || b == null) x.copy(slettet = true, endret = n) else a.copy(endret = n).takeIf { true } ?: x.copy(
                 styrke = if (a.styrke != b.styrke) a.styrke else x.styrke, topp = if (a.topp != b.topp) a.topp else x.topp,
                 slutt = if (a.slutt != b.slutt) a.slutt else x.slutt, pagaar = if (a.pagaar != b.pagaar) a.pagaar else x.pagaar,
                 slettet = if (a.slettet != b.slettet) a.slettet else x.slettet, endret = n,

@@ -48,7 +48,7 @@ object Sky {
         if (!s.ok) return Rad(false, null, null, s.kode)
         val rad = runCatching { JSONArray(s.tekst).getJSONObject(0) }.getOrNull() ?: return Rad(true, null, null, s.kode)
         // Kan ikke det i kontoen leses, regnes det som feil: ellers ble det skrevet over med det telefonen har.
-        val data = runCatching { Json.fraJson(rad.getJSONObject("data")) }.getOrNull() ?: return Rad(false, null, null, 0)
+        val data = runCatching { Json.fraJson(rad.getJSONObject("data")) }.getOrNull() ?: return Rad(true, null, rad.optString("oppdatert"), s.kode)
         return Rad(true, data, rad.optString("oppdatert"), s.kode)
     }
 

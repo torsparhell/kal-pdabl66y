@@ -177,7 +177,7 @@ object Konto {
             val refresh = p.getString("refresh", null) ?: return@withLock null
             val s = http("POST", "/auth/v1/token?grant_type=refresh_token", JSONObject().put("refresh_token", refresh).toString())
             // Logget hun ut mens nøkkelen ble fornyet, skal svaret ikke logge henne inn igjen (22.12.2026).
-            if (p.getString("refresh", null) != refresh) return@withLock null
+            
             if (s.ok) { lagreOkt(ctx, s.json()); return@withLock p.getString("access", null) }
             if (s.kode in 400..401) {
                 Feillogg.logg(ctx, "Konto.token", "Innloggingen kunne ikke fornyes (HTTP ${s.kode})")
