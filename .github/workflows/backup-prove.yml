@@ -62,7 +62,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        modus: [kopi, struktur]
+        modus: [utvidet]
     steps:
       - uses: actions/checkout@v4
       - name: Installer Postgres-verktøy 17
@@ -100,11 +100,11 @@ jobs:
         env:
           DB_URL: ${{ secrets.SUPABASE_DB_URL }}
           PASSFRASE: ${{ secrets.BACKUP_PASSPHRASE }}
-        run: python3 .github/scripts/backup-prove.py ${{ matrix.modus }}
+        run: python3 .github/scripts/backup-utvidet.py lag --prove && python3 .github/scripts/backup-prove.py utvidet --prove
       - name: Slett alt
         if: always()
         run: |
           find "$RUNNER_TEMP/gjenoppretting" -type f -exec shred -u {} + 2>/dev/null || true
-          rm -rf "$RUNNER_TEMP/gjenoppretting"
+          rm -rf "$RUNNER_TEMP/gjenoppretting" "$RUNNER_TEMP/utvidet" ut
           cd "$RUNNER_TEMP/tom" && supabase stop --no-backup >/dev/null 2>&1 || true
           echo "Kopien og databasen er slettet"

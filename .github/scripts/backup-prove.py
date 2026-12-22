@@ -101,6 +101,37 @@ def main():
         print(f"Kopien er låst opp: {dump.stat().st_size / 1e6:.1f} MB")
         skjemaer = NATT
         feil = les_inn(dump, "kopi")
+    elif modus == "utvidet":
+        # Den utvidede kopien: låses opp og hentes tilbake med skriptet som ligger inni den
+        filer = list(pathlib.Path(os.environ.get("KOPI_MAPPE", "ut")).glob("*.tar.gpg"))
+        if not filer:
+            sys.exit("Fant ingen utvidet kopi")
+        tar = ARB / "kopi.tar"
+        if kjor(["gpg", "--batch", "--yes", "--pinentry-mode", "loopback", "--passphrase-fd", "0", "--output", str(tar), "--decrypt", str(max(filer))], inn=os.environ["PASSFRASE"].encode()):
+            sys.exit("Kopien lot seg ikke låse opp med passfrasen")
+        kjor(["tar", "xf", str(tar), "-C", str(ARB)])
+        kjor(["bash", str(ARB / "kopi" / "backup-gjenopprett.sh"), str(ARB / "kopi"), LOKAL], ut=ARB / "utvidet.logg")
+        fasit = json.loads((ARB / "kopi" / "fasit.json").read_text())
+        f0, _ = fakta(kilde, ALLE, les=True)
+        f1, r1 = fakta(LOKAL, ALLE)
+        vis(f0, f1)
+        r0 = {t.replace('"', ""): n for t, n in fasit["rader"].items()}
+        uten = [u.rstrip("*") for u in fasit["uten_data"]]
+        galt = [t for t, n in r0.items() if t not in r1 or (r1[t] < n and not any(t.startswith(u) for u in uten))]
+        print(f"{'rader i alt':52}{sum(r0.values()):>10}{sum(r1.values()):>10}")
+        print(f"Tabeller som mangler eller har færre rader enn fasiten: {len(galt)}")
+        koder = collections.Counter(re.findall(r"ERROR:\s+(\w{5})\b", (ARB / "utvidet.logg").read_text(errors="replace")))
+        print("Feilkoder: " + (", ".join(f"{k} × {n}" for k, n in koder.most_common()) or "ingen"))
+        print("Brukere/innloggingsmåter: " + spor(LOKAL, "select (select count(*) from auth.users) || '/' || (select count(*) from auth.identities)"))
+        print("Jobber lagt inn (alle av): " + spor(LOKAL, "select count(*) || ', på: ' || count(*) filter (where active) from cron.job")
+              + ". Bøtter: " + spor(LOKAL, "select count(*) from storage.buckets") + ". Filregler: " + spor(LOKAL, "select count(*) from pg_policies where schemaname = 'storage'")
+              + ". Sanntid: " + spor(LOKAL, "select count(*) from pg_publication_tables where pubname = 'supabase_realtime'"))
+        apne = f1["av dem med utvidede rettigheter"] - f0["av dem med utvidede rettigheter"]
+        print(f"Funksjoner som blir stående åpne for alle etter gjenoppretting: {apne}")
+        if apne or (galt and "--prove" not in sys.argv):
+            sys.exit("Prøven fant avvik")
+        print("Prøven er ferdig.")
+        return
     else:
         dump = ARB / "struktur.dump"
         f0, r0 = fakta(kilde, ALLE, les=True)   # før dumpen, så andres endringer imens ikke ser ut som avvik
