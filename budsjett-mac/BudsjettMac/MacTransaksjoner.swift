@@ -200,11 +200,13 @@ struct MacTransaksjoner: View {
     private func settLokalt(_ ids: [String], _ kategori: String?) {
         let navn = store.kategoriNavn(kategori)
         for i in transaksjoner.indices where ids.contains(transaksjoner[i].id) {
+            transaksjoner[i].godkjent = true
+            // Serveren lar delingen stå, så raden skal ikke vise en kategori den ikke fikk (kontroll 2026-12-22-ko-budsjett-13)
+            if !(transaksjoner[i].deler ?? []).isEmpty { continue }
             transaksjoner[i].kategori_id = kategori
             transaksjoner[i].kategori = navn
             transaksjoner[i].overforing_konto_id = nil
             transaksjoner[i].overforing_konto = nil
-            transaksjoner[i].godkjent = true
         }
         sorter()
     }

@@ -289,6 +289,8 @@ struct MacLangtidsmal: View {
     @State private var ferdig = false
     /// Sperre mot dobbeltklikk / dobbel Retur mens lagringen pågår
     @State private var lagrer = false
+    /// Beløpet slik det ble vist (avrundet): står det urørt, beholdes det lagrede med øre
+    @State private var vistBelop: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -322,6 +324,7 @@ struct MacLangtidsmal: View {
             guard let m = mal else { return }
             navn = m.navn
             if let b = m.malbelop { belopTekst = Fmt.kolonne(b) }
+            vistBelop = belopTekst
             if let d = m.dato.flatMap(Fmt.dag) { dato = d; harDato = true }
             if let k = m.konto_id { kobling = "k:" + k } else if let c = m.kategori_id { kobling = "c:" + c }
             notat = m.notat ?? ""
@@ -330,9 +333,12 @@ struct MacLangtidsmal: View {
     }
 
     private func lagre() async {
+        // Som på iPhone: et beløp som ikke kan leses, sletter ikke det som var (kontroll 2026-12-22-ko-budsjett-14)
+        var belop = belopTekst == vistBelop ? mal?.malbelop : tolkBelop(belopTekst)
+        if belop == nil, !belopTekst.trimmingCharacters(in: .whitespaces).isEmpty { store.ugyldigBelop(belopTekst); belop = mal?.malbelop }
         var b: [String: Any] = [
             "navn": navn.trimmingCharacters(in: .whitespaces),
-            "malbelop": jsonVerdi(tolkBelop(belopTekst)),
+            "malbelop": jsonVerdi(belop),
             "dato": jsonVerdi(harDato ? Fmt.iso(dato) : nil),
             "notat": jsonVerdi(notat.isEmpty ? nil : notat),
             "ferdig": ferdig,

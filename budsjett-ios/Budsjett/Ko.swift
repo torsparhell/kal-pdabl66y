@@ -72,7 +72,8 @@ enum BudsjettKo {
         case "sett_kategori":
             let ids = Set(b["ids"] as? [String] ?? [])
             let ny = b["kategori_id"] as? String
-            for t in Mellomlager.alleTransaksjoner() where ids.contains(t.id) && t.dato.prefix(7) == ov.maned.prefix(7) {
+            for t in Mellomlager.alleTransaksjoner() where ids.contains(t.id) && t.dato.prefix(7) == ov.maned.prefix(7)
+                && (t.deler ?? []).isEmpty {   // en delt transaksjon beholder delingen på serveren (ko-budsjett-13)
                 // Kategorien før endringen (lagret i køen); eldre køer uten den bruker det som står i lageret.
                 let gammelKategori: String?
                 if let g = op.gamle?[t.id] { gammelKategori = g.isEmpty ? nil : g } else { gammelKategori = t.kategori_id }
@@ -98,7 +99,7 @@ enum BudsjettKo {
         var alle = Mellomlager.alleTransaksjoner()
         for i in alle.indices where ids.contains(alle[i].id) {
             if op.handling == "godkjenn" { alle[i].godkjent = true }
-            else { alle[i].kategori_id = b["kategori_id"] as? String; alle[i].kategori = nil }
+            else if (alle[i].deler ?? []).isEmpty { alle[i].kategori_id = b["kategori_id"] as? String; alle[i].kategori = nil }
         }
         Mellomlager.lagreAlle(alle)
     }

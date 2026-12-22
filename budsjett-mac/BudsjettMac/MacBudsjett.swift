@@ -285,6 +285,8 @@ struct MacKategoriInspektor: View {
     @State private var flyttAndre = "klar"
     @State private var malType = "ingen"
     @State private var malBelop = ""
+    /// Beløpet slik det ble vist (avrundet): står det urørt, beholdes det lagrede med øre (kontroll 2026-12-22-ko-budsjett-14)
+    @State private var vistMalBelop: String?
     @State private var malDato = Date()
     @State private var redigerer: Transaksjon?
 
@@ -389,7 +391,7 @@ struct MacKategoriInspektor: View {
 
     private func fyllMal() {
         malType = info?.mal_type ?? kategori.mal_type ?? "ingen"
-        if let b = info?.mal_belop ?? kategori.mal_belop { malBelop = Fmt.kolonne(b) }
+        if let b = info?.mal_belop ?? kategori.mal_belop { malBelop = Fmt.kolonne(b); vistMalBelop = malBelop }
         if let d = (info?.mal_dato ?? kategori.mal_dato).flatMap(Fmt.dag) { malDato = d }
     }
 
@@ -413,13 +415,11 @@ struct MacKategoriInspektor: View {
             b["mal_type"] = NSNull(); b["mal_belop"] = NSNull(); b["mal_dato"] = NSNull()
         } else {
             b["mal_type"] = malType
-            guard let belop = tolkBelop(malBelop) else { return }
+            guard let belop = (malBelop == vistMalBelop ? i.mal_belop : nil) ?? tolkBelop(malBelop) else { return }
             b["mal_belop"] = belop
             b["mal_dato"] = jsonVerdi(malType == "innen_dato" ? Fmt.iso(malDato) : nil)
         }
-        do {
-            try await API.shared.kall("kategori_lagre", b)
-            await store.last()
-        } catch { store.vis(error) }
+        // Gjennom køen, som på iPhone: uten nett lagres målet når nettet er tilbake
+        if await store.skriv("kategori_lagre", b), store.ko.isEmpty { await store.last() }
     }
 }
