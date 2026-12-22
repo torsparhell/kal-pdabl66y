@@ -38,7 +38,7 @@ Flyttet hit fra CLAUDE.md 3.12.2026 (Tor), så chatter som ikke bygger slipper �
 Kodefeil i iPhone- og Mac-appene ble først funnet etter et helt bygg (10–20 min per runde). Nå kompileres endringen først:
 1. Commit endringen som vanlig, og kjør **`python3 .github/scripts/prove.py`** i stedet for å pushe til `main`.
 2. Skriptet pusher til grenen `prove/<commit>`. Workflowen `provebygg.yml` kompilerer bare appene endringen berører (samme `paths:` som appenes egne workflows, se `prove-plan.py`), **uten signering, pakking eller TestFlight**, på MacBooken eller GitHub (samme `velg-maskin.py`), og sletter grenen etterpå.
-3. **Her er det lov å vente** – prøvebygget tar 1–3 minutter og er hele poenget. Skriptet venter selv (høyst 12 min) og skriver ✓ eller ✗ med kompilatorfeilene (fil:linje).
+3. **Her er det lov å vente** – prøvebygget tar 1–3 minutter og er hele poenget. Skriptet venter selv (høyst 25 min; `--svar` leser svaret for samme commit uten nytt prøvebygg; avbrutt av kø er ikke rødt) og skriver ✓ eller ✗ med kompilatorfeilene (fil:linje).
 4. **✗:** rett, commit, kjør `prove.py` igjen. Aldri push til main med rødt prøvebygg. **✓ eller «ingen Apple-apper berørt»:** `git pull --rebase origin main`, øk versjonen, push til main og sett ÉN `send_later` som før (signering og opplasting kan fortsatt feile).
 5. **Ikke ferdig innen tiden** (Macen opptatt) eller grenen kunne ikke pushes: push til main som før.
 6. I møter: skriv `[ikke-mac]` i commit-meldingen før `prove.py`, så kompilerer prøvebygget på GitHub.

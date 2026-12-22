@@ -50,7 +50,8 @@ jobs:
     needs: plan
     if: needs.plan.outputs.antall != '0'
     runs-on: ${{ fromJSON(needs.plan.outputs.runs_on) }}
-    timeout-minutes: 25
+    # 45 min (22.12.2026): med mange prøvebygg samtidig ble jobber avbrutt etter 25 min uten at noe var galt
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
