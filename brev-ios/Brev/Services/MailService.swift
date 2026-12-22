@@ -441,12 +441,12 @@ actor MailService {
         let faste = Set(spesial.values)
         // «Alle mapper» er uten Søppelpost og Papirkurv, også når serveren ikke sier hvilke det er, og uten mappene inni dem
         let bort = Set(["trash", "junk", "spam", "junk e-mail", "junk email", "bulk mail", "deleted items", "deleted messages", "papirkurv",
-                        "søppelpost", "søppel", "slettede elementer"].map { GmailSok.utf7($0) })
+                        "søppelpost", "søppel", "slettede elementer"].map { GmailSok.utf7($0).lowercased() })
         let borteTre = [spesial[.junk], spesial[.trash]].compactMap { $0?.lowercased() }
         return alle.filter { m in
             let lite = m.lowercased()
             guard lite != "inbox", !faste.contains(m), !borteTre.contains(where: { lite.hasPrefix($0 + "/") || lite.hasPrefix($0 + ".") }) else { return false }
-            return !m.split(whereSeparator: { $0 == "/" || $0 == "." }).contains { bort.contains($0.lowercased()) || bort.contains(String($0)) }
+            return !m.split(whereSeparator: { $0 == "/" || $0 == "." }).contains { bort.contains($0.lowercased()) }
         }
     }
 
