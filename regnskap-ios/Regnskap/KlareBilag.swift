@@ -52,6 +52,9 @@ final class KlareBilagModell: ObservableObject {
     /// Ca. 20 sekunder per bilag
     var minutter: Int { max(1, Int((Double(klare.count) * 20 / 60).rounded(.up))) }
 
+    /// Leverandørforslaget per bilag, husket til teksten eller læringen endres (se finn)
+    private var forslagHusk: [Int: (avtrykk: Int, f: Forslag)] = [:]
+
     func fjern(_ id: Int) {
         fort.insert(id)
         withAnimation(.spring) { klare.removeAll { $0.id == id } }
@@ -66,10 +69,13 @@ final class KlareBilagModell: ObservableObject {
         lest = 0
 
         // 1. Teksten i hvert bilag (lest på telefonen, huskes per bilag)
+        // De lagrede tekstene leses samlet i bakgrunnen (ytelse 2026-12-22-yt-regnskap-13): før ble én fil om gangen lest
+        // fra disk på hovedtråden – 159 filer ved hver oppstart og hver endring i innboksen.
+        let lagrede = await Task.detached(priority: .utility) { KlareBilagTekst.alle() }.value
         var tekster: [Int: String] = [:]
         var ko: [Bilag] = []
         for b in innboks {
-            if let t = KlareBilagTekst.lagret(b.document_id) { tekster[b.document_id] = t; lest += 1 } else { ko.append(b) }
+            if let t = lagrede[b.document_id] { tekster[b.document_id] = t; lest += 1 } else { ko.append(b) }
         }
         nye = ko.count
         nyeLest = 0
@@ -162,12 +168,37 @@ final class KlareBilagModell: ObservableObject {
         }
 
         // 4. Vurder hvert bilag
-        var kandidater: [KlartBilag] = []
+        // Leverandørgjenkjenningen (Tolker.forslag, mange mønstre mot hele bilagsteksten) regnes i bakgrunnen og huskes per
+        // bilag til teksten eller læringen endres (yt-regnskap-13) – før gikk den for alle bilagene på hovedtråden i hver runde.
+        let data = store.data
+        var dh = Hasher()
+        dh.combine(data.laering?.count ?? 0); dh.combine(data.monstre.count); dh.combine(data.kontakter.count); dh.combine(data.kontoer.count)
+        let dataAvtrykk = dh.finalize()
+        var alleTekster: [Int: String] = [:]
+        var mangler: [(id: Int, tekst: String, avtrykk: Int)] = []
         for b in innboks where !fort.contains(b.document_id) {
             let filtekst = tekster[b.document_id] ?? ""
             // Forklaringen (beløp og dato fra Claude eller Tor) teller også (Tor 10.12.2026: Jernia 799 og Vårruller 700 ble ikke funnet)
             let alt = [b.navn, b.beskrivelse, b.filnavn, b.forklaring, filtekst].compactMap { $0 }.joined(separator: "\n")
-            if let k = Self.vurder(b, tekst: alt, filtekst: filtekst, linjer: linjer, kurs: kurs, store: store) { kandidater.append(k) }
+            alleTekster[b.document_id] = alt
+            var h = Hasher()
+            h.combine(alt); h.combine(dataAvtrykk)
+            let a = h.finalize()
+            if forslagHusk[b.document_id]?.avtrykk != a { mangler.append((b.document_id, alt, a)) }
+        }
+        if !mangler.isEmpty {
+            let liste = mangler
+            let regnet = await Task.detached(priority: .utility) {
+                liste.map { (id: $0.id, avtrykk: $0.avtrykk, f: Tolker.forslag(tekst: $0.tekst, data: data)) }
+            }.value
+            for r in regnet { forslagHusk[r.id] = (r.avtrykk, r.f) }
+        }
+        var kandidater: [KlartBilag] = []
+        for b in innboks where !fort.contains(b.document_id) {
+            let filtekst = tekster[b.document_id] ?? ""
+            let alt = alleTekster[b.document_id] ?? ""
+            if let k = Self.vurder(b, tekst: alt, filtekst: filtekst, linjer: linjer, kurs: kurs, store: store,
+                                   ferdig: forslagHusk[b.document_id]?.f) { kandidater.append(k) }
         }
         // Samme banklinje for flere bilag: ingen av dem er klare (Tor må se på dem)
         let perLinje = Dictionary(grouping: kandidater, by: \.linje.id)
@@ -193,9 +224,9 @@ final class KlareBilagModell: ObservableObject {
     }
 
     private static func vurder(_ b: Bilag, tekst: String, filtekst: String, linjer: [(Banklinje, Bankkontovalg)],
-                               kurs: [Kurs], store: Store) -> KlartBilag? {
+                               kurs: [Kurs], store: Store, ferdig: Forslag? = nil) -> KlartBilag? {
         // Uten lest filtekst holder et kjent beløp (bilder som ikke er lest ennå, 0.81)
-        let f = Tolker.forslag(tekst: tekst, data: store.data)
+        let f = ferdig ?? Tolker.forslag(tekst: tekst, data: store.data)
         // Serveren har funnet banklinja (regnskap_kobling, én kobling for hele appen – 0.83): den vinner
         if let lid = b.bank_linje, let t = linjer.first(where: { $0.0.id == lid }) {
             return forslag(b, f: f, tekst: tekst, linje: t.0, bankkonto: t.1, belop: abs(t.0.belop), kjopt: nil, store: store,

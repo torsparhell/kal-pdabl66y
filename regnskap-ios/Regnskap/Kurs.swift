@@ -393,7 +393,7 @@ final class KursModell: ObservableObject {
     init() {
         lesLager()
         // Bufferen tømmes ved hver endring i modellen (gjennomgang 21.12.2026, gk-regnskap-1-01)
-        bufferVakt = objectWillChange.sink { [weak self] _ in MainActor.assumeIsolated { self?.buffer = [:] } }
+        bufferVakt = objectWillChange.sink { [weak self] _ in MainActor.assumeIsolated { if self?.stille != true { self?.buffer = [:] } } }
         // Bekreftelsene lagres i databasen – hentes med en gang, også når lista kommer fra lageret (Tor 14.12.2026)
         Task { @MainActor in await self.hentBekreftetKjop(); await self.hentBekreftet(); await self.hentAvvist() }
     }
@@ -427,9 +427,15 @@ final class KursModell: ObservableObject {
     /// Status per kurskostnad (Kurskostnad.id)
     @Published var status: [String: KostnadStatus] = [:]
     /// Viderefaktureringslinja hver kostnad er koblet til (Kurskostnad.id) – brukes til å se om den hører til et annet kurs
-    @Published var vfInfo: [String: VfPost] = [:]
-    @Published var laster = false
-    @Published var framdrift: (ferdig: Int, totalt: Int)?
+    @Published var vfInfo: [String: VfPost] = [:] { didSet { alleVfIder = nil } }
+    /// Alle viderefaktureringslinjene som er koblet til en kostnad – regnes én gang per endring i vfInfo (kursets())
+    private var alleVfIder: Set<Int>?
+    // laster og framdrift melder fra til skjermene som før, men tømmer ikke bufferen: de endrer ingenting bufferen bygger på.
+    // Før tømte framdriften (én melding per kjøp) bufferen titalls ganger per omlasting, og hver synlige kursrad kjørte
+    // forslagsfinneren på nytt hver gang (ytelse 2026-12-22-yt-regnskap-15).
+    private var stille = false
+    var laster = false { willSet { stille = true; objectWillChange.send(); stille = false } }
+    var framdrift: (ferdig: Int, totalt: Int)? { willSet { stille = true; objectWillChange.send(); stille = false } }
     @Published var feil: String?
     @Published var kalenderFeil: String?
     /// Om kurslista ble bygget med Nettside Kalender. Uten den er kursene gjettet ut fra kostnadene alene,
@@ -572,7 +578,9 @@ final class KursModell: ObservableObject {
     private func kursets(_ k: Kurs) -> [Viderefakturering] {
         let h = Set(k.kostnader.map(\.handel))
         let mine = Set(k.kostnader.compactMap { vfInfo[$0.id]?.id })
-        let andres = Set(vfInfo.values.map(\.id)).subtracting(mine)
+        let alleIder: Set<Int>
+        if let kjent = alleVfIder { alleIder = kjent } else { alleIder = Set(vfInfo.values.map(\.id)); alleVfIder = alleIder }
+        let andres = alleIder.subtracting(mine)
         return ventende.filter { h.contains($0.handel) && !andres.contains($0.id) }
     }
     func ikkeLagtTil(_ k: Kurs) -> [Kurskostnad] { k.kostnader.filter { tilstand($0) == .ikkeLagtTil } }
@@ -1399,9 +1407,11 @@ final class KursModell: ObservableObject {
         guard let web = vfWeb else { return }
         let sortert = handler.sorted()
         let svarene = await hentSamtidig(sortert.map { ($0, "viderefaktureringAvKjop?handel=\($0)&cmd=forHandel") }, web: web)
+        // Samles lokalt og legges ut én gang – før ga hvert kjøp sin egen melding til skjermene (yt-regnskap-15)
+        var ny = kandidatVf
         for h in sortert {
             guard let svar = svarene[h] else { continue }
-            kandidatVf[h] = svar.a.map { x in
+            ny[h] = svar.a.map { x in
                 KandidatVf(kunde: x["kunde"]["navn"].s ?? "", fakturert: x["dto"]["faktura"].finnes,
                            utkast: x["dto"]["fakturautkast"].i != nil,
                            faktura: x["dto"]["faktura"].i ?? x["dto"]["faktura"]["id"].i,
@@ -1410,6 +1420,7 @@ final class KursModell: ObservableObject {
                            netto: x["netto"].d ?? x["dto"]["netto"].d)
             }
         }
+        kandidatVf = ny
     }
     private var vfWeb: FikenWeb?
 

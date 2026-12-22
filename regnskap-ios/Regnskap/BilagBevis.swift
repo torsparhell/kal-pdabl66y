@@ -26,7 +26,15 @@ struct BilagInnhold: Codable {
     /// Alle linjene beløpet står på
     func alleLinjer(belop b: Double) -> [String] {
         let ore = Int((b * 100).rounded())
-        return linjer.filter { l in BilagLeser.belopI(l).contains { Int(($0 * 100).rounded()) == ore } }
+        // Svaret huskes per bilagstekst og beløp (ytelse 2026-12-22-yt-regnskap-14): før ble opptil 600 linjer lest med
+        // regex to ganger per bilag hver gang banklinjesiden regnet vurderingene på nytt – flere ganger i sekundet under lesing.
+        var h = Hasher()
+        h.combine(liten); h.combine(linjer.count); h.combine(ore)
+        let nokkel = h.finalize()
+        if let kjent = LinjeHusk.hent(nokkel) { return kjent }
+        let svar = linjer.filter { l in BilagLeser.belopI(l).contains { Int(($0 * 100).rounded()) == ore } }
+        LinjeHusk.sett(nokkel, svar)
+        return svar
     }
 
     /// 0.17.7 (Tor 6.12.2026, «Nei summen er 2250»): et beløp som bare står som mva, grunnlag, netto o.l.
@@ -154,7 +162,7 @@ final class BilagLeser: ObservableObject {
             }
         }
         let tekst = #"(?i)(?<!\d)(\d{1,2})\.?\s+(jan|feb|mar|apr|mai|may|jun|jul|aug|sep|okt|oct|nov|des|dec)[a-zæøå]*\.?\s+(\d{4})"#
-        if let re = try? NSRegularExpression(pattern: tekst) {
+        if let re = RegexLager.hent(tekst) {
             let ns = l as NSString
             for m in re.matches(in: l, range: NSRange(location: 0, length: ns.length)) {
                 let dagnr = Int(ns.substring(with: m.range(at: 1))) ?? 0
@@ -403,5 +411,17 @@ struct BilagBevisRad: View {
         BilagRad(b: BilagVis.fra(d, lager: lager), valgt: valgt) {
             BevisListe(bevis: vurdering.bevis, kompakt: true)
         }
+    }
+}
+
+/// Linjene et beløp står på, husket per bilagstekst og beløp (se BilagInnhold.alleLinjer)
+private enum LinjeHusk {
+    private static let las = NSLock()
+    private static var lager: [Int: [String]] = [:]
+    static func hent(_ n: Int) -> [String]? { las.lock(); defer { las.unlock() }; return lager[n] }
+    static func sett(_ n: Int, _ v: [String]) {
+        las.lock(); defer { las.unlock() }
+        if lager.count > 500 { lager.removeAll() }
+        lager[n] = v
     }
 }

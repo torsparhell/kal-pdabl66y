@@ -244,7 +244,7 @@ enum Tolker {
 
     /// Første fangegruppe for hvert treff
     static func finnAlle(_ monster: String, i tekst: String) -> [String] {
-        guard let re = try? NSRegularExpression(pattern: monster) else { return [] }
+        guard let re = RegexLager.hent(monster) else { return [] }
         let ns = tekst as NSString
         return re.matches(in: tekst, range: NSRange(location: 0, length: ns.length)).compactMap { m in
             let r = m.numberOfRanges > 1 ? m.range(at: 1) : m.range
@@ -265,5 +265,26 @@ private final class Engang: @unchecked Sendable {
         if brukt { return false }
         brukt = true
         return true
+    }
+}
+
+/// Ferdig bygde regex-er, én per mønster (ytelse 2026-12-22-yt-regnskap-14 og -08). Før ble regex-en bygget på nytt ved HVERT
+/// kall til Tolker.finnAlle – opptil flere tusen bygginger for ett langt bilag. NSRegularExpression er trygg å dele mellom tråder.
+enum RegexLager {
+    private static let las = NSLock()
+    private static var lager: [String: NSRegularExpression] = [:]
+    private static var ugyldige: Set<String> = []
+
+    static func hent(_ monster: String, _ valg: NSRegularExpression.Options = []) -> NSRegularExpression? {
+        let nokkel = valg.isEmpty ? monster : "\(valg.rawValue)|\(monster)"
+        las.lock()
+        defer { las.unlock() }
+        if let r = lager[nokkel] { return r }
+        if ugyldige.contains(nokkel) { return nil }
+        guard let r = try? NSRegularExpression(pattern: monster, options: valg) else { ugyldige.insert(nokkel); return nil }
+        // Mønstre med innsatte verdier (beløp, navn) kan bli mange: tøm heller enn å vokse uten grense
+        if lager.count > 600 { lager.removeAll() }
+        lager[nokkel] = r
+        return r
     }
 }
