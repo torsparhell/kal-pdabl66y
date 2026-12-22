@@ -7,7 +7,8 @@ import vm from 'node:vm';
 
 const rot = new URL('../chrome/', import.meta.url);
 const les = (f) => fs.readFileSync(new URL(f, rot), 'utf8');
-const vent = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+// Venter til noe har skjedd (høyst 5 s), ikke en fast tid: på en travel maskin holdt ikke 20 ms.
+async function til(sjekk) { for (let i = 0; i < 500 && !sjekk(); i++) await new Promise((r) => setTimeout(r, 10)); return sjekk(); }
 
 function lager(start = {}) {
   const data = { ...start }, lyttere = [];
@@ -147,11 +148,10 @@ test('sponsor: en feil huskes ikke som «ingen sponsorer»', async () => {
     setTimeout: (f, ms) => { ur.push([f, ms]); return 0; },
   });
   g.kjor('moduler/sponsor.js');
-  await vent(20);
+  const igjen = await til(() => ur.find(([, ms]) => ms === 20000));
   assert.equal(kall, 1);
-  const igjen = ur.find(([, ms]) => ms === 20000);
   assert.ok(igjen, 'nytt forsøk er planlagt');
-  igjen[0](); await vent(20);
+  igjen[0](); await til(() => kall === 2); await new Promise((r) => setTimeout(r, 50));
   assert.equal(kall, 2);
   assert.equal(ur.filter(([, ms]) => ms >= 20000).length, 1, 'ferdig når tjeneren har svart');
 });
