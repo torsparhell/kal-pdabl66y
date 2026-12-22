@@ -272,12 +272,7 @@ enum GoogleCalendarAPI {
         case let m?: body["reminders"] = ["useDefault": false, "overrides": [["method": "popup", "minutes": m]]]
         }
         }
-        body["attendees"] = draft.attendees.map { a -> [String: Any] in
-            var item: [String: Any] = ["email": a.email]
-            if let name = a.name, !name.isEmpty { item["displayName"] = name }
-            if let status = a.status { item["responseStatus"] = status }
-            return item
-        }
+        body["attendees"] = deltakere(draft.attendees)
         // Vedlegg (2.12.2026): bare når skjemaet har dem, ellers røres de ikke
         if let vedlegg = draft.vedlegg {
             body["attachments"] = vedlegg.map { v -> [String: Any] in
@@ -289,6 +284,16 @@ enum GoogleCalendarAPI {
             }
         }
         return body
+    }
+
+    /// Deltakerne slik Google vil ha dem
+    static func deltakere(_ liste: [Attendee]) -> [[String: Any]] {
+        liste.map { a in
+            var item: [String: Any] = ["email": a.email]
+            if let name = a.name, !name.isEmpty { item["displayName"] = name }
+            if let status = a.status { item["responseStatus"] = status }
+            return item
+        }
     }
 
     /// En UUID uten bindestreker, små bokstaver – passer Googles regel for egne id-er (a–v og 0–9)

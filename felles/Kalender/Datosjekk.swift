@@ -67,6 +67,10 @@ enum Datosjekk {
                   cal.component(.day, from: dato) == dagNr else { continue }   // f.eks. 31.6 finnes ikke
             let faktisk = cal.component(.weekday, from: dato)
             guard faktisk != ukedag else { continue }
+            // «onsdag 30. desember» i en e-post fra 4. januar er forrige uke, ikke neste desember (kontroll 22.12.2026)
+            if !skrevetÅr, let iFjor = cal.date(from: DateComponents(year: året - 1, month: måned, day: dagNr)),
+               cal.component(.day, from: iFjor) == dagNr, cal.component(.weekday, from: iFjor) == ukedag,
+               iFjor <= sendtDag, iFjor >= cal.date(byAdding: .day, value: -60, to: sendtDag)! { continue }
 
             var forslag: [Date] = []
             // 1) Feil år: samme dato et år før eller etter, med riktig ukedag, ikke langt fra sendedatoen

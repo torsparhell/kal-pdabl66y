@@ -190,6 +190,13 @@ struct EventEditorView: View {
             .onChange(of: draft.start) { old, new in
                 // Flytt slutten like mye, så varigheten beholdes
                 if let slutt = tolketSlutt { draft.end = slutt; tolketSlutt = nil; return }
+                // Heldags regnes i dager: over sommertid mistet en flerdags hendelse ellers siste dag (kontroll 22.12.2026)
+                if draft.allDay {
+                    let cal = CalendarMath.cal
+                    let dager = cal.dateComponents([.day], from: cal.startOfDay(for: old), to: cal.startOfDay(for: new)).day ?? 0
+                    draft.end = CalendarMath.add(.day, dager, to: draft.end)
+                    return
+                }
                 draft.end = draft.end.addingTimeInterval(new.timeIntervalSince(old))
             }
             .task {

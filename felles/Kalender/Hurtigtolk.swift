@@ -102,6 +102,11 @@ enum Hurtigtolk {
             dag = lagDato(a, m1, tall(g[3])); sluttDag = lagDato(c, m2, tall(g[6]) ?? tall(g[3]))
         }
 
+        // «28.12.2026–3.1» går over nyttår: uten årstall på slutten ble bare første dag med (kontroll 22.12.2026)
+        if let a = dag, let b = sluttDag, b < a, let nesteAar = cal.date(byAdding: .year, value: 1, to: b), nesteAar >= a {
+            sluttDag = nesteAar
+        }
+
         // Ukedag med klokkeslett rett etter: «fre 19», «fredag kl 18-20», «tor 9:30» (Tor 7.12.2026).
         // Korte ukedager («tor», «man») teller bare med et klokkeslett etter, så navnet Tor og «man» ikke blir datoer.
         if dag == nil, startTid == nil,

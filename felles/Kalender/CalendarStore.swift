@@ -249,6 +249,10 @@ final class CalendarStore: ObservableObject {
             let id = leggIKo(draft, in: target, scope: scope, send: send)
             startNettvakt()
             return id
+        } catch CalendarAPIError.lagretUlest where draft.existing == nil {
+            // Hendelsen ER laget. Feil her fikk Tor til å trykke en gang til, og gjestene fikk to invitasjoner (kontroll 22.12.2026)
+            await reloadEvents()
+            return target.id + "|" + GoogleCalendarAPI.klientId(draft.id)
         }
     }
 
@@ -296,6 +300,19 @@ final class CalendarStore: ObservableObject {
         let id = draft.existing?.id ?? "lokal-" + op.id.uuidString
         if draft.existing == nil || usendt != nil { op.tempId = id }
         if let i = usendt { op.id = ko[i].id; op.klientId = ko[i].klientId }
+        // Samme hendelse endret én gang til før den første endringen er sendt: slås sammen til én. Hver for seg ga
+        // «denne og fremtidige» uten nett to nye serier oppå hverandre (kontroll 22.12.2026)
+        let slaasSammen: Int? = usendt == nil ? sisteUsendteEndring(av: draft.existing, scope: scope) : nil
+        if let i = slaasSammen {
+            op.id = ko[i].id
+            op.klientId = ko[i].klientId
+            op.existing = ko[i].existing
+            op.send = send || ko[i].send
+            if draft.recurrence == nil, !draft.gjentakelseHentet {
+                op.recurrence = ko[i].recurrence
+                op.gjentakelseHentet = ko[i].gjentakelseHentet
+            }
+        }
         var vist = CalEvent(id: id, calendarKey: target.id, eventID: draft.existing?.eventID ?? id, title: draft.title,
                             start: draft.start, end: draft.allDay ? CalendarMath.add(.day, 1, to: CalendarMath.cal.startOfDay(for: draft.end)) : draft.end,
                             allDay: draft.allDay, location: draft.location.isEmpty ? nil : draft.location,
@@ -307,10 +324,31 @@ final class CalendarStore: ObservableObject {
         // Flyttet til en annen kalender: den gamle forsvinner med en gang
         if let gammel = draft.existing, gammel.calendarKey != target.id { allEvents[gammel.id] = nil }
         allEvents[id] = vist
-        if let i = usendt { ko[i] = op } else { ko.append(op) }
+        if let i = usendt ?? slaasSammen { ko[i] = op } else { ko.append(op) }
         sistEgenEndring = Date()
         lagreKo(); rebuild()
         return id
+    }
+
+    /// Plassen i køen til en endring av samme hendelse som ikke er sendt, og som ingenting senere i køen bygger på
+    private func sisteUsendteEndring(av e: CalEvent?, scope: EditScope) -> Int? {
+        guard let e, let i = ko.lastIndex(where: { !$0.slett && $0.tempId == nil && $0.existing?.id == e.id }),
+              !(sender && i == 0), ko[i].scope == KoOp.navn(scope) else { return nil }
+        let senere = ko[(i + 1)...].contains { op in
+            guard let annen = op.existing ?? op.event else { return false }
+            return annen.id == e.id || (e.recurringEventID != nil && annen.recurringEventID == e.recurringEventID)
+        }
+        return senere ? nil : i
+    }
+
+    /// Slettingen senere i køen som gjør denne endringen overflødig (hendelsen er endret og så slettet før noe ble sendt)
+    private func slettingSomDekker(_ op: KoOp) -> KoOp? {
+        guard !op.slett, let e = op.existing else { return nil }
+        return ko.first { s in
+            guard s.slett, s.event?.id == e.id else { return false }
+            if e.recurringEventID == nil || s.editScope == .all { return true }
+            return s.scope == op.scope || (s.editScope == .following && op.editScope == .this)
+        }
     }
 
     /// Sletter en hendelse. Uten nett forsvinner den med en gang og slettes hos Google når nettet er tilbake.
@@ -417,6 +455,14 @@ final class CalendarStore: ObservableObject {
         defer { sender = false }
         while let op = ko.first {
             if holdtTilbake.contains(op.id) { return }   // venter på angre-boblen; sendes når den er borte
+            // Endret og så slettet før noe ble sendt: bare slettingen går, og på hendelsen slik Google har den. Ellers ga
+            // «denne og fremtidige» en ny serie som sto igjen etter slettingen (kontroll 22.12.2026)
+            if let s = slettingSomDekker(op) {
+                if holdtTilbake.contains(s.id) { return }   // kan angres ennå, og da skal endringen med
+                if let i = ko.firstIndex(where: { $0.id == s.id }) { ko[i].event = op.existing }
+                ko.removeAll { $0.id == op.id }; lagreKo()
+                continue
+            }
             do {
                 if op.slett, let e = op.event, calendar(e.calendarKey) == nil, !calendarsLoaded || !needsAccess.isEmpty {
                     return   // kalenderen kan komme tilbake etter innlogging: behold slettingen
@@ -1024,7 +1070,7 @@ final class CalendarStore: ObservableObject {
                 if source.accountID == target.accountID {
                     do {
                         _ = try await GoogleCalendarAPI.move(existing.eventID, from: source, to: target, send: false)
-                    } catch CalendarAPIError.server(let t) where t.hasPrefix("HTTP 404") {
+                    } catch CalendarAPIError.server(let t) where t.hasPrefix("HTTP 404") || t.hasPrefix("HTTP 410") {
                         // Flyttet alt i et forsøk som fikk tidsavbrudd? Finnes den ikke i målkalenderen, kastes feilen
                         _ = try await GoogleCalendarAPI.get(existing.eventID, in: target)
                     }
@@ -1038,7 +1084,8 @@ final class CalendarStore: ObservableObject {
                     return created.id
                 }
             }
-            let updated = try await GoogleCalendarAPI.patch(existing.eventID, in: cal, fields: fields, send: send)
+            let endret = try await bareEndret(fields, draft, existing, in: cal)
+            let updated = try await GoogleCalendarAPI.patch(existing.eventID, in: cal, fields: endret, send: send)
             allEvents[existing.id] = nil
             if ruleLines != nil { await reloadEvents(); return nil }
             settLagret(updated)
@@ -1049,7 +1096,8 @@ final class CalendarStore: ObservableObject {
         // Del av en serie
         switch scope {
         case .this:
-            let updated = try await GoogleCalendarAPI.patch(existing.eventID, in: source, fields: fields, send: send)
+            let endret = try await bareEndret(fields, draft, existing, in: source)
+            let updated = try await GoogleCalendarAPI.patch(existing.eventID, in: source, fields: endret, send: send)
             allEvents[existing.id] = nil
             settLagret(updated)
             rebuild()
@@ -1062,26 +1110,52 @@ final class CalendarStore: ObservableObject {
             return updated.id
 
         case .all, .following:
-            let master = try await GoogleCalendarAPI.get(rid, in: source)
-            let isFirst = abs(existing.start.timeIntervalSince(master.event.start)) < 60
+            let (master, alleredeFlyttet) = try await serien(rid, i: source, eller: target)
+            let opprinnelig = existing.opprinneligStart
+            let isFirst = abs(opprinnelig.timeIntervalSince(master.event.start)) < 60
+            // Flyttes serien til en annen dag, følger ukedagen i regelen med – men bare når Tor ikke selv valgte dager
+            let gammelRegel = Self.rule(from: master.recurrence)
+            func medDag(_ r: RecurrenceRule?) -> RecurrenceRule? {
+                guard let r, r.byDay == gammelRegel?.byDay, r.frequency == gammelRegel?.frequency else { return r }
+                return r.flyttet(fra: existing.start, til: draft.start)
+            }
             // «Gjentas: Aldri» valgt i skjemaet (bare når regelen faktisk var hentet) – feiljakt gk-felles-14
             let aldri = draft.gjentakelseHentet && draft.recurrence == nil
             if scope == .all || isFirst {
                 var cal = source
                 if source.id != target.id && source.accountID == target.accountID {
-                    _ = try await GoogleCalendarAPI.move(rid, from: source, to: target, send: false)
+                    if !alleredeFlyttet { _ = try await GoogleCalendarAPI.move(rid, from: source, to: target, send: false) }
                     cal = target
                 }
                 // Flytt hele serien like mye som denne forekomsten ble flyttet.
                 // «Aldri»: serien blir én hendelse, den som ble endret (tiden fra skjemaet).
-                let delta = draft.start.timeIntervalSince(existing.start)
-                let newStart = aldri ? draft.start : master.event.start.addingTimeInterval(delta)
-                let newEnd = newStart.addingTimeInterval(draft.end.timeIntervalSince(draft.start))
+                // Regnes i dager og klokkeslett, ikke sekunder: over sommertid ble serien ellers en time (eller en hel
+                // dag for heldags) feil (kontroll 22.12.2026).
+                let newStart = aldri ? draft.start : Self.flyttSerie(master.event.start, fra: existing.start, til: draft.start)
+                let newEnd = draft.allDay
+                    ? CalendarMath.add(.day, Self.dager(draft.start, draft.end), to: newStart)
+                    : newStart.addingTimeInterval(draft.end.timeIntervalSince(draft.start))
                 var seriesFields = GoogleCalendarAPI.fields(for: draft, start: newStart, end: newEnd)
-                seriesFields["recurrence"] = aldri ? [String]() : (ruleLines ?? master.recurrence)
+                seriesFields["attendees"] = GoogleCalendarAPI.deltakere(
+                    Self.flettDeltakere(draft.attendees, fra: existing.attendees, ferske: master.event.attendees))
+                let flyttetRegel = medDag(regel ?? gammelRegel)
+                if aldri {
+                    seriesFields["recurrence"] = [String]()
+                } else if let flyttetRegel, regel != nil || flyttetRegel != gammelRegel {
+                    // Unntakene i serien (EXDATE) beholdes, ellers kom dager som var tatt bort, tilbake
+                    let andre = master.recurrence.filter { !$0.uppercased().hasPrefix("RRULE") }
+                    seriesFields["recurrence"] = [flyttetRegel.rrule(allDay: draft.allDay)] + andre
+                } else {
+                    seriesFields["recurrence"] = master.recurrence
+                }
                 _ = try await GoogleCalendarAPI.patch(rid, in: cal, fields: seriesFields, send: send)
+                if source.accountID != target.accountID {
+                    // Før ble serien stående uten at noe ble sagt (kontroll 22.12.2026)
+                    meldFeil("Google Kalender kan ikke flytte en serie til en kalender på en annen konto. "
+                        + "Resten av endringen er lagret.", sted: "kalender-flytt")
+                }
             } else {
-                // Avslutt den gamle serien rett før denne forekomsten …
+                // Den gamle serien avsluttes rett før denne forekomsten …
                 guard var old = Self.rule(from: master.recurrence) else {
                     throw CalendarAPIError.server("fant ikke gjentakelsen")
                 }
@@ -1091,21 +1165,23 @@ final class CalendarStore: ObservableObject {
                 if hadCount { foer = try await GoogleCalendarAPI.forekomsterFor(existing, serie: rid, in: source) }
                 old.count = nil
                 old.until = existing.allDay
-                    ? CalendarMath.add(.day, -1, to: CalendarMath.cal.startOfDay(for: existing.start))
-                    : existing.start.addingTimeInterval(-1)
+                    ? CalendarMath.add(.day, -1, to: CalendarMath.cal.startOfDay(for: opprinnelig))
+                    : opprinnelig.addingTimeInterval(-1)
                 let otherLines = master.recurrence.filter { !$0.uppercased().hasPrefix("RRULE") }
-                _ = try await GoogleCalendarAPI.patch(rid, in: source,
-                                                      fields: ["recurrence": [old.rrule(allDay: existing.allDay)] + otherLines],
-                                                      send: send)
-                // … og start en ny serie herfra med endringene. «Etter antall ganger» gjelder hele serien
+                // … og en ny serie starter herfra med endringene. «Etter antall ganger» gjelder hele serien
                 // (skjemaet viser seriens antall): den nye delen får det som er igjen, så 10 delt ved nr. 6
                 // blir 5 + 5, ikke 5 + 10. «Aldri»: bare denne ene hendelsen.
-                var newRule = aldri ? nil : (regel ?? Self.rule(from: master.recurrence))
+                var newRule = aldri ? nil : medDag(regel ?? gammelRegel)
                 if hadCount, newRule?.until == nil, let antall = newRule?.count {
                     newRule?.count = max(1, antall - foer)
                 }
                 if let newRule { fields["recurrence"] = [newRule.rrule(allDay: draft.allDay)] }
+                // Den nye lages FØR den gamle kortes av. Falt nettet imellom, sto Tor før uten resten av serien, og neste
+                // forsøk leste den avkortede regelen. Nytt forsøk er trygt: samme id gir ikke en serie til (kontroll 22.12.2026)
                 _ = try await GoogleCalendarAPI.create(fields, in: target, send: send, id: klientId)
+                _ = try await GoogleCalendarAPI.patch(rid, in: source,
+                                                      fields: ["recurrence": [old.rrule(allDay: existing.allDay)] + otherLines],
+                                                      send: send)
             }
             // Google gir forekomstene nye id-er: det midlertidige bildet skal ikke vernes mot svaret (gjennomgang 12.12.2026)
             serieHentesFor = existing.id
@@ -1114,6 +1190,73 @@ final class CalendarStore: ObservableObject {
             await reloadEvents()
             return nil
         }
+    }
+
+    /// Serien selv. Ble den flyttet til den andre kalenderen i et forsøk som mistet nettet etterpå, ligger den der nå –
+    /// før sa Brev og Almanakk at hendelsen ikke finnes, og resten av endringen gikk tapt (kontroll 22.12.2026)
+    private func serien(_ rid: String, i source: GCalendar, eller target: GCalendar) async throws
+        -> (master: (event: CalEvent, recurrence: [String]), flyttet: Bool) {
+        do {
+            return (try await GoogleCalendarAPI.get(rid, in: source), false)
+        } catch CalendarAPIError.server(let t) where (t.hasPrefix("HTTP 404") || t.hasPrefix("HTTP 410"))
+            && source.id != target.id && source.accountID == target.accountID {
+            return (try await GoogleCalendarAPI.get(rid, in: target), true)
+        }
+    }
+
+    /// Bare feltene som er endret i skjemaet. Før ble alt sendt, også det som sto der fra appens lagrede kopi: hadde den
+    /// andre enheten (eller en gjest) endret tittel, notat eller svar i mellomtiden, ble det skrevet tilbake (kontroll 22.12.2026)
+    private func bareEndret(_ felt: [String: Any], _ d: EventDraft, _ e: CalEvent, in cal: GCalendar) async throws -> [String: Any] {
+        var f = felt
+        let foer = EventDraft.editing(e)
+        if (f["summary"] as? String) == e.title { f["summary"] = nil }
+        if d.location == foer.location { f["location"] = nil }
+        if d.notes == foer.notes { f["description"] = nil }
+        if d.allDay == foer.allDay, d.start == foer.start, d.end == foer.end { f["start"] = nil; f["end"] = nil }
+        if d.alertMinutes == foer.alertMinutes { f["reminders"] = nil }
+        if d.vedlegg == foer.vedlegg { f["attachments"] = nil }
+        if d.attendees == foer.attendees {
+            f["attendees"] = nil
+        } else {
+            do {
+                let ferske = try await GoogleCalendarAPI.get(e.eventID, in: cal).event.attendees
+                f["attendees"] = GoogleCalendarAPI.deltakere(Self.flettDeltakere(d.attendees, fra: e.attendees, ferske: ferske))
+            } catch let feil where Self.erNettfeil(feil) {
+                throw feil
+            } catch {}   // kunne ikke leses: lista fra skjemaet sendes som før
+        }
+        return f
+    }
+
+    /// Lista fra skjemaet, med svarene gjestene har gitt siden den ble hentet, og gjester som er lagt til et annet sted
+    nonisolated private static func flettDeltakere(_ valgt: [Attendee], fra foer: [Attendee], ferske: [Attendee]) -> [Attendee] {
+        let gamle = Dictionary(foer.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let nye = Dictionary(ferske.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var ut = valgt.map { a -> Attendee in
+            guard let g = gamle[a.id], g.status == a.status, let n = nye[a.id] else { return a }
+            var b = a
+            b.status = n.status
+            return b
+        }
+        let med = Set(valgt.map(\.id))
+        ut += ferske.filter { !med.contains($0.id) && gamle[$0.id] == nil }
+        return ut
+    }
+
+    /// Hele dager fra `a` til `b` (døgnene klokka stilles har 23 eller 25 timer)
+    nonisolated private static func dager(_ a: Date, _ b: Date) -> Int {
+        let cal = CalendarMath.cal
+        return cal.dateComponents([.day], from: cal.startOfDay(for: a), to: cal.startOfDay(for: b)).day ?? 0
+    }
+
+    /// Seriens første start flyttet like mange dager og like mye på klokka som forekomsten ble flyttet
+    nonisolated private static func flyttSerie(_ start: Date, fra: Date, til: Date) -> Date {
+        let cal = CalendarMath.cal
+        func minutt(_ d: Date) -> Int { cal.component(.hour, from: d) * 60 + cal.component(.minute, from: d) }
+        let dag = CalendarMath.add(.day, dager(fra, til), to: cal.startOfDay(for: start))
+        let m = minutt(start) + minutt(til) - minutt(fra)
+        guard (0..<1440).contains(m) else { return start.addingTimeInterval(til.timeIntervalSince(fra)) }
+        return CalendarMath.klokkeslett(m, på: dag)
     }
 
     // MARK: Slette
@@ -1127,16 +1270,24 @@ final class CalendarStore: ObservableObject {
             rebuild()
             return
         }
-        let master = try await GoogleCalendarAPI.get(rid, in: source)
-        let isFirst = abs(event.start.timeIntervalSince(master.event.start)) < 60
+        let master: (event: CalEvent, recurrence: [String])
+        do {
+            master = try await GoogleCalendarAPI.get(rid, in: source)
+        } catch CalendarAPIError.server(let t) where t.hasPrefix("HTTP 404") || t.hasPrefix("HTTP 410") {
+            // Serien er alt slettet (forrige forsøk kom fram): ikke en feil, som for enkelthendelser (kontroll 22.12.2026)
+            await reloadEvents()
+            return
+        }
+        let opprinnelig = event.opprinneligStart
+        let isFirst = abs(opprinnelig.timeIntervalSince(master.event.start)) < 60
         if scope == .all || isFirst {
             try await GoogleCalendarAPI.delete(rid, in: source, send: send)
         } else {
             guard var rule = Self.rule(from: master.recurrence) else { throw CalendarAPIError.server("fant ikke gjentakelsen") }
             rule.count = nil
             rule.until = event.allDay
-                ? CalendarMath.add(.day, -1, to: CalendarMath.cal.startOfDay(for: event.start))
-                : event.start.addingTimeInterval(-1)
+                ? CalendarMath.add(.day, -1, to: CalendarMath.cal.startOfDay(for: opprinnelig))
+                : opprinnelig.addingTimeInterval(-1)
             let otherLines = master.recurrence.filter { !$0.uppercased().hasPrefix("RRULE") }
             _ = try await GoogleCalendarAPI.patch(rid, in: source,
                                                   fields: ["recurrence": [rule.rrule(allDay: event.allDay)] + otherLines],

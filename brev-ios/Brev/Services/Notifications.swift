@@ -406,13 +406,19 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
         var count = 0
         // Heldagshendelser i dag har start kl. 00:00 – de skal likevel varsles kl. 09 (feiljakt b08-04)
         for event in events.sorted(by: { $0.start < $1.start }) where (event.allDay ? event.end > now : event.start > now) && event.start < limit {
-            let fire: Date = event.allDay
+            // Varselet på hendelsen går foran standarden, som i Almanakk: «Ingen» ga før varsel fra Brev likevel (kontroll 22.12.2026)
+            if event.alertMinutes == -1 { continue }
+            let fire: Date = event.allDay && event.alertMinutes == nil
                 ? (CalendarMath.cal.date(bySettingHour: 9, minute: 0, second: 0, of: event.start) ?? event.start)
-                : event.start.addingTimeInterval(Double(-minutesBefore * 60))
+                : event.start.addingTimeInterval(Double(-(event.alertMinutes ?? minutesBefore) * 60))
             guard fire > now else { continue }
             let content = UNMutableNotificationContent()
             content.title = event.title
-            content.body = event.allDay ? "I dag" : "\(f.string(from: event.start))–\(f.string(from: event.end))"
+            let dagerTil = CalendarMath.cal.dateComponents([.day], from: CalendarMath.cal.startOfDay(for: fire),
+                                                           to: CalendarMath.cal.startOfDay(for: event.start)).day ?? 0
+            let heldags = dagerTil <= 0 ? "I dag" : dagerTil == 1 ? "I morgen"
+                : KalFmt.nb("EEEE d. MMMM").string(from: event.start).capitalizedFirst
+            content.body = event.allDay ? heldags : "\(f.string(from: event.start))–\(f.string(from: event.end))"
                 + ((event.location?.isEmpty == false) ? " · \(event.location!)" : "")
             content.sound = .default
             content.threadIdentifier = "brev"

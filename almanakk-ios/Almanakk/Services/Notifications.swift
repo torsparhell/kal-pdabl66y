@@ -67,7 +67,12 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
             guard fire > now else { continue }
             let content = UNMutableNotificationContent()
             content.title = event.title
-            content.body = event.allDay ? "I dag" : "\(f.string(from: event.start))–\(f.string(from: event.end))"
+            // Heldags med varsel dager før sa «I dag» (kontroll 22.12.2026)
+            let dagerTil = CalendarMath.cal.dateComponents([.day], from: CalendarMath.cal.startOfDay(for: fire),
+                                                           to: CalendarMath.cal.startOfDay(for: event.start)).day ?? 0
+            let heldags = dagerTil <= 0 ? "I dag" : dagerTil == 1 ? "I morgen"
+                : KalFmt.nb("EEEE d. MMMM").string(from: event.start).capitalizedFirst
+            content.body = event.allDay ? heldags : "\(f.string(from: event.start))–\(f.string(from: event.end))"
                 + ((event.location?.isEmpty == false) ? " · \(event.location!)" : "")
             content.sound = .default
             if let sted = event.location, !sted.isEmpty {

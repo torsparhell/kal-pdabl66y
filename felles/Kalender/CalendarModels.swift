@@ -50,6 +50,24 @@ struct CalEvent: Identifiable, Hashable, Sendable {
 
     var recurring: Bool { recurringEventID != nil }
 
+    /// Når forekomsten opprinnelig skulle vært etter regelen. Googles id slutter på den («…_20261222T090000Z»). Er
+    /// forekomsten flyttet, må «denne og senere» kutte serien her, ellers ble den gamle stående (kontroll 22.12.2026).
+    var opprinneligStart: Date {
+        guard recurringEventID != nil, let i = eventID.lastIndex(of: "_") else { return start }
+        let hale = String(eventID[eventID.index(after: i)...])
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        if hale.count == 8, hale.allSatisfy(\.isNumber) {
+            f.timeZone = CalendarMath.cal.timeZone
+            f.dateFormat = "yyyyMMdd"
+            return f.date(from: hale) ?? start
+        }
+        guard hale.count == 16, hale.hasSuffix("Z") else { return start }
+        f.timeZone = TimeZone(identifier: "UTC")
+        f.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
+        return f.date(from: hale) ?? start
+    }
+
     /// Finner en videomøte-lenke i sted eller notater
     /// Bygges én gang – før ble mønsteret laget på nytt for hver hendelse ved henting og for hver rad som ble tegnet
     /// (ytelse 22.12.2026)
@@ -272,6 +290,9 @@ struct RecurrenceRule: Codable, Hashable, Sendable {
     var byDay: [String] = []
     /// Andre deler av regelen (f.eks. BYMONTHDAY) som beholdes uendret
     var extra: [String: String] = [:]
+    /// Første dag i uka i regelen. Avgjør hvilke uker «annenhver uke» treffer når den ikke er mandag – falt før bort
+    /// når serien ble lagret (kontroll 22.12.2026). Valgfri: eldre køfiler leses fortsatt.
+    var ukestart: String?
 
     init(frequency: RecurrenceFrequency, interval: Int = 1) {
         self.frequency = frequency
@@ -292,7 +313,7 @@ struct RecurrenceRule: Codable, Hashable, Sendable {
         count = Int(parts.removeValue(forKey: "COUNT") ?? "")
         if let u = parts.removeValue(forKey: "UNTIL") { until = Self.parseUntil(u) }
         if let d = parts.removeValue(forKey: "BYDAY") { byDay = d.split(separator: ",").map(String.init) }
-        parts.removeValue(forKey: "WKST")
+        ukestart = parts.removeValue(forKey: "WKST")
         extra = parts
     }
 
@@ -301,12 +322,40 @@ struct RecurrenceRule: Codable, Hashable, Sendable {
         if interval > 1 { parts.append("INTERVAL=\(interval)") }
         if !byDay.isEmpty { parts.append("BYDAY=" + byDay.joined(separator: ",")) }
         for (k, v) in extra.sorted(by: { $0.key < $1.key }) { parts.append("\(k)=\(v)") }
+        if let ukestart { parts.append("WKST=\(ukestart)") }
         if let until {
             parts.append("UNTIL=" + (allDay ? Self.dateFormat.string(from: until) : Self.utcFormat.string(from: until)))
         } else if let count {
             parts.append("COUNT=\(count)")
         }
         return "RRULE:" + parts.joined(separator: ";")
+    }
+
+    /// Regelen når serien flyttes til en annen dag. Ukedagen (BYDAY) og datoen (BYMONTHDAY) i regelen må flyttes med:
+    /// ellers ble «hver mandag» flyttet til tirsdag til én hendelse på tirsdag og resten fortsatt på mandager
+    /// (kontroll 22.12.2026).
+    func flyttet(fra: Date, til: Date) -> RecurrenceRule {
+        let cal = CalendarMath.cal
+        let koder = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"]
+        var r = self
+        let skift = (cal.component(.weekday, from: til) - cal.component(.weekday, from: fra) + 7) % 7
+        switch frequency {
+        case .weekly where skift != 0:
+            r.byDay = byDay.map { d in koder.firstIndex(of: d.uppercased()).map { koder[($0 + skift) % 7] } ?? d }
+        case .monthly where !cal.isDate(fra, inSameDayAs: til):
+            // «Andre tirsdag» (2TU) eller «siste fredag» (-1FR)
+            if byDay.count == 1, let d = byDay.first, d.count > 2 {
+                let dag = cal.component(.day, from: til)
+                let iMaaneden = cal.range(of: .day, in: .month, for: til)?.count ?? 31
+                let nr = (d.hasPrefix("-1") && dag > iMaaneden - 7) || dag > 28 ? -1 : (dag - 1) / 7 + 1
+                r.byDay = ["\(nr)" + koder[cal.component(.weekday, from: til) - 1]]
+            }
+            if extra["BYMONTHDAY"] == String(cal.component(.day, from: fra)) {
+                r.extra["BYMONTHDAY"] = String(cal.component(.day, from: til))
+            }
+        default: break
+        }
+        return r
     }
 
     /// «Hver 6. uke til 27. nov. 2026»

@@ -355,7 +355,7 @@ struct MacComposeView: View {
         bodyLag2
         // Kladden lagres på Macen 1,5 sekunder etter at du sluttet å skrive (som på iPhone, fra 0.7).
         // Lukkes Brev eller krasjer Macen, åpnes skrivevinduet igjen neste gang.
-        .task(id: "\(context.to)|\(context.cc)|\(context.subject)|\(context.body)|\(context.attachments.count)|\(context.accountID?.uuidString ?? "")") {
+        .task(id: "\(context.to)|\(context.cc)|\(context.bcc)|\(context.subject)|\(context.body)|\(context.attachments.count)|\(context.accountID?.uuidString ?? "")") {
             try? await Task.sleep(for: .seconds(1.5))
             guard !Task.isCancelled, hasContent else { return }
             // I bakgrunnen, så store vedlegg ikke får skrivevinduet til å hakke (gj-b07-07)

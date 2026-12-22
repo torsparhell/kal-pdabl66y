@@ -566,15 +566,22 @@ async function kalenderDetaljer(hendelseId: string, sted: string, notat: string)
     join innsamling.kalendere k using (kalender_id) where h.id = ${hendelseId}`;
   if (!h) throw new Error("fant ikke hendelsen");
   const token = await googleToken(h.konto);
-  const r = await fetch("https://www.googleapis.com/calendar/v3/calendars/" + encodeURIComponent(h.kalender_id) + "/events/" +
-    encodeURIComponent(h.event_id) + "?sendUpdates=none", { method: "PATCH",
+  const adresse = "https://www.googleapis.com/calendar/v3/calendars/" + encodeURIComponent(h.kalender_id) + "/events/" + encodeURIComponent(h.event_id);
+  // Les hendelsen først: lista kan være gammel, og det Tor har skrevet i mellomtiden, skal aldri skrives over (kontroll 22.12.2026)
+  const naa = await fetch(adresse, { headers: { authorization: `Bearer ${token}` } });
+  if (!naa.ok) throw new Error(`Google Kalender svarte ${naa.status}`);
+  const g = await naa.json();
+  if (String(g.location ?? "").trim()) sted = "";
+  if (String(g.description ?? "").trim()) notat = "";
+  if (!sted && !notat) return;
+  const r = await fetch(adresse + "?sendUpdates=none", { method: "PATCH",
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
     body: JSON.stringify({ ...(sted ? { location: sted.slice(0, 300) } : {}), ...(notat ? { description: notat.slice(0, 2000) } : {}) }) });
   if (!r.ok) throw new Error(`Google Kalender svarte ${r.status}`);
   await r.body?.cancel();
   await sql`select public.kalender_logg_egen(${h.kalender_id}, ${h.kalender}, ${h.event_id}, 'endret', 'claude', ${h.tittel},
     ${new Date(h.start).toISOString()}, ${h.slutt ? new Date(h.slutt).toISOString() : null})`;
-  await sql`update innsamling.hendelser set sted = ${sted || null}, beskrivelse = ${notat || null} where id = ${hendelseId}`;
+  await sql`update innsamling.hendelser set sted = coalesce(${sted || null}::text, sted), beskrivelse = coalesce(${notat || null}::text, beskrivelse) where id = ${hendelseId}`;
 }
 
 async function gmailKladd(konto: string, til: string[], kopi: string[], emne: string, tekst: string): Promise<string> {

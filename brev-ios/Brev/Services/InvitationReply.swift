@@ -11,6 +11,8 @@ enum InvitationReply {
         let sending = account.flatMap { accounts.sendingAccount(for: $0.id) } ?? account
         let own = Set(accounts.accounts.map { $0.email.lowercased() })
         let received = MailItem.all(item.info.toAddresses + item.info.ccAddresses).map { $0.address.lowercased() }
+        // Er både denne kontoen og en av de andre dine invitert, svares det for denne (kontroll 22.12.2026)
+        if let denne = account?.email.lowercased(), invitation.attendees.contains(denne) { return denne }
         return invitation.attendees.first { own.contains($0) }
             ?? invitation.attendees.first { received.contains($0) }
             ?? received.first { own.contains($0) }

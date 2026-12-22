@@ -1651,6 +1651,7 @@ final class MailStore: ObservableObject {
     func kladdLukket(_ kopi: ComposeContext, email: Email, accountID: UUID,
                      gjenapne: @escaping @MainActor (ComposeContext) -> Void) {
         let key = kopi.draftKey
+        aapnetIgjen.remove(key)
         // I bakgrunnen (kontrollsum av vedleggene og skriving): Lukk hang med flere bilder (gk-brev-1-11).
         // LocalDrafts har sin egen kø, så kladden er skrevet før den lagres på serveren 6,5 s senere.
         LocalDrafts.lagreIBakgrunnen(kopi)
@@ -1663,6 +1664,9 @@ final class MailStore: ObservableObject {
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(6.5))
             guard let self, !f.forkastet else { return }
+            // Åpnet igjen fra Kladd mens boblen sto: det vinduet lagrer selv. Før ble det en ekstra kladd ved siden av, som
+            // sto igjen etter at e-posten var sendt (kontroll 22.12.2026)
+            if self.aapnetIgjen.contains(key) { return }
             // Tatt over, sendt eller forkastet på den andre enheten, og ikke endret her: ikke legg den tilbake (fe-brev-04)
             if await self.kladdTattOver(kopi) {
                 LocalDrafts.remove(key)
@@ -1671,6 +1675,9 @@ final class MailStore: ObservableObject {
             await self.saveDraft(email, from: accountID, replacing: kopi.serverDraft, localKey: key)
         }
     }
+
+    /// Kladder som er åpnet fra Kladd etter at vinduet deres ble lukket
+    private var aapnetIgjen: Set<UUID> = []
 
     /// Forkast (søppelbøtta i skrivevinduet eller «Forkast» i boblen): «Kladd forkastet · Angre».
     /// Kladden på serveren slettes først når boblen er borte; Angre åpner skrivevinduet igjen.
@@ -1878,6 +1885,8 @@ final class MailStore: ObservableObject {
     /// E-post som venter på å bli sendt (uten nett eller etter feil)
     @Published private(set) var outbox: [OutboxEntry] = OutboxEntry.loadAll()
     private var sending: Set<UUID> = []
+    /// Når siste sendeforsøk feilet (se `send`)
+    private var sistFeilet: [UUID: Date] = [:]
     private var retryScheduled = false
     private var pathMonitor: NWPathMonitor?
 
@@ -1914,7 +1923,11 @@ final class MailStore: ObservableObject {
     /// serveren, som da sender den selv. Sjekk først, ellers sender både telefonen og serveren
     /// (feiljakt 2026-12-13-brev-sendsenere-dobbel). false = la være å sende fra telefonen nå.
     private func ikkeHosServeren(_ entry: OutboxEntry) async -> Bool {
-        guard entry.scheduled == true, entry.startet == true, let mid = entry.messageID else { return true }
+        // Slik den er NÅ: lista i flushOutbox er fra før de andre sendingene, og opplastingen kan ha startet eller blitt ferdig
+        let id = entry.id
+        guard let naa = outbox.first(where: { $0.id == id }), naa.serverID == nil,
+              !lasterOppPlanlagt.contains(id) else { return false }
+        guard naa.scheduled == true, naa.startet == true, let mid = naa.messageID else { return true }
         let funnet: UUID?
         do { funnet = try await PlanlagtAPI.finn(messageID: mid, medSendte: true) } catch {
             // Vet ikke: prøv igjen senere, aldri send blindt. Mangler innloggingen, får Tor vite hvorfor den blir liggende.
@@ -1996,6 +2009,8 @@ final class MailStore: ObservableObject {
         } catch {
             // Telefonen sender selv når tidspunktet kommer
         }
+        // Tidspunktet passerte mens den ble lastet opp: telefonen ventet på dette og må få ny sjanse
+        if let e = outbox.first(where: { $0.id == id }), e.serverID == nil, e.isReady { scheduleRetry() }
         // Ble e-posten slettet mens opplastingen gikk, ventet avbrytingen på at den ble ferdig
         if utboksAvbrytes.contains(where: { $0.id == id }) {
             Task { @MainActor [weak self] in await self?.fullførAvbrytinger() }
@@ -2032,6 +2047,25 @@ final class MailStore: ObservableObject {
 
     /// Tar e-posten tilbake fra serveren før telefonen gjør noe med den. false = allerede sendt (eller sendes nå)
     private func reclaimFromServer(_ id: UUID) async -> Bool {
+        guard let entry = outbox.first(where: { $0.id == id }) else { return false }
+        if entry.serverID == nil, entry.scheduled == true, entry.startet == true, let mid = entry.messageID {
+            // Opplastingen er startet, men svaret er ikke kommet: raden kan ligge på serveren. «Send nå» og «Rediger» ga da
+            // to e-poster – én herfra og én fra serveren (kontroll 22.12.2026)
+            guard !lasterOppPlanlagt.contains(id) else {
+                actionError = "E-posten lastes opp til serveren akkurat nå. Prøv igjen om litt."
+                return false
+            }
+            do {
+                if let funnet = try await PlanlagtAPI.finn(messageID: mid, medSendte: true),
+                   let i = outbox.firstIndex(where: { $0.id == id }) {
+                    outbox[i].serverID = funnet
+                    OutboxEntry.saveAll(outbox)
+                }
+            } catch {
+                actionError = "Fikk ikke kontakt med serveren. Prøv igjen når du har nett."
+                return false
+            }
+        }
         guard let serverID = outbox.first(where: { $0.id == id })?.serverID else { return true }
         guard let ok = try? await PlanlagtAPI.avbryt(serverID) else {
             actionError = "Fikk ikke kontakt med serveren. Prøv igjen når du har nett."
@@ -2281,7 +2315,7 @@ final class MailStore: ObservableObject {
     }
 
     private func send(_ id: UUID) async {
-        guard !sending.contains(id), let entry = outbox.first(where: { $0.id == id }),
+        guard !sending.contains(id), let entry = outbox.first(where: { $0.id == id }), entry.serverID == nil,
               let account = accounts.account(entry.accountID) else { return }
         sending.insert(entry.id)
         defer { sending.remove(entry.id) }
@@ -2318,6 +2352,13 @@ final class MailStore: ObservableObject {
                         case .none: already = false
                         }
                     }
+                }
+                // Forrige forsøk brøt for få sekunder siden: e-posten kan være tatt imot uten at den synes i Sendt ennå
+                // (Brev prøver igjen etter to sekunder når appen legges ned). Se én gang til før den sendes (kontroll 22.12.2026)
+                if !already, let sist = sistFeilet[entry.id], Date().timeIntervalSince(sist) < 30, let mid = entry.messageID {
+                    try await Task.sleep(for: .seconds(5))
+                    if account.serverSavesSent { already = (try? await svc.sentContains(messageID: mid)) ?? false }
+                    else { already = await finnesIInnboks(mid) ?? false }
                 }
                 if !already {
                     if let i = outbox.firstIndex(where: { $0.id == entry.id }), outbox[i].startet != true {
@@ -2361,6 +2402,7 @@ final class MailStore: ObservableObject {
             folderItems[.sent] = nil   // hentes på nytt neste gang Sendt åpnes
         } catch {
             let grunn = SendeFeil.forklar(Self.describe(error))
+            sistFeilet[entry.id] = Date()
             // Rå feil fra serveren lagres, så den kan leses etterpå selv om meldingen forsvant (Tor 8.12.2026)
             let storrelse = (email.attachments ?? []).reduce(0) { $0 + $1.data.count }
             Feillogg.logg("sending", grunn, detaljer: [
@@ -2534,6 +2576,13 @@ final class MailStore: ObservableObject {
     // tor@sparhell.no videresender til Gmail, så samme e-post ligger i begge innboksene. Arkiverer eller
     // sletter du den i Brev, arkiveres kopien i de andre kontoene også, så innboksen hos sparhell ikke
     // flommer over når du bruker andre e-postprogrammer.
+
+    /// Rydding i Sendt gjelder bare din kopi: e-post du sendte til en annen av dine egne kontoer, ble før arkivert i
+    /// innboksen der, uten beskjed (kontroll 22.12.2026)
+    static func erSendtMappe(_ mappe: String) -> Bool {
+        let f = mappe.lowercased()
+        return f.contains("sent") || f.contains("sendt")
+    }
 
     private func mirrorRemoval(_ messageID: String?, from accountID: UUID) {
         guard settings.mirrorArchive, let mid = messageID, !mid.isEmpty else { return }
@@ -2785,6 +2834,7 @@ final class MailStore: ObservableObject {
                        gjoremal: UtkastGjoremal? = nil) -> ComposeContext {
         var c = ComposeContext.fromDraft(item, message)
         c.claudeRad = claudeRad
+        aapnetIgjen.insert(c.draftKey)
         // Bestilt fra et gjøremål: det krysses av når e-posten er sendt, på som standard (fl-brev-03)
         c.utkastGjoremal = gjoremal
         c.completeTaskID = gjoremal?.id
@@ -2879,7 +2929,9 @@ final class MailStore: ObservableObject {
         guard !lagrerKladder else { return }
         lagrerKladder = true
         defer { lagrerKladder = false }
-        for d in LocalDrafts.all() where d.saveToServer == true {
+        for fraStart in LocalDrafts.all() where fraStart.saveToServer == true {
+            // Åpnet og skrevet videre på mens de andre ble lagret: vinduet lagrer den selv
+            guard let d = LocalDrafts.all().first(where: { $0.id == fraStart.id }), d.saveToServer == true else { continue }
             guard let accountID = d.accountID ?? accounts.active.first?.id, let account = accounts.account(accountID) else { continue }
             // Tatt over på den andre enheten og ikke endret her: ikke legg den tilbake i Kladd (fe-brev-04)
             if d.liveRev != nil, await kladdTattOver(d.context) {
@@ -2888,6 +2940,8 @@ final class MailStore: ObservableObject {
             }
             do {
                 try await service(for: account).saveDraft(d.email(from: account))
+                // Skrevet videre på imens: det nye på enheten skal ikke slettes (kontroll 22.12.2026)
+                guard LocalDrafts.all().first(where: { $0.id == d.id })?.updated == d.updated else { continue }
                 LocalDrafts.remove(d.id)
                 await slettLiveKladd(d.id.uuidString)
                 // Den gamle kladden på serveren, også når den bare er kjent som en referanse (Rediger i Utboks)
@@ -4343,7 +4397,11 @@ final class MailStore: ObservableObject {
 
     struct UndoBubble: Identifiable, Equatable {
         enum Place: Equatable { case inbox(Int), folder(SpecialFolder, Int), search }
-        struct Entry: Equatable { let actionID: UUID; let item: MailItem; let place: Place }
+        struct Entry: Equatable {
+            let actionID: UUID; let item: MailItem; let place: Place
+            /// Var utsatt til: settes tilbake ved Angre
+            var utsatt: Date?
+        }
         let id = UUID()
         var text: String
         var entries: [Entry]
@@ -4397,7 +4455,8 @@ final class MailStore: ObservableObject {
         action.notBefore = Date().addingTimeInterval(Self.undoSeconds)
         pendingActions.append(action)
         PendingAction.saveAll(pendingActions)
-        if snoozed[item.id] != nil { fjernUtsettelse(item) }
+        let utsatt = snoozed[item.id]
+        if utsatt != nil { fjernUtsettelse(item) }
 
         // Arkivert fra innboksen: poengene vises med en gang, og lagres når angre-tiden er over (Tor 3.12.2026)
         // Autosvar (fraværsmeldinger) gir ikke poeng (Tor 6.12.2026)
@@ -4410,7 +4469,7 @@ final class MailStore: ObservableObject {
         case .trash: text = "Slettet"
         case .move: text = "Flyttet til \((target ?? "").split(separator: "/").last.map(String.init) ?? "mappe")"
         }
-        let entry = UndoBubble.Entry(actionID: action.id, item: item, place: place)
+        let entry = UndoBubble.Entry(actionID: action.id, item: item, place: place, utsatt: utsatt)
         // Flere på rad (f.eks. en hel samtale) samles i én boble
         if var bubble = undoBubble, Date().timeIntervalSince(bubble.created) < 1 {
             bubble.entries.append(entry)
@@ -4463,6 +4522,12 @@ final class MailStore: ObservableObject {
         pendingActions.removeAll { ids.contains($0.id) }
         PendingAction.saveAll(pendingActions)
         for entry in bubble.entries.reversed() {
+            // Utsatt e-post skal fortsatt være utsatt etter Angre – før la den seg i innboksen (kontroll 22.12.2026)
+            if let til = entry.utsatt, til > Date() {
+                snoozed[entry.item.id] = til
+                saveSnoozed()
+                NotificationManager.shared.scheduleSnoozeReturn(entry.item, at: til)
+            }
             switch entry.place {
             case .inbox(let i):
                 items.insert(entry.item, at: min(i, items.count))
@@ -4523,13 +4588,16 @@ final class MailStore: ObservableObject {
                 switch action.kind {
                 case .archive: try await svc.archive(action.uid, in: action.folder)
                 case .trash: try await svc.trash(action.uid, in: action.folder)
+                // Til innboksen: `unarchive`, ellers ble en arkivert Gmail-e-post tatt ut av «Alle e-poster» når flyttingen
+                // måtte vente på nett (kontroll 22.12.2026). For andre mapper er det en vanlig flytting.
+                case .move where action.target == nil || action.target == "INBOX": try await svc.unarchive(action.uid, in: action.folder)
                 case .move: try await svc.move(action.uid, to: action.target ?? "INBOX", in: action.folder)
                 }
                 pendingActions.removeAll { $0.id == action.id }
                 fjernetLokalt[action.itemID] = Date()   // en oppdatering som pågår, skal ikke hente den tilbake (gk-brev-26)
                 if regelFeilet[action.itemID] != nil { regelFeilet[action.itemID] = nil; lagreRegelFeil() }
                 // Tilbake til innboksen (Ikke spam): kopiene i de andre kontoene skal ikke arkiveres
-                if !(action.kind == .move && action.target == "INBOX") {
+                if !(action.kind == .move && action.target == "INBOX"), !Self.erSendtMappe(action.folder) {
                     mirrorRemoval(action.messageID, from: action.accountID)
                 }
                 // En regel som var sen (uten nett): ta den ut av lista igjen når den er ferdig
@@ -4664,7 +4732,10 @@ final class MailStore: ObservableObject {
             let removed = folderItems[folder]!.remove(at: index)
             do {
                 try await action(svc)
-                mirrorRemoval(item.info.messageId?.description, from: item.accountID)
+                // moveToInbox går her: kopiene i de andre kontoene skal ikke arkiveres (som i køen, tømKø)
+                if target != "INBOX", !Self.erSendtMappe(item.folder) {
+                    mirrorRemoval(item.info.messageId?.description, from: item.accountID)
+                }
                 bodies[item.id] = nil
             } catch where !Self.needsUser(error) {
                 enqueue(removed, kind, target: target)
