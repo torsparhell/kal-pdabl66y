@@ -283,6 +283,25 @@ insert into svar (prove, ok, merknad)
 select 'Nøkler ligger ikke i køen for nettkall (alle roller kan lese den)', count(*) = 0, count(*)::text
   from net.http_request_queue where headers::text ~* '(authorization|x-planlagt|x-mote-nokkel|x-regnskap-nokkel|x-gjoreliste-push|apikey)';
 
+insert into svar (prove, ok, merknad)
+select 'Ingen funksjon legger en nøkkel fra hvelvet i køen for nettkall', count(*) = 0, string_agg(p.oid::regprocedure::text, ', ')
+  from pg_proc p where p.prosrc ~* 'net\.http_(post|get|delete)' and p.prosrc ~* 'decrypted_secret' and p.proname not in ('nettkall_send', 'nettkall_bytt');
+
+-- ===== 5. Angre =====
+do $$
+declare m uuid; s uuid; n int := 0; r text;
+begin
+  begin
+    insert into public.mote_moter (tittel) values ('Oppdiktet prøvemøte') returning id into m;
+    insert into public.mote_saker (mote_id, tittel) values (m, 'Oppdiktet sak') returning id into s;
+    delete from public.mote_saker where id = s;
+    perform backup.angre_sletting('mote_saker', now());
+    select count(*) into n from public.mote_saker where id = s and tittel = 'Oppdiktet sak';
+    raise exception using errcode = 'ZZ001';
+  exception when sqlstate 'ZZ001' then null; when others then r := 'feilet: ' || sqlstate; end;
+  insert into svar (prove, ok, merknad) values ('En slettet møtesak kan hentes tilbake fra angre-loggen', n = 1, r);
+end $$;
+
 -- Bare antall og navn på prøvene. Merknaden nevner tabell- og funksjonsnavn, aldri innhold.
 select nr, case when ok then 'ok' else 'ÅPENT' end resultat, prove, case when ok then null else left(merknad, 400) end merknad from svar order by ok nulls first, nr;
 rollback;

@@ -32,6 +32,21 @@ nytt»), og da sier du først hva det koster (over 5 mill. tokens).
 En gjennomgang kan kjøres uten abonnementskvote: `python3 .github/scripts/gjennomgang-biter.py` viser bitene (én app-familie per bit, høyst ca. 150k tokens). Start én bit: `gh api -X POST repos/torsparhell/kal-pdabl66y/actions/workflows/planlagt-claude.yml/dispatches -f ref=main -f 'inputs[jobb]=gjennomgang' -f 'inputs[bit]=<bit>'`. Flere biter kan gå samtidig. Sonnet leser og fører funn i `feiljakt_funn` (kilde `gjennomgang-kreditt`, status `sett`); den retter ikke. Kostnad og sluttmelding: `kreditt_kjoring` der `jobb = 'gjennomgang:<bit>'`.
 
 ## Fremgangsmåte
+### 0a. Sikkerhet først: kjør prøvene, ikke les en gammel rapport (Tor 22.12.2026)
+Gjelder **hver** gjennomgang som har med sikkerhet å gjøre, også «se over alt». Tar ca. fem minutter.
+1. Les sikkerhetskartet: `select tekst from ctx where id='sikkerhetskart'` – hva som er åpent, hva som er lukket og hvordan det prøves, og
+   alle veier inn og ut. (Detaljer om åpne hull står bare der, aldri i dette offentlige repoet.)
+2. Kjør prøvene. Det som er rødt, er et funn, uansett hva en tidligere rapport sier:
+   - `supabase/sikkerhet/prover.sql` – hele fila i `execute_sql`. Rettigheter, åpne funksjoner, falske krasjrapporter og feilmeldinger,
+     kjøringenes tilganger. Alt rulles tilbake.
+   - `deno test --no-check -A --node-modules-dir=none --no-lock supabase/sikkerhet/` – e-post med instruks, RSS, SQL-sperren, Word og Excel, workflows.
+   - `python3 supabase/sikkerhet/avhengigheter.py` – kjente feil i pakkene til Edge-funksjonene.
+   - Siste kjøring av `backup-prove.yml` – om nattkopien faktisk lar seg hente tilbake.
+3. **Følg hver vei helt fram:** hvem kan skrive her uten innlogging → hvem kopierer det videre → hvilken kjøring leser det → hva kan den gjøre
+   og sende ut? Hullene 22.12 lå i leddene mellom delene, ikke i én fil.
+4. Finner du et nytt hull: skriv prøven først (den skal bli rød), rett, se at den blir grønn, og oppdater kartet i ctx i samme omgang.
+   Er hullet ikke tettet, skal prøven bare stå i kartet, ikke i repoet.
+
 ### 0. Les notatene til deg (Tor 7.12.2026)
 Les `ctx`-raden `notater-review` (`select tekst from ctx where id='notater-review'`). Der legger Tor og andre chatter
 igjen ting de har funnet ut at oppsettet eller instruksene svikter på. Ta stilling til hvert åpne punkt i gjennomgangen,
@@ -71,7 +86,7 @@ Skriptet viser endrede filer og linjer per app og anslår tokens, og skriver én
 
 ### 4. De fire brillene
 1. **Feil:** mønstrene og sjekklista i FEILJAKT.md (kø uten nett, dobbelttrykk, tidsavbrudd, stille `try?`, sletting uten angre).
-2. **Sikkerhet:** nøkler og personopplysninger i koden (repoet er offentlig), tabeller uten RLS, Edge-funksjoner uten
+2. **Sikkerhet:** begynn med 0a. Så i diffen: nøkler og personopplysninger i koden (repoet er offentlig), tabeller uten RLS, Edge-funksjoner uten
    tilgangssjekk, lenker og filer fra e-post, workflows som kan kjøre fremmed kode.
 3. **Design:** bare endrede skjermer. Hold dem mot `design/IOS-DESIGNREGLER.md`, `design/TORS-SMAK.md` og appens
    `DESIGN.md`. Se på skjermbildene fra bygget hvis appen har dem. Meld brudd på reglene, ikke egen smak.

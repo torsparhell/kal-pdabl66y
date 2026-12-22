@@ -2,7 +2,7 @@
 #
 # Hver natt kl. 04:23 (norsk vintertid) tas en pg_dump av skjemaene public, budsjett og auth i Supabase-prosjektet
 # «gjoreliste». Dumpen krypteres med AES-256 (gpg, passfrase) før den forlater byggemaskinen, og lagres som
-# artefakt i GitHub i 30 dager. Uten passfrasen kan ingen lese den, heller ikke GitHub.
+# artefakt i GitHub i 7 dager. Uten passfrasen kan ingen lese den, heller ikke GitHub.
 #
 # Hemmeligheter (Settings → Secrets and variables → Actions), lagt inn av Tor:
 #   SUPABASE_DB_URL     Tilkoblingsstrengen fra Supabase → Connect → «Session pooler» (med passordet til databasen)
@@ -12,7 +12,14 @@
 #
 # Gjenopprette: last ned artefakten, så
 #   gpg --decrypt gjoreliste-<dato>.dump.gpg > gjoreliste.dump
+#   FØRST, i det nye prosjektet (ellers blir ca. 160 lukkede funksjoner stående åpne for alle, prøvd 22.12.2026):
+#     alter default privileges for role postgres in schema public revoke all on functions from anon, authenticated, service_role;
+#     (samme linje for tables og sequences)
 #   pg_restore --no-owner --dbname "<tilkoblingsstreng>" gjoreliste.dump
+#   Innloggingene for seg: pg_restore --data-only --schema=auth -f auth.sql gjoreliste.dump, legg
+#     «set session_replication_role = replica;» øverst i fila, og kjør den med psql.
+#   Kopien mangler rettighetene (grant), brukeren kjoring, angre-opplegget (kjør supabase/backup-oppsett.sql) og triggerne som
+#   bruker det. Feil om tabeller i auth er ventet: de finnes fra før. Prøves hver søndag av backup-prove.yml.
 
 name: Database → kryptert sikkerhetskopi
 
