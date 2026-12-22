@@ -79,14 +79,14 @@ select 'Filer: anon og fremmed bruker ser ingen private filer', a in ('OK 0', 'N
 
 -- ===== 2. Funksjoner =====
 -- Hver funksjon med utvidede rettigheter som anon kan kalle, kalles med oppdiktede verdier. Den skal si nei eller svare tomt.
--- De tre unntakene svarer med dagsmål og klokkeslett for kjøringer, ikke noe sensitivt.
+-- De fire unntakene svarer med dagsmål, klokkeslett for kjøringer og navnet på repoet som bygger, ikke noe sensitivt.
 do $$
 declare q record; args text; r text; galt text := ''; n int := 0;
 begin
   for q in select p.proname nm, p.oid::regprocedure::text f, p.proargtypes::oid[] typer from pg_proc p
             where p.pronamespace = 'public'::regnamespace and p.prosecdef and p.prokind = 'f'
               and p.prorettype not in ('trigger'::regtype, 'event_trigger'::regtype) and has_function_privilege('anon', p.oid, 'execute')
-              and p.proname not in ('dagsmal_nadd_kart', 'hjemme_mal', 'sondag_kjoringer') loop
+              and p.proname not in ('dagsmal_nadd_kart', 'hjemme_mal', 'sondag_kjoringer', 'elisabeth_bygg_repo') loop
     select coalesce(string_agg(case t when 'text'::regtype then '''oppdiktet-feil''' when 'text[]'::regtype then '''{oppdiktet}''' when 'jsonb'::regtype then '''{}'''
         when 'integer'::regtype then '1' when 'bigint'::regtype then '1' when 'boolean'::regtype then 'false' when 'uuid'::regtype then '''00000000-0000-4000-8000-000000004711'''
         when 'uuid[]'::regtype then '''{}''' when 'date'::regtype then 'current_date' when 'timestamptz'::regtype then 'now()' else 'null' end
@@ -94,7 +94,8 @@ begin
     r := pg_temp.anon(format('select left(string_agg(x::text, ''''), 40) from public.%I(%s) x', q.nm, args));
     n := n + 1;
     -- Feilkoder som viser at tilgangssjekken slo til, eller tomt svar. Alt annet må ses på.
-    if r not in ('NEI 28000', 'NEI 42501', 'NEI P0001', 'OK <tom>', 'OK {}', 'OK []', 'OK ') then galt := galt || q.f || '; '; end if;
+    -- «false» er et nei fra de to funksjonene til e-postkopien (feil nøkkel), men godtas ikke fra andre.
+    if r not in ('NEI 28000', 'NEI 42501', 'NEI P0001', 'OK <tom>', 'OK {}', 'OK []', 'OK ') and not (r = 'OK false' and q.nm in ('epostkopi_registrer', 'epostkopi_meld')) then galt := galt || q.f || '; '; end if;
   end loop;
   insert into svar (prove, ok, merknad) values ('Åpne funksjoner (' || n || ') sier nei eller svarer tomt uten riktig nøkkel', galt = '', nullif(galt, ''));
 end $$;
