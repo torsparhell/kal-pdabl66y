@@ -32,10 +32,11 @@ final class BanklinjeForarbeid {
         }
     }
 
-    /// Hvor lenge et forarbeid uten treff regnes som ferskt. To timer (ytelse 2026-12-22-yt-regnskap-22): med 15 minutter
+    /// Hvor lenge et forarbeid uten treff regnes som ferskt i bakgrunnen. To timer (ytelse 2026-12-22-yt-regnskap-22): med 15 minutter
     /// fikk hver linje uten treff fem–seks nye nettkall etter hver henting av forslag. Kommer det nye bilag (bilagEndret)
-    /// eller Tor drar ned (tom), søkes de på nytt med en gang.
+    /// eller Tor drar ned (tom), søkes de på nytt med en gang. Åpner Tor linja selv, gjelder 15 minutter som før.
     private let levetid: TimeInterval = 2 * 3600
+    private let levetidApnet: TimeInterval = 15 * 60
     /// Treff eldre enn dette kastes (linja er nok ført i Fiken på annen måte)
     private let maksAlder: TimeInterval = 90 * 24 * 3600
     private var ferdig: [Int: Resultat] = [:]
@@ -52,7 +53,10 @@ final class BanklinjeForarbeid {
     private var tomUnderLasting = false
     private var lagreVenter: Task<Void, Never>?
     private var skriver: Task<Void, Never>?
-    private var bilagAvtrykk: Int?
+    /// Bilagene som var der sist (også forrige gang appen kjørte)
+    private static let bilagNokkel = "forarbeid-bilag-v1"
+    /// Når noe sist ble ført, eller et utkast ble laget eller slettet: en eldre utkastliste skal ikke brukes
+    private static var sistEndret: Date?
 
     private init() {
         let fil = self.fil
@@ -68,24 +72,29 @@ final class BanklinjeForarbeid {
         }
     }
 
-    /// Bilagene (Fiken-innboksen og e-postvedleggene) er endret: linjer uten treff søkes på nytt, treff beholdes
-    func bilagEndret(_ avtrykk: Int) {
-        defer { bilagAvtrykk = avtrykk }
-        guard let forrige = bilagAvtrykk, forrige != avtrykk else { return }
-        tom()
+    /// Er det kommet NYE bilag (Fiken-innboksen eller e-postvedlegg), søkes linjer uten treff på nytt. Et bilag som er borte
+    /// fordi det er ført, gir ikke nytt søk.
+    func bilagEndret(_ bilag: Set<String>) {
+        let forrige = Set(UserDefaults.standard.stringArray(forKey: Self.bilagNokkel) ?? [])
+        guard bilag != forrige else { return }
+        UserDefaults.standard.set(Array(bilag), forKey: Self.bilagNokkel)
+        if !bilag.isSubset(of: forrige) { tom() }
     }
 
+    /// Et utkast i Fiken er laget, ført eller slettet: neste oppslag henter utkastlista på nytt
+    func utkastEndret() { Self.sistEndret = Date() }
+
     /// Ferdig forarbeid for linja, uten å vente (nil = ikke hentet, eller uten treff og for gammelt)
-    func klart(_ id: Int) -> Resultat? {
+    func klart(_ id: Int, apnet: Bool = false) -> Resultat? {
         guard let r = ferdig[id] else { return nil }
         if r.harTreff { return r }
-        return Date().timeIntervalSince(r.hentet) < levetid ? r : nil
+        return Date().timeIntervalSince(r.hentet) < (apnet ? levetidApnet : levetid) ? r : nil
     }
 
     /// Forarbeidet for linja: fra lageret hvis det finnes, ellers hentes det (deler et kall som alt er i gang)
     func resultat(for l: Banklinje, mottaker: String?, web: FikenWeb) async -> Resultat {
         if !lastet { await laster?.value }
-        if let r = klart(l.id) { return r }
+        if let r = klart(l.id, apnet: true) { return r }
         if let t = pagar[l.id] { return await t.value }
         let t = Task { await Self.hent(l, mottaker: mottaker, web: web) }
         pagar[l.id] = t
@@ -98,6 +107,7 @@ final class BanklinjeForarbeid {
 
     /// Glem linja (føringen er endret eller linja er ført)
     func glem(_ id: Int) {
+        utkastEndret()
         if !lastet { glemtUnderLasting.insert(id) }
         ferdig[id] = nil
         lagre()
@@ -234,7 +244,7 @@ final class BanklinjeForarbeid {
     nonisolated static func utkastId(_ u: J, _ plass: Int) -> Int { u["uuid"].s.map { Int(truncatingIfNeeded: $0.hashValue) } ?? plass }
 
     private static func utkastene(_ belop: Double) async -> [JRad] {
-        guard let data = try? await API.utkast(belop: belop) else { return [] }
+        guard let data = try? await API.utkast(belop: belop, maksAlder: sistEndret.map { Date().timeIntervalSince($0) }) else { return [] }
         return J(try? JSONSerialization.jsonObject(with: data))["utkast"].a.enumerated().map { JRad(id: utkastId($0.element, $0.offset), d: $0.element) }
     }
 

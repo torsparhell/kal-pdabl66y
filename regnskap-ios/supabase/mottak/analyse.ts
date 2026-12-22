@@ -214,7 +214,7 @@ export async function norgesBankKurs(valuta: Valuta, dato: string): Promise<numb
   try {
     const slutt = new Date(dato + "T12:00:00Z"), start = new Date(slutt.getTime() - 10 * 864e5);
     const d = (x: Date) => x.toISOString().slice(0, 10);
-    const r = await fetch(`https://data.norges-bank.no/api/data/EXR/B.${valuta}.NOK.SP?format=sdmx-json&startPeriod=${d(start)}&endPeriod=${d(slutt)}&locale=no`);
+    const r = await fetch(`https://data.norges-bank.no/api/data/EXR/B.${valuta}.NOK.SP?format=sdmx-json&startPeriod=${d(start)}&endPeriod=${d(slutt)}&locale=no`, { signal: AbortSignal.timeout(10000) });
     if (!r.ok) return null;
     const j = await r.json();
     const serie = Object.values(j?.data?.dataSets?.[0]?.series ?? {})[0] as { observations?: Record<string, string[]> } | undefined;

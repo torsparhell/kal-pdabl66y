@@ -18,7 +18,7 @@ async function kiFetch(funksjon: string, url: string, init: RequestInit): Promis
   try {
     const n = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
     const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/rest/v1/rpc/ki_kvote`, {
-      method: "POST", headers: { apikey: n, Authorization: `Bearer ${n}`, "Content-Type": "application/json" },
+      method: "POST", signal: AbortSignal.timeout(10000), headers: { apikey: n, Authorization: `Bearer ${n}`, "Content-Type": "application/json" },
       body: JSON.stringify({ p_funksjon: funksjon }),
     });
     if (r.ok && (await r.json()) === false) {
@@ -181,7 +181,12 @@ Deno.serve(async (req) => {
       const sendt = bolk.map((l) => String(l.id));
       if (sendt.length) await sql`insert into public.regnskap_ki_sett (linje_id) select unnest(${sendt}::text[]) on conflict (linje_id) do update set sett = now()`;
     };
+    // Etter 100 s startes ingen flere bolker (yt-regnskap-09). Linjene som er igjen, er ikke merket som sett, så neste
+    // kjøring («bare nye») tar dem.
+    const start = Date.now();
+    let igjen = 0;
     for (let i = 0; i < bolker.length; i += SAMTIDIG) {
+      if (Date.now() - start > 100_000) { igjen = bolker.slice(i).reduce((s, b) => s + b.length, 0); break; }
       const runde = bolker.slice(i, i + SAMTIDIG) as { id: number }[][];
       const utfall = await Promise.allSettled(runde.map((b) => spor(nokkel, b, g.historikk, g.kontoer, moter, arrangementer)));
       for (let k = 0; k < runde.length; k++) {
@@ -193,10 +198,10 @@ Deno.serve(async (req) => {
     if (feil.length) {
       const f = `${feil.length} av ${bolker.length} bolker feilet (de andre er lagret): ${feil[0]}`.slice(0, 500);
       await sql`update public.regnskap_ki_kjoring set ferdig = now(), linjer = ${lagret}, feil = ${f} where id = ${id}`;
-      return svar({ ok: lagret > 0, linjer: lagret, feil: f }, lagret > 0 ? 200 : 500);
+      return svar({ ok: lagret > 0, linjer: lagret, feil: f, ...(igjen ? { igjen } : {}) }, lagret > 0 ? 200 : 500);
     }
     await sql`update public.regnskap_ki_kjoring set ferdig = now(), linjer = ${lagret} where id = ${id}`;
-    return svar({ ok: true, linjer: lagret });
+    return svar({ ok: true, linjer: lagret, ...(igjen ? { igjen } : {}) });
   } catch (e) {
     const feil = String((e as Error).message ?? e).slice(0, 500);
     await sql`update public.regnskap_ki_kjoring set ferdig = now(), feil = ${feil} where id = ${id}`;

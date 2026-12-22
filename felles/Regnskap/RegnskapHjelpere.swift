@@ -231,12 +231,20 @@ enum FilHenter {
     private static var lager: [String: Fil] = [:]
     /// Nedlastinger som pågår: to visninger som ber om samme fil samtidig, venter på den samme hentingen (yt-regnskap-12)
     private static var pagar: [String: Task<Fil, Error>] = [:]
+    /// Øker ved utlogging
+    private static var runde = 0
 
     /// Ved utlogging: alle bilagsfiler appen har lagt i tmp (gjennomgang 21.12.2026, gk-felles-3-15)
     static func slettAlt() {
         let fm = FileManager.default
         for f in lager.values { try? fm.removeItem(at: f.url.deletingLastPathComponent()) }
         lager = [:]
+        // En nedlasting som pågår, skal ikke legge fila tilbake etter utloggingen
+        runde += 1
+        for t in pagar.values { t.cancel() }
+        pagar = [:]
+        // Bilag åpnet til visning (VisningsMappe i Regnskap)
+        try? fm.removeItem(at: fm.temporaryDirectory.appendingPathComponent("visning", isDirectory: true))
         // Fiken-bilag og -vedlegg fra tidligere økter (mappene heter b<id> og v<id>)
         let tmp = fm.temporaryDirectory
         for navn in (try? fm.contentsOfDirectory(atPath: tmp.path)) ?? []
@@ -267,7 +275,8 @@ enum FilHenter {
             return await lagreIBakgrunnen(nokkel: nokkel, data: svar.0, type: svar.1, navn: navn)
         }
         pagar[nokkel] = t
-        defer { pagar[nokkel] = nil }
+        let min = runde
+        defer { if runde == min { pagar[nokkel] = nil } }
         return try await t.value
     }
 
@@ -297,10 +306,15 @@ enum FilHenter {
     /// Som lagre, men fila skrives utenfor hovedtråden (yt-regnskap-12)
     private static func lagreIBakgrunnen(nokkel: String, data: Data, type: String, navn: String) async -> Fil {
         let (mappe, url) = plass(nokkel: nokkel, data: data, type: type, navn: navn)
+        let min = runde
         let skrevet = await Task.detached(priority: .userInitiated) { () -> Bool in
             try? FileManager.default.createDirectory(at: mappe, withIntermediateDirectories: true)
             return (try? data.write(to: url)) != nil
         }.value
+        guard min == runde, !Task.isCancelled else {
+            try? FileManager.default.removeItem(at: mappe)
+            return Fil(url: url, type: type, iMinnet: data)
+        }
         let f = Fil(url: url, type: type, iMinnet: skrevet ? nil : data)
         lager[nokkel] = f
         return f

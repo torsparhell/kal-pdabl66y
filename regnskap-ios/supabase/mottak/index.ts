@@ -218,13 +218,21 @@ async function kursEpost(inn: { fra?: string }) {
     const uids = r.flatMap((s) => s.tekst.match(/^\* SEARCH(.*)$/i)?.[1].trim().split(/\s+/).filter(Boolean).map(Number) ?? [])
       .sort((a, b) => b - a).slice(0, 80);
     const ut = [];
-    // Samlet frist (ytelse 2026-12-22-yt-regnskap-09): appen venter 120 s. Etter 100 s svares det med e-postene som er hentet
-    // (de nyeste først), i stedet for at hele svaret går tapt.
+    // Samlet frist (ytelse 2026-12-22-yt-regnskap-09): appen venter 120 s. Etter 60 s svares det med e-postene som er hentet
+    // (de nyeste først) og «ufullstendig», så appen prøver igjen om en time i stedet for å huske svaret i 12.
     const start = Date.now();
+    let ufullstendig = false;
+    // Størrelsene i én kommando, ikke én per e-post
+    const storrelse = new Map<number, number>();
+    if (uids.length) {
+      for (const s of await imap.cmd(`UID FETCH ${uids.join(",")} (UID RFC822.SIZE)`)) {
+        const u = s.tekst.match(/\bUID (\d+)/i)?.[1], n = s.tekst.match(/RFC822\.SIZE (\d+)/i)?.[1];
+        if (u && n) storrelse.set(Number(u), Number(n));
+      }
+    }
     for (const uid of uids) {
-      if (Date.now() - start > 100_000) break;
-      const meta = await imap.cmd(`UID FETCH ${uid} (RFC822.SIZE)`);
-      const str = Number(meta.map((s) => s.tekst).join(" ").match(/RFC822\.SIZE (\d+)/i)?.[1] ?? 0);
+      if (Date.now() - start > 60_000) { ufullstendig = true; break; }
+      const str = storrelse.get(uid) ?? 0;
       // Store e-poster: bare hodet og starten av innholdet (vedleggene trengs ikke her)
       const f = await imap.cmd(`UID FETCH ${uid} (${str > 1_500_000 ? "BODY.PEEK[HEADER]" : "BODY.PEEK[]"})`);
       const raw = f.find((s) => s.lit.length)?.lit[0];
@@ -237,7 +245,7 @@ async function kursEpost(inn: { fra?: string }) {
       ut.push({ id: `gmail-${uid}`, dato: dato && !isNaN(dato.getTime()) ? dato.toISOString() : "", fra: e.from?.name || e.from?.address || null,
                 emne: e.subject ?? null, tekst: tekst.slice(0, 4000) });
     }
-    return { epost: ut.filter((x) => x.dato) };
+    return { epost: ut.filter((x) => x.dato), ...(ufullstendig ? { ufullstendig: true } : {}) };
   } finally { await imap.ut(); }
 }
 

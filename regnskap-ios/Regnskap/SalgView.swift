@@ -158,8 +158,12 @@ struct SalgView: View {
             .navigationDestination(isPresented: $velgKunde) { NyFakturaView() }
             .searchable(text: $sok, prompt: "Kunde, tekst eller fakturalinje")
             .oppdaterbar {
-                await utkast.last(); await usendte.last(); await store.oppdaterNa()
+                // Utkastene og de usendte fakturaene bygger ikke på resten: hentes samtidig (yt-regnskap-25)
+                async let utkastene: Void = utkast.last()
+                async let ikkeSendt: Void = usendte.last()
+                await store.oppdaterNa()
                 await kursModell.last(web: web, disk: disk, data: store.data)
+                await utkastene; await ikkeSendt
             }
             .navigationDestination(item: $butikkSide) { b in
                 KvitteringButikkView(navn: b.navn)

@@ -57,7 +57,7 @@ struct NyttBilagKnapp: ViewModifier {
             }
             .fileImporter(isPresented: $visFiler, allowedContentTypes: [.pdf, .image], allowsMultipleSelection: true) { resultat in
                 switch resultat {
-                case .success(let urler): Task { await lastOpp(urler.map { u -> () async throws -> KvitteringFil in { try KvitteringFil.fil(u) } }) }
+                case .success(let urler): Task { await lastOpp(urler.map { u -> () async throws -> KvitteringFil in { try await KvitteringFil.fil(u) } }) }
                 case .failure(let error): store.feil = norskFeil(error)
                 }
             }
@@ -65,7 +65,7 @@ struct NyttBilagKnapp: ViewModifier {
             .fullScreenCover(isPresented: $visKamera) {
                 KameraVelger { bilde in
                     visKamera = false
-                    if let bilde { Task { await lastOpp([{ () async throws -> KvitteringFil in try KvitteringFil.jpeg(bilde) }]) } }
+                    if let bilde { Task { await lastOpp([{ () async throws -> KvitteringFil in try await KvitteringFil.jpeg(bilde) }]) } }
                 }
                 .ignoresSafeArea()
             }
@@ -73,7 +73,7 @@ struct NyttBilagKnapp: ViewModifier {
             // Mac: slipp PDF-er og bilder hvor som helst i Innboks (flere om gangen)
             .dropDestination(for: URL.self) { filer, _ in
                 guard !filer.isEmpty else { return false }
-                Task { await lastOpp(filer.map { u -> () async throws -> KvitteringFil in { try KvitteringFil.fil(u) } }) }
+                Task { await lastOpp(filer.map { u -> () async throws -> KvitteringFil in { try await KvitteringFil.fil(u) } }) }
                 return true
             }
             #endif
@@ -131,7 +131,7 @@ struct NyttBilagKnapp: ViewModifier {
                 // Til disk først. Går det ikke (full disk), lastes den opp likevel som før.
                 radId = ko.leggTil(f, navn: navn, fra: fra)
                 if let radId { mine.append(radId); ko.starter(radId) }
-                _ = try await API.funksjon("last_opp", ["navn": navn, "base64": f.data.base64EncodedString(), "type": f.type])
+                _ = try await API.funksjon("last_opp", ["navn": navn, "base64": await f.base64(), "type": f.type])
                 if let radId { ko.fjern(radId) }
                 lastet += 1
             } catch {

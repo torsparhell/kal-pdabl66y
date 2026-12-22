@@ -33,7 +33,7 @@ export class Imap {
     await this.linje();
   }
   private les(til: Uint8Array) {
-    return medFrist(this.conn.read(til), 30000, "IMAP-tjeneren sluttet å svare (30 sekunder uten data)",
+    return medFrist(this.conn.read(til), 45000, "IMAP-tjeneren sluttet å svare (45 sekunder uten data)",
       () => this.conn.close());
   }
   private async fyll() {

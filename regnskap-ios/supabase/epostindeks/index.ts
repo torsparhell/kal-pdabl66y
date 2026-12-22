@@ -303,14 +303,17 @@ async function kursDatoer(): Promise<{ lest: number; funnet: number }> {
                     where l->>'account' = '6864' or (l->>'account' like '68%' and l->>'description' ilike '%kurs%'))
        and not exists (select 1 from public.regnskap_kurs_gjelder g where g.purchase_id = k.purchase_id)
      order by k.dato desc limit 25`;
-  let funnet = 0;
-  for (const r of rader) {
+  let funnet = 0, lest = 0;
+  // Samlet tak (yt-regnskap-09): etter 90 s stopper den. Kjøp som ikke er lest ferdig, lagres ikke, så neste kjøring tar dem.
+  const start = Date.now();
+  kjop: for (const r of rader) {
     const aar = Number(String(r.dato).slice(0, 4)), kjopMnd = Number(String(r.dato).slice(5, 7));
     let spenn: Span | null = null, kilde = "", kursRef: string | null = null, refKilde = "";
     // 1) PDF-ene: kursnavn med dager først («Listekurs 7-8 oktober 2026»), så hotellets opphold
     for (const v of (r.vedlegg as any[])) {
       const navn = String(v.filename ?? "");
       if (spenn) break;
+      if (Date.now() - start > 90_000) break kjop;
       if (!/\.pdf$/i.test(navn) || !v.downloadUrl || !erFikenAdresse(String(v.downloadUrl))) continue;
       try {
         const f = await fetch(v.downloadUrl, { headers: { Authorization: `Bearer ${tok.t}` }, signal: AbortSignal.timeout(30000) });
@@ -351,12 +354,13 @@ async function kursDatoer(): Promise<{ lest: number; funnet: number }> {
       if (s) { spenn = s; kilde = `teksten i Fiken «${r.beskrivelse || r.linjer}»`; }
     }
     if (spenn) funnet++;
+    lest++;
     await sql`insert into public.regnskap_kurs_gjelder (purchase_id, fra, til, kilde, kurs_ref)
               values (${r.purchase_id}, ${spenn?.fra ?? null}, ${spenn?.til ?? null},
                       ${spenn ? kilde : kursRef ? refKilde : "ingen dato funnet"}, ${spenn ? null : kursRef})
               on conflict (purchase_id) do nothing`;
   }
-  return { lest: rader.length, funnet };
+  return { lest, funnet };
 }
 
 async function epostIndekser(inn: { tell?: boolean; sok?: string; kontoer?: number[] } = {}) {

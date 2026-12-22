@@ -162,6 +162,7 @@ async function hentVedlegg(id: number) {
   const [v] = await sql`select sti, filnavn, mime, epost_id from innsamling.vedlegg where id = ${id}`;
   if (!v?.sti) throw new Feil("Fant ikke vedlegget", 404);
   const r = await fetch(`${SUPA}/storage/v1/object/innsamling/${v.sti}`, {
+    signal: AbortSignal.timeout(30000),
     headers: { Authorization: `Bearer ${SERVICE}`, apikey: SERVICE },
   });
   if (!r.ok) throw new Feil("Kunne ikke hente vedlegget fra lageret", 502);

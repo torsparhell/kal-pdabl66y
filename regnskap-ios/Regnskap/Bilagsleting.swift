@@ -417,17 +417,21 @@ struct FunnetSeksjon: View {
         }
         var e = p.somEpost
         if let f = p.forklaring { e.tekst = "Utregning: \(f)\n\nVedlegg: \(p.vedlegg.map(\.filnavn).joined(separator: ", "))\n\n" + (e.tekst ?? "") }
-        let pdf = SamletPDF.lag(forside: EpostPDF.lag(e), filer: filer)
+        // PDF-en settes sammen utenfor hovedtråden (yt-regnskap-24)
+        let epost = e, vedlegg = filer
+        let pdf = await Task.detached(priority: .userInitiated) {
+            SamletPDF.lag(forside: EpostPDF.lag(epost), filer: vedlegg).base64EncodedString()
+        }.value
         let navn = "Utlegg \(p.avsender) \(kortDato(p.dato)) – \(p.vedlegg.count) vedlegg.pdf".replacingOccurrences(of: "/", with: "-").fikenTrygg
-        try await API.funksjon("last_opp", ["navn": navn, "base64": pdf.base64EncodedString(), "type": "application/pdf",
+        try await API.funksjon("last_opp", ["navn": navn, "base64": pdf, "type": "application/pdf",
                                             "beskrivelse": ([p.avsender, p.emne, p.forklaring].compactMap { $0 }.joined(separator: " – ")).fikenTrygg])
         await hentet(navn)
     }
 
     private func hentEpostSomPDF(_ e: FunnetEpost) async throws {
         let navn = "E-post \(kortDato(e.dato)) – \((e.emne ?? "kvittering").prefix(60)).pdf".replacingOccurrences(of: "/", with: "-").fikenTrygg
-        let pdf = EpostPDF.lag(e)
-        try await API.funksjon("last_opp", ["navn": navn, "base64": pdf.base64EncodedString(), "type": "application/pdf",
+        let pdf = await Task.detached(priority: .userInitiated) { EpostPDF.lag(e).base64EncodedString() }.value
+        try await API.funksjon("last_opp", ["navn": navn, "base64": pdf, "type": "application/pdf",
                                             "beskrivelse": ("E-post fra \(e.avsender)").fikenTrygg])
         await hentet(navn)
     }

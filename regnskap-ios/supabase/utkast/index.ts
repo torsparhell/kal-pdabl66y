@@ -55,7 +55,11 @@ Deno.serve(async (req) => {
     const belop = Math.round(Math.abs(Number(b.belop)) * 100);
     if (!belop) return json({ feil: "Mangler beløp" }, 400);
     const ut: unknown[] = [];
-    const fersk = utkastHusk && Date.now() - utkastHusk.tid < 60_000 ? utkastHusk.lister : null;
+    // maks_alder: sekunder siden appen sist førte noe eller endret et utkast. En liste hentet før det brukes ikke, så et
+    // utkast som er ført eller slettet, aldri vises som ugjort.
+    const maks = b.maks_alder == null ? 60_000 : Math.min(60_000, Math.max(0, Number(b.maks_alder) || 0) * 1000);
+    const fersk = utkastHusk && Date.now() - utkastHusk.tid < maks ? utkastHusk.lister : null;
+    const hentetFra = Date.now();
     // deno-lint-ignore no-explicit-any
     const lister: Record<string, any[]> = {};
     const t = fersk ? null : (await sql`select fiken.token() as t`)[0];
@@ -84,7 +88,7 @@ Deno.serve(async (req) => {
       }
     }
     // Huskes bare når begge listene ble hentet hele (en feil over returnerer før hit)
-    if (!fersk) utkastHusk = { tid: Date.now(), lister };
+    if (!fersk) utkastHusk = { tid: hentetFra, lister };
     return json({ ok: true, utkast: ut });
   } catch (e) {
     if ((e as Error)?.name === "TimeoutError") return json({ feil: "Fiken svarte ikke innen 20 sekunder" }, 504);

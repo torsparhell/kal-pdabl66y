@@ -224,7 +224,7 @@ async function forslag(b: any) {
 async function hentFil(id: number) {
   const [v] = await sql`select sti, filnavn, mime from innsamling.vedlegg where id = ${id}`;
   if (!v?.sti) throw new Feil("Fant ikke vedlegget", 404);
-  const r = await fetch(`${SUPA}/storage/v1/object/innsamling/${v.sti}`, { headers: { Authorization: `Bearer ${SERVICE}`, apikey: SERVICE } });
+  const r = await fetch(`${SUPA}/storage/v1/object/innsamling/${v.sti}`, { signal: AbortSignal.timeout(30000), headers: { Authorization: `Bearer ${SERVICE}`, apikey: SERVICE } });
   if (!r.ok) throw new Feil("Kunne ikke hente vedlegget fra lageret", 502);
   return { bytes: new Uint8Array(await r.arrayBuffer()), type: (v.mime as string) || "application/pdf", filnavn: v.filnavn as string };
 }

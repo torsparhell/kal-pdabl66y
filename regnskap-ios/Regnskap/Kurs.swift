@@ -775,7 +775,7 @@ final class KursModell: ObservableObject {
     /// Feiler søket, brukes bare innsamlerens e-post – kurssiden virker som før.
     /// Huskes på telefonen i 12 timer, så kurssiden ikke venter på postkassesøket hver gang
     private static func kursEpostFraPostkassen() async -> [Kursepost] {
-        struct Svar: Codable { let epost: [Kursepost] }
+        struct Svar: Codable { let epost: [Kursepost]; var ufullstendig: Bool? }
         let fil = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("kursepost-v2.json")
         if let endret = (try? FileManager.default.attributesOfItem(atPath: fil.path))?[.modificationDate] as? Date,
            Date().timeIntervalSince(endret) < 12 * 3600,
@@ -785,6 +785,10 @@ final class KursModell: ObservableObject {
         guard let svar = try? await API.mottak("kurs-epost", ["fra": dato]), svar.1.statusCode == 200,
               let s = try? JSONDecoder().decode(Svar.self, from: svar.0) else { return [] }
         try? svar.0.write(to: fil, options: .atomic)
+        // Rakk ikke serveren alle e-postene, søkes det på nytt om en time, ikke om tolv (yt-regnskap-09)
+        if s.ufullstendig == true {
+            try? FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-11 * 3600)], ofItemAtPath: fil.path)
+        }
         return s.epost
     }
 
@@ -2539,7 +2543,10 @@ struct KursView: View {
         var kunder: [KundeGruppe] = []
     }
 
-    private var tall: KursTall {
+    /// Huskes til kursmodellen eller banklinjene endres (ytelse 2026-12-22-yt-regnskap-16)
+    private var tall: KursTall { m.bufret("tall|\(kurs.hashValue)", sm: sm) { regnTall() } }
+
+    private func regnTall() -> KursTall {
         let kostnadPerVf = Dictionary(kurs.kostnader.map { k in (k.handel, k) }, uniquingKeysWith: { a, _ in a })
         let etter = m.etterSending(kurs)
         let ikke = etter.isEmpty ? m.ikkeLagtTil(kurs) : []

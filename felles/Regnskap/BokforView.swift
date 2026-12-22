@@ -719,7 +719,10 @@ struct BokforView: View {
             if kilde.lokalId == nil { BilagTekstLager.lagre(filtekst, bilag: kilde.bilagId, vedlegg: kilde.vedleggId) }
             alt += "\n" + filtekst
         }
-        let f = Tolker.forslag(tekst: alt, data: store.data)
+        // Gjenkjenningen går over hele bilagsteksten: utenfor hovedtråden, så hjulet ikke stopper (yt-regnskap-08)
+        let data = store.data
+        let hele = alt
+        let f = await Task.detached(priority: .userInitiated) { Tolker.forslag(tekst: hele, data: data) }.value
         forslag = f
         valuta = f.valuta
         if let id = f.kontaktId { leverandor = store.data.kontakter.first { $0.id == id } }
