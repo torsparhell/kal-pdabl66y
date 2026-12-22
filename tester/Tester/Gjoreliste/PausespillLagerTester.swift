@@ -4,7 +4,8 @@ import XCTest
 /// Testenes egne innstillinger (Hjelp/Innstillinger.swift), ikke Apples
 private typealias Lager = GjorelisteKjerne.UserDefaults
 
-/// Fremgangen i spillene flyttes fra Gjøreliste til lageret Spill og Gjøreliste deler, og skal aldri gå tapt (22.12.2026).
+/// Fremgangen i spillene skal aldri gå tapt: verken der den ligger i dag, eller når Spill og Gjøreliste begynner å dele den
+/// (`PausespillLager.delt`, ikke slått på 22.12.2026).
 final class PausespillLagerTester: XCTestCase {
     private var gammelt: Lager!
     private var delt: Lager!
@@ -17,7 +18,28 @@ final class PausespillLagerTester: XCTestCase {
 
     private func skriv<T: Encodable>(_ navn: String, _ v: T, _ l: Lager) { l.set(try! JSONEncoder().encode(v), forKey: "pausespill." + navn) }
     private func les<T: Decodable>(_ navn: String, _ t: T.Type, _ l: Lager) -> T? { PausespillLager.tolk(l.data(forKey: "pausespill." + navn), t) }
-    func flytt() { PausespillLager.flytt(fra: gammelt, til: delt) }
+    private func flytt(_ app: String = "no.sparhell.gjoreliste") { PausespillLager.flytt(fra: gammelt, til: delt, app: app) }
+
+    func testGjorelisteLagrerSammeStedSomFor() {
+        XCTAssertFalse(PausespillLager.delt)
+        XCTAssertTrue(PausespillLager.lager === Lager.standard)
+        XCTAssertEqual(PausespillType.allCases.map { PausespillLager.nokkel($0.lagernavn) },
+                       ["pausespill.ordet", "pausespill.sudoku", "pausespill.brikker", "pausespill.2048", "pausespill.miner"])
+    }
+
+    func testSpillFortrengerIkkeGjorelisteUansettRekkefolge() {
+        let iSpill = OrdetTilstand(ord: "stein", gjetninger: ["krone"], dag: "2026-12-22", dagens: true, vunnetPaRad: 9)
+        // Gjøreliste har flyttet først
+        skriv("ordet", ordet, delt); skriv("ordet", iSpill, gammelt)
+        flytt("no.sparhell.spill")
+        XCTAssertEqual(les("ordet", OrdetTilstand.self, delt)?.gjetninger, ordet.gjetninger)
+        XCTAssertEqual(les("ordet", OrdetTilstand.self, delt)?.vunnetPaRad, 9)
+        // Spill har flyttet først
+        skriv("ordet", iSpill, delt); skriv("ordet", ordet, gammelt)
+        flytt()
+        XCTAssertEqual(les("ordet", OrdetTilstand.self, delt)?.gjetninger, ordet.gjetninger)
+        XCTAssertEqual(les("ordet", OrdetTilstand.self, delt)?.vunnetPaRad, 9)
+    }
 
     let ordet = OrdetTilstand(ord: "stein", gjetninger: ["krone", "stort"], dag: "2026-12-22", dagens: true, vunnetPaRad: 7, utkast: "ste")
     var sudoku: SudokuTilstand {
@@ -65,8 +87,8 @@ final class PausespillLagerTester: XCTestCase {
         XCTAssertEqual(les("ordet", OrdetTilstand.self, delt), videre)
     }
 
-    func testSpillApnetForstTarIkkeMerketFraGjoreliste() {
-        flytt()   // Spill har ingenting å flytte
+    func testIngentingAaFlytteSetterIkkeMerket() {
+        flytt()   // ingenting å flytte ennå
         skriv("ordet", ordet, gammelt)
         flytt()
         XCTAssertEqual(les("ordet", OrdetTilstand.self, delt), ordet)

@@ -2,7 +2,7 @@ import Felles
 import SwiftUI
 
 /// Spill (22.12.2026): appen som bare er spillene, og som eier koden de andre appene henter dem fra (felles/Pausespill).
-/// Forsiden og spillene er de samme som i Gjøreliste, og fremgangen deles med Gjøreliste på samme enhet.
+/// Forsiden og spillene er de samme som i Gjøreliste.
 @main
 struct SpillApp: App {
     init() {

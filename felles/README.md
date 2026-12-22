@@ -82,10 +82,10 @@ henter spillene herfra og endrer dem ikke for seg selv.
 Spillene: Ordet (norsk ordgjetting), Sudoku, Bokstavbrikker, 2048 og Minesveiper. Synkronisert mappe (som `felles/Kalender`), kompilert
 inn i **Spill iOS/Mac** og **Gjøreliste iOS/Mac**, så en endring bygger alle fire. Spill viser `SpillForside`; andre apper viser
 `PausespillView(farge: …)`, som har sin egen NavigationStack. Radene og spillene er de samme.
-Alt lagres i app-gruppen `group.no.sparhell.gjoreliste` (`PausespillLager.swift`, nøklene `pausespill.*`), så appene på samme enhet deler
-fremgangen. Ingen nett og ingen KI. Ordlistene (`Ordlister.swift`) er laget av wordfreq (CC BY-SA 4.0).
-Vil en annen app ha spillene: legg mappa inn som synkronisert mappe, app-gruppen i rettighetene, `"felles/Pausespill/**"` i workflowens
-`paths`, og kall `PausespillLager.start()` når appen starter.
+Alt lagres i appens egne innstillinger (`PausespillLager.swift`, nøklene `pausespill.*`), så hver app har sin fremgang. Felles fremgang er laget,
+men ikke slått på (`spill-ios/DESIGN.md`). Ingen nett og ingen KI. Ordlistene (`Ordlister.swift`) er laget av wordfreq (CC BY-SA 4.0).
+Vil en annen app ha spillene: legg mappa inn som synkronisert mappe, `"felles/Pausespill/**"` i workflowens `paths`, og kall
+`PausespillLager.start()` når appen starter.
 
 ## Handle (`felles/Handle/`, fra 21.12.2026)
 Den delte dagligvarelista (Tor 21.12.2026, skisse 3A): `HandleLager` (data, kø uten nett med `Lagringsko`, hurtigbuffer i `handle-lager.json`),

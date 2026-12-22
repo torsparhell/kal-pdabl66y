@@ -8,7 +8,6 @@
 
 /* Begin PBXFileReference section */
 		5B0000000000000000000001 /* Spill.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Spill.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		5B0000000000000000000017 /* Spill.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Spill.entitlements; sourceTree = "<group>"; };
 		5B0000000000000000000012 /* Spill-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Spill-Info.plist"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -35,7 +34,6 @@
 				5B0000000000000000000002 /* Spill */,
 				5B0000000000000000000090 /* Pausespill */,
 				5B0000000000000000000012 /* Spill-Info.plist */,
-				5B0000000000000000000017 /* Spill.entitlements */,
 				5B0000000000000000000005 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -175,7 +173,6 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_ENTITLEMENTS = Spill.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 58JTXHRBED;
@@ -209,7 +206,6 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_ENTITLEMENTS = Spill.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 58JTXHRBED;

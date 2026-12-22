@@ -211,12 +211,12 @@ jobs:
       # Arkivet bygges uten signering, og signeres ved opplasting med det skyadministrerte
       # distribusjonssertifikatet. Da lages det ikke et nytt utviklersertifikat for hvert bygg
       # (Apple har et tak, og hvert bygg på en ny maskin laget et nytt).
-      - name: Legg rettighetene (sandkasse, nett til krasjrapporter, app-gruppa) inn i arkivet
+      - name: Legg rettighetene (sandkasse, nett til krasjrapporter) inn i arkivet
         run: |
           APP="$ARCHIVE/Products/Applications/Spill.app"
           codesign --force --deep --sign - --options runtime \
             --entitlements spill-mac/SpillMac/SpillMac.entitlements "$APP"
-          codesign -d --entitlements - "$APP" 2>&1 | grep -E "app-sandbox|network.client|application-groups"
+          codesign -d --entitlements - "$APP" 2>&1 | grep -E "app-sandbox|network.client"
 
       # Apples dagstak (22.12.2026): venter når det samles eller Apple har sagt stopp. Reglene: BYGG.md «Opplastinger til Apple».
       - name: Opplastingssperre (.github/scripts/opplasting.py)

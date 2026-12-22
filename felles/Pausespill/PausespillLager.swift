@@ -1,8 +1,9 @@
-// Hvor spillene lagres (22.12.2026, da Spill ble en egen app). Fremgangen ligger i app-gruppen, så Spill og Gjøreliste på
-// samme enhet deler den: påbegynte spill, rekker og rekorder. Alt lagres med en gang (autolagring).
+// Hvor spillene lagres. Alt lagres med en gang (autolagring), i appens egne innstillinger, så Spill og Gjøreliste har hver
+// sin fremgang.
 //
-// Før lå alt i Gjørelistes egne innstillinger. Gjøreliste kopierer det over første gang den nye versjonen startes
-// (`PausespillLager.start()`). Originalen slettes aldri.
+// Felles fremgang er laget og prøvd (testene), men IKKE slått på (`delt`): Apple krever at app-gruppen kobles til
+// no.sparhell.spill for hånd på developer.apple.com, og nøkkelen byggene bruker, får ikke gjort det (prøvd 22.12.2026).
+// Når det er gjort: se «Felles fremgang» i spill-ios/DESIGN.md.
 import SwiftUI
 #if os(iOS)
 import UIKit
@@ -25,7 +26,7 @@ protocol PausespillFremgang: Codable, Equatable {
 extension PausespillFremgang {
     func sammeSpill(_ andre: Self) -> Bool { self == andre }
 
-    /// Begge appene har fremgang når Gjørelistes flyttes over. Det Tor alt hadde, går foran, men et urørt eller ferdig spill
+    /// Begge appene har fremgang når den slås sammen. `gammel` (Gjørelistes) går foran, men et urørt eller ferdig spill
     /// fortrenger aldri et som er i gang. Rekorder tas med fra begge.
     func slaattSammen(medGammel gammel: Self) -> Self {
         let velgGammel = urort || gammel.paagaar || (!paagaar && !gammel.urort)
@@ -36,20 +37,23 @@ extension PausespillFremgang {
 }
 
 enum PausespillLager {
-    /// Gjørelistes app-gruppe. Den fantes fra før, så ingen av appene trenger ny signering for å dele.
+    /// Deler Spill og Gjøreliste fremgangen? Slås bare på når begge appene har app-gruppen i rettighetene.
+    static let delt = false
+    /// Gjørelistes app-gruppe. Gjøreliste (iPhone og Mac) har den fra før.
     static let gruppe = "group.no.sparhell.gjoreliste"
-    static let flyttetNokkel = "pausespill.flyttet"
+    /// Hver app flytter sitt én gang
+    static func flyttetNokkel(_ app: String) -> String { "pausespill.flyttet." + app }
 
     static func nokkel(_ navn: String) -> String { "pausespill." + navn }
 
-    /// Lageret, etter at det gamle er flyttet
+    /// Lageret (når fremgangen er felles: etter at appens eget er flyttet)
     static let lager: UserDefaults = {
-        guard let delt = UserDefaults(suiteName: gruppe) else { return .standard }
-        flytt(fra: .standard, til: delt)
-        return delt
+        guard delt, let felles = UserDefaults(suiteName: gruppe) else { return .standard }
+        flytt(fra: .standard, til: felles, app: Bundle.main.bundleIdentifier ?? "")
+        return felles
     }()
 
-    /// Kalles når Gjøreliste starter, så Spill finner fremgangen selv om spillene ikke er åpnet i Gjøreliste først.
+    /// Kalles når appen starter, så den andre appen finner fremgangen selv om spillene ikke er åpnet her først.
     static func start() { _ = lager }
 
     static func les<T: Decodable>(_ navn: String, _ type: T.Type) -> T? { tolk(lager.data(forKey: nokkel(navn)), type) }
@@ -61,24 +65,26 @@ enum PausespillLager {
 
     // MARK: Flytting
 
-    /// Kopierer fremgangen én gang. Merket ligger i samme lager som dataene, så de alltid følges ad.
-    static func flytt(fra gammelt: UserDefaults, til delt: UserDefaults) {
-        guard !delt.bool(forKey: flyttetNokkel) else { return }
+    /// Kopierer appens fremgang én gang. Originalen slettes aldri. Merket ligger i samme lager som dataene, så de alltid
+    /// følges ad. Har begge appene et spill i gang, går det i Gjøreliste foran, uansett hvilken app som flytter først.
+    static func flytt(fra gammelt: UserDefaults, til delt: UserDefaults, app: String) {
+        guard !delt.bool(forKey: flyttetNokkel(app)) else { return }
+        let foran = app.hasPrefix("no.sparhell.gjoreliste")
         let harNoe = PausespillType.allCases.contains { gammelt.data(forKey: nokkel($0.lagernavn)) != nil }
         guard harNoe else { return }
-        flytt("ordet", OrdetTilstand.self, gammelt, delt)
-        flytt("sudoku", SudokuTilstand.self, gammelt, delt)
-        flytt("brikker", BrikkeTilstand.self, gammelt, delt)
-        flytt("2048", TallTilstand.self, gammelt, delt)
-        flytt("miner", MineTilstand.self, gammelt, delt)
-        delt.set(true, forKey: flyttetNokkel)
+        flytt("ordet", OrdetTilstand.self, gammelt, delt, foran)
+        flytt("sudoku", SudokuTilstand.self, gammelt, delt, foran)
+        flytt("brikker", BrikkeTilstand.self, gammelt, delt, foran)
+        flytt("2048", TallTilstand.self, gammelt, delt, foran)
+        flytt("miner", MineTilstand.self, gammelt, delt, foran)
+        delt.set(true, forKey: flyttetNokkel(app))
     }
 
-    private static func flytt<T: PausespillFremgang>(_ navn: String, _ type: T.Type, _ gammelt: UserDefaults, _ delt: UserDefaults) {
+    private static func flytt<T: PausespillFremgang>(_ navn: String, _ type: T.Type, _ gammelt: UserDefaults, _ delt: UserDefaults, _ foran: Bool) {
         let k = nokkel(navn)
         guard let d = gammelt.data(forKey: k) else { return }
         guard let her = tolk(delt.data(forKey: k), type) else { delt.set(d, forKey: k); return }
-        guard let gammel = tolk(d, type), let ny = try? JSONEncoder().encode(her.slaattSammen(medGammel: gammel)) else { return }
+        guard let gammel = tolk(d, type), let ny = try? JSONEncoder().encode(foran ? her.slaattSammen(medGammel: gammel) : gammel.slaattSammen(medGammel: her)) else { return }
         delt.set(ny, forKey: k)
     }
 }

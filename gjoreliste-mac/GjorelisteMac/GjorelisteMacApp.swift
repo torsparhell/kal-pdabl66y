@@ -17,7 +17,7 @@ struct GjorelisteMacApp: App {
         // Feilloggen sender med Tors innlogging, så databasen merker radene som hans (app_feil.fra_eier, 21.12.2026)
         Feillogg.tilgang = { try? await API.shared.token() }
         Store.koblHandle()
-        // Fremgangen i spillene deles med appen Spill (22.12.2026)
+        // Spillene eies av appen Spill (felles/Pausespill, 22.12.2026)
         PausespillLager.start()
     }
 
