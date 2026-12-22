@@ -98,7 +98,11 @@ final class Illustrasjoner: ObservableObject {
         hentet = true
         struct K: Decodable { var bilder: [String: String] }
         guard let (d, _) = try? await URLSession.shared.data(from: URL(string: Self.base + "kart.json")!),
-              let k = try? JSONDecoder().decode(K.self, from: d) else { return }
+              let k = try? JSONDecoder().decode(K.self, from: d) else {
+            // Uten nett: kartet fra sist gjelder, og det prøves igjen om et minutt – ikke først neste gang appen startes
+            Task { try? await Task.sleep(for: .seconds(60)); hentet = false }
+            return
+        }
         kart = k.bilder
         UserDefaults.standard.set(k.bilder, forKey: "illustrasjonskart")
         struct V: Decodable { var videoer: [String: String] }

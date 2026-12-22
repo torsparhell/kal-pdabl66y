@@ -93,11 +93,12 @@ final class KlokkeOkt: NSObject, ObservableObject, WCSessionDelegate, HKLiveWork
 
     func stoppTrening() {
         bevegelse.stopDeviceMotionUpdates()
+        tellingVenter?.cancel(); tellingVenter = nil
         okt?.end()
-        bygger?.endCollection(withEnd: Date()) { [weak self] _, _ in
-            self?.bygger?.finishWorkout { _, _ in }
-        }
-        okt = nil
+        // Akkurat denne økta avsluttes: «Tilbake til økta» kan ha startet en ny før svaret kommer
+        let b = bygger
+        b?.endCollection(withEnd: Date()) { _, _ in b?.finishWorkout { _, _ in } }
+        okt = nil; bygger = nil; puls = nil
         trener = false
     }
 
@@ -142,6 +143,7 @@ final class KlokkeOkt: NSObject, ObservableObject, WCSessionDelegate, HKLiveWork
             tellingVenter = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(max(0, slutt.timeIntervalSinceNow)))
                 guard !Task.isCancelled, let self, self.trener else { return }
+                self.sjekkHvile(Date())   // også når skjermen er dempet og ikke tegnes hvert sekund
                 self.startTelling()
             }
         } else if !bevegelse.isDeviceMotionActive {
@@ -168,12 +170,12 @@ final class KlokkeOkt: NSObject, ObservableObject, WCSessionDelegate, HKLiveWork
 
     func settFerdig() {
         let reps = telt > 0 ? telt : planReps
-        send(["type": "sett", "reps": reps, "telt": telt > 0])
+        send(["type": "sett", "reps": reps, "telt": telt > 0, "id": UUID().uuidString, "tid": Date().timeIntervalSince1970])
         telt = 0
         WKInterfaceDevice.current().play(.success)
     }
 
-    func neste() { send(["type": "neste"]) }
+    func neste() { send(["type": "neste", "id": UUID().uuidString, "tid": Date().timeIntervalSince1970]) }
 
     /// Når hvilen er over, tapper klokka deg (iPhonen bestemmer tiden, også ut fra pulsen).
     func sjekkHvile(_ naa: Date) {
@@ -189,7 +191,10 @@ final class KlokkeOkt: NSObject, ObservableObject, WCSessionDelegate, HKLiveWork
         let s = WCSession.default
         guard s.activationState == .activated else { return }
         if s.isReachable {
-            s.sendMessage(melding, replyHandler: nil) { _ in s.transferUserInfo(melding) }
+            s.sendMessage(melding, replyHandler: nil) { _ in
+                // Gammel puls skal ikke komme i kø og avslutte en senere hvile
+                if melding["type"] as? String != "puls" { s.transferUserInfo(melding) }
+            }
         } else if melding["type"] as? String != "puls" {
             s.transferUserInfo(melding)
         }
@@ -197,12 +202,18 @@ final class KlokkeOkt: NSObject, ObservableObject, WCSessionDelegate, HKLiveWork
 
     private func motta(_ d: [String: Any]) {
         harOkt = d["aktiv"] as? Bool ?? false
-        ovelse = d["ovelse"] as? String ?? ""
+        let nySett = d["sett"] as? Int ?? 0, nyOvelse = d["ovelse"] as? String ?? ""
+        // Haket av på telefonen eller med stemmen: tellingen gjaldt settet som er ferdig
+        if nySett != sett || nyOvelse != ovelse { telt = 0 }
+        ovelse = nyOvelse
         kg = d["kg"] as? Double ?? 0
         planReps = d["reps"] as? Int ?? 0
-        sett = d["sett"] as? Int ?? 0
+        sett = nySett
         av = d["av"] as? Int ?? 0
-        hvileSlutt = (d["hvileSlutt"] as? Double).map { Date(timeIntervalSince1970: $0) }
+        let nyHvile = (d["hvileSlutt"] as? Double).map { Date(timeIntervalSince1970: $0) }
+        // Telefonen rydder bort hvilen i det den er over, ofte før klokka har rukket å si fra (ko-loft-15)
+        if nyHvile == nil, harOkt, let gammel = hvileSlutt, Date() >= gammel.addingTimeInterval(-1) { sjekkHvile(max(Date(), gammel)) }
+        hvileSlutt = nyHvile
         if !harOkt, trener { stoppTrening() }
     }
 

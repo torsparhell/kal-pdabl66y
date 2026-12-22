@@ -19,6 +19,7 @@ final class Spotify: NSObject, ObservableObject, ASWebAuthenticationPresentation
 
     var klientId: String?
     private let retur = "loft://spotify"
+    private var fornyes: Task<Void, Never>?
     private var okt: ASWebAuthenticationSession?
 
     private struct Nokler: Codable { var tilgang: String; var fornying: String; var utloper: Date }
@@ -84,8 +85,11 @@ final class Spotify: NSObject, ObservableObject, ASWebAuthenticationPresentation
             guard (svar as? HTTPURLResponse)?.statusCode == 200,
                   let o = try JSONSerialization.jsonObject(with: d) as? [String: Any],
                   let tilgang = o["access_token"] as? String else {
-                melding = "Spotify sa nei til innloggingen (\((svar as? HTTPURLResponse)?.statusCode ?? 0))."
+                let kode = (svar as? HTTPURLResponse)?.statusCode ?? 0
                 Feillogg.logg("spotify-token", String(data: d, encoding: .utf8) ?? "")
+                // Er Spotify nede eller vil ha færre kall (429/5xx), beholdes koblingen. Bare et klart nei kobler fra (ko-loft-14).
+                if felt["grant_type"] == "refresh_token", kode != 400, kode != 401 { melding = "Fikk ikke kontakt med Spotify."; return }
+                melding = "Spotify sa nei til innloggingen (\(kode))."
                 if felt["grant_type"] == "refresh_token" { kobleFra() }
                 return
             }
@@ -102,8 +106,15 @@ final class Spotify: NSObject, ObservableObject, ASWebAuthenticationPresentation
     private func gyldigNokkel() async -> String? {
         guard let n = les() else { return nil }
         if n.utloper > Date() { return n.tilgang }
-        await token(["grant_type": "refresh_token", "refresh_token": n.fornying, "client_id": klientId ?? ""])
-        return les()?.tilgang
+        guard let klientId, !klientId.isEmpty else { return nil }
+        // Én fornying om gangen: Spotify bytter fornyingsnøkkelen hver gang, så to samtidige ga nei til den ene og koblet fra
+        if let f = fornyes { await f.value } else {
+            let f = Task { await token(["grant_type": "refresh_token", "refresh_token": n.fornying, "client_id": klientId]) }
+            fornyes = f
+            await f.value
+            fornyes = nil
+        }
+        return les().flatMap { $0.utloper > Date() ? $0.tilgang : nil }
     }
 
     // MARK: Styring
@@ -126,7 +137,7 @@ final class Spotify: NSObject, ObservableObject, ASWebAuthenticationPresentation
     }
 
     private func kall(_ metode: String, _ sti: String) async {
-        guard let n = await gyldigNokkel() else { melding = "Koble til Spotify først."; return }
+        guard let n = await gyldigNokkel() else { if les() == nil { melding = "Koble til Spotify først." }; return }
         var req = URLRequest(url: URL(string: "https://api.spotify.com/v1/me/player/" + sti)!)
         req.httpMethod = metode
         req.setValue("Bearer \(n)", forHTTPHeaderField: "Authorization")

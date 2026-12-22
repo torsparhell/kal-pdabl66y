@@ -62,6 +62,13 @@ final class Helse: ObservableObject {
     @Published var bilde = Bilde()
     private let lager = HKHealthStore()
 
+    private var hentet: Date?
+    /// Når appen kommer fram igjen: høyst hvert kvarter. Før ble Helse bare lest da «I dag» ble tegnet første gang, så
+    /// neste morgen sto gårsdagens søvn og HRV der – og gikk til coachen.
+    func oppfrisk() async {
+        if let h = hentet, Date().timeIntervalSince(h) > 900 { await hent() }
+    }
+
     func hent() async {
         guard HKHealthStore.isHealthDataAvailable() else { return }
         let les: Set<HKObjectType> = [
@@ -76,7 +83,7 @@ final class Helse: ObservableObject {
         }
         var b = Bilde()
         let naa = Date()
-        let iGarKveld = Calendar.current.date(byAdding: .hour, value: -18, to: naa)!
+        let iGarKveld = Regn.nattFra(naa)   // kl. 18 kvelden før (ko-loft-13)
         let fjorten = Calendar.current.date(byAdding: .day, value: -14, to: naa)!
         b.hrv = await snitt(.heartRateVariabilitySDNN, fra: iGarKveld, til: naa, enhet: .secondUnit(with: .milli))
         b.hrvSnitt = await snitt(.heartRateVariabilitySDNN, fra: fjorten, til: iGarKveld, enhet: .secondUnit(with: .milli))
@@ -88,6 +95,7 @@ final class Helse: ObservableObject {
         b.sovnTimer = await sovn(siden: iGarKveld)
         b.okter = await sisteOkter()
         bilde = b
+        hentet = Date()
     }
 
     private func snitt(_ id: HKQuantityTypeIdentifier, fra: Date, til: Date, enhet: HKUnit) async -> Double? {

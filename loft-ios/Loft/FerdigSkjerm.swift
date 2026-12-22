@@ -8,7 +8,10 @@ struct FerdigSkjerm: View {
     @State var folelse = "Bra"
     @State var sagt = ""
     @State var deles = UserDefaults.standard.bool(forKey: "delMedVenner")
-    @State var henter = false
+    // Det han skriver her, tas vare på til økta er lagret: også ved «Tilbake til økta» og når appen lukkes
+    @AppStorage("ferdig.okt") private var kladdOkt = ""
+    @AppStorage("ferdig.sagt") private var kladdSagt = ""
+    @AppStorage("ferdig.folelse") private var kladdFolelse = ""
     @State var delebilde: Image?
     @Environment(\.accessibilityReduceMotion) var reduserBevegelse
 
@@ -23,7 +26,7 @@ struct FerdigSkjerm: View {
                             Label {
                                 if let t = o.oppsummering {
                                     Text(t).fixedSize(horizontal: false, vertical: true)
-                                } else if henter {
+                                } else if lager.oppsummeres.contains(o.id) {
                                     HStack(spacing: 8) {
                                         ProgressView().tint(Farge.coach)
                                         Text("Coachen skriver")
@@ -76,7 +79,9 @@ struct FerdigSkjerm: View {
                 }
             }
             .interactiveDismissDisabled()
-            .task { await start() }
+            .onAppear(perform: start)
+            .onChange(of: sagt) { _, ny in kladdSagt = ny }
+            .onChange(of: folelse) { _, ny in kladdFolelse = ny }
         }
     }
 
@@ -112,19 +117,20 @@ struct FerdigSkjerm: View {
         }
     }
 
-    private func start() async {
+    private func start() {
         guard let o = lager.aktiv else { return }
         if o.slutt == nil { lager.avslutt() }
-        if let n = lager.aktiv { delebilde = delbart(n) }
-        guard lager.aktiv?.oppsummering == nil, let ferdig = lager.aktiv else { return }
-        henter = true
-        if let s = await lager.oppsummer(ferdig) {
-            lager.endreAktiv { $0.oppsummering = s.tekst; $0.neste = s.neste }
-        }
-        henter = false
+        if kladdOkt == o.id.uuidString {
+            sagt = kladdSagt
+            if !kladdFolelse.isEmpty { folelse = kladdFolelse }
+        } else { kladdOkt = o.id.uuidString; kladdSagt = ""; kladdFolelse = "" }
+        guard let ferdig = lager.aktiv else { return }
+        delebilde = delbart(ferdig)
+        if ferdig.oppsummering == nil { lager.hentOppsummering(ferdig) }
     }
 
     private func lagre() {
+        guard lager.aktiv != nil else { return }   // dobbelttrykk: notatet skal bare lagres én gang
         UserDefaults.standard.set(deles, forKey: "delMedVenner")
         let notat = sagt.trimmingCharacters(in: .whitespacesAndNewlines)
         if !notat.isEmpty {
@@ -136,6 +142,7 @@ struct FerdigSkjerm: View {
             o.humor.append(Humor(ord: folelse.lowercased() + (notat.isEmpty ? "" : ": " + notat)))
         }
         lager.lagreFerdig(folelse: folelse, deles: deles)
+        kladdOkt = ""; kladdSagt = ""; kladdFolelse = ""
         lukk()
     }
 

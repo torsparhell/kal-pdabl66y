@@ -213,6 +213,7 @@ struct DagsformArk: View {
     @AppStorage("dagsform.energi") var energi = "Grei"
     @AppStorage("dagsform.tid") var tid = "45"
     @State var apple = ""
+    @State private var jobb: Task<Void, Never>?
     @AppStorage("dagsform.pt") var pt = "Ta hensyn"
 
     var body: some View {
@@ -248,13 +249,16 @@ struct DagsformArk: View {
             }
             .navigationTitle("Hvordan er dagen?")
             .navigationBarTitleDisplayMode(.inline)
+            .onChange(of: lager.aktiv == nil) { _, tom in if !tom { lukk() } }   // økta kom mens arket ble åpnet på nytt
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { lukk() } }
+                // Avbryt betyr avbryt: økta coachen holder på med, starter ikke etterpå (ko-loft-12)
+                ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { jobb?.cancel(); lukk() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button { lag() } label: { Label("Lag økta", systemImage: "sparkles") }.disabled(lager.lagerOkt)
                 }
             }
         }
+        .meldinger()   // feilen fra coachen lå skjult bak arket (ko-loft-12)
         .presentationDetents([.large])
     }
 
@@ -264,7 +268,7 @@ struct DagsformArk: View {
         form.apple = apple.isEmpty ? nil : apple
         form.pt = lager.profil.pt == nil ? nil : pt
         let f = form
-        Task {
+        jobb = Task {
             await lager.lagOkt(f)
             if lager.aktiv != nil { lukk() }
         }

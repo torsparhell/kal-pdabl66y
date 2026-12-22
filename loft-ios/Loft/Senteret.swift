@@ -146,6 +146,7 @@ struct UtstyrSide: View {
     @State var utstyr: Utstyr
     var ny = false
     @State private var nyOvelse = ""
+    @State private var fjernet = false
     /// Faste id-er for radene (ikke plassen i lista), så sletting midt i lista ikke flytter eller krasjer rader (gk 21.12.2026).
     @State private var radIder: [UUID] = []
 
@@ -200,11 +201,19 @@ struct UtstyrSide: View {
                 } else {
                     ToolbarItem(placement: .cancellationAction) { Button { lukk() } label: { Label("Lukk", systemImage: "xmark") } }
                     ToolbarItem(placement: .destructiveAction) {
-                        Button(role: .destructive) { lager.slett(utstyr); lukk() } label: { Label("Fjern", systemImage: "trash") }
+                        Button(role: .destructive) { fjernet = true; lager.slett(utstyr); lukk() } label: { Label("Fjern", systemImage: "trash") }
                     }
                 }
             }
             .onChange(of: utstyr) { _, u in if !ny { lager.lagre(u, ny: false) } }
+            // En øvelse som er skrevet, men ikke lagt til med +, følger med når siden lukkes (alt lagres av seg selv)
+            .onDisappear {
+                let t = nyOvelse.trimmingCharacters(in: .whitespaces)
+                guard !ny, !fjernet, !t.isEmpty else { return }
+                var u = utstyr
+                u.ovelser.append(t)
+                lager.lagre(u, ny: false)
+            }
             .onAppear { if radIder.count != utstyr.ovelser.count { radIder = utstyr.ovelser.map { _ in UUID() } } }
         }
         .presentationDetents([.large])

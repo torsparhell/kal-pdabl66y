@@ -17,14 +17,23 @@ private func kg(_ v: Double) -> String {
     v == v.rounded() ? String(Int(v)) : String(format: "%.1f", v).replacingOccurrences(of: ".", with: ",")
 }
 
+private extension OktAktivitet.ContentState {
+    /// Når hvilen er over (staleDate), tegnes låseskjermen på nytt uten hvile – også når appen er i ro.
+    func naa(_ utlopt: Bool) -> Self {
+        var s = self
+        if utlopt { s.hvileSlutt = nil }
+        return s
+    }
+}
+
 struct OktLive: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: OktAktivitet.self) { ctx in
-            Laaseskjerm(s: ctx.state)
+            Laaseskjerm(s: ctx.state.naa(ctx.isStale))
                 .activityBackgroundTint(Color(red: 0.1, green: 0.1, blue: 0.13))
                 .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { ctx in
-            let s = ctx.state
+            let s = ctx.state.naa(ctx.isStale)
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     Label("Løft", systemImage: "dumbbell.fill").font(.caption).foregroundStyle(oransje)

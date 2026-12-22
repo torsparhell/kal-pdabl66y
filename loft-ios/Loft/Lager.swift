@@ -8,6 +8,9 @@ import UserNotifications
 /// synk til Supabase (loft_tor_okter, loft_tor_utstyr, loft_tor_profil).
 @MainActor
 final class Lager: ObservableObject {
+    /// Én for hele appen, laget ved oppstart: knappene på låseskjermen og meldinger fra klokka kan starte appen i
+    /// bakgrunnen uten at noen skjerm tegnes (ko-loft-04).
+    static let delt = Lager()
     @Published var innlogget = API.innlogging.les() != nil
     @Published var okter: [Okt] = [] { didSet { scoreBuffer = [:] } }
     /// Styrkescore per dag, husket til øktene endres – Fremgang og Økt ferdig spør 10–12 ganger per tegning,
@@ -27,28 +30,39 @@ final class Lager: ObservableObject {
         let senter = UNUserNotificationCenter.current()
         senter.removePendingNotificationRequests(withIdentifiers: ["hvile"])
         hvileJobb?.cancel()
-        guard let slutt = hvileSlutt, slutt > Date() else { return }
-        let innhold = UNMutableNotificationContent()
-        innhold.title = "Hvilen er over"
-        if let o = aktiv?.aktivOvelse, let s = o.nesteSett {
-            innhold.body = "\(o.navn): \(Format.kg(s.kg)) kg × \(s.reps)"
-        } else {
-            innhold.body = "Klar for neste sett."
-        }
-        innhold.sound = .default
-        Task {
-            let status = await senter.notificationSettings().authorizationStatus
-            if status == .notDetermined { _ = try? await senter.requestAuthorization(options: [.alert, .sound]) }
-            // Hvilen kan være hoppet over eller endret mens vi ventet: da legges ikke dette varselet inn (fe-loft-4)
-            guard self.hvileSlutt == slutt else { return }
-            try? await senter.add(UNNotificationRequest(identifier: "hvile", content: innhold,
-                                                         trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(1, slutt.timeIntervalSinceNow), repeats: false)))
+        guard let slutt = hvileSlutt else { return }
+        let framover = slutt > Date()   // false: hvilen ble avsluttet nå (pulsen falt, «−15 s»)
+        if framover {
+            let innhold = UNMutableNotificationContent()
+            innhold.title = "Hvilen er over"
+            if let o = aktiv?.aktivOvelse, let s = o.nesteSett {
+                innhold.body = "\(o.navn): \(Format.kg(s.kg)) kg × \(s.reps)"
+            } else {
+                innhold.body = "Klar for neste sett."
+            }
+            innhold.sound = .default
+            Task {
+                let status = await senter.notificationSettings().authorizationStatus
+                if status == .notDetermined { _ = try? await senter.requestAuthorization(options: [.alert, .sound]) }
+                // Hvilen kan være hoppet over eller endret mens vi ventet: da legges ikke dette varselet inn (fe-loft-4)
+                guard self.hvileSlutt == slutt else { return }
+                try? await senter.add(UNNotificationRequest(identifier: "hvile", content: innhold,
+                                                             trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(1, slutt.timeIntervalSinceNow), repeats: false)))
+            }
         }
         hvileJobb = Task { [weak self] in
             try? await Task.sleep(for: .seconds(max(0, slutt.timeIntervalSinceNow)))
             guard !Task.isCancelled, let self, self.hvileSlutt == slutt, Coach.delt.tilstand == .av else { return }
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
-            AudioServicesPlaySystemSound(1007)
+            // Var appen i ro da hvilen gikk ut, har varselet alt sagt fra – ikke lyd først når den åpnes igjen
+            if framover, Date().timeIntervalSince(slutt) < 3 {
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                AudioServicesPlaySystemSound(1007)
+            }
+            // Som når coachen lytter: hvilen er over og kortet går bort, ikke stående på 0:00 (ko-loft-03).
+            // Et sekund etter, så varselet og klokka rekker å si fra først.
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled, self.hvileSlutt == slutt else { return }
+            self.hvileSlutt = nil
         }
     }
     /// Puls fra klokka (nil uten klokke). Brukes til å avslutte hvilen når pulsen har falt, eller forlenge den litt.
@@ -108,9 +122,29 @@ final class Lager: ObservableObject {
         var slettUtstyr: Set<UUID> = []
         var okter: Set<UUID> = []
         var slettOkter: Set<UUID> = []
+        /// Ferdige økter som skal deles med vennene / krysses av i Gjøreliste, men som ikke har nådd fram (ko-loft-05).
+        var deling: Set<UUID> = []
+        var gjoreliste: Set<UUID> = []
+        /// Økter denne telefonen vet har ligget i skyen (se Regn.flett).
+        var kjent: Set<UUID> = []
+
+        init() {}
+        /// Eldre venter.json mangler de nye feltene: resten skal likevel leses, ellers ble det som ventet glemt.
+        init(from d: Decoder) throws {
+            let c = try d.container(keyedBy: CodingKeys.self)
+            profil = try c.decodeIfPresent(Bool.self, forKey: .profil) ?? false
+            utstyr = try c.decodeIfPresent(Set<UUID>.self, forKey: .utstyr) ?? []
+            slettUtstyr = try c.decodeIfPresent(Set<UUID>.self, forKey: .slettUtstyr) ?? []
+            okter = try c.decodeIfPresent(Set<UUID>.self, forKey: .okter) ?? []
+            slettOkter = try c.decodeIfPresent(Set<UUID>.self, forKey: .slettOkter) ?? []
+            deling = try c.decodeIfPresent(Set<UUID>.self, forKey: .deling) ?? []
+            gjoreliste = try c.decodeIfPresent(Set<UUID>.self, forKey: .gjoreliste) ?? []
+            kjent = try c.decodeIfPresent(Set<UUID>.self, forKey: .kjent) ?? []
+        }
     }
     private var venter = Venter() { didSet { skriv(venter, "venter.json") } }
     private var sistHentet: Date?
+    private var henterNaa = false
 
     init() {
         okter = les("okter.json") ?? []
@@ -118,6 +152,8 @@ final class Lager: ObservableObject {
         profil = les("profil.json") ?? Profil()
         aktiv = les("aktiv.json")
         venter = les("venter.json") ?? Venter()
+        // Ble appen lukket på «Økt ferdig», åpnes den der igjen – ellers sto økta som «pågår», men var avsluttet
+        if aktiv?.slutt != nil { visOkt = true; visFerdig = true }
         Spotify.delt.klientId = UserDefaults.standard.string(forKey: "spotifyKlient")
     }
 
@@ -125,7 +161,12 @@ final class Lager: ObservableObject {
 
     private func les<T: Decodable>(_ navn: String) -> T? {
         guard let d = try? Data(contentsOf: mappe.appendingPathComponent(navn)) else { return nil }
-        return try? API.dekoder.decode(T.self, from: d)
+        do { return try API.dekoder.decode(T.self, from: d) } catch {
+            // Kan fila ikke leses, tas den vare på: neste lagring ville ellers skrevet over økter som ikke er sendt
+            try? d.write(to: mappe.appendingPathComponent(navn + ".uleselig"), options: .atomic)
+            Feillogg.logg("les-fil", "Kunne ikke lese \(navn)", detaljer: ["feil": String(describing: error).prefix(300).description])
+            return nil
+        }
     }
 
     private func skriv<T: Encodable>(_ v: T?, _ navn: String) {
@@ -162,6 +203,14 @@ final class Lager: ObservableObject {
                 if let d { try? d.write(to: url, options: .atomic) } else { try? FileManager.default.removeItem(at: url) }
             }
         }
+    }
+
+    /// Økta som pågår, skrevet med en gang et sett er hakket av: fra låseskjermen og klokka kan appen legges i ro før
+    /// lagringen 0,4 s senere, og da var settet borte hvis den ble avsluttet (ko-loft-04).
+    private func lagreAktivNaa() {
+        guard let d = aktiv.flatMap({ try? API.koder.encode($0) }) else { return }
+        let url = mappe.appendingPathComponent("aktiv.json")
+        Self.skriveko.async { try? d.write(to: url, options: .atomic) }
     }
 
     // MARK: Feil og angre
@@ -206,6 +255,8 @@ final class Lager: ObservableObject {
         if venter.profil { venterPa.append("profilen") }
         let slettinger = venter.slettOkter.count + venter.slettUtstyr.count
         if slettinger > 0 { venterPa.append(slettinger == 1 ? "1 sletting" : "\(slettinger) slettinger") }
+        if venterPa.isEmpty, !venter.deling.isEmpty { venterPa.append("delingen med vennene") }
+        if venterPa.isEmpty, !venter.gjoreliste.isEmpty { venterPa.append("avkryssingen i Gjøreliste") }
         if !venterPa.isEmpty {
             feil = Feilbanner(tjeneste: "Skyen", kode: 0,
                               tekst: "Du er fortsatt logget inn. Dette er ikke lagret i skyen ennå og ligger bare på telefonen: " + venterPa.joined(separator: ", ") + ".",
@@ -231,37 +282,48 @@ final class Lager: ObservableObject {
     /// Når appen bare kommer tilbake (ikke dra-for-å-oppdatere), hentes øktene høyst hvert femte minutt (gk 21.12.2026).
     func hent(tving: Bool = true) async {
         guard innlogget else { return }
+        guard !henterNaa else { return }   // oppstarten og «appen kom fram» spør samtidig
+        henterNaa = true
+        defer { henterNaa = false }
+        // Er innloggingen utløpt, vises innloggingen med en gang – ikke bare et banner som aldri kan lykkes. Aldri midt i en økt.
+        if aktiv == nil, API.innlogging.les() == nil { API.glemId(); innlogget = false; return }
         await sendVentende()
         if !tving, let s = sistHentet, Date().timeIntervalSince(s) < 300 { await hentVenner(); return }
         do {
             struct Rad: Decodable { var data: Okt }
+            // Slik det var da spørsmålet ble sendt: det som endres mens svaret er på vei, skrives ikke over av det
+            let okterFor = Dictionary(okter.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            let kjentFor = venter.kjent, slettesFor = venter.slettOkter
             let d = try await API.rest("loft_tor_okter?select=data&slutt=not.is.null&order=start.desc&limit=300")
-            let fraSky = try API.dekoder.decode([Rad].self, from: d).map(\.data).filter { !venter.slettOkter.contains($0.id) }
-            // Fletting: økter fra skyen + lokale som ikke finnes der. Bare de som venter, eller er nyere enn den eldste
-            // skyen sendte, lastes opp – ikke alle eldre enn de 300 hver gang.
-            var alle = Dictionary(fraSky.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            let fraSky = try API.dekoder.decode([Rad].self, from: d).map(\.data)
+            // Fletting (Regn.flett): det som venter, overskrives ikke, og en økt som er slettet på en annen enhet, kommer ikke igjen.
+            guard innlogget else { return }   // logget ut imens
             let eldste = fraSky.count < 300 ? Date.distantPast : (fraSky.last?.start ?? .distantPast)
-            for o in okter where alle[o.id] == nil && !venter.slettOkter.contains(o.id) {
-                alle[o.id] = o
-                if venter.okter.contains(o.id) || o.start > eldste { venter.okter.insert(o.id); Task { await lastOpp(o) } }
-            }
-            for id in venter.okter { if let lokal = okter.first(where: { $0.id == id }) { alle[id] = lokal } }
-            okter = alle.values.sorted { $0.start > $1.start }
+            let endretNaa = Set(okter.filter { okterFor[$0.id] != $0 }.map(\.id))
+            let borte = Set(okterFor.keys).union(slettesFor).subtracting(okter.map(\.id))
+            let f = Regn.flett(lokale: okter, sky: fraSky, venter: venter.okter.union(endretNaa), slettes: venter.slettOkter.union(borte),
+                               kjent: kjentFor, grense: eldste)
+            okter = f.okter
+            venter.kjent = Set(fraSky.map(\.id))
+            for o in f.lastOpp { venter.okter.insert(o.id); Task { await lastOpp(o) } }
 
-            struct URad: Decodable { var id: UUID; var senter: String; var navn: String; var merke: String?; var type: String?; var ovelser: [String] }
-            let u = try await API.rest("loft_tor_utstyr?select=id,senter,navn,merke,type,ovelser&order=opprettet.desc")
+            struct URad: Decodable { var id: UUID; var senter: String; var navn: String; var merke: String?; var type: String?; var ovelser: [String]; var bruk: String? }
+            let utstyrFor = utstyr
+            let u = try await API.rest("loft_tor_utstyr?select=id,senter,navn,merke,type,ovelser,bruk&order=opprettet.desc")
             var nytt = try API.dekoder.decode([URad].self, from: u).map {
-                Utstyr(id: $0.id, senter: $0.senter, navn: $0.navn, merke: $0.merke, type: $0.type, ovelser: $0.ovelser)
+                Utstyr(id: $0.id, senter: $0.senter, navn: $0.navn, merke: $0.merke, type: $0.type, ovelser: $0.ovelser, bruk: $0.bruk)
             }.filter { !venter.slettUtstyr.contains($0.id) }
             for id in venter.utstyr {
                 guard let lokal = utstyr.first(where: { $0.id == id }) else { continue }
                 if let i = nytt.firstIndex(where: { $0.id == id }) { nytt[i] = lokal } else { nytt.insert(lokal, at: 0) }
             }
-            utstyr = nytt
+            guard innlogget else { return }
+            if utstyr == utstyrFor { utstyr = nytt }
 
             struct PRad: Decodable { var data: Profil }
+            let profilFor = profil
             let p = try await API.rest("loft_tor_profil?select=data&id=eq.tor")
-            if !venter.profil, let pr = try API.dekoder.decode([PRad].self, from: p).first { profil = pr.data }
+            if !venter.profil, profil == profilFor, let pr = try API.dekoder.decode([PRad].self, from: p).first { profil = pr.data }
             // Spotifys klient-ID (fra Spotifys utviklerside, ikke hemmelig med PKCE) ligger i en egen rad, så den kan
             // settes i databasen uten ny app-versjon og uten at appen skriver over den.
             struct SRad: Decodable { struct D: Decodable { var klient: String? }; var data: D }
@@ -288,6 +350,8 @@ final class Lager: ObservableObject {
         }
         for id in venter.okter { if let o = okter.first(where: { $0.id == id }) { await lastOpp(o) } else { venter.okter.remove(id) } }
         for id in venter.slettOkter { await slettISkyen(id) }
+        for id in venter.deling { if let o = okter.first(where: { $0.id == id }) { await del(o, stille: true) } else { venter.deling.remove(id) } }
+        for id in venter.gjoreliste { if let o = okter.first(where: { $0.id == id }) { await kryssAvTrening(o, stille: true) } else { venter.gjoreliste.remove(id) } }
     }
 
     func lastOpp(_ o: Okt) async {
@@ -299,6 +363,7 @@ final class Lager: ObservableObject {
             if let s = o.slutt { rad["slutt"] = ISO8601DateFormatter().string(from: s) }
             if let s = o.oppsummering { rad["oppsummering"] = s }
             try await API.rest("loft_tor_okter?on_conflict=id", metode: "POST", body: rad, prefer: "resolution=merge-duplicates,return=minimal")
+            venter.kjent.insert(o.id)
             // Er økta rettet igjen mens denne opplastingen gikk, står den på ventelista til den nye utgaven er sendt
             if okter.first(where: { $0.id == o.id }).map({ $0 == o }) ?? true { venter.okter.remove(o.id) }
         } catch {
@@ -334,7 +399,7 @@ final class Lager: ObservableObject {
     private func sendUtstyr(_ u: Utstyr) async {
         do {
             let rad: [String: Any] = ["id": u.id.uuidString, "senter": u.senter, "navn": u.navn, "ovelser": u.ovelser,
-                                      "merke": u.merke ?? NSNull(), "type": u.type ?? NSNull()]
+                                      "merke": u.merke ?? NSNull(), "type": u.type ?? NSNull(), "bruk": u.bruk ?? NSNull()]
             try await API.rest("loft_tor_utstyr?on_conflict=id", metode: "POST", body: rad, prefer: "resolution=merge-duplicates,return=minimal")
             if utstyr.first(where: { $0.id == u.id }) == u { venter.utstyr.remove(u.id) }
         } catch {
@@ -349,6 +414,7 @@ final class Lager: ObservableObject {
             try await API.rest("loft_tor_okter?id=eq.\(id.uuidString)", metode: "DELETE")
             try await API.rest("trening_delte_okter?app=eq.loft-tor&kilde_id=eq.\(id.uuidString)", metode: "DELETE")
             venter.slettOkter.remove(id)
+            venter.kjent.remove(id)
         } catch {
             venter.slettOkter.insert(id)
             Feillogg.logg("slett-okt", error.localizedDescription)
@@ -396,7 +462,7 @@ final class Lager: ObservableObject {
 
     // MARK: Styrke og rekorder
 
-    static func e1rm(_ s: Sett) -> Double { s.reps <= 1 ? s.kg : s.kg * (1 + Double(s.reps) / 30) }
+    static func e1rm(_ s: Sett) -> Double { Regn.e1rm(s) }
 
     /// Beste sett for en øvelse før (og uten) økta som pågår.
     func beste(_ navn: String, unntatt: UUID? = nil) -> (kg: Double, e1rm: Double, repsPaaKg: [Double: Int]) {
@@ -413,13 +479,13 @@ final class Lager: ObservableObject {
         return (kg, e, reps)
     }
 
-    /// Hvor mange reps på denne vekta som gir ny rekord (nil hvis ingen historikk).
+    /// Hvor mange reps på denne vekta som gir ny rekord (nil hvis ingen historikk). Samme regel som i fullforSett,
+    /// også mot settene tidligere i økta: før lovte den rekord for sett som ikke ble det (ko-loft-08).
     func rekordReps(_ navn: String, kg: Double) -> Int? {
-        let b = beste(navn, unntatt: aktiv?.id)
-        guard b.e1rm > 0 else { return nil }
-        if kg > b.kg { return 1 }
-        let bestePaaKg = b.repsPaaKg.filter { $0.key >= kg }.map(\.value).max() ?? 0
-        return bestePaaKg + 1
+        let for0 = beste(navn, unntatt: aktiv?.id).e1rm
+        guard for0 > 0 else { return nil }
+        let iDag = aktiv?.ovelser.filter { $0.navn.lowercased() == navn.lowercased() }.flatMap(\.ferdigeSett).map(Self.e1rm).max() ?? 0
+        return Regn.rekordReps(kg: kg, beste: max(for0, iDag))
     }
 
     func forrige(_ navn: String) -> [Sett] {
@@ -434,24 +500,9 @@ final class Lager: ObservableObject {
         let dag = Int(Calendar.current.startOfDay(for: dato).timeIntervalSince1970 / 86400)
         let medAktiv = aktiv.map { $0.start <= dato && $0.slutt != nil } ?? false
         if !medAktiv, let s = scoreBuffer[dag] { return s }
-        let s = regnStyrkescore(per: dato)
+        let s = Regn.styrkescore(okter, per: dato)
         if !medAktiv { scoreBuffer[dag] = s }
         return s
-    }
-
-    private func regnStyrkescore(per dato: Date) -> Int {
-        let fra = dato.addingTimeInterval(-30 * 86400)
-        var ofte: [String: Int] = [:]
-        var beste: [String: Double] = [:]
-        for o in okter where o.start <= dato && o.start >= fra {
-            for ov in o.ovelser where ov.mal.kg > 0 {
-                let n = ov.navn.lowercased()
-                ofte[n, default: 0] += 1
-                for s in ov.ferdigeSett { beste[n] = max(beste[n] ?? 0, Self.e1rm(s)) }
-            }
-        }
-        let topp = ofte.sorted { $0.value > $1.value }.prefix(5).map(\.key)
-        return Int(topp.map { beste[$0] ?? 0 }.reduce(0, +).rounded())
     }
 
     // MARK: Rolig på senteret (lært av det Tor selv sier)
@@ -482,7 +533,9 @@ final class Lager: ObservableObject {
 
     func nyPuls(_ b: Double) {
         puls = b
-        guard let slutt = hvileSlutt, let start = hvileStart else {
+        // Er hvilen over (også når coachen er av og ingen har ryddet den bort), er han i gang med settet: følg toppen.
+        // Før ble hvilen «avsluttet» på nytt for hver måling, så klokka dunket hvert 4. sekund og nullstilte tellingen.
+        guard let slutt = hvileSlutt, slutt > Date(), let start = hvileStart else {
             pulsTopp = max(pulsTopp ?? 0, b)
             return
         }
@@ -501,6 +554,7 @@ final class Lager: ObservableObject {
     // MARK: Økta
 
     func lagOkt(_ form: Dagsform) async {
+        guard aktiv == nil, !lagerOkt else { return }   // «Prøv igjen» i banneret kan trykkes etter at en annen økt er startet
         lagerOkt = true
         defer { lagerOkt = false }
         rapporterTravelhet(["Tomt": 0, "Litt folk": 1, "Fullt": 2][form.senter] ?? 1)
@@ -518,6 +572,8 @@ final class Lager: ObservableObject {
         ]
         do {
             let plan = try await API.coach(body, som: Plan.self)
+            // Startet han en rutine mens coachen tenkte, skal den ikke skrives over
+            guard aktiv == nil, !Task.isCancelled else { return }
             var o = Okt(navn: plan.navn, hvorfor: plan.hvorfor, ovelser: plan.ovelser.map(\.somOvelse))
             o.dagsform = form
             aktiv = o
@@ -525,6 +581,7 @@ final class Lager: ObservableObject {
             Klokke.delt.startPaaKlokka()
             Coach.delt.start(lager: self, apning: plan.apning)
         } catch {
+            if Task.isCancelled { return }   // «Avbryt» i dagsform-arket
             visFeil(error, sted: "lag_okt") { Task { await self.lagOkt(form) } }
         }
     }
@@ -659,6 +716,8 @@ final class Lager: ObservableObject {
     /// Haker av neste sett i øvelsen (med vekt og reps som står der), sjekker rekord og starter hvilen.
     func fullforSett(kg: Double? = nil, reps: Int? = nil, ovelse: String? = nil) {
         guard var o = aktiv else { return }
+        o.slutt = nil           // et nytt sett etter Ferdig: økta pågår igjen
+        glemOktAngre()
         if let navn = ovelse, let i = finn(navn, i: o) { o.aktiv = i }
         guard o.ovelser.indices.contains(o.aktiv) else { return }
         var ov = o.ovelser[o.aktiv]
@@ -700,26 +759,43 @@ final class Lager: ObservableObject {
         hvileForlenget = false
         hvileSlutt = o.ovelser.allSatisfy(\.erFerdig) || hvile == 0 ? nil : Date().addingTimeInterval(TimeInterval(hvile))
         lagreLokalt()
+        lagreAktivNaa()
         Coach.delt.hvileVarslet = false
     }
 
-    /// «Sett ferdig»-knappen: et dobbelttrykk haker ikke av to sett, og angre-boblen tar settet tilbake (gk 21.12.2026).
+    /// «Sett ferdig» på telefonen, klokka og låseskjermen: et dobbelttrykk haker ikke av to sett, og angre-boblen tar
+    /// settet tilbake (gk 21.12.2026; klokka og låseskjermen manglet sperren, ko-loft-09).
     private var sistSettFerdig = Date.distantPast
-    func settFerdigFraKnapp() {
-        guard Date().timeIntervalSince(sistSettFerdig) > 0.8, let for0 = aktiv else { return }
+    @discardableResult
+    func settFerdigFraKnapp(reps: Int? = nil, boble: Bool = true) -> Bool {
+        guard Date().timeIntervalSince(sistSettFerdig) > 0.8, let for0 = aktiv else { return false }
         sistSettFerdig = Date()
-        fullforSett()
-        if let s = aktiv?.alleFerdigeSett.last {
-            visAngre("Sett ferdig: \(Format.kg(s.kg)) kg × \(s.reps)") {
+        fullforSett(reps: reps)
+        if boble, let s = aktiv?.alleFerdigeSett.filter({ s in !for0.alleFerdigeSett.contains { $0.id == s.id } }).last {
+            visOktAngre("Sett ferdig: \(Format.kg(s.kg)) kg × \(s.reps)", for: for0) {
                 self.aktiv = for0
                 self.hvileSlutt = nil
                 self.nyRekord = nil
                 self.lagreLokalt()
             }
         }
+        return true
+    }
+
+    /// Angre-bobler som setter hele økta tilbake, gjelder bare så lenge økta er den samme og ikke har fått nye sett.
+    /// Før kunne «Angre» innen seks sekunder ta med seg sett som var sagt til coachen, eller hente fram en økt som alt var lagret.
+    private var oktAngre: UUID?
+    private func visOktAngre(_ tekst: String, for okt: Okt, _ handling: @escaping @MainActor () -> Void) {
+        visAngre(tekst) { if self.aktiv?.id == okt.id, self.aktiv?.slutt == nil { handling() } }
+        oktAngre = angre?.id
+    }
+    private func glemOktAngre() {
+        if let id = oktAngre, angre?.id == id { angre = nil }
+        oktAngre = nil
     }
 
     func angreSett() {
+        glemOktAngre()
         endreAktiv { o in
             for oi in o.ovelser.indices.reversed() {
                 if let si = o.ovelser[oi].sett.lastIndex(where: \.ferdig) {
@@ -735,6 +811,7 @@ final class Lager: ObservableObject {
 
     func finn(_ navn: String, i o: Okt) -> Int? {
         let n = navn.lowercased()
+        if o.aktivOvelse?.navn.lowercased() == n { return o.aktiv }   // samme øvelse to ganger i økta: den han står på
         return o.ovelser.firstIndex { $0.navn.lowercased() == n }
             ?? o.ovelser.firstIndex { $0.navn.lowercased().contains(n) || n.contains($0.navn.lowercased()) }
     }
@@ -742,6 +819,7 @@ final class Lager: ObservableObject {
     /// Endringer coachen gjorde live (fra prat).
     func bruk(_ endringer: [CoachSvar.CoachEndring]) {
         guard var o = aktiv else { return }
+        glemOktAngre()
         for e in endringer {
             let i = e.ovelse.flatMap { finn($0, i: o) } ?? o.aktiv
             let gyldig = o.ovelser.indices.contains(i)
@@ -778,8 +856,10 @@ final class Lager: ObservableObject {
                 if tekst.isEmpty { tekst = "Byttet til \(ny.navn)" }
             case "fjern":
                 guard gyldig else { continue }
+                let staarPaa = i == o.aktiv ? nil : o.aktivOvelse?.id
                 if o.ovelser[i].ferdigeSett.isEmpty { o.ovelser.remove(at: i) } else { o.ovelser[i].sett.removeAll { !$0.ferdig } }
-                o.aktiv = o.ovelser.firstIndex { !$0.erFerdig } ?? max(0, o.ovelser.count - 1)
+                // Fjernes en annen øvelse enn den han holder på med, blir han stående
+                o.aktiv = o.ovelser.firstIndex { $0.id == staarPaa } ?? o.ovelser.firstIndex { !$0.erFerdig } ?? max(0, o.ovelser.count - 1)
             case "legg_til":
                 guard let ny = e.ny?.somOvelse else { continue }
                 o.ovelser.append(ny)
@@ -797,6 +877,7 @@ final class Lager: ObservableObject {
                 o.aktiv = o.ovelser.firstIndex { $0.id == aktivId } ?? ii
                 if tekst.isEmpty { tekst = "Supersett: \(o.ovelser[ii].navn) og \(andre.navn)" }
             case "ferdig":
+                visOkt = true
                 visFerdig = true
             default: continue
             }
@@ -848,7 +929,7 @@ final class Lager: ObservableObject {
         bruk([CoachSvar.CoachEndring(type: "legg_til", ovelse: nil, verdi: nil, ny: nyOvelse(navn, muskler: muskler, utstyr: utstyr),
                                      med: nil, hvorfor: "La til \(navn)")])
         endreAktiv { o in if let i = o.ovelser.lastIndex(where: { $0.navn == navn }) { o.aktiv = i } }
-        visAngre("\(navn) er lagt til") { self.aktiv = for0; self.lagreLokalt() }
+        visOktAngre("\(navn) er lagt til", for: for0) { self.aktiv = for0; self.lagreLokalt() }
     }
 
     /// «Bytt» på øvelsen: samme vei som når coachen bytter (ferdige sett blir stående).
@@ -856,13 +937,14 @@ final class Lager: ObservableObject {
         guard let for0 = aktiv, let gammel = for0.aktivOvelse else { return }
         bruk([CoachSvar.CoachEndring(type: "bytt", ovelse: gammel.navn, verdi: nil, ny: nyOvelse(navn, muskler: muskler, utstyr: utstyr),
                                      med: nil, hvorfor: "Byttet \(gammel.navn) med \(navn)")])
-        visAngre("Byttet til \(navn)") { self.aktiv = for0; self.lagreLokalt() }
+        visOktAngre("Byttet til \(navn)", for: for0) { self.aktiv = for0; self.lagreLokalt() }
     }
 
     func avslutt() {
         guard var o = aktiv else { return }
         forAvslutt = o
-        o.slutt = Date()
+        glemOktAngre()
+        o.slutt = Regn.slutt(o)
         o.ovelser.removeAll { $0.ferdigeSett.isEmpty }
         for i in o.ovelser.indices { o.ovelser[i].sett.removeAll { !$0.ferdig } }
         aktiv = o
@@ -874,7 +956,7 @@ final class Lager: ObservableObject {
 
     /// «Tilbake til økta» etter Ferdig: hele økta kommer tilbake, også planlagte øvelser og sett som ikke var gjort.
     func angreAvslutt() {
-        if var o = forAvslutt {
+        if var o = forAvslutt, o.id == aktiv?.id {
             if let naa = aktiv {
                 o.humor = naa.humor
                 // Coachens oppsummering tas vare på, så neste Ferdig ikke kjøper en ny når ingenting er endret (fe-loft-5).
@@ -889,6 +971,7 @@ final class Lager: ObservableObject {
         forAvslutt = nil
         visFerdig = false
         lagreLokalt()
+        Klokke.delt.startPaaKlokka()   // klokka stoppet pulsen ved Ferdig
         Coach.delt.start(lager: self, apning: nil)
     }
 
@@ -913,14 +996,18 @@ final class Lager: ObservableObject {
         // Notatet som ble vist fra forrige gang, men ikke rørt, følger med økta – så det blir med i «Lagre som rutine»
         // og «Gjenta økta» (fe-loft-1)
         for i in o.ovelser.indices where o.ovelser[i].notat == nil { o.ovelser[i].notat = sisteNotat(o.ovelser[i].navn) }
+        okter.removeAll { $0.id == o.id }
         okter.insert(o, at: 0)
         // På ventelista før opplastingen starter: lukkes appen før skyen har svart, sendes økta ved neste start –
         // ellers la neste henting skyens gamle utgave over den lokale (ny-loft-2). lastOpp tar den ut når skyen har svart.
         venter.okter.insert(o.id)
+        // Uten nett på senteret sendes også delingen og avkryssingen i Gjøreliste senere (ko-loft-05)
+        venter.gjoreliste.insert(o.id)
+        if deles { venter.deling.insert(o.id) }
         aktiv = nil
         visOkt = false
         visFerdig = false
-        lagreLokalt()
+        lagreLokaltNaa()   // med en gang: økta flyttes fra «pågår» til øktene
         Task {
             await lastOpp(o)
             if deles { await self.del(o) }
@@ -930,27 +1017,35 @@ final class Lager: ObservableObject {
 
     /// Gjøreliste: krysser av det åpne gjøremålet «Styrkeøkt med Løft» og legger inn det neste to dager senere.
     /// Gjøreliste lytter på tabellen i sanntid, så det vises med en gang der.
-    func kryssAvTrening(_ o: Okt) async {
+    func kryssAvTrening(_ o: Okt, stille: Bool = false) async {
+        guard venter.gjoreliste.contains(o.id), kryssesAv.insert(o.id).inserted else { return }
+        defer { kryssesAv.remove(o.id) }
         do {
             struct T: Decodable { var id: String }
             let d = try await API.rest("tasks?select=id&id=like.loft-okt-*&done=is.false&dropped=is.false&order=d.asc&limit=1")
             let iso = ISO8601DateFormatter().string(from: Date())
-            if let t = try API.dekoder.decode([T].self, from: d).first {
+            let neste = Regn.nesteTrening(etter: o.slutt ?? o.start)
+            let dag = DateFormatter()
+            dag.locale = Locale(identifier: "en_US_POSIX")
+            dag.dateFormat = "yyyy-MM-dd"
+            let id = "loft-okt-" + dag.string(from: neste).replacingOccurrences(of: "-", with: "")
+            // Er det åpne gjøremålet det som skal legges inn nå (to økter samme dag, eller et nytt forsøk), står det:
+            // ble det krysset av, fantes id-en alt, og det kom ikke noe nytt.
+            if let t = try API.dekoder.decode([T].self, from: d).first, t.id != id {
                 try await API.rest("tasks?id=eq.\(t.id)", metode: "PATCH",
                                    body: ["done": true, "done_at": iso, "gjort_av": "loft"], prefer: "return=minimal")
             }
-            let neste = Calendar.current.date(byAdding: .day, value: 2, to: Date())!
-            let dag = DateFormatter()
-            dag.dateFormat = "yyyy-MM-dd"
-            let id = "loft-okt-" + dag.string(from: neste).replacingOccurrences(of: "-", with: "")
             let w = "HVA DU GJØR:\n• Åpne Løft og trykk Start\n• Krysses av av seg selv når du lagrer økta, og neste økt legges inn to dager etter"
             try await API.rest("tasks?on_conflict=id", metode: "POST",
                                body: ["id": id, "t": "Styrkeøkt med Løft", "w": w, "p": "hjem", "d": dag.string(from: neste)],
                                prefer: "resolution=ignore-duplicates,return=minimal")
+            venter.gjoreliste.remove(o.id)
         } catch {
-            visFeil(error, sted: "gjoreliste") { Task { await self.kryssAvTrening(o) } }
+            if stille { Feillogg.logg("gjoreliste", error.localizedDescription) }
+            else { visFeil(error, sted: "gjoreliste") { Task { await self.kryssAvTrening(o) } } }
         }
     }
+    private var kryssesAv: Set<UUID> = []
 
     func forkastAktiv() {
         guard let o = aktiv else { return }
@@ -961,23 +1056,36 @@ final class Lager: ObservableObject {
         Coach.delt.stopp()
         lagreLokalt()
         visAngre("Økta er forkastet") {
+            guard self.aktiv == nil else { return }   // en ny økt er startet imens
             self.aktiv = o
             self.lagreLokalt()
+            if o.slutt == nil {
+                Klokke.delt.startPaaKlokka()
+                Coach.delt.start(lager: self, apning: nil)
+            }
         }
     }
 
     func slett(_ o: Okt) {
         okter.removeAll { $0.id == o.id }
         venter.okter.remove(o.id)
+        venter.deling.remove(o.id)
+        venter.gjoreliste.remove(o.id)
         venter.slettOkter.insert(o.id)
         lagreLokalt()
-        Task { await slettISkyen(o.id) }
+        let sletting = Task { await slettISkyen(o.id) }
         visAngre("«\(o.navn)» er slettet") {
             self.venter.slettOkter.remove(o.id)
+            self.venter.okter.insert(o.id)
+            if o.delt { self.venter.deling.insert(o.id) }
             self.okter.append(o)
             self.okter.sort { $0.start > $1.start }
             self.lagreLokalt()
             Task {
+                // Slettingen kan fortsatt være på vei: vent til den er ferdig, så den ikke tar den nye raden
+                await sletting.value
+                self.venter.slettOkter.remove(o.id)
+                self.venter.okter.insert(o.id)
                 await self.lastOpp(o)
                 if o.delt { await self.del(o) }
             }
@@ -991,6 +1099,7 @@ final class Lager: ObservableObject {
     private func rettOkt(_ id: UUID, _ endre: (inout Okt) -> Void) {
         guard let i = okter.firstIndex(where: { $0.id == id }) else { return }
         endre(&okter[i])
+        if okter[i].delt { venter.deling.insert(id) }   // vennene ser de rettede tallene
         venter.okter.insert(id)   // med en gang, ikke først når opplastingen feiler (ny-loft-2)
         lagreLokalt()
         let o = okter[i]
@@ -1000,6 +1109,7 @@ final class Lager: ObservableObject {
             try? await Task.sleep(for: .seconds(1.5))
             guard !Task.isCancelled else { return }
             await lastOpp(o)
+            if o.delt { await del(o, stille: true) }
         }
     }
 
@@ -1022,7 +1132,24 @@ final class Lager: ObservableObject {
         visAngre("Settet er slettet") { self.rettOkt(okt) { $0 = for0 } }
     }
 
-    func oppsummer(_ o: Okt) async -> Oppsummering? {
+    /// Coachens oppsummering. Ligger her og ikke i skjermen: trykket han «Lagre økta» før svaret kom, ble kallet
+    /// avbrutt og oppsummeringen borte (ko-loft-10). Nå legges den på den lagrede økta.
+    @Published var oppsummeres: Set<UUID> = []
+    func hentOppsummering(_ o: Okt) {
+        guard !o.alleFerdigeSett.isEmpty, oppsummeres.insert(o.id).inserted else { return }
+        Task {
+            let s = await oppsummer(o)
+            oppsummeres.remove(o.id)
+            guard let s else { return }
+            func legg(_ x: inout Okt) { x.oppsummering = s.tekst; x.neste = s.neste }
+            if let naa = aktiv, naa.id == o.id {
+                guard naa.slutt != nil else { return }                          // «Tilbake til økta» imens
+                if naa.alleFerdigeSett == o.alleFerdigeSett { endreAktiv(legg) } else { hentOppsummering(naa) }
+            } else if let l = okter.first(where: { $0.id == o.id }), l.oppsummering == nil { rettOkt(o.id, legg) }
+        }
+    }
+
+    private func oppsummer(_ o: Okt) async -> Oppsummering? {
         let forrige = okter.first { $0.navn == o.navn && $0.id != o.id }
         do {
             return try await API.coach(["handling": "oppsummer", "okt": API.json(o),
@@ -1080,7 +1207,7 @@ final class Lager: ObservableObject {
         venter.utstyr.remove(u.id)
         venter.slettUtstyr.insert(u.id)
         lagreLokalt()
-        Task {
+        let sletting = Task {
             if (try? await API.rest("loft_tor_utstyr?id=eq.\(u.id.uuidString)", metode: "DELETE")) != nil { venter.slettUtstyr.remove(u.id) }
         }
         visAngre("«\(u.navn)» er fjernet") {
@@ -1088,21 +1215,25 @@ final class Lager: ObservableObject {
             self.utstyr.insert(u, at: 0)
             self.venter.utstyr.insert(u.id)
             self.lagreLokalt()
-            Task { await self.sendUtstyr(u) }
+            Task { await sletting.value; await self.sendUtstyr(u) }
         }
     }
 
     // MARK: Venner
 
-    func del(_ o: Okt) async {
+    func del(_ o: Okt, stille: Bool = false) async {
+        guard venter.deling.contains(o.id) else { return }
         let s: [String: Any] = ["navn": o.navn, "minutter": o.minutter, "kg": o.volum, "sett": o.antallSett, "rekorder": o.rekorder]
         do {
             try await API.rest("trening_delte_okter?on_conflict=eier,app,kilde_id", metode: "POST",
                                body: ["app": "loft-tor", "kilde_id": o.id.uuidString, "sammendrag": s,
                                       "tid": ISO8601DateFormatter().string(from: o.start)],
                                prefer: "resolution=merge-duplicates,return=minimal")
+            venter.deling.remove(o.id)
             await hentVenner()
-        } catch { visFeil(error, sted: "del") { Task { await self.del(o) } } }
+        } catch {
+            if stille { Feillogg.logg("del", error.localizedDescription) } else { visFeil(error, sted: "del") { Task { await self.del(o) } } }
+        }
     }
 
     func hentVenner() async {

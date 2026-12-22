@@ -49,8 +49,19 @@ final class Klokke: NSObject, WCSessionDelegate {
         if WCSession.default.isReachable { WCSession.default.sendMessage(d, replyHandler: nil, errorHandler: nil) }
     }
 
+    private var mottatt: [String] = []
     private func motta(_ m: [String: Any]) {
         guard let lager else { return }
+        // Fra klokka uten kontakt kommer meldingene i kø, også etter at økta er over: et sett fra forrige økt skal aldri
+        // telle i den neste, og samme melding (sendt to ganger når svaret glapp) bare én gang (ko-loft-09).
+        if let tid = m["tid"] as? Double {
+            guard let o = lager.aktiv, o.slutt == nil, tid >= o.start.timeIntervalSince1970 - 60 else { return }
+        }
+        if let id = m["id"] as? String {
+            guard !mottatt.contains(id) else { return }
+            mottatt.append(id)
+            if mottatt.count > 100 { mottatt.removeFirst() }
+        }
         switch m["type"] as? String {
         case "puls":
             // Pulsen endrer ikke det klokka viser: ikke send hele tilstanden tilbake hvert 4. sekund (yt-loft-1).
@@ -59,7 +70,7 @@ final class Klokke: NSObject, WCSessionDelegate {
             return
         case "sett":
             let reps = (m["reps"] as? Int).flatMap { (1...50).contains($0) ? $0 : nil }
-            lager.fullforSett(reps: reps)
+            guard lager.aktiv?.slutt == nil, lager.settFerdigFraKnapp(reps: reps, boble: false) else { return }
             if let s = lager.aktiv?.alleFerdigeSett.last, Coach.delt.tilstand != .av {
                 Coach.delt.si("\(Format.kg(s.kg)) ganger \(s.reps).\(lager.nyRekord != nil ? " Ny rekord!" : "")")
             }

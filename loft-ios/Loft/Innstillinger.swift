@@ -54,7 +54,7 @@ struct Innstillinger: View {
             .task {
                 senter = lager.profil.senter
                 await lager.hentDeling()
-                if let meg = API.minId() { navn = lager.navn[meg] ?? "" }
+                if navn.isEmpty, let meg = API.minId() { navn = lager.navn[meg] ?? "" }   // ikke over det han alt har skrevet
             }
         }
         .meldinger()

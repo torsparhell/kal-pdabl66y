@@ -3,7 +3,7 @@ import SwiftUI
 
 @main
 struct LoftApp: App {
-    @StateObject var lager = Lager()
+    @StateObject var lager = Lager.delt
     @Environment(\.scenePhase) var fase
 
     init() {
@@ -11,6 +11,10 @@ struct LoftApp: App {
         // Felles feillogg (gk 21.12.2026): samme app-navn som før i app_feil, og med Tors innlogging.
         Feillogg.app = "loft-tor"
         Feillogg.tilgang = { await API.innlogging.tilgang() }
+        // Ved oppstart, ikke når skjermen tegnes: klokka og knappene på låseskjermen kan starte appen i bakgrunnen (ko-loft-04)
+        Coach.delt.lager = Lager.delt
+        Klokke.delt.koble(Lager.delt)
+        LiveAktivitet.koble(Lager.delt)
     }
 
     var body: some Scene {
@@ -24,6 +28,7 @@ struct LoftApp: App {
             .preferredColorScheme(.dark)
             .onChange(of: fase) { _, ny in
                 if ny == .active { Task { await lager.hent(tving: false); await Feillogg.sendLagrede() } }
+                if ny == .active, lager.innlogget { Task { await Helse.delt.oppfrisk() } }   // ny dag: ikke gårsdagens søvn
                 if ny == .background { lager.lagreLokaltNaa() }
             }
         }
@@ -47,8 +52,6 @@ struct Hovedvisning: View {
             OktSkjerm().environmentObject(lager).environmentObject(Coach.delt).meldinger()
         }
         .task {
-            Klokke.delt.koble(lager)
-            LiveAktivitet.koble(lager)
             await lager.hent()
         }
     }
@@ -87,8 +90,11 @@ struct Innlogging: View {
                                 // Tjeneste og kode, ikke rå systemtekst (gk 21.12.2026).
                                 let f = error as? API.Feil
                                 let kode = f?.kode ?? (error as NSError).code
-                                feil = (kode == 400 || kode == 401) ? "Feil e-post eller passord."
-                                    : "\(f?.tjeneste ?? "Kontoen") svarer ikke (feil \(kode)). Prøv igjen om litt."
+                                // Innloggingen sier selv hva som er galt («Feil e-post eller passord.»). Før ble den feilen lest
+                                // som kode 1, så feil passord ga «Kontoen svarer ikke» (ko-loft-11).
+                                let sagt = (error as? LagretInnlogging.Feil)?.errorDescription
+                                feil = sagt ?? ((kode == 400 || kode == 401) ? "Feil e-post eller passord."
+                                    : "\(f?.tjeneste ?? "Kontoen") svarer ikke (feil \(kode)). Prøv igjen om litt.")
                                 Feillogg.logg("innlogging", "\(f?.tjeneste ?? "Kontoen") \(kode)")
                             }
                             opptatt = false

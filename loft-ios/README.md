@@ -67,6 +67,12 @@ Ikke det samme som Elisabeths Løft (`loft-android/`).
 - Vises øverst i fokusmodus (trykk = «Usikker» med stort bilde), i «Resten av økta» og i øvelseslista på apparat-siden.
 - **Videoer:** `videoer.json` i samme mappe kobler bildefil/slug → YouTube-ID (korte videoer med bare øvelsen, valgt 15.12.2026). «Se video» under bildet i «Usikker» og et lite ▶︎ i øvelseslista; åpner YouTube-appen. Tommel opp/ned ved «Se video» lagres i `loft_tor_videovurdering`; tommel ned får coachen (`loft-coach`, handling `ny_video`: Haiku + nettsøk, noen øre) til å finne en ny video med en gang, helst fra kanalene han har likt (ellers lignende kanaler). Den sjekkes mot YouTube (oEmbed) og lagres i `loft_tor_videobytte`, som går foran `videoer.json`.
 
+## Prøver (22.12.2026)
+- Regnereglene (tolking av tale, rekorder, styrkescore, når økta sluttet, siste natt, fletting med skyen) ligger i
+  `Loft/Regler.swift` og prøves med `loft-ios/tester/kjor.sh` (bare `swiftc`, Mac eller Linux, uten nett og telefon).
+- Det som ikke har nådd skyen, står i `venter.json` (`Lager.Venter`): økter, utstyr, profil, slettinger, delinger med
+  venner og avkryssingen i Gjøreliste. Nye felt der må leses med `decodeIfPresent`, ellers glemmes det som ventet.
+
 ## Ikke med ennå (neste runde)
 - Formsjekk med video.
 - Delingsbryter i Elisabeths Løft (bare når hun vil).

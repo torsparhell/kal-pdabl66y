@@ -18,7 +18,9 @@ final class Coach: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     @Published var hindring: String?
     var hvileVarslet = false
 
-    private weak var lager: Lager?
+    /// Settes ved oppstart (LoftApp), ikke bare når en økt starter: ble appen lukket midt i økta, var coachen ellers døv
+    /// når Tor slo den på igjen (ko-loft-02).
+    weak var lager: Lager?
     private let motor = AVAudioEngine()
     private let gjenkjenner = SFSpeechRecognizer(locale: Locale(identifier: "nb-NO"))
     private var oppgave: SFSpeechRecognitionTask?
@@ -29,6 +31,10 @@ final class Coach: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     private var vakt: Timer?
     private var venterPaaSvar = false
     private var ko: [String] = []
+    private var motorForsok = 0
+    /// Telefonsamtale eller lignende: mikrofonen prøves igjen når den er over, ikke underveis
+    private var avbrutt = false
+    private var sistMotorForsok = Date.distantPast
 
     /// Lydbufferne kommer på lydtråden; dette er det eneste de rører.
     final class Mottaker: @unchecked Sendable {
@@ -46,7 +52,10 @@ final class Coach: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         }
         NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
             let type = (n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap { AVAudioSession.InterruptionType(rawValue: $0) }
-            Task { @MainActor in if type == .ended { self?.startMotorPaaNytt() } }
+            Task { @MainActor in
+                if type == .began { self?.avbrutt = true }
+                if type == .ended { self?.avbrutt = false; self?.startMotorPaaNytt() }
+            }
         }
     }
 
@@ -66,6 +75,7 @@ final class Coach: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
 
     func startLytting() async {
         guard tilstand == .av else { return }
+        guard oktPagar else { return }
         let tale = await withCheckedContinuation { c in SFSpeechRecognizer.requestAuthorization { c.resume(returning: $0) } }
         guard tale == .authorized else {
             hindring = "Coachen får ikke lov til å gjøre tale om til tekst. Slå på Talegjenkjenning for Løft i iPhone-innstillingene under Personvern."
@@ -80,6 +90,8 @@ final class Coach: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
             return
         }
         hindring = nil
+        // Økta kan være avsluttet mens vi ventet på tillatelsen: coachen lytter aldri utenfor økta (DESIGN.md)
+        guard tilstand == .av, oktPagar else { return }
         do {
             try lydOppsett(dempAndre: false)
             try startMotor()
@@ -95,8 +107,14 @@ final class Coach: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         }
     }
 
+    private var oktPagar: Bool { lager?.aktiv.map { $0.slutt == nil } ?? false }
+
     func stopp() {
         vakt?.invalidate(); vakt = nil
+        ko = []; motorForsok = 0; avbrutt = false
+        // Stemmen melder «avbrutt» etterpå (ferdigMedTale). Før satte den tilstanden tilbake til «Lytter» med mikrofonen
+        // av, og da startet ikke coachen i neste økt (ko-loft-01).
+        tilstandEtterTale = .av
         generasjon += 1
         oppgave?.cancel(); oppgave = nil
         mottaker.sett(nil)
@@ -121,6 +139,8 @@ final class Coach: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         let inn = motor.inputNode
         inn.removeTap(onBus: 0)
         let format = inn.outputFormat(forBus: 0)
+        // Uten inngang (f.eks. midt i en telefonsamtale) er formatet tomt, og installTap ville krasjet appen
+        guard format.sampleRate > 0, format.channelCount > 0 else { throw NSError(domain: "Løft.mikrofon", code: 1) }
         let m = mottaker
         inn.installTap(onBus: 0, bufferSize: 1024, format: format) { buf, _ in m.legg(buf) }
         motor.prepare()
@@ -128,9 +148,21 @@ final class Coach: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     }
 
     private func startMotorPaaNytt() {
-        guard tilstand != .av else { return }
-        try? lydOppsett(dempAndre: tilstand == .snakker)
-        try? startMotor()
+        guard tilstand != .av, !avbrutt else { return }
+        sistMotorForsok = Date()
+        do {
+            try lydOppsett(dempAndre: tilstand == .snakker)
+            try startMotor()
+            motorForsok = 0
+        } catch {
+            // Prøves igjen av vakta (sjekk). Går det fortsatt ikke, sier coachen fra i stedet for å stå på «Lytter» uten å høre.
+            motorForsok += 1
+            guard motorForsok >= 20 else { return }
+            Feillogg.logg("coach-mikrofon", error.localizedDescription)
+            stopp()
+            hindring = "Klarte ikke å starte mikrofonen (\((error as NSError).code))."
+            return
+        }
         if tilstand == .lytter { nyGjenkjenning() }
     }
 
@@ -157,6 +189,11 @@ final class Coach: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
                 if let tekst, tekst != self.hort { self.hort = tekst; self.sistEndret = Date() }
                 if ferdig || err != nil {
                     let t = self.hort
+                    // Feiler gjenkjenningen med en gang, ventes det litt – ellers startes den på nytt i en tett løkke
+                    if err != nil, t.isEmpty, Date().timeIntervalSince(self.oppgaveStart) < 1 {
+                        try? await Task.sleep(for: .seconds(1))
+                        guard gen == self.generasjon, self.tilstand == .lytter || self.tilstand == .tenker else { return }
+                    }
                     self.nyGjenkjenning()
                     if !t.isEmpty { self.handter(t) }
                 }
@@ -167,6 +204,8 @@ final class Coach: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     /// Hvert 0,3 s: en pause på 1,3 s etter at han snakket = en ferdig ytring. Gjenkjenningen startes på nytt
     /// før Apples grense på ca. ett minutt. Sier også fra når hvilen er over.
     private func sjekk() {
+        // Stoppet mikrofonen (samtale, bytte av ørepropper), prøves den igjen hvert tredje sekund
+        if tilstand == .lytter, !avbrutt, !motor.isRunning, Date().timeIntervalSince(sistMotorForsok) > 3 { startMotorPaaNytt() }
         if tilstand == .lytter || tilstand == .tenker {
             if !hort.isEmpty && Date().timeIntervalSince(sistEndret) > 1.3 {
                 let t = hort
@@ -201,6 +240,7 @@ final class Coach: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
                 si("Neste: \(o.ovelser[i].navn).")
             }
         case .ferdig:
+            lager.visOkt = true      // «Økt ferdig» ligger over økta: var den lukket, skjedde ingenting før han åpnet den
             lager.visFerdig = true
             si("Bra jobba. Fortell meg gjerne hvordan det føltes.")
         case .stille:
@@ -224,7 +264,9 @@ final class Coach: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         if venterPaaSvar { ko.append(tekst); return }
         guard let lager, let o = lager.aktiv else { return }
         venterPaaSvar = true
-        tilstand = .tenker
+        // Er coachen av (Usikker/Opptatt uten mikrofon), skal den ikke se ut som den lytter etterpå
+        let varAv = tilstand == .av || (tilstand == .snakker && tilstandEtterTale == .av)
+        if !varAv { tilstand = .tenker }
         let start = o.start
         let igjen = (o.dagsform?.minutter).map { max(0, $0 - Int(Date().timeIntervalSince(start) / 60)) }
         let okt: [String: Any] = [
@@ -249,17 +291,21 @@ final class Coach: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
             }
             do {
                 let svar = try await API.coach(body, som: CoachSvar.self, tidsfrist: 25)
-                guard svar.tilMeg else { return }
+                // Er økta ferdig, forkastet eller en ny startet mens coachen tenkte, gjelder ikke svaret lenger
+                guard svar.tilMeg, lager.aktiv?.id == o.id, lager.aktiv?.slutt == nil else { return }
                 if let h = svar.humor {
                     lager.endreAktiv { $0.humor.append(Humor(energi: h.energi, stemning: h.stemning, trygghet: h.trygghet, ord: h.ord)) }
                 }
                 for l in svar.logg ?? [] { lager.fullforSett(kg: l.kg, reps: l.reps, ovelse: l.ovelse) }
                 if let e = svar.endringer, !e.isEmpty { lager.bruk(e) }
-                if !svar.si.isEmpty { sisteSvar = svar.si; si(svar.si) }
+                if !svar.si.isEmpty {
+                    sisteSvar = svar.si
+                    if varAv || tilstand != .av { si(svar.si) }   // slått av imens («coach stille»): vis svaret, ikke snakk
+                }
             } catch {
                 // Det han sa logges aldri ordrett (kan være om smerte) – bare lengden (gk 21.12.2026).
                 Feillogg.logg("coach-prat", error.localizedDescription, detaljer: ["tegn": "\(tekst.count)"])
-                si("Jeg fikk ikke kontakt akkurat nå. Fortsett som planlagt.")
+                if oktPagar, varAv || tilstand != .av { si("Jeg fikk ikke kontakt akkurat nå. Fortsett som planlagt.") }
             }
         }
     }
@@ -297,8 +343,9 @@ final class Coach: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     }
 
     private func ferdigMedTale() {
-        guard !stemme.isSpeaking else { return }
+        guard !stemme.isSpeaking, tilstand != .av else { return }   // stoppet imens: stopp() har ryddet
         if tilstandEtterTale == .av {
+            guard tilstand == .snakker || tilstand == .tenker else { return }   // startet på nytt imens
             tilstand = .av
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
             return
@@ -307,49 +354,4 @@ final class Coach: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         tilstand = .lytter
         nyGjenkjenning()
     }
-}
-
-/// Det telefonen klarer selv, uten Claude.
-enum Tolk {
-    enum Resultat: Equatable { case sett(kg: Double?, reps: Int), neste, ferdig, stille, musikk(String), ingenting, prat }
-
-    static func lokal(_ raa: String) -> Resultat {
-        let t = raa.lowercased()
-            .replacingOccurrences(of: ",", with: ".")
-            .trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
-        let ord = t.split { !$0.isLetter && !$0.isNumber && $0 != "." }.map(String.init)
-        guard !ord.isEmpty else { return .ingenting }
-
-        if ["ferdig med økta", "ferdig for i dag", "avslutt økta", "økta er ferdig"].contains(where: { t.contains($0) }) { return .ferdig }
-        if t == "neste" || t.hasPrefix("neste øvelse") || t == "neste øvelse" { return .neste }
-        if t.contains("neste sang") || t.contains("hopp over sangen") { return .musikk("neste") }
-        if t.contains("pause musikken") || t.contains("stopp musikken") { return .musikk("pause") }
-        if t.contains("spill musikk") || t.contains("start musikken") { return .musikk("spill") }
-        if t.contains("coach stille") || t.contains("slutt å lytte") || t.contains("stopp lytting") { return .stille }
-
-        // Rene settlogger: bare tall og enhetsord, maks seks ord. «80 kilo 8», «8 reps», «8 til», «åtte på 60»
-        let lov: Set<String> = ["kilo", "kg", "reps", "rep", "repetisjoner", "ganger", "x", "på", "med", "til", "og", "sett", "tok", "klarte"]
-        let tall = ord.compactMap { Double($0) ?? tallord[$0].map { Double($0) } }
-        let rest = ord.filter { Double($0) == nil && tallord[$0] == nil && !lov.contains($0) }
-        if !tall.isEmpty, rest.isEmpty, ord.count <= 6 {
-            if tall.count == 1 { return tall[0] <= 40 ? .sett(kg: nil, reps: Int(tall[0])) : .prat }
-            // Hvilket tall er kilo? Det som står ved «kilo/kg», ellers det største.
-            var kg: Double?
-            if let i = ord.firstIndex(where: { $0 == "kilo" || $0 == "kg" }), i > 0, let v = Double(ord[i - 1]) ?? tallord[ord[i - 1]].map { Double($0) } { kg = v }
-            let kandidater = tall.filter { $0 != kg }
-            if kg == nil { kg = tall.max() }
-            let reps = Int(kandidater.filter { $0 != kg }.first ?? tall.min()!)
-            guard reps > 0, reps <= 50 else { return .prat }
-            return .sett(kg: kg, reps: reps)
-        }
-        // Korte lyder og fyllord: ikke send til Claude
-        if ord.count < 3 && !["vondt", "tungt", "lett", "sliten", "usikker", "opptatt"].contains(where: { t.contains($0) }) { return .ingenting }
-        return .prat
-    }
-
-    static let tallord: [String: Int] = [
-        "en": 1, "ett": 1, "én": 1, "to": 2, "tre": 3, "fire": 4, "fem": 5, "seks": 6, "sju": 7, "syv": 7, "åtte": 8,
-        "ni": 9, "ti": 10, "elleve": 11, "tolv": 12, "tretten": 13, "fjorten": 14, "femten": 15, "seksten": 16,
-        "sytten": 17, "atten": 18, "nitten": 19, "tjue": 20,
-    ]
 }
