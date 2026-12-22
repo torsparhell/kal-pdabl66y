@@ -331,7 +331,7 @@ extension ContactDirectory {
         let nøkkel = adresse.lowercased()
         if let eget = NameBook.name(for: nøkkel) { return eget }
         if let k = kjente[nøkkel], !k.name.isEmpty, k.name.lowercased() != nøkkel { return k.name }
-        if let k = stored.first(where: { $0.address.lowercased() == nøkkel }), !k.name.isEmpty { return k.name }
+        if let navn = storedOppslag[nøkkel], !navn.isEmpty { return navn }
         return nil
     }
 }

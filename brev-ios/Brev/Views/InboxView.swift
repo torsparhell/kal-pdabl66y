@@ -1336,10 +1336,10 @@ struct InboxView: View {
     private func mappeTittel(_ scope: MailboxScope, _ name: String, konto: UUID?) -> String {
         let count: Int
         switch scope {
-        case .all: count = mail.unreadInbox(konto)
+        // Husket til neste endring – menyen bygges ved hver tegning av innboksen (yt-brev-15)
+        case .all: count = mail.tallUlesteInnboks(konto)
         case .unread, .flagged, .snoozed:
-            let rader = mail.items(in: scope, konto: konto)
-            count = scope == .snoozed ? rader.count : rader.filter { !$0.isSeen }.count
+            count = mail.tall(i: scope, konto: konto, bareUleste: scope != .snoozed)
         default: count = 0
         }
         // Utsatt viser alltid antallet, også 0 (Tor 17.12.2026)
@@ -1460,8 +1460,8 @@ struct InboxView: View {
     private func scopeButton(_ scope: MailboxScope, _ title: String, _ icon: String) -> some View {
         let count: Int = {
             if case .folder = scope { return 0 }
-            if scope == .snoozed { return mail.items(in: .snoozed).count }
-            return mail.unreadCount(in: scope)
+            // Husket til neste endring (yt-brev-15)
+            return mail.tallValgt(i: scope, bareUleste: scope != .snoozed)
         }()
         return Button {
             mail.scope = scope

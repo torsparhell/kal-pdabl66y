@@ -238,7 +238,8 @@ private struct MacAccountEditor: View {
 
     init(account: Account, isNew: Bool, onSaved: @escaping () -> Void) {
         _account = State(initialValue: account)
-        _password = State(initialValue: Keychain.password(for: account.id) ?? "")
+        // Husket noen sekunder: init kjøres ved hver tegning av Innstillinger (yt-brev-17/25)
+        _password = State(initialValue: Keychain.passordTilSkjema(for: account.id) ?? "")
         self.isNew = isNew
         self.onSaved = onSaved
     }

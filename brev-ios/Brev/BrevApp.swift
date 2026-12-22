@@ -119,7 +119,7 @@ struct BrevApp: App {
             if phase == .active {
                 // Delt til Brev uten at Brev ble åpnet automatisk: e-posten kommer opp nå (Tor 8.12.2026)
                 if let pakke = DelPakke.hentVentende() { lagEpost(pakke) }
-                accounts.syncFromCloud()
+                accounts.syncFromCloudIBakgrunnen()
                 Task { await EktePush.shared.oppstart(accounts: accounts, settings: settings) }
             }
             if phase == .active, mail.harKøTilServer {

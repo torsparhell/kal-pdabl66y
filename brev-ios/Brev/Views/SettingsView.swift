@@ -49,6 +49,16 @@ struct SettingsView: View {
         }
     }
 
+    /// Gjøreliste-innloggingen leses fra nøkkelringen; husket i to sekunder, så den ikke leses ved hver tegning
+    /// mens innboksen oppdateres i bakgrunnen (yt-brev-17)
+    private static var gjorelisteHusket: (verdi: String?, tid: Date)?
+    private static func gjorelisteKonto() -> String? {
+        if let h = gjorelisteHusket, Date().timeIntervalSince(h.tid) < 2 { return h.verdi }
+        let verdi = GjorelisteInnlogging.innloggetSom
+        gjorelisteHusket = (verdi, Date())
+        return verdi
+    }
+
     @ViewBuilder private var bodyDel1Del1: some View {
         Section("Kontoer") {
             ForEach(accounts.accounts) { acc in
@@ -233,7 +243,7 @@ struct SettingsView: View {
             NavigationLink {
                 GjorelisteInnloggingView()
             } label: {
-                LabeledContent("Gjøreliste-konto", value: GjorelisteInnlogging.innloggetSom ?? "Ikke logget inn")
+                LabeledContent("Gjøreliste-konto", value: Self.gjorelisteKonto() ?? "Ikke logget inn")
             }
             Toggle("Ett gjøremål øverst i innboksen", isOn: $visNesteGjoremal)
             Toggle("Foreslå gjøremål fra e-post", isOn: $settings.suggestTasks)
@@ -360,7 +370,8 @@ struct AccountEditView: View {
 
     init(account: Account, isNew: Bool) {
         _account = State(initialValue: account)
-        _password = State(initialValue: Keychain.password(for: account.id) ?? "")
+        // Husket noen sekunder: init kjøres ved hver tegning av Innstillinger (yt-brev-17/25)
+        _password = State(initialValue: Keychain.passordTilSkjema(for: account.id) ?? "")
         self.isNew = isNew
     }
 

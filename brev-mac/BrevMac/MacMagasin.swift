@@ -129,10 +129,10 @@ struct MagasinVindu: View {
     /// Det samme som sidemenyen i Klassisk, som tittelmeny («Innboks ⌄») – som ☰ på iPhone
     @ViewBuilder
     private var postkasseMeny: some View {
-        velg(.inbox(nil), "Alle innbokser", "tray.2", antall: mail.unreadInbox(nil))
+        velg(.inbox(nil), "Alle innbokser", "tray.2", antall: mail.tallUlesteInnboks(nil))
         velg(.pinned, "Festet", "pin")
         velg(.vip, "VIP", "star")
-        velg(.snoozed, "Utsatt (\(mail.items(in: .snoozed).count))", "clock")
+        velg(.snoozed, "Utsatt (\(mail.tallValgt(i: .snoozed, bareUleste: false)))", "clock")
         velg(.oppfolging, "Venter på svar (\(OppfolgingStore.shared.all.count))", "bell")
         if !mail.outbox.isEmpty {
             velg(.outbox, "Utboks", "tray.and.arrow.up", antall: mail.outbox.filter { $0.delivered != true }.count)
@@ -158,7 +158,7 @@ struct MagasinVindu: View {
         Section("Kontoer") {
             ForEach(accounts.active) { konto in
                 Menu {
-                    velg(.inbox(konto.id), "Innboks", "tray", antall: mail.unreadInbox(konto.id))
+                    velg(.inbox(konto.id), "Innboks", "tray", antall: mail.tallUlesteInnboks(konto.id))
                     ForEach([SpecialFolder.sent, .drafts, .archive, .junk, .trash], id: \.self) { mappe in
                         velg(.accountFolder(konto.id, mappe), mappe.title, mappe.icon)
                     }

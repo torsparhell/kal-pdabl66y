@@ -381,11 +381,13 @@ struct MacComposeView: View {
                     context.completeTaskID = task.id
                 }
             }
-            history = mail.peopleHistory()
+            // Utenfor hovedtråden, og én gang til bare når det kom nye folk eller kontakter (yt-brev-14)
+            history = await mail.peopleHistoryIBakgrunnen()
+            let kontakterFør = directory.stored.count
             await directory.refresh(accounts: accounts.active)
             // Alle du har sendt e-post til (Sendt-mappen på serveren), høyst én gang i døgnet (Tor 15.12.2026)
-            await mail.hentSendtMottakere()
-            history = mail.peopleHistory()
+            let hentet = await mail.hentSendtMottakere()
+            if hentet || directory.stored.count != kontakterFør { history = await mail.peopleHistoryIBakgrunnen() }
         }
         .sheet(item: $endrerNavn) { a in
             EndreNavnArk(adresse: a.address, navnNå: a.name)

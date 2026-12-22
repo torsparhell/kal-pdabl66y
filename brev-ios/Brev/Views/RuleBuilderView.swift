@@ -27,6 +27,18 @@ struct RuleBuilderView: View {
 
     enum AIState: Equatable { case idle, working, ready, failed(String) }
 
+    /// Treffene slik de sist ble talt. Telles når betingelsene eller e-postene endres – første gang med en gang,
+    /// deretter 0,3 s etter siste tastetrykk, som på Mac. Før ble all lastet e-post gått gjennom to ganger ved
+    /// hver tegning, altså for hvert tegn (yt-brev-16)
+    @State private var treff: [MailItem] = []
+    @State private var tapte = 0
+    @State private var talt = false
+    private struct TreffNøkkel: Hashable {
+        let rule: MailRule
+        let gammel: MailRule?
+        let endringer: Int
+    }
+
     init(item: MailItem, onSaved: @escaping (Bool) -> Void = { _ in }) {
         self.item = item
         self.onSaved = onSaved
@@ -70,7 +82,7 @@ struct RuleBuilderView: View {
                 }
 
                 Section {
-                    let list = hits
+                    let list = treff
                     NavigationLink {
                         List(list) { hit in
                             VStack(alignment: .leading, spacing: 2) {
@@ -105,6 +117,19 @@ struct RuleBuilderView: View {
                 }
             }
             .task { folders = await mail.folders(for: item.accountID) }
+            .task(id: TreffNøkkel(rule: rule, gammel: usedSuggestion ? extending : nil, endringer: mail.endringer)) {
+                // Første gang med en gang, deretter når du har sluttet å skrive
+                if talt { try? await Task.sleep(for: .milliseconds(300)) }
+                guard !Task.isCancelled else { return }
+                let alle = loaded
+                let nye = alle.filter { $0.folder == "INBOX" && rule.applies(to: $0) }.sorted { $0.date > $1.date }
+                if nye != treff { treff = nye }
+                let borte = (usedSuggestion ? extending : nil).map { old in
+                    alle.filter { old.applies(to: $0) && !rule.applies(to: $0) }.count
+                } ?? 0
+                if borte != tapte { tapte = borte }
+                talt = true
+            }
             .sensoryFeedback(.success, trigger: usedSuggestion)
         }
     }
@@ -171,11 +196,10 @@ struct RuleBuilderView: View {
                     .buttonStyle(.plain)
                     .disabled(usedSuggestion)
 
-                    if usedSuggestion, let old = extending {
+                    if usedSuggestion, extending != nil {
                         // Sikkerhetssjekk: tar den utvidede regelen fortsatt det den tok før?
-                        let lost = loaded.filter { old.applies(to: $0) && !rule.applies(to: $0) }
-                        if !lost.isEmpty {
-                            Label("Fanger ikke lenger \(lost.count) e-post\(lost.count == 1 ? "" : "er") som regelen tok før. Sjekk betingelsene.",
+                        if tapte > 0 {
+                            Label("Fanger ikke lenger \(tapte) e-post\(tapte == 1 ? "" : "er") som regelen tok før. Sjekk betingelsene.",
                                   systemImage: "exclamationmark.triangle.fill")
                                 .font(.footnote)
                                 .foregroundStyle(.orange)

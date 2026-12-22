@@ -116,6 +116,12 @@ final class MailStore: ObservableObject {
             .debounce(for: .seconds(5), scheduler: RunLoop.main)
             .sink { items, folders in Self.saveCache(items: items, folders: folders) }
         endringsTeller = objectWillChange.sink { [weak self] _ in self?.endringer &+= 1 }
+        // Tallene i menyene avhenger også av kontoer, filtre og VIP-lista (yt-brev-15/23)
+        ytreTellere = [
+            settings.objectWillChange.sink { [weak self] _ in self?.ytreEndringer &+= 1 },
+            accounts.objectWillChange.sink { [weak self] _ in self?.ytreEndringer &+= 1 },
+            VipDemp.shared.objectWillChange.sink { [weak self] _ in self?.ytreEndringer &+= 1 },
+        ]
         PreviewDisk.forvarm()
         lagringsfeil = NotificationCenter.default.publisher(for: .brevLagringFeilet)
             .receive(on: RunLoop.main)
@@ -127,6 +133,68 @@ final class MailStore: ObservableObject {
     /// bruker den i .task(id:) og regner ut på nytt litt etter siste endring (gj-b14-02)
     private(set) var endringer = 0
     private var endringsTeller: AnyCancellable?
+    private var ytreEndringer = 0
+    private var ytreTellere: [AnyCancellable] = []
+
+    // MARK: Tall og liste til visningene, regnet ut én gang per endring (yt-brev-15/23)
+    // Menyene (☰ og «Innboks ⌄» på iPhone, sidemenyen og Magasin-menyen på Mac) bygges ved hver tegning. Før
+    // gikk hver av dem gjennom hele innboksen for hvert tall, hver gang. Nå huskes svaret til noe i MailStore,
+    // kontoene, innstillingene eller VIP-lista endres (og høyst 30 s, så utsatt e-post som våkner kommer med).
+    private struct TallNøkkel: Hashable {
+        let scope: MailboxScope?
+        let konto: UUID?
+        let slag: Int
+    }
+    private var tallLager: [TallNøkkel: Int] = [:]
+    private var synligLager: [MailItem]?
+    private var lagerStempel = (-1, -1, -1)
+
+    private func friskLager() {
+        let nå = (endringer, ytreEndringer, Int(Date().timeIntervalSinceReferenceDate / 30))
+        if nå != lagerStempel {
+            tallLager.removeAll(keepingCapacity: true)
+            synligLager = nil
+            lagerStempel = nå
+        }
+    }
+
+    private func husketTall(_ nøkkel: TallNøkkel, _ regn: () -> Int) -> Int {
+        friskLager()
+        if let tall = tallLager[nøkkel] { return tall }
+        let tall = regn()
+        tallLager[nøkkel] = tall
+        return tall
+    }
+
+    /// Som `unreadInbox`, husket til neste endring
+    func tallUlesteInnboks(_ konto: UUID?) -> Int {
+        husketTall(TallNøkkel(scope: nil, konto: konto, slag: 0)) { unreadInbox(konto) }
+    }
+
+    /// Antall (eller antall uleste) i en postkasse for én konto (nil = alle) – som `items(in:konto:)`, husket
+    func tall(i scope: MailboxScope, konto: UUID?, bareUleste: Bool) -> Int {
+        husketTall(TallNøkkel(scope: scope, konto: konto, slag: bareUleste ? 1 : 2)) {
+            let rader = items(in: scope, konto: konto)
+            return bareUleste ? rader.filter { !$0.isSeen }.count : rader.count
+        }
+    }
+
+    /// Antall (eller antall uleste) i en postkasse med kontoen som er valgt nå – som `items(in:)`, husket
+    func tallValgt(i scope: MailboxScope, bareUleste: Bool) -> Int {
+        husketTall(TallNøkkel(scope: scope, konto: accountFilter, slag: bareUleste ? 3 : 4)) {
+            let rader = items(in: scope)
+            return bareUleste ? rader.filter { !$0.isSeen }.count : rader.count
+        }
+    }
+
+    /// Som `visibleItems`, husket til neste endring. Til visninger som leser lista flere ganger per tegning.
+    var synligeHusket: [MailItem] {
+        friskLager()
+        if let liste = synligLager { return liste }
+        let liste = visibleItems
+        synligLager = liste
+        return liste
+    }
 
     // MARK: Hurtigbuffer på disk
 
@@ -789,19 +857,55 @@ final class MailStore: ObservableObject {
     /// Alle avsendere og mottakere i e-posten som er lastet (én oppføring per gang, så de du ofte
     /// har e-post med teller mest). Brukes til adresseforslag i skrivevinduet.
     func peopleHistory() -> [(name: String, address: String)] {
-        var list: [(name: String, address: String)] = []
-        // Søppelpost gir ingen forslag, og avsendere derfra glemmes (Tor 15.12.2026) –
-        // men ikke dem du selv har skrevet til eller har som kontakt
         let own = Set(accounts.accounts.map { $0.email.lowercased() })
         let lastet = items + folderItems.filter { $0.key != .junk }.values.flatMap({ $0 })
+        let r = Self.folk(lastet: lastet, søppel: folderItems[.junk] ?? [], own: own,
+                          skrevetMed: ContactDirectory.shared.skrevetMedAdresser())
+        return ferdigHistorikk(r, own: own)
+    }
+
+    /// Som `peopleHistory`, men gjennomgangen av all lastet e-post gjøres utenfor hovedtråden, så «Ny e-post»
+    /// og «Svar» ikke hakker mens arket glir opp (yt-brev-14)
+    func peopleHistoryIBakgrunnen() async -> [(name: String, address: String)] {
+        let own = Set(accounts.accounts.map { $0.email.lowercased() })
+        let lastet = items + folderItems.filter { $0.key != .junk }.values.flatMap({ $0 })
+        let søppel = folderItems[.junk] ?? []
+        let skrevetMed = ContactDirectory.shared.skrevetMedAdresser()
+        let r = await Task.detached(priority: .userInitiated) {
+            MailStore.folk(lastet: lastet, søppel: søppel, own: own, skrevetMed: skrevetMed)
+        }.value
+        return ferdigHistorikk(r, own: own)
+    }
+
+    private struct Folk: Sendable {
+        var list: [(name: String, address: String)] = []
+        var spam = Set<String>()
+        var husk: [(name: String, address: String, points: Int)] = []
+    }
+
+    private func ferdigHistorikk(_ r: Folk, own: Set<String>) -> [(name: String, address: String)] {
+        ContactDirectory.shared.glemSpam(r.spam)
+        ContactDirectory.shared.husk(r.husk)
+        // Søppel og egne adresser er alt tatt ut av r.list; her gjelder det bare de huskede
+        return r.list + ContactDirectory.shared.kjenteListe.filter {
+            !$0.address.isEmpty && !own.contains($0.address.lowercased()) && !r.spam.contains($0.address.lowercased())
+        }
+    }
+
+    /// Selve gjennomgangen (ren utregning, ingen delt tilstand)
+    nonisolated private static func folk(lastet: [MailItem], søppel: [MailItem], own: Set<String>,
+                                         skrevetMed: Set<String>) -> Folk {
+        var r = Folk()
+        // Søppelpost gir ingen forslag, og avsendere derfra glemmes (Tor 15.12.2026) –
+        // men ikke dem du selv har skrevet til eller har som kontakt
         var sendtTil = Set<String>()
         for item in lastet where own.contains(item.senderAddress.lowercased()) {
             for a in MailItem.all(item.info.toAddresses) + MailItem.all(item.info.ccAddresses) { sendtTil.insert(a.address.lowercased()) }
         }
-        let spam = Set((folderItems[.junk] ?? []).map { $0.senderAddress.lowercased() })
-            .filter { !sendtTil.contains($0) && !ContactDirectory.shared.harSkrevetMed($0) }
-        ContactDirectory.shared.glemSpam(spam)
-        for item in lastet where !spam.contains(item.senderAddress.lowercased()) {
+        r.spam = Set(søppel.map { $0.senderAddress.lowercased() })
+            .filter { !sendtTil.contains($0) && !($0.contains("@") && skrevetMed.contains($0)) }
+        var list: [(name: String, address: String)] = []
+        for item in lastet where !r.spam.contains(item.senderAddress.lowercased()) {
             list.append((item.senderName, item.senderAddress))
             for a in MailItem.all(item.info.toAddresses) + MailItem.all(item.info.ccAddresses) {
                 list.append((a.name ?? "", a.address))
@@ -812,18 +916,20 @@ final class MailStore: ObservableObject {
         for item in lastet where own.contains(item.senderAddress.lowercased()) {
             for a in MailItem.all(item.info.toAddresses) + MailItem.all(item.info.ccAddresses) { husk.append((a.name ?? "", a.address, 5)) }
         }
-        ContactDirectory.shared.husk(husk.filter { !own.contains($0.address.lowercased()) })
-        list += ContactDirectory.shared.kjenteListe
-        return list.filter { !$0.address.isEmpty && !own.contains($0.address.lowercased()) && !spam.contains($0.address.lowercased()) }
+        r.husk = husk.filter { !own.contains($0.address.lowercased()) }
+        r.list = list.filter { !$0.address.isEmpty && !own.contains($0.address.lowercased()) && !r.spam.contains($0.address.lowercased()) }
+        return r
     }
 
     /// Alle du har sendt e-post til, hentet fra Sendt-mappen på serveren (ikke bare det som er lastet i appen),
     /// så de blir foreslått i Til/Kopi (Tor 15.12.2026: en kontakt ble ikke foreslått). Høyst én gang i døgnet;
     /// bare toppfeltene hentes, ikke selve e-postene. Jo oftere du har skrevet til noen, jo høyere opp.
-    func hentSendtMottakere() async {
+    /// Svarer true når det faktisk ble hentet (da er det nye folk å foreslå)
+    @discardableResult
+    func hentSendtMottakere() async -> Bool {
         let nøkkel = "brev.sendtMottakereHentet"
-        if let sist = UserDefaults.standard.object(forKey: nøkkel) as? Date, Date().timeIntervalSince(sist) < 24 * 3600 { return }
-        guard !henterMottakere else { return }
+        if let sist = UserDefaults.standard.object(forKey: nøkkel) as? Date, Date().timeIntervalSince(sist) < 24 * 3600 { return false }
+        guard !henterMottakere else { return false }
         henterMottakere = true
         defer { henterMottakere = false }
         let own = Set(accounts.accounts.map { $0.email.lowercased() })
@@ -845,6 +951,7 @@ final class MailStore: ObservableObject {
         }
         ContactDirectory.shared.husk(antall.values.map { ($0.name, $0.address, 5 + min($0.n, 50)) })
         if alleOK { UserDefaults.standard.set(Date(), forKey: nøkkel) }
+        return true
     }
     private var henterMottakere = false
 

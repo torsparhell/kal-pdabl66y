@@ -20,6 +20,7 @@ enum Keychain {
     }
 
     static func setData(_ data: Data, for account: String) {
+        glemSkjemaLager()
         // Det som ligger der fra før, tas vare på: feiler begge forsøkene under, legges det tilbake, så
         // passordet eller Google-innloggingen ikke forsvinner (feiljakt b06-07, 12.12.2026)
         let gammel = lagret(account)
@@ -77,6 +78,7 @@ enum Keychain {
     }
 
     static func delete(_ account: String) {
+        glemSkjemaLager()
         var query = base(account)
         query[kSecAttrSynchronizable as String] = kSecAttrSynchronizableAny
         SecItemDelete(query as CFDictionary)
@@ -90,14 +92,43 @@ enum Keychain {
 
     static func deletePassword(for id: UUID) { delete(id.uuidString) }
 
+    // Til startverdien i kontoskjemaene (Innstillinger på iPhone og Mac). Skjemaet bygges på nytt ved hver tegning
+    // av Innstillinger, og leste da nøkkelringen på hovedtråden for hver konto, hver gang – enda bare den første
+    // verdien brukes (yt-brev-17/25). Her huskes svaret i tre sekunder, og glemmes straks Brev skriver til eller
+    // sletter fra nøkkelringen, så et skjema som åpnes aldri får et gammelt passord.
+    private static let skjemaLås = NSLock()
+    nonisolated(unsafe) private static var skjemaLager: [UUID: (verdi: String?, tid: Date)] = [:]
+
+    private static func glemSkjemaLager() {
+        skjemaLås.lock(); skjemaLager.removeAll(); skjemaLås.unlock()
+    }
+
+    static func passordTilSkjema(for id: UUID) -> String? {
+        skjemaLås.lock()
+        if let husket = skjemaLager[id], Date().timeIntervalSince(husket.tid) < 3 {
+            skjemaLås.unlock()
+            return husket.verdi
+        }
+        skjemaLås.unlock()
+        let verdi = password(for: id)
+        skjemaLås.lock(); skjemaLager[id] = (verdi, Date()); skjemaLås.unlock()
+        return verdi
+    }
+
     /// Lagrer et passord som bare lå på denne enheten på nytt, så det synkes (kjøres ved oppstart)
-    static func migrateToSync(_ id: UUID) {
+    /// Svarer true når det ikke er mer å gjøre for denne kontoen (flyttet nå, eller ingenting lå bare på enheten).
+    /// False når nøkkelringen ikke kunne leses (for eksempel låst) – da prøves det igjen ved neste oppstart.
+    @discardableResult
+    static func migrateToSync(_ id: UUID) -> Bool {
         var query = base(id.uuidString)
         query[kSecAttrSynchronizable as String] = false
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: AnyObject?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let d = result as? Data else { return }
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecItemNotFound { return true }
+        guard status == errSecSuccess, let d = result as? Data else { return false }
         setData(d, for: id.uuidString)
+        return true
     }
 }

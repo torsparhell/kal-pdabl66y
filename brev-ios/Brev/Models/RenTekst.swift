@@ -75,7 +75,25 @@ enum RenTekst {
     }
 
     /// Teksten med lenkene ryddet og klikkbare, også vanlige adresser som står alene
+    /// Husket for de siste tekstene: kortet tegnes på nytt hver gang MailStore melder en endring mens e-posten
+    /// står åpen, og før ble regex og lenkesøk kjørt over hele teksten hver gang (yt-brev-19)
     static func lenket(_ s: String) -> AttributedString {
+        lenketLås.lock()
+        if let ferdig = lenketLager[s] { lenketLås.unlock(); return ferdig }
+        lenketLås.unlock()
+        let ut = lagLenket(s)
+        lenketLås.lock()
+        if lenketLager.count >= 24 { lenketLager.removeAll() }
+        lenketLager[s] = ut
+        lenketLås.unlock()
+        return ut
+    }
+    private static let lenketLås = NSLock()
+    nonisolated(unsafe) private static var lenketLager: [String: AttributedString] = [:]
+    /// Laget én gang (NSDataDetector tåler bruk fra flere tråder)
+    private static let lenkeDetektor = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+
+    private static func lagLenket(_ s: String) -> AttributedString {
         let ns = s as NSString
         var deler: [(String, URL?)] = []
         var pos = 0
@@ -87,7 +105,7 @@ enum RenTekst {
         if pos < ns.length { deler.append((ns.substring(from: pos), nil)) }
 
         var ut = AttributedString()
-        let detektor = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+        let detektor = lenkeDetektor
         for (tekst, url) in deler {
             var del = AttributedString(tekst)
             if let url {

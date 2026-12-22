@@ -20,15 +20,38 @@ final class AccountStore: ObservableObject {
         }
         // didSet kjører ikke i init – sett egne adresser her også, ellers vet ikke Svar hvem du er
         MailItem.egneAdresser = Set(accounts.map { $0.email.lowercased() })
-        accounts.forEach { Keychain.migrateToSync($0.id) }
-        syncFromCloud()
+        // Passord som bare lå på denne enheten, flyttes så de synkes: én gang per konto og utenfor hovedtråden.
+        // Før gikk det ett nøkkelringoppslag per konto på hovedtråden ved hver oppstart (yt-brev-21).
+        let umigrert = accounts.map(\.id).filter { !UserDefaults.standard.bool(forKey: Self.migrertNøkkel($0)) }
+        if !umigrert.isEmpty {
+            Task.detached(priority: .utility) {
+                for id in umigrert where Keychain.migrateToSync(id) {
+                    UserDefaults.standard.set(true, forKey: AccountStore.migrertNøkkel(id))
+                }
+            }
+        }
+        // Ingen kontoer på enheten ennå (ny enhet): lista må være på plass før første skjerm. Ellers leses
+        // nøkkelringen i bakgrunnen, og lista byttes bare hvis den i skyen er nyere.
+        if accounts.isEmpty { syncFromCloud() } else { syncFromCloudIBakgrunnen() }
+    }
+
+    nonisolated private static func migrertNøkkel(_ id: UUID) -> String { "brev.nokkelring.synket." + id.uuidString }
+
+    /// Som `syncFromCloud`, men nøkkelringen leses utenfor hovedtråden. Brukes når appen kommer fram (yt-brev-21).
+    func syncFromCloudIBakgrunnen() {
+        let nøkkel = syncKey
+        Task.detached(priority: .utility) { [weak self] in
+            let d = Keychain.data(for: nøkkel)
+            await self?.bruk(d)
+        }
     }
 
     /// Henter kontolista fra iCloud-nøkkelringen hvis den er nyere enn den på denne enheten.
-    /// Kalles ved oppstart og når appen kommer i forgrunnen.
-    func syncFromCloud() {
+    func syncFromCloud() { bruk(Keychain.data(for: syncKey)) }
+
+    private func bruk(_ sky: Data?) {
         let localUpdated = UserDefaults.standard.object(forKey: updatedKey) as? Date ?? .distantPast
-        if let d = Keychain.data(for: syncKey), let remote = try? JSONDecoder().decode(Synced.self, from: d) {
+        if let d = sky, let remote = try? JSONDecoder().decode(Synced.self, from: d) {
             if remote.updated > localUpdated {
                 accounts = remote.accounts
                 if let data = try? JSONEncoder().encode(accounts) { UserDefaults.standard.set(data, forKey: key) }

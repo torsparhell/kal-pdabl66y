@@ -13,7 +13,17 @@ final class ContactDirectory: ObservableObject {
     static let shared = ContactDirectory()
 
     /// Fra telefonen og Google (lagres på disk så forslagene er klare med en gang)
-    @Published private(set) var stored: [Contact] = []
+    @Published private(set) var stored: [Contact] = [] { didSet { storedOppslagLager = nil } }
+    /// Adresse (små bokstaver) → navnet på den første kontakten med adressen. Før lette `navn(for:)` og
+    /// `harSkrevetMed` gjennom alle kontaktene med lowercased() per kontakt – for hver adresseboble, hver gang
+    /// Til-feltet ble tegnet (yt-brev-20)
+    private var storedOppslagLager: [String: String]?
+    var storedOppslag: [String: String] {
+        if let ferdig = storedOppslagLager { return ferdig }
+        let ny = Dictionary(stored.map { ($0.address.lowercased(), $0.name) }, uniquingKeysWith: { første, _ in første })
+        storedOppslagLager = ny
+        return ny
+    }
     @Published private(set) var googleNeedsSignIn: [UUID] = []
     private var loadedAt: Date?
 
@@ -147,7 +157,9 @@ final class ContactDirectory: ObservableObject {
     /// Alle du har fått e-post fra, sendt til eller sett på kopi, med poeng (sendt til teller mest).
     /// Tor 2.12.2026: mottakere i en tråd fra kasserer-kontoen ble ikke foreslått neste gang,
     /// fordi forslagene bare kom fra e-posten som tilfeldigvis var lastet.
-    @Published private(set) var kjente: [String: Kjent] = [:]
+    @Published private(set) var kjente: [String: Kjent] = [:] { didSet { kjenteListeLager = nil } }
+    /// `kjenteListe` sortert én gang per endring, ikke ved hvert kall (yt-brev-20)
+    private var kjenteListeLager: [(name: String, address: String)]?
     struct Kjent: Codable, Sendable { var name: String; var address: String; var points: Int }
     private var lagreKjente: Task<Void, Never>?
 
@@ -165,20 +177,25 @@ final class ContactDirectory: ObservableObject {
     func husk(_ folk: [(name: String, address: String, points: Int)]) {
         lastKjente()
         var endret = false
+        // I en kopi, og satt én gang til slutt: før ble @Published `kjente` skrevet én gang per person (også uten
+        // endring), og hvert Til/Kopi/Bcc-felt fikk like mange varsler om å tegne seg på nytt (yt-brev-20)
+        var kopi = kjente
         for f in folk {
             let key = f.address.lowercased()
             guard key.contains("@") else { continue }
             let navn = f.name.trimmingCharacters(in: CharacterSet(charactersIn: "\"' "))
-            if var k = kjente[key] {
-                if k.points < f.points { k.points = f.points; endret = true }
-                if (k.name.isEmpty || k.name.lowercased() == key), !navn.isEmpty, navn.lowercased() != key { k.name = navn; endret = true }
-                kjente[key] = k
+            if var k = kopi[key] {
+                var denne = false
+                if k.points < f.points { k.points = f.points; denne = true }
+                if (k.name.isEmpty || k.name.lowercased() == key), !navn.isEmpty, navn.lowercased() != key { k.name = navn; denne = true }
+                if denne { kopi[key] = k; endret = true }
             } else {
-                kjente[key] = Kjent(name: navn.lowercased() == key ? "" : navn, address: f.address, points: f.points)
+                kopi[key] = Kjent(name: navn.lowercased() == key ? "" : navn, address: f.address, points: f.points)
                 endret = true
             }
         }
         guard endret else { return }
+        kjente = kopi
         lagreKjente?.cancel()
         let liste = Array(kjente.values)
         lagreKjente = Task.detached(priority: .utility) {
@@ -205,7 +222,18 @@ final class ContactDirectory: ObservableObject {
     /// Folk du har hatt e-post med, til forslagene
     var kjenteListe: [(name: String, address: String)] {
         lastKjente()
-        return kjente.values.sorted { $0.points > $1.points }.map { ($0.name, $0.address) }
+        if let ferdig = kjenteListeLager { return ferdig }
+        let ny = kjente.values.sorted { $0.points > $1.points }.map { (name: $0.name, address: $0.address) }
+        kjenteListeLager = ny
+        return ny
+    }
+
+    /// Adressene (små bokstaver) `harSkrevetMed` svarer ja på – til utregninger utenfor hovedtråden (yt-brev-14)
+    func skrevetMedAdresser() -> Set<String> {
+        lastKjente()
+        var ut = Set(storedOppslag.keys)
+        for (nøkkel, k) in kjente where k.points >= 5 { ut.insert(nøkkel) }
+        return ut
     }
 
     /// Har du skrevet med denne adressen? Kontakter (telefon og Google, med «Andre kontakter»)
@@ -215,7 +243,7 @@ final class ContactDirectory: ObservableObject {
         guard nøkkel.contains("@") else { return false }
         lastKjente()
         if let k = kjente[nøkkel], k.points >= 5 { return true }
-        return stored.contains { $0.address.lowercased() == nøkkel }
+        return storedOppslag[nøkkel] != nil
     }
 
     /// Lagt i Kontakter fra Brev: med i forslagene med en gang

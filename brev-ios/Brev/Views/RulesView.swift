@@ -165,6 +165,12 @@ struct FiltersListView: View {
 
 // MARK: Redigering
 
+/// Nøkkelen treffene i regel- og filterskjermen telles på nytt for (yt-brev-16)
+private struct RegelTreffNøkkel<Hva: Hashable>: Hashable {
+    let hva: Hva
+    let endringer: Int
+}
+
 struct RuleEditView: View {
     @EnvironmentObject var settings: SettingsStore
     @EnvironmentObject var accounts: AccountStore
@@ -174,6 +180,8 @@ struct RuleEditView: View {
     @State private var rule: MailRule
     @State private var folders: [String] = []
     @State private var ranCount: Int?
+    @State private var treff = 0
+    @State private var talt = false
     let isNew: Bool
 
     init(rule: MailRule, isNew: Bool) {
@@ -215,7 +223,7 @@ struct RuleEditView: View {
             }
 
             Section {
-                let hits = mail.items.filter { rule.applies(to: $0) }.count
+                let hits = treff
                 Text(hits == 1 ? "1 e-post i innboksen passer nå" : "\(hits) e-poster i innboksen passer nå")
                     .foregroundStyle(.secondary)
                 // Knappen sier antallet og hva som skjer, grå ved 0; angre-boble etterpå (skisse A, Tor 21.12.2026)
@@ -243,6 +251,15 @@ struct RuleEditView: View {
             }
         }
         // Mappene hentes av seg selv når regelen flytter, og på nytt når kontoen byttes (feiljakt b11-04)
+        // Treffene telles når regelen eller e-postene endres – første gang med en gang, deretter 0,3 s etter siste
+        // tastetrykk, som på Mac – ikke ved hver tegning (yt-brev-16)
+        .task(id: RegelTreffNøkkel(hva: rule, endringer: mail.endringer)) {
+            if talt { try? await Task.sleep(for: .milliseconds(300)) }
+            guard !Task.isCancelled else { return }
+            let antall = mail.items.filter { rule.applies(to: $0) }.count
+            if antall != treff { treff = antall }
+            talt = true
+        }
         .task(id: rule.accountID) {
             guard rule.effectiveActions.contains(.move) || !rule.folder.isEmpty else { return }
             folders = await mail.mapperForRegel(rule.accountID, valgt: rule.folder)
@@ -260,6 +277,8 @@ struct FilterEditView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @State private var filter: SmartFilter
+    @State private var treff = 0
+    @State private var talt = false
     let isNew: Bool
 
     init(filter: SmartFilter, isNew: Bool) {
@@ -290,12 +309,20 @@ struct FilterEditView: View {
             ConditionsSection(match: $filter.match, conditions: $filter.conditions)
 
             Section {
-                let hits = mail.items.filter { filter.includes($0) }.count
+                let hits = treff
                 Text(hits == 1 ? "1 e-post passer nå" : "\(hits) e-poster passer nå")
                     .foregroundStyle(.secondary)
             }
         }
         .navigationTitle(isNew ? "Nytt filter" : (filter.name.isEmpty ? "Filter" : filter.name))
+        // Som i regelskjermen: telles ved endring, ikke ved hver tegning (yt-brev-16)
+        .task(id: RegelTreffNøkkel(hva: filter, endringer: mail.endringer)) {
+            if talt { try? await Task.sleep(for: .milliseconds(300)) }
+            guard !Task.isCancelled else { return }
+            let antall = mail.items.filter { filter.includes($0) }.count
+            if antall != treff { treff = antall }
+            talt = true
+        }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             // Nytt filter: Avbryt og Lagre. Et filter du har fra før, lagres av seg selv ved Tilbake.

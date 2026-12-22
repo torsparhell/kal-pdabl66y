@@ -379,7 +379,7 @@ struct SidebarView: View {
                 Section("Filtre") {
                     ForEach(settings.filters) { f in
                         row(.filter(f.id), f.name.isEmpty ? "Filter" : f.name, f.icon,
-                            count: mail.items(in: .filter(f.id)).filter { !$0.isSeen }.count)
+                            count: mail.tallValgt(i: .filter(f.id), bareUleste: true))
                     }
                 }
             }
@@ -405,7 +405,7 @@ struct SidebarView: View {
                         }
                     } label: {
                         // Innboksen kan alltid åpnes; med «skjul dubletter» vises det som ikke ligger i en annen innboks
-                        row(.inbox(acc.id), acc.label, "tray", count: mail.unreadInbox(acc.id), color: acc.color)
+                        row(.inbox(acc.id), acc.label, "tray", count: mail.tallUlesteInnboks(acc.id), color: acc.color)
                     }
                     .task { state.hentMapper(mail, for: acc.id) }
                 }
@@ -479,11 +479,12 @@ struct SidebarView: View {
 
     @ViewBuilder private func sideRad(_ rad: SideRad) -> some View {
         switch rad {
-        case .alle: row(.inbox(nil), "Alle innbokser", "tray.2", count: mail.unreadInbox(nil))
+        // Tallene er husket til neste endring – sidemenyen tegnes ved hver endring i MailStore (yt-brev-23)
+        case .alle: row(.inbox(nil), "Alle innbokser", "tray.2", count: mail.tallUlesteInnboks(nil))
         case .festet: row(.pinned, "Festet", "pin")
-        case .vip: row(.vip, "VIP", "star", count: mail.items(in: .vip).filter { !$0.isSeen }.count)
+        case .vip: row(.vip, "VIP", "star", count: mail.tallValgt(i: .vip, bareUleste: true))
         // Utsatt viser alltid antallet, også 0 (Tor 17.12.2026)
-        case .utsatt: row(.snoozed, "Utsatt", "clock", count: mail.items(in: .snoozed).count, visNull: true)
+        case .utsatt: row(.snoozed, "Utsatt", "clock", count: mail.tallValgt(i: .snoozed, bareUleste: false), visNull: true)
         case .venter: row(.oppfolging, "Venter på svar", "bell", count: oppfolgingListe.all.count, visNull: true)
         case .kalender:
             Button { openWindow(id: "kalender") } label: {

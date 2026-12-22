@@ -40,9 +40,13 @@ struct MessageListView: View {
     @ObservedObject private var utgangRader = RadUtgang.shared
 
     private var isSearchActive: Bool { !search.trimmingCharacters(in: .whitespaces).isEmpty }
+    /// E-postene gjøremålene sist ble hentet for, og når (leses ikke i body – tegner ikke noe på nytt)
+    @State private var gjoremalSpurt: Set<String> = []
+    @State private var gjoremalSpurtTid = Date.distantPast
 
     private var items: [MailItem] {
-        let alle = isSearchActive ? mail.searchResults : mail.visibleItems
+        // Lista leses flere ganger per tegning (rader, animasjon, tom-sjekk, undertittel): husket til neste endring (yt-brev-23)
+        let alle = isSearchActive ? mail.searchResults : mail.synligeHusket
         return utgangRader.fjernes.isEmpty ? alle : alle.filter { !utgangRader.fjernes.contains($0.id) }
     }
 
@@ -266,8 +270,21 @@ struct MessageListView: View {
         .overlay(alignment: .bottom) { MacUndoSendBar() }
         .onChange(of: samtaleRekkefølge, initial: true) { _, ider in nyRekkefølge(ider) }
         // Gjøremålene til e-postene, så poengene vises på radene (Tor 3.12.2026)
+        // Ikke ett fullt oppslag per arkivert e-post (yt-brev-24): er e-poster bare blitt borte siden forrige
+        // oppslag og det er under fem minutter siden, spørres det ikke; ellers ventes det til lista har stått
+        // stille i 2,5 s (en ny endring avbryter ventingen). Første gang spørres det med en gang, som før.
         .task(id: mail.items.count) {
-            await tasks.refresh(for: mail.items, threads: await mail.loadGmailThreads(for: mail.items))
+            if !gjoremalSpurt.isEmpty {
+                let ider = Set(mail.items.map(\.id))
+                if ider.isSubset(of: gjoremalSpurt), Date().timeIntervalSince(gjoremalSpurtTid) < 300 { return }
+                try? await Task.sleep(for: .seconds(2.5))
+                guard !Task.isCancelled else { return }
+            }
+            let nå = mail.items
+            await tasks.refresh(for: nå, threads: await mail.loadGmailThreads(for: nå))
+            guard !Task.isCancelled else { return }
+            gjoremalSpurt = Set(nå.map(\.id))
+            gjoremalSpurtTid = Date()
         }
         .onAppear { følgFingre() }
         .onDisappear {

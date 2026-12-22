@@ -68,7 +68,7 @@ struct BrevMacApp: App {
                 .onOpenURL { url in NotificationManager.shared.apne(url) }
                 // Kontoer lagt til eller endret på iPhone kommer hit via iCloud-nøkkelringen
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-                    accounts.syncFromCloud()
+                    accounts.syncFromCloudIBakgrunnen()
                 }
         }
         .defaultSize(width: 1280, height: 800)
