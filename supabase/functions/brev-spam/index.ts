@@ -162,7 +162,13 @@ class Imap {
     await this.conn.write(this.enc.encode(`${t} APPEND ${q(mappe)}${lest ? " (\\Seen)" : ""}${dato ? ` "${dato}"` : ""} {${data.length}}\r\n`));
     const første = await this.linje();
     if (!første.startsWith("+")) throw new Error("APPEND avvist: " + første.slice(0, 200));
-    await this.conn.write(data);
+    // ALT skrives: conn.write tar bare 64 kB om gangen over TLS, så e-post med vedlegg ble kuttet og kom aldri til Gmail
+    // (kontroll 22.12.2026, samme feil som i brev-push)
+    for (let i = 0; i < data.length;) {
+      const n = await medFrist(this.conn.write(data.subarray(i)), 30000, "IMAP", () => this.conn.close());
+      if (!n) throw new Error("IMAP-forbindelsen ble brutt");
+      i += n;
+    }
     await this.conn.write(this.enc.encode("\r\n"));
     while (true) {
       const l = await this.linje();

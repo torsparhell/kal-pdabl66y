@@ -28,6 +28,16 @@ function medFrist<T>(p: Promise<T>, ms: number, hva: string, vedTidsavbrudd?: ()
   return Promise.race([p, frist]).finally(() => clearTimeout(t));
 }
 
+/** Skriver ALT. conn.write tar bare en del om gangen (64 kB over TLS, målt 22.12.2026): en e-post med vedlegg ble
+ *  kuttet etter 64 kB og avslutningen aldri sendt, så «Send senere» med vedlegg ble stående som «uvisst» og gikk aldri ut. */
+async function skrivAlt(conn: { write(b: Uint8Array): Promise<number>; close(): void }, data: Uint8Array, hva: string) {
+  for (let i = 0; i < data.length;) {
+    const n = await medFrist(conn.write(data.subarray(i)), 30000, hva, () => conn.close());
+    if (!n) throw new Error(`${hva}-forbindelsen ble brutt`);
+    i += n;
+  }
+}
+
 class Imap {
   private conn!: Deno.TlsConn;
   private buf = new Uint8Array(0);
@@ -105,7 +115,7 @@ class Imap {
       if (l.startsWith("+")) break;
       if (l.startsWith(t + " ")) throw new Error(l.slice(t.length + 1, 200));
     }
-    await this.conn.write(data);
+    await skrivAlt(this.conn, data, "IMAP");
     await this.conn.write(this.enc.encode("\r\n"));
     while (true) {
       const l = await this.linje();
@@ -449,12 +459,17 @@ class Smtp {
     await this.cmd("DATA", 354);
     // Punkt først på en linje dobles (RFC 5321 4.5.2)
     const tekst = melding.replace(/\r?\n/g, "\r\n").replace(/^\./gm, "..");
-    await this.conn.write(this.enc.encode(tekst + (tekst.endsWith("\r\n") ? "" : "\r\n") + ".\r\n"));
-    // Hele meldingen er skrevet: uteblir kvitteringen (treg server, brutt forbindelse), er det uvisst om den ble
-    // tatt imot. Da skal den ikke sendes på nytt – før gikk «Send senere» ut to ganger.
-    try { await this.svar(250); }
-    catch (e) {
-      if (/fikk ikke svar|brutt/.test(String((e as Error)?.message))) (e as Error & { uvisst?: boolean }).uvisst = true;
+    // Uten avslutningen: feiler skrivingen her, har tjeneren ikke fått hele meldingen, og den er bevist ikke sendt
+    await skrivAlt(this.conn, this.enc.encode(tekst + (tekst.endsWith("\r\n") ? "" : "\r\n")), "SMTP");
+    // Fra avslutningen er sendt: uteblir kvitteringen (treg server, brutt forbindelse), er det uvisst om den ble
+    // tatt imot. Da skal den ikke sendes på nytt – før gikk «Send senere» ut to ganger. Alt annet enn et tydelig nei
+    // fra tjeneren (en svarkode) er uvisst – også feilene Deno kaster når forbindelsen rives («peer closed connection
+    // without sending TLS close_notify», «Connection reset by peer»), som før ga nytt forsøk to minutter senere.
+    try {
+      await skrivAlt(this.conn, this.enc.encode(".\r\n"), "SMTP");
+      await this.svar(250);
+    } catch (e) {
+      if (!/^SMTP \d{3}/.test(String((e as Error)?.message))) (e as Error & { uvisst?: boolean }).uvisst = true;
       throw e;
     }
   }

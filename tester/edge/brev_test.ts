@@ -69,3 +69,68 @@ Deno.test("Innsamleren: norsk tid for heldagshendelser, tekst og lenker", async 
   lik(lenker("se https://docs.google.com/d/1 og https://annet.test/", ""), ["https://docs.google.com/d/1"]);
 });
 // balanse-ok: parentesene som mangler makker, står i tekst og mønstre med vilje
+
+// ---------- Send senere fra serveren: forbindelsen (etterligning av Deno.Conn, ingen nett) ----------
+/** Tar imot som Deno over TLS: høyst 64 kB per skriving (målt mot en lokal TLS-tjener 22.12.2026). `les` gir svarene. */
+function falskConn(les: (skrevet: string) => Promise<string | null>) {
+  const dec = new TextDecoder(), enc = new TextEncoder();
+  const c = { skrevet: "", lukket: false,
+    write(b: Uint8Array) { const n = Math.min(b.length, 65536); c.skrevet += dec.decode(b.subarray(0, n), { stream: true }); return Promise.resolve(n); },
+    async read(p: Uint8Array) { const s = await les(c.skrevet); if (s === null) return null; const b = enc.encode(s); p.set(b); return b.length; },
+    close() { c.lukket = true; } };
+  return c;
+}
+/** En SMTP-tjener som svarer riktig, og gjør `slutt` når hele meldingen med punktum er mottatt */
+function smtpSvar(slutt: () => Promise<string | null>) {
+  let svart = 0;
+  return (skrevet: string): Promise<string | null> => {
+    const linjer = skrevet.split("\r\n");
+    if (skrevet.endsWith("\r\n.\r\n")) return slutt();
+    const data = linjer.indexOf("DATA");
+    if (data >= 0 && svart > data) return new Promise(() => {});   // venter på resten av meldingen, som en ekte tjener
+    svart = linjer.length - 1;
+    return Promise.resolve(linjer[svart - 1] === "DATA" ? "354 send\r\n" : "250 ok\r\n");
+  };
+}
+
+Deno.test("Send senere: en e-post med vedlegg (over 64 kB) sendes hel, med avslutningen", async () => {
+  const { Smtp, Imap } = await hent(PUSH, ["Smtp", "Imap"]);
+  const stor = "Subject: Vedlegg\r\n\r\n" + ("A".repeat(74) + "\r\n").repeat(4000);   // ca. 300 kB
+  const smtp = new Smtp(), conn = falskConn(smtpSvar(() => Promise.resolve("250 mottatt\r\n")));
+  smtp.conn = conn;
+  await Promise.race([smtp.send("meg@test.no", ["ola@test.no"], stor), new Promise((_, nei) => setTimeout(() => nei(new Error("meldingen kom aldri hel fram")), 500))]);
+  assert.ok(conn.skrevet.endsWith("AAAA\r\n.\r\n"));
+  lik(conn.skrevet.length, "MAIL FROM:<meg@test.no>\r\nRCPT TO:<ola@test.no>\r\nDATA\r\n".length + stor.length + 3);
+  // Kopien i Sendt: hele e-posten, ikke bare de første 64 kB
+  const imap = new Imap();
+  const ic = falskConn((s) => Promise.resolve(s.endsWith("}\r\n") ? "+ klar\r\n" : s.length > stor.length ? "A1 OK lagret\r\n" : null));
+  imap.conn = ic;
+  await imap.append("Sent", "\\Seen", stor);
+  lik(ic.skrevet.length, `A1 APPEND "Sent" (\\Seen) {${stor.length}}\r\n`.length + stor.length + 2);
+});
+
+Deno.test("Send senere: faller forbindelsen etter at hele e-posten er overført, er det uvisst – aldri nytt forsøk", async () => {
+  const { Smtp } = await hent(PUSH, ["Smtp"]);
+  const forsok = async (slutt: () => Promise<string | null>) => {
+    const smtp = new Smtp(); smtp.conn = falskConn(smtpSvar(slutt));
+    try { await smtp.send("meg@test.no", ["ola@test.no"], "Subject: x\r\n\r\nHei"); return "sendt"; }
+    catch (e) { return (e as { uvisst?: boolean }).uvisst ? "uvisst" : "ikke sendt"; }
+  };
+  // Det Deno faktisk kaster når tjeneren (eller nettet) forsvinner uten TLS-avslutning – målt mot en lokal TLS-tjener
+  lik(await forsok(() => Promise.reject(new Deno.errors.UnexpectedEof("peer closed connection without sending TLS close_notify"))), "uvisst");
+  lik(await forsok(() => Promise.reject(new Deno.errors.ConnectionReset("Connection reset by peer (os error 104)"))), "uvisst");
+  lik(await forsok(() => Promise.resolve(null)), "uvisst");
+  // Tjeneren sa nei: da er den bevist ikke sendt, og kan prøves igjen
+  lik(await forsok(() => Promise.resolve("552 5.3.4 for stor\r\n")), "ikke sendt");
+  lik(await forsok(() => Promise.resolve("250 ok\r\n")), "sendt");
+});
+
+Deno.test("Kopi fra sparhell til Gmail: en e-post over 64 kB lastes opp hel", async () => {
+  const { Imap } = await hent(SPAM, ["Imap"]);
+  const data = new TextEncoder().encode("Subject: Bilde\r\n\r\n" + "B".repeat(200000));
+  const imap = new Imap();
+  const c = falskConn((s) => Promise.resolve(s.endsWith("}\r\n") ? "+ klar\r\n" : s.length > data.length ? "A1 OK lagret\r\n" : null));
+  imap.conn = c;
+  await imap.append("INBOX", data);
+  lik(c.skrevet.length, `A1 APPEND "INBOX" {${data.length}}\r\n`.length + data.length + 2);
+});
