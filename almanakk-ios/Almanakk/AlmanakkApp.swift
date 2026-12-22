@@ -77,6 +77,8 @@ struct RootView: View {
     @State private var ventendeFil: URL?
     /// Kalenderfil åpnet mens et ark var oppe: vises når arket er lukket (onDismiss), ikke etter en fast pause
     @State private var ventendeUtkast: EventDraft?
+    /// Forslag fra Gjøreliste som kom mens et ark var oppe: vises når arket er lukket
+    @State private var ventendeForslag: Gjoremalsforslag?
 
     var body: some View {
         Group {
@@ -100,7 +102,7 @@ struct RootView: View {
                                     .accessibilityLabel("Innstillinger")
                             }
                         }
-                        .sheet(isPresented: $visInnstillinger) { SettingsView() }
+                        .sheet(isPresented: $visInnstillinger, onDismiss: visVentendeUtkast) { SettingsView() }
                         // ⚠ med antall vakter endret i TPO: åpner neste endring rett i hendelseskortet (Tor 20.12.2026, skisse 1)
                         .toolbar { TPOEndringKnapp { e in
                             showSearch = false
@@ -136,6 +138,16 @@ struct RootView: View {
                     // Ingenting lagres før «Legg til»; «Avbryt» forkaster (Tor 12.12.2026, skisse 11).
                     if url.isFileURL {
                         aapneKalenderfil(url)
+                        return
+                    }
+                    // «Almanakk» på et datoforslag i Gjøreliste (Tor 22.12.2026): dagen med forslaget blant avtalene.
+                    if let f = Gjoremalsforslag(url) {
+                        if showSearch || showSets || visInnstillinger {
+                            ventendeForslag = f
+                            showSearch = false; showSets = false; visInnstillinger = false
+                        } else {
+                            calendar.forslag = f
+                        }
                         return
                     }
                     if url.host == "new" { newEvent = EventDraft.at(Date()) }
@@ -197,6 +209,7 @@ extension RootView {
     }
 
     private func visVentendeUtkast() {
+        if let f = ventendeForslag { ventendeForslag = nil; calendar.forslag = f; return }
         guard let u = ventendeUtkast else { return }
         ventendeUtkast = nil
         newEvent = u

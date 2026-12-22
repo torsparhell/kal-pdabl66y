@@ -352,3 +352,7 @@ Tor: «Da må jeg trenes opp til å gjøre mer og øke min arbeidskapasitet og p
 ## Uka i avtalekortet: hele ord (Tor 9.12 og 21.12.2026: aldri ellipser)
 - I ruta for hver dag står timen og så mange hele ord som får plass. Aldri «…».
 - Under uka står alle avtalene den valgte dagen med hele navnet. Uten trykk er det dagen Claude foreslår. Trykk på en annen dag viser den.
+
+## «Almanakk» på datoforslaget (Tor 22.12.2026 kl. 12:00: «så jeg kan se forslaget der»)
+- Knappen «Almanakk» (kalendersymbol, kantlinje, ikke fylt) står til venstre for «Godta», eller under datoen når linja er for smal. Den åpner Almanakk på dagen som er valgt i uka, med forslaget blant avtalene. «Godta» står fortsatt bare i Gjøreliste.
+- Nettsiden viser knappen bare på iPhone, iPad og Mac.

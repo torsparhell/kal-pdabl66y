@@ -47,7 +47,7 @@ struct ProposedEvent: Equatable {
 }
 
 extension CalEvent {
-    var isProposal: Bool { calendarKey == ProposedEvent.key || calendarKey == ProposedEvent.existingKey }
+    var isProposal: Bool { calendarKey == ProposedEvent.key || calendarKey == ProposedEvent.existingKey || erForslag }
     /// Møtet fra invitasjonen ligger alt i kalenderen
     var isExistingProposal: Bool { calendarKey == ProposedEvent.existingKey }
 
@@ -86,7 +86,7 @@ struct ProposalLine: View {
                     .strokeBorder(.white.opacity(0.85), style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
             }
             .padding(.horizontal, 1)
-            .accessibilityLabel(event.isExistingProposal ? "Står i kalenderen: \(event.title)" : "Invitasjon: \(event.title)")
+            .accessibilityLabel(event.isExistingProposal ? "Står i kalenderen: \(event.title)" : event.erForslag ? event.title + ". Åpner Gjøreliste" : "Invitasjon: \(event.title)")
     }
 }
 

@@ -273,7 +273,7 @@ struct MacDayAgenda: View {
     @ObservedObject var ui = MacUI.shared
 
     var body: some View {
-        let hendelser = calendar.events(on: day)
+        let hendelser = calendar.visteHendelser(day)
         List {
             Section {
                 if let w = weather.weather(on: day) {
@@ -288,10 +288,24 @@ struct MacDayAgenda: View {
                     Text("Ingen hendelser").foregroundStyle(.secondary)
                 }
                 ForEach(hendelser) { e in
-                    MacAgendaRad(event: e, dag: day)
-                        .contentShape(Rectangle())
-                        .onTapGesture { ui.velg(e) }
-                        .contextMenu { MacHendelseMeny(event: e) }
+                    if e.erForslag {
+                        // Forslaget fra Gjøreliste: klikk åpner gjøremålet, der «Godta» står
+                        Button { calendar.aapneForslag() } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                MacAgendaRad(event: e, dag: day)
+                                Label("Åpne i Gjøreliste", systemImage: "arrow.up.forward.app").font(.caption).foregroundStyle(.orange)
+                            }
+                            .padding(6)
+                            .modifier(ForslagKant())
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        MacAgendaRad(event: e, dag: day)
+                            .contentShape(Rectangle())
+                            .onTapGesture { ui.velg(e) }
+                            .contextMenu { MacHendelseMeny(event: e) }
+                    }
                 }
             } header: {
                 Text(day.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "nb_NO"))).capitalizedFirst)
@@ -318,7 +332,7 @@ struct MacAgendaRad: View {
         let cal = calendar.calendar(event.calendarKey)
         HStack(alignment: .top, spacing: 8) {
             RoundedRectangle(cornerRadius: 2)
-                .fill(cal?.color ?? Theme.accent)
+                .fill(event.erForslag ? Color.orange : (cal?.color ?? Theme.accent))
                 .frame(width: 4)
             VStack(alignment: .leading, spacing: 2) {
                 Text(event.title).fontWeight(.medium)

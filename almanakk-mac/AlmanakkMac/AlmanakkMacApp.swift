@@ -42,6 +42,16 @@ struct AlmanakkMacApp: App {
                 // En kalenderfil (.ics) fra Finder, Mail eller sluppet på Dock-ikonet: det vanlige skjemaet, ferdig
                 // utfylt. Ingenting lagres før «Legg til»; «Avbryt» forkaster (Tor 12.12.2026, skisse 11).
                 .onOpenURL { url in
+                    // «Almanakk» på et datoforslag i Gjøreliste (Tor 22.12.2026), som på iPhone
+                    if let f = Gjoremalsforslag(url) {
+                        ui.søk = ""; ui.søkAktiv = false
+                        ui.valgtForslag = nil; ui.valgtHendelse = nil
+                        ui.hurtig = false
+                        ui.visPanel = true
+                        ui.dato = f.dag
+                        calendar.forslag = f
+                        return
+                    }
                     guard url.isFileURL else { return }
                     // Uten konto skjedde ingenting: nå åpnes fila når kontoen er lagt til (gjennomgang 21.12.2026)
                     if accounts.accounts.isEmpty { ventendeFil = url; return }

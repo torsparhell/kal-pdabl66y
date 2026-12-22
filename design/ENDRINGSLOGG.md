@@ -1337,3 +1337,7 @@ Brev 0.236 / 0.194, Almanakk 0.13.74 / 0.11.68, Budsjett 0.4.11 / 1.0.17, Jobb 0
 - Alle stegene, notatet, knappene og feltet kommer samtidig, uten tastaturet. Neste trykk lukker alt. iPhone, Mac og nettsiden.
 - Uka i avtalekortet: hele ord i dagsrutene, og hele navnet på avtalene den valgte dagen under uka.
 - Angre: revert commiten «Gjøreliste iPhone 1.6.19».
+
+## 22.12.2026 – Gjøreliste og Almanakk: «Almanakk» på datoforslaget (Tor kl. 12:00)
+- Knappen åpner Almanakk på dagen, med forslaget midlertidig blant avtalene. Trykk på det går tilbake til gjøremålet.
+- Angre: revert commiten «Almanakk og Gjøreliste: datoforslaget».

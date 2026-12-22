@@ -72,11 +72,18 @@ struct ListeVisning: View {
         }
         .onAppear {
             // Husk hvor Tor var (regel: aldri bytt hvor på siden du ser når appen åpnes)
-            if toppDag == nil { toppDag = CalendarMath.cal.startOfDay(for: valgtDag) }
+            if toppDag == nil { toppDag = calendar.forslag?.dag ?? CalendarMath.cal.startOfDay(for: valgtDag) }
+        }
+        // Forslaget fra Gjøreliste: rull til dagen (som måneden)
+        .onChange(of: calendar.forslag) { _, ny in
+            guard let ny else { return }
+            apen = nil
+            toppDag = ny.dag
         }
         .onChange(of: toppDag) { _, dag in
             guard let dag else { return }
             valgtDag = dag
+            if let f = calendar.forslag, abs(CalendarMath.cal.dateComponents([.day], from: f.dag, to: dag).day ?? 0) > 7 { calendar.forslag = nil }
             // Huskes til neste gang appen åpnes (gjennomgang 21.12.2026)
             UserDefaults.standard.set(dag.timeIntervalSince1970, forKey: "almanakkListeDag")
             let mandag = CalendarMath.monday(of: dag)
@@ -133,7 +140,7 @@ struct ListeVisning: View {
         let cal = CalendarMath.cal
         let valgt = cal.isDate(dag, inSameDayAs: toppDag ?? valgtDag)
         let idag = cal.isDateInToday(dag)
-        let hendelser = calendar.events(on: dag)
+        let hendelser = calendar.visteHendelser(dag)
         return Button {
             withAnimation(.snappy) { toppDag = cal.startOfDay(for: dag) }
         } label: {
@@ -147,7 +154,7 @@ struct ListeVisning: View {
                     .background(Circle().fill(valgt ? Theme.accent : .clear))
                 HStack(spacing: 2) {
                     ForEach(Array(hendelser.prefix(3).enumerated()), id: \.offset) { _, e in
-                        Circle().fill(calendar.calendar(e.calendarKey)?.color ?? Theme.accent)
+                        Circle().fill(e.erForslag ? Color.orange : (calendar.calendar(e.calendarKey)?.color ?? Theme.accent))
                             .frame(width: 5, height: 5)
                     }
                 }
@@ -183,7 +190,7 @@ struct ListeVisning: View {
 
     @ViewBuilder
     private func dagRader(_ dag: Date) -> some View {
-        let hendelser = calendar.events(on: dag)
+        let hendelser = calendar.visteHendelser(dag)
         if hendelser.isEmpty {
             // Tom dag: en lav rad, trykk lager ny hendelse den dagen
             Button { newEvent = EventDraft.at(dag) } label: {
@@ -197,7 +204,7 @@ struct ListeVisning: View {
             .accessibilityHint("Lager ny hendelse denne dagen")
         } else {
             ForEach(hendelser) { e in
-                Button { apen = EventRef(id: e.id) } label: {
+                Button { if e.erForslag { calendar.aapneForslag() } else { apen = EventRef(id: e.id) } } label: {
                     DayEventRow(event: e)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 6)

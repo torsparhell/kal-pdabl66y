@@ -17,7 +17,7 @@ struct MacTimeGrid: View {
     private let båndLinje: CGFloat = 20
 
     var body: some View {
-        let hendelser = days.map { calendar.events(on: $0) }
+        let hendelser = days.map { calendar.visteHendelser($0) }
         let spenn = MacSpenn.legg(hendelser, bånd: Self.øverst)
         let linjer = (spenn.map(\.linje).max() ?? -1) + 1
 
@@ -41,7 +41,7 @@ struct MacTimeGrid: View {
                         .frame(width: marg - 8, alignment: .trailing)
                         .opacity(linjer > 0 ? 1 : 0)
                     ForEach(spenn) { s in
-                        båndVisning(s)
+                        Group { if s.event.erForslag { MacForslagMerke(event: s.event) } else { båndVisning(s) } }
                             .frame(width: CGFloat(s.til - s.fra + 1) * bredde - 4, height: båndLinje - 3)
                             .offset(x: marg + CGFloat(s.fra) * bredde + 2, y: CGFloat(s.linje) * båndLinje)
                     }
@@ -180,7 +180,7 @@ struct MacTimeGrid: View {
                 let y = fraT * time
                 let h = max((tilT - fraT) * time, 18)
                 let w = (bredde - 6) / CGFloat(p.kolonner)
-                blokk(p.event, fortsetter: p.event.start < start)
+                Group { if p.event.erForslag { MacForslagMerke(event: p.event) } else { blokk(p.event, fortsetter: p.event.start < start) } }
                     .frame(width: w - 2, height: h - 1)
                     .offset(x: 2 + CGFloat(p.kolonne) * w, y: y)
             }

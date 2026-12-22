@@ -18,7 +18,7 @@ struct CalendarMonthView: View {
     @State private var nesteArk: NesteArk?
     /// Et ark er bedt lukket og er ikke ferdig lukket ennå
     @State private var arkLukkes = false
-    private enum NesteArk { case ny(Date), hendelse(String) }
+    private enum NesteArk { case ny(Date), hendelse(String), dag(Date) }
     /// Dato å åpne på (Brev: møtet i en invitasjon)
     var focus: Date? = nil
     /// Invitasjon som ikke står i kalenderen (Brev), vist i tydelig farge
@@ -58,11 +58,11 @@ struct CalendarMonthView: View {
     /// Trykk på en dag: bare én hendelse → rett til kortet, ellers dagsvisningen (Tor 15.12.2026).
     /// Indre skjerm: dagen vises til høyre.
     private func trykkPaaDag(_ dag: Date) {
-        let hendelser = calendar.events(on: dag)
+        let hendelser = calendar.visteHendelser(dag)
         // Dagen huskes også på ytterskjermen, så «+» i søylen foreslår den dagen (Tor 17.12.2026)
         valgtDag = CalendarMath.cal.startOfDay(for: dag)
         if bredde == .regular { return }
-        if hendelser.count == 1, let e = hendelser.first { openEvent = EventRef(id: e.id) }
+        if hendelser.count == 1, let e = hendelser.first, !e.erForslag { openEvent = EventRef(id: e.id) }
         else { selectedDay = DayItem(date: dag) }
     }
 
@@ -108,6 +108,11 @@ struct CalendarMonthView: View {
             .ignoresSafeArea(.container, edges: .bottom)
         }
         .overlay(alignment: .top) { accessBanner }
+        // Forslaget fra Gjøreliste (almanakk://forslag): gå til dagen. Det tas bort når han går til en annen dag, «I dag»
+        // eller ruller to måneder unna.
+        .onChange(of: calendar.forslag) { _, ny in if let ny { visForslag(ny) } }
+        .onAppear { if let f = calendar.forslag { visForslag(f) } }
+        .onChange(of: valgtDag) { _, dag in calendar.glemForslag(utenom: dag) }
         .onReceive(NotificationCenter.default.publisher(for: .almanakkIDag)) { _ in
             goToToday()
             valgtDag = CalendarMath.cal.startOfDay(for: Date())
@@ -149,6 +154,8 @@ struct CalendarMonthView: View {
         }
         .onChange(of: visibleMonth) { _, month in
             Task { await calendar.ensureLoaded(around: month, vist: true) }
+            if let f = calendar.forslag,
+               abs(CalendarMath.cal.dateComponents([.month], from: CalendarMath.startOfMonth(f.dag), to: month).month ?? 0) > 1 { calendar.forslag = nil }
         }
         .sheet(item: $selectedDay, onDismiss: arkLukket) { day in
             DayEventsView(day: day.date) {
@@ -187,6 +194,24 @@ struct CalendarMonthView: View {
         }
     }
 
+    /// Går til dagen forslaget gjelder. Ytre skjerm: dagsarket åpnes, så det står blant de andre avtalene den dagen.
+    private func visForslag(_ f: Gjoremalsforslag) {
+        let arkOppe = selectedDay != nil || newEvent != nil || openEvent != nil
+        if arkOppe { arkLukkes = true }
+        selectedDay = nil
+        newEvent = nil
+        openEvent = nil
+        visibleMonth = CalendarMath.startOfMonth(f.dag)
+        valgtDag = f.dag
+        topWeek = CalendarMath.add(.weekOfYear, -1, to: CalendarMath.monday(of: f.dag))
+        Task {
+            await calendar.ensureLoaded(around: f.dag)
+            guard bredde != .regular, calendar.forslag?.nr == f.nr else { return }
+            nesteArk = .dag(f.dag)
+            if !arkLukkes { visNesteArk() }
+        }
+    }
+
     /// Et ark er ferdig lukket: åpne det som venter
     private func arkLukket() {
         arkLukkes = false
@@ -199,6 +224,7 @@ struct CalendarMonthView: View {
         switch neste {
         case .ny(let dag): newEvent = EventDraft.at(dag)
         case .hendelse(let id): openEvent = EventRef(id: id)
+        case .dag(let dag): selectedDay = DayItem(date: dag)
         }
     }
 
@@ -366,13 +392,13 @@ struct WeekRow: View {
 
     /// Trykk på invitasjonen åpner dagen (den finnes ikke i kalenderen ennå)
     private func tapped(_ event: CalEvent) {
-        if event.isProposal { onTap(CalendarMath.cal.startOfDay(for: event.start)) } else { onEventTap(event) }
+        if event.erForslag { calendar.aapneForslag() } else if event.isProposal { onTap(CalendarMath.cal.startOfDay(for: event.start)) } else { onEventTap(event) }
     }
 
     var body: some View {
         let days = (0..<7).map { CalendarMath.add(.day, $0, to: monday) }
         let dayEvents = days.map { day -> [CalEvent] in
-            var list = calendar.events(on: day)
+            var list = calendar.visteHendelser(day)
             if let proposal {
                 if let id = proposal.existingID, let i = list.firstIndex(where: { $0.id == id }) {
                     // Står alt i kalenderen: den hendelsen vises i oransje med hake, først på dagen
@@ -404,7 +430,7 @@ struct WeekRow: View {
                             totalLines: totalLines,
                             border: showsMonthBorder ? monthBorder(day, index: i) : [],
                             onEventTap: tapped,
-                            highlighted: proposal?.covers(day) == true,
+                            highlighted: proposal?.covers(day) == true || dayEvents[i].contains(where: \.erForslag),
                             dimOthers: dimOthers,
                             onOpen: onOpen)
                         .frame(width: cellWidth, height: height, alignment: .topLeading)
@@ -782,7 +808,7 @@ struct DayEventsView: View {
                     visningsknapp
                 }
                 .padding(.horizontal, 16)
-                DagTidslinje(day: day, events: calendar.events(on: day)) { e in onOpen?(e) }
+                DagTidslinje(day: day, events: calendar.visteHendelser(day)) { e in if e.erForslag { calendar.aapneForslag() } else { onOpen?(e) } }
             }
         } else if iPanel {
             // I panelet på den indre skjermen: ingen egen NavigationStack. En stack inne i appens stack
@@ -806,7 +832,7 @@ struct DayEventsView: View {
             NavigationStack {
                 Group {
                     if tidslinje {
-                        DagTidslinje(day: day, events: calendar.events(on: day)) { apen = $0 }
+                        DagTidslinje(day: day, events: calendar.visteHendelser(day)) { e in if e.erForslag { calendar.aapneForslag() } else { apen = e } }
                     } else {
                         List { rows }.listStyle(.plain)
                     }
@@ -832,7 +858,7 @@ struct DayEventsView: View {
 
     @ViewBuilder
     private var rows: some View {
-                let events: [CalEvent] = calendar.events(on: day)
+                let events: [CalEvent] = calendar.visteHendelser(day)
                 if let w = weather.weather(on: day) {
                     HStack(spacing: 8) {
                         Image(systemName: w.icon).symbolRenderingMode(.multicolor)
@@ -846,7 +872,10 @@ struct DayEventsView: View {
                     Text("Ingen hendelser").foregroundStyle(.secondary)
                 }
                 ForEach(events) { event in
-                    if let onOpen {
+                    if event.erForslag {
+                        Button { calendar.aapneForslag() } label: { DayEventRow(event: event) }
+                            .buttonStyle(.plain)
+                    } else if let onOpen {
                         // Panelet: hendelseskortet åpnes som ark over begge halvdelene
                         Button { onOpen(event) } label: { DayEventRow(event: event) }
                             .buttonStyle(.plain)
@@ -874,7 +903,7 @@ struct DayEventRow: View {
         let cal = calendar.calendar(event.calendarKey)
         HStack(alignment: .top, spacing: 10) {
             RoundedRectangle(cornerRadius: 2)
-                .fill(cal?.color ?? Theme.accent)
+                .fill(event.erForslag ? Color.orange : (cal?.color ?? Theme.accent))
                 .frame(width: 4)
             VStack(alignment: .leading, spacing: 3) {
                 Text(event.title).font(.body.weight(.medium))
@@ -882,6 +911,9 @@ struct DayEventRow: View {
                 if let location = event.location, !location.isEmpty {
                     Label(location, systemImage: "mappin.and.ellipse")
                         .font(.caption).foregroundStyle(.secondary)
+                }
+                if event.erForslag {
+                    Label("Åpne i Gjøreliste", systemImage: "arrow.up.forward.app").font(.caption).foregroundStyle(.orange)
                 }
                 if let cal {
                     Text(cal.name).font(.caption2).foregroundStyle(cal.text(for: scheme))
@@ -892,7 +924,9 @@ struct DayEventRow: View {
                 AlarmKnapp(event: event)
             }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, event.erForslag ? 6 : 2)
+        .padding(.horizontal, event.erForslag ? 6 : 0)
+        .modifier(ForslagHvis(event.erForslag))
         .contentShape(Rectangle())
     }
 

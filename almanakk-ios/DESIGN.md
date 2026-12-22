@@ -23,6 +23,7 @@ Dekker til og med: «Samme dag», møterom og andres jobbkalendere
 - **Vakter endret i TPO:** oransje bånd/linje med ⚠ i måneden (iPhone og Mac), ⚠ med antall øverst i søylen (Mac: verktøylinja) som åpner den første. Kortet åpner i full høyde; det oransje kortet viser Før, Nå og det nye dagsverkets strekning og tog, med Godta og Avvis. Avvis lager gjøremålet «Mail Tjenestekontoret og avvis vaktene». Godta/Avvis fra Jobb gjøres av Almanakk. Vaktbånd i mørk modus er lysere med tynn kant; bånd har høyere trykkflate og lyser opp når de trykkes. (Vakter endret i TPO)
 - **Ny info fra e-post:** oransje kort i hendelseskortet med «Se endringer» og «Åpne e-posten». Ingenting endres av seg selv, og påminnelser røres aldri. (Ny info fra e-post)
 - **Andres jobbkalendere** (oslo.lokmann.no utenom kasserer og møterom): kalendernavnet i grått under tittelen, og kortet har ikke Rediger, Dupliser, Del eller Slett. Møterombookinger har stiplet strek og dør-symbol. («Samme dag»)
+- **Forslag fra Gjøreliste (22.12.2026):** oransje med stiplet kant, bare i minnet; trykk åpner gjøremålet. (Forslag fra Gjøreliste)
 - **Mac:** sidemeny, kalenderen i midten, panel til høyre, verktøylinje med ‹ I dag › og Dag/Uke/Måned. Innstillinger og sett synkes med iPhone. (Mac)
 - **Apple Watch:** én ukesrad og tre dagskolonner, bare visning; vaktkortet fra Jobb er en tidslinje med TPO-tidene; Smart Stack viser bare neste hendelse. Mange detaljer – les seksjonen før du endrer klokka. (Apple Watch)
 - **Widgeten:** trykk på et møte åpner hendelseskortet direkte. (Vedtatt)
@@ -134,3 +135,9 @@ Laget som kode uten skisse fordi Tor ba om det 20.12.2026; Tor velger om det sl�
 - Hendelseskortet: under «Vedlegg» står vedleggene som bobler, og for hendelser Tor kan endre to omrissbobler: «Møtenotater» (med deltakere: valgboks uten tittel «Lag notater bare for meg» / «Lag notater og del med de N») og «Legg ved» (meny: Fil fra iPhone, Lenke fra Google Disk). Mangler Disk-tilgangen, kommer boblen «Gi tilgang til Disk». Gjelder også Brevs kalender (felles/KalenderSkjermer/VedleggIKortet.swift).
 - Mac: reisetidsraden (bil, «Reisetid ca. 25 min», «Dra kl.», «Varsle») står under stedet i panelet, som på iPhone (felles/Kalender/Reisetid.swift).
 
+## Forslag fra Gjøreliste (Tor 22.12.2026 kl. 12:00: «Åpne i Almanakk her så jeg kan se forslaget der»)
+- Lenken `almanakk://forslag?dato=ÅÅÅÅ-MM-DD&kl=HH:MM&tittel=…&id=<gjøremål>` (kl kan utelates) lukker søket, går til dagen og viser «Forslag: <tittel>» i oransje med stiplet kant blant de ekte avtalene. Ytre skjerm: dagsarket åpnes. Indre skjerm og Mac: dagen vises i panelet til høyre.
+- Forslaget finnes bare i minnet. Det lagres aldri i kalenderen, synkes aldri, og regnes ikke med i varsler, widget, klokke eller ledig tid. Tittelen logges ikke.
+- Trykk på det åpner gjøremålet i Gjøreliste, der «Godta» står. Det kan ikke endres, dras eller slettes.
+- Det forsvinner når han går til en annen dag, trykker «I dag», ruller to måneder unna, åpner gjøremålet eller starter appen på nytt.
+- Koden: `felles/Kalender/Gjoremalsforslag.swift`. Likt på iPhone og Mac.

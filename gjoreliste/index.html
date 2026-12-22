@@ -579,6 +579,9 @@ function ukeBox(t){const r=ROWS.tasks[t.id];const a=r&&r.avtale;if(!a||!a.dato)r
   /* Datoen Claude foreslår, med «Godta» – så lages e-postutkastet (Tor 19.12.2026, likt appene) */
   if(a.forslag_dato){const rad=document.createElement("div");rad.className="ukevalg";const ld=langDato(a.forslag_dato);
     rad.innerHTML='<span><b>'+esc(ld.charAt(0).toUpperCase()+ld.slice(1))+'</b><small> '+esc(a.forslag_tekst||"Claudes forslag")+'</small></span>';
+    /* «Almanakk»: dagen som er valgt i uka, med forslaget blant avtalene (Tor 22.12.2026, likt appene). Bare der appen kan finnes. */
+    if(/iPhone|iPad|Macintosh/.test(navigator.userAgent)){const k=document.createElement("a");k.className="btn";k.style.cssText="margin-left:auto;color:var(--accent);border-color:var(--accent);text-decoration:none";k.textContent="📅 Almanakk";k.setAttribute("aria-label","Åpne i Almanakk");k.onclick=e=>e.stopPropagation();
+      k.href="almanakk://forslag?dato="+(UKEDAG[t.id]||a.forslag_dato)+"&tittel="+encodeURIComponent(t.t)+"&id="+encodeURIComponent(t.id);rad.appendChild(k)}
     const b=document.createElement("button");b.className="btn";b.textContent=a.godtatt?"Angre":"Godta";
     b.onclick=e=>{e.stopPropagation();godtaAvtaleDato(t,a.godtatt?null:a.forslag_dato)};rad.appendChild(b);box.appendChild(rad);
     if(a.godtatt)box.insertAdjacentHTML("beforeend",'<p class="meta" style="color:var(--accent)">✓ Claude lager e-postutkastet</p>')}
