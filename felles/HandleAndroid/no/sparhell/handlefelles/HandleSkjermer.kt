@@ -137,7 +137,7 @@ private fun HandleHovedliste(lukk: (() -> Unit)?, aapne: (String) -> Unit) {
     ) { pad ->
         PullToRefreshBox(
             isRefreshing = henter,
-            onRefresh = { scope.launch { henter = true; l.last(); henter = false } },
+            onRefresh = { scope.launch { henter = true; l.last(alt = true); henter = false } },
             modifier = Modifier.padding(pad).fillMaxSize(),
         ) {
             LazyColumn(Modifier.fillMaxSize(), state = tilstand, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp)) {
@@ -354,6 +354,7 @@ private fun handletDato(iso: String?): String? = try {
 private fun HandleHandlet(ferdig: () -> Unit) {
     val l = HandleLager
     BackHandler { ferdig() }
+    LaunchedEffect(Unit) { l.last(alt = true) }
     val rader = remember(l.handlet) { l.handlet.distinctBy { it.tekst.lowercase() } }
     Scaffold(
         topBar = {

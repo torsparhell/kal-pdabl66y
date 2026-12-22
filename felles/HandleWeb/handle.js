@@ -2,14 +2,15 @@
    Samme liste, samme data og samme oppførsel som felles/Handle/*.swift (HandleLager og HandleListeView; fila ligger utenfor den mappa så Xcode ikke pakker den inn i appene):
    tabellen hjem_liste med liste = 'handle', databasefunksjonen handle_varer, kø uten nett, angre i boblen nederst.
    Én fil for begge nettsidene (gjoreliste/ og hjem/) – lag aldri en egen handleliste i en av dem.
-   Bruk: Handle.init({sb, hvem, endret, altHandlet}); Handle.last(); Handle.rad(poeng) gir raden; Handle.apne() åpner lista. */
+   Bruk: Handle.init({sb, hvem, endret}); Handle.last(); Handle.rad(poeng) gir raden; Handle.apne() åpner lista. */
 window.Handle = (function () {
   "use strict";
   const LAGER = "handle-lager-v1", TABELL = "hjem_liste";
   let S = { varer: [], kjente: [], handlet: [], ko: [], oppdatert: null };
   try { const l = JSON.parse(localStorage.getItem(LAGER) || "null"); if (l && Array.isArray(l.varer)) S = Object.assign(S, l); } catch (e) {}
   /* angreVis(tekst)/angreSkjul(): siden rundt viser angre-boblen når lista ikke er åpen (flisa i Hjem) */
-  let C = { sb: null, hvem: null, endret: function () {}, altHandlet: function () {}, angreVis: null, angreSkjul: null };
+  let C = { sb: null, hvem: null, endret: function () {}, angreVis: null, angreSkjul: null };
+  let sistAlt = 0;
   let angre = null, angreT = null, sender = false, endringsNr = 0, feil = null, frakoblet = null, lastet = !!S.oppdatert;
   let ark = null, side = "liste", lagtTil = [], fantes = null, sok = "";
 
@@ -60,11 +61,9 @@ window.Handle = (function () {
     fullforAngre();
     const v = S.varer.splice(i, 1)[0], naa = iso();
     v.done = true; v.done_at = naa; S.handlet.unshift(v);
-    // Hvor mange som er handlet i dag – det er det poengraden i Gjøreliste viser («Handlet 4 ting»)
-    const antall = S.handlet.filter((x) => String(x.done_at || "").slice(0, 10) === naa.slice(0, 10)).length;
+    // Poengene for tom liste gis av databasen (triggeren hjem_liste_handle_poeng) – likt i alle appene og på begge nettsidene.
     visAngre({ art: "handlet", vare: v });
     iKo({ art: "oppdater", id, felter: { done: true, done_at: naa, updated_at: naa } });
-    if (!S.varer.length) C.altHandlet(antall);
     try { navigator.vibrate && navigator.vibrate(10); } catch (e) {}
     tegn();
   }
@@ -127,25 +126,30 @@ window.Handle = (function () {
       }
     } finally { sender = false; }
   }
-  async function last() {
+  /* alt: hent også «Handlet» og tidligere kjøp nå (når lista åpnes). Ellers høyst hvert tiende minutt – de endres
+     sjelden – og siden tegnes og lagres bare når noe faktisk er endret (funn yt-handle-2). */
+  async function last(alt) {
     if (!C.sb) return;
     await sendKo();
     const nr = endringsNr, siden = new Date(Date.now() - 30 * 864e5).toISOString(), felt = "id,tekst,done,done_at,laget_av,created_at";
+    const medAlt = alt === true || Date.now() - sistAlt > 600000, tom = { data: null, error: null };
     try {
       const [a, f, k] = await Promise.all([
         C.sb.from(TABELL).select(felt).eq("liste", "handle").eq("done", false).order("created_at"),
-        C.sb.from(TABELL).select(felt).eq("liste", "handle").eq("done", true).gte("done_at", siden).order("done_at", { ascending: false }).limit(100),
-        C.sb.rpc("handle_varer", { antall: 200 }),
+        medAlt ? C.sb.from(TABELL).select(felt).eq("liste", "handle").eq("done", true).gte("done_at", siden).order("done_at", { ascending: false }).limit(100) : tom,
+        medAlt ? C.sb.rpc("handle_varer", { antall: 200 }) : tom,
       ]);
       const e = a.error || f.error || k.error;
       if (e) throw Object.assign(new Error(e.message || "feil"), { status: a.status || f.status || k.status });
+      const for_ = JSON.stringify([S.varer, S.handlet, S.kjente]), status = String(frakoblet) + lastet;
       frakoblet = null; lastet = true; S.oppdatert = iso();
       if (nr === endringsNr && !S.ko.length) {
         S.varer = (a.data || []).filter((v) => !(angre && angre.art === "slettet" && angre.vare.id === v.id));
-        S.handlet = f.data || [];
-        S.kjente = (k.data || []).map((x) => ({ tekst: x.tekst, ganger: x.ganger }));
+        if (medAlt) { S.handlet = f.data || []; S.kjente = (k.data || []).map((x) => ({ tekst: x.tekst, ganger: x.ganger })); sistAlt = Date.now(); }
       }
-      lagre(); tegn(); C.endret();
+      const endret = JSON.stringify([S.varer, S.handlet, S.kjente]) !== for_;
+      if (endret) { lagre(); C.endret(); }
+      if (endret || status !== String(frakoblet) + lastet) tegn();
     } catch (e) {
       frakoblet = nettfeil(e) ? (navigator.onLine ? "Får ikke kontakt" : "Uten nett") : "Får ikke kontakt med serveren";
       if (!lastet && !nettfeil(e)) feil = { tjeneste: "Henting av handlelista", kode: e.status ? "HTTP " + e.status : "ukjent feil", tekst: "Lista kunne ikke hentes." };
@@ -207,7 +211,7 @@ window.Handle = (function () {
     bg.addEventListener("click", (e) => { if (e.target === bg) lukk(); });
     bg.addEventListener("keydown", (e) => { if (e.key === "Escape") { if (side === "liste") lukk(); else { ferdigNy(); side = "liste"; tegn(); } } });
     document.body.appendChild(bg); ark = bg;
-    tegn(); last();
+    tegn(); last(true);
   }
   function lukk() { if (!ark) return; ferdigNy(); fullforAngre(); ark.remove(); ark = null; C.endret(); }
   /* Det som står i feltet når «Ny vare» lukkes, legges også til – ingenting han har skrevet går tapt. */
@@ -236,25 +240,32 @@ window.Handle = (function () {
       const id = (b.closest("[data-id]") || { dataset: {} }).dataset.id, x = b.dataset.a;
       if (x === "kryss") kryssAv(id); else if (x === "slett") slett(id); else if (x === "angre") angreSiste(); else if (x === "lukk") lukk();
       else if (x === "igjen") { feil = null; tegn(); last(); } else if (x === "skjul") { feil = null; tegn(); }
-      else { side = x; sok = ""; lagtTil = []; fantes = null; tegn(); }
+      else { side = x; sok = ""; lagtTil = []; fantes = null; if (x === "handlet") last(true); tegn(); }
     });
     a.querySelectorAll("[data-pl]").forEach((b) => b.onclick = () => leggTil(b.dataset.pl));
   }
 
+  /* Arket «Ny vare». Tekstfeltet lages én gang og blir stående: bare linjene under (lagt til, forslag) tegnes på nytt
+     mens han skriver, så fokus, markør, autokorrektur og sammensatte tegn ikke forstyrres (funn yt-handle-2). */
   function tegnNy(a) {
-    const f = forslag(sok);
-    a.innerHTML = '<div class="hdl-topp"><h2>Ny vare</h2><button data-a="ferdig">Ferdig</button></div><div class="hdl-inn"><form class="hdl-felt"><input placeholder="Vare" enterkeyhint="done" autocomplete="off" aria-label="Vare"><button type="submit">+ Legg til</button></form>' +
-      (lagtTil.length ? '<div class="hdl-lagt"><span>Lagt til: </span><b>' + esc(varetekst(lagtTil)) + "</b></div>" : "") +
+    let inp = a.querySelector(".hdl-felt input");
+    if (!inp) {
+      a.innerHTML = '<div class="hdl-topp"><h2>Ny vare</h2><button data-a="ferdig">Ferdig</button></div><div class="hdl-inn"><form class="hdl-felt"><input placeholder="Vare" enterkeyhint="done" autocomplete="off" aria-label="Vare"><button type="submit">+ Legg til</button></form><div data-under></div></div>';
+      inp = a.querySelector(".hdl-felt input"); inp.value = sok;
+      inp.oninput = () => { sok = inp.value; tegnNy(a); };
+      a.querySelector("form").onsubmit = (e) => { e.preventDefault(); leggNy(inp.value); };
+      a.querySelector("[data-a=ferdig]").onclick = () => { ferdigNy(); side = "liste"; tegn(); };
+      inp.focus();
+    }
+    if (inp.value !== sok) inp.value = sok;
+    a.querySelector("form button").disabled = !sok.trim();
+    const f = forslag(sok), under = a.querySelector("[data-under]");
+    under.innerHTML = (lagtTil.length ? '<div class="hdl-lagt"><span>Lagt til: </span><b>' + esc(varetekst(lagtTil)) + "</b></div>" : "") +
       (fantes ? '<div class="hdl-lagt"><span>«' + esc(fantes) + "» står på lista fra før.</span></div>" : "") +
-      (f.length ? '<div class="hdl-h">Kjøpt før</div><div class="hdl-liste">' + f.map((k) => '<button class="hdl-f" data-pl="' + esc(k.tekst) + '" aria-label="Legg ' + esc(k.tekst) + ' på lista"><i aria-hidden="true">+</i>' + esc(k.tekst) + "</button>").join("") + "</div>" : "") + "</div>";
-    const inp = a.querySelector("input"), knapp = a.querySelector("form button");
-    inp.value = sok; knapp.disabled = !sok.trim(); inp.focus();
-    const legg = (t) => { const navn = String(t || "").trim(), r = leggTilStille(navn); if (r === "ny") { lagtTil.push(navn); fantes = null; } else if (r === "fantes") fantes = navn; sok = ""; tegn(); };
-    inp.oninput = () => { sok = inp.value; knapp.disabled = !sok.trim(); const pos = inp.selectionStart; tegnNy(a); const n = a.querySelector("input"); n.setSelectionRange(pos, pos); };
-    a.querySelector("form").onsubmit = (e) => { e.preventDefault(); legg(inp.value); };
-    a.querySelectorAll("[data-pl]").forEach((b) => { b.onmousedown = (e) => e.preventDefault(); b.onclick = () => legg(b.dataset.pl); });
-    a.querySelector("[data-a=ferdig]").onclick = () => { ferdigNy(); side = "liste"; tegn(); };
+      (f.length ? '<div class="hdl-h">Kjøpt før</div><div class="hdl-liste">' + f.map((k) => '<button class="hdl-f" data-pl="' + esc(k.tekst) + '" aria-label="Legg ' + esc(k.tekst) + ' på lista"><i aria-hidden="true">+</i>' + esc(k.tekst) + "</button>").join("") + "</div>" : "");
+    under.querySelectorAll("[data-pl]").forEach((b) => { b.onmousedown = (e) => e.preventDefault(); b.onclick = () => leggNy(b.dataset.pl); });
   }
+  function leggNy(t) { const navn = String(t || "").trim(), r = leggTilStille(navn); if (r === "ny") { lagtTil.push(navn); fantes = null; } else if (r === "fantes") fantes = navn; sok = ""; tegn(); }
   /* Som leggTil, men uten å tegne (arket «Ny vare» tegner selv) */
   function leggTilStille(t) { const s = side; side = "stille"; const r = leggTil(t); side = s; return r; }
 

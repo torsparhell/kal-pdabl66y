@@ -13,7 +13,6 @@ struct HandleGjoremalRad: View {
     /// Hjem: raden står der også når lista er tom, så den kan åpnes for å legge til.
     var visTom = false
     @State private var vis = false
-    @Environment(\.scenePhase) private var fase
 
     var body: some View {
         Group {
@@ -57,9 +56,9 @@ struct HandleGjoremalRad: View {
                 .accessibilityHint("Åpner handlelista")
             }
         }
+        // Lista hentes av appen rundt (Gjøreliste: Store.load, Hjem: Store.last) – ikke herfra: raden er tom når lista
+        // er tom, og SwiftUI starter ikke .task på en tom visning (funn 2026-12-22-yt-handle-1).
         .sheet(isPresented: $vis) { HandleArk() }
-        // Lista hentes når appen kommer fram, så raden stemmer uten at handlelista er åpnet
-        .task(id: fase) { if fase == .active { await lager.last() } }
     }
 }
 

@@ -62,7 +62,7 @@ struct HandleListeView: View {
             }
         }
         .navigationTitle("Handle")
-        .refreshable { await lager.last() }
+        .refreshable { await lager.last(alt: true) }
         .sensoryFeedback(.success, trigger: lager.handlet.first?.id)
         .toolbar {
             #if os(iOS)
@@ -347,6 +347,7 @@ struct HandleHandletView: View {
         .frame(minWidth: 380, minHeight: 420)
         #endif
         .sensoryFeedback(.success, trigger: lager.varer.count)
+        .task { await lager.last(alt: true) }
     }
 }
 

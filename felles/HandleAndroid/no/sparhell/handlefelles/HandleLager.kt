@@ -95,6 +95,8 @@ object HandleLager {
     private var sender = false
     private var endringsNr = 0
     private var angreJobb: Job? = null
+    /** Når «Handlet» og tidligere kjøp sist ble hentet (de endres sjelden) */
+    private var sistAlt = 0L
 
     val hvem: String get() = hvemFraApp?.invoke() ?: hvemLagret
     fun settHvem(v: String) { hvemLagret = v; prefs?.edit()?.putString("hvem", v)?.apply() }
@@ -298,32 +300,40 @@ object HandleLager {
         }
     }
 
-    /** Henter lista og tidligere kjøp. Det som venter på å bli sendt, blir stående på skjermen. */
-    suspend fun last() {
+    /**
+     * Henter lista. Det som venter på å bli sendt, blir stående på skjermen.
+     * [alt]: hent også «Handlet» og tidligere kjøp nå (når lista åpnes eller dras ned). Ellers hentes de høyst hvert
+     * tiende minutt – de endres sjelden – og bufferen skrives bare når noe faktisk er endret.
+     */
+    suspend fun last(alt: Boolean = false) {
         if (tilgang == null) return
         sendVentende()
         val nr = endringsNr
+        val medAlt = alt || System.currentTimeMillis() - sistAlt > 600_000
         try {
             val felt = "id,tekst,done,done_at,laget_av,created_at"
             val siden = Instant.now().minusSeconds(30L * 24 * 3600).toString()
             val (a, f, k) = coroutineScope {
                 val a = async { rest("GET", TABELL, q("select" to felt, "liste" to "eq.handle", "done" to "eq.false", "order" to "created_at")) }
-                val f = async { rest("GET", TABELL, q("select" to felt, "liste" to "eq.handle", "done" to "eq.true", "done_at" to "gte.$siden", "order" to "done_at.desc", "limit" to "100")) }
-                val k = async { rest("POST", "rpc/handle_varer", "", "{\"antall\":200}") }
-                Triple(a.await(), f.await(), k.await())
+                val f = if (medAlt) async { rest("GET", TABELL, q("select" to felt, "liste" to "eq.handle", "done" to "eq.true", "done_at" to "gte.$siden", "order" to "done_at.desc", "limit" to "100")) } else null
+                val k = if (medAlt) async { rest("POST", "rpc/handle_varer", "", "{\"antall\":200}") } else null
+                Triple(a.await(), f?.await(), k?.await())
             }
-            utlogget = false
-            frakoblet = null
+            if (utlogget) utlogget = false
+            if (frakoblet != null) frakoblet = null
+            var endret = false
             if (nr == endringsNr && ko.isEmpty()) {
                 val skjult = angre?.takeIf { !it.handlet }?.vare?.id
-                varer = liste(JSONArray(a)).map(HandleVare::fra).filter { it.id != skjult }
-                handlet = liste(JSONArray(f)).map(HandleVare::fra)
-                kjente = liste(JSONArray(k)).map { HandleKjent(it.optString("tekst"), it.optInt("ganger")) }
+                val nye = liste(JSONArray(a)).map(HandleVare::fra).filter { it.id != skjult }
+                if (nye != varer) { varer = nye; endret = true }
+                if (f != null) { val h = liste(JSONArray(f)).map(HandleVare::fra); if (h != handlet) { handlet = h; endret = true } }
+                if (k != null) { val kj = liste(JSONArray(k)).map { HandleKjent(it.optString("tekst"), it.optInt("ganger")) }; if (kj != kjente) { kjente = kj; endret = true } }
+                if (medAlt) sistAlt = System.currentTimeMillis()
             }
+            val forste = !lastet
             oppdatert = System.currentTimeMillis()
-            lastet = true
-            lagre()
-            etterEndring?.invoke()
+            if (forste) lastet = true
+            if (endret || forste) { lagre(); etterEndring?.invoke() }
         } catch (x: HandleIkkeInnlogget) {
             utlogget = true
         } catch (x: IOException) {
@@ -339,7 +349,7 @@ object HandleLager {
     /** Tømmer alt på enheten (når appen logger ut). */
     fun tomAlt() {
         varer = emptyList(); kjente = emptyList(); handlet = emptyList(); ko.clear(); ventende = 0
-        oppdatert = null; lastet = false; angre = null; feil = null; angreJobb?.cancel()
+        oppdatert = null; sistAlt = 0L; lastet = false; angre = null; feil = null; angreJobb?.cancel()
         prefs?.edit()?.remove("buffer")?.apply()
     }
 }
