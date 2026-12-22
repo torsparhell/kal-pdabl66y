@@ -1,0 +1,20 @@
+name: Prøve musaks (midlertidig)
+on:
+  push:
+    branches: ["ko-musaks-prove"]
+permissions:
+  contents: read
+jobs:
+  prove:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - shell: powershell
+        env:
+          RAA: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}
+          GREN: ${{ github.sha }}
+        run: |
+          [Console]::OutputEncoding=[Text.Encoding]::UTF8
+          $k=[IO.File]::ReadAllText("tmp-prove\prove.ps1",[Text.Encoding]::UTF8); Invoke-Expression $k
