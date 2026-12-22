@@ -2,7 +2,6 @@
 mappene åpnes med EXAMINE (serveren nekter endringer), og Laas slipper bare gjennom de få kommandoene som leser."""
 import re
 import ssl
-import time
 
 from imapclient import IMAPClient
 from imapclient.exceptions import LoginError
