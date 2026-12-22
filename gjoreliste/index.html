@@ -891,8 +891,15 @@ function historikkBox(f){f.insertAdjacentHTML("beforeend",'<div class="lbl">Hist
   HENDELSER.slice(0,3).forEach(h=>f.appendChild(rad(h)));
   if(HENDELSER.length>3){const d=document.createElement("details");d.innerHTML='<summary>Vis alle</summary>';HENDELSER.slice(3).forEach(h=>d.appendChild(rad(h)));f.appendChild(d)}}
 function settingsBox(root){
-  const o=SET(),d=document.createElement("details");d.className="help";d.innerHTML="<summary>Innstillinger for lista</summary>";
-  const f=document.createElement("div");f.className="sett";
+  /* Innholdet lages først når Tor åpner boksen: statistikken over eksperimentene gikk gjennom alle oppgavene for hver dag og
+     tok halvparten av tida hver gang siden ble tegnet, også når boksen var lukket (yt-gjoreliste-10, målt 22.12.2026) */
+  const d=document.createElement("details");d.className="help";d.innerHTML="<summary>Innstillinger for lista</summary>";
+  const fyll=()=>{if(d.childElementCount<2)settingsInnhold(d)};
+  d.querySelector("summary").addEventListener("click",fyll);d.addEventListener("toggle",fyll); /* toggle: åpnet av søk på siden */
+  root.appendChild(d);
+}
+function settingsInnhold(d){
+  const o=SET(),f=document.createElement("div");f.className="sett";
   const row=(label,el)=>{const l=document.createElement("label");l.innerHTML="<span>"+esc(label)+"</span>";l.appendChild(el);f.appendChild(l)};
   const sel=(opts,val,on)=>{const s=document.createElement("select");opts.forEach(([v,t])=>{const op=document.createElement("option");op.value=v;op.textContent=t;if(String(v)===String(val))op.selected=true;s.appendChild(op)});s.onchange=()=>on(s.value);return s};
   const cb=document.createElement("input");cb.type="checkbox";cb.checked=!!o.tody_samlet;cb.onchange=()=>{o.tody_samlet=cb.checked;saveSet(o)};row("Husarbeid i samme liste",cb);
@@ -906,7 +913,7 @@ function settingsBox(root){
   DELER.forEach(([k,n])=>row(n,sel([[0,"Teller ikke"],[0.5,"Halvt"],[1,"Vanlig"],[1.5,"Mye"],[2,"Dobbelt"]],o.vekt[k]==null?1:o.vekt[k],v=>{o.vekt[k]=+v;saveSet(o)})));
   eksperimentBox(f,o,row,sel);
   laertBox(f);
-  d.appendChild(f);root.appendChild(d);
+  d.appendChild(f);
 }
 
 /* ---------- belønning ---------- */
