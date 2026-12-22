@@ -30,11 +30,20 @@ jobs:
       contents: read
       actions: read   # leser køen
     outputs:
+<<<<<<< ours
       apper: ${{ inputs.apper || steps.v.outputs.apper || '[]' }}
       antall: ${{ steps.p.outputs.antall || '1' }}
       flytt: ${{ steps.v.outputs.flytt }}
       anslag_mac: ${{ steps.v.outputs.anslag_mac }}
       anslag_github: ${{ steps.v.outputs.anslag_github }}
+=======
+      apper: ${{ steps.p.outputs.apper }}
+      antall: ${{ steps.p.outputs.antall }}
+      tester: ${{ steps.p.outputs.tester }}
+      edge: ${{ steps.p.outputs.edge }}
+      filer: ${{ steps.p.outputs.filer }}
+      runs_on: ${{ steps.v.outputs.runs_on }}
+>>>>>>> theirs
     steps:
       - uses: actions/checkout@v4
         with:
@@ -47,9 +56,18 @@ jobs:
           base=$(git merge-base origin/main HEAD 2>/dev/null || git rev-parse HEAD~1)
           git diff --name-only "$base" HEAD | tee "$RUNNER_TEMP/endret.txt"
           python3 .github/scripts/prove-plan.py < "$RUNNER_TEMP/endret.txt"
+          # Filene testene kan berøres av (tester/kjor.sh --endret velger hvilke). Endres bare tester/, kjøres de også.
+          TREFF=$(grep -E '^(felles/(Sources|Package|Kalender/|KalenderSkjermerMac/|Handle/|Regnskap/|Epost/|Pausespill/)|(almanakk|gjoreliste|budsjett|mote|regnskap|brev)-(ios|mac)/.*\.swift|jobb-ios/.*\.swift|tester/)' "$RUNNER_TEMP/endret.txt" | grep -v '^tester/edge/' | head -400 || true)
+          { [ -n "$TREFF" ] && echo "tester=true" || echo "tester=false"; } >> "$GITHUB_OUTPUT"
+          { grep -qE '^((regnskap|budsjett)-ios/supabase/|supabase/functions/|tester/edge/)' "$RUNNER_TEMP/endret.txt" && echo "edge=false" || echo "edge=false"; } >> "$GITHUB_OUTPUT"
+          { echo "filer<<SLUTT"; echo "$TREFF"; echo "SLUTT"; } >> "$GITHUB_OUTPUT"
       - name: Velg Mac eller GitHub (.github/scripts/velg-maskin.py)
         id: v
+<<<<<<< ours
         if: github.event_name == 'push' && steps.p.outputs.antall != '0'
+=======
+        if: steps.p.outputs.antall != '0' || steps.p.outputs.tester == 'true'
+>>>>>>> theirs
         env:
           RUNNER_TOKEN: ${{ secrets.RUNNER_TOKEN }}
           ACTIONS_TOKEN: ${{ github.token }}
@@ -175,8 +193,59 @@ jobs:
           fi
           echo "✓ $APP kompilerer" >> "$GITHUB_STEP_SUMMARY"
 
+  # Testene av den delte koden og regnereglene (tester/, 22.12.2026), på samme maskin som kompileringen. Bare testene for
+  # koden som er endret kjøres. Navnet begynner på «kompiler», så prove.py viser svaret sammen med de andre.
+  tester:
+    needs: plan
+    if: needs.plan.outputs.tester == 'true'
+    runs-on: ${{ fromJSON(needs.plan.outputs.runs_on) }}
+    timeout-minutes: 45
+    name: kompiler tester
+    steps:
+      - uses: actions/checkout@v4
+      - name: Mellomlager (bare på GitHub – Macen har sitt eget)
+        if: runner.environment == 'github-hosted'
+        uses: actions/cache@v4
+        with:
+          path: tester/.build
+          key: tester-${{ hashFiles('tester/Package.swift') }}-${{ github.sha }}
+          restore-keys: tester-${{ hashFiles('tester/Package.swift') }}-
+
+      - name: Velg Xcode (27.1 eller nyere, aldri beta)
+        run: |
+          XC=""; BEST=""
+          for app in /Applications/Xcode*.app; do
+            [ -d "$app" ] || continue
+            case "$app" in *[Bb]eta*) continue;; esac
+            v=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$app/Contents/Info.plist" 2>/dev/null) || continue
+            [ "$(printf '%s\n27.1\n' "$v" | sort -V | head -1)" = "27.1" ] || continue
+            if [ -z "$BEST" ] || [ "$(printf '%s\n%s\n' "$v" "$BEST" | sort -V | tail -1)" = "$v" ]; then XC="$app"; BEST="$v"; fi
+          done
+          [ -n "$XC" ] || { echo "::error::Ingen Xcode 27.1 eller nyere på byggemaskinen"; exit 1; }
+          echo "DEVELOPER_DIR=$XC/Contents/Developer" >> "$GITHUB_ENV"
+          echo "Xcode $BEST ($XC)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Kjør testene
+        env:
+          FILER: ${{ needs.plan.outputs.filer }}
+        run: |
+          [ "$RUNNER_ENVIRONMENT" = github-hosted ] || export TESTER_BYGG="$HOME/Library/Caches/kal-tester"
+          tester/kjor.sh Brev
+
+  edge-tester:
+    needs: plan
+    if: needs.plan.outputs.edge == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    name: kompiler edge-tester
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          npm install --silent --prefix "$RUNNER_TEMP/deno" deno@2
+          DENO="$RUNNER_TEMP/deno/node_modules/.bin/deno" tester/edge/kjor.sh
+
   rydd:
-    needs: [plan, kompiler]
+    needs: [plan, kompiler, tester, edge-tester]
     if: always()
     runs-on: ubuntu-latest
     permissions:
