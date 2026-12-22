@@ -497,4 +497,81 @@ class Funksjonstester {
         val ferdig = Dag(true, true, listOf(true, true), 2500, 10, true)
         assertFalse(Paminnelse.skalMinne(Data(regler = Regler.HARD, start = idag, dager = mapOf(idag to ferdig)), idag))
     }
+
+    // --- Uavhengig kontroll 22.12.2026 ---
+
+    /** Hun skrev kosthold og endret vannet i samme besøk: da hun forlot Profil, gikk reglene tilbake. */
+    @Test
+    fun regler_endret_etter_kosthold_gaar_ikke_tilbake() {
+        startMed(Data(regler = Regler.HARD, start = idag))
+        rule.setContent { ElisabethTema { Hard75App() } }
+        rule.waitForIdle()
+        trykk("Profil")
+        rule.onNodeWithTag("kostholdFelt").performScrollTo().performTextInput("Lavkarbo")
+        rule.mainClock.advanceTimeBy(600)
+        rule.waitForIdle()
+        val minus = rule.onAllNodesWithContentDescription("mindre vann per dag").onFirst()
+        runCatching { minus.performScrollTo() }
+        minus.performClick()
+        rule.waitForIdle()
+        assertEquals(2.25, data().regler.vannLiter, 0.001)
+        trykk("I dag")
+        assertEquals("Vannet gikk tilbake da hun forlot Profil", 2.25, data().regler.vannLiter, 0.001)
+        assertEquals("Lavkarbo", data().regler.kostholdNavn)
+    }
+
+    /** Kosthold skrevet rett før hun bytter fane, lagres også. */
+    @Test
+    fun kosthold_lagres_ogsaa_naar_hun_bytter_fane_med_en_gang() {
+        startMed(Data(regler = Regler.HARD, start = idag))
+        rule.setContent { ElisabethTema { Hard75App() } }
+        rule.waitForIdle()
+        trykk("Profil")
+        rule.onNodeWithTag("kostholdFelt").performScrollTo()
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("kostholdFelt").performTextInput("Lavkarbo")
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.autoAdvance = true
+        trykk("I dag")
+        assertEquals("Lavkarbo", data().regler.kostholdNavn)
+    }
+
+    @Test
+    fun svaret_for_okt_1_havner_ikke_paa_okt_2() {
+        startMed(Data(regler = Regler.HARD, start = idag))
+        rule.setContent { ElisabethTema { Hard75App() } }
+        rule.waitForIdle()
+        trykk("Økt 1")
+        skriv("Styrke")
+        trykk("Økt 2")
+        assertTrue(finnes("Hva trente du?"))
+        assertFalse("Teksten for økt 1 står i feltet for økt 2", finnes("Styrke"))
+    }
+
+    @Test
+    fun sporsmaalet_og_teksten_staar_naar_hun_bytter_fane() {
+        startMed(Data(regler = Regler.HARD, start = idag))
+        rule.setContent { ElisabethTema { Hard75App() } }
+        rule.waitForIdle()
+        trykk("Økt 1")
+        skriv("Styrke")
+        trykk("Reisen")
+        trykk("I dag")
+        assertTrue("Spørsmålet ble borte", finnes("Hva trente du?"))
+        assertTrue("Teksten ble borte", finnes("Styrke"))
+        trykk("Lagre")
+        assertEquals("Styrke", data().dag(idag).trente(0))
+    }
+
+    @Test
+    fun fjernet_bilde_kan_angres_men_blir_ikke_liggende_etter_omstart() {
+        Bilder.fil(ctx, idag).writeText("bilde")
+        Bilder.tilKurv(ctx, idag)
+        assertFalse(Bilder.finnes(ctx, idag))
+        Bilder.fraKurv(ctx, idag)
+        assertTrue("Angre ga ikke bildet tilbake", Bilder.finnes(ctx, idag))
+        Bilder.tilKurv(ctx, idag)
+        assertTrue("Det fjernede bildet ligger igjen på telefonen",
+            java.io.File(ctx.filesDir, "bilder").listFiles().orEmpty().none { it.name.contains(idag.toString()) })
+    }
 }

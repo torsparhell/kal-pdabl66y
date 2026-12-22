@@ -468,5 +468,37 @@ class Funksjonstester {
         trykk("Legg inn økt")
         assertFalse("Avbryt skal kaste utkastet", finnes("Bein"))
     }
-}
 
+    // --- Uavhengig kontroll 22.12.2026 ---
+
+    private fun kladder() = ctx.getSharedPreferences("okt-kladd", Context.MODE_PRIVATE)
+
+    /** Et urørt skjema tok med seg datoen til neste gang, så økta kunne bli ført på feil dag. */
+    @Test
+    fun urort_legg_inn_okt_husker_ikke_gammel_dato() {
+        kladder().edit().clear().commit()
+        Lager.erstatt(ctx, Data())
+        start()
+        trykk("Økter")
+        trykk("Legg inn økt")
+        rule.mainClock.advanceTimeBy(500)
+        rule.waitForIdle()
+        trykkBeskrivelse("Tilbake")
+        assertTrue("Urørt skjema ble lagret som utkast: ${kladder().all}", kladder().all.isEmpty())
+        // Tomme utkast som alt ligger på telefonen fra 0.1.7, brukes heller ikke.
+        kladder().edit().putString("okt-ny", """{"navn":"","dato":"2025-03-03","min":0,"ovelser":[]}""").commit()
+        trykk("Legg inn økt")
+        assertFalse("Den gamle datoen står i skjemaet", finnes("mars 2025", substring = true))
+    }
+
+    @Test
+    fun hvile_som_er_ferdig_for_lengst_vibrerer_ikke_naar_okta_apnes_igjen() {
+        val v = ctx.getSystemService(android.os.VibratorManager::class.java).defaultVibrator
+        Lager.erstatt(ctx, Data(okter = listOf(Okt(start = dagerSiden(0)))))
+        Hvile.slutt.value = System.currentTimeMillis() - 60_000
+        rule.setContent { LoftTema { HvilePille(90) } }
+        rule.waitForIdle()
+        assertTrue(finnes("Hvilen er ferdig"))
+        assertFalse("Telefonen vibrerte på nytt", org.robolectric.Shadows.shadowOf(v).isVibrating)
+    }
+}
