@@ -9,6 +9,10 @@ Moonbum (voidlink-ios) er ikke med: kildekoden ligger i forken og hentes først 
 import glob, json, os, re, sys
 
 UTELAT = {"voidlink-ios"}
+# Filene testene i tester/ kan berøres av (tester/kjor.sh --endret velger hvilke moduler). Endres bare tester/, kjøres de også.
+TESTER = re.compile(r"^(felles/(Sources|Package|Kalender/|KalenderSkjermerMac/|Handle/|Regnskap/|Epost/|Pausespill/)"
+                    r"|(almanakk|gjoreliste|budsjett|mote|regnskap|brev|jobb)-(ios|mac)/.*\.swift$|tester/(?!edge/))")
+EDGE = re.compile(r"^((regnskap|budsjett)-ios/supabase/|supabase/functions/|tester/edge/)")
 
 
 def regex(monster):
@@ -64,16 +68,23 @@ def main():
         if treffer(filer, paths):
             apper.append({"app": app, "prosjekt": prosjekt, "skjema": skjema,
                           "plattform": "iOS" if app.endswith("-ios") else "macOS"})
+    # Swift-testene er en jobb på linje med appene (Tor 22.12.2026: testene kjører i hvert prøvebygg), så de følger med når
+    # kjøringen deles eller flyttes. Edge-testene går på Linux.
+    berorte = [f for f in filer if TESTER.match(f)]
+    if berorte:
+        apper.append({"app": "tester", "filer": "\n".join(berorte[:400])})
+    edge = any(EDGE.match(f) for f in filer)
     print(json.dumps(apper, ensure_ascii=False, indent=1))
     ut = os.environ.get("GITHUB_OUTPUT")
     if ut:
         with open(ut, "a") as f:
             f.write("apper=" + json.dumps(apper) + "\n")
             f.write("antall=" + str(len(apper)) + "\n")
+            f.write("edge=" + ("true" if edge else "false") + "\n")
     sammendrag = os.environ.get("GITHUB_STEP_SUMMARY")
     if sammendrag:
         with open(sammendrag, "a") as f:
-            f.write("Prøvebygg: " + (", ".join(a["app"] for a in apper) or "ingen Apple-apper endret") + "\n")
+            f.write("Prøvebygg: " + (", ".join(a["app"] for a in apper) or "ingen Apple-apper endret") + (", edge-tester" if edge else "") + "\n")
 
 
 if __name__ == "__main__":

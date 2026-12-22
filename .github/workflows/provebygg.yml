@@ -14,6 +14,9 @@ on:
       apper:
         description: "Appene som gjenstår, med maskin (JSON fra mac-vakt.py)"
         required: true
+      edge:
+        description: "true når Edge-testene ikke var grønne ennå"
+        default: "false"
 
 concurrency:
   group: provebygg-${{ github.ref }}
@@ -32,6 +35,7 @@ jobs:
     outputs:
       apper: ${{ inputs.apper || steps.v.outputs.apper || '[]' }}
       antall: ${{ steps.p.outputs.antall || '1' }}
+      edge: ${{ inputs.edge || steps.p.outputs.edge }}
       flytt: ${{ steps.v.outputs.flytt }}
       anslag_mac: ${{ steps.v.outputs.anslag_mac }}
       anslag_github: ${{ steps.v.outputs.anslag_github }}
@@ -137,7 +141,25 @@ jobs:
             xcodebuild -downloadPlatform watchOS
           fi
 
+      - name: Mellomlager for testene (bare på GitHub – Macen har sitt eget)
+        if: matrix.app.app == 'tester' && runner.environment == 'github-hosted'
+        uses: actions/cache@v4
+        with:
+          path: tester/.build
+          key: tester-${{ hashFiles('tester/Package.swift') }}-${{ github.sha }}
+          restore-keys: tester-${{ hashFiles('tester/Package.swift') }}-
+
+      # Testene av den delte koden og regnereglene (tester/, Tor 22.12.2026). Bare modulene endringen berører. Rød test = rødt prøvebygg.
+      - name: Kjør testene
+        if: matrix.app.app == 'tester'
+        env:
+          FILER: ${{ matrix.app.filer }}
+        run: |
+          [ "$RUNNER_ENVIRONMENT" = github-hosted ] || export TESTER_BYGG="$HOME/Library/Caches/kal-tester"
+          tester/kjor.sh --endret <<<"$FILER"
+
       - name: Kompiler ${{ matrix.app.app }} (uten signering)
+        if: matrix.app.app != 'tester'
         env:
           PROSJEKT: ${{ matrix.app.prosjekt }}
           SKJEMA: ${{ matrix.app.skjema }}
@@ -175,8 +197,21 @@ jobs:
           fi
           echo "✓ $APP kompilerer" >> "$GITHUB_STEP_SUMMARY"
 
+  edge-tester:
+    needs: plan
+    if: needs.plan.outputs.edge == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    name: kompiler edge-tester
+    steps:
+      - uses: actions/checkout@v4
+      - name: Kjør Edge-testene
+        run: |
+          npm install --silent --prefix "$RUNNER_TEMP/deno" deno@2
+          DENO="$RUNNER_TEMP/deno/node_modules/.bin/deno" tester/edge/kjor.sh
+
   rydd:
-    needs: [plan, kompiler]
+    needs: [plan, kompiler, edge-tester]
     if: always()
     runs-on: ubuntu-latest
     permissions:
