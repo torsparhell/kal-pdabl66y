@@ -198,12 +198,15 @@ final class API {
 
     /// Kall utenfor PostgREST (Edge-funksjoner og Storage) med Tors innlogging.
     func raw(_ path: String, method: String = "POST", body: Data? = nil,
-             contentType: String = "application/json", timeout: TimeInterval = 120) async throws -> Data {
+             contentType: String = "application/json", timeout: TimeInterval = 120, query: [URLQueryItem] = []) async throws -> Data {
         guard let s = session else { throw APIError.notLoggedIn }
         if s.expires_at - 60 < Date().timeIntervalSince1970 { try await refresh() }
         for attempt in 0..<2 {
             guard let token = session?.access_token else { throw APIError.notLoggedIn }
-            var req = URLRequest(url: Config.url.appendingPathComponent(path))
+            var url = Config.url.appendingPathComponent(path)
+            if !query.isEmpty { url.append(queryItems: query) }
+            var req = URLRequest(url: url)
+            req.cachePolicy = .reloadIgnoringLocalCacheData   // en fil som er markert på en annen enhet, har samme adresse
             req.httpMethod = method
             req.timeoutInterval = timeout
             req.setValue(Config.key, forHTTPHeaderField: "apikey")

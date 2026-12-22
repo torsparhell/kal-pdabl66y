@@ -62,6 +62,8 @@ struct MacPlanlagtEditor: View {
     @State private var ut = true
     @State private var belopTekst = ""
     @State private var forkast = false
+    /// Raden slik den sto da skjemaet ble åpnet eller sist lagret
+    @State private var apnet: Planlagt?
 
     private var erNy: Bool { !lager.alle.contains { $0.id == planlagt.id } }
 
@@ -121,6 +123,7 @@ struct MacPlanlagtEditor: View {
         .onAppear {
             ut = planlagt.belop <= 0
             belopTekst = planlagt.belop == 0 ? "" : String(format: "%.2f", abs(planlagt.belop)).replacingOccurrences(of: ".", with: ",")
+            if apnet == nil { apnet = planlagt }
         }
         // Når skjemaet lukkes, ved appbytte og (nytt 21.12.2026, felles/Autolagring) når appen avsluttes
         .lagreVedBortgang { autolagre() }
@@ -131,13 +134,13 @@ struct MacPlanlagtEditor: View {
     }
 
     private func autolagre() {
-        guard !erNy, !forkast else { return }
+        guard !erNy, !forkast, let for_ = apnet else { return }
         oppdater()
-        if let gammel = lager.alle.first(where: { $0.id == planlagt.id }), gammel != planlagt {
-            let p = planlagt, s = store
-            // ⌘Q: en Task rekker aldri å kjøre, så endringen legges rett i køen på disk (feiljakt 2026-12-22-ff-budsjett-1)
-            if Store.avslutter { s.skrivNa("planlagt_lagre", lager.endring(p)); return }
-            Task { await PlanlagteLager.shared.lagre(p, s) }
-        }
+        guard for_ != planlagt else { return }   // bare det Tor har endret, ikke det som er endret i lista imens
+        let p = planlagt, s = store
+        apnet = p
+        // ⌘Q: en Task rekker aldri å kjøre, så endringen legges rett i køen på disk (feiljakt 2026-12-22-ff-budsjett-1)
+        if Store.avslutter { s.skrivNa("planlagt_lagre", lager.endring(p, apnet: for_)); return }
+        Task { await PlanlagteLager.shared.lagre(p, apnet: for_, s) }
     }
 }

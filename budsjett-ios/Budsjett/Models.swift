@@ -339,6 +339,11 @@ extension Date {
         let c = Self.budsjettkalender
         return c.date(from: c.dateComponents([.year, .month], from: self))!
     }
+    /// Hele måneder fram til måneden `d` ligger i. Samme kalender som forsteIManed: med telefonens tidssone ble desember–juli
+    /// seks måneder i stedet for sju i utlandet, fordi sommertiden flytter midnatt (kontroll 2026-12-22-slutt-apper-2).
+    func manederTil(_ d: Date) -> Int {
+        Self.budsjettkalender.dateComponents([.month], from: forsteIManed, to: d.forsteIManed).month ?? 0
+    }
     func leggTilManeder(_ n: Int) -> Date { Self.budsjettkalender.date(byAdding: .month, value: n, to: self)! }
 }
 

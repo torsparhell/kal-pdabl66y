@@ -64,3 +64,14 @@ Deno.test("Møter: Claude får møtetida i norsk tid, sommer og vinter, og rikti
   lik(norskTid("2026-12-31T23:00:00+00:00", true), "2027-01-01");
   lik([norskTid(null), norskTid("tull")], ["", ""]);
 });
+
+Deno.test("To opptak av samme sak: begge referatene beholdes, og samme opptak byttes ut på sin plass", async () => {
+  const { medReferat, referatListe } = await hent("supabase/functions/mote-sakreferat/index.ts", ["medReferat", "referatListe"]);
+  const r = (id: string, t = "x") => ({ opptak_id: id, punkter: [{ t: 0, tekst: t }] });
+  const to = medReferat(r("1"), r("2"));   // den gamle formen (ett referat) inn
+  assert.deepEqual(referatListe(to).map((x: any) => x.opptak_id), ["2", "1"]);
+  assert.equal(to.tidligere[0].tidligere, undefined);
+  const nytt = medReferat(to, r("1", "ny"));   // første opptak fortsatte
+  assert.deepEqual(referatListe(nytt).map((x: any) => [x.opptak_id, x.punkter[0].tekst]), [["2", "x"], ["1", "ny"]]);
+  assert.equal("tidligere" in medReferat(null, r("1")), false);
+});

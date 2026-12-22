@@ -108,4 +108,84 @@ final class MoteKoTester: XCTestCase {
     }
 }
 
+/// Markering i samme PDF på Mac og iPhone (kontroll 2026-12-22-slutt-apper-5). Dokumentlageret er etterlignet i minnet.
+@MainActor
+final class MarkeringTester: XCTestCase {
+    final class Lager: @unchecked Sendable {
+        let las = NSLock(); var filer: [String: (versjon: Int, data: String)] = [:]; var rader: [[String: Any]] = []; var nr = 0
+        func legg(_ sti: String, _ data: String) { las.withLock { nr += 1; filer[sti] = (nr, data) } }
+        func les(_ sti: String) -> String? { las.withLock { filer[sti]?.data } }
+        func svar(_ k: NettKall) -> (Int, String) {
+            let sti = k.sti.components(separatedBy: "/mote/").last ?? ""
+            if k.sti.hasSuffix("/object/copy") {
+                let til = k.json["destinationKey"] as? String ?? ""
+                if les(til) != nil { return (409, "Duplicate") }
+                legg(til, les(k.json["sourceKey"] as? String ?? "") ?? ""); return (200, "{}")
+            }
+            if k.sti.contains("/object/info/") { return las.withLock { filer[sti].map { (200, "{\"version\":\"v\($0.versjon)\",\"size\":\($0.data.utf8.count)}") } ?? (404, "{}") } }
+            if k.sti.contains("/object/mote/") {
+                if k.metode == "GET" { return les(sti).map { (200, $0) } ?? (404, "{}") }
+                legg(sti, String(data: k.kropp, encoding: .utf8) ?? ""); return (200, "{}")
+            }
+            if k.metode == "POST", k.sti.hasSuffix("/mote_dokumenter") { las.withLock { rader.append(k.json) } }
+            return (200, "[]")
+        }
+    }
+    var s: Store!, l: Lager!, dok: Dokument!
+    let sti = "2026/x/sak.pdf"
+    override func setUp() async throws {
+        FalsktNett.sett { _ in (200, #"{"access_token":"a","refresh_token":"r","expires_in":99999999,"user":{"email":"test@test.no"}}"#) }
+        try await API.shared.signIn(email: "test@test.no", password: "x")
+        let lager = Lager(); l = lager; lager.legg(sti, "original")
+        FalsktNett.sett { lager.svar($0) }
+        s = Store()
+        dok = Dokument(id: UUID().uuidString, filnavn: "sak.pdf", mime: "application/pdf", sti: sti, rolle: "sakspapir", mottatt: "2026-12-22T10:00:00Z", status: "ferdig")
+    }
+    func apne() async throws -> URL { try await s.apne(dok)! }
+    func innhold(_ f: URL) -> String { (try? String(contentsOf: f, encoding: .utf8)) ?? "" }
+    func marker(_ f: URL, _ t: String) async throws { try t.write(to: f, atomically: true, encoding: .utf8); try await s.lagreMarkering(fil: f, dok: dok, for_: nil) }
+
+    func testMarkeringFraDenAndreEnhetenVisesHer() async throws {
+        var f = try await apne(); XCTAssertEqual(innhold(f), "original")
+        l.legg(sti, "markert på iPhone")
+        f = try await apne(); XCTAssertEqual(innhold(f), "markert på iPhone")
+        try await marker(f, "markert på begge")
+        XCTAssertEqual(l.les(sti), "markert på begge"); XCTAssertEqual(l.les(sti + ".original"), "markert på iPhone")
+        XCTAssertTrue(l.rader.isEmpty)
+    }
+    func testMarkeringSkriverAldriOverDenAndreEnheten() async throws {
+        let f = try await apne()
+        l.legg(sti, "markert på iPhone")   // mens arket står åpent her
+        try await marker(f, "markert på Mac")
+        XCTAssertEqual(l.les(sti), "markert på iPhone")
+        XCTAssertEqual(l.rader.count, 1); XCTAssertEqual(l.rader.first?["filnavn"] as? String, "sak (markert på Mac).pdf")
+        let kopi = l.rader.first?["sti"] as? String ?? ""
+        XCTAssertEqual(l.les(kopi), "markert på Mac")
+        try await marker(f, "mer på Mac")   // neste lagring i samme ark
+        XCTAssertEqual(l.les(kopi), "mer på Mac"); XCTAssertEqual(l.rader.count, 1)
+        let igjen = try await apne(); XCTAssertEqual(innhold(igjen), "markert på iPhone")
+    }
+    func testUsendtMarkeringBeholdesOgSendesSenere() async throws {
+        let f = try await apne(), lager = l!
+        FalsktNett.utenNett()
+        try "markert uten nett".write(to: f, atomically: true, encoding: .utf8)
+        MarkeringLager.lagre(fil: f, dok: dok, store: s, for_: nil)
+        await vent("feilen vises") { Feilbanner.shared.feil != nil }
+        FalsktNett.sett { lager.svar($0) }
+        let igjen = try await apne(); XCTAssertEqual(innhold(igjen), "markert uten nett")
+        await vent("markeringen er sendt") { lager.les(self.sti) == "markert uten nett" && !Filmerke.les(f).usendt }
+    }
+}
+
+final class ReferatTester: XCTestCase {
+    func testFlereOpptakAvSammeSak() throws {
+        let r = try JSONDecoder().decode(SakReferat.self, from: Data(#"{"opptak_id":"2","overskrift":"To","punkter":[{"t":1,"tekst":"b"}],"tegn":9,"tidligere":[{"opptak_id":"1","punkter":[{"t":2,"tekst":"a"}]}]}"#.utf8))
+        var k = sak("a"); k.referat = r
+        XCTAssertEqual(k.referater.map(\.opptak_id), ["2", "1"])
+        k.referat = try JSONDecoder().decode(SakReferat.self, from: Data(#"{"opptak_id":"1","punkter":[{"t":2,"tekst":"a"}]}"#.utf8))
+        XCTAssertEqual(k.referater.count, 1, "den gamle formen leses som før")
+        XCTAssertEqual(try JSONDecoder().decode(SakReferat.self, from: JSONEncoder().encode(r)), r)
+    }
+}
+
 private typealias UserDefaults = MoteKjerne.UserDefaults

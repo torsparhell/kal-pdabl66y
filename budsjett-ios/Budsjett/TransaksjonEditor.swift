@@ -254,6 +254,7 @@ struct DelRad: View {
             if let k = del.kategori_id { valg = .kategori(k) }
         }
         .onChange(of: tekst) { _, n in del.belop = (tolkBelop(n) ?? 0) * (ut ? -1 : 1) }
+        .onChange(of: ut) { _, u in del.belop = (tolkBelop(tekst) ?? 0) * (u ? -1 : 1) }   // delene bytter fortegn med summen
         .onChange(of: valg) { _, n in if case .kategori(let id) = n { del.kategori_id = id } else { del.kategori_id = nil } }
     }
 }
