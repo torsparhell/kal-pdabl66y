@@ -310,6 +310,11 @@
    "delt": [
     "trening/supabase/_felles"
    ]
+  },
+  {
+   "slug": "commit-logg",
+   "mappe": "supabase/functions/commit-logg",
+   "verify_jwt": false
   }
  ]
 }

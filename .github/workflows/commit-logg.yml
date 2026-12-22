@@ -4,7 +4,8 @@
 #
 # Tar alltid de siste 100 commitene, så commits som ble pushet med [skip ci] (der GitHub ikke starter
 # noen workflow) blir med neste gang. Finnes en commit fra før, hoppes den over.
-# Trenger hemmeligheten SUPABASE_ACCESS_TOKEN (samme som edge-utlegg.yml).
+# Ingen nøkkel (22.12.2026): jobben beviser hvem den er med GitHubs OIDC-token, og Edge-funksjonen commit-logg kan bare legge til
+# nye rader i git_commits. Er funksjonen ikke lagt ut ennå (404), gis en advarsel – neste kjøring tar igjen de siste 100.
 
 name: Commit-logg → Supabase
 
@@ -19,13 +20,12 @@ concurrency:
 
 permissions:
   contents: read
+  id-token: write   # OIDC-token til Edge-funksjonen commit-logg
 
 jobs:
   logg:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    env:
-      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,7 +35,7 @@ jobs:
       - name: Skriv commitene til git_commits
         run: |
           python3 - <<'PY'
-          import json, os, secrets, subprocess, urllib.request
+          import json, os, subprocess, urllib.error, urllib.request
           ut = subprocess.run(
               ["git", "log", "-100", "--format=%H%x1f%cI%x1f%an%x1f%B%x1e"],
               capture_output=True, text=True, check=True).stdout
@@ -46,26 +46,22 @@ jobs:
                   continue
               sha, tid, navn, melding = blokk.split("\x1f", 3)
               rader.append({"sha": sha, "tid": tid, "forfatter": navn, "melding": melding.strip()})
-          data = json.dumps(rader, ensure_ascii=False)
-          tag = "c" + secrets.token_hex(6)
-          while f"${tag}$" in data:
-              tag = "c" + secrets.token_hex(6)
-          sql = (
-              "insert into public.git_commits (sha, tid, forfatter, melding) "
-              "select sha, tid, forfatter, melding from jsonb_to_recordset("
-              f"${tag}${data}${tag}$::jsonb) as r(sha text, tid timestamptz, forfatter text, melding text) "
-              "on conflict (sha) do nothing returning sha;"
-          )
-          token = os.environ.get("SUPABASE_ACCESS_TOKEN")
-          if not token:
-              raise SystemExit("Mangler SUPABASE_ACCESS_TOKEN")
-          req = urllib.request.Request(
-              "https://api.supabase.com/v1/projects/oqdjxiokzjepznvhbvkn/database/query",
-              data=json.dumps({"query": sql}).encode(),
-              headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json",
-                       "User-Agent": "commit-logg"},
-              method="POST")
-          with urllib.request.urlopen(req, timeout=60) as svar:
-              nye = json.loads(svar.read() or b"[]")
-          print(f"{len(rader)} commits lest, {len(nye)} nye lagt inn i git_commits")
+          def hent(req):
+              with urllib.request.urlopen(req, timeout=60) as svar:
+                  return json.loads(svar.read())
+          token = hent(urllib.request.Request(
+              os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"] + "&audience=commit-logg",
+              headers={"Authorization": "Bearer " + os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]}))["value"]
+          try:
+              svar = hent(urllib.request.Request(
+                  "https://oqdjxiokzjepznvhbvkn.supabase.co/functions/v1/commit-logg",
+                  data=json.dumps(rader, ensure_ascii=False).encode(),
+                  headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json", "User-Agent": "commit-logg"},
+                  method="POST"))
+          except urllib.error.HTTPError as e:
+              if e.code != 404:
+                  raise
+              print("::warning title=Commit-logg::Edge-funksjonen commit-logg er ikke lagt ut (Actions → Edge-funksjoner → Supabase → funksjoner: commit-logg).")
+              raise SystemExit(0)
+          print(f"{svar['lest']} commits lest, {svar['nye']} nye lagt inn i git_commits")
           PY

@@ -48,11 +48,10 @@ jobs:
         with:
           fetch-depth: 100
       # Festet til commiten grenen v1 pekte på 22.12.2026 (v1.7.3), så en kapret action ikke kan bytte kode under oss.
-      # CLI-versjonen er fortsatt «latest»: en fast versjon bør settes av noen som kan prøve utleggingen med den.
+      # CLI-en er også festet (den som var «latest» 22.12.2026). Bytter du versjon: kjør kontrollen (Run workflow uten navn) etterpå.
       - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
         with:
-          version: latest
-          # Uten nøkkelen slår GitHub av oppslaget av «latest» (rate limit) – første kjøring 12.12.2026 feilet slik.
+          version: 2.122.1
           github-token: ${{ github.token }}
       - name: Legg ut endrede funksjoner
         if: github.event_name == 'push'
