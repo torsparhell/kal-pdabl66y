@@ -75,3 +75,8 @@ bryter): legg det i `TILLATT`, øk versjonen i `config.yaml`, og oppdater tilleg
 `knapp-kart`) berøres ikke – de kan fortsatt legges til bare i databasen.
 
 Selvtest uten nett (oppdiktede hendelser): `node brev-lytter/lytter.test.mjs`
+
+## 0.7.1: kontoene hentes raskt igjen etter en feil (22.12.2026)
+Feilet den første hentingen av kontoene ved oppstart (nettet var ikke oppe ennå etter omstart eller strømbrudd), ventet
+lytteren en halvtime før neste forsøk, og lyttet ikke på noen innboks imens. Nå prøver den igjen etter 30 s, 1 min,
+2 min og så videre (dobling opp til en halvtime), og går tilbake til halvtimesrytmen når kontoene er hentet.

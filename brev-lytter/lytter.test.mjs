@@ -2,7 +2,7 @@
 // Kjør: node brev-lytter/lytter.test.mjs
 import assert from "node:assert/strict";
 process.env.BREV_LYTTER_SELVTEST = "1";
-const { vurderTrykk, settUtgangspunkt, sjekkKall, sjekkVeksle, forSent, TILLATT } = await import("./lytter.mjs");
+const { vurderTrykk, settUtgangspunkt, sjekkKall, sjekkVeksle, forSent, TILLATT, kontoVentetid } = await import("./lytter.mjs");
 
 let antall = 0;
 const prøv = (navn, f) => { f(); antall++; console.log("  ok  " + navn); };
@@ -154,6 +154,16 @@ prøv("veksle får bare lese entiteter i lista (ingen sti-triks)", () => {
 prøv("lista er liten og har ingenting utenfor bilen", () => {
   assert.equal(TILLATT.length, 12);
   for (const t of TILLATT) assert.match(t.entitet, /^(climate|switch|select|cover|lock)\.blodstrupmoen_/);
+});
+
+console.log("Kontoene hentes igjen");
+prøv("feilet henting prøves igjen etter 30 s, 1 min, 2 min, aldri senere enn en halvtime", () => {
+  assert.equal(kontoVentetid(0), 30 * 60_000);
+  assert.equal(kontoVentetid(1), 30_000);
+  assert.equal(kontoVentetid(2), 60_000);
+  assert.equal(kontoVentetid(3), 120_000);
+  assert.equal(kontoVentetid(7), 30 * 60_000);
+  assert.equal(kontoVentetid(500), 30 * 60_000);
 });
 
 console.log(`\n${antall} prøver, alle gikk.`);

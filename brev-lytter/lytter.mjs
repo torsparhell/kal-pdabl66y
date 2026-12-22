@@ -242,6 +242,16 @@ function stoppAlle() {
 
 const UTE = ["unknown", "unavailable"];
 /** Et trykk som er eldre enn dette når vi får det, er ikke et trykk nå (gammel tilstand som kommer tilbake). */
+/**
+ * Ventetiden før kontoene hentes igjen: en halvtime når siste henting gikk (nye kontoer eller passord fanges opp
+ * innen da), ellers 30 s, 1 min, 2 min … med dobling opp til en halvtime.
+ */
+export const KONTO_RYTME_MS = 30 * 60_000;
+export function kontoVentetid(feilPåRad) {
+  if (!(feilPåRad > 0)) return KONTO_RYTME_MS;
+  return Math.min(30_000 * 2 ** Math.min(feilPåRad - 1, 10), KONTO_RYTME_MS);
+}
+
 export const TRYKK_MAKS_ALDER_MS = 15_000;
 
 const tidMs = (s) => {
@@ -472,9 +482,13 @@ if (!SELVTEST) logg(RESERVE ? "Brev-lytteren starter som reserve" : "Brev-lytter
 if (SELVTEST) {
   // lastet av lytter.test.mjs: ingen forbindelser
 } else if (!RESERVE) {
+  // Feiler hentingen (nettet er ikke oppe ennå etter omstart eller strømbrudd), prøves det igjen etter 30 s, 1 min,
+  // 2 min … – ikke først om en halvtime, for så lenge lytter den ikke på noen innboks (2026-12-21-ny-brev-2)
+  let feilPåRad = 0;
   while (true) {
-    try { await oppdaterKontoer(); } catch (e) { logg("kunne ikke hente kontoene:", e.message); }
-    await vent(30 * 60_000);   // nye kontoer eller passord fanges opp innen en halvtime
+    try { await oppdaterKontoer(); feilPåRad = 0; }
+    catch (e) { feilPåRad += 1; logg("kunne ikke hente kontoene:", e.message, `– nytt forsøk om ${Math.round(kontoVentetid(feilPåRad) / 1000)} s`); }
+    await vent(kontoVentetid(feilPåRad));
   }
 } else {
   // Reserve: sjekk hvert 2. minutt om Home Assistant-lytteren lever
