@@ -189,17 +189,15 @@ private fun TidValg(m: Maltid, onLukk: () -> Unit) {
     val kl = rememberTimePickerState(start.hour, start.minute, true)
     var dag by remember { mutableStateOf(start.toLocalDate()) }
     var feil by remember { mutableStateOf<String?>(null) }
-    AlertDialog(onDismissRequest = onLukk, text = {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { dag = dag.minusDays(1) }) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "Dagen før") }
-                Text(dagTekst(dag), textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-                IconButton(enabled = dag.isBefore(Klokke.idag()), onClick = { dag = dag.plusDays(1) }) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, "Dagen etter") }
-            }
-            Spacer(Modifier.height(12.dp)); TimeInput(kl)
-            feil?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        }
-    }, confirmButton = { TextButton(onClick = {
+    FeltArk(onLukk, "Lagre tiden", onLagre = {
         feil = Handling.settTid(ctx, m.id, dag.atTime(LocalTime.of(kl.hour, kl.minute)).atZone(Klokke.sone).toInstant()); if (feil == null) onLukk()
-    }) { Text("Lagre tiden") } }, dismissButton = { TextButton(onClick = onLukk) { Text("Avbryt") } })
+    }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { dag = dag.minusDays(1) }) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "Dagen før") }
+            Text(dagTekst(dag), textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+            IconButton(enabled = dag.isBefore(Klokke.idag()), onClick = { dag = dag.plusDays(1) }) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, "Dagen etter") }
+        }
+        Spacer(Modifier.height(12.dp)); TimeInput(kl)
+        feil?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
 }

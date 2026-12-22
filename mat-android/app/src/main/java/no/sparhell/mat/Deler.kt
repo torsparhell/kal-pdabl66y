@@ -77,6 +77,21 @@ fun NaeringRad(vises: List<Mal>, sum: (Naering) -> Double, strek: Boolean, modif
     }
 }
 
+/**
+ * Lite ark med ett felt og knappene under. Ark, ikke dialog: en dialog med tekstfelt kan sende Compose i evig løkke (også sett i Vaner 15.12.2026).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FeltArk(onLukk: () -> Unit, lagre: String, kanLagre: Boolean = true, onLagre: () -> Unit, ekstra: @Composable RowScope.() -> Unit = {}, felt: @Composable ColumnScope.() -> Unit) =
+    ModalBottomSheet(onDismissRequest = onLukk, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 20.dp).padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            felt()
+            Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onLukk) { Text("Avbryt") }; ekstra(); Spacer(Modifier.weight(1f)); Button(enabled = kanLagre, onClick = onLagre) { Text(lagre) }
+            }
+        }
+    }
+
 /** − tall + */
 @Composable
 fun Teller(tekst: String, hva: String, onMinus: () -> Unit, onPluss: () -> Unit, onTrykk: (() -> Unit)? = null) = Row(verticalAlignment = Alignment.CenterVertically) {

@@ -68,9 +68,7 @@ fun InnstillingerSkjerm(d: Data, onTilbake: () -> Unit, onNaering: () -> Unit, o
             if (kl != null) Rad("Klokkeslett", "%02d:%02d".format(kl / 60, kl % 60)) { klokke = true }
             if (klokke) {
                 val t = rememberTimePickerState((kl ?: (19 * 60)) / 60, (kl ?: 0) % 60, true)
-                AlertDialog(onDismissRequest = { klokke = false }, text = { TimeInput(t) },
-                    confirmButton = { TextButton(onClick = { sett(t.hour * 60 + t.minute); klokke = false }) { Text("Slå på påminnelsen") } },
-                    dismissButton = { TextButton(onClick = { klokke = false }) { Text("Avbryt") } })
+                FeltArk({ klokke = false }, "Slå på påminnelsen", onLagre = { sett(t.hour * 60 + t.minute); klokke = false }) { TimeInput(t) }
             }
         }
         Overskrift("De andre appene dine")
@@ -165,10 +163,10 @@ fun NaeringSkjerm(d: Data, onTilbake: () -> Unit) {
     skriv?.let { n ->
         var t by remember(n) { mutableStateOf(d.inn.mal.firstOrNull { it.naering == n }?.tall?.let(::tall) ?: "") }
         val x = t.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 && it < 10000 }
-        AlertDialog(onDismissRequest = { skriv = null },
-            text = { OutlinedTextField(t, { t = it.take(6) }, label = { Text("${n.tekst} per dag, ${n.enhet}") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)) },
-            confirmButton = { TextButton(enabled = x != null, onClick = { Handling.settMal(ctx, n) { x }; skriv = null }) { Text("Lagre målet") } },
-            dismissButton = { Row { TextButton(onClick = { Handling.settMal(ctx, n) { null }; skriv = null }) { Text("Uten mål") }; TextButton(onClick = { skriv = null }) { Text("Avbryt") } } })
+        FeltArk({ skriv = null }, "Lagre målet", x != null, { Handling.settMal(ctx, n) { x }; skriv = null },
+            ekstra = { TextButton(onClick = { Handling.settMal(ctx, n) { null }; skriv = null }) { Text("Uten mål") } }) {
+            OutlinedTextField(t, { t = it.take(6) }, label = { Text("${n.tekst} per dag, ${n.enhet}") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+        }
     }
 }
 

@@ -77,6 +77,14 @@ jobs:
           name: Mat-testrapport
           path: mat-android/app/build/reports/tests/
 
+      - name: Skjermbilder med oppdiktede data (bare prøvegrener)
+        if: always() && github.ref != 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mat-skjermbilder
+          path: mat-android/app/build/skjermbilder/
+          if-no-files-found: ignore
+
       # Etter testene (gjennomgang 21.12.2026): testkoden skal aldri ha signeringsnøkkelen i miljøet
       - name: Legg signeringsnøkkelen på plass
         env:

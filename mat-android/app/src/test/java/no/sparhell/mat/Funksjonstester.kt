@@ -210,7 +210,7 @@ class Funksjonstester {
     fun kalorier_finnes_ingen_steder_foer_hun_slaar_dem_paa() {
         startMed(Data(listOf(m("a", "Testgryte")))); start()
         fun ingen(hvor: String) { assertFalse("kcal i $hvor", finnes("kcal", del = true) || finnesB("kcal", del = true)); assertFalse("kalorier i $hvor", finnes("kalori", del = true) || finnesB("kalori", del = true)) }
-        ingen("I dag"); trykk("Testgryte"); ingen("måltidet"); trykk("Testgryte".let { "Legg til" }); ingen("legg til")
+        ingen("I dag"); trykk("Testgryte"); ingen("måltidet"); trykk("Legg til"); ingen("legg til")
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle()
         if (!finnes("Mønstre")) trykkB("Tilbake")
         trykk("Kalender"); ingen("Kalender"); trykk("Mønstre"); ingen("Mønstre"); trykk("I dag")
@@ -374,6 +374,24 @@ class Funksjonstester {
     }
 
     @Test
+    fun dagen_paa_et_maaltid_endres_fra_tittelen() {
+        startMed(Data(listOf(m("a", "Testgryte")))); start()
+        trykk("Testgryte"); trykk("${maltidNavn(data().maltid("a")!!.tid)} kl. ${data().maltid("a")!!.tid.atZone(Klokke.sone).format(Kl)}")
+        trykkB("Dagen før"); trykk("Lagre tiden")
+        assertEquals(naa.minusSeconds(3600 + 86400), data().maltid("a")!!.tid)
+    }
+
+    @Test
+    fun paaminnelse_slaas_paa_med_klokkeslett_og_av_igjen() {
+        startMed(Data()); start()
+        trykkB("Innstillinger"); trykk("Minn meg på å logge")
+        assertNull("Av til hun har valgt tid", data().inn.paminnelse)
+        trykk("Slå på påminnelsen"); assertEquals(19 * 60, data().inn.paminnelse)
+        assertTrue(finnes("19:00"))
+        trykk("Minn meg på å logge"); assertNull(data().inn.paminnelse)
+    }
+
+    @Test
     fun paaminnelse_er_av_og_gaar_til_valgt_tid() {
         assertNull(Data().inn.paminnelse)
         val sone = java.time.ZoneId.of("Europe/Oslo")
@@ -389,6 +407,22 @@ class Funksjonstester {
         assertTrue(finnes("Tallene dine er skjult"))
         rule.runOnUiThread { Skjul.aktiv.value = false }; rule.waitForIdle()
         assertTrue(finnes("Claude"))
+    }
+
+    /** Skjermbilder med oppdiktede data, lagt ved kjøringen på prøvegrenene, så skjermene kan ses mot skissen. */
+    @Test
+    fun skjermbilder() {
+        fun bilde(navn: String) { com.github.takahirom.roborazzi.captureScreenRoboImage("build/skjermbilder/$navn.png") }
+        mat["ean"] = 200 to """{"funnet":false,"navn":"Testkjeks"}"""
+        startMed(Data(mye + listOf(m("s", "Testsuppe med egg", 0, listOf(v("Testsuppe", 5.0, 300.0), v("Egg", 12.0))), m("s2", "Testsuppe med egg", 1)),
+            Innstillinger(listOf(Mal(Naering.PROTEIN, 80.0), Mal(Naering.FIBER, 25.0), Mal(Naering.SUKKER, 50.0), Mal(Naering.KARBO)), endret = 1)))
+        Kilder.drikke.value = mapOf(idag to Drikke(1500, 2))
+        start(); bilde("1-idag")
+        trykk("Kalender"); bilde("2-kalender"); trykk("Mønstre"); bilde("3-monstre"); trykk("I dag")
+        rule.runOnUiThread { Tolker.start(ctx, "to testskiver", null, null) }
+        vent("måltidet") { finnes("Testskiver") }
+        trykk("Testskiver"); bilde("4-maltid"); trykkB("Tilbake")
+        trykkB("Innstillinger"); bilde("5-innstillinger"); trykk("Næring og mål"); bilde("6-maal"); trykkB("Tilbake"); trykk("Tema og ikon"); bilde("7-tema")
     }
 
     @Test
