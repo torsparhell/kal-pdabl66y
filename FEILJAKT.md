@@ -1,5 +1,7 @@
 # Feiljakt – finne feil før Tor gjør det
 
+**Før du ber Tor om noe eller melder et sikkerhetsfunn:** les «AVKLART MED TOR» øverst i `ctx` id `sikkerhetskart`. Det som står der, tas aldri opp igjen (Tor 22.12.2026).
+
 Laget 4.12.2026 (Tor: «sett opp en rutinemessig gjennomgang for å lete etter bugs og fikse dem før jeg oppdager dem selv»).
 Gjelder alle appene. Les denne før du leter etter feil, og når du bygger noe nytt – mønstrene under er de som har gitt Tor feil før.
 

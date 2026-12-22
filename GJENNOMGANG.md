@@ -34,7 +34,8 @@ En gjennomgang kan kjøres uten abonnementskvote: `python3 .github/scripts/gjenn
 ## Fremgangsmåte
 ### 0a. Sikkerhet først: kjør prøvene, ikke les en gammel rapport (Tor 22.12.2026)
 Gjelder **hver** gjennomgang som har med sikkerhet å gjøre, også «se over alt». Tar ca. fem minutter.
-1. Les sikkerhetskartet: `select tekst from ctx where id='sikkerhetskart'` – hva som er åpent, hva som er lukket og hvordan det prøves, og
+1. Les sikkerhetskartet: `select tekst from ctx where id='sikkerhetskart'` – **øverst står «AVKLART MED TOR»: det tas aldri
+   opp igjen, og nye avklaringer føres der i samme svar** (Tor 22.12.2026). Resten er hva som er åpent, hva som er lukket og hvordan det prøves, og
    alle veier inn og ut. (Detaljer om åpne hull står bare der, aldri i dette offentlige repoet.)
 2. Kjør prøvene. Det som er rødt, er et funn, uansett hva en tidligere rapport sier:
    - `supabase/sikkerhet/prover.sql` – hele fila i `execute_sql`. Rettigheter, åpne funksjoner, falske krasjrapporter og feilmeldinger,
