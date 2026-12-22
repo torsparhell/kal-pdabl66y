@@ -108,6 +108,15 @@ select 'Funksjoner som leser hvelvet uten egen sjekk, kan ikke kjøres av anon, 
              or (has_schema_privilege('authenticated', n.oid, 'usage') and has_function_privilege('authenticated', p.oid, 'execute'))
              or (has_schema_privilege('kjoring', n.oid, 'usage') and has_function_privilege('kjoring', p.oid, 'execute')))) x;
 
+-- Sluttkontroll 22.12.2026 (slutt-tilgang-1): står ikke pg_temp sist i søkestien, leter Postgres først blant midlertidige
+-- tabeller, og dem får kjøringene lage. Nye funksjoner: «set search_path to ''» eller «… , pg_temp» til slutt.
+insert into svar (prove, ok, merknad)
+select 'Funksjoner med utvidede rettigheter bruker alltid de ekte tabellene (tom søkesti, eller pg_temp sist)', count(*) = 0, string_agg(p.oid::regprocedure::text, ', ')
+  from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+ where p.prosecdef and n.nspname in ('public', 'innsamling', 'fiken', 'backup', 'budsjett', 'arkiv', 'fikentest')
+   and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
+   and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c ~ '^search_path=(""|.*pg_temp\s*)$');
+
 -- Engangskoden: gjetting stenger koden, og en brukt eller utløpt kode virker ikke. Selve nøklene leses aldri ut.
 do $$
 declare riktig text; galt text := ''; i int;
@@ -279,6 +288,26 @@ insert into svar (prove, ok, merknad)
 select 'Kjøringene ser ikke push-nøkler, e-postkontoer eller Elisabeths tabeller', count(*) = 0, string_agg(t, ', ')
   from unnest(array['public.brev_push_kontoer', 'public.brev_push_enheter', 'public.gjoreliste_push_enheter', 'public.hjem_push_enheter', 'public.vaner_data', 'public.vaner_meldinger',
     'public.vaner_kontoer', 'public.trening_data', 'public.trening_meldinger', 'public.elisabeth_onsker']) t where has_table_privilege('kjoring', t, 'select');
+
+-- Sluttkontroll 22.12.2026 (slutt-tilgang-2 og -3). Nye tabeller i public blir lesbare for kjøringene av seg selv
+-- (standardrettigheter), så Elisabeths tabeller kjennes igjen på navnet og ikke på en fast liste.
+insert into svar (prove, ok, merknad)
+select 'Kjøringene har ingen tilgang til noen tabell som hører til Elisabeths apper (etter navn, også nye)', count(*) = 0, string_agg(c.relname, ', ')
+  from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p', 'v', 'm')
+   and c.relname ~ '^(vaner|trening|symptom|hard75|elisabeth)'
+   and (has_table_privilege('kjoring', c.oid, 'select') or has_table_privilege('kjoring', c.oid, 'insert') or has_any_column_privilege('kjoring', c.oid, 'update'));
+insert into svar (prove, ok, merknad)
+select 'Kjøringene kan ikke skrive rett i endringsloggen', bool_and(s = 'NEI 42501'), string_agg(s, ', ')
+  from (select pg_temp.kjoring(q) s from unnest(array[
+    $q$insert into public.endringslogg (tabell, rad_id, handling, aktor) values ('prove', 'oppdiktet', 'UPDATE', 'tor') returning 'x'$q$,
+    $q$update public.endringslogg set aktor = 'tor' where false returning 'x'$q$]) q) x;
+-- Tor selv (eieren) ser ikke andres rader i Elisabeths tabeller gjennom appene. Bare antall, aldri innhold.
+insert into svar (prove, ok, merknad)
+select 'Eieren ser ingen av Elisabeths rader gjennom appene', bool_and(s = 'OK 0'), string_agg(t || ' ' || s, ', ')
+  from (select t, pg_temp.som('authenticated', jsonb_build_object('role', 'authenticated',
+            'sub', substring(pg_get_functiondef('public.is_owner()'::regprocedure) from '[0-9a-f]{8}-[0-9a-f-]{27}')),
+          format('select count(*) from public.%I where user_id <> auth.uid()', t)) s
+          from unnest(array['vaner_data', 'vaner_meldinger', 'trening_data', 'trening_meldinger']) t) x;
 
 do $$
 declare galt text := ''; n int;
