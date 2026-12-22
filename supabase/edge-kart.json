@@ -2,8 +2,8 @@
  "_om": "Hvilken mappe i repoet som er kilden til hvilken Edge-funksjon (12.12.2026). Brukes av .github/scripts/edge-utlegg.py. verify_jwt skal være lik det som ligger ute. flat = bare filene rett i mappa (undermapper er andre funksjoner). Vaner: bare vaner-claude er med (15.12.2026), og den legges ut manuelt med feltet «funksjoner» (push til vaner-android/ starter ikke utlegging); vaner-konto har eget opplegg. vaner-agent er med fra 21.12.2026 og legges ut som vaner-claude (manuelt). Ny funksjon: legg til en linje her. delt = mapper med felles kode som legges ved siden av funksjonen ved utlegging (importeres som \"../<mappe>/fil.ts\"; fra 21.12.2026: trening/supabase/_felles for Elisabeths funksjoner).",
  "prosjekt": "oqdjxiokzjepznvhbvkn",
  "uten_kilde_i_repoet": [
-  "innboks-rydd",
-  "brev-diagnose"
+  "wp-kjor",
+  "jbk-oppgjor"
  ],
  "funksjoner": [
   {
