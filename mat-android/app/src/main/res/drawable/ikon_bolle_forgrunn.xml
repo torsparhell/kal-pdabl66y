@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Flaggermusbolle foran fullmånen. Egen tegning. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="19" android:translateY="19" android:scaleX="0.7" android:scaleY="0.7">
+        <path android:fillColor="#F3ECCF" android:pathData="M22,40 a28,28 0 1,0 56,0 a28,28 0 1,0 -56,0 Z" />
+        <path android:fillColor="#34407A" android:pathData="M26,54 Q14,34 5,48 Q10,52 10,61 Q16,57 19,65 Q23,61 28,67 Z M74,54 Q86,34 95,48 Q90,52 90,61 Q84,57 81,65 Q77,61 72,67 Z" />
+        <path android:fillColor="#4A5BA8" android:pathData="M22,50 H78 Q79,83 50,84 Q21,83 22,50 Z" />
+        <path android:fillColor="#4A5BA8" android:pathData="M27,46 L31,32 L41,45 Z M73,46 L69,32 L59,45 Z" />
+        <path android:fillColor="#4A5BA8" android:pathData="M21,50 a29,7.5 0 1,0 58,0 a29,7.5 0 1,0 -58,0 Z" />
+        <path android:fillColor="#C4263F" android:strokeColor="#05070F" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M26,50 a24,4.6 0 1,0 48,0 a24,4.6 0 1,0 -48,0 Z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M34,67 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0 Z M54,67 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0 Z M44.5,74 H49 L46.8,79 Z M51,74 H55.5 L53.2,79 Z" />
+        <path android:fillColor="#C4263F" android:pathData="M36.4,67.5 a3.6,3.6 0 1,0 7.2,0 a3.6,3.6 0 1,0 -7.2,0 Z M56.4,67.5 a3.6,3.6 0 1,0 7.2,0 a3.6,3.6 0 1,0 -7.2,0 Z" />
+        <path android:fillColor="#FFA8D8" android:pathData="M50,35 Q38,26 43,20.5 Q47.5,17 50,22 Q52.5,17 57,20.5 Q62,26 50,35 Z" />
+    </group>
+</vector>

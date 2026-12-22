@@ -11,11 +11,11 @@ Inneholder det som før lå som nesten like kopier i `vaner-android/`, `loft-and
 | `Innlogging.kt` | Innlogging og nytt passord |
 | `Oppdatering.kt`, `HvaErNytt.kt` | «Ny versjon er klar» og «Hva er nytt» |
 | `SvarSjekk.kt` | Varsel når Claude har svart eller en ny versjon er klar |
-| `Tema.kt` | Creepy-cute, Søt goth, Mørk lime, Lyst, pynt (flaggermus, skaller, hjerter) |
+| `Tema.kt` | Creepy-cute, Søt goth, Mørk lime, Lyst og temaene fra Vaner (Kawaii, Halloween, Stjernehimmel, Mørk lilla, Grønn), pynt (flaggermus, skaller, hjerter). `FellesTema`: «Samme tema i alle appene» (`trening_data`, `app = 'felles'`), av til hun slår det på i en av appene; bryteren står i Mat (22.12.2026) |
 | `Krasj.kt` | Krasjrapporter |
 | `Feil.kt` | Feilbanner øverst (tjeneste, feilkode, «Prøv igjen») og `Feillogg` til `app_feil`, KI-venting (`KiVenter`, `KiFerdig`), logg ut-valget (`rememberLoggUt`, `rememberLoggUtValg`) – fra 21.12.2026 |
 
-**Bruker modulen nå:** Symptomer (`symptomer-android/`) og 75 Hard (`hard75-android/`, fra 21.12.2026 – `settOppAppInfo()` i MainActivity.kt) fullt ut. Løft bruker bare `Feil.kt` (feilbanner, feillogg, KI-venting, logg ut-valget) fra 21.12.2026 – den har ellers egne kopier. Endringer her bygger bare Symptomer av seg selv; 75 Hard og Løft får dem med ved sitt neste bygg.
+**Bruker modulen nå:** Symptomer (`symptomer-android/`), Mat (`mat-android/`) og 75 Hard (`hard75-android/`, fra 21.12.2026 – `settOppAppInfo()` i MainActivity.kt) fullt ut. Løft bruker bare `Feil.kt` (feilbanner, feillogg, KI-venting, logg ut-valget) fra 21.12.2026 – den har ellers egne kopier. Endringer her bygger bare Symptomer av seg selv; 75 Hard og Løft får dem med ved sitt neste bygg.
 **Flyttes hit én om gangen:** Løft, Vaner – hver med eget bygg og egne funksjonstester, aldri alle samtidig.
 
 Regler:

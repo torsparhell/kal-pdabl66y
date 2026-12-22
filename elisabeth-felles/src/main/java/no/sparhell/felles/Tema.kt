@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 
 /** Fargene i et tema. Skjermene bruker bare [LocalPalett] og MaterialTheme, aldri faste farger. */
 data class Palett(
@@ -84,12 +85,45 @@ val Lyst = Palett(
     tekst = Color(0xFF15181B), dempet = Color(0xFF5E656D), linje = Color(0xFFE0E3DA), mork = false,
 )
 
+// Temaene fra Vaner (22.12.2026), med de samme fargene, så hun kan ha samme tema i alle appene.
+val Kawaii = Palett(
+    bakgrunn = Color(0xFF0C0810), kort = Color(0xFF1C1224), kort2 = Color(0xFF2A1A34),
+    aksent = Color(0xFFFFA8D8), paAksent = Color(0xFF4A0A38), aksent2 = Color(0xFFD8B8F0),
+    tekst = Color(0xFFF6E4F2), dempet = Color(0xFFDEC4DA), linje = Color(0xFF38224A),
+)
+val Halloween = Palett(
+    bakgrunn = Color(0xFF0A0710), kort = Color(0xFF191122), kort2 = Color(0xFF261A32),
+    aksent = Color(0xFFFFA64D), paAksent = Color(0xFF3C1C00), aksent2 = Color(0xFFB890F0),
+    tekst = Color(0xFFF2E8F6), dempet = Color(0xFFD4C4DC), linje = Color(0xFF32224A),
+)
+val Stjernehimmel = Palett(
+    bakgrunn = Color(0xFF0A0E24), kort = Color(0xFF161C3E), kort2 = Color(0xFF202748),
+    aksent = Color(0xFFB8C4FF), paAksent = Color(0xFF0F1A5C), aksent2 = Color(0xFFD8B8F8),
+    tekst = Color(0xFFE4E6F8), dempet = Color(0xFFC4C8E0), linje = Color(0xFF2A3256),
+)
+val MorkLilla = Palett(
+    bakgrunn = Color(0xFF130F18), kort = Color(0xFF1F1A26), kort2 = Color(0xFF2A2433),
+    aksent = Color(0xFFD0B8F0), paAksent = Color(0xFF2F1458), aksent2 = Color(0xFFE8B8D0),
+    tekst = Color(0xFFE8E0EC), dempet = Color(0xFFCBC3D0), linje = Color(0xFF352E40),
+)
+val Gronn = Palett(
+    bakgrunn = Color(0xFFF7FBF1), kort = Color(0xFFEBEFE6), kort2 = Color(0xFFE0E4DA),
+    aksent = Color(0xFF3B6939), paAksent = Color(0xFFFFFFFF), aksent2 = Color(0xFF39656B),
+    tekst = Color(0xFF181D17), dempet = Color(0xFF424940), linje = Color(0xFFC2C9BD), mork = false,
+)
+
 /** Temaene under Profil › Tema. Søt goth er standard første gang appen åpnes (Tor 14.12.2026). */
 enum class Tema(val tekst: String, val beskrivelse: String, val palett: Palett) {
     CREEPY_CUTE("Creepy-cute", "Svart, mørk rød og mørk blå med skog, stjerner og fullmåne.", CreepyCute),
     SOT_GOTH("Søt goth", "Nesten svart med rosa og lilla.", SotGoth),
     MORK_LIME("Mørk lime", "Mørk bakgrunn med lime aksent.", MorkLime),
     LYST("Lyst", "Lys bakgrunn med grønn aksent.", Lyst),
+    // Navnene er de samme som i Vaner, så «Samme tema i alle appene» kan bruke dem på tvers.
+    KAWAII("Kawaii", "Rosa og lilla på svart.", Kawaii),
+    HALLOWEEN("Halloween", "Svart, lilla og oransje.", Halloween),
+    STJERNE("Stjernehimmel", "Mørk blå og lilla.", Stjernehimmel),
+    LILLA("Mørk lilla", "Mørk med lilla aksent.", MorkLilla),
+    GROENN("Grønn", "Lys og grønn, som i Vaner.", Gronn),
 }
 
 val LocalPalett = staticCompositionLocalOf { SotGoth }
@@ -112,8 +146,62 @@ object Fargetema {
         return t
     }
 
-    fun sett(ctx: Context, t: Tema) { prefs(ctx).edit().putString("tema", t.name).apply(); _valgt.value = t }
-    fun settPynt(ctx: Context, pa: Boolean) { prefs(ctx).edit().putBoolean("pynt", pa).apply(); _pynt.value = pa }
+    fun sett(ctx: Context, t: Tema) { settLokalt(ctx, t, _pynt.value); FellesTema.valgt(ctx) }
+    fun settPynt(ctx: Context, pa: Boolean) { settLokalt(ctx, _valgt.value, pa); FellesTema.valgt(ctx) }
+
+    /** Bare på denne telefonen, i denne appen. */
+    internal fun settLokalt(ctx: Context, t: Tema, pynt: Boolean) {
+        // creepy_satt: valget er hennes, så «standard første gang» i [last] ikke bytter det tilbake.
+        prefs(ctx).edit().putString("tema", t.name).putBoolean("pynt", pynt).putBoolean("creepy_satt", true).apply()
+        _valgt.value = t; _pynt.value = pynt
+    }
+}
+
+/**
+ * «Samme tema i alle appene» (22.12.2026). Valget ligger i kontoen hennes (trening_data, app = felles) som
+ * {"paa","tema","pynt","tid"}; den nyeste vinner. AV til hun selv slår det på, og da endrer ingen app seg.
+ * Hver app på denne modulen spør når den åpnes, og følger etter når det er på. En app som ikke kjenner temaet, beholder sitt.
+ */
+object FellesTema {
+    private val _paa = MutableStateFlow(false)
+    val paa: StateFlow<Boolean> = _paa
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("felles_tema", Context.MODE_PRIVATE)
+    fun last(ctx: Context) { _paa.value = prefs(ctx).getBoolean("paa", false) }
+
+    fun sett(ctx: Context, pa: Boolean) { lagre(ctx, pa, System.currentTimeMillis(), true); send(ctx) }
+
+    /** Hun byttet tema eller pynt i denne appen. */
+    internal fun valgt(ctx: Context) { if (prefs(ctx).getBoolean("paa", false)) { lagre(ctx, true, System.currentTimeMillis(), true); send(ctx) } }
+
+    /** Ny konto på telefonen: valget følger kontoen, ikke telefonen. */
+    fun glem(ctx: Context) { prefs(ctx).edit().clear().apply(); _paa.value = false }
+
+    private fun lagre(ctx: Context, pa: Boolean, tid: Long, usendt: Boolean) {
+        prefs(ctx).edit().putBoolean("paa", pa).putLong("tid", tid).putBoolean("usendt", usendt).apply(); _paa.value = pa
+    }
+
+    private fun send(ctx: Context) { val c = ctx.applicationContext; Konto.scope.launch { synk(c) } }
+
+    /** Henter fra kontoen og følger den nyeste; er valget her nyest, sendes det. Uten nett skjer ingenting før neste gang. */
+    suspend fun synk(ctx: Context) {
+        val id = Konto.id(ctx) ?: return
+        val s = nettKall(ctx, "GET", "/rest/v1/trening_data?select=data&app=eq.felles") ?: return
+        if (!s.ok || Konto.id(ctx) != id) return
+        val rader = runCatching { org.json.JSONArray(s.tekst) }.getOrNull() ?: return
+        val fjern = rader.optJSONObject(0)?.optJSONObject("data")
+        val p = prefs(ctx)
+        val fjernTid = fjern?.optLong("tid") ?: 0L
+        if (fjern != null && fjernTid > p.getLong("tid", 0)) {
+            lagre(ctx, fjern.optBoolean("paa"), fjernTid, false)
+            if (fjern.optBoolean("paa")) Tema.entries.firstOrNull { it.name == fjern.optString("tema") }?.let { Fargetema.settLokalt(ctx, it, fjern.optBoolean("pynt", true)) }
+        } else if (p.getBoolean("usendt", false)) {
+            val tid = p.getLong("tid", 0)
+            val data = org.json.JSONObject().put("paa", p.getBoolean("paa", false)).put("tema", Fargetema.valgt.value.name).put("pynt", Fargetema.pynt.value).put("tid", tid)
+            val body = org.json.JSONObject().put("user_id", id).put("app", "felles").put("data", data).put("oppdatert", java.time.Instant.now().toString())
+            val r = nettKall(ctx, "POST", "/rest/v1/trening_data?on_conflict=user_id,app", body.toString(), mapOf("Prefer" to "resolution=merge-duplicates,return=minimal"))
+            if (r?.ok == true && p.getLong("tid", 0) == tid) p.edit().putBoolean("usendt", false).apply()
+        }
+    }
 }
 
 private fun skjema(p: Palett) = (if (p.mork) darkColorScheme() else lightColorScheme()).copy(
@@ -146,7 +234,8 @@ private val Typo = Typography().let { t ->
 @Composable
 fun ElisabethTema(innhold: @Composable () -> Unit) {
     val ctx = LocalContext.current
-    remember { Fargetema.last(ctx) }
+    remember { FellesTema.last(ctx); Fargetema.last(ctx) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { val c = ctx.applicationContext; Konto.scope.launch { FellesTema.synk(c) } }
     val tema by Fargetema.valgt.collectAsState()
     val pynt by Fargetema.pynt.collectAsState()
     val p = tema.palett
