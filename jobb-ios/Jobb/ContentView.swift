@@ -390,7 +390,7 @@ struct GtpsLokVelger: View {
                             .buttonStyle(.borderedProminent)
                     }
                 } else {
-                    ProgressView("Henter lok …")
+                    ProgressView("Henter lok")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }

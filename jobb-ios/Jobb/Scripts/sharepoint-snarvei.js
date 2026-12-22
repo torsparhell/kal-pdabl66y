@@ -279,7 +279,7 @@
       <button class="chip ${S.visAlle ? 'on' : ''}" data-act="alle">${S.visAlle ? 'Viser alle' : 'Vis alle'}</button></div>
       <div class="mineBox"><input type="text" inputmode="numeric" placeholder="Dine tog, f.eks. 5070, 5071" value="${esc(S.mine.join(', '))}" data-inp="mine" aria-label="Dine tognummer"></div>`;
     if (S.err) h += `${errBox()}`;
-    if (S.files === null) return h + (S.err ? '' : '<div class="empty">Henter …</div>');
+    if (S.files === null) return h + (S.err ? '' : '<div class="empty">Henter</div>');
     if (!total) return h + `<div class="empty">Ingen vognopptak i mappen ${esc(folderName(S.day))} ennå.</div>`;
     if (!rows.length) return h + `<div class="empty">Ingen vognopptak for ${esc(S.mine.join(', '))} denne dagen.<br><br><button class="chip" data-act="alle">Vis alle ${total}</button></div>`;
     const foerTxt = ' · fra ' + folderName(addDays(S.day, -1));
@@ -298,13 +298,13 @@
   function renderHjem() {
     let h = `<div class="mineBox"><input type="search" enterkeyhint="search" placeholder="Søk i alle dokumenter og sider" value="${esc(S.sok)}" data-inp="sok" aria-label="Søk"></div>`;
     if (S.err) h += `${errBox()}`;
-    if (!S.roots) return h + '<div class="empty">Henter …</div>';
+    if (!S.roots) return h + '<div class="empty">Henter</div>';
     const n = S.files ? voRows().rows.length : null;
     const mineTxt = S.mine.length ? 'Dine tog: ' + S.mine.join(', ') : 'Alle tog';
     h += `<div class="list"><button class="row" data-act="vo" style="box-shadow:inset 0 0 0 2px var(--acc)"><span class="ic">${I_PDF}</span><span class="t"><b>Vognopptak i dag</b><span>${esc(mineTxt)}${n != null ? ' · ' + n + ' dokument' + (n === 1 ? '' : 'er') : ''}</span></span><span class="n">›</span></button></div>`;
     h += '<div class="sec">Mapper</div><div class="list">' + S.roots.map((r) => `<button class="row" data-act="dir" data-rel="${esc(r.ServerRelativeUrl)}" data-name="${esc(r.Name)}"><span class="ic">${I_DIR}</span><span class="t"><b>${esc(r.Name)}</b></span><span class="n">${r.ItemCount}</span></button>`).join('') + '</div>';
     if (S.libs && S.libs.length) h += '<div class="sec">Andre biblioteker</div><div class="list">' + S.libs.map((r) => `<button class="row" data-act="dir" data-rel="${esc(r.ServerRelativeUrl)}" data-name="${esc(r.Name)}"><span class="ic">${I_DIR}</span><span class="t"><b>${esc(r.Name)}</b></span><span class="n">${r.ItemCount}</span></button>`).join('') + '</div>';
-    h += `<div class="sec">Sider</div><div class="list"><button class="row" data-act="sider"><span class="ic">${I_PDF}</span><span class="t"><b>Sider og sjekklister</b><span>Kjøretøytyper, sjekklister, linjeboken …</span></span><span class="n">›</span></button></div>`;
+    h += `<div class="sec">Sider</div><div class="list"><button class="row" data-act="sider"><span class="ic">${I_PDF}</span><span class="t"><b>Sider og sjekklister</b><span>Kjøretøytyper, sjekklister og linjeboken</span></span><span class="n">›</span></button></div>`;
     return h;
   }
 
@@ -312,7 +312,7 @@
     const cur = S.path[S.path.length - 1];
     let h = `<div class="crumb">${esc(S.path.map((p) => p.name).join(' › '))}</div>`;
     if (S.err) h += `${errBox()}`;
-    if (!S.folderData) return h + '<div class="empty">Henter …</div>';
+    if (!S.folderData) return h + '<div class="empty">Henter</div>';
     const { dirs, files } = S.folderData;
     // datomapper (dd.mm.åååå): nyeste først; ellers alfabetisk
     const dateKey = (n) => { const m = n.match(/^(\d{2})\.(\d{2})\.(\d{4})$/); return m ? m[3] + m[2] + m[1] : null; };
@@ -327,13 +327,13 @@
 
   function renderSider() {
     if (S.err) return `${errBox()}`;
-    if (!S.pages) return '<div class="empty">Henter …</div>';
+    if (!S.pages) return '<div class="empty">Henter</div>';
     return '<div class="list">' + S.pages.map((p) => `<a class="row" href="${esc(encodeURI(p.url))}"><span class="ic">${I_PDF}</span><span class="t"><b>${esc(p.title)}</b></span></a>`).join('') + '</div>';
   }
   function renderSok() {
     let h = `<div class="mineBox"><input type="search" enterkeyhint="search" placeholder="Søk i alle dokumenter og sider" value="${esc(S.sok)}" data-inp="sok" aria-label="Søk"></div>`;
     if (S.err) return h + `${errBox()}`;
-    if (!S.sokRes) return h + '<div class="empty">Søker …</div>';
+    if (!S.sokRes) return h + '<div class="empty">Søker</div>';
     if (!S.sokRes.length) return h + '<div class="empty">Ingen treff.</div>';
     return h + '<div class="list">' + S.sokRes.map((r) => `<a class="row" href="${esc(fileHref(r.url, r.url))}" ${/\.aspx$/i.test(r.url) ? '' : 'target="_blank" rel="noopener"'}><span class="ic">${/\.aspx$/i.test(r.url) ? I_DIR : I_PDF}</span><span class="t"><b>${esc(r.title)}</b><span>${esc((r.ext || 'side').toUpperCase())}${r.mod ? ' · ' + esc(new Date(r.mod).toLocaleDateString('nb-NO')) : ''}</span></span></a>`).join('') + '</div>';
   }

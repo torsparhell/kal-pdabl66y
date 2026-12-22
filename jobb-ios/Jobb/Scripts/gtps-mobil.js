@@ -185,7 +185,7 @@
     if (!sheet) return;   // iPhone-appen har eget lokark
     const list = sheet.querySelector('.list');
     if (loadErr) { list.innerHTML = `<div class="empty">${esc(loadErr)}<br><br><button type="button" data-a="igjen">Prøv igjen</button></div>`; return; }
-    if (!vehicles) { list.innerHTML = '<div class="empty">Henter lok …</div>'; return; }
+    if (!vehicles) { list.innerHTML = '<div class="empty">Henter lok</div>'; return; }
     const q = sheet.querySelector('input').value.trim().toLowerCase().replace(/\s+/g, '');
     const hit = (v) => !q || sokOf(v).includes(q);
     let h = '';

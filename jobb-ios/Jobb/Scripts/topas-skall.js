@@ -869,7 +869,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
       if (x.p.requiresAcknowledgement) h += `<button class="warn" data-act="orig" data-path="/"><b>Dagsverket må kvitteres${delt ? ' (' + esc(dayLabel(x.p.date)) + ')' : ''}</b><span class="grow"></span>Åpne TOPAS</button>`;
       if (x.p.note) h += `<div class="ev">${esc(x.p.note)}</div>`;
     }
-    if (!parts.some((x) => x.tasks.length)) return h + `<div class="empty">${S.loading ? 'Henter …' : 'Ingen oppgaver denne dagen.'}</div>`;
+    if (!parts.some((x) => x.tasks.length)) return h + `<div class="empty">${S.loading ? 'Henter' : 'Ingen oppgaver denne dagen.'}</div>`;
     // Snarvei til vognopptakene for dagens tog på SharePoint (åpnes med SharePoint-snarveien)
     h += voLink(parts[0]);
     parts.forEach((x, n) => {
@@ -886,7 +886,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     // øverst), og linja blir oransje når kopien er over ett døgn gammel. Android (uten NATIV) har teksten som før.
     const kopiFeil = NATIV && fraCache && !!S.err && !S.loading;
     const kopiGammel = kopiFeil && now() - S.planAt > 86400000;
-    h += `<div class="xs dim oppdatert"${kopiGammel ? ' style="color:var(--late);font-weight:600"' : ''}>${fraCache ? 'Lagret kopi fra ' + esc(relLabel(new Date(S.planAt).toLocaleDateString('sv-SE', { timeZone: 'Europe/Oslo' })).toLowerCase()) + ' kl. ' : 'Oppdatert '}${hm(new Date(S.planAt).toISOString())}${fraCache ? (kopiFeil ? ' – uten nett' : ' – henter nytt …') : ''}</div>`;
+    h += `<div class="xs dim oppdatert"${kopiGammel ? ' style="color:var(--late);font-weight:600"' : ''}>${fraCache ? 'Lagret kopi fra ' + esc(relLabel(new Date(S.planAt).toLocaleDateString('sv-SE', { timeZone: 'Europe/Oslo' })).toLowerCase()) + ' kl. ' : 'Oppdatert '}${hm(new Date(S.planAt).toISOString())}${fraCache ? (kopiFeil ? ' – uten nett' : ' – henter nytt') : ''}</div>`;
     return h;
   }
 
@@ -993,7 +993,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     const url = SP_URL() + '#fd-tog=' + ids.join(',') + '&dato=' + isoDate(part.p.date);
     const txt = ids.map((id) => {
       const inf = S.info[id] || {}, v = inf.vogn;
-      if (!v) return APP ? `${id} – ${inf.vognStatus ? 'ikke lagt ut ennå' : 'ser etter …'}` : id;
+      if (!v) return APP ? `${id} – ${inf.vognStatus ? 'ikke lagt ut ennå' : 'ser etter'}` : id;
       return `${id} · ${v.lengde != null ? v.lengde + ' m' : '–'} · ${v.vekt != null ? v.vekt + ' t' : '–'}${inf.vognNy ? ` · nytt opptak ${inf.vognNy}` : ''}`;
     }).join(' / ');
     return `<a class="vo-link" href="${esc(url)}" target="_blank" rel="noopener"><b>Vognopptak</b><span>${esc(txt)}</span><span aria-hidden="true">›</span></a>`;
@@ -1079,7 +1079,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
       h += `<div class="irow"><span class="ilab">Lok</span><span class="grow"><b>${esc(l.tekst || '')}</b>${l.sted ? `<div class="xs mut" style="white-space:pre-line">${esc(l.sted)}</div>` : ''}${l.kilde ? `<div class="xs dim">${esc(l.kilde)}</div>` : ''}</span>${l.kart ? `<button class="tk sm" data-act="kart" data-v="${esc(l.kart)}">Kart</button>` : ''}</div>`;
       h += lokMeta(inf);
     } else if (APP) {
-      h += `<div class="irow"><span class="ilab">Lok</span><span class="grow mut sm">${esc(inf.lokStatus || 'Leter i vendingslista …')}</span></div>`;
+      h += `<div class="irow"><span class="ilab">Lok</span><span class="grow mut sm">${esc(inf.lokStatus || 'Leter i vendingslista')}</span></div>`;
       if (inf.lokStatus) h += lokMeta(inf);
     }
     const v = inf.vogn;
@@ -1146,7 +1146,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     if (!l && !(inf && inf.lokStatus)) return '';
     const main = l ? `<b>${esc(t.id)}: ${esc(l.tekst)}</b>${l.sted ? `<div class="xs" style="white-space:pre-line">${esc(l.sted)}</div>` : ''}`
                    : `<b>${esc(t.id)}: lok ikke funnet</b><div class="xs">${esc(inf.lokStatus)}</div>`;
-    const lest = APP ? (inf.lokHenter ? ' · henter …' : inf.lokHentet ? ` · lest ${esc(inf.lokHentet)}` : '') : '';
+    const lest = APP ? (inf.lokHenter ? ' · henter' : inf.lokHentet ? ` · lest ${esc(inf.lokHentet)}` : '') : '';
     lokBannerShown = true;
     const chips = skiftParts().chips;
     return `<div class="lokwrap"><button class="lokban" data-act="train" data-id="${esc(t.id)}" data-date="${esc(t.date)}"><span class="grow">${main.replace(/<\/div>$/, lest + '</div>')}</span>›</button>${APP ? `<button class="lokre" data-act="lokrefresh" ${inf.lokHenter ? 'disabled' : ''} aria-label="Hent lokparkering på nytt">${ICON_REFRESH}</button>` : ''}${chips}</div>`;
@@ -1248,7 +1248,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   // «Oppdatert 19:42» og knapp for å lese lokparkering på nytt
   function lokMeta(inf) {
     if (!APP || !inf) return '';
-    const txt = inf.lokHenter ? 'Henter lokparkering …' : inf.lokHentet ? `Lokparkering lest ${esc(inf.lokHentet)}` : '';
+    const txt = inf.lokHenter ? 'Henter lokparkering' : inf.lokHentet ? `Lokparkering lest ${esc(inf.lokHentet)}` : '';
     return `<div class="lokmeta"><span class="grow">${txt}</span><button class="tk sm" data-act="lokrefresh" ${inf.lokHenter ? 'disabled' : ''} aria-label="Hent lokparkering på nytt">${ICON_REFRESH} Hent på nytt</button></div>`;
   }
 
@@ -1269,7 +1269,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
 
   function renderTrafikk(d) {
     const t = S.traffic[S.train.id + '|' + S.train.date];
-    if (!t) return '<div class="empty">Henter trafikk …</div>';
+    if (!t) return '<div class="empty">Henter trafikk</div>';
     const stops = (t.data && t.data.stopsWithMeetingTrains) || [];
     if (!stops.length) return '<div class="empty">Ingen trafikkdata for toget.</div>';
     const own = String(d.trainId);
@@ -1315,7 +1315,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     let h = NATIV ? '<div style="height:6px"></div>' : '<div class="hdr"><h1>Tog</h1></div>';
     h += errBox();
     if (liste) return h + liste + (NATIV ? '<div class="xs dim" style="padding:0 4px 8px">Andre tog: skriv tognummeret i søkefeltet.</div>' : '');
-    if (!S.plan && S.loading) return h + '<div class="empty">Henter …</div>';
+    if (!S.plan && S.loading) return h + '<div class="empty">Henter</div>';
     return h + `<div class="empty">${NATIV ? 'Ingen kjøreoppgaver i dagsverket. Skriv et tognummer i søkefeltet for å se et tog.' : 'Ingen tog valgt. Trykk på en kjøreoppgave i dagsverket.'}</div>`;
   }
 
@@ -1327,7 +1327,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     if (NATIV) meldTopp({ side: 'tog', tittel: 'Tog ' + String((d && d.trainId) || S.train.id) });
     let h = APP ? '<div class="hdr">' : `<div class="hdr"><button class="iconbtn" data-act="tab" data-v="dag" aria-label="Tilbake">${ICON_BACK}</button>`;
     // Fant ikke toget (f.eks. feil nummer i søket): feilen med «Prøv igjen», og dine tog under
-    if (!d) return (NATIV ? '<div style="height:6px"></div>' : h + `<div class="grow"><h1>${esc(S.train.id)}</h1></div></div>`) + (S.err ? errBox() + mineTog() : '<div class="empty">Henter …</div>');
+    if (!d) return (NATIV ? '<div style="height:6px"></div>' : h + `<div class="grow"><h1>${esc(S.train.id)}</h1></div></div>`) + (S.err ? errBox() + mineTog() : '<div class="empty">Henter</div>');
     const ts = trainStatus(d);
     const stops = d.stops || [];
     const leg = myLegFor(S.train.id);
@@ -1442,7 +1442,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
       <input class="search" type="search" placeholder="Søk: stasjon, bane eller nummer" value="${esc(S.circQ)}" data-inp="circQ" aria-label="Søk i sirkulærer">
       <div class="chips">${[['naa', 'Gjelder nå'], ['meg', 'Til meg'], ['fav', 'Favoritter'], ['alle', 'Alle']].map(([k, l]) => `<button data-act="cf" data-v="${k}" class="${S.circFilter === k ? 'on' : ''}">${l}</button>`).join('')}${NATIV && antall ? `<span class="sm mut" style="margin-left:auto;align-self:center">${antall}</span>` : ''}</div>`;
     h += errBox();
-    if (!S.circs) return h + '<div class="empty">Henter …</div>';
+    if (!S.circs) return h + '<div class="empty">Henter</div>';
     const t0 = now(), q = S.circQ.trim().toLowerCase();
     let list = S.circs.filter((c) => {
       if (S.circFilter === 'naa' && !(new Date(c.validFrom) <= t0 && (!c.validTo || new Date(c.validTo).getTime() + 86400000 > t0))) return false;
