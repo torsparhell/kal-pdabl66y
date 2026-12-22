@@ -1,6 +1,7 @@
 # E-postkopi på Windows (Tor 22.12.2026): lokal, bare lesende kopi av de private e-postene.
 # Kjør i PowerShell:  irm https://raw.githubusercontent.com/torsparhell/kal-pdabl66y/main/epostkopi/windows/installer.ps1 | iex
 # Dette er bare det tynne laget for Windows: mappa med tilganger, Python, den daglige jobben og innloggingen.
+# Søket til Brev, over Tailscale:  $env:EPOSTKOPI_VALG="sok"; irm <samme adresse> | iex
 # Selve programmet er det samme som på Linux. Kan kjøres flere ganger. Les epostkopi/README.md.
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
@@ -70,6 +71,8 @@ $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 
 # ---- Avinstallering ----
 if ($valg -eq "3") {
+  # Slutter å dele søket i Tailscale (bare vår egen deling)
+  if ((Get-ScheduledTask -TaskName $sokJobb -ErrorAction SilentlyContinue) -and (Test-Path -LiteralPath $py)) { & $py -m epostkopi --oppsett $oppsett koble-fra | Out-Null }
   Stopp-Programmet
   Som-Administrator "Unregister-ScheduledTask -TaskName '$jobb' -Confirm:`$false -ErrorAction SilentlyContinue; Unregister-ScheduledTask -TaskName '$sokJobb' -Confirm:`$false -ErrorAction SilentlyContinue"
   foreach ($m in "program", "nokler", "logg", "oppsett.json") { if (Test-Path -LiteralPath "$rot\$m") { Remove-Item -LiteralPath "$rot\$m" -Recurse -Force } }
@@ -145,10 +148,23 @@ if (-not $prove) {
 if ($valg -eq "sok") {
   & $py -m epostkopi --oppsett $oppsett slaa-paa-indeks
   & $py -m epostkopi --oppsett $oppsett tjeneste-nokkel | Out-Null
-  Start-ScheduledTask -TaskName $sokJobb
+}
+# Søket startes også etter en vanlig oppdatering når det er slått på fra før; ellers sto det stille til neste pålogging
+if ($valg -eq "sok" -or ($valg -eq "1" -and (Get-ScheduledTask -TaskName $sokJobb -ErrorAction SilentlyContinue))) {
+  try { Start-ScheduledTask -TaskName $sokJobb } catch { }
+  foreach ($i in 1..15) { Start-Sleep 1; $gaar = Get-Process pythonw -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith("$program\", "OrdinalIgnoreCase") }; if ($gaar) { break } }
+  if (-not $gaar) { Start-Process "$program\python\pythonw.exe" -ArgumentList "-m epostkopi --oppsett `"$oppsett`" tjeneste" -WorkingDirectory $rot }
 }
 try { Start-ScheduledTask -TaskName $jobb }
 catch { Start-Process "$program\python\pythonw.exe" -ArgumentList "-m epostkopi --oppsett `"$oppsett`" hent" -WorkingDirectory $rot }
+if ($valg -eq "sok") {
+  # Adressen i Tailscale og QR-koden til Brev. Nøkkelen står bare i koden, aldri som tekst
+  Write-Host "`nSøket er slått på. Kobler det til Brev ..." -ForegroundColor Cyan
+  & $py -m epostkopi --oppsett $oppsett koble-brev
+  if ($LASTEXITCODE -ne 0) { Write-Host "`nKopien og søket går, men Brev er ikke koblet til ennå. Gjør det som står over." -ForegroundColor Yellow; return }
+  Write-Host "`nFerdig. Du kan lukke vinduet. Ny telefon, eller vil du se koden igjen: lim inn den samme linja." -ForegroundColor Green
+  return
+}
 Write-Host "`nFerdig. E-posten hentes nå i bakgrunnen, uten vindu. Første gang tar det noen timer." -ForegroundColor Green
 Write-Host "Etterpå går den av seg selv hver morgen kl. 05:20, og et kvarter etter at du logger på Windows."
 Write-Host "Kopien ligger i $rot\data. Du kan lukke vinduet."

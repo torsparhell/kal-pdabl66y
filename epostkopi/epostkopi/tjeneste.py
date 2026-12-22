@@ -1,6 +1,6 @@
 """Søketjenesten: et lite API som bare leser. Lytter bare på maskinen selv, eller på en Tailscale-adresse.
 
-GET /helse                                  {"ok": true, "sist": <tid>, "antall": n}
+GET /helse                                  {"ok": true, "sist": <tid>, "antall": n i indeksen, "skal": n i kopien}
 GET /sok?q=…&maks=50[&konto=…][&for=<neste>]  {"treff": [...], "neste": …, "ms": n}
 Begge krever «Authorization: Bearer <nøkkel>». Søkeord og treff logges aldri.
 """
@@ -46,8 +46,8 @@ def lag(oppsett, nokkel):
                 if u.path == "/helse":
                     sok = Sok(oppsett.datamappe)
                     antall, = sok.db.execute("select count(*) from post").fetchone()
-                    sist, = sok.db.execute("select max(hentet) from kopi.melding").fetchone()
-                    return self.svar(200, {"ok": True, "antall": antall, "sist": sist})
+                    skal, sist = sok.db.execute("select count(*), max(hentet) from kopi.melding").fetchone()
+                    return self.svar(200, {"ok": True, "antall": antall, "skal": skal, "sist": sist})
                 if u.path == "/sok":
                     sok = Sok(oppsett.datamappe)
                     return self.svar(200, sok.finn(q.get("q", ""), int(q.get("maks", 50)), q.get("for"), q.get("konto")))

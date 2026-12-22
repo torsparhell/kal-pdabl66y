@@ -18,7 +18,7 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
-from epostkopi import felles, google, imap, indeks, lenke, tekst, tjeneste, vakt
+from epostkopi import felles, google, imap, indeks, lenke, tailnett, tekst, tjeneste, vakt
 from epostkopi.__main__ import main
 from epostkopi.hemmelig import Nokler
 from epostkopi.lager import Lager, les_hode
@@ -327,7 +327,7 @@ class Soket(Grunn):
                     return s.status, json.loads(s.read())
             except urllib.error.HTTPError as e:
                 return e.code, None
-        self.assertEqual(hent("/helse")[1]["antall"], 28)
+        self.assertEqual((hent("/helse")[1]["antall"], hent("/helse")[1]["skal"]), (28, 28))
         self.assertEqual(hent("/sok?q=lynvingen")[1]["treff"][0]["messageId"], "prove-60@example.com")
         self.assertEqual(hent("/sok?q=x", "feil")[0], 401)
         self.assertEqual(hent("/sok?q=x&maks=tull")[0], 400)
@@ -342,6 +342,97 @@ class Soket(Grunn):
         self.kjor("indeks")
         self.s = indeks.Sok(self.rot / "data")
         self.assertEqual(self.emner("lynvingen"), ["Faktura for strøm"])
+
+
+class FalskTailscale:
+    """Svarer som tailscale.exe på status, serve status og serve. Alt den blir bedt om, står i logg."""
+
+    def __init__(self, tilstand="Running", https=True, tcp=None, web=None, funnel=None, virker=True):
+        self.s = {"BackendState": tilstand, "Self": {"DNSName": "visning.tail1234.ts.net."}, "CertDomains": ["visning.tail1234.ts.net"] if https else None}
+        self.d = {"TCP": tcp or {}, "Web": web or {}, "AllowFunnel": funnel or {}}
+        self.logg, self.virker = [], virker
+
+    def __call__(self, *valg, frist=30):
+        self.logg.append(valg)
+        if valg[0] == "status":
+            return 0, json.dumps(self.s)
+        if valg[:2] == ("serve", "status"):
+            return 0, json.dumps(self.d)
+        port = next(v for v in valg if v.startswith("--https=")).split("=")[1]
+        if not self.virker:
+            return 1, "Access denied: serve config denied"
+        if valg[-1] == "off":
+            del self.d["TCP"][port], self.d["Web"][f"visning.tail1234.ts.net:{port}"]
+        else:
+            self.d["TCP"][port] = {"HTTPS": True}
+            self.d["Web"][f"visning.tail1234.ts.net:{port}"] = {"Handlers": {"/": {"Proxy": valg[-1]}}}
+        return 0, ""
+
+
+class Tailscale(unittest.TestCase):
+    vert, nokkel = "visning.tail1234.ts.net", "N" * 43
+
+    def med(self, f):
+        p = mock.patch.object(tailnett, "kjor", f)
+        p.start()
+        self.addCleanup(p.stop)
+        return f
+
+    def test_neste_trinn_i_klartekst(self):
+        for tilstand, hva in (("NeedsLogin", "Log in"), ("Stopped", "Connect"), ("NeedsMachineAuth", "Approve")):
+            self.med(FalskTailscale(tilstand))
+            with self.assertRaisesRegex(felles.Feil, "Neste: .*" + hva):
+                tailnett.krev_tilkoblet(tailnett.status())
+        with mock.patch.object(tailnett, "program", return_value=None), self.assertRaisesRegex(felles.Feil, "ikke installert"):
+            EKTE_KJOR("status", "--json")
+
+    def test_deler_bare_i_nettet_og_bare_en_gang(self):
+        f = self.med(FalskTailscale())
+        self.assertEqual(tailnett.del_tjenesten(self.vert, 8765), "https://" + self.vert)
+        self.assertEqual(tailnett.del_tjenesten(self.vert, 8765), "https://" + self.vert)
+        self.assertEqual([v for v in f.logg if v[:2] == ("serve", "--bg")], [("serve", "--bg", "--yes", "--https=443", "http://127.0.0.1:8765")])
+        self.assertFalse([v for v in f.logg if "funnel" in " ".join(v)])
+        tailnett.slutt_aa_dele(8765)
+        self.assertEqual(f.d["Web"], {})
+
+    def test_roerer_ikke_andres_deling(self):
+        annet = {self.vert + ":443": {"Handlers": {"/": {"Proxy": "http://127.0.0.1:3000"}}}}
+        f = self.med(FalskTailscale(tcp={"443": {"HTTPS": True}}, web=dict(annet)))
+        self.assertEqual(tailnett.del_tjenesten(self.vert, 8765), f"https://{self.vert}:8443")
+        tailnett.slutt_aa_dele(8765)
+        self.assertEqual(f.d["Web"], annet)
+
+    def test_aldri_mot_internett(self):
+        f = self.med(FalskTailscale(funnel={self.vert + ":443": True}))
+        with self.assertRaisesRegex(felles.Feil, "internett"):
+            tailnett.del_tjenesten(self.vert, 8765)
+        self.assertFalse([v for v in f.logg if "--bg" in v], "deler ikke før det er stoppet")
+        self.med(FalskTailscale(virker=False))
+        with self.assertRaisesRegex(felles.Feil, "lot ikke"):
+            tailnett.del_tjenesten(self.vert, 8765)
+
+    def test_venter_til_https_er_slaatt_paa(self):
+        f = self.med(FalskTailscale(https=False))
+
+        def slaa_paa(_):
+            f.s["CertDomains"] = [self.vert]
+        with mock.patch.object(tailnett.time, "sleep", slaa_paa), mock.patch("webbrowser.open"), mock.patch("builtins.print") as ut:
+            tailnett.vent_paa_https()
+        self.assertIn("Enable HTTPS", str(ut.call_args_list))
+
+    def test_koden(self):
+        t = tailnett.innhold("https://" + self.vert, self.nokkel)
+        self.assertEqual(json.loads(t), {"epostkopi": 1, "adresse": "https://" + self.vert, "nokkel": self.nokkel})
+        linjer = tailnett.tegn(t)
+        self.assertLessEqual(len(linjer), 26, "får plass i et vanlig PowerShell-vindu på 30 linjer")
+        self.assertEqual(len({len(l) for l in linjer}), 1)
+        self.assertNotIn(self.nokkel, "".join(linjer))
+        for a in ("http://visning.tail1234.ts.net", "https://ts.net", "https://evil.com/x.ts.net", "https://a@b.ts.net", "https://a.b.ts.net.evil.com"):
+            with self.assertRaises(felles.Feil):
+                tailnett.innhold(a, self.nokkel)
+
+
+EKTE_KJOR = tailnett.kjor
 
 
 class Vakta(Grunn):
