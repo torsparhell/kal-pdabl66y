@@ -279,8 +279,8 @@ struct ReaderView: View {
                         Label(senderFiken ? "Sender til Fiken" : Fiken.sentDate(item) == nil ? "Send til Fiken" : "Sendt til Fiken",
                               systemImage: senderFiken ? "hourglass" : Fiken.sentDate(item) == nil ? "doc.text.magnifyingglass" : "checkmark.circle")
                     }
-                    .disabled(senderFiken)
-                    .help(senderFiken ? "Henter vedleggene og sender" : "Send fakturaen til Fiken")
+                    .disabled(senderFiken || Fiken.sentDate(item) != nil)   // alt i Fiken: sender ikke en gang til (fl-brev-01)
+                    .help(senderFiken ? "Henter vedleggene og sender" : Fiken.sentDate(item) != nil ? "Fakturaen ligger alt i Fiken" : "Send fakturaen til Fiken")
                 }
                 if MailStore.isArchived(item) {
                     // Arkivert e-post: «Til innboks» i stedet for «Arkiver», som på iPhone (skisse 2, Tor 12.12.2026)

@@ -192,7 +192,10 @@ struct ComposeView: View {
                     Divider().padding(.leading, 16)
                 }
                 if let task = context.replyItem.flatMap({ tasks.replyTask(for: $0) }) {
-                    taskRow(task)
+                    taskRow(id: task.id, tittel: task.t)
+                } else if let g = context.utkastGjoremal {
+                    // Utkast bestilt fra et gjøremål: samme rad (fl-brev-03)
+                    taskRow(id: g.id, tittel: g.tittel)
                 }
             }
             if !context.attachments.isEmpty { attachmentStrip }
@@ -896,13 +899,13 @@ struct ComposeView: View {
 
     /// Lukker vinduet med en gang; e-posten sendes etter angre-tiden (Innstillinger → Angre sending)
     /// «Huk av gjøremålet når du sender» (Tor 1.12.2026)
-    private func taskRow(_ task: GjorelisteAPI.LinkedTask) -> some View {
-        Toggle(isOn: Binding(get: { context.completeTaskID == task.id },
-                             set: { context.completeTaskID = $0 ? task.id : nil })) {
+    private func taskRow(id: String, tittel: String) -> some View {
+        Toggle(isOn: Binding(get: { context.completeTaskID == id },
+                             set: { context.completeTaskID = $0 ? id : nil })) {
             VStack(alignment: .leading, spacing: 1) {
                 Text("Huk av gjøremålet når du sender")
                     .font(.subheadline.weight(.semibold))
-                Text(task.t)
+                Text(tittel)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

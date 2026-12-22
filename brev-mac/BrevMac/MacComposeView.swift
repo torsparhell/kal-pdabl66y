@@ -21,6 +21,7 @@ struct MacComposeView: View {
     @EnvironmentObject var mail: MailStore
     @EnvironmentObject var accounts: AccountStore
     @EnvironmentObject var state: MacState
+    @EnvironmentObject var tasks: TaskStore
     @Environment(\.dismissWindow) private var dismissWindow
     @State private var context: ComposeContext
     @State private var showCc: Bool
@@ -129,6 +130,13 @@ struct MacComposeView: View {
                 .fixedSize()
                 Spacer()
             }
+        }
+        // «Huk av gjøremålet når du sender», som på iPhone (fl-brev-04): svar på e-post med gjøremål,
+        // og utkast bestilt fra et gjøremål (fl-brev-03)
+        if let task = context.replyItem.flatMap({ tasks.replyTask(for: $0) }) {
+            gjoremalRad(id: task.id, tittel: task.t)
+        } else if let g = context.utkastGjoremal {
+            gjoremalRad(id: g.id, tittel: g.tittel)
         }
         if !context.attachments.isEmpty { vedleggsliste }
         if context.richText { MacFormatBar() }
@@ -349,6 +357,14 @@ struct MacComposeView: View {
             if inline { state.synligeInline.insert(windowID) }
         }
         .task {
+            // Svar på e-post med et «Svar …»-gjøremål: huk det av når svaret er sendt, på som standard (fl-brev-04)
+            if !context.gjoremalSpurt {
+                context.gjoremalSpurt = true
+                if let item = context.replyItem, context.completeTaskID == nil,
+                   let task = tasks.replyTask(for: item), task.isReplyTask {
+                    context.completeTaskID = task.id
+                }
+            }
             history = mail.peopleHistory()
             await directory.refresh(accounts: accounts.active)
             // Alle du har sendt e-post til (Sendt-mappen på serveren), høyst én gang i døgnet (Tor 15.12.2026)
@@ -468,6 +484,27 @@ struct MacComposeView: View {
             .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "<> ")).lowercased() }
             .filter { $0.contains("@") })
         return directory.suggestions(for: text, history: history, exclude: already)
+    }
+
+    /// Samme valg som raden i skrivevinduet på iPhone: på som standard for «Svar …»-gjøremål
+    private func gjoremalRad(id: String, tittel: String) -> some View {
+        VStack(spacing: 0) {
+            Toggle(isOn: Binding(get: { context.completeTaskID == id },
+                                 set: { context.completeTaskID = $0 ? id : nil })) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Huk av gjøremålet når du sender")
+                    Text(tittel)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .toggleStyle(.checkbox)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            Divider()
+        }
     }
 
     private func field<Content: View>(_ label: String, @ViewBuilder _ content: () -> Content) -> some View {

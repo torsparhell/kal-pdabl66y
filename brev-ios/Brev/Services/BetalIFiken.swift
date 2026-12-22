@@ -111,9 +111,15 @@ struct BetalIFikenRad: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .task(id: BetalIFiken.mid(item)) { await regninger.hent(BetalIFiken.mid(item)) }
+        // Registrert på en annen enhet, eller før appen ble startet på nytt: samme merking (fl-brev-01)
+        .onChange(of: status?.status, initial: true) { _, s in
+            if s != nil { mail.merkLagtIFiken(item) }
+        }
         .sheet(isPresented: $ark) {
             if let fil {
                 BetalIFikenArk(item: item, fil: fil) { kjop, regning in
+                    // Regningen ligger nå i Fiken: «Send til Fiken» skal ikke kunne sende den en gang til (fl-brev-01)
+                    mail.merkLagtIFiken(item)
                     regninger.sett(BetalIFiken.mid(item), BrevRegningStatus(id: regning ?? UUID().uuidString, kjop_id: kjop, status: "registrert",
                                                                        belop: nil, forfall: nil, leverandor: nil))
                     Task { await regninger.hent(BetalIFiken.mid(item)) }

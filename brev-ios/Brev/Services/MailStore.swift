@@ -2532,14 +2532,26 @@ final class MailStore: ObservableObject {
 
     /// Åpner en kladd fra Kladd. Er den live-kopien av et utkast som ligger minimert på denne enheten, blir det
     /// ett utkast, ikke to med samme nøkkel (fe-brev-04).
-    func kladdKontekst(_ item: MailItem, _ message: Message?, claudeRad: UUID? = nil) -> ComposeContext {
+    func kladdKontekst(_ item: MailItem, _ message: Message?, claudeRad: UUID? = nil,
+                       gjoremal: UtkastGjoremal? = nil) -> ComposeContext {
         var c = ComposeContext.fromDraft(item, message)
         c.claudeRad = claudeRad
+        // Bestilt fra et gjøremål: det krysses av når e-posten er sendt, på som standard (fl-brev-03)
+        c.utkastGjoremal = gjoremal
+        c.completeTaskID = gjoremal?.id
         if let i = minimizedDrafts.firstIndex(where: { $0.draftKey == c.draftKey }) {
-            let lokal = minimizedDrafts.remove(at: i)
+            var lokal = minimizedDrafts.remove(at: i)
             // Skrevet videre her uten at det rakk å bli synket: det lokale er nyest
-            if lokal.liveSignatur != lokal.liveInnhold { return lokal }
+            if lokal.liveSignatur != lokal.liveInnhold {
+                // Kjente ikke gjøremålet fra før: da er avkryssingen på. Ellers gjelder det Tor valgte sist.
+                if lokal.utkastGjoremal == nil, let gjoremal {
+                    lokal.utkastGjoremal = gjoremal
+                    lokal.completeTaskID = lokal.completeTaskID ?? gjoremal.id
+                }
+                return lokal
+            }
             c.claudeRad = c.claudeRad ?? lokal.claudeRad
+            if lokal.utkastGjoremal != nil { c.completeTaskID = lokal.completeTaskID }
         }
         return c
     }
@@ -3778,6 +3790,15 @@ final class MailStore: ObservableObject {
     /// E-poster som alt er sjekket mot serveren denne økta (én spørring per e-post)
     private var fikenSjekket: Set<String> = []
 
+    /// Regningen er registrert i Fiken med «Betal i Fiken» (PDF-en ligger på kjøpet): da er den i Fiken, og
+    /// «Send til Fiken» skal ikke stå grønn og kunne sende samme faktura en gang til (fl-brev-01). Merkes som
+    /// sendt – også på serveren, så den andre enheten vet det.
+    func merkLagtIFiken(_ item: MailItem) {
+        guard Fiken.sentDate(item) == nil else { return }
+        Fiken.markSent(item)
+        fikenSent.insert(Fiken.key(item))
+    }
+
     /// Er fakturaen alt sendt til Fiken – fra en annen enhet, eller ligger samme fil (sha256) alt i Fiken-innboksen eller
     /// på et ført kjøp? Da viser kortet «Sendt til Fiken» i stedet for å spørre igjen (Tor 18.12.2026).
     func sjekkFikenSendt(_ item: MailItem, _ files: [MessagePart]) async {
@@ -3809,6 +3830,8 @@ final class MailStore: ObservableObject {
 
     func sendToFiken(_ item: MailItem) async {
         guard !senderTilFiken.contains(item.id) else { return }
+        // Alt i Fiken (sendt, eller registrert med «Betal i Fiken»): aldri samme faktura to ganger (fl-brev-01)
+        guard Fiken.sentDate(item) == nil else { return }
         senderTilFiken.insert(item.id)
         defer { senderTilFiken.remove(item.id) }
         let target = settings.fikenAddress.trimmingCharacters(in: .whitespaces)

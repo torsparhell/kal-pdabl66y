@@ -80,12 +80,26 @@ extension CalendarStore {
         let stored = UserDefaults.standard.string(forKey: key)
 
         if response == .declined {
-            guard let stored else { return .nothing }
-            let parts = stored.components(separatedBy: "||")
-            guard parts.count == 2, let target = calendar(parts[0]) else { return .nothing }
-            // Fjern koblingen og si «fjernet» bare når slettingen gikk – ellers ser Tor feilen (feiljakt gj-b06-10)
-            try await GoogleCalendarAPI.delete(parts[1], in: target, send: false)
+            if let stored {
+                let parts = stored.components(separatedBy: "||")
+                if parts.count == 2, let target = calendar(parts[0]) {
+                    // Fjern koblingen og si «fjernet» bare når slettingen gikk – ellers ser Tor feilen (feiljakt gj-b06-10)
+                    try await GoogleCalendarAPI.delete(parts[1], in: target, send: false)
+                    UserDefaults.standard.removeObject(forKey: key)
+                    await reloadEvents()
+                    return .removed(target.name)
+                }
+            }
+            // Ingen kobling på denne enheten: Ja ble gitt på en annen enhet, eller møtet sto der fra før.
+            // Samme oppslag som for avlyste møter (egen kalender, samme start og tittel), så kalenderen og
+            // svaret til arrangøren ikke sier forskjellige ting (fl-brev-02)
+            Self.sistFersk = .distantPast
+            await oppdaterFersk(around: inv.start)
+            guard let e = avlystHendelse(inv), let target = calendar(e.calendarKey) else { return .nothing }
+            try await GoogleCalendarAPI.delete(e.eventID, in: target, send: false)
             UserDefaults.standard.removeObject(forKey: key)
+            allEvents[e.id] = nil
+            rebuild()
             await reloadEvents()
             return .removed(target.name)
         }
@@ -119,6 +133,12 @@ extension CalendarStore {
                 && abs($0.start.timeIntervalSince(inv.start)) < 60
                 && $0.title.trimmingCharacters(in: .whitespaces).lowercased() == inv.title.trimmingCharacters(in: .whitespaces).lowercased()
         }) {
+            // Er det nøyaktig samme møte (egen kalender, samme start og tittel), huskes koblingen, så et senere
+            // Nei tar det ut – også når Brev ikke la det inn selv (fl-brev-02). Møter med annet navn røres ikke.
+            if isOwn(existing.calendarKey), abs(existing.start.timeIntervalSince(inv.start)) < 60,
+               existing.title.trimmingCharacters(in: .whitespaces).lowercased() == inv.title.trimmingCharacters(in: .whitespaces).lowercased() {
+                UserDefaults.standard.set(existing.calendarKey + "||" + existing.eventID, forKey: key)
+            }
             return .alreadyThere(calendar(existing.calendarKey)?.name ?? "kalenderen")
         }
         // Samme kalender som invitasjonen kom til (Tor 30.11): kalenderen med invitert adresse som id

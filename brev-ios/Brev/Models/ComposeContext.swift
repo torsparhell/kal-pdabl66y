@@ -52,6 +52,11 @@ struct ComposeContext: Identifiable {
     /// Svar: e-posten det svares på, og gjøremålet som hukes av når svaret er sendt (Tor 1.12.2026)
     var replyItem: MailItem?
     var completeTaskID: String?
+    /// Utkast Tor bestilte fra et gjøremål («Lag utkastet» i Gjøreliste): gjøremålet det hører til. Raden
+    /// «Huk av gjøremålet når du sender» vises for det, og det krysses av når e-posten er levert (fl-brev-03).
+    var utkastGjoremal: UtkastGjoremal?
+    /// Mac: «Svar …»-gjøremålet er slått opp én gang for dette svaret (svaret i e-posten tegnes på nytt når du blar)
+    var gjoremalSpurt = false
     /// «Påminn meg hvis ingen svarer» innen dette tidspunktet (Tor 2.12.2026)
     var followUp: Date?
     /// «Send og arkiver»: samtalen det svares på, arkiveres når svaret er sendt
@@ -356,6 +361,12 @@ struct ComposeContext: Identifiable {
 }
 
 /// Hvor en kladd ligger på serveren
+/// Gjøremålet et utkast fra Claude ble bestilt fra (id og tittel fra `brev_claude_utkast_liste`)
+struct UtkastGjoremal: Codable, Hashable, Sendable {
+    let id: String
+    let tittel: String
+}
+
 struct DraftRef: Codable, Hashable, Sendable {
     var accountID: UUID
     var uid: UInt32

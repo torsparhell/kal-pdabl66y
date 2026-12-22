@@ -548,7 +548,8 @@ struct MessageListView: View {
             if mail.scope == .folder(.junk) {
                 Button("Ikke spam") { mail.ikkeSpam(item, samtale: expanded([item])) }
             }
-            if Fiken.looksLikeInvoice(item) || !settings.fikenAddress.isEmpty {
+            // Alt i Fiken: valget er borte, som på iPhone – aldri samme faktura to ganger (fl-brev-01)
+            if Fiken.sentDate(item) == nil, Fiken.looksLikeInvoice(item) || !settings.fikenAddress.isEmpty {
                 Button("Send til Fiken") { Task { await mail.sendToFiken(item) } }
             }
             Divider()

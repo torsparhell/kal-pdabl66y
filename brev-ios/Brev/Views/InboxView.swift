@@ -812,7 +812,7 @@ struct InboxView: View {
                 showFraClaude = false
                 Task {
                     guard let message = await mail.hentForSkriving(t.item, feiltekst: "Fikk ikke hentet kladden") else { return }
-                    compose = mail.kladdKontekst(t.item, message, claudeRad: t.id)
+                    compose = mail.kladdKontekst(t.item, message, claudeRad: t.id, gjoremal: t.rad.gjoremal)
                 }
             }
             .navigationTitle("Fra Claude")

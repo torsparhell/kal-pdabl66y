@@ -40,6 +40,7 @@ struct LocalDraft: Codable, Identifiable, Sendable {
     var viktig: Bool?
     var lesekvittering: Bool?
     var completeTaskID: String?
+    var utkastGjoremal: UtkastGjoremal?
     var followUp: Date?
     var archiveAfterSend: Bool?
     /// Lagt til side (minimert eller dratt ned), ikke åpent skrivevindu. Slike kladder kommer tilbake som
@@ -71,6 +72,7 @@ struct LocalDraft: Codable, Identifiable, Sendable {
         viktig = c.viktig ? true : nil
         lesekvittering = c.lesekvittering ? true : nil
         completeTaskID = c.completeTaskID
+        utkastGjoremal = c.utkastGjoremal
         followUp = c.followUp
         archiveAfterSend = c.archiveAfterSend ? true : nil
         KladdFil.rydd(kladd: c.draftKey, behold: Set(((filer ?? []) + (videresendFiler ?? [])).map(\.fil)))
@@ -99,6 +101,7 @@ struct LocalDraft: Codable, Identifiable, Sendable {
         c.viktig = viktig == true
         c.lesekvittering = lesekvittering == true
         c.completeTaskID = completeTaskID
+        c.utkastGjoremal = utkastGjoremal
         c.followUp = followUp
         c.archiveAfterSend = archiveAfterSend == true
         c.claudeRad = claudeRad; c.liveRev = liveRev; c.liveSignatur = liveSignatur

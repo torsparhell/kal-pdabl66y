@@ -137,6 +137,7 @@ struct BrevMacApp: App {
             if let id, let context = state.composeContexts[id] {
                 MacComposeView(windowID: id, initial: context)
                     .focusedSceneValue(\.brevAnnetVindu, true)
+                    .environmentObject(tasks)
                     .environmentObject(accounts)
                     .environmentObject(settings)
                     .environmentObject(mail)

@@ -20,6 +20,14 @@ final class ClaudeUtkastStore: ObservableObject {
         let emne: String
         let grunn: String?
         let laget: String
+        /// Åpent gjøremål utkastet ble bestilt fra (nil: ikke bestilt fra et gjøremål, eller det er alt gjort)
+        var task_id: String? = nil
+        var task_tittel: String? = nil
+
+        var gjoremal: UtkastGjoremal? {
+            guard let task_id, let task_tittel, !task_id.isEmpty else { return nil }
+            return UtkastGjoremal(id: task_id, tittel: task_tittel)
+        }
     }
 
     struct Treff: Identifiable {
