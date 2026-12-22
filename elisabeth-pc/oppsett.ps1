@@ -106,8 +106,11 @@
       New-Item -ItemType Directory -Force "$V\android\cmdline-tools" | Out-Null; PakkUt $z "$V\android\cmdline-tools\latest"
     }
     $sdk = "$V\android\cmdline-tools\latest\bin\sdkmanager.bat"
-    (('y' + "`r`n") * 30) | & $sdk "--sdk_root=$V\android" --licenses | Out-Null
-    Kjor $sdk @("--sdk_root=$V\android", 'platform-tools', 'platforms;android-36', 'build-tools;36.0.0')
+    [IO.File]::WriteAllText("$Rot\tmp\ja.txt", "y`r`n" * 60)  # svarene på lisensspørsmålene
+    # Egen .cmd-fil: PowerShell og cmd ødelegger ellers semikolon og anførselstegn på hver sin måte
+    [IO.File]::WriteAllText("$Rot\tmp\sdk.cmd", "@call `"$sdk`" --licenses < `"$Rot\tmp\ja.txt`"`r`n@call `"$sdk`" platform-tools `"platforms;android-36`" `"build-tools;35.0.0`" < `"$Rot\tmp\ja.txt`"`r`n")
+    Kjor "$Rot\tmp\sdk.cmd" @()
+    if (-not (Test-Path "$V\android\platforms\android-36") -or -not (Test-Path "$V\android\licenses\android-sdk-license")) { Get-Content "$Rot\oppsett.log" -Tail 15 | Out-Host; throw "Android SDK ble ikke lagt inn. Se $Rot\oppsett.log" }
   }
 
   # --- Mellomlager og prioritet: halvparten av kjernene, og filer i lager\, aldri på C:
