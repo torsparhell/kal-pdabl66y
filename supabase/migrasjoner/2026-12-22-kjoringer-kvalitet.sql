@@ -127,3 +127,16 @@ insert into innsamling.drive_faste (id, navn, hvorfor) values
  ('1PQe-LNu4pJFqNDMp6ICWevjW3SfZ6XQHoUzjtcje0ck', 'Aktivitetsplan 2027', 'foreningens aktivitetsplan for 2027 – kalenderdelen punkt 4 (ÅRET)'),
  ('14MGDXCZIDy3SMpMtlIApkNlQ2IxlvxXgBVpthLm0eWg', 'Kurs og konferanser 2027', 'foreningens kurs i 2027 – kalenderdelen punkt 4 (ÅRET)')
 on conflict (id) do nothing;
+
+-- 5 ---------------------------------------------------------------------------------------------------------------
+-- Vakta melder ikke en kjøring som feilet og ble tatt igjen innen 45 minutter (migreringen kreditt_helse_tatt_igjen)
+do $do$
+declare d text := pg_get_functiondef('public.kreditt_helse(integer)'::regprocedure);
+  a text := 'and (status is not null or startet < now() - interval ''50 minutes'') loop';
+begin
+  if position('k2.jobb = kreditt_kjoring.jobb' in d) > 0 then return; end if;
+  if (length(d) - length(replace(d, a, ''))) / length(a) <> 1 then raise exception 'fant ikke stedet i kreditt_helse'; end if;
+  execute replace(d, a, 'and (status is not null or startet < now() - interval ''50 minutes'')
+             and not exists (select 1 from kreditt_kjoring k2 where k2.jobb = kreditt_kjoring.jobb and k2.status = ''ok''
+                              and k2.startet > kreditt_kjoring.startet and k2.startet < kreditt_kjoring.startet + interval ''45 minutes'') loop');
+end $do$;
