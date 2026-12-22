@@ -111,6 +111,7 @@ class HjemModell : ViewModel() {
                 val ny = ventende(); val rest = JSONArray()
                 for (n in 0 until ny.length()) if (n > 0 || ny.getJSONObject(0).getString("id") != id) rest.put(ny.getJSONObject(n))
                 lagreVentende(rest)
+                endringsNr++   // en henting som gikk samtidig, kan ha lest før denne endringen: svaret brukes ikke (kontroll 22.12.2026)
             }
         } finally { sender = false }
     }
@@ -258,15 +259,19 @@ class HjemModell : ViewModel() {
     fun sendForUtlogging(ferdig: (Boolean) -> Unit) = viewModelScope.launch {
         while (sender) delay(200)
         sendVentende()
-        ferdig(ventende().length() == 0)
+        val handleSendt = no.sparhell.handlefelles.HandleLager.sendForUtlogging()
+        ferdig(ventende().length() == 0 && handleSendt)
     }
 
     /** «1 endring» / «3 endringer» – til knappene i valgboksen */
-    val ventendeTekst get() = if (antallVentende == 1) "1 endring" else "$antallVentende endringer"
+    val ventendeTekst get() = if (venterVedUtlogging == 1) "1 endring" else "$venterVedUtlogging endringer"
+    /** Handlelista har sin egen kø (felles/HandleAndroid), som også tømmes ved utlogging (kontroll 22.12.2026) */
+    val venterVedUtlogging get() = antallVentende + no.sparhell.handlefelles.HandleLager.antallVenter
 
     fun loggUt() {
         Api.loggUt()
         innlogget = false
+        angreJobb?.cancel(); angre = null
         liste = emptyList(); beskjeder = emptyList()
         no.sparhell.handlefelles.HandleLager.tomAlt()
         Api.prefs.edit().remove("cache-liste").remove("cache-beskjed").remove("cache-sted").remove("cache-tid").remove("ventende").apply()

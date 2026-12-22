@@ -536,7 +536,7 @@ fun InnstillingerDialog(m: HjemModell, lukk: () -> Unit) {
         onDismissRequest = lukk,
         confirmButton = { TextButton(onClick = lukk) { Text("Ferdig") } },
         dismissButton = {
-            TextButton(onClick = { if (m.antallVentende > 0) sporLoggUt = true else { m.loggUt(); lukk() } }) {
+            TextButton(onClick = { if (m.venterVedUtlogging > 0) sporLoggUt = true else { m.loggUt(); lukk() } }) {
                 Text("Logg ut", color = MaterialTheme.colorScheme.error)
             }
         },

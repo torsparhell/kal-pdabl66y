@@ -17,7 +17,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
-        versionName = "0.3.12"
+        versionName = "0.3.13"
     }
 
     // Handlelista (data og skjermer) er delt med Handle for Android: felles/HandleAndroid

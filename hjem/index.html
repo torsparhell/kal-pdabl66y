@@ -246,10 +246,10 @@ const krKort=n=>Math.abs(n)>=1e6?(n/1e6).toFixed(1).replace(".",",")+" mill":Mat
 const eink=()=>document.body.classList.contains("eink");
 /* Kort norsk feiltekst; den rå teksten går bare til konsollen (feiljakt gj-b22-10) */
 function feilTekst(e){console.warn("Hjem-feil",e);const m=String(e?.message||e||"");if(!navigator.onLine||/Failed to fetch|NetworkError|Load failed/i.test(m))return"Ingen nett. Prøv igjen når du er på nett.";if(/JWT|not logged|401/i.test(m))return"Du er ikke logget inn.";return"Noe gikk galt. Prøv igjen."}
-function status(t,ms){const s=$("status");if(!t){s.hidden=true;return}s._v=null;s.textContent=t;s.hidden=false;if(ms)setTimeout(()=>{if(s.textContent===t)s.hidden=true},ms)}
+function status(t,ms){const s=$("status");s._nett=false;if(!t){s.hidden=true;return}s._v=null;s.textContent=t;s.hidden=false;if(ms)setTimeout(()=>{if(s.textContent===t)s.hidden=true},ms)}
 /* Feil: tjenesten, kort kode og «Prøv igjen», står til den lukkes (Tors regel 13.12.2026; kodegjennomgang 21.12.2026). */
 function feilKode(e){const m=String(e?.message||e||"");if(!navigator.onLine||/Failed to fetch|NetworkError|Load failed/i.test(m))return"uten nett";const k=e?.code||e?.status||(m.match(/\b\d{3}\b/)||[])[0];return k?"feil "+k:"ukjent feil"}
-function feilStatus(tjeneste,e,prov){console.warn("Hjem-feil",tjeneste,e);const s=$("status");s._v=null; /* boblens tidsur skal ikke ta bort feilmeldingen (fe-hjem-02) */
+function feilStatus(tjeneste,e,prov){console.warn("Hjem-feil",tjeneste,e);const s=$("status");s._v=null;s._nett=false; /* boblens tidsur skal ikke ta bort feilmeldingen (fe-hjem-02) */
   s.innerHTML=`<b>${esc(tjeneste)}</b>: ${esc(feilKode(e))}${prov?` <button data-igjen style="color:var(--tint);font-weight:600;min-height:44px;margin-left:8px">Prøv igjen</button>`:""} <button data-x aria-label="Lukk" style="min-height:44px;margin-left:4px;color:var(--fg2)">✕</button>`;s.hidden=false;
   const b=s.querySelector("[data-igjen]");if(b)b.onclick=()=>{status();prov()};s.querySelector("[data-x]").onclick=()=>status()}
 /* Angre i boblen nederst: handlingen gjøres når boblen går bort (6 s), Angre legger alt tilbake. */
@@ -259,14 +259,19 @@ let bobleVent=null;
 function angreBoble(tekst,utfor,angre,skjulId){const s=$("status");const v={skjulId};
   if(bobleVent)bobleVent.na();
   v.na=()=>{clearTimeout(v.t);if(bobleVent===v)bobleVent=null;if(s._v===v){s._v=null;status()}utfor()};
-  v.t=setTimeout(v.na,6000);s._v=v;bobleVent=v;
+  v.t=setTimeout(v.na,6000);s._v=v;s._nett=false;bobleVent=v;
   s.innerHTML=`${esc(tekst)} <button style="color:var(--tint);font-weight:600;min-height:44px;margin-left:8px">Angre</button>`;s.hidden=false;
   s.querySelector("button").onclick=()=>{if(bobleVent!==v)return;clearTimeout(v.t);bobleVent=null;s._v=null;status();angre()}}
 /* Kø uten nett (gk-hjem-12): endringer som ikke kom fram, lagres her og sendes igjen; hentingen legger dem oppå
    det serveren svarer, så en avkryssing ikke hopper tilbake. */
 function ko(){return LS.get("ko",[])}
 function iKo(tabell,id,felter){const k=ko().filter(x=>!(x.tabell===tabell&&x.id===id));k.push({tabell,id,felter:{...(ko().find(x=>x.tabell===tabell&&x.id===id)?.felter||{}),...felter}});LS.set("ko",k)}
-async function sendKo(){for(const x of ko()){const{error}=await sb.from(x.tabell).update(x.felter).eq("id",x.id);if(error)return error;LS.set("ko",ko().filter(y=>!(y.tabell===x.tabell&&y.id===x.id)))}}
+/* Én sending om gangen, så en eldre utgave av en rad aldri kommer fram etter en nyere */
+let KO_SENDER=Promise.resolve();
+function sendKo(){const p=KO_SENDER.then(sendKoNa);KO_SENDER=p.catch(()=>{});return p}
+async function sendKoNa(){for(const x of ko()){const{error}=await sb.from(x.tabell).update(x.felter).eq("id",x.id);if(error)return error;
+  /* Er raden endret igjen mens dette ble sendt, står den nye endringen i køen til den også er sendt */
+  LS.set("ko",ko().filter(y=>!(y.tabell===x.tabell&&y.id===x.id&&JSON.stringify(y.felter)===JSON.stringify(x.felter))))}}
 function brukKo(tabell,rader){for(const x of ko())if(x.tabell===tabell){const r=rader.find(y=>y.id===x.id);if(r)Object.assign(r,x.felter)}return rader}
 function fristTekst(f){if(!f)return"";if(f<=idag())return"I dag";if(f===imorgen())return"I morgen";const d=new Date(f+"T12:00");const diff=Math.round((d-new Date())/864e5);if(diff<7)return d.toLocaleDateString("nb-NO",{weekday:"long"});return d.toLocaleDateString("nb-NO",{day:"numeric",month:"short"})}
 function haptikk(){try{navigator.vibrate&&navigator.vibrate(10)}catch(e){}}
@@ -310,7 +315,7 @@ let SIST_OK=0;
 function lagreCache(){SIST_OK=Date.now();LS.set("cache",{t:SIST_OK,d:{liste:D.liste,beskjed:D.beskjed,innst:D.innst,oppgaver:D.oppgaver,sparing:D.sparing,ha:D.ha&&!D.ha.feil?D.ha:null,jul:D.jul&&!D.jul.feil?D.jul:null}})}
 function lesCache(){const c=LS.get("cache",null);if(!c||!c.d)return false;Object.keys(c.d).forEach(k=>{if(c.d[k]!=null)D[k]=c.d[k]});SIST_OK=c.t||0;return true}
 function klokkeslett(t){const d=new Date(t);return d.toLocaleDateString("nb-NO")===new Date().toLocaleDateString("nb-NO")?d.toLocaleTimeString("nb-NO",{hour:"2-digit",minute:"2-digit"}):d.toLocaleString("nb-NO",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}
-function utenNett(e){const m=navigator.onLine===false?"Uten nett":"Får ikke kontakt";status(m+(SIST_OK?" – viser det som var oppdatert kl. "+klokkeslett(SIST_OK):"")+"");if(e)console.warn("Hjem-feil",e)}
+function utenNett(e){const m=navigator.onLine===false?"Uten nett":"Får ikke kontakt";status(m+(SIST_OK?" – viser det som var oppdatert kl. "+klokkeslett(SIST_OK):"")+"");$("status")._nett=true;if(e)console.warn("Hjem-feil",e)}
 window.addEventListener("online",()=>{status("Nettet er tilbake – henter …",3000);lastAlt()});
 window.addEventListener("offline",()=>utenNett());
 let STR="stor";   // "stor" (iPad, PC, vegg) eller "liten" (telefon)
@@ -379,8 +384,10 @@ async function lastAlt(forste){
     const sig=idag()+JSON.stringify([D.liste,D.beskjed,D.innst,D.oppgaver,D.sparing,D.ha,D.jul,D.album&&Object.values(D.album).map(a=>a&&a.t)]);
     if(!redigerer&&sig!==sistTegnet){sistTegnet=sig;oppdaterAlle()}
     lagreCache();
-    status();
-  }catch(e){utenNett(e)}
+    /* Bare «Uten nett» tas bort her. Før tok minuttrunden også bort Angre-boblen og feilmeldinger som skal stå til de
+       lukkes (kontroll 22.12.2026). */
+    if($("status")._nett)status();
+  }catch(e){const s=$("status");if(s.hidden||s._nett)utenNett(e);else console.warn("Hjem-feil",e)}
 }
 const vent={};
 function lastSenere(t){clearTimeout(vent[t]);vent[t]=setTimeout(async()=>{try{
@@ -581,8 +588,9 @@ function bindListe(el){
     if(a.dataset.a==="slett"){slettListeRad(r);return}
     r.done=!r.done;r.done_at=r.done?new Date().toISOString():null;haptikk();oppdater(["handle","huske","husk"]);
     const felter={done:r.done,done_at:r.done_at,updated_at:new Date().toISOString()};
-    const{error}=await sb.from("hjem_liste").update(felter).eq("id",id);
-    if(error){iKo("hjem_liste",id,felter);feilStatus("Lagring",error,()=>sendKo().then(lastAlt))}
+    /* Alltid gjennom køen: lå en eldre avkryssing av samme rad der, ble den sendt etterpå og slo den nye tilbake (kontroll 22.12.2026) */
+    iKo("hjem_liste",id,felter);const error=await sendKo();
+    if(error&&ko().some(x=>x.tabell==="hjem_liste"&&x.id===id))feilStatus("Lagring",error,()=>sendKo().then(()=>lastAlt()))
   });
 }
 /* Sletting med angre-boble nederst, som i iPhone-appen (feiljakt gj-b24-11) */
@@ -591,11 +599,11 @@ function slettListeRad(r){
   if(angreVent)angreVent.utfor();
   D.liste=D.liste.filter(x=>x.id!==r.id);oppdater(["handle","huske","husk"]);
   const v={r};
-  v.utfor=async()=>{clearTimeout(v.t);if(angreVent===v){angreVent=null;status()}
+  v.utfor=async()=>{clearTimeout(v.t);if(angreVent===v){angreVent=null;if($("status")._v===v)status()}
     const{error}=await sb.from("hjem_liste").delete().eq("id",r.id);
     if(error){if(!D.liste.some(x=>x.id===r.id))D.liste.push(r);oppdater(["handle","huske","husk"]);status("Kunne ikke slette. Prøv igjen.",4000)}};
   v.t=setTimeout(v.utfor,6000);angreVent=v;
-  const s=$("status");s.innerHTML=`Slettet «${esc(r.tekst)}» <button style="color:var(--tint);font-weight:600;min-height:44px;margin-left:8px">Angre</button>`;s.hidden=false;
+  const s=$("status");s._v=v;s._nett=false;s.innerHTML=`Slettet «${esc(r.tekst)}» <button style="color:var(--tint);font-weight:600;min-height:44px;margin-left:8px">Angre</button>`;s.hidden=false;
   s.querySelector("button").onclick=()=>{if(angreVent!==v)return;clearTimeout(v.t);angreVent=null;status();if(!D.liste.some(x=>x.id===r.id))D.liste.push(r);oppdater(["handle","huske","husk"])};
 }
 addEventListener("pagehide",()=>{if(angreVent)angreVent.utfor();if(bobleVent)bobleVent.na()});
@@ -615,7 +623,8 @@ function listeFlis(type){return(f,el,hoyre)=>{
 }}
 /* Handleliste-flisa bruker den felles handlelista (felles/HandleWeb/handle.js, Tor 21.12.2026 skisse 3A): samme data, kø uten
    nett, «Pleier å kjøpe» og angre som i appene. Flisa ser ut som før; «Hele lista» åpner den felles lista med Handlet. */
-function handleAngre(tekst){const s=$("status");s.innerHTML=`${esc(tekst)} <button style="color:var(--tint);font-weight:600;min-height:44px;margin-left:8px">Angre</button>`;s.hidden=false;s.querySelector("button").onclick=()=>Handle.angreSiste()}
+const HANDLE_BOBLE={};
+function handleAngre(tekst){const s=$("status");s._v=HANDLE_BOBLE;s._nett=false;s.innerHTML=`${esc(tekst)} <button style="color:var(--tint);font-weight:600;min-height:44px;margin-left:8px">Angre</button>`;s.hidden=false;s.querySelector("button").onclick=()=>Handle.angreSiste()}
 function handleFlis(f,el,hoyre){
   const v=Handle.varer();hoyre.textContent=v.length?v.length+"":"";
   el.innerHTML=v.map(r=>`<div class="rad" data-hid="${esc(r.id)}"><span class="sjekk" data-a="kryss" role="checkbox" aria-checked="false" aria-label="${esc(r.tekst)}" tabindex="0"></span><span class="tx" data-a="kryss">${esc(r.tekst)}</span>${r.laget_av&&r.laget_av!==ENHET.hvem?`<span class="meta">${esc(r.laget_av)}</span>`:""}<button class="slett" data-a="slett" aria-label="Slett">×</button></div>`).join("")+
@@ -626,7 +635,7 @@ function handleFlis(f,el,hoyre){
   el.querySelector("[data-apne]").onclick=()=>Handle.apne();
   el.querySelector("[data-ny]").onsubmit=e=>{e.preventDefault();const i=e.target.querySelector("input");const tekst=i.value.trim();if(!tekst)return;i.value="";Handle.leggTil(tekst);const n=flisEl(f.id)?.querySelector("[data-ny] input");n&&n.focus()};
 }
-if(window.Handle)Handle.init({sb,hvem:()=>ENHET.hvem,endret:()=>oppdater(["handle","husk"]),angreVis:handleAngre,angreSkjul:()=>status()});
+if(window.Handle)Handle.init({sb,hvem:()=>ENHET.hvem,endret:()=>oppdater(["handle","husk"]),angreVis:handleAngre,angreSkjul:()=>{if($("status")._v===HANDLE_BOBLE)status()}});
 R.handle=window.Handle?handleFlis:listeFlis("handle");
 R.huske=listeFlis("huske");
 
@@ -1057,7 +1066,10 @@ $("innstknapp").onclick=()=>{
     bg.querySelector("#inull").onclick=()=>{const for_=JSON.parse(JSON.stringify(FLISER));FLISER=lagFliser(STR==="liten"?STANDARD_LITEN:STANDARD_STOR);lagreLayout();tegnRute();lastAlt();lukk();
       angreBoble("Flisene er tilbakestilt",()=>{},()=>{FLISER=for_;lagreLayout();tegnRute();lastAlt()})};
     sb.auth.getUser().then(({data})=>{const el=bg.querySelector("#ikonto");if(el&&data.user)el.textContent=data.user.email});
-    bg.querySelector("#iut").onclick=async()=>{try{localStorage.removeItem("hjem-cache")}catch(e){}if(window.Handle)Handle.tom();await sb.auth.signOut({scope:"local"});/* bare denne nettleseren – uten scope ble alle enhetene på kontoen logget ut */location.reload()};
+    bg.querySelector("#iut").onclick=async()=>{
+      /* Handlelista tømmes ved utlogging: det som venter, sendes først. Går det ikke, logges det ikke ut (kontroll 22.12.2026) */
+      if(window.Handle&&Handle.venter()&&!(await Handle.sendAlt())){status("Endringene kunne ikke sendes nå. Du er fortsatt logget inn.",6000);return}
+      try{localStorage.removeItem("hjem-cache")}catch(e){}if(window.Handle)Handle.tom();await sb.auth.signOut({scope:"local"});/* bare denne nettleseren – uten scope ble alle enhetene på kontoen logget ut */location.reload()};
   });
 };
 

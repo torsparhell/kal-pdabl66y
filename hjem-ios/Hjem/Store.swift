@@ -64,7 +64,8 @@ final class Store: ObservableObject {
     /// Gir handlelista (felles/Handle) Hjems innlogging. Når den har lagret noe, henter Hjem sine egne tall på nytt,
     /// så widgeten, Siri og flisene viser det samme (Tor 21.12.2026, skisse 3A). Kalles én gang ved oppstart.
     static func koblHandle() {
-        HandleOppsett.tilgang = { try? await API.shared.token() }
+        // Uten nett kan nøkkelen ikke fornyes: da brukes den gamle, så lista sier «Uten nett» (kontroll 22.12.2026)
+        HandleOppsett.tilgang = { if let t = try? await API.shared.token() { return t }; return API.shared.session?.access_token }
         HandleOppsett.etterEndring = { Store.shared.handleFraFelles() }
         Store.shared.handleFraFelles()
     }
@@ -113,11 +114,14 @@ final class Store: ObservableObject {
     func sendForUtlogging() async -> Bool {
         while sender { try? await Task.sleep(for: .milliseconds(200)) }
         await sendVentende()
-        return ventende.isEmpty
+        let handleSendt = await HandleLager.felles.sendForUtlogging()
+        return ventende.isEmpty && handleSendt
     }
-    var harVentende: Bool { !ventende.isEmpty }
+    /// Handlelista har sin egen kø (felles/Handle), som også tømmes ved utlogging (kontroll 22.12.2026)
+    private var antallVentende: Int { ventende.count + HandleLager.felles.antallVenter }
+    var harVentende: Bool { antallVentende > 0 }
     /// «1 endring» / «3 endringer» – til knappene i valgboksen
-    var ventendeTekst: String { ventende.count == 1 ? "1 endring" : "\(ventende.count) endringer" }
+    var ventendeTekst: String { antallVentende == 1 ? "1 endring" : "\(antallVentende) endringer" }
 
     /// Sender det som venter, i rekkefølge. Stopper ved første feil som skyldes nett.
     private var sender = false
@@ -139,6 +143,7 @@ final class Store: ObservableObject {
                     try await API.shared.slett(e.tabell, id: e.radId)
                 }
                 ventende.removeAll { $0.id == e.id }
+                endringsNr += 1   // en henting som gikk samtidig, kan ha lest før denne endringen: svaret brukes ikke (kontroll 22.12.2026)
                 lagreCache()
             } catch APIError.notLoggedIn {
                 innlogget = false; return
@@ -449,7 +454,7 @@ final class Store: ObservableObject {
     func loggUt() {
         API.shared.signOut()
         innlogget = false
-        liste = []; beskjeder = []; ventende = []; oppdatert = nil; angreRad = nil
+        liste = []; beskjeder = []; ventende = []; oppdatert = nil; angreRad = nil; angreBeskjed = nil
         HandleLager.felles.tomAlt()
         HjemCache.slett()
     }

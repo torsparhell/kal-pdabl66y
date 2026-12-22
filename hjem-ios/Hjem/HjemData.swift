@@ -103,6 +103,9 @@ enum Kobling<T: Equatable>: Equatable {
     case klar(T)
 }
 
+/// Kalenderlageret lånt ut til lesingen i bakgrunnen (EventKit tåler å bli lest fra en annen tråd)
+private struct KalenderLan: @unchecked Sendable { let kilde: EKEventStore; let kalendere: [EKCalendar] }
+
 struct Hendelse: Identifiable, Equatable {
     var id: String
     var tittel: String
@@ -132,6 +135,7 @@ final class MacData: ObservableObject {
     @Published var melding: String?
 
     private let es = EKEventStore()
+    private var kalenderNr = 0
 
     // MARK: Henting
 
@@ -283,14 +287,22 @@ final class MacData: ObservableObject {
         let slutt = Calendar.current.date(byAdding: .day, value: 7, to: start)!
         let skjult = Set(UserDefaults.standard.stringArray(forKey: "skjulteKalendere") ?? [])
         let valgt = es.calendars(for: .event).filter { !skjult.contains($0.calendarIdentifier) }
-        guard !valgt.isEmpty else { hendelser = []; return }
-        let pred = es.predicateForEvents(withStart: start, end: slutt, calendars: valgt)
-        let ny = es.events(matching: pred)
-            .filter { $0.endDate > Date() || $0.isAllDay }
-            .sorted { ($0.startDate, $0.isAllDay ? 0 : 1) < ($1.startDate, $1.isAllDay ? 0 : 1) }
-            .map { Hendelse(id: ($0.eventIdentifier ?? UUID().uuidString) + $0.startDate.description, tittel: $0.title ?? "",
-                            start: $0.startDate, slutt: $0.endDate, heldag: $0.isAllDay,
-                            farge: Color(cgColor: $0.calendar.cgColor), kalender: $0.calendar.title) }
+        guard !valgt.isEmpty else { kalenderNr += 1; hendelser = []; return }
+        // Selve lesingen går utenfor hovedtråden, så veggen og Mac-vinduet ikke stopper opp mens kalenderen leses (yt-hjem-3).
+        // Kommer to hentinger tett på hverandre, brukes bare den siste.
+        kalenderNr += 1
+        let nr = kalenderNr
+        let lan = KalenderLan(kilde: es, kalendere: valgt)
+        let ny = await Task.detached(priority: .userInitiated) { () -> [Hendelse] in
+            let pred = lan.kilde.predicateForEvents(withStart: start, end: slutt, calendars: lan.kalendere)
+            return lan.kilde.events(matching: pred)
+                .filter { $0.endDate > Date() || $0.isAllDay }
+                .sorted { ($0.startDate, $0.isAllDay ? 0 : 1) < ($1.startDate, $1.isAllDay ? 0 : 1) }
+                .map { Hendelse(id: ($0.eventIdentifier ?? UUID().uuidString) + $0.startDate.description, tittel: $0.title ?? "",
+                                start: $0.startDate, slutt: $0.endDate, heldag: $0.isAllDay,
+                                farge: Color(cgColor: $0.calendar.cgColor), kalender: $0.calendar.title) }
+        }.value
+        guard nr == kalenderNr else { return }
         if ny != hendelser { hendelser = ny }
     }
 
