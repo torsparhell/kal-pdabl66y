@@ -70,7 +70,8 @@ final class Klokke: NSObject, WCSessionDelegate {
             return
         case "sett":
             let reps = (m["reps"] as? Int).flatMap { (1...50).contains($0) ? $0 : nil }
-            guard lager.aktiv?.slutt == nil, lager.settFerdigFraKnapp(reps: reps, boble: false) else { return }
+            guard lager.aktiv?.slutt == nil, lager.settFerdigFraKnapp(
+                reps: reps, boble: false, trykket: (m["tid"] as? Double).map { Date(timeIntervalSince1970: $0) } ?? Date()) else { return }
             if let s = lager.aktiv?.alleFerdigeSett.last, Coach.delt.tilstand != .av {
                 Coach.delt.si("\(Format.kg(s.kg)) ganger \(s.reps).\(lager.nyRekord != nil ? " Ny rekord!" : "")")
             }

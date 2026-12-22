@@ -289,7 +289,9 @@ final class Store {
         let snart = kommende.filter { ($0.startDato ?? .distantFuture) < Date().addingTimeInterval(14 * 86400) }
         for m in snart {
             if saker[m.id] == nil || dokumenter[m.id] == nil { await lastMote(m.id) }
-            for d in dokumenter[m.id] ?? [] where d.sti != nil { _ = try? await apne(d) }
+            for d in dokumenter[m.id] ?? [] {
+                if let sti = d.sti { _ = try? await apneFil(sti: sti, filnavn: d.filnavn, mappe: d.id, sjekk: false) }
+            }
         }
         ryddFiler()
     }
@@ -778,7 +780,12 @@ final class Store {
 
     /// Henter originalen til en lokal fil (for Kvikkvisning), eller gir lenken til e-posten/Drive.
     func apne(_ d: Dokument) async throws -> URL? {
-        if let sti = d.sti { return try await apneFil(sti: sti, filnavn: d.filnavn, mappe: d.id) }
+        if let sti = d.sti {
+            let fil = try await apneFil(sti: sti, filnavn: d.filnavn, mappe: d.id)
+            // En markering som ikke kom fram sist (nettet falt ut, appen ble lukket), sendes nå
+            if utenNett == nil, Filmerke.les(fil).usendt { MarkeringLager.sendUsendt(fil: fil, dok: d, store: self) }
+            return fil
+        }
         // Bare vanlige nettlenker – ikke andre skjema fra e-post o.l. (gk-mote-2-04)
         return d.kilde.flatMap(URL.init(string:)).flatMap { ["http", "https"].contains($0.scheme?.lowercased() ?? "") ? $0 : nil }
     }
@@ -793,14 +800,50 @@ final class Store {
 
     /// Henter en fil fra bøtta mote og lagrer den varig (ikke i tmp), så originalen kan åpnes uten nett senere.
     /// Felles for dokumentene i møtene og originalene i Politikk.
-    func apneFil(sti: String, filnavn: String, mappe: String) async throws -> URL {
+    /// Er fila lastet ned før, spørres serveren om den er endret siden: en markering gjort på den andre enheten viste seg
+    /// ellers aldri, og neste markering her la den gamle fila over den (kontroll 2026-12-22-slutt-apper-5).
+    /// `sjekk: false`: bare sørg for at fila finnes (nedlastingen i bakgrunnen).
+    func apneFil(sti: String, filnavn: String, mappe: String, sjekk: Bool = true) async throws -> URL {
         let dir = Self.filmappe.appendingPathComponent(Self.trygtFilnavn(mappe), isDirectory: true)
         let fil = dir.appendingPathComponent(Self.trygtFilnavn(filnavn))
-        if FileManager.default.fileExists(atPath: fil.path) { return fil }
-        let data = try await api.raw("storage/v1/object/mote/\(sti)", method: "GET", timeout: 300)
+        if FileManager.default.fileExists(atPath: fil.path) {
+            let m = Filmerke.les(fil)
+            // Uten nett, eller med en markering som ikke er sendt: fila her gjelder
+            guard sjekk, !m.usendt, let info = await filinfo(sti), let ny = info.merke else { return fil }
+            if m.kopi == nil {
+                if m.versjon == ny { return fil }
+                if m.versjon == nil, info.size != nil, info.size == Self.storrelse(fil) {   // lastet ned før versjonen ble husket
+                    if Filmerke.les(fil) == m { Filmerke(versjon: ny).skriv(fil) }
+                    return fil
+                }
+            }
+            guard let data = try? await hentFil(sti, info: info), Filmerke.les(fil) == m else { return fil }   // markert her imens
+            try data.write(to: fil, options: .atomic)
+            Filmerke(versjon: ny).skriv(fil)
+            return fil
+        }
+        let info = await filinfo(sti)
+        let data = try await hentFil(sti, info: info)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        try data.write(to: fil)
+        try data.write(to: fil, options: .atomic)
+        Filmerke(versjon: info?.size == data.count ? info?.merke : nil).skriv(fil)
         return fil
+    }
+
+    /// Fila fra dokumentlageret. Versjonen er med i adressen, så ikke en gammel kopi på veien svarer.
+    private func hentFil(_ sti: String, info: Filinfo?) async throws -> Data {
+        try await api.raw("storage/v1/object/mote/\(sti)", method: "GET", timeout: 300,
+                          query: info?.merke.map { [URLQueryItem(name: "cacheNonce", value: $0)] } ?? [])
+    }
+
+    struct Filinfo: Decodable { var version: String?; var etag: String?; var size: Int?; var merke: String? { version ?? etag } }
+    /// Versjonen av fila i dokumentlageret. nil uten nett eller når serveren ikke svarer på fem sekunder.
+    func filinfo(_ sti: String) async -> Filinfo? {
+        guard let d = try? await api.raw("storage/v1/object/info/mote/\(sti)", method: "GET", timeout: 5) else { return nil }
+        return try? JSONDecoder().decode(Filinfo.self, from: d)
+    }
+    private static func storrelse(_ fil: URL) -> Int? {
+        (try? FileManager.default.attributesOfItem(atPath: fil.path))?[.size] as? Int
     }
 
     func slett(_ d: Dokument) {

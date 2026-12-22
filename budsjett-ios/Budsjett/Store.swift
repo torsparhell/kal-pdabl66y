@@ -438,6 +438,8 @@ final class Store: ObservableObject {
         var b = body
         if b["id"] == nil && b["ny_id"] == nil { b["ny_id"] = UUID().uuidString.lowercased() }
         let sendt = b
+        // Mac, ⌘Q: en Task rekker aldri å kjøre, så endringen legges rett i køen på disk (kontroll 2026-12-22-slutt-apper-3)
+        if Self.avslutter, handling != "skill_ut" { skrivNa(handling, sendt); return }
         // Uten nett legges endringen i køen, som alle andre – før sto den bare i feilbanneret og var borte når appen ble
         // lukket (kontroll 2026-12-22-ko-budsjett-3). «skill_ut» har ingen klient-id på serveren og sendes ikke blindt på nytt.
         if handling != "skill_ut" {
@@ -772,17 +774,23 @@ final class PlanlagteLager: ObservableObject {
         catch { store.vis(error) }
     }
 
-    func lagre(_ p: Planlagt, _ store: Store) async {
-        let json = endring(p)
+    /// `apnet`: raden slik den sto da skjemaet ble åpnet (eller sist lagret).
+    func lagre(_ p: Planlagt, apnet: Planlagt? = nil, _ store: Store) async {
+        let json = endring(p, apnet: apnet)
+        var p = p
+        // Datoen er ikke rørt i skjemaet: den som står i lista nå, gjelder (betalingen kan være ført imens)
+        if let apnet, apnet.neste == p.neste, let naa = alle.first(where: { $0.id == p.id }) { p.neste = naa.neste }
         if let i = alle.firstIndex(where: { $0.id == p.id }) { alle[i] = p } else { alle.append(p) }
         if !(await store.skriv("planlagt_lagre", json)) { await hent(store) }
     }
 
     /// Raden slik den sendes. `neste_sett` er datoen som sto her før endringen, så serveren ser om den andre enheten har
     /// ført betalingen og flyttet datoen imens (kontroll 2026-12-22-ko-budsjett-8).
-    func endring(_ p: Planlagt) -> [String: Any] {
+    /// Skjemaet sender med raden det åpnet med: sto det åpent mens betalingen ble ført, har lista alt den nye datoen, og
+    /// da la «Ferdig» den gamle datoen tilbake så betalingen ble ført to ganger (kontroll 2026-12-22-slutt-apper-1).
+    func endring(_ p: Planlagt, apnet: Planlagt? = nil) -> [String: Any] {
         var json = p.json
-        if let gammel = alle.first(where: { $0.id == p.id }) { json["neste_sett"] = gammel.neste }
+        if let gammel = apnet ?? alle.first(where: { $0.id == p.id }) { json["neste_sett"] = gammel.neste }
         return json
     }
 

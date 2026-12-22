@@ -71,6 +71,8 @@ struct PlanlagtEditor: View {
     @State private var ut = true
     @State private var belopTekst = ""
     @State private var fylt = false
+    /// Raden slik den sto da arket ble åpnet eller sist lagret. nil: ingen autolagring (ny, lagt til eller slettet)
+    @State private var apnet: Planlagt?
     @State private var valg: KategoriValg = .ingen
 
     private var erNy: Bool { !lager.alle.contains { $0.id == planlagt.id } }
@@ -111,6 +113,7 @@ struct PlanlagtEditor: View {
                     Section {
                         Button("Slett planlagt transaksjon", role: .destructive) {
                             let p = planlagt, s = store
+                            apnet = nil
                             Task { await PlanlagteLager.shared.slett(p, s) }
                             dismiss()
                         }
@@ -123,7 +126,7 @@ struct PlanlagtEditor: View {
                 if erNy {
                     ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Legg til") { oppdater(); let p = planlagt, s = store; Task { await PlanlagteLager.shared.lagre(p, s) }; dismiss() }
+                        Button("Legg til") { oppdater(); apnet = nil; let p = planlagt, s = store; Task { await PlanlagteLager.shared.lagre(p, s) }; dismiss() }
                             .disabled(tolkBelop(belopTekst) == nil || planlagt.konto_id.isEmpty)
                     }
                 } else {
@@ -139,6 +142,7 @@ struct PlanlagtEditor: View {
                 belopTekst = planlagt.belop == 0 ? "" : String(format: "%.2f", abs(planlagt.belop))
                     .replacingOccurrences(of: ".", with: ",")
                 if let k = planlagt.kategori_id { valg = .kategori(k) }
+                apnet = planlagt
             }
             // Autolagring for eksisterende (regel 7.12.2026: ingenting går tapt om du lukker arket) – også ved appbytte (gk-budsjett-39)
             .lagreVedBortgang { autolagre() }
@@ -147,12 +151,12 @@ struct PlanlagtEditor: View {
     }
 
     private func autolagre() {
-                guard !erNy else { return }
-                oppdater()
-                if let gammel = lager.alle.first(where: { $0.id == planlagt.id }), gammel != planlagt {
-                    let p = planlagt, s = store
-                    Task { await PlanlagteLager.shared.lagre(p, s) }
-                }
+        guard !erNy, let for_ = apnet else { return }
+        oppdater()
+        guard for_ != planlagt else { return }   // bare det Tor har endret, ikke det som er endret i lista imens
+        let p = planlagt, s = store
+        apnet = p
+        Task { await PlanlagteLager.shared.lagre(p, apnet: for_, s) }
     }
 
     private func oppdater() {
