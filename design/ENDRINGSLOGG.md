@@ -1328,3 +1328,8 @@ Brev 0.236 / 0.194, Almanakk 0.13.74 / 0.11.68, Budsjett 0.4.11 / 1.0.17, Jobb 0
 - Tors valg: «Lag A og B, at A kan utvides til full størrelse». Ett vindu som er Lappen (A) når det er smalt og Kjøkkenbenken (B) når det er bredt. Se `handle-ios/DESIGN.md` «Mac (22.12.2026)».
 - `felles/Handle/`: raden i «Handlet» og brikkene i «Pleier å kjøpe» er trukket ut som egne visninger (`HandleHandletRad`, `HandlePleier`), og innloggingskoden i Handle iPhone ligger i `HandleInnlogging.swift`. Ingen synlig endring i Handle iPhone, Hjem eller Gjøreliste.
 - Angre: revert commiten «Handle Mac 1.0.0: …».
+
+## 22.12.2026 – Gjøreliste: «Klar til å trykke» åpner alt med ett trykk (Tor kl. 11:59)
+- Alle stegene, notatet, knappene og feltet kommer samtidig, uten tastaturet. Neste trykk lukker alt. iPhone, Mac og nettsiden.
+- Uka i avtalekortet: hele ord i dagsrutene, og hele navnet på avtalene den valgte dagen under uka.
+- Angre: revert commiten «Gjøreliste iPhone 1.6.19».

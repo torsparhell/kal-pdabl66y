@@ -44,7 +44,8 @@ h2{font-size:1.05rem}
 .klar .ku.hele{display:block}.klar .ku b{display:block;font-weight:600;font-size:.78rem}
 .klar .kr{display:flex;gap:10px;align-items:flex-start}.klar .kr .kt{flex:1}.klar .kc{width:22px;height:22px;border-radius:50%;border:1.5px solid var(--muted);background:none;flex:none;cursor:pointer;padding:0}
 .klar .kp{font-size:.78rem;font-weight:700;color:var(--accent);background:color-mix(in srgb,var(--accent) 15%,transparent);border-radius:999px;padding:2px 8px}
-.klar .ks{background:none;border:0;color:var(--accent);font-weight:600;font-size:.8rem;text-align:left;padding:0 0 0 32px;cursor:pointer}.klar .ksl{padding-left:40px;font-size:.8rem;color:var(--muted)}.klar .ksl .gj{text-decoration:line-through}
+.klar:not(.apen) .ksl,.klar:not(.apen) .kn{display:none}.klar .kn{padding-left:32px;font-size:.88rem}.klar .kn ul{margin:4px 0 0;padding-left:16px}.klar .ksl>div{display:flex;gap:8px;padding:2px 0}.klar .ksl b{min-width:14px;text-align:center;font-weight:inherit}.klar .ksl .naa{color:var(--accent);font-weight:700}.klar{cursor:pointer}.klar .sifelt{cursor:auto}.klar .siinfo{background:none;border:0;color:var(--accent);font-size:1.15rem;cursor:pointer;padding:4px 6px}
+.klar .ks{background:none;border:0;color:var(--accent);font-weight:600;font-size:.8rem;text-align:left;padding:0 0 0 32px;cursor:pointer}.klar .ksl{padding-left:32px;font-size:.8rem;color:var(--muted)}.klar .ksl .gj{text-decoration:line-through}
 .klar .kw{font-size:.8rem;color:var(--muted)}.klar .kannet{display:flex;gap:6px}.klar .kannet input{flex:1}
 .klar .ka{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.klar .ka .btn{white-space:nowrap}.tt .ksp{color:var(--accent);font-size:.8em;margin-left:6px}
 .sifelt{display:flex;flex-direction:column;gap:6px;margin-top:4px}.siform{display:flex;gap:6px;align-items:flex-end;border:1px solid var(--line);border-radius:16px;padding:4px 6px 4px 10px}
@@ -563,10 +564,10 @@ function ukeBox(t){const r=ROWS.tasks[t.id];const a=r&&r.avtale;if(!a||!a.dato)r
     (D=>D.slice(0,3).map(e=>'<span>'+(e.start_tekst.length>10?e.start_tekst.slice(11,13)+' ':'')+esc(e.tittel||"")+'</span>').join("")+(D.length>3?'<em>+'+(D.length-3)+'</em>':''))(L.filter(e=>e.start_tekst.slice(0,10)===d))+'</div>'}
   h+='</div>';
   /* Trykk på en dag: alt som står den dagen, med hele teksten (fe-gjoreliste-18, likt appene) */
-  const apen=UKEDAG[t.id],DA=apen?L.filter(e=>e.start_tekst.slice(0,10)===apen):[];
-  if(DA.length){const ld=langDato(apen);h+='<div class="ukealt"><b>'+esc(ld.charAt(0).toUpperCase()+ld.slice(1))+'</b>'+DA.map(e=>'<div>'+(e.start_tekst.length>10?'<small>'+esc(e.start_tekst.slice(11,16))+'</small> ':'')+esc(e.tittel||"")+'</div>').join("")+'</div>'}
+  const apen=UKEDAG[t.id]||a.forslag_dato||a.dato,DA=L.filter(e=>e.start_tekst.slice(0,10)===apen); /* uten trykk: dagen Claude foreslår (Tor 22.12.2026) */
+  if(UKE[s0]&&(DA.length||UKEDAG[t.id])){const ld=langDato(apen);h+='<div class="ukealt"><b>'+esc(ld.charAt(0).toUpperCase()+ld.slice(1))+'</b>'+DA.map(e=>'<div>'+(e.start_tekst.length>10?'<small>'+esc(e.start_tekst.slice(11,16))+'</small> ':'')+esc(e.tittel||"")+'</div>').join("")+(DA.length?'':'<div style="color:var(--muted)">Ingenting i kalenderen</div>')+'</div>'}
   box.innerHTML=h;
-  box.querySelectorAll(".ukedag").forEach((el,n)=>{const d=add(s0,n);if(!L.some(e=>e.start_tekst.slice(0,10)===d))return;el.style.cursor="pointer";el.setAttribute("role","button");el.tabIndex=0;
+  box.querySelectorAll(".ukedag").forEach((el,n)=>{const d=add(s0,n);if(UKEDAG[t.id]===d)el.style.cssText="background:color-mix(in srgb,var(--accent) 12%,transparent);border-radius:6px;";el.style.cursor="pointer";el.setAttribute("role","button");el.tabIndex=0;
     el.onclick=e=>{e.stopPropagation();UKEDAG[t.id]=UKEDAG[t.id]===d?null:d;render()};el.onkeydown=e=>{if(e.key==="Enter")el.onclick(e)}});
   (a.valg||[]).forEach(v=>{const rad=document.createElement("div");rad.className="ukevalg";const str=a.valgt&&a.valgt!==v.id;
     rad.innerHTML='<span'+(str?' class="strk"':'')+'>'+esc(v.tittel)+(v.tid?'<small> '+esc(v.tid)+'</small>':'')+'</span>';
@@ -1752,10 +1753,14 @@ function gjorAnnet(t,tekst){const ny=String(tekst||"").trim(),r=ROWS.tasks[t.id]
 const KLARAPEN=new Set();
 function klarKort(t){const r=ROWS.tasks[t.id]||{},H=handlinger(t),li=document.createElement("li");li.className="klar"+(KLARAPEN.has(t.id)?" apen":"");
   li.innerHTML='<div class="kh">✨ Klar til å trykke · '+esc(klarKontekst(t))+'</div><div class="kr"><button class="kc" aria-label="Gjort"></button><div class="kt" tabindex="0" role="button">'+esc(t.t)+'</div><span class="kp">+'+visPts(t)+'</span></div>'+
-    (r.steg&&r.steg_av?'<button class="ks">▸ Steg '+r.steg+' av '+r.steg_av+'</button><div class="ksl" hidden>'+kjedeSteg(t).filter(x=>x.id!==t.id).map(x=>'<div'+(x.done?' class="gj"':'')+'>'+x.steg+' · '+esc(x.t)+'</div>').join("")+'</div>':'');
+    (r.steg&&r.steg_av?'<button class="ks">'+(KLARAPEN.has(t.id)?"▾":"▸")+' Steg '+r.steg+' av '+r.steg_av+'</button><div class="ksl">'+(L=>L.length>1?L:[])(kjedeSteg(t)).map(x=>'<div class="'+(x.done||x.dropped?'gj':x.id===t.id?'naa':'')+'"'+(x.id===t.id?' aria-current="step"':'')+'><b>'+(x.done?"✓":x.steg)+'</b><span>'+esc(x.t)+'</span></div>').join("")+'</div>':'')+
+    /* Hva dette steget går ut på: hele notatet, ett punkt per setning – aldri en tekstvegg */
+    (String(r.w||"").trim()?(d=>'<div class="kn">'+esc(d.kort)+(d.punkter.length?'<ul>'+d.punkter.map(p=>'<li>'+esc(p)+'</li>').join("")+'</ul>':'')+'</div>')(venterDeler(String(r.w).trim())):'');
   li.querySelector(".kc").onclick=()=>complete(t);
-  const kt=li.querySelector(".kt");kt.onclick=()=>{openId=t.id;render()};kt.onkeydown=e=>{if(e.key==="Enter")kt.onclick()};
-  const ks=li.querySelector(".ks");if(ks){const l=li.querySelector(".ksl");ks.onclick=()=>{l.hidden=!l.hidden;ks.textContent=(l.hidden?"▸":"▾")+" Steg "+r.steg+" av "+r.steg_av}}
+  /* Ett trykk hvor som helst på kortet (unntatt ringen, ⋯, knappene og feltet) åpner ALT på én gang; neste lukker alt (Tor 22.12.2026, likt appene) */
+  const veksle=()=>{if(KLARAPEN.has(t.id))KLARAPEN.delete(t.id);else KLARAPEN.add(t.id);render()};
+  li.onclick=e=>{if(!e.target.closest(".kc,select,a,.ka,.sifelt"))veksle()};
+  const kt=li.querySelector(".kt");kt.setAttribute("aria-expanded",KLARAPEN.has(t.id));kt.onkeydown=e=>{if(e.key==="Enter")veksle()};
   const a=document.createElement("div");a.className="ka";
   H.forEach(f=>{let h;
     if(f.type==="epost"){h=document.createElement("a");h.textContent="✉︎ "+(f.knapp||"E-post");h.href="mailto:"+encodeURIComponent(f.til||"")+"?subject="+encodeURIComponent(f.emne||"")+"&body="+encodeURIComponent(f.utkast||"");h.onclick=()=>setTimeout(()=>settForslag(t,f.id,"apnet"),300)}
@@ -1772,11 +1777,13 @@ function klarKort(t){const r=ROWS.tasks[t.id]||{},H=handlinger(t),li=document.cr
     else if(v==="del"){if(delOppPlan(t))delOpp(t);else if(H[0])settForslag(t,H[0].id,"del_opp")}
     else if(v==="bort")leggBortLenge(t,false);
     else if(v==="stryk")stryk(t)};
-  if(H.length){const v=document.createElement("button");v.className="kv";v.textContent="⌄";v.setAttribute("aria-label",KLARAPEN.has(t.id)?"Skjul Claudes knapper":"Vis Claudes knapper");
-    v.onclick=()=>{if(KLARAPEN.has(t.id))KLARAPEN.delete(t.id);else KLARAPEN.add(t.id);render()};li.querySelector(".kh").appendChild(v)}
+  if(H.length){const v=document.createElement("button");v.className="kv";v.textContent="⌄";v.setAttribute("aria-label",KLARAPEN.has(t.id)?"Lukk":"Vis alt om oppgaven");li.querySelector(".kh").appendChild(v)}
   li.querySelector(".kh").appendChild(m);li.appendChild(a); /* ⋯ oppe i overskriften (Tor 18.12.2026) */
   if(H[0]&&H[0].hvorfor)li.insertAdjacentHTML("beforeend",'<div class="kw">'+esc(H[0].hvorfor)+'</div>');
-  li.appendChild(siFelt(t));
+  /* Feltet vises når kortet er åpnet; Claudes svar og status vises alltid. ⓘ åpner hele oppgaven, som i appene. */
+  if(KLARAPEN.has(t.id)||siFor(t.id)){const sf=siFelt(t),fm=!siFor(t.id)&&sf.querySelector(".siform");
+    if(fm){const i=document.createElement("button");i.type="button";i.className="siinfo";i.textContent="ⓘ";i.setAttribute("aria-label","Åpne oppgaven");i.onclick=()=>{openId=t.id;render()};fm.appendChild(i)}
+    li.appendChild(sf)}
   return li}
 /* ---------- «Si noe om denne» (Tor 18.12.2026) ----------
    Fritekst om en oppgave → Edge-funksjonen gjoreliste-si svarer med en gang og jobber i bakgrunnen (Opus, ca. 15 s).

@@ -667,11 +667,10 @@ struct KlarKort: View {
     @Environment(\.openURL) private var openURL
     let task: TaskRow
     var apne: () -> Void
-    @State private var visSteg = false
     @State private var nyKontakt = false
-    /// Kompakt som standard: knappene og linja om hva de bygger på glir ned når Tor trykker på kortet
-    /// (Tor 21.12.2026: «syntes ikke de var så gode … putt de inn bak en click to slide down»).
-    @State private var utvidet = false
+    /// Kompakt som standard. Ett trykk hvor som helst på kortet åpner ALT på én gang (stegene, notatet, knappene og
+    /// «Si noe»-feltet), neste trykk lukker alt (Tor 22.12.2026). Aldri to utvidelser som slår av hverandre.
+    private var utvidet: Bool { store.klarApen.contains(task.id) }
     @State private var huket = false
 
     var body: some View {
@@ -683,6 +682,7 @@ struct KlarKort: View {
                 Label("Klar til å trykke · \(store.klarKontekst(task))", systemImage: "sparkles")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(accent)
+                    .allowsHitTesting(false)   // tekstene slipper trykket gjennom til kortet under
                 Spacer(minLength: 4)
                 if !h.isEmpty {
                     Button { veksle() } label: {
@@ -690,7 +690,7 @@ struct KlarKort: View {
                             .rotationEffect(.degrees(utvidet ? 180 : 0))
                     }
                     .buttonStyle(.borderless).tint(accent)
-                    .accessibilityLabel(utvidet ? "Skjul Claudes knapper" : "Vis Claudes knapper")
+                    .accessibilityLabel(utvidet ? "Lukk" : "Vis alt om oppgaven")
                 }
                 menyKnapp(h)
             }
@@ -717,8 +717,7 @@ struct KlarKort: View {
                 // (kontroll 22.12.2026)
                 .onAppear { huket = false }
                 .onChange(of: task.done == true || task.dropped == true) { _, lukket in if !lukket { huket = false } }
-                // Trykk på oppgaven: «Si noe»-feltet spretter ut; ⓘ ved feltet åpner hele oppgaven (Tor 19.12.2026)
-                // Trykk på oppgaven: knappene og «Si noe»-feltet glir ned; trykk igjen skjuler dem (Tor 21.12.2026)
+                // ⓘ ved feltet åpner hele oppgaven (Tor 19.12.2026)
                 Button { veksle() } label: {
                     // Kuttes aldri med «…» (Tor 19.12.2026: «Send medlemsmailen for de…»)
                     Text(task.t).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
@@ -734,25 +733,42 @@ struct KlarKort: View {
                     .padding(.horizontal, 7).padding(.vertical, 2)
                     .background(accent.opacity(0.15), in: Capsule())
                     .foregroundStyle(accent)
+                    .allowsHitTesting(false)
             }
             if let n = task.steg, let av = task.steg_av {
-                Button { withAnimation(.snappy) { visSteg.toggle() } } label: {
-                    Label("Steg \(n) av \(av)", systemImage: visSteg ? "chevron.down" : "chevron.right")
+                Button { veksle() } label: {
+                    Label("Steg \(n) av \(av)", systemImage: utvidet ? "chevron.down" : "chevron.right")
                         .font(.caption.weight(.medium))
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(accent)
                 .padding(.leading, 30)
-                if visSteg {
-                    VStack(alignment: .leading, spacing: 3) {
-                        ForEach(steg.filter { $0.id != task.id }) { s in
-                            Text("\(s.steg ?? 0) · \(s.t)")
-                                .font(.caption).foregroundStyle(.secondary)
-                                .strikethrough(s.done == true)
+                if utvidet, steg.count > 1 {
+                    // Alle stegene i rekkefølge, også det han er på (Tor 22.12.2026: «ser ut som om jeg har gått glipp av noe»)
+                    VStack(alignment: .leading, spacing: 5) {
+                        ForEach(steg) { s in stegLinje(s) }
+                    }
+                    .padding(.leading, 30)
+                    .allowsHitTesting(false)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                }
+            }
+            if utvidet, let notat = task.w?.trimmingCharacters(in: .whitespacesAndNewlines), !notat.isEmpty {
+                // Hva dette steget går ut på. Hele notatet, i vanlig farge og ett punkt per setning – aldri en tekstvegg.
+                let d = Store.venterDeler(notat)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(d.kort).fixedSize(horizontal: false, vertical: true)
+                    ForEach(Array(d.punkter.enumerated()), id: \.offset) { _, p in
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text("•").foregroundStyle(.secondary)
+                            Text(p).fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    .padding(.leading, 38)
                 }
+                .font(.subheadline)
+                .padding(.leading, 30)
+                .allowsHitTesting(false)
+                .transition(.move(edge: .top).combined(with: .opacity))
             }
             if utvidet {
                 // Knappene brytes aldri over to linjer (Tor 18.12.2026): får de ikke plass side om side, står de under hverandre
@@ -769,11 +785,19 @@ struct KlarKort: View {
                         .transition(.opacity)
                 }
             }
-            SiNoeFelt(task: task, alltid: false, apne: apne)
+            SiNoeFelt(task: task, alltid: false, iKort: utvidet, apne: apne)
         }
         .padding(12)
         // Lys grønn bunn i tillegg til rammen, så kortet skiller seg tydelig fra vanlige rader (Tor 21.12.2026)
-        .background(accent.opacity(0.07), in: RoundedRectangle(cornerRadius: 14))
+        .background {
+            // Hele kortet er én knapp under innholdet. Sirkelen, ⋯, knappene og feltet ligger over og har sine egne trykk;
+            // VoiceOver bruker tittelen.
+            Button { veksle() } label: {
+                RoundedRectangle(cornerRadius: 14).fill(accent.opacity(0.07)).contentShape(RoundedRectangle(cornerRadius: 14))
+            }
+            .buttonStyle(.plain)
+            .accessibilityHidden(true)
+        }
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(accent, lineWidth: 1.5))
         #if os(iOS)
         .sheet(isPresented: $nyKontakt) {
@@ -785,9 +809,24 @@ struct KlarKort: View {
 
     private func veksle() {
         withAnimation(.snappy) {
-            utvidet.toggle()
-            if utvidet { store.siSkriv = task.id } else if store.siSkriv == task.id { store.siSkriv = nil }
+            if store.klarApen.remove(task.id) == nil { store.klarApen.insert(task.id) }
         }
+    }
+
+    /// Ett steg i kortet: gjort med hake, det han er på i fet skrift, resten i grått.
+    private func stegLinje(_ s: TaskRow) -> some View {
+        let na = s.id == task.id, gjort = s.done == true
+        return HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Group {
+                if gjort { Image(systemName: "checkmark") } else { Text("\(s.steg ?? 0)").monospacedDigit() }
+            }
+            .frame(minWidth: 14)
+            Text(s.t).strikethrough(gjort || s.dropped == true).fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.caption.weight(na ? .bold : .regular))
+        .foregroundStyle(na ? AnyShapeStyle(accent) : AnyShapeStyle(.secondary))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Steg \(s.steg ?? 0): \(s.t)" + (gjort ? ", gjort" : (na ? ", dette er du på nå" : "")))
     }
 
     /// To likestilte knapper (ingen uthevet): teksten fra Claude, ellers etter typen.
@@ -1179,6 +1218,8 @@ struct SiInput: View {
     var plassholder = "Si noe om denne"
     /// Får fokus med en gang (når feltet spretter ut ved trykk på oppgaven)
     var autofokus = false
+    /// I «Klar til å trykke»-kortet: feiler sendingen, åpnes kortet igjen så teksten og feilen synes
+    var iKort = false
     /// Knapp ved feltet som åpner hele oppgaven med alle detaljene (Tor 19.12.2026)
     var apne: (() -> Void)? = nil
     @State private var tekst = ""
@@ -1275,6 +1316,7 @@ struct SiInput: View {
                 // Store og hentes når feltet er tilbake. I lista åpnes feltet igjen (feiljakt 20.12.2026).
                 store.siFeil[oppgave.id] = SiUtkast(tekst: t, feil: "Claude (gjoreliste-si): \(norskFeil(error))")
                 if f == nil, autofokus { withAnimation(.snappy) { store.siSkriv = oppgave.id } }
+                if f == nil, iKort { withAnimation(.snappy) { _ = store.klarApen.insert(oppgave.id) } }
             }
             sender = false
         }
@@ -1308,8 +1350,10 @@ enum SiKladd {
 struct SiNoeFelt: View {
     @EnvironmentObject var store: Store
     let task: TaskRow
-    /// I den åpne oppgaven står feltet alltid. I lista spretter det ut når Tor trykker «Si noe» (Tor 19.12.2026).
+    /// I den åpne oppgaven står feltet alltid. I kortet vises det når kortet er åpnet (`iKort`), uten at tastaturet
+    /// spretter opp – det kommer først når han trykker i feltet (Tor 22.12.2026).
     var alltid = true
+    var iKort = false
     /// Åpner hele oppgaven (knappen ved feltet når det har sprettet ut fra lista)
     var apne: (() -> Void)? = nil
     var body: some View {
@@ -1327,17 +1371,60 @@ struct SiNoeFelt: View {
                 } else {
                     SiMerke(task: task)
                 }
-            } else if alltid || store.siSkriv == task.id {
-                SiInput(task: task, autofokus: !alltid, apne: alltid ? nil : apne)
+            } else if alltid || iKort {
+                SiInput(task: task, iKort: !alltid, apne: alltid ? nil : apne)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
-        .animation(.snappy, value: store.siSkriv)
         .animation(.spring(duration: 0.45, bounce: 0.3), value: store.siFor(task.id)?.status)
         .animation(.spring(duration: 0.45, bounce: 0.3), value: store.siFor(task.id)?.id)
     }
 }
 
+
+/// En avtale i den trange ukeruta: timen og så mange hele ord som får plass på to linjer, aldri «…» (Tor 22.12.2026).
+/// Hele navnet står under uka for dagen som er valgt.
+struct UkeBrikke: View {
+    let klokke: String?
+    let tittel: String
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            ForEach(Array(Self.utkast(klokke, tittel).enumerated()), id: \.offset) { _, u in
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(u.linjer.enumerated()), id: \.offset) { _, l in Text(l).fixedSize() }
+                }
+                .font(u.liten ? .system(size: Self.liten) : .caption2)
+            }
+        }
+    }
+    #if os(macOS)
+    private static let liten: CGFloat = 8
+    #else
+    private static let liten: CGFloat = 8.5
+    #endif
+    /// Alle måtene å skrive den på, flest ord først: vanlig skrift, så liten, så ett ord færre.
+    static func utkast(_ klokke: String?, _ tittel: String) -> [(linjer: [String], liten: Bool)] {
+        let ord = tittel.split(whereSeparator: \.isWhitespace).map(String.init)
+        var ut: [(linjer: [String], liten: Bool)] = []
+        for n in stride(from: min(ord.count, 5), to: 0, by: -1) {
+            var del = Array(ord.prefix(n))
+            if n < ord.count {   // ikke slutt på en løs parentes, strek eller et komma
+                while let s = del.last, s.trimmingCharacters(in: .punctuationCharacters.union(.symbols)).isEmpty { del.removeLast() }
+                if let s = del.last { del[del.count - 1] = s.trimmingCharacters(in: CharacterSet(charactersIn: "(,;:–-/&")) }
+            }
+            if del.isEmpty { continue }
+            let alt = (klokke.map { [$0] } ?? []) + del
+            for liten in [false, true] {
+                ut.append(([alt.joined(separator: " ")], liten))
+                for i in stride(from: alt.count - 1, to: 0, by: -1) {
+                    ut.append(([alt[..<i].joined(separator: " "), alt[i...].joined(separator: " ")], liten))
+                }
+            }
+        }
+        ut.append(([klokke ?? "•"], false))
+        return ut
+    }
+}
 
 // MARK: - Uka fra kalenderen i avtale- og kollisjonsoppgaver (Tor 19.12.2026, skisse godkjent)
 
@@ -1351,6 +1438,8 @@ struct UkeKort: View {
     @State private var lastet = false
     /// Dagen Tor har trykket på: alt som står den dagen vises med hele teksten under uka (feiljakt 22.12.2026)
     @State private var apenDag: String?
+    /// Dagen som vises under uka: den han har trykket på, ellers den Claude foreslår (Tor 22.12.2026)
+    private var visDag: String { apenDag ?? senter }
 
     private static let ukedager = ["ma", "ti", "on", "to", "fr", "lø", "sø"]
 
@@ -1378,10 +1467,7 @@ struct UkeKort: View {
                             .font(.footnote.weight(valgtDag ? .bold : .regular))
                             .foregroundStyle(valgtDag ? accent : .primary)
                         ForEach(dagens.prefix(3), id: \.self) { h in
-                            Text(h.klokke.map { "\($0.prefix(2)) \(h.tittel ?? "")" } ?? (h.tittel ?? ""))
-                                .font(.caption2)
-                                .minimumScaleFactor(0.7)
-                                .lineLimit(2) // kutt-ok: trang ukerute, trykk på dagen viser hele teksten under uka
+                            UkeBrikke(klokke: h.klokke.map { String($0.prefix(2)) }, tittel: h.tittel ?? "")
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.horizontal, 2).padding(.vertical, 1)
                                 .background((valgtDag ? accent : Color.secondary).opacity(0.14), in: .rect(cornerRadius: 3))
@@ -1393,11 +1479,12 @@ struct UkeKort: View {
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 2)
+                    .background(apenDag == dag ? accent.opacity(0.12) : .clear, in: .rect(cornerRadius: 6))
                     .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .disabled(dagens.isEmpty)
-                    .accessibilityHint(dagens.isEmpty ? "" : "Viser alt som står denne dagen")
+                    .accessibilityLabel(Day.langDato(dag) + (dagens.isEmpty ? "" : ", " + dagens.map { [$0.klokke, $0.tittel].compactMap { $0 }.joined(separator: " ") }.joined(separator: ", ")))
+                    .accessibilityHint("Viser alt som står denne dagen")
                     // Datoen Claude foreslår: grønn ramme rundt dagen (Tor 19.12.2026)
                     .overlay {
                         if forslagDag {
@@ -1408,13 +1495,14 @@ struct UkeKort: View {
                 }
             }
             .redacted(reason: lastet ? [] : .placeholder)
-            // Hele teksten for dagen Tor trykket på – ingenting kuttet, og alle hendelsene
-            if let d = apenDag {
-                let dagens = uke.filter { $0.dag == d && !av.contains($0.kalender ?? "") }
-                if !dagens.isEmpty {
+            // Hele teksten for dagen som er valgt (den foreslåtte til han trykker på en annen) – ingenting kuttet
+            if lastet {
+                let d = visDag, dagens = uke.filter { $0.dag == d && !av.contains($0.kalender ?? "") }
+                if !dagens.isEmpty || apenDag != nil {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(String(Day.langDato(d).prefix(1)).uppercased() + String(Day.langDato(d).dropFirst()))
                             .font(.caption.weight(.semibold))
+                        if dagens.isEmpty { Text("Ingenting i kalenderen").font(.caption).foregroundStyle(.secondary) }
                         ForEach(dagens, id: \.self) { h in
                             HStack(alignment: .firstTextBaseline, spacing: 6) {
                                 if let k = h.klokke { Text(k).font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
