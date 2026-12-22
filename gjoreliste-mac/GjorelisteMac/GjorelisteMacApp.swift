@@ -170,10 +170,16 @@ final class VarselKnapper: NSObject, UNUserNotificationCenterDelegate {
         senter.delegate = delegat
     }
 
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+    /// Ferdig-svar i stedet for `async`: async-utgaven svarer systemet fra en bakgrunnstråd, og det kan stoppe appen
+    /// (krasjet i Gjøreliste 21.12.2026). Svaret gis alltid på hovedtråden, som på iPhone.
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                            withCompletionHandler completionHandler: @escaping () -> Void) {
         let id = response.notification.request.identifier
         let handling = response.actionIdentifier
-        await Self.utfor(id: id, handling: handling)
+        Task { @MainActor in
+            await Self.utfor(id: id, handling: handling)
+            completionHandler()
+        }
     }
 
     /// Venter til endringen er lagt i køen og forsøkt sendt før svaret går tilbake, som på iPhone (feiljakt 2026-12-12-gk-gjore-12).

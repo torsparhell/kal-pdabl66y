@@ -58,8 +58,14 @@ final class Varsler: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     }
 
     /// Trykk på Wi-Fi-varselet eller «Bytt nett» åpner Wi-Fi-innstillingene
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        guard response.notification.request.content.categoryIdentifier == "wifi-vakt" else { return }
-        await MainActor.run { WifiVakt.apneWifiInnstillinger() }
+    /// Ferdig-svar i stedet for `async`: async-utgaven svarer systemet fra en bakgrunnstråd, og det kan stoppe appen
+    /// (krasjet i Gjøreliste 21.12.2026). Svaret gis alltid på hovedtråden, som på iPhone.
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                            withCompletionHandler completionHandler: @escaping () -> Void) {
+        let kategori = response.notification.request.content.categoryIdentifier
+        Task { @MainActor in
+            if kategori == "wifi-vakt" { WifiVakt.apneWifiInnstillinger() }
+            completionHandler()
+        }
     }
 }

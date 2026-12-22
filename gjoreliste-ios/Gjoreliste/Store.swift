@@ -1546,7 +1546,12 @@ final class Store: ObservableObject {
                 await iKo(.slett("chore_log", b.id))
             }
             if let c = Chains.chain(of: entry.chore) {
-                if chores.contains(where: { $0.run == run }) { await scheduleFollowUp(c, run: run) }
+                if chores.contains(where: { $0.run == run }) {
+                    // Bare når runden er i gang eller trykket er nytt (Angre). Et gammelt feiltrykk fjernet i Historikk la ellers
+                    // resten av den gamle runden inn som oppgaver med varsel (kontroll 22.12.2026).
+                    let nytt = Self.isoDate(entry.at).map { Date().timeIntervalSince($0) < 18 * 3600 } ?? false
+                    if nytt || apneRunder(c).contains(run) { await scheduleFollowUp(c, run: run) }
+                }
                 else { await clearFollowUps(run: run) }
             }
         }
