@@ -726,8 +726,9 @@ struct VenterRadView: View {
         }
     }
     /// Et punkt: en dato først («26.11:», «24.11 kl. 08:45») står i fet
+    private static let datoForst = try? NSRegularExpression(pattern: #"^\d{1,2}\.\d{1,2}(\.\d{2,4})?( kl\. \d{1,2}[:.]\d{2})?:?"#)
     private func punkt(_ p: String) -> some View {
-        let dato = p.range(of: #"^\d{1,2}\.\d{1,2}(\.\d{2,4})?( kl\. \d{1,2}[:.]\d{2})?:?"#, options: .regularExpression)
+        let dato = Self.datoForst?.firstMatch(in: p, range: NSRange(p.startIndex..., in: p)).flatMap { Range($0.range, in: p) }
         return HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text("•").foregroundStyle(.secondary)
             Group {
@@ -813,7 +814,7 @@ struct GjortRadView: View {
     var apne: ((TaskRow) -> Void)? = nil
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            if let apne, let id = rad.oppgaveId, let t = store.tasks.first(where: { $0.id == id }) {
+            if let apne, let id = rad.oppgaveId, let t = store.oppgave(id) {
                 Button { apne(t) } label: { innhold.contentShape(Rectangle()) }
                     .buttonStyle(.plain)
             } else {

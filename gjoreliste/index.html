@@ -775,7 +775,10 @@ function sorter(a,b){
 }
 
 
-function openList(){return allTasks().filter(isOpen).concat(purrTasks()).sort(sorter)}
+/* Regnes én gang per tegning: render() setter TEGN, og lista og ajour-farten huskes til den er ferdig (yt-gjoreliste-10, -12) */
+let TEGN=null;
+function openList(){if(TEGN)return(TEGN.apne=TEGN.apne||apneListe()).slice();return apneListe()}
+function apneListe(){return allTasks().filter(isOpen).concat(purrTasks()).sort(sorter)}
 
 /* ---------- viktighet og score (samme regler som iPhone-appen) ---------- */
 const KILDER=[["egen","Egne (app, nettside, Påminnelser)"],["epost","E-post"],["signal","Signal"],["whatsapp","WhatsApp"],["claude","Chat med Claude"],["dokument","Dokumenter"],["tody","Husarbeid (Tody)"],["annet","Annet"]];
@@ -785,7 +788,10 @@ const IMPNAVN={5:"Haster mest",4:"Viktig",3:"Vanlig",2:"Kan vente litt",1:"Kan v
 const prio=v=>v>=4?"hevet":v<=2?"dempet":"normal",PRIONAVN={hevet:"Hevet",normal:"Normal",dempet:"Dempet"};
 function hev(t){setImp(t,prio(impOf(t))==="hevet"?3:5)}
 function demp(t){setImp(t,prio(impOf(t))==="dempet"?3:1)}
-function SET(){let o={};try{o=JSON.parse((CONFIG["gjoreliste-innstillinger"]||{}).tekst||"{}")}catch(e){}return Object.assign({antall:12,tody_samlet:false,topp:"tavle"},o,{standard:Object.assign({},o.standard),vekt:Object.assign({},o.vekt)})}
+/* Teksten tolkes bare når den er endret (yt-gjoreliste-12). Svaret er en kopi, så den som endrer det, ikke endrer det huskede. */
+let SET_C=[null,null];
+function SET(){const tx=(CONFIG["gjoreliste-innstillinger"]||{}).tekst||"{}";if(SET_C[0]!==tx){let p={};try{p=JSON.parse(tx)||{}}catch(e){}SET_C=[tx,p]}
+  const o=Object.assign({},SET_C[1]);if(o.spill)o.spill=Object.assign({},o.spill);return Object.assign({antall:12,tody_samlet:false,topp:"tavle"},o,{standard:Object.assign({},o.standard),vekt:Object.assign({},o.vekt)})}
 function saveSet(o){const tekst=JSON.stringify(o);CONFIG["gjoreliste-innstillinger"]=Object.assign({},CONFIG["gjoreliste-innstillinger"],{id:"gjoreliste-innstillinger",tekst});render();
   koLegg({op:"update",table:"config",id:"gjoreliste-innstillinger",row:{tekst,oppdatert:new Date().toISOString()}})}
 const isChore=t=>/^(tody|kjede)-/.test(t.id);
@@ -1062,7 +1068,8 @@ function langBortPaDag(d){return Object.values(S).filter(s=>s.langBort===d).leng
 function langTilbakePaDag(d){return Object.values(S).filter(s=>s.langTil===d&&s.langTil<=TODAY&&!((s.done||s.drop)&&s.doneAt&&lokalDag(s.doneAt)<s.langTil)).length}
 /* Ekte ajour-dato (Tor 15.12.2026): åpne delt på (unna + husarbeid − inn) per dag, siste 7 dager der de nyeste veier mest (i går 7 … 1), og i dag teller med en gang (vekt 7). Vokser bunken: null («N/A»). ekstra = flere gjort i dag */
 function nettoDag(d){return lukket(d,false)+husarbeidGjort(d)+langBortPaDag(d)-innPaDag(d)-langTilbakePaDag(d)}
-function nettoPerDag(){let s=7*nettoDag(TODAY);for(let i=1;i<=7;i++)s+=(8-i)*nettoDag(add(TODAY,-i));return s/28}
+function nettoPerDag(){if(TEGN&&TEGN.netto!=null)return TEGN.netto;const v=nettoPerDagNa();if(TEGN)TEGN.netto=v;return v}
+function nettoPerDagNa(){let s=7*nettoDag(TODAY);for(let i=1;i<=7;i++)s+=(8-i)*nettoDag(add(TODAY,-i));return s/28}
 function ajourFra(a,ekstra,netto){const ig=Math.max(0,a-ekstra);if(ig===0)return TODAY;const f=netto+7*ekstra/28;if(!(f>0))return null;return add(TODAY,Math.ceil(ig/f))}
 function ajourDato(){return ajourFra(apneGjoremal(),0,nettoPerDag())}
 function kortDato(d){const x=parse(d);return x.getDate()+". "+["jan","feb","mar","apr","mai","jun","jul","aug","sep","okt","nov","des"][x.getMonth()]}
@@ -1497,7 +1504,8 @@ function vNaaBred(root,a,ax,nb){
   root.append(side,mid,det);
   settingsBox(mid);
 }
-let resizeT=null;addEventListener("resize",()=>{clearTimeout(resizeT);resizeT=setTimeout(()=>{const a=document.activeElement;if(view==="naa"&&!(a&&a.matches("input,textarea")))render()},150)});
+/* Bare når bredden er endret: i Safari kommer «resize» også når adresselinja trekker seg sammen under rulling (yt-gjoreliste-12) */
+let resizeT=null,resizeB=innerWidth;addEventListener("resize",()=>{clearTimeout(resizeT);resizeT=setTimeout(()=>{if(innerWidth===resizeB)return;resizeB=innerWidth;const a=document.activeElement;if(view==="naa"&&!(a&&a.matches("input,textarea")))render()},150)});
 function vNaa(root){
   // legg til. Enter/«Legg til» lukker tastaturet. Mens du skriver: «Gjort med en gang» og «Neste».
   const a=document.createElement("form");a.className="add top";a.hidden=!ADDOPEN;a.innerHTML='<input id="newt" placeholder="Noe du må huske?" aria-label="Ny oppgave" maxlength="200" enterkeyhint="done"><button class="btn primary">Legg til</button>';
@@ -1804,7 +1812,7 @@ function renderNarLedig(){if(!busy()){clearTimeout(LEDIG_T);LEDIG_T=null;render(
 const SISENDER=new Set(); /* sperre mot dobbeltsending mens kallet pågår (feiljakt 20.12.2026) */
 async function siSend(t,tekst,forrige){tekst=String(tekst||"").trim();if(!tekst)return;if(SISENDER.has(t.id))return;SISENDER.add(t.id);SITEKST[t.id]="";
   try{const {data:{session}}=await sb.auth.getSession();
-    const r=await fetch(SB_URL+"/functions/v1/gjoreliste-si",{method:"POST",headers:{apikey:SB_KEY,Authorization:"Bearer "+(session?session.access_token:""),"Content-Type":"application/json"},body:JSON.stringify(Object.assign({task_id:t.id,tekst},forrige?{forrige:forrige.id}:{}))});
+    const r=await fetchMedFrist(SB_URL+"/functions/v1/gjoreliste-si",{method:"POST",headers:{apikey:SB_KEY,Authorization:"Bearer "+(session?session.access_token:""),"Content-Type":"application/json"},body:JSON.stringify(Object.assign({task_id:t.id,tekst},forrige?{forrige:forrige.id}:{}))});
     const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error("HTTP "+r.status+(j.feil?": "+j.feil:""));
     /* Valg i den gamle runden som ventet til Ferdig, utføres før den lukkes stille (fe-gjoreliste-11) */
     if(forrige){siUtfor(t,forrige);siLukk(forrige,true)}
@@ -1922,7 +1930,7 @@ function tellerBox(){if(!TELLERE.length)return null;
   return box}
 /* Utkastet som hører til oppgaven (Tor 21.12.2026: «Her burde utkastet vært vist»): hentes fra Gmail-kladdene av
    edge-funksjonen gjoreliste-utkast (leser bare, ingen KI), som i appene (UtkastKort). */
-const UTKAST={};
+const UTKAST={},UTKAST_HENTES={};/* ett kall per oppgave, også når siden tegnes flere ganger imens (yt-gjoreliste-12) */
 function utkastGjelder(t){const r=ROWS.tasks[t.id]||{};const h=r.hjelp||{};if(h.status==="klar"||h.gi_til)return true;const x=(t.t+" "+(r.w||"")).toLowerCase();return x.includes("utkast")||x.includes("kladd")}
 function utkastBox(t){if(!utkastGjelder(t))return null;const d=document.createElement("div");d.className="src utkast";d.onclick=e=>e.stopPropagation();
   const vis=u=>{if(!u){d.remove();return}const F=(n,v)=>v?'<div><span class="srcat">'+n+'</span> '+esc(v)+'</div>':'';
@@ -1931,10 +1939,11 @@ function utkastBox(t){if(!utkastGjelder(t))return null;const d=document.createEl
   if(t.id in UTKAST){vis(UTKAST[t.id]);return d}
   d.innerHTML='<div class="srch">✉︎ Ser etter utkastet</div>';
   /* Innloggingen hentes her – «session» fantes ikke i denne delen, så utkastet ble aldri vist (gk-gjoreliste-2-01) */
-  (async()=>{try{const {data:{session}}=await sb.auth.getSession();
-    const r=await fetch(SB_URL+"/functions/v1/gjoreliste-utkast",{method:"POST",headers:{apikey:SB_KEY,Authorization:"Bearer "+(session?session.access_token:""),"Content-Type":"application/json"},body:JSON.stringify({task_id:t.id})});
+  if(UTKAST_HENTES[t.id]){UTKAST_HENTES[t.id].then(()=>vis(UTKAST[t.id]));return d}
+  UTKAST_HENTES[t.id]=(async()=>{try{const {data:{session}}=await sb.auth.getSession();
+    const r=await fetchMedFrist(SB_URL+"/functions/v1/gjoreliste-utkast",{method:"POST",headers:{apikey:SB_KEY,Authorization:"Bearer "+(session?session.access_token:""),"Content-Type":"application/json"},body:JSON.stringify({task_id:t.id})});
     if(!r.ok)throw Object.assign(new Error("HTTP "+r.status),{status:r.status});
-    const j=await r.json();UTKAST[t.id]=j.utkast||null;vis(UTKAST[t.id])}catch(e){UTKAST[t.id]=null;vis(null);if(!erNettfeil(e))feilBanner("Fikk ikke hentet utkastet. "+norskFeil(e),"Claude (gjoreliste-utkast) · kode "+(e.status||0),e)}})();
+    const j=await r.json();UTKAST[t.id]=j.utkast||null;vis(UTKAST[t.id])}catch(e){UTKAST[t.id]=null;vis(null);if(!erNettfeil(e))feilBanner("Fikk ikke hentet utkastet. "+norskFeil(e),"Claude (gjoreliste-utkast) · kode "+(e.status||0),e)}finally{delete UTKAST_HENTES[t.id]}})();
   return d}
 /* ---------- Trinnvis hjelp fra Claude (Tor 7.12.2026) ----------
    tasks.hjelp = {status ny|bestilt|klar|selv, knapp, steg:[{id,tittel,tekst,pa,fast,flere,valg:[{id,tittel,tekst,bilde,valgt}]}], resultat:{tekst,lenke}}.
@@ -2063,7 +2072,8 @@ function vNettbrett(root){
   const t=openId&&allTasks().find(x=>x.id===openId);
   if(t){const ark=nbDetalj(t);document.body.appendChild(ark);ark.firstChild.scrollTop=NBRULL}
 }
-function render(){
+function render(){TEGN={};try{renderNa()}finally{TEGN=null}}
+function renderNa(){
   {const app=document.getElementById("app"),top=document.querySelector("header.top"),tabs=document.getElementById("tabs");
    app.classList.toggle("bred",BRED());if(top&&top.parentNode!==app)app.insertBefore(top,tabs)}
   {const g=document.querySelector("body>.nbark>div");NBRULL=g?g.scrollTop:0;document.querySelectorAll("body>.nbark").forEach(x=>x.remove())}
@@ -2240,7 +2250,10 @@ function medKo(){KO.forEach(o=>{const T=ROWS[o.table];if(!T)return;
 let kopiT=null;
 function lagreKopi(){clearTimeout(kopiT);kopiT=setTimeout(lagreKopiNa,1500)}
 addEventListener("pagehide",()=>lagreKopiNa());
-function lagreKopiNa(){clearTimeout(kopiT);kopiT=null;try{localStorage.setItem("gl-kopi",JSON.stringify({t:Date.now(),ROWS,DATA:{projects:DATA.projects,events:DATA.events,meetings:DATA.meetings},WINS,CTX,NOTES,CONFIG}))}catch(e){}}
+/* Får ikke nettleseren lagret kopien (full), føres det i app_feil én gang per åpning, så vi ser om grensa nås (yt-gjoreliste-10) */
+let KOPIFEIL=false;
+function kopiFeil(e){if(KOPIFEIL)return;KOPIFEIL=true;try{sb.from("app_feil").insert({app:"gjoreliste",plattform:"web",sted:"lagreKopi",melding:"Den lokale kopien ble ikke lagret",detaljer:{feil:String((e&&(e.message||e))||"").slice(0,300)}}).then(()=>{},()=>{})}catch(_){}}
+function lagreKopiNa(){clearTimeout(kopiT);kopiT=null;try{localStorage.setItem("gl-kopi",JSON.stringify({t:Date.now(),ROWS,DATA:{projects:DATA.projects,events:DATA.events,meetings:DATA.meetings},WINS,CTX,NOTES,CONFIG}))}catch(e){kopiFeil(e)}}
 function lesKopi(){try{const k=JSON.parse(localStorage.getItem("gl-kopi")||"null");if(!k)return 0;
   ROWS=k.ROWS||ROWS;Object.assign(DATA,k.DATA||{});WINS=k.WINS||{};CTX=k.CTX||{};NOTES=k.NOTES||{};CONFIG=k.CONFIG||{};return k.t||1}catch(e){return 0}}
 const klokke=t=>new Date(t).toLocaleString("nb-NO",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
@@ -2336,7 +2349,7 @@ async function start(session){
   /* Lista slik den sist var, vises med en gang; det ferske hentes i bakgrunnen (ytelsesgjennomgang 22.12.2026,
      yt-gjoreliste-11). Før sto siden tom til alle tabellene var lastet ned – opptil 20 s på tregt nett. */
   const visteKopi=lesKopi();
-  if(visteKopi){medKo();rebuild();render();setSync(true,"Oppdaterer")}else setSync(true,"Henter lista …");
+  if(visteKopi){medKo();rebuild();render();setSync(true,"Oppdaterer")}else setSync(true,"Henter lista");
   await koSend();
   try{await Promise.all(Object.values(TABLES).map(f=>f()));medKo();lagreKopi()}catch(e){
     const t=lesKopi();
@@ -2367,7 +2380,8 @@ async function start(session){
   let skjultFra=0;
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){nyDag();SIDEN_SJEKK=true;
       if(window.Handle)Handle.last();
-      const lenge=!skjultFra||Date.now()-skjultFra>60000;Object.keys(TABLES).forEach(t=>{if(t!=="tasks"||lenge)reloadLater(t)})}
+      /* Borte under ett minutt med sanntid koblet: ingenting er gått glipp av, så ingenting hentes (yt-gjoreliste-12) */
+      const lenge=!skjultFra||Date.now()-skjultFra>60000,koblet=ch.state==="joined";Object.keys(TABLES).forEach(t=>{if(lenge||(!koblet&&t!=="tasks"))reloadLater(t)})}
     else{skjultFra=Date.now();if(SIDEN)SIDEN.ny=false;merkSidenSist();lagreKopiNa()}});
   }
 }

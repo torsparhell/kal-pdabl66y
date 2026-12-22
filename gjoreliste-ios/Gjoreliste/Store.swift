@@ -295,7 +295,7 @@ enum LocalCache {
 final class Store: ObservableObject {
     /// Én felles Store for appen og Siri/Snarveier (så de ikke skriver over hverandres lokale kø).
     static let shared = Store()
-    @Published var tasks: [TaskRow] = [] { didSet { rekkeMinne = nil; gjortMinne = nil; nettoMinne = nil } }
+    @Published var tasks: [TaskRow] = [] { didSet { rekkeMinne = nil; gjortMinne = nil; nettoMinne = nil; plassMinne = nil } }
     @Published var waiting: [WaitRow] = [] { didSet { rekkeMinne = nil; gjortMinne = nil } }
     @Published var wins: [Win] = [] { didSet { rekkeMinne = nil; gjortMinne = nil; nettoMinne = nil } }
     /// Farten ajour-datoen regnes av (nettoPerDag i Spill.swift), husket til oppgavene, poengene eller husarbeidet
@@ -305,6 +305,12 @@ final class Store: ObservableObject {
     /// Siden «Gjort», husket til lista endres eller dagen skifter. Før ble hele historikken (stats per dag × alle
     /// oppgaver) regnet ut ved hver opptegning (feiljakt 2026-12-13-gjoreliste-gjort-tungt).
     private var gjortMinne: (dag: String, data: GjortData)?
+    /// Hvor hver oppgave ligger i lista, så radene i «Gjort» ikke må lete gjennom alle oppgavene (yt-gjoreliste-8)
+    private var plassMinne: [String: Int]?
+    func oppgave(_ id: String) -> TaskRow? {
+        if plassMinne == nil { plassMinne = Dictionary(tasks.indices.map { (tasks[$0].id, $0) }, uniquingKeysWith: { a, _ in a }) }
+        return plassMinne?[id].map { tasks[$0] }
+    }
     /// Dager på rad og beste dag siste uke, husket til lista endres eller dagen skifter. Toppen spør om dem ved hver
     /// opptegning, og hver utregning går gjennom alle oppgavene for opptil 365 dager (feiljakt 2026-12-12-gk-gjore-12).
     private var rekkeMinne: (dag: String, streak: Int?, best: Int?)?
@@ -417,7 +423,11 @@ final class Store: ObservableObject {
     /// Lagrer lista lokalt, så den kan vises med en gang neste gang appen åpnes.
     func saveCache() {
         cacheVenter?.cancel(); cacheVenter = nil
-        LocalCache.write(CacheFile(tasks: tasks, waiting: waiting, wins: wins, meetings: meetings,
+        // Det som ble ferdig for over 60 dager siden, hentes fra databasen like etter start og trenger ikke leses fra disken
+        // før første skjerm vises (yt-gjoreliste-13). Gjentakende oppgaver og alt åpent er alltid med.
+        let grense = Day.add(today, -60)
+        let nye = tasks.filter { ($0.done != true && $0.dropped != true) || $0.e != nil || ($0.done_at ?? "9") >= grense }
+        LocalCache.write(CacheFile(tasks: nye, waiting: waiting, wins: wins, meetings: meetings,
                                    projects: projects, chores: chores, pending: [],
                                    savedAt: Day.nowISO(), ko: ko))
     }
@@ -498,39 +508,74 @@ final class Store: ObservableObject {
     private var liveTasks: [String: [String: Any]] = [:]
 
     /// Legger de mottatte feltene oppå raden vi har (felt som ikke er med i signalet, beholdes)
-    private func leggPaLive(_ id: String, _ rad: [String: Any]) {
+    @discardableResult
+    private func leggPaLive(_ id: String, _ rad: [String: Any]) -> Bool {
         guard let i = tasks.firstIndex(where: { $0.id == id }),
               let gammel = try? JSONEncoder().encode(tasks[i]),
-              var obj = try? JSONSerialization.jsonObject(with: gammel) as? [String: Any] else { return }
+              var obj = try? JSONSerialization.jsonObject(with: gammel) as? [String: Any] else { return false }
         obj.merge(rad) { _, ny in ny }
-        guard let d = try? JSONSerialization.data(withJSONObject: obj), var ny = try? JSONDecoder().decode(TaskRow.self, from: d) else { return }
+        guard let d = try? JSONSerialization.data(withJSONObject: obj), var ny = try? JSONDecoder().decode(TaskRow.self, from: d) else { return false }
         // Tors egne endringer på raden som ikke er sendt ennå (dårlig nett), ligger fortsatt øverst – ellers viste
         // raden fra serveren den gamle tilstanden til neste henting (fe-gjoreliste-09)
         if let medVentende = medKo([ny]).first { ny = medVentende }
         if ny.reminder_id == nil { ny.reminder_id = tasks[i].reminder_id }
         if ny != tasks[i] { tasks[i] = ny }
+        return true
     }
 
-    /// Et knappetrykk hjemme (Home Assistant) skal synes med en gang, også når flere kommer rett etter hverandre
-    func visMedEnGang(_ tabell: String, type: String, rad: [String: Any]?, slettet id: String?) {
+    /// Et knappetrykk hjemme (Home Assistant) skal synes med en gang, også når flere kommer rett etter hverandre.
+    /// Svarer true når raden er lagt helt på plass, så hele lista (1,1 MB) ikke må hentes for én endring – før ga hver
+    /// Live-hendelse en full henting, ca. 140 runder på 10 timer (yt-gjoreliste-1). Pågår en henting, svares false:
+    /// da hentes det én gang til etterpå, som før.
+    @discardableResult
+    func visMedEnGang(_ tabell: String, type: String, rad: [String: Any]?, slettet id: String?) -> Bool {
         if type == "DELETE" {
             liveWins.removeAll { $0.id == id }
             liveChores.removeAll { $0.id == id }
-            return
+            guard !syncing, let id else { return false }
+            switch tabell {
+            case "tasks" where tasks.contains(where: { $0.id == id }): tasks.removeAll { $0.id == id }
+            case "wins" where wins.contains(where: { $0.id == id }): wins.removeAll { $0.id == id }
+            case "chore_log" where chores.contains(where: { $0.id == id }): chores.removeAll { $0.id == id }
+            default: return false
+            }
+            return true
         }
         // Husarbeid med egen oppgave gir poeng gjennom oppgavens logg, så raden må også oppdateres med en gang
         if type == "UPDATE", tabell == "tasks", let id, let rad {
             liveTasks[id] = rad
-            leggPaLive(id, rad)
-            return
+            let lagtInn = leggPaLive(id, rad)
+            return lagtInn && !syncing
         }
-        guard type == "INSERT", let rad, let d = try? JSONSerialization.data(withJSONObject: rad) else { return }
+        guard type == "INSERT", let rad, let d = try? JSONSerialization.data(withJSONObject: rad) else { return false }
+        if tabell == "tasks" {
+            guard !syncing, let t = try? JSONDecoder().decode(TaskRow.self, from: d) else { return false }
+            if !tasks.contains(where: { $0.id == t.id }) { tasks.append(t) }
+            return true
+        }
         if tabell == "wins", let w = try? JSONDecoder().decode(Win.self, from: d), !wins.contains(where: { $0.id == w.id }) {
             liveWins.append(w)
             wins.append(w)
+            return !syncing
         } else if tabell == "chore_log", let c = try? JSONDecoder().decode(ChoreEntry.self, from: d), !chores.contains(where: { $0.id == c.id }) {
             liveChores.append(c)
             chores.insert(c, at: 0)
+            return !syncing
+        }
+        return false
+    }
+
+    /// Etter en Live-endring som er lagt rett inn: widgetene, dagsmålplanen og Påminnelser følger med, samlet når det
+    /// har vært ro i ett sekund – uten å hente hele lista.
+    private var etterLiveJobb: Task<Void, Never>?
+    func etterLive() {
+        etterLiveJobb?.cancel()
+        etterLiveJobb = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled, let self, self.loggedIn else { return }
+            await self.loadSettings()
+            self.publishWidget()
+            self.scheduleSync()
         }
     }
 
@@ -614,7 +659,8 @@ final class Store: ObservableObject {
         // Avkrysninger gjort i en widget mens appen var lukket (også her, for når lista ikke kunne hentes)
         await taWidgetKryss()
         await hentDelte()
-        if let sl: [SpillHendelse] = try? await API.shared.selectAlle("spill_logg", [URLQueryItem(name: "dag", value: "gte.\(Day.add(today, -30))")]) {
+        if Date().timeIntervalSince(spillHentet) > 300, let sl: [SpillHendelse] = try? await API.shared.selectAlle("spill_logg", [URLQueryItem(name: "dag", value: "gte.\(Day.add(today, -30))")]) {
+            spillHentet = Date()
             if sl != spillLogg { spillLogg = sl }
         }
         // Påminnelser synkes etter en henting bare når oppgavene er endret siden sist, ellers høyst hvert 5. minutt.
@@ -835,6 +881,8 @@ final class Store: ObservableObject {
     private var harPublisert = false
     /// Oppgavene slik de var sist Påminnelser ble synket etter en henting, og når
     private var sistSynket: (tasks: [TaskRow], tid: Date)?
+    /// Spill-loggen for 30 dager hentes høyst hvert 5. minutt (yt-gjoreliste-1)
+    private var spillHentet = Date.distantPast
 
     /// Skriver toppen av lista til widgetene.
     func publishWidget() {
@@ -1968,7 +2016,16 @@ extension Store {
     /// som kort linje, resten som punkter – «NYTT 26.11:» blir et eget punkt som starter med datoen.
     /// Bygges én gang, ikke per Venter-rad per tegning (yt-gjoreliste-7)
     private static let venterSkille = try? NSRegularExpression(pattern: #"(?<!\bkl)(?<!\bca)(?<!\bnr)(?<!\beks)(?<!\binkl)(?<!\bevt)(?<!\bdvs)[.!?]\s+(?=[A-ZÆØÅ0-9«])"#)
+    /// Husket per tekst: før ble tre mønstersøk bygget for hver Venter-rad hver gang den ble tegnet (yt-gjoreliste-7)
+    private static var venterMinne: [String: (kort: String, punkter: [String])] = [:]
     static func venterDeler(_ s: String) -> (kort: String, punkter: [String]) {
+        if let m = venterMinne[s] { return m }
+        let r = venterDelerNa(s)
+        if venterMinne.count > 300 { venterMinne.removeAll() }
+        venterMinne[s] = r
+        return r
+    }
+    private static func venterDelerNa(_ s: String) -> (kort: String, punkter: [String]) {
         var t = s.replacingOccurrences(of: #"\s*NYTT\s+"#, with: ". ", options: .regularExpression)
         t = t.replacingOccurrences(of: #"\.\s*\.\s"#, with: ". ", options: .regularExpression)
         var deler: [String] = []
@@ -2037,21 +2094,39 @@ extension Store {
     }
 
     /// Alt siden «Gjort» viser, regnet én gang per endring
+    /// Poengene per dag i én runde gjennom oppgavene – samme regning som stats(on:), som gikk gjennom alle oppgavene én
+    /// gang per dag i historikken (yt-gjoreliste-8)
+    private func poengPerDag() -> [String: Int] {
+        var p: [String: Int] = [:]
+        for t in tasks {
+            let log = t.log ?? []
+            let gjort = t.done == true ? t.done_at.flatMap { lokalDag($0) } : nil
+            guard !log.isEmpty || gjort != nil else { continue }
+            let verdi = pts(t)
+            for d in log { p[d, default: 0] += verdi }
+            if let gjort, !log.contains(gjort) { p[gjort, default: 0] += verdi }
+        }
+        for w in waiting { for d in w.log ?? [] { p[d, default: 0] += 10 } }
+        for w in wins { p[w.d, default: 0] += w.pts ?? 15 }
+        return p
+    }
+
     func gjortData() -> GjortData {
         let dag = today
         if let m = gjortMinne, m.dag == dag { return m.data }
-        let d = GjortData(dager: gjortDager(), iDag: stats(on: dag),
-                          uke: (0..<7).reduce(0) { $0 + stats(on: Day.add(dag, -$1)).p },
-                          best: (1..<60).map { stats(on: Day.add(dag, -$0)).p }.max() ?? 0)
+        let perDag = poengPerDag()
+        let d = GjortData(dager: gjortDager(perDag), iDag: stats(on: dag),
+                          uke: (0..<7).reduce(0) { $0 + (perDag[Day.add(dag, -$1)] ?? 0) },
+                          best: (1..<60).map { perDag[Day.add(dag, -$0)] ?? 0 }.max() ?? 0)
         gjortMinne = (dag, d)
         return d
     }
 
-    func gjortDager() -> [(dag: String, poeng: Int, rader: [GjortRad])] {
+    private func gjortDager(_ perDag: [String: Int]) -> [(dag: String, poeng: Int, rader: [GjortRad])] {
         var ut: [(dag: String, poeng: Int, rader: [GjortRad])] = []
         for rad in gjortHistorikk() {
             if let i = ut.indices.last, ut[i].dag == rad.dag { ut[i].rader.append(rad) }
-            else { ut.append((dag: rad.dag, poeng: rad.dag.isEmpty ? 0 : stats(on: rad.dag).p, rader: [rad])) }
+            else { ut.append((dag: rad.dag, poeng: rad.dag.isEmpty ? 0 : perDag[rad.dag] ?? 0, rader: [rad])) }
         }
         return ut
     }
@@ -2220,11 +2295,14 @@ final class GjoreLive {
             let rad = (data?["record"] as? [String: Any])?["id"] as? String ?? (data?["old_record"] as? [String: Any])?["id"] as? String
             if let rad, store?.erEgenEndring(rad) == true { break }
             // Poeng og husarbeid vises i det øyeblikket de kommer, ett og ett trykk (Tor 21.12.2026). Hentingen etterpå retter opp resten.
+            var lagtInn = false
             if let type = data?["type"] as? String {
-                store?.visMedEnGang(tabell ?? "", type: type, rad: data?["record"] as? [String: Any], slettet: rad)
+                lagtInn = store?.visMedEnGang(tabell ?? "", type: type, rad: data?["record"] as? [String: Any], slettet: rad) ?? false
+                // Var raden for stor til å sendes hel, må den hentes
+                if let feil = data?["errors"] as? [Any], !feil.isEmpty { lagtInn = false }
             }
             if tabell == "chore_log", data?["type"] as? String == "INSERT", let ny = data?["record"] as? [String: Any] { Feiring.shared.vis(rad: ny) }
-            if tabell == "tellere" { tellereEndret() } else { endret() }
+            if tabell == "tellere" { tellereEndret() } else if lagtInn { store?.etterLive() } else { endret() }
         default:
             break
         }

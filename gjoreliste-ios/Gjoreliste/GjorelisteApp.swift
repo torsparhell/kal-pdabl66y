@@ -106,7 +106,10 @@ final class VarselKnapper: NSObject, UNUserNotificationCenterDelegate {
         senter.delegate = delegat
     }
 
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+    /// Med ferdig-svar i stedet for `async`: async-utgaven svarte iOS fra en bakgrunnstråd, og UIKit stopper da appen
+    /// (krasj 21.12.2026 kl. 17:25 i 1.6.4, krasj-gjoreliste-ios). Svaret gis nå alltid på hovedtråden.
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                            withCompletionHandler completionHandler: @escaping () -> Void) {
         let id = response.notification.request.identifier
         let handling = response.actionIdentifier
         // Push fra serveren (Tor 20.12.2026): gjøremålet står i task_id, varselet i varsel_id (gjoreliste_varsler).
@@ -115,7 +118,10 @@ final class VarselKnapper: NSObject, UNUserNotificationCenterDelegate {
         let taskId = info["task_id"] as? String
         let varselId = (info["varsel_id"] as? NSNumber)?.intValue
         let varsel = Varseltrykk(varselId: varselId, tittel: innhold.title, tekst: innhold.body, dato: response.notification.date)
-        await Self.utfor(id: taskId ?? id, handling: handling, varsel: varsel)
+        Task { @MainActor in
+            await Self.utfor(id: taskId ?? id, handling: handling, varsel: varsel)
+            completionHandler()
+        }
     }
 
     /// Det som trengs for å vise et varsel uten gjøremål som infopunkt.
