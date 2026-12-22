@@ -99,7 +99,7 @@ class Skjermbilder {
         runBlocking { d.hent() }
         HjemModell::class.java.getDeclaredField("hjemme").apply { isAccessible = true }.set(m, d)
         val k = Kalender(CoroutineScope(Dispatchers.Main), kal, { m.innlogget && !m.erVegg }, { Api.prefs.getString(it, null) },
-            { n, v -> Api.prefs.edit().putString(n, v).commit() }, Dispatchers.Main)
+            { n, v -> Api.prefs.edit().putString(n, v).commit() }, Dispatchers.Unconfined)
         HjemModell::class.java.getDeclaredField("kalender").apply { isAccessible = true }.set(m, k)
         runBlocking { k.lesNaa() }
         return m

@@ -1387,3 +1387,7 @@ Brev 0.236 / 0.194, Almanakk 0.13.74 / 0.11.68, Budsjett 0.4.11 / 1.0.17, Jobb 0
 ## 22.12.2026 – Almanakk Mac: widgeter (Tor kl. 15:28, skissen «Almanakk Mac: widgeter på skrivebordet»)
 - «Hendelsesliste» i liten, middels og stor på Mac. Klikk på en hendelse åpner den, «+» lager en ny. Widgetene på iPhone ser ut som før.
 - Angre: revert commiten «Almanakk Mac: widgeter».
+
+## 22.12.2026 – Hjem Android 0.3.18: Kalenderen på forsiden (Tor kl. 23:05: «5: ja»)
+- Hendelsene fra kalenderne på telefonen, under «Husk i dag». Første gang står det «Vis kalenderen»; trykk der for å gi tilgang. Av og på i Innstillinger. Veggskjerm og e-ink er som før.
+- Angre: revert commiten «Hjem Android 0.3.18».
