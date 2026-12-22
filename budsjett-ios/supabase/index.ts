@@ -41,9 +41,14 @@ async function sjekkTilgang(req: Request) {
   if (!jwt) throw new Feil("Ikke logget inn", 401);
   const cache = godkjenteJwt.get(jwt);
   if (cache && cache > Date.now()) return;
-  const r = await fetch(`${SUPA}/auth/v1/user`, {
-    headers: { Authorization: `Bearer ${jwt}`, apikey: req.headers.get("apikey") ?? Deno.env.get("SUPABASE_ANON_KEY") ?? "" },
-  });
+  // Høyst 10 s: uten grense kunne et kall bli hengende til plattformen drepte funksjonen (feiljakt 2026-12-22-yt-budsjett-5)
+  let r: Response;
+  try {
+    r = await fetch(`${SUPA}/auth/v1/user`, {
+      headers: { Authorization: `Bearer ${jwt}`, apikey: req.headers.get("apikey") ?? Deno.env.get("SUPABASE_ANON_KEY") ?? "" },
+      signal: AbortSignal.timeout(10000),
+    });
+  } catch (_) { throw new Feil("Innloggingen kunne ikke sjekkes akkurat nå. Prøv igjen.", 503); }
   if (!r.ok) throw new Feil("Ikke logget inn", 401);
   const u = await r.json();
   if (!eiere) {
@@ -68,10 +73,20 @@ function ebJwt() {
 }
 
 async function eb(path: string, init: RequestInit = {}, psu?: Record<string, string>) {
-  const r = await fetch(EB + path, {
-    ...init,
-    headers: { Authorization: `Bearer ${ebJwt()}`, "Content-Type": "application/json", ...(psu ?? {}), ...(init.headers ?? {}) },
-  });
+  // Høyst 20 s per kall til banken. Henger én bank, føres feilen på den kontoen (synkKobling), og de andre bankene
+  // hentes som vanlig – før sto hele hentingen til plattformen drepte funksjonen (feiljakt 2026-12-22-yt-budsjett-5).
+  let r: Response;
+  try {
+    r = await fetch(EB + path, {
+      ...init,
+      headers: { Authorization: `Bearer ${ebJwt()}`, "Content-Type": "application/json", ...(psu ?? {}), ...(init.headers ?? {}) },
+      signal: init.signal ?? AbortSignal.timeout(20000),
+    });
+  } catch (e) {
+    if (e instanceof Feil) throw e;
+    const tid = (e as any)?.name === "TimeoutError" || (e as any)?.name === "AbortError";
+    throw new Feil(tid ? "Banken svarte ikke innen 20 sekunder." : "Fikk ikke kontakt med banken.", 504);
+  }
   const txt = await r.text();
   let body: any = null;
   try { body = txt ? JSON.parse(txt) : null; } catch { body = txt; }

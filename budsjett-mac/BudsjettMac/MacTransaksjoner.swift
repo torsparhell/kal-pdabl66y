@@ -42,7 +42,10 @@ struct MacTransaksjoner: View {
     @State private var sortering = [KeyPathComparator(\Transaksjon.dato, order: .reverse)]
 
     private var konto: Konto? { store.oversikt?.kontoer.first { $0.id == kontoId } }
-    private var sortert: [Transaksjon] { transaksjoner.filter { !store.slettet.contains($0.id) }.sorted(using: sortering) }
+    /// Lista slik den vises (uten slettede, sortert). Regnes ut bare når transaksjonene, sorteringen eller det slettede
+    /// endres – før ble alt filtrert og sortert ved hver tegning, altså ved hvert klikk og hver piltast (yt-budsjett-2).
+    @State private var sortert: [Transaksjon] = []
+    private func sorter() { sortert = transaksjoner.filter { !store.slettet.contains($0.id) }.sorted(using: sortering) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -58,7 +61,7 @@ struct MacTransaksjoner: View {
                 }
                 .width(min: 160, ideal: 260)
                 TableColumn("Kategori") { t in
-                    KategoriCelle(t: t) { await last() }
+                    KategoriCelle(t: t) { id in settLokalt([t.id], id) }
                 }
                 .width(min: 140, ideal: 200)
                 TableColumn("Notat") { t in Text(t.notat ?? t.detalj ?? "").foregroundStyle(.secondary) }
@@ -107,8 +110,11 @@ struct MacTransaksjoner: View {
             await last()
         }
         .onChange(of: store.oversikt?.ikke_godkjent) { _, _ in Task { await last() } }
-        .sheet(item: $redigerer, onDismiss: { Task { await last() } }) { t in MacTransaksjonEditor(eksisterende: t, kontoId: kontoId).feilBannerIArk() }
-        .sheet(isPresented: $ny, onDismiss: { Task { await last() } }) { MacTransaksjonEditor(eksisterende: nil, kontoId: kontoId).feilBannerIArk() }
+        .onChange(of: sortering) { sorter() }
+        .onChange(of: store.slettet) { sorter() }
+        // Lista hentes når lagringen er ferdig (transaksjonerEndret under), ikke også når arket lukkes (yt-budsjett-6)
+        .sheet(item: $redigerer) { t in MacTransaksjonEditor(eksisterende: t, kontoId: kontoId).feilBannerIArk() }
+        .sheet(isPresented: $ny) { MacTransaksjonEditor(eksisterende: nil, kontoId: kontoId).feilBannerIArk() }
         .alert("Avstem \(konto?.navn ?? "")", isPresented: $avstem) {
             TextField("Saldo i banken", text: $avstemTekst)
             Button("Avbryt", role: .cancel) {}
@@ -165,7 +171,8 @@ struct MacTransaksjoner: View {
         if !ids.isEmpty {
             Button("Godkjenn") { Task { await godkjenn(ids) } }
             KategoriMeny(tittel: "Sett kategori") { id in
-                Task { await store.settKategori(ids, id); await store.godkjenn(ids); await last(); await store.last() }
+                // Radene oppdateres på stedet; lista hentes én gang når tallet til gjennomgang endres (før to ganger, yt-budsjett-2)
+                Task { await store.settKategori(ids, id); await store.godkjenn(ids); settLokalt(ids, id); await store.last() }
             }
             if ids.count == 1, let t = transaksjoner.first(where: { $0.id == ids[0] }) {
                 Button("Rediger") { redigerer = t }
@@ -185,12 +192,26 @@ struct MacTransaksjoner: View {
         store.slettMedAngre(ids)
     }
 
+    /// Viser den nye kategorien på radene med en gang, slik serveren lagrer den (godkjent, uten overføring).
+    private func settLokalt(_ ids: [String], _ kategori: String?) {
+        let navn = store.kategoriNavn(kategori)
+        for i in transaksjoner.indices where ids.contains(transaksjoner[i].id) {
+            transaksjoner[i].kategori_id = kategori
+            transaksjoner[i].kategori = navn
+            transaksjoner[i].overforing_konto_id = nil
+            transaksjoner[i].overforing_konto = nil
+            transaksjoner[i].godkjent = true
+        }
+        sorter()
+    }
+
     /// Godkjenning med angre-boble (gk-budsjett-27): sendes når angre-tiden er ute
     private func godkjenn(_ ids: [String]) async {
         guard !ids.isEmpty else { return }
         store.tilbyAngre(ids.count == 1 ? "Godkjent" : "\(ids.count) godkjent") {
             await store.godkjenn(ids)
-            await last()
+            for i in transaksjoner.indices where ids.contains(transaksjoner[i].id) { transaksjoner[i].godkjent = true }
+            sorter()
             await store.last()
         }
         store.vedAvslutning { store.skrivNa("godkjenn", ["ids": ids]) }
@@ -215,7 +236,9 @@ struct MacTransaksjoner: View {
             offset += 1000
         }
         transaksjoner = alle
-        valgte = valgte.filter { id in transaksjoner.contains { $0.id == id } }
+        sorter()
+        let finnes = Set(alle.map(\.id))
+        valgte = valgte.filter { finnes.contains($0) }
     }
 
     private func avstemNa() async {
@@ -231,7 +254,8 @@ struct MacTransaksjoner: View {
 struct KategoriCelle: View {
     @EnvironmentObject var store: Store
     let t: Transaksjon
-    let ferdig: () async -> Void
+    /// Kalles med den nye kategorien når den er lagret, så raden kan oppdateres på stedet
+    let ferdig: (String) -> Void
 
     var body: some View {
         if t.overforing_konto_id != nil || !(t.deler ?? []).isEmpty || t.kilde == "startsaldo" {
@@ -255,7 +279,7 @@ struct KategoriCelle: View {
     }
 
     private func sett(_ id: String) {
-        Task { await store.settKategori([t.id], id); await ferdig(); await store.last() }
+        Task { await store.settKategori([t.id], id); ferdig(id); await store.last() }
     }
 }
 
@@ -651,8 +675,9 @@ struct MacTransaksjonEditor: View {
                 await lager.settKategori([t.id], valg, husk: motpart)
             }
             if let t = eksisterende, !t.godkjent { await lager.godkjenn([t.id]) }
-            await lager.last()
+            // Arket lukkes så snart transaksjonen er lagret; tallene hentes etterpå (før ventet «Legg til» på hentingen, yt-budsjett-6)
             if lukk { dismiss() }
+            await lager.last()
         }
     }
 }

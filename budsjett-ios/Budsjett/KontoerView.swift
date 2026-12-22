@@ -236,10 +236,11 @@ struct KontoView: View {
                 }
             }
         }
-        .sheet(item: $redigerer, onDismiss: { Task { await last(); await store.last() } }) { t in
+        // Lista hentes når lagringen er ferdig (transaksjonerEndret under), ikke også når arket lukkes (yt-budsjett-3)
+        .sheet(item: $redigerer, onDismiss: { Task { await store.last() } }) { t in
             TransaksjonEditor(eksisterende: t, kontoId: t.konto_id).feilBannerIArk()
         }
-        .sheet(isPresented: $ny, onDismiss: { Task { await last(); await store.last() } }) {
+        .sheet(isPresented: $ny, onDismiss: { Task { await store.last() } }) {
             TransaksjonEditor(eksisterende: nil, kontoId: konto.id).feilBannerIArk()
         }
         .alert("Avstem saldo", isPresented: $visAvstem) {

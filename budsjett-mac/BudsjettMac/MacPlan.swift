@@ -173,7 +173,7 @@ struct MacPlan: View {
             VStack(alignment: .leading, spacing: 6) {
                 rad("Inntekt", inntekt, fet: true)
                 rad("Utgifter", sumUtgifter, fet: true)
-                rad("Til overs", inntekt - sumUtgifter, fet: true, farge: inntekt - sumUtgifter < 0 ? .red : .green)
+                rad("Til overs", inntekt - sumUtgifter, fet: true, farge: inntekt - sumUtgifter < 0 ? .orange : .green)
                 Divider().padding(.vertical, 4)
                 ForEach(utgifter) { s in rad(s.navn, s.snitt_mnd) }
                 if plan?.snitt.isEmpty == true {

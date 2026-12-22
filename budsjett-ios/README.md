@@ -44,3 +44,9 @@ Bundle-ID: `no.sparhell.budsjett`. URL-skjema: `budsjett://`.
 - **Skjult betyr utenfor:** en skjult konto hentes ikke fra banken, teller ikke i budsjettet (posteringer, startsaldo, «Klar til fordeling», historikk) og vises ikke i «Til gjennomgang». «Vis igjen» tar den inn igjen.
 - **«Ferdig» kaster ikke endringer** i en transaksjon med ugyldig beløp eller deling; rente «5.125» er 5,125 %.
 - **Mac lagrer ved ⌘Q (ff-budsjett-1):** avsluttes appen med et åpent skjema eller mens angre-boblen står (slettet transaksjon, godkjenning, slettet planlagt), legges endringen rett i køen på disk (`budsjett-ko.json`) og sendes ved neste start. Slettet sparemål, regel eller bankkobling mens boblen står, sendes fortsatt ikke ved ⌘Q.
+
+## Rettet 22.12.2026 (ytelse, feiljakt 2026-12-22-yt-budsjett-1 til -6) – iOS 0.4.5 / Mac 1.0.11
+- **Åpner med tallene fra sist:** appen viser det som sist ble hentet med en gang (også ved bytte av måned), og henter ferske tall i bakgrunnen. Kommer appen fram igjen under 30 sekunder etter forrige henting, hentes det ikke på nytt.
+- **`budsjett.oversikt()` regner én gang:** `beregn()` kjøres én gang per kall og uten midlertidige tabeller. Tallene er de samme (hele svaret sammenlignet for 22 måneder).
+- **Banken har tidsgrense:** hvert kall til Enable Banking gir opp etter 20 sekunder. Henger én bank, føres feilen på den, og de andre hentes.
+- **Mac:** «Alle måneder» sorterer bare når noe endres og henter lista én gang etter en endring; «Legg til» lukker arket straks; Type og «I budsjettet» svarer med en gang; ny kategori/gruppe lages ikke to ganger etter tidsavbrudd; ⌘Q mens angre-boblen står dekker også slettet sparemål, regel og bankkobling.

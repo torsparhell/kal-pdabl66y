@@ -13,8 +13,8 @@ final class Store: ObservableObject {
         didSet { UserDefaults.standard.set(maned, forKey: "budsjettManed") }
     }
     @Published var oversikt: Oversikt?
-    @Published var kategorier: [KategoriInfo] = []
-    @Published var grupper: [GruppeInfo] = []
+    @Published var kategorier: [KategoriInfo] = [] { didSet { regnValgbare() } }
+    @Published var grupper: [GruppeInfo] = [] { didSet { regnValgbare() } }
     @Published var laster = false
     @Published var feil: String?
     /// Tjenesten og feilkoden til `feil`, vist i feilbanneret (designgjennomgangen 20.12.2026).
@@ -26,8 +26,10 @@ final class Store: ObservableObject {
     var manedIso: String { Fmt.iso(maned) }
 
     /// Kategorier man kan velge på en transaksjon, gruppert som i budsjettet.
-    var valgbareGrupper: [GruppeMedKategorier] {
-        grupper.filter { !$0.skjult }.compactMap { g in
+    /// Regnes ut én gang når kategoriene endres, ikke for hver rad som tegner kategorimenyen (yt-budsjett-2).
+    private(set) var valgbareGrupper: [GruppeMedKategorier] = []
+    private func regnValgbare() {
+        valgbareGrupper = grupper.filter { !$0.skjult }.compactMap { g in
             let k = kategorier.filter { $0.gruppe_id == g.id && !$0.skjult && $0.spesial == nil }
             return k.isEmpty ? nil : GruppeMedKategorier(gruppe: g, kategorier: k)
         }
@@ -65,6 +67,34 @@ final class Store: ObservableObject {
             }
         }
         nettvakt.start(queue: DispatchQueue(label: "budsjett.nettvakt", qos: .utility))
+        // Tallene fra sist vises med en gang; ferske hentes i bakgrunnen (feiljakt 2026-12-22-yt-budsjett-1).
+        if innlogget { visLagret() }
+    }
+
+    /// Viser det som sist ble hentet for måneden (fra lageret på enheten), med køen lagt oppå. Gjør ingenting når
+    /// det ikke finnes noe lagret. Før startet appen med tomt skjermbilde og hjul til nettet hadde svart.
+    private func visLagret() {
+        if let l = Mellomlager.hent("oversikt", ["maned": manedIso]),
+           var ov = try? JSONDecoder().decode(Oversikt.self, from: l.data) {
+            for op in ko { BudsjettKo.anvend(op, pa: &ov) }
+            oversikt = ov
+        }
+        if kategorier.isEmpty, let l = Mellomlager.hent("kategorier", [:]),
+           let kl = try? JSONDecoder().decode(KategoriListe.self, from: l.data) {
+            kategorier = kl.kategorier
+            grupper = kl.grupper
+        }
+    }
+
+    /// Sist tallene kom ferske fra serveren
+    private var sistHentet = Date.distantPast
+
+    /// Appen kom fram igjen: henter på nytt og fører planlagte som har forfalt (gk-budsjett-10) – men ikke når en
+    /// henting alt pågår (oppstart) eller forrige er under 30 sekunder gammel og ingenting venter (yt-budsjett-1 og -4).
+    func framkomst() async {
+        guard innlogget, !laster, !ko.isEmpty || Date().timeIntervalSince(sistHentet) > 30 else { return }
+        await last()
+        if innlogget { await PlanlagteLager.shared.kjorForfalte(self) }
     }
 
     /// Feil der forespørselen sikkert aldri nådde serveren. Ved tidsavbrudd eller brudd underveis
@@ -231,6 +261,7 @@ final class Store: ObservableObject {
             kategorier = kl.kategorier
             grupper = kl.grupper
             frakoblet = API.frakobletData ?? (ko.isEmpty ? nil : .distantPast)
+            if API.frakobletData == nil { sistHentet = Date() }
             if API.frakobletData == nil && ko.isEmpty {
                 Task { await Mellomlager.planleggSamtykkevarsler(ov.koblinger ?? []) }
                 forhandsHent()
@@ -291,6 +322,8 @@ final class Store: ObservableObject {
     private func lastManedSnart() {
         manedLasting?.cancel()
         let onsket = maned
+        // Har enheten tallene for måneden fra før, vises de straks; ferske kommer rett etter (yt-budsjett-1)
+        visLagret()
         manedLasting = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(250))
             guard !Task.isCancelled, let self, self.maned == onsket else { return }
@@ -402,6 +435,7 @@ final class Store: ObservableObject {
         API.shared.signOut()
         innlogget = false
         oversikt = nil
+        sistHentet = .distantPast
         Mellomlager.slettAlt()
         BudsjettKo.slett(); ko = []
         UserDefaults.standard.removeObject(forKey: "forhandshentet")
@@ -524,6 +558,8 @@ final class Store: ObservableObject {
         } angre: { [weak self] in
             withAnimation(Bevegelse.snappy) { _ = self?.slettet.remove(id) }
         }
+        // Mac ⌘Q mens boblen står: slettingen legges i køen på disk (rest fra 2026-12-22-ff-budsjett-1)
+        vedAvslutning { [weak self] in self?.skrivNa("langtidsmal_slett", ["id": id]) }
     }
 
     /// Fjerner bankkoblingen med angre-boble. Kontoene og transaksjonene blir liggende.
@@ -535,6 +571,7 @@ final class Store: ObservableObject {
         } angre: { [weak self] in
             withAnimation(Bevegelse.snappy) { _ = self?.slettet.remove(id) }
         }
+        vedAvslutning { [weak self] in self?.skrivNa("kobling_slett", ["id": id]) }
     }
 
     // MARK: Skjulte kontoer (designvalg punkt 20 og 21, Tor 12.12.2026)

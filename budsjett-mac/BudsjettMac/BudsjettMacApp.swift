@@ -31,7 +31,8 @@ struct BudsjettMacApp: App {
             .feilBanner(store)
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                 // Planlagte føres også når appen blir aktiv igjen (gk-budsjett-10)
-                if store.innlogget { Task { await store.last(); await PlanlagteLager.shared.kjorForfalte(store) } }
+                // (ikke når oppstarten alt henter, eller forrige henting er under 30 s gammel – yt-budsjett-4)
+                Task { await store.framkomst() }
             }
             // Det som venter på angre-tiden, sendes før appen avsluttes
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in

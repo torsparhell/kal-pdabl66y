@@ -151,10 +151,15 @@ struct BudsjettView: View {
             .onScrollGeometryChange(for: Double.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, ny in
                 if rullGjenopprettet { rullet = max(0, ny) }
             }
-            .onChange(of: grupper.count) { _, n in
+            // `initial`: med lagrede tall er lista fylt fra første tegning, og da kommer det ingen endring å vente på
+            .onChange(of: grupper.count, initial: true) { _, n in
                 guard !rullGjenopprettet, n > 0 else { return }
-                rullGjenopprettet = true
-                if rullet > 0 { posisjon.scrollTo(y: rullet) }
+                // Etter at lista er lagt ut. Plassen lagres ikke før den er satt tilbake, ellers ble den nullstilt først.
+                let y = rullet
+                Task { @MainActor in
+                    if y > 0 { posisjon.scrollTo(y: y) }
+                    rullGjenopprettet = true
+                }
             }
             .navigationTitle(Fmt.manedNavn(store.maned))
             .navigationBarTitleDisplayMode(.inline)

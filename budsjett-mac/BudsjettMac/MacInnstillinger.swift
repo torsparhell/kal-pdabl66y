@@ -130,11 +130,21 @@ private struct KontoerFane: View {
 
     private func lagre(_ k: Konto, navn: String? = nil, type: String? = nil, paBudsjett: Bool? = nil, lukket: Bool = false) async {
         if let navn, navn.trimmingCharacters(in: .whitespaces).isEmpty { return }   // tomt navn lagres ikke (gk-budsjett-13)
+        // Raden viser det nye valget med en gang; feiler lagringen, legges det gamle tilbake (før sto bryteren
+        // på den gamle verdien til serveren hadde svart, yt-budsjett-6)
+        if let i = store.oversikt?.kontoer.firstIndex(where: { $0.id == k.id }) {
+            if let navn { store.oversikt?.kontoer[i].navn = navn }
+            if let type { store.oversikt?.kontoer[i].type = type }
+            if let paBudsjett { store.oversikt?.kontoer[i].pa_budsjett = paBudsjett }
+        }
         do {
             try await API.shared.kall("konto_lagre", ["id": k.id, "navn": navn ?? k.navn, "type": type ?? k.type,
                                                       "pa_budsjett": paBudsjett ?? k.pa_budsjett, "lukket": lukket])
             await store.last()
-        } catch { store.vis(error) }
+        } catch {
+            if let i = store.oversikt?.kontoer.firstIndex(where: { $0.id == k.id }) { store.oversikt?.kontoer[i] = k }
+            store.vis(error)
+        }
     }
 }
 
@@ -176,6 +186,7 @@ private struct KategorierFane: View {
     @State private var nyGruppe = false
     @State private var omdop: KategoriInfo?
     @State private var navn = ""
+    @State private var nyeIder: [String: String] = [:]
 
     var body: some View {
         VStack(spacing: 0) {
@@ -226,7 +237,9 @@ private struct KategorierFane: View {
         let n = navn.trimmingCharacters(in: .whitespaces)
         guard !n.isEmpty else { return }
         let sort = (store.kategorier.filter { $0.gruppe_id == g.id }.compactMap(\.sortering).max() ?? 0) + 1
-        do { try await API.shared.kall("kategori_lagre", ["gruppe_id": g.id, "navn": n, "sortering": sort]); await store.last() }
+        // ny_id: samme navn i samme gruppe sendes med samme id, så et nytt trykk etter tidsavbrudd ikke lager to
+        let id = nyId("k|\(g.id)|\(n)")
+        do { try await API.shared.kall("kategori_lagre", ["gruppe_id": g.id, "navn": n, "sortering": sort, "ny_id": id]); nyeIder["k|\(g.id)|\(n)"] = nil; await store.last() }
         catch { store.vis(error) }
     }
 
@@ -234,8 +247,18 @@ private struct KategorierFane: View {
         let n = navn.trimmingCharacters(in: .whitespaces)
         guard !n.isEmpty else { return }
         let sort = (store.grupper.map(\.sortering).max() ?? 0) + 1
-        do { try await API.shared.kall("gruppe_lagre", ["navn": n, "sortering": sort]); await store.last() }
+        let id = nyId("g|\(n)")
+        do { try await API.shared.kall("gruppe_lagre", ["navn": n, "sortering": sort, "ny_id": id]); nyeIder["g|\(n)"] = nil; await store.last() }
         catch { store.vis(error) }
+    }
+
+    /// Klient-id for en ny kategori eller gruppe. Den samme id-en brukes om Tor trykker «Legg til» igjen med samme
+    /// navn etter en feil – serveren lager da ikke raden to ganger (som iPhone, gk-budsjett-09).
+    private func nyId(_ nokkel: String) -> String {
+        if let id = nyeIder[nokkel] { return id }
+        let id = UUID().uuidString.lowercased()
+        nyeIder[nokkel] = id
+        return id
     }
 }
 
@@ -281,6 +304,8 @@ private struct ReglerFane: View {
         } angre: {
             regler.append(contentsOf: fjernet); regler.sort { $0.monster < $1.monster }
         }
+        // ⌘Q mens boblen står: slettingen legges i køen på disk (rest fra 2026-12-22-ff-budsjett-1)
+        store.vedAvslutning { for r in fjernet { store.skrivNa("regel_slett", ["id": r.id]) } }
     }
 }
 

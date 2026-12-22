@@ -103,7 +103,7 @@ struct KategoriDetalj: View {
                 .onChange(of: fokus) { gammel, ny in if gammel && !ny { lagreHvisEndret(k) } }
                 .lagreVedBortgang { lagreHvisEndret(k) }
                 .task(id: store.manedIso) { await lastTransaksjoner() }
-                .sheet(item: $redigerer, onDismiss: { Task { await lastTransaksjoner(); await store.last() } }) { t in
+                .sheet(item: $redigerer, onDismiss: { Task { await store.last() } }) { t in
                     TransaksjonEditor(eksisterende: t, kontoId: t.konto_id).feilBannerIArk()
                 }
                 .sensoryFeedback(.success, trigger: lagret)

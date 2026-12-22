@@ -23,7 +23,8 @@ struct BudsjettApp: App {
             .onOpenURL { _ in Task { await store.last() } }
             .onChange(of: fase) { _, ny in
                 // Planlagte føres også når appen kommer tilbake fra bakgrunnen, ikke bare ved oppstart (gk-budsjett-10)
-                if ny == .active { Task { await store.last(); if store.innlogget { await PlanlagteLager.shared.kjorForfalte(store) } } }
+                // (ikke når oppstarten alt henter, eller forrige henting er under 30 s gammel – yt-budsjett-1)
+                if ny == .active { Task { await store.framkomst() } }
                 // Det som venter på angre-tiden, sendes før appen legges bort
                 if ny == .background { store.fullforVentende() }
             }

@@ -370,9 +370,12 @@ struct MacKategoriInspektor: View {
         .formStyle(.grouped)
         .task(id: "\(kategori.id)\(store.manedIso)\(kategori.aktivitet)") { await lastTransaksjoner() }
         .onAppear { fyllMal() }
-        .sheet(item: $redigerer, onDismiss: { Task { await lastTransaksjoner(); await store.last() } }) { t in
+        // Editoren henter tallene selv når lagringen er ferdig; her hentes bare lista, og én gang til når autolagringen
+        // er kommet fram (før ble alt hentet to ganger, yt-budsjett-6)
+        .sheet(item: $redigerer, onDismiss: { Task { await lastTransaksjoner() } }) { t in
             MacTransaksjonEditor(eksisterende: t, kontoId: nil).feilBannerIArk()
         }
+        .onChange(of: store.transaksjonerEndret) { Task { await lastTransaksjoner() } }
     }
 
     private func fyllMal() {
