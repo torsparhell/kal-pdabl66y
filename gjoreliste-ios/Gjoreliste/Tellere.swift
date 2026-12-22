@@ -50,7 +50,16 @@ struct Teller: Codable, Identifiable, Hashable {
     var tomTekst: String {
         poeng_tom > 0 ? (tom_i_dag == true ? "Tom innboks +\(poeng_tom) ✓" : "Tom innboks +\(poeng_tom)") : "Tom innboks gir bonus i Brev"
     }
-    var appNavn: String { kilde == "brev" ? "Brev" : "Fiken" }
+    /// Fiken-telleren åpner Tors egen app Regnskap (foreningens Fiken) på iPhone og Mac; Fiken på nettet bare når
+    /// Regnskap ikke finnes på Mac-en (fl-gjoreliste-02).
+    var appNavn: String {
+        if kilde == "brev" { return "Brev" }
+        #if os(macOS)
+        return NSWorkspace.shared.urlForApplication(withBundleIdentifier: "no.sparhell.regnskap") != nil ? "Regnskap" : "Fiken"
+        #else
+        return "Regnskap"
+        #endif
+    }
 }
 
 struct HjelpValg: Codable, Hashable {
@@ -201,7 +210,7 @@ struct TellerRad: View {
         Haptikk.valg()
         let nett = teller.apne.flatMap(URL.init(string:))
         #if os(macOS)
-        if teller.kilde == "brev", let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "no.sparhell.brev") {
+        if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: teller.kilde == "brev" ? "no.sparhell.brev" : "no.sparhell.regnskap") {
             NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)
             return
         }

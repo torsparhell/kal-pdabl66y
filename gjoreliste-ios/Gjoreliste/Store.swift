@@ -31,6 +31,19 @@ enum Haptikk {
 
 struct Src: Codable, Hashable {
     var k: String?; var at: String?; var who: String?; var q: String?; var t: String?; var url: String?
+    /// Message-ID-en til e-posten kilden kom fra (lagres av Brev og epost-live), så den kan åpnes i Brev
+    var mid: String? = nil
+
+    /// Lenka som åpner e-posten i Brev (brev://epost?mid=…). Eldre kilder har bare Gmail-lenka med Message-ID-en i
+    /// søket – den leses derfra («en vanlig dag» 22.12.2026, fl-gjoreliste-01).
+    var brevLenke: URL? {
+        var m = mid
+        if m == nil, let u = url?.removingPercentEncoding, let r = u.range(of: "rfc822msgid:") { m = String(u[r.upperBound...]) }
+        guard let id = m?.trimmingCharacters(in: CharacterSet(charactersIn: "<> ")), !id.isEmpty else { return nil }
+        var c = URLComponents(); c.scheme = "brev"; c.host = "epost"
+        c.queryItems = [URLQueryItem(name: "mid", value: "<" + id + ">")]
+        return c.url
+    }
 }
 struct Doc: Codable, Hashable { var t: String?; var url: String? }
 

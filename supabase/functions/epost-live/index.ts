@@ -301,7 +301,9 @@ async function utfør(e: any, svar: any): Promise<string[]> {
     ? "https:/" + "/mail.google.com/mail/?authuser=" + encodeURIComponent(e.konto) + "#search/rfc822msgid:" + encodeURIComponent(e.message_id)
     : null;
   const src = [{ k: e.kilde === "beeper" ? "melding" : "e-post", at: dagMnd(e.dato) + " kl. " + oslo(e.dato, { hour: "2-digit", minute: "2-digit" }),
-    who: e.fra_navn || e.fra, q: String(e.emne ?? "").slice(0, 140), t: e.emne, url: lenke }];
+    who: e.fra_navn || e.fra, q: String(e.emne ?? "").slice(0, 140), t: e.emne, url: lenke,
+    // Message-ID-en, så Gjøreliste kan åpne e-posten i Brev – også for IMAP-kontoene, som ikke har Gmail-lenke (fl-gjoreliste-01)
+    ...(e.message_id && e.kilde !== "beeper" ? { mid: e.message_id } : {}) }];
   for (const o of (svar.oppgaver ?? []).slice(0, 5)) {
     if (!o?.t) continue;
     // Duplikatsperre: Sonnet sier selv at det finnes, eller et åpent gjøremål har nesten samme tittel

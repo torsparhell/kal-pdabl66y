@@ -477,7 +477,12 @@ struct KildeLinje: View {
                         let meta = [s.at, s.who, s.k].compactMap { $0 }.joined(separator: " · ")
                         if !meta.isEmpty { Text(meta).font(.caption).foregroundStyle(.secondary) }
                         if let q = s.q { Text("«\(q)»").italic().font(.subheadline).fixedSize(horizontal: false, vertical: true) }
-                        if let u = s.url, let url = URL(string: u) {
+                        if let brev = s.brevLenke {
+                            // E-posten åpnes i Brev, der Tor svarer og arkiverer. Gmail i nettleseren bare som reserve
+                            // når Brev ikke er installert (fl-gjoreliste-01).
+                            if let tt = s.t { Text(tt).font(.subheadline).fixedSize(horizontal: false, vertical: true) }
+                            ApneIBrev(brev: brev, reserve: s.url.flatMap(URL.init(string:)))
+                        } else if let u = s.url, let url = URL(string: u) {
                             Link(s.t ?? "Åpne", destination: url).font(.subheadline)
                         } else if let tt = s.t {
                             Text(tt).font(.subheadline).foregroundStyle(.secondary)
@@ -1547,6 +1552,26 @@ extension Store {
             visFeil("Fikk ikke hentet utkastet.", error)
             return nil
         }
+    }
+}
+
+/// «Åpne i Brev» på en kilde som kom fra en e-post. Finnes ikke Brev, åpnes Gmail-lenka i stedet (når kilden har en).
+struct ApneIBrev: View {
+    @Environment(\.openURL) private var openURL
+    let brev: URL
+    let reserve: URL?
+    var body: some View {
+        Button {
+            #if os(macOS)
+            if NSWorkspace.shared.urlForApplication(withBundleIdentifier: "no.sparhell.brev") != nil { openURL(brev) }
+            else if let reserve { openURL(reserve) }
+            #else
+            openURL(brev) { ok in if !ok, let reserve { openURL(reserve) } }
+            #endif
+        } label: {
+            Label("Åpne i Brev", systemImage: "envelope.open").font(.subheadline)
+        }
+        .buttonStyle(.borderless)
     }
 }
 
