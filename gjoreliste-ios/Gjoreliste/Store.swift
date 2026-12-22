@@ -818,7 +818,7 @@ final class Store: ObservableObject {
         Task { await lastSi() }
         guard let rows: [ConfigRow] = try? await API.shared.select("config", [URLQueryItem(name: "id", value: "in.(gjoreliste-innstillinger,dagsmal-plan,gjoreliste-personer,gjoreliste-laert,dagsmal-nadd,hjemme-mal)")]) else { return }
         if let lt = rows.first(where: { $0.id == "gjoreliste-laert" })?.tekst, let ld = lt.data(using: .utf8),
-           let l = try? JSONDecoder().decode([Laert].self, from: ld), l != laert { laert = l }
+           !egenConfig("gjoreliste-laert"), let l = try? JSONDecoder().decode([Laert].self, from: ld), l != laert { laert = l }
         // Navnene du kan gi oppgaver til («Gi til», Tor 13.12.2026): fra databasen, ikke koden – repoet er offentlig
         if let pt = rows.first(where: { $0.id == "gjoreliste-personer" })?.tekst, let pd = pt.data(using: .utf8),
            let liste = try? JSONDecoder().decode([String].self, from: pd) {
@@ -847,10 +847,15 @@ final class Store: ObservableObject {
             if plan != dagsmalPlan { dagsmalPlan = plan }
             UserDefaults.standard.set(pd, forKey: "dagsmalPlan")
         }
-        guard let txt = rows.first(where: { $0.id == "gjoreliste-innstillinger" })?.tekst, let data = txt.data(using: .utf8),
+        guard !egenConfig("gjoreliste-innstillinger"), let txt = rows.first(where: { $0.id == "gjoreliste-innstillinger" })?.tekst, let data = txt.data(using: .utf8),
               let s = try? JSONDecoder().decode(ListSettings.self, from: data) else { return }
         if s != settings { settings = s }
         UserDefaults.standard.set(data, forKey: "listSettings")
+    }
+    /// Endret Tor innstillingen mens den ble hentet, er svaret eldre enn endringen. Da brukes det ikke – ellers sprang
+    /// bryteren tilbake, og neste endring lagret den gamle verdien (kontroll 22.12.2026).
+    private func egenConfig(_ id: String) -> Bool {
+        erEgenEndring(id) || ko.contains { $0.tabell == "config" && $0.radId == id }
     }
     func saveSettings(_ s: ListSettings) {
         settings = s
@@ -1562,6 +1567,13 @@ final class Store: ObservableObject {
 
     /// Legger til og huker av med en gang (noe du allerede har gjort).
     func addDone(_ text: String) async {
+        // Står oppgaven alt åpen med samme tekst, er det den som er gjort. Databasen avviser en ny rad med samme tekst,
+        // så avkryssingen og poengene ble borte og den gamle sto igjen (kontroll 22.12.2026).
+        let navn = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if let t = tasks.first(where: { $0.done != true && $0.dropped != true && $0.t.trimmingCharacters(in: .whitespaces).lowercased() == navn }) {
+            await complete(t)
+            return
+        }
         guard let id = await add(text, undo: false), let t = tasks.first(where: { $0.id == id }) else { return }
         await complete(t)
         // Angre fjerner også bonusen og kombo-tellingen fra avkryssingen (feiljakt 2026-12-12-gk-gjore-12)

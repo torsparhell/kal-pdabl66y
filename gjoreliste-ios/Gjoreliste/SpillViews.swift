@@ -712,6 +712,10 @@ struct KlarKort: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Gjort")
+                // Etter Angre kom kortet tilbake med haken på og kunne ikke krysses av igjen, som radene før 14.12
+                // (kontroll 22.12.2026)
+                .onAppear { huket = false }
+                .onChange(of: task.done == true || task.dropped == true) { _, lukket in if !lukket { huket = false } }
                 // Trykk på oppgaven: «Si noe»-feltet spretter ut; ⓘ ved feltet åpner hele oppgaven (Tor 19.12.2026)
                 // Trykk på oppgaven: knappene og «Si noe»-feltet glir ned; trykk igjen skjuler dem (Tor 21.12.2026)
                 Button { veksle() } label: {

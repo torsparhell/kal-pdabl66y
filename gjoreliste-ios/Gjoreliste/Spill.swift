@@ -1191,6 +1191,12 @@ extension Store {
         for n in nye {
             if let i = siRader.firstIndex(where: { $0.id == n.id }) {
                 let var0 = siRader[i]
+                var n = n
+                // Trykket Tor på et valg eller Ferdig mens rundene ble hentet, er svaret eldre enn trykket. Da beholdes hans
+                // valg – ellers kom boksen tilbake, eller «Legg bort»/«Gjort» ble glemt ved Ferdig (kontroll 22.12.2026)
+                if erEgenEndring(n.id) || ko.contains(where: { $0.radId == n.id }) {
+                    n.lukket = var0.lukket; n.valgte = var0.valgte; n.bortsveipet = var0.bortsveipet
+                }
                 if var0.status == "jobber" && n.status == "klar" {
                     // Klart: et kort dunk og en liten risting på raden (Tor 18.12.2026: «KI er gøy»)
                     Haptikk.suksess()
@@ -1376,7 +1382,11 @@ extension Store {
         undoItem = nil
         let v = alle[nr]
         guard !Self.siVedFerdig.contains(v.type) else { return }
-        if let h = hendelser.first(where: { $0.task_id == t.id && $0.angret != true && $0.angre != nil }) {
+        // Hendelsen som hører til akkurat dette valget. Før ble det siste valget på oppgaven angret, så et trykk på
+        // «Skriv om» kunne angre «Nye forslag» i stedet (kontroll 22.12.2026)
+        let egne = hendelser.filter { $0.task_id == t.id && $0.angret != true && $0.angre != nil }
+        let tekst = hendelseTekst(t, v)
+        if let h = egne.first(where: { $0.tekst == tekst }) ?? egne.first(where: { $0.symbol == v.symbol }) {
             await angreHendelse(h)
         }
     }

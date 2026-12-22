@@ -1146,7 +1146,7 @@ function sorteringsRunde(){
   document.body.appendChild(bg);
   const ferdig=()=>{const n=hist.length,k=hist.filter(h=>h[1]==="stryk").length;if(n){loggSpill("sortering","runde",n,null,{stroket:k});sporSenere("sortering","Var sorteringsrunden verdt det?",1)}
     document.removeEventListener("keydown",tast);bg.remove();render()};
-  const velg=v=>{if(opptatt||pos>=runde.length)return;opptatt=true;const t=allTasks().find(x=>x.id===runde[pos]);
+  const velg=v=>{if(opptatt||pos>=runde.length)return;const t=allTasks().find(x=>x.id===runde[pos]);if(!t){tegn();return}opptatt=true;
     const c=bg.querySelector(".sortkort");if(c&&!matchMedia("(prefers-reduced-motion: reduce)").matches){c.style.transition="transform .25s";c.style.transform=v==="stryk"?"translateX(-120%) rotate(-12deg)":v==="behold"?"translateX(120%) rotate(12deg)":"translateY(110%)"}
     setTimeout(()=>{const patch={triage:null};if(v==="stryk")Object.assign(patch,{drop:true,doneAt:new Date().toISOString()});if(v==="imorgen")patch.snooze=ikkeNaaDato();
       const p=put(t.id,patch,true);hist.push([t.id,v,p]);pos++;opptatt=false;tegn()},matchMedia("(prefers-reduced-motion: reduce)").matches?0:220)};
@@ -1154,6 +1154,8 @@ function sorteringsRunde(){
   const tast=e=>{if(e.key==="ArrowLeft")velg("stryk");else if(e.key==="ArrowRight")velg("behold");else if(e.key==="ArrowDown")velg("imorgen");else if(e.key==="Escape")ferdig();else if((e.metaKey||e.ctrlKey)&&e.key==="z")angre();else return;e.preventDefault()};
   document.addEventListener("keydown",tast);
   function tegn(){
+    /* Oppgaven kan være slettet mens runden var åpen: hopp til neste kort, som i appene (kontroll 22.12.2026) */
+    while(pos<runde.length&&!allTasks().some(x=>x.id===runde[pos]))pos++;
     const top='<div class="sorttop"><button class="btn quiet" data-a="ferdig">Ferdig</button><b>'+(pos<runde.length?"Kort "+(pos+1)+" av "+runde.length:"Sortering")+'</b><button class="btn quiet" data-a="angre"'+(hist.length?"":" disabled")+'>Angre</button></div>';
     if(!runde.length){bg.innerHTML='<div class="sortbox">'+top+'<div class="empty"><b>Ingenting å sortere</b>Nye oppgaver fra Claude dukker opp her.</div></div>'}
     else if(pos>=runde.length){const k=hist.filter(h=>h[1]==="stryk").length,igjen=sorteringsListe().length,aj=ajourTekst();
@@ -1516,6 +1518,9 @@ function vNaa(root){
     const row={id,t:v,p:"inn",i:1,m:0,needs_triage:true,origin:"web"};
     inp.value="";
     if(mode==="next")inp.focus();else{inp.blur();ADDOPEN=false}
+    /* Står oppgaven alt åpen med samme tekst, er det den som er gjort – databasen avviser en ny rad med samme tekst, og
+       avkryssingen ble borte (kontroll 22.12.2026) */
+    if(mode==="done"){const g=allTasks().find(x=>!st(x.id).done&&!st(x.id).drop&&x.t.trim().toLowerCase()===v.toLowerCase());if(g){complete(g);return}}
     // Vises med en gang og lagres i nettleseren; sendes når det er nett (som i iPhone-appen)
     addRow("tasks",Object.assign({created_at:new Date().toISOString(),done:false,dropped:false,log:[],docs:[],src:[]},row));
     koLegg({op:"insert",table:"tasks",id,row});
@@ -1795,17 +1800,21 @@ function siSynlige(r){const valgt=new Set(r.valgte||[]),bort=new Set(r.bortsveip
     if(tatt.includes("legg_bort")&&["legg_bort","stryk","gjort"].includes(v.type))return false;
     if(tatt.includes("del_opp")&&["del_opp","omskriv"].includes(v.type))return false;
     if(tatt.includes("omskriv")&&v.type==="omskriv")return false;return true})}
+/* Runder Tor nettopp har trykket i: et svar som er eldre enn trykket, skal ikke åpne boksen igjen eller glemme valget
+   (kontroll 22.12.2026, likt appene). Settes av koLegg. */
+const SIRORT={};
+function siMedEget(n){const g=SIRADER.find(r=>r.id===n.id);if(g&&(Date.now()-(SIRORT[n.id]||0)<15000||KO.some(o=>o.table==="gjoreliste_si"&&o.id===n.id))){n.lukket=g.lukket;n.valgte=g.valgte;n.bortsveipet=g.bortsveipet}return n}
 async function lastSi(){lastHendelser();try{const {data}=await sb.from("gjoreliste_si").select("*").eq("lukket",false).gte("laget",add(TODAY,-7)).order("laget");
   if(data){const ny={};data.forEach(r=>{if(!ny[r.task_id]||(ny[r.task_id].laget||"")<(r.laget||""))ny[r.task_id]=r});
     /* eldre åpne runder per oppgave lukkes (feiljakt 21.12.2026) */
     const levende=data.filter(r=>{if(ny[r.task_id]===r||r.status==="jobber")return true;koLegg({op:"update",table:"gjoreliste_si",id:r.id,row:{lukket:true}});return false});
-    SIRADER=levende;if(data.some(r=>r.status==="jobber"))startSiPoll();render()}}catch(e){}}
+    SIRADER=levende.map(siMedEget);if(data.some(r=>r.status==="jobber"))startSiPoll();render()}}catch(e){}}
 function startSiPoll(){if(SIPOLL)return;SIPOLL=setInterval(async()=>{const ider=SIRADER.filter(r=>r.status==="jobber").map(r=>r.id);
   if(!ider.length){clearInterval(SIPOLL);SIPOLL=null;return}
   /* Siden tegnes bare når en runde faktisk har fått ny status – før ble hele siden bygget på nytt hvert 3. sekund mens Claude jobbet (yt-gjoreliste-10) */
   try{const {data}=await sb.from("gjoreliste_si").select("*").in("id",ider);let endret=false;(data||[]).forEach(n=>{const i=SIRADER.findIndex(r=>r.id===n.id);if(i<0)return;
     if(SIRADER[i].status!==n.status)endret=true;
-    if(SIRADER[i].status==="jobber"&&n.status==="klar"){SIPULS.add(n.task_id);setTimeout(()=>SIPULS.delete(n.task_id),1500)}SIRADER[i]=n});if(endret)renderNarLedig()}catch(e){}},3000)}
+    if(SIRADER[i].status==="jobber"&&n.status==="klar"){SIPULS.add(n.task_id);setTimeout(()=>SIPULS.delete(n.task_id),1500)}SIRADER[i]=siMedEget(n)});if(endret)renderNarLedig()}catch(e){}},3000)}
 /* Tegner ikke siden på nytt mens Tor skriver – ellers mistet han markøren og teksten (gk-gjoreliste-2-05) */
 let LEDIG_T=null;
 function renderNarLedig(){if(!busy()){clearTimeout(LEDIG_T);LEDIG_T=null;render();return}if(!LEDIG_T)LEDIG_T=setTimeout(()=>{LEDIG_T=null;renderNarLedig()},2000)}
@@ -1825,6 +1834,8 @@ function siLukk(r,stille){r.lukket=true;SIAPEN.delete(r.task_id);SIHOLD.delete(r
 /* Legg bort, stryk og gjort tar oppgaven ut av lista – de gjøres først ved Ferdig, så kortet ikke forsvinner under fingeren
    (feiljakt 21.12.2026). Ferdig lukker boksen og gjør dem i samme bevegelse. */
 const SI_VED_FERDIG=["legg_bort","stryk","gjort"];
+/* Symbolet valget får i Historikk (samme navn som i appene) */
+const SI_HSYM={legg_bort:"moon",stryk:"xmark",gjort:"checkmark.circle",ny_oppgave:"plus.circle",omskriv:"pencil",del_opp:"square.split.2x1",forslag:"sparkles"};
 function siFerdig(t,r){r.lukket=true;SIHOLD.delete(t.id);siUtfor(t,r);siLukk(r)}
 /* Utfører valgene som ventet til Ferdig. Det som alt er gjort, hoppes over. */
 function siUtfor(t,r){const V=r.valg||[];const vent=(r.valgte||[]).map(i=>V[i]).filter(v=>v&&SI_VED_FERDIG.includes(v.type));
@@ -1844,13 +1855,15 @@ function siSveip(r,nr,t){r.bortsveipet=(r.bortsveipet||[]).concat([nr]);koLegg({
 function siAngreValg(t,r,nr){const v=(r.valg||[])[nr];if(!v)return;r.valgte=(r.valgte||[]).filter(x=>x!==nr);
   koLegg({op:"update",table:"gjoreliste_si",id:r.id,row:{valgte:r.valgte}});
   document.querySelectorAll(".toast").forEach(x=>x.remove());
-  if(!SI_VED_FERDIG.includes(v.type)){const h=HENDELSER.find(x=>x.task_id===t.id&&!x.angret&&x.angre);if(h){angreHendelse(h);return}}
+  if(!SI_VED_FERDIG.includes(v.type)){/* hendelsen som hører til akkurat dette valget, ikke bare den siste (kontroll 22.12.2026) */
+    const E=HENDELSER.filter(x=>x.task_id===t.id&&!x.angret&&x.angre),tx=hendelseTekst(t,v),h=E.find(x=>x.tekst===tx)||E.find(x=>x.symbol===SI_HSYM[v.type]);if(h){angreHendelse(h);return}}
   render()}
 function siVelg(t,r,nr){const v=(r.valg||[])[nr],row=ROWS.tasks[t.id];if(!v||!row)return;LASTACT=Date.now();
   r.valgte=(r.valgte||[]).concat([nr]);koLegg({op:"update",table:"gjoreliste_si",id:r.id,row:{valgte:r.valgte,valgt:nr}});
   const nu=()=>new Date().toISOString();
   SIHOLD.add(t.id);if(SI_VED_FERDIG.includes(v.type)){render();return}const forrige=Object.assign({},row);
-  loggHendelse(hendelseTekst(t,v),{legg_bort:"moon",stryk:"xmark",gjort:"checkmark.circle",ny_oppgave:"plus.circle",omskriv:"pencil",del_opp:"square.split.2x1"}[v.type]||"sparkles",t.id,v.type==="ny_oppgave"?null:{forrige});
+  const nyId=v.type==="ny_oppgave"&&v.t?"u"+Date.now().toString(36):null; /* i Historikk, så Angre stryker den nye oppgaven, som i appene */
+  loggHendelse(hendelseTekst(t,v),SI_HSYM[v.type]||"sparkles",t.id,v.type==="ny_oppgave"?(nyId?{ny_id:nyId}:null):{forrige});
   if(v.type==="omskriv"&&v.t)endreTekst(t.id,v.t,v.w??row.w??"");
   else if(v.type==="del_opp"&&(v.steg||[]).length){row.forslag=[{id:"si-"+Date.now(),type:"del_opp",tittel:v.tittel,steg:v.steg,status:"ny"}].concat(row.forslag||[]);
     koLegg({op:"update",table:"tasks",id:t.id,row:{forslag:row.forslag,updated_at:nu()}});delOpp(t)}
@@ -1861,7 +1874,7 @@ function siVelg(t,r,nr){const v=(r.valg||[])[nr],row=ROWS.tasks[t.id];if(!v||!ro
     else{const p=put(t.id,{snooze:v.til},true),w=utsattPoeng(t,v.til);if(v.grunn){row.snooze_grunn=v.grunn;koLegg({op:"update",table:"tasks",id:t.id,row:{snooze_grunn:v.grunn,updated_at:nu()}})}toast("Lagt bort til "+fmt(v.til)+".",()=>{angreUtsatt(w);restore(t.id,p)})}}
   else if(v.type==="stryk")stryk(t);
   else if(v.type==="gjort")complete(t);
-  else if(v.type==="ny_oppgave"&&v.t){const id="u"+Date.now().toString(36);const nr2={id,t:v.t,w:v.w||null,p:"inn",i:1,m:0,needs_triage:true,origin:"web"};
+  else if(v.type==="ny_oppgave"&&v.t){const id=nyId;const nr2={id,t:v.t,w:v.w||null,p:"inn",i:1,m:0,needs_triage:true,origin:"web"};
     addRow("tasks",Object.assign({created_at:nu(),done:false,dropped:false,log:[],docs:[],src:[]},nr2));koLegg({op:"insert",table:"tasks",id,row:nr2});toast("Lagt til.",()=>removeTask(id))}
   render()} /* boksen lukker seg ikke av seg selv – Ferdig (Tor 19.12.2026) */
 /* Ring, gave og merket på raden */
@@ -2183,6 +2196,7 @@ function koSjekkTatt(){try{if(localStorage.getItem("gl-ko-tatt-"+KO_FANE)){local
 addEventListener("pageshow",koSjekkTatt);
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")koSjekkTatt()});
 function koLegg(o){
+  if(o.table==="gjoreliste_si")SIRORT[o.id]=Date.now();
   const f=KO.length&&!koSender?KO.findLastIndex(x=>x.table===o.table&&x.id===o.id&&x.op!=="delete"):-1;
   if(o.op==="update"&&f>=0)KO[f].row=Object.assign({},KO[f].row,o.row);
   else if(o.op==="delete"&&KO.some(x=>x.op==="insert"&&x.table===o.table&&x.id===o.id&&!x.forsokt)&&!koSender)KO=KO.filter(x=>!(x.table===o.table&&x.id===o.id));
@@ -2246,7 +2260,7 @@ async function koSend(){
 let SENDT=[];
 /** Legger endringene som venter, oppå det som er hentet, så de ikke forsvinner fra skjermen. `fra`: da hentingen startet. */
 function medKo(fra){SENDT=SENDT.filter(x=>Date.now()-x.tid<900000);
-  SENDT.filter(x=>fra&&x.tid>=fra).map(x=>x.o).concat(KO).forEach(o=>{const T=ROWS[o.table];if(!T)return;
+  SENDT.filter(x=>fra&&x.tid>=fra).map(x=>x.o).concat(KO).forEach(o=>{const T=o.table==="config"?CONFIG:ROWS[o.table];if(!T)return; /* innstillinger også: bryteren sprang tilbake når de ble hentet samtidig (kontroll 22.12.2026) */
   if(o.op==="delete")delete T[o.id];
   else if(o.op==="insert"){if(!T[o.id])T[o.id]=Object.assign({created_at:new Date().toISOString(),done:false,dropped:false,log:[],docs:[],src:[]},o.row)}
   else if(o.op==="update"&&T[o.id])Object.assign(T[o.id],o.row)})}
