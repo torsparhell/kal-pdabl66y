@@ -423,6 +423,9 @@ struct NyttMoteforslagArk: View {
         .onAppear {
             if ny.kalenderKey.isEmpty { ny.kalenderKey = calendar.defaultCalendar?.id ?? "" }
         }
+        // «Finn ledige tider» ser to uker fram: de ukene må være hentet, ellers så opptatte dager ledige ut når Tor
+        // hadde rullet til en annen del av året (kontroll 22.12.2026, som på Mac)
+        .task { await calendar.ensureLoaded(around: Date()) }
     }
 
     // MARK: Steg 1 – Hva

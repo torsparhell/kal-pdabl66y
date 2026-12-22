@@ -57,14 +57,19 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
         f.locale = Locale(identifier: "nb_NO")
         f.dateFormat = "HH:mm"
         var count = 0
-        for event in events.sorted(by: { $0.start < $1.start }) where event.end > now && event.start < limit {   // slutt, ikke start: dagens heldagshendelser (start 00:00) mistet ellers varselet kl. 09
+        // Grensen på sju dager gjelder når varselet kommer, ikke når hendelsen starter: et varsel en uke eller mer før
+        // ble ellers aldri planlagt – det var alt passert når hendelsen kom innenfor de sju dagene (kontroll 22.12.2026)
+        var planlagt: [(event: CalEvent, fire: Date)] = []
+        for event in events where event.end > now {   // slutt, ikke start: dagens heldagshendelser (start 00:00) mistet ellers varselet kl. 09
             // Varsel per hendelse (0.9): «Ingen» hoppes over, et eget antall minutter går foran standarden
             if event.alertMinutes == -1 { continue }
             let minutter = event.alertMinutes ?? minutesBefore
             let fire: Date = event.allDay && event.alertMinutes == nil
                 ? (CalendarMath.cal.date(bySettingHour: 9, minute: 0, second: 0, of: event.start) ?? event.start)
                 : event.start.addingTimeInterval(Double(-minutter * 60))
-            guard fire > now else { continue }
+            if fire > now, fire < limit { planlagt.append((event, fire)) }
+        }
+        for (event, fire) in planlagt.sorted(by: { ($0.fire, $0.event.id) < ($1.fire, $1.event.id) }) {
             let content = UNMutableNotificationContent()
             content.title = event.title
             // Heldags med varsel dager før sa «I dag» (kontroll 22.12.2026)

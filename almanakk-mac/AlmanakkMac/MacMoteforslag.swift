@@ -978,6 +978,7 @@ struct MacNyttForslag: View {
 
     private func lag() async {
         guard !lagrer else { return }   // to raske Retur ga to forslag (iPhone fikk sperren 13.12)
+        leggTilGjest(nyGjest, navn: nil)   // en adresse som står igjen i feltet, tas med, som på iPhone (kontroll 22.12.2026)
         lagrer = true
         defer { lagrer = false }
         var n = ny

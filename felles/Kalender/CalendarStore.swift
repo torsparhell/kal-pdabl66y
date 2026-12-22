@@ -67,6 +67,8 @@ final class CalendarStore: ObservableObject {
     private(set) var vistMaaned: Date?
     /// Siste vellykkede «hent alt» (når den startet, og for hvilken måned)
     private var sistFullHentet: (tid: Date, maaned: Date)?
+    /// Når Google sist svarte på «hent alt» (klokka viser hvor fersk kalenderen er)
+    var sistHentet: Date? { sistFullHentet?.tid }
     /// Sist Tor selv endret noe i kalenderen i appen
     private var sistEgenEndring: Date?
     /// Resten av hurtigbufferen leses i bakgrunnen etter oppstart; henting venter til den er ferdig
@@ -92,6 +94,12 @@ final class CalendarStore: ObservableObject {
             }
             .store(in: &bag)
         KalenderApp.koble(self)
+        // Midnatt mens appen står åpen: «i dag» flytter seg i måneds-, uke- og dagsvisningen. Bare markeringen tegnes
+        // på nytt – dagen og måneden Tor står i, blir stående (kontroll 22.12.2026)
+        NotificationCenter.default.publisher(for: .NSCalendarDayChanged)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.objectWillChange.send() }
+            .store(in: &bag)
         // Vis det som sist ble hentet med en gang, også uten nett (fra 30.11.2026).
         // Bare månedene rundt i dag leses ved oppstart; eldre og nyere leses når du ruller dit (7.12.2026).
         let iDag = CalendarMath.startOfMonth(Date())
@@ -1461,7 +1469,8 @@ final class CalendarStore: ObservableObject {
         var h = Hasher()
         h.combine(settings.eventAlerts); h.combine(settings.eventAlertMinutes)
         h.combine(NotificationManager.shared.authorized)
-        for e in events.filter({ $0.end > naa && $0.start < grense }).sorted(by: { ($0.start, $0.id) < ($1.start, $1.id) }) {
+        // Hendelser lenger fram med varsel dager før er med når selve varselet kommer innen sju dager (som i scheduleEventAlerts)
+        for e in events.filter({ $0.end > naa && $0.start.addingTimeInterval(-Double(max(0, $0.alertMinutes ?? 0)) * 60) < grense }).sorted(by: { ($0.start, $0.id) < ($1.start, $1.id) }) {
             h.combine(e.id); h.combine(e.title); h.combine(e.start); h.combine(e.end)
             h.combine(e.allDay); h.combine(e.location); h.combine(e.alertMinutes)
         }

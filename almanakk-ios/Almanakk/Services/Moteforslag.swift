@@ -327,6 +327,21 @@ final class MoteforslagStore: ObservableObject {
         let mine = Set(calendar.googleAccounts.map { $0.email.lowercased() })
         // Bare inviterte og de Tor har lagt til (skisse B, 21.12.2026): før fikk alle med lenken invitasjonen
         let gjester = f.gjester(tid, mine: mine)
+        // To enheter (kontroll 22.12.2026): lista her kan være gammel. Er tiden alt valgt på den andre enheten, ville et
+        // «Velg» her laget et møte til og sendt en ny invitasjon. Spør serveren først; uten nett lages ingenting.
+        let husker = { (t: UUID) in "almanakk.moteforslag.laget." + f.id.uuidString + "." + t.uuidString }
+        let svar = try await request("mote_forslag?select=status&id=eq." + f.id.uuidString)
+        let status = (try JSONSerialization.jsonObject(with: svar) as? [[String: Any]])?.first?["status"] as? String
+        if status != "apen", !(status == "avgjort" && UserDefaults.standard.string(forKey: husker(tid.id)) != nil) {
+            await hent()
+            throw Feil.server(0, status == nil ? "Undersøkelsen er slettet på en annen enhet."
+                              : status == "avgjort" ? "Tiden er alt valgt på en annen enhet. Ingenting ble laget eller sendt."
+                              : "Undersøkelsen er avlyst på en annen enhet. Ingenting ble laget eller sendt.")
+        }
+        // Møtet ble laget på en annen av tidene, men lagringen etterpå feilet: ikke lag et møte til
+        if let annen = f.tider.first(where: { $0.id != tid.id && UserDefaults.standard.string(forKey: husker($0.id)).flatMap { calendar.event($0) } != nil }) {
+            throw Feil.server(0, "Møtet er alt laget " + MoteforslagTekst.dag(annen.start) + ". Velg den tiden, eller slett møtet i kalenderen først.")
+        }
         // Rekkefølgen (gjennomgang 7.12.2026): møtet først, så status, og holdene til slutt. Feiler noe underveis,
         // står holdene og forslaget som før. Er møtet alt laget (PATCH feilet sist), lages det ikke på nytt,
         // så et nytt trykk på Velg ikke gir to møter og to invitasjoner.

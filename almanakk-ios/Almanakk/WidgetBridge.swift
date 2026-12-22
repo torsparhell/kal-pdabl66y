@@ -46,8 +46,12 @@ final class WidgetBridge {
         // Apple Watch: en uke tilbake og to måneder fram, så du kan bla med kronen (6.12.2026)
         let klokke = snapshot(store, from: CalendarMath.add(.day, -7, to: start), days: 70, jobb: jobb)
         let klokkeBilde = Self.bilde(klokke, dag: start)
-        if klokkeBilde != sistKlokke {
+        // Uendret, men hentet på nytt fra Google minst en halvtime etter forrige pakke: send likevel. Ellers sto klokka med
+        // et gammelt tidspunkt og sa «Fra 09:12», selv om kalenderen nettopp var sjekket (kontroll 22.12.2026)
+        let ferskere = (store.sistHentet ?? .distantPast).timeIntervalSince(sistKlokkeTid) > 1800
+        if klokkeBilde != sistKlokke || ferskere {
             sistKlokke = klokkeBilde
+            sistKlokkeTid = klokke.updated
             KlokkeSynk.shared.send(klokke)
         }
         // Detaljene fra Jobb lagres også i selve kalenderhendelsen i Google (Tor 7.12.2026)
@@ -56,6 +60,7 @@ final class WidgetBridge {
 
     private var sistIPhone: Int?
     private var sistKlokke: Int?
+    private var sistKlokkeTid = Date.distantPast
 
     /// Alt i bildet unntatt tidspunktet det ble laget
     private static func bilde(_ s: WidgetSnapshot, dag: Date) -> Int {

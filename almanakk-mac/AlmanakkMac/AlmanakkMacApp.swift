@@ -95,6 +95,14 @@ struct AlmanakkCommands: Commands {
     @ObservedObject var ui: MacUI
     @ObservedObject var calendar: CalendarStore
 
+    /// Står markøren i et tekstfelt (søket, notater, sted), er ⌘⌫ og ⌘←/⌘→ redigering av teksten – ikke «slett den
+    /// valgte hendelsen» og «bla i kalenderen» (kontroll 22.12.2026, som i Brev)
+    private func iTekstfelt(_ gjor: (NSTextView) -> Void) -> Bool {
+        guard let tekst = NSApp.keyWindow?.firstResponder as? NSTextView, tekst.isEditable else { return false }
+        gjor(tekst)
+        return true
+    }
+
     /// Et skjema eller ark er oppe: hurtigtastene skal ikke bytte det ut (⌘E og ⌘⇧N kastet det Tor holdt på med)
     /// eller åpne «Slette?» mens han skriver (⌘⌫ i et tekstfelt) – feiljakt 13.12.2026
     private var arkApent: Bool { ui.skjema != nil || ui.dupliser != nil || ui.hurtig || ui.slettValgt }
@@ -136,7 +144,10 @@ struct AlmanakkCommands: Commands {
             }
             .keyboardShortcut("d")
             .disabled(ui.valgtHendelse == nil || arkApent)
-            Button("Slett") { ui.slettValgt = true }
+            Button("Slett") {
+                if iTekstfelt({ $0.deleteToBeginningOfLine(nil) }) { return }
+                ui.slettValgt = true
+            }
                 .keyboardShortcut(.delete, modifiers: [.command])
                 .disabled(ui.valgtHendelse == nil || arkApent)
         }
@@ -150,9 +161,15 @@ struct AlmanakkCommands: Commands {
             Divider()
             Button("I dag") { ui.iDag() }
                 .keyboardShortcut("t")
-            Button("Forrige") { ui.bla(-1) }
+            Button("Forrige") {
+                if iTekstfelt({ $0.moveToBeginningOfLine(nil) }) { return }
+                ui.bla(-1)
+            }
                 .keyboardShortcut(.leftArrow, modifiers: [.command])
-            Button("Neste") { ui.bla(1) }
+            Button("Neste") {
+                if iTekstfelt({ $0.moveToEndOfLine(nil) }) { return }
+                ui.bla(1)
+            }
                 .keyboardShortcut(.rightArrow, modifiers: [.command])
             Divider()
             Button("Vis/skjul hendelsespanelet") { ui.visPanel.toggle() }

@@ -110,6 +110,7 @@ struct MainView: View {
             MacSearchResults()
         } else if let id = ui.valgtForslag, let f = forslag.forslag.first(where: { $0.id == id }) {
             MacForslagDetalj(forslag: f)
+                .id(f.id)   // «Kopiert», feil og «Prøv igjen» hører til én undersøkelse, ikke den neste du åpner (kontroll 22.12.2026)
         } else {
             switch ui.visning {
             case .maaned: MacMonthView()

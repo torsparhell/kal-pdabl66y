@@ -35,7 +35,7 @@ final class JobbSynk {
         let fra = CalendarMath.add(.day, -1, to: idag)
         let til = CalendarMath.add(.day, 62, to: idag)
         var sett = Set<String>()
-        var jobber: [(CalEvent, GCalendar, String)] = []
+        var jobber: [(CalEvent, GCalendar, String, String?)] = []
         // Dagene Jobb har vakter for: bare der vet vi at en vakt er borte fra TPO
         let dekket = jobb.vakter.map(\.start).min().flatMap { a in
             jobb.vakter.map(\.slutt).max().map { b in CalendarMath.cal.startOfDay(for: a)..<CalendarMath.add(.day, 1, to: CalendarMath.cal.startOfDay(for: b)) }
@@ -58,9 +58,12 @@ final class JobbSynk {
             for e in liste where keys.contains(e.calendarKey) && !e.allDay && sett.insert(e.id).inserted {
                 guard let kal = store.calendar(e.calendarKey) else { continue }
                 let ny: String
+                var nyBlokk: String?   // nil = delen tas bort
                 if let t = jobb.treff(start: e.start, end: e.end, avvist: avvistNokler) {
                     let forslag = jobb.forslag(start: e.start, end: e.end, avvist: avvistNokler)
-                    ny = Self.flett(e.notes, blokk: Self.blokk(t.linjer, t.avvik, forslag: forslag))
+                    let b = Self.blokk(t.linjer, t.avvik, forslag: forslag)
+                    nyBlokk = b
+                    ny = Self.flett(e.notes, blokk: b)
                 } else if let dekket, dekket.contains(e.start), (e.notes ?? "").contains(Self.startMerke) {
                     // Vakta er borte fra TPO: ta bort «Fra Jobb»-delen, egne notater blir stående (gjennomgang 12.12.2026)
                     ny = Self.utenBlokk(e.notes)
@@ -68,7 +71,7 @@ final class JobbSynk {
                     continue
                 }
                 guard ny != (e.notes ?? ""), sendt[e.id] != ny else { continue }
-                jobber.append((e, kal, ny))
+                jobber.append((e, kal, ny, nyBlokk))
             }
         }
         guard !jobber.isEmpty else { return }
@@ -76,9 +79,15 @@ final class JobbSynk {
         Task {
             // Noen få om gangen, med pause mellom, så Google ikke stopper oss («Quota exceeded», Tor 7.12.2026).
             // Resten tas neste gang kalenderen oppdateres.
-            for (e, kal, ny) in jobber.prefix(8) {
+            for (e, kal, ny, blokk) in jobber.prefix(8) {
                 do {
-                    _ = try await GoogleCalendarAPI.patch(e.eventID, in: kal, fields: ["description": ny], send: false)
+                    // Notatet leses fra Google rett før det skrives: kalenderen her kan være fra i går (oppstart fra disk),
+                    // og da skrev vi over notater Tor nettopp hadde lagt inn på Mac (kontroll 22.12.2026)
+                    let naa = try await GoogleCalendarAPI.get(e.eventID, in: kal).event.notes
+                    let tekst = blokk.map { Self.flett(naa, blokk: $0) } ?? Self.utenBlokk(naa)
+                    if tekst != (naa ?? "") {
+                        _ = try await GoogleCalendarAPI.patch(e.eventID, in: kal, fields: ["description": tekst], send: false)
+                    }
                     sendt[e.id] = ny
                 } catch {
                     // Google ber oss vente, eller ingen nett: prøv igjen neste gang, ikke nå
