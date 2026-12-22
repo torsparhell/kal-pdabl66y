@@ -12,6 +12,7 @@
 // 0.6.2 (Tor 20.12.2026): «veksle» – samme knapp slår av hvis noe står på (klima, avising, bagasjerom, lås).
 // 0.6.1 (20.12.2026): kobler seg til HA igjen også når forbindelsen henger etter en omstart av HA (vakt + ping).
 // 0.6.0 (Tor 20.12.2026): knapp-kart kan også gi HA-handlinger (Tesla-knappen «Gang Svart»), som lytteren kjører selv.
+// 0.7.2 (Tor 22.12.2026): Tesla-knappen er flyttet fra den svarte til den hvite «Teslaknapp», og kan blinke med lysene.
 // 0.7.0 (22.12.2026, feiljakt fe-lytter-1 og sik-hjem-1): en knapp som kommer tilbake fra «utilgjengelig» (Hue-broen
 // mistet kontakten, Home Assistant startet på nytt) er ALDRI et trykk – bare en ny, fersk trykk-hendelse teller.
 // Og lytteren har sin egen faste liste (TILLATT) over hva knapper får gjøre i Home Assistant: databasen kan velge
@@ -309,7 +310,7 @@ export function settUtgangspunkt(sett, tilstander) {
 // DET KNAPPER FÅR GJØRE I HOME ASSISTANT. Fast liste i koden (sik-hjem-1): raden «knapp-kart» i databasen velger
 // blant dette, men kan aldri gi noe som ikke står her. Skal en knapp gjøre noe nytt, må det inn her (ny versjon).
 // «alle»: ufarlig, lov fra hvilken som helst knapp. Det som ÅPNER bilen er låst til knappen og trykket det står på
-// i knapp-kartet 22.12.2026 (Hue Tap Dial «Gang Svart»).
+// i knapp-kartet. Fra 22.12.2026 kl. 13 er det den hvite «Teslaknapp» (deCONZ); den svarte «Gang Svart» åpner ikke lenger.
 const VALG = { nøkler: ["option"], option: ["off", "low", "medium", "high"] };
 export const TILLATT = [
   { tjeneste: "climate.turn_on",      entitet: "climate.blodstrupmoen_climate", fra: "alle" },
@@ -321,10 +322,11 @@ export const TILLATT = [
   { tjeneste: "cover.close_cover",    entitet: "cover.blodstrupmoen_trunk_2", fra: "alle" },
   { tjeneste: "lock.lock",            entitet: "lock.blodstrupmoen_lock", fra: "alle" },
   // Åpner bilen – bare fra knappen og trykket de står på i dag:
-  { tjeneste: "cover.open_cover", entitet: "cover.blodstrupmoen_trunk_2", fra: ["event.hue_tap_dial_switch_3_button_2:short_release"] },
-  { tjeneste: "cover.open_cover", entitet: "cover.blodstrupmoen_frunk_2", fra: ["event.hue_tap_dial_switch_3_button_2:long_press"] },
-  { tjeneste: "lock.unlock",      entitet: "lock.blodstrupmoen_lock", fra: ["event.hue_tap_dial_switch_3_button_3:short_release"] },
-  { tjeneste: "lock.unlock",      entitet: "lock.blodstrupmoen_charge_cable_lock", fra: ["event.hue_tap_dial_switch_3_button_4:short_release"] },
+  { tjeneste: "cover.open_cover", entitet: "cover.blodstrupmoen_trunk_2", fra: ["event.teslaknapp:2_kort"] },
+  { tjeneste: "cover.open_cover", entitet: "cover.blodstrupmoen_frunk_2", fra: ["event.teslaknapp:2_lang"] },
+  { tjeneste: "lock.unlock",      entitet: "lock.blodstrupmoen_lock", fra: ["event.teslaknapp:3_lang"] },
+  { tjeneste: "lock.unlock",      entitet: "lock.blodstrupmoen_charge_cable_lock", fra: ["event.teslaknapp:4_kort"] },
+  { tjeneste: "button.press",     entitet: "button.blodstrupmoen_flash_lights_2", fra: ["event.teslaknapp:4_lang"] },
 ];
 /** Entiteter «veksle» får lese tilstanden til (bare de som står i lista over). */
 const LESBARE = new Set(TILLATT.map((t) => t.entitet));
