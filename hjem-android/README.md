@@ -24,3 +24,15 @@ Samme data og strekformat for tegninger som iPhone-appen og nettsiden.
 ## Kryptert innlogging (0.3.4, 12.12.2026)
 - Tilgangs- og fornyelsesnøkkelen ligger nå kryptert (`EncryptedSharedPreferences`, nøkkel i Android Keystore), ikke i de vanlige innstillingene.
 - Ved første oppstart flyttes nøklene fra de gamle innstillingene, så ingen blir logget ut. Andre innstillinger og bufferen ligger der de lå.
+
+## Huset og Sparing (0.3.16, 22.12.2026)
+- Tor så skissene (`HjemForside`, `HjemHuset`) og skrev «Og skissene er gode bygg det». Nederst på forsiden: «Hjemme» med «Huset» og «Sparing». Reglene er de samme som `HusetView` og `SparingView` på iPhone: `Hjemme.kt` (regning), `HjemmeData.kt` (henting og sending), `HjemmeSkjermer.kt` (skjermene).
+- **Hvem ser det:** bare en enhet som står på «Tor» og «Vanlig» i Innstillinger. Står den på «Elisabeth», «Veggskjerm» eller «E-ink-skjerm», vises og hentes ingenting av det. Grunn: Tor 30.11.2026, bare han skal se Hjem og Home Assistant. Dette er en visningsregel, ikke en sperre: alle enhetene bruker samme innlogging, og valget kan byttes i Innstillinger.
+- Med flere kolonner (600 dp og bredere, også telefonen på tvers) er forsiden som før, uten de nye radene.
+- **Kalenderen vises ikke ennå.** Hjem har ingen delt kalender: iPad og Mac leser kalenderne på sin egen enhet. Raden og reglene er laget (`KalenderRader`, `kommende`), men `HjemModell.hendelser` er tom, og da er seksjonen borte. Appen ber ikke om kalendertilgang.
+- Dra ned for å oppdatere på forsiden, Huset og Sparing. Ikke på veggskjerm og e-ink.
+- Huset hentes høyst hvert minutt og sparingen hvert 5. minutt i de faste rundene.
+- Et sparemål som lagres uten nett, ligger på telefonen og sendes ved neste henting.
+
+## Tester
+`src/test` har bare oppdiktede data; ingen test styrer noe i huset. Prøv uten å gi ut noe: `git push origin HEAD:refs/heads/hjem-android-prove/<navn>` (workflow `hjem-android-prove.yml`: bygg, tester, skjermbilder).

@@ -119,7 +119,7 @@ fun KalenderRader(rader: List<Hendelse>, naa: Instant) {
     val sone = ZoneId.systemDefault()
     rader.forEach { h ->
         Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(naarTekst(h, naa, sone), Modifier.widthIn(min = 64.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(naarTekst(h, naa, sone), Modifier.widthIn(min = 76.dp).padding(end = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             Box(Modifier.size(4.dp, 26.dp).background(Color(h.farge), RoundedCornerShape(2.dp)))
             Text(h.tittel, Modifier.padding(start = 14.dp).weight(1f))
         }
