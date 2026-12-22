@@ -44,6 +44,8 @@ final class Epostindeks: @unchecked Sendable {
     private let leseKø = DispatchQueue(label: "brev.indeks.les", qos: .userInitiated)
     private var skriveDB: OpaquePointer?
     private var leseDB: OpaquePointer?
+    /// SQLite har meldt at fila er ødelagt
+    private var ødelagt = Avbrudd()
 
     init(mappe: URL) { self.mappe = mappe }
 
@@ -129,6 +131,7 @@ final class Epostindeks: @unchecked Sendable {
     }
 
     private func slettFilene() {
+        ødelagt = Avbrudd()   // ellers ble den nye, tomme fila også kastet
         for e in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: fil.path + e) }
     }
 
@@ -158,6 +161,7 @@ final class Epostindeks: @unchecked Sendable {
             switch sqlite3_step(s) {
             case SQLITE_ROW: rad(s)
             case SQLITE_DONE: return true
+            case SQLITE_CORRUPT, SQLITE_NOTADB: ødelagt.sett(); return false
             default: return false
             }
         }
@@ -184,11 +188,8 @@ final class Epostindeks: @unchecked Sendable {
                 kjør(db, "BEGIN IMMEDIATE")
                 let svar = jobb(db)
                 let ok = kjør(db, "COMMIT")
-                if !ok {
-                    kjør(db, "ROLLBACK")
-                    let kode = sqlite3_errcode(db)
-                    if kode == SQLITE_CORRUPT || kode == SQLITE_NOTADB { byggPåNytt() }
-                }
+                if !ok { kjør(db, "ROLLBACK") }
+                if ødelagt.erSatt { byggPåNytt() }
                 c.resume(returning: ok ? svar : reserve)
             }
         }
@@ -212,6 +213,7 @@ final class Epostindeks: @unchecked Sendable {
                 }
                 let svar = withExtendedLifetime(avbrudd) { jobb(db) }
                 sqlite3_progress_handler(db, 0, nil, nil)
+                if ødelagt.erSatt { skriveKø.async { [self] in if ødelagt.erSatt { byggPåNytt() } } }
                 c.resume(returning: avbrudd?.erSatt == true ? reserve : svar)
             }
         }

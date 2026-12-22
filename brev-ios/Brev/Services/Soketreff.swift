@@ -131,7 +131,7 @@ struct EksterntTreff: Sendable, Equatable {
     var messageID: String
 }
 
-/// En ekstra søkekilde. Laget for «Visning» (søketjeneste på PC-en til Tor, bygges for seg) – ikke koblet på ennå.
+/// En ekstra søkekilde. Brukes av `VisningSok` (søketjenesten på PC-en til Tor), som er av til den har fått en adresse.
 /// Kilden svarer med de nyeste treffene først, kaster feil når den ikke er tilgjengelig, og stopper når oppgaven avbrytes.
 protocol Søkekilde: Sendable {
     var navn: String { get }
@@ -139,6 +139,6 @@ protocol Søkekilde: Sendable {
 }
 
 enum Søkekilder {
-    /// Tom til «Visning» er klar. En kilde som legges inn her, spørres samtidig med serverne og slås sammen uten doble.
-    nonisolated(unsafe) static var ekstra: [any Søkekilde] = []
+    /// Spørres samtidig med serverne og slås sammen uten doble. Er en kilde av eller nede, merkes det ikke.
+    static let ekstra: [any Søkekilde] = [VisningSok()]
 }

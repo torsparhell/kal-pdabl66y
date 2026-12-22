@@ -1328,3 +1328,7 @@ Brev 0.236 / 0.194, Almanakk 0.13.74 / 0.11.68, Budsjett 0.4.11 / 1.0.17, Jobb 0
 - Tors valg: «Lag A og B, at A kan utvides til full størrelse». Ett vindu som er Lappen (A) når det er smalt og Kjøkkenbenken (B) når det er bredt. Se `handle-ios/DESIGN.md` «Mac (22.12.2026)».
 - `felles/Handle/`: raden i «Handlet» og brikkene i «Pleier å kjøpe» er trukket ut som egne visninger (`HandleHandletRad`, `HandlePleier`), og innloggingskoden i Handle iPhone ligger i `HandleInnlogging.swift`. Ingen synlig endring i Handle iPhone, Hjem eller Gjøreliste.
 - Angre: revert commiten «Handle Mac 1.0.0: …».
+
+## 22.12.2026 – Brev iOS 0.238 / Mac 0.196: raskt søk og Slett for hele samtalen
+- Søket ser ut som før. Treffene kommer mens du skriver, også fra teksten i e-posten og uten nett, og samme e-post vises aldri to ganger.
+- «Slett» i en åpen e-post på iPhone tar hele samtalen, som «Arkiver» (Tor 22.12.2026). Angre: revert «Brev iOS 0.238 / Mac 0.196».

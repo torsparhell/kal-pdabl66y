@@ -432,6 +432,10 @@ final class MailStore: ObservableObject {
     /// Slettet av Tor: vises ikke igjen selv om serveren rekker å svare med e-posten før den er flyttet
     private var slettetFraSøk = Set<String>()
 
+    /// Nettopp arkivert, flyttet eller slettet (i køen eller utført): ligger ikke lenger der indeksen sier til den er oppdatert.
+    /// Uten dette sto en arkivert e-post i søket som om den lå i innboksen. Kopien i arkivet vises som vanlig.
+    private var borteFraMappa: Set<String> { Set(pendingActions.map(\.itemID)).union(fjernetLokalt.keys) }
+
     private func søkeTjeneste(for konto: Account) -> MailService {
         if let t = søkTjenester[konto.id], t.account == konto { return t }
         if let gammel = søkTjenester[konto.id] { Task { await gammel.disconnect() } }
@@ -511,10 +515,12 @@ final class MailStore: ObservableObject {
             isSearching = false
             return
         }
-        let skjult = slettetFraSøk
+        let skjult = slettetFraSøk, borte = borteFraMappa
         let lokalt = await Task.detached(priority: .userInitiated) {
             // Det som er lastet først: der er lest og festet ferskest
-            Søketreff.slåSammen(vist: [], nye: (a + b + (cached?.results ?? [])).filter { !skjult.contains(Søketreff.nøkkel($0)) }, kontoer: kontoer)
+            Søketreff.slåSammen(vist: [], nye: (a + b + (cached?.results ?? [])).filter {
+                !skjult.contains(Søketreff.nøkkel($0)) && !borte.contains($0.id)
+            }, kontoer: kontoer)
         }.value
         guard searchKey == key else { return }
         searchResults = withPreviews(Self.capped(lokalt))
@@ -543,13 +549,14 @@ final class MailStore: ObservableObject {
             default: break
             }
         }
-        let hvor: Søkested = egenMappe.map { .mappe($0) } ?? spesial.map { .spesial($0) } ?? (scope == .all ? .alt : .innboksOgArkiv)
+        let hvor: Søkested
+        if let egenMappe { hvor = .mappe(egenMappe) } else if let spesial { hvor = .spesial(spesial) } else { hvor = scope == .all ? .alt : .innboksOgArkiv }
         let bareUlest = scope == .current && self.scope == .unread
         let bareFestet = scope == .current && self.scope == .flagged
         func visTreff(_ funnet: [MailItem]) {
             guard searchKey == key else { return }
             // Det Tor nettopp har arkivert, flyttet eller slettet, legges ikke tilbake
-            let iKø = Set(pendingActions.map(\.itemID))
+            let iKø = borteFraMappa
             let nye = funnet.filter {
                 (!bareUlest || !$0.isSeen) && (!bareFestet || $0.isFlagged)
                     && !iKø.contains($0.id) && !slettetFraSøk.contains(Søketreff.nøkkel($0))
@@ -566,13 +573,20 @@ final class MailStore: ObservableObject {
                 let svc = søkeTjeneste(for: konto), gmail = gmailTjeneste(for: konto)
                 group.addTask { await Self.søkPåServer(query, hvor, konto: konto, svc, gmail) }
             }
-            // Ekstra søkekilder (Søkekilder.ekstra er tom til «Visning» er klar). Er kilden nede, betyr det ingenting for resten
-            let ider = Set(wanted.map(\.id)), adresser = wanted.map(\.email)
+            // Ekstra søkekilder (Visning, av til Tor har valgt tilgang). Er kilden nede, betyr det ingenting for resten
+            let ider = Set(wanted.map(\.id)), tjenester = wanted.map { søkeTjeneste(for: $0) }, bareInnOgArkiv = hvor == .innboksOgArkiv, adresser = wanted.map(\.email)
             if scope == .all || hvor == .innboksOgArkiv {
                 for kilde in Søkekilder.ekstra {
                     group.addTask {
-                        let treff = (try? await kilde.søk(query, kontoer: adresser, høyst: Self.searchLimit)) ?? []
-                        return (await Epostindeks.delt.poster(messageIDer: treff.map(\.messageID), kontoer: ider), true)
+                        guard let treff = try? await kilde.søk(query, kontoer: adresser, høyst: Self.searchLimit), !treff.isEmpty else { return ([], true) }
+                        var funnet = await Epostindeks.delt.poster(messageIDer: treff.map(\.messageID), kontoer: ider)
+                        // Ikke i indeksen på enheten ennå: finn de nyeste av dem på serveren
+                        let har = Set(funnet.compactMap(Søketreff.messageID))
+                        let mangler = Array(treff.map(\.messageID).filter { m in Søketreff.messageID(m).map { !har.contains($0) } ?? false }.prefix(20))
+                        if !mangler.isEmpty {
+                            for t in tjenester where !Task.isCancelled { funnet += await t.finnISamtale(messageIDs: mangler, rot: nil) }
+                        }
+                        return (bareInnOgArkiv ? funnet.filter { $0.folder == "INBOX" || Self.isArchived($0) } : funnet, true)
                     }
                 }
             }
@@ -779,15 +793,15 @@ final class MailStore: ObservableObject {
         await Indeksbygger.delt.raskt(kontoer)
         guard iForgrunn else { return }
         Task {
-            await lagreNyesteEposter()
             await Indeksbygger.delt.startResten(kontoer)
+            await lagreNyesteEposter()
         }
     }
 
     /// Teksten i en e-post som alt er hentet (åpnet eller lagret) legges i indeksen, uten nett
     func husk(tekstFra message: Message, for item: MailItem) {
         guard item.folder == "INBOX" || Self.isArchived(item) || Self.erSendtMappe(item.folder) else { return }
-        let indeks = indeks
+        let indeks = self.indeks
         Task.detached(priority: .utility) {
             guard await !indeks.utenTekst([item]).isEmpty else { return }
             let tekst = message.textBody ?? message.htmlBody.map { HTMLText.plain(String($0.prefix(150_000))) }
@@ -802,7 +816,7 @@ final class MailStore: ObservableObject {
         for (k, v) in searchCache {
             searchCache[k] = (v.date, v.results.filter { Søketreff.nøkkel($0) != nøkkel })
         }
-        let indeks = indeks
+        let indeks = self.indeks
         Task { await indeks.fjern(item) }
     }
 
@@ -811,7 +825,7 @@ final class MailStore: ObservableObject {
         guard slettetFraSøk.remove(Søketreff.nøkkel(item)) != nil else { return }
         let rolle = item.folder == "INBOX" ? "inbox" : Self.erSendtMappe(item.folder) ? "sent" : item.erKladd ? "drafts" : Self.isArchived(item) ? "archive" : nil
         guard let rolle else { return }
-        let indeks = indeks
+        let indeks = self.indeks
         Task {
             await indeks.leggTil([Epostindeks.Post(item: item, rolle: rolle)])
             if let m = BodyDisk.lagretId(item).flatMap({ BodyDisk.load($0) }) { husk(tekstFra: m, for: item) }
@@ -1575,7 +1589,7 @@ final class MailStore: ObservableObject {
         glemSøk(accountID)
         if accounts.account(accountID) == nil {
             // Kontoen er slettet: alt den hadde i søkeindeksen slettes også
-            let igjen = Set(accounts.accounts.map(\.id)), indeks = indeks
+            let igjen = Set(accounts.accounts.map(\.id)), indeks = self.indeks
             Task { await indeks.behold(kontoer: igjen) }
             searchCache = [:]
             searchResults.removeAll { $0.accountID == accountID }
@@ -2603,7 +2617,7 @@ final class MailStore: ObservableObject {
 
     /// Rydding i Sendt gjelder bare din kopi: e-post du sendte til en annen av dine egne kontoer, ble før arkivert i
     /// innboksen der, uten beskjed (kontroll 22.12.2026)
-    static func erSendtMappe(_ mappe: String) -> Bool {
+    nonisolated static func erSendtMappe(_ mappe: String) -> Bool {
         let f = mappe.lowercased()
         return f.contains("sent") || f.contains("sendt")
     }
@@ -3221,7 +3235,7 @@ final class MailStore: ObservableObject {
         let kontoer = accounts.active
         // Én gang i døgnet: berør de som allerede er lagret, så ryddingen (60 dager) ikke tar dem
         let berørNå = Date().timeIntervalSince(UserDefaults.standard.object(forKey: "brev.lagretBerort") as? Date ?? .distantPast) > 20 * 3600
-        let indeks = indeks
+        let indeks = self.indeks
         await withTaskGroup(of: Void.self) { gruppe in
             for konto in kontoer {
                 // Indeksens tilkobling, ikke innboksens: før sto det Tor åpnet eller søkte etter i kø bak store vedlegg
@@ -3526,13 +3540,13 @@ final class MailStore: ObservableObject {
     }
 
     /// Ligger e-posten i Søppelpost/Spam? (leseren viser da «Ikke spam», Tor 21.12.2026)
-    static func erSpam(_ item: MailItem) -> Bool {
+    nonisolated static func erSpam(_ item: MailItem) -> Bool {
         let f = item.folder.lowercased()
         return f.contains("spam") || f.contains("junk") || f.contains("søppel")
     }
 
     /// Er e-posten i arkivet (ikke innboks, sendt, kladd eller papirkurv)?
-    static func isArchived(_ item: MailItem) -> Bool {
+    nonisolated static func isArchived(_ item: MailItem) -> Bool {
         let f = item.folder.lowercased()
         guard f != "inbox" else { return false }
         return f.contains("archive") || f.contains("arkiv") || f.contains("all mail")

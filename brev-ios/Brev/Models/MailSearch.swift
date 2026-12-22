@@ -92,6 +92,17 @@ struct MailSearchQuery: Equatable, Sendable {
         return ut
     }
 
+    /// Søket slik søketjenesten på Visning forstår det (samme ord som i søkefeltet)
+    var norsk: String {
+        func sitat(_ t: String) -> String {
+            // Uten anførselstegn holder starten av ordet, som i resten av søket
+            let ren = t.replacingOccurrences(of: "\"", with: " ")
+            return ren.contains(where: \.isWhitespace) ? "\"" + ren + "\"" : ren
+        }
+        return (words + phrases.map(sitat) + from.map { "fra:" + sitat($0) } + to.map { "til:" + sitat($0) } + subject.map { "emne:" + sitat($0) })
+            .joined(separator: " ")
+    }
+
     /// Søket slik du ville skrevet det på gmail.com (X-GM-RAW)
     var gmail: String {
         func sitat(_ t: String) -> String { "\"" + t.replacingOccurrences(of: "\"", with: " ") + "\"" }

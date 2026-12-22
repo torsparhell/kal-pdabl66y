@@ -4,7 +4,7 @@ Flyttet uendret fra `DESIGN.md` 12.12.2026, eldst først. **Nyere seksjoner går
 
 ## GJELDER NÅ (sammendrag – les dette først)
 Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her.
-- **Søk:** i topplinja står «Søk» som et felt du trykker på, og «Innboks ⌄» står alltid. Mens du skriver, står søkefeltet på egen linje i full bredde øverst i lista. Treffene er delt inn som innboksen. Velger du et forslag (en person), lukkes tastaturet og navnet står som boble i feltet (12.12, `SokeBobler.swift`). Innstillingen «Søk» velger topplinja, knapp i søylen eller begge.
+- **Søk:** i topplinja står «Søk» som et felt du trykker på, og «Innboks ⌄» står alltid. Mens du skriver, står søkefeltet på egen linje i full bredde øverst i lista. Treffene er delt inn som innboksen. Velger du et forslag (en person), lukkes tastaturet og navnet står som boble i feltet (12.12, `SokeBobler.swift`). Innstillingen «Søk» velger topplinja, knapp i søylen eller begge. Treffene fra enheten kommer mens du skriver, serverne fyller på uten at radene hopper, og samme e-post er alltid ÉN rad (22.12).
 - **Lista samler samtaler:** én rad per samtale med antall; sveip gjelder hele samtalen. Utsett gjelder hele samtalen og alle kopier (11.12).
 - **☰-menyen** viser alle mappene (Innboks, Festet, Utsatt, Innstillinger, Kladd, Sendt, Arkiv, Søppelpost, Papirkurv, Utboks, filtrene), konto velges i én rad nederst. «Ulest» er fjernet. Mac: sidemenyen som før.
 - **Velg flere** (iPhone, 12.12): «Velg» øverst i «Innboks ⌄»; sirkler på radene; søylen har Ferdig og Slett øverst, Lest, Flytt og Arkiver nederst; ÉN angre-boble for alle. Flytt fra flere kontoer: «Alle kontoene» øverst, og «Finnes ikke i alle kontoene» med valgboks («Opprett mappa i … og flytt alle N» / «Flytt bare de M som har mappa» / «Avbryt»).
@@ -83,3 +83,8 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 - Seks «Tentative: Styremøte» fra Aleksander ble seks rader. Nå blir alle svar (Accepted/Tentative/Declined, Godtatt/Foreløpig/Avslått) fra samme avsender samme dag én rad. Emnelinja sier svaret og antallet, linja under lister møtene. Ingen ny skjerm: trykk åpner dem som samtale, sveip arkiverer alle. Kjennes igjen på emnet (`MailStore.kalenderSvar`), sammenslåingen skjer i `collapseThreads`, teksten i `svarOppsummering`. Samme på Mac.
 - Vedleggsmerket i lista bryter heller enn å kutte med ellipse, og et bilde med rar filendelse (Outlooks «…templateTenant») vises som «Bilde».
 - Leseren for samlede møtesvar (skissen godkjent av Tor 16.12.2026: «Ja»): overskriften er oppsummeringen, hvert svar er én kort linje (`MoteSvarLinje`: ✓ grønn / ? oransje / ✕ grå, møtet, «ons. 3. feb 2027 kl. 09:00», pil), ingen kort åpne fra start, ingen rulling til nyeste. Klikk/trykk viser hele kortet med uka. Invitasjoner du selv får, er som før. Likt på iPhone og Mac.
+
+## Vedtatt (Tor 22.12.2026) – raskt søk uten doble
+- Utseende og oppsett er uendret. Søket leter i hele teksten på enheten, også uten nett.
+- Samme e-post i Innboks, «Alle e-poster», Sendt og videresendt fra tor@sparhell.no vises én gang. Vist kopi: konto som vises i Brev, så Innboks, så kontoen e-posten gjelder (riktig svaradresse).
+- En rad som alt vises, byttes eller flyttes ikke når flere treff kommer. Nye settes inn på datoen sin.

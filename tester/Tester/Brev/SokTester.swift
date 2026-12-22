@@ -213,3 +213,48 @@ final class EpostindeksTester: XCTestCase {
         XCTAssertLessThan(ny.max()!, 1000)
     }
 }
+
+/// Søketjenesten på Visning. Svaret er det den ekte tjenesten (epostkopi) ga på oppdiktet e-post 22.12.2026.
+final class VisningSokTester: XCTestCase {
+    private let på = VisningSok.Oppsett(på: true, adresse: "https://visning.test", nøkkel: "hemmelig")
+    private let svar = """
+    {"treff": [{"messageId": "prove-60@example.com", "konto": "sparhell", "dato": 1705184000, "fra": "Kari Prøve <kari@example.com>", "emne": "Faktura for strøm", "utdrag": "Hei", "vedlegg": ["regning.pdf"], "steder": [{"konto": "sparhell", "mapper": ["INBOX"], "iPostkassen": true}]},
+     {"messageId": null, "steder": [{"iPostkassen": true}]}, {"messageId": "slettet@example.com", "steder": [{"iPostkassen": false}]}], "neste": null, "ms": 1}
+    """
+    private func kilde(_ o: VisningSok.Oppsett?) -> VisningSok { VisningSok(nett: .shared, oppsett: { o }) }
+
+    func testSpørringOgSvar() async throws {
+        let s = svar
+        FalsktNett.sett { _ in (200, s) }
+        let t = try await kilde(på).søk(MailSearchQuery("lynving \"for strøm\" fra:kari+liste@test.no"), kontoer: [], høyst: 250)
+        XCTAssertEqual(t, [EksterntTreff(messageID: "prove-60@example.com")], "uten Message-ID og slettet i postkassen vises ikke")
+        let u = try XCTUnwrap(FalsktNett.kall.first?.url.absoluteString)
+        XCTAssertEqual(u, "https://visning.test/sok?q=lynving%20%22for%20str%C3%B8m%22%20fra:kari%2Bliste@test.no&maks=200")
+    }
+    func testAvSpørAldri() async {
+        FalsktNett.sett { _ in (200, "{\"treff\":[]}") }
+        var av = på; av.på = false
+        var åpen = på; åpen.adresse = "http://visning.test"
+        for o in [nil, av, åpen] {
+            let t = try? await kilde(o).søk(MailSearchQuery("hei"), kontoer: [], høyst: 10); XCTAssertNil(t)
+        }
+        XCTAssertTrue(FalsktNett.kall.isEmpty)
+    }
+    func testGirOppRasktOgTarPause() async {
+        FalsktNett.sett { _ in Thread.sleep(forTimeInterval: 2); return (200, "{\"treff\":[]}") }
+        let k = kilde(på), start = Date()
+        var t = try? await k.søk(MailSearchQuery("hei"), kontoer: [], høyst: 10); XCTAssertNil(t)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 1.5)
+        t = try? await k.søk(MailSearchQuery("hei"), kontoer: [], høyst: 10); XCTAssertNil(t)
+        XCTAssertEqual(FalsktNett.kall.count, 1, "ikke spurt på nytt før det har gått et minutt")
+    }
+}
+
+final class NettoppArkivertTester: XCTestCase {
+    /// Innboks-kopien er arkivert, men står i indeksen til neste oppdatering: da skal arkivkopien vises, ikke ingenting
+    func testArkivkopienVisesNårInnboksraderErBorte() {
+        let inn = epost(1, mid: "<a@t.no>"), ark = epost(50, mid: "<a@t.no>", mappe: alt)
+        let borte: Set<String> = [inn.id]
+        XCTAssertEqual(Søketreff.slåSammen(vist: [], nye: [inn, ark].filter { !borte.contains($0.id) }, kontoer: kontoer).map(\.id), [ark.id])
+    }
+}
