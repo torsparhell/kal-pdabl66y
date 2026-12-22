@@ -74,7 +74,9 @@ final class Store: ObservableObject {
     /// Ingenting er endret på skjermen (Tor 21.12.2026: samme liste i Hjem).
     func handleFraFelles() {
         let ny = liste.filter { $0.liste != "handle" } + Self.handleRader()
-        if ny != liste { withAnimation(.snappy) { liste = ny } }
+        guard ny != liste else { return }
+        withAnimation(.snappy) { liste = ny }
+        lagreCache()   // widgeten leser lista herfra
     }
 
     private static func handleRader() -> [ListeRad] {
@@ -437,9 +439,11 @@ final class Store: ObservableObject {
         try? await Task.sleep(for: .seconds(4))
         guard appAktiv else { return }
         let naa = Dato.iso()
-        for id in ids {
-            try? await API.shared.oppdater("hjem_beskjed", id: id, ["sett_at": naa, "updated_at": naa])
-        }
+        // Ett kall for alle (yt-hjem-6)
+        guard let kropp = try? JSONSerialization.data(withJSONObject: ["sett_at": naa, "updated_at": naa]) else { return }
+        _ = try? await API.shared.rest("PATCH", "hjem_beskjed",
+                                       query: [URLQueryItem(name: "id", value: "in.(" + ids.map { "\"\($0)\"" }.joined(separator: ",") + ")")],
+                                       body: kropp, prefer: "return=minimal")
     }
 
     func loggUt() {

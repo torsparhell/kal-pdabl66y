@@ -1257,13 +1257,13 @@ Hele beskrivelsen: `brev-windows/DESIGN.md` «Ni ting uten skisse». Ikke prøvd
 - Artefakten: teksten du har begynt på i «Spør om saken», står igjen når sakslista tegnes på nytt. Ellers ser den ut som før.
 
 
-## 22.12.2026 – Handle for Android 1.0 (ny), Hjem Android 0.3.12, Hjem iPhone 0.3.18 / Mac 1.0.17
+## 22.12.2026 – Handle for Android 1.0 (ny), Hjem Android 0.3.12, Hjem iPhone 0.3.19 / Mac 1.0.18
 - Handle for Android: ny app (`handle-android/`), samme skjermer som iPhone etter skisse 3A, tilpasset Android. Lista ligger i `felles/HandleAndroid/`.
 - Hjem Android: «Handleliste» bruker den felles lista. Synlig: sirkel i stedet for avkryssingsboks, avkrysset vare forsvinner med Angre i boblen (før sto den gjennomstreket), brikker «Pleier å kjøpe» og «Hele lista».
 - Hjem iPhone/Mac: veggvisning, Mac-oversikt, menylinje, widget og Siri bruker den felles datakoden. Ikke noe endret på skjermen.
 - Angre: revert commitene «Handle Android: …», «Hjem Android: …» og «Hjem iPhone og Mac: resten av handlelista …».
 
-## 22.12.2026 – Handlelista: poeng fra databasen, raden henter lista (Gjøreliste 1.6.11 / 1.2.11, Handle 1.2)
+## 22.12.2026 – Handlelista: poeng fra databasen, raden henter lista (Gjøreliste 1.6.12 / 1.2.12, Handle 1.2)
 - Poeng (15, én gang per dag) gis nå av databasen når Tor krysser av siste vare, uansett app eller nettside, med riktig antall («Handlet 4 ting»). Angre tar dem tilbake. Før: bare i Gjøreliste-appen, og alltid «Handlet 1 ting».
 - Raden «Handle N ting» i Gjøreliste dukket aldri opp (lista ble aldri hentet) – rettet i 1.6.10 / 1.2.10.
 - «Handlet» og tidligere kjøp hentes høyst hvert tiende minutt; «Ny vare» på nett bytter ikke lenger ut tekstfeltet mens man skriver. Ikke noe annet endret på skjermen.
