@@ -26,6 +26,8 @@ object Paminnelser {
     private const val KANAL = "paminnelser"
     const val EKSTRA_ID = "vane_id"
     const val EKSTRA_RUTINE = "rutine_id"
+    /** Dagen varselet gjelder. Trykker hun «Gjort» etter midnatt, krysses gårsdagen av – ikke den nye dagen. */
+    const val EKSTRA_DATO = "dato"
 
     fun lagKanal(ctx: Context) {
         val kanal = NotificationChannel(KANAL, "Påminnelser", NotificationManager.IMPORTANCE_DEFAULT).apply {
@@ -116,7 +118,7 @@ object Paminnelser {
         am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ms, pi)
     }
 
-    fun visVarsel(ctx: Context, v: Vane) {
+    fun visVarsel(ctx: Context, v: Vane, dato: LocalDate = LocalDate.now()) {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
@@ -127,12 +129,12 @@ object Paminnelser {
         )
         val gjort = PendingIntent.getBroadcast(
             ctx, v.id.hashCode() + 1,
-            Intent(ctx, GjortMottaker::class.java).putExtra(EKSTRA_ID, v.id),
+            Intent(ctx, GjortMottaker::class.java).putExtra(EKSTRA_ID, v.id).putExtra(EKSTRA_DATO, dato.toString()),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val tekst = when {
             v.utenMaal -> "Ikke registrert i dag ennå"
-            v.type == Type.TELL -> "${Lager.last(ctx).verdi(v.id, LocalDate.now()).coerceAtLeast(0)} av ${v.maal} ${v.enhet}".trim()
+            v.type == Type.TELL -> "${Lager.last(ctx).verdi(v.id, dato).coerceAtLeast(0)} av ${v.maal} ${v.enhet}".trim()
             v.maalTekst.isNotBlank() -> v.maalTekst
             else -> "Ikke krysset av i dag ennå"
         }
@@ -176,12 +178,12 @@ class GjortMottaker : BroadcastReceiver() {
         val id = intent.getStringExtra(Paminnelser.EKSTRA_ID) ?: return
         val data = Lager.last(ctx)
         val v = data.vaner.firstOrNull { it.id == id } ?: return
-        val idag = LocalDate.now()
+        val idag = intent.getStringExtra(Paminnelser.EKSTRA_DATO)?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: LocalDate.now()
         val ny = (data.verdi(id, idag).coerceAtLeast(0) + 1).coerceAtMost(if (v.utenMaal) 9999 else v.antallMaal)
         Lager.settVerdi(ctx, id, idag, ny)
         Sky.pushNaa(ctx.applicationContext, goAsync())
         if (v.utenMaal || ny >= v.antallMaal) NotificationManagerCompat.from(ctx).cancel(id.hashCode())
-        else Paminnelser.visVarsel(ctx, v)
+        else Paminnelser.visVarsel(ctx, v, idag)
     }
 }
 

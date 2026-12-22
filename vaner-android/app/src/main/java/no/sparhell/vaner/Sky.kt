@@ -24,13 +24,21 @@ import java.time.format.DateTimeFormatter
 internal const val BASE = "https://oqdjxiokzjepznvhbvkn.supabase.co"
 internal const val NOKKEL = "sb_publishable_PxQBW9-6M1Xm3YKiSWI6ow_1XNsT0YH"
 
-private data class Svar(val kode: Int, val tekst: String) {
+internal data class Svar(val kode: Int, val tekst: String) {
     val ok get() = kode in 200..299
     fun json(): JSONObject = runCatching { JSONObject(tekst) }.getOrElse { JSONObject() }
 }
 
-private suspend fun http(metode: String, sti: String, body: String? = null, token: String? = null, ekstra: Map<String, String> = emptyMap(), vent: Int = KORT_VENT): Svar =
+/** Sann bare i testene (Robolectric), aldri på en telefon. Da sendes ingenting til nettet: testene la falske feil i app_feil (22.12.2026). */
+internal val iTest: Boolean = android.os.Build.FINGERPRINT == "robolectric"
+
+/** Bare for testene: svarer i stedet for nettet (metode, sti, body) → (kode, tekst). Null = vanlig nettkall. */
+@Volatile internal var nettForTest: ((String, String, String?) -> Pair<Int, String>)? = null
+
+internal suspend fun http(metode: String, sti: String, body: String? = null, token: String? = null, ekstra: Map<String, String> = emptyMap(), vent: Int = KORT_VENT): Svar =
     withContext(Dispatchers.IO) {
+        nettForTest?.let { f -> val (k, t) = f(metode, sti, body); return@withContext Svar(k, t) }
+        if (iTest) return@withContext Svar(0, "")
         runCatching {
             val c = URL(BASE + sti).openConnection() as HttpURLConnection
             c.requestMethod = metode
@@ -133,6 +141,8 @@ object Konto {
         if (p.getLong("utloper", 0) - System.currentTimeMillis() > 60_000) return access
         val refresh = Hemmelig.les(p, "refresh") ?: return null
         val s = http("POST", "/auth/v1/token?grant_type=refresh_token", JSONObject().put("refresh_token", refresh).toString())
+        // Logget hun ut mens nøkkelen ble fornyet, skal svaret ikke logge henne inn igjen (22.12.2026).
+        if (Hemmelig.les(p, "refresh") != refresh) return null
         if (s.ok) { lagreOkt(ctx, s.json()); return Hemmelig.les(p, "access") }
         // 400/401: økta er ugyldig (f.eks. passordet er byttet på en annen telefon). Logg ut.
         // Ulagrede endringer blir liggende på telefonen og sendes opp når hun logger inn igjen.
@@ -160,7 +170,7 @@ object Konto {
         prefs(ctx).edit().clear().commit()
         if (!behold) {
             Sky.glem(ctx, id)
-            if (id != null) { File(ctx.filesDir, "vaner-$id.json").delete(); Sky.slettGrunn(ctx, id) }
+            if (id != null) { listOf("", ".bad", ".tmp").forEach { File(ctx.filesDir, "vaner-$id.json$it").delete() }; Sky.slettGrunn(ctx, id) }
         }
         Lager.nullstill()
         innlogget.value = null
@@ -228,17 +238,18 @@ object Sky {
         val id = Konto.id(ctx) ?: return false
         val t = Konto.token(ctx)
         if (t == null) { status.value = "Ikke lagret i kontoen ennå – venter på nett"; return false }
-        var d = Lager.data.value ?: Lager.last(ctx)
-        val sist = prefs(ctx).getString("sist-$id", null)
-        // Alltid sjekk kontoen først – også før første henting og etter en uleselig fil, så tomme data aldri
-        // erstatter kontoens vaner (gk 21.12.2026, funn vaner-7).
-        run {
+        // Kontoen leses alltid først, og lagringen gjelder bare hvis ingen har lagret siden (oppdatert er lik). Ellers hentes og
+        // flettes det på nytt. Før kunne to telefoner (eller vannet fra 75 Hard) som lagret samtidig, skrive over hverandre (22.12.2026).
+        repeat(4) {
             val s0 = http("GET", "/rest/v1/vaner_data?select=data,oppdatert", token = t)
             if (!s0.ok) { status.value = "Ikke lagret i kontoen ennå – venter på nett"; return false }
+            if (Konto.id(ctx) != id) return false // logget ut imens
+            var d = Lager.last(ctx)
             val rad = runCatching { JSONArray(s0.tekst).getJSONObject(0) }.getOrNull()
             val serverTid = rad?.optString("oppdatert")
-            val ts = lesTid(serverTid); val ss = lesTid(sist)
-            if (rad != null && ts != null && (ss == null || ts.isAfter(ss))) {
+            val ts = lesTid(serverTid); val ss = lesTid(prefs(ctx).getString("sist-$id", null))
+            // «Ulik», ikke «nyere»: går klokka på den andre telefonen sakte, ble endringene derfra oversett og skrevet over.
+            if (rad != null && (ts == null || ts != ss)) {
                 val fjern = Lager.fraJson(rad.getJSONObject("data"))
                 // Uten felles grunnlag: slå sammen alt fra begge, ingenting regnes som slettet.
                 val grunn = lesGrunn(ctx, id) ?: Data()
@@ -246,31 +257,38 @@ object Sky {
                 d = Lager.flettInn(ctx) { naa -> Flett.flett(grunn, naa, fjern) }
                 withContext(Dispatchers.Main) { Paminnelser.planleggAlle(ctx) }
             }
+            // Alltid nyere enn det som ligger i kontoen, også når denne telefonens klokke går sakte.
+            val naa = maxOf(Instant.now(), ts?.plusMillis(1) ?: Instant.EPOCH).truncatedTo(java.time.temporal.ChronoUnit.MILLIS)
+                .let { if (ts != null && !it.isAfter(ts)) it.plusMillis(1) else it }.toString()
+            val s = if (rad == null) http("POST", "/rest/v1/vaner_data?select=oppdatert", JSONObject().put("user_id", id).put("data", Lager.tilJson(d)).put("oppdatert", naa).toString(), t, mapOf("Prefer" to "return=representation"))
+            else http("PATCH", "/rest/v1/vaner_data?user_id=eq.$id&oppdatert=eq." + java.net.URLEncoder.encode(serverTid ?: "", "UTF-8") + "&select=oppdatert",
+                JSONObject().put("data", Lager.tilJson(d)).put("oppdatert", naa).toString(), t, mapOf("Prefer" to "return=representation"))
+            if (!s.ok && s.kode != 409) { status.value = "Ikke lagret i kontoen ennå – venter på nett"; return false }
+            if (s.ok && runCatching { JSONArray(s.tekst).length() > 0 }.getOrDefault(false)) {
+                if (Konto.id(ctx) != id) return true
+                // Er noe endret mens vi lagret, er det fortsatt ulagret (neste lagring er allerede planlagt).
+                if (Lager.data.value === d) settUlagret(ctx, false)
+                prefs(ctx).edit().putString("sist-$id", naa).apply()
+                skrivGrunn(ctx, id, d)
+                status.value = lagretKl()
+                return true
+            }
         }
-        val naa = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MILLIS).toString()
-        val body = JSONObject().put("user_id", id).put("data", Lager.tilJson(d)).put("oppdatert", naa).toString()
-        val s = http("POST", "/rest/v1/vaner_data?on_conflict=user_id", body, t, mapOf("Prefer" to "resolution=merge-duplicates,return=minimal"))
-        return if (s.ok) {
-            // Er noe endret mens vi lagret, er det fortsatt ulagret (neste lagring er allerede planlagt).
-            if (Lager.data.value === d) settUlagret(ctx, false)
-            prefs(ctx).edit().putString("sist-$id", naa).apply()
-            skrivGrunn(ctx, id, d)
-            status.value = lagretKl()
-            true
-        } else { status.value = "Ikke lagret i kontoen ennå – venter på nett"; false }
+        status.value = "Ikke lagret i kontoen ennå – venter på nett"
+        return false
     }
 
     /** Henter vanene fra kontoen. Ulagrede endringer på telefonen vinner og sendes opp. */
     suspend fun hent(ctx: Context) = pushLaas.withLock { hentInne(ctx) }
 
     /**
-     * Sann når kontoen er lagret senere enn det denne telefonen sist hentet eller lagret ([sist]).
+     * Sann når kontoen er lagret av noen andre siden denne telefonen sist hentet eller lagret ([sist]) – også når klokka deres går sakte.
      * Begge er tidspunkt som tekst; kan ikke kontoens tid leses, er svaret nei.
      */
     internal fun erNyere(server: String?, sist: String?): Boolean {
         val ts = lesTid(server) ?: return false
         val ss = lesTid(sist) ?: return true
-        return ts.isAfter(ss)
+        return ts != ss
     }
 
     /**
@@ -295,6 +313,7 @@ object Sky {
         val t = Konto.token(ctx) ?: run { status.value = "Ikke koblet til – viser vanene som ligger på telefonen"; return }
         val s = http("GET", "/rest/v1/vaner_data?select=data,oppdatert", token = t)
         if (!s.ok) { status.value = "Ikke koblet til – viser vanene som ligger på telefonen"; return }
+        if (Konto.id(ctx) != id) return // logget ut imens
         val rader = runCatching { JSONArray(s.tekst) }.getOrElse { JSONArray() }
         if (rader.length() == 0) {
             // Ny konto: send opp det som ligger på telefonen (også vaner laget før kontoen fantes).
@@ -304,13 +323,13 @@ object Sky {
         val serverTid = rad.optString("oppdatert")
         val sist = prefs(ctx).getString("sist-$id", null)
         val ts = lesTid(serverTid); val ss = lesTid(sist)
-        if (ss == null || ts == null || ts.isAfter(ss)) {
+        if (ss == null || ts == null || ts != ss) {
             val fra = Lager.fraJson(rad.getJSONObject("data"))
             // Har hun krysset av noe mens kontoen ble lest, slås det sammen i stedet for å bli overskrevet.
             var endretImens = false
             Lager.flettInn(ctx) { naa ->
                 if (naa === foer && !ulagret(ctx)) fra
-                else { endretImens = true; Flett.flett(lesGrunn(ctx, id) ?: fra, naa, fra) }
+                else { endretImens = true; Flett.flett(lesGrunn(ctx, id) ?: Data(), naa, fra) }
             }
             skrivGrunn(ctx, id, fra)
             prefs(ctx).edit().putString("sist-$id", ts?.toString() ?: serverTid).apply()
@@ -320,14 +339,16 @@ object Sky {
         status.value = lagretKl()
     }
 
-    suspend fun sendMelding(ctx: Context, tekst: String, bilde: android.graphics.Bitmap?, b64: String?, skjerm: String): Boolean {
+    /** [id] lages av skjermen og brukes på nytt ved nytt forsøk, så en melding som kom fram tross tidsavbrudd, ikke lagres (og bestilles) to ganger. */
+    suspend fun sendMelding(ctx: Context, tekst: String, bilde: android.graphics.Bitmap?, b64: String?, skjerm: String,
+                            id: String = java.util.UUID.randomUUID().toString()): Boolean {
         val t = Konto.token(ctx) ?: return false
         val versjon = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).let { "${it.versionName} (${androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(it)})" } }.getOrDefault("")
-        val body = JSONObject().put("rolle", "bruker").put("tekst", tekst).put("skjerm", skjerm).put("versjon", versjon)
+        val body = JSONObject().put("id", id).put("rolle", "bruker").put("tekst", tekst).put("skjerm", skjerm).put("versjon", versjon)
         if (b64 != null) body.put("bilde", b64)
-        val s = http("POST", "/rest/v1/vaner_meldinger?select=id", body.toString(), t, mapOf("Prefer" to "return=representation"), vent = 60000)
+        val s = http("POST", "/rest/v1/vaner_meldinger", body.toString(), t, mapOf("Prefer" to "return=minimal,resolution=ignore-duplicates"), vent = 60000)
         if (!s.ok) return false
-        runCatching { JSONArray(s.tekst).getJSONObject(0).getString("id") }.getOrNull()?.let { id -> if (bilde != null) lokaleBilder[id] = if (bilde.width > 180) android.graphics.Bitmap.createScaledBitmap(bilde, 180, (bilde.height * 180f / bilde.width).toInt(), true) else bilde }
+        if (bilde != null) lokaleBilder[id] = if (bilde.width > 180) android.graphics.Bitmap.createScaledBitmap(bilde, 180, (bilde.height * 180f / bilde.width).toInt(), true) else bilde
         hentMeldinger(ctx)
         return true
     }

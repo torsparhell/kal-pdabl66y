@@ -153,6 +153,9 @@ fun ClaudeChatSkjerm(skjermbilde: Bitmap?, skjerm: String, onTilbake: () -> Unit
     var sender by remember { mutableStateOf(false) }
     var skriver by remember { mutableStateOf(false) }
     var feil by remember { mutableStateOf<String?>(null) }
+    // Samme id ved nytt forsøk med samme tekst. Endret hun teksten, er det en ny melding (22.12.2026).
+    var sendId by rememberSaveable { mutableStateOf(java.util.UUID.randomUUID().toString()) }
+    var forsokt by rememberSaveable { mutableStateOf<String?>(null) }
     val liste = rememberLazyListState()
 
     // Hent nytt mens chatten er åpen, og marker svarene som lest.
@@ -222,12 +225,14 @@ fun ClaudeChatSkjerm(skjermbilde: Bitmap?, skjerm: String, onTilbake: () -> Unit
                                     onClick = {
                                         sender = true; feil = null
                                         val t = tekst.trim(); val b = vedlegg
+                                        if (forsokt != null && forsokt != t) sendId = java.util.UUID.randomUUID().toString()
+                                        forsokt = t
                                         scope.launch {
-                                            if (Sky.sendMelding(ctx, t, b, b?.let { tilBase64(it) }, skjerm)) {
+                                            if (Sky.sendMelding(ctx, t, b, b?.let { tilBase64(it) }, skjerm, sendId)) {
+                                                sendId = java.util.UUID.randomUUID().toString(); forsokt = null
                                                 tekst = ""; vedlegg = null; sender = false
                                                 skriver = true
-                                                // Sier fra når live-svaret stoppet, i stedet for bare «under en time» (gk 21.12.2026, funn vaner-10).
-                                                if (!Sky.liveSvar(ctx)) feil = "Claude fikk ikke svart med en gang. Meldingen er sendt, og svaret kommer her."
+                                                Sky.liveSvar(ctx)
                                                 skriver = false
                                                 Sky.markerLest(ctx)
                                             } else {

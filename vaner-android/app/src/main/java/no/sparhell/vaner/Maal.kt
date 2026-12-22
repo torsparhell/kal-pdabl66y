@@ -108,7 +108,8 @@ fun Lager.krysMaal(ctx: android.content.Context, dato: LocalDate, id: String) = 
 }
 
 /** Én telling opp (eller ned) for vann/kaffe. Finnes ikke vanen ennå, lages den første gang hun trykker. */
-fun tellVannKaffe(ctx: android.content.Context, d: Data, kaffe: Boolean, dato: LocalDate, delta: Int) {
+fun tellVannKaffe(ctx: android.content.Context, @Suppress("UNUSED_PARAMETER") vist: Data, kaffe: Boolean, dato: LocalDate, delta: Int) {
+    val d = Lager.last(ctx) // det som ligger der nå: to raske trykk telles begge, og lager ikke to vaner
     val v = (if (kaffe) d.kaffeVane() else d.vannVane()) ?: Vane(
         navn = if (kaffe) "Kaffe" else "Vann", ikon = if (kaffe) "kaffe" else "vann", farge = if (kaffe) 3 else 1,
         type = Type.TELL, maal = if (kaffe) 0 else 8, enhet = if (kaffe) "kopper" else "glass",

@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.saveable.rememberSaveable
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -80,7 +81,9 @@ fun bekreftHaptikk(view: android.view.View) {
 }
 
 /** Trykk på haken: kryss av / fjern, eller tell én opp. */
-fun trykkHake(ctx: android.content.Context, d: Data, v: Vane, dato: LocalDate) {
+fun trykkHake(ctx: android.content.Context, vist: Data, v: Vane, dato: LocalDate) {
+    // Teller-vaner regnes fra det som er lagret nå, så to raske trykk telles begge (22.12.2026).
+    val d = if (v.type == Type.TELL) Lager.last(ctx) else vist
     val verdi = d.verdi(v.id, dato).coerceAtLeast(0)
     val ny = when {
         v.utenMaal -> (verdi + 1).coerceAtMost(9999)
@@ -225,7 +228,8 @@ val Forslag = listOf(
 @Composable
 fun IDagSkjerm(d: Data, idag: LocalDate, modifier: Modifier, onApne: (String) -> Unit, onNy: () -> Unit, onBelonninger: () -> Unit = {}) {
     val ctx = LocalContext.current.applicationContext
-    var valgt by remember(idag) { mutableStateOf(idag) }
+    // Dagen hun ser på, huskes ved rotering – ellers havnet neste kryss på i dag (22.12.2026).
+    var valgt by rememberSaveable(idag) { mutableStateOf(idag) }
     val liste = d.dagensVaner(valgt)
     val telles = liste.filter { d.telles(it, valgt) }
     val gjorte = telles.count { d.gjort(it, valgt) }
