@@ -142,14 +142,19 @@ struct MacMonthView: View {
             guard let m else { return }
             Task { await calendar.ensureLoaded(around: m, vist: true) }
         }
-        .onChange(of: ui.dato) { _, dato in
-            // Valgt dag utenfor ukene du ser (pilene, «I dag», søk): rull dit
-            let man = CalendarMath.monday(of: dato)
-            if let topp = toppUke, man >= topp, man < CalendarMath.add(.weekOfYear, synligeUker, to: topp) { return }
-            let mål = toppFor(dato)
-            sørgForUke(mål)
-            withAnimation(.snappy) { toppUke = mål }
-        }
+        // Valgt dag utenfor ukene du ser (pilene, «I dag», søk): rull dit
+        .onChange(of: ui.dato) { _, _ in visValgtDag() }
+        // «I dag» når i dag alt er valgt, men du har rullet bort: datoen er den samme, så bare hoppet sier fra (22.12.2026)
+        .onChange(of: ui.hopp) { _, _ in visValgtDag() }
+    }
+
+    /// Ruller til den valgte dagen når uka den ligger i, ikke er på skjermen
+    private func visValgtDag() {
+        let man = CalendarMath.monday(of: ui.dato)
+        if let topp = toppUke, man >= topp, man < CalendarMath.add(.weekOfYear, synligeUker, to: topp) { return }
+        let mål = toppFor(ui.dato)
+        sørgForUke(mål)
+        withAnimation(.snappy) { toppUke = mål }
     }
 
     /// Lager ukene på nytt hvis datoen ligger utenfor det som finnes
