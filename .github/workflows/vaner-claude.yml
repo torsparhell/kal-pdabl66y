@@ -301,7 +301,11 @@ jobs:
           # Stopp steget hvis alle tre forsøk feiler, så Elisabeth ikke får «ny oppdatering» uten at noe er pushet.
           OK=""
           for i in 1 2 3; do
-            if git pull --rebase origin main && git push origin HEAD:main; then OK=1; break; fi
+            # Flett, ikke rebase (22.12.2026): rebase løste opp flettingen av vaner-feilretting over og la commitene på nytt
+            # én og én. Det ga konflikt hver gang, og ønsket kom aldri ut (minst ti stopp 21.–22.12).
+            git fetch -q origin main || { sleep 5; continue; }
+            if ! git merge --no-edit FETCH_HEAD; then git merge --abort; break; fi
+            if git push origin HEAD:main; then OK=1; break; fi
             sleep 5
           done
           if [ -z "$OK" ]; then echo "::error::Fikk ikke pushet endringen etter tre forsøk."; exit 1; fi
