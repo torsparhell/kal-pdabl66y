@@ -26,7 +26,7 @@ private var sistStempel = 0L
 @Synchronized fun setSistStempel(sett: Long) { sistStempel = maxOf(sistStempel, sett) }
 @Synchronized fun stempel(): Long { sistStempel = maxOf(Klokke.naa().toEpochMilli(), sistStempel + 1); return sistStempel }
 
-/** FAST: nesten alltid der (en vond arm) – hun logger når den er verre. EPISODE: kommer og går (hodepine). */
+/** FAST: nesten alltid der, logges når den er verre enn vanlig. EPISODE: kommer og går. */
 enum class Type { FAST, EPISODE }
 
 data class Symptom(

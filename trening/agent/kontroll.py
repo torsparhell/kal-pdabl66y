@@ -109,6 +109,15 @@ if git("rev-parse", os.environ.get("START_SHA") or start).strip() != git("rev-pa
         mangler_ids.append(mid if re.fullmatch(r"[0-9a-f-]{36}", mid) else "alle")
         krav.append({"nr": len(krav) + 1, "melding_id": mid, "status": "mangler", "mangler": "kontrollen har ikke vurdert denne meldingen: les den, og bygg det som eventuelt mangler"})
 
+# Ord eller tall fra henne skal aldri inn i det offentlige repoet (22.12.2026). Runde 1: byggeren skriver om. Runde 2: stopp.
+PRIVAT = ".github/scripts/privat-sjekk.py"
+if os.path.exists(PRIVAT) and subprocess.run([sys.executable, PRIVAT, os.environ.get("START_SHA") or start], capture_output=True).returncode == 1:
+    if runde == "2":
+        stopp("endringen gjengir ord eller tall fra henne (privat-sjekk.py)")
+    mangler += 1
+    krav.append({"nr": 0, "status": "mangler", "mangler": "endringen gjengir hennes ord eller tall fra kontoen. Kjør python3 .github/scripts/privat-sjekk.py "
+                 "<startpunktet>, skriv om det den peker på, også i commit-meldingen (git reset --soft <startpunktet> og commit på nytt)"})
+
 patchnotes_feil = not k.get("patchnotes_ok", False)
 if patchnotes_feil and runde == "2":
     # Siste runde: aldri slipp en patchnote som lover noe som ikke er laget. Nøytral tekst i stedet for å stoppe det som er ferdig.

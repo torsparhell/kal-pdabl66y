@@ -1340,7 +1340,7 @@ class Funksjonstester {
     fun poeng_oppgaveUtenPoengEtterbetales() {
         val i = LocalDate.now()
         Lager.erstatt(ctx, Data(oppgaver = listOf(
-            Oppgave(id = "g1", tittel = "Pakke julegaver", frist = i.minusDays(3), opprettet = i.minusDays(8), gjort = true),
+            Oppgave(id = "g1", tittel = "Ferdig testsak", frist = i.minusDays(3), opprettet = i.minusDays(8), gjort = true),
             Oppgave(id = "g2", tittel = "Ny sak", planlagt = i, opprettet = i),
         )))
         rule.setContent { VanerTema { VanerApp() } }
@@ -1366,30 +1366,30 @@ class Funksjonstester {
         assertTrue("Langtidspoeng beholdes", finnes("16 langtidspoeng"))
         trykk("Belønninger ›")
         assertTrue(finnes("Ingen belønninger ennå", substring = true))
-        // Ny belønning: Pusling, 5 daglige poeng.
+        // Ny belønning: Testpremie, 5 daglige poeng.
         trykk("Ny belønning")
-        rule.onAllNodes(hasSetTextAction())[0].performTextInput("Pusling"); rule.onAllNodes(hasSetTextAction())[1].performTextInput("5"); rule.waitForIdle()
+        rule.onAllNodes(hasSetTextAction())[0].performTextInput("Testpremie"); rule.onAllNodes(hasSetTextAction())[1].performTextInput("5"); rule.waitForIdle()
         trykk("Lagre")
-        assertEquals(listOf(Belonning(data().belonninger[0].id, "Pusling", 5, PoengType.DAG)), data().belonninger)
-        assertTrue("Pusling med egen pris vises i lista", finnes("Pusling", substring = true))
-        // Ny belønning: Sushi, 12 langtidspoeng.
+        assertEquals(listOf(Belonning(data().belonninger[0].id, "Testpremie", 5, PoengType.DAG)), data().belonninger)
+        assertTrue("Testpremie med egen pris vises i lista", finnes("Testpremie", substring = true))
+        // Ny belønning: Storpremie, 12 langtidspoeng.
         trykk("Ny belønning")
-        rule.onAllNodes(hasSetTextAction())[0].performTextInput("Sushi"); rule.onAllNodes(hasSetTextAction())[1].performTextInput("12"); rule.waitForIdle()
+        rule.onAllNodes(hasSetTextAction())[0].performTextInput("Storpremie"); rule.onAllNodes(hasSetTextAction())[1].performTextInput("12"); rule.waitForIdle()
         // Treff 0 er saldokortet, 1 er valget i skjemaet (overskriftene for seksjonene kommer etter skjemaet).
         rule.onAllNodesWithText("Langtidspoeng", useUnmergedTree = true)[1].performClick(); rule.waitForIdle()
         trykk("Lagre")
         assertEquals(PoengType.LANG, data().belonninger[1].type); assertEquals(12, data().belonninger[1].pris)
-        // Bruk Pusling: 6 - 5 = 1 daglig poeng igjen. En ny gang er det ikke nok.
-        rule.onAllNodes(hasContentDescription("Bruk Pusling")).onFirst().performClick(); rule.waitForIdle()
+        // Bruk Testpremie: 6 - 5 = 1 daglig poeng igjen. En ny gang er det ikke nok.
+        rule.onAllNodes(hasContentDescription("Bruk Testpremie")).onFirst().performClick(); rule.waitForIdle()
         assertEquals(1, data().dagPoeng(i)); assertEquals(16, data().langPoeng()); assertEquals(1, data().brukt.size)
-        rule.onAllNodes(hasContentDescription("Bruk Pusling")).onFirst().assertIsNotEnabled()
-        // Bruk Sushi: 16 - 12 = 4 langtidspoeng, daglige uendret.
-        rule.onAllNodes(hasContentDescription("Bruk Sushi")).onFirst().performClick(); rule.waitForIdle()
+        rule.onAllNodes(hasContentDescription("Bruk Testpremie")).onFirst().assertIsNotEnabled()
+        // Bruk Storpremie: 16 - 12 = 4 langtidspoeng, daglige uendret.
+        rule.onAllNodes(hasContentDescription("Bruk Storpremie")).onFirst().performClick(); rule.waitForIdle()
         assertEquals(4, data().langPoeng()); assertEquals(1, data().dagPoeng(i))
         // Angre gir poengene tilbake. «Brukt» ligger nederst i lista; hun folder seksjonene sammen for å nå den.
         rule.onAllNodes(hasClickLabel("Skjul Daglige poeng")).onFirst().performClick(); rule.waitForIdle()
         rule.onAllNodes(hasClickLabel("Skjul Langtidspoeng")).onFirst().performClick(); rule.waitForIdle()
-        rule.onAllNodes(hasContentDescription("Angre Sushi")).onFirst().performClick(); rule.waitForIdle()
+        rule.onAllNodes(hasContentDescription("Angre Storpremie")).onFirst().performClick(); rule.waitForIdle()
         assertEquals(16, data().langPoeng())
         // Lagret og lest inn igjen, og flettet mellom telefoner.
         val lest = Lager.fraJson(Lager.tilJson(data()))
@@ -1405,36 +1405,36 @@ class Funksjonstester {
     fun belonninger_toSeksjonerSomFoldes_ogSorteringAlfabetiskEllerPris() {
         Innstillinger.settBelonningerSorterPris(ctx, false); Innstillinger.settFoldedeBelonninger(ctx, emptySet())
         Lager.erstatt(ctx, Data(belonninger = listOf(
-            Belonning("1", "Zebra-puslespill", 2, PoengType.DAG),
+            Belonning("1", "Å-premie", 2, PoengType.DAG),
             Belonning("2", "Bok", 30, PoengType.LANG),
-            Belonning("3", "Gaming", 9, PoengType.DAG),
-            Belonning("4", "Aks-sushi", 40, PoengType.LANG),
-            Belonning("5", "Kino", 20, PoengType.LANG),
+            Belonning("3", "B-premie", 9, PoengType.DAG),
+            Belonning("4", "A-premie", 40, PoengType.LANG),
+            Belonning("5", "D-premie", 20, PoengType.LANG),
         )))
         rule.setContent { VanerTema { VanerApp() } }
         rule.waitForIdle()
         trykk("Belønninger ›")
         fun y(navn: String) = rule.onAllNodesWithText(navn, substring = true, useUnmergedTree = true).onFirst().fetchSemanticsNode().boundsInRoot.top
         // Alfabetisk er standard, i begge seksjoner.
-        assertTrue(y("Gaming") < y("Zebra-puslespill"))
-        assertTrue(y("Aks-sushi") < y("Bok") && y("Bok") < y("Kino"))
+        assertTrue(y("B-premie") < y("Å-premie"))
+        assertTrue(y("A-premie") < y("Bok") && y("Bok") < y("D-premie"))
         // Seksjonene står i rekkefølgen daglige, så langtidspoeng.
-        assertTrue(y("Zebra-puslespill") < y("Aks-sushi"))
+        assertTrue(y("Å-premie") < y("A-premie"))
         // Etter pris: billigst først.
         trykk("Etter pris")
         assertTrue(Innstillinger.belonningerSorterPris(ctx))
-        assertTrue(y("Zebra-puslespill") < y("Gaming"))
-        assertTrue(y("Kino") < y("Bok") && y("Bok") < y("Aks-sushi"))
+        assertTrue(y("Å-premie") < y("B-premie"))
+        assertTrue(y("D-premie") < y("Bok") && y("Bok") < y("A-premie"))
         trykk("Alfabetisk")
         assertFalse(Innstillinger.belonningerSorterPris(ctx))
         // Fold sammen Daglige poeng: de forsvinner, langtidspoeng blir.
         rule.onAllNodes(hasClickLabel("Skjul Daglige poeng")).onFirst().performClick(); rule.waitForIdle()
-        assertFalse(finnes("Gaming", substring = true)); assertTrue(finnes("Bok", substring = true))
+        assertFalse(finnes("B-premie", substring = true)); assertTrue(finnes("Bok", substring = true))
         assertEquals(setOf("DAG"), Innstillinger.foldedeBelonninger(ctx))
         // Fold ut igjen, og fold langtidspoeng.
         rule.onAllNodes(hasClickLabel("Vis Daglige poeng")).onFirst().performClick(); rule.waitForIdle()
         rule.onAllNodes(hasClickLabel("Skjul Langtidspoeng")).onFirst().performClick(); rule.waitForIdle()
-        assertTrue(finnes("Gaming", substring = true)); assertFalse(finnes("Bok", substring = true))
+        assertTrue(finnes("B-premie", substring = true)); assertFalse(finnes("Bok", substring = true))
         assertEquals(setOf("LANG"), Innstillinger.foldedeBelonninger(ctx))
         // Belønningene er urørt av folding og sortering.
         assertEquals(5, data().belonninger.size)

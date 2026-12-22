@@ -9,7 +9,7 @@
 - Bilder: lagres bare på telefonen (`filesDir/bilder`), komprimert til høyst 1280 px. Kontoen vet bare at bildet er tatt.
 - Claude-knapp: chatten ligger i `trening_meldinger` (`app = 'hard75'`), live-svar fra Edge-funksjonen `trening-claude`,
   ønsker bygges av `.github/workflows/trening-claude.yml` med den harde kontrollen (hvert ønske = ett krav).
-- Elisabeths data er hellige: Tor skal aldri se dem. Testene bruker bare oppdiktede data.
+- Elisabeths data er hellige: Tor skal aldri se dem. Testene bruker bare oppdiktede data. Ingenting privat i repoet: se `vaner-android/REGLER.md`.
 
 ## Nytt i 0.1.9
 - **Kosthold med navn:** `Regler.kostholdNavn` (fritekst, lagres i `trening_data` sammen med reglene, beholdes når variant byttes). Felt i Profil under «Følg kostholdet»; navnet står som undertekst på kostholdsflisa på I dag og i regelsammendraget.

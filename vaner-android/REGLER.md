@@ -13,6 +13,9 @@ Tor: «du skal aldri ha mitt ja for design hos Elisabeth, det er det hun som må
 - Spør aldri Tor om designendringer i Vaner, og lag ingen skisser til ham for Vaner.
 - Ikke foreslå designendringer for Elisabeth heller før tidligst 13.01.2027. Designfunn i feilregisteret blir stående som `sett` med notat til da; feilretting som ikke endrer design går som før.
 
+## Ingenting privat i repoet (22.12.2026)
+Gjelder alle appene hennes. Repoet er offentlig, også commit-meldingene: aldri sitat fra meldingene hennes, tall, navn eller datoer fra kontoen, eller noe om helsa hennes – i kode, kommentarer, tester, patchnotes, README eller commit. Skriv hva appen gjør. Testdata skal være tydelig oppdiktet. `.github/scripts/privat-sjekk.py` stopper sitater før push (kjøres av `feil-sjekk.py` og byggejobbene).
+
 Les denne før du endrer noe i `vaner-android/`. «Elisabeths data er hellige» står fortsatt i `CLAUDE.md` og gjelder alltid.
 
 Vaner (habittracker for Elisabeth) er bare Android: `vaner-android/`, pakkenavn `no.sparhell.vaner`, workflow `vaner-android.yml` (AAB som GitHub-release `vaner-android`, lastes opp i Google Play Console → Intern testing).
