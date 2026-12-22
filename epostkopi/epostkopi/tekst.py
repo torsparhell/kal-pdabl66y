@@ -151,7 +151,10 @@ class Vedleggsleser:
                 linje = p.stdout.readline()
             finally:
                 vakt.cancel()
-            return json.loads(linje) if linje else ""
+            if not linje:       # stoppet på tiden: ny prosess ved neste vedlegg
+                self.lukk()
+                return ""
+            return json.loads(linje)
         except (OSError, ValueError):
             self.lukk()
             return ""
