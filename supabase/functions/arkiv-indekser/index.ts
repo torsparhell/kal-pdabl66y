@@ -114,7 +114,11 @@ async function mappesti(token: string, forelder: string | undefined, disk: strin
 }
 
 // ---------------- Tekst ut av filene ----------------
-type Uttrekk = { sider: string[]; medSidetall: boolean };
+type Uttrekk = { sider: string[]; medSidetall: boolean; delvis?: string };
+// Edge dreper arbeideren etter ca. 2 s regnetid. Tunge filer leses derfor så langt budsjettet rekker (og merkes «delvis lest»)
+// i stedet for å bli drept gang på gang (22.12.2026).
+const REGNETID_MS = 1000;
+const XLSX_LETT_BYTES = 300 * 1024;   // større regneark: bare tekstene (sharedStrings), ikke hele arket
 
 const G_EKSPORT: Record<string, string> = {
   "application/vnd.google-apps.document": "text/plain",
@@ -134,8 +138,23 @@ async function trekkUt(mime: string, bytes: Uint8Array): Promise<Uttrekk> {
   if (mime === "application/pdf") {
     const { getDocumentProxy, extractText } = await import("npm:unpdf@0.12.1");
     const pdf = await getDocumentProxy(bytes);
-    const { text } = await extractText(pdf, { mergePages: false });
-    return { sider: (Array.isArray(text) ? text : [text]).map((s: unknown) => String(s ?? "")), medSidetall: true };
+    if (bytes.length < 1024 * 1024) {
+      const { text } = await extractText(pdf, { mergePages: false });
+      return { sider: (Array.isArray(text) ? text : [text]).map((s: unknown) => String(s ?? "")), medSidetall: true };
+    }
+    // Stor PDF: side for side, og stopp når regnetiden er brukt opp.
+    const sider: string[] = [];
+    let brukt = 0, delvis: string | undefined;
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const t0 = performance.now();
+      const side = await pdf.getPage(i);
+      const innhold = await side.getTextContent();
+      sider.push(innhold.items.map((x: any) => (x.str ?? "") + (x.hasEOL ? "\n" : "")).join(""));
+      try { side.cleanup(); } catch { /* ikke viktig */ }
+      brukt += performance.now() - t0;
+      if (brukt > REGNETID_MS && i < pdf.numPages) { delvis = `${i} av ${pdf.numPages} sider`; break; }
+    }
+    return { sider, medSidetall: true, delvis };
   }
   if (mime === DOCX) {
     const mammoth = (await import("npm:mammoth@1.8.0")).default;
@@ -148,6 +167,13 @@ async function trekkUt(mime: string, bytes: Uint8Array): Promise<Uttrekk> {
     const filer = unzipSync(bytes, { filter: (f: { name: string }) => /^ppt\/slides\/slide\d+\.xml$/.test(f.name) });
     const navn = Object.keys(filer).sort((a, b) => Number(a.match(/\d+/)![0]) - Number(b.match(/\d+/)![0]));
     return { sider: navn.map((n) => xmlTekst(strFromU8(filer[n]))), medSidetall: true };
+  }
+  if (mime === XLSX && bytes.length > XLSX_LETT_BYTES) {
+    const { unzipSync, strFromU8 } = await import("npm:fflate@0.8.2");
+    const filer = unzipSync(bytes, { filter: (f: { name: string }) => f.name === "xl/sharedStrings.xml" });
+    const x = filer["xl/sharedStrings.xml"];
+    const tekst = x ? xmlTekst(strFromU8(x).slice(0, MAKS_TEGN).replace(/<\/si>/g, "\n")) : "";
+    return { sider: [tekst], medSidetall: false, delvis: "bare tekstene, ikke tallene (stort regneark)" };
   }
   if (mime === XLSX) {
     const XLSXlib = await import("npm:xlsx@0.18.5");
@@ -275,7 +301,8 @@ async function lesFil(token: string, id: string, sig: AbortSignal): Promise<Resu
     return await lagre({ status: "trenger_ocr", tegn: lest, feil: `${u.sider.length} sider uten tekstlag` }, null, antSider);
   }
   if (lest < 20) return await lagre({ status: "tom", tegn: lest }, null, antSider);
-  return await lagre({ status: "ok", biter: biter.length, tegn: biter.reduce((n, b) => n + b.tekst.length, 0) }, biter, antSider);
+  return await lagre({ status: "ok", biter: biter.length, tegn: biter.reduce((n, b) => n + b.tekst.length, 0),
+    feil: u.delvis ? "delvis lest: " + u.delvis : undefined }, biter, antSider);
 }
 
 // ---------------- Køen ----------------
