@@ -220,11 +220,18 @@ final class KontingentOgVippsTester: XCTestCase {
         XCTAssertEqual(97 + 49 - v.sumOverfort + v.sumGebyr7770, 0)
         XCTAssertEqual(v.arrangementer, "A og B")
     }
-    func testVentendeOverforingTasUtForDenSendes() {
+    /// Jobben står i lageret til serveren har svart, og hver banklinje og hvert arrangement har sin egen nøkkel, så et nytt
+    /// forsøk aldri fører overføringen to ganger (feiljakt 2026-12-22-ko4-regnskap-2). Før ble den tatt ut før den ble sendt.
+    func testVentendeOverforingStaarTilSvaretErKommet() {
         VippsOmforVenter.lagre([])
         let a = VippsOmforVenter(navn: "A", dato: "2026-12-31", linjer: [["belop": 1.5]], ider: [1, 2]), b = VippsOmforVenter(navn: "A", dato: "2027-01-01", linjer: [], ider: [3])
-        VippsOmforVenter.lagre([a, b]); VippsOmforVenter.taUt(a)
-        XCTAssertEqual(VippsOmforVenter.alle().map(\.dato), ["2027-01-01"])
+        VippsOmforVenter.lagre([a, b])
+        XCTAssertEqual(VippsOmforVenter.alle().map(\.dato), ["2026-12-31", "2027-01-01"])
+        XCTAssertEqual(VippsOmforVenter.alle().first?.ider, [1, 2]); XCTAssertEqual(VippsOmforVenter.alle().first?.linjer.first?["belop"] as? Double, 1.5)
+        XCTAssertEqual(VippsOmforVenter.nokkel(linje: 1, arrangement: "A"), VippsOmforVenter.nokkel(linje: 1, arrangement: "A"))
+        XCTAssertNotEqual(VippsOmforVenter.nokkel(linje: 1, arrangement: "A"), VippsOmforVenter.nokkel(linje: 1, arrangement: "B"))
+        XCTAssertNotEqual(VippsOmforVenter.nokkel(linje: 1, arrangement: "A"), VippsOmforVenter.nokkel(linje: 2, arrangement: "A"))
+        VippsOmforVenter.lagre([]); XCTAssertTrue(VippsOmforVenter.alle().isEmpty)
     }
 }
 
