@@ -96,3 +96,5 @@ tasks.withType<Test>().configureEach {
         showStandardStreams = false
     }
 }
+
+// prøve
