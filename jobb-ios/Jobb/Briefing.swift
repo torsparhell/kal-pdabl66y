@@ -86,15 +86,16 @@ extension WebStore {
     func trainsChanged(_ list: [NextTrain]) {
         // Samme tognummer går flere dager: lok, lengde, vekt og ATC-tall fra forrige avgang skal aldri stå på den neste
         // (kontroll 2026-12-22-ko-jobb-2). Første avgang i lista er den opplysningene gjelder.
-        var sett = Set<String>()
+        var sett = Set<String>(), tomt = false
         for t in list where sett.insert(t.id).inserted {
             if let forrige = infoDato[t.id], forrige != t.date {
-                trainInfo[t.id] = nil
+                if trainInfo[t.id] != nil { trainInfo[t.id] = nil; tomt = true }
                 vendingShorts[t.id] = nil
                 lokVarselSig[t.id] = nil
             }
             infoDato[t.id] = t.date
         }
+        if tomt { pushInfoToTopas() }   // Tog- og Dagsverk-siden har sin egen kopi og viste ellers gårsdagens lok videre (ko-jobb-6)
         JobbWidgetData.publiser(list, info: trainInfo, okt: okt, togLest: true)
         guard !list.isEmpty else {
             if !nextTrains.isEmpty { nextTrains = []; pushMineTog() }
