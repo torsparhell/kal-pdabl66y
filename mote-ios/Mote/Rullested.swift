@@ -14,12 +14,11 @@ struct Rullested: Codable, Equatable {
 
     private static let nokkel = "moteRulletTil"
     /// Stedet brukes én gang per oppstart: åpner han møtet selv senere, åpner det på toppen som før.
-    @MainActor static var hentet = false
+    @MainActor static var brukt = false
 
+    /// Stedet i møtet ved første åpning etter oppstart. nil ellers.
     @MainActor static func hent(_ mote: String) -> Rullested? {
-        guard !hentet else { return nil }
-        hentet = true
-        guard let d = UserDefaults.standard.data(forKey: nokkel), let s = try? JSONDecoder().decode(Rullested.self, from: d),
+        guard !brukt, let d = UserDefaults.standard.data(forKey: nokkel), let s = try? JSONDecoder().decode(Rullested.self, from: d),
               s.mote == mote else { return nil }
         return s
     }
@@ -59,6 +58,7 @@ final class RullevaktView: UIView {
         super.init(frame: .zero)
         isUserInteractionEnabled = false
         skalTil = Rullested.hent(mote)
+        Rullested.brukt = true
         NotificationCenter.default.addObserver(self, selector: #selector(lagreNa), name: UIApplication.willResignActiveNotification, object: nil)
     }
     required init?(coder: NSCoder) { nil }
@@ -145,6 +145,48 @@ final class RullevaktView: UIView {
         let rader = l.indexPathsForVisibleItems.compactMap { ip in l.layoutAttributesForItem(at: ip).map { (ip, $0.frame) } }
         guard let (ip, r) = rader.filter({ $0.1.maxY > topp + 1 }).min(by: { $0.1.minY < $1.1.minY }) else { return }
         Rullested.lagre(Rullested(mote: mote, seksjon: ip.section, rad: ip.item, y: topp - r.minY))
+    }
+}
+#endif
+
+#if os(macOS)
+import AppKit
+
+extension View {
+    /// Settes på rulleflata i møtet (Magasin).
+    func huskerRullested(_ mote: String) -> some View { modifier(RullevaktMac(mote: mote)) }
+}
+
+private struct RullevaktMac: ViewModifier {
+    let mote: String
+    /// Stedet er med fra første tegning
+    @State private var plass: ScrollPosition
+    @State private var naa: Double?
+    @State private var lagring: Task<Void, Never>?
+
+    init(mote: String) {
+        self.mote = mote
+        _plass = State(initialValue: Rullested.hent(mote).map { ScrollPosition(y: $0.y) } ?? ScrollPosition())
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .scrollPosition($plass)
+            .onScrollGeometryChange(for: Double.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in
+                naa = y
+                lagring?.cancel()
+                lagring = Task {
+                    try? await Task.sleep(for: .milliseconds(400))
+                    if !Task.isCancelled { lagre() }
+                }
+            }
+            .onAppear { Rullested.brukt = true }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in lagre() }
+    }
+
+    private func lagre() {
+        guard let naa else { return }
+        Rullested.lagre(naa > 8 ? Rullested(mote: mote, y: naa) : nil)
     }
 }
 #endif

@@ -37,4 +37,5 @@ jobs:
       - run: |
           [ "$RUNNER_ENVIRONMENT" != self-hosted ] || exit 1
           XC=$(ls -d /Applications/Xcode*27*.app | grep -vi "beta\|candidate" | sort -V | tail -1); export DEVELOPER_DIR="$XC/Contents/Developer"
+          swiftc -swift-version 5 -target arm64-apple-macos26.0 mote-ios/Mote/Rullested.swift rulletest/mac/main.swift -o /tmp/rm && perl -e 'alarm 60; exec @ARGV' /tmp/rm || true
           tester/kjor.sh Gjoreliste 2>&1 | tail -60

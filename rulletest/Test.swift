@@ -31,22 +31,22 @@ import UIKit
         await vent(1); await SBMote.last(); skriv("vindu \(vindu?.bounds.size ?? .zero)")
         let enkel = { SBMote.side { MoteView(moteId: "m1") } }
         for y in [420.0, 1100, 5000] {
-            Rullested.lagre(nil); Rullested.hentet = false
+            Rullested.lagre(nil); Rullested.brukt = false
             await start("for-\(Int(y))", enkel()); await rull(y); await slutt()
-            Rullested.hentet = false
+            Rullested.brukt = false
             await start("etter-\(Int(y))", enkel()); await slutt()
         }
         // hele appen, møtet er valgt fra før (som SceneStorage gir)
-        Rullested.lagre(nil); Rullested.hentet = false
+        Rullested.lagre(nil); Rullested.brukt = false
         await start("app-for", SBMote.hoved()); await rull(900); await slutt()
-        Rullested.hentet = false
+        Rullested.brukt = false
         await start("app-etter", SBMote.hoved())
         await start2(); await slutt()
         // bare én gang: åpnes på toppen
         await start("andre-gang", SBMote.hoved()); await slutt()
         // sakene kommer senere
         let s = SBMote.store.saker["m1"]; SBMote.store.saker["m1"] = nil
-        Rullested.lagre(Rullested(mote: "m1", seksjon: 2, rad: 3, y: 10)); Rullested.hentet = false
+        Rullested.lagre(Rullested(mote: "m1", seksjon: 2, rad: 3, y: 10)); Rullested.brukt = false
         Task { await vent(0.6); if SBMote.store.saker["m1"] == nil { SBMote.store.saker["m1"] = s } ; skriv("  (sakene kom)") }
         await start("sent", enkel()); await slutt()
         // systemets egen ScrollPosition
