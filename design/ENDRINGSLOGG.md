@@ -1240,3 +1240,9 @@ Hele beskrivelsen: `brev-windows/DESIGN.md` «Ni ting uten skisse». Ikke prøvd
 - «Legg til»/«Avvis» (Ny på lenken) og «Prøv igjen» i søket bruker KnappEtikett.
 - Angre: revert commiten «Almanakk … (felles kalender): ytelse og Slett fra langt trykk» fra 22.12.2026.
 - Runde 2 samme natt: ingen tekster med «…» igjen i kalenderen («Sletter», «Søker», «Henter gjentakelse», «3 til»), høyreklikkmenyen i måneden på Mac og «Legg ved»-menyen har symboler i stedet for prikker, «Fant ikke Jobb-appen» vises som banner øverst i kortet med «Prøv igjen» (ikke rød tekst), og knappen «Gi tilgang til e-posten» i kortet bruker KnappEtikett med kontoen på en egen linje over. Menylinjefeltet på Mac lagrer i bakgrunnen som hurtigvinduet. Angre: revert commiten «Almanakk … runde 2» fra 22.12.2026.
+
+## 22.12.2026 – Brev iOS 0.231 / Mac 0.188: ytelse og Slett i kalendervinduet på Mac
+- **Endrer oppførsel, Mac:** Slett i Brevs kalendervindu bruker samme boks som hendelseskortet og Almanakk (`felles/Kalender/SlettValg.swift`): enkle hendelser slettes med en gang med angre-boble; serier og møter med andre får valgene uten tittel, med «og send avlysning» på knappene når deltakerne får beskjed og «Skjul bare i min kalender».
+- **Endrer oppførsel:** sammenfoldede e-poster i en samtale hentes fra serveren først når de åpnes (invitasjoner, møtesvar og reaksjoner hentes som før). Ligger de på enheten, vises de som før.
+- Tallene for «treff» i regel- og filterskjermene på iPhone oppdateres 0,3 s etter siste tastetrykk, som på Mac. Resten er fart uten synlig endring. Ingen skjermer, knapper eller menyer er flyttet.
+- Angre: revert commitene «Brev iOS/Mac: ytelse …» og «Brev Mac: sletteboksen …» fra 22.12.2026.

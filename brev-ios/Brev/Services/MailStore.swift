@@ -99,7 +99,7 @@ final class MailStore: ObservableObject {
             folderItems = Self.lesMappeCache() ?? [:]
             #endif
         } else if let cached = Self.loadCache() {
-            // Fila fra før 0.230 (innboks og mapper samlet)
+            // Fila fra før 0.231 (innboks og mapper samlet)
             items = cached.items
             folderItems = cached.folders
         }

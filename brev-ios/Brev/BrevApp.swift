@@ -115,6 +115,8 @@ struct BrevApp: App {
                 // Forhåndsvisninger og søketekst som venter på å bli skrevet (yt-brev-12, fe-brev-09)
                 PreviewDisk.skrivNå()
                 TekstIndeks.skrivNå()
+                // En kladd som nettopp ble minimert eller dratt ned, skal være skrevet før iOS fryser appen (yt-brev-10)
+                LocalDrafts.ventTilSkrevet()
             }
             if phase == .active {
                 // Delt til Brev uten at Brev ble åpnet automatisk: e-posten kommer opp nå (Tor 8.12.2026)

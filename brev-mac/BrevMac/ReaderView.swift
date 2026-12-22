@@ -224,6 +224,8 @@ struct ReaderView: View {
                 mail.lagreBilderVedApning(item, loaded)
                 await mail.scanIfNeeded(item, loaded)
             } catch {
+                // Kortet ble lukket eller åpnet mens det ble hentet: den nye oppgaven tar over, ikke vis feil
+                guard !Task.isCancelled else { return }
                 loadError = MailStore.describe(error)
             }
         }
