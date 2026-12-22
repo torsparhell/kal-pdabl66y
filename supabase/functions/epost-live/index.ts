@@ -411,7 +411,7 @@ async function utfør(e: any, svar: any): Promise<string[]> {
     gjort.push(`krysset av ${k.id}`);
   }
   // Ingen push for nye gjøremål (Tor 19.12.2026: «slutt å sende meg notifikasjoner for nye oppgaver») –
-  // de dukker bare opp i lista. varsle() står igjen ubrukt hvis han vil ha det tilbake.
+  // de dukker bare opp i lista.
   // Sted og notat på Tors egne hendelser som bare har tittel
   for (const k of (svar.kalender ?? []).slice(0, 2)) {
     if (!k?.id || !svar._lov?.hendelser?.includes(k.id) || (!k.sted && !k.notat)) continue;
@@ -621,15 +621,6 @@ async function googleToken(konto: string): Promise<string> {
   const tj = await t.json();
   if (!tj.access_token) throw new Error("Google-innloggingen må fornyes i Brev (" + (tj.error ?? t.status) + ")");
   return tj.access_token;
-}
-
-async function varsle(tittel: string, taskId: string | null) {
-  const [n] = await sql`select decrypted_secret from vault.decrypted_secrets where name = 'gjoreliste_push_nokkel'`;
-  const r = await fetch(`${URL_}/functions/v1/gjoreliste-push`, { method: "POST",
-    headers: { "content-type": "application/json", "x-gjoreliste-push": n?.decrypted_secret ?? "" },
-    body: JSON.stringify({ varsel: { tittel: "Nytt gjøremål", tekst: tittel, task_id: taskId } }) });
-  if (!r.ok) throw new Error(`gjoreliste-push svarte ${r.status}`);
-  await r.body?.cancel();
 }
 
 // Bare sted og notat – aldri tid, tittel, påminnelser eller gjester; ingen e-post til gjestene

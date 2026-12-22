@@ -160,7 +160,6 @@ async function icloudAlbum(adresse: string) {
 //   finn      – (v8) søk: entiteter og integrasjoner som matcher x-claude-ekstra.regex,
 //               personer, notify-tjenester, og konfig for automasjoner som matcher
 //   kjor      – (v9) kjører vedlikeholdssteg (ws/rest/vent) fra hjem_innstillinger (ekstra.oppskrift)
-//   vlc       – installerer og starter VLC-tillegget
 //   oppsett   – bruker en oppskrift i hjem_innstillinger (id = x-claude-ekstra.oppskrift,
 //               standard «lydbok-oppsett»): hjelpere, script, automasjoner, slå av/på.
 //               Tor har godkjent at Claude vedlikeholder Home Assistant (30.11.2026).
@@ -361,26 +360,6 @@ async function claudeSjekk(req: Request) {
       ut.input_number = inum.result;
       ut.timer = tim.result;
     } catch (e) { ut.ws_feil = (e as Error).message; }
-    return svar(ut);
-  }
-
-  if (modus === "vlc") {
-    // Installerer og starter VLC-tillegget via Supervisor (websocket supervisor/api). Tor godkjente 30.11.2026.
-    const logg: unknown[] = [];
-    try {
-      const steg = [
-        { type: "supervisor/api", endpoint: "/store/addons/core_vlc", method: "get" },
-        { type: "supervisor/api", endpoint: "/store/addons/core_vlc/install", method: "post", timeout: null },
-        { type: "supervisor/api", endpoint: "/addons/core_vlc/options", method: "post", data: { boot: "auto" } },
-        { type: "supervisor/api", endpoint: "/addons/core_vlc/start", method: "post", timeout: null },
-        { type: "supervisor/api", endpoint: "/addons/core_vlc/info", method: "get" },
-        { type: "supervisor/api", endpoint: "/audio/info", method: "get" },
-      ];
-      const res = await haWs(steg, 140000);
-      res.forEach((r, i) => logg.push({ steg: steg[i].endpoint, ok: r.success, feil: r.error,
-        data: r.success ? (i === 0 || i === 4 ? { navn: r.result?.name, versjon: r.result?.version, state: r.result?.state, installert: r.result?.installed, audio_output: r.result?.audio_output } : i === 5 ? r.result : undefined) : undefined }));
-    } catch (e) { logg.push({ feil: (e as Error).message }); }
-    ut.logg = logg;
     return svar(ut);
   }
 

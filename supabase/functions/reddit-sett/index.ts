@@ -68,11 +68,5 @@ Deno.serve(async (req) => {
     if (error) return svar({ feil: error.message }, 500);
     return svar({ lagret: rader.length });
   }
-  if (b.handling === "diagnose") {
-    // Midlertidig (19.12.2026): hvordan RES har bygget Reddit-siden, så Claude kan rette layouten uten å se siden.
-    const { error } = await db.from("app_feil").insert({ app: "tors-verktoy", plattform: "chrome", versjon: String(b.versjon || ""),
-      sted: "reddit-diagnose", melding: "reddit-diagnose", detaljer: b.info ?? null });
-    return error ? svar({ feil: error.message }, 500) : svar({ ok: true });
-  }
   return svar({ feil: "ukjent handling" }, 400);
 });

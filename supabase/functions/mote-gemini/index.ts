@@ -21,12 +21,10 @@ const svar = (status: number, body: unknown) =>
 
 const MODELLER = ["gemini-flash-latest", "gemini-3.5-flash", "gemini-flash-lite-latest"];
 
-async function nokkel(db: SupabaseClient): Promise<{ k: string; kilde: string }> {
-  const env = Deno.env.get("GEMINI_API_KEY")?.trim();
-  if (env) return { k: env, kilde: "hemmelighet" };
-  const { data } = await db.from("referat_settings").select("gemini_key");
-  const k = (data ?? []).map((r: { gemini_key: string | null }) => r.gemini_key ?? "").find((x) => x) ?? "";
-  return { k, kilde: k ? "tabell" : "mangler" };
+// Bare hemmeligheten i Supabase (reserven i tabellen referat_settings er fjernet 22.12.2026 – den var tom)
+function nokkel(): { k: string; kilde: string } {
+  const k = Deno.env.get("GEMINI_API_KEY")?.trim() ?? "";
+  return { k, kilde: k ? "hemmelighet" : "mangler" };
 }
 
 async function erTor(db: SupabaseClient, req: Request): Promise<boolean> {
@@ -47,7 +45,7 @@ Deno.serve(async (req) => {
   const db = createClient(URL_, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
   try {
     if (!(await erTor(db, req))) return svar(403, { feil: "Bare for Tor" });
-    const { k, kilde } = await nokkel(db);
+    const { k, kilde } = nokkel();
     if (req.method === "GET") return svar(200, { kilde });
     if (!k) return svar(200, { feil: "Gemini-nøkkelen mangler i Supabase (hemmeligheten GEMINI_API_KEY)", status: 401 });
 

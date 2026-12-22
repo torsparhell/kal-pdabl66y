@@ -4,7 +4,7 @@
 // Søket er SQL-funksjonen arkiv.sok(spørsmål). Se supabase/migrasjoner/2026-12-21-arkiv_skjema.sql.
 //
 // TETTE SKOTT:
-//  - Leser BARE de to diskene i DISKER (sjekker driveId på hver eneste fil og nekter alt annet).
+//  - Leser BARE de to diskene i arkiv.oppsett «disker» (sjekker driveId på hver eneste fil og nekter alt annet).
 //  - Skriver BARE i skjemaet arkiv. Leser ingen andre tabeller, med ETT unntak: googleTilgang() henter innloggingen til
 //    Google-kontoen som står i arkiv.oppsett («google_konto_id»). Ved flytting til et eget prosjekt byttes bare den funksjonen.
 //  - Filer der tittel eller mappesti tyder på personopplysninger, leses som alt annet, men MERKES (dokument.mulig_personsak
@@ -25,10 +25,20 @@ import postgres from "npm:postgres@3.4.5";
 declare const EdgeRuntime: any;
 declare const Supabase: any;
 
-const DISKER: Record<string, string> = {
-  "0ADEAeOHjOfwNUk9PVA": "Nye Arkivet",
-  "0AEvhLt0vyCQfUk9PVA": "Protokollarkivet",
-};
+// Diskene (ID → navn) står i arkiv.oppsett («disker»), ikke i koden, siden repoet er offentlig (22.12.2026).
+// Mangler raden, stopper alt: et tomt kart ville ellers sett ut som «ligger ikke på arkivdiskene» og slettet dokumentet.
+type Disker = Record<string, string>;
+export function lesDisker(verdi: unknown): Disker {
+  let d: unknown = null;
+  try { d = JSON.parse(String(verdi ?? "")); } catch { /* meldes under */ }
+  const par = d && typeof d === "object" && !Array.isArray(d) ? Object.entries(d) : [];
+  if (!par.length || par.some(([id, navn]) => !id.trim() || typeof navn !== "string" || !navn.trim())) throw new Error("arkiv.oppsett mangler «disker» (ID og navn)");
+  return Object.fromEntries(par) as Disker;
+}
+async function hentDisker(): Promise<Disker> {
+  const [o] = await sql`select verdi from arkiv.oppsett where nokkel = 'disker'`;
+  return lesDisker(o?.verdi);
+}
 
 // Tittel eller mappe som tyder på personopplysninger → dokumentet merkes (mulig_personsak), men leses.
 const PERSONVERN: [RegExp, string][] = [
@@ -225,6 +235,7 @@ export function delIBiter(sider: string[], medSidetall: boolean): { tekst: strin
 type Resultat = { status: string; biter?: number; tegn?: number; feil?: string };
 
 async function lesFil(token: string, id: string, sig: AbortSignal): Promise<Resultat> {
+  const disker = await hentDisker();   // først: uten kartet leses og slettes ingenting
   const mr = await drive(token, `files/${id}?supportsAllDrives=true&fields=id,name,mimeType,size,modifiedTime,driveId,parents,webViewLink,trashed`);
   if (!mr.ok) {
     const feil = "metadata: " + await driveFeil(mr);
@@ -234,7 +245,7 @@ async function lesFil(token: string, id: string, sig: AbortSignal): Promise<Resu
   const f = await mr.json();
 
   // SKOTTET: bare de to diskene. Alt annet nektes, og ingenting om fila lagres.
-  const disk = DISKER[f.driveId ?? ""];
+  const disk = disker[f.driveId ?? ""];
   if (!disk) {
     await sql`insert into arkiv.hoppet_over (drive_id, grunn) values (${id}, 'nektet: ligger ikke på arkivdiskene') on conflict (drive_id) do update set grunn = excluded.grunn, tid = now()`;
     await sql`delete from arkiv.dokument where drive_id = ${id}`;
@@ -350,7 +361,7 @@ async function finn(kjede: string) {
   const typer: Record<string, number> = {};
   try {
     const token = await googleTilgang();
-    for (const disk of Object.keys(DISKER)) {
+    for (const disk of Object.keys(await hentDisker())) {
       let side: string | undefined;
       do {
         const q = new URLSearchParams({ corpora: "drive", driveId: disk, includeItemsFromAllDrives: "true", supportsAllDrives: "true",
@@ -410,6 +421,7 @@ async function embed(nokkel: string, igjen: number, kjede: string, ledd: number)
 
 // Hvilke Google-kontoer når diskene? Bare ja/nei og tilgangsnivå – ingen filer, ingen innhold.
 async function sjekk() {
+  const disker = await hentDisker();
   const kontoer = await sql`select konto_id::text as id, epost from public.brev_push_kontoer where type = 'gmail' and hemmelighet_id is not null order by epost`;
   const ut = [];
   for (const k of kontoer) {
@@ -418,7 +430,7 @@ async function sjekk() {
       const token = await googleTilgang(k.id);
       const ti = await (await fetch("https://oauth2.googleapis.com/tokeninfo?access_token=" + token, { signal: AbortSignal.timeout(15000) })).json();
       rad.drive_lesing = /auth\/drive(\.readonly)?(\s|$)/.test(ti.scope ?? "");
-      for (const [id, navn] of Object.entries(DISKER)) {
+      for (const [id, navn] of Object.entries(disker)) {
         const r = await drive(token, `drives/${id}?fields=id`);
         rad[navn] = r.ok ? "ja" : await driveFeil(r);
       }

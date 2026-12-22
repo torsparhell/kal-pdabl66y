@@ -96,7 +96,7 @@ jobs:
   gjennomgang:
     if: inputs.jobb == 'gjennomgang'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 165   # høyst 70 min på tur under KI-sperra (vent_paa_plass), så selve gjennomgangen
     permissions:
       contents: read
     steps:

@@ -569,6 +569,34 @@ Følg instruks-felles og instruksen for delen nøyaktig. Gjør bare din del ({na
 """ + ERSTATNINGER
 
 
+def har_plass(brukt, foran, grense):
+    """Er det plass til én bit til under KI-sperra? 21.12.2026 brukte 34 biter i snitt 50 turer (høyst 101) – regn 60 per bit
+    som er i gang, og la 100 kall være igjen til de faste kjøringene."""
+    return brukt + (foran + 1) * 60 <= grense - 100
+
+
+def vent_paa_plass(rad, hoyst=70 * 60):
+    """En full gjennomgang starter over 30 biter samtidig, og til sammen går de over claude-proxys grense per time (Tors
+    kostnadssperre, endres ikke). Bitene som ikke får plass, venter her på tur i stedet for å stoppe midt i (fe-supabase-06)."""
+    slutt = time.monotonic() + hoyst
+    while True:
+        try:
+            r = sql(f"""select (select count(*) from public.ki_bruk where funksjon = 'claude-proxy' and tillatt and tid > now() - interval '1 hour')::int brukt,
+                (select count(*) from public.kreditt_kjoring where jobb like 'gjennomgang:%' and ferdig is null and id < {int(rad)}
+                    and startet > now() - interval '3 hours')::int foran,
+                (select maks_time from public.ki_grense where funksjon = 'claude-proxy')::int grense""")[0]
+        except Exception as e:   # sperra i proxyen gjelder uansett
+            print(f"::warning::Fikk ikke sjekket plassen under KI-sperra: {type(e).__name__}")
+            return
+        if har_plass(r["brukt"], r["foran"], r["grense"] or 1500):
+            return
+        if time.monotonic() > slutt:
+            print("::warning::Ventet lenge på plass under KI-sperra – starter likevel")
+            return
+        print(f"Venter på tur: {r['brukt']} kall siste time, {r['foran']} biter foran", flush=True)
+        time.sleep(60)
+
+
 def sql_verktoy(nokkel, jobb):
     """Verktøyet mcp__Supabase_uten_masing__execute_sql (samme navn som koblingen, så instruksene stemmer), men SQL-en
     kjøres som databasebrukeren «kjoring» av Edge-funksjonen kjoring-sql – ikke som administrator."""
@@ -694,6 +722,8 @@ def forbered(jobb):
     navn = f"{jobb}:{BIT}" if jobb in ("gjennomgang", "retting") else jobb
     rad = sql(f"insert into public.kreditt_kjoring (jobb, modell, github_kjoring) values ({lit(navn)}, {lit(MODELL[jobb])}, "
               f"{lit(os.environ.get('GITHUB_RUN_ID'))}) returning id")[0]["id"]
+    if jobb == "gjennomgang":
+        vent_paa_plass(rad)
     # Databasen: egen bruker «kjoring» gjennom Edge-funksjonen kjoring-sql (fra 20.12.2026). Bryteren kreditt_oppsett.db_bruker
     # = 'admin' gir den gamle måten (full administrator) hvis noe viktig stopper – bare som nødløsning (da får Claude nøkkelen).
     admin = sql("select db_bruker from public.kreditt_oppsett where id = 1")[0]["db_bruker"] == "admin"

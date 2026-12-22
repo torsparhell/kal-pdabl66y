@@ -258,7 +258,7 @@ select 'Kjøringene kan ikke slette eller tømme rader', count(*) = 0, string_ag
 
 insert into svar (prove, ok, merknad)
 select 'Kjøringene kan ikke skrive der noe sendes ut, styres eller åpnes (RSS, send senere, knapper, nøkler)', count(*) = 0, string_agg(t, ', ')
-  from unnest(array['innsamling.rss_kilder', 'public.brev_planlagt', 'public.hjem_innstillinger', 'public.klokke_nokler', 'public.reddit_nokkel', 'public.brev_push_oppsett',
+  from unnest(array['innsamling.rss_kilder', 'public.regnskap_regninger', 'public.brev_planlagt', 'public.hjem_innstillinger', 'public.klokke_nokler', 'public.reddit_nokkel', 'public.brev_push_oppsett',
     'public.mote_forslag', 'public.mote_forslag_svar', 'public.regnskap_fakturasending', 'public.regnskap_epost_konto', 'public.regnskap_kjente_adresser', 'public.poeng_regler',
     'public.planlagt_jobb', 'public.kreditt_oppsett', 'public.kjoring_nektet', 'innsamling.drive_kontoer', 'innsamling.engangskode']) t
  where has_table_privilege('kjoring', t, 'insert') or has_any_column_privilege('kjoring', t, 'update');
