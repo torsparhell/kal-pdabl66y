@@ -1,0 +1,34 @@
+name: Korttest (midlertidig, ko4)
+on:
+  push:
+    branches: ["ko4-korttest/**"]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: ["10","11"]
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 300 }
+      - run: |
+          mkdir -p /tmp/bt "$RUNNER_TEMP/ut"; cp korttest/* /tmp/bt/
+          python3 /tmp/bt/patch.py
+          sw_vers
+          XC=$(ls -d /Applications/Xcode*27*.app 2>/dev/null | grep -vi beta | sort -V | tail -1); [ -n "$XC" ] && export DEVELOPER_DIR="$XC/Contents/Developer"
+          xcodebuild build -project gjoreliste-mac/GjorelisteMac.xcodeproj -scheme GjorelisteMac -configuration Debug -destination "generic/platform=macOS" -derivedDataPath "$RUNNER_TEMP/dd" ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" > "$RUNNER_TEMP/b.log" 2>&1 || { grep -E "error:" "$RUNNER_TEMP/b.log" | sort -u | head -20 | while read l; do echo "::error::$l"; done; tail -30 "$RUNNER_TEMP/b.log"; exit 1; }
+          APP=$(find "$RUNNER_TEMP/dd/Build/Products/Debug" -maxdepth 1 -name "*.app" | head -1); BIN="$APP/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$APP/Contents/Info.plist")"
+          export UT="$RUNNER_TEMP/ut"
+          D=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Contents/Info.plist")
+          for V in ${{ matrix.ref }}; do export V
+            for r in 0 1 2 3; do START=1 RUNDE=$r perl -e 'alarm 30; exec @ARGV' "$BIN" >> "$RUNNER_TEMP/kjor.log" 2>&1 || true; done
+            SEK=300 perl -e 'alarm 440; exec @ARGV' "$BIN" >> "$RUNNER_TEMP/kjor.log" 2>&1 || true
+            defaults delete "$D" 2>/dev/null; rm -f "$HOME/Library/Application Support/gjoreliste-cache.json"
+          done
+          cat "$UT/logg.txt"
+          grep -vE "BILDE|AVVIK" "$RUNNER_TEMP/kjor.log" | tail -5
+          echo "::notice::$(grep FERDIG "$UT/logg.txt") · "
