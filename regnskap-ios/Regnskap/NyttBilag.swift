@@ -181,11 +181,11 @@ struct NyttBilagKnapp: ViewModifier {
             API.loggFeil("Sjekken etter opplasting feilet: \(norskFeil(error))", sted: "nytt-bilag")
         }
         // De uvisse som likevel kom fram, er trygt i Fiken: kopien slettes. Resten blir stående i køen.
-        ko.ryddFunnet(mine, innboks: store.data.innboks)
-        ko.kjenner(nye.map(\.document_id), unntatt: mine)
+        await ko.ryddFunnet(mine, innboks: store.data.innboks)
+        let gjenstar = ko.alle.contains { mine.contains($0.id) && $0.uvisst }
         if !feil.isEmpty { store.feil = "Ikke lastet opp: \(feil.joined(separator: "; ")). Kopien ligger øverst i Innboks." }
         // Uvisst etter tidsavbrudd: si det som er sant. «Prøv igjen» ser etter i Fiken-innboksen og laster opp kopien hvis den mangler.
-        if !uvisse.isEmpty && nye.count < ventet {
+        if !uvisse.isEmpty && (gjenstar || nye.count < ventet) {
             let hva = hentere.count == 1 ? "bilaget" : "fil " + uvisse.map(String.init).joined(separator: ", ")
             uvisst = "Usikkert om \(hva) kom fram til Fiken (tidsavbrudd). Kopien ligger øverst i Innboks."
         }
@@ -329,29 +329,38 @@ final class VentendeBilag: ObservableObject {
 
     fileprivate func angreSlett(_ id: String) { skjulte.remove(id) }
 
-    /// Ligger fila alt i Fiken-innboksen? Samme navn som vi ga den, på et bilag som ikke var der da fila ble laget.
-    private func finnes(_ r: Rad, i innboks: [Bilag]) -> Bool {
+    /// Bilagene i Fiken-innboksen som KAN være fila: samme navn som vi ga den, og ikke der da fila ble laget.
+    private func mulige(_ r: Rad, i innboks: [Bilag]) -> [Bilag] {
         let stamme = String(r.navn.dropLast(r.endelse.count + 1))
         let kjente = Set(r.fra)
-        return innboks.contains { b in
+        return innboks.filter { b in
             guard !kjente.contains(b.document_id) else { return false }
             return b.filnavn == r.navn || b.filnavn == stamme || b.navn == r.navn || b.navn == stamme
         }
     }
 
-    /// Uvisse rader som likevel kom fram, er trygt i Fiken: kopien slettes
-    func ryddFunnet(_ ider: [String], innboks: [Bilag]) {
-        let funnet = alle.filter { ider.contains($0.id) && $0.uvisst && !laster.contains($0.id) && finnes($0, i: innboks) }
-        for r in funnet { fjern(r.id) }
-    }
-
-    /// Nye bilag som hører til andre filer: de andre radene skal ikke tro at det er dem (samme dato gir samme navn)
-    func kjenner(_ dokumenter: [Int], unntatt: [String]) {
-        guard !dokumenter.isEmpty else { return }
-        for i in alle.indices where !unntatt.contains(alle[i].id) {
-            alle[i].fra = Array(Set(alle[i].fra).union(dokumenter))
-            skriv(alle[i])
+    /// Uvisse rader som likevel kom fram, er trygt i Fiken: kopien slettes – men bare når innholdet i Fiken er byte for byte
+    /// likt kopien. Navnet er bare datoen («Kvittering 22.12.2026.jpg»), så to bilder tatt samme dag heter det samme: kom det
+    /// ene fram, ble før kopien av begge slettet, og den andre kvitteringen var borte (feiljakt 2026-12-22-ko-regnskap-4).
+    /// Svarer med radene som ikke lot seg sjekke (Fiken svarte ikke) – de skal verken slettes eller sendes på nytt nå.
+    @discardableResult
+    func ryddFunnet(_ ider: [String], innboks: [Bilag]) async -> Set<String> {
+        var usjekket: Set<String> = []
+        for r in alle where ider.contains(r.id) && r.uvisst && !laster.contains(r.id) {
+            let like = mulige(r, i: innboks)
+            guard !like.isEmpty else { continue }
+            let url = Self.filUrl(r)
+            guard let min = await Task.detached(operation: { try? Data(contentsOf: url) }).value else { continue }
+            for b in like {
+                guard let fil = try? await API.fil(bilag: b.document_id) else { usjekket.insert(r.id); continue }
+                guard fil.0 == min else { continue }
+                usjekket.remove(r.id)
+                // Kan ha blitt startet på nytt eller slettet mens vi hentet fila
+                if !laster.contains(r.id) { fjern(r.id) }
+                break
+            }
         }
+        return usjekket
     }
 
     /// Slett kopien (Tor trykket Slett på raden). Angre i boblen; fila fjernes først når fristen er ute.
@@ -376,13 +385,14 @@ final class VentendeBilag: ObservableObject {
         let bakgrunn = UIApplication.shared.beginBackgroundTask(withName: "ventende-bilag")
         defer { UIApplication.shared.endBackgroundTask(bakgrunn) }
         #endif
+        var usjekket: Set<String> = []
         if aktuelle(bare).contains(where: { $0.uvisst }) {
             await store.oppdaterFraFiken()
-            ryddFunnet(aktuelle(bare).map(\.id), innboks: store.data.innboks)
+            usjekket = await ryddFunnet(aktuelle(bare).map(\.id), innboks: store.data.innboks)
         }
         var oppe = 0
         var utenNett = false
-        for r in aktuelle(bare) {
+        for r in aktuelle(bare) where !usjekket.contains(r.id) {
             guard let data = try? Data(contentsOf: Self.filUrl(r)) else { continue }
             starter(r.id)
             do {
@@ -391,7 +401,8 @@ final class VentendeBilag: ObservableObject {
                 oppe += 1
             } catch {
                 if Self.ikkeSendt(error) {
-                    ferdig(r.id, uvisst: false, feil: nil)
+                    // Var det uvisst fra før, er det fortsatt det: neste gang må det ses etter i Fiken før den sendes igjen
+                    ferdig(r.id, uvisst: r.uvisst, feil: nil)
                     utenNett = true
                     break
                 } else if FikenWeb.uklart(error) || (error as? URLError)?.code == .timedOut {

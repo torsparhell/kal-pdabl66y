@@ -228,11 +228,7 @@ struct Hovedvisning: View {
         let bilagAvtrykk = avtrykk.finalize()
         let bilagNytt = EtterHentingVakt.avtrykk != bilagAvtrykk
             || EtterHentingVakt.sist.map { Date().timeIntervalSince($0) > 5 * 60 } ?? true
-        if bilagNytt {
-            EtterHentingVakt.avtrykk = bilagAvtrykk
-            EtterHentingVakt.sist = Date()
-        }
-        async let bilagDel: Void = etterBilag(kjor: bilagNytt)
+        async let bilagDel: Void = etterBilag(kjor: bilagNytt, avtrykk: bilagAvtrykk)
         // Merket på Salg-fanen trenger utkastene og de usendte fakturaene før Salg åpnes
         await Fakturautkastene.delt.last()
         await UsendteFakturaer.delt.last()
@@ -240,7 +236,7 @@ struct Hovedvisning: View {
     }
 
     /// Delene som bare bygger på bilagene (se etterHenting). Går samtidig, som før.
-    private func etterBilag(kjor: Bool) async {
+    private func etterBilag(kjor: Bool, avtrykk: Int) async {
         guard kjor else { return }
         // Bilag fra e-posten for alle banklinjene på én gang, lagret (Tor 10.12.2026)
         async let epost: Void = EpostForslag.delt.oppdater()
@@ -248,6 +244,11 @@ struct Hovedvisning: View {
         // Felles bilagsvisning (Tor 13.12.2026): dato, beløp, status og navn for alle åpne bilag i ett kall
         async let info: Void = BilagInfoLager.delt.hent()
         await epost; await ki; await info
+        // Huskes først når alt er hentet. Kom det en ny henting imens, er denne oppgaven avbrutt – før ble avtrykket satt på
+        // forhånd, og da ble dato, beløp og status for nye bilag borte i opptil fem minutter (feiljakt 2026-12-22-ko-regnskap-6)
+        guard !Task.isCancelled else { return }
+        EtterHentingVakt.avtrykk = avtrykk
+        EtterHentingVakt.sist = Date()
     }
 
     var body: some View {

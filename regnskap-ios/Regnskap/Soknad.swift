@@ -402,7 +402,9 @@ struct SoknadView: View {
 
     /// Linjene lagres per plass (tekst og beløp) sammen med antallet, så et utkast bare brukes på samme søknad
     private func autolagre() {
-        guard autolagrer, forslag != nil else { return }
+        guard autolagrer, let f = forslag else { return }
+        // Likt det serveren foreslo: ingen retting å ta vare på (ellers kunne et gammelt forslag vinne over et bedre senere)
+        guard linjer != f.linjer || konto != f.konto else { Autolagring.slett(autolagringId); return }
         var felt = ["konto": konto, "antall": String(linjer.count)]
         for (i, l) in linjer.enumerated() { felt["t\(i)"] = l.tekst; felt["b\(i)"] = String(l.belop) }
         Autolagring.lagre(autolagringId, felt)
