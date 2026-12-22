@@ -590,10 +590,10 @@ struct InboxView: View {
             if didInitialRefresh { savedSearch = text.trimmingCharacters(in: .whitespaces).isEmpty ? "" : text }
         }
         .onChange(of: searchScope) { _, scope in savedSearchScope = scope.rawValue }
-        // Ny indeks når du begynner å søke, hvis den er eldre enn 20 minutter
+        // Koble til søket og frisk opp indeksen når du begynner å søke
         .onChange(of: searchFocused) { _, focused in
             guard focused else { return }
-            Task { await mail.updateSearchIndex() }
+            mail.forberedSøk()
             Task { @MainActor in
                 await Task.yield()
                 withAnimation(reduceMotion ? nil : .snappy) { rulle.scrollTo(Self.sokefeltID, anchor: .top) }
@@ -604,7 +604,8 @@ struct InboxView: View {
                 if path.isEmpty { mail.clearSearch() }
                 return
             }
-            try? await Task.sleep(for: .milliseconds(180))
+            // Treffene fra telefonen kommer mens du skriver; serveren venter til du stopper litt (MailStore.search)
+            try? await Task.sleep(for: .milliseconds(60))
             guard !Task.isCancelled else { return }
             await mail.search(searchText, scope: searchScope)
             // Et søk som får stå i fred en liten stund, huskes under «Nylige søk»

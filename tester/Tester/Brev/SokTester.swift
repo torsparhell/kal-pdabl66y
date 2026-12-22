@@ -1,0 +1,215 @@
+import XCTest
+import SwiftMail
+@testable import BrevKjerne
+
+// Søket i Brev (22.12.2026). Alle navn, adresser og tekster er oppdiktede.
+private let gmail = UUID(), sparhell = UUID(), jobb = UUID()
+private let kontoer = Søketreff.Kontoer(skjulte: [sparhell], adresser: [gmail: "meg@gmail.test", sparhell: "meg@privat.test", jobb: "kasse@lag.test"])
+
+private func epost(_ uid: UInt32, _ emne: String = "Hei", fra: String = "Kari Nordmann <kari@test.no>", til: String = "meg@privat.test",
+                   mid: String? = nil, konto: UUID = gmail, mappe: String = "INBOX", dato: Double = 1_000_000, vedlegg: String? = nil,
+                   sett: Bool = false) -> MailItem {
+    let deler = vedlegg.map { [MessagePart(sectionString: "2", contentType: "application/pdf", disposition: "attachment", filename: $0)] } ?? []
+    let info = MessageInfo(sequenceNumber: SequenceNumber(1), uid: UID(uid), subject: emne, from: fra, to: [til],
+                           date: Date(timeIntervalSince1970: dato), messageId: mid.flatMap { MessageID($0) }, flags: sett ? [.seen] : [], parts: deler)
+    var i = MailItem(accountID: konto, info: info)!
+    i.folder = mappe
+    return i
+}
+private let alt = "[Gmail]/All Mail"
+
+final class SøketreffTester: XCTestCase {
+    private func slå(_ vist: [MailItem] = [], _ nye: [MailItem]) -> [MailItem] { Søketreff.slåSammen(vist: vist, nye: nye, kontoer: kontoer) }
+
+    func testSammeEpostTreStederErEnRadOgInnboksenVinner() {
+        let a = epost(1, mid: "<x@test.no>", mappe: alt), b = epost(2, mid: "<X@test.no>"), c = epost(3, mid: "<x@test.no>", mappe: "Sent")
+        XCTAssertEqual(slå([], [a, b, c]).map(\.id), [b.id])
+        XCTAssertEqual(slå([], [c, a, b]).map(\.id), [b.id], "rekkefølgen svarene kommer i, betyr ingenting")
+    }
+    func testVideresendtFraSparhellVisesIGmail() {
+        let s = epost(1, mid: "<v@test.no>", konto: sparhell), g = epost(9, mid: "<v@test.no>", konto: gmail, mappe: alt)
+        XCTAssertEqual(slå([], [s, g]).map(\.accountID), [gmail])
+        XCTAssertEqual(slå([], [s]).map(\.accountID), [sparhell], "finnes den bare der, vises den der")
+    }
+    func testKontoenEpostenErSendtTilGirRiktigSvaradresse() {
+        let a = epost(1, til: "kasse@lag.test", mid: "<k@test.no>", konto: gmail), b = epost(2, til: "kasse@lag.test", mid: "<k@test.no>", konto: jobb)
+        XCTAssertEqual(slå([], [a, b]).map(\.accountID), [jobb])
+    }
+    func testUtenMessageID() {
+        let uten = epost(1, "Sv: Møte"), med = epost(2, "Sv: Møte", mid: "<lagt-til@mx.test>", mappe: alt)
+        XCTAssertEqual(slå([], [uten, med]).count, 1, "serveren la på Message-ID i den ene kopien")
+        XCTAssertEqual(slå([], [med, uten]).count, 1)
+        // To ekte e-poster med hver sin ID, samme sekund og emne, er to
+        XCTAssertEqual(slå([], [epost(1, mid: "<a@t.no>"), epost(2, mid: "<b@t.no>")]).count, 2)
+        XCTAssertEqual(slå([], [epost(1, "Faktura"), epost(2, "Purring")]).count, 2)
+        XCTAssertEqual(slå([], [epost(1, dato: 100), epost(2, dato: 101)]).count, 2)
+    }
+    func testTreffeneHopperIkke() {
+        let a = epost(1, mid: "<a@t.no>", mappe: alt, dato: 300), b = epost(2, mid: "<b@t.no>", dato: 100)
+        let vist = [a, b]
+        // Den bedre kopien av a kommer senere: raden som vises, blir stående
+        let etter = slå(vist, [epost(5, mid: "<a@t.no>", dato: 300), epost(6, mid: "<c@t.no>", dato: 200)])
+        XCTAssertEqual(etter.map(\.uid), [1, 6, 2])
+        XCTAssertEqual(slå(vist, [epost(7, mid: "<b@t.no>", mappe: alt, dato: 100)]).map(\.id), vist.map(\.id))
+        // Samme dato: det som sto der først, står fortsatt først
+        XCTAssertEqual(slå([b], [epost(8, mid: "<d@t.no>", dato: 100)]).map(\.uid), [2, 8])
+    }
+}
+
+final class SøkespråkTester: XCTestCase {
+    func testNorskeTegn() {
+        XCTAssertEqual(Søketekst.normaliser("MØTE På ÅS"), "møte på ås")
+        XCTAssertEqual(Søketekst.normaliser("a\u{030A}rsmøte"), "årsmøte", "filnavn fra Mac har å som to tegn")
+        XCTAssertEqual(Søketekst.normaliser("Café"), "cafe")
+        XCTAssertEqual(Søketekst.brødtekst("se https://\(String(repeating: "x", count: 200)) nå"), "se nå")
+    }
+    func testGmailspråk() {
+        XCTAssertEqual(MailSearchQuery("årsmøte \"to ord\" fra:Kari emne:\"Ny tid\"").gmail, "årsmøte \"to ord\" from:\"Kari\" subject:\"Ny tid\"")
+        XCTAssertEqual(GmailSok.tolkSøk(["* SEARCH 7 3 12", "* 5 EXISTS", "* SEARCH"]), [3, 7, 12])
+        XCTAssertEqual(GmailSok.sitert("[Gmail]/All Mail"), "\"[Gmail]/All Mail\"")
+        XCTAssertEqual(GmailSok.sitert("Møter"), "\"M&APg-ter\"")
+        XCTAssertEqual(GmailSok.sitert("M&APg-ter"), "\"M&APg-ter\"", "alt kodet fra serveren")
+    }
+    func testSammenligningMedServeren() {
+        let p = Indeksbygger.sammenlign(server: [(1, true, false), (2, false, false), (4, false, false)],
+                                        indeks: [1: (false, false), 2: (false, false), 3: (true, false)])
+        XCTAssertEqual(p.nye, [4]); XCTAssertEqual(p.borte, [3]); XCTAssertEqual(p.endret.map(\.uid), [1])
+    }
+}
+
+final class EpostindeksTester: XCTestCase {
+    private var mappe: URL!
+    private var indeks: Epostindeks!
+    private let alle = Epostindeks.Filter(kontoer: [gmail, sparhell, jobb])
+
+    override func setUp() {
+        mappe = FileManager.default.temporaryDirectory.appendingPathComponent("indeks-\(UUID().uuidString)")
+        indeks = Epostindeks(mappe: mappe)
+    }
+    override func tearDown() { indeks = nil; try? FileManager.default.removeItem(at: mappe) }
+
+    private func legg(_ i: MailItem, _ tekst: String? = nil, rolle: String = "inbox") async {
+        await indeks.leggTil([.init(item: i, rolle: rolle)])
+        if let tekst { await indeks.settTekst([(i, tekst)]) }
+    }
+    private func søk(_ t: String, _ f: Epostindeks.Filter? = nil) async -> [UInt32] {
+        await indeks.søk(MailSearchQuery(t), i: f ?? alle, høyst: 250).map(\.uid)
+    }
+
+    func testFinnerIAlleFeltOgMensHanSkriver() async {
+        await legg(epost(1, "Strømfaktura for mai", mid: "<1@t.no>", dato: 10, vedlegg: "Regning a\u{030A}rsoppgjør.pdf"), "Betales innen fristen. Hilsen Bjørn Ødegård")
+        await legg(epost(2, "Annet", mid: "<2@t.no>", dato: 20), "Vi ses på Ås")
+        for t in ["strøm", "faktura", "KARI", "kari@te", "årsopp", "bjø", "øde", "betales fri", "\"innen fristen\"", "fra:kari emne:mai", "til:meg@privat"] {
+            let r = await søk(t); XCTAssertTrue(r.contains(1), t)
+        }
+        var r = await søk("ås"); XCTAssertEqual(r, [2])
+        r = await søk("as"); XCTAssertEqual(r, [], "as er ikke ås")
+        r = await søk("betales annet"); XCTAssertEqual(r, [], "alle ordene må finnes")
+        r = await søk("emne:fristen"); XCTAssertEqual(r, [])
+        r = await søk("- \" * ("); XCTAssertEqual(r, [], "rare tegn gir ingen feil")
+        r = await søk("e"); XCTAssertEqual(r, [2, 1], "nyeste først")
+    }
+    func testKopierDelerTekstOgFølgerMappene() async {
+        let inn = epost(1, mid: "<a@t.no>"), ark = epost(50, mid: "<a@t.no>", mappe: alt)
+        await legg(inn, "hemmelig ord")
+        await legg(ark, rolle: "archive")
+        var r = await søk("hemmelig"); XCTAssertEqual(Set(r), [1, 50])
+        var antall = await indeks.antall(); XCTAssertEqual(antall.alle, 1)
+        await indeks.fjern(konto: gmail, mappe: "INBOX", uider: [1])   // arkivert
+        r = await søk("hemmelig"); XCTAssertEqual(r, [50])
+        r = await søk("hemmelig", .init(kontoer: [gmail], roller: ["inbox"])); XCTAssertEqual(r, [])
+        await indeks.fjern(konto: gmail, mappe: alt, uider: [50])      // slettet
+        r = await søk("hemmelig"); XCTAssertEqual(r, [])
+        antall = await indeks.antall(); XCTAssertEqual(antall.alle, 0)
+    }
+    func testLestOgFestet() async {
+        await legg(epost(1, mid: "<a@t.no>"))
+        await indeks.settFlagg(konto: gmail, mappe: "INBOX", [(1, true, true)])
+        let t = await indeks.søk(MailSearchQuery("hei"), i: alle, høyst: 10)
+        XCTAssertEqual(t.map(\.isSeen), [true]); XCTAssertEqual(t.map(\.isFlagged), [true])
+        let r = await søk("hei", .init(kontoer: [gmail], bareUlest: true)); XCTAssertEqual(r, [])
+    }
+    func testEgetNavnPåAdressen() async {
+        await legg(epost(1, mid: "<a@t.no>"))
+        let r = await indeks.søk(MailSearchQuery("tante"), i: alle, egneNavn: ["tante": ["kari@test.no"]], høyst: 10)
+        XCTAssertEqual(r.map(\.uid), [1])
+    }
+    func testKontoenFjernes() async {
+        await legg(epost(1, mid: "<a@t.no>"), "felles"); await legg(epost(2, mid: "<b@t.no>", konto: jobb), "felles")
+        await indeks.behold(kontoer: [gmail])
+        let r = await søk("felles"); XCTAssertEqual(r, [1])
+        let fil = try! Data(contentsOf: mappe.appendingPathComponent("epost.sqlite"))
+        XCTAssertNil(fil.range(of: Data(jobb.uuidString.utf8)), "ingenting igjen i fila")
+    }
+    func testNyeUIDerFraServeren() async {
+        _ = await indeks.klargjør(konto: gmail, mappe: "INBOX", gyldighet: 1)
+        await legg(epost(1, mid: "<a@t.no>"))
+        _ = await indeks.klargjør(konto: gmail, mappe: "INBOX", gyldighet: 1)
+        var r = await søk("hei"); XCTAssertEqual(r, [1])
+        _ = await indeks.klargjør(konto: gmail, mappe: "INBOX", gyldighet: 2)
+        r = await søk("hei"); XCTAssertEqual(r, [])
+    }
+    func testManglerTekstOgPrøverIkkeOmIgjen() async {
+        await legg(epost(1, mid: "<a@t.no>", dato: 10)); await legg(epost(2, mid: "<b@t.no>", dato: 20)); await legg(epost(3, mid: "<c@t.no>", dato: 30), "har")
+        var m = await indeks.manglerTekst(konto: gmail, høyst: 10).map(\.uid); XCTAssertEqual(m, [2, 1])
+        await indeks.settTekst([(epost(2, mid: "<b@t.no>", dato: 20), nil)])
+        m = await indeks.manglerTekst(konto: gmail, høyst: 10).map(\.uid); XCTAssertEqual(m, [1])
+    }
+    func testAvbrudd() async {
+        await legg(epost(1, mid: "<a@t.no>"))
+        let a = Epostindeks.Avbrudd(); a.sett()
+        let r = await indeks.søk(MailSearchQuery("hei"), i: alle, høyst: 10, avbrudd: a); XCTAssertTrue(r.isEmpty)
+        let etter = await søk("hei"); XCTAssertEqual(etter, [1], "et avbrutt søk ødelegger ikke det neste")
+    }
+    func testØdelagtFilByggesPåNytt() async {
+        try! FileManager.default.createDirectory(at: mappe, withIntermediateDirectories: true)
+        try! Data(repeating: 7, count: 9000).write(to: mappe.appendingPathComponent("epost.sqlite"))
+        await legg(epost(1, mid: "<a@t.no>"))
+        let r = await søk("hei"); XCTAssertEqual(r, [1])
+    }
+    func testDenGamleIndeksenFlyttesOver() async throws {
+        struct P: Encodable { var item: MailItem; var role: String }
+        struct F: Encodable { var built = Date(); var entries: [P] }
+        struct T: Encodable { var d = 1.0; var t: String }
+        try FileManager.default.createDirectory(at: mappe, withIntermediateDirectories: true)
+        try JSONEncoder().encode(F(entries: [P(item: epost(1, mid: "<A@t.no>"), role: "inbox")])).write(to: mappe.appendingPathComponent("brev-sokeindeks.json"))
+        try JSONEncoder().encode(["m:<A@t.no>": T(t: "gammel tekst")]).write(to: mappe.appendingPathComponent("brev-tekstindeks.json"))
+        await indeks.flyttGamle(fra: mappe)
+        let r = await søk("gammel"); XCTAssertEqual(r, [1])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: mappe.appendingPathComponent("brev-tekstindeks.json").path))
+    }
+
+    /// Måler plass og tid med 10 000 oppdiktede e-poster, mot den gamle måten (JSON i minnet). Skrives i byggeloggen.
+    func testMål() async throws {
+        let stavelser = "ka ri nor man fak tu ra strøm møte tog plan bå øst sen læ re kon fe ran se bud sjett sty ret der bil ag kvit te ring ta le søk uke dag tid sak frem ung bygg vei".split(separator: " ")
+        var g = SystemRandomNumberGenerator()
+        let ordliste = (0..<20_000).map { _ in (0..<Int.random(in: 1...4, using: &g)).map { _ in String(stavelser.randomElement(using: &g)!) }.joined() }
+        func ord(_ n: Int) -> String { (0..<n).map { _ in ordliste[Int(pow(Double.random(in: 0..<1, using: &g), 3) * 20_000)] }.joined(separator: " ") }
+        let antall = 10_000
+        var poster: [MailItem] = [], tekster: [String] = []
+        for i in 1...antall {
+            poster.append(epost(UInt32(i), ord(6), fra: "\(ord(2)) <a\(i % 900)@test.no>", mid: "<m\(i)@test.no>", mappe: alt, dato: Double(i) * 1000))
+            tekster.append(ord(i % 10 == 0 ? 1500 : 250))
+        }
+        var t = Date()
+        for s in stride(from: 0, to: antall, by: 200) {
+            await indeks.leggTil(poster[s..<s + 200].map { .init(item: $0, rolle: "archive") })
+            await indeks.settTekst((s..<s + 200).map { (poster[$0], tekster[$0]) })
+        }
+        let bygg = Date().timeIntervalSince(t)
+        var ny: [Double] = []
+        for q in ["fak", "faktura", ordliste[15], ordliste[19_000], "finnesikkenoesteds", "møte strøm"] {
+            t = Date(); _ = await søk(q); ny.append(Date().timeIntervalSince(t) * 1000)
+        }
+        // Den gamle: les og dekod filene (første søk), og gå gjennom alt for hvert tastetrykk
+        let hoder = try JSONEncoder().encode(poster), tekst = try JSONEncoder().encode(tekster)
+        t = Date()
+        _ = try JSONDecoder().decode([MailItem].self, from: hoder); let tt = try JSONDecoder().decode([String].self, from: tekst)
+        let åpne = Date().timeIntervalSince(t) * 1000
+        t = Date(); _ = zip(poster, tt).filter { $0.0.subject.lowercased().contains("faktura") || $0.1.contains("faktura") }.count
+        let gammel = Date().timeIntervalSince(t) * 1000
+        let mb = Double(indeks.byte) / 1e6, tekstMB = Double(tekst.count) / 1e6
+        print("MÅLT-SØK \(antall) e-poster (\(Int(tekstMB)) MB tekst): indeks \(Int(mb)) MB, bygget på \(Int(bygg)) s, søk ms \(ny.map { Int($0.rounded()) }); gammel: første søk \(Int(åpne)) ms, så \(Int(gammel)) ms per tastetrykk")
+        XCTAssertLessThan(ny.max()!, 1000)
+    }
+}

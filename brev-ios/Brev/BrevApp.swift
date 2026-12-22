@@ -40,6 +40,7 @@ struct BrevApp: App {
         _weather = StateObject(wrappedValue: WeatherStore(settings: prefs))
         // Gjør Brev til mottaker av varseltrykk, og gir varselhandlingene (arkiver/svar) tilgang til kontoene
         NotificationManager.shared.configure(accounts: store, mail: mailStore)
+        Indeksbygger.registrerNatt { [weak store] in store?.active ?? [] }
         Self.ryddFikenSkall()
     }
 
@@ -112,9 +113,10 @@ struct BrevApp: App {
                 mail.finishBeforeSuspend {
                     if UIApplication.shared.applicationState != .active { await mail.dropConnections() }
                 }
-                // Forhåndsvisninger og søketekst som venter på å bli skrevet (yt-brev-12, fe-brev-09)
+                // Forhåndsvisninger som venter på å bli skrevet (yt-brev-12)
                 PreviewDisk.skrivNå()
-                TekstIndeks.skrivNå()
+                // Søkeindeksen fylles videre om natta mens telefonen lader (Tor 22.12.2026)
+                Indeksbygger.bestillNatt()
                 // En kladd som nettopp ble minimert eller dratt ned, skal være skrevet før iOS fryser appen (yt-brev-10)
                 LocalDrafts.ventTilSkrevet()
             }

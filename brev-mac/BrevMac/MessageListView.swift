@@ -221,6 +221,7 @@ struct MessageListView: View {
         }
         .searchSuggestions { suggestions }
         .searchFocused($søkFokus)
+        .onChange(of: søkFokus) { _, på in if på { mail.forberedSøk() } }
         .onChange(of: state.fokuserSøk) { _, _ in søkFokus = true }
         .onSubmit(of: .search) {
             mail.rememberSearch(search)
@@ -231,7 +232,8 @@ struct MessageListView: View {
                 mail.clearSearch()
                 return
             }
-            try? await Task.sleep(for: .milliseconds(350))
+            // Treffene fra Mac-en kommer mens du skriver; serveren venter til du stopper litt (MailStore.search)
+            try? await Task.sleep(for: .milliseconds(80))
             guard !Task.isCancelled else { return }
             await mail.search(search, scope: searchScope)
             try? await Task.sleep(for: .seconds(2))

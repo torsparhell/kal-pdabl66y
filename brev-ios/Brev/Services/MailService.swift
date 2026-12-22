@@ -122,6 +122,8 @@ actor MailService {
         } catch {
             try? await imap?.disconnect()
             imap = nil
+            // Et nyere søk har tatt over og koblet fra (avbrytSøk): ikke kjør det gamle en gang til
+            if avbrytbar, Task.isCancelled { throw CancellationError() }
             if fristGikk.gikk { throw MailError.tidsavbrudd }
             if startet && !gjentaEtterStart { throw error }
             let server = try await tilkobletMedFrist()
@@ -472,30 +474,113 @@ actor MailService {
         return (antall, siste)
     }
 
-    /// Overskriftene til all e-post i en mappe siden en dato (til søkeindeksen på telefonen)
-    func recent(in mailbox: String, since: Date, limit: Int = 4000) async throws -> [MailItem] {
-        let id = account.id
-        let newest: [UID] = try await inMailbox(mailbox) { server, _ in
-            let found: UIDSet = try await server.search(criteria: [.since(since)])
-            return Array(found.toArray().suffix(limit))
-        }
-        guard !newest.isEmpty else { return [] }
-        var out: [MailItem] = []
-        // I biter, så én stor mappe ikke gir ett enormt svar. Hver bit tar tilkoblingen for seg, så
-        // innboksen kan slippe til mellom bitene i stedet for å vente på hele året (Tor 7.12.2026).
-        // De nyeste først, så søket får det viktigste tidlig.
-        for start in stride(from: 0, to: newest.count, by: 200).reversed() {
-            let chunk = Array(newest[start..<min(start + 200, newest.count)])
-            let infos = try await inMailbox(mailbox, frist: Self.langFrist) { server, _ in
-                try await server.fetchMessageInfosBulk(using: UIDSet(chunk))
+    // MARK: Søk og søkeindeks (Tor 22.12.2026)
+    // Søket og indeksen har hver sin MailService med egen tilkobling (MailStore.søkeTjeneste, Indeksbygger). De står
+    // derfor aldri i kø bak en nedlasting, og innboksen står aldri i kø bak dem.
+
+    private var søkNummer = 0
+    private var søkPågår: Int?
+
+    /// UID-ene til treffene i én mappe (vanlig IMAP SEARCH), eldste først. Avbrytes søket fordi Tor skriver videre, får
+    /// kommandoen halvannet sekund på å bli ferdig; ellers kobles forbindelsen fra, så det nye søket ikke venter på det gamle.
+    func søkUIDer(_ criteria: [SearchCriteria], in mailbox: String) async throws -> [UInt32] {
+        søkNummer += 1
+        let nr = søkNummer
+        return try await withTaskCancellationHandler {
+            try await inMailbox(mailbox, avbrytbar: true) { server, _ in
+                self.søkPågår = nr
+                defer { self.søkPågår = nil }
+                let found: UIDSet = try await server.search(criteria: criteria)
+                return found.toArray().map(\.value).sorted()
             }
-            out += infos.compactMap { info -> MailItem? in
+        } onCancel: {
+            Task { await self.avbrytSøk(nr) }
+        }
+    }
+
+    private func avbrytSøk(_ nr: Int) async {
+        guard søkPågår == nr else { return }
+        try? await Task.sleep(for: .milliseconds(1500))
+        guard søkPågår == nr else { return }
+        await kobleFraEtterFrist()
+    }
+
+    /// Feltene Brev trenger fra hodet ut over ENVELOPE (tråder, viktig, autosvar, avmelding, falsk avsender, lesekvittering)
+    private static let hodefelt = ["References", "Importance", "X-Priority", "Priority", "X-MSMail-Priority", "Auto-Submitted",
+                                   "X-Autoreply", "X-Autorespond", "X-Autoreply-From", "Precedence", "X-Auto-Response-Suppress",
+                                   "List-Id", "List-Unsubscribe", "List-Unsubscribe-Post", "Disposition-Notification-To",
+                                   "Authentication-Results", "ARC-Authentication-Results", "X-Brev-Kladd"]
+
+    /// Overskriftene til disse e-postene. 50 om gangen og uten hele hodet: SwiftMail gir hver kommando ti sekunder, og 200
+    /// hele hoder rakk ikke fram på mobilnett – da ble HELE årsindeksen kastet, og søket hadde nesten ingenting lokalt.
+    /// `levér` får hver bit med en gang, så et brudd midt i ikke koster det som alt er hentet.
+    func hoder(_ uider: [UInt32], in mailbox: String, levér: (@Sendable ([MailItem]) async -> Void)? = nil) async throws -> [MailItem] {
+        let id = account.id
+        var ut: [MailItem] = []
+        let nyesteFørst = uider.sorted(by: >)
+        for start in stride(from: 0, to: nyesteFørst.count, by: 50) {
+            let bit = nyesteFørst[start..<min(start + 50, nyesteFørst.count)].map { UID($0) }
+            let infos = try await inMailbox(mailbox, avbrytbar: true) { server, _ in
+                try await server.fetchMessageInfosBulk(using: UIDSet(bit), options: [.envelope, .internalDate, .flags, .bodyStructure],
+                                                       headerFields: Self.hodefelt)
+            }
+            let items = infos.compactMap { info -> MailItem? in
                 var item = MailItem(accountID: id, info: info)
                 item?.folder = mailbox
                 return item
             }
+            await levér?(items)
+            ut += items
         }
-        return out
+        return ut
+    }
+
+    /// Mappas UIDVALIDITY og høyeste mulige UID
+    func mappeStatus(_ mailbox: String) async throws -> (gyldighet: UInt32, nesteUID: UInt32, antall: Int) {
+        try await inMailbox(mailbox, avbrytbar: true) { _, valg in
+            (valg.uidValidity.value, valg.uidNext.value, valg.messageCount)
+        }
+    }
+
+    /// Hvilke e-poster som finnes mellom to UID-er, med lest og festet (ca. 50 byte per e-post)
+    func flagg(in mailbox: String, fra: UInt32, til: UInt32) async throws -> [(uid: UInt32, sett: Bool, festet: Bool)] {
+        let id = account.id
+        let infos = try await inMailbox(mailbox, avbrytbar: true) { server, _ in
+            try await server.fetchMessageInfosBulk(using: UIDSet(UID(max(1, fra))...UID(til)), options: .uidFlagsOnly)
+        }
+        return infos.compactMap { MailItem(accountID: id, info: $0) }.map { ($0.uid, $0.isSeen, $0.isFlagged) }
+    }
+
+    /// Bare teksten (aldri vedlegg) i flere e-poster fra samme mappe, i én omgang. Hentes ferdig valgt fra strukturen i
+    /// indeksen, så det er ett svar per e-post i stedet for to. nil = e-posten har ingen tekst. Mangler den i svaret, ble den
+    /// ikke hentet nå.
+    func tekster(_ items: [MailItem], in mailbox: String) async throws -> [String: String?] {
+        var ut: [String: String?] = [:]
+        var valgt: [UInt32: (MailItem, MessagePart)] = [:]
+        for item in items {
+            guard let del = Self.tekstdel(item.info.parts) else { ut[item.id] = .some(nil); continue }
+            valgt[item.uid] = (item, del)
+        }
+        guard !valgt.isEmpty else { return ut }
+        let deler = valgt.map { (uid: UID($0.key), section: $0.value.1.section) }
+        let svar = try await inMailbox(mailbox, avbrytbar: true) { server, _ in try await server.fetchPartsPipelined(parts: deler) }
+        for (uid, treff) in svar {
+            guard let (item, valgtDel) = valgt[uid.value], let data = treff.first?.data else { continue }
+            var del = valgtDel
+            del.data = data.decoded(for: valgtDel)
+            let m = Message(header: item.info, parts: [del])
+            ut[item.id] = .some(m.textBody ?? m.htmlBody.map { HTMLText.plain(String($0.prefix(150_000))) })
+        }
+        return ut
+    }
+
+    /// Ren tekst først, ellers HTML. Deler over 600 kB hoppes over (det er bilder og sporing, ikke tekst).
+    static func tekstdel(_ deler: [MessagePart]) -> MessagePart? {
+        let tekst = deler.filter { d in
+            d.disposition?.lowercased().hasPrefix("attachment") != true && (d.filename ?? "").isEmpty && (d.size ?? 0) < 600_000
+        }
+        return tekst.first { $0.contentType.lowercased().hasPrefix("text/plain") && $0.size != 0 }
+            ?? tekst.first { $0.contentType.lowercased().hasPrefix("text/html") }
     }
 
     /// E-poster i en samtale som ikke er lastet, f.eks. fordi de er arkivert (Tor 9.12.2026: «Sv:» sto

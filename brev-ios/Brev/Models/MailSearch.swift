@@ -65,20 +65,39 @@ struct MailSearchQuery: Equatable, Sendable {
 
     var isEmpty: Bool { words.isEmpty && phrases.isEmpty && from.isEmpty && to.isEmpty && subject.isEmpty }
 
-    /// Treff i det som allerede er hentet (vises med en gang, før serveren svarer)
-    /// `tekst`: teksten i e-posten fra tekstindeksen (siste 30 dager), allerede med små bokstaver
-    func matches(_ item: MailItem, tekst: String? = nil) -> Bool {
+    /// Treff i det som allerede er hentet. Brødteksten søkes i indeksen (Epostindeks).
+    func matches(_ item: MailItem) -> Bool {
         let felt = Self.søkefelt(item)
-        for f in from where !felt.avsender.contains(f.lowercased()) { return false }
-        for t in to where !felt.mottakere.contains(t.lowercased()) { return false }
-        for s in subject where !felt.emne.contains(s.lowercased()) { return false }
-        let ord = (words + phrases).map { $0.lowercased() }
+        for f in from where !felt.avsender.contains(Søketekst.normaliser(f)) { return false }
+        for t in to where !felt.mottakere.contains(Søketekst.normaliser(t)) { return false }
+        for s in subject where !felt.emne.contains(Søketekst.normaliser(s)) { return false }
+        let ord = (words + phrases).map(Søketekst.normaliser)
         guard !ord.isEmpty else { return true }
-        let forhåndsvisning = (item.preview ?? "").lowercased()
-        for o in ord where !felt.alt.contains(o) && !forhåndsvisning.contains(o) && !(tekst?.contains(o) ?? false) {
-            return false
-        }
+        let forhåndsvisning = Søketekst.normaliser(item.preview ?? "")
+        for o in ord where !felt.alt.contains(o) && !forhåndsvisning.contains(o) { return false }
         return true
+    }
+
+    /// Søkeordene som passer med navn Tor selv har gitt en adresse (NameBook): ord → adressene
+    var egneNavn: [String: [String]] {
+        var ut: [String: [String]] = [:]
+        let navn = NameBook.alle.map { (adresse: $0.key, navn: Søketekst.normaliser($0.value)) }
+            + NameBook.alleTidligere.flatMap { a in a.value.map { (adresse: a.key, navn: Søketekst.normaliser($0.navn)) } }
+        for ord in Set(words + phrases + from) {
+            let n = Søketekst.normaliser(ord)
+            guard n.count > 1 else { continue }
+            let treff = Set(navn.filter { $0.navn.contains(n) }.map(\.adresse))
+            if !treff.isEmpty { ut[ord] = Array(treff.sorted().prefix(200)) }
+        }
+        return ut
+    }
+
+    /// Søket slik du ville skrevet det på gmail.com (X-GM-RAW)
+    var gmail: String {
+        func sitat(_ t: String) -> String { "\"" + t.replacingOccurrences(of: "\"", with: " ") + "\"" }
+        return (words.map { $0.replacingOccurrences(of: "\"", with: "") }.filter { !$0.isEmpty } + phrases.map(sitat)
+            + from.map { "from:" + sitat($0) } + to.map { "to:" + sitat($0) } + subject.map { "subject:" + sitat($0) })
+            .joined(separator: " ")
     }
 
     /// Emne, avsender og mottakere med små bokstaver, laget én gang per e-post. Før ble de bygget på nytt for
@@ -98,11 +117,13 @@ struct MailSearchQuery: Equatable, Sendable {
         feltLås.lock()
         if let f = feltLager[item.id] { feltLås.unlock(); return f }
         feltLås.unlock()
-        let emne = item.subject.lowercased()
-        let avsender = (item.senderName + " " + item.senderAddress).lowercased()
-        let mottakere = MailItem.all(item.info.toAddresses).map { ($0.name ?? "") + " " + $0.address }
-            .joined(separator: " ").lowercased()
-        let f = Søkefelt(emne: emne, avsender: avsender, mottakere: mottakere, alt: emne + " " + avsender + " " + mottakere)
+        let emne = Søketekst.normaliser(item.subject)
+        let avsender = Søketekst.normaliser(item.senderName + " " + (item.sender?.name ?? "") + " " + item.senderAddress)
+        // Også kopimottakerne og vedleggsnavnene, som i indeksen
+        let mottakere = Søketekst.normaliser((MailItem.all(item.info.toAddresses) + MailItem.all(item.info.ccAddresses))
+            .map { ($0.name ?? "") + " " + $0.address }.joined(separator: " "))
+        let vedlegg = Søketekst.normaliser(item.info.parts.compactMap(\.filename).joined(separator: " "))
+        let f = Søkefelt(emne: emne, avsender: avsender, mottakere: mottakere, alt: emne + " " + avsender + " " + mottakere + " " + vedlegg)
         feltLås.lock()
         if feltLager.count >= 80_000 { feltLager.removeAll(keepingCapacity: true) }
         feltLager[item.id] = f
