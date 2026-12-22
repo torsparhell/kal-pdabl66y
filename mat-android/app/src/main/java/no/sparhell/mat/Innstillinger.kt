@@ -154,11 +154,14 @@ fun NaeringSkjerm(d: Data, onTilbake: () -> Unit) {
             Overskrift("Legg til")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { flere.forEach { n -> AssistChip(onClick = { Handling.leggTilMal(ctx, n) }, label = { Text(n.tekst) }, leadingIcon = { Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)) }) } }
         }
-        Text("Målene er dine egne, og du kan la være å ha noen. Er du usikker på hva som passer deg, kan legen eller en klinisk ernæringsfysiolog hjelpe.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 14.dp))
-        Gruppe { Bryter("Vis kalorier", "Skjult til du slår det på.", d.inn.visKalorier) { pa -> Handling.innstillinger(ctx) { it.copy(visKalorier = pa) } } }
-        Text("Sukker er alt sukker i maten, også det som er i frukt og melk, fordi pakkene bare oppgir det.", style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 14.dp))
+        Gruppe(Modifier.padding(top = 14.dp)) { Bryter("Vis kalorier", "Skjult til du slår det på.", d.inn.visKalorier) { pa -> Handling.innstillinger(ctx) { it.copy(visKalorier = pa) } } }
+        // I en gruppe, ikke rett på bakgrunnen: oppå månen var teksten uleselig.
+        Gruppe(Modifier.padding(top = 14.dp)) {
+            listOf("Målene er dine egne, og du kan la være å ha noen. Er du usikker på hva som passer deg, kan legen eller en klinisk ernæringsfysiolog hjelpe.",
+                "Sukker er alt sukker i maten, også det som er i frukt og melk, fordi pakkene bare oppgir det.").forEachIndexed { nr, t ->
+                Text(t, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = if (nr == 0) 14.dp else 0.dp, bottom = 14.dp))
+            }
+        }
     }
     skriv?.let { n ->
         var t by remember(n) { mutableStateOf(d.inn.mal.firstOrNull { it.naering == n }?.tall?.let(::tall) ?: "") }
