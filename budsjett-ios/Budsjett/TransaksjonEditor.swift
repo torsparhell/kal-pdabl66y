@@ -32,7 +32,7 @@ struct TransaksjonEditor: View {
     private var gyldig: Bool { belop != nil && !(splitt && abs(delSum - (belop ?? 0)) > 0.005) }
     private var tilstand: String {
         "\(konto)|\(Fmt.iso(dato))|\(ut)|\(belopTekst)|\(motpart)|\(notat)|\(valg)|\(splitt)|\(husk)|"
-            + deler.map { "\($0.kategori_id ?? "-"):\(String(format: "%.2f", $0.belop))" }.joined(separator: ",")
+            + deler.map { "\($0.kategori_id ?? "-"):\(String(format: "%.2f", $0.belop)):\($0.notat ?? "")" }.joined(separator: ",")
     }
     private var endret: Bool { lagret != nil && lagret != tilstand }
 
@@ -240,9 +240,14 @@ struct DelRad: View {
             } label: {
                 Text(valg.tekst(store)).foregroundStyle(valg == .ingen ? Color.orange : Color.primary)
             }
-            TextField("Beløp", text: $tekst)
-                .keyboardType(.decimalPad)
-                .monospacedDigit()
+            HStack(spacing: 12) {
+                TextField("Beløp", text: $tekst)
+                    .keyboardType(.decimalPad)
+                    .monospacedDigit()
+                    .frame(maxWidth: 110)
+                // Notat per del, som på Mac (likhetsregelen, 22.12.2026)
+                TextField("Notat", text: Binding(get: { del.notat ?? "" }, set: { del.notat = $0.isEmpty ? nil : $0 }))
+            }
         }
         .onAppear {
             tekst = abs(del.belop) < 0.005 ? "" : String(format: "%.2f", abs(del.belop)).replacingOccurrences(of: ".", with: ",")

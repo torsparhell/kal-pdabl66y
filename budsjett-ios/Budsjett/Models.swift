@@ -10,6 +10,9 @@ struct Oversikt: Decodable {
     var kontoer: [Konto]
     var pengealder: Int?
     var koblinger: [Kobling]?
+
+    /// Banker der tilgangen er gått ut eller går ut innen sju dager (varselet på iPhone og Mac)
+    var bankerSomMaFornyes: [Kobling] { (koblinger ?? []).filter(\.maFornyes) }
 }
 
 struct Gruppe: Decodable, Identifiable {
@@ -76,7 +79,10 @@ struct Konto: Decodable, Identifiable, Hashable {
         default: return "wallet.bifold"
         }
     }
-    var typeNavn: String {
+    var typeNavn: String { Self.typeNavn(type) }
+    /// Kontotypene i den rekkefølgen de velges
+    static let typer = ["brukskonto", "sparekonto", "kredittkort", "kontanter", "lan", "annet"]
+    static func typeNavn(_ type: String) -> String {
         switch type {
         case "kredittkort": return "Kredittkort"
         case "sparekonto": return "Sparekonto"
@@ -95,6 +101,17 @@ struct Kobling: Decodable, Identifiable, Hashable {
     var gyldig_til: String?
     var sist_synk: String?
     var feil: String?
+
+    var maFornyes: Bool {
+        status == "utlopt" || (Fmt.datoFraTid(gyldig_til).map { $0.timeIntervalSinceNow < 7 * 86400 } ?? false)
+    }
+    /// «Nordea: tilgangen går ut om 5 dager» – samme ord som i varselet (planleggSamtykkevarsler)
+    var fornyTekst: String {
+        guard status != "utlopt", let slutt = Fmt.datoFraTid(gyldig_til), slutt > Date() else { return "\(aspsp): tilgangen har gått ut" }
+        let kal = Calendar.current
+        let dager = kal.dateComponents([.day], from: kal.startOfDay(for: Date()), to: kal.startOfDay(for: slutt)).day ?? 0
+        return dager <= 0 ? "\(aspsp): tilgangen går ut i dag" : "\(aspsp): tilgangen går ut om \(dager) \(dager == 1 ? "dag" : "dager")"
+    }
 
     /// Status på norsk (iPhone og Mac)
     var statusTekst: String {

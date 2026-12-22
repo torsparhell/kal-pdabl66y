@@ -27,11 +27,7 @@ struct BudsjettView: View {
         return alle.filter { $0.navn != "Kredittkortbetalinger" } + alle.filter { $0.navn == "Kredittkortbetalinger" }
     }
     private var tilGjennomgang: Int { (store.oversikt?.ikke_godkjent ?? 0) + (store.oversikt?.ukategorisert ?? 0) }
-    private var utlopt: Bool {
-        (store.oversikt?.koblinger ?? []).contains { k in
-            k.status == "utlopt" || (Fmt.datoFraTid(k.gyldig_til).map { $0.timeIntervalSinceNow < 7 * 86400 } ?? false)
-        }
-    }
+    private var utlopt: Bool { !(store.oversikt?.bankerSomMaFornyes ?? []).isEmpty }
 
     /// Én kategori-rad med sveip og meny (egen funksjon, så kompilatoren klarer typesjekken)
     @ViewBuilder

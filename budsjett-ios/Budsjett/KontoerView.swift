@@ -31,6 +31,8 @@ struct KontoerView: View {
                         LabeledContent("Nettoformue") {
                             Text(Fmt.belop(o.kontoer.reduce(0) { $0 + $1.saldo })).monospacedDigit().fontWeight(.semibold)
                         }
+                        // Som «Alle transaksjoner» på Mac: samme side som for én konto, uten kontofilter (likhetsregelen, 22.12.2026)
+                        NavigationLink { KontoView(konto: nil) } label: { Label("Alle transaksjoner", systemImage: "list.bullet.rectangle") }
                     } footer: {
                         // Sier fra når nettoformuen er uten skjulte kontoer; trykk åpner «Skjulte kontoer»
                         // (Ja i Skisser til valg 13.12.2026, 2026-12-07-gj-b14-07)
@@ -135,9 +137,10 @@ struct KontoRad: View {
     }
 }
 
+/// Transaksjonene på én konto, eller på alle kontoene når `konto` er nil (som MacTransaksjoner).
 struct KontoView: View {
     @EnvironmentObject var store: Store
-    let konto: Konto
+    let konto: Konto?
     @State var transaksjoner: [Transaksjon] = []
     @State var sok = ""
     @State var redigerer: Transaksjon?
@@ -152,32 +155,15 @@ struct KontoView: View {
     @State var henterFlere = false
     private static let side = 300
 
-    private var levende: Konto { store.oversikt?.kontoer.first { $0.id == konto.id } ?? konto }
+    private var levende: Konto? { konto.map { k in store.oversikt?.kontoer.first { $0.id == k.id } ?? k } }
 
     var body: some View {
         List {
-            Section {
-                LabeledContent("Saldo i appen") {
-                    Text(Fmt.belop(levende.saldo, presis: true)).monospacedDigit()
-                }
-                if let b = levende.saldo_bank {
-                    LabeledContent("Saldo i banken") {
-                        Text(Fmt.belop(b, presis: true)).monospacedDigit()
-                            .foregroundStyle(abs(b - levende.saldo) > 0.5 ? Color.orange : Color.secondary)
-                    }
-                    if let t = Fmt.tidspunkt(levende.saldo_tid) {
-                        Text("Hentet \(t)").font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                Button("Avstem saldo") {
-                    avstemTekst = String(format: "%.2f", levende.saldo_bank ?? levende.saldo).replacingOccurrences(of: ".", with: ",")
-                    visAvstem = true
-                }
-            }
+            if let l = levende { saldo(l) }
             Section {
                 ForEach(transaksjoner.filter { !store.slettet.contains($0.id) }) { t in
                     HStack(spacing: 4) {
-                        Button { redigerer = t } label: { TransaksjonRad(t: t, visKonto: false) }
+                        Button { redigerer = t } label: { TransaksjonRad(t: t, visKonto: konto == nil) }
                             .buttonStyle(.plain)
                         // Synlig knapp – sveip alene er usynlig (Tor 11.12.2026)
                         if !t.godkjent {
@@ -212,7 +198,7 @@ struct KontoView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle(konto.navn)
+        .navigationTitle(levende?.navn ?? "Alle transaksjoner")
         .searchable(text: $sok, prompt: "Søk i transaksjoner")
         .task(id: sok) {
             if !sok.isEmpty { try? await Task.sleep(for: .milliseconds(300)) }
@@ -224,35 +210,19 @@ struct KontoView: View {
                 Button { ny = true } label: { Image(systemName: "plus") }.accessibilityLabel("Ny transaksjon")
             }
             // Gi nytt navn og Skjul som synlige valg, ikke bare sveip på lista (gk-budsjett-20)
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Button { nyttNavn = levende.navn; omdop = true } label: { Label("Endre navn", systemImage: "pencil") }
-                    Button { Task { await store.skjulKonto(levende) } } label: { Label("Skjul kontoen", systemImage: "eye.slash") }
-                } label: { Image(systemName: "ellipsis.circle") }
-                .accessibilityLabel("Flere valg")
-            }
+            if let l = levende { ToolbarItem(placement: .topBarTrailing) { kontoMeny(l) } }
         }
         .alert("Endre navn", isPresented: $omdop) {
             TextField("Navn", text: $nyttNavn)
             Button("Avbryt", role: .cancel) {}
-            Button("Lagre det nye navnet") {
-                let n = nyttNavn.trimmingCharacters(in: .whitespaces)
-                guard !n.isEmpty else { return }
-                let k = levende
-                Task {
-                    do {
-                        try await API.shared.kall("konto_lagre", ["id": k.id, "navn": n, "type": k.type, "pa_budsjett": k.pa_budsjett, "lukket": false])
-                        await store.last()
-                    } catch { store.vis(error) }
-                }
-            }
+            Button("Lagre det nye navnet") { if let k = levende { Task { await store.endreKonto(k, navn: nyttNavn) } } }
         }
         // Lista hentes når lagringen er ferdig (transaksjonerEndret under), ikke også når arket lukkes (yt-budsjett-3)
         .sheet(item: $redigerer, onDismiss: { Task { await store.last() } }) { t in
             TransaksjonEditor(eksisterende: t, kontoId: t.konto_id).feilBannerIArk()
         }
         .sheet(isPresented: $ny, onDismiss: { Task { await store.last() } }) {
-            TransaksjonEditor(eksisterende: nil, kontoId: konto.id).feilBannerIArk()
+            TransaksjonEditor(eksisterende: nil, kontoId: nyKontoId).feilBannerIArk()
         }
         .alert("Avstem saldo", isPresented: $visAvstem) {
             TextField("Saldo", text: $avstemTekst).keyboardType(.numbersAndPunctuation)
@@ -266,8 +236,47 @@ struct KontoView: View {
         .onChange(of: store.transaksjonerEndret) { Task { await last() } }
     }
 
+    /// Kontoen en ny transaksjon starter på (alle kontoer: den første i budsjettet, som på Mac)
+    private var nyKontoId: String { konto?.id ?? store.budsjettKontoer.first?.id ?? store.oversikt?.kontoer.first?.id ?? "" }
+
+    @ViewBuilder private func saldo(_ levende: Konto) -> some View {
+        Section {
+            LabeledContent("Saldo i appen") {
+                Text(Fmt.belop(levende.saldo, presis: true)).monospacedDigit()
+            }
+            if let b = levende.saldo_bank {
+                LabeledContent("Saldo i banken") {
+                    Text(Fmt.belop(b, presis: true)).monospacedDigit()
+                        .foregroundStyle(abs(b - levende.saldo) > 0.5 ? Color.orange : Color.secondary)
+                }
+                if let t = Fmt.tidspunkt(levende.saldo_tid) {
+                    Text("Hentet \(t)").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Button("Avstem saldo") {
+                avstemTekst = String(format: "%.2f", levende.saldo_bank ?? levende.saldo).replacingOccurrences(of: ".", with: ",")
+                visAvstem = true
+            }
+        }
+    }
+
+    /// Navn, type, «I budsjettet» og Skjul – det samme som i Kontoer-fanen på Mac (likhetsregelen, 22.12.2026)
+    private func kontoMeny(_ k: Konto) -> some View {
+        Menu {
+            Button { nyttNavn = k.navn; omdop = true } label: { Label("Endre navn", systemImage: "pencil") }
+            Picker(selection: Binding(get: { k.type }, set: { ny in Task { await store.endreKonto(k, type: ny) } })) {
+                ForEach(Konto.typer, id: \.self) { Text(Konto.typeNavn($0)).tag($0) }
+            } label: { Label("Type", systemImage: k.ikon) }
+            .pickerStyle(.menu)
+            Toggle("I budsjettet", isOn: Binding(get: { k.pa_budsjett }, set: { ny in Task { await store.endreKonto(k, paBudsjett: ny) } }))
+            Button { Task { await store.skjulKonto(k) } } label: { Label("Skjul kontoen", systemImage: "eye.slash") }
+        } label: { Image(systemName: "ellipsis.circle") }
+        .accessibilityLabel("Flere valg")
+    }
+
     private func filter(offset: Int) -> [String: Any] {
-        var f: [String: Any] = ["konto_id": konto.id, "limit": Self.side, "offset": offset]
+        var f: [String: Any] = ["limit": Self.side, "offset": offset]
+        if let konto { f["konto_id"] = konto.id }
         if !sok.isEmpty { f["sok"] = sok }
         return f
     }
@@ -305,6 +314,7 @@ struct KontoView: View {
     }
 
     private func avstem() async {
+        guard let konto else { return }
         guard let v = tolkBelop(avstemTekst) else { store.ugyldigBelop(avstemTekst); return }
         do {
             try await API.shared.kall("avstem", ["konto_id": konto.id, "saldo": v])

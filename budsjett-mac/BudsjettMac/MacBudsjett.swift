@@ -292,6 +292,7 @@ struct MacKategoriInspektor: View {
     /// Målet slik det sto da det ble hentet eller lagret
     @State private var malLagret = ""
     @State private var redigerer: Transaksjon?
+    @State private var visUndergrupper = false
 
     private var info: KategoriInfo? { store.kategorier.first { $0.id == kategori.id } }
 
@@ -334,6 +335,13 @@ struct MacKategoriInspektor: View {
                 HStack {
                     TextField("Beløp", text: $flyttTekst).onSubmit { Task { await flytt() } }
                     Button("Flytt") { Task { await flytt() } }.disabled(tolkBelop(flyttTekst) == nil)
+                }
+            }
+
+            if kategori.navn == "Diverse" {
+                // Samme liste som på iPhone (Undergrupper.swift, likhetsregelen 22.12.2026)
+                Section {
+                    Button { visUndergrupper = true } label: { Label("Undergrupper i Diverse", systemImage: "square.stack.3d.down.right") }
                 }
             }
 
@@ -392,6 +400,14 @@ struct MacKategoriInspektor: View {
             MacTransaksjonEditor(eksisterende: t, kontoId: nil).feilBannerIArk()
         }
         .onChange(of: store.transaksjonerEndret) { Task { await lastTransaksjoner() } }
+        .sheet(isPresented: $visUndergrupper) {
+            NavigationStack {
+                UndergrupperView()
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { visUndergrupper = false } } }
+            }
+            .frame(minWidth: 480, minHeight: 460)
+            .feilBannerIArk()
+        }
     }
 
     private func fyllMal() {

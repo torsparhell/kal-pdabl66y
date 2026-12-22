@@ -132,6 +132,9 @@ struct Hovedvindu: View {
     @State private var visOm = false
     @State private var nyKonto = false
     @State private var kobleBank = false
+    @State private var visSkjulte = false
+    /// Banken som fornyes fra varselet nederst i sidemenyen
+    @State private var forny: Kobling?
 
     private var kontoer: [Konto] { store.oversikt?.kontoer ?? [] }
     private var tilGjennomgang: Int { (store.oversikt?.ikke_godkjent ?? 0) + (store.oversikt?.ukategorisert ?? 0) }
@@ -147,6 +150,7 @@ struct Hovedvindu: View {
                     Label("Alle transaksjoner", systemImage: "list.bullet.rectangle").tag(Seksjon.alle)
                     Label("Plan", systemImage: "chart.line.uptrend.xyaxis").tag(Seksjon.plan)
                 }
+                if store.oversikt != nil { nettoformue }
                 kontoSeksjon("I budsjettet", kontoer.filter { $0.pa_budsjett && $0.type != "kredittkort" })
                 kontoSeksjon("Kredittkort", kontoer.filter { $0.pa_budsjett && $0.type == "kredittkort" })
                 kontoSeksjon("Utenfor budsjettet", kontoer.filter { !$0.pa_budsjett })
@@ -154,6 +158,7 @@ struct Hovedvindu: View {
             .navigationSplitViewColumnWidth(min: 220, ideal: 250, max: 320)
             .safeAreaInset(edge: .bottom) {
                 VStack(alignment: .leading, spacing: 2) {
+                    bankvarsel
                     if let f = store.frakoblet {
                         Label(f == .distantPast ? "Uten nett – endringer venter" : "Uten nett – tall fra \(f.formatted(date: .abbreviated, time: .shortened))",
                               systemImage: "wifi.slash")
@@ -182,6 +187,7 @@ struct Hovedvindu: View {
         .task {
             await store.last()
             await PlanlagteLager.shared.kjorForfalte(store)   // forslag 20.12.2026
+            await store.hentSkjulteKontoer()   // fotnoten under Nettoformue
         }
         .sheet(isPresented: $nyTransaksjon) {
             MacTransaksjonEditor(eksisterende: nil, kontoId: valgtKonto).feilBannerIArk()
@@ -189,6 +195,8 @@ struct Hovedvindu: View {
         .sheet(isPresented: $visOm) { MacOmMetoden() }
         .sheet(isPresented: $nyKonto) { MacNyKonto().feilBannerIArk() }
         .sheet(isPresented: $kobleBank) { MacKobleBank(forhandsvalgt: nil).feilBannerIArk() }
+        .sheet(item: $forny) { k in MacKobleBank(forhandsvalgt: k.aspsp).feilBannerIArk() }
+        .sheet(isPresented: $visSkjulte) { MacSkjulteKontoer().feilBannerIArk() }
         // Nullstilling skjer med en gang, og angre-boblen legger beløpene tilbake (designgjennomgangen 20.12.2026)
         .angreBoble()
         .paKommando { k in
@@ -210,6 +218,43 @@ struct Hovedvindu: View {
     private var valgtKonto: String? {
         if case .konto(let id) = valgt { return id }
         return nil
+    }
+
+    /// Nettoformue over kontoene, med fotnoten om skjulte kontoer – som øverst i Kontoer på iPhone (likhetsregelen, 22.12.2026)
+    private var nettoformue: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack {
+                    Text("Nettoformue")
+                    Spacer()
+                    Text(Fmt.belop(kontoer.reduce(0) { $0 + $1.saldo })).monospacedDigit().fontWeight(.semibold)
+                }
+                let n = store.skjulteKontoer.count
+                if n > 0 {
+                    Button { visSkjulte = true } label: {
+                        Text(n == 1 ? "Uten 1 skjult konto" : "Uten \(n) skjulte kontoer").font(.callout).foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Viser de skjulte kontoene")
+                }
+            }
+        }
+    }
+
+    /// Banktilgangen går ut innen sju dager eller er gått ut: fast linje med «Forny», samme grense som varseltrekanten
+    /// på iPhone (likhetsregelen, 22.12.2026)
+    @ViewBuilder
+    private var bankvarsel: some View {
+        ForEach((store.oversikt?.bankerSomMaFornyes ?? []).filter { !store.slettet.contains($0.id) }) { k in
+            HStack(alignment: .firstTextBaseline) {
+                Label(k.fornyTekst, systemImage: "exclamationmark.triangle")
+                    .font(.callout).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 6)
+                Button("Forny") { forny = k }.controlSize(.small).help("Forny med BankID")
+            }
+            .padding(.bottom, 4)
+        }
     }
 
     @ViewBuilder

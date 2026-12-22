@@ -631,6 +631,26 @@ final class Store: ObservableObject {
         _ = await settLukket(s, false)
     }
 
+    /// Endrer navn, type eller «I budsjettet» på en konto som finnes. Felles for iPhone og Mac.
+    /// Det nye valget vises med en gang; feiler lagringen, legges det gamle tilbake (yt-budsjett-6).
+    func endreKonto(_ k: Konto, navn: String? = nil, type: String? = nil, paBudsjett: Bool? = nil) async {
+        let navn = navn?.trimmingCharacters(in: .whitespaces)
+        if let navn, navn.isEmpty { return }   // tomt navn lagres ikke (gk-budsjett-13)
+        var ny = k
+        if let navn { ny.navn = navn }
+        if let type { ny.type = type }
+        if let paBudsjett { ny.pa_budsjett = paBudsjett }
+        if let i = oversikt?.kontoer.firstIndex(where: { $0.id == k.id }) { oversikt?.kontoer[i] = ny }
+        do {
+            try await API.shared.kall("konto_lagre", ["id": k.id, "navn": ny.navn, "type": ny.type,
+                                                      "pa_budsjett": ny.pa_budsjett, "lukket": false])
+            await last()
+        } catch {
+            if let i = oversikt?.kontoer.firstIndex(where: { $0.id == k.id }) { oversikt?.kontoer[i] = k }
+            vis(error)
+        }
+    }
+
     func hentSkjulteKontoer() async {
         // Uten nett beholdes forrige liste (uten feilboks hver gang Innstillinger åpnes).
         if let l = try? await API.shared.hent(SkjulteKontoerListe.self, "skjulte_kontoer") { skjulteKontoer = l.kontoer }

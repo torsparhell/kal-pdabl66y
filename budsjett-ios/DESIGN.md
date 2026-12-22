@@ -6,15 +6,19 @@
 
 ## GJELDER NÅ (sammendrag – les dette først)
 Skrevet 20.12.2026 ut fra seksjonene under (ikke fra koden). Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her. Navnet i parentes er seksjonen med detaljene.
-Dekker til og med: Nettoformue sier fra når en konto er skjult (13.12.2026) og faste regler (22.12.2026)
+Dekker til og med: Nettoformue sier fra når en konto er skjult (13.12.2026) og faste regler (22.12.2026) og like utgaver (22.12.2026)
 - **Farge:** systemets blå, grønn for «Klar til fordeling».
 - **Budsjett-fanen:** regnearket med fire kolonner (flest kategorier på den lave skjermen); kolonnetitlene er første rad i lista. Måneden som tittel med meny (`toolbarTitleMenu`), ingen piler i egen linje. «Klar til fordeling» som grønn linje under tittelen, ikke helgrønt felt. (Vedtatt)
 - **Søylen og fanene:** Fordel automatisk uthevet i søylen, innboksen med systemets `.badge()`. Fanelinja Budsjett, Kontoer, Plan er systemets `TabView`. (Vedtatt)
 - **Indre skjerm:** kategorien åpnes i `.inspector` til høyre, ikke som ark. (Vedtatt)
 - **Skjulte kontoer:** «Skjul» virker med en gang med angreboble («Sparekonto skjult  Angre», 6 s). Innstillinger → «Skjulte kontoer  N ›» under Kategorier åpner lista med «Vis igjen»; Mac har knappen «Skjulte kontoer  N» i Kontoer-fanen. (Skjulte kontoer)
-- **Nettoformue:** grå fotnote «Uten N skjulte kontoer» under Nettoformue bare når noe er skjult; trykk åpner den samme `SkjulteKontoerView`. Mac har ingen nettoformue-sum, så ingen fotnote der. (Nettoformue sier fra når en konto er skjult)
+- **Nettoformue:** grå fotnote «Uten N skjulte kontoer» under Nettoformue bare når noe er skjult; trykk åpner den samme `SkjulteKontoerView`. Mac har samme linje og fotnote øverst over kontoene i sidemenyen. (Nettoformue sier fra når en konto er skjult; Like utgaver 22.12.2026)
 - **Autolagring og ord (22.12.2026):** eksisterende mål og transaksjoner lagres av seg selv på iPhone og Mac («Ferdig», ikke Avbryt/Lagre). Nye forkastes bare med «Avbryt». Det heter «Endre navn». Hake på raden godkjenner på kontosiden.
 - **«Bruk alltid for» / «Husk valget»:** av fra start på iPhone og Mac. Uten fast regel foreslås kategorien fra sist. Mac forklarer på og av når pekeren holdes over. (Faste regler bare når Tor slår dem på, 22.12.2026)
+
+- **Alle transaksjoner:** rad under Nettoformue på iPhone; samme side som for én konto, uten kontofilter. Mac har den i sidemenyen. (Like utgaver 22.12.2026)
+- **Type og «I budsjettet»** på en konto som finnes: i kontoens «…»-meny på iPhone, i Innstillinger → Kontoer på Mac. (Like utgaver 22.12.2026)
+- **Banktilgang som går ut** (sju dager før): varseltrekant på innboksen på iPhone, fast oransje linje med «Forny» nederst i sidemenyen på Mac. (Like utgaver 22.12.2026)
 
 # Historikk – beslutningene slik de ble tatt, eldst først
 
@@ -54,3 +58,8 @@ Dekker til og med: Nettoformue sier fra når en konto er skjult (13.12.2026) og 
 - «Bruk alltid for «…»» på en transaksjon og «Husk valget» i gjennomgangen er av fra start på iPhone og Mac (før: på på iPhone, av på Mac). Tor: «kjør din anbefaling … av som default men med en god beskrivelse på hover på macOS».
 - Grunnen: ett uvanlig kjøp skal ikke bli en fast regel uten at han merker det. Budsjett foreslår uansett kategorien han brukte sist hos samme mottaker.
 - Mac: hover på bryteren sier hva På og Av gjør.
+
+## Like utgaver (22.12.2026)
+Bygget etter den faste regelen om at alle utgaver av en app skal ha de samme funksjonene (Tor 2.12.2026, `CLAUDE.md`). Ingen ny skjerm, og ikke noe Tor har godkjent særskilt: hver ting fantes alt i den andre utgaven.
+- **Mac:** Nettoformue med fotnoten om skjulte kontoer over kontoene i sidemenyen. Trykk på en gjeld i Plan åpner nedbetalingsplanen i et ark (`Nedbetaling.swift`, delt). Inspektøren for Diverse har «Undergrupper i Diverse», som åpner lista i et ark (`Undergrupper.swift`, delt). Banktilgang som går ut innen sju dager, står nederst i sidemenyen med «Forny».
+- **iPhone:** kontoens «…»-meny har Type og «I budsjettet». Hver del av en delt transaksjon har et notatfelt ved siden av beløpet. «Alle transaksjoner» under Nettoformue åpner kontosiden uten kontofilter.

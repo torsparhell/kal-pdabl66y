@@ -81,7 +81,7 @@ private struct KontoerFane: View {
             Table(store.oversikt?.kontoer ?? [], selection: $valgt) {
                 TableColumn("Navn") { k in Label(k.navn, systemImage: k.ikon) }
                 TableColumn("Type") { k in
-                    Picker("", selection: Binding(get: { k.type }, set: { ny in Task { await lagre(k, type: ny) } })) {
+                    Picker("", selection: Binding(get: { k.type }, set: { ny in Task { await store.endreKonto(k, type: ny) } })) {
                         Text("Brukskonto").tag("brukskonto"); Text("Sparekonto").tag("sparekonto")
                         Text("Kredittkort").tag("kredittkort"); Text("Kontanter").tag("kontanter")
                         Text("Lån").tag("lan"); Text("Annet").tag("annet")
@@ -90,7 +90,7 @@ private struct KontoerFane: View {
                 }
                 .width(130)
                 TableColumn("I budsjettet") { k in
-                    Toggle("", isOn: Binding(get: { k.pa_budsjett }, set: { ny in Task { await lagre(k, paBudsjett: ny) } })).labelsHidden()
+                    Toggle("", isOn: Binding(get: { k.pa_budsjett }, set: { ny in Task { await store.endreKonto(k, paBudsjett: ny) } })).labelsHidden()
                 }
                 .width(90)
                 TableColumn("Saldo") { k in Text(Fmt.kolonne(k.saldo)).monospacedDigit().frame(maxWidth: .infinity, alignment: .trailing) }
@@ -122,34 +122,15 @@ private struct KontoerFane: View {
         .alert("Endre navn", isPresented: Binding(get: { omdop != nil }, set: { if !$0 { omdop = nil } })) {
             TextField("Navn", text: $nyttNavn)
             Button("Avbryt", role: .cancel) {}
-            Button("Lagre det nye navnet") { if let k = omdop { Task { await lagre(k, navn: nyttNavn) } } }
+            Button("Lagre det nye navnet") { if let k = omdop { Task { await store.endreKonto(k, navn: nyttNavn) } } }
         }
     }
 
     private var valgtKonto: Konto? { store.oversikt?.kontoer.first { $0.id == valgt } }
-
-    private func lagre(_ k: Konto, navn: String? = nil, type: String? = nil, paBudsjett: Bool? = nil, lukket: Bool = false) async {
-        if let navn, navn.trimmingCharacters(in: .whitespaces).isEmpty { return }   // tomt navn lagres ikke (gk-budsjett-13)
-        // Raden viser det nye valget med en gang; feiler lagringen, legges det gamle tilbake (før sto bryteren
-        // på den gamle verdien til serveren hadde svart, yt-budsjett-6)
-        if let i = store.oversikt?.kontoer.firstIndex(where: { $0.id == k.id }) {
-            if let navn { store.oversikt?.kontoer[i].navn = navn }
-            if let type { store.oversikt?.kontoer[i].type = type }
-            if let paBudsjett { store.oversikt?.kontoer[i].pa_budsjett = paBudsjett }
-        }
-        do {
-            try await API.shared.kall("konto_lagre", ["id": k.id, "navn": navn ?? k.navn, "type": type ?? k.type,
-                                                      "pa_budsjett": paBudsjett ?? k.pa_budsjett, "lukket": lukket])
-            await store.last()
-        } catch {
-            if let i = store.oversikt?.kontoer.firstIndex(where: { $0.id == k.id }) { store.oversikt?.kontoer[i] = k }
-            store.vis(error)
-        }
-    }
 }
 
 /// Skjulte kontoer med «Vis igjen» per konto (designvalg punkt 21, Tor 12.12.2026).
-private struct MacSkjulteKontoer: View {
+struct MacSkjulteKontoer: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) private var dismiss
 

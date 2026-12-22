@@ -16,6 +16,7 @@ struct MacPlan: View {
     @State private var valgteKategorier: Set<String> = []
     @State private var redigerMal: Plan.Mal?
     @State private var nyttMal = false
+    @State private var nedbetaling: Plan.Gjeld?
 
     typealias Visning = OverTidVisning
     typealias Punkt = OverTidPunkt
@@ -64,6 +65,14 @@ struct MacPlan: View {
         .onChange(of: inndata, initial: true) { _, ny in u = OverTid(ny) }
         .sheet(item: $redigerMal, onDismiss: { Task { await last() } }) { m in MacLangtidsmal(mal: m).feilBannerIArk() }
         .sheet(isPresented: $nyttMal, onDismiss: { Task { await last() } }) { MacLangtidsmal(mal: nil).feilBannerIArk() }
+        // Samme nedbetalingsplan som på iPhone (Nedbetaling.swift, likhetsregelen 22.12.2026)
+        .sheet(item: $nedbetaling) { g in
+            NavigationStack {
+                GjeldView(gjeld: g)
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { nedbetaling = nil } } }
+            }
+            .frame(minWidth: 520, minHeight: 560)
+        }
         .sheet(item: $rapport) { r in
             NavigationStack {
                 Group {
@@ -198,15 +207,21 @@ struct MacPlan: View {
             VStack(alignment: .leading, spacing: 8) {
                 if (plan?.gjeld ?? []).isEmpty { Text("Ingen gjeld registrert").foregroundStyle(.secondary) }
                 ForEach(plan?.gjeld ?? []) { g in
-                    HStack {
-                        Image(systemName: g.type == "lan" ? "building.columns" : "creditcard").foregroundStyle(.tint).frame(width: 22)
-                        VStack(alignment: .leading) {
-                            Text(g.navn)
-                            if let r = g.rente { Text("\(r.formatted(.number.precision(.fractionLength(0...2)))) % rente").font(.caption).foregroundStyle(.secondary) }
+                    Button { nedbetaling = g } label: {
+                        HStack {
+                            Image(systemName: g.type == "lan" ? "building.columns" : "creditcard").foregroundStyle(.tint).frame(width: 22)
+                            VStack(alignment: .leading) {
+                                Text(g.navn)
+                                if let r = g.rente { Text("\(r.formatted(.number.precision(.fractionLength(0...2)))) % rente").font(.caption).foregroundStyle(.secondary) }
+                            }
+                            Spacer()
+                            Text(Fmt.belop(-g.saldo)).monospacedDigit()
+                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
                         }
-                        Spacer()
-                        Text(Fmt.belop(-g.saldo)).monospacedDigit()
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .help("Vis nedbetalingsplanen")
                 }
             }
             .padding(6)
