@@ -79,8 +79,9 @@ _husket = {}
 
 
 def hent(sti, runner=False):
-    """GET. Uendrede svar hentes med ETag og teller ikke mot API-grensen. Jobbens egen nøkkel først, så RUNNER_TOKEN:
-    21.–22.12.2026 var grensen på RUNNER_TOKEN brukt opp, maskinvalget feilet 83 ganger og valgte GitHub i blinde."""
+    """GET. Uendrede svar hentes med ETag og teller ikke mot API-grensen. Jobbens egen nøkkel (github.token) først.
+    RUNNER_TOKEN trengs bare til runner-lista. Den deler Tors grense på 5000 kall i timen med alle chattene og skriptene, og
+    15.–22.12.2026 var den brukt opp 83 ganger. Da valgte maskinvalget GitHub i blinde; nå leses Macen ut av jobblista."""
     nokler = [os.environ.get("RUNNER_TOKEN", "")] if runner else [os.environ.get("ACTIONS_TOKEN", ""), os.environ.get("RUNNER_TOKEN", "")]
     nokler = [n for n in nokler if n]
     if runner and not nokler:
@@ -144,9 +145,16 @@ def hvilken(wf, jobb):
 
 
 def macer():
-    """Mac-runnerne som er på nett."""
+    """Mac-runnerne som er på nett, spurt direkte. Kan feile på grensen: se macer_fra_jobber."""
     return [r for r in hent("/actions/runners?per_page=100", runner=True)["runners"]
             if r["name"].startswith("torsmbp") and r["status"] == "online"]
+
+
+def macer_fra_jobber(t):
+    """Mac-runnerne ut fra hva de har gjort, når GitHub ikke svarer på runner-lista. Har Macen bygget noe siste 20 min, er den på.
+    Har den bygget siste 6 timer og GitHubs kø er over 10 min, prøver vi den også: mac-vakt flytter etter 4 min hvis den er borte."""
+    grense = 360 if github_ko(t["ventet"], t["i_ko"]) > 10 else 20
+    return [{"name": n, "busy": alder == 0} for n, alder in t["mac_sett"].items() if alder <= grense]
 
 
 def apple(run):
@@ -162,7 +170,7 @@ def tilstand(uten=None):
     """Køen nå: {"mac_gaar", "mac_ko", "gh_gaar", "gh_ko" (minutter), "ventet", "i_ko", "ferske"}. uten: kjøringen som velger;
     eldre kjøringer i samme workflow og gren blir avbrutt av den og telles ikke."""
     na = dt.datetime.now(dt.timezone.utc)
-    ferdige = [r for r in hent("/actions/runs?status=completed&per_page=100")["workflow_runs"] if apple(r)][:15]
+    ferdige = [r for r in hent("/actions/runs?status=completed&per_page=100")["workflow_runs"] if apple(r)][:10]
     runs = {r["id"]: r for r in aktive() + ferdige}
     if uten:
         runs = {i: r for i, r in runs.items() if i != uten["id"] and (r["status"] == "completed" or
@@ -171,7 +179,11 @@ def tilstand(uten=None):
         jobber = list(ex.map(lambda r: (apple(r), hent(f"/actions/runs/{r['id']}/jobs?per_page=100")["jobs"]), runs.values()))
     alle = [(wf, j, sted(j)) for wf, jj in jobber for j in jj if sted(j)]
     t = {k: [] for k in ("mac_gaar", "mac_ko", "gh_gaar", "gh_ko", "ventet", "i_ko")}
-    t["ferske"] = {}
+    t["ferske"], t["mac_sett"] = {}, {}
+    for _, j, s in alle:
+        if s == "mac" and j.get("runner_name") and j["status"] in ("in_progress", "completed"):
+            alder = 0 if j["status"] == "in_progress" else max(0.01, minutter(tid(j["completed_at"]), na))
+            t["mac_sett"][j["runner_name"]] = min(alder, t["mac_sett"].get(j["runner_name"], 1e9))
     for wf, j, s in alle:
         if j["status"] == "completed" and j.get("conclusion") == "success":
             t["ferske"].setdefault((*hvilken(wf, j), s), []).append(minutter(tid(j["started_at"]), tid(j["completed_at"])))

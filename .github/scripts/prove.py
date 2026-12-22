@@ -15,16 +15,31 @@
    Avbrutt og tidsavbrutt er aldri «rødt»: bare et steg som faktisk feilet, teller som feil.
 Grønt: push til main som vanlig (git push origin HEAD:main). Repoet er offentlig, så lesing trenger ingen nøkkel.
 """
-import json, subprocess, sys, time, urllib.request
+import json, subprocess, sys, time, urllib.error, urllib.request
 
 REPO = "torsparhell/kal-pdabl66y"
 MAKS = 25 * 60
 IKKE_SVAR = ("cancelled", "timed_out", "skipped", "stale", "startup_failure", None)   # ikke grønt, men heller ikke en kompileringsfeil
 
 
+_husket = {}
+
+
 def api(sti):
-    with urllib.request.urlopen(f"https://api.github.com/repos/{REPO}{sti}", timeout=20) as r:
-        return json.load(r)
+    """Uendrede svar hentes med ETag, så ventingen ikke bruker opp Tors API-grense (22.12.2026)."""
+    req = urllib.request.Request(f"https://api.github.com/repos/{REPO}{sti}")
+    if sti in _husket:
+        req.add_header("If-None-Match", _husket[sti][0])
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            svar = json.load(r)
+            if r.headers.get("ETag"):
+                _husket[sti] = (r.headers["ETag"], svar)
+            return svar
+    except urllib.error.HTTPError as e:
+        if e.code == 304 and sti in _husket:
+            return _husket[sti][1]
+        raise
 
 
 def main():

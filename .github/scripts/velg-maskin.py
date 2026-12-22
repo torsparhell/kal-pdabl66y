@@ -63,23 +63,29 @@ def velg(apper, slag):
             return alt(t[0]), t[1], False
     except Exception as e:  # noqa: BLE001
         print(f"Fikk ikke lest kjøringen ({type(e).__name__}: {e})")
-    try:
-        macer = M.macer()
-    except Exception as e:  # noqa: BLE001
-        return alt("github"), f"fikk ikke spurt om Macen er på ({type(e).__name__}: {e})", run is not None
-    if not macer:
-        return alt("github"), "Macen er av eller uten nett", run is not None
-    try:
-        t = M.tilstand(run)
-    except Exception as e:  # noqa: BLE001
-        ledig = any(not r["busy"] for r in macer)
-        return alt("mac" if ledig else "github"), f"fikk ikke lest køen ({type(e).__name__}), Macen er {'ledig' if ledig else 'opptatt'}", run is not None
     if run is None:      # vet ikke om [ikke-mac] står der: Tor kan sitte i møte
         return alt("github"), "fikk ikke lest commit-meldingen", False
+    try:
+        macer = M.macer()
+    except Exception:  # noqa: BLE001
+        macer = None         # grensen er brukt opp eller nøkkelen mangler: se i jobblista under
+    if macer == []:
+        return alt("github"), "Macen er av eller uten nett", True
+    try:
+        t = M.tilstand(run)
+        sett = "" if macer else " (Macen lest ut av jobblista)"
+        macer = macer or M.macer_fra_jobber(t)
+        if not macer:
+            return alt("github"), "vet ikke om Macen er på, og den har ikke bygget nylig", True
+    except Exception as e:  # noqa: BLE001
+        if macer is None:
+            return alt("github"), f"fikk verken lest Macen eller køen ({type(e).__name__})", True
+        ledig = any(not r["busy"] for r in macer)
+        return alt("mac" if ledig else "github"), f"fikk ikke lest køen ({type(e).__name__}), Macen er {'ledig' if ledig else 'opptatt'}", True
     f = M.plan(apper, slag, t, macer)
     gh = M.github_ko(t["ventet"], t["i_ko"])
     return f, (f"ferdig om ca. {max(x[1] for x in f.values()):.0f} min. Macen: {len(t['mac_gaar'])} går, {len(t['mac_ko'])} i kø. "
-               f"GitHub: {len(t['gh_gaar'])} går, {len(t['gh_ko'])} i kø, ventetid ca. {gh:.0f} min"), True
+               f"GitHub: {len(t['gh_gaar'])} går, {len(t['gh_ko'])} i kø, ventetid ca. {gh:.0f} min{sett}"), True
 
 
 def main():
@@ -129,6 +135,11 @@ def selvtest():
     sjekk("GitHub-kø: det siste jobbene ventet", M.github_ko([1, 30, 40], [2]), 30)
     sjekk("nesten ingen starter: den eldste i kø bestemmer", M.github_ko([1], [5, 55]), 55)
     sjekk("ferske målinger går foran tabellen", M.varighet("a", "prove", {"prove": {"a": [1, 4]}}, {("prove", "a", "mac"): [2, 2, 2]}), (2, 4))
+    T = lambda alder, vent=0: {"mac_sett": {"torsmbp-2": alder}, "ventet": [vent] * 3, "i_ko": []}
+    sjekk("403, Macen bygde for 5 min siden: ledig Mac", M.macer_fra_jobber(T(5)), [{"name": "torsmbp-2", "busy": False}])
+    sjekk("403, Macen bygger nå: opptatt Mac", M.macer_fra_jobber(T(0)), [{"name": "torsmbp-2", "busy": True}])
+    sjekk("403, to timer siden, GitHub uten kø: ikke Macen", M.macer_fra_jobber(T(120)), [])
+    sjekk("403, to timer siden, GitHubs kø 50 min: prøv Macen", len(M.macer_fra_jobber(T(120, 50))), 1)
     J = lambda s: [{"labels": MERKER[s] if s == "mac" else [MERKER[s]]}]
     R = lambda i, hvem="torsparhell", status="queued", k=None: {"id": i, "status": status, "conclusion": k, "triggering_actor": {"login": hvem},
                                                                "created_at": "2026-12-22T10:00:00Z", "updated_at": "2026-12-22T09:59:30Z"}

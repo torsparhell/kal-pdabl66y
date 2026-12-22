@@ -49,13 +49,24 @@ def vurder(jobber, anslag, mac_paa, mac_ledig, borte, gikk):
     return None
 
 
+_kø = {"tid": 0.0, "t": None}
+
+
 def macen():
-    """(på nett, ledig). Vet vi ikke: på nett, men ikke ledig – da flyttes ingenting."""
+    """(på nett, ledig). Svarer ikke GitHub på runner-lista, leses det ut av jobblista (høyst hvert tredje minutt):
+    på = den bygger noe nå, eller ingen venter på den. Da merkes en Mac som sover, ved at køen står og ingen bygger."""
     try:
         m = M.macer()
         return bool(m), any(not r["busy"] for r in m)
     except Exception:  # noqa: BLE001
-        return True, False
+        try:
+            if time.time() - _kø["tid"] > 170:
+                _kø.update(tid=time.time(), t=M.tilstand())
+            t = _kø["t"]
+            m = M.macer_fra_jobber(t)
+            return bool(t["mac_gaar"]) or not t["mac_ko"], bool(m) and not t["mac_gaar"] and not t["mac_ko"]
+        except Exception:  # noqa: BLE001
+            return True, False
 
 
 def egne_jobber():
