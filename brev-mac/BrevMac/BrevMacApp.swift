@@ -192,6 +192,12 @@ final class MacState: ObservableObject {
         ? Set(UserDefaults.standard.stringArray(forKey: "brev.mac.valgt") ?? []) : [] {
         didSet { UserDefaults.standard.set(Array(selection.prefix(1)), forKey: "brev.mac.valgt") }
     }
+    /// Startverdiene over går ikke via didSet. Uten dette ble «Sendt» o.l. stående som sist brukte postkasse når du
+    /// startet i Innboks og ble der, og e-posten du sto på, var ikke valgt neste gang (kontroll 22.12.2026)
+    init() {
+        if let d = try? JSONEncoder().encode(sidebar) { UserDefaults.standard.set(d, forKey: "brev.mac.postkasse") }
+        UserDefaults.standard.set(Array(selection.prefix(1)), forKey: "brev.mac.valgt")
+    }
     /// Innhold til skrivevinduene (nøkkel: vindu-ID)
     @Published var composeContexts: [UUID: ComposeContext] = [:]
     /// E-post som skal utsettes (viser valg)

@@ -729,9 +729,12 @@ struct ReaderView: View {
     private var invitation: Invitation? {
         guard let message else { return nil }
         if let ferdig = Self.invitasjonHusk.object(forKey: item.id as NSString) { return ferdig.verdi }
-        let part = message.attachments.first { Self.erKalender($0) }
+        // Den første kalenderdelen som lar seg tolke, som på iPhone (LeserCache) – ikke bare den første
         var funnet: Invitation?
-        if let data = part?.decodedData(), let text = String(data: data, encoding: .utf8) { funnet = Invitation.parse(text) }
+        for part in message.attachments where Self.erKalender(part) {
+            if let data = part.decodedData(), let text = String(data: data, encoding: .utf8),
+               let inv = Invitation.parse(text) { funnet = inv; break }
+        }
         Self.invitasjonHusk.setObject(InvitasjonBoks(funnet), forKey: item.id as NSString)
         return funnet
     }
@@ -1094,6 +1097,14 @@ struct MacHTMLView: NSViewRepresentable {
         var høyde: ((CGFloat) -> Void)?
         struct Inn: Equatable { let html: String; let bunn: String; let skjul: Bool; let mørk: Bool }
         var sisteInn: Inn?
+
+        /// Nettprosessen ble avsluttet (minnemangel): last e-posten på nytt i stedet for å vise den tom, som på iPhone
+        private var omlastinger = 0
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            guard omlastinger < 3, let loaded else { return }
+            omlastinger += 1
+            webView.loadHTMLString(loaded, baseURL: nil)
+        }
 
         /// Måler hele siden (skript fra appen kjører selv om e-postens egne skript er slått av)
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

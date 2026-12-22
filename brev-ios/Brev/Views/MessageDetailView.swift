@@ -521,18 +521,30 @@ struct MessageDetailView: View {
         return 1
     }
 
+    /// Fest og lest i leseren. E-post utenfor innboksen (arkiv, mapper, søk) fikk ikke den nye verdien tilbake, så knappen sto
+    /// fortsatt som «Fest», og neste trykk festet den en gang til i stedet for å løsne den (kontroll 22.12.2026)
+    private func bytt(_ felt: WritableKeyPath<MailItem, Bool>, på gammel: MailItem, _ gjør: @escaping (MailItem) async -> Void) {
+        var ny = gammel
+        ny[keyPath: felt].toggle()
+        item = ny
+        Task {
+            await gjør(gammel)
+            if let fersk = mail.item(gammel.id), item?.id == fersk.id { item = fersk }
+        }
+    }
+
     /// Valgene bak «…» i leseren: Fest, farge, lest, utsett, gjøremål, skriv ut, flytt
     @ViewBuilder
     private func flereValg(_ item: MailItem, iMeny: Bool = true) -> some View {
                     ValgGruppe(seksjon: iMeny) {
                         Button {
-                            Task { await mail.toggleFlag(item) }
+                            bytt(\.isFlagged, på: item) { await mail.toggleFlag($0) }
                         } label: {
                             Label(item.isFlagged ? "Løsne" : "Fest", systemImage: item.isFlagged ? "pin.slash" : "pin")
                         }
                         FlaggfargeMeny(item: item)
                         Button {
-                            Task { await mail.toggleSeen(item) }
+                            bytt(\.isSeen, på: item) { await mail.toggleSeen($0) }
                         } label: {
                             Label(item.isSeen ? "Merk som ulest" : "Merk som lest",
                                   systemImage: item.isSeen ? "envelope.badge" : "envelope.open")
@@ -1382,6 +1394,11 @@ private struct InvitationCard: View {
             if CalendarMath.cal.isDate(last, inSameDayAs: invitation.start) { return day + " · hele dagen" }
             return day + " – " + Self.day.string(from: last) + " · hele dagen"
         }
+        // Over flere dager: sluttdagen må stå, ellers så «28. desember 18:00 – 3. januar 12:00» ut som samme dag (kontroll 22.12.2026)
+        if !CalendarMath.cal.isDate(invitation.end, inSameDayAs: invitation.start),
+           invitation.end.timeIntervalSince(invitation.start) >= 24 * 3600 {
+            return "\(day) · \(Self.time.string(from: invitation.start)) – \(Self.day.string(from: invitation.end)) \(Self.time.string(from: invitation.end))"
+        }
         return "\(day) · \(Self.time.string(from: invitation.start))–\(Self.time.string(from: invitation.end))"
     }
 
@@ -1828,6 +1845,15 @@ struct HTMLView: UIViewRepresentable {
           return \(Historikk.målJS);
         })();
         """
+
+        /// iOS avslutter nettprosessen når telefonen mangler minne (gjerne mens Brev er i bakgrunnen): e-posten sto da tom
+        /// til den ble åpnet på nytt (kontroll 22.12.2026). Høyst tre ganger, så en e-post som selv krasjer den ikke går i ring.
+        private var omlastinger = 0
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            guard omlastinger < 3 else { return }
+            omlastinger += 1
+            webView.loadHTMLString(parent.wrap(), baseURL: nil)
+        }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             webView.evaluateJavaScript(Self.script, in: nil, in: .defaultClient) { [weak self] result in

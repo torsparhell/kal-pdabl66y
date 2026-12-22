@@ -408,6 +408,7 @@ struct MessageListView: View {
 
     private var isFolderScopeForSearch: Bool {
         if case .folder = mail.scope { return true }
+        if case .egenMappe = mail.scope { return true }
         return false
     }
 
@@ -477,21 +478,35 @@ struct MessageListView: View {
                  })
     }
 
+    /// Sveip på en samtale gjelder hele samtalen, som på iPhone. Før ble bare den nyeste snudd: en rad som var ulest på
+    /// grunn av en eldre e-post, ble stående ulest (kontroll 22.12.2026)
+    private func byttLest(_ rad: MailItem) {
+        let alle = expanded([rad]).filter { $0.isSeen == rad.isSeen }
+        Task { for m in alle { await mail.toggleSeen(m) } }
+    }
+
+    private func byttFestet(_ rad: MailItem) {
+        let alle = expanded([rad])
+        let mål = rad.isFlagged ? alle.filter(\.isFlagged) : [alle.first { $0.id == rad.id } ?? rad]
+        Task { for m in mål { await mail.toggleFlag(m) } }
+    }
+
     private func utførVenter() {
         guard let v = venter else { return }
         venter = nil
         let id = v.id, action = v.action
-        guard let item = mail.item(id) else { return }
+        // Raden, ikke bare e-posten: den er ulest/festet når noe i samtalen er det
+        guard let item = threads.rows.first(where: { $0.id == id }) ?? mail.item(id) else { return }
         switch action {
         case .archive: state.fjern(expanded([item]), glid: false) { await mail.archive($0) }
         case .trash: state.fjern(expanded([item]), glid: false) { await mail.trash($0) }
         case .toggleRead:
             NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
-            Task { await mail.toggleSeen(item) }
+            byttLest(item)
             withAnimation(.snappy) { lukk[id, default: 0] += 1 }
         case .flag:
             NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
-            Task { await mail.toggleFlag(item) }
+            byttFestet(item)
             withAnimation(.snappy) { lukk[id, default: 0] += 1 }
         case .snooze:
             state.snoozing = item
@@ -530,12 +545,12 @@ struct MessageListView: View {
             Button(role: .destructive) { state.fjern(expanded([item]), glid: false) { await mail.trash($0) } } label: { Label("Slett", systemImage: "trash.fill") }
                 .tint(.red)
         case .toggleRead:
-            Button { Task { await mail.toggleSeen(item) } } label: {
+            Button { byttLest(item) } label: {
                 Label(item.isSeen ? "Ulest" : "Lest", systemImage: item.isSeen ? "envelope.badge.fill" : "envelope.open.fill")
             }
             .tint(Theme.accent)
         case .flag:
-            Button { Task { await mail.toggleFlag(item) } } label: {
+            Button { byttFestet(item) } label: {
                 Label(item.isFlagged ? "Løsne" : "Fest", systemImage: item.isFlagged ? "pin.slash.fill" : "pin.fill")
             }
             .tint(Theme.flag)

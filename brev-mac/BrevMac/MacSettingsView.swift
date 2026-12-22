@@ -233,6 +233,9 @@ private struct MacAccountEditor: View {
     @State private var password: String
     @State private var status: String?
     @State private var working = false
+    /// Lagret mens «Test tilkobling» gikk: testen skal ikke legge det gamle passordet tilbake (som på iPhone)
+    private final class LagretUnderTest { var ja = false }
+    @State private var lagretUnderTest = LagretUnderTest()
     let isNew: Bool
     let onSaved: () -> Void
 
@@ -322,6 +325,13 @@ private struct MacAccountEditor: View {
             }
         }
         .formStyle(.grouped)
+        // Bytter du konto, fane eller lukker vinduet, lagres det du har endret, som på iPhone (gk-brev-2-05). Før var det borte
+        // hvis du ikke trykket Lagre (kontroll 22.12.2026). En konto som er slettet, legges ikke til igjen.
+        .onDisappear {
+            guard !isNew, isComplete, var lagret = accounts.account(account.id) else { return }
+            lagret.signature = account.signature
+            if working || lagret != account || Keychain.password(for: account.id) != password { save() }
+        }
     }
 
     private var isComplete: Bool {
@@ -330,14 +340,20 @@ private struct MacAccountEditor: View {
     }
 
     private func save() {
-        if account.label.isEmpty { account.label = account.email }
-        Keychain.setPassword(password, for: account.id)
-        let wasPaused = accounts.account(account.id)?.isPaused ?? false
-        accounts.upsert(account)
-        mail.reset(account.id)
-        if account.isPaused { mail.pause(account.id) }
-        if account.inboxHidden { mail.hideInbox(account.id) }
-        if !account.isPaused || wasPaused { Task { await mail.refresh() } }
+        // Lokal kopi: også når siden er på vei bort (onDisappear), der @State ikke lenger tar imot endringer
+        var ny = account
+        if ny.label.isEmpty { ny.label = ny.email }
+        // Signaturen endres i en egen fane: den som står der nå gjelder, ikke den fra da skjemaet ble åpnet
+        if let nå = accounts.account(ny.id) { ny.signature = nå.signature }
+        account = ny
+        lagretUnderTest.ja = working
+        Keychain.setPassword(password, for: ny.id)
+        let wasPaused = accounts.account(ny.id)?.isPaused ?? false
+        accounts.upsert(ny)
+        mail.reset(ny.id)
+        if ny.isPaused { mail.pause(ny.id) }
+        if ny.inboxHidden { mail.hideInbox(ny.id) }
+        if !ny.isPaused || wasPaused { Task { await mail.refresh() } }
         status = "Lagret."
         onSaved()
     }
@@ -363,10 +379,12 @@ private struct MacAccountEditor: View {
         working = true
         // Passordet i feltet prøves, men det som lå i nøkkelringen settes tilbake etterpå: først Lagre
         // skal bytte det, ellers mistet kontoen et virkende passord ved en mislykket test (gj-b13-04)
+        lagretUnderTest.ja = false
         let lagret = Keychain.password(for: account.id)
         defer {
             working = false
-            if let lagret { Keychain.setPassword(lagret, for: account.id) } else { Keychain.deletePassword(for: account.id) }
+            if lagretUnderTest.ja { /* lagret imens – det nye passordet står */ }
+            else if let lagret { Keychain.setPassword(lagret, for: account.id) } else { Keychain.deletePassword(for: account.id) }
         }
         Keychain.setPassword(password, for: account.id)
         do {

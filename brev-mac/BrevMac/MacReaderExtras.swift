@@ -33,6 +33,12 @@ struct MacInvitationCard: View {
         f.dateFormat = "EEEE d. MMMM yyyy"
         return f
     }()
+    private static let tid: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "nb_NO")
+        f.dateFormat = "HH:mm"
+        return f
+    }()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -87,7 +93,14 @@ struct MacInvitationCard: View {
     }
 
     private var whenText: String {
-        invitation.allDay ? Self.day.string(from: invitation.start) : Self.when.string(from: invitation.start)
+        // Slutten med, som på iPhone: før sto bare starten, også for møter over flere dager (kontroll 22.12.2026)
+        let start = invitation.allDay ? Self.day.string(from: invitation.start) : Self.when.string(from: invitation.start)
+        let slutt = invitation.allDay ? max(invitation.start, invitation.end.addingTimeInterval(-1)) : invitation.end
+        if CalendarMath.cal.isDate(slutt, inSameDayAs: invitation.start)
+            || !invitation.allDay && slutt.timeIntervalSince(invitation.start) < 24 * 3600 {
+            return invitation.allDay || slutt <= invitation.start ? start : start + "–" + Self.tid.string(from: slutt)
+        }
+        return start + " – " + (invitation.allDay ? Self.day : Self.when).string(from: slutt)
     }
 
     private func svar(_ response: Invitation.Response) async {

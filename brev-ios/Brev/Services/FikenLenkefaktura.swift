@@ -68,7 +68,8 @@ final class FikenLenkefaktura: NSObject, WKNavigationDelegate {
     func pdf(_ url: URL) async throws -> (data: Data, avSiden: Bool) {
         if let d = lager[url] { return (d, false) }
         // Én henting om gangen: `ferdig` og `w` er felles, og en ny henting ville latt den første henge for alltid (feiljakt 9.12.2026)
-        while pagar { try? await Task.sleep(for: .milliseconds(300)) }
+        // Avbrutt oppgave: gi opp. Med `try?` svarte sleep med en gang, og løkka spant på hovedtråden
+        while pagar { try await Task.sleep(for: .milliseconds(300)) }
         if let d = lager[url] { return (d, false) }
         pagar = true
         defer { pagar = false }
@@ -173,6 +174,16 @@ final class FikenLenkefaktura: NSObject, WKNavigationDelegate {
     private func lastet() {
         let c = ferdig; ferdig = nil
         c?.resume()
+    }
+
+    /// Fiken svarte med en feilside (utløpt lenke gir 404): den ble «lastet» som en vanlig side, og PDF-en av feilsiden
+    /// kunne gå til Fiken som bilag (kontroll 22.12.2026)
+    func webView(_ w: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
+                 decisionHandler: @escaping @MainActor @Sendable (WKNavigationResponsePolicy) -> Void) {
+        if navigationResponse.isForMainFrame, let kode = (navigationResponse.response as? HTTPURLResponse)?.statusCode, kode >= 400 {
+            feilet = true
+        }
+        decisionHandler(.allow)
     }
 
     nonisolated func webView(_ w: WKWebView, didFinish navigation: WKNavigation!) {
