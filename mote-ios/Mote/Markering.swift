@@ -40,8 +40,13 @@ enum Markering {
         let dok: Dokument
         let store: Store
         let kanMarkere: Bool
+        /// Fila slik den sto før neste markering. Angre legger denne tilbake, ikke den aller første originalen – ellers
+        /// forsvant også markeringene fra tidligere dager (kontroll 2026-12-22-ko-mote-1).
+        private var forMarkering: Data?
         init(fil: URL, dok: Dokument, store: Store, kanMarkere: Bool) {
             self.fil = fil; self.dok = dok; self.store = store; self.kanMarkere = kanMarkere
+            super.init()
+            if kanMarkere { forMarkering = try? Data(contentsOf: fil) }
         }
         func numberOfPreviewItems(in controller: QLPreviewController) -> Int { 1 }
         func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem { fil as NSURL }
@@ -50,22 +55,23 @@ enum Markering {
         }
         /// Markeringen er skrevet inn i fila: last den opp til dokumentlageret (samme sti)
         func previewController(_ controller: QLPreviewController, didUpdateContentsOf previewItem: QLPreviewItem) {
-            let fil = fil, dok = dok, store = store
-            Task { @MainActor in Kilde.lagre(fil: fil, dok: dok, store: store) }
+            let fil = fil, dok = dok, store = store, forrige = forMarkering
+            forMarkering = try? Data(contentsOf: fil)   // neste Angre går hit
+            Task { @MainActor in Kilde.lagre(fil: fil, dok: dok, store: store, for_: forrige) }
         }
 
         /// Prøv igjen viser feilen på nytt hvis den feiler igjen (gk-mote-1-16: før ble den svelget stille med try?)
         @MainActor private static var iGang: [String: Task<Void, Never>] = [:]
-        @MainActor static func lagre(fil: URL, dok: Dokument, store: Store) {
+        @MainActor static func lagre(fil: URL, dok: Dokument, store: Store, for_: Data?) {
             // Én opplasting per dokument om gangen: en ny lagring venter på den som går, og leser fila når det er
             // dens tur – så siste utgave alltid er den som blir liggende (feiljakt 2026-12-22-yt-mote-9)
             let forrige = iGang[dok.id]
             iGang[dok.id] = Task {
                 await forrige?.value
-                do { try await store.lagreMarkering(fil: fil, dok: dok) }
+                do { try await store.lagreMarkering(fil: fil, dok: dok, for_: for_) }
                 catch {
                     Feilbanner.shared.vis(tjeneste: "Fikk ikke lagret markeringen i «\(dok.filnavn)» i dokumentlageret", feil: error,
-                                          sted: "Markering") { lagre(fil: fil, dok: dok, store: store) }
+                                          sted: "Markering") { lagre(fil: fil, dok: dok, store: store, for_: for_) }
                 }
             }
         }
@@ -75,8 +81,9 @@ enum Markering {
 extension Store {
     /// Laster opp den markerte fila over originalen i dokumentlageret (samme sti), så markeringen følger dokumentet
     /// Første gang et dokument markeres, tas en kopi av originalen (`<sti>.original`), og boblen nederst gir Angre
-    /// som legger originalen tilbake (gk-mote-1-16: før ble originalen overskrevet uten kopi og uten Angre).
-    func lagreMarkering(fil: URL, dok: Dokument) async throws {
+    /// som tar bort den siste markeringen (gk-mote-1-16: før ble originalen overskrevet uten kopi og uten Angre).
+    /// `for_`: fila slik den sto før denne markeringen.
+    func lagreMarkering(fil: URL, dok: Dokument, for_: Data?) async throws {
         guard let sti = dok.sti else { return }
         let data = try await Task.detached(priority: .userInitiated) { try Data(contentsOf: fil) }.value   // ikke på hovedtråden
         let mime = dok.mime ?? (fil.pathExtension.lowercased() == "pdf" ? "application/pdf" : "application/octet-stream")
@@ -88,22 +95,22 @@ extension Store {
             // Kopien finnes fra en tidligere markering – den er originalen, ikke skriv over den
         }
         _ = try await API.shared.raw("storage/v1/object/mote/\(sti)", method: "PUT", body: data, contentType: mime, timeout: 300)
+        guard let for_ else { return }
         angre = Angre(tekst: "Markeringen er lagret") { [weak self] in
-            Task { await self?.leggTilbakeOriginal(fil: fil, dok: dok) }
+            Task { await self?.angreMarkering(fil: fil, dok: dok, for_: for_) }
         }
     }
 
-    /// Angre: originalen fra kopien legges tilbake både i dokumentlageret og på telefonen
-    func leggTilbakeOriginal(fil: URL, dok: Dokument) async {
+    /// Angre: fila slik den sto før den siste markeringen legges tilbake både i dokumentlageret og på telefonen
+    func angreMarkering(fil: URL, dok: Dokument, for_: Data) async {
         guard let sti = dok.sti else { return }
         do {
-            let original = try await API.shared.raw("storage/v1/object/mote/\(sti).original", method: "GET", timeout: 300)
-            _ = try await API.shared.raw("storage/v1/object/mote/\(sti)", method: "PUT", body: original,
+            _ = try await API.shared.raw("storage/v1/object/mote/\(sti)", method: "PUT", body: for_,
                                          contentType: dok.mime ?? "application/octet-stream", timeout: 300)
-            try original.write(to: fil, options: .atomic)
+            try for_.write(to: fil, options: .atomic)
         } catch {
-            Feilbanner.shared.vis(tjeneste: "Fikk ikke lagt tilbake originalen av «\(dok.filnavn)»", feil: error, sted: "Markering angre") {
-                Task { await self.leggTilbakeOriginal(fil: fil, dok: dok) }
+            Feilbanner.shared.vis(tjeneste: "Fikk ikke angret markeringen i «\(dok.filnavn)»", feil: error, sted: "Markering angre") {
+                Task { await self.angreMarkering(fil: fil, dok: dok, for_: for_) }
             }
         }
     }

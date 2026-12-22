@@ -809,7 +809,9 @@ function koSend(){
         const avvist=vilkar&&!String(ut).includes(j.id);
         if(skrivKo[n]===j){delete skrivKo[n];lagreSkrivKo()}
         else if(!avvist&&skrivKo[n]){skrivKo[n].base=j.verdi;skrivKo[n].okt=OKT;lagreSkrivKo()}   // skrevet mer mens den ble sendt
-        if(avvist)forkastet++;else serverV[n]=j.verdi}
+        if(avvist){forkastet++;   // utkastet tas vare på (de 50 siste), så teksten kan hentes fram (kontroll 2026-12-22-ko-mote-6)
+          try{const l=JSON.parse(localStorage.getItem(KO_AVVIST)||'[]')||[];l.push(Object.assign({},j,{feil:'endret i appen etterpå',tid:new Date().toISOString()}));localStorage.setItem(KO_AVVIST,JSON.stringify(l.slice(-50)))}catch(_){}
+        }else serverV[n]=j.verdi}
       catch(e){
         if(koVarig(e)){koLeggTilSide(n,j,e);continue}   // feil i selve raden: til side, resten av køen går videre
         if(++feilet>=2)break}                           // nett, innlogging eller ukjent: raden blir liggende og prøves igjen
