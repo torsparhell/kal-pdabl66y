@@ -89,7 +89,7 @@ enum SBBrev {
             SBScene("innboks-fiken", sider: 1, for_: { settings.fikenILista = true }) { miljø(InboxView()) },
             SBScene("innboks-storst-tekst", sider: 1, for_: { settings.fikenILista = true }) { miljø(InboxView(), .accessibility2) },
             SBScene("faktura", sider: 1) { miljø(Leser(e(19))) },
-            SBScene("faktura-sendt", sider: 1, for_: { Fiken.markSent(e(13), tilServer: false) }) { miljø(Leser(e(13))) },
+            SBScene("faktura-sendt", sider: 1, for_: { Fiken.markSent(key: Fiken.key(e(13)), tilServer: false) }) { miljø(Leser(e(13))) },
             SBScene("faktura-storst-tekst", sider: 1) { miljø(Leser(e(19)), .accessibility2) },
             SBScene("vanlig", sider: 1) { miljø(Leser(e(20))) },
         ]
