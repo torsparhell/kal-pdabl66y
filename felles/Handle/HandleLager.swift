@@ -275,6 +275,9 @@ final class HandleLager: ObservableObject {
                                    prefer: "return=minimal")
                 }
                 ko.removeAll { $0.id == e.id }
+                // En henting som gikk samtidig, kan ha lest lista før denne endringen: da brukes ikke svaret, ellers
+                // dukket en avkrysset vare opp igjen til neste henting (kontroll 22.12.2026)
+                endringsNr += 1
                 lagre()
                 // Køen er tom: appen rundt kan hente sine egne tall på nytt (Hjem: widgeten og flisene)
                 if ko.isEmpty { HandleOppsett.etterEndring?() }
@@ -356,8 +359,20 @@ final class HandleLager: ObservableObject {
         }
     }
 
+    /// Hvor mange endringer som ikke er sendt (en sletting i angre-boblen er med) – til valgboksen før utlogging.
+    var antallVenter: Int { ko.count + (angre?.art == .slettet ? 1 : 0) }
+
+    /// Sender det som venter (også en sletting i angre-boblen) og sier om køen ble tom. Brukes før utlogging i Hjem og Gjøreliste.
+    func sendForUtlogging() async -> Bool {
+        fullforAngre()
+        while sender { try? await Task.sleep(for: .milliseconds(100)) }
+        await sendVentende()
+        return ko.isEmpty
+    }
+
     /// Tømmer alt på enheten (når appen logger ut).
     func tomAlt() {
+        endringsNr += 1   // en henting som er underveis, skal ikke fylle lista igjen etterpå
         varer = []; kjente = []; handlet = []; ko = []; oppdatert = nil; sistAlt = nil; lastet = false; angre = nil; feil = nil
         try? FileManager.default.removeItem(at: Self.fil)
     }

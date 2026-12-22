@@ -282,7 +282,11 @@ object HandleLager {
                         "oppdater" -> rest("PATCH", TABELL, q("id" to "eq.$id"), e.getJSONObject("felter").toString(), "return=minimal")
                         else -> rest("DELETE", TABELL, q("id" to "eq.$id"), null, "return=minimal")
                     }
-                    ko.remove(e); lagre()
+                    ko.remove(e)
+                    // En henting som gikk samtidig, kan ha lest lista før denne endringen: da brukes ikke svaret, ellers
+                    // dukket en avkrysset vare opp igjen til neste henting (kontroll 22.12.2026)
+                    endringsNr++
+                    lagre()
                     if (ko.isEmpty()) etterEndring?.invoke()
                 } catch (x: HandleIkkeInnlogget) {
                     utlogget = true; return
@@ -346,8 +350,20 @@ object HandleLager {
         }
     }
 
+    /** Hvor mange endringer som ikke er sendt (en sletting i angre-boblen er med) – til valgboksen før utlogging. */
+    val antallVenter: Int get() = ventende + (if (angre?.handlet == false) 1 else 0)
+
+    /** Sender det som venter (også en sletting i angre-boblen) og sier om køen ble tom. Brukes før utlogging i Hjem. */
+    suspend fun sendForUtlogging(): Boolean {
+        fullforAngre()
+        while (sender) delay(100)
+        sendVentende()
+        return ko.isEmpty()
+    }
+
     /** Tømmer alt på enheten (når appen logger ut). */
     fun tomAlt() {
+        endringsNr++   // en henting som er underveis, skal ikke fylle lista igjen etterpå
         varer = emptyList(); kjente = emptyList(); handlet = emptyList(); ko.clear(); ventende = 0
         oppdatert = null; sistAlt = 0L; lastet = false; angre = null; feil = null; angreJobb?.cancel()
         prefs?.edit()?.remove("buffer")?.apply()

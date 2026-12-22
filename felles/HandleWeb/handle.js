@@ -122,6 +122,8 @@ window.Handle = (function () {
           continue;
         }
         S.ko = S.ko.filter((x) => x !== e); lagre();
+        // En henting som gikk samtidig, kan ha lest lista før denne endringen: da brukes ikke svaret (kontroll 22.12.2026)
+        endringsNr++;
         if (!S.ko.length) C.endret();
       }
     } finally { sender = false; }
@@ -295,8 +297,11 @@ window.Handle = (function () {
   return {
     init: function (o) { C = Object.assign(C, o || {}); stil(); },
     last, leggTil, kryssAv, slett, angreSiste, apne, lukk, rad, varetekst, pleier,
+    /* Før utlogging: hvor mange endringer som venter (en sletting i angre-boblen er med), og sending av dem */
+    venter: () => S.ko.length + (angre && angre.art === "slettet" ? 1 : 0),
+    sendAlt: async function () { fullforAngre(); for (let i = 0; i < 50 && sender; i++) await new Promise((r) => setTimeout(r, 100)); await sendKo(); return !S.ko.length; },
     varer: () => S.varer.slice(), antall: () => S.varer.length, aapen: () => !!ark,
     /* Tømmer alt i nettleseren (når siden logger ut) */
-    tom: function () { S = { varer: [], kjente: [], handlet: [], ko: [], oppdatert: null }; lastet = false; try { localStorage.removeItem(LAGER); } catch (e) {} },
+    tom: function () { angre = null; clearTimeout(angreT); endringsNr++; S = { varer: [], kjente: [], handlet: [], ko: [], oppdatert: null }; lastet = false; try { localStorage.removeItem(LAGER); } catch (e) {} },
   };
 })();
