@@ -131,9 +131,7 @@ async function claude(buf: Uint8Array, mime: string): Promise<string> {
 // vente opptil 10 min på neste cron-runde (alternativ e, 21.12.2026). Feiler det, tar cron-runden det.
 async function liveNa() {
   try {
-    await sql`select net.http_post(url := ${Deno.env.get("SUPABASE_URL") + "/functions/v1/regnskap-live"}, body := '{}'::jsonb,
-      headers := jsonb_build_object('content-type','application/json','x-nokkel',(select decrypted_secret from vault.decrypted_secrets where name='innboks_rydd')),
-      timeout_milliseconds := 150000)`;
+    await sql`select backup.nettkall_send('regnskap-live', '', '{}'::jsonb, 150000)`;   // nøkkelen settes på av «nettkall»
   } catch { /* cron-runden tar det */ }
 }
 

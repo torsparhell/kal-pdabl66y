@@ -885,7 +885,9 @@ async function arkiverKopier(kontoer: Konto[], mider: string[], logg: string[]) 
 }
 
 Deno.serve(async (req) => {
-  const nøkkel = (req.headers.get("x-brev-push") ?? "").trim();
+  let nøkkel = (req.headers.get("x-brev-push") ?? "").trim();
+  // Databasen sender en engangsbillett i stedet for nøkkelen, som ellers lå lesbar i pg_net-køen (fe-supabase-01, 22.12.2026)
+  if (nøkkel.startsWith("engang:")) nøkkel = (await db.rpc("nettkall_billett_bruk", { p_billett: nøkkel })).data ?? "";
   const { data, error } = await db.rpc("brev_push_hent", { p_nokkel: nøkkel });
   // Tom nøkkel avvises her også, ikke bare i databasen (gjennomgang 12.12.2026)
   if (!nøkkel || error || !data) return new Response("nei", { status: 401 });

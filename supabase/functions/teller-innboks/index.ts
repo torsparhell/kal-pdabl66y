@@ -83,7 +83,9 @@ async function imapAntall(k: Konto): Promise<number> {
 
 Deno.serve(async (req) => {
   // Bare pg_cron (samme nøkkel som brev-spam) – ellers kunne hvem som helst utløse IMAP-innlogginger (feiljakt 9.12.2026)
-  const nøkkel = (req.headers.get("x-brev-push") ?? "").trim();
+  let nøkkel = (req.headers.get("x-brev-push") ?? "").trim();
+  // Databasen sender en engangsbillett i stedet for nøkkelen, som ellers lå lesbar i pg_net-køen (fe-supabase-01, 22.12.2026)
+  if (nøkkel.startsWith("engang:")) nøkkel = (await db.rpc("nettkall_billett_bruk", { p_billett: nøkkel })).data ?? "";
   const { error: nei } = await db.rpc("brev_push_hent", { p_nokkel: nøkkel });
   if (!nøkkel || nei) return new Response("nei", { status: 401 });
   const logg: string[] = [];

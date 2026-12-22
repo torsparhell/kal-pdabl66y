@@ -802,7 +802,10 @@ async function tilMote(inn: { vedlegg_id?: number; epost_id?: string; rolle?: st
 
 Deno.serve(async (req) => {
   const [n] = await sql`select decrypted_secret from vault.decrypted_secrets where name = 'innsamler_nokkel'`;
-  if (!n || (req.headers.get("x-innsamler") ?? "") !== n.decrypted_secret) return new Response("nei", { status: 401 });
+  let nokkel = req.headers.get("x-innsamler") ?? "";
+  // Databasen sender en engangsbillett i stedet for nøkkelen, som ellers lå lesbar i pg_net-køen (fe-supabase-01, 22.12.2026)
+  if (nokkel.startsWith("engang:")) nokkel = (await sql`select public.nettkall_billett_bruk(${nokkel}) as n`)[0]?.n ?? "";
+  if (!n || nokkel !== n.decrypted_secret) return new Response("nei", { status: 401 });
   const handling = new URL(req.url).pathname.split("/").filter(Boolean).pop();
   const inn = await req.json().catch(() => ({}));
   if (handling === "til-mote") {
