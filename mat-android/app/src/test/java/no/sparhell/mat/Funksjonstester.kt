@@ -410,6 +410,8 @@ class Funksjonstester {
     }
 
     /** Skjermbilder med oppdiktede data, lagt ved kjøringen på prøvegrenene, så skjermene kan ses mot skissen. */
+    @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     @Test
     fun skjermbilder() {
         fun bilde(navn: String) { com.github.takahirom.roborazzi.captureScreenRoboImage("build/skjermbilder/$navn.png") }
