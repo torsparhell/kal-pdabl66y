@@ -1,0 +1,16 @@
+name: Bokstest (midlertidig, ko3)
+on:
+  push:
+    branches: ["ko3-bokstest/**"]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p ut
+          swiftc -swift-version 5 -O bokstest/main.swift -o bt 2>&1 | grep -E "error|warning: unre" | while read l; do echo "::error::$l"; done
+          ./bt
