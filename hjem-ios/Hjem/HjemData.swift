@@ -146,11 +146,17 @@ final class MacData: ObservableObject {
         if tregt { sistTreg = Date() }
         async let a: Void = lastOppgaver()
         async let b: Void = lastTreg(tregt)
-        async let c: Void = lastHA()
+        // Home Assistant høyst hvert minutt i de faste rundene (før hvert 20. sekund på Mac, yt-hjem-2). Etter et trykk
+        // på en bryter henter visningene status selv.
+        let haNa = Date().timeIntervalSince(sistHA) >= 55
+        if haNa { sistHA = Date() }
+        async let c: Void = lastHAHvis(haNa)
         async let e: Void = lastKalender()
         _ = await (a, b, c, e)
     }
     private var sistTreg = Date.distantPast
+    private var sistHA = Date.distantPast
+    private func lastHAHvis(_ ja: Bool) async { if ja { await lastHA() } }
     private func lastTreg(_ ja: Bool) async {
         guard ja else { return }
         await lastSparing()
@@ -183,13 +189,18 @@ final class MacData: ObservableObject {
         }
         if festede.hjem != false { deler.append("and(p.eq.hjem,d.lte.\(Dato.idag))") }
         guard !deler.isEmpty else { oppgaver = []; return }
+        // En avkryssing som ikke rakk fram før appen ble lukket eller mistet nettet, sendes først (fl-hjem-01)
+        if angreOppgave == nil, let id = UserDefaults.standard.string(forKey: Self.ventendeFullforNokkel) {
+            await sendFullforing(id: id, tittel: nil)
+        }
+        let skjult = angreOppgave?.id ?? UserDefaults.standard.string(forKey: Self.ventendeFullforNokkel)
         do {
             let o = try await API.shared.hent([Oppgave].self, "tasks", query: [
                 URLQueryItem(name: "select", value: "id,t,p,d,dropped"),
                 URLQueryItem(name: "done", value: "eq.false"),
                 URLQueryItem(name: "or", value: "(" + deler.joined(separator: ",") + ")"),
                 URLQueryItem(name: "order", value: "d.asc.nullslast"),
-            ]).filter { $0.dropped != true }
+            ]).filter { $0.dropped != true && $0.id != skjult }   // det som står i angre-vinduet, kommer ikke tilbake
             if o != oppgaver { withAnimation(.snappy) { oppgaver = o } }
         } catch {}
     }
@@ -295,14 +306,59 @@ final class MacData: ObservableObject {
     /// Krysser av som i Gjøreliste (rpc hjem_fullfor_oppgave): et gjentakende gjøremål flyttes til neste dato og får
     /// dagen i loggen (poengene telles av den), andre settes ferdig. Før ble alt satt done, og gjentakende gjøremål
     /// ble borte for alltid (kodegjennomgang 21.12.2026, gk-hjem-01).
+    ///
+    /// Angre i boblen nederst (Tor: handle direkte, angre i boblen – «en vanlig dag» 22.12.2026, fl-hjem-01): raden tas
+    /// bort med en gang, og avkryssingen sendes først når boblen har stått i 6 sekunder, når en ny avkryssing tar over,
+    /// eller når appen går i bakgrunnen. Angre legger raden tilbake uten nettkall – så datoen på et gjentakende
+    /// gjøremål er aldri flyttet. Lukkes appen i mellomtiden, sendes avkryssingen ved neste start (huskes på enheten).
     func fullfor(_ o: Oppgave) async {
-        withAnimation(.snappy) { oppgaver.removeAll { $0.id == o.id } }
+        if let forrige = angreOppgave, forrige.id != o.id { await sendFullforing(forrige) }
+        withAnimation(.snappy) { oppgaver.removeAll { $0.id == o.id }; angreOppgave = o }
+        UserDefaults.standard.set(o.id, forKey: Self.ventendeFullforNokkel)
+        try? await Task.sleep(for: .seconds(6))
+        guard angreOppgave?.id == o.id else { return }   // angret, eller en ny avkryssing har tatt over
+        await sendFullforing(o)
+    }
+
+    /// Gjøremålet som nettopp ble krysset av; angre-boblen vises mens det står her.
+    @Published var angreOppgave: Oppgave?
+    private static let ventendeFullforNokkel = "hjem.ventendeFullforing"
+
+    func angreFullfor() {
+        guard let o = angreOppgave else { return }
+        UserDefaults.standard.removeObject(forKey: Self.ventendeFullforNokkel)
+        withAnimation(.snappy) {
+            angreOppgave = nil
+            if !oppgaver.contains(where: { $0.id == o.id }) {
+                oppgaver.append(o)
+                oppgaver.sort { ($0.d ?? "9") < ($1.d ?? "9") }
+            }
+        }
+    }
+
+    /// Sender avkryssingen som står i angre-vinduet nå (appen går i bakgrunnen eller avsluttes).
+    func fullforVentende() async {
+        if let o = angreOppgave { await sendFullforing(o) }
+    }
+
+    private func sendFullforing(_ o: Oppgave) async {
+        if angreOppgave?.id == o.id { withAnimation(.snappy) { angreOppgave = nil } }
+        await sendFullforing(id: o.id, tittel: o.t)
+    }
+
+    private func sendFullforing(id: String, tittel: String?) async {
         do {
-            let body = try JSONSerialization.data(withJSONObject: ["p_id": o.id])
+            let body = try JSONSerialization.data(withJSONObject: ["p_id": id])
             _ = try await API.shared.rest("POST", "rpc/hjem_fullfor_oppgave", body: body)
-            melding = "«\(o.t)» er krysset av i gjørelista."
+            if UserDefaults.standard.string(forKey: Self.ventendeFullforNokkel) == id {
+                UserDefaults.standard.removeObject(forKey: Self.ventendeFullforNokkel)
+            }
+            if let tittel { melding = "«\(tittel)» er krysset av i gjørelista." }
+        } catch is URLError {
+            // Uten nett: avkryssingen står igjen på enheten og sendes ved neste henting
         } catch {
-            feil("Gjørelista", error, sted: "gjoremal.fullfor") { await MacData.shared.fullfor(o) }
+            UserDefaults.standard.removeObject(forKey: Self.ventendeFullforNokkel)
+            feil("Gjørelista", error, sted: "gjoremal.fullfor") { await MacData.shared.sendFullforing(id: id, tittel: tittel) }
             await lastOppgaver()
         }
     }

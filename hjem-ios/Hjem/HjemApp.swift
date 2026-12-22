@@ -26,7 +26,7 @@ struct HjemApp: App {
             .feiring()
             // Går appen i bakgrunnen mens angre-boblen står, legges slettingen i køen nå (feiljakt gj-b22-01).
             .onChange(of: fase) { _, ny in
-                if ny == .background { Task { await store.fullforSletting() } }
+                if ny == .background { Task { await MacData.shared.fullforVentende(); await store.fullforSletting() } }
             }
             // Henter nytt hvert 20. sekund mens appen er åpen, så beskjeder dukker opp raskt.
             .task(id: fase) {

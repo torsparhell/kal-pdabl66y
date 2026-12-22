@@ -6,6 +6,8 @@ struct HjemView: View {
     @State private var visTegn = false
     @State private var visInnst = false
     @Environment(\.scenePhase) private var fase
+    /// For angre-boblen etter avkryssing av et gjøremål (fl-hjem-01)
+    @ObservedObject private var data = MacData.shared
 
     var body: some View {
         NavigationStack {
@@ -40,7 +42,18 @@ struct HjemView: View {
                 }
             }
             .overlay(alignment: .bottom) {
-                if let b = store.angreBeskjed {
+                if let o = data.angreOppgave {
+                    // Gjøremål krysset av: samme boble som beskjeder og listerader (fl-hjem-01)
+                    HStack(spacing: 12) {
+                        Text("«\(o.t)» er krysset av").font(.subheadline)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button("Angre") { data.angreFullfor() }.font(.subheadline.bold()).frame(minHeight: 44)
+                    }
+                    .padding(.horizontal, 18)
+                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .padding(.bottom, 8)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                } else if let b = store.angreBeskjed {
                     HStack(spacing: 12) {
                         Text("Beskjeden \(b.fra.map { "fra \($0) " } ?? "")er fjernet").font(.subheadline)
                             .fixedSize(horizontal: false, vertical: true)

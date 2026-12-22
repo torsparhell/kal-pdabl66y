@@ -120,19 +120,17 @@ enum Dato {
         return Calendar.current.date(from: DateComponents(year: p[0], month: p[1], day: p[2], hour: 12))
     }
 
-    static func tidspunkt(_ s: String) -> Date? {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let d = f.date(from: s) { return d }
-        f.formatOptions = [.withInternetDateTime]
-        return f.date(from: s)
-    }
+    // Lages én gang – før ble en ny formaterer laget for hver rad som ble tegnet (yt-hjem-3)
+    private static let isoBrok: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f
+    }()
+    private static let isoHel: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime]; return f
+    }()
 
-    static func iso(_ d: Date = Date()) -> String {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return f.string(from: d)
-    }
+    static func tidspunkt(_ s: String) -> Date? { isoBrok.date(from: s) ?? isoHel.date(from: s) }
+
+    static func iso(_ d: Date = Date()) -> String { isoBrok.string(from: d) }
 
     static let norsk = Locale(identifier: "nb_NO")
 

@@ -347,8 +347,10 @@ async function lastOppgaver(){
   if(fest.length)deler.push("id.in.("+fest.map(i=>'"'+String(i).replace(/"/g,"")+'"').join(",")+")");
   if(visHjem)deler.push("and(p.eq.hjem,d.lte."+idag()+")");
   if(!deler.length){D.oppgaver=[];return}
+  /* En avkryssing som ikke rakk fram (siden ble lukket, uten nett), sendes først (fl-hjem-01) */
+  if(FULLFOR_VENT&&!bobleVent)await sendFullforing(FULLFOR_VENT);
   const{data,error}=await sb.from("tasks").select("id,t,p,d,done,dropped").eq("done",false).or(deler.join(",")).order("d",{nullsFirst:false});
-  if(error)throw error;D.oppgaver=(data||[]).filter(o=>!o.dropped);
+  if(error)throw error;D.oppgaver=(data||[]).filter(o=>!o.dropped&&o.id!==FULLFOR_VENT);
 }
 async function lastSparing(){const{data,error}=await sb.rpc("hjem_sparing",{uker:52});if(error)throw error;D.sparing=data}
 async function fn(handling,body){const{data,error}=await sb.functions.invoke("hjem/"+handling,{body:body||{}});if(error){let m=error.message;try{const j=await error.context.json();m=j.feil||m}catch(e){}throw new Error(m)}return data}
@@ -372,7 +374,10 @@ async function lastAlt(){
     FLISER.filter(f=>f.t==="bilder"&&f.cfg.url&&(!D.album[f.cfg.url]||Date.now()-(D.album[f.cfg.url].t||0)>30*60e3)).forEach(f=>ekstra.push(lastAlbum(f.cfg.url)));
     await Promise.all(ekstra);
     if(harType("vaer")||harType("vaermal"))hentVaer();
-    if(!redigerer)oppdaterAlle();
+    /* Flisene tegnes bare når noe faktisk er nytt (eller dagen har skiftet). Før ble alle bygget om hvert minutt,
+       også når ingenting var endret (yt-hjem-4). Klokka har sitt eget tidsur. */
+    const sig=idag()+JSON.stringify([D.liste,D.beskjed,D.innst,D.oppgaver,D.sparing,D.ha,D.jul,D.album&&Object.values(D.album).map(a=>a&&a.t)]);
+    if(!redigerer&&sig!==sistTegnet){sistTegnet=sig;oppdaterAlle()}
     lagreCache();
     status();
   }catch(e){utenNett(e)}
@@ -427,6 +432,7 @@ function animer(forrige){
 }
 const flisEl=id=>document.querySelector(`.flis[data-id="${id}"]`);
 function oppdater(typer){FLISER.filter(f=>typer.includes(f.t)).forEach(tegnFlis)}
+let sistTegnet="";
 function oppdaterAlle(){FLISER.forEach(tegnFlis)}
 function tegnFlis(f){
   const el=flisEl(f.id);if(!el)return;
@@ -661,11 +667,22 @@ function markerSett(antall){
 }
 
 /* gjøremål */
-async function fullforOppgave(id){
-  const o=D.oppgaver.find(x=>x.id===id);if(!o)return;D.oppgaver=D.oppgaver.filter(x=>x!==o);haptikk();oppdater(["gjoremal","husk"]);
-  // Som i Gjøreliste: gjentakende gjøremål flyttes til neste dato, andre settes ferdig (gk-hjem-01).
+/* Angre i boblen (fl-hjem-01, likt appene): raden tas bort med en gang, og avkryssingen sendes først når boblen går
+   bort (6 s), en ny boble tar over eller siden lukkes. Angre legger raden tilbake uten nettkall, så datoen på et
+   gjentakende gjøremål aldri er flyttet. FULLFOR_VENT: id-en som ikke skal komme tilbake ved henting; den huskes i
+   nettleseren, så en avkryssing som ikke rakk fram, sendes ved neste åpning. */
+let FULLFOR_VENT=LS.get("fullforVent",null);
+async function sendFullforing(id,o){
   const{error}=await sb.rpc("hjem_fullfor_oppgave",{p_id:id});
-  if(error){D.oppgaver.push(o);oppdater(["gjoremal","husk"]);feilStatus("Gjørelista",error,()=>fullforOppgave(id))}else status("«"+o.t+"» er krysset av i gjørelista.",3000);
+  if(error&&feilKode(error)==="uten nett")return; // står igjen og sendes ved neste henting
+  if(FULLFOR_VENT===id){FULLFOR_VENT=null;LS.set("fullforVent",null)}
+  if(error){if(o&&!D.oppgaver.some(x=>x.id===id)){D.oppgaver.push(o);oppdater(["gjoremal","husk"])}feilStatus("Gjørelista",error,()=>sendFullforing(id,o))}
+}
+function fullforOppgave(id){
+  const o=D.oppgaver.find(x=>x.id===id);if(!o)return;const plass=D.oppgaver.indexOf(o);D.oppgaver=D.oppgaver.filter(x=>x!==o);haptikk();oppdater(["gjoremal","husk"]);
+  // Som i Gjøreliste: gjentakende gjøremål flyttes til neste dato, andre settes ferdig (gk-hjem-01).
+  angreBoble("«"+o.t+"» er krysset av",()=>sendFullforing(id,o),()=>{FULLFOR_VENT=null;LS.set("fullforVent",null);if(!D.oppgaver.some(x=>x.id===id))D.oppgaver.splice(plass,0,o);oppdater(["gjoremal","husk"])});
+  FULLFOR_VENT=id;LS.set("fullforVent",id); /* etter angreBoble: en forrige avkryssing er da alt sendt */
 }
 R.gjoremal=(f,el,hoyre)=>{
   hoyre.textContent=D.oppgaver.length?D.oppgaver.length+"":"";
@@ -1082,7 +1099,8 @@ async function start(){
   ch.subscribe();
   setInterval(()=>{tittel();oppdater(["klokke"])},15000);
   setInterval(()=>{if(!redigerer)lastAlt()},60e3);
-  setInterval(async()=>{if(FLISER.some(f=>HA_TYPER.includes(f.t))&&!redigerer&&D.ha&&!D.ha.ikkeOppsatt){await lastHA();oppdater(HA_TYPER)}},15e3);
+  /* Home Assistant spørres bare mens siden faktisk vises (yt-hjem-4). Veggskjermen står synlig og er like fersk som før. */
+  setInterval(async()=>{if(document.visibilityState==="visible"&&FLISER.some(f=>HA_TYPER.includes(f.t))&&!redigerer&&D.ha&&!D.ha.ikkeOppsatt){await lastHA();oppdater(HA_TYPER)}},15e3);
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){holdVaaken();lastAlt()}});
 }
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});

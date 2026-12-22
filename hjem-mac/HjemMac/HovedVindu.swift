@@ -63,7 +63,7 @@ struct HovedVindu: View {
                     .help("Ny beskjed (⇧⌘N)")
             }
             ToolbarItem(placement: .primaryAction) {
-                Button { Task { await synk.oppdater() } } label: {
+                Button { Task { await synk.oppdater(vis: true) } } label: {
                     Label("Oppdater", systemImage: "arrow.clockwise")
                 }
                 .help("Oppdater (⌘R)")
@@ -150,7 +150,9 @@ struct AngreBoble: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var data: MacData
     var body: some View {
-        if let b = store.angreBeskjed {
+        if let o = data.angreOppgave {
+            boble("«\(o.t)» er krysset av") { data.angreFullfor() }
+        } else if let b = store.angreBeskjed {
             boble("Beskjeden \(b.fra.map { "fra \($0) " } ?? "")er fjernet") { store.angreFjern() }
         } else if let r = store.angreRad {
             boble("«\(r.tekst)» er slettet") { store.angreSletting() }

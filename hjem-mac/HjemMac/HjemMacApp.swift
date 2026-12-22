@@ -65,7 +65,9 @@ final class Synk: ObservableObject {
         Task {
             while !Task.isCancelled {
                 await oppdater()
-                try? await Task.sleep(for: .seconds(20))
+                // Hvert 20. sekund bare mens Tor har Hjem framme; ellers hvert minutt som iPhone. Før gikk alt hvert
+                // 20. sekund hele døgnet, også bare med menylinja (ytelsesgjennomgang 22.12.2026, yt-hjem-2).
+                try? await Task.sleep(for: .seconds(NSApp.isActive ? 20 : 60))
             }
         }
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
@@ -73,14 +75,19 @@ final class Synk: ObservableObject {
         }
         // Avsluttes appen mens angre-boblen står, legges slettingen i køen på disk først (feiljakt gj-b22-01).
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
+            // En avkryssing i angre-vinduet er alt husket på disk og sendes ved neste start (fl-hjem-01)
             MainActor.assumeIsolated { _ = Store.shared.leggSlettingIKo() }
         }
     }
 
-    func oppdater() async {
-        guard !henter, Store.shared.innlogget else { return }
-        henter = true
-        defer { henter = false }
+    /// `vis`: Tor trykket selv på Oppdater – bare da vises «Oppdaterer …». Bakgrunnsrundene blinket teksten i
+    /// sidepanelet hvert 20. sekund og tegnet alt som følger Synk på nytt (yt-hjem-2).
+    private var opptatt = false
+    func oppdater(vis: Bool = false) async {
+        guard !opptatt, Store.shared.innlogget else { return }
+        opptatt = true
+        if vis { henter = true }
+        defer { opptatt = false; if henter { henter = false } }
         await Store.shared.last()
         Varsler.shared.sjekk(Store.shared)
         // Sparing, julegaver, Home Assistant og kalender bare når et vindu faktisk vises (gk-hjem-07: før hvert
@@ -114,7 +121,7 @@ struct HjemKommandoer: Commands {
                 }
             }
             Divider()
-            Button("Oppdater") { Task { await synk.oppdater() } }
+            Button("Oppdater") { Task { await synk.oppdater(vis: true) } }
                 .keyboardShortcut("r")
         }
     }
