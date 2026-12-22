@@ -52,7 +52,9 @@ final class Lager: ObservableObject {
         }
     }
     /// Puls fra klokka (nil uten klokke). Brukes til å avslutte hvilen når pulsen har falt, eller forlenge den litt.
-    @Published var puls: Double? { didSet { LiveAktivitet.oppdater(self) } }
+    /// Ikke @Published: ingen skjerm viser pulsen, og hver måling (hvert 4. sekund) tegnet alt som følger Lager på nytt
+    /// (yt-loft-1). Coachen og låseskjermen leser den direkte.
+    var puls: Double? { didSet { if puls.map({ Int($0 / 5) }) != oldValue.map({ Int($0 / 5) }) { LiveAktivitet.oppdater(self) } } }
     private var pulsTopp: Double?
     private var pulsVedSettSlutt: Double?
     private var hvileStart: Date?
@@ -186,6 +188,7 @@ final class Lager: ObservableObject {
 
     func loggInn(epost: String, passord: String) async throws {
         try await API.innlogging.loggInn(epost: epost, passord: passord)
+        API.glemId()
         innlogget = true
         await hent()
     }
@@ -220,6 +223,7 @@ final class Lager: ObservableObject {
             try? FileManager.default.removeItem(at: mappe.appendingPathComponent(f))
         }
         API.innlogging.loggUt()
+        API.glemId()
         innlogget = false
     }
 

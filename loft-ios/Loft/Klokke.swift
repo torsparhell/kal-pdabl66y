@@ -30,6 +30,7 @@ final class Klokke: NSObject, WCSessionDelegate {
     }
 
     /// Sender det klokka skal vise. Kalles når økta, settet eller hvilen endrer seg.
+    private var sistSendt: [String: Any]?
     func send() {
         guard WCSession.default.activationState == .activated, WCSession.default.isPaired else { return }
         var d: [String: Any] = ["aktiv": lager?.aktiv != nil && lager?.aktiv?.slutt == nil]
@@ -42,6 +43,9 @@ final class Klokke: NSObject, WCSessionDelegate {
             d["av"] = ov.sett.count
         }
         if let h = lager?.hvileSlutt { d["hvileSlutt"] = h.timeIntervalSince1970 }
+        // Likt det klokka fikk sist: ikke send på nytt (ytelsesgjennomgang 22.12.2026, yt-loft-1)
+        if let s = sistSendt, (d as NSDictionary).isEqual(to: s) { return }
+        sistSendt = d
         try? WCSession.default.updateApplicationContext(d)
         if WCSession.default.isReachable { WCSession.default.sendMessage(d, replyHandler: nil, errorHandler: nil) }
     }
@@ -50,7 +54,10 @@ final class Klokke: NSObject, WCSessionDelegate {
         guard let lager else { return }
         switch m["type"] as? String {
         case "puls":
+            // Pulsen endrer ikke det klokka viser: ikke send hele tilstanden tilbake hvert 4. sekund (yt-loft-1).
+            // Forkorter pulsen hvilen, sendes det fra hvileSlutt.
             if let b = m["bpm"] as? Double { lager.nyPuls(b) }
+            return
         case "sett":
             let reps = (m["reps"] as? Int).flatMap { (1...50).contains($0) ? $0 : nil }
             lager.fullforSett(reps: reps)

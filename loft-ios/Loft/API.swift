@@ -41,9 +41,12 @@ enum API {
 
     /// Tors bruker-ID (sub i innloggingsnøkkelen).
     nonisolated(unsafe) private static var idHuskes: (token: String, id: UUID?)?
+    /// ID-en holdes i minnet til inn- eller utlogging: før leste hvert kall nøkkelringen, og den kalles for hvert
+    /// kort mens skjermene tegnes (yt-loft-3; gk-loft-1-28 husket bare dekodingen).
+    static func glemId() { idHuskes = nil }
     static func minId() -> UUID? {
+        if let h = idHuskes, h.id != nil { return h.id }
         guard let t = innlogging.les()?.access_token else { return nil }
-        if let h = idHuskes, h.token == t { return h.id }
         let id = lesId(t)
         idHuskes = (t, id)
         return id

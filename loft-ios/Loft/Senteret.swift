@@ -128,7 +128,8 @@ struct Senteret: View {
         feil = nil
         resultat = nil
         Task {
-            let liten = Komprimering.bilde(data, maksSide: 1024, kvalitet: 0.7) ?? data
+            // Krympes utenfor hovedtråden, så «Coachen ser på bildet» kommer med en gang (yt-loft-4)
+            let liten = await Task.detached(priority: .userInitiated) { Komprimering.bilde(data, maksSide: 1024, kvalitet: 0.7) ?? data }.value
             let (a, f) = await lager.kjennIgjen(bilde: liten)
             resultat = a
             if f != nil { feil = nil }   // feilen vises i banneret øverst med «Prøv igjen» (gk 21.12.2026)
@@ -241,7 +242,13 @@ struct Kamera: UIViewControllerRepresentable {
         let ferdig: (Data?) -> Void
         init(ferdig: @escaping (Data?) -> Void) { self.ferdig = ferdig }
         func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
-            ferdig((info[.originalImage] as? UIImage)?.jpegData(compressionQuality: 0.85))
+            // JPEG-pakkingen av hele bildet (12–48 megapiksler) går utenfor hovedtråden, så kameraet ikke fryser (yt-loft-4)
+            guard let bilde = info[.originalImage] as? UIImage else { ferdig(nil); return }
+            let ferdig = self.ferdig
+            DispatchQueue.global(qos: .userInitiated).async {
+                let d = bilde.jpegData(compressionQuality: 0.85)
+                DispatchQueue.main.async { ferdig(d) }
+            }
         }
         func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { ferdig(nil) }
     }

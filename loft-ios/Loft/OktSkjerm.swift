@@ -70,7 +70,8 @@ struct OktSkjerm: View {
             .task {
                 while !Task.isCancelled {
                     await spotify.oppdater()
-                    try? await Task.sleep(for: .seconds(20))
+                    // Hvert 20. sekund mens noe spilles, ellers hvert minutt (yt-loft-1)
+                    try? await Task.sleep(for: .seconds(spotify.spiller ? 20 : 60))
                 }
             }
             .onChange(of: lager.nyRekord) { _, ny in

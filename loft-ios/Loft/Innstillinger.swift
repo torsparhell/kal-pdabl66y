@@ -15,13 +15,14 @@ struct Innstillinger: View {
                 Section {
                     TextField("Navnet ditt", text: $navn)
                         .textContentType(.givenName)
-                        .onChange(of: navn) { _, ny in lager.lagreNavn(ny) }
+                        // Bare når navnet faktisk er endret – ikke når feltet fylles idet arket åpnes (yt-loft-2)
+                        .onChange(of: navn) { _, ny in if ny != (API.minId().flatMap { lager.navn[$0] } ?? "") { lager.lagreNavn(ny) } }
                 } header: { Text("Navn") } footer: { Text("Vennene dine ser dette navnet i vennelista.") }
                 Section("Senteret") {
                     TextField("Navnet på senteret", text: $senter)
                         .onChange(of: senter) { _, ny in
                             let s = ny.trimmingCharacters(in: .whitespaces)
-                            guard !s.isEmpty else { return }
+                            guard !s.isEmpty, s != lager.profil.senter else { return }
                             lager.profil.senter = s
                             lager.lagreProfil()
                         }

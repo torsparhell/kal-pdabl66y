@@ -28,7 +28,7 @@ enum LiveAktivitet {
         let neste = ov.nesteSett ?? Sett(kg: ov.mal.kg, reps: ov.mal.reps)
         let s = OktAktivitet.ContentState(
             ovelse: ov.navn, sett: min(ov.ferdigeSett.count + 1, ov.sett.count), av: ov.sett.count,
-            kg: neste.kg, reps: neste.reps, hvileSlutt: lager.hvileSlutt, puls: lager.puls.map { Int($0) },
+            kg: neste.kg, reps: neste.reps, hvileSlutt: lager.hvileSlutt, puls: lager.puls.map { Int(($0 / 5).rounded()) * 5 },   // nærmeste 5 slag: færre oppdateringer av låseskjermen (yt-loft-1)
             coachLytter: Coach.delt.tilstand != .av, sang: Spotify.delt.sang)
         guard s != sist else { return }
         sist = s
