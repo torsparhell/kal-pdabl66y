@@ -102,6 +102,10 @@
     "skjult tilbake-knapp": 0,
     "tabBarMinimizeBehavior(.never)": 0
   },
+  "handle-mac": {
+    "knappe-pille": 0,
+    "kutter tekst": 0
+  },
   "hjem-mac": {
     "knappe-pille": 0,
     "kutter tekst": 0

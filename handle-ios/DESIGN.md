@@ -6,9 +6,9 @@
 
 ## GJELDER NÅ
 - **Navn:** appen heter «Huskelista» i App Store Connect (Tor 22.12.2026: «den heter nå Huskelista hos apple» – Handle og Handlelisten var tatt). Under ikonet står det fortsatt «Handle» til Tor bestemmer noe annet. Bundle-ID-en `no.sparhell.handle` endres aldri.
-- **Bygget 21.–22.12.2026 (1.1):** hovedlista, «Ny vare», «Handlet» (klokka) og Innstillinger (tannhjulet) i `felles/Handle/`. Avvik fra skissen: liten grå Slett-knapp på raden (som Hjem hadde) og en «Legg til»-knapp ved tekstfeltet. Nettsidene bruker `felles/HandleWeb/handle.js`, Android `handle-android/` + `felles/HandleAndroid/` (22.12.2026). Mac-app for Handle er ikke laget (lista finnes på Mac i Hjem og Gjøreliste).
+- **Bygget 21.–22.12.2026 (1.1):** hovedlista, «Ny vare», «Handlet» (klokka) og Innstillinger (tannhjulet) i `felles/Handle/`. Avvik fra skissen: liten grå Slett-knapp på raden (som Hjem hadde) og en «Legg til»-knapp ved tekstfeltet. Nettsidene bruker `felles/HandleWeb/handle.js`, Android `handle-android/` + `felles/HandleAndroid/` (22.12.2026). Mac-app: se «Mac (22.12.2026)» nederst.
 - **Hva appen er:** delt dagligvareliste for Tor og Elisabeth. Dataene er `hjem_liste` med `liste = 'handle'` – samme liste som Hjem viser.
-- **Felles kode (Tor 21.12.2026):** «Handleliste appen skal definitivt ha felles kodebase så det er mulig å se samme listen på samme måten i Hjem, og dataene må kunne vises i Gjøremål på en god måte». Lista og arket «Ny vare» ligger i `felles/Handle/` og brukes uendret av Handle, Hjem og Gjøreliste. Lag aldri en egen kopi i en av appene.
+- **Felles kode (Tor 21.12.2026):** «Handleliste appen skal definitivt ha felles kodebase så det er mulig å se samme listen på samme måten i Hjem, og dataene må kunne vises i Gjøremål på en god måte». Lista og arket «Ny vare» ligger i `felles/Handle/` og brukes uendret av Handle, Hjem og Gjøreliste. Lag aldri en egen kopi i en av appene. Handle for Mac har feltet «Ny vare» fast i vinduet i stedet for arket (Tors valg av skisse 22.12.2026); raden, forslagene, «Handlet» og innstillingene er de felles.
 - **Skissen Tor valgte (3A, iPhone Duo ytre skjerm):**
   1. Hovedlista «Handle»: rader med sirkel + varenavn; hvem som la den inn i grått til høyre når det er den andre. Under: «Pleier å kjøpe» med 2–3 brikker (+ Brød, + Smør) fra det som er kjøpt før. Søylen: tannhjul, klokke (det som er handlet), uthevet + nederst. Trykk på sirkelen: raden klapper sammen, Angre i boblen nederst.
   2. Arket «Ny vare»: tekstfelt, forslag fra tidligere kjøp mens han skriver, linja «Lagt til: …», blir stående så flere kan legges inn, «Ferdig» lukker. Alt lagres idet det legges til.
@@ -20,3 +20,12 @@
 - `handle-android/` er samme app for Android: samme skjermer etter skisse 3A, tilpasset Android (verktøylinje øverst med «Handlet» og tannhjul, «Ny vare» som utvidet knapp nederst til høyre, tilbake-pil). Innlogging i hovedvinduet.
 - Material You-farger. Utseendet på Android bestemmer Elisabeth.
 - Hjem for Android viser den samme lista under «Handleliste» (samme rader, «Pleier å kjøpe», «Hele lista»).
+
+## Mac (22.12.2026)
+Tor valgte av skissen: «Lag A og B, at A kan utvides til full størrelse». Koden ligger i `handle-mac/`.
+- **Ett vindu.** Smalt (A, Lappen, åpner slik første gang): feltet «Ny vare» øverst, lista, «Pleier å kjøpe» med tre brikker under, klokke og tannhjul i verktøylinja. Bredt (B, Kjøkkenbenken): grønn topp, lista til venstre, «Pleier å kjøpe» (seks) og «Handlet» stående til høyre, bare tannhjulet i verktøylinja.
+- **Overgangen:** bredt fra 780 punkter, smalt igjen under 730. Høyre side glir rolig inn og ut. Feltet og lista er de samme visningene i begge oppsettene, så tekst, markør, valgt vare, rulleposisjon og angre-boble blir stående. Lag aldri to kopier av dem.
+- Innholdet er høyst 1120 punkter bredt og står i midten. Vinduets størrelse og plass huskes av macOS.
+- **Tastatur:** ⌘N ny vare, ↩ legg til, ↑↓ velg, ⌘↩ handlet, ⌘⌫ slett, ⌘Z angre, ⇧⌘H Handlet (bare smalt), ⌘R oppdater, ⌘, innstillinger. ⌘Z og ⌘⌫ gjelder teksten når han skriver.
+- **Innlogging:** første gang fyller den vinduet. Går den ut senere, blir lista stående med «Du er logget ut» og «Logg inn» nederst.
+- Angre-boblen blir stående sine seks sekunder også når han går til et annet program, og lista hentes hvert minutt så lenge vinduet synes.

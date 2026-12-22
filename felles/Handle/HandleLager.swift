@@ -126,9 +126,17 @@ final class HandleLager: ObservableObject {
     // MARK: Det skjermene viser
 
     /// «Pleier å kjøpe»: de vanligste tidligere varene som ikke står på lista nå.
-    var pleier: [HandleKjent] {
+    var pleier: [HandleKjent] { pleierAaKjope(3) }
+
+    func pleierAaKjope(_ antall: Int) -> [HandleKjent] {
         let paa = Set(varer.map { $0.tekst.lowercased() })
-        return Array(kjente.filter { !paa.contains($0.id) }.prefix(3))
+        return Array(kjente.filter { !paa.contains($0.id) }.prefix(antall))
+    }
+
+    /// «Handlet» med én rad per vare (den siste gangen den ble handlet).
+    var handletPerVare: [HandleVare] {
+        var sett = Set<String>()
+        return handlet.filter { sett.insert($0.tekst.lowercased()).inserted }
     }
 
     /// Forslag mens han skriver: tidligere varer som begynner med (eller inneholder) teksten og ikke står på lista.

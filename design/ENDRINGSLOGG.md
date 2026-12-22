@@ -1323,3 +1323,8 @@ Brev 0.236 / 0.194, Almanakk 0.13.74 / 0.11.68, Budsjett 0.4.11 / 1.0.17, Jobb 0
 ## 22.12.2026 – Gjøreliste: «N/A» i Ajour-brikken er borte (Tor kl. 10:24 og 10:31)
 - Vokser bunken, står det «Ajour: 4 til om dagen» med det ekte tallet, og den lange linja «Du må gjøre 4 til om dagen for å komme ajour.» iPhone, Mac, nettsiden, widgetene og klokka.
 - Angre: revert commiten «Gjøreliste iPhone 1.6.18».
+
+## 22.12.2026 – Handle for Mac 1.0.0 (ny)
+- Tors valg: «Lag A og B, at A kan utvides til full størrelse». Ett vindu som er Lappen (A) når det er smalt og Kjøkkenbenken (B) når det er bredt. Se `handle-ios/DESIGN.md` «Mac (22.12.2026)».
+- `felles/Handle/`: raden i «Handlet» og brikkene i «Pleier å kjøpe» er trukket ut som egne visninger (`HandleHandletRad`, `HandlePleier`), og innloggingskoden i Handle iPhone ligger i `HandleInnlogging.swift`. Ingen synlig endring i Handle iPhone, Hjem eller Gjøreliste.
+- Angre: revert commiten «Handle Mac 1.0.0: …».

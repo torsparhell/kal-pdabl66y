@@ -42,14 +42,9 @@ struct HandleListeView: View {
                 }
                 if !lager.pleier.isEmpty {
                     Section("Pleier å kjøpe") {
-                        HandleFlyt {
-                            ForEach(lager.pleier) { k in
-                                Button { lager.leggTil(k.tekst) } label: { KnappEtikett(tekst: k.tekst, symbol: "plus") }
-                                    .buttonStyle(.bordered)
-                                    .accessibilityLabel("Legg \(k.tekst) på lista")
-                            }
-                        }
-                        .padding(.vertical, 2)
+                        HandlePleier()
+                            .buttonStyle(.bordered)
+                            .padding(.vertical, 2)
                     }
                 }
             }
@@ -298,41 +293,22 @@ struct HandleNyVare: View {
 // MARK: - «Handlet» (klokka i søylen): det som er krysset av de siste ukene
 
 struct HandleHandletView: View {
+    /// Handle for Mac: «Handlet i dag» i stedet for datoen (skissen 22.12.2026). De andre viser datoen som før.
+    var iDagMedOrd = false
     @ObservedObject private var lager = HandleLager.felles
     @Environment(\.dismiss) private var lukk
 
-    /// Én rad per vare (den siste gangen den ble handlet).
-    private var rader: [HandleVare] {
-        var sett = Set<String>()
-        return lager.handlet.filter { sett.insert($0.tekst.lowercased()).inserted }
-    }
-
     var body: some View {
-        NavigationStack {
+        let rader = lager.handletPerVare
+        return NavigationStack {
             List {
                 if rader.isEmpty {
                     ContentUnavailableView("Ingenting handlet ennå", systemImage: "clock",
                                            description: Text("Varer du krysser av, havner her i 30 dager."))
                 }
                 ForEach(rader) { v in
-                    HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(v.tekst)
-                            if let d = HandleLager.dato(v.done_at) {
-                                Text("Handlet \(d.formatted(.dateTime.day().month(.wide).locale(Locale(identifier: "nb_NO"))))")
-                                    .font(.subheadline).foregroundStyle(.secondary)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        if lager.varer.contains(where: { $0.tekst.lowercased() == v.tekst.lowercased() }) {
-                            Label("På lista", systemImage: "checkmark").font(.subheadline).foregroundStyle(.secondary)
-                        } else {
-                            Button { lager.leggPaaIgjen(v.tekst) } label: { KnappEtikett(tekst: "På lista", symbol: "plus") }
-                                .buttonStyle(.bordered)
-                                .accessibilityLabel("Legg \(v.tekst) på lista igjen")
-                        }
-                    }
-                    .frame(minHeight: 44)
+                    HandleHandletRad(vare: v, iDagMedOrd: iDagMedOrd)
+                        .buttonStyle(.bordered)
                 }
             }
             .navigationTitle("Handlet")
@@ -348,6 +324,36 @@ struct HandleHandletView: View {
         #endif
         .sensoryFeedback(.success, trigger: lager.varer.count)
         .task { await lager.last(alt: true) }
+    }
+}
+
+/// Én rad i «Handlet»: varen, når den ble handlet, og «På lista». Brukes i arket over og i høyre side av Handle for Mac.
+/// Knappestilen settes utenfra.
+struct HandleHandletRad: View {
+    let vare: HandleVare
+    var iDagMedOrd = false
+    @ObservedObject private var lager = HandleLager.felles
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(vare.tekst)
+                if let d = HandleLager.dato(vare.done_at) {
+                    Text(iDagMedOrd && Calendar.current.isDateInToday(d)
+                         ? "Handlet i dag"
+                         : "Handlet \(d.formatted(.dateTime.day().month(.wide).locale(Locale(identifier: "nb_NO"))))")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if lager.varer.contains(where: { $0.tekst.lowercased() == vare.tekst.lowercased() }) {
+                Label("På lista", systemImage: "checkmark").font(.subheadline).foregroundStyle(.secondary)
+            } else {
+                Button { lager.leggPaaIgjen(vare.tekst) } label: { KnappEtikett(tekst: "På lista", symbol: "plus") }
+                    .accessibilityLabel("Legg \(vare.tekst) på lista igjen")
+            }
+        }
+        .frame(minHeight: 44)
     }
 }
 
@@ -406,6 +412,22 @@ struct HandleInnstillinger: View {
 }
 
 // MARK: - Brikker som brytes over flere linjer («Pleier å kjøpe»)
+
+/// Brikkene med det som er kjøpt oftest. Tre i lista; det brede vinduet i Handle for Mac viser seks.
+/// Knappestilen settes utenfra.
+struct HandlePleier: View {
+    var antall = 3
+    @ObservedObject private var lager = HandleLager.felles
+
+    var body: some View {
+        HandleFlyt {
+            ForEach(lager.pleierAaKjope(antall)) { k in
+                Button { lager.leggTil(k.tekst) } label: { KnappEtikett(tekst: k.tekst, symbol: "plus") }
+                    .accessibilityLabel("Legg \(k.tekst) på lista")
+            }
+        }
+    }
+}
 
 struct HandleFlyt: Layout {
     var avstand: CGFloat = 8
