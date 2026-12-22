@@ -64,7 +64,7 @@ final class Epostindeks: @unchecked Sendable {
         for forsøk in 0..<2 {
             lagMappe()
             if let db = åpne() {
-                if klargjør(db) { skriveDB = db; return db }
+                if klargjør(db) { skrivMindre(db); skriveDB = db; return db }
                 sqlite3_close_v2(db)
             }
             // Ødelagt eller eldre utgave: indeksen er bare en kopi, så den bygges på nytt
@@ -99,7 +99,9 @@ final class Epostindeks: @unchecked Sendable {
         #endif
         guard sqlite3_open_v2(fil.path, &db, flagg, nil) == SQLITE_OK else { sqlite3_close_v2(db); return nil }
         sqlite3_busy_timeout(db, 5000)
-        for p in ["journal_mode=WAL", "synchronous=NORMAL", "cache_size=-8000", "mmap_size=268435456", "temp_store=MEMORY"] {
+        // wal_autocheckpoint: loggen flyttes over i fila for hver 32 MB i stedet for hver 4 MB, så de samme sidene skrives færre ganger
+        for p in ["journal_mode=WAL", "synchronous=NORMAL", "cache_size=-8000", "mmap_size=268435456", "temp_store=MEMORY",
+                  "wal_autocheckpoint=8000"] {
             sqlite3_exec(db, "PRAGMA \(p)", nil, nil, nil)
         }
         return db
@@ -128,6 +130,13 @@ final class Epostindeks: @unchecked Sendable {
         PRAGMA user_version=\(Self.versjon);
         COMMIT;
         """)
+    }
+
+    /// Ordlista slås sammen sjeldnere (16 biter om gangen, standard er 4). Sammen med wal_autocheckpoint halverer det det som skrives
+    /// når indeksen fylles: iOS meldte 1 GB på et døgn 22.12.2026 (målt med 12 000 e-poster: 586 → 313 MB). Lagres i indeksen.
+    private func skrivMindre(_ db: OpaquePointer) {
+        guard heltall(db, "SELECT v FROM sok_config WHERE k='automerge'") != 16 else { return }
+        kjør(db, "INSERT INTO sok(sok,rank) VALUES('automerge',16)")
     }
 
     private func slettFilene() {
