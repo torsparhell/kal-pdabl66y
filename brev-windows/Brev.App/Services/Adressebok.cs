@@ -182,6 +182,7 @@ namespace Brev.Win.Services
                 }
                 var funnet = new Dictionary<string, (string Navn, int Antall, DateTimeOffset Sist)>(StringComparer.OrdinalIgnoreCase);
                 bool noeHentet = false;
+                using IDisposable prioritet = MailService.Med(MailPrioritet.Bakgrunn); // bakerst i køen hos kontoen
                 foreach (Account konto in Epost.Alle.ToList())
                 {
                     try

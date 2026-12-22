@@ -129,3 +129,7 @@ Tor: «Og brev på windows vil jeg drag and droppe navneboblene. Og bygg de ni t
 - Bilder med lengste kant over 1600 punkter krympes til JPEG før de settes inn.
 - Erstatter «innlimte filer og bilder blir vedlegg» fra steg 3 (13.12.2026).
 
+## Mappekø og husket postkasse (Tor 21.12.2026: «Mappekø i e-postmotoren (bv 49)», ingen skisse)
+- Det du trykker på, går foran alt annet som venter hos kontoen: først postkassen eller e-posten du åpnet (nyeste trykk først), så vanlig henting og flytting, til slutt bakgrunnsarbeid. Bytter du postkasse før den forrige slapp til, hentes den aldri.
+- Sendt, Kladd, Arkiv og mapper du har åpnet før, står der med en gang og oppdateres stille. Sendt, Kladd og Arkiv hentes i bakgrunnen høyst hvert 5. minutt. Det du har flyttet eller slettet, kommer ikke tilbake i en husket liste. Svarer ikke én konto, står de gamle radene derfra, og de andre er ferske.
+- I loggen: linjer som starter med «Mappekø».

@@ -189,6 +189,8 @@ namespace Brev.Win.Services
             {
                 return;
             }
+            // Bakerst i køen hos hver konto: det Tor åpner og innboksen går alltid foran
+            using IDisposable prioritet = MailService.Med(MailPrioritet.Bakgrunn);
             IReadOnlyList<Account> kontoer = Epost.Alle.ToList();
             lager.BeholdKontoer(kontoer.Select(k => k.Id).ToList());
 
@@ -200,11 +202,20 @@ namespace Brev.Win.Services
                 {
                     try
                     {
-                        foreach (MessageSummary m in await Epost.Tjeneste.FetchHeadersAsync(konto, mappe, PerKonto))
+                        // I biter på 250, så annet slipper til imellom
+                        for (int hoppet = 0; hoppet < PerKonto; hoppet += 250)
                         {
-                            if (!m.IsDraft)
+                            IReadOnlyList<MessageSummary> bit = await Epost.Tjeneste.FetchHeadersAsync(konto, mappe, 250, hoppet);
+                            foreach (MessageSummary m in bit)
                             {
-                                nyeste[EpostLager.Nokkel(m)] = m; // innboksen sist: den plassen gjelder når e-posten ligger flere steder
+                                if (!m.IsDraft)
+                                {
+                                    nyeste[EpostLager.Nokkel(m)] = m; // innboksen sist: den plassen gjelder når e-posten ligger flere steder
+                                }
+                            }
+                            if (bit.Count < 250)
+                            {
+                                break;
                             }
                         }
                     }

@@ -1246,3 +1246,4 @@ Hele beskrivelsen: `brev-windows/DESIGN.md` «Ni ting uten skisse». Ikke prøvd
 - **Endrer oppførsel:** sammenfoldede e-poster i en samtale hentes fra serveren først når de åpnes (invitasjoner, møtesvar og reaksjoner hentes som før). Ligger de på enheten, vises de som før.
 - Tallene for «treff» i regel- og filterskjermene på iPhone oppdateres 0,3 s etter siste tastetrykk, som på Mac. Resten er fart uten synlig endring. Ingen skjermer, knapper eller menyer er flyttet.
 - Angre: revert commitene «Brev iOS/Mac: ytelse …» og «Brev Mac: sletteboksen …» fra 22.12.2026.
+- Brev Windows 22.12.2026: postkasser du har åpnet før, står der med en gang i stedet for tom liste med «Henter e-posten», og det du trykker på går foran i køen mot serveren (bv 49). Angre: revert «mappekø».
