@@ -12,6 +12,22 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
 
+/** Siste kjente lister og beskjeder på enheten. Leses utenfor hovedtråden når appen starter (yt-hjem-6, se MainActivity). */
+class Kopi(val liste: List<ListeRad>?, val beskjeder: List<Beskjed>?, val sted: Sted?) {
+    companion object {
+        @Volatile var forhand: Kopi? = null
+
+        fun les(): Kopi {
+            fun <T> del(n: String, tolk: (String) -> T): T? = Api.prefs.getString(n, null)?.let { t -> runCatching { tolk(t) }.getOrNull() }
+            return Kopi(
+                del("cache-liste") { t -> val a = JSONArray(t); (0 until a.length()).map { ListeRad(a.getJSONObject(it)) } },
+                del("cache-beskjed") { t -> val a = JSONArray(t); (0 until a.length()).map { Beskjed(a.getJSONObject(it)) } },
+                del("cache-sted") { t -> val d = JSONObject(t); Sted(d.getDouble("lat"), d.getDouble("lon"), d.str("navn")) },
+            )
+        }
+    }
+}
+
 class HjemModell : ViewModel() {
     var innlogget by mutableStateOf(Api.innlogget)
     var liste by mutableStateOf(listOf<ListeRad>())
@@ -58,12 +74,11 @@ class HjemModell : ViewModel() {
     // Siste kjente lister og beskjeder ligger på enheten. Endringer uten nett legges i en kø og sendes når nettet er tilbake.
 
     private fun lesCache() {
-        runCatching {
-            Api.prefs.getString("cache-liste", null)?.let { t -> val a = JSONArray(t); liste = (0 until a.length()).map { ListeRad(a.getJSONObject(it)) } }
-            Api.prefs.getString("cache-beskjed", null)?.let { t -> val a = JSONArray(t); beskjeder = (0 until a.length()).map { Beskjed(a.getJSONObject(it)) } }
-            Api.prefs.getString("cache-sted", null)?.let { t -> val d = JSONObject(t); sted = Sted(d.getDouble("lat"), d.getDouble("lon"), d.str("navn")) }
-            if (Api.prefs.contains("cache-liste")) lastet = true
-        }
+        val k = Kopi.forhand ?: Kopi.les()
+        Kopi.forhand = null
+        k.liste?.let { liste = it; lastet = true }
+        k.beskjeder?.let { beskjeder = it }
+        k.sted?.let { sted = it }
         antallVentende = ventende().length()
     }
 

@@ -36,3 +36,7 @@ Samme data og strekformat for tegninger som iPhone-appen og nettsiden.
 
 ## Tester
 `src/test` har bare oppdiktede data; ingen test styrer noe i huset. Prøv uten å gi ut noe: `git push origin HEAD:refs/heads/hjem-android-prove/<navn>` (workflow `hjem-android-prove.yml`: bygg, tester, skjermbilder).
+
+## Oppstart og bevegelse (0.3.17, 22.12.2026)
+- Nøkkellageret og den lagrede kopien leses utenfor hovedtråden. Androids eget startbilde står til den første ekte skjermen er bygget, så ingenting blinker.
+- Radene glir når noe krysses av, slettes eller legges til (`Rader.kt`). E-ink tegner uten bevegelse.
