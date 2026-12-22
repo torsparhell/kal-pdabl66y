@@ -199,8 +199,14 @@ Deno.serve(async (req) => {
     if (Date.now() - start > 120_000) break;
     // Forsøket telles først når saken faktisk tas (før: alle 12 ble talt med en gang, så saker runden ikke rakk
     // på 120 s, brukte opp de tre forsøkene uten å bli vurdert). En sak som blir avbrutt midt i, er talt og tas igjen.
-    await sql`insert into public.regnskap_live_ko (kilde, kilde_id) values (${s.kilde}, ${s.id})
-      on conflict (kilde, kilde_id) do update set forsok = regnskap_live_ko.forsok + 1, resultat = null`;
+    // Cron-runden og innboks-skann kan starte live samtidig: bare den som får tatt saken (startet), vurderer den
+    // (feiljakt 2026-12-22-ko-edge-12). En sak som ble avbrutt, slippes etter 5 minutter.
+    const tatt = await sql`insert into public.regnskap_live_ko (kilde, kilde_id, startet) values (${s.kilde}, ${s.id}, now())
+      on conflict (kilde, kilde_id) do update set forsok = regnskap_live_ko.forsok + 1, resultat = null, startet = now()
+        where (regnskap_live_ko.ferdig is null or regnskap_live_ko.resultat = 'feil')
+          and (regnskap_live_ko.startet is null or regnskap_live_ko.startet < now() - interval '5 minutes')
+      returning id`;
+    if (!tatt.length) continue;
     try {
       const v = await vurder(s, sonnet);
       kost += v.kost; n++; if (v.resultat === "koblet") koblet++;
@@ -210,7 +216,7 @@ Deno.serve(async (req) => {
       const f = String((e as Error).message).slice(0, 500);
       // KI-sperra (kvoten er brukt opp) er ikke sakens feil: forsøket telles ikke, og resten av runden venter
       const sperre = f.includes("KI-sperra");
-      await sql`update public.regnskap_live_ko set resultat = 'feil', feil = ${f}, forsok = forsok - ${sperre ? 1 : 0},
+      await sql`update public.regnskap_live_ko set resultat = 'feil', feil = ${f}, startet = null, forsok = forsok - ${sperre ? 1 : 0},
           ferdig = case when forsok - ${sperre ? 1 : 0} >= 3 then now() else ferdig end
         where kilde = ${s.kilde} and kilde_id = ${s.id}`;
       if (sperre) break;
@@ -270,7 +276,7 @@ async function finnSaker(): Promise<Sak[]> {
   // Saker som er gitt opp (tre forsøk) merkes ferdige med feil, så de kommer på ventelista for grundig KI-sjekk
   // («Live-sjekken feilet») i stedet for å forsvinne fra statuskortet (feiljakt 2026-12-22-fe-regnskap-04).
   await sql`update public.regnskap_live_ko set ferdig = now(), resultat = 'feil', feil = coalesce(feil, 'avbrutt tre ganger uten svar')
-    where ferdig is null and forsok >= 3`;
+    where ferdig is null and forsok >= 3 and (startet is null or startet < now() - interval '5 minutes')`;
   const ferdige = new Set((await sql`select kilde || ':' || kilde_id k from public.regnskap_live_ko
     where (ferdig is not null and resultat is distinct from 'feil') or forsok >= 3`).map((r) => r.k));
   return nye.filter((s) => !ferdige.has(`${s.kilde}:${s.id}`) && !venter.has(`${s.kilde}:${s.id}`)).slice(0, MAKS_PER_RUNDE);

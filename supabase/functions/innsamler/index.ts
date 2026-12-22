@@ -450,6 +450,37 @@ const DRIVE_EKSPORT: Record<string, string> = {
 // naa = true: hent uansett (kalenderkjøringen ber om ferske dokumenter rett før den starter, 20.12.2026)
 // Lagrer ett Drive-dokument (tekst + kommentarer) i innsamling.drive. Uendret dokument (samme endret) skrives ikke på nytt.
 // deno-lint-ignore no-explicit-any
+async function driveKommentarer(h: Record<string, string>, id: string): Promise<any[] | null> {
+  const kr = await (await fetch(`https://www.googleapis.com/drive/v3/files/${id}/comments?pageSize=100&fields=comments(author(displayName),content,createdTime,modifiedTime,resolved,quotedFileContent(value),replies(author(displayName),content,createdTime))`, { headers: h })).json();
+  return kr.error ? null : (kr.comments ?? []);
+}
+
+// En ny kommentar endrer ikke datoen på selve dokumentet, så den ble aldri hentet før noen endret teksten (feiljakt
+// 2026-12-22-ko-edge-11). Derfor spørres det for seg om nye kommentarer siden sist på dokumentene som er i bruk (endret siste
+// 60 dager, eller faste), høyst 60 per konto. Bare et dokument som har fått noe nytt, skrives og blir ubehandlet igjen.
+async function driveNyeKommentarer(k: Konto, h: Record<string, string>, siden: Date): Promise<number> {
+  const dok = await sql`select id from innsamling.drive where konto_id = ${k.konto_id} and mime like 'application/vnd.google-apps.%'
+    and mime <> 'application/vnd.google-apps.form' and (fast or endret > now() - interval '60 days') order by endret desc limit 60`;
+  let n = 0;
+  for (let i = 0; i < dok.length; i += 6) {
+    await Promise.all(dok.slice(i, i + 6).map(async (d) => {
+      const u = new URL(`https://www.googleapis.com/drive/v3/files/${d.id}/comments`);
+      u.searchParams.set("startModifiedTime", siden.toISOString());
+      u.searchParams.set("pageSize", "1"); u.searchParams.set("fields", "comments(id)");
+      const r = await fetch(u, { headers: h });
+      if (!r.ok) { await r.body?.cancel(); if (r.status === 429 || r.status >= 500) throw new Error(`Drive svarte ${r.status} på kommentarene`); return; }
+      if (!((await r.json()).comments ?? []).length) return;
+      const alle = await driveKommentarer(h, d.id);
+      if (alle === null) return;
+      const ny = await sql`update innsamling.drive set kommentarer = ${JSON.stringify(alle)}::text::jsonb, hentet_at = now(), behandlet_at = null
+        where id = ${d.id} and kommentarer is distinct from ${JSON.stringify(alle)}::text::jsonb returning id`;
+      n += ny.length;
+    }));
+  }
+  return n;
+}
+
+// deno-lint-ignore no-explicit-any
 async function driveLagre(k: Konto, h: Record<string, string>, f: any, fast: boolean) {
   let tekst: string | null = null;
   const eksport = DRIVE_EKSPORT[f.mimeType];
@@ -462,8 +493,7 @@ async function driveLagre(k: Konto, h: Record<string, string>, f: any, fast: boo
       if (r.status === 429 || r.status >= 500) throw new Error(`Drive svarte ${r.status} på eksporten`);
     }
   }
-  const kr = await (await fetch(`https://www.googleapis.com/drive/v3/files/${f.id}/comments?pageSize=100&fields=comments(author(displayName),content,createdTime,modifiedTime,resolved,quotedFileContent(value),replies(author(displayName),content,createdTime))`, { headers: h })).json();
-  const kommentarer = kr.error ? null : (kr.comments ?? []);
+  const kommentarer = await driveKommentarer(h, f.id);
   await sql`insert into innsamling.drive (id, konto_id, konto, navn, mime, endret, endret_av, endret_av_meg, eier, lenke, tekst, kommentarer, hentet_at)
     values (${f.id}, ${k.konto_id}, ${k.epost}, ${f.name}, ${f.mimeType}, ${f.modifiedTime}, ${f.lastModifyingUser?.displayName ?? null},
       ${f.lastModifyingUser?.me ?? null}, ${f.owners?.[0]?.displayName ?? null}, ${f.webViewLink ?? null}, ${tekst},
@@ -484,7 +514,7 @@ export function driveNye<T extends { id: string; modifiedTime: string }>(filer: 
 
 async function drive(kontoer: Konto[], rapport: string[], naa = false) {
   for (const k of kontoer.filter((x) => x.type === "gmail" && x.hemmelighet)) {
-    const [st] = await sql`select sist_forsok from innsamling.drive_kontoer where konto_id = ${k.konto_id}`;
+    const [st] = await sql`select sist_forsok, sist_ok from innsamling.drive_kontoer where konto_id = ${k.konto_id}`;
     if (!naa && st?.sist_forsok && Date.now() - new Date(st.sist_forsok).getTime() < 50 * 60e3) continue;
     await sql`insert into innsamling.drive_kontoer (konto_id, epost, sist_forsok) values (${k.konto_id}, ${k.epost}, now())
       on conflict (konto_id) do update set sist_forsok = now(), epost = excluded.epost`;
@@ -533,6 +563,9 @@ async function drive(kontoer: Konto[], rapport: string[], naa = false) {
         await driveLagre(k, h, f, true);
         n++;
       }
+      // Fra forrige runde som gikk bra (med litt overlapp), så en runde som feilet, ikke gir hull
+      const kommentert = await driveNyeKommentarer(k, h, st?.sist_ok ? new Date(new Date(st.sist_ok).getTime() - 10 * 60e3) : new Date(Date.now() - 60 * 864e5));
+      if (kommentert) rapport.push(`drive ${k.epost}: nye kommentarer i ${kommentert}`);
       await sql`update innsamling.drive_kontoer set sist_ok = now(), feil = null where konto_id = ${k.konto_id}`;
       if (n) rapport.push(`drive ${k.epost}: ${n} endret`);
     } catch (e) {
