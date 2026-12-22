@@ -194,7 +194,9 @@ extension Store {
     /// Poengene gis av databasen (triggeren hjem_liste_handle_poeng) når Tor krysser av siste vare, uansett app,
     /// og kommer hit som en vanlig wins-rad («Handlet N ting»).
     static func koblHandle() {
-        HandleOppsett.tilgang = { try? await API.shared.token() }
+        // Uten nett kan nøkkelen ikke fornyes: da brukes den gamle, så lista sier «Uten nett» (ikke «ikke logget inn», som
+        // ikke vises noe sted her) – kontroll 22.12.2026
+        HandleOppsett.tilgang = { if let t = try? await API.shared.token() { return t }; return API.shared.session?.access_token }
     }
 
     /// Å legge bort en oppgave så den forsvinner fra lista, teller i dagsmålet og gir en tredjedel av poengene

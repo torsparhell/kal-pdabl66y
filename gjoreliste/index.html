@@ -712,7 +712,7 @@ addEventListener("pagehide",()=>lagreEditUtkast());
 function editBox(t){
   const f=document.createElement("form");f.className="edit";f.onclick=e=>e.stopPropagation();
   f.innerHTML='<input id="edt" maxlength="200" aria-label="Oppgaven"><textarea id="edw" rows="3" placeholder="Notat (valgfritt)" aria-label="Notat"></textarea><div class="acts"><button class="btn primary">Lagre</button><button type="button" class="btn quiet">Avbryt</button></div>';
-  const ti=f.querySelector("#edt"),wi=f.querySelector("#edw");ti.value=t.t;wi.value=(ROWS.tasks[t.id]||{}).w||"";
+  const ti=f.querySelector("#edt"),wi=f.querySelector("#edw");{/* tegnes siden på nytt mens skjemaet er åpent, står det Tor har skrevet der fortsatt (kontroll 22.12.2026) */const u=EDITUTK&&EDITUTK.id===t.id?EDITUTK:null;ti.value=u?u.t:t.t;wi.value=u?u.w:(ROWS.tasks[t.id]||{}).w||""}
   ti.style.cssText=wi.style.cssText="width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--fg);margin-bottom:8px";
   ti.oninput=wi.oninput=()=>{EDITUTK={id:t.id,t:ti.value,w:wi.value}};
   f.querySelector(".quiet").onclick=()=>{EDITUTK=null;EDITID=null;render()};
@@ -2234,13 +2234,19 @@ async function koSend(){
         /* Banner med tjeneste, kode og «Prøv igjen», lagret i app_feil (gk-gjoreliste-2-04) */
         feilBanner("En endring kunne ikke lagres. "+norskFeil(r.error),"Databasen (Supabase) · kode "+st,r.error);
       }
+      if(!(r&&r.error))SENDT.push({o,tid:Date.now()});
       KO.shift();koLagre();
     }
     KO_FORSOK=0;setSync(true);
   }finally{koSender=false}
 }
-/** Legger endringene som venter, oppå det som er hentet, så de ikke forsvinner fra skjermen. */
-function medKo(){KO.forEach(o=>{const T=ROWS[o.table];if(!T)return;
+/* Endringer som er sendt det siste kvarteret. En henting som startet før endringen ble sendt, svarer med den gamle raden:
+   da legges endringen oppå svaret, som i appene (sendtUnderLasting). Merkes særlig ved åpning, der lista fra sist vises
+   og kan krysses av mens det ferske hentes (kontroll 22.12.2026). */
+let SENDT=[];
+/** Legger endringene som venter, oppå det som er hentet, så de ikke forsvinner fra skjermen. `fra`: da hentingen startet. */
+function medKo(fra){SENDT=SENDT.filter(x=>Date.now()-x.tid<900000);
+  SENDT.filter(x=>fra&&x.tid>=fra).map(x=>x.o).concat(KO).forEach(o=>{const T=ROWS[o.table];if(!T)return;
   if(o.op==="delete")delete T[o.id];
   else if(o.op==="insert"){if(!T[o.id])T[o.id]=Object.assign({created_at:new Date().toISOString(),done:false,dropped:false,log:[],docs:[],src:[]},o.row)}
   else if(o.op==="update"&&T[o.id])Object.assign(T[o.id],o.row)})}
@@ -2252,7 +2258,8 @@ addEventListener("pagehide",()=>lagreKopiNa());
 /* Får ikke nettleseren lagret kopien (full), føres det i app_feil én gang per åpning, så vi ser om grensa nås (yt-gjoreliste-10) */
 let KOPIFEIL=false;
 function kopiFeil(e){if(KOPIFEIL)return;KOPIFEIL=true;try{sb.from("app_feil").insert({app:"gjoreliste",plattform:"web",sted:"lagreKopi",melding:"Den lokale kopien ble ikke lagret",detaljer:{feil:String((e&&(e.message||e))||"").slice(0,300)}}).then(()=>{},()=>{})}catch(_){}}
-function lagreKopiNa(){clearTimeout(kopiT);kopiT=null;try{localStorage.setItem("gl-kopi",JSON.stringify({t:Date.now(),ROWS,DATA:{projects:DATA.projects,events:DATA.events,meetings:DATA.meetings},WINS,CTX,NOTES,CONFIG}))}catch(e){kopiFeil(e)}}
+let UTLOGGET=false; /* etter utlogging skrives kopien aldri igjen – siden lukkes (pagehide) rett etterpå (kontroll 22.12.2026) */
+function lagreKopiNa(){clearTimeout(kopiT);kopiT=null;if(UTLOGGET)return;try{localStorage.setItem("gl-kopi",JSON.stringify({t:Date.now(),ROWS,DATA:{projects:DATA.projects,events:DATA.events,meetings:DATA.meetings},WINS,CTX,NOTES,CONFIG}))}catch(e){kopiFeil(e)}}
 function lesKopi(){try{const k=JSON.parse(localStorage.getItem("gl-kopi")||"null");if(!k)return 0;
   ROWS=k.ROWS||ROWS;Object.assign(DATA,k.DATA||{});WINS=k.WINS||{};CTX=k.CTX||{};NOTES=k.NOTES||{};CONFIG=k.CONFIG||{};return k.t||1}catch(e){return 0}}
 const klokke=t=>new Date(t).toLocaleString("nb-NO",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
@@ -2318,8 +2325,8 @@ function reloadLater(t,ms=0){pending.add(t);if(reloadT||henterNa)return;reloadT=
   reloadT=null;
   if(busy()){reloadLater(t,600);return}
   henterNa=true;
-  const list=[...pending];pending.clear();
-  try{await Promise.all(list.map(x=>TABLES[x]()));medKo();rebuild();if(SIDEN_SJEKK){SIDEN_SJEKK=false;sjekkSidenSist()}render();lagreKopi();{const m=sync.querySelector("span").textContent;if(m.startsWith("Uten nett")||m.startsWith("Kunne ikke hente"))setSync(true)}}catch(e){setSync(false)}
+  const list=[...pending],fra=Date.now();pending.clear();
+  try{await Promise.all(list.map(x=>TABLES[x]()));medKo(fra);rebuild();if(SIDEN_SJEKK){SIDEN_SJEKK=false;sjekkSidenSist()}render();lagreKopi();{const m=sync.querySelector("span").textContent;if(m.startsWith("Uten nett")||m.startsWith("Kunne ikke hente"))setSync(true)}}catch(e){setSync(false)}
   henterNa=false;if(pending.size)reloadLater([...pending][0])
 },ms)}
 /* Sanntid for tasks (feiljakt gj-b21-06): henter bare radene som er endret, ikke hele tabellen (over 1000 rader) ved hver endring. */
@@ -2333,13 +2340,13 @@ async function rtHent(){
   rtT=null;
   if(busy()){rtT=setTimeout(rtHent,600);return}
   rtHenter=true;
-  const ids=[...rtIds],slett=[...rtSlett];rtIds.clear();rtSlett.clear();
+  const ids=[...rtIds],slett=[...rtSlett],fra=Date.now();rtIds.clear();rtSlett.clear();
   try{
     if(ids.length){const {data,error}=await sb.from("tasks").select("*").in("id",ids);if(error)throw error;
       const fikk=new Set();(data||[]).forEach(r=>{ROWS.tasks[r.id]=r;fikk.add(r.id)});
       ids.forEach(id=>{if(!fikk.has(id))delete ROWS.tasks[id]})}
     slett.forEach(id=>{if(!ids.includes(id))delete ROWS.tasks[id]});
-    medKo();rebuild();if(SIDEN_SJEKK){SIDEN_SJEKK=false;sjekkSidenSist()}render();lagreKopi()
+    medKo(fra);rebuild();if(SIDEN_SJEKK){SIDEN_SJEKK=false;sjekkSidenSist()}render();lagreKopi()
   }catch(e){reloadLater("tasks")}
   rtHenter=false;if((rtIds.size||rtSlett.size)&&!rtT)rtT=setTimeout(rtHent,0)}
 async function start(session){
@@ -2350,7 +2357,8 @@ async function start(session){
   const visteKopi=lesKopi();
   if(visteKopi){medKo();rebuild();render();setSync(true,"Oppdaterer")}else setSync(true,"Henter lista");
   await koSend();
-  try{await Promise.all(Object.values(TABLES).map(f=>f()));medKo();lagreKopi()}catch(e){
+  const fra=Date.now();
+  try{await Promise.all(Object.values(TABLES).map(f=>f()));medKo(fra);lagreKopi()}catch(e){
     const t=lesKopi();
     // Sanntid og «siden er synlig igjen» settes opp også her – før ble siden stående på den gamle lista til den ble lastet på nytt
     lytt();
@@ -2420,18 +2428,21 @@ document.getElementById("setpw").onclick=()=>{
 async function loggUt(){
   /* Den lokale kopien av alle oppgaver, notater og innstillinger og køen slettes, så ingenting ligger igjen på en delt maskin
      eller sendes under neste innlogging (gk-gjoreliste-2-07) */
+  UTLOGGET=true;clearTimeout(kopiT);
   try{Object.keys(localStorage).filter(k=>k==="gl-kopi"||k==="gl-ko"||k.startsWith("gl-ko-")).forEach(k=>localStorage.removeItem(k))}catch(e){}
   KO=[];if(window.Handle)Handle.tom();await sb.auth.signOut({scope:"local"});location.reload()}/* bare denne nettleseren – uten scope ble appene og nettbrettet også logget ut */
 document.getElementById("logout").onclick=async()=>{
-  if(!KO.length)return loggUt();
+  /* Handlelista har sin egen kø, som også tømmes (kontroll 22.12.2026) */
+  const venter=()=>KO.length+(window.Handle?Handle.venter():0);
+  if(!venter())return loggUt();
   document.querySelectorAll("dialog.valg").forEach(x=>x.remove());
-  const n=KO.length,d=document.createElement("dialog");d.className="valg";d.setAttribute("aria-label","Logg ut");
+  const n=venter(),d=document.createElement("dialog");d.className="valg";d.setAttribute("aria-label","Logg ut");
   const B=(txt,cls,fn)=>{const k=document.createElement("button");k.type="button";k.className="btn"+(cls?" "+cls:"");k.textContent=txt;k.onclick=fn;d.appendChild(k);return k};
   const send=B("Send endringene først, så logg ut","primary",async()=>{
     send.disabled=true;send.textContent="Sender …";
     for(let i=0;i<50&&koSender;i++)await new Promise(r=>setTimeout(r,100)); // en sending som alt pågår
-    await koSend();
-    if(KO.length){d.close();toast("Endringene kunne ikke sendes nå. Du er fortsatt logget inn.");return}
+    await koSend();if(window.Handle)await Handle.sendAlt();
+    if(venter()){d.close();toast("Endringene kunne ikke sendes nå. Du er fortsatt logget inn.");return}
     loggUt()});
   B("Logg ut og forkast "+n+(n===1?" endring":" endringer"),"",()=>{KO=[];koLagre();loggUt()});
   B("Avbryt","quiet",()=>d.close());

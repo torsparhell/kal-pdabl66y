@@ -64,6 +64,18 @@ struct TaalRad<T: Decodable>: Decodable {
     init(from decoder: Decoder) throws { verdi = try? T(from: decoder) }
 }
 
+/// En oppgave slik databasen sendte den, med tidsstempelet raden har der (tasks.updated_at settes av databasen ved hver endring).
+struct HentetOppgave: Decodable {
+    let rad: TaskRow?
+    let stempel: String?
+    private enum K: String, CodingKey { case updated_at }
+    init(from decoder: Decoder) throws {
+        rad = try? TaskRow(from: decoder)
+        stempel = try? decoder.container(keyedBy: K.self).decodeIfPresent(String.self, forKey: .updated_at)
+    }
+}
+struct OppgaveStempel: Decodable { let id: String; let updated_at: String? }
+
 struct TaskRow: Codable, Identifiable, Hashable {
     var id: String
     var t: String
@@ -393,7 +405,9 @@ final class Store: ObservableObject {
     /// «Det Claude har lært» (config «gjoreliste-laert», Tor 15.12.2026): snevre regler fra «Ikke lag flere sånne»
     @Published var laert: [Laert] = []
     @Published var personer: [String] = UserDefaults.standard.stringArray(forKey: "gjorelistePersoner") ?? []
-    @Published var chores: [ChoreEntry] = [] { didSet { nettoMinne = nil } }
+    /// «Gjort» sorterer husarbeid etter klokkeslettet i chore_log, så den regnes på nytt også når bare det er nytt –
+    /// ellers ble et knappetrykk stående nederst i dagen (kontroll 22.12.2026).
+    @Published var chores: [ChoreEntry] = [] { didSet { nettoMinne = nil; gjortMinne = nil } }
     /// true mens appen henter nytt fra databasen i bakgrunnen.
     @Published var syncing = false
     /// Innstillingene for lista, felles med nettsiden.
@@ -507,20 +521,105 @@ final class Store: ObservableObject {
     private var liveChores: [ChoreEntry] = []
     private var liveTasks: [String: [String: Any]] = [:]
 
-    /// Legger de mottatte feltene oppå raden vi har (felt som ikke er med i signalet, beholdes)
+    /// Raden vi har med de mottatte feltene lagt oppå (felt som ikke er med i signalet, beholdes)
+    private func medLive(_ i: Int, _ rad: [String: Any]) -> TaskRow? {
+        guard let gammel = try? JSONEncoder().encode(tasks[i]),
+              var obj = try? JSONSerialization.jsonObject(with: gammel) as? [String: Any] else { return nil }
+        obj.merge(rad) { _, ny in ny }
+        guard let d = try? JSONSerialization.data(withJSONObject: obj), let ny = try? JSONDecoder().decode(TaskRow.self, from: d) else { return nil }
+        return medEget(ny, i)
+    }
+    /// Tors egne endringer på raden som ikke er sendt ennå (dårlig nett), ligger fortsatt øverst – ellers viste
+    /// raden fra serveren den gamle tilstanden til neste henting (fe-gjoreliste-09)
+    private func medEget(_ rad: TaskRow, _ i: Int) -> TaskRow {
+        var ny = medKo([rad]).first ?? rad
+        if ny.reminder_id == nil { ny.reminder_id = tasks[i].reminder_id }
+        return ny
+    }
     @discardableResult
     private func leggPaLive(_ id: String, _ rad: [String: Any]) -> Bool {
-        guard let i = tasks.firstIndex(where: { $0.id == id }),
-              let gammel = try? JSONEncoder().encode(tasks[i]),
-              var obj = try? JSONSerialization.jsonObject(with: gammel) as? [String: Any] else { return false }
-        obj.merge(rad) { _, ny in ny }
-        guard let d = try? JSONSerialization.data(withJSONObject: obj), var ny = try? JSONDecoder().decode(TaskRow.self, from: d) else { return false }
-        // Tors egne endringer på raden som ikke er sendt ennå (dårlig nett), ligger fortsatt øverst – ellers viste
-        // raden fra serveren den gamle tilstanden til neste henting (fe-gjoreliste-09)
-        if let medVentende = medKo([ny]).first { ny = medVentende }
-        if ny.reminder_id == nil { ny.reminder_id = tasks[i].reminder_id }
+        guard let i = tasks.firstIndex(where: { $0.id == id }), let ny = medLive(i, rad) else { return false }
         if ny != tasks[i] { tasks[i] = ny }
         return true
+    }
+
+    /// Et signal på en rad Tor selv endret for mindre enn 15 sekunder siden, er nesten alltid svaret på hans egen endring.
+    /// Er raden i signalet likevel en annen enn den vi viser, kan noen andre ha endret den samtidig (knappen på kjøkkenet,
+    /// Claude): da leses akkurat den raden én gang til om et øyeblikk. Før ble signalet kastet, og neste avkryssing her
+    /// skrev over det andre hadde ført (kontroll 22.12.2026).
+    private var egenSjekk = Set<String>()
+    private var egenJobb: Task<Void, Never>?
+    func sjekkEgenRad(_ id: String, _ rad: [String: Any]) {
+        guard let i = tasks.firstIndex(where: { $0.id == id }), let ny = medLive(i, rad), ny != tasks[i] else { return }
+        egenSjekk.insert(id)
+        planleggEgenSjekk()
+    }
+    private func planleggEgenSjekk() {
+        egenJobb?.cancel()
+        egenJobb = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled, let self, self.loggedIn else { return }
+            await self.ventPaKo()
+            guard !Task.isCancelled else { return }
+            let ider = self.egenSjekk, start = Date()
+            self.egenSjekk = []
+            guard let svar: [HentetOppgave] = try? await API.shared.select("tasks", [URLQueryItem(name: "id", value: Self.idListe(Array(ider)))]) else { return }
+            var igjen = false
+            for r in svar.compactMap(\.rad) {
+                // Endret Tor raden igjen mens den ble hentet, er svaret for gammelt: les den på nytt etterpå
+                if let e = self.egneEndringer[r.id], e > start { self.egenSjekk.insert(r.id); igjen = true; continue }
+                guard let i = self.tasks.firstIndex(where: { $0.id == r.id }) else { continue }
+                let ny = self.medEget(r, i)
+                if ny != self.tasks[i] { self.tasks[i] = ny }
+            }
+            self.publishWidget()
+            if igjen { self.planleggEgenSjekk() }
+        }
+    }
+    static func idListe(_ ider: [String]) -> String {
+        "in.(" + ider.map { "\"" + $0.replacingOccurrences(of: "\"", with: "") + "\"" }.joined(separator: ",") + ")"
+    }
+
+    // Radene slik databasen sist sendte dem, og tidsstempelet hver av dem hadde. Bare hentingen under skriver her –
+    // aldri Tors egne endringer eller Live – så en rad som er endret noe sted, alltid har et annet stempel i databasen.
+    private var serverRader: [String: TaskRow] = [:]
+    private var serverStempel: [String: String] = [:]
+    private var sistHeltHentet = Date.distantPast
+    private func glemServerRader() { serverRader = [:]; serverStempel = [:]; sistHeltHentet = .distantPast }
+
+    /// Alle oppgavene fra databasen. Første gang etter oppstart og hver sjette time hentes hele tabellen (1,1 MB). Ellers
+    /// hentes bare id og tidsstempel for alle, og så hele raden for dem som er nye eller endret – da er også slettede
+    /// rader borte (yt-gjoreliste-1). Lista blir den samme som ved full henting.
+    private func hentOppgaver() async throws -> [TaskRow] {
+        if serverRader.isEmpty || Date().timeIntervalSince(sistHeltHentet) > 6 * 3600 { return try await hentAlleOppgaver() }
+        let stempler: [OppgaveStempel] = try await API.shared.selectAlle("tasks", side: 1000, felt: "id,updated_at")
+        let nye = stempler.filter { $0.updated_at == nil || serverStempel[$0.id] != $0.updated_at }.map(\.id)
+        if nye.count > 100 { return try await hentAlleOppgaver() }
+        if !nye.isEmpty {
+            let svar: [HentetOppgave] = try await API.shared.select("tasks", [URLQueryItem(name: "id", value: Self.idListe(nye))])
+            // Det som ikke kom med (slettet i mellomtiden, eller kan ikke leses), skal ikke stå igjen som gammel rad
+            for id in nye { serverRader[id] = nil; serverStempel[id] = nil }
+            taImot(svar)
+        }
+        // Uten stempel her: raden kunne ikke leses (feil form) og hoppes over, som ved full henting
+        return stempler.compactMap { serverRader[$0.id] }
+    }
+    private func hentAlleOppgaver() async throws -> [TaskRow] {
+        let svar: [HentetOppgave] = try await API.shared.selectAlle("tasks")
+        glemServerRader()
+        taImot(svar)
+        sistHeltHentet = Date()
+        return svar.compactMap(\.rad)
+    }
+    private func taImot(_ svar: [HentetOppgave]) {
+        // Én rad med feil form skal aldri stoppe hele lista (Tor 13.12.2026: lista sto fast fra 9.12)
+        let uleste = svar.filter { $0.rad == nil }.count
+        if uleste > 0 { print("Gjøreliste: \(uleste) oppgaver kunne ikke leses og ble hoppet over") }
+        for r in svar {
+            guard let rad = r.rad else { continue }
+            serverRader[rad.id] = rad
+            serverStempel[rad.id] = r.stempel
+        }
     }
 
     /// Et knappetrykk hjemme (Home Assistant) skal synes med en gang, også når flere kommer rett etter hverandre.
@@ -574,9 +673,19 @@ final class Store: ObservableObject {
             try? await Task.sleep(for: .seconds(1))
             guard !Task.isCancelled, let self, self.loggedIn else { return }
             await self.loadSettings()
+            await self.ryddKjedevarsler()
             self.publishWidget()
             self.scheduleSync()
         }
+    }
+
+    /// Kjedevarsler («Neste steg») for steg som er tatt på en annen enhet eller med en knapp hjemme, ryddes bort
+    private func ryddKjedevarsler() async {
+        let ventende = await UNUserNotificationCenter.current().pendingNotificationRequests().map(\.identifier)
+        // Leses etter ventingen, så et steg som ble lagt til imens, ikke mister varselet sitt
+        let apne = Set(tasks.filter { $0.done != true && $0.dropped != true }.map(\.id))
+        let foreldet = ventende.filter { $0.hasPrefix("kjede-") && !apne.contains($0) }
+        if !foreldet.isEmpty { UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: foreldet) }
     }
 
     private func lastInnholdEnGang() async {
@@ -591,7 +700,7 @@ final class Store: ObservableObject {
         defer { sendtUnderLasting = nil }
         liveWins = []; liveChores = []; liveTasks = [:]
         do {
-            async let t: [TaalRad<TaskRow>] = API.shared.selectAlle("tasks")
+            async let t: [TaskRow] = hentOppgaver()
             async let w: [TaalRad<WaitRow>] = API.shared.select("waiting")
             // Alle ekstrapoengene, ikke bare siste uke: «Gjort» viser hele historikken med poeng per dag, som nettsiden (Tor 13.12.2026)
             async let wi: [Win] = API.shared.selectAlle("wins")
@@ -604,23 +713,14 @@ final class Store: ObservableObject {
             _ = await innst
             // Behold koblinger til påminnelser som ennå ikke har nådd databasen
             let localLinks = Dictionary(tasks.compactMap { t in t.reminder_id.map { (t.id, $0) } }, uniquingKeysWith: { a, _ in a })
-            // Én rad med feil form skal aldri stoppe hele lista (Tor 13.12.2026: lista sto fast fra 9.12)
-            let lest = tt.compactMap(\.verdi)
-            if lest.count < tt.count {
-                print("Gjøreliste: \(tt.count - lest.count) oppgaver kunne ikke leses og ble hoppet over")
-            }
             // Bare det som faktisk er nytt settes: hver setting tegner hele lista på nytt (ytelsesgjennomgang 22.12.2026)
-            let nyeTasks = medKo(lest.map { r in
+            let nyeTasks = medKo(tt.map { r in
                 var r = r
                 if r.reminder_id == nil, let rid = localLinks[r.id] { r.reminder_id = rid }
                 return r
             })
             if nyeTasks != tasks { tasks = nyeTasks }
-            // Kjedevarsler («Neste steg») for steg som er tatt på en annen enhet, ryddes bort her
-            let apne = Set(tasks.filter { $0.done != true && $0.dropped != true }.map(\.id))
-            let ventende = await UNUserNotificationCenter.current().pendingNotificationRequests().map(\.identifier)
-            let foreldet = ventende.filter { $0.hasPrefix("kjede-") && !apne.contains($0) }
-            if !foreldet.isEmpty { UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: foreldet) }
+            await ryddKjedevarsler()
             let nyVent = medKoWaiting(ww.compactMap(\.verdi))
             if nyVent != waiting { waiting = nyVent }
             var nyeWins = medKoWins(wiwi)
@@ -808,7 +908,8 @@ final class Store: ObservableObject {
         // Endringer som venter på nett sendes for den gamle kontoen før lista tømmes (funksjonsgjennomgang 12.12.2026)
         await ventPaKo()
         await sendKo()
-        if !ko.isEmpty && !forkast { return false }
+        let handleSendt = await HandleLager.felles.sendForUtlogging()
+        if (!ko.isEmpty || !handleSendt) && !forkast { return false }
         API.shared.switchTo(email)
         account = API.shared.email
         loggedIn = API.shared.isLoggedIn   // sendingen over kan ha meldt den gamle kontoen som utlogget
@@ -831,12 +932,18 @@ final class Store: ObservableObject {
     func sendVentende() async -> Bool {
         await ventPaKo()
         await sendKo()
-        return ko.isEmpty
+        let handleSendt = await HandleLager.felles.sendForUtlogging()
+        return ko.isEmpty && handleSendt
     }
+    /// Endringer som ikke er sendt, også i handlelista (den tømmes også ved utlogging, kontroll 22.12.2026)
+    private var antallVentende: Int { ko.count + HandleLager.felles.antallVenter }
+    var harVentende: Bool { antallVentende > 0 }
     /// «1 endring» / «3 endringer» – til knappene i valgboksen
-    var ventendeTekst: String { ko.count == 1 ? "1 endring" : "\(ko.count) endringer" }
+    var ventendeTekst: String { antallVentende == 1 ? "1 endring" : "\(antallVentende) endringer" }
     private func resetLocal() {
         tasks = []; waiting = []; wins = []; meetings = []; chores = []; ko = []
+        glemServerRader()
+        HandleLager.felles.tomAlt()   // handlelista hører til kontoen, som resten av lista
         LocalCache.clear()
     }
 
@@ -868,6 +975,8 @@ final class Store: ObservableObject {
         loggedIn = false
         tasks = []
         ko = []
+        glemServerRader()
+        HandleLager.felles.tomAlt()   // ellers lå handlelista igjen, og køen dens ble sendt med neste konto
         personer = []
         UserDefaults.standard.removeObject(forKey: "gjorelistePersoner")
         LocalCache.clear()
@@ -2293,7 +2402,10 @@ final class GjoreLive {
             let tabell = data?["table"] as? String
             // Signalet fra en endring Tor nettopp gjorde selv, gir ingen ny henting av alt (gk-gjoreliste-1-06)
             let rad = (data?["record"] as? [String: Any])?["id"] as? String ?? (data?["old_record"] as? [String: Any])?["id"] as? String
-            if let rad, store?.erEgenEndring(rad) == true { break }
+            if let rad, store?.erEgenEndring(rad) == true {
+                if tabell == "tasks", data?["type"] as? String == "UPDATE", let ny = data?["record"] as? [String: Any] { store?.sjekkEgenRad(rad, ny) }
+                break
+            }
             // Poeng og husarbeid vises i det øyeblikket de kommer, ett og ett trykk (Tor 21.12.2026). Hentingen etterpå retter opp resten.
             var lagtInn = false
             if let type = data?["type"] as? String {

@@ -1576,7 +1576,7 @@ struct SettingsView: View {
                     ForEach(API.shared.accounts, id: \.self) { mail in
                         Button {
                             // Venter endringer på nett: valgboks (skisse 1 A, gk-gjoreliste-1-01). Ellers som før.
-                            if mail != store.account { if store.ko.isEmpty { Task { await store.switchAccount(mail) } } else { byttTil = mail } }
+                            if mail != store.account { if !store.harVentende { Task { await store.switchAccount(mail) } } else { byttTil = mail } }
                         } label: {
                             HStack {
                                 Label(mail, systemImage: "person.crop.circle")
@@ -1589,7 +1589,7 @@ struct SettingsView: View {
                     // Venter endringer på nett, velger Tor selv om de skal sendes først eller forkastes (Tor 12.12.2026).
                     // Uten ventende endringer: som før.
                     Button {
-                        if store.ko.isEmpty { showAdd = true } else { sporLeggTil = true }
+                        if !store.harVentende { showAdd = true } else { sporLeggTil = true }
                     } label: { Label("Legg til konto", systemImage: "plus") }
                     .confirmationDialog("Endringer er ikke sendt ennå", isPresented: $sporLeggTil, titleVisibility: .hidden) {
                         Button("Send endringene først, så legg til konto") {
@@ -1616,7 +1616,7 @@ struct SettingsView: View {
                         Button("Avbryt", role: .cancel) {}
                     }
                     Button("Logg ut av \(store.account ?? "kontoen")", role: .destructive) {
-                        if store.ko.isEmpty {
+                        if !store.harVentende {
                             dismiss()
                             store.logout()
                         } else {

@@ -216,22 +216,22 @@ final class API {
         throw APIError.notLoggedIn
     }
 
-    func select<T: Decodable>(_ table: String, _ query: [URLQueryItem] = []) async throws -> [T] {
-        let data = try await rest("GET", table, query: [URLQueryItem(name: "select", value: "*")] + query)
+    func select<T: Decodable>(_ table: String, _ query: [URLQueryItem] = [], felt: String = "*") async throws -> [T] {
+        let data = try await rest("GET", table, query: [URLQueryItem(name: "select", value: felt)] + query)
         return try JSONDecoder().decode([T].self, from: data)
     }
 
     /// Henter ALLE radene, side for side (Tor 4.12.2026: «laster for lite»). Supabase gir høyst 1000 rader
     /// per kall og kutter resten uten å si fra. tasks vokser med ~25 rader om dagen og passerer 1000 i slutten
     /// av desember – da ville appen stille begynt å miste oppgaver.
-    func selectAlle<T: Decodable>(_ table: String, _ query: [URLQueryItem] = [], side: Int = 500) async throws -> [T] {
+    func selectAlle<T: Decodable>(_ table: String, _ query: [URLQueryItem] = [], side: Int = 500, felt: String = "*") async throws -> [T] {
         var alle: [T] = []
         var fra = 0
         while true {
             let q = query + [URLQueryItem(name: "order", value: "id.asc"),
                              URLQueryItem(name: "limit", value: String(side)),
                              URLQueryItem(name: "offset", value: String(fra))]
-            let bit: [T] = try await select(table, q)
+            let bit: [T] = try await select(table, q, felt: felt)
             alle += bit
             if bit.count < side || fra > 50_000 { return alle }
             fra += side

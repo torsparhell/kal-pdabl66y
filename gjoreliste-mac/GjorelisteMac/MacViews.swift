@@ -1400,14 +1400,14 @@ struct MacAccounts: View {
                             Image(systemName: "checkmark").foregroundStyle(accent)
                         } else {
                             // Venter endringer på nett: valgboks, ellers som før (skisse 1 A, gk-gjoreliste-1-01)
-                            Button("Bytt til") { if store.ko.isEmpty { Task { await store.switchAccount(mail) } } else { byttTil = mail } }
+                            Button("Bytt til") { if !store.harVentende { Task { await store.switchAccount(mail) } } else { byttTil = mail } }
                         }
                     }
                 }
                 // Venter endringer på nett, velger Tor selv om de skal sendes først eller forkastes (Tor 12.12.2026).
                 // Uten ventende endringer: som før. På Mac vises valgboksen som et varsel, så den har en kort tittel.
                 Button {
-                    if store.ko.isEmpty { showAdd = true } else { sporLeggTil = true }
+                    if !store.harVentende { showAdd = true } else { sporLeggTil = true }
                 } label: { Label("Legg til konto", systemImage: "plus") }
                 .confirmationDialog("\(store.ventendeTekst) er ikke sendt ennå", isPresented: $sporLeggTil) {
                     Button("Send endringene først, så legg til konto") {
@@ -1434,7 +1434,7 @@ struct MacAccounts: View {
                     Button("Avbryt", role: .cancel) {}
                 }
                 Button("Logg ut av \(store.account ?? "kontoen")", role: .destructive) {
-                    if store.ko.isEmpty { store.logout() } else { sporLoggUt = true }
+                    if !store.harVentende { store.logout() } else { sporLoggUt = true }
                 }
                 .confirmationDialog("\(store.ventendeTekst) er ikke sendt ennå", isPresented: $sporLoggUt) {
                     Button("Send endringene først, så logg ut") {
