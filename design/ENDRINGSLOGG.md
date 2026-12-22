@@ -1392,3 +1392,7 @@ Brev 0.236 / 0.194, Almanakk 0.13.74 / 0.11.68, Budsjett 0.4.11 / 1.0.17, Jobb 0
 ## 22.12.2026 – Brev iOS 0.248 / Mac 0.205: bare kasserer-kontoen leses for fakturaer (Tor kl. 23:05)
 - Fiken-knappen og hyttekortet kommer ikke lenger av seg selv på private kontoer. «Send til Fiken» i menyen er som før.
 - Angre: revert commiten «Brev iOS 0.248 / Mac 0.205».
+
+## 22.12.2026 – Hjem Android 0.3.18: Kalenderen på forsiden (Tor kl. 23:05: «5: ja»)
+- Hendelsene fra kalenderne på telefonen, under «Husk i dag». Første gang står det «Vis kalenderen»; trykk der for å gi tilgang. Av og på i Innstillinger. Veggskjerm og e-ink er som før.
+- Angre: revert commiten «Hjem Android 0.3.18».

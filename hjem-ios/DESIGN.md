@@ -34,7 +34,12 @@
 ## Android: Huset og Sparing på forsiden (Tor 22.12.2026: «Og skissene er gode bygg det»)
 - Android «Vanlig», én kolonne: «Hjemme» nederst med Huset (hvor mange lys som er på) og Sparing (første mål som ikke er nådd, i prosent – aldri beløp på forsiden). Bare når enheten står på «Tor».
 - Huset: lys to i bredden, «Alle av», støvsuger, musikk. Forrige, neste og volum vises bare når noe spilles eller er satt på pause. Bilen og lydboka er ikke med på Android; de var ikke tegnet.
-- Veggskjerm og e-ink er ikke endret. Kalenderen vises ikke før Tor har valgt hvilken kalender den skal hente fra.
+- Veggskjerm og e-ink er ikke endret. Kalenderen: se under.
+
+## Android: Kalenderen på forsiden (Tor 22.12.2026 kl. 23:05: «5: ja», på spørsmålet om den skal hente fra kalenderne på telefonen)
+- Mellom «Husk i dag» og «Beskjeder», som i skissen: tid, fargestrek og navn. I dag og i morgen, ellers den neste. Trykk åpner hendelsen i telefonens kalenderapp.
+- Uten tilgang: én rad, «Vis kalenderen». Nei tar bort raden; bryteren «Kalenderen på forsiden» i Innstillinger slår den på igjen. Spør aldri ved oppstart.
+- Alt blir på telefonen. Bare «Vanlig» i én kolonne; veggskjerm og e-ink er ikke endret.
 
 ## Android og nettsiden: radene glir (22.12.2026, Android 0.3.17)
 - Krysses noe av, slettes eller legges til, glir radene til den nye plassen, som på iPhone. E-ink og «fjern animasjoner»/«reduser bevegelse»: ingen bevegelse. Kode: `Rader.kt` (Android), `glirRader` i `hjem/index.html`.

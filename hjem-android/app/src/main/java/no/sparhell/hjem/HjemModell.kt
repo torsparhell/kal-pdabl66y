@@ -182,7 +182,7 @@ class HjemModell : ViewModel() {
     val erEink get() = visning == "eink"
 
     fun settHvem(v: String) { hvem = v; Api.prefs.edit().putString("hvem", v).apply(); hjemmeByttet() }
-    fun settVisning(v: String) { visning = v; Api.prefs.edit().putString("visning", v).apply(); hjemmeByttet() }
+    fun settVisning(v: String) { visning = v; Api.prefs.edit().putString("visning", v).apply(); hjemmeByttet(); kalender.oppdater() }
 
     /** «Hjemme» nederst på forsiden: bare når telefonen står på Tor, aldri på veggskjerm eller e-ink. */
     val visHjemme get() = visesHjemme(hvem, visning)
@@ -190,9 +190,11 @@ class HjemModell : ViewModel() {
         if (!visHjemme) { hjemme.tom(); return }
         if (innlogget && hjemme.ha == null) viewModelScope.launch { hjemme.hent() }
     }
-    /** Hendelsene i «Kalenderen». Tom: Hjem har ingen delt kalender på Android ennå, og seksjonen vises ikke (22.12.2026). */
-    var hendelser by mutableStateOf(listOf<Hendelse>())
-        private set
+    /** «Kalenderen»: kalenderne på telefonen, bare lest og bare i minnet (Kalender.kt). */
+    val kalender = Kalender(
+        viewModelScope, TelefonKalender, aktiv = { innlogget && !erVegg },
+        lesValg = { Api.prefs.getString(it, null) }, skrivValg = { k, v -> Api.prefs.edit().putString(k, v).apply() },
+    )
 
     /** Dra ned for å oppdatere på forsiden. */
     var drar by mutableStateOf(false)
@@ -203,6 +205,7 @@ class HjemModell : ViewModel() {
         viewModelScope.launch {
             // Huset og Sparing fyller radene sine når de svarer; hjulet venter ikke på dem
             if (visHjemme) viewModelScope.launch { hjemme.hent(trykk = true) }
+            kalender.oppdater()
             try { last(trykk = true) } finally { drar = false }
             if (innlogget) markerSett()
         }
@@ -295,6 +298,7 @@ class HjemModell : ViewModel() {
             Api.loggInn(epost.trim().lowercase(), passord)
             innlogget = true
             ferdig(null)
+            kalender.oppdater()
             last()
         } catch (e: Exception) {
             android.util.Log.w("Hjem", "Innlogging feilet", e)
@@ -323,6 +327,7 @@ class HjemModell : ViewModel() {
     fun loggUt() {
         Api.loggUt()
         innlogget = false
+        kalender.oppdater()   // tømmer hendelsene i minnet
         angreJobb?.cancel(); angre = null
         liste = emptyList(); beskjeder = emptyList()
         no.sparhell.handlefelles.HandleLager.tomAlt()

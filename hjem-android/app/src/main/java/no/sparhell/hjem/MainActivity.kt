@@ -30,6 +30,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import no.sparhell.handlefelles.HandleLager
 
 class MainActivity : ComponentActivity() {
@@ -45,7 +46,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         Krasj.start(applicationContext)
         val spor = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
-        if (Api.klar) {
+        TelefonKalender.init(applicationContext)
+        if (Api.klar && !modell.kalender.maaLeses) {
             startet(spor)   // appen lever alt (skjermen er snudd e.l.): ingenting å vente på
         } else {
             // Nøkkellageret og den lagrede kopien leses utenfor hovedtråden (yt-hjem-6). Imens står systemets startbilde:
@@ -58,10 +60,15 @@ class MainActivity : ComponentActivity() {
                 }
             })
             lifecycleScope.launch {
-                withContext(Dispatchers.IO) {
+                if (!Api.klar) withContext(Dispatchers.IO) {
                     Api.init(applicationContext)
                     HandleLager.init(applicationContext)
                     Kopi.forhand = Kopi.les()
+                }
+                // Kalenderen er med på den første skjermen, så den ikke spretter inn. Er telefonen treg, kommer den etterpå.
+                if (modell.kalender.maaLeses) {
+                    val lesing = launch { modell.kalender.lesNaa() }
+                    withTimeoutOrNull(500) { lesing.join() }
                 }
                 startet(spor)
             }
@@ -85,6 +92,9 @@ class MainActivity : ComponentActivity() {
         Varsler.planlegg(applicationContext)
         // Henter nytt mens appen er synlig: veggen hvert 30. s, ellers hvert minutt (gk-hjem-08: før hvert 20. s).
         // Grønn helskjerm når noen trykker på en knapp hjemme (Tor 21.12.2026)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) { modell.kalender.folg() }
+        }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) { FeiringLive.lytt { } }
         }
