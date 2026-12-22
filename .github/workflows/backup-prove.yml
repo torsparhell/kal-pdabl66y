@@ -77,10 +77,9 @@ jobs:
           github-token: ${{ github.token }}
       - name: Start en tom Supabase-database
         run: |
-          mkdir -p "$RUNNER_TEMP/tom" && cd "$RUNNER_TEMP/tom"
-          supabase init >/dev/null 2>&1
-          sed -i 's/^major_version = .*/major_version = 17/' supabase/config.toml
-          supabase db start >/dev/null 2>&1 || supabase db start >/dev/null
+          mkdir -p "$RUNNER_TEMP/tom/supabase" && cd "$RUNNER_TEMP/tom"
+          printf 'project_id = "prove"\n[db]\nport = 54322\nmajor_version = 17\n' > supabase/config.toml
+          supabase db start 2>&1 | tail -5   # tom database, ingen hemmeligheter i dette steget
           echo "Tom database er klar"
       - name: Hent siste nattkopi
         if: matrix.modus == 'kopi'
