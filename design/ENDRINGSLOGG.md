@@ -1291,3 +1291,8 @@ Hele beskrivelsen: `brev-windows/DESIGN.md` «Ni ting uten skisse». Ikke prøvd
   - Gjøreliste: uka fra kalenderen er grå til den er hentet, i stedet for å se ledig ut uten nett.
 - Angre: revert commitene «… kontroll runde 3 (22.12)».
 - Brev Windows 22.12.2026: åpner ikke lenger kladder ved oppstart, og vinduene husker størrelse, plass og maksimert per skjermoppsett. Angre: revert «åpner ikke kladder».
+
+
+## 22.12.2026 – Kontroll runde tre: Møter 0.8.58 / 0.4.55, Budsjett, Jobb 0.4.48
+- Ingen skjermer, knapper eller menyer er endret. Møter: linja di i et Politikk-tema kan ikke skrives i før temaet er hentet. Artefakten viser ikke strøkne saker i «Ta stilling», som appene (kilden er rettet, ikke publisert).
+- Angre: revert commitene «… kontroll runde tre …».

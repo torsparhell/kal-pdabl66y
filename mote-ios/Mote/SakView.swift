@@ -202,6 +202,8 @@ struct SakView: View {
         .folgServer(sak?.mine_notater ?? "", tekst: $notater)
         .task {
             if sak == nil, let m = store.saker.first(where: { $0.value.contains { $0.id == sakId } })?.key { await store.lastMote(m) }
+            // Det som venter på lagring, lagres før feltet fylles – ellers kom den forrige teksten tilbake (ko-mote-21)
+            store.lagreNa("sak-\(sakId)")
             notater = sak?.mine_notater ?? ""
             if let s = sak, !s.lest { store.oppdaterSak(s, ["lest": true]) }
             gang = await store.sakensGang(sakId)

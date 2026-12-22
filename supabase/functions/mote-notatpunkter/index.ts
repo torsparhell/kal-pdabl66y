@@ -84,11 +84,12 @@ async function claude(melding: string): Promise<any> {
     method: "POST",
     signal: AbortSignal.timeout(45000),   // kortere enn appens 60 s: uten grense fortsatte serveren etter at appen ga opp
     headers: { "x-api-key": nokkel, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model: "claude-haiku-5-5", max_tokens: 2000, system: SYSTEM, tools: [VERKTOY],
+    body: JSON.stringify({ model: "claude-haiku-5-5", max_tokens: 8000, system: SYSTEM, tools: [VERKTOY],
       tool_choice: { type: "tool", name: "hovedpunkter" }, messages: [{ role: "user", content: melding }] }),
   });
   const j = await r.json();
   if (!r.ok) throw new Error(`Claude ${r.status}: ${JSON.stringify(j).slice(0, 300)}`);
+  if (j.stop_reason === "max_tokens") throw new Error("Claude ble ikke ferdig med svaret");   // et avkuttet svar ser helt ut, men mangler slutten (ko-mote-16)
   const inn = j.content.find((c: { type: string }) => c.type === "tool_use")?.input;
   if (!inn) throw new Error("Claude svarte uten hovedpunkter");
   return inn;
@@ -141,12 +142,18 @@ Deno.serve(async (req) => {
 
     const { data: saker } = await db.from("mote_saker").select("nr,tittel").eq("mote_id", moteId).neq("status", "trukket").order("rekkefolge");
     const liste = (saker ?? []).map((s) => `${s.nr ? s.nr + " " : ""}${s.tittel}`).join("\n");
-    const r = await claude(`Møte: ${mote.tittel} (${mote.organ})\n\nSakslista:\n${liste || "(ingen)"}\n\nNotatene:\n${notat.slice(0, 20000)}`);
+    const r = await claude(`Møte: ${mote.tittel} (${mote.organ})\n\nSakslista:\n${liste || "(ingen)"}\n\nNotatene:\n${notat.slice(0, 100000)}`);
     const punkter = (r.punkter ?? [])
       .map((p: { tekst: string; sak?: string }) => ({ tekst: String(p.tekst ?? "").trim(), sak: String(p.sak ?? "").trim() || null }))
-      .filter((p: { tekst: string }) => p.tekst).slice(0, 40);
+      .filter((p: { tekst: string }) => p.tekst);
+    if (!punkter.length) throw new Error("Claude fant ingen hovedpunkter i notatene");   // ikke lagre et tomt svar som ferdig
     const verdi = { punkter, fra: notat, laget: new Date().toISOString() };
-    await db.from("mote_moter").update({ notat_punkter: verdi, oppdatert: new Date().toISOString() }).eq("id", moteId);
+    // Skrev Tor mer mens Claude jobbet, er punktene alt gamle: da lagres de ikke, så de aldri skriver over nyere punkter
+    const { data: naa } = await db.from("mote_moter").select("mine_notater").eq("id", moteId).maybeSingle();
+    if (String(naa?.mine_notater ?? "").trim() === notat) {
+      const { error } = await db.from("mote_moter").update({ notat_punkter: verdi, oppdatert: new Date().toISOString() }).eq("id", moteId);
+      if (error) throw new Error(error.message);
+    }
     return svar(200, verdi);
   } catch (e) {
     console.error(e);

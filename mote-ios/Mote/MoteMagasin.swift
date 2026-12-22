@@ -754,7 +754,11 @@ struct AapenSak: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Magasin.indigo.opacity(0.05), in: .rect(cornerRadius: 20))
         .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Magasin.indigo.opacity(0.45), lineWidth: 1.5))
-        .onAppear { notater = sak.mine_notater }
+        .onAppear {
+            // Det som venter på lagring, lagres før feltet fylles – ellers kom den forrige teksten tilbake (ko-mote-21)
+            store.lagreNa("sak-\(sak.id)")
+            notater = store.sak(sak.id)?.mine_notater ?? sak.mine_notater
+        }
         .folgServer(sak.mine_notater, tekst: $notater)
         .onChange(of: notater) { _, ny in
             let s = sak

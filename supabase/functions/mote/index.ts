@@ -402,18 +402,42 @@ ${tekst.slice(0, 120000)}`;
   }
 }
 
+// Saken i møtet som en sak i dokumentet gjelder. Id-en fra Claude går foran alt: før vant den første i lista som passet på nummer
+// ELLER tittel, så vedtaket kunne havne på feil sak når sakslista var skrevet med egne numre (ko-mote-17).
+// deno-lint-ignore no-explicit-any
+function finnEksisterende(finnes: any[], s: any): any {
+  const medId = s.eksisterende_sak_id && finnes.find((f) => f.id === s.eksisterende_sak_id);
+  if (medId) return medId;
+  const t = norm(s.tittel ?? "");
+  const sammeNr = s.nr ? finnes.filter((f) => f.nr && norm(f.nr) === norm(s.nr)) : [];
+  const sammeTittel = t ? finnes.filter((f) => norm(f.tittel) === t) : [];
+  const begge = sammeNr.find((f) => sammeTittel.includes(f));
+  if (begge) return begge;
+  if (sammeTittel.length === 1) return sammeTittel[0];
+  // «84/26» er organets eget nummer og entydig. «3» er bare plassen i lista: da må titlene ha et ord felles.
+  const ord = new Set(t.split(" ").filter((o) => o.length >= 4));
+  return sammeNr.find((f) => String(s.nr).includes("/") || norm(f.tittel).split(" ").some((o: string) => ord.has(o)));
+}
+
 // deno-lint-ignore no-explicit-any
 async function forInn(db: SupabaseClient, dok: any, tekst: string, r: any, moteId?: string) {
   // 1. Møtet
   let mid = moteId || r.mote?.eksisterende_id || "", ikkeHoldt = false;
+  // deno-lint-ignore no-explicit-any
+  let fantes: any = null;
+  const styrer = ["innkalling", "saksliste", "endring"].includes(r.rolle);
   if (mid) {
-    const { data } = await db.from("mote_moter").select("id,start").eq("id", mid).maybeSingle();
+    const { data } = await db.from("mote_moter").select("id,start,sted,tidsplan").eq("id", mid).maybeSingle();
     if (!data) mid = "";
+    fantes = data;
     // Protokollen fra forrige møte ligger ofte ved som sakspapir til det neste (den skal godkjennes der). Da skal ikke et
     // møte som ikke har vært ennå, bli stående som avholdt og forsvinne fra de kommende (kontroll 2026-12-22-ko-mote-9).
     ikkeHoldt = !!data?.start && new Date(data.start).getTime() > Date.now();
   }
   const m = r.mote ?? {};
+  // Protokoll på et møte som ikke har vært: det er protokollen fra forrige møte. Sakene, vedtakene og programmet i den gjelder
+  // ikke dette møtet – før kunne vedtaket i «Økonomi» sist bli stående på «Økonomi» neste gang (ko-mote-17). Dokumentet beholdes.
+  const gammelProtokoll = ikkeHoldt && (r.rolle === "protokoll" || dok.rolle === "protokoll");
   const tid = (s?: string) => (s && /^\d{4}-\d{2}-\d{2}/.test(s) ? new Date(s.length <= 10 ? `${s}T12:00:00${osloForskyvning(s)}` : (/[zZ]|[+-]\d\d:?\d\d$/.test(s) ? s : `${s}${osloForskyvning(s)}`)).toISOString() : null);
   if (!mid) {
     const { data, error } = await db.from("mote_moter").insert({
@@ -428,18 +452,20 @@ async function forInn(db: SupabaseClient, dok: any, tekst: string, r: any, moteI
   } else {
     const opp: Record<string, unknown> = {};
     if ((m.avholdt || r.rolle === "protokoll") && !ikkeHoldt) opp.status = "avholdt";
-    if (m.sted) opp.sted = m.sted;
+    // Sted og program kan Tor ha rettet selv: de skrives bare over av innkalling, saksliste eller endring (ko-mote-18)
+    if (m.sted && !gammelProtokoll && (styrer || !fantes?.sted)) opp.sted = m.sted;
     if (Object.keys(opp).length) await db.from("mote_moter").update(opp).eq("id", mid);
   }
   // Programmet med klokkeslett (tidsplan)
-  if (Array.isArray(m.tidsplan) && m.tidsplan.length) {
+  const harPlan = Array.isArray(fantes?.tidsplan) && fantes.tidsplan.length > 0;
+  if (Array.isArray(m.tidsplan) && m.tidsplan.length && !gammelProtokoll && (styrer || !harPlan)) {
     // deno-lint-ignore no-explicit-any
     const plan = m.tidsplan.map((p: any) => ({ tid: tid(p.tid), tekst: p.tekst, type: p.type ?? "sak", saker: p.saker ?? [] })).filter((p: any) => p.tid);
     if (plan.length) await db.from("mote_moter").update({ tidsplan: plan }).eq("id", mid);
   }
 
   // 2. Sakene – skjær ut teksten for hver sak
-  const saker = (r.saker ?? []) as any[];
+  const saker = (gammelProtokoll ? [] : r.saker ?? []) as any[];
   const starter: number[] = [];
   let pos = 0;
   for (const s of saker) {
@@ -462,15 +488,12 @@ async function forInn(db: SupabaseClient, dok: any, tekst: string, r: any, moteI
       if (m && m.index !== undefined) slutt = starter[k] + 12 + m.index;
     }
     const utdrag = starter[k] >= 0 ? tekst.slice(starter[k], slutt).trim() : "";
-    const eks = (finnes ?? []).find((f) =>
-      f.id === s.eksisterende_sak_id ||
-      (s.nr && f.nr && norm(f.nr) === norm(s.nr)) ||
-      norm(f.tittel) === norm(s.tittel ?? ""));
+    const eks = finnEksisterende(finnes ?? [], s);
     if (!eks) {
       maksRekke += 1;
       const { data: ny } = await db.from("mote_saker").insert({
         mote_id: mid, nr: s.nr || null, tittel: s.tittel, type: s.type ?? "annet", rekkefolge: maksRekke,
-        tekst_md: utdrag, forslag: s.forslag || null, vedtak: s.vedtak || null, utfall: s.utfall || null, sammendrag: s.sammendrag || null,
+        tekst_md: utdrag, forslag: s.forslag || null, vedtak: ikkeHoldt ? null : s.vedtak || null, utfall: ikkeHoldt ? null : s.utfall || null, sammendrag: s.sammendrag || null,
         status: (finnes ?? []).length && r.rolle !== "protokoll" ? "ny" : "aktiv",
         endringer: (finnes ?? []).length ? [{ dato: idag, hva: `Ny sak i «${dok.filnavn}»`, dokument_id: dok.id }] : [],
       }).select("id").single();
@@ -479,8 +502,8 @@ async function forInn(db: SupabaseClient, dok: any, tekst: string, r: any, moteI
     }
     const opp: Record<string, unknown> = {};
     const endr = [...(eks.endringer ?? [])];
-    if (s.vedtak) opp.vedtak = s.vedtak;
-    if (s.utfall) opp.utfall = s.utfall;
+    if (s.vedtak && !ikkeHoldt) opp.vedtak = s.vedtak;   // et møte som ikke har vært, har ingen vedtak
+    if (s.utfall && !ikkeHoldt) opp.utfall = s.utfall;
     if (s.forslag && !eks.forslag) opp.forslag = s.forslag;
     if (s.sammendrag && !eks.sammendrag) opp.sammendrag = s.sammendrag;
     if (!eks.tekst_md && utdrag) opp.tekst_md = utdrag;
@@ -489,7 +512,8 @@ async function forInn(db: SupabaseClient, dok: any, tekst: string, r: any, moteI
         opp.tekst_md = `${eks.tekst_md}\n\n---\n\n### ${s.endring === "endret" ? "Endret" : "Tillegg"} ${idag} – ${dok.filnavn}\n\n${utdrag}`;
       }
       if (s.endring === "endret" && s.forslag && s.forslag !== eks.forslag) opp.forslag = s.forslag;
-      opp.status = s.endring === "trukket" ? "trukket" : "endret";
+      // En sak som er strøket, kommer ikke tilbake bare fordi det kommer et tillegg til den
+      opp.status = s.endring === "trukket" || (s.endring === "tillegg" && eks.status === "trukket") ? "trukket" : "endret";
       opp.lest = false;
       endr.push({ dato: idag, hva: s.endring_tekst || `${s.endring} i «${dok.filnavn}»`, dokument_id: dok.id });
       opp.endringer = endr;
@@ -579,12 +603,16 @@ async function oppsummer(db: SupabaseClient, moteId: string) {
   const { data: ss } = await db.from("mote_saker").select("id,nr,tittel,type,forslag,vedtak,tekst_md,sammendrag").eq("mote_id", moteId).order("rekkefolge");
   if (!m || !ss?.length) return;
   const melding = `Møte: ${m.tittel} (${m.organ}) ${m.start ?? ""} – status ${m.status}\n\n` + ss.map((s) =>
-    `SAK id=${s.id}: ${s.nr ?? ""} ${s.tittel}\nForslag: ${s.forslag ?? "–"}\nVedtak: ${s.vedtak ?? "–"}\n${(s.tekst_md ?? "").slice(0, 4000)}`).join("\n\n---\n\n");
+    `SAK id=${s.id}: ${s.nr ?? ""} ${s.tittel}\nForslag: ${s.forslag ?? "–"}\nVedtak: ${s.vedtak ?? "–"}\nFra før: ${s.sammendrag ?? "–"}\n${(s.tekst_md ?? "").slice(0, 4000)}`).join("\n\n---\n\n");
   const r = await claude(`Du er sekretæren til Tor Sparhell. Lag korte, presise sammendrag på norsk av møtet og hver sak, for mobilskjerm. Svar bare med verktøyet «oppsummering».
 Skriv i fortid når møtet er avholdt (hva ble vedtatt), ellers hva Tor skal ta stilling til. Ikke gjenta tittelen. Ikke finn på noe.
 Sett type: vedtak (det fattes/ble fattet et realt vedtak), orientering, diskusjon, valg, eventuelt eller annet.`, melding, OPPSUM_VERKTOY, 8000);
   await db.from("mote_moter").update({ sammendrag: r.mote_sammendrag }).eq("id", moteId);
+  // Har saken verken papirer, forslag eller vedtak (sakslista Tor skrev selv), er sammendraget det han skrev. Det og typen
+  // beholdes – Claude hadde bare tittelen å gå etter og diktet et nytt (ko-mote-19).
+  const utenGrunnlag = new Set(ss.filter((s) => !(s.tekst_md ?? "").trim() && !(s.forslag ?? "").trim() && !(s.vedtak ?? "").trim()).map((s) => s.id));
   for (const s of r.saker ?? []) {
+    if (utenGrunnlag.has(s.id) || !String(s.sammendrag ?? "").trim()) continue;
     const opp: Record<string, unknown> = { sammendrag: s.sammendrag };
     if (s.type) opp.type = s.type;
     await db.from("mote_saker").update(opp).eq("id", s.id).eq("mote_id", moteId);

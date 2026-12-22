@@ -864,11 +864,16 @@ function lagreEndreNaa(){
   // Gjennom køen (gk-mote-2-07): endringen står lokalt med en gang og sendes når Supabase svarer
   // Slutten flyttes like mye som starten – det samme gjør databasen (mote_flytt_slutt)
   if(ny.start&&m.start&&m.slutt&&new Date(m.slutt)>=new Date(m.start))m.slutt=new Date(+new Date(m.slutt)+(new Date(ny.start)-new Date(m.start))).toISOString();
+  if(ny.start&&m.start)m.tidsplan=flyttPlan(m.tidsplan,new Date(m.start),new Date(ny.start));
   Object.assign(m,ny);visHelt();visListe();saveLocal();$('endreSt').textContent='Lagrer';
   const navn=Object.keys(ny).map(k=>koSett('mote_moter',m.id,k,typeof ny[k]==='boolean'?String(ny[k]):ny[k]));
   endreKo=endreKo.then(()=>koSend()).then(()=>{$('endreSt').textContent=navn.some(n=>skrivKo[n])?IKKE_SENDT:'Lagret'});
   return endreKo;
 }
+// Programmet flyttes like mange dager som møtet når det begynner på den gamle datoen (som databasen og appene, ko-mote-23)
+function flyttPlan(plan,fra,til){if(!Array.isArray(plan)||!plan.length)return plan;const dager=Math.round((dagStart(til)-dagStart(fra))/864e5);
+  const f=plan.map(p=>new Date(p.tid)).filter(d=>!isNaN(d)).sort((a,b)=>a-b)[0];if(!dager||!f||f.toDateString()!==fra.toDateString())return plan;
+  return plan.map(p=>{const d=new Date(p.tid);if(isNaN(d))return p;d.setDate(d.getDate()+dager);return{...p,tid:d.toISOString().replace(/\.\d{3}Z$/,'Z')}})}
 function lukkEndreArk(){lagreEndreNaa();$('endreArk').classList.add('hide')}
 // «Hele dagen» (feiljakt b29-10): feltet viser bare datoen, og møtet lagres kl. 12:00 med heldag = true
 function settTidFelt(id,heldag,d){const f=$(id);f.type=heldag?'date':'datetime-local';if(d&&!isNaN(d))f.value=heldag?tilLokal(d).slice(0,10):tilLokal(d)}
@@ -1015,15 +1020,23 @@ function tilReferat(m){
   d.id=m.id;d.title=m.title||'';d.created=d.created||m.date;d.updated=m.updated||Date.now();
   d.mote_id=m.mote_id||null;if(m.sak_id)d.sak_id=m.sak_id;d.vakt=!!m.vakt;d.talere=m.talere||[];d.kilde=d.kilde||'møtelogg';
   if(!m.raw||m.text!==m.rawText){
-    const seg=[],notes=[];
+    const seg=[],notes=[];let sist=null;
     String(m.text||'').split('\n').filter(l=>l.trim()).forEach((l,i)=>{
-      const x=l.match(/^\[(\d+):(\d{2})\]\s*(.*)$/);const t=x?+x[1]*60+ +x[2]:0,tx=x?x[3]:l;
-      let n=tx.match(/^(NOTAT|SPØRSMÅL|CLAUDE):\s*(.*)$/);
-      if(n)notes.push({id:m.id+'-n'+i,t,text:n[2],kind:n[1]==='SPØRSMÅL'?'q':n[1]==='CLAUDE'?'vakt':'note'});
-      else if(/^SAK /.test(tx))notes.push({id:m.id+'-n'+i,t,text:tx,kind:'note'});
-      else if(/^\S+( \S+)? snakker$/.test(tx)&&(m.talere||[]).includes(tx.replace(/ snakker$/,'')))notes.push({id:m.id+'-n'+i,t,text:'TALER: '+tx.replace(/ snakker$/,''),kind:'note'});
-      else seg.push({id:m.id+'-'+i,t,text:tx});
+      const x=l.match(/^\[(\d+):(\d{2})\]\s*(.*)$/),tx=x?x[3]:l,merke=/^(SAK |(NOTAT|SPØRSMÅL|CLAUDE):)/.test(tx);
+      // Linje uten tidspunkt hører til linja over (appenes tekst kan ha avsnitt). Før fikk den tid 0 og havnet øverst, og
+      // teksten manglet i referatet av saken (kontroll 2026-12-22-ko-mote-24)
+      if(!x&&!merke&&sist&&!/^(SAK |TALER: )/.test(sist.text)){sist.text+='\n'+l;return}
+      const t=x?+x[1]*60+ +x[2]:(sist?sist.t:0);
+      const n=tx.match(/^(NOTAT|SPØRSMÅL|CLAUDE):\s*(.*)$/);
+      if(n)notes.push(sist={id:m.id+'-n'+i,t,text:n[2],kind:n[1]==='SPØRSMÅL'?'q':n[1]==='CLAUDE'?'vakt':'note'});
+      else if(/^SAK /.test(tx))notes.push(sist={id:m.id+'-n'+i,t,text:tx,kind:'note'});
+      else if(/^\S+( \S+)? snakker$/.test(tx)&&(m.talere||[]).includes(tx.replace(/ snakker$/,'')))notes.push(sist={id:m.id+'-n'+i,t,text:'TALER: '+tx.replace(/ snakker$/,''),kind:'note'});
+      else seg.push(sist={id:m.id+'-'+i,t,text:tx});
     });
+    // Linjer som ikke er endret, beholder det appene har lagret om dem (nøyaktig tid, taletjeneste, svar)
+    const nk=o=>Math.floor(o.t||0)+'|'+String(o.text||'').split('\n').filter(l=>l.trim()).join('\n');
+    const behold=(ny,gml)=>{const k=new Map((gml||[]).map(o=>[nk(o),o]));for(let i=0;i<ny.length;i++){const g=k.get(nk(ny[i]));if(g){ny[i]=g;k.delete(nk(g))}}};
+    behold(seg,m.raw&&m.raw.segments);behold(notes,m.raw&&m.raw.notes);
     d.segments=seg;d.notes=notes;d.dur=Math.max(d.dur||0,sisteSek(m.text));
   }
   if(!m.raw||m.summary!==m.rawSum)d.summary=m.summary?{summary:m.summary}:null;
@@ -1756,7 +1769,7 @@ $('sokTreff').addEventListener('click',e=>{
 let stilling=[];
 async function hentStilling(){
   if(!mcp){$('stillingListe').innerHTML='<p class="tom">Trenger Supabase-koblingen.</p>';return}
-  try{stilling=await hentJson(`select json_agg(json_build_object('id',s.id,'nr',s.nr,'tittel',s.tittel,'forslag',s.forslag,'sammendrag',s.sammendrag,'status',s.status,'standpunkt',s.mitt_standpunkt,'mote_id',m.id,'mote',m.tittel,'start',m.start) order by m.start, s.rekkefolge) from mote_saker s join mote_moter m on m.id=s.mote_id where m.arkivert is null and (m.status='utsatt' or (m.status='kommende' and m.start > now()-interval '1 day')) and s.type in ('vedtak','valg')`)||[];huskServer('mote_saker',stilling);visStilling()}
+  try{stilling=await hentJson(`select json_agg(json_build_object('id',s.id,'nr',s.nr,'tittel',s.tittel,'forslag',s.forslag,'sammendrag',s.sammendrag,'status',s.status,'standpunkt',s.mitt_standpunkt,'mote_id',m.id,'mote',m.tittel,'start',m.start) order by m.start, s.rekkefolge) from mote_saker s join mote_moter m on m.id=s.mote_id where m.arkivert is null and (m.status='utsatt' or (m.status='kommende' and m.start > now()-interval '1 day')) and s.type in ('vedtak','valg') and s.status<>'trukket'`)||[];huskServer('mote_saker',stilling);koOverlegg();visStilling()}
   catch(e){$('stillingListe').innerHTML='';visFeil('Fikk ikke hentet «Ta stilling» fra Supabase',e,()=>hentStilling(),'taStilling')}
 }
 function visStilling(){
@@ -2017,7 +2030,7 @@ async function liveSjekk(){
     return}
   const id=curMote.id;
   try{
-    const r=await hentJson(`select json_build_object('s',md5(coalesce((select string_agg(id||oppdatert::text,',' order by id) from mote_saker where mote_id='${id}'),'')||coalesce((select string_agg(id||coalesce(status,''),',' order by id) from mote_dokumenter where mote_id='${id}'),'')||coalesce((select oppdatert::text from mote_moter where id='${id}'),'')),'o',(select count(*)::text||'|'||coalesce(max(updated_at)::text,'') from referat_sessions where data->>'mote_id'='${id}'),'n',(select mine_notater from mote_moter where id='${id}'))`);
+    const r=await hentJson(`select json_build_object('s',md5(coalesce((select string_agg(id||oppdatert::text,',' order by id) from mote_saker where mote_id='${id}'),'')||coalesce((select string_agg(id||coalesce(status,''),',' order by id) from mote_dokumenter where mote_id='${id}'),'')||coalesce((select oppdatert::text from mote_moter where id='${id}'),'')),'o',(select count(*)::text||'|'||coalesce(max(updated_at)::text,'') from referat_sessions where data->>'mote_id'='${id}'),'n',(select mine_notater from mote_moter where id='${id}'),'p',(select json_build_object('tidsplan',tidsplan,'start',start,'slutt',slutt,'status',status,'sted',sted) from mote_moter where id='${id}'))`);
     // Opptak (Tor 9.12.2026): nytt eller endret opptak i møtet – hent opptakene (vanlig synk, ingen KI)
     const oFor=liveSig['o:'+id];liveSig['o:'+id]=r.o||'';
     if(oFor!==undefined&&oFor!==(r.o||'')&&!listening)await synk();
@@ -2028,6 +2041,8 @@ async function liveSjekk(){
     if(Date.now()-sistSkrevet<3000||$('saker').contains(document.activeElement))return;
     liveSig[id]=r.s;
     if(document.activeElement!==$('moteNotat')&&!skrivKo['mote_moter:'+id+':mine_notater']&&(r.n||'')!==(curMote.notater||'')){curMote.notater=r.n||'';serverV['mote_moter:'+id+':mine_notater']=r.n??null;notatSett($('moteNotat'),curMote.notater)}
+    // Tid, sted og program endret i appen: ellers lagret «Program og saker» her det gamle programmet over det nye (ko-mote-23)
+    if(r.p&&$('progArk').classList.contains('hide')&&$('endreArk').classList.contains('hide')&&!Object.keys(skrivKo).some(n=>n.startsWith('mote_moter:'+id+':')))Object.assign(curMote,r.p);
     await hentSaker(curMote);
   }catch(e){}
 }

@@ -76,8 +76,10 @@ const norm = (s: string) => s.toLowerCase().replace(/[*#_>\-–—:.,()«»"]/g,
 
 const SYSTEM = `Du lager et kort referat av én sak i et møte for Tor Sparhell (fagforening/politikk). Du får det som ble sagt om saken,
 med tidspunkt i sekunder fra opptakets start i hakeparentes. Transkripsjonen er automatisk og kan ha feilhørte ord. «(Nå snakker: X)» viser hvem som snakket.
-Skriv 3–5 punkter på norsk bokmål: det viktigste som ble sagt eller bestemt, med tall og navn der de står. Hvert punkt er én kort setning
-(høyst ca. 20 ord) som kan leses på et blikk. Ikke finn på noe.
+Skriv 1–5 punkter på norsk bokmål: det viktigste som ble sagt eller bestemt, med tall og navn der de står. Hvert punkt er én kort setning
+(høyst ca. 20 ord) som kan leses på et blikk. Ble det sagt lite, skriver du få punkter. Ikke finn på noe.
+Skriv bare at noe er vedtatt eller bestemt når det går klart fram at det ble det. Et forslag eller en mening er ikke et vedtak: skriv hvem som
+foreslo eller mente det. Står det i parentes at møtet skiftet sak midt i en linje, tar du bare med det som handler om saken du får oppgitt.
 Hvert punkt får tidspunktet (t, sekunder) for linja der det ble sagt. overskrift: hvem som snakket og om hva, f.eks. «Kari om budsjettet»
 (bare tema hvis det ikke går fram hvem). Svar bare med verktøyet «referat».`;
 const VERKTOY = { name: "referat", description: "Kort referat av saken", input_schema: { type: "object", properties: {
@@ -98,10 +100,35 @@ async function claude(melding: string): Promise<any> {
   });
   const j = await r.json();
   if (!r.ok) throw new Error(`Claude ${r.status}: ${JSON.stringify(j).slice(0, 300)}`);
+  if (j.stop_reason === "max_tokens") throw new Error("Claude ble ikke ferdig med svaret");   // et avkuttet svar ser helt ut, men mangler slutten (ko-mote-14)
   const inn = j.content.find((c: { type: string }) => c.type === "tool_use")?.input;
   if (!inn) throw new Error("Claude svarte uten verktøyet");
   return inn;
 }
+
+// Saken et «SAK …»-merke gjelder. Merket er «SAK <nr>: <tittel>» eller «SAK <tittel>» slik saken het da Tor trykket.
+// Tittelen avgjør først: to saker kan ha samme nummer, og en liste kan få nye numre etter opptaket – før havnet referatet
+// da på feil sak uten at det syntes (kontroll 2026-12-22-ko-mote-14). Nummeret alene holder bare når det er entydig og
+// titlene har et ord felles (tittelen er rettet etterpå). Ellers lages ikke noe referat.
+type Sak = { id: string; nr: string | null; tittel: string };
+const viktigeOrd = (s: string) => norm(s).split(" ").filter((o) => o.length >= 4);
+function finnSak<T extends Sak>(navn: string, saker: T[]): T | null {
+  const helt = saker.filter((s) => s.nr && navn === `${s.nr}: ${s.tittel}`);
+  if (helt.length) return helt[0];
+  const medNr = saker.filter((s) => s.nr && navn.startsWith(s.nr + ": "));
+  const uten = medNr.length ? navn.slice((medNr[0].nr ?? "").length + 2) : navn.replace(/^[^:]{1,12}: /, "");
+  const lik = saker.filter((s) => norm(s.tittel) === norm(navn) || norm(s.tittel) === norm(uten));
+  if (lik.length === 1) return lik[0];
+  if (lik.length > 1) return lik.find((s) => medNr.includes(s)) ?? null;
+  if (medNr.length !== 1) return null;
+  const ord = new Set(viktigeOrd(medNr[0].tittel));
+  return viktigeOrd(uten).some((o) => ord.has(o)) ? medNr[0] : null;
+}
+
+// Appene tar opp i biter på 30 sekunder, og en bit har bare tidspunktet den startet. Skifter møtet sak midt i en bit, hører den
+// til begge sakene. Før gikk hele biten til saken før, så starten på neste sak sto i feil referat.
+const BITLENGDE = 30;
+const MAKS_TEGN = 240000;   // ca. fem timer tale. Før ble alt etter 60 000 tegn kuttet stille – og det er på slutten det vedtas
 
 async function sakReferat(db: SupabaseClient, opptakId: string): Promise<string[]> {
   const { data: rad } = await db.from("referat_sessions").select("data").eq("id", opptakId).maybeSingle();
@@ -111,40 +138,64 @@ async function sakReferat(db: SupabaseClient, opptakId: string): Promise<string[
   // deno-lint-ignore no-explicit-any
   const notes: any[] = (o.notes ?? []).filter((n: any) => typeof n.text === "string");
   // deno-lint-ignore no-explicit-any
-  const segs: any[] = (o.segments ?? []).filter((s: any) => s.text && s.status !== "fail");
+  const segs: any[] = (o.segments ?? []).filter((s: any) => s.text && s.status !== "fail").sort((a: any, b: any) => (a.t ?? 0) - (b.t ?? 0));
+  // Slutten på hver bit: neste bit, men høyst 30 s. Bare biter fra appene (kilde) – diktering i artefakten har korte linjer.
+  // deno-lint-ignore no-explicit-any
+  const slutt = new Map<any, number>(segs.map((s, i) => [s, s.kilde ? Math.min((s.t ?? 0) + BITLENGDE, segs[i + 1]?.t ?? Infinity) : (s.t ?? 0)]));
   const merker = notes.filter((n) => n.text.startsWith("SAK ")).sort((a, b) => (a.t ?? 0) - (b.t ?? 0));
   if (!merker.length) return [];
   const { data: saker } = await db.from("mote_saker").select("id,nr,tittel,referat").eq("mote_id", o.mote_id);
   const laget: string[] = [];
+  let feil: unknown = null;
   const ferdig = new Set<string>();
   for (const merke of merker) {
     if (ferdig.has(merke.text)) continue; // samme sak merket flere ganger: tas samlet ved første merke
     ferdig.add(merke.text);
     const navn: string = merke.text.slice(4);
-    const sak = (saker ?? []).find((s) => (s.nr && navn.startsWith(s.nr + ": ")) || norm(navn) === norm(s.tittel));
-    if (!sak) continue;
+    const sak = finnSak(navn, saker ?? []);
+    if (!sak) { console.warn("mote-sakreferat: fant ikke entydig sak for et merke i opptaket", opptakId); continue; }
     // Bolkene: fra hvert merke for saken til neste merke (uansett sak)
     const bolker = merker.map((m, j) => [m, j] as const).filter(([m]) => m.text === merke.text)
       .map(([m, j]) => [m.t ?? 0, j + 1 < merker.length ? (merker[j + 1].t ?? Infinity) : Infinity] as [number, number]);
     const iBolk = (t: number) => bolker.some(([a, b]) => t >= a - 1 && t < b);
-    const biter = segs.filter((s) => iBolk(s.t ?? 0));
-    if (biter.map((b) => b.text).join(" ").length < 80) continue;
-    if (sak.referat?.opptak_id === opptakId && sak.referat?.biter === biter.length) continue; // ingenting nytt
-    const tekst = [...biter.map((s) => ({ t: s.t ?? 0, x: String(s.text) })),
+    // deno-lint-ignore no-explicit-any
+    const krysserInn = (s: any) => bolker.some(([a]) => (s.t ?? 0) < a - 1 && slutt.get(s)! > a + 2);
+    // deno-lint-ignore no-explicit-any
+    const krysserUt = (s: any) => bolker.some(([a, b]) => (s.t ?? 0) >= a - 1 && (s.t ?? 0) < b && slutt.get(s)! > b + 2);
+    const biter = segs.filter((s) => iBolk(s.t ?? 0) || krysserInn(s));
+    const tegn = biter.reduce((n, b) => n + String(b.text).length, 0);
+    if (tegn < 80) continue;
+    // Ingenting nytt: like mange biter OG like mye tekst (samme antall biter kan ha fått ny tekst)
+    if (sak.referat?.opptak_id === opptakId && sak.referat?.biter === biter.length && (sak.referat?.tegn ?? tegn) === tegn) continue;
+    const linjer = [...biter.map((s) => ({ t: s.t ?? 0, x: String(s.text)
+        + (!iBolk(s.t ?? 0) ? " (møtet skiftet til denne saken midt i denne linja – den første delen gjelder saken før)"
+          : krysserUt(s) ? " (møtet gikk videre til neste sak midt i denne linja – den siste delen gjelder ikke denne saken)" : "") })),
       ...notes.filter((n) => iBolk(n.t ?? 0) && !n.text.startsWith("SAK ") && n.kind !== "vakt")
         .map((n) => ({ t: n.t ?? 0, x: n.text.startsWith("TALER: ") ? `(Nå snakker: ${n.text.slice(7)})` : `NOTAT: ${n.text}` }))]
-      .sort((a, b) => a.t - b.t).map((l) => `[${Math.round(l.t)}] ${l.x}`).join("\n");
-    const r = await claude(`Sak: ${navn}\n\nDet som ble sagt:\n${tekst.slice(0, 60000)}`);
+      .sort((a, b) => a.t - b.t);
+    let tekst = linjer.map((l) => `[${Math.round(l.t)}] ${l.x}`).join("\n");
+    if (tekst.length > MAKS_TEGN) tekst = tekst.slice(0, MAKS_TEGN / 2) + "\n(her mangler en del i midten)\n" + tekst.slice(-MAKS_TEGN / 2);
+    // Feiler én sak, lages de andre likevel
+    // deno-lint-ignore no-explicit-any
+    let r: any;
+    try { r = await claude(`Sak: ${navn}\n\nDet som ble sagt:\n${tekst}`); } catch (e) { console.error("sakreferat", sak.id, e); feil ??= e; continue; }
+    // Tidspunktet flyttes til linja det gjelder, så trykket i appen alltid havner i denne saken
+    const linjeTid = (t: number) => (linjer.filter((l) => l.t <= t + 1).at(-1) ?? linjer[0]).t;
     const punkter = (r.punkter ?? []).slice(0, 5)
-      .map((p: { t: number; tekst: string }) => ({ t: Math.max(0, Number(p.t) || 0), tekst: String(p.tekst ?? "").trim() }))
+      .map((p: { t: number; tekst: string }) => ({ t: linjeTid(Number(p.t) || 0), tekst: String(p.tekst ?? "").trim() }))
       .filter((p: { tekst: string }) => p.tekst);
     if (!punkter.length) continue;
-    await db.from("mote_saker").update({
-      referat: { opptak_id: opptakId, overskrift: r.overskrift || null, punkter, biter: biter.length, laget: new Date().toISOString() },
+    // To kjøringer kan gå samtidig (hvert «Vi er her» og stopp starter en): den med minst tekst skriver ikke over den andre
+    const { data: naa } = await db.from("mote_saker").select("referat").eq("id", sak.id).maybeSingle();
+    if (naa?.referat?.opptak_id === opptakId && (naa.referat.tegn ?? 0) > tegn) continue;
+    const { error } = await db.from("mote_saker").update({
+      referat: { opptak_id: opptakId, overskrift: r.overskrift || null, punkter, biter: biter.length, tegn, laget: new Date().toISOString() },
       oppdatert: new Date().toISOString(),
     }).eq("id", sak.id);
+    if (error) { feil ??= new Error(error.message); continue; }
     laget.push(sak.id);
   }
+  if (feil && !laget.length) throw feil;
   return laget;
 }
 

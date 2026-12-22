@@ -204,6 +204,7 @@ struct MoteView: View {
         .task(id: moteId) {
             // Det som ligger på enheten vises med en gang; nytt fra serveren kommer inn via .folgServer. Før sto feltet
             // tomt til nettkallene var ferdige, og det Tor skrev imens, erstattet hele notatet (gjennomgang 12.12.2026)
+            store.lagreNa("mote-\(moteId)")   // det som venter på lagring først (ko-mote-21)
             notater = mote?.mine_notater ?? ""
             Task { await OpptakStore.shared.hent() }
             await store.lastMoteVedVisning(moteId)

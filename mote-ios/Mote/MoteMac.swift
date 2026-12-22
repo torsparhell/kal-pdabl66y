@@ -169,7 +169,9 @@ struct SakUtvidet: View {
         .padding(.leading, 38)
         .folgServer(sak.mine_notater, tekst: $notater)
         .onAppear {
-            notater = sak.mine_notater
+            // Det som venter på lagring, lagres før feltet fylles – ellers kom den forrige teksten tilbake (ko-mote-21)
+            store.lagreNa("sak-\(sak.id)")
+            notater = store.sak(sak.id)?.mine_notater ?? sak.mine_notater
             if !sak.lest { store.oppdaterSak(sak, ["lest": true]) }
         }
         .task(id: sak.id) { gang = await store.sakensGang(sak.id) }

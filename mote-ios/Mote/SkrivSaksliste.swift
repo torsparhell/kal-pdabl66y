@@ -78,7 +78,8 @@ struct SkrivSaksliste: View {
         } catch {
             // Tidsavbrudd: serveren kan ha laget sakene likevel – hent møtet før Tor prøver igjen (gk-mote-1-17)
             await store.lastMote(moteId)
-            if !(store.saker[moteId] ?? []).isEmpty, !harSaker { tekst = ""; apen = false; return }
+            // Bare ved tidsavbrudd: ved andre feil er sakene kommet fra noe annet, og da skal det Tor skrev stå (ko-mote-22)
+            if (error as? URLError)?.code == .timedOut, !(store.saker[moteId] ?? []).isEmpty, !harSaker { tekst = ""; apen = false; return }
             Feilbanner.shared.vis(tjeneste: "Claude (Lag sakslista)", feil: error, sted: "SkrivSaksliste") { Task { await lag() } }
         }
     }

@@ -86,11 +86,12 @@ async function claude(melding: string): Promise<any> {
     method: "POST",
     signal: AbortSignal.timeout(45000),   // kortere enn appens 60 s: uten grense fortsatte serveren etter at appen ga opp
     headers: { "x-api-key": nokkel, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model: "claude-haiku-5-5", max_tokens: 2000, system: SYSTEM, tools: [VERKTOY],
+    body: JSON.stringify({ model: "claude-haiku-5-5", max_tokens: 8000, system: SYSTEM, tools: [VERKTOY],
       tool_choice: { type: "tool", name: "saksliste" }, messages: [{ role: "user", content: melding }] }),
   });
   const j = await r.json();
   if (!r.ok) throw new Error(`Claude ${r.status}: ${JSON.stringify(j).slice(0, 300)}`);
+  if (j.stop_reason === "max_tokens") throw new Error("Claude ble ikke ferdig med svaret");   // et avkuttet svar ser helt ut, men mangler slutten (ko-mote-15)
   const inn = j.content.find((c: { type: string }) => c.type === "tool_use")?.input;
   if (!inn) throw new Error("Claude svarte uten sakslista");
   return inn;
@@ -136,22 +137,26 @@ Deno.serve(async (req) => {
 
     const { data: mote } = await db.from("mote_moter").select("id,tittel,organ").eq("id", moteId).maybeSingle();
     if (!mote) return svar(404, { feil: "Fant ikke møtet" });
-    const { data: fra } = await db.from("mote_saker").select("rekkefolge,tittel").eq("mote_id", moteId);
-    const start = (fra ?? []).reduce((m, s) => Math.max(m, s.rekkefolge ?? 0), 0);
+    // Ingen stille avkutting: er teksten for lang, sies det fra, og utkastet blir stående i appen (ko-mote-15)
+    if (tekst.length > 30000) return svar(400, { feil: "Teksten er for lang til å bli én saksliste. Del den i to." });
 
-    const r = await claude(`Møte: ${mote.tittel} (${mote.organ})\n\nDet Tor skrev:\n${tekst.slice(0, 8000)}`);
-    // deno-lint-ignore no-explicit-any
+    const r = await claude(`Møte: ${mote.tittel} (${mote.organ})\n\nDet Tor skrev:\n${tekst}`);
+    // Sakene leses etter at Claude har svart: et dobbelttrykk kan ha lagt dem inn imens
+    const { data: fra } = await db.from("mote_saker").select("nr,rekkefolge,tittel").eq("mote_id", moteId);
+    const start = (fra ?? []).reduce((m, s) => Math.max(m, s.rekkefolge ?? 0), 0);
     // Dobbelttrykk eller nytt forsøk (gjennomgang 21.12.2026): saker som alt står på møtet, legges ikke inn igjen
     const norm = (t: unknown) => String(t ?? "").trim().replace(/[.…]+$/, "").toLowerCase();
     const finnes = new Set((fra ?? []).map((s) => norm(s.tittel)));
     // deno-lint-ignore no-explicit-any
-    const alle = (r.saker ?? []).filter((s: any) => String(s.tittel ?? "").trim()).slice(0, 40);
+    const alle = (r.saker ?? []).filter((s: any) => String(s.tittel ?? "").trim()).slice(0, 200);
     if (!alle.length) return svar(422, { feil: "Fant ingen saker i teksten" });
     // deno-lint-ignore no-explicit-any
     const saker = alle.filter((s: any) => !finnes.has(norm(s.tittel)));
     if (!saker.length) return svar(200, { saker: [], fantes: true });
 
-    const nr0 = (fra ?? []).length;
+    // Nummeret må være ledig: med «antall saker + 1» fikk to saker samme nummer når en sak manglet i rekka, og opptak og
+    // program følger nummeret (ko-mote-15)
+    const nr0 = (fra ?? []).reduce((m, s) => Math.max(m, /^\d+$/.test(String(s.nr ?? "").trim()) ? Number(s.nr) : 0), (fra ?? []).length);
     // deno-lint-ignore no-explicit-any
     const rader = saker.map((s: any, i: number) => ({
       mote_id: moteId,

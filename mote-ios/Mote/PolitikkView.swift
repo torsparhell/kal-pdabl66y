@@ -529,9 +529,10 @@ struct TemaView: View {
         List {
             Section {
                 NotatFelt("Skriv hva du mener om \(temaNavn)", tekst: $linje, minLinjer: 4)
+                    .disabled(tema == nil)   // ikke hentet ennå: da vet vi ikke hva som står der fra før
                     .onChange(of: linje) { _, ny in
                         store.lagreSnart("politikk-\(temaNavn)") {
-                            guard ny != (Politikk.shared.tema(temaNavn)?.min_linje ?? "") else { return }
+                            guard let t = Politikk.shared.tema(temaNavn), ny != (t.min_linje ?? "") else { return }
                             Politikk.shared.oppdaterTema(temaNavn, ["min_linje": ny, "oppdatert": Dato.skriv(.now)]) { $0.min_linje = ny }
                         }
                     }
@@ -577,6 +578,9 @@ struct TemaView: View {
         .scrollDismissesKeyboard(.interactively)
         .folgServer(tema?.min_linje ?? "", tekst: $linje)
         .task {
+            // Åpnet fra «Din politikk» i en sak uten at Politikk-fanen har vært åpen: temaene er ikke hentet. Før sto linja tom,
+            // og skrev Tor noe der, erstattet det hele linja hans (kontroll 2026-12-22-ko-mote-20).
+            if tema == nil { await p.last() }
             linje = tema?.min_linje ?? ""
             saker = await p.saker(forTema: temaNavn)
         }

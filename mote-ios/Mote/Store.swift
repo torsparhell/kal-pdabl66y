@@ -480,7 +480,7 @@ final class Store {
         var r = ny
         r.mine_notater = g.mine_notater; r.forberedt = g.forberedt; r.status = g.status; r.tidsplan = g.tidsplan
         // «Endre møtet» og arkivering (skisse 7, 12.12.2026)
-        r.tittel = g.tittel; r.organ = g.organ; r.start = g.start; r.sted = g.sted; r.arkivert = g.arkivert; r.heldag = g.heldag
+        r.tittel = g.tittel; r.organ = g.organ; r.start = g.start; r.slutt = g.slutt; r.sted = g.sted; r.arkivert = g.arkivert; r.heldag = g.heldag
         return r
     }
 
@@ -562,6 +562,18 @@ final class Store {
         } catch { feil = Feiltekst.norsk(error); return nil }
     }
 
+    /// Programmet flyttet like mange dager som møtet, når det begynner på møtets gamle dato (samme regel som mote_flytt_slutt)
+    static func flyttet(_ plan: [Programpunkt]?, fra: Date, til: Date) -> [Programpunkt]? {
+        guard let plan, let forste = plan.compactMap({ Dato.les($0.tid) }).min() else { return plan }
+        let k = Calendar.current
+        let dager = k.dateComponents([.day], from: k.startOfDay(for: fra), to: k.startOfDay(for: til)).day ?? 0
+        guard dager != 0, k.isDate(forste, inSameDayAs: fra) else { return plan }
+        return plan.map { p in
+            guard let d = Dato.les(p.tid), let ny = k.date(byAdding: .day, value: dager, to: d) else { return p }
+            var p = p; p.tid = Dato.skriv(ny); return p
+        }
+    }
+
     func oppdaterMote(_ id: String, _ felt: [String: Any]) {
         if let i = moter.firstIndex(where: { $0.id == id }) {
             if let v = felt["mine_notater"] as? String { moter[i].mine_notater = v }
@@ -575,6 +587,9 @@ final class Store {
                 if let g = moter[i].startDato, let n = Dato.les(v), let s = moter[i].sluttDato, s >= g {
                     moter[i].slutt = Dato.skriv(s.addingTimeInterval(n.timeIntervalSince(g)))
                 }
+                // Programmet flyttes like mange dager, som i databasen – ellers viste og lagret «Program og saker» de gamle
+                // datoene over de nye (ko-mote-23)
+                if let g = moter[i].startDato, let n = Dato.les(v) { moter[i].tidsplan = Self.flyttet(moter[i].tidsplan, fra: g, til: n) }
                 moter[i].start = v
             }
             if let v = felt["sted"] as? String { moter[i].sted = v }
