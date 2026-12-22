@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bakgrunnene til de tre app-ikonene (Innstillinger › Tema og ikon). -->
+<resources>
+    <color name="ikon_bolle_bg">#05070F</color>
+    <color name="ikon_skalle_bg">#0C0810</color>
+    <color name="ikon_eple_bg">#131A33</color>
+</resources>

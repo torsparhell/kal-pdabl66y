@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Silhuetten til tematiske ikoner: hullene er gjennomsiktige. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="19" android:translateY="19" android:scaleX="0.7" android:scaleY="0.7">
+        <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="4" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M16,46 V76 M10,28 V38 Q10,46 16,46 Q22,46 22,38 V28 M16,28 V40" />
+        <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="4" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M84,48 V76" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M77,37 a7,11 0 1,0 14,0 a7,11 0 1,0 -14,0 Z" />
+        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M37,69.3 A25,25 0 1,1 63,69.3 V75 Q63,81 57,81 H43 Q37,81 37,75 Z M32.5,51 a7.5,7.5 0 1,0 15,0 a7.5,7.5 0 1,0 -15,0 Z M52.5,51 a7.5,7.5 0 1,0 15,0 a7.5,7.5 0 1,0 -15,0 Z M50,58 L46.5,64 H53.5 Z M43,71 H45 V81 H43 Z M49,71 H51 V81 H49 Z M55,71 H57 V81 H55 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M64,16 L49,7 V25 Z M64,16 L79,7 V25 Z" />
+    </group>
+</vector>
