@@ -227,13 +227,15 @@ async function claudeSjekk(req: Request) {
   const kode = req.headers.get("x-claude-kode");
   if (!kode) return svar({ feil: "Ingen tilgang" }, 403);
   // Slett raden FØR noe annet, og bare hvis koden stemmer: da kan koden bare brukes én gang (feiljakt gj-b24-07).
-  const r = await fetch(`${SB_URL}/rest/v1/hjem_innstillinger?id=eq.claude-sjekk&data->>kode=eq.${encodeURIComponent(kode)}`, {
+  // Databasen lagrer bare sha256 av koden (22.12.2026): den som kan lese tabellen eller endringsloggen, kan ikke bruke den.
+  const merke = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(kode)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const r = await fetch(`${SB_URL}/rest/v1/hjem_innstillinger?id=eq.claude-sjekk&data->>kode_sha256=eq.${merke}`, {
     method: "DELETE", signal: AbortSignal.timeout(TIDSGRENSE), headers: { ...h, Prefer: "return=representation" },
   });
   const rad = r.ok ? (await r.json())?.[0]?.data : null;
   const utloper = Date.parse(rad?.utloper ?? "");
   // Mangler utløpstid (NaN), er koden ugyldig.
-  if (!rad || rad.kode !== kode || isNaN(utloper) || utloper < Date.now()) return svar({ feil: "Ingen tilgang" }, 403);
+  if (!rad || rad.kode_sha256 !== merke || isNaN(utloper) || utloper < Date.now()) return svar({ feil: "Ingen tilgang" }, 403);
   const modus = req.headers.get("x-claude-modus") || "standard";
   let ekstra: any = {};
   try { ekstra = JSON.parse(req.headers.get("x-claude-ekstra") || "{}"); } catch { ekstra = {}; }
