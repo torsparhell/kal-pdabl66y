@@ -52,13 +52,13 @@ private func lagNorskFeil(_ error: Error, innlogging: Bool) -> String {
     if let u = error as? URLError {
         return u.code == .timedOut ? "Databasen svarte ikke i tide. Prøv igjen." : "Får ikke kontakt med databasen. Sjekk nettet og prøv igjen."
     }
-    if let a = error as? APIError { return a.errorDescription ?? "Noe gikk galt." }
+    if let a = error as? APIError { return a.errorDescription ?? "Databasen svarte med en feil. Prøv igjen." }
     if let f = error as? SupabaseFeil {
         if innlogging, f.erUtlopt { return "Feil e-post eller passord." }
         if case .http(let kode, _) = f { return norskHttpFeil(kode) }
     }
     if error is DecodingError { return "Svaret fra databasen kunne ikke leses. Si fra til Claude." }
-    return "Noe gikk galt. Prøv igjen, eller si fra til Claude."
+    return "Det gikk ikke (feilkode \((error as NSError).code)). Feilen er lagret, så Claude finner den. Prøv igjen."
 }
 
 /// Snakker med Supabase over vanlig HTTPS (Auth og PostgREST). Ingen eksterne pakker.

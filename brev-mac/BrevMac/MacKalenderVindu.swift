@@ -39,10 +39,10 @@ struct MacKalenderVindu: View {
             .slettValg(valgt, vises: $spørSlett,
                        slett: { e, omfang in slett(e, omfang) },
                        skjul: { e, serie in skjul(e, serie: serie) })
-            .confirmationDialog("Sende oppdatering til deltakerne?",
+            .confirmationDialog("Flytt",
                                 isPresented: Binding(get: { ui.flytting != nil }, set: { if !$0 { ui.flytting = nil } }),
-                                titleVisibility: .visible, presenting: ui.flytting) { f in
-                Button("Send oppdatering") { MacFlytt.utfør(f.event, start: f.start, end: f.end, send: true, calendar: calendar) }
+                                titleVisibility: .hidden, presenting: ui.flytting) { f in
+                Button("Flytt og send oppdatering til deltakerne") { MacFlytt.utfør(f.event, start: f.start, end: f.end, send: true, calendar: calendar) }
                 Button("Flytt uten å sende") { MacFlytt.utfør(f.event, start: f.start, end: f.end, send: false, calendar: calendar) }
                 Button("Avbryt", role: .cancel) {}
             } message: { f in

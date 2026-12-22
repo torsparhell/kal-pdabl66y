@@ -98,14 +98,14 @@ private struct KontoerFane: View {
             }
             .contextMenu(forSelectionType: String.self) { ids in
                 if let id = ids.first, let k = store.oversikt?.kontoer.first(where: { $0.id == id }) {
-                    Button("Gi nytt navn") { nyttNavn = k.navn; omdop = k }
+                    Button("Endre navn") { nyttNavn = k.navn; omdop = k }
                     // Skjuler med en gang og gir angre-boble (designvalg punkt 20)
                     Button("Skjul (lukk) kontoen") { Task { await store.skjulKonto(k) } }
                 }
             }
             HStack {
                 // Synlige knapper for den valgte kontoen, ikke bare høyreklikk (gk-budsjett-20)
-                Button("Gi nytt navn") { if let k = valgtKonto { nyttNavn = k.navn; omdop = k } }.disabled(valgtKonto == nil)
+                Button("Endre navn") { if let k = valgtKonto { nyttNavn = k.navn; omdop = k } }.disabled(valgtKonto == nil)
                 Button("Skjul") { if let k = valgtKonto { Task { await store.skjulKonto(k) } } }.disabled(valgtKonto == nil)
                 Spacer()
                 // Skjulte kontoer kan vises igjen herfra (designvalg punkt 21)
@@ -119,10 +119,10 @@ private struct KontoerFane: View {
         .task { await store.hentSkjulteKontoer() }
         .sheet(isPresented: $visSkjulte) { MacSkjulteKontoer().feilBannerIArk() }
         .sheet(isPresented: $nyKonto) { MacNyKonto().feilBannerIArk() }
-        .alert("Gi nytt navn", isPresented: Binding(get: { omdop != nil }, set: { if !$0 { omdop = nil } })) {
+        .alert("Endre navn", isPresented: Binding(get: { omdop != nil }, set: { if !$0 { omdop = nil } })) {
             TextField("Navn", text: $nyttNavn)
             Button("Avbryt", role: .cancel) {}
-            Button("Lagre") { if let k = omdop { Task { await lagre(k, navn: nyttNavn) } } }
+            Button("Lagre det nye navnet") { if let k = omdop { Task { await lagre(k, navn: nyttNavn) } } }
         }
     }
 
@@ -196,9 +196,9 @@ private struct KategorierFane: View {
                         ForEach(store.kategorier.filter { $0.gruppe_id == g.id && $0.spesial == nil }.sorted { ($0.sortering ?? 0) < ($1.sortering ?? 0) }) { k in
                             HStack {
                                 Text(k.navn).foregroundStyle(k.skjult ? Color.secondary : Color.primary)
-                                if k.skjult { Text("skjult").font(.caption).foregroundStyle(.secondary) }
+                                if k.skjult { Text("Skjult").font(.caption).foregroundStyle(.secondary) }
                                 Spacer()
-                                Button("Gi nytt navn") { navn = k.navn; omdop = k }.buttonStyle(.borderless)
+                                Button("Endre navn") { navn = k.navn; omdop = k }.buttonStyle(.borderless)
                                 Button(k.skjult ? "Vis" : "Skjul") { Task { await lagre(k, skjult: !k.skjult) } }.buttonStyle(.borderless)
                             }
                         }
@@ -208,20 +208,20 @@ private struct KategorierFane: View {
             }
             HStack { Spacer(); Button("Ny gruppe") { navn = ""; nyGruppe = true } }.padding(12)
         }
-        .alert("Ny kategori", isPresented: Binding(get: { nyIGruppe != nil }, set: { if !$0 { nyIGruppe = nil } })) {
+        .alert("Ny kategori i \(nyIGruppe?.navn ?? "")", isPresented: Binding(get: { nyIGruppe != nil }, set: { if !$0 { nyIGruppe = nil } })) {
             TextField("Navn", text: $navn)
             Button("Avbryt", role: .cancel) {}
-            Button("Legg til") { if let g = nyIGruppe { Task { await ny(g) } } }
+            Button("Lag kategorien") { if let g = nyIGruppe { Task { await ny(g) } } }
         }
         .alert("Ny gruppe", isPresented: $nyGruppe) {
             TextField("Navn", text: $navn)
             Button("Avbryt", role: .cancel) {}
-            Button("Legg til") { Task { await lagNyGruppe() } }
+            Button("Lag gruppen") { Task { await lagNyGruppe() } }
         }
-        .alert("Gi nytt navn", isPresented: Binding(get: { omdop != nil }, set: { if !$0 { omdop = nil } })) {
+        .alert("Endre navn", isPresented: Binding(get: { omdop != nil }, set: { if !$0 { omdop = nil } })) {
             TextField("Navn", text: $navn)
             Button("Avbryt", role: .cancel) {}
-            Button("Lagre") { if let k = omdop { Task { await lagre(k, navn: navn) } } }
+            Button("Lagre det nye navnet") { if let k = omdop { Task { await lagre(k, navn: navn) } } }
         }
     }
 
@@ -317,7 +317,7 @@ private struct InnloggingFane: View {
             if let e = API.shared.session?.email { LabeledContent("Logget inn som", value: e) }
             if !store.ko.isEmpty { LabeledContent("Endringer som venter på nett", value: "\(store.ko.count)") }
             if store.loggUtNarSendt {
-                Label("Logger ut når \(store.ko.count) endringer er sendt", systemImage: "clock.arrow.circlepath")
+                Label("Logger ut når \(store.ko.count == 1 ? "1 endring" : "\(store.ko.count) endringer") er sendt", systemImage: "clock.arrow.circlepath")
             } else {
                 // Valgboks bare når noe venter (skisse 1 A, Tor 21.12.2026, gk-budsjett-01)
                 Button("Logg ut", role: .destructive) {
@@ -325,7 +325,7 @@ private struct InnloggingFane: View {
                 }
                 .confirmationDialog("", isPresented: $sporLoggUt, titleVisibility: .hidden) {
                     Button("Logg ut når de er sendt") { store.loggUtNarKoErSendt() }
-                    Button("Logg ut og kast \(store.ko.count) endringer", role: .destructive) { store.logout() }
+                    Button("Logg ut og kast \(store.ko.count == 1 ? "1 endring" : "\(store.ko.count) endringer")", role: .destructive) { store.logout() }
                     Button("Avbryt", role: .cancel) {}
                 }
             }

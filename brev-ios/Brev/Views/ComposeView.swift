@@ -488,16 +488,14 @@ struct ComposeView: View {
         .sensoryFeedback(.success, trigger: pastedImage)
         .confirmationDialog("Bildestørrelse", isPresented: Binding(get: { bildeValg != nil },
                                                                    set: { if !$0 { bildeValg = nil } }),
-                            titleVisibility: .visible, presenting: bildeValg) { valg in
-            Button("Krymp (\(LimInnBilde.Valg.mb(valg.ny)))") {
+                            titleVisibility: .hidden, presenting: bildeValg) { valg in
+            Button("Krymp bildene og send (\(LimInnBilde.Valg.mb(valg.ny)))") {
                 send(at: valg.tid, checked: true, vedlegg: valg.krympet)
             }
-            Button("Originalstørrelse (\(LimInnBilde.Valg.mb(valg.original)))") {
+            Button("Send i full størrelse (\(LimInnBilde.Valg.mb(valg.original)))") {
                 send(at: valg.tid, checked: true, vedlegg: context.alleVedlegg)
             }
             Button("Avbryt", role: .cancel) {}
-        } message: { _ in
-            Text("Krympede bilder er lettere å sende og åpne, og ser like bra ut på skjerm.")
         }
         .confirmationDialog("Ingen vedlegg", isPresented: Binding(get: { missingAttachmentFor != nil },
                                                                      set: { if !$0 { missingAttachmentFor = nil } }),

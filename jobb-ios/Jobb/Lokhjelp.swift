@@ -165,7 +165,7 @@ enum LokhjelpLager {
             do { try FileManager.default.copyItem(at: u, to: mal) } catch { kopiFeil = error }
         }
         if let f = (koordFeil as Error?) ?? kopiFeil {
-            throw LokFeil.melding("Fikk ikke kopiert fila inn i appen: \(f.localizedDescription)")
+            throw LokFeil.melding("Fikk ikke kopiert fila inn i appen. Er det plass på telefonen? (feilkode \((f as NSError).code))")
         }
         try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUnlessOpen], ofItemAtPath: mal.path)
         Personvern.beskytt(mal)
@@ -354,7 +354,7 @@ enum LokKI {
         } catch let e as URLError where e.code == .cancelled {
             throw CancellationError()
         } catch {
-            throw LokFeil.melding("Fikk ikke kontakt med Claude: \(error.localizedDescription)")
+            throw LokFeil.melding("Fikk ikke kontakt med Claude: \(WebStore.norskNettfeil(error as NSError, ellers: "nettet svarte ikke")) (feilkode \((error as NSError).code))")
         }
 
         let kode = (resp as? HTTPURLResponse)?.statusCode ?? 0
@@ -438,7 +438,7 @@ final class Lokhjelp: ObservableObject {
     private func lagre() {
         if !typer.contains(where: { $0.id == valgt }) { valgt = typer.first?.id ?? "" }
         do { try LokhjelpLager.lagreTyper(typer) } catch {
-            importFeil = "Fikk ikke lagret lista over håndbøker: \(error.localizedDescription)"
+            importFeil = "Fikk ikke lagret lista over håndbøker (feilkode \((error as NSError).code))"
         }
     }
 

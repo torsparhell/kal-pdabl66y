@@ -74,7 +74,7 @@ struct LoginView: View {
                     }
                     .disabled(email.isEmpty || password.isEmpty || busy)
                 }
-                if let feil { Section { Text(feil).foregroundStyle(.red) } }
+                if let feil { Section { Text(feil).foregroundStyle(.orange) } }
             }
             .navigationTitle("Hjem")
         }

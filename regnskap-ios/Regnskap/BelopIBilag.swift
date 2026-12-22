@@ -504,7 +504,7 @@ struct BelopVisning: View {
             // Filtypen kan ikke tegnes (f.eks. regneark): vis den, og la Tor skrive beløpet
             Hurtigvisning(url: url)
         } else if let feil {
-            ContentUnavailableView("Kunne ikke åpne filen", systemImage: "doc.questionmark", description: Text(feil))
+            ContentUnavailableView("Kunne ikke åpne fila", systemImage: "doc.questionmark", description: Text(feil))
         } else {
             Venter(steg.isEmpty ? "Åpner vedlegget" : steg)
         }

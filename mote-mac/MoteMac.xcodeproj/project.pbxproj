@@ -6,7 +6,7 @@
 	objectVersion = 77;
 	objects = {
 		1AB0A5BA876056A5D04012DF = {
-			isa = PBXProject; attributes = { BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 2600; LastUpgradeCheck = 2600; TargetAttributes = { C2BEB87CEAE015084932F4E0 = { CreatedOnToolsVersion = 26.0; }; }; }; buildConfigurationList = 129541018955E99CE9EC687C; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = ( en, Base, nb, ); mainGroup = 90555A15B781E1F2F8142A93; minimizedProjectReferenceProxies = 1;
+			isa = PBXProject; attributes = { BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 2600; LastUpgradeCheck = 2600; TargetAttributes = { C2BEB87CEAE015084932F4E0 = { CreatedOnToolsVersion = 26.0; }; }; }; buildConfigurationList = 129541018955E99CE9EC687C; developmentRegion = nb; hasScannedForEncodings = 0; knownRegions = ( en, Base, nb, ); mainGroup = 90555A15B781E1F2F8142A93; minimizedProjectReferenceProxies = 1;
 			packageReferences = ( FE0000000000000000000001, ); preferredProjectObjectVersion = 77; productRefGroup = 594FA4FA05EA4573C76191E3; projectDirPath = ""; projectRoot = ""; targets = ( C2BEB87CEAE015084932F4E0, );
 		};
 		129541018955E99CE9EC687C = {
@@ -82,7 +82,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 0.4.55;
+				MARKETING_VERSION = 0.4.56;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.mote;
 				PRODUCT_NAME = Mote;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -114,7 +114,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 0.4.55;
+				MARKETING_VERSION = 0.4.56;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.mote;
 				PRODUCT_NAME = Mote;
 				SWIFT_EMIT_LOC_STRINGS = YES;

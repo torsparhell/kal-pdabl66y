@@ -60,14 +60,15 @@ private struct KontoerFane: View {
         }
         .formStyle(.grouped)
         .feilbanner($feil, tjeneste: "Google-innlogging", sted: "konto-legg-til")
-        .confirmationDialog("Fjerne \(fjerne?.email ?? "")?", isPresented: Binding(get: { fjerne != nil }, set: { if !$0 { fjerne = nil } }),
-                            titleVisibility: .visible) {
+        // Uten tittel og forklaring, som på iPhone (regel 7b, 9.12.2026)
+        .confirmationDialog("", isPresented: Binding(get: { fjerne != nil }, set: { if !$0 { fjerne = nil } }),
+                            titleVisibility: .hidden) {
             Button("Fjern kontoen fra denne Macen", role: .destructive) {
                 if let k = fjerne { accounts.delete(k); Task { await calendar.reload(around: Date()) } }
             }
             Button("Avbryt", role: .cancel) {}
         } message: {
-            Text("Kalenderne forsvinner fra Almanakk på denne Macen. Ingenting slettes hos Google.")
+            Text(fjerne?.email ?? "")
         }
     }
 }

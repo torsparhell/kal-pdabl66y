@@ -135,18 +135,16 @@ struct MacEventEditor: View {
                 }
             }
         }
-        .confirmationDialog("Dette er en gjentakende hendelse", isPresented: $askScope, titleVisibility: .visible) {
+        .confirmationDialog("Endre", isPresented: $askScope, titleVisibility: .hidden) {   // knappene sier hele handlingen, som i SlettValg
             if draft.recurrence == originalRecurrence {
-                Button("Bare denne hendelsen") { afterScope(.this) }
+                Button("Endre bare denne") { afterScope(.this) }
             }
-            Button("Denne og fremtidige") { afterScope(.following) }
-            Button("Alle i serien") { afterScope(.all) }
+            Button("Endre denne og alle senere") { afterScope(.following) }
+            Button("Endre hele serien") { afterScope(.all) }
             Button("Avbryt", role: .cancel) {}
-        } message: {
-            Text("Hvilke hendelser skal endringen gjelde?")
         }
-        .confirmationDialog("Sende til deltakerne?", isPresented: $askSend, titleVisibility: .visible) {
-            Button(isEditing ? "Send oppdatering" : "Send invitasjon") { Task { await save(send: true) } }
+        .confirmationDialog("Lagre", isPresented: $askSend, titleVisibility: .hidden) {
+            Button(isEditing ? "Lagre og send oppdatering" : "Lagre og send invitasjon") { Task { await save(send: true) } }
             Button("Lagre uten å sende") { Task { await save(send: false) } }
             Button("Avbryt", role: .cancel) {}
         } message: {
@@ -257,6 +255,7 @@ struct MacEventEditor: View {
                     .onSubmit { leggTil(forslag.first?.address ?? newAttendee, navn: forslag.first?.name) }
                 Button { leggTil(newAttendee, navn: nil) } label: { Image(systemName: "plus.circle.fill") }
                     .buttonStyle(.borderless)
+                    .accessibilityLabel("Legg til deltakeren")
                     .disabled(!newAttendee.contains("@"))
             }
             ForEach(forslag, id: \.self) { p in
@@ -448,7 +447,7 @@ struct MacHurtigView: View {
                 Button("Avbryt") { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Spacer()
-                Button("Flere valg …") {
+                Button("Flere valg") {
                     let r = Hurtigtolk.tolk(tekst, standardDag: ui.dato)
                     let key = Hurtigtolk.kalender(for: r.calendarHint, blant: calendar.writableCalendars)?.id
                     dismiss()

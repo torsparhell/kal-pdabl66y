@@ -252,8 +252,8 @@ struct ReaksjonsRad: View {
                 if let feil {
                     Label(feil, systemImage: "exclamationmark.triangle.fill")
                         .font(.caption)
-                        .foregroundStyle(.red)
-                        .lineLimit(2)
+                        .foregroundStyle(.orange)   // rødt stresser (12.12.2026); hele feilen vises
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .sensoryFeedback(.success, trigger: sendt)
@@ -266,7 +266,7 @@ struct ReaksjonsRad: View {
         let tekst = gruppe.navn.count == 1 ? gruppe.navn[0] : "\(gruppe.navn.count)"
         return HStack(spacing: 4) {
             Text(gruppe.emoji)
-            Text(tekst).font(.caption.weight(.semibold)).lineLimit(1)
+            Text(tekst).font(.caption.weight(.semibold)).fixedSize()
         }
         .padding(.horizontal, 9)
         .padding(.vertical, 4)

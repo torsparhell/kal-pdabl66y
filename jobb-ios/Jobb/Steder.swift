@@ -200,7 +200,7 @@ struct StederSheet: View {
             }
             .alert("Nytt sted", isPresented: $nyttSted) {
                 TextField("Stasjon, f.eks. Hamar", text: $nyttStedNavn)
-                Button("Legg til") {
+                Button("Legg til stedet") {
                     let n = nyttStedNavn.trimmingCharacters(in: .whitespaces)
                     if !n.isEmpty { store.steder.append(Sted(navn: n, felt: [])) }
                     nyttStedNavn = ""
@@ -210,7 +210,7 @@ struct StederSheet: View {
             .alert(nyttFelt?.type == "tlf" ? "Nytt telefonnummer" : "Ny kode",
                    isPresented: Binding(get: { nyttFelt != nil }, set: { if !$0 { nyttFelt = nil } })) {
                 TextField("Hva gjelder det, f.eks. Toalett", text: $nyttFeltNavn)
-                Button("Legg til") {
+                Button(nyttFelt?.type == "tlf" ? "Legg til nummeret" : "Legg til koden") {
                     if let nf = nyttFelt, let i = store.steder.firstIndex(where: { $0.id == nf.sted }) {
                         let n = nyttFeltNavn.trimmingCharacters(in: .whitespaces)
                         store.steder[i].felt.append(StedFelt(navn: n.isEmpty ? (nf.type == "tlf" ? "Telefon" : "Kode") : n, type: nf.type))

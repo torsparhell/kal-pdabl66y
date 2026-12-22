@@ -875,7 +875,7 @@ struct OpptakStripe: View {
         .alert("Hvem snakker?", isPresented: $visNyttNavn) {
             TextField("Navn", text: $nyttNavn)
             Button("Legg til \(nyttNavn.isEmpty ? "navnet" : nyttNavn)") { o.leggTilTaler(nyttNavn) }
-            Button("Ikke legg til", role: .cancel) {}
+            Button("Avbryt", role: .cancel) {}
         }
     }
 }

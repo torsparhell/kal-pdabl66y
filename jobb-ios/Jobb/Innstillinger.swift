@@ -241,8 +241,8 @@ struct InnstillingerPage: View {
     @ViewBuilder private var bodyDel1Del3: some View {
         Section {
             Button("Slett alt på denne telefonen", role: .destructive) { bekreftSlett = true }
-                .confirmationDialog("Slette alt Jobb har lagret?", isPresented: $bekreftSlett, titleVisibility: .visible) {
-                    Button("Slett alt", role: .destructive) {
+                .confirmationDialog("", isPresented: $bekreftSlett, titleVisibility: .hidden) {
+                    Button("Slett alt Jobb har lagret, og logg ut", role: .destructive) {
                         Task {
                             await Personvern.slettAlt()
                             // Det som lå i minnet skal også bort – ellers skrev appen vakta tilbake til
@@ -252,8 +252,7 @@ struct InnstillingerPage: View {
                             lagrede = Innlogginger.alle(); store.selected = .dagsverk
                         }
                     }
-                } message: {
-                    Text("Telefonlisten, TPO-kopien, innlogginger, innstillinger, håndbøkene og API-nøkkelen i Lokhjelp og innloggingen på jobbsidene fjernes. Du må logge inn på nytt.")
+                    Button("Avbryt", role: .cancel) {}
                 }
         } header: {
             Text("Personvern")
@@ -378,6 +377,8 @@ struct InterneAdresser: View {
         }
         // Tilbake uten å trykke Lagre skal ikke miste det som er skrevet (gjennomgang 12.12.2026)
         .onDisappear { lagre() }
+        // Appen legges bort for å kopiere neste lenke: det som alt er skrevet, skal ikke gå tapt (Tor 7.12.2026)
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in lagre() }
     }
 
     private func lagre() {

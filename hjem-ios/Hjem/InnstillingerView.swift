@@ -45,7 +45,7 @@ struct InnstillingerView: View {
 
                 Section {
                     Toggle("Nye beskjeder og ting på listene", isOn: $varsler.pa)
-                    if let f = varsler.feil { Text(f).font(.footnote).foregroundStyle(.red) }
+                    if let f = varsler.feil { Text(f).font(.footnote).foregroundStyle(.orange) }
                 } header: {
                     Text("Varsler")
                 } footer: {
@@ -55,7 +55,7 @@ struct InnstillingerView: View {
                 KalenderValg()
 
                 Section {
-                    LabeledContent("Innlogget som", value: API.shared.email ?? "")
+                    LabeledContent("Logget inn som", value: API.shared.email ?? "")
                     Button("Logg ut", role: .destructive) {
                         // Utlogging tømmer køen: spør først når noe ikke er sendt (feiljakt gj-b22-04, samme mønster som Gjøreliste)
                         // En sletting som står i angre-boblen legges i køen først, ellers kom raden tilbake etter utlogging

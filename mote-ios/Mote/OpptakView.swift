@@ -300,9 +300,9 @@ struct OpptakView: View {
         } message: {
             Text("Du kan fortsette opptaket senere.")
         }
-        .alert("Ny taler", isPresented: $visNyTaler) {
+        .alert("Hvem snakker?", isPresented: $visNyTaler) {
             TextField("Navn", text: $nyTalerNavn)
-            Button("Legg til") { o.leggTilTaler(nyTalerNavn) }
+            Button("Legg til \(nyTalerNavn.isEmpty ? "navnet" : nyTalerNavn)") { o.leggTilTaler(nyTalerNavn) }
             Button("Avbryt", role: .cancel) {}
         } message: {
             Text("Trykk på navnet når personen begynner å snakke.")

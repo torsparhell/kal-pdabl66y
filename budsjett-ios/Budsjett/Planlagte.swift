@@ -126,6 +126,9 @@ struct PlanlagtEditor: View {
                         Button("Legg til") { oppdater(); let p = planlagt, s = store; Task { await PlanlagteLager.shared.lagre(p, s) }; dismiss() }
                             .disabled(tolkBelop(belopTekst) == nil || planlagt.konto_id.isEmpty)
                     }
+                } else {
+                    // Lukkes som de andre arkene; autolagringen tar resten
+                    ToolbarItem(placement: .confirmationAction) { Button("Ferdig") { dismiss() } }
                 }
             }
             .onAppear {
@@ -139,6 +142,7 @@ struct PlanlagtEditor: View {
             }
             // Autolagring for eksisterende (regel 7.12.2026: ingenting går tapt om du lukker arket) – også ved appbytte (gk-budsjett-39)
             .lagreVedBortgang { autolagre() }
+            .interactiveDismissDisabled(erNy && !(belopTekst + (planlagt.motpart ?? "") + (planlagt.notat ?? "")).isEmpty)
         }
     }
 

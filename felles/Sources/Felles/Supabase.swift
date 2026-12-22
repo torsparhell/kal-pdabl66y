@@ -157,7 +157,14 @@ public struct LagretInnlogging: Sendable {
             lagre(try await Supabase.loggInn(epost: epost.trimmingCharacters(in: .whitespaces).lowercased(), passord: passord))
         } catch let f as SupabaseFeil {
             if f.erUtlopt { throw Feil(errorDescription: "Feil e-post eller passord.") }
-            throw Feil(errorDescription: "Innloggingen feilet (\(f.localizedDescription)).")
+            // Serverens egen tekst er engelsk eller rå JSON: bare koden vises (designgjennomgang 22.12.2026)
+            let kode: Int
+            switch f { case .http(let k, _): kode = k }
+            throw Feil(errorDescription: "Innloggingen feilet (feilkode \(kode)). Prøv igjen.")
+        } catch let u as URLError {
+            let ute: [URLError.Code] = [.notConnectedToInternet, .networkConnectionLost, .dataNotAllowed, .internationalRoamingOff]
+            throw Feil(errorDescription: (ute.contains(u.code) ? "Ingen nettforbindelse. Prøv igjen når du er på nett."
+                                          : "Fikk ikke kontakt med innloggingen. Prøv igjen.") + " (feilkode \(u.code.rawValue))")
         }
     }
 

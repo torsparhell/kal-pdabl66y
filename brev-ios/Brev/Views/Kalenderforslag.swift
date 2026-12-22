@@ -248,7 +248,7 @@ struct SuggestionBanner: View {
                         Text("Samme dag: \(sammeDag)")
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 Spacer(minLength: 0)

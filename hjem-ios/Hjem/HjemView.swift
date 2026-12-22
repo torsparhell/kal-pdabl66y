@@ -229,7 +229,7 @@ struct VaerSeksjon: View {
                 }
                 .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
             } else {
-                HStack { ProgressView(); Text("Henter været …").foregroundStyle(.secondary) }
+                HStack { ProgressView(); Text("Henter været").foregroundStyle(.secondary) }
             }
         }
     }
@@ -632,7 +632,7 @@ private struct VaerFlis: View {
                 }
                 .foregroundStyle(.white)
             } else {
-                HStack { ProgressView().tint(.white); Text("Henter været …") }.foregroundStyle(.white)
+                HStack { ProgressView().tint(.white); Text("Henter været") }.foregroundStyle(.white)
             }
         }
     }

@@ -160,18 +160,16 @@ struct EventEditorView: View {
             .navigationTitle(bareTid ? "Endre tid" : (isEditing ? "Rediger hendelse" : "Ny hendelse"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { redigerSoyle }
-            .confirmationDialog("Dette er en gjentakende hendelse", isPresented: $askScope, titleVisibility: .visible) {
+            .confirmationDialog("Endre", isPresented: $askScope, titleVisibility: .hidden) {   // knappene sier hele handlingen, som i SlettValg
                 if draft.recurrence == originalRecurrence {
-                    Button("Bare denne hendelsen") { afterScope(.this) }
+                    Button("Endre bare denne") { afterScope(.this) }
                 }
-                Button("Denne og fremtidige") { afterScope(.following) }
-                Button("Alle i serien") { afterScope(.all) }
+                Button("Endre denne og alle senere") { afterScope(.following) }
+                Button("Endre hele serien") { afterScope(.all) }
                 Button("Avbryt", role: .cancel) {}
-            } message: {
-                Text("Hvilke hendelser skal endringen gjelde?")
             }
-            .confirmationDialog("Sende til deltakerne?", isPresented: $askSend, titleVisibility: .visible) {
-                Button(isEditing ? "Send oppdatering" : "Send invitasjon") { Task { await save(send: true) } }
+            .confirmationDialog("Lagre", isPresented: $askSend, titleVisibility: .hidden) {
+                Button(isEditing ? "Lagre og send oppdatering" : "Lagre og send invitasjon") { Task { await save(send: true) } }
                 Button("Lagre uten å sende") { Task { await save(send: false) } }
                 Button("Avbryt", role: .cancel) {}
             } message: {
@@ -585,6 +583,7 @@ struct EventEditorView: View {
                 } label: {
                     Image(systemName: "plus.circle.fill")
                 }
+                .accessibilityLabel("Legg til deltakeren")
                 .disabled(!newAttendee.contains("@"))
             }
 

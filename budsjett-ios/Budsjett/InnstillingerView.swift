@@ -73,7 +73,7 @@ struct InnstillingerView: View {
             Section {
                 if let e = API.shared.session?.email { LabeledContent("Logget inn som", value: e) }
                 if store.loggUtNarSendt {
-                    Label("Logger ut når \(store.ko.count) endringer er sendt", systemImage: "clock.arrow.circlepath")
+                    Label("Logger ut når \(store.ko.count == 1 ? "1 endring" : "\(store.ko.count) endringer") er sendt", systemImage: "clock.arrow.circlepath")
                         .foregroundStyle(.secondary)
                 } else {
                     // Valgboks bare når noe venter på nett (skisse 1 A, Tor 21.12.2026, gk-budsjett-01)
@@ -82,7 +82,7 @@ struct InnstillingerView: View {
                     }
                     .confirmationDialog("", isPresented: $sporLoggUt, titleVisibility: .hidden) {
                         Button("Logg ut når de er sendt") { store.loggUtNarKoErSendt(); dismiss() }
-                        Button("Logg ut og kast \(store.ko.count) endringer", role: .destructive) { store.logout(); dismiss() }
+                        Button("Logg ut og kast \(store.ko.count == 1 ? "1 endring" : "\(store.ko.count) endringer")", role: .destructive) { store.logout(); dismiss() }
                         Button("Avbryt", role: .cancel) {}
                     }
                 }
@@ -175,7 +175,7 @@ struct KategoriAdmin: View {
                             }
                             .contentShape(Rectangle())
                         }
-                        .accessibilityHint(k.spesial == nil ? "Gi nytt navn" : "")
+                        .accessibilityHint(k.spesial == nil ? "Endre navn" : "")
                         .swipeActions {
                             if k.spesial == nil {
                                 Button { Task { await lagre(k, skjult: !k.skjult) } } label: {
@@ -198,19 +198,19 @@ struct KategoriAdmin: View {
         .alert("Ny kategori i \(nyKategoriGruppe?.navn ?? "")", isPresented: Binding(get: { nyKategoriGruppe != nil }, set: { if !$0 { nyKategoriGruppe = nil } })) {
             TextField("Navn", text: $nyttNavn)
             Button("Avbryt", role: .cancel) {}
-            Button("Legg til") {
+            Button("Lag kategorien") {
                 if let g = nyKategoriGruppe { Task { await ny(g) } }
             }
         }
         .alert("Ny gruppe", isPresented: $visNyGruppe) {
             TextField("Navn", text: $nyttNavn)
             Button("Avbryt", role: .cancel) {}
-            Button("Legg til") { Task { await nyGruppe() } }
+            Button("Lag gruppen") { Task { await nyGruppe() } }
         }
-        .alert("Gi nytt navn", isPresented: Binding(get: { omdop != nil }, set: { if !$0 { omdop = nil } })) {
+        .alert("Endre navn", isPresented: Binding(get: { omdop != nil }, set: { if !$0 { omdop = nil } })) {
             TextField("Navn", text: $omdopNavn)
             Button("Avbryt", role: .cancel) {}
-            Button("Lagre") { if let k = omdop { Task { await lagre(k, navn: omdopNavn) } } }
+            Button("Lagre det nye navnet") { if let k = omdop { Task { await lagre(k, navn: omdopNavn) } } }
         }
     }
 

@@ -2401,7 +2401,7 @@ final class MailStore: ObservableObject {
             }
             folderItems[.sent] = nil   // hentes på nytt neste gang Sendt åpnes
         } catch {
-            let grunn = SendeFeil.forklar(Self.describe(error))
+            let grunn = SendeFeil.forklar(Self.sendetekst(error))
             sistFeilet[entry.id] = Date()
             // Rå feil fra serveren lagres, så den kan leses etterpå selv om meldingen forsvant (Tor 8.12.2026)
             let storrelse = (email.attachments ?? []).reduce(0) { $0 + $1.data.count }
@@ -2422,7 +2422,7 @@ final class MailStore: ObservableObject {
                 return
             }
             // Avvist av serveren (f.eks. ukjent mottaker): å prøve igjen hjelper ikke – stopp og si fra nå
-            if SendeFeil.varig(Self.describe(error)) {
+            if SendeFeil.varig(Self.sendetekst(error)) {
                 stoppSending(entry.id, grunn: grunn + ".")
                 return
             }
@@ -4983,7 +4983,7 @@ final class MailStore: ObservableObject {
     static func needsUser(_ error: Error) -> Bool {
         if error is GoogleAuthError { return true }
         if case MailError.missingPassword = error { return true }
-        let text = describe(error).lowercased()
+        let text = råTekst(error).lowercased()
         return text.contains("authenticationfailed") || text.contains("invalid credentials")
             || text.contains("logg inn") || text.contains("passord")
     }
@@ -5043,6 +5043,33 @@ final class MailStore: ObservableObject {
             default: return "Nettfeil (\(url.code.rawValue)). Prøv igjen."
             }
         }
+        let rå = råTekst(error)
+        // Svar fra e-postbiblioteket og ukjente feil er på engelsk eller tekniske: Tor får en norsk setning, og den
+        // rå teksten lagres i app_feil (designgjennomgang 22.12.2026; «Norsk overalt», 30.11.2026)
+        let bibliotek = String(reflecting: type(of: error))
+        guard bibliotek.hasPrefix("SwiftMail") || bibliotek.hasPrefix("NIO") || !(error is LocalizedError) else { return rå }
+        if error is CancellationError { return "Avbrutt." }
+        let t = rå.lowercased()
+        let norsk: String
+        if SendeFeil.nettbrudd(t) || t.contains("timed out") || t.contains("timeout") || t.contains("connection") {
+            norsk = "Mistet forbindelsen til e-postserveren. Prøv igjen."
+        } else if t.contains("auth") || t.contains("credentials") || t.contains("login") {
+            norsk = "E-postserveren godtok ikke innloggingen. Sjekk kontoen i Innstillinger."
+        } else if bibliotek.hasPrefix("SwiftMail") || bibliotek.hasPrefix("NIO") {
+            norsk = "E-postserveren svarte med en feil. Prøv igjen."
+        } else {
+            let ns = error as NSError
+            norsk = ns.domain == NSCocoaErrorDomain ? ns.localizedDescription : "Det gikk ikke, og tjenesten forklarte ikke hvorfor (feilkode \(ns.code))."
+        }
+        Feillogg.logg("rå feil", norsk, detaljer: ["feil": String(rå.prefix(1000)), "type": bibliotek])
+        return norsk
+    }
+
+    /// Teksten `SendeFeil` tolker: nettfeil på norsk som før, ellers det serveren skrev
+    static func sendetekst(_ error: Error) -> String { error is URLError ? describe(error) : råTekst(error) }
+
+    /// Feilen slik biblioteket eller serveren skrev den. Bare til logikk og logg, aldri på skjermen.
+    static func råTekst(_ error: Error) -> String {
         if let local = error as? LocalizedError, let text = local.errorDescription { return text }
         return String(describing: error)
     }

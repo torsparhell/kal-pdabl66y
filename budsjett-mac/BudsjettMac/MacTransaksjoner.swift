@@ -115,10 +115,10 @@ struct MacTransaksjoner: View {
         // Lista hentes når lagringen er ferdig (transaksjonerEndret under), ikke også når arket lukkes (yt-budsjett-6)
         .sheet(item: $redigerer) { t in MacTransaksjonEditor(eksisterende: t, kontoId: kontoId).feilBannerIArk() }
         .sheet(isPresented: $ny) { MacTransaksjonEditor(eksisterende: nil, kontoId: kontoId).feilBannerIArk() }
-        .alert("Avstem \(konto?.navn ?? "")", isPresented: $avstem) {
+        .alert("Avstem saldo", isPresented: $avstem) {
             TextField("Saldo i banken", text: $avstemTekst)
             Button("Avbryt", role: .cancel) {}
-            Button("Avstem") { Task { await avstemNa() } }
+            Button("Avstem og juster saldoen") { Task { await avstemNa() } }
         } message: { Text("Skriv saldoen banken viser nå. Er det et avvik, legges det inn en justering.") }
         // Autolagringen i transaksjonen kan bli ferdig etter at arket er lukket: hent lista på nytt da
         .onChange(of: store.transaksjonerEndret) { Task { await last() } }
@@ -147,7 +147,7 @@ struct MacTransaksjoner: View {
             }
             Spacer()
             // Med øre, som på iPhone – hele kroner ga en justering på opptil 50 øre
-            Button("Avstem") { avstemTekst = String(format: "%.2f", k.saldo_bank ?? k.saldo).replacingOccurrences(of: ".", with: ","); avstem = true }
+            Button("Avstem saldo") { avstemTekst = String(format: "%.2f", k.saldo_bank ?? k.saldo).replacingOccurrences(of: ".", with: ","); avstem = true }
         }
         .padding(.horizontal, 16).padding(.vertical, 10)
         .background(.bar)
@@ -379,10 +379,10 @@ struct MacGjennomgang: View {
         .alert("Ny kategori", isPresented: Binding(get: { nyKategoriFor != nil }, set: { if !$0 { nyKategoriFor = nil } })) {
             TextField("Navn", text: $nyttNavn)
             // Transaksjonen og navnet hentes før alerten lukkes og nullstiller nyKategoriFor (gk-budsjett-15)
-            Button("Variable kostnader") { if let t = nyKategoriFor { let n = nyttNavn; Task { await lagNy(t, n, "Variable kostnader") } } }
-            Button("Faste kostnader") { if let t = nyKategoriFor { let n = nyttNavn; Task { await lagNy(t, n, "Faste kostnader") } } }
+            Button("Lag i Variable kostnader") { if let t = nyKategoriFor { let n = nyttNavn; Task { await lagNy(t, n, "Variable kostnader") } } }
+            Button("Lag i Faste kostnader") { if let t = nyKategoriFor { let n = nyttNavn; Task { await lagNy(t, n, "Faste kostnader") } } }
             Button("Avbryt", role: .cancel) {}
-        } message: { Text("Hvilken gruppe skal den nye kategorien ligge i?") }
+        } message: { Text("Transaksjonen flyttes dit.") }
     }
 
     private func rad(_ t: Transaksjon) -> some View {

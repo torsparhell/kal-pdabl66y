@@ -62,7 +62,7 @@ struct TaStillingView: View {
                 }
                 if saker.isEmpty, let hentefeil {
                     ContentUnavailableView("Fikk ikke hentet sakene", systemImage: "wifi.slash",
-                                           description: Text("Sjekk nettet og dra ned for å prøve igjen. \(hentefeil)"))
+                                           description: Text("\(hentefeil)\nDra ned for å prøve igjen."))
                 } else if gruppert.isEmpty && !laster {
                     ContentUnavailableView(bareUten ? "Du har tatt stilling til alt" : "Ingen vedtakssaker",
                                            systemImage: "checkmark.seal",

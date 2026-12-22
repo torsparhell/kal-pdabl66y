@@ -50,11 +50,11 @@ struct KontoerView: View {
                         ForEach(seksjon.kontoer) { k in
                             NavigationLink(value: k) { KontoRad(konto: k) }
                                 .swipeActions {
-                                    Button { nyttNavn = k.navn; omdop = k } label: { Label("Gi nytt navn", systemImage: "pencil") }.tint(.blue)
+                                    Button { nyttNavn = k.navn; omdop = k } label: { Label("Endre navn", systemImage: "pencil") }.tint(.blue)
                                     Button { Task { await skjul(k) } } label: { Label("Skjul", systemImage: "eye.slash") }.tint(.gray)
                                 }
                                 .contextMenu {
-                                    Button { nyttNavn = k.navn; omdop = k } label: { Label("Gi nytt navn", systemImage: "pencil") }
+                                    Button { nyttNavn = k.navn; omdop = k } label: { Label("Endre navn", systemImage: "pencil") }
                                     Button { Task { await skjul(k) } } label: { Label("Skjul kontoen", systemImage: "eye.slash") }
                                 }
                         }
@@ -94,10 +94,10 @@ struct KontoerView: View {
             .sheet(isPresented: $visKobleBank) { KobleBankView().feilBannerIArk() }
             .sheet(isPresented: $visNyKonto) { NyKontoView().feilBannerIArk() }
             .sheet(isPresented: $visInnstillinger) { NavigationStack { InnstillingerView() }.feilBannerIArk() }
-            .alert("Gi nytt navn", isPresented: Binding(get: { omdop != nil }, set: { if !$0 { omdop = nil } })) {
+            .alert("Endre navn", isPresented: Binding(get: { omdop != nil }, set: { if !$0 { omdop = nil } })) {
                 TextField("Navn", text: $nyttNavn)
                 Button("Avbryt", role: .cancel) {}
-                Button("Lagre") { if let k = omdop { Task { await lagre(k, navn: nyttNavn) } } }
+                Button("Lagre det nye navnet") { if let k = omdop { Task { await lagre(k, navn: nyttNavn) } } }
             }
         }
     }
@@ -176,8 +176,19 @@ struct KontoView: View {
             }
             Section {
                 ForEach(transaksjoner.filter { !store.slettet.contains($0.id) }) { t in
-                    Button { redigerer = t } label: { TransaksjonRad(t: t, visKonto: false) }
-                        .buttonStyle(.plain)
+                    HStack(spacing: 4) {
+                        Button { redigerer = t } label: { TransaksjonRad(t: t, visKonto: false) }
+                            .buttonStyle(.plain)
+                        // Synlig knapp – sveip alene er usynlig (Tor 11.12.2026)
+                        if !t.godkjent {
+                            Button { godkjennMedAngre(t) } label: {
+                                Image(systemName: "checkmark.circle").font(.title3)
+                                    .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Godkjenn \(t.tittel)")
+                        }
+                    }
                         .swipeActions(edge: .leading, allowsFullSwipe: true) {
                             if !t.godkjent {
                                 Button { godkjennMedAngre(t) } label: {
@@ -215,16 +226,16 @@ struct KontoView: View {
             // Gi nytt navn og Skjul som synlige valg, ikke bare sveip på lista (gk-budsjett-20)
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button { nyttNavn = levende.navn; omdop = true } label: { Label("Gi nytt navn", systemImage: "pencil") }
+                    Button { nyttNavn = levende.navn; omdop = true } label: { Label("Endre navn", systemImage: "pencil") }
                     Button { Task { await store.skjulKonto(levende) } } label: { Label("Skjul kontoen", systemImage: "eye.slash") }
                 } label: { Image(systemName: "ellipsis.circle") }
-                .accessibilityLabel("Valg for kontoen")
+                .accessibilityLabel("Flere valg")
             }
         }
-        .alert("Gi nytt navn", isPresented: $omdop) {
+        .alert("Endre navn", isPresented: $omdop) {
             TextField("Navn", text: $nyttNavn)
             Button("Avbryt", role: .cancel) {}
-            Button("Lagre") {
+            Button("Lagre det nye navnet") {
                 let n = nyttNavn.trimmingCharacters(in: .whitespaces)
                 guard !n.isEmpty else { return }
                 let k = levende
@@ -246,7 +257,7 @@ struct KontoView: View {
         .alert("Avstem saldo", isPresented: $visAvstem) {
             TextField("Saldo", text: $avstemTekst).keyboardType(.numbersAndPunctuation)
             Button("Avbryt", role: .cancel) {}
-            Button("Avstem") { Task { await avstem() } }
+            Button("Avstem og juster saldoen") { Task { await avstem() } }
         } message: {
             Text("Skriv saldoen slik den står i banken. Er det et avvik, legges det inn en justering.")
         }
@@ -469,9 +480,10 @@ struct NyKontoView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Lagre") { Task { await lagre() } }.disabled(navn.trimmingCharacters(in: .whitespaces).isEmpty || lagrer)
+                    Button("Legg til") { Task { await lagre() } }.disabled(navn.trimmingCharacters(in: .whitespaces).isEmpty || lagrer)
                 }
             }
+            .interactiveDismissDisabled(!(navn + saldoTekst + renteTekst).isEmpty)
         }
     }
 

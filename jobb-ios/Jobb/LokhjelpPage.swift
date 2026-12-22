@@ -267,7 +267,7 @@ struct LokHandboker: View {
             guard let type = importTil else { return }
             switch resultat {
             case .success(let filer): lok.importer(filer, til: type)
-            case .failure(let feil): lok.importFeil = "Fikk ikke åpnet fila: \(feil.localizedDescription)"
+            case .failure(let feil): lok.importFeil = "Fikk ikke åpnet fila (feilkode \((feil as NSError).code))"
             }
         }
         .overlay(alignment: .bottom) {

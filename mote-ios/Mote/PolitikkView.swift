@@ -862,7 +862,7 @@ struct NyKildeArk: View {
                     Text("Teksten leses av på telefonen, og bilder krympes. Claude lager sammendrag, punkter og tema i timekjøringen.")
                 }
 
-                if let feil { Section { Text(feil).foregroundStyle(.secondary) } }
+                if let feil { Section { Label(feil, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) } }
             }
             .navigationTitle("Ny kilde")
             .innebygdTittel()
@@ -890,6 +890,8 @@ struct NyKildeArk: View {
             }
             #endif
         }
+        // Et sveip ned mister ikke det han har skrevet – bare «Avbryt» forkaster (som i Almanakk og Hjem)
+        .interactiveDismissDisabled(kanLeggeTil || !mineOrd.isEmpty || sender)
         .macArk()
     }
 
@@ -900,7 +902,7 @@ struct NyKildeArk: View {
             try await Politikk.shared.leggTil(id: forsokId, lenke: lenke, fil: fil, skannetTekst: skannetTekst, holdning: holdning, mineOrd: mineOrd)
             lukk()
         } catch {
-            feil = "Supabase: kilden ble ikke lagret – \(Feiltekst.norsk(error)). Prøv Legg til igjen."
+            feil = "Kilden ble ikke lagret. \(Feiltekst.norsk(error))"
         }
     }
 }
@@ -925,6 +927,7 @@ struct NyttTemaArk: View {
             }
         }
         .presentationDetents([.medium])
+        .interactiveDismissDisabled(!navn.isEmpty)
         .macArk()
     }
 }

@@ -86,14 +86,14 @@ struct SettingsView: View {
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.borderless)
-                        .accessibilityLabel(acc.isPaused ? "Fortsett kontoen" : "Sett kontoen på pause")
+                        .accessibilityLabel(acc.isPaused ? "Slå på kontoen igjen" : "Sett kontoen på pause")
                     }
                 }
                 .swipeActions(edge: .leading) {
                     Button {
                         setPaused(acc, !acc.isPaused)
                     } label: {
-                        Label(acc.isPaused ? "Fortsett" : "Pause",
+                        Label(acc.isPaused ? "Slå på igjen" : "Pause",
                               systemImage: acc.isPaused ? "play.fill" : "pause.fill")
                     }
                     .tint(acc.isPaused ? .green : .orange)
@@ -261,7 +261,7 @@ struct SettingsView: View {
         } header: {
             Text("Fiken")
         } footer: {
-            Text("Når adressen er fylt inn, får fakturaer med PDF en knapp «Send til Fiken» i innboksen og i e-posten. Brev videresender e-posten med vedleggene til denne adressen.\n\nHvilke e-poster som får knappen, avgjør Claude: avsender, emne, filnavn og et utdrag av teksten sendes dit av seg selv for e-post som ser ut som et bilag, i alle kontoene.")
+            Text("Fakturaer får knappen **Send til Fiken**. E-posten videresendes hit med vedleggene.\n\n**Claude velger** hvilke e-poster som får det.\nAvsender, emne, filnavn og litt av teksten sendes dit av seg selv når e-posten ligner et bilag, i alle kontoene.")
         }
 
         Section {

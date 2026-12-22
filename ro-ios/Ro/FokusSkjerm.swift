@@ -143,6 +143,8 @@ struct BlokkeringSkjerm: View {
             }
         }
         .onAppear { if side == nil { iFelt = true } }
+        // Et sveip ned mister ikke adressen han har skrevet – bare «Avbryt» forkaster
+        .interactiveDismissDisabled(side == nil && !adresse.isEmpty)
     }
 
     private func leggTil() {

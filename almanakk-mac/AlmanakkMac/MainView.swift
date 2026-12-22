@@ -48,10 +48,10 @@ struct MainView: View {
                 ui.slettValgt = false
                 if let e = valgt { slett(e, .this) }
             }
-            .confirmationDialog("Sende oppdatering til deltakerne?",
+            .confirmationDialog("Flytt",
                                 isPresented: Binding(get: { ui.flytting != nil }, set: { if !$0 { ui.flytting = nil } }),
-                                titleVisibility: .visible, presenting: ui.flytting) { f in
-                Button("Send oppdatering") { flytt(f, send: true) }
+                                titleVisibility: .hidden, presenting: ui.flytting) { f in
+                Button("Flytt og send oppdatering til deltakerne") { flytt(f, send: true) }
                 Button("Flytt uten å sende") { flytt(f, send: false) }
                 Button("Avbryt", role: .cancel) {}
             } message: { f in

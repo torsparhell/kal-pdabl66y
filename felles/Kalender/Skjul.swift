@@ -67,7 +67,7 @@ struct SkjulAngreBoble: ViewModifier {
                 HStack(spacing: 14) {
                     Text("«\(s.tittel)» er skjult")
                         .font(.subheadline)
-                        .lineLimit(1)
+                        .fixedSize(horizontal: false, vertical: true)   // hele navnet, brytes heller enn å kuttes
                     Button("Angre") {
                         withAnimation(.spring) { calendar.angreSkjul() }
                     }

@@ -2289,10 +2289,10 @@ private struct AvmeldDialog: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .confirmationDialog("Meld deg av e-poster fra \(item.senderName)?",
+            .confirmationDialog("Meld av",
                                 isPresented: Binding(get: { lenke != nil }, set: { if !$0 { lenke = nil } }),
-                                titleVisibility: .visible) {
-                Button("Meld av", role: .destructive) {
+                                titleVisibility: .hidden) {
+                Button("Meld meg av e-poster fra \(item.senderName)", role: .destructive) {
                     let url = lenke
                     lenke = nil
                     // Resultatet står i linja øverst i e-posten (UnsubscribeStatusRow) – ingen boks som må trykkes
@@ -2325,7 +2325,7 @@ extension View {
                 .keyboardType(.emailAddress)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-            Button("Lagre og send", action: lagreOgSend)
+            Button("Lagre og send til Fiken", action: lagreOgSend)
             Button("Avbryt", role: .cancel) {}
         } message: {
             Text("Adressen i foreningens Fiken som fakturaer videresendes til. Den lagres i Innstillinger → Fiken.")

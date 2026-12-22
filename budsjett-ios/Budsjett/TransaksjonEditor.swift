@@ -70,7 +70,7 @@ struct TransaksjonEditor: View {
                             Toggle("Bruk alltid for «\(motpart)»", isOn: $husk)
                         }
                     }
-                    Toggle("Splitt på flere kategorier", isOn: $splitt.animation())
+                    Toggle("Del opp på flere kategorier", isOn: $splitt.animation())
                         .onChange(of: splitt) { _, p in
                             if p && deler.isEmpty, let b = belop {
                                 var forste = Del(delId: nil, kategori_id: nil, belop: b, notat: nil)
@@ -141,7 +141,8 @@ struct TransaksjonEditor: View {
             .sensoryFeedback(.error, trigger: ferdigAvvist)
         }
         // Lukkes arket mens beløpet eller delene ikke går opp, ville endringen gått tapt: da blir arket stående.
-        .interactiveDismissDisabled(eksisterende != nil && endret && !gyldig)
+        // En ny med noe i feltene: et sveip ned mister ikke det han har skrevet, bare «Avbryt» forkaster.
+        .interactiveDismissDisabled(eksisterende == nil ? !(belopTekst + motpart + notat).isEmpty : endret && !gyldig)
         // Når arket lukkes og når appen legges bort (felles/Autolagring, 21.12.2026 – samme som før)
         .lagreVedBortgang { autolagre() }
     }

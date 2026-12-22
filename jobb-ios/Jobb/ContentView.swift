@@ -642,7 +642,7 @@ struct FeilBanner: View {
                         .buttonStyle(.bordered).fixedSize()
                     Button { store.nedlastFeil = nil } label: { Image(systemName: "xmark") }
                         .buttonStyle(.borderless).foregroundStyle(.secondary)
-                        .accessibilityLabel("Skjul")
+                        .accessibilityLabel("Skjul feilmeldingen")
                 }
                 .padding(.horizontal, 14).padding(.vertical, 10)
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))

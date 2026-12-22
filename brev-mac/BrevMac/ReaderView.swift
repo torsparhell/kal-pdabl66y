@@ -180,10 +180,10 @@ struct ReaderView: View {
             GoogleDokumentVisning(foresporsel: f) { openWindow(id: "nettleser", value: $0) }
         }
         .overlay(alignment: .bottomLeading) { if iEgetVindu { LenkeStatusVisning() } }
-        .confirmationDialog("Meld deg av e-poster fra \(item.senderName)?",
+        .confirmationDialog("Meld av",
                             isPresented: Binding(get: { avmeldLenke != nil }, set: { if !$0 { avmeldLenke = nil } }),
-                            titleVisibility: .visible) {
-            Button("Meld av") {
+                            titleVisibility: .hidden) {
+            Button("Meld meg av e-poster fra \(item.senderName)") {
                 let url = avmeldLenke
                 avmeldLenke = nil
                 Task {

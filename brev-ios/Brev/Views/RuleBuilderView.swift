@@ -87,7 +87,7 @@ struct RuleBuilderView: View {
                         List(list) { hit in
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(hit.senderName).font(.subheadline.weight(.semibold))
-                                Text(hit.subject).font(.subheadline).lineLimit(1)
+                                Text(hit.subject).font(.subheadline)
                                 Text(DateText.list(hit.date)).font(.caption).foregroundStyle(.secondary)
                             }
                         }

@@ -110,7 +110,7 @@ struct ListeRadMac: View {
             if let av = rad.laget_av, av != store.hvem {
                 Text(av).font(.caption).foregroundStyle(.tertiary)
             }
-            Button { Task { await store.slett(rad) } } label: { Image(systemName: "trash") }
+            Button { Task { await store.slett(rad) } } label: { Label("Slett «\(rad.tekst)»", systemImage: "trash").labelStyle(.iconOnly) }
                 .buttonStyle(.borderless)
                 .foregroundStyle(.tertiary)
                 .help("Slett")   // synlig knapp i tillegg til sveip, høyreklikk og Delete (gk-hjem-11)

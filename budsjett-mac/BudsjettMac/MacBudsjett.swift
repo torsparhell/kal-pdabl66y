@@ -1,3 +1,4 @@
+import Felles
 import SwiftUI
 
 /// En rad i budsjett-tabellen: enten en gruppe (med kategorier under) eller en kategori.
@@ -288,6 +289,8 @@ struct MacKategoriInspektor: View {
     /// Beløpet slik det ble vist (avrundet): står det urørt, beholdes det lagrede med øre (kontroll 2026-12-22-ko-budsjett-14)
     @State private var vistMalBelop: String?
     @State private var malDato = Date()
+    /// Målet slik det sto da det ble hentet eller lagret
+    @State private var malLagret = ""
     @State private var redigerer: Transaksjon?
 
     private var info: KategoriInfo? { store.kategorier.first { $0.id == kategori.id } }
@@ -351,7 +354,7 @@ struct MacKategoriInspektor: View {
                     }
                 }
                 // Valgt måltype uten gyldig beløp: knappen er av (før ble målet slettet stille).
-                HStack { Spacer(); Button("Lagre mål") { Task { await lagreMal() } }.disabled(malType != "ingen" && tolkBelop(malBelop) == nil) }
+                HStack { Spacer(); Button("Lagre målet") { lagreMalNa() }.disabled(malMangler) }
             }
 
             Section("Transaksjoner i \(Fmt.manedNavn(store.maned).lowercased())") {
@@ -381,6 +384,8 @@ struct MacKategoriInspektor: View {
         .formStyle(.grouped)
         .task(id: "\(kategori.id)\(store.manedIso)\(kategori.aktivitet)") { await lastTransaksjoner() }
         .onAppear { fyllMal() }
+        // Bytter du kategori eller lukker panelet uten å trykke Lagre, går målet ikke tapt, som på iPhone (Tor 7.12.2026)
+        .lagreVedBortgang { if malTilstand != malLagret, !malMangler { lagreMalNa() } }
         // Editoren henter tallene selv når lagringen er ferdig; her hentes bare lista, og én gang til når autolagringen
         // er kommet fram (før ble alt hentet to ganger, yt-budsjett-6)
         .sheet(item: $redigerer, onDismiss: { Task { await lastTransaksjoner() } }) { t in
@@ -393,6 +398,14 @@ struct MacKategoriInspektor: View {
         malType = info?.mal_type ?? kategori.mal_type ?? "ingen"
         if let b = info?.mal_belop ?? kategori.mal_belop { malBelop = Fmt.kolonne(b); vistMalBelop = malBelop }
         if let d = (info?.mal_dato ?? kategori.mal_dato).flatMap(Fmt.dag) { malDato = d }
+        malLagret = malTilstand
+    }
+
+    private var malTilstand: String { "\(malType)|\(malBelop)|\(Fmt.iso(malDato))" }
+    private var malMangler: Bool { malType != "ingen" && tolkBelop(malBelop) == nil }
+    private func lagreMalNa() {
+        malLagret = malTilstand
+        Task { await lagreMal() }
     }
 
     private func lastTransaksjoner() async {

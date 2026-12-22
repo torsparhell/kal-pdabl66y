@@ -1,3 +1,4 @@
+import Felles
 import SwiftUI
 import Charts
 
@@ -291,6 +292,10 @@ struct MacLangtidsmal: View {
     @State private var lagrer = false
     /// Beløpet slik det ble vist (avrundet): står det urørt, beholdes det lagrede med øre
     @State private var vistBelop: String?
+    /// Et mål du har fra før, lagres av seg selv, som på iPhone (Tor 7.12.2026). Slettet: ikke lagre på vei ut.
+    @State private var forkast = false
+    @State private var lagretTilstand: String?
+    private var tilstand: String { [navn, belopTekst, "\(harDato)", Fmt.iso(dato), kobling, notat, "\(ferdig)"].joined(separator: "|") }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -299,13 +304,13 @@ struct MacLangtidsmal: View {
                 TextField("Målbeløp", text: $belopTekst)
                 Toggle("Har en frist", isOn: $harDato)
                 if harDato { DatePicker("Innen", selection: $dato, displayedComponents: .date) }
-                Picker("Følg med på", selection: $kobling) {
-                    Text("Ingenting").tag("")
+                Picker("Følg saldoen til", selection: $kobling) {
+                    Text("Ingen").tag("")
                     Section("Kontoer") { ForEach(store.oversikt?.kontoer ?? []) { k in Text(k.navn).tag("k:" + k.id) } }
                     Section("Kategorier") { ForEach(store.alleKategorierIBudsjett) { k in Text(k.navn).tag("c:" + k.id) } }
                 }
                 TextField("Notat", text: $notat, axis: .vertical).lineLimit(1...4)
-                if mal != nil { Toggle("Ferdig", isOn: $ferdig) }
+                if mal != nil { Toggle("Nådd", isOn: $ferdig) }
             }
             .formStyle(.grouped)
             Divider()
@@ -313,9 +318,13 @@ struct MacLangtidsmal: View {
                 // Slettes med en gang, med angre-boble nederst (designgjennomgangen 20.12.2026)
                 if mal != nil { Button("Slett", role: .destructive) { slett() }.disabled(lagrer) }
                 Spacer()
-                Button("Avbryt") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Lagre") { Task { await lagre() } }.keyboardShortcut(.defaultAction)
-                    .disabled(navn.trimmingCharacters(in: .whitespaces).isEmpty || lagrer)
+                if mal == nil {
+                    Button("Avbryt") { dismiss() }.keyboardShortcut(.cancelAction)
+                    Button("Legg til") { Task { await lagre() } }.keyboardShortcut(.defaultAction)
+                        .disabled(navn.trimmingCharacters(in: .whitespaces).isEmpty || lagrer)
+                } else {
+                    Button("Ferdig") { dismiss() }.keyboardShortcut(.defaultAction)
+                }
             }
             .padding(14)
         }
@@ -329,10 +338,25 @@ struct MacLangtidsmal: View {
             if let k = m.konto_id { kobling = "k:" + k } else if let c = m.kategori_id { kobling = "c:" + c }
             notat = m.notat ?? ""
             ferdig = m.ferdig
+            lagretTilstand = tilstand
         }
+        .lagreVedBortgang { autolagre() }
+    }
+
+    /// Bare når noe er endret, og aldri med tomt navn
+    private func autolagre() {
+        guard mal != nil, !forkast, let l = lagretTilstand, l != tilstand,
+              !navn.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        lagretTilstand = tilstand
+        send()
     }
 
     private func lagre() async {
+        send()
+        dismiss()
+    }
+
+    private func send() {
         // Som på iPhone: et beløp som ikke kan leses, sletter ikke det som var (kontroll 2026-12-22-ko-budsjett-14)
         var belop = belopTekst == vistBelop ? mal?.malbelop : tolkBelop(belopTekst)
         if belop == nil, !belopTekst.trimmingCharacters(in: .whitespaces).isEmpty { store.ugyldigBelop(belopTekst); belop = mal?.malbelop }
@@ -348,11 +372,11 @@ struct MacLangtidsmal: View {
         if let id = mal?.id { b["id"] = id }
         // Lukker med en gang og sendes i bakgrunnen med klient-id (gk-budsjett-07, -09)
         store.sendNy("langtidsmal_lagre", b)
-        dismiss()
     }
 
     private func slett() {
         guard let m = mal, !lagrer else { return }
+        forkast = true
         store.slettMalMedAngre(m.id, navn: m.navn)
         dismiss()
     }

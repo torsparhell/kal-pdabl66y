@@ -134,7 +134,7 @@ struct Sidepanel: View {
             } else if let m = data.melding {
                 Text(m).foregroundStyle(.secondary)
             } else if synk.henter {
-                HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Oppdaterer …") }.foregroundStyle(.secondary)
+                HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Oppdaterer") }.foregroundStyle(.secondary)
             } else if let o = store.oppdatert {
                 Text("Oppdatert " + o.formatted(date: .omitted, time: .shortened)).foregroundStyle(.secondary)
             }
@@ -197,7 +197,7 @@ struct LoginArk: View {
                     .onSubmit { Task { await login() } }
             }
             .formStyle(.columns)
-            if let feil { Text(feil).foregroundStyle(.red) }
+            if let feil { Text(feil).foregroundStyle(.orange) }
             HStack {
                 Button("Senere") { dismiss() }.keyboardShortcut(.cancelAction)
                 Spacer()
@@ -318,7 +318,7 @@ struct VaerBoks: View {
                     }
                 }
             } else {
-                HStack { ProgressView().controlSize(.small); Text("Henter været …") }
+                HStack { ProgressView().controlSize(.small); Text("Henter været") }
             }
         }
     }

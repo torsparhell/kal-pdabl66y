@@ -1182,7 +1182,21 @@ struct HistorikkListe: View {
             if rader.isEmpty { Text("Ingenting ennå.").foregroundStyle(.secondary) }
             ForEach(rader) { r in
                 #if os(iOS)
-                HistRadView(rad: r)
+                HStack(spacing: 4) {
+                    HistRadView(rad: r)
+                    // Synlig knapp i tillegg til sveip, som på Mac (Tor 11.12.2026: sveip er usynlig)
+                    if let e = r.chore {
+                        Button {
+                            store.chores.removeAll { $0.id == e.id }
+                            Task { await store.removeChore(e.id, entry: e) }
+                        } label: {
+                            Image(systemName: "minus.circle").foregroundStyle(.secondary)
+                                .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Fjern et feiltrykk")
+                    }
+                }
                     .swipeActions(edge: .trailing) {
                         if let e = r.chore {
                             Button(role: .destructive) {
@@ -1198,6 +1212,7 @@ struct HistorikkListe: View {
                     if let e = r.chore {
                         Button { Task { await store.removeChore(e.id) } } label: { Image(systemName: "minus.circle") }
                             .buttonStyle(.borderless)
+                            .accessibilityLabel("Fjern et feiltrykk")
                             .help("Fjern et feiltrykk")
                     }
                 }

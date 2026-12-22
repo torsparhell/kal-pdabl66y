@@ -249,9 +249,9 @@ struct ForslagKort: View {
             .alert("Ny kategori", isPresented: $visSkrivSelv) {
                 TextField("Navn", text: $nyttNavn)
                 Button("Avbryt", role: .cancel) {}
-                Button("Lagre i Variable") { Task { await lagNy(gruppe: "Variable kostnader") } }
-                Button("Lagre i Faste") { Task { await lagNy(gruppe: "Faste kostnader") } }
-            } message: { Text("Kategorien lages, og transaksjonen flyttes dit.") }
+                Button("Lag i Variable kostnader") { Task { await lagNy(gruppe: "Variable kostnader") } }
+                Button("Lag i Faste kostnader") { Task { await lagNy(gruppe: "Faste kostnader") } }
+            } message: { Text("Transaksjonen flyttes dit.") }
             .sheet(isPresented: $visRediger, onDismiss: { dismiss(); Task { await store.last() } }) {
                 TransaksjonEditor(eksisterende: t, kontoId: t.konto_id).feilBannerIArk()
             }
@@ -340,7 +340,7 @@ struct UndergrupperView: View {
         .alert("Lag egen kategori", isPresented: Binding(get: { skillUt != nil }, set: { if !$0 { skillUt = nil } })) {
             TextField("Navn", text: $navn)
             Button("Avbryt", role: .cancel) {}
-            Button("Lag") {
+            Button("Lag kategorien") {
                 if let g = skillUt {
                     store.sendNy("skill_ut", ["detalj": g.detalj, "navn": navn.isEmpty ? g.detalj : navn])
                     withAnimation(Bevegelse.snappy) { grupper.removeAll { $0.id == g.id } }

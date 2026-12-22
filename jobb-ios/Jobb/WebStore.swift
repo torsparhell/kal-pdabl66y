@@ -380,7 +380,7 @@ final class WebStore: NSObject, ObservableObject {
     func refreshPhonebook(force: Bool = false) {
         guard force || Phonebook.isStale else { return }
         phonebookPending = true
-        phonebookStatus = "Henter telefonliste …"
+        phonebookStatus = "Henter telefonlista"
         let v = view(for: .vognopptak)
         if !v.isLoading, v.url?.host?.lowercased() == "nsbas.sharepoint.com" { runPhonebookFetch(in: v) }
         // Uten innlogging i SharePoint skjedde ingenting mer, og «Henter telefonliste …» ble stående for alltid
@@ -428,7 +428,7 @@ final class WebStore: NSObject, ObservableObject {
         let v = view(for: .tpo)
         if !v.isLoading, isTPOLoggedIn(v.url) { runTPOFetch(in: v) }
         else {
-            tpoStatus = "Logger inn i TPO …"
+            tpoStatus = "Logger inn i TPO"
             // Står TPO på innloggingssiden: last den på nytt, så fyller appen inn den lagrede innloggingen
             if !v.isLoading, Date().timeIntervalSince(tpoSistInnlogging ?? .distantPast) > 120 {
                 tpoSistInnlogging = Date()
@@ -477,7 +477,7 @@ final class WebStore: NSObject, ObservableObject {
     private func runTPOFetch(in v: WKWebView) {
         guard tpoPending, let js = TPOStore.script else { return }
         tpoPending = false
-        tpoStatus = "Henter fra TPO …"
+        tpoStatus = "Henter fra TPO"
         // Tidsgrense 20 s (feiljakt 12.12): svarer ikke TPO, skal statusen ikke stå på «Henter» for alltid
         let flagg = EngangsFlagg()
         Task { @MainActor [weak self] in
@@ -507,7 +507,7 @@ final class WebStore: NSObject, ObservableObject {
                     if "\(error)".localizedCaseInsensitiveContains("innlogget"),
                        Date().timeIntervalSince(self.tpoSistInnlogging ?? .distantPast) > 120 {
                         self.tpoSistInnlogging = Date()
-                        self.tpoStatus = "Logger inn i TPO …"
+                        self.tpoStatus = "Logger inn i TPO"
                         v.load(URLRequest(url: Site.tpo.home))
                         Task { @MainActor in
                             try? await Task.sleep(for: .seconds(25))
@@ -1175,7 +1175,7 @@ extension WebStore: WKNavigationDelegate, WKUIDelegate {
         if e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled { return }
         if e.domain == "WebKitErrorDomain" { return }
         // Står det en side der fra før (f.eks. Dagsverk hentet tidligere), får den stå – bare en tom fane får feilteksten
-        if tom(s) { lastFeil[s] = e.localizedDescription }
+        if tom(s) { lastFeil[s] = Self.norskNettfeil(e, ellers: "Siden svarte med en feil") + " · feilkode \(e.code)" }
     }
 
     // Prosessen bak en side kan bli stengt av iOS i bakgrunnen – last på nytt
@@ -1277,14 +1277,14 @@ extension WebStore: WKDownloadDelegate {
     }
 
     /// Kort norsk forklaring av en nettverksfeil (localizedDescription kan være engelsk)
-    nonisolated static func norskNettfeil(_ e: NSError) -> String {
-        guard e.domain == NSURLErrorDomain else { return "Nedlastingen stoppet" }
+    nonisolated static func norskNettfeil(_ e: NSError, ellers: String = "Nedlastingen stoppet") -> String {
+        guard e.domain == NSURLErrorDomain else { return ellers }
         switch e.code {
         case NSURLErrorNotConnectedToInternet, NSURLErrorNetworkConnectionLost: return "Uten nett"
         case NSURLErrorTimedOut: return "Siden svarte ikke i tide"
         case NSURLErrorUserAuthenticationRequired, NSURLErrorUserCancelledAuthentication: return "Logget ut – logg inn og prøv igjen"
         case NSURLErrorCannotFindHost, NSURLErrorCannotConnectToHost, NSURLErrorDNSLookupFailed: return "Fant ikke serveren"
-        default: return "Nedlastingen stoppet"
+        default: return ellers
         }
     }
 }

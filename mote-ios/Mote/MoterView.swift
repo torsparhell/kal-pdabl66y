@@ -505,7 +505,7 @@ struct NyttMoteArk: View {
                             NotificationCenter.default.post(name: .moteArkivert, object: id)
                         }
                     } footer: {
-                        Text("Møtet tas ut av møtelista. Sakene, notatene, standpunktene, dokumentene og opptakene beholdes og dukker fortsatt opp i søk. Du henter det tilbake fra «Arkiverte møter» nederst i møtelista.")
+                        Text("Møtet tas ut av møtelista. **Ingenting slettes**, og alt finnes i søk.\nHent det tilbake fra «Arkiverte møter» nederst i lista.")
                     }
                 }
             }
@@ -540,6 +540,8 @@ struct NyttMoteArk: View {
         }
         .feilbanner()
         .presentationDetents([.medium, .large])
+        // Nytt møte: et sveip ned mister ikke det han har skrevet – bare «Avbryt» forkaster
+        .interactiveDismissDisabled(endre == nil && !(tittel + organ + sted).isEmpty)
         .macArk()
         .onAppear {
             guard !fyltUt, let id = endre, let m = store.mote(id) else { return }

@@ -13,6 +13,7 @@ Dekker til og med: Nettoformue sier fra når en konto er skjult (13.12.2026) og 
 - **Indre skjerm:** kategorien åpnes i `.inspector` til høyre, ikke som ark. (Vedtatt)
 - **Skjulte kontoer:** «Skjul» virker med en gang med angreboble («Sparekonto skjult  Angre», 6 s). Innstillinger → «Skjulte kontoer  N ›» under Kategorier åpner lista med «Vis igjen»; Mac har knappen «Skjulte kontoer  N» i Kontoer-fanen. (Skjulte kontoer)
 - **Nettoformue:** grå fotnote «Uten N skjulte kontoer» under Nettoformue bare når noe er skjult; trykk åpner den samme `SkjulteKontoerView`. Mac har ingen nettoformue-sum, så ingen fotnote der. (Nettoformue sier fra når en konto er skjult)
+- **Autolagring og ord (22.12.2026):** eksisterende mål og transaksjoner lagres av seg selv på iPhone og Mac («Ferdig», ikke Avbryt/Lagre). Nye forkastes bare med «Avbryt». Det heter «Endre navn». Hake på raden godkjenner på kontosiden.
 - **«Bruk alltid for» / «Husk valget»:** av fra start på iPhone og Mac. Uten fast regel foreslås kategorien fra sist. Mac forklarer på og av når pekeren holdes over. (Faste regler bare når Tor slår dem på, 22.12.2026)
 
 # Historikk – beslutningene slik de ble tatt, eldst først

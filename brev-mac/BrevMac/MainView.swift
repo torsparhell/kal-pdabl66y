@@ -233,12 +233,12 @@ struct MainView: View {
     private var bodyLag3: some View {
         bodyLag2
         // «Send til Fiken» uten adresse: spør om den, lagre den og send (som på iPhone)
-        .alert("Fiken-adressen til NLF Oslo", isPresented: Binding(
+        .alert("Fiken-adressen", isPresented: Binding(
             get: { mail.fikenAddressPrompt != nil },
             set: { if !$0 { mail.fikenAddressPrompt = nil } })
         ) {
-            TextField("navn@innboks.fiken.no", text: $fikenAddress)
-            Button("Send") {
+            TextField("navn@fiken.no", text: $fikenAddress)
+            Button("Lagre og send til Fiken") {
                 let item = mail.fikenAddressPrompt
                 settings.fikenAddress = fikenAddress.trimmingCharacters(in: .whitespaces)
                 mail.fikenAddressPrompt = nil
@@ -247,7 +247,7 @@ struct MainView: View {
             .disabled(!fikenAddress.contains("@"))
             Button("Avbryt", role: .cancel) {}
         } message: {
-            Text("Finn adressen i Fiken under Innboks. Brev husker den til neste gang.")
+            Text("Adressen i foreningens Fiken som fakturaer videresendes til. Den lagres i Innstillinger → Fiken.")
         }
         // Feilbanner øverst i stedet for popupen «Det gikk ikke» (designgjennomgang 20.12.2026)
         .brevFeilbanner(mail)

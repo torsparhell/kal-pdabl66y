@@ -163,7 +163,7 @@ struct KontoInnst: View {
     @State private var kontoMelding = ""
     var body: some View {
         Form {
-            LabeledContent("Innlogget som", value: store.innlogget ? (API.shared.email ?? "") : "Ikke logget inn")
+            LabeledContent("Logget inn som", value: store.innlogget ? (API.shared.email ?? "") : "Ikke logget inn")
             if store.innlogget {
                 Button("Logg ut", role: .destructive) {
                     // Utlogging tømmer køen: spør først når noe ikke er sendt (feiljakt gj-b22-04, samme mønster som Gjøreliste)

@@ -87,7 +87,7 @@ struct RulesListView: View {
         .navigationTitle("Regler")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button { editing = MailRule() } label: { Image(systemName: "plus") }
+                Button { editing = MailRule() } label: { Label("Ny regel", systemImage: "plus") }
             }
             // Synlig «Endre» for rekkefølge og sletting – sveip og langt trykk-dra alene er usynlig (Tor 12.12.2026)
             ToolbarItem(placement: .topBarTrailing) { EndreKnapp(modus: $endrer) }
@@ -153,7 +153,7 @@ struct FiltersListView: View {
         .navigationTitle("Filtre")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button { editing = SmartFilter() } label: { Image(systemName: "plus") }
+                Button { editing = SmartFilter() } label: { Label("Nytt filter", systemImage: "plus") }
             }
             ToolbarItem(placement: .topBarTrailing) { EndreKnapp(modus: $endrer) }
         }

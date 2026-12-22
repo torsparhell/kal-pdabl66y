@@ -70,7 +70,7 @@ struct IDag: View {
                         Button { visDagsform = true } label: { Label("Start", systemImage: "play.fill") }
                             .buttonStyle(.borderedProminent)
                     } else {
-                        Button { lager.visOkt = true } label: { Label("Fortsett", systemImage: "figure.strengthtraining.traditional") }
+                        Button { lager.visOkt = true } label: { Label("Til økta", systemImage: "figure.strengthtraining.traditional") }   // sjekk-ok: verktøylinja – systemet viser symbolet
                             .buttonStyle(.borderedProminent)
                     }
                 }

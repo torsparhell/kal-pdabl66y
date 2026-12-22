@@ -338,7 +338,7 @@ struct OmMetoden: View {
                     Text("Jul, ferie, tannlege og årsavgifter kommer ikke som overraskelser. Gi kategoriene et mål («spar 6 000 kr innen desember»), så viser appen hva du må sette av hver måned.")
                 }
                 Section("3. Tilpass deg når livet skjer") {
-                    Text("Brukte du mer enn planlagt? Flytt penger fra en annen kategori. Det er ikke å feile, det er å budsjettere. Sveip på en rød kategori for å dekke den.")
+                    Text("Brukte du mer enn planlagt? Flytt penger fra en annen kategori. Det er ikke å feile, det er å budsjettere. Trykk på en oransje kategori og velg «Dekk overforbruket».")
                 }
                 Section("4. La pengene eldes") {
                     Text("Pengealderen viser hvor mange dager det går fra en krone kommer inn til den brukes. Målet er å leve på forrige måneds lønn, ca. 30 dager.")

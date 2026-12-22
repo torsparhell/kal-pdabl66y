@@ -54,7 +54,7 @@ struct GjorelisteInnloggingView: View {
                             jobber = true; feil = nil
                             do { try await GjorelisteInnlogging.loggInn(epost: epost, passord: passord); som = GjorelisteInnlogging.innloggetSom ?? epost; passord = "" }
                             catch {
-                                feil = "Fikk ikke logget inn: " + error.localizedDescription
+                                feil = "Fikk ikke logget inn: " + MailStore.describe(error)
                                 Feillogg.logg("gjoreliste-innlogging", feil ?? "", detaljer: ["feil": String(describing: error)])
                             }
                             jobber = false

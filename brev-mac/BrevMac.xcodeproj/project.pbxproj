@@ -51,7 +51,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 0.192;
+				MARKETING_VERSION = 0.194;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.brev;
 				PRODUCT_NAME = Brev;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -63,7 +63,7 @@
 			isa = XCConfigurationList; buildConfigurations = ( B4C1183A8AD5E25BACB942F6, F7ECDD0E9B82977550FDA2B1, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;
 		};
 		6C88B4AC4B877BDD40E199A4 = {
-			isa = PBXProject; attributes = { BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 2600; LastUpgradeCheck = 2600; TargetAttributes = { 95A25081A629A6F24AB3467A = { CreatedOnToolsVersion = 26.0; }; }; }; buildConfigurationList = 613905677DE2A5DB03025CD5; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = ( en, Base, nb, ); mainGroup = E14B712468FEE2CE30489AFB; minimizedProjectReferenceProxies = 1; packageReferences = ( D87E0ADF669355ECB7E3BF57, FE0000000000000000000001, ); preferredProjectObjectVersion = 77; productRefGroup = 78D842DE58BABC91567DBF8E; projectDirPath = ""; projectRoot = ""; targets = ( 95A25081A629A6F24AB3467A, );
+			isa = PBXProject; attributes = { BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 2600; LastUpgradeCheck = 2600; TargetAttributes = { 95A25081A629A6F24AB3467A = { CreatedOnToolsVersion = 26.0; }; }; }; buildConfigurationList = 613905677DE2A5DB03025CD5; developmentRegion = nb; hasScannedForEncodings = 0; knownRegions = ( en, Base, nb, ); mainGroup = E14B712468FEE2CE30489AFB; minimizedProjectReferenceProxies = 1; packageReferences = ( D87E0ADF669355ECB7E3BF57, FE0000000000000000000001, ); preferredProjectObjectVersion = 77; productRefGroup = 78D842DE58BABC91567DBF8E; projectDirPath = ""; projectRoot = ""; targets = ( 95A25081A629A6F24AB3467A, );
 		};
 		78D842DE58BABC91567DBF8E = {
 			isa = PBXGroup; children = ( 96A6B885C262E770A37A8C2D, ); name = Products; sourceTree = "<group>";
@@ -93,7 +93,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 0.192;
+				MARKETING_VERSION = 0.194;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.brev;
 				PRODUCT_NAME = Brev;
 				SWIFT_EMIT_LOC_STRINGS = YES;

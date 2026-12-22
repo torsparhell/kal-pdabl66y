@@ -17,8 +17,17 @@ struct OutboxView: View {
             List {
                 ForEach(mail.outbox) { entry in
                     // Trykk på e-posten for å rette den (Tor 2.12.2026: trykk gjorde ingenting)
-                    Button { if entry.delivered != true { edit(entry) } } label: { row(entry) }
-                        .buttonStyle(.plain)
+                    HStack(spacing: 4) {
+                        Button { if entry.delivered != true { edit(entry) } } label: { row(entry) }
+                            .buttonStyle(.plain)
+                        // Synlig vei til valgene, ikke bare sveip (Tor 11.12.2026; unntaket gjelder bare e-postlista)
+                        Menu { valg(entry) } label: {
+                            Image(systemName: "ellipsis").foregroundStyle(.secondary)
+                                .frame(width: 44, height: 44).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Flere valg")
+                    }
                         .swipeActions(edge: .trailing) {
                             Button(role: .destructive) { slett(entry) } label: {
                                 Label("Slett", systemImage: "trash")
@@ -40,15 +49,7 @@ struct OutboxView: View {
                                 .tint(Theme.accent)
                             }
                         }
-                        .contextMenu {
-                            if entry.delivered != true {
-                                Button { sendNow(entry) } label: { Label("Send nå", systemImage: "paperplane") }
-                            }
-                            if entry.delivered != true {
-                                Button { edit(entry) } label: { Label("Rediger", systemImage: "pencil") }
-                            }
-                            Button(role: .destructive) { slett(entry) } label: { Label("Slett", systemImage: "trash") }
-                        }
+                        .contextMenu { valg(entry) }
                 }
             }
             .listStyle(.insetGrouped)
@@ -92,6 +93,14 @@ struct OutboxView: View {
         }
     }
 
+    @ViewBuilder private func valg(_ entry: OutboxEntry) -> some View {
+        if entry.delivered != true {
+            Button { sendNow(entry) } label: { Label("Send nå", systemImage: "paperplane") }
+            Button { edit(entry) } label: { Label("Rediger", systemImage: "pencil") }
+        }
+        Button(role: .destructive) { slett(entry) } label: { Label("Slett", systemImage: "trash") }
+    }
+
     /// Slett med en gang, med angreboble (designgjennomgang 20.12.2026)
     private func slett(_ entry: OutboxEntry) {
         guard let a = mail.slettFraUtboksMedAngre(entry.id) else { return }
@@ -121,7 +130,6 @@ struct OutboxView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(recipients(entry))
                     .font(.headline)
-                    .lineLimit(1)
                 Spacer(minLength: 6)
                 Text(entry.created, format: .dateTime.hour().minute())
                     .font(.footnote)
@@ -129,11 +137,12 @@ struct OutboxView: View {
             }
             Text(entry.subject.isEmpty ? "(uten emne)" : entry.subject)
                 .font(.subheadline)
-                .lineLimit(1)
             status(entry)
                 .font(.footnote)
         }
         .padding(.vertical, 2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 

@@ -116,7 +116,7 @@ struct NotificationSettingsView: View {
             } header: {
                 Text("Varsel med en gang")
             } footer: {
-                Text("En server sjekker innboksene hvert minutt og varsler selv om Brev er lukket. Passordet og Google-innloggingen lagres kryptert i Supabase. E-post som en regel rydder bort, varsles ikke.")
+                Text("**Varsler hvert minutt**, også når Brev er lukket.\nE-post som en regel rydder bort, varsles ikke.\nPassordet og Google-innloggingen lagres kryptert på serveren.")
             }
 
             Section {
@@ -126,7 +126,7 @@ struct NotificationSettingsView: View {
                         manager.updateBadge(unread: mail.items.filter { !$0.isSeen }.count, enabled: on)
                     }
             } footer: {
-                Text("Brev sjekker e-posten i bakgrunnen når iOS tillater det – som regel hvert 15.–60. minutt, oftere jo mer du bruker appen. Varsler kan derfor komme litt etter at e-posten kom.")
+                Text("**Uten «Ekte push»** sjekker Brev e-posten når iOS tillater det, som regel hvert 15.–60. minutt.\nVarsler kan derfor komme litt sent.")
             }
 
             Section {

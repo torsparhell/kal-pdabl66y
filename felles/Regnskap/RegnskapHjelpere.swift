@@ -197,7 +197,7 @@ struct FilVisning: View {
             if let url {
                 BilagFilVisning(url: url)
             } else if let feil {
-                ContentUnavailableView("Kunne ikke åpne filen", systemImage: "doc.questionmark", description: Text(feil))
+                ContentUnavailableView("Kunne ikke åpne fila", systemImage: "doc.questionmark", description: Text(feil))
             } else {
                 Venter(fikenUrl != nil || bilag != nil ? "Henter bilaget fra Fiken" : lokal != nil ? "Åpner vedlegget" : "Henter vedlegget fra e-posten")
             }

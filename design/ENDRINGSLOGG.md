@@ -1302,3 +1302,17 @@ Hele beskrivelsen: `brev-windows/DESIGN.md` «Ni ting uten skisse». Ikke prøvd
 ## 22.12.2026 – Budsjett iOS 0.4.9 / Mac 1.0.15: «Bruk alltid for» er av fra start
 - «Bruk alltid for «…»» og «Husk valget» er av fra start på iPhone, som på Mac. Mac forklarer på og av når pekeren holdes over bryteren (Tor 22.12.2026). Angre: sett `husk = true` i TransaksjonEditor.swift og ForslagView.swift.
 - Brev Windows og Mac 22.12.2026: åpner alltid i Innboks, ikke i postkassen som var i bruk sist (Tor 22.12.2026). Angre: revert «åpner alltid i Innboks».
+
+## 22.12.2026 – Designgjennomgang av alle Tors apper: rene regelbrudd rettet
+Brev 0.236 / 0.194, Almanakk 0.13.74 / 0.11.68, Budsjett 0.4.11 / 1.0.17, Jobb 0.4.49, Møter 0.8.59 / 0.4.56, Hjem 0.3.24 / 1.0.23, Gjøreliste 1.6.17 / 1.2.17, Løft 0.4.13, Ro 0.1.11, Regnskap 2.44 / 1.1.98. Ikke bestilt punkt for punkt av Tor: hver ting retter et brudd på en regel han har gitt. Ingen skjermer er flyttet eller tegnet om. Ikke prøvd på telefon.
+- **Norsk overalt (30.11):** Brev, Almanakk (iPhone og Mac) og Møter på Mac var satt opp som engelske apper, så systemets egne ting (Slett ved sveip, Kopier/Lim inn, datovelgeren, systemfeil) kunne stå på engelsk. Nå norsk, som de andre appene.
+- **Feil på norsk (13.12):** Brev viser ikke lenger rå engelsk tekst fra e-postserveren; den rå teksten ligger i `app_feil`. Samme for innlogging (felles), Lokhjelp og sider som ikke åpnes i Jobb, og tekniske råd i Hjem («HA_TOKEN i Supabase»). Gjøreliste sier ikke lenger «Noe gikk galt».
+- **Bokser (9.12):** uten tittel og forklaring der knappene kan si alt: endre/lagre hendelse med gjentakelse eller deltakere, flytte hendelse (Mac), fjerne konto, meld av, bildestørrelse, slett alt i Jobb. Knappene sier hele handlingen («Endre hele serien», «Meld meg av e-poster fra …», «Lag kategorien», «Lagre det nye navnet»). «Fortsett» alene er borte (Brev konto på pause, Løft).
+- **Aldri kuttet tekst (9.12/11.12):** Utboks, angre-boblen for skjult hendelse, «til»-linja i opprinnelig e-post, «Samme dag» i kalenderforslaget, treff i Lag regel, navn på reaksjoner. Prikker fjernet fra «Henter …» i Hjem og Jobb.
+- **Synlig knapp (11.12):** Godkjenn på kontosiden i Budsjett, tre prikker på radene i Utboks (Brev), fjern feiltrykk i Historikk (Gjøreliste iPhone, som på Mac).
+- **Autolagring (7.12):** langtidsmål og kategorimål i Budsjett Mac lagres når de lukkes, som på iPhone (langtidsmål har «Ferdig», ikke Avbryt/Lagre). Interne adresser i Jobb lagres når appen legges bort. Nye ting i Budsjett, Møter og Ro går ikke tapt ved et sveip ned; bare «Avbryt» forkaster, som i Almanakk og Hjem.
+- **Rødt (12.12):** feilmeldinger i Hjem og på reaksjoner i Brev er oransje. **Grå tekst (21.12):** lange forklaringer i innstillingene i Brev og Almanakk og ved «Arkiver møtet» er delt opp.
+- **Samme ord for det samme:** «Endre navn» (Budsjett sa «Gi nytt navn»), «Logget inn som» (Hjem sa «Innlogget»), «Del opp på flere kategorier», «Nådd» og «Følg saldoen til» likt på iPhone og Mac, «Hvem snakker?» likt i Møter.
+- **VoiceOver:** navn på knapper med bare symbol i Brev, kalenderen, Hjem Mac, Gjøreliste og Budsjett.
+- Designsjekkens grunnlinje er senket for Almanakk, Brev, Budsjett Mac, Løft og felles.
+- Angre: revert commiten «Design: rene brudd på Tors regler rettet».

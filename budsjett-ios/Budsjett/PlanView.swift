@@ -285,6 +285,7 @@ struct LangtidsmalEditor: View {
                     ToolbarItem(placement: .confirmationAction) { Button("Ferdig") { dismiss() } }
                 }
             }
+            .interactiveDismissDisabled(mal == nil && !(navn + belopTekst + notat).isEmpty)
             .onDisappear { if mal != nil && !forkast { lagre() } }
             .onChange(of: fase) { _, ny in if ny == .background && mal != nil && !forkast { lagre() } }
             .onAppear {

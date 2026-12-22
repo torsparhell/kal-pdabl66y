@@ -67,7 +67,7 @@ private struct GeneralPane: View {
             } header: {
                 Text("Fiken")
             } footer: {
-                Text("Høyreklikk en faktura → **Send til Fiken**. E-posten videresendes hit med vedleggene.\n\nHvilke e-poster som får forslaget, avgjør Claude: avsender, emne, filnavn og et utdrag av teksten sendes dit av seg selv for e-post som ser ut som et bilag, i alle kontoene.")
+                Text("Høyreklikk en faktura → **Send til Fiken**. E-posten videresendes hit med vedleggene.\n\n**Claude velger** hvilke e-poster som får det.\nAvsender, emne, filnavn og litt av teksten sendes dit av seg selv når e-posten ligner et bilag, i alle kontoene.")
                     .font(.callout).foregroundStyle(.secondary)
             }
             Section {
@@ -186,9 +186,9 @@ private struct AccountsPane: View {
                     .disabled(selected == nil)
                     .help("Slett kontoen")
                     .padding(6)
-                    .confirmationDialog("Slette kontoen fra Brev?",
+                    .confirmationDialog("",
                                         isPresented: Binding(get: { sletterKonto != nil }, set: { if !$0 { sletterKonto = nil } }),
-                                        titleVisibility: .visible, presenting: sletterKonto) { acc in
+                                        titleVisibility: .hidden, presenting: sletterKonto) { acc in
                         Button("Slett kontoen fra Brev", role: .destructive) {
                             accounts.delete(acc)
                             mail.reset(acc.id)

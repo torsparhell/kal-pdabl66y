@@ -274,7 +274,7 @@ struct MacComposeView: View {
                             isPresented: Binding(get: { mangler != nil }, set: { if !$0 { mangler = nil } }),
                             titleVisibility: .visible) {
             Button("Legg ved fil") { mangler = nil; velgerFiler = true }
-            Button("Send likevel") {
+            Button(mangler?.1 == nil ? "Send uten vedlegg" : "Planlegg uten vedlegg") {
                 let tid = mangler?.1
                 mangler = nil
                 send(at: tid, sjekket: true)
@@ -283,16 +283,14 @@ struct MacComposeView: View {
         }
         .confirmationDialog("Bildestørrelse", isPresented: Binding(get: { bildeValg != nil },
                                                                    set: { if !$0 { bildeValg = nil } }),
-                            titleVisibility: .visible, presenting: bildeValg) { valg in
-            Button("Krymp (\(LimInnBilde.Valg.mb(valg.ny)))") {
+                            titleVisibility: .hidden, presenting: bildeValg) { valg in
+            Button("Krymp bildene og send (\(LimInnBilde.Valg.mb(valg.ny)))") {
                 send(at: valg.tid, sjekket: true, vedlegg: valg.krympet)
             }
-            Button("Originalstørrelse (\(LimInnBilde.Valg.mb(valg.original)))") {
+            Button("Send i full størrelse (\(LimInnBilde.Valg.mb(valg.original)))") {
                 send(at: valg.tid, sjekket: true, vedlegg: context.alleVedlegg)
             }
             Button("Avbryt", role: .cancel) {}
-        } message: { _ in
-            Text("Krympede bilder er lettere å sende og åpne, og ser like bra ut på skjerm.")
         }
     }
 

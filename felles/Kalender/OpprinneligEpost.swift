@@ -321,7 +321,7 @@ struct OpprinneligEpostIHendelsen: View {
                 Text(Self.tid(e.dato)).font(.caption).foregroundStyle(.secondary)
             }
             if !e.til.isEmpty {
-                Text("til " + e.til).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text("til " + e.til).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             if !e.tekst.isEmpty {
                 #if os(macOS)
@@ -357,7 +357,7 @@ struct OpprinneligEpostIHendelsen: View {
                             Button { apne(e) } label: {
                                 Label(navn, systemImage: navn.lowercased().hasSuffix(".pdf") ? "doc.richtext" : "paperclip")
                                     .font(.caption)
-                                    .lineLimit(1)
+                                    .lineLimit(1)   // kutt-ok: ruller sidelengs, så hele navnet får plass
                                     .padding(.horizontal, 8)
                                     .padding(.vertical, 5)
                                     .background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 8, style: .continuous))

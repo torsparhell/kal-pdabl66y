@@ -84,7 +84,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Månedsvisning")
                 } footer: {
-                    Text("Færre uker gir høyere dagsruter med plass til flere hendelser. Bursdager er hendelser med «bursdag» i navnet eller beskrivelsen. Liste-knappen bytter mellom måned og en liste med ukestripe.")
+                    Text("**Færre uker** gir plass til flere hendelser per dag.\n**Bursdager** er hendelser med «bursdag» i navnet eller beskrivelsen.\n**Liste-knappen** bytter mellom måned og liste.")
                 }
 
                 // Tor 7.12.2026: velg hvordan klokkeslettene står i ukevisningen på klokka

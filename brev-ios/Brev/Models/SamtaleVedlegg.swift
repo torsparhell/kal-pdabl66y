@@ -294,7 +294,7 @@ struct SamtaleVedlegg: View {
         } catch {
             Feillogg.logg("Legg vedlegg i møtet", error.localizedDescription,
                           detaljer: ["fil": fil.navn, "mote": møte.id, "kode": Self.kode(error)])
-            feil = VedleggFeil(tekst: "Fikk ikke lagt vedlegget i møtet: " + error.localizedDescription,
+            feil = VedleggFeil(tekst: "Fikk ikke lagt vedlegget i møtet: " + MailStore.describe(error),
                                kode: Self.kode(error), provIgjen: { await leggIMøtet(fil, møte) })
         }
     }
@@ -308,7 +308,7 @@ struct SamtaleVedlegg: View {
         catch {
             Feillogg.logg("Angre vedlegg i møtet", error.localizedDescription, detaljer: ["dokument": dok, "kode": Self.kode(error)])
             withAnimation(.snappy) { lagtInn[fil.id] = dok }
-            feil = VedleggFeil(tekst: "Fikk ikke tatt vedlegget ut av møtet igjen: " + error.localizedDescription,
+            feil = VedleggFeil(tekst: "Fikk ikke tatt vedlegget ut av møtet igjen: " + MailStore.describe(error),
                                kode: Self.kode(error), provIgjen: { await angre(fil, dok) })
         }
     }

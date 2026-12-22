@@ -398,7 +398,7 @@ struct JulegaverView: View {
                 .listStyle(.inset)
             case .ikkeOppsatt:
                 ContentUnavailableView("Julegavearket er ikke koblet til", systemImage: "gift",
-                                       description: Text("Følg oppskriften «julegaveark-oppsett.txt» (Apps Script og to nøkler i Supabase)."))
+                                       description: Text("Be Claude koble til julegavearket, så vises det her."))
             case .feil(let f):
                 ContentUnavailableView("Fikk ikke hentet julegavearket", systemImage: "exclamationmark.triangle", description: Text(f))
             case .henter:
@@ -442,7 +442,7 @@ struct HusetView: View {
                 }
             case .ikkeOppsatt:
                 ContentUnavailableView("Home Assistant er ikke koblet til", systemImage: "house",
-                                       description: Text("Legg inn HA_URL og HA_TOKEN i Supabase."))
+                                       description: Text("Be Claude koble til huset, så vises det her."))
             case .feil(let f):
                 ContentUnavailableView("Får ikke kontakt med Home Assistant", systemImage: "wifi.exclamationmark", description: Text(f))
             case .henter:
