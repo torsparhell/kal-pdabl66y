@@ -70,7 +70,7 @@ enum Regler {
         var skyId = Set<UUID>()
         for s in sky where !slettet.contains(s.id) {
             skyId.insert(s.id)
-            if behold.contains(s.id), let l = lokaltPaaId[s.id] { ut.append(l); continue }
+            if let l = lokaltPaaId[s.id], behold.contains(s.id) || l.venter != nil { ut.append(l); continue }   // venter = ny tekst som ikke er tolket ennå
             if let l = lokaltPaaId[s.id], likt(l, s) { ut.append(l); continue }   // samme innhold: behold utgaven skjermen viser
             ut.append(s)
         }

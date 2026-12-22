@@ -53,6 +53,14 @@ final class Lager: ObservableObject {
         maltider = les("maltider.json") ?? []
         profil = les("profil.json") ?? Profil()
         ko = les("ko.json") ?? Ko()
+        // Bilder av måltider som er slettet, ryddes ved neste oppstart (Angre trenger dem til da)
+        let brukes = Set(maltider.map { "\($0.id.uuidString).jpg" }), mappe = Self.mappe.appendingPathComponent("bilder")
+        Self.skriveko.async {
+            for f in (try? FileManager.default.contentsOfDirectory(at: mappe, includingPropertiesForKeys: nil)) ?? [] where !brukes.contains(f.lastPathComponent) && f.pathExtension == "jpg" {
+                let laget = (try? f.resourceValues(forKeys: [.creationDateKey]))?.creationDate ?? .distantPast
+                if laget < Date().addingTimeInterval(-86_400) { try? FileManager.default.removeItem(at: f) }
+            }
+        }
     }
 
     // MARK: Lagring på telefonen
