@@ -115,6 +115,11 @@ final class MaanedTester: XCTestCase {
         XCTAssertEqual(Fmt.iso(tid("2026-12-15 12:00").forsteIManed.leggTilManeder(1)), "2027-01-01")
     }
 
+    func testManederTilErLikIUtlandet() {
+        XCTAssertEqual(tid("2026-12-22").manederTil(tid("2027-07-10")), 7)   // over sommertid; kjøres også i Tokyo
+        XCTAssertEqual(tid("2027-07-10").manederTil(tid("2027-12-01")), 5)
+        XCTAssertEqual(tid("2026-12-31 23:59").manederTil(tid("2027-01-01")), 1)
+    }
     func testTrendErSnittAvHoystTolvMaaneder() {
         let m = (1...14).map { Fmt.iso(tid("2025-12-01").leggTilManeder($0)) }
         let h = Historikk(maneder: m, utgifter: m.enumerated().map { .init(maned: $1, kategori_id: "a", kategori: "A", gruppe: nil, sum: Double($0)) }, inntekt: [],
@@ -185,6 +190,31 @@ final class BudsjettKoTester: XCTestCase {
         await s.sendKo()
         XCTAssertNotNil(id)
         XCTAssertEqual(FalsktNett.kall.first?.json["ny_id"] as? String, id)
+    }
+
+    /// Skjemaet sto åpent mens betalingen ble ført: den gamle datoen skal ikke legges tilbake (kontroll 2026-12-22-slutt-apper-1)
+    func testPlanlagtSomErFortMensSkjemaetStoAapentForesIkkeIgjen() async {
+        let l = PlanlagteLager()
+        let apnet = Planlagt(id: "p", konto_id: "k", belop: -9000, motpart: "Test", neste: "2026-12-22")
+        var naa = apnet; naa.neste = "2027-01-22"
+        l.alle = [naa]
+        FalsktNett.sett { _ in (200, "{}") }
+        var endret = apnet; endret.notat = "nytt"
+        await l.lagre(endret, apnet: apnet, s)
+        let k = FalsktNett.kall.first { $0.url.lastPathComponent == "planlagt_lagre" }
+        XCTAssertEqual(k?.json["neste"] as? String, "2026-12-22")
+        XCTAssertEqual(k?.json["neste_sett"] as? String, "2026-12-22", "serveren beholder datoen sin når de to er like")
+        XCTAssertEqual(l.alle.first?.neste, "2027-01-22"); XCTAssertEqual(l.alle.first?.notat, "nytt")
+        endret.neste = "2027-02-01"
+        await l.lagre(endret, apnet: apnet, s)
+        XCTAssertEqual(l.alle.first?.neste, "2027-02-01", "en dato Tor har valgt selv, gjelder")
+    }
+
+    /// ⌘Q på Mac: det som er skrevet i et skjema, ligger i køen på disk (kontroll 2026-12-22-slutt-apper-3)
+    func testAvslutningLeggerMaaletIKoen() {
+        Store.avslutter = true; defer { Store.avslutter = false }
+        s.sendNy("langtidsmal_lagre", ["navn": "Ferie"])
+        XCTAssertEqual(BudsjettKo.les().map(\.handling), ["langtidsmal_lagre"])
     }
 
     func testServerfeilBeholderAvvistTasUt() async {
