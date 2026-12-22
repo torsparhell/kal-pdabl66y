@@ -11,19 +11,23 @@ struct MacEventEditor: View {
     @State private var originalRecurrence: RecurrenceRule?
     @State private var recurrenceLoaded: Bool
     @State private var newAttendee = ""
-    @State private var saving = false
     @State private var askScope = false
     @State private var askSend = false
     @State private var chosenScope: EditScope = .all
     @FocusState private var tittelFokus: Bool
     @State private var tolkning: TittelTolkning
     @State private var tolketSlutt: Date?
+    /// Det som skrives, lagres mens Tor skriver, som på iPhone (feiljakt gk-felles-1-5)
+    @State private var apnet: EventDraft
+    @State private var kladd = Kladdvakt()
 
     var onSaved: ((String?) -> Void)?
 
     init(draft: EventDraft, calendarKey: String? = nil, onSaved: ((String?) -> Void)? = nil) {
-        _draft = State(initialValue: draft)
-        _calendarKey = State(initialValue: calendarKey ?? draft.existing?.calendarKey ?? "")
+        let gammel = Hendelseskladder.hent(for: draft)
+        _draft = State(initialValue: gammel?.draft ?? draft)
+        _apnet = State(initialValue: draft)
+        _calendarKey = State(initialValue: gammel?.kalender ?? calendarKey ?? draft.existing?.calendarKey ?? "")
         _originalRecurrence = State(initialValue: draft.recurrence)
         _recurrenceLoaded = State(initialValue: draft.recurrence != nil || draft.existing?.recurring != true)
         _tolkning = State(initialValue: TittelTolkning(draft))
@@ -120,19 +124,15 @@ struct MacEventEditor: View {
         .frame(width: 520, height: 640)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("Avbryt") { dismiss() }
+                Button("Avbryt") { kladd.slutt(draft); dismiss() }
             }
             ToolbarItem(placement: .confirmationAction) {
-                if saving {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Button(isEditing ? "Lagre" : "Legg til") {
-                        if !isEditing { draft.title = tolkning.ferdigTittel(draft.title) }
-                        startSave()
-                    }
-                        // Ikke tittelkrav: iPhone lar deg lagre uten tittel, og utgavene skal virke likt (gjennomgang 21.12.2026)
-                        .disabled(calendar.calendar(calendarKey) == nil || !recurrenceLoaded)
+                Button(isEditing ? "Lagre" : "Legg til") {
+                    if !isEditing { draft.title = tolkning.ferdigTittel(draft.title) }
+                    startSave()
                 }
+                // Ikke tittelkrav: iPhone lar deg lagre uten tittel, og utgavene skal virke likt (gjennomgang 21.12.2026)
+                .disabled(calendar.calendar(calendarKey) == nil || !recurrenceLoaded)
             }
         }
         .confirmationDialog("Endre", isPresented: $askScope, titleVisibility: .hidden) {   // knappene sier hele handlingen, som i SlettValg
@@ -168,6 +168,7 @@ struct MacEventEditor: View {
             }
             draft.end = draft.end.addingTimeInterval(new.timeIntervalSince(old))
         }
+        .hendelseskladd(draft, apnet: apnet, kalender: calendarKey, vakt: kladd)
         .onAppear { if !isEditing { tittelFokus = true } }
         .task {
             await calendar.loadCalendarsIfNeeded()
@@ -306,6 +307,7 @@ struct MacEventEditor: View {
         var d = draft
         d.title = d.title.trimmingCharacters(in: .whitespaces)
         let id = calendar.lagreIBakgrunnen(d, in: target, scope: chosenScope, send: send)
+        kladd.slutt(draft)
         tillegg.lagret(d)
         onSaved?(id)
         dismiss()
@@ -317,41 +319,11 @@ struct MacRecurrenceEditor: View {
     @Binding var rule: RecurrenceRule?
     @State private var custom = false
 
-    enum Preset: String, CaseIterable, Identifiable {
-        case none, daily, weekly, biweekly, monthly, yearly, custom
-        var id: String { rawValue }
-        var title: String {
-            switch self {
-            case .none: return "Aldri"
-            case .daily: return "Hver dag"
-            case .weekly: return "Hver uke"
-            case .biweekly: return "Annenhver uke"
-            case .monthly: return "Hver måned"
-            case .yearly: return "Hvert år"
-            case .custom: return "Egendefinert"
-            }
-        }
-    }
-
-    private var preset: Preset {
-        guard let r = rule else { return .none }
-        if custom { return .custom }
-        let simpleWeek = r.byDay.count <= 1 && r.extra.isEmpty
-        switch (r.frequency, r.interval) {
-        case (.daily, 1) where r.extra.isEmpty: return .daily
-        case (.weekly, 1) where simpleWeek: return .weekly
-        case (.weekly, 2) where simpleWeek: return .biweekly
-        case (.monthly, 1) where r.extra.isEmpty && r.byDay.isEmpty: return .monthly
-        case (.yearly, 1) where r.extra.isEmpty: return .yearly
-        default: return .custom
-        }
-    }
-
-    private static let dager: [(String, String)] = [("MO", "M"), ("TU", "T"), ("WE", "O"), ("TH", "T"), ("FR", "F"), ("SA", "L"), ("SU", "S")]
+    private var preset: GjentakelseValg { .finn(rule, egendefinert: custom) }
 
     var body: some View {
         Picker("Gjentas", selection: Binding(get: { preset }, set: apply)) {
-            ForEach(Preset.allCases) { Text($0.title).tag($0) }
+            ForEach(GjentakelseValg.allCases) { Text($0.title).tag($0) }
         }
         if let r = rule {
             if preset == .custom {
@@ -364,21 +336,17 @@ struct MacRecurrenceEditor: View {
                 if r.frequency == .weekly {
                     LabeledContent("Dager") {
                         HStack(spacing: 4) {
-                            ForEach(Self.dager, id: \.0) { kode, bokstav in
+                            ForEach(GjentakelseValg.dager, id: \.0) { kode, bokstav in
                                 Toggle(bokstav, isOn: Binding(
                                     get: { r.byDay.contains(kode) },
-                                    set: { på in
-                                        var d = rule?.byDay ?? []
-                                        if på { d.append(kode) } else { d.removeAll { $0 == kode } }
-                                        rule?.byDay = Self.dager.map(\.0).filter { d.contains($0) }
-                                    }))
+                                    set: { _ in rule?.veksle(dag: kode) }))
                                 .toggleStyle(.button)
                             }
                         }
                     }
                 }
             }
-            Picker("Slutter", selection: Binding(get: { endMode }, set: setEndMode)) {
+            Picker("Slutter", selection: Binding(get: { r.sluttvalg }, set: { rule?.sluttvalg = $0 })) {
                 Text("Aldri").tag(0)
                 Text("På dato").tag(1)
                 Text("Etter antall ganger").tag(2)
@@ -394,37 +362,9 @@ struct MacRecurrenceEditor: View {
         }
     }
 
-    private var endMode: Int {
-        if rule?.until != nil { return 1 }
-        if rule?.count != nil { return 2 }
-        return 0
-    }
-
-    private func setEndMode(_ mode: Int) {
-        switch mode {
-        case 1: rule?.count = nil; rule?.until = CalendarMath.add(.month, 3, to: Date())
-        case 2: rule?.until = nil; rule?.count = 10
-        default: rule?.until = nil; rule?.count = nil
-        }
-    }
-
-    private func apply(_ p: Preset) {
-        custom = (p == .custom)
-        let until = rule?.until
-        let count = rule?.count
-        var next: RecurrenceRule?
-        switch p {
-        case .none: next = nil
-        case .daily: next = RecurrenceRule(frequency: .daily)
-        case .weekly: next = RecurrenceRule(frequency: .weekly)
-        case .biweekly: next = RecurrenceRule(frequency: .weekly, interval: 2)
-        case .monthly: next = RecurrenceRule(frequency: .monthly)
-        case .yearly: next = RecurrenceRule(frequency: .yearly)
-        case .custom: next = rule ?? RecurrenceRule(frequency: .weekly, interval: 2)
-        }
-        next?.until = until
-        next?.count = until == nil ? count : nil
-        rule = next
+    private func apply(_ valg: GjentakelseValg) {
+        custom = (valg == .custom)
+        rule = valg.regel(fra: rule)
     }
 }
 
@@ -437,11 +377,13 @@ struct MacHurtigView: View {
     @State private var tekst = ""
     @State private var lagrer = false
     @State private var feil: String?
+    /// Kalenderen Tor har klikket på (nil = «/jobb» i teksten, ellers standardkalenderen)
+    @State private var valgt: String?
     @FocusState private var fokus: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HurtigFelt(tekst: $tekst, standardDag: ui.dato, lagrer: lagrer, feil: feil, onLagre: { Task { await lagre() } })
+            HurtigFelt(tekst: $tekst, valgt: $valgt, standardDag: ui.dato, lagrer: lagrer, feil: feil, onLagre: { Task { await lagre() } })
                 .focused($fokus)
             HStack {
                 Button("Avbryt") { dismiss() }
@@ -449,7 +391,7 @@ struct MacHurtigView: View {
                 Spacer()
                 Button("Flere valg") {
                     let r = Hurtigtolk.tolk(tekst, standardDag: ui.dato)
-                    let key = Hurtigtolk.kalender(for: r.calendarHint, blant: calendar.writableCalendars)?.id
+                    let key = valgt ?? Hurtigtolk.kalender(for: r.calendarHint, blant: calendar.writableCalendars)?.id
                     dismiss()
                     ui.skjemaKalender = key
                     ui.skjema = r.draft
@@ -472,7 +414,7 @@ struct MacHurtigView: View {
         lagrer = true
         defer { lagrer = false }
         await calendar.loadCalendarsIfNeeded()
-        guard let mål = Hurtigtolk.kalender(for: r.calendarHint, blant: calendar.writableCalendars) ?? calendar.defaultCalendar else {
+        guard let mål = HurtigFelt.mål(r, valgt: valgt, calendar: calendar) else {
             feil = "Fant ingen kalender å legge den i."
             return
         }
@@ -487,6 +429,8 @@ struct MacHurtigView: View {
 /// Tekstfeltet med forhåndsvisning (brukes i hurtigvinduet og i menylinja)
 struct HurtigFelt: View {
     @Binding var tekst: String
+    /// Kalenderen Tor har klikket på – går foran «/jobb» i teksten til han skriver en ny «/…»
+    @Binding var valgt: String?
     /// Den markerte dagen i hurtigvinduet; menylinja sender ingen (der gjelder i dag)
     var standardDag: Date? = nil
     var lagrer = false
@@ -496,12 +440,14 @@ struct HurtigFelt: View {
 
     var body: some View {
         let r = Hurtigtolk.tolk(tekst, standardDag: standardDag)
-        let mål = Hurtigtolk.kalender(for: r.calendarHint, blant: calendar.writableCalendars) ?? calendar.defaultCalendar
+        let mål = Self.mål(r, valgt: valgt, calendar: calendar)
         VStack(alignment: .leading, spacing: 10) {
             TextField("F.eks. «Styremøte fredag kl 18–20 på Folkets hus /jobb»", text: $tekst)
                 .textFieldStyle(.roundedBorder)
                 .font(.title3)
                 .onSubmit { if !r.title.isEmpty { onLagre() } }
+                .onChange(of: r.calendarHint) { _, ny in if ny != nil { valgt = nil } }
+            MacHurtigKalender(valgt: $valgt, gjelder: mål?.id)
             if !tekst.isEmpty {
                 HStack(alignment: .top, spacing: 10) {
                     RoundedRectangle(cornerRadius: 2).fill(mål?.color ?? Theme.accent).frame(width: 4)
@@ -530,6 +476,11 @@ struct HurtigFelt: View {
         }
     }
 
+    /// Kalenderen hendelsen havner i: den Tor klikket på, ellers «/jobb» i teksten, ellers standardkalenderen
+    @MainActor static func mål(_ r: Hurtigtolk.Resultat, valgt: String?, calendar: CalendarStore) -> GCalendar? {
+        valgt.flatMap { calendar.calendar($0) } ?? Hurtigtolk.kalender(for: r.calendarHint, blant: calendar.writableCalendars) ?? calendar.defaultCalendar
+    }
+
     // Lages én gang – forhåndsvisningen tegnes for hvert tegn (ytelse 22.12.2026)
     private static func formatter(_ format: String) -> DateFormatter {
         let f = DateFormatter(); f.locale = Locale(identifier: "nb_NO"); f.dateFormat = format; return f
@@ -545,5 +496,55 @@ struct HurtigFelt: View {
         }
         return dagTidFormat.string(from: r.start).capitalizedFirst + "–" + tidFormat.string(from: r.end)
             + (CalendarMath.cal.isDate(r.start, inSameDayAs: r.end) ? "" : " (neste dag)")
+    }
+}
+
+/// Hurtigvalget av kalender for en ny hendelse, som i skjemaet på iPhone (Tor 21.12.2026): Privat, Jobb og Kasserer med
+/// ett klikk, resten bak pila.
+struct MacHurtigKalender: View {
+    @Binding var valgt: String?
+    /// Kalenderen som gjelder nå
+    let gjelder: String?
+    @EnvironmentObject var calendar: CalendarStore
+
+    var body: some View {
+        if !calendar.writableCalendars.isEmpty {
+            HStack(spacing: 14) {
+                ForEach(calendar.hurtigKalendere) { c in
+                    Button { valgt = c.id } label: { etikett(c, calendar.hurtigNavn(c)) }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(gjelder == c.id ? .isSelected : [])
+                }
+                if !calendar.andreKalendere.isEmpty {
+                    let annen = calendar.andreKalendere.first { $0.id == gjelder }
+                    Menu {
+                        ForEach(calendar.andreKalendere) { c in
+                            Button { valgt = c.id } label: {
+                                if gjelder == c.id { Label(c.name, systemImage: "checkmark") } else { Text(c.name) }
+                            }
+                        }
+                    } label: {
+                        if let annen { etikett(annen, annen.name) } else { Text("Andre") }
+                    }
+                    .menuStyle(.button)
+                    .buttonStyle(.plain)
+                    .fixedSize()
+                    .help("Velg en annen kalender")
+                    .accessibilityLabel("Andre kalendere")
+                }
+                Spacer(minLength: 0)
+            }
+            .font(.callout)
+        }
+    }
+
+    private func etikett(_ c: GCalendar, _ navn: String) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: "circle.fill").font(.caption2).foregroundStyle(c.color)
+            Text(navn).fixedSize()
+            if gjelder == c.id { Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(.tint) }
+        }
+        .frame(minHeight: 24)
+        .contentShape(Rectangle())
     }
 }

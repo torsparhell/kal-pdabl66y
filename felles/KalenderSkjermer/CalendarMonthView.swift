@@ -345,11 +345,7 @@ enum CellMetrics {
     /// Heldags- og flerdagshendelser tegnes som bånd over dagene. Det samme gjør hendelser med
     /// klokkeslett som går over midnatt, som nattevakter (Tor 1.12.2026, som i Fantastical).
     /// En hendelse som slutter nøyaktig ved midnatt, regnes ikke som at den går over.
-    static func isSpanning(_ e: CalEvent) -> Bool {
-        if e.allDay || e.end.timeIntervalSince(e.start) >= 20 * 3600 { return true }
-        let lastMoment = e.end.addingTimeInterval(-1)
-        return lastMoment > e.start && !CalendarMath.cal.isDate(e.start, inSameDayAs: lastMoment)
-    }
+    static func isSpanning(_ e: CalEvent) -> Bool { e.erBaand }
 }
 
 /// Et bånd for én hendelse innen én uke
@@ -446,10 +442,12 @@ struct WeekRow: View {
             // Bånd for heldags- og flerdagshendelser: ett bånd med navnet én gang
             ForEach(spans.filter { $0.lane < totalLines }) { span in
               if span.event.isProposal {
-                ProposalLine(event: span.event)
-                    .frame(width: CGFloat(span.til - span.fra) * cellWidth - 3, height: CellMetrics.bar)
-                    .contentShape(Rectangle())
-                    .onTapGesture { tapped(span.event) }
+                Button { tapped(span.event) } label: {
+                    ProposalLine(event: span.event)
+                        .frame(width: CGFloat(span.til - span.fra) * cellWidth - 3, height: CellMetrics.bar)
+                        .contentShape(Rectangle())
+                }
+                    .buttonStyle(.plain)
                     .offset(x: CGFloat(span.fra) * cellWidth + 1.5,
                             y: CellMetrics.header + CGFloat(span.lane) * CellMetrics.line)
               } else {
@@ -466,7 +464,7 @@ struct WeekRow: View {
                     (endret ? Text("\(Image(systemName: "exclamationmark.triangle.fill")) \(tittel)") : Text(tittel))
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(endret ? Color.orange : (cal?.text(for: scheme) ?? color))
-                        .lineLimit(1)
+                        .lineLimit(1)   // kutt-ok: klippes ved kanten av båndet, uten prikker
                         .fixedSize(horizontal: true, vertical: false)
                         .padding(.horizontal, 4)
                         .frame(width: width, height: CellMetrics.bar, alignment: .leading)
@@ -739,7 +737,7 @@ struct EventLine: View {
             Text(tittel)
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(calendar?.text(for: scheme) ?? color)
-                .lineLimit(1)
+                .lineLimit(1)   // kutt-ok: klippes ved kanten, uten prikker
                 .fixedSize(horizontal: true, vertical: false)
                 .padding(.horizontal, 3)
                 .padding(.vertical, 1)
@@ -763,7 +761,7 @@ struct EventLine: View {
                 Circle().fill(color).frame(width: 7, height: 7)
                 Text(tittel)
                     .font(.system(size: 11))
-                    .lineLimit(1)
+                    .lineLimit(1)   // kutt-ok: klippes ved kanten, uten prikker
                     .fixedSize(horizontal: true, vertical: false)
             }
             .padding(.leading, 3)

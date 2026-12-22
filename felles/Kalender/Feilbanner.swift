@@ -5,13 +5,22 @@ import SwiftUI
 /// hvilken tjeneste som feilet, feilkoden, «Prøv igjen» og ×. Oransje, ikke rødt. Feilen er alt lagret i
 /// feilloggen (`app_feil`) av `CalendarStore`, så Claude finner den igjen. iPhone og Mac.
 struct KalenderFeilbanner: View {
-    @ObservedObject var calendar: CalendarStore
+    let calendar: CalendarStore
+    @ObservedObject var melding: KalenderMelding
+
+    init(calendar: CalendarStore) {
+        self.calendar = calendar
+        melding = calendar.melding
+    }
 
     var body: some View {
-        if let tekst = calendar.error {
-            FeilbannerInnhold(tittel: calendar.feilTjeneste + (calendar.feilkode.map { " · feilkode \($0)" } ?? ""),
-                              tekst: tekst, provIgjen: { await calendar.provIgjen() }, lukk: { calendar.error = nil })
+        ZStack(alignment: .top) {
+            if let tekst = melding.error {
+                FeilbannerInnhold(tittel: melding.feilTjeneste + (melding.feilkode.map { " · feilkode \($0)" } ?? ""),
+                                  tekst: tekst, provIgjen: { await calendar.provIgjen() }, lukk: { calendar.error = nil })
+            }
         }
+        .animation(.snappy, value: melding.error)
     }
 }
 
@@ -105,7 +114,6 @@ extension View {
     /// Legger feilbanneret øverst over skjermen
     func kalenderFeilbanner(_ calendar: CalendarStore) -> some View {
         overlay(alignment: .top) { KalenderFeilbanner(calendar: calendar) }
-            .animation(.snappy, value: calendar.error)
     }
 
     /// Feilbanner for en egen feiltekst: tjeneste, feilkode (hvis teksten har en), «Prøv igjen» og ×

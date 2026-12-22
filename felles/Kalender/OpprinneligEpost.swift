@@ -3,7 +3,7 @@ import Felles
 
 // FELLES KALENDER (felles/Kalender) – den opprinnelige e-posten bak en hendelse (Tor 10.12.2026, skisse B).
 //
-// Tor fikk «VS: Møte Tillitsvalgte i Baneservice» videresendt fra Outlook, og hendelseskortet viste bare den grå teksten
+// Tor fikk en møteinnkalling videresendt fra Outlook, og hendelseskortet viste bare den grå teksten
 // «-----Opprinnelig avtale-----». Han vil se e-posten: hvem den er fra, teksten og vedleggene, rett i hendelseskortet,
 // og en knapp «Åpne i Brev» som åpner den samme e-posten i Brev (samme lenke som «Åpne e-posten» på endringsforslaget).
 //
@@ -72,34 +72,40 @@ final class OpprinneligEpostListe: ObservableObject {
             }
         }
         let kjerne = Self.kjerne(e.title)
-        guard kjerne.count >= 4 else { tilstand[e.id] = .ingen; return }
+        guard kjerne.count >= 4 else { sett(e.id, .ingen); return }
 
         let eier = calendar.calendar(e.calendarKey)?.accountID
         var kontoer = calendar.googleAccounts
         if let eier, let i = kontoer.firstIndex(where: { $0.id == eier }) {
             kontoer.insert(kontoer.remove(at: i), at: 0)
         }
-        guard !kontoer.isEmpty else { tilstand[e.id] = .ingen; return }
+        guard !kontoer.isEmpty else { sett(e.id, .ingen); return }
 
-        tilstand[e.id] = .henter
+        sett(e.id, .henter)
         let avsenderINotat = Self.adresser(i: e.notes ?? "")
         var manglerTilgang: Account?
         // Kontoen som eier kalenderen først; de andre bare hvis den ikke har e-posten (høyst tre kontoer)
         for konto in kontoer.prefix(3) {
             do {
                 if let funnet = try await GmailOppslag.finn(emne: kjerne, avsendere: avsenderINotat, konto: konto.id) {
-                    tilstand[e.id] = .funnet(funnet)
+                    sett(e.id, .funnet(funnet))
                     return
                 }
             } catch GmailOppslag.Feil.manglerTilgang {
                 if konto.id == eier || manglerTilgang == nil { manglerTilgang = konto }
             } catch {
                 // Uten nett o.l.: prøv igjen neste gang kortet åpnes
-                tilstand[e.id] = nil
+                sett(e.id, nil)
                 return
             }
         }
-        tilstand[e.id] = manglerTilgang.map { .manglerTilgang($0) } ?? .ingen
+        sett(e.id, manglerTilgang.map { .manglerTilgang($0) } ?? .ingen)
+    }
+
+    /// Kortet glir inn og ut i stedet for å poppe (gk-felles-1-18)
+    private func sett(_ id: String, _ t: Tilstand?) {
+        guard tilstand[id] != t else { return }
+        withAnimation(.snappy) { tilstand[id] = t }
     }
 
     /// Glem svarene (etter at Tor har gitt tilgang)
@@ -279,8 +285,8 @@ struct OpprinneligEpostIHendelsen: View {
             case .funnet(let e): kort(e)
             case .henter:
                 HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text("Finner e-posten").font(.footnote).foregroundStyle(.secondary)
+                    ProgressView().controlSize(.small).tint(Theme.accent)
+                    Text("Finner e-posten").font(.footnote)
                 }
                 .padding(.vertical, 6)
             case .manglerTilgang(let konto):

@@ -123,6 +123,17 @@ function mod11(k: string): boolean {
   return kontroll !== 10 && kontroll === Number(k[10]);
 }
 
+/** Navnet uten selskapsform, tegn og store bokstaver: «EKSEMPEL A/S» og «Eksempel AS avd. Oslo» er samme leverandør */
+function navneord(n: unknown): string[] {
+  return String(n ?? "").toLowerCase().replace(/\ba\/s\b/g, "as").split(/[^\p{L}\p{N}]+/u)
+    .filter((o) => o.length > 1 && !/^(as|asa|ans|da|sa|enk|nuf|ab|aps|ltd|gmbh|inc|avd|avdeling|norge|norway)$/.test(o));
+}
+/** Alle ordene i det korteste navnet står i det lengste */
+function sammeLeverandor(a: unknown, b: unknown): boolean {
+  const [kort, lang] = [navneord(a), navneord(b)].sort((x, y) => x.length - y.length);
+  return kort.length > 0 && kort.every((o) => lang.includes(o));
+}
+
 type Tidligere = { faktura: Record<string, unknown>; laget: string };
 /** Kontonummeret på fakturaen kontrolleres: 11 sifre, mod 11, og mot det samme leverandør hadde på tidligere fakturaer. Avvik gir
  *  advarsel og sikkerhet «lav». Et norsk IBAN (NO + 2 + 11 sifre) er det samme kontonummeret og kontrolleres likt; et utenlandsk
@@ -138,10 +149,9 @@ async function kontoKontroll(f: Record<string, unknown>, hentTidligere: (leveran
   const kjenteFor = async () => {
     if (!f.leverandor) return new Set<string>();
     const tidligere = await hentTidligere(String(f.leverandor));
-    // Et kontonummer det nettopp ble advart mot, er ikke «kjent»: ellers forsvant advarselen på purringen eller neste
-    // falske faktura med samme nummer (kontroll 22.12.2026). Etter 60 dager regnes det som leverandørens nye.
-    const grense = Date.now() - 60 * 24 * 3600 * 1000;
-    return new Set(tidligere.filter((x) => !x.faktura?.kontonummer_advarsel || Date.parse(x.laget) < grense)
+    // Et kontonummer det er advart mot, blir aldri «kjent» av seg selv: en falsk faktura som lå i 60 dager, godkjente ellers
+    // sitt eget nummer (2026-12-22-slutt-fiken-10). Er det riktig, viser «Betal i Fiken» det mot leverandøren i Fiken.
+    return new Set(tidligere.filter((x) => !x.faktura?.kontonummer_advarsel && sammeLeverandor(x.faktura?.leverandor, f.leverandor))
       .map((x) => String(x.faktura?.kontonummer ?? "")).filter((k) => !/[A-Za-z]/.test(k) || /^\s*NO/i.test(k))
       .map((k) => k.replace(/\D/g, "").slice(-11)).filter((k) => k.length === 11));
   };
@@ -222,7 +232,8 @@ ${String(inn.tekst ?? "").slice(0, 12000)}`;
     const f = bruk.input as Record<string, unknown>;
     await kontoKontroll(f, async (leverandor) => {
       const { data } = await bruker.from("dokument_fakta").select("faktura, laget")
-        .ilike("faktura->>leverandor", leverandor.replace(/[\\%_]/g, "\\$&")).not("faktura->>kontonummer", "is", null).limit(20);
+        .ilike("faktura->>leverandor", `%${(navneord(leverandor)[0] ?? leverandor).replace(/[\\%_]/g, "\\$&")}%`)
+        .not("faktura->>kontonummer", "is", null).order("laget", { ascending: false }).limit(200);
       return (data ?? []) as Tidligere[];
     });
     if (hash) await bruker.rpc("dokument_fakta_faktura", { p_sha256: hash, p_faktura: bruk.input });

@@ -50,6 +50,14 @@ struct CalEvent: Identifiable, Hashable, Sendable {
 
     var recurring: Bool { recurringEventID != nil }
 
+    /// Tegnes som bånd over dagene: heldags, flerdags og hendelser med klokkeslett over midnatt, som nattevakter
+    /// (Tor 1.12.2026). Slutter den nøyaktig ved midnatt, går den ikke over. Samme regel på iPhone og Mac.
+    var erBaand: Bool {
+        if allDay || end.timeIntervalSince(start) >= 20 * 3600 { return true }
+        let siste = end.addingTimeInterval(-1)
+        return siste > start && !CalendarMath.cal.isDate(start, inSameDayAs: siste)
+    }
+
     /// Når forekomsten opprinnelig skulle vært etter regelen. Googles id slutter på den («…_20261222T090000Z»). Er
     /// forekomsten flyttet, må «denne og senere» kutte serien her, ellers ble den gamle stående (kontroll 22.12.2026).
     var opprinneligStart: Date {
@@ -230,7 +238,7 @@ struct Attendee: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
-/// En pakke med kalendere som vises sammen (f.eks. «Bare batblib»).
+/// En pakke med kalendere som vises sammen (f.eks. «Bare privat»).
 struct CalendarSet: Codable, Identifiable, Hashable, Sendable {
     var id = UUID()
     var name: String

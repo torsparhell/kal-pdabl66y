@@ -93,7 +93,7 @@ struct InvitationWeek: View {
                     }
                 } label: {
                     if adding { ProgressView().controlSize(.small) }
-                    else { Label("Legg til", systemImage: "calendar.badge.plus").labelStyle(.iconOnly) }
+                    else { Image(systemName: "calendar.badge.plus") }
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)

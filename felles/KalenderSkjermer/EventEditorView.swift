@@ -20,7 +20,6 @@ struct EventEditorView: View {
     @State private var originalRecurrence: RecurrenceRule?
     @State private var recurrenceLoaded: Bool
     @State private var newAttendee = ""
-    @State private var saving = false
     @State private var askScope = false
     @State private var askSend = false
     @State private var chosenScope: EditScope = .all
@@ -34,6 +33,9 @@ struct EventEditorView: View {
     /// Slik hendelsen var da skjemaet åpnet – endret Tor noe, kan arket ikke dras bort ved et uhell
     /// (gjennomgang 21.12.2026: endringer i en eksisterende hendelse forsvant ved sveip ned)
     @State private var opprinnelig: Avtrykk
+    /// Det som skrives, lagres mens Tor skriver, så det ikke forsvinner om appen lukkes (feiljakt gk-felles-1-5)
+    @State private var apnet: EventDraft
+    @State private var kladd = Kladdvakt()
 
     private struct Avtrykk: Equatable {
         var title, location, notes: String
@@ -56,8 +58,10 @@ struct EventEditorView: View {
     var onSaved: ((String?) -> Void)?
 
     init(draft: EventDraft, focus: EditorField? = nil, bareTid: Bool = false, onSaved: ((String?) -> Void)? = nil) {
-        _draft = State(initialValue: draft)
-        _calendarKey = State(initialValue: draft.existing?.calendarKey ?? "")
+        let gammel = bareTid ? nil : Hendelseskladder.hent(for: draft)
+        _draft = State(initialValue: gammel?.draft ?? draft)
+        _apnet = State(initialValue: draft)
+        _calendarKey = State(initialValue: gammel?.kalender ?? draft.existing?.calendarKey ?? "")
         _originalRecurrence = State(initialValue: draft.recurrence)
         _recurrenceLoaded = State(initialValue: draft.recurrence != nil || draft.existing?.recurring != true)
         _tolkning = State(initialValue: TittelTolkning(draft))
@@ -213,6 +217,7 @@ struct EventEditorView: View {
         // Ny hendelse med noe skrevet i: arket kan ikke dras bort ved et uhell (feiljakt gk-felles-17).
         // «Avbryt» lukker som før.
         // Gjelder også endringer i en hendelse som finnes (gjennomgang 21.12.2026).
+        .hendelseskladd(draft, apnet: apnet, kalender: calendarKey, vakt: kladd, paa: !bareTid)
         .interactiveDismissDisabled(harSkrevetNy || (isEditing && Avtrykk(draft) != opprinnelig))
         .presentationDetents(bareTid ? [.height(540), .large] : [.large])
         .presentationDragIndicator(bareTid ? .visible : .automatic)
@@ -221,20 +226,16 @@ struct EventEditorView: View {
     /// Avbryt og Lagre i søylen (delt ut av body 15.12.2026)
     @ToolbarContentBuilder private var redigerSoyle: some ToolbarContent {
         ToolbarItem(placement: .cancellationAction) {
-            Button("Avbryt") { dismiss() }
+            Button("Avbryt") { if !bareTid { kladd.slutt(draft) }; dismiss() }
         }
         // «Endre tid» har hovedknappen «Lagre ny tid» i arket i stedet
         if !bareTid {
         ToolbarItem(placement: .confirmationAction) {
-            if saving {
-                ProgressView()
-            } else {
-                Button(isEditing ? "Lagre" : "Legg til") {
-                    if !isEditing { draft.title = tolkning.ferdigTittel(draft.title) }
-                    startSave()
-                }
-                    .disabled(calendar.calendar(calendarKey) == nil || !recurrenceLoaded)
+            Button(isEditing ? "Lagre" : "Legg til") {
+                if !isEditing { draft.title = tolkning.ferdigTittel(draft.title) }
+                startSave()
             }
+            .disabled(calendar.calendar(calendarKey) == nil || !recurrenceLoaded)
         }
         }
     }
@@ -299,7 +300,7 @@ struct EventEditorView: View {
                     .font(.headline)
             }
             .buttonStyle(.borderedProminent)
-            .disabled(saving || calendar.calendar(calendarKey) == nil || !recurrenceLoaded)
+            .disabled(calendar.calendar(calendarKey) == nil || !recurrenceLoaded)
             .listRowInsets(EdgeInsets())
             .listRowBackground(Color.clear)
         }
@@ -478,9 +479,9 @@ struct EventEditorView: View {
             } label: {
                 HStack(spacing: 4) {
                     if let valgt = calendar.andreKalendere.first(where: { $0.id == calendarKey }) {
-                        Image(systemName: "circle.fill").font(.system(size: 10)).foregroundStyle(valgt.color)
+                        Image(systemName: "circle.fill").font(.caption2).foregroundStyle(valgt.color)
                         if medNavn {
-                            Text(valgt.name).lineLimit(1).fixedSize().foregroundStyle(.tint)
+                            Text(valgt.name).fixedSize().foregroundStyle(.tint)
                             Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(.tint)
                         }
                     }
@@ -500,9 +501,9 @@ struct EventEditorView: View {
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: "circle.fill")
-                    .font(.system(size: 12))
+                    .font(.caption)
                     .foregroundStyle(c.color)
-                Text(navn).lineLimit(1).fixedSize().foregroundStyle(.tint)
+                Text(navn).fixedSize().foregroundStyle(.tint)
                 if calendarKey == c.id {
                     Image(systemName: "checkmark")
                         .fontWeight(.semibold)
@@ -636,6 +637,7 @@ struct EventEditorView: View {
     private func save(send: Bool) async {
         guard let target = calendar.calendar(calendarKey) else { return }
         let id = calendar.lagreIBakgrunnen(draft, in: target, scope: chosenScope, send: send)
+        kladd.slutt(draft)
         tillegg.lagret(draft)
         onSaved?(id)
         dismiss()
@@ -647,41 +649,11 @@ struct RecurrenceEditor: View {
     @Binding var rule: RecurrenceRule?
     @State private var custom = false
 
-    enum Preset: String, CaseIterable, Identifiable {
-        case none, daily, weekly, biweekly, monthly, yearly, custom
-        var id: String { rawValue }
-        var title: String {
-            switch self {
-            case .none: return "Aldri"
-            case .daily: return "Hver dag"
-            case .weekly: return "Hver uke"
-            case .biweekly: return "Annenhver uke"
-            case .monthly: return "Hver måned"
-            case .yearly: return "Hvert år"
-            case .custom: return "Egendefinert"
-            }
-        }
-    }
-
-    private static let dager: [(String, String)] = [("MO", "M"), ("TU", "T"), ("WE", "O"), ("TH", "T"), ("FR", "F"), ("SA", "L"), ("SU", "S")]
-
-    private var preset: Preset {
-        guard let r = rule else { return .none }
-        if custom { return .custom }
-        let simpleWeek = r.byDay.count <= 1 && r.extra.isEmpty
-        switch (r.frequency, r.interval) {
-        case (.daily, 1) where r.extra.isEmpty: return .daily
-        case (.weekly, 1) where simpleWeek: return .weekly
-        case (.weekly, 2) where simpleWeek: return .biweekly
-        case (.monthly, 1) where r.extra.isEmpty && r.byDay.isEmpty: return .monthly
-        case (.yearly, 1) where r.extra.isEmpty: return .yearly
-        default: return .custom
-        }
-    }
+    private var preset: GjentakelseValg { .finn(rule, egendefinert: custom) }
 
     var body: some View {
         Picker("Gjentas", selection: Binding(get: { preset }, set: apply)) {
-            ForEach(Preset.allCases) { Text($0.title).tag($0) }
+            ForEach(GjentakelseValg.allCases) { Text($0.title).tag($0) }
         }
         if let r = rule {
             if preset == .custom {
@@ -694,12 +666,10 @@ struct RecurrenceEditor: View {
                 // Ukedager, som på Mac (gjennomgang 21.12.2026: fantes bare der)
                 if r.frequency == .weekly {
                     HStack(spacing: 6) {
-                        ForEach(Self.dager, id: \.0) { kode, bokstav in
+                        ForEach(GjentakelseValg.dager, id: \.0) { kode, bokstav in
                             let på = r.byDay.contains(kode)
                             Button {
-                                var d = rule?.byDay ?? []
-                                if på { d.removeAll { $0 == kode } } else { d.append(kode) }
-                                rule?.byDay = Self.dager.map(\.0).filter { d.contains($0) }
+                                rule?.veksle(dag: kode)
                             } label: {
                                 Text(bokstav)
                                     .font(.subheadline.weight(.semibold))
@@ -714,7 +684,7 @@ struct RecurrenceEditor: View {
                     .sensoryFeedback(.selection, trigger: r.byDay)
                 }
             }
-            Picker("Slutter", selection: Binding(get: { endMode }, set: setEndMode)) {
+            Picker("Slutter", selection: Binding(get: { r.sluttvalg }, set: { rule?.sluttvalg = $0 })) {
                 Text("Aldri").tag(0)
                 Text("På dato").tag(1)
                 Text("Etter antall ganger").tag(2)
@@ -731,46 +701,11 @@ struct RecurrenceEditor: View {
         }
     }
 
-    private var endMode: Int {
-        if rule?.until != nil { return 1 }
-        if rule?.count != nil { return 2 }
-        return 0
-    }
-
-    private func setEndMode(_ mode: Int) {
-        switch mode {
-        case 1:
-            rule?.count = nil
-            rule?.until = CalendarMath.add(.month, 3, to: Date())
-        case 2:
-            rule?.until = nil
-            rule?.count = 10
-        default:
-            rule?.until = nil
-            rule?.count = nil
-        }
-    }
-
-    private func apply(_ p: Preset) {
-        custom = (p == .custom)
-        let until = rule?.until
-        let count = rule?.count
-        var next: RecurrenceRule?
-        switch p {
-        case .none: next = nil
-        case .daily: next = RecurrenceRule(frequency: .daily)
-        case .weekly: next = RecurrenceRule(frequency: .weekly)
-        case .biweekly: next = RecurrenceRule(frequency: .weekly, interval: 2)
-        case .monthly: next = RecurrenceRule(frequency: .monthly)
-        case .yearly: next = RecurrenceRule(frequency: .yearly)
-        case .custom: next = rule ?? RecurrenceRule(frequency: .weekly, interval: 2)
-        }
-        next?.until = until
-        next?.count = until == nil ? count : nil
-        rule = next
+    private func apply(_ valg: GjentakelseValg) {
+        custom = (valg == .custom)
+        rule = valg.regel(fra: rule)
     }
 }
-
 
 /// Resten av kalenderne – går tilbake til skjemaet når du velger, som Apples velgere (Tor 7.12.2026)
 private struct AndreKalendereListe: View {
@@ -787,7 +722,7 @@ private struct AndreKalendereListe: View {
                 } label: {
                     HStack(spacing: 10) {
                         Image(systemName: "circle.fill")
-                            .font(.system(size: 12))
+                            .font(.caption)
                             .foregroundStyle(c.color)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(c.name).foregroundStyle(.primary)

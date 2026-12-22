@@ -25,20 +25,18 @@
 
         <CollectionViewSource x:Name="GruppeKilde" IsSourceGrouped="True" />
 
+        <!-- Delt av de tre radene: den grønne flata og knappene ligger i RadDeler.cs, «Ikke spam»-knappen har denne stilen -->
+        <Style x:Key="IkkeSpamKnapp" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Background" Value="#FF2E9E5B" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+
         <!-- Vanlig rad (leseren er åpen): 2–3 linjer, tett -->
         <DataTemplate x:Key="RadMal" x:DataType="vm:EpostRad">
             <views:SveipFlate AutomationProperties.Name="{x:Bind Beskrivelse, Mode=OneWay}">
-                <Grid Background="{StaticResource ArkiverPensel}" Opacity="0">
-                    <StackPanel
-                        Orientation="Horizontal"
-                        Spacing="8"
-                        HorizontalAlignment="Right"
-                        VerticalAlignment="Center"
-                        Margin="0,0,20,0">
-                        <FontIcon Glyph="&#xE7B8;" FontSize="16" Foreground="White" />
-                        <TextBlock Text="Arkiver" Foreground="White" FontWeight="SemiBold" />
-                    </StackPanel>
-                </Grid>
+                <views:ArkiverFlate Background="{StaticResource ArkiverPensel}" Opacity="0" />
 
                 <Grid Background="Transparent" Padding="4,8,6,8" ColumnSpacing="8">
                     <Grid.ColumnDefinitions>
@@ -48,33 +46,7 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <!-- Arkiver rett på raden (Tor 18.12.2026: på Windows sveiper han ikke, og musa skal flyttes kort) -->
-                    <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
-                        <!-- Utsett rett på raden (Tor 21.12.2026: «Utsett: knapp i leseren og på raden») -->
-                        <Button
-                            Width="32"
-                            Height="32"
-                            Padding="0"
-                            VerticalAlignment="Center"
-                            Background="Transparent"
-                            BorderThickness="0"
-                            Click="RadUtsett_Click"
-                            AutomationProperties.Name="Utsett"
-                            ToolTipService.ToolTip="Utsett">
-                            <FontIcon Glyph="&#xE823;" FontSize="14" />
-                        </Button>
-                        <Button
-                        Width="36"
-                        Height="32"
-                        Padding="0"
-                        VerticalAlignment="Center"
-                        Background="Transparent"
-                        BorderThickness="0"
-                        Click="RadArkiver_Click"
-                        AutomationProperties.Name="Arkiver"
-                        ToolTipService.ToolTip="Arkiver (E)">
-                        <FontIcon Glyph="&#xE7B8;" FontSize="15" />
-                    </Button>
-                    </StackPanel>
+                    <views:RadKnapper Grid.Column="3" Utsett="RadUtsett_Click" Arkiver="RadArkiver_Click" />
 
                     <Ellipse
                         Width="8"
@@ -104,12 +76,9 @@
                         Grid.Column="1"
                         Width="34"
                         Height="34"
-                        Padding="0"
+                        Style="{StaticResource IkkeSpamKnapp}"
                         CornerRadius="17"
                         VerticalAlignment="Top"
-                        Background="#FF2E9E5B"
-                        Foreground="White"
-                        BorderThickness="0"
                         Visibility="{x:Bind IkkeSpamSynlig}"
                         Click="RadIkkeSpam_Click"
                         AutomationProperties.Name="Ikke spam"
@@ -190,17 +159,7 @@
         <!-- Bred rad (leseren er lukket): én linje – avsender · emne og forhåndsvisning · tid, som i Spark -->
         <DataTemplate x:Key="BredRadMal" x:DataType="vm:EpostRad">
             <views:SveipFlate AutomationProperties.Name="{x:Bind Beskrivelse, Mode=OneWay}">
-                <Grid Background="{StaticResource ArkiverPensel}" Opacity="0">
-                    <StackPanel
-                        Orientation="Horizontal"
-                        Spacing="8"
-                        HorizontalAlignment="Right"
-                        VerticalAlignment="Center"
-                        Margin="0,0,20,0">
-                        <FontIcon Glyph="&#xE7B8;" FontSize="16" Foreground="White" />
-                        <TextBlock Text="Arkiver" Foreground="White" FontWeight="SemiBold" />
-                    </StackPanel>
-                </Grid>
+                <views:ArkiverFlate Background="{StaticResource ArkiverPensel}" Opacity="0" />
 
                 <Grid Background="Transparent" Padding="4,7,8,7" ColumnSpacing="10">
                     <Grid.ColumnDefinitions>
@@ -216,44 +175,15 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <!-- Arkiver rett på raden (Tor 18.12.2026: på Windows sveiper han ikke, og musa skal flyttes kort) -->
-                    <StackPanel Grid.Column="8" Orientation="Horizontal" VerticalAlignment="Center">
-                        <!-- Utsett rett på raden (Tor 21.12.2026: «Utsett: knapp i leseren og på raden») -->
-                        <Button
-                            Width="32"
-                            Height="32"
-                            Padding="0"
-                            VerticalAlignment="Center"
-                            Background="Transparent"
-                            BorderThickness="0"
-                            Click="RadUtsett_Click"
-                            AutomationProperties.Name="Utsett"
-                            ToolTipService.ToolTip="Utsett">
-                            <FontIcon Glyph="&#xE823;" FontSize="14" />
-                        </Button>
-                        <Button
-                        Width="36"
-                        Height="32"
-                        Padding="0"
-                        VerticalAlignment="Center"
-                        Background="Transparent"
-                        BorderThickness="0"
-                        Click="RadArkiver_Click"
-                        AutomationProperties.Name="Arkiver"
-                        ToolTipService.ToolTip="Arkiver (E)">
-                        <FontIcon Glyph="&#xE7B8;" FontSize="15" />
-                    </Button>
-                    </StackPanel>
+                    <views:RadKnapper Grid.Column="8" Utsett="RadUtsett_Click" Arkiver="RadArkiver_Click" />
 
                     <!-- «Ikke spam» i Søppelpost: liten rund knapp til venstre på raden (Tor 20.12.2026: også i den brede lista) -->
                     <Button
                         Width="26"
                         Height="26"
-                        Padding="0"
+                        Style="{StaticResource IkkeSpamKnapp}"
                         CornerRadius="13"
                         VerticalAlignment="Center"
-                        Background="#FF2E9E5B"
-                        Foreground="White"
-                        BorderThickness="0"
                         Visibility="{x:Bind IkkeSpamSynlig}"
                         Click="RadIkkeSpam_Click"
                         AutomationProperties.Name="Ikke spam"
@@ -323,17 +253,7 @@
         -->
         <DataTemplate x:Key="MagasinRadMal" x:DataType="vm:EpostRad">
             <views:SveipFlate AutomationProperties.Name="{x:Bind Beskrivelse, Mode=OneWay}">
-                <Grid Background="{StaticResource ArkiverPensel}" Opacity="0">
-                    <StackPanel
-                        Orientation="Horizontal"
-                        Spacing="8"
-                        HorizontalAlignment="Right"
-                        VerticalAlignment="Center"
-                        Margin="0,0,20,0">
-                        <FontIcon Glyph="&#xE7B8;" FontSize="16" Foreground="White" />
-                        <TextBlock Text="Arkiver" Foreground="White" FontWeight="SemiBold" />
-                    </StackPanel>
-                </Grid>
+                <views:ArkiverFlate Background="{StaticResource ArkiverPensel}" Opacity="0" />
 
                 <Grid Background="Transparent" Padding="12,12,12,12" ColumnSpacing="12">
                     <Grid.ColumnDefinitions>
@@ -342,33 +262,7 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
-                        <!-- Utsett rett på raden (Tor 21.12.2026: «Utsett: knapp i leseren og på raden») -->
-                        <Button
-                            Width="32"
-                            Height="32"
-                            Padding="0"
-                            VerticalAlignment="Center"
-                            Background="Transparent"
-                            BorderThickness="0"
-                            Click="RadUtsett_Click"
-                            AutomationProperties.Name="Utsett"
-                            ToolTipService.ToolTip="Utsett">
-                            <FontIcon Glyph="&#xE823;" FontSize="14" />
-                        </Button>
-                        <Button
-                        Width="36"
-                        Height="32"
-                        Padding="0"
-                        VerticalAlignment="Center"
-                        Background="Transparent"
-                        BorderThickness="0"
-                        Click="RadArkiver_Click"
-                        AutomationProperties.Name="Arkiver"
-                        ToolTipService.ToolTip="Arkiver (E)">
-                        <FontIcon Glyph="&#xE7B8;" FontSize="15" />
-                    </Button>
-                    </StackPanel>
+                    <views:RadKnapper Grid.Column="3" Utsett="RadUtsett_Click" Arkiver="RadArkiver_Click" />
 
                     <Ellipse
                         Width="8"
@@ -398,12 +292,9 @@
                         Grid.Column="1"
                         Width="34"
                         Height="34"
-                        Padding="0"
+                        Style="{StaticResource IkkeSpamKnapp}"
                         CornerRadius="17"
                         VerticalAlignment="Top"
-                        Background="#FF2E9E5B"
-                        Foreground="White"
-                        BorderThickness="0"
                         Visibility="{x:Bind IkkeSpamSynlig}"
                         Click="RadIkkeSpam_Click"
                         AutomationProperties.Name="Ikke spam"

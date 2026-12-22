@@ -16,22 +16,6 @@ struct ProposedEvent: Equatable {
     var existingID: String? = nil
     var existingTitle: String? = nil
 
-    /// 3 = samme navn, 2 = det ene inneholder det andre eller de fleste ordene er like, 0 = ulike
-    static func similarity(_ a: String, _ b: String) -> Int {
-        func words(_ s: String) -> [String] {
-            s.lowercased().folding(options: .diacriticInsensitive, locale: Locale(identifier: "nb_NO"))
-                .components(separatedBy: CharacterSet.alphanumerics.inverted).filter { $0.count > 1 }
-        }
-        let wa = words(a), wb = words(b)
-        guard !wa.isEmpty, !wb.isEmpty else { return 0 }
-        let ja = wa.joined(separator: " "), jb = wb.joined(separator: " ")
-        if ja == jb { return 3 }
-        if (ja.count >= 4 && jb.contains(ja)) || (jb.count >= 4 && ja.contains(jb)) { return 2 }
-        let sa = Set(wa), sb = Set(wb)
-        let common = Double(sa.intersection(sb).count)
-        return common / Double(min(sa.count, sb.count)) >= 0.6 ? 2 : 0
-    }
-
     func covers(_ day: Date) -> Bool {
         let cal = CalendarMath.cal
         let first = cal.startOfDay(for: start)
@@ -77,9 +61,11 @@ struct ProposalLine: View {
         etikett
             .font(.caption2.weight(.bold))
             .foregroundStyle(.black)
-            .lineLimit(1)
+            .lineLimit(1)   // kutt-ok: klippes ved kanten, uten prikker
+            .fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, 3)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .clipped()
             .background(Self.color, in: RoundedRectangle(cornerRadius: 3, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 3, style: .continuous)

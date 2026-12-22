@@ -7,7 +7,7 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 - **Hvem som får «Send til Fiken»** (21.12): Claude Haiku avgjør (Edge `brev-fiken-sjekk`, instruksen i config `brev-fiken-instruks`), ikke ordsjekk. Mens Haiku leser, vises ingen knapp; svarer ikke Haiku, brukes den gamle ordsjekken. Usikker: både Fiken og hytta vises. Langt trykk → Send til Fiken virker alltid.
 - **Hytteregninger** (21.12): regning for Lillebu/Granholtet foreslås sendt videre til hyttekomiteen – merket «Til Lillebu» på raden og hyttekortet i e-posten (samme kort og sending som EHF videre, vedleggene fra e-posten). Regninger fra/for Fiken (Fiken AS) går alltid til foreningens Fiken.
 - **Fiken-kortet** øverst i e-poster med bilag: «Send til Fiken». Utlegg med kvitteringer sendes bare til Fiken og merkes som søknad – Brev viser ingen linjer, kontoer eller beløp; Regnskap gjør det til ett kjøp.
-- **«Betal i Fiken»**: rad under Fiken-kortet for vanlige fakturaer. Arket er SAMME side som «Bokfør kjøp» i Regnskap (`felles/Regnskap/BokforView.swift`) – aldri en kopi. Etterpå Fikens side for kjøpet; status i tittelfeltet. Mac har samme rad og ark, uten «Fortsett i Regnskap».
+- **«Betal i Fiken»**: rad under Fiken-kortet for vanlige fakturaer. Arket er SAMME side som «Bokfør kjøp» i Regnskap (`felles/Regnskap/BokforView.swift`) – aldri en kopi. Etterpå Fikens side for kjøpet; status i tittelfeltet. Mac har samme rad og ark, også «Fortsett i Regnskap» (fra 0.204: Regnskap finnes som Mac-app fra 12.12). Er kontonummeret på fakturaen et annet enn leverandøren har i Fiken, eller ugyldig, står det en oransje linje under KID (0.246).
 - **«Registrer likevel»** i banneret i «Betal i Fiken» (0.243): som i Regnskap, se `regnskap-ios/DESIGN.md`.
 - **Fila i «Betal i Fiken»** vises som i Regnskap (`FilVisning` → `BilagFilVisning`, felles/Regnskap/EHFVisning.swift, 0.183): EHF/XML som lesbar faktura med «Vis rå fil» nederst, «Del» øverst i søylen (Mac: verktøylinja).
 - **Aritma-innlogging:** nøkkel i søylen på Fiken-siden, lagret i nøkkelringen per app, uten Face ID.
@@ -51,3 +51,7 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 
 ## Vedtatt (Tor 22.12.2026) – Fiken er en flat seksjon i e-posten, og borte fra lista
 Se `DESIGN-lese.md` (toppen av åpen e-post) og `DESIGN-liste.md` (tettere innboks). Den grønne boksen og «Ikke faktura» som knapp er erstattet av seksjonen med ×.
+
+## 22.12.2026 – «Fortsett i Regnskap» på Mac, og advarsel om kontonummeret (feilregisteret)
+- Seksjonen fra 7.12 sier at «Fortsett i Regnskap» ikke finnes på Mac fordi Regnskap bare var på iPhone. Regnskap kom som Mac-app 12.12, så knappen er nå med der også, etter den faste likhetsregelen (Tor 2.12.2026). Ikke bestilt særskilt. Er Regnskap ikke installert på Macen, sier banneret det.
+- Oransje linje på «Betal i Fiken» og «Kjøp»: fakturaen har et annet kontonummer enn leverandøren har i Fiken, eller nummeret er ugyldig (`Tolker.kontonummerAdvarsel`). Stopper ingenting.

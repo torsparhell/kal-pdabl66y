@@ -19,23 +19,7 @@ struct EventSearchView: View {
 
     var body: some View {
         List {
-            // Noen kalendere svarte ikke: si det, så Tor ikke tror hendelsen mangler (gjennomgang 21.12.2026)
-            if !calendar.sokManglet.isEmpty && !trimmed.isEmpty && !searching {
-                Section {
-                    HStack(alignment: .firstTextBaseline) {
-                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Søket fant kanskje ikke alt").font(.subheadline.weight(.semibold))
-                            Text("Svarte ikke: " + calendar.sokManglet.joined(separator: ", "))
-                                .font(.footnote).foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer(minLength: 8)
-                        Button { omSok += 1 } label: { KnappEtikett(tekst: "Prøv igjen", symbol: "arrow.clockwise", hoyde: 30) }
-                            .buttonStyle(.bordered).controlSize(.small)
-                    }
-                }
-            }
+            if !trimmed.isEmpty && !searching { SokManglet(melding: calendar.melding) { omSok += 1 } }
             if !upcoming.isEmpty {
                 daySections(upcoming)
             }
@@ -119,7 +103,7 @@ struct EventSearchView: View {
                 .frame(width: 4)
             VStack(alignment: .leading, spacing: 3) {
                 Text(event.title).font(.body.weight(.medium))
-                Text(timeText(event)).font(.subheadline).foregroundStyle(.secondary)
+                Text(KalFmt.tid(event)).font(.subheadline).foregroundStyle(.secondary)
                 if let location = event.location, !location.isEmpty {
                     Label(location, systemImage: "mappin.and.ellipse")
                         .font(.caption).foregroundStyle(.secondary)
@@ -202,18 +186,29 @@ struct EventSearchView: View {
         else if CalendarMath.cal.isDateInTomorrow(day) { title = "I morgen – " + title }
         return title
     }
+}
 
-    private func timeText(_ e: CalEvent) -> String {
-        if e.allDay {
-            let last = CalendarMath.add(.day, -1, to: e.end)
-            guard last > e.start, !CalendarMath.cal.isDate(last, inSameDayAs: e.start) else { return "Hele dagen" }
-            return "Hele dagen, til \(KalFmt.nb("d. MMM").string(from: last))"
+/// Noen kalendere svarte ikke: si det, så Tor ikke tror hendelsen mangler (gjennomgang 21.12.2026)
+private struct SokManglet: View {
+    @ObservedObject var melding: KalenderMelding
+    let provIgjen: () -> Void
+
+    var body: some View {
+        if !melding.sokManglet.isEmpty {
+            Section {
+                HStack(alignment: .firstTextBaseline) {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Søket fant kanskje ikke alt").font(.subheadline.weight(.semibold))
+                        Text("Svarte ikke: " + melding.sokManglet.joined(separator: ", "))
+                            .font(.footnote).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 8)
+                    Button { provIgjen() } label: { KnappEtikett(tekst: "Prøv igjen", symbol: "arrow.clockwise", hoyde: 30) }
+                        .buttonStyle(.bordered).controlSize(.small)
+                }
+            }
         }
-        let f = KalFmt.nb("HH:mm")
-        if CalendarMath.cal.isDate(e.start, inSameDayAs: e.end) {
-            return "\(f.string(from: e.start))–\(f.string(from: e.end))"
-        }
-        let d = KalFmt.nb("d. MMM HH:mm")
-        return "\(f.string(from: e.start)) – \(d.string(from: e.end))"
     }
 }

@@ -3,11 +3,7 @@ import SwiftUI
 /// Felles regler for visningene (samme som på iPhone, se almanakk-ios/DESIGN.md)
 enum MacRegler {
     /// Heldags, flerdags og hendelser med klokkeslett over midnatt (nattevakter) vises som bånd
-    static func erBånd(_ e: CalEvent) -> Bool {
-        if e.allDay || e.end.timeIntervalSince(e.start) >= 20 * 3600 { return true }
-        let siste = e.end.addingTimeInterval(-1)
-        return siste > e.start && !CalendarMath.cal.isDate(e.start, inSameDayAs: siste)
-    }
+    static func erBånd(_ e: CalEvent) -> Bool { e.erBaand }
 
     static let tid: DateFormatter = {
         let f = DateFormatter(); f.locale = Locale(identifier: "nb_NO"); f.dateFormat = "HH:mm"; return f
@@ -295,9 +291,11 @@ struct MacUkeRad: View {
         return (endret ? Text("\(Image(systemName: "exclamationmark.triangle.fill")) \(tittel)") : Text(tittel))
             .font(.caption.weight(.semibold))
             .foregroundStyle(valgt ? Color.white : (endret ? Color.orange : (cal?.text(for: scheme) ?? farge)))
-            .lineLimit(1)
+            .lineLimit(1)   // kutt-ok: klippes ved kanten av båndet, uten prikker
+            .fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, 5)
             .frame(width: CGFloat(s.x1 - s.x0) * bredde - 4, height: linje - 2, alignment: .leading)
+            .clipped()
             .background(valgt ? farge : farge.opacity(scheme == .dark ? 0.42 : 0.22), in: RoundedRectangle(cornerRadius: 4))
             .overlay {
                 if !valgt && (endret || scheme == .dark) {
@@ -336,10 +334,12 @@ struct MacHendelseLinje: View {
             Text(JobbNotat.kortTittel(event.title, kalendernavn: calendar.calendar(event.calendarKey)?.name))
                 .font(.caption)
                 .foregroundStyle(valgt ? Color.white : Color.primary)
-                .lineLimit(1)
-            Spacer(minLength: 0)
+                .lineLimit(1)   // kutt-ok: klippes ved kanten, uten prikker
+                .fixedSize(horizontal: true, vertical: false)
         }
         .padding(.horizontal, 5)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .clipped()
         .background { if valgt { RoundedRectangle(cornerRadius: 4).fill(farge) } }
         .padding(.horizontal, 2)
         .contentShape(Rectangle())

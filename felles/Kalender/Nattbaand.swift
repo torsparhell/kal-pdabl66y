@@ -5,8 +5,8 @@ import Foundation
 /// halvveis i kvelden den starter og halvveis i morgenen den slutter. To netter på rad får
 /// da plass på samme linje. Alle andre bånd tegnes som før, over hele dager.
 enum Nattbaand {
-    /// Kalenderen med turnusen. Kjennes igjen på navnet, så den virker også etter flytting
-    /// fra batblib til torsparhell.
+    /// Kalenderen med turnusen. Kjennes igjen på navnet, så den virker også når den flyttes
+    /// til en annen konto.
     static let jobbKalender = "Tor jobbkalender"
 
     /// Hendelse med klokkeslett i Jobb-kalenderen som går over midnatt og varer under 20 timer

@@ -439,6 +439,47 @@ async function lagFaktura(b: any) {
   return { ok: true, faktura_id: fakturaId };
 }
 
+/** Lager fakturaen én gang per nøkkel (appen lager en ny for hver faktura han skriver). Kom ikke svaret fram, ser det neste
+ *  forsøket etter fakturaen i Fiken og bruker den – før kunne det bli to like (2026-12-22-slutt-fiken-10).
+ *  Reservasjonen ligger i regnskap_omfort. Eldre apper sender ingen nøkkel og går som før. */
+async function lagFakturaEnGang(b: any) {
+  const n = String(b.nokkel ?? "").trim().slice(0, 80);
+  if (!n) return await lagFaktura(b);
+  const nokkel = "faktura:" + n;
+  return await medLas("regnskap-" + nokkel, "Fakturaen lages akkurat nå. Vent litt og prøv igjen.", async () => {
+    const [f] = await sql`select status, fiken_id, to_char(oppdatert at time zone 'Europe/Oslo', 'YYYY-MM-DD') as dag from public.regnskap_omfort where nokkel = ${nokkel}`;
+    const ferdig = (id: string | null) => sql`update public.regnskap_omfort set status = 'fort', fiken_id = ${id}, oppdatert = now() where nokkel = ${nokkel}`;
+    if (f?.status === "fort") return { ok: true, faktura_id: f.fiken_id, fantes: true };
+    if (f) {
+      const id = await fakturaFraForrigeForsok(b, String(f.dag));
+      if (id) { await ferdig(id); await synk(); return { ok: true, faktura_id: id, fantes: true }; }
+    } else await sql`insert into public.regnskap_omfort (nokkel) values (${nokkel})`;
+    let svar: Awaited<ReturnType<typeof lagFaktura>>;
+    try { svar = await lagFaktura(b); }
+    catch (err) {
+      // Avvist: ikke laget, reservasjonen bort. Ellers er det uvisst, og neste forsøk ser etter i Fiken først.
+      if ((err as Feil)?.status === 400 || /svarte 4\d\d/.test((err as Error)?.message ?? "")) await sql`delete from public.regnskap_omfort where nokkel = ${nokkel}`;
+      throw err;
+    }
+    // Fakturaen er laget: feiler bare merkingen, finner neste forsøk den i Fiken
+    try { await ferdig(svar.faktura_id); } catch (e) { console.error("faktura-merking", (e as Error).message); }
+    return svar;
+  });
+}
+
+/** Fakturaen forrige forsøk laget: samme kunde, dato og sum, laget i Fiken samme dag eller senere, og ikke en annen nøkkels.
+ *  Svarer ikke Fiken på oppslaget, stopper forsøket – aldri en ny faktura uten å ha sett etter. */
+async function fakturaFraForrigeForsok(b: any, siden: string): Promise<string | null> {
+  const dato = String(b.dato ?? osloDato());
+  const sum = (b.linjer as any[]).reduce((s, l) => s + Math.round(ore(Number(l.enhetspris)) * Number(l.antall ?? 1)), 0);
+  const liste = (await (await fiken(`invoices?customerId=${Number(b.kunde_id)}&pageSize=100&issueDateGe=${dato}`)).json()) as any[];
+  const like = liste.filter((f) => f.issueDate === dato && String(f.createdDate ?? "") >= siden && Math.abs(Number(f.net ?? 0) - sum) <= 1)
+    .sort((a, c) => Number(c.invoiceNumber) - Number(a.invoiceNumber)).map((f) => String(f.invoiceId));
+  if (!like.length) return null;
+  const andres = await sql`select fiken_id from public.regnskap_omfort where nokkel like 'faktura:%' and fiken_id = any(${like})`;
+  return like.find((id) => !andres.some((a) => String(a.fiken_id) === id)) ?? null;
+}
+
 /** Sender en faktura til kunden (e-post/EHF, Fiken velger). */
 async function sendFaktura(b: any) {
   if (!b.faktura_id) throw new Feil("Mangler faktura");
@@ -889,7 +930,7 @@ Deno.serve(async (req) => {
       }
       case "send_til_innboks": return json(await sendTilInnboks(b));
       case "bokfor_kjop": return json(await bokforKjopLast(b));
-      case "lag_faktura": return json(await lagFaktura(b));
+      case "lag_faktura": return json(await lagFakturaEnGang(b));
       case "betaling_sjekk": return json(await betalingSjekk(b));
       case "send_faktura": return json(await sendFaktura(b));
       case "ny_kontakt": return json(await nyKontakt(b));

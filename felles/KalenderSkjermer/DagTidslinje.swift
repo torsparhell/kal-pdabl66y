@@ -99,9 +99,12 @@ struct DagTidslinje: View {
         return HStack(alignment: .top, spacing: 6) {
             RoundedRectangle(cornerRadius: 2).fill(farge).frame(width: 3)
             VStack(alignment: .leading, spacing: 1) {
-                Text(e.title).font(.caption.weight(.semibold)).lineLimit(kompakt ? 1 : 2)
+                // Brytes og klippes nederst i blokka – aldri prikker (gk-felles-1-13)
+                Text(e.title).font(.caption.weight(.semibold)).multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
                 if !kompakt && !e.allDay {
-                    Text(tidTekst(e)).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    Text(KalFmt.tid(e)).font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 0)
@@ -111,12 +114,7 @@ struct DagTidslinje: View {
         .background(farge.opacity(scheme == .dark ? 0.28 : 0.16), in: RoundedRectangle(cornerRadius: 5))
         .modifier(ForslagHvis(e.erForslag))
         .contentShape(Rectangle())
-    }
-
-    private func tidTekst(_ e: CalEvent) -> String {
-        if e.allDay { return "Hele dagen" }
-        let f = KalFmt.nb("HH:mm")
-        return "\(f.string(from: e.start))–\(f.string(from: e.end))"
+        .clipped()
     }
 
     private struct Plass { let event: CalEvent; let y: CGFloat; let hoyde: CGFloat; var kolonne: Int; var kolonner: Int }

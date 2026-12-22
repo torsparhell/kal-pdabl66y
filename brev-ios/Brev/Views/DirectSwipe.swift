@@ -215,7 +215,7 @@ struct DirectSwipe: ViewModifier {
             ZStack(alignment: offset < 0 ? .trailing : .leading) {
                 Rectangle().fill(armed ? current.color : Color(.systemGray3))
                 Image(systemName: current.icon)
-                    .font(.system(size: 20, weight: .semibold))
+                    .font(.title3.weight(.semibold))
                     .foregroundStyle(.white)
                     .scaleEffect(armed ? 1.1 : 0.6 + 0.4 * progress)
                     .opacity(Double(0.3 + 0.7 * progress))

@@ -572,9 +572,9 @@ struct NyttMoteforslagArk: View {
                 Button { Task { await lag() } } label: {
                     HStack(spacing: 8) {
                         if lagrer { ProgressView() }
-                        Label(lagrer ? "Lager" : "Lag spørreundersøkelsen", systemImage: "checkmark")
+                        KnappEtikett(tekst: lagrer ? "Lager" : "Lag spørreundersøkelsen", symbol: "checkmark", hoyde: 30)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 30)
+                    .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .listRowInsets(EdgeInsets())

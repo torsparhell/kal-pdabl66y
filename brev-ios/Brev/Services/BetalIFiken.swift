@@ -254,13 +254,9 @@ struct BetalIFikenArk: View {
         #endif
     }
 
-    /// Bare iPhone har Regnskap-appen; på Mac vises ikke knappen
+    /// Regnskap finnes både på iPhone og Mac (fl-brev-05)
     private var fortsettHandling: ((Forhandsutfylling) async -> String?)? {
-        #if os(iOS)
-        return { u in await fortsett(u) }
-        #else
-        return nil
-        #endif
+        { u in await fortsett(u) }
     }
 
     /// «Fortsett i Regnskap»: fakturaen må ligge i Fiken-innboksen, så Regnskap finner den der
@@ -273,15 +269,15 @@ struct BetalIFikenArk: View {
                 return f
             }
         }
-        #if os(iOS)
         guard let url = u.url else { return "Kunne ikke lage lenken til Regnskap." }
+        #if os(iOS)
         let apnet = await UIApplication.shared.open(url)
         guard apnet else { return "Regnskap-appen er ikke installert på denne telefonen." }
+        #else
+        guard NSWorkspace.shared.open(url) else { return "Regnskap-appen er ikke installert på denne Macen." }
+        #endif
         lukk()
         return nil
-        #else
-        return "Regnskap finnes bare på iPhone."
-        #endif
     }
 }
 

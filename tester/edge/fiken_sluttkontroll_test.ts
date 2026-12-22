@@ -137,8 +137,8 @@ Deno.test("søknad: er utkastet borte og kjøpet finnes i Fiken, huskes kjøpet 
 });
 
 Deno.test("brev-faktura: norsk IBAN kontrolleres som kontonummeret, og utenlandsk konto hos kjent leverandør gir advarsel", async () => {
-  const { kontoKontroll } = await hent("supabase/functions/brev-faktura/index.ts", ["kontoKontroll"]);
-  const kjent = () => Promise.resolve([{ faktura: { kontonummer: "12345678903" }, laget: "2026-01-01T00:00:00Z" }]);
+  const { kontoKontroll, sammeLeverandor } = await hent("supabase/functions/brev-faktura/index.ts", ["kontoKontroll", "sammeLeverandor"]);
+  const kjent = () => Promise.resolve([{ faktura: { leverandor: "EKSEMPEL A/S", kontonummer: "12345678903" }, laget: "2026-01-01T00:00:00Z" }]);
   const ingen = () => Promise.resolve([]);
   const prov = async (kontonummer: string, tidligere = kjent) => { const f: any = { leverandor: "Eksempel AS", kontonummer, sikkerhet: "høy" }; await kontoKontroll(f, tidligere); return [!!f.kontonummer_advarsel, f.sikkerhet]; };
   lik(await prov("1234 56 78903"), [false, "høy"], "kjent kontonummer");
@@ -148,4 +148,48 @@ Deno.test("brev-faktura: norsk IBAN kontrolleres som kontonummeret, og utenlands
   lik(await prov("DE89 3704 0044 0532 0130 00", ingen), [false, "høy"], "utenlandsk leverandør uten historikk");
   lik(await prov("86011117947"), [true, "lav"], "nytt kontonummer");
   lik(await prov("12345678901", ingen), [true, "lav"], "ugyldig kontrollsiffer");
+  const advart = () => Promise.resolve([{ faktura: { leverandor: "Eksempel", kontonummer: "12345678903" }, laget: "2026-01-01T00:00:00Z" },
+    { faktura: { leverandor: "Eksempel AS", kontonummer: "86011117947", kontonummer_advarsel: "Nytt" }, laget: "2026-01-02T00:00:00Z" }]);
+  lik(await prov("86011117947", advart), [true, "lav"], "et nummer det er advart mot, blir ikke kjent med tiden");
+  lik([sammeLeverandor("Eksempel AS", "Eksempel Drift AS"), sammeLeverandor("Eksempel Nord AS", "Eksempel Sør AS"), sammeLeverandor("AS", "Eksempel AS")], [true, false, false]);
+});
+
+Deno.test("lag_faktura: et nytt forsøk etter et svar som aldri kom, bruker fakturaen som ligger i Fiken", async () => {
+  const lager = new Map<string, any>();
+  const sql: any = Object.assign((s: any, ...v: any[]) => {
+    const t = [...s].join("?");
+    if (t.includes("fiken.token")) return Promise.resolve([{ t: "test" }]);
+    if (t.includes("select status, fiken_id")) return Promise.resolve(lager.has(v[0]) ? [lager.get(v[0])] : []);
+    if (t.includes("insert into public.regnskap_omfort")) lager.set(v[0], { status: "forer", fiken_id: null, dag: "2026-12-02" });
+    if (t.includes("set status = 'fort'")) lager.set(v[1], { status: "fort", fiken_id: v[0] });
+    if (t.includes("delete from public.regnskap_omfort")) lager.delete(v[0]);
+    if (t.includes("select fiken_id from")) return Promise.resolve([...lager.values()].filter((x) => x.fiken_id));
+    return Promise.resolve(t.includes("pg_try_advisory_lock") ? [{ ok: true }] : []);
+  }, { begin: (f: any) => f(sql), json: (x: any) => x, unsafe: () => Promise.resolve([]), end: () => Promise.resolve(),
+    reserve: () => Promise.resolve(Object.assign(() => Promise.resolve([{ ok: true }]), { release: () => {} })) });
+  const m = await hent(R + "index.ts", ["lagFakturaEnGang"], { "npm:postgres": () => sql });
+  const b = { nokkel: "n1", kunde_id: 5, dato: "2026-12-02", bankkonto: "1920:10001", linjer: [{ tekst: "Kurs", antall: 2, enhetspris: 50 }] };
+  let modus = "brudd", finnes = false;
+  const f = fiken((metode, sti) => {
+    if (metode === "GET" && sti.startsWith("invoices?")) return new Response(JSON.stringify(finnes ? [{ invoiceId: 77, invoiceNumber: 1, issueDate: "2026-12-02", createdDate: "2026-12-02", net: 10000 }] : []));
+    if (sti === "invoices/drafts") return laget("invoices/drafts/3");
+    if (sti.endsWith("/createInvoice")) {
+      if (modus === "avvist") return new Response(JSON.stringify({ message: "nei" }), { status: 400 });
+      finnes = true;
+      if (modus === "brudd") throw new Error("Signal timed out.");
+      return laget("invoices/78");
+    }
+    return new Response("{}");
+  });
+  const antall = () => f.kall.filter((k) => k.sti.endsWith("/createInvoice")).length;
+  try {
+    await assert.rejects(m.lagFakturaEnGang(b), /timed out/);
+    lik([(await m.lagFakturaEnGang(b)).faktura_id, antall()], ["77", 1], "fant den i Fiken");
+    lik([(await m.lagFakturaEnGang(b)).faktura_id, antall()], ["77", 1], "alt ført");
+    modus = "ok";
+    lik([(await m.lagFakturaEnGang({ ...b, nokkel: "n2" })).faktura_id, antall()], ["78", 2], "en ny, lik faktura er lov");
+    modus = "avvist";
+    await assert.rejects(m.lagFakturaEnGang({ ...b, nokkel: "n3" }), /svarte 400/);
+    lik(lager.has("faktura:n3"), false, "avvist: ingen reservasjon igjen");
+  } finally { f.slutt(); }
 });

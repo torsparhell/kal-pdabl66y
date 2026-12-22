@@ -424,8 +424,8 @@ enum GoogleCalendarAPI {
                 o.minutes.map { Paaminnelse(metode: o.method ?? "popup", minutter: $0) }
             }
         }
-        let video = dto.conferenceData?.entryPoints?.first { $0.entryPointType == "video" }?.uri.flatMap(URL.init(string:))
-            ?? dto.hangoutLink.flatMap(URL.init(string:))
+        let video = dto.conferenceData?.entryPoints?.first { $0.entryPointType == "video" }?.uri.flatMap(Notattekst.trygg)
+            ?? dto.hangoutLink.flatMap(Notattekst.trygg)
             ?? CalEvent.videoLenke([dto.location, dto.description])
         return CalEvent(id: calendar.id + "|" + dto.id,
                         calendarKey: calendar.id,
@@ -440,7 +440,7 @@ enum GoogleCalendarAPI {
                         videoURL: video,
                         vedlegg: dto.attachments.map { liste in
                             liste.compactMap { a -> Vedlegg? in
-                                guard let u = a.fileUrl.flatMap(URL.init(string:)) else { return nil }
+                                guard let u = a.fileUrl.flatMap(Notattekst.trygg) else { return nil }
                                 return Vedlegg(tittel: a.title ?? u.lastPathComponent, url: u, mimeType: a.mimeType,
                                                ikon: a.iconLink.flatMap(URL.init(string:)), fileId: a.fileId)
                             }

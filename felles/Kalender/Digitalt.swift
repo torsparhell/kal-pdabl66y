@@ -1,6 +1,6 @@
 // FELLES KALENDER (felles/Kalender) – se felles/README.md.
 // Digitale møter merkes i tittelen (Tor 7.12.2026): «Styremøte (digitalt)» – slik Tor selv skriver det. Merket ligger i selve tittelen
-// hos Google, så det synes også i kalenderne Elisabeth synker til – selv om Tor glemmer å skrive det.
+// hos Google, så det synes også der kalenderen deles – selv om Tor glemmer å skrive det.
 //  - Når Tor lagrer en hendelse med videolenke (Teams, Meet, Zoom, Webex) eller «Teams»/«digitalt» i sted,
 //    får tittelen merket (GoogleCalendarAPI.fields).
 //  - Hendelser laget andre steder (Google Kalender, invitasjoner) merkes i bakgrunnen når de er hentet,

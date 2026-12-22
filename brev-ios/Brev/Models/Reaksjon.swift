@@ -236,7 +236,7 @@ struct ReaksjonsRad: View {
                     Button { visVelger = true } label: {
                         Image(systemName: "face.smiling")
                             .overlay(alignment: .topTrailing) {
-                                Image(systemName: "plus").font(.system(size: 8, weight: .bold)).offset(x: 4, y: -3)
+                                Image(systemName: "plus").font(.caption2.weight(.bold)).imageScale(.small).offset(x: 4, y: -3)
                             }
                             .frame(width: 44, height: 36)
                             .contentShape(Rectangle())
@@ -283,7 +283,7 @@ struct ReaksjonsRad: View {
         HStack(spacing: 2) {
             ForEach(Reaksjon.hurtig, id: \.self) { e in
                 Button { send(e) } label: {
-                    Text(e).font(.system(size: 28)).frame(width: 40, height: 44)
+                    Text(e).font(.title).fixedSize().frame(minWidth: 40, minHeight: 44)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Reager med \(e)")

@@ -56,6 +56,24 @@ final class TolkerTester: XCTestCase {
         XCTAssertEqual(f.kid, "12345674")
         XCTAssertNotNil(f.avvik, "uvanlig beløp for leverandøren")
     }
+    /// Kontonummeret på fakturaen mot det leverandøren har i Fiken (2026-12-22-fe-regnskap-12). Numrene er oppdiktede.
+    func testKontonummerPaaFakturaen() {
+        let a = "12345678903", b = "99998877667", ugyldig = "12345678901"
+        for t in ["Bankkonto: 1234.56.78903", "Kontonummer 1234 56 78903", "Til konto 12345678903", "IBAN NO93 1234 5678 903", "Betal til 1234 56 78903 innen",
+                  "<cac:PayeeFinancialAccount>\n <cbc:ID schemeID=\"X\">12345678903</cbc:ID>"] {
+            XCTAssertEqual(Tolker.kontonumre(t).map(\.nr), [a], t)
+        }
+        XCTAssertTrue(Tolker.kontonumre("Org.nr 999 888 777 MVA, tlf 22 33 44 55, KID 123456789012345").isEmpty)
+        XCTAssertEqual([a, b, ugyldig].map(Tolker.gyldigKonto), [true, true, false])
+        let paa = Tolker.kontonumre("Konto: 1234.56.78903")
+        XCTAssertNil(Tolker.kontonummerAdvarsel(paa, iFiken: a), "samme nummer")
+        XCTAssertNil(Tolker.kontonummerAdvarsel(paa, iFiken: nil), "Fiken har ikke noe nummer å sammenligne med")
+        XCTAssertNil(Tolker.kontonummerAdvarsel(paa, iFiken: b, egne: [a]), "foreningens egen konto")
+        XCTAssertNil(Tolker.kontonummerAdvarsel([], iFiken: b))
+        XCTAssertNil(Tolker.kontonummerAdvarsel(Tolker.kontonumre("Konto 1234.56.78903 eller konto 9999.88.77667"), iFiken: b), "ett av numrene er det rette")
+        XCTAssertEqual(Tolker.kontonummerAdvarsel(paa, iFiken: "9999.88.77667")?.contains("1234 56 78903"), true)
+        XCTAssertEqual(Tolker.kontonummerAdvarsel(Tolker.kontonumre("Konto: 1234.56.78901"), iFiken: nil)?.contains("ikke gyldig"), true)
+    }
     func testEHF() {
         let f = Tolker.forslag(tekst: "<Invoice xmlns=\"x\"><cbc:ID>77</cbc:ID><cbc:IssueDate>2026-12-31</cbc:IssueDate><cbc:DueDate>2027-01-14</cbc:DueDate><cbc:PayableAmount currencyID=\"NOK\">1234.50</cbc:PayableAmount>", data: data)
         XCTAssertEqual(f.belop, 1234.5); XCTAssertEqual(f.fakturanr, "77"); XCTAssertEqual(f.forfall.map(isoTekst), "2027-01-14")

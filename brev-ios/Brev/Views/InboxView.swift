@@ -2077,7 +2077,7 @@ struct WelcomeView: View {
         VStack(spacing: 24) {
             Spacer()
             Image(systemName: "paperplane.circle.fill")
-                .font(.system(size: 84))
+                .resizable().scaledToFit().frame(width: 100, height: 100)
                 .foregroundStyle(Theme.accent.gradient)
             Text("Brev").font(.largeTitle.bold())
             Text("Legg til en konto for å komme i gang.")

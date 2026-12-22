@@ -289,6 +289,30 @@ def _knappeblokk(linjer, i):
     return slutt, ramme
 
 
+_LABEL = re.compile(r"(?<![A-Za-z])Label\(")   # ikke .accessibilityLabel(
+
+
+def _i_verktoylinje_eller_meny(linjer, x):
+    """Label i systemets verktøylinje eller som rad i en meny er riktig (IOS-DESIGNREGLER punkt 2: symbol OG tittel) og kan ikke
+    bli en pille – systemet tegner den. Leter oppover etter linjene som er rykket mindre inn (22.12.2026: 30 av 44 treff var slike)."""
+    innrykk = len(linjer[x]) - len(linjer[x].lstrip())
+    for y in range(x, max(-1, x - 120), -1):
+        l = linjer[y]
+        if not l.strip():
+            continue
+        n = len(l) - len(l.lstrip())
+        if y != x and n >= innrykk:
+            continue
+        innrykk = n
+        if re.search(r"\bToolbarItem(Group)?\b", l):
+            return True
+        if y != x and re.search(r"\b(Menu|contextMenu|Picker)\b.*\{\s*$", l):
+            return True
+        if re.search(r"\b(var|func|struct)\b.*\{\s*$", l):
+            return "ToolbarContent" in l
+    return False
+
+
 def stopp_monstre_swift(linjer):
     """Knappe-pillen og kø-kasteren: [(kategori, linjenummer, linjene som utgjør mønsteret)].
     22.12.2026 (fe-oppsett-2): knappen følges fra Button-linja til den er lukket, så Label i en HStack inne i knappen og
@@ -301,18 +325,26 @@ def stopp_monstre_swift(linjer):
             slutt, ramme = _knappeblokk(linjer, i)
             if ramme is not None:
                 for x in range(i, slutt + 1):
-                    if "Label(" in linjer[x] and not _er_kommentar(linjer[x].strip()) and x not in sett:
+                    if _LABEL.search(linjer[x]) and not _er_kommentar(linjer[x].strip()) and x not in sett and not _i_verktoylinje_eller_meny(linjer, x):
                         # en knapp inni knappen (meny-rad) har sin egen blokk; Label der hører ikke til denne rammen
                         indre = any(y != i and re.search(r"\b(Button|Menu|Picker)\b\s*[({]", linjer[y]) for y in range(i + 1, x + 1))
                         if not indre:
                             sett.add(x)
                             funn.append(("label-knapp", x + 1, {x + 1, ramme + 1}))
         # Den gamle nærhetsregelen beholdes ved siden av: rammen kan stå på beholderen rundt knappene (HStack { … }.buttonStyle(.bordered))
-        if "Label(" in l and i not in sett and re.search(r"\bButton\b|label:", "\n".join(linjer[max(0, i - 1):i + 1])):
+        if _LABEL.search(l) and i not in sett and not _i_verktoylinje_eller_meny(linjer, i) and re.search(r"\bButton\b|label:", "\n".join(linjer[max(0, i - 1):i + 1])):
             stil = [j for j in range(i, min(len(linjer), i + 7)) if _RAMME.search(linjer[j])]
             if stil or ("frame(" in l and "Height" in l):
                 sett.add(i)
                 funn.append(("label-knapp", i + 1, {i + 1} | {j + 1 for j in stil[:1]}))
+        # Brikker som ruller sidelengs i en liten boble: Tor så ikke at det var flere (Søppel-menyen i Gjøreliste, meldt to ganger)
+        if re.search(r"\.popover\(", l):
+            inn = len(l) - len(l.lstrip())
+            for y in range(i + 1, min(len(linjer), i + 40)):
+                if linjer[y].strip() and len(linjer[y]) - len(linjer[y].lstrip()) <= inn:
+                    break
+                if re.search(r"ScrollView\(\s*\.horizontal", linjer[y]):
+                    funn.append(("popover-rull", y + 1, {y + 1}))
         if re.search(r"\}\s*catch\s*\{", l):   # bare catch uten mønster: «catch let avvist as …» er nettopp den bevisste 4xx-veien
             kast = [j for j in range(i, min(len(linjer), i + 4)) if _KO_KAST.search(linjer[j])]
             if kast:
@@ -388,7 +420,7 @@ def nye_linjer_stopp():
     except Exception as e:   # sjekken skal aldri velte resten
         print(f"(nye linjer ble ikke sjekket: {e})")
         return 0
-    piller, kastere, prikker, unntak, sett = [], [], [], 0, 0
+    piller, kastere, prikker, rull, unntak, sett = [], [], [], [], 0, 0
     for f in sorted(nye):
         p = ROT / f
         if p.suffix not in PRIKK_FILER or any(h in f for h in HOPP_OVER) or not p.is_file():
@@ -401,7 +433,7 @@ def nye_linjer_stopp():
             for kat, nr, deler in stopp_monstre_swift(linjer):
                 if not deler & mine or any(UNNTAK.search(linjer[d - 1]) for d in deler):
                     continue
-                (piller if kat == "label-knapp" else kastere).append(f"{f}:{nr}  {linjer[nr - 1].strip()[:90]}")
+                {"label-knapp": piller, "popover-rull": rull}.get(kat, kastere).append(f"{f}:{nr}  {linjer[nr - 1].strip()[:90]}")
         if not any(h in f or f.startswith(h) for h in PRIKK_HOPP):
             for n in sorted(mine):
                 tekst = prikker_i_linje(linjer[n - 1], p.suffix)
@@ -409,7 +441,7 @@ def nye_linjer_stopp():
                     prikker.append(f"{f}:{n}  «{tekst[:70]}»")
     strek = "═" * 72
     alle = len(unntak_i_koden())
-    if not (piller or kastere or prikker):
+    if not (piller or kastere or prikker or rull):
         print(f"✓ Nye linjer ({sett}): ingen knappe-pille, kø-kaster eller tre prikker i tekst. "
               f"Unntak merket sjekk-ok: {unntak} i denne pushen, {alle} i hele koden.")
         return 0
@@ -421,6 +453,10 @@ def nye_linjer_stopp():
               "   fra pakken Felles (felles/Sources/Felles/KnappEtikett.swift: egen Text + Image, fixedSize, fast høyde).\n"
               "   Ikke Label, og ikke minHeight/maxHeight på knappeteksten.\n"
               "   Har knappen garantert god plass (alene på full bredde):  // sjekk-ok: <hvorfor>  på Label-linja.\n")
+    if rull:
+        print("BRIKKER SOM RULLER SIDELENGS I EN BOBLE – Tor ser ikke at det er flere (Søppel-menyen, meldt to ganger):\n"
+              + "\n".join("   " + x for x in rull[:12]) + "\n"
+              "   Slik retter du: vis valgene som rader under hverandre, eller la brikkene brytes over flere linjer.\n")
     if kastere:
         print(f"KØ-KASTEREN – {len(kastere)} nytt sted der køen fjerner endringen i catch. Det Tor skrev, blir borte ved 429/5xx:\n"
               + "\n".join("   " + x for x in kastere[:12]) + "\n"

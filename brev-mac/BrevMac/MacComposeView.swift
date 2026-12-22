@@ -745,7 +745,7 @@ struct MacComposeView: View {
             context.archiveAfterSend = true
             send()
         } label: {
-            Label("Send og arkiver", systemImage: "archivebox.fill")
+            Label("Send og arkiver", systemImage: "archivebox.fill")   // sjekk-ok: Mac-verktøylinja, alltid tittel og symbol
                 .labelStyle(.titleAndIcon)
                 .padding(.horizontal, 6)
         }
@@ -759,7 +759,7 @@ struct MacComposeView: View {
     private var sendKnapp: some View {
         // Send helt til høyre, tydelig og i appens farge (Tor 2.12.2026)
         Button { vanligSend() } label: {
-            Label("Send", systemImage: "paperplane.fill")
+            Label("Send", systemImage: "paperplane.fill")   // sjekk-ok: Mac-verktøylinja, alltid tittel og symbol
                 .labelStyle(.titleAndIcon)
                 .padding(.horizontal, 6)
         }

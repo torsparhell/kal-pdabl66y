@@ -2,7 +2,7 @@
 // Historisk logg over hendelsene i Google-kalenderne (Tor 11.12.2026: «Lag en historisk logg … så kan du se at den lå
 // der og kanskje se hvem slettet den»). Google sier ikke hvem som slettet noe i private kontoer, så appene melder fra
 // selv: alt Almanakk og Brev lager, endrer og sletter logges med appens navn som kilde (Claude logger med «claude»).
-// Det som endres andre steder (Elisabeth, Google-appen, iPhone-kalenderen) oppdages ved neste henting og får
+// Det som endres andre steder (andre med tilgang, Google-appen, iPhone-kalenderen) oppdages ved neste henting og får
 // kilde «utenfor appene». Tabellene er kalender_logg og kalender_kjente i Supabase; logikken ligger i
 // SQL-funksjonene kalender_logg_synk og kalender_logg_egen. Alt her er stille: feil vises aldri for Tor.
 import Foundation

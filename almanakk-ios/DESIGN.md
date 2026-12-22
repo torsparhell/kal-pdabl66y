@@ -141,3 +141,8 @@ Laget som kode uten skisse fordi Tor ba om det 20.12.2026; Tor velger om det sl�
 - Trykk på det åpner gjøremålet i Gjøreliste, der «Godta» står. Det kan ikke endres, dras eller slettes.
 - Det forsvinner når han går til en annen dag, trykker «I dag», ruller to måneder unna, åpner gjøremålet eller starter appen på nytt.
 - Koden: `felles/Kalender/Gjoremalsforslag.swift`. Likt på iPhone og Mac.
+
+## 22.12.2026 – hurtigvalg av kalender i hurtigvinduet på Mac (Tor 21.12.2026)
+- Tor: «må kunne hurtigvelge hvilken kalender en ny hendelse havner i, også på Mac, slik det fungerer på iPhone». Samme linje som i skjemaet på iPhone (Privat, Jobb, Kasserer og «Andre») står under tekstfeltet i «Ny hendelse» og i menylinja. «/jobb» i teksten virker som før; det siste han gjør, gjelder.
+- Hendelsesskjemaet lagrer det som skrives (iPhone og Mac): lukkes appen, kommer det tilbake neste gang innen et døgn. «Avbryt» forkaster, som vedtatt 12.12.
+- Tekster i kalenderen brytes eller klippes ved kanten av blokka, aldri med prikker.

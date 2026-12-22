@@ -354,3 +354,64 @@ final class KalenderkoTester: XCTestCase {
         XCTAssertFalse(CalendarStore.erNettfeil(CalendarAPIError.server("HTTP 400 x")))
     }
 }
+
+/// Kladden i hendelsesskjemaet (gk-felles-1-5), gjentakelse og tekster
+final class SkjemaTester: XCTestCase {
+    private func ny(_ tittel: String = "") -> EventDraft { var d = EventDraft.at(tid("2027-01-05")); d.title = tittel; return d }
+    private func kladd(_ d: EventDraft, _ apnet: EventDraft, lagret: Date = tid("2027-01-05 12:00")) -> Hendelseskladd {
+        Hendelseskladd(nokkel: Hendelseskladd.nokkel(for: d), lagret: lagret, grunnlag: d.existing == nil ? nil : .init(apnet), felt: .init(d), kalender: "k")
+    }
+
+    func testKladdenKommerTilbakeIEtTomtSkjema() {
+        var d = ny("Tannlege"); d.location = "Eksempelgata 1"; d.start = tid("2027-01-08 10:00"); d.end = tid("2027-01-08 11:00")
+        let k = kladd(d, ny())
+        let naa = tid("2027-01-05 13:00")
+        let ut = k.brukt(i: EventDraft.at(tid("2027-01-20")), naa: naa)
+        XCTAssertEqual([ut?.title, ut?.location], ["Tannlege", "Eksempelgata 1"])
+        XCTAssertEqual(ut?.start, d.start)
+        XCTAssertNil(k.brukt(i: ny("Forslag fra e-post"), naa: naa), "et utfylt forslag beholder sin egen tekst")
+        XCTAssertNil(k.brukt(i: ny(), naa: tid("2027-01-07")), "eldre enn et døgn")
+    }
+
+    func testKladdForHendelseSomFinnes() {
+        let apnet = EventDraft.editing(hendelse("2027-01-08 10:00", "2027-01-08 11:00"))
+        var d = apnet; d.notes = "Husk kortet"
+        XCTAssertTrue(Hendelseskladd.erEndret(d, fra: apnet)); XCTAssertFalse(Hendelseskladd.erEndret(apnet, fra: apnet))
+        let k = kladd(d, apnet), naa = tid("2027-01-05 13:00")
+        XCTAssertEqual(k.brukt(i: EventDraft.editing(hendelse("2027-01-08 10:00", "2027-01-08 11:00")), naa: naa)?.notes, "Husk kortet")
+        XCTAssertNil(k.brukt(i: EventDraft.editing(hendelse("2027-01-08 12:00", "2027-01-08 13:00")), naa: naa), "flyttet et annet sted siden")
+        XCTAssertNil(k.brukt(i: ny(), naa: naa)); XCTAssertNil(k.brukt(i: EventDraft.editing(hendelse("2027-01-08 10:00", "2027-01-08 11:00", id: "k|2")), naa: naa))
+    }
+
+    @MainActor func testAvbrytForkasterOgLukkingBeholder() {
+        let apnet = ny(); var d = apnet; d.title = "Halvferdig"
+        let a = Kladdvakt()
+        a.lagre(d, apnet: apnet, kalender: "k")
+        XCTAssertEqual(Hendelseskladder.hent(for: ny())?.draft.title, "Halvferdig")
+        a.slutt(d)                                        // Avbryt eller Lagre
+        a.lagre(d, apnet: apnet, kalender: "k")           // arket forsvinner rett etterpå
+        XCTAssertNil(Hendelseskladder.hent(for: ny()))
+    }
+
+    func testGjentakelse() {
+        var r = GjentakelseValg.biweekly.regel(fra: nil)
+        r?.sluttvalg = 2
+        XCTAssertEqual(r?.count, 10); XCTAssertEqual(r?.sluttvalg, 2)
+        XCTAssertEqual(GjentakelseValg.finn(r, egendefinert: false), .biweekly)
+        XCTAssertEqual(GjentakelseValg.monthly.regel(fra: r)?.count, 10, "slutten beholdes")
+        r?.veksle(dag: "FR"); r?.veksle(dag: "MO")
+        XCTAssertEqual(r?.byDay, ["MO", "FR"]); XCTAssertEqual(GjentakelseValg.finn(r, egendefinert: false), .custom)
+        r?.veksle(dag: "MO"); XCTAssertEqual(r?.byDay, ["FR"])
+        XCTAssertNil(GjentakelseValg.none.regel(fra: r))
+    }
+
+    @MainActor func testLenkerOgKorteTekster() {
+        XCTAssertEqual(["https://drive.google.com/x", "http://eksempel.no", "regnskap://bokfor", "javascript:alert(1)", "tel:123", ""].map { Notattekst.trygg($0) != nil },
+                       [true, false, false, false, false, false])
+        let lang = String(repeating: "ord ", count: 60)
+        let kort = Endringer.kortet(lang)
+        XCTAssertLessThanOrEqual(kort.count, 160); XCTAssertFalse(kort.contains("…")); XCTAssertTrue(kort.hasSuffix("ord"))
+        XCTAssertEqual(Endringer.kortet("kl. 10 Åpning"), "kl. 10 Åpning")
+        XCTAssertFalse(CalendarStore.erPrivatKonto("ola.nordmann@eksempel.no"))
+    }
+}

@@ -223,12 +223,13 @@ struct MacTimeGrid: View {
         return VStack(alignment: .leading, spacing: 1) {
             Text(e.title)
                 .font(.caption.weight(.semibold))
-                .lineLimit(2)
-            Text((fortsetter ? "… " : "") + MacRegler.tid.string(from: e.start) + "–" + MacRegler.tid.string(from: e.end))
+                .fixedSize(horizontal: false, vertical: true)   // brytes og klippes nederst i blokka, aldri prikker
+            // Pil på dag to av en hendelse over midnatt
+            ((fortsetter ? Text("\(Image(systemName: "arrow.turn.down.right")) ") : Text("")) + Text(MacRegler.tid.string(from: e.start) + "–" + MacRegler.tid.string(from: e.end)))
                 .font(.caption2.monospacedDigit())
                 .opacity(0.8)
             if let sted = e.location, !sted.isEmpty {
-                Text(sted).font(.caption2).lineLimit(1).opacity(0.8)
+                Text(sted).font(.caption2).fixedSize(horizontal: false, vertical: true).opacity(0.8)
             }
         }
         .foregroundStyle(valgt ? Color.white : (cal?.text(for: scheme) ?? farge))
@@ -252,9 +253,11 @@ struct MacTimeGrid: View {
         return Text(s.event.title)
             .font(.caption.weight(.semibold))
             .foregroundStyle(valgt ? Color.white : (cal?.text(for: scheme) ?? farge))
-            .lineLimit(1)
+            .lineLimit(1)   // kutt-ok: klippes ved kanten, uten prikker
+            .fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, 5)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .clipped()
             .background(valgt ? farge : farge.opacity(scheme == .dark ? 0.32 : 0.22), in: RoundedRectangle(cornerRadius: 4))
             .contentShape(Rectangle())
             .klikk(enkelt: { ui.velg(s.event) }, dobbelt: { ui.skjema = EventDraft.editing(s.event) })

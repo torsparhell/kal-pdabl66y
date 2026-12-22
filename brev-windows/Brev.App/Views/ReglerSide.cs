@@ -289,43 +289,7 @@ namespace Brev.Win.Views
             navn.TextChanged += (_, _) => { regel.Navn = navn.Text; lagre(false); };
             panel.Children.Add(navn);
 
-            var linje = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
-            var konto = new ComboBox { Header = "Konto", MinWidth = 180 };
-            konto.Items.Add(new ComboBoxItem { Content = "Alle kontoer", Tag = null });
-            foreach (Account k in Epost.Alle)
-            {
-                konto.Items.Add(new ComboBoxItem { Content = Epost.Navn(k), Tag = k.Id });
-            }
-            konto.SelectedIndex = Math.Max(0, konto.Items.Cast<ComboBoxItem>().ToList().FindIndex(i => i.Tag is Guid g && g == regel.KontoId));
-            konto.SelectionChanged += (_, _) =>
-            {
-                regel.KontoId = (konto.SelectedItem as ComboBoxItem)?.Tag as Guid?;
-                lagre(true);
-            };
-            var mast = new ComboBox { Header = "Må stemme", MinWidth = 140 };
-            mast.Items.Add("Alle");
-            mast.Items.Add("Minst én");
-            mast.SelectedIndex = regel.AlleMaStemme ? 0 : 1;
-            mast.SelectionChanged += (_, _) => { regel.AlleMaStemme = mast.SelectedIndex == 0; lagre(true); };
-            linje.Children.Add(konto);
-            linje.Children.Add(mast);
-            panel.Children.Add(linje);
-
-            panel.Children.Add(new TextBlock { Text = "Når", Opacity = 0.7 });
-            var betingelser = new StackPanel { Spacing = 6 };
-            void ByggBetingelser()
-            {
-                betingelser.Children.Clear();
-                foreach (RegelBetingelse b in regel.Betingelser)
-                {
-                    betingelser.Children.Add(Betingelse(regel, b, lagre, ByggBetingelser));
-                }
-            }
-            ByggBetingelser();
-            panel.Children.Add(betingelser);
-            var leggTil = new HyperlinkButton { Content = Ikontekst("", "Legg til betingelse"), Padding = new Thickness(0) };
-            leggTil.Click += (_, _) => { regel.LeggTilBetingelse(); ByggBetingelser(); };
-            panel.Children.Add(leggTil);
+            KontoOgBetingelser(panel, regel, lagre);
 
             panel.Children.Add(new TextBlock { Text = "Gjør dette", Opacity = 0.7 });
             var handlinger = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, ItemWidth = 170 };
@@ -422,6 +386,48 @@ namespace Brev.Win.Views
                 panel.Children.Add(new TextBlock { Text = "Hvorfor: " + notat, Opacity = 0.7, FontSize = 12, TextWrapping = TextWrapping.Wrap });
             }
             return panel;
+        }
+
+        /// <summary>Konto, «Må stemme» og betingelsene: likt for regler og filtre.</summary>
+        private static void KontoOgBetingelser(StackPanel panel, Regel regel, Action<bool> lagre)
+        {
+            var linje = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+            var konto = new ComboBox { Header = "Konto", MinWidth = 180 };
+            konto.Items.Add(new ComboBoxItem { Content = "Alle kontoer", Tag = null });
+            foreach (Account k in Epost.Alle)
+            {
+                konto.Items.Add(new ComboBoxItem { Content = Epost.Navn(k), Tag = k.Id });
+            }
+            konto.SelectedIndex = Math.Max(0, konto.Items.Cast<ComboBoxItem>().ToList().FindIndex(i => i.Tag is Guid g && g == regel.KontoId));
+            konto.SelectionChanged += (_, _) =>
+            {
+                regel.KontoId = (konto.SelectedItem as ComboBoxItem)?.Tag as Guid?;
+                lagre(true);
+            };
+            var mast = new ComboBox { Header = "Må stemme", MinWidth = 140 };
+            mast.Items.Add("Alle");
+            mast.Items.Add("Minst én");
+            mast.SelectedIndex = regel.AlleMaStemme ? 0 : 1;
+            mast.SelectionChanged += (_, _) => { regel.AlleMaStemme = mast.SelectedIndex == 0; lagre(true); };
+            linje.Children.Add(konto);
+            linje.Children.Add(mast);
+            panel.Children.Add(linje);
+
+            panel.Children.Add(new TextBlock { Text = "Når", Opacity = 0.7 });
+            var betingelser = new StackPanel { Spacing = 6 };
+            void ByggBetingelser()
+            {
+                betingelser.Children.Clear();
+                foreach (RegelBetingelse b in regel.Betingelser)
+                {
+                    betingelser.Children.Add(Betingelse(regel, b, lagre, ByggBetingelser));
+                }
+            }
+            ByggBetingelser();
+            panel.Children.Add(betingelser);
+            var leggTil = new HyperlinkButton { Content = Ikontekst("", "Legg til betingelse"), Padding = new Thickness(0) };
+            leggTil.Click += (_, _) => { regel.LeggTilBetingelse(); ByggBetingelser(); };
+            panel.Children.Add(leggTil);
         }
 
         private static UIElement Betingelse(Regel regel, RegelBetingelse b, Action<bool> lagre, Action bygg)
@@ -670,39 +676,7 @@ namespace Brev.Win.Views
             navnFelt.TextChanged += (_, _) => { filter.Navn = navnFelt.Text; Lagre(false); };
             panel.Children.Add(navnFelt);
 
-            var linje = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
-            var konto = new ComboBox { Header = "Konto", MinWidth = 180 };
-            konto.Items.Add(new ComboBoxItem { Content = "Alle kontoer", Tag = null });
-            foreach (Account k in Epost.Alle)
-            {
-                konto.Items.Add(new ComboBoxItem { Content = Epost.Navn(k), Tag = k.Id });
-            }
-            konto.SelectedIndex = Math.Max(0, konto.Items.Cast<ComboBoxItem>().ToList().FindIndex(i => i.Tag is Guid g && g == filter.KontoId));
-            konto.SelectionChanged += (_, _) => { filter.KontoId = (konto.SelectedItem as ComboBoxItem)?.Tag as Guid?; Lagre(true); };
-            var mast = new ComboBox { Header = "Må stemme", MinWidth = 140 };
-            mast.Items.Add("Alle");
-            mast.Items.Add("Minst én");
-            mast.SelectedIndex = filter.AlleMaStemme ? 0 : 1;
-            mast.SelectionChanged += (_, _) => { filter.AlleMaStemme = mast.SelectedIndex == 0; Lagre(true); };
-            linje.Children.Add(konto);
-            linje.Children.Add(mast);
-            panel.Children.Add(linje);
-
-            panel.Children.Add(new TextBlock { Text = "Når", Opacity = 0.7 });
-            var betingelser = new StackPanel { Spacing = 6 };
-            void ByggBetingelser()
-            {
-                betingelser.Children.Clear();
-                foreach (RegelBetingelse b in filter.Betingelser)
-                {
-                    betingelser.Children.Add(Betingelse(filter, b, Lagre, ByggBetingelser));
-                }
-            }
-            ByggBetingelser();
-            panel.Children.Add(betingelser);
-            var leggTil = new HyperlinkButton { Content = Ikontekst("\uE710", "Legg til betingelse"), Padding = new Thickness(0) };
-            leggTil.Click += (_, _) => { filter.LeggTilBetingelse(); ByggBetingelser(); };
-            panel.Children.Add(leggTil);
+            KontoOgBetingelser(panel, filter, Lagre);
 
             var uleste = new CheckBox { Content = "Bare uleste", IsChecked = Filtre.BareUleste(filter) };
             uleste.Click += (_, _) => { filter.Raw["onlyUnread"] = uleste.IsChecked == true; Lagre(true); };

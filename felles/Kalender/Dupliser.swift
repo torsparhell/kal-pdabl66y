@@ -137,8 +137,9 @@ struct DupliserArk: View {
 
     private func dagRute(_ dag: Date, iMåned: Bool, original: Bool, iDag: Bool) -> some View {
         let valgt = valgte.contains(dag)
-        // Prikkene leses fra det som allerede er hentet (et oppslag per dag), så arket blir ikke tregt
-        let farger = calendar.events(on: dag).prefix(3).map { calendar.calendar($0.calendarKey)?.color ?? Theme.accent }
+        // Prikkene leses fra det som allerede er hentet (ett oppslag per dag, også til VoiceOver-teksten), så arket blir ikke tregt
+        let hendelser = calendar.events(on: dag)
+        let farger = hendelser.prefix(3).map { calendar.calendar($0.calendarKey)?.color ?? Theme.accent }
         return Button {
             if valgt { valgte.remove(dag) } else { valgte.insert(dag) }
         } label: {
@@ -163,12 +164,11 @@ struct DupliserArk: View {
             .opacity(iMåned ? 1 : 0.45)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(tilgjengelig(dag) + (valgt ? ", valgt" : ""))
+        .accessibilityLabel(tilgjengelig(dag, antall: hendelser.count) + (valgt ? ", valgt" : ""))
     }
 
-    private func tilgjengelig(_ dag: Date) -> String {
+    private func tilgjengelig(_ dag: Date, antall n: Int) -> String {
         let f = KalFmt.nb("EEEE d. MMMM")   // delt formatter, ikke ny for hver dagsrute
-        let n = calendar.events(on: dag).count
         return f.string(from: dag) + (n > 0 ? ", \(n) hendelser" : "")
     }
 

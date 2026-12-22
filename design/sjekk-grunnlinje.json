@@ -5,8 +5,8 @@
     "UIScreen.main": 0,
     "asyncAfter": 0,
     "egen linje øverst/nederst": 0,
-    "font(.system(size:))": 23,
-    "knappe-pille": 4,
+    "font(.system(size:))": 22,
+    "knappe-pille": 0,
     "kutter tekst": 6,
     "onTapGesture": 1,
     "skjult navigasjonslinje": 0,
@@ -14,7 +14,7 @@
     "tabBarMinimizeBehavior(.never)": 0
   },
   "almanakk-mac": {
-    "knappe-pille": 1,
+    "knappe-pille": 0,
     "kutter tekst": 0
   },
   "brev-ios": {
@@ -23,16 +23,16 @@
     "UIScreen.main": 1,
     "asyncAfter": 0,
     "egen linje øverst/nederst": 0,
-    "font(.system(size:))": 6,
-    "knappe-pille": 6,
-    "kutter tekst": 3,
+    "font(.system(size:))": 1,
+    "knappe-pille": 0,
+    "kutter tekst": 2,
     "onTapGesture": 2,
     "skjult navigasjonslinje": 0,
     "skjult tilbake-knapp": 0,
     "tabBarMinimizeBehavior(.never)": 0
   },
   "brev-mac": {
-    "knappe-pille": 11,
+    "knappe-pille": 0,
     "kutter tekst": 0
   },
   "brev-windows": {
@@ -45,7 +45,7 @@
     "asyncAfter": 0,
     "egen linje øverst/nederst": 0,
     "font(.system(size:))": 0,
-    "knappe-pille": 3,
+    "knappe-pille": 0,
     "kutter tekst": 2,
     "onTapGesture": 0,
     "skjult navigasjonslinje": 0,
@@ -62,10 +62,10 @@
     "UIScreen.main": 0,
     "asyncAfter": 1,
     "egen linje øverst/nederst": 1,
-    "font(.system(size:))": 31,
-    "knappe-pille": 1,
-    "kutter tekst": 13,
-    "onTapGesture": 10,
+    "font(.system(size:))": 28,
+    "knappe-pille": 0,
+    "kutter tekst": 0,
+    "onTapGesture": 6,
     "skjult navigasjonslinje": 0,
     "skjult tilbake-knapp": 0,
     "tabBarMinimizeBehavior(.never)": 0
@@ -88,6 +88,10 @@
     "knappe-pille": 0,
     "kutter tekst": 0
   },
+  "handle-mac": {
+    "knappe-pille": 0,
+    "kutter tekst": 0
+  },
   "hjem-ios": {
     ".monospaced()": 0,
     "ToolbarSpacer(.fixed)": 0,
@@ -101,10 +105,6 @@
     "skjult navigasjonslinje": 0,
     "skjult tilbake-knapp": 0,
     "tabBarMinimizeBehavior(.never)": 0
-  },
-  "handle-mac": {
-    "knappe-pille": 0,
-    "kutter tekst": 0
   },
   "hjem-mac": {
     "knappe-pille": 0,
@@ -131,7 +131,7 @@
     "asyncAfter": 0,
     "egen linje øverst/nederst": 0,
     "font(.system(size:))": 0,
-    "knappe-pille": 13,
+    "knappe-pille": 0,
     "kutter tekst": 0,
     "onTapGesture": 0,
     "skjult navigasjonslinje": 0,
@@ -163,7 +163,7 @@
     "asyncAfter": 0,
     "egen linje øverst/nederst": 0,
     "font(.system(size:))": 0,
-    "knappe-pille": 7,
+    "knappe-pille": 0,
     "kutter tekst": 0,
     "onTapGesture": 0,
     "skjult navigasjonslinje": 0,

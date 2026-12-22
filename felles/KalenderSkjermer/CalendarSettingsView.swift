@@ -168,7 +168,8 @@ struct CalendarsAndSetsView: View {
 
     private func calendarRow(_ c: GCalendar) -> some View {
         let on = isVisible(c)
-        return HStack(spacing: 14) {
+        return Button { toggle(c) } label: {
+          HStack(spacing: 14) {
             ZStack {
                 Circle().stroke(c.color, lineWidth: 2.5).frame(width: 26, height: 26)
                 if on {
@@ -181,9 +182,11 @@ struct CalendarsAndSetsView: View {
                 if !c.writable { Text("Bare lesetilgang").font(.subheadline).foregroundStyle(.secondary) }
             }
             Spacer()
+          }
+          .contentShape(Rectangle())
         }
-        .contentShape(Rectangle())
-        .onTapGesture { toggle(c) }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     /// Slår en kalender av/på i settet som vises. Står «Alle kalendere» valgt, lages «Mitt kalendersett».

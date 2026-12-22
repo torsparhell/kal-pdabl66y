@@ -2855,7 +2855,7 @@ struct KursView: View {
                         under: "Ført i Fiken uten kvittering. Ikke lagt til fakturaen ennå.", farge: farge, merke: "k-\(k.id)") {
                 VStack(alignment: .leading, spacing: 8) {
                     NavigationLink { kjopSide(k) } label: {
-                        Label("Ført i Fiken – åpne kjøpet", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                        Label("Ført i Fiken – åpne kjøpet", systemImage: "checkmark.circle.fill").foregroundStyle(.green)   // sjekk-ok: lenkerad uten ramme
                     }
                     kategoriMeny(k)
                     Button { leggTil = k } label: {
@@ -4800,7 +4800,7 @@ struct ForDuSender: View {
                             .buttonStyle(.borderless).font(.subheadline)
                         } else {
                             Button { m.settIngen(x.kat, kurs: kurs) } label: {
-                                Label("Ingen \(x.kat.rawValue.lowercased())", systemImage: "checkmark").labelStyle(.titleAndIcon).fixedSize()
+                                KnappEtikett(tekst: "Ingen \(x.kat.rawValue.lowercased())", symbol: "checkmark", hoyde: 24)
                             }
                             .buttonStyle(.bordered).controlSize(.small).fixedSize()
                         }

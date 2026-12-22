@@ -46,6 +46,7 @@ struct ComposeView: View {
     /// «Send senere» → «Velg tidspunkt …»
     @State private var pickingSendTime = false
     @State private var visSendSenere = false
+    @State private var velgTidEtterpaa = false
     @State private var chosenSendTime = SendLater.defaultCustom()
     /// Advarselen om manglende vedlegg (med tidspunktet hvis det var Send senere)
     @State private var missingAttachmentFor: PendingSendChoice?
@@ -520,7 +521,9 @@ struct ComposeView: View {
             Text("Du skriver at noe er vedlagt, men e-posten har ingen vedlegg.")
         }
         // Arket «Sending» henger på skjermen, ikke på klokkeknappen: linja med valgt påminnelse åpner det også
-        .sheet(isPresented: $visSendSenere) { sendSenereArk }
+        .sheet(isPresented: $visSendSenere, onDismiss: {
+            if velgTidEtterpaa { velgTidEtterpaa = false; pickingSendTime = true }
+        }) { sendSenereArk }
     }
 
     private var bodyDel1Lag5: some View {
@@ -1166,9 +1169,8 @@ struct ComposeView: View {
                         }
                     }
                     Button {
+                        velgTidEtterpaa = true   // datovelgeren åpnes når arket er helt lukket (gk-brev-2-11)
                         visSendSenere = false
-                        // Vent til arket er lukket før datovelgeren åpnes
-                        Task { try? await Task.sleep(for: .milliseconds(450)); pickingSendTime = true }
                     } label: {
                         Label("Velg tidspunkt", systemImage: "calendar.badge.clock")
                     }

@@ -59,11 +59,17 @@ extension CalendarStore {
 
 /// Liten boble nederst med «Angre», som i Mail (CLAUDE.md: angre-boble, Tor 1.12.2026)
 struct SkjulAngreBoble: ViewModifier {
-    @ObservedObject var calendar: CalendarStore
+    let calendar: CalendarStore
+    @ObservedObject var melding: KalenderMelding
+
+    init(calendar: CalendarStore) {
+        self.calendar = calendar
+        melding = calendar.melding
+    }
 
     func body(content: Content) -> some View {
         content.overlay(alignment: .bottom) {
-            if let s = calendar.sistSkjult {
+            if let s = melding.sistSkjult {
                 HStack(spacing: 14) {
                     Text("«\(s.tittel)» er skjult")
                         .font(.subheadline)
@@ -82,16 +88,16 @@ struct SkjulAngreBoble: ViewModifier {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
                 .task(id: s.id) {
                     try? await Task.sleep(for: .seconds(6))
-                    if calendar.sistSkjult?.id == s.id {
-                        withAnimation(.spring) { calendar.sistSkjult = nil }
+                    if melding.sistSkjult?.id == s.id {
+                        withAnimation(.spring) { melding.sistSkjult = nil }
                     }
                 }
             }
         }
-        .animation(.spring, value: calendar.sistSkjult)
+        .animation(.spring, value: melding.sistSkjult)
         // Sletting: samme boble, gjøres med en gang og kan angres (designgjennomgang 20.12.2026)
         .overlay(alignment: .bottom) {
-            if let s = calendar.sistSlettet, calendar.sistSkjult == nil {
+            if let s = melding.sistSlettet, melding.sistSkjult == nil {
                 HStack(spacing: 14) {
                     Text("Hendelsen er slettet")
                         .font(.subheadline)
@@ -110,7 +116,7 @@ struct SkjulAngreBoble: ViewModifier {
                 .id(s.id)
             }
         }
-        .animation(.spring, value: calendar.sistSlettet)
+        .animation(.spring, value: melding.sistSlettet)
     }
 }
 

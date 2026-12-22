@@ -212,7 +212,7 @@ struct MacEventDetail: View {
         } label: {
             HStack(spacing: 3) {
                 if !fram { Image(systemName: "chevron.left") }
-                Text(mål.title).lineLimit(1)
+                Text(mål.title).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 if fram { Image(systemName: "chevron.right") }
             }
             .font(.caption.weight(.semibold))
@@ -236,7 +236,7 @@ struct MacEventDetail: View {
         guard let detektor = Notattekst.lenkefinner else { return a }   // delt, ikke ny per tegning (ytelse 22.12.2026)
         let ns = tekst as NSString
         for treff in detektor.matches(in: tekst, range: NSRange(location: 0, length: ns.length)) {
-            guard let url = treff.url, let r = Range(treff.range, in: tekst),
+            guard let url = treff.url, ["http", "https", "mailto", "tel"].contains(url.scheme?.lowercased() ?? ""), let r = Range(treff.range, in: tekst),
                   let fra = AttributedString.Index(r.lowerBound, within: a),
                   let til = AttributedString.Index(r.upperBound, within: a) else { continue }
             a[fra..<til].link = url
@@ -301,9 +301,8 @@ struct MacDayAgenda: View {
                         }
                         .buttonStyle(.plain)
                     } else {
-                        MacAgendaRad(event: e, dag: day)
-                            .contentShape(Rectangle())
-                            .onTapGesture { ui.velg(e) }
+                        Button { ui.velg(e) } label: { MacAgendaRad(event: e, dag: day).contentShape(Rectangle()) }
+                            .buttonStyle(.plain)
                             .contextMenu { MacHendelseMeny(event: e) }
                     }
                 }

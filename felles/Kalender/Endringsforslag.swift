@@ -2,7 +2,7 @@ import SwiftUI
 
 // FELLES KALENDER (felles/Kalender) – forslag om å oppdatere en hendelse med nye detaljer fra en e-post (Tor 7.12.2026).
 //
-// Tor fikk en e-post fra Grethe med sted og program for «Skribentsamling», som alt sto i kalenderen. Han vil at Brev
+// Tor fikk en e-post med sted og program for en samling som alt sto i kalenderen. Han vil at Brev
 // og Almanakk foreslår å oppdatere hendelsen når han åpner en slik e-post – aldri av seg selv (Tor 7.12.2026:
 // «foreslå å gjøre de endringene når jeg åpner slike e-poster, ikke gjør det automatisk»). Skisse A: kort øverst i
 // e-posten med det som endres (gammelt overstreket) og Oppdater / Ikke nå. Almanakk viser samme kort i hendelseskortet.
@@ -143,11 +143,19 @@ enum Endringer {
         for l in linjer where klokke?.firstMatch(in: l, range: ns(l)) != nil {
             // Ikke telefonnummer, datoer i signaturer eller lenker
             if l.lowercased().hasPrefix("tlf") || l.lowercased().hasPrefix("mobil") || l.contains("://") { continue }
-            let kort = l.count > 160 ? String(l.prefix(157)) + "…" : l
+            let kort = kortet(l)
             if !ut.contains(where: { likhet($0, kort) == 3 }) { ut.append(kort) }
             if ut.count == 6 { break }
         }
         return ut
+    }
+
+    /// Lange programlinjer kortes ved et ordskille. Uten «…»: teksten havner i selve notatet i Google-kalenderen (gk-felles-1-13)
+    static func kortet(_ l: String, maks: Int = 160) -> String {
+        guard l.count > maks else { return l }
+        let start = String(l.prefix(maks))
+        guard let i = start.lastIndex(of: " "), start.distance(from: start.startIndex, to: i) > maks / 2 else { return start }
+        return String(start[..<i]).trimmingCharacters(in: CharacterSet(charactersIn: " ,;:–-"))
     }
 
     static func tidTekst(_ fra: Date, _ til: Date) -> String {
@@ -347,7 +355,7 @@ struct EndringsforslagKort: View {
                         Text("Ny info i e-post fra \(forslag.fra.isEmpty ? "noen" : forslag.fra)")
                             .font(.subheadline.weight(.semibold))
                         Text("«\(forslag.emne)» · " + forslag.endringer.map { $0.navn.lowercased() }.joined(separator: ", "))
-                            .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     } else {
                         Text("Nye detaljer om «\(hendelse.title)»")
                             .font(.subheadline.weight(.semibold))
@@ -432,7 +440,7 @@ struct EndringsforslagKort: View {
                     Text(e.felt == .notat ? "+ " + e.ny : e.ny)
                         .font(.callout)
                         .foregroundStyle(e.valgt ? .primary : .secondary)
-                        .lineLimit(e.felt == .notat ? 8 : 3)
+                        .lineLimit(e.felt == .notat ? 8 : nil)   // notatet er en forhåndsvisning; tittel, sted og tid vises helt
                         .multilineTextAlignment(.leading)
                 }
                 Spacer(minLength: 0)
@@ -480,7 +488,8 @@ final class EndringsforslagListe: ObservableObject {
 
     func hent(for eventID: String) async {
         let liste = await EndringsforslagLager.apne(for: eventID)
-        perHendelse[eventID] = liste
+        guard perHendelse[eventID] ?? [] != liste else { return }
+        withAnimation(.snappy) { perHendelse[eventID] = liste }   // glir inn, popper ikke (gk-felles-1-18)
     }
 
     func fjern(_ f: Endringsforslag) {

@@ -9,6 +9,7 @@ struct MenuBarView: View {
     @State private var tekst = ""
     @State private var lagrer = false
     @State private var feil: String?
+    @State private var valgtKalender: String?
 
     private var dager: [Date] {
         let i = CalendarMath.cal.startOfDay(for: Date())
@@ -20,7 +21,7 @@ struct MenuBarView: View {
             if accounts.accounts.isEmpty {
                 Text("Åpne Almanakk og logg inn med Google.").foregroundStyle(.secondary)
             } else {
-                HurtigFelt(tekst: $tekst, lagrer: lagrer, feil: feil) { Task { await lagre() } }
+                HurtigFelt(tekst: $tekst, valgt: $valgtKalender, lagrer: lagrer, feil: feil) { Task { await lagre() } }
                 Divider()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 8) {
@@ -79,7 +80,7 @@ struct MenuBarView: View {
         let r = Hurtigtolk.tolk(tekst)
         // Return to ganger ga to like hendelser (feiljakt b04-01)
         guard !lagrer, !r.title.isEmpty else { return }
-        guard let mål = Hurtigtolk.kalender(for: r.calendarHint, blant: calendar.writableCalendars) ?? calendar.defaultCalendar else {
+        guard let mål = HurtigFelt.mål(r, valgt: valgtKalender, calendar: calendar) else {
             // Før skjedde det ingenting når ingen kalender kunne brukes (f.eks. før kalenderne er hentet)
             feil = "Fant ingen kalender å legge hendelsen i. Åpne Almanakk og prøv igjen."
             return
@@ -88,6 +89,7 @@ struct MenuBarView: View {
         // hendelsen, vises det i banneret i hovedvinduet.
         calendar.lagreIBakgrunnen(r.draft, in: mål, scope: .all, send: false)
         tekst = ""
+        valgtKalender = nil
         feil = nil
     }
 }

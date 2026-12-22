@@ -2,6 +2,7 @@
 // Appens kroker (navn, feiltekst, widget) ligger i <app>/Services/KalenderApp.swift.
 import Foundation
 import Combine
+import CryptoKit
 import Network
 
 /// Hvor mye av en gjentakende serie en endring eller sletting gjelder.
@@ -10,6 +11,17 @@ enum EditScope {
 }
 
 /// Kalenderdata for månedsvisningen og forslag fra e-post.
+/// Det som vises oppå kalenderen: feilbanneret, «søket fant kanskje ikke alt» og angre-boblene
+@MainActor
+final class KalenderMelding: ObservableObject {
+    @Published var error: String?
+    @Published var feilTjeneste = "Google Kalender"
+    @Published var feilkode: String?
+    @Published var sokManglet: [String] = []
+    @Published var sistSkjult: SkjultHendelse?
+    @Published var sistSlettet: SlettetHendelse?
+}
+
 @MainActor
 final class CalendarStore: ObservableObject {
     @Published private(set) var calendars: [GCalendar] = [] {
@@ -26,31 +38,52 @@ final class CalendarStore: ObservableObject {
     @Published private(set) var needsAccess: Set<UUID> = []
     /// Forslag fra Gjøreliste som vises midlertidig. Bare i minnet – lagres og synkes aldri (Gjoremalsforslag.swift).
     @Published var forslag: Gjoremalsforslag?
+    /// Feil, søkemangler og angre-bobler ligger i en egen observerbar: bare banneret og boblen tegnes på nytt, ikke alle
+    /// ukeradene (gk-felles-1-17). Visninger som viser noe av dette, må følge `melding`, ikke bare lageret.
+    let melding = KalenderMelding()
     /// Feilen som vises i banneret øverst (designgjennomgang 20.12.2026: banner i stedet for popup).
     /// Settes den direkte, lagres den i feilloggen; `meldFeil` gir også tjeneste og feilkode.
-    @Published var error: String? {
-        didSet {
-            guard let tekst = error else { feilkode = nil; avvistOp = nil; return }
-            if !iMeldFeil, tekst != oldValue {
+    var error: String? {
+        get { melding.error }
+        set {
+            let gammel = melding.error
+            melding.error = newValue
+            guard let tekst = newValue else { feilkode = nil; avvistOp = nil; return }
+            if !iMeldFeil, tekst != gammel {
                 feilTjeneste = KalenderApp.navn; feilkode = nil; avvistOp = nil
                 KalenderFeil.logg("kalender", tekst)
             }
         }
     }
     /// Tjenesten som feilet og koden den svarte med, til banneret
-    @Published private(set) var feilTjeneste = "Google Kalender"
-    @Published private(set) var feilkode: String?
+    private(set) var feilTjeneste: String {
+        get { melding.feilTjeneste }
+        set { melding.feilTjeneste = newValue }
+    }
+    private(set) var feilkode: String? {
+        get { melding.feilkode }
+        set { melding.feilkode = newValue }
+    }
     /// Endringen Google avviste, så «Prøv igjen» kan sende den på nytt
     private var avvistOp: KoOp?
     /// Kalenderne som ikke svarte i siste søk (vises øverst i søket med «Prøv igjen»)
-    @Published var sokManglet: [String] = []
+    var sokManglet: [String] {
+        get { melding.sokManglet }
+        set { if melding.sokManglet != newValue { melding.sokManglet = newValue } }
+    }
     private var iMeldFeil = false
     /// Ikke @Published: ingen visning leser den, og hver endring tegnet alle ukeradene på nytt (ytelse 22.12.2026)
     private(set) var isLoading = false
     /// Sist skjulte hendelse – viser angre-boblen (Skjul.swift, 3.12.2026)
-    @Published var sistSkjult: SkjultHendelse?
+    var sistSkjult: SkjultHendelse? {
+        get { melding.sistSkjult }
+        set { melding.sistSkjult = newValue }
+    }
     /// Sist slettede hendelse – angre-boblen (designgjennomgang 20.12.2026). Google får slettingen først når boblen er borte.
-    @Published var sistSlettet: SlettetHendelse?
+    var sistSlettet: SlettetHendelse? {
+        get { melding.sistSlettet }
+        set { melding.sistSlettet = newValue }
+    }
     /// Slettinger som venter på angre-boblen: køen sender dem ikke ennå
     private var holdtTilbake: Set<UUID> = []
 
@@ -202,7 +235,8 @@ final class CalendarStore: ObservableObject {
         static func navn(_ s: EditScope) -> String { switch s { case .all: "all"; case .following: "following"; case .this: "this" } }
     }
 
-    @Published private(set) var ko: [KoOp] = CalendarStore.lesKo()
+    /// Ikke @Published: ingen visning leser køen – hendelsene den gjelder, ligger i byDay (gk-felles-1-17)
+    private(set) var ko: [KoOp] = CalendarStore.lesKo()
     private var sender = false
 
     /// Hendelser som nettopp er slettet (Tor 10.12.2026: måtte slette to ganger). En henting fra Google som
@@ -710,9 +744,18 @@ final class CalendarStore: ObservableObject {
 
     // MARK: Hurtigvalg i skjemaet (Tor 7.12.2026)
 
-    /// Kontoen der privatkalenderen ligger. Tor skal snart flytte fra batblib til torsparhell –
-    /// da byttes dette til "torsparhell" (ikke før han sier fra).
-    static let privatKonto = "batblib"
+    /// Kontoen der privatkalenderen ligger, som avtrykk (SHA-256 av navnet foran @): repoet er offentlig, så selve
+    /// adressen står ikke her (gk-felles-1-21). Flytter Tor kalenderen til en ny konto, legges avtrykket av den til
+    /// (`printf %s navnet | shasum -a 256`) – ikke før han sier fra.
+    static let privatKontoer: Set<String> = ["c4bff184bb2d8392f159abb44f0c0d87bb12dc4dd1bbaa27e8dd512d970e7462"]
+    private static var privatSvar: [String: Bool] = [:]
+    static func erPrivatKonto(_ epost: String) -> Bool {
+        if let s = privatSvar[epost] { return s }
+        let navn = epost.lowercased().split(separator: "@", omittingEmptySubsequences: false).first.map(String.init) ?? ""
+        let s = privatKontoer.contains(SHA256.hash(data: Data(navn.utf8)).map { String(format: "%02x", $0) }.joined())
+        privatSvar[epost] = s
+        return s
+    }
 
     func epost(for c: GCalendar) -> String {
         googleAccounts.first { $0.id == c.accountID }?.email.lowercased() ?? ""
@@ -722,13 +765,13 @@ final class CalendarStore: ObservableObject {
 
     /// Privatkalenderen (hovedkalenderen på privatkontoen)
     var privatKalender: GCalendar? {
-        writableCalendars.first { $0.primary && epost(for: $0).hasPrefix(Self.privatKonto) }
+        writableCalendars.first { $0.primary && Self.erPrivatKonto(epost(for: $0)) }
             ?? writableCalendars.first { $0.primary && !erJobb($0) }
     }
 
     /// Jobbkalenderen («Tor jobbkalender»)
     var jobbKalender: GCalendar? {
-        writableCalendars.first { erJobb($0) && epost(for: $0).hasPrefix(Self.privatKonto) }
+        writableCalendars.first { erJobb($0) && Self.erPrivatKonto(epost(for: $0)) }
             ?? writableCalendars.first(where: erJobb)
     }
 
@@ -751,8 +794,8 @@ final class CalendarStore: ObservableObject {
             .filter { !hurtig.contains($0.id) }
             .enumerated()
             .sorted { a, b in
-                let pa = epost(for: a.element).hasPrefix(Self.privatKonto) ? 0 : 1
-                let pb = epost(for: b.element).hasPrefix(Self.privatKonto) ? 0 : 1
+                let pa = Self.erPrivatKonto(epost(for: a.element)) ? 0 : 1
+                let pb = Self.erPrivatKonto(epost(for: b.element)) ? 0 : 1
                 return pa != pb ? pa < pb : a.offset < b.offset
             }
             .map(\.element)

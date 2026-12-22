@@ -276,6 +276,55 @@ enum Tolker {
         return (r == 11 ? 0 : r) == siste
     }
 
+    // MARK: Kontonummer (feiljakt 2026-12-22-fe-regnskap-12)
+
+    /// Norske kontonumre på fakturaen (11 sifre): det som står ved «konto», «bankgiro» eller IBAN, i EHF-ens betalingskonto,
+    /// eller er skrevet som 1234 56 78901 / 1234.56.78901. `merket`: står ved et slikt ord – da er det sikkert ment som en konto.
+    static func kontonumre(_ tekst: String) -> [(nr: String, merket: Bool)] {
+        let nr = #"(\d{4}[ .\u00a0]?\d{2}[ .\u00a0]?\d{5})(?!\d)"#
+        var ut: [(nr: String, merket: Bool)] = []
+        func ta(_ monster: String, merket: Bool) {
+            for t in finnAlle(monster, i: tekst) {
+                let n = String(t.filter(\.isNumber).suffix(11))
+                if n.count == 11, !ut.contains(where: { $0.nr == n }) { ut.append((n, merket)) }
+            }
+        }
+        ta(#"(?s)<cac:PayeeFinancialAccount>\s*<cbc:ID[^>]*>\s*(?:NO\d{2})?\s*([\d .]{11,14})\s*<"#, merket: true)
+        ta(#"(?i)(?<![\p{L}])(?:bank)?(?:konto(?:nummer|nr)?|giro)\.?[^0-9\n]{0,25}"# + nr, merket: true)
+        ta(#"(?i)\bNO\d{2} ?(\d{4} ?\d{4} ?\d{3})(?!\d)"#, merket: true)
+        ta(#"(?<![\d.])(\d{4}[ .\u00a0]\d{2}[ .\u00a0]\d{5})(?!\d)"#, merket: false)
+        return ut
+    }
+
+    /// Kontrollsifferet i et norsk kontonummer (MOD11, vekter 5432765432)
+    static func gyldigKonto(_ k: String) -> Bool {
+        let s = k.compactMap(\.wholeNumberValue)
+        guard s.count == 11, k.count == 11 else { return false }
+        let sum = zip([5, 4, 3, 2, 7, 6, 5, 4, 3, 2], s).reduce(0) { $0 + $1.0 * $1.1 }
+        let r = 11 - sum % 11
+        return (r == 11 ? 0 : r) == s[10]
+    }
+
+    static func kontoVis(_ k: String) -> String {
+        guard k.count == 11 else { return k }
+        return "\(k.prefix(4)) \(k.dropFirst(4).prefix(2)) \(k.suffix(5))"
+    }
+
+    /// Det Tor må sjekke før han betaler, eller nil: kontonummeret på fakturaen er et annet enn det leverandøren har i Fiken,
+    /// eller kontrollsifferet stemmer ikke. `egne` er foreningens egne kontoer (de kan stå på fakturaen uten at det betyr noe).
+    static func kontonummerAdvarsel(_ funnet: [(nr: String, merket: Bool)], iFiken: String?, egne: Set<String> = []) -> String? {
+        let mulige = funnet.filter { !egne.contains($0.nr) }
+        let gyldige = mulige.filter { gyldigKonto($0.nr) }
+        let fiken = iFiken?.filter(\.isNumber) ?? ""
+        if fiken.count == 11, !mulige.contains(where: { $0.nr == fiken }), let f = gyldige.first(where: \.merket) ?? gyldige.first {
+            return "Fakturaen har kontonummer \(kontoVis(f.nr)), men leverandøren har \(kontoVis(fiken)) i Fiken. Sjekk med leverandøren før du betaler."
+        }
+        if gyldige.isEmpty, let feil = mulige.first(where: \.merket) {
+            return "Kontonummeret på fakturaen (\(kontoVis(feil.nr))) er ikke gyldig. Sjekk det mot fakturaen før du betaler."
+        }
+        return nil
+    }
+
     static func forste(_ monster: String, i tekst: String) -> String? { finnAlle(monster, i: tekst).first }
 
     /// Første fangegruppe for hvert treff

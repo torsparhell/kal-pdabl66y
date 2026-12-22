@@ -106,16 +106,16 @@ struct Knapper: View {
             if let h = s.hvileSlutt, h > .now {
                 Button(intent: HvilePlussIntent()) { Text("+15 s").frame(maxWidth: .infinity) }
                 Button(intent: CoachIntent()) {
-                    Label(s.coachLytter ? "Lytter" : "Coach av", systemImage: s.coachLytter ? "waveform" : "mic.slash").frame(maxWidth: .infinity)
+                    HStack(spacing: 4) { Image(systemName: s.coachLytter ? "waveform" : "mic.slash"); Text(s.coachLytter ? "Lytter" : "Coach av") }.fixedSize().frame(maxWidth: .infinity)
                 }
                 .tint(lilla)
                 Button(intent: KlarIntent()) { Text("Klar").frame(maxWidth: .infinity) }.tint(oransje)
             } else {
                 Button(intent: CoachIntent()) {
-                    Label(s.coachLytter ? "Lytter" : "Coach av", systemImage: s.coachLytter ? "waveform" : "mic.slash").frame(maxWidth: .infinity)
+                    HStack(spacing: 4) { Image(systemName: s.coachLytter ? "waveform" : "mic.slash"); Text(s.coachLytter ? "Lytter" : "Coach av") }.fixedSize().frame(maxWidth: .infinity)
                 }
                 .tint(lilla)
-                Button(intent: SettFerdigIntent()) { Label("Sett ferdig", systemImage: "checkmark").frame(maxWidth: .infinity) }.tint(oransje)
+                Button(intent: SettFerdigIntent()) { HStack(spacing: 4) { Image(systemName: "checkmark"); Text("Sett ferdig") }.fixedSize().frame(maxWidth: .infinity) }.tint(oransje)
             }
         }
         .buttonStyle(.bordered)

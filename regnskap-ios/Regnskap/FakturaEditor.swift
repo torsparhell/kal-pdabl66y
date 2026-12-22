@@ -94,6 +94,8 @@ struct FakturaEditor: View {
     @State private var sendKilde: SendFakturaKilde?
     @State private var sender = false
     @State private var feil: String?
+    /// Samme nøkkel for hvert forsøk på denne fakturaen, så et nytt trykk etter et svar som ikke kom fram, aldri gir to (slutt-fiken-10)
+    @State private var forsokNokkel = UUID().uuidString
     @State private var lagetId: String?
     /// Fakturautkast: autolagring i Fiken
     @State private var lagrer = false
@@ -317,6 +319,7 @@ struct FakturaEditor: View {
     }
 
     private func lag() async {
+        guard !sender else { return }
         if erUtkast { await lagFraUtkast(); return }
         sender = true
         defer { sender = false }
@@ -329,7 +332,8 @@ struct FakturaEditor: View {
             if let p = l.produktId { x["produkt_id"] = p }
             return x
         }
-        var body: [String: Any] = ["kunde_id": kunde.id, "dato": isoTekst(dato), "dager_forfall": mal.dagerForfall, "linjer": linjer]
+        var body: [String: Any] = ["kunde_id": kunde.id, "dato": isoTekst(dato), "dager_forfall": mal.dagerForfall, "linjer": linjer,
+                                   "nokkel": forsokNokkel]
         if !mal.deresRef.isEmpty { body["deres_ref"] = mal.deresRef }
         if !mal.varRef.isEmpty { body["var_ref"] = mal.varRef }
         if !mal.tekst.isEmpty { body["fakturatekst"] = mal.tekst }
@@ -338,7 +342,7 @@ struct FakturaEditor: View {
             withAnimation { lagetId = svar.faktura_id ?? "?" }
             await store.last()
         } catch {
-            feil = FikenWeb.uklart(error) ? "Uvisst om fakturaen ble laget. Sjekk i Fiken før du prøver igjen." : norskFeil(error)
+            feil = FikenWeb.uklart(error) ? "Uvisst om fakturaen ble laget. Prøv igjen: ligger den alt i Fiken, brukes den, og det blir ikke to." : norskFeil(error)
         }
     }
 

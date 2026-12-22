@@ -80,10 +80,6 @@ enum JobbNotat {
         t.range(of: "^\\d{3,5}[A-Za-z]?$", options: .regularExpression) != nil
     }
 
-    static func erGangtid(_ tekst: String) -> Bool {
-        tekst.range(of: "gangtid|\\bgang\\b", options: [.caseInsensitive, .regularExpression]) != nil
-    }
-
     // MARK: Godta eller avvis endringen i TPO (Tor 18.12.2026)
 
     static let forslagPrefiks = "TPO-forslag: "
@@ -179,7 +175,7 @@ struct JobbNotatVisning: View {
     var tittel: String? = nil
 
     private enum Rad: Hashable {
-        case tom, overskrift(String), viktig(String), egen(String), varsel(String), avvik(String), dagsverk(String), info(String), oppgave(String)
+        case tom, overskrift(String), viktig(String), egen(String), varsel(String), avvik(String)
     }
 
     /// Bare det som sier hva vakta er (Tor 14.12.2026: «Den listen er for lang»): det i parentesen, strekningen
@@ -241,7 +237,7 @@ struct JobbNotatVisning: View {
             Text(t).font(.subheadline.weight(.semibold).monospacedDigit())
                 .fixedSize(horizontal: false, vertical: true)
         case .egen(let t):
-            Text(t).font(.footnote).foregroundStyle(.secondary)
+            Text(t).font(.footnote)
                 .fixedSize(horizontal: false, vertical: true)
         case .varsel(let t):
             Label(t, systemImage: "exclamationmark.triangle.fill")
@@ -251,26 +247,6 @@ struct JobbNotatVisning: View {
         case .avvik(let t):
             Text(t).font(.footnote).foregroundStyle(.orange)
                 .fixedSize(horizontal: false, vertical: true)
-        case .dagsverk(let t):
-            Text(t).font(.subheadline.weight(.semibold))
-                .fixedSize(horizontal: false, vertical: true)
-        case .info(let t):
-            Text(t).font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        case .oppgave(let t):
-            // Hver oppgave på sin egen linje; gangtid dempet så arbeidet står fram
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("•")
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(.tint)
-                    .opacity(JobbNotat.erGangtid(t) ? 0.35 : 1)
-                // Tognumrene står fram; Utt, Klargjøring o.l. vanlig; gangtid dempet (Tor 14.12.2026)
-                Text(t)
-                    .font(JobbNotat.erTog(t) ? .subheadline.weight(.semibold).monospacedDigit() : .subheadline)
-                    .foregroundStyle(JobbNotat.erGangtid(t) ? .secondary : .primary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.leading, 2)
         }
     }
 }

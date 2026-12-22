@@ -53,8 +53,8 @@ struct ReisetidRad: View {
                 // Varsel lagt før hendelsen ble flyttet, gjelder ikke lenger
                 Reisevarsel.flyttet(event.id, nyStart: event.start)
                 varslet = Reisevarsel.lagtFor(event.id) != nil
-                minutter = await Self.reisetid(til: event.location ?? "", ankomst: event.start)
-                fantIkke = minutter == nil
+                let m = await Self.reisetid(til: event.location ?? "", ankomst: event.start)
+                withAnimation(.snappy) { minutter = m; fantIkke = m == nil }
             }
         }
     }

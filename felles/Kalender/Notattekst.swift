@@ -36,6 +36,14 @@ enum Notattekst {
         return t.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// Lenke fra en hendelse andre kan ha laget (vedlegg, videomøte): bare https. En invitasjon skal ikke kunne starte
+    /// andre apper med en app-lenke (gk-felles-1-22).
+    static func trygg(_ tekst: String) -> URL? {
+        guard let u = URL(string: tekst.trimmingCharacters(in: .whitespacesAndNewlines)),
+              u.scheme?.lowercased() == "https", u.host()?.isEmpty == false else { return nil }
+        return u
+    }
+
     /// Nettadressene i notatet (bare http og https): lenkene bak tekst (href) og adressene i selve teksten.
     /// Samme side teller én gang, også når den står både som «www.x.no» og «http://www.x.no/».
     static func lenker(_ notat: String, maks: Int = 6) -> [URL] {

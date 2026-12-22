@@ -252,8 +252,7 @@ struct EventDetailView: View {
                     JobbNotatVisning(notater: notes, tittel: event.title)
                 } else {
                     Text(Notattekst.lesbar(notes))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .font(.subheadline)   // innhold, ikke hjelpetekst: vanlig farge, som på Mac (gk-felles-1-16)
                         .lineLimit(3)
                 }
             }
@@ -441,11 +440,14 @@ struct EventDetailView: View {
 
     private func row<Content: View>(_ event: CalEvent, _ field: EditorField,
                                     @ViewBuilder _ content: () -> Content) -> some View {
-        content()
-            .padding(.vertical, 5)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-            .onTapGesture { edit(event, field) }
+        Button { edit(event, field) } label: {
+            content()
+                .multilineTextAlignment(.leading)
+                .padding(.vertical, 5)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func edit(_ event: CalEvent, _ field: EditorField, bareTid: Bool = false) {

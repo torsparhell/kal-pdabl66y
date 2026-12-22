@@ -1,4 +1,5 @@
 import SwiftUI
+import Felles
 
 /// Det som kommer i tillegg i invitasjonskortet (Tor 6.12.2026), delt mellom iPhone og Mac:
 /// - svar på en invitasjon du sendte («Kari Nordmann har svart Ja»)
@@ -44,9 +45,9 @@ struct InvitasjonsTillegg: View {
                     } label: {
                         HStack(spacing: 6) {
                             if fjerner { ProgressView().controlSize(.small) }
-                            Label("Fjern fra kalenderen", systemImage: "calendar.badge.minus")
+                            KnappEtikett(tekst: "Fjern fra kalenderen", symbol: "calendar.badge.minus", hoyde: 32)
                         }
-                        .frame(maxWidth: .infinity, minHeight: 32)
+                        .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.bordered)
                     .disabled(fjerner)

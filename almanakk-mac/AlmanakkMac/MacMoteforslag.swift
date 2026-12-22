@@ -849,12 +849,11 @@ struct MacNyttForslag: View {
                 .keyboardShortcut(.cancelAction)
             Spacer()
             if steg > 0 {
-                Button { withAnimation(.snappy) { steg -= 1 } } label: { Label("Tilbake", systemImage: "chevron.left") }
+                Button { withAnimation(.snappy) { steg -= 1 } } label: { Label("Tilbake", systemImage: "chevron.left") }   // sjekk-ok: vanlig Mac-knapp uten farget ramme
             }
             if steg < 2 {
                 Button { withAnimation(.snappy) { steg += 1 } } label: {
-                    Label(steg == 0 ? "Velg tider" : "Hvem skal svare", systemImage: "chevron.right")
-                        .labelStyle(TittelFørstStil())
+                    HStack(spacing: 6) { Text(steg == 0 ? "Velg tider" : "Hvem skal svare"); Image(systemName: "chevron.right") }.fixedSize()
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(Self.stegFarger[steg + 1])
@@ -991,13 +990,6 @@ struct MacNyttForslag: View {
     }
 }
 
-
-/// «Neste ›» – tittelen før symbolet
-private struct TittelFørstStil: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 6) { configuration.title; configuration.icon }
-    }
-}
 
 /// Legger brikker i rader som brytes, som deltakerne i Mail
 private struct FlytLayout: Layout {

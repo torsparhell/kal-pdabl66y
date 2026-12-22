@@ -262,7 +262,7 @@ struct KlokkeSkjerm: View {
                             Label("\(p)", systemImage: "heart.fill").font(.footnote)
                                 .foregroundStyle(Color(red: 0.204, green: 0.878, blue: 0.631))
                         }
-                        Button { okt.settFerdig() } label: { Label("Sett ferdig", systemImage: "checkmark") }
+                        Button { okt.settFerdig() } label: { HStack(spacing: 6) { Image(systemName: "checkmark"); Text("Sett ferdig") }.fixedSize() }
                             .buttonStyle(.borderedProminent)
                             .handGestureShortcut(.primaryAction)
                     }

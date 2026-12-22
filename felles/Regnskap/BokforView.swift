@@ -49,7 +49,7 @@ struct BrevRegning {
     let emne: String
     /// Ferdig registrert: kjøpet i Fiken og raden i regnskap_regninger. Brev åpner da Fikens side for å betale.
     var ferdig: (_ kjopId: Int?, _ regningId: String?) -> Void
-    /// «Fortsett i Regnskap»: tar med det som er fylt ut. Svarer med en feiltekst hvis det ikke gikk. nil = ikke tilbudt (Mac).
+    /// «Fortsett i Regnskap»: tar med det som er fylt ut. Svarer med en feiltekst hvis det ikke gikk. nil = ikke tilbudt.
     var fortsett: ((Forhandsutfylling) async -> String?)? = nil
 }
 
@@ -109,6 +109,8 @@ struct BokforView: View {
     @Environment(\.dismiss) var lukk
 
     @State private var forslag: Forslag?
+    /// Kontonumrene som står på fakturaen, til sjekken mot leverandøren i Fiken
+    @State private var fakturaKontoer: [(nr: String, merket: Bool)] = []
     @State private var leser = true
     /// Det appen selv fylte ut da bilaget ble lest. Bare felt Tor har endret fra dette autolagres, så en ny lesing
     /// av bilaget ikke overstyres av den forrige (feiljakt 2026-12-12-gk-felles-13).
@@ -354,6 +356,13 @@ struct BokforView: View {
             DatePicker("Forfall", selection: $forfall, displayedComponents: .date)
             TextField("Fakturanummer", text: $fakturanr)
             TextField("KID", text: $kid).tastatur(.tall)
+            // Byttet kontonummer er den vanligste fakturasvindelen (fe-regnskap-12)
+            if let a = Tolker.kontonummerAdvarsel(fakturaKontoer, iFiken: leverandor?.kontonr,
+                                                  egne: Set(store.data.bank.compactMap { $0.kontonr?.filter(\.isNumber) })) {
+                Label(a, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
 
         // Samme mønster som Banklinje-siden (0.15): type-overskrift, merket beskrivelse, konto med kontoklasse
@@ -770,7 +779,8 @@ struct BokforView: View {
         // Gjenkjenningen går over hele bilagsteksten: utenfor hovedtråden, så hjulet ikke stopper (yt-regnskap-08)
         let data = store.data
         let hele = alt
-        let f = await Task.detached(priority: .userInitiated) { Tolker.forslag(tekst: hele, data: data) }.value
+        let (f, kontoer) = await Task.detached(priority: .userInitiated) { (Tolker.forslag(tekst: hele, data: data), Tolker.kontonumre(hele)) }.value
+        fakturaKontoer = kontoer
         forslag = f
         valuta = f.valuta
         if let id = f.kontaktId { leverandor = store.data.kontakter.first { $0.id == id } }

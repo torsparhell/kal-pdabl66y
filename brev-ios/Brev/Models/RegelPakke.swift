@@ -1,7 +1,7 @@
 import Foundation
 import SwiftMail
 
-// Regelpakker (Tor 7.12.2026): de 174 gamle Gmail-filtrene fra batblib ble til 138 regler i én pakke,
+// Regelpakker (Tor 7.12.2026): de 174 gamle Gmail-filtrene ble til 138 regler i én pakke,
 // delt i grupper. Pakken vises som én linje i Regler (iPhone og Mac). Felles med Mac.
 
 /// En gruppe i en pakke, f.eks. «Nettbutikker»

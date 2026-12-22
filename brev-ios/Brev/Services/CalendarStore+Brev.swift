@@ -145,8 +145,8 @@ extension CalendarStore {
         await oppdaterFersk(around: inv.start)
         // Står møtet der allerede? Gmail legger ofte invitasjoner inn selv, og Tor (eller Claude) legger
         // møter inn for hånd med et annet navn og tid. Samme sjekk som kortet over viser (KalenderTreff),
-        // så Ja aldri legger inn et møte kortet sier står der (Tor 9.12.2026: «Møte i Svingen med
-        // baneservice» ble lagt inn på nytt som «VS: Møte Tillitsvalgte i Baneservice»).
+        // så Ja aldri legger inn et møte kortet sier står der (Tor 9.12.2026: et møte han
+        // hadde lagt inn selv, ble lagt inn på nytt med navnet fra e-posten).
         // Bare i dine egne kalendere – ikke i kalendere andre har delt med deg
         if let existing = KalenderTreff.finn(tittel: inv.title, start: inv.start, slutt: inv.end, heleDagen: inv.allDay, i: self)
             ?? allEvents.values.first(where: {

@@ -50,7 +50,7 @@ public actor GoogleAuth {
         utgattTekst: "Google-innloggingen har gått ut. Trykk «Logg inn med Google» for å fortsette.",
         refreshToken: { _ in nil })
 
-    /// OAuth-klienten «Brev iOS» i Google Cloud-prosjektet brev-516113 (torsparhell@gmail.com)
+    /// OAuth-klienten «Brev iOS» i Tors Google Cloud-prosjekt
     public static let clientID = "519873067283-3ncrts506266do5o4nvgafrrvbj5a5ne.apps.googleusercontent.com"
     public static var redirectScheme: String {
         "com.googleusercontent.apps." + clientID.replacingOccurrences(of: ".apps.googleusercontent.com", with: "")

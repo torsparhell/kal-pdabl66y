@@ -36,8 +36,8 @@ extension CalendarStore {
     }
 
     /// En annen persons jobbkalender i foreningens domene (funksjonsadressene),
-    /// ikke Tors egen kasserer-kalender, ikke møterom (Tor 15.12.2026, skisse A1). Elisabeths og Tors egne
-    /// kalendere er ikke med.
+    /// ikke Tors egen kasserer-kalender, ikke møterom (Tor 15.12.2026, skisse A1). Tors egne kalendere og familiens
+    /// er ikke med.
     func erAndresJobbkalender(_ key: String) -> Bool {
         guard let c = calendar(key) else { return false }
         let id = c.calendarID.lowercased()
@@ -108,7 +108,7 @@ struct MoteromSeksjon: View {
             }
             Spacer(minLength: 8)
             if booket {
-                Button("Fjern", role: .destructive) { fjern(r) }
+                Button("Fjern") { fjern(r) }
                     .buttonStyle(.borderless)
             } else if let o = opptatt[r.calendarID], !o.isEmpty {
                 Button("Book") { book(r) }.buttonStyle(.bordered)

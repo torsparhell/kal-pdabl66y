@@ -292,6 +292,8 @@ struct Kontakt: Codable, Identifiable, Hashable {
     var epost: String?
     var kunde: Bool
     var leverandor: Bool
+    /// Kontonummeret Fiken har på leverandøren (bare sifre) – sammenlignes med fakturaen før Tor betaler
+    var kontonr: String? = nil
 }
 
 struct Faktura: Codable, Identifiable, Hashable {

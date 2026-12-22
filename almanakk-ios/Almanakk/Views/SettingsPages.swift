@@ -131,7 +131,7 @@ struct WeatherSettingsView: View {
 
                 Section {
                     VStack(spacing: 4) {
-                        Text("yr").font(.system(size: 40, weight: .heavy, design: .rounded))
+                        Text("yr").font(.system(.largeTitle, design: .rounded, weight: .heavy))
                             .foregroundStyle(Color(red: 0, green: 0.48, blue: 0.75))
                         Text("Værdata fra Yr, levert av NRK og Meteorologisk institutt")
                             .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)

@@ -38,8 +38,7 @@ struct SvarKnapper: View {
                 } label: {
                     ZStack {
                         Text(valg.tittel)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
+                            .fixedSize()
                             .opacity(sender == valg ? 0 : 1)
                         if sender == valg { ProgressView().controlSize(.small) }
                     }
