@@ -103,6 +103,8 @@ object Bilder {
     /** «Fjern bildet» legger det i en papirkurv, så «Angre» kan legge det tilbake (gk 21.12.2026). */
     private fun kurv(ctx: Context, dato: LocalDate) = File(mappe(ctx), "${Konto.id(ctx) ?: "ukjent"}-$dato.slettet")
     fun tilKurv(ctx: Context, dato: LocalDate) { val f = fil(ctx, dato); if (f.exists()) { kurv(ctx, dato).delete(); f.renameTo(kurv(ctx, dato)) } }
+    /** Tømmes når appen starter: da finnes ingen «Angre» lenger, og et fjernet bilde skal ikke ligge igjen på telefonen. */
+    fun tomKurv(ctx: Context) { mappe(ctx).listFiles { f -> f.name.endsWith(".slettet") }?.forEach { it.delete() } }
     fun fraKurv(ctx: Context, dato: LocalDate) { val k = kurv(ctx, dato); if (k.exists()) k.renameTo(fil(ctx, dato)) }
 
     fun les(ctx: Context, dato: LocalDate, maks: Int = 600): Bitmap? = runCatching {
@@ -129,7 +131,8 @@ fun IDagSkjerm(d: Data, dato: LocalDate, idag: LocalDate, modifier: Modifier, vi
     val pynt = LocalPynt.current
     if (dato == idag) LaunchedEffect(dato) { VanerVann.hent(ctx, dato) }
     // Spørsmål etter lesing («Hvilken bok leste du?») eller trening («Hva trente du?») rett under kortet. Hopp over er alltid mulig.
-    var spor by remember { mutableStateOf<Spor?>(null) }
+    // Huskes ved fanebytte og rotering, ellers forsvinner spørsmålet med det hun har skrevet (22.12.2026).
+    var spor by rememberSaveable(dato, stateSaver = SporLagring) { mutableStateOf<Spor?>(null) }
     fun lagreSpor(s: Spor, tekst: String) {
         Lager.settDag(ctx, dato) { if (s is Spor.Trening) it.medTrente(s.i, tekst) else it.copy(bok = tekst.trim()) }
         spor = null
@@ -142,6 +145,7 @@ fun IDagSkjerm(d: Data, dato: LocalDate, idag: LocalDate, modifier: Modifier, vi
             start = if (s is Spor.Trening) dag.trente(s.i) else dag.bok,
             forslag = { d.forslag(trening, it) },
             onLagre = { lagreSpor(s, it) }, onHopp = { spor = null },
+            nokkel = "$dato-${if (s is Spor.Trening) "okt${s.i}" else "bok"}",
         )
     }
     Column(
@@ -397,12 +401,18 @@ sealed interface Spor {
     data class Trening(val i: Int) : Spor
 }
 
+private val SporLagring = androidx.compose.runtime.saveable.Saver<Spor?, String>(
+    save = { s -> when (s) { null -> ""; Spor.Bok -> "bok"; is Spor.Trening -> "okt:${s.i}" } },
+    restore = { t -> if (t == "bok") Spor.Bok else t.removePrefix("okt:").toIntOrNull()?.let { Spor.Trening(it) } },
+)
+
 /** Spørsmål med ett tekstfelt, forslag fra tidligere svar og «Hopp over». Står inne på skjermen, ikke i et eget vindu. */
 @Composable
-fun LoggSporsmal(tittel: String, felt: String, start: String, forslag: (String) -> List<String>, onLagre: (String) -> Unit, onHopp: () -> Unit) {
+fun LoggSporsmal(tittel: String, felt: String, start: String, forslag: (String) -> List<String>, onLagre: (String) -> Unit, onHopp: () -> Unit, nokkel: String = tittel) {
     val p = LocalPalett.current
+    // Egen nøkkel per dag og økt: ellers havnet teksten for økt 1 på økt 2.
     // Huskes ved fanebytte, rotering og appbytte (gk 21.12.2026: autolagring av det hun har skrevet).
-    var tekst by rememberSaveable(tittel) { mutableStateOf(start) }
+    var tekst by rememberSaveable(nokkel, key = "logg-$nokkel") { mutableStateOf(start) }
     Surface(shape = RoundedCornerShape(18.dp), color = p.kort2, contentColor = p.tekst) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(tittel, style = MaterialTheme.typography.titleMedium, color = p.tekst)
