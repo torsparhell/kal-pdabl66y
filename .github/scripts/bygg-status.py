@@ -76,6 +76,19 @@ def venter_opplasting(r):
     return None
 
 
+def mac_tjeneste(jobber):
+    """Meldingen om en byggetjeneste på MacBooken som har stoppet, fra maskinvalget eller prøvebygget. Ellers None."""
+    for j in jobber:
+        if j["name"] in ("velg-maskin", "plan") or (j.get("runner_name") or "").startswith("torsmbp"):
+            try:
+                for a in api(f"/check-runs/{j['id']}/annotations"):
+                    if a.get("title") == "Mac-tjeneste" and a.get("annotation_level") == "warning":
+                        return a.get("message")
+            except Exception:
+                pass
+    return None
+
+
 def en(app):
     wf = app if app.endswith(".yml") else app + ".yml"
     try:
@@ -91,6 +104,9 @@ def en(app):
     melding = (r.get("head_commit") or {}).get("message", "").splitlines()[0][:90]
     print(f"── {app}  (run {r['id']}, {r['head_sha'][:7]}: {melding})")
     print(f"Byggemaskin: {maskin(jobber)}")
+    stoppet = mac_tjeneste(jobber)
+    if stoppet:
+        print(f"MACBOOKEN: {stoppet}")
     if r["status"] != "completed":
         try:
             s = api(f"/actions/workflows/{wf}/runs?status=success&per_page=1")["workflow_runs"][0]

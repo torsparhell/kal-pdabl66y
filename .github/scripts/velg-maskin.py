@@ -100,6 +100,13 @@ def main():
     linje = f"Byggemaskin: {hvor} – {grunn}"
     print(linje)
     print(f"Mac-runnere: {M.sett_runnere}")
+    for navn in M.nede:
+        try:
+            from importlib import import_module
+            print(f"::warning title=Mac-tjeneste::{navn} har stoppet, så Macen bygger bare én ting om gangen. Neste prøvebygg på Macen prøver å "
+                  f"starte den. Står dette også etterpå, må Tor i Terminal på MacBooken: {import_module('mac-tjeneste').hjelp(navn)}")
+        except Exception as e:  # noqa: BLE001
+            print(f"({navn} har stoppet; fikk ikke skrevet hjelpen: {e})")
     ut = {"mac": "true" if paa["mac"] else "false", "flytt": "ja" if flytt else "nei",
           "anslag_mac": round(max([f[a][2] for a in paa["mac"]], default=0), 1),
           "anslag_github": round(max([f[a][2] for a in paa["github"]], default=0), 1)}
@@ -136,6 +143,9 @@ def selvtest():
     sjekk("GitHub-kø: det siste jobbene ventet", M.github_ko([1, 30, 40], [2]), 30)
     sjekk("nesten ingen starter: den eldste i kø bestemmer", M.github_ko([1], [5, 55]), 55)
     sjekk("ferske målinger går foran tabellen", M.varighet("a", "prove", {"prove": {"a": [1, 4]}}, {("prove", "a", "mac"): [2, 2, 2]}), (2, 4))
+    N = lambda *s: [{"name": f"m{i}", "status": x} for i, x in enumerate(s)]
+    sjekk("én tjeneste borte mens den andre går: meldes", M.nede_mens_andre_gaar(N("offline", "online")), ["m0"])
+    sjekk("begge borte: Macen sover, ingen melding", M.nede_mens_andre_gaar(N("offline", "offline")), [])
     T = lambda alder, vent=0: {"mac_sett": {"torsmbp-2": alder}, "ventet": [vent] * 3, "i_ko": []}
     sjekk("403, Macen bygde for 5 min siden: ledig Mac", M.macer_fra_jobber(T(5)), [{"name": "torsmbp-2", "busy": False}])
     sjekk("403, Macen bygger nå: opptatt Mac", M.macer_fra_jobber(T(0)), [{"name": "torsmbp-2", "busy": True}])
