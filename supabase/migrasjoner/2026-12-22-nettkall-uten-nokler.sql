@@ -6,7 +6,7 @@
 -- Nå: funksjonen legger bestillingen i backup.nettkall_bestilling (lukket) og bare en engangs-ID i køen. Edge-funksjonen
 -- «nettkall» (supabase/functions/nettkall) henter bestillingen og nøkkelen med public.nettkall_hent (bare service_role),
 -- gjør kallet og sender svaret tilbake. Ingen forsinkelse, samme request-ID og samme svar i net._http_response som før.
--- Nye nettkall med nøkkel: bruk backup.nettkall_send, og legg tjenesten inn i BÅDE nettkall_send og nettkall_hent.
+-- Nye nettkall med nøkkel: se supabase/README.md. nettkall_send og nettkall_hent er erstattet i del to (…-del2.sql).
 --
 -- ANGRE: kjør teksten fra backup.config_arkiv, id 'funksjon-<skjema>.<navn>-for-nettkall-2026-12-22' (én per funksjon).
 
