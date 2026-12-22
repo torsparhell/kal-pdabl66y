@@ -756,6 +756,8 @@ struct KildeView: View {
     private func lagre(_ felt: String, _ verdi: String, _ lokalt: @escaping (inout PolitikkKilde) -> Void) {
         let id = kildeId
         store.lagreSnart("politikk-kilde-\(id)-\(felt)") {
+            // Bare når Tor har skrevet noe – ikke når feltet fylles ved åpning eller fra en annen enhet (kontroll 2026-12-22-ko-mote-12)
+            guard let k = Politikk.shared.kilde(id), verdi != ((felt == "mine_ord" ? k.mine_ord : k.mine_notater) ?? "") else { return }
             Politikk.shared.oppdaterKilde(id, [felt: verdi], lokalt: lokalt)
         }
     }

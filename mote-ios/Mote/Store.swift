@@ -570,7 +570,13 @@ final class Store {
             // «Endre møtet» (skisse 7, 12.12.2026)
             if let v = felt["tittel"] as? String { moter[i].tittel = v }
             if let v = felt["organ"] as? String { moter[i].organ = v }
-            if let v = felt["start"] as? String { moter[i].start = v }
+            if let v = felt["start"] as? String {
+                // Slutten flyttes like mye som starten – det samme gjør databasen (mote_flytt_slutt, kontroll 2026-12-22-ko-mote-8)
+                if let g = moter[i].startDato, let n = Dato.les(v), let s = moter[i].sluttDato, s >= g {
+                    moter[i].slutt = Dato.skriv(s.addingTimeInterval(n.timeIntervalSince(g)))
+                }
+                moter[i].start = v
+            }
             if let v = felt["sted"] as? String { moter[i].sted = v }
             if let v = felt["heldag"] as? Bool { moter[i].heldag = v }
             if felt.keys.contains("arkivert") { moter[i].arkivert = felt["arkivert"] as? String }

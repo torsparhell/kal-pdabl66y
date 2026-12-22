@@ -112,11 +112,16 @@ struct SporView: View {
     @State private var tekst = ""
     @State private var venter = false
 
+    /// Året spørsmålet gjelder: i januar er det fortsatt fjoråret det er noe å svare på (kontroll 2026-12-22-ko-mote-11)
+    private static var aaret: Int {
+        let k = Calendar.current.dateComponents([.year, .month], from: .now)
+        return (k.year ?? 0) - (k.month == 1 ? 1 : 0)
+    }
     private let forslag = [
         "Hva vedtok vi sist om frikjøpet?",
         "Oppsummer siste styremøte",
         "Hvilke saker har gått igjen i flere møter i år?",
-        "Hva har vi bevilget penger til i 2026?",
+        "Hva har vi bevilget penger til i \(SporView.aaret)?",
     ]
 
     var body: some View {

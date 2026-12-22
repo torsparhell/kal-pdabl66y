@@ -862,6 +862,8 @@ function lagreEndreNaa(){
   if(hdEndret){sett.push('heldag='+hd);ny.heldag=hd;$('emHeldag').dataset.for=hd?'1':''}
   if(!sett.length)return endreKo;
   // Gjennom køen (gk-mote-2-07): endringen står lokalt med en gang og sendes når Supabase svarer
+  // Slutten flyttes like mye som starten – det samme gjør databasen (mote_flytt_slutt)
+  if(ny.start&&m.start&&m.slutt&&new Date(m.slutt)>=new Date(m.start))m.slutt=new Date(+new Date(m.slutt)+(new Date(ny.start)-new Date(m.start))).toISOString();
   Object.assign(m,ny);visHelt();visListe();saveLocal();$('endreSt').textContent='Lagrer';
   const navn=Object.keys(ny).map(k=>koSett('mote_moter',m.id,k,typeof ny[k]==='boolean'?String(ny[k]):ny[k]));
   endreKo=endreKo.then(()=>koSend()).then(()=>{$('endreSt').textContent=navn.some(n=>skrivKo[n])?IKKE_SENDT:'Lagret'});
@@ -1088,7 +1090,8 @@ function pagar(m,naa=new Date()){
   const plan=(m.tidsplan||[]).map(p=>new Date(p.tid)).filter(d=>!isNaN(d));
   // Heldagsmøte (lagret kl. 12) uten slutt og program pågår hele dagen, som i appene
   if(m.heldag&&!m.slutt&&!plan.length)return naa.toDateString()===s.toDateString();
-  const slutt=m.slutt?new Date(m.slutt):plan.length?new Date(Math.max(...plan)):new Date(+s+3*3600e3);
+  // Et sluttidspunkt før start er en rest fra den gamle datoen til et flyttet møte (kontroll 2026-12-22-ko-mote-8)
+  const slutt=[m.slutt?new Date(m.slutt):null,plan.length?new Date(Math.max(...plan)):null].find(d=>d&&d>=s)||new Date(+s+3*3600e3);
   return naa>=new Date(+s-30*60e3)&&naa<=slutt;
 }
 function naaOgNeste(m,naa=new Date()){
@@ -1123,8 +1126,9 @@ function visListe(){
   // Utsatt på ubestemt tid – øverst til ny dato er satt (Tor 6.12.2026)
   const uts=moter.filter(m=>m.status==='utsatt'&&treff(m)).reverse();
   // Møter uten tid står blant de kommende, som i appen (feiljakt b30-05)
-  const komm=moter.filter(m=>m.status!=='utsatt'&&(!m.start||new Date(m.slutt||m.start)>=idag)&&treff(m)&&!pagar(m)).slice(0,40);
-  const forbi=moter.filter(m=>m.status!=='utsatt'&&m.start&&new Date(m.slutt||m.start)<idag&&treff(m)&&!pagar(m)).reverse();
+  const sluttEl=m=>{const s=new Date(m.start),e=m.slutt?new Date(m.slutt):s;return e<s?s:e};
+  const komm=moter.filter(m=>m.status!=='utsatt'&&(!m.start||sluttEl(m)>=idag)&&treff(m)&&!pagar(m)).slice(0,40);
+  const forbi=moter.filter(m=>m.status!=='utsatt'&&m.start&&sluttEl(m)<idag&&treff(m)&&!pagar(m)).reverse();
   $('utsattBoks').classList.toggle('hide',!uts.length);
   $('lUtsatt').innerHTML=uts.map(m=>rad(m,harOpp.has(m.id))).join('');
   const nyl=forbi.filter(m=>new Date(m.start)>=grense),tidl=forbi.filter(m=>new Date(m.start)<grense);
@@ -1188,7 +1192,7 @@ function visMote(){
 }
 // Toppen, ingressen og notatene (Magasin, som Mac-appen)
 function visHelt(){
-  if(!curMote)return;const m=curMote,d=new Date(m.start),utsatt=m.status==='utsatt';
+  if(!curMote)return;const m=curMote,d=new Date(m.start||NaN),utsatt=m.status==='utsatt';
   $('mTittel').textContent=m.tittel;
   $('mDag').textContent=isNaN(d)?'':d.getDate();
   $('mMeta').textContent=[isNaN(d)?'':datoFmt(d,{weekday:'long',day:'numeric',month:'long'}),organKort(m.organ)].filter(Boolean).join(' · ');
@@ -1197,11 +1201,12 @@ function visHelt(){
   const kl=isNaN(d)?'':String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
   let tid;const igjen=d-new Date();
   if(utsatt)tid='Utsatt – venter på ny dato';
-  else if(m.heldag)tid=pagar(m)||dagStart(d).getTime()===dagStart(new Date()).getTime()?'Hele dagen':igjen>0?(relativ(d)?'Hele dagen · '+relativ(d).toLowerCase():datoFmt(d,{day:'numeric',month:'short'})):'Var '+datoFmt(d,{day:'numeric',month:'short'});
+  else if(m.heldag)tid=pagar(m)||dagStart(d).getTime()===dagStart(new Date()).getTime()?'Hele dagen':igjen>0?(relativ(d)?'Hele dagen · '+relativ(d).toLowerCase():datoFmt(d,{day:'numeric',month:'short',year:'numeric'})):'Var '+datoFmt(d,{day:'numeric',month:'short',year:'numeric'});
   else if(pagar(m))tid='Startet '+kl;
   else if(igjen>0&&dagStart(d).getTime()===dagStart(new Date()).getTime()){const t=Math.floor(igjen/36e5),mi=Math.floor(igjen%36e5/6e4);tid=kl+' · om '+(t?t+' t '+mi+' min':mi+' min')}
-  else if(igjen>0)tid=kl+' · '+(relativ(d)||datoFmt(d,{day:'numeric',month:'short'})).toLowerCase();
-  else tid='Var '+datoFmt(d,{day:'numeric',month:'short'})+' kl. '+kl;
+  else if(igjen>0)tid=kl+' · '+(relativ(d)||datoFmt(d,{day:'numeric',month:'short',year:'numeric'})).toLowerCase();
+  else if(isNaN(d))tid='Uten tid';
+  else tid='Var '+datoFmt(d,{day:'numeric',month:'short',year:'numeric'})+' kl. '+kl;   // med år, som i appene
   const opp=listening&&cur&&cur.mote_id===m.id;
   // Én linje øverst, som i appen (Tor 12.12.2026): «tid · sted · ta stilling: 3 av 7 gjenstår». Sakslista kommer rett under.
   const s=sakerCache[m.id]||[],vs=s.filter(k=>skalVedtas(k)&&k.status!=='trukket'),uten=vs.filter(k=>!k.standpunkt).length,nye=s.filter(k=>k.status==='ny'||k.status==='endret').length;
@@ -1286,7 +1291,7 @@ const skalVedtas=k=>k.type==='vedtak'||k.type==='valg';
 const vedtatt=k=>!!(k.vedtak&&k.vedtak.trim());
 function gjelder(o,k){
   if(o.sak_id&&o.sak_id===k.id)return true;
-  if(!k.nr)return false;
+  if(!k.nr)return String(o.text||'').split('\n').some(l=>l.replace(/^\[\d+:\d{2}\] /,'')==='SAK '+k.tittel);   // sak uten nummer, som i appene
   return (gjelderRe[k.nr]||(gjelderRe[k.nr]=new RegExp('^\\[\\d+:\\d{2}\\] SAK '+escRe(k.nr)+': ','m'))).test(o.text||'');
 }
 const gjelderRe={};
@@ -1781,7 +1786,7 @@ async function edge(sti,body,maksSek=120){
 let samtaler=[];
 async function hentSamtaler(){if(!mcp)return;try{samtaler=(await hentJson(`select json_agg(x order by x.opprettet) from (select id,sporsmal,svar,opprettet from mote_samtaler where sak_id is null and tema is null order by opprettet desc limit 20) x`))||[];visSamtaler()}catch(e){}}
 function visSamtaler(vent){
-  const forslag=['Hva vedtok vi sist om frikjøpet?','Oppsummer siste styremøte','Hvilke saker har gått igjen i flere møter i år?','Hva har vi bevilget penger til i 2026?'];
+  const forslag=['Hva vedtok vi sist om frikjøpet?','Oppsummer siste styremøte','Hvilke saker har gått igjen i flere møter i år?','Hva har vi bevilget penger til i '+(new Date().getFullYear()-(new Date().getMonth()===0?1:0))+'?'];
   $('sporListe').innerHTML=(samtaler.length?samtaler.map(x=>`<div class="boble q">${esc(x.sporsmal)}</div><div class="boble">${esc(x.svar)}</div>`).join(''):
     '<h2 style="margin-top:0">Prøv for eksempel</h2><div class="groupe">'+forslag.map(f=>`<div class="menyRad" data-forslag="${esc(f)}">${esc(f)}</div>`).join('')+'</div>')+(vent?`<div class="boble q">${esc(vent)}</div><div class="boble">${kiVent('Claude leter i møtene dine')}</div>`:'');
 }
