@@ -64,7 +64,7 @@ enum BetalIFiken {
     }
 }
 
-/// Raden under Fiken-kortet: «Betal i Fiken», og status til regningen er betalt
+/// «Betal» i Fiken-seksjonen, og status på én linje til regningen er betalt (Tor 22.12.2026)
 struct BetalIFikenRad: View {
     let item: MailItem
     let files: [MessagePart]
@@ -79,28 +79,28 @@ struct BetalIFikenRad: View {
     private var status: BrevRegningStatus? { regninger.perMelding[BetalIFiken.mid(item)] }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        HStack(spacing: 8) {
             switch status?.status {
             case "betalt":
-                Label("Betalt i Fiken" + (status?.belop.map { " · " + kr($0) } ?? ""), systemImage: "checkmark.seal.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.green)
+                linje("Betalt i Fiken" + belopTekst, "checkmark.seal.fill", .green)
             case "til_bank":
-                Label("Lagt til utbetaling" + forfallTekst + " – venter på SMS-godkjenning i Fiken", systemImage: "iphone.badge.exclamationmark")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button("Åpne i Fiken") { betalingsside = status?.kjop_id ?? 0 }
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.capsule)
+                linje("Venter på SMS i Fiken" + forfallTekst, "iphone.badge.exclamationmark", .orange)
+                    .accessibilityLabel("Lagt til utbetaling" + forfallTekst + ". Venter på SMS-godkjenning i Fiken")
+                Button { betalingsside = status?.kjop_id ?? 0 } label: { FikenKnappEtikett(tekst: "Åpne", symbol: "arrow.up.right") }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Åpne i Fiken")
             case "registrert":
-                Label("Registrert i Fiken" + (status?.belop.map { " · " + kr($0) } ?? "") + " – ikke sendt til banken ennå", systemImage: "exclamationmark.circle.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
-                betalKnapp(tekst: "Legg til utbetaling") { betalingsside = status?.kjop_id ?? 0 }
+                linje("Registrert, ikke betalt" + belopTekst, "exclamationmark.circle.fill", .orange)
+                    .accessibilityLabel("Registrert i Fiken" + belopTekst + ", ikke sendt til banken ennå")
+                Button { betalingsside = status?.kjop_id ?? 0 } label: { FikenKnappEtikett(tekst: "Betal", symbol: "creditcard") }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Legg til utbetaling")
             default:
-                betalKnapp(tekst: henter ? "Henter fakturaen" : "Betal i Fiken") { Task { await apne() } }
+                Button { Task { await apne() } } label: { FikenKnappEtikett(tekst: "Betal", symbol: "creditcard", venter: henter) }
+                    .buttonStyle(.plain)
+                    .disabled(henter)
+                    .accessibilityLabel(henter ? "Henter fakturaen" : "Betal i Fiken")
+                    .help("Betal i Fiken")
             }
         }
         // Feil vises i feilbanneret øverst (tjeneste, feilkode) og lagres i app_feil – ikke som rød tekst (gk-brev-1-04)
@@ -109,7 +109,6 @@ struct BetalIFikenRad: View {
             mail.actionError = "Betal i Fiken: " + f
             feil = nil
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .task(id: BetalIFiken.mid(item)) { await regninger.hent(BetalIFiken.mid(item)) }
         // Registrert på en annen enhet, eller før appen ble startet på nytt: samme merking (fl-brev-01)
         .onChange(of: status?.status, initial: true) { _, s in
@@ -139,20 +138,20 @@ struct BetalIFikenRad: View {
 
     private var forfallTekst: String {
         guard let f = status?.forfall, let d = dag(f) else { return "" }
-        return " (forfall " + d.formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "nb_NO"))) + ")"
+        return " · forfall " + d.formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "nb_NO")))
     }
 
-    private func betalKnapp(tekst: String, _ handling: @escaping () -> Void) -> some View {
-        Button(action: handling) {
-            HStack(spacing: 6) {
-                if henter { ProgressView().tint(.white) } else { Image(systemName: "creditcard") }
-                Text(tekst).fontWeight(.semibold)
-            }
-            .frame(maxWidth: .infinity, minHeight: 30)
+    private var belopTekst: String { status?.belop.map { " · " + kr($0) } ?? "" }
+
+    private func linje(_ tekst: String, _ symbol: String, _ farge: Color) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbol)
+            Text(tekst).fixedSize(horizontal: false, vertical: true)
         }
-        .buttonStyle(.borderedProminent)
-        .buttonBorderShape(.capsule)
-        .disabled(henter)
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(farge)
+        .frame(minHeight: 44)
+        .accessibilityElement(children: .combine)
     }
 
     /// Finner fakturaen (vedlegget, eller PDF-en bak lenka for fakturaer som nettside) og åpner føringssiden

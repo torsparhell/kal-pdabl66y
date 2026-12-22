@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Vedleggsmerket i lista: binders og filnavn i appens farge, så det synes med en gang at
-/// e-posten (eller samtalen) har vedlegg (Tor 29.11 og 5.12.2026: vedlegg var alt for lite synlige).
+/// Vedleggsmerket i lista: binders i appens farge ved klokkeslettet, så det synes at e-posten (eller samtalen)
+/// har vedlegg (Tor 29.11 og 5.12.2026: vedlegg var alt for lite synlige).
 /// Delt mellom iPhone og Mac.
 struct VedleggMerke: View {
     let navn: [String]
@@ -17,17 +17,14 @@ struct VedleggMerke: View {
         return "Vedlegg"
     }
 
+    /// Bare binders (Tor 22.12.2026: «Kanskje vedleggnavnet ikke trenger være synlig på forsiden»). Navnene står i e-posten
     var body: some View {
-        if let første = navn.first.map { Self.lesbart($0) } {
-            Label(navn.count > 1 ? "\(første)  +\(navn.count - 1)" : første, systemImage: "paperclip")
-                .font(.caption.weight(.semibold))
+        if !navn.isEmpty {
+            Image(systemName: "paperclip")
+                .font(.footnote.weight(.semibold))
                 .foregroundStyle(Theme.accent)
-                // Aldri ellipse: langt navn brytes over flere linjer (Tor 11.12.2026)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(Theme.accent.opacity(0.14), in: Capsule())
-                .accessibilityLabel(navn.count == 1 ? "Vedlegg: \(første)" : "\(navn.count) vedlegg")
+                .accessibilityLabel("Vedlegg: " + navn.map { Self.lesbart($0) }.joined(separator: ", "))
+                .help(navn.map { Self.lesbart($0) }.joined(separator: "\n"))
         }
     }
 }

@@ -461,6 +461,7 @@ struct ReaderView: View {
                 Avatar(name: item.senderName, key: item.senderAddress.isEmpty ? item.senderName : item.senderAddress, size: 38)
                     .onTapGesture { onVeksle?() }
                 VStack(alignment: .leading, spacing: 2) {
+                    // Navnet deler ikke linje med datoen (Tor 22.12.2026)
                     HStack {
                         MacSenderName(item: item)
                         Text(item.senderAddress).foregroundStyle(.secondary)
@@ -490,19 +491,21 @@ struct ReaderView: View {
                         .font(.callout)
                         .help("Vis alle mottakerne")
                     }
-                }
-                Spacer()
-                VStack(alignment: .trailing, spacing: 4) {
                     HStack(spacing: 6) {
                         if item.erViktig { ViktigMerke() }
-                        Text(DateText.long.string(from: item.date)).font(.callout).foregroundStyle(.secondary)
+                        Text(visMottakere ? DateText.long.string(from: item.date) : DateText.topp(item.date))
+                            .foregroundStyle(.secondary)
+                            .help(DateText.long.string(from: item.date))
+                            .accessibilityLabel(DateText.long.string(from: item.date))
+                        if let acc = accounts.account(item.accountID), accounts.active.count > 1 {
+                            Label(acc.label, systemImage: "circle.fill")
+                                .font(.caption)
+                                .foregroundStyle(acc.color)
+                        }
                     }
-                    if let acc = accounts.account(item.accountID), accounts.active.count > 1 {
-                        Label(acc.label, systemImage: "circle.fill")
-                            .font(.caption)
-                            .foregroundStyle(acc.color)
-                    }
+                    .font(.callout)
                 }
+                Spacer(minLength: 0)
             }
             MacUnsubscribeRow(item: item)
             // Navnet stemmer ikke med signaturen (Tor 5.12.2026)
@@ -524,15 +527,10 @@ struct ReaderView: View {
                         message.textBody ?? message.htmlBody.map(HTMLText.plain) ?? ""
                     }
                 }
-                // «Betal i Fiken» (Tor 7.12.2026): Regnskaps føringsside i et ark, som på iPhone
-                if Fiken.looksLikeInvoice(item), BetalIFiken.gjelder(item), !Fiken.isDismissed(item) || Fiken.sentDate(item) != nil {
-                    BetalIFikenRad(item: item, files: message.attachments)
-                        .frame(maxWidth: 420, alignment: .leading)
-                }
-                // Sendt fra iPhone, eller fila ligger alt i Fiken: knappen viser «Sendt til Fiken» (Tor 18.12.2026)
-                if Fiken.looksLikeInvoice(item) {
-                    Color.clear.frame(width: 0, height: 0)
-                        .task(id: item.id) { await mail.sjekkFikenSendt(item, message.attachments) }
+                // Samme flate seksjon som på iPhone (Tor 22.12.2026). Filene står i vedleggsraden i vinduet, så de gjentas ikke her
+                if FikenSeksjon.vises(item) {
+                    FikenSeksjon(item: item, files: message.attachments)
+                        .frame(maxWidth: 640, alignment: .leading)
                 }
             }
             if let invitation {

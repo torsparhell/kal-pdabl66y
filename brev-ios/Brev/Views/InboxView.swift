@@ -201,6 +201,7 @@ struct InboxView: View {
                     // Utkast lagt til side som alt er sendt et annet sted, forsvinner fra søylen (Tor 16.12.2026)
                     await mail.ryddSendteMinimerte()
                     await mail.ryddOvertatteMinimerte()
+                    await mail.leggGamleIKladd()
                     // Én gang: rydd sparhell-innboksen for det du alt har arkivert i Gmail (Tor 1.12.2026)
                     await mail.catchUpMirrorArchive()
                 }
@@ -221,7 +222,7 @@ struct InboxView: View {
                 case .active:
                     Task { await neste.oppdater() }
                     Task { await claudeUtkast.oppdater(mail: mail, kontoer: accounts.active) }
-                    Task { await mail.ryddSendteMinimerte(); await mail.ryddOvertatteMinimerte() }
+                    Task { await mail.ryddSendteMinimerte(); await mail.ryddOvertatteMinimerte(); await mail.leggGamleIKladd() }
                     if let fra = iBakgrunnenFra, Date().timeIntervalSince(fra) >= Self.glemÅpenEtter,
                        notifications.openItemID == nil, Date().timeIntervalSince(varselÅpnet) > 5 {
                         path = []
@@ -550,25 +551,21 @@ struct InboxView: View {
                 Section {
                     ForEach(section.items) { item in
                         if velger {
-                            velgRad(item, alle: samtaler.members[item.id] ?? [item])
+                            velgRad(item, alle: samtaler.members[item.id] ?? [item], sist: item.id == section.items.last?.id)
                         } else {
-                            messageRow(item, alle: samtaler.members[item.id] ?? [item])
+                            messageRow(item, alle: samtaler.members[item.id] ?? [item], sist: item.id == section.items.last?.id)
                         }
                     }
                 } header: {
                     if let title = section.title {
-                        Text(title)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .textCase(nil)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            // Egen bakgrunn bak overskriften som står fast øverst, så radene ikke synes gjennom
-                            .background { Theme.background.padding(.horizontal, -40).padding(.vertical, -6) }
+                        datoOverskrift(title)
                     }
                 }
             }
         }
         .listStyle(.plain)
+        .listSectionSpacing(0)
+        .environment(\.defaultMinListHeaderHeight, 0)
         .scrollContentBackground(.hidden)
         .background(Theme.background)
         // iOS 26 legger et grått slør øverst som tar med seg dagsoverskriften som står fast. I Sendt (mange
@@ -690,6 +687,18 @@ struct InboxView: View {
         }
     }
 
+    private func datoOverskrift(_ title: String) -> some View {
+        Text(title)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .textCase(nil)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // Egen bakgrunn bak overskriften som står fast øverst, så radene ikke synes gjennom
+            .background { Theme.background.padding(.horizontal, -40).padding(.top, -6).padding(.bottom, -2) }
+            // Nesten ingen luft rundt «I dag» og «I går» (Tor 22.12.2026)
+            .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 2, trailing: 16))
+    }
+
     @ViewBuilder private var feilRader: some View {
         // Rolig linje, ikke rødt banner (Tor 30.11)
         // Kontofeil med «Prøv igjen», tydeligere enn en grå linje (gk-brev-2-08)
@@ -723,8 +732,9 @@ struct InboxView: View {
     // MARK: Rad
 
     @ViewBuilder
-    /// Faktura: «Send til Fiken» på raden, eller «Sendt til Fiken» når den er sendt
+    /// Faktura: «→ Fiken» på raden, eller «Sendt til Fiken». Bare med innstillingen «Fiken-knapp i innboksen»
     private func fikenState(_ item: MailItem) -> MessageRow.FikenState {
+        guard settings.fikenILista else { return .none }
         _ = mail.fikenSent
         if let sent = Fiken.sentDate(item) { return .sent(sent) }
         if Fiken.looksLikeInvoice(item) { return .available }
@@ -733,7 +743,8 @@ struct InboxView: View {
         return .none
     }
 
-    private func messageRow(_ item: MailItem, alle: [MailItem]) -> some View {
+    /// `sist`: siste rad før neste datooverskrift, uten strek under
+    private func messageRow(_ item: MailItem, alle: [MailItem], sist: Bool) -> some View {
         // Usynlig lenke under raden: ingen pil til høyre, som i Mail
         MessageRow(item: item, account: accounts.account(item.accountID),
                    threadCount: alle.count,
@@ -779,7 +790,8 @@ struct InboxView: View {
                               left: settings.swipeLeftFirst,
                               right: settings.swipeRightFirst,
                               // Luft til venstre for blå prikk og tekst, som Spark (Tor 30.11)
-                              insets: EdgeInsets(top: 10, leading: 32, bottom: 10, trailing: 14),
+                              // Tre tette linjer, ca. 72 pt høy: minst sju e-poster på den ytre skjermen (Tor 22.12.2026)
+                              insets: EdgeInsets(top: 4, leading: 32, bottom: 4, trailing: 14),
                               leaving: mail.leaving[item.id],
                               perform: { perform($0, on: item) }))
         .swipeActions(edge: .trailing, allowsFullSwipe: settings.swipeLeftFirst != .none) {
@@ -803,7 +815,7 @@ struct InboxView: View {
         .listRowBackground(mail.ikkeSpamMerket.contains(item.id) ? AnyView(Color.green.opacity(0.14))
                            : deltVisning && path.last?.id == item.id
                            ? AnyView(Theme.accent.opacity(0.18)) : AnyView(Theme.background))
-        .listRowSeparator(.hidden)
+        .modifier(TynnStrek(sist: sist))
     }
 
     // MARK: Velg flere (skisse 9, Tor 12.12.2026)
@@ -836,7 +848,7 @@ struct InboxView: View {
 
     /// Raden i velgemodus: sirkel til venstre (fylt når valgt), og trykk velger eller fravelger i stedet for å åpne.
     /// Ingen sveip, meny eller knapper på raden her – handlingene står i søylen.
-    private func velgRad(_ item: MailItem, alle: [MailItem]) -> some View {
+    private func velgRad(_ item: MailItem, alle: [MailItem], sist: Bool) -> some View {
         let valgt = valgte.contains(item.id)
         return Button {
             if valgt { valgte.remove(item.id) } else { valgte.insert(item.id) }
@@ -861,9 +873,9 @@ struct InboxView: View {
         .buttonStyle(.plain)
         .onAppear { mail.ensurePreview(item) }
         .onDisappear { mail.dropPreview(item) }
-        .listRowInsets(EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 14))
+        .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 14))
         .listRowBackground(valgt ? AnyView(Theme.accent.opacity(0.18)) : AnyView(Theme.background))
-        .listRowSeparator(.hidden)
+        .modifier(TynnStrek(sist: sist))
         .accessibilityAddTraits(valgt ? .isSelected : [])
         .accessibilityHint(valgt ? "Trykk for å fjerne fra valget" : "Trykk for å velge")
     }
@@ -1890,6 +1902,17 @@ struct FolderPicker: View {
     }
 }
 
+/// Tynn strek mellom e-postene, fra der teksten begynner – ikke over datooverskriftene (Tor 22.12.2026)
+private struct TynnStrek: ViewModifier {
+    let sist: Bool
+    func body(content: Content) -> some View {
+        content
+            .listRowSeparator(.hidden, edges: .top)
+            .listRowSeparator(sist ? .hidden : .visible, edges: .bottom)
+            .alignmentGuide(.listRowSeparatorLeading) { _ in 32 }
+    }
+}
+
 struct MessageRow: View {
     let item: MailItem
     let account: Account?
@@ -1920,6 +1943,56 @@ struct MessageRow: View {
     private var personName: String { showRecipient ? item.recipientName : item.senderName }
     @AppStorage(Theme.fontStyleKey) private var fontStyle = Theme.FontStyle.spark.rawValue
     private var style: Theme.FontStyle { Theme.FontStyle(rawValue: fontStyle) ?? .spark }
+    @Environment(\.dynamicTypeSize) private var tekststorrelse
+    private var storTekst: Bool { tekststorrelse.isAccessibilitySize }
+
+    private var fikenMerke: FikenILista.Tilstand? {
+        switch fiken {
+        case .none: return nil
+        case .available: return fikenSender ? .sender : .kan
+        case .sent(let dato): return .sendt(dato)
+        case .hytte(let navn): return .hytte(navn)
+        }
+    }
+
+    private var navn: some View {
+        Text(personName)
+            .font(.body.weight(item.isSeen ? style.readWeight : style.nameWeight))
+            .lineLimit(1) // kutt-ok: rad i e-postlista, som i Mail (hele står i e-posten)
+    }
+
+    /// Til høyre på avsenderlinja: poeng, forslag, viktig, fest, antall i samtalen, binders og klokkeslett
+    private var merker: some View {
+        HStack(spacing: 6) {
+            // Poengene gjøremålet gir (Tor 3.12.2026)
+            if let task { PoengMerke(task: task) }
+            if hasSuggestion {
+                Image(systemName: "calendar.badge.plus").font(.caption).foregroundStyle(Theme.accent)
+            }
+            if item.erViktig { ViktigMerke() }
+            if item.erAutosvar { AutosvarMerke() }
+            if item.isFlagged { FestMerke(item: item) }
+            if threadCount > 1 {
+                Text("\(threadCount)")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1)
+                    .background(Color(.tertiarySystemFill), in: Capsule())
+                    .accessibilityLabel("\(threadCount) e-poster i samtalen")
+            }
+            VedleggMerke(navn: vedlegg)
+            if let snoozedUntil {
+                Label(SnoozeOption.describe(snoozedUntil), systemImage: "clock")
+                    .font(.caption)
+                    .foregroundStyle(.purple)
+            } else {
+                Text(DateText.list(item.date))
+                    .font(.caption)
+                    .foregroundStyle(item.isSeen ? Color.secondary : Theme.accent)
+            }
+        }
+    }
 
     var body: some View {
         // Uten avatar og kontoprikk, som Spark (Tor 30.11): bare blå prikk for ulest
@@ -1940,45 +2013,29 @@ struct MessageRow: View {
                 .accessibilityLabel(ikkeSpamMerket ? "Merket som ikke spam" : "Ikke spam")
                 .accessibilityHint("Flytter e-posten til innboksen, og e-post fra avsenderen havner der i framtiden")
             }
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(personName)
-                        .font(.body.weight(item.isSeen ? style.readWeight : style.nameWeight))
-                        .lineLimit(1) // kutt-ok: rad i e-postlista, som i Mail (hele står i e-posten)
-                    Spacer(minLength: 4)
-                    if let task {
-                        // Poengene gjøremålet gir (Tor 3.12.2026)
-                        PoengMerke(task: task)
-                    }
-                    if hasSuggestion {
-                        Image(systemName: "calendar.badge.plus").font(.caption).foregroundStyle(Theme.accent)
-                    }
-                    if item.erViktig { ViktigMerke() }
-                    if item.erAutosvar { AutosvarMerke() }
-                    if item.isFlagged { FestMerke(item: item) }
-                    if threadCount > 1 {
-                        Text("\(threadCount)")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 1)
-                            .background(Color(.tertiarySystemFill), in: Capsule())
-                            .accessibilityLabel("\(threadCount) e-poster i samtalen")
-                    }
-                    if let snoozedUntil {
-                        Label(SnoozeOption.describe(snoozedUntil), systemImage: "clock")
-                            .font(.caption)
-                            .foregroundStyle(.purple)
-                    } else {
-                        Text(DateText.list(item.date))
-                            .font(.caption)
-                            .foregroundStyle(item.isSeen ? Color.secondary : Theme.accent)
+            VStack(alignment: .leading, spacing: 1) {
+                // De største tekststørrelsene: merkene får egen linje, så ingenting klemmes eller dekker hverandre
+                if storTekst {
+                    navn
+                    merker
+                } else {
+                    HStack(spacing: 6) {
+                        navn
+                        Spacer(minLength: 4)
+                        merker.fixedSize()
                     }
                 }
-                Text(svar?.tittel ?? item.subject)
-                    .font(.subheadline.weight(item.isSeen && ruleFailure == nil ? style.readWeight : style.subjectWeight))
-                    .foregroundStyle(ruleFailure != nil ? Color.orange : item.isSeen ? Color.secondary : Color.primary)
-                    .lineLimit(1) // kutt-ok: rad i e-postlista, som i Mail (hele står i e-posten)
+                HStack(spacing: 8) {
+                    Text(svar?.tittel ?? item.subject)
+                        .font(.subheadline.weight(item.isSeen && ruleFailure == nil ? style.readWeight : style.subjectWeight))
+                        .foregroundStyle(ruleFailure != nil ? Color.orange : item.isSeen ? Color.secondary : Color.primary)
+                        .lineLimit(1) // kutt-ok: rad i e-postlista, som i Mail (hele står i e-posten)
+                    if !storTekst, let fikenMerke {
+                        Spacer(minLength: 0)
+                        FikenILista(tilstand: fikenMerke, send: onFiken)
+                    }
+                }
+                if storTekst, let fikenMerke { FikenILista(tilstand: fikenMerke, send: onFiken).padding(.vertical, 8) }
                 if let account, account.inboxHidden, item.folder == "INBOX" {
                     SkjultInnboksMerke(konto: account.label)
                 }
@@ -1999,37 +2056,6 @@ struct MessageRow: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1) // kutt-ok: rad i e-postlista, som i Mail (hele står i e-posten)
                         .redacted(reason: item.preview == nil ? .placeholder : [])
-                }
-                if !vedlegg.isEmpty {
-                    VedleggMerke(navn: vedlegg).padding(.top, 2)
-                }
-                switch fiken {
-                case .available:
-                    HStack(spacing: 8) {
-                        Button(action: onFiken) {
-                            KnappEtikett(tekst: fikenSender ? "Sender til Fiken" : "Send til Fiken", symbol: "arrow.right", hoyde: 22)
-                                .font(.subheadline.weight(.semibold))
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .buttonBorderShape(.capsule)
-                        .controlSize(.small)
-                        .tint(.green)
-                        .disabled(fikenSender)
-                        if fikenSender { ProgressView().controlSize(.small) }
-                    }
-                    .padding(.top, 4)
-                case .sent(let date):
-                    Label("Sendt til Fiken \(DateText.list(date))", systemImage: "checkmark.circle.fill")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.green)
-                        .padding(.top, 2)
-                case .hytte(let navn):
-                    Label("Til \(navn)", systemImage: "house")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.teal)
-                        .padding(.top, 2)
-                case .none:
-                    EmptyView()
                 }
             }
         }
@@ -2138,9 +2164,9 @@ struct NesteGjoremalRad: View {
             Button {
                 neste.apne()
             } label: {
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: 0) {
                     Text(oppgave.t)
-                        .font(.subheadline.weight(.medium))
+                        .font(.callout.weight(.medium))   // 16 pt (Tor 22.12.2026: ett hakk større enn i skissen)
                         .foregroundStyle(.primary)
                         .strikethrough(hukket)
                     Label(NesteGjoremalStore.undertekst(oppgave), systemImage: NesteGjoremalStore.symbol(oppgave))

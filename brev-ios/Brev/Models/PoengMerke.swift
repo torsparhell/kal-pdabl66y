@@ -3,6 +3,12 @@ import SwiftUI
 /// «+30» på e-post som er et gjøremål, «✓ 30» når det er gjort (Tor 3.12.2026)
 struct PoengMerke: View {
     let task: GjorelisteAPI.LinkedTask
+    @Environment(\.colorScheme) private var modus
+
+    /// Samme grønne som pillen i Gjøreliste (Tor 22.12.2026: «Gjørelista er jo grønn»), lysere i mørk modus så den kan leses
+    private var gronn: Color {
+        modus == .dark ? Color(red: 0.45, green: 0.82, blue: 0.66) : Color(red: 0.12, green: 0.42, blue: 0.33)
+    }
 
     var body: some View {
         let gjort = task.done == true
@@ -10,10 +16,10 @@ struct PoengMerke: View {
         Text(gjort ? "\(Image(systemName: "checkmark")) \(p)" : "+\(p)")
             .font(.caption2.weight(.heavy))
             .monospacedDigit()
-            .foregroundStyle(gjort ? Color.green : Color.black)
+            .foregroundStyle(gjort ? Color.green : gronn)
             .padding(.horizontal, 6)
             .padding(.vertical, 1)
-            .background(gjort ? Color.green.opacity(0.18) : Color.orange, in: Capsule())
+            .background(gjort ? Color.green.opacity(0.18) : gronn.opacity(modus == .dark ? 0.22 : 0.12), in: Capsule())
             .accessibilityLabel(gjort ? "Gjøremålet er gjort, \(p) poeng" : "Gjøremål: \(task.t), \(p) poeng når det er gjort")
             .help(task.t)
     }

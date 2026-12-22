@@ -63,6 +63,9 @@ struct MessageDetailView: View {
 
     var body: some View {
         bodyLag1
+            // «Ikke faktura · Angre» etter × i Fiken-seksjonen
+            .overlay(alignment: .bottom) { AngreBoble(angre: $mail.fikenAngre) }
+            .onDisappear { mail.fikenAngre = nil }
     }
 
     /// Kalenderforslaget under emnet, eller «Ser etter møter» mens Claude leser (skilt ut av bodyKjerne 21.12.2026)
@@ -758,6 +761,22 @@ private struct MessageCard: View {
     // MARK: Topp: avsender, dato, «Til:» i blått (som Spark)
 
     private var header: some View {
+        Group {
+            if isExpanded {
+                EpostTopp(item: item, message: message,
+                          konto: accounts.accounts.count > 1 ? accounts.account(item.accountID) : nil,
+                          mottakere: recipientsLine, compose: $compose,
+                          visDetaljer: veksleDetaljer, visOriginal: { originalArk = true })
+            } else {
+                sammenfoldetTopp
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 14)
+        .padding(.bottom, isExpanded ? 6 : 14)
+    }
+
+    private var sammenfoldetTopp: some View {
         HStack(alignment: .top, spacing: 10) {
             Avatar(name: item.senderName, key: item.senderAddress, size: 38)
             VStack(alignment: .leading, spacing: 3) {
@@ -770,77 +789,28 @@ private struct MessageCard: View {
                         Circle().fill(acc.color).frame(width: 7, height: 7)
                             .accessibilityLabel(acc.label)
                     }
-                    Text(isExpanded ? DateText.long.string(from: item.date) : DateText.list(item.date))
+                    Text(DateText.list(item.date))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .fixedSize()
                 }
-                if isExpanded {
-                    HStack(spacing: 8) {
-                        Button(action: veksleDetaljer) {
-                            Text(recipientsLine)
-                                .font(.subheadline)
-                                .foregroundStyle(Theme.accent)
-                                .lineLimit(1)
-                        }
-                        .buttonStyle(.plain)
-                        Spacer(minLength: 4)
-                        // Svar synlig i kortet, ikke bare bak prikkene (Tor 8.12.2026).
-                        // Samme knapp som nederst: spør om Svar eller Svar alle når flere fikk e-posten (Tor 12.12.2026)
-                        ReplyButton(item: item, message: message, compose: $compose) {
-                            Image(systemName: "arrowshape.turn.up.left")
-                                .foregroundStyle(Theme.accent)
-                                .frame(width: 44, height: 28)
-                        }
-                        .buttonStyle(.plain)
-                        Menu {
-                            Button { skrivMedInnhold(item, message, mail: mail, compose: $compose) { .reply(item, $0, all: false) } } label: {
-                                Label("Svar", systemImage: "arrowshape.turn.up.left")
-                            }
-                            if !item.andreMottakere.isEmpty {
-                                Button { skrivMedInnhold(item, message, mail: mail, compose: $compose) { .reply(item, $0, all: true) } } label: {
-                                    Label("Svar alle", systemImage: "arrowshape.turn.up.left.2")
-                                }
-                            }
-                            Button { skrivMedInnhold(item, message, mail: mail, compose: $compose) { .forward(item, $0) } } label: {
-                                Label("Videresend", systemImage: "arrow.right")
-                            }
-                            if message != nil {
-                                Section {
-                                    Button { originalArk = true } label: {
-                                        Label("Vis original", systemImage: "doc.plaintext")
-                                    }
-                                }
-                            }
-                        } label: {
-                            Image(systemName: "ellipsis")
-                                .foregroundStyle(.secondary)
-                                .frame(width: 44, height: 28)
-                        }
-                        .accessibilityLabel("Valg for denne e-posten")
-                    }
-                } else {
-                    HStack(alignment: .top, spacing: 4) {
-                        // Sammenfoldet: si rett ut hva e-posten er – ditt svar på invitasjonen, en videresending,
-                        // eller begynnelsen av teksten (Tor 2.12.2026)
-                        collapsedSummary
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
-                        if !item.vedleggNavn.isEmpty {
-                            // Tydelig, ikke en liten grå binders (Tor 5.12.2026)
-                            Label("\(item.vedleggNavn.count)", systemImage: "paperclip")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(Theme.accent)
-                                .accessibilityLabel("\(item.vedleggNavn.count) vedlegg")
-                        }
+                HStack(alignment: .top, spacing: 4) {
+                    // Sammenfoldet: si rett ut hva e-posten er – ditt svar på invitasjonen, en videresending,
+                    // eller begynnelsen av teksten (Tor 2.12.2026)
+                    collapsedSummary
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                    if !item.vedleggNavn.isEmpty {
+                        // Tydelig, ikke en liten grå binders (Tor 5.12.2026)
+                        Label("\(item.vedleggNavn.count)", systemImage: "paperclip")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.accent)
+                            .accessibilityLabel("\(item.vedleggNavn.count) vedlegg")
                     }
                 }
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.top, 14)
-        .padding(.bottom, isExpanded ? 6 : 14)
     }
 
     /// Viser/skjuler Fra/Til/Kopi. Avsenderens boble er utvidet med adressen med en gang (Tor 11.12.2026)
@@ -908,6 +878,7 @@ private struct MessageCard: View {
             if !til.isEmpty { personRow("Til", til) }
             let kopi = MailItem.all(item.info.ccAddresses)
             if !kopi.isEmpty { personRow("Kopi", kopi) }
+            Text("Dato: \(DateText.long.string(from: item.date))").frame(minHeight: 28)
             if let acc = accounts.account(item.accountID) {
                 Text("Konto: \(acc.label)").frame(minHeight: 28)
             }
@@ -968,8 +939,8 @@ private struct MessageCard: View {
                 LesekvitteringRad(item: item)
                     .padding(.horizontal, 14)
                 // Vises også før Fiken-adressen er lagt inn; «Send til Fiken» spør da om den (Tor 2.12.2026)
-                if Fiken.sentDate(item) != nil || Fiken.looksLikeInvoice(item) {
-                    FikenCard(item: item, files: attachments(message))
+                if FikenSeksjon.vises(item) {
+                    FikenSeksjon(item: item, files: attachments(message), apne: { open($0) })
                         .padding(.horizontal, 14)
                 }
                 // EHF-varsel fra Fiken som skal videre som PDF (Tor 5.12.2026)
@@ -1045,8 +1016,9 @@ private struct MessageCard: View {
                         .padding(.horizontal, 14)
                 }
 
+                // Står filene alt i Fiken-seksjonen øverst, vises de ikke én gang til her (Tor 22.12.2026)
                 let files = attachments(message)
-                if !files.isEmpty {
+                if !files.isEmpty, !FikenSeksjon.vises(item) {
                     VStack(spacing: 8) {
                         ForEach(Array(files.enumerated()), id: \.offset) { nr, part in
                             AttachmentRow(part: part, info: vedleggSha[nr].flatMap { fakta.linje($0) }) { open(part) }
@@ -1055,14 +1027,7 @@ private struct MessageCard: View {
                     .padding(.horizontal, 12)
                     // Én linje under vedlegget med det som alt er lest (trinn 5): sha256 regnes én gang, utenfor hovedtråden
                     .task(id: item.id) {
-                        let deler = files
-                        let shaer = await Task.detached(priority: .utility) {
-                            var ut: [Int: String] = [:]
-                            for (nr, del) in deler.enumerated() {
-                                if let d = del.decodedData(), d.count > 200 { ut[nr] = VedleggFakta.sha(d) }
-                            }
-                            return ut
-                        }.value
+                        let shaer = await VedleggFakta.shaer(files)
                         vedleggSha = shaer
                         await VedleggFakta.delt.hent(Array(shaer.values))
                     }
@@ -1963,120 +1928,6 @@ struct InvitationDateTile: View {
                 .strokeBorder(Color(.separator).opacity(0.6), lineWidth: 0.5)
         }
         .accessibilityElement(children: .combine)
-    }
-}
-
-
-/// «Dette ser ut som en faktura · Send til Fiken» øverst i e-posten (Tor 1.12.2026)
-struct FikenCard: View {
-    let item: MailItem
-    let files: [MessagePart]
-    @EnvironmentObject var mail: MailStore
-    @EnvironmentObject var settings: SettingsStore
-    @State private var sending = false
-    /// Svar rett i kortet, der du trykket (Tor 4.12.2026: ingen respons på «Send til Fiken»)
-    @State private var feil: String?
-    @State private var spørAdresse = false
-    @State private var adresse = ""
-
-    private static let time: DateFormatter = {
-        let f = DateFormatter(); f.locale = Locale(identifier: "nb_NO"); f.dateFormat = "d. MMM 'kl.' HH:mm"; return f
-    }()
-
-    var body: some View {
-        let _ = mail.fikenSent
-        VStack(alignment: .leading, spacing: 8) {
-            innhold
-            // «Betal i Fiken» (Tor 7.12.2026): Regnskaps føringsside i et ark, så Fikens side for utbetalingen
-            if BetalIFiken.gjelder(item), Fiken.sentDate(item) != nil || !Fiken.isDismissed(item) {
-                BetalIFikenRad(item: item, files: files)
-            }
-        }
-        .task(id: item.id) { await mail.sjekkFikenSendt(item, files) }
-    }
-
-    @ViewBuilder
-    private var innhold: some View {
-        if let sent = Fiken.sentDate(item) {
-            Label("Sendt til Fiken \(Self.time.string(from: sent))", systemImage: "checkmark.circle.fill")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.green)
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .padding(.horizontal, 12)
-                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        } else if !Fiken.isDismissed(item) {
-            VStack(alignment: .leading, spacing: 10) {
-                Label(Fiken.erKontingentfordeling(item) ? "Kontingentfordeling – bilag til kontingenten fra forbundet"
-                      : Fiken.erUtgiftsdekning(item) ? "Utlegg med kvitteringer – send til Fiken"
-                      : FikenLenkefaktura.gjelder(item) ? "Faktura som nettside – PDF-en hentes og sendes"
-                      : "Dette ser ut som en faktura", systemImage: "doc.text")
-                    .font(.subheadline.weight(.semibold))
-                let names = FikenLenkefaktura.gjelder(item) ? [FikenLenkefaktura.filnavn(item) + " (hentes fra lenka i e-posten)"]
-                    : files.map(\.suggestedFilename)
-                if !names.isEmpty {
-                    Text("Sendes: " + names.joined(separator: ", "))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                HStack(spacing: 8) {
-                    Button {
-                        send()
-                    } label: {
-                        KnappEtikett(tekst: sending ? "Sender" : "Send til Fiken", symbol: "arrow.right", hoyde: 30, fyll: true)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .buttonBorderShape(.capsule)
-                    .tint(.green)
-                    .disabled(sending)
-                    Button("Ikke faktura") { mail.dismissFiken(item) }
-                        .buttonStyle(.bordered)
-                        .buttonBorderShape(.capsule)
-                }
-                if sending {
-                    HStack(spacing: 8) {
-                        ProgressView()
-                        Text(FikenLenkefaktura.gjelder(item) ? "Henter PDF-en fra lenka og sender" : "Henter vedleggene og sender").font(.footnote).foregroundStyle(.secondary)
-                    }
-                }
-                if let feil {
-                    Label(feil, systemImage: "exclamationmark.triangle.fill")
-                        .font(.footnote)
-                        .foregroundStyle(.orange)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .fikenAdresseSpørsmål(vis: $spørAdresse, adresse: $adresse) {
-                settings.fikenAddress = adresse.trimmingCharacters(in: .whitespaces)
-                if settings.fikenOn { send() }
-            }
-            .sensoryFeedback(.error, trigger: feil)
-            .padding(12)
-            .background(Color.green.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.green.opacity(0.4), lineWidth: 0.5)
-            }
-            .sensoryFeedback(.success, trigger: Fiken.sentDate(item) != nil)
-        }
-    }
-
-    /// Sender, og viser hvordan det gikk her i kortet i stedet for i innboksen bak
-    private func send() {
-        feil = nil
-        guard settings.fikenOn else {
-            adresse = settings.fikenAddress
-            spørAdresse = true
-            return
-        }
-        sending = true
-        Task {
-            await mail.sendToFiken(item)
-            sending = false
-            if Fiken.sentDate(item) == nil {
-                feil = mail.actionError ?? "Fakturaen ble ikke sendt."
-                mail.actionError = nil
-            }
-            mail.fikenAddressPrompt = nil
-        }
     }
 }
 

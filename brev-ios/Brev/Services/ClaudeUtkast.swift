@@ -39,6 +39,8 @@ final class ClaudeUtkastStore: ObservableObject {
     /// Utkastene som faktisk ligger i Kladd, eldste først
     @Published private(set) var treff: [Treff] = []
     var forste: Treff? { treff.first }
+    /// Alle radene som ikke er ferdige på serveren. nil = ikke hentet ennå i denne økta
+    private(set) var apneRader: Set<UUID>?
 
     private var sist: Date?
     /// Så mange kladder hentes per konto
@@ -56,6 +58,7 @@ final class ClaudeUtkastStore: ObservableObject {
 
         guard let data = try? await PushAPI.rpc("brev_claude_utkast_liste", ["p_token": NSNull()]),
               let rader = try? JSONDecoder().decode([Rad].self, from: data) else { return }
+        apneRader = Set(rader.map(\.id))
         if rader.isEmpty { treff = []; return }
 
         var kladd: [UUID: [MailItem]] = [:]

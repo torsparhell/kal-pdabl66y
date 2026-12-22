@@ -257,6 +257,7 @@ struct MainView: View {
         }
         // «Kladd lagret · Forkast» / «Kladd forkastet · Angre» etter skrivevinduet (designgjennomgang 20.12.2026)
         .overlay(alignment: .bottom) { AngreBoble(angre: $mail.kladdAngre) }
+        .overlay(alignment: .bottom) { AngreBoble(angre: $mail.fikenAngre) }
         .overlay {
             if accounts.accounts.isEmpty {
                 ContentUnavailableView {

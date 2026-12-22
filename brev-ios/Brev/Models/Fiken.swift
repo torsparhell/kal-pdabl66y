@@ -365,6 +365,14 @@ enum Fiken {
         avviste().contains(key(item))
     }
 
+    /// «Angre» etter ×
+    static func angreDismiss(_ item: MailItem) {
+        let k = key(item)
+        let igjen = (UserDefaults.standard.stringArray(forKey: dismissedKey) ?? []).filter { $0 != k }
+        minneLås.lock(); avvistMinne = Set(igjen); minneLås.unlock()
+        UserDefaults.standard.set(igjen, forKey: dismissedKey)
+    }
+
     static func dismiss(_ item: MailItem) {
         var list = UserDefaults.standard.stringArray(forKey: dismissedKey) ?? []
         list.append(key(item))

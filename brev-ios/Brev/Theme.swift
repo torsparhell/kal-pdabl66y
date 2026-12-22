@@ -158,14 +158,14 @@ struct Avatar: View {
             )
     }
 
-    private var initials: String {
-        let words = name
-            .replacingOccurrences(of: "\"", with: "")
-            .split(whereSeparator: { $0 == " " || $0 == "." || $0 == "@" })
-            .filter { !$0.isEmpty }
-        let letters = words.prefix(2).compactMap { $0.first }
-        let result = String(letters).uppercased()
-        return result.isEmpty ? "?" : result
+    private var initials: String { Self.bokstaver(name) }
+
+    /// Høyst to bokstaver. Tegn foran navnet hoppes over: «(Post) Eksempel AS» gir PE, ikke en parentes (Tor 22.12.2026)
+    static func bokstaver(_ navn: String) -> String {
+        let ord = navn.split(whereSeparator: { $0 == " " || $0 == "." || $0 == "@" })
+        let bokstaver = ord.compactMap { $0.first(where: \.isLetter) }
+        if !bokstaver.isEmpty { return String(bokstaver.prefix(2)).uppercased() }
+        return navn.first(where: \.isNumber).map(String.init) ?? "?"
     }
 }
 
@@ -182,6 +182,21 @@ enum DateText {
     static let long: DateFormatter = {
         let f = DateFormatter(); f.locale = Locale(identifier: "nb_NO"); f.dateFormat = "d. MMMM yyyy 'kl.' HH:mm"; return f
     }()
+
+    private static let dagTid: DateFormatter = {
+        let f = DateFormatter(); f.locale = Locale(identifier: "nb_NO"); f.dateFormat = "d. MMM HH:mm"; return f
+    }()
+    private static let dagAarTid: DateFormatter = {
+        let f = DateFormatter(); f.locale = Locale(identifier: "nb_NO"); f.dateFormat = "d. MMM yyyy HH:mm"; return f
+    }()
+
+    /// Toppen av åpen e-post: «i dag 12:53», «i går 09:10», «3. des. 12:53», «3. des. 2025 12:53»
+    static func topp(_ date: Date, nå: Date = Date()) -> String {
+        let cal = Calendar.current
+        if cal.isDate(date, inSameDayAs: nå) { return "i dag " + time.string(from: date) }
+        if let igår = cal.date(byAdding: .day, value: -1, to: nå), cal.isDate(date, inSameDayAs: igår) { return "i går " + time.string(from: date) }
+        return (cal.isDate(date, equalTo: nå, toGranularity: .year) ? dagTid : dagAarTid).string(from: date)
+    }
 
     /// Kort tid for lista: «14:05», «i går», «tir», «3. nov.»
     static func list(_ date: Date) -> String {

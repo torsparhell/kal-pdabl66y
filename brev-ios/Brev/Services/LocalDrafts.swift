@@ -51,6 +51,7 @@ struct LocalDraft: Codable, Identifiable, Sendable {
     var claudeRad: UUID?
     var liveRev: String?
     var liveSignatur: String?
+    var apnetInnhold: String?
 
     init(_ c: ComposeContext) {
         id = c.draftKey
@@ -61,7 +62,7 @@ struct LocalDraft: Codable, Identifiable, Sendable {
         draft = c.draft
         draftRef = c.draftRef
         kladdTekst = c.kladdTekst
-        claudeRad = c.claudeRad; liveRev = c.liveRev; liveSignatur = c.liveSignatur
+        claudeRad = c.claudeRad; liveRev = c.liveRev; liveSignatur = c.liveSignatur; apnetInnhold = c.apnetInnhold
         insertedSignature = c.insertedSignature
         sitatHode = c.sitatHode; sitat = c.sitat; sitatHTML = c.sitatHTML
         rik = c.richText ? true : nil
@@ -104,7 +105,7 @@ struct LocalDraft: Codable, Identifiable, Sendable {
         c.utkastGjoremal = utkastGjoremal
         c.followUp = followUp
         c.archiveAfterSend = archiveAfterSend == true
-        c.claudeRad = claudeRad; c.liveRev = liveRev; c.liveSignatur = liveSignatur
+        c.claudeRad = claudeRad; c.liveRev = liveRev; c.liveSignatur = liveSignatur; c.apnetInnhold = apnetInnhold
         return c
     }
 

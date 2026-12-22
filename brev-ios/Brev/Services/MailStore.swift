@@ -5,6 +5,7 @@ import UIKit
 import AudioToolbox
 #endif
 import SwiftMail
+import SwiftUI
 import Combine
 import os
 import Felles
@@ -121,7 +122,11 @@ final class MailStore: ObservableObject {
         // Ble appen lukket mens et skrivevindu var åpent? Åpne kladden igjen (som Apple Mail).
         // Kladder som var lagt til side (minimert), kommer tilbake som knapp i søylen – de åpnes ikke
         // av seg selv (Tor 13.12.2026: en minimert videresending åpnet seg ved oppstart).
-        let lokale = alleKladder.filter { $0.saveToServer != true && $0.updated > Date().addingTimeInterval(-14 * 86400) }
+        // Utkast som er lagt til side, tas med uansett alder: de eldre enn ett døgn flyttes til Kladd (leggGamleIKladd).
+        // Før ble de over 14 dager liggende på enheten uten at de var å se noe sted
+        let lokale = alleKladder.filter {
+            $0.saveToServer != true && ($0.minimert == true || $0.updated > Date().addingTimeInterval(-14 * 86400))
+        }
             .sorted { $0.updated < $1.updated }
         minimizedDrafts = lokale.filter { $0.minimert == true }.map(\.context)
         if let open = lokale.last(where: { $0.minimert != true }) {
@@ -3615,20 +3620,34 @@ final class MailStore: ObservableObject {
         }
     }
 
-    /// Minimerte utkast som allerede er sendt et annet sted (Mac, Gmail, en annen enhet) tas ut av søylen
-    /// (Tor 16.12.2026: Claudes utkast «Innkalling kasserermøter 2027» lå igjen som knapp etter at det var sendt).
-    /// Bare utkast som kom fra Kladd på serveren og ikke er endret lokalt siden, sjekkes: finnes en e-post i Sendt
-    /// med samme emne og mottaker, sendt etter at kladden ble laget, og begynner teksten likt, er utkastet sendt.
-    /// Lokale utkast og utkast Tor har skrevet videre i, røres aldri (feiljakt 16.12: et annet svar med samme
-    /// emne kunne ta lokale endringer).
+    /// Når utkastene sist ble endret på enheten
+    private func sistEndret() async -> [UUID: Date] {
+        await Task.detached(priority: .utility) {
+            Dictionary(LocalDrafts.all().map { ($0.id, $0.updated) }, uniquingKeysWith: { $1 })
+        }.value
+    }
+
+    /// Knappen og kopien på enheten bort, bare hvis utkastet fortsatt ligger til side og er uendret (Tor kan ha åpnet det
+    /// mens serveren svarte). Kladden på serveren røres ikke.
+    private func slippLagtTilSide(_ d: ComposeContext) {
+        guard let nå = minimizedDrafts.first(where: { $0.draftKey == d.draftKey }), nå.heltInnhold == d.heltInnhold else { return }
+        minimizedDrafts.removeAll { $0.draftKey == d.draftKey }
+        LocalDrafts.remove(d.draftKey)
+    }
+
+    /// Utkast lagt til side som er sendt et annet sted (Mac, Gmail, en annen enhet) tas ut av søylen
+    /// (Tor 16.12.2026: «Innkalling kasserermøter 2027» lå igjen etter at det var sendt; 22.12.2026: «Betaling for årsfesten»
+    /// lå igjen fordi han hadde skrevet om teksten før han sendte). Fjernes når Claude-utkastet det kom fra er ferdig, eller
+    /// når samme emne er sendt til samme mottaker etter at utkastet sist ble endret her. Er det sendt før det, må teksten
+    /// begynne likt. Har Tor skrevet noe eget i det, røres det aldri (feiljakt 16.12).
     func ryddSendteMinimerte() async {
-        func start(_ t: String) -> String {
-            String(t.split(whereSeparator: { $0.isWhitespace || $0 == "\u{FFFC}" }).joined(separator: " ").lowercased().prefix(60))
-        }
-        for d in minimizedDrafts {
-            guard let kladd = d.draft, let kladdTekst = d.kladdTekst,
-                  kladdTekst.trimmingCharacters(in: .whitespacesAndNewlines) == d.body.trimmingCharacters(in: .whitespacesAndNewlines)
-            else { continue }
+        guard !minimizedDrafts.isEmpty else { return }
+        let endret = await sistEndret()
+        for d in minimizedDrafts where LagtTilSide.utenEgneEndringer(d) {
+            if LagtTilSide.claudeFerdig(d.claudeRad, apne: ClaudeUtkastStore.shared.apneRader) {
+                slippLagtTilSide(d)
+                continue
+            }
             let emne = d.subject.trimmingCharacters(in: .whitespaces)
             let til = d.to.split(whereSeparator: { $0 == "," || $0 == ";" }).first
                 .map { s -> String in
@@ -3636,33 +3655,88 @@ final class MailStore: ObservableObject {
                     if let a = t.firstIndex(of: "<"), let b = t.firstIndex(of: ">"), a < b { return String(t[t.index(after: a)..<b]) }
                     return t
                 } ?? ""
-            guard !emne.isEmpty, til.contains("@"), let svc = service(d.accountID ?? kladd.accountID),
-                  let sendt = try? await svc.folderName(.sent) else { continue }
+            let sist = endret[d.draftKey] ?? .distantFuture
+            let laget = min(d.draft?.date ?? sist, sist)
+            guard !emne.isEmpty, til.contains("@"), laget < .distantFuture else { continue }
             var q = MailSearchQuery("")
-            q.subject = [emne]
+            q.subject = [Emne.rent(emne).isEmpty ? emne : Emne.rent(emne)]
             q.to = [til]
-            let treff = (try? await svc.search(q, in: sendt, since: kladd.date.addingTimeInterval(-86400), limit: 5)) ?? []
-            let kandidater = treff.filter { Emne.ryddet($0.subject) == Emne.ryddet(emne) && $0.date >= kladd.date }
-            // Teksten i det sendte må begynne som utkastet (bare de få treffene hentes, og hvert bare én gang)
-            let egenStart = start(kladdTekst)
-            var sendtEtter = false
-            for t in kandidater {
+            if await finnesSendt(d, sok: q, emne: emne, laget: laget, endret: sist) { slippLagtTilSide(d) }
+        }
+    }
+
+    /// Er utkastet sendt fra en av kontoene?
+    private func finnesSendt(_ d: ComposeContext, sok q: MailSearchQuery, emne: String, laget: Date, endret: Date) async -> Bool {
+        func start(_ t: String) -> String {
+            String(t.split(whereSeparator: { $0.isWhitespace || $0 == "\u{FFFC}" }).joined(separator: " ").lowercased().prefix(60))
+        }
+        let egenStart = start(d.kladdTekst ?? d.body)
+        // Kontoen utkastet hører til først, så de andre: han kan ha byttet «Fra» før han sendte
+        let egen = d.accountID ?? d.serverDraft?.accountID
+        for konto in accounts.active.sorted(by: { ($0.id == egen ? 0 : 1) < ($1.id == egen ? 0 : 1) }) {
+            guard let svc = service(konto.id), let sendt = try? await svc.folderName(.sent) else { continue }
+            let treff = (try? await svc.search(q, in: sendt, since: laget.addingTimeInterval(-86400), limit: 5)) ?? []
+            for t in treff where t.date >= laget {
+                if LagtTilSide.sendtEtter(t.date, emne: t.subject, utkast: emne, endret: endret) { return true }
+                // Sendt før utkastet sist ble lagret her: bare når teksten begynner likt (hver e-post hentes bare én gang)
+                guard Emne.ryddet(t.subject) == Emne.ryddet(emne) else { continue }
                 let nøkkel = d.draftKey.uuidString + "|" + t.id
                 guard !ryddSjekket.contains(nøkkel) else { continue }
                 guard let melding = try? await svc.fetchMessage(t) else { continue }   // prøv igjen neste gang
                 ryddSjekket.insert(nøkkel)
-                if egenStart.isEmpty || start(ComposeContext.bodyText(melding)).hasPrefix(egenStart) {
-                    sendtEtter = true
-                    break
-                }
-            }
-            // Bare hvis utkastet fortsatt ligger minimert og uendret (Tor kan ha åpnet det mens søket gikk – feiljakt 2026-12-16)
-            if sendtEtter, let nå = minimizedDrafts.first(where: { $0.draftKey == d.draftKey }), nå.body == d.body {
-                minimizedDrafts.removeAll { $0.draftKey == d.draftKey }
-                LocalDrafts.remove(d.draftKey)
+                if !egenStart.isEmpty, start(ComposeContext.bodyText(melding)).hasPrefix(egenStart) { return true }
             }
         }
+        return false
     }
+
+    /// Lagt til side for mer enn ett døgn siden: utkastet legges i Kladd, og knappen forsvinner når serveren har vist at det
+    /// ligger der (Tor 22.12.2026). Uten nett blir knappen stående og det prøves igjen neste gang.
+    func leggGamleIKladd() async {
+        guard !leggerIKladd, !minimizedDrafts.isEmpty else { return }
+        leggerIKladd = true
+        defer { leggerIKladd = false }
+        let alle = await Task.detached(priority: .utility) { LocalDrafts.all() }.value
+        for d in minimizedDrafts {
+            guard let lokal = alle.first(where: { $0.id == d.draftKey }), LagtTilSide.skalTilKladd(endret: lokal.updated),
+                  let konto = accounts.active.first(where: { $0.id == d.accountID }) ?? accounts.active.first,
+                  let svc = service(konto.id) else { continue }
+            let nøkkel = d.draftKey.uuidString
+            // Lagret i en tidligere runde, men ikke bekreftet: ikke last opp på nytt, bare se etter
+            // Gjelder bare akkurat denne teksten: er den endret siden, lagres den på nytt
+            let merke = "|" + d.heltInnhold
+            var rev = lagtIKladd[nøkkel].flatMap { $0.hasSuffix(merke) ? String($0.dropLast(merke.count)) : nil }
+            _ = await LagtTilSide.flytt(lagre: { [self] in
+                guard rev == nil else { return false }
+                let svar = await kladdLive(lokal.email(from: konto), accountID: konto.id, nøkkel: d.draftKey, erstatter: d.serverDraft)
+                guard svar.ok else { return false }
+                let ny = svar.rev ?? "lagret"
+                rev = ny
+                lagtIKladd[nøkkel] = ny + merke
+                return true
+            }, ligger: {
+                if let rev {
+                    guard let s = try? await svc.liveKladdStatus(nøkkel: nøkkel, rev: rev) else { return false }
+                    return s.finnes
+                }
+                // Ikke endret siden det ble åpnet: ligger den samme kladden der fortsatt?
+                guard LagtTilSide.utenEgneEndringer(d), let kladd = d.draft, let mid = kladd.info.messageId?.description,
+                      let eier = self.service(kladd.accountID) else { return false }
+                return (try? await eier.mappeHar(messageID: mid, i: kladd.folder)) == true
+            }, uendret: { [self] in
+                minimizedDrafts.contains { $0.draftKey == d.draftKey && $0.heltInnhold == d.heltInnhold }
+            }, slipp: { [self] in
+                slippLagtTilSide(d)
+                lagtIKladd[nøkkel] = nil
+            })
+        }
+    }
+    private var leggerIKladd = false
+    /// Utkast som er lagret i Kladd av `leggGamleIKladd`, men ikke bekreftet ennå: nøkkel → revisjon
+    private var lagtIKladd: [String: String] = UserDefaults.standard.dictionary(forKey: "brev.lagtIKladd") as? [String: String] ?? [:] {
+        didSet { UserDefaults.standard.set(lagtIKladd, forKey: "brev.lagtIKladd") }
+    }
+
     /// Sendte e-poster som alt er sammenlignet med et minimert utkast (utkast + e-post), så de ikke hentes hver gang
     private var ryddSjekket = Set<String>()
 
@@ -4388,9 +4462,20 @@ final class MailStore: ObservableObject {
         }
     }
 
+    @Published var fikenAngre: Angring?
+
     func dismissFiken(_ item: MailItem) {
-        Fiken.dismiss(item)
-        fikenSent.insert("ikke:" + Fiken.key(item))   // tegner visningen på nytt
+        withAnimation(.snappy) {
+            Fiken.dismiss(item)
+            fikenSent.insert("ikke:" + Fiken.key(item))   // tegner visningen på nytt
+        }
+        // Boblen i åpen e-post (Tor 22.12.2026: × fjerner Fiken-seksjonen, med angring)
+        fikenAngre = Angring(tekst: "Ikke faktura", fjernet: [], tilbake: { [weak self] in
+            withAnimation(.snappy) {
+                Fiken.angreDismiss(item)
+                self?.fikenSent.remove("ikke:" + Fiken.key(item))
+            }
+        })
     }
 
     /// EHF fra Fiken videre som PDF (Tor 5.12.2026, se FikenEHF): sendes fra kontoen varselet kom til.

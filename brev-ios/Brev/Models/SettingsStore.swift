@@ -85,6 +85,8 @@ final class SettingsStore: ObservableObject {
     @Published var groupThreads: Bool { didSet { save() } }
     /// Bilder i HTML-e-post: hentes på forhånd alltid (standard), bare fra kjente, eller først ved åpning
     @Published var bilderPaForhand: BilderPaForhand { didSet { save() } }
+    /// «→ Fiken» på fakturaer i e-postlista. Av fra start, også for den som hadde knappen før (Tor 22.12.2026)
+    @Published var fikenILista: Bool { didSet { save() } }
     var fikenOn: Bool { fikenAddress.contains("@") }
 
     func notify(for accountID: UUID) -> AccountNotify {
@@ -137,6 +139,7 @@ final class SettingsStore: ObservableObject {
         var mirrorArchive: Bool? = nil
         var searchPlacement: SearchPlacement? = nil
         var groupThreads: Bool? = nil
+        var fikenILista: Bool? = nil
         var hiddenEvents: [String]? = nil
         var bilderPaForhand: BilderPaForhand? = nil
     }
@@ -193,6 +196,7 @@ final class SettingsStore: ObservableObject {
         mirrorArchive = s.mirrorArchive ?? true
         searchPlacement = s.searchPlacement ?? .title
         groupThreads = s.groupThreads ?? true
+        fikenILista = s.fikenILista ?? false
         bilderPaForhand = s.bilderPaForhand ?? .alltid
         filters = s.filters
         loading = false
@@ -223,7 +227,7 @@ final class SettingsStore: ObservableObject {
                        eventAlerts: eventAlerts, eventAlertMinutes: eventAlertMinutes,
                        suggestTasks: suggestTasks, undoSendSeconds: undoSendSeconds,
                        fikenAddress: fikenAddress, mirrorArchive: mirrorArchive,
-                       searchPlacement: searchPlacement, groupThreads: groupThreads,
+                       searchPlacement: searchPlacement, groupThreads: groupThreads, fikenILista: fikenILista,
                        hiddenEvents: Array(hiddenEvents), bilderPaForhand: bilderPaForhand)
         if let data = try? JSONEncoder().encode(s) {
             UserDefaults.standard.set(data, forKey: key)

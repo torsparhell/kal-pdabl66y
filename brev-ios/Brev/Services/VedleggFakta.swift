@@ -1,4 +1,5 @@
 import Foundation
+import SwiftMail
 import CryptoKit
 
 /// Én linje under et vedlegg (Tor 18.12.2026, plan «les hvert dokument én gang», trinn 5): hva som alt er lest i
@@ -16,6 +17,17 @@ final class VedleggFakta: ObservableObject {
 
     nonisolated static func sha(_ data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Kontrollsummen av hver fil (nr i lista), regnet utenfor hovedtråden
+    nonisolated static func shaer(_ deler: [MessagePart]) async -> [Int: String] {
+        await Task.detached(priority: .utility) {
+            var ut: [Int: String] = [:]
+            for (nr, del) in deler.enumerated() {
+                if let d = del.decodedData(), d.count > 200 { ut[nr] = sha(d) }
+            }
+            return ut
+        }.value
     }
 
     func linje(_ sha: String) -> String? {
