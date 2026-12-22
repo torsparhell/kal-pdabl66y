@@ -81,7 +81,8 @@ Krev (@(Get-ChildItem "$rot\data" -Recurse -Filter *.eml).Count -eq 27) "ingen d
 
 Write-Host "== Søket (av til vanlig)"
 Krev (-not (Get-ScheduledTask "E-postkopi (søk)" -ErrorAction SilentlyContinue)) "søketjenesten er ikke slått på av vanlig installasjon"
-Installer "sok"
+$ut = Installer "sok" 6>&1 | Out-String
+Krev ($ut -match "Tailscale er ikke installert" -and $ut -match "tailscale.com/download") "uten Tailscale: sier hva som er neste trinn, og søket er likevel på"
 Start-Sleep 5
 $py = "$rot\program\python\python.exe"
 $n = & $py -m epostkopi --oppsett "$rot\oppsett.json" tjeneste-nokkel
@@ -94,6 +95,66 @@ Krev ($lytter.Count -eq 1 -and $lytter[0].LocalAddress -eq "127.0.0.1") "søket 
 $s = Invoke-RestMethod "http://127.0.0.1:8765/sok?q=vinn" -Headers @{ Authorization = "Bearer $n" }
 Krev ($s.treff.Count -eq 1 -and $s.treff[0].messageId -eq "prove-99@example.com") "søket svarer ($($s.ms) ms)"
 
+Write-Host "== Koblet til Brev gjennom Tailscale (falsk tailscale.exe, ekte https med eget sertifikat)"
+$vert = "visning.prove1234.ts.net"; $env:TS_PROVE = $prove
+New-Item -ItemType Directory "$env:ProgramFiles\Tailscale" -Force | Out-Null
+Add-Type -OutputType ConsoleApplication -OutputAssembly "$env:ProgramFiles\Tailscale\tailscale.exe" -TypeDefinition @'
+using System; using System.IO;
+static class P { static int Main(string[] a) {
+  string m = Environment.GetEnvironmentVariable("TS_PROVE") + "\\", alt = string.Join(" ", a), serve = m + "serve.json";
+  File.AppendAllText(m + "ts-logg.txt", alt + "\n");
+  if (alt == "status --json") { Console.Write(File.ReadAllText(m + "status.json")); return 0; }
+  if (alt == "serve status --json") { Console.Write(File.Exists(serve) ? File.ReadAllText(serve) : "{}"); return 0; }
+  if (alt.EndsWith(" off")) { File.Delete(serve); return 0; }
+  if (alt == "serve --bg --yes --https=443 http://127.0.0.1:8765") {
+    File.WriteAllText(serve, "{\"TCP\":{\"443\":{\"HTTPS\":true}},\"Web\":{\"visning.prove1234.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:8765\"}}}}}"); return 0; }
+  return 2; } }
+'@
+function Status($tilstand, $https) {
+  @{ BackendState = $tilstand; Self = @{ DNSName = "$vert." }; CertDomains = @(if ($https) { $vert }) } | ConvertTo-Json | ForEach-Object { [IO.File]::WriteAllText("$prove\status.json", $_) }
+}
+Status "NeedsLogin" $false
+$ut = & $py -m epostkopi --oppsett "$rot\oppsett.json" koble-brev | Out-String
+Krev ($LASTEXITCODE -eq 3 -and $ut -match "Log in") "ikke logget inn: sier hva som er neste trinn"
+
+$ssl = "$env:ProgramFiles\Git\usr\bin\openssl.exe"
+[IO.File]::WriteAllText("$prove\ssl.cnf", "[req]`ndistinguished_name=dn`nx509_extensions=e`nprompt=no`n[dn]`nCN=$vert`n[e]`nsubjectAltName=DNS:$vert`nbasicConstraints=critical,CA:TRUE`n")
+$ErrorActionPreference = "Continue"
+& $ssl req -x509 -newkey rsa:2048 -nodes -days 2 -config "$prove\ssl.cnf" -keyout "$prove\n.pem" -out "$prove\s.pem" 2>&1 | Out-Null
+$ErrorActionPreference = "Stop"
+Get-Content "$prove\n.pem", "$prove\s.pem" | Set-Content -Encoding ASCII "$prove\begge.pem"
+Import-Certificate -FilePath "$prove\s.pem" -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+Add-Content "$env:SystemRoot\System32\drivers\etc\hosts" "`n127.0.0.1 $vert"
+$env:PYTHONPATH = $her
+$front = Start-Process python -ArgumentList "-m tester.tlsfront $prove\begge.pem 8765" -WorkingDirectory $her -PassThru -WindowStyle Hidden
+$env:PYTHONPATH = ""; Start-Sleep 2
+Status "Running" $true
+$env:EPOSTKOPI_PROVE_SKJERM = "$prove\skjerm.txt"
+$ut = Installer "sok" 6>&1 | Out-String
+Write-Host $ut
+Krev ((Test-Path "$prove\skjerm.txt") -and $ut -match "Ferdig. Du kan lukke vinduet") "hele linja til Tor virker, og koden vises"
+Krev (-not $ut.Contains($n) -and -not $ut.Contains($vert)) "nøkkelen og adressen står ikke som tekst i vinduet"
+# Teller treff: -Quiet gir ett svar per fil i PowerShell 5.1, og en liste med to «False» regnes som sann
+$treff = @(Get-ChildItem "$rot\logg", "$rot\oppsett.json" -Recurse -File | Select-String -SimpleMatch -Pattern $n | ForEach-Object { $_.Filename })
+Krev ($n.Length -ge 32 -and $treff.Count -eq 0) "nøkkelen står ikke i loggen"
+[IO.File]::WriteAllText("$prove\fasit.py", "import sys`nfrom epostkopi import tailnett as t`nsys.exit(open(sys.argv[1], encoding='utf-8').read() != '\n'.join(t.tegn(t.innhold('https://$vert', sys.argv[2]))))")
+& $py "$prove\fasit.py" "$prove\skjerm.txt" $n
+Krev ($LASTEXITCODE -eq 0) "koden inneholder adressen og nøkkelen"
+$s = Invoke-RestMethod "https://$vert/sok?q=vinn" -Headers @{ Authorization = "Bearer $n" }
+Krev ($s.treff.Count -eq 1) "søket svarer gjennom https-adressen"
+Krev (-not (Select-String "$prove\ts-logg.txt" -Pattern "funnel" -Quiet)) "aldri Funnel"
+Remove-Item "$prove\skjerm.txt"; $env:EPOSTKOPI_PROVE_SKJERM = ""
+$p = Start-Process $py -ArgumentList "`"$her\tester\konsoll.py`" $prove\konsoll.json" -PassThru     # samme Python som hos Tor
+if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "FEILET: QR-koden i et ekte vindu ble hengende" }
+$k = Get-Content -Raw "$prove\konsoll.json" | ConvertFrom-Json
+if ($k.feil) { Write-Host $k.feil }
+if (-not $k.vist) { $k.sett | ForEach-Object { Write-Host $_ } }
+Krev ($k.vist -and $k.borte) "koden vises i et ekte konsollvindu, og er borte etter Enter"
+Installer "1"
+Start-Sleep 5
+Krev ([bool](Get-NetTCPConnection -LocalPort 8765 -State Listen -ErrorAction SilentlyContinue)) "søket går igjen etter en vanlig oppdatering"
+Stop-Process $front -Force
+
 New-Item -ItemType Directory flytt | Out-Null
 Get-Process python, pythonw | Where-Object { $_.Path -like "$rot*" } | Stop-Process -Force; Start-Sleep 1
 Copy-Item -Recurse "$rot\data" flytt\data; Copy-Item "$prove\oppsett.json", "$prove\logg-inn.py" flytt\
@@ -101,6 +162,7 @@ Copy-Item -Recurse "$rot\data" flytt\data; Copy-Item "$prove\oppsett.json", "$pr
 Write-Host "== Avinstallering"
 Installer "3"
 Krev (-not (Get-ScheduledTask "E-postkopi*" -ErrorAction SilentlyContinue)) "jobbene er borte"
+Krev (-not (Test-Path "$prove\serve.json")) "delingen i Tailscale er tatt bort"
 Krev (-not (Test-Path "$rot\nokler") -and -not (Test-Path "$rot\program")) "programmet og innloggingene er borte"
 Krev (@(Get-ChildItem "$rot\data" -Recurse -Filter *.eml).Count -eq 27) "kopien ligger igjen"
 Installer ""

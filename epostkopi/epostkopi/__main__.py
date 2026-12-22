@@ -9,6 +9,8 @@
   sok <ord>          prøv søket
   tjeneste           start søketjenesten
   tjeneste-nokkel    lag nøkkelen til søketjenesten og vis den (til Brev)
+  koble-brev         del tjenesten i Tailscale (bare Tors egne enheter) og vis QR-koden til Brev
+  koble-fra          slutt å dele den
   slaa-paa-indeks    søkeindeksen bygges etter hver henting
   koble-vakt         koble til vakta i databasen
 """
@@ -172,6 +174,16 @@ def main(argv=None):
             if not nokler.les("tjeneste"):
                 nokler.lagre("tjeneste", secrets.token_urlsafe(32))
             print(nokler.les("tjeneste"))
+        elif v.kommando in ("koble-brev", "koble-fra"):
+            from . import tailnett
+            try:
+                if v.kommando == "koble-brev":
+                    tailnett.koble(o, Nokler(o.nokkelmappe).les("tjeneste"))
+                else:
+                    tailnett.slutt_aa_dele(int(o.tjeneste.get("port", 8765)))
+            except Feil as e:
+                print(f"\n{e}.")       # det neste trinnet til Tor: vanlig tekst, ikke rød feil i PowerShell
+                return 3
         elif v.kommando == "tjeneste":
             from . import tjeneste
             tjeneste.lag(o, Nokler(o.nokkelmappe).les("tjeneste")).serve_forever()

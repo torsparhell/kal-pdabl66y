@@ -5,8 +5,8 @@
 #   sudo bash installer.sh fjern    avinstaller (kopien blir liggende)
 # Dette er bare det tynne laget for Linux. Programmet er det samme som på Windows. Les epostkopi/README.md.
 set -euo pipefail
-PAKKE_URL="${EPOSTKOPI_PAKKE:-https://github.com/torsparhell/kal-pdabl66y/releases/download/epostkopi/epostkopi-1.0.0.zip}"
-PAKKE_SHA="${EPOSTKOPI_SHA:-648cddd3e4fbb53537ea08c341d24b36da38e5f3ba1c3dac12e0df47efedc49f}"
+PAKKE_URL="${EPOSTKOPI_PAKKE:-https://github.com/torsparhell/kal-pdabl66y/releases/download/epostkopi/epostkopi-1.1.0.zip}"
+PAKKE_SHA="${EPOSTKOPI_SHA:-5558a98627d58258671a4b34d3ba03ca02d3b6f8a33d10a939b1b5934a00b75a}"
 ROT="${EPOSTKOPI_MAPPE:-/var/lib/epostkopi}"      # oppsett.json, data, nokler, logg – samme mapper som på Windows
 APP=/opt/epostkopi
 BRUKER=epostkopi
@@ -14,6 +14,7 @@ BRUKER=epostkopi
 [[ "$ROT" =~ ^/[A-Za-z0-9/_.-]+$ ]] || { echo "Mappa kan bare ha bokstaver, tall og - _ . i navnet."; exit 1; }
 
 if [ "${1:-}" = fjern ]; then
+  if [ -e /etc/systemd/system/epostkopi-sok.service ]; then epostkopi koble-fra >/dev/null 2>&1 || true; fi
   systemctl disable --now epostkopi.timer epostkopi-sok.service 2>/dev/null || true
   systemctl stop epostkopi.service 2>/dev/null || true
   rm -rf /etc/systemd/system/epostkopi.service /etc/systemd/system/epostkopi.timer /etc/systemd/system/epostkopi-sok.service "$APP" /usr/local/bin/epostkopi
@@ -42,6 +43,8 @@ chmod -R go= "$ROT"
 cat > /usr/local/bin/epostkopi <<S
 #!/bin/sh
 # Kjører programmet som brukeren $BRUKER:  sudo epostkopi status
+# Bare root kan dele i Tailscale. De to kommandoene skriver ingen filer
+case "\${1:-}" in koble-brev|koble-fra) cd / && exec env PYTHONPATH=$APP PYTHONDONTWRITEBYTECODE=1 python3 -m epostkopi --oppsett "$ROT/oppsett.json" "\$@";; esac
 cd "$ROT" && exec runuser -u $BRUKER -- env PYTHONPATH=$APP PYTHONDONTWRITEBYTECODE=1 python3 -m epostkopi --oppsett "$ROT/oppsett.json" "\$@"
 S
 chmod 755 /usr/local/bin/epostkopi
@@ -99,6 +102,7 @@ if [ "${1:-}" = sok ]; then
   epostkopi tjeneste-nokkel >/dev/null
   systemctl enable -q epostkopi-sok.service
   systemctl restart epostkopi-sok.service
+  echo "Søket er slått på. Vis koden til Brev (over Tailscale) når den første hentingen er i gang:  sudo epostkopi koble-brev"
 fi
 echo "Installert. Logg inn på hver konto, og start så den første hentingen:"
 for k in $KONTOER; do epostkopi er-logget-inn "$k" || echo "  sudo epostkopi --port 8766 logg-inn $k"; done

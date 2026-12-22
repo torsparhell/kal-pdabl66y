@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 2026-12-22 | Brev iPhone/Mac | Innstillinger: ny seksjon «Søk i e-postkopien» under «Søk», med «Skann kode» (iPhone), status, bryter og «Fjern». Treff inne i gamle vedlegg vises som vanlige rader | Tor 22.12.2026 kl. 23:08: «Tailscale installert på iOS og visning». Skisse ikke vist. Angres: «Fjern» i Innstillinger, eller `git revert` av commiten | iOS 0.249 / Mac 0.206 | Klar for opplasting |
 | 2026-12-22 | Kalenderen i Almanakk og Brev iPhone | Måneden går under søylen helt ut til kanten, med bryteren «Måneden helt ut til kanten» i Innstillinger. Kveld og Natt står litt lenger til venstre, så «Kveld» får plass på søndager | Tor 22.12.2026, skissen «Forslag». Angres: bryteren, eller `git revert` av commiten | Almanakk iOS 0.13.81, Brev iOS 0.247 | Klar for opplasting |
 | 2026-12-22 | Mat Android (ny app) | Ny matlogg i samme stil som Symptomer: I dag, Kalender, Mønstre og Innstillinger, tre ikoner og fem nye temaer i `elisabeth-felles`. Symptomer og 75 Hard ser like ut til hun velger noe annet | Tor 22.12.2026, skissene han godkjente. Angres: `git revert` av commiten | Mat Android 0.1.0 | Bygd, ikke i Play |
 | 2026-12-22 | Mat iPhone (ny app) | I dag, Skriv, Bilde, Skann, Som før, Måltid, Mål og Uka etter skissene. Avvikene står i `mat-ios/DESIGN.md` | Tor 22.12.2026: «Bygg skissene og gjør klar for publish». Angres: `git revert` av commiten | 0.1.0 | Klar for opplasting |

@@ -14,6 +14,7 @@ struct SettingsView: View {
     /// Kontoen du er i ferd med å slette – spør først (Tor 12.12.2026)
     @State private var sletterKonto: Account?
     @State private var endrer: EditMode = .inactive
+    @State private var angre: Angring?
 
     private func setPaused(_ acc: Account, _ paused: Bool) {
         accounts.setPaused(acc.id, paused)
@@ -305,6 +306,8 @@ struct SettingsView: View {
             Text("Søkefeltet i topplinjen ved siden av «Innboks», en søkeknapp øverst i menyen til høyre, eller begge deler. Mens du skriver, får søkefeltet hele linjen.")
         }
 
+        VisningSeksjon(angre: $angre)
+
         Section {
             Toggle("Arkiver i alle kontoene", isOn: $settings.mirrorArchive)
             Button {
@@ -346,6 +349,7 @@ struct SettingsView: View {
 
     private var bodyDel1Lag1: some View {
         bodyDel1Kjerne
+        .overlay(alignment: .bottom) { AngreBoble(angre: $angre) }
         .environment(\.editMode, $endrer)
         .navigationTitle("Innstillinger")
         .navigationBarTitleDisplayMode(.inline)

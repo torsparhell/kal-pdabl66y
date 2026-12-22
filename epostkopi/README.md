@@ -80,12 +80,12 @@ På Linux ligger innloggingene i filer bare tjenesten kan lese, men de er ikke k
 døgnet. `linux/installer.sh` viser alt som trengs; bare systemd-delen byttes ut. Hold `/data` med innloggingene ute av kopier
 som ikke er kryptert.
 
-## Søket (bygget og prøvd, men AV og ikke koblet til Brev)
+## Søket i Brev (av til Tor skanner koden, 22.12.2026)
 Søker i emne, avsender, mottaker, tekst, vedleggsnavn og innhold i PDF, Word, Excel, PowerPoint og LibreOffice.
 Skannede PDF-er uten tekst og gamle `.doc` blir bare funnet på navnet. Samme bokstavregel som `Tekstsok` i Brev.
 
 ```
-GET /helse                          {"ok":true,"antall":…,"sist":…}
+GET /helse                          {"ok":true,"antall":… i indeksen,"skal":… i kopien,"sist":…}
 GET /sok?q=…&maks=50                {"treff":[…],"neste":"…","ms":12}    neste side: &for=<neste>
 Authorization: Bearer <nøkkel>      vises med kommandoen  tjeneste-nokkel
 treff: messageId (uten < >, null hvis e-posten mangler den), konto, dato (sekunder, UTC), fra, emne, utdrag, vedlegg [navn],
@@ -94,8 +94,8 @@ treff: messageId (uten < >, null hvis e-posten mangler den), konto, dato (sekund
 - Samme e-post i begge kontoene er ett treff. Brev slår sammen med egne treff på `messageId`.
 - `iPostkassen: false` betyr slettet eller flyttet i postkassen; Brev avgjør om de skal vises.
 - **Brev må aldri vente på tjenesten:** søk lokalt og på serveren som før, spør denne samtidig, og gi opp etter 0,7 sekunder.
-  Svarte den ikke, ikke spør igjen på et minutt. Adressen og nøkkelen skal hentes fra kontosynken, aldri stå i appen, så
-  tjenesten kan flyttes uten ny versjon.
+  Svarte den ikke, ikke spør igjen på et minutt. Adressen og nøkkelen ligger i iCloud-nøkkelringen (iPhone og Mac), aldri i
+  appen, så tjenesten kan flyttes uten ny versjon. Adressen kan bare komme fra den skannede koden, og må være https på `*.ts.net`.
 
 **Fart:** målt 8–36 ms med 100 000 oppdiktede e-poster (nyeste først, 50 treff) i skyen, ikke på Visning. Hjemme blir det
 trolig under 0,1 sekund totalt, ute rundt 0,1–0,3 sekund på mobilnett (anslag, ikke målt).
@@ -108,11 +108,42 @@ trolig under 0,1 sekund totalt, ute rundt 0,1–0,3 sekund på mobilnett (anslag
 | Bare hjemmenettet | Best | 0 kr | Ingenting, men søket virker ikke ute, og tjenesten må åpnes for alle på hjemmenettet |
 
 [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) når bare enhetene i Tors eget nett. Flyttes tjenesten til
-en Pi, installeres Tailscale der, og bare adressen i kontosynken byttes.
+en Pi, installeres Tailscale der, og Tor skanner den nye koden.
 
-### Slå på (når Tor har valgt, og Brev er klar)
-Windows: `$env:EPOSTKOPI_VALG="sok"` og så installasjonslinja. Linux: `sudo bash linux/installer.sh sok`. Tjenesten lytter bare på
-maskinen selv. Så `tailscale serve 8765`.
+Tor valgte Tailscale 22.12.2026.
+
+### Slå på – det Tor gjør én gang
+Tailscale må være installert og logget inn på PC-en, iPhone og Mac, med samme konto.
+1. På PC-en: trykk Start, skriv **PowerShell** og åpne **Windows PowerShell** (ikke «Run as administrator»).
+2. Lim inn linja, og trykk Enter. Windows spør om lov (User Account Control): trykk **Yes**.
+   ```
+   $env:EPOSTKOPI_VALG="sok"; irm https://raw.githubusercontent.com/torsparhell/kal-pdabl66y/main/epostkopi/windows/installer.ps1 | iex
+   ```
+3. Bare første gang, hvis vinduet ber om det: siden **DNS** i Tailscale åpnes. Under **MagicDNS** trykk **Enable MagicDNS** hvis
+   den ikke er på. Under **HTTPS Certificates** trykk **Enable HTTPS** og bekreft. PowerShell går videre av seg selv.
+   Navnet på PC-en og nettet i Tailscale blir da synlig i en offentlig liste over sertifikater. Ingenting annet.
+4. QR-koden vises i vinduet. I Brev på iPhone: **Innstillinger** → **Søk i e-postkopien** → **Skann kode**.
+5. Står det **Koblet til Visning** i Brev, trykk Enter i PowerShell. Koden forsvinner. Mac-en får det samme gjennom iCloud.
+
+Koden igjen (ny telefon): den samme linja. Skriptet er `tailnett.py` og sier i klartekst hva som er neste trinn når noe mangler.
+
+**Etter 180 dager** ber Tailscale om ny innlogging på hver enhet, og søket i kopien stopper til det er gjort. For PC-en kan det slås
+av: `https://login.tailscale.com/admin/machines` → de tre prikkene ved PC-en → **Disable Key Expiry**.
+
+### Slik er det stengt
+- Tjenesten lytter bare på 127.0.0.1. `tailscale serve --bg` gir https-adressen, og overlever omstart. Aldri `tailscale funnel`: er
+  adressen åpnet mot internett, stopper skriptet. Andre ting maskinen deler, røres ikke (da brukes port 8443 eller 10000).
+- Skriptet slår på HTTPS på DNS-siden, ikke på samtykkesiden `tailscale serve` selv viser, fordi Funnel er slått på der fra start.
+- Nøkkelen vises bare som QR-kode, rett på skjermen (`CONOUT$`), så den ikke havner i utdata eller logg. Den prøves bare mot
+  maskinen selv; adressen prøves uten nøkkel.
+- Brev følger aldri en videresending, og har ingen lenke eller URL-skjema som kan sette adressen.
+
+### Når PC-en er av, sover eller Tor ikke er logget på Windows
+Søket virker som før, uten treff fra kopien. Brev spør høyst én gang i minuttet, og ingen treff venter på svaret.
+Tailscale må være på (**Connected**) på telefonen og Mac-en når de skal søke i kopien.
+
+### Linux
+`sudo bash linux/installer.sh sok`, logg inn, og `sudo epostkopi koble-brev`. Skann den nye koden; den gamle adressen byttes.
 
 ## Hvorfor eget, tynt program
 - **mbsync/isync, OfflineIMAP:** solide, men uten egen Windows-utgave, og lagrer Gmail én gang per etikett.
@@ -120,7 +151,7 @@ maskinen selv. Så `tailscale serve 8765`.
 - **imapsync:** flytter mellom to e-postservere, ikke til filer.
 - **MailKit (.NET, som Brev Windows):** godt, men IMAP hos Google finnes bare med full tilgang. Lesetilgang finnes bare i Googles API.
 
-Derfor velprøvde deler: IMAPClient (IMAP), Googles eget API, SQLite FTS5 (søk) og pypdf, med festet versjon og kontrollsum i
+Derfor velprøvde deler: IMAPClient (IMAP), Googles eget API, SQLite FTS5 (søk), pypdf og segno (QR-koden), med festet versjon og kontrollsum i
 `krav.txt`. Python til Windows hentes fra python.org med festet kontrollsum. Pakken bygges av `epostkopi.yml` på GitHub.
 
 ## For Claude

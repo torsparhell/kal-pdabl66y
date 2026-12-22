@@ -23,6 +23,7 @@ private struct GeneralPane: View {
     @AppStorage(NesteGjoremalStore.visKey) private var visNesteGjoremal = true
     @EnvironmentObject var settings: SettingsStore
     @ObservedObject private var notifications = NotificationManager.shared
+    @State private var angre: Angring?
 
     var body: some View {
         Form {
@@ -69,6 +70,7 @@ private struct GeneralPane: View {
                 Toggle("Samle samtaler", isOn: $settings.groupThreads)
                 Toggle("Fiken-knapp i innboksen", isOn: $settings.fikenILista)
             }
+            VisningSeksjon(angre: $angre)
             Section {
                 TextField("Fiken-adressen til NLF Oslo", text: $settings.fikenAddress)
                     .autocorrectionDisabled()
@@ -99,6 +101,7 @@ private struct GeneralPane: View {
             }
         }
         .formStyle(.grouped)
+        .overlay(alignment: .bottom) { AngreBoble(angre: $angre) }
         .task { await notifications.refreshStatus() }
     }
 

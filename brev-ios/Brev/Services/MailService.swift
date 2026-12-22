@@ -611,6 +611,36 @@ actor MailService {
         return ut
     }
 
+    /// Treff fra e-postkopien på Visning som ikke er i indeksen på enheten: finner e-postene på serveren, 20 om gangen, så de
+    /// kan vises og åpnes som alle andre. Det som ikke ligger i de vanlige mappene, letes det etter i mappa kopien fant det i
+    /// (ikke Søppelpost og Papirkurv, som i resten av søket).
+    func finnTreff(_ treff: [EksterntTreff]) async -> [MailItem] {
+        var ut: [MailItem] = [], igjen = treff
+        func hentFra(_ mappe: String, etter: [EksterntTreff]) async {
+            for start in stride(from: 0, to: etter.count, by: 20) {
+                let kriterier = etter[start..<min(start + 20, etter.count)].map { SearchCriteria.header("Message-ID", $0.messageID) }
+                guard !Task.isCancelled, let første = kriterier.first else { return }
+                let samlet = kriterier.dropFirst().reduce(første) { .or($0, $1) }
+                guard let uider = try? await søkUIDer([samlet], in: mappe), !uider.isEmpty else { continue }
+                ut += (try? await hoder(uider, in: mappe)) ?? []
+            }
+        }
+        let vanlige = await allSearchMailboxes()
+        for mappe in vanlige where !igjen.isEmpty {
+            await hentFra(mappe, etter: igjen)
+            igjen = EksterntTreff.mangler(igjen, funnet: ut)
+        }
+        guard !igjen.isEmpty, !Task.isCancelled, account.kind != .gmail, igjen.contains(where: { !$0.mapper.isEmpty }) else { return ut }
+        var utenom = Set(vanlige)
+        for f in [SpecialFolder.junk, .trash] { if let navn = try? await folderName(f) { utenom.insert(navn) } }
+        for mappe in (try? await folders()) ?? [] where !utenom.contains(mappe) {
+            // Serveren skriver æøå kodet, kopien skriver dem rett ut
+            let her = igjen.filter { $0.mapper.contains { GmailSok.utf7($0) == GmailSok.utf7(mappe) } }
+            if !her.isEmpty { await hentFra(mappe, etter: her) }
+        }
+        return ut
+    }
+
     /// Mappene et søk i «alle mapper» går gjennom (Gmail: «Alle e-poster» dekker alt)
     func allSearchMailboxes() async -> [String] {
         if account.kind == .gmail, let all = try? await folderName(.archive) { return [all] }
