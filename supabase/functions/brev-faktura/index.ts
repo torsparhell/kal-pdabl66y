@@ -123,6 +123,52 @@ function mod11(k: string): boolean {
   return kontroll !== 10 && kontroll === Number(k[10]);
 }
 
+type Tidligere = { faktura: Record<string, unknown>; laget: string };
+/** Kontonummeret på fakturaen kontrolleres: 11 sifre, mod 11, og mot det samme leverandør hadde på tidligere fakturaer. Avvik gir
+ *  advarsel og sikkerhet «lav». Et norsk IBAN (NO + 2 + 11 sifre) er det samme kontonummeret og kontrolleres likt; et utenlandsk
+ *  kontonummer fra en leverandør som før brukte norsk konto, gir også advarsel – før slapp alt med bokstaver i forbi kontrollen
+ *  (sluttkontroll 22.12.2026). */
+async function kontoKontroll(f: Record<string, unknown>, hentTidligere: (leverandor: string) => Promise<Tidligere[]>) {
+  const raa = String(f.kontonummer ?? "").trim();
+  if (!raa) return;
+  const norskIban = /^NO\d{13}$/i.exec(raa.replace(/[\s.]/g, ""));
+  // Bokstaver = utenlandsk (IBAN): nummeret beholdes som det står
+  const utenlandsk = /[A-Za-z]/.test(raa) && !norskIban;
+  const konto = utenlandsk ? "" : norskIban ? norskIban[0].slice(4) : raa.replace(/\D/g, "");
+  const kjenteFor = async () => {
+    if (!f.leverandor) return new Set<string>();
+    const tidligere = await hentTidligere(String(f.leverandor));
+    // Et kontonummer det nettopp ble advart mot, er ikke «kjent»: ellers forsvant advarselen på purringen eller neste
+    // falske faktura med samme nummer (kontroll 22.12.2026). Etter 60 dager regnes det som leverandørens nye.
+    const grense = Date.now() - 60 * 24 * 3600 * 1000;
+    return new Set(tidligere.filter((x) => !x.faktura?.kontonummer_advarsel || Date.parse(x.laget) < grense)
+      .map((x) => String(x.faktura?.kontonummer ?? "")).filter((k) => !/[A-Za-z]/.test(k) || /^\s*NO/i.test(k))
+      .map((k) => k.replace(/\D/g, "").slice(-11)).filter((k) => k.length === 11));
+  };
+  if (utenlandsk) {
+    const kjente = await kjenteFor();
+    if (kjente.size) {
+      f.kontonummer_advarsel = `Utenlandsk kontonummer for ${f.leverandor} – tidligere fakturaer brukte ${[...kjente].join(", ")}. Sjekk med leverandøren før du betaler.`;
+      f.sikkerhet = "lav";
+    }
+    return;
+  }
+  if (!konto) return;
+  if (!norskIban) f.kontonummer = konto;
+  // Bare sifre, men ikke 11 av dem: trolig feillest – før slapp det rett gjennom (fe-regnskap-12, 22.12.2026)
+  if (konto.length !== 11) {
+    f.kontonummer_advarsel = `Kontonummeret har ${konto.length} sifre, ikke 11. Det kan være lest feil – sjekk mot fakturaen.`;
+    f.sikkerhet = "lav";
+  } else if (!mod11(konto)) { f.kontonummer_advarsel = "Kontonummeret er ikke gyldig (kontrollsifferet stemmer ikke)"; f.sikkerhet = "lav"; }
+  else {
+    const kjente = await kjenteFor();
+    if (kjente.size && !kjente.has(konto)) {
+      f.kontonummer_advarsel = `Nytt kontonummer for ${f.leverandor} – tidligere fakturaer brukte ${[...kjente].join(", ")}. Sjekk med leverandøren før du betaler.`;
+      f.sikkerhet = "lav";
+    }
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
@@ -174,32 +220,11 @@ ${String(inn.tekst ?? "").slice(0, 12000)}`;
     // Gjennomgang 21.12.2026: fakturaen er data fra utenforstående. Kontonummeret kontrolleres med mod 11 og mot det
     // samme leverandør hadde på tidligere fakturaer; avvik gir advarsel og sikkerhet «lav», aldri stille betalingsforslag.
     const f = bruk.input as Record<string, unknown>;
-    const raa = String(f.kontonummer ?? "").trim();
-    // Bokstaver = utenlandsk (IBAN): kontrolleres ikke her, og nummeret beholdes som det står
-    const utenlandsk = /[A-Za-z]/.test(raa);
-    const konto = utenlandsk ? "" : raa.replace(/\D/g, "");
-    if (konto) {
-      f.kontonummer = konto;
-      // Bare sifre, men ikke 11 av dem: trolig feillest – før slapp det rett gjennom (fe-regnskap-12, 22.12.2026)
-      if (konto.length !== 11) {
-        f.kontonummer_advarsel = `Kontonummeret har ${konto.length} sifre, ikke 11. Det kan være lest feil – sjekk mot fakturaen.`;
-        f.sikkerhet = "lav";
-      } else if (!mod11(konto)) { f.kontonummer_advarsel = "Kontonummeret er ikke gyldig (kontrollsifferet stemmer ikke)"; f.sikkerhet = "lav"; }
-      else if (f.leverandor) {
-        const { data: tidligere } = await bruker.from("dokument_fakta").select("faktura, laget")
-          .ilike("faktura->>leverandor", String(f.leverandor).replace(/[\\%_]/g, "\\$&")).not("faktura->>kontonummer", "is", null).limit(20);
-        // Et kontonummer det nettopp ble advart mot, er ikke «kjent»: ellers forsvant advarselen på purringen eller neste
-        // falske faktura med samme nummer (kontroll 22.12.2026). Etter 60 dager regnes det som leverandørens nye.
-        const grense = Date.now() - 60 * 24 * 3600 * 1000;
-        const kjente = new Set((tidligere ?? []).filter((x: { faktura: Record<string, unknown>; laget: string }) =>
-          !x.faktura?.kontonummer_advarsel || Date.parse(x.laget) < grense)
-          .map((x: { faktura: Record<string, unknown> }) => String(x.faktura?.kontonummer ?? "").replace(/\D/g, "")).filter(Boolean));
-        if (kjente.size && !kjente.has(konto)) {
-          f.kontonummer_advarsel = `Nytt kontonummer for ${f.leverandor} – tidligere fakturaer brukte ${[...kjente].join(", ")}. Sjekk med leverandøren før du betaler.`;
-          f.sikkerhet = "lav";
-        }
-      }
-    }
+    await kontoKontroll(f, async (leverandor) => {
+      const { data } = await bruker.from("dokument_fakta").select("faktura, laget")
+        .ilike("faktura->>leverandor", leverandor.replace(/[\\%_]/g, "\\$&")).not("faktura->>kontonummer", "is", null).limit(20);
+      return (data ?? []) as Tidligere[];
+    });
     if (hash) await bruker.rpc("dokument_fakta_faktura", { p_sha256: hash, p_faktura: bruk.input });
     return svar(200, bruk.input);
   } catch (e) {

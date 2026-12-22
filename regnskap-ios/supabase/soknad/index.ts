@@ -295,6 +295,16 @@ async function leverandorIFiken(navn: string, kontonr: string): Promise<number |
   return paNavn;
 }
 
+/** Kjøpet et forsøk som ikke svarte kan ha laget: samme dato, fakturanummeret registreringen selv setter, og samme sum */
+async function kjopForSoknad(dato: string, belop: number): Promise<number | null> {
+  const nr = `Utgiftsdekning ${dato.split("-").reverse().join(".")}`;
+  const liste = (await (await fiken(`purchases?date=${dato}&pageSize=100`)).json()) as any[];
+  const treff = (Array.isArray(liste) ? liste : []).filter((k) => !k.deleted && String(k.date ?? "") === dato && String(k.identifier ?? "") === nr
+    && Math.abs(((k.lines ?? []) as any[]).reduce((s, l) => s + Number(l.netPrice ?? 0) + Number(l.vat ?? 0), 0) / 100 - belop) < 0.005);
+  // Flere like samme dag (to søknader med samme sum): da vet vi ikke hvilket, og stopper som før
+  return treff.length === 1 ? Number(treff[0].purchaseId) || null : null;
+}
+
 async function registrer(b: any) {
   const { e, vedlegg } = await finnEpost(String(b.message_id ?? ""));
   const [tidligere] = await sql`select kjop_id from public.regnskap_soknad where message_id = ${e.message_id} and kjop_id is not null`;
@@ -302,11 +312,20 @@ async function registrer(b: any) {
   // Et halvferdig forsøk (utkast uten kjøp) ryddes bort, så det ikke blir to utkast.
   // Er utkastet borte (404), kan forrige forsøk ha blitt et kjøp uten at svaret kom fram (feiljakt 12.12, funn 7):
   // stopp én gang og be om sjekk i Fiken. Utkastet glemmes, så neste trykk går videre (ingen ny knapp).
-  const [halv] = await sql`select utkast_id from public.regnskap_soknad where message_id = ${e.message_id} and kjop_id is null and utkast_id is not null`;
+  const [halv] = await sql`select utkast_id, belop::float8 as belop from public.regnskap_soknad where message_id = ${e.message_id} and kjop_id is null and utkast_id is not null`;
   if (halv) {
     try { await fiken(`purchases/drafts/${halv.utkast_id}`, { method: "DELETE" }); }
     catch (err) {
       if (/svarte 404/.test((err as Error).message)) {
+        // Se etter kjøpet i Fiken før utkastet glemmes: finnes det, er søknaden registrert, og neste trykk lager ikke et kjøp til
+        // (sluttkontroll 22.12.2026 – før stoppet bare det første trykket, det neste registrerte søknaden en gang til)
+        const d = /^\d{4}-\d{2}-\d{2}$/.test(String(b.dato)) ? String(b.dato) : osloDato();
+        let funnet: number | null = null;
+        try { funnet = await kjopForSoknad(d, Number(halv.belop)); } catch { /* svarer ikke Fiken, stopper vi som før */ }
+        if (funnet) {
+          await sql`update public.regnskap_soknad set kjop_id = ${funnet}, registrert_at = now() where message_id = ${e.message_id} and kjop_id is null`;
+          throw new Feil(`Søknaden er allerede registrert i Fiken (kjøp ${funnet})`, 409);
+        }
         await sql`update public.regnskap_soknad set utkast_id = null where message_id = ${e.message_id} and kjop_id is null`;
         throw new Feil("Forrige forsøk kan ha blitt registrert. Sjekk Kjøp i Fiken (Utgiftsdekning) før du registrerer igjen.", 409);
       }

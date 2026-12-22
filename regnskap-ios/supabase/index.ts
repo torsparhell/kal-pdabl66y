@@ -219,15 +219,17 @@ async function alleKjop(dato: string): Promise<(Kjop & { vedlegg: { uuid: string
   const naa = new Set(levende.map((k) => Number(k.purchaseId)));
   const kopi = await sql`select data from fiken.kjop where borte_sett is null and dato < ${fra}::date`;
   const hasher = new Map((await sql`select uuid, sha256 from fiken.kjop_vedlegg_hash where sha256 not like 'FEIL%'`).map((h) => [String(h.uuid), String(h.sha256)]));
-  return [...levende, ...kopi.map((r) => r.data).filter((k: any) => !naa.has(Number(k.purchaseId)))].map((k: any) => {
-    const vedlegg = ((k.purchaseAttachments ?? []) as any[]).map((a) => ({ uuid: String(a.uuid ?? ""), url: String(a.downloadUrl ?? ""), navn: String(a.filename ?? "") }));
-    return {
-      id: Number(k.purchaseId), kontakt: Number(k.supplier?.contactId) || null, leverandor: k.supplier?.name ?? null, nr: k.identifier ?? null,
-      belop: ((k.lines ?? []) as any[]).reduce((s, l) => s + Number(l.netPrice ?? 0) + Number(l.vat ?? 0), 0) / 100, dato: String(k.date ?? ""),
-      filer: vedlegg.map((v) => v.navn), sha: vedlegg.map((v) => hasher.get(v.uuid) ?? "").filter(Boolean),
-      betalt: !!k.paid || (k.payments ?? []).length > 0, vedlegg: vedlegg.filter((v) => !hasher.has(v.uuid) && erFikenAdresse(v.url)),
-    };
-  });
+  return [...levende, ...kopi.map((r) => r.data).filter((k: any) => !naa.has(Number(k.purchaseId)))].map((k: any) => somKjop(k, hasher));
+}
+/** Et kjøp slik Fiken gir det, i formen dublettsjekken bruker */
+function somKjop(k: any, hasher: Map<string, string>): Kjop & { vedlegg: { uuid: string; url: string }[] } {
+  const vedlegg = ((k.purchaseAttachments ?? []) as any[]).map((a) => ({ uuid: String(a.uuid ?? ""), url: String(a.downloadUrl ?? ""), navn: String(a.filename ?? "") }));
+  return {
+    id: Number(k.purchaseId), kontakt: Number(k.supplier?.contactId) || null, leverandor: k.supplier?.name ?? null, nr: k.identifier ?? null,
+    belop: ((k.lines ?? []) as any[]).reduce((s, l) => s + Number(l.netPrice ?? 0) + Number(l.vat ?? 0), 0) / 100, dato: String(k.date ?? ""),
+    filer: vedlegg.map((v) => v.navn), sha: vedlegg.map((v) => hasher.get(v.uuid) ?? "").filter(Boolean),
+    betalt: !!k.paid || (k.payments ?? []).length > 0, vedlegg: vedlegg.filter((v) => !hasher.has(v.uuid) && erFikenAdresse(v.url)),
+  };
 }
 
 /** Samme regning registrert fra før (dublett.ts)? Kjøp fra samme leverandør med samme beløp som er så nye at innholdet i vedlegget ikke
@@ -255,25 +257,38 @@ async function finnMedInnhold(ny: NyRegning, alle: Awaited<ReturnType<typeof all
 async function betalingSjekk(b: any) {
   const id = Number(b.kjop_id);
   if (!id) throw new Feil("Mangler kjøp");
-  const alle = await alleKjop(osloDato());
-  const denne = alle.find((k) => k.id === id);
-  if (!denne) return { ok: true, dublett: null };
+  let alle = await alleKjop(osloDato());
+  let denne = alle.find((k) => k.id === id);
+  if (!denne) {
+    // Kjøpet er datert før de siste månedene (en gammel regning registrert nå) og står ikke i kopien ennå. Før ble det da svart «ingen
+    // fra før» uten at noe var sjekket. Nå hentes kjøpet selv, og de andre kjøpene fra datoen det har (sluttkontroll 22.12.2026).
+    // Finnes det ikke i Fiken, kastes feilen, og appen legger ingenting til utbetaling.
+    const k = await (await fiken(`purchases/${id}`)).json();
+    if (Number(k?.purchaseId) !== id || k.deleted) throw new Feil("Fant ikke kjøpet i Fiken", 404);
+    denne = somKjop(k, new Map());
+    alle = /^\d{4}-\d{2}-\d{2}$/.test(denne.dato) ? await alleKjop(denne.dato) : alle;
+  }
   await lesInnhold(denne);
   const d = await finnMedInnhold(denne, alle, id);
   return { ok: true, dublett: d ? { id: d.id, betalt: d.betalt } : null, melding: d ? dublettTekst(d) : null };
 }
 
-/** Bokfører et kjøp. Én registrering om gangen per leverandør, så to enheter (eller et nytt trykk mens serveren jobber) ikke begge
- *  finner «ingen fra før». Låsen slippes når forbindelsen lukkes, også om funksjonen dør – som i regnskap-soknad. */
-async function bokforKjopLast(b: any) {
-  const nokkel = `regnskap-bokfor-kjop:${Number(b.kontakt_id) || "kontant"}`;
+/** Én om gangen per nøkkel, på tvers av enheter. Låsen ligger i databasen og slippes når forbindelsen lukkes, også om funksjonen dør –
+ *  som i regnskap-soknad. */
+async function medLas<T>(nokkel: string, opptatt: string, jobb: () => Promise<T>): Promise<T> {
   const f = await sql.reserve();
   try {
     const [l] = await f`select pg_try_advisory_lock(hashtext(${nokkel})) as ok`;
-    if (!l?.ok) throw new Feil("Et kjøp fra samme leverandør registreres akkurat nå. Vent litt og prøv igjen.", 409);
-    try { return await bokforKjop(b); }
+    if (!l?.ok) throw new Feil(opptatt, 409);
+    try { return await jobb(); }
     finally { try { await f`select pg_advisory_unlock(hashtext(${nokkel}))`; } catch { /* slippes når forbindelsen lukkes */ } }
   } finally { f.release(); }
+}
+
+/** Bokfører et kjøp. Én registrering om gangen per leverandør, så to enheter (eller et nytt trykk mens serveren jobber) ikke begge
+ *  finner «ingen fra før». */
+function bokforKjopLast(b: any) {
+  return medLas(`regnskap-bokfor-kjop:${Number(b.kontakt_id) || "kontant"}`, "Et kjøp fra samme leverandør registreres akkurat nå. Vent litt og prøv igjen.", () => bokforKjop(b));
 }
 
 /** Bokfører et kjøp (leverandørfaktura eller kontantkjøp) med bilaget som vedlegg.
@@ -318,6 +333,7 @@ async function bokforKjop(b: any) {
         belop: lines.reduce((s: number, l: any) => s + l.netPrice + l.vat, 0) / 100,
         filer: [fil?.filnavn ?? String(b.filnavn ?? "")].filter(Boolean),
         sha: fil ? [await sha256(fil.bytes)] : /^[0-9a-f]{64}$/.test(String(b.sha256 ?? "")) ? [String(b.sha256)] : [],
+        dato: String(b.dato),
       }, String(b.dato));
     } catch (e) {
       // 424, ikke 5xx: ingenting er sendt til Fiken, så appen skal ikke si at kjøpet kan være ført
@@ -608,6 +624,12 @@ async function slettInnboks(b: any) {
 /** Krediterer hele fakturaen (kreditnota i Fiken). Appen spør Tor først. */
 async function krediter(b: any) {
   if (!b.faktura_id) throw new Feil("Mangler faktura");
+  // Aldri to kreditnotaer for samme faktura – et nytt trykk etter et svar som ikke kom fram, eller den andre enheten
+  // (sluttkontroll 22.12.2026). Svarer ikke Fiken på oppslaget, lages ingenting.
+  const f = await (await fiken(`invoices/${Number(b.faktura_id)}`)).json();
+  if (((f?.associatedCreditNotes ?? []) as unknown[]).length > 0) {
+    throw new Feil(f.invoiceNumber ? `Faktura ${f.invoiceNumber} er alt kreditert` : "Fakturaen er alt kreditert", 409);
+  }
   const body = {
     issueDate: osloDato(),
     invoiceId: Number(b.faktura_id),
@@ -866,7 +888,7 @@ Deno.serve(async (req) => {
       case "slett_innboks": return json(await slettInnboks(b));
       case "finn_faktura": return json(await finnFaktura(b));
       case "saldo": return json(await saldo(b));
-      case "krediter": return json(await krediter(b));
+      case "krediter": return json(await medLas("regnskap-krediter:" + Number(b.faktura_id), "Fakturaen krediteres akkurat nå. Vent litt og åpne den på nytt.", () => krediter(b)));
       case "omfor": return json(await omfor(b));
       case "vipps_legg_ved": return json(await vippsLeggVed(String(b.dato ?? ""), (Array.isArray(b.arrangement) ? b.arrangement : [b.arrangement]).map(String)));
       case "vipps_bilag": {

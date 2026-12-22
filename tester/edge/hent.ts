@@ -16,10 +16,13 @@ const g = globalThis as any;
 g.__pakker = {};
 
 let nr = 0;
+// Hver testfil kjører for seg og teller fra null: uten et eget merke fikk kopiene fra to testfiler samme navn, og Deno
+// brukte da den gamle kopien (sluttkontroll 22.12.2026)
+const merke = crypto.randomUUID().slice(0, 8);
 /** `pakker`: egne etterligninger, f.eks. { "npm:postgres": () => minSql } */
 // deno-lint-ignore no-explicit-any
 export async function hent(fil: string, navn: string[], pakker: Record<string, unknown> = {}): Promise<any> {
-  const id = `p${nr++}`;
+  const id = `p${merke}x${nr++}`;
   g.__pakker[id] = (spes: string) => Object.entries(pakker).find(([k]) => spes.startsWith(k))?.[1] ?? tomt;
   return await import(await skriv(new URL(fil, ROT), id, navn));
 }
