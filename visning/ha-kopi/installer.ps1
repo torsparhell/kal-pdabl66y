@@ -7,7 +7,8 @@ $ErrorActionPreference = "Stop"
 $url = "https://raw.githubusercontent.com/torsparhell/kal-pdabl66y/main/visning/ha-kopi/installer.ps1"
 $bruker = "hakopi"
 $deling = "HA-kopier"
-$mappe = Join-Path $env:SystemDrive "HA-kopier"
+$disk = "F"   # Arbeidsdisk. Tor 22.12.2026: aldri på C:
+$mappe = "${disk}:\HA-kopier"
 $regel = "HA-kopier (bare hjemmenettet)"
 
 # 1. Trenger administrator: åpner seg selv på nytt og ber om «Ja»
@@ -54,8 +55,11 @@ if ($profil.NetworkCategory -eq "Public") {
   if ((Read-Host "Er dette hjemmenettet ditt? (j/n)") -ne "j") { throw "Stoppet. Ingenting er endret." }
   Set-NetConnectionProfile -InterfaceIndex $nett.InterfaceIndex -NetworkCategory Private
 }
-$ledig = [math]::Round((Get-PSDrive $env:SystemDrive.TrimEnd(":")).Free / 1GB)
-if ($ledig -lt 20) { throw "Bare $ledig GB ledig på $env:SystemDrive. Kopiene trenger rundt 10 GB. Ingenting er endret." }
+$vol = Get-Volume -DriveLetter $disk -ErrorAction SilentlyContinue
+if (-not $vol) { throw "Finner ikke disken ${disk}:. Ingenting er endret." }
+if ($vol.FileSystemType -notin "NTFS", "ReFS") { throw "${disk}: er $($vol.FileSystemType) og kan ikke ha egne tilganger på mappa. Ingenting er endret. Si fra til Claude." }
+$ledig = [math]::Round($vol.SizeRemaining / 1GB)
+if ($ledig -lt 20) { throw "Bare $ledig GB ledig på ${disk}:. Kopiene trenger rundt 10 GB. Ingenting er endret." }
 
 # 3. Brukeren: ikke medlem av noen grupper. Finnes den fra før, beholdes passordet hvis du ikke ber om et nytt
 $passord = $null
@@ -84,16 +88,36 @@ foreach ($r in @(
     @((Get-LocalUser -Name $bruker).SID, "Modify"))) {
   $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($r[0], [Security.AccessControl.FileSystemRights]$r[1], $arv, $ingen, "Allow")))
 }
-Set-Acl -Path $mappe -AclObject $acl
+Set-Acl -LiteralPath $mappe -AclObject $acl
 
 # 5. Delingen: bare hakopi kommer inn
+$gammelMappe = Join-Path $env:SystemDrive "HA-kopier"
 $gammel = Get-SmbShare -Name $deling -ErrorAction SilentlyContinue
 if ($gammel) {
-  if ($gammel.Path -ne $mappe) { throw "Det finnes alt en annen deling som heter $deling ($($gammel.Path)). Stoppet." }
+  # Første utgave la mappa på C:. Bare den flyttes, alt annet stopper
+  if ($gammel.Path -ne $mappe -and $gammel.Path -ne $gammelMappe) { throw "Det finnes alt en annen deling som heter $deling ($($gammel.Path)). Stoppet." }
   Remove-SmbShare -Name $deling -Force
 }
 New-SmbShare -Name $deling -Path $mappe -ChangeAccess $konto -CachingMode None -FolderEnumerationMode AccessBased `
   -Description "Home Assistants sikkerhetskopier" | Out-Null
+
+# Flytt det som alt ligger på C:. Mappa på C: slettes bare når alle filene er på plass med riktig størrelse
+$flyttet = Test-Path -LiteralPath $gammelMappe
+if ($flyttet) {
+  $filer = @(Get-ChildItem -LiteralPath $gammelMappe -Recurse -File -Force)
+  $mangler = @()
+  foreach ($f in $filer) {
+    $maal = Join-Path $mappe $f.FullName.Substring($gammelMappe.Length).TrimStart([char]92)
+    New-Item -ItemType Directory -Force -Path (Split-Path $maal) | Out-Null
+    Copy-Item -LiteralPath $f.FullName -Destination $maal -Force -ErrorAction Continue
+    if (-not (Test-Path -LiteralPath $maal) -or (Get-Item -LiteralPath $maal -Force).Length -ne $f.Length) { $mangler += $f.Name }
+  }
+  if ($mangler) { Write-Host "Fikk ikke flyttet: $($mangler -join ', '). $gammelMappe er ikke slettet. Si fra til Claude." -ForegroundColor Yellow }
+  else {
+    Remove-Item -LiteralPath $gammelMappe -Recurse -Force
+    Write-Host "Flyttet $($filer.Count) filer til $mappe. $gammelMappe er slettet." -ForegroundColor Green
+  }
+}
 
 # 6. Brannmuren: port 445 bare på privat nett og bare fra samme lokalnett
 Get-NetFirewallRule -DisplayName $regel -ErrorAction SilentlyContinue | Remove-NetFirewallRule
@@ -129,5 +153,6 @@ if ($passord) {
 # 9. Kontroll: er Home Assistant inne?
 $okt = Get-SmbSession -ErrorAction SilentlyContinue | Where-Object { $_.ClientUserName -like "*\$bruker" }
 if ($okt) { Write-Host "Home Assistant er koblet til mappa $mappe." -ForegroundColor Green }
+elseif ($flyttet) { Write-Host "Kopiene skal nå til $mappe. Si fra til Claude, så kobles Home Assistant til på nytt." -ForegroundColor Green }
 else { Write-Host "Ser ikke Home Assistant på delingen ennå. Fikk du feil i Home Assistant, kjør skriptet på nytt og svar j på nytt passord." -ForegroundColor Yellow }
 Write-Host "Ferdig. Du kan lukke vinduet."

@@ -8,7 +8,7 @@ deCONZ, der Zigbee-knappene er paret), innstillinger, historikk, `share` og `ssl
 |---|---|---|
 | Pi-en | 3 nyeste | – |
 | Nabu Casa | 1 (den nyeste) | hoppes over, de andre får kopien |
-| Visning (`C:\HA-kopier`) | 30 nyeste | hoppes over til neste dag, de andre får kopien |
+| Visning (`F:\HA-kopier`) | 30 nyeste | hoppes over til neste dag, de andre får kopien |
 
 Bare de automatiske kopiene ryddes. Kopier tatt for hånd blir liggende til noen sletter dem.
 
@@ -44,7 +44,7 @@ innloggingen til den gamle Home Assistant.
 
 1. Skriv Home Assistant OS (Raspberry Pi 4, 64-bit) til kortet med Raspberry Pi Imager.
 2. Slå av den gamle Pi-en, flytt ConBee-pinnen, start den nye og åpne `http://homeassistant.local:8123`.
-3. Velg **Last opp sikkerhetskopi** på velkomstsiden og ta den nyeste fila fra `C:\HA-kopier` (ikke pakk den ut), eller logg inn
+3. Velg **Last opp sikkerhetskopi** på velkomstsiden og ta den nyeste fila fra `F:\HA-kopier` (ikke pakk den ut), eller logg inn
    på Nabu Casa og hent den derfra.
 4. Velg alt, skriv inn nøkkelen med bindestrekene og start. Det kan ta en time. Ikke last siden på nytt.
 5. Logg inn med den gamle brukeren. Batteriknapper kan stå som utilgjengelige til de trykkes på. Lydbøkene (`media`) må kopieres
