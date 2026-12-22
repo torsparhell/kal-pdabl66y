@@ -8,6 +8,46 @@ window.Handle = (function () {
   const LAGER = "handle-lager-v1", TABELL = "hjem_liste";
   let S = { varer: [], kjente: [], handlet: [], ko: [], oppdatert: null };
   try { const l = JSON.parse(localStorage.getItem(LAGER) || "null"); if (l && Array.isArray(l.varer)) S = Object.assign(S, l); } catch (e) {}
+  /* Hver åpen side har sin egen kø (handle-ko-<side>), så Gjøreliste og Hjem åpne samtidig uten nett ikke skriver over
+     hverandres endringer (ko-handle-4, kontroll 22.12.2026). Køen til en side som er lukket (eller ikke har levd på ti
+     minutter), tas over av neste side som åpnes – og den gamle felles køen i lageret, én gang. Å sende det samme to
+     ganger er ufarlig: nye rader legges inn bare én gang, og oppdatering og sletting gir samme svar. */
+  const KO = "handle-ko-", SIDE = Math.random().toString(36).slice(2, 10) || "x", DOD = 600000;
+  const lesKo = (k) => { try { const v = JSON.parse(localStorage.getItem(k) || "[]"); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
+  function taOver() {
+    let ut = Array.isArray(S.ko) ? S.ko : [];
+    try {
+      const naa = Date.now(), nokler = [];
+      for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.indexOf(KO) === 0) nokler.push(k); }
+      nokler.forEach((k) => {
+        let m = /^handle-ko-([a-z0-9]+)$/.exec(k);
+        if (m) {
+          if (m[1] === SIDE || naa - Number(localStorage.getItem(KO + "liv-" + m[1]) || 0) < DOD) return;
+          ut = ut.concat(lesKo(k)); localStorage.removeItem(k); localStorage.removeItem(KO + "liv-" + m[1]); localStorage.setItem(KO + "tatt-" + m[1], String(naa)); return;
+        }
+        m = /^handle-ko-(liv|tatt)-([a-z0-9]+)$/.exec(k);
+        // Merket «tatt» står i et døgn, så en side som våkner sent, får vite det
+        if (m && m[2] !== SIDE && localStorage.getItem(KO + m[2]) === null && naa - Number(localStorage.getItem(k) || 0) > (m[1] === "tatt" ? 864e5 : DOD)) localStorage.removeItem(k);
+      });
+    } catch (e) {}
+    return ut.sort((a, b) => (a.tid || 0) - (b.tid || 0));
+  }
+  /* Endringene i køen legges oppå den lagrede lista: den kan være skrevet av den andre siden */
+  function medKo() {
+    S.ko.forEach((e) => {
+      const f = e.felter || {}, v = S.varer.concat(S.handlet).find((x) => x.id === e.id);
+      if (e.art === "settInn") { if (!v) S.varer.push({ id: e.id, tekst: f.tekst, done: false, done_at: null, laget_av: f.laget_av, created_at: new Date(e.tid || Date.now()).toISOString() }); return; }
+      S.varer = S.varer.filter((x) => x.id !== e.id); S.handlet = S.handlet.filter((x) => x.id !== e.id);
+      if (e.art === "slett" || !v) return;
+      Object.assign(v, f); if (v.done) S.handlet.unshift(v); else S.varer.push(v);
+    });
+    S.varer.sort((x, y) => (x.created_at < y.created_at ? -1 : 1));
+  }
+  S.ko = taOver(); if (S.ko.length) medKo();
+  let borte = false; // logget ut: ingenting skrives før siden lastes på nytt
+  const liv = (t) => { if (!borte) try { localStorage.setItem(KO + "liv-" + SIDE, String(t)); } catch (e) {} };
+  /* Våkner en side som har sovet så lenge at en annen tok køen, sender den ikke de samme endringene en gang til */
+  function sjekkTatt() { try { const t = Number(localStorage.getItem(KO + "tatt-" + SIDE) || 0); if (t) { localStorage.removeItem(KO + "tatt-" + SIDE); S.ko = S.ko.filter((x) => (x.tid || 0) > t); } } catch (e) {} liv(Date.now()); }
   /* angreVis(tekst)/angreSkjul(): siden rundt viser angre-boblen når lista ikke er åpen (flisa i Hjem) */
   let C = { sb: null, hvem: null, endret: function () {}, angreVis: null, angreSkjul: null };
   let sistAlt = 0;
@@ -15,7 +55,12 @@ window.Handle = (function () {
   let ark = null, side = "liste", lagtTil = [], fantes = null, sok = "";
 
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const lagre = () => { try { localStorage.setItem(LAGER, JSON.stringify(S)); } catch (e) {} };
+  const lagre = () => {
+    if (borte) return;
+    // Køen først og hver for seg: den skal lagres selv om lista ikke får plass
+    try { if (S.ko.length) localStorage.setItem(KO + SIDE, JSON.stringify(S.ko)); else localStorage.removeItem(KO + SIDE); } catch (e) {}
+    try { localStorage.setItem(LAGER, JSON.stringify(Object.assign({}, S, { ko: [] }))); } catch (e) {}
+  };
   const hvem = () => (C.hvem && C.hvem()) || localStorage.getItem("handle-hvem") || "Tor";
   const iso = () => new Date().toISOString();
   const nyId = () => (crypto.randomUUID ? crypto.randomUUID() : "h" + Date.now() + Math.random().toString(16).slice(2));
@@ -39,7 +84,7 @@ window.Handle = (function () {
 
   /* ---------- endringer: lagres i nettleseren med en gang og sendes når det er nett ---------- */
   function iKo(op) {
-    endringsNr++;
+    endringsNr++; op.tid = Date.now();
     // En oppdatering slås sammen med en ventende oppdatering av samme rad; laget og slettet uten nett sendes aldri.
     const i = S.ko.map((x) => x.id).lastIndexOf(op.id);
     if (op.art === "oppdater" && i >= 0 && S.ko[i].art === "oppdater" && !(i === 0 && sender)) Object.assign(S.ko[i].felter, op.felter);
@@ -99,11 +144,17 @@ window.Handle = (function () {
     tegn();
   }
   addEventListener("pagehide", fullforAngre);
+  /* Lukkes siden, kan neste side ta køen med en gang */
+  addEventListener("pagehide", (e) => { if (!e.persisted) liv(0); });
+  addEventListener("pageshow", sjekkTatt);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") sjekkTatt(); });
+  liv(Date.now()); setInterval(() => liv(Date.now()), 20000);
+  if (S.ko.length) lagre();
 
   /* ---------- nett ---------- */
   const nettfeil = (e) => !navigator.onLine || /Failed to fetch|NetworkError|Load failed|timeout|avbrutt/i.test(String((e && e.message) || e || ""));
   async function sendKo() {
-    if (sender || !C.sb) return; sender = true;
+    if (sender || !C.sb) return; sjekkTatt(); sender = true;
     try {
       while (S.ko.length) {
         const e = S.ko[0]; e.forsokt = true; lagre();
@@ -302,6 +353,7 @@ window.Handle = (function () {
     sendAlt: async function () { fullforAngre(); for (let i = 0; i < 50 && sender; i++) await new Promise((r) => setTimeout(r, 100)); await sendKo(); return !S.ko.length; },
     varer: () => S.varer.slice(), antall: () => S.varer.length, aapen: () => !!ark,
     /* Tømmer alt i nettleseren (når siden logger ut) */
-    tom: function () { angre = null; clearTimeout(angreT); endringsNr++; S = { varer: [], kjente: [], handlet: [], ko: [], oppdatert: null }; lastet = false; try { localStorage.removeItem(LAGER); } catch (e) {} },
+    tom: function () { angre = null; clearTimeout(angreT); endringsNr++; S = { varer: [], kjente: [], handlet: [], ko: [], oppdatert: null }; lastet = false; borte = true;
+      try { localStorage.removeItem(LAGER); Object.keys(localStorage).filter((k) => k.indexOf(KO) === 0).forEach((k) => localStorage.removeItem(k)); } catch (e) {} },
   };
 })();
