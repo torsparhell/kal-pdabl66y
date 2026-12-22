@@ -201,6 +201,7 @@ struct EHFKort: View {
             tilstand = .klar(f, try await ehf.pdf(f))
         } catch FikenEHF.Feil.ikkeInnlogget {
             tilstand = .innlogging
+        } catch where KalenderFeil.avbrutt(error) {   // Tor gikk videre: ikke en feil
         } catch {
             tilstand = .feil(MailStore.describe(error))
         }

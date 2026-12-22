@@ -341,6 +341,7 @@ struct GoogleDokumentVisning: View {
             hentet = try await GoogleDokument.hent(foresporsel.url, konto: foresporsel.konto)
         } catch let f as GoogleDokument.Feil {
             feil = f
+        } catch where KalenderFeil.avbrutt(error) {   // Tor gikk videre: ikke en feil
         } catch {
             Feillogg.logg("google-dokument", MailStore.describe(error))
             feil = .server(0, MailStore.describe(error))

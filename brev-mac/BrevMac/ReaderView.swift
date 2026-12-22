@@ -225,7 +225,7 @@ struct ReaderView: View {
                 await mail.scanIfNeeded(item, loaded)
             } catch {
                 // Kortet ble lukket eller åpnet mens det ble hentet: den nye oppgaven tar over, ikke vis feil
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, !KalenderFeil.avbrutt(error) else { return }
                 loadError = MailStore.describe(error)
             }
         }

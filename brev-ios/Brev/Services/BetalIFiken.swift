@@ -165,6 +165,8 @@ struct BetalIFikenRad: View {
                 let m = try await mail.message(for: item)
                 guard let url = FikenLenkefaktura.lenke(i: m) else { feil = FikenLenkefaktura.Feil.ingenLenke.localizedDescription; return }
                 fil = (FikenLenkefaktura.filnavn(item), try await FikenLenkefaktura.delt.pdf(url).data, "application/pdf")
+            } catch where KalenderFeil.avbrutt(error) {
+                return
             } catch {
                 feil = "Fikk ikke hentet PDF-en fra fakturalenka: " + MailStore.describe(error)
                 return

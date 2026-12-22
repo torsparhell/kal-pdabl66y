@@ -45,7 +45,7 @@ final class WeatherStore: NSObject, ObservableObject, CLLocationManagerDelegate 
             lastCoordinate = coordinate
             error = nil
         } catch {
-            self.error = "Fikk ikke hentet været fra Yr."
+            if !KalenderFeil.avbrutt(error) { self.error = "Fikk ikke hentet været fra Yr." }
         }
     }
 

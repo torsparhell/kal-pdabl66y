@@ -81,8 +81,11 @@ struct ComposeView: View {
     }
 
     private var canSend: Bool {
-        lagerVedlegg == 0 && account != nil && !Self.addresses(context.to + "," + context.cc + "," + context.bcc).isEmpty
+        lagerVedlegg == 0 && !manglerOriginalen && account != nil && !Self.addresses(context.to + "," + context.cc + "," + context.bcc).isEmpty
     }
+
+    /// Videresending der teksten og vedleggene ikke er hentet: kan aldri sendes (kontroll 22.12.2026, slutt-sending-8)
+    private var manglerOriginalen: Bool { context.forwardSource != nil && !context.forwardAttachmentsLoaded }
 
     /// Noe er skrevet (utover signaturen)
     private var hasContent: Bool {
@@ -221,15 +224,9 @@ struct ComposeView: View {
             askedTask = true
             // Videresend: hent vedleggene hvis e-posten ikke var lastet ennå
             if let source = context.forwardSource, !context.forwardAttachmentsLoaded {
-                context.forwardAttachmentsLoaded = true
-                lagerVedlegg += 1
-                let hentet = try? await mail.message(for: source)
-                lagerVedlegg -= 1
-                // Før gikk e-posten ut uten vedleggene, uten et ord (kontroll 22.12.2026)
-                if hentet == nil, !Task.isCancelled {
-                    mail.actionError = "Fikk ikke hentet teksten og vedleggene i e-posten du videresender. Lukk, og videresend på nytt når du har nett."
-                }
-                if let message = hentet {
+                // Send er av til dette er på plass. Feiler det, sier banneret hvorfor
+                if let message = await mail.hentForSkriving(source, feiltekst: "Fikk ikke hentet e-posten du videresender, så den kan ikke sendes ennå") {
+                    context.forwardAttachmentsLoaded = true
                     if context.videresendtHTML == nil { context.settVideresendt(message) }
                     // Teksten manglet også da du trykket Videresend: sett den inn under hodet
                     if let gammel = context.videresendtTekst, gammel.hasSuffix("\n\n"),

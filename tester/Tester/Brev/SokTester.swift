@@ -303,3 +303,17 @@ final class SlettSamtaleTester: XCTestCase {
         XCTAssertEqual(MailStore.slettesSammen(inn, []).map(\.id), [inn.id])
     }
 }
+
+/// Avbrutt henting er ikke en feil, men en avbrutt lagring sies fra om (Tor 22.12.2026)
+@MainActor
+final class AvbruddTester: XCTestCase {
+    func testAvbrudd() {
+        XCTAssertTrue(KalenderFeil.avbrutt(CancellationError()))
+        XCTAssertTrue(KalenderFeil.avbrutt(URLError(.cancelled)))
+        XCTAssertTrue(KalenderFeil.avbrutt(NSError(domain: NSURLErrorDomain, code: NSURLErrorCancelled)))
+        XCTAssertFalse(KalenderFeil.avbrutt(URLError(.timedOut)))
+        XCTAssertFalse(KalenderFeil.avbrutt(MailError.tidsavbrudd))
+        XCTAssertEqual(MailStore.describe(URLError(.cancelled)), "Avbrutt.")
+        XCTAssertEqual(MailStore.describe(CancellationError()), "Avbrutt.")
+    }
+}

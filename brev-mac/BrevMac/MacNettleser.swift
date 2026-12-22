@@ -167,6 +167,7 @@ final class MacNedlaster: NSObject, WKDownloadDelegate {
     /// Feilet: feilbanneret øverst sier fra (før bare et pip, gk-brev-4-05), og feilen lagres i app_feil
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
         let mål = nedlastinger.removeValue(forKey: ObjectIdentifier(download))
+        guard !KalenderFeil.avbrutt(error) else { return }
         Feillogg.logg("nettleser-nedlasting", "Nedlastingen feilet: " + MailStore.describe(error),
                       detaljer: ["fil": mål?.lastPathComponent ?? "", "feil": String(describing: error)])
         MailStore.aktiv?.actionError = "Nedlastingen feilet: " + MailStore.describe(error)

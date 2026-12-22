@@ -48,7 +48,7 @@ enum PushAPI {
     /// mens nettet ennå ikke var oppe)
     static func erForbigaende(_ e: Error) -> Bool {
         guard let u = e as? URLError else { return false }
-        return [.timedOut, .networkConnectionLost, .notConnectedToInternet, .dataNotAllowed,
+        return [.cancelled, .timedOut, .networkConnectionLost, .notConnectedToInternet, .dataNotAllowed,
                 .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed].contains(u.code)
     }
 

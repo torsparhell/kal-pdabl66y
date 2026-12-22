@@ -124,6 +124,7 @@ final class TaskStore: ObservableObject {
             let setup = try await GjorelisteAPI.setup()
             projects = setup.prosjekter
             contexts = setup.kontekster
+        } catch where KalenderFeil.avbrutt(error) {   // Tor gikk videre: ikke en feil
         } catch {
             self.error = MailStore.describe(error)
         }
@@ -179,6 +180,7 @@ final class TaskStore: ObservableObject {
             }
             linked = Dictionary(tasks.compactMap { t in t.mid.map { ($0, t) } }, uniquingKeysWith: { a, _ in a })
             suggestions = Dictionary(pending.map { ($0.message_id, $0) }, uniquingKeysWith: { a, _ in a })
+        } catch where KalenderFeil.avbrutt(error) {   // Tor gikk videre: ikke en feil
         } catch {
             self.error = MailStore.describe(error)
         }

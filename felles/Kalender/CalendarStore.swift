@@ -958,7 +958,7 @@ final class CalendarStore: ObservableObject {
                 result += calendars.filter { $0.accountID == account.id }
                 allOK = false
                 // Uten nett eller når Google ber oss vente: ingen feilmelding, det hentes igjen senere
-                if !(error is URLError), !Self.erTravel(error) { meldFeil(KalenderApp.beskriv(error), feil: error, sted: "kalender-henting") }
+                if !(error is URLError), !KalenderFeil.avbrutt(error), !Self.erTravel(error) { meldFeil(KalenderApp.beskriv(error), feil: error, sted: "kalender-henting") }
             }
         }
         calendars = result

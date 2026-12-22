@@ -8,4 +8,12 @@ enum KalenderFeil {
     static func logg(_ sted: String, _ melding: String, detaljer: [String: String] = [:]) {
         Feillogg.logg(sted, melding, detaljer: detaljer)
     }
+
+    /// Kallet ble avbrutt fordi Tor gikk videre. Ved HENTING er det aldri en feil (ikke banner, ikke logg); blir en lagring
+    /// eller sending avbrutt, skal han fortsatt få vite det (Tor 22.12.2026). Som `erAvbrutt` i Regnskap.
+    static func avbrutt(_ e: Error) -> Bool {
+        if e is CancellationError { return true }
+        let n = e as NSError
+        return n.domain == NSURLErrorDomain && n.code == NSURLErrorCancelled
+    }
 }

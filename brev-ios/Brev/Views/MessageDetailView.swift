@@ -416,7 +416,7 @@ struct MessageDetailView: View {
             mail.lagreBilderVedApning(target, loaded)
             await mail.scanIfNeeded(target, loaded)
         } catch {
-            guard !Task.isCancelled else { return }   // du gikk ut av e-posten: ikke en feil
+            guard !Task.isCancelled, !KalenderFeil.avbrutt(error) else { return }   // du gikk ut av e-posten: ikke en feil
             errors[target.id] = MailStore.describe(error)
         }
     }

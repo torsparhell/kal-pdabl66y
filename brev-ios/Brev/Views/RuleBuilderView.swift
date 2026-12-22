@@ -247,6 +247,8 @@ struct RuleBuilderView: View {
             suggestion = try await RuleAI.suggest(for: item, text: text, similar: Array(similar.prefix(40)),
                                                   folders: folders, rules: existing)
             withAnimation(.snappy) { ai = .ready }
+        } catch where KalenderFeil.avbrutt(error) {
+            ai = .idle
         } catch {
             withAnimation(.snappy) { ai = .failed(MailStore.describe(error)) }
         }

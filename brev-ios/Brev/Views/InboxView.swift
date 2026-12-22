@@ -1795,6 +1795,8 @@ struct FolderPicker: View {
                 // Tom liste betyr at kontoen ikke svarte: spør én gang til for å få selve feilen
                 do {
                     navn = try await svc.folders()
+                } catch where KalenderFeil.avbrutt(error) {
+                    return   // arket ble lukket
                 } catch {
                     let melding = "Fikk ikke hentet mappene i \(konto.label): \(MailStore.describe(error))"
                     Feillogg.logg("melding", melding)

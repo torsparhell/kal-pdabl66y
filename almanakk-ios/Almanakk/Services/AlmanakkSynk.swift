@@ -98,6 +98,7 @@ final class AlmanakkSynk: ObservableObject {
         guard innloggetSom != nil, let settings, accounts != nil, !jobber else { return }
         jobber = true
         defer { jobber = false }
+        var lagrer = false
         do {
             let server = try await hent()
             sisteFraServer = server?.oppsett
@@ -110,11 +111,13 @@ final class AlmanakkSynk: ObservableObject {
                 d.set(server.oppdatert, forKey: synketServer)
                 merkSynket()
             } else if endret > lokalt || server == nil {
+                lagrer = true
                 try await lastOpp()
             } else {
                 merkSynket()
             }
             feil = nil
+        } catch where !lagrer && KalenderFeil.avbrutt(error) {   // hentingen ble avbrutt: ikke en feil
         } catch {
             feil = ErrorText.describe(error)
         }
@@ -132,6 +135,7 @@ final class AlmanakkSynk: ObservableObject {
             bruk(server.oppsett, på: settings)
             d.set(server.oppdatert, forKey: synketServer)
             merkSynket()
+        } catch where KalenderFeil.avbrutt(error) {   // Tor gikk videre: ikke en feil
         } catch {
             feil = ErrorText.describe(error)
         }

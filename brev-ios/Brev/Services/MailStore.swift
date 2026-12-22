@@ -3399,7 +3399,7 @@ final class MailStore: ObservableObject {
     /// ikke lagret på enheten), vises en norsk feilmelding og nil kommer tilbake – skrivevinduet skal da
     /// ikke åpnes med tom tekst, for lagres det, er den opprinnelige kladden borte (gj-b10-02).
     func hentForSkriving(_ item: MailItem, feiltekst: String) async -> Message? {
-        do { return try await message(for: item) } catch {
+        do { return try await message(for: item) } catch where KalenderFeil.avbrutt(error) { return nil } catch {
             actionError = feiltekst + ": " + Self.describe(error)
             return nil
         }
@@ -3693,6 +3693,8 @@ final class MailStore: ObservableObject {
             let list = try await svc.folders()
             folderCache[accountID] = list
             return list
+        } catch where KalenderFeil.avbrutt(error) {
+            return []
         } catch {
             actionError = Self.describe(error)
             return []
@@ -5093,6 +5095,7 @@ final class MailStore: ObservableObject {
     /// Innlogging må du gjøre noe med, så den vises med en gang. Nettfeil (tidsavbrudd o.l.) vises
     /// først når tre hentinger på rad har feilet, og da som en rolig linje – Brev prøver igjen selv.
     private func noteFailure(_ id: UUID, _ error: Error) {
+        guard !KalenderFeil.avbrutt(error) else { return }
         let count = (failureCounts[id] ?? 0) + 1
         failureCounts[id] = count
         if Self.needsUser(error) {
@@ -5164,6 +5167,7 @@ final class MailStore: ObservableObject {
             case .networkConnectionLost: return "Forbindelsen brøt underveis. Prøv igjen."
             case .notConnectedToInternet, .dataNotAllowed: return "Ingen nettforbindelse."
             case .timedOut: return "Det tok for lang tid. Prøv igjen."
+            case .cancelled: return "Avbrutt."
             case .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed: return "Fikk ikke kontakt med serveren."
             default: return "Nettfeil (\(url.code.rawValue)). Prøv igjen."
             }

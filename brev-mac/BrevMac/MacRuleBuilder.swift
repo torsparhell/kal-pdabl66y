@@ -216,6 +216,8 @@ struct MacRuleBuilderView: View {
             suggestion = try await RuleAI.suggest(for: item, text: text, similar: Array(similar.prefix(40)),
                                                   folders: folders, rules: existing)
             ai = .ready
+        } catch where KalenderFeil.avbrutt(error) {
+            ai = .idle
         } catch {
             ai = .failed(MailStore.describe(error))
         }

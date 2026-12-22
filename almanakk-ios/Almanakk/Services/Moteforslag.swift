@@ -208,6 +208,7 @@ final class MoteforslagStore: ObservableObject {
             forslag = try Self.decoder.decode([Moteforslag].self, from: data)
             feil = nil
             sistHentet = Date()
+        } catch where KalenderFeil.avbrutt(error) {   // Tor gikk videre: ikke en feil
         } catch {
             feil = ErrorText.describe(error)
         }
