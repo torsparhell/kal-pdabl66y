@@ -69,12 +69,16 @@ data class Svar(val kode: Int, val tekst: String) {
     fun json(): JSONObject = runCatching { JSONObject(tekst) }.getOrElse { JSONObject() }
 }
 
+/** Sann bare i testene (Robolectric), aldri på en telefon. Da sendes ingenting til nettet: testene la falske feil i app_feil (22.12.2026). */
+val iTest: Boolean = android.os.Build.FINGERPRINT == "robolectric"
+
 /** Bare for testene: svarer i stedet for nettet (metode, sti, body) → (kode, tekst). Null = vanlig nettkall. */
 @Volatile var nettForTest: ((String, String, String?) -> Pair<Int, String>)? = null
 
 suspend fun http(metode: String, sti: String, body: String? = null, token: String? = null, ekstra: Map<String, String> = emptyMap(), vent: Int = KORT_VENT): Svar =
     withContext(Dispatchers.IO) {
         nettForTest?.let { f -> val (k, t) = f(metode, sti, body); return@withContext Svar(k, t) }
+        if (iTest) return@withContext Svar(0, "")
         runCatching {
             val c = URL(SUPABASE_URL + sti).openConnection() as HttpURLConnection
             c.requestMethod = metode

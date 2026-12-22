@@ -36,6 +36,7 @@ object Krasj {
     }
 
     private fun sendLagrede(mappe: File) {
+        if (iTest) return
         mappe.listFiles()?.sortedBy { it.name }?.forEach { f ->
             val ok = runCatching {
                 val c = URL(URL_).openConnection() as HttpURLConnection

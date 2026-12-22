@@ -384,4 +384,12 @@ class Funksjonstester {
         assertTrue("Gårsdagen ble merket", data().erBraDag(i.plusDays(1)))
         assertFalse(data().erBraDag(i))
     }
+
+    /** Testene skal aldri nå nettet: feilloggen deres havnet i den ekte tabellen og ga falske alarmer. */
+    @Test
+    fun testene_sender_aldri_noe_til_nettet() {
+        assertTrue(no.sparhell.felles.iTest)
+        no.sparhell.felles.nettForTest = null
+        assertEquals(0, kotlinx.coroutines.runBlocking { no.sparhell.felles.http("GET", "/rest/v1/").kode })
+    }
 }

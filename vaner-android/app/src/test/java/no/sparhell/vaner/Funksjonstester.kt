@@ -1895,4 +1895,12 @@ class Funksjonstester {
         assertEquals("Det ble laget to vannvaner", 1, data().vaner.size)
         assertEquals(2, data().verdi(data().vaner.single().id, LocalDate.now()))
     }
+
+    /** Testene skal aldri nå nettet: feilloggen deres havnet i den ekte tabellen og ga falske alarmer. */
+    @Test
+    fun testene_sender_aldri_noe_til_nettet() {
+        assertTrue(iTest)
+        nettForTest = null
+        assertEquals(0, kotlinx.coroutines.runBlocking { http("GET", "/rest/v1/").kode })
+    }
 }

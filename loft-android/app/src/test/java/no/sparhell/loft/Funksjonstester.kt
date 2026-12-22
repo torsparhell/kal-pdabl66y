@@ -611,4 +611,12 @@ class Funksjonstester {
         kjor { Sky.sendMelding(ctx, "Hei", null, null, "Test") }
         assertTrue("Meldingen mangler id", sendt!!.optString("id").isNotBlank())
     }
+
+    /** Testene skal aldri nå nettet: feilloggen deres havnet i den ekte tabellen og ga falske alarmer. */
+    @Test
+    fun testene_sender_aldri_noe_til_nettet() {
+        assertTrue(iTest)
+        nettForTest = null
+        assertEquals(0, kotlinx.coroutines.runBlocking { http("GET", "/rest/v1/").kode })
+    }
 }

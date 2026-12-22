@@ -24,17 +24,21 @@ import java.time.format.DateTimeFormatter
 internal const val BASE = "https://oqdjxiokzjepznvhbvkn.supabase.co"
 internal const val NOKKEL = "sb_publishable_PxQBW9-6M1Xm3YKiSWI6ow_1XNsT0YH"
 
-private data class Svar(val kode: Int, val tekst: String) {
+internal data class Svar(val kode: Int, val tekst: String) {
     val ok get() = kode in 200..299
     fun json(): JSONObject = runCatching { JSONObject(tekst) }.getOrElse { JSONObject() }
 }
 
+/** Sann bare i testene (Robolectric), aldri på en telefon. Da sendes ingenting til nettet: testene la falske feil i app_feil (22.12.2026). */
+internal val iTest: Boolean = android.os.Build.FINGERPRINT == "robolectric"
+
 /** Bare for testene: svarer i stedet for nettet (metode, sti, body) → (kode, tekst). Null = vanlig nettkall. */
 @Volatile internal var nettForTest: ((String, String, String?) -> Pair<Int, String>)? = null
 
-private suspend fun http(metode: String, sti: String, body: String? = null, token: String? = null, ekstra: Map<String, String> = emptyMap(), vent: Int = KORT_VENT): Svar =
+internal suspend fun http(metode: String, sti: String, body: String? = null, token: String? = null, ekstra: Map<String, String> = emptyMap(), vent: Int = KORT_VENT): Svar =
     withContext(Dispatchers.IO) {
         nettForTest?.let { f -> val (k, t) = f(metode, sti, body); return@withContext Svar(k, t) }
+        if (iTest) return@withContext Svar(0, "")
         runCatching {
             val c = URL(BASE + sti).openConnection() as HttpURLConnection
             c.requestMethod = metode

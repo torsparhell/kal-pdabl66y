@@ -722,4 +722,12 @@ class Funksjonstester {
         assertEquals(java.time.LocalDateTime.of(2027, 3, 28, 20, 0),
             naa.atZone(sone).plusNanos(Paminnelse.ventMs(naa, 20 * 60, sone) * 1_000_000).toLocalDateTime())
     }
+
+    /** Testene skal aldri nå nettet: feilloggen deres havnet i den ekte tabellen og ga falske alarmer. */
+    @Test
+    fun testene_sender_aldri_noe_til_nettet() {
+        assertTrue(no.sparhell.felles.iTest)
+        no.sparhell.felles.nettForTest = null
+        assertEquals(0, kotlinx.coroutines.runBlocking { no.sparhell.felles.http("GET", "/rest/v1/").kode })
+    }
 }
