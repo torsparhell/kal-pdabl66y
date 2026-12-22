@@ -18,9 +18,9 @@ I workflowene: «port» (før opplastingen), «svar <logg> <kode>» (etter den) 
 
 Hvor tallene står: hver kjøring legger igjen en liten kvittering (artefakt) hos GitHub: apple-opplastet--<utgave>,
 apple-stoppet-- (Apple sa nei), apple-ko-- (venter på Apple) eller apple-samles-- (venter på samlingen).
-Alt regnes ut fra dem. Bryteren er git-taggen samling-<når den går ut>. Ingen database og ingen egne nøkler.
+Alt regnes ut fra dem. Bryteren er fila .github/samling.json på main (når den går ut). Ingen database og ingen egne nøkler.
 """
-import datetime as dt, json, os, re, subprocess, sys, time, urllib.request
+import base64, datetime as dt, json, os, re, subprocess, sys, tempfile, time, urllib.error, urllib.request
 
 REPO = "torsparhell/kal-pdabl66y"
 SAMLE_OVER, BARE_BESTILT_OVER, APPLES_TAK = 80, 110, 150
@@ -28,6 +28,7 @@ TIME = dt.timedelta(hours=1)
 DOGN = dt.timedelta(hours=24)
 MAKS_FEIL = 2          # så mange røde bygg på rad før køen lar utgaven ligge
 KO_WF = "opplasting-ko.yml"
+BRYTER = ".github/samling.json"
 VENTER = ("stoppet", "ko", "samles")
 # Opplastinger før kvitteringene fantes, per time (UTC), talt i byggenes logger. Virker bare det første døgnet
 # (kan slettes etter 23.12.2026).
@@ -146,20 +147,31 @@ def hent():
         biter = api(f"/actions/artifacts?per_page=100&page={side}")["artifacts"]
         for a in biter:
             m = re.match(r"apple-(opplastet|stoppet|ko|samles)--(.+)$", a["name"])
-            if m and (a.get("workflow_run") or {}).get("head_branch") == "main":   # prøver på andre grener telles ikke
+            gren = (a.get("workflow_run") or {}).get("head_branch")
+            if m and gren == "main":
                 hendelser.append((tid(a["created_at"]), m.group(1), m.group(2)))
+            elif m and m.group(1) == "opplastet":   # fra en annen gren: teller hos Apple, men køen sender bare main
+                hendelser.append((tid(a["created_at"]), "opplastet", f"{m.group(2)} ({gren})"))
         if len(biter) < 100 or na - tid(biter[-1]["created_at"]) > 3 * DOGN:
             break
     for t, n in FOR_KVITTERING.items():
         hendelser += [(tid(t + ":30:00Z"), "opplastet", "(før kvitteringene)")] * n
-    return Tilstand(hendelser, bryter([r["ref"] for r in api("/git/matching-refs/tags/samling-")]), na)
+    return Tilstand(hendelser, bryter(), na)
 
 
-def bryter(refs):
-    """Seneste utløpstid blant taggene samling-20261223T0840Z, eller None."""
-    tider = [dt.datetime.strptime(m.group(1), "%Y%m%dT%H%M").replace(tzinfo=UTC)
-             for m in (re.search(r"samling-(\d{8}T\d{4})Z$", r) for r in refs) if m]
-    return max(tider, default=None)
+def bryter():
+    """Når samlingen går ut, eller None. Leser fila på main nå, ikke den i kopien bygget hentet."""
+    try:
+        return utlop(base64.b64decode(api(f"/contents/{BRYTER}?ref=main")["content"]).decode())
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return None
+        raise
+
+
+def utlop(tekst):
+    til = json.loads(tekst).get("til")
+    return tid(til) if til else None
 
 
 def kjoringer(app):
@@ -324,24 +336,38 @@ def status_linje():
 
 
 def samling(argv):
-    def git(*a):
-        p = subprocess.run(["git", *a], capture_output=True, text=True)
-        if p.returncode:
-            sys.exit(f"Bryteren ble IKKE endret: {(p.stderr or p.stdout).strip()[-300:]}")
-        return p.stdout
+    """Endrer bare bryterfila, rett på siste main og uten å røre arbeidskopien din."""
     if not argv or argv[0] not in ("på", "paa", "av"):
         sys.exit("Bruk: opplasting.py samling på [timer] | samling av")
-    gamle = re.findall(r"refs/tags/samling-\S+", git("ls-remote", "--tags", "origin", "samling-*"))
-    if argv[0] != "av":
-        til = naa() + dt.timedelta(hours=min(24.0, float(argv[1]) if len(argv) > 1 else 24.0))
-        ny = f"refs/tags/samling-{til:%Y%m%dT%H%M}Z"
-        git("fetch", "-q", "origin", "main")
-        git("push", "-q", "origin", f"FETCH_HEAD:{ny}")
-        gamle = [g for g in gamle if g != ny]
-    if gamle:
-        git("push", "-q", "origin", *[":" + g for g in gamle])
-    print("Samling er AV." if argv[0] == "av" else f"Samling er PÅ til {kl(til)} (slår seg av selv).")
-    return 0
+    pa = argv[0] != "av"
+    til = naa().replace(second=0, microsecond=0) + dt.timedelta(hours=min(24.0, float(argv[1]) if len(argv) > 1 else 24.0))
+    innhold = json.dumps({"til": til.isoformat().replace("+00:00", "Z") if pa else None}) + "\n"
+    svar_ = f"Samling er PÅ til {kl(til)} (slår seg av selv)." if pa else "Samling er AV."
+    for _ in range(4):        # noen andre kan pushe imens
+        with tempfile.TemporaryDirectory() as mappe:
+            def git(*a, inn=None):
+                p = subprocess.run(["git", *a], capture_output=True, text=True, input=inn,
+                                   env={**os.environ, "GIT_INDEX_FILE": os.path.join(mappe, "indeks")})
+                if p.returncode:
+                    raise RuntimeError((p.stderr or p.stdout).strip()[-300:])
+                return p.stdout.strip()
+            try:
+                git("fetch", "-q", "origin", "main")
+                topp = git("rev-parse", "FETCH_HEAD")
+                git("read-tree", topp)
+                git("update-index", "--add", "--cacheinfo", f"100644,{git('hash-object', '-w', '--stdin', inn=innhold)},{BRYTER}")
+                tre = git("write-tree")
+                if tre == git("rev-parse", topp + "^{tree}"):
+                    print(svar_)
+                    return 0
+                ny = git("commit-tree", tre, "-p", topp, "-m", f"Bygg: samling av opplastinger {'på' if pa else 'av'} [skip ci]")
+                git("push", "-q", "origin", f"{ny}:refs/heads/main")
+                print(svar_)
+                return 0
+            except RuntimeError as e:
+                feil = e
+        time.sleep(3)
+    sys.exit(f"Bryteren ble IKKE endret: {feil}")
 
 
 # --- Selvtest ----------------------------------------------------------------------------------------------
@@ -413,8 +439,8 @@ def selvtest():
     sjekk("køen stopper selv ved 110", len(neste(st(108, *mange), {})[0]), 3)
     sjekk("ingenting venter: køen er ferdig", neste(st(5, (m(9), "samles", "brev-ios"), opp(2)), {}), ([], [], []))
     print("— Bryteren og Apples melding")
-    sjekk("seneste tagg gjelder", bryter(["refs/tags/samling-20261222T0800Z", "refs/tags/samling-20261223T0840Z", "refs/tags/v1"]),
-          dt.datetime(2026, 12, 23, 8, 40, tzinfo=UTC))
+    sjekk("bryterfila på", utlop('{"til": "2026-12-23T08:40:00Z"}'), dt.datetime(2026, 12, 23, 8, 40, tzinfo=UTC))
+    sjekk("bryterfila av", utlop('{"til": null}'), None)
     sjekk("kjenner igjen Apples stopp", bool(APPLE_STOPP.search("error: exportArchive Upload limit reached. The upload limit for your account "
           "has been reached. Please wait 1 day and try again.")), True)
     sjekk("annen feil er fortsatt en feil", bool(APPLE_STOPP.search("error: exportArchive Error Downloading App Information")), False)
