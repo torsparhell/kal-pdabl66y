@@ -63,6 +63,9 @@ enum MacListe: Hashable {
 // MARK: - Hovedvinduet: lister | oppgaver | oppgaven
 
 struct MacMainView: View {
+    @ObservedObject private var radVakt = RadVakt.shared
+    /// Bytter raden når lista har gitt den for liten høyde (se `RadHoyde`)
+    private func hoyde(_ id: String) -> RadHoyde { RadHoyde(id: id, nr: radVakt.nr[id] ?? 0) }
     @EnvironmentObject var store: Store
     @EnvironmentObject var ui: MacUI
     /// Huskes til neste gang, som på iPhone (Tor 13.12.2026: aldri bytt hvor på siden han ser når appen åpner)
@@ -324,7 +327,7 @@ struct MacMainView: View {
                         }
                     }
                 } else {
-                    MacTaskRow(task: t, lead: false).tag(t.id)
+                    MacTaskRow(task: t, lead: false).modifier(hoyde(t.id)).tag(t.id)
                 }
             }
         } header: {
@@ -351,7 +354,7 @@ struct MacMainView: View {
                     .buttonStyle(.link)
                 } else {
                 ForEach(hjemme) { t in
-                    MacTaskRow(task: t, lead: false).tag(t.id)
+                    MacTaskRow(task: t, lead: false).modifier(hoyde(t.id)).tag(t.id)
                 }
                 }
                 if !sammen, store.choreList().count > hjemme.count {
@@ -386,7 +389,7 @@ struct MacMainView: View {
         Section {
             if l.isEmpty { Text(ui.search.isEmpty ? empty : "Ingen treff.").foregroundStyle(.secondary) }
             ForEach(l) { t in
-                MacTaskRow(task: t, lead: leadFirst && ui.search.isEmpty && t.id == l.first?.id).tag(t.id)
+                MacTaskRow(task: t, lead: leadFirst && ui.search.isEmpty && t.id == l.first?.id).modifier(hoyde(t.id)).tag(t.id)
             }
         }
         .animation(.spring(duration: 0.45), value: l.map(\.id))
@@ -409,9 +412,10 @@ struct MacMainView: View {
             ForEach(Self.radElementer(synlige, klar)) { e in
                 switch e {
                 case .oppgave(let t):
-                    MacTaskRow(task: t, lead: leadFirst && ui.search.isEmpty && t.id == list.first?.id).tag(t.id)
+                    MacTaskRow(task: t, lead: leadFirst && ui.search.isEmpty && t.id == list.first?.id).modifier(hoyde(t.id)).tag(t.id)
                 case .kort(let k):
                     KlarKort(task: k) { ui.selectedId = k.id }
+                        .modifier(hoyde("kort-" + k.id))
                         .selectionDisabled()
                 }
             }
@@ -473,6 +477,66 @@ struct MacMainView: View {
 }
 
 // MARK: - En oppgave i lista
+
+// MARK: - Høyden på radene i lista
+// Lista på Mac husker høyden hver rad hadde sist den ble målt. Endres innholdet eller bredden samtidig som lista flyttes,
+// blir den gamle høyden av og til stående, og kortet eller tittelen kuttes i bunnen (den grønne boksen, 21.12.2026).
+// Å be tabellen måle på nytt hjelper ikke; en ny rad blir alltid målt riktig. Derfor sjekker hver rad seg selv når den
+// har falt til ro, og byttes med en ny hvis den er høyere enn plassen den fikk. Prøvd i ekte liste: 0 av 89 runder mot 4 av 54 før.
+
+@MainActor final class RadVakt: ObservableObject {
+    static let shared = RadVakt()
+    /// Hvor mange ganger raden er byttet
+    @Published fileprivate(set) var nr: [String: Int] = [:]
+    /// Bytter på rad uten at det passet. Stopper etter fire, så en rad som aldri passer, ikke byttes i det uendelige.
+    fileprivate var forsok: [String: Int] = [:]
+}
+
+struct RadHoyde: ViewModifier {
+    let id: String
+    let nr: Int
+    func body(content: Content) -> some View {
+        content.background(RadMaaler(id: id).accessibilityHidden(true)).id("\(id)#\(nr)")
+    }
+}
+
+private struct RadMaaler: NSViewRepresentable {
+    let id: String
+    func makeNSView(context: Context) -> Maaler { let v = Maaler(); v.radId = id; return v }
+    func updateNSView(_ v: Maaler, context: Context) { v.radId = id }
+
+    final class Maaler: NSView {
+        var radId = ""
+        private var planlagt = false
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func setFrameSize(_ s: NSSize) {
+            let gammel = frame.size
+            super.setFrameSize(s)
+            guard s != gammel else { return }
+            if gammel.height > 0 { RadVakt.shared.forsok[radId] = nil }   // nytt innhold eller ny bredde: nye forsøk
+            sjekkSnart()
+        }
+        override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); sjekkSnart() }
+        private func sjekkSnart(om s: Double = 0.3) {
+            guard !planlagt, window != nil else { return }
+            planlagt = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + s) { [weak self] in self?.planlagt = false; self?.sjekk() }
+        }
+        private func sjekk() {
+            var v: NSView? = superview
+            while v != nil, !(v is NSTableRowView) { v = v?.superview }
+            guard let rad = v, let w = window else { return }
+            let f = convert(bounds, to: rad), vakt = RadVakt.shared
+            guard f.maxY > rad.bounds.height + 0.6 || f.minY < -0.6 else { vakt.forsok[radId] = nil; return }
+            // Skriver Tor i feltet i denne raden, byttes den ikke før han er ferdig: ellers mister feltet markøren
+            if let skriver = w.firstResponder as? NSView, skriver.isDescendant(of: rad) { sjekkSnart(om: 1); return }
+            guard vakt.forsok[radId, default: 0] < 4 else { return }
+            vakt.forsok[radId, default: 0] += 1
+            var t = Transaction(); t.disablesAnimations = true
+            withTransaction(t) { vakt.nr[radId, default: 0] += 1 }
+        }
+    }
+}
 
 struct MacTaskRow: View {
     @EnvironmentObject var store: Store
