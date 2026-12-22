@@ -202,14 +202,17 @@ async function synkKobling(k: any, psu?: Record<string, string>) {
   let utlopt = false;
   for (const konto of kontoer) {
     try {
-      let saldo: number | null = null;
+      let saldo: number | null = null, saldoFeil: unknown = null;
       try {
         const bal = await eb(`/accounts/${konto.eb_konto_uid}/balances`, {}, psu);
         saldo = velgSaldo(bal?.balances ?? [], konto.type);
-      } catch (e) { if ((e as any).ebStatus === 401 || (e as any).ebStatus === 403) throw e; }
+      } catch (e) { if ((e as any).ebStatus === 401 || (e as any).ebStatus === 403) throw e; saldoFeil = e; }
 
       const [sist] = await sql`select max(dato) d, count(*) n from budsjett.transaksjoner where konto_id = ${konto.id} and kilde = 'bank'`;
       const forste = Number(sist.n) === 0;
+      // Startsaldoen regnes bare ut ved første henting. Svarte ikke banken på saldoen akkurat da (tidsavbrudd, 5xx), ble
+      // transaksjonene lagret uten startsaldo, og kontoen viste feil saldo for alltid. Da hentes alt neste gang i stedet.
+      if (forste && saldoFeil && Number((saldoFeil as any).status) >= 500) throw saldoFeil;
       const fra = forste
         ? new Date(Date.now() - 530 * 864e5)
         : new Date(new Date(sist.d).getTime() - 10 * 864e5);

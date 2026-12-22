@@ -22,7 +22,7 @@
 import postgres from "npm:postgres@3.4.5";
 import { fikenFeiltekst } from "../_felles/fiken-feil.ts";
 
-const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 2 });
+const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 4 });   // registrerLast holder på én – med 2 kunne to søknader samtidig vente på hverandre
 const SUPA = Deno.env.get("SUPABASE_URL")!;
 const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const FIKEN = "https://api.fiken.no/api/v2/companies/lokomotivpersonalets-forening-oslo";

@@ -209,6 +209,8 @@ async function claude(modell: string, system: string, innhold: unknown[], verkto
   });
   if (!r.ok) throw new Error(`Anthropic ${r.status}: ${(await r.text()).slice(0, 300)}`);
   const j = await r.json();
+  // Kuttet svar: skjemaet kan mangle øvelser eller felt, og ville sett ut som en ferdig økt (feiljakt 2026-12-22-ko-edge-7)
+  if (j.stop_reason === "max_tokens") throw new Error("Svaret fra Claude ble for langt og ble kuttet. Prøv igjen.");
   const bruk = (j.content ?? []).find((c: any) => c.type === "tool_use");
   if (!bruk) throw new Error("Claude ga ikke svar i skjemaet");
   return bruk.input;
@@ -337,12 +339,12 @@ Humør gjennom økta: ${kort(inn.humorlogg, 800)}`;
       const ovelse = String(inn.ovelse ?? "").slice(0, 80);
       const nokkelNavn = String(inn.nokkel ?? "").slice(0, 80);
       if (!ovelse || !nokkelNavn) return svar(400, { feil: "Mangler øvelse" });
-      const { data: vurd } = await bruker.from("loft_tor_videovurdering").select("video_id,tommel").limit(200);
-      const likte = (vurd ?? []).filter((v: any) => v.tommel === 1).map((v: any) => v.video_id).slice(-6);
+      const { data: vurd } = await bruker.from("loft_tor_videovurdering").select("video_id,tommel").order("opprettet", { ascending: false }).limit(200);
+      const likte = (vurd ?? []).filter((v: any) => v.tommel === 1).map((v: any) => v.video_id).slice(0, 6);
       const darlige = new Set<string>((vurd ?? []).filter((v: any) => v.tommel === -1).map((v: any) => v.video_id));
       if (inn.gammel) darlige.add(String(inn.gammel));
       const likteInfo = await Promise.all(likte.map(ytInfo));
-      const darligeInfo = await Promise.all([...darlige].slice(-10).map(ytInfo));
+      const darligeInfo = await Promise.all([...darlige].slice(0, 10).map(ytInfo));
       const likteKanaler = kanaler(likteInfo);
       const likteNavn = new Set(likteInfo.map((i) => i?.kanal).filter(Boolean));
       const darligeKanaler = kanaler(darligeInfo).filter((k) => !likteNavn.has(k.replace(/ \(\d+\)$/, "")));
@@ -359,11 +361,12 @@ Svar med verktøyet «video».`;
       let tittel: string | null = null;
       for (let forsok = 0; forsok < 2 && !tittel; forsok++) {
         funnet = await finnVideo(forsok === 0 ? tekst : tekst + `\nForrige forslag (${funnet?.video_id}) fantes ikke eller var på lista – finn en annen.`);
-        if (darlige.has(funnet.video_id)) continue;
+        if (!/^[A-Za-z0-9_-]{11}$/.test(funnet.video_id) || darlige.has(funnet.video_id)) continue;
         tittel = await ytTittel(funnet.video_id);
       }
       if (!funnet || !tittel) return svar(404, { feil: "Fant ingen ny video som virker" });
-      await bruker.from("loft_tor_videobytte").upsert({ nokkel: nokkelNavn, video_id: funnet.video_id, tittel, oppdatert: new Date().toISOString() });
+      const { error: lagreFeil } = await bruker.from("loft_tor_videobytte").upsert({ nokkel: nokkelNavn, video_id: funnet.video_id, tittel, oppdatert: new Date().toISOString() });
+      if (lagreFeil) throw new Error(`Fant en ny video, men den ble ikke lagret (${lagreFeil.code ?? "ukjent feil"})`);
       await bruker.from("loft_tor_videovurdering").update({ behandlet: true }).eq("video_id", String(inn.gammel ?? ""));
       return svar(200, { video_id: funnet.video_id, tittel });
     }

@@ -39,6 +39,20 @@ async function offentlig(u: URL): Promise<boolean> {
   return ips.length > 0 && !ips.some(privatIp);
 }
 
+/** Datoen artikkelen ble publisert, i norsk tid. Nettsidene oppgir ofte UTC, og da ble en sak fra rett etter midnatt datert dagen
+ *  før (ved nyttår: året før). En dato som ikke finnes, blir null. */
+export function norskDato(v: string | null): string | null {
+  const t = String(v ?? "").trim();
+  if (/T\d{2}:\d{2}.*(Z|[+-]\d{2}:?\d{2})$/i.test(t)) {
+    const d = new Date(t);
+    return isNaN(d.getTime()) ? null : d.toLocaleDateString("sv-SE", { timeZone: "Europe/Oslo" });
+  }
+  const dag = /^\d{4}-\d{2}-\d{2}/.exec(t)?.[0];
+  if (!dag) return null;
+  const d = new Date(dag + "T00:00:00Z");
+  return !isNaN(d.getTime()) && d.toISOString().startsWith(dag) ? dag : null;
+}
+
 async function hent(lenke: string) {
   let u = new URL(lenke);
   for (let i = 0; i < 5; i++) {
@@ -58,7 +72,7 @@ async function hent(lenke: string) {
     return {
       tekst, tittel: art?.title || meta("og:title"), ingress: art?.excerpt || meta("og:description") || meta("description"),
       forfatter: art?.byline || meta("author"), medium: art?.siteName || meta("og:site_name"),
-      publisert: meta("article:published_time")?.slice(0, 10) ?? null,
+      publisert: norskDato(meta("article:published_time")),
       mur: /betal|abonn|logg inn for å lese|subscribe|paywall|pluss-artikkel/i.test(html.slice(0, 400000)) && tekst.length < 2500,
     };
   }
@@ -74,7 +88,7 @@ Deno.serve(async (req) => {
   for (const r of rader ?? []) {
     try {
       const a = await hent(r.lenke);
-      const patch: Record<string, unknown> = { tekst_full: a.tekst.slice(0, 100000) || null, hentet_at: new Date().toISOString(),
+      const patch: Record<string, unknown> = { tekst_full: a.tekst.replaceAll("\u0000", "").slice(0, 100000) || null, hentet_at: new Date().toISOString(),
         hent_forsok: (r.hent_forsok ?? 0) + 1, hent_feil: a.mur ? "Betalingsmur: bare den åpne delen ble hentet" : (a.tekst.length < 300 ? "Fant lite tekst på siden" : null) };
       // Tittelen er påkrevd i tabellen, så appen lagrer ofte lenken eller et domene som tittel: erstatt den da.
       const plassholder = (v: unknown) => !v || /^https?:|^[\w.-]+\.[a-z]{2,}(\/|$)/i.test(String(v).trim()) || String(v).trim() === r.lenke;
@@ -83,7 +97,8 @@ Deno.serve(async (req) => {
       }
       if (patch.publisert && !/^\d{4}-\d{2}-\d{2}$/.test(String(patch.publisert))) delete patch.publisert;
       if (!patch.tekst_full) patch.tekst_full = "";  // tom streng = forsøkt, ingenting å hente
-      await db.from("politikk_kilder").update(patch).eq("id", r.id);
+      const { error } = await db.from("politikk_kilder").update(patch).eq("id", r.id);
+      if (error) throw new Error("ble ikke lagret: " + error.message);   // ellers telte ikke forsøket, og siden ble hentet hvert 5. minutt for alltid
       ut.push({ id: r.id, tegn: a.tekst.length, mur: a.mur });
     } catch (e) {
       await db.from("politikk_kilder").update({ hent_forsok: (r.hent_forsok ?? 0) + 1, hent_feil: String((e as Error).message).slice(0, 300) }).eq("id", r.id);

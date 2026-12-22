@@ -195,6 +195,10 @@ async function googleTilgang(refresh: string): Promise<string> {
 }
 
 // ---------------- Tekst ----------------
+const tegn = (n: number) => n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : "";
+/** Postgres godtar ikke tegnet NUL i tekst: ett slikt tegn i en e-post eller PDF gjorde at hele e-posten ikke ble lagret, og
+ *  etter tre forsøk ble den hoppet over (feiljakt 2026-12-22-ko-edge-6) */
+const utenNull = <T>(s: T): T => (typeof s === "string" ? s.replaceAll("\u0000", "") : s) as T;
 function htmlTilTekst(h: string): string {
   return h.replace(/<(script|style|head)[\s\S]*?<\/\1>/gi, "")
     .replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|tr|li|h[1-6]|table|blockquote)>/gi, "\n")
@@ -205,7 +209,7 @@ function htmlTilTekst(h: string): string {
     })
     .replace(/<[^>]+>/g, "")
     .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+    .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => tegn(Number(n))).replace(/&#x([0-9a-f]+);/gi, (_, n) => tegn(parseInt(n, 16)))
     .replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
@@ -261,6 +265,8 @@ async function lagreEpost(k: Konto, mappe: string, rolle: string, uid: number, m
   }
   // deno-lint-ignore no-explicit-any
   const e: any = await PostalMime.parse(rå ?? hode ?? new Uint8Array());
+  for (const k of ["html", "text", "subject", "messageId", "inReplyTo", "references"]) e[k] = utenNull(e[k]);
+  for (const p of [e.from, ...(e.to ?? []), ...(e.cc ?? [])]) if (p) { p.name = utenNull(p.name); p.address = utenNull(p.address); }
   const html = e.html ?? "";
   let tekst = (e.text && e.text.trim().length > 20 ? e.text : htmlTilTekst(html)) ?? "";
   if (!rå) tekst = `[E-posten er for stor (${Math.round(størrelse / 1048576)} MB) – bare overskriftene er hentet. Åpne den i Gmail.]`;
@@ -290,14 +296,14 @@ async function lagreEpost(k: Konto, mappe: string, rolle: string, uid: number, m
   await sql`delete from innsamling.vedlegg where epost_id = ${id} and mote_dokument is null`;
   for (const v of lagres) {
     const bytes = new Uint8Array(v.content);
-    const navn = v.filename || "vedlegg";
+    const navn = utenNull(v.filename) || "vedlegg";
     const mime = v.mimeType ?? "";
     const sti = `${k.konto_id}/${trygtNavn(mappe)}-${uid}/${crypto.randomUUID().slice(0, 8)}-${trygtNavn(navn)}`;
     const { error } = await lager.upload(sti, bytes, { contentType: mime || "application/octet-stream", upsert: true });
     // Tung tekstuthenting (PDF/Word) gjøres i egne porsjoner, én fil om gangen (CPU-grensen er 2 s per kjøring)
     const tung = /pdf|wordprocessingml/.test(mime) || /\.(pdf|docx)$/i.test(navn);
     const lett = !tung && (/^text\/|html/.test(mime) || /\.(txt|csv|md|ics|html?)$/i.test(navn));
-    const tekstV = lett ? await tekstFraFil(bytes, mime, navn) : "";
+    const tekstV = lett ? utenNull(await tekstFraFil(bytes, mime, navn)) : "";
     await sql`insert into innsamling.vedlegg (epost_id, filnavn, mime, storrelse, sti, tekst, tekst_status)
       values (${id}, ${navn}, ${mime || null}, ${bytes.length}, ${error ? null : sti}, ${tekstV.slice(0, 120000) || null},
         ${tung && !error ? "venter" : lett ? "ok" : "ingen"})`;
@@ -449,8 +455,12 @@ async function driveLagre(k: Konto, h: Record<string, string>, f: any, fast: boo
   const eksport = DRIVE_EKSPORT[f.mimeType];
   if (eksport) {
     const r = await fetch(`https://www.googleapis.com/drive/v3/files/${f.id}/export?mimeType=${encodeURIComponent(eksport)}`, { headers: h });
-    tekst = r.ok ? (await r.text()).slice(0, 100000) : null;
-    if (!r.ok) await r.body?.cancel();
+    tekst = r.ok ? utenNull(await r.text()).slice(0, 100000) : null;
+    if (!r.ok) {
+      await r.body?.cancel();
+      // Forbigående feil: ikke lagre dokumentet uten tekst – da ble det aldri hentet igjen før noen endret det
+      if (r.status === 429 || r.status >= 500) throw new Error(`Drive svarte ${r.status} på eksporten`);
+    }
   }
   const kr = await (await fetch(`https://www.googleapis.com/drive/v3/files/${f.id}/comments?pageSize=100&fields=comments(author(displayName),content,createdTime,modifiedTime,resolved,quotedFileContent(value),replies(author(displayName),content,createdTime))`, { headers: h })).json();
   const kommentarer = kr.error ? null : (kr.comments ?? []);
@@ -463,6 +473,13 @@ async function driveLagre(k: Konto, h: Record<string, string>, f: any, fast: boo
       lenke = excluded.lenke, tekst = excluded.tekst, kommentarer = excluded.kommentarer, hentet_at = now(), behandlet_at = null
     where innsamling.drive.endret is distinct from excluded.endret`;
   if (fast) await sql`update innsamling.drive set fast = true where id = ${f.id} and not fast`;
+}
+
+const DRIVE_MAKS = 15;   // filer per konto og runde
+/** Filene i lista som ikke er lagret, eller som er endret siden de ble lagret */
+export function driveNye<T extends { id: string; modifiedTime: string }>(filer: T[], kjente: { id: string; endret: Date | string | null }[]): T[] {
+  const sist = new Map(kjente.map((k) => [k.id, k.endret ? new Date(k.endret).getTime() : NaN]));
+  return filer.filter((f) => sist.get(f.id) !== new Date(f.modifiedTime).getTime());
 }
 
 async function drive(kontoer: Konto[], rapport: string[], naa = false) {
@@ -479,14 +496,26 @@ async function drive(kontoer: Konto[], rapport: string[], naa = false) {
       const u = new URL("https://www.googleapis.com/drive/v3/files");
       u.searchParams.set("q", `modifiedTime > '${fra.toISOString()}' and trashed = false and mimeType != 'application/vnd.google-apps.folder'`);
       u.searchParams.set("orderBy", "modifiedTime");
-      u.searchParams.set("pageSize", "15");
+      u.searchParams.set("pageSize", "100");
       u.searchParams.set("includeItemsFromAllDrives", "true");
       u.searchParams.set("supportsAllDrives", "true");
-      u.searchParams.set("fields", "files(id,name,mimeType,modifiedTime,webViewLink,owners(displayName),lastModifyingUser(displayName,me))");
-      const liste = await (await fetch(u, { headers: h })).json();
-      if (liste.error) throw new Error(`Drive: ${liste.error.message}`);
+      u.searchParams.set("fields", "nextPageToken,files(id,name,mimeType,modifiedTime,webViewLink,owners(displayName),lastModifyingUser(displayName,me))");
+      // Bla til det er funnet 15 nye eller endrede. Før ble bare de 15 første etter forrige dato hentet, og var alle dem lagret
+      // fra før (delte filer den andre kontoen har hentet, eller mange endret samtidig), kom kontoen aldri videre
+      // (feiljakt 2026-12-22-ko-edge-5).
+      // deno-lint-ignore no-explicit-any
+      const nye: any[] = [];
+      for (let side = 0; side < 10 && nye.length < DRIVE_MAKS; side++) {
+        const liste = await (await fetch(u, { headers: h })).json();
+        if (liste.error) throw new Error(`Drive: ${liste.error.message}`);
+        const filer = (liste.files ?? []) as { id: string; modifiedTime: string }[];
+        const kjente = await sql`select id, endret from innsamling.drive where id = any(${filer.map((f) => f.id)}::text[])`;
+        nye.push(...driveNye(filer, kjente as unknown as { id: string; endret: Date }[]));
+        if (!liste.nextPageToken) break;
+        u.searchParams.set("pageToken", liste.nextPageToken);
+      }
       let n = 0;
-      for (const f of liste.files ?? []) {
+      for (const f of nye.slice(0, DRIVE_MAKS)) {
         await driveLagre(k, h, f, false);
         n++;
       }
@@ -692,7 +721,7 @@ async function enTekst(rapport: string[]): Promise<boolean> {
   await sql`update innsamling.vedlegg set tekst_status = 'prøver', tekst_forsok = now() where id = ${v.id}`;
   const { data, error } = await lager.download(v.sti);
   if (error) { await sql`update innsamling.vedlegg set tekst_status = 'feil' where id = ${v.id}`; return true; }
-  const t = await tekstFraFil(new Uint8Array(await data.arrayBuffer()), v.mime ?? "", v.filnavn ?? "");
+  const t = utenNull(await tekstFraFil(new Uint8Array(await data.arrayBuffer()), v.mime ?? "", v.filnavn ?? ""));
   const ok = t && !t.startsWith("[kunne ikke");
   await sql`update innsamling.vedlegg set tekst = ${t.slice(0, 120000) || null}, tekst_status = ${ok ? "ok" : t ? "feil" : "tom (skannet?)"} where id = ${v.id}`;
   rapport.push(`tekst: ${v.filnavn}`);

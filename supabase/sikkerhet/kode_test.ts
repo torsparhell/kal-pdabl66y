@@ -29,8 +29,14 @@ Deno.test("Kjøringenes SQL: nettkøen, dynamisk SQL og sesjonskommandoer avvise
   const stoppet = (q: string) => m.del(q).some((s: string) => m.FORBUDT.test(m.forst(s)) || m.sperret(s));
   for (const q of ["select headers from net.http_request_queue", 'select * from net."http_request_queue"', 'select * from net.U&"http\\005frequest_queue"', "select/**/1; COMMIT", "-- x\nset role postgres",
     "/* a /* b */ */ do $$ begin end $$", "select query_to_xml('select 1',true,true,'')", "(((copy t to stdout", "select 1; reset role", "select * from net._http_response", "select public.kjoring_merk('retting','x')", "/* a /* b */ */ ( /* c */ copy t to stdout",
-    "create function pg_temp.f() returns void language plpgsql as $$ begin end $$", "create or replace procedure pg_temp.f() language sql as ''"]) krev(stoppet(q), "slapp gjennom: " + q);
-  for (const q of ["select id from tasks where t = 'commit; do it'", "insert into notes (t) values ('http_request_queue er nevnt i tekst')", "update tasks set done = true where id = 'x'", "create temp table x as select 1", "with a as (select 1) select * from a", "/* create */ select 1", "(select 1)"]) krev(!stoppet(q), "stoppet vanlig SQL: " + q);
+    "create function pg_temp.f() returns void language plpgsql as $$ begin end $$", "create or replace procedure pg_temp.f() language sql as ''",
+    // SQL gjemt ved at sperren og Postgres er uenige om hvor en streng eller kommentar slutter (ko-edge-1)
+    `select 1 as "'", (select count(*) from net.http_request_queue) as "'"`, "select 1 --\r, (select count(*) from net._http_response)", "-- x\rcommit",
+    "select E'a'\n'\\'', (select count(*) from net.http_request_queue), '...'", "select E'a' -- b\n -- c\n '\\'', (select count(*) from net.http_request_queue), ''",
+    "select $æ$ ' $æ$, (select count(*) from net.http_request_queue), $æ$ ' $æ$", "select 1 as æ$x$, (select count(*) from net.http_request_queue) as b$x$",
+    `select $${"a".repeat(90)}$ ' $${"a".repeat(90)}$, (select count(*) from net.http_request_queue), ' '`]) krev(stoppet(q), "slapp gjennom: " + q);
+  for (const q of ["select id from tasks where t = 'commit; do it'", "insert into notes (t) values ('http_request_queue er nevnt i tekst')", "update tasks set done = true where id = 'x'", "create temp table x as select 1", "with a as (select 1) select * from a", "/* create */ select 1", "(select 1)",
+    `select t as "Tors 'ting'" from tasks`, "select E'it\\'s http_request_queue'", "select $æ$commit; http_request_queue$æ$", "select 'a;b' as x; select 2 -- slutt"]) krev(!stoppet(q), "stoppet vanlig SQL: " + q);
 });
 
 Deno.test("E-post med instruks: selv om modellen lar seg lure, slipper bare trygge handlinger gjennom", async () => {

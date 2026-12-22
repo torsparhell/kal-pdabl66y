@@ -61,8 +61,9 @@ Deno.serve(async (req) => {
   const token = await jwt();
   const resultat: string[] = [];
   for (const e of mottakere) {
+    // Et kall som henger eller kaster, skal ikke hindre de andre enhetene i å få varselet (som i gjoreliste-push)
     const r = await fetch(`https://api.push.apple.com/3/device/${e.token}`, {
-      method: "POST",
+      method: "POST", signal: AbortSignal.timeout(15000),
       headers: {
         authorization: `bearer ${token}`, "apns-topic": TOPIC, "apns-push-type": "alert",
         "apns-priority": "10", "apns-collapse-id": samle.slice(0, 64),
@@ -71,7 +72,7 @@ Deno.serve(async (req) => {
         aps: { alert: { title: tittel, body: tekst.slice(0, 200) }, sound: "default", "thread-id": tabell },
         tabell, id: rad.id,
       }),
-    });
+    }).catch((err) => new Response(`feil ${(err as Error).name}`, { status: 599 }));
     if (r.ok) { resultat.push("ok"); continue; }
     const t = await r.text();
     if (r.status === 410 || /BadDeviceToken|Unregistered|DeviceTokenNotForTopic/.test(t)) {

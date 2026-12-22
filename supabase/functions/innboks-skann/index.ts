@@ -155,7 +155,9 @@ Deno.serve(async (req) => {
         await sql`insert into fiken.kjop_vedlegg_hash values (${r.uuid}, ${r.purchase_id}, ${r.fil}, ${await sha(buf)}, ${buf.length}) on conflict do nothing`;
         n++;
       } catch (e) {
-        await sql`insert into fiken.kjop_vedlegg_hash values (${r.uuid}, ${r.purchase_id}, ${r.fil}, ${"FEIL " + (e as Error).message}, 0) on conflict do nothing`;
+        // Bare når fila er borte for godt, merkes den. Før ble også «vent litt» og tidsavbrudd lagret som fingeravtrykk, og da ble
+        // vedlegget aldri sammenlignet med nye bilag (feiljakt 2026-12-22-ko-edge-8).
+        if (/^Fiken (400|404|410)$/.test((e as Error).message)) await sql`insert into fiken.kjop_vedlegg_hash values (${r.uuid}, ${r.purchase_id}, ${r.fil}, ${"FEIL " + (e as Error).message}, 0) on conflict do nothing`;
         feil++;
       }
     }
