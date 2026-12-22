@@ -52,6 +52,10 @@ struct MoteView: View {
             bodyDel1
             bodyDel2
         }
+        #if os(iOS)
+        // Åpnes appen igjen på dette møtet, står lista der han var (yt-mote-3, Rullested.swift)
+        .huskerRullested(moteId)
+        #endif
     }
 
     @ViewBuilder private var bodyDel1: some View {
