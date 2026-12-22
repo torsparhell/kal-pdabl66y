@@ -165,7 +165,8 @@ struct BlokkeringSkjerm: View {
 
     private func klokke(_ minutter: Binding<Int>) -> Binding<Date> {
         Binding(
-            get: { Calendar.current.startOfDay(for: .now).addingTimeInterval(Double(minutter.wrappedValue) * 60) },
+            // Klokkeslettet settes direkte: «midnatt + minutter» ble en time feil dagene klokka stilles
+            get: { Calendar.current.date(bySettingHour: minutter.wrappedValue / 60, minute: minutter.wrappedValue % 60, second: 0, of: .now) ?? .now },
             set: { d in
                 let k = Calendar.current.dateComponents([.hour, .minute], from: d)
                 minutter.wrappedValue = (k.hour ?? 0) * 60 + (k.minute ?? 0)
