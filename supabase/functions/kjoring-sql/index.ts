@@ -16,7 +16,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const EGNE = "^https://(oqdjxiokzjepznvhbvkn\\.supabase\\.co|api\\.fiken\\.no)/";
-const FORBUDT = /^(begin|start|commit|end|rollback|abort|savepoint|release|prepare|deallocate|execute|set|reset|discard|listen|unlisten|notify|copy|call|lock|do|declare|fetch|move|close)\b/i;
+const FORBUDT = /^(begin|start|commit|end|rollback|abort|savepoint|release|prepare|deallocate|execute|set|reset|discard|listen|unlisten|notify|copy|call|lock|do|declare|fetch|move|close|create(?!\s+(?:temp|temporary)\s+table\b))\b/i;
 // pg_net-køen og svarene kan inneholde nøkler fra andre jobber; query_to_xml o.l. kjører SQL bygget som tekst.
 const SPERRET = /http_request_queue|_http_response|http_collect_response|_await_response|query_to_xml|table_to_xml|cursor_to_xml|schema_to_xml|database_to_xml|kjoring_merk|kjoring_passord|pg_stat_statements|pg_stat_activity|dblink/i;
 // Tekst i strenger og kommentarer teller ikke (et funn i feiljakt_funn kan trygt NEVNE køen): bare selve SQL-en sjekkes.
@@ -67,7 +67,9 @@ export function del(tekst: string): string[] {
   ut.push(tekst.slice(start));
   return ut.map((s) => s.trim()).filter((s) => s.replace(/--[^\n]*|\/\*[\s\S]*?\*\//g, "").trim() !== "");
 }
-const forst = (s: string) => s.replace(/^(\s|--[^\n]*\n?|\/\*[\s\S]*?\*\/)+/, "").replace(/^\(+\s*/, "");
+// Kommentarer kan ligge inni hverandre i Postgres; utenTekst håndterer det (sikkerhetsprøvene 22.12.2026: et kall med nøstet
+// kommentar foran slapp forbi FORBUDT). Funksjoner («create function») er stengt fordi kroppen er tekst sperren ikke ser.
+const forst = (s: string) => utenTekst(s).replace(/^[\s(]+/, "");
 
 const svar = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { "content-type": "application/json" } });
 async function nektet(jobb: string, kode: string, melding: string, sporring: string) {

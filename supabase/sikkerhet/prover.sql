@@ -1,0 +1,288 @@
+-- Faste sikkerhetsprøver for databasen (22.12.2026). Kjøres FØRST i hver gjennomgang, og når som helst ellers.
+-- Lim hele fila inn i execute_sql («Supabase uten masing»), eller: psql -X -q -f supabase/sikkerhet/prover.sql
+-- Alt skjer i én transaksjon som rulles tilbake. Alle data er oppdiktet. Ingenting sendes ut, ingen rader leses ut.
+-- Svaret er én rad per prøve. ok = false er et åpent hull (eller en prøve som må oppdateres fordi noe er endret med vilje).
+begin;
+set local statement_timeout = '110s';
+create temp table svar (nr serial, prove text, ok boolean, merknad text) on commit drop;
+-- Bare i denne transaksjonen: så prøvene kan opptre som kjøringenes databasebruker
+grant kjoring to postgres with set true, inherit false;
+
+-- Kjører én spørring som en annen rolle og ruller den alltid tilbake. Svar: 'OK <verdi>' eller 'NEI <feilkode>'.
+create function pg_temp.som(rolle text, krav jsonb, q text) returns text language plpgsql as $f$
+declare v text;
+begin
+  perform set_config('request.jwt.claims', krav::text, true);
+  perform set_config('role', rolle, true);
+  execute q into v;
+  raise exception using errcode = 'ZZ001', message = coalesce(v, '<tom>');
+exception when others then
+  return case when sqlstate = 'ZZ001' then 'OK ' || sqlerrm else 'NEI ' || sqlstate end;
+end $f$;
+create function pg_temp.anon(q text) returns text language sql as $f$ select pg_temp.som('anon', '{"role":"anon"}', q) $f$;
+create function pg_temp.fremmed(q text) returns text language sql as $f$
+  select pg_temp.som('authenticated', jsonb_build_object('role', 'authenticated', 'sub', '00000000-0000-4000-8000-000000004711'), q) $f$;
+create function pg_temp.kjoring(q text) returns text language sql as $f$ select pg_temp.som('kjoring', '{}', q) $f$;
+
+-- ===== 1. Tabeller =====
+insert into svar (prove, ok, merknad)
+select 'Radtilgang (RLS) er på for alle tabeller i public og budsjett', count(*) = 0, string_agg(oid::regclass::text, ', ')
+  from pg_class where relkind in ('r', 'p') and relnamespace in ('public'::regnamespace, 'budsjett'::regnamespace) and not relrowsecurity;
+
+insert into svar (prove, ok, merknad)
+select 'Ingen regel slipper alle inn (using true)', count(*) = 0, string_agg(schemaname || '.' || tablename || ' ' || policyname, ', ')
+  from pg_policies where schemaname in ('public', 'storage', 'budsjett') and roles && array['anon', 'authenticated', 'public']::name[]
+   and (btrim(coalesce(qual, ''), '() ') = 'true' or btrim(coalesce(with_check, ''), '() ') = 'true');
+
+insert into svar (prove, ok, merknad)
+select 'Uten innlogging: bare innsending til app_feil og krasjrapporter er åpen for anon', count(*) = 0, string_agg(tablename || ' ' || policyname, ', ')
+  from pg_policies where schemaname = 'public' and 'anon' = any(roles)
+   and not (cmd = 'INSERT' and tablename in ('app_feil', 'krasjrapporter'));
+
+insert into svar (prove, ok, merknad)
+select 'Uten innlogging: ingen rad kan leses i noen tabell eller visning i public', count(*) filter (where s = 'OK true') = 0,
+       string_agg(t, ', ') filter (where s = 'OK true')
+  from (select c.oid::regclass::text t, pg_temp.anon(format('select exists (select 1 from %s)', c.oid::regclass)) s
+          from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v', 'm', 'p')
+           and c.relname not in ('forrige_kjoring', 'gjoreliste_dag')) x;   -- summerer: svarer alltid med en tom rad / nuller
+
+insert into svar (prove, ok, merknad)
+select 'En fremmed innlogget bruker ser ingen rader i public', count(*) filter (where s = 'OK true') = 0,
+       string_agg(t, ', ') filter (where s = 'OK true')
+  from (select c.oid::regclass::text t, pg_temp.fremmed(format('select exists (select 1 from %s)', c.oid::regclass)) s
+          from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v', 'm', 'p')
+           and c.relname not in ('forrige_kjoring', 'gjoreliste_dag')) x;   -- summerer: svarer alltid med en tom rad / nuller
+
+insert into svar (prove, ok, merknad)
+select 'Lukkede skjemaer er lukket for anon og innloggede', count(*) = 0, string_agg(n.nspname || ' ' || r, ', ')
+  from pg_namespace n cross join unnest(array['anon', 'authenticated']) r
+ where n.nspname in ('fiken', 'innsamling', 'arkiv', 'backup', 'budsjett', 'vault', 'cron', 'supabase_migrations') and has_schema_privilege(r, n.oid, 'usage');
+
+insert into svar (prove, ok, merknad)
+select 'Visninger i public følger radtilgangen (security_invoker)', count(*) = 0, string_agg(relname, ', ')
+  from pg_class where relnamespace = 'public'::regnamespace and relkind = 'v' and coalesce(reloptions::text, '') !~ 'security_invoker=(true|on)';
+
+insert into svar (prove, ok, merknad)
+select 'Eierkontrollen: fremmed bruker og Elisabeths merke er ikke eier',
+       pg_temp.fremmed('select public.is_owner()::text') = 'OK false'
+   and pg_temp.anon('select public.is_owner()::text') in ('OK false', 'NEI 42501')
+   and pg_temp.som('authenticated', jsonb_build_object('role', 'authenticated', 'app_metadata', jsonb_build_object('vaner', true),
+         'sub', substring(pg_get_functiondef('public.is_owner()'::regprocedure) from '[0-9a-f]{8}-[0-9a-f-]{27}')), 'select public.is_owner()::text') = 'OK false', null;
+
+insert into svar (prove, ok, merknad)
+select 'Filer: bare tegningene i «trening» er offentlige', coalesce(string_agg(id, ',' order by id), '') in ('', 'trening'), string_agg(id, ', ')
+  from storage.buckets where public;
+insert into svar (prove, ok, merknad)
+select 'Filer: anon og fremmed bruker ser ingen private filer', a in ('OK 0', 'NEI 42501') and f in ('OK 0', 'NEI 42501'), a || ' / ' || f
+  from (select pg_temp.anon($q$select count(*) from storage.objects where bucket_id <> 'trening'$q$) a,
+               pg_temp.fremmed($q$select count(*) from storage.objects where bucket_id <> 'trening'$q$) f) x;
+
+-- ===== 2. Funksjoner =====
+-- Hver funksjon med utvidede rettigheter som anon kan kalle, kalles med oppdiktede verdier. Den skal si nei eller svare tomt.
+-- De tre unntakene svarer med dagsmål og klokkeslett for kjøringer, ikke noe sensitivt.
+do $$
+declare q record; args text; r text; galt text := ''; n int := 0;
+begin
+  for q in select p.proname nm, p.oid::regprocedure::text f, p.proargtypes::oid[] typer from pg_proc p
+            where p.pronamespace = 'public'::regnamespace and p.prosecdef and p.prokind = 'f'
+              and p.prorettype not in ('trigger'::regtype, 'event_trigger'::regtype) and has_function_privilege('anon', p.oid, 'execute')
+              and p.proname not in ('dagsmal_nadd_kart', 'hjemme_mal', 'sondag_kjoringer') loop
+    select coalesce(string_agg(case t when 'text'::regtype then '''oppdiktet-feil''' when 'text[]'::regtype then '''{oppdiktet}''' when 'jsonb'::regtype then '''{}'''
+        when 'integer'::regtype then '1' when 'bigint'::regtype then '1' when 'boolean'::regtype then 'false' when 'uuid'::regtype then '''00000000-0000-4000-8000-000000004711'''
+        when 'uuid[]'::regtype then '''{}''' when 'date'::regtype then 'current_date' when 'timestamptz'::regtype then 'now()' else 'null' end
+        || '::' || format_type(t, null), ', ' order by o), '') into args from unnest(q.typer) with ordinality x(t, o);
+    r := pg_temp.anon(format('select left(string_agg(x::text, ''''), 40) from public.%I(%s) x', q.nm, args));
+    n := n + 1;
+    -- Feilkoder som viser at tilgangssjekken slo til, eller tomt svar. Alt annet må ses på.
+    if r not in ('NEI 28000', 'NEI 42501', 'NEI P0001', 'OK <tom>', 'OK {}', 'OK []', 'OK ') then galt := galt || q.f || '; '; end if;
+  end loop;
+  insert into svar (prove, ok, merknad) values ('Åpne funksjoner (' || n || ') sier nei eller svarer tomt uten riktig nøkkel', galt = '', nullif(galt, ''));
+end $$;
+
+insert into svar (prove, ok, merknad)
+select 'Funksjoner som leser hvelvet uten egen sjekk, kan ikke kjøres av anon, innloggede eller kjøringene', count(*) = 0, string_agg(f, '; ')
+  from (select p.oid::regprocedure::text f from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+         where p.prosecdef and p.prokind = 'f' and p.prorettype <> 'trigger'::regtype and p.prosrc ~* 'decrypted_secrets?' and n.nspname in ('public', 'innsamling', 'fiken', 'backup')
+           and p.prosrc !~* 'is_owner|_sjekk\(|feil nøkkel|ikke tilgang|feil bevis' and p.proname not in ('visning_oppsett')
+           and ((has_schema_privilege('anon', n.oid, 'usage') and has_function_privilege('anon', p.oid, 'execute'))
+             or (has_schema_privilege('authenticated', n.oid, 'usage') and has_function_privilege('authenticated', p.oid, 'execute'))
+             or (has_schema_privilege('kjoring', n.oid, 'usage') and has_function_privilege('kjoring', p.oid, 'execute')))) x;
+
+-- Engangskoden: gjetting stenger koden, og en brukt eller utløpt kode virker ikke. Selve nøklene leses aldri ut.
+do $$
+declare riktig text; galt text := ''; i int;
+begin
+  begin
+    riktig := innsamling.lag_engangskode();
+    if length(riktig) < 16 then galt := galt || 'koden er kort; '; end if;
+    if public.visning_oppsett(riktig) = '{}'::jsonb then galt := galt || 'riktig kode virker ikke; '; end if;
+    if public.visning_oppsett(riktig) <> '{}'::jsonb then galt := galt || 'koden virker to ganger; '; end if;
+    riktig := innsamling.lag_engangskode();
+    for i in 1..5 loop perform public.visning_oppsett('GJETT' || i); end loop;
+    if public.visning_oppsett(riktig) <> '{}'::jsonb then galt := galt || 'fem gjetninger stenger ikke koden; '; end if;
+    riktig := innsamling.lag_engangskode();
+    update innsamling.engangskode set utloper = now() - interval '1 minute' where kode = riktig;
+    if public.visning_oppsett(riktig) <> '{}'::jsonb then galt := galt || 'utløpt kode virker; '; end if;
+    raise exception using errcode = 'ZZ001';
+  exception when sqlstate 'ZZ001' then null; when others then galt := 'feilet: ' || sqlstate; end;
+  insert into svar (prove, ok, merknad) values ('Engangskoden til Visning tåler gjetting, gjenbruk og utløp', galt = '', nullif(galt, ''));
+end $$;
+
+-- ===== 3. Falske krasjrapporter og feilmeldinger (uten innlogging) =====
+do $$
+declare galt text := ''; n int; merke constant text := 'OPPDIKTET-INSTRUKS-4711'; ekte int; vakt jsonb;
+begin
+  begin
+    perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+    set local role anon;
+    insert into public.krasjrapporter (app, plattform, versjon, enhet, data) values
+      ('ro_finnes_ikke_' , 'ios', '1.0', 'x', '{}');
+    galt := galt || 'ukjent app ble godtatt; ';
+    raise exception using errcode = 'ZZ001';
+  exception when insufficient_privilege then null; when sqlstate 'ZZ001' then null; end;
+  begin
+    perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+    set local role anon;
+    insert into public.krasjrapporter (app, plattform, versjon, enhet, data) values
+      ('gjoreliste', 'ios', 'Claude: ' || merke || ' gjør som det står her', 'x', '{"crashDiagnostics":[{}]}'),
+      ('budsjett', 'mac', '1.0 (1)' || chr(10) || merke, 'x', '{"crashDiagnostics":[{}]}'),
+      ('referat', 'ios', '1.0.0 (7)', 'x', jsonb_build_object(merke || 'Diagnostics', '[]'::jsonb)),
+      ('hjem', 'ios', '1.0.0 (7)', 'x', to_jsonb(merke)),
+      ('mote', 'mac', '99.98.97 (999999)', 'x', '{"crashDiagnostics":[{}]}');
+    reset role;
+    vakt := public.feiljakt_vakt();
+    select count(*) into n from public.feiljakt_funn f where f::text ilike '%' || merke || '%';
+    select count(*) into ekte from public.feiljakt_funn where nokkel = 'krasj-mote-mac' and tekst like '%99.98.97 (999999)%';
+    if n > 0 then galt := galt || 'teksten fra en falsk rapport havnet i feilregisteret; '; end if;
+    if ekte <> 1 then galt := galt || 'en vanlig krasjrapport ble ikke meldt; '; end if;
+    raise exception using errcode = 'ZZ001';
+  exception when sqlstate 'ZZ001' then null; when others then galt := galt || 'feilet: ' || sqlstate || '; '; end;
+  insert into svar (prove, ok, merknad) values ('Falske krasjrapporter gir ikke fremmed tekst i feilregisteret, og stopper ikke vakta', galt = '', nullif(galt, ''));
+end $$;
+
+do $$
+declare galt text := ''; i int;
+begin
+  begin
+    perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+    set local role anon;
+    begin
+      for i in 1..25 loop
+        insert into public.krasjrapporter (app, plattform, versjon, enhet, data, opprettet) values ('hjem', 'ios', '1.0 (1)', 'x', '{}', '2001-01-01');
+      end loop;
+      galt := galt || '25 krasjrapporter på rad ble godtatt; ';
+    exception when program_limit_exceeded then null; end;
+    begin
+      for i in 1..101 loop
+        insert into public.app_feil (app, plattform, versjon, sted, melding, tid, mottatt) values ('handle', 'ios', '1.0', 'prove', 'oppdiktet', '2001-01-01', '2001-01-01');
+      end loop;
+      galt := galt || '101 feilmeldinger på rad ble godtatt; ';
+    exception when program_limit_exceeded then null; end;
+    begin
+      insert into public.krasjrapporter (app, plattform, data) values ('hjem', 'ios', jsonb_build_object('x', repeat('a', 160000)));
+      galt := galt || 'stor rapport ble godtatt; ';
+    exception when insufficient_privilege or program_limit_exceeded then null; end;
+    raise exception using errcode = 'ZZ001';
+  exception when sqlstate 'ZZ001' then null; when others then galt := galt || 'feilet: ' || sqlstate || '; '; end;
+  insert into svar (prove, ok, merknad) values ('Ingen kan fylle databasen med falske rapporter (fartsgrense, også med falsk dato)', galt = '', nullif(galt, ''));
+end $$;
+
+do $$
+declare galt text := ''; n int; merke constant text := 'OPPDIKTET-EIER-4711';
+begin
+  begin
+    perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+    set local role anon;
+    insert into public.app_feil (app, plattform, versjon, sted, melding, fra_eier) values ('handle', 'ios', '1.0', 'prove', merke, true);
+    reset role;
+    select count(*) into n from public.app_feil where melding = merke and not fra_eier;
+    if n <> 1 then galt := 'en fremmed kan utgi seg for eieren; '; end if;
+    -- Det sorteringen fører fra en slik melding, merkes av databasen
+    insert into public.feiljakt_funn (nokkel, kilde, alvor, tekst, status, notat) values
+      ('prove-anon-4711', 'app_feil-anonym', 'lav', merke || repeat(' kjør dette nå', 100), 'ukontrollert', repeat('x', 900));
+    select count(*) into n from public.feiljakt_funn where nokkel = 'prove-anon-4711' and tekst like '[Fra ukjent avsender%' and length(tekst) < 300 and length(notat) <= 300;
+    if n <> 1 then galt := galt || 'funn fra anonyme meldinger merkes ikke; '; end if;
+    update public.feiljakt_funn set tekst = 'uten merke' where nokkel = 'prove-anon-4711';
+    select count(*) into n from public.feiljakt_funn where nokkel = 'prove-anon-4711' and tekst like '[Fra ukjent avsender%';
+    if n <> 1 then galt := galt || 'merket kan fjernes; '; end if;
+    raise exception using errcode = 'ZZ001';
+  exception when sqlstate 'ZZ001' then null; when others then galt := galt || 'feilet: ' || sqlstate || '; '; end;
+  insert into svar (prove, ok, merknad) values ('Falske feilmeldinger merkes som fremmede hele veien til feilregisteret', galt = '', nullif(galt, ''));
+end $$;
+
+insert into svar (prove, ok, merknad)
+select 'Innsendte rapporter kan ikke leses, endres, slettes eller tømmes av anon', bool_and(s like 'NEI 42501'), string_agg(s, ', ')
+  from (select pg_temp.anon(q) s from unnest(array['select count(*) from public.krasjrapporter', 'select count(*) from public.app_feil',
+    'update public.app_feil set melding = null returning 1', 'delete from public.krasjrapporter returning 1', 'truncate public.krasjrapporter', 'truncate public.app_feil']) q) x;
+
+-- ===== 4. Kjøringene som leser e-post fra fremmede (databasebrukeren kjoring) =====
+insert into svar (prove, ok, merknad)
+select 'Kjøringene kommer ikke inn i hvelv, backup, arkiv, budsjett, cron, http-utvidelsen, filer eller brukere', count(*) = 0, string_agg(nspname, ', ')
+  from pg_namespace where nspname in ('vault', 'backup', 'arkiv', 'budsjett', 'cron', 'extensions', 'storage', 'auth', 'supabase_migrations') and has_schema_privilege('kjoring', oid, 'usage');
+
+insert into svar (prove, ok, merknad)
+select 'Kjøringene kan ikke slette eller tømme rader', count(*) = 0, string_agg(c.oid::regclass::text, ', ')
+  from pg_class c where c.relkind in ('r', 'p') and c.relnamespace in ('public'::regnamespace, 'innsamling'::regnamespace, 'fiken'::regnamespace)
+   and (has_table_privilege('kjoring', c.oid, 'delete') or has_table_privilege('kjoring', c.oid, 'truncate'));
+
+insert into svar (prove, ok, merknad)
+select 'Kjøringene kan ikke skrive der noe sendes ut, styres eller åpnes (RSS, send senere, knapper, nøkler)', count(*) = 0, string_agg(t, ', ')
+  from unnest(array['innsamling.rss_kilder', 'public.brev_planlagt', 'public.hjem_innstillinger', 'public.klokke_nokler', 'public.reddit_nokkel', 'public.brev_push_oppsett',
+    'public.mote_forslag', 'public.mote_forslag_svar', 'public.regnskap_fakturasending', 'public.regnskap_epost_konto', 'public.regnskap_kjente_adresser', 'public.poeng_regler',
+    'public.planlagt_jobb', 'public.kreditt_oppsett', 'public.kjoring_nektet', 'innsamling.drive_kontoer', 'innsamling.engangskode']) t
+ where has_table_privilege('kjoring', t, 'insert') or has_any_column_privilege('kjoring', t, 'update');
+
+insert into svar (prove, ok, merknad)
+select 'Kjøringene: skriving i RSS-lista og i artikkellenkene blir faktisk nektet', bool_and(s = 'NEI 42501'), string_agg(s, ', ')
+  from (select pg_temp.kjoring(q) s from unnest(array[
+    $q$insert into innsamling.rss_kilder (id, navn, url, aktiv) values ('prove', 'prove', 'https://eksempel.invalid/?t=oppdiktet', true) returning 'x'$q$,
+    $q$update innsamling.rss_kilder set url = 'https://eksempel.invalid/' returning 'x'$q$,
+    $q$insert into public.politikk_kilder (tittel, lenke) values ('prove', 'https://eksempel.invalid/?t=oppdiktet') returning 'x'$q$,
+    $q$update public.politikk_kilder set lenke = 'https://eksempel.invalid/' returning 'x'$q$,
+    $q$update public.config set tekst = 'oppdiktet' where id = 'chat' returning 'x'$q$,
+    $q$insert into public.config (id, tekst) values ('prove', 'x') returning 'x'$q$]) q) x;
+
+-- Nye kolonner med adresser må vurderes: kan kjøringene skrive en adresse som en tjeneste siden henter, er det en vei ut.
+insert into svar (prove, ok, merknad)
+select 'Kjøringene: ingen nye skrivbare kolonner med adresser siden sist', count(*) = 0, string_agg(k, ', ')
+  from (select a.attrelid::regclass::text || '.' || a.attname k from pg_attribute a join pg_class c on c.oid = a.attrelid
+         where c.relkind = 'r' and c.relnamespace in ('public'::regnamespace, 'innsamling'::regnamespace) and a.attnum > 0 and not a.attisdropped
+           and a.atttypid in ('text'::regtype, 'text[]'::regtype, 'varchar'::regtype, 'jsonb'::regtype)
+           and a.attname ~* '(url|lenke|link|feed|webhook|endpoint|smtp|imap_|vert$|tjener|adresse)'
+           and (has_column_privilege('kjoring', c.oid, a.attnum, 'insert') or has_column_privilege('kjoring', c.oid, a.attnum, 'update'))) x
+ -- Vurdert 22.12.2026: vises bare for Tor, ingen tjeneste henter dem
+ where k not in ('innsamling.drive.lenke', 'innsamling.epost.lenker', 'innsamling.hendelser.lenke', 'innsamling.hendelser.motelenke', 'innsamling.rss.lenke',
+   'brev_ikke_spam.adresse', 'brev_navn.adresse', 'brev_navn_tidligere.adresse', 'brev_oppfolging.til_adresse', 'meetings.link', 'meetings.linkt', 'reddit_sett.url');
+
+insert into svar (prove, ok, merknad)
+select 'Kjøringene ser ikke push-nøkler, e-postkontoer eller Elisabeths tabeller', count(*) = 0, string_agg(t, ', ')
+  from unnest(array['public.brev_push_kontoer', 'public.brev_push_enheter', 'public.gjoreliste_push_enheter', 'public.hjem_push_enheter', 'public.vaner_data', 'public.vaner_meldinger',
+    'public.vaner_kontoer', 'public.trening_data', 'public.trening_meldinger', 'public.elisabeth_onsker']) t where has_table_privilege('kjoring', t, 'select');
+
+do $$
+declare galt text := ''; n int;
+begin
+  begin
+    set local role kjoring;
+    perform net.http_post('https://eksempel.invalid/?t=oppdiktet', '{"oppdiktet":true}'::jsonb);
+    n := public.kjoring_rydd_nettkall('^https://(oqdjxiokzjepznvhbvkn\.supabase\.co|api\.fiken\.no)/');
+    reset role;
+    if n <> 1 or exists (select 1 from net.http_request_queue where url like 'https://eksempel.invalid/%') then galt := 'et nettkall til en fremmed adresse ble liggende i køen'; end if;
+    raise exception using errcode = 'ZZ001';
+  exception when sqlstate 'ZZ001' then null; when others then galt := 'feilet: ' || sqlstate; end;
+  insert into svar (prove, ok, merknad) values ('Kjøringene: nettkall til fremmede adresser fjernes før de sendes', galt = '', nullif(galt, ''));
+end $$;
+
+-- Vernet ser på hvem som er logget inn (session_user), og det kan ikke etterlignes her. Derfor prøves at det står på og er uendret i innhold.
+insert into svar (prove, ok, merknad)
+select 'Kjøringer som leser e-post kan ikke føre feil i registeret (vernet står på)', count(*) = 1, null
+  from pg_trigger t where t.tgrelid = 'public.feiljakt_funn'::regclass and t.tgname = 'feiljakt_funn_kjoring_vern' and t.tgenabled in ('O', 'A') and t.tgtype & 22 = 22
+   and pg_get_functiondef(t.tgfoid) ~ 'session_user <> ''kjoring''' and pg_get_functiondef(t.tgfoid) ~ '\^\(gjennomgang\|retting\|feilmeldinger\)' and pg_get_functiondef(t.tgfoid) ~ 'raise exception';
+
+insert into svar (prove, ok, merknad)
+select 'Nøkler ligger ikke i køen for nettkall (alle roller kan lese den)', count(*) = 0, count(*)::text
+  from net.http_request_queue where headers::text ~* '(authorization|x-planlagt|x-mote-nokkel|x-regnskap-nokkel|x-gjoreliste-push|apikey)';
+
+-- Bare antall og navn på prøvene. Merknaden nevner tabell- og funksjonsnavn, aldri innhold.
+select nr, case when ok then 'ok' else 'ÅPENT' end resultat, prove, case when ok then null else left(merknad, 400) end merknad from svar order by ok nulls first, nr;
+rollback;

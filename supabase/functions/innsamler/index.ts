@@ -229,7 +229,7 @@ async function tekstFraFil(bytes: Uint8Array, mime: string, navn: string): Promi
       return (text as string[]).map((s, i) => `\n\n<!-- side ${i + 1} -->\n\n${s}`).join("").trim();
     }
     if (mime.includes("wordprocessingml") || n.endsWith(".docx")) {
-      const mammoth = (await import("npm:mammoth@1.8.0")).default;
+      const mammoth = (await import("npm:mammoth@1.12.3")).default;
       const { Buffer } = await import("node:buffer");
       const r = await mammoth.extractRawText({ buffer: Buffer.from(bytes) });
       return r.value.trim();

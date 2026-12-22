@@ -23,7 +23,7 @@
 // Nøkkelen ligger i Vault (fiken_api_token) og hentes med fiken.token(). Ingen hemmeligheter i koden.
 import postgres from "npm:postgres@3.4.5";
 import { PDFDocument, StandardFonts, rgb } from "npm:pdf-lib@1.17.1";
-import * as XLSX from "npm:xlsx@0.18.5";
+import * as XLSX from "npm:@e965/xlsx@0.20.3";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 3 });
 const SUPA = Deno.env.get("SUPABASE_URL")!;

@@ -1,0 +1,107 @@
+# Prøver om nattkopien av databasen kan hentes tilbake, og kjører de faste sikkerhetsprøvene (Tor 22.12.2026).
+#
+# Hver søndag, og for hånd. Kopien låses opp og legges inn i en tom Supabase-database på GitHubs egen maskin, og bare
+# ANTALL sammenlignes med originalen. Loggen er offentlig: ingen innhold, ingen feiltekst. Originalen leses skrivebeskyttet.
+# Alt slettes i siste steg, og maskinen forsvinner etterpå. Ingen artefakter lastes opp. Kjører aldri på Tors maskiner.
+name: Backup → gjenopprettingsprøve
+
+on:
+  schedule:
+    - cron: "37 12 * * 0"   # etter nattkopien, som i praksis går 09:30–11:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: backup-prove
+  cancel-in-progress: false
+
+jobs:
+  sikkerhet:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Installer psql 17 og Deno
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -sSfo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-17 >/dev/null
+          npm install --silent --no-fund --prefix "$RUNNER_TEMP/deno" deno@2.9.9
+      - name: Excel-biblioteket er likt det SheetJS selv gir ut
+        run: |
+          mkdir -p "$RUNNER_TEMP/x" && cd "$RUNNER_TEMP/x"
+          curl -sSfo a.tgz https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz
+          npm pack --silent @e965/xlsx@0.20.3 >/dev/null
+          mkdir a b && tar xzf a.tgz -C a && tar xzf e965-xlsx-0.20.3.tgz -C b
+          for f in xlsx.js xlsx.mjs dist/cpexcel.js; do cmp "a/package/$f" "b/package/$f" && echo "lik: $f"; done
+      - name: Prøver for kode og dokumenter
+        run: |
+          D="$RUNNER_TEMP/deno/node_modules/.bin/deno"
+          "$D" test --no-check -A --node-modules-dir=none --no-lock supabase/sikkerhet/
+      - name: Prøver for databasen (bare antall i loggen)
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          U="$RUNNER_TEMP/prover.txt"
+          /usr/lib/postgresql/17/bin/psql "$DB_URL" -X -qAt -v ON_ERROR_STOP=1 -v VERBOSITY=sqlstate -f supabase/sikkerhet/prover.sql > "$U" 2>"$RUNNER_TEMP/prover.feil" \
+            || { echo "Prøvene kunne ikke kjøres ($(grep -oE 'ERROR: +[0-9A-Z]{5}' "$RUNNER_TEMP/prover.feil" | head -1))"; exit 1; }
+          OK=$(grep -c '|ok|' "$U" || true); AAPENT=$(grep -c '|ÅPENT|' "$U" || true)
+          echo "Prøver bestått: $OK. Ikke bestått: $AAPENT."
+          rm -f "$U" "$RUNNER_TEMP/prover.feil"
+          # Hvilke det er, står ikke her (loggen er offentlig): kjør supabase/sikkerhet/prover.sql i en chat.
+          [ "$AAPENT" = "0" ] && [ "$OK" -gt 20 ]
+
+  gjenoppretting:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        modus: [kopi, struktur]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Installer Postgres-verktøy 17
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -sSfo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-17 >/dev/null
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
+        with:
+          version: latest
+          github-token: ${{ github.token }}
+      - name: Start en tom Supabase-database
+        run: |
+          mkdir -p "$RUNNER_TEMP/tom" && cd "$RUNNER_TEMP/tom"
+          supabase init >/dev/null 2>&1
+          sed -i 's/^major_version = .*/major_version = 17/' supabase/config.toml
+          supabase db start >/dev/null 2>&1 || supabase db start >/dev/null
+          echo "Tom database er klar"
+      - name: Hent siste nattkopi
+        if: matrix.modus == 'kopi'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          D="$RUNNER_TEMP/gjenoppretting/last"; mkdir -p "$D"
+          ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" --jq '[.artifacts[] | select((.name | startswith("db-backup-")) and (.expired | not))] | sort_by(.created_at) | last | .workflow_run.id')
+          [ -n "$ID" ] && [ "$ID" != "null" ] || { echo "Det finnes ingen kopi"; exit 1; }
+          gh run download "$ID" -R "$GITHUB_REPOSITORY" -D "$D" >/dev/null
+          echo "Kopien er hentet"
+      - name: Hent tilbake og tell
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          PASSFRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: python3 .github/scripts/backup-prove.py ${{ matrix.modus }}
+      - name: Slett alt
+        if: always()
+        run: |
+          find "$RUNNER_TEMP/gjenoppretting" -type f -exec shred -u {} + 2>/dev/null || true
+          rm -rf "$RUNNER_TEMP/gjenoppretting"
+          cd "$RUNNER_TEMP/tom" && supabase stop --no-backup >/dev/null 2>&1 || true
+          echo "Kopien og databasen er slettet"

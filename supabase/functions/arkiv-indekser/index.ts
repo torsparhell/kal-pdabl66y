@@ -157,26 +157,26 @@ async function trekkUt(mime: string, bytes: Uint8Array): Promise<Uttrekk> {
     return { sider, medSidetall: true, delvis };
   }
   if (mime === DOCX) {
-    const mammoth = (await import("npm:mammoth@1.8.0")).default;
+    const mammoth = (await import("npm:mammoth@1.12.3")).default;
     const { Buffer } = await import("node:buffer");
     const r = await mammoth.extractRawText({ buffer: Buffer.from(bytes) });
     return { sider: [r.value ?? ""], medSidetall: false };
   }
   if (mime === PPTX) {
-    const { unzipSync, strFromU8 } = await import("npm:fflate@0.8.2");
+    const { unzipSync, strFromU8 } = await import("npm:fflate@0.8.4");
     const filer = unzipSync(bytes, { filter: (f: { name: string }) => /^ppt\/slides\/slide\d+\.xml$/.test(f.name) });
     const navn = Object.keys(filer).sort((a, b) => Number(a.match(/\d+/)![0]) - Number(b.match(/\d+/)![0]));
     return { sider: navn.map((n) => xmlTekst(strFromU8(filer[n]))), medSidetall: true };
   }
   if (mime === XLSX && bytes.length > XLSX_LETT_BYTES) {
-    const { unzipSync, strFromU8 } = await import("npm:fflate@0.8.2");
+    const { unzipSync, strFromU8 } = await import("npm:fflate@0.8.4");
     const filer = unzipSync(bytes, { filter: (f: { name: string }) => f.name === "xl/sharedStrings.xml" });
     const x = filer["xl/sharedStrings.xml"];
     const tekst = x ? xmlTekst(strFromU8(x).slice(0, MAKS_TEGN).replace(/<\/si>/g, "\n")) : "";
     return { sider: [tekst], medSidetall: false, delvis: "bare tekstene, ikke tallene (stort regneark)" };
   }
   if (mime === XLSX) {
-    const XLSXlib = await import("npm:xlsx@0.18.5");
+    const XLSXlib = await import("npm:@e965/xlsx@0.20.3");
     const bok = XLSXlib.read(bytes, { type: "array" });
     return { sider: bok.SheetNames.map((n: string) => `Ark: ${n}\n` + XLSXlib.utils.sheet_to_csv(bok.Sheets[n], { blankrows: false })), medSidetall: false };
   }

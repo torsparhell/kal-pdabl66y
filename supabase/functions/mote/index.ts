@@ -13,8 +13,8 @@
 // public.mote_send). Claude-nøkkelen ligger i ANTHROPIC_API_KEY (betalt per bruk, små beløp).
 import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { extractText, getDocumentProxy } from "npm:unpdf@0.12.1";
-import mammoth from "npm:mammoth@1.8.0";
-import { unzipSync, strFromU8 } from "npm:fflate@0.8.2";
+import mammoth from "npm:mammoth@1.12.3";
+import { unzipSync, strFromU8 } from "npm:fflate@0.8.4";
 import { Buffer } from "node:buffer";
 
 // KI-sperre (Tor 17.12.2026: «sett på noen sperrer … så du ikke raser av gårde med alle credittene mine»):
