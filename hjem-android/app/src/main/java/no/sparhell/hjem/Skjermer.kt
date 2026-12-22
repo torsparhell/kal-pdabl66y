@@ -538,7 +538,8 @@ fun InnstillingerDialog(m: HjemModell, lukk: () -> Unit) {
         onDismissRequest = lukk,
         confirmButton = { TextButton(onClick = lukk) { Text("Ferdig") } },
         dismissButton = {
-            TextButton(onClick = { if (m.venterVedUtlogging > 0) sporLoggUt = true else { m.loggUt(); lukk() } }) {
+            // En sletting i angre-boblen legges i køen først, ellers kom raden tilbake etter utlogging (som på iPhone, kontroll 22.12.2026)
+            TextButton(onClick = { m.fullforAngre(); if (m.venterVedUtlogging > 0) sporLoggUt = true else { m.loggUt(); lukk() } }) {
                 Text("Logg ut", color = MaterialTheme.colorScheme.error)
             }
         },

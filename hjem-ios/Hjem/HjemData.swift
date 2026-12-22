@@ -195,14 +195,16 @@ final class MacData: ObservableObject {
         // Avkryssinger som ikke rakk fram før appen ble lukket eller mistet nettet, sendes først (fl-hjem-01)
         for id in ventendeFullfor where id != angreOppgave?.id { await sendFullforing(id: id, tittel: nil) }
         guard !deler.isEmpty else { oppgaver = []; return }
-        let skjult = Set(ventendeFullfor)
         do {
-            let o = try await API.shared.hent([Oppgave].self, "tasks", query: [
+            let hentet = try await API.shared.hent([Oppgave].self, "tasks", query: [
                 URLQueryItem(name: "select", value: "id,t,p,d,dropped"),
                 URLQueryItem(name: "done", value: "eq.false"),
                 URLQueryItem(name: "or", value: "(" + deler.joined(separator: ",") + ")"),
                 URLQueryItem(name: "order", value: "d.asc.nullslast"),
-            ]).filter { $0.dropped != true && !skjult.contains($0.id) }   // det som står i angre-vinduet, kommer ikke tilbake
+            ])
+            // Leses ETTER hentingen: krysset han av mens den gikk, kom raden tilbake på skjermen (kontroll 22.12.2026)
+            let skjult = Set(ventendeFullfor)
+            let o = hentet.filter { $0.dropped != true && !skjult.contains($0.id) }   // det som står i angre-vinduet, kommer ikke tilbake
             if o != oppgaver { withAnimation(.snappy) { oppgaver = o } }
         } catch {}
     }
@@ -477,8 +479,11 @@ final class MacData: ObservableObject {
         }
         do {
             let d = try await API.shared.funksjon("julegave-kjopt", ["rad": r.rad, "kol": r.kol, "kjopt": kjopt, "navn": r.navn])
-            struct Svar: Decodable { var endret: Bool? }
-            if (try? JSONDecoder().decode(Svar.self, from: d))?.endret == true {
+            struct Svar: Decodable { var endret: Bool?; var feil: String? }
+            let svar = try? JSONDecoder().decode(Svar.self, from: d)
+            // Arket kan svare med en feil selv om kallet gikk bra: før sto krysset der som om det var lagret (kontroll 22.12.2026)
+            if let f = svar?.feil { throw APIError.http(0, f) }
+            if svar?.endret == true {
                 await lastJul()
                 Store.shared.visFeil("Julegavearket", "Arket har endret seg. Lista er lastet på nytt – kryss av igjen.",
                                      NSError(domain: "Julegavearket", code: 409), sted: "julegaver.endret")

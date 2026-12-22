@@ -7,8 +7,6 @@ struct HjemView: View {
     @State private var visTegn = false
     @State private var visInnst = false
     @Environment(\.scenePhase) private var fase
-    /// For angre-boblen etter avkryssing av et gjøremål (fl-hjem-01)
-    @ObservedObject private var data = MacData.shared
 
     var body: some View {
         NavigationStack {
@@ -42,40 +40,7 @@ struct HjemView: View {
                         .buttonStyle(.glassProminent)
                 }
             }
-            .overlay(alignment: .bottom) {
-                if let o = data.angreOppgave {
-                    // Gjøremål krysset av: samme boble som beskjeder og listerader (fl-hjem-01)
-                    HStack(spacing: 12) {
-                        Text("«\(o.t)» er krysset av").font(.subheadline)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Button("Angre") { data.angreFullfor() }.font(.subheadline.bold()).frame(minHeight: 44)
-                    }
-                    .padding(.horizontal, 18)
-                    .glassEffect(.regular.interactive(), in: .capsule)
-                    .padding(.bottom, 8)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                } else if let b = store.angreBeskjed {
-                    HStack(spacing: 12) {
-                        Text("Beskjeden \(b.fra.map { "fra \($0) " } ?? "")er fjernet").font(.subheadline)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Button("Angre") { store.angreFjern() }.font(.subheadline.bold()).frame(minHeight: 44)
-                    }
-                    .padding(.horizontal, 18)
-                    .glassEffect(.regular.interactive(), in: .capsule)
-                    .padding(.bottom, 8)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                } else if let r = store.angreRad {
-                    HStack(spacing: 12) {
-                        Text("«\(r.tekst)» er slettet").font(.subheadline)
-                            .fixedSize(horizontal: false, vertical: true)   // lange varer bryter i stedet for å kuttes (designgjennomgangen 20.12.2026)
-                        Button("Angre") { store.angreSletting() }.font(.subheadline.bold()).frame(minHeight: 44)
-                    }
-                    .padding(.horizontal, 18)
-                    .glassEffect(.regular.interactive(), in: .capsule)
-                    .padding(.bottom, 8)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
-            }
+            .overlay(alignment: .bottom) { AngreBobler() }
             .sheet(isPresented: $visTegn) { TegneView().environmentObject(store) }
             .sheet(isPresented: $visInnst) { InnstillingerView().environmentObject(store) }
         }
@@ -87,6 +52,58 @@ struct HjemView: View {
     }
 }
 
+/// Angre-boblen nederst: avkrysset gjøremål, fjernet beskjed, slettet rad og slettet sparemål. Ligger også på sidene som
+/// åpnes fra «Mer» – der er forsiden dekket, så boblen (og Angre) syntes ikke (kontroll 22.12.2026).
+struct AngreBobler: View {
+    @EnvironmentObject var store: Store
+    @ObservedObject private var data = MacData.shared
+    var body: some View {
+        if let o = data.angreOppgave {
+            // Gjøremål krysset av: samme boble som beskjeder og listerader (fl-hjem-01)
+            HStack(spacing: 12) {
+                Text("«\(o.t)» er krysset av").font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Angre") { data.angreFullfor() }.font(.subheadline.bold()).frame(minHeight: 44)
+            }
+            .padding(.horizontal, 18)
+            .glassEffect(.regular.interactive(), in: .capsule)
+            .padding(.bottom, 8)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        } else if let b = store.angreBeskjed {
+            HStack(spacing: 12) {
+                Text("Beskjeden \(b.fra.map { "fra \($0) " } ?? "")er fjernet").font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Angre") { store.angreFjern() }.font(.subheadline.bold()).frame(minHeight: 44)
+            }
+            .padding(.horizontal, 18)
+            .glassEffect(.regular.interactive(), in: .capsule)
+            .padding(.bottom, 8)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        } else if let r = store.angreRad {
+            HStack(spacing: 12) {
+                Text("«\(r.tekst)» er slettet").font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)   // lange varer bryter i stedet for å kuttes (designgjennomgangen 20.12.2026)
+                Button("Angre") { store.angreSletting() }.font(.subheadline.bold()).frame(minHeight: 44)
+            }
+            .padding(.horizontal, 18)
+            .glassEffect(.regular.interactive(), in: .capsule)
+            .padding(.bottom, 8)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        } else if let a = data.angreSparemal {
+            // Slettet sparemål, som på Mac (kontroll 22.12.2026)
+            HStack(spacing: 12) {
+                Text("Sparemålet «\(a.mal.navn.isEmpty ? "Mål" : a.mal.navn)» er slettet").font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Angre") { Task { await data.angreSlettSparemal() } }.font(.subheadline.bold()).frame(minHeight: 44)
+            }
+            .padding(.horizontal, 18)
+            .glassEffect(.regular.interactive(), in: .capsule)
+            .padding(.bottom, 8)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
+    }
+}
+
 // MARK: - Mer (Tor sa ja 20.12.2026)
 
 /// De samme delene som Mac har i sidepanelet, med de samme sidene (Seksjoner.swift er delt med Mac).
@@ -95,10 +112,10 @@ struct MerSeksjon: View {
     @EnvironmentObject var data: MacData
     var body: some View {
         Section {
-            NavigationLink { GjoremalView() } label: {
+            NavigationLink { GjoremalView().overlay(alignment: .bottom) { AngreBobler() } } label: {
                 LabeledContent { Text("\(data.oppgaver.count)").monospacedDigit() } label: { Label("Gjøremål", systemImage: "checkmark.circle") }
             }
-            NavigationLink { SparingView() } label: { Label("Sparing", systemImage: "chart.line.uptrend.xyaxis") }
+            NavigationLink { SparingView().overlay(alignment: .bottom) { AngreBobler() } } label: { Label("Sparing", systemImage: "chart.line.uptrend.xyaxis") }
             NavigationLink { JulegaverView() } label: { Label("Julegaver", systemImage: "gift") }
             NavigationLink { HusetView() } label: { Label("Huset", systemImage: "house") }
         }

@@ -35,7 +35,9 @@ final class Varsler: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         // Ingen «kjente» før første vellykkede henting, ellers blir alt nytt etter en start uten nett (feiljakt gj-b23-06)
         guard store.lastet else { return }
         let b = Set(store.beskjeder.map(\.id)), l = Set(store.liste.map(\.id))
-        defer { kjenteBeskjeder = b; kjenteListe = l }
+        // Det som er sett én gang, er kjent for alltid. Før ble en rad som var slettet og så angret, regnet som ny, og Mac-en
+        // varslet at den andre «la til» den (kontroll 22.12.2026)
+        defer { kjenteBeskjeder = (kjenteBeskjeder ?? []).union(b); kjenteListe = (kjenteListe ?? []).union(l) }
         guard pa, let kb = kjenteBeskjeder, let kl = kjenteListe else { return }
         for x in store.beskjeder where !kb.contains(x.id) && x.fra != store.hvem && store.erTilMeg(x) {
             send("Beskjed fra \(x.fra ?? "?")", x.tekst?.isEmpty == false ? x.tekst! : "Tegnet noe til deg ❤️")

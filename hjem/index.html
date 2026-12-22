@@ -786,6 +786,7 @@ R.julegaver=(f,el,hoyre)=>{
     const x=l.find(y=>y.rad==r.dataset.r&&y.kol==r.dataset.k);if(!x)return;const ny=!x.kjopt;
     const row=j.verdier[x.rad-1]||(j.verdier[x.rad-1]=[]);row[x.kol-1]=ny?"✓":"";haptikk();tegnFlis(f);
     try{const svar=await fn("julegave-kjopt",{rad:x.rad,kol:x.kol,kjopt:ny,navn:x.navn});
+      if(svar&&svar.feil)throw new Error(svar.feil); /* arket sa nei: før sto krysset der som om det var lagret (kontroll 22.12.2026) */
       if(svar&&svar.endret){await lastJul();tegnFlis(f);status("Arket har endret seg. Lista er lastet på nytt – kryss av igjen.",6000)}}
     catch(e){await lastJul();tegnFlis(f);feilStatus("Julegavearket",e,null)}
   });
@@ -804,7 +805,7 @@ let HA_TRYKK=0,HA_SIST=0;
 async function haKall(domene,tjeneste,data,etter){
   HA_TRYKK=Date.now();
   try{await fn("ha-tjeneste",{domene,tjeneste,data});haptikk();setTimeout(async()=>{await lastHA();oppdater(HA_TYPER)},etter||1200)}
-  catch(e){status("Home Assistant: "+e.message,4000)}
+  catch(e){status("Home Assistant: "+e.message,4000);await lastHA();oppdater(HA_TYPER)} /* tilbake til det Home Assistant faktisk står i, som i appene (kontroll 22.12.2026) */
 }
 R.lys=(f,el)=>{
   if(haIkkeKlar(el))return;
@@ -869,9 +870,9 @@ R.nedtelling=(f,el)=>{
       if(Date.now()>=s.slutt&&!s.ringt){s.ringt=true;alarm()}},1000);tegnFlis(f);
   });
 };
-let lydCtx,lydIv;
-function alarm(){try{lydCtx=lydCtx||new (window.AudioContext||window.webkitAudioContext)();if(lydCtx.state==="suspended")lydCtx.resume();const pip=()=>{const o=lydCtx.createOscillator(),g=lydCtx.createGain();o.frequency.value=880;g.gain.value=.2;o.connect(g);g.connect(lydCtx.destination);o.start();o.stop(lydCtx.currentTime+.25)};pip();lydIv=setInterval(pip,700);setTimeout(stoppAlarm,60000)}catch(e){}}
-function stoppAlarm(){clearInterval(lydIv)}
+let lydCtx,lydIv,lydT;
+function alarm(){stoppAlarm(); /* ringte en alarm fra før, ble den aldri stoppet når to gikk samtidig (kontroll 22.12.2026) */try{lydCtx=lydCtx||new (window.AudioContext||window.webkitAudioContext)();if(lydCtx.state==="suspended")lydCtx.resume();const pip=()=>{const o=lydCtx.createOscillator(),g=lydCtx.createGain();o.frequency.value=880;g.gain.value=.2;o.connect(g);g.connect(lydCtx.destination);o.start();o.stop(lydCtx.currentTime+.25)};pip();lydIv=setInterval(pip,700);lydT=setTimeout(stoppAlarm,60000)}catch(e){}}
+function stoppAlarm(){clearInterval(lydIv);clearTimeout(lydT)}
 
 /* værmål */
 function dagligVaer(){
@@ -955,7 +956,11 @@ function visFlisInnst(f){
       // Sparemålene ligger i innstillingen «sparemal», som på iPhone og Mac (gk-hjem-05). Gamle mål i flisoppsettet
       // flyttes dit første gang de endres.
       const ml=sparemal(f).map(m=>({...m,id:m.id||crypto.randomUUID()}));
-      const lagreMal=async()=>{await lagreInnst("sparemal",{mal:ml.map(m=>({...m,belop:+m.belop||0,dato:m.dato||null}))});if(c.mal){delete c.mal;lagreLayout()}tegnFlis(f)};
+      /* Bare målet som er endret, legges oppå det som ligger der nå – ikke hele lista slik den var da arket ble åpnet (som appene, kontroll 22.12.2026) */
+      const lagreMal=async id=>{const naa=D.innst?.sparemal?.mal;let L=ml;
+        if(naa&&naa.length){L=naa.map(m=>({...m,id:m.id||(ml.find(x=>x.navn===m.navn&&x.konto===m.konto)||{}).id||crypto.randomUUID()}));const i=L.findIndex(x=>x.id===id),m=ml.find(x=>x.id===id);
+          if(!m){if(i>=0)L.splice(i,1)}else if(i>=0)L[i]=m;else L.splice(Math.min(ml.indexOf(m),L.length),0,m)}
+        await lagreInnst("sparemal",{mal:L.map(m=>({...m,belop:+m.belop||0,dato:m.dato||null}))});if(c.mal){delete c.mal;lagreLayout()}tegnFlis(f)};
       const tegnMal=()=>{bg.querySelector("#mal-liste").innerHTML=ml.map((m,i)=>`<div class="gruppe" data-mi="${i}">
         <div class="grad"><span class="tx">Navn</span><input type="text" data-m="navn" value="${esc(m.navn||"")}" placeholder="F.eks. Platting"></div>
         <div class="grad"><span class="tx">Konto</span><select data-m="konto"><option value="alle" ${m.konto==="alle"?"selected":""}>Alle sparekontoene</option>${k.map(x=>`<option value="${esc(x.id)}" ${m.konto===x.id?"selected":""}>${esc(x.navn)}</option>`).join("")}</select></div>
@@ -963,22 +968,24 @@ function visFlisInnst(f){
         <div class="grad"><span class="tx">Innen (valgfritt)</span><input type="date" data-m="dato" value="${esc(m.dato||"")}"></div>
         <div class="grad"><button data-slett-mal style="color:var(--red);min-height:44px">Slett målet</button></div></div>`).join("");
         bg.querySelectorAll("[data-mi]").forEach(g=>{const i=+g.dataset.mi;
-          g.querySelectorAll("[data-m]").forEach(inp=>inp.onchange=()=>{ml[i][inp.dataset.m]=inp.value;lagreMal()});
+          g.querySelectorAll("[data-m]").forEach(inp=>inp.onchange=()=>{ml[i][inp.dataset.m]=inp.value;lagreMal(ml[i].id)});
           // Slett med angre i boblen (gk-hjem-17)
-          g.querySelector("[data-slett-mal]").onclick=()=>{const m=ml.splice(i,1)[0];tegnMal();lagreMal();
-            angreBoble("«"+(m.navn||"Målet")+"» er slettet",()=>{},()=>{ml.splice(i,0,m);tegnMal();lagreMal()})}});
+          g.querySelector("[data-slett-mal]").onclick=()=>{const m=ml.splice(i,1)[0];tegnMal();lagreMal(m.id);
+            angreBoble("«"+(m.navn||"Målet")+"» er slettet",()=>{},()=>{ml.splice(i,0,m);tegnMal();lagreMal(m.id)})}});
       };
       tegnMal();
       bg.querySelector("#nytt-mal").onclick=()=>{ml.push({id:crypto.randomUUID(),navn:"",konto:k[0]?.id||"alle",belop:"",dato:""});tegnMal()};
     }
     if(f.t==="gjoremal"){
       const fo=Object.assign({ids:[],hjem:true},D.innst?.festede_oppgaver||{});
-      bg.querySelector("#vis-hjem").onchange=async e=>{fo.hjem=e.target.checked;await lagreInnst("festede_oppgaver",fo);await lastOppgaver();oppdater(["gjoremal","husk"])};
+      /* Det som er festet på en annen enhet mens arket er åpent, skal ikke skrives over (kontroll 22.12.2026) */
+      const ferskFo=()=>Object.assign(fo,D.innst?.festede_oppgaver||{});
+      bg.querySelector("#vis-hjem").onchange=async e=>{ferskFo();fo.hjem=e.target.checked;await lagreInnst("festede_oppgaver",fo);await lastOppgaver();oppdater(["gjoremal","husk"])};
       let alle=[];
       const tegnO=()=>{const q=bg.querySelector("#sok-oppg").value.toLowerCase();
         const v=alle.filter(o=>!q||o.t.toLowerCase().includes(q)).sort((a,b)=>(fo.ids.includes(b.id)-fo.ids.includes(a.id))).slice(0,60);
         bg.querySelector("#oppg-liste").innerHTML=v.map(o=>`<label class="grad"><span class="tx">${esc(o.t)}<br><span class="muted" style="font-size:13px">${esc(o.p||"")}${o.d?" · "+esc(fristTekst(o.d)):""}</span></span><input type="checkbox" data-o="${esc(o.id)}" ${fo.ids.includes(o.id)?"checked":""}></label>`).join("")||`<div class="grad"><span class="tx muted">Ingen treff.</span></div>`;
-        bg.querySelectorAll("[data-o]").forEach(i=>i.onchange=async()=>{const id=i.dataset.o;fo.ids=i.checked?[...new Set([...fo.ids,id])]:fo.ids.filter(x=>x!==id);await lagreInnst("festede_oppgaver",fo);await lastOppgaver();oppdater(["gjoremal","husk"])})};
+        bg.querySelectorAll("[data-o]").forEach(i=>i.onchange=async()=>{const id=i.dataset.o;ferskFo();fo.ids=i.checked?[...new Set([...fo.ids,id])]:fo.ids.filter(x=>x!==id);await lagreInnst("festede_oppgaver",fo);await lastOppgaver();oppdater(["gjoremal","husk"])})};
       // Søket går mot serveren, så oppgaver utenfor de 400 første også kan festes (feiljakt gj-b24-12)
       let sokNr=0,sokT;
       const hentO=async()=>{const nr=++sokNr;const q=bg.querySelector("#sok-oppg").value.trim();

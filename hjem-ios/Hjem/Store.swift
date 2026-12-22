@@ -352,7 +352,9 @@ final class Store: ObservableObject {
         // (En vare fra handlelista fullføres av den felles koden.)
         if let forrige, forrige.id != r.id {
             if forrige.liste == "handle" { HandleLager.felles.fullforAngre() }
-            else { await iKo(VentendeEndring(art: .slett, tabell: "hjem_liste", radId: forrige.id)) }
+            // Uten å vente på nettet: slettet han tre rader på rad, tok den tredje over før den andre sto i boblen, og den
+            // andre ble aldri slettet (kontroll 22.12.2026)
+            else { iKoIBakgrunnen(VentendeEndring(art: .slett, tabell: "hjem_liste", radId: forrige.id)) }
         }
         if r.liste == "handle", let v = HandleLager.felles.varer.first(where: { $0.id == r.id }) { HandleLager.felles.slett(v) }
         withAnimation(.snappy) { liste.removeAll { $0.id == r.id }; angreRad = r }

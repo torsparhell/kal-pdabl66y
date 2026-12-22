@@ -477,7 +477,10 @@ Deno.serve(async (req) => {
         // Er arket endret siden appen lastet det (ny rad, flyttet gave), skrives ingenting: appen laster på nytt
         // (kodegjennomgang 21.12.2026, gk-hjem-03). Eldre apper uten navn skriver som før.
         if (typeof navn === "string") {
-          const v = ((await julegaver({ handling: "hent" })) as { verdier?: string[][] }).verdier || [];
+          const hent = (await julegaver({ handling: "hent" })) as { verdier?: string[][]; feil?: string };
+          // Arket svarte med en feil: si det, ikke «arket har endret seg» (kontroll 22.12.2026)
+          if (hent.feil) return svar({ feil: String(hent.feil) });
+          const v = hent.verdier || [];
           if (String(v[rad - 1]?.[kol - 3] ?? "").trim() !== navn.trim()) return svar({ endret: true });
         }
         return svar(await julegaver({ handling: "kjopt", rad, kol, verdi: !!kjopt }));
