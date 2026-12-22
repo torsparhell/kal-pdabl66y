@@ -30,22 +30,53 @@ struct EpostTopp: View {
                     .font(.headline)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                HStack(spacing: 0) {
-                    if item.erViktig { ViktigMerke().padding(.trailing, 6) }
-                    linje
-                    Spacer(minLength: 4)
-                    knapper
+                // Aldri linjeskift i mottakeren eller datoen (Tor 23.12.2026). Er det plass, står alt på én linje. Ellers får
+                // mottakeren hele bredden, og knappene står ved datoen
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 0) {
+                        viktig
+                        detaljknapp { (Text(mottakere).foregroundStyle(Theme.accent) + Text(" · " + dato).foregroundStyle(.secondary)).font(.subheadline) }
+                        Spacer(minLength: 4)
+                        knapper
+                    }
+                    toLinjer(mottakere, .subheadline)
+                    toLinjer(mottakere, .footnote)   // lange adresser uten navn, som bilagsadressen til Fiken
+                    toLinjer(mottakere, .caption)
+                    toLinjer(kortMottaker, .subheadline)
                 }
             }
         }
     }
 
-    private var linje: some View {
+    private var dato: String { DateText.topp(item.date) }
+
+    @ViewBuilder private var viktig: some View {
+        if item.erViktig { ViktigMerke().padding(.trailing, 6) }
+    }
+
+    /// Bare det etter «@» når adressen er lengre enn hele linja. Hele adressen står ett trykk unna
+    private var kortMottaker: String {
+        guard let krøll = mottakere.lastIndex(of: "@") else { return mottakere }
+        return "Til: " + mottakere[mottakere.index(after: krøll)...]
+    }
+
+    private func toLinjer(_ tekst: String, _ skrift: Font) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            detaljknapp { Text(tekst).font(skrift).foregroundStyle(Theme.accent) }
+                .padding(.vertical, -4)
+            HStack(spacing: 0) {
+                viktig
+                detaljknapp { Text(dato).font(.subheadline).foregroundStyle(.secondary) }
+                Spacer(minLength: 4)
+                knapper
+            }
+        }
+    }
+
+    private func detaljknapp<T: View>(@ViewBuilder _ tekst: () -> T) -> some View {
         Button(action: visDetaljer) {
-            // Én sammensatt tekst: blir det trangt, brytes den over to linjer i stedet for å kuttes
-            (Text(mottakere).foregroundStyle(Theme.accent)
-                + Text(" · " + DateText.topp(item.date)).foregroundStyle(.secondary))
-                .font(.subheadline)
+            // Bare med svært stor skrift, der ingen av de fem passer, brytes teksten – den kuttes aldri
+            tekst()
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(minHeight: 32)
@@ -62,8 +93,9 @@ struct EpostTopp: View {
         ReplyButton(item: item, message: message, compose: $compose) {
             Image(systemName: "arrowshape.turn.up.left")
                 .foregroundStyle(Theme.accent)
-                .frame(width: 44, height: 32)
+                .frame(width: 44, height: 44)   // trykkflaten; tar 32 av høyden
                 .contentShape(Rectangle())
+                .padding(.vertical, -6)
         }
         .buttonStyle(.plain)
         Menu {
@@ -86,8 +118,9 @@ struct EpostTopp: View {
         } label: {
             Image(systemName: "ellipsis")
                 .foregroundStyle(.secondary)
-                .frame(width: 44, height: 32)
+                .frame(width: 44, height: 44)   // trykkflaten; tar 32 av høyden
                 .contentShape(Rectangle())
+                .padding(.vertical, -6)
         }
         .accessibilityLabel("Valg for denne e-posten")
     }

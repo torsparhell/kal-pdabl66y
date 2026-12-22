@@ -300,10 +300,11 @@ struct SettingsView: View {
             Picker("Søk", selection: $settings.searchPlacement) {
                 ForEach(SearchPlacement.allCases) { Text($0.label).tag($0) }
             }
+            Toggle("Søk i vedlegg", isOn: $settings.sokIVedlegg)
         } header: {
             Text("Søk")
         } footer: {
-            Text("Søkefeltet i topplinjen ved siden av «Innboks», en søkeknapp øverst i menyen til høyre, eller begge deler. Mens du skriver, får søkefeltet hele linjen.")
+            Text("Søkefeltet i topplinjen ved siden av «Innboks», en søkeknapp øverst i menyen til høyre, eller begge deler. Mens du skriver, får søkefeltet hele linjen.\n\n**Søk i vedlegg** finner også ord som bare står inne i en PDF eller et annet vedlegg. Samme valg som bindersen under søkefeltet. Filnavn søkes det alltid i.")
         }
 
         VisningSeksjon(angre: $angre)

@@ -70,6 +70,14 @@ private struct GeneralPane: View {
                 Toggle("Samle samtaler", isOn: $settings.groupThreads)
                 Toggle("Fiken-knapp i innboksen", isOn: $settings.fikenILista)
             }
+            Section {
+                Toggle("Søk i vedlegg", isOn: $settings.sokIVedlegg)
+            } header: {
+                Text("Søk")
+            } footer: {
+                Text("Finner også ord som bare står inne i en PDF eller et annet vedlegg. Filnavn søkes det alltid i.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
             VisningSeksjon(angre: $angre)
             Section {
                 TextField("Fiken-adressen til NLF Oslo", text: $settings.fikenAddress)

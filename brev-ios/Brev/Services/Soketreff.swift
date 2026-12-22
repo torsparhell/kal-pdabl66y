@@ -22,6 +22,20 @@ enum Søketekst {
         return ut
     }
 
+    /// Begynner et ord i `tekst` med `ord`? «leder» treffer «leder@…», «Leder,» og «lederen», ikke «nestleder» (Tor 23.12.2026).
+    /// Begge må være normalisert. Begynner søket med et tegn («@lag»), holder det at det står der.
+    static func starterOrd(_ ord: String, i tekst: String) -> Bool {
+        guard let første = ord.first, var r = tekst.range(of: ord) else { return false }
+        guard første.isLetter || første.isNumber else { return true }
+        while r.lowerBound != tekst.startIndex {
+            let før = tekst[tekst.index(before: r.lowerBound)]
+            if !før.isLetter, !før.isNumber { return true }
+            guard let neste = tekst.range(of: ord, range: tekst.index(after: r.lowerBound)..<tekst.endIndex) else { return false }
+            r = neste
+        }
+        return true
+    }
+
     /// Brødteksten til indeksen: uten sporingslenker og andre «ord» på over 80 tegn, som bare tar plass
     static func brødtekst(_ tekst: String, maks: Int = 30_000) -> String {
         var ut = ""
@@ -120,6 +134,113 @@ enum Søketreff {
         return ut.enumerated().sorted { a, b in
             a.element.date != b.element.date ? a.element.date > b.element.date : a.offset < b.offset
         }.map(\.element)
+    }
+}
+
+// MARK: - Hva som hører med i treffene (Tor 23.12.2026)
+
+/// Gmail søker selv inne i PDF-er, og «Alle e-poster» har også sendte og kladder. Før sto derfor e-poster Tor selv hadde
+/// sendt, i et søk fra Innboks, og protokoller der ordet bare sto inne i vedlegget.
+enum Søkeutvalg {
+    /// Ligger bare i Sendt eller Kladd. En e-post til deg selv er også mottatt.
+    static func bareSendt(_ item: MailItem) -> Bool {
+        if item.folder == "INBOX" { return false }
+        if item.erKladd || MailStore.erSendtMappe(item.folder) { return true }
+        guard item.fraMeg else { return false }
+        return !(MailItem.all(item.info.toAddresses) + MailItem.all(item.info.ccAddresses))
+            .contains { MailItem.egneAdresser.contains($0.address.lowercased()) }
+    }
+
+    private static func viserTil(_ item: MailItem) -> Set<String> {
+        Set(((item.info.references ?? []).map(\.description) + [item.info.inReplyTo?.description].compactMap { $0 })
+            .compactMap { Søketreff.messageID($0) })
+    }
+
+    /// Søk fra innboksen: sendte e-poster er bare med når samtalen også har mottatt e-post. `sammen`: treffene som alt vises.
+    /// `slåOpp` finner e-postene et svar viser til. Er en av dem ukjent (ikke i indeksen ennå), blir svaret stående.
+    static func mottatt(_ funnet: [MailItem], sammen: [MailItem] = [],
+                        slåOpp: ([String], Set<UUID>) async -> [MailItem]) async -> [MailItem] {
+        let sendte = funnet.filter(bareSendt)
+        guard !sendte.isEmpty else { return funnet }
+        var samtaler = Set<String>()
+        for m in funnet + sammen where !bareSendt(m) {
+            samtaler.formUnion(viserTil(m))
+            if let id = Søketreff.messageID(m) { samtaler.insert(id) }
+        }
+        let trengs = Set(sendte.filter { !$0.erKladd }.flatMap { viserTil($0) }).subtracting(samtaler)
+        var kjent = Set<String>()
+        let alle = Array(trengs)
+        for start in stride(from: 0, to: alle.count, by: 400) {
+            for p in await slåOpp(Array(alle[start..<min(start + 400, alle.count)]), Set(sendte.map(\.accountID))) {
+                guard let id = Søketreff.messageID(p) else { continue }
+                kjent.insert(id)
+                if !bareSendt(p) { samtaler.insert(id) }
+            }
+        }
+        return funnet.filter { i in
+            guard bareSendt(i) else { return true }
+            if i.erKladd { return false }
+            let ider = viserTil(i)
+            if let id = Søketreff.messageID(i), samtaler.contains(id) { return true }
+            return ider.contains { samtaler.contains($0) || !kjent.contains($0) }
+        }
+    }
+
+    static func harVedlegg(_ item: MailItem) -> Bool {
+        item.info.parts.contains { $0.disposition?.lowercased() == "attachment" || !($0.filename ?? "").isEmpty }
+    }
+
+    /// Serveren sier ikke hvor ordet sto. Står det i emne, navn, adresse, filnavn eller teksten, er treffet sikkert. Ellers
+    /// sto det bare i et vedlegg (`iVedlegg` av), eller midt i et ord: vanlige e-postservere (`delstreng`) finner «nestleder»
+    /// på «leder», Gmail gjør ikke det. `usikre`: teksten må hentes for å vite det (`avgjør`).
+    static func riktige(_ funnet: [MailItem], _ spørring: MailSearchQuery, iVedlegg: Bool = false, delstreng: Set<UUID> = [],
+                        indeks: Epostindeks) async -> (sikre: [MailItem], usikre: [MailItem]) {
+        // fra:/til:/emne: står i hodet, som alltid er hentet. En hel adresse skal være nøyaktig den adressen
+        let funnet = funnet.filter { (!delstreng.contains($0.accountID) && !spørring.harAdresse) || spørring.hodetPasser($0) }
+        guard !(spørring.words + spørring.phrases).isEmpty else { return (funnet, []) }
+        let sjekk = funnet.filter { (delstreng.contains($0.accountID) || (!iVedlegg && harVedlegg($0))) && !spørring.matches($0) }
+        guard !sjekk.isEmpty else { return (funnet, []) }
+        let svar = await indeks.iTeksten(spørring, sjekk)
+        let sjekkes = Set(sjekk.map(\.id))
+        return (funnet.filter { !sjekkes.contains($0.id) || svar.treff.contains($0.id) },
+                sjekk.filter { i in
+                    guard !svar.treff.contains(i.id) else { return false }
+                    // Indeksen har bare de første 30 000 tegnene
+                    return svar.ukjent.contains(i.id) || (MailService.tekstdel(i.info.parts)?.size ?? 0) > 30_000
+                })
+    }
+
+    /// Henter teksten (aldri vedleggene) i de usikre, og legger den i indeksen så neste søk vet det med en gang
+    static func avgjør(_ usikre: [MailItem], _ spørring: MailSearchQuery, tjenester: [UUID: MailService],
+                       indeks: Epostindeks) async -> (treff: [MailItem], ok: Bool) {
+        struct Sted: Hashable { var konto: UUID; var mappe: String }
+        var ut: [MailItem] = [], ok = true
+        for (sted, items) in Dictionary(grouping: usikre, by: { Sted(konto: $0.accountID, mappe: $0.folder) }) {
+            guard !Task.isCancelled else { return (ut, false) }
+            guard let t = tjenester[sted.konto], let tekster = try? await t.tekster(items, in: sted.mappe) else { ok = false; continue }
+            var hentet: [(item: MailItem, tekst: String?)] = []
+            for i in items {
+                guard let tekst = tekster[i.id] else { ok = false; continue }
+                hentet.append((item: i, tekst: tekst))
+                if let tekst, spørring.matches(i, tekst: Søketekst.brødtekst(tekst, maks: 400_000)) { ut.append(i) }
+            }
+            await indeks.settTekst(hentet)
+        }
+        return (ut, ok)
+    }
+}
+
+/// Om lista skal gli ved en endring. Noen få rader (arkivert, ny e-post) glir; byttes hele lista, som når søket åpnes eller
+/// lukkes, gjør den det ikke: da fór hundrevis av rader over skjermen (Tor 23.12.2026)
+final class Radendring {
+    private var ider: [String] = []
+    private var glir = false
+    func skalGli(_ nye: [String]) -> Bool {
+        guard nye != ider else { return glir }
+        let a = Set(ider), b = Set(nye)
+        glir = !ider.isEmpty && !nye.isEmpty && a.symmetricDifference(b).count <= 12
+        ider = nye
+        return glir
     }
 }
 

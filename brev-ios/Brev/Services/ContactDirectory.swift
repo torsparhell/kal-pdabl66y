@@ -228,6 +228,12 @@ final class ContactDirectory: ObservableObject {
         return ny
     }
 
+    /// De samme med poengene, til kontaktforslagene i søket
+    var kjenteMedPoeng: [Kjent] {
+        lastKjente()
+        return Array(kjente.values)
+    }
+
     /// Adressene (små bokstaver) `harSkrevetMed` svarer ja på – til utregninger utenfor hovedtråden (yt-brev-14)
     func skrevetMedAdresser() -> Set<String> {
         lastKjente()

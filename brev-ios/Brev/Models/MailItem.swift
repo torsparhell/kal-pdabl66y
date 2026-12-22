@@ -27,6 +27,13 @@ struct MailItem: Identifiable, Hashable, Sendable {
         return list.count > 1 ? "\(shown) +\(list.count - 1)" : shown
     }
 
+    /// Navnet på raden i et søk. Dine egne viser mottakeren, som i Gmail – før sto det bare ditt eget navn på alle
+    /// (Tor 23.12.2026). nil = avsenderen vises som vanlig
+    var navnISok: String? {
+        if erKladd { return "Kladd: " + recipientName }
+        return fraMeg ? "Til: " + recipientName : nil
+    }
+
     init?(accountID: UUID, info: MessageInfo) {
         guard let uid = info.uid else { return nil }
         self.accountID = accountID

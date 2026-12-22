@@ -47,7 +47,13 @@ struct InboxView: View {
     @State private var didInitialRefresh = false
     @State private var searchText = ""
     @State private var searchFocused = false
+    /// Forslagene under søkefeltet. De blir stående når rulling legger ned tastaturet, og går bort når du velger et av dem,
+    /// trykker Søk eller krysset. Før fulgte de tastaturet, så det å rulle i dem avsluttet søket (Tor 23.12.2026)
+    @State private var visForslag = false
+    /// Søket er åpent, med eller uten tastatur
+    private var soker: Bool { searchFocused || visForslag || isSearchActive }
     @State private var searchScope: SearchScope = .current
+    @State private var radendring = Radendring()
     /// Søket som sto oppe sist (som i Spark): vises igjen når appen åpnes, uansett hvor lenge siden
     @AppStorage("brev.activeSearch") private var savedSearch = ""
     @AppStorage("brev.activeSearchScope") private var savedSearchScope = SearchScope.current.rawValue
@@ -84,7 +90,7 @@ struct InboxView: View {
                 } detail: {
                     NavigationStack {
                         if let item = path.last {
-                            MessageDetailView(itemID: item.id, start: item, compose: $compose, path: $path)
+                            MessageDetailView(itemID: item.id, start: item, fraSok: isSearchActive, compose: $compose, path: $path)
                                 .id(item.id)
                         } else {
                             ContentUnavailableView("Ingen e-post valgt", systemImage: "envelope",
@@ -98,7 +104,7 @@ struct InboxView: View {
                 NavigationStack(path: $path) {
                     innhold
                         .navigationDestination(for: MailItem.self) { item in
-                            MessageDetailView(itemID: item.id, start: item, compose: $compose, path: $path)
+                            MessageDetailView(itemID: item.id, start: item, fraSok: isSearchActive, compose: $compose, path: $path)
                         }
                 }
             }
@@ -325,16 +331,16 @@ struct InboxView: View {
                 .sharedBackgroundVisibility(.hidden)
             // I topplinjen står søket som et felt du trykker på. Mens du søker, får selve søkefeltet
             // en egen linje i full bredde over lista, så du ser hva du skriver (Tor 2.12.2026).
-            if settings.searchPlacement.showsField && !(searchFocused || isSearchActive) {
+            if settings.searchPlacement.showsField && !soker {
                 ToolbarItem(placement: .topBarLeading) { searchOpener }
                     .sharedBackgroundVisibility(.hidden)
             }
         }
         // Søkeknapp øverst i søylen (innstillingen «Søk», Tor 1.12.2026)
-        if !showCalendar && !velger && settings.searchPlacement.showsButton && !(isSearchActive || searchFocused) {
+        if !showCalendar && !velger && settings.searchPlacement.showsButton && !soker {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
-                    withAnimation(.snappy) { searchFocused = true }
+                    searchFocused = true   // uten animasjon: hele lista fór over skjermen (Tor 23.12.2026)
                 } label: {
                     Image(systemName: "magnifyingglass")
                 }
@@ -343,14 +349,13 @@ struct InboxView: View {
             }
         }
         // Avslutt søket og gå tilbake dit du kom fra (øverst i sidemenyen mens du søker)
-        if !showCalendar && !velger && (isSearchActive || searchFocused) {
+        if !showCalendar && !velger && soker {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
-                    withAnimation(.snappy) {
-                        searchFocused = false
-                        searchText = ""
-                        savedSearch = ""
-                    }
+                    visForslag = false
+                    searchFocused = false
+                    searchText = ""
+                    savedSearch = ""
                 } label: {
                     Image(systemName: "xmark")
                 }
@@ -492,21 +497,20 @@ struct InboxView: View {
         // Samtalene regnes ut én gang per tegning, ikke for hver rad (Tor 7.12.2026: Søppelpost hakket ved
         // rulling – hver rad filtrerte og hashet hele lista på nytt, så det ble rader × e-poster for hver ny linje)
         let samtaler = threaded
-        // ScrollViewReader: søkefeltet ligger øverst i lista. Står lista rullet ned (f.eks. etter arkivering),
-        // ble feltet lagt inn utenfor skjermen og kom aldri fram – rull til toppen når søket åpnes (Tor 10.12.2026)
-        return ScrollViewReader { rulle in
+        // Søkefeltet på egen linje i full bredde mens du søker (Tor 2.12.2026). Det står fast over lista: som rad i den
+        // rullet det bort med treffene (Tor 23.12.2026)
+        return VStack(spacing: 0) {
+        if soker {
+            searchField
+                .padding(EdgeInsets(top: 4, leading: 16, bottom: 6, trailing: 16))
+                .background(Theme.background)
+        }
+        // Rull til toppen når søket åpnes, så forslagene synes (Tor 10.12.2026)
+        ScrollViewReader { rulle in
         List {
-            // Søkefeltet på egen linje øverst i lista mens du søker, i full bredde (Tor 2.12.2026)
-            if searchFocused || isSearchActive {
-                searchField
-                    .id(Self.sokefeltID)
-                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 2, trailing: 16))
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Theme.background)
-            }
             // Ett gjøremål øverst, valgt for å få deg i gang (Tor 4.12.2026). Én lav linje i lista, ikke i topplinja,
             // så søkefeltet til høyre for «Innboks» får beholde plassen.
-            if visNesteGjoremal, !isSearchActive, !searchFocused, !isFolderScope, mail.scope != .snoozed, mail.scope != .flagged,
+            if visNesteGjoremal, !soker, !isFolderScope, mail.scope != .snoozed, mail.scope != .flagged,
                let oppgave = neste.oppgave {
                 NesteGjoremalRad(oppgave: oppgave)
                     .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 16))
@@ -518,31 +522,9 @@ struct InboxView: View {
 
             feilRader
 
-            if searchFocused || isSearchActive {
-                // Én kompakt linje: hvor det søkes + antall treff (Tor 30.11)
-                HStack(spacing: 10) {
-                    Picker("Søk i", selection: $searchScope) {
-                        Text(title).tag(SearchScope.current)
-                        Text("Alle mapper").tag(SearchScope.all)
-                    }
-                    .pickerStyle(.segmented)
-                    .fixedSize()
-                    Spacer(minLength: 4)
-                    if isSearchActive {
-                        if mail.isSearching { ProgressView().controlSize(.small) }
-                        Text(shortSearchStatus)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)   // aldri ellipse (gk-brev-2-09)
-                            .accessibilityLabel(searchStatus)
-                    }
-                }
-                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
-                .listRowSeparator(.hidden)
-                .listRowBackground(Theme.background)
-            }
+            sokevalg
 
-            if searchFocused {
+            if visForslag {
                 searchSuggestionRows
             }
 
@@ -581,7 +563,7 @@ struct InboxView: View {
             }
         }
         // Lista lukker seg rolig etter en rad som er sveipet eller arkivert bort
-        .animation(reduceMotion ? nil : .smooth(duration: 0.38), value: samtaler.rows.map(\.id))
+        .animation(reduceMotion || !radendring.skalGli(samtaler.rows.map(\.id)) ? nil : .smooth(duration: 0.38), value: samtaler.rows.map(\.id))
         .onChange(of: searchText) { _, text in
             // Lagres bare etter oppstart, så et tomt felt ved start ikke sletter forrige søk
             if didInitialRefresh { savedSearch = text.trimmingCharacters(in: .whitespaces).isEmpty ? "" : text }
@@ -590,13 +572,14 @@ struct InboxView: View {
         // Koble til søket og frisk opp indeksen når du begynner å søke
         .onChange(of: searchFocused) { _, focused in
             guard focused else { return }
+            visForslag = true
             mail.forberedSøk()
             Task { @MainActor in
                 await Task.yield()
-                withAnimation(reduceMotion ? nil : .snappy) { rulle.scrollTo(Self.sokefeltID, anchor: .top) }
+                rulle.scrollTo(Self.sokefeltID, anchor: .top)
             }
         }
-        .task(id: "\(searchText)|\(searchScope.rawValue)|\(title)") {
+        .task(id: "\(searchText)|\(searchScope.rawValue)|\(title)|\(settings.sokIVedlegg)") {
             guard !searchText.trimmingCharacters(in: .whitespaces).isEmpty else {
                 if path.isEmpty { mail.clearSearch() }
                 return
@@ -612,7 +595,7 @@ struct InboxView: View {
         .overlay {
             // Ikke over forslagene mens du skriver
             // Samtalene fra toppen av mailList, ikke regnet ut på nytt (gj-b10-03)
-            if isSearchActive && samtaler.rows.isEmpty && !mail.isSearching && !searchFocused {
+            if isSearchActive && samtaler.rows.isEmpty && !mail.isSearching && !visForslag {
                 ContentUnavailableView.search(text: searchText)
             } else if !isSearchActive && samtaler.rows.isEmpty {
                 if mail.isLoading || (isFolderScope && mail.loadingFolder != nil) {
@@ -633,6 +616,44 @@ struct InboxView: View {
                 }
             }
         }
+        }
+        }
+        // Tett flate bak tittelen: uten den rullet radene rett gjennom «Innboks» og poengene (Tor 23.12.2026)
+        .overlay(alignment: .top) {
+            Color.clear.frame(height: 0).background(Theme.background, ignoresSafeAreaEdges: .top)
+                .allowsHitTesting(false)
+        }
+    }
+
+    @ViewBuilder private var sokevalg: some View {
+        if soker {
+            // Én kompakt linje: hvor det søkes + antall treff (Tor 30.11)
+            HStack(spacing: 10) {
+                Picker("Søk i", selection: $searchScope) {
+                    Text(title).tag(SearchScope.current)
+                    Text("Alle mapper").tag(SearchScope.all)
+                }
+                .pickerStyle(.segmented)
+                .fixedSize()
+                // Binders: også ord som bare står inne i vedlegg (Tor 23.12.2026). Står med tekst i Innstillinger → Søk
+                Toggle(isOn: $settings.sokIVedlegg) { Label("Søk i vedlegg", systemImage: "paperclip") }
+                    .toggleStyle(.button)
+                    .labelStyle(.iconOnly)
+                    .buttonBorderShape(.capsule)
+                Spacer(minLength: 4)
+                if isSearchActive {
+                    if mail.isSearching { ProgressView().controlSize(.small) }
+                    Text(shortSearchStatus)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)   // aldri ellipse (gk-brev-2-09)
+                        .accessibilityLabel(searchStatus)
+                }
+            }
+            .id(Self.sokefeltID)
+            .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+            .listRowSeparator(.hidden)
+            .listRowBackground(Theme.background)
         }
     }
 
@@ -766,7 +787,8 @@ struct InboxView: View {
                        mail.ikkeSpam(item, samtale: members(of: item))
                    } : nil,
                    ikkeSpamMerket: mail.ikkeSpamMerket.contains(item.id),
-                   svar: MailStore.svarOppsummering(alle))
+                   svar: MailStore.svarOppsummering(alle),
+                   iSok: isSearchActive)
             // Første linje hentes når raden vises, også langt nede i søk og mapper (Tor 5.12.2026)
             .onAppear { mail.ensurePreview(item) }
             .onDisappear { mail.dropPreview(item) }
@@ -865,7 +887,8 @@ struct InboxView: View {
                            snoozedUntil: mail.snoozeDate(for: item),
                            task: tasks.task(for: item),
                            vedlegg: MailItem.vedleggNavn(i: alle),
-                           svar: MailStore.svarOppsummering(alle))
+                           svar: MailStore.svarOppsummering(alle),
+                           iSok: isSearchActive)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
@@ -1047,19 +1070,11 @@ struct InboxView: View {
                     }
                     Button("Tøm nylige søk", role: .destructive) { mail.clearRecentSearches() }
                         .font(.footnote)
+                        .listRowBackground(Theme.background)
                 }
             }
         } else {
-            let recents = mail.recentSearches.filter {
-                $0.localizedCaseInsensitiveContains(typed) && $0.caseInsensitiveCompare(typed) != .orderedSame
-            }.prefix(3)
-            if !recents.isEmpty {
-                Section("Nylige søk") {
-                    ForEach(Array(recents), id: \.self) { recent in
-                        Label(recent, systemImage: "clock.arrow.circlepath").suggestionTap(complete: complete, recent)
-                    }
-                }
-            }
+            // Kontaktene først: over tastaturet er det bare plass til et par rader (Tor 23.12.2026)
             let people = mail.contactSuggestions(for: searchText)
             if !people.isEmpty {
                 Section("Kontakter") {
@@ -1076,6 +1091,16 @@ struct InboxView: View {
                             SokeBobler.husk(navn: person.name, for: token)
                             return replacingLastWord(with: token + " ")
                         }())
+                    }
+                }
+            }
+            let recents = mail.recentSearches.filter {
+                Kontaktforslag.nyligPasser(typed, $0) && $0.caseInsensitiveCompare(typed) != .orderedSame
+            }.prefix(3)
+            if !recents.isEmpty {
+                Section("Nylige søk") {
+                    ForEach(Array(recents), id: \.self) { recent in
+                        Label(recent, systemImage: "clock.arrow.circlepath").suggestionTap(complete: complete, recent)
                     }
                 }
             }
@@ -1099,6 +1124,7 @@ struct InboxView: View {
     /// Vil han snevre inn, trykker han i feltet igjen og skriver videre etter boblen (Tor 12.12.2026).
     private func complete(_ text: String) {
         searchText = text
+        visForslag = false
         searchFocused = false
         mail.rememberSearch(text.trimmingCharacters(in: .whitespaces))
     }
@@ -1106,6 +1132,7 @@ struct InboxView: View {
     /// Selve søkefeltet: egen linje i full bredde mens du søker
     private var searchField: some View {
         SearchTextField(text: $searchText, isFocused: $searchFocused, prompt: "Søk i \(title.lowercased())") {
+            visForslag = false
             searchFocused = false
             mail.rememberSearch(searchText)
             Task { await mail.search(searchText, scope: searchScope, force: true) }
@@ -1117,7 +1144,7 @@ struct InboxView: View {
     /// «Søk»-feltet i topplinjen: trykk, så kommer søkefeltet på egen linje med tastaturet oppe
     private var searchOpener: some View {
         Button {
-            withAnimation(.snappy) { searchFocused = true }
+            searchFocused = true
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass")
@@ -1375,8 +1402,12 @@ struct InboxView: View {
                 if let id = mail.accountFilter, let acc = accounts.account(id) {
                     Text(acc.label).font(.caption).foregroundStyle(.secondary)
                 }
-                // Poengene i dag og dagsmålet, under tittelen (ingen egen linje)
-                if let s = poeng.status {
+                // Mens du søker: hvor det søkes, også langt nede i treffene (Tor 23.12.2026)
+                if soker {
+                    Text(searchScope == .all ? "Søker i alle mapper" : isFolderScopeForSearch ? "Søker her" : "Søker her og i arkivet")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else if let s = poeng.status {
+                    // Poengene i dag og dagsmålet, under tittelen (ingen egen linje)
                     HStack(spacing: 4) {
                         Text("\(s.poeng) p i dag").foregroundStyle(.green).fontWeight(.semibold)
                         Text("· \(s.lukket)/\(s.dagsmal)").foregroundStyle(.secondary)
@@ -1942,7 +1973,10 @@ struct MessageRow: View {
     /// Flere svar på møteinvitasjoner fra samme person samme dag: «Kanskje på 6 møter» og møtene under (Tor 16.12.2026)
     var svar: (tittel: String, linje: String)? = nil
 
-    private var personName: String { showRecipient ? item.recipientName : item.senderName }
+    /// I et søk: egne e-poster viser «Til: …» eller «Kladd: …»
+    var iSok = false
+
+    private var personName: String { showRecipient ? item.recipientName : (iSok ? item.navnISok : nil) ?? item.senderName }
     @AppStorage(Theme.fontStyleKey) private var fontStyle = Theme.FontStyle.spark.rawValue
     private var style: Theme.FontStyle { Theme.FontStyle(rawValue: fontStyle) ?? .spark }
     @Environment(\.dynamicTypeSize) private var tekststorrelse
@@ -2380,6 +2414,8 @@ private extension View {
         Button { complete(text) } label: { self.contentShape(Rectangle()) }
             .buttonStyle(.plain)
             .foregroundStyle(.primary)
+            // Samme bakgrunn som resten av lista: uten den ble radene svarte striper (Tor 23.12.2026)
+            .listRowBackground(Theme.background)
     }
 }
 

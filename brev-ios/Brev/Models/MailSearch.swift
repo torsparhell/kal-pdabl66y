@@ -8,9 +8,9 @@ enum SearchScope: String, Hashable, Sendable {
 
 /// Et søk tolket fra fritekst.
 ///
-/// - `ord ord` – alle ordene må finnes (i emne, avsender, mottaker eller tekst)
+/// - `ord ord` – alle ordene må finnes (i emne, avsender, mottaker eller tekst), fra starten av et ord
 /// - `"eksakt frase"` – nøyaktig denne teksten
-/// - `fra:ola@eksempel.no` eller `fra:Ola` – fra en bestemt person
+/// - `fra:ola@eksempel.no` – bare fra nøyaktig den adressen. `fra:Ola` – fra en med det navnet
 /// - `til:kari@eksempel.no` – til en bestemt person
 /// - `emne:faktura` – bare i emnefeltet
 struct MailSearchQuery: Equatable, Sendable {
@@ -66,16 +66,42 @@ struct MailSearchQuery: Equatable, Sendable {
     var isEmpty: Bool { words.isEmpty && phrases.isEmpty && from.isEmpty && to.isEmpty && subject.isEmpty }
 
     /// Treff i det som allerede er hentet. Brødteksten søkes i indeksen (Epostindeks).
-    func matches(_ item: MailItem) -> Bool {
+    /// `tekst`: brødteksten (Søketekst.brødtekst) når den er hentet for å avgjøre om ordet står utenfor vedleggene.
+    func matches(_ item: MailItem, tekst: String = "") -> Bool {
         let felt = Self.søkefelt(item)
-        for f in from where !felt.avsender.contains(Søketekst.normaliser(f)) { return false }
-        for t in to where !felt.mottakere.contains(Søketekst.normaliser(t)) { return false }
-        for s in subject where !felt.emne.contains(Søketekst.normaliser(s)) { return false }
+        guard hodetPasser(item) else { return false }
         let ord = (words + phrases).map(Søketekst.normaliser)
         guard !ord.isEmpty else { return true }
         let forhåndsvisning = Søketekst.normaliser(item.preview ?? "")
-        for o in ord where !felt.alt.contains(o) && !forhåndsvisning.contains(o) { return false }
+        for o in ord where !Søketekst.starterOrd(o, i: felt.alt) && !Søketekst.starterOrd(o, i: forhåndsvisning)
+            && !Søketekst.starterOrd(o, i: tekst) { return false }
         return true
+    }
+
+    /// En hel adresse etter fra: eller til:, som i kontaktboblen, er et rent filter på nøyaktig den adressen (Tor 23.12.2026)
+    static func erAdresse(_ s: String) -> Bool {
+        s.wholeMatch(of: #/[^\s@"<>,;]+@[^\s@"<>,;]+\.[^\s@"<>,;.]{2,}/#) != nil
+    }
+    var harAdresse: Bool { (from + to).contains(where: Self.erAdresse) }
+
+    /// I Sendt og Kladd er alle avsenderne deg selv, så kontaktboblen betyr mottakeren der
+    var tilMottaker: MailSearchQuery {
+        var q = self
+        q.to += q.from.filter(Self.erAdresse)
+        q.from.removeAll(where: Self.erAdresse)
+        return q
+    }
+
+    /// fra:, til: og emne:
+    func hodetPasser(_ item: MailItem) -> Bool {
+        let felt = Self.søkefelt(item)
+        return from.allSatisfy {
+            Self.erAdresse($0) ? item.senderAddress.lowercased() == $0.lowercased() : Søketekst.starterOrd(Søketekst.normaliser($0), i: felt.avsender)
+        } && to.allSatisfy { t in
+            Self.erAdresse(t)
+                ? (MailItem.all(item.info.toAddresses) + MailItem.all(item.info.ccAddresses)).contains { $0.address.lowercased() == t.lowercased() }
+                : Søketekst.starterOrd(Søketekst.normaliser(t), i: felt.mottakere)
+        } && subject.allSatisfy { Søketekst.starterOrd(Søketekst.normaliser($0), i: felt.emne) }
     }
 
     /// Søkeordene som passer med navn Tor selv har gitt en adresse (NameBook): ord → adressene

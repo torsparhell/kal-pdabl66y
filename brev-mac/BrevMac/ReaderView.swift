@@ -1181,6 +1181,9 @@ struct MacSamtaleView: View {
     /// «↑ N eldre i samtalen» øverst til den eldste er sett (Tor 10.12.2026)
     @State private var visEldre = false
     @State private var eldsteSynlig = false
+    /// E-posten samtalen åpnes på, holdt øverst til Tor selv ruller – som på iPhone (Tor 23.12.2026)
+    @State private var mål: String?
+    @State private var holderMål = false
     @State private var nyeSvar: [String] = []
     /// Magasin (Tor 13.12.2026): emnet stort i serif, med datoen over
     @Environment(\.brevMagasin) private var magasin
@@ -1192,6 +1195,15 @@ struct MacSamtaleView: View {
     private var samtale: [MailItem] { samtaleLagret ?? mail.samtale(for: item) }
     /// Åpnet fra Sendt: da er det svaret ditt som skal vises, ikke det du svarte på
     private var iSendt: Bool { mail.scope == .folder(.sent) }
+    /// Åpnet fra et søk: da er det treffet som skal vises (Tor 23.12.2026)
+    private var fraSøk: Bool { !mail.searchedText.isEmpty && mail.searchResults.contains { $0.id == item.id } }
+
+    private func holdMål(_ rull: ScrollViewProxy, _ deler: [MailItem]) {
+        guard holderMål, let mål, deler.first?.id != mål else { return }
+        var uten = Transaction()
+        uten.disablesAnimations = true
+        withTransaction(uten) { rull.scrollTo(mål, anchor: .top) }
+    }
 
     /// Hvilke kort som står åpne (egen funksjon, så kompilatoren klarer uttrykket – bygget 17.12 feilet)
     private func erÅpen(_ del: MailItem, bareSvar: Bool, nyeste: String?) -> Bool {
@@ -1216,6 +1228,7 @@ struct MacSamtaleView: View {
                     // Alle vedleggene i samtalen på ett sted, og om de ligger i møtet (Tor 9.12.2026)
                     if deler.count > 1 {
                         SamtaleVedlegg(samtale: deler) { del in
+                            holderMål = false
                             withAnimation(.snappy) {
                                 åpne.insert(del.id)
                                 rull.scrollTo(del.id, anchor: .top)
@@ -1232,6 +1245,7 @@ struct MacSamtaleView: View {
                                    åpen: åpen,
                                    moteSvar: bareSvar,
                                    onVeksle: {
+                                       holderMål = false
                                        withAnimation(.snappy) {
                                            if åpne.contains(del.id) { åpne.remove(del.id) } else { åpne.insert(del.id) }
                                        }
@@ -1239,13 +1253,16 @@ struct MacSamtaleView: View {
                                    skjulHistorikk: deler.count > 1,
                                    samtaleListe: nyesteFørst)
                             .id(del.id)
+                            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("samtale")).minY } action: { _ in
+                                if del.id == mål { holdMål(rull, deler) }
+                            }
                             // Nytt svar rullet fram: boblen trengs ikke lenger
                             .onScrollVisibilityChange(threshold: 0.25) { synlig in
                                 if synlig, nyeSvar.contains(del.id) {
                                     withAnimation(.snappy) { nyeSvar.removeAll { $0 == del.id } }
                                 }
                                 if del.id == deler.first?.id { eldsteSynlig = synlig }
-                                if synlig, del.id == deler.first?.id, visEldre {
+                                if synlig, del.id == deler.first?.id, visEldre, !holderMål {
                                     withAnimation(.snappy) { visEldre = false }
                                 }
                             }
@@ -1267,12 +1284,16 @@ struct MacSamtaleView: View {
                     }
                     Color.clear.frame(height: 1).id("bunn")
                 }
+                .coordinateSpace(.named("samtale"))
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in holdMål(rull, deler) }
             }
             .background(.background)
+            .onScrollPhaseChange { _, fase in if fase == .interacting { holderMål = false } }
             // Arkiverte e-poster tidligere i samtalen hentes og legges øverst, som i Spark (Tor 9.12.2026)
             .task(id: item.id) { await mail.hentTidligereISamtale(item) }
             .onChange(of: state.inlineSvar) { _, ny in
                 guard let ny else { return }
+                holderMål = false
                 // Rull så hele svarfeltet synes, også når det vokser etter at det er tegnet (signatur, sitat).
                 // Før rullet den bare til bunnen 0,15 s etter, og svarfeltet lå halvveis under kanten
                 // (Tor 21.12.2026: «åpnet nytt vindu helt i bunn istedenfor å scrolle ned til det»).
@@ -1294,20 +1315,11 @@ struct MacSamtaleView: View {
                 withAnimation(.snappy) { nyeSvar += tilkomne.filter(NyeSvarBoble.erNyttSvar).map(\.id) }
             }
             .onChange(of: item.id) { _, _ in kjente = Set(deler.map(\.id)); nyeSvar = [] }
-            .overlay(alignment: .bottom) {
-                let nye = deler.filter { nyeSvar.contains($0.id) }
-                if !nye.isEmpty {
-                    NyeSvarBoble(nye: nye) {
-                        withAnimation(.snappy) {
-                            rull.scrollTo(nye[0].id, anchor: .top)
-                            nyeSvar = []
-                        }
-                    }
-                }
-            }
+            .overlay(alignment: .bottom) { nyeSvarBoble(rull, deler) }
             .overlay(alignment: .top) {
-                if visEldre, !eldsteSynlig, deler.count > 1, let eldste = deler.first {
-                    EldreBoble(antall: deler.count - 1) {
+                if visEldre, !eldsteSynlig, deler.count > 1, deler.first?.id != mål, let eldste = deler.first {
+                    EldreBoble(antall: deler.firstIndex { $0.id == mål } ?? deler.count - 1) {
+                        holderMål = false
                         withAnimation(.snappy) {
                             rull.scrollTo(eldste.id, anchor: .top)
                             visEldre = false
@@ -1337,12 +1349,24 @@ struct MacSamtaleView: View {
                 // Det som var ulest da samtalen ble åpnet, holdes åpent – ellers lukket kortene seg selv
                 // etter ett sekund, når lista merket dem som lest
                 if !iSendt { åpne.formUnion(deler.filter { !$0.isSeen }.map(\.id)) }
-                guard deler.count > 1, let nyeste else { return }
-                let mål = iSendt ? item.id : nyeste
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                    rull.scrollTo(mål, anchor: .top)
-                    // La «er den eldste synlig»-meldingen komme før boblen avgjøres
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { visEldre = !eldsteSynlig }
+                if fraSøk { åpne.insert(item.id) }
+                guard let nyeste, MailStore.svarOppsummering(deler) == nil else { return }
+                mål = iSendt || fraSøk ? item.id : nyeste
+                holderMål = true
+                visEldre = true
+                holdMål(rull, deler)
+            }
+        }
+    }
+
+    @ViewBuilder private func nyeSvarBoble(_ rull: ScrollViewProxy, _ deler: [MailItem]) -> some View {
+        let nye = deler.filter { nyeSvar.contains($0.id) }
+        if !nye.isEmpty {
+            NyeSvarBoble(nye: nye) {
+                holderMål = false
+                withAnimation(.snappy) {
+                    rull.scrollTo(nye[0].id, anchor: .top)
+                    nyeSvar = []
                 }
             }
         }

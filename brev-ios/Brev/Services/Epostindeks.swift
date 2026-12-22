@@ -460,10 +460,14 @@ final class Epostindeks: @unchecked Sendable {
         func legg(_ ord: String, kolonner: [String], fts: String?) {
             let n = Søketekst.normaliser(ord)
             guard !n.isEmpty else { return }
-            var deler = kolonner.map { "instr(h.\($0),?)>0" }
-            v += kolonner.map { _ in .tekst(n) }
-            // Ett tegn treffer nesten alt; da holder overskriftene
-            if n.count > 1, n.contains(where: { $0.isLetter || $0.isNumber }) {
+            var deler: [String] = []
+            // Ordene treffes fra starten, også i overskriftene: «leder» finner ikke «nestleder» (Tor 23.12.2026).
+            // Ett tegn treffer nesten alt; da holder overskriftene. Et søk uten bokstaver og tall finnes ikke i ordlista
+            if n.count == 1 || !n.contains(where: { $0.isLetter || $0.isNumber }) {
+                let ordstart = n.first.map { $0.isLetter || $0.isNumber } ?? false
+                deler = kolonner.map { ordstart ? "instr(' '||h.\($0),' '||?)>0" : "instr(h.\($0),?)>0" }
+                v += kolonner.map { _ in .tekst(n) }
+            } else {
                 deler.append("h.id IN (SELECT rowid FROM sok WHERE sok MATCH ?)")
                 v.append(.tekst((fts.map { $0 + " : " } ?? "") + "\"" + n.replacingOccurrences(of: "\"", with: " ") + "\"*"))
             }
@@ -474,7 +478,12 @@ final class Epostindeks: @unchecked Sendable {
             ledd.append("(" + deler.joined(separator: " OR ") + ")")
         }
         for o in spørring.words + spørring.phrases { legg(o, kolonner: ["emne", "fra", "til", "vedlegg"], fts: nil) }
-        for o in spørring.from { legg(o, kolonner: ["fra"], fts: "fra") }
+        for o in spørring.from {
+            if MailSearchQuery.erAdresse(o) {
+                ledd.append("h.id IN (SELECT dok FROM epost WHERE fra=?)")
+                v.append(.tekst(o.lowercased()))
+            } else { legg(o, kolonner: ["fra"], fts: "fra") }
+        }
         for o in spørring.to { legg(o, kolonner: ["til"], fts: "til") }
         for o in spørring.subject { legg(o, kolonner: ["emne"], fts: "emne") }
         guard !ledd.isEmpty else { return [] }
@@ -496,7 +505,7 @@ final class Epostindeks: @unchecked Sendable {
             spør(db, sql, verdier) { s in
                 if let i = Self.pakkUt(Self.data(s, 0), sett: sqlite3_column_int(s, 1) == 1, festet: sqlite3_column_int(s, 2) == 1) { ut.append(i) }
             }
-            return ut
+            return spørring.harAdresse ? ut.filter(spørring.hodetPasser) : ut   // til: skal også være hele adressen
         }
     }
 
@@ -526,6 +535,42 @@ final class Epostindeks: @unchecked Sendable {
         return alle.filter { kontoer.contains($0.accountID) }
     }
 
+    /// Alle som har sendt e-post, med antall, siste dato og navnet de oftest bruker. Navnene pakkes ut litt om gangen, så et
+    /// søk aldri venter på dette
+    func avsendere() async -> [(adresse: String, navn: String?, antall: Int, sist: Date)] {
+        struct Rad: Sendable { var dok: Int64; var antall: Int; var flest: Int; var sist: Double }
+        let rader: [String: Rad] = await les([:]) { [self] db in
+            var ut: [String: Rad] = [:]
+            // h.id hører til raden med max(dato)
+            spør(db, "SELECT fra, count(*), max(dato), id FROM hode GROUP BY fra") { s in
+                guard let adresse = Self.tekst(s, 0).split(separator: " ").last.map(String.init), adresse.contains("@") else { return }
+                let n = Int(sqlite3_column_int64(s, 1)), sist = sqlite3_column_double(s, 2), dok = sqlite3_column_int64(s, 3)
+                guard var r = ut[adresse] else { ut[adresse] = Rad(dok: dok, antall: n, flest: n, sist: sist); return }
+                if n > r.flest { r.flest = n; r.dok = dok }
+                r.antall += n
+                r.sist = max(r.sist, sist)
+                ut[adresse] = r
+            }
+            return ut
+        }
+        var ut: [(adresse: String, navn: String?, antall: Int, sist: Date)] = []
+        let alle = Array(rader)
+        for start in stride(from: 0, to: alle.count, by: 50) {
+            let bit = Array(alle[start..<min(start + 50, alle.count)])
+            ut += await les([]) { [self] db in
+                bit.map { adresse, r in
+                    var sender: EmailAddress?
+                    spør(db, "SELECT info FROM epost WHERE dok=? LIMIT 1", [.tall(r.dok)]) { s in
+                        sender = Self.pakkUt(Self.data(s, 0), sett: true, festet: false)?.sender
+                    }
+                    return (adresse: sender?.address ?? adresse, navn: sender.flatMap { NameBook.headerName($0) },
+                            antall: r.antall, sist: Date(timeIntervalSince1970: r.sist))
+                }
+            }
+        }
+        return ut
+    }
+
     func poster(fra adresse: String) async -> [MailItem] {
         await items("fra=? ORDER BY dato DESC LIMIT 3000", [.tekst(adresse.lowercased())])
     }
@@ -541,6 +586,24 @@ final class Epostindeks: @unchecked Sendable {
     func utenTekst(_ alle: [MailItem]) async -> [MailItem] {
         await les([]) { [self] db in
             alle.filter { heltall(db, "SELECT tekst FROM dok WHERE nokkel=?", [.tekst(Søketreff.nøkkel($0))]) == 0 }
+        }
+    }
+
+    /// Hvilke av e-postene som har ordene i emne, navn, filnavn eller brødtekst, og hvilke som mangler tekst i indeksen
+    func iTeksten(_ spørring: MailSearchQuery, _ items: [MailItem]) async -> (treff: Set<String>, ukjent: Set<String>) {
+        let ledd = (spørring.words + spørring.phrases).map { "\"" + Søketekst.normaliser($0).replacingOccurrences(of: "\"", with: " ") + "\"*" }
+        guard !ledd.isEmpty else { return ([], []) }
+        let fts = ledd.joined(separator: " AND ")
+        return await les(([], Set(items.map(\.id)))) { [self] db in
+            var treff = Set<String>(), ukjent = Set<String>()
+            for i in items {
+                let dok = heltall(db, "SELECT id FROM dok WHERE nokkel=?", [.tekst(Søketreff.nøkkel(i))])
+                guard dok > 0 else { ukjent.insert(i.id); continue }
+                if heltall(db, "SELECT count(*) FROM sok WHERE sok MATCH ? AND rowid=?", [.tekst(fts), .tall(Int64(dok))]) > 0 {
+                    treff.insert(i.id)
+                } else if heltall(db, "SELECT tekst FROM dok WHERE id=?", [.tall(Int64(dok))]) == 0 { ukjent.insert(i.id) }
+            }
+            return (treff, ukjent)
         }
     }
 

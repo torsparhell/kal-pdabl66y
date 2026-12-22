@@ -34,6 +34,7 @@ struct MessageListView: View {
     @State private var monitor: Any?
     /// Av rett etter mappebytte, så hele lista ikke animeres inn
     @State private var animerRader = true
+    @State private var radendring = Radendring()
     @State private var animerOppgave: Task<Void, Never>?
     @ObservedObject private var oppfolging = OppfolgingStore.shared
     /// Radene som glir ut (arkiver/slett); bare lista følger dem (Tor 17.12.2026)
@@ -138,6 +139,8 @@ struct MessageListView: View {
             HStack(spacing: 6) {
                 if mail.isSearching { ProgressView().controlSize(.small) }
                 Text(searchStatus).font(.callout).foregroundStyle(.secondary)
+                Spacer(minLength: 8)
+                Toggle("Søk i vedlegg", isOn: $settings.sokIVedlegg).toggleStyle(.checkbox)
             }
         }
         // Ett gjøremål øverst, valgt for å få deg i gang (Tor 4.12.2026)
@@ -227,7 +230,7 @@ struct MessageListView: View {
             mail.rememberSearch(search)
             Task { await mail.search(search, scope: searchScope, force: true) }
         }
-        .task(id: "\(search)|\(searchScope.rawValue)|\(title)") {
+        .task(id: "\(search)|\(searchScope.rawValue)|\(title)|\(settings.sokIVedlegg)") {
             guard isSearchActive else {
                 mail.clearSearch()
                 return
@@ -243,7 +246,8 @@ struct MessageListView: View {
         .navigationSubtitle(subtitle)
         // Ikke når du bytter mappe: å animere hundrevis av rader inn på en gang fikk Brev til å henge i
         // opptil et minutt (Tor 17.12.2026: «fra Festet tilbake til Innboks»)
-        .animation(animerRader && mail.loadingFolder == nil ? .smooth(duration: 0.3) : nil, value: items.map(\.id))
+        // Og ikke når søket bytter ut hele lista (Tor 23.12.2026)
+        .animation(radendring.skalGli(items.map(\.id)) && animerRader && mail.loadingFolder == nil ? .smooth(duration: 0.3) : nil, value: items.map(\.id))
     }
 
     private var bodyLag2: some View {
@@ -372,7 +376,8 @@ struct MessageListView: View {
                           mail.ikkeSpam(item, samtale: expanded([item]))
                       } : nil,
                       ikkeSpamMerket: mail.ikkeSpamMerket.contains(item.id),
-                      svar: svar)
+                      svar: svar,
+                      iSok: isSearchActive)
             .listRowBackground(mail.ikkeSpamMerket.contains(item.id) ? Color.green.opacity(0.14) : nil)
             // Første linje hentes når raden vises, også langt nede i søk og mapper (Tor 5.12.2026)
             .onAppear { mail.ensurePreview(item) }
@@ -678,7 +683,10 @@ struct MacMessageRow: View {
     /// Flere svar på møteinvitasjoner fra samme person samme dag: «Kanskje på 6 møter» (Tor 16.12.2026, som på iPhone)
     var svar: (tittel: String, linje: String)? = nil
 
-    private var name: String { showRecipient ? item.recipientName : item.senderName }
+    /// I et søk: egne e-poster viser «Til: …» eller «Kladd: …», som på iPhone
+    var iSok = false
+
+    private var name: String { showRecipient ? item.recipientName : (iSok ? item.navnISok : nil) ?? item.senderName }
     private var fikenMerke: FikenILista.Tilstand? {
         switch fiken {
         case .ingen: return nil

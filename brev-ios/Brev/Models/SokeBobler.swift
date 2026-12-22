@@ -12,9 +12,31 @@ struct SokeBoble: Identifiable, Hashable {
 
     /// Navnet i boblen: kjent navn, ellers verdien uten fra:/til: og anførselstegn
     var visning: String {
-        if let navn = SokeBobler.kjenteNavn[tekst.lowercased()], !navn.isEmpty { return navn }
-        let verdi = tekst.drop(while: { $0 != ":" }).dropFirst()
-        return verdi.trimmingCharacters(in: CharacterSet(charactersIn: "\""))
+        let verdi = tekst.drop(while: { $0 != ":" }).dropFirst().trimmingCharacters(in: CharacterSet(charactersIn: "\""))
+        let navn = SokeBobler.kjenteNavn[tekst.lowercased()].flatMap { $0.isEmpty ? nil : $0 } ?? verdi
+        #if os(iOS)
+        return Self.kort(navn)
+        #else
+        return navn
+        #endif
+    }
+
+    /// iOS kutter boblen med prikker ved en fast bredde, også når feltet har plass (Tor 23.12.2026). Lengre navn vises derfor
+    /// til kommaet eller med de ordene som får plass, og en adresse til første punktum: «Leder», «leder@oslo»
+    static func kort(_ s: String, plass: Int = 18) -> String {
+        guard s.count > plass else { return s }
+        if s.contains("@"), !s.contains(" ") {
+            let lokal = s.prefix { $0 != "@" }
+            let kort = lokal + s.dropFirst(lokal.count).prefix { $0 != "." }
+            return kort.count <= plass ? String(kort) : String(lokal)
+        }
+        let før = s.prefix { $0 != "," }
+        var ut = ""
+        for ord in før.split(separator: " ") {
+            guard ut.isEmpty || ut.count + 1 + ord.count <= plass else { break }
+            ut += (ut.isEmpty ? "" : " ") + ord
+        }
+        return ut.isEmpty ? s : ut
     }
 }
 

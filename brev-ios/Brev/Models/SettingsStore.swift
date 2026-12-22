@@ -81,6 +81,8 @@ final class SettingsStore: ObservableObject {
     @Published var mirrorArchive: Bool { didSet { save() } }
     /// Hvor søket står: i topplinjen, som knapp i søylen, eller begge (Tor 1.12.2026)
     @Published var searchPlacement: SearchPlacement { didSet { save() } }
+    /// Søket treffer også ord som bare står inne i vedlegg. Av fra start (Tor 23.12.2026)
+    @Published var sokIVedlegg: Bool { didSet { save() } }
     /// Én rad per samtale i lista (Tor 2.12.2026)
     @Published var groupThreads: Bool { didSet { save() } }
     /// Bilder i HTML-e-post: hentes på forhånd alltid (standard), bare fra kjente, eller først ved åpning
@@ -142,6 +144,7 @@ final class SettingsStore: ObservableObject {
         var mirrorArchive: Bool? = nil
         var searchPlacement: SearchPlacement? = nil
         var groupThreads: Bool? = nil
+        var sokIVedlegg: Bool? = nil
         var fikenILista: Bool? = nil
         var eposterPaSkjermen: Double? = nil
         var hiddenEvents: [String]? = nil
@@ -200,6 +203,7 @@ final class SettingsStore: ObservableObject {
         mirrorArchive = s.mirrorArchive ?? true
         searchPlacement = s.searchPlacement ?? .title
         groupThreads = s.groupThreads ?? true
+        sokIVedlegg = s.sokIVedlegg ?? false
         fikenILista = s.fikenILista ?? false
         eposterPaSkjermen = s.eposterPaSkjermen ?? ListeLuft.standard
         bilderPaForhand = s.bilderPaForhand ?? .alltid
@@ -232,7 +236,7 @@ final class SettingsStore: ObservableObject {
                        eventAlerts: eventAlerts, eventAlertMinutes: eventAlertMinutes,
                        suggestTasks: suggestTasks, undoSendSeconds: undoSendSeconds,
                        fikenAddress: fikenAddress, mirrorArchive: mirrorArchive,
-                       searchPlacement: searchPlacement, groupThreads: groupThreads, fikenILista: fikenILista, eposterPaSkjermen: eposterPaSkjermen,
+                       searchPlacement: searchPlacement, groupThreads: groupThreads, sokIVedlegg: sokIVedlegg, fikenILista: fikenILista, eposterPaSkjermen: eposterPaSkjermen,
                        hiddenEvents: Array(hiddenEvents), bilderPaForhand: bilderPaForhand)
         if let data = try? JSONEncoder().encode(s) {
             UserDefaults.standard.set(data, forKey: key)

@@ -468,6 +468,7 @@ final class MailStore: ObservableObject {
         }
         Task { await VisningSok.delt.varm() }
         Task { await updateSearchIndex() }
+        Task { await oppdaterForslagsfolk() }
     }
 
     private var søkekontoer: Søketreff.Kontoer {
@@ -479,9 +480,14 @@ final class MailStore: ObservableObject {
     /// `scope: .current` søker bare i mappen du står i, som i Spark. Treffene fylles på uten å flytte på det som står der,
     /// og samme e-post vises aldri to ganger (Søketreff.slåSammen).
     func search(_ text: String, scope: SearchScope, force: Bool = false) async {
-        let query = MailSearchQuery(text)
+        let egne = scope == .current && (self.scope == .folder(.sent) || self.scope == .folder(.drafts))
+        let query = egne ? MailSearchQuery(text).tilMottaker : MailSearchQuery(text)
         // Samme søk som sist (f.eks. tilbake fra en e-post): behold lista, ikke søk på nytt
-        let key = "\(text)|\(scope.rawValue)|\(self.scope)|\(accountFilter?.uuidString ?? "alle")"
+        let iVedlegg = settings.sokIVedlegg
+        let key = "\(text)|\(scope.rawValue)|\(self.scope)|\(accountFilter?.uuidString ?? "alle")|\(iVedlegg)"
+        // Fra innboksen: innboks og arkiv, men ikke det som bare ligger i Sendt eller Kladd. Hos Gmail er arkivet «Alle
+        // e-poster», som har med begge deler (Tor 23.12.2026). «Alle mapper» og Sendt gir fortsatt sendte
+        let bareMottatt = scope == .current && Self.erInnboks(self.scope)
         if !force, key == searchKey, searchedText == text { return }
         searchKey = key
         searchedText = text
@@ -524,9 +530,11 @@ final class MailStore: ObservableObject {
         let skjult = slettetFraSøk, borte = borteFraMappa
         let lokalt = await Task.detached(priority: .userInitiated) {
             // Det som er lastet først: der er lest og festet ferskest
-            Søketreff.slåSammen(vist: [], nye: (a + b + (cached?.results ?? [])).filter {
+            var nye = (a + b + (cached?.results ?? [])).filter {
                 !skjult.contains(Søketreff.nøkkel($0)) && !borte.contains($0.id)
-            }, kontoer: kontoer)
+            }
+            if bareMottatt { nye = await Søkeutvalg.mottatt(nye) { await Epostindeks.delt.poster(messageIDer: $0, kontoer: $1) } }
+            return Søketreff.slåSammen(vist: [], nye: nye, kontoer: kontoer)
         }.value
         guard searchKey == key else { return }
         searchResults = withPreviews(Self.capped(lokalt))
@@ -574,12 +582,23 @@ final class MailStore: ObservableObject {
         }
         // Svarte ikke en konto (uten nett), er svaret ikke ferskt: neste gang du søker på det samme, spørres serveren igjen
         var ufullstendig = false
-        await withTaskGroup(of: (treff: [MailItem], ok: Bool, mangler: [EksterntTreff]).self) { group in
+        let perKonto = Dictionary(wanted.map { ($0.id, søkeTjeneste(for: $0)) }, uniquingKeysWith: { a, _ in a })
+        let alleredeVist = searchResults
+        let delstreng = Set(wanted.filter { $0.kind != .gmail }.map(\.id))
+        /// Mappeområdet først, så vedleggene. De usikre avgjøres etterpå, så de sikre ikke venter
+        @Sendable func velg(_ funnet: [MailItem]) async -> (treff: [MailItem], usikre: [MailItem]) {
+            var f = funnet
+            if bareMottatt { f = await Søkeutvalg.mottatt(f, sammen: alleredeVist) { await Epostindeks.delt.poster(messageIDer: $0, kontoer: $1) } }
+            let (sikre, usikre) = await Søkeutvalg.riktige(f, query, iVedlegg: iVedlegg, delstreng: delstreng, indeks: .delt)
+            return (sikre, usikre)
+        }
+        await withTaskGroup(of: (treff: [MailItem], ok: Bool, mangler: [EksterntTreff], usikre: [MailItem]).self) { group in
             for konto in wanted {
                 let svc = søkeTjeneste(for: konto), gmail = gmailTjeneste(for: konto)
                 group.addTask {
                     let svar = await Self.søkPåServer(query, hvor, konto: konto, svc, gmail)
-                    return (svar.treff, svar.ok, [])
+                    let valgt = await velg(svar.treff)
+                    return (valgt.treff, svar.ok, [], valgt.usikre)
                 }
             }
             // Ekstra søkekilder (e-postkopien på Visning, når Tor har koblet den til). Er kilden nede, betyr det ingenting for resten
@@ -594,10 +613,11 @@ final class MailStore: ObservableObject {
                         do { treff = try await kilde.søk(query, kontoer: adresser, høyst: Self.searchLimit) } catch {
                             // Av eller i pause er som vanlig. Rakk den ikke fram nå, spørres den når du søker på det samme igjen
                             let f = error as? VisningSok.Feil
-                            return ([], f == .av || f == .pause, [])
+                            return ([], f == .av || f == .pause, [], [])
                         }
                         let funnet = await Epostindeks.delt.poster(messageIDer: treff.map(\.messageID), kontoer: ider)
-                        return (riktigSted(funnet), true, EksterntTreff.mangler(treff, funnet: funnet))
+                        let valgt = await velg(riktigSted(funnet))
+                        return (valgt.treff, true, EksterntTreff.mangler(treff, funnet: funnet), valgt.usikre)
                     }
                 }
             }
@@ -606,7 +626,19 @@ final class MailStore: ObservableObject {
                 visTreff(svar.treff)
                 // Det som ikke er i indeksen på enheten ennå, finnes på serveren etterpå. De andre treffene venter ikke på det
                 if !svar.mangler.isEmpty, searchKey == key, !Task.isCancelled {
-                    for t in tjenester { group.addTask { (riktigSted(await t.finnTreff(svar.mangler)), true, []) } }
+                    for t in tjenester {
+                        group.addTask {
+                            let valgt = await velg(riktigSted(await t.finnTreff(svar.mangler)))
+                            return (valgt.treff, true, [], valgt.usikre)
+                        }
+                    }
+                }
+                // Sto ordet i teksten eller bare i vedlegget? Teksten hentes, aldri selve vedlegget
+                if !svar.usikre.isEmpty, searchKey == key, !Task.isCancelled {
+                    group.addTask {
+                        let a = await Søkeutvalg.avgjør(svar.usikre, query, tjenester: perKonto, indeks: .delt)
+                        return (a.treff, a.ok, [], [])
+                    }
                 }
             }
         }
@@ -657,7 +689,7 @@ final class MailStore: ObservableObject {
                 } else {
                     uider = try await svc.søkUIDer(query.criteria, in: navn)
                 }
-                uider = Array(uider.suffix(100))
+                uider = Array(uider.suffix(200))   // noen siles bort etterpå (Søkeutvalg)
                 let kjent = await Epostindeks.delt.poster(konto: konto.id, mappe: navn, uider: uider)
                 ut += kjent
                 let har = Set(kjent.map(\.uid))
@@ -670,6 +702,14 @@ final class MailStore: ObservableObject {
             } catch { ok = false }
         }
         return (ut, ok)
+    }
+
+    /// Innboksen og visningene av den (ulest, filter, VIP, én konto). Festet, Utsatt og egne mapper viser det som ligger der
+    private static func erInnboks(_ s: MailboxScope) -> Bool {
+        switch s {
+        case .all, .unread, .account, .filter, .vip: return true
+        default: return false
+        }
     }
 
     /// Rollen mappa har i indeksen, eller nil når den ikke er med der (Søppelpost, Papirkurv)
@@ -879,35 +919,58 @@ final class MailStore: ObservableObject {
         isSearching = false
     }
 
-    /// Kjente personer (avsendere og mottakere) som passer med det som er skrevet, til forslag i søket
+    /// Personer som passer med det som er skrevet, til forslag i søket: ordstart først, så de du har mest og nyligst kontakt med
     func contactSuggestions(for text: String, limit: Int = 5) -> [(name: String, address: String)] {
         let needle = text.split(separator: " ").last.map(String.init)?.lowercased() ?? ""
         guard needle.count >= 2, !needle.contains(":") else { return [] }
+        if forslagsfolk.isEmpty { forslagsfolk = folkTilForslag([]) }   // indeksen er ikke lest ennå
         // Regnes ut én gang per bokstav, ikke hver gang lista tegnes på nytt
-        let cacheKey = "\(needle)|\(limit)|\(items.count)|\(folderItems.values.reduce(0) { $0 + $1.count })"
+        let cacheKey = "\(needle)|\(limit)|\(forslagsfolk.count)|\(forslagHentet.timeIntervalSince1970)"
         if let hit = contactSuggestionCache, hit.key == cacheKey { return hit.value }
-        let value = computeContactSuggestions(needle: needle, limit: limit)
+        let egne = Set(accounts.accounts.map { $0.email.lowercased() })
+        let value = Kontaktforslag.velg(needle, blant: forslagsfolk, egne: egne, høyst: limit)
         contactSuggestionCache = (cacheKey, value)
         return value
     }
 
     private var contactSuggestionCache: (key: String, value: [(name: String, address: String)])?
+    private var forslagsfolk: [Kontaktforslag.Person] = []
+    private var forslagHentet = Date.distantPast
+    private var henterForslag = false
 
-    private func computeContactSuggestions(needle: String, limit: Int) -> [(name: String, address: String)] {
-        var found: [String: String] = [:]
-        for item in items + folderItems.values.flatMap({ $0 }) {
-            let people = [(item.senderName, item.senderAddress)]
-                + MailItem.all(item.info.toAddresses).map { ($0.name ?? $0.address, $0.address) }
-            for (name, address) in people where !address.isEmpty {
-                if name.lowercased().contains(needle) || address.lowercased().contains(needle) {
-                    found[address.lowercased()] = name
-                }
-                if found.count >= limit * 3 { break }
-            }
+    /// Folk fra hele søkeindeksen, Kontakter (telefonen og Google) og dem du har skrevet til. Høyst hvert 10. minutt
+    private func oppdaterForslagsfolk() async {
+        guard !henterForslag, Date().timeIntervalSince(forslagHentet) > 600 else { return }
+        henterForslag = true
+        defer { henterForslag = false }
+        let avsendere = await indeks.avsendere()
+        forslagsfolk = folkTilForslag(avsendere)
+        forslagHentet = avsendere.isEmpty ? .distantPast : Date()
+        // Kontaktene og mottakerne i Sendt hentes ellers bare når du skriver en e-post
+        await ContactDirectory.shared.refresh(accounts: accounts.active)
+        await hentSendtMottakere()
+        forslagsfolk = folkTilForslag(avsendere)
+        if !avsendere.isEmpty { forslagHentet = Date() }
+    }
+
+    private func folkTilForslag(_ avsendere: [(adresse: String, navn: String?, antall: Int, sist: Date)]) -> [Kontaktforslag.Person] {
+        var folk: [String: Kontaktforslag.Person] = [:]
+        func legg(_ adresse: String, _ navn: String?, _ endre: (inout Kontaktforslag.Person) -> Void = { _ in }) {
+            let nøkkel = adresse.lowercased()
+            guard nøkkel.contains("@") else { return }
+            var p = folk[nøkkel] ?? Kontaktforslag.Person(adresse: adresse, navn: [NameBook.name(for: nøkkel)].compactMap { $0 })
+            if let n = NameBook.rensetNavn(navn), n.lowercased() != nøkkel, !p.navn.contains(n) { p.navn.append(n) }
+            endre(&p)
+            folk[nøkkel] = p
         }
-        return found.map { (name: $0.value, address: $0.key) }
-            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-            .prefix(limit).map { $0 }
+        for a in avsendere { legg(a.adresse, a.navn) { $0.fått = a.antall; $0.sist = a.sist } }
+        if avsendere.isEmpty {
+            for i in items where i.sender != nil { legg(i.senderAddress, i.sender?.name) { $0.fått += 1; $0.sist = max($0.sist ?? i.date, i.date) } }
+        }
+        for c in ContactDirectory.shared.stored { legg(c.address, c.name) }
+        // 5 poeng og oppover: du har skrevet til dem, ett poeng til per e-post
+        for k in ContactDirectory.shared.kjenteMedPoeng { legg(k.address, k.name) { $0.sendt = max(0, k.points - 4) } }
+        return Array(folk.values)
     }
 
     /// Alle avsendere og mottakere i e-posten som er lastet (én oppføring per gang, så de du ofte
@@ -3420,6 +3483,9 @@ final class MailStore: ObservableObject {
         }
     }
 
+    /// Hele e-poster som hentes fra serveren akkurat nå
+    private var henter: [String: Task<Message, Error>] = [:]
+
     func message(for item: MailItem) async throws -> Message {
         if let cached = bodies[item.id] { return cached }
         // Lagret på telefonen – virker uten nett. Også når e-posten er flyttet siden den ble lagret
@@ -3436,8 +3502,18 @@ final class MailStore: ObservableObject {
             return stored
         }
         guard let svc = service(item.accountID) else { throw MailError.missingPassword }
+        // Hentes den alt (til forhåndsvisningen i lista), ventes det på den hentingen. Før ble hele e-posten med vedlegg
+        // lastet ned en gang til, etter den første (Tor 23.12.2026)
+        if let pågår = henter[item.id] {
+            let message = try await pågår.value
+            huskBody(message, item.id)
+            return message
+        }
         // Går foran bakgrunnshentingen, så det du åpner aldri står i kø bak den
-        let message = try await svc.fetchMessage(item, først: true)
+        let oppgave = Task { try await svc.fetchMessage(item, først: true) }
+        henter[item.id] = oppgave
+        defer { henter[item.id] = nil }
+        let message = try await oppgave.value
         huskBody(message, item.id)
         BodyDisk.save(message, id: item.id)
         BodyDisk.lagrePeker(item)
