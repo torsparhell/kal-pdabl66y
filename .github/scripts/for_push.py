@@ -374,7 +374,7 @@ def sjekk(bestilt, skisse, bare_kode=False):
         stopp.append(privat.stdout.strip())
     # Bygges Elisabeths apper fra det private repoet (22.12.2026), når en endring her aldri fram til henne.
     if json.loads((ROT / "supabase/edge-kart.json").read_text()).get("elisabeth_flyttet"):
-        hennes = [f for f in filer if f.startswith(("vaner-android/", "loft-android/", "hard75-android/", "symptomer-android/", "elisabeth-felles/", "trening/supabase/", "trening/agent/", "supabase/functions/elisabeth-vakt/"))]
+        hennes = [f for f in filer if f.startswith(("vaner-android/", "loft-android/", "hard75-android/", "symptomer-android/", "mat-android/", "elisabeth-felles/", "trening/supabase/", "trening/agent/", "supabase/functions/elisabeth-vakt/"))]
         if hennes:
             stopp.append(f"Elisabeths apper er flyttet til det private repoet torsparhell/elisabeth-apper. Gjør endringen der (add_repo). Gjelder: {', '.join(sorted(hennes)[:3])}")
     strek = "═" * 72

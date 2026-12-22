@@ -22,7 +22,7 @@ import { NAVN, type App } from "../_felles/apper.ts";
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const WORKFLOW = "/.github/workflows/trening-claude.yml";
 // Symptomer kom til 21.12.2026: byggejobben kan svare og bygge ønsker der også (gk 21.12.2026, funn 2-01).
-const APPER = ["loft", "hard75", "symptomer"];
+const APPER = ["loft", "hard75", "symptomer", "mat"];
 // Helsedata i Symptomer kan byggejobben aldri lese eller rette (data_hent/data_lagre).
 const DATA_APPER = ["loft", "hard75"];
 
@@ -157,7 +157,7 @@ Deno.serve(async (req) => {
       case "svar": {
         if (!(await vanerBruker(inn.user_id))) return svar(400, { feil: "Ikke en Vaner-konto" });
         const app = String(inn.app ?? "");
-        if (!APPER.includes(app)) return svar(400, { feil: "app mangler (loft, hard75 eller symptomer)" });
+        if (!APPER.includes(app)) return svar(400, { feil: "app mangler (loft, hard75, symptomer eller mat)" });
         let tekst = String(inn.tekst ?? "").trim();
         let knapp: string | null = null;
         // Ny versjon bygget (Tor 03.12.2026): bare «ny oppdatering – hent den», aldri hva som er nytt.
@@ -198,7 +198,7 @@ Deno.serve(async (req) => {
       case "husk": {
         // Byggejobben ser lista i «ventende» og kan føre et valg live-svaret ikke rakk. Svaret er bare om det gikk.
         if (!(await vanerBruker(inn.user_id))) return svar(400, { feil: "Ikke en Vaner-konto" });
-        if (!APPER.includes(String(inn.app ?? ""))) return svar(400, { feil: "app mangler (loft, hard75 eller symptomer)" });
+        if (!APPER.includes(String(inn.app ?? ""))) return svar(400, { feil: "app mangler (loft, hard75, symptomer eller mat)" });
         const p = lesHusk(inn.husk);
         if (!p) return svar(400, { feil: "husk mangler (legg_til, glem, glem_alt eller bygget)" });
         return (await endreHusk(admin, inn.user_id, inn.app as App, p)) ? svar(200, { ok: true }) : svar(500, { feil: "Huskelista ble ikke endret" });

@@ -188,7 +188,7 @@ UNNTAK = re.compile(r"sjekk-ok:\s*\S")
 PRIKK_FILER = (".swift", ".kt", ".cs", ".js", ".ts", ".html")
 PRIKK_HOPP = ("supabase/", "/supabase/", "/functions/", ".github/", "feiljakt/", ".min.js",
               # Elisabeths apper: designet der bestemmer hun
-              "vaner-android/", "loft-android/", "hard75-android/", "symptomer-android/", "trening/")
+              "vaner-android/", "loft-android/", "hard75-android/", "symptomer-android/", "mat-android/", "trening/")
 _STRENG = {
     "c": re.compile(r'"((?:[^"\\\n]|\\.)*)"|//.*$'),
     "js": re.compile(r'"((?:[^"\\\n]|\\.)*)"|\'((?:[^\'\\\n]|\\.)*)\'|`((?:[^`\\\n]|\\.)*)`|//.*$|<!--.*?-->'),

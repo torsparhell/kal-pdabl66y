@@ -234,6 +234,14 @@
    ]
   },
   {
+   "slug": "mat",
+   "mappe": "supabase/functions/mat",
+   "verify_jwt": true,
+   "delt": [
+    "trening/supabase/_felles"
+   ]
+  },
+  {
    "slug": "loft-coach",
    "mappe": "supabase/functions/loft-coach",
    "verify_jwt": true

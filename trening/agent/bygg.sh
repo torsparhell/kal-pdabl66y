@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Bruk: bygg.sh <loft|hard75|symptomer>. Starter «<app> Android → AAB» på main og venter til den er ferdig. Skriver resultatet og jobb-id-en.
+# Bruk: bygg.sh <loft|hard75|symptomer|mat>. Starter «<app> Android → AAB» på main og venter til den er ferdig. Skriver resultatet og jobb-id-en.
 # (Push fra GitHub Actions starter ikke andre workflows av seg selv, derfor startes den her.)
 set -euo pipefail
 # Forklaring til Elisabeth når bygget feiler (Tor 15.12.2026: «forklar hvorfor … si det som det er»).
@@ -28,7 +28,7 @@ forklar_feil() {
   printf '%s' "$type" > "$(dirname "$fil")/byggfeil-type"
   echo "Forklaring til Elisabeth: $grunn"
 }
-APP="${1:?app mangler (loft, hard75 eller symptomer)}"
+APP="${1:?app mangler (loft, hard75, symptomer eller mat)}"
 WF="$APP-android.yml"
 R=torsparhell/kal-pdabl66y
 : "${GH_TOKEN:?GH_TOKEN mangler}"

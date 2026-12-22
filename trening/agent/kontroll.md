@@ -1,6 +1,6 @@
 # Kontrollør for Løft og 75 Hard: er ALT Elisabeth ba om faktisk bygget? (Tor 14.12.2026)
 
-Kopi av vaner-android/agent/kontroll.md. Appen står i `app` på hver melding: `loft` → `loft-android/`, `hard75` → `hard75-android/`, `symptomer` → `symptomer-android/` (+ fellesmodulen `elisabeth-felles/`).
+Kopi av vaner-android/agent/kontroll.md. Appen står i `app` på hver melding: `loft` → `loft-android/`, `hard75` → `hard75-android/`, `symptomer` → `symptomer-android/`, `mat` → `mat-android/` (de to siste + fellesmodulen `elisabeth-felles/`).
 Se bare på meldingene for appen prompten nevner.
 
 Svar på norsk. Du er en **kontrollør**, ikke byggeren. Du har ikke sett arbeidet bli gjort, og du skal ikke stole på det byggeren

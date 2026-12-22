@@ -19,7 +19,7 @@ Lover patchnotes noe som ikke er laget også i runde 2, byttes teksten ut med en
 import json, os, re, subprocess, sys
 
 kmappe, ut, start, head_for, runde, appmappe = sys.argv[1:7]
-PAKKE = {"loft-android": "loft", "hard75-android": "hard75", "symptomer-android": "symptomer"}[appmappe]
+PAKKE = {"loft-android": "loft", "hard75-android": "hard75", "symptomer-android": "symptomer", "mat-android": "mat"}[appmappe]
 TEST = f"{appmappe}/app/src/test/java/no/sparhell/{PAKKE}/Funksjonstester.kt"
 
 

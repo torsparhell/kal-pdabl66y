@@ -7,21 +7,22 @@
 // byggejobben for den appen startes (Vaner: vaner-claude.yml, Løft/75 Hard: trening-claude.yml).
 // Data deles allerede: appene bruker samme konto, så én app kan lese en annen apps tabell (f.eks. vann fra Vaner i 75 Hard).
 
-export const APPER = ["vaner", "loft", "hard75", "symptomer"] as const;
+export const APPER = ["vaner", "loft", "hard75", "symptomer", "mat"] as const;
 export type App = typeof APPER[number];
 /** Appene som trening-claude og trening-agent svarer for (Vaner har egne funksjoner). */
-export const TRENING_APPER = ["loft", "hard75", "symptomer"] as const;
+export const TRENING_APPER = ["loft", "hard75", "symptomer", "mat"] as const;
 export const erTreningApp = (a: string): a is typeof TRENING_APPER[number] => (TRENING_APPER as readonly string[]).includes(a);
 
-export const NAVN: Record<App, string> = { vaner: "Vaner", loft: "Løft", hard75: "75 Hard", symptomer: "Symptomer" };
+export const NAVN: Record<App, string> = { vaner: "Vaner", loft: "Løft", hard75: "75 Hard", symptomer: "Symptomer", mat: "Mat" };
 export const OM: Record<App, string> = {
   vaner: "Vaner, en vanesporer som Tor (mannen hennes) har fått laget for henne i stedet for Fabulous",
   loft: "Løft, en treningslogg for vektløfting som Tor (mannen hennes) har fått laget for henne",
   hard75: "75 Hard, en sjekkliste for 75-dagersutfordringen som Tor (mannen hennes) har fått laget for henne",
   symptomer: "Symptomer, en symptomlogg (hodepine, mage, smerter, syklus) som Tor (mannen hennes) har fått laget for henne",
+  mat: "Mat, en matlogg (bilde, tekst og strekkode, protein, fiber og sukker) som Tor (mannen hennes) har fått laget for henne",
 };
-const BESKRIVELSE_NOKKEL: Record<App, string> = { vaner: "det_appen_har", loft: "loft:det_appen_har", hard75: "hard75:det_appen_har", symptomer: "symptomer:det_appen_har" };
-const WORKFLOW: Record<App, string> = { vaner: "vaner-claude.yml", loft: "trening-claude.yml", hard75: "trening-claude.yml", symptomer: "trening-claude.yml" };
+const BESKRIVELSE_NOKKEL: Record<App, string> = { vaner: "det_appen_har", loft: "loft:det_appen_har", hard75: "hard75:det_appen_har", symptomer: "symptomer:det_appen_har", mat: "mat:det_appen_har" };
+const WORKFLOW: Record<App, string> = { vaner: "vaner-claude.yml", loft: "trening-claude.yml", hard75: "trening-claude.yml", symptomer: "trening-claude.yml", mat: "trening-claude.yml" };
 
 import { apiAdresse } from "./repo.ts";
 
@@ -41,7 +42,7 @@ export async function andreBeskrivelser(admin: Db, app: App): Promise<string> {
 /** Tekst til systemprompten: hun eier tre apper og kan endre alle herfra. */
 export function tvers(app: App, andre: string): string {
   return `
-ELISABETHS APPER HENGER SAMMEN. Hun har fire apper som alle er hennes, med samme konto: Vaner, Løft, 75 Hard og Symptomer. Hun er administrator for alle, og fra denne chatten kan hun be om endringer i hvilken som helst av dem, eller i alle på en gang (for eksempel samme tema i alle appene).
+ELISABETHS APPER HENGER SAMMEN. Hun har fem apper som alle er hennes, med samme konto: Vaner, Løft, 75 Hard, Symptomer og Mat. Hun er administrator for alle, og fra denne chatten kan hun be om endringer i hvilken som helst av dem, eller i alle på en gang (for eksempel samme tema i alle appene).
 - Sier hun ikke hvilken app, gjelder ønsket ${NAVN[app]}, appen hun står i nå.
 - Nevner hun en annen app, eller «alle appene», «appene mine», «alle temaene» o.l., gjelder ønsket de appene.
 - Appene kan dele data med hverandre fordi de bruker samme konto (for eksempel at vann fra Vaner vises i 75 Hard). Det bygges i appen som skal vise dataene.
@@ -54,7 +55,7 @@ ${andre}
 export const APPER_FELT = {
   type: "array",
   items: { type: "string", enum: [...APPER] },
-  description: "Hvilke av appene endringen gjelder (vaner, loft, hard75, symptomer). Tom eller utelatt = appen hun står i nå.",
+  description: "Hvilke av appene endringen gjelder (vaner, loft, hard75, symptomer, mat). Tom eller utelatt = appen hun står i nå.",
 };
 
 /** Velger mål-appene fra live-svaret. Ugyldige navn ignoreres; ingen gyldige = appen hun står i. */
