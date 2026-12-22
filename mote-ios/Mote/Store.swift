@@ -380,15 +380,8 @@ final class Store {
             let d: [Dokument] = try decode(try await api.rest("GET", "mote_dokumenter", query: [
                 URLQueryItem(name: "select", value: Dokument.kolonner),
                 URLQueryItem(name: "mote_id", value: "eq.\(id)"),
-                URLQueryItem(name: "order", value: "mottatt.desc")]))
-            let forrige = dokumenter[id]
-            if forrige != d { dokumenter[id] = d; noeEndret = true }
-            // Forslag: varsel om nye sakspapirer, og last dem ned med en gang så de kan leses uten nett
-            Varsler.shared.dokumenterHentet(mote(id), gamle: forrige, nye: d)
-            let nyeIder = Set(d.map(\.id)).subtracting((forrige ?? []).map(\.id))
-            if forrige != nil, !nyeIder.isEmpty {
-                Task { for dok in d where nyeIder.contains(dok.id) && dok.sti != nil { _ = try? await apne(dok) } }
-            }
+                URLQueryItem(name: "order", value: "mottatt.desc,id.asc")]))
+            if taImot(d, i: id) { noeEndret = true }
         } catch let e where !erAvbrutt(e) && !Self.erNett(e) { feil = "Fikk ikke hentet dokumentene: \(Feiltekst.norsk(e))" } catch {}
         if let m: [Mote] = try? await api.select("mote_moter", [URLQueryItem(name: "id", value: "eq.\(id)")]),
            let ny = m.first, let i = moter.firstIndex(where: { $0.id == id }) {
@@ -397,6 +390,46 @@ final class Store {
         }
         sistHentet[id] = Date()
         if noeEndret { lagre() }   // før ble hele lageret skrevet til disk etter hver henting, også uten endring
+    }
+
+    /// Dokumentlista til et møte er hentet. Svarer om noe var endret.
+    private func taImot(_ d: [Dokument], i id: String) -> Bool {
+        let forrige = dokumenter[id]
+        if forrige != d { dokumenter[id] = d }
+        // Forslag: varsel om nye sakspapirer, og last dem ned med en gang så de kan leses uten nett
+        Varsler.shared.dokumenterHentet(mote(id), gamle: forrige, nye: d)
+        let nyeIder = Set(d.map(\.id)).subtracting((forrige ?? []).map(\.id))
+        if forrige != nil, !nyeIder.isEmpty {
+            Task { for dok in d where nyeIder.contains(dok.id) && dok.sti != nil { _ = try? await apne(dok) } }
+        }
+        return forrige != d
+    }
+
+    /// Bare id og endringstid: nok til å se om noe i et møte er nytt, endret eller slettet
+    private struct Sakstempel: Decodable { let id: String; let mote_id: String; let oppdatert: String? }
+
+    /// Finner møtene der sakene er endret siden sist, med to små kall for alle møtene i stedet for tre store per møte
+    /// (feiljakt 2026-12-22-yt-mote-4). Dokumentlistene er små og tas imot her. Møteradene er alt hentet av lastMoter.
+    /// En slettet sak gir færre id-er enn på enheten, så møtet hentes da også. Feiler kallene, hentes alle som før.
+    private func endredeMoter(_ ider: [String]) async -> [String] {
+        guard !ider.isEmpty else { return [] }
+        let i = URLQueryItem(name: "mote_id", value: "in.(\(ider.joined(separator: ",")))")
+        do {
+            let stempler: [Sakstempel] = try await api.select("mote_saker", [i], kolonner: "id,mote_id,oppdatert")
+            let dok: [Dokument] = try await api.select("mote_dokumenter", [i, URLQueryItem(name: "order", value: "mottatt.desc")], kolonner: Dokument.kolonner)
+            let nyeSaker = Dictionary(grouping: stempler, by: \.mote_id), nyeDok = Dictionary(grouping: dok, by: \.mote_id)
+            var endret: [String] = [], noeEndret = false
+            for id in ider {
+                if dokumenter[id] != nil, taImot(nyeDok[id] ?? [], i: id) { noeEndret = true }
+                let paServer = Dictionary((nyeSaker[id] ?? []).map { ($0.id, $0.oppdatert ?? "") }, uniquingKeysWith: { a, _ in a })
+                let her = saker[id].map { Dictionary($0.map { ($0.id, $0.oppdatert ?? "–") }, uniquingKeysWith: { a, _ in a }) }
+                if her == paServer, dokumenter[id] != nil { sistHentet[id] = Date() } else { endret.append(id) }
+            }
+            if noeEndret { lagre() }
+            return endret
+        } catch {
+            return Self.erNett(error) || erAvbrutt(error) ? [] : ider
+        }
     }
 
     // MARK: Live (Tor 9.12.2026)
@@ -429,6 +462,7 @@ final class Store {
         guard let g = gammel, endretLokalt(ny.id) else { return ny }
         var r = ny
         r.mine_notater = g.mine_notater; r.mitt_standpunkt = g.mitt_standpunkt; r.lest = g.lest; r.status = g.status
+        r.oppdatert = g.oppdatert   // enhetens utgave er beholdt, så raden regnes ikke som hentet – neste runde tar den
         return r
     }
 
@@ -459,7 +493,9 @@ final class Store {
         // er lastet hentet ett og ett hver gang appen ble åpnet. Eldre møter oppdateres når de åpnes.
         let aktuelle = Set(moter.filter { $0.erKommende || $0.pagar() || ($0.startDato ?? .distantPast) > Date().addingTimeInterval(-7 * 86400) }.map(\.id))
         // Fire møter om gangen i stedet for ett og ett (feiljakt 2026-12-22-yt-mote-4)
-        let ider = Set(saker.keys).union(dokumenter.keys).filter { aktuelle.contains($0) }
+        let alle = Set(saker.keys).union(dokumenter.keys).filter { aktuelle.contains($0) }
+        // Bare møtene der noe er endret hentes med full tekst. «Prøv igjen» og en slettet rad (tving) henter alle som før.
+        let ider = tving ? Array(alle) : await endredeMoter(Array(alle))
         await withTaskGroup(of: Void.self) { g in
             var i = 0
             for id in ider {

@@ -281,8 +281,11 @@ struct Sak: Codable, Identifiable, Hashable {
     var referat: SakReferat?
     /// Hvem mener hva: forslagene gruppert på tema med innstilling (Tor 10.12.2026), lages av Claude
     var oversikt: [OversiktTema]?
+    /// Når raden sist ble endret på serveren (settes av databasen). Sammenlignes i Store.oppfriskAlt, så bare møter
+    /// der noe er endret hentes med full tekst (feiljakt 2026-12-22-yt-mote-4).
+    var oppdatert: String?
 
-    static let kolonner = "id,mote_id,nr,rekkefolge,tittel,type,tekst_md,forslag,sammendrag,vedtak,utfall,status,endringer,mitt_standpunkt,mine_notater,lest,fra_sak,referat,oversikt"
+    static let kolonner = "id,mote_id,nr,rekkefolge,tittel,type,tekst_md,forslag,sammendrag,vedtak,utfall,status,endringer,mitt_standpunkt,mine_notater,lest,fra_sak,referat,oversikt,oppdatert"
 
     var skalVedtas: Bool { type == "vedtak" || type == "valg" }
     /// Saken er avgjort i møtet (vedtak i referatet/protokollen).
