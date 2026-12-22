@@ -461,6 +461,9 @@ final class Store: ObservableObject {
         Store.lasting = nil
         // Ting lista ikke trenger for å vises, gjøres etterpå, uten at dra-hjulet venter (Tor 4.12.2026: refresh hang)
         Task { [weak self] in await self?.etterLasting() }
+        // Handlelista til raden «Handle N ting» hentes her (ved oppstart, forgrunn og dra-for-å-oppdatere) – raden selv
+        // er tom når lista er tom og kan ikke hente (funn 2026-12-22-yt-handle-1).
+        if loggedIn { Task { await HandleLager.felles.last() } }
     }
 
     /// Når appen kommer fram igjen, er nettet ofte ikke klart i første sekund, og første henting feiler stille –
