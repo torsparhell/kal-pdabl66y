@@ -37,7 +37,7 @@ function Installer($valg) {
 }
 function Vent-Paa-Kopi($antall) {
   foreach ($i in 1..60) {
-    if (@(Select-String -Path "$rot\logg\logg.txt" -Pattern "gmail: ok" -ErrorAction SilentlyContinue).Count -ge $antall -and (Get-ScheduledTask "E-postkopi").State -eq "Ready") { return $true }
+    if ((Test-Path "$rot\logg\logg.txt") -and @(Select-String -Path "$rot\logg\logg.txt" -Pattern "gmail: ok").Count -ge $antall -and (Get-ScheduledTask "E-postkopi").State -eq "Ready") { return $true }
     Start-Sleep 1
   }
   $false
