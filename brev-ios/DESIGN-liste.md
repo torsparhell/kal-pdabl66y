@@ -5,7 +5,7 @@ Flyttet uendret fra `DESIGN.md` 12.12.2026, eldst først. **Nyere seksjoner går
 ## GJELDER NÅ (sammendrag – les dette først)
 Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her.
 - **Søk:** i topplinja står «Søk» som et felt du trykker på, og «Innboks ⌄» står alltid. Mens du skriver, står søkefeltet på egen linje i full bredde øverst i lista. Treffene er delt inn som innboksen. Velger du et forslag (en person), lukkes tastaturet og navnet står som boble i feltet (12.12, `SokeBobler.swift`). Innstillingen «Søk» velger topplinja, knapp i søylen eller begge. Treffene fra enheten kommer mens du skriver, serverne fyller på uten at radene hopper, og samme e-post er alltid ÉN rad (22.12).
-- **Raden (22.12, skisse A):** tre tette linjer, ca. 72 pt: avsender · emne · én linje forhåndsvisning. Til høyre på avsenderlinja: poeng (grønn pille som i Gjøreliste), antall, binders uten filnavn, klokkeslett. Tynn strek mellom e-postene, nesten ingen luft rundt «I dag»/«I går». Fiken vises IKKE i lista; innstillingen «Fiken-knapp i innboksen» (av) gir en liten «→ Fiken» på emnelinja.
+- **Raden (22.12, skisse A, mer luft kl. 15:08):** tre linjer. Luften velges i Innstillinger → «E-poster på skjermen», glidende fra 4,5 til 7,5 (standard 5,5, ca. 86 pt): avsender · emne · én linje forhåndsvisning. Til høyre på avsenderlinja: poeng (grønn pille som i Gjøreliste), antall, binders uten filnavn, klokkeslett. Tynn strek mellom e-postene, 12 pt luft over «I dag»/«I går». Fiken vises IKKE i lista; innstillingen «Fiken-knapp i innboksen» (av) gir en liten «→ Fiken» på emnelinja.
 - **Lista samler samtaler:** én rad per samtale med antall; sveip gjelder hele samtalen. Utsett gjelder hele samtalen og alle kopier (11.12).
 - **☰-menyen** viser alle mappene (Innboks, Festet, Utsatt, Innstillinger, Kladd, Sendt, Arkiv, Søppelpost, Papirkurv, Utboks, filtrene), konto velges i én rad nederst. «Ulest» er fjernet. Mac: sidemenyen som før.
 - **Velg flere** (iPhone, 12.12): «Velg» øverst i «Innboks ⌄»; sirkler på radene; søylen har Ferdig og Slett øverst, Lest, Flytt og Arkiver nederst; ÉN angre-boble for alle. Flytt fra flere kontoer: «Alle kontoene» øverst, og «Finnes ikke i alle kontoene» med valgboks («Opprett mappa i … og flytt alle N» / «Flytt bare de M som har mappa» / «Avbryt»).
@@ -100,3 +100,9 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 - **Gjøremålet øverst:** tittel 16 pt, linja under som før, høyde 44 pt.
 - **De største tekststørrelsene:** merkene og Fiken får egne linjer, så ingenting klemmes.
 - **Mac:** det samme, men Magasin beholder to linjer forhåndsvisning. Innstillinger → E-postlista har «Samle samtaler» og «Fiken-knapp i innboksen».
+
+## Vedtatt (Tor 22.12.2026 kl. 15:12) – mer luft, og «E-poster på skjermen»
+Tor: designet og oppsettet «så faktisk kjempebra ut», men sju e-poster ble for tett. Han vil velge antall i stedet for piksler, med glidende overgang («5,5 da, eller 6,5»), og standarden skal være «5-6».
+- **Innstillinger → «E-poster på skjermen»:** glidebryter fra 4,5 til 7,5, med tallet ved siden av. Standard 5,5. `ListeLuft` (`SettingsStore.swift`) regner ut luften. De tre linjene i raden er like hele veien.
+- Regnet for den ytre skjermen med vanlig tekststørrelse og to datoer synlig. Større tekst eller varselrader gir færre.
+- **Mac:** samme bryter heter «Luft mellom e-postene», fra Luftig til Tett.

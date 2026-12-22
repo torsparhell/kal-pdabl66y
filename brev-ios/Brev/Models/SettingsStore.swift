@@ -87,6 +87,9 @@ final class SettingsStore: ObservableObject {
     @Published var bilderPaForhand: BilderPaForhand { didSet { save() } }
     /// «→ Fiken» på fakturaer i e-postlista. Av fra start, også for den som hadde knappen før (Tor 22.12.2026)
     @Published var fikenILista: Bool { didSet { save() } }
+    /// Hvor mange e-poster som får plass på den ytre skjermen, glidende (Tor 22.12.2026)
+    @Published var eposterPaSkjermen: Double { didSet { save() } }
+    var listeLuft: ListeLuft { ListeLuft(eposterPaSkjermen) }
     var fikenOn: Bool { fikenAddress.contains("@") }
 
     func notify(for accountID: UUID) -> AccountNotify {
@@ -140,6 +143,7 @@ final class SettingsStore: ObservableObject {
         var searchPlacement: SearchPlacement? = nil
         var groupThreads: Bool? = nil
         var fikenILista: Bool? = nil
+        var eposterPaSkjermen: Double? = nil
         var hiddenEvents: [String]? = nil
         var bilderPaForhand: BilderPaForhand? = nil
     }
@@ -197,6 +201,7 @@ final class SettingsStore: ObservableObject {
         searchPlacement = s.searchPlacement ?? .title
         groupThreads = s.groupThreads ?? true
         fikenILista = s.fikenILista ?? false
+        eposterPaSkjermen = s.eposterPaSkjermen ?? ListeLuft.standard
         bilderPaForhand = s.bilderPaForhand ?? .alltid
         filters = s.filters
         loading = false
@@ -227,7 +232,7 @@ final class SettingsStore: ObservableObject {
                        eventAlerts: eventAlerts, eventAlertMinutes: eventAlertMinutes,
                        suggestTasks: suggestTasks, undoSendSeconds: undoSendSeconds,
                        fikenAddress: fikenAddress, mirrorArchive: mirrorArchive,
-                       searchPlacement: searchPlacement, groupThreads: groupThreads, fikenILista: fikenILista,
+                       searchPlacement: searchPlacement, groupThreads: groupThreads, fikenILista: fikenILista, eposterPaSkjermen: eposterPaSkjermen,
                        hiddenEvents: Array(hiddenEvents), bilderPaForhand: bilderPaForhand)
         if let data = try? JSONEncoder().encode(s) {
             UserDefaults.standard.set(data, forKey: key)
@@ -263,4 +268,30 @@ enum SearchPlacement: String, Codable, CaseIterable, Identifiable {
     }
     var showsField: Bool { self != .button }
     var showsButton: Bool { self != .title }
+}
+
+/// Luften mellom e-postene i lista, valgt som antall e-poster på skjermen i stedet for piksler. Glidende, så 5,5 og
+/// 6,5 også går (Tor 22.12.2026). Regnet ut fra den ytre skjermen (678 pt høy, lista starter 134 pt ned) med vanlig
+/// tekststørrelse og to datoer synlig. Teksten i raden er lik hele veien.
+struct ListeLuft: Equatable {
+    static let grenser = 4.5...7.5
+    static let standard = 5.5
+    let antall: Double
+    init(_ antall: Double = Self.standard) {
+        self.antall = min(max(antall, Self.grenser.lowerBound), Self.grenser.upperBound)
+    }
+    /// 0 opp til 6 e-poster, glir til 1 ved 7,5: da strammes også linjene og datoen
+    private var tett: Double { min(max((antall - 6) / 1.5, 0), 1) }
+    /// Mellom linjene i raden
+    var linje: CGFloat { 2 - tett }
+    /// Over og under «I dag»/«I går»
+    var datoOver: CGFloat { 12 - 6 * tett }
+    var datoUnder: CGFloat { 4 - 2 * tett }
+    /// Luft over og under teksten i raden (teksten er 56,3 pt uten luft mellom linjene, datoen 18 pt)
+    var rad: CGFloat {
+        let plass = 678 - 134 - 2 * (18 + datoOver + datoUnder)
+        return max(3, (plass / antall - 56.3 - 2 * linje) / 2)
+    }
+    /// Mac: vinduet har ingen fast høyde, så bare luften glir
+    var macRad: CGFloat { 5 + (Self.grenser.upperBound - antall) * 2 }
 }

@@ -99,6 +99,20 @@ final class ToppTester: XCTestCase {
         let av = await MainActor.run { SettingsStore().fikenILista }
         XCTAssertFalse(av)
     }
+    /// Bryteren glir: flere e-poster gir alltid mindre luft, uten hopp, og verdier utenfor grensene rettes
+    func testLuftenGlirMedAntallet() {
+        let luft = stride(from: 4.5, through: 7.5, by: 0.1).map { ListeLuft($0).rad }
+        for (a, b) in zip(luft, luft.dropFirst()) {
+            XCTAssertGreaterThan(a, b)
+            XCTAssertLessThan(a - b, 1.5)
+        }
+        XCTAssertEqual(ListeLuft(99).antall, 7.5)
+        XCTAssertGreaterThan(ListeLuft(ListeLuft.standard).rad, 4, "mer luft enn i 0.241")
+    }
+    func testStandardErFemOgEnHalv() async {
+        let valg = await MainActor.run { SettingsStore().eposterPaSkjermen }
+        XCTAssertEqual(valg, 5.5)
+    }
 }
 
 // Utkast fra Claude som ligger i databasen til Brev legger dem i Kladd (22.12.2026)

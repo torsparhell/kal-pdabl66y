@@ -264,6 +264,26 @@ struct SettingsView: View {
             Text("Fakturaer får knappen **Send til Fiken**. E-posten videresendes hit med vedleggene.\n\n**Claude velger** hvilke e-poster som får den.\nAvsender, emne, filnavn og litt av teksten sendes dit av seg selv når e-posten ligner et bilag, i alle kontoene.")
         }
 
+        // Luften mellom e-postene, valgt som antall i stedet for piksler (Tor 22.12.2026)
+        Section {
+            VStack(alignment: .leading, spacing: 4) {
+                LabeledContent("E-poster på skjermen") {
+                    Text(settings.eposterPaSkjermen, format: .number.precision(.fractionLength(1)).locale(Locale(identifier: "nb_NO")))
+                        .monospacedDigit()
+                }
+                Slider(value: $settings.eposterPaSkjermen, in: ListeLuft.grenser) {
+                    Text("E-poster på skjermen")
+                } minimumValueLabel: {
+                    Image(systemName: "rectangle.grid.1x2").foregroundStyle(.secondary).accessibilityHidden(true)
+                } maximumValueLabel: {
+                    Image(systemName: "line.3.horizontal").foregroundStyle(.secondary).accessibilityHidden(true)
+                }
+                .accessibilityValue(settings.eposterPaSkjermen.formatted(.number.precision(.fractionLength(1))))
+            }
+        } footer: {
+            Text("Færre e-poster gir mer luft mellom dem. Gjelder den ytre skjermen med vanlig tekststørrelse.")
+        }
+
         Section {
             Toggle("Samle samtaler", isOn: $settings.groupThreads)
             Toggle("Fiken-knapp i innboksen", isOn: $settings.fikenILista)

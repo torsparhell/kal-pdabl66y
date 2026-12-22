@@ -327,10 +327,10 @@ struct MessageListView: View {
     private func seksjonsTittel(_ tittel: String) -> some View {
         if magasin {
             Text(tittel).font(Magasin.serif(18)).foregroundStyle(.primary)
-                .listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 1, trailing: 8))
+                .listRowInsets(EdgeInsets(top: 10, leading: 8, bottom: 3, trailing: 8))
         } else {
-            // Nesten ingen luft rundt «I dag» og «I går», som på iPhone (Tor 22.12.2026)
-            Text(tittel).listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 1, trailing: 8))
+            // Litt luft over «I dag» og «I går», som på iPhone (Tor 22.12.2026 kl. 15:08)
+            Text(tittel).listRowInsets(EdgeInsets(top: 10, leading: 8, bottom: 3, trailing: 8))
         }
     }
 
@@ -354,6 +354,7 @@ struct MessageListView: View {
                      svar: (tittel: String, linje: String)? = nil) -> some View {
         MacMessageRow(item: item,
                       count: count,
+                      luft: settings.listeLuft,
                       task: tasks.task(for: item),
                       fiken: fikenTilstand(item),
                       onFiken: { Task { await mail.sendToFiken(item) } },
@@ -652,6 +653,8 @@ struct MacMessageRow: View {
     let item: MailItem
     /// Antall e-poster i samtalen (1 = ikke en samtale)
     var count = 1
+    /// «Luft mellom e-postene» i Innstillinger
+    var luft = ListeLuft()
     /// Gjøremålet e-posten er koblet til: poengene vises på raden (Tor 3.12.2026)
     var task: GjorelisteAPI.LinkedTask? = nil
     enum FikenTilstand: Equatable {
@@ -766,7 +769,7 @@ struct MacMessageRow: View {
                     .lineLimit(svar != nil ? nil : (magasin ? 2 : 1))
             }
         }
-        .padding(.vertical, magasin ? 8 : 5)
+        .padding(.vertical, luft.macRad + (magasin ? 3 : 0))
     }
 }
 

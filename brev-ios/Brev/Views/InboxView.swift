@@ -658,7 +658,7 @@ struct InboxView: View {
                     Image(systemName: "paperplane.circle")
                         .font(.title3)
                         .foregroundStyle(Theme.accent)
-                    VStack(alignment: .leading, spacing: 1) {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text((entry.delivered == true ? "Sendt: "
                               : entry.scheduled == true && (entry.sendAfter ?? .distantPast) > Date()
                               ? "Planlagt \(DateText.list(entry.sendAfter!)): " : "Venter på å bli sendt: ") + (entry.subject.isEmpty ? "(uten emne)" : entry.subject))
@@ -694,9 +694,9 @@ struct InboxView: View {
             .textCase(nil)
             .frame(maxWidth: .infinity, alignment: .leading)
             // Egen bakgrunn bak overskriften som står fast øverst, så radene ikke synes gjennom
-            .background { Theme.background.padding(.horizontal, -40).padding(.top, -6).padding(.bottom, -2) }
-            // Nesten ingen luft rundt «I dag» og «I går» (Tor 22.12.2026)
-            .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 2, trailing: 16))
+            .background { Theme.background.padding(.horizontal, -40).padding(.top, -settings.listeLuft.datoOver).padding(.bottom, -settings.listeLuft.datoUnder) }
+            // Litt luft over «I dag» og «I går», så dagene skilles (Tor 22.12.2026 kl. 15:08)
+            .listRowInsets(EdgeInsets(top: settings.listeLuft.datoOver, leading: 20, bottom: settings.listeLuft.datoUnder, trailing: 16))
     }
 
     @ViewBuilder private var feilRader: some View {
@@ -747,7 +747,7 @@ struct InboxView: View {
     private func messageRow(_ item: MailItem, alle: [MailItem], sist: Bool) -> some View {
         // Usynlig lenke under raden: ingen pil til høyre, som i Mail
         MessageRow(item: item, account: accounts.account(item.accountID),
-                   threadCount: alle.count,
+                   threadCount: alle.count, luft: settings.listeLuft,
                    showAccount: showAccountDots,
                    showRecipient: showsRecipient,
                    snoozedUntil: mail.snoozeDate(for: item),
@@ -790,8 +790,8 @@ struct InboxView: View {
                               left: settings.swipeLeftFirst,
                               right: settings.swipeRightFirst,
                               // Luft til venstre for blå prikk og tekst, som Spark (Tor 30.11)
-                              // Tre tette linjer, ca. 72 pt høy: minst sju e-poster på den ytre skjermen (Tor 22.12.2026)
-                              insets: EdgeInsets(top: 4, leading: 32, bottom: 4, trailing: 14),
+                              // Tre linjer, luften etter «E-poster på skjermen» i Innstillinger (Tor 22.12.2026 kl. 15:10)
+                              insets: EdgeInsets(top: settings.listeLuft.rad, leading: 32, bottom: settings.listeLuft.rad, trailing: 14),
                               leaving: mail.leaving[item.id],
                               perform: { perform($0, on: item) }))
         .swipeActions(edge: .trailing, allowsFullSwipe: settings.swipeLeftFirst != .none) {
@@ -859,7 +859,7 @@ struct InboxView: View {
                     .foregroundStyle(valgt ? Theme.accent : Color.secondary)
                     .frame(width: 26)
                 MessageRow(item: item, account: accounts.account(item.accountID),
-                           threadCount: alle.count,
+                           threadCount: alle.count, luft: settings.listeLuft,
                            showAccount: showAccountDots,
                            showRecipient: showsRecipient,
                            snoozedUntil: mail.snoozeDate(for: item),
@@ -873,7 +873,7 @@ struct InboxView: View {
         .buttonStyle(.plain)
         .onAppear { mail.ensurePreview(item) }
         .onDisappear { mail.dropPreview(item) }
-        .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 14))
+        .listRowInsets(EdgeInsets(top: settings.listeLuft.rad, leading: 12, bottom: settings.listeLuft.rad, trailing: 14))
         .listRowBackground(valgt ? AnyView(Theme.accent.opacity(0.18)) : AnyView(Theme.background))
         .modifier(TynnStrek(sist: sist))
         .accessibilityAddTraits(valgt ? .isSelected : [])
@@ -1066,7 +1066,7 @@ struct InboxView: View {
                     ForEach(people, id: \.address) { person in
                         HStack(spacing: 12) {
                             Avatar(name: person.name, key: person.address, size: 34)
-                            VStack(alignment: .leading, spacing: 1) {
+                            VStack(alignment: .leading, spacing: 2) {
                                 Text(person.name).foregroundStyle(.primary)
                                 Text(person.address).font(.caption).foregroundStyle(.secondary)
                             }
@@ -1918,6 +1918,8 @@ struct MessageRow: View {
     let account: Account?
     /// Antall e-poster i samtalen raden står for
     var threadCount: Int = 1
+    /// Luften mellom linjene, etter «E-poster på skjermen» i Innstillinger
+    var luft = ListeLuft()
     var showAccount: Bool
     /// Sendt/Kladd: vis mottaker i stedet for avsender
     var showRecipient = false
@@ -2013,7 +2015,7 @@ struct MessageRow: View {
                 .accessibilityLabel(ikkeSpamMerket ? "Merket som ikke spam" : "Ikke spam")
                 .accessibilityHint("Flytter e-posten til innboksen, og e-post fra avsenderen havner der i framtiden")
             }
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: luft.linje) {
                 // De største tekststørrelsene: merkene får egen linje, så ingenting klemmes eller dekker hverandre
                 if storTekst {
                     navn
@@ -2414,7 +2416,7 @@ struct OppfolgingRad: View {
             Image(systemName: o.isDue ? "bell.badge" : "bell")
                 .font(.title3)
                 .foregroundStyle(o.isDue ? .orange : Theme.accent)
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(o.isDue ? "Ingen svar fra \(o.to)" : "Til \(o.to)")
                     .font(.subheadline.weight(.medium))
                 Text(o.subject.isEmpty ? "(uten emne)" : o.subject)

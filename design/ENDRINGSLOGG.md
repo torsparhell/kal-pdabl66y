@@ -1357,3 +1357,7 @@ Brev 0.236 / 0.194, Almanakk 0.13.74 / 0.11.68, Budsjett 0.4.11 / 1.0.17, Jobb 0
 ## 22.12.2026 – Brev iOS 0.244 / Mac 0.202: utkast fra Claude på alle kontoene (Tor kl. 14:56)
 - Ser ut som før. Claude kan lage utkast på alle kontoene i Brev, ikke bare kasserer. Brev legger dem i Kladd hos kontoen første gang appen åpnes.
 - Angre: revert commiten «Brev iOS 0.244 / Mac 0.202».
+
+## 22.12.2026 – Brev iOS 0.245 / Mac 0.203: mer luft i innboksen, og «E-poster på skjermen» (Tor kl. 15:08–15:12)
+- Ny glidebryter i Innstillinger, fra 4,5 til 7,5 e-poster. Standard 5,5; omtrent 7,4 er slik det var i 0.241. Mac: «Luft mellom e-postene».
+- Angre: revert commiten «Brev iOS 0.245 / Mac 0.203».

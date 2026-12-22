@@ -63,6 +63,9 @@ private struct GeneralPane: View {
             }
             // Samme to valg om lista som på iPhone (Tor 22.12.2026)
             Section("E-postlista") {
+                Slider(value: $settings.eposterPaSkjermen, in: ListeLuft.grenser) {
+                    Text("Luft mellom e-postene")
+                } minimumValueLabel: { Text("Luftig") } maximumValueLabel: { Text("Tett") }
                 Toggle("Samle samtaler", isOn: $settings.groupThreads)
                 Toggle("Fiken-knapp i innboksen", isOn: $settings.fikenILista)
             }
