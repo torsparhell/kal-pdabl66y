@@ -42,7 +42,7 @@ import json, pathlib, re, sys
 ROT = pathlib.Path(__file__).resolve().parents[2]
 GRUNNLINJE = ROT / "design" / "sjekk-grunnlinje.json"
 APPER = ["gjoreliste-ios", "almanakk-ios", "brev-ios", "budsjett-ios", "jobb-ios", "hjem-ios", "loft-ios", "ro-ios",
-         "regnskap-ios", "mote-ios", "handle-ios", "spill-ios",
+         "regnskap-ios", "mote-ios", "handle-ios", "spill-ios", "mat-ios",
          "brev-mac", "almanakk-mac", "budsjett-mac", "gjoreliste-mac", "hjem-mac", "handle-mac", "spill-mac", "mote-mac", "regnskap-mac", "brev-windows",
          "felles"]
 FELLES = "felles"   # delt Swift-kode: reglene for iPhone, egen grunnlinje
@@ -86,6 +86,7 @@ PAAKREVD = {
     "jobb-ios": [("systemets fanelinje", r"\bTabView\b", "Jobb skal bruke TabView, så fanene havner i søylen på Duo og i sidepanelet på den indre skjermen.")],
     "budsjett-ios": [("systemets fanelinje", r"\bTabView\b", "Budsjett skal bruke TabView.")],
     "loft-ios": [("systemets fanelinje", r"\bTabView\b", "Løft skal bruke TabView.")],
+    "mat-ios": [("systemets fanelinje", r"\bTabView\b", "Mat skal bruke TabView.")],
     "ro-ios": [("systemets fanelinje", r"\bTabView\b", "Ro skal bruke TabView (Verktøy, Fokus, Nettsteder i søylen).")],
 }
 

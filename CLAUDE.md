@@ -23,6 +23,7 @@ Flere Claude-chatter jobber i dette repoet samtidig, gjerne én per app. Jobb ba
 | Ro (Safari-utvidelse for roligere lesing, fra 15.12.2026 – egen app, ikke Chrome-utvidelsen) | `ro-ios/` | – | `ro-ios.yml` | `no.sparhell.ro` (+ `.utvidelse`) |
 | Handle (delt dagligvareliste, fra 21.12.2026; lista i `felles/Handle/`; Mac i `handle-mac/`, workflow `handle-mac.yml`; Android i `handle-android/`, APK-release `handle-android`) | `handle-ios/` | – | `handle-ios.yml` | `no.sparhell.handle` |
 | Spill (fra 22.12.2026; **eier spillene i `felles/Pausespill/`**, Gjøreliste henter dem derfra; Mac i `spill-mac/`, workflow `spill-mac.yml`) | `spill-ios/` | – | `spill-ios.yml` | `no.sparhell.spill` |
+| Mat (Tors matlogg; Elisabeths er `mat-android/`, Edge `mat` felles) | `mat-ios/` | – | `mat-ios.yml` | `no.sparhell.mat` |
 | Moonbum (strømming fra Sunshine, fork av VoidLink) | kode i forken `torsparhell/VoidLink-previously-moonlight-zwm` (grenen `tor`), her bare `voidlink-ios/` | – | `voidlink-ios.yml` | `no.sparhell.moonbum` |
 
 Hjem har også en Android-app i `hjem-android/` (workflow `hjem-android.yml`, APK som GitHub-release `hjem-android`).

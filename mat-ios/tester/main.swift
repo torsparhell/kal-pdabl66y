@@ -1,0 +1,46 @@
+import Foundation
+
+// Prøver regnereglene i Mat uten Xcode, skjerm eller nett (oppdiktede måltider): mat-ios/tester/kjor.sh
+var feil = 0
+func lik<T: Equatable>(_ a: T, _ b: T, _ hva: String) { if a == b { print("✓ \(hva)") } else { feil += 1; print("✗ \(hva): fikk \(a), ventet \(b)") } }
+var k = Calendar(identifier: .gregorian); k.timeZone = TimeZone(identifier: "Europe/Oslo")!
+func t(_ d: Int, _ h: Int, _ m: Int = 0) -> Date { k.date(from: DateComponents(year: 2026, month: 12, day: d, hour: h, minute: m))! }
+func vare(_ navn: String, _ g: Double, _ p: [String: Double] = ["kcal": 100, "protein": 10], _ po: [Porsjon] = []) -> Vare { Vare(navn: navn, gram: g, mengde: "", per100: p, kilde: "matvaretabellen", porsjoner: po) }
+func mal(_ tittel: String, _ tid: Date, _ v: [Vare]) -> Maltid { var m = Maltid(); m.tittel = tittel; m.tid = tid; m.varer = v; return m }
+
+let brod = vare("Grovbrød", 80, ["kcal": 239, "protein": 9.3, "fiber": 6], [Porsjon(navn: "skive", gram: 40)])
+lik((brod.verdi(.kcal) * 10).rounded() / 10, 191.2, "to skiver grovbrød")
+lik(brod.verdi(.salt), 0, "næring som mangler, teller som 0")
+lik(Regler.steg(brod), 40, "steg er én skive")
+lik(Regler.endret(brod, gram: 120).mengde, "3 × skive", "mengde i porsjoner")
+lik(Regler.endret(brod, gram: 90).mengde, "90 g", "mengde i gram")
+lik(Regler.endret(brod, gram: -10).gram, 1, "aldri under 1 g")
+lik(Regler.steg(vare("Laks", 150)), 10, "steg uten porsjon")
+
+let logg = [mal("Kaffe", t(22, 7), [vare("Kaffe", 200)]), mal("Havregrøt", t(21, 7), [vare("Grøt", 300), vare("Bær", 50)]), mal("Havregrøt", t(20, 7, 30), [vare("Grøt", 250), vare("Bær", 50)]),
+            mal("Kaffe", t(21, 7), [vare("Kaffe", 200)]), mal("Kaffe", t(20, 8), [vare("Kaffe", 200)]), mal("Taco", t(20, 18), [vare("Taco", 400)])]
+lik(Regler.pleier(logg, naa: t(22, 7, 30), k).map(\.tittel), ["Kaffe", "Havregrøt", "Taco"], "det han pleier om morgenen")
+lik(Regler.pleier(logg, naa: t(22, 7, 30), k)[1].varer[0].gram, 300, "siste utgave av måltidet brukes")
+lik(Regler.pleier(logg + [mal("Havregrøt", t(22, 7, 10), [vare("Grøt", 300), vare("Bær", 50)])], naa: t(22, 7, 30), k).map(\.tittel), ["Kaffe", "Taco"], "alt spist i dag foreslås ikke")
+lik(Regler.unike(logg, sok: "bær").map(\.tittel), ["Havregrøt"], "søk i varene, hvert måltid én gang")
+lik(Regler.sum(Regler.paaDag(logg, t(21, 12), k), .kcal), 550, "summen for en dag")
+lik(Regler.snitt(logg, .kcal, dager: [t(20, 12), t(21, 12), t(19, 12)], k), 725, "snittet hopper over dager uten logg")
+lik(Regler.andel(200, Maal(naering: .protein, retning: .minst, verdi: 130)), 1, "streken stopper på full")
+
+let a = mal("A", t(21, 9), [vare("a", 100)]), b = mal("B", t(21, 10), [vare("b", 100)]), c = mal("C", t(21, 11), [vare("c", 100)]), gammel = mal("G", t(1, 9), [vare("g", 100)])
+var aSky = a; aSky.tittel = "A fra skyen"; var bSky = b; bSky.tittel = "B fra skyen"
+let f = Regler.flett(lokale: [a, b, c, gammel], sky: [aSky, bSky], venter: [b.id], slettet: [], nylig: [], fra: t(10, 0))
+lik(f.map(\.tittel), ["B", "A fra skyen", "G"], "skyen vinner, unntatt det som venter; slettet på en annen enhet forsvinner; gammelt står")
+lik(Regler.flett(lokale: [c], sky: [], venter: [], slettet: [], nylig: [c.id], fra: t(10, 0)).count, 1, "sendt mens hentingen gikk, blir stående")
+lik(Regler.flett(lokale: [], sky: [a], venter: [], slettet: [a.id], nylig: [], fra: t(10, 0)).count, 0, "slettet her kommer ikke tilbake")
+
+var medSporsmal = a; medSporsmal.svar = "Smør"
+var aNy = a; aNy.varer[0].id = UUID()
+lik(Regler.flett(lokale: [medSporsmal], sky: [aNy], venter: [], slettet: [], nylig: [], fra: t(10, 0)).first?.svar, "Smør", "uendret i skyen: telefonens utgave beholdes")
+
+let json = #"{"tittel":"T","varer":[{"navn":"Ost","gram":20,"mengde":"2 skiver","per100":{"kcal":350},"kilde":"anslag","kilde_id":null,"kilde_navn":null}]}"#
+struct Svar: Decodable { var tittel: String; var varer: [Vare] }
+let s = try JSONDecoder().decode(Svar.self, from: Data(json.utf8))
+lik(s.varer[0].verdi(.kcal), 70, "svaret fra serveren leses, også uten porsjoner")
+lik(try JSONDecoder().decode(Vare.self, from: JSONEncoder().encode(brod)).porsjoner, brod.porsjoner, "vare lagres og leses likt")
+exit(feil == 0 ? 0 : 1)
