@@ -11,9 +11,11 @@
 
   Promise.all([RO.hent(), api.storage.local.get('roTillatt')]).then(([innst, t]) => {
     clearTimeout(nod);
-    const regel = innst.blokkert.find((b) => RO.passer(location.hostname, b.side));
-    const tillatt = (t.roTillatt || {})[regel && regel.side] || 0;
-    if (regel && RO.aktiv(regel) && tillatt < Date.now()) {
+    // Alle reglene som passer sjekkes: før skjulte en regel med tider (utenfor tiden) en regel som gjelder alltid
+    // (kontroll 2026-12-22-ko-ro-3).
+    const regel = innst.blokkert.find((b) => RO.passer(location.hostname, b.side) && RO.aktiv(b)
+      && ((t.roTillatt || {})[b.side] || 0) < Date.now());
+    if (regel) {
       const q = new URLSearchParams({ u: location.href, s: regel.side });
       location.replace(api.runtime.getURL('blokkert/blokkert.html') + '?' + q);
       return;
