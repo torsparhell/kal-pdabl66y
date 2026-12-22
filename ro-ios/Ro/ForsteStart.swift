@@ -28,8 +28,8 @@ struct ForsteStart: View {
                         if !ok, let egen = URL(string: UIApplication.openSettingsURLString) { aapne(egen) }
                     } }
                 } label: {
-                    Label("Åpne Innstillinger", systemImage: "gear")
-                        .labelStyle(.titleAndIcon) // ellers kan knappen bli bare symbol i en høy pille (ro-12)
+                    HStack(spacing: 6) { Image(systemName: "gear"); Text("Åpne Innstillinger") }   // ikke Label: kan bli en høy pille (ro-12)
+                        .fixedSize()
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)

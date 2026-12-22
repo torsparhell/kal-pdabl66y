@@ -1,4 +1,5 @@
 import SwiftUI
+import Felles
 
 /// Skriv sakslista selv (Tor 10.12.2026): når møtet ikke har fått saksliste, skriver Tor den løst,
 /// og Claude (Edge-funksjonen mote-saksliste, Haiku, noen øre) gjør den om til ordentlige saker.
@@ -46,7 +47,7 @@ struct SkrivSaksliste: View {
                         if lager {
                             KIVenter(tekst: "Claude rydder sakslista", liten: true)
                         } else {
-                            Label("Lag sakslista av det jeg skrev", systemImage: "sparkles")
+                            KnappEtikett(tekst: "Lag sakslista av det jeg skrev", symbol: "sparkles", hoyde: 22)
                         }
                     }
                     .buttonStyle(.borderedProminent)

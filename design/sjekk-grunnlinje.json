@@ -145,7 +145,7 @@
     "asyncAfter": 0,
     "egen linje øverst/nederst": 0,
     "font(.system(size:))": 0,
-    "knappe-pille": 3,
+    "knappe-pille": 0,
     "kutter tekst": 0,
     "onTapGesture": 0,
     "skjult navigasjonslinje": 0,
@@ -175,6 +175,17 @@
     "kutter tekst": 0
   },
   "ro-ios": {
-    "knappe-pille": 2
+    ".monospaced()": 0,
+    "ToolbarSpacer(.fixed)": 0,
+    "UIScreen.main": 0,
+    "asyncAfter": 0,
+    "egen linje øverst/nederst": 0,
+    "font(.system(size:))": 0,
+    "knappe-pille": 0,
+    "kutter tekst": 0,
+    "onTapGesture": 0,
+    "skjult navigasjonslinje": 0,
+    "skjult tilbake-knapp": 0,
+    "tabBarMinimizeBehavior(.never)": 0
   }
 }
