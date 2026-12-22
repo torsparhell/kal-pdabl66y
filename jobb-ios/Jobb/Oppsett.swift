@@ -69,7 +69,21 @@ enum Oppsett {
         return "window.__jobbOppsett = \(json); window.__jobbOppsett.atc = \(atcJS);"
     }
 
+    /// Verdiene leses fra nøkkelringen én gang og huskes (feiljakt 22.12.2026): før var hvert oppslag et eget
+    /// nøkkelring-kall – opptil åtte per nettvindu ved oppstart og flere per tegning av Innstillinger.
+    /// Bare denne fila skriver til tjenesten, og `lagre` oppdaterer lageret, så det kan ikke bli stående gammelt.
+    nonisolated(unsafe) private static var lager: [String: String] = [:]
+    private static let lagerLas = NSLock()
+
     private static func hent(_ key: String) -> String {
+        lagerLas.lock(); defer { lagerLas.unlock() }
+        if let v = lager[key] { return v }
+        let v = lesNokkelring(key)
+        lager[key] = v
+        return v
+    }
+
+    private static func lesNokkelring(_ key: String) -> String {
         let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
                                 kSecAttrAccount as String: key, kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
         var out: AnyObject?
@@ -79,6 +93,8 @@ enum Oppsett {
 
     private static func lagre(_ key: String, _ value: String) {
         let v = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        lagerLas.lock(); defer { lagerLas.unlock() }
+        lager[key] = nil   // leses fra nøkkelringen igjen ved neste oppslag, så lageret alltid er det som faktisk ble lagret
         let base: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: key]
         if v.isEmpty { SecItemDelete(base as CFDictionary); return }
         let attrs: [String: Any] = [kSecValueData as String: Data(v.utf8), kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]

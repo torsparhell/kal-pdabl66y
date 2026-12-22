@@ -58,10 +58,11 @@ return (async () => {
 
   // Deler som feilet: appen beholder da det forrige gode bildet av dem i stedet for å vise tomt
   const feilet = [];
+  // Dagslistene, ledige tjenester og varsler hentes SAMTIDIG (feiljakt 22.12.2026): før ventet hvert kall på det
+  // forrige, og på dårlig dekning gikk de fire over appens 20 sekunder selv om TPO svarte på alt. Samme data som før.
+
   // Dagsliste (alle på jobb) for i dag og i morgen
-  const dagsliste = {};
-  for (const off of [0, 1]) {
-    const dato = ymd(addDays(today, off));
+  const hentDagsliste = async (dato) => {
     const p = new URLSearchParams({
       user_name: user, worker_id: user, language: 'nb-NO',
       'variables[0][id]': 'reality', 'variables[0][value]': 'D',
@@ -69,8 +70,8 @@ return (async () => {
       'variables[2][id]': 'bases', 'variables[2][value][0]': base,
     });
     try {
-      const r = await fetch('/scsx/daily_duty_list.json?' + p);
-      if (!r.ok) { feilet.push('dagsliste:' + dato); continue; }
+      const r = await fetch('/scsx/daily_duty_list.json?' + p, { signal: AbortSignal.timeout(20000) });
+      if (!r.ok) return null;
       const j = await r.json();
       const rows = [];
       for (const pb of (j.daily_duty_list_report && j.daily_duty_list_report.personnel_bases) || []) {
@@ -79,36 +80,46 @@ return (async () => {
           rows.push({ dv: x.company_id || '', navn: x.employee_name || '', start: x.start_time || '', slutt: x.end_time || '', oppgaver: x.tasks || '', materiell: x.materials || '' });
         }
       }
-      dagsliste[dato] = rows;
-    } catch (e) { feilet.push('dagsliste:' + dato); /* datoen er ikke tilgjengelig */ }
-  }
+      return rows;
+    } catch (e) { return null; /* datoen er ikke tilgjengelig */ }
+  };
 
   // Ledige tjenester på stasjoneringsstedet neste 31 dager (samme periode som kalenderen)
-  let ledige = [];
-  try {
-    const pubDoc = await svc('get-duty-publications-data-for-period', {
-      worker_id: user, include_tasks_p: 'true',
-      predicates: [{ predicate: { type: 'filter', groups: [{ group: { values: [
-        { value: { operator: 'between', internal_name: 'duty_date', options: [{ option: ymd(today) }, { option: ymd(addDays(today, 31)) }] } },
-        { value: { operator: '=', internal_name: 'personnel_type', options: [{ option: 'Drivers' }] } },
-        { value: { operator: 'in', internal_name: 'personnel_base_id', options: [{ option: base }] } },
-      ] } }] } }],
-    });
-    ledige = [...pubDoc.getElementsByTagName('duty')].map(duty);
-  } catch (e) { feilet.push('ledige'); /* ikke kritisk */ }
+  const hentLedige = async () => {
+    try {
+      const pubDoc = await svc('get-duty-publications-data-for-period', {
+        worker_id: user, include_tasks_p: 'true',
+        predicates: [{ predicate: { type: 'filter', groups: [{ group: { values: [
+          { value: { operator: 'between', internal_name: 'duty_date', options: [{ option: ymd(today) }, { option: ymd(addDays(today, 31)) }] } },
+          { value: { operator: '=', internal_name: 'personnel_type', options: [{ option: 'Drivers' }] } },
+          { value: { operator: 'in', internal_name: 'personnel_base_id', options: [{ option: base }] } },
+        ] } }] } }],
+      });
+      return [...pubDoc.getElementsByTagName('duty')].map(duty);
+    } catch (e) { return null; /* ikke kritisk */ }
+  };
 
   // Varsler (bl.a. svar på henvendelser: innvilget/avslått). Leser alle feltene i hvert varsel.
-  let varsler = 0, varselListe = [];
-  try {
-    const nd = await svc('get-user-web-notifications', { start_idx: '1', end_idx: '50' });
-    const ns = [...nd.getElementsByTagName('notification')];
-    varsler = ns.length;
-    varselListe = ns.map((n) => {
-      const o = {};
-      for (const c of n.getElementsByTagName('*')) if (!c.children.length && c.textContent.trim()) o[c.tagName] = c.textContent.trim();
-      return o;
-    });
-  } catch (e) { feilet.push('varselListe'); }
+  const hentVarsler = async () => {
+    try {
+      const nd = await svc('get-user-web-notifications', { start_idx: '1', end_idx: '50' });
+      return [...nd.getElementsByTagName('notification')].map((n) => {
+        const o = {};
+        for (const c of n.getElementsByTagName('*')) if (!c.children.length && c.textContent.trim()) o[c.tagName] = c.textContent.trim();
+        return o;
+      });
+    } catch (e) { return null; }
+  };
+
+  const datoer = [0, 1].map((off) => ymd(addDays(today, off)));
+  const [dag0, dag1, led, vars] = await Promise.all([hentDagsliste(datoer[0]), hentDagsliste(datoer[1]), hentLedige(), hentVarsler()]);
+  // Samme rekkefølge og samme merker i «feilet» som da kallene gikk etter hverandre
+  const dagsliste = {};
+  [dag0, dag1].forEach((rows, i) => { if (rows) dagsliste[datoer[i]] = rows; else feilet.push('dagsliste:' + datoer[i]); });
+  const ledige = led || [];
+  if (!led) feilet.push('ledige');
+  const varselListe = vars || [], varsler = varselListe.length;
+  if (!vars) feilet.push('varselListe');
 
   return JSON.stringify({ hentet: new Date().toISOString(), bruker: user, base, mine, dagsliste, ledige, varsler, varselListe, feilet });
 })();

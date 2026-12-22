@@ -223,7 +223,15 @@ struct StederSheet: View {
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .onDisappear { store.saveSteder() }
-        // Lagre underveis, så koder ikke går tapt om appen stenges mens arket er åpent (gjennomgang 12.12.2026)
-        .onChange(of: store.steder) { _, _ in StedLager.save(store.steder) }
+        // Lagre underveis, så koder ikke går tapt om appen stenges mens arket er åpent (gjennomgang 12.12.2026).
+        // Et halvt sekund etter siste tastetrykk, ikke per tegn: hver lagring koder hele lista og skriver til
+        // nøkkelringen på hovedtråden (feiljakt 22.12.2026). Legges appen bort eller låses telefonen, lagres det straks.
+        .task(id: store.steder) {
+            try? await Task.sleep(for: .milliseconds(500))
+            if !Task.isCancelled { StedLager.save(store.steder) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
+            StedLager.save(store.steder)
+        }
     }
 }

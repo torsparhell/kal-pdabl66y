@@ -53,6 +53,8 @@ struct InnstillingerPage: View {
     @ObservedObject var store: WebStore
     @ObservedObject var innst = Innstillinger.shared
     @State private var lagrede = Innlogginger.alle()
+    /// Brukernavnet per lagret innlogging – lest når lista endres, ikke fra nøkkelringen ved hver tegning (feiljakt 22.12.2026)
+    @State private var brukere: [String: String] = [:]
     @State private var bekreftSlett = false
     @State private var visAdresser = false
     /// Lokhjelp: nøkkelen mens den skrives inn. Vises aldri igjen etter «Lagre».
@@ -215,7 +217,7 @@ struct InnstillingerPage: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(host)
-                        Text(Innlogginger.hent(host)?.user ?? "").font(.caption).foregroundStyle(.secondary)
+                        Text(brukere[host] ?? "").font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
                     Button("Glem", role: .destructive) {
@@ -263,6 +265,10 @@ struct InnstillingerPage: View {
         }
     }
 
+    private func lesBrukere() {
+        brukere = Dictionary(lagrede.map { ($0, Innlogginger.hent($0)?.user ?? "") }, uniquingKeysWith: { a, _ in a })
+    }
+
     private var bodyDel1Lag1: some View {
         bodyDel1Kjerne
         .listStyle(.insetGrouped)
@@ -273,7 +279,8 @@ struct InnstillingerPage: View {
         .onChange(of: store.visInterneAdresser, initial: true) { _, vis in
             if vis { visAdresser = true; store.visInterneAdresser = false }
         }
-        .onAppear { lagrede = Innlogginger.alle() }
+        .onAppear { lagrede = Innlogginger.alle(); lesBrukere() }
+        .onChange(of: lagrede) { _, _ in lesBrukere() }
         .overlay(alignment: .bottom) {
             if let a = angre {
                 AngreBoble(angre: { a.gjor(); angre = nil }) { Text(a.tekst) }

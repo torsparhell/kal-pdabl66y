@@ -208,6 +208,7 @@
     if (!gs && loginSynlig()) { skjul(); vent(); return; }
     // Kommer sporene aldri, står det ikke «venter» for alltid: etter 20 s sier den fra, med «Prøv igjen» (21.12.2026)
     if (!gs) {
+      sistHtml = '';
       if (!ventetFra) ventetFra = Date.now();
       mainEl.innerHTML = Date.now() - ventetFra > 20000
         ? '<div class="empty">Fant ingen spor på siden.<br><br><button class="btn" data-act="igjen">Prøv igjen</button></div>'
@@ -216,11 +217,20 @@
       return;
     }
     ventetFra = 0;
-    mainEl.innerHTML = gs.map((g) => `<div class="sec"><b>${esc(g.name)}</b><span>${g.cards.length ? g.cards.length + ' lok' + (g.track ? ' · syd → nord' : g === gs.utenfor ? ' · ring vaktleder eller lokoppsetter før du parkerer' : '') : ''}</span></div>` +
+    // Tegn bare når noe er endret, og behold åpen forklaring og hvor langt du har rullet (feiljakt 22.12.2026):
+    // før ble lista byttet hvert 15. sekund, så «Slik leser du lokparkeringen» klappet sammen mens du leste.
+    const html = gs.map((g) => `<div class="sec"><b>${esc(g.name)}</b><span>${g.cards.length ? g.cards.length + ' lok' + (g.track ? ' · syd → nord' : g === gs.utenfor ? ' · ring vaktleder eller lokoppsetter før du parkerer' : '') : ''}</span></div>` +
       (g.cards.length ? `<div class="cards">${g.cards.map((c, i) => `<div class="card${c.skra ? ' ute' : ''}" style="background:${esc(c.bg || '#3a4148')}">${g.track && g.cards.length > 1 ? `<span class="pos">${i + 1}</span>` : ''}${c.flag ? `<div class="flag">${esc(c.flag)}</div>` : ''}<div class="no">${esc(c.no)}</div>${c.rest.map((l) => `<div class="l">${esc(l)}</div>`).join('')}${c.avg ? `<span class="avg ${c.avg}">${c.avg === 'rod' ? 'avgang passert' : 'under 1 t'}</span>` : ''}</div>`).join('')}</div>` : '<div class="empty">Tomt</div>')).join('') + HJELP;
+    if (html === sistHtml) return;
+    sistHtml = html;
+    const apen = [...mainEl.querySelectorAll('details')].map((d) => d.open);
+    const rullet = mainEl.scrollTop;
+    mainEl.innerHTML = html;
+    mainEl.querySelectorAll('details').forEach((d, i) => { if (apen[i]) d.open = true; });
+    mainEl.scrollTop = rullet;
   }
 
-  let ventetFra = 0;
+  let ventetFra = 0, sistHtml = '';
   function mount() {
     host = document.createElement('div');
     root = host.attachShadow({ mode: 'open' });
@@ -231,6 +241,7 @@
       : `<style>${CSS}</style><div class="app"><div class="top"><h1>Lokparkering</h1><div class="seg"></div><button class="btn" data-act="upd">Oppdater</button><button class="btn" data-act="orig">Original</button></div><div class="info"></div><div class="main"></div></div>`;
     document.documentElement.appendChild(host);
     mainEl = root.querySelector('.main');
+    sistHtml = '';
     infoEl = root.querySelector('.info');
     root.addEventListener('click', (e) => {
       const p = e.target.closest('[data-place]');

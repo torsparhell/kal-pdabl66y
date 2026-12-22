@@ -24,8 +24,13 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
 
   // ---------- hjelpere ----------
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const hm = (iso) => (iso ? new Date(iso).toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit', timeZone: TZ }) : '');
-  const dayLabel = (iso) => (iso ? new Date(iso).toLocaleDateString('nb-NO', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) : '');
+  // Én formatterer for klokkeslett og én for dag, laget én gang: før ble det laget en ny for hvert klokkeslett,
+  // flere hundre per tegning av togsiden (feiljakt 22.12.2026). Samme tekst som før, også for ugyldige datoer.
+  const HM_FMT = new Intl.DateTimeFormat('nb-NO', { hour: '2-digit', minute: '2-digit', timeZone: TZ });
+  const DAG_FMT = new Intl.DateTimeFormat('nb-NO', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const fmt = (f, iso) => { const d = new Date(iso); return isNaN(d) ? 'Invalid Date' : f.format(d); };
+  const hm = (iso) => (iso ? fmt(HM_FMT, iso) : '');
+  const dayLabel = (iso) => (iso ? fmt(DAG_FMT, iso) : '');
   const isoDate = (iso) => (iso || '').slice(0, 10);
   const shortName = (n) => String(n || '').replace(/\s+stasjon$/i, '').replace(/\s+godsterminal$/i, '');
   const dur = (a, b) => { const m = Math.round((new Date(b) - new Date(a)) / 60000); return m > 0 ? `${Math.floor(m / 60)} t ${m % 60} m` : ''; };
@@ -49,11 +54,21 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   const PHONEBOOK = String(window.__jobbTlf || '').trim().split('\n').filter(Boolean).map((l) => { const [ln, fn, tel, depot] = l.split(';'); return { ln, fn, tel, depot }; });
   const norm = (s) => String(s || '').toLowerCase().normalize('NFKC').replace(/ö/g, 'ø').replace(/[éè]/g, 'e').replace(/ä/g, 'æ').replace(/[.\-]/g, ' ').replace(/\s+/g, ' ').trim();
   // Finn telefonnummer for et navn fra TOPAS (fornavn kan ha flere ledd, liste kan ha forkortelser)
+  // Telefonlista normaliseres én gang, og svaret huskes per navn: før ble hele lista normalisert på nytt for hver
+  // kollega ved hver tegning (feiljakt 22.12.2026). Lista endres ikke mens siden står (den kommer med siden).
+  const TLF_NORM = PHONEBOOK.map((p) => { const ln = norm(p.ln); return { p, ln, lnT: ln.split(' '), fnT: norm(p.fn).split(' ').filter(Boolean) }; });
+  const tlfMemo = new Map();
   function lookupPhone(firstName, lastName) {
-    const ln = norm(lastName), fnTokens = norm(firstName).split(' ').filter(Boolean);
-    const cands = PHONEBOOK.filter((p) => norm(p.ln) === ln || norm(p.ln).split(' ').includes(ln) || ln.split(' ').includes(norm(p.ln)));
+    const k = String(firstName) + '\u0000' + String(lastName);
+    if (!tlfMemo.has(k)) tlfMemo.set(k, lookupPhoneBeregn(firstName, lastName));
+    return tlfMemo.get(k);
+  }
+  function lookupPhoneBeregn(firstName, lastName) {
+    const ln = norm(lastName), lnT = ln.split(' '), fnTokens = norm(firstName).split(' ').filter(Boolean);
+    const cands = TLF_NORM.filter((n) => n.ln === ln || n.lnT.includes(ln) || lnT.includes(n.ln)).map((n) => n.p);
     if (!cands.length) return null;
-    const score = (p) => { const t = norm(p.fn).split(' ').filter(Boolean); if (t[0] && t[0] === fnTokens[0]) return 2; return t.some((x) => x.length > 1 && fnTokens.includes(x)) ? 1 : 0; };
+    const fnAv = new Map(TLF_NORM.map((n) => [n.p, n.fnT]));
+    const score = (p) => { const t = fnAv.get(p); if (t[0] && t[0] === fnTokens[0]) return 2; return t.some((x) => x.length > 1 && fnTokens.includes(x)) ? 1 : 0; };
     const ranked = cands.map((p) => ({ p, s: score(p) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s);
     if (!ranked.length) return null;
     if (ranked.length > 1 && ranked[0].s === ranked[1].s) return null; // tvetydig: ikke gjett
@@ -545,7 +560,16 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   }
   function curPlan() { return S.plan && S.plan[S.day]; }
 
+  // Oppgavene i en plan sorteres én gang per plan-objekt (en ny henting gir et nytt objekt), ikke ved hvert kall:
+  // tasksOf kalles for hver oppgave flere ganger per tegning (feiljakt 22.12.2026). Kopi ut, så ingen endrer lageret.
+  const tasksMemo = new WeakMap();
   function tasksOf(plan) {
+    if (!plan || typeof plan !== 'object') return [];
+    let v = tasksMemo.get(plan);
+    if (!v) { v = tasksOfBeregn(plan); tasksMemo.set(plan, v); }
+    return v.slice();
+  }
+  function tasksOfBeregn(plan) {
     const out = [];
     for (const d of (plan && plan.dutyAggregates) || []) for (const t of d.taskAggregates || []) out.push(t);
     return out.sort((a, b) => new Date(a.startTime) - new Date(b.startTime));
@@ -1511,7 +1535,11 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     // henting, og et trykk midt i en ny tegning kunne gå tapt (kodegjennomgang 21.12.2026)
     if (html !== lastMainHtml) {
       lastMainHtml = html;
+      // Forklaringer som er foldet ut («Slik leser du lista») står åpne også etter en ny tegning (feiljakt 22.12.2026):
+      // linja «Oppdatert HH:MM» endrer seg hvert minutt, og da klappet forklaringen sammen mens du leste.
+      const apen = [...mainEl.querySelectorAll('details')].map((d) => d.open);
       mainEl.innerHTML = html;
+      if (apen.some(Boolean)) { const nye = mainEl.querySelectorAll('details'); if (nye.length === apen.length) nye.forEach((d, i) => { if (apen[i]) d.open = true; }); }
       if (telVal != null) { const n = root.querySelector('[data-telinp]'); if (n) { n.value = telVal; n.focus(); } }
       for (const [k, v, f] of beh) { const n = root.querySelector('[data-' + k + ']'); if (n) { n.value = v; if (f) n.focus(); } }
     }
