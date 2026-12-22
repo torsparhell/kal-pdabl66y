@@ -138,3 +138,6 @@ Tor: «Og brev på windows vil jeg drag and droppe navneboblene. Og bygg de ni t
 - Brev-lytteren merker når e-post kommer eller forsvinner fra innboksen, og Brev får beskjed med en gang (raden `brev_innboks_signal`, som bare sier når). Innboksen hentes da, høyst hvert 5. sekund.
 - Klokka er reserve: omtrent hvert 6. minutt når forbindelsen står og alle kontoene svarte sist. Ellers hvert 2. minutt som før (ingen forbindelse, en konto som feilet, eller en konto lagt til for hånd på PC-en, som lytteren ikke kjenner). Lest og festet på en annen enhet gir ikke beskjed og kommer med klokka.
 - Skjult i kurven: hvert 10. minutt som før, og med en gang vinduet vises hvis noe er endret.
+
+## Kladd uten mottaker (Tor sa ja 22.12.2026)
+- En kladd lagres i Kladd på serveren også når Til-feltet er tomt eller adressen ikke er skrevet ferdig (den halve adressen tas ikke med på serveren, men står på PC-en). Sending krever fortsatt en gyldig mottaker.

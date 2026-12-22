@@ -189,6 +189,18 @@ public class SkrivingTests
     }
 
     [Fact]
+    public void En_kladd_kan_mangle_mottaker_og_ha_en_halvskrevet_adresse()
+    {
+        var kladd = MessageComposer.CreateNew(Konto) with { Subject = "Hei" };
+        Assert.Empty(MessageComposer.Build(kladd, kladd: true).To);
+
+        var halv = kladd with { To = new[] { new EmailAddress("", "kari@"), new EmailAddress("", "ola nord"), new EmailAddress("", "per@example.no") } };
+        var til = MessageComposer.Build(halv, kladd: true).To.Mailboxes.Select(m => m.Address).ToList();
+        Assert.Contains("per@example.no", til);
+        Assert.DoesNotContain("ola nord", til);
+    }
+
+    [Fact]
     public void Html_gjores_om_til_tekst_for_sitat()
     {
         var tekst = MessageComposer.HtmlToText("<html><head><style>p{color:red}</style></head><body><p>Hei &amp; hallo</p><div>Linje&nbsp;to<br>Linje tre</div></body></html>");

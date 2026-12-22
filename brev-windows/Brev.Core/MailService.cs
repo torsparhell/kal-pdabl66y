@@ -993,7 +993,7 @@ public sealed class MailService : IAsyncDisposable
     public Task<MessageSummary?> SaveDraftAsync(Account account, OutgoingMessage message, MessageSummary? replace, CancellationToken cancellationToken = default) =>
         RunAsync<MessageSummary?>(account, async (connection, client, ct) =>
         {
-            var mime = MessageComposer.Build(message);
+            var mime = MessageComposer.Build(message, kladd: true);
             var drafts = await SpecialFolderAsync(account, connection, client, MailFolderKind.Drafts, create: true, ct).ConfigureAwait(false);
             UniqueId? uid = await drafts.AppendAsync(mime, MessageFlags.Draft | MessageFlags.Seen, ct).ConfigureAwait(false);
             if (replace != null && string.Equals(replace.Folder, drafts.FullName, StringComparison.Ordinal))

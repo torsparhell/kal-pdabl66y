@@ -272,19 +272,28 @@ public static class MessageComposer
     /// Gjør e-posten om til MIME: ren tekst + HTML som alternativer, vedlegg, og In-Reply-To/References for svar.
     /// </summary>
     /// <exception cref="MailException">E-posten mangler avsender eller mottaker.</exception>
-    public static MimeMessage Build(OutgoingMessage message, DateTimeOffset? date = null)
+    /// <param name="kladd">En kladd kan mangle mottaker, og en adresse som ikke er skrevet ferdig, hoppes over.</param>
+    public static MimeMessage Build(OutgoingMessage message, DateTimeOffset? date = null, bool kladd = false)
     {
         ArgumentNullException.ThrowIfNull(message);
         if (string.IsNullOrWhiteSpace(message.From.Address))
             throw new MailException(MailErrorKind.InvalidMessage, "E-posten mangler avsenderadresse. Sjekk e-postadressen på kontoen i Innstillinger.", message.AccountId);
-        if (message.To.Count + message.Cc.Count + message.Bcc.Count == 0)
+        if (!kladd && message.To.Count + message.Cc.Count + message.Bcc.Count == 0)
             throw new MailException(MailErrorKind.InvalidMessage, "E-posten har ingen mottaker. Skriv inn minst én adresse i Til-feltet.", message.AccountId);
 
         var mime = new MimeMessage();
         mime.From.Add(ToMailbox(message.From, message.AccountId));
-        foreach (var a in message.To) mime.To.Add(ToMailbox(a, message.AccountId));
-        foreach (var a in message.Cc) mime.Cc.Add(ToMailbox(a, message.AccountId));
-        foreach (var a in message.Bcc) mime.Bcc.Add(ToMailbox(a, message.AccountId));
+        void Mottakere(InternetAddressList liste, IEnumerable<EmailAddress> adresser)
+        {
+            foreach (var a in adresser)
+            {
+                try { liste.Add(ToMailbox(a, message.AccountId)); }
+                catch (MailException) when (kladd) { /* ikke skrevet ferdig ennå */ }
+            }
+        }
+        Mottakere(mime.To, message.To);
+        Mottakere(mime.Cc, message.Cc);
+        Mottakere(mime.Bcc, message.Bcc);
         mime.Subject = message.Subject ?? "";
         mime.Date = date ?? DateTimeOffset.Now;
 
@@ -368,9 +377,12 @@ public static class MessageComposer
     {
         var text = (address.Address ?? "").Trim();
         if (text.Length == 0 || !text.Contains('@') || text.Any(char.IsWhiteSpace))
-            throw new MailException(MailErrorKind.InvalidMessage,
-                $"«{text}» er ikke en gyldig e-postadresse. Rett adressen og prøv igjen.", accountId);
-        return new MailboxAddress(string.IsNullOrWhiteSpace(address.Name) ? null : address.Name.Trim(), text);
+            throw Ugyldig();
+        try { return new MailboxAddress(string.IsNullOrWhiteSpace(address.Name) ? null : address.Name.Trim(), text); }
+        catch (ParseException) { throw Ugyldig(); } // for eksempel «kari@»
+
+        MailException Ugyldig() => new(MailErrorKind.InvalidMessage,
+            $"«{text}» er ikke en gyldig e-postadresse. Rett adressen og prøv igjen.", accountId);
     }
 
     /// <summary>Message-ID uten vinkelparenteser, eller null når den er tom.</summary>
