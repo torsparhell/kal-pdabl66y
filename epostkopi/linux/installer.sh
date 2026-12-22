@@ -6,7 +6,7 @@
 # Dette er bare det tynne laget for Linux. Programmet er det samme som på Windows. Les epostkopi/README.md.
 set -euo pipefail
 PAKKE_URL="${EPOSTKOPI_PAKKE:-https://github.com/torsparhell/kal-pdabl66y/releases/download/epostkopi/epostkopi-1.0.0.zip}"
-PAKKE_SHA="${EPOSTKOPI_SHA:-PAKKE_SHA256}"
+PAKKE_SHA="${EPOSTKOPI_SHA:-648cddd3e4fbb53537ea08c341d24b36da38e5f3ba1c3dac12e0df47efedc49f}"
 ROT="${EPOSTKOPI_MAPPE:-/var/lib/epostkopi}"      # oppsett.json, data, nokler, logg – samme mapper som på Windows
 APP=/opt/epostkopi
 BRUKER=epostkopi

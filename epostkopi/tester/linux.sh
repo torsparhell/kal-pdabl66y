@@ -31,4 +31,8 @@ bash "$HER/linux/installer.sh" sok >/dev/null
 krev 'epostkopi er-logget-inn gmail' "kan kjøres om igjen uten ny innlogging"
 bash "$HER/linux/installer.sh" fjern
 krev '[ ! -e /opt/epostkopi ] && [ ! -e $ROT/nokler ] && [ "$(find $ROT/data -name "*.eml" | wc -l)" = 27 ]' "avinstallert, kopien ligger igjen"
+echo "== Pakken som er lagt ut, med kontrollsummen i skriptet"
+env -u EPOSTKOPI_PAKKE -u EPOSTKOPI_SHA -u EPOSTKOPI_OPPSETT bash "$HER/linux/installer.sh" >/dev/null
+krev '[ "$(epostkopi lag-oppsett | tr "\n" " ")" = "gmail sparhell " ] && ! systemctl is-active -q epostkopi-sok.service' "installert med vanlig oppsett, søket er av"
+bash "$HER/linux/installer.sh" fjern >/dev/null
 kill %1 2>/dev/null || true
