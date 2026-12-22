@@ -11,7 +11,6 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
@@ -27,7 +26,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -154,17 +152,6 @@ class Skjermbilder {
         for (t in listOf("Hjemme", "Huset", "Sparing", "Kalenderen", "Vis kalenderen")) rule.onAllNodesWithText(t).assertCountEquals(0)
     }
 
-    private val maalt = StringBuilder()
-    private fun maal(n: String) {
-        maalt.append("\nMAAL $n\n")
-        rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("alle") { true }).fetchSemanticsNodes().forEach { x ->
-            val s = x.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.Text) { null }?.joinToString("|") ?: x.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription) { null }?.joinToString("|")
-            val b = x.boundsInRoot; if (s != null) maalt.append("MAAL ${(b.left/3).toInt()},${(b.top/3).toInt()}-${(b.right/3).toInt()},${(b.bottom/3).toInt()} h${x.size.height/3} $s\n")
-        }
-    }
-
-    @Test fun maalForside() { medHendelser(); vis(modell("Tor", "auto")); maal("forside"); rull("Pynte juletreet"); maal("rullet"); throw AssertionError(maalt.toString()) }
-
     // ---------- kalenderen ----------
 
     @Test fun kalenderenMedHendelser() {
@@ -189,6 +176,8 @@ class Skjermbilder {
         val s = shadowOf(rule.activity).lastRequestedPermission
         assertEquals(listOf(android.Manifest.permission.READ_CALENDAR), s.requestedPermissions.toList())
         if (ja) medHendelser()
+        // Android nullstiller dette når svaret kommer; uten det avvises neste spørsmål med en gang
+        org.robolectric.util.ReflectionHelpers.setField(android.app.Activity::class.java, rule.activity, "mHasCurrentPermissionsRequest", false)
         rule.runOnUiThread { rule.activity.onRequestPermissionsResult(s.requestCode, s.requestedPermissions, intArrayOf(if (ja) 0 else -1)) }
         rule.waitForIdle()
     }
@@ -206,12 +195,7 @@ class Skjermbilder {
         rule.onAllNodesWithText("Vis kalenderen").assertCountEquals(0); rule.onAllNodesWithText("Kalenderen").assertCountEquals(0)
         rule.onNodeWithContentDescription("Innstillinger").performClick(); rule.waitForIdle()
         captureScreenRoboImage("build/skjermbilder/16-innstillinger.png")
-        maal("innstillinger")
-        rule.onNodeWithText("Kalenderen på forsiden", substring = true).performScrollTo().assertIsDisplayed().performClick(); rule.waitForIdle()
-        maal("etter trykk")
-        svar(ja = true)
-        maal("etter svar, lest ${kal.lest} pa ${kal.tilgang}")
-        throw AssertionError(maalt.toString())
+        rule.onNodeWithText("Kalenderen på forsiden", substring = true).assertIsDisplayed().performClick(); rule.waitForIdle(); svar(ja = true)
         rull("Middag"); rule.onNodeWithText("Middag").assertExists()
     }
 
