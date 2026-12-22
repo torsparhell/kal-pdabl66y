@@ -178,7 +178,7 @@ struct MacComposeView: View {
                     tilKladdTatt = true
                     let nøkkel = context.draftKey
                     LocalDrafts.lagreIBakgrunnen(context) { [mail] _ in
-                        LocalDrafts.tilKladdEllerFjern(nøkkel, mail: mail)
+                        _ = LocalDrafts.tilKladdEllerFjern(nøkkel, mail: mail)
                     }
                 } else {
                     LocalDrafts.lagreIBakgrunnen(context)

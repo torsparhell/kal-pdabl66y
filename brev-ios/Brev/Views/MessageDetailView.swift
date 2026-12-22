@@ -1282,9 +1282,15 @@ enum LeserCache {
     /// De eldste går ut først; e-posten som nettopp ble lagt inn, beholdes alltid.
     private static let takByte = 40_000_000
     private static func holdUnderTaket(behold id: String) {
-        var sum = poster.values.reduce(0) { $0 + $1.html.values.reduce(0) { $0 + $1.utf8.count } }
+        func størrelse(_ p: Post?) -> Int {
+            var n = 0
+            for tekst in (p?.html ?? [:]).values { n += tekst.utf8.count }
+            return n
+        }
+        var sum = 0
+        for p in poster.values { sum += størrelse(p) }
         while sum > takByte, let eldst = rekkefolge.first(where: { $0 != id }) {
-            sum -= poster[eldst]?.html.values.reduce(0) { $0 + $1.utf8.count } ?? 0
+            sum -= størrelse(poster[eldst])
             poster[eldst] = nil
             rekkefolge.removeAll { $0 == eldst }
         }
