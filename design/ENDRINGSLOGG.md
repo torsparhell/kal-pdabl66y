@@ -1332,3 +1332,8 @@ Brev 0.236 / 0.194, Almanakk 0.13.74 / 0.11.68, Budsjett 0.4.11 / 1.0.17, Jobb 0
 ## 22.12.2026 – Brev iOS 0.238 / Mac 0.196: raskt søk og Slett for hele samtalen
 - Søket ser ut som før. Treffene kommer mens du skriver, også fra teksten i e-posten og uten nett, og samme e-post vises aldri to ganger.
 - «Slett» i en åpen e-post på iPhone tar hele samtalen, som «Arkiver» (Tor 22.12.2026). Angre: revert «Brev iOS 0.238 / Mac 0.196».
+
+## 22.12.2026 – Gjøreliste: «Klar til å trykke» åpner alt med ett trykk (Tor kl. 11:59)
+- Alle stegene, notatet, knappene og feltet kommer samtidig, uten tastaturet. Neste trykk lukker alt. iPhone, Mac og nettsiden.
+- Uka i avtalekortet: hele ord i dagsrutene, og hele navnet på avtalene den valgte dagen under uka.
+- Angre: revert commiten «Gjøreliste iPhone 1.6.19».

@@ -393,6 +393,8 @@ final class Store: ObservableObject {
     var siVist: Set<String> = []
     /// Oppgaven der «Si noe»-feltet er åpent i lista (bare én om gangen). Feltet er skjult ellers (Tor 19.12.2026).
     @Published var siSkriv: String?
+    /// «Klar til å trykke»-kortene Tor har åpnet. Ett trykk åpner alt i kortet, neste lukker alt (Tor 22.12.2026).
+    @Published var klarApen: Set<String> = []
     /// Sendingen som feilet, per oppgave: teksten og feilmeldingen. Feltet er ute av skjermen mens «Claude jobber»
     /// vises, så feilen må ligge her til feltet er tilbake (feiljakt 20.12.2026: teksten forsvant uten melding).
     @Published var siFeil: [String: SiUtkast] = [:]
