@@ -269,19 +269,20 @@ final class Lager: ObservableObject {
 
     private func hentAlt() async throws {
         let start = Date()
-        let fra = Calendar.current.date(byAdding: .day, value: -120, to: Calendar.current.startOfDay(for: start)) ?? start
+        let fra = Calendar.current.date(byAdding: .day, value: -90, to: Calendar.current.startOfDay(for: start)) ?? start
         let fraTekst = API.iso(fra).replacingOccurrences(of: "+", with: "%2B")
         async let rader = API.rest("mat_maltider?select=id,tid,tittel,varer,kilde&tid=gte.\(fraTekst)&order=tid.desc&limit=1000")
         async let prof = API.rest("mat_profil?select=data&id=eq.tor")
         async let okt = API.rest("loft_tor_okter?select=start&slutt=not.is.null&order=start.desc&limit=60")
-        let sky = try JSONDecoder().decode([Rad].self, from: await rader).compactMap { r -> Maltid? in
-            guard let t = API.dato(r.tid) else { return nil }
+        let sky = try JSONDecoder().decode([Rad].self, from: await rader).map { r -> Maltid in
+            // Kan ett tidspunkt ikke leses, stopper hentingen – ellers ville måltidet sett ut som slettet
+            guard let t = Regler.dato(r.tid) else { throw API.Feil(tjeneste: "Supabase", kode: 0, tekst: "Kunne ikke lese tidspunktet på et måltid") }
             var m = Maltid()
             m.id = r.id; m.tid = t; m.tittel = r.tittel; m.varer = r.varer; m.kilde = r.kilde
             return m
         }
         let p = try JSONDecoder().decode([Profilrad].self, from: await prof).first?.data
-        okter = try JSONDecoder().decode([Oktrad].self, from: await okt).compactMap { API.dato($0.start) }
+        okter = try JSONDecoder().decode([Oktrad].self, from: await okt).compactMap { Regler.dato($0.start) }
         let nylig = Set(sendtNaa.filter { $0.value >= start.addingTimeInterval(-2) }.keys)
         maltider = Regler.flett(lokale: maltider, sky: sky, venter: ko.endret, slettet: ko.slettet, nylig: nylig, fra: fra)
         if let p, !ko.profil { profil = p }

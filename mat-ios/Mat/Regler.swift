@@ -89,6 +89,16 @@ enum Regler {
         return v.isEmpty ? nil : v.reduce(0, +) / Double(v.count)
     }
 
+    /// Tidspunkt fra databasen («2026-12-22T16:12:00.123456+00:00»). Sekunddelene leses for seg, fordi de har ulikt antall sifre.
+    static func dato(_ s: String) -> Date? {
+        var t = s, del = 0.0
+        if let r = s.range(of: #"\.[0-9]+"#, options: .regularExpression) {
+            del = Double("0" + s[r]) ?? 0
+            t.removeSubrange(r)
+        }
+        return ISO8601DateFormatter().date(from: t)?.addingTimeInterval(del)
+    }
+
     static func tall(_ v: Double, _ n: Naering) -> String {
         if n == .salt || n == .jern { return v.formatted(.number.precision(.fractionLength(0...1)).locale(Locale(identifier: "nb_NO"))) }
         return Int(v.rounded()).formatted(.number.locale(Locale(identifier: "nb_NO")))

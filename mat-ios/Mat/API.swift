@@ -16,10 +16,6 @@ enum API {
     }
 
     static func iso(_ d: Date) -> String { d.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true)) }
-    static func dato(_ s: String) -> Date? {
-        (try? Date(s, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))) ?? (try? Date(s, strategy: Date.ISO8601FormatStyle()))
-    }
-
     static func json<T: Encodable>(_ v: T) -> Any {
         (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(v))) ?? NSNull()
     }

@@ -38,6 +38,10 @@ var medSporsmal = a; medSporsmal.svar = "Smør"
 var aNy = a; aNy.varer[0].id = UUID()
 lik(Regler.flett(lokale: [medSporsmal], sky: [aNy], venter: [], slettet: [], nylig: [], fra: t(10, 0)).first?.svar, "Smør", "uendret i skyen: telefonens utgave beholdes")
 
+let tider = ["2026-12-22T07:20:00+00:00", "2026-12-22T07:20:00.5+00:00", "2026-12-22T07:20:00.500000+00:00", "2026-12-22T07:20:00.500Z", "2026-12-22T08:20:00.500000+01:00"].map { Regler.dato($0)?.timeIntervalSince1970 ?? -1 }
+lik(Set(tider.dropFirst()).count == 1 && tider[1] - tider[0] == 0.5, true, "tidspunkt fra databasen, alle former")
+lik(Regler.dato("tull") == nil, true, "ugyldig tidspunkt")
+
 let json = #"{"tittel":"T","varer":[{"navn":"Ost","gram":20,"mengde":"2 skiver","per100":{"kcal":350},"kilde":"anslag","kilde_id":null,"kilde_navn":null}]}"#
 struct Svar: Decodable { var tittel: String; var varer: [Vare] }
 let s = try JSONDecoder().decode(Svar.self, from: Data(json.utf8))
