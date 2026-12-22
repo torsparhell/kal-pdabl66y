@@ -88,8 +88,12 @@ jobs:
         run: |
           set -euo pipefail
           D="$RUNNER_TEMP/gjenoppretting/last"; mkdir -p "$D"
-          ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" --jq '[.artifacts[] | select((.name | startswith("db-backup-")) and (.expired | not))] | sort_by(.created_at) | last | .workflow_run.id')
-          [ -n "$ID" ] && [ "$ID" != "null" ] || { echo "Det finnes ingen kopi"; exit 1; }
+          ID=""
+          for K in $(gh run list -R "$GITHUB_REPOSITORY" -w db-backup.yml -s success -L 10 --json databaseId --jq '.[].databaseId'); do
+            N=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$K/artifacts" --jq '[.artifacts[] | select((.name | startswith("db-backup-")) and (.expired | not))] | length')
+            if [ "$N" -gt 0 ]; then ID=$K; break; fi
+          done
+          [ -n "$ID" ] || { echo "Det finnes ingen kopi"; exit 1; }
           gh run download "$ID" -R "$GITHUB_REPOSITORY" -D "$D" >/dev/null
           echo "Kopien er hentet"
       - name: Hent tilbake og tell

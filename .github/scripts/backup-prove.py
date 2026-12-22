@@ -90,6 +90,7 @@ def main():
     kilde = os.environ["DB_URL"]
     ARB.mkdir(parents=True, exist_ok=True)
     os.chmod(ARB, 0o700)
+    f0 = None
     if modus == "kopi":
         filer = list(ARB.glob("last/**/*.dump.gpg"))
         if len(filer) != 1:
@@ -102,6 +103,7 @@ def main():
         feil = les_inn(dump, "kopi")
     else:
         dump = ARB / "struktur.dump"
+        f0, r0 = fakta(kilde, ALLE, les=True)   # før dumpen, så andres endringer imens ikke ser ut som avvik
         if kjor([BIN + "pg_dump", kilde, "--format=custom", "--no-owner", "--schema-only", *[f"--schema={s}" for s in ALLE], f"--file={dump}"],
                 miljo={"PGOPTIONS": "-c default_transaction_read_only=on"}, ut=ARB / "dump.logg"):
             sys.exit("pg_dump feilet")
@@ -109,8 +111,13 @@ def main():
         # Rollen må finnes før rettighetene leses inn. Uten passord: den kan ikke logge inn her.
         spor(LOKAL, "create role kjoring nologin")
         spor(LOKAL, "create extension if not exists pg_net; create extension if not exists pg_trgm schema extensions; create extension if not exists vector schema extensions; create extension if not exists http schema extensions")
+        # Et nytt Supabase-prosjekt gir anon og authenticated alt på nye tabeller og funksjoner, og pg_dump tar ikke høyde for det:
+        # uten disse linjene ble 173 lukkede funksjoner stående åpne (prøvd 22.12.2026), selv med rettighetene i kopien.
+        for t in ("functions", "tables", "sequences"):
+            spor(LOKAL, f"alter default privileges for role postgres in schema public revoke all on {t} from anon, authenticated, service_role")
         feil = les_inn(dump, "struktur")
-    f0, r0 = fakta(kilde, skjemaer, les=True)
+    if f0 is None:
+        f0, r0 = fakta(kilde, skjemaer, les=True)
     f1, r1 = fakta(LOKAL, skjemaer)
     vis(f0, f1)
     galt = 0
