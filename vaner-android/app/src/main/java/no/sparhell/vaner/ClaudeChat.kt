@@ -226,8 +226,7 @@ fun ClaudeChatSkjerm(skjermbilde: Bitmap?, skjerm: String, onTilbake: () -> Unit
                                             if (Sky.sendMelding(ctx, t, b, b?.let { tilBase64(it) }, skjerm)) {
                                                 tekst = ""; vedlegg = null; sender = false
                                                 skriver = true
-                                                // Sier fra når live-svaret stoppet, i stedet for bare «under en time» (gk 21.12.2026, funn vaner-10).
-                                                if (!Sky.liveSvar(ctx)) feil = "Claude fikk ikke svart med en gang. Meldingen er sendt, og svaret kommer her."
+                                                Sky.liveSvar(ctx)
                                                 skriver = false
                                                 Sky.markerLest(ctx)
                                             } else {
