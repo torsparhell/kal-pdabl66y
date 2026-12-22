@@ -69,3 +69,14 @@ insert into wins values ('x20310101-gjerde', 'Malte gjerdet mot veien', (select 
 select pg_temp.krev(pg_temp.gjort('Malte gjerdet mot veien', '<g3>') = 'finnes', 'alt ført i wins: ikke igjen');
 do $$ begin perform gjoremal_gjort('{"t":"Noe","gjort":"2020-01-01"}'); raise exception 'FEIL: gammel dato gikk inn'; exception when others then if sqlerrm like 'FEIL%' then raise; end if; end $$;
 do $$ begin perform gjoremal_gjort(jsonb_build_object('t', 'Noe', 'gjort', now())); raise exception 'FEIL: uten kilde gikk inn'; exception when others then if sqlerrm like 'FEIL%' then raise; end if; end $$;
+
+-- Flere gjøremål fra samme e-post er ulike, også når titlene ligner (gjoremal.sosken settes av epost-live). Lik tittel stoppes fortsatt
+delete from tasks; delete from tasks_epost; delete from gjoremal_samme_sak;
+insert into tasks(id, t, src) values ('e-a', 'Les budsjettforslaget fra hagelaget', '[{"k":"e-post","mid":"<s1>"}]');
+begin; select set_config('gjoremal.sosken', 'e-a', true);
+insert into tasks(id, t, src) values ('e-b', 'Kommenter budsjettforslaget fra hagelaget', '[{"k":"e-post","mid":"<s1>"}]'), ('e-c', 'Les budsjettforslaget fra hagelaget', '[{"k":"e-post","mid":"<s1>"}]'); commit;
+select pg_temp.krev((select string_agg(id, ',' order by id) from tasks) = 'e-a,e-b', 'to ulike fra samme e-post blir to, lik tittel blir én');
+insert into tasks(id, t, src) values ('e-d', 'Kommentere budsjettforslaget fra hagelaget', '[{"k":"e-post","mid":"<s1>"}]');
+select pg_temp.krev((select count(*) from tasks) = 2 and exists (select 1 from gjoremal_samme_sak where ny_rad->>'id' = 'e-d' and task_id in ('e-a', 'e-b')), 'uten søsken: samme sak legges på det åpne, og det kan finnes igjen');
+insert into tasks(id, t) values ('b-1', 'Betal faktura 10272 til trelasten'), ('b-2', 'Betal faktura 10286 til trelasten');
+select pg_temp.krev((select count(*) from tasks where id like 'b-%') = 2, 'to fakturaer er to gjøremål');

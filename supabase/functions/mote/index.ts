@@ -107,6 +107,14 @@ function osloForskyvning(s: string): string {
   } catch { return "+01:00"; }
 }
 // Dagens dato i Oslo (UTC-datoen er gårsdagens mellom 00 og 02 norsk tid)
+/** Møtetida slik Tor ser den. Basen svarer i UTC, så Claude fikk «08:00» for et møte kl. 09, og heldagsmøter havnet på dagen før
+ *  (sluttkontroll 22.12.2026). */
+export function norskTid(s: unknown, heldag = false): string {
+  const d = new Date(String(s ?? ""));
+  if (!s || isNaN(d.getTime())) return "";
+  const t = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Oslo", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).format(d);
+  return heldag ? t.slice(0, 10) : t;
+}
 const osloIdag = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Oslo" }).format(new Date());
 
 // Feiltekst til Tor etter feilregelen (13.12.2026): tjeneste, feilkode og om det hjelper å prøve igjen (gjennomgang 21.12.2026).
@@ -376,7 +384,7 @@ async function tolk(db: SupabaseClient, dokumentId: string, moteId?: string) {
     const mott = new Date(dok.mottatt ?? Date.now()).getTime();
     const fra = new Date(mott - 45 * 864e5).toISOString();
     const til = new Date(mott + 180 * 864e5).toISOString();
-    let q = db.from("mote_moter").select("id,tittel,organ,nummer,start,sted,status").order("start", { ascending: true });
+    let q = db.from("mote_moter").select("id,tittel,organ,nummer,start,heldag,sted,status").order("start", { ascending: true });
     q = moteId ? q.eq("id", moteId) : q.or(`and(start.gte.${fra},start.lte.${til}),start.is.null`);
     const { data: moter } = await q.limit(60);
     const ids = (moter ?? []).map((m) => m.id);
@@ -384,7 +392,7 @@ async function tolk(db: SupabaseClient, dokumentId: string, moteId?: string) {
       ? await db.from("mote_saker").select("id,mote_id,nr,tittel,forslag").in("mote_id", ids).order("rekkefolge")
       : { data: [] };
     const oversikt = (moter ?? []).map((m) =>
-      `- møte ${m.id}: ${m.tittel} | ${m.organ} | ${m.start ?? "ukjent dato"} | ${m.sted ?? ""}\n` +
+      `- møte ${m.id}: ${m.tittel} | ${m.organ} | ${norskTid(m.start, m.heldag) || "ukjent dato"} | ${m.sted ?? ""}\n` +
       (saker ?? []).filter((s) => s.mote_id === m.id).map((s) => `    · sak ${s.id}: ${s.nr ?? ""} ${s.tittel}`).join("\n")
     ).join("\n");
 
@@ -602,7 +610,7 @@ async function oppsummer(db: SupabaseClient, moteId: string) {
   const { data: m } = await db.from("mote_moter").select("*").eq("id", moteId).single();
   const { data: ss } = await db.from("mote_saker").select("id,nr,tittel,type,forslag,vedtak,tekst_md,sammendrag").eq("mote_id", moteId).order("rekkefolge");
   if (!m || !ss?.length) return;
-  const melding = `Møte: ${m.tittel} (${m.organ}) ${m.start ?? ""} – status ${m.status}\n\n` + ss.map((s) =>
+  const melding = `Møte: ${m.tittel} (${m.organ}) ${norskTid(m.start, m.heldag)} – status ${m.status}\n\n` + ss.map((s) =>
     `SAK id=${s.id}: ${s.nr ?? ""} ${s.tittel}\nForslag: ${s.forslag ?? "–"}\nVedtak: ${s.vedtak ?? "–"}\nFra før: ${s.sammendrag ?? "–"}\n${(s.tekst_md ?? "").slice(0, 4000)}`).join("\n\n---\n\n");
   const r = await claude(`Du er sekretæren til Tor Sparhell. Lag korte, presise sammendrag på norsk av møtet og hver sak, for mobilskjerm. Svar bare med verktøyet «oppsummering».
 Skriv i fortid når møtet er avholdt (hva ble vedtatt), ellers hva Tor skal ta stilling til. Ikke gjenta tittelen. Ikke finn på noe.
@@ -672,7 +680,7 @@ async function spor(db: SupabaseClient, sporsmal: string, moteId?: string, sakId
     const { data: ss } = await db.from("mote_saker").select("nr,tittel,type,forslag,vedtak,sammendrag,tekst_md,mitt_standpunkt,mine_notater,status").eq("mote_id", mid).order("rekkefolge");
     if (m) {
       moteOrgan = m.organ ?? null;
-      deler.push(`MØTET: ${m.tittel} (${m.organ}) – organisasjon: ${organKat(m.organ)} – ${m.start ?? ""} ${m.sted ?? ""}\nTors notater til møtet: ${m.mine_notater || "–"}\n` +
+      deler.push(`MØTET: ${m.tittel} (${m.organ}) – organisasjon: ${organKat(m.organ)} – ${norskTid(m.start, m.heldag)} ${m.sted ?? ""}\nTors notater til møtet: ${m.mine_notater || "–"}\n` +
         (ss ?? []).map((s) => `- ${s.nr ?? ""} ${s.tittel} [${s.type}${s.status !== "aktiv" ? ", " + s.status : ""}] ` +
           `Forslag: ${s.forslag ?? "–"} | Vedtak: ${s.vedtak ?? "–"} | Tors standpunkt: ${s.mitt_standpunkt ?? "–"} | Notat: ${s.mine_notater || "–"}\n  ` +
           (sakId ? (s.sammendrag ?? "") : (s.tekst_md ?? "").slice(0, 3000))).join("\n"));
@@ -693,7 +701,7 @@ async function spor(db: SupabaseClient, sporsmal: string, moteId?: string, sakId
     t.sort((a, b) => String(b.mote_moter?.start ?? "").localeCompare(String(a.mote_moter?.start ?? "")));
     // deno-lint-ignore no-explicit-any
     const linje = (s: any) =>
-      `- [${organKat(s.mote_moter?.organ) === "Annet" ? (s.mote_moter?.organ ?? "ukjent organisasjon") : organKat(s.mote_moter?.organ)}] ${s.mote_moter?.tittel} (${s.mote_moter?.organ}) ${String(s.mote_moter?.start ?? "").slice(0, 10)}, sak ${s.nr ?? ""} ${s.tittel}\n  ` +
+      `- [${organKat(s.mote_moter?.organ) === "Annet" ? (s.mote_moter?.organ ?? "ukjent organisasjon") : organKat(s.mote_moter?.organ)}] ${s.mote_moter?.tittel} (${s.mote_moter?.organ}) ${norskTid(s.mote_moter?.start, true)}, sak ${s.nr ?? ""} ${s.tittel}\n  ` +
       `Forslag: ${s.forslag ?? "–"}\n  Vedtak: ${s.vedtak ?? "–"}\n  ${(s.sammendrag || (s.tekst_md ?? "").slice(0, 600)).replace(/\n+/g, " ")}`;
     // Vervene holdes fra hverandre (feiljakt 2026-12-22-fe-mote-2): samme organisasjon som møtet først, andre bare som merket bakgrunn
     if (moteOrgan) {
@@ -708,7 +716,7 @@ async function spor(db: SupabaseClient, sporsmal: string, moteId?: string, sakId
   }
   // Møteoversikt siste år
   const { data: alle } = await db.from("mote_moter").select("tittel,organ,start,status").gte("start", new Date(Date.now() - 400 * 864e5).toISOString()).order("start");
-  deler.push("ALLE MØTER SISTE ÅR OG FRAMOVER:\n" + (alle ?? []).map((m) => `- ${String(m.start ?? "").slice(0, 10)} ${m.tittel} (${m.organ}) ${m.status}`).join("\n"));
+  deler.push("ALLE MØTER SISTE ÅR OG FRAMOVER:\n" + (alle ?? []).map((m) => `- ${norskTid(m.start, true)} ${m.tittel} (${m.organ}) ${m.status}`).join("\n"));
   deler.push(`I dag er ${osloIdag()}.`);
 
   const tekst = await claude(SPOR_SYSTEM, `${deler.join("\n\n=====\n\n")}\n\n=====\n\nTORS SPØRSMÅL: ${sporsmal}`, undefined, 3000, MODELL, 120000);

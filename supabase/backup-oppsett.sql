@@ -101,7 +101,7 @@ begin
       if p_grunn = 'planlagt' then continue; end if;
       if p_grunn like 'før %' and exists (select 1 from backup.oyeblikk o where o.tabell = k and o.tatt > now() - interval '6 hours') then continue; end if;
     end if;
-    execute format('select coalesce(jsonb_agg(to_jsonb(t)), ''[]''::jsonb) from %I.%I t', r.nspname, r.relname) into v;
+    execute format('select coalesce(jsonb_agg(to_jsonb(hele_raden.*)), ''[]''::jsonb) from %I.%I hele_raden', r.nspname, r.relname) into v;
     -- 12.12.2026 (feiljakt db-storrelse): hopp over tabellen når innholdet er likt siste øyeblikksbilde – hver DDL tok kopi av alle tabeller
     select md5(o.rader::text) into forrige from backup.oyeblikk o where o.tabell = k order by o.tatt desc limit 1;
     if forrige is not null and forrige = md5(v::text) then continue; end if;

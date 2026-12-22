@@ -136,7 +136,7 @@ async function vakt(db: SupabaseClient, inn: { tekst: string; mote_id?: string; 
   let moteNa = "";
   if (inn.mote_id) {
     const { data: m } = await db.from("mote_moter").select("tittel,organ,start").eq("id", inn.mote_id).maybeSingle();
-    if (m) moteNa = `MØTET NÅ: ${m.tittel} · organ: ${m.organ} · ${String(m.start ?? "").slice(0, 10)}\n`;
+    if (m) moteNa = `MØTET NÅ: ${m.tittel} · organ: ${m.organ} · ${m.start ? new Date(m.start).toLocaleDateString("sv-SE", { timeZone: "Europe/Oslo" }) : ""}\n`;
   }
   const f = await claude(HAIKU, FINN, moteNa + (inn.sak ? `Saken nå: ${inn.sak}\n\n` : "") + `Nettopp sagt:\n${inn.tekst}`, FINN_V, forbruk);
   const pastander = (f.pastander ?? []).slice(0, 4);

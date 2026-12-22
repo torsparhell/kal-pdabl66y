@@ -289,13 +289,23 @@ select 'Kjøringene ser ikke push-nøkler, e-postkontoer eller Elisabeths tabell
   from unnest(array['public.brev_push_kontoer', 'public.brev_push_enheter', 'public.gjoreliste_push_enheter', 'public.hjem_push_enheter', 'public.vaner_data', 'public.vaner_meldinger',
     'public.vaner_kontoer', 'public.trening_data', 'public.trening_meldinger', 'public.elisabeth_onsker']) t where has_table_privilege('kjoring', t, 'select');
 
--- Sluttkontroll 22.12.2026 (slutt-tilgang-2 og -3). Nye tabeller i public blir lesbare for kjøringene av seg selv
+-- Sluttkontroll 22.12.2026 (slutt-tilgang-2 og -3). Nye tabeller i public ble lesbare for kjøringene av seg selv til kl. 12
 -- (standardrettigheter), så Elisabeths tabeller kjennes igjen på navnet og ikke på en fast liste.
 insert into svar (prove, ok, merknad)
 select 'Kjøringene har ingen tilgang til noen tabell som hører til Elisabeths apper (etter navn, også nye)', count(*) = 0, string_agg(c.relname, ', ')
   from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p', 'v', 'm')
    and c.relname ~ '^(vaner|trening|symptom|hard75|elisabeth)'
    and (has_table_privilege('kjoring', c.oid, 'select') or has_table_privilege('kjoring', c.oid, 'insert') or has_any_column_privilege('kjoring', c.oid, 'update'));
+insert into svar (prove, ok, merknad)
+select 'Nye tabeller i public er lukket for kjøringene', count(*) = 0, string_agg(d.defaclacl::text, ', ')
+  from pg_default_acl d where d.defaclnamespace = 'public'::regnamespace and d.defaclobjtype in ('r', 'S') and d.defaclacl::text ~ '[{,]kjoring=';
+insert into svar (prove, ok, merknad)
+select 'Kjøringene kan fortsatt lese det de trenger (tabeller og visninger instruksene bruker)', count(*) = 0, string_agg(t, ', ')
+  from unnest(array['public.tasks', 'public.tasks_epost', 'public.wins', 'public.waiting', 'public.events', 'public.meetings', 'public.projects', 'public.notes', 'public.ctx', 'public.config',
+    'public.tody', 'public.kjoringer', 'public.gjoreliste_dag', 'public.gjoreliste_morgenhilsen', 'public.mote_moter', 'public.mote_saker', 'public.politikk_kilder', 'public.nettside_utkast', 'public.wp_ko',
+    'public.app_feil', 'public.git_commits', 'public.tors_endringer', 'public.kreditt_kjoring', 'public.regnskap_live_ko', 'public.regnskap_kobling_claude', 'innsamling.epost', 'innsamling.kalender',
+    'innsamling.ubehandlet', 'innsamling.vedlegg', 'innsamling.beeper', 'innsamling.drive', 'innsamling.helse', 'innsamling.rss', 'fiken.kjop', 'fiken.posteringer', 'fiken.fakturaer']) t
+ where to_regclass(t) is null or not has_table_privilege('kjoring', t, 'select');
 insert into svar (prove, ok, merknad)
 select 'Kjøringene kan ikke skrive rett i endringsloggen', bool_and(s = 'NEI 42501'), string_agg(s, ', ')
   from (select pg_temp.kjoring(q) s from unnest(array[
@@ -351,6 +361,37 @@ begin
   exception when sqlstate 'ZZ001' then null; when others then r := 'feilet: ' || sqlstate; end;
   insert into svar (prove, ok, merknad) values ('En slettet møtesak kan hentes tilbake fra angre-loggen', n = 1, r);
 end $$;
+
+-- Sluttkontroll 22.12.2026 (slutt-server-1 og -2): bildene av tasks hadde bare titlene, og et slettet gjøremål som lignet et annet,
+-- ble lagt på det andre i stedet for å komme tilbake.
+do $$
+declare n int := 0; h int := 0; r text; m uuid;
+begin
+  begin
+    insert into public.tasks (id, t, w, origin) values ('prove-slutt-1', 'Oppdiktet prøve: mal gjerdet mot veien', 'Tekst', 'claude');
+    delete from public.tasks where id = 'prove-slutt-1';
+    insert into public.tasks (id, t, origin) values ('prove-slutt-2', 'Oppdiktet prøve: mal gjerdet mot veien nå', 'claude');
+    h := backup.angre_sletting('tasks', now());
+    select count(*) into n from public.tasks where id in ('prove-slutt-1', 'prove-slutt-2');
+    raise exception using errcode = 'ZZ001';
+  exception when sqlstate 'ZZ001' then null; when others then r := 'feilet: ' || sqlstate; end;
+  insert into svar (prove, ok, merknad) values ('Et slettet gjøremål kommer tilbake selv om et annet ligner', n = 2 and h = 1, r);
+  n := 0; h := 0; r := null;
+  begin
+    insert into public.mote_moter (tittel) values ('Oppdiktet prøvemøte') returning id into m;
+    insert into public.mote_saker (mote_id, tittel) values (m, 'Oppdiktet sak');
+    perform backup.ta_oyeblikk('prøve', 'mote_moter');
+    update public.mote_moter set tittel = 'Endret' where id = m;
+    perform backup.gjenopprett_tabell('mote_moter', clock_timestamp());
+    select count(*) into n from public.mote_moter where id = m and tittel = 'Oppdiktet prøvemøte';
+    select count(*) into h from public.mote_saker where mote_id = m;
+    raise exception using errcode = 'ZZ001';
+  exception when sqlstate 'ZZ001' then null; when others then r := 'feilet: ' || sqlstate; end;
+  insert into svar (prove, ok, merknad) values ('En hel tabell settes tilbake uten å ta med seg det som henger på den', n = 1 and h = 1, r);
+end $$;
+insert into svar (prove, ok, merknad)
+select 'Øyeblikksbildene har hele radene (siste bilde av hver tabell)', count(*) = 0, string_agg(tabell, ', ')
+  from (select distinct on (tabell) tabell, jsonb_typeof(rader->0) slag from backup.oyeblikk order by tabell, tatt desc) x where slag <> 'object';
 
 -- Bare antall og navn på prøvene. Merknaden nevner tabell- og funksjonsnavn, aldri innhold.
 select nr, case when ok then 'ok' else 'ÅPENT' end resultat, prove, case when ok then null else left(merknad, 400) end merknad from svar order by ok nulls first, nr;

@@ -46,3 +46,21 @@ Deno.test("E-postkjøringen: id-er og emner", async () => {
   lik(normEmne("Sv: RE: Vs: Møte: ny tid"), "Møte: ny tid");
 });
 // balanse-ok: parentesene som mangler makker, står i tekst og mønstre med vilje
+
+Deno.test("E-postkjøringen: ingen kvote på gjøremål, og det over vernegrensa blir aldri borte", async () => {
+  const { fordelOppgaver, VERN_GJOREMAL } = await hent("supabase/functions/epost-live/index.ts", ["fordelOppgaver", "VERN_GJOREMAL"]);
+  const n = (k: number) => Array.from({ length: k }, (_, i) => ({ t: `Gjør ${i}` }));
+  lik(fordelOppgaver(n(12)), { lag: n(12), rest: [] });
+  const mye = fordelOppgaver(n(40));
+  lik([mye.lag.length, mye.rest.length, mye.rest[0].t], [VERN_GJOREMAL, 40 - VERN_GJOREMAL, `Gjør ${VERN_GJOREMAL}`]);
+  lik(fordelOppgaver([{ w: "uten tittel" }, null, { t: " " }]), { lag: [], rest: [] });
+  lik(fordelOppgaver("tull"), { lag: [], rest: [] });
+});
+
+Deno.test("Møter: Claude får møtetida i norsk tid, sommer og vinter, og riktig dag for heldagsmøter", async () => {
+  const { norskTid } = await hent("supabase/functions/mote/index.ts", ["norskTid"]);
+  lik(norskTid("2027-01-26T08:00:00+00:00"), "2027-01-26 09:00");
+  lik(norskTid("2027-06-10T08:00:00+00:00"), "2027-06-10 10:00");
+  lik(norskTid("2026-12-31T23:00:00+00:00", true), "2027-01-01");
+  lik([norskTid(null), norskTid("tull")], ["", ""]);
+});

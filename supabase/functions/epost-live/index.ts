@@ -102,6 +102,8 @@ async function claude(modell: string, system: any[], bruker: string, maks: numbe
   let j = await r.json();
   if (r.status === 400 && JSON.stringify(j).includes("thinking")) { r = await kall(null); j = await r.json(); }
   if (!r.ok) throw new Error(`${modell} svarte ${r.status}: ${JSON.stringify(j).slice(0, 300)}`);
+  // Et kuttet svar er ikke et svar: heller nytt forsøk, og så timesjekken, enn gjøremål som mangler
+  if (j.stop_reason === "max_tokens") throw new Error(`${modell}: svaret ble kuttet på lengde (${maks})`);
   const u = j.usage ?? {};
   const inn = (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0);
   const ut = u.output_tokens ?? 0;
@@ -260,11 +262,11 @@ async function sonnet(e: any, vedlegg: any[]): Promise<{ svar: any; bruk: Svar[]
     ...vedlegg.slice(0, 4).map((v) => `\n--- VEDLEGG (id ${v.id}): ${v.filnavn} ---\n${String(v.tekst ?? "(ingen tekst)").slice(0, 4000)}`),
   ].join("\n");
   const bruk: Svar[] = [];
-  let s = await claude(SONNET, system, bruker, 2000);
+  let s = await claude(SONNET, system, bruker, 8000);
   bruk.push(s);
   let svar = lesJson(s.tekst), modell = SONNET;
   if (svar.usikker) {
-    s = await claude(OPUS, system, bruker, 2000);
+    s = await claude(OPUS, system, bruker, 8000);
     bruk.push(s);
     svar = lesJson(s.tekst); modell = OPUS;
   }
@@ -314,6 +316,15 @@ async function knytt(taskId: string, e: any) {
 }
 
 // ---------- Utfør handlingene ----------
+/** Ingen kvote på ekte gjøremål (Tor 15.12 og 22.12.2026). Grensa er bare et vern mot et løpsk svar; det over den samles og meldes. */
+export const VERN_GJOREMAL = 25;
+// deno-lint-ignore no-explicit-any
+export function fordelOppgaver(liste: unknown): { lag: any[]; rest: any[] } {
+  // deno-lint-ignore no-explicit-any
+  const ekte = (Array.isArray(liste) ? liste : []).filter((o: any) => String(o?.t ?? "").trim());
+  return { lag: ekte.slice(0, VERN_GJOREMAL), rest: ekte.slice(VERN_GJOREMAL) };
+}
+
 // deno-lint-ignore no-explicit-any
 async function utfør(e: any, svar: any): Promise<string[]> {
   const gjort: string[] = [];
@@ -327,22 +338,53 @@ async function utfør(e: any, svar: any): Promise<string[]> {
     who: e.fra_navn || e.fra, q: String(e.emne ?? "").slice(0, 140), t: e.emne, url: lenke,
     // Message-ID-en, så Gjøreliste kan åpne e-posten i Brev – også for IMAP-kontoene, som ikke har Gmail-lenke (fl-gjoreliste-01)
     ...(e.message_id && e.kilde !== "beeper" ? { mid: e.message_id } : {}) }];
-  for (const o of (svar.oppgaver ?? []).slice(0, 5)) {
-    if (!o?.t) continue;
-    // Duplikatsperre: Sonnet sier selv at det finnes, eller et åpent gjøremål har nesten samme tittel
+  const { lag, rest } = fordelOppgaver(svar.oppgaver);
+  const nye: string[] = [];   // laget av denne e-posten nå: Claude har skilt dem fra hverandre, så de er aldri «samme sak»
+  for (const o of lag) {
     if (o.finnes_fra_for && åpne.has(o.finnes_fra_for)) { await knytt(o.finnes_fra_for, e); gjort.push(`fantes fra før: ${o.finnes_fra_for}`); continue; }
-    const [lik] = await sql`select id from public.tasks where not coalesce(done,false) and not coalesce(dropped,false)
-      and extensions.similarity(lower(t), lower(${String(o.t)})) > 0.55 order by extensions.similarity(lower(t), lower(${String(o.t)})) desc limit 1`;
-    if (lik) { await knytt(lik.id, e); gjort.push(`fantes fra før: ${lik.id}`); continue; }
     const id = `e-${slug(o.t)}-${await kortHash(e.id + o.t)}`;
     const d = /^\d{4}-\d{2}-\d{2}$/.test(o.d ?? "") ? o.d : iDag();
     const frist = /^\d{4}-\d{2}-\d{2}$/.test(o.frist ?? "") ? o.frist : null;
     const hast = Number.isFinite(o.hast) ? Math.max(0, Math.min(20, Math.round(o.hast))) : null;
-    const r = await sql`insert into public.tasks (id, t, w, p, c, m, d, frist, hast, src, done, needs_triage, origin)
-      values (${id}, ${String(o.t).slice(0, 120)}, ${String(o.w ?? "").slice(0, 1500)}, ${o.p || "inn"}, ${o.c || "PC"},
-              ${Number.isFinite(o.m) ? Math.round(o.m) : 15}, ${d}, ${frist}, ${hast}, ${sql.json(src)}, false, false, 'claude')
-      on conflict (id) do nothing returning id`;
-    if (r.length) { await knytt(id, e); gjort.push(`ny oppgave ${id}`); }
+    // Samme sak avgjøres av databasen (triggeren skip_duplicate_task → gjoremal_sjekk): den ser på navn, tall og kilde, legger det nye
+    // på det åpne gjøremålet og kan angres. Før lå det en egen sjekk her på bare ordlikhet, så «Betal 10286» forsvant i «Betal 10272»
+    // og nye frister gikk tapt (sluttkontroll 22.12.2026).
+    // deno-lint-ignore no-explicit-any
+    const r = await sql.begin(async (tx: any) => {
+      await tx`select set_config('gjoremal.sosken', ${nye.join(",")}, true)`;
+      return await tx`insert into public.tasks (id, t, w, p, c, m, d, frist, hast, src, done, needs_triage, origin)
+        values (${id}, ${String(o.t).slice(0, 120)}, ${String(o.w ?? "").slice(0, 1500)}, ${o.p || "inn"}, ${o.c || "PC"},
+                ${Number.isFinite(o.m) ? Math.round(o.m) : 15}, ${d}, ${frist}, ${hast}, ${sql.json(src)}, false, false, 'claude')
+        on conflict (id) do nothing returning id`;
+    });
+    if (r.length) { nye.push(id); await knytt(id, e); gjort.push(`ny oppgave ${id}`); continue; }
+    // Ikke laget: finn ut hvor det ble av, så e-posten knyttes til riktig gjøremål og det står i notatet
+    const [paa] = await sql`select t.id, (not coalesce(t.done,false) and not coalesce(t.dropped,false)) apen from public.tasks t
+      where t.id = ${id}
+        or t.id = (select s.task_id from public.gjoremal_samme_sak s where s.ny_rad->>'id' = ${id} and s.angret is null order by s.id desc limit 1)
+        or (lower(btrim(t.t)) = lower(btrim(${String(o.t).slice(0, 120)})) and not coalesce(t.done,false) and not coalesce(t.dropped,false))
+      order by (t.id = ${id}) desc, 2 desc limit 1`;
+    if (paa?.apen) await knytt(paa.id, e);
+    if (paa?.id === id) nye.push(id);
+    gjort.push(!paa ? `ikke laget: ${String(o.t).slice(0, 60)}` : paa.apen ? `fantes fra før: ${paa.id}` : `alt gjort: ${paa.id}`);
+    if (!paa) await logg(`gjøremål ble ikke laget og ikke funnet igjen: ${id} (${e.id})`);
+  }
+  if (rest.length) {
+    // Vernegrensa mot et løpsk svar: resten samles i ett gjøremål med alle titlene, og det meldes. Ingenting forsvinner.
+    const id = `e-mange-${await kortHash(e.id + "rest")}`;
+    // deno-lint-ignore no-explicit-any
+    await sql.begin(async (tx: any) => {
+      await tx`select set_config('gjoremal.sjekket', 'ja', true)`;
+      await tx`insert into public.tasks (id, t, w, p, c, m, d, src, done, needs_triage, origin)
+        values (${id}, ${`Se gjennom ${rest.length} gjøremål til fra ${String(e.fra_navn || e.fra || "e-posten").slice(0, 60)}`},
+                ${"HVA DU GJØR:\n• Se hvilke av disse som trengs\n\n" + rest.map((o) => "• " + String(o.t).slice(0, 120)).join("\n")},
+                'inn', 'E-post', 10, ${iDag()}, ${sql.json(src)}, false, false, 'claude') on conflict (id) do nothing`;
+    });
+    await knytt(id, e);
+    gjort.push(`over grensa: ${rest.length} samlet i ${id}`);
+    await logg(`over vernegrensa: ${lag.length + rest.length} gjøremål av ${e.id}, ${rest.length} samlet i ${id}`);
+    await sql`select public.feiljakt_meld('epost-live-mange-gjoremal', 'middels',
+      ${`Claude laget ${lag.length + rest.length} gjøremål av én e-post (vernegrensa er ${VERN_GJOREMAL}). De siste ${rest.length} står samlet i gjøremålet ${id}. Se om svaret var løpsk (innsamling.logg, del live).`})`;
   }
   // E-posten kan komme fra hvem som helst (gjennomgang 21.12.2026): Sonnet får bare krysse av gjøremål som er knyttet til
   // denne e-posttråden, eller når e-posten er sendt fra en av Tors egne kontoer. Avkryssingen merkes gjort_av = 'epost-live',
@@ -352,7 +394,7 @@ async function utfør(e: any, svar: any): Promise<string[]> {
   // skrevet i bolken (fra_meg settes av innsamleren, ikke av teksten i meldingene) – feiljakt fe-supabase-03.
   const beeper = e.kilde === "beeper";
   const fraEgen = beeper ? e.tor_skrev === true : egne.has(String(e.fra ?? "").toLowerCase());
-  for (const k of (svar.kryss_av ?? []).slice(0, 5)) {
+  for (const k of (svar.kryss_av ?? []).slice(0, VERN_GJOREMAL)) {
     if (!k?.id || !åpne.has(k.id)) continue;
     if (!fraEgen) {
       const [lenket] = await sql`select 1 from public.tasks_epost te where te.task_id = ${k.id}
@@ -419,11 +461,11 @@ async function sendt(e: any, ferdig: (steg: string, kategori: string, resultat: 
   const åpne = await sql`select id, t from public.tasks where not coalesce(done,false) and not coalesce(dropped,false) order by id`;
   const s = await claude(SONNET, [{ type: "text", text: SENDT_SYSTEM },
     { type: "text", text: "ÅPNE GJØREMÅL (id | tittel):\n" + åpne.map((x) => `${x.id} | ${x.t}`).join("\n"), cache_control: { type: "ephemeral" } }],
-    [`FRA KONTO: ${e.konto}`, `TIL: ${e.til ?? ""}`, e.kopi ? `KOPI: ${e.kopi}` : "", `EMNE: ${e.emne ?? ""}`, "", String(e.tekst ?? "").slice(0, 6000)].join("\n"), 400);
+    [`FRA KONTO: ${e.konto}`, `TIL: ${e.til ?? ""}`, e.kopi ? `KOPI: ${e.kopi}` : "", `EMNE: ${e.emne ?? ""}`, "", String(e.tekst ?? "").slice(0, 6000)].join("\n"), 1500);
   const svar = lesJson(s.tekst);
   const lov = new Set(åpne.map((x) => x.id));
   const gjort: string[] = [];
-  for (const k of (svar.kryss_av ?? []).slice(0, 3)) {
+  for (const k of (svar.kryss_av ?? []).slice(0, VERN_GJOREMAL)) {
     if (!k?.id || !lov.has(k.id)) continue;
     await sql`update public.tasks set done = true, done_at = now(), note = left(concat_ws(' – ', note, ${"krysset av: du sendte «" + String(e.emne ?? "").slice(0, 80) + "»"}::text), 500)
       where id = ${k.id} and not coalesce(done,false)`;
@@ -810,7 +852,7 @@ async function beeperChat(chatId: string) {
   const s = await claude(SONNET, [
     { type: "text", text: BEEPER_SYSTEM + "\n\nI DAG: " + iDag() + "\n\n" + await regler(), cache_control: { type: "ephemeral" } },
     { type: "text", text: "ÅPNE GJØREMÅL (id | tittel | dato):\n" + åpne.map((t) => `${t.id} | ${t.t} | ${t.d ?? ""}`).join("\n"), cache_control: { type: "ephemeral" } },
-  ], `SAMTALE: ${navn}${m[0].gruppe ? " (gruppe)" : ""}\n\n${tekst}`, 1500);
+  ], `SAMTALE: ${navn}${m[0].gruppe ? " (gruppe)" : ""}\n\n${tekst}`, 6000);
   const svar = lesJson(s.tekst);
   const siste = m[m.length - 1];
   const e = { id: "beeper:" + chatId + ":" + siste.id, kilde: "beeper", konto: "beeper", dato: siste.tid, fra_navn: navn, fra: null,

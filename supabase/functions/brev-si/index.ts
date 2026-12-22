@@ -239,9 +239,9 @@ Deno.serve(async (req) => {
       order by dato desc limit 10`.catch(() => []), [] as any);
     const vipps = await L(async () => navnM.length ? await sql`select utbetalt, arrangement, brutto, left(kilder::text, 1500) kilder from public.regnskap_vipps
       where utbetalt > now() - interval '200 days' and kilder::text ilike any(${navnM}::text[]) order by utbetalt desc limit 4`.catch(() => []) : [], [] as any);
-    const kalender = await L(async () => ordM.length ? await sql`select tittel, start, sted, left(beskrivelse, 300) beskrivelse from innsamling.kalender
+    const kalender = await L(async () => ordM.length ? await sql`select tittel, to_char(start, 'DD.MM.YYYY HH24:MI') start, sted, left(beskrivelse, 300) beskrivelse from innsamling.kalender
       where coalesce(slettet, false) = false and start between now() - interval '30 days' and now() + interval '60 days'
-      and (tittel ilike any(${ordM}::text[]) or beskrivelse ilike any(${ordM}::text[])) order by start limit 6`.catch(() => []) : [], [] as any);
+      and (tittel ilike any(${ordM}::text[]) or beskrivelse ilike any(${ordM}::text[])) order by innsamling.kalender.start limit 6`.catch(() => []) : [], [] as any);
     const tidligere = await L(async () => await sql`select laget, emne, hint, valgt from public.brev_si
       where hint is not null and (lower(message_id) = ${mid} or (${normEmne(emne)} <> '' and emne = ${normEmne(emne)})) order by laget desc limit 5`.catch(() => []), [] as any);
     const [laert] = await L(async () => await sql`select left(tekst, 4000) tekst from public.config where id = 'brev-laert'`, [] as any);
