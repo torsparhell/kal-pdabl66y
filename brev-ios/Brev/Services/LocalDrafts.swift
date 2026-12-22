@@ -196,13 +196,21 @@ enum LocalDrafts {
     /// Autolagringen mens du skriver (gj-b07-07, 12.12.2026): kladden bygges og skrives i bakgrunnen, så
     /// kontrollsummen av vedleggene og skrivingen av fila ikke får skrivevinduet til å hakke. Vedleggsfilene
     /// skrives bare når de er nye (navnet har innholdets kontrollsum). Svaret kommer på hovedtråden.
-    static func lagreIBakgrunnen(_ c: ComposeContext, svar: (@MainActor (Bool) -> Void)? = nil) {
+    /// Også når skrivevinduet minimeres, dras ned eller forlates (yt-brev-10/26): køen er seriell, og alt som
+    /// leser eller endrer kladdene går gjennom den samme køen, så den som leser etterpå alltid får med denne
+    /// lagringen – kladden kan ikke bli borte selv om skrivingen skjer litt senere.
+    static func lagreIBakgrunnen(_ c: ComposeContext, minimert: Bool = false, svar: (@MainActor (Bool) -> Void)? = nil) {
         ko.async {
-            let ok = lagre(LocalDraft(c))
+            var d = LocalDraft(c)
+            if minimert { d.minimert = true }
+            let ok = lagre(d)
             guard let svar else { return }
             Task { @MainActor in svar(ok) }
         }
     }
+
+    /// Venter til alt som er lagt i køen er skrevet (før Brev avsluttes)
+    static func ventTilSkrevet() { ko.sync {} }
 
     /// Kladd som ikke lenger står åpen: med egen tekst legges den i Kladd på serveren (via køen),
     /// ellers fjernes den (Tor 7.12.2026 – gamle tomme svar sto åpne ved hver oppstart på Mac)

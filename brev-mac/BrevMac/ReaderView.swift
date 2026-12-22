@@ -82,6 +82,8 @@ struct ReaderView: View {
     var samtaleListe: [MailItem]? = nil
     /// Samtalen mellomlagret når ReaderView står alene (eget vindu): regnes ut når e-postene endres
     @State private var samtaleLagret: [MailItem]?
+    /// Signaturen samtalen sist ble regnet ut for (yt-brev-09)
+    @State private var samtaleSignatur: Int?
     @State private var visHistorikk = false
     /// «Vis original» (Tor 7.12.2026): e-posten uten Brevs rydding, på stedet eller i eget ark
     @State private var visOriginal = false
@@ -197,14 +199,27 @@ struct ReaderView: View {
         } message: {
             Text("Brev melder deg av i bakgrunnen, uten å åpne nettsiden.")
         }
-        .task(id: hentForsøk) {
+        .task(id: hentForsøk &* 2 &+ (åpen ? 1 : 0)) {
             loadError = nil
             // Mappene til «Flytt» i verktøylinja (hentes én gang per konto)
             state.hentMapper(mail, for: item.accountID)
             // Sendt hentes (på nytt hvis gammel), så svarene dine står i samtalen
             if !iSamtale || verktøylinje { Task { await mail.preloadSentIfNeeded() } }
+            // Alt hentet (kortet ble bare åpnet eller lukket): ikke hent på nytt
+            guard message == nil else { return }
+            // Sammenfoldet kort i en samtale: leses bare fra Macen; fra serveren først når det åpnes.
+            // Kalenderdeler (invitasjon, møtesvar) hentes som før (yt-brev-09)
+            if iSamtale, !åpen, !verktøylinje, !MailStore.harKalenderdel(item) {
+                if let lagret = await mail.lagretMelding(for: item), message == nil {
+                    message = lagret
+                    mail.lagreBilderVedApning(item, lagret)
+                    await mail.scanIfNeeded(item, lagret)
+                }
+                return
+            }
             do {
                 let loaded = try await mail.message(for: item)
+                await Self.forvarmVisning(item.id, loaded)
                 message = loaded
                 mail.lagreBilderVedApning(item, loaded)
                 await mail.scanIfNeeded(item, loaded)
@@ -219,7 +234,15 @@ struct ReaderView: View {
             // Litt etter siste endring (en ny endring avbryter ventingen)
             try? await Task.sleep(for: .milliseconds(150))
             guard !Task.isCancelled else { return }
-            let ny = Array(mail.samtale(for: item).reversed())
+            // Samme e-poster som sist: bare lest/flagg/forhåndsvisning friskes opp, samtalen regnes ikke ut på nytt (yt-brev-09)
+            let signatur = mail.samtaleSignatur()
+            let ny: [MailItem]
+            if signatur == samtaleSignatur, let lagret = samtaleLagret {
+                ny = mail.ferske(lagret)
+            } else {
+                ny = Array(mail.samtale(for: item).reversed())
+                samtaleSignatur = signatur
+            }
             if ny != samtaleLagret { samtaleLagret = ny }
         }
     }
@@ -746,9 +769,29 @@ struct ReaderView: View {
     @MainActor static func visning(_ id: String, _ message: Message) -> String? {
         if let ferdig = visningCache[id] { return ferdig }
         let html = visningsHTML(message)
-        if visningCache.count > 30 { visningCache.removeAll() }
-        visningCache[id] = html
+        huskVisning(id, html)
         return html
+    }
+
+    /// Tak på størrelsen, ikke bare antallet: e-poster med mange bilder kunne bli hundrevis av MB (yt-brev-08)
+    @MainActor private static var visningByte = 0
+    @MainActor private static func huskVisning(_ id: String, _ html: String?) {
+        let størrelse = html?.utf8.count ?? 0
+        if visningCache.count > 30 || visningByte + størrelse > 40_000_000 {
+            visningCache.removeAll()
+            medEmneCache.removeAll()
+            visningByte = 0
+        }
+        visningCache[id] = html
+        visningByte += størrelse
+    }
+
+    /// Bygger visningen (bilder dekodet og lagt inn som base64) utenfor hovedtråden når e-posten er hentet, før
+    /// kortet får den – da finner `visning` svaret ferdig i stedet for å bygge det i body (yt-brev-08)
+    @MainActor static func forvarmVisning(_ id: String, _ message: Message) async {
+        guard visningCache[id] == nil else { return }
+        let html = await Task.detached(priority: .userInitiated) { ReaderView.visningsHTML(message) }.value
+        if visningCache[id] == nil { huskVisning(id, html) }
     }
 
     /// Har e-posten sitert historikk? Mellomlagret per e-post: sjekken går gjennom hele HTML-en med
@@ -769,7 +812,7 @@ struct ReaderView: View {
         return SitatTekst.original(message.textBody ?? "")
     }
 
-    static func visningsHTML(_ message: Message) -> String? {
+    nonisolated static func visningsHTML(_ message: Message) -> String? {
         let html = message.htmlBody.flatMap { $0.isEmpty ? nil : $0 }
         let bilder = message.attachments.filter { $0.contentType.lowercased().hasPrefix("image/") }
         var brukt = Set<String>()
@@ -1121,6 +1164,8 @@ struct MacSamtaleView: View {
     @EnvironmentObject var mail: MailStore
     @EnvironmentObject var state: MacState
     @State private var åpne: Set<String> = []
+    /// Signaturen samtalen sist ble regnet ut for (yt-brev-09)
+    @State private var samtaleSignatur: Int?
     /// E-postene som var i samtalen da den ble åpnet, og svar som kom etterpå og ikke er sett (Tor 8.12.2026)
     @State private var kjente: Set<String>?
     /// «↑ N eldre i samtalen» øverst til den eldste er sett (Tor 10.12.2026)
@@ -1265,7 +1310,15 @@ struct MacSamtaleView: View {
                 // Litt etter siste endring (en ny endring avbryter ventingen)
                 try? await Task.sleep(for: .milliseconds(150))
                 guard !Task.isCancelled else { return }
-                let ny = mail.samtale(for: item)
+                // Samme e-poster som sist: bare lest/flagg/forhåndsvisning friskes opp (yt-brev-09)
+                let signatur = mail.samtaleSignatur()
+                let ny: [MailItem]
+                if signatur == samtaleSignatur, let lagret = samtaleLagret {
+                    ny = mail.ferske(lagret)
+                } else {
+                    ny = mail.samtale(for: item)
+                    samtaleSignatur = signatur
+                }
                 if ny != samtaleLagret { samtaleLagret = ny }
             }
             .onAppear {

@@ -947,6 +947,65 @@ final class MailStore: ObservableObject {
         return m.htmlBody.map { String(HTMLText.plain(String($0.prefix(60_000))).prefix(4000)) }
     }
 
+    /// Hvilke e-poster som finnes (konto, mappe, uid) i alt samtalene bygges av – uavhengig av rekkefølge, flagg og
+    /// forhåndsvisning. Leserne regner bare samtalen ut på nytt når denne er endret, ikke for hver «lest» og hver
+    /// forhåndsvisning som lastes (yt-brev-09).
+    func samtaleSignatur() -> Int {
+        // Det som styrer hvilke e-poster lista viser (postkasse, konto, skjult av regel) teller også med
+        var valg = Hasher()
+        valg.combine(String(describing: scope)); valg.combine(accountFilter)
+        valg.combine(hiddenByRule.count); valg.combine(skjultSendOgArkiver.count)
+        var sum = valg.finalize() &+ items.count &+ searchResults.count &* 31 &+ samtaleTillegg.count &* 961
+        func ta(_ liste: [MailItem]) {
+            for i in liste {
+                var h = Hasher()
+                h.combine(i.accountID); h.combine(i.folder); h.combine(i.uid)
+                sum = sum &+ h.finalize()
+            }
+        }
+        ta(items); ta(searchResults); ta(samtaleTillegg)
+        for (_, liste) in folderItems { ta(liste) }
+        return sum
+    }
+
+    /// De samme e-postene slik de står nå (lest, flagg, forhåndsvisning) – billig oppfriskning av en samtale
+    /// som alt er regnet ut. E-poster som ikke lenger finnes, beholdes som de var (yt-brev-09).
+    func ferske(_ liste: [MailItem]) -> [MailItem] {
+        var mangler = Set(liste.map(\.id))
+        var funnet: [String: MailItem] = [:]
+        func ta(_ kilde: [MailItem]) {
+            guard !mangler.isEmpty else { return }
+            for i in kilde {
+                let id = i.id
+                if mangler.remove(id) != nil { funnet[id] = i; if mangler.isEmpty { return } }
+            }
+        }
+        ta(items); ta(samtaleTillegg); ta(searchResults)
+        for (_, kilde) in folderItems { ta(kilde) }
+        return liste.map { funnet[$0.id] ?? $0 }
+    }
+
+    /// Har e-posten en kalenderdel (invitasjon eller møtesvar)? Sees av overskriftene, uten å hente e-posten.
+    static func harKalenderdel(_ item: MailItem) -> Bool {
+        item.info.parts.contains {
+            $0.contentType.lowercased().hasPrefix("text/calendar") || ($0.filename ?? "").lowercased().hasSuffix(".ics")
+        }
+    }
+
+    /// E-posten hvis den alt ligger i minnet eller på disken – henter aldri fra serveren. Til sammenfoldede kort
+    /// i en samtale: de hentes fra serveren først når de åpnes (yt-brev-09).
+    func lagretMelding(for item: MailItem) async -> Message? {
+        if let cached = bodies[item.id] { return cached }
+        let fraDisk: Message? = await Task.detached(priority: .utility) {
+            guard let lagret = BodyDisk.lagretId(item) else { return nil }
+            return BodyDisk.load(lagret)
+        }.value
+        guard let fraDisk else { return nil }
+        if let cached = bodies[item.id] { return cached }
+        huskBody(fraDisk, item.id)
+        return fraDisk
+    }
+
     func samtale(for item: MailItem) -> [MailItem] {
         let alle = Self.collapseThreads(visibleItems).members
         // Samme e-post to ganger (f.eks. i Sendt og i «Alle e-poster») vises én gang, og kladder aldri

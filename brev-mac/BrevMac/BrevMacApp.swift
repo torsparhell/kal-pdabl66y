@@ -42,6 +42,8 @@ struct BrevMacApp: App {
         NotificationManager.shared.configure(accounts: store, mail: postkasse)
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
             MacState.avslutter = true
+            // Kladder som ligger i køen for å bli skrevet, skrives før Brev avsluttes (yt-brev-26)
+            LocalDrafts.ventTilSkrevet()
             // Forhåndsvisninger og søketekst som venter på å bli skrevet (yt-brev-12, fe-brev-09)
             MainActor.assumeIsolated {
                 PreviewDisk.skrivNå(synkront: true)
@@ -359,11 +361,14 @@ final class MacState: ObservableObject {
                 // Et halvskrevet svar fra før legges i Kladd i stedet for å åpnes som nytt vindu ved siden av
                 // det nye svaret nederst (Tor 17.12.2026: «åpnet svar både i bunn og som nytt vindu»).
                 // Bare om det ikke kan lagres, åpnes det i eget vindu, så ingenting går tapt.
-                LocalDrafts.save(LocalDraft(c))
-                if let mail, LocalDrafts.tilKladdEllerFjern(c.draftKey, mail: mail) {
-                    composeContexts[gammel.id] = nil
-                } else {
-                    openWindow(id: "compose", value: gammel.id)
+                // Lagres utenfor hovedtråden (yt-brev-26); resten kjøres når kladden er skrevet
+                let gammelID = gammel.id
+                LocalDrafts.lagreIBakgrunnen(c) { [weak self] _ in
+                    if let mail, LocalDrafts.tilKladdEllerFjern(c.draftKey, mail: mail) {
+                        self?.composeContexts[gammelID] = nil
+                    } else {
+                        openWindow(id: "compose", value: gammelID)
+                    }
                 }
             } else {
                 composeContexts[gammel.id] = nil

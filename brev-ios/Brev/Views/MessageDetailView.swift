@@ -43,6 +43,8 @@ struct MessageDetailView: View {
 
     /// Samtalen uten reaksjonene – de vises som merker under e-posten de hører til (Tor 6.12.2026)
     private var kortene: [MailItem] { Reaksjon.utenReaksjoner(thread) }
+    /// Signaturen samtalen sist ble regnet ut for (leses ikke i body, så den tegner ikke noe på nytt)
+    @State private var samtaleSignatur: Int?
 
     /// Den nyeste e-posten i samtalen (svar går til den)
     private var latest: MailItem? { kortene.last ?? item }
@@ -290,7 +292,15 @@ struct MessageDetailView: View {
             // Svar som kommer mens samtalen er åpen, dukker opp nederst med en gang (Tor 8.12.2026).
             // Her i stedet for onChange(of: mail.items.map(\.id)), som laget en liste av alle id-ene
             // i innboksen hver gang leseren ble tegnet. Task: $items sender før lista er byttet ut.
-            Task { await oppdaterSamtalen() }
+            // Bare når det faktisk er kommet til eller forsvunnet e-poster – ikke for hver «lest», hvert flagg
+            // og hver forhåndsvisning som lastes (yt-brev-09)
+            Task {
+                guard !thread.isEmpty else { return }
+                let signatur = mail.samtaleSignatur()
+                guard signatur != samtaleSignatur else { return }
+                samtaleSignatur = signatur
+                await oppdaterSamtalen()
+            }
         }
     }
 
@@ -342,7 +352,18 @@ struct MessageDetailView: View {
 
         // De andre e-postene i samtalen hentes også (fra telefonen hvis de er lagret), så de
         // sammenfoldede kortene kan si hva de er (Tor 2.12.2026)
-        for t in thread where messages[t.id] == nil { await loadMessage(t) }
+        // Sammenfoldede kort leses bare fra telefonen; fra serveren hentes de først når de åpnes (yt-brev-09).
+        // Unntak: kalenderdeler (invitasjon, møtesvar) og reaksjoner – de vises uten at kortet åpnes.
+        let kortIder = Set(Reaksjon.utenReaksjoner(thread).map(\.id))
+        for t in thread where messages[t.id] == nil {
+            if expanded.contains(t.id) || !kortIder.contains(t.id) || MailStore.harKalenderdel(t) {
+                await loadMessage(t)
+            } else if let lagret = await mail.lagretMelding(for: t), messages[t.id] == nil {
+                messages[t.id] = lagret
+                mail.lagreBilderVedApning(t, lagret)
+                await mail.scanIfNeeded(t, lagret)
+            }
+        }
 
         // Åpnet = sett: varslene for samtalen fjernes, også når e-posten ikke merkes lest (Tor 7.12.2026)
         NotificationManager.shared.fjernVarsler(for: thread)
@@ -389,6 +410,8 @@ struct MessageDetailView: View {
         guard messages[target.id] == nil else { return }
         do {
             let loaded = try await mail.message(for: target)
+            // HTML-en med bildene bygges utenfor hovedtråden før kortet tegnes; hjulet står til den er klar (yt-brev-08)
+            await MessageCard.forvarm(target, loaded)
             messages[target.id] = loaded
             mail.lagreBilderVedApning(target, loaded)
             await mail.scanIfNeeded(target, loaded)
@@ -1132,6 +1155,22 @@ private struct MessageCard: View {
         return LeserCache.invitasjon(item.id, message)
     }
 
+    /// Bygger HTML-en kortet viser (lagret utgave med bilder lest fra disk, cid-bilder lagt inn, emnet til
+    /// ryddeskriptet) og sjekken for sitert historikk utenfor hovedtråden, og legger dem i LeserCache. Kalles når
+    /// e-posten er hentet, før kortet får den – da finner `ferdigHTML` og `hasHistory` svaret ferdig (yt-brev-08).
+    @MainActor static func forvarm(_ item: MailItem, _ message: Message) async {
+        guard let html = message.htmlBody, !LeserCache.harHTML(item.id, "v") else { return }
+        let inv = LeserCache.invitasjon(item.id, message)
+        let id = item.id, emne = item.subject, erInvitasjon = inv != nil, notater = inv?.notes
+        let (ferdig, historikk) = await Task.detached(priority: .userInitiated) { () -> (String, Bool) in
+            let medBilder = MessageCard.inlineImages(BodyDisk.inlinedHTML(id) ?? html, message)
+            return (Historikk.medEmne(medBilder, emne, erInvitasjon: erInvitasjon, notater: notater),
+                    Historikk.finnes(i: html))
+        }.value
+        _ = LeserCache.html(id, "v") { ferdig }
+        _ = LeserCache.harHistorikk(id) { historikk }
+    }
+
     /// HTML-en slik kortet viser den, regnet ut én gang per e-post (se LeserCache)
     private func ferdigHTML(_ message: Message, html: String, original: Bool) -> String {
         LeserCache.html(item.id, original ? "o" : "v") {
@@ -1180,7 +1219,7 @@ private struct MessageCard: View {
     }
 
     /// Bilder som ligger i selve e-posten (cid:) gjøres om til data-adresser så de vises
-    static func inlineImages(_ html: String, _ message: Message) -> String {
+    nonisolated static func inlineImages(_ html: String, _ message: Message) -> String {
         guard html.contains("cid:") else { return html }
         var out = html
         for part in message.cids {
@@ -1239,11 +1278,26 @@ enum LeserCache {
         return p
     }
 
+    /// Tak på størrelsen, ikke bare antallet: 30 e-poster med mange bilder kunne bli hundrevis av MB (yt-brev-08).
+    /// De eldste går ut først; e-posten som nettopp ble lagt inn, beholdes alltid.
+    private static let takByte = 40_000_000
+    private static func holdUnderTaket(behold id: String) {
+        var sum = poster.values.reduce(0) { $0 + $1.html.values.reduce(0) { $0 + $1.utf8.count } }
+        while sum > takByte, let eldst = rekkefolge.first(where: { $0 != id }) {
+            sum -= poster[eldst]?.html.values.reduce(0) { $0 + $1.utf8.count } ?? 0
+            poster[eldst] = nil
+            rekkefolge.removeAll { $0 == eldst }
+        }
+    }
+
+    static func harHTML(_ id: String, _ variant: String) -> Bool { poster[id]?.html[variant] != nil }
+
     static func html(_ id: String, _ variant: String, lag: () -> String) -> String {
         let p = post(id)
         if let ferdig = p.html[variant] { return ferdig }
         let ut = lag()
         p.html[variant] = ut
+        if ut.utf8.count > 200_000 { holdUnderTaket(behold: id) }
         return ut
     }
 

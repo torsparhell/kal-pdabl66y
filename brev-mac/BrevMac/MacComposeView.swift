@@ -167,7 +167,23 @@ struct MacComposeView: View {
             borte = true
             // Det siste du skrev skal med før kladden legges i Kladd eller Brev avsluttes (autolagringen venter 1,5 s
             // og avbrytes når vinduet lukkes; gjennomgang 12.12.2026)
-            if !ferdig && hasContent { LocalDrafts.save(LocalDraft(context)) }
+            // Utenfor hovedtråden (kontrollsum av vedlegg, hele kladdfila skrives – yt-brev-26). Når Brev avsluttes,
+            // skrives den med en gang som før. Lukket vindu: «til Kladd» kjøres i svaret, altså etter at kladden er skrevet.
+            let tilKladd = !inline && !MacState.avslutter && !ferdig
+            var tilKladdTatt = false
+            if !ferdig && hasContent {
+                if MacState.avslutter {
+                    LocalDrafts.save(LocalDraft(context))
+                } else if tilKladd {
+                    tilKladdTatt = true
+                    let nøkkel = context.draftKey
+                    LocalDrafts.lagreIBakgrunnen(context) { [mail] _ in
+                        LocalDrafts.tilKladdEllerFjern(nøkkel, mail: mail)
+                    }
+                } else {
+                    LocalDrafts.lagreIBakgrunnen(context)
+                }
+            }
             if inline && !ferdig { state.composeContexts[windowID] = context }
             if inline {
                 state.synligeInline.remove(windowID)
@@ -186,7 +202,7 @@ struct MacComposeView: View {
             // på serveren, så det ikke går tapt – og vinduet åpnes ikke igjen neste gang (Tor 7.12.2026)
             if !inline && !MacState.avslutter {
                 MacState.merkÅpent(context.draftKey, false)
-                if !ferdig { LocalDrafts.tilKladdEllerFjern(context.draftKey, mail: mail) }
+                if !ferdig && !tilKladdTatt { LocalDrafts.tilKladdEllerFjern(context.draftKey, mail: mail) }
             }
         }
         // Dra filer inn i vinduet for å legge dem ved (Tor 2.12.2026)
