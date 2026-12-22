@@ -101,13 +101,18 @@ final class EktePush: ObservableObject {
         guard aktiv else { return }
         if !tving, let sist = sistSynket, Date().timeIntervalSince(sist) < 600 { return }
         UIApplication.shared.registerForRemoteNotifications()
-        do { try await synk(accounts: accounts, settings: settings) } catch { feil = MailStore.describe(error) }
+        do { try await synk(accounts: accounts, settings: settings) } catch {
+            // Nettbrudd ved åpning: ingen feilbanner – synken prøves igjen neste gang Brev blir aktiv,
+            // og serveren varsler med det den har fra før (app_feil 21.–22.12.2026)
+            guard !PushAPI.erForbigaende(error) else { return }
+            feil = MailStore.describe(error)
+        }
         await hentStatus()
     }
 
     func registrer(token: String) async {
         guard aktiv else { return }
-        do { try await PushAPI.rpc("brev_push_enhet", ["p_token": token]) } catch { feil = MailStore.describe(error) }
+        do { try await PushAPI.rpcMedNyttForsøk("brev_push_enhet", ["p_token": token]) } catch { feil = MailStore.describe(error) }
     }
 
     func hentStatus() async {
@@ -137,9 +142,9 @@ final class EktePush: ObservableObject {
                 "forhandsvisning": prefs.showPreview,
             ]
             let hemmelighet: Any = Keychain.password(for: account.id).map { $0 as Any } ?? NSNull()
-            try await PushAPI.rpc("brev_push_konto", ["p_konto": konto, "p_hemmelighet": hemmelighet])
+            try await PushAPI.rpcMedNyttForsøk("brev_push_konto", ["p_konto": konto, "p_hemmelighet": hemmelighet])
         }
-        try await PushAPI.rpc("brev_push_rydd", ["p_beholde": accounts.active.map(\.id.uuidString)])
+        try await PushAPI.rpcMedNyttForsøk("brev_push_rydd", ["p_beholde": accounts.active.map(\.id.uuidString)])
         // Regler går via RegelSynk, så regler laget på Macen ikke overskrives av en eldre liste her
         await RegelSynk.synk(settings)
         sistSynket = Date()

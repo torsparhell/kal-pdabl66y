@@ -44,6 +44,24 @@ enum PushAPI {
         return data
     }
 
+    /// Nettbrudd eller tidsavbrudd som går over av seg selv (app_feil 21.–22.12.2026: synken ved åpning feilet
+    /// mens nettet ennå ikke var oppe)
+    static func erForbigaende(_ e: Error) -> Bool {
+        guard let u = e as? URLError else { return false }
+        return [.timedOut, .networkConnectionLost, .notConnectedToInternet, .dataNotAllowed,
+                .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed].contains(u.code)
+    }
+
+    /// Som `rpc`, men prøver én gang til etter 2 s ved nettbrudd. Bare for kall som trygt kan gjøres to ganger
+    /// (push-token, konto, rydd, status) – aldri for sending.
+    @discardableResult
+    static func rpcMedNyttForsøk(_ name: String, _ params: [String: Any] = [:]) async throws -> Data {
+        do { return try await rpc(name, params) } catch let feil where erForbigaende(feil) {
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            return try await rpc(name, params)
+        }
+    }
+
     /// Er ekte push slått på på denne enheten? (Brev varsler da ikke selv fra bakgrunnssjekken.)
     static let aktivNokkel = "brev.ektePush"
     static var aktiv: Bool { UserDefaults.standard.bool(forKey: aktivNokkel) }

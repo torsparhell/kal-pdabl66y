@@ -54,9 +54,9 @@ final class MacPush: ObservableObject {
 
     func registrer(token: String) async {
         do {
-            try await PushAPI.rpc("brev_push_enhet", ["p_token": token])
+            try await PushAPI.rpcMedNyttForsøk("brev_push_enhet", ["p_token": token])
             // Push teller bare når serveren faktisk følger med på minst én konto med varsler på
-            let data = try await PushAPI.rpc("brev_push_status")
+            let data = try await PushAPI.rpcMedNyttForsøk("brev_push_status")
             let liste = (try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]) ?? []
             settAktiv(liste.contains { ($0["varsle"] as? Bool) == true })
             feil = nil
