@@ -11,7 +11,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -152,6 +154,17 @@ class Skjermbilder {
         for (t in listOf("Hjemme", "Huset", "Sparing", "Kalenderen", "Vis kalenderen")) rule.onAllNodesWithText(t).assertCountEquals(0)
     }
 
+    private val maalt = StringBuilder()
+    private fun maal(n: String) {
+        maalt.append("\nMAAL $n\n")
+        rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("alle") { true }).fetchSemanticsNodes().forEach { x ->
+            val s = x.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.Text) { null }?.joinToString("|") ?: x.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription) { null }?.joinToString("|")
+            val b = x.boundsInRoot; if (s != null) maalt.append("MAAL ${(b.left/3).toInt()},${(b.top/3).toInt()}-${(b.right/3).toInt()},${(b.bottom/3).toInt()} h${x.size.height/3} $s\n")
+        }
+    }
+
+    @Test fun maalForside() { medHendelser(); vis(modell("Tor", "auto")); maal("forside"); rull("Pynte juletreet"); maal("rullet"); throw AssertionError(maalt.toString()) }
+
     // ---------- kalenderen ----------
 
     @Test fun kalenderenMedHendelser() {
@@ -193,8 +206,13 @@ class Skjermbilder {
         rule.onAllNodesWithText("Vis kalenderen").assertCountEquals(0); rule.onAllNodesWithText("Kalenderen").assertCountEquals(0)
         rule.onNodeWithContentDescription("Innstillinger").performClick(); rule.waitForIdle()
         captureScreenRoboImage("build/skjermbilder/16-innstillinger.png")
-        rule.onNodeWithText("Kalenderen på forsiden", substring = true).performClick(); rule.waitForIdle(); svar(ja = true)
-        assertTrue(kal.lest > 0); rull("Middag"); rule.onNodeWithText("Middag").assertExists()
+        maal("innstillinger")
+        rule.onNodeWithText("Kalenderen på forsiden", substring = true).performScrollTo().assertIsDisplayed().performClick(); rule.waitForIdle()
+        maal("etter trykk")
+        svar(ja = true)
+        maal("etter svar, lest ${kal.lest} pa ${kal.tilgang}")
+        throw AssertionError(maalt.toString())
+        rull("Middag"); rule.onNodeWithText("Middag").assertExists()
     }
 
     @Test @Config(qualifiers = "w1280dp-h900dp-land-mdpi") fun einkHarIngenKalenderSelvMedTilgang() {
