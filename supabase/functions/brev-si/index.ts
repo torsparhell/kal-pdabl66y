@@ -11,8 +11,10 @@
 // HAIKU PÅ FORHÅND (Tor 18.12.2026: «når jeg trykker Haiku så er forslaget der allerede»): databasen
 // (innsamling.brev_si_forhand, cron hvert 2. minutt) sender hver ny e-post som e-post live ikke har sortert bort på
 // faste regler, hit med { forhand: true, epost_id }. Svaret lagres i brev_si med forhand = true. Trykker Tor Haiku
-// uten å si noe, får han det lagrede svaret med en gang – så lenge det er under ett døgn gammelt og ingen nyere
-// e-post har kommet i samtalen. Ellers spørres Haiku som før. Opus og Sonnet påvirkes ikke.
+// uten å si noe, får han det lagrede svaret med en gang – så lenge det er under 14 dager gammelt og ingen nyere
+// e-post har kommet i samtalen (14 dager fra 22.12.2026, før ett døgn). Ellers spørres Haiku som før. Opus og Sonnet påvirkes ikke.
+// Kladdene er skjulte til Tor ber om dem (Tor 22.12.2026, config «kladder-forhand»): «Lag utkastet» og «Claude foreslår» henter dem
+// med innsamling.ferdig_utkast. innsamling.rydd_forhand sletter dem når saken er ferdig eller etter 14 dager.
 import postgres from "npm:postgres@3.4.5";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -89,7 +91,9 @@ Svar ALLTID ved å kalle verktøyet «valg» (aldri som tekst), med feltene unde
 Valg: {"tittel": høyst 5 ord, verb først, "beskrivelse": én kort linje i klartekst, "type": ...} der type er:
 - "utkast": {"tekst": hele e-postteksten, "svar_alle": true|false}. Tittelen SKAL starte med «Utkast:» (f.eks. «Utkast: send detaljene»),
   for utkastet åpner i skrivevinduet og Tor sender selv. Skriv kort og vennlig som Tor: «Hei <fornavn>,» først, avslutt med «Hilsen Tor».
-  Ingen signatur, telefon eller tittel – Brev legger den til.
+  Ingen signatur, telefon eller tittel – Brev legger den til. Ingen «Håper alt står bra til» og ingen «gjerne» når han krever noe han har rett på.
+  Til ledelsen eller arbeidsgiveren (også Christian i CN om frikjøp): si minst mulig, kort og saklig, ingen smisking. Om frikjøp: bare
+  dagene han ber om, aldri egne beregninger (timer, prosent) eller forbehold.
 - "arkiver": {} – når ingenting mer trengs.
 - "i_morgen": {"hint": én linje om hva som skal skje} – la e-posten ligge og forbered den til i morgen (ikke alt må gjøres nå).
 - "gjoremal": {"t": kort tittel uten fyllord, "w": «HVA DU GJØR: …» og korte punkter} – når noe må gjøres senere og ikke er et svar.
@@ -183,7 +187,7 @@ Deno.serve(async (req) => {
     // Ferdig Haiku-svar fra før (bare når Tor ikke har sagt noe eller sett valg fra før)
     if (!forhand && MODELL === MODELLER.haiku && mid && !tale && unnta.length === 0) {
       const [f] = await sql`select b.id, b.svar, b.laget from public.brev_si b where b.forhand and lower(b.message_id) = ${mid}
-        and b.laget > now() - interval '1 day'
+        and b.laget > now() - interval '14 days'
         and jsonb_array_length(coalesce(b.svar->'valg', '[]'::jsonb)) > 0
         and not exists (select 1 from innsamling.epost n, innsamling.epost d
           where lower(trim(both '<>' from d.message_id)) = ${mid} and d.trad is not null and n.trad = d.trad and n.dato > b.laget)
@@ -195,7 +199,7 @@ Deno.serve(async (req) => {
     let lagret: string | null = null;
     if (!forhand && mid && tale) {
       const [k] = await sql`select b.kontekst from public.brev_si b where b.forhand and lower(b.message_id) = ${mid}
-        and b.kontekst is not null and b.laget > now() - interval '1 day'
+        and b.kontekst is not null and b.laget > now() - interval '14 days'
         and not exists (select 1 from innsamling.epost n, innsamling.epost d
           where lower(trim(both '<>' from d.message_id)) = ${mid} and d.trad is not null and n.trad = d.trad and n.dato > b.laget)
         order by b.laget desc limit 1`.catch(() => []);
@@ -261,6 +265,7 @@ Deno.serve(async (req) => {
     const ettValg = !!tale;
     const deler = [
       `Nå: ${idag}.`,
+      forhand ? "LAGES PÅ FORHÅND: ta med et utkast bare når Tor trolig må svare. Aldri utkast i personsaker, konflikter eller til presse." : "",
       tale ? `TOR SIER: «${tale}»` : "",
       ettValg ? "TOR HAR SAGT HVA HAN VIL: gi NØYAKTIG ETT valg (det som gjør det han sa), ingen «neste»-nivå, og høyst 2 hint." : "",
       kontekst,

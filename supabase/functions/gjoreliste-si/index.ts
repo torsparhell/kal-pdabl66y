@@ -218,6 +218,8 @@ async function jobb(id: string, taskId: string, tekst: string, modell: string, f
       from innsamling.epost where dato > now() - interval '90 days'
       and (emne ilike any(${mønstre}::text[]) or tekst ilike any(${mønstre}::text[]))
       order by dato desc limit 6`.catch(() => []) : [];
+    // Kladden Haiku laget på forhånd (Tor 22.12.2026, config «kladder-forhand»): skjult til han selv spør, og det har han gjort her
+    const [kladd] = await sql`select innsamling.ferdig_utkast(${taskId}) u`.catch(() => []);
     const [fakta] = await sql`select left(tekst, 8000) tekst from public.config where id = 'fakta'`;
     const [laert] = await sql`select tekst from public.config where id = 'gjoreliste-laert'`;
     const [tor] = await sql`select left(tekst, 3500) tekst from public.ctx where id = 'tor-slik-fungerer-jeg'`;
@@ -231,6 +233,7 @@ async function jobb(id: string, taskId: string, tekst: string, modell: string, f
       mor ? `DEN ER STEG ${t.steg} AV ${t.steg_av} I: ${JSON.stringify(mor)}. Stegene: ${JSON.stringify(steg)}` : "",
       koblet.length ? `E-POSTENE TIL OPPGAVEN:\n${koblet.map((e) => JSON.stringify(e)).join("\n")}` : "",
       rundt.length ? `ANDRE E-POSTER SOM KAN HØRE TIL (søk på ${ord.join(", ")}):\n${rundt.map((e) => JSON.stringify(e)).join("\n")}` : "",
+      kladd?.u ? `FERDIG SVARKLADD (passer det Tor skriver til å svare på e-posten, bruk til, emne og tekst herfra i et forslag av typen epost, rettet etter det han sier; ellers se bort fra den): ${JSON.stringify(kladd.u)}` : "",
       `DET CLAUDE HAR LÆRT OM GJØRELISTA: ${laert?.tekst ?? ""}`,
       `SLIK FUNGERER TOR: ${tor?.tekst ?? ""}`,
       `FAKTA OM TOR: ${fakta?.tekst ?? ""}`,

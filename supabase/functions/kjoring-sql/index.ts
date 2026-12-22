@@ -84,7 +84,9 @@ async function kobling() {
   u.username = ref ? `kjoring.${ref}` : "kjoring";
   u.password = pw;
   bevis = String(pw);
-  sql = postgres(u.toString(), { max: 2, idle_timeout: 20, connect_timeout: 15, onnotice: () => {} });
+  sql = postgres(u.toString(), { max: 2, idle_timeout: 20, connect_timeout: 15, onnotice: () => {},
+    // Datoer og tider sendes videre som Postgres skriver dem. Før ble de gjort om til UTC («…Z»), og møtene fikk feil time i gjøremålene (22.12.2026)
+    types: { date: { to: 1184, from: [1082, 1114, 1184], serialize: (x: unknown) => x as string, parse: (x: string) => x } } });
   return sql;
 }
 
@@ -133,6 +135,7 @@ Deno.serve(async (req) => {
     let fjernet = 0;
     // deno-lint-ignore no-explicit-any
     await q.begin(async (tx: any) => {
+      await tx.unsafe("set local timezone = 'Europe/Oslo'");
       await tx.unsafe("select public.kjoring_merk($1, $2)", [jobb, bevis], { prepare: true });
       for (const s of setninger) siste = await tx.unsafe(s, [], { prepare: true });
       const f = await tx.unsafe("select public.kjoring_rydd_nettkall($1) as n", [EGNE], { prepare: true });

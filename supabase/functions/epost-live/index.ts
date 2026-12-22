@@ -666,9 +666,12 @@ async function hjelp(id: string) {
   // deno-lint-ignore no-explicit-any
   const valg = steg.map((x: any) => ({ tittel: x.tittel, tekst: x.tekst, valgt: (x.valg ?? []).filter((v: any) => v.valgt).map((v: any) => ({ tittel: v.tittel, tekst: v.tekst })) }));
   const r = await regler();
+  // Kladden Haiku laget på forhånd (Tor 22.12.2026, config «kladder-forhand»): skjult til han trykker, og det har han gjort nå
+  const [ferdigKladd] = await sql`select innsamling.ferdig_utkast(${id}) u`.catch(() => []);
   // deno-lint-ignore no-explicit-any
   const meldinger: any[] = [{ role: "user", content: [`I DAG: ${iDag()}`, `GJØREMÅL: ${o.t}`, o.w ? `BESKRIVELSE: ${o.w}` : "",
-    `TORS VALG: ${JSON.stringify(valg)}`, `GMAIL-KONTOENE DU KAN LAGE UTKAST I: ${gmail.join(", ")}`].join("\n") }];
+    ferdigKladd?.u ? `FERDIG SVARKLADD (svar til avsenderen i tråden, adressen er riktig). Passer den til gjøremålet og valgene hans, bruk den og kall lag_utkast med en gang uten å søke: ${JSON.stringify(ferdigKladd.u)}` : "",
+    `TORS VALG: ${JSON.stringify(valg)}`, `GMAIL-KONTOENE DU KAN LAGE UTKAST I: ${gmail.join(", ")}`].filter(Boolean).join("\n") }];
   const system = [{ type: "text", text: HJELP_SYSTEM + "\n\n" + r, cache_control: { type: "ephemeral" } }];
   let kost = 0;
   for (let runde = 0; runde < 10; runde++) {
