@@ -1604,8 +1604,14 @@ final class MailStore: ObservableObject {
 
     #if os(iOS)
     /// Når appen legges ned: be iOS om litt tid, vent ut angrefristen og send (og utfør køen)
-    func finishBeforeSuspend() {
-        guard !outbox.isEmpty || !pendingActions.isEmpty || skriverUtboks > 0 || !utboksAvbrytes.isEmpty else { return }
+    /// `etterpå` kjøres når utboksen og køen er tatt (eller med en gang når det ikke er noe å sende) – der kobles
+    /// IMAP fra. Før ble forbindelsene koblet fra samtidig med at sendingen startet, midt i kopien til Sendt og
+    /// arkiveringene i køen.
+    func finishBeforeSuspend(etterpå: @escaping @MainActor () async -> Void = {}) {
+        guard !outbox.isEmpty || !pendingActions.isEmpty || skriverUtboks > 0 || !utboksAvbrytes.isEmpty else {
+            Task { await etterpå() }
+            return
+        }
         var task: UIBackgroundTaskIdentifier = .invalid
         task = UIApplication.shared.beginBackgroundTask(withName: "Send e-post") {
             UIApplication.shared.endBackgroundTask(task)
@@ -1634,6 +1640,7 @@ final class MailStore: ObservableObject {
                 try? await Task.sleep(for: .seconds(2))
                 await flushOutbox()
             }
+            await etterpå()
             UIApplication.shared.endBackgroundTask(task)
         }
     }
@@ -2202,11 +2209,15 @@ final class MailStore: ObservableObject {
 
     /// Message-ID-er Google har lagt i Søppelpost (spam). Huskes resten av økten.
     private var kjentGmailSpam: Set<String> = []
+    /// Message-ID-er Tor har merket «Ikke spam» denne økta (tas ut igjen ved Angre)
+    private var ikkeSpamMids: Set<String> = []
 
     /// Hvilke av disse e-postene ligger i Søppelpost hos en Gmail-konto som vises i Brev?
     /// Sjekker bare Message-ID mot Gmails spam-mappe – aldri avsender, emne eller innhold.
     private func gmailSpam(blant kandidater: [MailItem]) async -> Set<String> {
-        let mids = Array(Set(kandidater.compactMap { $0.info.messageId?.description }.filter { !$0.isEmpty }))
+        // Det Tor har merket «Ikke spam» er aldri spam igjen denne økta – flyttingen går først etter angrefristen,
+        // og en henting imens fant e-posten i Gmails spam-mappe og skjulte den på nytt
+        let mids = Array(Set(kandidater.compactMap { $0.info.messageId?.description }.filter { !$0.isEmpty && !ikkeSpamMids.contains($0) }))
         guard !mids.isEmpty else { return [] }
         var spam = kjentGmailSpam.intersection(mids)
         let ukjente = mids.filter { !spam.contains($0) }
@@ -2241,6 +2252,7 @@ final class MailStore: ObservableObject {
             flytt.append(kopi)
         }
         kjentGmailSpam.subtract(mids)
+        ikkeSpamMids.formUnion(mids)
         var handlinger: [UUID] = []
         for m in flytt where !pendingActions.contains(where: { $0.itemID == m.id }) {
             var action = PendingAction(itemID: m.id, accountID: m.accountID, uid: m.uid,
@@ -2258,6 +2270,7 @@ final class MailStore: ObservableObject {
         bubble.ikkeSpamAdresse = adresse.contains("@") ? adresse : nil
         bubble.ikkeSpamHandlinger = handlinger
         bubble.ikkeSpamRader = flytt.map(\.id)
+        bubble.ikkeSpamMids = Array(mids)
         undoBubble = bubble
         let bubbleID = bubble.id
         Task {
@@ -2863,6 +2876,9 @@ final class MailStore: ObservableObject {
     /// Lav datamodus er slått på i iOS: hent ikke store mengder i bakgrunnen
     var lavDatamodus = false
 
+    /// Lagrede e-poster det alt er forsøkt å lese tekst fra denne økta (noen har ingen tekst – ikke les dem hver runde)
+    private var tekstFraDiskPrøvd: Set<String> = []
+
     func lagreNyesteEposter() async {
         guard !lagrerNyeste, !lavDatamodus, Date().timeIntervalSince(sistLagretNyeste) > 10 * 60 else { return }
         if searchIndex == nil { await loadSearchIndex() }
@@ -2874,8 +2890,9 @@ final class MailStore: ObservableObject {
         // Én gang i døgnet: berør de som allerede er lagret, så ryddingen (60 dager) ikke tar dem
         let berørNå = Date().timeIntervalSince(UserDefaults.standard.object(forKey: "brev.lagretBerort") as? Date ?? .distantPast) > 20 * 3600
         // Velg og sjekk disken utenfor hovedtråden: indeksen kan ha titusenvis av poster
-        let mangler = await Task.detached(priority: .utility) { () -> [UUID: [MailItem]] in
+        let (mangler, påDisk) = await Task.detached(priority: .utility) { () -> ([UUID: [MailItem]], [(item: MailItem, id: String)]) in
             var perKonto: [UUID: [MailItem]] = [:]
+            var påDisk: [(item: MailItem, id: String)] = []
             var antall: [UUID: Int] = [:]
             var sett = Set<String>()
             for e in entries.sorted(by: { $0.item.date > $1.item.date })
@@ -2886,13 +2903,34 @@ final class MailStore: ObservableObject {
                 antall[konto, default: 0] += 1
                 if let id = BodyDisk.lagretId(e.item) {
                     if berørNå { BodyDisk.berør(id) }
+                    påDisk.append((e.item, id))
                 } else {
                     perKonto[konto, default: []].append(e.item)
                 }
             }
-            return perKonto
+            return (perKonto, påDisk)
         }.value
         if berørNå { UserDefaults.standard.set(Date(), forKey: "brev.lagretBerort") }
+        // Lagret på disk, men uten tekst i tekstindeksen (appen ble lagt ned før indeksen ble skrevet): teksten
+        // legges inn fra disk, uten nett – ellers ble de usøkbare til Tor åpnet dem (fe-brev-09). Høyst 300 per runde.
+        if tekstIndeks == nil { await lastTekstIndeks() }
+        let utenTekst = Array(påDisk.filter {
+            tekstIndeks?[TekstIndeks.nøkkel($0.item)] == nil && !tekstFraDiskPrøvd.contains($0.id)
+        }.prefix(300))
+        if !utenTekst.isEmpty {
+            tekstFraDiskPrøvd.formUnion(utenTekst.map(\.id))
+            let funnet = await Task.detached(priority: .utility) { () -> [(MailItem, String)] in
+                utenTekst.compactMap { p in
+                    guard let m = BodyDisk.load(p.id),
+                          let tekst = m.textBody ?? m.htmlBody.map({ HTMLText.plain(String($0.prefix(150_000))) }) else { return nil }
+                    return (p.item, tekst)
+                }
+            }.value
+            for (item, tekst) in funnet {
+                tekstIndeks?[TekstIndeks.nøkkel(item)] = TekstIndeks.Post(item: item, tekst: tekst, maks: TekstIndeks.maksTegnLagret)
+            }
+            if !funnet.isEmpty, mangler.isEmpty, let t = tekstIndeks { TekstIndeks.lagre(t) }
+        }
         guard !mangler.isEmpty else { return }
         await withTaskGroup(of: Void.self) { gruppe in
             for (konto, liste) in mangler {
@@ -4057,6 +4095,7 @@ final class MailStore: ObservableObject {
         /// «Ikke spam»: flyttingene som venter og radene som er merket grønne (angres sammen)
         var ikkeSpamHandlinger: [UUID] = []
         var ikkeSpamRader: [String] = []
+        var ikkeSpamMids: [String] = []
         let created = Date()
         static func == (a: UndoBubble, b: UndoBubble) -> Bool { a.id == b.id && a.entries.count == b.entries.count }
     }
@@ -4155,6 +4194,7 @@ final class MailStore: ObservableObject {
             Task { await lagring?.value; await IkkeSpam.fjern(adresse) }
         }
         ikkeSpamMerket.subtract(bubble.ikkeSpamRader)
+        ikkeSpamMids.subtract(bubble.ikkeSpamMids)
         let ids = Set(bubble.entries.map(\.actionID)).union(bubble.ikkeSpamHandlinger)
         // Poengene som ble vist, tas bort igjen
         for e in bubble.entries where e.item.folder == "INBOX"

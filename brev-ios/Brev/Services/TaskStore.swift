@@ -129,8 +129,22 @@ final class TaskStore: ObservableObject {
         }
     }
 
+    private var henter = false
+    private var ventendeHenting: (items: [MailItem], threads: [String: String])?
+
     /// Henter koblinger og forslag for e-postene i innboksen
     func refresh(for items: [MailItem], threads: [String: String] = [:]) async {
+        // Én henting om gangen: kommer det en ny mens en går (oppstart, dra-ned og bakgrunn samtidig), huskes den
+        // siste og kjøres én gang etterpå – før gikk de samme kallene dobbelt
+        if henter { ventendeHenting = (items, threads); return }
+        henter = true
+        defer {
+            henter = false
+            if let neste = ventendeHenting {
+                ventendeHenting = nil
+                Task { await self.refresh(for: neste.items, threads: neste.threads) }
+            }
+        }
         threadOf.merge(threads) { $1 }
         let thrs = Array(Set(items.prefix(80).compactMap { threads[$0.id] }))
         if !thrs.isEmpty, let found = try? await GjorelisteAPI.linkedTasks(gmailThreads: thrs) {

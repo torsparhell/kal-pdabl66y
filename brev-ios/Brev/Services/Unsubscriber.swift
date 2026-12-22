@@ -20,6 +20,9 @@ final class Unsubscriber: NSObject, ObservableObject, WKNavigationDelegate {
         case working
         case done(String)
         case needsPage(URL)
+        /// Avmeldingen går til en adresse som ikke er avsenderens egen (utsendelsestjenesten): Tor sender den selv
+        /// med ett trykk på knappen, som viser hele adressen (fe-brev-12)
+        case bekreftAdresse(String, URL)
         case failed(String)
     }
     @Published private(set) var status: [String: Status] = [:]
@@ -100,23 +103,39 @@ final class Unsubscriber: NSObject, ObservableObject, WKNavigationDelegate {
             return
         }
         // 3. Bare e-postadresse (mailto:) i overskriften: Brev sender avmeldingen for deg, som Gmail gjør (Tor 6.12.2026)
-        // Bare til en adresse hos avsenderen selv – en falsk e-post skal ikke kunne få Brev til å sende e-post
-        // fra kontoen din til en fremmed (gk-brev-1-17)
+        // Av seg selv bare til en adresse hos avsenderen – en falsk e-post skal ikke kunne få Brev til å sende e-post
+        // fra kontoen din til en fremmed (gk-brev-1-17). Nyhetsbrev fra en utsendelsestjeneste har nesten alltid
+        // avmeldingsadressen hos tjenesten: da viser raden adressen, og Tor sender med ett trykk (fe-brev-12).
         if let adresse = links.mailto.first {
             let mottaker = (URLComponents(url: adresse, resolvingAgainstBaseURL: false)?.path ?? "").lowercased()
             let mDomene = Self.hovedDomene(mottaker.split(separator: "@").last.map(String.init) ?? "")
             let aDomene = Self.hovedDomene(item.senderAddress.lowercased().split(separator: "@").last.map(String.init) ?? "")
-            if mDomene.isEmpty || mDomene != aDomene {
-                status[item.id] = .failed("Avmeldingen skulle sendes til \(mottaker), som ikke hører til avsenderen. Brev sendte ingenting.")
+            if mDomene.isEmpty {
+                status[item.id] = .failed("Avmeldingsadressen i e-posten er ugyldig. Brev sendte ingenting.")
                 return
             }
-        }
-        if let adresse = links.mailto.first, let send = Self.sendMailto, await send(item, adresse) {
-            status[item.id] = .done("Avmeldingen er sendt til \(sender)")
-            Self.haptikk()
+            if mDomene != aDomene {
+                status[item.id] = .bekreftAdresse(mottaker, adresse)
+                return
+            }
+            await sendAvmelding(item, til: adresse)
             return
         }
         status[item.id] = .failed("Fant ingen måte å melde av på automatisk.")
+    }
+
+    /// Sender avmeldings-e-posten. Kalles direkte når adressen er avsenderens egen, og fra knappen
+    /// «Send avmelding til …» når Tor har sett adressen (fe-brev-12).
+    func sendAvmelding(_ item: MailItem, til adresse: URL) async {
+        if case .working = status[item.id] { return }
+        status[item.id] = .working
+        let sender = item.senderName.isEmpty ? item.senderAddress : item.senderName
+        if let send = Self.sendMailto, await send(item, adresse) {
+            status[item.id] = .done("Avmeldingen er sendt til \(sender)")
+            Self.haptikk()
+        } else {
+            status[item.id] = .failed("Fikk ikke sendt avmeldingen. Prøv igjen.")
+        }
     }
 
     /// Sender avmeldings-e-posten (settes av MailStore, som vet hvilken konto som skal sende)

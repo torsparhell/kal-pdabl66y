@@ -623,6 +623,7 @@ struct ReaderView: View {
         switch avmelder.status[item.id] {
         case .done: "Meldt av"
         case .needsPage: "Siden må bekreftes"
+        case .bekreftAdresse: "Send avmeldingen selv"
         case .failed: "Kunne ikke melde av"
         default: "Melder av"
         }
@@ -632,6 +633,7 @@ struct ReaderView: View {
         switch avmelder.status[item.id] {
         case .done(let t): t
         case .needsPage: "Avsenderen vil at du bekrefter på nettsiden deres."
+        case .bekreftAdresse(let adresse, _): "Avmeldingen går til \(adresse). Send den fra linja øverst i e-posten."
         case .failed(let t): t
         default: ""
         }

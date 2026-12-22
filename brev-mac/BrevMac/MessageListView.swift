@@ -82,6 +82,14 @@ struct MessageListView: View {
         v.combine(mail.endringer)
         v.combine(utgangRader.fjernes)
         v.combine(settings.groupThreads)
+        // Lista avhenger også av ting utenfor MailStore: VIP-lista, hvilke kontoer som er på, og filteret som er
+        // valgt. Uten dem sto gammelt innhold til neste henting (fe-brev-11).
+        for k in accounts.active { v.combine(k.id); v.combine(k.inboxHidden) }
+        switch mail.scope {
+        case .vip: v.combine(VipDemp.shared.vip)
+        case .filter(let id): v.combine(settings.filter(id))
+        default: break
+        }
         return state.samtaler.samtaler(versjon: v.finalize()) { items }
     }
 

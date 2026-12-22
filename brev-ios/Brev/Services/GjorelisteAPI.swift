@@ -145,10 +145,13 @@ enum GjorelisteAPI {
 
     /// «svar», «svar-angre», «arkiv», «arkiv-angre» eller «tom»
     @discardableResult
-    static func poeng(_ hendelse: String, id: String? = nil, tekst: String? = nil) async throws -> PoengStatus {
+    /// `nokkel`: fast id for akkurat denne hendelsen. Serveren teller samme nøkkel bare én gang, så et nytt forsøk
+    /// etter et tidsavbrudd ikke gir doble poeng (fe-brev-10).
+    static func poeng(_ hendelse: String, id: String? = nil, tekst: String? = nil, nokkel: String? = nil) async throws -> PoengStatus {
         var p: [String: Any] = ["p_hendelse": hendelse]
         if let id { p["p_id"] = id }
         if let tekst { p["p_tekst"] = tekst }
+        if let nokkel { p["p_nokkel"] = nokkel }
         return try JSONDecoder().decode(PoengStatus.self, from: try await rpc("brev_poeng", p))
     }
 

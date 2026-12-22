@@ -578,6 +578,11 @@ struct MacUnsubscribeRow: View {
                     Image(systemName: "exclamationmark.circle").foregroundStyle(.orange)
                     Text("Siden må bekreftes").foregroundStyle(.secondary)
                     Button("Åpne siden") { NSWorkspace.shared.open(url) }
+                case .bekreftAdresse(let adresse, let url):
+                    Image(systemName: "envelope").foregroundStyle(.orange)
+                    Text("Avmeldingen går til utsendelsestjenesten, ikke avsenderen selv").foregroundStyle(.secondary)
+                    Button("Send avmelding til \(adresse)") { Task { await unsubscriber.sendAvmelding(item, til: url) } }
+                        .buttonStyle(.link)
                 case .failed(let text):
                     Image(systemName: "xmark.circle").foregroundStyle(.orange)
                     Text(text).foregroundStyle(.secondary)

@@ -108,11 +108,13 @@ struct BrevApp: App {
             if phase == .background {
                 NotificationManager.shared.scheduleBackgroundRefresh()
                 // Send det som står i angre-fasen og utfør køen før iOS fryser appen
-                mail.finishBeforeSuspend()
+                // IMAP kobles fra ETTER at utboksen er tømt – og bare hvis appen fortsatt ligger i bakgrunnen
+                mail.finishBeforeSuspend {
+                    if UIApplication.shared.applicationState != .active { await mail.dropConnections() }
+                }
                 // Forhåndsvisninger og søketekst som venter på å bli skrevet (yt-brev-12, fe-brev-09)
                 PreviewDisk.skrivNå()
                 TekstIndeks.skrivNå()
-                Task { await mail.dropConnections() }
             }
             if phase == .active {
                 // Delt til Brev uten at Brev ble åpnet automatisk: e-posten kommer opp nå (Tor 8.12.2026)

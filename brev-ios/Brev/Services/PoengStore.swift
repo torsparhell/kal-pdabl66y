@@ -120,9 +120,21 @@ final class PoengStore: ObservableObject {
     /// Poeng som ikke nådde serveren (uten nett) legges i kø og sendes neste gang, som avhukingene – så boblen
     /// aldri viser poeng som aldri blir lagret (gk-brev-1-14)
     private func poengMedKø(_ hendelse: String, id: String? = nil, tekst: String? = nil) async {
-        if (try? await GjorelisteAPI.poeng(hendelse, id: id, tekst: tekst)) != nil { return }
+        // Fast nøkkel per hendelse: sendes den på nytt etter et tidsavbrudd der serveren likevel tok imot, teller
+        // den ikke to ganger. Bare nett- og tidsfeil legges i køen – feil som aldri går over (utlogget, avvist av
+        // serveren) ble prøvd på nytt i det uendelige (fe-brev-10).
+        let nokkel = UUID().uuidString
+        do {
+            try await GjorelisteAPI.poeng(hendelse, id: id, tekst: tekst, nokkel: nokkel)
+            return
+        } catch is URLError {
+            // legges i køen under
+        } catch {
+            Feillogg.logg("brev-poeng", "Poengene ble ikke lagret (\(hendelse))", feil: error)
+            return
+        }
         var kø = UserDefaults.standard.array(forKey: Self.poengKøNøkkel) as? [[String: String]] ?? []
-        var p = ["h": hendelse]
+        var p = ["h": hendelse, "n": nokkel]
         if let id { p["id"] = id }
         if let tekst { p["t"] = String(tekst.prefix(200)) }
         kø.append(p)
@@ -135,7 +147,14 @@ final class PoengStore: ObservableObject {
         var igjen: [[String: String]] = []
         for p in kø {
             guard let h = p["h"] else { continue }
-            if (try? await GjorelisteAPI.poeng(h, id: p["id"], tekst: p["t"])) == nil { igjen.append(p) }
+            do {
+                try await GjorelisteAPI.poeng(h, id: p["id"], tekst: p["t"], nokkel: p["n"])
+            } catch is URLError {
+                igjen.append(p)   // fortsatt uten nett: prøves neste gang
+            } catch {
+                // Avvist av serveren eller utlogget: går aldri over, så den tas ut av køen
+                Feillogg.logg("brev-poeng", "Poeng i kø ble avvist (\(h))", feil: error)
+            }
         }
         UserDefaults.standard.set(igjen, forKey: Self.poengKøNøkkel)
     }

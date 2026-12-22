@@ -22,6 +22,18 @@ struct UnsubscribeStatusRow: View {
                     Text("Siden må bekreftes").foregroundStyle(.secondary)
                     Spacer(minLength: 4)
                     Button("Åpne siden") { openURL(url) }
+                case .bekreftAdresse(let adresse, let url):
+                    Image(systemName: "envelope").foregroundStyle(.orange)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Avmeldingen går til utsendelsestjenesten, ikke avsenderen selv").foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button {
+                            Task { await unsubscriber.sendAvmelding(item, til: url) }
+                        } label: {
+                            Text("Send avmelding til \(adresse)").multilineTextAlignment(.leading)
+                        }
+                    }
+                    .padding(.vertical, 8)
                 case .failed(let text):
                     Image(systemName: "xmark.circle").foregroundStyle(.orange)
                     Text(text).foregroundStyle(.secondary)

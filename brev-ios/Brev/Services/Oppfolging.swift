@@ -100,6 +100,8 @@ final class OppfolgingStore: ObservableObject {
         }
         return Angring(tekst: "Påminnelsen er ferdig", fjernet: [], tilbake: { [weak self] in
             guard let self, let (o, i) = self.venterFerdig.removeValue(forKey: id) else { return }
+            // Kom raden tilbake fra serveren mens boblen sto, skal den ikke stå to ganger
+            guard !self.all.contains(where: { $0.id == id }) else { return }
             self.all.insert(o, at: min(i, self.all.count))
         })
     }
@@ -184,11 +186,13 @@ final class OppfolgingStore: ObservableObject {
         var ny = rader.compactMap { r -> Oppfolging? in
             // Gjort ferdig her mens lista ble hentet, eller «ferdig» som ennå ikke har nådd serveren
             guard !fjernetHer.contains(r.id), !ferdigKø.contains(r.id) else { return nil }
+            // «Ferdig» som venter på angrefristen: raden skal ikke komme tilbake fra serveren imens (ga dobbel rad ved Angre)
+            guard venterFerdig[r.id] == nil else { return nil }
             guard let frist = Self.dato(r.frist) else { return nil }
             return Oppfolging(id: r.id, messageID: r.message_id, accountID: r.konto, subject: r.emne, to: r.til,
                               toAddress: r.til_adresse, sent: Self.dato(r.sendt) ?? Date(), due: frist)
         }
-        ny += bareHer.filter { !fjernetHer.contains($0.id) }
+        ny += bareHer.filter { !fjernetHer.contains($0.id) && venterFerdig[$0.id] == nil }
         // Bare de som fortsatt finnes trenger å huskes
         lastetOpp.formIntersection(ny.map(\.id))
         lagreIDer()

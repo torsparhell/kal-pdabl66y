@@ -56,7 +56,9 @@ private struct GeneralPane: View {
                 if !notifications.authorized {
                     Button("Slå på varsler for Brev") { Task { await notifications.requestPermission() } }
                 }
-                Text("Varsel om ny e-post slås på per konto under Kontoer. Brev sjekker hvert 30. sekund mens appen er åpen.")
+                Text("Varsel om ny e-post slås på per konto under Kontoer. "
+                     + (PushAPI.aktiv ? "Ny e-post kommer med en gang. Brev sjekker også selv hvert 2. minutt mens appen er åpen."
+                                      : "Brev sjekker hvert 30. sekund mens appen er åpen."))
                     .font(.callout).foregroundStyle(.secondary)
             }
             Section {
