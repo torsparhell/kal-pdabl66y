@@ -1358,7 +1358,7 @@ final class Store: ObservableObject {
             self?.lukker.remove(t.id)
         }
         if !fromReminders { lastAction = Date() } else { fraPaaminnelser.insert(t.id) }
-        if let sid = Chains.stepId(fromTask: t.id) { await logStep(sid); return }
+        if let sid = Chains.stepId(fromTask: t.id) { await logStep(sid, oppgave: t.id); return }
         guard let cur = tasks.first(where: { $0.id == t.id }) else { return }
         if cur.done == true || cur.dropped == true { return }   // alt lukket (meny/dra på en rad i «Lagt bort»)
         var n = cur
@@ -1455,7 +1455,7 @@ final class Store: ObservableObject {
     /// «Stryk fordi» (Tor 15.12.2026): grunnen lagres, så Claude lærer. «Ikke lag flere sånne» tolkes snevert av Claude
     /// og havner i «Det Claude har lært» i Innstillinger.
     func drop(_ t: TaskRow, grunn: String? = nil) async {
-        if let sid = Chains.stepId(fromTask: t.id) { await logStep(sid, kind: "na"); return }
+        if let sid = Chains.stepId(fromTask: t.id) { await logStep(sid, kind: "na", oppgave: t.id); return }
         guard let cur = tasks.first(where: { $0.id == t.id }) else { return }
         var n = cur; n.dropped = true; n.done_at = Day.nowISO(); n.sorteres = false; n.stryk_grunn = grunn
         lastAction = Date()
@@ -1559,7 +1559,7 @@ final class Store: ObservableObject {
             let next = log.max().map { Day.add($0, e) } ?? today
             n.next = next
             n.snooze = next > today ? next : nil
-        } else if n.done == true, lokalDag(n.done_at) == today {
+        } else if n.done == true, lokalDag(n.done_at) == entry.log_day {
             n.done = false; n.done_at = nil
         }
         await apply(n, undoText: nil, prev: t)
@@ -1830,6 +1830,13 @@ extension Store {
     func rundeFor(_ c: Chain, steg: String) -> String? {
         apneRunder(c).first { stepKind(steg, run: $0) == nil }
     }
+    /// Runden en «neste steg»-oppgave («kjede-<runde>-<steg>») hører til, når steget ikke alt er ført der
+    private func egenRunde(_ oppgave: String, steg: String) -> String? {
+        let start = String(oppgave.dropFirst(6).prefix(8))
+        guard start.count == 8, let r = chores.first(where: { $0.run?.hasPrefix(start) == true })?.run,
+              stepKind(steg, run: r) == nil else { return nil }
+        return r
+    }
     func openRun(_ c: Chain) -> String? {
         guard let r = displayRun(c), !isRunClosed(c, r) else { return nil }
         return r
@@ -1857,11 +1864,14 @@ extension Store {
     func stepPoints(_ step: ChainStep) -> Int { todyTask(step).map { pts($0) } ?? step.pts }
 
     /// Registrerer et steg i en kjede. kind: done, clean, elisabeth eller na.
-    func logStep(_ stepId: String, kind: String = "done") async {
+    /// `oppgave`: «neste steg»-oppgaven steget ble krysset av på. Da føres det i runden oppgaven hører til, også når den er
+    /// eldre enn 18 timer, og oppgaven tas alltid ut av lista. Før startet en oppgave fra i går en ny runde (steg som alt var
+    /// gjort, kom tilbake), eller den ble stående og kunne gi poeng en gang til (kontroll 22.12.2026).
+    func logStep(_ stepId: String, kind: String = "done", oppgave: String? = nil) async {
         guard let c = Chains.chain(of: stepId), let step = Chains.step(stepId) else { return }
         // Ingen sperre: hvert trykk teller, så Tor kan trykke så mange ganger han har gjort steget (Tor 15.12.2026:
         // «la meg spamme knappen om jeg vil» – sperren på 1,5 s ga forsinkelse). Angre-boblen tar bort et feiltrykk.
-        let run = rundeFor(c, steg: stepId)
+        let run = oppgave.flatMap { egenRunde($0, steg: stepId) } ?? rundeFor(c, steg: stepId)
         if run == nil && apneRunder(c).isEmpty { await clearOldFollowUps(c) }   // ingen runder i gang: rydd gamle påminnelser
         let runId = run ?? UUID().uuidString.lowercased()
         let tody = kind == "done" ? todyTask(step) : nil
@@ -1900,6 +1910,7 @@ extension Store {
             // Bare den eldste åpne runden har påminnelser i lista – ellers kom «Sett inn» opp én gang per trykk
             await scheduleFollowUp(c, run: runId)
         }
+        if let oppgave, tasks.contains(where: { $0.id == oppgave }) { await removeFollowUps([oppgave]) }
         publishWidget()
         showUndo(text, nil, choreId: id)
     }

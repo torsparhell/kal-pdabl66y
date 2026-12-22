@@ -11,6 +11,12 @@ const _fetch = globalThis.fetch;
 // deno-lint-ignore no-explicit-any
 const fetch = (inn: any, init: RequestInit = {}) => _fetch(inn, { signal: AbortSignal.timeout(60000), ...init });
 
+// Et kall til Apple som henger eller kaster, blir et vanlig feilsvar, så de andre enhetene også får varselet
+// (morgenhilsenen hadde dette fra 21.12; varsler og stille push fikk det i kontrollen 22.12.2026).
+const tilApple = (token: string, init: RequestInit) =>
+  fetch(`https://api.push.apple.com/3/device/${token}`, { signal: AbortSignal.timeout(15000), ...init })
+    .catch((e) => new Response(`feil ${(e as Error).message}`, { status: 599 }));
+
 const TEAM_ID = "58JTXHRBED";
 const TOPIC = "no.sparhell.gjoreliste";
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
@@ -61,7 +67,7 @@ Deno.serve(async (req) => {
     const token = await jwt();
     const resultat: string[] = [];
     for (const e of enheter) {
-      const r = await fetch(`https://api.push.apple.com/3/device/${e.token}`, {
+      const r = await tilApple(e.token, {
         method: "POST",
         headers: { authorization: `bearer ${token}`, "apns-topic": TOPIC, "apns-push-type": "alert", "apns-priority": "10" },
         body: JSON.stringify({ aps: { alert: { title: String(varsel.tittel ?? "Gjøreliste").slice(0, 80), body: String(varsel.tekst).slice(0, 300) },
@@ -79,7 +85,7 @@ Deno.serve(async (req) => {
       // Tallet på ikonet rett fra serveren (Tor 17.12.2026): iOS vekker ikke alltid appen på stille push
       // (appen sveipet bort, strømsparing), men et rent merke-varsel – uten tekst og lyd – settes alltid.
       if (typeof merke === "number") {
-        const m = await fetch(`https://api.push.apple.com/3/device/${e.token}`, {
+        const m = await tilApple(e.token, {
           method: "POST",
           headers: {
             authorization: `bearer ${token}`, "apns-topic": TOPIC, "apns-push-type": "alert",
@@ -101,7 +107,7 @@ Deno.serve(async (req) => {
     const token = await jwt();
     const resultat: string[] = [];
     for (const e of enheter) {
-      const r = await fetch(`https://api.push.apple.com/3/device/${e.token}`, {
+      const r = await tilApple(e.token, {
         method: "POST",
         headers: {
           authorization: `bearer ${token}`, "apns-topic": TOPIC, "apns-push-type": "background",

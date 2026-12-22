@@ -757,11 +757,18 @@ struct GjortSeksjoner: View {
     @EnvironmentObject var store: Store
     /// iPhone: trykk på en gjort oppgave åpner den. Mac: nil – der velges raden med `.tag` i `List(selection:)`.
     var apne: ((TaskRow) -> Void)? = nil
+    /// Siste 60 dager vises, resten bak «Vis eldre» (Tor 22.12.2026). Søket finner alt uansett.
+    static let steg = 60
+    /// Verdien når alt vises, også det som mangler dato
+    static let altVises = 100_000
+    @SceneStorage("gjoreliste.gjortDager") private var dagerVist = 60
     var body: some View {
         let data = store.gjortData()   // husket i Store til lista endres (feiljakt 2026-12-13-gjoreliste-gjort-tungt)
         let dager = data.dager
         let iDag = dager.first { $0.dag == store.today }
         let tidligere = dager.filter { $0.dag != store.today }
+        let vist = tidligere.filter { synes($0.dag) }
+        let neste = tidligere.first { !synes($0.dag) }?.dag
         let st = data.iDag
         let uke = data.uke
         let best = data.best
@@ -785,13 +792,40 @@ struct GjortSeksjoner: View {
             }
         }
         // Så historikken, nyeste dag først
-        ForEach(tidligere, id: \.dag) { d in
+        ForEach(vist, id: \.dag) { d in
             Section {
                 ForEach(d.rader) { r in rad(r) }
             } header: {
                 Text(overskrift(d.dag, d.poeng))
             }
         }
+        // Samme knapp som «Vis 5 til» i Gjøremål
+        if let neste {
+            Section {
+                visKnapp("Vis eldre", "chevron.down") {
+                    // Uten animasjon, som «Vis 5 til»: du blir stående der du er, og de eldre kommer rett under
+                    var t = Transaction(); t.disablesAnimations = true
+                    withTransaction(t) { dagerVist = Self.dagerFor(neste, store.today) }
+                }
+            }
+        } else if dagerVist > Self.steg {
+            Section { visKnapp("Vis færre", "chevron.up") { withAnimation { dagerVist = Self.steg } } }
+        }
+    }
+    private func synes(_ dag: String) -> Bool {
+        if dagerVist >= Self.altVises { return true }
+        return !dag.isEmpty && dag >= Day.add(store.today, 1 - max(Self.steg, dagerVist))
+    }
+    /// 60 dager til, og så langt at minst én dag til kommer fram. Det uten dato kommer helt til slutt.
+    static func dagerFor(_ neste: String, _ idag: String) -> Int {
+        guard !neste.isEmpty else { return altVises }
+        return (Day.diff(idag, neste) / steg + 1) * steg
+    }
+    private func visKnapp(_ tekst: String, _ symbol: String, _ gjor: @escaping () -> Void) -> some View {
+        Button(action: gjor) { Label(tekst, systemImage: symbol) }
+            #if os(macOS)
+            .buttonStyle(.link)
+            #endif
     }
     /// Gjorte og strøkne oppgaver kan åpnes (trykk på iPhone, velg på Mac); svar, gjentakelser og ekstrapoeng ikke.
     @ViewBuilder

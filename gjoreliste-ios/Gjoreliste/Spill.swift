@@ -1143,7 +1143,13 @@ extension Store {
         if let lest: [TaalRad<Hendelse>] = try? await API.shared.select("gjoreliste_hendelser", [
             URLQueryItem(name: "tid", value: "gte.\(fra)"), URLQueryItem(name: "order", value: "tid.desc"),
             URLQueryItem(name: "limit", value: "300")]) {
-            let h = lest.compactMap(\.verdi)
+            var h = lest.compactMap(\.verdi)
+            // Det Tor nettopp har valgt eller angret, er kanskje ikke med i svaret ennå (kontroll 22.12.2026)
+            let egne = hendelser.filter { l in erEgenEndring(l.id) || ko.contains { $0.radId == l.id } }
+            for l in egne {
+                if let i = h.firstIndex(where: { $0.id == l.id }) { h[i].angret = l.angret }
+                else { h.insert(l, at: h.firstIndex { $0.tid < l.tid } ?? h.count) }
+            }
             if h != hendelser { hendelser = h }
         }
     }
@@ -1167,6 +1173,12 @@ extension Store {
             var n = cur
             n.t = p.t; n.w = p.w; n.snooze = p.snooze; n.snooze_grunn = p.snooze_grunn
             n.done = p.done; n.done_at = p.done_at; n.dropped = p.dropped; n.lang_bort = p.lang_bort; n.lang_til = p.lang_til
+            // «Gjort» på en gjentakende oppgave står i loggen: dagen og poengene tas ut igjen (kontroll 22.12.2026)
+            if h.symbol == "checkmark.circle", (cur.log ?? []).count > (p.log ?? []).count,
+               let dag = lokalDag(h.tid), let i = cur.log?.lastIndex(of: dag) {
+                n.log?.remove(at: i)
+                if (n.log ?? []) == (p.log ?? []) { n.next = p.next }
+            }
             // «Delt opp»: stegene som ikke er gjort, tas bort igjen, og oppgaven er ikke lenger strøket som delt opp.
             // «Nye forslag»: forslagene settes tilbake slik de var (feiljakt 20.12.2026: Angre lot stegene ligge).
             let delt = h.symbol == "square.split.2x1" && cur.stryk_grunn == "delt_opp"

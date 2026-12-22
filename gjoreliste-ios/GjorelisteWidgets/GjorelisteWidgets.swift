@@ -21,7 +21,8 @@ struct Provider: TimelineProvider {
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
-        let midnight = Calendar.current.startOfDay(for: Date().addingTimeInterval(86_400))
+        // Kalenderdag, ikke 24 timer: natta klokka stilles tilbake, er dagen 25 timer (kontroll 22.12.2026)
+        let midnight = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: .now)) ?? .now.addingTimeInterval(86_400)
         let next = min(midnight, Date().addingTimeInterval(3_600))
         let s = current()
         // Ny oppføring hver gang en oppgave med klokkeslett skal dukke opp.

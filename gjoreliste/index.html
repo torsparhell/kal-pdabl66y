@@ -1627,6 +1627,8 @@ function vDato(root){
   });
   
 }
+/* Gjort viser de siste 60 dagene, resten bak «Vis eldre» (Tor 22.12.2026, likt appene: GjortSeksjoner). Søket finner alt. */
+const GJORT_STEG=60,GJORT_ALT=1e5;let GJORTDAGER=GJORT_STEG;
 function vGjort(root){
   const rows=[];const tider={};HUSTID.forEach(c=>{if(c.task_id)(tider[c.task_id+"|"+c.log_day]=tider[c.task_id+"|"+c.log_day]||[]).push(c.at)});
   allTasks().concat(DATA.waiting.map(w=>({id:w.id,t:w.who+": "+w.what}))).forEach(t=>{const s=st(t.id);
@@ -1644,13 +1646,16 @@ function vGjort(root){
   root.insertAdjacentHTML("beforeend",'<div class="scorecard"><div class="big"><span>'+td.p+'</span><small>poeng i dag</small></div><div class="sub"><b>'+td.n+' ting gjort i dag'+(rec?' – ny rekord!':'')+'</b><span>'+wk+' poeng siste 7 dager · beste dag før i dag: '+best+'</span></div></div>');
   if(!rows.length){root.insertAdjacentHTML("beforeend",'<div class="empty"><b>Ingenting ennå</b>Det du krysser av, og det Claude ser at du har gjort, havner her.</div>');return}
   const box=document.createElement("div");box.className="log";let day="";let ul=null;
-  rows.forEach(r=>{
-    if(r.d!==day){day=r.d;const sp=r.d?dayStats(r.d).p:0;box.insertAdjacentHTML("beforeend",'<div class="grp">'+(r.d===TODAY?"I dag":r.d?fmt(r.d):"")+(sp?" · "+sp+" poeng":"")+"</div>");ul=document.createElement("ul");box.appendChild(ul)}
+  const synes=d=>GJORTDAGER>=GJORT_ALT||(!!d&&d>=add(TODAY,1-GJORTDAGER)),neste=rows.find(r=>!synes(r.d));
+  rows.filter(r=>synes(r.d)).forEach(r=>{
+    if(r.d!==day||!ul){day=r.d;const sp=r.d?dayStats(r.d).p:0;box.insertAdjacentHTML("beforeend",'<div class="grp">'+(r.d===TODAY?"I dag":r.d?fmt(r.d):"Uten dato")+(sp?" · "+sp+" poeng":"")+"</div>");ul=document.createElement("ul");box.appendChild(ul)}
     const li=document.createElement("li");li.innerHTML="<span>"+(r.drop?"<s>"+esc(r.t)+"</s>":esc(r.t))+(r.win?' <em class="winsrc">ekstra'+(r.src?' · '+esc(r.src):'')+'</em>':'')+"</span>"+(r.p?'<b class="pts">+'+r.p+'</b>':'');
     if(!r.rep&&!r.win){const b=document.createElement("button");b.className="btn quiet";b.textContent="Angre";b.onclick=()=>settTilbake(r.id);li.appendChild(b)}
     ul.appendChild(li);
   });
   root.appendChild(box);
+  if(neste||GJORTDAGER>GJORT_STEG){const b=document.createElement("button");b.className="btn more-btn";b.textContent=neste?"Vis eldre":"Vis færre";
+    b.onclick=()=>{GJORTDAGER=!neste?GJORT_STEG:!neste.d?GJORT_ALT:(Math.floor(diff(TODAY,neste.d)/GJORT_STEG)+1)*GJORT_STEG;render()};root.appendChild(b)}
 }
 
 /* Tegn på nytt når en oppgave med klokkeslett skal dukke opp. */
@@ -1768,7 +1773,11 @@ function klarKort(t){const r=ROWS.tasks[t.id]||{},H=handlinger(t),li=document.cr
    «Ferdig» lukker. Samme som SiNoeFelt/SiValgBoks i appene. Radene ligger i gjoreliste_si. */
 /* SIHOLD: oppgaver som står i lista mens boksen er åpen, også når et valg la dem bort (Tor 19.12.2026). HENDELSER: Historikk. */
 let SIHOLD=new Set(),HENDELSER=[];
-async function lastHendelser(){try{const {data}=await sb.from("gjoreliste_hendelser").select("*").gte("tid",add(TODAY,-30)).order("tid",{ascending:false}).limit(300);if(data)HENDELSER=data}catch(e){}}
+async function lastHendelser(){try{const {data}=await sb.from("gjoreliste_hendelser").select("*").gte("tid",add(TODAY,-30)).order("tid",{ascending:false}).limit(300);if(data){
+  /* Det Tor nettopp har valgt eller angret, er kanskje ikke med i svaret ennå (kontroll 22.12.2026) */
+  const egne=SENDT.map(x=>x.o).concat(KO).filter(o=>o.table==="gjoreliste_hendelser");
+  egne.forEach(o=>{const i=data.findIndex(h=>h.id===o.id);if(o.op==="insert"){if(i<0)data.push(Object.assign({},o.row))}else if(i>=0)Object.assign(data[i],o.row)});
+  data.sort((a,b)=>+new Date(b.tid)-+new Date(a.tid));HENDELSER=data}}catch(e){}}
 function loggHendelse(tekst,symbol,taskId,angre){const id=(crypto.randomUUID?crypto.randomUUID():String(Date.now())),tid=new Date().toISOString();
   HENDELSER.unshift({id,tid,task_id:taskId,tekst,symbol,angre:angre||null});koLegg({op:"insert",table:"gjoreliste_hendelser",id,row:{id,tid,task_id:taskId,tekst,symbol,angre:angre||null}})}
 /* Angre et valg fra Historikk (Tor 19.12.2026): oppgaven tilbake slik den var, og en oppgave valget laget strøkes igjen */
@@ -1779,6 +1788,9 @@ function angreHendelse(h){const a=h.angre;if(!a||h.angret)return;
     const delt=h.symbol==="square.split.2x1"&&r.stryk_grunn==="delt_opp",ekstra={};
     if(delt){Object.values(ROWS.tasks).filter(x=>x.kjede_id===f.id&&!x.done).forEach(x=>{delete ROWS.tasks[x.id];koLegg({op:"delete",table:"tasks",id:x.id})});r.stryk_grunn=ekstra.stryk_grunn=f.stryk_grunn??null}
     if(delt||h.symbol==="sparkles"){r.forslag=ekstra.forslag=f.forslag||[]}
+    /* «Gjort» på en gjentakende oppgave står i loggen: dagen og poengene tas ut igjen (kontroll 22.12.2026, likt appene) */
+    if(h.symbol==="checkmark.circle"&&(r.log||[]).length>(f.log||[]).length){const L=r.log.slice(),i=L.lastIndexOf(lokalDag(h.tid));
+      if(i>=0){L.splice(i,1);r.log=ekstra.log=L;if(JSON.stringify(L)===JSON.stringify(f.log||[]))r.next=ekstra.next=f.next??null}}
     ["t","w","snooze","snooze_grunn","done","done_at","dropped","lang_bort","lang_til"].forEach(k=>{r[k]=f[k]??null});
     koLegg({op:"update",table:"tasks",id:f.id,row:Object.assign({t:f.t,w:f.w??null,snooze:f.snooze??null,snooze_grunn:f.snooze_grunn??null,done:f.done??false,done_at:f.done_at??null,dropped:f.dropped??false,lang_bort:f.lang_bort??null,lang_til:f.lang_til??null,updated_at:nu},ekstra)});
     angreUtsatt("utsatt-"+f.id+"-"+(lokalDag(h.tid)||String(h.tid).slice(0,10)));rebuild()}
@@ -2181,9 +2193,9 @@ function koTaOver(){let nye=[];try{const na=Date.now(),noklene=[];
     if(k==="gl-ko"){nye=nye.concat(koLes(k));localStorage.removeItem(k);return}
     let m=/^gl-ko-([a-z0-9]+)$/.exec(k);
     if(m&&m[1]!==KO_FANE){const liv=Number(localStorage.getItem("gl-ko-liv-"+m[1])||0);if(na-liv<KO_DOD)return;
-      nye=nye.concat(koLes(k));localStorage.removeItem(k);localStorage.removeItem("gl-ko-liv-"+m[1]);localStorage.setItem("gl-ko-tatt-"+m[1],"1");return}
+      nye=nye.concat(koLes(k));localStorage.removeItem(k);localStorage.removeItem("gl-ko-liv-"+m[1]);localStorage.setItem("gl-ko-tatt-"+m[1],String(na));return}
     m=/^gl-ko-(liv|tatt)-([a-z0-9]+)$/.exec(k);
-    if(m&&m[2]!==KO_FANE&&localStorage.getItem("gl-ko-"+m[2])===null&&(m[1]==="tatt"||na-Number(localStorage.getItem(k)||0)>KO_DOD))localStorage.removeItem(k)})
+    if(m&&m[2]!==KO_FANE&&localStorage.getItem("gl-ko-"+m[2])===null&&na-Number(localStorage.getItem(k)||0)>(m[1]==="tatt"?864e5:KO_DOD))localStorage.removeItem(k)})
   }catch(e){}return nye}
 let KO=koTaOver(), koSender=false;
 koLiv();setInterval(koLiv,20000);
@@ -2192,13 +2204,17 @@ if(KO.length)koLagre();
 /* Lukkes fanen, kan neste fane ta køen med en gang */
 addEventListener("pagehide",e=>{if(!e.persisted)try{localStorage.setItem("gl-ko-liv-"+KO_FANE,"0")}catch(x){}});
 /* Våkner en fane som har sovet så lenge at en annen fane tok køen, sender den ikke de samme endringene en gang til */
-function koSjekkTatt(){try{if(localStorage.getItem("gl-ko-tatt-"+KO_FANE)){localStorage.removeItem("gl-ko-tatt-"+KO_FANE);KO=[]}}catch(e){}koLiv()}
+/* Bare det som lå i køen da den ble tatt, fjernes – en endring gjort etterpå blir stående (kontroll 22.12.2026) */
+function koSjekkTatt(){try{const t=Number(localStorage.getItem("gl-ko-tatt-"+KO_FANE)||0);if(t){localStorage.removeItem("gl-ko-tatt-"+KO_FANE);KO=KO.filter(o=>(o.tid||0)>t);koLagre()}}catch(e){}koLiv()}
 addEventListener("pageshow",koSjekkTatt);
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")koSjekkTatt()});
 function koLegg(o){
   if(o.table==="gjoreliste_si")SIRORT[o.id]=Date.now();
   const f=KO.length&&!koSender?KO.findLastIndex(x=>x.table===o.table&&x.id===o.id&&x.op!=="delete"):-1;
-  if(o.op==="update"&&f>=0)KO[f].row=Object.assign({},KO[f].row,o.row);
+  o.tid=Date.now();
+  /* Ikke inn i en innsetting som alt er forsøkt sendt: kom den fram uten at svaret kom tilbake, hoppes neste forsøk over,
+     og endringen ble aldri sendt (kontroll 22.12.2026, som Lagringsko i appene) */
+  if(o.op==="update"&&f>=0&&!(KO[f].op==="insert"&&KO[f].forsokt)){KO[f].row=Object.assign({},KO[f].row,o.row);KO[f].tid=o.tid}
   else if(o.op==="delete"&&KO.some(x=>x.op==="insert"&&x.table===o.table&&x.id===o.id&&!x.forsokt)&&!koSender)KO=KO.filter(x=>!(x.table===o.table&&x.id===o.id));
   else KO.push(o);
   koLagre();lagreKopi();koSend();
@@ -2249,7 +2265,7 @@ async function koSend(){
         feilBanner("En endring kunne ikke lagres. "+norskFeil(r.error),"Databasen (Supabase) · kode "+st,r.error);
       }
       if(!(r&&r.error))SENDT.push({o,tid:Date.now()});
-      KO.shift();koLagre();
+      KO=KO.filter(x=>x!==o);koLagre();
     }
     KO_FORSOK=0;setSync(true);
   }finally{koSender=false}
@@ -2260,7 +2276,11 @@ async function koSend(){
 let SENDT=[];
 /** Legger endringene som venter, oppå det som er hentet, så de ikke forsvinner fra skjermen. `fra`: da hentingen startet. */
 function medKo(fra){SENDT=SENDT.filter(x=>Date.now()-x.tid<900000);
-  SENDT.filter(x=>fra&&x.tid>=fra).map(x=>x.o).concat(KO).forEach(o=>{const T=o.table==="config"?CONFIG:ROWS[o.table];if(!T)return; /* innstillinger også: bryteren sprang tilbake når de ble hentet samtidig (kontroll 22.12.2026) */
+  SENDT.filter(x=>fra&&x.tid>=fra).map(x=>x.o).concat(KO).forEach(o=>{
+  /* Poeng og notater som venter på nett, forsvant fra skjermen når de ble hentet på nytt (kontroll 22.12.2026) */
+  if(o.table==="wins"){if(o.op==="delete")delete WINS[o.id];else if(o.op==="insert"&&!WINS[o.id])WINS[o.id]={t:o.row.t,d:o.row.d,pts:o.row.pts,src:o.row.src};return}
+  if(o.table==="notes"){if(o.op==="upsert")NOTES[o.id]=o.row.data;return}
+  const T=o.table==="config"?CONFIG:ROWS[o.table];if(!T)return; /* innstillinger også: bryteren sprang tilbake når de ble hentet samtidig (kontroll 22.12.2026) */
   if(o.op==="delete")delete T[o.id];
   else if(o.op==="insert"){if(!T[o.id])T[o.id]=Object.assign({created_at:new Date().toISOString(),done:false,dropped:false,log:[],docs:[],src:[]},o.row)}
   else if(o.op==="update"&&T[o.id])Object.assign(T[o.id],o.row)})}
@@ -2333,14 +2353,16 @@ const TABLES={
   config:async()=>{const {data,error}=await sb.from("config").select("id,tekst,oppdatert").in("id",["gjoreliste-innstillinger","dagsmal-plan","bakgrunn","gjoreliste-personer","gjoreliste-laert","dagsmal-nadd","hjemme-mal"]);if(error)throw error;const m={};data.forEach(c=>m[c.id]=c);CONFIG=m;lastSi()}
 };
 const busy=()=>{const a=document.activeElement;return document.querySelector(".toast")||(a&&(a.tagName==="TEXTAREA"||a.tagName==="INPUT"))};
-let pending=new Set(), reloadT=null, henterNa=false;
+let pending=new Set(), reloadT=null, henterNa=false; const igjen=new Set();let igjenT=null; /* det som ikke ble hentet, prøves igjen etter 30 s */
 /* Henter med en gang – ingen pause først (Tor 21.12.2026: «ingen fake delay»). Endringer som kommer underveis, hentes rett etterpå. */
 function reloadLater(t,ms=0){pending.add(t);if(reloadT||henterNa)return;reloadT=setTimeout(async()=>{
   reloadT=null;
   if(busy()){reloadLater(t,600);return}
   henterNa=true;
   const list=[...pending],fra=Date.now();pending.clear();
-  try{await Promise.all(list.map(x=>TABLES[x]()));medKo(fra);rebuild();if(SIDEN_SJEKK){SIDEN_SJEKK=false;sjekkSidenSist()}render();lagreKopi();{const m=sync.querySelector("span").textContent;if(m.startsWith("Uten nett")||m.startsWith("Kunne ikke hente"))setSync(true)}}catch(e){setSync(false)}
+  try{await Promise.all(list.map(x=>TABLES[x]()));medKo(fra);rebuild();if(SIDEN_SJEKK){SIDEN_SJEKK=false;sjekkSidenSist()}render();lagreKopi();{const m=sync.querySelector("span").textContent;if(m.startsWith("Uten nett")||m.startsWith("Kunne ikke hente"))setSync(true)}}catch(e){setSync(false);
+    /* Noe av det kan være hentet: endringene som venter, legges oppå også da, og resten hentes igjen om litt (kontroll 22.12.2026) */
+    medKo(fra);rebuild();list.forEach(x=>igjen.add(x));if(!igjenT)igjenT=setTimeout(()=>{igjenT=null;const l=[...igjen];igjen.clear();l.forEach(x=>reloadLater(x))},30000)}
   henterNa=false;if(pending.size)reloadLater([...pending][0])
 },ms)}
 /* Sanntid for tasks (feiljakt gj-b21-06): henter bare radene som er endret, ikke hele tabellen (over 1000 rader) ved hver endring. */
