@@ -266,8 +266,9 @@ struct SettingsView: View {
 
         Section {
             Toggle("Samle samtaler", isOn: $settings.groupThreads)
+            Toggle("Fiken-knapp i innboksen", isOn: $settings.fikenILista)
         } footer: {
-            Text("Svar på samme e-post vises som én rad i lista, med antallet ved datoen. Sveip arkiverer eller sletter hele samtalen.")
+            Text("Svar på samme e-post vises som én rad i lista, med antallet ved datoen. Sveip arkiverer eller sletter hele samtalen.\n\nFiken-knappen står alltid inne i e-posten. Slå den på her for å ha den i lista også.")
         }
 
     }

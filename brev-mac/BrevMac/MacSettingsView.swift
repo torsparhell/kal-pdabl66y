@@ -61,6 +61,11 @@ private struct GeneralPane: View {
                                       : "Brev sjekker hvert 30. sekund mens appen er åpen."))
                     .font(.callout).foregroundStyle(.secondary)
             }
+            // Samme to valg om lista som på iPhone (Tor 22.12.2026)
+            Section("E-postlista") {
+                Toggle("Samle samtaler", isOn: $settings.groupThreads)
+                Toggle("Fiken-knapp i innboksen", isOn: $settings.fikenILista)
+            }
             Section {
                 TextField("Fiken-adressen til NLF Oslo", text: $settings.fikenAddress)
                     .autocorrectionDisabled()

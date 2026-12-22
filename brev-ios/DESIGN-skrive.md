@@ -4,6 +4,7 @@ Flyttet uendret fra `DESIGN.md` 12.12.2026, eldst først. **Nyere seksjoner går
 
 ## GJELDER NÅ (sammendrag – les dette først)
 Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her.
+- **Utkast lagt til side (22.12):** knappen i søylen er bare for det Tor nettopp la fra seg. Etter ett døgn ligger det i Kladd. Åpnet og dratt ned uten endringer: ingen knapp.
 - **Send er alltid synlig.** Send står først i søylen. Med tastaturet oppe står bare Lukk og Send i søylen (21.12: søppelbøtta og Minimer skjøv Send ut); Legg ved, klokka og tre prikker (Formatering, Minimer, Forkast kladden) står da i linja «Til: …» over teksten.
 - **Utkast-kortet i samtalen** (21.12): liten nøytral «Send nå» til venstre, «Fortsett å skrive» til høyre. Send nå bruker samme Send som knappen (sjekker og angre-boble).
 - **Kladden synkes mens du skriver** (21.12): til Kladd på serveren første gang med en gang, så ca. 3 s etter siste tastetrykk og minst hvert 30. s, så den andre enheten ser den. Slettes når e-posten er sendt, lagret for godt eller forkastet.
@@ -110,3 +111,9 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 - «Send-knappen er borte i Brev for iPhone»: med tastaturet oppe tok Lukk + søppelbøtta + Minimer plassen i den korte søylen. Nå står bare Lukk og Send der; Forkast kladden og Minimer ligger i «…» i Til-linja.
 - Utkast-kortet nederst i samtalen fikk «Send nå» (liten, nøytral, til venstre – vanskelig å treffe ved et uhell) – Tor: «må ikke være så lett å trykke på at jeg kan feiltrykke».
 - «Kladd på iPhone og Macos må synkes UMIDDELBART»: kladden lagres i Kladd på serveren mens du skriver (X-Brev-Kladd), iPhone og Mac.
+
+## Vedtatt (Tor 22.12.2026) – knappen for utkast lagt til side
+«Hvorfor egen knapp på den måten?» Et Claude-utkast han hadde skrevet om og sendt fra et annet sted, sto igjen som grå knapp. Symbol og plass er som før når den vises. Reglene (`Models/LagtTilSide.swift`):
+- Er Claude-utkastet ferdig, eller er samme emne sendt til samme mottaker etter siste endring her, forsvinner knappen. Ikke når han har skrevet noe eget i det.
+- Eldre enn ett døgn: lagres i Kladd. Knappen og kopien på enheten forsvinner først når serveren har vist at den ligger der.
+- Åpnet fra Kladd eller «Fra Claude» og dratt ned uten endringer: ingen knapp. Minimer-knappen gir fortsatt knapp.

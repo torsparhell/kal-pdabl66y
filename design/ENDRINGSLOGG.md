@@ -1344,3 +1344,9 @@ Brev 0.236 / 0.194, Almanakk 0.13.74 / 0.11.68, Budsjett 0.4.11 / 1.0.17, Jobb 0
 ## 22.12.2026 – Gjøreliste og Almanakk: «Almanakk» på datoforslaget (Tor kl. 12:00)
 - Knappen åpner Almanakk på dagen, med forslaget midlertidig blant avtalene. Trykk på det går tilbake til gjøremålet.
 - Angre: revert commiten «Almanakk og Gjøreliste: datoforslaget».
+
+## 22.12.2026 – Brev iOS 0.241 / Mac 0.199: tettere innboks og ny topp i e-posten
+- **Innboksen (skisse A):** raden er ca. 72 pt med tre linjer, binders i stedet for filnavn, tynn strek mellom e-postene og nesten ingen luft rundt «I dag»/«I går». Poengmerket er grønt som i Gjøreliste. Fiken er tatt ut av lista; innstillingen «Fiken-knapp i innboksen» gir den tilbake.
+- **Åpen e-post:** navnet har hele bredden, dato og «Til» på linja under. Fiken, EHF og hytteregning er flate seksjoner uten farget boks.
+- **Utkast lagt til side:** knappen forsvinner når utkastet er sendt, etter ett døgn (da ligger det i Kladd), og kommer ikke når ingenting er endret.
+- Angre: revert commiten «Brev iOS 0.241 / Mac 0.199».

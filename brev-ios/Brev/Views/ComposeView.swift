@@ -411,6 +411,7 @@ struct ComposeView: View {
         // Åpnet fra Kladd og ikke endret ennå: kladden på serveren røres ikke bare av å bli åpnet (fe-brev-03)
         if context.liveSignatur == nil, context.serverDraft != nil {
             context.liveSignatur = vedStart
+            if context.apnetInnhold == nil { context.apnetInnhold = context.heltInnhold }
             return
         }
         // Likt det som alt er synket, eller Lav datamodus: ingenting lastes opp (fe-brev-07). Kladden ligger
@@ -466,6 +467,11 @@ struct ComposeView: View {
             borte = true
             // Dratt ned fra toppen: minimeres, som med Minimer-knappen (Tor 4.12.2026)
             if !lukketMedKnapp && hasContent {
+                // Åpnet fra Kladd eller «Fra Claude» og ikke endret: det ligger der fra før, ingen ny knapp (Tor 22.12.2026)
+                if !LagtTilSide.trengerKnapp(context) {
+                    LocalDrafts.remove(context.draftKey)
+                    return
+                }
                 // Kontrollsummen av vedleggene og skrivingen går utenfor hovedtråden (yt-brev-10)
                 LocalDrafts.lagreIBakgrunnen(context, minimert: true)
                 mail.minimize(context)

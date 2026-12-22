@@ -326,9 +326,11 @@ struct MessageListView: View {
     @ViewBuilder
     private func seksjonsTittel(_ tittel: String) -> some View {
         if magasin {
-            Text(tittel).font(Magasin.serif(18)).foregroundStyle(.primary).padding(.top, 6)
+            Text(tittel).font(Magasin.serif(18)).foregroundStyle(.primary)
+                .listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 1, trailing: 8))
         } else {
-            Text(tittel)
+            // Nesten ingen luft rundt «I dag» og «I går», som på iPhone (Tor 22.12.2026)
+            Text(tittel).listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 1, trailing: 8))
         }
     }
 
@@ -337,8 +339,9 @@ struct MessageListView: View {
         antallRader = ider.count
     }
 
-    /// «Send til Fiken» på fakturaer, som på iPhone (Tor 3.12.2026)
+    /// «→ Fiken» på fakturaer, bare med innstillingen «Fiken-knapp i innboksen» – som på iPhone (Tor 22.12.2026)
     private func fikenTilstand(_ item: MailItem) -> MacMessageRow.FikenTilstand {
+        guard settings.fikenILista else { return .ingen }
         _ = mail.fikenSent
         if let sendt = Fiken.sentDate(item) { return .sendt(sendt) }
         if Fiken.looksLikeInvoice(item) { return .kan }
@@ -673,6 +676,14 @@ struct MacMessageRow: View {
     var svar: (tittel: String, linje: String)? = nil
 
     private var name: String { showRecipient ? item.recipientName : item.senderName }
+    private var fikenMerke: FikenILista.Tilstand? {
+        switch fiken {
+        case .ingen: return nil
+        case .kan: return fikenSender ? .sender : .kan
+        case .sendt(let dato): return .sendt(dato)
+        case .hytte(let navn): return .hytte(navn)
+        }
+    }
     @ObservedObject private var vipDemp = VipDemp.shared
     /// Magasin (Tor 13.12.2026): emnet i serif, to linjer forhåndsvisning og litt mer luft
     @Environment(\.brevMagasin) private var magasin
@@ -720,6 +731,7 @@ struct MacMessageRow: View {
                     if let snoozedUntil {
                         Label(SnoozeOption.describe(snoozedUntil), systemImage: "clock")
                             .font(.caption).foregroundStyle(.purple)
+                        VedleggMerke(navn: vedlegg)
                     } else {
                         if count > 1 {
                             Text("\(count)")
@@ -729,15 +741,22 @@ struct MacMessageRow: View {
                                 .background(.quaternary, in: Capsule())
                                 .accessibilityLabel("\(count) e-poster i samtalen")
                         }
+                        VedleggMerke(navn: vedlegg)
                         Text(DateText.list(item.date))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
-                Text(svar?.tittel ?? item.subject)
-                    .font(magasin ? Magasin.serif(16, item.isSeen ? .regular : .medium) : .callout)
-                    .fontWeight(item.isSeen ? .regular : .medium)
-                    .lineLimit(magasin ? 2 : 1)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(svar?.tittel ?? item.subject)
+                        .font(magasin ? Magasin.serif(16, item.isSeen ? .regular : .medium) : .callout)
+                        .fontWeight(item.isSeen ? .regular : .medium)
+                        .lineLimit(magasin ? 2 : 1)
+                    if let fikenMerke {
+                        Spacer(minLength: 0)
+                        FikenILista(tilstand: fikenMerke, send: onFiken)
+                    }
+                }
                 if let account, account.inboxHidden, item.folder == "INBOX" {
                     SkjultInnboksMerke(konto: account.label)
                 }
@@ -745,33 +764,6 @@ struct MacMessageRow: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .lineLimit(svar != nil ? nil : (magasin ? 2 : 1))
-                if !vedlegg.isEmpty {
-                    VedleggMerke(navn: vedlegg).padding(.top, 2)
-                }
-                switch fiken {
-                case .kan:
-                    Button(action: onFiken) {
-                        KnappEtikett(tekst: "Send til Fiken", symbol: "arrow.right", hoyde: 16)
-                            .font(.callout.weight(.semibold))
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .buttonBorderShape(.capsule)
-                    .controlSize(.small)
-                    .tint(.green)
-                    .disabled(fikenSender)
-                    .padding(.top, 3)
-                case .sendt(let d):
-                    Label("Sendt til Fiken \(DateText.list(d))", systemImage: "checkmark.circle.fill")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.green)
-                case .hytte(let navn):
-                    Label("Til \(navn)", systemImage: "house")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.teal)
-                        .padding(.top, 2)
-                case .ingen:
-                    EmptyView()
-                }
             }
         }
         .padding(.vertical, magasin ? 8 : 5)

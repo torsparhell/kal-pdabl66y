@@ -48,16 +48,10 @@ struct EHFKort: View {
 
     private func kort(_ regel: EHFRegel) -> some View {
             VStack(alignment: .leading, spacing: 10) {
-                Label("EHF fra \(leverandor)", systemImage: "doc.richtext")
-                    .font(.subheadline.weight(.semibold))
+                Text("EHF fra \(leverandor)").font(.footnote).foregroundStyle(.secondary)
                 innhold(regel)
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.accentColor.opacity(0.35), lineWidth: 0.5)
-            }
+            .modifier(FlatSeksjon())
             .task(id: item.id) { await hent() }
             .sheet(isPresented: $loggInn) {
                 FikenInnloggingArk {
@@ -276,8 +270,7 @@ struct HytteKort: View {
 
     private func kort(_ m: HytteMottaker) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("Gjelder \(m.navn)", systemImage: "house")
-                .font(.subheadline.weight(.semibold))
+            Text("Gjelder \(m.navn)").font(.footnote).foregroundStyle(.secondary)
             if iUtboks {
                 Label("Ligger i utboksen. Sendes til \(m.mottaker_navn ?? m.mottaker) når nettet er tilbake.", systemImage: "clock")
                     .font(.footnote.weight(.semibold))
@@ -311,12 +304,7 @@ struct HytteKort: View {
                 }
             }
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.accentColor.opacity(0.35), lineWidth: 0.5)
-        }
+        .modifier(FlatSeksjon())
     }
 
     private func send(_ m: HytteMottaker) async {

@@ -6,6 +6,7 @@ Flyttet uendret fra `DESIGN.md` 12.12.2026, eldst først. **Nyere seksjoner går
 Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her.
 - **Vedlegg skal synes:** binders + filnavn i appens farge i lista, og antall på sammenfoldede kort. I samtaler med flere e-poster står linja «N vedlegg · M i Møter» under emnet og folder ut alle vedleggene som bobler (9.12). Bilder fra vedlegg sveipes ned for å lukkes.
 - **Samtalen:** arkiverte e-poster tidligere i samtalen hentes inn øverst, sammenfoldet. Nye svar dukker opp live nederst, med boblen «↓ Nytt svar fra X» når de er utenfor skjermen. Hele hodet kan trykkes for å vise Fra/Til/Kopi når én e-post vises, og avsenderadressen står utfoldet (11.12).
+- **Toppen (22.12):** navnet har hele bredden. Under: «Til: Tor · i dag 12:53» (trykk: mottakerne og hele datoen), Svar og prikkene til høyre. Kontoprikken sitter på avataren. Fiken, EHF og hytteregning er flate seksjoner med tynn linje over og under, aldri fargede bokser.
 - **Kort øverst i e-posten:** EHF-kortet («Send PDF og slett EHF-en», knappen «Gå til EHF-oversikten» øverst), Fiken-kortet (se `DESIGN-fiken.md`), invitasjonskortet med kalendersvar (kompakt: «Fra X · N deltakere» på én linje, svaret som én liten linje under knappene; hele e-posten står rett under uka, ingen «Åpne tilhørende melding», 16.12), og «Nye detaljer om …» når hendelsen alt står i kalenderen (Oppdater / Ikke nå; påminnelser røres aldri).
 - **Rader over teksten:** signaturvarsel (oransje), lesekvittering (oransje, sendes aldri av seg selv), «Avsenderen kan være falsk» (rød, bevisst forsiktig).
 - **Reaksjoner** er et merke nederst i kortet de hører til, ikke egne kort; «reager»-knappen i samme linje som Svar og Videresend. **Viktig:** rødt «!». **Fest med farge** (sju farger). **Autosvar:** grått merke, fjerner ikke påminnelsen.
@@ -117,3 +118,12 @@ Tor: «en sånn Spark/KI/fancy knapp i menyen til høyre … grå til standard �
 
 ## 21.12.2026 – «Ser etter møter i e-posten» mens Claude leser
 Tor: Brev foreslo «Møte med Odin Ihlen 5. januar» fra «kommer ikke tilbake før 5. januar». Fra nå avgjør Claude Haiku møteforslagene (ikke Apples modell på enheten). Tor: «det er helt ok at eposten kommer først også tar møtescanningen noen ekstra sekunder … progressbar eller spinnende ikon øverst i mailen». Linja står der forslaget kommer (`Models/MoteLeserLinje.swift`, felles iPhone/Mac).
+
+## Vedtatt (Tor 22.12.2026) – toppen av åpen e-post (tegnet skisse)
+«Den spacen må også redesignes da den ser stygg ut tar for mye plass.»
+- **Navnet deler aldri linje med datoen.** Det brytes ved ord, aldri orddeling eller ellipse. Avataren viser bokstaver, aldri «(».
+- **Linja under:** «Til: …» · «i dag 12:53» / «i går 12:53» / «3. des. 12:53» (år bare når det ikke er i år). Hele datoen står blant mottakerne og leses av VoiceOver.
+- **Fiken (`Models/FikenSeksjon.swift`):** rad 1 er filene i blått, trykk åpner; over tre blir «N vedlegg» som foldes ut. Rad 2: «→ Send til Fiken» (fylt grønn, 40 pt), «Betal» (kantlinje), × («Ikke faktura», med angre-boble). «Dette ser ut som en faktura» er borte. Særtilfellene har én liten grå linje.
+- **Sendt:** «✓ Sendt til Fiken 22. des.» · «Betal». Er regningen registrert, står betalingsstatusen der i stedet, på én linje: «Registrert, ikke betalt», «Venter på SMS i Fiken», «Betalt i Fiken».
+- **Filene vises ikke to ganger:** står de i Fiken-seksjonen, er vedleggsrutene under teksten borte.
+- **Mac:** samme topp og seksjon. Filene gjentas ikke i seksjonen, fordi vedleggsraden alltid står i vinduet (med dra ut og lagre).

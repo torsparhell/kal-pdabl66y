@@ -5,6 +5,7 @@ Flyttet uendret fra `DESIGN.md` 12.12.2026, eldst først. **Nyere seksjoner går
 ## GJELDER NÅ (sammendrag – les dette først)
 Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her.
 - **Søk:** i topplinja står «Søk» som et felt du trykker på, og «Innboks ⌄» står alltid. Mens du skriver, står søkefeltet på egen linje i full bredde øverst i lista. Treffene er delt inn som innboksen. Velger du et forslag (en person), lukkes tastaturet og navnet står som boble i feltet (12.12, `SokeBobler.swift`). Innstillingen «Søk» velger topplinja, knapp i søylen eller begge. Treffene fra enheten kommer mens du skriver, serverne fyller på uten at radene hopper, og samme e-post er alltid ÉN rad (22.12).
+- **Raden (22.12, skisse A):** tre tette linjer, ca. 72 pt: avsender · emne · én linje forhåndsvisning. Til høyre på avsenderlinja: poeng (grønn pille som i Gjøreliste), antall, binders uten filnavn, klokkeslett. Tynn strek mellom e-postene, nesten ingen luft rundt «I dag»/«I går». Fiken vises IKKE i lista; innstillingen «Fiken-knapp i innboksen» (av) gir en liten «→ Fiken» på emnelinja.
 - **Lista samler samtaler:** én rad per samtale med antall; sveip gjelder hele samtalen. Utsett gjelder hele samtalen og alle kopier (11.12).
 - **☰-menyen** viser alle mappene (Innboks, Festet, Utsatt, Innstillinger, Kladd, Sendt, Arkiv, Søppelpost, Papirkurv, Utboks, filtrene), konto velges i én rad nederst. «Ulest» er fjernet. Mac: sidemenyen som før.
 - **Velg flere** (iPhone, 12.12): «Velg» øverst i «Innboks ⌄»; sirkler på radene; søylen har Ferdig og Slett øverst, Lest, Flytt og Arkiver nederst; ÉN angre-boble for alle. Flytt fra flere kontoer: «Alle kontoene» øverst, og «Finnes ikke i alle kontoene» med valgboks («Opprett mappa i … og flytt alle N» / «Flytt bare de M som har mappa» / «Avbryt»).
@@ -88,3 +89,14 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 - Utseende og oppsett er uendret. Søket leter i hele teksten på enheten, også uten nett.
 - Samme e-post i Innboks, «Alle e-poster», Sendt og videresendt fra tor@sparhell.no vises én gang. Vist kopi: konto som vises i Brev, så Innboks, så kontoen e-posten gjelder (riktig svaradresse).
 - En rad som alt vises, byttes eller flyttes ikke når flere treff kommer. Nye settes inn på datoen sin.
+
+## Vedtatt (Tor 22.12.2026) – tettere innboks (tegnet skisse A)
+«i Spark ser jeg 6, neste 7 e-poster. I Brev ser jeg 4. Det er for liten info density.» Mål: minst sju på den ytre skjermen.
+- **Raden** er tre linjer og ca. 72 pt: avsender (17 pt), emne, én linje forhåndsvisning. Luft over og under er 4 pt (var 10). Bare varsler (regel som feilet, «Bare i …», svar på møter) gir en linje til.
+- **Binders uten filnavn** ved klokkeslettet. Navnene står i e-posten, og leses opp av VoiceOver.
+- **Fiken er borte fra lista** («Det holder at den er inni e-posten under header»), både knappen, «Sendt til Fiken» og «Til <hytte>». Innstillinger → «Fiken-knapp i innboksen» (av fra start, også for den som hadde den før; lagres på hver enhet) gir den tilbake på emnelinja, med 44 pt trykkflate (`Models/FikenILista.swift`).
+- **Tynn strek** mellom e-postene, ikke over datooverskriftene. «I dag»/«I går»: 6 pt over, 2 pt under.
+- **Poengmerket** er grønt som i Gjøreliste, ikke oransje. «✓ N» når det er gjort, som før.
+- **Gjøremålet øverst:** tittel 16 pt, linja under som før, høyde 44 pt.
+- **De største tekststørrelsene:** merkene og Fiken får egne linjer, så ingenting klemmes.
+- **Mac:** det samme, men Magasin beholder to linjer forhåndsvisning. Innstillinger → E-postlista har «Samle samtaler» og «Fiken-knapp i innboksen».

@@ -47,3 +47,6 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 ## 21.12.2026 – Haiku avgjør Fiken, hytteregninger videre (Tor)
 - «Lokomotivpersonalets forening Drammen vil ha dine fakturaer som EHF» fikk «Send til Fiken» (alt fra fiken.no med «faktura» i emnet). Tor: «slutt med den maskinelle sjekken og ta det via api calls». Testet 21.12: Haiku 34 av 34 riktige, Sonnet ikke bedre.
 - Lillebu/Granholtet: «Better safe than sorry og foreslår» – kortet foreslår, Tor sender. Tor: «Hvis det er snakk om regninger FOR eller FRA Fiken så skal foreningen dekke det for alle hyttene og klubbene». Tor valgte å bruke samme kort som EHF videre i stedet for et nytt Videresend-vindu.
+
+## Vedtatt (Tor 22.12.2026) – Fiken er en flat seksjon i e-posten, og borte fra lista
+Se `DESIGN-lese.md` (toppen av åpen e-post) og `DESIGN-liste.md` (tettere innboks). Den grønne boksen og «Ikke faktura» som knapp er erstattet av seksjonen med ×.

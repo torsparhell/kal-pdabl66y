@@ -39,6 +39,12 @@ struct ComposeContext: Identifiable {
         for b in alt.utf8 { h ^= UInt64(b); h = h &* 0x100000001b3 }
         return String(h, radix: 16) + "-" + String(alt.utf8.count)
     }
+    /// `heltInnhold` da utkastet ble åpnet fra Kladd eller «Fra Claude». Likt = Tor har ikke endret noe (LagtTilSide)
+    var apnetInnhold: String?
+    /// `liveInnhold` og størrelsen på vedleggene, så et byttet vedlegg også regnes som en endring
+    var heltInnhold: String {
+        liveInnhold + "-" + String((attachments + innlimteBilder).reduce(0) { $0 + $1.data.count })
+    }
     /// Signaturen som står i teksten nå (nil = ikke satt inn ennå)
     var insertedSignature: String?
     /// «Fra» er allerede valgt (ikke bytt til «send fra»-kontoen igjen)
