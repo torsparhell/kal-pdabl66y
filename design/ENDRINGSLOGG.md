@@ -1224,3 +1224,8 @@ Hele beskrivelsen: `brev-windows/DESIGN.md` «Ni ting uten skisse». Ikke prøvd
 - **Endrer oppførsel:** avmelding per e-post til en adresse hos en utsendelsestjeneste avvises ikke lenger; statuslinja i e-posten har knappen «Send avmelding til <adresse>». Angre: revert `bekreftAdresse` i `brev-ios/Brev/Services/Unsubscriber.swift`.
 - **Endrer oppførsel:** Nei på en invitasjon tar møtet ut av kalenderen også når Ja ble gitt på en annen enhet (samme start og tittel i egen kalender).
 - Mac, Innstillinger → Varsler: teksten sier hvert 2. minutt når ekte push er på, ellers hvert 30. sekund. Ingen skjermer, knapper eller menyer er flyttet.
+
+## 22.12.2026 – Møter: feiljakt 22.12 (iPhone, Mac og artefakten)
+- Politikk → «Brukt i møter»: organet står foran møtetittelen på hver rad («Organ · møte · dato»), så vervene ikke blandes. Organet gjentas ikke når møtetittelen alt sier det. Angre: revert «organet på Brukt i møter».
+- En sak som utsettes til et nytt møte, får med standpunktet og notatene (notatene merket «Fra <møtet>:»). Bare tomme felt fylles. **Endrer oppførsel:** før startet saken tom i det nye møtet.
+- Artefakten: svaret fra «Spør om saken» og «Hjelp meg ta stilling» står igjen når sakslista tegnes på nytt.
