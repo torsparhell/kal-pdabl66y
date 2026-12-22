@@ -262,7 +262,7 @@ struct SettingsView: View {
         } header: {
             Text("Fiken")
         } footer: {
-            Text("Fakturaer får knappen **Send til Fiken**. E-posten videresendes hit med vedleggene.\n\n**Claude velger** hvilke e-poster som får den.\nAvsender, emne, filnavn og litt av teksten sendes dit av seg selv når e-posten ligner et bilag, i alle kontoene.")
+            Text("Fakturaer får knappen **Send til Fiken**. E-posten videresendes hit med vedleggene.\n\n**Claude velger** hvilke e-poster som får den.\nAvsender, emne, filnavn og litt av teksten sendes dit av seg selv når e-posten ligner et bilag. Det gjelder bare kasserer-kontoen.")
         }
 
         // Luften mellom e-postene, valgt som antall i stedet for piksler (Tor 22.12.2026)

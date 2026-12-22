@@ -75,7 +75,7 @@ private struct GeneralPane: View {
             } header: {
                 Text("Fiken")
             } footer: {
-                Text("Høyreklikk en faktura → **Send til Fiken**. E-posten videresendes hit med vedleggene.\n\n**Claude velger** hvilke e-poster som får valget.\nAvsender, emne, filnavn og litt av teksten sendes dit av seg selv når e-posten ligner et bilag, i alle kontoene.")
+                Text("Høyreklikk en faktura → **Send til Fiken**. E-posten videresendes hit med vedleggene.\n\n**Claude velger** hvilke e-poster som får valget.\nAvsender, emne, filnavn og litt av teksten sendes dit av seg selv når e-posten ligner et bilag. Det gjelder bare kasserer-kontoen.")
                     .font(.callout).foregroundStyle(.secondary)
             }
             Section {

@@ -60,6 +60,7 @@ const _fetch = globalThis.fetch;
 const fetch = (inn: any, init: RequestInit = {}) => _fetch(inn, { signal: AbortSignal.timeout(60000), ...init });
 
 const MODELL = "claude-haiku-5-5";
+const KASSERER = "kasserer@oslo.lokmann.no";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -101,6 +102,13 @@ Deno.serve(async (req) => {
     const inn = await req.json();
     const nokkelId = String(inn.nokkel ?? "").slice(0, 500);
     if (!nokkelId) return svar(400, { feil: "Mangler nøkkel" });
+
+    // Bare kasserer-kontoen leses for fakturaer (Tor 22.12.2026). Eldre utgaver av Brev spør også for private kontoer:
+    // de får nei uten at Claude ser e-posten, og svaret lagres ikke
+    if (String(inn.konto ?? "").trim().toLowerCase() !== KASSERER) {
+      return svar(200, { nokkel: nokkelId, til_fiken: false, type: null, sikker: true, hytte: null, videre_til_hytte: false,
+        grunn: "Bare kasserer-kontoen leses for fakturaer", forelopig: true });
+    }
 
     // Vurdert før (på denne eller den andre enheten): samme svar, ingen nytt KI-kall
     const { data: lagret } = await db.from("brev_fiken_vurdering").select("*").eq("nokkel", nokkelId).maybeSingle();

@@ -4,6 +4,7 @@ Flyttet uendret fra `DESIGN.md` 12.12.2026, eldst først. **Nyere seksjoner går
 
 ## GJELDER NÅ (sammendrag – les dette først)
 Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her.
+- **Bare kasserer-kontoen leses for fakturaer** (Tor 22.12). På andre kontoer vises ingen Fiken-knapp eller hyttekort av seg selv; «Send til Fiken» finnes fortsatt i menyen.
 - **Hvem som får «Send til Fiken»** (21.12): Claude Haiku avgjør (Edge `brev-fiken-sjekk`, instruksen i config `brev-fiken-instruks`), ikke ordsjekk. Mens Haiku leser, vises ingen knapp; svarer ikke Haiku, brukes den gamle ordsjekken. Usikker: både Fiken og hytta vises. Langt trykk → Send til Fiken virker alltid.
 - **Hytteregninger** (21.12): regning for Lillebu/Granholtet foreslås sendt videre til hyttekomiteen – merket «Til Lillebu» på raden og hyttekortet i e-posten (samme kort og sending som EHF videre, vedleggene fra e-posten). Regninger fra/for Fiken (Fiken AS) går alltid til foreningens Fiken.
 - **Fiken-kortet** øverst i e-poster med bilag: «Send til Fiken». Utlegg med kvitteringer sendes bare til Fiken og merkes som søknad – Brev viser ingen linjer, kontoer eller beløp; Regnskap gjør det til ett kjøp.
@@ -55,3 +56,6 @@ Se `DESIGN-lese.md` (toppen av åpen e-post) og `DESIGN-liste.md` (tettere innbo
 ## 22.12.2026 – «Fortsett i Regnskap» på Mac, og advarsel om kontonummeret (feilregisteret)
 - Seksjonen fra 7.12 sier at «Fortsett i Regnskap» ikke finnes på Mac fordi Regnskap bare var på iPhone. Regnskap kom som Mac-app 12.12, så knappen er nå med der også, etter den faste likhetsregelen (Tor 2.12.2026). Ikke bestilt særskilt. Er Regnskap ikke installert på Macen, sier banneret det.
 - Oransje linje på «Betal i Fiken» og «Kjøp»: fakturaen har et annet kontonummer enn leverandøren har i Fiken, eller nummeret er ugyldig (`Tolker.kontonummerAdvarsel`). Stopper ingenting.
+
+## Vedtatt (Tor 22.12.2026 kl. 23:05) – bare kasserer
+«Og nei bare les fakturaer fra kasserer.» Gjelder iPhone, Mac, Windows og serveren (brev-fiken-sjekk svarer nei for andre kontoer uten å spørre Claude).

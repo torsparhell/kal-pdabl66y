@@ -35,12 +35,6 @@ namespace Brev.Win.Views
 
         private static List<Hyttemottaker>? _hytter;
 
-        private static readonly string[] Bilagsord =
-        {
-            "faktura", "invoice", "kvittering", "kvitering", "utlegg", "refusjon", "regning", "purring", "betalingspåminnelse",
-            "kontonr", "kontonummer", "tilbakebetal", "receipt", "reiseregning", "kreditnota",
-        };
-
         private static bool ErBilagsfil(AttachmentInfo vedlegg)
         {
             string type = (vedlegg.ContentType ?? "").ToLowerInvariant();
@@ -56,14 +50,12 @@ namespace Brev.Win.Views
             {
                 return;
             }
-            // Verdt et KI-kall? Foreningens konto med bilagsfil, ellers bare når teksten snakker om faktura, kvittering o.l.
-            string tekst = RenTekst(innhold, 4000);
-            bool forening = konto.Email.EndsWith("@oslo.lokmann.no", StringComparison.OrdinalIgnoreCase);
-            string sok = (epost.Subject + " " + tekst).ToLowerInvariant();
-            if (!forening && !Bilagsord.Any(o => sok.Contains(o, StringComparison.Ordinal)))
+            // Bare kasserer-kontoen leses for fakturaer (Tor 22.12.2026)
+            if (!string.Equals(konto.Email, "kasserer@oslo.lokmann.no", StringComparison.OrdinalIgnoreCase))
             {
                 return;
             }
+            string tekst = RenTekst(innhold, 4000);
             // Sendt av deg selv til andre: ikke et bilag du har fått
             if (Epost.Alle.Any(k => string.Equals(k.Email, epost.FromAddress, StringComparison.OrdinalIgnoreCase)))
             {

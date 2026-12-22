@@ -3861,7 +3861,7 @@ final class MailStore: ObservableObject {
 
     /// Skannet regning uten faktura-ord i emnet/teksten: les PDF-en og vis «Send til Fiken» (Tor 8.12.2026)
     func sjekkSkannetFaktura(_ item: MailItem, _ message: Message) async {
-        guard !Fiken.skannSjekket(item), !Fiken.looksLikeInvoice(item), !Fiken.isDismissed(item),
+        guard Fiken.erKasserer(item), !Fiken.skannSjekket(item), !Fiken.looksLikeInvoice(item), !Fiken.isDismissed(item),
               !Fiken.sendtAvMegTilAndre(item),
               item.info.parts.contains(where: { ($0.filename?.lowercased().hasSuffix(".pdf") ?? false)
                   || $0.contentType.lowercased().hasPrefix("application/pdf") }) else { return }

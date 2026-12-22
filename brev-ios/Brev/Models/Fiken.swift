@@ -7,8 +7,8 @@ import Felles
 /// ikke er en faktura.
 /// Claude Haiku sin vurdering av om en e-post skal til Fiken (Edge-funksjonen brev-fiken-sjekk, Tor 21.12.2026).
 /// Svaret lagres i databasen (brev_fiken_vurdering) og her på enheten, så hver e-post vurderes én gang.
-/// Bare kandidater sendes: foreningskontoene med vedlegg eller fakturalenke, og private kontoer når ordsjekken
-/// tror det er en regning – så KI-kreditten bare brukes der det trengs.
+/// Bare e-post til kasserer-kontoen leses (Tor 22.12.2026: «bare les fakturaer fra kasserer»), og bare når den har
+/// vedlegg, fakturalenke eller ord som tyder på en regning.
 @MainActor
 final class FikenVurdering: ObservableObject {
     static let delt = FikenVurdering()
@@ -38,11 +38,9 @@ final class FikenVurdering: ObservableObject {
     /// Verdt et KI-kall? Bare e-post som kan være et bilag.
     func kandidat(_ item: MailItem) -> Bool {
         guard item.folder == "INBOX" || item.folder.lowercased().contains("all") else { return false }
-        let konto = MailStore.aktiv?.accounts.account(item.accountID)?.email.lowercased() ?? ""
-        let forening = konto.hasSuffix("@oslo.lokmann.no")
-        let harBilag = Fiken.harBildeEllerPDF(item) || FikenLenkefaktura.gjelder(item)
-            || Fiken.erKontingentfordeling(item)
-        return forening ? harBilag || Fiken.ordsjekk(item) : Fiken.ordsjekk(item)
+        guard Fiken.erKasserer(item) else { return false }
+        return Fiken.harBildeEllerPDF(item) || FikenLenkefaktura.gjelder(item)
+            || Fiken.erKontingentfordeling(item) || Fiken.ordsjekk(item)
     }
 
     func bestill(_ item: MailItem) {
@@ -113,12 +111,20 @@ enum Fiken {
     /// Fast nøkkel for e-posten (Message-ID om den finnes, ellers Brevs egen id)
     static func key(_ item: MailItem) -> String { item.info.messageId?.description ?? item.id }
 
+    /// Bare kasserer-kontoen leses for fakturaer. På de andre kontoene kan Tor selv velge «Send til Fiken» i menyen.
+    static func erKassererkonto(_ epost: String?) -> Bool { epost?.lowercased() == "kasserer@oslo.lokmann.no" }
+
+    @MainActor
+    static func erKasserer(_ item: MailItem) -> Bool {
+        erKassererkonto(MailStore.aktiv?.accounts.account(item.accountID)?.email)
+    }
+
     /// Skal «Send til Fiken» vises? Claude Haiku avgjør (Tor 21.12.2026: «slutt med den maskinelle sjekken og ta
     /// det via api calls»). Ordsjekken under (`ordsjekk`) brukes bare som reserve når Haiku ikke svarer.
     /// Mens Haiku leser, vises ingen knapp – langt trykk → Send til Fiken virker alltid.
     @MainActor
     static func looksLikeInvoice(_ item: MailItem) -> Bool {
-        guard !isDismissed(item) else { return false }
+        guard erKasserer(item), !isDismissed(item) else { return false }
         guard !sendtAvMegTilAndre(item) else { return false }
         let v = FikenVurdering.delt
         if let svar = v.svar[key(item)] {
@@ -135,7 +141,7 @@ enum Fiken {
     /// Haiku mener e-posten skal videre til en hyttekomité (Lillebu/Granholtet) – foreslås, Tor avgjør
     @MainActor
     static func hytte(_ item: MailItem) -> String? {
-        guard !isDismissed(item), let svar = FikenVurdering.delt.svar[key(item)], let h = svar.hytte else { return nil }
+        guard erKasserer(item), !isDismissed(item), let svar = FikenVurdering.delt.svar[key(item)], let h = svar.hytte else { return nil }
         return (svar.videre_til_hytte == true || svar.sikker == false) ? h : nil
     }
 
