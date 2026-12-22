@@ -138,7 +138,7 @@ struct FraClaudeView: View {
 
     private func mottaker(_ t: ClaudeUtkastStore.Treff) -> String {
         let til = MailItem.all(t.item.info.toAddresses)
-        if let a = til.first(where: { $0.address.lowercased() == t.rad.til.lowercased() }) ?? til.first {
+        if let a = til.first(where: { t.rad.mottakere.contains($0.address.lowercased()) }) ?? til.first {
             if let n = a.name, !n.isEmpty { return "\(n) (\(a.address))" }
             return a.address
         }

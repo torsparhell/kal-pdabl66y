@@ -9,6 +9,10 @@ import Felles
 /// Supabase-tabellen `brev_claude_utkast` (konto, til, emne). Brev finner utkastet i Kladd ut fra
 /// konto + emne + mottaker. Når utkastet ikke lenger ligger der (sendt eller slettet), merkes raden
 /// ferdig (`brev_claude_utkast_ferdig`), så knappen forsvinner av seg selv. Ingen KI-kreditter brukes.
+///
+/// Utkast i databasen (Tor 22.12.2026): Claude har bare tilgang til Kladd på kasserer-kontoen. For de andre kontoene
+/// ligger hele utkastet i raden (`tekst`), og Brev legger det i Kladd hos kontoen første gang appen åpnes. Etterpå er
+/// det en vanlig kladd som synkes til Gmail/IMAP. Kladden får radens id som nøkkel (X-Brev-Kladd), så den aldri blir dobbel.
 @MainActor
 final class ClaudeUtkastStore: ObservableObject {
     static let shared = ClaudeUtkastStore()
@@ -23,6 +27,42 @@ final class ClaudeUtkastStore: ObservableObject {
         /// Åpent gjøremål utkastet ble bestilt fra (nil: ikke bestilt fra et gjøremål, eller det er alt gjort)
         var task_id: String? = nil
         var task_tittel: String? = nil
+
+        /// Hele utkastet, når det ikke er lagt i Kladd ennå (nil: kladden ligger der alt)
+        var tekst: String? = nil
+        var kopi: String? = nil
+        var blindkopi: String? = nil
+        /// Når utkastet ble lagt i Kladd av Brev
+        var synket: String? = nil
+
+        /// Ligger bare i databasen, og skal legges i Kladd
+        var skalSynkes: Bool { synket == nil && !(tekst ?? "").isEmpty }
+
+        /// Mottakerne (kan være flere, med komma mellom)
+        var mottakere: Set<String> {
+            Set(til.lowercased().split(whereSeparator: { $0 == "," || $0 == ";" || $0.isWhitespace })
+                .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "<>")) }.filter { $0.contains("@") })
+        }
+
+        /// Er dette kladden raden gjelder? Nøkkelen holder også når Tor har endret emne eller mottaker.
+        func passer(_ i: MailItem) -> Bool {
+            if let n = i.info.additionalFields?["x-brev-kladd"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+               UUID(uuidString: n) == id { return true }
+            return (i.info.subject ?? "").trimmingCharacters(in: .whitespaces).lowercased()
+                    == emne.trimmingCharacters(in: .whitespaces).lowercased()
+                && MailItem.all(i.info.toAddresses).contains { mottakere.contains($0.address.lowercased()) }
+        }
+
+        /// Utkastet slik det legges i Kladd
+        func kontekst(konto: UUID) -> ComposeContext {
+            var c = ComposeContext(accountID: konto)
+            c.draftKey = id
+            c.to = til; c.cc = kopi ?? ""; c.bcc = blindkopi ?? ""
+            c.subject = emne; c.body = tekst ?? ""
+            c.accountResolved = true
+            c.insertedSignature = ""
+            return c
+        }
 
         var gjoremal: UtkastGjoremal? {
             guard let task_id, let task_tittel, !task_id.isEmpty else { return nil }
@@ -61,6 +101,13 @@ final class ClaudeUtkastStore: ObservableObject {
         apneRader = Set(rader.map(\.id))
         if rader.isEmpty { treff = []; return }
 
+        // Utkast som bare ligger i databasen, legges i Kladd først, så de finnes der når lista leses under
+        var nettoppSynket: Set<UUID> = []
+        for rad in rader where rad.skalSynkes {
+            guard let konto = kontoer.first(where: { $0.email.lowercased() == rad.konto.lowercased() }) else { continue }
+            if await leggIKladd(rad, konto: konto, mail: mail) { nettoppSynket.insert(rad.id) }
+        }
+
         var kladd: [UUID: [MailItem]] = [:]
         /// Kontoer der Kladd hadde flere utkast enn vi hentet: der kan et utkast finnes uten at vi så det
         var full: Set<UUID> = []
@@ -76,15 +123,12 @@ final class ClaudeUtkastStore: ObservableObject {
                 kladd[konto.id] = items
                 if items.count >= Self.kladdGrense { full.insert(konto.id) }
             }
-            let emne = rad.emne.trimmingCharacters(in: .whitespaces).lowercased()
-            let til = rad.til.lowercased()
-            let item = kladd[konto.id]?.first { i in
-                (i.info.subject ?? "").trimmingCharacters(in: .whitespaces).lowercased() == emne
-                    && MailItem.all(i.info.toAddresses).contains { $0.address.lowercased() == til }
-            }
+            let item = kladd[konto.id]?.first { rad.passer($0) }
             if let item {
                 funnet.append(Treff(rad: rad, item: item))
-            } else if Self.alder(rad.laget) > 300, !full.contains(konto.id) {
+            } else if rad.skalSynkes || nettoppSynket.contains(rad.id) {
+                continue   // ikke lagt i Kladd ennå, eller så nytt at serveren ikke viser det før neste gang
+            } else if Self.alder(rad.synket ?? rad.laget) > 300, !full.contains(konto.id) {
                 // Ikke i Kladd lenger: sendt eller slettet. (Nye rader får fem minutter på å dukke opp.)
                 // Var lista full, kan utkastet ligge lenger ned – da merkes det ikke ferdig (feiljakt 6.12.2026).
                 _ = try? await PushAPI.rpc("brev_claude_utkast_ferdig", ["p_token": NSNull(), "p_id": rad.id.uuidString])
@@ -96,6 +140,42 @@ final class ClaudeUtkastStore: ObservableObject {
                 venter[$0.id] == nil && sendte[Self.nokkel($0.item.accountID, $0.item.uid, $0.item.folder)] == nil
                     && sendte["rad|" + $0.id.uuidString] == nil
             }
+        }
+    }
+
+    /// Lagt i Kladd fra denne enheten, men serveren fikk kanskje ikke beskjed (nettbrudd). Huskes over omstart, så et
+    /// utkast som alt er sendt eller forkastet, aldri legges i Kladd en gang til.
+    private static let lagtNokkel = "brev.claudeUtkastLagt"
+    /// Feil logges én gang per utkast i hver økt, ikke hvert minutt
+    private var loggetFeil: Set<UUID> = []
+
+    /// Legger et utkast fra databasen i Kladd hos kontoen. Svarer true når det ligger der.
+    private func leggIKladd(_ rad: Rad, konto: Account, mail: MailStore) async -> Bool {
+        let id = rad.id.uuidString
+        let params: [String: Any] = ["p_token": NSNull(), "p_id": id]
+        var lagt = UserDefaults.standard.stringArray(forKey: Self.lagtNokkel) ?? []
+        do {
+            if !lagt.contains(id) {
+                // Bare én enhet om gangen, så iPhone og Mac ikke lager hver sin kladd
+                let svar = try await PushAPI.rpc("brev_claude_utkast_ta", params)
+                guard (try? JSONDecoder().decode(Bool.self, from: svar)) == true else { return false }
+                let tjeneste = mail.service(for: konto)
+                // En annen enhet kan ha lagt den der uten å rekke å si fra. Da skal den ikke skrives over.
+                if try await !tjeneste.liveKladdStatus(nøkkel: id, rev: id).finnes {
+                    try await tjeneste.erstattLiveKladd(LocalDraft(rad.kontekst(konto: konto.id)).email(from: konto), nøkkel: id)
+                }
+                lagt = Array((lagt + [id]).suffix(100))
+                UserDefaults.standard.set(lagt, forKey: Self.lagtNokkel)
+            }
+            try await PushAPI.rpcMedNyttForsøk("brev_claude_utkast_synket", params)
+            return true
+        } catch {
+            // Prøves igjen neste gang lista hentes. Nettbrudd er ingen feil å melde.
+            if !PushAPI.erForbigaende(error), loggetFeil.insert(rad.id).inserted {
+                Feillogg.logg("Fra Claude: legg i Kladd", "Utkastet ble ikke lagt i Kladd på \(rad.konto).",
+                              detaljer: ["feil": String(describing: error)])
+            }
+            return false
         }
     }
 

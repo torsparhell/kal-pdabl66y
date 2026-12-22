@@ -100,3 +100,34 @@ final class ToppTester: XCTestCase {
         XCTAssertFalse(av)
     }
 }
+
+// Utkast fra Claude som ligger i databasen til Brev legger dem i Kladd (22.12.2026)
+final class ClaudeUtkastRadTester: XCTestCase {
+    private func rad(_ ekstra: String = "") throws -> ClaudeUtkastStore.Rad {
+        let json = #"{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","konto":"meg@test.no","til":"kari@test.no, ola@test.no","emne":"Spørsmål","grunn":null,"laget":"2026-12-22T14:00:00+00:00""# + ekstra + "}"
+        return try JSONDecoder().decode(ClaudeUtkastStore.Rad.self, from: Data(json.utf8))
+    }
+    private func item(_ emne: String, til: String, nøkkel: String? = nil) throws -> MailItem {
+        var info = MessageInfo(sequenceNumber: SequenceNumber(1), uid: UID(7), subject: emne, from: "Meg <meg@test.no>", to: [til],
+                               date: Date(timeIntervalSince1970: 1000), messageId: MessageID("<k@test.no>"), flags: [.draft])
+        if let nøkkel { info.additionalFields = ["x-brev-kladd": nøkkel] }
+        return try XCTUnwrap(MailItem(accountID: UUID(), info: info))
+    }
+    func testBareRaderMedTekstUtenSynkLeggesIKladd() throws {
+        XCTAssertFalse(try rad().skalSynkes, "gammel rad: kladden er laget av Gmail-koblingen")
+        XCTAssertTrue(try rad(#","tekst":"Hei!""#).skalSynkes)
+        XCTAssertFalse(try rad(#","tekst":"Hei!","synket":"2026-12-22T14:01:00+00:00""#).skalSynkes)
+    }
+    func testFinnerKladden() throws {
+        let r = try rad()
+        XCTAssertTrue(r.passer(try item("spørsmål", til: "ola@test.no")), "én av flere mottakere holder")
+        XCTAssertFalse(r.passer(try item("Spørsmål", til: "per@test.no")))
+        XCTAssertTrue(r.passer(try item("Nytt emne", til: "per@test.no", nøkkel: r.id.uuidString)), "nøkkelen holder når alt er endret")
+    }
+    func testKladdenFårAvsenderTekstOgNøkkel() throws {
+        let r = try rad(#","tekst":"Hei!\n\nMvh Meg","kopi":"per@test.no""#), konto = UUID()
+        let c = r.kontekst(konto: konto)
+        XCTAssertEqual(c.accountID, konto); XCTAssertEqual(c.draftKey, r.id)
+        XCTAssertEqual(c.body, "Hei!\n\nMvh Meg"); XCTAssertEqual(c.cc, "per@test.no"); XCTAssertEqual(c.subject, "Spørsmål")
+    }
+}
