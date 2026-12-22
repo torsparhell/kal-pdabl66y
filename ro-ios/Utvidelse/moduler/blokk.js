@@ -13,8 +13,7 @@
     clearTimeout(nod);
     // Alle reglene som passer sjekkes: før skjulte en regel med tider (utenfor tiden) en regel som gjelder alltid
     // (kontroll 2026-12-22-ko-ro-3).
-    const regel = innst.blokkert.find((b) => RO.passer(location.hostname, b.side) && RO.aktiv(b)
-      && ((t.roTillatt || {})[b.side] || 0) < Date.now());
+    const regel = RO.stopper(innst, t.roTillatt, location.hostname);
     if (regel) {
       const q = new URLSearchParams({ u: location.href, s: regel.side });
       location.replace(api.runtime.getURL('blokkert/blokkert.html') + '?' + q);

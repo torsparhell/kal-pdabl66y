@@ -7,8 +7,7 @@
   const side = q.get('s') || '';
   const innst = await RO.hent();
   const regel = innst.blokkert.find((b) => b.side === side) || { modus: 'alltid' };
-  // Eldre data: modusen «pusterom» og det globale «Etter 10 s» blir pusterom per nettsted.
-  const pusterom = regel.modus === 'pusterom' || (regel.pusterom ?? innst.aapneLikevel !== 'aldri');
+  const pusterom = RO.harPusterom(regel, innst);
 
   document.getElementById('tittel').textContent = `Du ville holde deg unna ${side}`;
   document.getElementById('regel').textContent = 'Blokkert ' + RO.beskriv(regel).replace(/ · pusterom$/, '').replace(/^Alltid$/, 'alltid').replace(/^Hverdager/, 'hverdager')
@@ -46,7 +45,9 @@
   }, 1000);
   knapp.addEventListener('click', async () => {
     const t = (await api.storage.local.get('roTillatt')).roTillatt || {};
+    for (const n in t) if (t[n] < Date.now()) delete t[n];
     t[side] = Date.now() + 10 * 60 * 1000;
+    if (/^https?:/.test(adresse)) t[RO.vertNokkel(new URL(adresse).hostname)] = t[side];
     await api.storage.local.set({ roTillatt: t });
     if (/^https?:/.test(adresse)) location.replace(adresse);
   });

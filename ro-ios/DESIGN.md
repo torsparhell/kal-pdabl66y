@@ -58,6 +58,9 @@
   / zoom). Indre skjerm = smaleste skjermside ≥ 600 pt. Blir innholdet smalere enn 60 % med PC-bredde, regnes siden
   som bare mobil, og Ro zoomer ut i stedet. Overskrifter over 26 px tas ned. Ekte «Be om datamaskinversjon» (annen
   nettleser-ID) gjøres ikke – ikke prøvd om Safari tillater det fra en utvidelse.
+- Dekker to blokkeringer samme nettsted (google.com og news.google.com), er ett pusterom nok for nettstedet han åpnet; google.com
+  er fortsatt stengt. Er en av dem uten pusterom, stopper den. Regelen ligger i `RO.stopper` (`felles.js`), prøvene i
+  `ro-tester/blokkering.test.mjs` (`node --test ro-tester/*.mjs`), 22.12.2026.
 - **Virker bare i Safari** – ikke i YouTube-, Instagram- eller TikTok-appene, og ikke i nettlesere inne i andre apper.
 
 ## Historikk
