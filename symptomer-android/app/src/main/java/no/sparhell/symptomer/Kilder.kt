@@ -83,6 +83,8 @@ object Helse {
         HealthConnectClient.getOrCreate(ctx).permissionController.getGrantedPermissions().containsAll(TILLATELSER)
     }.getOrDefault(false)
 
+    fun medNySlutt(mens: List<Mens>, slutt: Map<String, LocalDate>): List<Mens> = mens
+
     /** Henter søvn og mensperioder for de siste 120 dagene. Mensperiodene legges inn i appen (fraHelse). */
     suspend fun hent(ctx: Context) {
         if (!Lager.last(ctx).inn.helsePa || !tilgjengelig(ctx)) return

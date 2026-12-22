@@ -43,6 +43,7 @@ object Paminnelse {
         return if (idag.isAfter(naa)) idag else idag.plusDays(1)
     }
 
+    fun ventMs(naa: LocalDateTime, minutt: Int, sone: java.time.ZoneId): Long = Duration.between(naa, neste(naa, minutt)).toMillis()
     fun sett(ctx: Context, pa: Boolean, minutt: Int) {
         prefs(ctx).edit().putBoolean("pa", pa).putInt("minutt", minutt).apply()
         planlegg(ctx)

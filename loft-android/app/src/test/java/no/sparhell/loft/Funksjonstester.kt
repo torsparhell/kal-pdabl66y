@@ -468,5 +468,147 @@ class Funksjonstester {
         trykk("Legg inn økt")
         assertFalse("Avbryt skal kaste utkastet", finnes("Bein"))
     }
-}
 
+    // --- Uavhengig kontroll 22.12.2026 ---
+
+    private fun kladder() = ctx.getSharedPreferences("okt-kladd", Context.MODE_PRIVATE)
+
+    /** Et urørt skjema tok med seg datoen til neste gang, så økta kunne bli ført på feil dag. */
+    @Test
+    fun urort_legg_inn_okt_husker_ikke_gammel_dato() {
+        kladder().edit().clear().commit()
+        Lager.erstatt(ctx, Data())
+        start()
+        trykk("Økter")
+        trykk("Legg inn økt")
+        rule.mainClock.advanceTimeBy(500)
+        rule.waitForIdle()
+        trykkBeskrivelse("Tilbake")
+        assertTrue("Urørt skjema ble lagret som utkast: ${kladder().all}", kladder().all.isEmpty())
+        // Tomme utkast som alt ligger på telefonen fra 0.1.7, brukes heller ikke.
+        kladder().edit().putString("okt-ny", """{"navn":"","dato":"2025-03-03","min":0,"ovelser":[]}""").commit()
+        trykk("Legg inn økt")
+        assertFalse("Den gamle datoen står i skjemaet", finnes("mars 2025", substring = true))
+    }
+
+    @Test
+    fun hvile_som_er_ferdig_for_lengst_vibrerer_ikke_naar_okta_apnes_igjen() {
+        val v = ctx.getSystemService(android.os.VibratorManager::class.java).defaultVibrator
+        Lager.erstatt(ctx, Data(okter = listOf(Okt(start = dagerSiden(0)))))
+        Hvile.slutt.value = System.currentTimeMillis() - 60_000
+        rule.setContent { LoftTema { HvilePille(90) } }
+        rule.waitForIdle()
+        assertTrue(finnes("Hvilen er ferdig"))
+        assertFalse("Telefonen vibrerte på nytt", org.robolectric.Shadows.shadowOf(v).isVibrating)
+    }
+
+    // --- Synk mot en oppdiktet konto (aldri nett) ---
+
+    /** Oppfører seg som tabellen i databasen: PATCH gjelder bare når «oppdatert» er lik, POST med on_conflict skriver over. */
+    private inner class FalskKonto(val tabell: String, var data: org.json.JSONObject?, var oppdatert: String = "2027-01-01T10:00:00+00:00") {
+        /** Den andre telefonen lagrer rett før denne telefonen skriver (én gang). */
+        var rettForSkriving: (() -> Unit)? = null
+        /** Noe skjer på telefonen mens kontoen leses (én gang). */
+        var mensViLeser: (() -> Unit)? = null
+        fun svar(metode: String, sti: String, body: String?): Pair<Int, String> {
+            if (!sti.startsWith("/rest/v1/$tabell")) return 200 to "[]"
+            fun rad() = org.json.JSONArray().put(org.json.JSONObject().put("data", org.json.JSONObject(data.toString())).put("oppdatert", oppdatert)).toString()
+            if (metode == "GET") { val r = if (data == null) "[]" else rad(); mensViLeser?.let { mensViLeser = null; it() }; return 200 to r }
+            rettForSkriving?.let { rettForSkriving = null; it() }
+            val b = org.json.JSONObject(body!!)
+            if (metode == "PATCH") {
+                val krav = Regex("oppdatert=eq\\.([^&]*)").find(sti)?.let { java.net.URLDecoder.decode(it.groupValues[1], "UTF-8") }
+                if (data == null || krav != oppdatert) return 200 to "[]"
+            } else if (data != null && !sti.contains("on_conflict")) return 409 to "{}"
+            data = b.getJSONObject("data"); oppdatert = b.getString("oppdatert")
+            return 200 to rad()
+        }
+    }
+
+    private fun koble(k: FalskKonto) {
+        ctx.getSharedPreferences("konto", Context.MODE_PRIVATE).edit().putString("access", "oppdiktet")
+            .putLong("utloper", System.currentTimeMillis() + 3_600_000).commit()
+        nettForTest = { m, s, b -> k.svar(m, s, b) }
+    }
+
+    @org.junit.After
+    fun kobleFra() {
+        ctx.getSharedPreferences("konto", Context.MODE_PRIVATE).edit().remove("access").commit()
+        nettForTest = { _, _, _ -> 0 to "" }
+    }
+
+    /** Kjører nettdelen i en egen tråd, mens hovedtråden får gjøre sitt. */
+    private fun kjor(f: suspend () -> Unit) {
+        var feil: Throwable? = null
+        val t = Thread { runCatching { kotlinx.coroutines.runBlocking { f() } }.onFailure { feil = it } }.apply { start() }
+        val slutt = System.currentTimeMillis() + 20_000
+        while (t.isAlive && System.currentTimeMillis() < slutt) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(5) }
+        feil?.let { throw it }
+        assertFalse("Nettdelen ble aldri ferdig", t.isAlive)
+    }
+
+    @Test
+    fun synk_to_telefoner_som_lagrer_samtidig_mister_ingenting() {
+        val k = FalskKonto("trening_data", Lager.tilJson(med("a"))); koble(k)
+        kjor { Sky.hent(ctx) }
+        assertEquals(setOf("a"), navnene(data()))
+        k.rettForSkriving = { k.data = Lager.tilJson(leggTil(Lager.fraJson(k.data!!), "fra den andre")); k.oppdatert = "2027-01-01T10:05:00.123456+00:00" }
+        Lager.endre(ctx) { leggTil(it, "herfra") }
+        kjor { Sky.push(ctx) }
+        val alle = setOf("a", "herfra", "fra den andre")
+        assertEquals("Noe ble skrevet over i kontoen", alle, navnene(Lager.fraJson(k.data!!)))
+        assertEquals(alle, navnene(data()))
+    }
+
+    @Test
+    fun synk_klokka_paa_den_andre_telefonen_gaar_sakte() {
+        val k = FalskKonto("trening_data", Lager.tilJson(med("a"))); koble(k)
+        kjor { Sky.hent(ctx) }
+        k.data = Lager.tilJson(leggTil(Lager.fraJson(k.data!!), "fra den andre")); k.oppdatert = "2027-01-01T09:58:00+00:00"
+        Lager.endre(ctx) { leggTil(it, "herfra") }
+        kjor { Sky.push(ctx) }
+        assertEquals(setOf("a", "herfra", "fra den andre"), navnene(Lager.fraJson(k.data!!)))
+    }
+
+    @Test
+    fun synk_endring_mens_kontoen_hentes_forste_gang_sletter_ikke_resten() {
+        val k = FalskKonto("trening_data", Lager.tilJson(med("a", "b"))); koble(k)
+        k.mensViLeser = { Lager.endre(ctx) { leggTil(it, "herfra") } }
+        kjor { Sky.hent(ctx) }
+        val alle = setOf("a", "b", "herfra")
+        assertEquals("Det i kontoen ble regnet som slettet", alle, navnene(data()))
+        assertEquals(alle, navnene(Lager.fraJson(k.data!!)))
+    }
+
+    @Test
+    fun synk_uleselig_fil_paa_telefonen_toemmer_ikke_kontoen() {
+        val k = FalskKonto("trening_data", Lager.tilJson(med("a", "b"))); koble(k)
+        kjor { Sky.hent(ctx) }
+        java.io.File(ctx.filesDir, "loft-test.json").writeText("x-ikke-json")
+        Lager.nullstill()
+        Lager.endre(ctx) { leggTil(it, "herfra") }
+        kjor { Sky.push(ctx) }
+        assertEquals("Kontoen ble tømt", setOf("a", "b", "herfra"), navnene(Lager.fraJson(k.data!!)))
+    }
+
+    private fun med(vararg n: String) = n.fold(Data()) { d, x -> leggTil(d, x) }
+    private fun leggTil(d: Data, n: String) = d.copy(okter = d.okter + ferdigOkt(50.0, 5, 3).copy(id = n))
+    private fun navnene(d: Data) = d.okter.map { it.id }.toSet()
+
+    @Test
+    fun kvarte_kilo_vises_riktig() {
+        assertEquals("61,25", kgTekst(61.25))
+        assertEquals("62,5", kgTekst(62.5))
+        assertEquals("60", kgTekst(60.0))
+    }
+
+    /** Meldingen får sin egen id med en gang, så bildet hun sendte, vises i chatten. */
+    @Test
+    fun melding_sendes_med_id() {
+        val k = FalskKonto("trening_data", null); koble(k)
+        var sendt: org.json.JSONObject? = null
+        nettForTest = { m, s, b -> if (m == "POST" && s.startsWith("/rest/v1/trening_meldinger")) { sendt = org.json.JSONObject(b!!); 201 to "[]" } else 200 to "[]" }
+        kjor { Sky.sendMelding(ctx, "Hei", null, null, "Test") }
+        assertTrue("Meldingen mangler id", sendt!!.optString("id").isNotBlank())
+    }
+}

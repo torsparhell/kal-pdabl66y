@@ -31,6 +31,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.work.testing.WorkManagerTestInitHelper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import androidx.activity.compose.setContent
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -1238,7 +1239,7 @@ class Funksjonstester {
         val sist = "2026-12-14T22:00:00.123Z"
         assertTrue("Nyere i kontoen skal hentes", Sky.erNyere("2026-12-14T22:00:15.500000+00:00", sist))
         assertFalse("Lik tid skal ikke hentes", Sky.erNyere("2026-12-14T22:00:00.123+00:00", sist))
-        assertFalse("Eldre i kontoen skal ikke hentes", Sky.erNyere("2026-12-14T21:59:00+00:00", sist))
+        assertTrue("Ulik tid er lagret av en annen telefon, også når klokka der går sakte", Sky.erNyere("2026-12-14T21:59:00+00:00", sist))
         assertTrue("Aldri hentet før: hent", Sky.erNyere("2026-12-14T22:00:00Z", null))
         assertFalse("Uleselig tid fra kontoen: ikke hent", Sky.erNyere("null", sist))
         // Uten innlogging gjør sjekken ingenting (ingen nett, ingen krasj).
@@ -1724,5 +1725,174 @@ class Funksjonstester {
         Konto.loggUt(ctx)
         org.junit.Assert.assertFalse(fil.exists())
     }
-}
 
+    // --- Synk mot en oppdiktet konto (aldri nett) ---
+
+    /** Oppfører seg som tabellen i databasen: PATCH gjelder bare når «oppdatert» er lik, POST med on_conflict skriver over. */
+    private inner class FalskKonto(val tabell: String, var data: org.json.JSONObject?, var oppdatert: String = "2027-01-01T10:00:00+00:00") {
+        /** Den andre telefonen lagrer rett før denne telefonen skriver (én gang). */
+        var rettForSkriving: (() -> Unit)? = null
+        /** Noe skjer på telefonen mens kontoen leses (én gang). */
+        var mensViLeser: (() -> Unit)? = null
+        fun svar(metode: String, sti: String, body: String?): Pair<Int, String> {
+            if (!sti.startsWith("/rest/v1/$tabell")) return 200 to "[]"
+            fun rad() = org.json.JSONArray().put(org.json.JSONObject().put("data", org.json.JSONObject(data.toString())).put("oppdatert", oppdatert)).toString()
+            if (metode == "GET") { val r = if (data == null) "[]" else rad(); mensViLeser?.let { mensViLeser = null; it() }; return 200 to r }
+            rettForSkriving?.let { rettForSkriving = null; it() }
+            val b = org.json.JSONObject(body!!)
+            if (metode == "PATCH") {
+                val krav = Regex("oppdatert=eq\\.([^&]*)").find(sti)?.let { java.net.URLDecoder.decode(it.groupValues[1], "UTF-8") }
+                if (data == null || krav != oppdatert) return 200 to "[]"
+            } else if (data != null && !sti.contains("on_conflict")) return 409 to "{}"
+            data = b.getJSONObject("data"); oppdatert = b.getString("oppdatert")
+            return 200 to rad()
+        }
+    }
+
+    private fun koble(k: FalskKonto) {
+        ctx.getSharedPreferences("konto", Context.MODE_PRIVATE).edit().putString("access", "oppdiktet")
+            .putLong("utloper", System.currentTimeMillis() + 3_600_000).commit()
+        nettForTest = { m, s, b -> k.svar(m, s, b) }
+    }
+
+    @org.junit.After
+    fun kobleFra() {
+        ctx.getSharedPreferences("konto", Context.MODE_PRIVATE).edit().remove("access").commit()
+        nettForTest = { _, _, _ -> 0 to "" }
+    }
+
+    /** Kjører nettdelen i en egen tråd, mens hovedtråden får gjøre sitt. */
+    private fun kjor(f: suspend () -> Unit) {
+        var feil: Throwable? = null
+        val t = Thread { runCatching { kotlinx.coroutines.runBlocking { f() } }.onFailure { feil = it } }.apply { start() }
+        val slutt = System.currentTimeMillis() + 20_000
+        while (t.isAlive && System.currentTimeMillis() < slutt) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(5) }
+        feil?.let { throw it }
+        assertFalse("Nettdelen ble aldri ferdig", t.isAlive)
+    }
+
+    @Test
+    fun synk_to_telefoner_som_lagrer_samtidig_mister_ingenting() {
+        val k = FalskKonto("vaner_data", Lager.tilJson(med("a"))); koble(k)
+        kjor { Sky.hent(ctx) }
+        assertEquals(setOf("a"), navnene(data()))
+        k.rettForSkriving = { k.data = Lager.tilJson(leggTil(Lager.fraJson(k.data!!), "fra den andre")); k.oppdatert = "2027-01-01T10:05:00.123456+00:00" }
+        Lager.endre(ctx) { leggTil(it, "herfra") }
+        kjor { Sky.push(ctx) }
+        val alle = setOf("a", "herfra", "fra den andre")
+        assertEquals("Noe ble skrevet over i kontoen", alle, navnene(Lager.fraJson(k.data!!)))
+        assertEquals(alle, navnene(data()))
+    }
+
+    @Test
+    fun synk_klokka_paa_den_andre_telefonen_gaar_sakte() {
+        val k = FalskKonto("vaner_data", Lager.tilJson(med("a"))); koble(k)
+        kjor { Sky.hent(ctx) }
+        k.data = Lager.tilJson(leggTil(Lager.fraJson(k.data!!), "fra den andre")); k.oppdatert = "2027-01-01T09:58:00+00:00"
+        Lager.endre(ctx) { leggTil(it, "herfra") }
+        kjor { Sky.push(ctx) }
+        assertEquals(setOf("a", "herfra", "fra den andre"), navnene(Lager.fraJson(k.data!!)))
+    }
+
+    @Test
+    fun synk_endring_mens_kontoen_hentes_forste_gang_sletter_ikke_resten() {
+        val k = FalskKonto("vaner_data", Lager.tilJson(med("a", "b"))); koble(k)
+        k.mensViLeser = { Lager.endre(ctx) { leggTil(it, "herfra") } }
+        kjor { Sky.hent(ctx) }
+        val alle = setOf("a", "b", "herfra")
+        assertEquals("Det i kontoen ble regnet som slettet", alle, navnene(data()))
+        assertEquals(alle, navnene(Lager.fraJson(k.data!!)))
+    }
+
+    @Test
+    fun synk_uleselig_fil_paa_telefonen_toemmer_ikke_kontoen() {
+        val k = FalskKonto("vaner_data", Lager.tilJson(med("a", "b"))); koble(k)
+        kjor { Sky.hent(ctx) }
+        java.io.File(ctx.filesDir, "vaner-test.json").writeText("x-ikke-json")
+        Lager.nullstill()
+        Lager.endre(ctx) { leggTil(it, "herfra") }
+        kjor { Sky.push(ctx) }
+        assertEquals("Kontoen ble tømt", setOf("a", "b", "herfra"), navnene(Lager.fraJson(k.data!!)))
+    }
+
+    private fun med(vararg n: String) = Data(vaner = n.map { Vane(id = it, navn = it) })
+    private fun leggTil(d: Data, n: String) = d.copy(vaner = d.vaner + Vane(id = n, navn = n))
+    private fun navnene(d: Data) = d.vaner.map { it.navn }.toSet()
+
+    /** Ekte rotering: skjermen lages på nytt. */
+    private val appen: @androidx.compose.runtime.Composable () -> Unit = { VanerTema { VanerApp() } }
+    private fun vis() { rule.runOnUiThread { rule.activity.setContent(content = appen) }; rule.waitForIdle() }
+    private fun roter() { rule.activityRule.scenario.recreate(); vis() }
+
+    /** To raske trykk før skjermen har rukket å lukke seg. */
+    private fun dobbelttrykk(tekst: String) {
+        val n = rule.onNode(androidx.compose.ui.test.hasText(tekst) and androidx.compose.ui.test.hasClickAction()).fetchSemanticsNode()
+        val klikk = n.config[SemanticsActions.OnClick].action!!
+        rule.runOnUiThread { klikk(); klikk() }
+        rule.waitForIdle()
+    }
+
+    @Test
+    fun belonninger_taaler_to_like_linjer_paa_samme_dag() {
+        val i = LocalDate.now()
+        Lager.erstatt(ctx, Data(poeng = mapOf(
+            "d:o1:1" to Poeng(i, 3, "3 underoppgaver gjort", "Rydde"),
+            "d:o1:2" to Poeng(i, 3, "3 underoppgaver gjort", "Rydde"))))
+        vis()
+        trykk("Belønninger ›")
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Sist tjent"))
+        assertTrue(finnes("Sist tjent"))
+    }
+
+    @Test
+    fun dobbelttrykk_paa_lagre_gir_bare_en_oppgave() {
+        Lager.erstatt(ctx, Data())
+        vis()
+        trykk("Oppgaver"); trykk("Ny oppgave"); skriv("Ringe legen")
+        dobbelttrykk("Lagre")
+        assertEquals(1, data().oppgaver.size)
+    }
+
+    @Test
+    fun dobbelttrykk_paa_lagre_gir_bare_en_vane() {
+        Lager.erstatt(ctx, Data())
+        vis()
+        trykk("Vaner"); trykk("Ny vane"); skriv("Lese")
+        dobbelttrykk("Lagre")
+        assertEquals(1, data().vaner.size)
+    }
+
+    @Test
+    fun underoppgaver_i_skjemaet_taaler_rotering() {
+        Lager.erstatt(ctx, Data())
+        vis()
+        trykk("Oppgaver"); trykk("Ny oppgave"); skriv("Flytte")
+        val felt = rule.onNode(hasSetTextAction() and hasText("Ny underoppgave"))
+        felt.performScrollTo(); felt.performTextInput("Pakke kjøkkenet"); rule.waitForIdle()
+        rule.onAllNodesWithText("Legg til", useUnmergedTree = true).onFirst().performScrollTo().performClick(); rule.waitForIdle()
+        assertTrue(finnes("Pakke kjøkkenet"))
+        roter()
+        assertTrue("Oppgaven ble borte", finnes("Flytte"))
+        assertTrue("Underoppgaven ble borte ved rotering", finnes("Pakke kjøkkenet"))
+    }
+
+    @Test
+    fun gjort_paa_varselet_fra_i_gaar_krysser_av_i_gaar() {
+        val i = LocalDate.now()
+        Lager.erstatt(ctx, Data(vaner = listOf(Vane(id = "v1", navn = "Lese", opprettet = i.minusDays(5)))))
+        ctx.sendBroadcast(android.content.Intent(ctx, GjortMottaker::class.java).putExtra("vane_id", "v1").putExtra("dato", i.minusDays(1).toString()))
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals(1, data().verdi("v1", i.minusDays(1)))
+        assertEquals("Den nye dagen ble krysset av", 0, data().verdi("v1", i).coerceAtLeast(0))
+    }
+
+    @Test
+    fun to_raske_glass_vann_telles_begge() {
+        Lager.erstatt(ctx, Data())
+        val vist = data()
+        tellVannKaffe(ctx, vist, false, LocalDate.now(), 1)
+        tellVannKaffe(ctx, vist, false, LocalDate.now(), 1)
+        assertEquals("Det ble laget to vannvaner", 1, data().vaner.size)
+        assertEquals(2, data().verdi(data().vaner.single().id, LocalDate.now()))
+    }
+}

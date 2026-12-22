@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
@@ -496,5 +497,229 @@ class Funksjonstester {
         assertTrue(Paminnelse.skalMinne(Data(regler = Regler.HARD, start = idag), idag))
         val ferdig = Dag(true, true, listOf(true, true), 2500, 10, true)
         assertFalse(Paminnelse.skalMinne(Data(regler = Regler.HARD, start = idag, dager = mapOf(idag to ferdig)), idag))
+    }
+
+    // --- Uavhengig kontroll 22.12.2026 ---
+
+    /** Hun skrev kosthold og endret vannet i samme besøk: da hun forlot Profil, gikk reglene tilbake. */
+    @Test
+    fun regler_endret_etter_kosthold_gaar_ikke_tilbake() {
+        startMed(Data(regler = Regler.HARD, start = idag))
+        rule.setContent { ElisabethTema { Hard75App() } }
+        rule.waitForIdle()
+        trykk("Profil")
+        rule.onNodeWithTag("kostholdFelt").performScrollTo().performTextInput("Lavkarbo")
+        rule.mainClock.advanceTimeBy(600)
+        rule.waitForIdle()
+        val minus = rule.onAllNodesWithContentDescription("mindre vann per dag").onFirst()
+        runCatching { minus.performScrollTo() }
+        minus.performClick()
+        rule.waitForIdle()
+        assertEquals(2.25, data().regler.vannLiter, 0.001)
+        trykk("I dag")
+        assertEquals("Vannet gikk tilbake da hun forlot Profil", 2.25, data().regler.vannLiter, 0.001)
+        assertEquals("Lavkarbo", data().regler.kostholdNavn)
+    }
+
+    /** Kosthold skrevet rett før hun bytter fane, lagres også. */
+    @Test
+    fun kosthold_lagres_ogsaa_naar_hun_bytter_fane_med_en_gang() {
+        startMed(Data(regler = Regler.HARD, start = idag))
+        rule.setContent { ElisabethTema { Hard75App() } }
+        rule.waitForIdle()
+        trykk("Profil")
+        rule.onNodeWithTag("kostholdFelt").performScrollTo()
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("kostholdFelt").performTextInput("Lavkarbo")
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.autoAdvance = true
+        trykk("I dag")
+        assertEquals("Lavkarbo", data().regler.kostholdNavn)
+    }
+
+    @Test
+    fun svaret_for_okt_1_havner_ikke_paa_okt_2() {
+        startMed(Data(regler = Regler.HARD, start = idag))
+        rule.setContent { ElisabethTema { Hard75App() } }
+        rule.waitForIdle()
+        trykk("Økt 1")
+        skriv("Styrke")
+        trykk("Økt 2")
+        assertTrue(finnes("Hva trente du?"))
+        assertFalse("Teksten for økt 1 står i feltet for økt 2", finnes("Styrke"))
+    }
+
+    @Test
+    fun sporsmaalet_og_teksten_staar_naar_hun_bytter_fane() {
+        startMed(Data(regler = Regler.HARD, start = idag))
+        rule.setContent { ElisabethTema { Hard75App() } }
+        rule.waitForIdle()
+        trykk("Økt 1")
+        skriv("Styrke")
+        trykk("Reisen")
+        // Fanen nederst: «I dag» står også som forklaring under kalenderen på Reisen.
+        rule.onAllNodesWithText("I dag", useUnmergedTree = true).onLast().performClick()
+        rule.waitForIdle()
+        assertTrue("Spørsmålet ble borte", finnes("Hva trente du?"))
+        assertTrue("Teksten ble borte", finnes("Styrke"))
+        trykk("Lagre")
+        assertEquals("Styrke", data().dag(idag).trente(0))
+    }
+
+    @Test
+    fun fjernet_bilde_kan_angres_men_blir_ikke_liggende_etter_omstart() {
+        Bilder.fil(ctx, idag).writeText("bilde")
+        Bilder.tilKurv(ctx, idag)
+        assertFalse(Bilder.finnes(ctx, idag))
+        Bilder.fraKurv(ctx, idag)
+        assertTrue("Angre ga ikke bildet tilbake", Bilder.finnes(ctx, idag))
+        Bilder.tilKurv(ctx, idag)
+        Bilder.tomKurv(ctx)
+        assertTrue("Det fjernede bildet ligger igjen på telefonen",
+            java.io.File(ctx.filesDir, "bilder").listFiles().orEmpty().none { it.name.contains(idag.toString()) })
+    }
+
+    // --- Synk mot en oppdiktet konto (aldri nett) ---
+
+    /** Oppfører seg som tabellen i databasen: PATCH gjelder bare når «oppdatert» er lik, POST med on_conflict skriver over. */
+    private inner class FalskKonto(val tabell: String, var data: org.json.JSONObject?, var oppdatert: String = "2027-01-01T10:00:00+00:00") {
+        /** Den andre telefonen lagrer rett før denne telefonen skriver (én gang). */
+        var rettForSkriving: (() -> Unit)? = null
+        /** Noe skjer på telefonen mens kontoen leses (én gang). */
+        var mensViLeser: (() -> Unit)? = null
+        fun svar(metode: String, sti: String, body: String?): Pair<Int, String> {
+            if (!sti.startsWith("/rest/v1/$tabell")) return 200 to "[]"
+            fun rad() = org.json.JSONArray().put(org.json.JSONObject().put("data", org.json.JSONObject(data.toString())).put("oppdatert", oppdatert)).toString()
+            if (metode == "GET") { val r = if (data == null) "[]" else rad(); mensViLeser?.let { mensViLeser = null; it() }; return 200 to r }
+            rettForSkriving?.let { rettForSkriving = null; it() }
+            val b = org.json.JSONObject(body!!)
+            if (metode == "PATCH") {
+                val krav = Regex("oppdatert=eq\\.([^&]*)").find(sti)?.let { java.net.URLDecoder.decode(it.groupValues[1], "UTF-8") }
+                if (data == null || krav != oppdatert) return 200 to "[]"
+            } else if (data != null && !sti.contains("on_conflict")) return 409 to "{}"
+            data = b.getJSONObject("data"); oppdatert = b.getString("oppdatert")
+            return 200 to rad()
+        }
+    }
+
+    private fun koble(k: FalskKonto) {
+        ctx.getSharedPreferences("konto", Context.MODE_PRIVATE).edit().putString("access", "oppdiktet")
+            .putLong("utloper", System.currentTimeMillis() + 3_600_000).commit()
+        no.sparhell.felles.nettForTest = { m, s, b -> k.svar(m, s, b) }
+    }
+
+    @org.junit.After
+    fun kobleFra() {
+        ctx.getSharedPreferences("konto", Context.MODE_PRIVATE).edit().remove("access").commit()
+        no.sparhell.felles.nettForTest = { _, _, _ -> 0 to "" }
+    }
+
+    /** Kjører nettdelen i en egen tråd, mens hovedtråden får gjøre sitt. */
+    private fun kjor(f: suspend () -> Unit) {
+        var feil: Throwable? = null
+        val t = Thread { runCatching { kotlinx.coroutines.runBlocking { f() } }.onFailure { feil = it } }.apply { start() }
+        val slutt = System.currentTimeMillis() + 20_000
+        while (t.isAlive && System.currentTimeMillis() < slutt) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(5) }
+        feil?.let { throw it }
+        assertFalse("Nettdelen ble aldri ferdig", t.isAlive)
+    }
+
+    @Test
+    fun synk_to_telefoner_som_lagrer_samtidig_mister_ingenting() {
+        val k = FalskKonto("trening_data", Lager.tilJson(med("a"))); koble(k)
+        kjor { Sky.hent(ctx) }
+        assertEquals(setOf("a"), navnene(data()))
+        k.rettForSkriving = { k.data = Lager.tilJson(leggTil(Lager.fraJson(k.data!!), "fra den andre")); k.oppdatert = "2027-01-01T10:05:00.123456+00:00" }
+        Lager.endre(ctx) { leggTil(it, "herfra") }
+        kjor { Sky.push(ctx) }
+        val alle = setOf("a", "herfra", "fra den andre")
+        assertEquals("Noe ble skrevet over i kontoen", alle, navnene(Lager.fraJson(k.data!!)))
+        assertEquals(alle, navnene(data()))
+    }
+
+    @Test
+    fun synk_klokka_paa_den_andre_telefonen_gaar_sakte() {
+        val k = FalskKonto("trening_data", Lager.tilJson(med("a"))); koble(k)
+        kjor { Sky.hent(ctx) }
+        k.data = Lager.tilJson(leggTil(Lager.fraJson(k.data!!), "fra den andre")); k.oppdatert = "2027-01-01T09:58:00+00:00"
+        Lager.endre(ctx) { leggTil(it, "herfra") }
+        kjor { Sky.push(ctx) }
+        assertEquals(setOf("a", "herfra", "fra den andre"), navnene(Lager.fraJson(k.data!!)))
+    }
+
+    @Test
+    fun synk_endring_mens_kontoen_hentes_forste_gang_sletter_ikke_resten() {
+        val k = FalskKonto("trening_data", Lager.tilJson(med("a", "b"))); koble(k)
+        k.mensViLeser = { Lager.endre(ctx) { leggTil(it, "herfra") } }
+        kjor { Sky.hent(ctx) }
+        val alle = setOf("a", "b", "herfra")
+        assertEquals("Det i kontoen ble regnet som slettet", alle, navnene(data()))
+        assertEquals(alle, navnene(Lager.fraJson(k.data!!)))
+    }
+
+    @Test
+    fun synk_uleselig_fil_paa_telefonen_toemmer_ikke_kontoen() {
+        val k = FalskKonto("trening_data", Lager.tilJson(med("a", "b"))); koble(k)
+        kjor { Sky.hent(ctx) }
+        java.io.File(ctx.filesDir, "hard75-test.json").writeText("x-ikke-json")
+        Lager.nullstill()
+        Lager.endre(ctx) { leggTil(it, "herfra") }
+        kjor { Sky.push(ctx) }
+        assertEquals("Kontoen ble tømt", setOf("a", "b", "herfra"), navnene(Lager.fraJson(k.data!!)))
+    }
+
+    private fun med(vararg n: String) = n.fold(Data(regler = Regler.HARD.copy(glipp = Glipp.FORTSETT), start = idag)) { d, x -> leggTil(d, x) }
+    /** Én dag per navn, med navnet som boktittel. */
+    private fun leggTil(d: Data, n: String): Data {
+        val dato = idag.minusDays(10L + listOf("a", "b", "herfra", "fra den andre").indexOf(n))
+        return d.copy(dager = d.dager + (dato to Dag(bok = n)), tider = d.tider + ("d:$dato" to "2027-01-01T10:00:00Z"))
+    }
+    private fun navnene(d: Data) = d.dager.values.map { it.bok }.toSet()
+    private val fullDag = Dag(true, true, listOf(true, true), 2500, 10, true)
+
+    @Test
+    fun strengere_regler_starter_ikke_runden_paa_nytt() {
+        val start = idag.minusDays(2)
+        startMed(Data(regler = Regler.HARD, start = start, dager = mapOf(start to fullDag, start.plusDays(1) to fullDag)))
+        Lager.settRegler(ctx, Regler.HARD.copy(vannLiter = 3.0))
+        sjekkGlipp(ctx, idag)
+        assertEquals("Runden startet på nytt av en regelendring", start, data().start)
+    }
+
+    @Test
+    fun uten_nett_i_dag_startes_ikke_runden_paa_nytt() {
+        val start = idag.minusDays(1)
+        startMed(Data(regler = Regler.HARD, start = start))
+        // Telefonen leste kontoen sist i går: den andre telefonen kan ha fullført dagen.
+        ctx.getSharedPreferences("synk", Context.MODE_PRIVATE).edit().putString("kontakt-test", start.toString()).commit()
+        rule.setContent { ElisabethTema { Hard75App() } }
+        rule.waitForIdle()
+        assertEquals(start, data().start)
+    }
+
+    @Test
+    fun vann_logget_i_vaner_i_gaar_teller_foer_dagen_vurderes() {
+        val start = idag.minusDays(1)
+        val d = Data(regler = Regler.HARD, start = start, dager = mapOf(start to fullDag.copy(vannMl = 0)))
+        startMed(d)
+        val vaner = org.json.JSONObject("""{"vaner":[{"id":"v","navn":"Vann","type":"TELL","enhet":"glass"}],"logg":{"v":{"$start":10}}}""")
+        val k = FalskKonto("trening_data", Lager.tilJson(d)); koble(k)
+        no.sparhell.felles.nettForTest = { m, s, b ->
+            if (s.startsWith("/rest/v1/vaner_data")) 200 to org.json.JSONArray().put(org.json.JSONObject().put("data", vaner).put("oppdatert", "2027-01-20T06:00:00+00:00")).toString()
+            else k.svar(m, s, b)
+        }
+        rule.setContent { ElisabethTema { Hard75App() } }
+        rule.waitUntil(20_000) { data().start != start || data().dag(start).vannMl == 2500 }
+        rule.waitForIdle()
+        assertEquals("Runden startet på nytt selv om vannet var logget i Vaner", start, data().start)
+        assertEquals(2500, data().dag(start).vannMl)
+    }
+
+    @Test
+    fun paaminnelsen_gaar_kl_20_ogsaa_naar_klokka_stilles() {
+        val sone = java.time.ZoneId.of("Europe/Oslo")
+        val naa = java.time.LocalDateTime.of(2027, 3, 27, 21, 0) // natt til 28.3 stilles klokka fram
+        assertEquals(java.time.LocalDateTime.of(2027, 3, 28, 20, 0),
+            naa.atZone(sone).plusNanos(Paminnelse.ventMs(naa, 20 * 60, sone) * 1_000_000).toLocalDateTime())
     }
 }

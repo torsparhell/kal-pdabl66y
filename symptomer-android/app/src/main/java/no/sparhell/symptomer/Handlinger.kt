@@ -256,6 +256,9 @@ class Kveld(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
     }
 
     companion object {
+        fun ventMs(z: java.time.ZonedDateTime): Long { val naa = z.toLocalDateTime()
+            var neste = naa.toLocalDate().atTime(LocalTime.of(20, 0)); if (!neste.isAfter(naa)) neste = neste.plusDays(1)
+            return Duration.between(naa, neste).toMinutes() * 60_000 }
         fun planlegg(ctx: Context) {
             val naa = java.time.LocalDateTime.now()
             var neste = naa.toLocalDate().atTime(LocalTime.of(20, 0))
