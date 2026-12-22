@@ -111,7 +111,7 @@ data class Oppgave(
     val opprettet: LocalDate = LocalDate.now(),
     /** Underoppgaver (trinn) hun har brutt oppgaven ned i. */
     val delsteg: List<Delsteg> = emptyList(),
-    /** Antall underoppgaver som må gjøres for hvert poeng (3 eller 5 f.eks.). 0 = ingen poeng for underoppgaver. */
+    /** Antall underoppgaver som må gjøres før poengene for dem (1 per underoppgave) utbetales, 3 eller 5 f.eks. 0 = ingen poeng for underoppgaver. */
     val delPoeng: Int = 0,
 ) {
     val delGjort: Int get() = delsteg.count { it.gjort }

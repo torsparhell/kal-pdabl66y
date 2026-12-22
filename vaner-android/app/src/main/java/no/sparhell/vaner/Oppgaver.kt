@@ -59,8 +59,14 @@ fun oppgaveMeta(o: Oppgave, idag: LocalDate = LocalDate.now()): String = buildLi
 fun delstegTekst(o: Oppgave): String {
     val t = "${o.delGjort} av ${o.delsteg.size} underoppgaver"
     if (o.delPoeng <= 0) return t
-    val rest = o.delPoeng - o.delGjort % o.delPoeng
-    return "$t · 1 poeng per ${o.delPoeng}" + if (o.delGjort < o.delsteg.size) " (${rest} til neste)" else ""
+    val tilNeste = o.delPoeng - o.delGjort % o.delPoeng
+    val igjen = o.delsteg.size - o.delGjort
+    return "$t · ${o.delPoeng} poeng for hver ${o.delPoeng}." + when {
+        o.gjort -> ""
+        igjen >= tilNeste -> " ($tilNeste til neste)"
+        o.delsteg.size % o.delPoeng > 0 -> " (resten når oppgaven er ferdig)"
+        else -> ""
+    }
 }
 
 /** Haken på en oppgave. Krysser hun av, spør vi hvor lang tid den tok (hun kan hoppe over). Brukes både i Oppgaver og Min dag. */
@@ -196,7 +202,7 @@ fun OppgaveSide(d: Data, eksisterende: Oppgave?, onFerdig: () -> Unit) {
     var planlagt by remember { mutableStateOf(eksisterende?.planlagt) }
     var delsteg by remember { mutableStateOf(eksisterende?.delsteg ?: emptyList()) }
     var nyttSteg by rememberSaveable { mutableStateOf("") }
-    var delPoeng by remember { mutableStateOf(eksisterende?.delPoeng ?: 0) }
+    var delPoeng by remember { mutableStateOf(eksisterende?.takeIf { it.delsteg.isNotEmpty() }?.delPoeng ?: 3) } // nye oppgaver: hver 3. (hun kan velge «Ingen poeng»)
     val forslag = remember(tittel, d.oppgaver) { foreslaaEstimat(d.oppgaver, tittel, eksisterende?.id) }
     val navn = if (eksisterende == null) "Ny oppgave" else "Rediger oppgave"
     Scaffold(
@@ -263,7 +269,7 @@ fun OppgaveSide(d: Data, eksisterende: Oppgave?, onFerdig: () -> Unit) {
                 }
             }
             if (delsteg.isNotEmpty()) {
-                Text(if (delPoeng == 0) "Poeng for underoppgaver" else "Poeng: 1 for hver $delPoeng underoppgaver du gjør", style = MaterialTheme.typography.labelLarge)
+                Text(if (delPoeng == 0) "Poeng for underoppgaver" else "1 poeng per underoppgave. Du får dem for hver $delPoeng. du gjør, og resten når oppgaven er ferdig.", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(delPoeng == 0, { delPoeng = 0 }, label = { Text("Ingen poeng") })
                     listOf(2, 3, 5).forEach { n -> FilterChip(delPoeng == n, { delPoeng = n }, label = { Text("Hver $n.") }) }

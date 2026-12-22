@@ -1470,13 +1470,13 @@ class Funksjonstester {
         assertEquals("Ingen poeng før tre er gjort", 0, data().poeng.size)
         assertTrue("Fremdrift mangler", finnes("0 av 4 underoppgaver", substring = true))
 
-        // To gjort: fortsatt ingen poeng. Den tredje gir ett poeng.
+        // To gjort: fortsatt ingen poeng. Den tredje gir tre poeng, ett per underoppgave.
         trykkBeskrivelse("Underoppgave Pakke bøker")
         trykkBeskrivelse("Underoppgave Pakke kjøkken")
         assertEquals(2, data().oppgaver.single().delGjort); assertEquals(0, data().poeng.size)
         assertTrue(finnes("2 av 4 underoppgaver", substring = true))
         trykkBeskrivelse("Underoppgave Leie bil")
-        assertEquals(1, data().poeng.values.sumOf { it.p })
+        assertEquals(3, data().poeng.values.sumOf { it.p })
         assertEquals(1, data().poeng.keys.count { it.startsWith("s:${o.id}:") })
 
         // Fjernes en avkryssing, trekkes poenget tilbake.
@@ -1489,6 +1489,45 @@ class Funksjonstester {
         val lest = Lager.fraJson(Lager.tilJson(data()))
         assertEquals(data().oppgaver.single(), lest.oppgaver.single())
         assertEquals(data().poeng, lest.poeng)
+    }
+
+    @Test
+    fun underoppgaver_nyOppgaveGirPoengUtenValg_ogRestenNaarOppgavenErFerdig() {
+        Lager.erstatt(ctx, Data())
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        trykk("Oppgaver")
+        trykk("Ny oppgave")
+        skriv("Flytte")
+        listOf("Pakke bøker", "Pakke kjøkken", "Leie bil", "Male vegger").forEach { leggTilSteg(it) }
+        trykk("Lagre")
+        val id = data().oppgaver.single().id
+        assertEquals("Nye oppgaver med underoppgaver skal gi poeng uten at hun velger det", 3, data().oppgaver.single().delPoeng)
+        listOf("Pakke bøker", "Pakke kjøkken", "Leie bil", "Male vegger").forEach { trykkBeskrivelse("Underoppgave $it") }
+        assertEquals("Den fjerde venter til oppgaven er ferdig", 3, data().poeng.values.sumOf { it.p })
+        trykkBeskrivelse("Kryss av Flytte")
+        trykk("Hopp over")
+        val under = data().poeng.filterKeys { it.startsWith("s:$id:") }
+        assertEquals("Fire underoppgaver gir fire poeng når oppgaven er ferdig", 4, under.values.sumOf { it.p })
+        assertTrue("Selve oppgaven gir poeng i tillegg", (data().poeng["o:$id"]?.p ?: 0) >= 1)
+        // Fjernes haken på oppgaven, går resten og oppgavepoenget tilbake.
+        Lager.avkryssOppgave(ctx, id, false, null); rule.waitForIdle()
+        assertEquals(3, data().poeng.values.sumOf { it.p })
+    }
+
+    @Test
+    fun underoppgaver_forFaaPoengFraFoerRettes_medSammeDato_ogIkkeToGanger() {
+        val igaar = java.time.LocalDate.now().minusDays(1)
+        val steg = (1..4).map { Delsteg("d$it", "Steg $it", gjort = true) }
+        val gammel = Data(
+            oppgaver = listOf(Oppgave(id = "a", tittel = "Flytte", delsteg = steg, delPoeng = 3, gjort = true), Oppgave(id = "b", tittel = "Uten", delsteg = steg, delPoeng = 0)),
+            poeng = mapOf("o:a" to Poeng(igaar, 1, "gjort i tide", "Flytte"), "s:a:1" to Poeng(igaar, 1, "3 underoppgaver gjort", "Flytte")),
+        )
+        val ny = PoengRegler.etterbetal(gammel, java.time.LocalDate.now())
+        assertEquals(3, ny.poeng["s:a:1"]!!.p); assertEquals(1, ny.poeng["s:a:rest"]!!.p)
+        assertTrue("Poengene beholder dagen de ble tjent", ny.poeng.values.all { it.dato == igaar })
+        assertTrue("«Ingen poeng» respekteres", ny.poeng.keys.none { it.startsWith("s:b:") })
+        assertEquals("Skal ikke gi poeng to ganger", ny.poeng, PoengRegler.etterbetal(ny, java.time.LocalDate.now()).poeng)
     }
 
     @Test
@@ -1513,7 +1552,7 @@ class Funksjonstester {
         val a = data().oppgaver.first { it.id == "a" }
         assertEquals(2, a.delsteg.size); assertEquals(2, a.delPoeng)
         trykkBeskrivelse("Underoppgave Vaske gulvet")
-        assertEquals("To gjort med hver 2. gir ett poeng", 1, data().poeng.values.sumOf { it.p })
+        assertEquals("To gjort med hver 2. gir to poeng", 2, data().poeng.values.sumOf { it.p })
     }
 
     @Test

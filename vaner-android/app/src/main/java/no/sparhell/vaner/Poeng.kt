@@ -96,10 +96,11 @@ object PoengRegler {
             o.gjort && "o:${o.id}" !in d.poeng &&
                 !(o.frist ?: o.planlagt ?: o.opprettet).isBefore(idag.minusDays(7))
         }
-        if (mangler.isEmpty()) return d
         val p = d.poeng.toMutableMap()
         mangler.forEach { o -> oppgave(o, idag)?.let { p["o:${o.id}"] = it } }
-        return d.copy(poeng = p)
+        // Underoppgaver ga 1 poeng per gruppe i 0.9.7–0.9.15, ikke 1 per underoppgave som hun ble lovet 19.12. Rettes her, med datoen poenget ble tjent.
+        d.oppgaver.forEach { delstegPoeng(p, it, idag) }
+        return if (p == d.poeng) d else d.copy(poeng = p)
     }
 
     /** Oppdaterer poengene etter at en oppgave ble krysset av eller fikk haken fjernet. */
@@ -109,18 +110,32 @@ object PoengRegler {
         val p = ny.poeng.toMutableMap()
         if (o.gjort && !var0) oppgave(o, idag)?.let { p["o:$id"] = it }
         else if (!o.gjort) p.remove("o:$id")
+        delstegPoeng(p, o, idag)
         return ny.copy(poeng = p)
     }
 
-    /** Poeng for underoppgaver: 1 poeng for hver [Oppgave.delPoeng] underoppgaver som er gjort (3 gjort med 3 per poeng = 1, 6 = 2).
-     *  Poengene regnes på nytt: fjernes haken, trekkes poeng tilbake. Allerede tjente poeng beholder datoen sin. Nøkkel «s:<oppgave>:<nr>». */
+    /** Poeng for underoppgaver: 1 poeng per underoppgave, utbetalt når [Oppgave.delPoeng] av dem er gjort (3 gjort med 3 = 3 poeng, 6 = 6),
+     *  og for resten når oppgaven krysses av (lovet Elisabeth 19.12.2026, rettet 22.12.2026). Regnes på nytt: fjernes haken, trekkes poeng
+     *  tilbake. Allerede tjente poeng beholder datoen sin. Nøkler «s:<oppgave>:<nr>» og «s:<oppgave>:rest». */
+    private fun delstegPoeng(p: MutableMap<String, Poeng>, o: Oppgave, idag: LocalDate) {
+        val for0 = p.filterKeys { it.startsWith("s:${o.id}:") }
+        for0.keys.forEach { p.remove(it) }
+        if (o.delPoeng <= 0) return
+        for (k in 1..(o.delGjort / o.delPoeng)) {
+            val nokkel = "s:${o.id}:$k"
+            p[nokkel] = Poeng(for0[nokkel]?.dato ?: idag, o.delPoeng, "${o.delPoeng} underoppgaver gjort", o.tittel)
+        }
+        val rest = o.delGjort % o.delPoeng
+        if (o.gjort && rest > 0) {
+            val nokkel = "s:${o.id}:rest"
+            p[nokkel] = Poeng(for0[nokkel]?.dato ?: p["o:${o.id}"]?.dato ?: idag, rest, "$rest ${if (rest == 1) "underoppgave" else "underoppgaver"} til gjort", o.tittel)
+        }
+    }
+
     fun etterDelsteg(ny: Data, id: String, idag: LocalDate): Data {
         val o = ny.oppgaver.firstOrNull { it.id == id } ?: return ny
-        val p = ny.poeng.filterKeys { !it.startsWith("s:$id:") }.toMutableMap()
-        if (o.delPoeng > 0) for (k in 1..(o.delGjort / o.delPoeng)) {
-            val nokkel = "s:$id:$k"
-            p[nokkel] = ny.poeng[nokkel] ?: Poeng(idag, 1, "${o.delPoeng} underoppgaver gjort", o.tittel)
-        }
+        val p = ny.poeng.toMutableMap()
+        delstegPoeng(p, o, idag)
         return ny.copy(poeng = p)
     }
 
