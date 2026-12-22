@@ -1,0 +1,34 @@
+# Køen for TestFlight-opplastinger (Tor 22.12.2026). Reglene står i BYGG.md «Opplastinger til Apple».
+#
+# Startes av byggene når en utgave må vente (samling, eller Apple har sagt stopp). Kjøringen lever så lenge noe venter og ser på nytt
+# hvert tiende minutt. Har Apple sagt stopp, starter den ÉN utgave i timen; går den gjennom, sendes resten. Bruker ingen Claude-kvote.
+# Den faste tiden er bare en reserve, i tilfelle et bygg ikke fikk startet den.
+
+name: Opplastingskø (TestFlight)
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "41 */4 * * *"
+
+concurrency:
+  group: opplasting-ko
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write   # starter byggene av utgavene som venter
+
+jobs:
+  ko:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - name: Send det som venter, når det er lov (.github/scripts/opplasting.py)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -u .github/scripts/opplasting.py ko

@@ -251,8 +251,20 @@ jobs:
           codesign --force --sign - --generate-entitlement-der --entitlements budsjett-ios/Budsjett.entitlements "$APP"
           codesign -d --entitlements - "$APP" 2>&1 | grep -A3 keychain-access-groups
 
-      - name: Last opp til TestFlight
+      # Apples dagstak (22.12.2026): venter når det samles eller Apple har sagt stopp. Reglene: BYGG.md «Opplastinger til Apple».
+      - name: Opplastingssperre (.github/scripts/opplasting.py)
+        id: sperre
+        continue-on-error: true
+        timeout-minutes: 3
         env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/opplasting.py port
+
+      - name: Last opp til TestFlight
+        id: opplasting
+        if: steps.sperre.outputs.vent == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -280,9 +292,18 @@ jobs:
             -authenticationKeyPath "$KEY_PATH" \
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
-            2>&1 | tee "$RUNNER_TEMP/export.log"
-          echo "### Byggnummer ${{ github.run_number }} er sendt til TestFlight" >> "$GITHUB_STEP_SUMMARY"
-          echo "Det tar vanligvis 5–20 minutter før det dukker opp i TestFlight-appen på iPhonen." >> "$GITHUB_STEP_SUMMARY"
+            2>&1 | tee "$RUNNER_TEMP/export.log" || KODE=$?
+          python3 .github/scripts/opplasting.py svar "$RUNNER_TEMP/export.log" "${KODE:-0}" || exit "${KODE:-0}"
+
+      - name: Kvittering for opplastingen (telles av opplasting.py)
+        if: steps.opplasting.outputs.merke || steps.sperre.outputs.merke
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.opplasting.outputs.merke || steps.sperre.outputs.merke }}
+          path: ${{ runner.temp }}/opplasting.txt
+          retention-days: 7
+          overwrite: true
 
       - name: Feilsammendrag (kort utdrag for Claude)
         if: failure()

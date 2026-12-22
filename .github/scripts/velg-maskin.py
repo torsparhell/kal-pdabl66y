@@ -122,7 +122,8 @@ def skriv(valg, mac, grunn):
 def ikke_mac():
     """Grunn til å bygge på GitHub uansett, eller None.
     - Commit-meldingen inneholder [ikke-mac]: MacBooken skal være stille (Tor 9.12.2026: i møter).
-    - Bygget er startet på nytt av mac-vakt.py fordi forrige ble stående i kø på Macen (12.12.2026)."""
+    - Bygget er startet på nytt av mac-vakt.py fordi forrige ble stående i kø på Macen (12.12.2026), eller av
+      opplastingskøen (opplasting.py, 22.12.2026)."""
     if not RUN_ID:
         return None
     try:
@@ -130,7 +131,7 @@ def ikke_mac():
         if "[ikke-mac]" in ((run.get("head_commit") or {}).get("message") or ""):
             return "[ikke-mac] i commit-meldingen – Macen skal være stille"
         if run.get("event") == "workflow_dispatch" and (run.get("triggering_actor") or {}).get("login") == "github-actions[bot]":
-            return "startet på nytt av Mac-vakta (forrige bygg ble stående i kø på Macen)"
+            return "startet av Mac-vakta (bygget sto i kø på Macen), opplastingskøen eller en planlagt jobb"
     except Exception:
         pass
     return None

@@ -309,6 +309,25 @@ def byggetid(wf):
         return None
 
 
+def opplasting_linje(wfs):
+    """Hvor mye av Apples dagstak som er brukt, og hva det betyr for denne pushen (Tor 22.12.2026)."""
+    if not any(w.endswith(("-ios.yml", "-mac.yml")) for w in wfs):
+        return
+    try:
+        sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+        import opplasting
+        s = opplasting.hent()
+        print("\n" + opplasting.linje(s))
+        if s.brukt() > opplasting.BARE_BESTILT_OVER:
+            print(f"  Over {opplasting.BARE_BESTILT_OVER}: bare bestilt eller haster slipper gjennom. Har Tor bestilt akkurat dette, skriv [bestilt] i\n"
+                  "  commit-meldingen ([haster] for en feil som ikke kan vente). Ellers sender køen det når tallet synker.")
+        elif s.samler():
+            print("  Samling: høyst én opplasting per utgave per time. Koden kompileres med en gang; køen sender nyeste kode.\n"
+                  "  Agenter i en gjennomgang: push med [skip ci] etter grønt prøvebygg.")
+    except Exception as e:  # noqa: BLE001 – skal aldri stoppe pushen
+        print(f"\n(fikk ikke lest hvor mange opplastinger som er brukt: {type(e).__name__})")
+
+
 def nye_skjermer(lagt_til, nye_filer):
     visninger, flyt, bokser, ellipser = [], [], [], []
     for f, linjer in lagt_til.items():
@@ -485,6 +504,7 @@ def sjekk(bestilt, skisse, bare_kode=False):
             t = tider.get(w)
             print(f"   {w:<24} sist {str(t) + ' min' if t else 'ukjent (regn 8 min)'}")
         apper = " ".join(w[:-4] for w in wfs)
+        opplasting_linje(wfs)
         print(f"""
  a) MØTE? Sjekk kalenderen og mote_moter for i dag FØR push. Sitter Tor i møte: [ikke-mac] i commit-meldingen.
  b) git pull --rebase, øk versjonen ETTER rebase, push – og AVSLUTT svaret.

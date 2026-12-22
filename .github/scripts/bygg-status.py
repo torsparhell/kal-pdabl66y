@@ -64,6 +64,18 @@ def maskin(jobber):
     return "ikke valgt ennå – si til Tor at du ikke vet ennå"
 
 
+def venter_opplasting(r):
+    """Grønt bygg som ikke ble lastet opp: stoppet, ko eller samles (kvitteringen fra opplasting.py). Ellers None."""
+    try:
+        for a in api(f"/actions/runs/{r['id']}/artifacts?per_page=100")["artifacts"]:
+            for t in ("stoppet", "ko", "samles"):
+                if a["name"].startswith(f"apple-{t}--"):
+                    return t
+    except Exception:
+        pass
+    return None
+
+
 def en(app):
     wf = app if app.endswith(".yml") else app + ".yml"
     try:
@@ -88,6 +100,16 @@ def en(app):
         igjen = max(8, malt - gatt + 1)  # minst 8 min (Tor 15.12.2026: for mange sjekker)
         print(f"IKKE FERDIG (gått {gatt} min, pleier å ta {malt} min).")
         print(f"→ Sett ÉN ny send_later om {igjen} min med samme kommando (andre gang: om 15 min; tredje gang: si én kort linje til Tor og stopp). Ikke vent, ikke kjør dette igjen nå.")
+        return
+    vent = venter_opplasting(r) if r["conclusion"] == "success" else None
+    if vent:
+        print("FERDIG OG KOMPILERT, MEN IKKE I TESTFLIGHT ENNÅ – " + ("venter på Apple (dagstaket for opplastinger er nådd)."
+              if vent in ("stoppet", "ko") else "venter på samlingen (vi holder oss under Apples dagstak)."))
+        import opplasting
+        print(opplasting.status_linje())
+        print("→ Ikke en feil i koden: ikke rett, ikke push på nytt, ikke start bygget igjen. Køen (opplasting-ko.yml) sender nyeste kode selv.")
+        print("  Var siste push din: si kort til Tor at den venter på " + ("Apple" if vent in ("stoppet", "ko") else "samlingen")
+              + ". Ny send_later (om 60 min) bare hvis Tor venter på akkurat denne.")
         return
     if r["conclusion"] == "success":
         print(f"FERDIG OG GRØNT etter {round((tid(r['updated_at']) - tid(r['run_started_at'])).total_seconds() / 60)} min.")

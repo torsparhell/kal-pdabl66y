@@ -52,6 +52,12 @@ Les `ctx`-raden `notater-review` (`select tekst from ctx where id='notater-revie
 igjen ting de har funnet ut at oppsettet eller instruksene svikter på. Ta stilling til hvert åpne punkt i gjennomgangen,
 og flytt det du har håndtert til «Håndtert» med dato.
 
+### 0b. Slå på samling av opplastinger (Tor 22.12.2026)
+`python3 .github/scripts/opplasting.py samling på`, før noen agent starter. Da får hver utgave høyst én opplasting i timen.
+Agentene leverer koden på main med `[skip ci]` etter grønt prøvebygg og starter aldri opplastinger; det står i oppdraget de
+får. Hovedchatten sender hver utgave én gang til slutt (`gh workflow run <utgave>.yml --ref main`). Bryteren slår seg av
+etter et døgn; varer gjennomgangen lenger, slå den på igjen.
+
 ### 1. Les statusen først (billig)
 Supabase-prosjektet `oqdjxiokzjepznvhbvkn`, koblingen «Supabase uten masing»:
 ```sql
@@ -93,6 +99,15 @@ Skriptet viser endrede filer og linjer per app og anslår tokens, og skriver én
 4. **Funksjoner:** er det nye bygget i alle utgavene (iPhone, Mac, nett, Android)? Mangler angre, tom tilstand,
    feilmelding eller innstilling som de andre appene har?
 
+### 4b. Grenser hos tjenestene vi bruker (fast punkt, Tor 22.12.2026: «har du aldri tatt hensyn til dette taket i våre
+kodegjennomganger»)
+Sjekk hver gang, og før det som nærmer seg som funn – også når ingen kode er feil:
+- **Apple:** `python3 .github/scripts/opplasting.py status`. Hvor nær 150 kom vi siden sist, og holdt samlingen?
+- **Databasen:** `select pg_size_pretty(pg_database_size(current_database()))` mot grensen i Supabase-abonnementet, og hvilke tabeller som vokser.
+- **GitHub:** står bygg lenge i kø (`gh run list --status queued`), og brukes API-grensen opp av skript som spør ofte?
+- **Kvote og kreditt:** hva gjennomgangen og de faste kjøringene koster (`select public.kreditt_helse(7)`), mot det som er igjen.
+Ny tjeneste med et tak: legg den til her, og bygg vernet før taket er nådd.
+
 ### 5. Hvert funn kontrolleres med en gang
 Ikke lag en ny haug med «ukontrollert». Før et funn føres: les koden én gang til og bekreft det. Sjekk at det ikke
 finnes fra før (`select nokkel, status from feiljakt_funn where notat like '%<filnavn>%'`). Før det så med status
@@ -100,6 +115,7 @@ finnes fra før (`select nokkel, status from feiljakt_funn where notat like '%<f
 Rett det som er lite og trygt (reglene i FEILJAKT.md), én app per commit.
 
 ### 6. Avslutt
+Når alt er sendt: `python3 .github/scripts/opplasting.py samling av`.
 ```sql
 update feiljakt_status set verdi = jsonb_build_object('sha','<HEAD du leste til>','dato','<dato>','merknad','<apper, linjer, tokens brukt>'), oppdatert = now() where id = 'gjennomgang';
 ```

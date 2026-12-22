@@ -34,6 +34,14 @@ Flyttet hit fra CLAUDE.md 3.12.2026 (Tor), så chatter som ikke bygger slipper �
    - Påminnelser sjekker alltid **siste** bygg for appen (det gjør `bygg-status.py`). Er det ikke ferdig, sett én ny. Sletting av gamle påminnelser (`delete_trigger`) blir ofte avvist – prøv én gang, og la den ellers stå: når den vekker chatten, kjører den bare `bygg-status.py`, ser at siste bygg er ferdig og svarer ingenting.
    - Si fra til Tor bare når en versjon er i TestFlight eller noe trenger ham, kort, med versjonsnummer.
 
+## Opplastinger til Apple (Tor 22.12.2026)
+Apple stopper **hele kontoen** i et døgn ved ca. 150 opplastinger siste 24 timer (7.12, 12.12, 22.12). Alle Apple-byggene spør derfor `.github/scripts/opplasting.py` rett før opplastingen. Tallene: `python3 .github/scripts/opplasting.py status` (vises også før push).
+- **Vanlig dag:** hver push laster opp med en gang. «Feilregister» samler som før.
+- **Samling** (kodegjennomgang, eller av seg selv over 80): høyst én opplasting per utgave per time, nyeste kode vinner. Bryter: `opplasting.py samling på` / `samling av` (av seg selv etter et døgn). Agenter pusher med `[skip ci]` etter grønt prøvebygg og starter aldri opplastinger; hovedchatten sender samlet.
+- **Over 110:** bare det Tor har bestilt (`[bestilt]` i commit-meldingen) eller som haster (`[haster]`), eller et bygg startet for hånd.
+- **Apple sier stopp:** kjøringen blir grønn med «Venter på Apple». Ikke rett, push eller start på nytt. Køen (`opplasting-ko.yml`) bygger og prøver én utgave i timen, og sender resten når den går gjennom.
+- Koden kompileres alltid. Feiler sperren, lastes det opp som før. Elisabeths Android-apper går til Google og er ikke med. Endrer du reglene: `opplasting.py --selvtest`.
+
 ## Prøvebygg før push (Tor 18.12.2026: «sett opp prøvebuilds for alt mac og iphone»)
 Kodefeil i iPhone- og Mac-appene ble først funnet etter et helt bygg (10–20 min per runde). Nå kompileres endringen først:
 1. Commit endringen som vanlig, og kjør **`python3 .github/scripts/prove.py`** i stedet for å pushe til `main`.
