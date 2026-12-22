@@ -62,3 +62,16 @@ jobs:
             hjem-android/app/build/skjermbilder/*.png
             hjem-android/app/build/reports/tests/
           if-no-files-found: warn
+
+      - name: Bilder i loggen (midlertidig)
+        if: always()
+        run: |
+          pip install -q pillow
+          python3 - <<'PY'
+          import glob,io,base64,os
+          from PIL import Image
+          for f in sorted(glob.glob("hjem-android/app/build/skjermbilder/*.png")):
+              i=Image.open(f).convert("RGB"); i.thumbnail((620,1000)); b=io.BytesIO(); i.save(b,"JPEG",quality=60)
+              t=base64.b64encode(b.getvalue()).decode()
+              for k in range(0,len(t),4000): print("BILDE",os.path.basename(f),t[k:k+4000])
+          PY
