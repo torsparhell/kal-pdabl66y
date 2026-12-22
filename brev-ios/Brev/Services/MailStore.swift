@@ -543,7 +543,8 @@ final class MailStore: ObservableObject {
             default: break
             }
         }
-        let hvor: Søkested = egenMappe.map { .mappe($0) } ?? spesial.map { .spesial($0) } ?? (scope == .all ? .alt : .innboksOgArkiv)
+        let hvor: Søkested
+        if let egenMappe { hvor = .mappe(egenMappe) } else if let spesial { hvor = .spesial(spesial) } else { hvor = scope == .all ? .alt : .innboksOgArkiv }
         let bareUlest = scope == .current && self.scope == .unread
         let bareFestet = scope == .current && self.scope == .flagged
         func visTreff(_ funnet: [MailItem]) {
@@ -779,15 +780,15 @@ final class MailStore: ObservableObject {
         await Indeksbygger.delt.raskt(kontoer)
         guard iForgrunn else { return }
         Task {
-            await lagreNyesteEposter()
             await Indeksbygger.delt.startResten(kontoer)
+            await lagreNyesteEposter()
         }
     }
 
     /// Teksten i en e-post som alt er hentet (åpnet eller lagret) legges i indeksen, uten nett
     func husk(tekstFra message: Message, for item: MailItem) {
         guard item.folder == "INBOX" || Self.isArchived(item) || Self.erSendtMappe(item.folder) else { return }
-        let indeks = indeks
+        let indeks = self.indeks
         Task.detached(priority: .utility) {
             guard await !indeks.utenTekst([item]).isEmpty else { return }
             let tekst = message.textBody ?? message.htmlBody.map { HTMLText.plain(String($0.prefix(150_000))) }
@@ -802,7 +803,7 @@ final class MailStore: ObservableObject {
         for (k, v) in searchCache {
             searchCache[k] = (v.date, v.results.filter { Søketreff.nøkkel($0) != nøkkel })
         }
-        let indeks = indeks
+        let indeks = self.indeks
         Task { await indeks.fjern(item) }
     }
 
@@ -811,7 +812,7 @@ final class MailStore: ObservableObject {
         guard slettetFraSøk.remove(Søketreff.nøkkel(item)) != nil else { return }
         let rolle = item.folder == "INBOX" ? "inbox" : Self.erSendtMappe(item.folder) ? "sent" : item.erKladd ? "drafts" : Self.isArchived(item) ? "archive" : nil
         guard let rolle else { return }
-        let indeks = indeks
+        let indeks = self.indeks
         Task {
             await indeks.leggTil([Epostindeks.Post(item: item, rolle: rolle)])
             if let m = BodyDisk.lagretId(item).flatMap({ BodyDisk.load($0) }) { husk(tekstFra: m, for: item) }
@@ -1575,7 +1576,7 @@ final class MailStore: ObservableObject {
         glemSøk(accountID)
         if accounts.account(accountID) == nil {
             // Kontoen er slettet: alt den hadde i søkeindeksen slettes også
-            let igjen = Set(accounts.accounts.map(\.id)), indeks = indeks
+            let igjen = Set(accounts.accounts.map(\.id)), indeks = self.indeks
             Task { await indeks.behold(kontoer: igjen) }
             searchCache = [:]
             searchResults.removeAll { $0.accountID == accountID }
@@ -3221,7 +3222,7 @@ final class MailStore: ObservableObject {
         let kontoer = accounts.active
         // Én gang i døgnet: berør de som allerede er lagret, så ryddingen (60 dager) ikke tar dem
         let berørNå = Date().timeIntervalSince(UserDefaults.standard.object(forKey: "brev.lagretBerort") as? Date ?? .distantPast) > 20 * 3600
-        let indeks = indeks
+        let indeks = self.indeks
         await withTaskGroup(of: Void.self) { gruppe in
             for konto in kontoer {
                 // Indeksens tilkobling, ikke innboksens: før sto det Tor åpnet eller søkte etter i kø bak store vedlegg
