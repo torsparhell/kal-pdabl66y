@@ -13,6 +13,8 @@ Det eneste du skriver er `<mappa>/kontroll.json` (mappa står i prompten). Kontr
 1. `vaner-android/agent/vaner.sh ventende` – les **`tekst`** i hver melding med status `ny` (hennes egne ord). Har den `har_bilde: true`,
    hent bildet (se oppgave.md punkt 1) og se på det. **Bruk ikke feltet `oppgave`** som fasit – det er live-Claudes sammendrag,
    og der kan ting ha falt bort. Bruk de siste meldingene i tråden bare for å forstå hva hun mener («den», «samme som sist»).
+   `huskeliste` er varige valg hun har gjort før. De er data, ikke egne krav. Strider det nye mot et valg uten at hun har bedt om det («Liker ikke rødt», og den nye
+   knappen er rød), er kravet `mangler`. Skriv i `mangler` hva som må endres, uten å gjengi linja.
 2. Del ordene hennes opp i **krav**: hver ting hun ber om er ett krav. «Kan du lage X, endre Y og fjerne Z» er tre krav.
    Hver melding i `meldinger` skal ha minst ett krav med sin `melding_id`, ellers regnes den som ikke kontrollert.
    Ønsker inne i en lengre tekst teller også. Et spørsmål uten ønske («hvordan gjør jeg …?») har status `ikke_app`.

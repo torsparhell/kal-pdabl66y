@@ -13,6 +13,7 @@
 // fortelle om funksjoner hun ikke har ennå – bare at det finnes en ny oppdatering, med knapp for å hente den.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { andreBeskrivelser, APPER_FELT, byggestatus, dispatch, loverBygging, malApper, statusTekst, tid, tvers, videresend } from "../_felles/apper.ts";
+import { brukHusk, hentHusk, HUSK_FELT, huskTekst } from "../_felles/husk.ts";
 import { kiFetch } from "../_felles/ki.ts";
 import { byggSamtale, delTraad, feilTekst, hentBilder, merk, slippLaas, startByggVedFeil, tolkSvar, ventPaaLaas } from "../_felles/live.ts";
 import { oppdateringTekst, sammenlign } from "../_felles/versjon.ts";
@@ -60,6 +61,7 @@ const VERKTOY = {
       bygg: { type: "boolean", description: "true bare når hun har bedt om en konkret endring i appen som er klar nok til å bygges." },
       oppgave: { type: "string", description: "Kort, presis beskrivelse av endringen som skal bygges. Tom når bygg er false." },
       apper: APPER_FELT,
+      husk: HUSK_FELT,
     },
     required: ["svar", "bygg"],
   },
@@ -116,7 +118,7 @@ Deno.serve(async (req) => {
       method: "POST",
       signal: AbortSignal.timeout(60_000),
       headers: { "x-api-key": nokkel, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({ model: MODELL, max_tokens: 1500, system: lagSystem(verdi("det_appen_har") || STANDARD_BESKRIVELSE, utdatert, await andreBeskrivelser(admin, "vaner")) + statusTekst("vaner", status), messages: msgs, tools: [VERKTOY] }),
+      body: JSON.stringify({ model: MODELL, max_tokens: 1500, system: lagSystem(verdi("det_appen_har") || STANDARD_BESKRIVELSE, utdatert, await andreBeskrivelser(admin, "vaner")) + statusTekst("vaner", status) + huskTekst("vaner", await hentHusk(admin, bruker.id, "vaner")), messages: msgs, tools: [VERKTOY] }),
       });
     } catch (e) { console.error("Anthropic", feilTekst(e)); await startByggVedFeil(admin, "vaner"); return svar(504, { feil: "Claude svarte ikke i tide" }); }
     if (!r.ok) {
@@ -136,6 +138,7 @@ Deno.serve(async (req) => {
       tolket.oppgave = tolket.oppgave || "Live-svaret lovet å bygge det hun ba om, uten å beskrive oppgaven. Les hennes egne meldinger i tråden (også eldre som ikke er levert) og bygg det.";
     }
     let tekst = tolket.svar || "Beklager, jeg fikk ikke til å svare nå. Prøv igjen litt senere.";
+    if (tolket.svar) tekst = await brukHusk(admin, bruker.id, "vaner", tolket.husk, tekst); // før svaret lagres, så «glemt» er sant
     if (erUtdatert && !tekst.includes(oppd.tekst)) tekst = `${tekst}\n\n${oppd.tekst}`;
 
     // Ble svaret ikke lagret, er ingenting besvart: stopp her, så meldingen blir stående og byggejobben tar den (22.12.2026).

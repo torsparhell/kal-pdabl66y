@@ -79,7 +79,7 @@ export function byggSamtale(samtale: Melding[], bilder: Map<string, string>, tid
   return msgs;
 }
 
-export type Tolket = { svar: string; bygg: boolean; oppgave: string; apper: unknown };
+export type Tolket = { svar: string; bygg: boolean; oppgave: string; apper: unknown; husk: unknown };
 /** Leser verktøysvaret. Mangler bare teksten, beholdes likevel «bygg» og oppgaven – før forsvant ønsket (22.12.2026). */
 // deno-lint-ignore no-explicit-any
 export function tolkSvar(j: any): Tolket {
@@ -99,6 +99,7 @@ export function tolkSvar(j: any): Tolket {
     bygg: (v.bygg ?? f.bygg) === true,
     oppgave: String(v.oppgave ?? f.oppgave ?? "").trim(),
     apper: v.apper ?? f.apper,
+    husk: v.husk ?? f.husk,
   };
 }
 

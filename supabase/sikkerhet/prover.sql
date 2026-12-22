@@ -288,7 +288,7 @@ select 'Kjøringene: ingen nye skrivbare kolonner med adresser siden sist', coun
 insert into svar (prove, ok, merknad)
 select 'Kjøringene ser ikke push-nøkler, e-postkontoer eller Elisabeths tabeller', count(*) = 0, string_agg(t, ', ')
   from unnest(array['public.brev_push_kontoer', 'public.brev_push_enheter', 'public.gjoreliste_push_enheter', 'public.hjem_push_enheter', 'public.vaner_data', 'public.vaner_meldinger',
-    'public.vaner_kontoer', 'public.trening_data', 'public.trening_meldinger', 'public.elisabeth_onsker']) t where has_table_privilege('kjoring', t, 'select');
+    'public.vaner_kontoer', 'public.trening_data', 'public.trening_meldinger', 'public.elisabeth_onsker', 'public.elisabeth_husk']) t where has_table_privilege('kjoring', t, 'select');
 
 -- Sluttkontroll 22.12.2026 (slutt-tilgang-2 og -3). Nye tabeller i public ble lesbare for kjøringene av seg selv til kl. 12
 -- (standardrettigheter), så Elisabeths tabeller kjennes igjen på navnet og ikke på en fast liste.
@@ -393,6 +393,66 @@ end $$;
 insert into svar (prove, ok, merknad)
 select 'Øyeblikksbildene har hele radene (siste bilde av hver tabell)', count(*) = 0, string_agg(tabell, ', ')
   from (select distinct on (tabell) tabell, jsonb_typeof(rader->0) slag from backup.oyeblikk order by tabell, tatt desc) x where slag <> 'object';
+
+-- ===== Huskelista til Elisabeths apper (22.12.2026). Alt er oppdiktet, også brukerne. =====
+do $$
+declare u uuid := '00000000-0000-4000-8000-00000000a001'; v uuid := '00000000-0000-4000-8000-00000000a002'; r jsonb; n int; t int; s text; i int; nr1 bigint; foer int;
+begin
+  insert into auth.users (id, email) values (u, 'husk-a@oppdiktet.invalid'), (v, 'husk-b@oppdiktet.invalid');
+  select count(*) into foer from public.endringslogg where tabell = 'elisabeth_husk';
+  -- Taket: 40 forsøk gir 25 linjer. Når noe er bygget inn, går det eldste av det ut, og den nye kommer med.
+  for i in 1..40 loop r := public.elisabeth_husk_endre(u, 'loft', jsonb_build_object('legg_til', jsonb_build_array(jsonb_build_object('tekst', 'Oppdiktet valg nummer ' || i)))); end loop;
+  select count(*) into n from public.elisabeth_husk where user_id = u and app = 'loft';
+  insert into svar (prove, ok, merknad) values ('Huskelista: høyst 25 linjer, og full liste mister ingenting', n = 25 and (r->>'full')::int = 1, n || ' ' || r);
+  select min(nr) into nr1 from public.elisabeth_husk where user_id = u;
+  perform public.elisabeth_husk_endre(u, 'loft', jsonb_build_object('bygget', jsonb_build_array(nr1 + 0)));
+  r := public.elisabeth_husk_endre(u, 'loft', '{"legg_til":[{"tekst":"Vil ha store knapper"}]}');
+  select count(*) into n from public.elisabeth_husk where user_id = u and app = 'loft';
+  insert into svar (prove, ok, merknad) values ('Huskelista: full liste fjerner det eldste som er bygget inn', n = 25 and (r->>'lagt')::int = 1 and not exists (select 1 from public.elisabeth_husk where nr = nr1), r::text);
+  for i in 1..25 loop perform public.elisabeth_husk_endre(u, 'vaner', jsonb_build_object('legg_til', jsonb_build_array(jsonb_build_object('tekst', lpad(i::text, 150, 'x'))))); end loop;
+  select sum(char_length(linje)) into t from public.elisabeth_husk where user_id = u and app = 'vaner';
+  begin insert into public.elisabeth_husk (user_id, app, linje) values (u, 'vaner', repeat('y', 150)); s := 'slapp inn'; exception when others then s := sqlstate; end;
+  insert into svar (prove, ok, merknad) values ('Huskelista: høyst 2000 tegn, også ved skriving rett i tabellen', t between 1800 and 2000 and s = 'P0H01', t || ' ' || s);
+  -- Erstatning, duplikat og rensking
+  perform public.elisabeth_husk_endre(u, 'hard75', '{"legg_til":[{"tekst":"Liker ikke rødt","apper":["hard75","symptomer"]}]}');
+  select nr into nr1 from public.elisabeth_husk where user_id = u and app = 'hard75';
+  r := public.elisabeth_husk_endre(u, 'hard75', jsonb_build_object('legg_til', jsonb_build_array(jsonb_build_object('tekst', E'Vil ha\n<b>rødt</b>  tema', 'erstatter', jsonb_build_array(nr1)))));
+  select string_agg(app || ':' || linje, '|' order by app) into s from public.elisabeth_husk where user_id = u and app in ('hard75', 'symptomer');
+  insert into svar (prove, ok, merknad) values ('Huskelista: nytt valg erstatter det gamle, og teksten renskes', s = 'hard75:Vil ha b rødt /b tema|symptomer:Liker ikke rødt', s);
+  r := public.elisabeth_husk_endre(u, 'hard75', '{"legg_til":[{"tekst":"Har ofte migrene"},{"tekst":"Jeg veier for mye"},{"tekst":"Er trist om kvelden"},{"tekst":"Vil se vekt i kg på hver øvelse"}]}');
+  insert into svar (prove, ok, merknad) values ('Huskelista: helse og følelser lagres ikke, ønsker om appen gjør det', (r->>'privat')::int = 3 and (r->>'lagt')::int = 1, r::text);
+  -- Glem det
+  perform public.elisabeth_husk_endre(u, 'hard75', '{"legg_til":[{"tekst":"Samme valg to steder","apper":["hard75","symptomer"]}]}');
+  select nr into nr1 from public.elisabeth_husk where user_id = u and app = 'hard75' and linje like 'Samme%';
+  perform public.elisabeth_husk_endre(v, 'hard75', jsonb_build_object('glem', jsonb_build_array(nr1), 'glem_alt', true));
+  select count(*) into n from public.elisabeth_husk where user_id = u and linje like 'Samme%';
+  r := public.elisabeth_husk_endre(u, 'hard75', jsonb_build_object('glem', jsonb_build_array(nr1)));
+  insert into svar (prove, ok, merknad) values ('Huskelista: «glem det» sletter linja overalt, men aldri for en annen bruker', n = 2 and (r->>'glemt')::int = 2, n || ' ' || r);
+  perform public.elisabeth_husk_endre(u, 'loft', '{"glem_alt":true}');
+  insert into svar (prove, ok, merknad) select 'Huskelista: «glem alt» tømmer bare denne appen', not exists (select 1 from public.elisabeth_husk where user_id = u and app = 'loft') and exists (select 1 from public.elisabeth_husk where user_id = u and app = 'vaner'), null;
+  -- Tilgang
+  perform public.elisabeth_husk_endre(v, 'vaner', '{"legg_til":[{"tekst":"Valget til den andre"}]}');
+  insert into svar (prove, ok, merknad)
+  select 'Huskelista: bare hun selv ser og sletter sin, ikke anon, kjøringene, eieren eller andre', a = 'NEI 42501' and k = 'NEI 42501' and e = 'OK 0' and egen = 'OK 1' and skriv = 'NEI 42501' and f = 'NEI 42501' and fk = 'NEI 42501', concat_ws(', ', a, k, e, egen, skriv, f, fk)
+    from (select pg_temp.anon('select count(*) from public.elisabeth_husk') a, pg_temp.kjoring('select count(*) from public.elisabeth_husk') k,
+      pg_temp.som('authenticated', jsonb_build_object('role', 'authenticated', 'sub', substring(pg_get_functiondef('public.is_owner()'::regprocedure) from '[0-9a-f]{8}-[0-9a-f-]{27}')), 'select count(*) from public.elisabeth_husk where user_id <> auth.uid()') e,
+      pg_temp.som('authenticated', jsonb_build_object('role', 'authenticated', 'sub', v), 'select count(*) from public.elisabeth_husk') egen,
+      pg_temp.som('authenticated', jsonb_build_object('role', 'authenticated', 'sub', v), format('insert into public.elisabeth_husk (user_id, app, linje) values (%L, ''loft'', ''rett inn'') returning 1', v)) skriv,
+      pg_temp.som('authenticated', jsonb_build_object('role', 'authenticated', 'sub', v), format('select public.elisabeth_husk_endre(%L, ''loft'', ''{}'')', v)) f,
+      pg_temp.kjoring(format('select public.elisabeth_husk_endre(%L, ''loft'', ''{}'')', v)) fk) x;
+  -- Sletting av data og konto, og ingen kopier
+  insert into public.trening_data (user_id, app, data) values (u, 'symptomer', '{"a":1}');
+  update public.trening_data set data = '{"a":2}' where user_id = u and app = 'symptomer';
+  select count(*) into n from public.elisabeth_husk where user_id = u and app = 'symptomer';
+  update public.trening_data set data = '{"slettetAlt":5}' where user_id = u and app = 'symptomer';
+  select count(*) into t from public.elisabeth_husk where user_id = u and app = 'symptomer';
+  delete from auth.users where id = u;
+  insert into svar (prove, ok, merknad) values ('Huskelista: slettes med dataene i appen og med kontoen', n = 1 and t = 0 and not exists (select 1 from public.elisabeth_husk where user_id = u) and exists (select 1 from public.elisabeth_husk where user_id = v), n || ' ' || t);
+  perform backup.koble_vern(); perform backup.ta_oyeblikk('prøve', 'elisabeth_husk');
+  insert into svar (prove, ok, merknad) select 'Huskelista: verken endringslogg, øyeblikksbilder eller sanntid', foer = 0 and not exists (select 1 from public.endringslogg where tabell = 'elisabeth_husk')
+    and not exists (select 1 from backup.oyeblikk where tabell = 'elisabeth_husk') and not exists (select 1 from pg_publication_tables where tablename = 'elisabeth_husk')
+    and not exists (select 1 from pg_trigger where tgrelid = 'public.elisabeth_husk'::regclass and tgfoid = 'public.logg_endring'::regproc), null;
+end $$;
 
 -- Bare antall og navn på prøvene. Merknaden nevner tabell- og funksjonsnavn, aldri innhold.
 select nr, case when ok then 'ok' else 'ÅPENT' end resultat, prove, case when ok then null else left(merknad, 400) end merknad from svar order by ok nulls first, nr;

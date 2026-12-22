@@ -12,6 +12,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5";
 import { feilTekst, gyldigeIder, hentBilde, hentOnsker, leggInnSvar, mangledeDeler, onskerBehandlet } from "../_felles/agent.ts";
+import { endreHusk, huskForBygg, lesHusk } from "../_felles/husk.ts";
 import { aktivtRepo, fraRepo } from "../_felles/repo.ts";
 import { oppdateringTekst } from "../_felles/versjon.ts";
 // Første Vaner-versjon med knappen «Hent oppdateringen» under Claude-meldinger (knapp = 'oppdater').
@@ -114,7 +115,8 @@ Deno.serve(async (req) => {
         }
         const { data: ctx } = await admin.from("ctx").select("tekst").eq("id", "p-vaner").maybeSingle();
         const { data: besk } = await admin.from("vaner_oppsett").select("verdi").eq("nokkel", "det_appen_har").maybeSingle();
-        return svar(200, { meldinger, traader, ctx_p_vaner: utenGamleFeil(ctx?.tekst ?? ""), det_appen_har: besk?.verdi ?? "" });
+        return svar(200, { meldinger, traader, ctx_p_vaner: utenGamleFeil(ctx?.tekst ?? ""), det_appen_har: besk?.verdi ?? "",
+          huskeliste: await huskForBygg(admin, Object.keys(traader).map((user_id) => ({ user_id, app: "vaner" as const }))) });
       }
       case "bilde": {
         return svar(200, { bilde: await hentBilde(admin, "vaner_meldinger", inn.id, inn.nr, ["vaner"], await tillatte()) });
@@ -143,6 +145,9 @@ Deno.serve(async (req) => {
             .in("id", ids).eq("user_id", inn.user_id).eq("rolle", "bruker");
           if (e2) throw e2;
           await onskerBehandlet(admin, inn.user_id, ids, ["vaner"]);
+          // Valg som nå er bygget inn i appen (numrene fra byggeren): de går ut først når lista er full.
+          const bygget = ny && lesHusk({ bygget: inn.husk_bygget });
+          if (bygget) await endreHusk(admin, inn.user_id, "vaner", bygget);
         }
         return svar(200, { ok: true, sendt });
       }
@@ -154,6 +159,13 @@ Deno.serve(async (req) => {
         if (e3) throw e3;
         await onskerBehandlet(admin, inn.user_id, ids, ["vaner"]);
         return svar(200, { ok: true });
+      }
+      case "husk": {
+        // Byggejobben ser lista i «ventende» og kan føre et valg live-svaret ikke rakk. Svaret er bare om det gikk.
+        if (!(await vanerBruker(inn.user_id))) return svar(400, { feil: "Ikke en Vaner-konto" });
+        const p = lesHusk(inn.husk);
+        if (!p) return svar(400, { feil: "husk mangler (legg_til, glem, glem_alt eller bygget)" });
+        return (await endreHusk(admin, inn.user_id, "vaner", p)) ? svar(200, { ok: true }) : svar(500, { feil: "Huskelista ble ikke endret" });
       }
       case "ctx": {
         const linje = String(inn.linje ?? "").trim();

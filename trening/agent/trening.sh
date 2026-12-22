@@ -8,6 +8,7 @@
 #   trening.sh ctx '{"linje":"30.11.2026: …"}'
 #   trening.sh data_hent '{"app":"loft","user_id":"<uuid>"}'   /  trening.sh data_lagre '{"app":"loft","user_id":"<uuid>","melding_id":"<id>","oppdatert":"<fra data_hent>","data":{…}}'
 #   (data_lagre avvises med 409 hvis kontoen er endret siden data_hent – hent på nytt. Symptomer: aldri data_hent/data_lagre.)
+#   trening.sh husk '{"user_id":"<uuid>","husk":{"legg_til":[{"tekst":"…","erstatter":[]}],"glem":[]}}'   (huskelista, se oppgave.md; med app)
 #   trening.sh beskrivelse '{"app":"loft","tekst":"…"}'
 set -euo pipefail
 H="${1:?handling mangler}"; EKSTRA="${2:-{\}}"

@@ -14,6 +14,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5";
 import { feilTekst, gyldigeIder, hentBilde, hentOnsker, leggInnSvar, mangledeDeler, onskerBehandlet } from "../_felles/agent.ts";
+import { endreHusk, huskForBygg, lesHusk } from "../_felles/husk.ts";
 import { aktivtRepo, EIER, fraRepo, REPOER } from "../_felles/repo.ts";
 import { oppdateringTekst } from "../_felles/versjon.ts";
 import { NAVN, type App } from "../_felles/apper.ts";
@@ -147,7 +148,8 @@ Deno.serve(async (req) => {
         const { data: ctx } = await admin.from("ctx").select("tekst").eq("id", "p-elisabeth-trening").maybeSingle();
         const { data: besk } = await admin.from("vaner_oppsett").select("nokkel, verdi").in("nokkel", APPER.map((a) => `${a}:det_appen_har`));
         const det_appen_har = Object.fromEntries((besk ?? []).map((b) => [b.nokkel.split(":")[0], b.verdi]));
-        return svar(200, { meldinger, traader, ctx: utenGamleFeil(ctx?.tekst ?? ""), det_appen_har });
+        return svar(200, { meldinger, traader, ctx: utenGamleFeil(ctx?.tekst ?? ""), det_appen_har,
+          huskeliste: await huskForBygg(admin, Object.keys(traader).map((k) => ({ user_id: k.split("|")[0], app: k.split("|")[1] as App }))) });
       }
       case "bilde": {
         return svar(200, { bilde: await hentBilde(admin, "trening_meldinger", inn.id, inn.nr, APPER, await tillatte()) });
@@ -176,6 +178,9 @@ Deno.serve(async (req) => {
             .in("id", ids).eq("user_id", inn.user_id).eq("app", app).eq("rolle", "bruker");
           if (e2) throw e2;
           await onskerBehandlet(admin, inn.user_id, ids, [app]);
+          // Valg som nå er bygget inn i appen (numrene fra byggeren): de går ut først når lista er full.
+          const bygget = ny && lesHusk({ bygget: inn.husk_bygget });
+          if (bygget) await endreHusk(admin, inn.user_id, app as App, bygget);
         }
         return svar(200, { ok: true, sendt });
       }
@@ -189,6 +194,14 @@ Deno.serve(async (req) => {
         if (e3) throw e3;
         await onskerBehandlet(admin, inn.user_id, ids, APPER.includes(String(inn.app ?? "")) ? [String(inn.app)] : APPER);
         return svar(200, { ok: true });
+      }
+      case "husk": {
+        // Byggejobben ser lista i «ventende» og kan føre et valg live-svaret ikke rakk. Svaret er bare om det gikk.
+        if (!(await vanerBruker(inn.user_id))) return svar(400, { feil: "Ikke en Vaner-konto" });
+        if (!APPER.includes(String(inn.app ?? ""))) return svar(400, { feil: "app mangler (loft, hard75 eller symptomer)" });
+        const p = lesHusk(inn.husk);
+        if (!p) return svar(400, { feil: "husk mangler (legg_til, glem, glem_alt eller bygget)" });
+        return (await endreHusk(admin, inn.user_id, inn.app as App, p)) ? svar(200, { ok: true }) : svar(500, { feil: "Huskelista ble ikke endret" });
       }
       case "ctx": {
         const linje = String(inn.linje ?? "").trim();

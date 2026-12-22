@@ -9,6 +9,7 @@
 #   vaner.sh godkjenning '{"kort":"…","tittel":"…","hva":"…"}'
 #   vaner.sh data_hent '{"user_id":"<uuid>"}'   /  vaner.sh data_lagre '{"user_id":"<uuid>","melding_id":"<id>","oppdatert":"<fra data_hent>","data":{…}}'
 #   (data_lagre avvises med 409 hvis kontoen er endret siden data_hent – hent på nytt.)
+#   vaner.sh husk '{"user_id":"<uuid>","husk":{"legg_til":[{"tekst":"…","erstatter":[]}],"glem":[]}}'   (huskelista, se oppgave.md)
 #   vaner.sh beskrivelse '{"tekst":"…"}'
 set -euo pipefail
 H="${1:?handling mangler}"; EKSTRA="${2:-{\}}"
