@@ -62,7 +62,7 @@ fun NaeringRad(vises: List<Mal>, sum: (Naering) -> Double, strek: Boolean, modif
                 rad.forEach { m ->
                     val x = sum(m.naering)
                     val tekst = "${tall(x)} ${m.naering.enhet}"
-                    Column(Modifier.weight(1f).clearAndSetSemantics { contentDescription = "${m.naering.tekst} $tekst" + (m.tall?.takeIf { strek }?.let { ", mål ${m.retning.tekst.lowercase()} ${tall(it)}" } ?: "") },
+                    Column(Modifier.weight(1f).clearAndSetSemantics { contentDescription = "${m.naering.tekst} $tekst" + (m.tall?.takeIf { strek }?.let { ", mål ${m.retning.tekst.lowercase()} ${tall(it)} ${m.naering.enhet}" } ?: "") },
                         horizontalAlignment = Alignment.CenterHorizontally) {
                         if (strek) Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(if (m.tall != null) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent)) {
                             m.tall?.let { t -> Box(Modifier.fillMaxHeight().fillMaxWidth((x / t).toFloat().coerceIn(0f, 1f)).background(p.aksent2, RoundedCornerShape(3.dp))) }
