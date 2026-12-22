@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 2026-12-22 | Spill iPhone/Mac (ny app) og Gjøreliste iPhone/Mac | Ny app med bare spillene. Samme forside og spill som «Pausespill» i Gjøreliste; på den indre skjermen og Mac står lista til venstre og spillet til høyre. Appen åpner der han var. Fremgangen deles med Gjøreliste på samme enhet. Ingenting er endret i utseendet i Gjøreliste, og Ordet beholder sitt eget tastatur | Tor 22.12.2026 kl. 15:29: «Lag en egen spill app som er dedikert kun til spillene som er den som «eier» felleskoden som de andre henter spill fra». Kl. 15:30: «Nei da bygg uten iPhone tastatur». Angres: `git revert` av commiten | Spill 1.0.0 | Ny |
 | 2026-12-22 | Almanakk Mac | Hurtigvalget av kalender (Privat, Jobb, Kasserer, «Andre») står under tekstfeltet i «Ny hendelse» og i menylinja, som i skjemaet på iPhone | Tor 21.12.2026. Angres: `git revert` av commiten | 0.11.73 | Klar for opplasting |
 | 2026-12-22 | Brev Mac | «Fortsett i Regnskap» i «Betal i Fiken», som på iPhone | Likhetsregelen (Tor 2.12.2026); designfila sa «ikke på Mac» fordi Mac-appen ikke fantes. Ikke bestilt særskilt. Angres: `git revert` av commiten | 0.204 | Klar for opplasting |
 | 2026-12-22 | Brev og Regnskap iPhone/Mac (føringssiden) | Oransje linje når kontonummeret på fakturaen er et annet enn leverandøren har i Fiken, eller ugyldig | fe-regnskap-12 i feilregisteret. Angres: `git revert` av commiten | Regnskap iOS 2.48 / Mac 1.1.102, Brev iOS 0.246 / Mac 0.204 | Klar for opplasting |

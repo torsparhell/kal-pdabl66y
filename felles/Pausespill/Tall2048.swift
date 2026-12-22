@@ -132,7 +132,7 @@ struct TallSpillView: View {
             return .handled
         }
         .onAppear { fokus = true }
-        .onChange(of: t) { _, ny in PausespillLager.lagre("2048", ny) }
+        .pausespillLagres("2048", $t)
         .sensoryFeedback(.impact(weight: .light), trigger: trekk)
     }
 

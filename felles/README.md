@@ -75,12 +75,17 @@ Almanakk og Brev setter sitt eget oppsett ved oppstart i `Services/FellesOppsett
 Den filen har `@_exported import Felles`, så resten av appen ser typene uten egen `import`.
 De andre appene har bare `import Felles` i `<App>App.swift`, der `Krasjrapport.start(app:)` kalles.
 
-## Pausespill (`felles/Pausespill/`, fra 21.12.2026)
-Små spill å kaste bort fem minutter på (Tor 21.12.2026: «lag de spillene som en felles kodeblokk vi kan putte inn andre steder»):
-Ordet (norsk ordgjetting), Sudoku, Bokstavbrikker, 2048 og Minesveiper. Synkronisert mappe (som `felles/Kalender`), kompilert
-inn i **Gjøreliste iOS** og **Gjøreliste Mac**. Vis `PausespillView(farge: …)` – den har sin egen NavigationStack.
-Alt lagres i UserDefaults (`pausespill.*`), ingen nett og ingen KI. Ordlistene (`Ordlister.swift`) er laget av wordfreq (CC BY-SA 4.0).
-Vil en annen app ha spillene: legg mappa inn som synkronisert mappe og `"felles/Pausespill/**"` i workflowens `paths`.
+## Pausespill (`felles/Pausespill/`, fra 21.12.2026) – eies av appen Spill
+**Spill (`spill-ios/`, `spill-mac/`) eier denne mappa** (Tor 22.12.2026: «Lag en egen spill app som er dedikert kun til spillene som er den
+som «eier» felleskoden som de andre henter spill fra»). Nye spill og endringer hører til Spill – les `spill-ios/DESIGN.md` først. Andre apper
+henter spillene herfra og endrer dem ikke for seg selv.
+Spillene: Ordet (norsk ordgjetting), Sudoku, Bokstavbrikker, 2048 og Minesveiper. Synkronisert mappe (som `felles/Kalender`), kompilert
+inn i **Spill iOS/Mac** og **Gjøreliste iOS/Mac**, så en endring bygger alle fire. Spill viser `SpillForside`; andre apper viser
+`PausespillView(farge: …)`, som har sin egen NavigationStack. Radene og spillene er de samme.
+Alt lagres i app-gruppen `group.no.sparhell.gjoreliste` (`PausespillLager.swift`, nøklene `pausespill.*`), så appene på samme enhet deler
+fremgangen. Ingen nett og ingen KI. Ordlistene (`Ordlister.swift`) er laget av wordfreq (CC BY-SA 4.0).
+Vil en annen app ha spillene: legg mappa inn som synkronisert mappe, app-gruppen i rettighetene, `"felles/Pausespill/**"` i workflowens
+`paths`, og kall `PausespillLager.start()` når appen starter.
 
 ## Handle (`felles/Handle/`, fra 21.12.2026)
 Den delte dagligvarelista (Tor 21.12.2026, skisse 3A): `HandleLager` (data, kø uten nett med `Lagringsko`, hurtigbuffer i `handle-lager.json`),

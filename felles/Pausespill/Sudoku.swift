@@ -116,7 +116,7 @@ struct SudokuView: View {
         .focusEffectDisabled()
         .onKeyPress(phases: .down) { tast($0) }
         .onAppear { fokus = true }
-        .onChange(of: t) { _, ny in PausespillLager.lagre("sudoku", ny) }
+        .pausespillLagres("sudoku", $t)
         .sensoryFeedback(.success, trigger: t.ferdig)
         .task { if t.losning.isEmpty { nytt(0) } }
         .overlay(alignment: .bottom) {

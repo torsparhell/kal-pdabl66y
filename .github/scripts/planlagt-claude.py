@@ -400,6 +400,7 @@ RETTE_GRUPPER = {
     "hjem": ("('hjem')", "hjem-ios/ hjem-mac/ hjem-android/ hjem/", None),
     "ro": ("('ro')", "ro-ios/", None),
     "handle": ("('handle')", "handle-ios/ handle-mac/ handle-android/ felles/Handle/ felles/HandleWeb/ felles/HandleAndroid/", None),
+    "spill": ("('spill')", "spill-ios/ spill-mac/ felles/Pausespill/", None),
     "loft": ("('loft')", "loft-ios/", "bare Løft for iPhone (loft-ios) – Android og Elisabeths apper tas i en chat"),
 }
 

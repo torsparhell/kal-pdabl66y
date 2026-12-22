@@ -130,7 +130,7 @@ struct BrikkeView: View {
         .focusEffectDisabled()
         .onKeyPress(phases: .down) { tast($0) }
         .onAppear { fokus = true }
-        .onChange(of: t) { _, ny in PausespillLager.lagre("brikker", ny) }
+        .pausespillLagres("brikker", $t)
         .sensoryFeedback(.error, trigger: rist)
         .sensoryFeedback(.success, trigger: t.poeng)
         .sensoryFeedback(.selection, trigger: t.ord.count)

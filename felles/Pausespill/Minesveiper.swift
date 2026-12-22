@@ -85,7 +85,7 @@ struct MineView: View {
         .padding()
         .frame(maxWidth: 480)
         .frame(maxWidth: .infinity)
-        .onChange(of: t) { _, ny in PausespillLager.lagre("miner", ny) }
+        .pausespillLagres("miner", $t)
         .sensoryFeedback(.success, trigger: t.vunnet)
         .sensoryFeedback(.warning, trigger: t.tapt)
         .sensoryFeedback(.selection, trigger: t.flagg.count)

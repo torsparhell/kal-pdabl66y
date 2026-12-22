@@ -50,15 +50,14 @@ struct OrdetView: View {
         return l[Int(g.next() % UInt64(l.count))]
     }
     static func start() -> OrdetTilstand {
-        if let s = PausespillLager.les("ordet", OrdetTilstand.self) {
-            // Ny dag: nytt dagens ord, men rekka beholdes. Også etter «Nytt ord» i går, når det frie ordet er ferdig
-            // (gjennomgang 21.12.2026: før kom dagens ord aldri tilbake).
-            if s.dag != PausespillDag.iso && (s.dagens || s.ferdig) {
-                return OrdetTilstand(ord: dagensOrd(), dag: PausespillDag.iso, dagens: true, vunnetPaRad: s.vunnetPaRad)
-            }
-            return s
-        }
+        if let s = PausespillLager.les("ordet", OrdetTilstand.self) { return iDag(s) }
         return OrdetTilstand(ord: dagensOrd(), dag: PausespillDag.iso, dagens: true)
+    }
+    /// Ny dag: nytt dagens ord, men rekka beholdes. Også etter «Nytt ord» i går, når det frie ordet er ferdig
+    /// (gjennomgang 21.12.2026: før kom dagens ord aldri tilbake).
+    static func iDag(_ s: OrdetTilstand) -> OrdetTilstand {
+        guard s.dag != PausespillDag.iso && (s.dagens || s.ferdig) else { return s }
+        return OrdetTilstand(ord: dagensOrd(), dag: PausespillDag.iso, dagens: true, vunnetPaRad: s.vunnetPaRad)
     }
 
     var body: some View {
@@ -92,7 +91,7 @@ struct OrdetView: View {
         .focusEffectDisabled()
         .onKeyPress(phases: .down) { k in tast(k) }
         .onAppear { fokus = true; vist = t.gjetninger.count }
-        .onChange(of: t) { _, ny in PausespillLager.lagre("ordet", ny) }
+        .pausespillLagres("ordet", $t, klargjor: Self.iDag) { vist = $0.gjetninger.count }
         .sensoryFeedback(.error, trigger: rist)
         .sensoryFeedback(.success, trigger: t.vunnet)
     }

@@ -9,7 +9,7 @@ struct GjorelisteApp: App {
     @StateObject private var store = Store.shared
     @UIApplicationDelegateAdaptor(GjorelisteAppDelegate.self) private var appDelegate
 
-    init() { VarselKnapper.registrer(); Krasjrapport.start(app: "gjoreliste"); Feillogg.tilgang = { try? await API.shared.token() }; Klokke.shared.start(); Store.koblHandle() }
+    init() { VarselKnapper.registrer(); Krasjrapport.start(app: "gjoreliste"); Feillogg.tilgang = { try? await API.shared.token() }; Klokke.shared.start(); Store.koblHandle(); PausespillLager.start() }
     @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
