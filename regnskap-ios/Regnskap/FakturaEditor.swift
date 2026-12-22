@@ -13,6 +13,9 @@ struct FakturaMal: Identifiable {
     var utkastId: Int?
     var utkastUuid: String?
     var dato: Date?
+    /// Avtrykket av utkastet slik Fiken hadde det sist vi leste eller lagret det (fra serveren). Er det endret på en annen
+    /// enhet imens, sier serveren fra i stedet for å skrive over (feiljakt 2026-12-22-ko-regnskap-13)
+    var avtrykk: String?
     /// Vedleggene på utkastet i Fiken (navnelister, kvitteringer) – Tor 15.12.2026
     var vedlegg: [UtkastVedlegg] = []
 
@@ -22,6 +25,7 @@ struct FakturaMal: Identifiable {
     init(utkast u: J) {
         utkastId = u["id"].i
         utkastUuid = u["uuid"].s
+        avtrykk = u["avtrykk"].s
         kundeId = u["kunde_id"].i
         dato = dag(u["dato"].s)
         dagerForfall = u["dager_forfall"].i ?? 14
@@ -68,6 +72,11 @@ struct LinjeUtkast: Identifiable, Equatable {
     var produktId: Int?
     /// Plassen linja har i Fiken-utkastet, så autolagringen beholder rabatt og kommentar (feiljakt 2026-12-13-gk-regnserver-04)
     var fikenNr: Int? = nil
+
+    /// Helt tom, ny linje i appen – hindrer ikke at resten av utkastet lagres
+    var erTom: Bool { fikenNr == nil && tekst.trimmingCharacters(in: .whitespaces).isEmpty && pris.trimmingCharacters(in: .whitespaces).isEmpty }
+    /// Kan lagres i Fiken: tekst, antall og pris er fylt ut
+    var erHel: Bool { !tekst.isEmpty && tolkBelop(antall) != nil && tolkBelop(pris) != nil }
 
     var sum: Double { (tolkBelop(antall) ?? 0) * (tolkBelop(pris) ?? 0) }
 }
@@ -234,7 +243,18 @@ struct FakturaEditor: View {
             await lagreUtkast()
         }
         .onDisappear {
-            if erUtkast, lagetId == nil, lagretNokkel != nil, lagretNokkel != lagreNokkel { Task { await lagreUtkast() } }
+            guard erUtkast, lagetId == nil, lagretNokkel != nil, lagretNokkel != lagreNokkel else { return }
+            Task {
+                // En lagring som pågår tar med siste endring selv; vent på den
+                var runder = 0
+                while lagrer && runder < 450 { try? await Task.sleep(for: .milliseconds(100)); runder += 1 }
+                if lagretNokkel != lagreNokkel { await lagreUtkast() }
+                // Siden er lukket: det som ikke ble lagret, må ses i appens banner, ikke forsvinne (feiljakt 2026-12-22-ko-regnskap-21)
+                if lagretNokkel != lagreNokkel, lagetId == nil {
+                    store.feil = "Siste endring i fakturautkastet til \(kunde?.navn ?? "kunden") ble ikke lagret i Fiken: "
+                        + (lagreFeil ?? "en linje mangler tekst, antall eller pris.")
+                }
+            }
         }
     }
 
@@ -244,7 +264,8 @@ struct FakturaEditor: View {
             "dato": isoTekst(dato), "dager_forfall": mal.dagerForfall, "tekst": mal.tekst,
             "deres_ref": mal.deresRef, "var_ref": mal.varRef,
         ]
-        body["linjer"] = mal.linjer.map { l -> [String: Any] in
+        if let a = mal.avtrykk { body["avtrykk"] = a }
+        body["linjer"] = mal.linjer.filter { !$0.erTom }.map { l -> [String: Any] in
             var x: [String: Any] = ["tekst": l.tekst, "antall": tolkBelop(l.antall) ?? 1, "enhetspris": tolkBelop(l.pris) ?? 0, "mva": l.mva.rawValue]
             if let k = l.konto { x["konto"] = k }
             if let p = l.produktId { x["produkt_id"] = p }
@@ -254,27 +275,40 @@ struct FakturaEditor: View {
         return body
     }
 
+    private var kanLagres: Bool {
+        let l = mal.linjer.filter { !$0.erTom }
+        return !l.isEmpty && l.allSatisfy(\.erHel)
+    }
+
     /// Lagrer utkastet i Fiken. Halvferdige linjer (uten tekst eller beløp) venter til de er fylt ut.
     private func lagreUtkast() async {
         guard erUtkast, !lagrer else { return }
-        guard mal.linjer.allSatisfy({ !$0.tekst.isEmpty && tolkBelop($0.antall) != nil && tolkBelop($0.pris) != nil }) else { return }
+        guard kanLagres else { return }
         lagrer = true
         defer { lagrer = false }
         // Endret Tor noe mens lagringen gikk, lagres det også – før ble den endringen liggende til neste tastetrykk
         // (feiljakt 13.12.2026). Høyst tre runder, så en evig endring ikke holder lagringen i gang.
         for _ in 0..<3 {
             let nokkel = lagreNokkel
+            let sendte = mal.linjer.filter { !$0.erTom }.map(\.id)
             do {
                 let svar = try await API.faktura("utkast_lagre", utkastBody, timeout: 45)
                 if let u = svar["uuid"].s { mal.utkastUuid = u }
+                mal.avtrykk = svar["avtrykk"].s
+                // Linjene har nå plassene de ble sendt i. Før beholdt de plassen fra åpningen: var en linje slettet, tok neste
+                // lagring rabatt og kommentar fra feil linje (feiljakt 2026-12-22-ko-regnskap-22)
+                for (nr, id) in sendte.enumerated() {
+                    if let i = mal.linjer.firstIndex(where: { $0.id == id }) { mal.linjer[i].fikenNr = nr }
+                }
                 lagretNokkel = nokkel
                 lagreFeil = nil
             } catch {
+                // Uvisst om lagringen kom fram: da vet vi ikke hva Fiken har, og kan ikke melde konflikt med oss selv
+                if FikenWeb.uklart(error) { mal.avtrykk = nil }
                 lagreFeil = norskFeil(error)
                 return
             }
-            guard lagreNokkel != nokkel, lagetId == nil, !sender,
-                  mal.linjer.allSatisfy({ !$0.tekst.isEmpty && tolkBelop($0.antall) != nil && tolkBelop($0.pris) != nil }) else { return }
+            guard lagreNokkel != nokkel, lagetId == nil, !sender, kanLagres else { return }
         }
     }
 

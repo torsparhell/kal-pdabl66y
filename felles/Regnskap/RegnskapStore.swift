@@ -46,7 +46,8 @@ final class Store: ObservableObject {
         guard innlogget else { return }
         if laster {
             lastIgjen = true
-            while laster { try? await Task.sleep(for: .milliseconds(150)) }
+            // Avbrytes oppgaven, gir sleep seg med en gang – uten sjekken gikk løkka i tomgang (feiljakt 2026-12-22-ko-regnskap-10)
+            while laster, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(150)) }
             return
         }
         laster = true

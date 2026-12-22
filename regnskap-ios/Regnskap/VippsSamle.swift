@@ -104,6 +104,11 @@ struct VippsOmforVenter {
         let liste: [[String: Any]] = v.map { ["navn": $0.navn, "dato": $0.dato, "linjer": $0.linjer, "ider": $0.ider] }
         UserDefaults.standard.set(liste, forKey: nokkel)
     }
+
+    /// Tar én jobb ut av lageret rett før den sendes, så den aldri føres to ganger om appen lukkes mens Fiken svarer
+    static func taUt(_ j: VippsOmforVenter) {
+        lagre(alle().filter { !($0.navn == j.navn && $0.dato == j.dato && Set($0.ider) == Set(j.ider)) })
+    }
 }
 
 struct VippsSamleView: View {
@@ -289,6 +294,9 @@ struct VippsSamleView: View {
             do {
                 try await forInntekt(r)
                 fort.append(r)
+                // Lagres med en gang: lukkes appen før overføringen, ligger den klar under «Prøv igjen» neste gang – før var
+                // inntekten ført og overføringen glemt uten at noe sa fra (feiljakt 2026-12-22-ko-regnskap-23)
+                VippsOmforVenter.lagre(venter + jobber(fort))
                 m.gi(r.linje, pts: Okttype.klare.poeng)
             } catch {
                 feilet.append("Utb. \(r.oppgjor.utbetalingsnr): \(norskFeil(error))")
@@ -296,24 +304,9 @@ struct VippsSamleView: View {
             }
         }
         // Ett internt bilag per arrangement for det som ble ført
-        var arr: [String: [VippsOppgjor]] = [:]
-        for r in fort { for d in r.oppgjor.deler { arr[d.arrangement, default: []].append(r.oppgjor) } }
-        var jobber: [VippsOmforVenter] = []
-        for (navn, oppgjor) in arr.sorted(by: { $0.key < $1.key }) {
-            let linjer: [[String: Any]] = oppgjor.flatMap { o in
-                let kunDette = VippsOppgjor(utbetalingsnr: o.utbetalingsnr, vippsnr: o.vippsnr,
-                                            deler: o.deler.filter { $0.arrangement == navn }, salgsdager: nil)
-                return kunDette.linjer(fra: "3908", til: "6861").map { l in
-                    var l = l
-                    l["tekst"] = "\(l["tekst"] as? String ?? "Vipps \(navn)") · utb. \(o.utbetalingsnr)"
-                    return l
-                }
-            }
-            let medHer = fort.filter { $0.oppgjor.deler.contains { $0.arrangement == navn } }
-            let dato = medHer.map(\.linje.dato).max() ?? idagTekst()
-            jobber.append(VippsOmforVenter(navn: navn, dato: dato, linjer: linjer, ider: medHer.map(\.id)))
-        }
-        let (omforFeil, igjen) = await kjorOmfor(jobber)
+        let nye = jobber(fort)
+        VippsOmforVenter.lagre(venter + nye)
+        let (omforFeil, igjen) = await kjorOmfor(nye)
         feilet += omforFeil
         venter += igjen
         VippsOmforVenter.lagre(venter)
@@ -328,6 +321,27 @@ struct VippsSamleView: View {
             if rader.isEmpty { lukk() }
         } else {
             feil = (fort.isEmpty ? "" : "\(fort.count) er ført. ") + "Feil: " + feilet.joined(separator: " · ")
+        }
+    }
+
+    /// Overføringene for linjene som er ført: ett internt bilag per arrangement og regnskapsår. Utbetalinger fra desember og
+    /// januar går hver for seg – samlet ble alt ført på den siste datoen, altså i feil år (feiljakt 2026-12-22-ko-regnskap-24)
+    private func jobber(_ fort: [VippsRad]) -> [VippsOmforVenter] {
+        struct Gruppe: Hashable { let navn: String; let aar: String }
+        var arr: [Gruppe: [VippsRad]] = [:]
+        for r in fort { for d in r.oppgjor.deler { arr[Gruppe(navn: d.arrangement, aar: String(r.linje.dato.prefix(4))), default: []].append(r) } }
+        return arr.sorted { ($0.key.navn, $0.key.aar) < ($1.key.navn, $1.key.aar) }.map { g, rader in
+            let navn = g.navn
+            let linjer: [[String: Any]] = rader.map(\.oppgjor).flatMap { o in
+                let kunDette = VippsOppgjor(utbetalingsnr: o.utbetalingsnr, vippsnr: o.vippsnr,
+                                            deler: o.deler.filter { $0.arrangement == navn }, salgsdager: nil)
+                return kunDette.linjer(fra: "3908", til: "6861").map { l in
+                    var l = l
+                    l["tekst"] = "\(l["tekst"] as? String ?? "Vipps \(navn)") · utb. \(o.utbetalingsnr)"
+                    return l
+                }
+            }
+            return VippsOmforVenter(navn: navn, dato: rader.map(\.linje.dato).max() ?? idagTekst(), linjer: linjer, ider: rader.map(\.id))
         }
     }
 
@@ -359,6 +373,7 @@ struct VippsSamleView: View {
         var igjen: [VippsOmforVenter] = []
         for j in jobber {
             framdrift = "Flytter \(j.navn) til Arrangementer"
+            VippsOmforVenter.taUt(j)
             do {
                 let svar = try await API.handling("omfor", ["dato": j.dato, "tekst": "Vipps \(j.navn) – overført fra Vipps-salg",
                                                             "linjer": j.linjer, "vipps_arrangement": [j.navn]])
@@ -370,6 +385,7 @@ struct VippsSamleView: View {
                 } else {
                     feilet.append("Overføringen til Arrangementer for \(j.navn) feilet: \(norskFeil(error)). Inntektene er ført – Prøv igjen gjør bare overføringen.")
                     igjen.append(j)
+                    VippsOmforVenter.lagre(VippsOmforVenter.alle() + [j])   // tilbake i lageret med en gang
                 }
             }
         }

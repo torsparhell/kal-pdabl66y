@@ -144,7 +144,7 @@ final class KlareBilagModell: ObservableObject {
                 antall += nye.count
                 // Også innbetalinger: returer/refusjoner kobles av serveren (regnskap_kobling, 0.83)
                 linjer += nye.filter { !$0.ignorert }.map { ($0, konto) }
-                if nye.isEmpty || antall >= (s["totalResults"].i ?? 0) { break }
+                if nye.isEmpty || antall >= (s["totalResults"].i ?? .max) { break }   // ukjent antall: les til en tom side
                 side += 1
             }
         }

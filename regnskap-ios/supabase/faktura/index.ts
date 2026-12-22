@@ -15,7 +15,7 @@
 import postgres from "npm:postgres@3.4.5";
 import { fikenFeiltekst } from "../_felles/fiken-feil.ts";
 
-const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 2 });
+const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 4 });
 const SUPA = Deno.env.get("SUPABASE_URL")!;
 const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const FIKEN = "https://api.fiken.no/api/v2/companies/lokomotivpersonalets-forening-oslo";
@@ -258,9 +258,11 @@ async function opprettFraUtkast(b: any) {
   const r = await fiken(`invoices/drafts/${id}/createInvoice`, { method: "POST" });
   const fakturaId = Number(idFraLocation(r));
   if (!fakturaId) throw new Feil("Fiken opprettet trolig fakturaen, men sa ikke hvilken – sjekk i Fiken før du prøver igjen", 502);
-  const f = await faktura(fakturaId);
+  // Fakturaen er laget: feiler bare oppslaget av nummeret, skal det ikke se ut som om opprettingen feilet (feiljakt 2026-12-22-ko-regnskap-15)
+  let nr: unknown = null;
+  try { nr = (await faktura(fakturaId)).invoiceNumber ?? null; } catch (e) { console.error("fakturanummer", (e as Error).message); }
   try { await sql`select fiken.kjor()`; } catch { /* synken tar den neste gang */ }
-  return { ok: true, faktura_id: fakturaId, fakturanr: f.invoiceNumber ?? null };
+  return { ok: true, faktura_id: fakturaId, fakturanr: nr };
 }
 
 /** Legger kvitteringene ved fakturaen. Bare filer fra Fiken, og bare de fakturaen ikke har fra før. */
@@ -286,7 +288,11 @@ async function leggVed(b: any) {
     const bytes = new Uint8Array(await r.arrayBuffer());
     const type = r.headers.get("content-type") ?? "application/pdf";
     // Fiken godtar bare .pdf, .png, .jpg, .jpeg og .gif
-    if (!/\.(pdf|png|jpe?g|gif)$/i.test(navn)) navn += type.includes("png") ? ".png" : type.includes("jpeg") ? ".jpg" : type.includes("gif") ? ".gif" : ".pdf";
+    if (!/\.(pdf|png|jpe?g|gif)$/i.test(navn)) {
+      navn += type.includes("png") ? ".png" : type.includes("jpeg") ? ".jpg" : type.includes("gif") ? ".gif" : ".pdf";
+      // Fila ligger i Fiken med endelsen: sjekk på nytt, ellers la «Prøv igjen» den ved en gang til (feiljakt 2026-12-22-ko-regnskap-14)
+      if (har.has(navn)) continue;
+    }
     const fd = new FormData();
     fd.append("filename", navn);
     fd.append("file", new Blob([bytes], { type }), navn);
@@ -347,6 +353,19 @@ function sendefeilNorsk(e: unknown): string {
     return `Fiken avviste sendingen (feil ${kode})`;
   }
   return "ukjent feil ved sendingen";
+}
+
+/** Bare én sending om gangen per faktura (feiljakt 2026-12-22-ko-regnskap-16): iPhone og Mac samtidig passerte før begge sjekken
+ *  «alt sendt», og kunden kunne få fakturaen to ganger. Låsen ligger i databasen og slippes når forbindelsen lukkes. */
+async function sendLast(b: any) {
+  const nokkel = "regnskap-faktura-send:" + Number(b.faktura_id);
+  const f = await sql.reserve();
+  try {
+    const [l] = await f`select pg_try_advisory_lock(hashtext(${nokkel})) as ok`;
+    if (!l?.ok) throw new Feil("Fakturaen sendes alt fra en annen enhet. Vent litt og åpne den på nytt.", 409);
+    try { return await send(b); }
+    finally { try { await f`select pg_advisory_unlock(hashtext(${nokkel}))`; } catch { /* slippes når forbindelsen lukkes */ } }
+  } finally { f.release(); }
 }
 
 /** Sender fakturaen med vedleggene. EHF går til kundens organisasjonsnummer (EHF har ingen melding). */
@@ -436,6 +455,19 @@ async function utkastMedSjekk(b: any) {
   return { id, u };
 }
 
+/** Avtrykk av det appen kan endre i utkastet. Appen får det med utkastet og sender det tilbake ved lagring, så vi ser om
+ *  utkastet er endret på en annen enhet eller i Fiken imens (feiljakt 2026-12-22-ko-regnskap-13). */
+async function avtrykkAv(u: any): Promise<string> {
+  const felt = [
+    u.issueDate ?? "", Number(u.daysUntilDueDate ?? 14), Number(u.customerId ?? u.customers?.[0]?.contactId ?? 0),
+    u.invoiceText ?? "", u.yourReference ?? "", u.ourReference ?? "",
+    ((u.lines ?? []) as any[]).map((l) => [l.description ?? "", Number(l.quantity ?? 1), Number(l.unitPrice ?? 0), l.vatType ?? "",
+                                          String(l.incomeAccount ?? ""), Number(l.productId ?? 0)]),
+  ];
+  const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(felt)));
+  return [...new Uint8Array(h)].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+
 async function utkastListe() {
   const liste = (await (await fiken("invoices/drafts?pageSize=100")).json()) as any[];
   return {
@@ -459,7 +491,7 @@ async function utkastHent(b: any) {
     vedlegg = v.filter((a) => a.downloadUrl).map((a) => ({ navn: String(a.filename ?? "Vedlegg"), url: String(a.downloadUrl) }));
   } catch { /* lista mangler, utkastet åpnes likevel */ }
   return {
-    vedlegg,
+    vedlegg, avtrykk: await avtrykkAv(u),
     ok: true, id, uuid: u.uuid, kunde_id: u.customers?.[0]?.contactId ?? null, dato: u.issueDate ?? null,
     dager_forfall: u.daysUntilDueDate ?? 14, tekst: u.invoiceText ?? "", deres_ref: u.yourReference ?? "", var_ref: u.ourReference ?? "",
     linjer: ((u.lines ?? []) as any[]).map((l, nr) => ({
@@ -544,9 +576,17 @@ async function utkastLagre(b: any) {
   if (b.tekst) body.invoiceText = String(b.tekst);
   if (b.deres_ref) body.yourReference = String(b.deres_ref);
   if (b.var_ref) body.ourReference = String(b.var_ref);
+  // Endret et annet sted siden appen hentet det: ikke skriv over. Er innholdet alt likt det appen vil lagre (forrige forsøk kom
+  // fram uten at appen fikk svaret), er det ingen konflikt. Eldre apper sender ikke avtrykk og lagrer som før.
+  if (b.avtrykk) {
+    const naa = await avtrykkAv(u);
+    if (naa !== String(b.avtrykk) && naa !== await avtrykkAv(body)) {
+      throw new Feil("Utkastet er endret på en annen enhet eller i Fiken etter at du åpnet det her. Lukk det og åpne det på nytt.", 409);
+    }
+  }
   await fiken(`invoices/drafts/${id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const ny = await (await fiken(`invoices/drafts/${id}`)).json();
-  return { ok: true, uuid: ny.uuid ?? u.uuid, sum: sumAv(ny) };
+  return { ok: true, uuid: ny.uuid ?? u.uuid, sum: sumAv(ny), avtrykk: await avtrykkAv(ny) };
 }
 
 async function utkastSlett(b: any) {
@@ -565,7 +605,7 @@ Deno.serve(async (req) => {
       case "dokumentasjon": return json(await dokumentasjon(b));
       case "opprett_fra_utkast": return json(await opprettFraUtkast(b));
       case "legg_ved": return json(await leggVed(b));
-      case "send": return json(await send(b));
+      case "send": return json(await sendLast(b));
       case "usendte": return json(await usendte());
       case "kvittering_filer": return json(await kvitteringFiler(b));
       case "utkast_liste": return json(await utkastListe());

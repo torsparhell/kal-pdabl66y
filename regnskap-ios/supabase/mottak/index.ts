@@ -309,11 +309,31 @@ Deno.serve(async (req) => {
       const inn = await req.json().catch(() => ({}));
       if (handling === "epost-sok") return Response.json(await epostSok(inn), { headers: cors });
       if (handling === "kurs-epost") return Response.json(await kursEpost(inn), { headers: cors });
-      const v = await epostVedlegg(Number(inn.uid), Number(inn.indeks ?? 0));
+      // auto: appen henter bilaget selv når banklinja åpnes. Merket ligger på serveren, så iPhone og Mac ikke legger samme
+      // vedlegg i Fiken-innboksen hver sin gang (feiljakt 2026-12-22-ko-regnskap-17). Trykker Tor selv, sendes det som før.
+      const uid = Number(inn.uid), indeks = Number(inn.indeks ?? 0);
+      const auto = handling === "epost-til-fiken" && inn.auto === true;
+      if (auto) {
+        const [alt] = await sql`select filnavn from public.regnskap_epost_vedlegg where uid = ${uid} and indeks = ${indeks} and sendt_fiken is not null`;
+        if (alt) return Response.json({ ok: true, filnavn: alt.filnavn, fantes: true }, { headers: cors });
+      }
+      const v = await epostVedlegg(uid, indeks);
       if (handling === "epost-fil") {
         return new Response(v.bytes, { headers: { ...cors, "content-type": v.mime, "x-filnavn": encodeURIComponent(v.filnavn) } });
       }
-      await tilFikenInnboks(v.bytes, v.mime, v.filnavn, v.beskrivelse);
+      const [tatt] = await sql`update public.regnskap_epost_vedlegg set sendt_fiken = now()
+        where uid = ${uid} and indeks = ${indeks} and (${!auto} or sendt_fiken is null) returning uid`;
+      if (auto && !tatt) {
+        // Den andre enheten tok det mens e-posten ble hentet (finnes ikke raden i indeksen, sendes det som før)
+        const [rad] = await sql`select 1 as x from public.regnskap_epost_vedlegg where uid = ${uid} and indeks = ${indeks}`;
+        if (rad) return Response.json({ ok: true, filnavn: v.filnavn, fantes: true }, { headers: cors });
+      }
+      try { await tilFikenInnboks(v.bytes, v.mime, v.filnavn, v.beskrivelse); }
+      catch (e) {
+        // Avvist av Fiken: ikke sendt, ta merket bort. Uvisst: merket står, så det ikke sendes blindt på nytt.
+        if (tatt && !uvisst(e)) await sql`update public.regnskap_epost_vedlegg set sendt_fiken = null where uid = ${uid} and indeks = ${indeks}`;
+        throw e;
+      }
       return Response.json({ ok: true, filnavn: v.filnavn }, { headers: cors });
     } catch (e) {
       return Response.json({ feil: (e as Error).message }, { status: e instanceof SvarFeil ? e.status : 500, headers: cors });

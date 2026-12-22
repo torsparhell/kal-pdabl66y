@@ -389,7 +389,15 @@ final class SkjultKall: NSObject, WKNavigationDelegate {
             clearTimeout(tid);
         }
         """
-        let svar = try await w.callAsyncJavaScript(js, arguments: ["metode": metode, "sti": sti, "body": tekst ?? NSNull()], contentWorld: .page)
+        let svar: Any?
+        do {
+            svar = try await w.callAsyncJavaScript(js, arguments: ["metode": metode, "sti": sti, "body": tekst ?? NSNull()], contentWorld: .page)
+        } catch {
+            // Nettvisningen stoppet midt i kallet: et skrivekall kan være utført i Fiken likevel
+            klar = false; self.w = nil
+            guard metode != "GET" else { throw error }
+            throw FikenWeb.Feil(errorDescription: "Fiken svarte ikke. Sjekk i Fiken om det ble utført før du prøver igjen.", kode: 504, uvisst: true)
+        }
         let d = svar as? [String: Any]
         let kode = (d?["kode"] as? NSNumber)?.intValue ?? 0
         let innhold = d?["tekst"] as? String ?? ""
@@ -399,7 +407,9 @@ final class SkjultKall: NSObject, WKNavigationDelegate {
         }
         guard (200..<300).contains(kode) else {
             if kode == 401 || kode == 403 { klar = false; self.w = nil }
-            throw FikenWeb.Feil(errorDescription: "Fiken avviste kallet (\(kode))\(innhold.isEmpty || innhold.hasPrefix("<") ? "" : ": " + innhold.prefix(200)).")
+            // Koden følger med: uten den så en 5xx herfra ut som en sikker avvisning, og et nytt trykk kunne føre to ganger
+            // (feiljakt 2026-12-22-ko-regnskap-11)
+            throw FikenWeb.Feil(errorDescription: "Fiken avviste kallet (\(kode))\(innhold.isEmpty || innhold.hasPrefix("<") ? "" : ": " + innhold.prefix(200)).", kode: kode)
         }
         if innhold.isEmpty { return J(nil) }
         return J(try? JSONSerialization.jsonObject(with: Data(innhold.utf8), options: [.fragmentsAllowed]))

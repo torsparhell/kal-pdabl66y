@@ -832,7 +832,7 @@ struct BokforView: View {
                 let nye = s["data"].a.map(Banklinje.init)
                 antall += nye.count
                 for l in nye where passer(l) { funnet.append(Kandidat(linje: l, konto: konto)) }
-                if nye.isEmpty || antall >= (s["totalResults"].i ?? 0) { break }
+                if nye.isEmpty || antall >= (s["totalResults"].i ?? .max) { break }   // ukjent antall: les til en tom side
                 side += 1
             }
         }

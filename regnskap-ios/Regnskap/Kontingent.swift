@@ -578,6 +578,8 @@ struct KontingentView: View {
             } else if let naarFerdig { naarFerdig(ferdig) } else { lukk() }
         } catch {
             feil = ferdig > 0 ? "\(ferdig) klubber ble registrert før feilen: \(norskFeil(error))" : norskFeil(error)
+            // Manglet arket på noen av dem som ble ført, må det også ses – de står ikke i lista lenger (feiljakt 2026-12-22-ko-regnskap-20)
+            if !utenBilag.isEmpty { feil = (feil ?? "") + " Arket ble heller ikke lagt ved for \(utenBilag.joined(separator: ", ")). Legg det ved i Fiken." }
             Task { await store.last() }
         }
     }
