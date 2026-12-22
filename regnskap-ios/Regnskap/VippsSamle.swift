@@ -108,10 +108,10 @@ struct VippsOmforVenter {
         UserDefaults.standard.set(liste, forKey: nokkel)
     }
 
-    /// Tar én jobb ut av lageret rett før den sendes, så den aldri føres to ganger om appen lukkes mens Fiken svarer
-    static func taUt(_ j: VippsOmforVenter) {
-        lagre(alle().filter { !($0.navn == j.navn && $0.dato == j.dato && Set($0.ider) == Set(j.ider)) })
-    }
+    /// Én nøkkel per banklinje og arrangement. Serveren reserverer dem før den fører, så et nytt forsøk aldri fører overføringen to
+    /// ganger – heller ikke når appen ble lukket mens Fiken svarte. Derfor blir jobben stående i lageret til svaret er kommet;
+    /// før ble den tatt ut på forhånd og glemt (feiljakt 2026-12-22-ko4-regnskap-2)
+    static func nokkel(linje: Int, arrangement: String) -> String { "vipps:\(linje):\(arrangement)" }
 }
 
 struct VippsSamleView: View {
@@ -381,10 +381,10 @@ struct VippsSamleView: View {
         var igjen: [VippsOmforVenter] = []
         for j in jobber {
             framdrift = "Flytter \(j.navn) til Arrangementer"
-            VippsOmforVenter.taUt(j)
             do {
                 let svar = try await API.handling("omfor", ["dato": j.dato, "tekst": "Vipps \(j.navn) – overført fra Vipps-salg",
-                                                            "linjer": j.linjer, "vipps_arrangement": [j.navn]])
+                                                            "linjer": j.linjer, "vipps_arrangement": [j.navn],
+                                                            "nokler": j.ider.map { VippsOmforVenter.nokkel(linje: $0, arrangement: j.navn) }])
                 if let f = svar.bilag_feil, !f.isEmpty { feilet.append("Vipps-bilaget for \(j.navn): \(f.joined(separator: "; "))") }
             } catch {
                 if FikenWeb.uklart(error) {
@@ -393,7 +393,6 @@ struct VippsSamleView: View {
                 } else {
                     feilet.append("Overføringen til Arrangementer for \(j.navn) feilet: \(norskFeil(error)). Inntektene er ført – Prøv igjen gjør bare overføringen.")
                     igjen.append(j)
-                    VippsOmforVenter.lagre(VippsOmforVenter.alle() + [j])   // tilbake i lageret med en gang
                 }
             }
         }

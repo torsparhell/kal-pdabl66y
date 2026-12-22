@@ -83,7 +83,7 @@ struct VedtakSeksjon: View {
     static func hent(_ linje: Banklinje, mottaker: String?) async -> [Vedtakstreff]? {
         guard linje.belop < 0 else { return [] }
         let navn = [mottaker, BanklinjeTopp.navnIBankteksten(linje.tekst)].compactMap { $0 }
-        guard let d = try? await API.rpc("regnskap_vedtak_sok", ["p_belop": abs(linje.belop), "p_dato": String(linje.dato.prefix(10)), "p_navn": navn]),
+        guard let d = try? await API.rpc("regnskap_vedtak_sok", ["p_belop": abs(linje.kroner), "p_dato": String(linje.dato.prefix(10)), "p_navn": navn]),
               let alle = try? JSONDecoder().decode([Vedtakstreff].self, from: d) else { return nil }
         return Array(alle.filter { $0.belop_treff == true || ($0.poeng ?? 0) >= 4 }.prefix(3))
     }

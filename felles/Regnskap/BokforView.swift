@@ -1,4 +1,5 @@
 import SwiftUI
+import CryptoKit
 import Felles
 
 /// Hvor bilaget kommer fra
@@ -856,7 +857,8 @@ struct BokforView: View {
         // Faktura i euro: kortkjøpet står i kroner, men banken skriver «EUR 124.10» i teksten (Tor 11.12.2026)
         let passer: (Banklinje) -> Bool = { l in
             guard l.belop < 0, (valuta.map { v in l.valutaBelop.map { $0.kode == v && abs($0.belop - abs(b)) < 0.01 } ?? false }
-                                ?? (abs(abs(l.belop) - abs(b)) < 0.01)) else { return false }
+                                // Bilag i kroner mot kronene banken trakk, ikke mot valutabeløpet (feiljakt 2026-12-22-ko4-regnskap-1)
+                                ?? (abs(abs(l.kroner) - abs(b)) < 0.01)) else { return false }
             guard let d = dag(l.dato) else { return false }
             return d >= fra && d <= til
         }
@@ -917,6 +919,15 @@ struct BokforView: View {
         if !kid.isEmpty { body["kid"] = kid }
         if let id = kilde.bilagId { body["document_id"] = id }
         if let id = kilde.vedleggId { body["vedlegg_id"] = id }
+        // Fra Brev ligger PDF-en bare i appen: send fingeravtrykket, så serveren ser om samme fil alt er registrert
+        // (feiljakt 2026-12-22-ko4-regnskap-7). Bilag fra Fiken og Supabase leser serveren selv.
+        if let id = kilde.lokalId {
+            body["filnavn"] = kilde.navn
+            if let fil = try? await FilHenter.hent(bilag: nil, vedlegg: nil, navn: kilde.navn, lokal: id) {
+                let innhold = await fil.lesData()
+                if !innhold.isEmpty { body["sha256"] = SHA256.hash(data: innhold).map { String(format: "%02x", $0) }.joined() }
+            }
+        }
         do {
             let svar = try await API.handling("bokfor_kjop", body)
             Autolagring.slett(autolagringId)

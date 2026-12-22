@@ -18,7 +18,7 @@ extension SuperforingModell {
         let navn = (u.kunde ?? "").lowercased().split { !$0.isLetter }.map(String.init).filter { $0.count >= 4 }
         let kid = (u.kid ?? "").filter(\.isNumber)
         var beste: (LinjeTreff, Int)?
-        for l in linjer where !l.ignorert && l.belop > 0 && abs(l.belop - rest) < 0.005 && l.dato >= (u.utstedt ?? "") {
+        for l in linjer where !l.ignorert && l.belop > 0 && abs(l.kroner - rest) < 0.005 && l.dato >= (u.utstedt ?? "") {
             let tekst = (l.tittel + " " + l.tekst + " " + (l.mottaker ?? "")).lowercased()
             var poeng = 1
             var grunner = ["Samme beløp"]
@@ -37,7 +37,7 @@ extension SuperforingModell {
         guard let belop = k.belop, belop > 0 else { return nil }
         let navn = (k.leverandor ?? "").lowercased().split { !$0.isLetter }.map(String.init).filter { $0.count >= 4 }
         var beste: (LinjeTreff, Int)?
-        for l in linjer where !l.ignorert && l.belop < 0 && abs(-l.belop - belop) < 0.005 && l.dato >= (k.dato ?? "") {
+        for l in linjer where !l.ignorert && l.belop < 0 && abs(-l.kroner - belop) < 0.005 && l.dato >= (k.dato ?? "") {
             let tekst = (l.tittel + " " + l.tekst + " " + (l.mottaker ?? "")).lowercased()
             var poeng = 1
             var grunner = ["Samme beløp"]

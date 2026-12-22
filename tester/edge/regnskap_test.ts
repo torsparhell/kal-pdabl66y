@@ -39,7 +39,7 @@ const laget = (sti: string) => new Response(null, { status: 201, headers: { loca
 
 Deno.test("bokforKjop: linjer i øre med mva, KID uten mellomrom, forfall faller tilbake til fakturadato", async () => {
   const m = await hent(R + "index.ts", ["bokforKjop"], { "npm:postgres": postgres });
-  const f = fiken(() => laget("purchases/77"));
+  const f = fiken((metode) => metode === "GET" ? new Response("[]") : laget("purchases/77"));
   try {
     const r = await m.bokforKjop({ kontakt_id: 5, dato: "2026-12-31", kid: "1234 5678 903", fakturanr: 42,
       linjer: [{ belop: 1250, mva: "HIGH", konto: 6860, tekst: "Leie" }, { belop: 99.9, konto: 7140 }] });
@@ -49,6 +49,32 @@ Deno.test("bokforKjop: linjer i øre med mva, KID uten mellomrom, forfall faller
     lik(b.lines, [{ description: "Leie", account: "6860", vatType: "HIGH", netPrice: 100000, vat: 25000 },
       { description: "", account: "7140", vatType: "NONE", netPrice: 9990, vat: 0 }]);
   } finally { f.slutt(); }
+});
+
+// Samme regning skal ikke registreres eller betales to ganger (feiljakt 2026-12-22-ko4-regnskap-7). Regelen selv: regnskap-ios/supabase/tester
+const iFiken = (id: number, betalt: boolean, nr = "600755") => ({ purchaseId: id, date: "2026-12-01", identifier: nr, paid: betalt,
+  supplier: { contactId: 5, name: "Eksempel AS" }, lines: [{ netPrice: 10000, vat: 0 }], purchaseAttachments: [] });
+
+Deno.test("bokforKjop: er regningen registrert fra før, eller svarer ikke Fiken, lages ikke et kjøp til", async () => {
+  const m = await hent(R + "index.ts", ["bokforKjop"], { "npm:postgres": postgres });
+  const b = { kontakt_id: 5, dato: "2026-12-02", fakturanr: "600755", linjer: [{ belop: 100, konto: 7140 }] };
+  for (const [svar, kode] of [[() => new Response(JSON.stringify([iFiken(1, true)])), 409], [() => new Response("{}", { status: 503 }), 424]] as const) {
+    const f = fiken((metode) => metode === "GET" ? svar() : laget("purchases/2"));
+    try {
+      const e: any = await m.bokforKjop(b).then(() => null, (x: unknown) => x);
+      lik([e?.status, f.kall.filter((k) => k.metode !== "GET").length], [kode, 0]);
+    } finally { f.slutt(); }
+  }
+  const f = fiken((metode) => metode === "GET" ? new Response(JSON.stringify([iFiken(1, true, "600754")])) : laget("purchases/2"));
+  try { lik((await m.bokforKjop(b)).kjop_id, "2", "neste faktura fra samme leverandør går gjennom"); } finally { f.slutt(); }
+});
+
+Deno.test("betalingSjekk: sier fra når samme regning er betalt på et annet kjøp, og ikke om kjøpet selv", async () => {
+  const m = await hent(R + "index.ts", ["betalingSjekk"], { "npm:postgres": postgres });
+  for (const [andre, ventet] of [[[iFiken(2, true)], { id: 2, betalt: true }], [[iFiken(2, false)], { id: 2, betalt: false }], [[], null]] as const) {
+    const f = fiken(() => new Response(JSON.stringify([iFiken(1, false), ...andre])));
+    try { lik((await m.betalingSjekk({ kjop_id: 1 })).dublett, ventet); } finally { f.slutt(); }
+  }
 });
 
 Deno.test("bokforKjop: mangler konto det er betalt fra, sendes ingenting til Fiken", async () => {

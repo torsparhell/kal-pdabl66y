@@ -144,9 +144,7 @@ enum KursBilagFinner {
         func aarFor(_ mo: Int) -> Int {
             guard let mottatt else { return aar }
             let my = kal.component(.year, from: mottatt), mm = kal.component(.month, from: mottatt)
-            // «12. jan» på et bilag som kom i desember, er neste januar (feiljakt 2026-12-22-ko-regnskap-35)
-            if mo <= mm + 2 - 12 { return my + 1 }
-            return mo > mm + 1 ? my - 1 : my
+            return KursAar.aar(maaned: mo, mottattAar: my, mottattMaaned: mm)
         }
         let dagFoer = Calendar.current.dateComponents([.year, .month, .day],
             from: Calendar.current.date(byAdding: .day, value: -1, to: Calendar.current.startOfDay(for: k.start)) ?? k.start)
@@ -228,5 +226,16 @@ enum KursBilagFinner {
             }
         }
         return ut
+    }
+}
+
+/// Året til en dag skrevet uten år («12. jan»), ut fra når bilaget kom: inntil to måneder fram i tid, ellers bakover. «12. jan» på et
+/// bilag fra desember er neste januar (feiljakt 2026-12-22-ko-regnskap-35), og «5. des» på et bilag fra oktober er samme år – det ble
+/// året før (feiljakt 2026-12-22-ko4-regnskap-5). Samme regel som aarFor i Edge-funksjonen regnskap-epostindeks.
+enum KursAar {
+    static func aar(maaned: Int, mottattAar: Int, mottattMaaned: Int) -> Int {
+        let fram = (maaned - mottattMaaned + 12) % 12
+        if fram <= 2 { return maaned < mottattMaaned ? mottattAar + 1 : mottattAar }
+        return maaned > mottattMaaned ? mottattAar - 1 : mottattAar
     }
 }

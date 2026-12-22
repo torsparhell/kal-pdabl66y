@@ -23,7 +23,7 @@ extension SuperforingModell {
     /// Henter kjøpet (og bilaget) som en banklinje føres mot. Huskes per linje.
     func hentKjop(_ l: Banklinje) async {
         guard kjop[l.id] == nil else { return }
-        var body: [String: Any] = ["p_dato": l.dato, "p_belop": abs(l.belop)]
+        var body: [String: Any] = ["p_dato": l.dato, "p_belop": abs(l.kroner)]
         if let n = kobling(l)?.navn ?? l.mottaker { body["p_navn"] = n }
         guard let data = try? await API.rpc("regnskap_kjop_for_linje", body) else { return }
         let d = JSONDecoder()

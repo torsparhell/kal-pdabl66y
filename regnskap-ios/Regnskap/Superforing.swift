@@ -78,7 +78,7 @@ final class SuperforingModell: ObservableObject {
     /// mens serveren skal ha kronene (1 362,40) for å koble bilag og kjenne igjen førte linjer (12.12.2026).
     private var kronerAv: [Int: Double] = [:]
     /// Kronebeløpet banken trakk for linja (for kortkjøp i valuta er `belop` valutabeløpet)
-    func kroner(_ l: Banklinje) -> Double { kronerAv[l.id] ?? l.belop }
+    func kroner(_ l: Banklinje) -> Double { kronerAv[l.id] ?? l.kroner }
     /// Alle ikke-førte linjer på alle kontoene
     var samlet: [Banklinje] { linjer + andre }
 
@@ -139,7 +139,21 @@ final class SuperforingModell: ObservableObject {
     /// Huskes mellom oppstarter: ellers telte «Før med bilag» dem på nytt hver gang, og økta sa «0 linjer» når arket
     /// var lest (Tor 7.12.2026: tak-overføringene 10.4 til BaneNor/OnRail ga «2» på forsiden).
     @Published var ikkeKontingent: Set<Int> = Set(UserDefaults.standard.array(forKey: "ikkeKontingent") as? [Int] ?? []) {
-        didSet { UserDefaults.standard.set(Array(ikkeKontingent), forKey: "ikkeKontingent") }
+        didSet {
+            guard ikkeKontingent != oldValue else { return }
+            UserDefaults.standard.set(Array(ikkeKontingent), forKey: "ikkeKontingent")
+            if !valgFraDatabasen { ValgLager.delt.endret(.ikkeKontingent, fra: ValgLager.ider(oldValue), til: ValgLager.ider(ikkeKontingent)) }
+        }
+    }
+    private var valgFraDatabasen = false
+    /// Linjene som ikke er kontingent, også merket på den andre enheten (feiljakt 2026-12-22-ko-regnskap-56)
+    private func hentIkkeKontingent() async {
+        guard let v = await ValgLager.delt.hent(maksAlder: 60) else { return }
+        let nye = Set((v[.ikkeKontingent] ?? [:]).keys.compactMap { Int($0) })
+        guard nye != ikkeKontingent else { return }
+        valgFraDatabasen = true
+        ikkeKontingent = nye
+        valgFraDatabasen = false
     }
 
     let web = FikenWeb.delt
@@ -169,7 +183,9 @@ final class SuperforingModell: ObservableObject {
         guard tekst.localizedCaseInsensitiveContains("vipps") else { return false }
         return vipps.contains { v in
             guard abs(v.netto - l.belop) < 0.005 else { return false }
-            if tekst.treffer(#"Utb\.?\s*"# + String(v.utbetalingsnr)) { return true }
+            if tekst.treffer(#"Utb\.?\s*"# + String(v.utbetalingsnr) + #"(?!\d)"#) { return true }
+            // Står et annet utbetalingsnummer i teksten, er det et annet oppgjør – samme regel som regnskap_vipps_for_linje
+            if tekst.treffer(#"Utb\.?\s*\d"#) { return false }
             guard let a = dag(v.utbetalt), let b = dag(l.dato) else { return false }
             return abs(a.timeIntervalSince(b)) <= 5 * 86_400
         }
@@ -252,6 +268,7 @@ final class SuperforingModell: ObservableObject {
             feil = norskFeil(error)
         }
         Task { await hentForslag() }
+        Task { await hentIkkeKontingent() }
     }
 
     /// Henter de ikke-førte linjene på de andre kontoene, så forsiden kan vise alle kontoene samlet

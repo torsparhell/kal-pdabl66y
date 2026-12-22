@@ -395,7 +395,7 @@ final class KursModell: ObservableObject {
         // Bufferen tømmes ved hver endring i modellen (gjennomgang 21.12.2026, gk-regnskap-1-01)
         bufferVakt = objectWillChange.sink { [weak self] _ in MainActor.assumeIsolated { if self?.stille != true { self?.buffer = [:] } } }
         // Bekreftelsene lagres i databasen – hentes med en gang, også når lista kommer fra lageret (Tor 14.12.2026)
-        Task { @MainActor in await self.hentBekreftetKjop(); await self.hentBekreftet(); await self.hentAvvist() }
+        Task { @MainActor in await self.hentBekreftetKjop(); await self.hentBekreftet(); await self.hentAvvist(); await self.hentValg(maksAlder: 60) }
     }
 
     // MARK: Buffer for tunge utregninger som listene leser (gjennomgang 21.12.2026, gk-regnskap-1-01)
@@ -535,7 +535,8 @@ final class KursModell: ObservableObject {
     @Published var bilagLinjer: Set<Int> = []
     /// Viderefakturering for kandidatkjøpene (handel → linjer; tom liste = ikke merket)
     @Published var kandidatVf: [Int: [KandidatVf]] = [:]
-    /// Kjøp Tor har knyttet til et kurs fra «Trolig denne» (handel → "kurs-id|Kategori")
+    /// Kjøp Tor har knyttet til et kurs fra «Trolig denne» (handel → "kurs-id|Kategori"). Ligger i databasen (ValgLager) med en
+    /// kopi på enheten, så iPhone og Mac setter kostnaden på samme kurs (feiljakt 2026-12-22-ko-regnskap-56)
     private static let knyttetNokkel = "kursKnyttet-v1"
     private(set) var knyttet: [Int: String] = (UserDefaults.standard.dictionary(forKey: KursModell.knyttetNokkel) as? [String: String] ?? [:])
         .reduce(into: [:]) { if let h = Int($1.key) { $0[h] = $1.value } } {
@@ -829,7 +830,8 @@ final class KursModell: ObservableObject {
             async let b1: Void = hentBekreftet()
             async let b2: Void = hentBekreftetKjop()
             async let b3: Void = hentAvvist()
-            _ = await (b1, b2, b3)
+            async let b4: Void = hentValg()
+            _ = await (b1, b2, b3, b4)
             struct Kand: Decodable { let kjop: [KandidatKjop]; let bilag: [Int] }
             if let d = await kand, let k = try? JSONDecoder().decode(Kand.self, from: d) {
                 kandidatKjop = k.kjop.filter { !iLukketRegnskapsar($0.dato) }
@@ -1480,7 +1482,26 @@ final class KursModell: ObservableObject {
     }
 
     private func lagreKnyttet() {
-        UserDefaults.standard.set(Dictionary(uniqueKeysWithValues: knyttet.map { (String($0.key), $0.value) }), forKey: Self.knyttetNokkel)
+        let gammel = UserDefaults.standard.dictionary(forKey: Self.knyttetNokkel) as? [String: String] ?? [:]
+        let ny = Dictionary(uniqueKeysWithValues: knyttet.map { (String($0.key), $0.value) })
+        UserDefaults.standard.set(ny, forKey: Self.knyttetNokkel)
+        ValgLager.delt.endret(.knyttet, fra: gammel, til: ny)
+    }
+
+    /// Valgene fra databasen (også fra den andre enheten). Svarer den ikke, gjelder kopien på enheten.
+    func hentValg(maksAlder: TimeInterval = 0) async {
+        guard let v = await ValgLager.delt.hent(maksAlder: maksAlder) else { return }
+        let k = v[.knyttet] ?? [:]
+        let nye = k.reduce(into: [Int: String]()) { if let h = Int($1.key) { $0[h] = $1.value } }
+        if nye != knyttet {
+            objectWillChange.send()
+            knyttet = nye
+            UserDefaults.standard.set(k, forKey: Self.knyttetNokkel)
+        }
+        let venter = (v[.vfVenter] ?? [:]).keys.compactMap { Int($0) }.sorted().map(String.init).joined(separator: ",")
+        if venter != UserDefaults.standard.string(forKey: ValgLager.Slag.vfVenter.lokalNokkel) ?? "" {
+            UserDefaults.standard.set(venter, forKey: ValgLager.Slag.vfVenter.lokalNokkel)
+        }
     }
 
     /// Flytter kostnaden til kurset: tas ut av et annet utkast (linja legges inn igjen til samme kunde) og knyttes hit
@@ -3664,11 +3685,15 @@ struct AnnenViderefakturering: View {
     /// Linja Tor sveipet på – valgboksen spør hva som skal skje
     @State private var fjern: Viderefakturering?
     @State private var sendFaktura: SendFakturaKilde?
-    /// Linjer som venter til neste faktura (bare på telefonen; ligger fortsatt på viderefakturering i Fiken)
+    /// Linjer som venter til neste faktura (i databasen, med kopi på enheten; ligger fortsatt på viderefakturering i Fiken)
     @AppStorage("vfVenter-v1") private var venterLagret = ""
 
     private var venterIder: Set<Int> { Set(venterLagret.split(separator: ",").compactMap { Int($0) }) }
-    private func settVenter(_ ny: Set<Int>) { venterLagret = ny.sorted().map(String.init).joined(separator: ",") }
+    private func settVenter(_ ny: Set<Int>) {
+        let gammel = venterIder
+        venterLagret = ny.sorted().map(String.init).joined(separator: ",")
+        ValgLager.delt.endret(.vfVenter, fra: ValgLager.ider(gammel), til: ValgLager.ider(ny))
+    }
     private var venter: [Viderefakturering] {
         m.annet.filter { $0.utkastId == nil && venterIder.contains($0.id) }.sorted { $0.dato < $1.dato }
     }
@@ -3791,7 +3816,8 @@ struct AnnenViderefakturering: View {
             // Linjer som er fakturert eller borte fra viderefaktureringen, venter ikke lenger
             let finnes = Set(ny.filter { $0.utkastId == nil }.map(\.id))
             let rensket = venterIder.intersection(finnes)
-            if !ny.isEmpty, rensket != venterIder { settVenter(rensket) }
+            // Bare kopien på enheten: lista her kan være eldre enn det den andre enheten nettopp satte på vent
+            if !ny.isEmpty, rensket != venterIder { venterLagret = rensket.sorted().map(String.init).joined(separator: ",") }
         }
         .sheet(item: $utkastFor) { g in
             KursUtkastView(kurs: nil, kundeId: g.id, kundeNavn: g.navn, linjer: g.linjer) {
@@ -4023,6 +4049,9 @@ struct KjopSide: View {
             return try? await API.rpc("regnskap_kjop_hvorfor", ["p_kjop": kjop, "p_belop": netto])
         }
         func hentGjelder() async -> Data? { try? await API.rpc("regnskap_kurs_gjelder_for", ["p_kjop": [kjop]]) }
+        // Kan være flyttet på den andre enheten (feiljakt 2026-12-22-ko-regnskap-56)
+        func hentFlyttet() async { _ = await ValgLager.delt.hent(maksAlder: 60) }
+        async let flyttetHentet: Void = hentFlyttet()
         async let handelSvar: Result<J, Error> = hentHandel()
         async let hvorforSvar: Data? = hentHvorfor()
         async let gjelderSvar: Data? = hentGjelder()
@@ -4040,6 +4069,8 @@ struct KjopSide: View {
         let svar = await handelSvar
         if case .success(let h) = svar { handel = h }
         if case .failure(let e) = svar { feil = norskFeil(e) }
+        await flyttetHentet
+        if !flytterNa { flyttet = KontoFlytting.les(v.handel) }
     }
 
     var body: some View {
@@ -4194,12 +4225,16 @@ struct KjopSide: View {
             await MainActor.run { withAnimation { flyttet = forrige }; flytterNa = false }
         }, utfor: {
             var feilen: Error?
-            do { _ = try await API.handling("omfor", ["debet": ny.kode, "kredit": fra, "dato": dato, "belop": belop, "tekst": tekst]) }
+            // kjop_id: serveren reserverer flyttingen før den fører, og sier nei når den andre enheten alt har flyttet kjøpet
+            do { _ = try await API.handling("omfor", ["debet": ny.kode, "kredit": fra, "dato": dato, "belop": belop, "tekst": tekst,
+                                                      "kjop_id": handelId, "navn": ny.navn ?? ""]) }
             catch { feilen = error }
+            if (feilen as? API.Feil)?.kode == 409 { _ = await ValgLager.delt.hent() }   // vis kontoen den faktisk står på
             await MainActor.run {
                 flytterNa = false
                 guard let error = feilen else {
                     KontoFlytting.lagre(handelId, .init(kode: ny.kode, navn: ny.navn, dato: dato))
+                    ValgLager.delt.nyttFraEnheten()
                     return
                 }
                 if FikenWeb.uklart(error) {
@@ -4207,8 +4242,10 @@ struct KjopSide: View {
                     KontoFlytting.lagre(handelId, .init(kode: ny.kode, navn: ny.navn, dato: dato))
                     feil = "Uvisst om flyttingen til \(ny.kode) ble ført i Fiken. Sjekk i Fiken før du flytter igjen."
                 } else {
-                    withAnimation { flyttet = forrige }
-                    feil = "Fiken førte ikke flyttingen til \(ny.kode): \(norskFeil(error))"
+                    let naa = (error as? API.Feil)?.kode == 409 ? KontoFlytting.les(handelId) : nil
+                    withAnimation { flyttet = naa ?? forrige }
+                    feil = naa == nil ? "Fiken førte ikke flyttingen til \(ny.kode): \(norskFeil(error))"
+                                      : "Flyttingen til \(ny.kode) ble ikke ført: \(norskFeil(error))"
                 }
             }
         }))
@@ -4705,7 +4742,8 @@ extension Kurs {
 
 
 /// Kjøp som er flyttet til en annen konto med internt bilag (Tor 12.12.2026). Fiken viser fortsatt den gamle kontoen
-/// på selve kjøpet, så telefonen husker flyttingen og kjøpssiden viser den nye kontoen.
+/// på selve kjøpet, så flyttingen huskes og kjøpssiden viser den nye kontoen. Fasiten er regnskap_konto_flyttet i databasen,
+/// som serveren skriver når den fører flyttingen (feiljakt 2026-12-22-ko-regnskap-56); dette er kopien på enheten.
 enum KontoFlytting {
     struct Flytt: Codable, Hashable { let kode: String; let navn: String?; let dato: String }
     private static let nokkel = "konto-flyttet-v1"
@@ -4716,8 +4754,20 @@ enum KontoFlytting {
     static func les(_ handel: Int) -> Flytt? { alle[String(handel)] }
     static func lagre(_ handel: Int, _ f: Flytt) {
         var a = alle; a[String(handel)] = f
+        skriv(a)
+    }
+    private static func skriv(_ a: [String: Flytt]) {
         if let d = try? JSONEncoder().encode(a) { UserDefaults.standard.set(d, forKey: nokkel) }
     }
+    /// Første gang: det enheten husket, slik databasen tar imot det
+    static var forFlyttingOpp: [String: [String: String]] {
+        alle.mapValues { f in
+            var r = ["kode": f.kode, "dato": f.dato]
+            r["navn"] = f.navn
+            return r
+        }
+    }
+    static func fraDatabasen(_ nye: [String: Flytt]) { if nye != alle { skriv(nye) } }
 }
 
 

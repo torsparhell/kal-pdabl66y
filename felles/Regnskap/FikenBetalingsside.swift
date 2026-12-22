@@ -29,6 +29,26 @@ struct FikenBetalingsside: View {
         catch { tilBankFeil = "Regningen er lagt til utbetaling i Fiken, men statusen ble ikke lagret i Supabase (\(norskFeil(error)))." }
     }
 
+    /// Siste sjekk før Fiken legger et kjøp til utbetaling: er samme regning betalt på et annet kjøp?
+    /// (feiljakt 2026-12-22-ko4-regnskap-7) Er den det, eller går det ikke an å sjekke,
+    /// stoppes kallet og banneret sier hvorfor. Er det andre kjøpet ubetalt, sier banneret fra, men betalingen går.
+    private func kanBetales(_ id: Int) async -> Bool {
+        struct Svar: Decodable {
+            struct Dublett: Decodable { let id: Int; let betalt: Bool }
+            let dublett: Dublett?
+            let melding: String?
+        }
+        do {
+            let (d, _) = try await API.funksjon("betaling_sjekk", ["kjop_id": id])
+            let svar = try JSONDecoder().decode(Svar.self, from: d)
+            if let m = svar.melding { tilBankFeil = m }
+            return svar.dublett?.betalt != true
+        } catch {
+            tilBankFeil = "Fikk ikke sjekket om regningen er betalt fra før (\(norskFeil(error))). Ingenting er lagt til utbetaling."
+            return false
+        }
+    }
+
     var body: some View {
         // Parameteren het «sti» og skygget for egenskapen under, så «sti == nil» var alltid usant og regningen ble
         // aldri merket «lagt til utbetaling» (gjennomgang 12.12.2026)
@@ -43,13 +63,18 @@ struct FikenBetalingsside: View {
             }
         } aritma: { status in
             aritmaStatus = status
+        } sjekk: { id in
+            await kanBetales(id)
         }
         .ignoresSafeArea(edges: .bottom)
         .navigationTitle(sti != nil ? "Godkjenn utbetalinger" : tilBank ? "Lagt til utbetaling" : "Fiken")
         // Status i tittelfeltet, ikke en egen linje (designreglene): hva som skjedde, og hva Tor gjør nå
         .navigationSubtitle(aritmaStatus ?? (sti != nil ? "Kryss av og trykk «Godkjenn betalinger»" : tilBank ? "Godkjenn med SMS-koden i Fiken" : registrertNa ? "Registrert – trykk «Betal» på kjøpet" : "Trykk «Betal» på kjøpet"))
         .tittelInline()
-        .feilBanner($tilBankFeil, sted: "fiken-betaling") { if let r = regningId { Task { await merkTilBank(r) } } }
+        .feilBanner($tilBankFeil, sted: "fiken-betaling") {
+            // Banneret kan også gjelde dobbeltsjekken – da er ingenting lagt til utbetaling, og regningen skal ikke merkes
+            if tilBank, let r = regningId { Task { await merkTilBank(r) } }
+        }
         #if os(macOS)
         .frame(minWidth: 900, minHeight: 680)
         #endif
@@ -104,6 +129,8 @@ private struct FikenNettside: BetalRepresentable {
     var logg: (String, String, String, Int) -> Void
     /// Ny status for Aritma-innloggingen (nil = ingen)
     var aritma: (String?) -> Void
+    /// Kalles før Fiken legger et kjøp til utbetaling. false = kallet stoppes.
+    var sjekk: @MainActor (Int) async -> Bool
 
     #if os(iOS)
     func makeUIView(context: Context) -> WKWebView { lag(context) }
@@ -111,6 +138,7 @@ private struct FikenNettside: BetalRepresentable {
     static func dismantleUIView(_ w: WKWebView, coordinator: Delegat) {
         w.configuration.userContentController.removeScriptMessageHandler(forName: "kart")
         w.configuration.userContentController.removeScriptMessageHandler(forName: "aritma")
+        w.configuration.userContentController.removeScriptMessageHandler(forName: "betalsjekk", contentWorld: .page)
     }
     #else
     func makeNSView(context: Context) -> WKWebView { lag(context) }
@@ -118,6 +146,7 @@ private struct FikenNettside: BetalRepresentable {
     static func dismantleNSView(_ w: WKWebView, coordinator: Delegat) {
         w.configuration.userContentController.removeScriptMessageHandler(forName: "kart")
         w.configuration.userContentController.removeScriptMessageHandler(forName: "aritma")
+        w.configuration.userContentController.removeScriptMessageHandler(forName: "betalsjekk", contentWorld: .page)
     }
     #endif
 
@@ -132,12 +161,27 @@ private struct FikenNettside: BetalRepresentable {
           // SMS-koder (også fra bankkoblingen i nytt vindu) havne i kartleggingstabellen. Adressen sendes som før.
           const hemmelig = (u) => !/(^|\\.)fiken\\.no$/i.test(location.hostname) || /logg-?inn|login|auth|passord|password|otp|token|kode/i.test(String(u));
           const send = (m,u,b,s) => { try { window.webkit.messageHandlers.kart.postMessage({m:m,u:String(u),b:(b==null||hemmelig(u))?'':String(b).slice(0,20000),s:s}); } catch(e){} };
+          // «Legg til utbetaling» venter på svaret fra appen: er samme regning betalt på et annet kjøp? (ko4-regnskap-7)
+          const kjop = (m,u) => { if (m==='GET' || !/(^|\\.)fiken\\.no$/i.test(location.hostname)) return null;
+            const t = /\\/handel\\/(\\d+)\\/sendbetaling(?:[/?#]|$)/i.exec(String(u)); return t ? Number(t[1]) : null; };
+          const kan = async (id) => { try { return (await window.webkit.messageHandlers.betalsjekk.postMessage({id:id})) === true; } catch(e){ return false; } };
           const f = window.fetch;
-          window.fetch = async function(i, o){ const m=((o&&o.method)||(i&&i.method)||'GET').toUpperCase(); const r = await f.apply(this, arguments);
+          window.fetch = async function(i, o){ const m=((o&&o.method)||(i&&i.method)||'GET').toUpperCase();
+            const k = kjop(m, (i&&i.url)||i);
+            if (k!==null && !(await kan(k))) throw new TypeError('Stoppet: regningen kan være betalt fra før');
+            const r = await f.apply(this, arguments);
             if (m!=='GET') send(m, (i&&i.url)||i, o&&o.body, r.status); return r; };
           const op = XMLHttpRequest.prototype.open, sd = XMLHttpRequest.prototype.send;
           XMLHttpRequest.prototype.open = function(m,u){ this._m=String(m).toUpperCase(); this._u=u; return op.apply(this, arguments); };
-          XMLHttpRequest.prototype.send = function(b){ if (this._m!=='GET') this.addEventListener('loadend', ()=>send(this._m,this._u,b,this.status)); return sd.apply(this, arguments); };
+          XMLHttpRequest.prototype.send = function(b){
+            const k = kjop(this._m, this._u);
+            if (k!==null && !this._sjekket) {
+              kan(k).then(ok => { if (ok) { this._sjekket = true; try { this.send(b); return; } catch(e){} }
+                this.dispatchEvent(new ProgressEvent('error')); this.dispatchEvent(new ProgressEvent('loadend')); });
+              return;
+            }
+            this._sjekket = false;
+            if (this._m!=='GET') this.addEventListener('loadend', ()=>send(this._m,this._u,b,this.status)); return sd.apply(this, arguments); };
           // Adresseendring meldes når den skjer (pushState/replaceState/popstate), ikke ved å spørre hvert 700. ms
           // (gjennomgang 21.12.2026: unødig batteribruk mens siden står åpen)
           let sist = location.href;
@@ -148,6 +192,7 @@ private struct FikenNettside: BetalRepresentable {
         """
         k.userContentController.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: false))
         k.userContentController.add(SvakKartHandterer(context.coordinator), name: "kart")
+        k.userContentController.addScriptMessageHandler(BetalSjekk(sjekk), contentWorld: .page, name: "betalsjekk")
         // Aritma (bankkoblingen Fiken åpner i et nytt vindu): spør etter brukernavn/passord når feltene står tomme
         k.userContentController.addUserScript(WKUserScript(source: AritmaInnlogging.skript, injectionTime: .atDocumentEnd, forMainFrameOnly: false))
         k.userContentController.add(SvakKartHandterer(context.coordinator), name: "aritma")
@@ -446,5 +491,17 @@ private final class SvakKartHandterer: NSObject, WKScriptMessageHandler {
     init(_ mal: WKScriptMessageHandler) { self.mal = mal }
     func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
         mal?.userContentController(c, didReceive: message)
+    }
+}
+
+/// Svarer nettsiden på om et kjøp kan legges til utbetaling. Bare Fikens egne sider får spørre.
+private final class BetalSjekk: NSObject, WKScriptMessageHandlerWithReply {
+    let sjekk: @MainActor (Int) async -> Bool
+    init(_ sjekk: @escaping @MainActor (Int) async -> Bool) { self.sjekk = sjekk }
+    func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) async -> (Any?, String?) {
+        let vert = message.frameInfo.securityOrigin.host.lowercased()
+        guard vert == "fiken.no" || vert.hasSuffix(".fiken.no"),
+              let id = ((message.body as? [String: Any])?["id"] as? NSNumber)?.intValue, id > 0 else { return (false, nil) }
+        return (await sjekk(id), nil)
     }
 }

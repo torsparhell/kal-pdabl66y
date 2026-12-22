@@ -64,7 +64,7 @@ enum Tilbakebetaling {
             .filter { $0.count >= 3 && $0.lowercased() != "ukjent" }
         guard !alle.isEmpty,
               let d = try? await API.rpc("regnskap_tilbakebetaling",
-                                         ["p_belop": linje.belop, "p_dato": String(linje.dato.prefix(10)), "p_navn": Array(Set(alle))]),
+                                         ["p_belop": linje.kroner, "p_dato": String(linje.dato.prefix(10)), "p_navn": Array(Set(alle))]),
               let liste = try? JSONDecoder().decode([Tilbakebetalingstreff].self, from: d) else { return nil }
         // Betalt to ganger: det er den siste betalingen som var for mye. Ellers det nyeste kjøpet med samme beløp.
         return liste.first

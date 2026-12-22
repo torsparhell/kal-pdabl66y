@@ -4,7 +4,8 @@
 //   dokument        – bilaget i Fiken-innboksen (PDF/bilde)
 //   vedlegg         – et e-postvedlegg fra innsamlingen
 //   send_til_innboks – laster et e-postvedlegg opp i Fiken-innboksen
-//   bokfor_kjop     – bokfører et kjøp med bilaget (og fjerner bilaget fra Fiken-innboksen)
+//   bokfor_kjop     – bokfører et kjøp med bilaget (og fjerner bilaget fra Fiken-innboksen). Stopper når regningen er registrert fra før
+//   betaling_sjekk  – er samme regning registrert på et annet kjøp? Kalles før utbetaling (dublett.ts)
 //   lag_faktura     – lager en ferdig faktura (ikke sendt)
 //   send_faktura    – sender en faktura til kunden
 //   ny_kontakt      – ny leverandør eller kunde
@@ -17,6 +18,7 @@
 //   krediter        – kreditnota for hele fakturaen (Oversikt → ubetalt faktura)
 //   omfor           – fri postering (internt bilag) mellom to kontoer, f.eks. Vipps-salg 3908 → Arrangementer 6861.
 //                     Med vipps_arrangement legges Vipps-bilaget for hvert arrangement ved (laget her, se vippsBilag)
+//                     kjop_id (kontoflytting av et kjøp) og nokler (Vipps) reserveres i databasen, så det aldri føres to ganger
 //   vipps_bilag     – Vipps-bilaget for ett arrangement som PDF (fra public.regnskap_vipps_del)
 //   vipps_legg_ved  – legger Vipps-bilaget ved en postering som alt er ført (dato + arrangement)
 // Ingenting skjer uten at Tor har trykket på knappen i appen (og bekreftet der det ikke kan angres).
@@ -24,8 +26,9 @@
 import postgres from "npm:postgres@3.4.5";
 import { PDFDocument, StandardFonts, rgb } from "npm:pdf-lib@1.17.1";
 import * as XLSX from "npm:@e965/xlsx@0.20.3";
+import { dublettTekst, finnDublett, type Kjop, type NyRegning } from "./dublett.ts";
 
-const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 3 });
+const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 4 });
 const SUPA = Deno.env.get("SUPABASE_URL")!;
 const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const FIKEN = "https://api.fiken.no/api/v2/companies/lokomotivpersonalets-forening-oslo";
@@ -198,6 +201,81 @@ function nettoFraBrutto(brutto: number, mva: string) {
 // ---------- handlinger ----------
 // Alt her skjer bare når Tor har sett forslaget i appen og trykket «Bokfør», «Lag faktura» eller «Send».
 
+const sha256 = async (b: Uint8Array) =>
+  [...new Uint8Array(await crypto.subtle.digest("SHA-256", b as Uint8Array<ArrayBuffer>))].map((x) => x.toString(16).padStart(2, "0")).join("");
+
+/** Alle kjøpene vi kjenner: kopien i databasen, og Fikens egen liste NÅ for de siste månedene – så et kjøp laget rett i Fiken eller på
+ *  en annen enhet for et minutt siden også er med, og et som er slettet i Fiken ikke er det. Svarer ikke Fiken, kastes feilen. */
+async function alleKjop(dato: string): Promise<(Kjop & { vedlegg: { uuid: string; url: string }[] })[]> {
+  const fra = new Date(Math.min(Date.parse(dato + "T12:00:00Z") || Date.now(), Date.now()) - 100 * 86400000).toISOString().slice(0, 10);
+  const levende: any[] = [];
+  for (let side = 0; side < 30; side++) {
+    const r = await fiken(`purchases?pageSize=100&dateGe=${fra}&page=${side}`);
+    const del = (await r.json()) as any[];
+    levende.push(...del.filter((k) => !k.deleted));
+    const sider = Number(r.headers.get("fiken-api-page-count") ?? NaN);
+    if (del.length < 100 || (isFinite(sider) && side + 1 >= sider)) break;
+  }
+  const naa = new Set(levende.map((k) => Number(k.purchaseId)));
+  const kopi = await sql`select data from fiken.kjop where borte_sett is null and dato < ${fra}::date`;
+  const hasher = new Map((await sql`select uuid, sha256 from fiken.kjop_vedlegg_hash where sha256 not like 'FEIL%'`).map((h) => [String(h.uuid), String(h.sha256)]));
+  return [...levende, ...kopi.map((r) => r.data).filter((k: any) => !naa.has(Number(k.purchaseId)))].map((k: any) => {
+    const vedlegg = ((k.purchaseAttachments ?? []) as any[]).map((a) => ({ uuid: String(a.uuid ?? ""), url: String(a.downloadUrl ?? ""), navn: String(a.filename ?? "") }));
+    return {
+      id: Number(k.purchaseId), kontakt: Number(k.supplier?.contactId) || null, leverandor: k.supplier?.name ?? null, nr: k.identifier ?? null,
+      belop: ((k.lines ?? []) as any[]).reduce((s, l) => s + Number(l.netPrice ?? 0) + Number(l.vat ?? 0), 0) / 100, dato: String(k.date ?? ""),
+      filer: vedlegg.map((v) => v.navn), sha: vedlegg.map((v) => hasher.get(v.uuid) ?? "").filter(Boolean),
+      betalt: !!k.paid || (k.payments ?? []).length > 0, vedlegg: vedlegg.filter((v) => !hasher.has(v.uuid) && erFikenAdresse(v.url)),
+    };
+  });
+}
+
+/** Samme regning registrert fra før (dublett.ts)? Kjøp fra samme leverandør med samme beløp som er så nye at innholdet i vedlegget ikke
+ *  er lest ennå, leses nå (høyst fem). */
+async function registrertFraFor(ny: NyRegning, dato: string, unntatt: number | null = null): Promise<Kjop | null> {
+  return await finnMedInnhold(ny, await alleKjop(dato), unntatt);
+}
+
+/** Leser innholdet i vedlegg som ikke er lest ennå (høyst tre per kjøp). Går det ikke, er nummeret alt sjekket. */
+async function lesInnhold(k: Kjop & { vedlegg: { url: string }[] }) {
+  for (const v of k.vedlegg.slice(0, 3)) {
+    try { k.sha.push(await sha256(new Uint8Array(await (await fiken(v.url)).arrayBuffer()))); } catch { /* nummeret er alt sjekket */ }
+  }
+}
+
+async function finnMedInnhold(ny: NyRegning, alle: Awaited<ReturnType<typeof alleKjop>>, unntatt: number | null): Promise<Kjop | null> {
+  const kjent = finnDublett(ny, alle, unntatt);
+  if (kjent || !ny.sha.length) return kjent;
+  const ulest = alle.filter((k) => k.id !== unntatt && k.vedlegg.length && k.kontakt === ny.kontakt && Math.abs(k.belop - ny.belop) < 0.005).slice(-5);
+  for (const k of ulest) await lesInnhold(k);
+  return finnDublett(ny, ulest, unntatt);
+}
+
+/** Før en utbetaling: er det samme registrert på et annet kjøp i Fiken? (kalles når Fikens side for kjøpet åpnes) */
+async function betalingSjekk(b: any) {
+  const id = Number(b.kjop_id);
+  if (!id) throw new Feil("Mangler kjøp");
+  const alle = await alleKjop(osloDato());
+  const denne = alle.find((k) => k.id === id);
+  if (!denne) return { ok: true, dublett: null };
+  await lesInnhold(denne);
+  const d = await finnMedInnhold(denne, alle, id);
+  return { ok: true, dublett: d ? { id: d.id, betalt: d.betalt } : null, melding: d ? dublettTekst(d) : null };
+}
+
+/** Bokfører et kjøp. Én registrering om gangen per leverandør, så to enheter (eller et nytt trykk mens serveren jobber) ikke begge
+ *  finner «ingen fra før». Låsen slippes når forbindelsen lukkes, også om funksjonen dør – som i regnskap-soknad. */
+async function bokforKjopLast(b: any) {
+  const nokkel = `regnskap-bokfor-kjop:${Number(b.kontakt_id) || "kontant"}`;
+  const f = await sql.reserve();
+  try {
+    const [l] = await f`select pg_try_advisory_lock(hashtext(${nokkel})) as ok`;
+    if (!l?.ok) throw new Feil("Et kjøp fra samme leverandør registreres akkurat nå. Vent litt og prøv igjen.", 409);
+    try { return await bokforKjop(b); }
+    finally { try { await f`select pg_advisory_unlock(hashtext(${nokkel}))`; } catch { /* slippes når forbindelsen lukkes */ } }
+  } finally { f.release(); }
+}
+
 /** Bokfører et kjøp (leverandørfaktura eller kontantkjøp) med bilaget som vedlegg.
  *  Kom bilaget fra Fiken-innboksen, fjernes det derfra etterpå – slik Fiken selv gjør når et bilag brukes. */
 async function bokforKjop(b: any) {
@@ -230,6 +308,23 @@ async function bokforKjop(b: any) {
   // Hent bilaget før vi bokfører, så vi ikke bokfører uten vedlegg hvis filen ikke kan hentes
   const fil = b.document_id ? await hentDokument(Number(b.document_id))
             : b.vedlegg_id ? await hentVedlegg(Number(b.vedlegg_id)) : null;
+  // Samme regning registrert fra før – i appen, i Brev eller rett i Fiken? Da lages ikke et kjøp til (feiljakt 2026-12-22-ko4-regnskap-7)
+  if (b.kontakt_id) {
+    const [k] = await sql`select navn from fiken.kontakter where contact_id = ${Number(b.kontakt_id)}`;
+    let finnes: Kjop | null;
+    try {
+      finnes = await registrertFraFor({
+        kontakt: Number(b.kontakt_id), leverandor: k?.navn ?? null, nr: b.fakturanr ? String(b.fakturanr) : null,
+        belop: lines.reduce((s: number, l: any) => s + l.netPrice + l.vat, 0) / 100,
+        filer: [fil?.filnavn ?? String(b.filnavn ?? "")].filter(Boolean),
+        sha: fil ? [await sha256(fil.bytes)] : /^[0-9a-f]{64}$/.test(String(b.sha256 ?? "")) ? [String(b.sha256)] : [],
+      }, String(b.dato));
+    } catch (e) {
+      // 424, ikke 5xx: ingenting er sendt til Fiken, så appen skal ikke si at kjøpet kan være ført
+      throw new Feil(`Fikk ikke sjekket om regningen er registrert fra før. Ingenting er registrert, prøv igjen. (${(e as Error).message})`, 424);
+    }
+    if (finnes) throw new Feil(dublettTekst(finnes), 409);
+  }
   const r = await fiken("purchases", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const kjopId = idFraLocation(r);
   let vedlagt = false, merknad: string | null = null;
@@ -372,6 +467,15 @@ async function nyKontakt(b: any) {
   const org = String(b.orgnr ?? "").replace(/\D/g, "");
   if (org.length === 9) body.organizationNumber = org;
   if (b.epost) body.email = String(b.epost);
+  // Nytt forsøk etter et tidsavbrudd: ble kontakten laget i dag, brukes den – ellers ble det to like (feiljakt 2026-12-22-ko4-regnskap-4)
+  const idag = osloDato();
+  for (let side = 0; side < 20; side++) {
+    const del = (await (await fiken(`contacts?pageSize=100&page=${side}`)).json()) as any[];
+    const lik = del.find((k) => String(k.createdDate ?? "") === idag && !k.inactive && String(k.name ?? "").trim().toLowerCase() === String(b.navn).trim().toLowerCase()
+      && String(k.organizationNumber ?? "").replace(/\D/g, "") === (org.length === 9 ? org : "") && !!k.customer === !!b.kunde && !!k.supplier === !!b.leverandor);
+    if (lik) return { ok: true, id: Number(lik.contactId), fantes: true };
+    if (del.length < 100) break;
+  }
   const r = await fiken("contacts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const id = Number(idFraLocation(r));
   if (!id) throw new Feil("Fiken ga ingen kontakt tilbake", 502);
@@ -558,8 +662,32 @@ async function omfor(b: any) {
     open: false,
     journalEntries: linjer.map((l) => ({ description: l.tekst, date: dato, lines: [{ amount: l.belop, debitAccount: l.fra, creditAccount: l.til }] })),
   };
-  const r = await fiken("generalJournalEntries", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  // Reserveres i databasen FØR føringen, så samme flytting eller overføring aldri føres to ganger – fra to enheter, eller på nytt
+  // etter at appen ble lukket mens Fiken svarte (feiljakt 2026-12-22-ko-regnskap-56). Eldre apper sender ingen nøkkel og går som før.
+  const kjop = Number(b.kjop_id) || 0;
+  const nokler: string[] = Array.isArray(b.nokler) ? [...new Set<string>(b.nokler.map((n: unknown) => String(n)).filter(Boolean))] : [];
+  if (kjop && linjer.length !== 1) throw new Feil("En kontoflytting har én linje");
+  const lost = kjop ? await reserverFlytting(kjop, linjer[0].til, linjer[0].fra, String(b.navn ?? "").trim() || null, dato) : null;
+  if (nokler.length && await reserverOmforing(nokler)) return { ok: true, fantes: true, bilag: [], bilag_feil: [] };
+  let r: Response;
+  try {
+    r = await fiken("generalJournalEntries", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  } catch (err) {
+    // Avvist av Fiken (4xx): ikke ført, reservasjonen tas bort. Ellers er det uvisst, og den blir stående.
+    const avvist = /^Fiken svarte 4\d\d/.test((err as Error)?.message ?? "");
+    try {
+      if (lost) await lost(avvist ? "avvist" : "uvisst");
+      if (nokler.length && avvist) await sql`delete from public.regnskap_omfort where nokkel = any(${nokler}) and status = 'forer'`;
+      else if (nokler.length) await sql`update public.regnskap_omfort set status = 'uvisst', oppdatert = now() where nokkel = any(${nokler})`;
+    } catch (e) { console.error("omfor-reservasjon", (e as Error).message); }
+    throw err;
+  }
   const id = idFraLocation(r);
+  // Føringen er gjort: feiler bare merkingen, blir den stående som «føres» og regnes som uvisst – aldri ført på nytt av seg selv
+  try {
+    if (lost) await lost("fort");
+    if (nokler.length) await sql`update public.regnskap_omfort set status = 'fort', fiken_id = ${id}, oppdatert = now() where nokkel = any(${nokler})`;
+  } catch (e) { console.error("omfor-merking", (e as Error).message); }
   // Vipps (Tor 7.12.2026): ett bilag per arrangement, lagt ved den interne posteringen
   const arr: string[] = Array.isArray(b.vipps_arrangement) ? b.vipps_arrangement.map(String) : [];
   // Posteringen er alt laget: en feil i vedleggsdelen skal ikke se ut som om hele føringen feilet
@@ -568,6 +696,46 @@ async function omfor(b: any) {
   try { v = await vippsLeggVed(dato, arr, r.headers.get("location")); }
   catch (e) { v = { bilag: [], bilag_feil: arr.map((a) => `${a}: ${(e as Error).message}`) }; }
   return { ok: true, id, ...v };
+}
+
+/** Reserverer flyttingen av et kjøp fra én konto til en annen. Kontoen appen flytter fra, må være den kjøpet står på nå
+ *  (regnskap_konto_flyttet) – ellers har den andre enheten flyttet det. Svarer med en funksjon som avslutter reservasjonen. */
+async function reserverFlytting(kjop: number, fra: string, til: string, navn: string | null, dato: string) {
+  const forrige = await sql.begin(async (t) => {
+    await t`select pg_advisory_xact_lock(hashtext(${"regnskap-konto-flytt:" + kjop}))`;
+    const [f] = await t`select kode, navn, dato::text as dato, fra, status, oppdatert > now() - interval '3 minutes' as nylig
+                          from public.regnskap_konto_flyttet where kjop_id = ${kjop}`;
+    if (f?.status === "forer" && f.nylig) throw new Feil("kjøpet flyttes akkurat nå, kanskje fra en annen enhet. Vent litt og åpne det på nytt.", 409);
+    if (f && f.kode !== fra) throw new Feil(`kjøpet er alt flyttet til ${f.kode}. Lukk det og åpne det på nytt.`, 409);
+    await t`insert into public.regnskap_konto_flyttet (kjop_id, kode, navn, dato, fra, status) values (${kjop}, ${til}, ${navn}, ${dato}, ${fra}, 'forer')
+            on conflict (kjop_id) do update set kode = excluded.kode, navn = excluded.navn, dato = excluded.dato, fra = excluded.fra, status = 'forer', oppdatert = now()`;
+    return f ?? null;
+  });
+  return async (utfall: "fort" | "uvisst" | "avvist") => {
+    if (utfall !== "avvist") {
+      await sql`update public.regnskap_konto_flyttet set status = ${utfall}, oppdatert = now() where kjop_id = ${kjop} and kode = ${til}`;
+    } else if (forrige) {
+      await sql`update public.regnskap_konto_flyttet set kode = ${forrige.kode}, navn = ${forrige.navn}, dato = ${forrige.dato}, fra = ${forrige.fra},
+                  status = ${forrige.status === "forer" ? "uvisst" : forrige.status}, oppdatert = now() where kjop_id = ${kjop} and status = 'forer'`;
+    } else {
+      await sql`delete from public.regnskap_konto_flyttet where kjop_id = ${kjop} and status = 'forer'`;
+    }
+  };
+}
+
+/** Reserverer nøklene til en overføring. Sant når den alt er ført (ingenting mer å gjøre). */
+async function reserverOmforing(nokler: string[]): Promise<boolean> {
+  return await sql.begin(async (t) => {
+    await t`select pg_advisory_xact_lock(hashtext('regnskap-omfort'))`;
+    const finnes = await t`select nokkel, status, oppdatert > now() - interval '3 minutes' as nylig from public.regnskap_omfort where nokkel = any(${nokler})`;
+    if (finnes.length === nokler.length && finnes.every((f) => f.status === "fort")) return true;
+    if (finnes.some((f) => f.status === "forer" && f.nylig)) throw new Feil("overføringen føres akkurat nå. Vent litt og prøv igjen.", 409);
+    // 504: appen sier «uvisst» og ber Tor se etter i Fiken, som ved tidsavbrudd
+    if (finnes.some((f) => f.status !== "fort")) throw new Feil("Det er uvisst om overføringen ble ført sist. Se etter den i Fiken.", 504);
+    if (finnes.length) throw new Feil("en del av overføringen er alt ført. Se etter den i Fiken.", 409);
+    await t`insert into public.regnskap_omfort (nokkel) select unnest(${nokler}::text[])`;
+    return false;
+  });
 }
 
 /** Bilag legges ved et bilag (journalEntries/{id}/attachments) – generalJournalEntries har ingen attachments
@@ -687,8 +855,9 @@ Deno.serve(async (req) => {
         return new Response(f.bytes, { headers: { ...cors, "content-type": f.type, "x-filnavn": encodeURIComponent(f.filnavn) } });
       }
       case "send_til_innboks": return json(await sendTilInnboks(b));
-      case "bokfor_kjop": return json(await bokforKjop(b));
+      case "bokfor_kjop": return json(await bokforKjopLast(b));
       case "lag_faktura": return json(await lagFaktura(b));
+      case "betaling_sjekk": return json(await betalingSjekk(b));
       case "send_faktura": return json(await sendFaktura(b));
       case "ny_kontakt": return json(await nyKontakt(b));
       case "kjop_linjer": return json(await kjopLinjer(b));

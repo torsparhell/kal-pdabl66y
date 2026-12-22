@@ -1550,7 +1550,8 @@ struct BanklinjeView: View {
                 do {
                     let svar = try await API.handling("omfor", ["dato": linje.dato, "tekst": omforingTekst,
                                                                 "linjer": o.linjer(fra: vippsFra, til: Self.arrangementKonto),
-                                                                "vipps_arrangement": o.deler.map(\.arrangement)])
+                                                                "vipps_arrangement": o.deler.map(\.arrangement),
+                                                                "nokler": o.deler.map { VippsOmforVenter.nokkel(linje: linje.id, arrangement: $0.arrangement) }])
                     if (svar.bilag_feil ?? []).isEmpty {
                         melding += " Overført til Arrangementer med Vipps-bilaget."
                     } else {

@@ -6,7 +6,8 @@ Foreningens Fiken («Lokomotivpersonalets Forening Oslo») på iPhone, startet 4
 - **Lesing:** RPC-en `public.regnskap_data()` i Supabase (krever Tors innlogging, `is_owner()`). Den leser kopiene i skjemaet `fiken`, som hentes fra Fiken-API-et hver time (`fiken.start()`/`fiken.les()` med pg_cron, gratis). Fakturahistorikk (6 år, med linjer), kontakter og kontoplan hentes én gang i døgnet, ett kall om gangen via `fiken.ko` (Fiken svarer 429 ved mange samtidige kall).
 - **Mønstre:** visningen `fiken.monstre` (vanlig konto, MVA, tekst og beløp per leverandør). Selve gjenkjenningen skjer på telefonen i `Monster.swift`: tekst fra PDF (PDFKit), bilder (Apples tekstgjenkjenning) og EHF (XML), org.nr. og navn mot leverandørene, beløp, datoer, KID og fakturanummer. Ingen KI-kreditter.
 - **Skriving:** Edge-funksjonen `regnskap` (kilden ligger i `supabase/index.ts` her – deploy med Supabase-koblingen, den bygges ikke av workflowen). Fiken-nøkkelen ligger i Vault (`fiken_api_token`, lest med `fiken.token()`).
-  - `bokfor_kjop` – bokfører kjøpet med bilaget som vedlegg, og tar bilaget ut av Fiken-innboksen.
+  - `bokfor_kjop` – bokfører kjøpet med bilaget som vedlegg, og tar bilaget ut av Fiken-innboksen. Stopper hvis samme regning (leverandør + fakturanummer, eller samme fil) alt er registrert, også når det er gjort rett i Fiken (`dublett.ts`, prøvd i `tester/`).
+  - `betaling_sjekk` – samme sjekk rett før Fiken-siden i appen legger et kjøp til utbetaling.
   - `lag_faktura` – utkast + «Opprett faktura» (ikke sendt). `send_faktura` – sender.
   - `send_til_innboks` – e-postvedlegg (fra `innsamling.vedlegg`) til Fiken-innboksen. Merkes i `public.regnskap_sendt`.
   - `ny_kontakt`, `dokument`, `vedlegg`, `oppdater`.

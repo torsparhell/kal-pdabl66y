@@ -249,9 +249,19 @@ const MND_RE = "(jan(?:uar)?|feb(?:ruar)?|mars?|apr(?:il)?|mai|juni?|juli?|aug(?
 type Span = { fra: string; til: string };
 const iso = (y: number, m: number, d: number) => `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 
-/** Året til en måned skrevet uten år, ut fra kjøpet. Kjøpt i november/desember for et kurs i januar/februar (høyst to måneder
- *  fram) er neste år – før ble det januar samme år, og kurset så feil ut (feiljakt 2026-12-22-ko-regnskap-30). */
-const aarFor = (mm: number, aar: number, kjopMnd: number) => mm + 12 - kjopMnd <= 2 ? aar + 1 : mm > kjopMnd + 1 ? aar - 1 : aar;
+/** Året til en måned skrevet uten år, ut fra kjøpet: inntil to måneder fram i tid, ellers bakover. Kjøpt i november/desember for et
+ *  kurs i januar/februar er neste år (feiljakt 2026-12-22-ko-regnskap-30), og kjøpt i oktober for et kurs i desember er samme år –
+ *  det ble året før (feiljakt 2026-12-22-ko4-regnskap-5). Samme regel som KursAar i appen. */
+const aarFor = (mm: number, aar: number, kjopMnd: number) => {
+  const fram = (mm - kjopMnd + 12) % 12;
+  return fram <= 2 ? (mm < kjopMnd ? aar + 1 : aar) : (mm > kjopMnd ? aar - 1 : aar);
+};
+/** Finnes datoen? «2026-17-12» i et filnavn eller «30.2» i en tekst ga ellers en ugyldig dato som databasen avviste, og da
+ *  stoppet lesingen av alle kjøpene, hver gang (feiljakt 2026-12-22-ko4-regnskap-6). */
+const finnesDato = (s: string) => {
+  const d = new Date(s + "T12:00:00Z");
+  return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+};
 
 /** «7-8 okt», «7.–8. oktober 2026», «14. okt» → dager. aar = kjøpets år (måned etter kjøpet = året før). */
 function tekstSpenn(t: string, aar: number, kjopMnd: number): Span[] {
@@ -290,7 +300,8 @@ function isoOgPunktum(t: string, aar: number, kjopMnd: number, punktum: boolean)
   return ut;
 }
 
-function samlet(s: Span[]): Span | null {
+function samlet(alle: Span[]): Span | null {
+  const s = alle.filter((x) => finnesDato(x.fra) && finnesDato(x.til) && x.fra <= x.til);
   if (!s.length) return null;
   return { fra: s.map((x) => x.fra).sort()[0], til: s.map((x) => x.til).sort().reverse()[0] };
 }

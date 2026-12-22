@@ -245,7 +245,7 @@ final class KlareBilagModell: ObservableObject {
         let f = ferdig ?? Tolker.forslag(tekst: tekst, data: store.data)
         // Serveren har funnet banklinja (regnskap_kobling, én kobling for hele appen – 0.83): den vinner
         if let lid = b.bank_linje, let t = linjer.first(where: { $0.0.id == lid }) {
-            return forslag(b, f: f, tekst: tekst, linje: t.0, bankkonto: t.1, belop: abs(t.0.belop), kjopt: nil, store: store,
+            return forslag(b, f: f, tekst: tekst, linje: t.0, bankkonto: t.1, belop: abs(t.0.kroner), kjopt: nil, store: store,
                            kurs: kurs, mottatt: dag(b.opprettet))
         }
         // Serveren har et svar, men ikke en åpen linje her: banklinja er ført siden sist, står alt under en annen flis,
@@ -266,7 +266,8 @@ final class KlareBilagModell: ObservableObject {
         }()
         let treff = linjer.filter { l, _ in
             guard let d = dag(l.dato), d >= fra && d <= til else { return false }
-            if abs(abs(l.belop) - belop) < 0.01 { return true }
+            // Mot kronene banken trakk: en kvittering på 119 kr er ikke et kortkjøp på 119 euro (feiljakt 2026-12-22-ko4-regnskap-1)
+            if abs(abs(l.kroner) - belop) < 0.01 { return true }
             // Kortkjøp i euro o.l.: samme originalbeløp i banktekst og bilag, og bilaget er i den valutaen
             if let v = l.valutaBelop, abs(v.belop - belop) < 0.01 {
                 return Banklinje.valutaTegn(v.kode).contains { filtekst.localizedCaseInsensitiveContains($0) }

@@ -103,7 +103,7 @@ enum UtleggSjekk {
         // 1) Samme beløp
         for u in sortert {
             guard let k = kravAv[u.id] else { continue }
-            if let l = ut.first(where: { !brukt.contains($0.l.id) && abs(abs($0.l.belop) - u.belop) < 0.01 && mulig($0, k) }) {
+            if let l = ut.first(where: { !brukt.contains($0.l.id) && abs(abs($0.l.kroner) - u.belop) < 0.01 && mulig($0, k) }) {
                 brukt.insert(l.l.id)
                 svar[u.id] = .init(tilstand: .betalt, linje: l.l)
             }
@@ -115,7 +115,7 @@ enum UtleggSjekk {
             for l in ut where !brukt.contains(l.l.id) && mulig(l, k) {
                 let kandidater = rest.filter { ($0.gruppe != nil && $0.gruppe == u.gruppe) || (u.gruppe == nil && $0.dato <= l.l.dato) }
                 let sum = kandidater.reduce(0) { $0 + $1.belop }
-                if kandidater.count > 1, abs(abs(l.l.belop) - sum) < 0.01 {
+                if kandidater.count > 1, abs(abs(l.l.kroner) - sum) < 0.01 {
                     brukt.insert(l.l.id)
                     for c in kandidater { svar[c.id] = .init(tilstand: .betalt, linje: l.l, samlet: sum) }
                     break
@@ -125,7 +125,7 @@ enum UtleggSjekk {
         // 3) Betalt to ganger? Ny utgående linje til samme mottaker med (nesten) samme beløp innen 60 dager
         for u in sortert {
             guard var t = svar[u.id], let l = t.linje, t.samlet == nil, let ld = dag(l.dato), let k = kravAv[u.id] else { continue }
-            if let to = ut.first(where: { !brukt.contains($0.l.id) && $0.l.id != l.id && abs(abs($0.l.belop) - u.belop) < 1
+            if let to = ut.first(where: { !brukt.contains($0.l.id) && $0.l.id != l.id && abs(abs($0.l.kroner) - u.belop) < 1
                 && ($0.dag.map { abs($0.timeIntervalSince(ld)) < 60 * 86400 } ?? false) && gjelder($0, k) }) {
                 brukt.insert(to.l.id)
                 t.tilstand = .betaltToGanger
@@ -134,7 +134,7 @@ enum UtleggSjekk {
                 // Leverandører sender sjelden kreditnota for dette, så banklinja er det eneste sporet.
                 let siste = max(ld, to.dag ?? ld)
                 if let tilbake = alle.first(where: { $0.l.belop > 0 && !brukt.contains($0.l.id)
-                    && (abs($0.l.belop - abs(to.l.belop)) < 1 || abs($0.l.belop - abs(l.belop)) < 1)
+                    && (abs($0.l.kroner - abs(to.l.kroner)) < 1 || abs($0.l.kroner - abs(l.kroner)) < 1)
                     && ($0.dag.map { $0 >= siste && $0.timeIntervalSince(siste) < 366 * 86400 } ?? false) && gjelder($0, k) }) {
                     brukt.insert(tilbake.l.id)
                     t.tilstand = .tilbakebetalt

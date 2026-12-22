@@ -279,6 +279,22 @@ async function registrerLast(b: any) {
   } finally { f.release(); }
 }
 
+/** Leverandøren i Fiken nå: samme kontonummer, ellers samme navn (samme regel som oppslaget i databasen) */
+async function leverandorIFiken(navn: string, kontonr: string): Promise<number | null> {
+  const n = navn.trim().toLowerCase(), nr = kontonr.length === 11 ? kontonr : null;
+  let paNavn: number | null = null;
+  for (let side = 0; side < 20; side++) {
+    const del = (await (await fiken(`contacts?pageSize=100&page=${side}`)).json()) as any[];
+    for (const k of del) {
+      if (k.inactive) continue;
+      if (nr && String(k.bankAccountNumber ?? "").replace(/\D/g, "") === nr) return Number(k.contactId);
+      if (paNavn === null && String(k.name ?? "").trim().toLowerCase() === n) paNavn = Number(k.contactId);
+    }
+    if (del.length < 100) break;
+  }
+  return paNavn;
+}
+
 async function registrer(b: any) {
   const { e, vedlegg } = await finnEpost(String(b.message_id ?? ""));
   const [tidligere] = await sql`select kjop_id from public.regnskap_soknad where message_id = ${e.message_id} and kjop_id is not null`;
@@ -321,6 +337,10 @@ async function registrer(b: any) {
                                where not coalesce(inaktiv,false) and (lower(navn) = lower(${navn}) or (${kontonr.length === 11 ? kontonr : null}::text is not null and data->>'bankAccountNumber' = ${kontonr}))
                                limit 1`;
     if (finnes) kontakt = Number(finnes.contact_id);
+    // Kopien i databasen hentes bare en gang i døgnet. Fikk forrige forsøk tidsavbrudd etter at Fiken hadde laget leverandøren,
+    // sto den ikke der, og et nytt forsøk ga samme leverandør to ganger. Derfor spørres Fiken før en ny lages; svarer ikke
+    // Fiken, stopper registreringen her og ingenting er laget (feiljakt 2026-12-22-ko4-regnskap-3)
+    if (!kontakt) kontakt = await leverandorIFiken(navn, kontonr);
   }
   if (!kontakt) {
     const navn = String(b.navn ?? e.fra_navn ?? "").trim();

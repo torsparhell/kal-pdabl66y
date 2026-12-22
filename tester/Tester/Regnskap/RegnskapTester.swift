@@ -15,11 +15,22 @@ private func krav(_ id: Int, _ navn: String, _ dato: String, _ belop: Double, ko
 final class RegnskapBelopTester: XCTestCase {
     func testMaaterAaSkriveBelop() {
         let par: [(String, Double?)] = [("1 234,50", 1234.5), ("1234.5", 1234.5), ("kr 300", 300), ("1.234,56", 1234.56), ("1.500", 1500), ("-12.000", -12000),
-                                        ("1.234.567", 1_234_567), ("0,29", 0.29), ("12.50", 12.5), ("", nil), ("x", nil)]
+                                        ("1.234.567", 1_234_567), ("\u{2212}12.000", -12000), ("0,29", 0.29), ("12.50", 12.5), ("", nil), ("x", nil)]
         for (s, v) in par { XCTAssertEqual(tolkBelop(s), v, s) }
     }
     func testDetFeltetVisesSomKanLesesTilbake() {
         for v in [0, 0.05, 19.9, 1234.5, -100, -1_234_567.89] { XCTAssertEqual(tolkBelop(belopTekst(v)), v, belopTekst(v)) }
+    }
+    /// Kursdag uten år: inntil to måneder fram fra bilaget, ellers bakover (feiljakt 2026-12-22-ko4-regnskap-5)
+    func testAaretTilEnKursdag() {
+        let par = [(1, 12, 2027), (12, 10, 2026), (12, 12, 2026), (11, 12, 2026), (12, 1, 2025), (3, 12, 2026)]
+        for (kurs, bilag, aar) in par { XCTAssertEqual(KursAar.aar(maaned: kurs, mottattAar: 2026, mottattMaaned: bilag), aar, "måned \(kurs), bilag fra måned \(bilag)") }
+    }
+    /// Bare Fikens eget kall for akkurat dette kjøpet er «lagt til utbetaling»
+    @MainActor func testLagtTilUtbetaling() {
+        let u = "https://fiken.no/data/foretak/\(FikenWeb.foretak)/handel/77/sendbetaling"
+        func t(_ a: String, _ m: String = "POST", _ s: Int = 200, _ id: Int? = 77) -> Bool { FikenBetalingsside.lagtTilUtbetaling(metode: m, adresse: a, status: s, kjopId: id) }
+        XCTAssertEqual([t(u), t(u, "GET"), t(u, "POST", 0), t(u, "POST", 200, 78), t(u.replacingOccurrences(of: "fiken.no", with: "eksempel.no"))], [true, false, false, false, false])
     }
     func testDatoer() {
         XCTAssertEqual([sisteDag("2026-12"), sisteDag("2027-02"), sisteDag("2028-02"), sisteDag("2026-10")], ["2026-12-31", "2027-02-28", "2028-02-29", "2026-10-31"])
