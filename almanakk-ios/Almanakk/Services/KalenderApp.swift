@@ -11,10 +11,14 @@ enum KalenderApp {
 
     /// Dagene første skjerm åpner på: månedene rundt leses fra disk før appen tegner, resten i bakgrunnen
     /// (ytelse 22.12.2026). Måneden åpner alltid på i dag; listevisningen der Tor var sist (samme nøkler som
-    /// `RootView.startDag`). Mac har ikke lista og får bare i dag.
+    /// `RootView.startDag`). Mac: også der Tor var sist i lista, når den er valgt.
     static func startMaaneder() -> [Date] {
         var ut = [Date()]
         let d = UserDefaults.standard
+        #if os(macOS)
+        let sist = d.double(forKey: "almanakk.mac.listeDag")
+        if sist > 0, d.string(forKey: "almanakk.mac.visning") == "liste" { ut.append(Date(timeIntervalSince1970: sist)) }
+        #endif
         let lagret = d.double(forKey: "almanakkListeDag")
         if lagret > 0, d.bool(forKey: "almanakkListeKnapp"), d.string(forKey: "almanakkVisning") == "liste" {
             ut.append(Date(timeIntervalSince1970: lagret))

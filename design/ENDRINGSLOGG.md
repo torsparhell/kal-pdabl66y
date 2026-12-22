@@ -1372,3 +1372,7 @@ Brev 0.236 / 0.194, Almanakk 0.13.74 / 0.11.68, Budsjett 0.4.11 / 1.0.17, Jobb 0
 - Dra ned for å oppdatere på forsiden og de to sidene.
 - Avvik fra skissen: «Kalenderen» vises ikke (Hjem har ingen delt kalender på Android), og «Huset» viser antall lys på, ikke temperatur (ingen innetemperatur er valgt i Hjem).
 - Angre: revert commiten «Hjem Android 0.3.16».
+
+## 22.12.2026 – Almanakk Mac: Liste (Tor kl. 15:28, skissen «Liste i vinduet»)
+- Fjerde valg ved Dag/Uke/Måned: dagene nedover med dato, ukedag og vær til venstre og hendelsene til høyre. iPhone ser ut som før.
+- Angre: revert commiten «Almanakk Mac: Liste».

@@ -68,7 +68,7 @@ struct MacKalenderVindu: View {
             MacSearchResults()
         } else {
             switch ui.visning {
-            case .maaned: MacMonthView()
+            case .maaned, .liste: MacMonthView()   // Liste finnes bare i Almanakk
             case .uke: MacTimeGrid(days: (0..<7).map { CalendarMath.add(.day, $0, to: CalendarMath.monday(of: ui.dato)) })
             case .dag: MacTimeGrid(days: [ui.dato])
             }
@@ -99,7 +99,7 @@ struct MacKalenderVindu: View {
         }
         ToolbarItem(placement: .principal) {
             Picker("Visning", selection: $ui.visning) {
-                ForEach(Visning.allCases) { Text($0.tittel).tag($0) }
+                ForEach(Visning.iBrev) { Text($0.tittel).tag($0) }
             }
             .pickerStyle(.segmented)
             .frame(width: 200)

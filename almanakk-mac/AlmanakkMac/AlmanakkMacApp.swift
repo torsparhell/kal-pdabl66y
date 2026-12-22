@@ -48,7 +48,7 @@ struct AlmanakkMacApp: App {
                         ui.valgtForslag = nil; ui.valgtHendelse = nil
                         ui.hurtig = false
                         ui.visPanel = true
-                        ui.dato = f.dag
+                        ui.gaaTil(f.dag)
                         calendar.forslag = f
                         return
                     }
@@ -168,6 +168,8 @@ struct AlmanakkCommands: Commands {
                 .keyboardShortcut("2")
             Button("Måned") { ui.visning = .maaned }
                 .keyboardShortcut("3")
+            Button("Liste") { ui.visning = .liste }
+                .keyboardShortcut("4")
             Divider()
             Button("I dag") { ui.iDag() }
                 .keyboardShortcut("t")

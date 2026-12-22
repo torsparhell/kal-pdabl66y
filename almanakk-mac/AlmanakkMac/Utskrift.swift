@@ -1,7 +1,7 @@
 import SwiftUI
 import PDFKit
 
-/// Skriv ut visningen du står i – dag, uke eller måned (Arkiv → Skriv ut, ⌘P, 12.12.2026).
+/// Skriv ut visningen du står i – dag, uke eller måned (Liste: måneden øverst i lista) (Arkiv → Skriv ut, ⌘P, 12.12.2026).
 ///
 /// Samme mønster som utskrift i Brev for Mac: lag en PDF og gi den til systemets utskriftsvindu
 /// (der ligger også «Lagre som PDF»). Skjermvisningene ruller og er laget for mus, så utskriften har sin
@@ -26,8 +26,9 @@ enum KalenderUtskrift {
     }
 
     static func skrivUt(ui: MacUI, calendar: CalendarStore) {
+        let visning = ui.visning == .liste ? .maaned : ui.visning
         let side = UtskriftSide(tittel: ui.tittel, sett: calendar.activeSetName,
-                                uker: uker(ui: ui, calendar: calendar), visning: ui.visning)
+                                uker: uker(visning, ui: ui, calendar: calendar), visning: visning)
         let renderer = ImageRenderer(content: side)
         let data = NSMutableData()
         renderer.render { størrelse, tegn in
@@ -45,19 +46,19 @@ enum KalenderUtskrift {
         }
         let info = (NSPrintInfo.shared.copy() as? NSPrintInfo) ?? NSPrintInfo.shared
         info.jobDisposition = .spool
-        info.orientation = ui.visning == .dag ? .portrait : .landscape
+        info.orientation = visning == .dag ? .portrait : .landscape
         doc.printOperation(for: info, scalingMode: .pageScaleToFit, autoRotate: true)?.run()
     }
 
     /// Dagene som skrives ut, uke for uke (dag: én dag, uke: sju dager, måned: alle ukene som berører måneden)
-    private static func uker(ui: MacUI, calendar: CalendarStore) -> [[Dag]] {
-        switch ui.visning {
+    private static func uker(_ visning: Visning, ui: MacUI, calendar: CalendarStore) -> [[Dag]] {
+        switch visning {
         case .dag:
             return [[dag(ui.dato, calendar: calendar, iPerioden: true)]]
         case .uke:
             let man = CalendarMath.monday(of: ui.dato)
             return [(0..<7).map { dag(CalendarMath.add(.day, $0, to: man), calendar: calendar, iPerioden: true) }]
-        case .maaned:
+        case .maaned, .liste:
             let start = CalendarMath.startOfMonth(ui.synligMåned ?? ui.dato)
             let neste = CalendarMath.add(.month, 1, to: start)
             var man = CalendarMath.monday(of: start)
@@ -117,7 +118,7 @@ private struct UtskriftSide: View {
         switch visning {
         case .dag: return 640
         case .uke: return 520
-        case .maaned: return 96
+        case .maaned, .liste: return 96
         }
     }
     private var skrift: CGFloat { visning == .dag ? 13 : visning == .uke ? 10 : 9 }

@@ -415,3 +415,77 @@ final class SkjemaTester: XCTestCase {
         XCTAssertFalse(CalendarStore.erPrivatKonto("ola.nordmann@eksempel.no"))
     }
 }
+
+/// Listevisningen (Tor 22.12.2026): dagene, hvor den åpner, og klokkeslettet per dag
+final class ListeTester: XCTestCase {
+    let idag = tid("2026-12-22")
+
+    func testDageneErEtAarBakoverOgToAarFram() {
+        let d = Listelogikk.dager(idag: tid("2026-12-22 23:59"))
+        XCTAssertEqual(d.count, 1096)
+        XCTAssertEqual([tekst(d[0]), tekst(d[365]), tekst(d[1095])], ["2025-12-22 00:00", "2026-12-22 00:00", "2028-12-21 00:00"])
+        XCTAssertEqual(Set(d).count, 1096, "dagene klokka stilles teller én gang")
+        // Et gammelt søketreff: lista rekker dit
+        XCTAssertTrue(Listelogikk.dager(idag: idag, med: tid("2023-03-01")).contains(tid("2023-03-01")))
+        XCTAssertEqual(Listelogikk.dager(idag: idag, med: tid("2027-03-01")).count, 1096)
+    }
+
+    func testBareDagerMedHendelserOgEnRadForTommeMaaneder() {
+        let dager = Listelogikk.dager(idag: idag).filter { $0 >= tid("2026-12-20") && $0 < tid("2027-04-01") }
+        let med: Set<Date> = [tid("2026-12-24"), tid("2027-01-19"), tid("2027-03-02")]
+        let r = Listelogikk.rader(dager, alltid: [idag]) { med.contains($0) }
+        XCTAssertEqual(r.map { String(tekst($0.dag).prefix(10)) + ($0.tomMaaned ? " tom" : "") },
+                       ["2026-12-22", "2026-12-24", "2027-01-19", "2027-02-01 tom", "2027-03-02"])
+        // Valgt dag vises selv om den er tom, og da trengs ikke raden for måneden
+        XCTAssertEqual(Listelogikk.rader(dager, alltid: [idag, tid("2027-02-10")]) { med.contains($0) }.map(\.dag)[3], tid("2027-02-10"))
+    }
+
+    func testAapnerDerHanVar() {
+        typealias S = Listelogikk.Sted
+        let sist = tid("2027-01-19")
+        func start(_ forlot: S?, _ naa: S, lagret: Date? = tid("2027-01-19")) -> Date { Listelogikk.startdag(lagret: lagret, forlot: forlot, naa: naa, idag: idag) }
+        XCTAssertEqual(start(nil, S(dato: idag, hopp: 0)), sist, "appen er startet på nytt")
+        XCTAssertEqual(start(nil, S(dato: idag, hopp: 0), lagret: nil), idag, "første gang")
+        XCTAssertEqual(start(S(dato: idag, hopp: 2), S(dato: idag, hopp: 2)), sist, "innom måneden uten å gå noe sted")
+        XCTAssertEqual(start(S(dato: idag, hopp: 2), S(dato: idag, hopp: 3)), idag, "trykket «I dag» i en annen visning")
+        XCTAssertEqual(start(S(dato: idag, hopp: 2), S(dato: tid("2027-05-03"), hopp: 2)), tid("2027-05-03"), "valgte en dag i måneden")
+        XCTAssertEqual(start(nil, S(dato: tid("2027-05-03"), hopp: 1)), tid("2027-05-03"), "åpnet fra widgeten")
+    }
+
+    func testKlokkeslettForDagen() {
+        let vakt = hendelse("2027-01-24 16:00", "2027-01-25 00:30")
+        XCTAssertEqual(Listelogikk.tid(vakt, paa: tid("2027-01-24")), "16:00–00:30")
+        XCTAssertEqual(Listelogikk.tid(vakt, paa: tid("2027-01-25")), "til 00:30")
+        XCTAssertEqual(Listelogikk.tid(hendelse("2027-01-19 16:00", "2027-01-19 19:00"), paa: tid("2027-01-19")), "16:00–19:00")
+        XCTAssertEqual(Listelogikk.tid(hendelse("2027-01-23", "2027-01-24", heldag: true), paa: tid("2027-01-23")), "hele dagen")
+        let kurs = hendelse("2027-01-19 10:00", "2027-01-21 15:00")
+        XCTAssertEqual(["2027-01-19", "2027-01-20", "2027-01-21"].map { Listelogikk.tid(kurs, paa: tid($0)) }, ["fra 10:00", "hele dagen", "til 15:00"])
+    }
+
+    func testForslagetTasBortEtterEnUke() {
+        XCTAssertFalse(Listelogikk.forbiForslaget(idag, topp: tid("2026-12-29")))
+        XCTAssertTrue(Listelogikk.forbiForslaget(idag, topp: tid("2026-12-30")))
+        XCTAssertTrue(Listelogikk.forbiForslaget(idag, topp: tid("2026-12-14")))
+    }
+
+    @MainActor func testPileneGaarTilDenForsteIMaaneden() {
+        let ui = MacUI.shared
+        let (foer, dag) = (ui.visning, ui.dato)
+        defer { ui.visning = foer; ui.dato = dag; ui.synligMåned = nil }
+        ui.visning = .liste
+        ui.dato = tid("2027-01-31"); ui.synligMåned = nil
+        ui.bla(1); XCTAssertEqual(ui.dato, tid("2027-02-01"))
+        ui.synligMåned = tid("2027-06-01")   // rullet til juni
+        ui.bla(-1); XCTAssertEqual(ui.dato, tid("2027-05-01"))
+        let hopp = ui.hopp
+        ui.iDag(); ui.iDag()
+        XCTAssertEqual(ui.hopp, hopp + 2, "«I dag» virker også når i dag alt er valgt")
+        XCTAssertEqual(ui.tittel, "Juni 2027", "tittelen følger måneden øverst")
+    }
+
+    func testVaeretIOrd() {
+        XCTAssertEqual(Vaerord.tekst(ikon: "sun.max.fill", hoy: -4.4), "–4°, sol")
+        XCTAssertEqual(Vaerord.tekst(ikon: "cloud.fill", hoy: -0.3), "0°, skyet")
+        XCTAssertEqual(["cloud.sun.snow.fill", "cloud.sleet.fill", "cloud.sun.rain.fill", "cloud.sun.fill"].map(Vaerord.ord), ["snø", "sludd", "regnbyger", "delvis skyet"])
+    }
+}

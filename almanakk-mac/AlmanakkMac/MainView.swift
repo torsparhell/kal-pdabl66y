@@ -118,6 +118,7 @@ struct MainView: View {
             case .maaned: MacMonthView()
             case .uke: MacTimeGrid(days: (0..<7).map { CalendarMath.add(.day, $0, to: CalendarMath.monday(of: ui.dato)) })
             case .dag: MacTimeGrid(days: [ui.dato])
+            case .liste: MacListeVisning()
             }
         }
     }
@@ -148,7 +149,7 @@ struct MainView: View {
                 ForEach(Visning.allCases) { Text($0.tittel).tag($0) }
             }
             .pickerStyle(.segmented)
-            .frame(width: 200)
+            .frame(width: 260)
         }
         ToolbarItemGroup(placement: .primaryAction) {
             // Vakter endret i TPO: ⚠ med antallet, klikk åpner den første i panelet (Tor 20.12.2026, som på iPhone)

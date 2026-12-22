@@ -42,11 +42,8 @@ struct ListeVisning: View {
     /// Dagene i lista: et år bakover og to år fremover. Bare det som synes, bygges (LazyVStack).
     /// Regnes ut på nytt når datoen skifter: før ble lista laget én gang fra dagen appen startet og ble gammel når
     /// appen levde over midnatt (gjennomgang 22.12.2026). Dagene er sine egne id-er, så rulleposisjonen står.
-    @State private var dager: [Date] = ListeVisning.lagDager()
-    private static func lagDager() -> [Date] {
-        let idag = CalendarMath.cal.startOfDay(for: Date())
-        return (-365...730).map { CalendarMath.add(.day, $0, to: idag) }
-    }
+    /// Regelen er delt med Mac (`Listelogikk`, 22.12.2026).
+    @State private var dager: [Date] = Listelogikk.dager()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -83,7 +80,7 @@ struct ListeVisning: View {
         .onChange(of: toppDag) { _, dag in
             guard let dag else { return }
             valgtDag = dag
-            if let f = calendar.forslag, abs(CalendarMath.cal.dateComponents([.day], from: f.dag, to: dag).day ?? 0) > 7 { calendar.forslag = nil }
+            if let f = calendar.forslag, Listelogikk.forbiForslaget(f.dag, topp: dag) { calendar.forslag = nil }
             // Huskes til neste gang appen åpnes (gjennomgang 21.12.2026)
             UserDefaults.standard.set(dag.timeIntervalSince1970, forKey: "almanakkListeDag")
             let mandag = CalendarMath.monday(of: dag)
@@ -91,7 +88,7 @@ struct ListeVisning: View {
             Task { await calendar.ensureLoaded(around: CalendarMath.startOfMonth(dag), vist: true) }
         }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
-            dager = Self.lagDager()
+            dager = Listelogikk.dager()
         }
         .onReceive(NotificationCenter.default.publisher(for: .almanakkIDag)) { _ in
             withAnimation(.snappy) { toppDag = CalendarMath.cal.startOfDay(for: Date()) }

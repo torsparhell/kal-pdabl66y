@@ -6,7 +6,7 @@ Bundle-ID er den samme som iPhone-appen (`no.sparhell.almanakk`), så Mac-utgave
 Bygges av `.github/workflows/almanakk-mac.yml` og sendes til TestFlight.
 
 ## Hva den kan (0.9)
-- **Dag, uke og måned** (⌘1/⌘2/⌘3), bla med ⌘← / ⌘→, ⌘T for i dag. Knip på styreflaten bytter visning.
+- **Dag, uke, måned og liste** (⌘1/⌘2/⌘3/⌘4), bla med ⌘← / ⌘→, ⌘T for i dag. Knip på styreflaten bytter visning.
 - **Måned** med bånd for heldags, flerdags og nattevakter (samme regel som på iPhone), prikk + tid for resten, vær fra Yr, ukenummer.
 - **Dag/uke** med timer, heldagsbånd øverst, overlappende hendelser side om side og rød strek for nå.
 - **Dra og slipp**: dra en hendelse til en annen dag (måned) eller tid (dag/uke, kvarter). Har den deltakere, spør Almanakk om oppdatering skal sendes. Gjentakende: bare denne forekomsten.

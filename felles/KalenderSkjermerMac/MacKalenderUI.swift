@@ -6,12 +6,16 @@ import SwiftUI
 /// Visningene i hovedvinduet
 enum Visning: String, CaseIterable, Identifiable {
     case dag, uke, maaned
+    /// Dagene nedover (Tor 22.12.2026). Bare i Almanakk; kalendervinduet i Brev har `iBrev`.
+    case liste
+    static let iBrev: [Visning] = [.dag, .uke, .maaned]
     var id: String { rawValue }
     var tittel: String {
         switch self {
         case .dag: return "Dag"
         case .uke: return "Uke"
         case .maaned: return "Måned"
+        case .liste: return "Liste"
         }
     }
 }
@@ -40,6 +44,8 @@ final class MacUI: ObservableObject {
     @Published var nyttForslag = false
     /// Dagen som er valgt (styrer hvilken uke/måned som vises og dagslista i panelet)
     @Published var dato = CalendarMath.cal.startOfDay(for: Date())
+    /// Telles opp når han ber om å gå til en dag («I dag», pilene, widgeten). Lista ruller dit også når dagen er den samme.
+    @Published private(set) var hopp = 0
     @Published var valgtHendelse: String?
     /// Måneden som fyller mest av månedsvisningen mens du ruller (tittelen følger den)
     @Published var synligMåned: Date?
@@ -61,13 +67,17 @@ final class MacUI: ObservableObject {
         visning = Visning(rawValue: UserDefaults.standard.string(forKey: "almanakk.mac.visning") ?? "") ?? .maaned
     }
 
-    func iDag() {
-        dato = CalendarMath.cal.startOfDay(for: Date())
+    func iDag() { gaaTil(Date()) }
+
+    func gaaTil(_ dag: Date) {
+        dato = CalendarMath.cal.startOfDay(for: dag)
         valgtForslag = nil
+        hopp += 1
     }
 
     func bla(_ retning: Int) {
         valgtForslag = nil
+        defer { hopp += 1 }
         switch visning {
         case .dag: dato = CalendarMath.add(.day, retning, to: dato)
         case .uke: dato = CalendarMath.add(.day, 7 * retning, to: dato)
@@ -78,6 +88,9 @@ final class MacUI: ObservableObject {
             } else {
                 dato = CalendarMath.add(.month, retning, to: dato)
             }
+        case .liste:
+            // Tittelen viser måneden øverst i lista: pilene går til den første i måneden før eller etter
+            dato = CalendarMath.startOfMonth(CalendarMath.add(.month, retning, to: CalendarMath.startOfMonth(synligMåned ?? dato)))
         }
     }
 
@@ -108,7 +121,7 @@ final class MacUI: ObservableObject {
                 ? KalFmt.nb("MMMM yyyy").string(from: man)
                 : KalFmt.nb("MMM").string(from: man) + "–" + KalFmt.nb("MMM yyyy").string(from: søn)
             return "Uke \(CalendarMath.weekNumber(dato)) · " + måned
-        case .maaned:
+        case .maaned, .liste:
             return KalFmt.nb("LLLL yyyy").string(from: synligMåned ?? dato).capitalizedFirst
         }
     }
