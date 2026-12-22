@@ -2918,7 +2918,7 @@ final class MailStore: ObservableObject {
             tekstIndeks?[TekstIndeks.nøkkel($0.item)] == nil && !tekstFraDiskPrøvd.contains($0.id)
         }.prefix(300))
         if !utenTekst.isEmpty {
-            tekstFraDiskPrøvd.formUnion(utenTekst.map(\.id))
+            tekstFraDiskPrøvd.formUnion(utenTekst.map { $0.id })
             let funnet = await Task.detached(priority: .utility) { () -> [(MailItem, String)] in
                 utenTekst.compactMap { p in
                     guard let m = BodyDisk.load(p.id),
