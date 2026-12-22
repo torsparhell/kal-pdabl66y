@@ -2,6 +2,9 @@ package no.sparhell.symptomer
 
 import android.content.Context
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -304,5 +307,25 @@ class Funksjonstester {
         trykk("Avbryt")
         assertNotNull(Konto.innlogget.value)
     }
-}
 
+    // --- Uavhengig kontroll 22.12.2026 ---
+
+    /** Skjemaet lukkes ved rotering. Teksten skal ikke dukke opp i neste «Nytt symptom». */
+    /** Ekte rotering: skjermen lages på nytt (arkene har sitt eget minne, så StateRestorationTester ser ikke feilen). */
+    private val appen: @androidx.compose.runtime.Composable () -> Unit = { ElisabethTema { SymptomerApp() } }
+    private fun vis() { rule.runOnUiThread { rule.activity.setContent(content = appen) }; rule.waitForIdle() }
+    private fun roter() { rule.activityRule.scenario.recreate(); vis() }
+
+    @Test
+    fun nytt_symptom_starter_tomt_etter_rotering() {
+        startMed(klar)
+        vis()
+        trykk("Nytt")
+        rule.onNodeWithText("Hva kjenner du?").performTextInput("Svimmel")
+        rule.waitForIdle()
+        roter()
+        if (!finnes("Hva kjenner du?")) trykk("Nytt")
+        assertTrue(finnes("Hva kjenner du?"))
+        assertFalse("Gammel tekst sto i skjemaet", finnes("Svimmel"))
+    }
+}
