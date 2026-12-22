@@ -28,12 +28,17 @@ enum GjorelisteAPI {
         var thr: String? = nil
         /// Gjentakende gjøremål hukes ikke av fra Brev
         var gjentar: Bool? = nil
+        /// Frist, dato, start eller åpning ligger fram i tid: vanlig arkivering huker det ikke av (22.12.2026).
+        /// Serveren setter også gjentar = true for disse, så eldre utgaver av Brev lar dem stå.
+        var fram: Bool? = nil
         /// Poengene gjøremålet gir når det er gjort (samme regel som i Gjøreliste)
         var pts: Int? = nil
         /// Den grå linja under tittelen i Gjøreliste (vises i Gjøremål-arket, ønskeliste 18.12.2026)
         var note: String? = nil
 
         var isOpen: Bool { done != true && dropped != true }
+        /// Kan hukes av fra Brev (svar, «Huk av og arkiver»): åpent og ikke gjentakende
+        var kanHukesAv: Bool { isOpen && (gjentar != true || fram == true) }
         /// «Svar …»-gjøremål: hukes av når du svarer (Tor 1.12.2026)
         var isReplyTask: Bool {
             let title = t.lowercased().trimmingCharacters(in: .whitespaces)

@@ -359,6 +359,7 @@ Søkefeltet står i topplinjen til høyre for «Innboks» (eget felt fra 0.13, s
 ## Poeng i Brev, sammen med Gjøreliste (iOS 0.59 / Mac 0.24, Tor 3.12.2026)
 Samme poeng og dagsmål («mer ut enn inn») som Gjøreliste. Databasen regner (`brev_poeng_status`, `brev_poeng`), Brev viser (`PoengStore`).
 - **E-post med gjøremål:** oransje «+30» på raden (poengene gjøremålet gir, `pts` fra `brev_oppgaver_for_epost/_traad`). Arkiverer du den (fra innboksen), er gjøremålet gjort: full poeng og én «ut» i dagsmålet. Svar huker av som før.
+  Fra 0.235 / Mac 0.193 (22.12.2026): har gjøremålet frist, dato, start eller åpning fram i tid (`fram` fra databasen, `gjoremal_fram_i_tid`), står det igjen når e-posten arkiveres. «Huk av og arkiver» huker det av likevel.
 - **Arkivert uten gjøremål:** 2 poeng (én wins-rad per dag, `brev-arkiv-<dag>`), teller ikke i dagsmålet. Regler gir ingenting.
 - **Svar uten gjøremål:** 10 poeng og én «ut» i dagsmålet (`brev-svar-<hash>`; Gjøreliste teller disse i `lukket`).
 - **Tom innboks** (alle kontoene, utsatt teller ikke): +25 første gang hver dag (`brev-tom-<dag>`) og egen rekke. Den tomme lista sier «Tom innboks! +25 poeng. N dager på rad.»

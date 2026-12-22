@@ -9,6 +9,7 @@ import AppKit
 
 /// Poeng i Brev, i samme system som Gjøreliste (Tor 3.12.2026):
 /// - Arkiverer du en e-post med gjøremål, er gjøremålet gjort: full poeng, og det teller i dagsmålet.
+///   Unntak (22.12.2026): har gjøremålet dato fram i tid, står det igjen – «Huk av og arkiver» huker det av.
 /// - Arkiverer du en e-post uten gjøremål: 2 poeng (ikke dagsmålet). Regler som arkiverer gir ingenting.
 /// - Svar uten gjøremål: 10 poeng, og teller som «ut» i dagsmålet «mer ut enn inn».
 /// - Tom innboks: +25 første gang hver dag, og en egen rekke.
@@ -37,9 +38,15 @@ final class PoengStore: ObservableObject {
     /// Gjøremålet til en e-post som hukes av når den arkiveres (åpent og ikke gjentakende)
     func gjoremal(for item: MailItem) -> GjorelisteAPI.LinkedTask? {
         guard !beholdGjoremal.contains(item.id) else { return nil }
-        guard let t = tasks?.task(for: item), t.isOpen, t.gjentar != true else { return nil }
+        guard let t = tasks?.task(for: item), t.kanHukesAv else { return nil }
+        // Dato fram i tid: bare «Huk av og arkiver» huker av, ikke vanlig arkivering (22.12.2026)
+        if t.fram == true, !hukAvLikevel.contains(item.id) { return nil }
         return t
     }
+
+    /// «Huk av og arkiver»: gjøremålet hukes av selv om datoen er fram i tid. Tas bort når arkiveringen er lagret eller angret.
+    private(set) var hukAvLikevel: Set<String> = []
+    func hukAvVedArkivering(_ items: [MailItem]) { hukAvLikevel.formUnion(items.map(\.id)) }
 
     /// «Arkiver, behold gjøremålet» (ønskeliste 18.12.2026): disse e-postene arkiveres uten at gjøremålet
     /// hukes av – de gir 2 poeng som vanlig arkivering. Tas bort når arkiveringen er lagret eller angret.
@@ -85,12 +92,13 @@ final class PoengStore: ObservableObject {
         let g = gjoremal(for: item)
         if var s = status { s.poeng -= forArkiv(item); s.lukket -= g == nil ? 0 : 1; status = s }
         beholdGjoremal.remove(item.id)
+        hukAvLikevel.remove(item.id)
     }
 
     /// Arkiveringen er gjort (angre-tiden er over): huk av gjøremålet, eller gi 2 poeng
     func arkivert(_ item: MailItem) async {
         await hukAvKøen()
-        defer { beholdGjoremal.remove(item.id) }
+        defer { beholdGjoremal.remove(item.id); hukAvLikevel.remove(item.id) }
         if let t = gjoremal(for: item) {
             do {
                 if let done = try await GjorelisteAPI.complete(taskID: t.id, done: true) {

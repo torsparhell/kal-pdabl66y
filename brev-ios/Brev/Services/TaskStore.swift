@@ -107,7 +107,7 @@ final class TaskStore: ObservableObject {
 
     /// Åpent gjøremål som kan hukes av når du svarer på e-posten (ikke gjentakende)
     func replyTask(for item: MailItem) -> GjorelisteAPI.LinkedTask? {
-        guard let t = task(for: item), t.isOpen, t.gjentar != true else { return nil }
+        guard let t = task(for: item), t.kanHukesAv else { return nil }
         return t
     }
 

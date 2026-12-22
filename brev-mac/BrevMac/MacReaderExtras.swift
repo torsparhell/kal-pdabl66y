@@ -1151,7 +1151,8 @@ struct MacGjoremalPopover: View {
                 }
             }
             if task.isOpen {
-                Text("Arkiverer du e-posten, er gjøremålet gjort og du får poengene.")
+                Text(task.fram == true ? "Datoen er fram i tid, så gjøremålet står igjen når du arkiverer e-posten."
+                                        : "Arkiverer du e-posten, er gjøremålet gjort og du får poengene.")
                     .font(.callout).foregroundStyle(.secondary)
             }
             if kanArkivere {

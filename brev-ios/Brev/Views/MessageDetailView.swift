@@ -253,6 +253,7 @@ struct MessageDetailView: View {
                     let inInbox = thread.filter { $0.folder == "INBOX" }
                     let targets = inInbox.isEmpty ? [item] : inInbox
                     if behold { PoengStore.shared.behold(targets) { [mail] melding in mail.actionError = melding } }
+                    else { PoengStore.shared.hukAvVedArkivering(targets) }
                     act(on: item, leaving: .archive, items: targets) {
                         for t in targets { await mail.archive(t) }
                     }

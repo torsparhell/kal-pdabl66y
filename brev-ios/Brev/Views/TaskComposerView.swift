@@ -259,10 +259,11 @@ struct GjoremalArk: View {
                         if let feil = tasks.error {
                             Text(feil).foregroundStyle(.orange)
                         } else if t.isOpen {
-                            Text("Arkiverer du e-posten, er gjøremålet gjort og du får poengene.")
+                            Text(t.fram == true ? "Datoen er fram i tid, så gjøremålet står igjen når du arkiverer e-posten."
+                                                 : "Arkiverer du e-posten, er gjøremålet gjort og du får poengene.")
                         }
                     }
-                    if t.isOpen, t.gjentar != true, item.folder == "INBOX" {
+                    if t.kanHukesAv, item.folder == "INBOX" {
                         Section {
                             Button {
                                 arkiver(false)

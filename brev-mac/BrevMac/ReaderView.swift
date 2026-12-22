@@ -363,10 +363,11 @@ struct ReaderView: View {
                     .buttonStyle(.borderedProminent)
                     .help(t.t)
                     .popover(isPresented: $visGjoremal, arrowEdge: .bottom) {
-                        MacGjoremalPopover(task: t, kanArkivere: t.isOpen && t.gjentar != true && item.folder == "INBOX") { behold in
+                        MacGjoremalPopover(task: t, kanArkivere: t.kanHukesAv && item.folder == "INBOX") { behold in
                             visGjoremal = false
                             let mål = samtale.filter { $0.folder == "INBOX" }.isEmpty ? [item] : samtale.filter { $0.folder == "INBOX" }
                             if behold { PoengStore.shared.behold(mål) { [mail] melding in mail.actionError = melding } }
+                            else { PoengStore.shared.hukAvVedArkivering(mål) }
                             state.fjern(mål) { await mail.archive($0) }
                         }
                     }
