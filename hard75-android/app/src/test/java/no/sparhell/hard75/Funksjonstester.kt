@@ -811,10 +811,12 @@ class Funksjonstester {
         assertEquals(750, data().dag(idag).vannMl)
         val k = FalskKonto("vaner_data", vaner(1)); koble(k)
         kjor { VanerVann.hent(ctx, idag) }
-        assertEquals("Vannet fra 75 Hard kom aldri fram til Vaner", 3, glassIVaner(k))
+        // Ett glass logget i Vaner og tre i 75 Hard uten nett: fire til sammen, begge steder.
+        assertEquals("Vannet fra 75 Hard kom aldri fram til Vaner", 4, glassIVaner(k))
+        assertEquals(1000, data().dag(idag).vannMl)
         // Sendes ikke en gang til.
         kjor { VanerVann.hent(ctx, idag) }
-        assertEquals(3, glassIVaner(k))
+        assertEquals(4, glassIVaner(k))
     }
 
     @Test
@@ -838,7 +840,8 @@ class Funksjonstester {
         VanerVann.husk(ctx, idag, 500, 750)
         kjor { VanerVann.sendVentende(ctx) }
         assertEquals(7, glassIVaner(k))
-        assertEquals(1000, VanerVann.nyMengde(1000, 875, 375, 250).also { assertEquals(1000, it) })
+        // Halve glass rundes opp til hele i Vaner, og «Angre» går tilbake til det som var.
+        assertEquals(1000, VanerVann.nyMengde(500, 875, 375, 250))
         assertEquals(0, VanerVann.nyMengde(500, 0, -375, 250))
         assertEquals(500, VanerVann.nyMengde(500, 750, -250, 250))
     }
