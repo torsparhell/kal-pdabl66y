@@ -47,7 +47,7 @@ struct Menylinje: View {
                     Divider()
                     Text("Beskjed fra \(b.fra ?? "?") · \(Dato.naar(b.created_at))").font(.headline)
                     if let t = b.tekst, !t.isEmpty { Text(t) }
-                    if let t = b.tegning, !t.strokes.isEmpty { TegningVisning(tegning: t).frame(maxHeight: 120) }
+                    if let t = b.tegning, !t.strokes.isEmpty { TegningVisning(tegning: t).equatable().frame(maxHeight: 120) }
                 }
                 Divider()
                 HStack {

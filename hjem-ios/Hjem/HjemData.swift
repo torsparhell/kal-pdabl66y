@@ -125,7 +125,7 @@ final class MacData: ObservableObject {
     @Published var sparing: Kobling<SparingData> = .henter
     @Published var sparemal: [Sparemal] = []
     @Published var jul: Kobling<[JulegaveRad]> = .henter
-    @Published var ha: Kobling<[HAEntitet]> = .henter
+    @Published var ha: Kobling<[HAEntitet]> = .henter { didSet { finnBil() } }
     @Published var haStandard = HAStandard()
     @Published var hendelser: [Hendelse] = []
     @Published var kalenderTilgang: Bool?
@@ -188,19 +188,17 @@ final class MacData: ObservableObject {
             deler.append("id.in.(" + festede.ids.map { "\"\($0.replacingOccurrences(of: "\"", with: ""))\"" }.joined(separator: ",") + ")")
         }
         if festede.hjem != false { deler.append("and(p.eq.hjem,d.lte.\(Dato.idag))") }
+        // Avkryssinger som ikke rakk fram før appen ble lukket eller mistet nettet, sendes først (fl-hjem-01)
+        for id in ventendeFullfor where id != angreOppgave?.id { await sendFullforing(id: id, tittel: nil) }
         guard !deler.isEmpty else { oppgaver = []; return }
-        // En avkryssing som ikke rakk fram før appen ble lukket eller mistet nettet, sendes først (fl-hjem-01)
-        if angreOppgave == nil, let id = UserDefaults.standard.string(forKey: Self.ventendeFullforNokkel) {
-            await sendFullforing(id: id, tittel: nil)
-        }
-        let skjult = angreOppgave?.id ?? UserDefaults.standard.string(forKey: Self.ventendeFullforNokkel)
+        let skjult = Set(ventendeFullfor)
         do {
             let o = try await API.shared.hent([Oppgave].self, "tasks", query: [
                 URLQueryItem(name: "select", value: "id,t,p,d,dropped"),
                 URLQueryItem(name: "done", value: "eq.false"),
                 URLQueryItem(name: "or", value: "(" + deler.joined(separator: ",") + ")"),
                 URLQueryItem(name: "order", value: "d.asc.nullslast"),
-            ]).filter { $0.dropped != true && $0.id != skjult }   // det som står i angre-vinduet, kommer ikke tilbake
+            ]).filter { $0.dropped != true && !skjult.contains($0.id) }   // det som står i angre-vinduet, kommer ikke tilbake
             if o != oppgaver { withAnimation(.snappy) { oppgaver = o } }
         } catch {}
     }
@@ -312,9 +310,10 @@ final class MacData: ObservableObject {
     /// eller når appen går i bakgrunnen. Angre legger raden tilbake uten nettkall – så datoen på et gjentakende
     /// gjøremål er aldri flyttet. Lukkes appen i mellomtiden, sendes avkryssingen ved neste start (huskes på enheten).
     func fullfor(_ o: Oppgave) async {
-        if let forrige = angreOppgave, forrige.id != o.id { await sendFullforing(forrige) }
+        let forrige = angreOppgave
         withAnimation(.snappy) { oppgaver.removeAll { $0.id == o.id }; angreOppgave = o }
-        UserDefaults.standard.set(o.id, forKey: Self.ventendeFullforNokkel)
+        if !ventendeFullfor.contains(o.id) { ventendeFullfor.append(o.id) }
+        if let forrige, forrige.id != o.id { Task { await sendFullforing(forrige) } }
         try? await Task.sleep(for: .seconds(6))
         guard angreOppgave?.id == o.id else { return }   // angret, eller en ny avkryssing har tatt over
         await sendFullforing(o)
@@ -322,11 +321,18 @@ final class MacData: ObservableObject {
 
     /// Gjøremålet som nettopp ble krysset av; angre-boblen vises mens det står her.
     @Published var angreOppgave: Oppgave?
-    private static let ventendeFullforNokkel = "hjem.ventendeFullforing"
+    /// Avkryssinger som ikke har nådd databasen ennå (den i angre-boblen er med), husket på enheten
+    private var ventendeFullfor: [String] {
+        get { UserDefaults.standard.stringArray(forKey: "hjem.ventendeFullforinger") ?? [] }
+        set { UserDefaults.standard.set(newValue, forKey: "hjem.ventendeFullforinger") }
+    }
+    /// Avkryssinger som sendes akkurat nå: samme gjøremål sendes aldri to ganger samtidig (et gjentakende ville fått
+    /// dagen to ganger i loggen)
+    private var fullforSendes = Set<String>()
 
     func angreFullfor() {
         guard let o = angreOppgave else { return }
-        UserDefaults.standard.removeObject(forKey: Self.ventendeFullforNokkel)
+        ventendeFullfor.removeAll { $0 == o.id }
         withAnimation(.snappy) {
             angreOppgave = nil
             if !oppgaver.contains(where: { $0.id == o.id }) {
@@ -347,17 +353,17 @@ final class MacData: ObservableObject {
     }
 
     private func sendFullforing(id: String, tittel: String?) async {
+        guard fullforSendes.insert(id).inserted else { return }
+        defer { fullforSendes.remove(id) }
         do {
             let body = try JSONSerialization.data(withJSONObject: ["p_id": id])
             _ = try await API.shared.rest("POST", "rpc/hjem_fullfor_oppgave", body: body)
-            if UserDefaults.standard.string(forKey: Self.ventendeFullforNokkel) == id {
-                UserDefaults.standard.removeObject(forKey: Self.ventendeFullforNokkel)
-            }
+            ventendeFullfor.removeAll { $0 == id }
             if let tittel { melding = "«\(tittel)» er krysset av i gjørelista." }
         } catch is URLError {
             // Uten nett: avkryssingen står igjen på enheten og sendes ved neste henting
         } catch {
-            UserDefaults.standard.removeObject(forKey: Self.ventendeFullforNokkel)
+            ventendeFullfor.removeAll { $0 == id }
             feil("Gjørelista", error, sted: "gjoremal.fullfor") { await MacData.shared.sendFullforing(id: id, tittel: tittel) }
             await lastOppgaver()
         }
@@ -486,8 +492,15 @@ final class MacData: ObservableObject {
         return alle.filter { $0.domene == "light" && !$0.utilgjengelig }
     }
     var stovsuger: HAEntitet? { alle.first { $0.domene == "vacuum" } }
-    var tesla: HAEntitet? { e(haStandard.tesla) ?? alle.first { $0.domene == "climate" && $0.id.range(of: "tesla|hvac|bil|model", options: .regularExpression) != nil } }
-    var teslaBatteri: HAEntitet? { alle.first { $0.domene == "sensor" && $0.id.range(of: "battery_level", options: .regularExpression) != nil && $0.id.range(of: "tesla|blodstrupmoen|model", options: .regularExpression) != nil } }
+    var tesla: HAEntitet? { e(haStandard.tesla) ?? funnetBil }
+    private(set) var teslaBatteri: HAEntitet?
+    private var funnetBil: HAEntitet?
+    /// Bilen og batteriet finnes én gang når lista fra Home Assistant settes, ikke ved hver tegning (yt-hjem-6)
+    private func finnBil() {
+        let har = { (id: String, ord: [String]) in ord.contains { id.contains($0) } }
+        funnetBil = alle.first { $0.domene == "climate" && har($0.id, ["tesla", "hvac", "bil", "model"]) }
+        teslaBatteri = alle.first { $0.domene == "sensor" && $0.id.contains("battery_level") && har($0.id, ["tesla", "blodstrupmoen", "model"]) }
+    }
     var musikk: HAEntitet? { e(haStandard.musikk) ?? alle.first { $0.domene == "media_player" && !$0.utilgjengelig } }
     var hoyttalere: [HAEntitet] { alle.filter { $0.domene == "media_player" && !$0.utilgjengelig } }
     var lydbok: HAEntitet? { e("script.lydbok") }

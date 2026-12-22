@@ -29,6 +29,7 @@ final class Varsler: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     /// Før utlogging: enheten tas ut av varsellista, ellers fortsatte varslene å komme til en telefon som er logget ut
     /// (feiljakt 13.12.2026). Venter høyst to sekunder, så utloggingen ikke henger uten nett.
     func avregistrer() async {
+        UserDefaults.standard.removeObject(forKey: "pushRegistrert")
         guard let token, API.shared.isLoggedIn else { return }
         let jobb = Task { _ = try? await API.shared.rest("DELETE", "hjem_push_enheter", query: [URLQueryItem(name: "token", value: "eq." + token)]) }
         let frist = Task { try? await Task.sleep(for: .seconds(2)); jobb.cancel() }
@@ -46,6 +47,7 @@ final class Varsler: NSObject, ObservableObject, UNUserNotificationCenterDelegat
             UIApplication.shared.registerForRemoteNotifications()
             if let token { await registrer(token) }
         } else if let token {
+            UserDefaults.standard.removeObject(forKey: "pushRegistrert")
             _ = try? await API.shared.rest("DELETE", "hjem_push_enheter", query: [URLQueryItem(name: "token", value: "eq." + token)])
         }
     }
@@ -57,11 +59,16 @@ final class Varsler: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         Task { await registrer(t) }
     }
 
+    /// Sendes bare når nøkkelen eller «Hvem bruker den» er ny, og ellers én gang om dagen (yt-hjem-3: før hver gang
+    /// appen kom fram)
     private func registrer(_ t: String) async {
+        let merke = [t, Store.shared.hvem, Dato.idag].joined(separator: "|")
+        guard UserDefaults.standard.string(forKey: "pushRegistrert") != merke else { return }
         let rad: [String: Any] = ["token": t, "hvem": Store.shared.hvem, "oppdatert": Dato.iso()]
         do {
             _ = try await API.shared.rest("POST", "hjem_push_enheter", body: try JSONSerialization.data(withJSONObject: rad),
                                           prefer: "resolution=merge-duplicates,return=minimal")
+            UserDefaults.standard.set(merke, forKey: "pushRegistrert")
         } catch {
             NSLog("Hjem push-token: %@", String(describing: error)); feil = "Fikk ikke slått på varsler. Prøv igjen senere."
         }

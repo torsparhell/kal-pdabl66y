@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import EventKit
 
@@ -420,7 +421,7 @@ struct BeskjedSeksjon: View {
                         Text(t).font(store.erVegg ? .title2 : .title3)
                     }
                     if let t = b.tegning, !t.strokes.isEmpty {
-                        TegningVisning(tegning: t)
+                        TegningVisning(tegning: t).equatable()
                             .frame(maxHeight: store.erVegg ? 340 : 260)
                     }
                 }
@@ -438,8 +439,11 @@ struct BeskjedSeksjon: View {
 }
 
 /// Tegner en lagret tegning (samme format som nettsiden).
-struct TegningVisning: View {
+struct TegningVisning: View, Equatable {
     let tegning: Tegning
+
+    // Tegnes bare på nytt når tegningen er ny, ikke hver gang resten av skjermen oppdateres (yt-hjem-3)
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.tegning == b.tegning }
 
     var body: some View {
         Canvas { ctx, size in
@@ -514,7 +518,9 @@ struct VeggView: View {
                 try? await Task.sleep(for: .seconds(300))
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)) { _ in Task { await kalender.lastKalender() } }
+        .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)
+            // iOS sender ofte flere på rad når en konto synker: hent én gang når det er ro (yt-hjem-3)
+            .debounce(for: .seconds(1), scheduler: RunLoop.main)) { _ in Task { await kalender.lastKalender() } }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in Task { await kalender.lastKalender() } }
     }
 }
@@ -637,7 +643,7 @@ private struct BeskjedFlis: View {
             Flis(tittel: "Beskjed fra \(b.fra ?? "?") · \(Dato.naar(b.created_at))", ikon: "heart.fill", farge: .pink,
                  bakgrunn: AnyShapeStyle(Color.pink.opacity(b.sett_at == nil ? 0.10 : 0.05))) {
                 if let t = b.tekst, !t.isEmpty { Text(t).font(.largeTitle.weight(.semibold)) }
-                if let t = b.tegning, !t.strokes.isEmpty { TegningVisning(tegning: t) }
+                if let t = b.tegning, !t.strokes.isEmpty { TegningVisning(tegning: t).equatable() }
                 if store.beskjeder.count > 1 {
                     Text("+ \(store.beskjeder.count - 1) eldre").font(.subheadline).foregroundStyle(.secondary)
                 }

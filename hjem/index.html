@@ -346,26 +346,26 @@ async function lastOppgaver(){
   const deler=[];
   if(fest.length)deler.push("id.in.("+fest.map(i=>'"'+String(i).replace(/"/g,"")+'"').join(",")+")");
   if(visHjem)deler.push("and(p.eq.hjem,d.lte."+idag()+")");
+  /* Avkryssinger som ikke rakk fram (siden ble lukket, uten nett), sendes først (fl-hjem-01) */
+  for(const id of FULLFOR_VENT.slice())if(id!==FULLFOR_BOBLE)await sendFullforing(id);
   if(!deler.length){D.oppgaver=[];return}
-  /* En avkryssing som ikke rakk fram (siden ble lukket, uten nett), sendes først (fl-hjem-01) */
-  if(FULLFOR_VENT&&!bobleVent)await sendFullforing(FULLFOR_VENT);
   const{data,error}=await sb.from("tasks").select("id,t,p,d,done,dropped").eq("done",false).or(deler.join(",")).order("d",{nullsFirst:false});
-  if(error)throw error;D.oppgaver=(data||[]).filter(o=>!o.dropped&&o.id!==FULLFOR_VENT);
+  if(error)throw error;D.oppgaver=(data||[]).filter(o=>!o.dropped&&!FULLFOR_VENT.includes(o.id));
 }
 async function lastSparing(){const{data,error}=await sb.rpc("hjem_sparing",{uker:52});if(error)throw error;D.sparing=data}
 async function fn(handling,body){const{data,error}=await sb.functions.invoke("hjem/"+handling,{body:body||{}});if(error){let m=error.message;try{const j=await error.context.json();m=j.feil||m}catch(e){}throw new Error(m)}return data}
-async function lastHA(){try{D.ha=await fn("ha-status")}catch(e){D.ha={feil:e.message}}}
+async function lastHA(){HA_SIST=Date.now();try{D.ha=await fn("ha-status")}catch(e){D.ha={feil:e.message}}}
 async function lastJul(){try{D.jul=await fn("julegaver")}catch(e){D.jul={feil:e.message}}}
 async function lastAlbum(url){if(!url)return;try{D.album[url]=await fn("album",{url})}catch(e){D.album[url]={feil:e.message}}D.album[url].t=Date.now()}
 
 const harType=t=>FLISER.some(f=>f.t===t);
 const HA_TYPER=["lys","stovsuger","tesla","musikk"];
-async function lastAlt(){
+async function lastAlt(forste){
   try{
     await sendKo().catch(()=>{});
     if(window.Handle)Handle.last();
     await Promise.all([lastListe(),lastBeskjed(),lastInnst()]);
-    if(!FLISER.length)lesLayout();
+    if((forste||!FLISER.length)&&lesLayout())tegnRute();
     const ekstra=[];
     if(harType("gjoremal")||harType("husk"))ekstra.push(lastOppgaver().catch(()=>{}));
     if(harType("sparing")||harType("nettoverdi"))ekstra.push(lastSparing().catch(e=>{D.sparing={feil:e.message}}));
@@ -669,20 +669,27 @@ function markerSett(antall){
 /* gjøremål */
 /* Angre i boblen (fl-hjem-01, likt appene): raden tas bort med en gang, og avkryssingen sendes først når boblen går
    bort (6 s), en ny boble tar over eller siden lukkes. Angre legger raden tilbake uten nettkall, så datoen på et
-   gjentakende gjøremål aldri er flyttet. FULLFOR_VENT: id-en som ikke skal komme tilbake ved henting; den huskes i
-   nettleseren, så en avkryssing som ikke rakk fram, sendes ved neste åpning. */
-let FULLFOR_VENT=LS.get("fullforVent",null);
+   gjentakende gjøremål aldri er flyttet. FULLFOR_VENT: id-ene som ikke skal komme tilbake ved henting; de huskes i
+   nettleseren, så en avkryssing som ikke rakk fram, sendes ved neste åpning. FULLFOR_BOBLE: den som kan angres nå.
+   FULLFOR_SENDES: samme gjøremål sendes aldri to ganger samtidig. */
+let FULLFOR_VENT=[].concat(LS.get("fullforVent",null)||[]),FULLFOR_BOBLE=null;const FULLFOR_SENDES=new Set();
+function fullforHusk(id,vent){FULLFOR_VENT=FULLFOR_VENT.filter(x=>x!==id);if(vent)FULLFOR_VENT.push(id);LS.set("fullforVent",FULLFOR_VENT)}
 async function sendFullforing(id,o){
+  if(FULLFOR_BOBLE===id)FULLFOR_BOBLE=null;
+  if(FULLFOR_SENDES.has(id))return;FULLFOR_SENDES.add(id);
+  try{await sendFullforingNa(id,o)}finally{FULLFOR_SENDES.delete(id)}
+}
+async function sendFullforingNa(id,o){
   const{error}=await sb.rpc("hjem_fullfor_oppgave",{p_id:id});
   if(error&&feilKode(error)==="uten nett")return; // står igjen og sendes ved neste henting
-  if(FULLFOR_VENT===id){FULLFOR_VENT=null;LS.set("fullforVent",null)}
+  fullforHusk(id,false);
   if(error){if(o&&!D.oppgaver.some(x=>x.id===id)){D.oppgaver.push(o);oppdater(["gjoremal","husk"])}feilStatus("Gjørelista",error,()=>sendFullforing(id,o))}
 }
 function fullforOppgave(id){
   const o=D.oppgaver.find(x=>x.id===id);if(!o)return;const plass=D.oppgaver.indexOf(o);D.oppgaver=D.oppgaver.filter(x=>x!==o);haptikk();oppdater(["gjoremal","husk"]);
   // Som i Gjøreliste: gjentakende gjøremål flyttes til neste dato, andre settes ferdig (gk-hjem-01).
-  angreBoble("«"+o.t+"» er krysset av",()=>sendFullforing(id,o),()=>{FULLFOR_VENT=null;LS.set("fullforVent",null);if(!D.oppgaver.some(x=>x.id===id))D.oppgaver.splice(plass,0,o);oppdater(["gjoremal","husk"])});
-  FULLFOR_VENT=id;LS.set("fullforVent",id); /* etter angreBoble: en forrige avkryssing er da alt sendt */
+  angreBoble("«"+o.t+"» er krysset av",()=>sendFullforing(id,o),()=>{FULLFOR_BOBLE=null;fullforHusk(id,false);if(!D.oppgaver.some(x=>x.id===id))D.oppgaver.splice(plass,0,o);oppdater(["gjoremal","husk"])});
+  FULLFOR_BOBLE=id;fullforHusk(id,true); /* etter angreBoble: en forrige avkryssing er da alt på vei */
 }
 R.gjoremal=(f,el,hoyre)=>{
   hoyre.textContent=D.oppgaver.length?D.oppgaver.length+"":"";
@@ -783,7 +790,9 @@ function haIkkeKlar(el){
   return false;
 }
 const haE=id=>(D.ha?.entiteter||[]).find(e=>e.id===id);
+let HA_TRYKK=0,HA_SIST=0;
 async function haKall(domene,tjeneste,data,etter){
+  HA_TRYKK=Date.now();
   try{await fn("ha-tjeneste",{domene,tjeneste,data});haptikk();setTimeout(async()=>{await lastHA();oppdater(HA_TYPER)},etter||1200)}
   catch(e){status("Home Assistant: "+e.message,4000)}
 }
@@ -998,14 +1007,16 @@ function nyBeskjed(utkast){
       // «Til» følger «Fra», så det aldri blir «Fra Elisabeth til Elisabeth» (feiljakt gj-b22-09)
       if(id==="fraseg"&&segVal("tilseg")===b.dataset.v)velg("tilseg",b.dataset.v==="Tor"?"Elisabeth":"Tor")}));
     const cv=bg.querySelector("#lerret"),ctx=cv.getContext("2d");let farge="#ff2d55",strokes=u?u.strokes:[],cur=null;if(u)bg.querySelector("#btekst").value=u.tekst||"";
-    const tegnStrek=s=>{const W=cv.width,H=cv.height;ctx.strokeStyle=s.c;ctx.fillStyle=s.c;ctx.lineCap="round";ctx.lineJoin="round";
-      for(let i=1;i<s.p.length;i++){const a=s.p[i-1],b=s.p[i];ctx.lineWidth=s.w*(.6+(b[2]??.5))*1.6*W/1000;ctx.beginPath();ctx.moveTo(a[0]*W,a[1]*H);ctx.lineTo(b[0]*W,b[1]*H);ctx.stroke()}
+    const tegnStrek=(s,fra)=>{const W=cv.width,H=cv.height;ctx.strokeStyle=s.c;ctx.fillStyle=s.c;ctx.lineCap="round";ctx.lineJoin="round";
+      for(let i=fra||1;i<s.p.length;i++){const a=s.p[i-1],b=s.p[i];ctx.lineWidth=s.w*(.6+(b[2]??.5))*1.6*W/1000;ctx.beginPath();ctx.moveTo(a[0]*W,a[1]*H);ctx.lineTo(b[0]*W,b[1]*H);ctx.stroke()}
       if(s.p.length===1){const a=s.p[0];ctx.beginPath();ctx.arc(a[0]*W,a[1]*H,s.w*1.6*W/1000,0,7);ctx.fill()}};
-    const tegnAlt=()=>{ctx.clearRect(0,0,cv.width,cv.height);strokes.forEach(tegnStrek)};
+    const tegnAlt=()=>{ctx.clearRect(0,0,cv.width,cv.height);strokes.forEach(s=>tegnStrek(s))};
     const str=()=>{const r=cv.getBoundingClientRect(),dpr=devicePixelRatio||1;cv.width=r.width*dpr;cv.height=r.height*dpr;tegnAlt()};
     const pt=e=>{const r=cv.getBoundingClientRect();return[+((e.clientX-r.left)/r.width).toFixed(4),+((e.clientY-r.top)/r.height).toFixed(4),+(e.pointerType==="pen"?(e.pressure||.5):.5).toFixed(2)]};
     cv.onpointerdown=e=>{e.preventDefault();cv.setPointerCapture(e.pointerId);cur={c:farge,w:6,p:[pt(e)]};strokes.push(cur);tegnStrek(cur)};
-    cv.onpointermove=e=>{if(!cur)return;(e.getCoalescedEvents?e.getCoalescedEvents():[e]).forEach(ev=>cur.p.push(pt(ev)));tegnAlt()};
+    /* Bare de nye linjestykkene tegnes (yt-hjem-4). Før ble hele tegningen tegnet om for hver bevegelse. Første bevegelse
+       tegner alt, så prikken fra trykket ikke blir liggende under streken. */
+    cv.onpointermove=e=>{if(!cur)return;const fra=cur.p.length;(e.getCoalescedEvents?e.getCoalescedEvents():[e]).forEach(ev=>cur.p.push(pt(ev)));if(fra===1)tegnAlt();else tegnStrek(cur,fra)};
     cv.onpointerup=cv.onpointercancel=()=>{cur=null};
     bg.querySelectorAll("#farger [data-c]").forEach(b=>b.onclick=()=>{farge=b.dataset.c;bg.querySelectorAll("#farger [data-c]").forEach(x=>x.classList.toggle("on",x===b))});
     bg.querySelector("#angre").onclick=()=>{strokes.pop();tegnAlt()};bg.querySelector("#tom").onclick=()=>{strokes=[];tegnAlt()};
@@ -1090,17 +1101,19 @@ async function start(){
   brukModus();maal();tittel();
   const hadde=lesCache();
   if(hadde){lesLayout();tegnRute()}
-  await Promise.all([lastListe(),lastBeskjed(),lastInnst()]).catch(e=>utenNett(e));
-  lesLayout();tegnRute();
-  await lastAlt();
+  /* Hentes én gang (før to ganger rett etter hverandre), og rutenettet bygges bare om når oppsettet er endret (yt-hjem-5) */
+  await lastAlt(true);
+  if(!FLISER.length||!document.querySelector(".flis[data-id]")){lesLayout();tegnRute()}
   const ch=sb.channel("hjem");
   ch.on("postgres_changes",{event:"INSERT",schema:"public",table:"chore_log"},p=>{feire(p);if(harType("gjoremal")||harType("husk"))lastOppgaver().then(()=>oppdater(["gjoremal","husk"])).catch(()=>{})});
   ["hjem_liste","hjem_beskjed","hjem_innstillinger"].forEach(t=>ch.on("postgres_changes",{event:"*",schema:"public",table:t},()=>lastSenere(t)));
   ch.subscribe();
-  setInterval(()=>{tittel();oppdater(["klokke"])},15000);
+  let klMin="";/* klokka viser bare minutter: tegnes når minuttet skifter (yt-hjem-4) */
+  setInterval(()=>{const m=new Date().toTimeString().slice(0,5);if(m===klMin)return;klMin=m;tittel();oppdater(["klokke"])},2000);
   setInterval(()=>{if(!redigerer)lastAlt()},60e3);
-  /* Home Assistant spørres bare mens siden faktisk vises (yt-hjem-4). Veggskjermen står synlig og er like fersk som før. */
-  setInterval(async()=>{if(document.visibilityState==="visible"&&FLISER.some(f=>HA_TYPER.includes(f.t))&&!redigerer&&D.ha&&!D.ha.ikkeOppsatt){await lastHA();oppdater(HA_TYPER)}},15e3);
+  /* Home Assistant spørres bare mens siden faktisk vises: hvert 15. sekund de første to minuttene etter et trykk, ellers
+     hvert minutt som i appene (yt-hjem-4). Før ble det over 200 000 kall i måneden fra en skjerm som står på. */
+  setInterval(async()=>{if((Date.now()-HA_TRYKK<120e3||Date.now()-HA_SIST>50e3)&&document.visibilityState==="visible"&&FLISER.some(f=>HA_TYPER.includes(f.t))&&!redigerer&&D.ha&&!D.ha.ikkeOppsatt){await lastHA();oppdater(HA_TYPER)}},15e3);
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){holdVaaken();lastAlt()}});
 }
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});

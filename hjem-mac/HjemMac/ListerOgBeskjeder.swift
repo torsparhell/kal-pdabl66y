@@ -159,7 +159,7 @@ struct BeskjederView: View {
                     }
                     .font(.callout).foregroundStyle(.secondary)
                     if let t = b.tekst, !t.isEmpty { Text(t).font(.title2).textSelection(.enabled) }
-                    if let t = b.tegning, !t.strokes.isEmpty { TegningVisning(tegning: t).frame(maxWidth: 520) }
+                    if let t = b.tegning, !t.strokes.isEmpty { TegningVisning(tegning: t).equatable().frame(maxWidth: 520) }
                 }
                 .padding(.vertical, 8)
                 .contextMenu {
@@ -176,14 +176,25 @@ struct BeskjederView: View {
 }
 
 /// Tegner en lagret tegning (samme format og samme beregning som iPhone, Android og nettsiden).
-struct TegningVisning: View {
+struct TegningVisning: View, Equatable {
     let tegning: Tegning
+
+    // Tegnes bare på nytt når tegningen er ny, ikke hver gang resten av skjermen oppdateres (yt-hjem-3)
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.tegning == b.tegning }
     var body: some View {
         Canvas { ctx, size in tegnStreker(tegning.strokes, ctx: ctx, size: size) }
             .aspectRatio(tegning.w / max(tegning.h, 0.1), contentMode: .fit)
             .background(.quaternary.opacity(0.4), in: .rect(cornerRadius: 10))
             .accessibilityLabel("Tegning")
     }
+}
+
+/// De ferdige strekene mens Tor tegner: eget lag som bare tegnes når en strek er ferdig, så det ikke går tregere jo mer
+/// som er tegnet (yt-hjem-3)
+private struct FerdigeStreker: View, Equatable {
+    let streker: [Strek]
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.streker == b.streker }
+    var body: some View { Canvas { ctx, size in tegnStreker(streker, ctx: ctx, size: size) } }
 }
 
 func tegnStreker(_ streker: [Strek], ctx: GraphicsContext, size: CGSize) {
@@ -248,7 +259,10 @@ struct NyBeskjedArk: View {
                 Button("Tøm") { withAnimation(.snappy) { tomt = streker }; streker = [] }.disabled(streker.isEmpty)
             }
             GeometryReader { g in
-                Canvas { ctx, size in tegnStreker(streker + (aktiv.map { [$0] } ?? []), ctx: ctx, size: size) }
+                ZStack {
+                    FerdigeStreker(streker: streker).equatable()
+                    Canvas { ctx, size in tegnStreker(aktiv.map { [$0] } ?? [], ctx: ctx, size: size) }
+                }
                     .background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: 10))
                     .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
                     .contentShape(Rectangle())

@@ -348,7 +348,7 @@ struct BeskjedBoks: View {
             if let b = store.beskjeder.first {
                 Text("Fra \(b.fra ?? "?") · \(Dato.naar(b.created_at))").font(.caption).foregroundStyle(.secondary)
                 if let t = b.tekst, !t.isEmpty { Text(t).font(.title2.weight(.semibold)) }
-                if let t = b.tegning, !t.strokes.isEmpty { TegningVisning(tegning: t).frame(maxHeight: 220) }
+                if let t = b.tegning, !t.strokes.isEmpty { TegningVisning(tegning: t).equatable().frame(maxHeight: 220) }
             } else {
                 Text("Ingen beskjeder.").foregroundStyle(.secondary)
             }

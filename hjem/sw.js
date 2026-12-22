@@ -8,8 +8,11 @@ self.addEventListener("fetch", (e) => {
   // Den felles handlelista ligger utenfor mappa (felles/HandleWeb/handle.js) og må også virke uten nett
   const felles = u.pathname.endsWith("/felles/HandleWeb/handle.js");
   if (e.request.method !== "GET" || u.origin !== location.origin || (!felles && !u.pathname.startsWith(new URL("./", self.registration.scope).pathname))) return;
-  e.respondWith(fetch(e.request).then((r) => {
+  const nett = fetch(e.request).then((r) => {
     if (r.ok) { const kopi = r.clone(); caches.open(LAGER).then((c) => c.put(e.request, kopi)); }
     return r;
-  }).catch(() => caches.match(e.request, { ignoreSearch: true }).then((r) => r || caches.match("./"))));
+  }).catch(() => caches.match(e.request, { ignoreSearch: true }).then((r) => r || caches.match("./")));
+  // Tregt nett: har ikke nettet svart på 3 sekunder, brukes den lagrede kopien (finnes den ikke, ventes det videre) (yt-hjem-5)
+  const reserve = new Promise((ferdig) => setTimeout(() => caches.match(e.request, { ignoreSearch: true }).then((r) => { if (r) ferdig(r); }), 3000));
+  e.respondWith(Promise.race([nett, reserve]));
 });
