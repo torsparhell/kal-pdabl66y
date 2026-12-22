@@ -1,6 +1,8 @@
 // Edge-funksjonen «mote-sakreferat» i Supabase-prosjektet gjoreliste (verify_jwt = false – gjør egen innlogging).
 // Kort referat per sak fra et opptak i Møter (Tor 9.12.2026): 3–5 punkter med tidspunkt, lagret i mote_saker.referat
-// som { opptak_id, overskrift, punkter: [{ t, tekst }], biter, laget }. Appene viser punktene i saken, og et trykk på
+// som { opptak_id, overskrift, punkter: [{ t, tekst }], biter, laget, tidligere? }. Er saken tatt opp i flere opptak, ligger
+// siste opptak i feltene og de andre i «tidligere» (nyeste først) – før erstattet det nye referatet det gamle (22.12.2026).
+// Appene viser punktene i saken, og et trykk på
 // tidspunktet åpner transkripsjonen der det ble sagt.
 //
 //   POST /mote-sakreferat  { opptak_id, vent_sek?, vent? }
@@ -130,6 +132,22 @@ function finnSak<T extends Sak>(navn: string, saker: T[]): T | null {
 const BITLENGDE = 30;
 const MAKS_TEGN = 240000;   // ca. fem timer tale. Før ble alt etter 60 000 tegn kuttet stille – og det er på slutten det vedtas
 
+// Referatene i mote_saker.referat som én liste, siste opptak først – og tilbake igjen
+// deno-lint-ignore no-explicit-any
+type Ref = Record<string, any>;
+function referatListe(r: Ref | null | undefined): Ref[] {
+  if (!r) return [];
+  const { tidligere, ...siste } = r;
+  return [siste, ...(Array.isArray(tidligere) ? tidligere : [])];
+}
+/** Legger referatet fra ett opptak inn: samme opptak byttes ut der det står, et nytt opptak legges først. */
+function medReferat(gammelt: Ref | null | undefined, nytt: Ref): Ref {
+  const liste = referatListe(gammelt), i = liste.findIndex((r) => r.opptak_id === nytt.opptak_id);
+  if (i >= 0) liste[i] = nytt; else liste.unshift(nytt);
+  const [siste, ...tidligere] = liste;
+  return tidligere.length ? { ...siste, tidligere } : siste;
+}
+
 async function sakReferat(db: SupabaseClient, opptakId: string): Promise<string[]> {
   const { data: rad } = await db.from("referat_sessions").select("data").eq("id", opptakId).maybeSingle();
   // deno-lint-ignore no-explicit-any
@@ -166,7 +184,8 @@ async function sakReferat(db: SupabaseClient, opptakId: string): Promise<string[
     const tegn = biter.reduce((n, b) => n + String(b.text).length, 0);
     if (tegn < 80) continue;
     // Ingenting nytt: like mange biter OG like mye tekst (samme antall biter kan ha fått ny tekst)
-    if (sak.referat?.opptak_id === opptakId && sak.referat?.biter === biter.length && (sak.referat?.tegn ?? tegn) === tegn) continue;
+    const for_ = referatListe(sak.referat).find((x) => x.opptak_id === opptakId);
+    if (for_ && for_.biter === biter.length && (for_.tegn ?? tegn) === tegn) continue;
     const linjer = [...biter.map((s) => ({ t: s.t ?? 0, x: String(s.text)
         + (!iBolk(s.t ?? 0) ? " (møtet skiftet til denne saken midt i denne linja – den første delen gjelder saken før)"
           : krysserUt(s) ? " (møtet gikk videre til neste sak midt i denne linja – den siste delen gjelder ikke denne saken)" : "") })),
@@ -187,9 +206,9 @@ async function sakReferat(db: SupabaseClient, opptakId: string): Promise<string[
     if (!punkter.length) continue;
     // To kjøringer kan gå samtidig (hvert «Vi er her» og stopp starter en): den med minst tekst skriver ikke over den andre
     const { data: naa } = await db.from("mote_saker").select("referat").eq("id", sak.id).maybeSingle();
-    if (naa?.referat?.opptak_id === opptakId && (naa.referat.tegn ?? 0) > tegn) continue;
+    if ((referatListe(naa?.referat).find((x) => x.opptak_id === opptakId)?.tegn ?? 0) > tegn) continue;
     const { error } = await db.from("mote_saker").update({
-      referat: { opptak_id: opptakId, overskrift: r.overskrift || null, punkter, biter: biter.length, tegn, laget: new Date().toISOString() },
+      referat: medReferat(naa?.referat, { opptak_id: opptakId, overskrift: r.overskrift || null, punkter, biter: biter.length, tegn, laget: new Date().toISOString() }),
       oppdatert: new Date().toISOString(),
     }).eq("id", sak.id);
     if (error) { feil ??= new Error(error.message); continue; }

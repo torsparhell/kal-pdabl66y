@@ -42,6 +42,28 @@ struct SakView: View {
         }
     }
 
+    /// Opptak og referat fra saken (2.12.2026)
+    @ViewBuilder private func opptakSeksjon(_ sak: Sak) -> some View {
+        let opptak = OpptakStore.shared.opptak(forSak: sak)
+        Section("Opptak og referat") {
+            // Kort referat av saken med tidspunkt (Tor 9.12.2026, skisse B): trykk på tidspunktet åpner transkripsjonen der
+            // Er saken tatt opp flere ganger, står hvert referat over sitt opptak (22.12.2026)
+            ForEach(opptak) { o in
+                if let r = sak.referat(fra: o) {
+                    SakReferatPunkter(referat: r) { t in tilTid = OpptakLenke(moteId: sak.mote_id, opptakId: o.id, sakId: sak.id, tid: t) }
+                }
+                NavigationLink { OpptakView(moteId: sak.mote_id, opptakId: o.id, sakId: sak.id) } label: { OpptakRad(opptak: o) }
+            }
+            #if os(iOS)
+            if opptak.isEmpty {
+                NavigationLink { OpptakView(moteId: sak.mote_id, sakId: sak.id) } label: {
+                    Label("Ta opp denne saken", systemImage: "waveform")
+                }
+            }
+            #endif
+        }
+    }
+
     @ViewBuilder private var bodyDel1: some View {
         if let sak {
             // Det Tor bruker saken til står øverst: hele tittelen, standpunktet, notatene og dokumentene
@@ -148,24 +170,7 @@ struct SakView: View {
                 Section("Fra referatet") { Text(u).textSelection(.enabled) }
             }
 
-            // Opptak og referat fra saken (2.12.2026)
-            let opptak = OpptakStore.shared.opptak(forSak: sak)
-            Section("Opptak og referat") {
-                // Kort referat av saken med tidspunkt (Tor 9.12.2026, skisse B): trykk på tidspunktet åpner transkripsjonen der
-                if let r = sak.referat, let o = opptak.first(where: { r.opptak_id == nil || $0.id == r.opptak_id }) {
-                    SakReferatPunkter(referat: r) { t in tilTid = OpptakLenke(moteId: sak.mote_id, opptakId: o.id, sakId: sak.id, tid: t) }
-                }
-                ForEach(opptak) { o in
-                    NavigationLink { OpptakView(moteId: sak.mote_id, opptakId: o.id, sakId: sak.id) } label: { OpptakRad(opptak: o) }
-                }
-                #if os(iOS)
-                if opptak.isEmpty {
-                    NavigationLink { OpptakView(moteId: sak.mote_id, sakId: sak.id) } label: {
-                        Label("Ta opp denne saken", systemImage: "waveform")
-                    }
-                }
-                #endif
-            }
+            opptakSeksjon(sak)
 
             if !sak.tekst_md.isEmpty {
                 Section("Saksframstilling") {

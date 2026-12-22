@@ -351,7 +351,7 @@ struct MagasinSide: View {
 
     /// «Det som ble sagt» (Tor 10.12.2026): korte referatpunkter fra opptaket per sak, og referatet av hele møtet
     @ViewBuilder private var detSomBleSagt: some View {
-        let medReferat = aktive.filter { ($0.referat?.punkter.isEmpty == false) }
+        let medReferat = aktive.filter { !$0.referater.isEmpty }
         // Hele referatet, ikke bare det korte sammendraget (Tor 16.12.2026)
         let hele = d.opptak.compactMap(\.summary).first { !$0.deler.isEmpty }
         if !medReferat.isEmpty || hele != nil {
@@ -471,7 +471,7 @@ struct LiteSakskort: View {
                 Text(sak.tittel).font(.body.weight(.medium)).multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                 // Det første som ble sagt om saken i opptaket (Tor 10.12.2026)
-                if let p = sak.referat?.punkter.first {
+                if let p = sak.referater.first?.punkter.first {
                     Text(p.tekst).font(.callout).foregroundStyle(.secondary).lineLimit(3).multilineTextAlignment(.leading)
                 }
                 Spacer(minLength: 0)
@@ -585,23 +585,40 @@ struct ReferatTidslinje: View {
     let aapneOpptak: (OpptakLenke) -> Void
     var maks = 10
     var body: some View {
-        if let r = sak.referat, !r.punkter.isEmpty {
+        let alle = sak.referater
+        if !alle.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                ForEach(Array(r.punkter.prefix(maks).enumerated()), id: \.offset) { _, p in
-                    HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        Button(Opptak.tid(p.t)) {
-                            aapneOpptak(OpptakLenke(moteId: sak.mote_id, opptakId: r.opptak_id, sakId: sak.id, tid: p.t))
-                        }
-                        .font(.callout.monospacedDigit().weight(.semibold))
-                        .foregroundStyle(Magasin.indigo)
-                        .buttonStyle(.plain)
-                        .help("Åpne transkripsjonen ved \(Opptak.tid(p.t))")
-                        Circle().fill(Magasin.indigo.opacity(0.5)).frame(width: 6, height: 6)
-                        Text(p.tekst).font(.body).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                ForEach(Array(alle.enumerated()), id: \.offset) { _, r in
+                    // Flere opptak av saken: overskriften og når det ble tatt opp står over hvert referat (22.12.2026)
+                    if alle.count > 1 {
+                        Text(opptakTittel(r)).font(.callout.weight(.semibold)).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
+                    punkter(r)
                 }
             }
         }
+    }
+
+    private func punkter(_ r: SakReferat) -> some View {
+        ForEach(Array(r.punkter.prefix(maks).enumerated()), id: \.offset) { _, p in
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Button(Opptak.tid(p.t)) {
+                    aapneOpptak(OpptakLenke(moteId: sak.mote_id, opptakId: r.opptak_id, sakId: sak.id, tid: p.t))
+                }
+                .font(.callout.monospacedDigit().weight(.semibold))
+                .foregroundStyle(Magasin.indigo)
+                .buttonStyle(.plain)
+                .help("Åpne transkripsjonen ved \(Opptak.tid(p.t))")
+                Circle().fill(Magasin.indigo.opacity(0.5)).frame(width: 6, height: 6)
+                Text(p.tekst).font(.body).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            }
+        }
+    }
+
+    private func opptakTittel(_ r: SakReferat) -> String {
+        let nar = OpptakStore.shared.alle.first { $0.id == r.opptak_id }.map { Dato.medTid($0.dato) }
+        return [r.overskrift, nar].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 }
 
@@ -702,15 +719,15 @@ struct AapenSak: View {
                             }
                         }
                     }
-                    if sak.referat?.punkter.isEmpty == false {
+                    if !sak.referater.isEmpty {
                         VStack(alignment: .leading, spacing: 10) {
-                            Text("FRA OPPTAKET" + (sak.referat?.overskrift.map { " · \($0)" } ?? ""))
+                            Text(sak.referater.count > 1 ? "FRA OPPTAKENE" : "FRA OPPTAKET" + (sak.referat?.overskrift.map { " · \($0)" } ?? ""))
                                 .font(Magasin.liten.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
                             ReferatTidslinje(sak: sak, aapneOpptak: aapneOpptak)
                         }
                     }
-                    if let o = opptak.first {
-                        Button("Hele transkripsjonen", systemImage: "waveform") {
+                    ForEach(opptak) { o in
+                        Button(opptak.count > 1 ? "Hele transkripsjonen · \(Dato.medTid(o.dato))" : "Hele transkripsjonen", systemImage: "waveform") {
                             aapneOpptak(OpptakLenke(moteId: sak.mote_id, opptakId: o.id, sakId: sak.id))
                         }
                         .buttonStyle(.borderless)

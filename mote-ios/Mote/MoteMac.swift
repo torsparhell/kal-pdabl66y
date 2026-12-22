@@ -101,7 +101,7 @@ struct SakUtvidet: View {
             ForEach(OpptakStore.shared.opptak(forSak: sak)) { o in
                 blokk("Opptak og referat · \(Opptak.tid(o.dur))") {
                     // Kort referat av saken med tidspunkt (Tor 9.12.2026, skisse B)
-                    let kort = sak.referat.flatMap { $0.opptak_id == nil || $0.opptak_id == o.id ? $0 : nil }
+                    let kort = sak.referat(fra: o)
                     if let kort {
                         SakReferatPunkter(referat: kort) { t in
                             aapneOpptak(OpptakLenke(moteId: sak.mote_id, opptakId: o.id, sakId: sak.id, tid: t))

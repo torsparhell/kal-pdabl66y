@@ -304,6 +304,19 @@ struct SakReferat: Codable, Hashable {
     var opptak_id: String?
     var overskrift: String?
     var punkter: [Punkt]
+    /// Referatene fra de andre opptakene av samme sak, nyeste først. Feltene over er siste opptak (22.12.2026: før
+    /// erstattet referatet fra et nytt opptak det forrige).
+    var tidligere: [SakReferat]? = nil
+}
+
+extension Sak {
+    /// Referatet fra hvert opptak av saken, nyeste først
+    var referater: [SakReferat] {
+        guard let r = referat else { return [] }
+        return ([r] + (r.tidligere ?? [])).filter { !$0.punkter.isEmpty }
+    }
+    /// Referatet som hører til opptaket
+    func referat(fra o: Opptak) -> SakReferat? { referater.first { $0.opptak_id == nil || $0.opptak_id == o.id } }
 }
 
 /// Ett møte i saksgangen til en sak som er utsatt eller sendt videre (Tor 3.12.2026)

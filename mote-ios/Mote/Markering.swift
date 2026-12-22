@@ -1,12 +1,12 @@
+import SwiftUI
 #if os(iOS)
 import QuickLook
-import SwiftUI
 import UIKit
 
 // Markering i PDF (Tor sa ja 20.12.2026). Dokumentene åpnes i Apples egen forhåndsvisning som før, men nå med
 // Apples markeringsverktøy (pennen øverst): marker, understrek og skriv i PDF-er og bilder. Endringen lagres i fila
 // på telefonen med en gang og lastes opp til dokumentlageret, så den er med neste gang dokumentet hentes.
-// Mac: Kvikkvisning som før (markering der er ikke bygget ennå).
+// Mac: Kvikkvisning som før når du åpner et dokument, og blyanten på raden åpner PDF-en for markering (MarkeringMac.swift).
 @MainActor
 enum Markering {
     /// Om dokumentet kan markeres (PDF og bilder)
@@ -57,22 +57,27 @@ enum Markering {
         func previewController(_ controller: QLPreviewController, didUpdateContentsOf previewItem: QLPreviewItem) {
             let fil = fil, dok = dok, store = store, forrige = forMarkering
             forMarkering = try? Data(contentsOf: fil)   // neste Angre går hit
-            Task { @MainActor in Kilde.lagre(fil: fil, dok: dok, store: store, for_: forrige) }
+            Task { @MainActor in MarkeringLager.lagre(fil: fil, dok: dok, store: store, for_: forrige) }
         }
+    }
+}
+#endif
 
-        /// Prøv igjen viser feilen på nytt hvis den feiler igjen (gk-mote-1-16: før ble den svelget stille med try?)
-        @MainActor private static var iGang: [String: Task<Void, Never>] = [:]
-        @MainActor static func lagre(fil: URL, dok: Dokument, store: Store, for_: Data?) {
-            // Én opplasting per dokument om gangen: en ny lagring venter på den som går, og leser fila når det er
-            // dens tur – så siste utgave alltid er den som blir liggende (feiljakt 2026-12-22-yt-mote-9)
-            let forrige = iGang[dok.id]
-            iGang[dok.id] = Task {
-                await forrige?.value
-                do { try await store.lagreMarkering(fil: fil, dok: dok, for_: for_) }
-                catch {
-                    Feilbanner.shared.vis(tjeneste: "Fikk ikke lagret markeringen i «\(dok.filnavn)» i dokumentlageret", feil: error,
-                                          sted: "Markering") { lagre(fil: fil, dok: dok, store: store, for_: for_) }
-                }
+/// Laster opp det markerte dokumentet. Delt mellom iPhone (Apples forhåndsvisning) og Mac (MarkeringMac.swift).
+@MainActor
+enum MarkeringLager {
+    /// Prøv igjen viser feilen på nytt hvis den feiler igjen (gk-mote-1-16: før ble den svelget stille med try?)
+    private static var iGang: [String: Task<Void, Never>] = [:]
+    static func lagre(fil: URL, dok: Dokument, store: Store, for_: Data?) {
+        // Én opplasting per dokument om gangen: en ny lagring venter på den som går, og leser fila når det er
+        // dens tur – så siste utgave alltid er den som blir liggende (feiljakt 2026-12-22-yt-mote-9)
+        let forrige = iGang[dok.id]
+        iGang[dok.id] = Task {
+            await forrige?.value
+            do { try await store.lagreMarkering(fil: fil, dok: dok, for_: for_) }
+            catch {
+                Feilbanner.shared.vis(tjeneste: "Fikk ikke lagret markeringen i «\(dok.filnavn)» i dokumentlageret", feil: error,
+                                      sted: "Markering") { lagre(fil: fil, dok: dok, store: store, for_: for_) }
             }
         }
     }
@@ -115,4 +120,3 @@ extension Store {
         }
     }
 }
-#endif

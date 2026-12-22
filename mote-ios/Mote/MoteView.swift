@@ -357,7 +357,7 @@ struct MoteView: View {
     /// «Det som ble sagt» (skisse 2026-12-12-gj-38, Ja 13.12.2026): samme innhold som i Magasin på Mac – referatet av
     /// hele møtet og det korte referatet fra opptaket per sak. Bare når det finnes referat. Tidspunktet åpner transkripsjonen.
     @ViewBuilder private var detSomBleSagt: some View {
-        let medReferat = saker.filter { $0.status != "trukket" && $0.referat?.punkter.isEmpty == false }
+        let medReferat = saker.filter { $0.status != "trukket" && !$0.referater.isEmpty }
         // Hele referatet med overskrifter, ikke bare det korte sammendraget (Tor 16.12.2026)
         let hele = OpptakStore.shared.opptak(forMote: moteId).compactMap(\.summary).first { !$0.deler.isEmpty }
         if !medReferat.isEmpty || hele != nil {

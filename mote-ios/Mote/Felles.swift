@@ -308,6 +308,15 @@ struct DokumentRad: View {
     #endif
 
     var body: some View {
+        #if os(macOS)
+        // Blyanten ved siden av raden åpner PDF-en for markering (iPhone har den inne i forhåndsvisningen)
+        HStack { rad; MarkerDokumentKnapp(dok: dok) }
+        #else
+        rad
+        #endif
+    }
+
+    private var rad: some View {
         DokumentApner(dok: dok) { henter in
             HStack(spacing: 12) {
                 Image(systemName: dok.symbol).foregroundStyle(.tint).frame(width: 28)

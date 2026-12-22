@@ -265,6 +265,7 @@ body.mac .stripe{margin:0;padding:12px 36px}
 .toppL{flex:1;min-width:200px;font-size:15px;line-height:1.35}
 .toppL small{display:block;font-size:13px;opacity:.9;margin-top:2px}
 #mSum{display:grid;gap:26px}
+#mSporSvar{display:grid;gap:10px;margin-top:10px}#mSporSvar.hide{display:none}
 #mSum:empty,#mSagt:empty{display:none}
 .forrigeK{display:grid;gap:4px;width:100%;text-align:left;background:var(--kort);color:var(--ink);border:.5px solid var(--line);border-radius:16px;padding:14px 18px}
 .forrigeK small{color:var(--mut);font-size:15px}
@@ -307,7 +308,7 @@ body.mac #angre{bottom:24px}
   <div id="fMoter">
   <div id="pagarBoks"></div>
   <div class="row" style="margin-bottom:4px"><input id="sok" placeholder="Søk i møter og opptak" style="flex:1;min-width:160px">
-    <select id="kat" aria-label="Vis møter fra"><option value="">Alle møter</option><option value="NLF">NLF og Osloforeningen</option><option value="LO">LO</option><option value="SV">SV</option><option value="Annet">Annet</option></select></div>
+    <select id="kat" aria-label="Vis møter fra"><option value="">Alle møter</option></select></div>
   <div id="idagBoks" class="hide"><h2 style="color:var(--ind);font-weight:700">I dag</h2>
   <ul class="list" id="lIdag"></ul></div>
   <h2>Kommende</h2>
@@ -367,7 +368,7 @@ body.mac #angre{bottom:24px}
       <select id="moteVisning" class="kunMac" aria-label="Visning i dette møtet"><option value="utvid">Magasin</option><option value="meny">Sakslista i menyen til venstre</option></select></div>
     <div class="heltRad"><div class="heltDag" id="mDag" aria-hidden="true"></div><div style="flex:1"><div class="heltOver" id="mMeta"></div><h1 id="mTittel"></h1></div></div>
     <div class="brikker" id="mInfo"></div>
-    <div class="row heltValg"><button id="endreProg">Endre program og saker</button><button id="utsattBtn"></button><button id="delNotater">Del notatene mine</button><button id="skrivUtNotater">Skriv ut sakslista med notater</button><button id="endreMote">Endre møtet</button></div>
+    <div class="row heltValg"><button id="endreProg">Endre program og saker</button><button id="forberedtBtn"></button><button id="oppsumBtn">Lag sammendrag på nytt</button><button id="utsattBtn"></button><button id="delNotater">Del notatene mine</button><button id="skrivUtNotater">Skriv ut sakslista med notater</button><button id="endreMote">Endre møtet</button></div>
   </div>
   <div id="mStripe" class="stripe hide"></div>
   <div class="mInnhold">
@@ -384,6 +385,13 @@ body.mac #angre{bottom:24px}
     <div id="moteNotat" class="notat" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Mine notater" data-ph="Skriv løst mens møtet går. Claude rydder det til hovedpunkter."></div>
     </details>
     <div class="st" id="moteNotatSt"></div>
+  </div>
+  <!-- «Spør om møtet» (22.12.2026, som i appene): samme felt som «Spør om saken», med forslagene fra appen -->
+  <div id="mSpor">
+    <div class="seksjon">Spør om møtet</div>
+    <div class="row" id="mSporForslag" style="margin-bottom:8px"></div>
+    <form class="row" id="mSporForm" autocomplete="off"><input id="mSporTekst" placeholder="Spør om møtet" aria-label="Spør om møtet" style="flex:1;background:var(--soft)"><button>Spør</button></form>
+    <div id="mSporSvar"></div>
   </div>
   <div id="mBunn">
     <div class="seksjon">Dokumenter</div>
@@ -406,7 +414,7 @@ body.mac #angre{bottom:24px}
       <label class="st" for="emSted">Sted</label><input id="emSted" style="background:var(--soft)" autocomplete="off">
     </div>
     <div class="row" style="margin-top:16px"><button id="arkiverMote">Arkiver møtet</button></div>
-    <div class="st">Møtet tas ut av møtelista. Sakene, notatene, standpunktene, dokumentene og opptakene beholdes og dukker fortsatt opp i søk. Du henter det tilbake fra «Arkiverte møter» nederst i møtelista.</div>
+    <div class="st">Møtet tas ut av møtelista. <b>Ingenting slettes</b>, og alt finnes i søk.<br>Hent det tilbake fra «Arkiverte møter» nederst i lista.</div>
   </div>
 </div>
 <div id="progArk" class="hide" style="position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:50;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:24px 12px">
@@ -723,6 +731,8 @@ let dict=null,ref=null,mcp=null,sample=null,listening=false,t0=0,timer=null,synk
 let refSist=0;const refKjent={},refSett=new Set();
 let meetings=[];      // opptak (navnet beholdt fra Møtelogg)
 let moter=[];         // møter fra mote_moter
+let oppsummerer=null; // møtet Claude lager nytt sammendrag av nå
+const moteSamtaler={},moteSporVent={},ulestValgt=new Set();   // «Spør om møtet» per møte, og saker han selv har satt som uleste
 const sakerCache={},dokCache={},gangCache={},apne=new Set();
 let curMote=null,cur=null,taler='';
 
@@ -757,19 +767,19 @@ const tekstSql=v=>v==null?'null':`convert_from(decode('${b64(String(v))}','base6
    Supabase svarer. Uten nett blir det liggende og sendes av seg selv senere. Nyeste verdi per felt vinner. */
 /* gk-mote-2-07: «Endre møtet» og «Arkiver møtet» går også gjennom køen – uten kobling eller nett blir endringen liggende
    i nettleseren og sendes senere, i stedet for å forsvinne eller rulles tilbake etter at arket er lukket. */
-const SKRIVKO='mote-skrivko',KO_LOV={mote_moter:['mine_notater','tittel','organ','sted','start','heldag','arkivert'],mote_saker:['mine_notater','mitt_standpunkt']};
+const SKRIVKO='mote-skrivko',KO_LOV={mote_moter:['mine_notater','tittel','organ','sted','start','heldag','arkivert','forberedt'],mote_saker:['mine_notater','mitt_standpunkt','lest']};
 let skrivKo={};try{skrivKo=JSON.parse(localStorage.getItem(SKRIVKO)||'{}')||{}}catch(e){skrivKo={}}
 function lagreSkrivKo(){try{localStorage.setItem(SKRIVKO,JSON.stringify(skrivKo))}catch(e){}}
 /* Feiljakt 2026-12-22-fe-mote-1: start og arkivert er tidspunkt og heldag er ja/nei i databasen. Sendt som ren tekst
    nektet Postgres, og raden ble liggende først i køen og sperret notater og standpunkt bak seg. Nå sendes hvert felt
    med riktig type (som appene, som sender ekte tidspunkt, true/false og null). */
-const KO_TYPE={start:'timestamptz',arkivert:'timestamptz',heldag:'boolean'};
+const KO_TYPE={start:'timestamptz',arkivert:'timestamptz',heldag:'boolean',forberedt:'boolean',lest:'boolean'};
 const koVerdiSql=(felt,v)=>KO_TYPE[felt]?(v==null||v===''?'null':tekstSql(v)+'::'+KO_TYPE[felt]):tekstSql(v);
 const koVilkarSql=(felt,base)=>KO_TYPE[felt]?`${felt} is not distinct from ${koVerdiSql(felt,base)}`:`coalesce(${felt},'')=coalesce(${tekstSql(base)},'')`;
 /* En rad databasen avviser for godt (feil i selve raden, ikke nett, innlogging eller for mange forespørsler) skal ikke
    sperre resten av køen: den legges til side i nettleseren («mote-skrivko-avvist», de 50 siste), vises i feilbanneret
    og lagres i app_feil. Ingenting kastes stille. */
-const KO_AVVIST='mote-skrivko-avvist',KO_HVA={mine_notater:'notatene',mitt_standpunkt:'standpunktet',tittel:'tittelen',organ:'organet',sted:'stedet',start:'tidspunktet',heldag:'«Hele dagen»',arkivert:'arkiveringen'};
+const KO_AVVIST='mote-skrivko-avvist',KO_HVA={mine_notater:'notatene',mitt_standpunkt:'standpunktet',tittel:'tittelen',organ:'organet',sted:'stedet',start:'tidspunktet',heldag:'«Hele dagen»',arkivert:'arkiveringen',forberedt:'«Ferdig forberedt»',lest:'«Merk som lest»'};
 function koVarig(e){const c=String(e&&e.code||''),m=String(e&&e.message||e||''),st=+(e&&e.status)||0;
   if(e&&e.ingenRad)return true;
   if(c==='server_not_connected'||c==='rate_limited'||/denied|consent|authz|forbidden/i.test(c))return false;
@@ -826,7 +836,8 @@ async function koLagre(tabell,id,felt,verdi){const n=koSett(tabell,id,felt,verdi
 /** Det som venter i køen, legges over det som nettopp ble hentet, så gammel tekst fra serveren ikke vises */
 function koOverlegg(){
   for(const j of Object.values(skrivKo)){
-    if(j.tabell==='mote_moter'){const m=moter.find(x=>x.id===j.id);if(m){if(j.felt==='mine_notater')m.notater=j.verdi;else if(j.felt==='heldag')m.heldag=j.verdi==='true';else m[j.felt]=j.verdi}continue}
+    if(j.tabell==='mote_moter'){const m=moter.find(x=>x.id===j.id);if(m){if(j.felt==='mine_notater')m.notater=j.verdi;else if(j.felt==='heldag'||j.felt==='forberedt')m[j.felt]=j.verdi==='true';else m[j.felt]=j.verdi}continue}
+    if(j.felt==='lest'){for(const c of Object.values(sakerCache))for(const x of c||[])if(x.id===j.id)x.lest=j.verdi==='true';continue}
     const felt=j.felt==='mine_notater'?'notater':'standpunkt';
     for(const c of Object.values(sakerCache))for(const x of c||[])if(x.id===j.id)x[felt]=j.verdi;
     if(felt==='standpunkt')for(const x of stilling||[])if(x.id===j.id)x.standpunkt=j.verdi;
@@ -979,6 +990,10 @@ document.addEventListener('click',e=>{
   if(ds){e.preventDefault();const k=finnSak(ds.dataset.delsak);if(!k)return;
     if(!delSakMed(k)){settSt(k.id,'Ingen notater i saken ennå');return}
     delUt(k.tittel,delSakTekst(k),t=>settSt(k.id,t));return}
+  if(e.target.closest('#forberedtBtn')&&curMote){const m=curMote;m.forberedt=!m.forberedt;visHelt();
+    koLagre('mote_moter',m.id,'forberedt',String(m.forberedt)).then(ok=>syncSt(ok?(m.forberedt?'Møtet er merket som ferdig forberedt':'Møtet er ikke merket som ferdig forberedt lenger'):IKKE_SENDT));return}
+  if(e.target.closest('#oppsumBtn')&&curMote){oppsummer(curMote);return}
+  const lb=e.target.closest('[data-lest]');if(lb){e.preventDefault();const k=finnSak(lb.dataset.lest);if(k){k.lest?ulestValgt.add(k.id):ulestValgt.delete(k.id);settLest(k,!k.lest);visSaker()}return}
   if(e.target.closest('#utsattBtn')&&curMote){settUtsatt(curMote.status==='utsatt'?'kommende':'utsatt');return}
   if(e.target.closest('#progFerdig')){lukkProgArk();return}
   if(e.target.closest('#progNy')){const siste=progUtkast.map(p=>p.tid).sort().pop();const d=siste?new Date(new Date(siste).getTime()+30*60000):new Date(curMote.start||Date.now());progUtkast.push({tid:tilLokal(d),tekst:'',type:'sak',saker:''});tegnProgArk();lagreProgSnart();return}
@@ -1057,7 +1072,7 @@ async function synk(){
   if(!mcp||synker)return;synker=true;syncSt('Synker');
   try{
     await koSend();await sendSlettinger();
-    moter=await hentJson(`select json_agg(json_build_object('id',id,'tittel',tittel,'organ',organ,'start',start,'slutt',slutt,'sted',sted,'sammendrag',sammendrag,'notater',mine_notater,'kilde',kilde,'status',status,'tidsplan',tidsplan,'punkter',notat_punkter,'arkivert',arkivert,'heldag',heldag) order by start nulls first) from mote_moter`);
+    moter=await hentJson(`select json_agg(json_build_object('id',id,'tittel',tittel,'organ',organ,'start',start,'slutt',slutt,'sted',sted,'sammendrag',sammendrag,'notater',mine_notater,'kilde',kilde,'status',status,'tidsplan',tidsplan,'punkter',notat_punkter,'arkivert',arkivert,'heldag',heldag,'forberedt',forberedt) order by start nulls first) from mote_moter`);
     huskServer('mote_moter',moter);koOverlegg();
     /* Feiljakt gk-mote-14 (c): updated_at settes av enheten som lagret, så et opptak lastet opp senere fra telefonen
        kan ha et eldre tidspunkt enn forrige synk. Derfor hentes også alle opptak med id vi ikke har sett før. */
@@ -1130,11 +1145,23 @@ function opptakSok(){const n=meetings.length+':'+meetings.reduce((a,o)=>Math.max
   if(sokOpp&&n===sokOppNokkel)return sokOpp;
   sokOpp=new Map();for(const o of meetings)if(o.mote_id)sokOpp.set(o.mote_id,(sokOpp.get(o.mote_id)||'')+' '+((o.text||'')+' '+(o.summary||'')).toLowerCase());
   sokOppNokkel=n;return sokOpp}
+/* Filteret (22.12.2026, som i appene): «Alt i NLF» og hvert organ under sin hovedkategori. Et organ lagres som «organ:<navn>». */
+const KATNAVN=[['NLF','NLF og Osloforeningen'],['LO','LO'],['SV','SV'],['Annet','Annet']];
+let katValg='';try{katValg=localStorage.getItem('mote-kat')||''}catch(e){}
+function fyllKat(){
+  const org={};for(const m of moter)if(!m.arkivert&&m.organ)(org[kategori(m.organ)]??=new Set()).add(m.organ);
+  const ny='<option value="">Alle møter</option>'+KATNAVN.filter(([k])=>org[k]).map(([k,navn])=>`<optgroup label="${esc(navn)}"><option value="${k}">Alt i ${k}</option>`+
+    [...org[k]].sort((a,b)=>a.localeCompare(b,'nb')).map(o=>`<option value="organ:${esc(o)}">${esc(o)}</option>`).join('')+'</optgroup>').join('');
+  const el=$('kat');if(el.dataset.bygd!==ny){el.innerHTML=ny;el.dataset.bygd=ny}
+  el.value=katValg;
+  // Organet finnes ikke lenger (døpt om eller arkivert): vis alle, men ikke før møtene er hentet
+  if(el.selectedIndex<0){if(moter.length)katValg='';el.value=''}
+}
 function visListe(){
-  visPagar();
+  visPagar();fyllKat();
   const q=$('sok').value.trim().toLowerCase(),k=$('kat').value;
   const harOpp=new Set(meetings.filter(o=>o.mote_id).map(o=>o.mote_id));
-  const treff=m=>!m.arkivert&&(!k||kategori(m.organ)===k)&&(!q||(m.tittel+' '+(m.organ||'')).toLowerCase().includes(q)||(opptakSok().get(m.id)||'').includes(q));
+  const treff=m=>!m.arkivert&&(!k||(k.startsWith('organ:')?m.organ===k.slice(6):kategori(m.organ)===k))&&(!q||(m.tittel+' '+(m.organ||'')).toLowerCase().includes(q)||(opptakSok().get(m.id)||'').includes(q));
   const idag=dagStart(new Date()),grense=new Date(idag-14*864e5);
   // Utsatt på ubestemt tid – øverst til ny dato er satt (Tor 6.12.2026)
   const uts=moter.filter(m=>m.status==='utsatt'&&treff(m)).reverse();
@@ -1169,7 +1196,7 @@ document.addEventListener('click',e=>{
   const lo=e.target.closest('[data-opp]');if(lo&&!$('vListe').classList.contains('hide')){const o=meetings.find(x=>x.id===lo.dataset.opp);if(o){curMote=null;cur={...o};visOpptak()}}
 });
 let sokTid;$('sok').addEventListener('input',()=>{clearTimeout(sokTid);sokTid=setTimeout(visListe,200)});
-$('kat').addEventListener('change',()=>{try{localStorage.setItem('mote-kat',$('kat').value)}catch(e){}visListe()});
+$('kat').addEventListener('change',()=>{katValg=$('kat').value;try{localStorage.setItem('mote-kat',katValg)}catch(e){}visListe()});
 $('syncBtn').addEventListener('click',synk);
 $('nyLos').addEventListener('click',()=>{curMote=null;cur=nyttOpptak(null);visOpptak()});
 
@@ -1178,7 +1205,7 @@ const opptakFor=m=>meetings.filter(o=>o.mote_id===m.id).sort((a,b)=>(b.updated||
 function aapneMote(m){
   if(!m)return;curMote=m;apne.clear();
   const finnes=opptakFor(m)[0];
-  cur=finnes?{...finnes}:nyttOpptak(m);visMote();hentSaker(m);
+  cur=finnes?{...finnes}:nyttOpptak(m);$('mSporTekst').value='';visMote();hentSaker(m);hentMoteSamtaler(m);
 }
 // Hvilken skjerm som vises i Møter-fanen: lista, ett møte, eller opptaket
 let skjerm='liste';
@@ -1211,6 +1238,8 @@ function visHelt(){
   $('mMeta').textContent=[isNaN(d)?'':datoFmt(d,{weekday:'long',day:'numeric',month:'long'}),organKort(m.organ)].filter(Boolean).join(' · ');
   $('utsattBtn').textContent=utsatt?'Ny dato er satt – ikke utsatt lenger':'Utsatt – venter på ny dato';
   $('utsattBtn').classList.toggle('hide',!utsatt&&m.status!=='kommende');
+  $('forberedtBtn').textContent=m.forberedt?'Ikke ferdig forberedt':'Ferdig forberedt';$('forberedtBtn').setAttribute('aria-pressed',String(!!m.forberedt));
+  $('oppsumBtn').disabled=oppsummerer===m.id;$('oppsumBtn').textContent=oppsummerer===m.id?'Oppsummerer':'Lag sammendrag på nytt';visMoteSpor();
   const kl=isNaN(d)?'':String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
   let tid;const igjen=d-new Date();
   if(utsatt)tid='Utsatt – venter på ny dato';
@@ -1222,7 +1251,7 @@ function visHelt(){
   else tid='Var '+datoFmt(d,{day:'numeric',month:'short',year:'numeric'})+' kl. '+kl;   // med år, som i appene
   const opp=listening&&cur&&cur.mote_id===m.id;
   // Én linje øverst, som i appen (Tor 12.12.2026): «tid · sted · ta stilling: 3 av 7 gjenstår». Sakslista kommer rett under.
-  const s=sakerCache[m.id]||[],vs=s.filter(k=>skalVedtas(k)&&k.status!=='trukket'),uten=vs.filter(k=>!k.standpunkt).length,nye=s.filter(k=>k.status==='ny'||k.status==='endret').length;
+  const s=sakerCache[m.id]||[],vs=s.filter(k=>skalVedtas(k)&&k.status!=='trukket'),uten=vs.filter(k=>!k.standpunkt).length,nye=s.filter(k=>!k.lest&&(k.status==='ny'||k.status==='endret')).length;
   const deler=[tid];
   if(utsatt&&!isNaN(d))deler.push('var satt til '+datoFmt(d,{day:'numeric',month:'long'})+' kl. '+kl);
   if(m.sted)deler.push(m.sted);
@@ -1292,7 +1321,7 @@ async function hentSaker(m){
   if(!mcp||!UUID.test(m.id)){if(!sakerCache[m.id])$('saker').innerHTML='<p class="tom">Sakene kan ikke hentes uten Supabase-koblingen.</p>';return}
   try{
     const r=await hentJson(`select json_build_object(
-      'saker',(select json_agg(json_build_object('id',id,'nr',nr,'tittel',tittel,'type',type,'sammendrag',sammendrag,'forslag',forslag,'vedtak',vedtak,'utfall',utfall,'status',status,'standpunkt',mitt_standpunkt,'notater',mine_notater,'fra_sak',fra_sak,'referat',referat,'endringer',endringer,'oversikt',oversikt,'tekst',left(tekst_md,20000)) order by rekkefolge nulls last, nr) from mote_saker where mote_id='${m.id}'),
+      'saker',(select json_agg(json_build_object('id',id,'nr',nr,'tittel',tittel,'type',type,'sammendrag',sammendrag,'forslag',forslag,'vedtak',vedtak,'utfall',utfall,'status',status,'standpunkt',mitt_standpunkt,'notater',mine_notater,'lest',lest,'fra_sak',fra_sak,'referat',referat,'endringer',endringer,'oversikt',oversikt,'tekst',left(tekst_md,20000)) order by rekkefolge nulls last, nr) from mote_saker where mote_id='${m.id}'),
       'gang',(select json_object_agg(s.id,(select json_agg(json_build_object('sak_id',g.sak_id,'mote_id',g.mote_id,'mote',g.mote_tittel,'start',g.mote_start,'nr',g.nr,'vedtak',g.vedtak,'utfall',g.utfall,
         'dok',(select json_agg(json_build_object('id',d.id,'sak_id',d.sak_id,'navn',d.filnavn,'rolle',d.rolle,'kilde',d.kilde,'sammendrag',d.sammendrag,'status',d.status) order by d.mottatt desc) from mote_dokumenter d where d.sak_id=g.sak_id))) from mote_sakens_gang(s.id) g))
         from mote_saker s where s.mote_id='${m.id}' and (s.fra_sak is not null or exists(select 1 from mote_saker t where t.fra_sak=s.id))),
@@ -1326,6 +1355,11 @@ function heleReferatet(sum){
   return '<div class="hRef">'+deler.map(d=>(!d.t||/^KORT SAMMENDRAG/.test(d.t))?`<p class="lead" style="font:400 17px/1.55 'New York',ui-serif,Georgia,serif;margin:0">${esc(d.l.map(x=>x.tekst).join(' '))}</p>`:
     (b&&o&&d===b)?`<div class="to">${blokk(b)}${blokk(o)}</div>`:(b&&o&&d===o)?'':blokk(d)).join('')+'</div>';
 }
+// Referatet fra hvert opptak av saken, siste opptak først (22.12.2026 – samme som Sak.referater i appene)
+const referater=k=>k.referat?[k.referat,...(k.referat.tidligere||[])].filter(r=>(r.punkter||[]).length):[];
+const opptakTittel=(r,opp)=>{const o=opp.find(x=>x.id===r.opptak_id);return [r.overskrift,o?datoFmt(o.date,{dateStyle:'medium',timeStyle:'short'}):''].filter(Boolean).join(' · ')};
+const tidslinjeHtml=(k,opp,maks)=>{const l=referater(k);return l.map(r=>(l.length>1?`<div class="st" style="font-weight:600;margin-top:6px">${esc(opptakTittel(r,opp))}</div>`:'')+
+  `<div class="tlinje">${r.punkter.slice(0,maks).map(p=>`<div class="tl"><button class="lenke tid" data-tid="${esc(r.opptak_id||(opp[0]&&opp[0].id)||'')}|${Number(p.t)||0}">${esc(sekTil(p.t))}</button><span>${esc(p.tekst)}</span></div>`).join('')}</div>`).join('')};
 function sakDel(sum,k){
   if(!sum)return '';
   const l=sum.split('\n');const i=l.findIndex(x=>new RegExp('^Sak '+escRe(k.nr||'#')+'\\b').test(x.trim()));
@@ -1427,7 +1461,7 @@ function visSaker(){
     const sp=`<div><span class="lbl">Mitt standpunkt</span>${spKnapper}</div>`;
     const innhold=()=>{
     // Kort referat av saken med tidspunkt (Tor 9.12.2026, skisse B): trykk på tidspunktet åpner transkripsjonen der
-    const oppHtml=mine.map(o=>{const del=sakDel(o.summary,k);const kr=k.referat&&(!k.referat.opptak_id||k.referat.opptak_id===o.id)&&(k.referat.punkter||[]).length?k.referat:null;
+    const oppHtml=mine.map(o=>{const del=sakDel(o.summary,k);const kr=referater(k).find(r=>!r.opptak_id||r.opptak_id===o.id)||null;
       const krHtml=kr?`<div class="sakref">${kr.overskrift?`<b>${esc(kr.overskrift)}</b>`:''}${kr.punkter.map(p=>`<div class="refp"><button class="lenke tid" data-tid="${esc(o.id)}|${Number(p.t)||0}" aria-label="Åpne transkripsjonen ved ${esc(sekTil(p.t))}">${esc(sekTil(p.t))}</button><span>${esc(p.tekst)}</span></div>`).join('')}</div>`:'';
       return `<div class="boks"><span class="lbl" style="color:var(--pagar)">${PK}Opptak og referat · ${esc(sekTil(o.dur||sisteSek(o.text)))}</span>${krHtml||(del?`<p>${esc(del)}</p>`:'<p class="st">Ikke laget referat ennå.</p>')}<div class="row">${o.summary?`<button class="lenke" data-ref="${esc(o.id)}">Hele referatet</button>`:''}<button class="lenke" data-vis="${esc(o.id)}">${kr?'Hele transkripsjonen':'Opptaket og teksten'}</button></div></div>`}).join('');
     const tekst=k.tekst&&k.tekst.trim()?`<details><summary class="lbl" style="cursor:pointer;min-height:36px;display:flex;align-items:center">Saksframstilling</summary>${medTabeller(k.tekst)}</details>`:'';
@@ -1441,18 +1475,18 @@ function visSaker(){
     return {oppHtml,tekst,dokHtml,gangHtml,andreDok}};
     if(mag){
       const stort=skalVedtas(k)&&!vedtatt(k)&&k.status!=='trukket',spv=STANDPUNKT.find(x=>x[0]===k.standpunkt);
-      const merker=[klokke?`<span class="mrk">${esc(klokke)}</span>`:'',naa?'<span class="mrk" style="background:var(--ind);color:#fff">Nå</span>':'',k.status==='ny'?'<span class="mrk ny">Ny</span>':'',k.status==='endret'?'<span class="mrk endret">Endret</span>':'',spv?`<span class="mrk du">Du er ${esc(spv[2].toLowerCase())}</span>`:'',mine.length?'<span class="mrk" style="color:var(--pagar)">'+PK+'Opptak</span>':''].join('');
+      const merker=[klokke?`<span class="mrk">${esc(klokke)}</span>`:'',naa?'<span class="mrk" style="background:var(--ind);color:#fff">Nå</span>':'',!k.lest&&k.status==='ny'?'<span class="mrk ny">Ny</span>':'',!k.lest&&k.status==='endret'?'<span class="mrk endret">Endret</span>':'',spv?`<span class="mrk du">Du er ${esc(spv[2].toLowerCase())}</span>`:'',mine.length?'<span class="mrk" style="color:var(--pagar)">'+PK+'Opptak</span>':''].join('');
       const under=vedtatt(k)?'Vedtatt':k.type==='orientering'?'Orientering':k.type==='diskusjon'?'Diskusjon':vd.length?(vd.length===1?'1 dokument':vd.length+' dokumenter'):'Åpne saken';
       const knapper=stort?spKnapper:'';
       const kort=stort?(k.forslag||k.sammendrag||''):'';
-      const kr=k.referat&&(k.referat.punkter||[]).length?k.referat:null,o1=mine[0];
-      const tidslinje=kr?`<div><span class="lbl">Fra opptaket${kr.overskrift?' · '+esc(kr.overskrift):''}</span><div class="tlinje">${kr.punkter.map(p=>`<div class="tl"><button class="lenke tid" data-tid="${esc(kr.opptak_id||(o1&&o1.id)||'')}|${Number(p.t)||0}">${esc(sekTil(p.t))}</button><span>${esc(p.tekst)}</span></div>`).join('')}</div></div>`:'';
+      const kr=referater(k)[0]||null,flere=referater(k).length>1;
+      const tidslinje=kr?`<div><span class="lbl">${flere?'Fra opptakene':'Fra opptaket'+(kr.overskrift?' · '+esc(kr.overskrift):'')}</span>${tidslinjeHtml(k,mine,10)}</div>`:'';
       return `<details class="sak${stort?' stort':''}${herSak===k.id?' her':''}"${apne.has(k.id)?' open':''} data-key="${esc(k.id)}"><summary><span class="knr">${esc(k.nr||'–')}</span><span class="hode">${merker?`<span class="merker">${merker}</span>`:''}<b${k.status==='trukket'?' style="text-decoration:line-through"':''}>${esc(k.tittel)}</b>${kort?`<span class="ut">${esc(kort.slice(0,260))}</span>`:''}${!stort&&kr?`<span class="ut">${esc(kr.punkter[0].tekst)}</span>`:''}${k.fra_sak?'<span class="ut">'+FRA+' Utsatt fra et tidligere møte</span>':''}${knapper}${stort?'':`<span class="under">${esc(under)}</span>`}</span></summary>${innRamme(k,'inn aapen',()=>{const {tekst,dokHtml,gangHtml,andreDok}=innhold();return `
       <div class="venstre">${polSak(k)}${k.sammendrag?`<p class="lead2">${esc(k.sammendrag)}</p>`:''}${gangHtml}${k.forslag?`<div class="forslagQ"><span class="lbl">Forslag til vedtak</span><p>${esc(k.forslag)}</p></div>`:''}${felt('Vedtak',k.vedtak,'vedtak')}${k.vedtak?'':felt('Fra referatet',k.utfall)}${forslagHtml(k,vd)}${nyttHtml(k)}
-      ${tidslinje}${o1?`<div><button class="lenke" data-vis="${esc(o1.id)}">Hele transkripsjonen</button></div>`:''}${tekst}${andreDok}</div>
+      ${tidslinje}${mine.map(o=>`<div><button class="lenke" data-vis="${esc(o.id)}">Hele transkripsjonen${mine.length>1?' · '+esc(datoFmt(o.date,{dateStyle:'medium',timeStyle:'short'})):''}</button></div>`).join('')}${tekst}${andreDok}</div>
       <div class="hoyre"><div class="forst"><span class="lbl delLbl">Mine notater<button data-delsak="${esc(k.id)}" aria-label="Del notatene til saken" title="Del notatene til saken">${DEL}</button></span><div class="notat stor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Mine notater" data-notat="${esc(k.id)}" data-ph="Skriv her mens saken er oppe">${notatHtml(k.notater||'')}</div></div>
       ${dokHtml}
-      <div class="row"><button data-her="${esc(k.id)}">Vi er her</button><button data-taopp="${esc(k.id)}">Ta opp denne saken</button><button data-stryk="${esc(k.id)}">${k.status==='trukket'?'Ta inn igjen':'Stryk saken'}</button><span class="st" data-st="${esc(k.id)}"></span></div>
+      <div class="row"><button data-her="${esc(k.id)}">Vi er her</button><button data-taopp="${esc(k.id)}">Ta opp denne saken</button><button data-stryk="${esc(k.id)}">${k.status==='trukket'?'Ta inn igjen':'Stryk saken'}</button><button data-lest="${esc(k.id)}">${k.lest?'Merk som ulest':'Merk som lest'}</button><span class="st" data-st="${esc(k.id)}"></span></div>
       <div class="row"><input data-spq="${esc(k.id)}" value="${esc(sakSpor[k.id]||'')}" placeholder="Spør om saken" style="flex:1;background:var(--soft)"><button data-spsend="${esc(k.id)}">Spør</button></div><div data-spsvar="${esc(k.id)}">${sakSvar[k.id]||''}</div></div>
     `})}</details>`}
     return `<details class="sak${herSak===k.id?' her':''}"${apne.has(k.id)?' open':''} data-key="${esc(k.id)}"><summary>${ikon(k)}<span class="hode">${klokke?`<span class="kl2${naa?' naa':''}">${esc(klokke)}</span>`:''}<span class="nr">${esc(k.nr||'')}</span>${naa?'<span class="naaM" style="margin-right:6px">Nå</span>':''}<b${k.status==='trukket'?' style="text-decoration:line-through"':''}>${esc(k.tittel)}</b>${k.fra_sak?'<span class="ut">'+FRA+' Utsatt fra et tidligere møte</span>':''}${linje}${mine.length?`<span class="opp">${PK}Opptak${mine.some(o=>o.summary)?' og referat':''}</span>`:''}</span></summary>${innRamme(k,'inn',()=>{const {oppHtml,tekst,dokHtml,gangHtml,andreDok}=innhold();return `
@@ -1464,7 +1498,7 @@ function visSaker(){
       ${oppHtml}
       ${tekst}${andreDok}
       <div class="row"><input data-spq="${esc(k.id)}" value="${esc(sakSpor[k.id]||'')}" placeholder="Spør om saken" style="flex:1;background:var(--soft)"><button data-spsend="${esc(k.id)}">Spør</button></div><div data-spsvar="${esc(k.id)}">${sakSvar[k.id]||''}</div>
-      <div class="row"><button data-her="${esc(k.id)}">Vi er her</button><button data-taopp="${esc(k.id)}">Ta opp denne saken</button><button data-stryk="${esc(k.id)}">${k.status==='trukket'?'Ta inn igjen':'Stryk saken'}</button><span class="st" data-st="${esc(k.id)}"></span></div>
+      <div class="row"><button data-her="${esc(k.id)}">Vi er her</button><button data-taopp="${esc(k.id)}">Ta opp denne saken</button><button data-stryk="${esc(k.id)}">${k.status==='trukket'?'Ta inn igjen':'Stryk saken'}</button><button data-lest="${esc(k.id)}">${k.lest?'Merk som ulest':'Merk som lest'}</button><span class="st" data-st="${esc(k.id)}"></span></div>
     `})}</details>`};
   // Sakslista med tidene fra programmet flettet inn: én liste per dag, med pauser og måltider imellom (Tor 3.12.2026)
   if(s&&s.length){
@@ -1477,9 +1511,9 @@ function visSaker(){
     if(!fl.dager.length||fl.resten.length)h+=(fl.dager.length?'<h2>Saker uten tid i programmet</h2>':'')+'<div class="groupe">'+fl.resten.map(k=>sakHtml(k)).join('')+'</div>';
   }
   // «Det som ble sagt» (Tor 10.12.2026): referatpunktene per sak og referatet av hele møtet
-  {const med=(s||[]).filter(k=>k.status!=='trukket'&&k.referat&&(k.referat.punkter||[]).length),hele=opp.find(o=>o.summary);
+  {const med=(s||[]).filter(k=>k.status!=='trukket'&&referater(k).length),hele=opp.find(o=>o.summary);
     $('mSagt').innerHTML=mag&&(med.length||hele)?'<div class="seksjon">Det som ble sagt</div>'+(hele?heleReferatet(hele.summary):'')+
-      med.map(k=>`<div class="sagtKort"><div class="st2" data-apne="${esc(k.id)}"><span>${esc(k.nr||'–')}</span><b>${esc(k.tittel)}</b></div><div class="tlinje">${k.referat.punkter.slice(0,4).map(p=>`<div class="tl"><button class="lenke tid" data-tid="${esc(k.referat.opptak_id||(opp[0]&&opp[0].id)||'')}|${Number(p.t)||0}">${esc(sekTil(p.t))}</button><span>${esc(p.tekst)}</span></div>`).join('')}</div></div>`).join(''):''}
+      med.map(k=>`<div class="sagtKort"><div class="st2" data-apne="${esc(k.id)}"><span>${esc(k.nr||'–')}</span><b>${esc(k.tittel)}</b></div>${tidslinjeHtml(k,opp,4)}</div>`).join(''):''}
   if(mag){
     if(s&&s.length)h+=skrivSakslisteHtml(true);
     h+='<div style="margin-top:24px">'+oppTopp.replace('<h2>Opptak og referat</h2>','<div class="seksjon">Opptak og referat</div>')+'</div>';
@@ -1491,7 +1525,7 @@ function visSaker(){
     h=valgt?'<div class="groupe">'+(valgt.setAttribute('open',''),valgt.outerHTML)+'</div>':topp+prog;
   }
   $('saker').innerHTML=h;
-  const skjul=erMeny()&&!!menyValgt;for(const id of ['mInfo','mSum','mBunn'])$(id).classList.toggle('hide',skjul);
+  const skjul=erMeny()&&!!menyValgt;for(const id of ['mInfo','mSum','mSpor','mBunn'])$(id).classList.toggle('hide',skjul);
   const fri=dok.filter(d=>!d.sak_id);
   $('doker').innerHTML=fri.length?fri.map(d=>dokRad(d,true)).join(''):'<p class="tom">Ingen dokumenter. Originalene legges inn fra appen.</p>';
 }
@@ -1580,8 +1614,10 @@ function dokRad(d,slett){
 }
 // Fylles ved trykket (før saken folder seg ut), og ved toggle hvis den ble åpnet på en annen måte
 $('saker').addEventListener('click',e=>{const s=e.target.closest('summary');if(s&&s.parentElement.dataset.key)fyllSak(s.parentElement)},true);
+// En sak som åpnes, er lest – som i appene. «Merk som ulest» i saken setter den tilbake.
+function settLest(k,lest){k.lest=lest;koLagre('mote_saker',k.id,'lest',String(lest)).then(ok=>{if(!ok)syncSt(IKKE_SENDT)});visHelt()}
 $('saker').addEventListener('input',e=>{const q=e.target.closest('[data-spq]');if(q)sakSpor[q.dataset.spq]=q.value});
-$('saker').addEventListener('toggle',e=>{const d=e.target;if(d.dataset&&d.dataset.key){if(d.open)fyllSak(d);d.open?apne.add(d.dataset.key):apne.delete(d.dataset.key)}},true);
+$('saker').addEventListener('toggle',e=>{const d=e.target;if(d.dataset&&d.dataset.key){if(d.open){fyllSak(d);const k=curMote&&finnSak(d.dataset.key);if(k&&!k.lest&&!ulestValgt.has(k.id)){settLest(k,true);const b=d.querySelector('[data-lest]');if(b)b.textContent='Merk som ulest';d.querySelectorAll('.mrk.ny,.mrk.endret').forEach(x=>x.remove())}}else ulestValgt.delete(d.dataset.key);d.open?apne.add(d.dataset.key):apne.delete(d.dataset.key)}},true);
 $('saker').addEventListener('change',e=>{const f=e.target.closest('[data-fil]');if(f){lastOpp(f.files[0],f.dataset.fil,document.querySelector(`[data-filst="${CSS.escape(f.dataset.fil)}"]`));f.value=''}});
 $('saker').addEventListener('keydown',e=>{const q=e.target.closest('[data-spq]');if(q&&e.key==='Enter'){e.preventDefault();document.querySelector(`[data-spsend="${CSS.escape(q.dataset.spq)}"]`).click()}});
 $('saker').addEventListener('click',e=>{
@@ -1814,6 +1850,35 @@ async function spor(q,sakId,ut){
     if(sakId)settSakSvar(sakId,`<div class="boble kiSvar" style="background:var(--soft)">${esc(r.svar||'')}</div>`);else{samtaler.push(r);visSamtaler()}}
   catch(e){if(sakId)settSakSvar(sakId,'');else visSamtaler();visFeil('Claude (Spør)',e,()=>spor(q,sakId,ut),'spor')}
 }
+// «Spør om møtet» (22.12.2026): samme spørsmål, forslag og samtaler som arket i appene
+async function hentMoteSamtaler(m){
+  if(!mcp||!UUID.test(m.id)||moteSamtaler[m.id])return;
+  try{moteSamtaler[m.id]=(await hentJson(`select json_agg(json_build_object('sporsmal',sporsmal,'svar',svar) order by opprettet) from mote_samtaler where mote_id='${m.id}' and sak_id is null and tema is null`))||[];visMoteSpor()}catch(e){}
+}
+function visMoteSpor(){
+  if(!curMote)return;const m=curMote,l=moteSamtaler[m.id]||[],vent=moteSporVent[m.id];
+  const forslag=l.length||vent?[]:['Hva er de viktigste sakene, og hva må jeg ta stilling til?','Hva er nytt eller endret siden forrige utsending?','Hva har vi vedtatt tidligere om sakene på dette møtet?',
+    m.status==='kommende'||m.status==='utsatt'?'Lag en huskeliste til møtet':'Oppsummer møtet og vedtakene'];
+  const f=forslag.map(x=>`<button class="chip" data-mforslag="${esc(x)}">${esc(x)}</button>`).join(''),
+    h=l.map(x=>`<div class="boble q">${esc(x.sporsmal)}</div><div class="boble">${esc(x.svar||'')}</div>`).join('')+(vent?`<div class="boble q">${esc(vent)}</div><div class="boble">${kiVent('Claude leser sakspapirene')}</div>`:'');
+  for(const [id,ny] of [['mSporForslag',f],['mSporSvar',h]]){const el=$(id);if(el.dataset.bygd!==ny){el.innerHTML=ny;el.dataset.bygd=ny}el.classList.toggle('hide',!ny)}
+}
+async function sporMote(q){
+  q=q.trim();const m=curMote;if(!q||!m||!mcp||moteSporVent[m.id])return;
+  moteSporVent[m.id]=q;visMoteSpor();
+  try{const r=await edge('mote/spor',{sporsmal:q,mote_id:m.id},180);(moteSamtaler[m.id]??=[]).push({sporsmal:q,svar:r.svar||''})}
+  catch(e){if(curMote&&curMote.id===m.id&&!$('mSporTekst').value)$('mSporTekst').value=q;visFeil('Claude (Spør)',e,()=>sporMote(q),'sporMote')}
+  delete moteSporVent[m.id];visMoteSpor();
+}
+$('mSporForm').addEventListener('submit',e=>{e.preventDefault();const q=$('mSporTekst').value;$('mSporTekst').value='';sporMote(q)});
+$('mSporForslag').addEventListener('click',e=>{const f=e.target.closest('[data-mforslag]');if(f)sporMote(f.dataset.mforslag)});
+// «Lag sammendrag på nytt» (22.12.2026): samme kall som i appene; sammendraget og sakene hentes når det er ferdig
+async function oppsummer(m){
+  if(!mcp||oppsummerer||!UUID.test(m.id))return;oppsummerer=m.id;visHelt();
+  try{await edge('mote/oppsummer',{mote_id:m.id,vent:true},180);await synk();if(curMote&&curMote.id===m.id)await hentSaker(curMote)}
+  catch(e){visFeil('Sammendraget ble ikke laget: Claude',e,()=>oppsummer(m),'oppsummer')}
+  oppsummerer=null;visHelt();
+}
 $('sporForm').addEventListener('submit',e=>{e.preventDefault();const q=$('sporTekst').value;$('sporTekst').value='';spor(q)});
 $('sporListe').addEventListener('click',e=>{const f=e.target.closest('[data-forslag]');if(f)spor(f.dataset.forslag)});
 
@@ -1993,7 +2058,6 @@ $('visningValg').addEventListener('click',e=>{const b=e.target.closest('[data-vi
 window.addEventListener('resize',()=>{if(visning==='auto')brukVisning()});
 
 /* ---------- oppstart ---------- */
-try{$('kat').value=localStorage.getItem('mote-kat')||''}catch(e){}
 loadLocal();koOverlegg();brukVisning();   // det usendte i skrivekøen vises også uten nett
 (async()=>{
   if(!window.claude||!window.claude.use){syncSt('Ikke koblet til i denne visningen');return}
