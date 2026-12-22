@@ -32,9 +32,13 @@ object Api {
     /** Tilgangs- og fornyelsesnøkkelen, kryptert med en nøkkel i Android Keystore. */
     private lateinit var hemmelig: SharedPreferences
 
+    /** Alt er lest, og gamle nøkler er flyttet */
+    @Volatile var klar = false
+        private set
+
     @Synchronized
     fun init(c: Context) {
-        if (::prefs.isInitialized) return
+        if (klar) return
         prefs = c.getSharedPreferences("hjem", Context.MODE_PRIVATE)
         hemmelig = kryptert(c)
         // Flytt nøklene fra de gamle, ukrypterte innstillingene (før 0.3.4), så ingen logges ut.
@@ -45,6 +49,7 @@ object Api {
             e.putLong("utloper", prefs.getLong("utloper", 0L))
             if (e.commit()) prefs.edit().remove("access").remove("refresh").remove("utloper").apply()
         }
+        klar = true
     }
 
     private fun kryptert(c: Context): SharedPreferences {
