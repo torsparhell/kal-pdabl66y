@@ -30,7 +30,7 @@ Sjekk "vår kommando én gang, den andre beholdt" ($l.Count -eq 2 -and $l[0].do 
 Sjekk "resten av fila lik" (($t -replace '(?m)^global_state_cmd.*\r?\n','') -eq ($orig -replace '(?m)^global_state_cmd.*\r?\n',''))
 Sjekk "tjenesten går" ((Get-Service ApolloService).Status -eq "Running")
 Sjekk "akselerasjonen urørt av installasjonen" ([U]::Les() -eq "6 10 1")
-$do=$l[1].do; function Kjor($k){ $d=$k.Split(' ',2); Start-Process $d[0] $d[1] -Wait }
+$do=$l[1].do; function Kjor($k){ $d=$k.Split(' ',2); $p=[Diagnostics.Process]::Start($d[0],$d[1]); if(-not $p.WaitForExit(10000)){"FEIL kommandoen henger: $k"; $script:feil++} }
 function Port { $script:s=@(48109,48110)|%{New-Object Net.Sockets.UdpClient $_} } function Lukk { $script:s|%{$_.Close()} }
 "--- vanlig økt"
 Port; Kjor $do; sleep 3; Sjekk "av under strømming" ([U]::Les() -like "* 0"); Kjor $do; sleep 1; Sjekk "bare én vakt etter 16 s ved dobbel start" ($(sleep 16;@(Get-Process musaks).Count) -eq 1)
