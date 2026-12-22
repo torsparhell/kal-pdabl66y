@@ -1,0 +1,103 @@
+# E-postkopi (epostkopi/): tester på Windows og Linux (x64 og arm64) med oppdiktet e-post, og legger ut pakken.
+# Startes bare for hånd: Actions > «E-postkopi» > Run workflow. Bygger ingen app og bruker aldri Tors egne maskiner.
+#
+# legg_ut = ja: lager releasen «epostkopi» med pakken installasjonsskriptene henter. Kontrollsummen skrives i sammendraget og
+# skal inn i windows/installer.ps1 og linux/installer.sh. Google-klienten er den samme som i Brev for Windows
+# (BREV_GOOGLE_CLIENT_ID og BREV_GOOGLE_CLIENT_SECRET) og bygges inn på samme måte. Tilgangen programmet ber om, er bare lesing.
+name: E-postkopi
+
+on:
+  workflow_dispatch:
+    inputs:
+      legg_ut:
+        description: Legg ut pakken på releasen «epostkopi»
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  tester:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { maskin: windows-latest, python: "3.14" }
+          - { maskin: ubuntu-24.04, python: "3.11" }
+          - { maskin: ubuntu-24.04-arm, python: "3.14" }
+    runs-on: ${{ matrix.maskin }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: epostkopi
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -q --require-hashes -r krav.txt
+      - run: python -m unittest discover -s tester -t .
+        env:
+          PYTHONPATH: .
+          PYTHONUTF8: "1"
+
+  windows:
+    needs: tester
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Installer, hent, kontroller tilganger og avinstaller
+        run: "& ([scriptblock]::Create((Get-Content -Raw -Encoding UTF8 epostkopi/tester/windows.ps1)))"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prove-kopi
+          path: flytt/
+          retention-days: 1
+
+  # Beviset på at kopien kan flyttes: datamappa fra Windows-jobben (oppdiktet e-post) tas i bruk på Linux arm64, som en Raspberry Pi
+  linux-arm:
+    needs: windows
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: prove-kopi
+          path: flytt
+      - run: sudo bash epostkopi/tester/linux.sh "$PWD/flytt"
+
+  legg-ut:
+    if: inputs.legg_ut
+    needs: [windows, linux-arm]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Bygg og legg ut
+        env:
+          BREV_GOOGLE_CLIENT_ID: ${{ secrets.BREV_GOOGLE_CLIENT_ID }}
+          BREV_GOOGLE_CLIENT_SECRET: ${{ secrets.BREV_GOOGLE_CLIENT_SECRET }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -n "$BREV_GOOGLE_CLIENT_ID" ] && [ -n "$BREV_GOOGLE_CLIENT_SECRET" ] || { echo "::error::Google-klienten mangler"; exit 1; }
+          V=$(sed -n 's/^VERSJON = "\(.*\)"/\1/p' epostkopi/epostkopi/__init__.py)
+          python epostkopi/bygg_pakke.py "epostkopi-$V.zip"
+          gh release view epostkopi >/dev/null 2>&1 || gh release create epostkopi --latest=false --title "E-postkopi" \
+            --notes "Pakken installasjonsskriptene i epostkopi/ henter. Ikke last den ned for hånd; les epostkopi/README.md."
+          # Uten --clobber: en versjon som er lagt ut, byttes aldri. Ny kode = ny versjon.
+          gh release upload epostkopi "epostkopi-$V.zip"
+          echo "::notice::epostkopi-$V.zip sha256 $(sha256sum "epostkopi-$V.zip" | cut -d' ' -f1)"

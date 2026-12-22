@@ -1,0 +1,353 @@
+"""python -m unittest discover -s tester -t .   (fra epostkopi/). Bruker aldri nettet, bare oppdiktede e-poster."""
+import csv
+import io
+import json
+import os
+import shutil
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+import urllib.error
+import urllib.parse
+import urllib.request
+import zipfile
+from pathlib import Path
+from unittest import mock
+
+from epostkopi import felles, google, imap, indeks, tekst, tjeneste, vakt
+from epostkopi.__main__ import main
+from epostkopi.hemmelig import Nokler
+from epostkopi.lager import Lager, les_hode
+from tester import proveserver as ps
+
+
+def pdf(tekst_):
+    inn = f"BT /F1 12 Tf 50 700 Td ({tekst_}) Tj ET".encode()
+    deler = [b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
+             b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 800]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>",
+             b"<</Length %d>>stream\n%s\nendstream" % (len(inn), inn), b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"]
+    ut, pos = b"%PDF-1.4\n", []
+    for i, d in enumerate(deler, 1):
+        pos.append(len(ut))
+        ut += b"%d 0 obj%s endobj\n" % (i, d)
+    x = len(ut)
+    ut += b"xref\n0 6\n0000000000 65535 f \n" + b"".join(b"%010d 00000 n \n" % p for p in pos)
+    return ut + b"trailer<</Size 6/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF" % x
+
+
+def docx(tekst_):
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w") as z:
+        z.writestr("word/document.xml", f"<w:document><w:body><w:p><w:r><w:t>{tekst_}</w:t></w:r></w:p></w:body></w:document>")
+    return b.getvalue()
+
+
+class Grunn(unittest.TestCase):
+    def setUp(self):
+        self.rot = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.rot, ignore_errors=True)
+        i, g = ps.standard()
+        self.imap, self.gmail = ps.start(ps.Imap(i)), ps.start(ps.Gmail(g))
+        self.addCleanup(self.imap.server_close)
+        self.addCleanup(self.gmail.server_close)
+        self.addCleanup(self.imap.shutdown)
+        self.addCleanup(self.gmail.shutdown)
+        self.skriv_oppsett()
+        n = Nokler(self.rot / "nokler")
+        n.lagre("sparhell", "hemmelig")
+        n.lagre("gmail", "fornyer-1")
+
+    def skriv_oppsett(self, **ekstra):
+        (self.rot / "oppsett.json").write_text(json.dumps({
+            "minsteLedigGB": 0, "maksMbit": 0, "indeks": True, "kontoer": [
+                {"navn": "sparhell", "type": "imap", "bruker": "ola@example.com", "tjener": "127.0.0.1",
+                 "port": self.imap.server_address[1], "tls": False},
+                {"navn": "gmail", "type": "gmail", "bruker": "ola@gmail.example", "proveserver": self.gmail.server_port}], **ekstra}), "utf-8")
+
+    def kjor(self, *a):
+        with mock.patch("epostkopi.felles.lav_prioritet"):
+            return main(["--oppsett", str(self.rot / "oppsett.json"), *a])
+
+    def db(self, sql, *a):
+        db = sqlite3.connect(self.rot / "data" / "kopi.sqlite")
+        try:
+            return db.execute(sql, a).fetchall()
+        finally:
+            db.close()
+
+    def filer(self, konto):
+        return sorted((self.rot / "data" / konto).rglob("*.eml"))
+
+
+class Kopi(Grunn):
+    def test_hel_kopi_ett_eksemplar_og_bare_lesing(self):
+        self.assertEqual(self.kjor("hent"), 0)
+        self.assertEqual(len(self.filer("sparhell")), 5)      # 6 plasser, men e-post 1 ligger i to mapper
+        self.assertEqual(len(self.filer("gmail")), 22)
+        self.assertEqual(self.db("select count(*) from kilde where konto='sparhell'"), [(6,)])
+        # Byte for byte som på serveren
+        self.assertIn(ps.epost(4), [f.read_bytes() for f in self.filer("sparhell")])
+        # Alt serverne ble bedt om
+        verb = {k.split(" ")[0] if not k.startswith("UID") else " ".join(k.split(" ")[:2]) for k in self.imap.logg}
+        self.assertLessEqual(verb, {"CAPABILITY", "LOGIN", "LIST", "EXAMINE", "UID SEARCH", "UID FETCH", "LOGOUT"})
+        self.assertFalse([k for k in self.imap.logg if "BODY[" in k])      # bare BODY.PEEK, som ikke merker som lest
+        self.assertEqual({k for k in self.gmail.logg if not k.startswith("GET ")}, {"POST /token"})
+        # Gmail-etiketter, uten UNREAD
+        self.assertEqual({n for n, in self.db("select distinct navn from etikett")}, {"INBOX", "SENT", "SPAM", "Forening/Årsmøte"})
+        logg = (self.rot / "logg/logg.txt").read_text("utf-8")
+        for hemmelig in ("Prøve", "kari", "hemmelig", "fornyer-1", "Arkiv"):
+            self.assertNotIn(hemmelig, logg)
+
+    def test_andre_gang_henter_bare_nytt_og_slettet_blir_liggende(self):
+        self.kjor("hent")
+        self.imap.logg.clear()
+        del self.imap.mapper["INBOX"][2], self.gmail.poster["g6"]
+        self.imap.mapper["INBOX"][8] = ps.epost(50)
+        self.assertEqual(self.kjor("hent"), 0)
+        self.assertEqual([k for k in self.imap.logg if "BODY" in k], ["UID FETCH 8 (BODY.PEEK[])"])
+        self.assertEqual(len(self.filer("sparhell")), 6)
+        self.assertEqual(len(self.filer("gmail")), 22)
+        self.assertEqual(self.db("select count(*) from kilde where borte is not null"), [(2,)])
+        with open(self.rot / "data/sparhell/oversikt.csv", encoding="utf-8-sig") as f:
+            rader = list(csv.DictReader(f, delimiter=";"))
+        self.assertEqual([r["Emne"] for r in rader if r["Slettet i postkassen"]], ["Prøve nr. 2 æøå"])
+        self.assertTrue((self.rot / "data/sparhell" / rader[0]["Fil"]).exists())
+
+    def test_brudd_midt_i_fortsetter_neste_gang(self):
+        self.imap.kutt_etter = 4
+        self.assertEqual(self.kjor("hent"), 1)
+        self.assertEqual(len(self.filer("gmail")), 22)         # den andre kontoen går likevel
+        self.imap.kutt_etter = None
+        self.assertEqual(self.kjor("hent"), 0)
+        self.assertEqual(len(self.filer("sparhell")), 5)
+        self.assertFalse(list(self.rot.rglob("*.ny")))
+
+    def test_ny_uidvalidity_gir_ikke_dobbelt(self):
+        self.kjor("hent")
+        self.imap.gyldig = 8
+        self.assertEqual(self.kjor("hent"), 0)
+        self.assertEqual(len(self.filer("sparhell")), 5)
+
+    def test_skadet_fil_hentes_paa_nytt(self):
+        self.kjor("hent")
+        f, g = self.filer("sparhell")[0], self.filer("gmail")[0]
+        hel = f.read_bytes()
+        f.write_bytes(b"X" + hel[1:])       # samme størrelse, feil innhold
+        g.unlink()
+        self.assertEqual(self.kjor("hent"), 0)
+        self.assertEqual(f.read_bytes(), hel)
+        self.assertTrue(g.exists())
+
+    def test_google_grenser_og_feil(self):
+        self.gmail.feil = [429, 403, 500]
+        self.assertEqual(self.kjor("hent"), 0)
+        Nokler(self.rot / "nokler").lagre("gmail", "utgått")
+        self.assertEqual(self.kjor("hent"), 1)
+        self.assertIn("gmail: logg-inn.", (self.rot / "logg/logg.txt").read_text("utf-8"))
+
+    def test_full_disk_stopper_uten_skade(self):
+        self.skriv_oppsett(minsteLedigGB=10 ** 9)
+        self.assertEqual(self.kjor("hent"), 1)
+        self.assertIn("sparhell: plass.", (self.rot / "logg/logg.txt").read_text("utf-8"))
+
+    def test_flyttes_til_ny_maskin(self):
+        """Bare datamappa kopieres. Ny innlogging, ingen ny henting, søket virker."""
+        self.kjor("hent")
+        ny = self.rot / "ny maskin"
+        shutil.copytree(self.rot / "data", ny / "epost")
+        d = json.loads((self.rot / "oppsett.json").read_text("utf-8"))
+        d["datamappe"] = "epost"
+        (ny / "oppsett.json").write_text(json.dumps(d), "utf-8")
+        n = Nokler(ny / "nokler")
+        self.assertIsNone(n.les("gmail"))
+        n.lagre("sparhell", "hemmelig")
+        n.lagre("gmail", "fornyer-1")
+        self.imap.logg.clear()
+        self.gmail.logg.clear()
+        with mock.patch("epostkopi.felles.lav_prioritet"):
+            self.assertEqual(main(["--oppsett", str(ny / "oppsett.json"), "hent"]), 0)
+        self.assertFalse([k for k in self.imap.logg if "FETCH" in k] + [k for k in self.gmail.logg if "/messages/" in k])
+        s = indeks.Sok(ny / "epost")
+        self.addCleanup(s.lukk)
+        self.assertEqual(len(s.finn("prøve")["treff"]), 26)
+
+    def test_filnavn_gyldige_overalt(self):
+        self.kjor("hent")
+        for f in self.filer("gmail") + self.filer("sparhell"):
+            self.assertRegex(f.relative_to(self.rot / "data").as_posix(), r"^[a-z]+/\d{4}/\d\d/\d{8}-\d{6}-[0-9a-f]{16}\.eml$")
+
+    def test_bare_en_om_gangen(self):
+        with felles.EnOmGangen(self.rot / "logg/henting.las"):
+            self.assertEqual(self.kjor("hent"), 2)
+
+    def test_rare_hoder(self):
+        for raa in (b"", b"Date: tull\r\nSubject: =?utf-8?B?!!?=\r\n\r\nx", b"\xff\xfe\x00", b"Date: Mon, 1 Jan 1900 00:00:00 +0000\r\nFrom: \xe6\r\n\r\n"):
+            self.assertEqual(les_hode(raa, 1_600_000_000)[1], 1_600_000_000)
+
+
+class Laasen(unittest.TestCase):
+    def test_slipper_bare_lesing(self):
+        class I:
+            sendt = []
+
+            def send(self, d):
+                self.sendt.append(d)
+        for god in (b"A1 EXAMINE \"INBOX\"\r\n", b"A1 UID FETCH 1,2 (BODY.PEEK[])\r\n", b"A1 UID SEARCH ALL\r\n", b"A1 LOGOUT\r\n"):
+            i = I()
+            imap.Laas(i)
+            i.send(god[:4])
+            i.send(god[4:])
+            self.assertEqual(i.sendt[-1], god)
+        for farlig in (b"A1 SELECT INBOX\r\n", b"A1 UID STORE 1 +FLAGS (\\Seen)\r\n", b"A1 UID FETCH 1 (BODY[])\r\n", b"A1 EXPUNGE\r\n",
+                       b"A1 UID MOVE 1 X\r\n", b"A1 DELETE INBOX\r\n", b"A1 APPEND INBOX {3}\r\n", b"A1 NOOP\r\nA2 EXPUNGE\r\n"):
+            i = I()
+            imap.Laas(i)
+            n = len(i.sendt)
+            with self.assertRaises(RuntimeError):
+                i.send(farlig)
+            self.assertEqual(len(i.sendt), n)
+
+
+class Innlogging(Grunn):
+    kl = {"id": "klient", "hemmelighet": "x"}
+
+    def logg_inn(self, scope=google.LESE, konto="ola@gmail.example", tukle=False):
+        self.gmail.scope, self.gmail.konto = scope, konto
+        base = f"http://127.0.0.1:{self.gmail.server_port}/"
+
+        def nettleser(adresse):
+            self.q = q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(adresse).query))
+
+            def svar():
+                if tukle:
+                    urllib.request.urlopen(q["redirect_uri"] + "?code=ond&state=feil").read()
+                urllib.request.urlopen(q["redirect_uri"] + "?code=abc&state=" + q["state"]).read()
+            threading.Thread(target=svar).start()
+        return google.logg_inn("ola@gmail.example", nettleser, 0, 10, ("http://x/", base + "token", base), self.kl)
+
+    def test_riktig(self):
+        self.assertEqual(self.logg_inn(tukle=True), "fornyer-1")
+        self.assertEqual(self.q["scope"], google.LESE)
+        self.assertNotIn("include_granted_scopes", self.q)
+        self.assertEqual(self.gmail.felt["code"], "abc")
+
+    def test_for_vid_tilgang_og_feil_konto_avvises(self):
+        with self.assertRaises(felles.Feil):
+            self.logg_inn(scope=google.LESE + " https://mail.google.com/")
+        with self.assertRaises(felles.Feil):
+            self.logg_inn(konto="en.annen@gmail.example")
+
+    def test_hemmeligheten_ligger_ikke_i_klartekst(self):
+        if not felles.WINDOWS:
+            self.assertEqual((self.rot / "nokler/gmail.nokkel").stat().st_mode & 0o777, 0o600)
+        else:
+            self.assertNotIn(b"fornyer-1", (self.rot / "nokler/gmail.dpapi").read_bytes())
+        self.assertEqual(Nokler(self.rot / "nokler").les("gmail"), "fornyer-1")
+
+
+class Soket(Grunn):
+    def setUp(self):
+        super().setUp()
+        self.imap.mapper["INBOX"][20] = ps.epost(60, "Faktura for strøm", vedlegg=[("regning.pdf", "application/pdf", pdf("Kontonummer Lynvingen AS")),
+            ("søknad.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", docx("Stipend til Åse Ødegård")),
+            ("ødelagt.pdf", "application/pdf", b"%PDF-1.4 tull"), ("bombe.docx", "application/zip", b"PK tull")])
+        self.kjor("hent")
+        self.s = indeks.Sok(self.rot / "data")
+        self.addCleanup(self.s.lukk)
+
+    def emner(self, q, **k):
+        return [t["emne"] for t in self.s.finn(q, **k)["treff"]]
+
+    def test_treff(self):
+        self.assertEqual(self.emner("lynvingen"), ["Faktura for strøm"])
+        self.assertEqual(self.emner("odegard stipend"), ["Faktura for strøm"])       # som Tekstsok i Brev
+        self.assertEqual(self.emner("vedlegg:regning"), ["Faktura for strøm"])
+        self.assertEqual(self.emner("fakt fra:kari"), ["Faktura for strøm"])
+        self.assertEqual(self.emner('"for strøm"'), ["Faktura for strøm"])
+        self.assertEqual(self.emner('"strøm for"'), [])
+        self.assertEqual(self.emner("emne:lynvingen"), [])
+        for rart in ('"', "* OR NEAR(", "fra:", "'; drop table sok;--", "a:b:c", "(((", "\0"):
+            self.emner(rart)
+
+    def test_samme_epost_i_to_kontoer_er_ett_treff(self):
+        t = [t for t in self.s.finn("prøve 3")["treff"] if t["messageId"] == "prove-3@example.com"]
+        self.assertEqual(len(t), 1)
+        self.assertEqual({s["konto"] for s in t[0]["steder"]}, {"sparhell", "gmail"})
+
+    def test_blaing_nyeste_forst(self):
+        a = self.s.finn("prøve", maks=10)
+        b = self.s.finn("prøve", maks=100, for_rad=a["neste"])
+        mid = [t["messageId"] for t in a["treff"] + b["treff"]]
+        self.assertEqual(len(mid), len(set(mid)))
+        self.assertEqual(len(mid), 27)
+        d = [t["dato"] for t in a["treff"] + b["treff"]]
+        self.assertEqual(d, sorted(d, reverse=True))
+        self.assertIsNone(b["neste"])
+
+    def test_tjenesten(self):
+        n = "n" * 40
+        for a in ("0.0.0.0", "192.168.1.5", "8.8.8.8"):
+            self.skriv_oppsett(tjeneste={"adresse": a, "port": 0})
+            with self.assertRaises(felles.Feil):
+                tjeneste.lag(felles.Oppsett(self.rot / "oppsett.json"), n)
+        self.skriv_oppsett(tjeneste={"port": 0})
+        srv = ps.start(tjeneste.lag(felles.Oppsett(self.rot / "oppsett.json"), n))
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+
+        def hent(sti, nokkel=n, metode="GET"):
+            r = urllib.request.Request(f"http://127.0.0.1:{srv.server_port}{sti}", method=metode, headers={"Authorization": "Bearer " + nokkel})
+            try:
+                with urllib.request.urlopen(r) as s:
+                    return s.status, json.loads(s.read())
+            except urllib.error.HTTPError as e:
+                return e.code, None
+        self.assertEqual(hent("/helse")[1]["antall"], 28)
+        self.assertEqual(hent("/sok?q=lynvingen")[1]["treff"][0]["messageId"], "prove-60@example.com")
+        self.assertEqual(hent("/sok?q=x", "feil")[0], 401)
+        self.assertEqual(hent("/sok?q=x&maks=tull")[0], 400)
+        self.assertEqual(hent("/../oppsett.json")[0], 404)
+        for m in ("POST", "DELETE", "PUT"):
+            self.assertEqual(hent("/sok?q=x", metode=m)[0], 501)
+
+    def test_indeksen_kan_bygges_paa_nytt(self):
+        self.s.lukk()
+        for f in (self.rot / "data").glob("indeks.sqlite*"):
+            f.unlink()
+        self.kjor("indeks")
+        self.s = indeks.Sok(self.rot / "data")
+        self.assertEqual(self.emner("lynvingen"), ["Faktura for strøm"])
+
+
+class Vakta(Grunn):
+    def test_bare_tall_og_koder(self):
+        sendt = []
+        self.skriv_oppsett(vakt={"adresse": "http://x", "offentligNokkel": "p"})
+        with mock.patch("epostkopi.vakt._rpc", lambda v, n, d: sendt.append((n, d)) or True):
+            self.kjor("koble-vakt")
+            self.kjor("hent")
+        self.assertEqual([n for n, _ in sendt], ["epostkopi_registrer", "epostkopi_meld"])
+        for r in sendt[1][1]["p_status"]:
+            self.assertLessEqual(set(r), set(vakt.FELT))
+            self.assertTrue(all(isinstance(v, int) for k, v in r.items() if k not in ("konto", "kode")))
+        self.assertEqual(sendt[1][1]["p_status"][1], {"konto": "gmail", "kode": "ok", "server": 22, "kopi": 22, "mangler": 0, "nye": 22, "skadet": 0})
+
+
+class Vedlegg(unittest.TestCase):
+    def test_tidsgrensen(self):
+        l = tekst.Vedleggsleser()
+        self.addCleanup(l.lukk)
+        with mock.patch("epostkopi.tekst.TIDSGRENSE", 0.001):
+            l("pdf", pdf("x"))
+        self.assertIn("Hei der", l("pdf", pdf("Hei der")))      # en ny prosess tar over
+
+    def test_html(self):
+        self.assertEqual(tekst._luft(tekst.fra_html("<head><title>x</title></head><style>a{}</style><p>Hei</p><p>du &aelig;</p>")), "Hei du æ")
+
+
+if __name__ == "__main__":
+    unittest.main()

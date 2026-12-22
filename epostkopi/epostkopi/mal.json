@@ -1,0 +1,18 @@
+{
+  "datamappe": "data",
+  "nokkelmappe": "nokler",
+  "loggmappe": "logg",
+  "minsteLedigGB": 20,
+  "maksMbit": 40,
+  "samtidige": 3,
+  "indeks": false,
+  "tjeneste": { "adresse": "127.0.0.1", "port": 8765 },
+  "vakt": {
+    "adresse": "https://oqdjxiokzjepznvhbvkn.supabase.co",
+    "offentligNokkel": "sb_publishable_PxQBW9-6M1Xm3YKiSWI6ow_1XNsT0YH"
+  },
+  "kontoer": [
+    { "navn": "gmail", "type": "gmail", "bruker": "torsparhell@gmail.com" },
+    { "navn": "sparhell", "type": "imap", "bruker": "tor@sparhell.no", "tjener": "mail.sparhell.no", "port": 993 }
+  ]
+}

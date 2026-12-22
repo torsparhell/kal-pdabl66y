@@ -1,0 +1,120 @@
+# E-postkopi – lokal kopi av de private e-postene, med søk
+
+Tor 22.12.2026: kontorserveren lagrer ikke de private e-postene, så de skal finnes hjemme også. Gjelder
+torsparhell-Gmail og tor-adressen på sparhell.no. Ikke foreningens konto.
+
+- **Bare lesing.** Gmail: Google gir programmet bare lesetilgang (`gmail.readonly`), så Google selv nekter endringer.
+  sparhell.no: mappene åpnes med EXAMINE og leses med BODY.PEEK, og en lås i `imap.py` stopper alt annet enn lesing.
+- **Alt er med:** alle mapper, søppelpost og papirkurv, med vedlegg. Ett eksemplar per e-post i hver konto, uansett hvor mange
+  mapper eller etiketter den ligger i. Slettes noe i postkassen, blir det liggende i kopien.
+- **Åpent format:** én `.eml`-fil per e-post (`data/<konto>/<år>/<måned>/`), som åpnes i alle e-postprogrammer. `oversikt.csv`
+  i hver kontomappe er lista til Excel.
+- **Kontrolleres hver gang:** antallet mot serveren, at alle filene finnes, og innholdet i de 3000 som er lengst siden sist.
+  Skadde filer hentes på nytt.
+
+## På PC-en Visning – det Tor gjør én gang
+1. Trykk Start, skriv **PowerShell** og åpne **Windows PowerShell** (vanlig, ikke «Run as administrator»).
+2. Lim inn linja, og trykk Enter:
+   ```
+   irm https://raw.githubusercontent.com/torsparhell/kal-pdabl66y/main/epostkopi/windows/installer.ps1 | iex
+   ```
+3. Windows spør «Do you want to allow this app to make changes to your device?» (User Account Control). Trykk **Yes**.
+4. Nettleseren åpner Google. Velg **torsparhell**-kontoen. Kommer siden **Google hasn't verified this app** («Google har ikke
+   bekreftet denne appen»): trykk **Advanced** («Avansert»), så **Go to … (unsafe)** («Gå til … (utrygt)»). Det er Tors egen app.
+   Siden etterpå skal bare nevne å **se** e-post («View your email messages and settings»). Trykk **Continue** («Fortsett»).
+5. Tilbake i PowerShell: skriv passordet til sparhell.no-adressen, det samme som i Brev. Det vises ikke mens du skriver. Lim
+   inn med høyreklikk. Trykk Enter.
+6. Når det står **Ferdig** i grønt, kan vinduet lukkes. Første henting går i bakgrunnen og tar noen timer.
+
+Etterpå går den av seg selv kl. 05:20, og et kvarter etter pålogging. Var PC-en av, tas det igjen. Det kommer aldri noe
+vindu, og spill går foran (lav prioritet, høyst 40 Mbit/s – `maksMbit` i `oppsett.json`).
+Den går bare når Tor er logget på Windows (låst skjerm er greit), fordi innloggingene er kryptert til brukeren hans.
+
+**Logge inn på nytt eller avinstallere:** kjør den samme linja og velg 2 eller 3. Kopien slettes aldri av skriptet.
+
+## Vakta
+Programmet melder konto, antall og en kode til databasen etter hver kjøring (`epostkopi_meld`), aldri noe fra e-postene. Har
+en konto ikke fått en hel kopi på 3 dager, kommer det i feilregisteret (`feiljakt_funn`, nøkkel `epostkopi-<konto>`), aldri på
+telefonen. Sist: `select verdi from feiljakt_status where id = 'epostkopi'`. Lokalt: `logg/logg.txt`.
+Avinstallert for godt: `select cron.unschedule('epostkopi-vakt')`.
+
+## Hvem kan lese kopien
+Mappa har bare Tor og Windows selv på tilgangslista og arver ingenting fra disken. Det gjelder også gjennom delingene
+(Arbeidsdisk, D, Envemme, Tor): brukeren hakopi og andre får nei. En annen administrator på PC-en kan likevel ta seg inn, og
+det kan den som tar med seg disken.
+
+**Bør innholdet krypteres?** Ja, men hele disken med BitLocker, ikke filene hver for seg. Da er en stjålet disk verdiløs, og
+Tor merker ingenting i bruk: disken låses opp av seg selv når Windows starter. Det koster at gjenopprettingsnøkkelen må ligge i
+Proton Pass (uten den er alt på disken tapt hvis Windows må installeres på nytt), krever Windows Pro, og at C: også krypteres.
+Egen kryptering av kopien ville gitt et passord ved hver omstart, og filene kunne ikke åpnes uten programmet. Ikke slått på.
+
+## Flytte til en annen maskin (Raspberry Pi, annen Linux)
+Alt er samme kode på Windows og Linux, x64 og arm64. Bare `windows/`, `linux/` og `hemmelig.py` er ulike per system. Alle
+stier, adresser, porter og kontoer står i `oppsett.json`.
+
+1. Kopier mappa `data` til `/var/lib/epostkopi/data` på den nye maskinen. Ikke kopier `nokler`; de virker bare på den gamle.
+2. `sudo bash linux/installer.sh` (Debian 12, Raspberry Pi OS eller Ubuntu 24.04 og nyere), og logg inn slik skriptet viser.
+   Annen plassering: `sudo EPOSTKOPI_MAPPE=/mnt/disk/epostkopi bash linux/installer.sh`.
+3. Be Claude kjøre `select public.epostkopi_apne()`, så vakta tar imot den nye maskinen: `sudo epostkopi koble-vakt`.
+4. Avinstaller på den gamle.
+
+På Linux ligger innloggingene i filer bare tjenesten kan lese, men de er ikke kryptert på disken.
+
+**Minnebruk (målt på Linux x64, 22.12.2026):** henting av 11 500 e-poster 60 MB, indeksering 90–110 MB, søketjenesten rundt
+30 MB. Et stort PDF-vedlegg kan ta mer i en egen prosess, som stoppes på 1,2 GB eller 30 sekunder. En Pi 4 med 4 GB holder.
+
+**Som Home Assistant-app (ikke bygget):** et tillegg med Python-bildet til Home Assistant, pakken fra `bygg_pakke.py`,
+`oppsett.json` i `/data`, kopien i `/share/epostkopi` på en USB-disk (ikke minnekortet), og en løkke som kjører `hent` én gang i
+døgnet. `linux/installer.sh` viser alt som trengs; bare systemd-delen byttes ut. Hold `/data` med innloggingene ute av kopier
+som ikke er kryptert.
+
+## Søket (bygget og prøvd, men AV og ikke koblet til Brev)
+Søker i emne, avsender, mottaker, tekst, vedleggsnavn og innhold i PDF, Word, Excel, PowerPoint og LibreOffice.
+Skannede PDF-er uten tekst og gamle `.doc` blir bare funnet på navnet. Samme bokstavregel som `Tekstsok` i Brev.
+
+```
+GET /helse                          {"ok":true,"antall":…,"sist":…}
+GET /sok?q=…&maks=50                {"treff":[…],"neste":"…","ms":12}    neste side: &for=<neste>
+Authorization: Bearer <nøkkel>      vises med kommandoen  tjeneste-nokkel
+treff: messageId (uten < >, null hvis e-posten mangler den), konto, dato (sekunder, UTC), fra, emne, utdrag, vedlegg [navn],
+       steder [{konto, mapper, iPostkassen}]
+```
+- Samme e-post i begge kontoene er ett treff. Brev slår sammen med egne treff på `messageId`.
+- `iPostkassen: false` betyr slettet eller flyttet i postkassen; Brev avgjør om de skal vises.
+- **Brev må aldri vente på tjenesten:** søk lokalt og på serveren som før, spør denne samtidig, og gi opp etter 0,7 sekunder.
+  Svarte den ikke, ikke spør igjen på et minutt. Adressen og nøkkelen skal hentes fra kontosynken, aldri stå i appen, så
+  tjenesten kan flyttes uten ny versjon.
+
+**Fart:** målt 8–36 ms med 100 000 oppdiktede e-poster (nyeste først, 50 treff) i skyen, ikke på Visning. Hjemme blir det
+trolig under 0,1 sekund totalt, ute rundt 0,1–0,3 sekund på mobilnett (anslag, ikke målt).
+
+### Tilgang når Tor er ute
+| Vei | Sikkerhet | Pris | Det Tor må gjøre |
+|---|---|---|---|
+| **Tailscale** (anbefalt) | Ingen åpen port. Bare enhetene hans når den, og `tailscale serve` gir kryptert adresse uten at tjenesten åpnes for hjemmenettet | [0 kr for privat bruk](https://tailscale.com/pricing?plan=personal) | Lage konto, installere på PC-en, iPhone og Mac |
+| WireGuard på ruteren | God, men ruteren må ha en åpen UDP-port mot internett | 0 kr hvis ruteren kan det; [bare noen Deco-modeller har WireGuard](https://community.tp-link.com/en/home/kb/detail/412734) | Finne modellen, sette opp i Deco-appen, slå VPN på og av på telefonen |
+| Bare hjemmenettet | Best | 0 kr | Ingenting, men søket virker ikke ute, og tjenesten må åpnes for alle på hjemmenettet |
+
+[Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) når bare enhetene i Tors eget nett. Flyttes tjenesten til
+en Pi, installeres Tailscale der, og bare adressen i kontosynken byttes.
+
+### Slå på (når Tor har valgt, og Brev er klar)
+Windows: `$env:EPOSTKOPI_VALG="sok"` og så installasjonslinja. Linux: `sudo bash linux/installer.sh sok`. Tjenesten lytter bare på
+maskinen selv. Så `tailscale serve 8765`.
+
+## Hvorfor eget, tynt program
+- **mbsync/isync, OfflineIMAP:** solide, men uten egen Windows-utgave, og lagrer Gmail én gang per etikett.
+- **[Got Your Back](https://github.com/GAM-team/got-your-back):** bra for Gmail, men tar ikke sparhell.no. Da måtte det vært to programmer.
+- **imapsync:** flytter mellom to e-postservere, ikke til filer.
+- **MailKit (.NET, som Brev Windows):** godt, men IMAP hos Google finnes bare med full tilgang. Lesetilgang finnes bare i Googles API.
+
+Derfor velprøvde deler: IMAPClient (IMAP), Googles eget API, SQLite FTS5 (søk) og pypdf, med festet versjon og kontrollsum i
+`krav.txt`. Python til Windows hentes fra python.org med festet kontrollsum. Pakken bygges av `epostkopi.yml` på GitHub.
+
+## For Claude
+- Tester: `cd epostkopi && PYTHONPATH=. python -m unittest discover -s tester -t .` Hele prøven på Windows og Linux arm64:
+  `gh workflow run epostkopi.yml`.
+- Ny versjon: øk `VERSJON` i `epostkopi/__init__.py`, kjør `gh workflow run epostkopi.yml -f legg_ut=true`, og skriv ny adresse og
+  kontrollsum (står i kjøringen) i begge installasjonsskriptene.
+- Google-klienten er den fra Brev for Windows og bygges inn i pakken på samme måte som der. Be aldri Tor fjerne tilgangen på
+  Googles side: det kan logge ut Brev også.

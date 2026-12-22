@@ -1,0 +1,4 @@
+# Bibliotekene som pakkes med. Festet versjon og kontrollsum (PyPI). Begge er ren Python, så de er like på alle maskiner.
+# IMAPClient: BSD-3. pypdf: BSD-3. SQLite med FTS5 følger med Python.
+IMAPClient==3.0.1 --hash=sha256:d77d77caa4123e0233b5cf2b9c54a078522e63270b88d3f48653a28637fd8828
+pypdf==7.4.2 --hash=sha256:50c057d2928b337757944aff50d9da4f72666381f9f94f3684f490f1380bd3f7

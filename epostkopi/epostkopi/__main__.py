@@ -1,0 +1,173 @@
+"""python -m epostkopi --oppsett <fil> <kommando>
+
+  lag-oppsett        lager oppsett.json fra malen hvis den ikke finnes
+  logg-inn <konto>   Google i nettleseren, eller passordet til en IMAP-konto
+  hent               henter alt nytt fra alle kontoene, kontrollerer og melder fra (den daglige jobben)
+  status             hva kopien inneholder
+  indeks             bygger søkeindeksen (går også av seg selv etter «hent» når "indeks" er true)
+  sok <ord>          prøv søket
+  tjeneste           start søketjenesten
+  tjeneste-nokkel    lag nøkkelen til søketjenesten og vis den (til Brev)
+  slaa-paa-indeks    søkeindeksen bygges etter hver henting
+  koble-vakt         koble til vakta i databasen
+"""
+import argparse
+import getpass
+import importlib.resources
+import json
+import secrets
+import sys
+import time
+from pathlib import Path
+
+from . import VERSJON, felles, google, imap, indeks, vakt
+from .felles import Feil
+from .hemmelig import Nokler
+from .lager import Lager
+
+
+def hent(o, logg):
+    felles.lav_prioritet()
+    nokler, resultater = Nokler(o.nokkelmappe), []
+    with felles.EnOmGangen(o.loggmappe / "henting.las"):
+        lager = Lager(o.datamappe, o.minste_ledig_gb)
+        try:
+            skadde = lager.kontroller_filer()
+            if skadde:
+                logg(f"{len(skadde)} filer i kopien var borte eller skadet. Prøver å hente dem på nytt")
+            brems = felles.Brems(o.maks_mbit)
+            for k in o.kontoer:
+                r = {"konto": k["navn"], "kode": "feil", "mangler": None}
+                start = time.monotonic()
+                try:
+                    if k["type"] == "gmail":
+                        r["server"], r["mangler"], r["nye"] = google.hent(k, nokler.les(k["navn"]), lager, logg, brems, o.samtidige)
+                    else:
+                        r["server"], r["mangler"], r["nye"] = imap.hent(k, nokler.les(k["navn"]), lager, logg, brems)
+                    r["kode"] = "ok" if r["mangler"] == 0 else "delvis"
+                except Feil as e:
+                    r["kode"] = e.kode
+                    logg(f"{k['navn']}: {e}")
+                except Exception as e:      # én konto skal aldri stoppe den andre
+                    logg(f"{k['navn']}: uventet feil ({type(e).__name__}, {_sted(e)})")
+                    lager.db.rollback()
+                r["kopi"] = lager.antall(k["navn"])[0]
+                lager.skriv_oversikt(k["navn"])
+                logg(f"{k['navn']}: {r['kode']}. Hos leverandøren {r.get('server', '?')}, mangler {r['mangler'] if r['mangler'] is not None else '?'}, "
+                     f"nye {r.get('nye', '?')}, i kopien {r['kopi']} ({time.monotonic() - start:.0f} s)")
+                resultater.append(r)
+            igjen = lager.fortsatt_skadet(skadde)
+            for r in resultater:
+                r["skadet"] = igjen
+        finally:
+            lager.lukk()
+        if o.vakt and not vakt.meld(o, nokler, resultater):
+            logg("Fikk ikke meldt fra til vakta")
+        if o.indeks:
+            indeks.bygg(o.datamappe, logg)
+    return 0 if all(r["kode"] == "ok" for r in resultater) else 1
+
+
+def _sted(e):
+    t = e.__traceback__
+    while t.tb_next:
+        t = t.tb_next
+    return f"{t.tb_frame.f_code.co_name}:{t.tb_lineno}"
+
+
+def logg_inn(o, navn, port):
+    k = o.konto(navn)
+    nokler = Nokler(o.nokkelmappe)
+    if k["type"] == "gmail":
+        def apne(adresse):
+            import webbrowser
+            print("\nNettleseren åpner seg. Logg inn med", k["bruker"], "og gi lesetilgang.")
+            if port or not webbrowser.open(adresse):
+                print("\nÅpne denne adressen i nettleseren:\n\n" + adresse + "\n")
+        nokler.lagre(navn, google.logg_inn(k["bruker"], apne, port))
+    else:
+        for _ in range(3):
+            passord = getpass.getpass(f"Passordet til {k['bruker']} (vises ikke mens du skriver): ")
+            if not passord:
+                continue
+            try:
+                imap.koble_til(k, passord).logout()
+            except Feil as e:
+                print(str(e) + ".")
+                if e.kode != "logg-inn":
+                    raise
+                continue
+            nokler.lagre(navn, passord)
+            break
+        else:
+            raise Feil("logg-inn", "Tre forsøk uten riktig passord. Kjør på nytt når du har det")
+    print(f"{k['bruker']} er logget inn.")
+
+
+def main(argv=None):
+    a = argparse.ArgumentParser(prog="epostkopi", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    a.add_argument("--oppsett", default="oppsett.json")
+    a.add_argument("--port", type=int, default=0, help="fast port for Google-innlogging over SSH")
+    a.add_argument("--versjon", action="version", version=VERSJON)
+    a.add_argument("kommando")
+    a.add_argument("resten", nargs="*")
+    v = a.parse_args(argv)
+    for s in (sys.stdout, sys.stderr):
+        if s is not None:
+            s.reconfigure(encoding="utf-8", errors="replace")
+    try:
+        if v.kommando == "lag-oppsett":
+            fil = Path(v.oppsett)
+            if not fil.exists():
+                fil.write_text(importlib.resources.files(__package__).joinpath("mal.json").read_text("utf-8"), "utf-8")
+        o = felles.Oppsett(v.oppsett)
+        if v.kommando == "lag-oppsett":
+            for m in (o.datamappe, o.nokkelmappe, o.loggmappe):
+                m.mkdir(parents=True, exist_ok=True)
+            print("\n".join(k["navn"] for k in o.kontoer))
+            return 0
+        if v.kommando == "hent":
+            return hent(o, felles.Logg(o.loggmappe))
+        if v.kommando == "logg-inn":
+            logg_inn(o, *(v.resten or [""])[:1], v.port)
+        elif v.kommando == "er-logget-inn":
+            return 0 if Nokler(o.nokkelmappe).les(*v.resten[:1]) else 1
+        elif v.kommando == "slaa-paa-indeks":
+            o.data["indeks"] = True
+            o.fil.write_text(json.dumps(o.data, indent=2, ensure_ascii=False), "utf-8")
+        elif v.kommando == "koble-vakt":
+            vakt.registrer(o, Nokler(o.nokkelmappe))
+            print("Vakta er koblet til.")
+        elif v.kommando == "status":
+            lager = Lager(o.datamappe)
+            for k in o.kontoer:
+                n, st = lager.antall(k["navn"])
+                print(f"{k['navn']}: {n} e-poster, {st / 1e9:.1f} GB")
+            lager.lukk()
+        elif v.kommando == "indeks":
+            indeks.bygg(o.datamappe, felles.Logg(o.loggmappe))
+        elif v.kommando == "sok":
+            r = indeks.Sok(o.datamappe).finn(" ".join(v.resten), 20)
+            for t in r["treff"]:
+                print(f"{time.strftime('%d.%m.%Y', time.localtime(t['dato']))}  {t['fra']}  |  {t['emne']}\n    {t['utdrag']}")
+            print(f"{len(r['treff'])} treff på {r['ms']} ms")
+        elif v.kommando == "tjeneste-nokkel":
+            nokler = Nokler(o.nokkelmappe)
+            if not nokler.les("tjeneste"):
+                nokler.lagre("tjeneste", secrets.token_urlsafe(32))
+            print(nokler.les("tjeneste"))
+        elif v.kommando == "tjeneste":
+            from . import tjeneste
+            tjeneste.lag(o, Nokler(o.nokkelmappe).les("tjeneste")).serve_forever()
+        else:
+            a.error("ukjent kommando: " + v.kommando)
+    except Feil as e:
+        print(str(e), file=sys.stderr)
+        return 2
+    except KeyboardInterrupt:
+        return 130
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

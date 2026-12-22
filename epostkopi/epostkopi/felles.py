@@ -1,0 +1,135 @@
+"""Oppsettfila, loggen og feilkodene. Ingen stier, adresser eller maskinnavn i koden: alt står i oppsett.json."""
+import json
+import os
+import re
+import sys
+import threading
+import time
+from datetime import datetime
+from pathlib import Path
+
+WINDOWS = sys.platform == "win32"
+
+# Det eneste som sendes til vakta. Aldri fri tekst, emner eller mappenavn.
+KODER = ("ok", "logg-inn", "nett", "server", "plass", "disk", "delvis", "feil")
+
+
+class Feil(Exception):
+    """En feil med kode fra KODER og en norsk forklaring uten e-postinnhold."""
+
+    def __init__(self, kode, tekst):
+        assert kode in KODER
+        super().__init__(tekst)
+        self.kode = kode
+
+
+class Oppsett:
+    """oppsett.json. Relative mapper regnes fra mappa fila ligger i, så alt kan flyttes samlet."""
+
+    def __init__(self, fil):
+        self.fil = Path(fil).resolve()
+        try:
+            self.data = json.loads(self.fil.read_text("utf-8-sig"))
+        except FileNotFoundError:
+            raise Feil("feil", f"Finner ikke oppsettfila {self.fil}")
+        self.datamappe = self._mappe("datamappe", "data")
+        self.nokkelmappe = self._mappe("nokkelmappe", "nokler")
+        self.loggmappe = self._mappe("loggmappe", "logg")
+        self.minste_ledig_gb = float(self.data.get("minsteLedigGB", 20))
+        self.maks_mbit = float(self.data.get("maksMbit", 40))
+        self.samtidige = max(1, int(self.data.get("samtidige", 3)))
+        self.indeks = bool(self.data.get("indeks", False))
+        self.tjeneste = self.data.get("tjeneste") or {}
+        self.vakt = self.data.get("vakt") or {}
+        self.kontoer = self.data.get("kontoer") or []
+        for k in self.kontoer:
+            if not re.fullmatch(r"[a-z0-9-]{1,30}", k.get("navn", "")) or k.get("type") not in ("gmail", "imap"):
+                raise Feil("feil", "En konto i oppsett.json mangler gyldig navn (små bokstaver) eller type (gmail/imap)")
+
+    def _mappe(self, felt, standard):
+        p = Path(self.data.get(felt) or standard)
+        return p if p.is_absolute() else self.fil.parent / p
+
+    def konto(self, navn):
+        for k in self.kontoer:
+            if k["navn"] == navn:
+                return k
+        raise Feil("feil", f"Fant ingen konto som heter {navn} i oppsett.json")
+
+
+class Logg:
+    """logg.txt: tider, antall og feiltyper. Aldri emner, avsendere, mappenavn eller nøkler."""
+
+    def __init__(self, mappe, maks=2_000_000):
+        self.fil = Path(mappe) / "logg.txt"
+        self.fil.parent.mkdir(parents=True, exist_ok=True)
+        self._las = threading.Lock()
+        if self.fil.exists() and self.fil.stat().st_size > maks:
+            os.replace(self.fil, self.fil.with_name("logg-forrige.txt"))
+
+    def __call__(self, tekst):
+        linje = f"{datetime.now():%Y-%m-%d %H:%M:%S}  {tekst}"
+        with self._las:
+            with open(self.fil, "a", encoding="utf-8") as f:
+                f.write(linje + "\n")
+            if sys.stdout is not None:   # pythonw har ingen skjerm
+                try:
+                    print(linje, flush=True)
+                except (OSError, UnicodeError):
+                    pass
+
+
+class Brems:
+    """Holder hentingen under et antall Mbit/s, så spill og strømming ikke merker den."""
+
+    def __init__(self, maks_mbit):
+        self.per_sek = maks_mbit * 125_000
+        self.klar = time.monotonic()
+
+    def brukt(self, antall):
+        if self.per_sek <= 0:
+            return
+        self.klar = max(self.klar, time.monotonic()) + antall / self.per_sek
+        vent = self.klar - time.monotonic()
+        if vent > 0.05:
+            time.sleep(min(vent, 60))
+
+
+class EnOmGangen:
+    """Bare én henting om gangen. Låsen slippes av systemet selv hvis programmet stopper brått."""
+
+    def __init__(self, fil):
+        self.fil = Path(fil)
+
+    def __enter__(self):
+        self.fil.parent.mkdir(parents=True, exist_ok=True)
+        self.f = open(self.fil, "a+b")
+        try:
+            if WINDOWS:
+                import msvcrt
+                self.f.seek(0)
+                msvcrt.locking(self.f.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(self.f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            self.f.close()
+            raise Feil("feil", "En henting går allerede. Denne stopper.")
+        return self
+
+    def __exit__(self, *_):
+        self.f.close()
+
+
+def lav_prioritet():
+    """Andre programmer (spill) går alltid foran."""
+    try:
+        if WINDOWS:
+            import ctypes
+            k = ctypes.windll.kernel32
+            k.GetCurrentProcess.restype = ctypes.c_void_p
+            k.SetPriorityClass(ctypes.c_void_p(k.GetCurrentProcess()), 0x40)   # IDLE_PRIORITY_CLASS
+        else:
+            os.nice(15)
+    except Exception:
+        pass
