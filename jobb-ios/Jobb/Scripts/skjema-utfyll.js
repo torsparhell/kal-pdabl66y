@@ -2,7 +2,8 @@
 // Spørsmålene: 1 Dato fra utgangsstasjon (dd.MM.yyyy), 2 Tognummer, 3 Type rapportering
 // («Lok til stamme (kun Alnabru)»), 4 Var loket på stammen minst 40 min før avgangstiden? (Ja/Nei).
 // Fyller ut alt og kontrollerer feltene. Med auto: true (du trykket Ja/Nei i Dagsverk) trykker
-// skriptet også Send og melder tilbake til appen om skjemaet ble sendt. Ellers trykker du Send selv.
+// skriptet også Send og melder tilbake til appen om skjemaet ble sendt. Med vent: true fylles det ut mens angrefristen går, og
+// Send trykkes først når appen setter __jobbSkjemaSend. Ellers trykker du Send selv.
 (function () {
   'use strict';
   if (!/forms\.(cloud\.microsoft|office\.com)$/.test(location.hostname)) return;
@@ -74,6 +75,11 @@
     const isOn = () => choice.checked === true || choice.getAttribute('aria-checked') === 'true';
     if (!isOn()) { press(choice.closest('label') || choice); await sleep(300); }
     if (!isOn()) { press(choice); await sleep(300); }
+
+    // Angrefristen går ennå: alt er fylt ut, og «Send» trykkes først når appen sier fra (fe-jobb-4, 22.12.2026)
+    if (want.auto && want.vent) {
+      if (!await waitFor(() => window.__jobbSkjemaSend === true, 120000)) return report(false, 'Ikke sendt: appen ga ikke beskjed om å sende');
+    }
 
     // Kontroller før sending
     const feil = [];

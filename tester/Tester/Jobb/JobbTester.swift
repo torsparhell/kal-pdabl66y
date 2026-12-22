@@ -113,3 +113,22 @@ final class JobbdataTester: XCTestCase {
         XCTAssertEqual(JobbSvar.les().map(\.handling), ["godtatt"])
     }
 }
+
+/// Stengte faner lastes én gang: når noe trenger dem, eller når det blir deres tur
+@MainActor
+final class NettvinduerTester: XCTestCase {
+    final class Vindu { var lastet = 0 }
+    func testStengtFaneLastesNaarDenTrengs() {
+        let n = Nettvinduer<String, Vindu> { $0.lastet += 1 }, a = Vindu(), b = Vindu()
+        n["a"] = a; n["b"] = b
+        n.erStengt("a"); n.erStengt("a"); n.erStengt("b"); n.erStengt("ukjent")
+        XCTAssertTrue(n.alle["a"] === a)
+        XCTAssertEqual([a.lastet, b.lastet], [0, 0], "å se på den vekker den ikke")
+        XCTAssertTrue(n["b"] === b); _ = n["b"]
+        XCTAssertEqual([a.lastet, b.lastet], [0, 1], "et oppslag laster den én gang")
+        XCTAssertEqual(n.neste, "a")
+        n.lastes("a"); n.vekk("a")
+        XCTAssertEqual([a.lastet, n.neste == nil ? 1 : 0], [0, 1], "laster alt en side: ikke en gang til")
+        XCTAssertNil(n["ukjent"])
+    }
+}

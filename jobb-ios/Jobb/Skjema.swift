@@ -10,6 +10,7 @@ struct SkjemaRequest: Identifiable {
     let tog: String
     let dato: String   // ÅÅÅÅ-MM-DD
     var auto = false   // true: trykk Send og meld tilbake
+    var vent = false   // true (med auto): fyll ut, men trykk ikke Send før `__jobbSkjemaSend` er satt
 
     var key: String { "\(tog)|\(dato)" }
 
@@ -21,7 +22,7 @@ struct SkjemaRequest: Identifiable {
         let cfg = WKWebViewConfiguration()
         cfg.websiteDataStore = .default()   // samme Microsoft-innlogging som SharePoint-fanen
         cfg.applicationNameForUserAgent = "Version/26.0 Mobile/15E148 Safari/604.1"
-        let data = (try? JSONSerialization.data(withJSONObject: ["svar": svar, "tog": tog, "dato": dato, "auto": auto])) ?? Data("{}".utf8)
+        let data = (try? JSONSerialization.data(withJSONObject: ["svar": svar, "tog": tog, "dato": dato, "auto": auto, "vent": vent])) ?? Data("{}".utf8)
         let ucc = cfg.userContentController
         ucc.addUserScript(WKUserScript(source: "window.__jobbSkjema = \(String(decoding: data, as: UTF8.self));",
                                        injectionTime: .atDocumentStart, forMainFrameOnly: true))
@@ -43,10 +44,33 @@ final class SkjemaSender: NSObject, WKScriptMessageHandler {
     private var done: ((Bool, String, String, Bool) -> Void)?
     private var timeout: Task<Void, Never>?
 
+    /// Åpne og fyll ut skjemaet uten å sende det, mens angrefristen går. Etterpå kommer enten `send` eller `avbryt`.
+    func klargjor(_ req: SkjemaRequest) { apne(req, vent: true) }
+
+    /// Tor angret: ingenting er sendt
+    func avbryt() { lukk() }
+
     /// `usikker`: Send kan være trykket uten at bekreftelsen kom – skjemaet kan alt være sendt (kodegjennomgang 21.12.2026)
     func send(_ req: SkjemaRequest, done: @escaping (_ ok: Bool, _ melding: String, _ oppsummering: String, _ usikker: Bool) -> Void) {
         self.done = done
-        var r = req; r.auto = true
+        if let web {
+            // Klargjort: si fra at det kan sendes. Skriptet legges også inn for neste side, i tilfelle skjemaet laster ennå.
+            let js = "window.__jobbSkjemaSend = true;"
+            web.configuration.userContentController.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            web.evaluateJavaScript(js, in: nil, in: .page, completionHandler: nil)
+        } else {
+            // Ikke klargjort, eller klargjøringen gikk ikke (da er ingenting sendt): åpne og send fra start, som før
+            apne(req, vent: false)
+        }
+        timeout = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(60))
+            guard !Task.isCancelled else { return }
+            self?.finish(false, "Fikk ikke svar fra skjemaet i tide – det kan likevel være sendt", "", usikker: true)
+        }
+    }
+
+    private func apne(_ req: SkjemaRequest, vent: Bool) {
+        var r = req; r.auto = true; r.vent = vent
         let v = r.makeWebView(handler: WeakHandler(self))
         // Siden må ligge i et vindu for at nedtrekkslisten skal få plass og tegnes
         v.alpha = 0.01
@@ -55,10 +79,13 @@ final class SkjemaSender: NSObject, WKScriptMessageHandler {
             win.insertSubview(v, at: 0)
         }
         web = v
-        timeout = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(60))
-            self?.finish(false, "Fikk ikke svar fra skjemaet i tide – det kan likevel være sendt", "", usikker: true)
-        }
+    }
+
+    private func lukk() {
+        timeout?.cancel()
+        web?.configuration.userContentController.removeScriptMessageHandler(forName: "jobbSkjema")
+        web?.removeFromSuperview()
+        web = nil
     }
 
     nonisolated func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -70,12 +97,10 @@ final class SkjemaSender: NSObject, WKScriptMessageHandler {
     }
 
     private func finish(_ ok: Bool, _ msg: String, _ sum: String, usikker: Bool = false) {
-        guard let done else { return }
+        // Klargjøringen gikk ikke, og fristen er ikke ute: ingenting er sendt. `send` prøver fra start.
+        guard let done else { lukk(); return }
         self.done = nil
-        timeout?.cancel()
-        web?.configuration.userContentController.removeScriptMessageHandler(forName: "jobbSkjema")
-        web?.removeFromSuperview()
-        web = nil
+        lukk()
         done(ok, msg, sum, usikker)
     }
 }

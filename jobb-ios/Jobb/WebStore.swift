@@ -3,6 +3,15 @@ import WebKit
 import UserNotifications
 import QuickLook
 
+/// Nettvindu som sier fra når fanen kommer på skjermen
+final class FaneVindu: WKWebView {
+    var vises: (() -> Void)?
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil { vises?() }
+    }
+}
+
 /// Holder ett nettvindu per jobbside i live, så du kan hoppe mellom fanene
 /// uten at sidene lastes på nytt.
 @MainActor
@@ -34,13 +43,16 @@ final class WebStore: NSObject, ObservableObject {
     private var harSide: Set<Site> = []
     @Published var phonebookCount: Int = Phonebook.load().count
 
-    private(set) var views: [Site: WKWebView] = [:]
+    let views = Nettvinduer<Site, WKWebView> { $0.reload() }
+    private var vekkTask: Task<Void, Never>?
     private var pendingTrain: (id: String, date: String)?
     private var phonebookPending = false
     @Published var phonebookStatus: String = ""
     @Published var contactsStatus: String = ""
     @Published var skjema: SkjemaRequest?
     var skjemaSender: SkjemaSender?
+    /// Skjemaet som fylles ut mens angrefristen går. «Send» trykkes først når den er ute (fe-jobb-4, 22.12.2026)
+    private var skjemaKlargjor: SkjemaSender?
     @Published var skjemaResult = 0
     /// Ja/Nei er trykket, men ikke sendt ennå: boblen nederst viser «Sender Ja om 5 s» og «Angre» (12.12.2026)
     @Published var skjemaVenter: SkjemaRequest?
@@ -141,6 +153,24 @@ final class WebStore: NSObject, ObservableObject {
         return v
     }
 
+    /// Nettvinduet slik det er, for tegningen av fanen: en skjult fane som tegnes på nytt, skal ikke lastes av det
+    func vindu(for site: Site) -> WKWebView { views.alle[site] ?? view(for: site) }
+
+    /// Last skjulte faner iOS har stengt, én om gangen og etter det som alt lastes, så det Tor ser på kommer først.
+    /// I bakgrunnen lastes ingen; det fortsetter når appen kommer fram (`wakeUp`).
+    func vekkStengte() {
+        guard vekkTask == nil, views.neste != nil else { return }
+        vekkTask = Task { [weak self] in
+            while let self, self.views.neste != nil {
+                try? await Task.sleep(for: .seconds(1))
+                for _ in 0..<20 where self.views.alle.values.contains(where: \.isLoading) { try? await Task.sleep(for: .milliseconds(500)) }
+                if UIApplication.shared.applicationState == .background { break }
+                if let s = self.views.neste { self.views.vekk(s) }
+            }
+            self?.vekkTask = nil
+        }
+    }
+
     /// Bytt fane, og åpne eventuelt en bestemt adresse der.
     func open(_ url: URL, in site: Site) {
         selected = site
@@ -173,7 +203,7 @@ final class WebStore: NSObject, ObservableObject {
 
     /// Appen kommer fram igjen: prøv på nytt i fanene som ikke fikk åpnet siden sin
     func provFeiledeIgjen() {
-        for (site, v) in views where lastFeil[site] != nil && tom(site) && !v.isLoading { v.load(URLRequest(url: site.home)) }
+        for (site, v) in views.alle where lastFeil[site] != nil && tom(site) && !v.isLoading { v.load(URLRequest(url: site.home)) }
     }
 
     /// Mappen for filer som er lastet ned for forhåndsvisning. Tømmes når visningen lukkes, ved oppstart og med «Slett alt».
@@ -319,7 +349,7 @@ final class WebStore: NSObject, ObservableObject {
         if send && harPassordfelt { autoPassord[host] = Date() }
         guard let args = try? JSONSerialization.data(withJSONObject: [k.user, harPassordfelt ? (k.pass ?? "") : "", send]),
               let json = String(data: args, encoding: .utf8) else { return }
-        for v in views.values where v.url?.host == host {
+        for v in views.alle.values where v.url?.host == host {
             v.evaluateJavaScript("window.__jobbFyllInn && window.__jobbFyllInn(...\(json))", in: nil, in: .page, completionHandler: nil)
         }
     }
@@ -571,7 +601,7 @@ final class WebStore: NSObject, ObservableObject {
 
     /// Interne adresser er endret: legg inn skriptene på nytt og last sidene som bruker dem.
     func oppsettEndret() {
-        for (site, v) in views where site == .vognopptak || site.topasView != nil {
+        for (site, v) in views.alle where site == .vognopptak || site.topasView != nil {
             installScripts(in: v.configuration.userContentController, for: site)
             if site == .vognopptak { v.load(URLRequest(url: Oppsett.spURL)) } else { v.reload() }
         }
@@ -602,7 +632,8 @@ final class WebStore: NSObject, ObservableObject {
             return
         }
         pushSkjemaStatus(req.key, ["status": "sender", "svar": req.svar])
-        let sender = SkjemaSender()
+        let sender = skjemaKlargjor ?? SkjemaSender()
+        skjemaKlargjor = nil
         skjemaSender = sender
         // Ferdig også om appen legges bort midt i sendingen (kodegjennomgang 21.12.2026)
         var bg = UIBackgroundTaskIdentifier.invalid
@@ -628,6 +659,10 @@ final class WebStore: NSObject, ObservableObject {
         guard skjemaSender == nil, skjemaVenter == nil else { pushSkjemaStatus(req.key, nil); return }
         skjemaVentTil = Date().addingTimeInterval(5)
         skjemaVenter = req
+        // Fyll ut skjemaet i mellomtiden, uten å sende: låser du telefonen, er det bare «Send» som står igjen
+        let klargjor = SkjemaSender()
+        klargjor.klargjor(req)
+        skjemaKlargjor = klargjor
         skjemaVentTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(5))
             guard !Task.isCancelled, let self, let r = self.skjemaVenter, r.id == req.id else { return }
@@ -650,6 +685,8 @@ final class WebStore: NSObject, ObservableObject {
     func angreSkjema() {
         skjemaVentTask?.cancel()
         skjemaVentTask = nil
+        skjemaKlargjor?.avbryt()
+        skjemaKlargjor = nil
         guard let r = skjemaVenter else { return }
         skjemaVenter = nil
         pushSkjemaStatus(r.key, nil)
@@ -714,6 +751,7 @@ final class WebStore: NSObject, ObservableObject {
 
     func wakeUp(after seconds: TimeInterval) {
         provFeiledeIgjen()
+        vekkStengte()
         if seconds > 30 * 60 {
             fidoUserNavigated = false
             gtpsUserNavigated = false
@@ -758,7 +796,7 @@ final class WebStore: NSObject, ObservableObject {
     /// Etter ny telefonliste: bygg skriptene på nytt og last TOPAS på nytt.
     func phonebookChanged() {
         phonebookCount = Phonebook.load().count
-        for (site, v) in views {
+        for (site, v) in views.alle {
             installScripts(in: v.configuration.userContentController, for: site)
             if site.topasView != nil { v.reload() }
         }
@@ -777,7 +815,8 @@ final class WebStore: NSObject, ObservableObject {
         cfg.userContentController.add(MessageProxy(self), name: "jobb")
 
         // Sidene må få en størrelse selv om fanen ikke vises (lokparkering leses ut fra oppsettet)
-        let v = WKWebView(frame: CGRect(x: 0, y: 0, width: 393, height: 852), configuration: cfg)
+        let v = FaneVindu(frame: CGRect(x: 0, y: 0, width: 393, height: 852), configuration: cfg)
+        v.vises = { [weak self] in self?.views.vekk(site) }
         v.navigationDelegate = self
         v.uiDelegate = self
         v.allowsBackForwardNavigationGestures = true
@@ -879,11 +918,11 @@ final class WebStore: NSObject, ObservableObject {
     /// Klokka på stasjonsraden i Tog: hvilket tog/stasjon «Varsle når toget går herfra» gjelder
     func sendTogVarsel(_ nokler: [String]) {
         let arg = (try? JSONSerialization.data(withJSONObject: nokler)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
-        for v in views.values { v.evaluateJavaScript("window.__jobbTogVarsel && window.__jobbTogVarsel(\(arg))", in: nil, in: .page, completionHandler: nil) }
+        for v in views.alle.values { v.evaluateJavaScript("window.__jobbTogVarsel && window.__jobbTogVarsel(\(arg))", in: nil, in: .page, completionHandler: nil) }
     }
 
     private func site(of webView: WKWebView) -> Site? {
-        views.first(where: { $0.value === webView })?.key
+        views.alle.first(where: { $0.value === webView })?.key
     }
 
     /// Meldinger fra TOPAS-skallet: bytt fane, eller vis et tog i Tog-fanen.
@@ -1091,6 +1130,7 @@ extension WebStore: WKNavigationDelegate, WKUIDelegate {
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         if let s = site(of: webView) {
+            views.lastes(s)
             loading[s] = true
             ventMime[s] = nil
             if lastFeil[s] != nil { lastFeil[s] = nil }
@@ -1178,8 +1218,12 @@ extension WebStore: WKNavigationDelegate, WKUIDelegate {
         if tom(s) { lastFeil[s] = Self.norskNettfeil(e, ellers: "Siden svarte med en feil") + " · feilkode \(e.code)" }
     }
 
-    // Prosessen bak en side kan bli stengt av iOS i bakgrunnen – last på nytt
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }
+    // Prosessen bak en side kan bli stengt av iOS i bakgrunnen – last på nytt. Fanen som vises lastes med en gang, de skjulte etter tur.
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        guard webView.window == nil, let s = site(of: webView) else { webView.reload(); return }
+        views.erStengt(s)
+        vekkStengte()
+    }
 
     // Enkle JavaScript-dialoger (alert/confirm) som sidene bruker
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,

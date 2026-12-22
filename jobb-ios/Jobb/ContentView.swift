@@ -217,7 +217,7 @@ struct SitePage: View {
 
     private var nettside: some View {
         NavigationStack {
-            WebViewHost(webView: store.view(for: site))
+            WebViewHost(webView: store.vindu(for: site))
                 // Dagsverk: vis det lagrede bildet med en gang mens TOPAS lastes (Tor 6.12.2026)
                 .overlay {
                     if site == .dagsverk, !store.dagKlar, let b = store.dagBilde {
@@ -330,7 +330,7 @@ struct SitePage: View {
                                 Button { store.del(site) } label: { Label("Del", systemImage: "square.and.arrow.up") }
                             }
                             Button { store.goHome(site) } label: { Label("Til start", systemImage: "house") }
-                            if let url = store.views[site]?.url {
+                            if let url = store.views.alle[site]?.url {
                                 Button { UIApplication.shared.open(url) } label: { Label("Åpne i Safari", systemImage: "safari") }
                             }
                             // Mobilvisningen (var en flytende knapp i siden, 13.12.2026)

@@ -122,3 +122,7 @@ Skissene «Kartknappene flyttes til søylen» (2026-12-07-gj-b25-09) og «Langt 
 - Lokhjelp: fargeringen som går rundt med gnister mens Claude tenker; svaret glir fram.
 - Dagsverk-skallet: ikoner i stedet for tegn på knappene (‹ › ↻ ⌃ ⇄ ☎), skjemaraden spretter grønt når den er sendt, «Slik leser du lista» på togsiden og lokparkeringens forklaring ligger bak et trykk.
 - Skjemaet venter de 5 sekundene også når Kontrollsenter dras ned; bare når appen går i bakgrunnen sendes det med en gang.
+
+## Feilregisteret 22.12.2026 (0.4.50, ingen ny flate)
+- «Lok til stamme»: skjemaet fylles ut mens de 5 sekundene går, og «Send» trykkes først når fristen er ute eller appen går i bakgrunnen. «Angre» lukker det uten å sende. Går utfyllingen galt, prøves det fra start når det skal sendes, som før.
+- Faner iOS har stengt i bakgrunnen, lastes etter tur: den som vises først, de skjulte én om gangen eller når noe trenger dem (`Nettvinduer`).

@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         SharePoint-snarvei (CargoNet)
-// @description  Mobilvennlig oversikt over Operativ driftsinformasjon CN: dagens vognopptak for dine tog og enkel mappevisning
+// @description  Mobilvennlig oversikt i SharePoint: dagens vognopptak for dine tog og enkel mappevisning
 // @version      0.4.0
 // @match        https://nsbas.sharepoint.com/*
 // @run-at       document-idle

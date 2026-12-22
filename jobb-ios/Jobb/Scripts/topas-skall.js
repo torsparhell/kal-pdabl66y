@@ -48,8 +48,6 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
 
 
   // ---------- telefonliste ----------
-  // Kilde: «250219 Telefonliste lokpersonale Sør Norge.pdf» på CargoNets SharePoint (Operativ driftsinformasjon CN),
-  // supplert med en kopi i «Dokumenter for togframføring». Lest 28.11.2026. Ligger bare i denne filen på telefonen din.
   // I appen Jobb kommer telefonlisten fra appen selv (importert fil), ikke fra skriptet.
   const PHONEBOOK = String(window.__jobbTlf || '').trim().split('\n').filter(Boolean).map((l) => { const [ln, fn, tel, depot] = l.split(';'); return { ln, fn, tel, depot }; });
   const norm = (s) => String(s || '').toLowerCase().normalize('NFKC').replace(/ö/g, 'ø').replace(/[éè]/g, 'e').replace(/ä/g, 'æ').replace(/[.\-]/g, ' ').replace(/\s+/g, ' ').trim();
