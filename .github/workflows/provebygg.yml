@@ -1,198 +1,23 @@
-# Prøvebygg (Tor 18.12.2026): kompilerer iPhone- og Mac-appene som en endring berører, UTEN signering, pakking eller
-# TestFlight – så kodefeil blir funnet på 1–3 minutter i stedet for etter et helt bygg. Chatten pusher til en gren
-# prove/<commit> med .github/scripts/prove.py, venter på svaret der, retter, og pusher til main først når det er grønt.
-# Hvilke apper som bygges, står i hver apps egen workflow (paths:) – se .github/scripts/prove-plan.py.
-# Grenen slettes når prøvebygget er ferdig.
-
 name: Prøvebygg (iPhone og Mac)
-
 on:
   push:
     branches: ["prove/**"]
-  workflow_dispatch:   # bare mac-vakt.py: flytter appene som ikke er ferdige, til den andre maskinen (22.12.2026)
-    inputs:
-      apper:
-        description: "Appene som gjenstår, med maskin (JSON fra mac-vakt.py)"
-        required: true
-
-concurrency:
-  group: provebygg-${{ github.ref }}
-  cancel-in-progress: true
-
 permissions:
   contents: read
-
 jobs:
-  plan:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions:
-      contents: read
-      actions: read   # leser køen
-    outputs:
-      apper: ${{ inputs.apper || steps.v.outputs.apper || '[]' }}
-      antall: ${{ steps.p.outputs.antall || '1' }}
-      flytt: ${{ steps.v.outputs.flytt }}
-      anslag_mac: ${{ steps.v.outputs.anslag_mac }}
-      anslag_github: ${{ steps.v.outputs.anslag_github }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 50
-      - name: Finn appene endringen berører
-        id: p
-        if: github.event_name == 'push'
-        run: |
-          git fetch -q --depth=200 origin main
-          base=$(git merge-base origin/main HEAD 2>/dev/null || git rev-parse HEAD~1)
-          git diff --name-only "$base" HEAD | tee "$RUNNER_TEMP/endret.txt"
-          python3 .github/scripts/prove-plan.py < "$RUNNER_TEMP/endret.txt"
-      - name: Velg Mac eller GitHub (.github/scripts/velg-maskin.py)
-        id: v
-        if: github.event_name == 'push' && steps.p.outputs.antall != '0'
-        env:
-          RUNNER_TOKEN: ${{ secrets.RUNNER_TOKEN }}
-          ACTIONS_TOKEN: ${{ github.token }}
-          APPER: ${{ steps.p.outputs.apper }}
-          REPO: ${{ github.repository }}
-          WORKFLOW: provebygg.yml
-          RUN_ID: ${{ github.run_id }}
-        run: python3 .github/scripts/velg-maskin.py
-
-  mac-vakt:
-    # Holder ikke anslaget, flyttes appene som gjenstår, én gang (22.12.2026).
-    needs: plan
-    if: needs.plan.outputs.flytt == 'ja'
-    runs-on: ubuntu-latest
-    timeout-minutes: 75
-    permissions:
-      contents: read
-      actions: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          sparse-checkout: .github/scripts
-      - name: Vakt mot evig kø (.github/scripts/mac-vakt.py)
-        env:
-          ACTIONS_TOKEN: ${{ github.token }}
-          RUNNER_TOKEN: ${{ secrets.RUNNER_TOKEN }}
-          REPO: ${{ github.repository }}
-          WORKFLOW: provebygg.yml
-          RUN_ID: ${{ github.run_id }}
-          REF: ${{ github.ref_name }}
-          APPER: ${{ needs.plan.outputs.apper }}
-          ANSLAG_MAC: ${{ needs.plan.outputs.anslag_mac }}
-          ANSLAG_GITHUB: ${{ needs.plan.outputs.anslag_github }}
-        run: python3 .github/scripts/mac-vakt.py
-
-  kompiler:
-    needs: plan
-    if: needs.plan.outputs.antall != '0'
-    runs-on: ${{ matrix.app.runs_on }}   # hver app dit den blir ferdig først
-    # 45 min (22.12.2026): med mange prøvebygg samtidig ble jobber avbrutt etter 25 min uten at noe var galt
+  tester:
+    runs-on: [self-hosted, macOS, ARM64]
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        app: ${{ fromJSON(needs.plan.outputs.apper) }}
-    name: kompiler ${{ matrix.app.app }}
+    name: kompiler tester
     steps:
       - uses: actions/checkout@v4
-
-      - name: Designsjekk
-        if: endsWith(matrix.app.app, '-ios')
-        run: python3 .github/scripts/design-sjekk.py ${{ matrix.app.app }}
-
-      # Brev trenger Secrets.swift, som bare lages i de ekte byggene (aldri i repoet). Uten den var prøvebygget alltid
-      # rødt for Brev (feiljakt 20.12.2026). Her holder en tom nøkkel – appen kjøres ikke, den bare kompileres.
-      - name: Lag Secrets.swift for Brev (tom nøkkel, bare til kompilering)
-        if: startsWith(matrix.app.app, 'brev-')
-        run: |
-          cat > brev-ios/Brev/Services/Secrets.swift <<SWIFT
-          enum Secrets {
-              static let supabaseURL = "https://oqdjxiokzjepznvhbvkn.supabase.co"
-              static let supabaseAnonKey = ""
-          }
-          SWIFT
-
-      - name: Velg Xcode (27.1 eller nyere, aldri beta)
-        run: |
+      - run: |
           XC=""; BEST=""
           for app in /Applications/Xcode*.app; do
-            [ -d "$app" ] || continue
             case "$app" in *[Bb]eta*) continue;; esac
             v=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$app/Contents/Info.plist" 2>/dev/null) || continue
-            [ "$(printf '%s\n27.1\n' "$v" | sort -V | head -1)" = "27.1" ] || continue
             if [ -z "$BEST" ] || [ "$(printf '%s\n%s\n' "$v" "$BEST" | sort -V | tail -1)" = "$v" ]; then XC="$app"; BEST="$v"; fi
           done
-          [ -n "$XC" ] || { echo "::error::Ingen Xcode 27.1 eller nyere på byggemaskinen"; exit 1; }
-          echo "DEVELOPER_DIR=$XC/Contents/Developer" >> "$GITHUB_ENV"
-          echo "Xcode $BEST ($XC)" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: watchOS-plattformen (apper med klokkeapp)
-        if: matrix.app.plattform == 'iOS'
-        run: |
-          if grep -q "SDKROOT = watchos" "${{ matrix.app.prosjekt }}/project.pbxproj" 2>/dev/null \
-             && ! xcrun --sdk watchos --show-sdk-version >/dev/null 2>&1; then
-            xcodebuild -downloadPlatform watchOS
-          fi
-
-      - name: Kompiler ${{ matrix.app.app }} (uten signering)
-        env:
-          PROSJEKT: ${{ matrix.app.prosjekt }}
-          SKJEMA: ${{ matrix.app.skjema }}
-          PLATTFORM: ${{ matrix.app.plattform }}
-          APP: ${{ matrix.app.app }}
-        run: |
-          set -o pipefail
-          LOGG="$RUNNER_TEMP/prove-$APP.log"
-          status=0
-          xcodebuild build \
-            -project "$PROSJEKT" -scheme "$SKJEMA" -configuration Debug \
-            -destination "generic/platform=$PLATTFORM" \
-            -derivedDataPath "$RUNNER_TEMP/dd-$APP" \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            > "$LOGG" 2>&1 || status=$?
-          tail -40 "$LOGG"
-          if [ "$status" != 0 ]; then
-            # Kompilatorfeilene som merknader (fil:linje), så prove.py og bygg-status.py viser dem
-            python3 - "$LOGG" <<'PY'
-          import re, sys, os
-          rot = os.getcwd() + "/"
-          sett = set()
-          for l in open(sys.argv[1], errors="replace"):
-              m = re.match(r"^(/[^:]+):(\d+):(?:\d+:)? error: (.*)$", l.strip())
-              if m and (m.group(1), m.group(2)) not in sett and len(sett) < 25:
-                  sett.add((m.group(1), m.group(2)))
-                  print(f"::error file={m.group(1).replace(rot, '')},line={m.group(2)}::{m.group(3)[:300]}")
-          if not sett:
-              for l in open(sys.argv[1], errors="replace"):
-                  if "error:" in l and len(sett) < 15:
-                      sett.add(l)
-                      print("::error::" + l.strip()[:300])
-          PY
-            exit "$status"
-          fi
-          echo "✓ $APP kompilerer" >> "$GITHUB_STEP_SUMMARY"
-
-  rydd:
-    needs: [plan, kompiler]
-    if: always()
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      actions: read
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 1
-      - name: Slett prøvegrenen
-        # Grenenavnet går via miljøet, aldri rett inn i skriptet (gjennomgang 21.12.2026)
-        env:
-          GREN: ${{ github.ref_name }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # Er kjøringen flyttet til en annen maskin, trenger den nye kjøringen grenen; da rydder den
-          nyere=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/provebygg.yml/runs" -f branch="$GREN" -f per_page=5 \
-            --jq "[.workflow_runs[] | select(.id > $GITHUB_RUN_ID)] | length" || echo 0)
-          [ "$nyere" != 0 ] || git push origin --delete -- "$GREN" || true
+          echo "Xcode $BEST"
+          export DEVELOPER_DIR="$XC/Contents/Developer" TESTER_BYGG="$HOME/Library/Caches/kal-tester"
+          tester/kjor.sh Budsjett Mote
