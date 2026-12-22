@@ -37,7 +37,8 @@ enum Personvern {
         WebStore.slettNedlastinger()            // filer åpnet i forhåndsvisningen
         DagsverkCache.topasDager = [:]
         DagsverkCache.kjoreTog = [:]
-        Oppsett.skjema = ""; Oppsett.spOmrade = ""; Oppsett.voMappe = ""; Oppsett.innsettUttak = ""
+        Oppsett.skjema = ""; Oppsett.spOmrade = ""; Oppsett.voMappe = ""; Oppsett.innsettUttak = ""; Oppsett.atc = ""
+        JobbSvar.slettAlle()                    // Godta/Avvis som Almanakk ikke har hentet ennå
         for host in Innlogginger.alle() { Innlogginger.slett(host) }
         KINokkel.slett()                        // Lokhjelp: API-nøkkelen, håndbøkene og sidetekstene
         LokhjelpLager.slettAlt()

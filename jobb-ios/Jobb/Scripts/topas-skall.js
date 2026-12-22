@@ -1061,8 +1061,13 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     return h;
   }
 
-  function myLegFor(id) {
-    const p = S.plan && S.plan.curr;
+  function myLegFor(id, dato) {
+    // Kjører du samme tognummer to dager på rad, gjelder oppgaven den dagen toget du ser på går
+    for (const k of dato ? ['curr', 'next', 'prev'] : []) {
+      const p = S.plan && S.plan[k];
+      const t = tasksOf(p).find((x) => x.type === 'DRIVING.TRAIN' && trainNo(x.display) === id && togDato(x, p) === dato);
+      if (t) return t;
+    }
     for (const k of ['curr', 'next', 'prev']) {
       const t = tasksOf(S.plan && S.plan[k]).find((x) => x.type === 'DRIVING.TRAIN' && trainNo(x.display) === id);
       if (t) return t;
@@ -1330,7 +1335,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     if (!d) return (NATIV ? '<div style="height:6px"></div>' : h + `<div class="grow"><h1>${esc(S.train.id)}</h1></div></div>`) + (S.err ? errBox() + mineTog() : '<div class="empty">Henter</div>');
     const ts = trainStatus(d);
     const stops = d.stops || [];
-    const leg = myLegFor(S.train.id);
+    const leg = myLegFor(S.train.id, S.train.date);
     const dcls = d.delayInMinutes > 0 ? 'late' : 'early';
     h += `<div class="grow"><div style="display:flex;align-items:baseline;gap:8px">${NATIV ? '' : `<h1>${esc(d.trainId)}</h1>`}
       ${d.trainCompany ? `<span class="badge">${esc(d.trainCompany)}</span>` : ''}

@@ -84,6 +84,17 @@ extension WebStore {
     /// Tom liste = TOPAS har svart og du har ingen flere tog (skallet sender den bare etter ny henting):
     /// da tømmes togene, så widget, klokke, Brief og lokovervåking ikke følger et tog som er ferdig kjørt.
     func trainsChanged(_ list: [NextTrain]) {
+        // Samme tognummer går flere dager: lok, lengde, vekt og ATC-tall fra forrige avgang skal aldri stå på den neste
+        // (kontroll 2026-12-22-ko-jobb-2). Første avgang i lista er den opplysningene gjelder.
+        var sett = Set<String>()
+        for t in list where sett.insert(t.id).inserted {
+            if let forrige = infoDato[t.id], forrige != t.date {
+                trainInfo[t.id] = nil
+                vendingShorts[t.id] = nil
+                lokVarselSig[t.id] = nil
+            }
+            infoDato[t.id] = t.date
+        }
         JobbWidgetData.publiser(list, info: trainInfo, okt: okt, togLest: true)
         guard !list.isEmpty else {
             if !nextTrains.isEmpty { nextTrains = []; pushMineTog() }
@@ -380,6 +391,8 @@ extension WebStore {
     }
 
     private func fetchVognopptakNaa(_ t: NextTrain, withVending: Bool) async -> [(navn: String, data: Data)] {
+        // En senere avgang med samme tognummer: hentes når den er den neste
+        if let d = infoDato[t.id], d != t.date { return [] }
         guard let res = try? await runJS(.vognopptak, file: "sp-filer", world: .page,
                                          args: ["tog": t.id, "dato": t.date, "medVending": withVending, "start": t.start],
                                          ready: { $0.host?.lowercased() == "nsbas.sharepoint.com" }) as? [String: Any] else {
@@ -391,6 +404,7 @@ extension WebStore {
             // PDF-tolkingen går utenfor hovedtråden, så appen ikke hakker (kodegjennomgang 21.12.2026)
             var info = await Task.detached(priority: .utility) { Self.parseVognopptak(data: data, fileName: navn) }.value
             info.fil = navn + "|" + (vo["endret"] as? String ?? "")
+            if let d = infoDato[t.id], d != t.date { return [] }   // ny avgang mens fila ble hentet
             setInfo(t.id) {
                 if let old = $0.vogn?.fil, old != info.fil {
                     let f = DateFormatter(); f.dateFormat = "HH:mm"
