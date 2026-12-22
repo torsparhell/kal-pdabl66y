@@ -65,7 +65,7 @@ fun IDagSkjerm(d: Data, idag: LocalDate, modifier: Modifier = Modifier, onInnsti
         no.sparhell.felles.NyttBoble()
 
         // «Hjalp det?» for det hun tok for over to timer siden.
-        d.logget.filter { it.tatt.isNotBlank() && it.virket == null && Duration.between(it.start, Klokke.naa()) >= Oppfolging.ETTER }
+        d.logget.filter { it.tatt.isNotBlank() && it.virket == null && Duration.between(it.tattTid ?: it.start, Klokke.naa()) >= Oppfolging.ETTER }
             .filter { Duration.between(it.start, Klokke.naa()) < Duration.ofDays(2) }
             .forEach { h -> HjalpKort(h, d.symptom(h.symptomId)?.navn ?: "") }
 

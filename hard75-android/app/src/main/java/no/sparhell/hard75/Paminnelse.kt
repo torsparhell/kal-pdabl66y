@@ -43,6 +43,10 @@ object Paminnelse {
         return if (idag.isAfter(naa)) idag else idag.plusDays(1)
     }
 
+    /** Med tidssone, så varselet går til riktig klokkeslett også når vi stiller klokka. */
+    fun ventMs(naa: LocalDateTime, minutt: Int, sone: java.time.ZoneId): Long =
+        Duration.between(naa.atZone(sone), neste(naa, minutt).atZone(sone)).toMillis()
+
     fun sett(ctx: Context, pa: Boolean, minutt: Int) {
         prefs(ctx).edit().putBoolean("pa", pa).putInt("minutt", minutt).apply()
         planlegg(ctx)
@@ -53,7 +57,7 @@ object Paminnelse {
         val wm = WorkManager.getInstance(ctx)
         if (!pa(ctx)) { wm.cancelUniqueWork(JOBB); return }
         val naa = LocalDateTime.now()
-        val ventMs = Duration.between(naa, neste(naa, minutt(ctx))).toMillis().coerceAtLeast(1000)
+        val ventMs = ventMs(naa, minutt(ctx), java.time.ZoneId.systemDefault()).coerceAtLeast(1000)
         wm.enqueueUniqueWork(JOBB, ExistingWorkPolicy.REPLACE,
             OneTimeWorkRequestBuilder<PaminnelseJobb>().setInitialDelay(ventMs, TimeUnit.MILLISECONDS).build())
     }

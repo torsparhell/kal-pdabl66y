@@ -168,6 +168,8 @@ fun ClaudeChatSkjerm(skjermbilde: Bitmap?, skjerm: String, onTilbake: () -> Unit
     var skriver by remember { mutableStateOf(false) }
     // Samme id ved nytt forsøk, så en melding som kom fram tross tidsavbrudd ikke lagres to ganger.
     var sendId by rememberSaveable { mutableStateOf(java.util.UUID.randomUUID().toString()) }
+    // Endret hun teksten etter et mislykket forsøk, er det en ny melding: med samme id ble den nye teksten forkastet (22.12.2026).
+    var forsokt by rememberSaveable { mutableStateOf<String?>(null) }
     // Svar som kom mens chatten var åpen, får en liten sprett (KI-venting skal være gøy).
     val forsteSett = remember { mutableStateOf<Set<String>?>(null) }
     LaunchedEffect(meldinger) { if (forsteSett.value == null && meldinger.isNotEmpty()) forsteSett.value = meldinger.map { it.id }.toSet() }
@@ -238,10 +240,12 @@ fun ClaudeChatSkjerm(skjermbilde: Bitmap?, skjerm: String, onTilbake: () -> Unit
                                     onClick = {
                                         sender = true; FeilBanner.lukk()
                                         val t = tekst.trim(); val b = vedlegg
+                                        if (forsokt != null && forsokt != t) sendId = java.util.UUID.randomUUID().toString()
+                                        forsokt = t
                                         scope.launch {
                                             if (Chat.sendMelding(ctx, t, b, b?.let { tilBase64(it) }, skjerm, sendId)) {
                                                 tekst = ""; vedlegg = null; sender = false
-                                                sendId = java.util.UUID.randomUUID().toString()
+                                                sendId = java.util.UUID.randomUUID().toString(); forsokt = null
                                                 skriver = true
                                                 Chat.liveSvar(ctx)
                                                 skriver = false

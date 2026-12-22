@@ -162,6 +162,8 @@ object Lager {
         val f = fil(ctx) ?: return Data()
         val d = if (f.exists()) runCatching { fraJson(JSONObject(f.readText())) }.getOrElse {
             runCatching { f.copyTo(File(ctx.filesDir, f.name + ".bad"), overwrite = true) }
+            // Glem hva som sist var likt i kontoen: ellers trodde synken at telefonen var à jour, og la den tomme utgaven over kontoen (22.12.2026).
+            Konto.id(ctx)?.let { id -> Sky.glem(ctx, id); Sky.slettGrunn(ctx, id) }
             Data()
         } else Data()
         _data.value = d
@@ -201,7 +203,14 @@ object Lager {
         d.copy(dager = if (ny.tom) d.dager - dato else d.dager + (dato to ny))
     }
 
-    fun settRegler(ctx: Context, r: Regler) = endre(ctx) { it.copy(regler = r) }
+    /** Strengere regler gjelder fra nå: dager hun alt har fullført, teller ikke som glipp (ellers startet runden på nytt fra dag 1). */
+    fun settRegler(ctx: Context, r: Regler) = endre(ctx) { d ->
+        val idag = Klokke.idag()
+        val gjort = d.alleDatoer().filter { it.isBefore(idag) && d.dag(it).fullfort(d.regler) && !d.dag(it).fullfort(r) } +
+            // Går hun fra «Bare fortsett» til «Start på nytt», gjelder det fra nå: dager som alt er passert, starter ikke runden på nytt.
+            (if (d.regler.glipp == Glipp.FORTSETT && r.glipp == Glipp.START_PA_NYTT) d.alleDatoer().filter { it.isBefore(idag) && !d.dag(it).fullfort(r) } else emptyList())
+        d.copy(regler = r, tilgitt = d.tilgitt + gjort)
+    }
 
     fun start(ctx: Context, dato: LocalDate) = endre(ctx) { d ->
         d.copy(start = dato, tilgitt = emptySet(), tidligere = d.start?.let { d.tidligere + it } ?: d.tidligere)
@@ -274,6 +283,24 @@ object Flett {
         else -> lokal
     }
 
+    /**
+     * Samme dag endret på begge telefonene (eller her mens vannet kom fra Vaner): slås sammen felt for felt, så et kryss på den ene
+     * ikke forsvinner fordi den andre la til vann (22.12.2026). Er samme felt endret begge steder, vinner den nyeste.
+     */
+    private fun flettDag(grunn: Dag?, lokal: Dag?, fjern: Dag?, tl: String?, tf: String?): Dag? {
+        if (lokal == fjern || lokal == grunn || fjern == grunn) return velg(grunn, lokal, fjern, tl, tf)
+        val g = grunn ?: Dag(); val l = lokal ?: Dag(); val f = fjern ?: Dag()
+        @Suppress("UNCHECKED_CAST")
+        fun <T> v(a: T, b: T, c: T): T = velg(a, b, c, tl, tf) as T
+        val okter = (0 until maxOf(l.okter.size, f.okter.size)).map { v(g.okt(it), l.okt(it), f.okt(it)) }
+        val trente = (0 until maxOf(l.trente.size, f.trente.size)).map { v(g.trente(it), l.trente(it), f.trente(it)) }.dropLastWhile { it.isEmpty() }
+        return Dag(
+            kosthold = v(g.kosthold, l.kosthold, f.kosthold), ingenAlkohol = v(g.ingenAlkohol, l.ingenAlkohol, f.ingenAlkohol),
+            okter = okter, vannMl = v(g.vannMl, l.vannMl, f.vannMl), sider = v(g.sider, l.sider, f.sider),
+            bilde = v(g.bilde, l.bilde, f.bilde), bok = v(g.bok, l.bok, f.bok), trente = trente,
+        ).takeUnless { it.tom }
+    }
+
     private data class Start(val start: LocalDate?, val tilgitt: Set<LocalDate>, val tidligere: List<LocalDate>)
     private fun Data.st() = Start(start, tilgitt, tidligere)
 
@@ -283,7 +310,7 @@ object Flett {
         val st = velg(grunn.st(), lokal.st(), fjern.st(), tl["s"], tf["s"]) ?: lokal.st()
         val dager = mutableMapOf<LocalDate, Dag>()
         for (dato in (lokal.dager.keys + fjern.dager.keys + grunn.dager.keys)) {
-            velg(grunn.dager[dato], lokal.dager[dato], fjern.dager[dato], tl["d:$dato"], tf["d:$dato"])?.let { dager[dato] = it }
+            flettDag(grunn.dager[dato], lokal.dager[dato], fjern.dager[dato], tl["d:$dato"], tf["d:$dato"])?.let { dager[dato] = it }
         }
         val tider = (tl.keys + tf.keys).associateWith { k -> listOfNotNull(tl[k], tf[k]).maxWithOrNull { x, y -> if (nyere(x, y)) 1 else if (nyere(y, x)) -1 else 0 }!! }
         return Data(regler, st.start, dager, st.tilgitt, st.tidligere, tider)

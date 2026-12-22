@@ -57,8 +57,13 @@ fun settOppAppInfo() {
         "oppsummering av loggen din for å svare. Claude er ikke lege – er du bekymret, snakk med legen."
     AppInfo.vedNyBruker = { Lager.nullstill() }
     AppInfo.vedUtlogging = { ctx, id, behold ->
-        if (!behold && id != null) { Sky.glem(ctx, id); Lager.slettFil(ctx, id) }
+        // Det siste hun endret, kan ligge bare i minnet i et øyeblikk: skriv det før minnet tømmes.
+        if (behold && id != null) Lager.skrivNaa(ctx, id)
         Lager.nullstill()
+        if (!behold && id != null) { Sky.glem(ctx, id); Lager.slettFil(ctx, id) }
+        Vaner.glem(); Helse.sovn.value = emptyMap()
+        // Ved neste innlogging: vent på kontoen før oppstartsskjermen vises.
+        Sky.forsteHentingFerdig.value = false
     }
     AppInfo.harUlagret = { ctx, id -> Sky.harUlagret(ctx, id) }
     AppInfo.sendNaa = { ctx -> Sky.push(ctx) }
@@ -155,6 +160,12 @@ fun SymptomerApp() {
         Chat.hentMeldinger(ctx)
         SvarSjekk.planlegg(ctx)
         if (Lager.last(ctx).inn.kveldPa) Kveld.planlegg(ctx)
+    }
+    // Står appen åpen over midnatt, blir «i dag» den nye dagen.
+    LaunchedEffect(idag) {
+        val midnatt = idag.plusDays(1).atStartOfDay(Klokke.sone).toInstant()
+        kotlinx.coroutines.delay(java.time.Duration.between(Klokke.naa(), midnatt).toMillis().coerceAtLeast(0) + 1000)
+        idag = Klokke.idag()
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         idag = Klokke.idag()

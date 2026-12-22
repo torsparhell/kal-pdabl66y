@@ -22,6 +22,8 @@ fun Instant.dato(): LocalDate = atZone(Klokke.sone).toLocalDate()
 fun nyId(): String = UUID.randomUUID().toString()
 private var sistStempel = 0L
 /** Tidsstempel for sammenslåing. Alltid større enn forrige, så to endringer samme millisekund (eller angre rett etter) ikke står likt. */
+/** Går klokka på den andre telefonen foran, må neste endring her likevel bli nyere enn det som kom derfra – ellers ble den forkastet (22.12.2026). */
+@Synchronized fun setSistStempel(sett: Long) { sistStempel = maxOf(sistStempel, sett) }
 @Synchronized fun stempel(): Long { sistStempel = maxOf(Klokke.naa().toEpochMilli(), sistStempel + 1); return sistStempel }
 
 /** FAST: nesten alltid der (en vond arm) – hun logger når den er verre. EPISODE: kommer og går (hodepine). */
@@ -56,6 +58,8 @@ data class Hendelse(
     val ondtOye: Boolean = false,
     val ondtRundtOye: Boolean = false,
     val sparklies: Boolean = false,
+    /** Når hun tok det. Null for logginger fra før 22.12.2026 og for tidligere dager. */
+    val tattTid: Instant? = null,
 ) {
     /** Hodepine-detaljene som kort tekst («venstre side», «vondt i øyet» …), tom liste når ingenting er valgt. */
     fun hodeDetaljer(): List<String> = listOfNotNull(
@@ -87,7 +91,12 @@ data class Data(
     val mens: List<Mens> = emptyList(),
     val godeDager: Map<LocalDate, GodDag> = emptyMap(),
     val inn: Innstillinger = Innstillinger(),
+    /** Når hun sist slettet alt. Det som er eldre, skal ikke komme tilbake fra en annen telefon. */
+    val slettetAlt: Long = 0,
 ) {
+    /** Det nyeste tidsstempelet i dataene. */
+    fun nyesteStempel(): Long = listOf(symptomer.maxOfOrNull { it.endret }, hendelser.maxOfOrNull { it.endret }, fysio.maxOfOrNull { it.endret },
+        mens.maxOfOrNull { it.endret }, godeDager.values.maxOfOrNull { it.endret }, inn.endret, slettetAlt).maxOf { it ?: 0L }
     val aktive get() = symptomer.filter { !it.slettet }.sortedBy { it.rekkefolge }
     val faste get() = aktive.filter { it.type == Type.FAST }
     val episoder get() = aktive.filter { it.type == Type.EPISODE }
@@ -129,6 +138,7 @@ val FORSLAG = listOf("Hodepine", "Mage", "Kvalm", "Svimmel", "Trøtt", "Rygg", "
 object Json {
     fun tilJson(d: Data): JSONObject = JSONObject().apply {
         put("versjon", 1)
+        if (d.slettetAlt > 0) put("slettetAlt", d.slettetAlt)
         put("symptomer", JSONArray(d.symptomer.map { s ->
             JSONObject().put("id", s.id).put("navn", s.navn).put("type", s.type.name).put("vanlig", s.vanlig)
                 .put("fysioPerUke", s.fysioPerUke).put("rekkefolge", s.rekkefolge).put("endret", s.endret).put("slettet", s.slettet)
@@ -137,7 +147,7 @@ object Json {
             JSONObject().put("id", h.id).put("symptomId", h.symptomId).put("start", h.start.toString()).put("styrke", h.styrke)
                 .put("topp", h.topp).put("slutt", h.slutt?.toString() ?: JSONObject.NULL).put("pagaar", h.pagaar)
                 .put("sted", h.sted).put("hodeSide", h.hodeSide).put("ondtOye", h.ondtOye).put("ondtRundtOye", h.ondtRundtOye)
-                .put("sparklies", h.sparklies).put("tatt", h.tatt).put("virket", h.virket ?: JSONObject.NULL)
+                .put("sparklies", h.sparklies).put("tattTid", h.tattTid?.toString() ?: JSONObject.NULL).put("tatt", h.tatt).put("virket", h.virket ?: JSONObject.NULL)
                 .put("utlosere", JSONArray(h.utlosere)).put("notat", h.notat).put("endret", h.endret).put("slettet", h.slettet)
         }))
         put("fysio", JSONArray(d.fysio.map { f ->
@@ -169,7 +179,8 @@ object Json {
                 h.optString("sted"), h.optString("tatt"), if (h.isNull("virket") || !h.has("virket")) null else h.optInt("virket"),
                 if (u == null) emptyList() else (0 until u.length()).map { u.getString(it) }, h.optString("notat"),
                 h.optLong("endret"), h.optBoolean("slettet"),
-                hodeSide = h.optString("hodeSide"), ondtOye = h.optBoolean("ondtOye"), ondtRundtOye = h.optBoolean("ondtRundtOye"), sparklies = h.optBoolean("sparklies"))
+                hodeSide = h.optString("hodeSide"), ondtOye = h.optBoolean("ondtOye"), ondtRundtOye = h.optBoolean("ondtRundtOye"), sparklies = h.optBoolean("sparklies"),
+                tattTid = h.tekstEllerNull("tattTid")?.let { Instant.parse(it) })
         },
         fysio = liste(o.optJSONArray("fysio")) { f ->
             Fysio(f.getString("id"), f.getString("symptomId"), Instant.parse(f.getString("tid")), f.optLong("endret"), f.optBoolean("slettet"))
@@ -186,6 +197,7 @@ object Json {
         inn = o.optJSONObject("innstillinger")?.let { i ->
             Innstillinger(i.optBoolean("oppsettFerdig"), i.optBoolean("syklusPa"), i.optBoolean("helsePa"), i.optBoolean("kveldPa"), i.optLong("endret"))
         } ?: Innstillinger(),
+        slettetAlt = o.optLong("slettetAlt"),
     )
 }
 
@@ -200,7 +212,18 @@ object Flett {
         return m.values.toList()
     }
 
-    fun flett(a: Data, b: Data): Data = Data(
+    /** Uten det som er eldre enn «Slett alle dataene mine». */
+    private fun Data.etter(t: Long): Data = if (t <= 0) this else copy(
+        symptomer = symptomer.filter { it.endret > t }, hendelser = hendelser.filter { it.endret > t }, fysio = fysio.filter { it.endret > t },
+        mens = mens.filter { it.endret > t }, godeDager = godeDager.filterValues { it.endret > t }, inn = if (inn.endret > t) inn else Innstillinger(),
+    )
+
+    fun flett(a0: Data, b0: Data): Data {
+        val t = maxOf(a0.slettetAlt, b0.slettetAlt)
+        return flettInne(a0.etter(t), b0.etter(t)).copy(slettetAlt = t).also { setSistStempel(it.nyesteStempel()) }
+    }
+
+    private fun flettInne(a: Data, b: Data): Data = Data(
         symptomer = slaSammen(a.symptomer, b.symptomer, { it.id }, { it.endret }),
         hendelser = slaSammen(a.hendelser, b.hendelser, { it.id }, { it.endret }),
         fysio = slaSammen(a.fysio, b.fysio, { it.id }, { it.endret }),
@@ -223,7 +246,7 @@ object Lager {
     @Volatile var fraOdelagtFil = false
 
     fun last(ctx: Context): Data = synchronized(laas) {
-        data.value ?: lesFil(ctx).also { data.value = it }
+        data.value ?: lesFil(ctx).also { data.value = it; setSistStempel(it.nyesteStempel()) }
     }
 
     /** Leser fila. Er den ødelagt, tas en kopi (.bad) og feilen lagres, i stedet for å bli stille til tom data (gk 21.12.2026). */
@@ -249,9 +272,9 @@ object Lager {
     }
 
     /** Skriver det som ligger i minnet nå til fila. */
-    fun skrivNaa(ctx: Context) = synchronized(laas) {
+    fun skrivNaa(ctx: Context, konto: String? = null) = synchronized(laas) {
         val d = data.value ?: return@synchronized
-        val f = fil(ctx); val tmp = File(f.path + ".tmp")
+        val f = konto?.let { File(ctx.filesDir, "symptomer-$it.json") } ?: fil(ctx); val tmp = File(f.path + ".tmp")
         runCatching {
             tmp.writeText(Json.tilJson(d).toString())
             if (!tmp.renameTo(f)) { f.delete(); check(tmp.renameTo(f)) { "rename" } }
@@ -260,8 +283,9 @@ object Lager {
 
     /** Endrer, lagrer på telefonen og planlegger lagring i kontoen. */
     fun endre(ctx: Context, f: (Data) -> Data) {
-        synchronized(laas) { skriv(ctx, f(last(ctx))) }
-        Sky.planleggPush(ctx)
+        // Ingenting endret (for eksempel når Health Connect ikke har noe nytt): da er det heller ikke noe å sende.
+        val endret = synchronized(laas) { val g = last(ctx); val n = f(g); if (n == g) false else { skriv(ctx, n); true } }
+        if (endret) Sky.planleggPush(ctx)
     }
 
     /** For synk: slår sammen med det som ligger på telefonen nå, uten å planlegge ny lagring. */
@@ -270,7 +294,12 @@ object Lager {
     /** For testene: start med disse dataene. */
     fun erstatt(ctx: Context, d: Data) = synchronized(laas) { skriv(ctx, d); fraOdelagtFil = false }
 
-    fun nullstill() { data.value = null }
+    fun nullstill() = synchronized(laas) { skriveJobb?.cancel(); data.value = null }
 
-    fun slettFil(ctx: Context, id: String) { skriveJobb?.cancel(); File(ctx.filesDir, "symptomer-$id.json").delete() }
+    /** Fjerner alt fra telefonen: fila, kopien av en uleselig fil og PDF-ene hun har laget (helsedata skal ikke ligge igjen, 22.12.2026). */
+    fun slettFil(ctx: Context, id: String) = synchronized(laas) {
+        skriveJobb?.cancel()
+        listOf("", ".bad", ".tmp").forEach { File(ctx.filesDir, "symptomer-$id.json$it").delete() }
+        File(ctx.cacheDir, "rapporter").deleteRecursively()
+    }
 }

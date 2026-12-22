@@ -299,14 +299,17 @@ private fun VannKort(dag: Dag, r: Regler, dato: LocalDate) {
     val p = LocalPalett.current
     val kobling by VanerVann.kobling.collectAsStateWithLifecycle()
     var egen by rememberSaveable { mutableStateOf("") }
-    fun settVann(ml: Int) {
-        Lager.settDag(ctx, dato) { it.copy(vannMl = ml.coerceAtLeast(0)) }
-        Sky.scope.launch { VanerVann.skriv(ctx, dato, ml.coerceAtLeast(0)) }
+    // Regnes fra det som er lagret nå, ikke det skjermen viste: to raske trykk telles begge, og «Angre» tar bare bort det hun la til.
+    fun settVann(regn: (Int) -> Int) {
+        var fra = 0; var til = 0
+        Lager.settDag(ctx, dato) { fra = it.vannMl; til = regn(fra).coerceAtLeast(0); it.copy(vannMl = til) }
+        VanerVann.husk(ctx, dato, fra, til)
+        Sky.scope.launch { if (!VanerVann.sendVentende(ctx)) SkySynk.planlegg(ctx) }
     }
     fun leggTil(ml: Int) {
-        val for_ = dag.vannMl
-        settVann(for_ + ml)
-        visAngre("${glassTall(ml)} glass vann lagt til") { VanerVann.senketLokalt(dato); settVann(for_) }
+        var foer = 0
+        settVann { foer = it; it + ml }
+        visAngre("${glassTall(ml)} glass vann lagt til") { VanerVann.senketLokalt(dato); settVann { VanerVann.etterAngre(it, foer, ml) } }
     }
     val ok = dag.vannOk(r)
     Surface(shape = RoundedCornerShape(18.dp), color = if (ok) p.aksent else p.kort, contentColor = if (ok) p.paAksent else p.tekst) {

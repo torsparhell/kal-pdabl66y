@@ -164,7 +164,9 @@ fun OktRedigerSkjerm(mal: Boolean, id: String?) {
     val ctx = LocalContext.current.applicationContext
     val nav = LocalNav.current
     val p = LocalPalett.current
-    val d = remember { Lager.last(ctx) }
+    // Følger dataene: en ny øvelse hun lager herfra, fikk ellers verken navn, bilde eller riktig måling i skjemaet (22.12.2026).
+    val data by Lager.data.collectAsStateWithLifecycle()
+    val d = data ?: Lager.last(ctx)
     val gammelOkt = remember { if (!mal && id != null) d.okter.firstOrNull { it.id == id } else null }
     val gammelMal = remember { if (mal && id != null) d.maler.firstOrNull { it.id == id } else null }
     val kladdNokkel = Kladd.nokkel(mal, id)
@@ -184,6 +186,8 @@ fun OktRedigerSkjerm(mal: Boolean, id: String?) {
     fun lagreKladd() = if (u == start) Kladd.kast(ctx, kladdNokkel) else Kladd.lagre(ctx, kladdNokkel, u)
     var forkastet by remember { mutableStateOf(false) }
     LaunchedEffect(u) { kotlinx.coroutines.delay(300); if (!forkastet) lagreKladd() }
+    // Også det siste hun skrev rett før hun gikk tilbake eller roterte telefonen.
+    DisposableEffect(Unit) { onDispose { if (!forkastet) lagreKladd() } }
     var velgOvelse by remember { mutableStateOf(false) }
     var velgDato by remember { mutableStateOf(false) }
     val idag = LocalDate.now()
@@ -295,7 +299,7 @@ fun OktRedigerSkjerm(mal: Boolean, id: String?) {
             nav.tilbake()
         }
     }
-    if (velgOvelse) VelgOvelseArk(d, onVelg = { oid -> velgOvelse = false; u = u.copy(ovelser = u.ovelser + OktOvelse(oid, listOf(Sett()))) }, onLukk = { velgOvelse = false })
+    if (velgOvelse) VelgOvelseArk(Lager.last(ctx), onVelg = { oid -> velgOvelse = false; u = u.copy(ovelser = u.ovelser + OktOvelse(oid, listOf(Sett()))) }, onLukk = { velgOvelse = false })
     if (velgDato) {
         val state = rememberDatePickerState(
             initialSelectedDateMillis = u.dato.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),

@@ -41,16 +41,18 @@ object Vaner {
             if (kaffe == null && "kaffe" in navn) kaffe = v.optString("id")
         }
         val ut = mutableMapOf<LocalDate, Dagsfakta>()
+        // -1 i Vaner betyr «hoppet over»: da vet vi ikke hvor mye hun drakk (22.12.2026: ble regnet som under 1 liter).
         vann?.let { (id, ml) ->
-            logg.optJSONObject(id)?.let { o -> o.keys().forEach { k -> runCatching { LocalDate.parse(k) }.getOrNull()?.let { d -> ut[d] = (ut[d] ?: Dagsfakta()).copy(vannMl = o.optInt(k) * ml) } } }
+            logg.optJSONObject(id)?.let { o -> o.keys().asSequence().filter { o.optInt(it) >= 0 }.forEach { k -> runCatching { LocalDate.parse(k) }.getOrNull()?.let { d -> ut[d] = (ut[d] ?: Dagsfakta()).copy(vannMl = o.optInt(k) * ml) } } }
         }
         kaffe?.let { id ->
-            logg.optJSONObject(id)?.let { o -> o.keys().forEach { k -> runCatching { LocalDate.parse(k) }.getOrNull()?.let { d -> ut[d] = (ut[d] ?: Dagsfakta()).copy(kaffe = o.optInt(k)) } } }
+            logg.optJSONObject(id)?.let { o -> o.keys().asSequence().filter { o.optInt(it) >= 0 }.forEach { k -> runCatching { LocalDate.parse(k) }.getOrNull()?.let { d -> ut[d] = (ut[d] ?: Dagsfakta()).copy(kaffe = o.optInt(k)) } } }
         }
         return ut
     }
 
     private var sistHentet = 0L
+    fun glem() { sistHentet = 0L; perDag.value = emptyMap() }
 
     /** Henter vann og kaffe fra Vaner – høyst hvert tiende minutt, ikke ved hver gjenåpning (gk 21.12.2026). */
     suspend fun hent(ctx: Context, tving: Boolean = false) {
@@ -83,6 +85,11 @@ object Helse {
         HealthConnectClient.getOrCreate(ctx).permissionController.getGrantedPermissions().containsAll(TILLATELSER)
     }.getOrDefault(false)
 
+    fun medNySlutt(mens: List<Mens>, slutt: Map<String, LocalDate>): List<Mens> = mens.map { m ->
+        val s = slutt[m.id]
+        if (s != null && m.fraHelse && !m.slettet && m.slutt != null && s.isAfter(m.slutt)) m.copy(slutt = s, endret = stempel()) else m
+    }
+
     /** Henter søvn og mensperioder for de siste 120 dagene. Mensperiodene legges inn i appen (fraHelse). */
     suspend fun hent(ctx: Context) {
         if (!Lager.last(ctx).inn.helsePa || !tilgjengelig(ctx)) return
@@ -95,7 +102,10 @@ object Helse {
             // Søvn regnes til dagen hun våknet.
             sovn.value = okter.groupBy { it.endTime.dato() }.mapValues { (_, l) -> l.sumOf { Duration.between(it.startTime, it.endTime).toMinutes() }.toInt() }
             val perioder = k.readRecords(ReadRecordsRequest(MenstruationPeriodRecord::class, omrade)).records
-            if (perioder.isNotEmpty()) Lager.endre(ctx) { d ->
+            if (perioder.isNotEmpty()) Lager.endre(ctx) { d0 ->
+                // En periode som pågår, blir lengre i Health Connect: oppdater slutten (før ble den stående på første dag).
+                val slutt = perioder.associate { p -> "hc-${p.startTime.dato()}" to p.endTime.dato() }
+                val d = d0.copy(mens = medNySlutt(d0.mens, slutt))
                 val finnes = d.mens.map { it.id }.toSet()
                 val nye = perioder.map { p -> Mens("hc-${p.startTime.dato()}", p.startTime.dato(), p.endTime.dato(), fraHelse = true, endret = stempel()) }
                     .filter { it.id !in finnes && d.aktiveMens().none { m -> m.start == it.start } }

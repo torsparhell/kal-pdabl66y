@@ -47,6 +47,7 @@ fun FremgangFane() {
     val p = LocalPalett.current
     val data by Lager.data.collectAsStateWithLifecycle()
     val d = data ?: Lager.last(ctx)
+    val idag by Idag.dato.collectAsStateWithLifecycle()
     val brukte = d.synligeOvelser.filter { o -> d.ferdigeOkter.any { k -> k.ovelser.any { it.ovelseId == o.id } } }
     var valgtId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     val valgt = brukte.firstOrNull { it.id == valgtId } ?: brukte.firstOrNull()
@@ -77,7 +78,7 @@ fun FremgangFane() {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Periode.entries.forEach { pe -> Brikke(pe.tekst, periode == pe) { periode = pe } }
                 }
-                val fra = periode.maaneder?.let { LocalDate.now().minusMonths(it) }
+                val fra = periode.maaneder?.let { idag.minusMonths(it) }
                 val punkter = grafPunkter(d, valgt.id, graf).filter { fra == null || !it.first.isBefore(fra) }
                 val alleKg = grafPunkter(d, valgt.id, Graf.KG).filter { fra == null || !it.first.isBefore(fra) }
 
@@ -126,7 +127,7 @@ fun FremgangFane() {
             if (d.innst.feiring.merker) {
                 Text("Merker", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 4.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    merker(d).forEach { m ->
+                    merker(d, idag).forEach { m ->
                         Row(
                             Modifier.clip(RoundedCornerShape(14.dp)).background(if (m.oppnaadd) p.ferdigRad else p.kort)
                                 .clickable { Bobler.vis(Boble(m.navn, if (m.oppnaadd) "Oppnådd: ${m.tekst.lowercase(Norsk)}" else m.tekst)) }

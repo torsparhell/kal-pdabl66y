@@ -105,7 +105,7 @@ fun slug(navn: String): String = navn.lowercase(Norsk)
     .replace(Regex("[^a-z0-9]+"), "-").trim('-')
 
 fun kgTekst(kg: Double): String =
-    if (kg % 1.0 == 0.0) kg.toLong().toString() else String.format(Norsk, "%.1f", kg).trimEnd('0').trimEnd(',')
+    if (kg % 1.0 == 0.0) kg.toLong().toString() else String.format(Norsk, "%.2f", kg).trimEnd('0').trimEnd(',')
 
 fun tonnTekst(kg: Double): String =
     if (kg >= 1000) String.format(Norsk, "%.1f t", kg / 1000) else "${kgTekst(kg)} kg"
@@ -129,6 +129,8 @@ object Lager {
         val f = fil(ctx) ?: return Data()
         val d = if (f.exists()) runCatching { fraJson(JSONObject(f.readText())) }.getOrElse {
             runCatching { f.copyTo(File(ctx.filesDir, f.name + ".bad"), overwrite = true) }
+            // Glem hva som sist var likt i kontoen: ellers trodde synken at telefonen var à jour, og la den tomme utgaven over kontoen (22.12.2026).
+            Konto.id(ctx)?.let { id -> Sky.glem(ctx, id); Sky.slettGrunn(ctx, id) }
             Data()
         } else Data()
         _data.value = d
@@ -468,7 +470,7 @@ fun elefantTekst(kg: Double): String? {
 
 data class Merke(val navn: String, val tekst: String, val oppnaadd: Boolean)
 
-fun merker(d: Data): List<Merke> {
+fun merker(d: Data, idag: LocalDate = LocalDate.now()): List<Merke> {
     val okter = d.ferdigeOkter
     val kg = totaltKg(okter)
     val rekorder = xpRekorder(d)
@@ -480,7 +482,7 @@ fun merker(d: Data): List<Merke> {
         Merke("Ti tonn", "Løft ti tonn til sammen", kg >= 10_000),
         Merke("Første rekord", "Slå en egen rekord", rekorder >= 1),
         Merke("Rekordjeger", "Slå ti egne rekorder", rekorder >= 10),
-        Merke("Tre uker på rad", "Nå ukesmålet tre uker på rad", ukerekke(d) >= 3),
+        Merke("Tre uker på rad", "Nå ukesmålet tre uker på rad", ukerekke(d, idag) >= 3),
     )
 }
 

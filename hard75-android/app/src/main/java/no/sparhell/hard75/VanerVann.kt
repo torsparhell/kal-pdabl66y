@@ -46,7 +46,7 @@ object VanerVann {
 
     /** Vaners vann for en dag, i ml (0 når ingenting er logget). */
     fun mlFor(data: JSONObject, k: Kobling, dato: LocalDate): Int =
-        (data.optJSONObject("logg")?.optJSONObject(k.vaneId)?.optInt(dato.toString(), 0) ?: 0) * k.mlPerEnhet
+        (data.optJSONObject("logg")?.optJSONObject(k.vaneId)?.optInt(dato.toString(), 0) ?: 0).coerceAtLeast(0) * k.mlPerEnhet // -1 = hoppet over
 
     /** Vaners data med ny verdi for dagen (rundet opp til hele enheter) og tidsstempel for sammenslåing i Vaner. */
     fun medVerdi(data: JSONObject, k: Kobling, dato: LocalDate, ml: Int, naa: String): JSONObject {
@@ -66,39 +66,119 @@ object VanerVann {
     fun senketLokalt(dato: LocalDate) { senket[dato] = System.currentTimeMillis() }
 
     fun bruk(ctx: Context, dato: LocalDate, vanerMl: Int) {
+        if (venter(ctx).has(dato.toString())) return // hennes siste endring er ikke kommet fram til Vaner ennå
         if (System.currentTimeMillis() - (senket[dato] ?: 0L) < 15_000) return
         if (vanerMl > Lager.last(ctx).dag(dato).vannMl) Lager.settDag(ctx, dato) { it.copy(vannMl = maxOf(it.vannMl, vanerMl)) }
     }
 
-    private suspend fun lesRad(ctx: Context): Pair<JSONObject, String>? {
+    // --- Vann som ikke er kommet fram til Vaner ennå (uten nett) ---
+    // Før ble vann lagt inn uten nett aldri skrevet til Vaner, og «Angre» uten nett ble løftet opp igjen (22.12.2026).
+    // For hver dag: «ml» = vannet i 75 Hard, «endring» = det som er lagt til eller trukket fra siden sist det kom fram.
+
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("vaner-vann", Context.MODE_PRIVATE)
+    private fun venter(ctx: Context): JSONObject =
+        Konto.id(ctx)?.let { id -> prefs(ctx).getString("venter-$id", null) }?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
+    private val venteLaas = Any()
+    private fun endreVenter(ctx: Context, f: (JSONObject) -> Unit) = synchronized(venteLaas) {
+        val id = Konto.id(ctx) ?: return@synchronized
+        val v = venter(ctx); f(v)
+        prefs(ctx).edit().putString("venter-$id", v.toString()).apply()
+    }
+    fun glem(ctx: Context, id: String) { prefs(ctx).edit().remove("venter-$id").apply() }
+
+    /** Husker at vannet for dagen ble endret fra [fra] til [ml]. Kalles før [sendVentende]. */
+    fun husk(ctx: Context, dato: LocalDate, fra: Int, ml: Int) = endreVenter(ctx) { v ->
+        val g = v.optJSONObject(dato.toString())
+        v.put(dato.toString(), JSONObject().put("ml", ml).put("endring", (g?.optInt("endring") ?: 0) + ml - fra)
+            .apply { g?.optString("sendt")?.takeIf { it.isNotBlank() }?.let { put("sendt", it).put("sendtEndring", g.optInt("sendtEndring")) } })
+    }
+
+    /**
+     * Ny mengde i Vaner. Legger hun til, legges det oppå det Vaner har (og aldri under det 75 Hard viser). Trekker hun fra, trekkes bare
+     * det fra. Før ble Vaner satt til 75 Hards tall, så vann logget i Vaner uten at 75 Hard visste om det, forsvant.
+     */
+    fun nyMengde(vanerMl: Int, ml: Int, endring: Int, mlPerEnhet: Int): Int {
+        fun hele(x: Int) = ceil(maxOf(x, 0).toDouble() / mlPerEnhet).toInt() * mlPerEnhet
+        val foer = ml - endring
+        return when {
+            endring == 0 -> vanerMl
+            vanerMl - foer in 0 until mlPerEnhet -> hele(ml) // de var like (på avrunding nær): Vaner får det 75 Hard viser
+            endring > 0 -> hele(maxOf(vanerMl + endring, ml))
+            vanerMl < foer -> minOf(vanerMl, hele(ml))
+            else -> maxOf(vanerMl + endring, 0) / mlPerEnhet * mlPerEnhet
+        }
+    }
+
+    /** Vannet etter «Angre»: det som var før, eller – har Vaner lagt til noe imens – det som er der nå minus det hun angret. */
+    fun etterAngre(naa: Int, foer: Int, lagtTil: Int): Int =
+        if (naa - (foer + lagtTil) in 0 until (kobling.value?.mlPerEnhet ?: GLASS_ML)) foer else (naa - lagtTil).coerceAtLeast(0)
+
+    /** Vaners rad: data og «oppdatert». Uten data når hun ikke har noen rad. Null når kontoen ikke kunne leses. */
+    private class Rad(val data: JSONObject?, val oppdatert: String)
+
+    private suspend fun lesRad(ctx: Context): Rad? {
         val (kode, tekst) = nettKall(ctx, "GET", "/rest/v1/vaner_data?select=data,oppdatert") ?: return null
         if (kode !in 200..299) return null
-        val rad = runCatching { JSONArray(tekst).getJSONObject(0) }.getOrNull() ?: return null
-        return rad.getJSONObject("data") to rad.optString("oppdatert")
+        val a = runCatching { JSONArray(tekst) }.getOrNull() ?: return null
+        val rad = a.optJSONObject(0) ?: return Rad(null, "")
+        return Rad(rad.optJSONObject("data") ?: return null, rad.optString("oppdatert"))
     }
 
     /** Henter Vaners vann for dagen. Kalles når I dag åpnes, når appen kommer tilbake og når Vaner endres (sanntid). */
-    suspend fun hent(ctx: Context, dato: LocalDate) = laas.withLock {
-        val (data, _) = lesRad(ctx) ?: return@withLock
-        val k = finnVane(data)
-        kobling.value = k
-        if (k != null) bruk(ctx, dato, mlFor(data, k, dato))
+    suspend fun hent(ctx: Context, dato: LocalDate): Boolean = hent(ctx, dato, dato)
+
+    /** Henter Vaners vann for dagene fra–til. Sann når kontoen kunne leses (også når hun ikke har noen vannvane). */
+    suspend fun hent(ctx: Context, fra: LocalDate, til: LocalDate): Boolean {
+        sendVentende(ctx)
+        return laas.withLock {
+            val rad = lesRad(ctx) ?: return@withLock false
+            val data = rad.data
+            val k = data?.let { finnVane(it) }
+            kobling.value = k
+            if (data != null && k != null) generateSequence(fra) { it.plusDays(1) }.takeWhile { !it.isAfter(til) }.forEach { bruk(ctx, it, mlFor(data, k, it)) }
+            true
+        }
     }
 
-    /** Skriver 75 Hards vann for dagen til Vaner. Bare når raden ikke er endret imens; ellers les på nytt (høyst 3 forsøk). */
-    suspend fun skriv(ctx: Context, dato: LocalDate, ml: Int) = laas.withLock {
-        val id = Konto.id(ctx) ?: return@withLock
-        repeat(3) {
-            val (data, oppdatert) = lesRad(ctx) ?: return@withLock
-            val k = finnVane(data) ?: run { kobling.value = null; return@withLock }
-            kobling.value = k
-            val vanersMl = mlFor(data, k, dato)
-            if (ceil(ml.toDouble() / k.mlPerEnhet).toInt() * k.mlPerEnhet == vanersMl) return@withLock
-            val naa = Instant.now().toString()
-            val body = JSONObject().put("data", medVerdi(data, k, dato, ml, naa)).put("oppdatert", naa).toString()
-            val sti = "/rest/v1/vaner_data?user_id=eq.$id&oppdatert=eq." + URLEncoder.encode(oppdatert, "UTF-8")
-            val (kode, tekst) = nettKall(ctx, "PATCH", sti, body, mapOf("Prefer" to "return=representation")) ?: return@withLock
-            if (kode in 200..299 && runCatching { JSONArray(tekst).length() }.getOrDefault(0) > 0) return@withLock
+    /** Skriver vannet som venter, til Vaner. Bare når raden ikke er endret imens; ellers les på nytt (høyst 3 forsøk per dag). Sann når ingenting venter. */
+    suspend fun sendVentende(ctx: Context): Boolean = laas.withLock {
+        val id = Konto.id(ctx) ?: return@withLock true
+        for (dag in venter(ctx).keys().asSequence().toList()) {
+            val dato = runCatching { LocalDate.parse(dag) }.getOrNull()
+            if (dato == null) { endreVenter(ctx) { it.remove(dag) }; continue }
+            var ferdig = false
+            var forsok = 0
+            while (!ferdig && forsok++ < 3) {
+                val rad = lesRad(ctx) ?: return@withLock false
+                val data = rad.data
+                val k = data?.let { finnVane(it) }
+                kobling.value = k
+                if (data == null || k == null) { endreVenter(ctx) { it.remove(dag) }; break } // ingen vannvane i Vaner: ingenting å skrive
+                val v = venter(ctx).optJSONObject(dag) ?: break
+                val tid = data.optJSONObject("tider")?.optString("l:${k.vaneId}:$dag")
+                // Forrige forsøk kom fram, men svaret ble borte: det skal ikke telles en gang til.
+                val alt = if (v.optString("sendt").isNotBlank() && v.optString("sendt") == tid) v.optInt("sendtEndring") else 0
+                val endring = v.optInt("endring") - alt
+                val vanersMl = mlFor(data, k, dato)
+                val nyMl = nyMengde(vanersMl, v.optInt("ml"), endring, k.mlPerEnhet)
+                if (nyMl == vanersMl) { trekkFra(ctx, dag, v.optInt("endring")); ferdig = true; continue }
+                // Alltid nyere enn raden, også når klokka på denne telefonen går sakte.
+                val naa = maxOf(Instant.now(), no.sparhell.felles.lesTid(rad.oppdatert)?.plusMillis(1) ?: Instant.EPOCH).toString()
+                endreVenter(ctx) { x -> x.optJSONObject(dag)?.put("sendt", naa)?.put("sendtEndring", v.optInt("endring")) }
+                val body = JSONObject().put("data", medVerdi(data, k, dato, nyMl, naa)).put("oppdatert", naa).toString()
+                val sti = "/rest/v1/vaner_data?user_id=eq.$id&oppdatert=eq." + URLEncoder.encode(rad.oppdatert, "UTF-8")
+                val (kode, tekst) = nettKall(ctx, "PATCH", sti, body, mapOf("Prefer" to "return=representation")) ?: return@withLock false
+                if (kode !in 200..299) return@withLock false
+                if (runCatching { JSONArray(tekst).length() }.getOrDefault(0) > 0) { trekkFra(ctx, dag, v.optInt("endring")); ferdig = true }
+            }
         }
+        venter(ctx).length() == 0
+    }
+
+    /** [sendt] er kommet fram. La hun inn mer imens, venter bare resten. */
+    private fun trekkFra(ctx: Context, dag: String, sendt: Int) = endreVenter(ctx) { v ->
+        val x = v.optJSONObject(dag) ?: return@endreVenter
+        val rest = x.optInt("endring") - sendt
+        if (rest == 0) v.remove(dag) else v.put(dag, JSONObject().put("ml", x.optInt("ml")).put("endring", rest))
     }
 }
