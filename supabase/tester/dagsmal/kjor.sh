@@ -15,7 +15,7 @@ feil=0
 ny_base() { p -c "drop database if exists t" -c "create database t" && p -d t -f "$her/grunnlag.sql" -f "$her/data.sql" -f "$mig" -f "$mig2" >/dev/null; }
 
 ny_base || exit 1
-if p -d t -f "$her/test.sql"; then echo "GRØNT: alle testene"; else echo "RØDT: testene"; feil=1; fi
+if p -d t -f "$her/test.sql" -f "$her/../../migrasjoner/2026-12-22-dagsmal_trapp.sql" -f "$her/trapp.sql"; then echo "GRØNT: alle testene"; else echo "RØDT: testene"; feil=1; fi
 
 # Testene må selv kunne bli røde: legg feilen med dobbelt husarbeid (15.–22.12.2026) tilbake og krev at de slår ut
 ny_base || exit 1

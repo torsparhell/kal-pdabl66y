@@ -20,3 +20,4 @@ begin
      and t.id not like 'tody-%');
 end $f$;
 create table public.config (id text primary key, tekst text, version int, oppdatert text);
+create table public.wins (id text primary key, t text, d date);

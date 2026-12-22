@@ -54,3 +54,18 @@ insert into tasks(id, t, src) values ('e-5', 'Bestill container', '[{"k":"e-post
 select pg_temp.krev((select count(*) from tasks where not done) = 7, 'lages: ligger i innboksen, kom etter arkiveringen, ukjent, egen kilde i tillegg, ikke arkivert, uten kilde, unntaket');
 select gjoremal_angre(min(id)) from gjoremal_samme_sak where hva = 'sperret';
 select pg_temp.krev(exists (select 1 from tasks where id = 'e-1'), 'stoppet gjøremål kan hentes fram');
+
+-- Gjort uten gjøremål føres én gang, på riktig dag
+delete from tasks; delete from tasks_epost;
+insert into tasks(id, t) values ('ap', 'Bestill container til dugnaden');
+create temp table g as select date_trunc('hour', now() - interval '4 days') tid;
+create function pg_temp.gjort(t text, mid text, ekstra jsonb default '{}') returns text language sql as $$ select gjoremal_gjort(jsonb_build_object('t', t, 'gjort', (select tid from g), 'src', jsonb_build_array(jsonb_build_object('k', 'e-post', 'mid', mid))) || ekstra)->>'resultat' $$;
+select pg_temp.krev(pg_temp.gjort('Ordnet avtale med trelasten', '<g1>') = 'ført', 'gjort uten gjøremål føres');
+select pg_temp.krev((select done and done_at = tid and created_at = tid and gjort_av = 'claude' and d = (tid at time zone 'Europe/Oslo')::date from tasks, g where t like 'Ordnet avtale%'), 'riktig dato, og teller inn og unna samme dag');
+select pg_temp.krev(pg_temp.gjort('Ordnet avtale med trelasten', '<g9>') = 'finnes' and pg_temp.gjort('Fikk konto hos Byggern', '<g1>') = 'finnes', 'én gang per sak: samme tittel eller samme e-post');
+select pg_temp.krev(pg_temp.gjort('Bestilte container til dugnaden', '<g2>') = 'krysset_av', 'ligger saken åpen, krysses den av');
+select pg_temp.krev((select done and done_at = tid from tasks, g where id = 'ap') and (select count(*) from tasks) = 2, 'og ingen dublett');
+insert into wins values ('x20310101-gjerde', 'Malte gjerdet mot veien', (select (tid at time zone 'Europe/Oslo')::date from g));
+select pg_temp.krev(pg_temp.gjort('Malte gjerdet mot veien', '<g3>') = 'finnes', 'alt ført i wins: ikke igjen');
+do $$ begin perform gjoremal_gjort('{"t":"Noe","gjort":"2020-01-01"}'); raise exception 'FEIL: gammel dato gikk inn'; exception when others then if sqlerrm like 'FEIL%' then raise; end if; end $$;
+do $$ begin perform gjoremal_gjort(jsonb_build_object('t', 'Noe', 'gjort', now())); raise exception 'FEIL: uten kilde gikk inn'; exception when others then if sqlerrm like 'FEIL%' then raise; end if; end $$;
