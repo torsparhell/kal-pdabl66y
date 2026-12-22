@@ -120,6 +120,7 @@ create trigger nettside_svar_kom after update of status on public.wp_ko for each
   when (new.kilde = 'fast' and new.status = 'ferdig' and old.status is distinct from 'ferdig') execute function public.nettside_svar_kom();
 update public.planlagt_jobb set tider = array['12:11'],
   notat = 'Mandagssjekk av oslo.lokmann.no – startes når svaret ligger i wp_ko (trigger nettside_svar_kom), 12:11 er reserve (22.12.2026)'
+   , aktiv_fra = now()   -- ellers melder vakta reservetiden som «skippet» for forrige mandag
  where jobb = 'nettside';
 
 -- Foreningens planer for 2027 inn i de faste dokumentene kalenderdelen leser (var bare 2026)
