@@ -29,7 +29,7 @@ egen vei der: bestillingen må være «feil: …» eller «planlagt: …», og e
 «ikke ny skjerm: <hvorfor>» – en planlagt jobb bygger aldri nye skjermer. Før 22.12 var hele sperren av der, med exit 0.
 SPERRE_BASIS=<commit> sammenligner mot den commiten i stedet for origin/main (etterkontrollen i planlagt-claude.py, etter push).
 """
-import fnmatch, json, os, pathlib, re, subprocess, sys, urllib.request
+import json, os, pathlib, re, subprocess, sys, urllib.request
 
 ROT = pathlib.Path(__file__).resolve().parents[2]
 REPO = "torsparhell/kal-pdabl66y"
@@ -138,6 +138,12 @@ def balanse(tekst):
     return tuple(tekst.count(a) - tekst.count(b) for a, b in PAR)
 
 
+def nytt_merke(merke, na, f, nye_filer, basis_):
+    """Merkene balanse-ok og storrelse-ok gjelder bare pushen de kommer i (22.12.2026, fe-oppsett-3). Før slo ett merke av
+    sjekken for hele fila for alltid. Begge sjekkene måler mot fila på main, så gamle merker trengs ikke."""
+    return na.count(merke) > (0 if f in nye_filer else git("show", f"{basis_}:{f}").count(merke))
+
+
 def ubalanse(filer, nye_filer):
     """Kodefiler der pushen endrer balansen i {} () [] – nesten alltid en glemt eller ekstra parentes.
     Sammenligner med fila på main, så tegn i tekststrenger som sto der fra før ikke gir utslag."""
@@ -150,7 +156,7 @@ def ubalanse(filer, nye_filer):
             na = (ROT / f).read_text(encoding="utf-8", errors="ignore")
         except OSError:
             continue  # slettet fil
-        if "balanse-ok" in na:
+        if nytt_merke("balanse-ok", na, f, nye_filer, basis_):
             continue
         for_ = (0, 0, 0) if f in nye_filer else balanse(git("show", f"{basis_}:{f}"))
         etter = balanse(na)
@@ -198,7 +204,7 @@ def for_store(filer, nye_filer):
             na = (ROT / f).read_text(encoding="utf-8", errors="ignore")
         except OSError:
             continue
-        if "storrelse-ok" in na:
+        if nytt_merke("storrelse-ok", na, f, nye_filer, basis_):
             continue
         for_ = {} if f in nye_filer else {n: l for n, _, l in store_biter(git("show", f"{basis_}:{f}"))}
         for navn, linje, lengde in store_biter(na):
@@ -275,22 +281,10 @@ def er_appkode(f):
 
 
 def workflows_for(filer):
-    """Hvilke workflows en push av disse filene starter (leser paths: i hver workflow)."""
-    treff = []
-    for wf in sorted((ROT / ".github" / "workflows").glob("*.yml")):
-        tekst = wf.read_text(encoding="utf-8", errors="ignore")
-        m = re.search(r"\n\s+paths:\s*\n((?:\s+-\s+.*\n)+)", tekst)
-        if not m:
-            continue
-        monstre = [re.sub(r"^\s*-\s*", "", x).strip().strip("\"'") for x in m.group(1).splitlines() if x.strip()]
-        ja = [p for p in monstre if not p.startswith("!")]
-        nei = [p[1:] for p in monstre if p.startswith("!")]
-
-        def passer(f, p):
-            return fnmatch.fnmatch(f, p.replace("**/", "*").replace("/**", "/*")) or fnmatch.fnmatch(f, p)
-        if any(any(passer(f, p) for p in ja) and not any(passer(f, p) for p in nei) for f in filer):
-            treff.append(wf.name)
-    return treff
+    """Hvilke workflows en push av disse filene starter (samme regel som prøvebygget og start-bygg.py)."""
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+    import workflow_stier
+    return workflow_stier.workflows_for(filer, bare_med_stier=True)
 
 
 def api(sti):
@@ -443,7 +437,8 @@ def sjekk(bestilt, skisse, bare_kode=False):
         stopp.append("PARENTESENE GÅR IKKE OPP i fil(er) du har endret – bygget vil feile:\n"
                      + "\n".join("   " + x for x in skjev[:8]) + "\n"
                      "   Tallet er endringen fra main (+1 = én åpnet som ikke lukkes). Les endringen din og rett.\n"
-                     "   Er det med vilje (tegnet står i en tekststreng): skriv kommentaren // balanse-ok i fila.")
+                     "   Er det med vilje (tegnet står i en tekststreng): skriv en ny kommentar // balanse-ok: <hvorfor> i fila\n"
+                     "   (gjelder bare denne pushen; et gammelt merke teller ikke).")
     # 2c. For store SwiftUI-biter: kompilatoren gir opp (Brev-innboksen 15.12.2026)
     store = for_store(filer, nye)
     if store:
@@ -451,7 +446,7 @@ def sjekk(bestilt, skisse, bare_kode=False):
                      + "\n".join("   " + x for x in store[:8]) + "\n"
                      "   Del den opp før du pusher: verktøylinja i `@ToolbarContentBuilder var …: some ToolbarContent`,\n"
                      "   ark og .onChange/.task i egne lag (`private var xMedArk: some View { x.sheet(…) }`), eller egne View-structer.\n"
-                     "   Utseendet skal ikke endres. Bare hvis det er umulig å dele: skriv // storrelse-ok i fila og si fra til Tor.")
+                     "   Utseendet skal ikke endres. Bare hvis det er umulig å dele: skriv en ny // storrelse-ok: <hvorfor> i fila (gjelder bare denne pushen) og si fra til Tor.")
     galt, virket = syntaksfeil(filer, nye)
     if galt:
         stopp.append("SWIFT-KODEN LAR SEG IKKE LESE – bygget vil feile på syntaks:\n"

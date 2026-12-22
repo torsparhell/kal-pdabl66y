@@ -73,7 +73,7 @@ def kopier(f, mal):
 
 def utlegg_navn(navn):
     """Legger ut navngitte funksjoner fra repoet (manuell kjøring med feltet «funksjoner»). Viser først hva som er ulikt."""
-    onsket = [n.strip() for n in navn.split(",") if n.strip()]
+    onsket = navn.replace(",", " ").split()   # komma eller mellomrom (22.12.2026: mellomrom stoppet en utlegging)
     liste = [f for f in KART["funksjoner"] if f["slug"] in onsket]
     ukjent = sorted(set(onsket) - {f["slug"] for f in liste})
     if ukjent:

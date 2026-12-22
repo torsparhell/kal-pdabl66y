@@ -17,9 +17,10 @@ workflow i stedet. Finnes ikke noe nyere, er det «avbrutt» – verken grønt e
 
   python3 .github/scripts/start-bygg.py --selvtest     (uten nett: oppdiktede commits og byggestatuser, før og etter)
 """
-import fnmatch, glob, json, re, subprocess, sys, time
+import json, os, re, subprocess, sys, time
 
-import yaml
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import workflow_stier
 
 REPO = "torsparhell/kal-pdabl66y"
 HOPP = {"planlagt-claude.yml", "provebygg.yml"}
@@ -32,58 +33,9 @@ def gh(*args, sjekk=True):
     return p.stdout
 
 
-def glob_til_re(m):
-    r, i = "", 0
-    while i < len(m):
-        if m.startswith("**", i):
-            r += ".*"; i += 2
-            if i < len(m) and m[i] == "/":
-                i += 1
-        elif m[i] == "*":
-            r += "[^/]*"; i += 1
-        elif m[i] == "?":
-            r += "[^/]"; i += 1
-        else:
-            r += re.escape(m[i]); i += 1
-    return re.compile("^" + r + "$")
-
-
-def treffer(stier, filer):
-    """GitHub-regelen: siste mønster som treffer bestemmer; «!» utelater."""
-    for f in filer:
-        inn = False
-        for m in stier:
-            neg = m.startswith("!")
-            if glob_til_re(m[1:] if neg else m).match(f):
-                inn = not neg
-        if inn:
-            return True
-    return False
-
-
 def workflows_for(filer):
-    ut = []
-    for wf in sorted(glob.glob(".github/workflows/*.yml")):
-        navn = wf.rsplit("/", 1)[1]
-        if navn in HOPP:
-            continue
-        try:
-            d = yaml.safe_load(open(wf))
-        except Exception:  # noqa: BLE001
-            continue
-        on = d.get("on", d.get(True)) or {}
-        if not isinstance(on, dict) or "workflow_dispatch" not in on:
-            continue
-        push = on.get("push")
-        if not isinstance(push, dict):
-            continue
-        greiner = push.get("branches")
-        if greiner and not any(fnmatch.fnmatch("main", g) for g in greiner):
-            continue
-        stier = push.get("paths")
-        if stier is None or treffer(stier, filer):
-            ut.append(navn)
-    return ut
+    """Workflowene en push av filene ville startet, og som kan startes med workflow_dispatch (regelen: workflow_stier.py)."""
+    return [w for w in workflow_stier.workflows_for(filer, bare_startbare=True) if w not in HOPP]
 
 
 # Reflog-linjer som betyr «denne commiten ble laget i denne klonen» (ikke hentet fra andre)

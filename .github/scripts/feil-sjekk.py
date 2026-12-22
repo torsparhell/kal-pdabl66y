@@ -368,7 +368,7 @@ def unntak_i_koden():
 
 def andre_unntak():
     """De andre merkene som slår av en stopp (22.12.2026, fe-oppsett-3: de ble ikke talt noe sted):
-    balanse-ok og storrelse-ok gjelder HELE fila (parentes- og størrelsessjekken i for_push.py), kutt-ok gjelder linja.
+    balanse-ok og storrelse-ok gjelder bare pushen de kom i (parentes- og størrelsessjekken i for_push.py), kutt-ok gjelder linja.
     Gir {merke: [(fil, linje, teksten etter merket)]}."""
     ut = {}
     for merke in ("balanse-ok", "storrelse-ok", "kutt-ok"):
@@ -484,7 +484,7 @@ def nye_unntak_i_pushen():
     nye = [(f, l[1:].strip()[:110]) for f, linjer in lagt_til.items() if not f.startswith((".github/", "design/"))
            for l in linjer if re.search(r"balanse-ok|storrelse-ok|kutt-ok|sjekk-ok:", l)]
     if nye:
-        print(f"! {len(nye)} ny(e) linje(r) i denne pushen slår av en stopp (balanse-ok/storrelse-ok gjelder hele fila). Si det til Tor i svaret:")
+        print(f"! {len(nye)} ny(e) linje(r) i denne pushen slår av en stopp (balanse-ok/storrelse-ok: hele fila, bare denne pushen). Si det til Tor i svaret:")
         for f, l in nye[:10]:
             print(f"    {f}: {l}")
 
@@ -502,7 +502,7 @@ def main():
         for f, n, grunn in alle:
             print(f"- `{f}:{n}` {grunn}")
         for merke, rader in andre_unntak().items():
-            hva = {"balanse-ok": "slår av parentessjekken for HELE fila", "storrelse-ok": "slår av størrelsessjekken for HELE fila",
+            hva = {"balanse-ok": "slo av parentessjekken for fila i pushen det kom i", "storrelse-ok": "slo av størrelsessjekken for fila i pushen det kom i",
                    "kutt-ok": "lar linja kutte tekst (forhåndsvisning)"}[merke]
             print(f"\n# Merket {merke} – {len(rader)} ({hva})")
             for f, n, grunn in rader:
