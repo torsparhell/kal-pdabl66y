@@ -3,14 +3,21 @@
 // Ingen nett, ingen KI-kreditt, ingen poengpress og ingen rødfarge. Alt lagres med en gang (autolagring),
 // så et spill kan legges fra seg midt i og tas opp igjen der du slapp.
 //
+// Appen Spill (spill-ios, spill-mac) EIER denne koden (Tor 22.12.2026: «Lag en egen spill app som er dedikert kun til
+// spillene som er den som «eier» felleskoden som de andre henter spill fra»). Nye spill og endringer hører til Spill;
+// Gjøreliste og andre apper viser det samme herfra. Les spill-ios/DESIGN.md før du endrer noe.
+//
 // Bruk i en app: legg mappa felles/Pausespill inn i appens mål og vis `PausespillView()` (gjerne med appens farge:
-// `PausespillView(farge: accent)`). Den har sin egen NavigationStack.
+// `PausespillView(farge: accent)`). Den har sin egen NavigationStack. Spill bruker `SpillForside` nederst i fila: de samme
+// radene og spillene, med lista til venstre når det er plass. Lagringen står i PausespillLager.swift.
 import SwiftUI
 
 /// Spillene i pakken. Rekkefølgen er rekkefølgen i lista.
 enum PausespillType: String, CaseIterable, Identifiable {
     case ordet, sudoku, brikker, tall2048, miner
     var id: String { rawValue }
+    /// Navnet i lageret. Endres aldri – det er filformatet på enhetene.
+    var lagernavn: String { self == .tall2048 ? "2048" : rawValue }
     var navn: String {
         switch self {
         case .ordet: return "Ordet"
@@ -49,57 +56,49 @@ extension EnvironmentValues {
     }
 }
 
-/// Lista med spillene. Trykk på et spill åpner det.
-public struct PausespillView: View {
-    var farge: Color
-    @State private var vei: [PausespillType] = []
-
-    public init(farge: Color = Color(red: 0.12, green: 0.42, blue: 0.33)) { self.farge = farge }
-
-    public var body: some View {
-        NavigationStack(path: $vei) {
-            List {
-                Section {
-                    ForEach(PausespillType.allCases) { s in
-                        NavigationLink(value: s) {
-                            HStack(spacing: 14) {
-                                Image(systemName: s.symbol)
-                                    .font(.title2)
-                                    .foregroundStyle(.white)
-                                    .frame(width: 44, height: 44)
-                                    .background(farge.gradient, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(s.navn).font(.headline)
-                                    Text(s.undertekst).font(.subheadline).foregroundStyle(.secondary)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                            }
-                            .padding(.vertical, 4)
+/// Radene på forsiden og teksten under. Samme rader i alle appene.
+private struct PausespillRader: View {
+    let farge: Color
+    var body: some View {
+        Section {
+            ForEach(PausespillType.allCases) { s in
+                NavigationLink(value: s) {
+                    HStack(spacing: 14) {
+                        Image(systemName: s.symbol)
+                            .font(.title2)
+                            .foregroundStyle(.white)
+                            .frame(width: 44, height: 44)
+                            .background(farge.gradient, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(s.navn).font(.headline)
+                            Text(s.undertekst).font(.subheadline).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                } footer: {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Alt lagres med en gang, så du kan gå fra et spill og fortsette der du slapp.")
-                        // Navngivelsen lisensen krever (CC BY-SA 4.0, gjennomgang 21.12.2026)
-                        Text("Ordlistene er laget fra wordfreq av Robyn Speer m.fl., CC BY-SA 4.0.")
-                    }
+                    .padding(.vertical, 4)
                 }
             }
-            .navigationTitle("Pausespill")
-            .navigationDestination(for: PausespillType.self) { s in
-                spill(s)
-                    .modifier(PausespillRoligBevegelse())
-                    .navigationTitle(s.navn)
+        } footer: {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Alt lagres med en gang, så du kan gå fra et spill og fortsette der du slapp.")
+                // Navngivelsen lisensen krever (CC BY-SA 4.0, gjennomgang 21.12.2026)
+                Text("Ordlistene er laget fra wordfreq av Robyn Speer m.fl., CC BY-SA 4.0.")
             }
         }
-        .tint(farge)
-        .environment(\.pausespillFarge, farge)
-        // Ordlistene (ca. 250 kB tekst) gjøres klare i bakgrunnen, så første gjetning ikke hakker (gjennomgang 21.12.2026)
-        .task { await Task.detached(priority: .utility) { _ = Ordlister.gjett.count; _ = Ordlister.ordbok.count }.value }
+    }
+}
+
+/// Ett spill, med tittelen sin
+private struct PausespillSide: View {
+    let s: PausespillType
+    var body: some View {
+        spill
+            .modifier(PausespillRoligBevegelse())
+            .navigationTitle(s.navn)
     }
 
     @ViewBuilder
-    private func spill(_ s: PausespillType) -> some View {
+    private var spill: some View {
         switch s {
         case .ordet: OrdetView()
         case .sudoku: SudokuView()
@@ -110,18 +109,76 @@ public struct PausespillView: View {
     }
 }
 
-// MARK: - Felles hjelpere
-
-/// Lagrer og henter et spills tilstand som JSON i UserDefaults («autolagring»).
-enum PausespillLager {
-    static func les<T: Decodable>(_ nokkel: String, _ type: T.Type) -> T? {
-        guard let d = UserDefaults.standard.data(forKey: "pausespill." + nokkel) else { return nil }
-        return try? JSONDecoder().decode(T.self, from: d)
-    }
-    static func lagre<T: Encodable>(_ nokkel: String, _ verdi: T) {
-        if let d = try? JSONEncoder().encode(verdi) { UserDefaults.standard.set(d, forKey: "pausespill." + nokkel) }
+/// Det som er likt rundt spillene i alle appene
+private struct PausespillRamme: ViewModifier {
+    let farge: Color
+    func body(content: Content) -> some View {
+        content
+            .tint(farge)
+            .environment(\.pausespillFarge, farge)
+            // Ordlistene (ca. 250 kB tekst) gjøres klare i bakgrunnen, så første gjetning ikke hakker (gjennomgang 21.12.2026)
+            .task { await Task.detached(priority: .utility) { _ = Ordlister.gjett.count; _ = Ordlister.ordbok.count }.value }
     }
 }
+
+/// Lista med spillene, til å vise inne i en annen app. Trykk på et spill åpner det.
+public struct PausespillView: View {
+    var farge: Color
+    @State private var vei: [PausespillType] = []
+
+    public init(farge: Color = Color(red: 0.12, green: 0.42, blue: 0.33)) { self.farge = farge }
+
+    public var body: some View {
+        NavigationStack(path: $vei) {
+            List { PausespillRader(farge: farge) }
+                .navigationTitle("Pausespill")
+                .navigationDestination(for: PausespillType.self) { PausespillSide(s: $0) }
+        }
+        .modifier(PausespillRamme(farge: farge))
+    }
+}
+
+/// Hele appen Spill (22.12.2026): de samme radene og spillene som `PausespillView`. På den ytre skjermen åpner et trykk
+/// spillet; på den indre skjermen og på Mac står lista til venstre og spillet til høyre. Appen åpner der Tor var sist.
+struct SpillForside: View {
+    static let valgtNokkel = "spill.valgt"
+    var farge = Color(red: 0.12, green: 0.42, blue: 0.33)
+    @AppStorage(SpillForside.valgtNokkel) private var valgt: PausespillType?
+    @State private var kolonne: NavigationSplitViewColumn =
+        UserDefaults.standard.string(forKey: SpillForside.valgtNokkel) == nil ? .sidebar : .detail
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var bredde
+    #endif
+
+    var body: some View {
+        NavigationSplitView(preferredCompactColumn: $kolonne) {
+            List(selection: $valgt) { PausespillRader(farge: farge) }
+                #if os(iOS)
+                .listStyle(.insetGrouped)
+                #endif
+                .navigationTitle("Spill")
+                // Smal liste: spillene trenger bredden (sju brikker ved siden av hverandre)
+                .navigationSplitViewColumnWidth(min: 240, ideal: 270, max: 320)
+        } detail: {
+            NavigationStack {
+                if let s = valgt {
+                    PausespillSide(s: s).id(s)
+                } else {
+                    ContentUnavailableView("Velg et spill", systemImage: "puzzlepiece")
+                }
+            }
+        }
+        .navigationSplitViewStyle(.balanced)
+        .modifier(PausespillRamme(farge: farge))
+        .onChange(of: valgt) { _, ny in if ny != nil { kolonne = .detail } }
+        #if os(iOS)
+        // Tilbake til lista på den ytre skjermen: da er det lista han skal komme tilbake til neste gang
+        .onChange(of: kolonne) { _, ny in if ny == .sidebar, bredde == .compact { valgt = nil } }
+        #endif
+    }
+}
+
+// MARK: - Felles hjelpere
 
 /// En liten grønn linje når et spill er vunnet – ingen popup som står i veien.
 struct PausespillFeiring: View {

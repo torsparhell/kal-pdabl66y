@@ -293,7 +293,7 @@ iPhone 1.5.43, Mac 1.1.38 og nettsiden. Tors måte å sortere (triage) på.
 - **Avkryssing:** haken fylles og spretter, tittelen strekes over og blekner, raden står ca. ett sekund og glir ut – også på kortene. Kortene er med i listeanimasjonen, og et kort med et valg som venter på Ferdig blir stående på plassen sin.
 - **Claude foreslår:** trykk på et valgt forslag angrer det; ✕ på hvert forslag forkaster det (sveip gjør det samme). «mandag 21.12» vises som «i dag». Lenker med engangskode (…/auth?code=) åpner forsiden i stedet, og knappen blir stående etter trykk.
 - **Ajour-pila** synes alltid (→ når datoen står stille eller det mangler historikk).
-- **Pausespill** (`felles/Pausespill`): Ordet, Sudoku, Bokstavbrikker, 2048, Minesveiper. Bare iPhone og Mac – ikke nettsiden.
+- **Pausespill** (`felles/Pausespill`): Ordet, Sudoku, Bokstavbrikker, 2048, Minesveiper. Bare iPhone og Mac – ikke nettsiden. Fra 22.12.2026 eier appen Spill spillene (`spill-ios/DESIGN.md`); Gjøreliste viser dem som før, og fremgangen er felles på samme enhet.
 - **Runde 2 samme dag (skisser godkjent kl. 12:12):** «Ikke nå»-menyen (se GJELDER NÅ). Uka fra kalenderen glir ned under avtale-oppgaver i lista (`UkeLinje` + `UkeKort`), og viser uka rundt datoen Claude foreslår (før: feil uke). Innstillinger › Lista › Ukevisning: I lista og i oppgaven / Bare i lista / Bare i oppgaven, og hvilke kalendere som tas med (lagres på enheten). Utkastet som hører til oppgaven vises i høyre rute/oppgavearket (`UtkastKort`, edge `gjoreliste-utkast`, leser Gmail-kladdene). Mac: «Dagens hjemmeting» legges sammen når kalenderen sier møte eller kontordag (`oppdaterBorte`), med «Vis N hjemmeting».
 
 ## GJELDER NÅ – Klar til å trykke (flyttet ordrett 21.12.2026 fra sammendraget øverst, for taket)

@@ -34,6 +34,7 @@ FAMILIER = {
     "vaner": ["vaner-android"],
     "ro": ["ro-ios"],
     "handle": ["handle-ios", "handle-mac", "handle-android"],
+    "spill": ["spill-ios", "spill-mac"],
     "chrome": ["chrome", "chrome-side"],
     "felles": ["felles"],
     "supabase": ["supabase"],
