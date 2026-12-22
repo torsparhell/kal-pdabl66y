@@ -75,8 +75,8 @@ og står under Innstillinger → Generelt.
 - **Samtaler** vises som kort: de andre e-postene i samtalen står som én linje hver over og under – klikk for å lese.
 - **Ctrl+K** åpner kommandosenteret: skriv det du vil gjøre («svar», «arkiv», «sendt»), piltaster og Enter.
 - **Dobbeltklikk** på en e-post åpner den i eget vindu, med de samme knappene.
-- **Lista blir stående** der du var: henting og ny e-post flytter den aldri, og Brev åpner i samme postkasse og på
-  samme sted som da du lukket den.
+- **Lista blir stående** der du var: henting og ny e-post flytter den aldri, og Brev åpner alltid i Innboks,
+  på samme sted i lista som da du lukket den.
 
 Kladder lagres også i Kladd-mappa på serveren når skrivevinduet lukkes (20.12.2026). Bilder du limer eller drar inn i teksten, settes inn der markøren står (22.12.2026); andre filer legges ved. Ikke ennå: «Send senere» og påminnelser, merke som besvart, søk på serveren, Utsett, Filtre.
 

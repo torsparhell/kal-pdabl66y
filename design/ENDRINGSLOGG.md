@@ -1300,3 +1300,4 @@ Hele beskrivelsen: `brev-windows/DESIGN.md` «Ni ting uten skisse». Ikke prøvd
 
 ## 22.12.2026 – Budsjett iOS 0.4.9 / Mac 1.0.15: «Bruk alltid for» er av fra start
 - «Bruk alltid for «…»» og «Husk valget» er av fra start på iPhone, som på Mac. Mac forklarer på og av når pekeren holdes over bryteren (Tor 22.12.2026). Angre: sett `husk = true` i TransaksjonEditor.swift og ForslagView.swift.
+- Brev Windows og Mac 22.12.2026: åpner alltid i Innboks, ikke i postkassen som var i bruk sist (Tor 22.12.2026). Angre: revert «åpner alltid i Innboks».

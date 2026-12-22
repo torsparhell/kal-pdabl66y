@@ -16,14 +16,13 @@ namespace Brev.Win.Views
     /// Hovedsiden: hvor i lista du er (Tor 13.12.2026: «aldri aldri aldri bytt hvor på en side jeg ser når appen
     /// åpner»). Ny e-post, henting og at vinduet får fokus igjen flytter aldri lista – e-posten øverst blir stående
     /// (ItemsStackPanel med KeepItemsInView i HovedSide.xaml). Hver postkasse husker sin plass, og ved omstart
-    /// åpnes samme postkasse rullet til samme e-post.
+    /// åpnes Innboks (Tor 22.12.2026) rullet til samme e-post.
     /// </summary>
     public sealed partial class HovedSide
     {
         private readonly Dictionary<Postkasse, string> _toppPerPostkasse = new Dictionary<Postkasse, string>();
         private DispatcherQueueTimer? _rulleKlokke;
         private ScrollViewer? _rulleflate;
-        private string? _gjenopprettTopp;
 
         private void SettOppRulling()
         {
@@ -79,6 +78,10 @@ namespace Brev.Win.Views
                         Skrivevindu.LukkAlle();
                         Lesevindu.LukkAlle();
                     }
+                    else
+                    {
+                        TilInnboks();
+                    }
                 };
             }
             catch (Exception feil)
@@ -89,26 +92,32 @@ namespace Brev.Win.Views
 
         private bool _koblet;
 
-        /// <summary>Ved oppstart: samme postkasse som sist (ikke enkeltmapper – de står ikke i menyen før kontoen foldes ut).</summary>
+        /// <summary>
+        /// Ved oppstart: alltid Innboks (Tor 22.12.2026: «Brev skal alltid åpne i Innboks»), rullet dit den sto sist.
+        /// </summary>
         private void GjenopprettPostkasse()
         {
-            Postkasse? sist = Innstillinger.Felles.SistePostkasse;
-            _gjenopprettTopp = Innstillinger.Felles.SisteToppId;
-            if (sist == null || sist.Type == PostkasseType.Mappe)
+            if (Equals(Innstillinger.Felles.SistePostkasse, Postkasse.SamletInnboks) && Innstillinger.Felles.SisteToppId is string topp)
+            {
+                _toppPerPostkasse[Postkasse.SamletInnboks] = topp;
+            }
+        }
+
+        /// <summary>
+        /// X skjuler Brev i kurven. Neste gang den hentes fram, er det som å åpne Brev: i Innboks.
+        /// Sto du alt i Innboks, blir alt stående, også en åpen e-post.
+        /// </summary>
+        private void TilInnboks()
+        {
+            if (_postkasse == Postkasse.SamletInnboks)
             {
                 return;
             }
-            if (sist.KontoId is Guid id && Epost.Finn(id) == null)
+            if (_leserApen)
             {
-                return;
+                LukkLeser();
             }
-            _postkasse = sist;
-            PostkasseTittel.Text = sist.Tittel;
-            _postkasseHenter = !sist.ErFraInnboksen && sist.Type != PostkasseType.Utboks;
-            if (_gjenopprettTopp != null)
-            {
-                _toppPerPostkasse[sist] = _gjenopprettTopp;
-            }
+            GaaTil(Postkasse.SamletInnboks);
         }
 
         /// <summary>Etter at lista er fylt: rull til e-posten som sto øverst sist (én gang per postkasse).</summary>
@@ -206,12 +215,12 @@ namespace Brev.Win.Views
             return null;
         }
 
-        /// <summary>Lagrer postkassen og e-posten øverst, så Brev åpner samme sted neste gang.</summary>
+        /// <summary>Lagrer e-posten øverst i Innboks, så Brev åpner samme sted i den neste gang.</summary>
         private void LagreRulling()
         {
             Innstillinger innst = Innstillinger.Felles;
-            Postkasse lagre = _postkasse;
-            string? topp = _toppPerPostkasse.TryGetValue(_postkasse, out string? id) ? id : null;
+            Postkasse lagre = Postkasse.SamletInnboks;
+            string? topp = _toppPerPostkasse.TryGetValue(lagre, out string? id) ? id : null;
             if (Appmapper.ErProveutgave || (Equals(innst.SistePostkasse, lagre) && innst.SisteToppId == topp))
             {
                 return;
