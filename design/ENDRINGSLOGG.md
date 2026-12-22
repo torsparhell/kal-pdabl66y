@@ -1320,3 +1320,7 @@ Brev 0.236 / 0.194, Almanakk 0.13.74 / 0.11.68, Budsjett 0.4.11 / 1.0.17, Jobb 0
 ## 22.12.2026 – Gjøreliste: «N/A» i Ajour-brikken er borte (Tor kl. 10:24 og 10:31)
 - Vokser bunken, står det «Ajour: 4 til om dagen» med det ekte tallet, og den lange linja «Du må gjøre 4 til om dagen for å komme ajour.» iPhone, Mac, nettsiden, widgetene og klokka.
 - Angre: revert commiten «Gjøreliste iPhone 1.6.18».
+
+## 22.12.2026 – Brev iOS 0.238 / Mac 0.196: raskt søk og Slett for hele samtalen
+- Søket ser ut som før. Treffene kommer mens du skriver, også fra teksten i e-posten og uten nett, og samme e-post vises aldri to ganger.
+- «Slett» i en åpen e-post på iPhone tar hele samtalen, som «Arkiver» (Tor 22.12.2026). Angre: revert «Brev iOS 0.238 / Mac 0.196».

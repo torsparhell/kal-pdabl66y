@@ -245,7 +245,7 @@ Søkefeltet står i topplinjen til høyre for «Innboks» (eget felt fra 0.13, s
 - Mens du skriver, får søkefeltet hele linjen (mappen står i «Innboks | Alle mapper» rett under).
 - «Ingen treff» legger seg ikke lenger oppå forslagene mens du skriver.
 
-## Raskt søk (0.38)
+## Raskt søk (0.38) – erstattet av «Søk på enheten» (0.238)
 - Brev har en søkeindeks på telefonen med emne, avsender, mottakere og dato for all e-post de siste 31 dagene (innboks, arkiv, sendt og kladd; Gmail: «Alle e-poster»). Treffene derfra vises med en gang du skriver.
 - Serveren spørres når du har sluttet å skrive i et lite øyeblikk, og fyller på med eldre treff og treff i selve teksten.
 - Indeksen hentes på nytt i bakgrunnen høyst hvert 20. minutt (ved oppdatering og når du begynner å søke). Slettet e-post tas ut med en gang.
@@ -266,7 +266,7 @@ Søkefeltet står i topplinjen til høyre for «Innboks» (eget felt fra 0.13, s
 ## Raskere søk og Send senere fra serveren (0.41)
 - **Søket husker**: resultatene for de siste søkene ligger i minnet. Bytter du mellom «Innboks» og «Alle mapper», står lista der med en gang, og serveren spørres ikke på nytt de neste 5 minuttene.
 - **Treff fra hver konto vises så snart de kommer**, uten at noe forsvinner og kommer tilbake.
-- **Søkeindeksen dekker hele siste år** (var 31 dager). Hele året hentes én gang i døgnet; ellers fylles bare de siste dagene på.
+- (Erstattet i 0.238) **Søkeindeksen dekker hele siste år** (var 31 dager). Hele året hentes én gang i døgnet; ellers fylles bare de siste dagene på.
 - **Forhåndsvisning**: tas fra e-post som er lagret på telefonen; de øverste som mangler hentes samtidig (ikke én og én) og lagres.
 - **Søkefeltet** får egen linje i full bredde mens du søker. Resultatene er delt inn i I dag, I går, Denne uken … og eldre år under årstallet.
 - **Send senere sendes av serveren** (brev-push, hvert minutt), også når telefonen sover. E-posten legges i tabellen `brev_planlagt` i Supabase til den er sendt, og selve innholdet slettes der når den er sendt. Du får et varsel «Sendt». Send nå / Rediger / Slett i Utboks tar den tilbake fra serveren først. Går opplastingen ikke (uten nett eller ikke innlogget i gjørelista), sender telefonen selv som før.
@@ -398,3 +398,20 @@ Design: claude.ai/artifact/GPzef1AfaoBWHcCaeWd6Gq (raden «Ryddigere e-post»).
 
 ## Velg flere e-poster (0.165, Tor 12.12.2026)
 - «Innboks ⌄» → «Velg»: trykk på radene for å velge, og bruk Slett, Lest, Flytt eller Arkiver i søylen. «Ferdig» avslutter. Én angre-boble angrer alle. Se `brev-ios/DESIGN.md` (skisse 9).
+
+## Søk på enheten, Gmails søkemotor og ingen doble (0.238 / Mac 0.196, Tor 22.12.2026)
+**Hvorfor søket var tregt**
+- Søket brukte samme tilkobling som innboksen og sto i kø bak forhåndsvisninger og nedlasting av hele e-poster med vedlegg.
+- Hver mappe ble søkt to ganger (siste 35 dager, så alt), og hele hodet ble hentet for hvert treff.
+- Årsindeksen ble hentet med 200 hele hoder per kommando. SwiftMail gir hver kommando 10 sekunder; rakk én bit ikke fram, ble hele mappa kastet.
+- «De siste 1000» fantes (fra 21.12) og ble brukt, men gikk på innboksens tilkobling, bare mens appen var åpen, og søket så bare dem som også sto i årsindeksen.
+
+**Slik er det nå**
+- `Epostindeks` (SQLite med FTS5): emne, fra, til, kopi, vedleggsnavn og brødtekst for innboks, arkiv, sendt og kladd i alle kontoene, alle år. Ordstart i teksten, hvor som helst i ordet i overskriftene. Ligger i `Application Support/brev-indeks`, kryptert av iOS' filbeskyttelse (Mac: FileVault), utenfor iCloud-kopien. Slettes kontoen, slettes innholdet også fra fila.
+- `Indeksbygger` fyller den på en egen tilkobling. Det nyeste og siste 30 dagers tekst: også på mobilnett (ikke Lav datamodus). Eldre: bare på wifi, uten strømsparing, nyeste først. Om natta på lader (`no.sparhell.brev.indeks`). Stopper ved 700 MB på iPhone og 3 GB på Mac, eller når det er under 3 GB ledig.
+- Slettet og flyttet e-post tas ut ved å sammenligne UID-er: innboksen hver gang, det nyeste hvert 10. minutt, alt én gang i døgnet på wifi.
+- `GmailSok`: X-GM-RAW, samme søkemotor som gmail.com, på en liten egen tilkobling som bare kan lese. Ingen nye Google-tilganger. Svarer den ikke, brukes vanlig IMAP-søk. Andre kontoer: IMAP-søk, alle samtidig, og det avbrytes når du skriver videre.
+- `Søketreff.slåSammen`: én rad per e-post (Message-ID, ellers avsender + emne + sekund).
+- `Søkekilde`: grensesnittet for søketjenesten på Visning. `Søkekilder.ekstra` er tom, så ingenting er koblet på.
+- Tid per søk (aldri søkeordet) står i Konsoll under `no.sparhell.brev`, kategori «søk».
+- Tester: `tester/Tester/Brev/SokTester.swift`, bare oppdiktede data.
