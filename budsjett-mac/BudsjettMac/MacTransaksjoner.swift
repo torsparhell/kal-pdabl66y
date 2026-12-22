@@ -504,6 +504,7 @@ private struct DelBelopFelt: View {
         TextField("Beløp", text: $tekst)
             .onAppear { tekst = vist }
             .onChange(of: tekst) { if abs(abs(verdi) - abs(belop)) > 0.004 { belop = verdi } }
+            .onChange(of: ut) { belop = verdi }   // Utgift ↔ Inntekt: delene bytter fortegn med summen
     }
 }
 
@@ -530,6 +531,9 @@ struct MacTransaksjonEditor: View {
 
     private var belop: Double? { tolkBelop(belopTekst).map { ut ? -abs($0) : abs($0) } }
     private var rest: Double { (belop ?? 0) - deler.reduce(0) { $0 + $1.belop } }
+    /// Bankens egne tall kan ikke endres (serveren beholder dem), som på iPhone. Kunne beløpet skrives om her, ble delene
+    /// lagret etter det nye beløpet mens kjøpet beholdt det gamle (kontroll 2026-12-22-slutt-apper-4).
+    private var fraBank: Bool { eksisterende?.kilde == "bank" }
     private var alleKontoer: [Konto] { store.oversikt?.kontoer ?? [] }
     private var gyldig: Bool { belop != nil && !konto.isEmpty && !(splitt && abs(rest) > 0.004) }
     private var tilstand: String {
@@ -545,13 +549,17 @@ struct MacTransaksjonEditor: View {
                     Picker("Konto", selection: $konto) {
                         ForEach(alleKontoer) { k in Text(k.navn).tag(k.id) }
                     }
+                    .disabled(fraBank)
                     DatePicker("Dato", selection: $dato, displayedComponents: .date)
+                        .disabled(fraBank)
                     Picker("Type", selection: $ut) {
                         Text("Utgift").tag(true)
                         Text("Inntekt").tag(false)
                     }
                     .pickerStyle(.segmented)
+                    .disabled(fraBank)
                     TextField("Beløp", text: $belopTekst)
+                        .disabled(fraBank)
                     TextField("Mottaker", text: $motpart)
                     if let t = eksisterende?.tekst, !t.isEmpty, t != motpart {
                         LabeledContent("Tekst fra banken") { Text(t).foregroundStyle(.secondary).textSelection(.enabled) }

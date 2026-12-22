@@ -46,3 +46,14 @@ Deno.test("E-postkjøringen: id-er og emner", async () => {
   lik(normEmne("Sv: RE: Vs: Møte: ny tid"), "Møte: ny tid");
 });
 // balanse-ok: parentesene som mangler makker, står i tekst og mønstre med vilje
+
+Deno.test("To opptak av samme sak: begge referatene beholdes, og samme opptak byttes ut på sin plass", async () => {
+  const { medReferat, referatListe } = await hent("supabase/functions/mote-sakreferat/index.ts", ["medReferat", "referatListe"]);
+  const r = (id: string, t = "x") => ({ opptak_id: id, punkter: [{ t: 0, tekst: t }] });
+  const to = medReferat(r("1"), r("2"));   // den gamle formen (ett referat) inn
+  assert.deepEqual(referatListe(to).map((x: any) => x.opptak_id), ["2", "1"]);
+  assert.equal(to.tidligere[0].tidligere, undefined);
+  const nytt = medReferat(to, r("1", "ny"));   // første opptak fortsatte
+  assert.deepEqual(referatListe(nytt).map((x: any) => [x.opptak_id, x.punkter[0].tekst]), [["2", "x"], ["1", "ny"]]);
+  assert.equal("tidligere" in medReferat(null, r("1")), false);
+});
