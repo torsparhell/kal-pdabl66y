@@ -302,7 +302,7 @@ object Sky {
                             id: String = java.util.UUID.randomUUID().toString()): Boolean {
         val t = Konto.token(ctx) ?: return false
         val versjon = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).let { "${it.versionName} (${androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(it)})" } }.getOrDefault("")
-        val body = JSONObject().put("app", APP).put("rolle", "bruker").put("tekst", tekst).put("skjerm", skjerm).put("versjon", versjon)
+        val body = JSONObject().put("id", id).put("app", APP).put("rolle", "bruker").put("tekst", tekst).put("skjerm", skjerm).put("versjon", versjon)
         if (b64 != null) body.put("bilde", b64)
         val s = http("POST", "/rest/v1/trening_meldinger", body.toString(), t, mapOf("Prefer" to "return=minimal,resolution=ignore-duplicates"), vent = 60000)
         if (!s.ok) { no.sparhell.felles.Feillogg.logg(ctx, "Sky.sendMelding", "Meldingen ble ikke sendt (HTTP ${s.kode})"); return false }

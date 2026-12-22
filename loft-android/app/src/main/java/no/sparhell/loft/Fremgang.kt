@@ -48,10 +48,10 @@ fun FremgangFane() {
     val data by Lager.data.collectAsStateWithLifecycle()
     val d = data ?: Lager.last(ctx)
     val brukte = d.synligeOvelser.filter { o -> d.ferdigeOkter.any { k -> k.ovelser.any { it.ovelseId == o.id } } }
-    var valgtId by remember { mutableStateOf<String?>(null) }
+    var valgtId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     val valgt = brukte.firstOrNull { it.id == valgtId } ?: brukte.firstOrNull()
-    var graf by remember { mutableStateOf(Graf.KG) }
-    var periode by remember { mutableStateOf(Periode.M3) }
+    var graf by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(Graf.KG) }
+    var periode by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(Periode.M3) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
         Topp("Fremgang")

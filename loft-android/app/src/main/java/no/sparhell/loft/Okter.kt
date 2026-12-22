@@ -19,7 +19,6 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -148,7 +147,7 @@ private object Kladd {
         runCatching {
             val o = org.json.JSONObject(t)
             Utkast(o.optString("navn"), LocalDate.parse(o.getString("dato")), o.optInt("min"), Lager.ovelserFraJson(o.optJSONArray("ovelser")))
-        }.getOrNull()
+        }.getOrNull()?.takeUnless { it.navn.isBlank() && it.minutter == 0 && it.ovelser.isEmpty() } // tomme utkast fra 0.1.7
     }
     fun lagre(ctx: Context, n: String, u: Utkast) = prefs(ctx).edit().putString(n, org.json.JSONObject()
         .put("navn", u.navn).put("dato", u.dato.toString()).put("min", u.minutter).put("ovelser", Lager.ovelserJson(u.ovelser)).toString()).apply()
@@ -169,9 +168,8 @@ fun OktRedigerSkjerm(mal: Boolean, id: String?) {
     val gammelOkt = remember { if (!mal && id != null) d.okter.firstOrNull { it.id == id } else null }
     val gammelMal = remember { if (mal && id != null) d.maler.firstOrNull { it.id == id } else null }
     val kladdNokkel = Kladd.nokkel(mal, id)
-    var u by remember {
-        mutableStateOf(
-            Kladd.les(ctx, kladdNokkel) ?: when {
+    val start = remember {
+            when {
                 gammelOkt != null -> Utkast(
                     gammelOkt.navn, gammelOkt.dato,
                     runCatching { Duration.between(Instant.parse(gammelOkt.start), Instant.parse(gammelOkt.slutt!!)).toMinutes().toInt() }.getOrDefault(0),
@@ -179,12 +177,14 @@ fun OktRedigerSkjerm(mal: Boolean, id: String?) {
                 )
                 gammelMal != null -> Utkast(gammelMal.navn, LocalDate.now(), 0, gammelMal.ovelser)
                 else -> Utkast("", LocalDate.now(), 0, emptyList())
-            },
-        )
+            }
     }
+    var u by remember { mutableStateOf(Kladd.les(ctx, kladdNokkel) ?: start) }
+    // Bare det hun har endret, huskes: et urørt skjema tok ellers med seg gårsdagens dato til neste gang (22.12.2026).
+    fun lagreKladd() = if (u == start) Kladd.kast(ctx, kladdNokkel) else Kladd.lagre(ctx, kladdNokkel, u)
     var forkastet by remember { mutableStateOf(false) }
-    LaunchedEffect(u) { kotlinx.coroutines.delay(300); if (!forkastet) Kladd.lagre(ctx, kladdNokkel, u) }
-    var velgOvelse by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(u) { kotlinx.coroutines.delay(300); if (!forkastet) lagreKladd() }
+    var velgOvelse by remember { mutableStateOf(false) }
     var velgDato by remember { mutableStateOf(false) }
     val idag = LocalDate.now()
     val tittel = when { mal && id == null -> "Bygg økt"; mal -> "Rediger bygd økt"; id == null -> "Legg inn økt"; else -> "Rediger økt" }
@@ -196,7 +196,7 @@ fun OktRedigerSkjerm(mal: Boolean, id: String?) {
     Box(Modifier.fillMaxSize().background(p.flate)) {
         Column(Modifier.fillMaxSize().statusBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { Kladd.lagre(ctx, kladdNokkel, u); nav.tilbake() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Tilbake") }
+                IconButton(onClick = { lagreKladd(); nav.tilbake() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Tilbake") }
                 Text(tittel, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 TextButton(onClick = { forkastet = true; Kladd.kast(ctx, kladdNokkel); nav.tilbake() }) { Text("Avbryt", color = p.dempet) }
             }
