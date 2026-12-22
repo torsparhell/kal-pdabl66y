@@ -133,3 +133,8 @@ Tor: «Og brev på windows vil jeg drag and droppe navneboblene. Og bygg de ni t
 - Det du trykker på, går foran alt annet som venter hos kontoen: først postkassen eller e-posten du åpnet (nyeste trykk først), så vanlig henting og flytting, til slutt bakgrunnsarbeid. Bytter du postkasse før den forrige slapp til, hentes den aldri.
 - Sendt, Kladd, Arkiv og mapper du har åpnet før, står der med en gang og oppdateres stille. Sendt, Kladd og Arkiv hentes i bakgrunnen høyst hvert 5. minutt. Det du har flyttet eller slettet, kommer ikke tilbake i en husket liste. Svarer ikke én konto, står de gamle radene derfra, og de andre er ferske.
 - I loggen: linjer som starter med «Mappekø».
+
+## «Innboksen endret» med en gang (Tor 21.12.2026: «via Realtime i stedet for henting hvert 2. min», bv 34, ingen skisse)
+- Brev-lytteren merker når e-post kommer eller forsvinner fra innboksen, og Brev får beskjed med en gang (raden `brev_innboks_signal`, som bare sier når). Innboksen hentes da, høyst hvert 5. sekund.
+- Klokka er reserve: omtrent hvert 6. minutt når forbindelsen står og alle kontoene svarte sist. Ellers hvert 2. minutt som før (ingen forbindelse, en konto som feilet, eller en konto lagt til for hånd på PC-en, som lytteren ikke kjenner). Lest og festet på en annen enhet gir ikke beskjed og kommer med klokka.
+- Skjult i kurven: hvert 10. minutt som før, og med en gang vinduet vises hvis noe er endret.

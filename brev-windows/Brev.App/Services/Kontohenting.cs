@@ -19,6 +19,9 @@ namespace Brev.Win.Services
 
         public static Kontosynk Synk { get; } = new Kontosynk(Epost.Hemmeligheter);
 
+        /// <summary>Sier fra når innboksen er endret (Realtime), så det ikke må hentes hvert 2. minutt.</summary>
+        public static Innboksvakt Vakt { get; } = new Innboksvakt(ct => Synk.TilgangEllerNullAsync(ct), Logg.Info);
+
         /// <summary>Innlogget, utlogget eller kontoer hentet. Kan komme fra en hvilken som helst tråd.</summary>
         public static event EventHandler? Endret;
 

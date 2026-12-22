@@ -26,6 +26,8 @@ namespace Brev.Win.Views
     {
         /// <summary>Hvor ofte innboksen hentes mens Brev er åpen.</summary>
         private static readonly TimeSpan HenteMellomrom = TimeSpan.FromMinutes(2);
+        /// <summary>Så gammel får innboksen bli før klokka henter den når innboksvakta er tilkoblet.</summary>
+        private static readonly TimeSpan HenteReserve = TimeSpan.FromMinutes(5);
 
         /// <summary>Hvor mange av de nyeste e-postene som hentes per konto og mappe.</summary>
         private const int AntallPerKonto = 60;
@@ -40,6 +42,12 @@ namespace Brev.Win.Views
         private readonly Dictionary<string, (bool? Lest, bool? Festet, DateTime Tid)> _endretHer = new();
         private readonly Dictionary<Guid, NavigationViewItem> _kontoInnbokser = new Dictionary<Guid, NavigationViewItem>();
         private readonly DispatcherQueueTimer _hentKlokke;
+        private readonly DispatcherQueueTimer _signalKlokke;
+        private DateTime _sistHentet = DateTime.MinValue;
+        /// <summary>Sist alle kontoene svarte. Feilet én, prøver klokka igjen etter 2 minutter selv om innboksvakta er tilkoblet.</summary>
+        private DateTime _sistVellykket = DateTime.MinValue;
+        private bool _endretMensSkjult;
+        private bool _hentIgjen;
         private readonly DispatcherQueueTimer _lesKlokke;
 
         private Postkasse _postkasse = Postkasse.SamletInnboks;
@@ -98,9 +106,21 @@ namespace Brev.Win.Views
                 {
                     return;
                 }
-                _ = HentAsync();
                 _ = Kontohenting.HentAsync();   // kontosynk: høyst hvert kvarter
+                // Innboksvakta sier fra med en gang noe kommer eller flyttes. Klokka er da bare reserven,
+                // og tar det vakta ikke ser: lest og festet på en annen enhet
+                // (kontoer lagt til for hånd her på PC-en kjenner den ikke, så med dem går klokka som før)
+                if (Kontohenting.Vakt.Tilkoblet && DateTime.UtcNow - _sistVellykket < HenteReserve && Epost.Alle.All(k => k.FraServer))
+                {
+                    return;
+                }
+                _ = HentAsync();
             };
+
+            _signalKlokke = traad.CreateTimer();
+            _signalKlokke.IsRepeating = false;
+            _signalKlokke.Tick += (_, _) => _ = HentAsync();
+            Kontohenting.Vakt.Endret += () => DispatcherQueue.TryEnqueue(InnboksenEndret);
 
             _lesKlokke = traad.CreateTimer();
             _lesKlokke.Interval = TimeSpan.FromSeconds(2);
@@ -190,6 +210,7 @@ namespace Brev.Win.Views
                 GjenopprettPostkasse();
                 VisRiktigVisning();
                 _hentKlokke.Start();
+                Kontohenting.Vakt.Start();
                 Utsending.Start(DispatcherQueue);
                 Skrivevindu.GjenopprettApne();
                 _ = Kontohenting.HentAsync(tving: true);
@@ -1175,7 +1196,33 @@ namespace Brev.Win.Views
         // Henting
         // =====================================================================
 
-        /// <summary>Henter innboksen hos alle kontoene (ved oppstart, hvert 2. minutt og med F5).</summary>
+        /// <summary>
+        /// Innboksvakta: e-post er kommet eller borte. Hentes med en gang, men høyst hvert 5. sekund når mye skjer
+        /// på rad. Pågår en henting alt, kan den ha sett innboksen før endringen – da hentes det én gang til etterpå.
+        /// </summary>
+        private void InnboksenEndret()
+        {
+            // Skjult i kurven ser ingen lista: vent til vinduet vises igjen (klokka henter uansett hvert 10. minutt)
+            if (!VinduetSynlig())
+            {
+                _endretMensSkjult = true;
+                return;
+            }
+            if (_henter)
+            {
+                _hentIgjen = true;
+                return;
+            }
+            if (_signalKlokke.IsRunning)
+            {
+                return;
+            }
+            TimeSpan vent = TimeSpan.FromSeconds(5) - (DateTime.UtcNow - _sistHentet);
+            _signalKlokke.Interval = vent > TimeSpan.FromMilliseconds(100) ? vent : TimeSpan.FromMilliseconds(100);
+            _signalKlokke.Start();
+        }
+
+        /// <summary>Henter innboksen hos alle kontoene (ved oppstart, når innboksvakta sier fra, med F5, og av klokka som reserve).</summary>
         private async Task HentAsync()
         {
             IReadOnlyList<Account> kontoer = Epost.Alle;
@@ -1185,6 +1232,8 @@ namespace Brev.Win.Views
             }
             _henter = true;
             DateTime startet = DateTime.UtcNow;
+            _sistHentet = startet;
+            _endretMensSkjult = false;
             OppdaterTomTilstand();
 
             try
@@ -1192,6 +1241,10 @@ namespace Brev.Win.Views
                 UnifiedInbox svar = await Epost.Tjeneste.FetchUnifiedInboxAsync(kontoer, AntallPerKonto);
                 _innboks = svar.Messages.ToList();
                 _innboksFeil = svar.Failures;
+                if (svar.Failures.Count == 0)
+                {
+                    _sistVellykket = startet;
+                }
 
                 // Regler som trenger teksten i e-posten (serveren kjører de andre selv) – som på iPhone
                 await Regelverk.HentHvisGammelAsync();
@@ -1246,6 +1299,11 @@ namespace Brev.Win.Views
             {
                 _henter = false;
                 _forsteHentingFerdig = true;
+                if (_hentIgjen)
+                {
+                    _hentIgjen = false;
+                    InnboksenEndret();
+                }
             }
 
             if (_postkasse.ErFraInnboksen)
@@ -1292,7 +1350,7 @@ namespace Brev.Win.Views
         /// </summary>
         internal static void VinduetVises()
         {
-            if (Aktiv is HovedSide side && KomFramFraKurven(side))
+            if (Aktiv is HovedSide side && (KomFramFraKurven(side) | side._endretMensSkjult))
             {
                 _ = side.HentAsync();
             }
