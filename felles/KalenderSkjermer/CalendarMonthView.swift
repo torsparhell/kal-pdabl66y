@@ -24,6 +24,9 @@ struct CalendarMonthView: View {
     /// Invitasjon som ikke står i kalenderen (Brev), vist i tydelig farge
     var proposal: ProposedEvent? = nil
     @Environment(\.horizontalSizeClass) private var bredde
+    /// Måneden går under søylen, helt ut til skjermkanten (Tor 22.12.2026). Av = ruta stopper før søylen, som før.
+    @AppStorage(MaanedTilKanten.nokkel) private var tilKanten = true
+    @Environment(\.displayScale) private var skala
     /// Dagen som vises til høyre på den indre skjermen (eies av RootView, så «+» i søylen bruker den)
     @Binding var valgtDag: Date
     /// Hendelse som skal åpnes med en gang (fra widgeten i Almanakk, Tor 7.12.2026). Brev bruker den ikke.
@@ -74,6 +77,8 @@ struct CalendarMonthView: View {
             GeometryReader { geo in
             // Høyden deles likt på antall uker, så skjermen alltid viser hele uker (også nederst)
             let rowHeight = geo.size.height / CGFloat(max(2, settings.visibleWeeks))
+            // Plassen søylen tar. Bare bakgrunnen og strekene tegnes der – dagene beholder bredden og plassen sin.
+            let kant = tilKanten && bredde != .regular ? geo.safeAreaInsets.trailing : 0
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(Self.weeks, id: \.self) { monday in
@@ -89,19 +94,31 @@ struct CalendarMonthView: View {
                                     else { openEvent = EventRef(id: e.id) }
                                 },
                                 proposal: proposal,
-                                onOpen: { openEvent = EventRef(id: $0.id) })
+                                onOpen: { openEvent = EventRef(id: $0.id) },
+                                kant: kant)
                         .id(monday)
                     }
                 }
                 .scrollTargetLayout()
+                .frame(width: geo.size.width)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 // Trykk på toppen av skjermen skal ikke rulle til 1970 (Tor 21.12.2026)
                 .ingenRullTilTopp()
             }
             // Snapper til hele uker når du slipper, som i Fantastical
             .scrollTargetBehavior(.viewAligned(limitBehavior: .never))
             .scrollPosition(id: $topWeek, anchor: .top)
-            .frame(height: geo.size.height)
+            .frame(width: geo.size.width + kant, height: geo.size.height)
             .clipped()
+            // Streken under ukedagene fortsetter ut til kanten
+            .overlay(alignment: .topTrailing) {
+                if kant > 0 {
+                    Rectangle().fill(Color(.separator))
+                        .frame(width: kant, height: 1 / skala)
+                        .offset(y: -1 / skala)
+                        .allowsHitTesting(false)
+                }
+            }
             .refreshable { await calendar.reload(around: visibleMonth) }
             }
             // Ukene går helt ned til skjermkanten (under hjem-streken), som i Fantastical
@@ -334,6 +351,14 @@ struct AapneHendelse: Equatable {
 
 // MARK: Uke og dag
 
+/// Innstillingen «Måneden helt ut til kanten» (Tor 22.12.2026). Samme bryter i Almanakk og Brev; på som standard.
+struct MaanedTilKanten: View {
+    static let nokkel = "kalenderMaanedTilKanten"
+    @AppStorage(MaanedTilKanten.nokkel) private var paa = true
+
+    var body: some View { Toggle("Måneden helt ut til kanten", isOn: $paa) }
+}
+
 /// Mål for linjene i en dagsrute
 enum CellMetrics {
     static let header: CGFloat = 30
@@ -383,6 +408,8 @@ struct WeekRow: View {
     var dimOthers = false
     /// «Åpne» i menyen ved langt trykk: alltid selve hendelsen (Tor 15.12.2026). nil = som vanlig trykk.
     var onOpen: ((CalEvent) -> Void)? = nil
+    /// Bredden på søylen når måneden skal gå under den (0 = uka stopper ved søndag)
+    var kant: CGFloat = 0
     @EnvironmentObject var calendar: CalendarStore
     @Environment(\.colorScheme) private var scheme
 
@@ -490,7 +517,32 @@ struct WeekRow: View {
         }
         }
         .frame(height: height)
-        .overlay(alignment: .bottom) { Rectangle().fill(Color(.separator).opacity(0.6)).frame(height: 0.5) }
+        // Søndagens bakgrunn og månedsstreken fortsetter under søylen
+        .overlay(alignment: .trailing) {
+            if kant > 0 {
+                let sondag = days[6]
+                Rectangle()
+                    .fill(CalendarMath.sameMonth(sondag, displayedMonth) ? Color(.systemBackground) : Color(.secondarySystemBackground))
+                    .overlay { MonthBorder(edges: showsMonthBorder ? monthBorder(sondag, index: 6) : []) }
+                    .frame(width: kant, height: height)
+                    .offset(x: kant)
+                    .allowsHitTesting(false)
+            }
+        }
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(Color(.separator).opacity(0.6)).frame(height: 0.5).padding(.trailing, -kant)
+        }
+    }
+
+    /// Vaktbåndene over midnatt står litt til venstre for midten av vakta, så «Kveld» akkurat får plass på søndager
+    /// (Tor 22.12.2026). I dagbredder: ca. 6–7 punkter. Bare iPhone – på Mac er dagene brede nok.
+    static let vaktNudge = 0.12
+
+    /// Flytter plassen fra `Nattbaand` til venstre. Den er alt klippet til uka, så den hele bredden (én dag) regnes ut
+    /// igjen først – ellers ville båndet på søndag bare flyttet seg i stedet for å bli bredere.
+    static func nudget(_ p: (fra: Double, til: Double)) -> (fra: Double, til: Double) {
+        let start = (p.fra > 0 ? p.fra : p.til - 1) - vaktNudge
+        return (max(0, start), min(7, start + 1))
     }
 
     /// Fordeler båndene på linjer, så de ikke overlapper (lengste først)
@@ -503,7 +555,7 @@ struct WeekRow: View {
                 seen.insert(e.id)
                 if let monday, !e.isProposal, Nattbaand.gjelder(e, kalenderNavn: kalenderNavn(e)) {
                     // Nattevakt i Jobb-kalenderen: én dag bred, midtstilt over midnatt
-                    let p = Nattbaand.plass(e, forsteDag: monday)
+                    let p = nudget(Nattbaand.plass(e, forsteDag: monday))
                     guard p.til > p.fra else { continue }
                     let first = max(0, Int(p.fra.rounded(.down)))
                     let last = min(6, Int(p.til.rounded(.up)) - 1)

@@ -77,6 +77,7 @@ struct SettingsView: View {
                         LabeledContent("Uker på skjermen", value: "\(settings.visibleWeeks)")
                     }
                     Toggle("Skjul bursdager", isOn: $settings.hideBirthdays)
+                    MaanedTilKanten()
                     Toggle("Liste-knapp i søylen", isOn: $listeKnapp)
                         .onChange(of: listeKnapp) { _, paa in
                             if !paa { visning = AlmanakkVisning.maned.rawValue }
@@ -84,7 +85,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Månedsvisning")
                 } footer: {
-                    Text("**Færre uker** gir plass til flere hendelser per dag.\n**Bursdager** er hendelser med «bursdag» i navnet eller beskrivelsen.\n**Liste-knappen** bytter mellom måned og liste.")
+                    Text("**Færre uker** gir plass til flere hendelser per dag.\n**Bursdager** er hendelser med «bursdag» i navnet eller beskrivelsen.\n**Helt ut til kanten** lar måneden gå under knappene til høyre.\n**Liste-knappen** bytter mellom måned og liste.")
                 }
 
                 // Tor 7.12.2026: velg hvordan klokkeslettene står i ukevisningen på klokka

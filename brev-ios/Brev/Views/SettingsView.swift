@@ -191,6 +191,7 @@ struct SettingsView: View {
             } label: {
                 Text("Kalendere")
             }
+            MaanedTilKanten()
         } header: {
             Text("Kalender")
         } footer: {
