@@ -1,171 +1,147 @@
 #!/usr/bin/env python3
-"""Velger byggemaskin for et Apple-bygg: MacBooken (runnerne torsmbp*) eller GitHub (xcode-27). Tor 2.12.2026.
+"""Velger byggemaskin for Apple-bygg: MacBooken (runnerne torsmbp*) eller GitHub (xcode-27). Tor 2.12.2026, ny beregning 22.12.2026.
 
-Regelen: bygg der det blir FERDIG først.
-- Er en Mac-runner på og ledig: Macen med en gang.
-- Er alle Mac-runnerne opptatt: estimer når en blir ledig (ut fra hvor lenge byggene som kjører
-  pleier å ta på Macen) og sammenlign «vent + byggetid på Macen» med «kø + byggetid på GitHub».
-  Lønner det seg å vente, venter vi her (på en gratis ubuntu-maskin) og ser på nytt hvert 20. sekund.
-  Blir en Mac ledig: Macen. Blir det ikke lenger lønnsomt å vente, eller Macen går av nett: GitHub.
-- Køen ligger altså her, ikke hos GitHub: et bygg blir aldri stående og vente på en Mac som har sovnet.
-- Byggetidene måles fra de siste vellykkede byggene (GitHub-API-et), per workflow og per maskin.
-- Feiler noe (token mangler, API-et svarer ikke): GitHub. Bygget stopper aldri av den grunn.
+Regelen: hver app bygges der den blir FERDIG først. Regnestykket (tid per app, køen på Macen, GitHubs faktiske kø) står i
+maskinmodell.py. Et prøvebygg med flere apper kan deles mellom Macen og GitHub.
+Alltid GitHub: [ikke-mac] i commit-meldingen (Tor sitter i møte), Macen av eller uten nett, og bygg opplastingskøen eller en
+planlagt jobb starter (ingen har sjekket om Tor sitter i møte).
+Holder ikke anslaget, flytter mac-vakt.py kjøringen – høyst én gang. Et flyttet bygg kjennes igjen her og går dit det skal.
+Feiler lesingen av køen: Macen når den er ledig, ellers GitHub. Bygget stopper aldri av den grunn.
 
-Skriver runs_on og mac til $GITHUB_OUTPUT og en kort forklaring til $GITHUB_STEP_SUMMARY.
-Miljø: GH_TOKEN (RUNNER_TOKEN, Administration: read), REPO, WORKFLOW (filnavnet, f.eks. brev-ios.yml), RUN_ID.
+Miljø: RUNNER_TOKEN (Administration: read), ACTIONS_TOKEN (github.token), REPO, WORKFLOW, RUN_ID, og for prøvebygg APPER (JSON).
+Skriver til $GITHUB_OUTPUT: runs_on og mac (vanlige bygg), apper med runs_on per app (prøvebygg), flytt (ja = mac-vakt kan
+flytte den), anslag_mac og anslag_github (minutter til siste jobb bør ha startet).
+
+  python3 .github/scripts/velg-maskin.py --selvtest
 """
-import datetime as dt, json, os, sys, time, urllib.request
+import json, os, sys
 
-MAC_ETIKETTER = '["self-hosted","macOS","ARM64"]'
-GITHUB = '"xcode-27"'
-STANDARD_MAC = 4.0      # min, når vi ikke har målinger
-STANDARD_GITHUB = 12.0  # min, inkl. vanlig kø hos GitHub
-GITHUB_KO = 2.0         # min, typisk ventetid på en GitHub-Mac
-MAKS_VENT = 25 * 60     # sek, aldri vent lenger enn dette her
-SJEKK = 60              # sek mellom hver ny vurdering (20 s ga for mange API-kall mot rate-grensen, gjennomgang 21.12.2026)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import maskinmodell as M
 
-REPO = os.environ.get("REPO", "")
-WF = os.environ.get("WORKFLOW", "")
-RUN_ID = os.environ.get("RUN_ID", "")
-TOKEN = os.environ.get("GH_TOKEN", "")
-API = "https:" + "//api.github.com/repos/" + REPO
+MERKER = {"mac": ["self-hosted", "macOS", "ARM64"], "github": "xcode-27"}
+NAVN = {"mac": "MacBooken (torsmbp)", "github": "GitHub (xcode-27)"}
+BOT = "github-actions[bot]"
 
 
-def get(sti, auth=True):
-    h = {"Accept": "application/vnd.github+json", "User-Agent": "velg-maskin"}
-    if auth and TOKEN:
-        h["Authorization"] = "Bearer " + TOKEN
-    with urllib.request.urlopen(urllib.request.Request(API + sti, headers=h), timeout=20) as r:
-        return json.load(r)
-
-
-def tid(s):
-    return dt.datetime.fromisoformat(s.replace("Z", "+00:00")) if s else None
-
-
-def er_mac(job):
-    return (job.get("runner_name") or "").startswith("torsmbp")
-
-
-def byggejobb(jobs):
-    return [j for j in jobs if j.get("name") not in ("velg-maskin", "mac-vakt")]
-
-
-# --- Målte byggetider (minutter) per workflow og maskin -------------------------------------------
-_snitt = {}
-
-
-def snitt(wf_fil):
-    """(mac_min, github_min) for en workflow, ut fra de siste vellykkede byggene."""
-    if wf_fil in _snitt:
-        return _snitt[wf_fil]
-    mac, gh = [], []
-    try:
-        runs = get(f"/actions/workflows/{wf_fil}/runs?status=success&per_page=8")["workflow_runs"]
-        for r in runs:
-            for j in byggejobb(get(f"/actions/runs/{r['id']}/jobs")["jobs"]):
-                if j.get("started_at") and j.get("completed_at"):
-                    m = (tid(j["completed_at"]) - tid(j["started_at"])).total_seconds() / 60
-                    (mac if er_mac(j) else gh).append(m)
-    except Exception as e:
-        print(f"Fikk ikke målt byggetider for {wf_fil}: {e}")
-    med = lambda v, std: sorted(v)[len(v) // 2] if v else std
-    _snitt[wf_fil] = (med(mac, STANDARD_MAC), med(gh, STANDARD_GITHUB))
-    return _snitt[wf_fil]
-
-
-# --- Hva Macen holder på med nå --------------------------------------------------------------------
-def mac_runnere():
-    data = get("/actions/runners?per_page=100")["runners"]
-    return [r for r in data if r["name"].startswith("torsmbp") and r["status"] == "online"]
-
-
-def mac_belastning():
-    """Liste over Mac-jobber som kjører (med gjenstående minutter) og som står i kø hos GitHub for Macen."""
-    kjorer, ko = [], []
-    for status in ("in_progress", "queued"):
-        for r in get(f"/actions/runs?status={status}&per_page=50")["workflow_runs"]:
-            if str(r["id"]) == RUN_ID:
-                continue
-            wf_fil = (r.get("path") or "").split("/")[-1]
-            for j in byggejobb(get(f"/actions/runs/{r['id']}/jobs")["jobs"]):
-                mac_min = snitt(wf_fil)[0] if wf_fil else STANDARD_MAC
-                if j["status"] == "in_progress" and er_mac(j):
-                    gatt = (dt.datetime.now(dt.timezone.utc) - tid(j["started_at"])).total_seconds() / 60
-                    kjorer.append(max(0.5, mac_min - gatt))
-                elif j["status"] == "queued" and "self-hosted" in (j.get("labels") or []):
-                    ko.append(mac_min)
-    return kjorer, ko
-
-
-def mac_ferdig_om(antall_runnere, egen_mac):
-    """Estimert tid (min) til dette bygget er ferdig på Macen, hvis det stiller seg i kø nå."""
-    kjorer, ko = mac_belastning()
-    ledig = sorted(kjorer + [0.0] * max(0, antall_runnere - len(kjorer)))[:antall_runnere] or [0.0]
-    for m in ko:                      # byggene som allerede står i kø for Macen går først
-        ledig.sort()
-        ledig[0] += m
-    ledig.sort()
-    return ledig[0], ledig[0] + egen_mac, len(kjorer), len(ko)
-
-
-def skriv(valg, mac, grunn):
-    print(grunn)
-    # Samme linje i loggen som i sammendraget, så «grep Byggemaskin» virker (notater-review 10.12.2026).
-    print(f"Byggemaskin: {'MacBooken (torsmbp)' if mac else 'GitHub (xcode-27)'} – {grunn}")
-    with open(os.environ.get("GITHUB_OUTPUT", "/dev/null"), "a") as f:
-        f.write(f"runs_on={valg}\nmac={'true' if mac else 'false'}\n")
-    with open(os.environ.get("GITHUB_STEP_SUMMARY", "/dev/null"), "a") as f:
-        f.write(f"Byggemaskin: {'MacBooken (torsmbp)' if mac else 'GitHub (xcode-27)'} – {grunn}\n")
-
-
-def ikke_mac():
-    """Grunn til å bygge på GitHub uansett, eller None.
-    - Commit-meldingen inneholder [ikke-mac]: MacBooken skal være stille (Tor 9.12.2026: i møter).
-    - Bygget er startet på nytt av mac-vakt.py fordi forrige ble stående i kø på Macen (12.12.2026), eller av
-      opplastingskøen (opplasting.py, 22.12.2026)."""
-    if not RUN_ID:
-        return None
-    try:
-        run = get("/actions/runs/" + RUN_ID)
-        if "[ikke-mac]" in ((run.get("head_commit") or {}).get("message") or ""):
-            return "[ikke-mac] i commit-meldingen – Macen skal være stille"
-        if run.get("event") == "workflow_dispatch" and (run.get("triggering_actor") or {}).get("login") == "github-actions[bot]":
-            return "startet av Mac-vakta (bygget sto i kø på Macen), opplastingskøen eller en planlagt jobb"
-    except Exception:
-        pass
+def flyttet_til(run, tidligere, jobber_i):
+    """Er denne kjøringen en flytting mac-vakt nettopp startet? Gir "mac", "github" eller None.
+    Forrige kjøring i workflowen er da uferdig eller avbrutt nå nettopp, og var ikke selv startet av en bot."""
+    for r in sorted(tidligere, key=lambda r: -r["id"]):
+        if r["id"] >= run["id"]:
+            continue
+        nylig = r["status"] != "completed" or (r.get("conclusion") == "cancelled" and
+                                               M.minutter(M.tid(r["updated_at"]), M.tid(run["created_at"])) < 3)
+        if not nylig or (r.get("triggering_actor") or {}).get("login") == BOT:
+            return None
+        steder = [M.sted(j) for j in jobber_i(r) if M.sted(j)]
+        return {"mac": "github", "github": "mac"}[steder[0]] if steder else None
     return None
 
 
+def tvunget(run):
+    """(sted, grunn) når valget er gitt på forhånd, ellers None."""
+    if "[ikke-mac]" in ((run.get("head_commit") or {}).get("message") or ""):
+        return "github", "[ikke-mac] i commit-meldingen, Macen skal være stille"
+    if run.get("event") == "workflow_dispatch" and (run.get("triggering_actor") or {}).get("login") == BOT:
+        til = flyttet_til(run, M.hent(f"/actions/workflows/{M.apple(run)}/runs?per_page=6")["workflow_runs"],
+                          lambda r: M.hent(f"/actions/runs/{r['id']}/jobs?per_page=100")["jobs"])
+        if til:
+            return til, "flyttet av Mac-vakta, fordi det gikk for sent der den sto"
+        return "github", "startet av opplastingskøen eller en planlagt jobb"
+    return None
+
+
+def velg(apper, slag):
+    """{app: (sted, ferdig om, start om)}, grunn, kan flyttes."""
+    alt = lambda s: {a: (s, 0.0, 0.0) for a in apper}
+    run = None
+    try:
+        run = M.hent("/actions/runs/" + os.environ["RUN_ID"])
+        t = tvunget(run)
+        if t:
+            return alt(t[0]), t[1], False
+    except Exception as e:  # noqa: BLE001
+        print(f"Fikk ikke lest kjøringen ({type(e).__name__}: {e})")
+    try:
+        macer = M.macer()
+    except Exception as e:  # noqa: BLE001
+        return alt("github"), f"fikk ikke spurt om Macen er på ({type(e).__name__}: {e})", run is not None
+    if not macer:
+        return alt("github"), "Macen er av eller uten nett", run is not None
+    try:
+        t = M.tilstand(run)
+    except Exception as e:  # noqa: BLE001
+        ledig = any(not r["busy"] for r in macer)
+        return alt("mac" if ledig else "github"), f"fikk ikke lest køen ({type(e).__name__}), Macen er {'ledig' if ledig else 'opptatt'}", run is not None
+    if run is None:      # vet ikke om [ikke-mac] står der: Tor kan sitte i møte
+        return alt("github"), "fikk ikke lest commit-meldingen", False
+    f = M.plan(apper, slag, t, macer)
+    gh = M.github_ko(t["ventet"], t["i_ko"])
+    return f, (f"ferdig om ca. {max(x[1] for x in f.values()):.0f} min. Macen: {len(t['mac_gaar'])} går, {len(t['mac_ko'])} i kø. "
+               f"GitHub: {len(t['gh_gaar'])} går, {len(t['gh_ko'])} i kø, ventetid ca. {gh:.0f} min"), True
+
+
 def main():
-    grunn = ikke_mac()
-    if grunn:
-        return skriv(GITHUB, False, grunn)
-    if not TOKEN:
-        return skriv(GITHUB, False, "RUNNER_TOKEN mangler, bruker GitHub")
-    egen_mac, egen_gh = snitt(WF)
-    gh_total = egen_gh + GITHUB_KO
-    start = time.time()
-    while True:
-        runnere = mac_runnere()
-        if not runnere:
-            return skriv(GITHUB, False, "Macen er av eller uten nett")
-        if any(not r["busy"] for r in runnere):
-            return skriv(MAC_ETIKETTER, True, f"Mac-runner ledig (Macen ca. {egen_mac:.0f} min, GitHub ca. {gh_total:.0f} min)")
-        vent, mac_total, n_kjorer, n_ko = mac_ferdig_om(len(runnere), egen_mac)
-        ventet = (time.time() - start) / 60
-        print(f"Macen opptatt ({n_kjorer} kjører, {n_ko} i kø): ledig om ca. {vent:.1f} min → ferdig om {mac_total:.1f} min. "
-              f"GitHub: ferdig om {gh_total:.1f} min. Ventet {ventet:.1f} min.")
-        if mac_total >= gh_total:
-            return skriv(GITHUB, False, f"Macen opptatt i ca. {vent:.0f} min til – GitHub blir ferdig først ({gh_total:.0f} min)")
-        if time.time() - start > MAKS_VENT:
-            return skriv(GITHUB, False, "Ventet for lenge på Macen")
-        # Begge tidene regnes fra nå, så tiden vi alt har ventet teller ikke mot noen av dem.
-        time.sleep(SJEKK)
+    prove = json.loads(os.environ["APPER"]) if os.environ.get("APPER") else None
+    apper = [a["app"] for a in prove] if prove else [os.environ["WORKFLOW"][:-4]]
+    try:
+        f, grunn, flytt = velg(apper, "prove" if prove else "full")
+    except Exception as e:  # noqa: BLE001
+        f, grunn, flytt = {a: ("github", 0, 0) for a in apper}, f"maskinvalget feilet ({type(e).__name__}: {e})", False
+    paa = {s: [a for a in apper if f[a][0] == s] for s in ("mac", "github")}
+    hvor = " + ".join(NAVN[s] + (f" [{', '.join(paa[s])}]" if paa["mac"] and paa["github"] else "") for s in paa if paa[s])
+    linje = f"Byggemaskin: {hvor} – {grunn}"
+    print(linje)
+    ut = {"mac": "true" if paa["mac"] else "false", "flytt": "ja" if flytt else "nei",
+          "anslag_mac": round(max([f[a][2] for a in paa["mac"]], default=0), 1),
+          "anslag_github": round(max([f[a][2] for a in paa["github"]], default=0), 1)}
+    if prove:
+        # Lengste jobb først også i matrisen, så den ikke blir stående igjen alene til slutt
+        ut["apper"] = json.dumps([{**a, "runs_on": MERKER[f[a["app"]][0]]} for a in sorted(prove, key=lambda a: -f[a["app"]][1] + f[a["app"]][2])])
+    else:
+        ut["runs_on"] = json.dumps(MERKER[f[apper[0]][0]])
+    with open(os.environ.get("GITHUB_OUTPUT", "/dev/null"), "a") as fil:
+        fil.writelines(f"{k}={v}\n" for k, v in ut.items())
+    with open(os.environ.get("GITHUB_STEP_SUMMARY", "/dev/null"), "a") as fil:
+        fil.write(linje + "\n")
 
 
-try:
-    main()
-except Exception as e:
-    skriv(GITHUB, False, f"Maskinvalget feilet ({type(e).__name__}: {e}), bruker GitHub")
-sys.exit(0)
+def selvtest():
+    feil = []
+
+    def sjekk(navn, fikk, ventet):
+        print(f"{'✓' if fikk == ventet else '✗'} {navn}" + ("" if fikk == ventet else f": fikk {fikk}, ventet {ventet}"))
+        if fikk != ventet:
+            feil.append(navn)
+    hvor = lambda f: {a: x[0] for a, x in f.items()}
+    tom = [0.0] * 5
+    sjekk("Macen ledig: Macen", hvor(M.fordel([("a", 0.5, 2)], [0], tom, 0.5)), {"a": "mac"})
+    sjekk("Macen av: GitHub", hvor(M.fordel([("a", 0.5, 2)], [], tom, 60)), {"a": "github"})
+    sjekk("Macen opptatt i 2 min, GitHubs kø 40 min (22.12): Macen", hvor(M.fordel([("a", 0.5, 2)], [2], tom, 40)), {"a": "mac"})
+    sjekk("Macen opptatt i 20 min, GitHub ledig: GitHub", hvor(M.fordel([("a", 0.5, 2)], [20], tom, 0.5)), {"a": "github"})
+    mange = M.fordel([(f"u{i}", 1.5, 6) for i in range(10)], [0], tom, 0.5)
+    sjekk("ti apper, begge ledige: deles", {x[0] for x in mange.values()}, {"mac", "github"})
+    sjekk("ti apper, GitHubs kø 60 min: alt på Macen", {x[0] for x in M.fordel([(f"u{i}", 1.5, 6) for i in range(10)], [0], tom, 60).values()}, {"mac"})
+    sjekk("appene i én kjøring går etter hverandre på Macen", max(x[1] for x in M.fordel([("a", 2, 9), ("b", 2, 9)], [1], tom, 60).values()), 5)
+    sjekk("kontoens tak: fem går hos GitHub, den sjette venter", M.ledig_fra([3, 4, 5, 6, 7], [], 5)[0], 3)
+    sjekk("køen foran oss legges til", M.ledig_fra([1], [2, 2], 1), [5])
+    sjekk("GitHub-kø: det siste jobbene ventet", M.github_ko([1, 30, 40], [2]), 30)
+    sjekk("nesten ingen starter: den eldste i kø bestemmer", M.github_ko([1], [5, 55]), 55)
+    sjekk("ferske målinger går foran tabellen", M.varighet("a", "prove", {"prove": {"a": [1, 4]}}, {("prove", "a", "mac"): [2, 2, 2]}), (2, 4))
+    J = lambda s: [{"labels": MERKER[s] if s == "mac" else [MERKER[s]]}]
+    R = lambda i, hvem="torsparhell", status="queued", k=None: {"id": i, "status": status, "conclusion": k, "triggering_actor": {"login": hvem},
+                                                               "created_at": "2026-12-22T10:00:00Z", "updated_at": "2026-12-22T09:59:30Z"}
+    meg = R(9, BOT)
+    sjekk("sto i kø hos GitHub, flyttet: Macen", flyttet_til(meg, [meg, R(8)], lambda r: J("github")), "mac")
+    sjekk("sto på Macen, flyttet: GitHub", flyttet_til(meg, [meg, R(8, status="completed", k="cancelled")], lambda r: J("mac")), "github")
+    sjekk("forrige er ferdig: køen startet den, ikke en flytting", flyttet_til(meg, [meg, R(8, status="completed", k="success")], lambda r: J("mac")), None)
+    sjekk("forrige var selv flyttet: aldri to ganger", flyttet_til(meg, [meg, R(8, BOT)], lambda r: J("mac")), None)
+    M.hent = lambda *a, **k: (_ for _ in ()).throw(AssertionError("skal ikke spørre"))
+    sjekk("[ikke-mac] går foran alt", tvunget({"head_commit": {"message": "x [ikke-mac]"}, "event": "push"})[0], "github")
+    print("\nSelvtest: " + ("ALT OK" if not feil else f"{len(feil)} FEIL"))
+    return 1 if feil else 0
+
+
+if __name__ == "__main__":
+    sys.exit(selvtest() if "--selvtest" in sys.argv else main())

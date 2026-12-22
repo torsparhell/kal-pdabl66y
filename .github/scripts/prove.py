@@ -73,6 +73,13 @@ def main():
     # («kompiler ${{ matrix.app.app }}», conclusion skipped). Det er ikke en feil (22.12.2026: prove.py meldte rødt og «ikke push»).
     komp = [j for j in jobber if j["name"].startswith("kompiler") and j.get("conclusion") != "skipped"]
     minutter = round((time.time() - start) / 60, 1)
+    if komp and run.get("event") == "workflow_dispatch":
+        # Flyttet til en annen maskin (mac-vakt.py): appene som alt var grønne, står i den forrige kjøringen
+        nye = {j["name"] for j in komp}
+        for r in runs[1:]:
+            komp += [j for j in api(f"/actions/runs/{r['id']}/jobs?per_page=100")["jobs"] if j["name"].startswith("kompiler ")
+                     and j.get("conclusion") == "success" and j["name"] not in nye]
+            break
     if not komp:
         plan = next((j for j in jobber if j["name"] == "plan"), None)
         # Avbrutt eller feilet før plan-jobben fantes er ikke grønt (gjennomgang 21.12.2026)

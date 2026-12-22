@@ -9,6 +9,11 @@ name: Prøvebygg (iPhone og Mac)
 on:
   push:
     branches: ["prove/**"]
+  workflow_dispatch:   # bare mac-vakt.py: flytter appene som ikke er ferdige, til den andre maskinen (22.12.2026)
+    inputs:
+      apper:
+        description: "Appene som gjenstår, med maskin (JSON fra mac-vakt.py)"
+        required: true
 
 concurrency:
   group: provebygg-${{ github.ref }}
@@ -21,16 +26,22 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read   # leser køen
     outputs:
-      apper: ${{ steps.p.outputs.apper }}
-      antall: ${{ steps.p.outputs.antall }}
-      runs_on: ${{ steps.v.outputs.runs_on }}
+      apper: ${{ inputs.apper || steps.v.outputs.apper || '[]' }}
+      antall: ${{ steps.p.outputs.antall || '1' }}
+      flytt: ${{ steps.v.outputs.flytt }}
+      anslag_mac: ${{ steps.v.outputs.anslag_mac }}
+      anslag_github: ${{ steps.v.outputs.anslag_github }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 50
       - name: Finn appene endringen berører
         id: p
+        if: github.event_name == 'push'
         run: |
           git fetch -q --depth=200 origin main
           base=$(git merge-base origin/main HEAD 2>/dev/null || git rev-parse HEAD~1)
@@ -38,18 +49,46 @@ jobs:
           python3 .github/scripts/prove-plan.py < "$RUNNER_TEMP/endret.txt"
       - name: Velg Mac eller GitHub (.github/scripts/velg-maskin.py)
         id: v
-        if: steps.p.outputs.antall != '0'
+        if: github.event_name == 'push' && steps.p.outputs.antall != '0'
         env:
-          GH_TOKEN: ${{ secrets.RUNNER_TOKEN }}
+          RUNNER_TOKEN: ${{ secrets.RUNNER_TOKEN }}
+          ACTIONS_TOKEN: ${{ github.token }}
+          APPER: ${{ steps.p.outputs.apper }}
           REPO: ${{ github.repository }}
           WORKFLOW: provebygg.yml
           RUN_ID: ${{ github.run_id }}
         run: python3 .github/scripts/velg-maskin.py
 
+  mac-vakt:
+    # Holder ikke anslaget, flyttes appene som gjenstår, én gang (22.12.2026).
+    needs: plan
+    if: needs.plan.outputs.flytt == 'ja'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - name: Vakt mot evig kø (.github/scripts/mac-vakt.py)
+        env:
+          ACTIONS_TOKEN: ${{ github.token }}
+          RUNNER_TOKEN: ${{ secrets.RUNNER_TOKEN }}
+          REPO: ${{ github.repository }}
+          WORKFLOW: provebygg.yml
+          RUN_ID: ${{ github.run_id }}
+          REF: ${{ github.ref_name }}
+          APPER: ${{ needs.plan.outputs.apper }}
+          ANSLAG_MAC: ${{ needs.plan.outputs.anslag_mac }}
+          ANSLAG_GITHUB: ${{ needs.plan.outputs.anslag_github }}
+        run: python3 .github/scripts/mac-vakt.py
+
   kompiler:
     needs: plan
     if: needs.plan.outputs.antall != '0'
-    runs-on: ${{ fromJSON(needs.plan.outputs.runs_on) }}
+    runs-on: ${{ matrix.app.runs_on }}   # hver app dit den blir ferdig først
     # 45 min (22.12.2026): med mange prøvebygg samtidig ble jobber avbrutt etter 25 min uten at noe var galt
     timeout-minutes: 45
     strategy:
@@ -142,6 +181,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -150,4 +190,9 @@ jobs:
         # Grenenavnet går via miljøet, aldri rett inn i skriptet (gjennomgang 21.12.2026)
         env:
           GREN: ${{ github.ref_name }}
-        run: git push origin --delete -- "$GREN" || true
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Er kjøringen flyttet til en annen maskin, trenger den nye kjøringen grenen; da rydder den
+          nyere=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/provebygg.yml/runs" -f branch="$GREN" -f per_page=5 \
+            --jq "[.workflow_runs[] | select(.id > $GITHUB_RUN_ID)] | length" || echo 0)
+          [ "$nyere" != 0 ] || git push origin --delete -- "$GREN" || true

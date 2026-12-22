@@ -33,13 +33,19 @@ permissions:
 
 jobs:
   velg-maskin:
-    # Bygger der det blir ferdig først: MacBooken (torsmbp*) eller GitHub (xcode-27). Er Macen opptatt,
-    # venter jobben her så lenge det lønner seg. Feiler noe, brukes GitHub – bygget stopper aldri av den grunn.
+    # Bygger der det blir ferdig først: MacBooken (torsmbp*) eller GitHub (xcode-27), ut fra køene akkurat nå
+    # (maskinmodell.py, 22.12.2026). Bygget stopper aldri fordi valget feiler.
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read   # leser køen
     outputs:
       runs_on: ${{ steps.v.outputs.runs_on }}
       mac: ${{ steps.v.outputs.mac }}
+      flytt: ${{ steps.v.outputs.flytt }}
+      anslag_mac: ${{ steps.v.outputs.anslag_mac }}
+      anslag_github: ${{ steps.v.outputs.anslag_github }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -47,18 +53,19 @@ jobs:
       - name: Velg Mac eller GitHub (estimat og kø, .github/scripts/velg-maskin.py)
         id: v
         env:
-          GH_TOKEN: ${{ secrets.RUNNER_TOKEN }}
+          RUNNER_TOKEN: ${{ secrets.RUNNER_TOKEN }}
+          ACTIONS_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           WORKFLOW: almanakk-ios.yml
           RUN_ID: ${{ github.run_id }}
         run: python3 .github/scripts/velg-maskin.py
 
   mac-vakt:
-    # Står bygget i kø på MacBooken (Macen sovnet rett etter valget), flyttes det til GitHub (12.12.2026).
+    # Holder ikke anslaget, flyttes bygget én gang: fra Macen til GitHub eller omvendt (22.12.2026).
     needs: velg-maskin
-    if: needs.velg-maskin.outputs.mac == 'true'
+    if: needs.velg-maskin.outputs.flytt == 'ja'
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 75
     permissions:
       contents: read
       actions: write
@@ -66,14 +73,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           sparse-checkout: .github/scripts
-      - name: Vakt mot evig kø på Macen (.github/scripts/mac-vakt.py)
+      - name: Vakt mot evig kø (.github/scripts/mac-vakt.py)
         env:
-          GH_TOKEN: ${{ github.token }}
+          ACTIONS_TOKEN: ${{ github.token }}
           RUNNER_TOKEN: ${{ secrets.RUNNER_TOKEN }}
           REPO: ${{ github.repository }}
           WORKFLOW: almanakk-ios.yml
           RUN_ID: ${{ github.run_id }}
           REF: ${{ github.ref_name }}
+          ANSLAG_MAC: ${{ needs.velg-maskin.outputs.anslag_mac }}
+          ANSLAG_GITHUB: ${{ needs.velg-maskin.outputs.anslag_github }}
         run: python3 .github/scripts/mac-vakt.py
 
   testflight:

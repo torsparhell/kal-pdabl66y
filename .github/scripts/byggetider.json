@@ -1,0 +1,43 @@
+{
+ "_les": "Målte medianer [MacBooken, GitHub] i minutter, 15.–22.12.2026. Ferske målinger går foran når det finnes minst tre (maskinmodell.py).",
+ "prove": {
+  "almanakk-ios": [0.5, 2.2],
+  "almanakk-mac": [0.4, 2.1],
+  "brev-ios": [1.4, 5.8],
+  "brev-mac": [1.9, 8.3],
+  "budsjett-ios": [0.3, 1.2],
+  "budsjett-mac": [0.4, 1.7],
+  "gjoreliste-ios": [0.5, 2.5],
+  "gjoreliste-mac": [0.5, 2.6],
+  "handle-ios": [0.3, 1.2],
+  "hjem-ios": [0.3, 1.4],
+  "hjem-mac": [0.4, 1.7],
+  "jobb-ios": [0.4, 1.6],
+  "loft-ios": [0.3, 1.6],
+  "mote-ios": [0.3, 1.6],
+  "mote-mac": [0.5, 2.2],
+  "regnskap-ios": [1.4, 5.6],
+  "regnskap-mac": [1.9, 9.0],
+  "ro-ios": [0.3, 1.0]
+ },
+ "full": {
+  "almanakk-ios": [2.3, 8.9],
+  "almanakk-mac": [2.4, 7.3],
+  "brev-ios": [5.0, 18.3],
+  "brev-mac": [5.7, 24.8],
+  "budsjett-ios": [2.1, 5.9],
+  "budsjett-mac": [2.3, 6.2],
+  "gjoreliste-ios": [2.4, 10.3],
+  "gjoreliste-mac": [2.4, 7.5],
+  "handle-ios": [1.6, 3.6],
+  "hjem-ios": [1.9, 6.2],
+  "hjem-mac": [2.0, 5.5],
+  "jobb-ios": [2.2, 8.1],
+  "loft-ios": [2.0, 6.6],
+  "mote-ios": [2.5, 5.3],
+  "mote-mac": [2.4, 7.7],
+  "regnskap-ios": [3.7, 11.6],
+  "regnskap-mac": [5.7, 24.6],
+  "ro-ios": [1.8, 4.4]
+ }
+}

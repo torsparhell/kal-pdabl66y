@@ -1,97 +1,169 @@
 #!/usr/bin/env python3
-"""Vakt mot bygg som blir stående i kø på MacBooken for alltid (gjennomgang 12.12.2026).
+"""Vakt over byggejobbene: flytter en kjøring når anslaget ikke holdt (12.12.2026, begge veier fra 22.12.2026).
 
-velg-maskin.py velger Macen bare når en Mac-runner er på og ledig. Men sovner Macen rett etter valget
-(lokket lukkes), kan GitHub ennå vise den som «online» en stund, og byggejobben står da i kø til Macen
-våkner – eller i opptil et døgn. Denne jobben kjører bare når Macen er valgt, og følger med:
+  * Fra Macen til GitHub: Macen sovnet (ingen Mac-runner på nett), bygget står stille, eller køen på Macen ble mye lengre enn anslått.
+  * Fra GitHub til Macen: jobben har stått i GitHubs kø lenger enn anslått, og Macen er ledig. (22.12.2026 sto ti prøvebygg i over
+    en time hos GitHub mens Macen var ledig.)
+Flytting = kjøringen startes på nytt (workflow_dispatch); «concurrency» avbryter denne. Et prøvebygg tar bare med appene som
+ikke er grønne ennå. Høyst én flytting: vakta går bare når velg-maskin.py sier flytt=ja, og det sier den aldri om et flyttet
+bygg, om [ikke-mac] eller om bygg køen har startet. Er opplastingen til TestFlight i gang, flyttes ingenting.
 
-- Starter bygget på Macen, følger vakta med til det er ferdig (Tor 13.12.2026: lokket ble lukket midt i et bygg,
-  og bygget sto stille i «Bygg arkiv»). Er Macen borte i MAC_BORTE min mens bygget går, eller har bygget gått
-  i MAKS_BYGG min (vanlig er 4–15), startes workflowen på nytt på GitHub på samme måte som under.
-- Står det fortsatt i kø etter KO_UTEN_MAC min og ingen Mac-runner er på, eller etter MAKS_KO min uansett:
-  vakta starter workflowen på nytt (workflow_dispatch). `concurrency` avbryter da dette bygget, og
-  velg-maskin.py ser at det nye er startet av vakta og velger GitHub.
-
-Miljø: GH_TOKEN (github.token, actions: write), RUNNER_TOKEN (runnerstatus), REPO, RUN_ID, WORKFLOW, REF.
-Skriptet feiler aldri: går noe galt, skrives en advarsel.
+Miljø: ACTIONS_TOKEN (github.token, actions: write), RUNNER_TOKEN (runnerstatus), REPO, RUN_ID, WORKFLOW, REF,
+ANSLAG_MAC og ANSLAG_GITHUB (minutter til siste jobb bør ha startet), APPER (JSON, bare prøvebygg).
+Skriptet feiler aldri: går noe galt, skrives en advarsel.   Selvtest: python3 .github/scripts/mac-vakt.py --selvtest
 """
-import calendar, json, os, sys, time, urllib.request
+import json, os, sys, time, urllib.request
 
-KO_UTEN_MAC = 3   # min
-MAKS_KO = 12      # min
-MAC_BORTE = 4     # min uten Mac-runner på mens bygget går
-MAKS_BYGG = 30    # min – unaturlig lenge for et bygg på Macen
-SJEKK = 30        # sek
-API = "https:" + "//api.github.com/repos/" + os.environ.get("REPO", "")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import maskinmodell as M
 
-
-def kall(sti, token, metode="GET", data=None):
-    h = {"Accept": "application/vnd.github+json", "User-Agent": "mac-vakt", "Authorization": "Bearer " + token}
-    body = json.dumps(data).encode() if data is not None else None
-    with urllib.request.urlopen(urllib.request.Request(API + sti, data=body, method=metode, headers=h), timeout=20) as r:
-        svar = r.read()
-        return json.loads(svar) if svar else None
+MAC_BORTE = 3     # min uten Mac-runner på nett før vi flytter
+MAC_FOR_SENT = 8  # min over anslaget i kø på Macen før GitHub vurderes
+MAKS_BYGG = 30    # min – unaturlig lenge for én jobb på Macen
+GH_FOR_SENT = 2   # min over anslaget i kø hos GitHub før Macen vurderes
+SJEKK = 45        # sek
+MAKS_TID = 70     # min
 
 
-def mac_paa():
-    tok = os.environ.get("RUNNER_TOKEN", "")
-    if not tok:
-        return True  # vet ikke – da venter vi til MAKS_KO
+def vurder(jobber, anslag, mac_paa, mac_ledig, borte, gikk):
+    """Skal kjøringen flyttes nå? Gir ("mac"|"github", grunn), "ferdig" eller None (se på nytt senere).
+    jobber: [{"sted", "status", "alder" (min siden den startet, eller siden den ble satt i kø), "laster_opp"}].
+    anslag: {"mac", "github"}. borte: min uten Mac på nett. gikk: min siden vakta startet."""
+    if jobber and all(j["status"] == "completed" for j in jobber):
+        return "ferdig"
+    if any(j["laster_opp"] for j in jobber):
+        return None
+    aapne = [j for j in jobber if j["status"] != "completed"]
+    mac = [j for j in aapne if j["sted"] == "mac"]
+    gaar = [j for j in mac if j["status"] == "in_progress"]
+    if mac and borte >= MAC_BORTE:
+        return "github", "Macen forsvant (sovnet?)"
+    if any(j["alder"] >= MAKS_BYGG for j in gaar):
+        return "github", f"en jobb på Macen har gått i over {MAKS_BYGG} min"
+    if mac and not gaar and mac_paa and gikk >= anslag["mac"] + MAC_FOR_SENT:
+        return "github?", f"har stått {gikk:.0f} min i kø på Macen (anslått {anslag['mac']:.0f})"
+    gh = [j for j in aapne if j["sted"] == "github" and j["status"] != "in_progress"]
+    if gh and mac_ledig and max(j["alder"] for j in gh) >= anslag["github"] + GH_FOR_SENT:
+        return "mac", (f"har stått {max(j['alder'] for j in gh):.0f} min i kø hos GitHub (anslått {anslag['github']:.0f}) "
+                       "mens Macen er ledig")
+    return None
+
+
+def macen():
+    """(på nett, ledig). Vet vi ikke: på nett, men ikke ledig – da flyttes ingenting."""
     try:
-        return any(r["name"].startswith("torsmbp") and r["status"] == "online"
-                   for r in kall("/actions/runners?per_page=100", tok)["runners"])
-    except Exception:
-        return True
+        m = M.macer()
+        return bool(m), any(not r["busy"] for r in m)
+    except Exception:  # noqa: BLE001
+        return True, False
+
+
+def egne_jobber():
+    ut = []
+    for j in M.hent(f"/actions/runs/{os.environ['RUN_ID']}/jobs?per_page=100")["jobs"]:
+        if not M.sted(j):
+            continue
+        steg = [s for s in j.get("steps") or [] if s["name"].startswith("Last opp til TestFlight")]
+        ut.append({"navn": j["name"], "sted": M.sted(j), "status": j["status"], "konklusjon": j.get("conclusion"),
+                   "alder": M.minutter(M.tid(j["started_at"] if j["status"] == "in_progress" else j["created_at"])),
+                   # Fra opplastingen har startet, er det meste gjort: da flyttes aldri noe
+                   "laster_opp": any(s["status"] != "queued" and s.get("conclusion") != "skipped" for s in steg)})
+    return ut
+
+
+def foran():
+    """Hvor mange andre kjøringer som har stått lenger enn vår. De får Macen først, så ikke alle flytter samtidig."""
+    try:
+        return sum(1 for r in M.aktive() if r["id"] < int(os.environ["RUN_ID"]))
+    except Exception:  # noqa: BLE001
+        return 0
+
+
+def github_raskere(jobber):
+    """Er GitHub klart raskere enn å bli stående i kø på Macen?"""
+    prove = bool(os.environ.get("APPER"))
+    igjen = [j["navn"].replace("kompiler ", "") if prove else os.environ["WORKFLOW"][:-4] for j in jobber if j["status"] != "completed"]
+    t = M.tilstand()
+    bare_gh = max(x[1] for x in M.plan(igjen, "prove" if prove else "full", t, []).values())
+    # Våre egne jobber står alt i køen på Macen, så summen av køen er tiden til de er ferdige der
+    return bare_gh + 3 < M.ledig_fra(t["mac_gaar"], t["mac_ko"], max(1, len(M.macer())))[-1]
+
+
+def flytt(til, jobber):
+    data = {"ref": os.environ.get("REF") or "main"}
+    if os.environ.get("APPER"):
+        gronne = {j["navn"].replace("kompiler ", "") for j in jobber if j["konklusjon"] == "success"}
+        merke = ["self-hosted", "macOS", "ARM64"] if til == "mac" else "xcode-27"
+        data["inputs"] = {"apper": json.dumps([{**a, "runs_on": merke} for a in json.loads(os.environ["APPER"]) if a["app"] not in gronne])}
+    urllib.request.urlopen(urllib.request.Request(
+        f"{M.API}/actions/workflows/{os.environ['WORKFLOW']}/dispatches", data=json.dumps(data).encode(), method="POST",
+        headers={"Accept": "application/vnd.github+json", "User-Agent": "mac-vakt", "Authorization": "Bearer " + os.environ["ACTIONS_TOKEN"]}), timeout=20)
 
 
 def main():
-    gh, run_id = os.environ["GH_TOKEN"], os.environ["RUN_ID"]
-    start = time.time()
-    borte_siden = None
-    while time.time() - start < (MAKS_KO + MAKS_BYGG + 5) * 60:
-        jobber = [j for j in kall(f"/actions/runs/{run_id}/jobs", gh)["jobs"]
-                  if j.get("name") not in ("velg-maskin", "mac-vakt")]
-        ko = [j for j in jobber if j["status"] in ("queued", "waiting", "pending")]
-        if jobber and all(j["status"] == "completed" for j in jobber):
-            print("Bygget er ferdig – vakta gir seg.")
-            return
-        if jobber and not ko:
-            # Bygget går på Macen: følg med til det er ferdig (Tor 13.12.2026)
-            gaar = [j for j in jobber if j["status"] == "in_progress"]
-            startet = min((j.get("started_at") or "" for j in gaar), default="")
-            min_bygg = 0.0
-            if startet:
-                t0 = calendar.timegm(time.strptime(startet, "%Y-%m-%dT%H:%M:%SZ"))
-                min_bygg = (time.time() - t0) / 60
-            paa = mac_paa()
-            borte_siden = None if paa else (borte_siden or time.time())
-            borte = (time.time() - borte_siden) / 60 if borte_siden else 0
-            print(f"Bygget har gått {min_bygg:.1f} min på Macen (Mac-runner på: {'ja' if paa else f'nei, i {borte:.1f} min'}).")
-            if borte >= MAC_BORTE or min_bygg >= MAKS_BYGG:
-                kall(f"/actions/workflows/{os.environ['WORKFLOW']}/dispatches", gh, "POST",
-                     {"ref": os.environ.get("REF") or "main"})
-                grunn = "Macen forsvant (sovnet?)" if borte >= MAC_BORTE else f"bygget hadde gått {min_bygg:.0f} min"
-                print(f"::warning::{grunn} – startet på nytt på GitHub (dette bygget avbrytes).")
-                return
-            time.sleep(SJEKK)
+    start, borte_siden = time.time(), None
+    anslag = {"mac": float(os.environ.get("ANSLAG_MAC") or 0), "github": float(os.environ.get("ANSLAG_GITHUB") or 0)}
+    while (time.time() - start) / 60 < MAKS_TID:
+        try:
+            jobber = egne_jobber()
+            paa, ledig = macen()
+        except Exception as e:  # noqa: BLE001
+            print(f"(fikk ikke svar: {type(e).__name__}: {e})", flush=True)
+            time.sleep(SJEKK * 2)
             continue
-        if ko:
-            # Målt fra vakta startet (samtidig som byggejobben ble satt i kø), ikke fra jobbens created_at,
-            # som kan ta med tiden velg-maskin ventet.
-            min_i_ko = (time.time() - start) / 60
-            paa = mac_paa()
-            print(f"Bygget har stått {min_i_ko:.1f} min i kø på Macen (Mac-runner på: {'ja' if paa else 'nei'}).")
-            if (min_i_ko >= KO_UTEN_MAC and not paa) or min_i_ko >= MAKS_KO:
-                kall(f"/actions/workflows/{os.environ['WORKFLOW']}/dispatches", gh, "POST",
-                     {"ref": os.environ.get("REF") or "main"})
-                print("::warning::Bygget sto i kø på Macen – startet på nytt på GitHub (dette bygget avbrytes).")
+        borte_siden = None if paa else (borte_siden or time.time())
+        svar = vurder(jobber, anslag, paa, ledig, (time.time() - borte_siden) / 60 if borte_siden else 0, (time.time() - start) / 60)
+        if svar == "ferdig":
+            print("Byggejobbene er ferdige – vakta gir seg.")
+            return
+        if svar:
+            til, grunn = svar
+            if til == "github?":
+                til = "github" if github_raskere(jobber) else None
+            elif til == "mac":
+                time.sleep(60 * min(5, foran()))
+                jobber = egne_jobber()          # kan ha startet imens, eller en annen tok Macen
+                igjen = vurder(jobber, anslag, *macen(), 0, 0)
+                til = "mac" if isinstance(igjen, tuple) and igjen[0] == "mac" else None
+            if til:
+                flytt(til, jobber)
+                print(f"::warning title=Flyttet::Kjøringen {grunn} – startet på nytt {'på Macen' if til == 'mac' else 'hos GitHub'} (denne avbrytes).")
                 return
         time.sleep(SJEKK)
     print("Vakta ga seg etter maks tid.")
 
 
-try:
-    main()
-except Exception as e:
-    print(f"::warning::mac-vakt: {e}")
-sys.exit(0)
+def selvtest():
+    feil = []
+
+    def sjekk(navn, fikk, ventet):
+        fikk = fikk[0] if isinstance(fikk, tuple) else fikk
+        print(f"{'✓' if fikk == ventet else '✗'} {navn}" + ("" if fikk == ventet else f": fikk {fikk}, ventet {ventet}"))
+        if fikk != ventet:
+            feil.append(navn)
+    j = lambda sted, status, alder=0, opp=False: {"sted": sted, "status": status, "alder": alder, "laster_opp": opp}
+    a = {"mac": 2, "github": 3}
+    v = lambda jobber, paa=True, ledig=False, borte=0, gikk=0: vurder(jobber, a, paa, ledig, borte, gikk)
+    sjekk("i GitHubs kø 6 min (anslått 3), Macen ledig: flytt", v([j("github", "queued", 6)], ledig=True), "mac")
+    sjekk("i GitHubs kø 4 min: vent litt til", v([j("github", "queued", 4)], ledig=True), None)
+    sjekk("i GitHubs kø lenge, Macen opptatt: vent", v([j("github", "queued", 40)]), None)
+    sjekk("bygger hos GitHub: ikke flytt", v([j("github", "in_progress", 20)], ledig=True), None)
+    sjekk("Macen sovnet mens jobben sto i kø", v([j("mac", "queued", 4)], paa=False, borte=3), "github")
+    sjekk("Macen sovnet midt i bygget", v([j("mac", "in_progress", 9)], paa=False, borte=4), "github")
+    sjekk("Macen sovnet midt i opplastingen: rør den ikke", v([j("mac", "in_progress", 9, True)], paa=False, borte=9), None)
+    sjekk("opplasting i gang: aldri flytt, uansett tid", v([j("mac", "in_progress", 31, True)]), None)
+    sjekk("bygget har stått i 30 min", v([j("mac", "in_progress", 30)]), "github")
+    sjekk("køen på Macen er mye lengre enn anslått: regn på nytt", v([j("mac", "queued", 11)], gikk=11), "github?")
+    sjekk("flere apper etter hverandre på Macen er ikke kø", v([j("mac", "in_progress", 1), j("mac", "queued", 11)], gikk=11), None)
+    sjekk("alt ferdig", v([j("mac", "completed"), j("github", "completed")]), "ferdig")
+    print("\nSelvtest: " + ("ALT OK" if not feil else f"{len(feil)} FEIL"))
+    return 1 if feil else 0
+
+
+if __name__ == "__main__":
+    if "--selvtest" in sys.argv:
+        sys.exit(selvtest())
+    try:
+        main()
+    except Exception as e:  # noqa: BLE001
+        print(f"::warning::mac-vakt: {type(e).__name__}: {e}")
