@@ -26,7 +26,7 @@ REPO = "torsparhell/kal-pdabl66y"
 SAMLE_OVER, BARE_BESTILT_OVER, APPLES_TAK = 80, 110, 150
 TIME = dt.timedelta(hours=1)
 DOGN = dt.timedelta(hours=24)
-MAKS_FEIL = 2          # så mange røde bygg på rad før køen lar utgaven ligge
+MAKS_FEIL = 2          # så mange bygg på rad uten opplasting (røde, eller grønne uten kvittering) før køen lar utgaven ligge
 KO_WF = "opplasting-ko.yml"
 BRYTER = ".github/samling.json"
 VENTER = ("stoppet", "ko", "samles")
@@ -263,7 +263,7 @@ def svar(logg, kode):
 
 def neste(s, runs):
     """Hva køen skal starte nå. runs: {utgave: kjøringene}. Gir (starter, igjen, oppgitt).
-    igjen: utgaver som fortsatt skal følges. oppgitt: MAKS_FEIL røde bygg på rad etter at de ble lagt i kø."""
+    igjen: utgaver som fortsatt skal følges. oppgitt: MAKS_FEIL bygg på rad uten opplasting etter at de ble lagt i kø."""
     igjen, oppgitt, aktive, bestilt = [], [], [], {}
     for app in s.ko():
         sist = s.venter(app)[-1][0]
@@ -271,7 +271,7 @@ def neste(s, runs):
         if any(r["status"] != "completed" for r in rr):
             aktive.append(app)
             igjen.append(app)
-        elif sum(1 for r in rr if r.get("conclusion") in ("failure", "timed_out", "startup_failure")
+        elif sum(1 for r in rr if r.get("conclusion") not in ("cancelled", "skipped")
                  and tid(r["created_at"]) > sist) >= MAKS_FEIL:
             oppgitt.append(app)
         else:
@@ -298,7 +298,7 @@ def ko():
             starter, igjen, oppgitt = neste(s, {a: kjoringer(a) for a in s.ko()})
             print(f"{kl(s.na)}: {linje(s)}", flush=True)
             for a in oppgitt:
-                print(f"::warning title=Opplasting::{a}: {MAKS_FEIL} røde bygg på rad – køen lar den ligge. Se bygg-status.py {a}.")
+                print(f"::warning title=Opplasting::{a}: {MAKS_FEIL} bygg på rad uten opplasting – køen lar den ligge. Se bygg-status.py {a}.")
             for a in starter:
                 api(f"/actions/workflows/{a}.yml/dispatches", "POST", {"ref": "main"})
                 print(f"  startet {a}", flush=True)
@@ -432,6 +432,9 @@ def selvtest():
     sjekk("ett rødt bygg: prøver igjen", neste(st(5, *tre, opp(2)), {"jobb-ios": [run(20, konkl="failure")]})[0], ["brev-mac", "jobb-ios"])
     sjekk("to røde bygg: lar den ligge", neste(st(5, *tre, opp(2)), {"jobb-ios": [run(20, konkl="failure"), run(40, konkl="failure")]}),
           (["brev-mac"], ["brev-mac"], ["jobb-ios"]))
+    sjekk("to grønne bygg uten opplasting: starter ikke i det uendelige",
+          neste(st(5, *tre, opp(2)), {"jobb-ios": [run(20), run(40)]})[2], ["jobb-ios"])
+    sjekk("avbrutte bygg teller ikke som feil", neste(st(5, *tre, opp(2)), {"jobb-ios": [run(20, konkl="cancelled")] * 3})[0], ["brev-mac", "jobb-ios"])
     sjekk("samlet utgave venter til timen er gått", neste(st(5, opp(30), (m(20), "samles", "brev-ios"), samling=pa), {})[:2], ([], ["brev-ios"]))
     sjekk("og sendes etterpå", neste(st(5, opp(62), (m(20), "samles", "brev-ios"), samling=pa), {})[0], ["brev-ios"])
     sjekk("bryteren slått av: sendes med en gang", neste(st(5, opp(30), (m(20), "samles", "brev-ios")), {})[0], ["brev-ios"])
