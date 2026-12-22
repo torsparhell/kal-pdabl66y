@@ -170,7 +170,11 @@ actor GmailSok {
             private let lås = NSLock()
             private var c: CheckedContinuation<Void, Error>?
             init(_ c: CheckedContinuation<Void, Error>) { self.c = c }
-            func svar(_ r: Result<Void, Error>) { lås.withLock { let x = c; c = nil; return x }?.resume(with: r) }
+            /// nil = klar
+            func svar(_ feil: Error?) {
+                let venter = lås.withLock { let x = c; c = nil; return x }
+                if let feil { venter?.resume(throwing: feil) } else { venter?.resume() }
+            }
         }
 
         func start() async throws {
@@ -179,9 +183,9 @@ actor GmailSok {
                     let engang = Engang(c)
                     self.nett.stateUpdateHandler = { tilstand in
                         switch tilstand {
-                        case .ready: engang.svar(.success(()))
-                        case .failed(let f), .waiting(let f): engang.svar(.failure(f)); self.nett.cancel()
-                        case .cancelled: engang.svar(.failure(Feil.lukket))
+                        case .ready: engang.svar(nil)
+                        case .failed(let f), .waiting(let f): engang.svar(f); self.nett.cancel()
+                        case .cancelled: engang.svar(Feil.lukket)
                         default: break
                         }
                     }

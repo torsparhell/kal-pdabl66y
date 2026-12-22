@@ -194,6 +194,13 @@ final class Epostindeks: @unchecked Sendable {
         }
     }
 
+    private func skriv(_ jobb: @escaping @Sendable (OpaquePointer) -> Void) async {
+        _ = await skriv(false) { db in
+            jobb(db)
+            return true
+        }
+    }
+
     private func les<T: Sendable>(_ reserve: T, avbrudd: Avbrudd? = nil, _ jobb: @escaping @Sendable (OpaquePointer) -> T) async -> T {
         await withCheckedContinuation { c in
             leseKø.async { [self] in
@@ -251,7 +258,7 @@ final class Epostindeks: @unchecked Sendable {
     /// Legger inn eller oppdaterer overskriftene. Det som alt ligger der, får bare nye flagg.
     func leggTil(_ poster: [Post]) async {
         guard !poster.isEmpty else { return }
-        await skriv(()) { [self] db in for p in poster { leggInn(db, p) } }
+        await skriv { [self] db in for p in poster { leggInn(db, p) } }
     }
 
     private func leggInn(_ db: OpaquePointer, _ p: Post) {
@@ -280,7 +287,7 @@ final class Epostindeks: @unchecked Sendable {
     /// Teksten i e-posten. nil = hentet, men e-posten har ingen tekst (den hentes da ikke igjen).
     func settTekst(_ tekster: [(item: MailItem, tekst: String?)]) async {
         guard !tekster.isEmpty else { return }
-        await skriv(()) { [self] db in
+        await skriv { [self] db in
             for (item, tekst) in tekster {
                 let dok = heltall(db, "SELECT id FROM dok WHERE nokkel=? AND tekst<>1", [.tekst(Søketreff.nøkkel(item))])
                 guard dok > 0 else { continue }
@@ -330,7 +337,7 @@ final class Epostindeks: @unchecked Sendable {
 
     func settFlagg(konto: UUID, mappe: String, _ flagg: [(uid: UInt32, sett: Bool, festet: Bool)]) async {
         guard !flagg.isEmpty else { return }
-        await skriv(()) { [self] db in
+        await skriv { [self] db in
             for f in flagg {
                 spør(db, "UPDATE epost SET sett=?, festet=? WHERE konto=? AND mappe=? AND uid=?",
                      [.tall(f.sett ? 1 : 0), .tall(f.festet ? 1 : 0), .tekst(konto.uuidString), .tekst(mappe), .tall(Int64(f.uid))])
@@ -341,7 +348,7 @@ final class Epostindeks: @unchecked Sendable {
     /// E-poster som ikke lenger ligger i mappa (slettet eller flyttet)
     func fjern(konto: UUID, mappe: String, uider: [UInt32]) async {
         guard !uider.isEmpty else { return }
-        await skriv(()) { [self] db in
+        await skriv { [self] db in
             for u in uider {
                 let dok = heltall(db, "SELECT dok FROM epost WHERE konto=? AND mappe=? AND uid=?",
                                   [.tekst(konto.uuidString), .tekst(mappe), .tall(Int64(u))])
@@ -356,7 +363,7 @@ final class Epostindeks: @unchecked Sendable {
     /// Slettet av Tor: alle kopiene ut av søket med en gang
     func fjern(_ item: MailItem) async {
         let nøkkel = Søketreff.nøkkel(item)
-        await skriv(()) { [self] db in
+        await skriv { [self] db in
             let dok = heltall(db, "SELECT id FROM dok WHERE nokkel=?", [.tekst(nøkkel)])
             guard dok > 0 else { return }
             spør(db, "DELETE FROM epost WHERE dok=?", [.tall(Int64(dok))])
@@ -398,7 +405,7 @@ final class Epostindeks: @unchecked Sendable {
     }
 
     func merkFull(konto: UUID, mappe: String) async {
-        await skriv(()) { [self] db in
+        await skriv { [self] db in
             spør(db, "UPDATE mappe SET full=? WHERE konto=? AND mappe=?",
                  [.desimal(Date().timeIntervalSince1970), .tekst(konto.uuidString), .tekst(mappe)])
         }

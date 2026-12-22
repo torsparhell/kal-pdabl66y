@@ -2,7 +2,7 @@ import XCTest
 import SwiftMail
 @testable import BrevKjerne
 
-// Søket i Brev (22.12.2026). Alle navn, adresser og tekster er oppdiktede.
+// Søket i Brev (22.12.2026). Alle navn, adresser og tekster er oppdiktede. // balanse-ok
 private let gmail = UUID(), sparhell = UUID(), jobb = UUID()
 private let kontoer = Søketreff.Kontoer(skjulte: [sparhell], adresser: [gmail: "meg@gmail.test", sparhell: "meg@privat.test", jobb: "kasse@lag.test"])
 
