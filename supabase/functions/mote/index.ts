@@ -405,10 +405,13 @@ ${tekst.slice(0, 120000)}`;
 // deno-lint-ignore no-explicit-any
 async function forInn(db: SupabaseClient, dok: any, tekst: string, r: any, moteId?: string) {
   // 1. Møtet
-  let mid = moteId || r.mote?.eksisterende_id || "";
+  let mid = moteId || r.mote?.eksisterende_id || "", ikkeHoldt = false;
   if (mid) {
-    const { data } = await db.from("mote_moter").select("id").eq("id", mid).maybeSingle();
+    const { data } = await db.from("mote_moter").select("id,start").eq("id", mid).maybeSingle();
     if (!data) mid = "";
+    // Protokollen fra forrige møte ligger ofte ved som sakspapir til det neste (den skal godkjennes der). Da skal ikke et
+    // møte som ikke har vært ennå, bli stående som avholdt og forsvinne fra de kommende (kontroll 2026-12-22-ko-mote-9).
+    ikkeHoldt = !!data?.start && new Date(data.start).getTime() > Date.now();
   }
   const m = r.mote ?? {};
   const tid = (s?: string) => (s && /^\d{4}-\d{2}-\d{2}/.test(s) ? new Date(s.length <= 10 ? `${s}T12:00:00${osloForskyvning(s)}` : (/[zZ]|[+-]\d\d:?\d\d$/.test(s) ? s : `${s}${osloForskyvning(s)}`)).toISOString() : null);
@@ -424,7 +427,7 @@ async function forInn(db: SupabaseClient, dok: any, tekst: string, r: any, moteI
     mid = data.id;
   } else {
     const opp: Record<string, unknown> = {};
-    if (m.avholdt || r.rolle === "protokoll") opp.status = "avholdt";
+    if ((m.avholdt || r.rolle === "protokoll") && !ikkeHoldt) opp.status = "avholdt";
     if (m.sted) opp.sted = m.sted;
     if (Object.keys(opp).length) await db.from("mote_moter").update(opp).eq("id", mid);
   }

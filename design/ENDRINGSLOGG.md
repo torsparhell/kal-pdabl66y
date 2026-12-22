@@ -1278,3 +1278,7 @@ Hele beskrivelsen: `brev-windows/DESIGN.md` «Ni ting uten skisse». Ikke prøvd
 ## 22.12.2026 – Brev iOS 0.233 / Mac 0.190, Almanakk iOS 0.13.71 / Mac 0.11.65: uavhengig kontroll av endringene siden 21.12
 - Ingen skjermer, tekster eller menyer er endret. Send-knappen i Brev på iPhone er grå det øyeblikket et skann eller kamerabilde legges ved, så e-posten ikke går uten det.
 - Nei på en invitasjon sletter ikke et møte Tor selv har kalt inn andre til. Angre: revert commiten «Kontroll 22.12: Brev og Almanakk …».
+
+## 22.12.2026 – Kontroll runde to: Møter 0.8.57 / 0.4.54, Budsjett 0.4.8 / 1.0.14, Jobb 0.4.47, Ro 0.1.10
+- Ingen skjermer, knapper eller menyer er flyttet. **Synes:** Møter-artefakten viser år i datoene i topplinja, som appene (kilden er rettet, ikke publisert). Budsjett på Mac: øre kan skrives i delt beløp, og rader i gjennomgangen blir stående når serveren avviser. Jobb: et tog du kjører to dager på rad viser ikke lenger lok, lengde og ATC-tall fra dagen før.
+- Angre: revert commitene «… kontroll runde to …».

@@ -98,7 +98,8 @@ struct Mote: Codable, Identifiable, Hashable {
         guard status == "kommende", let s = startDato else { return false }
         // Heldagsmøte (lagret kl. 12) uten slutt og program pågår hele dagen, ikke bare 11:30–15:00
         if erHeldag, sluttDato == nil, programSlutt == nil { return Calendar.current.isDate(naa, inSameDayAs: s) }
-        let slutt = sluttDato ?? programSlutt ?? s.addingTimeInterval(3 * 3600)
+        // Et sluttidspunkt før start er en rest fra den gamle datoen til et flyttet møte (kontroll 2026-12-22-ko-mote-8)
+        let slutt = [sluttDato, programSlutt].compactMap { $0 }.first { $0 >= s } ?? s.addingTimeInterval(3 * 3600)
         return naa >= s.addingTimeInterval(-30 * 60) && naa <= slutt
     }
     private var programSlutt: Date? { tidsplan?.compactMap { Dato.les($0.tid) }.max() }
