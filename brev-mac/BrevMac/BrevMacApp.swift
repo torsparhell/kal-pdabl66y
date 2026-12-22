@@ -176,9 +176,9 @@ struct BrevMacApp: App {
 /// Felles tilstand for vinduene: valgt postkasse, valgt e-post og åpne skrivevinduer
 @MainActor
 final class MacState: ObservableObject {
-    /// Postkassen og e-posten du sto på, huskes til neste gang Brev åpnes (gk-brev-4-22, Tor 13.12.2026:
-    /// «aldri bytt hvor på en side jeg ser når appen åpner»)
-    @Published var sidebar: SidebarItem? = MacState.lagretPostkasse() {
+    /// Brev åpner alltid i Innboks (Tor 22.12.2026). Sto du i Innboks sist, er e-posten du sto på, fortsatt valgt
+    /// (gk-brev-4-22, Tor 13.12.2026: «aldri bytt hvor på en side jeg ser når appen åpner»)
+    @Published var sidebar: SidebarItem? = .inbox(nil) {
         didSet { if let d = try? JSONEncoder().encode(sidebar) { UserDefaults.standard.set(d, forKey: "brev.mac.postkasse") } }
     }
     private static func lagretPostkasse() -> SidebarItem? {
@@ -188,7 +188,8 @@ final class MacState: ObservableObject {
     }
     /// Mappen «Fra Claude» – Claudes utkast til deg (Tor 15.12.2026)
     @Published var visFraClaude = false
-    @Published var selection: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "brev.mac.valgt") ?? []) {
+    @Published var selection: Set<String> = MacState.lagretPostkasse() == .inbox(nil)
+        ? Set(UserDefaults.standard.stringArray(forKey: "brev.mac.valgt") ?? []) : [] {
         didSet { UserDefaults.standard.set(Array(selection.prefix(1)), forKey: "brev.mac.valgt") }
     }
     /// Innhold til skrivevinduene (nøkkel: vindu-ID)
