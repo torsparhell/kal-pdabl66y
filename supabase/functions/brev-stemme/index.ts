@@ -117,16 +117,19 @@ Emne: ${String(felter.emne ?? "").slice(0, 300)}`);
     if (felter && Array.isArray(inn.kontakter) && inn.kontakter.length) {
       deler.push(`Tors kontakter (mest brukt først):\n${inn.kontakter.slice(0, 320).map((k: unknown) => String(k).slice(0, 160)).join("\n")}`);
     }
-    if (modus === "endre") deler.push(`Utkastet slik det står nå:\n${String(inn.utkast ?? "").slice(0, 8000)}`);
+    // Hele utkastet må med: før ble alt etter 8000 tegn kuttet uten beskjed, og svaret erstattet hele teksten (kontroll 22.12.2026)
+    const utkast = String(inn.utkast ?? "");
+    if (modus === "endre" && utkast.length > 20000) return svar(400, { feil: "Utkastet er for langt til å endres med stemmen. Teksten står som før." });
+    if (modus === "endre") deler.push(`Utkastet slik det står nå:\n${utkast}`);
     deler.push(`Det Tor sa: «${tale}»`);
 
     const r = await kiFetch("brev-stemme", "https://api.anthropic.com/v1/messages", {
       method: "POST",
-      signal: AbortSignal.timeout(45000),
+      signal: AbortSignal.timeout(90000),
       headers: { "x-api-key": nokkel, "anthropic-version": "2023-06-01", "content-type": "application/json" },
       body: JSON.stringify({
         model: MODELL,
-        max_tokens: 1200,
+        max_tokens: 8000,   // 1200 kuttet lange utkast midt i (kontroll 22.12.2026)
         system: felter ? SYSTEM_FELTER : SYSTEM,
         messages: [{ role: "user", content: deler.join("\n\n") }],
       }),
@@ -135,6 +138,8 @@ Emne: ${String(felter.emne ?? "").slice(0, 300)}`);
     const j = await r.json();
     const tekst = (j.content ?? []).filter((c: { type: string }) => c.type === "text").map((c: { text: string }) => c.text).join("").trim();
     if (!tekst) return svar(502, { feil: "Claude skrev ikke noe" });
+    // Kuttet midt i: et halvt utkast skal aldri erstatte det Tor har skrevet
+    if (j.stop_reason === "max_tokens") return svar(502, { feil: "Svaret ble for langt og ble kuttet. Teksten står som før. Prøv igjen." });
     if (felter) {
       const rå = tekst.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
       try {
@@ -146,6 +151,8 @@ Emne: ${String(felter.emne ?? "").slice(0, 300)}`);
           emne: typeof o.emne === "string" && o.emne.trim() ? o.emne.trim() : undefined,
         });
       } catch {
+        // Ødelagt JSON skal ikke havne som e-posttekst
+        if (rå.startsWith("{") || rå.endsWith("}")) return svar(502, { feil: "Claude svarte med noe som ikke kunne leses. Prøv igjen." });
         // Ikke JSON: alt er e-postteksten
         return svar(200, { tekst });
       }

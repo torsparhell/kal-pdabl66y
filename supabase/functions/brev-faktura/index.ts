@@ -186,9 +186,14 @@ ${String(inn.tekst ?? "").slice(0, 12000)}`;
         f.sikkerhet = "lav";
       } else if (!mod11(konto)) { f.kontonummer_advarsel = "Kontonummeret er ikke gyldig (kontrollsifferet stemmer ikke)"; f.sikkerhet = "lav"; }
       else if (f.leverandor) {
-        const { data: tidligere } = await bruker.from("dokument_fakta").select("faktura")
-          .ilike("faktura->>leverandor", String(f.leverandor)).not("faktura->>kontonummer", "is", null).limit(20);
-        const kjente = new Set((tidligere ?? []).map((x: { faktura: Record<string, unknown> }) => String(x.faktura?.kontonummer ?? "").replace(/\D/g, "")).filter(Boolean));
+        const { data: tidligere } = await bruker.from("dokument_fakta").select("faktura, laget")
+          .ilike("faktura->>leverandor", String(f.leverandor).replace(/[\\%_]/g, "\\$&")).not("faktura->>kontonummer", "is", null).limit(20);
+        // Et kontonummer det nettopp ble advart mot, er ikke «kjent»: ellers forsvant advarselen på purringen eller neste
+        // falske faktura med samme nummer (kontroll 22.12.2026). Etter 60 dager regnes det som leverandørens nye.
+        const grense = Date.now() - 60 * 24 * 3600 * 1000;
+        const kjente = new Set((tidligere ?? []).filter((x: { faktura: Record<string, unknown>; laget: string }) =>
+          !x.faktura?.kontonummer_advarsel || Date.parse(x.laget) < grense)
+          .map((x: { faktura: Record<string, unknown> }) => String(x.faktura?.kontonummer ?? "").replace(/\D/g, "")).filter(Boolean));
         if (kjente.size && !kjente.has(konto)) {
           f.kontonummer_advarsel = `Nytt kontonummer for ${f.leverandor} – tidligere fakturaer brukte ${[...kjente].join(", ")}. Sjekk med leverandøren før du betaler.`;
           f.sikkerhet = "lav";
