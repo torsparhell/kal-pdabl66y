@@ -1,0 +1,80 @@
+#!/bin/bash
+# Kjører testene av den delte koden og regnereglene i iPhone- og Mac-appene (22.12.2026). Trenger en Mac med Xcode.
+#   tester/kjor.sh                       alle
+#   tester/kjor.sh Budsjett Gjoreliste   bare disse (navnene på mappene i tester/Tester)
+#   git diff --name-only main | tester/kjor.sh --endret    de som berøres av filene på stdin
+# Testene bruker den ekte appkoden (lenker i tester/Kilder), men aldri nett, nøkkelring, varsler eller filene til appene:
+# nettet er stengt med sandbox-exec, hjemmemappa er midlertidig, og nøkkelringen, varslene og innstillingene er testenes egne
+# (tester/Hjelp).
+set -euo pipefail
+cd "$(dirname "$0")"
+
+if [ "${1:-}" = "--endret" ]; then
+  FILER=$(cat)
+  V=()
+  berort() { grep -qE "$1" <<<"$FILER"; }
+  if berort '^(felles/(Sources|Package)|tester/(Package|kjor|Hjelp|Tester/Felles))'; then V=(Felles Kalender Gjoreliste Budsjett Mote Regnskap Brev Jobb)
+  else
+    berort '^(felles/Kalender|almanakk-(ios|mac)/|tester/.*Kalender)' && V+=(Kalender)
+    berort '^(felles/(Handle|Pausespill)/|gjoreliste-(ios|mac)/|tester/.*Gjoreliste)' && V+=(Gjoreliste)
+    berort '^(budsjett-(ios|mac)/|tester/.*Budsjett)' && V+=(Budsjett)
+    berort '^(mote-(ios|mac)/|tester/.*Mote)' && V+=(Mote)
+    berort '^(felles/(Regnskap|Epost)/|regnskap-(ios|mac)/|tester/.*Regnskap)' && V+=(Regnskap)
+    berort '^(brev-(ios|mac)/|felles/(Kalender|Regnskap|Epost)|tester/.*Brev)' && V+=(Brev)
+    berort '^(jobb-ios/|tester/.*Jobb)' && V+=(Jobb)
+  fi
+  [ ${#V[@]} -gt 0 ] || { echo "Ingen tester berøres."; exit 0; }
+  set -- "${V[@]}"
+fi
+
+export TESTER_MODULER="$*"
+export TZ=Europe/Oslo
+BYGG="${TESTER_BYGG:-.build}"
+# Kopier uten selve appen (@main) eller uten skjermene, se Hjelp/uten-skjermer.py
+kopi() { python3 Hjelp/uten-skjermer.py --bare-app "Kilder/$1/Kopi" "../$2"; }
+for m in ${TESTER_MODULER:-Budsjett Gjoreliste Kalender Regnskap Brev Jobb}; do
+  case $m in
+    Budsjett) kopi $m budsjett-mac/BudsjettMac/BudsjettMacApp.swift;;
+    Gjoreliste) kopi $m gjoreliste-mac/GjorelisteMac/GjorelisteMacApp.swift;;
+    Kalender) kopi $m almanakk-mac/AlmanakkMac/AlmanakkMacApp.swift;;
+    Regnskap) kopi $m regnskap-ios/Regnskap/RegnskapApp.swift;;
+    Brev) kopi $m brev-mac/BrevMac/BrevMacApp.swift;;
+    Jobb) J=../jobb-ios/Jobb; python3 Hjelp/uten-skjermer.py Kilder/Jobb/Kopi $J/TPO.swift $J/Dagsverk.swift $J/Kalender.swift $J/JobbEksport.swift;;
+  esac
+done
+echo "Tester: ${TESTER_MODULER:-alle}"
+LOGG=$(mktemp)
+start=$(date +%s)
+feil=0
+set +e   # herfra avgjør PIPESTATUS
+swift build --build-tests --scratch-path "$BYGG" 2>&1 | tee "$LOGG" | grep -E '(^|[^a-z])error:|^Build complete' | sort -u | head -60
+[ "${PIPESTATUS[0]}" = 0 ] || feil=1
+echo "Bygget på $(( $(date +%s) - start )) s"
+if [ $feil = 0 ]; then
+  HJEM=$(mktemp -d); mkdir -p "$HJEM/Library/Application Support" "$HJEM/Library/Caches" "$HJEM/Library/Preferences"
+  start=$(date +%s)
+  SPERRE='(version 1)(allow default)(deny network*)'
+  for m in "Application Support" "Group Containers" Containers Keychains; do SPERRE+="(deny file-write* (subpath \"$HOME/Library/$m\"))"; done
+  kjor() {
+    CFFIXED_USER_HOME="$HJEM" sandbox-exec -p "$SPERRE" \
+      swift test --skip-build --disable-sandbox --scratch-path "$BYGG" "$@" 2>&1 | tee -a "$LOGG" | grep -vE "^Test Case.*(started|passed)|^Test Suite|Executed|CoreData|^Møter"
+    [ "${PIPESTATUS[0]}" = 0 ] || feil=1
+  }
+  : > "$LOGG"
+  # Månedene i Budsjett også med maskinen i en annen tidssone (Tor i utlandet)
+  case " ${TESTER_MODULER:-Budsjett} " in *" Budsjett "*) TZ=Asia/Tokyo kjor --filter MaanedTester;; esac
+  kjor
+  rm -rf "$HJEM" "$HOME"/Library/Preferences/no.sparhell.tester.*.plist
+  grep -A1 "^Test Suite 'All tests'\|^Test Suite 'Selected tests'" "$LOGG" | awk '/Executed/ { n += $2; f += $5 } END { print n " tester, " f " feil" }'
+  echo "Kjørt på $(( $(date +%s) - start )) s"
+fi
+if [ $feil != 0 ]; then
+  grep -E 'error:' "$LOGG" | grep -v CoreData | sort -u | head -40 | while IFS= read -r l; do
+    f=$(sed -E 's#^(/[^:]+):([0-9]+).*#\1#' <<<"$l"); n=$(sed -E 's#^(/[^:]+):([0-9]+).*#\2#' <<<"$l")
+    if [ -f "$f" ]; then
+      f=$(python3 -c 'import os,sys;print(os.path.relpath(os.path.realpath(sys.argv[1]),os.path.realpath("..")))' "$f")
+      echo "::error file=$f,line=$n::$(sed -E 's#^/[^:]+:[0-9]+:([0-9]+:)? *error: *##' <<<"$l" | cut -c1-300)"
+    else echo "::error::$(cut -c1-300 <<<"$l")"; fi
+  done
+  exit 1
+fi

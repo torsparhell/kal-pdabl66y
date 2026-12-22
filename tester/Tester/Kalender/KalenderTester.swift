@@ -1,0 +1,283 @@
+import XCTest
+@testable import KalenderKjerne
+
+private func hendelse(_ fra: String, _ til: String, heldag: Bool = false, id: String = "k|1", eventID: String = "1", serie: String? = nil) -> CalEvent {
+    CalEvent(id: id, calendarKey: "k", eventID: eventID, title: "Test", start: tid(fra), end: tid(til), allDay: heldag, recurringEventID: serie)
+}
+
+/// Uker, måneder og døgn: årsskifte, uke 53 og dagene klokka stilles
+final class DatoTester: XCTestCase {
+    func testUke53OgUke1() {
+        // 2026 har 53 uker: uke 53 er 28.12.2026–3.1.2027
+        XCTAssertEqual(["2026-12-27", "2026-12-28", "2026-12-31", "2027-01-01", "2027-01-03", "2027-01-04", "2027-12-31", "2028-01-03"].map { CalendarMath.weekNumber(tid($0)) },
+                       [52, 53, 53, 53, 53, 1, 52, 1])
+        XCTAssertEqual(tekst(CalendarMath.monday(of: tid("2027-01-01"))), "2026-12-28 00:00")
+        XCTAssertEqual(tekst(CalendarMath.monday(of: tid("2027-01-03 23:59"))), "2026-12-28 00:00")
+        XCTAssertEqual(CalendarMath.monthKey(tid("2026-12-31 23:59")), "2026-12")
+        XCTAssertEqual(CalendarMath.monthKey(tid("2027-01-01")), "2027-01")
+    }
+
+    func testKlokkeslettPaaDagerKlokkaStilles() {
+        for dag in ["2027-03-28", "2026-10-25", "2026-12-22"] {
+            let start = tid(dag)
+            XCTAssertEqual(CalendarMath.klokketimer(tid(dag + " 18:30"), dagStart: start), 18.5, dag)
+            XCTAssertEqual(tekst(CalendarMath.klokkeslett(18 * 60 + 30, på: start)), dag + " 18:30")
+            XCTAssertEqual(CalendarMath.klokketimer(CalendarMath.add(.day, 1, to: start), dagStart: start), 24)
+        }
+    }
+
+    func testMaanederEnHendelseDekker() {
+        XCTAssertEqual(Maanedslager.maaneder(for: hendelse("2026-12-30", "2027-01-03", heldag: true)), ["2026-12", "2027-01"])
+        XCTAssertEqual(Maanedslager.maaneder(for: hendelse("2026-12-31", "2027-01-01", heldag: true)), ["2026-12"], "heldag 31.12 slutter ved midnatt og er ikke i januar")
+        XCTAssertEqual(Maanedslager.maaneder(for: hendelse("2026-12-31 22:00", "2027-01-01 06:00")), ["2026-12", "2027-01"])
+        XCTAssertEqual(Maanedslager.maaneder(for: hendelse("2026-01-01", "2099-01-01")).count, 24)
+    }
+
+    func testHurtigbufferenSkriverBareHeleMaaneder() async {
+        let l = Maanedslager()
+        let e = hendelse("2026-12-31 22:00", "2027-01-01 06:00", id: "k|natt")
+        await l.skriv(hendelser: [e], maaneder: ["2026-12"], kalendere: [])
+        let lest = Maanedslager.les(["2026-12", "2027-01"])
+        XCTAssertEqual(lest.funnet, ["2026-12"])
+        XCTAssertEqual(lest.hendelser, [e])
+    }
+
+    func testNattevaktTegnesRundtMidnatt() {
+        let natt = hendelse("2026-12-31 22:00", "2027-01-01 06:00")
+        XCTAssertTrue(Nattbaand.gjelder(natt, kalenderNavn: Nattbaand.jobbKalender))
+        XCTAssertFalse(Nattbaand.gjelder(natt, kalenderNavn: "Annen"))
+        XCTAssertFalse(Nattbaand.gjelder(hendelse("2026-12-31 14:00", "2027-01-01 00:00"), kalenderNavn: Nattbaand.jobbKalender), "slutter ved midnatt")
+        let p = Nattbaand.plass(natt, forsteDag: tid("2026-12-28"))
+        XCTAssertEqual(p.fra, 4 + 2.0 / 24 - 0.5, accuracy: 0.001)
+        XCTAssertEqual(p.til - p.fra, 1, accuracy: 0.001)
+    }
+
+    func testTekstForTid() {
+        XCTAssertEqual(KalFmt.tid(hendelse("2026-12-22", "2026-12-23", heldag: true)), "Hele dagen")
+        XCTAssertTrue(KalFmt.tid(hendelse("2026-12-30", "2027-01-03", heldag: true)).hasPrefix("Hele dagen, til 2. jan"))
+        XCTAssertEqual(KalFmt.tid(hendelse("2026-12-22 10:00", "2026-12-22 11:30")), "10:00–11:30")
+    }
+}
+
+final class GjentakelseTester: XCTestCase {
+    func testRegelenKommerUendretTilbake() throws {
+        for r in ["RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;WKST=SU", "RRULE:FREQ=MONTHLY;BYDAY=-1FR", "RRULE:FREQ=MONTHLY;BYMONTHDAY=31;COUNT=5",
+                  "RRULE:FREQ=YEARLY", "RRULE:FREQ=DAILY;UNTIL=20270103T225959Z"] {
+            XCTAssertEqual(try XCTUnwrap(RecurrenceRule(rrule: r)).rrule(allDay: false), r)
+        }
+        XCTAssertEqual(RecurrenceRule(rrule: "RRULE:FREQ=DAILY;UNTIL=20261231")?.rrule(allDay: true), "RRULE:FREQ=DAILY;UNTIL=20261231")
+        XCTAssertNil(RecurrenceRule(rrule: "RRULE:FREQ=HOURLY"))
+        XCTAssertNil(RecurrenceRule(rrule: "tull"))
+    }
+
+    func testDagenFlyttesMedNaarSerienFlyttes() throws {
+        func flytt(_ r: String, _ fra: String, _ til: String) throws -> String {
+            try XCTUnwrap(RecurrenceRule(rrule: r)).flyttet(fra: tid(fra), til: tid(til)).rrule(allDay: false)
+        }
+        // Mandag 28.12.2026 → tirsdag 5.1.2027
+        XCTAssertEqual(try flytt("RRULE:FREQ=WEEKLY;BYDAY=MO", "2026-12-28", "2027-01-05"), "RRULE:FREQ=WEEKLY;BYDAY=TU")
+        XCTAssertEqual(try flytt("RRULE:FREQ=WEEKLY;BYDAY=SA,SU", "2027-01-02", "2027-01-03"), "RRULE:FREQ=WEEKLY;BYDAY=SU,MO")
+        XCTAssertEqual(try flytt("RRULE:FREQ=WEEKLY;BYDAY=MO", "2026-12-28", "2027-01-04"), "RRULE:FREQ=WEEKLY;BYDAY=MO")
+        XCTAssertEqual(try flytt("RRULE:FREQ=MONTHLY;BYDAY=2TU", "2026-12-08", "2026-12-16"), "RRULE:FREQ=MONTHLY;BYDAY=3WE")
+        XCTAssertEqual(try flytt("RRULE:FREQ=MONTHLY;BYDAY=-1FR", "2026-12-25", "2026-12-31"), "RRULE:FREQ=MONTHLY;BYDAY=-1TH")
+        XCTAssertEqual(try flytt("RRULE:FREQ=MONTHLY;BYMONTHDAY=15", "2026-12-15", "2026-12-17"), "RRULE:FREQ=MONTHLY;BYMONTHDAY=17")
+        XCTAssertEqual(try flytt("RRULE:FREQ=MONTHLY;BYMONTHDAY=1", "2026-12-15", "2026-12-17"), "RRULE:FREQ=MONTHLY;BYMONTHDAY=1")
+    }
+
+    func testOpprinneligStartFraGooglesId() {
+        let flyttet = hendelse("2027-01-02 12:00", "2027-01-02 13:00", eventID: "abc_20261231T230000Z", serie: "abc")
+        XCTAssertEqual(tekst(flyttet.opprinneligStart), "2027-01-01 00:00")
+        XCTAssertEqual(tekst(hendelse("2027-01-02", "2027-01-03", heldag: true, eventID: "abc_20261231", serie: "abc").opprinneligStart), "2026-12-31 00:00")
+        XCTAssertEqual(tekst(hendelse("2027-01-02 12:00", "2027-01-02 13:00", eventID: "abc_x").opprinneligStart), "2027-01-02 12:00")
+    }
+
+    func testBeskrivelse() {
+        XCTAssertEqual(RecurrenceRule(rrule: "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,FR")?.description, "Annenhver uke (man, fre)")
+        XCTAssertEqual(RecurrenceRule(rrule: "FREQ=YEARLY")?.description, "Hvert år")
+    }
+}
+
+/// Hendelser skrevet på norsk
+final class HurtigtolkTester: XCTestCase {
+    let naa = tid("2026-12-22 14:00")   // tirsdag
+    func tolk(_ s: String) -> String {
+        let r = Hurtigtolk.tolk(s, nå: naa)
+        return "\(r.title) | \(tekst(r.start)) | \(tekst(r.end))" + (r.allDay ? " | heldag" : "") + (r.location.isEmpty ? "" : " | @\(r.location)") + (r.calendarHint.map { " | /\($0)" } ?? "")
+    }
+
+    func testVanligeSetninger() {
+        XCTAssertEqual(tolk("Styremøte fredag kl 18–20 på Folkets hus /jobb"), "Styremøte | 2026-12-25 18:00 | 2026-12-25 20:00 | @Folkets hus | /jobb")
+        XCTAssertEqual(tolk("Lunsj med Per i morgen 12:30 i 1 time"), "Lunsj med Per | 2026-12-23 12:30 | 2026-12-23 13:30")
+        XCTAssertEqual(tolk("Kino i kveld"), "Kino | 2026-12-22 19:00 | 2026-12-22 20:00")
+        XCTAssertEqual(tolk("Tannlege om 2 uker kl 9"), "Tannlege | 2027-01-05 09:00 | 2027-01-05 10:00")
+    }
+
+    func testOverAarsskiftet() {
+        XCTAssertEqual(tolk("Tannlege 14. jan kl 9"), "Tannlege | 2027-01-14 09:00 | 2027-01-14 10:00")
+        XCTAssertEqual(tolk("Nyttår 31. desember kl 22 til 03"), "Nyttår | 2026-12-31 22:00 | 2027-01-01 03:00")
+        XCTAssertEqual(tolk("Ferie 28.12-3.1"), "Ferie | 2026-12-28 00:00 | 2027-01-03 00:00 | heldag")
+        XCTAssertEqual(tolk("Ferie 28. des - 3. jan"), "Ferie | 2026-12-28 00:00 | 2027-01-03 00:00 | heldag")
+        XCTAssertEqual(tolk("Ferie 28.12.2026-3.1"), "Ferie | 2026-12-28 00:00 | 2027-01-03 00:00 | heldag")
+        XCTAssertEqual(tolk("Ferie 28. des 2026 - 3. jan"), "Ferie | 2026-12-28 00:00 | 2027-01-03 00:00 | heldag")
+        XCTAssertEqual(tolk("Ferie 3.7-17.7"), "Ferie | 2027-07-03 00:00 | 2027-07-17 00:00 | heldag")
+    }
+
+    func testKlokkeslettSomErPassertErIMorgen() {
+        XCTAssertEqual(tolk("Ringe kl 9"), "Ringe | 2026-12-23 09:00 | 2026-12-23 10:00")
+        XCTAssertEqual(tolk("Ringe kl 16"), "Ringe | 2026-12-22 16:00 | 2026-12-22 17:00")
+    }
+
+    func testNesteSammeUkedagErOmEnUke() {
+        XCTAssertEqual(tolk("Trening neste tirsdag kl 17"), "Trening | 2026-12-29 17:00 | 2026-12-29 18:00")
+        XCTAssertEqual(tolk("Trening tirsdag kl 17"), "Trening | 2026-12-22 17:00 | 2026-12-22 18:00")
+    }
+
+    func testMarkertDagBrukesNaarTekstenIkkeHarDag() {
+        let r = Hurtigtolk.tolk("Møte kl 10", nå: naa, standardDag: tid("2027-02-03"))
+        XCTAssertEqual(tekst(r.start), "2027-02-03 10:00")
+        XCTAssertEqual(tekst(Hurtigtolk.tolk("Møte i morgen kl 10", nå: naa, standardDag: tid("2027-02-03")).start), "2026-12-23 10:00")
+    }
+
+    func testDagenKlokkaStilles() {
+        XCTAssertEqual(tolk("Tur 28.3 kl 10"), "Tur | 2027-03-28 10:00 | 2027-03-28 11:00")
+        XCTAssertEqual(tolk("Natt 24.10 kl 22-06"), "Natt | 2027-10-24 22:00 | 2027-10-25 06:00")
+    }
+
+    func testTittelenFyllerSkjemaetMenOverskriverIkkeDetTorHarEndret() {
+        var d = EventDraft(start: tid("2026-12-22 09:00"), end: tid("2026-12-22 10:00")), key = "x"
+        var t = TittelTolkning(d)
+        d.title = "Middag i morgen"; t.oppdater(&d, kalenderKey: &key, kalendere: [], nå: naa)
+        XCTAssertEqual(tekst(d.start), "2026-12-23 09:00"); XCTAssertFalse(d.allDay)
+        d.start = tid("2026-12-23 19:00")
+        d.title = "Middag i morgen "; t.oppdater(&d, kalenderKey: &key, kalendere: [], nå: naa)
+        XCTAssertEqual(tekst(d.start), "2026-12-23 19:00")
+        d.title = "Middag"; t.oppdater(&d, kalenderKey: &key, kalendere: [], nå: naa)
+        XCTAssertEqual(tekst(d.start), "2026-12-22 09:00")
+    }
+}
+
+final class DatosjekkTester: XCTestCase {
+    func testFeilUkedagGirForslag() throws {
+        // 9.12.2037 er en onsdag, 9.12.2038 en torsdag
+        let a = try XCTUnwrap(Datosjekk.finn(i: "Møtet er onsdag 9. desember 2038 kl. 10", sendt: tid("2037-11-01")).first)
+        XCTAssertEqual(a.faktiskUkedag, "torsdag")
+        XCTAssertEqual(a.forslag.map { String(tekst($0).prefix(10)) }, ["2037-12-09", "2038-12-09", "2038-12-08"])
+        XCTAssertTrue(Datosjekk.finn(i: "Møtet er torsdag 9. desember 2038", sendt: tid("2037-11-01")).isEmpty)
+    }
+    func testAarsskifteUtenAarstall() {
+        // Sendt i desember: «mandag 4. januar» er neste år. 4.1.2038 er en mandag.
+        XCTAssertTrue(Datosjekk.finn(i: "mandag 4. januar", sendt: tid("2037-12-20")).isEmpty)
+        // Sendt i januar om forrige uke: onsdag 30.12.2037
+        XCTAssertTrue(Datosjekk.finn(i: "onsdag 30. desember", sendt: tid("2038-01-04")).isEmpty)
+        XCTAssertTrue(Datosjekk.finn(i: "onsdag 31.6", sendt: tid("2037-05-01")).isEmpty, "31. juni finnes ikke")
+    }
+}
+
+final class KalenderfilTester: XCTestCase {
+    func ics(_ linjer: String...) -> String { (["BEGIN:VCALENDAR", "BEGIN:VEVENT"] + linjer + ["END:VEVENT", "END:VCALENDAR"]).joined(separator: "\r\n") }
+
+    func testTidssonerOgBretteLinjer() throws {
+        let d = try XCTUnwrap(Kalenderfil.utkast(tekst: ics("SUMMARY:Møte om bud", " sjett\\, del 2", "DTSTART;TZID=\"W. Europe Standard Time\":20261231T230000", "DTEND:20270101T000000Z",
+                                                            "BEGIN:VALARM", "DESCRIPTION:Påminnelse", "END:VALARM", "DESCRIPTION:Linje 1\\nLinje 2")))
+        XCTAssertEqual(d.title, "Møte om budsjett, del 2")
+        XCTAssertEqual([tekst(d.start), tekst(d.end)], ["2026-12-31 23:00", "2027-01-01 01:00"])
+        XCTAssertEqual(d.notes, "Linje 1\nLinje 2")
+        XCTAssertEqual(d.alertMinutes, -1, "aldri påminnelser Tor ikke har bedt om")
+    }
+    func testHeldagsferieOverNyttaar() throws {
+        let d = try XCTUnwrap(Kalenderfil.utkast(tekst: ics("DTSTART;VALUE=DATE:20261230", "DTEND;VALUE=DATE:20270103")))
+        XCTAssertTrue(d.allDay)
+        XCTAssertEqual([tekst(d.start), tekst(d.end)], ["2026-12-30 00:00", "2027-01-02 00:00"])
+        // Og tilbake til Google: sluttdagen er dagen etter
+        let felt = GoogleCalendarAPI.fields(for: d, start: d.start, end: d.end)
+        XCTAssertEqual((felt["end"] as? [String: Any])?["date"] as? String, "2027-01-03")
+        XCTAssertEqual((felt["start"] as? [String: Any])?["date"] as? String, "2026-12-30")
+        XCTAssertTrue((felt["start"] as? [String: Any])?["dateTime"] is NSNull)
+    }
+    func testVarighet() throws {
+        XCTAssertEqual(tekst(try XCTUnwrap(Kalenderfil.utkast(tekst: ics("DTSTART:20261222T090000Z", "DURATION:PT1H30M"))).end), "2026-12-22 11:30")
+        XCTAssertNil(Kalenderfil.utkast(tekst: "BEGIN:VCALENDAR\nEND:VCALENDAR"))
+    }
+}
+
+final class HendelseTester: XCTestCase {
+    func testVarsleneBeholdesNaarNoeAnnetEndres() throws {
+        var e = hendelse("2026-12-22 10:00", "2026-12-22 11:00")
+        e.alertMinutes = 60; e.paaminnelser = [.init(metode: "popup", minutter: 60), .init(metode: "email", minutter: 1440)]
+        var d = EventDraft.editing(e)
+        func varsler() -> [Int]? { ((GoogleCalendarAPI.fields(for: d, start: d.start, end: d.end)["reminders"] as? [String: Any])?["overrides"] as? [[String: Any]])?.compactMap { $0["minutes"] as? Int } }
+        d.title = "Nytt navn"; XCTAssertEqual(varsler(), [60, 1440])
+        d.alertMinutes = 15; XCTAssertEqual(varsler(), [15])
+        d.alertMinutes = -1; XCTAssertEqual(varsler(), [])
+    }
+
+    func testDuplisertBeholderKlokkeslettetOverSommertid() {
+        let ut = DupliserArk.utkast(hendelse("2027-03-26 10:00", "2027-03-26 12:00"), til: [tid("2027-03-29")], medDeltakere: false)
+        XCTAssertEqual(ut.map { tekst($0.start) + "–" + tekst($0.end) }, ["2027-03-29 10:00–2027-03-29 12:00"])
+        XCTAssertNil(ut[0].existing)
+    }
+
+    func testDigitaleMoterMerkesEnGang() {
+        let teams = URL(string: "https://teams.microsoft.com/l/x")
+        XCTAssertEqual(Digitalt.tittel("Styremøte", digital: Digitalt.erDigital(sted: nil, notater: nil, video: teams)), "Styremøte (digitalt)")
+        XCTAssertEqual(Digitalt.tittel("Styremøte (digitalt)", digital: true), "Styremøte (digitalt)")
+        XCTAssertEqual(Digitalt.tittel("Teams med Per", digital: true), "Teams med Per")
+        XCTAssertFalse(Digitalt.erDigital(sted: "Møterom 3", notater: nil, video: teams), "booket møterom er et fysisk møte")
+        XCTAssertNil(CalEvent.videoLenke(["https://evilzoom.us/j/1", "https://test.no/zoom.us/"]))
+        XCTAssertEqual(CalEvent.videoLenke([nil, "Bli med: https://us02web.zoom.us/j/12."])?.absoluteString, "https://us02web.zoom.us/j/12")
+    }
+
+    func testHeleDagenSlaasAv() {
+        var d = EventDraft(start: tid("2026-12-31"), end: tid("2027-01-02"), allDay: true)
+        XCTAssertEqual(d.tiderUtenHeleDagen().map { tekst($0.start) + "–" + tekst($0.slutt) }, "2026-12-31 09:00–2027-01-02 17:00")
+        d.end = d.start
+        XCTAssertEqual(d.tiderUtenHeleDagen().map { tekst($0.slutt) }, "2026-12-31 10:00")
+    }
+}
+
+/// Køen til Google når Tor er uten nett
+@MainActor
+final class KalenderkoTester: XCTestCase {
+    let konto = UUID()
+    lazy var kal = GCalendar(accountID: konto, calendarID: "test", name: "Test", colorHex: "#000000", writable: true, primary: true, eier: true)
+    func lager() async -> CalendarStore {
+        await Maanedslager().skriv(hendelser: [], maaneder: [], kalendere: [kal])   // kalenderlista leses fra enheten ved start
+        return CalendarStore(accounts: AccountStore(), settings: SettingsStore())
+    }
+
+    func testNyEndretOgSlettetUtenNettBlirIngenting() async {
+        FalsktNett.utenNett()
+        let s = await lager()
+        let id = s.lagreIBakgrunnen(EventDraft(title: "Tur", start: tid("2026-12-31 10:00"), end: tid("2026-12-31 11:00")), in: kal, scope: .this, send: false)
+        XCTAssertEqual(s.ko.count, 1)
+        var e = try! XCTUnwrap(s.event(id))
+        var d = EventDraft.editing(e); d.title = "Skitur"; d.start = tid("2027-01-01 10:00"); d.end = tid("2027-01-01 11:00")
+        _ = s.lagreIBakgrunnen(d, in: kal, scope: .this, send: false)
+        XCTAssertEqual(s.ko.map(\.title), ["Skitur"], "endringen skrives inn i den som venter")
+        e = try! XCTUnwrap(s.event(id))
+        XCTAssertEqual(tekst(e.start), "2027-01-01 10:00")
+        s.slettIBakgrunnen(e, scope: .this, send: false)
+        XCTAssertTrue(s.ko.isEmpty)
+        XCTAssertNil(s.event(id))
+    }
+
+    func testAngreSlettingFjernerDenFraKoen() async {
+        FalsktNett.utenNett()
+        let s = await lager()
+        let e = hendelse("2026-12-31 10:00", "2026-12-31 11:00", id: kal.id + "|1")
+        s.allEvents[e.id] = e
+        s.slettIBakgrunnen(e, scope: .this, send: false)
+        s.slettIBakgrunnen(e, scope: .this, send: false)   // dobbelttrykk
+        XCTAssertEqual(s.ko.count, 1)
+        XCTAssertNil(s.event(e.id))
+        s.angreSlett()
+        XCTAssertTrue(s.ko.isEmpty)
+        XCTAssertNotNil(s.event(e.id))
+    }
+
+    func testHvaSomErNettfeil() {
+        XCTAssertTrue(CalendarStore.erNettfeil(CalendarAPIError.server("HTTP 503 x")))
+        XCTAssertTrue(CalendarStore.erNettfeil(CalendarAPIError.needsCalendarAccess))
+        XCTAssertFalse(CalendarStore.erNettfeil(CalendarAPIError.server("HTTP 400 x")))
+    }
+}

@@ -1,0 +1,1 @@
+../../../budsjett-mac/BudsjettMac/MacTransaksjoner.swift

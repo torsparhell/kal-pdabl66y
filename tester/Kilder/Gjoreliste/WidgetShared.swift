@@ -1,0 +1,1 @@
+../../../gjoreliste-ios/Shared/WidgetShared.swift

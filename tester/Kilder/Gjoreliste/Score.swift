@@ -1,0 +1,1 @@
+../../../gjoreliste-ios/Gjoreliste/Score.swift

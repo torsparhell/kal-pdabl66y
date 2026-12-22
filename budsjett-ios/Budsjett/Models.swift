@@ -286,6 +286,7 @@ enum Fmt {
     private static let manedFormat: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "nb_NO")
+        f.timeZone = TimeZone(identifier: "Europe/Oslo")   // måneden er norsk tid (Date.forsteIManed)
         f.dateFormat = "LLLL yyyy"
         return f
     }()
@@ -312,10 +313,16 @@ enum Fmt {
 }
 
 extension Date {
+    /// Budsjettmåneden er alltid norsk tid, som `Fmt.iso`. Med telefonens tidssone ble første i måneden i Finland eller lenger
+    /// øst til siste dag i måneden før, og pengene ble fordelt i feil måned (testene 22.12.2026).
+    private static let budsjettkalender: Calendar = {
+        var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "Europe/Oslo") ?? .current; return c
+    }()
     var forsteIManed: Date {
-        Calendar.current.date(from: Calendar.current.dateComponents([.year, .month], from: self))!
+        let c = Self.budsjettkalender
+        return c.date(from: c.dateComponents([.year, .month], from: self))!
     }
-    func leggTilManeder(_ n: Int) -> Date { Calendar.current.date(byAdding: .month, value: n, to: self)! }
+    func leggTilManeder(_ n: Int) -> Date { Self.budsjettkalender.date(byAdding: .month, value: n, to: self)! }
 }
 
 // MARK: - Historikk (grafer i Plan)

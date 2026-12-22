@@ -1,0 +1,1 @@
+../../../gjoreliste-mac/GjorelisteMac/MacViews.swift

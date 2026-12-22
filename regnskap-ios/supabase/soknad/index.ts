@@ -108,7 +108,8 @@ function skjemaLinjer(tekst: string): { linjer: { tekst: string; dato: string | 
   let total: number | null = null;
   for (const raa of tekst.split(/\n/)) {
     const l = raa.trim();
-    const b = belopPaLinje(l);
+    // Uten datoen: «Taxi 236,00 7.10.2026» ble lest som 7,10 kr når datoen sto etter beløpet (test 22.12.2026)
+    const b = belopPaLinje(l.replace(DATO, " "));
     if (!b.length) continue;
     if (SUMORD.test(l)) { if (/refusjon|å utbetale|til utbetaling|totalt?/i.test(l)) total = Math.max(total ?? 0, ...b); continue; }
     const dato = l.match(DATO)?.[0] ?? null;

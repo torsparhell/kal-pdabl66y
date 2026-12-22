@@ -1,0 +1,1 @@
+../../../budsjett-mac/BudsjettMac/MacPlanlagte.swift
