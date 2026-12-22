@@ -74,20 +74,22 @@ prøv("handlinger kjøres ikke når svaret kommer over 30 s etter trykket", () =
 console.log("Hva en knapp får gjøre");
 const kall = (domain, service, entity_id, data) => ({ domain, service, target: { entity_id }, ...(data ? { data } : {}) });
 const B = (n) => `event.hue_tap_dial_switch_3_button_${n}`;
-// Knapp-kartet slik det sto i databasen 22.12.2026 (kopi for testen): alt her skal fortsatt virke.
+const T = "event.teslaknapp";
+// Knapp-kartet for den hvite Tesla-knappen 22.12.2026 kl. 13 (kopi for testen): alt her skal fortsatt virke.
 const DAGENS = [
-  [B(1), "long_press", kall("switch", "turn_off", "switch.blodstrupmoen_defrost")],
-  [B(1), "long_press", kall("switch", "turn_on", "switch.blodstrupmoen_defrost")],
-  [B(1), "long_press", kall("select", "select_option", "select.blodstrupmoen_steering_wheel_heater", { option: "high" })],
-  [B(1), "long_press", kall("select", "select_option", "select.blodstrupmoen_seat_heater_front_left", { option: "high" })],
-  [B(1), "short_release", kall("climate", "turn_off", "climate.blodstrupmoen_climate")],
-  [B(1), "short_release", kall("climate", "turn_on", "climate.blodstrupmoen_climate")],
-  [B(2), "long_press", kall("cover", "open_cover", "cover.blodstrupmoen_frunk_2")],
-  [B(2), "short_release", kall("cover", "close_cover", "cover.blodstrupmoen_trunk_2")],
-  [B(2), "short_release", kall("cover", "open_cover", "cover.blodstrupmoen_trunk_2")],
-  [B(3), "short_release", kall("lock", "unlock", "lock.blodstrupmoen_lock")],
-  [B(3), "short_release", kall("lock", "lock", "lock.blodstrupmoen_lock")],
-  [B(4), "short_release", kall("lock", "unlock", "lock.blodstrupmoen_charge_cable_lock")],
+  [T, "1_lang", kall("switch", "turn_off", "switch.blodstrupmoen_defrost")],
+  [T, "1_lang", kall("switch", "turn_on", "switch.blodstrupmoen_defrost")],
+  [T, "1_lang", kall("select", "select_option", "select.blodstrupmoen_steering_wheel_heater", { option: "high" })],
+  [T, "1_lang", kall("select", "select_option", "select.blodstrupmoen_seat_heater_front_left", { option: "high" })],
+  [T, "1_kort", kall("climate", "turn_off", "climate.blodstrupmoen_climate")],
+  [T, "1_kort", kall("climate", "turn_on", "climate.blodstrupmoen_climate")],
+  [T, "2_lang", kall("cover", "open_cover", "cover.blodstrupmoen_frunk_2")],
+  [T, "2_kort", kall("cover", "close_cover", "cover.blodstrupmoen_trunk_2")],
+  [T, "2_kort", kall("cover", "open_cover", "cover.blodstrupmoen_trunk_2")],
+  [T, "3_lang", kall("lock", "unlock", "lock.blodstrupmoen_lock")],
+  [T, "3_kort", kall("lock", "lock", "lock.blodstrupmoen_lock")],
+  [T, "4_kort", kall("lock", "unlock", "lock.blodstrupmoen_charge_cable_lock")],
+  [T, "4_lang", kall("button", "press", "button.blodstrupmoen_flash_lights_2")],
 ];
 prøv("alt i dagens knapp-kart er lov fra knappen det står på", () => {
   for (const [knapp, type, k] of DAGENS) {
@@ -100,11 +102,11 @@ prøv("alt i dagens knapp-kart er lov fra knappen det står på", () => {
   }
 });
 prøv("lås opp og åpne er bare lov fra knappen og trykket de står på i dag", () => {
-  const åpner = DAGENS.filter(([, , k]) => ["unlock", "open_cover"].includes(k.service));
-  assert.equal(åpner.length, 4);
+  const åpner = DAGENS.filter(([, , k]) => ["unlock", "open_cover", "press"].includes(k.service));
+  assert.equal(åpner.length, 5);
   for (const [knapp, type, k] of åpner) {
-    for (const annen of ["event.kjokkenknapp", B(1), B(2), B(3), B(4), "event.ny_knapp"]) {
-      for (const t of ["short_release", "long_press", "1_kort", "initial_press"]) {
+    for (const annen of ["event.kjokkenknapp", B(1), B(2), B(3), B(4), T, "event.ny_knapp"]) {
+      for (const t of ["short_release", "long_press", "1_kort", "2_kort", "3_kort", "3_lang", "4_kort", "initial_press"]) {
         if (annen === knapp && t === type) continue;
         assert.equal(sjekkKall(annen, t, k).ok, false, `${k.service} ${k.target.entity_id} fra ${annen} ${t}`);
       }
@@ -139,7 +141,7 @@ prøv("en endret rad i databasen gir aldri noe nytt", () => {
     { domain: ["lock"], service: "unlock", target: { entity_id: "lock.blodstrupmoen_lock" } },
     null, "lock.unlock", 7, [],
   ];
-  for (const k of nei) for (const [knapp, type] of [[B(3), "short_release"], [B(2), "long_press"], ["event.kjokkenknapp", "1_kort"]]) {
+  for (const k of nei) for (const [knapp, type] of [[T, "3_lang"], [T, "2_lang"], ["event.kjokkenknapp", "1_kort"]]) {
     assert.equal(sjekkKall(knapp, type, k).ok, false, JSON.stringify(k));
   }
 });
@@ -152,8 +154,8 @@ prøv("veksle får bare lese entiteter i lista (ingen sti-triks)", () => {
   assert.equal(sjekkVeksle(null).ok, false);
 });
 prøv("lista er liten og har ingenting utenfor bilen", () => {
-  assert.equal(TILLATT.length, 12);
-  for (const t of TILLATT) assert.match(t.entitet, /^(climate|switch|select|cover|lock)\.blodstrupmoen_/);
+  assert.equal(TILLATT.length, 13);
+  for (const t of TILLATT) assert.match(t.entitet, /^(climate|switch|select|cover|lock|button)\.blodstrupmoen_/);
 });
 
 console.log("Kontoene hentes igjen");

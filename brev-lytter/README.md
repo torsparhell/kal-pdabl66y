@@ -76,6 +76,10 @@ bryter): legg det i `TILLATT`, øk versjonen i `config.yaml`, og oppdater tilleg
 
 Selvtest uten nett (oppdiktede hendelser): `node brev-lytter/lytter.test.mjs`
 
+## 0.7.2: Tesla-knappen er flyttet (22.12.2026)
+Det som åpner bilen (bagasjerom, frunk, lås opp, slipp ladekabelen) er nå bare lov fra den hvite «Teslaknapp»
+(`event.teslaknapp`), ikke lenger fra den svarte «Gang Svart». Nytt: hold inne knapp 4 for å blinke med lysene.
+
 ## 0.7.1: kontoene hentes raskt igjen etter en feil (22.12.2026)
 Feilet den første hentingen av kontoene ved oppstart (nettet var ikke oppe ennå etter omstart eller strømbrudd), ventet
 lytteren en halvtime før neste forsøk, og lyttet ikke på noen innboks imens. Nå prøver den igjen etter 30 s, 1 min,
