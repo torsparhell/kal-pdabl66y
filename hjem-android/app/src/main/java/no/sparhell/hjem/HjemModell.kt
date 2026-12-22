@@ -174,27 +174,32 @@ class HjemModell : ViewModel() {
             val b = viewModelScope.async {
                 Api.rest("GET", "hjem_beskjed", Api.q("select" to "*", "arkivert" to "eq.false", "order" to "created_at.desc", "limit" to "20"))
             }
-            val i = viewModelScope.async { Api.rest("GET", "hjem_innstillinger", Api.q("select" to "*")) }
+            val i = viewModelScope.async { Api.rest("GET", "hjem_innstillinger", Api.q("select" to "*", "id" to "eq.sted")) }
             val la = JSONArray(l.await())
             val ba = JSONArray(b.await())
             // Endret noe mens hentingen gikk: svaret er eldre enn skjermen – vent på neste runde (raden hoppet tilbake)
             if (nr != endringsNr) { i.await(); return }
             val (nyL, nyB) = medVentende((0 until la.length()).map { ListeRad(la.getJSONObject(it)) }, (0 until ba.length()).map { Beskjed(ba.getJSONObject(it)) })
             val skjult = angre?.id   // det som står i angre-boblen, skal ikke komme tilbake ved henting
-            liste = nyL.filter { it.id != skjult }
-            beskjeder = nyB.filter { it.id != skjult }
+            // Bare det som er nytt settes og lagres: før ble alt tegnet på nytt og hele kopien skrevet hver runde (yt-hjem-6)
+            var endret = !lastet
+            val l2 = nyL.filter { it.id != skjult }
+            val b2 = nyB.filter { it.id != skjult }
+            if (l2 != liste) { liste = l2; endret = true }
+            if (b2 != beskjeder) { beskjeder = b2; endret = true }
             val ia = JSONArray(i.await())
             for (n in 0 until ia.length()) {
                 val o = ia.getJSONObject(n)
                 if (o.getString("id") == "sted") {
                     val d = o.getJSONObject("data")
-                    sted = Sted(d.getDouble("lat"), d.getDouble("lon"), d.str("navn"))
+                    val s2 = Sted(d.getDouble("lat"), d.getDouble("lon"), d.str("navn"))
+                    if (s2 != sted) { sted = s2; endret = true }
                 }
             }
             lastet = true
             frakoblet = null
             oppdatert = System.currentTimeMillis()
-            lagreCache()
+            if (endret) lagreCache() else Api.prefs.edit().putLong("cache-tid", oppdatert).apply()
             hentVaer()
             markerSett()
         } catch (e: ApiFeil) {
@@ -226,7 +231,11 @@ class HjemModell : ViewModel() {
         if (ids.isEmpty()) return
         delay(4000)
         val naa = Dato.iso()
-        ids.forEach { id -> runCatching { Api.oppdater("hjem_beskjed", id, JSONObject().put("sett_at", naa).put("updated_at", naa)) } }
+        // Ett kall for alle (yt-hjem-6)
+        runCatching {
+            Api.rest("PATCH", "hjem_beskjed", Api.q("id" to ids.joinToString(",", "in.(", ")") { "\"$it\"" }),
+                JSONObject().put("sett_at", naa).put("updated_at", naa).toString(), "return=minimal")
+        }
     }
 
     fun loggInn(epost: String, passord: String, ferdig: (String?) -> Unit) = viewModelScope.launch {

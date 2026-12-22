@@ -4,7 +4,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -20,6 +22,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -69,7 +72,9 @@ fun TegningVisning(t: Tegning, eink: Boolean, modifier: Modifier = Modifier) {
 @Composable
 fun Tegneflate(streker: SnapshotStateList<Strek>, valgtFarge: () -> String, eink: Boolean, modifier: Modifier = Modifier) {
     val tikk = androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    Canvas(
+    // Streken under fingeren ligger i et eget lag, så de ferdige strekene ikke tegnes på nytt for hver bevegelse (yt-hjem-6)
+    val aktiv = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Strek?>(null) }
+    Box(
         modifier
             .fillMaxWidth()
             .aspectRatio(4f / 3f)
@@ -85,8 +90,10 @@ fun Tegneflate(streker: SnapshotStateList<Strek>, valgtFarge: () -> String, eink
                     val ned = awaitFirstDown()
                     ned.consume()
                     val punkter = mutableStateListOf(pt(ned))
-                    streker.add(Strek(valgtFarge(), 6.0, punkter))
-                    while (true) {
+                    val strek = Strek(valgtFarge(), 6.0, punkter)
+                    aktiv.value = strek
+                    streker.add(strek)
+                    try { while (true) {
                         val ev = awaitPointerEvent()
                         val c = ev.changes.firstOrNull { it.id == ned.id } ?: break
                         if (!c.pressed) break
@@ -100,12 +107,18 @@ fun Tegneflate(streker: SnapshotStateList<Strek>, valgtFarge: () -> String, eink
                         punkter.add(pt(c))
                         c.consume()
                         tikk.intValue++
-                    }
+                    } } finally { aktiv.value = null }
                 }
             }
     ) {
-        tikk.intValue
-        tegnStreker(streker.toList(), eink)
+        Canvas(Modifier.fillMaxSize().graphicsLayer()) {
+            val naa = aktiv.value
+            tegnStreker(streker.filter { it !== naa }, eink)
+        }
+        Canvas(Modifier.fillMaxSize().graphicsLayer()) {
+            tikk.intValue
+            aktiv.value?.let { tegnStreker(listOf(it), eink) }
+        }
     }
 }
 

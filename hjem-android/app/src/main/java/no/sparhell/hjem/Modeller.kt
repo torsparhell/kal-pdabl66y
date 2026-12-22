@@ -21,7 +21,12 @@ data class ListeRad(
 )
 
 /** Punkt = [x, y, trykk], x og y fra 0 til 1. Samme format som iPhone-appen og nettsiden. */
-data class Strek(val c: String, val w: Double, val p: List<DoubleArray>)
+data class Strek(val c: String, val w: Double, val p: List<DoubleArray>) {
+    // Punktene sammenlignes på innhold: DoubleArray er ellers aldri lik, så hver tegning så endret ut ved hver henting (yt-hjem-6)
+    override fun equals(other: Any?): Boolean = this === other ||
+        (other is Strek && c == other.c && w == other.w && p.size == other.p.size && p.indices.all { p[it].contentEquals(other.p[it]) })
+    override fun hashCode(): Int = 31 * c.hashCode() + p.size
+}
 
 data class Tegning(val w: Double, val h: Double, val strokes: List<Strek>)
 
