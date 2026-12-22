@@ -15,7 +15,7 @@ New-SmbShare -Name Arbeidsdisk -Path F:\ -FullAccess Everyone | Out-Null
 $prove = "C:\prove"; New-Item -ItemType Directory $prove | Out-Null
 $env:PYTHONUTF8 = "1"
 python "$her\bygg_pakke.py" "$prove\epostkopi.zip"
-@{ minsteLedigGB = 0; maksMbit = 0; indeks = $true; tjeneste = @{ port = 8765 }; kontoer = @(
+@{ minsteLedigGB = 0; maksMbit = 0; indeks = $true; googleKlient = "x"; tjeneste = @{ port = 8765 }; kontoer = @(
     @{ navn = "sparhell"; type = "imap"; bruker = "ola@example.com"; tjener = "127.0.0.1"; port = 10143; tls = $false },
     @{ navn = "gmail"; type = "gmail"; bruker = "ola@gmail.example"; proveserver = 10144 }) } | ConvertTo-Json -Depth 5 |
   ForEach-Object { [IO.File]::WriteAllText("$prove\oppsett.json", $_) }

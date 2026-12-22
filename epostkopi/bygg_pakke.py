@@ -1,8 +1,5 @@
-"""Lager epostkopi.zip: koden, bibliotekene fra krav.txt og Google-klienten. Samme pakke på Windows og Linux.
-python bygg_pakke.py <ut.zip>. Google-klienten kommer fra BREV_GOOGLE_CLIENT_ID og BREV_GOOGLE_CLIENT_SECRET
-(som i Brev for Windows). Uten dem bygges pakken uten Google-innlogging. Lik kode gir lik kontrollsum."""
-import json
-import os
+"""Lager epostkopi.zip: koden og bibliotekene fra krav.txt. Samme pakke på Windows og Linux, uten hemmeligheter.
+python bygg_pakke.py <ut.zip>. Lik kode gir lik kontrollsum."""
 import subprocess
 import sys
 import tempfile
@@ -11,10 +8,6 @@ from pathlib import Path
 
 her = Path(__file__).resolve().parent
 filer = {f"epostkopi/{f.name}": f.read_bytes().replace(b"\r\n", b"\n") for f in (her / "epostkopi").iterdir() if f.suffix in (".py", ".json")}
-filer.pop("epostkopi/klient.json", None)
-if os.environ.get("BREV_GOOGLE_CLIENT_ID"):
-    filer["epostkopi/klient.json"] = json.dumps({"id": os.environ["BREV_GOOGLE_CLIENT_ID"],
-                                                  "hemmelighet": os.environ["BREV_GOOGLE_CLIENT_SECRET"]}).encode()
 with tempfile.TemporaryDirectory() as t:
     subprocess.run([sys.executable, "-m", "pip", "download", "-q", "--no-deps", "--only-binary=:all:", "--require-hashes",
                     "-r", str(her / "krav.txt"), "-d", t], check=True)

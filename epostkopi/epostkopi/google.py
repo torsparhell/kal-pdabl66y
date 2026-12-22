@@ -13,6 +13,7 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
+from . import lenke
 from .felles import Feil
 
 LESE = "https://www.googleapis.com/auth/gmail.readonly"
@@ -23,13 +24,11 @@ NOKKEL = "https://oauth2.googleapis.com/token"
 HOPP_OVER = ("UNREAD", "CHAT", "IMPORTANT")
 
 
-def klient():
-    """Google-klienten bygges inn i pakken (klient.json) som i Brev for Windows. Den er ikke i repoet."""
-    import importlib.resources
-    try:
-        return json.loads(importlib.resources.files(__package__).joinpath("klient.json").read_text("utf-8"))
-    except (FileNotFoundError, ValueError):
-        raise Feil("feil", "Denne pakken er bygget uten Google-innlogging")
+def klient(oppsett, nokler):
+    """Google-klienten. Standard er den Apple-appene bruker: den har ingen hemmelighet. Er en egen skrivebordsklient lagt inn
+    (kommandoen «google-klient»), brukes den."""
+    egen = nokler.les("google-klient")
+    return json.loads(egen) if egen else {"id": oppsett.data["googleKlient"]}
 
 
 class IngenOmvei(urllib.request.HTTPRedirectHandler):
@@ -46,17 +45,20 @@ def _json(adresse, felter=None, hode=None):
         return json.loads(r.read())
 
 
+def _med_klient(kl, **felt):
+    return felt | {"client_id": kl["id"]} | ({"client_secret": kl["hemmelighet"]} if kl.get("hemmelighet") else {})
+
+
 class Gmail:
     """GET mot Gmail. Klassen har med vilje ingen måte å sende noe annet enn GET på."""
 
-    def __init__(self, fornyer, api=None, nokkel=None, kl=None):
-        self.fornyer, self.api, self.nokkel, self.kl = fornyer, api or API, nokkel or NOKKEL, kl or klient()
+    def __init__(self, fornyer, kl, api=API, nokkel=NOKKEL):
+        self.fornyer, self.kl, self.api, self.nokkel = fornyer, kl, api, nokkel
         self.tilgang, self.utloper = None, 0
 
     def forny(self):
         try:
-            s = _json(self.nokkel, {"client_id": self.kl["id"], "client_secret": self.kl["hemmelighet"],
-                                    "refresh_token": self.fornyer, "grant_type": "refresh_token"})
+            s = _json(self.nokkel, _med_klient(self.kl, refresh_token=self.fornyer, grant_type="refresh_token"))
         except urllib.error.HTTPError as e:
             if e.code in (400, 401):
                 raise Feil("logg-inn", "Google-innloggingen gjelder ikke lenger")
@@ -104,14 +106,15 @@ class Gmail:
                 return ut
 
 
-def hent(konto, fornyer, lager, logg, brems, samtidige=3, g=None):
+def hent(konto, fornyer, lager, logg, brems, kl, samtidige=3):
     navn = konto["navn"]
     if not fornyer:
         raise Feil("logg-inn", "Kontoen er ikke logget inn hos Google")
-    if g is None and konto.get("proveserver"):      # bare til testene, og bare på samme maskin
+    if konto.get("proveserver"):      # bare til testene, og bare på samme maskin
         base = f"http://127.0.0.1:{int(konto['proveserver'])}/"
-        g = Gmail(fornyer, base, base + "token", {"id": "x", "hemmelighet": "x", "ventefaktor": 0.01})
-    g = g or Gmail(fornyer)
+        g = Gmail(fornyer, kl | {"ventefaktor": 0.01}, base, base + "token")
+    else:
+        g = Gmail(fornyer, kl)
     g.forny()
     alle = g.alle_id()
     har = lager.har(navn, "*")
@@ -154,9 +157,9 @@ def hent(konto, fornyer, lager, logg, brems, samtidige=3, g=None):
 
 # ---- Innlogging i nettleseren ----
 
-def logg_inn(adresse, apne, port=0, ventetid=600, adresser=(INNLOGGING, NOKKEL, API), kl=None):
-    """Åpner Googles side, tar imot svaret på 127.0.0.1 og gir den varige lesenøkkelen. Passordet er aldri innom her."""
-    kl = kl or klient()
+def logg_inn(adresse, apne, kl, port=0, ventetid=600, adresser=(INNLOGGING, NOKKEL, API), mottak=None):
+    """Åpner Googles side, tar imot svaret på 127.0.0.1 og gir den varige lesenøkkelen. Passordet er aldri innom her.
+    mottak(port): for klienten uten hemmelighet, der svaret kommer som en lenke (lenke.py) og ikke rett til porten."""
     hemmelig, tilstand = secrets.token_urlsafe(48), secrets.token_urlsafe(24)
     svar = {}
 
@@ -179,6 +182,9 @@ def logg_inn(adresse, apne, port=0, ventetid=600, adresser=(INNLOGGING, NOKKEL, 
     with http.server.HTTPServer(("127.0.0.1", port), Mottak) as s:
         s.timeout = 1
         retur = f"http://127.0.0.1:{s.server_port}/"
+        if mottak:
+            mottak(s.server_port)
+            retur = lenke.navn(kl["id"]) + ":/oauthredirect"
         # Ingen include_granted_scopes: da kunne nøkkelen fått med den fulle tilgangen Brev har fra før
         apne(adresser[0] + "?" + urllib.parse.urlencode({
             "client_id": kl["id"], "redirect_uri": retur, "response_type": "code", "scope": LESE, "state": tilstand,
@@ -190,15 +196,14 @@ def logg_inn(adresse, apne, port=0, ventetid=600, adresser=(INNLOGGING, NOKKEL, 
     if "code" not in svar:
         raise Feil("logg-inn", "Innloggingen hos Google ble ikke fullført")
     try:
-        n = _json(adresser[1], {"client_id": kl["id"], "client_secret": kl["hemmelighet"], "code": svar["code"],
-                                "code_verifier": hemmelig, "grant_type": "authorization_code", "redirect_uri": retur})
+        n = _json(adresser[1], _med_klient(kl, code=svar["code"], code_verifier=hemmelig, grant_type="authorization_code", redirect_uri=retur))
     except urllib.error.HTTPError as e:
         raise Feil("logg-inn", f"Google godtok ikke innloggingen ({e.code})")
     except OSError as e:
         raise Feil("nett", f"Fikk ikke kontakt med Google ({type(e).__name__})")
     if set(n.get("scope", "").split()) != {LESE} or not n.get("refresh_token"):
         raise Feil("logg-inn", "Google ga ikke akkurat lesetilgang. Krysset du av for å lese e-posten? Ingenting er lagret")
-    g = Gmail(n["refresh_token"], adresser[2], adresser[1], kl)
+    g = Gmail(n["refresh_token"], kl, adresser[2], adresser[1])
     g.tilgang, g.utloper = n["access_token"], time.time() + 3000
     profil = g.hent("profile") or {}
     if profil.get("emailAddress", "").lower() != adresse.lower():

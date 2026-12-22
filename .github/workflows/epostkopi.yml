@@ -2,8 +2,7 @@
 # Startes bare for hånd: Actions > «E-postkopi» > Run workflow. Bygger ingen app og bruker aldri Tors egne maskiner.
 #
 # legg_ut = ja: lager releasen «epostkopi» med pakken installasjonsskriptene henter. Kontrollsummen skrives i sammendraget og
-# skal inn i windows/installer.ps1 og linux/installer.sh. Google-klienten er den samme som i Brev for Windows
-# (BREV_GOOGLE_CLIENT_ID og BREV_GOOGLE_CLIENT_SECRET) og bygges inn på samme måte. Tilgangen programmet ber om, er bare lesing.
+# skal inn i windows/installer.ps1 og linux/installer.sh. Pakken inneholder ingen hemmeligheter.
 name: E-postkopi
 
 on:
@@ -39,7 +38,7 @@ jobs:
       - run: pip install -q --require-hashes -r krav.txt
       - run: python -m unittest discover -s tester -t .
         env:
-          PYTHONPATH: .
+          PYTHONPATH: ${{ github.workspace }}/epostkopi
           PYTHONUTF8: "1"
 
   windows:
@@ -89,11 +88,8 @@ jobs:
           python-version: "3.14"
       - name: Bygg og legg ut
         env:
-          BREV_GOOGLE_CLIENT_ID: ${{ secrets.BREV_GOOGLE_CLIENT_ID }}
-          BREV_GOOGLE_CLIENT_SECRET: ${{ secrets.BREV_GOOGLE_CLIENT_SECRET }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          [ -n "$BREV_GOOGLE_CLIENT_ID" ] && [ -n "$BREV_GOOGLE_CLIENT_SECRET" ] || { echo "::error::Google-klienten mangler"; exit 1; }
           V=$(sed -n 's/^VERSJON = "\(.*\)"/\1/p' epostkopi/epostkopi/__init__.py)
           python epostkopi/bygg_pakke.py "epostkopi-$V.zip"
           gh release view epostkopi >/dev/null 2>&1 || gh release create epostkopi --latest=false --title "E-postkopi" \

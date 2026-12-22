@@ -11,6 +11,7 @@
     "adresse": "https://oqdjxiokzjepznvhbvkn.supabase.co",
     "offentligNokkel": "sb_publishable_PxQBW9-6M1Xm3YKiSWI6ow_1XNsT0YH"
   },
+  "googleKlient": "519873067283-3ncrts506266do5o4nvgafrrvbj5a5ne.apps.googleusercontent.com",
   "kontoer": [
     { "navn": "gmail", "type": "gmail", "bruker": "torsparhell@gmail.com" },
     { "navn": "sparhell", "type": "imap", "bruker": "tor@sparhell.no", "tjener": "mail.sparhell.no", "port": 993 }

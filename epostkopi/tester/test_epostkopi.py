@@ -18,7 +18,7 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
-from epostkopi import felles, google, imap, indeks, tekst, tjeneste, vakt
+from epostkopi import felles, google, imap, indeks, lenke, tekst, tjeneste, vakt
 from epostkopi.__main__ import main
 from epostkopi.hemmelig import Nokler
 from epostkopi.lager import Lager, les_hode
@@ -63,7 +63,7 @@ class Grunn(unittest.TestCase):
 
     def skriv_oppsett(self, **ekstra):
         (self.rot / "oppsett.json").write_text(json.dumps({
-            "minsteLedigGB": 0, "maksMbit": 0, "indeks": True, "kontoer": [
+            "minsteLedigGB": 0, "maksMbit": 0, "indeks": True, "googleKlient": "x.apps.googleusercontent.com", "kontoer": [
                 {"navn": "sparhell", "type": "imap", "bruker": "ola@example.com", "tjener": "127.0.0.1",
                  "port": self.imap.server_address[1], "tls": False},
                 {"navn": "gmail", "type": "gmail", "bruker": "ola@gmail.example", "proveserver": self.gmail.server_port}], **ekstra}), "utf-8")
@@ -215,7 +215,7 @@ class Laasen(unittest.TestCase):
 class Innlogging(Grunn):
     kl = {"id": "klient", "hemmelighet": "x"}
 
-    def logg_inn(self, scope=google.LESE, konto="ola@gmail.example", tukle=False):
+    def logg_inn(self, scope=google.LESE, konto="ola@gmail.example", tukle=False, kl=None, mottak=None, svar=None):
         self.gmail.scope, self.gmail.konto = scope, konto
         base = f"http://127.0.0.1:{self.gmail.server_port}/"
 
@@ -226,14 +226,35 @@ class Innlogging(Grunn):
                 if tukle:
                     urllib.request.urlopen(q["redirect_uri"] + "?code=ond&state=feil").read()
                 urllib.request.urlopen(q["redirect_uri"] + "?code=abc&state=" + q["state"]).read()
-            threading.Thread(target=svar).start()
-        return google.logg_inn("ola@gmail.example", nettleser, 0, 10, ("http://x/", base + "token", base), self.kl)
+            threading.Thread(target=(lambda: egen(q)) if egen else svar).start()
+        egen = svar
+        return google.logg_inn("ola@gmail.example", nettleser, kl or self.kl, 0, 20, ("http://x/", base + "token", base), mottak)
 
     def test_riktig(self):
         self.assertEqual(self.logg_inn(tukle=True), "fornyer-1")
         self.assertEqual(self.q["scope"], google.LESE)
         self.assertNotIn("include_granted_scopes", self.q)
         self.assertEqual(self.gmail.felt["code"], "abc")
+
+    def test_klienten_uten_hemmelighet(self):
+        """Som med Apple-appenes klient: svaret kommer som en lenke. På Windows går den gjennom Windows selv."""
+        kl, fil = {"id": "123-prove.apps.googleusercontent.com"}, self.rot / "nokler/venter"
+
+        def svar(q):
+            self.assertEqual(q["redirect_uri"], "com.googleusercontent.apps.123-prove:/oauthredirect")
+            l = q["redirect_uri"] + "?" + urllib.parse.urlencode({"state": q["state"], "code": "4/0Ab c&d"})
+            os.startfile(l) if felles.WINDOWS else lenke.gi_videre(l, fil)
+        self.skriv_oppsett()
+        with lenke.Mottak(kl["id"], fil, self.rot / "oppsett.json") as m:
+            self.assertEqual(self.logg_inn(kl=kl, mottak=m, svar=svar), "fornyer-1")
+        self.assertEqual(self.gmail.felt["code"], "4/0Ab c&d")
+        self.assertNotIn("client_secret", self.gmail.felt)
+        self.assertFalse(fil.exists())
+        if felles.WINDOWS:
+            import winreg
+            with self.assertRaises(OSError):
+                winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Software\\Classes\\" + lenke.navn(kl["id"]))
+        lenke.gi_videre("com.x:/?code=1", fil)      # ingen venter: ingenting skjer
 
     def test_for_vid_tilgang_og_feil_konto_avvises(self):
         with self.assertRaises(felles.Feil):

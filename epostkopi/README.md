@@ -22,6 +22,8 @@ torsparhell-Gmail og tor-adressen på sparhell.no. Ikke foreningens konto.
 4. Nettleseren åpner Google. Velg **torsparhell**-kontoen. Kommer siden **Google hasn't verified this app** («Google har ikke
    bekreftet denne appen»): trykk **Advanced** («Avansert»), så **Go to … (unsafe)** («Gå til … (utrygt)»). Det er Tors egen app.
    Siden etterpå skal bare nevne å **se** e-post («View your email messages and settings»). Trykk **Continue** («Fortsett»).
+   Nettleseren spør så om den får åpne et program (Python eller E-postkopi): trykk **Open** («Åpne»). Nettleserfanen kan bli
+   stående; det er innloggingen i PowerShell som teller.
 5. Tilbake i PowerShell: skriv passordet til sparhell.no-adressen, det samme som i Brev. Det vises ikke mens du skriver. Lim
    inn med høyreklikk. Trykk Enter.
 6. Når det står **Ferdig** i grønt, kan vinduet lukkes. Første henting går i bakgrunnen og tar noen timer.
@@ -31,6 +33,16 @@ vindu, og spill går foran (lav prioritet, høyst 40 Mbit/s – `maksMbit` i `op
 Den går bare når Tor er logget på Windows (låst skjerm er greit), fordi innloggingene er kryptert til brukeren hans.
 
 **Logge inn på nytt eller avinstallere:** kjør den samme linja og velg 2 eller 3. Kopien slettes aldri av skriptet.
+
+### Egen Google-klient (bare hvis Google sier nei i punkt 4, eller på Linux)
+Innloggingen bruker klienten Apple-appene har. Den har ingen hemmelighet, og ingenting måtte legges ut. Google lover ikke at
+den virker fra en PC, og den virker ikke på Linux. Da trengs en egen, én gang:
+1. Åpne `https://console.cloud.google.com/auth/clients?project=brev-516113` og logg inn med torsparhell-kontoen.
+2. Trykk **Create client**. Application type: **Desktop app**. Name: `E-postkopi`. Trykk **Create**.
+3. Trykk **Download JSON** i boksen som kommer (Google viser hemmeligheten bare nå). Ikke del fila med noen, heller ikke Claude.
+4. I PowerShell, med det riktige filnavnet:
+   `& F:\E-postkopi\program\python\python.exe -m epostkopi --oppsett F:\E-postkopi\oppsett.json google-klient "$HOME\Downloads\<filnavn>.json"`
+   (Linux: `sudo epostkopi google-klient <fil>`.) Slett fila etterpå, kjør installasjonslinja og velg 2.
 
 ## Vakta
 Programmet melder konto, antall og en kode til databasen etter hver kjøring (`epostkopi_meld`), aldri noe fra e-postene. Har
@@ -54,7 +66,7 @@ stier, adresser, porter og kontoer står i `oppsett.json`.
 
 1. Kopier mappa `data` til `/var/lib/epostkopi/data` på den nye maskinen. Ikke kopier `nokler`; de virker bare på den gamle.
 2. `sudo bash linux/installer.sh` (Debian 12, Raspberry Pi OS eller Ubuntu 24.04 og nyere), og logg inn slik skriptet viser.
-   Annen plassering: `sudo EPOSTKOPI_MAPPE=/mnt/disk/epostkopi bash linux/installer.sh`.
+   Google trenger egen klient der (over). Annen plassering: `sudo EPOSTKOPI_MAPPE=/mnt/disk/epostkopi bash linux/installer.sh`.
 3. Be Claude kjøre `select public.epostkopi_apne()`, så vakta tar imot den nye maskinen: `sudo epostkopi koble-vakt`.
 4. Avinstaller på den gamle.
 
@@ -116,5 +128,5 @@ Derfor velprøvde deler: IMAPClient (IMAP), Googles eget API, SQLite FTS5 (søk)
   `gh workflow run epostkopi.yml`.
 - Ny versjon: øk `VERSJON` i `epostkopi/__init__.py`, kjør `gh workflow run epostkopi.yml -f legg_ut=true`, og skriv ny adresse og
   kontrollsum (står i kjøringen) i begge installasjonsskriptene.
-- Google-klienten er den fra Brev for Windows og bygges inn i pakken på samme måte som der. Be aldri Tor fjerne tilgangen på
-  Googles side: det kan logge ut Brev også.
+- Google-klienten (`googleKlient` i `oppsett.json`) er den fra `felles/Sources/Felles/GoogleAuth.swift`. Be aldri Tor fjerne tilgangen
+  på Googles side: det logger ut Brev og Almanakk også.

@@ -2,6 +2,7 @@
 
   lag-oppsett        lager oppsett.json fra malen hvis den ikke finnes
   logg-inn <konto>   Google i nettleseren, eller passordet til en IMAP-konto
+  google-klient <fil>  bruk en egen skrivebordsklient fra Google Cloud (fila derfra)
   hent               henter alt nytt fra alle kontoene, kontrollerer og melder fra (den daglige jobben)
   status             hva kopien inneholder
   indeks             bygger søkeindeksen (går også av seg selv etter «hent» når "indeks" er true)
@@ -20,7 +21,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import VERSJON, felles, google, imap, indeks, vakt
+from . import VERSJON, felles, google, imap, indeks, lenke, vakt
 from .felles import Feil
 from .hemmelig import Nokler
 from .lager import Lager
@@ -41,7 +42,7 @@ def hent(o, logg):
                 start = time.monotonic()
                 try:
                     if k["type"] == "gmail":
-                        r["server"], r["mangler"], r["nye"] = google.hent(k, nokler.les(k["navn"]), lager, logg, brems, o.samtidige)
+                        r["server"], r["mangler"], r["nye"] = google.hent(k, nokler.les(k["navn"]), lager, logg, brems, google.klient(o, nokler), o.samtidige)
                     else:
                         r["server"], r["mangler"], r["nye"] = imap.hent(k, nokler.les(k["navn"]), lager, logg, brems)
                     r["kode"] = "ok" if r["mangler"] == 0 else "delvis"
@@ -84,7 +85,16 @@ def logg_inn(o, navn, port):
             print("\nNettleseren åpner seg. Logg inn med", k["bruker"], "og gi lesetilgang.")
             if port or not webbrowser.open(adresse):
                 print("\nÅpne denne adressen i nettleseren:\n\n" + adresse + "\n")
-        nokler.lagre(navn, google.logg_inn(k["bruker"], apne, port))
+        kl = google.klient(o, nokler)
+        if kl.get("hemmelighet"):
+            n = google.logg_inn(k["bruker"], apne, kl, port)
+        elif felles.WINDOWS:
+            print("Spør nettleseren om å åpne Python eller E-postkopi etterpå, svar ja (Open).")
+            with lenke.Mottak(kl["id"], o.nokkelmappe / "venter", o.fil) as m:
+                n = google.logg_inn(k["bruker"], apne, kl, mottak=m)
+        else:
+            raise Feil("logg-inn", "På Linux trenger Google-innloggingen en egen skrivebordsklient. Se README.md, «Egen Google-klient»")
+        nokler.lagre(navn, n)
     else:
         for _ in range(3):
             passord = getpass.getpass(f"Passordet til {k['bruker']} (vises ikke mens du skriver): ")
@@ -130,6 +140,12 @@ def main(argv=None):
             return hent(o, felles.Logg(o.loggmappe))
         if v.kommando == "logg-inn":
             logg_inn(o, *(v.resten or [""])[:1], v.port)
+        elif v.kommando == "google-svar":
+            lenke.gi_videre(*v.resten[:1], o.nokkelmappe / "venter")
+        elif v.kommando == "google-klient":
+            d = json.loads(Path(v.resten[0]).read_text("utf-8"))["installed"]
+            Nokler(o.nokkelmappe).lagre("google-klient", json.dumps({"id": d["client_id"], "hemmelighet": d["client_secret"]}))
+            print("Klienten er lagret. Slett den nedlastede fila, og logg inn på nytt.")
         elif v.kommando == "er-logget-inn":
             return 0 if Nokler(o.nokkelmappe).les(*v.resten[:1]) else 1
         elif v.kommando == "slaa-paa-indeks":
