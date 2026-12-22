@@ -268,6 +268,8 @@ struct ListeSeksjon: View {
     @State private var velgDato = false
     @State private var dato = Date()
     @FocusState private var fokus: Bool
+    /// Datoen som gjelder nå: «I dag» valgt i går (appen lå åpen over midnatt) er dagens dato (kontroll 22.12.2026)
+    private var gyldigFrist: String? { frist.map { max($0, Dato.idag) } }
 
     var body: some View {
         Section {
@@ -296,7 +298,7 @@ struct ListeSeksjon: View {
                     .submitLabel(.done)
                     .onSubmit {
                         let t = ny; ny = ""
-                        Task { await store.leggTil(t, liste: valgt, frist: frist) }
+                        Task { await store.leggTil(t, liste: valgt, frist: gyldigFrist) }
                         fokus = true
                     }
                 if valgt == "huske" {
@@ -306,7 +308,7 @@ struct ListeSeksjon: View {
                         Button("Velg dato") { velgDato = true }
                         Button("Ingen dato") { frist = nil }
                     } label: {
-                        Label(frist.map { Dato.fristTekst($0) } ?? "Dato", systemImage: "calendar")
+                        Label(gyldigFrist.map { Dato.fristTekst($0) } ?? "Dato", systemImage: "calendar")
                             .font(.subheadline)
                     }
                 }

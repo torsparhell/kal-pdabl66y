@@ -611,7 +611,7 @@ const nyFrist={};
 function listeFlis(type){return(f,el,hoyre)=>{
   const rader=D.liste.filter(r=>r.liste===type).sort((a,b)=>(a.done-b.done)||((a.frist||"9")<(b.frist||"9")?-1:(a.frist||"9")>(b.frist||"9")?1:0)||(a.created_at<b.created_at?-1:1));
   const igjen=rader.filter(r=>!r.done).length;hoyre.textContent=igjen?igjen+"":"";
-  if(nyFrist[f.id]===undefined)nyFrist[f.id]=idag();
+  if(nyFrist[f.id]===undefined||(nyFrist[f.id]&&nyFrist[f.id]<idag()))nyFrist[f.id]=idag(); /* «I dag» valgt i går er dagens dato (kontroll 22.12.2026) */
   el.innerHTML=rader.map(r=>listeRad(r,true)).join("")+
     `<form class="nyfelt" data-ny><span class="pluss">+</span><input data-fid="ny-${f.id}" placeholder="${type==="handle"?"Legg til vare":"Legg til noe å huske"}" enterkeyhint="done" autocomplete="off"></form>`+
     (type==="huske"?`<div class="chips">${[["","Ingen dato"],[idag(),"I dag"],[imorgen(),"I morgen"]].map(([v,t])=>`<button type="button" class="chip${(nyFrist[f.id]||"")===v?" on":""}" data-f="${v}">${t}</button>`).join("")}</div>`:"");

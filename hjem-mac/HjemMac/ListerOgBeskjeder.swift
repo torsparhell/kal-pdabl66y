@@ -11,6 +11,8 @@ struct ListeView: View {
     @State private var dato = Date()
     @State private var valgt = Set<String>()
     @FocusState private var fokus: Bool
+    /// Datoen som gjelder nå: «I dag» valgt i går (appen lå åpen over midnatt) er dagens dato (kontroll 22.12.2026)
+    private var gyldigFrist: String? { frist.map { max($0, Dato.idag) } }
 
     private var apne: [ListeRad] {
         store.liste.filter { $0.liste == type && !$0.done }.sorted { a, b in
@@ -37,7 +39,7 @@ struct ListeView: View {
                             Divider()
                             Button("Ingen dato") { frist = nil }
                         } label: {
-                            Label(frist.map { Dato.fristTekst($0) } ?? "Ingen dato", systemImage: "calendar")
+                            Label(gyldigFrist.map { Dato.fristTekst($0) } ?? "Ingen dato", systemImage: "calendar")
                         }
                         .menuStyle(.borderlessButton)
                         .fixedSize()
@@ -76,7 +78,7 @@ struct ListeView: View {
     private func leggTil() {
         let t = ny
         ny = ""
-        Task { await store.leggTil(t, liste: type, frist: frist) }
+        Task { await store.leggTil(t, liste: type, frist: gyldigFrist) }
         fokus = true
     }
 

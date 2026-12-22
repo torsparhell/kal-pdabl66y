@@ -349,6 +349,8 @@ private fun LazyListScope.lister(m: HjemModell) {
         var valgt by rememberSaveable { mutableStateOf(Api.prefs.getString("liste", "handle") ?: "handle") }
         var ny by rememberSaveable { mutableStateOf("") }
         var frist by rememberSaveable { mutableStateOf<String?>(Dato.idag) }
+        // «I dag» valgt i går (appen lå åpen over midnatt) er dagens dato (kontroll 22.12.2026)
+        val gyldigFrist = frist?.let { if (it < m.dag) m.dag else it }
         var visHandle by rememberSaveable { mutableStateOf(false) }
         if (visHandle) {
             Dialog(onDismissRequest = { visHandle = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -396,7 +398,7 @@ private fun LazyListScope.lister(m: HjemModell) {
                     placeholder = { Text(if (valgt == "handle") "Legg til vare" else "Legg til noe å huske") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { m.leggTil(ny, valgt, frist); ny = "" }),
+                    keyboardActions = KeyboardActions(onDone = { m.leggTil(ny, valgt, gyldigFrist); ny = "" }),
                     colors = TextFieldDefaults.colors(
                         focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
                         focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
@@ -413,7 +415,7 @@ private fun LazyListScope.lister(m: HjemModell) {
                 if (valgt == "huske") {
                     Row(Modifier.padding(start = 56.dp, end = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(null to "Ingen dato", Dato.idag to "I dag", Dato.imorgen to "I morgen").forEach { (v, navn) ->
-                            FilterChip(selected = frist == v, onClick = { frist = v }, label = { Text(navn) })
+                            FilterChip(selected = gyldigFrist == v, onClick = { frist = v }, label = { Text(navn) })
                         }
                     }
                 }
