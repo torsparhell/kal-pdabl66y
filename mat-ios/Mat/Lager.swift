@@ -53,6 +53,7 @@ final class Lager: ObservableObject {
         maltider = les("maltider.json") ?? []
         profil = les("profil.json") ?? Profil()
         ko = les("ko.json") ?? Ko()
+        guard !maltider.isEmpty else { return }
         // Bilder av måltider som er slettet, ryddes ved neste oppstart (Angre trenger dem til da)
         let brukes = Set(maltider.map { "\($0.id.uuidString).jpg" }), mappe = Self.mappe.appendingPathComponent("bilder")
         Self.skriveko.async {
