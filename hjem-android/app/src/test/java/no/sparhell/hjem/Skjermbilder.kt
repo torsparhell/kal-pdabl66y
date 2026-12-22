@@ -25,6 +25,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -193,7 +194,7 @@ class Skjermbilder {
         rule.onNodeWithContentDescription("Innstillinger").performClick(); rule.waitForIdle()
         captureScreenRoboImage("build/skjermbilder/16-innstillinger.png")
         rule.onNodeWithText("Kalenderen på forsiden", substring = true).performClick(); rule.waitForIdle(); svar(ja = true)
-        rule.onNodeWithText("Middag").assertExists()
+        assertTrue(kal.lest > 0); rull("Middag"); rule.onNodeWithText("Middag").assertExists()
     }
 
     @Test @Config(qualifiers = "w1280dp-h900dp-land-mdpi") fun einkHarIngenKalenderSelvMedTilgang() {

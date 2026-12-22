@@ -71,7 +71,7 @@ class KalenderTest {
     }
 
     @Test fun `ingen i dag eller i morgen gir den neste, og ingen hendelser gir ingen rader`() {
-        assertEquals(listOf("5. mars Neste"), vist("2027-03-02T12:00", raaTid("Etter", "2027-03-06T10:00", "2027-03-06T11:00"), raaTid("Neste", "2027-03-05T10:00", "2027-03-05T11:00")))
+        assertEquals(listOf("5. mai Neste"), vist("2027-05-02T12:00", raaTid("Etter", "2027-05-06T10:00", "2027-05-06T11:00"), raaTid("Neste", "2027-05-05T10:00", "2027-05-05T11:00")))
         assertEquals(emptyList<String>(), vist("2027-03-02T12:00"))
         assertEquals(emptyList<String>(), vist("2027-03-02T12:00", raaTid("Over", "2027-03-02T08:00", "2027-03-02T09:00")))
     }
