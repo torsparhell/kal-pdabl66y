@@ -133,6 +133,24 @@ def vurder(runs):
     return siste.get("conclusion"), siste, True
 
 
+# Apples tak på opplastinger per døgn: koden er bygget, og det finnes ingenting å rette (22.12.2026)
+APPLE_TAK = re.compile(r"upload limit reached", re.I)
+
+
+def feilutdrag(logg):
+    """Feillinjene først, så slutten av loggen. Bare slutten holdt ikke: i Brev Mac 22.12.2026 sto selve feilen lenger opp enn
+    de siste 6000 tegnene, og Claude fikk et utdrag uten den."""
+    logg = logg.strip()
+    if not logg:
+        return ""
+    linjer = []
+    for l in logg.splitlines():
+        kort = l.split("\t")[-1][:400]
+        if re.search(r"##\[error\]|\berror:", l) and kort not in linjer:
+            linjer.append(kort)
+    return ("Feillinjer:\n" + "\n".join(linjer[-12:])[-2000:] + "\n\nSlutten av loggen:\n" if linjer else "") + logg[-900 if linjer else -3000:]
+
+
 def git(*args):
     return subprocess.run(["git", *args], capture_output=True, text=True).stdout
 
@@ -195,7 +213,9 @@ def main():
             v = resultat.get(wf, {})
             print(f"{wf}: {v.get('konklusjon', 'ikke ferdig')}{' (nyere bygg fulgt – vårt ble avbrutt)' if v.get('fulgt_nyere_bygg') else ''}")
     for wf, v in feilet.items():
-        v["utdrag"] = gh("run", "view", str(v["id"]), "-R", REPO, "--log-failed", sjekk=False)[-6000:]
+        logg = gh("run", "view", str(v["id"]), "-R", REPO, "--log-failed", sjekk=False)
+        v["apple_tak"] = bool(APPLE_TAK.search(logg))
+        v["utdrag"] = feilutdrag(logg)
         if v.get("fulgt_nyere_bygg") and v["utdrag"].strip():
             v["utdrag"] = "(Nyere bygg med flere commits enn dine – rett bare feil i filer du selv endret.)\n" + v["utdrag"]
     if utfil:

@@ -145,11 +145,33 @@ async function kontoer() {
   return kontoCache;
 }
 const GITHUB = new Set(["notifications", "noreply"].map((x) => x + String.fromCharCode(64) + "github.com"));
+// Apples varsler om bygg og sertifikater er Claudes jobb, aldri et gjøremål til Tor (Tor 17.12.2026). Byggene lager og tilbakekaller
+// sertifikatene selv. 17.–22.12.2026 leste Sonnet 54 slike (1,45 USD) og laget likevel fem gjøremål av dem (kontroll 22.12.2026).
+// Alt annet fra Apple (avvist i App Review, avtaler, medlemskap, faktura) går videre til KI-en som før.
+const APPLE = new Set(["developer", "no_reply", "testflight_no_reply"].map((x) => x + String.fromCharCode(64) + "email.apple.com"));
+// deno-lint-ignore no-explicit-any
+async function appleBygg(e: any): Promise<string | null> {
+  const emne = String(e.emne ?? "").trim();
+  if (/^your certificate has been revoked$/i.test(emne)) return "Apple: sertifikat byttet av byggene";
+  if (/ is now available to test\.?$/i.test(emne)) return "Apple: TestFlight-bygg klart";
+  const m = emne.match(/^(?:action needed: )?the uploaded build for (.{1,60}) has one or more issues\.?$/i);
+  if (!m) return null;
+  // Opplastingstaket går over av seg selv. Andre feil føres i feilregisteret, så de ikke blir borte.
+  if (!/upload limit|ITMS-90383/i.test(String(e.tekst ?? ""))) {
+    const koder = [...new Set(String(e.tekst ?? "").match(/ITMS-\d+/g) ?? [])].slice(0, 5).join(", ");
+    await sql`insert into public.feiljakt_funn (nokkel, kilde, alvor, tekst, status, app, kategori)
+      values (${`apple-bygg-${slug(m[1])}-${slug(koder || "ukjent")}`}, 'apple-epost', 'middels',
+              ${`Apple meldte feil i bygget for ${m[1]} (${koder || "se e-posten"}), e-post ${dagMnd(e.dato)}`}, 'sett', ${m[1].slice(0, 40)}, 'bygg')
+      on conflict (nokkel) do nothing`;
+  }
+  return "Apple: byggvarsel (Claudes jobb)";
+}
 // deno-lint-ignore no-explicit-any
 async function regel(e: any): Promise<string | null> {
   const fra = String(e.fra ?? "").toLowerCase();
   if ((await kontoer()).egne.has(fra)) return "egen e-post (kopi til seg selv)";
   if (GITHUB.has(fra)) return "GitHub-varsel";
+  if (APPLE.has(fra)) return await appleBygg(e);
   return null;
 }
 
@@ -174,6 +196,7 @@ async function regler(): Promise<string> {
   const tekst = [
     "REGLENE FRA TIMESJEKKEN (gjelder her; der de nevner SQL-funksjoner, svarer du i stedet med JSON-handlingene under):",
     utsnitt("4. E-POST", "4b."), utsnitt("OPPGAVEREGLER", "GRENSER"),
+    String((await sql`select public.regler_gjoremal('live') r`.catch(() => []))[0]?.r ?? ""),
     "FAKTA OM TOR:", fakta,
   ].join("\n\n");
   reglerCache = { tid: Date.now(), tekst };
