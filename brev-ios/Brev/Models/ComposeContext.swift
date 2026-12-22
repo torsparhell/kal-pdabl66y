@@ -71,7 +71,11 @@ struct ComposeContext: Identifiable {
     /// Be om lesekvittering (Tor 6.12.2026)
     var lesekvittering = false
     /// HTML-utgaven av teksten når formatering er på
-    var richHTML: String?
+    var richHTML: String? { didSet { richHTMLTekst = body } }
+    /// Teksten HTML-utgaven ble laget av. Er teksten endret siden uten at skrivefeltet har laget ny HTML (signaturen
+    /// byttes når «Fra» byttes), sendes ikke den gamle HTML-en – mottakeren fikk da den forrige kontoens signatur,
+    /// mens ren tekst-utgaven og Sendt viste den nye (kontroll 22.12.2026)
+    var richHTMLTekst: String?
     /// Bilder limt inn i teksten (Tor 6.12.2026), sendes som inline-vedlegg med Content-ID
     var innlimteBilder: [Attachment] = []
     /// Alt som sendes med: vanlige vedlegg + bildene inni teksten (bare med formatering på)
@@ -147,7 +151,7 @@ struct ComposeContext: Identifiable {
                 + RikTekst.escape(hode).replacingOccurrences(of: "\n", with: "<br>") + "</div><br>"
                 + Self.htmlInnhold(html)
         }
-        let egen: String? = richText ? (richHTML ?? htmlFraTekst) : nil
+        let egen: String? = richText ? ((richHTMLTekst == body ? richHTML : nil) ?? htmlFraTekst) : nil
         guard let sitat, let sitatHode else { return egen }
         let tekst = egen ?? RikTekst.escape(body.replacingOccurrences(of: "\u{FFFC}", with: "")).replacingOccurrences(of: "\n", with: "<br>")
         // HTML fra originalen brukes når den ikke peker på bilder vi ikke sender med

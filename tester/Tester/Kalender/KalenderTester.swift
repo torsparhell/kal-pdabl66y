@@ -261,6 +261,18 @@ final class KalenderkoTester: XCTestCase {
         XCTAssertNil(s.event(id))
     }
 
+    func testInvitasjonenSendesSelvOmHendelsenRettesForDenErSendt() async {
+        FalsktNett.utenNett()
+        let s = await lager()
+        var d = EventDraft(title: "Styremøte", start: tid("2026-12-31 10:00"), end: tid("2026-12-31 11:00"))
+        d.attendees = [Attendee(email: "ola@test.no")]
+        let id = s.lagreIBakgrunnen(d, in: kal, scope: .this, send: true)   // «Lagre og send invitasjon»
+        var rettet = EventDraft.editing(try! XCTUnwrap(s.event(id))); rettet.location = "Møterom 2"
+        _ = s.lagreIBakgrunnen(rettet, in: kal, scope: .this, send: false)   // «Lagre uten å sende» på rettingen
+        XCTAssertEqual(s.ko.map(\.location), ["Møterom 2"])
+        XCTAssertEqual(s.ko.map(\.send), [true], "gjestene har ikke fått invitasjonen ennå")
+    }
+
     func testAngreSlettingFjernerDenFraKoen() async {
         FalsktNett.utenNett()
         let s = await lager()

@@ -1,5 +1,6 @@
 import XCTest
 import SwiftMail
+import Felles
 @testable import BrevKjerne
 
 // Alle adresser og tekster er oppdiktede.
@@ -113,6 +114,79 @@ final class KladdTester: XCTestCase {
         XCTAssertTrue(egen { $0.to = "a@test.no" })
         XCTAssertFalse(egen { $0.to = "a@test.no"; $0.subject = "Sv: x"; $0.sitat = "gammelt" }, "Brev fylte ut svaret selv")
         XCTAssertTrue(egen { $0.sitat = "gammelt"; $0.body = "Ja\n\nMvh Test" })
+    }
+}
+
+/// Det mottakeren ser (HTML-utgaven) skal være teksten som står i skrivevinduet når Send trykkes
+final class SendtTekstTester: XCTestCase {
+    func testByttetSignaturSendesIkkeMedGammelHTML() {
+        var c = ComposeContext(accountID: nil)
+        c.richText = true
+        c.body = "Hei\n\n-- \nPrivat signatur"
+        c.richHTML = "<div><b>Hei</b><br><br>-- <br>Privat signatur</div>"
+        XCTAssertEqual(c.epostHTML, c.richHTML, "vanlig: HTML-en skrivefeltet laget av teksten som står der")
+        // «Fra» byttes: signaturen byttes i teksten, men skrivefeltet på iPhone lager ikke ny HTML
+        c.body = "Hei\n\n-- \nKasserer"
+        XCTAssertFalse(c.epostHTML?.contains("Privat signatur") ?? false, "den forrige kontoens signatur sendes ikke")
+        XCTAssertTrue(c.fulltekst.contains("Kasserer"))
+        c.richHTML = "<div><b>Hei</b><br><br>-- <br>Kasserer</div>"   // skrivefeltet har laget ny
+        XCTAssertEqual(c.epostHTML, c.richHTML)
+    }
+}
+
+/// «Send senere» som ligger på serveren: Send nå og Rediger i Utboks
+@MainActor
+final class PlanlagtIUtboksTester: XCTestCase {
+    override func setUp() async throws {
+        OutboxEntry.saveAll([])
+        GjorelisteInnlogging.lagret.lagre(SupabaseOkt(access_token: "a", refresh_token: "r", expires_at: 4e9, email: "test@test.no"))
+    }
+    override func tearDown() async throws { OutboxEntry.saveAll([]); GjorelisteInnlogging.loggUt(); FalsktNett.utenNett() }
+
+    /// En planlagt e-post i Utboks, lastet opp til serveren. `rad`: det serveren svarer om raden (nil = finnes ikke).
+    private func lager(rad: String?) -> (MailStore, OutboxEntry) {
+        var e = OutboxEntry(post(), accountID: UUID(), draft: nil)
+        e.sendAfter = Date().addingTimeInterval(3600); e.scheduled = true; e.startet = true; e.serverID = UUID()
+        OutboxEntry.saveAll([e])
+        let id = e.serverID!.uuidString.lowercased()
+        FalsktNett.sett { k in
+            if k.sti.hasSuffix("/rpc/brev_planlagt_avbryt") { return (200, "false") }
+            if k.sti.hasSuffix("/rpc/brev_planlagt_status") { return (200, rad.map { "[{\"id\":\"\(id)\",\"status\":\"\($0)\",\"feil\":null}]" } ?? "[]") }
+            throw URLError(.notConnectedToInternet)
+        }
+        return (MailStore(accounts: AccountStore(), settings: SettingsStore()), e)
+    }
+
+    func testTattBortMenSvaretForsvantErIkkeSendt() async {
+        // Første «Send nå» tok raden bort på serveren, men svaret kom aldri fram. Nå er raden borte.
+        let (s, e) = lager(rad: nil)
+        s.retryOutbox(e.id)
+        await vent("svar fra serveren") { s.actionError != nil || s.outbox.first?.scheduled == nil }
+        XCTAssertNil(s.actionError, "ingen «allerede sendt» om en e-post som ikke er sendt")
+        XCTAssertNil(s.outbox.first?.serverID, "telefonen sender den selv – serveren gjør det aldri")
+    }
+
+    func testSendesAvServerenNaaErFortsattAlleredeSendt() async {
+        let (s, e) = lager(rad: "sender")
+        s.retryOutbox(e.id)
+        await vent("svar fra serveren") { s.actionError != nil || s.outbox.first?.scheduled == nil }
+        XCTAssertEqual(s.actionError, "E-posten er allerede sendt (eller sendes akkurat nå).")
+        XCTAssertEqual(s.outbox.first?.serverID, e.serverID)
+    }
+
+    func testRedigerFortsetterPaaSammeSynkedeKladd() async {
+        FalsktNett.utenNett()
+        let nokkel = UUID()
+        var e = OutboxEntry(post(), accountID: UUID(), draft: nil)
+        e.liveKladd = nokkel.uuidString
+        e.sendAfter = Date().addingTimeInterval(3600)
+        OutboxEntry.saveAll([e])
+        let s = MailStore(accounts: AccountStore(), settings: SettingsStore())
+        s.reopenCompose = nil
+        s.editOutbox(e.id)
+        await vent("skrivevinduet") { s.reopenCompose != nil }
+        XCTAssertEqual(s.reopenCompose?.draftKey, nokkel, "ellers blir den gamle utgaven liggende i Kladd etter sending")
+        XCTAssertTrue(s.outbox.isEmpty)
     }
 }
 

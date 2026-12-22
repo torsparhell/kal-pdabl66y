@@ -2066,6 +2066,17 @@ final class MailStore: ObservableObject {
             return false
         }
         if !ok {
+            // «Ikke tatt bort» betyr også at raden alt er borte: den ble tatt bort ved et tidligere forsøk der svaret
+            // forsvant (dårlig dekning). Da er den IKKE sendt, og serveren sender den aldri – før sto den i Utboks for
+            // alltid med «allerede sendt» (kontroll 22.12.2026). Serveren rydder sendte rader først etter 14 dager,
+            // så en rad som mangler for en e-post planlagt de siste 13 dagene, er tatt bort og ikke sendt.
+            if let igjen = try? await PlanlagtAPI.status([serverID]), igjen.isEmpty,
+               let i = outbox.firstIndex(where: { $0.id == id }), outbox[i].serverID == serverID,
+               (outbox[i].sendAfter ?? .distantPast) > Date().addingTimeInterval(-13 * 86400) {
+                outbox[i].serverID = nil
+                OutboxEntry.saveAll(outbox)
+                return true
+            }
             await syncScheduled()
             actionError = "E-posten er allerede sendt (eller sendes akkurat nå)."
             return false
@@ -2135,6 +2146,10 @@ final class MailStore: ObservableObject {
         guard let entry = outbox.first(where: { $0.id == id }), entry.delivered != true else { return }
         if pendingSend?.entryID == id { pendingSend = nil }
         var c = ComposeContext(accountID: entry.accountID)
+        // Samme nøkkel som kladden som ble synket mens den ble skrevet: skrivevinduet bytter den ut og sletter den når
+        // e-posten er sendt eller forkastet. Med ny nøkkel ble den gamle utgaven liggende igjen i Kladd på alle
+        // enhetene etter at den rettede var sendt (kontroll 22.12.2026)
+        if let nøkkel = entry.liveKladd.flatMap({ UUID(uuidString: $0) }) { c.draftKey = nøkkel }
         c.to = entry.recipients.map(\.address).joined(separator: ", ")
         c.cc = entry.cc.map(\.address).joined(separator: ", ")
         c.bcc = entry.bcc.map(\.address).joined(separator: ", ")

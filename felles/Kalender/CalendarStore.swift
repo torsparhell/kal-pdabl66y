@@ -307,7 +307,9 @@ final class CalendarStore: ObservableObject {
         op.gjentakelseHentet = draft.gjentakelseHentet
         let id = draft.existing?.id ?? "lokal-" + op.id.uuidString
         if draft.existing == nil || usendt != nil { op.tempId = id }
-        if let i = usendt { op.id = ko[i].id; op.klientId = ko[i].klientId }
+        // Valgte Tor «Lagre og send invitasjon» da hendelsen ble laget, gjelder det fortsatt når den rettes før den er sendt.
+        // Før tok en ny lagring uten sending over, og gjestene fikk aldri invitasjonen (kontroll 22.12.2026)
+        if let i = usendt { op.id = ko[i].id; op.klientId = ko[i].klientId; op.send = send || ko[i].send }
         // Samme hendelse endret én gang til før den første endringen er sendt: slås sammen til én. Hver for seg ga
         // «denne og fremtidige» uten nett to nye serier oppå hverandre (kontroll 22.12.2026)
         let slaasSammen: Int? = usendt == nil ? sisteUsendteEndring(av: draft.existing, scope: scope) : nil
