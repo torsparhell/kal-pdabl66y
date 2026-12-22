@@ -148,5 +148,6 @@ protocol Søkekilde: Sendable {
 
 enum Søkekilder {
     /// Spørres samtidig med serverne og slås sammen uten doble. Er en kilde av eller nede, merkes det ikke.
-    static let ekstra: [any Søkekilde] = [VisningSok.delt]
+    /// Byttes bare av testene
+    nonisolated(unsafe) static var ekstra: [any Søkekilde] = [VisningSok.delt]
 }

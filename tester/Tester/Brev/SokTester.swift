@@ -300,15 +300,16 @@ final class VisningSokTester: XCTestCase {
         let konto = Account.gmail()
         let lager = AccountStore()
         lager.upsert(konto)
-        defer { lager.delete(konto); VisningSok.lagre(nil) }
+        let foer = Søkekilder.ekstra
+        defer { lager.delete(konto); Søkekilder.ekstra = foer }
         let e = epost(7, "Gammel kontrakt", mid: "<vedlegg@t.no>", konto: konto.id, mappe: alt)
         await Epostindeks.delt.leggTil([.init(item: e, rolle: "archive")])
         let s = MailStore(accounts: lager, settings: SettingsStore())
-        VisningSok.lagre(på); await VisningSok.delt.glem()
+        Søkekilder.ekstra = [kilde(på)]
         FalsktNett.utenNett()
         await s.search("lynvingen", scope: .all)
         XCTAssertEqual(s.searchResults.map(\.id), [], "PC-en er av")
-        await VisningSok.delt.glem()
+        Søkekilder.ekstra = [kilde(på)]
         FalsktNett.sett { k in
             guard k.url.host == "visning.prove1234.ts.net" else { throw URLError(.notConnectedToInternet) }
             return (200, "{\"treff\":[{\"messageId\":\"vedlegg@t.no\",\"steder\":[{\"konto\":\"gmail\",\"mapper\":[],\"iPostkassen\":true}]}]}")
