@@ -38,13 +38,15 @@ object Illustrasjoner { var paa = true }
  * og den hentes på nytt. Til den finnes, vises et nøytralt ikon.
  */
 @Composable
-fun OvelseBilde(o: Ovelse, modifier: Modifier = Modifier) {
+fun OvelseBilde(o: Ovelse, modifier: Modifier = Modifier, skrives: Boolean = false) {
     val ctx = LocalContext.current
     val app = ctx.applicationContext
     val scope = rememberCoroutineScope()
     val p = LocalPalett.current
     // Mens hun skriver navnet: vent til det har stått stille litt før Claude bes tegne (ikke for K, Kn, Kne …, gk 21.12.2026).
-    val navn by produceState(o.navn, o.navn) { kotlinx.coroutines.delay(1200); value = o.navn }
+    // Bare i skjemaet: i lister og grafen sto ellers bildet av forrige øvelse i 1,2 sekunder etter et bytte.
+    val roligNavn by produceState(o.navn, o.navn) { if (skrives) kotlinx.coroutines.delay(1200); value = o.navn }
+    val navn = if (skrives) roligNavn else o.navn
     var versjon by remember(navn) { mutableIntStateOf(0) }
     var feilet by remember(navn, versjon) { mutableStateOf(!Illustrasjoner.paa) }
     Box(modifier.clip(RoundedCornerShape(12.dp)).background(p.kort2), contentAlignment = Alignment.Center) {
@@ -125,7 +127,7 @@ fun OvelseArk(valg: OvelseArkValg, onLukk: () -> Unit) {
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(p.kort2).padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                OvelseBilde(o, Modifier.size(96.dp))
+                OvelseBilde(o, Modifier.size(96.dp), skrives = true)
                 Spacer(Modifier.width(14.dp))
                 Text(
                     if (o.navn.isBlank()) "Skriv navnet, så tegner Claude en illustrasjon." else "Illustrasjonen tegnes av Claude og hentes inn av seg selv.",

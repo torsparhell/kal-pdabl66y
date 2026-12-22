@@ -21,7 +21,6 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -288,13 +287,17 @@ private fun Bryter(tekst: String, pa: Boolean, onEndre: (Boolean) -> Unit) {
 /** Hvilket kosthold hun følger: fritekst som lagres mens hun skriver. */
 @Composable
 private fun KostholdFelt(navn: String, lagre: (String) -> Unit) {
-    var tekst by rememberSaveable { mutableStateOf(navn) }
+    // Ikke rememberSaveable: teksten er alt lagret, og en gammel husket tekst skrev over en nyere verdi fra kontoen (22.12.2026).
+    var tekst by remember { mutableStateOf(navn) }
     // Lagres når hun tar en pause i skrivingen, og når feltet forsvinner – ikke hele fila per tastetrykk (gk 21.12.2026).
-    val siste by rememberUpdatedState(tekst)
-    LaunchedEffect(tekst) { kotlinx.coroutines.delay(400); if (tekst.trim() != navn) lagre(tekst.trim()) }
-    DisposableEffect(Unit) { onDispose { if (siste.trim() != navn) lagre(siste.trim()) } }
+    var endret by remember { mutableStateOf(false) }
+    // Alltid de nyeste reglene: onDispose brukte reglene fra da Profil ble åpnet, så vann, økter og sider hun hadde endret i mellomtiden, gikk tilbake.
+    val lagreNaa by rememberUpdatedState(lagre)
+    LaunchedEffect(navn) { if (!endret && tekst.trim() != navn) tekst = navn } // endret på en annen telefon
+    LaunchedEffect(tekst) { kotlinx.coroutines.delay(400); if (endret) { lagreNaa(tekst.trim()); endret = false } }
+    DisposableEffect(Unit) { onDispose { if (endret) lagreNaa(tekst.trim()) } }
     OutlinedTextField(
-        value = tekst, onValueChange = { tekst = it }, singleLine = true,
+        value = tekst, onValueChange = { tekst = it; endret = true }, singleLine = true,
         label = { Text("Hvilket kosthold følger du?") }, placeholder = { Text("for eksempel lavkarbo") },
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).testTag("kostholdFelt"),
     )

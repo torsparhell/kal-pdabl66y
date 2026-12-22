@@ -154,7 +154,8 @@ fun HvilePille(standard: Int, modifier: Modifier = Modifier) {
     // Når hvilen er over: vibrasjon (VIBRATE står i manifestet), ikke bare teksten (gk 21.12.2026).
     val ctxV = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val ferdig = s != null && igjen <= 0
-    LaunchedEffect(ferdig) { if (ferdig) vibrer(ctxV) }
+    // Bare når den nettopp ble ferdig – ikke hver gang hun åpner økta igjen etterpå (22.12.2026).
+    LaunchedEffect(ferdig) { if (ferdig && System.currentTimeMillis() - (s ?: 0L) < 3_000) vibrer(ctxV) }
     Surface(shape = RoundedCornerShape(28.dp), color = p.kort2, contentColor = p.tekst, shadowElevation = 6.dp, modifier = modifier) {
         Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (s == null) {

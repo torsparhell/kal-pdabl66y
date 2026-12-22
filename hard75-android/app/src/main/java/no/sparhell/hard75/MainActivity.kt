@@ -86,6 +86,7 @@ class Hard75Application : android.app.Application() {
         super.onCreate()
         settOppAppInfo()
         Konto.init(this)
+        Bilder.tomKurv(this)
     }
 }
 

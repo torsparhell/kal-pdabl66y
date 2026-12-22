@@ -14,7 +14,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -321,7 +320,7 @@ private fun Detaljer(d: Data, s: Symptom, h: Hendelse) {
         FilterChip(selected = annet, onClick = { annet = !annet }, label = { Text("Annet") })
     }
     if (annet) {
-        var tekst by rememberSaveable(h.id) { mutableStateOf("") }
+        var tekst by remember(h.id) { mutableStateOf("") } // ikke rememberSaveable: teksten kunne dukke opp på en annen logging etter rotering
         OutlinedTextField(tekst, { tekst = it }, label = { Text("Hva tok du?") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             trailingIcon = { TextButton(enabled = tekst.isNotBlank(), onClick = { Handling.tok(ctx, h.id, tekst.trim()); annet = false }) { Text("Lagre") } })
     }
@@ -343,8 +342,8 @@ private fun Detaljer(d: Data, s: Symptom, h: Hendelse) {
 @Composable
 private fun NyttSymptomInnhold(onLaget: (Symptom) -> Unit) {
     val ctx = LocalContext.current.applicationContext
-    var navn by rememberSaveable { mutableStateOf("") }
-    var fast by rememberSaveable { mutableStateOf(false) }
+    var navn by remember { mutableStateOf("") }
+    var fast by remember { mutableStateOf(false) }
     Text("Nytt symptom", style = MaterialTheme.typography.titleLarge)
     OutlinedTextField(navn, { navn = it }, label = { Text("Hva kjenner du?") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
     Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
