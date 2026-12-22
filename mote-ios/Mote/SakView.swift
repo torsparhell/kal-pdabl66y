@@ -67,7 +67,7 @@ struct SakView: View {
 
             Section {
                 // Fet, kursiv og understrek (Tor 9.12.2026): NotatFelt har egne knapper og «Ferdig» over tastaturet
-                NotatFelt("Notater til saken …", tekst: $notater, minLinjer: 3)
+                NotatFelt("Notater til saken", tekst: $notater, minLinjer: 3)
                     .onChange(of: notater) { _, ny in lagreNotat(ny, sak) }
             } header: {
                 // Liten deleknapp til høyre: deler denne ene saken (12.12.2026)

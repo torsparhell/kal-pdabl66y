@@ -937,7 +937,7 @@ final class OpptakStore {
             feil = tekst + ". Opptaket er stoppet. Det som ble tatt opp før, er tatt vare på."
             return
         }
-        feil = tekst + ". Prøver igjen …"
+        feil = tekst + ". Prøver igjen"
         bitTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: false) { [weak self] _ in
             Task { @MainActor in
                 guard let self, self.tarOpp else { return }

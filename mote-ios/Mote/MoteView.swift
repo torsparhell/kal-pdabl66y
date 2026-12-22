@@ -141,7 +141,7 @@ struct MoteView: View {
                 sakMedOpptak(sak)
             }
             if saker.isEmpty && store.lasterMote.contains(moteId) {
-                HStack { ProgressView(); Text("Henter sakslista …").foregroundStyle(.secondary) }
+                HStack { ProgressView(); Text("Henter sakslista").foregroundStyle(.secondary) }
             } else if saker.isEmpty {
                 // Skriv sakslista selv, Claude rydder den (Tor 10.12.2026)
                 SkrivSaksliste(moteId: moteId)
@@ -189,7 +189,7 @@ struct MoteView: View {
         #else
         Section("Mine notater") {
             // Fet, kursiv og understrek (Tor 9.12.2026): NotatFelt har egne knapper og «Ferdig» over tastaturet
-            NotatFelt("Notater til møtet …", tekst: $notater, minLinjer: 3)
+            NotatFelt("Notater til møtet", tekst: $notater, minLinjer: 3)
                 .onChange(of: notater) { _, ny in lagreNotat(ny) }
         }
         #endif
@@ -537,7 +537,7 @@ struct MoteFlereValg: View {
     var body: some View {
         let saker = store.saker[moteId] ?? []
         Menu("Flere valg", systemImage: "ellipsis.circle") {
-            Button(oppsummerer ? "Oppsummerer …" : "Lag sammendrag på nytt", systemImage: "text.badge.star") {
+            Button(oppsummerer ? "Oppsummerer" : "Lag sammendrag på nytt", systemImage: "text.badge.star") {
                 Task { oppsummerer = true; await store.oppsummer(moteId); oppsummerer = false }
             }
             .disabled(oppsummerer)   // hvert trykk startet et nytt KI-kall
