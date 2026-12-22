@@ -5,7 +5,7 @@ natt: innholdet i public og budsjett (som før) og brukerne, pluss STRUKTUREN ru
       skjemaene, databasebrukeren kjoring, cron-lista, regler for filer og sanntid, og en fasit med antall rader. Ingen rader fra
       fiken, innsamling, arkiv eller backup. Kjøres hver natt av db-backup.yml og lagres som artefakt.
 lag:  i tillegg innholdet i fiken, innsamling og arkiv-oppsettet, og filene i bøtta mote. Har e-post i seg og skal ALDRI bli artefakt
-      (repoet er offentlig). Tas i bruk når Tor har valgt et privat sted (patchen backup-utvidelse).
+      (repoet er offentlig). IKKE i bruk: Tor bestemte 22.12.2026 at den ikke trengs (se supabase/README.md).
 Resultatet er ÉN kryptert fil i ut/.
 LOGGEN ER OFFENTLIG: bare tall. Verktøyutskrift går til filer som slettes.
 
