@@ -39,9 +39,9 @@ fun RutineSkjerm(
     val ctx = LocalContext.current
     val start = eksisterende ?: Rutine(navn = "")
     var navn by rememberSaveable { mutableStateOf(start.navn) }
-    var tid by remember { mutableStateOf(start.tid) }
-    var paminnelse by remember { mutableStateOf(start.paminnelse) }
-    var valgte by remember { mutableStateOf(start.vaner.filter { id -> d.vaner.any { it.id == id } }) }
+    var tid by rememberSaveable { mutableStateOf(start.tid) }
+    var paminnelse by rememberSaveable { mutableStateOf(start.paminnelse) }
+    var valgte by rememberSaveable { mutableStateOf(start.vaner.filter { id -> d.vaner.any { it.id == id } }) }
     var visTid by remember { mutableStateOf(false) }
     var bekreftSlett by remember { mutableStateOf(false) }
     var nyVane by remember { mutableStateOf(false) }
