@@ -284,6 +284,11 @@
    "verify_jwt": false
   },
   {
+   "slug": "nettkall",
+   "mappe": "supabase/functions/nettkall",
+   "verify_jwt": false
+  },
+  {
    "slug": "kjoring-sql",
    "mappe": "supabase/functions/kjoring-sql",
    "verify_jwt": false
