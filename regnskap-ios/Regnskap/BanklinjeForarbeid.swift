@@ -226,12 +226,14 @@ final class BanklinjeForarbeid {
         async let utkast: [JRad] = utkastene(abs(l.belop))
         async let kalender: [KalenderTreff] = erUt ? await Kalenderkontekst.treff(dato: l.dato, tekster: [mottaker, l.tittel, l.tekst]) : []
         async let tilbake: Tilbakebetalingstreff? = erUt ? nil : await Tilbakebetaling.hent(l, navn: [mottaker])
-        async let koblinger: [BilagKobling] = erUt ? [] : await koblingene(l)
-        async let vedtak: [Vedtakstreff] = VedtakSeksjon.hent(l, mottaker: l.mottaker)
+        async let koblinger: [BilagKobling]? = erUt ? [] : await koblingene(l)
+        async let vedtak: [Vedtakstreff]? = VedtakSeksjon.hent(l, mottaker: l.mottaker)
         async let vipps: VippsOppgjor? = erVipps(l, mottaker: mottaker) ? await VippsSamleModell.delt.oppgjor(for: l) : nil
         let funnet = await treff
+        // Svarte ikke Supabase, huskes ikke resultatet: ellers manglet bilaget i opptil 90 dager (feiljakt 2026-12-22-ko-regnskap-40)
+        let koblet = await koblinger, vedtatt = await vedtak
         return Resultat(treff: funnet ?? [], utkast: await utkast, kalender: await kalender, tilbake: await tilbake,
-                        koblinger: await koblinger, vedtak: await vedtak, vipps: await vipps, sokt: funnet != nil)
+                        koblinger: koblet ?? [], vedtak: vedtatt ?? [], vipps: await vipps, sokt: funnet != nil && koblet != nil && vedtatt != nil)
     }
 
     private static func sok(_ l: Banklinje, web: FikenWeb) async -> [J]? {
@@ -248,9 +250,9 @@ final class BanklinjeForarbeid {
         return J(try? JSONSerialization.jsonObject(with: data))["utkast"].a.enumerated().map { JRad(id: utkastId($0.element, $0.offset), d: $0.element) }
     }
 
-    private static func koblingene(_ l: Banklinje) async -> [BilagKobling] {
+    private static func koblingene(_ l: Banklinje) async -> [BilagKobling]? {
         guard let data = try? await API.rpc("regnskap_bilag_koblinger", ["p_belop": abs(l.belop), "p_dato": l.dato]),
-              let liste = try? JSONDecoder().decode([BilagKobling].self, from: data) else { return [] }
+              let liste = try? JSONDecoder().decode([BilagKobling].self, from: data) else { return nil }
         return liste
     }
 }

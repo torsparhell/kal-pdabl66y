@@ -213,7 +213,7 @@ enum TroligFinner {
             for kat in mangel.filter({ $0 == .middag }) + mangel.filter({ $0 != .middag }) {
                 if let g = passer(kat, funnet: funnet, tekst: tekst, dato: d, kurs: kurs, kort: kort) {
                     let sted = (l.mottaker?.isEmpty == false ? l.mottaker! : kortnavn(l.tekst))
-                    ut[kat, default: []].append(Trolig(kilde: .linje(l), kategori: kat, sted: sted, dato: d, belop: abs(l.belop), grunn: g))
+                    ut[kat, default: []].append(Trolig(kilde: .linje(l), kategori: kat, sted: sted, dato: d, belop: abs(l.kroner), grunn: g))
                     break
                 }
             }

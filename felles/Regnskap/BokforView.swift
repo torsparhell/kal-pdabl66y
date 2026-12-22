@@ -146,6 +146,14 @@ struct BokforView: View {
     /// Fiken svarte ikke (tidsavbrudd/brutt): kjøpet kan være ført. Ingen nye forsøk før det er sjekket (feiljakt gj-b33-04)
     @State private var uvisst = false
     @State private var startet = false
+    /// Bilaget er lest og feltene fylt ut
+    @State private var lest = false
+    #if REGNSKAP
+    /// «Betalt»/«Betales fra nettbanken» er valgt – av Tor eller av det første fullførte søket. Et nytt søk bytter det ikke.
+    @State private var modusValgt = false
+    /// Søket etter banklinja feilet: Prøv igjen søker på nytt, og fører ingenting
+    @State private var leteFeil = false
+    #endif
     /// Regningen er registrert i Regnskap: Fikens side for kjøpet åpnes, så Tor kan legge den til utbetaling (som i Brev)
     @State private var betalSide: BetalKjop?
 
@@ -273,6 +281,7 @@ struct BokforView: View {
         Section {
             BetalingsValg(valgt: betaltModus, tittel: "Betalt – kobles til banklinje",
                           ikon: "building.columns", farge: linjeFarge) {
+                modusValgt = true
                 withAnimation(.spring) { betaltModus = true }
             } status: { banklinjeStatus }
             if betaltModus {
@@ -286,6 +295,7 @@ struct BokforView: View {
             }
             BetalingsValg(valgt: !betaltModus, tittel: "Betales fra nettbanken",
                           ikon: "arrow.up.forward.square", farge: .blue) {
+                modusValgt = true
                 withAnimation(.spring) { betaltModus = false }
             } status: { nettbankStatus }
         } header: {
@@ -323,7 +333,7 @@ struct BokforView: View {
         }
         Section("Leverandør") {
             NavigationLink {
-                KontaktVelger(tittel: "Leverandør", kontakter: store.leverandorer, valgt: $leverandor, leverandor: true)
+                KontaktVelger(tittel: "Leverandør", kontakter: store.leverandorer, valgt: leverandorValg, leverandor: true)
             } label: {
                 EndreFelt(etikett: "Leverandør", verdi: leverandor?.navn)
             }
@@ -456,7 +466,7 @@ struct BokforView: View {
         .tittelInline()
         // Feil som banner øverst med Prøv igjen, lagret i app_feil (Tor 13.12.2026, gjennomgang 21.12.2026).
         // Uvisst om kjøpet ble ført: Prøv igjen fører ikke på nytt før Tor har sjekket Fiken.
-        .feilBanner($feil, sted: brev != nil ? "brev-betal" : "foring") { if !uvisst && klar { bekreft = true } }
+        .feilBanner($feil, sted: brev != nil ? "brev-betal" : "foring") { provIgjen() }
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button {
@@ -501,21 +511,39 @@ struct BokforView: View {
             Text(oppsummering)
         }
         .task {
-            await les()
+            // Går på nytt hver gang Tor kommer tilbake fra leverandør- eller kontovelgeren. Bilaget leses og fylles inn bare
+            // første gang: fra en lenke eller «Før som utlegg» ble valget hans ellers skrevet over (feiljakt 2026-12-22-ko-regnskap-33)
+            if !lest {
+                await les()
+                if Task.isCancelled { return }   // Tor byttet fane midt i lesingen: les på nytt når han er tilbake
+                lest = true
+                #if REGNSKAP
+                belopValg = BelopFinner.valg(soknad: autolagringId)
+                if let o = sjekketOre { belop = belopTekst(Double(o) / 100) }
+                #endif
+            }
             #if REGNSKAP
-            belopValg = BelopFinner.valg(soknad: autolagringId)
-            if let o = sjekketOre { belop = belopTekst(Double(o) / 100) }
             await finnLinjer()
             #endif
         }
         .onChange(of: utfylling) { _, u in autolagre(u) }
-        .onChange(of: leverandor) { _, ny in
-            // Ny leverandør valgt for hånd: bruk det den pleier
+    }
+
+    /// Leverandør valgt for hånd: bruk det den pleier. Bare når Tor velger i lista – før slo dette til også når appen fylte ut
+    /// siden, og byttet 6864 på et kurs (og kontoen Tor alt hadde valgt) med leverandørens vanlige konto
+    /// (feiljakt 2026-12-22-ko-regnskap-33)
+    private var leverandorValg: Binding<Kontakt?> {
+        Binding(get: { leverandor }, set: { ny in
+            guard ny?.id != leverandor?.id else { return }
+            leverandor = ny
             guard let ny, let m = store.data.monstre.first(where: { $0.kontakt_id == ny.id }) else { return }
-            if let k = store.konto(m.konto) { konto = k }
             if let v = MVA(rawValue: m.mva ?? "") { mva = v }
             if tekst.isEmpty { tekst = m.siste_tekst ?? "" }
-        }
+            #if REGNSKAP
+            if kursTekst != nil { return }   // på et kurs er kontoen 6864, uansett leverandør
+            #endif
+            if let k = store.konto(m.konto) { konto = k }
+        })
     }
 
 
@@ -602,11 +630,12 @@ struct BokforView: View {
         let endret = tolkBelop(belop).map { abs($0 - ny) > 0.001 } ?? true
         belop = belopTekst(ny)
         guard case .fiken(let bilag) = kilde else {
-            if endret { leterLinjer = true; Task { await finnLinjer() } }
+            if endret { leterLinjer = true; modusValgt = false; Task { await finnLinjer() } }
             return
         }
         guard endret || bilag.belop.map({ abs($0 - ny) > 0.001 }) ?? true else { return }
         leterLinjer = true
+        modusValgt = false   // nytt beløp: søket avgjør på nytt
         let lev = leverandor?.navn ?? forslag?.leverandornavn
         Task {
             var festet = false
@@ -675,6 +704,14 @@ struct BokforView: View {
         linjer.append("Bilaget legges ved\(kilde.bilagId != nil ? " og tas ut av innboksen" : "").")
         linjer.append("Etterpå åpnes Fikens side for kjøpet, så du kan legge det til utbetaling.")
         return linjer.joined(separator: "\n")
+    }
+
+    /// «Prøv igjen» i feilbanneret
+    private func provIgjen() {
+        #if REGNSKAP
+        if leteFeil { leteFeil = false; leterLinjer = true; Task { await finnLinjer() }; return }
+        #endif
+        if !uvisst && klar { bekreft = true }
     }
 
     /// Hva som mangler før regningen kan registreres (vises under knappen i Brev)
@@ -806,7 +843,12 @@ struct BokforView: View {
     /// Åpne utbetalinger på alle bankkontoene med samme beløp som bilaget, fra 10 dager før til 4 måneder etter
     private func finnLinjer() async {
         defer { leterLinjer = false }
-        guard let b = tolkBelop(belop), b != 0, web.innlogget == true else { betaltModus = false; return }
+        guard let b = tolkBelop(belop), b != 0, web.innlogget == true else {
+            if !modusValgt { betaltModus = false }
+            return
+        }
+        var sokFeil: Error?
+        leteFeil = false
         if sm.kontoer.isEmpty { await sm.last() }
         let fra = Calendar.current.date(byAdding: .day, value: -10, to: dato) ?? dato
         let til = Calendar.current.date(byAdding: .month, value: 4, to: dato) ?? dato
@@ -828,7 +870,9 @@ struct BokforView: View {
         for konto in sm.kontoer {
             var side = 0, antall = 0
             while side < 20 {
-                guard let s = try? await web.get("bank/bkbf/linjer?bankkonto=\(konto.id)&inkluderBehandlet=false&inkluderIgnorert=false&nyesteForst=false&pageNumber=\(side)") else { break }
+                let s: J
+                do { s = try await web.get("bank/bkbf/linjer?bankkonto=\(konto.id)&inkluderBehandlet=false&inkluderIgnorert=false&nyesteForst=false&pageNumber=\(side)") }
+                catch { sokFeil = error; break }
                 let nye = s["data"].a.map(Banklinje.init)
                 antall += nye.count
                 for l in nye where passer(l) { funnet.append(Kandidat(linje: l, konto: konto)) }
@@ -837,7 +881,17 @@ struct BokforView: View {
             }
         }
         }
+        // Avbrutt (Tor gikk videre): søket går på nytt når han kommer tilbake
+        if Task.isCancelled { return }
         kandidater = funnet.sorted { abs((dag($0.linje.dato) ?? dato).timeIntervalSince(dato)) < abs((dag($1.linje.dato) ?? dato).timeIntervalSince(dato)) }
+        // «Fant ingen» når Fiken ikke svarte, kunne gi en regning som alt er betalt, ført som ubetalt (feiljakt 2026-12-22-ko-regnskap-34)
+        if let e = sokFeil, kandidater.isEmpty {
+            leteFeil = true
+            feil = "Fikk ikke lett etter banklinja: \(norskFeil(e)) Kjøpet kan alt være betalt."
+            return
+        }
+        guard !modusValgt else { return }
+        modusValgt = true
         withAnimation(.spring) { betaltModus = !kandidater.isEmpty }
     }
 
@@ -848,6 +902,9 @@ struct BokforView: View {
         sender = true
         defer { sender = false }
         feil = nil
+        #if REGNSKAP
+        leteFeil = false
+        #endif
         var body: [String: Any] = [
             "dato": isoTekst(dato),
             "kontant": false,

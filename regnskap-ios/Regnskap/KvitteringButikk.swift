@@ -131,7 +131,7 @@ extension KursModell {
                 let fraKort = Butikk.fraKorttekst(l.tekst)
                 var navn = fraKort?.navn ?? l.mottaker ?? l.tittel
                 for s in [" ASA", " AS"] where navn.hasSuffix(s) { navn = String(navn.dropLast(s.count)) }
-                kjop.append((navn, fraKort?.adresse, KvitteringKjop(id: id, dato: l.dato, belop: abs(l.belop), kurs: kurs.tittel, kursId: kurs.id,
+                kjop.append((navn, fraKort?.adresse, KvitteringKjop(id: id, dato: l.dato, belop: abs(l.kroner), kurs: kurs.tittel, kursId: kurs.id,
                                                                     kort: Kortbruk.kort(i: l.tekst), bankAxept: l.tekst.uppercased().hasPrefix("VARER "),
                                                                     linje: l)))
             }

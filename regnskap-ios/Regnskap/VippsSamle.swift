@@ -51,6 +51,9 @@ final class VippsSamleModell: ObservableObject {
         return oppgjor[l.id]
     }
 
+    /// Et nytt Vipps-oppgjør er lest inn: linjene som var uten treff, kan ha fått et
+    func nyttOppgjor() { utenTreff = [] }
+
     /// Ett kall for alle linjene som mangler (paNytt: hent disse på nytt, f.eks. etter at arrangementet er rettet)
     func hent(_ linjer: [Banklinje], paNytt: Bool = false) async {
         let mangler = linjer.filter { paNytt || (!friske.contains($0.id) && !utenTreff.contains($0.id)) }

@@ -30,7 +30,10 @@ func belopTekst(_ v: Double?) -> String {
 
 /// Tolker «1 234,50», «1234.5» og «kr 300»
 func tolkBelop(_ s: String) -> Double? {
-    Tolker.tall(s.replacingOccurrences(of: "kr", with: "").trimmingCharacters(in: .whitespaces))
+    let t = s.replacingOccurrences(of: "kr", with: "").trimmingCharacters(in: .whitespaces)
+    // «1.250» er tusenskille: et beløp har aldri tre desimaler. Før ble det 1,25 kr (feiljakt 2026-12-22-ko-regnskap-32)
+    if t.range(of: #"^-?[1-9]\d{0,2}\.\d{3}$"#, options: .regularExpression) != nil { return Tolker.tall(t.replacingOccurrences(of: ".", with: "")) }
+    return Tolker.tall(t)
 }
 
 private let isoDag: DateFormatter = {

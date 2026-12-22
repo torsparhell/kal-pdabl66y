@@ -61,6 +61,8 @@ final class Store: ObservableObject {
     private func lastEn() async {
         do {
             let ny = try await API.hentData()
+            // Logget ut mens hentingen gikk: ellers la svaret regnskapet tilbake på enheten (feiljakt 2026-12-22-ko-regnskap-31)
+            guard innlogget else { return }
             data = ny
             #if REGNSKAP
             await hentSoknader()

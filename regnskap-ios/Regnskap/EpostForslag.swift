@@ -258,9 +258,15 @@ struct LesSelvView: View {
     private func last() { Task { await hent() } }
 
     private func hent() async {
-        if let d = try? await API.rpc("regnskap_epost_les_selv"),
-           let l = try? JSONDecoder().decode([LesSelvFil].self, from: d) { withAnimation { filer = l } }
-        lastet = true
+        // Svarte ikke Supabase, sto det «Telefonen har lest alt» (feiljakt 2026-12-22-ko-regnskap-47)
+        do {
+            let l = try JSONDecoder().decode([LesSelvFil].self, from: try await API.rpc("regnskap_epost_les_selv"))
+            withAnimation { filer = l }
+            lastet = true
+        } catch where erAvbrutt(error) {
+        } catch {
+            store.feil = "Filene du må lese selv ble ikke hentet: \(norskFeil(error))"
+        }
         await EpostForslag.delt.hentStatus()
     }
 
@@ -285,9 +291,7 @@ struct LesSelvFilView: View {
     @FocusState private var iFeltet: Bool
 
     private var belop: Double? {
-        let t = tekst.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "\u{00A0}", with: "")
-            .replacingOccurrences(of: "kr", with: "").replacingOccurrences(of: ",", with: ".")
-        guard let v = Double(t), v > 0 else { return nil }
+        guard let v = tolkBelop(tekst), v > 0 else { return nil }   // samme tolking som ellers: «1.250,50» ble avvist her
         return (v * 100).rounded() / 100
     }
 

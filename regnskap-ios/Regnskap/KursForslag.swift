@@ -594,7 +594,8 @@ struct KursForslagView: View {
                 return
             }
             Task {
-                await gjor { try await modell.flyttHit(c, kurs: k, web: w) }
+                // Før sto det «brukt» og arket lukket seg også når Fiken sa nei (feiljakt 2026-12-22-ko-regnskap-38)
+                guard await gjor({ try await modell.flyttHit(c, kurs: k, web: w) }) else { return }
                 store.vis(.init(tekst: "«\(f.tittel)» brukt som \(katTekst)") {
                     await MainActor.run { modell.horerTil(c, kurs: nil) }
                     await modell.last(web: w, disk: dk, data: data)
@@ -608,10 +609,10 @@ struct KursForslagView: View {
             // «Ikke sjekket» er ikke «ikke merket»: står kjøpet alt på viderefakturering, skal det ikke merkes en gang til
             let altMerket = m.ventende.contains { $0.handel == kj.handel }
             Task {
-                await gjor {
+                guard await gjor({
                     if iAnnetUtkast { try await modell.flyttHit(t, kurs: k, web: w) }
                     else { try await modell.knytt(t, til: k, merkTil: (merket == nil && !altMerket) ? forbundet?.id : nil, web: w) }
-                }
+                }) else { return }
                 store.vis(.init(tekst: "«\(f.tittel)» brukt som \(katTekst)") {
                     await MainActor.run { modell.fjernKnytting(kj.handel) }
                     await modell.last(web: w, disk: dk, data: data)
@@ -632,10 +633,10 @@ struct KursForslagView: View {
                 }
                 Button("Hører ikke til noe kurs") {
                     Task {
-                        await gjor {
+                        guard await gjor({
                             try await modell.merkOslo(c, dekker: false)
                             modell.ikkeKurs(c)
-                        }
+                        }) else { return }
                         store.vis(.init(tekst: "«\(f.tittel)» hører ikke til noe kurs") {
                             await MainActor.run { modell.ikkeKurs(c, angre: true) }
                             try? await modell.merkOslo(c, dekker: true)
@@ -657,11 +658,15 @@ struct KursForslagView: View {
         }
     }
 
-    private func gjor(_ f: () async throws -> Void) async {
+    /// Svarer om handlingen gikk – kvitteringen og lukkingen kommer bare da
+    @discardableResult
+    private func gjor(_ f: () async throws -> Void) async -> Bool {
         jobber = true
         defer { jobber = false }
         feil = nil
-        do { try await f() } catch { feil = norskFeil(error) }
+        var gikk = true
+        do { try await f() } catch { feil = norskFeil(error); gikk = false }
         await m.last(web: web, disk: disk, data: store.data)
+        return gikk
     }
 }

@@ -28,10 +28,11 @@ struct BankavstemmingRad: View {
     private var nokkel: String { "regnskap.banksaldo.\(m.valgt?.kontokode ?? "").\(ym)" }
     /// Banklinjer til og med datoen som ikke er i regnskapet ennå (også ignorerte)
     private var ufort: [Banklinje] { m.linjer.filter { $0.dato <= dato } }
-    private var forventet: Double? { fiken.map { $0 + ufort.reduce(0) { $0 + $1.belop } } }
+    private var forventet: Double? { fiken.map { $0 + ufort.reduce(0) { $0 + $1.kroner } } }
     private var bank: Double? {
-        Double(bankTekst.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "\u{00a0}", with: "")
-            .replacingOccurrences(of: ",", with: "."))
+        // Samme tolking som resten av appen: «12.345,67» og negativ saldo ga før ingen kontroll i det hele tatt, og et kortkjøp i
+        // euro ble regnet med eurobeløpet i stedet for kronene over (feiljakt 2026-12-22-ko-regnskap-46)
+        tolkBelop(bankTekst)
     }
 
     var body: some View {
@@ -40,7 +41,7 @@ struct BankavstemmingRad: View {
                 LabeledContent("Saldo i Fiken \(datoTekst(dato))") { Text(kr(fiken)).monospacedDigit() }
                 if !ufort.isEmpty {
                     LabeledContent("Ikke ført ennå (\(ufort.count))") {
-                        Text(kr(ufort.reduce(0) { $0 + $1.belop })).monospacedDigit()
+                        Text(kr(ufort.reduce(0) { $0 + $1.kroner })).monospacedDigit()
                     }
                     LabeledContent("Skal stå i banken") { Text(kr(forventet)).monospacedDigit().bold() }
                 }

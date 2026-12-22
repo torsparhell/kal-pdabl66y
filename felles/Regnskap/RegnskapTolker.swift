@@ -219,6 +219,9 @@ enum Tolker {
     static func tall(_ s: String?, ehf: Bool = false) -> Double? {
         guard var s else { return nil }
         s = s.replacingOccurrences(of: "\u{00a0}", with: "").replacingOccurrences(of: " ", with: "")
+        // Norsk tallformat skriver minus som «−» (U+2212). Uten dette ble et negativt beløp appen selv hadde skrevet i feltet,
+        // lest som tomt (feiljakt 2026-12-22-ko-regnskap-32)
+        s = s.replacingOccurrences(of: "\u{2212}", with: "-").replacingOccurrences(of: "\u{202f}", with: "")
         if ehf { return Double(s) }
         if s.contains(",") { s = s.replacingOccurrences(of: ".", with: "").replacingOccurrences(of: ",", with: ".") }
         else if s.filter({ $0 == "." }).count > 1 { s = s.replacingOccurrences(of: ".", with: "") }

@@ -34,7 +34,8 @@ enum Linjestatus {
             let e = a["eksisterendePosteringslinjeForslag"]
             let ider = e["bkbfPosteringLinjer"].a.compactMap { $0["id"].i }
             let navn = e["evtKontakt"]["navn"].s ?? d["motpartInfo"]["tekst"].s ?? "registrert kjøp"
-            let likBelop = abs((e["sumLinjer"].d ?? 0) - linje.belop) < 0.005
+            // Kronene banken trakk, ikke valutabeløpet: alt er ført i kroner (feiljakt 2026-12-22-ko-regnskap-48)
+            let likBelop = abs((e["sumLinjer"].d ?? 0) - linje.kroner) < 0.005
             let likDato = a["datoTreff"].s == "PERFEKT_LIKHET"
             if likBelop && likDato && !ider.isEmpty { return .klar(navn: navn, handling: .leggTil(ider: ider)) }
             return .kobleSjekk(navn: navn, ider: ider, hvorfor: likBelop ? "Annen dato" : "Annet beløp")
@@ -47,7 +48,7 @@ enum Linjestatus {
             let navn = a["motpartSammenligning"]["forslagMotpart"]["tekst"].s ?? d["motpartInfo"]["tekst"].s ?? "registrert kjøp"
             let handling = Klarhandling.betaling(handelId: id, rest: h["restbelopNok"].d ?? 0,
                                                  antallBetalinger: h["ikkeAnnullerteBetalingerMotSammeKonto"].a.count)
-            let belopOk = a["belopSammenligning"]["treff"].s == "PERFEKT_LIKHET" && abs((h["restbelopNok"].d ?? 0) - abs(linje.belop)) < 0.005
+            let belopOk = a["belopSammenligning"]["treff"].s == "PERFEKT_LIKHET" && abs((h["restbelopNok"].d ?? 0) - abs(linje.kroner)) < 0.005
             let motpartOk = (a["motpartSammenligning"]["treff"].s ?? "").hasPrefix("PERFEKT")
             if belopOk && motpartOk { return .klar(navn: navn, handling: handling) }
             let hvorfor = ["belopSammenligning", "motpartSammenligning", "datoSammenligning"]
@@ -148,9 +149,16 @@ final class SuperforingModell: ObservableObject {
     struct VippsUtbetaling: Decodable { let utbetalingsnr: Int; let netto: Double; let utbetalt: String }
     @Published var vipps: [VippsUtbetaling] = []
 
+    private var vippsHentet: Date?
+
     func hentVipps() async {
-        guard vipps.isEmpty, let data = try? await API.rpc("regnskap_vipps_liste", [:]),
+        // På nytt etter en halvtime: et Vipps-oppgjør lest inn mens appen sto åpen, ble ellers ikke sett før neste oppstart, og
+        // innbetalingen lå under «Mangler bilag» (feiljakt 2026-12-22-ko-regnskap-44)
+        if !vipps.isEmpty, let t = vippsHentet, Date().timeIntervalSince(t) < 1800 { return }
+        guard let data = try? await API.rpc("regnskap_vipps_liste", [:]),
               let v = try? JSONDecoder().decode([VippsUtbetaling].self, from: data) else { return }
+        vippsHentet = Date()
+        if v.count != vipps.count { VippsSamleModell.delt.nyttOppgjor() }
         vipps = v
     }
 
@@ -233,6 +241,7 @@ final class SuperforingModell: ObservableObject {
             linjer = alle.filter { nyligFort[$0.id].map { Date().timeIntervalSince($0) >= 120 } ?? true }
             andre.removeAll { kontoAv[$0.id]?.id == konto.id }
             sisteKomplett = totaltKjent && alle.count >= totalt
+            komplettKonto = konto.id
             linjerHentet = sisteKomplett ? Date() : nil
             ikkeFort[konto.id] = alle.filter { !$0.ignorert }.count
             if alle.count < totalt {
@@ -341,6 +350,9 @@ final class SuperforingModell: ObservableObject {
 
     /// Sant når siste henting fikk med alle linjene på kontoen (ikke stoppet ved 20-sidersgrensen)
     private var sisteKomplett = false
+    /// Kontoen `sisteKomplett` gjelder. Rett etter kontobytte er `valgt` ny mens linjene er fra forrige konto
+    /// (feiljakt 2026-12-22-ko-regnskap-39)
+    private var komplettKonto: Int?
 
     /// Alle ikke-førte banklinjer lagres i Supabase (regnskap_banklinjer) hver gang appen henter dem, med Fikens forslag,
     /// så Claude kan se dem og lete etter bilag i chattene (Tor 10.12.2026). Bare dataene om linja – ingen innlogging.
@@ -348,7 +360,7 @@ final class SuperforingModell: ObservableObject {
         for k in kontoer {
             let her = samlet.filter { kontoAv[$0.id]?.id == k.id }
             // Andre kontoer hentes uten ignorerte linjer, så de lagres uten å merke noe som behandlet
-            await lagreBanklinjer(k.kontokode, her, komplett: k.id == valgt?.id && sisteKomplett)
+            await lagreBanklinjer(k.kontokode, her, komplett: k.id == komplettKonto && sisteKomplett)
         }
     }
 
@@ -393,7 +405,7 @@ final class SuperforingModell: ObservableObject {
     /// Utbetalinger uten bilag lagres i Supabase, så den daglige gjennomgangen kan lete etter kvitteringen
     /// i kasserer-e-posten og i meldingene (regnskap_mangler). Bare dataene om linja – ingen innlogging.
     func lagreMangler() async {
-        guard let konto = valgt?.kontokode else { return }
+        guard let konto = valgt?.kontokode, komplettKonto == valgt?.id else { return }
         let liste: [[String: Any]] = linjer.filter { l in
             guard !l.ignorert, l.belop < 0, detaljer[l.id] != nil else { return false }
             if case .trenger = status(l) { return true }
@@ -429,7 +441,9 @@ final class SuperforingModell: ObservableObject {
                 guard let konto = konto(for: l) else {
                     throw FikenWeb.Feil(errorDescription: "Fant ikke bankkontoen for linja. Dra ned for å oppdatere.")
                 }
-                let belop = abs(l.belop)
+                // Kjøpene er i kroner. For et kortkjøp i euro er `belop` eurobeløpet: da ble det registrert som delbetaling av
+                // et kjøp i kroner (feiljakt 2026-12-22-ko-regnskap-48)
+                let belop = abs(l.kroner)
                 try await web.post("handel/\(handelId)?cmd=nyBetaling", [
                     "avrunde": false,
                     "totaltAntallBetalingerKontroll": antall,
@@ -1083,13 +1097,13 @@ extension SuperforingModell {
             let dato = pl.first?["dato"].s
             let tekst = pl.compactMap { $0["posteringTekst"].s }.filter { !$0.isEmpty }.joined(separator: " · ")
             return Kobling(navn: navn, hva: "Registrert kjøp", dato: dato, belop: sum, tekst: tekst, sjekker: [
-                (abs((sum ?? 0) - l.belop) < 0.005 ? "Samme beløp" : "Annet beløp", abs((sum ?? 0) - l.belop) < 0.005),
+                (abs((sum ?? 0) - l.kroner) < 0.005 ? "Samme beløp" : "Annet beløp", abs((sum ?? 0) - l.kroner) < 0.005),
                 (dato == l.dato ? "Samme dato" : "Annen dato", dato == l.dato),
             ])
         case .betaling(_, let rest, _):
             let hd = a["handel"]
             let tekst = hd["linjer"].a.compactMap { $0["beskrivelse"].s }.filter { !$0.isEmpty }.joined(separator: " · ")
-            let restOk = abs(rest - abs(l.belop)) < 0.005
+            let restOk = abs(rest - abs(l.kroner)) < 0.005
             return Kobling(navn: navn, hva: "Ubetalt kjøp", dato: hd["dato"].s, belop: hd["totalBruttoNok"].d, tekst: tekst, sjekker: [
                 (restOk ? "Beløpet dekker det som gjenstår" : "Gjenstår \(kr(rest))", restOk),
                 (a["motpartSammenligning"]["kortForklaring"].s ?? "Samme mottaker", true),

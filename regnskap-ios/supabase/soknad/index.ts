@@ -226,7 +226,29 @@ async function hentFil(id: number) {
   if (!v?.sti) throw new Feil("Fant ikke vedlegget", 404);
   const r = await fetch(`${SUPA}/storage/v1/object/innsamling/${v.sti}`, { signal: AbortSignal.timeout(30000), headers: { Authorization: `Bearer ${SERVICE}`, apikey: SERVICE } });
   if (!r.ok) throw new Feil("Kunne ikke hente vedlegget fra lageret", 502);
-  return { bytes: new Uint8Array(await r.arrayBuffer()), type: (v.mime as string) || "application/pdf", filnavn: v.filnavn as string };
+  const bytes = new Uint8Array(await r.arrayBuffer());
+  const art = filart(bytes);
+  if (art) return { bytes, art, filnavn: v.filnavn as string };
+  // HEIC, WebP o.l.: Fiken godtar dem ikke. Før fikk de navnet .pdf og kunne ikke åpnes (feiljakt 2026-12-22-ko-regnskap-54).
+  // Lageret kan gjøre bilder om til JPEG; svaret sjekkes på innholdet, og går det ikke, stoppes det før noe er laget i Fiken.
+  try {
+    const j = await fetch(`${SUPA}/storage/v1/render/image/authenticated/innsamling/${v.sti}?quality=90`, { signal: AbortSignal.timeout(30000), headers: { Authorization: `Bearer ${SERVICE}`, apikey: SERVICE, Accept: "image/jpeg" } });
+    const jb = new Uint8Array(await j.arrayBuffer());
+    const ja = j.ok ? filart(jb) : null;
+    if (ja) return { bytes: jb, art: ja, filnavn: v.filnavn as string };
+  } catch { /* meldes under */ }
+  throw new Feil(`Fiken godtar ikke «${v.filnavn}» (bare PDF, JPG, PNG og GIF). Ingenting er registrert.`, 422);
+}
+// balanse-ok: sjekken teller parenteser i regulære uttrykk; syntaksen er kjørt gjennom node
+type Filart = { ext: string; type: string };
+/** Hva fila er, etter innholdet – navn og mime fra e-posten kan være feil */
+function filart(b: Uint8Array): Filart | null {
+  const t = String.fromCharCode(...b.slice(0, 1024));
+  if (b[0] === 0xff && b[1] === 0xd8) return { ext: ".jpg", type: "image/jpeg" };
+  if (t.startsWith("\x89PNG")) return { ext: ".png", type: "image/png" };
+  if (t.startsWith("GIF8")) return { ext: ".gif", type: "image/gif" };
+  if (t.includes("%PDF-")) return { ext: ".pdf", type: "application/pdf" };
+  return null;
 }
 /** Fiken leser filnavn i opplastingen som Latin-1 («Søknad» → «SÃ¸knad»), så vi sender vanlige tegn. Samme regel som i
  *  regnskap/index.ts (feiljakt 2026-12-22-ko-regnskap-18: søknadsbilagene var de eneste som ikke brukte den). */
@@ -237,8 +259,7 @@ function fikenTrygg(t: string): string {
     .replace(/[^\x20-\x7e]/g, "").replace(/  +/g, " ").trim();
 }
 /** Fiken godtar bare .pdf/.png/.jpg/.jpeg/.gif i filnavnet */
-function fikenFilnavn(nr: number, tittel: string, filnavn: string) {
-  const ext = (filnavn.match(/\.(pdf|png|jpe?g|gif)$/i)?.[0] ?? ".pdf").toLowerCase();
+function fikenFilnavn(nr: number, tittel: string, ext: string) {
   const t = fikenTrygg(tittel).replace(/[\\/:*?"<>|]/g, "-").replace(/\s+/g, " ").trim().slice(0, 80);
   return `${nr} ${t}${ext}`;
 }
@@ -283,6 +304,10 @@ async function registrer(b: any) {
   if (!linjer.length) throw new Feil("Ingen linjer med beløp");
   const dato = /^\d{4}-\d{2}-\d{2}$/.test(String(b.dato)) ? String(b.dato) : osloDato();
   const idag = osloDato();
+
+  // 0) Vedleggene hentes og sjekkes før noe lages i Fiken
+  const filer = new Map<number, Awaited<ReturnType<typeof hentFil>>>();
+  for (const v of vedlegg) filer.set(v.id, await hentFil(v.id));
 
   // 1) Leverandøren – med kontonummeret, så utbetalingen kan gå fra Fiken
   let kontakt = Number(b.kontakt_id) || null;
@@ -333,11 +358,11 @@ async function registrer(b: any) {
   const vedleggFeil: string[] = [];
   for (const [i, r] of rekke.entries()) {
     try {
-      const f = await hentFil(r.id);
-      const navn = fikenFilnavn(i + 1, r.tittel, f.filnavn);
+      const f = filer.get(r.id) ?? await hentFil(r.id);
+      const navn = fikenFilnavn(i + 1, r.tittel, f.art.ext);
       const fd = new FormData();
       fd.append("filename", navn);
-      fd.append("file", new Blob([f.bytes], { type: f.type }), navn);
+      fd.append("file", new Blob([f.bytes], { type: f.art.type }), navn);
       await fiken(`purchases/drafts/${utkast}/attachments`, { method: "POST", body: fd });
     } catch (err) { vedleggFeil.push(`${r.tittel}: ${(err as Error).message}`); }
   }

@@ -43,11 +43,15 @@ struct FraBrevView: View {
         .task { await finn() }
     }
 
-    private func treff() -> Bilag? {
+    /// ferskt: bare bilag som kom inn nå nettopp (feiljakt 2026-12-22-ko-regnskap-55)
+    private func treff(ferskt: Bool = false) -> Bilag? {
         let navn = utfylling.filnavn.fikenTrygg.lowercased()
         let stamme = (navn as NSString).deletingPathExtension
+        // «opprettet» fra databasen er UTC i ISO-form, så teksten kan sammenlignes direkte
+        let grense = ISO8601DateFormatter().string(from: Date().addingTimeInterval(-15 * 60)).replacingOccurrences(of: "Z", with: "")
         return store.data.innboks
             .filter { b in [b.filnavn, b.navn].compactMap { $0?.fikenTrygg.lowercased() }.contains { $0 == navn || ($0 as NSString).deletingPathExtension == stamme } }
+            .filter { b in !ferskt || ((b.opprettet ?? "") > grense) }
             .max { ($0.opprettet ?? "") < ($1.opprettet ?? "") }
     }
 
@@ -55,7 +59,9 @@ struct FraBrevView: View {
     private func finn() async {
         leter = true
         defer { leter = false }
-        if let b = treff() { bilag = b; return }
+        // Et eldre bilag med samme filnavn («Faktura.pdf») kan ligge ubrukt i innboksen. Da hentes Fiken på nytt først,
+        // så det nye bilaget ikke blir byttet ut med det gamle
+        if let b = treff(ferskt: true) { bilag = b; return }
         for _ in 0..<3 {
             forsok += 1
             await store.oppdaterFraFiken()

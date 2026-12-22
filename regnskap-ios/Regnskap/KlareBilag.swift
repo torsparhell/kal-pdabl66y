@@ -162,10 +162,14 @@ final class KlareBilagModell: ObservableObject {
             let fra = Calendar.current.date(byAdding: .month, value: -15, to: na) ?? na
             if let alle = try? await disk.hendelser(fra: fra, til: na) {
                 kurs = alle.filter { $0.erKurs && $0.start <= na }.map { Kurs(id: $0.id, tittel: $0.tittel, start: $0.start, slutt: $0.slutt, fraKalender: true) }
+                Self.huskKurs(kurs)
                 // Hele Nettside Kalender til serveren, så KI-sjekken ser arrangementene (Tor 11.12.2026: «KI må se nettsidekalenderen»)
                 Self.lagreNettside(alle)
             }
         }
+        // Kalenderen svarte ikke (uten nett, eller Google logget ut): bruk kursene fra forrige gang. Uten dem ble en kvittering
+        // fra et kurs klar til føring på leverandørens vanlige konto, uten viderefakturering (feiljakt 2026-12-22-ko-regnskap-41)
+        if kurs.isEmpty { kurs = Self.huskedeKurs() }
 
         // 4. Vurder hvert bilag
         // Leverandørgjenkjenningen (Tolker.forslag, mange mønstre mot hele bilagsteksten) regnes i bakgrunnen og huskes per
@@ -209,6 +213,17 @@ final class KlareBilagModell: ObservableObject {
         // Fikens bilagssøk, kalenderen o.l. for disse linjene hentes i bakgrunnen nå, så hver side er ferdig
         // når Tor blar gjennom økta (Tor 11.12.2026: «kjør bilagssøk og kalendersjekk i bakgrunnen når appen åpner»)
         BanklinjeForarbeid.delt.forbered(nye.map(\.linje), mottakere: [:], web: web)
+    }
+
+    private static let kursFil = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("kurs-kalender-v1.json")
+    private static func huskKurs(_ k: [Kurs]) {
+        guard !k.isEmpty, let d = try? JSONEncoder().encode(k) else { return }
+        try? FileManager.default.createDirectory(at: kursFil.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? d.write(to: kursFil, options: .atomic)
+    }
+    private static func huskedeKurs() -> [Kurs] {
+        guard let d = try? Data(contentsOf: kursFil) else { return [] }
+        return (try? JSONDecoder().decode([Kurs].self, from: d)) ?? []
     }
 
     /// Sender Nettside Kalender til regnskap_nettside_hendelser – høyst hver 6. time

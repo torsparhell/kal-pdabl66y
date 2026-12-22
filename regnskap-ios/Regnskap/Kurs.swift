@@ -1682,7 +1682,9 @@ final class KursModell: ObservableObject {
         // Finnes ingen linje med samme beløp, merkes kjøpet som før.
         let samme = kostnader.filter { $0.handel == v.handel }
         let treff = samme.filter { abs($0.belop - v.netto) < 0.01 }
-        for k in (treff.isEmpty ? samme : Array(treff.prefix(1))) {
+        // Samme beløp to ganger (to hotellrom): teksten avgjør hvilken, ellers ble feil rom merket (feiljakt 2026-12-22-ko-regnskap-36)
+        let rett = treff.first { ($0.tekst ?? "").trimmingCharacters(in: .whitespaces) == v.beskrivelse.trimmingCharacters(in: .whitespaces) } ?? treff.first
+        for k in (rett.map { [$0] } ?? samme) {
             // Ikke stille (gjennomgang 21.12.2026, gk-regnskap-1-11): linja er alt tatt ut i Fiken, så det kastes ikke
             // en feil her (da ville resten stoppet) – merket prøves igjen fra banneret på kurssiden
             do { try await merkOslo(k, dekker: true) } catch {
@@ -3470,11 +3472,13 @@ struct KursView: View {
 
     private func byttKategori(_ k: Kurskostnad, til kat: Kurs.Kategori) {
         let forrige = k.kategori, modell = m, kk = kurs, w = web, dk = disk, data = store.data
+        // Var kostnaden ikke bekreftet fra før, skal Angre heller ikke la den stå bekreftet (feiljakt 2026-12-22-ko-regnskap-37)
+        let varBekreftet = m.bekreftetKurs(k.handel, k.belop) != nil
         Task {
             await gjor { try await modell.bekreft(kjop: k.handel, belop: k.belop, kurs: kk, kategori: kat) }
             guard feil == nil else { return }
             store.vis(.init(tekst: "Kategori: \(kat.rawValue)") {
-                try? await modell.bekreft(kjop: k.handel, belop: k.belop, kurs: kk, kategori: forrige)
+                try? await modell.bekreft(kjop: k.handel, belop: k.belop, kurs: kk, kategori: forrige, angre: !varBekreftet)
                 await modell.last(web: w, disk: dk, data: data)
             })
         }

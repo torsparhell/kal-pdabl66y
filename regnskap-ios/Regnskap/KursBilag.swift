@@ -144,6 +144,8 @@ enum KursBilagFinner {
         func aarFor(_ mo: Int) -> Int {
             guard let mottatt else { return aar }
             let my = kal.component(.year, from: mottatt), mm = kal.component(.month, from: mottatt)
+            // «12. jan» på et bilag som kom i desember, er neste januar (feiljakt 2026-12-22-ko-regnskap-35)
+            if mo <= mm + 2 - 12 { return my + 1 }
             return mo > mm + 1 ? my - 1 : my
         }
         let dagFoer = Calendar.current.dateComponents([.year, .month, .day],

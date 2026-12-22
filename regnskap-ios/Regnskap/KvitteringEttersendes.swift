@@ -489,6 +489,12 @@ struct KvitteringEpostView: View {
                 textBody: tekst,
                 attachments: vedlegg
             )
+            // Kan være sendt fra den andre enheten mens utkastet sto åpent her (feiljakt 2026-12-22-ko-regnskap-45)
+            await KvitteringSaker.delt.last()
+            guard let fersk = KvitteringSaker.delt.sak(sak.id), !fersk.sendt else {
+                feil = "Kvitteringen er alt sendt til forbundet. Ingenting ble sendt nå."
+                return
+            }
             iSending = true
             try await avsender.send(email)
             // E-posten ER sendt. Feiler bare merkingen, må det ikke se ut som om den ikke gikk – da sendte Tor den to

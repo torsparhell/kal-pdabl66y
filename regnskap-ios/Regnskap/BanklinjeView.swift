@@ -927,7 +927,7 @@ struct BanklinjeView: View {
         if detaljer == nil, let d = try? await web.get("bank/bkbf/linjer/\(linje.id)") { m.detaljer[linje.id] = d }
         // Trenger ikke svaret: sendes uten å vente, så utfyllingen ikke står og venter på Fiken
         Task { try? await web.post("bank/bkbf/hentEventuellManglendeFolioMetadata/\(linje.id)", [String: Any]()) }
-        guard nyHandel else { vedtak = await VedtakSeksjon.hent(linje, mottaker: linje.mottaker); return }
+        guard nyHandel else { vedtak = await VedtakSeksjon.hent(linje, mottaker: linje.mottaker) ?? []; return }
         // Klare bilag: bilaget og føringen er alt funnet – vis dem med en gang, ikke «Mangler bilag» mens Fiken søker
         // (Tor 11.12.2026: «Denne var jo ikke klar?» – siden sto oransje til Fikens bilagssøk kom tilbake)
         if bilag == nil, let id = forvalgtBilag, let b = store.data.innboks.first(where: { $0.document_id == id }) {

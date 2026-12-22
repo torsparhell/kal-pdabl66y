@@ -613,6 +613,10 @@ struct SendFakturaView: View {
                           let p = tolkBelop(s.trimmingCharacters(in: .whitespaces).isEmpty ? "100" : s), p > 0, p <= 100 else { continue }
                     let antall = (vl[i]["antall"] as? NSNumber)?.doubleValue ?? 1
                     let total = rund(v.netto * p / 100)
+                    // Prosenten på skjermen har én desimal. Står linja alt på den andelen, røres den ikke: ellers ble en tredel
+                    // (33,33 %) skrevet om til 33,3 % når Tor endret en helt annen linje (feiljakt 2026-12-22-ko-regnskap-42)
+                    let naa = ((vl[i]["belop"] as? NSNumber)?.doubleValue ?? 0) * antall
+                    if v.netto > 0, abs((naa / v.netto * 1000).rounded() / 10 - p) < 0.001 { continue }
                     if abs(((vl[i]["belop"] as? NSNumber)?.doubleValue ?? 0) * antall - total) < 0.005 { continue }
                     vl[i]["belop"] = rund(total / max(antall, 1))
                     vl[i]["totalBrutto"] = total
@@ -1058,7 +1062,10 @@ enum FakturaKontroll {
             return ut
         }
         let lo = ordinal(kurs.min()!), hi = ordinal(kurs.max()!), kursTekst = vis(kurs)
-        func utenfor(_ d: [Int], slingring: Int) -> Bool { d.contains { ordinal($0) < lo - slingring || ordinal($0) > hi + slingring } }
+        // Også over nyttår: 31. desember er dagen før 1. januar (feiljakt 2026-12-22-ko-regnskap-43)
+        func utenfor(_ d: [Int], slingring: Int) -> Bool {
+            d.contains { k in ![-372, 0, 372].contains { ordinal(k) + $0 >= lo - slingring && ordinal(k) + $0 <= hi + slingring } }
+        }
         for l in linjer {
             let navn = l.tekst.isEmpty ? "Linja" : "«\(l.tekst)»"
             let iTekst = datoer(l.tekst)
