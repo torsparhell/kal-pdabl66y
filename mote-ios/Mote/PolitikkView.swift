@@ -528,7 +528,7 @@ struct TemaView: View {
     var body: some View {
         List {
             Section {
-                NotatFelt("Skriv hva du mener om \(temaNavn) …", tekst: $linje, minLinjer: 4)
+                NotatFelt("Skriv hva du mener om \(temaNavn)", tekst: $linje, minLinjer: 4)
                     .onChange(of: linje) { _, ny in
                         store.lagreSnart("politikk-\(temaNavn)") {
                             guard ny != (Politikk.shared.tema(temaNavn)?.min_linje ?? "") else { return }
@@ -643,12 +643,12 @@ struct KildeView: View {
                 } header: { Text("Din holdning") }
 
                 Section {
-                    NotatFelt("Hva du tenker om den …", tekst: $mineOrd, minLinjer: 2)
+                    NotatFelt("Hva du tenker om den", tekst: $mineOrd, minLinjer: 2)
                         .onChange(of: mineOrd) { _, ny in lagre("mine_ord", ny) { $0.mine_ord = ny } }
                 } header: { Text("Mine ord") }
 
                 Section {
-                    NotatFelt("Notater, f.eks. hvem som står bak …", tekst: $notater, minLinjer: 2)
+                    NotatFelt("Notater, f.eks. hvem som står bak", tekst: $notater, minLinjer: 2)
                         .onChange(of: notater) { _, ny in lagre("mine_notater", ny) { $0.mine_notater = ny } }
                 } header: { Text("Mine notater") }
 

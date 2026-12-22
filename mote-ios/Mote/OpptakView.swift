@@ -137,7 +137,7 @@ struct OpptakView: View {
             }
 
             Section {
-                TextField("Notat til det som sies nå …", text: $notat, axis: .vertical)
+                TextField("Notat til det som sies nå", text: $notat, axis: .vertical)
                     .focused($skriver)
                     .lineLimit(1...6)
                     .submitLabel(.done)
@@ -268,7 +268,7 @@ struct OpptakView: View {
                     // Nøkkelen skrives i Innstillinger – samme side som tannhjulet / ⌘, (designgjennomgang 20.12.2026)
                     Button("OpenAI-nøkkel", systemImage: "key") { visInnstillinger() }
                     Divider()
-                    Button(o.lagerReferat ? "Lager referat …" : "Lag referat", systemImage: "text.badge.star") {
+                    Button(o.lagerReferat ? "Lager referat" : "Lag referat", systemImage: "text.badge.star") {
                         Task { await o.lagReferat(saker: saker, mote: mote) }
                     }
                     .disabled(o.lagerReferat || !(opptak?.harInnhold ?? false))

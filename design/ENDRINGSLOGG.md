@@ -1246,3 +1246,11 @@ Hele beskrivelsen: `brev-windows/DESIGN.md` «Ni ting uten skisse». Ikke prøvd
 - **Endrer oppførsel:** sammenfoldede e-poster i en samtale hentes fra serveren først når de åpnes (invitasjoner, møtesvar og reaksjoner hentes som før). Ligger de på enheten, vises de som før.
 - Tallene for «treff» i regel- og filterskjermene på iPhone oppdateres 0,3 s etter siste tastetrykk, som på Mac. Resten er fart uten synlig endring. Ingen skjermer, knapper eller menyer er flyttet.
 - Angre: revert commitene «Brev iOS/Mac: ytelse …» og «Brev Mac: sletteboksen …» fra 22.12.2026.
+- Brev Windows 22.12.2026: postkasser du har åpnet før, står der med en gang i stedet for tom liste med «Henter e-posten», og det du trykker på går foran i køen mot serveren (bv 49). Angre: revert «mappekø».
+- Brev Windows 22.12.2026: innboksen hentes når e-post kommer eller forsvinner, ikke hvert 2. minutt (bv 34). Ingen skjerm endret. Angre: revert «innboksen endret».
+
+
+## 22.12.2026 – Møter iOS 0.8.55 / Mac 0.4.52 / artefakten: resten av gjennomgangen (yt-mote-3, -4, -11)
+- **Tatt ut igjen:** iPhone rullet sakslista til forrige sted et øyeblikk etter at møtet ble åpnet (fra 0.8.52). Rullingen kunne synes som et hopp, og stedet kunne skli oppover for hver gang. Møtet åpner igjen på toppen, som før 0.8.52. Hente tilbake: `Rullested` i `mote-ios/Mote/MoteView.swift` før denne commiten.
+- Statustekster, knapper og hjelpetekster i felt har ikke lenger tre prikker på slutten («Henter sakslista», «Notater til saken»).
+- Artefakten: teksten du har begynt på i «Spør om saken», står igjen når sakslista tegnes på nytt. Ellers ser den ut som før.

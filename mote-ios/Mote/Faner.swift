@@ -133,7 +133,7 @@ struct SporView: View {
                     ForEach(samtaler) { s in Section { SamtaleBoble(s: s).kiSvarInn() }.id(s.id) }
                     if venter { Section { KIVenter(tekst: "Claude leter i møtene dine") }.id("venter") }
                     Section {
-                        TextField("Spør om møtene dine …", text: $tekst, axis: .vertical)
+                        TextField("Spør om møtene dine", text: $tekst, axis: .vertical)
                             .lineLimit(1...5)
                             .onSubmit { Task { await send(tekst) } }
                         Button("Send", systemImage: "paperplane") { Task { await send(tekst) } }

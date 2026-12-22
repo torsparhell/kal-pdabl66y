@@ -220,15 +220,31 @@ enum FilHenter {
         private let iMinnet: Data?
         init(url: URL, type: String, iMinnet: Data? = nil) { self.url = url; self.type = type; self.iMinnet = iMinnet }
         var data: Data { iMinnet ?? (try? Data(contentsOf: url)) ?? Data() }
+        /// Innholdet lest utenfor hovedtråden (ytelse 2026-12-22-yt-regnskap-12: skannede PDF-er på flere MB)
+        func lesData() async -> Data {
+            if let iMinnet { return iMinnet }
+            let u = url
+            return await Task.detached(priority: .userInitiated) { (try? Data(contentsOf: u)) ?? Data() }.value
+        }
         var finnes: Bool { iMinnet != nil || FileManager.default.fileExists(atPath: url.path) }
     }
     private static var lager: [String: Fil] = [:]
+    /// Nedlastinger som pågår: to visninger som ber om samme fil samtidig, venter på den samme hentingen (yt-regnskap-12)
+    private static var pagar: [String: Task<Fil, Error>] = [:]
+    /// Øker ved utlogging
+    private static var runde = 0
 
     /// Ved utlogging: alle bilagsfiler appen har lagt i tmp (gjennomgang 21.12.2026, gk-felles-3-15)
     static func slettAlt() {
         let fm = FileManager.default
         for f in lager.values { try? fm.removeItem(at: f.url.deletingLastPathComponent()) }
         lager = [:]
+        // En nedlasting som pågår, skal ikke legge fila tilbake etter utloggingen
+        runde += 1
+        for t in pagar.values { t.cancel() }
+        pagar = [:]
+        // Bilag åpnet til visning (VisningsMappe i Regnskap)
+        try? fm.removeItem(at: fm.temporaryDirectory.appendingPathComponent("visning", isDirectory: true))
         // Fiken-bilag og -vedlegg fra tidligere økter (mappene heter b<id> og v<id>)
         let tmp = fm.temporaryDirectory
         for navn in (try? fm.contentsOfDirectory(atPath: tmp.path)) ?? []
@@ -243,23 +259,30 @@ enum FilHenter {
     }
 
     static func hent(bilag: Int?, vedlegg: Int?, navn: String, lokal: String? = nil, fikenUrl: String? = nil) async throws -> Fil {
+        let nokkel: String
         if let fikenUrl {
-            let nokkel = "f" + String(UInt(bitPattern: fikenUrl.hashValue), radix: 36)
-            if let f = lager[nokkel], f.finnes { return f }
-            let (data, type) = try await API.fikenFil(url: fikenUrl)
-            return lagre(nokkel: nokkel, data: data, type: type, navn: navn)
+            nokkel = "f" + String(UInt(bitPattern: fikenUrl.hashValue), radix: 36)
+        } else {
+            nokkel = lokal.map { "l" + $0 } ?? bilag.map { "b\($0)" } ?? "v\(vedlegg ?? 0)"
         }
-        let nokkel = lokal.map { "l" + $0 } ?? bilag.map { "b\($0)" } ?? "v\(vedlegg ?? 0)"
         if let f = lager[nokkel], f.finnes { return f }
-        if lokal != nil { throw API.Feil(errorDescription: "Filen er ikke lenger tilgjengelig. Åpne e-posten på nytt.") }
-        let (data, type) = try await API.fil(bilag: bilag, vedlegg: vedlegg)
-        return lagre(nokkel: nokkel, data: data, type: type, navn: navn)
+        if fikenUrl == nil, lokal != nil { throw API.Feil(errorDescription: "Filen er ikke lenger tilgjengelig. Åpne e-posten på nytt.") }
+        if let t = pagar[nokkel] { return try await t.value }
+        let t = Task { @MainActor () throws -> Fil in
+            let svar: (Data, String)
+            if let fikenUrl { svar = try await API.fikenFil(url: fikenUrl) }
+            else { svar = try await API.fil(bilag: bilag, vedlegg: vedlegg) }
+            return await lagreIBakgrunnen(nokkel: nokkel, data: svar.0, type: svar.1, navn: navn)
+        }
+        pagar[nokkel] = t
+        let min = runde
+        defer { if runde == min { pagar[nokkel] = nil } }
+        return try await t.value
     }
 
-    @discardableResult
-    private static func lagre(nokkel: String, data: Data, type: String, navn: String) -> Fil {
-        // Filtypen avgjøres av innholdet, ikke navnet. Tor 7.12.2026: bildet «15.10.2026-13:14» ble vist som
-        // «15.10 data 347 kB» – navnet så ut til å ha filendelsen «2026-13:14», så Hurtigvisning skjønte ikke at det var et bilde.
+    /// Hvor fila skal ligge. Filtypen avgjøres av innholdet, ikke navnet. Tor 7.12.2026: bildet «15.10.2026-13:14» ble vist som
+    /// «15.10 data 347 kB» – navnet så ut til å ha filendelsen «2026-13:14», så Hurtigvisning skjønte ikke at det var et bilde.
+    private static func plass(nokkel: String, data: Data, type: String, navn: String) -> (mappe: URL, url: URL) {
         var filnavn = navn.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: ".")
         let ext = filendelse(data, type: type)
         let navnExt = (filnavn as NSString).pathExtension.lowercased()
@@ -267,9 +290,31 @@ enum FilHenter {
             filnavn += "." + ext
         }
         let mappe = FileManager.default.temporaryDirectory.appendingPathComponent(nokkel, isDirectory: true)
+        return (mappe, mappe.appendingPathComponent(filnavn))
+    }
+
+    @discardableResult
+    private static func lagre(nokkel: String, data: Data, type: String, navn: String) -> Fil {
+        let (mappe, url) = plass(nokkel: nokkel, data: data, type: type, navn: navn)
         try? FileManager.default.createDirectory(at: mappe, withIntermediateDirectories: true)
-        let url = mappe.appendingPathComponent(filnavn)
         let skrevet = (try? data.write(to: url)) != nil
+        let f = Fil(url: url, type: type, iMinnet: skrevet ? nil : data)
+        lager[nokkel] = f
+        return f
+    }
+
+    /// Som lagre, men fila skrives utenfor hovedtråden (yt-regnskap-12)
+    private static func lagreIBakgrunnen(nokkel: String, data: Data, type: String, navn: String) async -> Fil {
+        let (mappe, url) = plass(nokkel: nokkel, data: data, type: type, navn: navn)
+        let min = runde
+        let skrevet = await Task.detached(priority: .userInitiated) { () -> Bool in
+            try? FileManager.default.createDirectory(at: mappe, withIntermediateDirectories: true)
+            return (try? data.write(to: url)) != nil
+        }.value
+        guard min == runde, !Task.isCancelled else {
+            try? FileManager.default.removeItem(at: mappe)
+            return Fil(url: url, type: type, iMinnet: data)
+        }
         let f = Fil(url: url, type: type, iMinnet: skrevet ? nil : data)
         lager[nokkel] = f
         return f
@@ -344,30 +389,54 @@ extension String {
 enum Autolagring {
     private static let nokkel = "autolagring-v1"
 
+    /// Alle autolagrede føringer holdes også i minnet (ytelse 2026-12-22-yt-regnskap-19): før ble hele ordboka lest ut av
+    /// UserDefaults og pakket om for hvert tegn Tor skrev. Hver endring skrives fortsatt til UserDefaults med en gang,
+    /// så ingenting går tapt.
+    private static let las = NSLock()
+    nonisolated(unsafe) private static var minne: [String: [String: String]]?
+    /// Kalles med låsen holdt
+    private static func alleLast() -> [String: [String: String]] {
+        if let m = minne { return m }
+        let m = UserDefaults.standard.dictionary(forKey: nokkel) as? [String: [String: String]] ?? [:]
+        minne = m
+        return m
+    }
+
     static func hent(_ id: String) -> [String: String]? {
-        guard let alle = UserDefaults.standard.dictionary(forKey: nokkel) as? [String: [String: String]],
-              let f = alle[id] else { return nil }
+        las.lock()
+        let f = alleLast()[id]
+        las.unlock()
+        guard let f else { return nil }
         if let t = f["_tid"].flatMap(Double.init), Date().timeIntervalSince1970 - t > 30 * 86_400 { slett(id); return nil }
         return f
     }
 
     static func lagre(_ id: String, _ felt: [String: String]) {
-        var alle = UserDefaults.standard.dictionary(forKey: nokkel) as? [String: [String: String]] ?? [:]
         var f = felt
         f["_tid"] = String(Date().timeIntervalSince1970)
+        las.lock()
+        var alle = alleLast()
         alle[id] = f
+        minne = alle
         UserDefaults.standard.set(alle, forKey: nokkel)
+        las.unlock()
     }
 
     static func slett(_ id: String) {
-        var alle = UserDefaults.standard.dictionary(forKey: nokkel) as? [String: [String: String]] ?? [:]
+        las.lock()
+        defer { las.unlock() }
+        var alle = alleLast()
         guard alle.removeValue(forKey: id) != nil else { return }
+        minne = alle
         UserDefaults.standard.set(alle, forKey: nokkel)
     }
 
     /// Ved utlogging: alle autolagrede føringer og de lokale bilagsnavnene (gjennomgang 21.12.2026)
     static func slettAlt() {
+        las.lock()
+        minne = [:]
         UserDefaults.standard.removeObject(forKey: nokkel)
+        las.unlock()
         UserDefaults.standard.removeObject(forKey: Bilag.lokaleNavnNokkel)
     }
 }
@@ -377,12 +446,10 @@ enum Autolagring {
 /// så føringssiden er klar med en gang i stedet for å laste ned og lese filen når Tor trykker.
 /// Fiken-bilag ligger i samme mappe som før (klarebilag-tekst-v1/<id>.txt), e-postvedlegg som v<id>.txt.
 enum BilagTekstLager {
-    private static var mappe: URL {
-        let m = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("klarebilag-tekst-v1", isDirectory: true)
-        try? FileManager.default.createDirectory(at: m, withIntermediateDirectories: true)
-        return m
-    }
+    /// Stien regnes én gang. Mappa lages når noe skrives (og finnes igjen etter utlogging), ikke ved hvert oppslag
+    /// (ytelse 2026-12-22-yt-regnskap-12).
+    private static let mappe: URL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("klarebilag-tekst-v1", isDirectory: true)
     private static func url(bilag: Int?, vedlegg: Int?) -> URL? {
         if let bilag { return mappe.appendingPathComponent("\(bilag).txt") }
         if let vedlegg { return mappe.appendingPathComponent("v\(vedlegg).txt") }
@@ -396,6 +463,7 @@ enum BilagTekstLager {
 
     static func lagre(_ tekst: String, bilag: Int? = nil, vedlegg: Int? = nil) {
         guard let u = url(bilag: bilag, vedlegg: vedlegg) else { return }
+        try? FileManager.default.createDirectory(at: mappe, withIntermediateDirectories: true)
         try? tekst.write(to: u, atomically: true, encoding: .utf8)
     }
 
@@ -433,8 +501,17 @@ enum BilagTekstLager {
         guard !pagar else { return }
         pagar = true
         defer { pagar = false }
-        let ko: [(Int?, Int?)] = bilag.filter { lagret(bilag: $0) == nil && !nylig(bilag: $0, vedlegg: nil) }.map { ($0, nil) }
-            + vedlegg.filter { lagret(vedlegg: $0) == nil && !nylig(bilag: nil, vedlegg: $0) }.map { (nil, $0) }
+        // Om et bilag er lest fra før, ses på om fila finnes – i bakgrunnen, uten å lese innholdet (yt-regnskap-12:
+        // før ble hele teksten i hver fil lest på hovedtråden etter hver henting)
+        let kanB = bilag.filter { !nylig(bilag: $0, vedlegg: nil) }
+        let kanV = vedlegg.filter { !nylig(bilag: nil, vedlegg: $0) }
+        let m = mappe
+        let ko: [(Int?, Int?)] = await Task.detached(priority: .utility) { () -> [(Int?, Int?)] in
+            let fm = FileManager.default
+            let b: [(Int?, Int?)] = kanB.filter { !fm.fileExists(atPath: m.appendingPathComponent("\($0).txt").path) }.map { ($0, nil) }
+            let v: [(Int?, Int?)] = kanV.filter { !fm.fileExists(atPath: m.appendingPathComponent("v\($0).txt").path) }.map { (nil, $0) }
+            return b + v
+        }.value
         var i = 0
         while i < ko.count, !Task.isCancelled {
             let del = Array(ko[i..<min(i + 2, ko.count)])

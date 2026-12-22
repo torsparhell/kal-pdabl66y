@@ -213,7 +213,7 @@ struct KvitteringSakView: View {
         }
         .fileImporter(isPresented: $visFiler, allowedContentTypes: [.pdf, .image]) { resultat in
             switch resultat {
-            case .success(let url): Task { await lastOpp { try KvitteringFil.fil(url) } }
+            case .success(let url): Task { await lastOpp { try await KvitteringFil.fil(url) } }
             case .failure(let error): feil = norskFeil(error)
             }
         }
@@ -221,14 +221,14 @@ struct KvitteringSakView: View {
         .fullScreenCover(isPresented: $visKamera) {
             KameraVelger { bilde in
                 visKamera = false
-                if let bilde { Task { await lastOpp { try KvitteringFil.jpeg(bilde) } } }
+                if let bilde { Task { await lastOpp { try await KvitteringFil.jpeg(bilde) } } }
             }
             .ignoresSafeArea()
         }
         #else
         .dropDestination(for: URL.self) { filer, _ in
             guard let url = filer.first, sak?.festet == false, sak?.kjop_id != nil else { return false }
-            Task { await lastOpp { try KvitteringFil.fil(url) } }
+            Task { await lastOpp { try await KvitteringFil.fil(url) } }
             return true
         }
         #endif
@@ -269,7 +269,7 @@ struct KvitteringSakView: View {
             let f = try await hent()
             guard f.data.count <= 15_000_000 else { throw API.Feil(errorDescription: "Fila er for stor (over 15 MB).") }
             let navn = KvitteringFil.logiskNavn(sak, endelse: f.endelse)
-            _ = try await API.funksjon("vedlegg_kjop", ["kjop_id": kjop, "base64": f.data.base64EncodedString(),
+            _ = try await API.funksjon("vedlegg_kjop", ["kjop_id": kjop, "base64": await f.base64(),
                                                         "navn": navn.fikenTrygg, "type": f.type])
             // Fila er festet: feiler bare merkingen, skal et nytt forsøk ikke laste opp fila en gang til (feiljakt 2026-12-16).
             // Ikke stille (gjennomgang 21.12.2026): lagres i app_feil. Saken ser vedlegget på kjøpet selv ved neste sjekk.
@@ -291,18 +291,35 @@ struct KvitteringFil {
     let type: String
     let endelse: String
 
-    static func jpeg(_ bilde: PlattformBilde) throws -> KvitteringFil {
+    // Kodingen til JPEG og base64 går utenfor hovedtråden (ytelse 2026-12-22-yt-regnskap-24: et kamerabilde låste skjermen
+    // i 0,2–0,5 s). Den som kaller, venter på svaret og viser hjulet som før.
+    static func jpeg(_ bilde: PlattformBilde) async throws -> KvitteringFil {
+        try await Task.detached(priority: .userInitiated) { try lagJpeg(bilde) }.value
+    }
+
+    private static func lagJpeg(_ bilde: PlattformBilde) throws -> KvitteringFil {
         guard let data = bilde.jpegData(compressionQuality: 0.85) else { throw API.Feil(errorDescription: "Fikk ikke lagret bildet") }
         return KvitteringFil(data: data, type: "image/jpeg", endelse: "jpg")
     }
 
+    func base64() async -> String {
+        let d = data
+        return await Task.detached(priority: .userInitiated) { d.base64EncodedString() }.value
+    }
+
     static func bilde(_ valg: PhotosPickerItem) async throws -> KvitteringFil {
         guard let data = try await valg.loadTransferable(type: Data.self) else { throw API.Feil(errorDescription: "Fikk ikke tak i bildet") }
-        let jpeg = PlattformBilde(data: data)?.jpegData(compressionQuality: 0.85) ?? data
+        let jpeg = await Task.detached(priority: .userInitiated) {
+            PlattformBilde(data: data)?.jpegData(compressionQuality: 0.85) ?? data
+        }.value
         return KvitteringFil(data: jpeg, type: "image/jpeg", endelse: "jpg")
     }
 
-    static func fil(_ url: URL) throws -> KvitteringFil {
+    static func fil(_ url: URL) async throws -> KvitteringFil {
+        try await Task.detached(priority: .userInitiated) { try lesFil(url) }.value
+    }
+
+    private static func lesFil(_ url: URL) throws -> KvitteringFil {
         let apnet = url.startAccessingSecurityScopedResource()
         defer { if apnet { url.stopAccessingSecurityScopedResource() } }
         let data = try Data(contentsOf: url)
@@ -310,7 +327,7 @@ struct KvitteringFil {
             return KvitteringFil(data: data, type: "application/pdf", endelse: "pdf")
         }
         guard let bilde = PlattformBilde(data: data) else { throw API.Feil(errorDescription: "Velg en PDF eller et bilde.") }
-        return try jpeg(bilde)
+        return try lagJpeg(bilde)
     }
 
     /// Logisk navn (Tor 11.12.2026): «Kvittering Hotell Bristol Lunsj pensjonskurs 12.11.pdf»

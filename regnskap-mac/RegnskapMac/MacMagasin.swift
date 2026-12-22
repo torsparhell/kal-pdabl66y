@@ -259,7 +259,10 @@ struct MagasinTopp: View {
     var body: some View {
         let aktive = m.samlet.filter { !$0.ignorert }
         let iDag = String(idagTekst().prefix(7))
-        let aar = String((m.eldsteMaaned ?? iDag).prefix(4))
+        // Linjene telles per måned i ett gjennomløp (yt-regnskap-11: før ett filter over alle linjene per måned)
+        let perMaaned: [String: Int] = aktive.reduce(into: [:]) { $0[String($1.dato.prefix(7)), default: 0] += 1 }
+        let eldste = perMaaned.keys.min()
+        let aar = String((eldste ?? iDag).prefix(4))
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 HStack(spacing: 2) {
@@ -296,7 +299,7 @@ struct MagasinTopp: View {
                 Text(aar).font(.largeTitle.weight(.semibold)).foregroundStyle(.white)
                 Text(aktive.count == 1 ? "1 linje igjen" : "\(aktive.count) linjer igjen")
                     .font(.title3).monospacedDigit()
-                if let e = m.eldsteMaaned, let f = forrigeMaaned(e), f.hasPrefix(aar) {
+                if let e = eldste, let f = forrigeMaaned(e), f.hasPrefix(aar) {
                     Text("· à jour til og med \(maanedTekst(f))").font(.title3).foregroundStyle(Magasin.dempet)
                 }
                 Spacer()
@@ -304,7 +307,7 @@ struct MagasinTopp: View {
             HStack(spacing: 3) {
                 ForEach(1...12, id: \.self) { mnd in
                     let ym = "\(aar)-" + String(format: "%02d", mnd)
-                    let igjen = m.igjenI(ym)
+                    let igjen = perMaaned[ym] ?? 0
                     let navn = ["jan", "feb", "mar", "apr", "mai", "jun", "jul", "aug", "sep", "okt", "nov", "des"][mnd - 1]
                     ZStack(alignment: .bottom) {
                         RoundedRectangle(cornerRadius: 4)
@@ -353,18 +356,26 @@ struct Arbeidsbord: View {
             return false
         }
     }
+    /// Regnes én gang per tegning (ytelse 2026-12-22-yt-regnskap-11): før ble alle linjene filtrert og sortert, med status
+    /// per linje, rundt åtte ganger for hver tegning. Huskes bare til modellen endres (SuperforingModell.huskITegning).
     private var alle: [Banklinje] {
-        m.samlet.filter { !$0.ignorert }.sorted { ($0.dato, $0.id) < ($1.dato, $1.id) }
+        m.huskITegning("magasin-alle") { m.samlet.filter { !$0.ignorert }.sorted { ($0.dato, $0.id) < ($1.dato, $1.id) } }
     }
-    private var linjer: [Banklinje] { alle.filter(passer) }
+    private var linjer: [Banklinje] { m.huskITegning("magasin-linjer|\(filter.rawValue)") { alle.filter(passer) } }
     /// Tallene på filterknappene trenger ikke rekkefølgen: tell uten å sortere lista for hver knapp (ytelse 22.12.2026)
-    private func antall(_ f: Filter) -> Int {
-        let apne = m.samlet.lazy.filter { !$0.ignorert }
-        switch f {
-        case .alle: return apne.count
-        case .klare: return apne.filter { m.status($0).erKlar }.count
-        case .bilag: return apne.filter { m.status($0).harBilag }.count
-        case .mangler: return apne.filter { if case .trenger = m.status($0) { return true }; return false }.count
+    /// Alle fire telles i ett gjennomløp, med status regnet én gang per linje (yt-regnskap-11).
+    private func antall(_ f: Filter) -> Int { antallPerFilter[f] ?? 0 }
+    private var antallPerFilter: [Filter: Int] {
+        m.huskITegning("magasin-antall") {
+            var n: [Filter: Int] = [:]
+            for l in m.samlet where !l.ignorert {
+                let s = m.status(l)
+                n[.alle, default: 0] += 1
+                if s.erKlar { n[.klare, default: 0] += 1 }
+                if s.harBilag { n[.bilag, default: 0] += 1 }
+                if case .trenger = s { n[.mangler, default: 0] += 1 }
+            }
+            return n
         }
     }
     /// Linjene gruppert per måned, eldste først

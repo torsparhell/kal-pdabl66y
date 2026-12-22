@@ -23,7 +23,14 @@ namespace Brev.Win.Services
             new GoogleClientConfig(ByggKonstanter.GoogleClientId, ByggKonstanter.GoogleClientSecret),
             Hemmeligheter);
 
-        public static MailService Tjeneste { get; } = new MailService(Hemmeligheter, Google);
+        public static MailService Tjeneste { get; } = LagTjeneste();
+
+        private static MailService LagTjeneste()
+        {
+            // Køen foran hver konto skriver i loggen når noe du trykket på gikk foran, eller en henting ble droppet
+            MailService.Logg = Logg.Info;
+            return new MailService(Hemmeligheter, Google);
+        }
 
         /// <summary>Sendes når en konto er lagt til, endret eller fjernet. Kan komme fra en hvilken som helst tråd.</summary>
         public static event EventHandler? KontoerEndret;

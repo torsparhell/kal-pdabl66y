@@ -359,9 +359,12 @@ struct FunnetSeksjon: View {
     /// Tor har lagret bildet fra chatten i Bilder og valgt det her: lastes opp til Fiken-innboksen som JPEG
     private func lastOppBilde(_ valg: PhotosPickerItem, for m: FunnetMelding) async throws {
         guard let data = try await valg.loadTransferable(type: Data.self) else { throw API.Feil(errorDescription: "Fikk ikke tak i bildet") }
-        let jpeg = PlattformBilde(data: data)?.jpegData(compressionQuality: 0.85) ?? data
+        // Bildet kodes til JPEG og base64 utenfor hovedtråden (ytelse 2026-12-22-yt-regnskap-24)
+        let base64 = await Task.detached(priority: .userInitiated) {
+            (PlattformBilde(data: data)?.jpegData(compressionQuality: 0.85) ?? data).base64EncodedString()
+        }.value
         let navn = "Kvittering \(m.avsender ?? "") \(kortDato(m.dato)).jpg".replacingOccurrences(of: "/", with: "-").fikenTrygg
-        try await API.funksjon("last_opp", ["navn": navn, "base64": jpeg.base64EncodedString(), "type": "image/jpeg",
+        try await API.funksjon("last_opp", ["navn": navn, "base64": base64, "type": "image/jpeg",
                                             "beskrivelse": ([m.avsender, m.chat, m.beskrivelse].compactMap { $0 }.joined(separator: " – ")).fikenTrygg])
         _ = try? await API.rpc("regnskap_meldingsbilag_sendt", ["p_id": m.id])
         await hentet(navn)
@@ -414,17 +417,21 @@ struct FunnetSeksjon: View {
         }
         var e = p.somEpost
         if let f = p.forklaring { e.tekst = "Utregning: \(f)\n\nVedlegg: \(p.vedlegg.map(\.filnavn).joined(separator: ", "))\n\n" + (e.tekst ?? "") }
-        let pdf = SamletPDF.lag(forside: EpostPDF.lag(e), filer: filer)
+        // PDF-en settes sammen utenfor hovedtråden (yt-regnskap-24)
+        let epost = e, vedlegg = filer
+        let pdf = await Task.detached(priority: .userInitiated) {
+            SamletPDF.lag(forside: EpostPDF.lag(epost), filer: vedlegg).base64EncodedString()
+        }.value
         let navn = "Utlegg \(p.avsender) \(kortDato(p.dato)) – \(p.vedlegg.count) vedlegg.pdf".replacingOccurrences(of: "/", with: "-").fikenTrygg
-        try await API.funksjon("last_opp", ["navn": navn, "base64": pdf.base64EncodedString(), "type": "application/pdf",
+        try await API.funksjon("last_opp", ["navn": navn, "base64": pdf, "type": "application/pdf",
                                             "beskrivelse": ([p.avsender, p.emne, p.forklaring].compactMap { $0 }.joined(separator: " – ")).fikenTrygg])
         await hentet(navn)
     }
 
     private func hentEpostSomPDF(_ e: FunnetEpost) async throws {
         let navn = "E-post \(kortDato(e.dato)) – \((e.emne ?? "kvittering").prefix(60)).pdf".replacingOccurrences(of: "/", with: "-").fikenTrygg
-        let pdf = EpostPDF.lag(e)
-        try await API.funksjon("last_opp", ["navn": navn, "base64": pdf.base64EncodedString(), "type": "application/pdf",
+        let pdf = await Task.detached(priority: .userInitiated) { EpostPDF.lag(e).base64EncodedString() }.value
+        try await API.funksjon("last_opp", ["navn": navn, "base64": pdf, "type": "application/pdf",
                                             "beskrivelse": ("E-post fra \(e.avsender)").fikenTrygg])
         await hentet(navn)
     }
@@ -450,7 +457,7 @@ struct MeldingsbilagVisning: View {
         .task {
             do {
                 let (data, _) = try await API.mottak("fil", ["id": m.id])
-                let mappe = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+                let mappe = VisningsMappe.ny()
                 try FileManager.default.createDirectory(at: mappe, withIntermediateDirectories: true)
                 let fil = mappe.appendingPathComponent(await hurtignavn(m.filnavn ?? "bilag", data: data, type: m.mime ?? ""))
                 try data.write(to: fil)
@@ -478,7 +485,7 @@ struct PostVedleggVisning: View {
         .task {
             do {
                 let (data, _) = try await API.mottak("epost-fil", ["uid": uid, "indeks": indeks])
-                let mappe = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+                let mappe = VisningsMappe.ny()
                 try FileManager.default.createDirectory(at: mappe, withIntermediateDirectories: true)
                 let fil = mappe.appendingPathComponent(await hurtignavn(navn, data: data))
                 try data.write(to: fil)
@@ -571,5 +578,22 @@ enum EpostPDF {
                 ferdig = NSMaxRange(omrade) >= layout.numberOfGlyphs || omrade.length == 0
             }
         }
+    }
+}
+
+/// Midlertidige mapper for bilag som åpnes til visning (ytelse 2026-12-22-yt-regnskap-24). Før fikk hvert åpnet bilag en ny
+/// mappe med tilfeldig navn rett i det midlertidige lageret, og ingen ryddet dem. Nå ligger de samlet under «visning»,
+/// og det som ble liggende fra forrige gang appen kjørte, fjernes første gang et bilag åpnes.
+enum VisningsMappe {
+    private static let rot = FileManager.default.temporaryDirectory.appendingPathComponent("visning", isDirectory: true)
+    /// Kjøres én gang per oppstart (static let er trådsikker)
+    private static let ryddet: Bool = {
+        try? FileManager.default.removeItem(at: rot)
+        return true
+    }()
+
+    static func ny() -> URL {
+        _ = ryddet
+        return rot.appendingPathComponent(UUID().uuidString, isDirectory: true)
     }
 }

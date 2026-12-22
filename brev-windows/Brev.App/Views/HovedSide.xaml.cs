@@ -26,6 +26,8 @@ namespace Brev.Win.Views
     {
         /// <summary>Hvor ofte innboksen hentes mens Brev er åpen.</summary>
         private static readonly TimeSpan HenteMellomrom = TimeSpan.FromMinutes(2);
+        /// <summary>Så gammel får innboksen bli før klokka henter den når innboksvakta er tilkoblet.</summary>
+        private static readonly TimeSpan HenteReserve = TimeSpan.FromMinutes(5);
 
         /// <summary>Hvor mange av de nyeste e-postene som hentes per konto og mappe.</summary>
         private const int AntallPerKonto = 60;
@@ -40,6 +42,12 @@ namespace Brev.Win.Views
         private readonly Dictionary<string, (bool? Lest, bool? Festet, DateTime Tid)> _endretHer = new();
         private readonly Dictionary<Guid, NavigationViewItem> _kontoInnbokser = new Dictionary<Guid, NavigationViewItem>();
         private readonly DispatcherQueueTimer _hentKlokke;
+        private readonly DispatcherQueueTimer _signalKlokke;
+        private DateTime _sistHentet = DateTime.MinValue;
+        /// <summary>Sist alle kontoene svarte. Feilet én, prøver klokka igjen etter 2 minutter selv om innboksvakta er tilkoblet.</summary>
+        private DateTime _sistVellykket = DateTime.MinValue;
+        private bool _endretMensSkjult;
+        private bool _hentIgjen;
         private readonly DispatcherQueueTimer _lesKlokke;
 
         private Postkasse _postkasse = Postkasse.SamletInnboks;
@@ -98,9 +106,21 @@ namespace Brev.Win.Views
                 {
                     return;
                 }
-                _ = HentAsync();
                 _ = Kontohenting.HentAsync();   // kontosynk: høyst hvert kvarter
+                // Innboksvakta sier fra med en gang noe kommer eller flyttes. Klokka er da bare reserven,
+                // og tar det vakta ikke ser: lest og festet på en annen enhet
+                // (kontoer lagt til for hånd her på PC-en kjenner den ikke, så med dem går klokka som før)
+                if (Kontohenting.Vakt.Tilkoblet && DateTime.UtcNow - _sistVellykket < HenteReserve && Epost.Alle.All(k => k.FraServer))
+                {
+                    return;
+                }
+                _ = HentAsync();
             };
+
+            _signalKlokke = traad.CreateTimer();
+            _signalKlokke.IsRepeating = false;
+            _signalKlokke.Tick += (_, _) => _ = HentAsync();
+            Kontohenting.Vakt.Endret += () => DispatcherQueue.TryEnqueue(InnboksenEndret);
 
             _lesKlokke = traad.CreateTimer();
             _lesKlokke.Interval = TimeSpan.FromSeconds(2);
@@ -190,6 +210,7 @@ namespace Brev.Win.Views
                 GjenopprettPostkasse();
                 VisRiktigVisning();
                 _hentKlokke.Start();
+                Kontohenting.Vakt.Start();
                 Utsending.Start(DispatcherQueue);
                 Skrivevindu.GjenopprettApne();
                 _ = Kontohenting.HentAsync(tving: true);
@@ -348,6 +369,10 @@ namespace Brev.Win.Views
             _eposter.RemoveAll(m => !finnes.Contains(m.AccountId));
             _festetArkiv.RemoveAll(m => !finnes.Contains(m.AccountId));
             _sendt.RemoveAll(m => !finnes.Contains(m.AccountId));
+            foreach (List<MessageSummary> husket in _postkasseLager.Values)
+            {
+                husket.RemoveAll(m => !finnes.Contains(m.AccountId));
+            }
             Mappebuffer.Rydd(finnes);
             if (_postkasse.KontoId is Guid valgt && !finnes.Contains(valgt))
             {
@@ -871,7 +896,19 @@ namespace Brev.Win.Views
             _postkasseHenter = false;
             PostkasseTittel.Text = postkasse.Tittel;
             TomSok(stille: true);
-            _eposter = new List<MessageSummary>();
+            // Det som sto i køen for postkassen du forlot, skal ikke hentes (mappekøen dropper det)
+            _postkasseAvbryt?.Cancel();
+            _postkasseAvbryt = null;
+            // Var postkassen åpnet før, står den der med en gang – og oppdateres stille bak
+            bool kjent = _postkasseLager.TryGetValue(postkasse, out List<MessageSummary>? husket);
+            // (det som er flyttet eller slettet imens, er tatt ut)
+            _eposter = kjent
+                ? husket!.Where(m => !Epost.Tjeneste.ErBorte(m, ogsaKopier: postkasse.Type == PostkasseType.Arkiv)).ToList()
+                : new List<MessageSummary>();
+            if (kjent)
+            {
+                _postkasseLager[postkasse] = _eposter;
+            }
             _postkasseFeil = Array.Empty<AccountFailure>();
 
             OppdaterUtboksPunkt();
@@ -885,12 +922,22 @@ namespace Brev.Win.Views
             }
             else
             {
-                _liste.Tom();
+                if (!kjent)
+                {
+                    _liste.Tom();
+                }
                 _postkasseHenter = true;
                 VisListe();
-                _ = HentPostkasseAsync();
+                _ = HentPostkasseAsync(trykket: true);
             }
         }
+
+        /// <summary>Det som sist ble hentet i hver postkasse (Sendt, Kladd, Arkiv, mapper), så den står der med en gang neste gang.</summary>
+        private readonly Dictionary<Postkasse, List<MessageSummary>> _postkasseLager = new Dictionary<Postkasse, List<MessageSummary>>();
+
+        /// <summary>Avbryter hentingen av postkassen som vises (når du velger en annen).</summary>
+        private System.Threading.CancellationTokenSource? _postkasseAvbryt;
+        private DateTime _sistStille = DateTime.MinValue;
 
         /// <summary>Viser e-postene i valgt postkasse (filtrert på søket) og oppdaterer det rundt lista.</summary>
         private void VisListe()
@@ -974,6 +1021,7 @@ namespace Brev.Win.Views
                 return;
             }
             _henterFestet = true;
+            using IDisposable prioritet = MailService.Med(_postkasse.Type == PostkasseType.Festet ? MailPrioritet.Forst : MailPrioritet.Bakgrunn);
             try
             {
                 var oppgaver = Epost.Alle.Select(async konto =>
@@ -1148,7 +1196,33 @@ namespace Brev.Win.Views
         // Henting
         // =====================================================================
 
-        /// <summary>Henter innboksen hos alle kontoene (ved oppstart, hvert 2. minutt og med F5).</summary>
+        /// <summary>
+        /// Innboksvakta: e-post er kommet eller borte. Hentes med en gang, men høyst hvert 5. sekund når mye skjer
+        /// på rad. Pågår en henting alt, kan den ha sett innboksen før endringen – da hentes det én gang til etterpå.
+        /// </summary>
+        private void InnboksenEndret()
+        {
+            // Skjult i kurven ser ingen lista: vent til vinduet vises igjen (klokka henter uansett hvert 10. minutt)
+            if (!VinduetSynlig())
+            {
+                _endretMensSkjult = true;
+                return;
+            }
+            if (_henter)
+            {
+                _hentIgjen = true;
+                return;
+            }
+            if (_signalKlokke.IsRunning)
+            {
+                return;
+            }
+            TimeSpan vent = TimeSpan.FromSeconds(5) - (DateTime.UtcNow - _sistHentet);
+            _signalKlokke.Interval = vent > TimeSpan.FromMilliseconds(100) ? vent : TimeSpan.FromMilliseconds(100);
+            _signalKlokke.Start();
+        }
+
+        /// <summary>Henter innboksen hos alle kontoene (ved oppstart, når innboksvakta sier fra, med F5, og av klokka som reserve).</summary>
         private async Task HentAsync()
         {
             IReadOnlyList<Account> kontoer = Epost.Alle;
@@ -1158,6 +1232,8 @@ namespace Brev.Win.Views
             }
             _henter = true;
             DateTime startet = DateTime.UtcNow;
+            _sistHentet = startet;
+            _endretMensSkjult = false;
             OppdaterTomTilstand();
 
             try
@@ -1165,6 +1241,10 @@ namespace Brev.Win.Views
                 UnifiedInbox svar = await Epost.Tjeneste.FetchUnifiedInboxAsync(kontoer, AntallPerKonto);
                 _innboks = svar.Messages.ToList();
                 _innboksFeil = svar.Failures;
+                if (svar.Failures.Count == 0)
+                {
+                    _sistVellykket = startet;
+                }
 
                 // Regler som trenger teksten i e-posten (serveren kjører de andre selv) – som på iPhone
                 await Regelverk.HentHvisGammelAsync();
@@ -1219,6 +1299,11 @@ namespace Brev.Win.Views
             {
                 _henter = false;
                 _forsteHentingFerdig = true;
+                if (_hentIgjen)
+                {
+                    _hentIgjen = false;
+                    InnboksenEndret();
+                }
             }
 
             if (_postkasse.ErFraInnboksen)
@@ -1265,7 +1350,7 @@ namespace Brev.Win.Views
         /// </summary>
         internal static void VinduetVises()
         {
-            if (Aktiv is HovedSide side && KomFramFraKurven(side))
+            if (Aktiv is HovedSide side && (KomFramFraKurven(side) | side._endretMensSkjult))
             {
                 _ = side.HentAsync();
             }
@@ -1300,6 +1385,7 @@ namespace Brev.Win.Views
                 return;
             }
             _henterSendt = true;
+            using IDisposable prioritet = MailService.Med(MailPrioritet.Bakgrunn); // slipper til når ingenting annet venter
             try
             {
                 var oppgaver = Epost.Alle.Select(async konto =>
@@ -1317,6 +1403,7 @@ namespace Brev.Win.Views
                 _sendt = lister.SelectMany(l => l).ToList();
                 Adressebok.Legg(_sendt);
                 Soklager.Legg(_sendt);
+                _ = OppdaterPostkasserStilleAsync();
                 // Mottakerne i Sendt (500 siste per konto), høyst én gang i døgnet – de du har skrevet til, foreslås først
                 _ = Adressebok.HentFraSendtAsync();
             }
@@ -1330,15 +1417,97 @@ namespace Brev.Win.Views
             }
         }
 
-        /// <summary>Henter Sendt, Kladd, Arkiv (fra alle kontoene) eller en mappe hos én konto.</summary>
-        private async Task HentPostkasseAsync()
+        /// <summary>
+        /// Sendt, Kladd og Arkiv oppdateres stille i bakgrunnen (høyst hvert 5. minutt), så de står der med en gang
+        /// du åpner dem (som iPhone/Mac 21.12.2026). Går bakerst i køen hos hver konto.
+        /// </summary>
+        private async Task OppdaterPostkasserStilleAsync()
         {
-            Postkasse postkasse = _postkasse;
-            int versjon = _postkasseVersjon;
-            if (postkasse.ErFraInnboksen)
+            if (DateTime.UtcNow - _sistStille < TimeSpan.FromMinutes(5) || Epost.Alle.Count == 0)
             {
                 return;
             }
+            _sistStille = DateTime.UtcNow;
+            using IDisposable prioritet = MailService.Med(MailPrioritet.Bakgrunn);
+            foreach (Postkasse postkasse in new[]
+            {
+                new Postkasse(PostkasseType.Sendt, "Sendt"),
+                new Postkasse(PostkasseType.Kladd, "Kladd"),
+                new Postkasse(PostkasseType.Arkiv, "Arkiv"),
+            })
+            {
+                if (postkasse == _postkasse || postkasse.Spesialmappe is not MailFolderKind type)
+                {
+                    continue; // den som vises, oppdateres av den vanlige hentingen
+                }
+                try
+                {
+                    var feilet = new HashSet<Guid>();
+                    var oppgaver = Epost.Alle.Select(async konto =>
+                    {
+                        try
+                        {
+                            return await Epost.Tjeneste.FetchSummariesAsync(konto, type, AntallPerKonto);
+                        }
+                        catch (MailException)
+                        {
+                            feilet.Add(konto.Id); // én konto som ikke svarer, skal ikke stoppe de andre
+                            return (IReadOnlyList<MessageSummary>)Array.Empty<MessageSummary>();
+                        }
+                    }).ToList();
+                    IReadOnlyList<MessageSummary>[] lister = await Task.WhenAll(oppgaver);
+                    if (postkasse != _postkasse)
+                    {
+                        _postkasseLager[postkasse] = MedHuskede(postkasse, lister, feilet);
+                    }
+                }
+                catch (Exception feil)
+                {
+                    Logg.Info("Stille oppdatering av " + postkasse.Tittel + ": " + feil.Message); // en konto svarte ikke – tas neste runde
+                }
+            }
+        }
+
+        /// <summary>De ferske radene, og de vi husker fra før for kontoene som ikke svarte nå.</summary>
+        private List<MessageSummary> MedHuskede(Postkasse postkasse, IEnumerable<IReadOnlyList<MessageSummary>> ferske, HashSet<Guid> feilet)
+        {
+            var lister = ferske.ToList();
+            if (feilet.Count > 0 && _postkasseLager.TryGetValue(postkasse, out List<MessageSummary>? husket))
+            {
+                lister.Add(husket.Where(m => feilet.Contains(m.AccountId) && !Epost.Tjeneste.ErBorte(m)).ToList());
+            }
+            return MailService.Merge(lister).ToList();
+        }
+
+        /// <summary>Henter Sendt, Kladd, Arkiv (fra alle kontoene) eller en mappe hos én konto.</summary>
+        /// <param name="trykket">Du valgte postkassen nå: hentingen går foran alt som står i kø hos kontoene.</param>
+        private async Task HentPostkasseAsync(bool trykket = false)
+        {
+            if (_postkasse.ErFraInnboksen || (!trykket && _postkasseAvbryt != null))
+            {
+                return; // Den samme postkassen hentes alt: ikke avbryt den du nettopp åpnet for å begynne på nytt bakerst
+            }
+            _postkasseAvbryt?.Cancel();
+            var avbryter = new System.Threading.CancellationTokenSource();
+            _postkasseAvbryt = avbryter;
+            try
+            {
+                using IDisposable prioritet = MailService.Med(trykket ? MailPrioritet.Forst : MailPrioritet.Vanlig, avbryter.Token);
+                await HentPostkasseNaaAsync(avbryter.Token);
+            }
+            finally
+            {
+                if (ReferenceEquals(_postkasseAvbryt, avbryter))
+                {
+                    _postkasseAvbryt = null;
+                }
+            }
+        }
+
+        private async Task HentPostkasseNaaAsync(System.Threading.CancellationToken avbryt)
+        {
+            Postkasse postkasse = _postkasse;
+            int versjon = _postkasseVersjon;
             if (postkasse.Type == PostkasseType.Utboks)
             {
                 _postkasseHenter = false;
@@ -1377,6 +1546,10 @@ namespace Brev.Win.Views
                             IReadOnlyList<MessageSummary> liste = await Epost.Tjeneste.FetchSummariesAsync(konto, type, AntallPerKonto);
                             return (Liste: liste, Feil: (AccountFailure?)null);
                         }
+                        catch (OperationCanceledException)
+                        {
+                            return (Liste: (IReadOnlyList<MessageSummary>)Array.Empty<MessageSummary>(), Feil: (AccountFailure?)null);
+                        }
                         catch (MailException ex)
                         {
                             return (Liste: (IReadOnlyList<MessageSummary>)Array.Empty<MessageSummary>(), Feil: (AccountFailure?)new AccountFailure(konto.Id, ex));
@@ -1392,17 +1565,25 @@ namespace Brev.Win.Views
                     }
                 }
             }
+            catch (OperationCanceledException)
+            {
+                return; // Du valgte en annen postkasse imens
+            }
             catch (Exception ex)
             {
                 Logg.Feil("Hente postkassen", ex);
                 generell = Feiltekst.Norsk(ex);
             }
 
-            if (versjon != _postkasseVersjon)
+            if (versjon != _postkasseVersjon || avbryt.IsCancellationRequested)
             {
                 return; // Brukeren har valgt en annen postkasse imens
             }
-            _eposter = MailService.Merge(lister).ToList();
+            HashSet<Guid> feilet = generell == null
+                ? feil.Select(f => f.AccountId).ToHashSet()
+                : Epost.Alle.Select(k => k.Id).ToHashSet();
+            _eposter = MedHuskede(postkasse, lister, feilet);
+            _postkasseLager[postkasse] = _eposter;
             Adressebok.Legg(_eposter);
             if (postkasse.Type is PostkasseType.Sendt or PostkasseType.Arkiv)
             {

@@ -38,7 +38,7 @@ class Feil extends Error { constructor(m: string, public status = 400) { super(m
 async function sjekkTilgang(req: Request) {
   const jwt = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
   if (!jwt) throw new Feil("Ikke logget inn", 401);
-  const r = await fetch(`${SUPA}/auth/v1/user`, { headers: { Authorization: `Bearer ${jwt}`, apikey: req.headers.get("apikey") ?? SERVICE } });
+  const r = await fetch(`${SUPA}/auth/v1/user`, { signal: AbortSignal.timeout(10000), headers: { Authorization: `Bearer ${jwt}`, apikey: req.headers.get("apikey") ?? SERVICE } });
   if (!r.ok) throw new Feil("Ikke logget inn", 401);
   const u = await r.json();
   const ok = await sql.begin(async (t) => {
@@ -224,7 +224,7 @@ async function forslag(b: any) {
 async function hentFil(id: number) {
   const [v] = await sql`select sti, filnavn, mime from innsamling.vedlegg where id = ${id}`;
   if (!v?.sti) throw new Feil("Fant ikke vedlegget", 404);
-  const r = await fetch(`${SUPA}/storage/v1/object/innsamling/${v.sti}`, { headers: { Authorization: `Bearer ${SERVICE}`, apikey: SERVICE } });
+  const r = await fetch(`${SUPA}/storage/v1/object/innsamling/${v.sti}`, { signal: AbortSignal.timeout(30000), headers: { Authorization: `Bearer ${SERVICE}`, apikey: SERVICE } });
   if (!r.ok) throw new Feil("Kunne ikke hente vedlegget fra lageret", 502);
   return { bytes: new Uint8Array(await r.arrayBuffer()), type: (v.mime as string) || "application/pdf", filnavn: v.filnavn as string };
 }

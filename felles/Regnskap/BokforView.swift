@@ -715,11 +715,14 @@ struct BokforView: View {
         if kilde.lokalId == nil, let lagret = BilagTekstLager.lagret(bilag: kilde.bilagId, vedlegg: kilde.vedleggId) {
             alt += "\n" + lagret
         } else if let fil = try? await FilHenter.hent(bilag: kilde.bilagId, vedlegg: kilde.vedleggId, navn: lesbartNavn, lokal: kilde.lokalId) {
-            let filtekst = await Tolker.tekst(fra: fil.data, type: fil.type)
+            let filtekst = await Tolker.tekst(fra: await fil.lesData(), type: fil.type)
             if kilde.lokalId == nil { BilagTekstLager.lagre(filtekst, bilag: kilde.bilagId, vedlegg: kilde.vedleggId) }
             alt += "\n" + filtekst
         }
-        let f = Tolker.forslag(tekst: alt, data: store.data)
+        // Gjenkjenningen går over hele bilagsteksten: utenfor hovedtråden, så hjulet ikke stopper (yt-regnskap-08)
+        let data = store.data
+        let hele = alt
+        let f = await Task.detached(priority: .userInitiated) { Tolker.forslag(tekst: hele, data: data) }.value
         forslag = f
         valuta = f.valuta
         if let id = f.kontaktId { leverandor = store.data.kontakter.first { $0.id == id } }
@@ -931,7 +934,8 @@ extension BokforView {
         }
         if let kjop, let fil {
             do {
-                _ = try await API.funksjon("vedlegg_kjop", ["kjop_id": kjop, "base64": fil.data.base64EncodedString(),
+                let innhold = await fil.lesData()
+                _ = try await API.funksjon("vedlegg_kjop", ["kjop_id": kjop, "base64": innhold.base64EncodedString(),
                                                             "navn": kilde.navn.fikenTrygg, "type": fil.type])
                 vedlagt = true
             } catch {

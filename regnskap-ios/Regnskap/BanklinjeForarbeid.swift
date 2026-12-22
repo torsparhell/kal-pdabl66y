@@ -32,8 +32,11 @@ final class BanklinjeForarbeid {
         }
     }
 
-    /// Hvor lenge et forarbeid uten treff regnes som ferskt
-    private let levetid: TimeInterval = 15 * 60
+    /// Hvor lenge et forarbeid uten treff regnes som ferskt i bakgrunnen. To timer (ytelse 2026-12-22-yt-regnskap-22): med 15 minutter
+    /// fikk hver linje uten treff fem–seks nye nettkall etter hver henting av forslag. Kommer det nye bilag (bilagEndret)
+    /// eller Tor drar ned (tom), søkes de på nytt med en gang. Åpner Tor linja selv, gjelder 15 minutter som før.
+    private let levetid: TimeInterval = 2 * 3600
+    private let levetidApnet: TimeInterval = 15 * 60
     /// Treff eldre enn dette kastes (linja er nok ført i Fiken på annen måte)
     private let maksAlder: TimeInterval = 90 * 24 * 3600
     private var ferdig: [Int: Resultat] = [:]
@@ -42,18 +45,56 @@ final class BanklinjeForarbeid {
     private let fil = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("banklinje-forarbeid-v1.json")
 
-    private init() { lesFraTelefonen() }
+    /// Fila leses i bakgrunnen ved første bruk (yt-regnskap-22: før ble hele fila lest og tolket på hovedtråden).
+    /// Alt som spør etter forarbeid eller skriver fila, venter på at den er lest.
+    private var lastet = false
+    private var laster: Task<Void, Never>?
+    private var glemtUnderLasting: Set<Int> = []
+    private var tomUnderLasting = false
+    private var lagreVenter: Task<Void, Never>?
+    private var skriver: Task<Void, Never>?
+    /// Bilagene som var der sist (også forrige gang appen kjørte)
+    private static let bilagNokkel = "forarbeid-bilag-v1"
+    /// Når noe sist ble ført, eller et utkast ble laget eller slettet: en eldre utkastliste skal ikke brukes
+    private static var sistEndret: Date?
+
+    private init() {
+        let fil = self.fil
+        let maks = maksAlder
+        laster = Task { @MainActor in
+            let lest = await Task.detached(priority: .userInitiated) { BanklinjeForarbeid.lesFil(fil, maksAlder: maks) }.value
+            for (id, r) in lest where self.ferdig[id] == nil && !self.glemtUnderLasting.contains(id) {
+                if self.tomUnderLasting && !r.harTreff { continue }
+                self.ferdig[id] = r
+            }
+            self.glemtUnderLasting = []
+            self.lastet = true
+        }
+    }
+
+    /// Er det kommet NYE bilag (Fiken-innboksen eller e-postvedlegg), søkes linjer uten treff på nytt. Et bilag som er borte
+    /// fordi det er ført, gir ikke nytt søk.
+    func bilagEndret(_ bilag: Set<String>) {
+        let forrige = Set(UserDefaults.standard.stringArray(forKey: Self.bilagNokkel) ?? [])
+        guard bilag != forrige else { return }
+        UserDefaults.standard.set(Array(bilag), forKey: Self.bilagNokkel)
+        if !bilag.isSubset(of: forrige) { tom() }
+    }
+
+    /// Et utkast i Fiken er laget, ført eller slettet: neste oppslag henter utkastlista på nytt
+    func utkastEndret() { Self.sistEndret = Date() }
 
     /// Ferdig forarbeid for linja, uten å vente (nil = ikke hentet, eller uten treff og for gammelt)
-    func klart(_ id: Int) -> Resultat? {
+    func klart(_ id: Int, apnet: Bool = false) -> Resultat? {
         guard let r = ferdig[id] else { return nil }
         if r.harTreff { return r }
-        return Date().timeIntervalSince(r.hentet) < levetid ? r : nil
+        return Date().timeIntervalSince(r.hentet) < (apnet ? levetidApnet : levetid) ? r : nil
     }
 
     /// Forarbeidet for linja: fra lageret hvis det finnes, ellers hentes det (deler et kall som alt er i gang)
     func resultat(for l: Banklinje, mottaker: String?, web: FikenWeb) async -> Resultat {
-        if let r = klart(l.id) { return r }
+        if !lastet { await laster?.value }
+        if let r = klart(l.id, apnet: true) { return r }
         if let t = pagar[l.id] { return await t.value }
         let t = Task { await Self.hent(l, mottaker: mottaker, web: web) }
         pagar[l.id] = t
@@ -66,12 +107,15 @@ final class BanklinjeForarbeid {
 
     /// Glem linja (føringen er endret eller linja er ført)
     func glem(_ id: Int) {
+        utkastEndret()
+        if !lastet { glemtUnderLasting.insert(id) }
         ferdig[id] = nil
         lagre()
     }
 
     /// Tor drar ned for å hente nye linjer: linjer uten treff søkes på nytt (nye bilag kan ha kommet). Treff beholdes.
     func tom() {
+        if !lastet { tomUnderLasting = true }
         ferdig = ferdig.filter { $0.value.harTreff }
         lagre()
     }
@@ -89,34 +133,52 @@ final class BanklinjeForarbeid {
         var hentet: Date
     }
 
-    private static func json(_ liste: [J]) -> Data {
+    private nonisolated static func json(_ liste: [J]) -> Data {
         (try? JSONSerialization.data(withJSONObject: liste.map { $0.v ?? NSNull() })) ?? Data("[]".utf8)
     }
 
-    private static func liste(_ d: Data) -> [J] {
+    private nonisolated static func liste(_ d: Data) -> [J] {
         J(try? JSONSerialization.jsonObject(with: d)).a
     }
 
-    private func lesFraTelefonen() {
+    private nonisolated static func lesFil(_ fil: URL, maksAlder: TimeInterval) -> [Int: Resultat] {
         guard let d = try? Data(contentsOf: fil),
-              let alle = try? JSONDecoder().decode([Int: Lagret].self, from: d) else { return }
+              let alle = try? JSONDecoder().decode([Int: Lagret].self, from: d) else { return [:] }
+        var ut: [Int: Resultat] = [:]
         for (id, l) in alle where Date().timeIntervalSince(l.hentet) < maksAlder {
-            ferdig[id] = Resultat(treff: Self.liste(l.treff),
-                                  utkast: Self.liste(l.utkast).enumerated().map { JRad(id: Self.utkastId($0.element, $0.offset), d: $0.element) },
-                                  kalender: l.kalender, tilbake: l.tilbake, koblinger: l.koblinger,
-                                  vedtak: l.vedtak, vipps: l.vipps, hentet: l.hentet)
+            ut[id] = Resultat(treff: liste(l.treff),
+                              utkast: liste(l.utkast).enumerated().map { JRad(id: utkastId($0.element, $0.offset), d: $0.element) },
+                              kalender: l.kalender, tilbake: l.tilbake, koblinger: l.koblinger,
+                              vedtak: l.vedtak, vipps: l.vipps, hentet: l.hentet)
+        }
+        return ut
+    }
+
+    /// Flere lagringer tett på hverandre blir til én, og JSON-en bygges i bakgrunnen (yt-regnskap-22: før ble alle lagrede
+    /// treff for alle linjer pakket på hovedtråden etter hver ført linje). Skrivingene går én om gangen, i rekkefølge.
+    private func lagre() {
+        guard lagreVenter == nil else { return }
+        lagreVenter = Task { @MainActor in
+            if !self.lastet { await self.laster?.value }
+            try? await Task.sleep(for: .milliseconds(400))
+            self.lagreVenter = nil
+            self.skrivNaa()
         }
     }
 
-    private func lagre() {
-        let alle = ferdig.filter { Date().timeIntervalSince($0.value.hentet) < maksAlder }.mapValues { r in
-            Lagret(treff: Self.json(r.treff), utkast: Self.json(r.utkast.map(\.d)), kalender: r.kalender,
-                   tilbake: r.tilbake, koblinger: r.koblinger, vedtak: r.vedtak, vipps: r.vipps, hentet: r.hentet)
-        }
+    private func skrivNaa() {
+        let alle = ferdig
         let fil = self.fil
-        // Skrives utenfor hovedtråden, så lista ikke hakker
-        Task.detached(priority: .utility) {
-            if let d = try? JSONEncoder().encode(alle) { try? d.write(to: fil, options: .atomic) }
+        let maks = maksAlder
+        let forrige = skriver
+        skriver = Task.detached(priority: .utility) {
+            await forrige?.value
+            let na = Date()
+            let ut = alle.filter { na.timeIntervalSince($0.value.hentet) < maks }.mapValues { r in
+                Lagret(treff: BanklinjeForarbeid.json(r.treff), utkast: BanklinjeForarbeid.json(r.utkast.map(\.d)), kalender: r.kalender,
+                       tilbake: r.tilbake, koblinger: r.koblinger, vedtak: r.vedtak, vipps: r.vipps, hentet: r.hentet)
+            }
+            if let d = try? JSONEncoder().encode(ut) { try? d.write(to: fil, options: .atomic) }
         }
     }
 
@@ -126,6 +188,14 @@ final class BanklinjeForarbeid {
     /// `koblet`: linjer serverens felles kobling (regnskap_kobling) alt har funnet bilaget til – de hoppes over her og
     /// hentes først når linja åpnes. Fast regel 0.67 (ett samlet kall) krever en ny serverfunksjon; se rapporten 21.12.2026.
     func forbered(_ linjer: [Banklinje], mottakere: [Int: String], web: FikenWeb, koblet: Set<Int> = []) {
+        // Lageret på telefonen leses først, ellers ville lagrede treff blitt hentet på nytt
+        if !lastet {
+            Task { @MainActor in
+                await self.laster?.value
+                if self.lastet { self.forbered(linjer, mottakere: mottakere, web: web, koblet: koblet) }
+            }
+            return
+        }
         let mangler = linjer.filter { klart($0.id) == nil && pagar[$0.id] == nil && !koblet.contains($0.id) }
         guard !mangler.isEmpty else { return }
         // Flere kan be om forarbeid (Superføring-lista og Klare bilag): ta dem etter hverandre, ikke avbryt den forrige
@@ -171,10 +241,10 @@ final class BanklinjeForarbeid {
 
     /// Stabil id fra utkastets uuid i Fiken: med plassen i lista skiftet id-ene når et utkast ble slettet, så feil
     /// rad kunne animeres eller bekreftes (feiljakt gj-b32-04)
-    static func utkastId(_ u: J, _ plass: Int) -> Int { u["uuid"].s.map { Int(truncatingIfNeeded: $0.hashValue) } ?? plass }
+    nonisolated static func utkastId(_ u: J, _ plass: Int) -> Int { u["uuid"].s.map { Int(truncatingIfNeeded: $0.hashValue) } ?? plass }
 
     private static func utkastene(_ belop: Double) async -> [JRad] {
-        guard let data = try? await API.utkast(belop: belop) else { return [] }
+        guard let data = try? await API.utkast(belop: belop, maksAlder: sistEndret.map { Date().timeIntervalSince($0) }) else { return [] }
         return J(try? JSONSerialization.jsonObject(with: data))["utkast"].a.enumerated().map { JRad(id: utkastId($0.element, $0.offset), d: $0.element) }
     }
 

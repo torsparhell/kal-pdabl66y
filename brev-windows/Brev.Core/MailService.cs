@@ -86,7 +86,8 @@ public sealed class MailService : IAsyncDisposable
 
     private sealed class Connection
     {
-        public readonly SemaphoreSlim Gate = new(1, 1);
+        /// <summary>Køen foran forbindelsen: det Tor trykket på først, bakgrunnsarbeid sist (se <see cref="Mappeko"/>).</summary>
+        public readonly Mappeko Ko = new();
         public ImapClient? Client;
         /// <summary>Mappene på serveren. Hører til <see cref="Client"/> og hentes på nytt etter ny tilkobling.</summary>
         public IList<IMailFolder>? Folders;
@@ -121,9 +122,34 @@ public sealed class MailService : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(account);
         var connection = _connections.GetOrAdd(account.Id, _ => new Connection());
-        await connection.Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var prioritet = Prioritet;
+        var foran = connection.Ko.IKo;
+        var ventet = System.Diagnostics.Stopwatch.StartNew();
         try
         {
+            // Avbrytes bare mens den venter: en henting som alt er i gang får gjøre seg ferdig (ellers må
+            // forbindelsen kobles opp på nytt, og det du trykket på etterpå må vente på det)
+            var iKo = _avbrytIKo.Value;
+            if (iKo.CanBeCanceled && cancellationToken.CanBeCanceled)
+            {
+                using var begge = CancellationTokenSource.CreateLinkedTokenSource(iKo, cancellationToken);
+                await connection.Ko.VentAsync(prioritet, begge.Token).ConfigureAwait(false);
+            }
+            else
+            {
+                await connection.Ko.VentAsync(prioritet, iKo.CanBeCanceled ? iKo : cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Avbrutt mens den sto i kø (Tor valgte noe annet): tatt ut av køen, kjøres aldri
+            Logg?.Invoke($"Mappekø ({MailErrors.Navn(account)}): en henting ble avbrutt i køen etter {ventet.ElapsedMilliseconds} ms og kjøres ikke");
+            throw;
+        }
+        try
+        {
+            if (prioritet == MailPrioritet.Forst && (foran > 0 || ventet.ElapsedMilliseconds >= 20))
+                Logg?.Invoke($"Mappekø ({MailErrors.Navn(account)}): det du trykket på gikk foran {foran} som sto i kø, og ventet {ventet.ElapsedMilliseconds} ms på den som var i gang");
             for (var attempt = 0; ; attempt++)
             {
                 try
@@ -150,9 +176,52 @@ public sealed class MailService : IAsyncDisposable
         }
         finally
         {
-            connection.Gate.Release();
+            connection.Ko.Slipp();
         }
     }
+
+    // ---- Prioritet i køen ----
+
+    private static readonly AsyncLocal<MailPrioritet?> _prioritet = new();
+    private static readonly AsyncLocal<CancellationToken> _avbrytIKo = new();
+
+    /// <summary>Prioriteten kallene herfra stiller seg i køen med (vanlig når ingenting annet er sagt).</summary>
+    public static MailPrioritet Prioritet => _prioritet.Value ?? MailPrioritet.Vanlig;
+
+    /// <summary>
+    /// Kall mot serveren inne i denne blokka stiller seg i køen med denne prioriteten:
+    /// <c>using (MailService.Med(MailPrioritet.Bakgrunn)) { await … }</c>. Gjelder også det som ventes på inni blokka.
+    /// </summary>
+    /// <param name="avbrytIKo">
+    /// Avbrytes denne mens et kall står i kø, tas kallet ut av køen og kjøres aldri (OperationCanceledException).
+    /// Et kall som alt er i gang, gjør seg ferdig.
+    /// </param>
+    public static IDisposable Med(MailPrioritet prioritet, CancellationToken avbrytIKo = default)
+    {
+        var blokk = new PrioritetBlokk(_prioritet.Value, _avbrytIKo.Value);
+        _prioritet.Value = prioritet;
+        _avbrytIKo.Value = avbrytIKo;
+        return blokk;
+    }
+
+    private sealed class PrioritetBlokk : IDisposable
+    {
+        private readonly MailPrioritet? _forrige;
+        private readonly CancellationToken _forrigeAvbryt;
+        public PrioritetBlokk(MailPrioritet? forrige, CancellationToken forrigeAvbryt)
+        {
+            _forrige = forrige;
+            _forrigeAvbryt = forrigeAvbryt;
+        }
+        public void Dispose()
+        {
+            _prioritet.Value = _forrige;
+            _avbrytIKo.Value = _forrigeAvbryt;
+        }
+    }
+
+    /// <summary>Appen kan sette denne for å få køens hendelser i loggen (hva som gikk foran, hva som ble droppet).</summary>
+    public static Action<string>? Logg { get; set; }
 
     private Task RunAsync(Account account, Func<Connection, ImapClient, CancellationToken, Task> operation, CancellationToken cancellationToken) =>
         RunAsync<bool>(account, async (connection, client, ct) =>
@@ -237,9 +306,10 @@ public sealed class MailService : IAsyncDisposable
     public async Task DisconnectAsync(Guid accountId)
     {
         if (!_connections.TryRemove(accountId, out var connection)) return;
-        await connection.Gate.WaitAsync().ConfigureAwait(false);
+        // Bakerst: det som alt står i kø (en arkivering, for eksempel), skal bli ferdig på denne forbindelsen først
+        await connection.Ko.VentAsync(MailPrioritet.Bakgrunn).ConfigureAwait(false);
         try { await connection.ResetAsync().ConfigureAwait(false); }
-        finally { connection.Gate.Release(); }
+        finally { connection.Ko.Slipp(); }
     }
 
     public async ValueTask DisposeAsync()
@@ -460,7 +530,8 @@ public sealed class MailService : IAsyncDisposable
     /// Hodene (uten forhåndsvisning) til de nyeste e-postene i en spesialmappe – til det lokale lageret.
     /// Mangler mappen, er lista tom.
     /// </summary>
-    public Task<IReadOnlyList<MessageSummary>> FetchHeadersAsync(Account account, MailFolderKind kind, int limit, CancellationToken cancellationToken = default) =>
+    /// <param name="skip">Hopp over så mange av de nyeste (for å hente i flere små biter, så annet slipper til imellom).</param>
+    public Task<IReadOnlyList<MessageSummary>> FetchHeadersAsync(Account account, MailFolderKind kind, int limit, int skip = 0, CancellationToken cancellationToken = default) =>
         RunAsync<IReadOnlyList<MessageSummary>>(account, async (connection, client, ct) =>
         {
             IMailFolder folder;
@@ -473,9 +544,10 @@ public sealed class MailService : IAsyncDisposable
                 return Array.Empty<MessageSummary>();
             }
             await OpenAsync(client, folder, write: false, ct).ConfigureAwait(false);
-            if (limit <= 0 || folder.Count == 0) return Array.Empty<MessageSummary>();
-            var min = Math.Max(0, folder.Count - limit);
-            var fetched = await folder.FetchAsync(min, -1, HodeDeler, ct).ConfigureAwait(false);
+            var siste = folder.Count - 1 - Math.Max(0, skip);
+            if (limit <= 0 || siste < 0) return Array.Empty<MessageSummary>();
+            var min = Math.Max(0, siste - limit + 1);
+            var fetched = await folder.FetchAsync(min, siste, HodeDeler, ct).ConfigureAwait(false);
             var validity = folder.UidValidity;
             return fetched
                 .Where(s => s.UniqueId.IsValid)
@@ -1079,7 +1151,21 @@ public sealed class MailService : IAsyncDisposable
             return await MoveCoreAsync(account, connection, client, message, destination, MoveKind.Move, false, ct).ConfigureAwait(false);
         }, cancellationToken);
 
-    private static async Task<MoveResult> MoveCoreAsync(Account account, Connection connection, ImapClient client, MessageSummary message,
+    // ---- Det som er flyttet eller slettet herfra (så lister som er husket fra før, ikke viser det igjen) ----
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _borte = new();
+
+    private static string KopiNokkel(Guid konto, string messageId) => $"kopi-{konto:D}-{messageId}";
+
+    /// <summary>E-posten er flyttet eller slettet herfra siden appen startet, og ligger ikke lenger der den lå.</summary>
+    /// <param name="ogsaKopier">
+    /// Regn også med kopier i andre mapper av en e-post som er SLETTET (Gmails «All Mail» har den samme e-posten som innboksen).
+    /// </param>
+    public bool ErBorte(MessageSummary message, bool ogsaKopier = false) =>
+        _borte.ContainsKey(message.Id)
+        || (ogsaKopier && !string.IsNullOrEmpty(message.MessageId) && _borte.ContainsKey(KopiNokkel(message.AccountId, message.MessageId)));
+
+    private async Task<MoveResult> MoveCoreAsync(Account account, Connection connection, ImapClient client, MessageSummary message,
         IMailFolder destination, MoveKind kind, bool gmailArchive, CancellationToken cancellationToken)
     {
         var source = await FolderAsync(connection, client, message.Folder, cancellationToken).ConfigureAwait(false);
@@ -1089,6 +1175,9 @@ public sealed class MailService : IAsyncDisposable
         await OpenAsync(client, source, write: true, cancellationToken).ConfigureAwait(false);
         CheckValidity(account, source, message.UidValidity);
         var newUid = await source.MoveToAsync(new UniqueId(message.Uid), destination, cancellationToken).ConfigureAwait(false);
+
+        _borte[message.Id] = 0;
+        if (kind == MoveKind.Delete && !string.IsNullOrEmpty(message.MessageId)) _borte[KopiNokkel(account.Id, message.MessageId)] = 0;
 
         return new MoveResult
         {
@@ -1130,6 +1219,7 @@ public sealed class MailService : IAsyncDisposable
             var back = move.GmailArchive
                 ? await current.CopyToAsync(uid.Value, original, ct).ConfigureAwait(false)
                 : await current.MoveToAsync(uid.Value, original, ct).ConfigureAwait(false);
+            if (!string.IsNullOrEmpty(move.MessageId)) _borte.TryRemove(KopiNokkel(account.Id, move.MessageId), out _);
             return back is { IsValid: true } valid ? (uint?)valid.Id : null;
         }, cancellationToken);
 

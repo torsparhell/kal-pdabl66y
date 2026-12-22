@@ -48,6 +48,7 @@ async function sjekkTilgang(req: Request) {
   if (!jwt) throw new Feil("Ikke logget inn", 401);
   if ((godkjent.get(jwt) ?? 0) > Date.now()) return;
   const r = await fetch(`${SUPA}/auth/v1/user`, {
+    signal: AbortSignal.timeout(10000),
     headers: { Authorization: `Bearer ${jwt}`, apikey: req.headers.get("apikey") ?? SERVICE },
   });
   if (!r.ok) throw new Feil("Ikke logget inn", 401);
@@ -161,6 +162,7 @@ async function hentVedlegg(id: number) {
   const [v] = await sql`select sti, filnavn, mime, epost_id from innsamling.vedlegg where id = ${id}`;
   if (!v?.sti) throw new Feil("Fant ikke vedlegget", 404);
   const r = await fetch(`${SUPA}/storage/v1/object/innsamling/${v.sti}`, {
+    signal: AbortSignal.timeout(30000),
     headers: { Authorization: `Bearer ${SERVICE}`, apikey: SERVICE },
   });
   if (!r.ok) throw new Feil("Kunne ikke hente vedlegget fra lageret", 502);

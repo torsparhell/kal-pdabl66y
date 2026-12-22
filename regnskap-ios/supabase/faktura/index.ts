@@ -28,10 +28,23 @@ const json = (d: unknown, status = 200) =>
   new Response(JSON.stringify(d), { status, headers: { ...cors, "content-type": "application/json; charset=utf-8" } });
 class Feil extends Error { constructor(m: string, public status = 400) { super(m); } }
 
+// Tilgangssjekken huskes i 5 minutter per innlogging, som i regnskap/index.ts (ytelse 2026-12-22-yt-regnskap-10): før gikk
+// hvert kall – også hver autolagring av et fakturautkast og hver filnedlasting – først til auth-tjenesten og databasen.
+// Bare et ja huskes; et nei sjekkes på nytt hver gang.
+const godkjent = new Map<string, number>();
 async function eier(req: Request) {
   const jwt = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
   if (!jwt) return false;
-  const r = await fetch(`${SUPA}/auth/v1/user`, { headers: { Authorization: `Bearer ${jwt}`, apikey: req.headers.get("apikey") ?? SERVICE } });
+  if ((godkjent.get(jwt) ?? 0) > Date.now()) return true;
+  const ok = await eierSjekk(req, jwt);
+  if (ok) {
+    if (godkjent.size > 50) godkjent.clear();
+    godkjent.set(jwt, Date.now() + 5 * 60 * 1000);
+  }
+  return ok;
+}
+async function eierSjekk(req: Request, jwt: string) {
+  const r = await fetch(`${SUPA}/auth/v1/user`, { signal: AbortSignal.timeout(10000), headers: { Authorization: `Bearer ${jwt}`, apikey: req.headers.get("apikey") ?? SERVICE } });
   if (!r.ok) return false;
   const u = await r.json();
   return await sql.begin(async (t) => {
@@ -59,7 +72,14 @@ async function fiken(sti: string, init: RequestInit = {}) {
   // Nøkkelen sendes bare til Fikens egne https-adresser (som erFikenAdresse i index.ts). Før var sikkerheten bare
   // regex-ene i fil() og leggVed() (gjennomgang 21.12.2026, gk-regnskap-3-14). Vedlegg kan ligge på fiken.no.
   if (!erFikenAdresse(url)) throw new Feil("Adressen er ikke Fikens", 400);
-  const r = await fetch(url, { ...init, signal: AbortSignal.timeout(30000), headers: { ...(init.headers ?? {}), Authorization: `Bearer ${token}` } });
+  const hent = () => fetch(url, { ...init, signal: AbortSignal.timeout(30000), headers: { ...(init.headers ?? {}), Authorization: `Bearer ${token}` } });
+  let r = await hent();
+  // «Vent litt» på en ren henting: ett forsøk til. Aldri på noe som sender, fører eller endrer.
+  if (r.status === 429 && (init.method ?? "GET") === "GET") {
+    await r.body?.cancel();
+    await new Promise((ok) => setTimeout(ok, Math.min(5, Math.max(1, Number(r.headers.get("retry-after")) || 1)) * 1000));
+    r = await hent();
+  }
   if (!r.ok) {
     const tekst = await r.text();
     let melding = tekst.slice(0, 400);
@@ -116,10 +136,10 @@ async function fil(b: any): Promise<Response> {
 
 /** Kontaktpersonene på kunden i Fiken (navn og e-post), så Tor kan sende til en av dem (Tor 16.12.2026:
  *  «her vil jeg velge annen kontaktperson eller adresse»). Feil her skal aldri stoppe sendesiden. */
-async function kontaktpersoner(kundeId: number) {
+async function kontaktpersoner(kundeId: number, kjent?: any) {
   if (!kundeId) return [];
   try {
-    const k = await (await fiken(`contacts/${kundeId}`)).json();
+    const k = kjent ?? await (await fiken(`contacts/${kundeId}`)).json();
     return ((k.contactPerson ?? []) as any[])
       .filter((p) => String(p.email ?? "").includes("@"))
       .map((p) => ({ navn: String(p.name ?? ""), epost: String(p.email) }));
@@ -137,25 +157,35 @@ async function tidligereTil(kundeId: number) {
      order by s.utstedt desc limit 4`;
 }
 
+/** Kjører jobbene høyst to om gangen og gir svarene i samme rekkefølge (ytelse 2026-12-22-yt-regnskap-10). To, ikke alle:
+ *  Fiken svarer «vent litt» (429) når det kommer mange kall samtidig. */
+async function toOmGangen<T, U>(liste: T[], jobb: (x: T) => Promise<U>): Promise<U[]> {
+  const ut = new Array<U>(liste.length);
+  let neste = 0;
+  await Promise.all([0, 1].map(async () => {
+    while (neste < liste.length) { const i = neste++; ut[i] = await jobb(liste[i]); }
+  }));
+  return ut;
+}
+
 /** Utkast (ikke faktura ennå): kjøpene er kjent fra viderefaktureringen (kjop: [{id, tekst, belop}]) */
 async function dokumentasjonUtkast(b: any) {
   const kundeId = Number(b.kunde_id);
   if (!kundeId || !Array.isArray(b.kjop)) throw new Feil("Mangler kunde eller kjøp");
   const k = await (await fiken(`contacts/${kundeId}`)).json();
-  const linjer: any[] = [];
-  for (const x of b.kjop) {
+  const linjer = await toOmGangen(b.kjop as any[], async (x) => {
     const id = Number(x.id);
     const [r] = await sql`select dato::text as dato, leverandor, beskrivelse from fiken.kjop where purchase_id = ${id}`;
-    linjer.push({
+    return {
       tekst: String(x.tekst ?? ""), belop: Number(x.belop ?? 0), flere_mulige: false,
       kjop: { id, dato: r?.dato ?? null, leverandor: r?.leverandor === "cash_purchase" ? "Kontantkjøp" : (r?.leverandor ?? null), tekst: r?.beskrivelse ?? null },
       vedlegg: await vedleggForKjop(id, new Set()),
-    });
-  }
+    };
+  });
   return {
     ok: true, faktura: null,
     kunde: { id: kundeId, navn: k.name ?? "", orgnr: k.organizationNumber ?? null, epost: k.email ?? null,
-             kontakter: await kontaktpersoner(kundeId) },
+             kontakter: await kontaktpersoner(kundeId, k) },
     tidligere: await tidligereTil(kundeId),
     linjer,
   };
@@ -175,26 +205,36 @@ async function dokumentasjon(b: any) {
   const fra = osloDato(new Date(new Date(til).getTime() - 420 * 86400000));
   const brukt = new Set<number>();
   const linjer: any[] = [];
-  for (const l of (f.lines ?? []) as any[]) {
-    const belop = Number(l.net ?? Math.round(Number(l.unitPrice ?? 0) * Number(l.quantity ?? 1)));
-    const tekst = String(l.description ?? "");
-    const kandidater = await sql`
-      select k.purchase_id, k.dato::text as dato, k.leverandor, kl->>'description' as tekst
-        from fiken.kjop k, jsonb_array_elements(k.data->'lines') kl
-       where coalesce((kl->>'netPrice')::numeric, (kl->>'net')::numeric) = ${belop}
-         and k.dato between ${fra}::date and ${til}::date
-       order by (lower(coalesce(kl->>'description','')) = lower(${tekst})) desc, k.dato desc
-       limit 4`;
+  const fakturalinjer = ((f.lines ?? []) as any[]).map((l) => ({
+    belop: Number(l.net ?? Math.round(Number(l.unitPrice ?? 0) * Number(l.quantity ?? 1))), tekst: String(l.description ?? "") }));
+  // Kandidatene for alle linjene i ÉN spørring (yt-regnskap-10: før pakket hver fakturalinje ut linjene i alle kjøp på nytt).
+  // Samme regel og rekkefølge per linje: samme beløp, lik tekst først, så nyeste, høyst fire.
+  const alleKandidater = fakturalinjer.length ? await sql`
+    with kl as materialized (
+      select k.purchase_id, k.dato, k.leverandor, x->>'description' as tekst,
+             coalesce((x->>'netPrice')::numeric, (x->>'net')::numeric) as belop
+        from fiken.kjop k, jsonb_array_elements(k.data->'lines') x
+       where k.dato between ${fra}::date and ${til}::date)
+    select i.nr::int as nr, t.rang::int as rang, t.purchase_id, t.dato::text as dato, t.leverandor, t.tekst
+      from unnest(${fakturalinjer.map((l) => String(l.belop))}::text[], ${fakturalinjer.map((l) => l.tekst)}::text[])
+           with ordinality as i(belop, tekst, nr)
+      cross join lateral (
+        select kl.*, row_number() over (order by (lower(coalesce(kl.tekst,'')) = lower(i.tekst)) desc, kl.dato desc) as rang
+          from kl where kl.belop = i.belop::numeric
+         order by rang limit 4) t
+     order by i.nr, t.rang` : [];
+  for (const [nr, { belop, tekst }] of fakturalinjer.entries()) {
+    const kandidater = alleKandidater.filter((x: any) => Number(x.nr) === nr + 1);
     const valgt = kandidater.filter((x: any) => !brukt.has(Number(x.purchase_id)));
     const k = valgt[0];
     const rad: any = { tekst, belop: belop / 100, kjop: null, vedlegg: [], flere_mulige: valgt.length > 1 };
     if (k) {
       brukt.add(Number(k.purchase_id));
       rad.kjop = { id: Number(k.purchase_id), dato: k.dato, leverandor: k.leverandor === "cash_purchase" ? "Kontantkjøp" : k.leverandor, tekst: k.tekst };
-      rad.vedlegg = await vedleggForKjop(Number(k.purchase_id), harFra);
     }
     linjer.push(rad);
   }
+  await toOmGangen(linjer.filter((l) => l.kjop), async (l) => { l.vedlegg = await vedleggForKjop(l.kjop.id, harFra); });
   return {
     ok: true,
     faktura: {

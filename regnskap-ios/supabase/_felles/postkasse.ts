@@ -12,14 +12,33 @@ const GOOGLE_CLIENT_ID = "519873067283-3ncrts506266do5o4nvgafrrvbj5a5ne.apps.goo
 export const dec = new TextDecoder("utf-8", { fatal: false });
 export const enc = new TextEncoder();
 export type Svar = { tekst: string; lit: Uint8Array[] };
+// Tidsgrense på tilkobling og hver lesing (ytelse 2026-12-22-yt-regnskap-09): en tjener som slutter å svare, holdt før
+// funksjonen til Edge-grensen. Går fristen, lukkes forbindelsen og kallet feiler med en melding som sier hva som skjedde.
+async function medFrist<T>(lover: Promise<T>, ms: number, hva: string, rydd?: () => void): Promise<T> {
+  let klokke: number | undefined;
+  const frist = new Promise<never>((_, avvis) => {
+    klokke = setTimeout(() => { try { rydd?.(); } catch { /* alt lukket */ } avvis(new Error(hva)); }, ms);
+  });
+  try { return await Promise.race([lover, frist]); } finally { clearTimeout(klokke); }
+}
 export class Imap {
   private conn!: Deno.TlsConn;
   private buf = new Uint8Array(0);
   private tag = 0;
-  async koble(host: string, port: number) { this.conn = await Deno.connectTls({ hostname: host, port }); await this.linje(); }
+  async koble(host: string, port: number) {
+    const kobling = Deno.connectTls({ hostname: host, port });
+    // Kommer forbindelsen etter at fristen er gått, lukkes den i stedet for å bli hengende
+    this.conn = await medFrist(kobling, 20000, "IMAP-tjeneren svarte ikke på tilkoblingen innen 20 sekunder",
+      () => { kobling.then((c) => { try { c.close(); } catch { /* alt lukket */ } }).catch(() => {}); });
+    await this.linje();
+  }
+  private les(til: Uint8Array) {
+    return medFrist(this.conn.read(til), 45000, "IMAP-tjeneren sluttet å svare (45 sekunder uten data)",
+      () => this.conn.close());
+  }
   private async fyll() {
     const c = new Uint8Array(65536);
-    const n = await this.conn.read(c);
+    const n = await this.les(c);
     if (n === null) return false;
     const ny = new Uint8Array(this.buf.length + n); ny.set(this.buf); ny.set(c.subarray(0, n), this.buf.length); this.buf = ny;
     return true;
@@ -35,7 +54,7 @@ export class Imap {
     const ut = new Uint8Array(n);
     let pos = Math.min(n, this.buf.length);
     ut.set(this.buf.subarray(0, pos)); this.buf = this.buf.subarray(pos);
-    while (pos < n) { const r = await this.conn.read(ut.subarray(pos)); if (r === null) throw new Error("IMAP-forbindelsen ble brutt"); pos += r; }
+    while (pos < n) { const r = await this.les(ut.subarray(pos)); if (r === null) throw new Error("IMAP-forbindelsen ble brutt"); pos += r; }
     return ut;
   }
   async cmd(k: string, skjul = false, literal?: Uint8Array): Promise<Svar[]> {

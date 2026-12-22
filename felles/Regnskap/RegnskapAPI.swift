@@ -186,8 +186,12 @@ enum API {
     }
 
     /// Påbegynte utkast i Fiken med samme beløp (Edge-funksjonen `regnskap-utkast`)
-    static func utkast(belop: Double) async throws -> Data {
-        try await send(Supabase.url.appendingPathComponent("functions/v1/regnskap-utkast"), ["belop": belop], timeout: 60).0
+    /// `maksAlder`: sekunder siden appen sist førte noe eller endret et utkast. Serveren husker utkastlista i 60 sekunder, men
+    /// bruker aldri en liste som er hentet før den endringen (yt-regnskap-07).
+    static func utkast(belop: Double, maksAlder: TimeInterval? = nil) async throws -> Data {
+        var inn: [String: Any] = ["belop": belop]
+        if let maksAlder { inn["maks_alder"] = maksAlder }
+        return try await send(Supabase.url.appendingPathComponent("functions/v1/regnskap-utkast"), inn, timeout: 60).0
     }
 
     static func hentData() async throws -> RegnskapData {

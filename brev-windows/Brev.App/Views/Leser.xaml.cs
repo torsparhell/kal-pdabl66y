@@ -264,7 +264,11 @@ namespace Brev.Win.Views
                 {
                     try
                     {
-                        innhold = await Epost.Tjeneste.FetchBodyAsync(konto, rad.Epost);
+                        // E-posten du nettopp åpnet, går foran alt annet som venter hos kontoen
+                        using (MailService.Med(MailPrioritet.Forst))
+                        {
+                            innhold = await Epost.Tjeneste.FetchBodyAsync(konto, rad.Epost);
+                        }
                         Soklager.LeggTekst(rad.Epost, innhold);
                     }
                     catch (Exception) when (Soklager.Innhold(rad.Epost) is MessageBody lagret)

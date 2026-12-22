@@ -385,7 +385,7 @@ struct SoknadView: View {
                         guard let data = try? await FilHenter.hent(bilag: nil, vedlegg: fil.id, navn: fil.navn) else {
                             return (fil.id, BelopLesing(funn: []))
                         }
-                        let sider = await BelopFinner.sider(data.data, type: data.type)
+                        let sider = await BelopFinner.sider(await data.lesData(), type: data.type)
                         let l = await BelopFinner.les(sider)
                         if !sider.isEmpty { BelopFinner.lagre(l, vedlegg: fil.id) }
                         return (fil.id, l)

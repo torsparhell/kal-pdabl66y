@@ -42,7 +42,8 @@ og står under Innstillinger → Generelt.
 - **Lest:** en e-post merkes som lest når den har vært åpen i 2 sekunder (kan endres i Innstillinger → Generelt).
 - **Arkiver, Slett, Flytt:** raden glir ut med en gang, og bobla nederst har «Angre» (eller Ctrl+Z). Sveip med to fingre
   mot venstre på styreflaten arkiverer også. Høyreklikk på en rad gir alle handlingene.
-- **Henting:** ved oppstart, hvert 2. minutt og med F5. Får Brev ikke hentet fra en konto, står det en stille linje
+- **Henting:** ved oppstart, med en gang e-post kommer eller forsvinner (Realtime), og med F5. Klokka er reserve:
+  hvert 6. minutt, eller hvert 2. når forbindelsen mangler eller en konto ikke svarte. Får Brev ikke hentet fra en konto, står det en stille linje
   øverst i lista med «Prøv igjen» – aldri en boks.
 - **Taster:** E arkiver, Delete/# slett, U lest/ulest, S fest, Enter åpne, Esc lukk e-posten (lista blir bred), F5 hent,
   Ctrl+Z angre, `/` smal venstrekolonne. Lista står også i Innstillinger → Hurtigtaster.

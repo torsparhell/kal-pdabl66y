@@ -204,7 +204,8 @@ final class KlareBilagModell: ObservableObject {
         let perLinje = Dictionary(grouping: kandidater, by: \.linje.id)
         let nye = kandidater.filter { perLinje[$0.linje.id]?.count == 1 }
             .sorted { ($0.linje.dato, $0.id) < ($1.linje.dato, $1.id) }
-        withAnimation(.spring) { klare = nye }
+        // Uendret svar legges ikke ut på nytt, så forsiden ikke tegnes om for ingenting (yt-regnskap-13)
+        if nye != klare { withAnimation(.spring) { klare = nye } }
         // Fikens bilagssøk, kalenderen o.l. for disse linjene hentes i bakgrunnen nå, så hver side er ferdig
         // når Tor blar gjennom økta (Tor 11.12.2026: «kjør bilagssøk og kalendersjekk i bakgrunnen når appen åpner»)
         BanklinjeForarbeid.delt.forbered(nye.map(\.linje), mottakere: [:], web: web)
@@ -323,12 +324,9 @@ final class KlareBilagModell: ObservableObject {
 
 /// Teksten i Fiken-innboksens bilag, lest på telefonen og husket på disk (brukes også av kurssiden)
 enum KlareBilagTekst {
-    private static var mappe: URL {
-        let m = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("klarebilag-tekst-v1", isDirectory: true)
-        try? FileManager.default.createDirectory(at: m, withIntermediateDirectories: true)
-        return m
-    }
+    /// Samme mappe som BilagTekstLager, som lager den når noe skrives (yt-regnskap-12: ikke createDirectory ved hvert oppslag)
+    private static let mappe: URL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("klarebilag-tekst-v1", isDirectory: true)
 
     static func lagret(_ id: Int) -> String? {
         try? String(contentsOf: mappe.appendingPathComponent("\(id).txt"), encoding: .utf8)

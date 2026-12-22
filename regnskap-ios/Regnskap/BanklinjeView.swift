@@ -1423,6 +1423,7 @@ struct BanklinjeView: View {
         do {
             try await web.delete("handelsutkast/\(uuid)?flyttBilagTilInnboks=true")
             utkastListe.removeAll { $0.d["uuid"].s == uuid }
+            BanklinjeForarbeid.delt.utkastEndret()
             guard let navn else { return }
             for _ in 0..<6 {
                 await sok(linje.tekst)
@@ -1490,6 +1491,7 @@ struct BanklinjeView: View {
         do {
             try await web.post("handelsutkast/\(uuid)", body)
             utkastLaget = true
+            BanklinjeForarbeid.delt.utkastEndret()
             // Lær av valget (og av rettelsen, hvis Tor byttet konto). Ikke av tilbakebetalinger: 3900 er bare mellomkonto.
             if !tilbakeAktiv { store.laer(laeringsnokler, konto: konto.kode, tekst: beskrivelse) }
             guard ferdig else {
@@ -1678,7 +1680,7 @@ struct FikenBilagVisning: View {
                 else { data = try await web.fil(sti) }
                 var navn = navn
                 if vippsArrangement != nil, !navn.lowercased().hasSuffix(".pdf") { navn += ".pdf" }
-                let mappe = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+                let mappe = VisningsMappe.ny()
                 try FileManager.default.createDirectory(at: mappe, withIntermediateDirectories: true)
                 let fil = mappe.appendingPathComponent(await hurtignavn(navn, data: data))
                 try data.write(to: fil)

@@ -742,13 +742,27 @@ final class KursModell: ObservableObject {
         bufret("apne|\(k.id)", sm: sm) { !KursForslagFinner.finn(kurs: k, kat: nil, m: self, sm: sm, leggTil: true).andre.isEmpty }
     }
 
+    /// Én bilagsleting om gangen (ytelse 2026-12-22-yt-regnskap-21): Salg og Kurs-siden starter den begge etter samme henting.
+    /// Kommer det et nytt ønske mens en leting går, kjøres én runde til med de nyeste dataene – ingenting går tapt.
+    private var finnerBilag = false
+    private var finnBilagIgjen: RegnskapData?
+
     func finnBilag(data: RegnskapData) async {
-        let k = kurs
-        guard !k.isEmpty else { return }
-        let sd = BilagInfoLager.delt.datoTabell
-        let nye = await Task.detached(priority: .userInitiated) { KursBilagFinner.finn(kurs: k, data: data, tekster: KlareBilagTekst.alle(), serverDatoer: sd) }.value
-        guard nye != bilag else { return }
-        withAnimation(.fjaer) { bilag = nye }
+        if finnerBilag { finnBilagIgjen = data; return }
+        finnerBilag = true
+        defer { finnerBilag = false }
+        var d = data
+        while true {
+            let k = kurs
+            guard !k.isEmpty else { finnBilagIgjen = nil; return }
+            let sd = BilagInfoLager.delt.datoTabell
+            let dd = d
+            let nye = await Task.detached(priority: .userInitiated) { KursBilagFinner.finn(kurs: k, data: dd, tekster: KlareBilagTekst.alle(), serverDatoer: sd) }.value
+            if nye != bilag { withAnimation(.fjaer) { bilag = nye } }
+            guard let neste = finnBilagIgjen else { return }
+            finnBilagIgjen = nil
+            d = neste
+        }
     }
 
     /// Samme e-post fra innsamleren og fra postkassen: likt emne og samme minutt
@@ -761,7 +775,7 @@ final class KursModell: ObservableObject {
     /// Feiler søket, brukes bare innsamlerens e-post – kurssiden virker som før.
     /// Huskes på telefonen i 12 timer, så kurssiden ikke venter på postkassesøket hver gang
     private static func kursEpostFraPostkassen() async -> [Kursepost] {
-        struct Svar: Codable { let epost: [Kursepost] }
+        struct Svar: Codable { let epost: [Kursepost]; var ufullstendig: Bool? }
         let fil = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("kursepost-v2.json")
         if let endret = (try? FileManager.default.attributesOfItem(atPath: fil.path))?[.modificationDate] as? Date,
            Date().timeIntervalSince(endret) < 12 * 3600,
@@ -771,6 +785,10 @@ final class KursModell: ObservableObject {
         guard let svar = try? await API.mottak("kurs-epost", ["fra": dato]), svar.1.statusCode == 200,
               let s = try? JSONDecoder().decode(Svar.self, from: svar.0) else { return [] }
         try? svar.0.write(to: fil, options: .atomic)
+        // Rakk ikke serveren alle e-postene, søkes det på nytt om en time, ikke om tolv (yt-regnskap-09)
+        if s.ufullstendig == true {
+            try? FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-11 * 3600)], ofItemAtPath: fil.path)
+        }
         return s.epost
     }
 
@@ -2496,9 +2514,13 @@ struct KursView: View {
 
     private var kunder: [KundeGruppe] {
         // Klart og alt i et fakturautkast er det samme for Tor – én liste per mottaker (11.12, igjen 14.12.2026)
-        Dictionary(grouping: m.tilFaktura(kurs), by: \.kundeId)
-            .map { KundeGruppe(id: $0.key, navn: $0.value.first?.kundeNavn ?? "", linjer: $0.value.sorted { $0.dato < $1.dato }) }
-            .sorted { $0.sum > $1.sum }
+        // Huskes til kursmodellen eller banklinjene endres (ytelse 2026-12-22-yt-regnskap-16): verktøylinja og tallene
+        // regnet mottakerne fire ganger per tegning
+        m.bufret("kunder|\(kurs.hashValue)", sm: sm) {
+            Dictionary(grouping: m.tilFaktura(kurs), by: \.kundeId)
+                .map { KundeGruppe(id: $0.key, navn: $0.value.first?.kundeNavn ?? "", linjer: $0.value.sorted { $0.dato < $1.dato }) }
+                .sorted { $0.sum > $1.sum }
+        }
     }
     /// Kurs faktureres til Lokomotivførerforbundet; andre foreninger bare for sin del (hotell)
     private var forbundet: Kontakt? { store.kunder.first { $0.navn.localizedCaseInsensitiveContains("lokomotivførerforbund") } }
@@ -2521,7 +2543,10 @@ struct KursView: View {
         var kunder: [KundeGruppe] = []
     }
 
-    private var tall: KursTall {
+    /// Huskes til kursmodellen eller banklinjene endres (ytelse 2026-12-22-yt-regnskap-16)
+    private var tall: KursTall { m.bufret("tall|\(kurs.hashValue)", sm: sm) { regnTall() } }
+
+    private func regnTall() -> KursTall {
         let kostnadPerVf = Dictionary(kurs.kostnader.map { k in (k.handel, k) }, uniquingKeysWith: { a, _ in a })
         let etter = m.etterSending(kurs)
         let ikke = etter.isEmpty ? m.ikkeLagtTil(kurs) : []
@@ -3970,6 +3995,41 @@ struct KjopSide: View {
         return leverandor
     }
 
+    /// Henter datoene kjøpet gjelder, «hvorfor» og selve kjøpet. Egen funksjon så body holder seg kort nok for kompilatoren.
+    private func hentAlt() async {
+        flyttet = KontoFlytting.les(v.handel)
+        // De tre hentingene går samtidig (ytelse 2026-12-22-yt-regnskap-20): før ventet kjøpet fra Fiken på to databasekall,
+        // for hvert kjøp i «Bekreft og neste». Svarene legges inn i samme rekkefølge som før.
+        let kjop = v.handel
+        let netto = abs(v.netto)
+        let medHvorfor = bekreft != nil
+        func hentHandel() async -> Result<J, Error> {
+            do { return .success(try await web.get("handel/\(kjop)")) } catch { return .failure(error) }
+        }
+        func hentHvorfor() async -> Data? {
+            guard medHvorfor else { return nil }
+            return try? await API.rpc("regnskap_kjop_hvorfor", ["p_kjop": kjop, "p_belop": netto])
+        }
+        func hentGjelder() async -> Data? { try? await API.rpc("regnskap_kurs_gjelder_for", ["p_kjop": [kjop]]) }
+        async let handelSvar: Result<J, Error> = hentHandel()
+        async let hvorforSvar: Data? = hentHvorfor()
+        async let gjelderSvar: Data? = hentGjelder()
+        let gjelderData = await gjelderSvar
+        if let d = gjelderData,
+           let x = J(try? JSONSerialization.jsonObject(with: d)).a.first(where: { $0["kjop"].i == kjop }),
+           let fra = dag(x["fra"].s) {
+            gjelderFra = fra
+            gjelderTil = dag(x["til"].s) ?? fra
+        }
+        let hvorforData = await hvorforSvar
+        if let d = hvorforData {
+            hvorfor = J(try? JSONSerialization.jsonObject(with: d))
+        }
+        let svar = await handelSvar
+        if case .success(let h) = svar { handel = h }
+        if case .failure(let e) = svar { feil = norskFeil(e) }
+    }
+
     var body: some View {
         List {
             Section {
@@ -4097,19 +4157,7 @@ struct KjopSide: View {
         }
         .overlay { if (handel == nil && feil == nil) || jobber { ProgressView() } }
         .disabled(jobber)
-        .task {
-            flyttet = KontoFlytting.les(v.handel)
-            if let d = try? await API.rpc("regnskap_kurs_gjelder_for", ["p_kjop": [v.handel]]),
-               let x = J(try? JSONSerialization.jsonObject(with: d)).a.first(where: { $0["kjop"].i == v.handel }),
-               let fra = dag(x["fra"].s) {
-                gjelderFra = fra
-                gjelderTil = dag(x["til"].s) ?? fra
-            }
-            if bekreft != nil, let d = try? await API.rpc("regnskap_kjop_hvorfor", ["p_kjop": v.handel, "p_belop": abs(v.netto)]) {
-                hvorfor = J(try? JSONSerialization.jsonObject(with: d))
-            }
-            do { handel = try await web.get("handel/\(v.handel)") } catch { feil = norskFeil(error) }
-        }
+        .task { await hentAlt() }
         .onChange(of: nyKonto) { _, ny in
             guard let ny, let gammel = linjer.first?.2 else { return }
             let naa = flyttet?.kode ?? gammel
@@ -4609,7 +4657,7 @@ extension Kurs {
         guard let bank = dag(l.dato) else { return nil }
         let t = l.tekst.uppercased()
         guard t.hasPrefix("VARER ") || t.hasPrefix("VISA "),
-              let r = t.range(of: #"(?<![\d.])(\d{2})\.(\d{2})(?![\d.])"#, options: .regularExpression) else { return nil }
+              let r = t.treff(#"(?<![\d.])(\d{2})\.(\d{2})(?![\d.])"#) else { return nil }
         let deler = t[r].split(separator: ".").compactMap { Int($0) }
         guard deler.count == 2 else { return nil }
         let kal = Calendar.current

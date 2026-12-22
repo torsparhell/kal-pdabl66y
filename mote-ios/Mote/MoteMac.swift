@@ -130,7 +130,7 @@ struct SakUtvidet: View {
                     Spacer()
                     DelSakKnapp(sak: sak, notat: notater)
                 }
-                NotatFelt("Notater til saken …", tekst: $notater, minLinjer: 2)
+                NotatFelt("Notater til saken", tekst: $notater, minLinjer: 2)
                     .padding(6)
                     .background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: 6))
                     .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.primary.opacity(0.15)))
@@ -253,7 +253,7 @@ struct SaksMeny: View {
                 Section {
                     ForEach(fl.resten) { sak in menySak(sak, klokke: nil, naa: false) }
                     if saker.isEmpty && store.lasterMote.contains(moteId) {
-                        HStack { ProgressView(); Text("Henter sakslista …").foregroundStyle(.secondary) }
+                        HStack { ProgressView(); Text("Henter sakslista").foregroundStyle(.secondary) }
                     } else if saker.isEmpty {
                         Text("Ingen saksliste ennå.").foregroundStyle(.secondary)
                     }

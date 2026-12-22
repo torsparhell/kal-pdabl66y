@@ -48,44 +48,10 @@ struct MoteView: View {
 
     // body er delt i biter så kompilatoren klarer den (15.12.2026) – rekkefølgen er den samme som før
     @ViewBuilder private var bodyKjerne: some View {
-        #if os(iOS)
-        // Husker hvor langt ned i sakslista han var, også etter at iOS har kastet appen ut av minnet
-        // (feiljakt 2026-12-22-yt-mote-3; Tor: «aldri bytt hvor på en side jeg ser når appen åpner»)
-        ScrollViewReader { rulle in
-            List {
-                bodyDel1
-                bodyDel2
-            }
-            .task(id: saker.isEmpty) {
-                guard !rull.gjenopprettet else { return }
-                // Kommer sakene først fra nettet etter at møtet er åpnet, kan han alt ha rullet selv:
-                // da flyttes ingenting (Tor: «aldri bytt hvor på en side jeg ser»).
-                guard !saker.isEmpty else { rull.komTom = true; return }
-                if !rull.komTom, let id = Rullested.les(moteId), saker.contains(where: { $0.id == id }) {
-                    // lista må være lagt ut før den kan rulles; går han ut igjen imens, rulles det ikke bak ryggen hans
-                    do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
-                    rulle.scrollTo("sak-\(id)", anchor: .top)
-                }
-                rull.gjenopprettet = true
-            }
-        }
-        #else
         List {
             bodyDel1
             bodyDel2
         }
-        #endif
-    }
-
-    // Brukes bare på iPhone (på Mac blir `gjenopprettet` aldri satt, så ingenting skrives)
-    /// Hvilke saksrader som er på skjermen nå. Vanlig klasse (ikke @Observable), så rulling ikke tegner møtet på nytt.
-    private final class Rull { var synlige: Set<String> = []; var gjenopprettet = false; var komTom = false }
-    @State private var rull = Rull()
-    private func sakSynlig(_ id: String, _ synlig: Bool) {
-        if synlig { rull.synlige.insert(id) } else { rull.synlige.remove(id) }
-        guard rull.gjenopprettet, let overst = saker.first(where: { rull.synlige.contains($0.id) }) else { return }
-        // Står første sak på skjermen, er han øverst: da huskes ingenting, og møtet åpner på toppen
-        Rullested.skriv(moteId, overst.id == saker.first?.id ? nil : overst.id)
     }
 
     @ViewBuilder private var bodyDel1: some View {
@@ -141,7 +107,7 @@ struct MoteView: View {
                 sakMedOpptak(sak)
             }
             if saker.isEmpty && store.lasterMote.contains(moteId) {
-                HStack { ProgressView(); Text("Henter sakslista …").foregroundStyle(.secondary) }
+                HStack { ProgressView(); Text("Henter sakslista").foregroundStyle(.secondary) }
             } else if saker.isEmpty {
                 // Skriv sakslista selv, Claude rydder den (Tor 10.12.2026)
                 SkrivSaksliste(moteId: moteId)
@@ -189,7 +155,7 @@ struct MoteView: View {
         #else
         Section("Mine notater") {
             // Fet, kursiv og understrek (Tor 9.12.2026): NotatFelt har egne knapper og «Ferdig» over tastaturet
-            NotatFelt("Notater til møtet …", tekst: $notater, minLinjer: 3)
+            NotatFelt("Notater til møtet", tekst: $notater, minLinjer: 3)
                 .onChange(of: notater) { _, ny in lagreNotat(ny) }
         }
         #endif
@@ -482,9 +448,6 @@ struct MoteView: View {
 
     @ViewBuilder private func sakMedOpptakIOS(_ sak: Sak, klokke: String? = nil, naa: Bool = false) -> some View {
         NavigationLink(value: sak.id) { SakRad(sak: sak, klokke: klokke, naa: naa) }
-            .id("sak-\(sak.id)")
-            .onAppear { sakSynlig(sak.id, true) }
-            .onDisappear { sakSynlig(sak.id, false) }
             .swipeActions(edge: .leading, allowsFullSwipe: true) {
                 if sak.skalVedtas {
                     Button("For", systemImage: "hand.thumbsup.fill") { store.settStandpunkt(sak, .for_) }.tint(.green)
@@ -537,7 +500,7 @@ struct MoteFlereValg: View {
     var body: some View {
         let saker = store.saker[moteId] ?? []
         Menu("Flere valg", systemImage: "ellipsis.circle") {
-            Button(oppsummerer ? "Oppsummerer …" : "Lag sammendrag på nytt", systemImage: "text.badge.star") {
+            Button(oppsummerer ? "Oppsummerer" : "Lag sammendrag på nytt", systemImage: "text.badge.star") {
                 Task { oppsummerer = true; await store.oppsummer(moteId); oppsummerer = false }
             }
             .disabled(oppsummerer)   // hvert trykk startet et nytt KI-kall
@@ -725,23 +688,5 @@ struct FortsetterRad: View {
             }
         }
         .accessibilityElement(children: .combine)
-    }
-}
-
-/// Saken som sto øverst i sakslista sist, per møte (feiljakt 2026-12-22-yt-mote-3). Bare de 40 siste møtene huskes.
-enum Rullested {
-    private static let nokkel = "moteRullested", rekkeNokkel = "moteRullestedRekke"
-    static func les(_ moteId: String) -> String? {
-        (UserDefaults.standard.dictionary(forKey: nokkel) as? [String: String])?[moteId]
-    }
-    static func skriv(_ moteId: String, _ sakId: String?) {
-        let u = UserDefaults.standard
-        var d = (u.dictionary(forKey: nokkel) as? [String: String]) ?? [:]
-        guard d[moteId] != sakId else { return }
-        var rekke = (u.stringArray(forKey: rekkeNokkel) ?? []).filter { $0 != moteId }
-        d[moteId] = sakId
-        if sakId != nil { rekke.append(moteId) }
-        while rekke.count > 40 { d[rekke.removeFirst()] = nil }
-        u.set(d, forKey: nokkel); u.set(rekke, forKey: rekkeNokkel)
     }
 }

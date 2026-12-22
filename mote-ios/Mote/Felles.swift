@@ -24,7 +24,7 @@ struct LoginView: View {
                         .textContentType(.password)
                 }
                 Section {
-                    Button(opptatt ? "Logger inn …" : "Logg inn") { Task { await loggInn() } }
+                    Button(opptatt ? "Logger inn" : "Logg inn") { Task { await loggInn() } }
                         .disabled(opptatt || epost.isEmpty || passord.isEmpty)
                 }
             }
@@ -432,7 +432,7 @@ struct KIArk: View {
                     Section { KIVenter(tekst: "Claude leser sakspapirene") }
                 }
                 Section {
-                    TextField("Spør om noe …", text: $tekst, axis: .vertical)
+                    TextField("Spør om noe", text: $tekst, axis: .vertical)
                         .lineLimit(1...5)
                         .onSubmit { Task { await send(tekst) } }
                     Button("Send", systemImage: "paperplane") { Task { await send(tekst) } }
@@ -509,7 +509,7 @@ struct ImportArk: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { lukk() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(sender ? "Sender …" : "Legg til") {
+                    Button(sender ? "Sender" : "Legg til") {
                         Task {
                             sender = true
                             defer { sender = false }
@@ -578,7 +578,7 @@ extension View {
     func dokumentlenkeStatus() -> some View {
         overlay(alignment: .bottom) {
             if Dokumentlenke.shared.venter {
-                Label("Claude leser dokumentet …", systemImage: "sparkles")
+                Label("Claude leser dokumentet", systemImage: "sparkles")
                     .font(.subheadline)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)

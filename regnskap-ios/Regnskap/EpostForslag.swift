@@ -326,7 +326,7 @@ struct LesSelvFilView: View {
         guard url == nil else { return }
         do {
             let (data, _) = try await API.mottak("epost-fil", ["uid": fil.uid, "indeks": fil.indeks])
-            let mappe = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            let mappe = VisningsMappe.ny()
             try FileManager.default.createDirectory(at: mappe, withIntermediateDirectories: true)
             let f = mappe.appendingPathComponent(await hurtignavn(fil.navn, data: data, type: fil.mime ?? ""))
             try data.write(to: f)

@@ -126,7 +126,7 @@ enum TroligFinner {
     /// Kjøpsdatoen i bankteksten («VISA VARE *3668 11.11 …», «VARER 14.10 …»), ellers bokføringsdatoen
     static func kjopsdag(_ l: Banklinje) -> Date? {
         guard let bokfort = dag(l.dato) else { return nil }
-        guard let r = l.tekst.range(of: #"\b(\d{2})\.(\d{2})\b"#, options: .regularExpression) else { return bokfort }
+        guard let r = l.tekst.treff(#"\b(\d{2})\.(\d{2})\b"#) else { return bokfort }
         let deler = l.tekst[r].split(separator: ".").compactMap { Int($0) }
         guard deler.count == 2, (1...31).contains(deler[0]), (1...12).contains(deler[1]) else { return bokfort }
         var c = Calendar.current.dateComponents([.year], from: bokfort)

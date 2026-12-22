@@ -617,7 +617,7 @@ struct BelopVisning: View {
             let f = try await FilHenter.hent(bilag: fraFiken ? id : nil, vedlegg: fraFiken ? nil : id, navn: fil.navn)
             guard !Task.isCancelled, id == fil.id else { return }
             steg = "Gjør vedlegget om til bilder"
-            let s = await BelopFinner.sider(f.data, type: f.type)
+            let s = await BelopFinner.sider(await f.lesData(), type: f.type)
             guard !Task.isCancelled, id == fil.id else { return }
             delFil = f.url
             if s.isEmpty {
