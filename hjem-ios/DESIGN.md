@@ -30,3 +30,8 @@
 - Ikke endret: veggvisningen, oversikten på Mac, menylinjevinduet, widgeten og Siri – de leser og legger til som før (samme tabell). Nettsiden `hjem/` (22.12.2026): Handleliste-flisa ser ut som før, men bruker den felles nettlista (`felles/HandleWeb/handle.js`): avkryssing klapper raden sammen med Angre i boblen (før ble den stående gjennomstreket), «Pleier å kjøpe» som brikker under feltet, og «Hele lista» åpner den felles lista med Handlet.
 - Angre: revert commiten «Hjem iPhone og Mac: handlelista er den felles lista».
 - 22.12.2026: veggvisningen, oversikten og menylinjevinduet på Mac, widgeten og Siri får handlelista fra den felles datakoden (`Store.handleFraFelles`) – ingenting er endret på skjermen. Android (0.3.12): «Handleliste» viser radene fra den felles lista (sirkel i stedet for avkryssingsboks, en avkrysset vare forsvinner med Angre i boblen), «Pleier å kjøpe» som brikker og «Hele lista».
+
+## Android og nettsiden: radene glir, og dra for å oppdatere (22.12.2026, Android 0.3.16)
+- Krysses noe av, slettes eller legges til, glir radene til den nye plassen, som på iPhone. E-ink og «fjern animasjoner»/«reduser bevegelse»: ingen bevegelse. Kode: `Rader.kt` (Android), `glirRader` i `hjem/index.html`.
+- Android: dra ned for å hente nytt, som i de andre utgavene.
+- **Mangler fortsatt på Android** (nye skjermer, trenger skisse og Tors valg): Gjøremål, Kalender, Sparing, Julegaver, Huset, widget og varsel med en gang.

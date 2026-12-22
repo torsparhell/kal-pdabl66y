@@ -109,6 +109,7 @@ struct MagasinSide: View {
             }
         }
         .scrollContentBackground(.hidden)
+        .huskerRullested(mote.id)   // åpnes appen igjen på dette møtet, står siden der han var (yt-mote-3)
         }
         .background(Color(nsColor: .textBackgroundColor))
         .ignoresSafeArea(edges: tarOppHer ? [] : .top)
