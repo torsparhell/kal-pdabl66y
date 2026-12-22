@@ -377,7 +377,7 @@ async function utfør(e: any, svar: any): Promise<string[]> {
       await tx`select set_config('gjoremal.sjekket', 'ja', true)`;
       await tx`insert into public.tasks (id, t, w, p, c, m, d, src, done, needs_triage, origin)
         values (${id}, ${`Se gjennom ${rest.length} gjøremål til fra ${String(e.fra_navn || e.fra || "e-posten").slice(0, 60)}`},
-                ${"HVA DU GJØR:\n• Se hvilke av disse som trengs\n\n" + rest.map((o) => "• " + String(o.t).slice(0, 120)).join("\n")},
+                ${"HVA DU GJØR:\n• Se hvilke av disse som trengs\n\n" + rest.slice(0, 100).map((o) => "• " + String(o.t).slice(0, 120)).join("\n") + (rest.length > 100 ? `\n• og ${rest.length - 100} til – se e-posten` : "")},
                 'inn', 'E-post', 10, ${iDag()}, ${sql.json(src)}, false, false, 'claude') on conflict (id) do nothing`;
     });
     await knytt(id, e);

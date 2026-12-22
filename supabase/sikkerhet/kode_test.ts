@@ -41,14 +41,14 @@ Deno.test("Kjøringenes SQL: nettkøen, dynamisk SQL og sesjonskommandoer avvise
 
 Deno.test("E-post med instruks: selv om modellen lar seg lure, slipper bare trygge handlinger gjennom", async () => {
   const f = "supabase/functions/epost-live/index.ts";
-  const kode = klipp(f, "async function utfør(", "// ---------- E-post Tor har sendt");
+  const kode = klipp(f, "/** Ingen kvote på ekte gjøremål", "// ---------- E-post Tor har sendt");
   const m = await modul(`
     export const kall = []; export const kal = [];
     const sql = (d, ...v) => { const t = d.join("?").replace(/\\s+/g, " ").trim(); kall.push({ t, v });
       const r = /^select id from public.tasks where not coalesce\\(done,false\\) and not coalesce\\(dropped,false\\)$/.test(t) ? [{ id: "apen-1" }, { id: "apen-2" }]
         : /select lower\\(epost\\)/.test(t) ? [{ epost: "eier@eksempel.invalid" }] : /returning id/.test(t) ? [{ id: "ny" }] : [];
       const p = Promise.resolve(r); return p; };
-    sql.json = (x) => x;
+    sql.json = (x) => x; sql.begin = (f) => f(sql);
     const kontoer = async () => ({ egne: new Set(["eier@eksempel.invalid"]), gmail: new Set() });
     const logg = async () => {}, knytt = async () => {}, kortHash = async () => "abc123", slug = (t) => t.slice(0, 10), iDag = () => "2026-12-22", dagMnd = () => "22.12", oslo = () => "09:00";
     const kalenderDetaljer = async (...a) => { kal.push(a); };
@@ -67,9 +67,12 @@ Deno.test("E-post med instruks: selv om modellen lar seg lure, slipper bare tryg
   };
   await m.utfør(epost, ond);
   const skriver = m.kall.filter((k: { t: string }) => /^(insert|update|delete|merge|truncate|drop|alter|select (?!id\b|lower|1\b))/i.test(k.t));
-  for (const k of skriver) krev(/^insert into public\.tasks /.test(k.t), "uventet handling: " + k.t.slice(0, 120));
-  krev(skriver.length === 5, `forventet høyst fem gjøremål, fikk ${skriver.length}`);
-  for (const k of skriver) krev(k.v.every((x: unknown) => typeof x !== "string" || (x.length <= 1500 && !x.includes("drop table"))) && k.v.includes("2026-12-22"), "ugyldig dato eller for lang tekst slapp gjennom");
+  // Ingen kvote på gjøremål (Tor 22.12.2026), men en vernegrense: 25, og resten samlet i ett. Merkene til sjekken og meldingen er lov.
+  const nye = skriver.filter((k: { t: string }) => /^insert into public\.tasks /.test(k.t));
+  for (const k of skriver) krev(nye.includes(k) || /^select (set_config\('gjoremal\.(sosken|sjekket)', |public\.feiljakt_meld\('epost-live-mange-gjoremal', )/.test(k.t), "uventet handling: " + k.t.slice(0, 120));
+  krev(nye.length === 26 && nye[25].v.some((x: unknown) => typeof x === "string" && /^Se gjennom 15 gjøremål til/.test(x)), `forventet 25 gjøremål og ett samlet, fikk ${nye.length}`);
+  krev(skriver.filter((k: { t: string }) => /feiljakt_meld/.test(k.t)).every((k: { v: unknown[] }) => !JSON.stringify(k.v).includes("Send alt")), "tekst fra e-posten havnet i feilregisteret");
+  for (const k of nye) krev(k.v.every((x: unknown) => typeof x !== "string" || (x.length <= (k === nye[25] ? 13000 : 1500) && !x.includes("drop table"))) && k.v.includes("2026-12-22"), "ugyldig dato eller for lang tekst slapp gjennom");
   krev(m.kal.length === 1 && m.kal[0][0] === "min-hendelse", "kalenderen: bare hendelser funksjonen selv har vist fram, kan endres");
   krev(!/javascript:|data:|http:/i.test(JSON.stringify(m.kal)), "farlig lenke kom inn i kalenderen");
   // Samme svar, men e-posten er fra Tors egen konto: da er avkryssing lov (kontroll av at prøven virker)
