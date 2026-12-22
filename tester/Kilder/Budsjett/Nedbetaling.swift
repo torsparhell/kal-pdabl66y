@@ -1,0 +1,1 @@
+../../../budsjett-ios/Budsjett/Nedbetaling.swift

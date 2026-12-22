@@ -1,0 +1,1 @@
+../../../gjoreliste-ios/GjorelisteDel/DelModell.swift

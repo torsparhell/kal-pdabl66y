@@ -2,7 +2,7 @@
 """Vakt over byggejobbene: flytter en kjøring når anslaget ikke holdt (12.12.2026, begge veier fra 22.12.2026).
 
   * Fra Macen til GitHub: Macen sovnet (ingen Mac-runner på nett), bygget står stille, eller køen på Macen ble mye lengre enn anslått.
-  * Fra GitHub til Macen: jobben har stått i GitHubs kø lenger enn anslått, og Macen er ledig. (22.12.2026 sto ti prøvebygg i over
+  * Fra GitHub til Macen: jobben har stått i GitHubs kø lenger enn anslått, og Macen rekker det før. (22.12.2026 sto ti prøvebygg i over
     en time hos GitHub mens Macen var ledig.)
 Flytting = kjøringen startes på nytt (workflow_dispatch); «concurrency» avbryter denne. Et prøvebygg tar bare med appene som
 ikke er grønne ennå. Høyst én flytting: vakta går bare når velg-maskin.py sier flytt=ja, og det sier den aldri om et flyttet
@@ -25,8 +25,8 @@ SJEKK = 45        # sek
 MAKS_TID = 70     # min
 
 
-def vurder(jobber, anslag, mac_paa, mac_ledig, borte, gikk):
-    """Skal kjøringen flyttes nå? Gir ("mac"|"github", grunn), "ferdig" eller None (se på nytt senere).
+def vurder(jobber, anslag, mac_paa, borte, gikk):
+    """Skal kjøringen flyttes nå? Gir ("github", grunn), ("mac?"|"github?", grunn) når det må regnes på, "ferdig" eller None.
     jobber: [{"sted", "status", "alder" (min siden den startet, eller siden den ble satt i kø), "laster_opp"}].
     anslag: {"mac", "github"}. borte: min uten Mac på nett. gikk: min siden vakta startet."""
     if jobber and all(j["status"] == "completed" for j in jobber):
@@ -43,9 +43,8 @@ def vurder(jobber, anslag, mac_paa, mac_ledig, borte, gikk):
     if mac and not gaar and mac_paa and gikk >= anslag["mac"] + MAC_FOR_SENT:
         return "github?", f"har stått {gikk:.0f} min i kø på Macen (anslått {anslag['mac']:.0f})"
     gh = [j for j in aapne if j["sted"] == "github" and j["status"] != "in_progress"]
-    if gh and mac_ledig and max(j["alder"] for j in gh) >= anslag["github"] + GH_FOR_SENT:
-        return "mac", (f"har stått {max(j['alder'] for j in gh):.0f} min i kø hos GitHub (anslått {anslag['github']:.0f}) "
-                       "mens Macen er ledig")
+    if gh and mac_paa and max(j["alder"] for j in gh) >= anslag["github"] + GH_FOR_SENT:
+        return "mac?", f"har stått {max(j['alder'] for j in gh):.0f} min i kø hos GitHub (anslått {anslag['github']:.0f})"
     return None
 
 
@@ -53,20 +52,18 @@ _kø = {"tid": 0.0, "t": None}
 
 
 def macen():
-    """(på nett, ledig). Svarer ikke GitHub på runner-lista, leses det ut av jobblista (høyst hvert tredje minutt):
+    """Er Macen på nett? Svarer ikke GitHub på runner-lista, leses det ut av jobblista (høyst hvert tredje minutt):
     på = den bygger noe nå, eller ingen venter på den. Da merkes en Mac som sover, ved at køen står og ingen bygger."""
     try:
-        m = M.macer()
-        return bool(m), any(not r["busy"] for r in m)
+        return bool(M.macer())
     except Exception:  # noqa: BLE001
         try:
             if time.time() - _kø["tid"] > 170:
                 _kø.update(tid=time.time(), t=M.tilstand())
             t = _kø["t"]
-            m = M.macer_fra_jobber(t)
-            return bool(t["mac_gaar"]) or not t["mac_ko"], bool(m) and not t["mac_gaar"] and not t["mac_ko"]
+            return bool(t["mac_gaar"]) or not t["mac_ko"]
         except Exception:  # noqa: BLE001
-            return True, False
+            return True
 
 
 def egne_jobber():
@@ -90,12 +87,41 @@ def foran():
         return 0
 
 
+def igjen_av(jobber):
+    prove = bool(os.environ.get("APPER"))
+    return ([j["navn"].replace("kompiler ", "") if prove else os.environ["WORKFLOW"][:-4] for j in jobber if j["status"] != "completed"],
+            "prove" if prove else "full")
+
+
+def gjenstaar_hos_github(ko, ventet):
+    """Hvor lenge til i GitHubs kø. Er vi over tiden de andre ventet, vet ingen – regn med minst fem minutter til."""
+    return max(5.0, ko - ventet)
+
+
+def mac_raskere(jobber):
+    """Blir det som gjenstår ferdig på Macen klart før GitHub engang begynner på det?"""
+    t = M.tilstand()
+    try:
+        macer = M.macer()
+    except Exception:  # noqa: BLE001
+        macer = M.macer_fra_jobber(t)
+    if not macer:
+        return False
+    apper, slag = igjen_av(jobber)
+    tab = M.tabell()
+    ledig = M.ledig_fra(t["mac_gaar"], t["mac_ko"], len(macer))
+    ferdig = ledig[0] + sum(M.varighet(a, slag, tab, t["ferske"])[0] for a in apper) / len(macer) + 1
+    ventet = max(j["alder"] for j in jobber if j["sted"] == "github" and j["status"] not in ("completed", "in_progress"))
+    rest = gjenstaar_hos_github(M.github_ko(t["ventet"], t["i_ko"]), ventet)
+    print(f"  på Macen ferdig om ca. {ferdig:.0f} min, hos GitHub minst {rest:.0f} min til i kø", flush=True)
+    return ferdig < rest
+
+
 def github_raskere(jobber):
     """Er GitHub klart raskere enn å bli stående i kø på Macen?"""
-    prove = bool(os.environ.get("APPER"))
-    igjen = [j["navn"].replace("kompiler ", "") if prove else os.environ["WORKFLOW"][:-4] for j in jobber if j["status"] != "completed"]
+    igjen, slag = igjen_av(jobber)
     t = M.tilstand()
-    bare_gh = max(x[1] for x in M.plan(igjen, "prove" if prove else "full", t, []).values())
+    bare_gh = max(x[1] for x in M.plan(igjen, slag, t, []).values())
     # Våre egne jobber står alt i køen på Macen, så summen av køen er tiden til de er ferdige der
     return bare_gh + 3 < M.ledig_fra(t["mac_gaar"], t["mac_ko"], max(1, len(M.macer())))[-1]
 
@@ -123,15 +149,15 @@ def main():
     while (time.time() - start) / 60 < MAKS_TID:
         try:
             jobber = egne_jobber()
-            paa, ledig = macen()
+            paa = macen()
         except Exception as e:  # noqa: BLE001
             print(f"(fikk ikke svar: {type(e).__name__}: {e})", flush=True)
             time.sleep(SJEKK * 2)
             continue
         print(f"{(time.time() - start) / 60:.0f} min: " + ", ".join(f"{j['navn']} {j['sted']} {j['status']} {j['alder']:.0f}" for j in jobber
-              if j["status"] != "completed") + f" · Macen {'ledig' if ledig else 'opptatt' if paa else 'borte'}", flush=True)
+              if j["status"] != "completed") + f" · Macen {'på' if paa else 'borte'}", flush=True)
         borte_siden = None if paa else (borte_siden or time.time())
-        svar = vurder(jobber, anslag, paa, ledig, (time.time() - borte_siden) / 60 if borte_siden else 0, (time.time() - start) / 60)
+        svar = vurder(jobber, anslag, paa, (time.time() - borte_siden) / 60 if borte_siden else 0, (time.time() - start) / 60)
         if svar == "ferdig":
             print("Byggejobbene er ferdige – vakta gir seg.")
             return
@@ -139,11 +165,13 @@ def main():
             til, grunn = svar
             if til == "github?":
                 til = "github" if github_raskere(jobber) else None
-            elif til == "mac":
-                time.sleep(20 * min(6, foran()))
-                jobber = egne_jobber()          # kan ha startet imens, eller en annen tok Macen
-                igjen = vurder(jobber, anslag, *macen(), 0, 0)
-                til = "mac" if isinstance(igjen, tuple) and igjen[0] == "mac" else None
+            elif til == "mac?":
+                time.sleep(15 * min(6, foran()))
+                jobber = egne_jobber()          # kan ha startet imens
+                igjen = vurder(jobber, anslag, macen(), 0, 0)
+                til = "mac" if isinstance(igjen, tuple) and igjen[0] == "mac?" and mac_raskere(jobber) else None
+                if not til:
+                    time.sleep(90)
             if til:
                 flytt(til, jobber)
                 print(f"::warning title=Flyttet::Kjøringen {grunn} – startet på nytt {'på Macen' if til == 'mac' else 'hos GitHub'} (denne avbrytes).")
@@ -162,11 +190,13 @@ def selvtest():
             feil.append(navn)
     j = lambda sted, status, alder=0, opp=False: {"sted": sted, "status": status, "alder": alder, "laster_opp": opp}
     a = {"mac": 2, "github": 3}
-    v = lambda jobber, paa=True, ledig=False, borte=0, gikk=0: vurder(jobber, a, paa, ledig, borte, gikk)
-    sjekk("i GitHubs kø 6 min (anslått 3), Macen ledig: flytt", v([j("github", "queued", 6)], ledig=True), "mac")
-    sjekk("i GitHubs kø 4 min: vent litt til", v([j("github", "queued", 4)], ledig=True), None)
-    sjekk("i GitHubs kø lenge, Macen opptatt: vent", v([j("github", "queued", 40)]), None)
-    sjekk("bygger hos GitHub: ikke flytt", v([j("github", "in_progress", 20)], ledig=True), None)
+    v = lambda jobber, paa=True, borte=0, gikk=0: vurder(jobber, a, paa, borte, gikk)
+    sjekk("i GitHubs kø 6 min (anslått 3): regn på Macen", v([j("github", "queued", 6)]), "mac?")
+    sjekk("i GitHubs kø 4 min: vent litt til", v([j("github", "queued", 4)]), None)
+    sjekk("i GitHubs kø lenge, Macen av: vent", v([j("github", "queued", 40)], paa=False), None)
+    sjekk("bygger hos GitHub: ikke flytt", v([j("github", "in_progress", 20)]), None)
+    sjekk("køen er 80 min, vi har ventet 3: 77 igjen", gjenstaar_hos_github(80, 3), 77)
+    sjekk("over tiden de andre ventet: minst fem til", gjenstaar_hos_github(1, 6), 5)
     sjekk("Macen sovnet mens jobben sto i kø", v([j("mac", "queued", 4)], paa=False, borte=3), "github")
     sjekk("Macen sovnet midt i bygget", v([j("mac", "in_progress", 9)], paa=False, borte=4), "github")
     sjekk("Macen sovnet midt i opplastingen: rør den ikke", v([j("mac", "in_progress", 9, True)], paa=False, borte=9), None)
