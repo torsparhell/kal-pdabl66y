@@ -9,8 +9,8 @@ import MetricKit
 /// Måletall (22.12.2026): MetricKit leverer også ett sett tall per døgn – oppstartstid, hengetid, andel hakking ved
 /// rulling og hvor ofte systemet avsluttet appen i bakgrunnen (og hvorfor). De lagres samme sted med
 /// `data.type = "metrikk"`, så virkningen av ytelsesrettinger kan måles. Bare tall: posisjons-, nett- og
-/// mobilnettdelene og appens egne målepunkter tas bort før sending. **Jobb sender ikke måletall** (løftet i
-/// jobb-ios/Jobb/Personvern.swift: bare anonyme krasjrapporter) – databasen avviser dem også.
+/// mobilnettdelene og appens egne målepunkter tas bort før sending. **Jobb bruker ikke denne klassen** (Tor 22.12.2026:
+/// Jobb sender ingenting til Tors server) – databasen avviser også alt med app = jobb.
 public final class Krasjrapport: NSObject, MXMetricManagerSubscriber, @unchecked Sendable {
     static let shared = Krasjrapport()
     private var app = ""
@@ -43,7 +43,7 @@ public final class Krasjrapport: NSObject, MXMetricManagerSubscriber, @unchecked
         Task.detached(priority: .background) { await self.sendLagrede() }
     }
 
-    /// Appene som ikke skal sende måletall
+    /// Appene som aldri skal sende måletall (Jobb kaller ikke start() lenger; dette er et ekstra vern)
     private static let utenMaaletall: Set<String> = ["jobb"]
     /// Deler av måletallene som ikke trengs for å måle fart, og som sier noe om bruk (hvor lenge posisjon er
     /// brukt, hvor mye nett over wifi/mobil, mobildekning) eller har navn appen selv har satt
