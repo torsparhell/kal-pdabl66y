@@ -40,7 +40,7 @@ Apple stopper **hele kontoen** i et døgn ved ca. 150 opplastinger siste 24 time
 - **Samling** (kodegjennomgang, eller av seg selv over 80): høyst én opplasting per utgave per time, nyeste kode vinner. Bryter: `opplasting.py samling på` / `samling av` (av seg selv etter et døgn). Agenter pusher med `[skip ci]` etter grønt prøvebygg og starter aldri opplastinger; hovedchatten sender samlet.
 - **Over 110:** bare det Tor har bestilt (`[bestilt]` i commit-meldingen) eller som haster (`[haster]`), eller et bygg startet for hånd.
 - **Apple sier stopp:** kjøringen blir grønn med «Venter på Apple». Ikke rett, push eller start på nytt. Køen (`opplasting-ko.yml`) bygger og prøver én utgave i timen, og sender resten når den går gjennom.
-- Koden kompileres alltid. Feiler sperren, lastes det opp som før. Elisabeths Android-apper går til Google og er ikke med. Endrer du reglene: `opplasting.py --selvtest`.
+- Koden kompileres alltid. Feiler sperren, lastes det opp som før. Elisabeths apper er ikke med (Google). Endrer du reglene: `opplasting.py --selvtest`.
 
 ## Prøvebygg før push (Tor 18.12.2026: «sett opp prøvebuilds for alt mac og iphone»)
 Kodefeil i iPhone- og Mac-appene ble først funnet etter et helt bygg (10–20 min per runde). Nå kompileres endringen først:
@@ -79,9 +79,9 @@ Etter gjennomgang av byggene 3.12.2026: flytting til delt kode brakk Almanakk og
 - Rydd ikke DerivedData på Macen mellom bygg; det er det som gjør den rask. Steget «Rydd arkiv og eksport» sletter arkiv og eksport etter hvert bygg.
 - Bruk aldri `sudo` i Apple-workflowene (Macen har ikke passordløs sudo).
 - **Apper som må signeres lokalt** (Gjøreliste iOS, app-grupper): på Macen lager bygget en midlertidig nøkkelring som standard, Xcode lager et ferskt utviklersertifikat der, og `.github/scripts/mac-signering.py` trekker det tilbake etter bygget (og gamle «for this machine»-sertifikater uten nøkkel, men bare når de har byggemerke – se over). Standard-nøkkelringen settes tilbake etterpå. `.github/scripts/mac-nokkelring.sh` rydder bort gjenglemte bygg-nøkkelringer før og etter bygget, og en vakt i bakgrunnen setter pålogging tilbake etter en time hvis bygget ble drept før oppryddingen (3.12.2026: en gjenglemt «bygg» fikk Macen til å be Tor om et passord ingen kjenner). Under bygget står pålogging i søkelisten etter bygg-nøkkelringen, så Macens egne tjenester finner sine ting der i stedet for å spørre etter bygg-passordet (4.12.2026). Derfor sletter `mac-nokkelring.sh rydd-login` døde (tilbakekalte/utløpte) utviklersertifikater fra pålogging før hvert bygg. De andre appene arkiveres usignert og trenger ingen sertifikater på Macen.
-- Sover Macen midt i et bygg, feiler det: kjør det på nytt (går til GitHub hvis Macen er borte).
+- **Stoppet byggetjeneste (22.12.2026):** prøvebygg på Macen starter den (`mac-tjeneste.py`), men aldri en stoppet med `svc.sh stop`. Ellers må Tor: `cd ~/actions-runner && ./svc.sh stop`, så `./svc.sh start` (`torsmbp-2`: `~/actions-runner-2`).
 - **Vakta `mac-vakt` (12.12.2026, begge veier fra 22.12.2026):** holder ikke anslaget, starter `mac-vakt.py` kjøringen på nytt på den andre maskinen, og `concurrency` avbryter den gamle. Høyst én flytting per kjøring, og aldri når opplastingen til TestFlight er i gang.
   - **Macen → GitHub:** Mac-runneren er borte i 3 min (sovnet, også midt i bygget, Tor 13.12.2026), jobben har gått i 30 min, eller køen på Macen ble mye lengre enn anslått.
   - **GitHub → Macen:** jobben har stått over 2 min lenger i GitHubs kø enn anslått, og Macen rekker det før.
   - **Flyttes aldri til Macen:** `[ikke-mac]`, og bygg som opplastingskøen eller en planlagt jobb har startet (ingen har sjekket om Tor sitter i møte).
-  - Endrer du reglene: `velg-maskin.py --selvtest` og `mac-vakt.py --selvtest`. Byggejobbene har `timeout-minutes: 45`.
+  - Endrer du reglene: kjør skriptene med `--selvtest`.

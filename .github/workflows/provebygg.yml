@@ -103,6 +103,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Har den andre byggetjenesten på Macen stoppet, startes den (22.12.2026: torsmbp sto i elleve dager uten at noen så det)
+      - name: Start en stoppet byggetjeneste på Macen
+        if: runner.environment == 'self-hosted'
+        continue-on-error: true
+        timeout-minutes: 2
+        run: python3 .github/scripts/mac-tjeneste.py
+
       - name: Designsjekk
         if: endsWith(matrix.app.app, '-ios')
         run: python3 .github/scripts/design-sjekk.py ${{ matrix.app.app }}
