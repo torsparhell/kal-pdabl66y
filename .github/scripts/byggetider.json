@@ -18,7 +18,8 @@
   "mote-mac": [0.5, 2.2],
   "regnskap-ios": [1.4, 5.6],
   "regnskap-mac": [1.9, 9.0],
-  "ro-ios": [0.3, 1.0]
+  "ro-ios": [0.3, 1.0],
+  "tester": [2.0, 8.0]
  },
  "full": {
   "almanakk-ios": [2.3, 8.9],

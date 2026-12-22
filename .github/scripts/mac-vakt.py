@@ -100,12 +100,18 @@ def github_raskere(jobber):
     return bare_gh + 3 < M.ledig_fra(t["mac_gaar"], t["mac_ko"], max(1, len(M.macer())))[-1]
 
 
+def edge_uferdig():
+    """Edge-testene går på Linux og avbrytes med resten når kjøringen flyttes. Var de ikke grønne, må de kjøres på nytt."""
+    return any(j["name"].endswith("edge-tester") and j.get("conclusion") not in ("success", "skipped")
+               for j in M.hent(f"/actions/runs/{os.environ['RUN_ID']}/jobs?per_page=100")["jobs"])
+
+
 def flytt(til, jobber):
     data = {"ref": os.environ.get("REF") or "main"}
     if os.environ.get("APPER"):
         gronne = {j["navn"].replace("kompiler ", "") for j in jobber if j["konklusjon"] == "success"}
         merke = ["self-hosted", "macOS", "ARM64"] if til == "mac" else "xcode-27"
-        data["inputs"] = {"apper": json.dumps([{**a, "runs_on": merke} for a in json.loads(os.environ["APPER"]) if a["app"] not in gronne])}
+        data["inputs"] = {"edge": "true" if edge_uferdig() else "false", "apper": json.dumps([{**a, "runs_on": merke} for a in json.loads(os.environ["APPER"]) if a["app"] not in gronne])}
     urllib.request.urlopen(urllib.request.Request(
         f"{M.API}/actions/workflows/{os.environ['WORKFLOW']}/dispatches", data=json.dumps(data).encode(), method="POST",
         headers={"Accept": "application/vnd.github+json", "User-Agent": "mac-vakt", "Authorization": "Bearer " + os.environ["ACTIONS_TOKEN"]}), timeout=20)
@@ -122,6 +128,8 @@ def main():
             print(f"(fikk ikke svar: {type(e).__name__}: {e})", flush=True)
             time.sleep(SJEKK * 2)
             continue
+        print(f"{(time.time() - start) / 60:.0f} min: " + ", ".join(f"{j['navn']} {j['sted']} {j['status']} {j['alder']:.0f}" for j in jobber
+              if j["status"] != "completed") + f" · Macen {'ledig' if ledig else 'opptatt' if paa else 'borte'}", flush=True)
         borte_siden = None if paa else (borte_siden or time.time())
         svar = vurder(jobber, anslag, paa, ledig, (time.time() - borte_siden) / 60 if borte_siden else 0, (time.time() - start) / 60)
         if svar == "ferdig":
@@ -132,7 +140,7 @@ def main():
             if til == "github?":
                 til = "github" if github_raskere(jobber) else None
             elif til == "mac":
-                time.sleep(60 * min(5, foran()))
+                time.sleep(20 * min(6, foran()))
                 jobber = egne_jobber()          # kan ha startet imens, eller en annen tok Macen
                 igjen = vurder(jobber, anslag, *macen(), 0, 0)
                 til = "mac" if isinstance(igjen, tuple) and igjen[0] == "mac" else None

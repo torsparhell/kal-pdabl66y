@@ -50,7 +50,8 @@ Kodefeil i iPhone- og Mac-appene ble først funnet etter et helt bygg (10–20 m
 4. **✗:** rett, commit, kjør `prove.py` igjen. Aldri push til main med rødt prøvebygg. **✓ eller «ingen Apple-apper berørt»:** `git pull --rebase origin main`, øk versjonen, push til main og sett ÉN `send_later` som før (signering og opplasting kan fortsatt feile).
 5. **Ikke ferdig innen tiden** (Macen opptatt) eller grenen kunne ikke pushes: push til main som før.
 6. I møter: skriv `[ikke-mac]` i commit-meldingen før `prove.py`, så kompilerer prøvebygget på GitHub.
-7. Moonbum (`voidlink-ios`) og Brev for Windows prøvebygges ikke her (Moonbums kode ligger i forken; Windows har sitt eget bygg).
+7. **Tester (Tor 22.12.2026):** prøvebygget kjører også testene av regnereglene i det du har endret (`tester/`; Edge på Linux). Rødt: rett koden, aldri testen, med mindre Tor har endret regelen. Retter du en regnefeil, legg til en test som er rød uten rettingen.
+8. Moonbum (`voidlink-ios`) og Brev for Windows prøvebygges ikke her (Moonbums kode ligger i forken; Windows har sitt eget bygg).
 
 ## Én sjekk per chat, ingen dørklokke (Tor 15.12.2026)
 Bakgrunn: 15.12.2026 gikk det 28 byggesjekker på én time for to–tre push (hver chat sjekket selv, ofte hvert 2.–3. minutt). Dørklokke-ordningen samme dag virket ikke: å lage, slå av eller ringe på påminnelser i andre chatter krever godkjenning fra Tor, og han er sjelden i chatten da. Derfor brukes bare det som alltid går uten spørsmål: **én vanlig `send_later` i chatten som pushet.**
