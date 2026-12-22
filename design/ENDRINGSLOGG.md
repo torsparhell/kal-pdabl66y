@@ -1268,3 +1268,6 @@ Hele beskrivelsen: `brev-windows/DESIGN.md` «Ni ting uten skisse». Ikke prøvd
 - Poeng (15, én gang per dag) gis nå av databasen når Tor krysser av siste vare, uansett app eller nettside, med riktig antall («Handlet 4 ting»). Angre tar dem tilbake. Før: bare i Gjøreliste-appen, og alltid «Handlet 1 ting».
 - Raden «Handle N ting» i Gjøreliste dukket aldri opp (lista ble aldri hentet) – rettet i 1.6.10 / 1.2.10.
 - «Handlet» og tidligere kjøp hentes høyst hvert tiende minutt; «Ny vare» på nett bytter ikke lenger ut tekstfeltet mens man skriver. Ikke noe annet endret på skjermen.
+
+## 22.12.2026 – Uavhengig kontroll: Møter 0.8.56 / 0.4.53, Budsjett 0.4.7 / 1.0.13, Jobb 0.4.46, Ro 0.1.9
+- Ingen skjermer, knapper eller menyer er flyttet. **Endrer oppførsel:** Møter: Angre etter markering i et dokument tar bort bare den siste markeringen. Budsjett: står du i inneværende måned, åpner appen i den nye måneden etter et månedsskifte. Angre: revert commitene «… uavhengig kontroll 22.12».

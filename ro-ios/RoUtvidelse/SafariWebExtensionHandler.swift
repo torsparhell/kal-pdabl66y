@@ -12,9 +12,12 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
         let melding = item?.userInfo?[SFExtensionMessageKey] as? [String: Any] ?? [:]
         RoLager.merkSett()
 
-        var lagret = RoLager.innstillinger()
-        var feil: String?
-        if melding["type"] as? String == "lagre",
+        // Kan ikke innstillingene leses, lagres heller ingenting over dem – da kunne blokkeringslista bli borte
+        // (kontroll 2026-12-22-ko-ro-2). Utvidelsen beholder endringen og sender den ved neste synk.
+        let lest = RoLager.lesInnstillinger()
+        var lagret = lest.innst
+        var feil = lest.feil
+        if feil == nil, melding["type"] as? String == "lagre",
            let innst = melding["innst"],
            JSONSerialization.isValidJSONObject(innst),
            let data = try? JSONSerialization.data(withJSONObject: innst),
