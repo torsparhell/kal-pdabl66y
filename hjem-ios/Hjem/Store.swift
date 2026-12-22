@@ -115,10 +115,11 @@ final class Store: ObservableObject {
         while sender { try? await Task.sleep(for: .milliseconds(200)) }
         await sendVentende()
         let handleSendt = await HandleLager.felles.sendForUtlogging()
-        return ventende.isEmpty && handleSendt
+        let gjoremalSendt = await MacData.shared.sendForUtlogging()
+        return ventende.isEmpty && handleSendt && gjoremalSendt
     }
     /// Handlelista har sin egen kø (felles/Handle), som også tømmes ved utlogging (kontroll 22.12.2026)
-    private var antallVentende: Int { ventende.count + HandleLager.felles.antallVenter }
+    private var antallVentende: Int { ventende.count + HandleLager.felles.antallVenter + MacData.shared.antallVenter }
     var harVentende: Bool { antallVentende > 0 }
     /// «1 endring» / «3 endringer» – til knappene i valgboksen
     var ventendeTekst: String { antallVentende == 1 ? "1 endring" : "\(antallVentende) endringer" }
@@ -390,6 +391,9 @@ final class Store: ObservableObject {
         if r.liste == "handle" {
             withAnimation(.snappy) { angreRad = nil }
             if HandleLager.felles.angre?.vare.id == r.id { HandleLager.felles.angreSiste() }
+            // Er en annen vare krysset av imens, er slettingen alt på vei: da legges varen på lista på nytt. Før gjorde
+            // «Angre» ingenting (kontroll 22.12.2026).
+            else { HandleLager.felles.leggTil(r.tekst) }
             return
         }
         withAnimation(.snappy) { angreRad = nil; if !liste.contains(where: { $0.id == r.id }) { liste.append(r) } }
@@ -459,6 +463,7 @@ final class Store: ObservableObject {
         innlogget = false
         liste = []; beskjeder = []; ventende = []; oppdatert = nil; angreRad = nil; angreBeskjed = nil
         HandleLager.felles.tomAlt()
+        MacData.shared.tom()   // gjøremål, sparing og avkryssingen i angre-boblen hører til kontoen (kontroll 22.12.2026)
         HjemCache.slett()
     }
 }

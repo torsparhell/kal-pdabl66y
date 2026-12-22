@@ -350,7 +350,7 @@ async function lastOppgaver(){
   const fest=fo.ids||[];const visHjem=fo.hjem!==false;
   const deler=[];
   if(fest.length)deler.push("id.in.("+fest.map(i=>'"'+String(i).replace(/"/g,"")+'"').join(",")+")");
-  if(visHjem)deler.push("and(p.eq.hjem,d.lte."+idag()+")");
+  if(visHjem)deler.push("and(p.eq.hjem,d.lte."+idag()+",or(e.is.null,next.is.null,next.lte."+idag()+"))"); /* gjentakende står ferdig til neste dato, ellers kom det tilbake etter avkryssing (kontroll 22.12.2026, likt appene) */
   /* Avkryssinger som ikke rakk fram (siden ble lukket, uten nett), sendes først (fl-hjem-01) */
   for(const id of FULLFOR_VENT.slice())if(id!==FULLFOR_BOBLE)await sendFullforing(id);
   if(!deler.length){D.oppgaver=[];return}
@@ -683,17 +683,21 @@ function markerSett(antall){
    nettleseren, så en avkryssing som ikke rakk fram, sendes ved neste åpning. FULLFOR_BOBLE: den som kan angres nå.
    FULLFOR_SENDES: samme gjøremål sendes aldri to ganger samtidig. */
 let FULLFOR_VENT=[].concat(LS.get("fullforVent",null)||[]),FULLFOR_BOBLE=null;const FULLFOR_SENDES=new Set();
-function fullforHusk(id,vent){FULLFOR_VENT=FULLFOR_VENT.filter(x=>x!==id);if(vent)FULLFOR_VENT.push(id);LS.set("fullforVent",FULLFOR_VENT)}
-async function sendFullforing(id,o){
+/* «nøkkel|tidspunkt» per avkryssing: kom den fram uten at svaret kom tilbake (siden ble lukket), kjenner databasen igjen
+   nøkkelen når den sendes på nytt, og dagen er den han krysset av på (kontroll 22.12.2026, likt appene). */
+let FULLFOR_NOKLER=LS.get("fullforNokler",null)||{};
+function fullforHusk(id,vent){if(vent)FULLFOR_NOKLER[id]=(crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random())+"|"+new Date().toISOString();else delete FULLFOR_NOKLER[id];LS.set("fullforNokler",FULLFOR_NOKLER);FULLFOR_VENT=FULLFOR_VENT.filter(x=>x!==id);if(vent)FULLFOR_VENT.push(id);LS.set("fullforVent",FULLFOR_VENT)}
+async function sendFullforing(id,o,merke){
   if(FULLFOR_BOBLE===id)FULLFOR_BOBLE=null;
   if(FULLFOR_SENDES.has(id))return;FULLFOR_SENDES.add(id);
-  try{await sendFullforingNa(id,o)}finally{FULLFOR_SENDES.delete(id)}
+  try{await sendFullforingNa(id,o,merke||FULLFOR_NOKLER[id])}finally{FULLFOR_SENDES.delete(id)}
 }
-async function sendFullforingNa(id,o){
-  const{error}=await sb.rpc("hjem_fullfor_oppgave",{p_id:id});
+async function sendFullforingNa(id,o,merke){
+  const[p_nokkel,p_tid]=(merke||"").split("|");
+  const{error}=await sb.rpc("hjem_fullfor_oppgave",p_tid?{p_id:id,p_nokkel,p_tid}:{p_id:id});
   if(error&&feilKode(error)==="uten nett")return; // står igjen og sendes ved neste henting
   fullforHusk(id,false);
-  if(error){if(o&&!D.oppgaver.some(x=>x.id===id)){D.oppgaver.push(o);oppdater(["gjoremal","husk"])}feilStatus("Gjørelista",error,()=>sendFullforing(id,o))}
+  if(error){if(o&&!D.oppgaver.some(x=>x.id===id)){D.oppgaver.push(o);oppdater(["gjoremal","husk"])}feilStatus("Gjørelista",error,()=>sendFullforing(id,o,merke))}
 }
 function fullforOppgave(id){
   const o=D.oppgaver.find(x=>x.id===id);if(!o)return;const plass=D.oppgaver.indexOf(o);D.oppgaver=D.oppgaver.filter(x=>x!==o);haptikk();oppdater(["gjoremal","husk"]);
@@ -1075,6 +1079,8 @@ $("innstknapp").onclick=()=>{
       angreBoble("Flisene er tilbakestilt",()=>{},()=>{FLISER=for_;lagreLayout();tegnRute();lastAlt()})};
     sb.auth.getUser().then(({data})=>{const el=bg.querySelector("#ikonto");if(el&&data.user)el.textContent=data.user.email});
     bg.querySelector("#iut").onclick=async()=>{
+      /* Det som står i angre-boblen, sendes mens innloggingen finnes (kontroll 22.12.2026) */
+      if(angreVent)angreVent.utfor();if(bobleVent)bobleVent.na();for(let i=0;i<50&&FULLFOR_SENDES.size;i++)await new Promise(r=>setTimeout(r,100));await sendKo().catch(()=>{});
       /* Handlelista tømmes ved utlogging: det som venter, sendes først. Går det ikke, logges det ikke ut (kontroll 22.12.2026) */
       if(window.Handle&&Handle.venter()&&!(await Handle.sendAlt())){status("Endringene kunne ikke sendes nå. Du er fortsatt logget inn.",6000);return}
       try{localStorage.removeItem("hjem-cache")}catch(e){}if(window.Handle)Handle.tom();await sb.auth.signOut({scope:"local"});/* bare denne nettleseren – uten scope ble alle enhetene på kontoen logget ut */location.reload()};

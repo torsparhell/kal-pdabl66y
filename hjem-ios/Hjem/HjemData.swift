@@ -121,7 +121,7 @@ final class MacData: ObservableObject {
     static let shared = MacData()
 
     /// Ved utlogging: sparesaldo, julegaver, gjøremål og lys skal ikke bli stående på skjermen
-    func tom() { oppgaver = []; sparing = .henter; jul = .henter; ha = .henter; sparemal = []; festede = Festede() }
+    func tom() { angreOppgave = nil; ventendeFullfor = []; oppgaver = []; sparing = .henter; jul = .henter; ha = .henter; sparemal = []; festede = Festede() }
 
     @Published var oppgaver: [Oppgave] = []
     @Published var festede = Festede()
@@ -142,7 +142,8 @@ final class MacData: ObservableObject {
     /// `alt`: Mac og iPad-veggen henter alt. iPhone henter bare innstillinger og gjøremål (antallet står i lista);
     /// sparing, julegaver, Huset og kalenderen hentes når siden åpnes (kodegjennomgang 21.12.2026, gk-hjem-23).
     /// Julegavearket (Google) og sparingen hentes høyst hvert 5. minutt, Home Assistant hvert gang (gk-hjem-07).
-    func lastAlt(alt: Bool = true) async {
+    /// `trykk`: Tor trykket selv på Oppdater – da hentes Home Assistant alltid (kontroll 22.12.2026).
+    func lastAlt(alt: Bool = true, trykk: Bool = false) async {
         guard API.shared.isLoggedIn else { return }
         await lastInnstillinger()
         guard alt else { await lastOppgaver(); return }
@@ -152,7 +153,7 @@ final class MacData: ObservableObject {
         async let b: Void = lastTreg(tregt)
         // Home Assistant høyst hvert minutt i de faste rundene (før hvert 20. sekund på Mac, yt-hjem-2). Etter et trykk
         // på en bryter henter visningene status selv.
-        let haNa = Date().timeIntervalSince(sistHA) >= 55
+        let haNa = trykk || Date().timeIntervalSince(sistHA) >= 55
         if haNa { sistHA = Date() }
         async let c: Void = lastHAHvis(haNa)
         async let e: Void = lastKalender()
@@ -191,7 +192,11 @@ final class MacData: ObservableObject {
         if !festede.ids.isEmpty {
             deler.append("id.in.(" + festede.ids.map { "\"\($0.replacingOccurrences(of: "\"", with: ""))\"" }.joined(separator: ",") + ")")
         }
-        if festede.hjem != false { deler.append("and(p.eq.hjem,d.lte.\(Dato.idag))") }
+        if festede.hjem != false {
+            // Et gjentakende gjøremål står ferdig til neste dato (`next`), som i Gjøreliste. Uten den sjekken kom det tilbake
+            // ved neste henting etter avkryssing og kunne føres to ganger (kontroll 22.12.2026)
+            deler.append("and(p.eq.hjem,d.lte.\(Dato.idag),or(e.is.null,next.is.null,next.lte.\(Dato.idag)))")
+        }
         // Avkryssinger som ikke rakk fram før appen ble lukket eller mistet nettet, sendes først (fl-hjem-01)
         for id in ventendeFullfor where id != angreOppgave?.id { await sendFullforing(id: id, tittel: nil) }
         guard !deler.isEmpty else { oppgaver = []; return }
@@ -326,7 +331,10 @@ final class MacData: ObservableObject {
     func fullfor(_ o: Oppgave) async {
         let forrige = angreOppgave
         withAnimation(.snappy) { oppgaver.removeAll { $0.id == o.id }; angreOppgave = o }
-        if !ventendeFullfor.contains(o.id) { ventendeFullfor.append(o.id) }
+        if !ventendeFullfor.contains(o.id) {
+            ventendeFullfor.append(o.id)
+            fullforNokler[o.id] = UUID().uuidString.lowercased() + "|" + Dato.iso()
+        }
         if let forrige, forrige.id != o.id { Task { await sendFullforing(forrige) } }
         try? await Task.sleep(for: .seconds(6))
         guard angreOppgave?.id == o.id else { return }   // angret, eller en ny avkryssing har tatt over
@@ -338,7 +346,25 @@ final class MacData: ObservableObject {
     /// Avkryssinger som ikke har nådd databasen ennå (den i angre-boblen er med), husket på enheten
     private var ventendeFullfor: [String] {
         get { UserDefaults.standard.stringArray(forKey: "hjem.ventendeFullforinger") ?? [] }
-        set { UserDefaults.standard.set(newValue, forKey: "hjem.ventendeFullforinger") }
+        set {
+            UserDefaults.standard.set(newValue, forKey: "hjem.ventendeFullforinger")
+            fullforNokler = fullforNokler.filter { newValue.contains($0.key) }
+        }
+    }
+    /// «nøkkel|tidspunkt» for hver avkryssing. Kom den fram uten at svaret kom tilbake (appen gikk i bakgrunnen), kjenner
+    /// databasen igjen nøkkelen når den sendes på nytt, og dagen er den han krysset av på (kontroll 22.12.2026).
+    private var fullforNokler: [String: String] {
+        get { UserDefaults.standard.dictionary(forKey: "hjem.fullforNokler") as? [String: String] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: "hjem.fullforNokler") }
+    }
+    /// Avkryssinger som ikke er sendt – til valgboksen før utlogging
+    var antallVenter: Int { ventendeFullfor.count }
+    /// Sender alle avkryssingene som venter, også den i angre-boblen, og sier om alle kom fram. Brukes før utlogging.
+    func sendForUtlogging() async -> Bool {
+        while !fullforSendes.isEmpty { try? await Task.sleep(for: .milliseconds(100)) }   // en sending som alt pågår
+        await fullforVentende()
+        for id in ventendeFullfor { await sendFullforing(id: id, tittel: nil) }
+        return ventendeFullfor.isEmpty
     }
     /// Avkryssinger som sendes akkurat nå: samme gjøremål sendes aldri to ganger samtidig (et gjentakende ville fått
     /// dagen to ganger i loggen)
@@ -366,11 +392,14 @@ final class MacData: ObservableObject {
         await sendFullforing(id: o.id, tittel: o.t)
     }
 
-    private func sendFullforing(id: String, tittel: String?) async {
+    private func sendFullforing(id: String, tittel: String?, nokkel: String? = nil) async {
         guard fullforSendes.insert(id).inserted else { return }
         defer { fullforSendes.remove(id) }
+        let merke = nokkel ?? fullforNokler[id]
         do {
-            let body = try JSONSerialization.data(withJSONObject: ["p_id": id])
+            var felter = ["p_id": id]
+            if let d = merke?.split(separator: "|"), d.count == 2 { felter["p_nokkel"] = String(d[0]); felter["p_tid"] = String(d[1]) }
+            let body = try JSONSerialization.data(withJSONObject: felter)
             _ = try await API.shared.rest("POST", "rpc/hjem_fullfor_oppgave", body: body)
             ventendeFullfor.removeAll { $0 == id }
             if let tittel { melding = "«\(tittel)» er krysset av i gjørelista." }
@@ -378,7 +407,7 @@ final class MacData: ObservableObject {
             // Uten nett: avkryssingen står igjen på enheten og sendes ved neste henting
         } catch {
             ventendeFullfor.removeAll { $0 == id }
-            feil("Gjørelista", error, sted: "gjoremal.fullfor") { await MacData.shared.sendFullforing(id: id, tittel: tittel) }
+            feil("Gjørelista", error, sted: "gjoremal.fullfor") { await MacData.shared.sendFullforing(id: id, tittel: tittel, nokkel: merke) }
             await lastOppgaver()
         }
     }
