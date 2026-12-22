@@ -283,7 +283,16 @@ fun MaalSkjerm(d: Data, idag: LocalDate, onTilbake: () -> Unit) {
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(m.navn, Modifier.weight(1f).clickable(onClickLabel = "Endre ${m.navn}") { redigerer = m; nyttNavn = m.navn }.padding(vertical = 12.dp), style = MaterialTheme.typography.bodyLarge)
-                        IconButton(onClick = { Lager.slettMaal(ctx, m.id) }, modifier = Modifier.semantics { contentDescription = "Slett ${m.navn}" }) { Icon(Icons.Filled.Delete, null) }
+                        var spor by remember { mutableStateOf(false) }
+                        IconButton(onClick = { spor = true }, modifier = Modifier.semantics { contentDescription = "Slett ${m.navn}" }) { Icon(Icons.Filled.Delete, null) }
+                        // Samme valgboks som «Slett vane»: målet og hele historikken forsvinner (gk 21.12.2026, funn vaner-2).
+                        if (spor) AlertDialog(
+                            onDismissRequest = { spor = false },
+                            title = { Text("Slette «${m.navn}»?") },
+                            text = { Text("Målet og alle dagene du har gjort det, blir borte. Dette kan ikke angres.") },
+                            confirmButton = { TextButton(onClick = { spor = false; Lager.slettMaal(ctx, m.id) }) { Text("Slett") } },
+                            dismissButton = { TextButton(onClick = { spor = false }) { Text("Avbryt") } },
+                        )
                     }
                 }
             }

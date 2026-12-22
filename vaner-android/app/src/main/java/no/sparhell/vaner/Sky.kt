@@ -21,8 +21,8 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 /** Supabase-prosjektet «gjoreliste». Nøkkelen er den offentlige publishable-nøkkelen; dataene beskyttes av radtilgang per bruker. */
-private const val BASE = "https://oqdjxiokzjepznvhbvkn.supabase.co"
-private const val NOKKEL = "sb_publishable_PxQBW9-6M1Xm3YKiSWI6ow_1XNsT0YH"
+internal const val BASE = "https://oqdjxiokzjepznvhbvkn.supabase.co"
+internal const val NOKKEL = "sb_publishable_PxQBW9-6M1Xm3YKiSWI6ow_1XNsT0YH"
 
 private data class Svar(val kode: Int, val tekst: String) {
     val ok get() = kode in 200..299
@@ -122,7 +122,12 @@ object Konto {
     }
 
     /** Gyldig tilgangsnøkkel, fornyet ved behov. Null hvis det ikke går (uten nett eller utlogget). */
-    suspend fun token(ctx: Context): String? {
+    /** Bare én fornyelse om gangen: samme refresh-token brukt to ganger gir 400 og tvungen utlogging (gk 21.12.2026). */
+    private val fornyLaas = kotlinx.coroutines.sync.Mutex()
+
+    suspend fun token(ctx: Context): String? = fornyLaas.withLock { tokenInne(ctx) }
+
+    private suspend fun tokenInne(ctx: Context): String? {
         val p = prefs(ctx)
         val access = Hemmelig.les(p, "access") ?: return null
         if (p.getLong("utloper", 0) - System.currentTimeMillis() > 60_000) return access
@@ -142,7 +147,9 @@ object Konto {
      */
     fun loggUt(ctx: Context, tvunget: Boolean = false) {
         val id = id(ctx)
-        val behold = tvunget && id != null && Sky.harUlagret(ctx, id)
+        // Også når hun logger ut selv: det som ikke er lagret i kontoen ennå, blir liggende på telefonen (fila er per konto)
+        // og slås sammen når hun logger inn igjen – ellers var det borte for godt (gk 21.12.2026, funn vaner-1).
+        val behold = id != null && Sky.harUlagret(ctx, id)
         val d = Lager.data.value
         Paminnelser.avbrytAlle(ctx, d?.vaner?.map { it.id } ?: emptyList())
         d?.rutiner?.forEach { Paminnelser.avbrytRutine(ctx, it.id) }
@@ -223,7 +230,9 @@ object Sky {
         if (t == null) { status.value = "Ikke lagret i kontoen ennå – venter på nett"; return false }
         var d = Lager.data.value ?: Lager.last(ctx)
         val sist = prefs(ctx).getString("sist-$id", null)
-        if (sist != null) {
+        // Alltid sjekk kontoen først – også før første henting og etter en uleselig fil, så tomme data aldri
+        // erstatter kontoens vaner (gk 21.12.2026, funn vaner-7).
+        run {
             val s0 = http("GET", "/rest/v1/vaner_data?select=data,oppdatert", token = t)
             if (!s0.ok) { status.value = "Ikke lagret i kontoen ennå – venter på nett"; return false }
             val rad = runCatching { JSONArray(s0.tekst).getJSONObject(0) }.getOrNull()
@@ -231,7 +240,8 @@ object Sky {
             val ts = lesTid(serverTid); val ss = lesTid(sist)
             if (rad != null && ts != null && (ss == null || ts.isAfter(ss))) {
                 val fjern = Lager.fraJson(rad.getJSONObject("data"))
-                val grunn = lesGrunn(ctx, id) ?: fjern
+                // Uten felles grunnlag: slå sammen alt fra begge, ingenting regnes som slettet.
+                val grunn = lesGrunn(ctx, id) ?: Data()
                 // Flett mot det som ligger på telefonen akkurat nå, så et kryss satt mens kontoen ble lest, ikke går tapt.
                 d = Lager.flettInn(ctx) { naa -> Flett.flett(grunn, naa, fjern) }
                 withContext(Dispatchers.Main) { Paminnelser.planleggAlle(ctx) }
@@ -317,7 +327,7 @@ object Sky {
         if (b64 != null) body.put("bilde", b64)
         val s = http("POST", "/rest/v1/vaner_meldinger?select=id", body.toString(), t, mapOf("Prefer" to "return=representation"), vent = 60000)
         if (!s.ok) return false
-        runCatching { JSONArray(s.tekst).getJSONObject(0).getString("id") }.getOrNull()?.let { id -> if (bilde != null) lokaleBilder[id] = bilde }
+        runCatching { JSONArray(s.tekst).getJSONObject(0).getString("id") }.getOrNull()?.let { id -> if (bilde != null) lokaleBilder[id] = if (bilde.width > 180) android.graphics.Bitmap.createScaledBitmap(bilde, 180, (bilde.height * 180f / bilde.width).toInt(), true) else bilde }
         hentMeldinger(ctx)
         return true
     }

@@ -1665,4 +1665,25 @@ class Funksjonstester {
         rule.waitForIdle()
         assertFalse(finnes("Hvilke mål har du i dag?"))
     }
+
+    // --- Rettinger fra kodegjennomgangen 21.12.2026 ---
+
+    @Test
+    fun loggUt_selv_beholder_det_som_ikke_er_lagret_i_kontoen() {
+        val fil = java.io.File(ctx.filesDir, "vaner-test.json")
+        fil.writeText("{}")
+        ctx.getSharedPreferences("synk", Context.MODE_PRIVATE).edit().putBoolean("ulagret-test", true).commit()
+        Konto.loggUt(ctx)
+        org.junit.Assert.assertTrue("Ulagrede vaner ble slettet ved utlogging", fil.exists())
+    }
+
+    @Test
+    fun loggUt_uten_ulagret_rydder_telefonen() {
+        val fil = java.io.File(ctx.filesDir, "vaner-test.json")
+        fil.writeText("{}")
+        ctx.getSharedPreferences("synk", Context.MODE_PRIVATE).edit().putBoolean("ulagret-test", false).commit()
+        Konto.loggUt(ctx)
+        org.junit.Assert.assertFalse(fil.exists())
+    }
 }
+

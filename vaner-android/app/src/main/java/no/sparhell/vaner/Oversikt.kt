@@ -22,6 +22,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.outlined.Lock
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -159,7 +161,8 @@ fun StatistikkSkjerm(d: Data, idag: LocalDate, modifier: Modifier) {
         Periode.AAR -> idag.withDayOfYear(1) to idag.withDayOfYear(idag.lengthOfYear())
     }
     // Stolper: dager (uke/måned) eller måneder (år). Verdi = snitt andel gjort.
-    val stolper: List<Pair<String, Float?>> = when (periode) {
+    // Regnes bare ut på nytt når dataene, dagen eller perioden endres – ikke ved hver omtegning (gk 21.12.2026, funn vaner-9).
+    val stolper: List<Pair<String, Float?>> = remember(d, idag, periode) { when (periode) {
         Periode.UKE -> (0..6).map { i -> val dag = fra.plusDays(i.toLong()); Ukedager[i] to (if (dag.isAfter(idag)) null else d.andel(dag)) }
         Periode.MAANED -> (1..YearMonth.from(idag).lengthOfMonth()).map { n ->
             val dag = idag.withDayOfMonth(n)
@@ -170,7 +173,7 @@ fun StatistikkSkjerm(d: Data, idag: LocalDate, modifier: Modifier) {
             val dager = (1..ym.lengthOfMonth()).map { ym.atDay(it) }.filter { !it.isAfter(idag) }.mapNotNull { d.andel(it) }
             listOf("J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D")[m - 1] to (if (dager.isEmpty()) null else dager.average().toFloat())
         }
-    }
+    } }
     val verdier = stolper.mapNotNull { it.second }
     val snitt = if (verdier.isEmpty()) null else verdier.average()
 
@@ -195,7 +198,8 @@ fun StatistikkSkjerm(d: Data, idag: LocalDate, modifier: Modifier) {
                 }
             }
 
-            if (d.vaner.any { !it.utenMaal }) RapportKort(d.rapport(fra, til, idag), periode)
+            val rapport = remember(d, fra, til, idag) { d.rapport(fra, til, idag) }
+            if (d.vaner.any { !it.utenMaal }) RapportKort(rapport, periode)
             // «Telte vaner bør få en graf i rapporten, med en linje i en egen farge hver vane» (Elisabeth 12.12.2026).
             val telte = d.vaner.filter { it.type == Type.TELL }
             if (telte.isNotEmpty()) TelteGraf(d, telte, periode, fra, idag)
@@ -544,7 +548,12 @@ fun InnstillingerSkjerm(modifier: Modifier) {
         onDismissRequest = { sporUtlogging = false },
         title = { Text("Logge ut?") },
         text = { Text("Vanene fjernes fra telefonen, men ligger trygt i kontoen din. Du får dem tilbake når du logger inn igjen.") },
-        confirmButton = { TextButton(onClick = { sporUtlogging = false; Konto.loggUt(ctx.applicationContext) }) { Text("Logg ut") } },
+        confirmButton = { TextButton(onClick = {
+            sporUtlogging = false
+            // Send det som venter først; det som ikke kommer fram, blir liggende på telefonen (gk 21.12.2026).
+            val app = ctx.applicationContext
+            Sky.scope.launch { Sky.push(app); withContext(Dispatchers.Main) { Konto.loggUt(app) } }
+        }) { Text("Logg ut") } },
         dismissButton = { TextButton(onClick = { sporUtlogging = false }) { Text("Avbryt") } },
     )
 }
