@@ -156,6 +156,12 @@ fun SymptomerApp() {
         SvarSjekk.planlegg(ctx)
         if (Lager.last(ctx).inn.kveldPa) Kveld.planlegg(ctx)
     }
+    // Står appen åpen over midnatt, blir «i dag» den nye dagen.
+    LaunchedEffect(idag) {
+        val midnatt = idag.plusDays(1).atStartOfDay(Klokke.sone).toInstant()
+        kotlinx.coroutines.delay(java.time.Duration.between(Klokke.naa(), midnatt).toMillis().coerceAtLeast(0) + 1000)
+        idag = Klokke.idag()
+    }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         idag = Klokke.idag()
         Sky.scope.launch { Sky.hent(ctx); Handling.ryddPagaar(ctx); Vaner.hent(ctx); Helse.hent(ctx); Chat.hentMeldinger(ctx) }

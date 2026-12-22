@@ -78,11 +78,12 @@ object VanerVann {
     }
 
     /** Henter Vaners vann for dagen. Kalles når I dag åpnes, når appen kommer tilbake og når Vaner endres (sanntid). */
-    suspend fun hent(ctx: Context, dato: LocalDate) = laas.withLock {
-        val (data, _) = lesRad(ctx) ?: return@withLock
+    suspend fun hent(ctx: Context, dato: LocalDate): Boolean = laas.withLock {
+        val (data, _) = lesRad(ctx) ?: return@withLock false
         val k = finnVane(data)
         kobling.value = k
         if (k != null) bruk(ctx, dato, mlFor(data, k, dato))
+        true
     }
 
     /** Skriver 75 Hards vann for dagen til Vaner. Bare når raden ikke er endret imens; ellers les på nytt (høyst 3 forsøk). */
@@ -94,7 +95,8 @@ object VanerVann {
             kobling.value = k
             val vanersMl = mlFor(data, k, dato)
             if (ceil(ml.toDouble() / k.mlPerEnhet).toInt() * k.mlPerEnhet == vanersMl) return@withLock
-            val naa = Instant.now().toString()
+            // Alltid nyere enn raden, også når klokka på denne telefonen går sakte.
+            val naa = maxOf(Instant.now(), no.sparhell.felles.lesTid(oppdatert)?.plusMillis(1) ?: Instant.EPOCH).toString()
             val body = JSONObject().put("data", medVerdi(data, k, dato, ml, naa)).put("oppdatert", naa).toString()
             val sti = "/rest/v1/vaner_data?user_id=eq.$id&oppdatert=eq." + URLEncoder.encode(oppdatert, "UTF-8")
             val (kode, tekst) = nettKall(ctx, "PATCH", sti, body, mapOf("Prefer" to "return=representation")) ?: return@withLock

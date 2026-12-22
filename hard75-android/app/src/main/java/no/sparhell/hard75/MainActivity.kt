@@ -150,6 +150,21 @@ sealed interface Side {
  */
 private val glippLaas = Any()
 
+/**
+ * Henter fra kontoen, og vurderer så om en dag glapp. Runden startes ikke på nytt av gamle data (22.12.2026):
+ * - har telefonen ikke fått lest kontoen i dag (uten nett), kan dagen være fullført på den andre telefonen – da ventes det
+ * - vann hun logget i Vaner i går, tas med først (75 Hard hentet bare dagens vann)
+ */
+suspend fun hentOgVurderGlipp(ctx: Context) {
+    Sky.hent(ctx)
+    val idag = Klokke.idag()
+    val start = Lager.last(ctx).start
+    val vannOk = if (start != null && start.isBefore(idag)) VanerVann.hent(ctx, idag.minusDays(1)) else true
+    val kontakt = Sky.sistKontakt(ctx)
+    if (kontakt != null && (kontakt.isBefore(idag) || !vannOk)) return
+    sjekkGlipp(ctx, idag)
+}
+
 fun sjekkGlipp(ctx: Context, idag: LocalDate) { synchronized(glippLaas) { sjekkGlippInne(ctx, idag) } }
 
 private fun sjekkGlippInne(ctx: Context, idag: LocalDate) {
@@ -198,8 +213,7 @@ fun Hard75App() {
         Oppdatering.sjekkInstallert(ctx)
         Oppdatering.sjekkPlay(ctx)
         Lager.last(ctx)
-        Sky.hent(ctx)
-        sjekkGlipp(ctx, Klokke.idag())
+        hentOgVurderGlipp(ctx)
         Chat.hentMeldinger(ctx)
         flyttSvarSjekk(ctx)
         SvarSjekk.planlegg(ctx)
@@ -210,11 +224,11 @@ fun Hard75App() {
         val midnatt = idag.plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
         kotlinx.coroutines.delay((midnatt - System.currentTimeMillis()).coerceAtLeast(0) + 1000)
         idag = Klokke.idag()
-        sjekkGlipp(ctx, idag)
+        hentOgVurderGlipp(ctx)
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         idag = Klokke.idag()
-        Sky.scope.launch { Sky.hent(ctx); sjekkGlipp(ctx, Klokke.idag()); VanerVann.hent(ctx, Klokke.idag()); Chat.hentMeldinger(ctx) }
+        Sky.scope.launch { hentOgVurderGlipp(ctx); VanerVann.hent(ctx, Klokke.idag()); Chat.hentMeldinger(ctx) }
         // Live synk med Vaner og den andre telefonen, bare mens appen er i forgrunnen (Tor 14.12.2026).
         Sanntid.start(ctx) { Klokke.idag() }
     }

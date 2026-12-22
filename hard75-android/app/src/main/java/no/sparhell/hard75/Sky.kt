@@ -37,6 +37,11 @@ object Sky {
     private fun settUlagret(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("ulagret-${Konto.id(ctx)}", v).apply()
     fun glem(ctx: Context, id: String?) { if (id != null) prefs(ctx).edit().remove("ulagret-$id").remove("sist-$id").apply() }
 
+    /** Dagen telefonen sist fikk lest kontoen. Null = aldri (ingen konto på nett ennå). */
+    fun sistKontakt(ctx: Context): java.time.LocalDate? =
+        Konto.id(ctx)?.let { prefs(ctx).getString("kontakt-$it", null) }?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+    private fun settKontakt(ctx: Context, id: String) = prefs(ctx).edit().putString("kontakt-$id", Klokke.idag().toString()).apply()
+
     private fun lagretKl() = "Lagret i kontoen din kl. ${Instant.now().atZone(ZoneId.systemDefault()).format(klokke)}"
 
     /** Kalles etter hver endring: lagrer i skyen litt etter, så flere raske trykk blir én lagring. */
@@ -69,35 +74,44 @@ object Sky {
         val id = Konto.id(ctx) ?: return false
         val t = Konto.token(ctx)
         if (t == null) { status.value = "Ikke lagret i kontoen ennå – venter på nett"; return false }
-        var d = Lager.data.value ?: Lager.last(ctx)
-        val sist = prefs(ctx).getString("sist-$id", null)
-        // Alltid sjekk kontoen først – også før første henting (ny telefon, første innlogging uten nett).
-        // Før 21.12.2026 ble telefonens (nesten tomme) data sendt rett opp og erstattet historikken (gk 21.12.2026).
-        run {
+        // Kontoen leses alltid først, og lagringen gjelder bare hvis ingen har lagret siden (oppdatert er lik). Ellers hentes og
+        // flettes det på nytt. Før kunne to telefoner (eller vannet fra 75 Hard) som lagret samtidig, skrive over hverandre (22.12.2026).
+        repeat(4) {
             val s0 = http("GET", "/rest/v1/trening_data?select=data,oppdatert&app=eq.hard75", token = t)
             if (!s0.ok) { ikkeLagret(ctx, s0.kode); return false }
+            if (Konto.id(ctx) != id) return false // logget ut imens
+            settKontakt(ctx, id)
+            var d = Lager.last(ctx)
             val rad = runCatching { JSONArray(s0.tekst).getJSONObject(0) }.getOrNull()
             val serverTid = rad?.optString("oppdatert")
-            val ts = lesTid(serverTid); val ss = lesTid(sist)
-            if (rad != null && ts != null && (ss == null || ts.isAfter(ss))) {
+            val ts = lesTid(serverTid); val ss = lesTid(prefs(ctx).getString("sist-$id", null))
+            // «Ulik», ikke «nyere»: går klokka på den andre telefonen sakte, ble endringene derfra oversett og skrevet over.
+            if (rad != null && (ts == null || ts != ss)) {
                 val fjern = Lager.fraJson(rad.getJSONObject("data"))
-                // Uten felles grunnlag (første gang): slå sammen alt fra begge, ingenting regnes som slettet.
+                // Uten felles grunnlag: slå sammen alt fra begge, ingenting regnes som slettet.
                 val grunn = lesGrunn(ctx, id) ?: Data()
                 // Flett mot det som ligger på telefonen akkurat nå, så et kryss satt mens kontoen ble lest, ikke går tapt.
                 d = Lager.flettInn(ctx) { naa -> Flett.flett(grunn, naa, fjern) }
-                            }
+            }
+            // Alltid nyere enn det som ligger i kontoen, også når denne telefonens klokke går sakte.
+            val naa = maxOf(Instant.now(), ts?.plusMillis(1) ?: Instant.EPOCH).truncatedTo(java.time.temporal.ChronoUnit.MILLIS)
+                .let { if (ts != null && !it.isAfter(ts)) it.plusMillis(1) else it }.toString()
+            val s = if (rad == null) http("POST", "/rest/v1/trening_data?select=oppdatert", JSONObject().put("user_id", id).put("app", "hard75").put("data", Lager.tilJson(d)).put("oppdatert", naa).toString(), t, mapOf("Prefer" to "return=representation"))
+            else http("PATCH", "/rest/v1/trening_data?user_id=eq.$id&app=eq.hard75&oppdatert=eq." + java.net.URLEncoder.encode(serverTid ?: "", "UTF-8") + "&select=oppdatert",
+                JSONObject().put("data", Lager.tilJson(d)).put("oppdatert", naa).toString(), t, mapOf("Prefer" to "return=representation"))
+            if (!s.ok && s.kode != 409) { ikkeLagret(ctx, s.kode); return false }
+            if (s.ok && runCatching { JSONArray(s.tekst).length() > 0 }.getOrDefault(false)) {
+                if (Konto.id(ctx) != id) return true
+                // Er noe endret mens vi lagret, er det fortsatt ulagret (neste lagring er allerede planlagt).
+                if (Lager.data.value === d) settUlagret(ctx, false)
+                prefs(ctx).edit().putString("sist-$id", naa).apply()
+                skrivGrunn(ctx, id, d)
+                status.value = lagretKl()
+                return true
+            }
         }
-        val naa = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MILLIS).toString()
-        val body = JSONObject().put("user_id", id).put("app", "hard75").put("data", Lager.tilJson(d)).put("oppdatert", naa).toString()
-        val s = http("POST", "/rest/v1/trening_data?on_conflict=user_id,app", body, t, mapOf("Prefer" to "resolution=merge-duplicates,return=minimal"))
-        return if (s.ok) {
-            // Er noe endret mens vi lagret, er det fortsatt ulagret (neste lagring er allerede planlagt).
-            if (Lager.data.value === d) settUlagret(ctx, false)
-            prefs(ctx).edit().putString("sist-$id", naa).apply()
-            skrivGrunn(ctx, id, d)
-            status.value = lagretKl()
-            true
-        } else { ikkeLagret(ctx, s.kode); false }
+        status.value = "Ikke lagret i kontoen ennå – venter på nett"
+        return false
     }
 
     /** Uten nett er alt som det skal. Svarer kontoen med en feil, vises banneret øverst og feilen lagres (gk 21.12.2026). */
@@ -117,6 +131,8 @@ object Sky {
         val t = Konto.token(ctx) ?: run { status.value = "Ikke koblet til – viser dagene som ligger på telefonen"; return }
         val s = http("GET", "/rest/v1/trening_data?select=data,oppdatert&app=eq.hard75", token = t)
         if (!s.ok) { status.value = "Ikke koblet til – viser dagene som ligger på telefonen"; return }
+        if (Konto.id(ctx) != id) return // logget ut imens
+        settKontakt(ctx, id)
         val rader = runCatching { JSONArray(s.tekst) }.getOrElse { JSONArray() }
         if (rader.length() == 0) {
             // Ny konto: send opp det som ligger på telefonen (også det som ble krysset av før innlogging).
@@ -126,13 +142,13 @@ object Sky {
         val serverTid = rad.optString("oppdatert")
         val sist = prefs(ctx).getString("sist-$id", null)
         val ts = lesTid(serverTid); val ss = lesTid(sist)
-        if (ss == null || ts == null || ts.isAfter(ss)) {
+        if (ss == null || ts == null || ts != ss) {
             val fra = Lager.fraJson(rad.getJSONObject("data"))
             // Har hun krysset av noe mens kontoen ble lest, slås det sammen i stedet for å bli overskrevet.
             var endretImens = false
             Lager.flettInn(ctx) { naa ->
                 if (naa === foer && !ulagret(ctx)) fra
-                else { endretImens = true; Flett.flett(lesGrunn(ctx, id) ?: fra, naa, fra) }
+                else { endretImens = true; Flett.flett(lesGrunn(ctx, id) ?: Data(), naa, fra) }
             }
             skrivGrunn(ctx, id, fra)
             prefs(ctx).edit().putString("sist-$id", ts?.toString() ?: serverTid).apply()

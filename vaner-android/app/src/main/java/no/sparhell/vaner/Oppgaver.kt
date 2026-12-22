@@ -201,6 +201,7 @@ private val DelstegLagring = androidx.compose.runtime.saveable.listSaver<List<De
 @Composable
 fun OppgaveSide(d: Data, eksisterende: Oppgave?, onFerdig: () -> Unit) {
     val ctx = LocalContext.current.applicationContext
+    val nyId = rememberSaveable { java.util.UUID.randomUUID().toString() } // samme id ved dobbelttrykk på Lagre, ellers ble det to oppgaver
     var tittel by rememberSaveable { mutableStateOf(eksisterende?.tittel ?: "") }
     var min by rememberSaveable { mutableStateOf(eksisterende?.estimat?.takeIf { it > 0 }?.toString() ?: "") }
     var viktighet by rememberSaveable { mutableStateOf(eksisterende?.viktighet ?: 1) }
@@ -221,7 +222,7 @@ fun OppgaveSide(d: Data, eksisterende: Oppgave?, onFerdig: () -> Unit) {
                         enabled = tittel.isNotBlank(),
                         onClick = {
                             val steg = if (nyttSteg.isNotBlank()) delsteg + Delsteg(tittel = nyttSteg.trim()) else delsteg
-                            val o = (eksisterende ?: Oppgave(tittel = "")).copy(
+                            val o = (eksisterende ?: Oppgave(id = nyId, tittel = "")).copy(
                                 delsteg = steg, delPoeng = if (steg.isEmpty()) 0 else delPoeng,
                                 tittel = tittel.trim(), estimat = min.toIntOrNull()?.coerceIn(0, 1440) ?: 0,
                                 viktighet = viktighet, frist = frist, planlagt = planlagt,

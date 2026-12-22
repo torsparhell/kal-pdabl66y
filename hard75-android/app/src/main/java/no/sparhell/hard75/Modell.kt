@@ -162,6 +162,8 @@ object Lager {
         val f = fil(ctx) ?: return Data()
         val d = if (f.exists()) runCatching { fraJson(JSONObject(f.readText())) }.getOrElse {
             runCatching { f.copyTo(File(ctx.filesDir, f.name + ".bad"), overwrite = true) }
+            // Glem hva som sist var likt i kontoen: ellers trodde synken at telefonen var à jour, og la den tomme utgaven over kontoen (22.12.2026).
+            Konto.id(ctx)?.let { id -> Sky.glem(ctx, id); Sky.slettGrunn(ctx, id) }
             Data()
         } else Data()
         _data.value = d
@@ -201,7 +203,12 @@ object Lager {
         d.copy(dager = if (ny.tom) d.dager - dato else d.dager + (dato to ny))
     }
 
-    fun settRegler(ctx: Context, r: Regler) = endre(ctx) { it.copy(regler = r) }
+    /** Strengere regler gjelder fra nå: dager hun alt har fullført, teller ikke som glipp (ellers startet runden på nytt fra dag 1). */
+    fun settRegler(ctx: Context, r: Regler) = endre(ctx) { d ->
+        val idag = Klokke.idag()
+        val gjort = d.alleDatoer().filter { it.isBefore(idag) && d.dag(it).fullfort(d.regler) && !d.dag(it).fullfort(r) }
+        d.copy(regler = r, tilgitt = d.tilgitt + gjort)
+    }
 
     fun start(ctx: Context, dato: LocalDate) = endre(ctx) { d ->
         d.copy(start = dato, tilgitt = emptySet(), tidligere = d.start?.let { d.tidligere + it } ?: d.tidligere)

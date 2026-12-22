@@ -56,6 +56,8 @@ data class Hendelse(
     val ondtOye: Boolean = false,
     val ondtRundtOye: Boolean = false,
     val sparklies: Boolean = false,
+    /** Når hun tok det. Null for logginger fra før 22.12.2026 og for tidligere dager. */
+    val tattTid: Instant? = null,
 ) {
     /** Hodepine-detaljene som kort tekst («venstre side», «vondt i øyet» …), tom liste når ingenting er valgt. */
     fun hodeDetaljer(): List<String> = listOfNotNull(
@@ -137,7 +139,7 @@ object Json {
             JSONObject().put("id", h.id).put("symptomId", h.symptomId).put("start", h.start.toString()).put("styrke", h.styrke)
                 .put("topp", h.topp).put("slutt", h.slutt?.toString() ?: JSONObject.NULL).put("pagaar", h.pagaar)
                 .put("sted", h.sted).put("hodeSide", h.hodeSide).put("ondtOye", h.ondtOye).put("ondtRundtOye", h.ondtRundtOye)
-                .put("sparklies", h.sparklies).put("tatt", h.tatt).put("virket", h.virket ?: JSONObject.NULL)
+                .put("sparklies", h.sparklies).put("tattTid", h.tattTid?.toString() ?: JSONObject.NULL).put("tatt", h.tatt).put("virket", h.virket ?: JSONObject.NULL)
                 .put("utlosere", JSONArray(h.utlosere)).put("notat", h.notat).put("endret", h.endret).put("slettet", h.slettet)
         }))
         put("fysio", JSONArray(d.fysio.map { f ->
@@ -169,7 +171,8 @@ object Json {
                 h.optString("sted"), h.optString("tatt"), if (h.isNull("virket") || !h.has("virket")) null else h.optInt("virket"),
                 if (u == null) emptyList() else (0 until u.length()).map { u.getString(it) }, h.optString("notat"),
                 h.optLong("endret"), h.optBoolean("slettet"),
-                hodeSide = h.optString("hodeSide"), ondtOye = h.optBoolean("ondtOye"), ondtRundtOye = h.optBoolean("ondtRundtOye"), sparklies = h.optBoolean("sparklies"))
+                hodeSide = h.optString("hodeSide"), ondtOye = h.optBoolean("ondtOye"), ondtRundtOye = h.optBoolean("ondtRundtOye"), sparklies = h.optBoolean("sparklies"),
+                tattTid = h.tekstEllerNull("tattTid")?.let { Instant.parse(it) })
         },
         fysio = liste(o.optJSONArray("fysio")) { f ->
             Fysio(f.getString("id"), f.getString("symptomId"), Instant.parse(f.getString("tid")), f.optLong("endret"), f.optBoolean("slettet"))

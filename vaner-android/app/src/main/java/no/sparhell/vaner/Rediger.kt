@@ -46,7 +46,8 @@ fun RedigerSkjerm(
     rutine: Rutine? = null, onTaUtAvRutine: (String) -> Unit = {},
 ) {
     val ctx = LocalContext.current
-    val start = eksisterende ?: Vane(navn = "")
+    val nyId = rememberSaveable { java.util.UUID.randomUUID().toString() } // samme id ved dobbelttrykk på Lagre
+    val start = eksisterende ?: Vane(id = nyId, navn = "")
     var navn by rememberSaveable { mutableStateOf(start.navn) }
     var ikonNavn by rememberSaveable { mutableStateOf(start.ikon) }
     var farge by rememberSaveable { mutableStateOf(start.farge) }

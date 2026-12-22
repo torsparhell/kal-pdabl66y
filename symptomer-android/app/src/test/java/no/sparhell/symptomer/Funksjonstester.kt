@@ -2,6 +2,7 @@ package no.sparhell.symptomer
 
 import android.content.Context
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -310,18 +311,77 @@ class Funksjonstester {
     // --- Uavhengig kontroll 22.12.2026 ---
 
     /** Skjemaet lukkes ved rotering. Teksten skal ikke dukke opp i neste «Nytt symptom». */
+    /** Ekte rotering: skjermen lages på nytt (arkene har sitt eget minne, så StateRestorationTester ser ikke feilen). */
+    private val appen: @androidx.compose.runtime.Composable () -> Unit = { ElisabethTema { SymptomerApp() } }
+    private fun vis() { rule.runOnUiThread { rule.activity.setContent(content = appen) }; rule.waitForIdle() }
+    private fun roter() { rule.activityRule.scenario.recreate(); vis() }
+
     @Test
     fun nytt_symptom_starter_tomt_etter_rotering() {
         startMed(klar)
-        val t = androidx.compose.ui.test.junit4.StateRestorationTester(rule)
-        t.setContent { ElisabethTema { SymptomerApp() } }
-        rule.waitForIdle()
+        vis()
         trykk("Nytt")
         rule.onNodeWithText("Hva kjenner du?").performTextInput("Svimmel")
         rule.waitForIdle()
-        t.emulateSavedInstanceStateRestore()
-        rule.waitForIdle()
+        roter()
         if (!finnes("Hva kjenner du?")) trykk("Nytt")
+        assertTrue(finnes("Hva kjenner du?"))
         assertFalse("Gammel tekst sto i skjemaet", finnes("Svimmel"))
+    }
+
+    @Test
+    fun hjalp_det_kommer_to_timer_etter_at_hun_tok_noe() {
+        val h = Hendelse("h1", hodepine.id, naa.minusSeconds(3 * 3600), 6, pagaar = true, endret = 1)
+        startMed(klar.copy(hendelser = listOf(h)))
+        Handling.tok(ctx, "h1", "Paracet")
+        start()
+        assertFalse("Spurte med en gang hun tok det", finnes("Hjalp Paracet?"))
+        Klokke.naa = { naa.plusSeconds(2 * 3600 + 60) }
+        Lager.endre(ctx) { it.copy(inn = it.inn.copy(endret = 2)) }
+        rule.waitForIdle()
+        assertTrue("Spurte aldri", finnes("Hjalp Paracet?"))
+    }
+
+    @Test
+    fun angre_sletter_ikke_det_den_andre_telefonen_logget_imens() {
+        startMed(klar)
+        val min = Handling.logg(ctx, hodepine, 5)
+        val angre = angreBoble.value!!.angre!!
+        Lager.flettInn(ctx) { it.copy(hendelser = it.hendelser + Hendelse("annen", arm.id, naa, 3, endret = 5)) }
+        angre()
+        assertFalse("Det fra den andre telefonen ble slettet", data().hendelser.single { it.id == "annen" }.slettet)
+        assertTrue(data().hendelser.single { it.id == min }.slettet)
+    }
+
+    @Test
+    fun kveldsvarselet_gaar_aldri_foer_kl_20() {
+        val sone = java.time.ZoneId.of("Europe/Oslo")
+        for (t in listOf("2027-01-20T19:59:30", "2027-01-20T20:00:01", "2027-03-27T21:00:00")) {
+            val n = java.time.LocalDateTime.parse(t).atZone(sone)
+            val da = n.plusNanos(Kveld.ventMs(n) * 1_000_000)
+            assertEquals("Gikk av $da", 20, da.hour); assertEquals(0, da.minute)
+        }
+    }
+
+    @Test
+    fun mensperioden_blir_lengre_naar_health_connect_har_flere_dager() {
+        val d = LocalDate.of(2027, 1, 10)
+        val m = Mens("hc-$d", d, d, fraHelse = true)
+        assertEquals(d.plusDays(4), Helse.medNySlutt(listOf(m), mapOf("hc-$d" to d.plusDays(4))).single().slutt)
+        // Det hun har slettet eller skrevet selv, røres ikke.
+        assertEquals(d, Helse.medNySlutt(listOf(m.copy(slettet = true)), mapOf("hc-$d" to d.plusDays(4))).single().slutt)
+    }
+
+    @Test
+    fun bra_dag_etter_midnatt_gjelder_den_nye_dagen() {
+        val i = Klokke.idag()
+        Klokke.naa = { i.atTime(23, 59, 0).atZone(Klokke.sone).toInstant() }
+        startMed(klar)
+        start()
+        Klokke.naa = { i.plusDays(1).atTime(0, 0, 5).atZone(Klokke.sone).toInstant() }
+        rule.mainClock.advanceTimeBy(70_000); rule.waitForIdle()
+        trykk("Bra dag")
+        assertTrue("Gårsdagen ble merket", data().erBraDag(i.plusDays(1)))
+        assertFalse(data().erBraDag(i))
     }
 }

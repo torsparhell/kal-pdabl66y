@@ -51,7 +51,7 @@ fun BelonningerSkjerm(d: Data, idag: LocalDate, onTilbake: () -> Unit) {
     var ny by remember { mutableStateOf(false) }
     var sorterPris by remember { mutableStateOf(Innstillinger.belonningerSorterPris(ctx)) }
     var foldede by remember { mutableStateOf(Innstillinger.foldedeBelonninger(ctx)) }
-    val tjent = d.poeng.values.sortedByDescending { it.dato }.take(8)
+    val tjent = d.poeng.entries.sortedByDescending { it.value.dato }.take(8)
     Scaffold(
         topBar = {
             TopAppBar(
@@ -148,7 +148,8 @@ fun BelonningerSkjerm(d: Data, idag: LocalDate, onTilbake: () -> Unit) {
             }
             if (tjent.isNotEmpty()) {
                 item { Text("Sist tjent", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp)) }
-                items(tjent, key = { "t-${it.dato}-${it.navn}-${it.tekst}" }) { p ->
+                // Nøkkelen fra dataene: to like linjer (to grupper underoppgaver samme dag) ga samme nøkkel, og siden krasjet (22.12.2026).
+                items(tjent, key = { "t-${it.key}" }) { (_, p) ->
                     Text("+${p.p}  ${p.navn} (${p.tekst}) · ${datoTekst(p.dato, idag)}", style = MaterialTheme.typography.bodyMedium)
                 }
             }
@@ -181,6 +182,7 @@ private fun SaldoKort(tittel: String, poeng: Int, under: String, modifier: Modif
 private fun BelonningSkjema(eksisterende: Belonning?, onLukk: () -> Unit) {
     val ctx = LocalContext.current.applicationContext
     // Ikke rememberSaveable: skjemaet ligger i en LazyColumn, og neste «Ny belønning» ville fått teksten fra den forrige.
+    val start = remember { eksisterende ?: Belonning(navn = "", pris = 1) } // samme id ved dobbelttrykk på Lagre
     var navn by remember { mutableStateOf(eksisterende?.navn ?: "") }
     var pris by remember { mutableStateOf(eksisterende?.pris?.toString() ?: "") }
     var type by remember { mutableStateOf(eksisterende?.type ?: PoengType.DAG) }
@@ -208,7 +210,7 @@ private fun BelonningSkjema(eksisterende: Belonning?, onLukk: () -> Unit) {
                 TextButton(
                     enabled = navn.isNotBlank() && (pris.toIntOrNull() ?: 0) > 0,
                     onClick = {
-                        Lager.lagreBelonning(ctx, (eksisterende ?: Belonning(navn = "", pris = 1)).copy(navn = navn.trim(), pris = pris.toInt(), type = type))
+                        Lager.lagreBelonning(ctx, start.copy(navn = navn.trim(), pris = pris.toInt(), type = type))
                         onLukk()
                     },
                 ) { Text("Lagre") }

@@ -83,6 +83,11 @@ object Helse {
         HealthConnectClient.getOrCreate(ctx).permissionController.getGrantedPermissions().containsAll(TILLATELSER)
     }.getOrDefault(false)
 
+    fun medNySlutt(mens: List<Mens>, slutt: Map<String, LocalDate>): List<Mens> = mens.map { m ->
+        val s = slutt[m.id]
+        if (s != null && m.fraHelse && !m.slettet && m.slutt != null && s.isAfter(m.slutt)) m.copy(slutt = s, endret = stempel()) else m
+    }
+
     /** Henter søvn og mensperioder for de siste 120 dagene. Mensperiodene legges inn i appen (fraHelse). */
     suspend fun hent(ctx: Context) {
         if (!Lager.last(ctx).inn.helsePa || !tilgjengelig(ctx)) return
@@ -95,7 +100,10 @@ object Helse {
             // Søvn regnes til dagen hun våknet.
             sovn.value = okter.groupBy { it.endTime.dato() }.mapValues { (_, l) -> l.sumOf { Duration.between(it.startTime, it.endTime).toMinutes() }.toInt() }
             val perioder = k.readRecords(ReadRecordsRequest(MenstruationPeriodRecord::class, omrade)).records
-            if (perioder.isNotEmpty()) Lager.endre(ctx) { d ->
+            if (perioder.isNotEmpty()) Lager.endre(ctx) { d0 ->
+                // En periode som pågår, blir lengre i Health Connect: oppdater slutten (før ble den stående på første dag).
+                val slutt = perioder.associate { p -> "hc-${p.startTime.dato()}" to p.endTime.dato() }
+                val d = d0.copy(mens = medNySlutt(d0.mens, slutt))
                 val finnes = d.mens.map { it.id }.toSet()
                 val nye = perioder.map { p -> Mens("hc-${p.startTime.dato()}", p.startTime.dato(), p.endTime.dato(), fraHelse = true, endret = stempel()) }
                     .filter { it.id !in finnes && d.aktiveMens().none { m -> m.start == it.start } }

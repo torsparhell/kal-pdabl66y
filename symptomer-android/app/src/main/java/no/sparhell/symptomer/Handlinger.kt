@@ -29,28 +29,29 @@ object Handling {
     /** Episoder som står som «pågår» lenger enn dette, avsluttes av seg selv (uten sluttid). */
     val MAKS_PAGAAR: Duration = Duration.ofHours(24)
 
-    fun angreTil(ctx: Context, foer: Data): () -> Unit = {
-        val n = stempel()
-        // Angre = sett tilbake, men med nytt tidsstempel så sammenslåingen ikke henter det fram igjen.
-        Lager.endre(ctx) { naa -> Flett.flett(naa, foer.copy(
-            symptomer = foer.symptomer.map { it.copy(endret = n) }, hendelser = slaAngre(naa.hendelser, foer.hendelser, n),
-            fysio = slaAngreF(naa.fysio, foer.fysio, n), mens = slaAngreM(naa.mens, foer.mens, n),
-            godeDager = (naa.godeDager.keys + foer.godeDager.keys).associateWith { foer.godeDager[it]?.copy(endret = n) ?: GodDag(false, n) },
-            inn = foer.inn.copy(endret = n),
-        )) }
+    /**
+     * Angre det siste hun gjorde. Bare det handlingen endret, settes tilbake (med nytt tidsstempel, så sammenslåingen ikke henter det
+     * fram igjen). Før ble alt satt tilbake til slik det var, så det som var hentet fra den andre telefonen imens, ble slettet (22.12.2026).
+     */
+    fun angreTil(ctx: Context, foer: Data): () -> Unit {
+        val etter = Lager.last(ctx)
+        return {
+            val n = stempel()
+            Lager.endre(ctx) { naa -> naa.copy(
+                symptomer = tilbake(naa.symptomer, foer.symptomer, etter.symptomer, { it.id }, { it.copy(endret = n) }, { it.copy(slettet = true, endret = n) }),
+                hendelser = tilbake(naa.hendelser, foer.hendelser, etter.hendelser, { it.id }, { it.copy(endret = n) }, { it.copy(slettet = true, endret = n) }),
+                fysio = tilbake(naa.fysio, foer.fysio, etter.fysio, { it.id }, { it.copy(endret = n) }, { it.copy(slettet = true, endret = n) }),
+                mens = tilbake(naa.mens, foer.mens, etter.mens, { it.id }, { it.copy(endret = n) }, { it.copy(slettet = true, endret = n) }),
+                godeDager = naa.godeDager + (foer.godeDager.keys + etter.godeDager.keys).filter { foer.godeDager[it] != etter.godeDager[it] }
+                    .associateWith { foer.godeDager[it]?.copy(endret = n) ?: GodDag(false, n) },
+                inn = if (foer.inn != etter.inn) foer.inn.copy(endret = n) else naa.inn,
+            ) }
+        }
     }
 
-    private fun slaAngre(naa: List<Hendelse>, foer: List<Hendelse>, n: Long): List<Hendelse> {
-        val f = foer.associateBy { it.id }
-        return naa.map { f[it.id]?.copy(endret = n) ?: it.copy(slettet = true, endret = n) }
-    }
-    private fun slaAngreF(naa: List<Fysio>, foer: List<Fysio>, n: Long): List<Fysio> {
-        val f = foer.associateBy { it.id }
-        return naa.map { f[it.id]?.copy(endret = n) ?: it.copy(slettet = true, endret = n) }
-    }
-    private fun slaAngreM(naa: List<Mens>, foer: List<Mens>, n: Long): List<Mens> {
-        val f = foer.associateBy { it.id }
-        return naa.map { f[it.id]?.copy(endret = n) ?: it.copy(slettet = true, endret = n) }
+    private fun <T> tilbake(naa: List<T>, foer: List<T>, etter: List<T>, id: (T) -> String, gammel: (T) -> T, slett: (T) -> T): List<T> {
+        val f = foer.associateBy(id); val e = etter.associateBy(id)
+        return naa.map { x -> val k = id(x); if (f[k] == e[k]) x else f[k]?.let(gammel) ?: slett(x) }
     }
 
     /** Logger en ny plage med styrken hun trykket. Episoder står som «pågår» til hun trykker «Over». Gir id-en. */
@@ -97,8 +98,11 @@ object Handling {
 
     /** Hun tok noe: lagres, og om to timer spør appen om det hjalp. */
     fun tok(ctx: Context, id: String, hva: String) {
-        endre(ctx, id) { it.copy(tatt = hva, virket = null) }
-        if (hva.isNotBlank()) Oppfolging.planlegg(ctx, id)
+        // Tidspunktet hun tok det, ikke da plagen startet: ellers spurte appen «Hjalp det?» med en gang når hodepinen hadde vart i to timer.
+        val naa = Klokke.naa()
+        val iDag = Lager.last(ctx).logget.firstOrNull { it.id == id }?.start?.dato() == naa.dato()
+        endre(ctx, id) { it.copy(tatt = hva, virket = null, tattTid = if (hva.isNotBlank() && (iDag || it.pagaar)) naa else null) }
+        if (hva.isNotBlank() && Lager.last(ctx).logget.firstOrNull { it.id == id }?.tattTid != null) Oppfolging.planlegg(ctx, id)
     }
 
     fun virket(ctx: Context, id: String, svar: Int) {
@@ -256,13 +260,19 @@ class Kveld(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
     }
 
     companion object {
+        /** Til neste kl. 20:00:01. */
+        fun ventMs(naa: java.time.ZonedDateTime): Long {
+            var neste = naa.toLocalDate().atTime(LocalTime.of(20, 0)).atZone(naa.zone)
+            if (!neste.isAfter(naa)) neste = naa.toLocalDate().plusDays(1).atTime(LocalTime.of(20, 0)).atZone(naa.zone)
+            return Duration.between(naa, neste).toMillis() + 1000
+        }
+
         fun planlegg(ctx: Context) {
-            val naa = java.time.LocalDateTime.now()
-            var neste = naa.toLocalDate().atTime(LocalTime.of(20, 0))
-            if (!neste.isAfter(naa)) neste = neste.plusDays(1)
+            // Med tidssone (sommertid) og i millisekunder: avrundet til hele minutter gikk varselet litt før kl. 20 og så én gang til.
+            val vent = ventMs(java.time.ZonedDateTime.now())
             WorkManager.getInstance(ctx).enqueueUniqueWork(
                 "kveld", ExistingWorkPolicy.REPLACE,
-                OneTimeWorkRequestBuilder<Kveld>().setInitialDelay(Duration.between(naa, neste).toMinutes(), TimeUnit.MINUTES).build(),
+                OneTimeWorkRequestBuilder<Kveld>().setInitialDelay(vent, TimeUnit.MILLISECONDS).build(),
             )
         }
 
