@@ -85,6 +85,11 @@ jobs:
           path: mat-android/app/build/skjermbilder/
           if-no-files-found: ignore
 
+      - name: Bilder til egen gren
+        run: |
+          mkdir /tmp/b && cp app/build/skjermbilder/*.png /tmp/b/ && cd /tmp/b && git init -q && git add . && git -c user.name=ci -c user.email=ci@x.no commit -qm bilder
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/heads/mat-bilder
+
       # Etter testene (gjennomgang 21.12.2026): testkoden skal aldri ha signeringsnøkkelen i miljøet
       - name: Legg signeringsnøkkelen på plass
         env:
