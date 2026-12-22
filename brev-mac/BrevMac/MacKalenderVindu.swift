@@ -9,6 +9,8 @@ struct MacKalenderVindu: View {
     @EnvironmentObject var weather: WeatherStore
     @ObservedObject var ui = MacUI.shared
     @Environment(\.scenePhase) private var scenePhase
+    /// Slettevalgene vises (bare for serier og møter med andre)
+    @State private var spørSlett = false
 
     var body: some View {
         innhold
@@ -26,30 +28,36 @@ struct MacKalenderVindu: View {
                 }
             }
             .sheet(isPresented: $ui.hurtig) { MacHurtigView() }
-            .confirmationDialog(slettTittel, isPresented: $ui.slettValgt, titleVisibility: .visible) {
+            // Samme valg og tekster som hendelseskortet (felles/KalenderSkjermer/EventDetailView, fe-almanakk-1):
+            // enkle hendelser slettes med en gang med angre-boble, boksen kommer bare når det er et ekte valg
+            // (serie, eller møte med andre), uten tittel, og knappene sier hele handlingen.
+            .onChange(of: ui.slettValgt) { _, på in
+                guard på else { return }
+                ui.slettValgt = false
+                guard let e = valgt else { return }
+                if e.recurring || harAndre(e) { spørSlett = true } else { slett(e, .this) }
+            }
+            .confirmationDialog("Slett", isPresented: $spørSlett, titleVisibility: .hidden) {
                 if let e = valgt {
+                    let avlys = e.megSomGjest == nil && harAndre(e) ? " og send avlysning" : ""
                     if e.recurring {
-                        Button("Slett bare denne", role: .destructive) { slett(e, .this) }
-                        Button("Slett denne og fremtidige", role: .destructive) { slett(e, .following) }
-                        Button("Slett hele serien", role: .destructive) { slett(e, .all) }
+                        Button("Slett bare denne" + avlys, role: .destructive) { slett(e, .this) }
+                        Button("Slett denne og alle senere" + avlys, role: .destructive) { slett(e, .following) }
+                        Button("Slett hele serien" + avlys, role: .destructive) { slett(e, .all) }
                     } else {
-                        Button("Slett", role: .destructive) { slett(e, .this) }
+                        Button(avlys.isEmpty ? "Slett fra kalenderen" : "Slett og send avlysning", role: .destructive) { slett(e, .this) }
                     }
                     // «Skjul» (Tor 3.12.2026): fjerner møtet bare fra din kalender – ingen avlysning til deltakerne
-                    if e.attendees.contains(where: { !$0.isSelf }) {
+                    if harAndre(e) {
                         if e.recurring {
-                            Button("Skjul bare denne") { skjul(e, serie: false) }
-                            Button("Skjul hele serien") { skjul(e, serie: true) }
+                            Button("Skjul bare denne i min kalender") { skjul(e, serie: false) }
+                            Button("Skjul hele serien i min kalender") { skjul(e, serie: true) }
                         } else {
-                            Button("Skjul") { skjul(e, serie: false) }
+                            Button("Skjul bare i min kalender") { skjul(e, serie: false) }
                         }
                     }
                 }
                 Button("Avbryt", role: .cancel) {}
-            } message: {
-                if valgt?.attendees.contains(where: { !$0.isSelf }) == true && valgt?.megSomGjest == nil {
-                    Text("Deltakerne får beskjed om at møtet er avlyst. «Skjul» fjerner det bare fra din kalender.")
-                }
             }
             .confirmationDialog("Sende oppdatering til deltakerne?",
                                 isPresented: Binding(get: { ui.flytting != nil }, set: { if !$0 { ui.flytting = nil } }),
@@ -136,10 +144,7 @@ struct MacKalenderVindu: View {
 
     private var valgt: CalEvent? { ui.valgtHendelse.flatMap { calendar.event($0) } }
 
-    private var slettTittel: String {
-        guard let e = valgt else { return "Slett" }
-        return e.recurring ? "«\(e.title)» er en gjentakende hendelse" : "Slette «\(e.title)»?"
-    }
+    private func harAndre(_ e: CalEvent) -> Bool { e.attendees.contains { !$0.isSelf } }
 
     private func skjul(_ e: CalEvent, serie: Bool) {
         calendar.skjul(e, serie: serie)
