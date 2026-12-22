@@ -172,7 +172,11 @@ struct MacTransaksjoner: View {
             Button("Godkjenn") { Task { await godkjenn(ids) } }
             KategoriMeny(tittel: "Sett kategori") { id in
                 // Radene oppdateres på stedet; lista hentes én gang når tallet til gjennomgang endres (før to ganger, yt-budsjett-2)
-                Task { await store.settKategori(ids, id); await store.godkjenn(ids); settLokalt(ids, id); await store.last() }
+                Task {
+                    // Sa serveren nei, hentes lista i stedet for å vise en kategori som ikke er lagret (kontroll 2026-12-22-ko-budsjett-5)
+                    guard await store.settKategori(ids, id) else { await last(); return }
+                    await store.godkjenn(ids); settLokalt(ids, id); await store.last()
+                }
             }
             if ids.count == 1, let t = transaksjoner.first(where: { $0.id == ids[0] }) {
                 Button("Rediger") { redigerer = t }
@@ -209,7 +213,7 @@ struct MacTransaksjoner: View {
     private func godkjenn(_ ids: [String]) async {
         guard !ids.isEmpty else { return }
         store.tilbyAngre(ids.count == 1 ? "Godkjent" : "\(ids.count) godkjent") {
-            await store.godkjenn(ids)
+            guard await store.godkjenn(ids) else { await last(); return }
             for i in transaksjoner.indices where ids.contains(transaksjoner[i].id) { transaksjoner[i].godkjent = true }
             sorter()
             await store.last()
@@ -279,7 +283,10 @@ struct KategoriCelle: View {
     }
 
     private func sett(_ id: String) {
-        Task { await store.settKategori([t.id], id); ferdig(id); await store.last() }
+        Task {
+            guard await store.settKategori([t.id], id) else { return }   // banneret viser feilen, raden står som før
+            ferdig(id); await store.last()
+        }
     }
 }
 
@@ -672,7 +679,7 @@ struct MacTransaksjonEditor: View {
         defer { lagrer = false }
         if await lager.lagre(f) {
             if !splitt, husk, !valg.isEmpty, !valg.hasPrefix("o:"), let t = eksisterende, !motpart.isEmpty {
-                await lager.settKategori([t.id], valg, husk: motpart)
+                if await lager.settKategori([t.id], valg, husk: motpart) { lager.transaksjonerEndret += 1 }
             }
             if let t = eksisterende, !t.godkjent { await lager.godkjenn([t.id]) }
             // Arket lukkes så snart transaksjonen er lagret; tallene hentes etterpå (før ventet «Legg til» på hentingen, yt-budsjett-6)

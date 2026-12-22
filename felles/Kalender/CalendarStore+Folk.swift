@@ -9,9 +9,9 @@ extension CalendarStore {
 
     /// Folk fra deltakerlistene i hendelsene som er hentet – brukes som forslag når du inviterer.
     var knownPeople: [Person] {
-        if let b = folkBuffer, b.versjon == indeksVersjon { return b.liste }
+        if let b = folkBuffer, b.versjon == dagVersjon { return b.liste }
         let liste = regnKjenteFolk()
-        folkBuffer = (indeksVersjon, liste)
+        folkBuffer = (dagVersjon, liste)
         return liste
     }
 

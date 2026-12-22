@@ -86,12 +86,14 @@ final class Varsler: NSObject, UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(_ c: UNUserNotificationCenter, willPresent n: UNNotification) async
         -> UNNotificationPresentationOptions { [.banner, .sound] }
 
-    // Trykk på varselet: åpne møtet
-    nonisolated func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive svar: UNNotificationResponse) async {
-        guard let tekst = svar.notification.request.content.userInfo["lenke"] as? String,
-              let url = URL(string: tekst) else { return }
-        await MainActor.run {
-            if let store = Varsler.shared.store { _ = Dokumentlenke.shared.apne(url, store: store) }
+    // Trykk på varselet: åpne møtet. Ferdig-svar i stedet for `async`: async-utgaven svarer iOS fra en bakgrunnstråd, og
+    // UIKit kan da stoppe appen (krasjet i Gjøreliste 21.12.2026). Svaret gis alltid på hovedtråden.
+    nonisolated func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive svar: UNNotificationResponse,
+                                            withCompletionHandler completionHandler: @escaping () -> Void) {
+        let lenke = svar.notification.request.content.userInfo["lenke"] as? String
+        Task { @MainActor in
+            if let url = lenke.flatMap(URL.init(string:)), let store = Varsler.shared.store { _ = Dokumentlenke.shared.apne(url, store: store) }
+            completionHandler()
         }
     }
 }

@@ -46,9 +46,15 @@ final class JobbVarsler: NSObject, UNUserNotificationCenterDelegate {
         UNUserNotificationCenter.current().delegate = delegat
     }
 
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        guard response.notification.request.content.categoryIdentifier == JobbVarsler.kategori else { return }
-        await MainActor.run { NotificationCenter.default.post(name: JobbVarsler.visSide, object: Site.tpo.rawValue) }
+    /// Ferdig-svar i stedet for `async`: async-utgaven svarer iOS fra en bakgrunnstråd, og UIKit kan da stoppe appen
+    /// (krasjet i Gjøreliste 21.12.2026). Svaret gis alltid på hovedtråden.
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                            withCompletionHandler completionHandler: @escaping () -> Void) {
+        let kategori = response.notification.request.content.categoryIdentifier
+        Task { @MainActor in
+            if kategori == JobbVarsler.kategori { NotificationCenter.default.post(name: JobbVarsler.visSide, object: Site.tpo.rawValue) }
+            completionHandler()
+        }
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {

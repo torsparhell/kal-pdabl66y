@@ -10,8 +10,13 @@ struct KategoriDetalj: View {
     @State var transaksjoner: [Transaksjon] = []
     @State var redigerer: Transaksjon?
     @State var lagret = 0
-    /// Teksten som sist ble sendt, så samme beløp ikke sendes to ganger
-    @State var sendtTekst: String?
+    /// Det feltet viste før Tor skrev, beløpet bak og måneden det gjelder. Bare det han faktisk har skrevet lagres, og i
+    /// måneden han skrev det i. Før ble det avrundede eller gamle tallet i feltet lagret når arket ble lukket: øre
+    /// forsvant, og et hurtigvalg eller en flytting kunne bli satt tilbake (kontroll 2026-12-22-ko-budsjett-1).
+    @State private var grunnTekst = ""
+    @State private var grunnFordelt = 0.0
+    @State private var tekstManed = ""
+    private var skrevet: Bool { fordeltTekst != grunnTekst }
 
     private var k: BudsjettKategori? { store.alleKategorierIBudsjett.first { $0.id == kategoriId } }
 
@@ -50,6 +55,7 @@ struct KategoriDetalj: View {
                                     // Arket lukkes med en gang; lagringen går i bakgrunnen (før hang arket til nettet svarte).
                                     let s = store
                                     lagret += 1
+                                    oppdaterTekst()   // hurtigvalget gjelder, ikke noe halvskrevet i feltet
                                     dismiss()
                                     Task { await s.fordel(k.id, h.belop) }
                                 } label: {
@@ -98,7 +104,11 @@ struct KategoriDetalj: View {
                         Button("Lagre") { fokus = false }
                     }
                 }
-                .onAppear { oppdaterTekst() }
+                .onAppear { if !skrevet { oppdaterTekst() } }
+                // Fordelt endret av noe annet enn feltet (flytting, hurtigvalg, fordel automatisk, ferske tall)
+                .onChange(of: k.fordelt) { if !skrevet { oppdaterTekst() } }
+                // Måneden byttes mens panelet står åpent (indre skjerm): det skrevne lagres i måneden det ble skrevet i
+                .onChange(of: store.manedIso) { lagreHvisEndret(k); oppdaterTekst() }
                 // Autolagring: beløpet lagres når feltet mister fokus, når arket sveipes ned og ved appbytte (gk-budsjett-06)
                 .onChange(of: fokus) { gammel, ny in if gammel && !ny { lagreHvisEndret(k) } }
                 .lagreVedBortgang { lagreHvisEndret(k) }
@@ -114,23 +124,26 @@ struct KategoriDetalj: View {
         }
     }
 
-    private func oppdaterTekst() {
-        if let k { fordeltTekst = abs(k.fordelt) < 0.005 ? "" : String(format: "%.0f", k.fordelt) }
-    }
+    private func oppdaterTekst() { if let k { visTekst(k.fordelt) } }
 
-    /// Det nye fordelte beløpet, eller nil når teksten er ugyldig eller uendret
-    private func nyttFordelt(_ k: BudsjettKategori) -> Double? {
-        guard let v = tolkBelop(fordeltTekst, relativTil: k.fordelt) ?? (fordeltTekst.isEmpty ? 0 : nil),
-              abs(v - k.fordelt) > 0.004 else { return nil }
-        return v
+    private func visTekst(_ belop: Double) {
+        fordeltTekst = abs(belop) < 0.005 ? "" : String(format: "%.0f", belop)
+        grunnTekst = fordeltTekst
+        grunnFordelt = belop
+        tekstManed = store.manedIso
     }
 
     private func lagreHvisEndret(_ k: BudsjettKategori) {
-        guard let v = nyttFordelt(k), sendtTekst != fordeltTekst else { return }
-        sendtTekst = fordeltTekst
+        guard skrevet else { return }
+        // «+500» regnes fra tallet som gjelder i måneden det ble skrevet i
+        let maned = tekstManed, basis = maned == store.manedIso ? k.fordelt : grunnFordelt
+        guard let v = tolkBelop(fordeltTekst, relativTil: basis) ?? (fordeltTekst.isEmpty ? 0 : nil), abs(v - basis) > 0.004 else {
+            oppdaterTekst(); return
+        }
+        visTekst(v)   // så det samme ikke sendes to ganger (fokus borte, og så arket lukket)
         lagret += 1
         let s = store
-        Task { await s.fordel(k.id, v); oppdaterTekst(); sendtTekst = nil }
+        Task { await s.fordel(k.id, v, maned: maned); if !skrevet { oppdaterTekst() } }
     }
 
     private func lastTransaksjoner() async {
@@ -237,6 +250,8 @@ struct MalEditor: View {
     /// Lagret allerede (Lagre-knappen), så tilbake-knappen ikke lagrer en gang til
     @State var lagretAlt = false
     @State var start: String?
+    /// Beløpet slik det ble vist (avrundet): står det urørt, beholdes det lagrede beløpet med øre
+    @State private var vistBelop: String?
 
     private var info: KategoriInfo? { store.kategorier.first { $0.id == kategoriId } }
     private var tilstand: String { "\(type)|\(belopTekst)|\(Fmt.iso(dato))" }
@@ -277,7 +292,7 @@ struct MalEditor: View {
         .onAppear {
             if let i = info, start == nil {
                 type = i.mal_type ?? "ingen"
-                if let b = i.mal_belop { belopTekst = String(format: "%.0f", b) }
+                if let b = i.mal_belop { belopTekst = String(format: "%.0f", b); vistBelop = belopTekst }
                 if let d = i.mal_dato.flatMap(Fmt.dag) { dato = d }
             }
             if start == nil { start = tilstand }
@@ -299,16 +314,12 @@ struct MalEditor: View {
             b["mal_type"] = NSNull(); b["mal_belop"] = NSNull(); b["mal_dato"] = NSNull()
         } else {
             b["mal_type"] = type
-            b["mal_belop"] = tolkBelop(belopTekst) ?? 0
+            b["mal_belop"] = (belopTekst == vistBelop ? i.mal_belop : nil) ?? tolkBelop(belopTekst) ?? 0
             b["mal_dato"] = jsonVerdi(type == "innen_dato" ? Fmt.iso(dato) : nil)
         }
         let s = store
         if lukk { dismiss() }
-        Task {
-            do {
-                try await API.shared.kall("kategori_lagre", b)
-                await s.last()
-            } catch { s.vis(error) }
-        }
+        // Gjennom køen, så målet ikke går tapt uten nett når skjermen alt er lukket (kontroll 2026-12-22-ko-budsjett-3)
+        Task { if await s.skriv("kategori_lagre", b), s.ko.isEmpty { await s.last() } }
     }
 }

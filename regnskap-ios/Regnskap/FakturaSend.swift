@@ -683,7 +683,12 @@ struct SendFakturaView: View {
         defer { laster = false }
         do {
             let svar: J
+            // Er fakturaen alt laget av utkastet, finnes ikke utkastet lenger: «Prøv igjen» i banneret henter fakturaen
+            // (feiljakt 2026-12-22-ko-regnskap-7)
+            let laget = fakturaId
             switch kilde.hva {
+            case .utkast where laget != nil:
+                svar = try await API.faktura("dokumentasjon", ["faktura_id": laget ?? 0])
             case .faktura(let id):
                 fakturaId = id
                 svar = try await API.faktura("dokumentasjon", ["faktura_id": id])
@@ -697,7 +702,7 @@ struct SendFakturaView: View {
             }
             les(svar)
             // Andelene (Fiken) og dagene kjøpene gjelder (databasen) bygger ikke på hverandre: hentes samtidig (yt-regnskap-25)
-            func andelene() async { if case .utkast = kilde.hva { await lesAndeler() } }
+            func andelene() async { if case .utkast = kilde.hva, laget == nil { await lesAndeler() } }
             async let andeler: Void = andelene()
             await lesGjelder()
             await andeler

@@ -2268,8 +2268,8 @@ struct KursRad: View {
                     }
                     Text(k.datoTekst + (k.fraKalender ? "" : m.kalenderLest ? " · ikke i kalenderen" : " · kalenderen ble ikke lest"))
                         .font(.subheadline).foregroundStyle(k.gammelt ? Color.orange : Color.secondary)
-                    // Tor 12.12.2026: kostnader fra et annet kurs skal synes med en gang. Oransje, ikke rødt: rødt er bare
-                    // for det Tor selv har avvist (gjennomgang 21.12.2026)
+                    // Tor 12.12.2026: kostnader fra et annet kurs skal synes med en gang – rødt med vilje (godkjent skisse, unntak
+                    // i DESIGN-kurs-salg.md «Feil datoer»). Sto oransje 21.–22.12.2026 etter kodegjennomgangen, uten at Tor var spurt.
                     let feilD = m.feilDato(k)
                     if !feilD.isEmpty {
                         let dager = Set(feilD.compactMap(\.gjelderTekst)).sorted().joined(separator: ", ")
@@ -2277,7 +2277,7 @@ struct KursRad: View {
                             .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
                             .padding(.horizontal, 10).padding(.vertical, 6)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Color.orange, in: .rect(cornerRadius: 8))
+                            .background(Color.red, in: .rect(cornerRadius: 8))
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.vertical, 2)
                     }
@@ -2487,6 +2487,8 @@ struct KursView: View {
     @State private var fakturaSendt = false
     @Environment(\.dismiss) private var tilbake
     @State private var jobber = false
+    /// Nummeret på den siste handlingen (se gjor)
+    @State private var jobbNr = 0
     /// Satt når Tor går til kjøpet/banklinja fra sjekklisten – da hentes kurset på nytt når han kommer tilbake
     @State private var apnet = false
     @EnvironmentObject var sm: SuperforingModell
@@ -2591,8 +2593,7 @@ struct KursView: View {
     @ViewBuilder private func feilDatoSeksjon(_ d: KursTall) -> some View {
         let ikke = d.ikke
         let feilD = d.feilD
-        // Feil datoer øverst (Tor 12.12.2026, skisse godkjent): banner og hver kostnad med dagene bilaget sier.
-        // Oransje, ikke rødt: rødt er bare for det Tor selv har avvist (gjennomgang 21.12.2026)
+        // Feil datoer øverst (Tor 12.12.2026, skisse godkjent): rødt banner og hver kostnad med dagene bilaget sier
         if !feilD.isEmpty {
             Section {
                 VStack(alignment: .leading, spacing: 4) {
@@ -2603,7 +2604,7 @@ struct KursView: View {
                 }
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .listRowBackground(Color.orange)
+                .listRowBackground(Color.red)
                 ForEach(feilD) { k in feilDatoRad(k) }
             }
         }
@@ -3244,14 +3245,14 @@ struct KursView: View {
                 .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if let g = k.gjelderTekst {
                 Label("Gjelder \(g)", systemImage: "calendar")
-                    .font(.footnote.weight(.semibold)).foregroundStyle(.orange)
+                    .font(.footnote.weight(.semibold)).foregroundStyle(.red)
             }
             if let kilde = k.gjelder_kilde {
                 Text("Fra \(kilde)").font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             if fakturert {
                 Text("Er alt fakturert på dette kurset – krediter linja i Fiken og fakturer den på riktig kurs.")
-                    .font(.footnote.weight(.medium)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                    .font(.footnote.weight(.medium)).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 8) {
                 if let mal, !fakturert {
@@ -3261,7 +3262,7 @@ struct KursView: View {
                         HStack(spacing: 6) { Image(systemName: "arrow.left.arrow.right"); Text("Flytt til \(Kurs.dagerTekst(mal.start, mal.sisteDag))").multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
                             .frame(maxWidth: .infinity, minHeight: 30)
                     }
-                    .buttonStyle(.bordered).tint(.orange)
+                    .buttonStyle(.bordered).tint(.red)
                 }
                 Button {
                     horerTil(k, kurs)
@@ -3273,7 +3274,7 @@ struct KursView: View {
             .font(.subheadline.weight(.semibold))
         }
         .padding(.vertical, 4)
-        .listRowBackground(Color.orange.opacity(0.10))
+        .listRowBackground(Color.red.opacity(0.10))
     }
 
     // MARK: Hører til et annet kurs (Tor 11.12.2026)
@@ -3602,8 +3603,12 @@ struct KursView: View {
     /// til mens den gamle tilstanden står. De andre handlingene (flytt, knytt, utkast) viser først resultatet etter
     /// hentingen og holder derfor låsen – ellers kunne et nytt trykk gjøre det samme to ganger i Fiken.
     private func gjor(frigi: Bool = false, _ f: () async throws -> Void) async {
+        // Bare den siste handlingen slipper låsen: en tidligere som bare henter i bakgrunnen (frigi), låste før opp siden mens
+        // den neste holdt på i Fiken – da kunne samme knapp trykkes to ganger (feiljakt 2026-12-22-ko-regnskap-5)
+        jobbNr += 1
+        let min = jobbNr
         jobber = true
-        defer { jobber = false }
+        defer { if jobbNr == min { jobber = false } }
         feil = nil
         // En handling starter aldri mens forrige henting ennå går: da kunne den bygge på tilstanden fra før hentingen
         // (f.eks. «viderefaktureres ikke» på en linje som nettopp ble lagt til). Høyst 20 s, så siden aldri henger.
@@ -3613,7 +3618,7 @@ struct KursView: View {
         do {
             try await f()
         } catch { feil = norskFeil(error); gikk = false }
-        if frigi && gikk { jobber = false }
+        if frigi && gikk && jobbNr == min { jobber = false }
         // Hent på nytt også ved feil, så siden viser det som faktisk står i Fiken (feiljakt gj-b34-06)
         await m.last(web: web, disk: disk, data: store.data)
     }

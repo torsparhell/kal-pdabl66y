@@ -79,10 +79,12 @@
   }
   // Bare det som er nytt siden sist (og barna til <body>) gås gjennom; hele siden ved oppstart og når den er lastet
   // (kodegjennomgang 21.12.2026, ro-8: alle div-er hvert sekund).
-  let nye = new Set(), helt = true;
+  // Hele siden også når noe er endret og det er over 5 s siden sist: en boks som lå skjult i siden og vises senere,
+  // eller som var på vei inn da den ble sjekket, er ikke «ny» og ble ellers aldri funnet (kontroll 2026-12-22-ko-ro-1).
+  let nye = new Set(), helt = true, sistHelt = 0;
   function kandidater() {
     const SOK = 'div, section, aside, dialog, form, [role="dialog"]';
-    if (helt || nye.size > 300) { helt = false; nye = new Set(); return document.body.querySelectorAll(SOK); }
+    if (helt || nye.size > 300 || Date.now() - sistHelt > 5000) { helt = false; sistHelt = Date.now(); nye = new Set(); return document.body.querySelectorAll(SOK); }
     const ut = new Set(document.body.children);
     for (const n of nye) {
       if (!n.isConnected) continue;
@@ -210,7 +212,7 @@
   // Høyst én runde i sekundet, så store sider ikke hakker (å lete etter bokser er tungt).
   let venter = false;
   const observator = new MutationObserver((endringer) => {
-    for (const e of endringer) for (const n of e.addedNodes) if (n.nodeType === 1) nye.add(n);
+    for (const e of endringer) for (const n of e.addedNodes) if (n.nodeType === 1 && nye.size <= 300) nye.add(n);
     if (venter) return;
     venter = true;
     setTimeout(() => { venter = false; finnInnlogging(); stoppLokker(); }, 1000);

@@ -241,7 +241,8 @@ final class Store {
             catch {
                 // En rad som får serverfeil igjen og igjen, skal ikke holde igjen alt bak seg (gk-mote-2-06):
                 // etter tre forsøk legges den bakerst, og resten sendes. Nettfeil stopper køen som før.
-                guard case APIError.http(let kode, _) = error, kode >= 500, ventende.count > 1 else { return }
+                guard case APIError.http(let kode, _) = error, kode >= 500, ventende.count > 1,
+                      let f = ventende.first, f.tabell == e.tabell, f.id == e.id else { return }
                 var e = ventende.removeFirst()
                 e.forsok = (e.forsok ?? 0) + 1
                 if e.forsok! < 3 { ventende.insert(e, at: 0); lagreVentende(); return }
@@ -261,6 +262,9 @@ final class Store {
                 lagreVentende()
                 continue
             }
+            // «Logg ut og kast N endringer» kan ha tømt køen mens kallet gikk: ta bare bort den som ble sendt
+            // (removeFirst på en tom kø stopper appen, kontroll 2026-12-22-ko-mote-2)
+            guard let f = ventende.first, f.tabell == e.tabell, f.id == e.id, f.felt == e.felt else { continue }
             ventende.removeFirst(); lagreVentende()
         }
     }
@@ -277,7 +281,11 @@ final class Store {
     }
 
     /// Henter sakene og originalene til møter de neste 14 dagene, så de kan leses uten nett
+    @ObservationIgnored private var forbereder = false
     private func forbered() async {
+        guard !forbereder else { return }
+        forbereder = true
+        defer { forbereder = false }
         let snart = kommende.filter { ($0.startDato ?? .distantFuture) < Date().addingTimeInterval(14 * 86400) }
         for m in snart {
             if saker[m.id] == nil || dokumenter[m.id] == nil { await lastMote(m.id) }
@@ -366,7 +374,7 @@ final class Store {
     /// Saker og dokumenter hentes hver for seg, så en feil i den ene ikke tømmer den andre.
     private func hentMote(_ id: String) async {
         await sendVentende()
-        var noeEndret = false
+        var noeEndret = false, hentet = true
         do {
             let s: [Sak] = try decode(try await api.rest("GET", "mote_saker", query: [
                 URLQueryItem(name: "select", value: Sak.kolonner),
@@ -375,20 +383,20 @@ final class Store {
             let gamle = saker[id] ?? []
             let flettet = s.map { ny in flett(ny, gammel: gamle.first { $0.id == ny.id }) }
             if saker[id] != flettet { saker[id] = flettet; noeEndret = true }
-        } catch let e where !erAvbrutt(e) && !Self.erNett(e) { feil = "Fikk ikke hentet sakene: \(Feiltekst.norsk(e))" } catch {}
+        } catch let e where !erAvbrutt(e) && !Self.erNett(e) { hentet = false; feil = "Fikk ikke hentet sakene: \(Feiltekst.norsk(e))" } catch { hentet = false }
         do {
             let d: [Dokument] = try decode(try await api.rest("GET", "mote_dokumenter", query: [
                 URLQueryItem(name: "select", value: Dokument.kolonner),
                 URLQueryItem(name: "mote_id", value: "eq.\(id)"),
                 URLQueryItem(name: "order", value: "mottatt.desc,id.asc")]))
             if taImot(d, i: id) { noeEndret = true }
-        } catch let e where !erAvbrutt(e) && !Self.erNett(e) { feil = "Fikk ikke hentet dokumentene: \(Feiltekst.norsk(e))" } catch {}
+        } catch let e where !erAvbrutt(e) && !Self.erNett(e) { hentet = false; feil = "Fikk ikke hentet dokumentene: \(Feiltekst.norsk(e))" } catch { hentet = false }
         if let m: [Mote] = try? await api.select("mote_moter", [URLQueryItem(name: "id", value: "eq.\(id)")]),
            let ny = m.first, let i = moter.firstIndex(where: { $0.id == id }) {
             let f = flett(ny)
             if moter[i] != f { moter[i] = f; noeEndret = true }
         }
-        sistHentet[id] = Date()
+        if hentet { sistHentet[id] = Date() }   // et kall som feilet, teller ikke som ferskt (kontroll 2026-12-22-ko-mote-3)
         if noeEndret { lagre() }   // før ble hele lageret skrevet til disk etter hver henting, også uten endring
     }
 
@@ -428,7 +436,8 @@ final class Store {
             if noeEndret { lagre() }
             return endret
         } catch {
-            return Self.erNett(error) || erAvbrutt(error) ? [] : ider
+            if Self.erNett(error) || erAvbrutt(error) { sistOppfrisket = nil; return [] }   // prøves igjen når nettet er tilbake
+            return ider
         }
     }
 
@@ -489,6 +498,9 @@ final class Store {
         if !tving, let s = sistOppfrisket, Date().timeIntervalSince(s) < 15 { return }
         sistOppfrisket = Date()
         await lastMoter(stille: true)
+        // Uten nett ble ingenting hentet: da skal ikke sperren på 15 s stoppe hentingen når Live kobler til igjen like
+        // etter – endringene mens nettet var borte kom ellers aldri fram (kontroll 2026-12-22-ko-mote-3)
+        if utenNett != nil { sistOppfrisket = nil }
         // Bare møter som er aktuelle nå (kommende, pågående eller siste uke) – før ble alle møter som noen gang
         // er lastet hentet ett og ett hver gang appen ble åpnet. Eldre møter oppdateres når de åpnes.
         let aktuelle = Set(moter.filter { $0.erKommende || $0.pagar() || ($0.startDato ?? .distantPast) > Date().addingTimeInterval(-7 * 86400) }.map(\.id))
@@ -504,6 +516,9 @@ final class Store {
                 g.addTask { await self.oppfrisk(id) }
             }
         }
+        // Sakspapirene til nye møter de neste 14 dagene lastes ned også når appen kommer fram igjen, ikke bare ved oppstart
+        // (falt ut da forgrunnen gikk over til stille henting 21.12, kontroll 2026-12-22-ko-mote-4)
+        if utenNett == nil { Task { await forbered() } }
     }
 
     /// Alle møtene saken har vært eller skal være oppe i, eldst først (tom når saken bare er i ett møte)

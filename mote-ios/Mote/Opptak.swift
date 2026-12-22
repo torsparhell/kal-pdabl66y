@@ -498,7 +498,7 @@ final class OpptakStore {
     private func lagreLokalt(straks: Bool = true) {
         let forrige = lokalOppgave
         forrige?.cancel()
-        let kopi = alle
+        let kopi = alle, hentetTil = sistEndret
         let fil = Self.lagerFil
         lokalOppgave = Task.detached(priority: .utility) {
             if !straks {
@@ -506,7 +506,9 @@ final class OpptakStore {
                 if Task.isCancelled { return }
             }
             await forrige?.value   // eldre skriving først, så en gammel kopi aldri havner sist
-            if let d = try? JSONEncoder().encode(kopi) { try? d.write(to: fil, options: .atomic) }
+            guard let d = try? JSONEncoder().encode(kopi) else { return }
+            do { try d.write(to: fil, options: .atomic) } catch { return }
+            if let hentetTil { UserDefaults.standard.set(hentetTil, forKey: "opptakSistEndret") }
         }
     }
 
@@ -523,9 +525,9 @@ final class OpptakStore {
     /// endret siden (med 10 minutters slark for klokker som går feil), i sider på 200 (feiljakt b29-02).
     /// Huskes mellom oppstarter (gk-mote-1-04): før ble alle opptak med full tekst hentet på nytt ved hver oppstart.
     /// Lageret på disken har resten. Mangler lageret, eller er det over en uke siden sist, hentes alt.
-    @ObservationIgnored private var sistEndret: Date? {
-        didSet { UserDefaults.standard.set(sistEndret, forKey: "opptakSistEndret") }
-    }
+    /// Huskes først når opptakene er skrevet til disken (lagreLokalt) – ellers kunne tidspunktet stå igjen uten opptakene,
+    /// og de ble aldri hentet på nytt (kontroll 2026-12-22-ko-mote-5).
+    @ObservationIgnored private var sistEndret: Date?
     @ObservationIgnored private var henter = false
 
     func hent() async {

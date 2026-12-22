@@ -87,8 +87,14 @@ struct MailSearchQuery: Equatable, Sendable {
     private static let feltLås = NSLock()
     nonisolated(unsafe) private static var feltLager: [String: Søkefelt] = [:]
 
+    /// Tors egne navn på adresser er med i avsenderfeltet: endres et navn, bygges feltene på nytt. Ellers fant søket
+    /// ikke det nye navnet før appen ble startet på nytt (kontroll 22.12.2026)
+    static func glemSøkefelt() {
+        feltLås.lock(); feltLager.removeAll(keepingCapacity: true); feltLås.unlock()
+    }
+
     private static func søkefelt(_ item: MailItem) -> Søkefelt {
-        // E-postens id er fast for emne, avsender og mottakere (ny mappe gir ny id)
+        // E-postens id er fast for emne, avsender og mottakere (ny mappe gir ny id); egne navn: se glemSøkefelt
         feltLås.lock()
         if let f = feltLager[item.id] { feltLås.unlock(); return f }
         feltLås.unlock()

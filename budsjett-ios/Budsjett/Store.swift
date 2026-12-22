@@ -9,8 +9,19 @@ import Network
 final class Store: ObservableObject {
     @Published var innlogget = API.shared.isLoggedIn
     /// Måneden Tor så på sist huskes, så appen åpner der han var (Tor 13.12.2026, gk-budsjett-30)
-    @Published var maned = (UserDefaults.standard.object(forKey: "budsjettManed") as? Date)?.forsteIManed ?? Date().forsteIManed {
-        didSet { UserDefaults.standard.set(maned, forKey: "budsjettManed") }
+    /// Sto han i måneden som var «nå», åpner appen i den nye måneden etter et månedsskifte – ellers ville januarlønna blitt
+    /// fordelt i desember (kontroll 2026-12-22-ko-budsjett-2).
+    @Published var maned = Store.manedVedStart() {
+        didSet {
+            UserDefaults.standard.set(maned, forKey: "budsjettManed")
+            UserDefaults.standard.set(maned == Date().forsteIManed, forKey: "budsjettManedVarNaa")
+        }
+    }
+    private static func manedVedStart() -> Date {
+        let u = UserDefaults.standard, naa = Date().forsteIManed
+        guard let sist = (u.object(forKey: "budsjettManed") as? Date)?.forsteIManed else { return naa }
+        if sist == naa { u.set(true, forKey: "budsjettManedVarNaa") }
+        return u.bool(forKey: "budsjettManedVarNaa") ? naa : sist
     }
     @Published var oversikt: Oversikt?
     @Published var kategorier: [KategoriInfo] = [] { didSet { regnValgbare() } }
@@ -340,8 +351,9 @@ final class Store: ObservableObject {
         } catch { vis(error) }
     }
 
-    func fordel(_ kategori: String, _ belop: Double) async {
-        if await skriv("fordel", ["kategori_id": kategori, "maned": manedIso, "belop": belop]), ko.isEmpty { await last() }
+    /// `maned`: måneden beløpet ble skrevet i, når den kan være en annen enn den som vises nå
+    func fordel(_ kategori: String, _ belop: Double, maned: String? = nil) async {
+        if await skriv("fordel", ["kategori_id": kategori, "maned": maned ?? manedIso, "belop": belop]), ko.isEmpty { await last() }
     }
 
     func flytt(fra: String?, til: String?, _ belop: Double) async {
@@ -382,7 +394,8 @@ final class Store: ObservableObject {
         return await skriv("sett_kategori", b)
     }
 
-    func godkjenn(_ ids: [String]) async {
+    @discardableResult
+    func godkjenn(_ ids: [String]) async -> Bool {
         await skriv("godkjenn", ["ids": ids])
     }
 
@@ -407,6 +420,12 @@ final class Store: ObservableObject {
         var b = body
         if b["id"] == nil && b["ny_id"] == nil { b["ny_id"] = UUID().uuidString.lowercased() }
         let sendt = b
+        // Uten nett legges endringen i køen, som alle andre – før sto den bare i feilbanneret og var borte når appen ble
+        // lukket (kontroll 2026-12-22-ko-budsjett-3). «skill_ut» har ingen klient-id på serveren og sendes ikke blindt på nytt.
+        if handling != "skill_ut" {
+            Task { if await skriv(handling, sendt) { transaksjonerEndret += 1; if ko.isEmpty { await last() } } }
+            return
+        }
         Task {
             do { try await API.shared.kall(handling, sendt); provIgjen = nil; transaksjonerEndret += 1; await last() }
             catch {

@@ -17,6 +17,8 @@ struct ComposeView: View {
     /// Kladdesynken mens du skriver (Tor 21.12.2026)
     @State private var sisteLiveKladd: Date?
     @State private var lagrerLiveKladd = false
+    /// Skannet PDF eller kamerabilde som lages i bakgrunnen: Send venter, ellers gikk e-posten uten (kontroll 22.12.2026)
+    @State private var lagerVedlegg = 0
     /// «Lagre kladd» er trykket: kladden på telefonen skal ikke slettes når vinduet lukkes
     @State private var keepLocal = false
     /// Lukket med en knapp (sendt, avbrutt, lagret, minimert). Ellers er vinduet dratt ned: da minimeres det.
@@ -79,7 +81,7 @@ struct ComposeView: View {
     }
 
     private var canSend: Bool {
-        account != nil && !Self.addresses(context.to + "," + context.cc + "," + context.bcc).isEmpty
+        lagerVedlegg == 0 && account != nil && !Self.addresses(context.to + "," + context.cc + "," + context.bcc).isEmpty
     }
 
     /// Noe er skrevet (utover signaturen)
@@ -401,15 +403,15 @@ struct ComposeView: View {
     /// Se `.task(id: "live|…")` over
     private func synkKladdLive() async {
         guard hasContent, !sendt, let account else { return }
-        let innhold = context.liveInnhold
+        let vedStart = context.liveInnhold
         // Åpnet fra Kladd og ikke endret ennå: kladden på serveren røres ikke bare av å bli åpnet (fe-brev-03)
         if context.liveSignatur == nil, context.serverDraft != nil {
-            context.liveSignatur = innhold
+            context.liveSignatur = vedStart
             return
         }
         // Likt det som alt er synket, eller Lav datamodus: ingenting lastes opp (fe-brev-07). Kladden ligger
         // uansett på enheten og lagres i Kladd når vinduet lukkes.
-        guard innhold != context.liveSignatur, !mail.lavDatamodus else { return }
+        guard vedStart != context.liveSignatur, !mail.lavDatamodus else { return }
         let vekt = context.alleVedlegg.reduce(0) { $0 + $1.data.count }
         let stor = vekt > 5_000_000
         // Hver synk laster opp hele e-posten med vedleggene. Med vedlegg skjer det derfor høyst hvert 2. minutt,
@@ -427,7 +429,8 @@ struct ComposeView: View {
             try? await Task.sleep(for: .seconds(3))
             if Task.isCancelled { return }
         }
-        guard !lagrerLiveKladd, !sendt, !borte else { return }
+        guard !lagrerLiveKladd, !sendt, !borte, context.liveInnhold != context.liveSignatur else { return }
+        let innhold = context.liveInnhold   // slik det er nå, etter ventingen
         guard let email = buildEmail(account, vedlegg: stor ? [] : nil) else { return }
         lagrerLiveKladd = true
         sisteLiveKladd = Date()
@@ -436,6 +439,9 @@ struct ComposeView: View {
         let gammel = stor ? nil : context.serverDraft
         let svar = await mail.kladdLive(email, accountID: account.id, nøkkel: context.draftKey, erstatter: gammel)
         lagrerLiveKladd = false
+        // Skrevet videre mens opplastingen gikk (tregt nett): det siste synkes også. Før ble det hoppet over til neste
+        // tastetrykk, og den andre enheten viste en gammel kladd (kontroll 22.12.2026)
+        if context.liveInnhold != innhold, !borte, !sendt { Task { await synkKladdLive() } }
         guard svar.ok else { return }
         context.liveSignatur = innhold
         context.liveRev = svar.rev
@@ -789,7 +795,9 @@ struct ComposeView: View {
     /// etter «Lagre» i skanneren, lenger jo flere sider (yt-brev-13)
     private func addScan(_ sider: [UIImage]) {
         guard !sider.isEmpty else { return }
+        lagerVedlegg += 1
         Task {
+            defer { lagerVedlegg -= 1 }
             let data = await Task.detached(priority: .userInitiated) { KameraVedlegg.pdf(av: sider) }.value
             guard let data else { return }
             // Navnet velges nå, så det ikke kolliderer med noe som ble lagt ved i mellomtiden
@@ -802,7 +810,9 @@ struct ComposeView: View {
     /// Bilde tatt med kameraet: vedlegg som bilder fra «Bilder» (bildestørrelsen velges ved Send, som for dem)
     private func addCameraPhoto(_ bilde: UIImage) {
         // Bildet i full kamerastørrelse kodes utenfor hovedtråden (yt-brev-13)
+        lagerVedlegg += 1
         Task {
+            defer { lagerVedlegg -= 1 }
             let data = await Task.detached(priority: .userInitiated) { bilde.jpegData(compressionQuality: 0.9) }.value
             guard let data else { return }
             let name = "Bilde \(context.attachments.count + 1).jpg"

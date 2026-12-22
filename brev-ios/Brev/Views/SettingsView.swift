@@ -364,6 +364,9 @@ struct AccountEditView: View {
     @State private var testing = false
     /// Lagret med Lagre-knappen (ny konto), så Tilbake ikke lagrer en gang til
     @State private var lagret = false
+    /// Lagret mens «Test tilkobling» gikk: testen skal ikke legge det gamle passordet tilbake (kontroll 22.12.2026)
+    private final class LagretUnderTest { var ja = false }
+    @State private var lagretUnderTest = LagretUnderTest()
     @State private var testResult: String?
     @State private var signingIn = false
     let isNew: Bool
@@ -510,7 +513,7 @@ struct AccountEditView: View {
         // «Lagre» bare for nye kontoer; Avbryt forkaster.
         .onDisappear {
             guard !isNew, !lagret, isComplete else { return }
-            if accounts.account(account.id) != account || Keychain.password(for: account.id) != password { save() }
+            if testing || accounts.account(account.id) != account || Keychain.password(for: account.id) != password { save() }
         }
         .toolbar {
             if isNew {
@@ -529,6 +532,7 @@ struct AccountEditView: View {
 
     private func save() {
         if account.label.isEmpty { account.label = account.email }
+        lagretUnderTest.ja = testing
         Keychain.setPassword(password, for: account.id)
         accounts.upsert(account)
         mail.reset(account.id)
@@ -557,12 +561,14 @@ struct AccountEditView: View {
     private func test() async {
         testing = true
         testResult = nil
+        lagretUnderTest.ja = false
         // Passordet i feltet prøves, men det som lå i nøkkelringen settes tilbake etterpå: først Lagre
         // skal bytte det, ellers mistet kontoen et virkende passord ved en mislykket test (gj-b12-05)
         let lagret = Keychain.password(for: account.id)
         defer {
             testing = false
-            if let lagret { Keychain.setPassword(lagret, for: account.id) } else { Keychain.deletePassword(for: account.id) }
+            if lagretUnderTest.ja { /* lagret imens – det nye passordet står */ }
+            else if let lagret { Keychain.setPassword(lagret, for: account.id) } else { Keychain.deletePassword(for: account.id) }
         }
         Keychain.setPassword(password, for: account.id)
         do {

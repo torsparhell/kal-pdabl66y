@@ -114,7 +114,7 @@ final class MailStore: ObservableObject {
         BodyDisk.prune()
         // Kladdfila leses én gang ved oppstart, ikke to (yt-brev-05)
         let alleKladder = LocalDrafts.all()
-        if !outbox.isEmpty || !pendingActions.isEmpty || !utboksAvbrytes.isEmpty
+        if !outbox.isEmpty || !pendingActions.isEmpty || !utboksAvbrytes.isEmpty || !liveSlettes.isEmpty
             || alleKladder.contains(where: { $0.saveToServer == true }) { startNetworkWatch() }
         #if os(iOS)
         // Ble appen lukket mens et skrivevindu var åpent? Åpne kladden igjen (som Apple Mail).
@@ -1897,6 +1897,7 @@ final class MailStore: ObservableObject {
         await PoengStore.shared.hukAvKøen()   // gjøremål som ikke ble huket av uten nett (feiljakt b09-07)
         await flushActions()
         await flushLocalDrafts()
+        if !liveSlettes.isEmpty { await fullførLiveSletting() }
         // Planlagte: last opp dem som ikke kom opp, og hent status for dem serveren har
         for entry in outbox where entry.scheduled == true && entry.serverID == nil && !entry.isReady {
             await uploadScheduled(entry.id)
@@ -2654,7 +2655,7 @@ final class MailStore: ObservableObject {
         // Kladden som ble synket mens du skrev, trengs ikke lenger (Tor 21.12.2026)
         if let nøkkel = outbox[index].liveKladd {
             outbox[index].liveKladd = nil
-            Task { await slettLiveKladd(nøkkel) }
+            Task { await slettLiveKladd(nøkkel, prøvIgjen: true) }
         }
         // «Send og arkiver»: nå er svaret levert, og samtalen går ut av innboksen (gj-b08-05)
         if let ider = outbox[index].arkiverEtter, !ider.isEmpty {
@@ -2711,7 +2712,7 @@ final class MailStore: ObservableObject {
     /// Noe venter på å komme til serveren: utboks, arkiver/slett/flytt, eller kladder lagret uten nett.
     /// Kladdene telte ikke før, så de ble liggende til noe annet tømte køen (gj-25).
     var harKøTilServer: Bool {
-        !outbox.isEmpty || !pendingActions.isEmpty || !KontingentKø.alle().isEmpty
+        !outbox.isEmpty || !pendingActions.isEmpty || !liveSlettes.isEmpty || !KontingentKø.alle().isEmpty
             || LocalDrafts.all().contains { $0.saveToServer == true }
     }
 
@@ -2741,8 +2742,16 @@ final class MailStore: ObservableObject {
     func kladdLive(_ email: Email, accountID: UUID, nøkkel: UUID, erstatter gammel: DraftRef?) async -> (ok: Bool, rev: String?) {
         guard let svc = service(accountID) else { return (false, nil) }
         let rev = UUID().uuidString
+        // Skrives det videre på kladden (Angre sending), skal den ikke slettes likevel
+        liveAvsluttet.remove(nøkkel.uuidString)
+        if liveSlettes.removeValue(forKey: nøkkel.uuidString) != nil { lagreLiveSlettes() }
         do {
             try await svc.erstattLiveKladd(email, nøkkel: nøkkel.uuidString, rev: rev)
+            // Sendt eller forkastet mens opplastingen gikk: ellers ble den liggende igjen i Kladd (kontroll 22.12.2026)
+            if liveAvsluttet.contains(nøkkel.uuidString) {
+                await slettLiveKladd(nøkkel.uuidString)
+                return (false, nil)
+            }
             if let gammel { try await slettKladd(gammel) }
             let sett = (try? await svc.liveKladdStatus(nøkkel: nøkkel.uuidString, rev: rev))?.egen == true
             if scope == .folder(.drafts) { await loadFolder(.drafts, stille: true) }
@@ -2809,11 +2818,34 @@ final class MailStore: ObservableObject {
         }
     }
 
-    /// Sletter kladdene med denne nøkkelen i alle kontoene (kontoen kan ha blitt byttet underveis)
-    func slettLiveKladd(_ nøkkel: String) async {
-        for account in accounts.active {
-            try? await service(for: account).slettLiveKladd(nøkkel: nøkkel)
+    /// Live-kladder av sendte e-poster som skal bort fra serveren, og når det ble bestemt. Prøves i tre døgn.
+    private var liveSlettes: [String: Double] = UserDefaults.standard.dictionary(forKey: "brev.liveKladdSlettes") as? [String: Double] ?? [:]
+    /// Kladder som er sendt, lagret for godt eller forkastet i denne økta
+    private var liveAvsluttet: Set<String> = []
+    private func lagreLiveSlettes() { UserDefaults.standard.set(liveSlettes, forKey: "brev.liveKladdSlettes") }
+
+    /// Prøver igjen det som ikke lot seg slette (uten nett)
+    private func fullførLiveSletting() async {
+        let grense = Date().timeIntervalSince1970 - 3 * 86400
+        for (nøkkel, tid) in liveSlettes {
+            if tid < grense { liveSlettes[nøkkel] = nil; lagreLiveSlettes(); continue }
+            await slettLiveKladd(nøkkel, prøvIgjen: true)
         }
+    }
+
+    /// Sletter kladdene med denne nøkkelen i alle kontoene (kontoen kan ha blitt byttet underveis).
+    /// `prøvIgjen` (e-posten er sendt): uten nett huskes nøkkelen på enheten og prøves igjen. Før ble den forsøkt én gang, og en e-post
+    /// som var sendt, kunne bli stående som kladd og bli sendt en gang til (kontroll 22.12.2026). Ikke ved Forkast: der kan
+    /// kladden være skrevet videre på den andre enheten i mellomtiden.
+    func slettLiveKladd(_ nøkkel: String, prøvIgjen: Bool = false) async {
+        liveAvsluttet.insert(nøkkel)
+        if prøvIgjen, liveSlettes[nøkkel] == nil { liveSlettes[nøkkel] = Date().timeIntervalSince1970; lagreLiveSlettes() }
+        var alle = true
+        for account in accounts.active {
+            do { try await service(for: account).slettLiveKladd(nøkkel: nøkkel) } catch { alle = false }
+        }
+        if alle, liveSlettes.removeValue(forKey: nøkkel) != nil { lagreLiveSlettes() }
+        if !alle, prøvIgjen { startNetworkWatch() }
         if scope == .folder(.drafts) { await loadFolder(.drafts, stille: true) }
     }
 

@@ -240,6 +240,10 @@ struct LangtidsmalEditor: View {
     @State var lagrer = false
     /// Avbryt eller slett: ingen autolagring når arket lukkes
     @State var forkast = false
+    /// Feltene slik de sto sist de ble hentet eller lagret: et mål som bare er åpnet, skrives ikke på nytt
+    @State private var lagretTilstand: String?
+    @State private var vistBelop: String?
+    private var tilstand: String { [navn, belopTekst, "\(harDato)", Fmt.iso(dato), kobling, notat, "\(ferdig)"].joined(separator: "|") }
     @Environment(\.scenePhase) private var fase
 
     var body: some View {
@@ -284,23 +288,29 @@ struct LangtidsmalEditor: View {
             .onDisappear { if mal != nil && !forkast { lagre() } }
             .onChange(of: fase) { _, ny in if ny == .background && mal != nil && !forkast { lagre() } }
             .onAppear {
-                guard let m = mal else { return }
+                guard let m = mal, lagretTilstand == nil else { return }   // ikke når han kommer tilbake fra velgeren
                 navn = m.navn
                 belopTekst = m.malbelop.map { String(format: "%.0f", $0) } ?? ""
+                vistBelop = belopTekst
                 if let d = m.dato.flatMap(Fmt.dag) { dato = d; harDato = true } else { harDato = false }
                 if let k = m.konto_id { kobling = "k:" + k } else if let c = m.kategori_id { kobling = "c:" + c }
                 notat = m.notat ?? ""
                 ferdig = m.ferdig
+                lagretTilstand = tilstand
             }
         }
     }
 
     /// Sendes i bakgrunnen (arket lukkes med en gang, gk-budsjett-07); nytt mål får klient-id (gk-budsjett-09).
     private func lagre() {
-        guard !navn.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        guard !navn.trimmingCharacters(in: .whitespaces).isEmpty, mal == nil || tilstand != lagretTilstand else { return }
+        lagretTilstand = tilstand
+        // Urørt beløp beholdes med øre; et beløp som ikke kan leses, sletter ikke det som var (kontroll 2026-12-22-ko-budsjett-4)
+        var belop = belopTekst == vistBelop ? mal?.malbelop : tolkBelop(belopTekst)
+        if belop == nil, !belopTekst.trimmingCharacters(in: .whitespaces).isEmpty { store.ugyldigBelop(belopTekst); belop = mal?.malbelop }
         var b: [String: Any] = [
             "navn": navn.trimmingCharacters(in: .whitespaces),
-            "malbelop": jsonVerdi(tolkBelop(belopTekst)),
+            "malbelop": jsonVerdi(belop),
             "dato": jsonVerdi(harDato ? Fmt.iso(dato) : nil),
             "notat": jsonVerdi(notat.isEmpty ? nil : notat),
             "ferdig": ferdig,

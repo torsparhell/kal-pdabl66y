@@ -89,7 +89,17 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
         [.banner, .sound]
     }
 
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+    /// Med ferdig-svar i stedet for `async`: async-utgaven svarte iOS fra en bakgrunnstråd, og UIKit kan da stoppe appen
+    /// (krasj i Gjøreliste 21.12.2026). Svaret gis alltid på hovedtråden (kontroll 22.12.2026).
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                            withCompletionHandler completionHandler: @escaping () -> Void) {
+        Task { @MainActor in
+            await self.varselTrykket(response)
+            completionHandler()
+        }
+    }
+
+    private func varselTrykket(_ response: UNNotificationResponse) async {
         let req = response.notification.request
         switch response.actionIdentifier {
         case "utsett":
@@ -98,15 +108,15 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
             // ble oppdatert og varslene planlagt på nytt (gjennomgang 12.12.2026)
             let ny = UNNotificationRequest(identifier: "utsatt-" + req.identifier, content: req.content,
                                            trigger: UNTimeIntervalNotificationTrigger(timeInterval: 600, repeats: false))
-            try? await center.add(ny)
+            try? await UNUserNotificationCenter.current().add(ny)
         case "veien":
             if let sted = req.content.userInfo["sted"] as? String,
                let q = sted.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
                let url = URL(string: "maps://?daddr=" + q) {
                 #if os(iOS)
-                await MainActor.run { UIApplication.shared.open(url) }
+                await UIApplication.shared.open(url)
                 #else
-                await MainActor.run { _ = NSWorkspace.shared.open(url) }
+                _ = NSWorkspace.shared.open(url)
                 #endif
             }
         default: break

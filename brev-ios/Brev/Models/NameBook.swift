@@ -33,6 +33,7 @@ enum NameBook {
         all[address.lowercased()] = clean.isEmpty ? nil : clean
         UserDefaults.standard.set(all, forKey: key)
         buffer.lås.lock(); buffer.navn = all; buffer.lås.unlock()
+        MailSearchQuery.glemSøkefelt()
         // Fjernes ditt navn, forsvinner de eldre navnene også (navnet i e-posten brukes igjen overalt)
         if clean.isEmpty, !tidligere(for: address).isEmpty {
             settTidligere([], for: address, synk: synk)
@@ -96,6 +97,7 @@ enum NameBook {
 
     private static func lagreTidligere(_ alle: [String: [Tidligere]]) {
         tidligereBuffer = alle
+        MailSearchQuery.glemSøkefelt()
         UserDefaults.standard.set(try? JSONEncoder().encode(alle), forKey: tidligereKey)
     }
 
