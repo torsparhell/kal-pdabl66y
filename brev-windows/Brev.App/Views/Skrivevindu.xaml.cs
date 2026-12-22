@@ -161,15 +161,6 @@ namespace Brev.Win.Views
             }
         }
 
-        /// <summary>Når Brev starter: kladdene som var åpne da Brev ble avsluttet eller krasjet, åpnes igjen.</summary>
-        public static void GjenopprettApne()
-        {
-            foreach (Kladd kladd in KladdLager.Alle.Where(k => k.Apen && k.Status == KladdStatus.Skriver).OrderBy(k => k.Endret))
-            {
-                Aapne(kladd);
-            }
-        }
-
         /// <summary>Lukker vinduet uten å lagre (Forkast). True når kladden sto i et åpent vindu.</summary>
         public static bool LukkUtenLagring(Guid id)
         {
@@ -194,7 +185,7 @@ namespace Brev.Win.Views
             }
         }
 
-        /// <summary>Brev avslutter: alt lagres, og vinduene åpnes igjen neste gang Brev starter.</summary>
+        /// <summary>Brev avslutter: alt lagres. Kladdene ligger i Kladd og åpnes ikke av seg selv neste gang (Tor 22.12.2026).</summary>
         public static void LukkAlle()
         {
             foreach (Skrivevindu vindu in Apne.Values.ToList())
@@ -202,7 +193,7 @@ namespace Brev.Win.Views
                 try
                 {
                     vindu._appenAvslutter = true;
-                    vindu.Lagre(apen: true);
+                    vindu.Lagre(apen: false);
                     vindu.Close();
                 }
                 catch (Exception feil)
@@ -265,8 +256,8 @@ namespace Brev.Win.Views
             {
                 return;
             }
-            // Lukket med X: kladden ligger i Kladd. Brev avslutter: den åpnes igjen neste gang.
-            Lagre(apen: _appenAvslutter);
+            // Kladden ligger i Kladd, og åpnes bare når Tor åpner den selv
+            Lagre(apen: false);
             if (_kladd.ErTom && _kladd.ServerKladd == null)
             {
                 KladdLager.Slett(_kladd);
@@ -286,7 +277,8 @@ namespace Brev.Win.Views
 
         private void Vindu_Activated(object sender, WindowActivatedEventArgs args)
         {
-            if (args.WindowActivationState == WindowActivationState.Deactivated)
+            // Vinduet mister fokus også mens det lukkes – da er kladden alt lagret
+            if (args.WindowActivationState == WindowActivationState.Deactivated && !_lukket)
             {
                 Lagre(); // Det du har skrevet, er trygt også om PC-en går i dvale nå
             }

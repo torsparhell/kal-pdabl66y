@@ -12,7 +12,7 @@
   - Midten: søkefelt øverst, rader med rund avatar, navn, emne, én linje forhåndsvisning, tid og binders ved vedlegg.
   - Høyre: knapperad øverst – Arkiver, Svar (blå, med pil for «Svar alle» når flere fikk e-posten), Videresend, Slett, og tre prikker for resten. Kompakt hode med navnebobler. Vedlegg som kort. Flere e-poster i samme samtale står som kort (eldst øverst), med «Svar / Svar alle / Videresend» under det nyeste.
 - **Skrivevinduet er et eget vindu** (som Brev Mac): Send (blå, med tekst) står alltid først i knapperaden, så Legg ved og formatering (fet, kursiv, punktliste, nummerert liste, lenke); Forkast er søppelbøtta til høyre. Fra (bare med flere kontoer; svar går fra kontoen e-posten kom til), Til, Kopi og Blindkopi med navnebobler og forslag, emnet stort uten etikett. Vedlegg som foldbar liste over teksten (22.12; binders, Ctrl+Shift+A eller dra filer inn). Knappen «Sending» ved Legg ved (22.12). Sitatet foldet til én linje «Vis sitert tekst», med «Fjern sitat». Signaturen (Innstillinger → Kontoer) står over sitatet.
-- **Kladdene lagres av seg selv** 1,5 sekunder etter at du sluttet å skrive. X lukker og legger kladden i Kladd; ingen «Avbryt». Forkast sletter med en gang, med «Angre» i bobla.
+- **Kladdene lagres av seg selv** 1,5 sekunder etter at du sluttet å skrive. X lukker og legger kladden i Kladd; ingen «Avbryt». Åpnes aldri av seg selv ved oppstart (Tor 22.12.2026). Forkast sletter med en gang, med «Angre» i bobla.
 - **Send med angre:** vinduet lukkes med en gang, og bobla «Sender · Angre» står i 6 sekunder (6/10/20/30 i Generelt). Uten nett: Utboks, prøves hvert minutt. Andre feil: kladden åpnes igjen og feilen står i banneret. «Vedlagt» uten vedlegg gir en gul linje under knapperaden med «Send likevel» og «Legg ved» – ingen boks.
 - **Lista flytter seg aldri av seg selv** (Tor 13.12.2026: «aldri aldri aldri bytt hvor på en side jeg ser når appen åpner»): henting og ny e-post holder e-posten øverst på plass, hver postkasse husker plassen sin, og Brev åpner i samme postkasse og samme sted som sist.
 - **X skjuler i kurven**; høyreklikk ikonet → «Avslutt Brev» (Tor 19.12).
@@ -141,3 +141,7 @@ Tor: «Og brev på windows vil jeg drag and droppe navneboblene. Og bygg de ni t
 
 ## Kladd uten mottaker (Tor sa ja 22.12.2026)
 - En kladd lagres i Kladd på serveren også når Til-feltet er tomt eller adressen ikke er skrevet ferdig (den halve adressen tas ikke med på serveren, men står på PC-en). Sending krever fortsatt en gyldig mottaker.
+
+## Oppstart: ingen kladd, og samme vindusstørrelse (Tor 22.12.2026: «Har jeg lukket kladden så la den være lukket», «størrelsen på vinduet alltid reverted»)
+- Brev åpner aldri skrivevinduer av seg selv ved oppstart, heller ikke etter en oppgradering. Kladdene ligger i Kladd. Unntaket er som før: en e-post som ikke lot seg sende, åpnes igjen med feilen.
+- Alle vinduene husker størrelse, plass og om de var maksimert, for hvert skjermoppsett (oppløsning og skalering). Bytter noe annet oppløsningen, lagres ikke det Windows gjør med vinduet, og størrelsen kommer tilbake når skjermen gjør det.

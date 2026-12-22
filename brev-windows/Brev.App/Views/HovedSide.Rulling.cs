@@ -212,7 +212,7 @@ namespace Brev.Win.Views
             Innstillinger innst = Innstillinger.Felles;
             Postkasse lagre = _postkasse;
             string? topp = _toppPerPostkasse.TryGetValue(_postkasse, out string? id) ? id : null;
-            if (Equals(innst.SistePostkasse, lagre) && innst.SisteToppId == topp)
+            if (Appmapper.ErProveutgave || (Equals(innst.SistePostkasse, lagre) && innst.SisteToppId == topp))
             {
                 return;
             }

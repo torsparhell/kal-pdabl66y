@@ -113,7 +113,7 @@ namespace Brev.Win.Services
         /// <summary>Kladden ble åpnet fra Kladd-mappa på serveren (den slettes der når e-posten er sendt).</summary>
         public MessageSummary? ServerKladd { get; set; }
 
-        /// <summary>Skrivevinduet var åpent da kladden sist ble lagret – åpnes igjen når Brev starter.</summary>
+        /// <summary>Skrivevinduet var åpent da kladden sist ble lagret (bare til opplysning – Brev åpner den ikke av seg selv).</summary>
         public bool Apen { get; set; }
 
         public DateTimeOffset Endret { get; set; } = DateTimeOffset.Now;

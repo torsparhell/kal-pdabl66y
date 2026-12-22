@@ -39,6 +39,13 @@ namespace Brev.Win.Services
         public static string Data { get; } = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Brev");
 
+        /// <summary>
+        /// Prøveutgaven (grenen brev-windows-prove, mappa brev-prove) deler kontoer og kladder med den installerte Brev,
+        /// men skal ikke endre hvilken postkasse eller vindusplass Tor hadde sist (22.12.2026).
+        /// </summary>
+        public static bool ErProveutgave { get; } =
+            AppContext.BaseDirectory.Contains("\\brev-prove\\", StringComparison.OrdinalIgnoreCase);
+
         public static string Buffer { get; } = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Brev", "visning");
 

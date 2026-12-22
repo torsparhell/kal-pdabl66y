@@ -16,7 +16,7 @@ namespace Brev.Win.Services
     /// </summary>
     public static class Vindusplass
     {
-        private static readonly string Fil = Path.Combine(Appmapper.Data, "vinduer.json");
+        private static readonly string Fil = Path.Combine(Appmapper.Data, Appmapper.ErProveutgave ? "vinduer-prove.json" : "vinduer.json");
         private static readonly object Laas = new object();
         private static Dictionary<string, int[]>? _lagret;
 
@@ -71,22 +71,24 @@ namespace Brev.Win.Services
         }
 
         /// <summary>
-        /// Setter vinduet til størrelsen og plassen det hadde sist. Første gang: <paramref name="bredde"/> × <paramref name="hoyde"/>
-        /// punkter (ganget med skaleringen), aldri større enn skjermen, midt på. Husker endringene fra nå av.
+        /// Setter vinduet til størrelsen og plassen det hadde sist, også maksimert. Første gang: <paramref name="bredde"/> ×
+        /// <paramref name="hoyde"/> punkter (ganget med skaleringen), aldri større enn skjermen, midt på. Husker endringene fra nå av.
+        /// Plassen huskes for hvert skjermoppsett (oppløsning og skalering): bytter et spill eller strømming oppløsningen,
+        /// krymper Windows vinduene, og da skal ikke den krympede størrelsen erstatte Tors egen (Tor 22.12.2026).
         /// </summary>
         public static void Bruk(Window vindu, string navn, int bredde, int hoyde)
         {
             AppWindow app = vindu.AppWindow;
-            DisplayArea skjerm = DisplayArea.GetFromWindowId(app.Id, DisplayAreaFallback.Primary);
-            var flate = skjerm.WorkArea;
-
-            int[]? sist = Les(navn);
-            if (sist != null && sist.Length == 4 && sist[2] >= 300 && sist[3] >= 250 && SynesPaEnSkjerm(sist))
+            IntPtr hwnd = WinRT.Interop.WindowNative.GetWindowHandle(vindu);
+            string oppsett = Oppsett();
+            int[]? sist = Les(navn + "|" + oppsett) ?? Les(navn);
+            if (Gyldig(sist))
             {
-                app.MoveAndResize(new global::Windows.Graphics.RectInt32(sist[0], sist[1], sist[2], sist[3]));
+                Sett(app, sist!);
             }
             else
             {
+                var flate = DisplayArea.GetFromWindowId(app.Id, DisplayAreaFallback.Primary).WorkArea;
                 double skala = Skala(vindu);
                 int b = Math.Min((int)Math.Round(bredde * skala), flate.Width);
                 int h = Math.Min((int)Math.Round(hoyde * skala), flate.Height);
@@ -94,13 +96,204 @@ namespace Brev.Win.Services
                     flate.X + (flate.Width - b) / 2, flate.Y + (flate.Height - h) / 2, b, h));
             }
 
-            app.Changed += (s, e) =>
+            // Maksimeres først når vinduet vises: Brev kan starte skjult i kurven
+            bool maksimer = Maksimert(sist);
+            bool venter = false;
+            var ro = vindu.DispatcherQueue.CreateTimer();
+            ro.Interval = TimeSpan.FromSeconds(1);
+            ro.IsRepeating = false;
+
+            // Skjermoppsettet er endret: ikke lagre det Windows gjør med vinduet nå. Når det har roet seg, får vinduet
+            // plassen det hadde sist med dette oppsettet (har det ingen, blir det stående slik Windows satte det).
+            void NyttOppsett()
             {
-                if ((e.DidSizeChange || e.DidPositionChange) && s.Presenter is OverlappedPresenter p && p.State == OverlappedPresenterState.Restored)
+                venter = true;
+                ro.Stop();
+                ro.Start();
+            }
+
+            ro.Tick += (_, _) =>
+            {
+                try
                 {
-                    Skriv(navn, new[] { s.Position.X, s.Position.Y, s.Size.Width, s.Size.Height });
+                    venter = false;
+                    string naa = Oppsett();
+                    if (naa != oppsett)
+                    {
+                        Logg.Info("Vinduet «" + navn + "»: skjermen er endret fra " + oppsett + " til " + naa);
+                        oppsett = naa;
+                    }
+                    if (!IsZoomed(hwnd) && !IsIconic(hwnd) && Les(navn + "|" + naa) is int[] plass && Gyldig(plass))
+                    {
+                        Sett(app, plass);
+                    }
+                }
+                catch (Exception feil)
+                {
+                    Logg.Feil("Vindusplass etter skjermbytte", feil);
                 }
             };
+
+            void Husk()
+            {
+                if (maksimer || venter || !app.IsVisible || IsIconic(hwnd))
+                {
+                    return;
+                }
+                if (Oppsett() != oppsett)
+                {
+                    NyttOppsett();
+                    return;
+                }
+                if (!IsZoomed(hwnd))
+                {
+                    Skriv(navn, oppsett, new[] { app.Position.X, app.Position.Y, app.Size.Width, app.Size.Height, 0 });
+                    return;
+                }
+                // Maksimert: behold størrelsen vinduet har når det ikke er maksimert
+                int[]? vanlig = Les(navn + "|" + oppsett) ?? Les(navn);
+                if (!Gyldig(vanlig))
+                {
+                    var f = DisplayArea.GetFromWindowId(app.Id, DisplayAreaFallback.Primary).WorkArea;
+                    vanlig = new[] { f.X + f.Width / 8, f.Y + f.Height / 8, Math.Max(300, f.Width * 3 / 4), Math.Max(250, f.Height * 3 / 4) };
+                }
+                Skriv(navn, oppsett, new[] { vanlig![0], vanlig[1], vanlig[2], vanlig[3], 1 });
+            }
+
+            // Lagres når vinduet har stått stille litt: skifter skjermen, kommer Windows' egen flytting av vinduet
+            // gjerne før Brev får vite om skjermen, og den skal ikke huskes
+            var husk = vindu.DispatcherQueue.CreateTimer();
+            husk.Interval = TimeSpan.FromMilliseconds(700);
+            husk.IsRepeating = false;
+            void HuskTrygt()
+            {
+                husk.Stop();
+                try
+                {
+                    Husk();
+                }
+                catch (Exception feil)
+                {
+                    Logg.Feil("Huske vindusplassen", feil);
+                }
+            }
+            husk.Tick += (_, _) => HuskTrygt();
+
+            app.Changed += (s, e) =>
+            {
+                if (maksimer && s.IsVisible)
+                {
+                    maksimer = false;
+                    (s.Presenter as OverlappedPresenter)?.Maximize();
+                    return;
+                }
+                if (e.DidSizeChange || e.DidPositionChange || e.DidPresenterChange)
+                {
+                    husk.Stop();
+                    husk.Start();
+                }
+            };
+            app.Closing += (_, _) =>
+            {
+                HuskTrygt();
+                LagreNaa();
+            };
+
+            // Oppløsning eller skalering kan endres uten at akkurat dette vinduet flyttes
+            SubclassProc proc = (h, melding, w, l, id, data) =>
+            {
+                if (melding == WM_DISPLAYCHANGE || melding == WM_DPICHANGED)
+                {
+                    if (melding == WM_DISPLAYCHANGE || Oppsett() != oppsett)
+                    {
+                        NyttOppsett();
+                    }
+                }
+                return DefSubclassProc(h, melding, w, l);
+            };
+            Lyttere[hwnd] = proc;
+            SetWindowSubclass(hwnd, proc, (UIntPtr)42, UIntPtr.Zero);
+            vindu.Closed += (_, _) =>
+            {
+                ro.Stop();
+                husk.Stop();
+                RemoveWindowSubclass(hwnd, proc, (UIntPtr)42);
+                Lyttere.Remove(hwnd);
+                LagreNaa();
+            };
+        }
+
+        private static readonly Dictionary<IntPtr, SubclassProc> Lyttere = new Dictionary<IntPtr, SubclassProc>(); // holdes i live
+        private const uint WM_DISPLAYCHANGE = 0x007E;
+        private const uint WM_DPICHANGED = 0x02E0;
+
+        private delegate IntPtr SubclassProc(IntPtr hWnd, uint uMsg, IntPtr wParam, IntPtr lParam, UIntPtr uIdSubclass, UIntPtr dwRefData);
+
+        [DllImport("comctl32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool SetWindowSubclass(IntPtr hWnd, SubclassProc pfnSubclass, UIntPtr uIdSubclass, UIntPtr dwRefData);
+
+        [DllImport("comctl32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool RemoveWindowSubclass(IntPtr hWnd, SubclassProc pfnSubclass, UIntPtr uIdSubclass);
+
+        [DllImport("comctl32.dll")]
+        private static extern IntPtr DefSubclassProc(IntPtr hWnd, uint uMsg, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool IsZoomed(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool IsIconic(IntPtr hWnd);
+
+        [DllImport("shcore.dll")]
+        private static extern int GetDpiForMonitor(IntPtr hmonitor, int dpiType, out uint dpiX, out uint dpiY);
+
+        private static bool Gyldig(int[]? r) =>
+            r != null && r.Length >= 4 && r[2] >= 300 && r[3] >= 250 && SynesPaEnSkjerm(r);
+
+        private static bool Maksimert(int[]? r) => r != null && r.Length >= 5 && r[4] == 1;
+
+        private static void Sett(AppWindow app, int[] r)
+        {
+            var flate = new global::Windows.Graphics.RectInt32(r[0], r[1], r[2], r[3]);
+            app.MoveAndResize(flate);
+            // Havner vinduet på en skjerm med annen skalering, endrer Windows størrelsen under flyttingen: sett den én gang til
+            if (app.Size.Width != r[2] || app.Size.Height != r[3])
+            {
+                app.MoveAndResize(flate);
+            }
+        }
+
+        /// <summary>Skjermene som er på nå, med oppløsning og skalering («0,0,3840x2160@240»).</summary>
+        private static string Oppsett()
+        {
+            try
+            {
+                var deler = new List<string>();
+                var alle = DisplayArea.FindAll();
+                for (int i = 0; i < alle.Count; i++)
+                {
+                    var f = alle[i].OuterBounds;
+                    uint dpi = 0;
+                    try
+                    {
+                        _ = GetDpiForMonitor(Microsoft.UI.Win32Interop.GetMonitorFromDisplayId(alle[i].DisplayId), 0, out dpi, out _);
+                    }
+                    catch
+                    {
+                    }
+                    deler.Add(f.X + "," + f.Y + "," + f.Width + "x" + f.Height + "@" + dpi);
+                }
+                deler.Sort(StringComparer.Ordinal);
+                return string.Join(";", deler);
+            }
+            catch
+            {
+                return "";
+            }
         }
 
         /// <summary>Minst 100 × 100 punkter av vinduet ligger på en skjerm som finnes nå (skjermen kan være koblet fra).</summary>
@@ -152,21 +345,34 @@ namespace Brev.Win.Services
         // drar i vinduet (gjennomgang 21.12.2026: kunne gi hakking)
         private static System.Threading.Timer? _skriveklokke;
 
-        private static void Skriv(string navn, int[] rect)
+        /// <summary>Lagres både for skjermoppsettet og som den siste, uansett oppsett (brukes når oppsettet er nytt).</summary>
+        private static void Skriv(string navn, string oppsett, int[] rect)
         {
             lock (Laas)
             {
                 Les(navn);
                 _lagret![navn] = rect;
+                _lagret[navn + "|" + oppsett] = rect;
+                _ulagret = true;
                 _skriveklokke ??= new System.Threading.Timer(_ => SkrivTilDisk(), null, System.Threading.Timeout.Infinite, System.Threading.Timeout.Infinite);
                 _skriveklokke.Change(500, System.Threading.Timeout.Infinite);
             }
         }
 
+        private static bool _ulagret;
+
+        /// <summary>Brev eller et vindu lukkes: ikke vent på klokka, ellers blir den siste endringen borte.</summary>
+        public static void LagreNaa() => SkrivTilDisk();
+
         private static void SkrivTilDisk()
         {
             lock (Laas)
             {
+                if (!_ulagret)
+                {
+                    return;
+                }
+                _ulagret = false;
                 try
                 {
                     Directory.CreateDirectory(Appmapper.Data);

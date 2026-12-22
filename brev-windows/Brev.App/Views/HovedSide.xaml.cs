@@ -212,7 +212,6 @@ namespace Brev.Win.Views
                 _hentKlokke.Start();
                 Kontohenting.Vakt.Start();
                 Utsending.Start(DispatcherQueue);
-                Skrivevindu.GjenopprettApne();
                 _ = Kontohenting.HentAsync(tving: true);
             };
         }

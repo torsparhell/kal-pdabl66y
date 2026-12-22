@@ -1290,3 +1290,4 @@ Hele beskrivelsen: `brev-windows/DESIGN.md` «Ni ting uten skisse». Ikke prøvd
   - Gjøreliste: teksten du har begynt på i «Si noe om denne» og «Ny oppgave» (iPhone), står igjen når feltet eller arket lukkes. «Avbryt» tømmer den fortsatt.
   - Gjøreliste: uka fra kalenderen er grå til den er hentet, i stedet for å se ledig ut uten nett.
 - Angre: revert commitene «… kontroll runde 3 (22.12)».
+- Brev Windows 22.12.2026: åpner ikke lenger kladder ved oppstart, og vinduene husker størrelse, plass og maksimert per skjermoppsett. Angre: revert «åpner ikke kladder».
