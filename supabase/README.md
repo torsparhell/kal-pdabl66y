@@ -15,7 +15,13 @@ Les denne før du endrer tabeller, funksjoner eller Edge-funksjoner.
 - **Sikkerhetskopi av Home Assistant (22.12.2026):** cron-jobben `ha-kopi-vakt` (`public.ha_kopi_vakt()`), se `visning/ha-kopi/README.md`.
 - **SQL i repoet:** legg SQL-en for hver endring av tabeller, indekser og funksjoner (kjørt med `apply_migration`) i `supabase/migrasjoner/ÅÅÅÅ-MM-DD-navn.sql`, med samme navn som migreringen.
 - **Ikke generated-kolonner (12.12.2026):** `backup.angre_sletting` og `backup.gjenopprett_tabell` setter inn hele lagrede rader, og Postgres nekter verdier i `generated always`-kolonner. Trenger søket en tsvector, bruk en uttrykksindeks (som `mote_arkiv_sok_indeks`) eller en vanlig kolonne fylt av trigger. (`mote_saker.sok` og `vaner_meldinger.har_bilde` er generated; `backup.angre_sletting` hopper over slike kolonner fra 12.12.2026, prøvd for `mote_saker` 22.12.2026.)
-- **Lages en funksjon på nytt med `drop` + `create`, står den åpen for alle (22.12.2026).** Standarden i `public` er at alle kan kjøre nye funksjoner. `create or replace` beholder rettighetene. Etter `drop` + `create`, og for hver ny `security definer`-funksjon appene ikke skal kalle: `revoke execute on function … from public, anon, authenticated;` og gi den til den som trenger den. Kjør `supabase/sikkerhet/prover.sql` etterpå.
+- **Nye databasefunksjoner er lukket (22.12.2026).** Ingen app kan kalle en ny funksjon før den får en uttrykkelig grant – i samme migrasjon:
+  - appene og nettsidene (innlogget): `grant execute on function public.navn(typer) to authenticated;`
+  - uten innlogging: også `to anon` – bare når funksjonen selv sjekker en nøkkel
+  - kreditt-kjøringene: `to kjoring`
+  - Edge-funksjoner (service_role) og triggere trenger ingen ting. `create or replace` beholder rettighetene, men etter **`drop` + `create` må grant gis på nytt** – ellers svarer appen 404/403.
+  - `feil-sjekk.py --nye` varsler om en migrasjon som mangler den, og nattvakta melder funksjoner som har mistet tilgangen. Kjør `supabase/sikkerhet/prover.sql` etterpå.
+- **Minst mulig vekst (22.12.2026):** `backup.rydd_mellomlagre()` (hver natt 03:23 UTC) tar bort rene mellomlagre: loggen over Fiken-spørringer etter 7 dager og konteksten i `brev_si` etter 2. Legg et nytt mellomlager inn der. Øyeblikksbilde av store tabeller før DDL tas bare når SQL-en endrer selve tabellen.
 - **Sikkerhetsprøver og gjenoppretting (22.12.2026):** de faste prøvene ligger i `supabase/sikkerhet/`, og `backup-prove.yml` kjører dem og henter tilbake siste nattkopi hver søndag (bare antall i loggen). Slik hentes kopien tilbake står øverst i `.github/workflows/db-backup.yml`.
 - **Kobling:** Bruk Supabase-koblingen **«Supabase uten masing»**. Den spør ikke om bekreftelse før sletting, fordi angringen over er sikkerhetsnettet. Ikke spør Tor før du endrer databasen.
 - **Nye Supabase-prosjekter:** Kjør `supabase/backup-oppsett.sql` (med `apply_migration`) med en gang prosjektet er laget, før noe annet.

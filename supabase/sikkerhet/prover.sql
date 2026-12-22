@@ -128,6 +128,27 @@ begin
   insert into svar (prove, ok, merknad) values ('Engangskoden til Visning tåler gjetting, gjenbruk og utløp', galt = '', nullif(galt, ''));
 end $$;
 
+create function public.zz_prove_ny() returns int language sql security definer set search_path to '' as 'select 1';
+insert into svar (prove, ok, merknad)
+select 'Nye funksjoner er lukket for alle til noen gir tilgang', count(*) = 0, string_agg(r, ', ')
+  from unnest(array['anon', 'authenticated', 'kjoring']) r where has_function_privilege(r, 'public.zz_prove_ny()', 'execute');
+insert into svar (prove, ok, merknad)
+select 'Ingen funksjon har mistet tilgangen siden siste nattvakt (drop + create uten grant)', count(*) = 0, string_agg(funksjon || ' → ' || rolle, '; ')
+  from public.funksjoner_mistet_tilgang();
+
+-- Engangskoden til Home Assistant: verken tabellen eller endringsloggen (som kjøringene kan lese) har den i klartekst
+do $$
+declare k text; n int;
+begin
+  begin
+    k := public.claude_ha_kode();
+    select (select count(*) from public.hjem_innstillinger where data::text like '%' || k || '%') + (select count(*) from public.endringslogg where at > now() - interval '1 minute' and endret::text like '%' || k || '%')
+         + (select count(*) from public.hjem_innstillinger where id = 'claude-sjekk' and data ->> 'kode_sha256' is distinct from encode(sha256(convert_to(k, 'UTF8')), 'hex')) into n;
+    raise exception using errcode = 'ZZ001';
+  exception when sqlstate 'ZZ001' then null; when others then n := -1; end;
+  insert into svar (prove, ok, merknad) values ('Koden til Home Assistant lagres bare som avtrykk', n = 0, n::text);
+end $$;
+
 -- ===== 3. Falske krasjrapporter og feilmeldinger (uten innlogging) =====
 do $$
 declare galt text := ''; n int; merke constant text := 'OPPDIKTET-INSTRUKS-4711'; ekte int; vakt jsonb;

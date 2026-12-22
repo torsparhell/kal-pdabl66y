@@ -440,6 +440,40 @@ def nye_linjer_stopp():
     return 1
 
 
+def funksjoner_uten_grant():
+    """Varsler om migrasjoner som lager en databasefunksjon uten grant. Nye funksjoner i public er lukket (22.12.2026), og
+    drop + create mister rettighetene: appen får da 404/403. «create or replace» av en kjent funksjon er greit. Stopper ikke."""
+    basis = "origin/main" if _git("rev-parse", "--verify", "-q", "origin/main").strip() else "HEAD"
+    endret = {f for f in (_git("diff", "--name-only", basis) + _git("ls-files", "--others", "--exclude-standard")).split("\n") if f.endswith(".sql") and "/sikkerhet/" not in f}
+    if not endret:
+        return
+    fns = re.compile(r"\bcreate\s+(?:or\s+replace\s+)?function\s+(?:public\.)?\"?(\w+)\"?\s*\(.*?\breturns\s+(\w+)", re.I | re.S)
+    varsler = []
+    for f in sorted(endret):
+        p = ROT / f
+        if not p.exists():
+            continue
+        sql = re.sub(r"--[^\n]*", "", p.read_text(errors="replace"))
+        for navn, svar in fns.findall(sql):
+            if svar.lower() in ("trigger", "event_trigger"):
+                continue
+            har_grant = re.search(r"\bgrant\s+(?:execute|all)[^;]*\bfunctions?\b[^;]*\b" + navn + r"\b", sql, re.I)
+            lukket = re.search(r"\brevoke\s+(?:execute|all)[^;]*\bfunctions?\b[^;]*\b" + navn + r"\b", sql, re.I)
+            droppet = re.search(r"\bdrop\s+function\b[^;]*\b" + navn + r"\b", sql, re.I)
+            if har_grant or (lukket and not droppet):
+                continue
+            kjent = _git("grep", "-liE", r"function +(public\.)?" + navn + r" *\(", basis, "--", "*.sql").strip()
+            if kjent and not droppet:
+                continue
+            bruk = [b.split(":", 1)[-1] for b in _git("grep", "-lwF", navn, "--", "*.swift", "*.kt", "*.cs", "*.html", "*.js", "*.ps1", "*.py", ":!.github").split("\n") if b]
+            varsler.append((f, navn, "laget på nytt (drop + create)" if droppet else "ny", bruk))
+    if varsler:
+        print(f"! {len(varsler)} databasefunksjon(er) uten grant. Nye funksjoner i public er lukket for appene (supabase/README.md):")
+        for f, navn, hva, bruk in varsler:
+            print(f"    {f}: {navn} er {hva}" + (f" og kalles fra {', '.join(bruk[:3])} – legg til: grant execute on function public.{navn}(…) to authenticated;"
+                  if bruk else ". Kaller en app den, legg til grant. Kaller bare serveren den: skriv revoke … from public, så er det tydelig."))
+
+
 def nye_unntak_i_pushen():
     """Linjer i det som skal pushes, som legger til et merke som slår av en stopp. Skrives ut så det synes i chatten og loggen."""
     try:
@@ -533,6 +567,7 @@ def main():
             if nye_linjer_stopp():
                 for_push_status = 1
             nye_unntak_i_pushen()
+            funksjoner_uten_grant()
     return for_push_status
 
 
