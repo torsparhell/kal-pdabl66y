@@ -14,7 +14,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5";
 import { feilTekst, gyldigeIder, hentBilde, hentOnsker, leggInnSvar, mangledeDeler, onskerBehandlet } from "../_felles/agent.ts";
-import { aktivtRepo, fraRepo } from "../_felles/repo.ts";
+import { aktivtRepo, EIER, fraRepo, REPOER } from "../_felles/repo.ts";
 import { oppdateringTekst } from "../_felles/versjon.ts";
 import { NAVN, type App } from "../_felles/apper.ts";
 
@@ -86,11 +86,19 @@ Deno.serve(async (req) => {
       try {
         ({ payload: claims } = await jwtVerify(jwt, JWKS, { issuer: "https://token.actions.githubusercontent.com", audience: "trening-agent" }));
       } catch { return svar(401, { feil: "Ugyldig OIDC-token" }); }
-      const repo = fraRepo(claims, WORKFLOW);
+      const repo = fraRepo(claims, WORKFLOW) ?? (inn.sjekk ? fraRepo(claims, "/.github/workflows/omkobling.yml") : null);
       if (!repo) return svar(403, { feil: "Feil repo, gren eller workflow" });
       // Bare repoet bryteren peker på, får bygge (22.12.2026). «sjekk» prøver veien hit uten å få nøkkel eller se noe.
       const aktivt = await aktivtRepo(admin);
-      if (inn.sjekk) return svar(200, { ok: true, repo, aktivt });
+      if (inn.sjekk) {
+        const t = Deno.env.get("GITHUB_DISPATCH_TOKEN") ?? "", start: Record<string, number> = {};
+        for (const n of Object.keys(REPOER)) {
+          start[n] = await fetch(`https://api.github.com/repos/${EIER}/${n}/actions/workflows/trening-claude.yml/runs?per_page=1`, {
+            headers: { Authorization: `Bearer ${t}`, Accept: "application/vnd.github+json", "User-Agent": "trening-agent" }, signal: AbortSignal.timeout(10_000),
+          }).then((r) => r.status, () => 0);
+        }
+        return svar(200, { ok: true, repo, aktivt, start });
+      }
       if (repo !== aktivt) return svar(409, { feil: `${repo} bygger ikke Elisabeths apper nå (det gjør ${aktivt})` });
       const nokkel = crypto.randomUUID() + crypto.randomUUID();
       await admin.from("vaner_oppsett").upsert({
