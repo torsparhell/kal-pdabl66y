@@ -574,7 +574,11 @@ final class Store: ObservableObject {
             guard !Task.isCancelled else { return }
             let ider = self.egenSjekk, start = Date()
             self.egenSjekk = []
-            guard let svar: [HentetOppgave] = try? await API.shared.select("tasks", [URLQueryItem(name: "id", value: Self.idListe(Array(ider)))]) else { return }
+            guard let svar: [HentetOppgave] = try? await API.shared.select("tasks", [URLQueryItem(name: "id", value: Self.idListe(Array(ider)))]) else {
+                // Avbrutt av et nytt signal eller uten nett: radene står fortsatt for tur (kontroll 22.12.2026)
+                self.egenSjekk.formUnion(ider)
+                return
+            }
             var igjen = false
             for r in svar.compactMap(\.rad) {
                 // Endret Tor raden igjen mens den ble hentet, er svaret for gammelt: les den på nytt etterpå

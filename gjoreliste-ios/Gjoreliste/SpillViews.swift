@@ -1218,7 +1218,9 @@ struct SiInput: View {
                     .submitLabel(.send)
                     .onSubmit(send)
                     .onChange(of: tekst) { _, ny in
-                        SiKladd.lagre(kladd, ny)
+                        // Autokorrektur kan legge ordet tilbake i feltet rett etter Send: det er sendt og skal ikke bli kladd
+                        // (kontroll 22.12.2026)
+                        if !sender || fokus || ny.isEmpty { SiKladd.lagre(kladd, ny) }
                         guard ny.contains("\n") else { return }
                         tekst = ny.replacingOccurrences(of: "\n", with: "")
                         send()

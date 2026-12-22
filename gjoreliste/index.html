@@ -983,7 +983,7 @@ function header(){
   }else{
     el.innerHTML='<div class="bigrow">'+big+'<div class="lab"><b>poeng i dag</b><span>'+esc(aktiv("dagsmal")?ms.verdi+" av "+ms.mal+" oppgaver":ms.tekst)+'</span></div>'+hjemmeRing()+'</div>'+sidenLinje()+
       '<div class="goal" aria-hidden="true"><i style="width:'+f*100+'%"></i></div>'+
-      '<div class="chips">'+(()=>{const a=andreTing(TODAY);return (aktiv("dagsmal")?'':'<span title="Gjøremål gjort i dag">✅ '+Math.max(0,ds.n-a.rader)+'<i class="lg"> gjort</i></span>')+(a.antall>0?'<span title="Andre ting gjort i dag: svar og arkivering i Brev, føringer i Regnskap, vedlegg i Fiken"><b style="color:#34c759">✓</b> +'+a.antall+'<i class="lg"> andre</i></span>':'')})()+(aktiv("ajour")?(()=>{const tr=ajourTrend();return '<span title="Ajour med alt i tempoet ditt den siste uka'+(tr<0?' – du tar innpå':tr>0?' – flytter seg lenger fram':'')+'">🎯 '+esc(ajourTekst()).replace(/^Ajour /,'<i class="lg">Ajour </i>')+(tr!=null?'<b class="apil'+(tr<0?' ned':'')+'" aria-hidden="true">'+(tr<0?'↓':tr>0?'↑':'→')+'</b>':'')+'</span>'})():'')+(SIDEN&&!SIDEN.ny&&SIDEN.dag===TODAY&&SIDEN.til>SIDEN.fra?'<span title="'+esc(sidenTekst(SIDEN))+'" class="siden">✨ Siden sist +'+(SIDEN.til-SIDEN.fra)+'</span>':'')+'</div>';
+      '<div class="chips">'+(()=>{const a=andreTing(TODAY);return (aktiv("dagsmal")?'':'<span title="Gjøremål gjort i dag">✅ '+Math.max(0,ds.n-a.rader)+'<i class="lg"> gjort</i></span>')+(a.antall>0?'<span title="Andre ting gjort i dag: svar og arkivering i Brev, føringer i Regnskap, vedlegg i Fiken"><b style="color:#34c759">✓</b> +'+a.antall+'<i class="lg"> andre</i></span>':'')})()+(aktiv("ajour")?(()=>{const tr=ajourTrend();return '<span title="'+(ajourMangler()?esc(ajourLinje()):'Ajour med alt i tempoet ditt den siste uka')+(tr<0?' – du tar innpå':tr>0?' – flytter seg lenger fram':'')+'">🎯 '+esc(ajourTekst()).replace(/^Ajour:? /,'<i class="lg">$&</i>')+(tr!=null?'<b class="apil'+(tr<0?' ned':'')+'" aria-hidden="true">'+(tr<0?'↓':tr>0?'↑':'→')+'</b>':'')+'</span>'})():'')+(SIDEN&&!SIDEN.ny&&SIDEN.dag===TODAY&&SIDEN.til>SIDEN.fra?'<span title="'+esc(sidenTekst(SIDEN))+'" class="siden">✨ Siden sist +'+(SIDEN.til-SIDEN.fra)+'</span>':'')+'</div>';
     requestAnimationFrame(()=>{const c=el.querySelector(".chips");if(c&&c.scrollWidth>c.clientWidth+1)c.classList.add("kort")});
   }
   if(opp)setTimeout(()=>{el.querySelectorAll(".goal i,.track .r2").forEach(x=>{x.style.transition="width 1.1s ease";x.style.width=fv*100+"%"});const t=el.querySelector(".tog");if(t){t.style.transition="left 1.1s ease";t.style.left=fv*100+"%"}},80);
@@ -1019,7 +1019,7 @@ let SPILL=[];
 const START_SPILL="2026-12-03", EGNE=["ios","web","mac","paaminnelser","kjede"], RUNDE=20;
 const EKS=[
   ["dagsmal","Dagsmål: mer ut enn inn","↘︎","Dagsmålet er det som kom inn i dag pluss en porsjon fra bunken, planlagt så du rekker fristene og møtene og blir ajour uten å drukne. Gjort og strøket teller likt. Av: 100 poeng som før.",false],
-  ["ajour","Ajour-dato","🎯","Datoen du blir ajour med alt i tempoet ditt den siste uka (unna minus nye, de nyeste dagene veier mest). N/A når det kommer inn mer enn du får unna. Hver oppgave du gjør eller stryker flytter den nærmere.",false],
+  ["ajour","Ajour-dato","🎯","Datoen du blir ajour med alt i tempoet ditt den siste uka (unna minus nye, de nyeste dagene veier mest). Vokser bunken, står det hvor mange flere du må gjøre om dagen for at den skal slutte å vokse. Hver oppgave du gjør eller stryker flytter den nærmere.",false],
   ["gull","Gull ×3","✨","Av og til (ca. hver åttende) gir en oppgave tredobbelt poeng.",true],
   ["sortering","Sorteringsrunde","🗂","Nye oppgaver fra Claude sorteres som kort: behold, ikke nå eller stryk. 20 om gangen.",false],
   ["merke","Merke på ikonet","🔢","Et lite tall på app-ikonet (her: i nettleserfanen) med hvor mange oppgaver som er igjen til dagsmålet. Det synker for hver oppgave og forsvinner når målet er nådd. Aldri hele bunken. Krever at dagsmålet er på.",false]];
@@ -1075,22 +1075,24 @@ function apneGjoremal(){return apneOgEtter().a}
 function etterMal(){return apneOgEtter().e}
 function langBortPaDag(d){return Object.values(S).filter(s=>s.langBort===d).length}
 function langTilbakePaDag(d){return Object.values(S).filter(s=>s.langTil===d&&s.langTil<=TODAY&&!((s.done||s.drop)&&s.doneAt&&lokalDag(s.doneAt)<s.langTil)).length}
-/* Ekte ajour-dato (Tor 15.12.2026): åpne delt på (unna + husarbeid − inn) per dag, siste 7 dager der de nyeste veier mest (i går 7 … 1), og i dag teller med en gang (vekt 7). Vokser bunken: null («N/A»). ekstra = flere gjort i dag */
+/* Ekte ajour-dato (Tor 15.12.2026): åpne delt på (unna + husarbeid − inn) per dag, siste 7 dager der de nyeste veier mest (i går 7 … 1), og i dag teller med en gang (vekt 7). Vokser bunken: null (da vises ajourMangler). ekstra = flere gjort i dag */
 function nettoDag(d){return lukket(d,false)+husarbeidGjort(d)+langBortPaDag(d)-innPaDag(d)-langTilbakePaDag(d)}
 function nettoPerDag(){if(TEGN&&TEGN.netto!=null)return TEGN.netto;const v=nettoPerDagNa();if(TEGN)TEGN.netto=v;return v}
 function nettoPerDagNa(){let s=7*nettoDag(TODAY);for(let i=1;i<=7;i++)s+=(8-i)*nettoDag(add(TODAY,-i));return s/28}
 function ajourFra(a,ekstra,netto){const ig=Math.max(0,a-ekstra);if(ig===0)return TODAY;const f=netto+7*ekstra/28;if(!(f>0))return null;return add(TODAY,Math.ceil(ig/f))}
+/* Finnes det ingen dato: hvor mange flere om dagen som må til for at bunken skal slutte å vokse – vektet inn minus unna, rundet opp, minst 1 (Tor 22.12.2026, likt appene) */
+function ajourMangler(){if(!apneGjoremal()||ajourDato())return null;return Math.max(1,Math.ceil(-nettoPerDag()-1e-9))}
 function ajourDato(){return ajourFra(apneGjoremal(),0,nettoPerDag())}
 function kortDato(d){const x=parse(d);return x.getDate()+". "+["jan","feb","mar","apr","mai","jun","jul","aug","sep","okt","nov","des"][x.getMonth()]}
 /* Pila ved Ajour (Tor 19.12.2026): dagens dato mot den for tre dager siden. -1 = nærmere (grønn ned), 1 = lenger fram (grå opp) */
 function ajourTrend(){if(!apneGjoremal())return null;const na=ajourDato();if(!na)return null;let h={};try{h=JSON.parse(localStorage.getItem("ajourHist")||"{}")}catch(e){}
   if(h[TODAY]!==na){h[TODAY]=na;const g=add(TODAY,-10);Object.keys(h).forEach(k=>{if(k<g)delete h[k]});try{localStorage.setItem("ajourHist",JSON.stringify(h))}catch(e){}}
   const f=[3,2,1,4,5,6,7].map(k=>h[add(TODAY,-k)]).find(Boolean);if(!f)return 0; /* pila synes alltid (Tor 21.12.2026) */const d=diff(na,f);return d>=1?1:d<=-1?-1:0}
-function ajourTekst(){if(apneGjoremal()===0)return "Ajour!";const d=ajourDato();if(!d)return "Ajour N/A";return "Ajour "+kortDato(d)}
+function ajourTekst(){if(apneGjoremal()===0)return "Ajour!";const d=ajourDato();if(!d)return "Ajour: "+ajourMangler()+" til om dagen";return "Ajour "+kortDato(d)}
 /* Hvor mange flere i dag for å bli ajour minst én dag tidligere (Tor 6.12.2026) */
 function ajourTidligere(){const a=apneGjoremal(),n=nettoPerDag(),na=ajourFra(a,0,n);if(!a||!na||na<=TODAY)return null;for(let k=1;k<=a;k++){const d=ajourFra(a,k,n);if(d&&d<na)return{antall:k,dato:d}}return null}
 /* Linja nederst i den grønne boblen når dagsmålet er nådd (erstatter «Ta fri, eller ta én til», Tor 6.12.2026) */
-function ajourLinje(){if(!aktiv("ajour"))return "Alt etter målet er bonus. Ta fri, eller ta én til.";const d=ajourDato();if(!apneGjoremal())return "Du er ajour med alt.";if(!d)return "Ajour N/A – det kommer inn mer enn du får unna.";if(d<=TODAY)return "Du er ajour med alt.";
+function ajourLinje(){if(!aktiv("ajour"))return "Alt etter målet er bonus. Ta fri, eller ta én til.";const d=ajourDato();if(!apneGjoremal())return "Du er ajour med alt.";if(!d)return "Du må gjøre "+ajourMangler()+" til om dagen for å komme ajour.";if(d<=TODAY)return "Du er ajour med alt.";
   let s="Ajour "+kortDato(d)+".";const t=ajourTidligere();if(t){const x=t.antall+etterMal();s+=" Gjør "+x+" "+(x===1?"oppgave":"oppgaver")+" til i dag for å bli ajour "+kortDato(t.dato)+" i stedet."}return s}
 let lukketTider=[];
 function spillVedLukk(t,gjort){
@@ -2409,7 +2411,7 @@ async function start(session){
     // Sanntid og «siden er synlig igjen» settes opp også her – før ble siden stående på den gamle lista til den ble lastet på nytt
     lytt();
     if(!t){setSync(false,"Kunne ikke hente lista. "+norskFeil(e));setTimeout(()=>koSend().then(()=>Object.keys(TABLES).forEach(reloadLater)),30000);return}
-    medKo();rebuild();render();
+    medKo(fra);rebuild();render();
     setSync(false,"Uten nett – viser lista slik den var "+klokke(t)+". Endringer sendes når nettet er tilbake.");
     setTimeout(()=>koSend().then(()=>Object.keys(TABLES).forEach(reloadLater)),30000);
     return;

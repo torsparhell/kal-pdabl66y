@@ -887,7 +887,7 @@ struct MacHero: View {
             let trend = ajour.trend
             HStack(spacing: 4) {
                 Image(systemName: "target").foregroundStyle(.teal)
-                Text(kort < 2 ? ajour.tekst : ajour.tekst.replacingOccurrences(of: "Ajour ", with: "")).fixedSize()
+                Text(kort < 2 ? ajour.tekst : ajour.tekst.replacingOccurrences(of: "Ajour: ", with: "").replacingOccurrences(of: "Ajour ", with: "")).fixedSize()
                 if let trend {
                     Image(systemName: trend < 0 ? "arrow.down" : (trend > 0 ? "arrow.up" : "arrow.right")).font(.caption.weight(.bold))
                         .foregroundStyle(trend < 0 ? accent : .secondary)
@@ -896,7 +896,7 @@ struct MacHero: View {
             .font(.callout.weight(.semibold))
             .padding(.horizontal, 9).padding(.vertical, 4)
             .background(Color(nsColor: .controlBackgroundColor), in: .capsule)
-            .help("Ajour med alt i tempoet ditt den siste uka" + ((trend ?? 0) < 0 ? " – du tar innpå" : (trend ?? 0) > 0 ? " – flytter seg lenger fram" : ""))
+            .help(store.ajourMangler() != nil ? store.ajourLinje() : "Ajour med alt i tempoet ditt den siste uka" + ((trend ?? 0) < 0 ? " – du tar innpå" : (trend ?? 0) > 0 ? " – flytter seg lenger fram" : ""))
         }
         if kort == 0, let s = store.sidenSist, !s.ny, s.dag == store.today, s.pluss > 0 {
             chip("sparkles", .green, "Siden sist +\(s.pluss)").help(s.tekst)

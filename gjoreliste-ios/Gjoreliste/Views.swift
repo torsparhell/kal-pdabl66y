@@ -685,6 +685,8 @@ struct NewTaskSheet: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
+    /// Arket er på vei ned etter et valg: det som skjer i feltet nå, er ikke en kladd
+    @State private var lukkes = false
     private var tom: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
@@ -699,7 +701,7 @@ struct NewTaskSheet: View {
             .navigationTitle("Ny oppgave")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { text = ""; NyKladd.tom(); dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { lukkes = true; text = ""; NyKladd.tom(); dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Legg til") { legg(.lukk) }.disabled(tom) }
             }
         }
@@ -707,13 +709,16 @@ struct NewTaskSheet: View {
         .presentationDragIndicator(.visible)
         // Sveipes arket ned, eller rydder systemet bort appen, står teksten der neste gang (kontroll 22.12.2026)
         .onAppear { if text.isEmpty { text = NyKladd.les() } }
-        .onChange(of: text) { _, ny in NyKladd.lagre(ny) }
+        // Etter «Legg til», «Gjort med en gang» og «Avbryt» lagres ingenting: autokorrektur kan legge ordet tilbake i feltet
+        // idet arket lukkes, og da sto det sendte der igjen neste gang (kontroll 22.12.2026)
+        .onChange(of: text) { _, ny in if !lukkes { NyKladd.lagre(ny) } }
     }
 
     private enum Modus { case lukk, neste, gjort }
     private func legg(_ m: Modus) {
         let v = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !v.isEmpty else { return }
+        if m != .neste { lukkes = true }
         text = ""
         NyKladd.tom()
         switch m {
@@ -945,7 +950,7 @@ struct HeroView: View {
         }
         if let ajour {
             let trend = ajour.trend
-            Chip(symbol: "target", tint: .teal, text: kort < 2 ? ajour.tekst : ajour.tekst.replacingOccurrences(of: "Ajour ", with: ""),
+            Chip(symbol: "target", tint: .teal, text: kort < 2 ? ajour.tekst : ajour.tekst.replacingOccurrences(of: "Ajour: ", with: "").replacingOccurrences(of: "Ajour ", with: ""),
                  pil: trend.map { $0 < 0 ? "arrow.down" : ($0 > 0 ? "arrow.up" : "arrow.right") }, pilFarge: (trend ?? 0) < 0 ? accent : .secondary)
                 .accessibilityLabel(ajour.tekst + (trend.map { $0 < 0 ? ", du tar innpå" : ($0 > 0 ? ", flytter seg lenger fram" : ", uendret") } ?? ""))
         }

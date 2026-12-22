@@ -41,7 +41,7 @@ enum Eksperiment: String, CaseIterable, Identifiable {
     var forklaring: String {
         switch self {
         case .dagsmal: return "Dagsmålet er det som kom inn i dag pluss en porsjon fra bunken, planlagt så du rekker fristene og møtene og blir ajour uten å drukne. Gjort og strøket teller likt. Av: 100 poeng som før."
-        case .ajour: return "Datoen du blir ajour med alt i tempoet ditt den siste uka (unna minus nye, de nyeste dagene veier mest). N/A når det kommer inn mer enn du får unna. Hver oppgave du gjør eller stryker flytter den nærmere."
+        case .ajour: return "Datoen du blir ajour med alt i tempoet ditt den siste uka (unna minus nye, de nyeste dagene veier mest). Vokser bunken, står det hvor mange flere du må gjøre om dagen for at den skal slutte å vokse. Hver oppgave du gjør eller stryker flytter den nærmere."
         case .gull: return "Av og til (ca. hver åttende) gir en oppgave tredobbelt poeng."
         case .kombo: return "Tre eller flere oppgaver med under 10 minutter mellom gir bonus: +5, +10, +15, +20."
         case .sortering: return "Nye oppgaver fra Claude sorteres som kort: behold, ikke nå eller stryk. 20 om gangen."
@@ -259,7 +259,7 @@ extension Store {
     /// Ekte ajour-dato (Tor 15.12.2026): åpne oppgaver delt på det du faktisk får ned bunken per dag (unna, også
     /// husarbeid, minus inn). Tempoet er de siste 7 dagene der de nyeste veier mest (i går 7, dagen før 6 … 1), og det du
     /// gjør i dag teller med en gang (vekt 7) – så du ser effekt mens du jobber, og datoen hopper ikke over natta.
-    /// Vokser bunken: nil (vises «N/A»). `ekstra` = så mange flere gjort i dag.
+    /// Vokser bunken: nil (da vises `ajourMangler()` i stedet). `ekstra` = så mange flere gjort i dag.
     private func nettoDag(_ d: String) -> Int {
         lukket(on: d, medLose: false) + husarbeidGjort(on: d) + langBortPaDag(d) - innPaDag(d) - langTilbakePaDag(d)
     }
@@ -309,9 +309,16 @@ extension Store {
         hist = hist.filter { $0.key >= grense }
         UserDefaults.standard.set(hist, forKey: Self.ajourNokkel)
     }
+    /// Når bunken vokser og det ikke finnes noen dato: hvor mange flere han må gjøre per dag for at den skal slutte å vokse
+    /// (Tor 22.12.2026: «kan det ikke bare stå det ekte tallet?»). Samme tall som ajourDato regnes av: vektet inn minus
+    /// unna per dag, rundet opp, minst 1. nil når det finnes en dato eller han er ajour.
+    func ajourMangler() -> Int? {
+        guard apneGjoremal > 0, ajourDato() == nil else { return nil }
+        return max(1, Int((-nettoPerDag() - 1e-9).rounded(.up)))
+    }
     func ajourTekst() -> String {
         if apneGjoremal == 0 { return "Ajour!" }
-        guard let d = ajourDato() else { return "Ajour N/A" }
+        guard let d = ajourDato() else { return "Ajour: \(ajourMangler() ?? 1) til om dagen" }
         return "Ajour \(kortDato(d))"
     }
     /// Hvor mange flere i dag som trengs for å bli ajour minst én dag tidligere, og den nye datoen (Tor 6.12.2026).
@@ -327,7 +334,7 @@ extension Store {
     func ajourLinje() -> String {
         guard aktiv(.ajour) else { return "Alt etter målet er bonus. Ta fri, eller ta én til." }
         guard apneGjoremal > 0 else { return "Du er ajour med alt." }
-        guard let d = ajourDato() else { return "Ajour N/A – det kommer inn mer enn du får unna." }
+        guard let d = ajourDato() else { return "Du må gjøre \(ajourMangler() ?? 1) til om dagen for å komme ajour." }
         guard d > today else { return "Du er ajour med alt." }
         var s = "Ajour \(kortDato(d))."
         if let t = ajourTidligere() {
