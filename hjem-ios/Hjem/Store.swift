@@ -197,6 +197,7 @@ final class Store: ObservableObject {
         var d = HjemWidgetData()
         d.handle = liste.filter { $0.liste == "handle" && !$0.done }.sorted { $0.created_at < $1.created_at }.map(\.tekst)
         d.huske = liste.filter { $0.liste == "huske" && !$0.done && ($0.frist ?? "9") <= idag }.map(\.tekst)
+        d.huskeFrist = liste.filter { $0.liste == "huske" && !$0.done }.compactMap { r in r.frist.map { HjemWidgetData.Husk(tekst: r.tekst, frist: $0) } }
         if let b = beskjeder.first { d.beskjed = b.tekst?.isEmpty == false ? b.tekst : "Tegning"; d.beskjedFra = b.fra }
         guard d != HjemWidgetData.les(), let data = try? JSONEncoder().encode(d) else { return }
         HjemWidgetData.skriv(data)

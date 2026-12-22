@@ -20,7 +20,10 @@ struct HjemProvider: TimelineProvider {
     }
     func getTimeline(in context: Context, completion: @escaping (Timeline<HjemEntry>) -> Void) {
         // Appen ber om ny oppdatering når lista endres; ellers en gang i timen
-        completion(Timeline(entries: [HjemEntry(date: .now, data: HjemWidgetData.les())], policy: .after(.now.addingTimeInterval(3600))))
+        // «Husk i dag» følger datoen, også når appen ikke er åpnet: et bilde nå og ett ved midnatt (kontroll 22.12.2026)
+        let naa = Date.now, d = HjemWidgetData.les(), kal = Calendar.current
+        let midnatt = kal.date(byAdding: .day, value: 1, to: kal.startOfDay(for: naa)) ?? naa.addingTimeInterval(86_400)
+        completion(Timeline(entries: [naa, midnatt].map { HjemEntry(date: $0, data: d) }, policy: .after(naa.addingTimeInterval(3600))))
     }
 }
 
@@ -50,13 +53,19 @@ struct HandleView: View {
 
 struct HuskView: View {
     let data: HjemWidgetData
+    let dato: Date
+    private var dag: String {
+        let c = Calendar.current.dateComponents([.year, .month, .day], from: dato)
+        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    }
     var body: some View {
+        let huske = data.husk(dag)
         VStack(alignment: .leading, spacing: 4) {
             Label("Husk i dag", systemImage: "checklist").font(.caption.weight(.semibold)).foregroundStyle(.orange)
-            if data.huske.isEmpty {
+            if huske.isEmpty {
                 Text("Ingenting å huske").font(.subheadline).foregroundStyle(.secondary)
             }
-            ForEach(Array(data.huske.prefix(4).enumerated()), id: \.offset) { _, v in
+            ForEach(Array(huske.prefix(4).enumerated()), id: \.offset) { _, v in
                 Text(v).font(.subheadline).lineLimit(1)   // kutt-ok: widgeten har fast høyde og er en forhåndsvisning; trykk åpner hele lista i appen
             }
             if let b = data.beskjed {
@@ -78,13 +87,13 @@ struct HjemWidgetView: View {
             HStack(alignment: .top, spacing: 16) {
                 HandleView(data: entry.data, antall: 4)
                 Divider()
-                HuskView(data: entry.data)
+                HuskView(data: entry.data, dato: entry.date)
             }
         case .systemLarge:
             VStack(alignment: .leading, spacing: 14) {
                 HandleView(data: entry.data, antall: 8)
                 Divider()
-                HuskView(data: entry.data)
+                HuskView(data: entry.data, dato: entry.date)
             }
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 1) {

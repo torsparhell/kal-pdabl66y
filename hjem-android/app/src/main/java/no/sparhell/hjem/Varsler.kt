@@ -77,14 +77,15 @@ class VarselJobb(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             Varsler.lagKanal(applicationContext)
             for (i in 0 until beskjeder.length()) {
                 val b = beskjeder.getJSONObject(i)
-                val fra = b.optString("fra"); val til = b.optString("til")
+                // str(): optString gir teksten «null» når feltet er tomt i databasen (en tegning uten tekst, kontroll 22.12.2026)
+                val fra = b.str("fra") ?: "noen"; val til = b.str("til")
                 if (til == hvem || (til == "Alle" && fra != hvem)) {
-                    vis(b.optString("id"), "Beskjed fra $fra", b.optString("tekst").ifBlank { "Ny tegning" })
+                    vis(b.optString("id"), "Beskjed fra $fra", (b.str("tekst") ?: "").ifBlank { "Ny tegning" })
                 }
             }
             for (i in 0 until liste.length()) {
                 val r = liste.getJSONObject(i)
-                val av = r.optString("laget_av")
+                val av = r.str("laget_av") ?: ""
                 if (av != hvem) {
                     val tittel = if (r.optString("liste") == "handle") "Handlelista" else "Huskelista"
                     vis(r.optString("id"), tittel, "${av.ifBlank { "Noen" }} la til: ${r.optString("tekst")}")

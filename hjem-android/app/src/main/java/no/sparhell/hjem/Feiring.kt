@@ -121,7 +121,7 @@ object FeiringLive {
         if (p <= 0 || id.isEmpty() || id in sett) return
         sett.addLast(id)
         if (sett.size > 50) sett.removeFirst()
-        ko.trySend(Trykk(id, r.optString("label").ifEmpty { "Gjort" }, p))
+        ko.trySend(Trykk(id, (r.str("label") ?: "").ifEmpty { "Gjort" }, p))
     }
 }
 

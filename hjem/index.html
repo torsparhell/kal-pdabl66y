@@ -269,10 +269,10 @@ function iKo(tabell,id,felter){const k=ko().filter(x=>!(x.tabell===tabell&&x.id=
 /* Én sending om gangen, så en eldre utgave av en rad aldri kommer fram etter en nyere */
 let KO_SENDER=Promise.resolve();
 function sendKo(){const p=KO_SENDER.then(sendKoNa);KO_SENDER=p.catch(()=>{});return p}
-async function sendKoNa(){for(const x of ko()){const{error}=await sb.from(x.tabell).update(x.felter).eq("id",x.id);if(error)return error;
+async function sendKoNa(){for(const x of ko()){const q=sb.from(x.tabell);const{error}=await(x.felter._slett?q.delete():q.update(x.felter)).eq("id",x.id);if(error)return error;
   /* Er raden endret igjen mens dette ble sendt, står den nye endringen i køen til den også er sendt */
   LS.set("ko",ko().filter(y=>!(y.tabell===x.tabell&&y.id===x.id&&JSON.stringify(y.felter)===JSON.stringify(x.felter))))}}
-function brukKo(tabell,rader){for(const x of ko())if(x.tabell===tabell){const r=rader.find(y=>y.id===x.id);if(r)Object.assign(r,x.felter)}return rader}
+function brukKo(tabell,rader){const vekk=new Set(ko().filter(x=>x.tabell===tabell&&x.felter._slett).map(x=>x.id));rader=rader.filter(r=>!vekk.has(r.id));for(const x of ko())if(x.tabell===tabell){const r=rader.find(y=>y.id===x.id);if(r)Object.assign(r,x.felter)}return rader}
 function fristTekst(f){if(!f)return"";if(f<=idag())return"I dag";if(f===imorgen())return"I morgen";const d=new Date(f+"T12:00");const diff=Math.round((d-new Date())/864e5);if(diff<7)return d.toLocaleDateString("nb-NO",{weekday:"long"});return d.toLocaleDateString("nb-NO",{day:"numeric",month:"short"})}
 function haptikk(){try{navigator.vibrate&&navigator.vibrate(10)}catch(e){}}
 
@@ -600,8 +600,9 @@ function slettListeRad(r){
   D.liste=D.liste.filter(x=>x.id!==r.id);oppdater(["handle","huske","husk"]);
   const v={r};
   v.utfor=async()=>{clearTimeout(v.t);if(angreVent===v){angreVent=null;if($("status")._v===v)status()}
-    const{error}=await sb.from("hjem_liste").delete().eq("id",r.id);
-    if(error){if(!D.liste.some(x=>x.id===r.id))D.liste.push(r);oppdater(["handle","huske","husk"]);status("Kunne ikke slette. Prøv igjen.",4000)}};
+    /* I køen FØR nettkallet, så slettingen overlever at siden lukkes eller nettet er borte (kontroll 22.12.2026) */
+    iKo("hjem_liste",r.id,{_slett:true});const error=await sendKo();
+    if(error&&ko().some(x=>x.tabell==="hjem_liste"&&x.id===r.id))feilStatus("Sletting",error,()=>sendKo().then(()=>lastAlt()))};
   v.t=setTimeout(v.utfor,6000);angreVent=v;
   const s=$("status");s._v=v;s._nett=false;s.innerHTML=`Slettet «${esc(r.tekst)}» <button style="color:var(--tint);font-weight:600;min-height:44px;margin-left:8px">Angre</button>`;s.hidden=false;
   s.querySelector("button").onclick=()=>{if(angreVent!==v)return;clearTimeout(v.t);angreVent=null;status();if(!D.liste.some(x=>x.id===r.id))D.liste.push(r);oppdater(["handle","huske","husk"])};

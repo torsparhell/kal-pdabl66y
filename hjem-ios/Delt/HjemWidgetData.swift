@@ -7,6 +7,11 @@ import Security
 struct HjemWidgetData: Codable, Equatable {
     var handle: [String] = []
     var huske: [String] = []
+    /// Alt på huskelista som har frist, så widgeten selv vet hva som gjelder når dagen skifter (kontroll 22.12.2026).
+    /// Valgfri: data lagret av en eldre versjon har den ikke.
+    var huskeFrist: [Husk]?
+    struct Husk: Codable, Equatable { var tekst: String; var frist: String }
+    func husk(_ dag: String) -> [String] { huskeFrist?.filter { $0.frist <= dag }.map(\.tekst) ?? huske }
     var beskjed: String?
     var beskjedFra: String?
     /// Lagres i en egen delt nøkkelring-gruppe (bare denne enheten), ikke i en app-gruppe:
