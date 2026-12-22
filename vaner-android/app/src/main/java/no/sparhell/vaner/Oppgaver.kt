@@ -82,7 +82,7 @@ fun OppgaveHake(o: Oppgave) {
         else Box(m.background(MaterialTheme.colorScheme.outlineVariant).padding(2.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerLowest))
     }
     if (sporsmal) {
-        var min by rememberSaveable { mutableStateOf(if (o.estimat > 0) o.estimat else 15) }
+        var min by remember { mutableStateOf(if (o.estimat > 0) o.estimat else 15) }
         AlertDialog(
             onDismissRequest = { Lager.avkryssOppgave(ctx, o.id, true, null); sporsmal = false },
             title = { Text("Hvor lang tid tok den?") },
@@ -271,17 +271,9 @@ fun OppgaveSide(d: Data, eksisterende: Oppgave?, onFerdig: () -> Unit) {
             }
             DatoValg("Frist", frist) { frist = it }
             DatoValg("Planlagt dag", planlagt) { planlagt = it }
-            var sporSlett by remember { mutableStateOf(false) }
-            if (eksisterende != null) TextButton(onClick = { sporSlett = true }) {
+            if (eksisterende != null) TextButton(onClick = { Lager.slettOppgave(ctx, eksisterende.id); onFerdig() }) {
                 Text("Slett oppgaven", color = MaterialTheme.colorScheme.error)
             }
-            if (sporSlett && eksisterende != null) AlertDialog(
-                onDismissRequest = { sporSlett = false },
-                title = { Text("Slette «${eksisterende.tittel}»?") },
-                text = { Text("Oppgaven blir borte. Dette kan ikke angres.") },
-                confirmButton = { TextButton(onClick = { sporSlett = false; Lager.slettOppgave(ctx, eksisterende.id); onFerdig() }) { Text("Slett") } },
-                dismissButton = { TextButton(onClick = { sporSlett = false }) { Text("Avbryt") } },
-            )
             Spacer(Modifier.height(24.dp))
         }
     }

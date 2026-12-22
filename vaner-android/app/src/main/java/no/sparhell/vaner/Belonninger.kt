@@ -16,7 +16,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.ui.draw.clip
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -180,8 +179,9 @@ private fun SaldoKort(tittel: String, poeng: Int, under: String, modifier: Modif
 @Composable
 private fun BelonningSkjema(eksisterende: Belonning?, onLukk: () -> Unit) {
     val ctx = LocalContext.current.applicationContext
-    var navn by rememberSaveable { mutableStateOf(eksisterende?.navn ?: "") }
-    var pris by rememberSaveable { mutableStateOf(eksisterende?.pris?.toString() ?: "") }
+    // Ikke rememberSaveable: skjemaet ligger i en LazyColumn, og neste «Ny belønning» ville fått teksten fra den forrige.
+    var navn by remember { mutableStateOf(eksisterende?.navn ?: "") }
+    var pris by remember { mutableStateOf(eksisterende?.pris?.toString() ?: "") }
     var type by remember { mutableStateOf(eksisterende?.type ?: PoengType.DAG) }
     Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -202,15 +202,7 @@ private fun BelonningSkjema(eksisterende: Belonning?, onLukk: () -> Unit) {
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                var sporSlett by remember { mutableStateOf(false) }
-                if (eksisterende != null) TextButton(onClick = { sporSlett = true }) { Text("Slett") }
-                if (sporSlett && eksisterende != null) AlertDialog(
-                    onDismissRequest = { sporSlett = false },
-                    title = { Text("Slette «${eksisterende.navn}»?") },
-                    text = { Text("Belønningen blir borte. Dette kan ikke angres.") },
-                    confirmButton = { TextButton(onClick = { sporSlett = false; Lager.slettBelonning(ctx, eksisterende.id); onLukk() }) { Text("Slett") } },
-                    dismissButton = { TextButton(onClick = { sporSlett = false }) { Text("Avbryt") } },
-                )
+                if (eksisterende != null) TextButton(onClick = { Lager.slettBelonning(ctx, eksisterende.id); onLukk() }) { Text("Slett") }
                 TextButton(onClick = onLukk) { Text("Avbryt") }
                 TextButton(
                     enabled = navn.isNotBlank() && (pris.toIntOrNull() ?: 0) > 0,
