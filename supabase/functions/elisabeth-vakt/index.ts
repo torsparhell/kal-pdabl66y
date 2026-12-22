@@ -33,6 +33,19 @@ async function gh(sti: string, init: RequestInit = {}) {
   });
 }
 
+/**
+ * GitHub svarer ikke, eller nøkkelen er utløpt: da kan ingenting startes. Før sto det bare i serverloggen, og ønsket ble liggende
+ * uten at noen visste det. Etter tre timer får Tor det samme ene varselet som når noe står fast (22.12.2026).
+ */
+async function meldGithubFeil(logg: Record<string, unknown>, wf: string, hva: string, naa: number) {
+  console.error("GitHub", wf, hva);
+  logg[`${wf}:github_feil`] ??= naa;
+  if (!dagtid() || logg[`${wf}:varslet`] || naa - Number(logg[`${wf}:github_feil`]) < 3 * 3600e3) return;
+  logg[`${wf}:varslet`] = naa;
+  const { error } = await db.rpc("planlagt_push", { p_tekst: "Et ønske i en av Elisabeths apper venter, men GitHub tar ikke imot start av byggejobben (GITHUB_DISPATCH_TOKEN?). Be Claude se på det.", p_tittel: "Elisabeths apper" });
+  if (error) console.error("varsel", error.message);
+}
+
 Deno.serve(async (req) => {
   const nokkel = (req.headers.get("x-brev-push") ?? "").trim();
   const { data, error } = await db.rpc("elisabeth_vakt_data", { p_nokkel: nokkel });
@@ -47,7 +60,7 @@ Deno.serve(async (req) => {
     if (!iKo) { for (const k of Object.keys(logg)) if (k === wf || k.startsWith(`${wf}:`)) delete logg[k]; continue; }
     try {
       const r = await gh(`actions/workflows/${wf}/runs?per_page=3`);
-      if (!r.ok) { console.error("runs", wf, r.status); continue; }
+      if (!r.ok) { await meldGithubFeil(logg, wf, `runs ${r.status}`, naa); continue; }
       const runs = ((await r.json()).workflow_runs ?? []) as { id: number; status: string; conclusion: string | null; run_attempt: number }[];
       if (runs.some((x) => x.status !== "completed")) continue; // kjører eller står i kø hos GitHub
       const forsok = ((logg[wf] as number[]) ?? []).filter((t) => naa - t < VINDU_MS);
@@ -80,10 +93,11 @@ Deno.serve(async (req) => {
         }
       }
       const d = await gh(`actions/workflows/${wf}/dispatches`, { method: "POST", body: JSON.stringify({ ref: "main" }), headers: { "content-type": "application/json" } });
-      if (!d.ok) { console.error("dispatch", wf, d.status, await d.text()); continue; }
+      if (!d.ok) { await meldGithubFeil(logg, wf, `dispatch ${d.status}`, naa); continue; }
+      delete logg[`${wf}:github_feil`];
       logg[wf] = [...forsok, naa]; logg[`${wf}:totalt`] = totalt + 1; logg[`${wf}:sist`] = naa;
       gjort.push(wf);
-    } catch (e) { console.error(wf, e); }
+    } catch (e) { await meldGithubFeil(logg, wf, e instanceof Error ? e.message : "ukjent feil", naa); }
   }
   const { error: e2 } = await db.rpc("elisabeth_vakt_lagre", { p_nokkel: nokkel, p_logg: logg, p_linje: linjer.join("\n") });
   if (e2) console.error("lagre", e2);

@@ -80,6 +80,8 @@ export function rens(raa: string): string | null {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return svar(405, { feil: "Bare POST" });
+  // Settes når plassen er reservert. Et tidsavbrudd hos Claude lot før reservasjonen stå: øvelsen ble uten tegning og telte i grensa.
+  let slippReservasjon: () => Promise<void> = async () => {};
   try {
     const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
     const { data: u, error } = await admin.auth.getUser(token);
@@ -118,7 +120,7 @@ Deno.serve(async (req) => {
     const { count: etter } = await admin.from("vaner_oppsett").select("nokkel", { count: "exact", head: true })
       .like("nokkel", `loft:illustrasjon:${u.user.id}:%`).gte("oppdatert", dogn);
     if ((etter ?? 0) > MAKS_PER_DOGN) { await admin.from("vaner_oppsett").delete().eq("nokkel", reservasjon); return svar(429, { feil: "For mange nye illustrasjoner i dag" }); }
-    const slippReservasjon = () => admin.from("vaner_oppsett").delete().eq("nokkel", reservasjon).then(() => {}, () => {});
+    slippReservasjon = async () => { await admin.from("vaner_oppsett").delete().eq("nokkel", reservasjon).then(() => {}, () => {}); };
     const prompt = `Tegn en enkel, flat SVG-illustrasjon av treningsøvelsen «${navn}»${utstyr ? ` med ${utstyr}` : ""}.
 Krav: viewBox="0 0 200 140". En stilisert person (enkle former: sirkel for hodet, tykke avrundede streker for kropp, armer og bein) midt i øvelsen, sett fra siden, med utstyret hvis det finnes. 2–3 farger: #0F6E56, #5DCAA5 og #085041. Ingen tekst, ingen bakgrunn, ingen gradienter, ingen style-, script- eller image-elementer – bare svg, g, path, circle, rect, ellipse, line, polyline og polygon.
 Svar bare med SVG-koden, ingenting annet.`;
@@ -138,10 +140,12 @@ Svar bare med SVG-koden, ingenting annet.`;
       contentType: "image/svg+xml", upsert: false, cacheControl: "604800",
     });
     if (e2 && !/exists/i.test(e2.message)) throw e2;
+    slippReservasjon = async () => {}; // tegningen finnes: raden teller i grensa
     await admin.from("vaner_oppsett").upsert({ nokkel: `loft:illustrasjon:${u.user.id}:${s}`, verdi: navn, oppdatert: new Date().toISOString() });
     return svar(200, { url, ny: true });
   } catch (e) {
     console.error(e);
+    await slippReservasjon();
     return svar(500, { feil: "Noe gikk galt" });
   }
 });

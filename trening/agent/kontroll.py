@@ -54,7 +54,7 @@ try:
 except Exception as e:  # noqa: BLE001
     stopp(f"kontroll.json mangler eller er ugyldig ({e.__class__.__name__})")
 
-endret = set(git("diff", "--name-only", f"{start}..HEAD").split())
+endret = set(git("diff", "--name-only", "-z", f"{start}..HEAD").split("\0"))
 testdiff = git("diff", "-U0", f"{start}..HEAD", "--", TEST)
 testfil = open(TEST).read() if os.path.exists(TEST) else ""
 nye_testlinjer = "\n".join(l for l in testdiff.splitlines() if l.startswith("+"))
@@ -96,6 +96,18 @@ for kr in krav:
         mangler += 1
         mid = str(kr.get("melding_id") or "").strip().lower()
         mangler_ids.append(mid if re.fullmatch(r"[0-9a-f-]{36}", mid) else "alle")
+
+# Et ønske kontrolløren ikke har vurdert, er ikke kontrollert: det skal ikke merkes som ferdig (22.12.2026, ko-elisabeth-07).
+# Gjelder bare når noe er bygget nå – et svar uten endring er byggerens egen vurdering.
+if git("rev-parse", os.environ.get("START_SHA") or start).strip() != git("rev-parse", "HEAD").strip():
+    try:
+        svar_ider = {str(i).lower() for i in json.load(open(os.path.join(ut, "svar.json"))).get("ids") or []}
+    except Exception:  # noqa: BLE001 – uten svar.json lager «Lag patch» den av det kontrollen har godtatt
+        svar_ider = set()
+    for mid in sorted(svar_ider - {str(kr.get("melding_id") or "").strip().lower() for kr in krav}):
+        mangler += 1
+        mangler_ids.append(mid if re.fullmatch(r"[0-9a-f-]{36}", mid) else "alle")
+        krav.append({"nr": len(krav) + 1, "melding_id": mid, "status": "mangler", "mangler": "kontrollen har ikke vurdert denne meldingen: les den, og bygg det som eventuelt mangler"})
 
 patchnotes_feil = not k.get("patchnotes_ok", False)
 if patchnotes_feil and runde == "2":

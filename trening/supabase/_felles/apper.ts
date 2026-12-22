@@ -61,17 +61,29 @@ export function malApper(app: App, fra: unknown): App[] {
   return liste.length ? [...new Set(liste)] : [app];
 }
 
-/** Legger ønsket inn for de andre appene og starter byggejobbene deres. Returnerer workflowene som ble startet. */
+/**
+ * Legger ønsket inn for de andre appene og starter byggejobbene deres. Gir tilbake appene det IKKE lyktes for, så meldingen
+ * hennes ikke merkes som ferdig (22.12.2026: feilet lagringen, var ønsket borte selv om hun hadde fått ja).
+ * `kilde`: meldingene ønsket kom fra (for bildene) og det live-Claude lovet henne.
+ */
 export async function videresend(admin: Db, uid: string, fraApp: App, mal: App[], tekst: string, oppgave: string,
-  startet: Set<string>, start: (workflow: string) => Promise<void>): Promise<void> {
+  startet: Set<string>, start: (workflow: string) => Promise<void>, kilde: { meldinger: string[]; lovet: string } = { meldinger: [], lovet: "" }): Promise<App[]> {
+  const feilet: App[] = [];
   for (const a of mal.filter((m) => m !== fraApp)) {
-    const { error } = await admin.from("elisabeth_onsker").insert({
-      user_id: uid, app: a, fra_app: fraApp, tekst: `[Fra chatten i ${NAVN[fraApp]}] ${tekst}`.slice(0, 8000),
-      oppgave: oppgave ? `${oppgave} (gjelder ${NAVN[a]})` : null,
-    });
-    if (error) { console.error("elisabeth_onsker", error); continue; }
+    const rad = {
+      id: crypto.randomUUID(), user_id: uid, app: a, fra_app: fraApp, tekst: `[Fra chatten i ${NAVN[fraApp]}] ${tekst}`.slice(0, 40_000),
+      oppgave: oppgave ? `${oppgave} (gjelder ${NAVN[a]})` : null, meldinger: kilde.meldinger, lovet: kilde.lovet || null,
+    };
+    let ok = false;
+    for (let i = 0; i < 3 && !ok; i++) {
+      const { error } = await admin.from("elisabeth_onsker").insert(rad);
+      ok = !error || error.code === "23505"; // samme id: forrige forsøk kom fram likevel
+      if (!ok) console.error("elisabeth_onsker", error.code, error.message);
+    }
+    if (!ok) { feilet.push(a); continue; }
     if (!startet.has(WORKFLOW[a])) { startet.add(WORKFLOW[a]); await start(WORKFLOW[a]); }
   }
+  return feilet;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -153,7 +165,10 @@ const LOVER = /det får jeg bygget|\bjeg (bygger|lager|retter|fikser|bytter|gjø
 export function loverBygging(svar: string, s: Byggestatus): boolean {
   const t = svar.trim();
   if (t.endsWith("?")) return false; // et oppfølgingsspørsmål: hun skal svare først
-  return LOVER.test(t) && s.kjent && !s.kjorer;
+  if (!LOVER.test(t)) return false;
+  // Står ingenting i kø for appen, gjelder løftet noe nytt – også når byggejobben er opptatt med en annen app eller GitHub ikke
+  // svarte (22.12.2026: da ble ønsket merket som ferdig uten å bli bygget).
+  return s.iKo === 0 || (s.kjent && !s.kjorer);
 }
 
 export async function dispatch(workflow: string, agent: string) {

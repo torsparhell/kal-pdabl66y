@@ -11,6 +11,8 @@ create table if not exists public.elisabeth_onsker (
   fra_app text not null check (fra_app in ('vaner','loft','hard75','symptomer')),
   tekst text not null,
   oppgave text,
+  meldinger uuid[], -- meldingene i fra_app ønsket kom fra, for bildene (22.12.2026)
+  lovet text,       -- det live-Claude svarte henne (22.12.2026)
   status text not null default 'ny' check (status in ('ny','behandlet')),
   opprettet timestamptz not null default now()
 );

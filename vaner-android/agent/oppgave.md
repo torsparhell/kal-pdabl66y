@@ -20,7 +20,8 @@ Du kjører i en GitHub Actions-maskin med repoet sjekket ut på `main`. Ingen se
    Har en melding `har_bilde: true`: hent bildet med `vaner.sh bilde '{"id":"…"}' | jq -r .bilde | base64 -d > /tmp/<id>.jpg` og se på det med Read.
    **Ønsker fra de andre appene (Tor 15.12.2026):** Elisabeths tre apper (Vaner, Løft, 75 Hard) henger sammen. Ber hun i én apps chat om en
    endring i en annen app (eller «alle appene»), kommer ønsket hit som en melding med `onske: true` og `fra_app` (der hun skrev det). Behandle
-   den som en vanlig melding for `app`; svaret ditt (med id-en i `ids`) havner i chatten i `app`. Hun har allerede fått svar i `fra_app`.
+   den som en vanlig melding for `app`; svaret ditt (med id-en i `ids`) havner i chatten i `app`. Hun har allerede fått svar i `fra_app`; det Claude lovet der,
+   står i `lovet`. Bildene hentes som vanlig med id-en til ønsket (er `antall_bilder` over 1: `{"id":"…","nr":1}` for det neste).
    Felles data: appene bruker samme konto, så en app kan lese en annen apps tabell med hennes innlogging (som vann fra Vaner i 75 Hard,
    se `hard75-android/.../VanerVann.kt`). Du kan lese de andre appenes kode for å gjøre det likt (f.eks. samme tema), men endre bare appens egen mappe.
    **«Prøv igjen» og statusspørsmål (15.12.2026):** viser en ny melding til et tidligere ønske i tråden som ikke er levert, er det hennes ord i
@@ -66,6 +67,6 @@ Du kjører i en GitHub Actions-maskin med repoet sjekket ut på `main`. Ingen se
    var flere ganger feil). Skriv ikke `svar.json` om feil. Logg i stedet én linje: `vaner.sh ctx '{"linje":"BYGGFEIL <dd.mm.åååå tt:mm> vaner: <konkret grunn i klartekst, uten hennes ord>. Ønsket står som ny."}'`
    og la status stå som `ny`. Morgensjekken ser linja og retter. Spør hun selv, svarer live-chatten ut fra linja.
    Ingen oppgave til Tor. Hun får bare én melding: «ny oppdatering» når den er klar i Play.
-10. Legg én kort linje per behandlet ønske i prosjektnotatet: `vaner.sh ctx '{"linje":"<dd.mm.åååå>: …"}'`.
+10. Legg én kort linje per behandlet ønske i prosjektnotatet: `vaner.sh ctx '{"linje":"<dd.mm.åååå>: …"}'` (ingen av hennes ord ordrett).
 
 Send aldri e-post eller meldinger utenfor Vaner-chatten.

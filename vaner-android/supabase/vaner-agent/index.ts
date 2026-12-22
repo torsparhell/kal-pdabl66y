@@ -11,6 +11,7 @@
 // at det finnes en ny oppdatering og en knapp for å hente den – aldri hva som er nytt før det er installert.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5";
+import { feilTekst, gyldigeIder, hentBilde, hentOnsker, leggInnSvar, mangledeDeler, onskerBehandlet } from "../_felles/agent.ts";
 import { oppdateringTekst } from "../_felles/versjon.ts";
 // Første Vaner-versjon med knappen «Hent oppdateringen» under Claude-meldinger (knapp = 'oppdater').
 const KNAPP_FRA = "0.6.5";
@@ -45,23 +46,14 @@ async function vanerBruker(id: string) {
 async function ventende() {
   const ok = await tillatte();
   if (!ok.length) return [];
-  const { data } = await admin.from("vaner_meldinger")
+  const { data, error } = await admin.from("vaner_meldinger")
     .select("id, user_id, tekst, oppgave, skjerm, versjon, opprettet, har_bilde")
     .eq("rolle", "bruker").eq("status", "ny").in("user_id", ok).order("opprettet");
-  // Ønsker fra chatten i en av hennes andre apper (Tor 15.12.2026, tabellen elisabeth_onsker). De ser ut som vanlige
-  // meldinger med onske: true og fra_app; svar/behandlet med id-ene merker dem. Svaret havner i denne appens chat.
-  const { data: onsker } = await admin.from("elisabeth_onsker").select("id, user_id, app, fra_app, tekst, oppgave, opprettet")
-    .eq("status", "ny").in("app", ["vaner"]).in("user_id", ok).order("opprettet");
-  const fra = (onsker ?? []).map((o) => ({ ...o, skjerm: null, versjon: null, har_bilde: false, onske: true }));
+  // En lesefeil skal gi rød jobb, ikke «ingenting venter».
+  if (error) throw error;
+  const fra = await hentOnsker(admin, ["vaner"], ok);
   return [...(data ?? []), ...fra].sort((x, y) => String(x.opprettet).localeCompare(String(y.opprettet)));
 }
-
-async function onskerBehandlet(uid: string, ids: unknown[]) {
-  if (!ids.length) return;
-  const { error } = await admin.from("elisabeth_onsker").update({ status: "behandlet" }).in("id", ids).eq("user_id", uid).in("app", ["vaner"]);
-  if (error) console.error("elisabeth_onsker", error);
-}
-
 
 /** Bare de siste BYGGFEIL-linjene sendes til byggeren (22.12.2026): notatet var blitt 12 000 tegn, mest gamle feil. */
 function utenGamleFeil(t: string): string {
@@ -118,8 +110,7 @@ Deno.serve(async (req) => {
         return svar(200, { meldinger, traader, ctx_p_vaner: utenGamleFeil(ctx?.tekst ?? ""), det_appen_har: besk?.verdi ?? "" });
       }
       case "bilde": {
-        const { data } = await admin.from("vaner_meldinger").select("bilde").eq("id", inn.id).in("user_id", await tillatte()).maybeSingle();
-        return svar(200, { bilde: data?.bilde ?? null });
+        return svar(200, { bilde: await hentBilde(admin, "vaner_meldinger", inn.id, inn.nr, ["vaner"], await tillatte()) });
       }
       case "svar": {
         if (!(await vanerBruker(inn.user_id))) return svar(400, { feil: "Ikke en Vaner-konto" });
@@ -129,28 +120,32 @@ Deno.serve(async (req) => {
         // Det får hun i patchnotes-boblen når versjonen er installert.
         const ny = String(inn.ny_versjon ?? "").trim();
         if (/^\d+(\.\d+)*$/.test(ny)) {
-          await admin.from("vaner_oppsett").upsert({ nokkel: "siste_versjon", verdi: ny, oppdatert: new Date().toISOString() });
+          const { error: eV } = await admin.from("vaner_oppsett").upsert({ nokkel: "siste_versjon", verdi: ny, oppdatert: new Date().toISOString() });
+          if (eV) throw eV;
           const { data: sist } = await admin.from("vaner_meldinger").select("versjon").eq("user_id", inn.user_id)
             .eq("rolle", "bruker").not("versjon", "is", null).order("opprettet", { ascending: false }).limit(1).maybeSingle();
           ({ tekst, knapp } = oppdateringTekst("Vaner", sist?.versjon ?? null, KNAPP_FRA));
         }
         if (!tekst || tekst.length > 4000) return svar(400, { feil: "Tekst mangler eller er for lang" });
-        const { error: e1 } = await admin.from("vaner_meldinger").insert({ user_id: inn.user_id, rolle: "claude", tekst, knapp, status: "behandlet" });
-        if (e1) throw e1;
-        const ids = Array.isArray(inn.ids) ? inn.ids : [];
+        // Kjøres leveringen på nytt, får hun ikke samme beskjed to ganger (22.12.2026).
+        const sendt = await leggInnSvar(admin, "vaner_meldinger", { user_id: inn.user_id }, tekst, knapp, String(lagret.kjoring ?? gitt));
+        const ids = gyldigeIder(inn.ids);
         if (ids.length) {
+          // Sjekk feilen: ellers blir meldingen stående som «ny» og kan få svar to ganger (gk 21.12.2026, funn 2-06).
           const { error: e2 } = await admin.from("vaner_meldinger").update({ status: "behandlet" })
             .in("id", ids).eq("user_id", inn.user_id).eq("rolle", "bruker");
           if (e2) throw e2;
-          await onskerBehandlet(inn.user_id, ids);
+          await onskerBehandlet(admin, inn.user_id, ids, ["vaner"]);
         }
-        return svar(200, { ok: true });
+        return svar(200, { ok: true, sendt });
       }
       case "behandlet": {
         if (!(await vanerBruker(inn.user_id))) return svar(400, { feil: "Ikke en Vaner-konto" });
-        await admin.from("vaner_meldinger").update({ status: "behandlet" })
-          .in("id", Array.isArray(inn.ids) ? inn.ids : []).eq("user_id", inn.user_id).eq("rolle", "bruker");
-        await onskerBehandlet(inn.user_id, Array.isArray(inn.ids) ? inn.ids : []);
+        const ids = gyldigeIder(inn.ids);
+        const { error: e3 } = await admin.from("vaner_meldinger").update({ status: "behandlet" })
+          .in("id", ids).eq("user_id", inn.user_id).eq("rolle", "bruker");
+        if (e3) throw e3;
+        await onskerBehandlet(admin, inn.user_id, ids, ["vaner"]);
         return svar(200, { ok: true });
       }
       case "ctx": {
@@ -199,15 +194,18 @@ Deno.serve(async (req) => {
         if (!forrige) return svar(400, { feil: "oppdatert mangler – send med «oppdatert» fra data_hent" });
         const { data: gammel } = await admin.from("vaner_data").select("data, oppdatert").eq("user_id", inn.user_id).maybeSingle();
         if (!gammel || gammel.oppdatert !== forrige) return svar(409, { feil: "Kontoen er endret siden data_hent. Hent på nytt og prøv igjen." });
+        const borte = mangledeDeler(gammel.data, inn.data);
+        if (borte.length) return svar(400, { feil: `Deler av dataene mangler (${borte.join(", ")}) – send hele objektet fra data_hent` });
         // Sikkerhetskopi før endringen.
-        await admin.from("vaner_oppsett").upsert({ nokkel: "data_for_agent", verdi: JSON.stringify({ user_id: inn.user_id, data: gammel.data, oppdatert: gammel.oppdatert }), oppdatert: new Date().toISOString() });
+        const { error: eKopi } = await admin.from("vaner_oppsett").upsert({ nokkel: "data_for_agent", verdi: JSON.stringify({ user_id: inn.user_id, data: gammel.data, oppdatert: gammel.oppdatert }), oppdatert: new Date().toISOString() });
+        if (eKopi) throw eKopi;
         const { data: rader, error } = await admin.from("vaner_data").update({ data: inn.data, oppdatert: new Date().toISOString() })
           .eq("user_id", inn.user_id).eq("oppdatert", forrige).select("user_id");
         if (error) throw error;
         if (!rader?.length) return svar(409, { feil: "Kontoen er endret siden data_hent. Hent på nytt og prøv igjen." });
         // Første sikkerhetskopi beholdes når samme kjøring retter mer.
         const { error: eMerk } = sammeKjoring ? { error: null } : await admin.from("vaner_oppsett").upsert({ nokkel: rettetNokkel, verdi: JSON.stringify({ kjoring: lagret.kjoring, user_id: inn.user_id, data: gammel.data, oppdatert: gammel.oppdatert }), oppdatert: new Date().toISOString() });
-        if (eMerk) console.error("data_rettet", eMerk);
+        if (eMerk) console.error("data_rettet", feilTekst(eMerk));
         return svar(200, { ok: true });
       }
       case "beskrivelse": {
@@ -224,7 +222,7 @@ Deno.serve(async (req) => {
         return svar(400, { feil: "Ukjent handling" });
     }
   } catch (e) {
-    console.error(e);
-    return svar(500, { feil: "Noe gikk galt" });
+    console.error(feilTekst(e));
+    return svar(500, { feil: `vaner-agent feilet (${String(inn?.handling ?? "?")}): ${feilTekst(e)}` });
   }
 });

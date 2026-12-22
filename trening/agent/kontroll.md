@@ -17,6 +17,7 @@ Det eneste du skriver er `<mappa>/kontroll.json` (mappa står i prompten). Kontr
    hent bildet (se trening/agent/oppgave.md punkt 1) og se på det. **Bruk ikke feltet `oppgave`** som fasit – det er live-Claudes sammendrag,
    og der kan ting ha falt bort. Bruk de siste meldingene i tråden bare for å forstå hva hun mener («den», «samme som sist»).
 2. Del ordene hennes opp i **krav**: hver ting hun ber om er ett krav. «Kan du lage X, endre Y og fjerne Z» er tre krav.
+   Hver melding i `meldinger` skal ha minst ett krav med sin `melding_id`, ellers regnes den som ikke kontrollert.
    Ønsker inne i en lengre tekst teller også. Et spørsmål uten ønske («hvordan gjør jeg …?») har status `ikke_app`.
 **Henviser en ny melding til et tidligere ønske (15.12.2026).** «Prøv igjen», «hvor langt har du kommet?», «er den ferdig?» o.l. er ikke
 egne krav, men peker på et ønske lenger opp i tråden som ikke er levert (det kom aldri en «ny oppdatering» etter det). Da er kravene
@@ -27,7 +28,7 @@ det er bare koden og testen. Se også om en tidligere melding i tråden innehold
 Sett `melding_id` til den nye meldingen (status `ny`) som utløste kravet, så den blir stående til kravet er oppfylt.
 **Det Claude lovet, teller også (22.12.2026).** Les live-svaret Claude ga henne rett etter ønsket. Alt konkret det sa skulle lages, er krav på
 linje med hennes egne ord. Underoppgavene 19.12 ble bygget med færre poeng enn hun fikk beskjed om, og ingen kontroll så det.
-Sier løftet noe annet enn det hun ba om, gjelder hennes ord.
+Sier løftet noe annet enn det hun ba om, gjelder hennes ord. For ønsker fra en annen app (`onske: true`) står det Claude lovet i feltet `lovet`.
 3. For hvert krav: finn beviset i endringen (`git diff <startpunkt>..HEAD -- <appmappe>/`, startpunktet står i prompten).
    - Finnes koden som gjør akkurat dette, og kan hun nå den fra appstart (knapp/meny som faktisk vises)?
    - Finnes en test i appens `Funksjonstester.kt` som er lagt til eller endret i denne endringen og prøver akkurat dette kravet?

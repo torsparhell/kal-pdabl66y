@@ -2,7 +2,7 @@
 # Hjelper for byggejobben (.github/workflows/vaner-claude.yml). Snakker med Edge-funksjonen vaner-agent.
 # Bruk: vaner.sh <handling> ['<json med flere felt>']
 #   vaner.sh ventende
-#   vaner.sh bilde '{"id":"<uuid>"}'
+#   vaner.sh bilde '{"id":"<uuid>"}'   (flere bilder: legg til "nr":1, 2 …)
 #   vaner.sh svar '{"user_id":"<uuid>","tekst":"…","ids":["<uuid>"]}'
 #   vaner.sh behandlet '{"user_id":"<uuid>","ids":["<uuid>"]}'
 #   vaner.sh ctx '{"linje":"30.11.2026: …"}'
@@ -22,6 +22,13 @@ if [ "$H" = "beskrivelse" ] && [ -n "${UT:-}" ] && [ -d "${UT:-}" ]; then
   if [ "$L" -lt 50 ] || [ "$L" -gt 6000 ]; then echo "{\"feil\":\"Beskrivelsen må være 50–6000 tegn (er $L). Forkort og send på nytt.\"}"; exit 1; fi
   printf '%s' "$BODY" > "$UT/beskrivelse.json"; echo '{"ok":true,"venter":"sendes når oppdateringen er ute"}'; exit 0
 fi
+# Bare ønskene som ventet da kjøringen startet. Det hun skriver mens det bygges, får sin egen kjøring (22.12.2026).
+bare_startlista() {
+  local f="${RUNNER_TEMP:-/finnes-ikke}/ventende-ider.json"
+  if [ "$H" = "ventende" ] && [ -s "$f" ]; then
+    jq -c --slurpfile ider "$f" 'if .meldinger then .meldinger |= map(select(.id as $i | $ider[0] | index($i))) else . end'
+  else cat; fi
+}
 curl -sS -X POST "https://oqdjxiokzjepznvhbvkn.supabase.co/functions/v1/vaner-agent" \
-  -H "content-type: application/json" -H "x-vaner-nokkel: $VANER_AGENT_NOKKEL" --data-binary "$BODY"
+  -H "content-type: application/json" -H "x-vaner-nokkel: $VANER_AGENT_NOKKEL" --data-binary "$BODY" | bare_startlista
 echo

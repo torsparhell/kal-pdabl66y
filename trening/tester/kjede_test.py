@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""Prøver for byggekjeden til Elisabeths apper (22.12.2026): kjører de EKTE stegene «Lag patch», «Kontrollen stoppet» og
+«Send svaret» fra workflowene, kontroll.py og hjelpeskriptene i et liksom-repo med oppdiktede ønsker. curl er byttet ut, så
+ingenting sendes.   python3 trening/tester/kjede_test.py"""
+import json, os, pathlib, re, subprocess, sys, tempfile
+import yaml
+
+ROT = pathlib.Path(__file__).resolve().parents[2]
+A, B, GML = (f"00000000-0000-4000-8000-00000000000{n}" for n in (1, 2, 9))
+UID = "11111111-1111-4111-8111-111111111111"
+feil = 0
+
+
+def krev(ok, hva):
+    global feil
+    print(("ok      " if ok else "FEIL    ") + hva)
+    feil += not ok
+
+
+class Kjede:
+    def __init__(self, vaner):
+        self.vaner, self.app = vaner, "vaner" if vaner else "loft"
+        self.agent = "vaner-android/agent" if vaner else "trening/agent"
+        self.mappe, self.pakke = f"{self.app}-android", self.app
+        jobber = yaml.safe_load((ROT / f".github/workflows/{'vaner' if vaner else 'trening'}-claude.yml").read_text())["jobs"]
+        self.steg = {s["name"]: s["run"] for j in jobber.values() for s in j["steps"] if "run" in s and "name" in s}
+        self.d = pathlib.Path(tempfile.mkdtemp())
+        self.repo, self.tmp = self.d / "repo", self.d / "tmp"
+        self.ut, self.km = self.tmp / "ut", self.tmp / "kontroll"
+        for p in (self.repo / self.agent, self.ut, self.km, self.d / "bin"):
+            p.mkdir(parents=True)
+        for f in ("kontroll.py", "vaner.sh" if vaner else "trening.sh"):
+            (self.repo / self.agent / f).write_bytes((ROT / self.agent / f).read_bytes())
+            (self.repo / self.agent / f).chmod(0o755)
+        # liksom-curl: svarer på «ventende», logger resten. SVARFEIL=n gir feil på de n første svarene.
+        (self.d / "bin/curl").write_text(f"""#!/usr/bin/env python3
+import json, os, sys
+b = next((sys.argv[i + 1] for i, a in enumerate(sys.argv) if a in ("-d", "--data-binary")), "")
+j = json.loads(b)
+if j["handling"] == "ventende": print(open("{self.d}/ventende.json").read())
+else:
+    f = "{self.d}/sendt.jsonl"; n = sum(1 for l in open(f) if json.loads(l)["handling"] == j["handling"]) if os.path.exists(f) else 0
+    open(f, "a").write(json.dumps(j) + "\\n")
+    print(json.dumps({{"ok": n >= int(os.environ.get("SVARFEIL", "0"))}}))
+""")
+        (self.d / "bin/sleep").write_text("#!/bin/sh\n")
+        for f in ("curl", "sleep"):
+            (self.d / "bin" / f).chmod(0o755)
+        self.git("init", "-q", "-b", "main"); self.git("config", "user.name", "x"); self.git("config", "user.email", "x@x.invalid")
+        self.test = f"{self.mappe}/app/src/test/java/no/sparhell/{self.pakke}/Funksjonstester.kt"
+        self.skriv(self.test, "fun gammel() {}\n"); self.skriv(f"{self.mappe}/app/build.gradle.kts", 'versionName = "1.0"\n')
+        self.commit("start"); self.start = self.kontroll_start = self.git("rev-parse", "HEAD").strip()
+        self.vent([A])
+
+    def git(self, *a):
+        return subprocess.run(["git", *a], cwd=self.repo, capture_output=True, text=True, check=True).stdout
+
+    def skriv(self, f, t):
+        p = self.repo / f; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(t)
+
+    def commit(self, m):
+        self.git("add", "-A"); self.git("commit", "-qm", m)
+
+    def bygg(self):
+        self.skriv(f"{self.mappe}/app/src/main/Ny.kt", "ny\n"); self.skriv(self.test, "fun gammel() {}\nfun ny_ting() {}\n"); self.commit("Ny ting")
+
+    def vent(self, ider, startliste=None):
+        (self.d / "ventende.json").write_text(json.dumps({"meldinger": [{"id": i, "user_id": UID, "app": self.app, "tekst": "oppdiktet"} for i in ider]}))
+        (self.tmp / "ventende-ider.json").write_text(json.dumps(startliste or ider))
+
+    def svarfil(self, ider, tekst="PRIVAT SVAR"):
+        (self.ut / "svar.json").write_text(json.dumps({"app": self.app, "user_id": UID, "tekst": tekst, "ids": ider}))
+
+    def krav(self, *k):
+        (self.km / "kontroll.json").write_text(json.dumps({"krav": [
+            {"nr": n, "melding_id": i, "status": s, "filer": [f"{self.mappe}/app/src/main/Ny.kt"] if s == "bygget" else [self.test],
+             "test": "ny_ting" if s == "bygget" else "gammel"} for n, (i, s) in enumerate(k, 1)], "patchnotes_ok": True}))
+
+    def kjor(self, navn, **bytt):
+        s = re.sub(r"\$\{\{\s*(.*?)\s*\}\}", lambda m: bytt.get(m[1], ""), self.steg[navn])
+        miljo = {**os.environ, "PATH": f"{self.d}/bin:{os.environ['PATH']}", "RUNNER_TEMP": str(self.tmp), "UT": str(self.ut), "KM": str(self.km), "APP": self.app,
+                 "START_SHA": self.start, "AGENT_URL": "https://x.invalid", "VANER_AGENT_NOKKEL": "x", "TRENING_AGENT_NOKKEL": "x", "GITHUB_OUTPUT": str(self.d / "utdata"), **self.ekstra}
+        return subprocess.run(["bash", "-e", "-c", s], cwd=self.repo, env=miljo, capture_output=True, text=True)
+
+    ekstra: dict = {}
+
+    def kontroll(self, runde):
+        a = [sys.executable, f"{self.agent}/kontroll.py", str(self.km), str(self.ut), self.kontroll_start, self.git("rev-parse", "HEAD").strip(), str(runde)]
+        r = subprocess.run(a + ([] if self.vaner else [self.mappe]), cwd=self.repo, capture_output=True, text=True, env={**os.environ, "START_SHA": self.start, "GITHUB_OUTPUT": str(self.d / "k")})
+        assert r.returncode == 0, r.stderr
+        return (self.d / "k").read_text().strip().splitlines()[-2]
+
+    def lag_patch(self, usluppet="", mangler="0"):
+        (self.tmp / "usluppet.txt").write_text(usluppet)
+        r = self.kjor("Lag patch av det Claude har committet", **{"steps.k1.outputs.mangler": mangler})
+        assert r.returncode == 0, r.stderr
+        stopp = self.kjor("Kontrollen stoppet").returncode
+        return stopp
+
+    def send(self, tom="", bygg="success"):
+        d = self.repo / "ut"
+        subprocess.run(["rm", "-rf", str(d)]); subprocess.run(["cp", "-r", str(self.ut), str(d)])
+        if not (d / "svar.json").exists():
+            return 0
+        return self.kjor("Send svaret til Elisabeth", **{"steps.sjekk.outputs.tom": tom, "steps.bygg.outcome": bygg, "steps.sjekk.outputs.app": self.app}).returncode
+
+    def sendt(self, h="svar"):
+        f = self.d / "sendt.jsonl"
+        return [j for j in map(json.loads, f.read_text().splitlines()) if j["handling"] == h] if f.exists() else []
+
+    def artefakt(self):
+        return "".join(p.read_text() for p in self.ut.iterdir())
+
+
+for vaner in (True, False):
+    n = "vaner: " if vaner else "trening: "
+    k = Kjede(vaner); k.bygg(); k.svarfil([A]); k.krav((A, "bygget")); m = k.kontroll(1)
+    r = k.lag_patch(); s = k.send()
+    krev(m == "mangler=0" and r == 0 and s == 0 and len(k.sendt()) == 1 and k.sendt()[0]["ids"] == [A] and k.sendt()[0]["ny_versjon"] == "1.0", n + "vanlig levering: én beskjed, ønsket ferdig")
+    krev("PRIVAT" not in k.artefakt(), n + "teksten til henne ligger ikke i artefakten (offentlig repo)")
+
+    k = Kjede(vaner); k.bygg(); k.krav((A, "bygget")); k.kontroll(1); k.lag_patch(); k.send()
+    krev([x["ids"] for x in k.sendt()] == [[A]], n + "svar.json mangler: hun får beskjed likevel, og ønsket er ferdig")
+
+    k = Kjede(vaner); k.bygg(); k.krav((GML, "bygget")); k.kontroll(1); k.lag_patch(); k.send()
+    krev([x["ids"] for x in k.sendt()] == [[]], n + "svar.json mangler og kontrollen peker på en eldre melding: beskjed, men ønsket står i kø")
+
+    k = Kjede(vaner); k.vent([A, B]); k.bygg(); k.svarfil([A, B]); k.krav((A, "bygget")); m = k.kontroll(1)
+    k.krav((A, "bygget")); k.kontroll(2); k.lag_patch(mangler="1"); k.send()
+    krev(m == "mangler=1" and [x["ids"] for x in k.sendt()] == [[A]], n + "ønske kontrollen ikke har vurdert, blir ikke merket som ferdig")
+
+    k = Kjede(vaner); k.bygg(); k.svarfil([A]); k.krav((GML, "mangler")); k.kontroll(1); k.krav((GML, "mangler")); k.kontroll(2); k.lag_patch(mangler="1"); k.send()
+    krev([x["ids"] for x in k.sendt()] == [[]], n + "mangel ført på en eldre melding: ønsket står i kø")
+
+    k = Kjede(vaner); k.vent([A, B], [A])
+    r = subprocess.run([f"{k.agent}/{'vaner' if vaner else 'trening'}.sh", "ventende"], cwd=k.repo, capture_output=True, text=True,
+                       env={**os.environ, "PATH": f"{k.d}/bin:{os.environ['PATH']}", "RUNNER_TEMP": str(k.tmp), "VANER_AGENT_NOKKEL": "x", "TRENING_AGENT_NOKKEL": "x"})
+    krev([x["id"] for x in json.loads(r.stdout)["meldinger"]] == [A], n + "ønske skrevet mens det bygges, hører til neste kjøring")
+
+    k = Kjede(vaner); k.svarfil([A]); k.krav((A, "ikke_app")); k.kontroll(1); r = k.lag_patch(usluppet="abc123 feilretting som venter\n"); k.send(tom="1")
+    krev(r == 0 and not (k.ut / "bygg-likevel").exists() and [(x["tekst"], x.get("ny_versjon")) for x in k.sendt()] == [("PRIVAT SVAR", None)] and "PRIVAT" not in k.artefakt(),
+         n + "spørsmål uten endring: svaret sendes én gang, ventende feilrettinger slippes ikke")
+
+    k = Kjede(vaner); k.svarfil([A]); k.krav((A, "ikke_app")); k.kontroll(1); k.ekstra = {"SVARFEIL": "9"}
+    krev(k.lag_patch() == 1 and "PRIVAT" not in k.artefakt(), n + "svaret lot seg ikke lagre: rød jobb")
+
+    k = Kjede(vaner); k.bygg(); k.kontroll_start = k.start; k.start = k.git("rev-parse", "HEAD").strip(); k.svarfil([A]); k.krav((A, "bygget")); k.kontroll(1)
+    k.lag_patch(usluppet="abc123 det hun ba om\n"); krev((k.ut / "bygg-likevel").exists(), n + "ønsket ligger usluppet på main: bygges")
+
+    k = Kjede(vaner); k.bygg(); k.svarfil([A]); r = k.lag_patch(); krev(r == 1 and (k.ut / "kontroll-stopp").exists() and "PRIVAT" not in k.artefakt(), n + "kontrollen kom ikke i mål: rød jobb, ingenting leveres")
+
+    k = Kjede(vaner); k.bygg(); k.svarfil([A]); k.krav((A, "bygget")); k.kontroll(1); k.lag_patch(); k.ekstra = {"SVARFEIL": "1"}
+    krev(k.send() == 0 and len(k.sendt()) == 2, n + "kort feil hos agenten: nytt forsøk"); k.ekstra = {"SVARFEIL": "9"}; krev(k.send() == 1, n + "varig feil: rød jobb")
+
+sys.exit(1 if feil else 0)

@@ -48,6 +48,10 @@ jobs:
           echo "VANER_AGENT_NOKKEL=$K" >> "$GITHUB_ENV"
           echo "antall=$N" >> "$GITHUB_OUTPUT"
           echo "Ventende meldinger: $N"
+          # Kjøringen gjelder ønskene som venter NÅ (22.12.2026). Skrev hun noe nytt mens det ble bygget, fant kontrollen det nye
+          # ønsket som «mangler», og da ble også det som var ferdig, stående i kø og bygget om igjen. Det nye får sin egen kjøring.
+          curl -sSf -X POST "$AGENT_URL" -H "content-type: application/json" -H "x-vaner-nokkel: $K" -d '{"handling":"ventende"}' \
+            | jq -c '[.meldinger[].id]' > "$RUNNER_TEMP/ventende-ider.json"
 
       - uses: actions/checkout@v4
         if: steps.start.outputs.antall != '0'
@@ -178,9 +182,6 @@ jobs:
           if [ -f "$UT/mangler-antall" ]; then
             UID_=$(jq -r '.user_id // empty' "$UT/svar.json" 2>/dev/null || true)
             if [ -n "$UID_" ]; then
-              LISTE=$(jq -r '[.krav[] | select(.status=="mangler" and .nr != 0) | "• " + (.hennes_ord // "en del av ønsket ditt")] | join("\n")' "$KM/kontroll.json")
-              [ -z "$LISTE" ] && LISTE="• noe av det du ba om"
-              TEKST=$(printf 'Ærlig beskjed: dette fikk jeg ikke laget i denne omgangen:\n%s\nSkriv «prøv igjen» her i chatten, så gjør jeg et nytt forsøk på det som mangler.' "$LISTE")
               vaner-android/agent/vaner.sh ctx "$(jq -n --arg l "BYGGFEIL $(TZ=Europe/Oslo date '+%d.%m.%Y %H:%M') vaner: kontrollen fant $(cat "$UT/mangler-antall") krav som ikke var bygget etter to runder. Ønsket står som ny." '{linje:$l}')" || true  # Ingen melding til henne (Tor 15.12.2026: kontrollen kan ta feil, og feilmeldinger ble spam)
             fi
           fi
@@ -196,17 +197,34 @@ jobs:
             echo "kontrollen kom ikke i mål (byggeren eller kontrolløren stoppet: kvote, krasj eller tidsgrense)" > "$UT/kontroll-stopp"
           fi
           # Ingen ny endring, men usluppet kode på main som kontrollen godtok: bygg den likevel (15.12.2026).
-          if [ ! -s "$UT/endring.patch" ] && [ -s "$RUNNER_TEMP/usluppet.txt" ] && [ ! -f "$UT/kontroll-stopp" ] && [ ! -f "$UT/mangler-antall" ]; then
+          # Bare når koden hun ba om er blant det usluppede («bygget»). Feilrettinger som venter på main, ga ellers en ny utgivelse
+          # og «ny oppdatering» bare fordi hun stilte et spørsmål (22.12.2026).
+          if [ ! -s "$UT/endring.patch" ] && [ -s "$RUNNER_TEMP/usluppet.txt" ] && [ ! -f "$UT/kontroll-stopp" ] && [ ! -f "$UT/mangler-antall" ] \
+             && jq -e 'any(.krav[]; .status == "bygget")' "$KM/kontroll.json" >/dev/null; then
             echo "vaner" > "$UT/bygg-likevel"; echo "Bygger usluppet kode fra main."
           fi
           # Uten svar.json fikk hun aldri beskjed, og ønsket ble bygget om igjen (22.12.2026: byggeren ga opp i runde 1 og lyktes i runde 2,
           # eller glemte fila). Lag den av id-ene kontrollen har godtatt. Bare id-er – teksten byttes uansett av agenten.
+          # Passer ingen av id-ene, får hun likevel beskjed, og ønsket blir stående til neste kjøring har sett på det.
           if { [ -s "$UT/endring.patch" ] || [ -s "$UT/bygg-likevel" ]; } && [ ! -s "$UT/svar.json" ] && [ ! -f "$UT/kontroll-stopp" ]; then
             vaner-android/agent/vaner.sh ventende | jq -c --slurpfile k "$KM/kontroll.json" '
               ([$k[0].krav[] | select(.status == "bygget" or .status == "fantes") | (.melding_id // "" | tostring | ascii_downcase)] | unique) as $ok
               | [.meldinger[] | select(.id as $i | $ok | index($i))] as $m
-              | if ($m | length) > 0 then {user_id: $m[0].user_id, tekst: "Oppdateringen er klar.", ids: [$m[].id]} else empty end' > "$UT/svar.json" || true
+              | (.meldinger) as $alle
+              | if ($alle | length) > 0 then {user_id: $alle[0].user_id, tekst: "Oppdateringen er klar.", ids: [$m[].id]} else empty end' > "$UT/svar.json" || true
             [ -s "$UT/svar.json" ] || rm -f "$UT/svar.json"
+          fi
+          # Repoet er offentlig, og artefakten under kan lastes ned av alle med en GitHub-konto (22.12.2026). Teksten til henne skal
+          # aldri ligge der: er noe bygget, bytter agenten den uansett ut. Er ingenting bygget, sendes svaret herfra med en gang.
+          if [ -s "$UT/svar.json" ]; then
+            if [ -s "$UT/endring.patch" ] || [ -s "$UT/bygg-likevel" ] || [ -f "$UT/kontroll-stopp" ]; then
+              jq -c '.tekst = "Oppdateringen er klar."' "$UT/svar.json" > "$RUNNER_TEMP/svar-uten-tekst.json" && mv "$RUNNER_TEMP/svar-uten-tekst.json" "$UT/svar.json" || rm -f "$UT/svar.json"
+            else
+              if [ -f "$UT/mangler-antall" ]; then echo "Ingen endring, og kontrollen sier at noe mangler: sender ikke noe svar (ønsket står i kø)."
+              elif vaner-android/agent/vaner.sh svar "$(cat "$UT/svar.json")" | jq -e '.ok == true' >/dev/null; then echo "Svaret er sendt (ingen endring å bygge)."
+              else touch "$RUNNER_TEMP/svar-feilet"; fi
+              rm -f "$UT/svar.json"
+            fi
           fi
           ls -la "$UT"
 
@@ -229,6 +247,7 @@ jobs:
         if: always() && steps.start.outputs.antall != '0'
         run: |
           [ ! -f "${UT:-/finnes-ikke}/kontroll-stopp" ] || { echo "::error::$(cat "$UT/kontroll-stopp")"; exit 1; }
+          [ ! -f "$RUNNER_TEMP/svar-feilet" ] || { echo "::error::Svaret ble ikke lagret. Ønsket står i kø, og vakta starter på nytt."; exit 1; }
 
   publiser:
     needs: claude
@@ -271,14 +290,9 @@ jobs:
           # Kontrollen (Tor 14.12.2026) kunne ikke fullføres: ingenting publiseres uten at den har sett endringen.
           if [ -f ut/kontroll-stopp ]; then
             echo "::error::Kontrollen stoppet: $(cat ut/kontroll-stopp)"
-            UID_=$(jq -r '.user_id // empty' ut/svar.json 2>/dev/null || true)
-            if [ -n "$UID_" ]; then
-              BODY=""  # Teknisk stopp: logges i linja under, ingen melding til henne (Tor 15.12.2026)
-              curl -sS -X POST "$AGENT_URL" -H "content-type: application/json" -H "x-vaner-nokkel: $VANER_AGENT_NOKKEL" -d "$BODY" || true
-            fi
             # Teknisk stopp (15.12.2026): noter den i prosjektnotatet og gjør jobben rød til slutt, så feilen synes
             # og blir rettet uten at Elisabeth må gå til Tor. (Tre stopp 15.12 sto som grønne.)
-            LINJE=$(jq -n --arg l "TEKNISK STOPP $(date +%d.%m.%Y) i byggejobben (kjøring $GITHUB_RUN_ID): $(head -c 200 ut/kontroll-stopp | tr '\n' ' ') – ønsket står fortsatt som ny. Rett årsaken og start jobben på nytt." '{handling:"ctx", linje:$l}')
+            LINJE=$(jq -n --arg l "TEKNISK STOPP $(TZ=Europe/Oslo date +%d.%m.%Y) i byggejobben (kjøring $GITHUB_RUN_ID): $(head -c 200 ut/kontroll-stopp | tr '\n' ' ') – ønsket står fortsatt som ny. Rett årsaken og start jobben på nytt." '{handling:"ctx", linje:$l}')
             curl -sS -X POST "$AGENT_URL" -H "content-type: application/json" -H "x-vaner-nokkel: $VANER_AGENT_NOKKEL" -d "$LINJE" || true
             echo "teknisk=1" >> "$GITHUB_OUTPUT"
             echo "stopp=1" >> "$GITHUB_OUTPUT"; exit 0
@@ -398,8 +412,13 @@ jobs:
             if [ "${{ steps.sjekk.outputs.tom }}" != "1" ]; then
               NY=$(grep -oE 'versionName = "[^"]+"' vaner-android/app/build.gradle.kts | cut -d'"' -f2)
             fi
-            SVAR=$(curl -sS -X POST "$AGENT_URL" -H "content-type: application/json" -H "x-vaner-nokkel: $VANER_AGENT_NOKKEL" \
-              -d "$(jq -c --arg v "$NY" '. + {handling:"svar"} + (if $v == "" then {} else {ny_versjon:$v} end)' ut/svar.json)")
+            # Tre forsøk: agenten kjenner igjen samme kjøring, så hun får aldri beskjeden to ganger (22.12.2026).
+            for i in 1 2 3; do
+              SVAR=$(curl -sS -X POST "$AGENT_URL" -H "content-type: application/json" -H "x-vaner-nokkel: $VANER_AGENT_NOKKEL" \
+                -d "$(jq -c --arg v "$NY" '. + {handling:"svar"} + (if $v == "" then {} else {ny_versjon:$v} end)' ut/svar.json)") || SVAR=""
+              [ "$(jq -r '.ok // false' <<<"$SVAR" 2>/dev/null)" = "true" ] && break
+              sleep 20
+            done
             # curl er grønn også ved 401/500: da fikk hun aldri beskjed, og jobben så vellykket ut (22.12.2026).
             [ "$(jq -r '.ok // false' <<<"$SVAR" 2>/dev/null)" = "true" ] || { echo "::error::Svaret ble ikke lagret: ${SVAR:0:200}"; exit 1; }
           fi
