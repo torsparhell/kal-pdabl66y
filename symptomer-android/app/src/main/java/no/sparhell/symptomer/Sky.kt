@@ -47,7 +47,9 @@ object Sky {
         val s = http("GET", "/rest/v1/trening_data?select=data,oppdatert&app=eq.symptomer", token = t)
         if (!s.ok) return Rad(false, null, null, s.kode)
         val rad = runCatching { JSONArray(s.tekst).getJSONObject(0) }.getOrNull() ?: return Rad(true, null, null, s.kode)
-        return Rad(true, runCatching { Json.fraJson(rad.getJSONObject("data")) }.getOrNull(), rad.optString("oppdatert"), s.kode)
+        // Kan ikke det i kontoen leses, regnes det som feil: ellers ble det skrevet over med det telefonen har.
+        val data = runCatching { Json.fraJson(rad.getJSONObject("data")) }.getOrNull() ?: return Rad(false, null, null, 0)
+        return Rad(true, data, rad.optString("oppdatert"), s.kode)
     }
 
     /**
@@ -61,6 +63,7 @@ object Sky {
             val t = Konto.token(ctx) ?: run { status.value = "Venter på nett"; return@withLock false }
             val fjern = hentFraKonto(t)
             if (!fjern.ok) { feil(ctx, fjern.kode); return@withLock false }
+            if (Konto.id(ctx) != id) return@withLock false // logget ut imens
             val d = if (fjern.data != null) Lager.flettInn(ctx) { Flett.flett(it, fjern.data) } else Lager.last(ctx)
             val naa = Instant.now().toString()
             val s = if (fjern.oppdatert == null) {
@@ -74,6 +77,7 @@ object Sky {
             }
             val traff = s.ok && runCatching { JSONArray(s.tekst).length() > 0 }.getOrDefault(false)
             if (traff) {
+                if (Konto.id(ctx) != id) return@withLock true
                 if (Lager.data.value === d) settUlagret(ctx, false)
                 Lager.fraOdelagtFil = false
                 status.value = "Lagret i kontoen"
@@ -85,22 +89,28 @@ object Sky {
         false
     }
 
-    /** Sletter alt i Symptomer: raden i kontoen og fila på telefonen. Starter på nytt med oppstartsskjermen. */
+    /**
+     * Sletter alt i Symptomer i kontoen og på telefonen. Starter på nytt med oppstartsskjermen. Raden i kontoen tømmes og får bare
+     * tidspunktet for slettingen: ble den fjernet helt, sendte en annen telefon alt sammen opp igjen (22.12.2026).
+     */
     suspend fun slettAlt(ctx: Context): Boolean = laas.withLock {
         val id = Konto.id(ctx) ?: return@withLock false
         val t = Konto.token(ctx) ?: return@withLock false
-        val s = http("DELETE", "/rest/v1/trening_data?app=eq.symptomer&user_id=eq.$id", token = t)
+        val tom = Data(slettetAlt = stempel())
+        val body = JSONObject().put("user_id", id).put("app", "symptomer").put("data", Json.tilJson(tom)).put("oppdatert", Instant.now().toString())
+        val s = http("POST", "/rest/v1/trening_data?on_conflict=user_id,app", body.toString(), t, mapOf("Prefer" to "resolution=merge-duplicates,return=minimal"))
         if (!s.ok) return@withLock false
         ventende?.cancel()
         settUlagret(ctx, false)
         Lager.slettFil(ctx, id)
-        Lager.erstatt(ctx, Data())
+        Lager.erstatt(ctx, tom)
         true
     }
 
     /** Uten nett er alt som det skal (appen virker på telefonen). Svarer kontoen med en feil, vises banneret. */
     private fun feil(ctx: Context, kode: Int) {
         status.value = "Venter på nett"
+        if (kode == 0) no.sparhell.felles.Feillogg.logg(ctx, "Sky.hent", "Det som ligger i kontoen, kunne ikke leses")
         if (kode > 0 && kode != 401) FeilBanner.vis(ctx, "Kontoen", "HTTP $kode", "Loggen er lagret på telefonen, men ikke i kontoen ennå.", "Sky.push") { scope.launch { push(ctx) } }
     }
 
@@ -113,9 +123,10 @@ object Sky {
     }
 
     private suspend fun hentInn(ctx: Context) {
+        val id = Konto.id(ctx) ?: return
         val t = Konto.token(ctx) ?: return
         val rad = laas.withLock { hentFraKonto(t) }
-        if (!rad.ok) return
+        if (!rad.ok || Konto.id(ctx) != id) return
         val fjern = rad.data
         if (fjern == null) { push(ctx); return }
         val etter = Lager.flettInn(ctx) { Flett.flett(it, fjern) }

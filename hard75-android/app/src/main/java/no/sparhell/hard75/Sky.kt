@@ -35,11 +35,13 @@ object Sky {
     private fun ulagret(ctx: Context) = prefs(ctx).getBoolean("ulagret-${Konto.id(ctx)}", false)
     fun harUlagret(ctx: Context, id: String) = prefs(ctx).getBoolean("ulagret-$id", false)
     private fun settUlagret(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("ulagret-${Konto.id(ctx)}", v).apply()
-    fun glem(ctx: Context, id: String?) { if (id != null) prefs(ctx).edit().remove("ulagret-$id").remove("sist-$id").apply() }
+    fun glem(ctx: Context, id: String?) { if (id != null) prefs(ctx).edit().remove("ulagret-$id").remove("sist-$id").remove("kontakt-$id").apply() }
 
     /** Dagen telefonen sist fikk lest kontoen. Null = aldri (ingen konto på nett ennå). */
     fun sistKontakt(ctx: Context): java.time.LocalDate? =
         Konto.id(ctx)?.let { prefs(ctx).getString("kontakt-$it", null) }?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+    /** Sann når kontoen har vært hentet før (også av en eldre versjon, som ikke husket dagen). */
+    fun harHentet(ctx: Context): Boolean = Konto.id(ctx)?.let { prefs(ctx).contains("sist-$it") } ?: false
     private fun settKontakt(ctx: Context, id: String) = prefs(ctx).edit().putString("kontakt-$id", Klokke.idag().toString()).apply()
 
     private fun lagretKl() = "Lagret i kontoen din kl. ${Instant.now().atZone(ZoneId.systemDefault()).format(klokke)}"
@@ -164,7 +166,9 @@ class SkySynk(ctx: Context, p: androidx.work.WorkerParameters) : androidx.work.C
     override suspend fun doWork(): Result {
         val ctx = applicationContext
         if (Konto.id(ctx) == null) return Result.success()
-        return if (Sky.push(ctx)) Result.success() else Result.retry()
+        // Vann hun la inn uten nett, skal også fram til Vaner.
+        val vann = VanerVann.sendVentende(ctx)
+        return if (Sky.push(ctx) && vann) Result.success() else Result.retry()
     }
 
     companion object {

@@ -202,7 +202,7 @@ private fun SymptomArk(s: Symptom, onLukk: () -> Unit) {
             }
             if (s.type == Type.FAST) {
                 Text("Vanlig nivå: ${s.vanlig}", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 16.dp))
-                Slider(value = s.vanlig.toFloat(), onValueChange = { v -> Handling.endreSymptom(ctx, s.id) { it.copy(vanlig = v.toInt()) } },
+                Slider(value = s.vanlig.toFloat(), onValueChange = { v -> Handling.endreSymptom(ctx, s.id) { it.copy(vanlig = Math.round(v)) } },
                     valueRange = 1f..10f, steps = 8)
             }
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {

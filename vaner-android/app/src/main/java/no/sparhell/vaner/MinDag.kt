@@ -110,7 +110,7 @@ fun Modifier.draTilBlokk(overskrifter: Map<Blokk, Float>, onSlipp: (Blokk) -> Un
 @Composable
 fun MinDagSkjerm(d: Data, idag: LocalDate, modifier: Modifier, onApne: (String) -> Unit, onOppgave: (String) -> Unit, onBelonninger: () -> Unit = {}, onVelgMaal: () -> Unit = {}, onMaal: () -> Unit = {}) {
     val ctx = LocalContext.current.applicationContext
-    var valgt by remember(idag) { mutableStateOf(idag) }
+    var valgt by androidx.compose.runtime.saveable.rememberSaveable(idag) { mutableStateOf(idag) } // huskes ved rotering
     var foldede by remember { mutableStateOf(Innstillinger.foldedeBlokker(ctx)) }
     // Vaner som telles opp (kaffe, vann) hører ikke hjemme i Min dag (Elisabeth 12.12.2026).
     val vaner = d.dagensVaner(valgt).filter { it.type != Type.TELL }
@@ -120,7 +120,8 @@ fun MinDagSkjerm(d: Data, idag: LocalDate, modifier: Modifier, onApne: (String) 
     var ferdigeApne by remember { mutableStateOf(Innstillinger.ferdigeApne(ctx)) }
     val ferdigeOppgaver = oppgaver.filter { it.gjort }
     val overskrifter = remember { mutableStateMapOf<Blokk, Float>() }
-    fun utsett(o: Oppgave): (LocalDate?) -> Unit = { til -> Lager.utsettOppgave(ctx, o.id, valgt, til ?: valgt.plusDays(1)) }
+    // «I morgen» fra en dag som er passert, er i morgen – ikke dagen etter den (22.12.2026).
+    fun utsett(o: Oppgave): (LocalDate?) -> Unit = { til -> Lager.utsettOppgave(ctx, o.id, valgt, til ?: maxOf(valgt, idag).plusDays(1)) }
     LazyColumn(
         modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),

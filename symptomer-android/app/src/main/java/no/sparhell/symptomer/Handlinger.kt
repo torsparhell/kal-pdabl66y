@@ -39,13 +39,26 @@ object Handling {
             val n = stempel()
             Lager.endre(ctx) { naa -> naa.copy(
                 symptomer = tilbake(naa.symptomer, foer.symptomer, etter.symptomer, { it.id }, { it.copy(endret = n) }, { it.copy(slettet = true, endret = n) }),
-                hendelser = tilbake(naa.hendelser, foer.hendelser, etter.hendelser, { it.id }, { it.copy(endret = n) }, { it.copy(slettet = true, endret = n) }),
+                hendelser = tilbakeHendelser(naa.hendelser, foer.hendelser, etter.hendelser, n),
                 fysio = tilbake(naa.fysio, foer.fysio, etter.fysio, { it.id }, { it.copy(endret = n) }, { it.copy(slettet = true, endret = n) }),
                 mens = tilbake(naa.mens, foer.mens, etter.mens, { it.id }, { it.copy(endret = n) }, { it.copy(slettet = true, endret = n) }),
                 godeDager = naa.godeDager + (foer.godeDager.keys + etter.godeDager.keys).filter { foer.godeDager[it] != etter.godeDager[it] }
                     .associateWith { foer.godeDager[it]?.copy(endret = n) ?: GodDag(false, n) },
                 inn = if (foer.inn != etter.inn) foer.inn.copy(endret = n) else naa.inn,
             ) }
+        }
+    }
+
+    /** For en logging settes bare feltene handlingen endret, tilbake: et notat hun skrev etterpå, blir stående. */
+    private fun tilbakeHendelser(naa: List<Hendelse>, foer: List<Hendelse>, etter: List<Hendelse>, n: Long): List<Hendelse> {
+        val f = foer.associateBy { it.id }; val e = etter.associateBy { it.id }
+        return naa.map { x ->
+            val a = f[x.id]; val b = e[x.id]
+            if (a == b) x else if (a == null || b == null) x.copy(slettet = true, endret = n) else x.copy(
+                styrke = if (a.styrke != b.styrke) a.styrke else x.styrke, topp = if (a.topp != b.topp) a.topp else x.topp,
+                slutt = if (a.slutt != b.slutt) a.slutt else x.slutt, pagaar = if (a.pagaar != b.pagaar) a.pagaar else x.pagaar,
+                slettet = if (a.slettet != b.slettet) a.slettet else x.slettet, endret = n,
+            )
         }
     }
 
@@ -244,6 +257,7 @@ class VirketSvar : BroadcastReceiver() {
         no.sparhell.felles.Konto.init(ctx)
         Lager.last(ctx)
         Handling.virket(ctx, id, svar)
+        Lager.skrivNaa(ctx) // appen kan stoppes rett etter et varseltrykk
     }
 }
 

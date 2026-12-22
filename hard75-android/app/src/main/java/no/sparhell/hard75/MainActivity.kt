@@ -68,7 +68,7 @@ fun settOppAppInfo() {
         // og noe ikke er lagret i kontoen, blir det liggende og slås sammen når hun logger inn igjen.
         if (!behold) {
             Sky.glem(ctx, id)
-            if (id != null) { java.io.File(ctx.filesDir, "hard75-$id.json").delete(); Sky.slettGrunn(ctx, id) }
+            if (id != null) { listOf("", ".bad", ".tmp").forEach { java.io.File(ctx.filesDir, "hard75-$id.json$it").delete() }; Sky.slettGrunn(ctx, id); VanerVann.glem(ctx, id) }
         }
         Lager.nullstill()
     }
@@ -159,8 +159,11 @@ suspend fun hentOgVurderGlipp(ctx: Context) {
     Sky.hent(ctx)
     val idag = Klokke.idag()
     val start = Lager.last(ctx).start
-    val vannOk = if (start != null && start.isBefore(idag)) VanerVann.hent(ctx, idag.minusDays(1)) else true
+    // Alle dagene som kan ha glippet, ikke bare i går: hun kan ha logget vannet i Vaner uten å åpne 75 Hard.
+    val glipp = Lager.last(ctx).forsteGlipp(idag)
+    val vannOk = if (start != null && glipp != null) VanerVann.hent(ctx, glipp, idag.minusDays(1)) else true
     val kontakt = Sky.sistKontakt(ctx)
+    if (kontakt == null && Sky.harHentet(ctx)) return
     if (kontakt != null && (kontakt.isBefore(idag) || !vannOk)) return
     sjekkGlipp(ctx, idag)
 }
@@ -224,7 +227,8 @@ fun Hard75App() {
         val midnatt = idag.plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
         kotlinx.coroutines.delay((midnatt - System.currentTimeMillis()).coerceAtLeast(0) + 1000)
         idag = Klokke.idag()
-        hentOgVurderGlipp(ctx)
+        // I appens egen jobb: denne effekten starter på nytt når dagen skifter, og avbrøt ellers vurderingen midt i.
+        Sky.scope.launch { hentOgVurderGlipp(ctx) }
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         idag = Klokke.idag()

@@ -1903,4 +1903,98 @@ class Funksjonstester {
         nettForTest = null
         assertEquals(0, kotlinx.coroutines.runBlocking { http("GET", "/rest/v1/").kode })
     }
+
+    /** Logger hun ut mens innloggingen fornyes, skal ikke svaret logge henne inn igjen. */
+    @Test
+    fun utlogging_mens_nokkelen_fornyes_staar() {
+        Lager.erstatt(ctx, Data())
+        ctx.getSharedPreferences("konto", Context.MODE_PRIVATE).edit().putString("access", "gammel").putString("refresh", "r1").putLong("utloper", 0).commit()
+        nettForTest = { _, s, _ ->
+            if (s.contains("grant_type=refresh_token")) {
+                Konto.loggUt(ctx)
+                200 to """{"access_token":"ny","refresh_token":"r2","expires_in":3600,"user":{"id":"test","email":"test@eksempel.no"}}"""
+            } else 200 to "[]"
+        }
+        kjor { Konto.token(ctx) }
+        assertEquals("Hun ble logget inn igjen", null, Konto.id(ctx))
+    }
+
+    /** Samme tekst på nytt = samme id (ikke to meldinger). Endret tekst = ny id, ellers ble den nye teksten forkastet. */
+    @Test
+    fun chat_endret_tekst_etter_mislykket_sending_er_en_ny_melding() {
+        ctx.getSharedPreferences("konto", Context.MODE_PRIVATE).edit().putString("access", "oppdiktet").putLong("utloper", System.currentTimeMillis() + 3_600_000).commit()
+        val ider = java.util.Collections.synchronizedList(mutableListOf<String>())
+        nettForTest = { m, s, b ->
+            if (m == "POST" && s.startsWith("/rest/v1/vaner_meldinger")) { ider += org.json.JSONObject(b!!).optString("id"); 500 to "{}" } else 200 to "[]"
+        }
+        rule.setContent { VanerTema { ClaudeChatSkjerm(null, "Test") {} } }
+        rule.waitForIdle()
+        val felt = rule.onNode(androidx.compose.ui.test.hasSetTextAction())
+        fun send(n: Int) {
+            rule.waitUntil(10_000) { runCatching { rule.onNode(androidx.compose.ui.test.hasContentDescription("Send") and androidx.compose.ui.test.isEnabled()).performClick() }.isSuccess }
+            rule.waitUntil(10_000) { ider.size == n }
+        }
+        felt.performTextInput("Hei"); rule.waitForIdle()
+        send(1); send(2)
+        assertTrue("Meldingen mangler id", ider[0].isNotBlank())
+        assertEquals("Samme melding ble sendt med ny id", ider[0], ider[1])
+        felt.performTextInput(" igjen"); rule.waitForIdle()
+        send(3)
+        assertTrue("Den endrede meldingen fikk samme id", ider[2] != ider[0])
+    }
+
+    @Test
+    fun to_raske_trykk_paa_en_teller_telles_begge() {
+        val v = Vane(id = "k", navn = "Kaffe", type = Type.TELL, maal = 0)
+        Lager.erstatt(ctx, Data(vaner = listOf(v)))
+        val vist = data()
+        trykkHake(ctx, vist, v, LocalDate.now()); trykkHake(ctx, vist, v, LocalDate.now())
+        assertEquals(2, data().verdi("k", LocalDate.now()))
+    }
+
+    /** Hun blar til i går i Min dag og roterer telefonen: hun skal fortsatt stå på i går. */
+    @Test
+    fun valgt_dag_taaler_rotering() {
+        Lager.erstatt(ctx, Data())
+        vis()
+        trykkBeskrivelse("Forrige dag")
+        assertTrue(finnes("Til i dag"))
+        roter()
+        assertTrue("Dagen hoppet tilbake til i dag", finnes("Til i dag"))
+    }
+
+    @Test
+    fun utsett_til_i_morgen_fra_en_dag_som_er_passert_er_i_morgen() {
+        val i = LocalDate.now()
+        Lager.erstatt(ctx, Data(oppgaver = listOf(Oppgave(id = "o1", tittel = "Ring banken", planlagt = i.minusDays(1)))))
+        vis()
+        trykkBeskrivelse("Forrige dag")
+        trykkBeskrivelse("Flytt Ring banken til en annen del av dagen")
+        trykk("Utsett til i morgen")
+        assertEquals(i.plusDays(1), data().oppgaver.single().planlagt)
+    }
+
+    @Test
+    fun utlogging_lar_ingenting_ligge_igjen() {
+        Lager.erstatt(ctx, Data())
+        java.io.File(ctx.filesDir, "vaner-test.json.bad").writeText("gammel kopi")
+        ctx.getSharedPreferences("synk", Context.MODE_PRIVATE).edit().putBoolean("ulagret-test", false).commit()
+        Konto.loggUt(ctx)
+        assertTrue(ctx.filesDir.listFiles().orEmpty().none { it.name.startsWith("vaner-test") })
+    }
+
+    /** Uke 53 (2026) og årsskiftet: rekker brytes ikke, og uka går over nyttår. */
+    @Test
+    fun rekker_over_nyttaar() {
+        val n = LocalDate.of(2027, 1, 3)
+        val daglig = Vane(id = "d", navn = "Lese", opprettet = LocalDate.of(2026, 12, 20))
+        val uke = Vane(id = "u", navn = "Løpe", frekvens = Frekvens.PER_UKE, perUke = 2, opprettet = LocalDate.of(2026, 12, 14))
+        val d = Data(vaner = listOf(daglig, uke), logg = mapOf(
+            "d" to (0L..14L).associate { n.minusDays(it) to 1 },
+            "u" to listOf("2026-12-22", "2026-12-23", "2026-12-31", "2027-01-02").associate { LocalDate.parse(it) to 1 }))
+        assertEquals(15, d.rekke(daglig, n))
+        assertEquals("Uke 53 ble delt ved nyttår", 2, d.gjortIUka(uke, n))
+        assertEquals(2, d.rekke(uke, n))
+        assertEquals(n, LocalDate.of(2026, 12, 28).plusDays(6))
+    }
 }

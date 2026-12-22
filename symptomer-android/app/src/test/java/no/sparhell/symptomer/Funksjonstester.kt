@@ -392,4 +392,146 @@ class Funksjonstester {
         no.sparhell.felles.nettForTest = null
         assertEquals(0, kotlinx.coroutines.runBlocking { no.sparhell.felles.http("GET", "/rest/v1/").kode })
     }
+
+    // --- Synk mot en oppdiktet konto (aldri nett) ---
+
+    /** Oppfører seg som tabellen i databasen: PATCH gjelder bare når «oppdatert» er lik, POST med on_conflict skriver over. */
+    private inner class FalskKonto(val tabell: String, var data: org.json.JSONObject?, var oppdatert: String = "2027-01-01T10:00:00+00:00") {
+        /** Den andre telefonen lagrer rett før denne telefonen skriver (én gang). */
+        var rettForSkriving: (() -> Unit)? = null
+        /** Noe skjer på telefonen mens kontoen leses (én gang). */
+        var mensViLeser: (() -> Unit)? = null
+        fun svar(metode: String, sti: String, body: String?): Pair<Int, String> {
+            if (!sti.startsWith("/rest/v1/$tabell")) return 200 to "[]"
+            fun rad() = org.json.JSONArray().put(org.json.JSONObject().put("data", org.json.JSONObject(data.toString())).put("oppdatert", oppdatert)).toString()
+            if (metode == "GET") { val r = if (data == null) "[]" else rad(); mensViLeser?.let { mensViLeser = null; it() }; return 200 to r }
+            rettForSkriving?.let { rettForSkriving = null; it() }
+            val b = org.json.JSONObject(body!!)
+            if (metode == "PATCH") {
+                val krav = Regex("oppdatert=eq\\.([^&]*)").find(sti)?.let { java.net.URLDecoder.decode(it.groupValues[1], "UTF-8") }
+                if (data == null || krav != oppdatert) return 200 to "[]"
+            } else if (data != null && !sti.contains("on_conflict")) return 409 to "{}"
+            data = b.getJSONObject("data"); oppdatert = b.getString("oppdatert")
+            return 200 to rad()
+        }
+    }
+
+    private fun koble(k: FalskKonto) {
+        ctx.getSharedPreferences("konto", Context.MODE_PRIVATE).edit().putString("access", "oppdiktet")
+            .putLong("utloper", System.currentTimeMillis() + 3_600_000).commit()
+        no.sparhell.felles.nettForTest = { m, s, b -> k.svar(m, s, b) }
+    }
+
+    @org.junit.After
+    fun kobleFra() {
+        ctx.getSharedPreferences("konto", Context.MODE_PRIVATE).edit().remove("access").commit()
+        no.sparhell.felles.nettForTest = { _, _, _ -> 0 to "" }
+    }
+
+    /** Kjører nettdelen i en egen tråd, mens hovedtråden får gjøre sitt. */
+    private fun kjor(f: suspend () -> Unit) {
+        var feil: Throwable? = null
+        val t = Thread { runCatching { kotlinx.coroutines.runBlocking { f() } }.onFailure { feil = it } }.apply { start() }
+        val slutt = System.currentTimeMillis() + 20_000
+        while (t.isAlive && System.currentTimeMillis() < slutt) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(5) }
+        feil?.let { throw it }
+        assertFalse("Nettdelen ble aldri ferdig", t.isAlive)
+    }
+
+
+    /** Går klokka på den andre telefonen foran, skal endringen hun gjør her likevel gjelde. */
+    @Test
+    fun endring_her_gjelder_selv_om_den_andre_telefonens_klokke_gaar_foran() {
+        startMed(klar)
+        val foran = naa.plusSeconds(600).toEpochMilli()
+        val k = FalskKonto("trening_data", Json.tilJson(klar.copy(hendelser = listOf(Hendelse("x", hodepine.id, naa, 4, endret = foran))))); koble(k)
+        kjor { Sky.hent(ctx) }
+        Handling.endre(ctx, "x") { it.copy(styrke = 8, topp = 8) }
+        kjor { Sky.push(ctx) }
+        assertEquals("Endringen ble forkastet", 8, data().hendelser.single { it.id == "x" }.styrke)
+        assertEquals(8, Json.fraJson(k.data!!).hendelser.single { it.id == "x" }.styrke)
+    }
+
+    /** «Slett alle dataene mine»: en annen telefon skal ikke sende dem opp igjen. */
+    @Test
+    fun slett_alt_kommer_ikke_tilbake_fra_en_annen_telefon() {
+        val mitt = klar.copy(hendelser = listOf(Hendelse("x", hodepine.id, naa, 4, endret = 5)))
+        startMed(mitt)
+        val k = FalskKonto("trening_data", Json.tilJson(mitt)); koble(k)
+        kjor { assertTrue(Sky.slettAlt(ctx)) }
+        assertTrue(Json.fraJson(k.data ?: JSONObject()).hendelser.isEmpty())
+        assertFalse(data().inn.oppsettFerdig)
+        // Den andre telefonen har fortsatt alt, og henter.
+        startMed(mitt)
+        kjor { Sky.hent(ctx) }
+        assertTrue("Dataene kom tilbake", data().hendelser.isEmpty() && data().symptomer.isEmpty())
+        assertTrue("Dataene ble sendt opp igjen", Json.fraJson(k.data!!).hendelser.isEmpty())
+        // Det hun logger etterpå, blir stående.
+        val nytt = Handling.nyttSymptom(ctx, "Kne", Type.FAST)
+        Handling.logg(ctx, nytt, 3)
+        kjor { Sky.push(ctx) }
+        assertEquals(1, Json.fraJson(k.data!!).hendelser.size)
+    }
+
+    @Test
+    fun uleselig_konto_skrives_ikke_over() {
+        startMed(klar)
+        val k = FalskKonto("trening_data", JSONObject("{}")); koble(k)
+        no.sparhell.felles.nettForTest = { m, s, b -> if (m == "GET") 200 to """[{"data":"rart","oppdatert":"2027-01-01T10:00:00+00:00"}]""" else k.svar(m, s, b) }
+        kjor { assertFalse(Sky.push(ctx)) }
+        assertEquals("Kontoen ble skrevet over", "{}", k.data.toString())
+    }
+
+    @Test
+    fun angre_ny_styrke_beholder_notatet_hun_skrev_etterpaa() {
+        startMed(klar.copy(hendelser = listOf(Hendelse("x", hodepine.id, naa, 4, pagaar = true, endret = 5))))
+        Handling.nyStyrke(ctx, "x", 7)
+        val angre = angreBoble.value!!.angre!!
+        Handling.endre(ctx, "x") { it.copy(notat = "Etter jobb") }
+        angre()
+        val h = data().hendelser.single()
+        assertEquals(4, h.styrke); assertEquals(4, h.topp)
+        assertEquals("Notatet ble borte", "Etter jobb", h.notat)
+    }
+
+    @Test
+    fun utlogging_lar_ingen_helsedata_ligge_igjen() {
+        startMed(klar); Lager.skrivNaa(ctx)
+        java.io.File(ctx.filesDir, "symptomer-test.json.bad").writeText("gammel kopi")
+        java.io.File(ctx.cacheDir, "rapporter").mkdirs()
+        java.io.File(ctx.cacheDir, "rapporter/Symptomlogg.pdf").writeText("pdf")
+        Sky.forsteHentingFerdig.value = true
+        Vaner.perDag.value = mapOf(idag to Dagsfakta(vannMl = 500))
+        Konto.loggUt(ctx)
+        assertTrue(ctx.filesDir.listFiles().orEmpty().none { it.name.startsWith("symptomer-") })
+        assertFalse(java.io.File(ctx.cacheDir, "rapporter/Symptomlogg.pdf").exists())
+        assertTrue(Vaner.perDag.value.isEmpty())
+        assertFalse("Neste innlogging viser oppstartsskjermen før kontoen er hentet", Sky.forsteHentingFerdig.value)
+    }
+
+    /** Tvungen utlogging rett etter en endring: det siste hun skrev, skal ligge i fila til hun logger inn igjen. */
+    @Test
+    fun tvungen_utlogging_mister_ikke_det_siste() {
+        startMed(klar); Lager.skrivNaa(ctx)
+        Handling.logg(ctx, hodepine, 6)
+        Konto.loggUt(ctx, tvunget = true)
+        val lest = Json.fraJson(JSONObject(java.io.File(ctx.filesDir, "symptomer-test.json").readText()))
+        assertEquals("Loggingen ble borte", 1, lest.hendelser.size)
+    }
+
+    @Test
+    fun hoppet_over_vann_i_vaner_er_ikke_under_en_liter() {
+        val d = JSONObject("""{"vaner":[{"id":"v","navn":"Vann","type":"TELL","enhet":"glass"}],"logg":{"v":{"2027-01-19":-1,"2027-01-20":3}}}""")
+        val f = Vaner.tolk(d)
+        assertNull(f[LocalDate.of(2027, 1, 19)]?.vannMl)
+        assertEquals(750, f[LocalDate.of(2027, 1, 20)]!!.vannMl)
+    }
+
+    @Test
+    fun ingen_endring_gir_ingen_lagring() {
+        startMed(klar)
+        ctx.getSharedPreferences("synk", Context.MODE_PRIVATE).edit().putBoolean("ulagret-test", false).commit()
+        Lager.endre(ctx) { it.copy(mens = it.mens + emptyList()) }
+        assertFalse("Noe venter på lagring uten at noe er endret", Sky.harUlagret(ctx, "test"))
+    }
 }

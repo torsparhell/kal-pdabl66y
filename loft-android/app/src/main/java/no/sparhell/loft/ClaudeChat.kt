@@ -161,6 +161,8 @@ fun ClaudeChatSkjerm(skjermbilde: Bitmap?, skjerm: String, onTilbake: () -> Unit
     var sender by remember { mutableStateOf(false) }
     var skriver by remember { mutableStateOf(false) }
     var sendId by rememberSaveable { mutableStateOf(java.util.UUID.randomUUID().toString()) }
+    // Endret hun teksten etter et mislykket forsøk, er det en ny melding: med samme id ble den nye teksten forkastet (22.12.2026).
+    var forsokt by rememberSaveable { mutableStateOf<String?>(null) }
     val forsteSett = remember { mutableStateOf<Set<String>?>(null) }
     LaunchedEffect(meldinger) { if (forsteSett.value == null && meldinger.isNotEmpty()) forsteSett.value = meldinger.map { it.id }.toSet() }
     val liste = rememberLazyListState()
@@ -231,10 +233,12 @@ fun ClaudeChatSkjerm(skjermbilde: Bitmap?, skjerm: String, onTilbake: () -> Unit
                                     onClick = {
                                         sender = true; no.sparhell.felles.FeilBanner.lukk()
                                         val t = tekst.trim(); val b = vedlegg
+                                        if (forsokt != null && forsokt != t) sendId = java.util.UUID.randomUUID().toString()
+                                        forsokt = t
                                         scope.launch {
                                             if (Sky.sendMelding(ctx, t, b, b?.let { tilBase64(it) }, skjerm, sendId)) {
                                                 tekst = ""; vedlegg = null; sender = false
-                                                sendId = java.util.UUID.randomUUID().toString()
+                                                sendId = java.util.UUID.randomUUID().toString(); forsokt = null
                                                 skriver = true
                                                 Sky.liveSvar(ctx)
                                                 skriver = false

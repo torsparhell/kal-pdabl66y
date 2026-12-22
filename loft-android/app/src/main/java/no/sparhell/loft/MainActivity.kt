@@ -80,6 +80,12 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** Dagen i dag. Hjem og Fremgang følger den, så dato, ukesmål og rekke stemmer når appen har ligget åpen over natta (22.12.2026). */
+object Idag {
+    val dato = MutableStateFlow(java.time.LocalDate.now())
+    fun oppdater() { dato.value = java.time.LocalDate.now() }
+}
+
 /** Satt når hun trykker på varselet «Claude har svart». */
 val apneClaude = MutableStateFlow(false)
 
@@ -161,12 +167,19 @@ fun LoftApp() {
         Sky.hentMeldinger(ctx)
         SvarSjekk.planlegg(ctx)
     }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { scope.launch { Sky.hent(ctx); Sky.hentMeldinger(ctx) } }
+    val idag by Idag.dato.collectAsStateWithLifecycle()
+    LaunchedEffect(idag) {
+        val midnatt = idag.plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        delay((midnatt - System.currentTimeMillis()).coerceAtLeast(0) + 1000)
+        Idag.oppdater()
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { Idag.oppdater(); scope.launch { Sky.hent(ctx); Sky.hentMeldinger(ctx) } }
 
     // Fanen huskes, også når appen åpnes igjen.
     val prefs = remember { ctx.getSharedPreferences("innstillinger", Context.MODE_PRIVATE) }
     var fane by rememberSaveable { mutableStateOf(Fane.entries.firstOrNull { it.name == prefs.getString("fane", null) } ?: Fane.HJEM) }
-    var stabel by remember { mutableStateOf(listOf<Side>(Side.Hoved)) }
+    // Huskes ved rotering, ellers havnet hun på Hjem midt i en økt (22.12.2026).
+    var stabel by rememberSaveable(stateSaver = SideLagring) { mutableStateOf(listOf<Side>(Side.Hoved)) }
     val faneMinne = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     var skjermbilde by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var ark by remember { mutableStateOf<OvelseArkValg?>(null) }
@@ -234,6 +247,23 @@ fun LoftApp() {
         ark?.let { a -> OvelseArk(a) { ark = null } }
     }
 }
+
+/** Sidestabelen som tekst, så den huskes ved rotering og prosessdød. Chatten tas ikke med (skjermbildet kan ikke lagres). */
+val SideLagring = androidx.compose.runtime.saveable.listSaver<List<Side>, String>(
+    save = { l -> l.filterNot { it is Side.Chat }.map { s -> when (s) {
+        Side.AktivOkt -> "a"; Side.OktFerdig -> "f"; Side.Rekorder -> "r"
+        is Side.VisOkt -> "v:" + s.id
+        is Side.Rediger -> (if (s.mal) "m:" else "o:") + (s.id ?: "")
+        else -> "h"
+    } } },
+    restore = { l -> l.map { t -> when {
+        t == "a" -> Side.AktivOkt; t == "f" -> Side.OktFerdig; t == "r" -> Side.Rekorder
+        t.startsWith("v:") -> Side.VisOkt(t.drop(2))
+        t.startsWith("m:") -> Side.Rediger(true, t.drop(2).ifEmpty { null })
+        t.startsWith("o:") -> Side.Rediger(false, t.drop(2).ifEmpty { null })
+        else -> Side.Hoved
+    } } },
+)
 
 /** Overskrift på fanene: stor tittel og Claude-knappen som pille til høyre. */
 @Composable

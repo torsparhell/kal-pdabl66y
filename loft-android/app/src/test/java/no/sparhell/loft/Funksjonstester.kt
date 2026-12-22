@@ -2,6 +2,7 @@ package no.sparhell.loft
 
 import android.content.Context
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -618,5 +619,137 @@ class Funksjonstester {
         assertTrue(iTest)
         nettForTest = null
         assertEquals(0, kotlinx.coroutines.runBlocking { http("GET", "/rest/v1/").kode })
+    }
+
+    /** Logger hun ut mens innloggingen fornyes, skal ikke svaret logge henne inn igjen. */
+    @Test
+    fun utlogging_mens_nokkelen_fornyes_staar() {
+        Lager.erstatt(ctx, Data())
+        ctx.getSharedPreferences("konto", Context.MODE_PRIVATE).edit().putString("access", "gammel").putString("refresh", "r1").putLong("utloper", 0).commit()
+        nettForTest = { _, s, _ ->
+            if (s.contains("grant_type=refresh_token")) {
+                Konto.loggUt(ctx)
+                200 to """{"access_token":"ny","refresh_token":"r2","expires_in":3600,"user":{"id":"test","email":"test@eksempel.no"}}"""
+            } else 200 to "[]"
+        }
+        kjor { Konto.token(ctx) }
+        assertEquals("Hun ble logget inn igjen", null, Konto.id(ctx))
+    }
+
+    /** Samme tekst på nytt = samme id (ikke to meldinger). Endret tekst = ny id, ellers ble den nye teksten forkastet. */
+    @Test
+    fun chat_endret_tekst_etter_mislykket_sending_er_en_ny_melding() {
+        ctx.getSharedPreferences("konto", Context.MODE_PRIVATE).edit().putString("access", "oppdiktet").putLong("utloper", System.currentTimeMillis() + 3_600_000).commit()
+        val ider = java.util.Collections.synchronizedList(mutableListOf<String>())
+        nettForTest = { m, s, b ->
+            if (m == "POST" && s.startsWith("/rest/v1/trening_meldinger")) { ider += org.json.JSONObject(b!!).optString("id"); 500 to "{}" } else 200 to "[]"
+        }
+        rule.setContent { LoftTema { ClaudeChatSkjerm(null, "Test") {} } }
+        rule.waitForIdle()
+        val felt = rule.onNode(androidx.compose.ui.test.hasSetTextAction())
+        fun send(n: Int) {
+            rule.waitUntil(10_000) { runCatching { rule.onNode(androidx.compose.ui.test.hasContentDescription("Send") and androidx.compose.ui.test.isEnabled()).performClick() }.isSuccess }
+            rule.waitUntil(10_000) { ider.size == n }
+        }
+        felt.performTextInput("Hei"); rule.waitForIdle()
+        send(1); send(2)
+        assertTrue("Meldingen mangler id", ider[0].isNotBlank())
+        assertEquals("Samme melding ble sendt med ny id", ider[0], ider[1])
+        felt.performTextInput(" igjen"); rule.waitForIdle()
+        send(3)
+        assertTrue("Den endrede meldingen fikk samme id", ider[2] != ider[0])
+    }
+
+    /** Ekte rotering: skjermen lages på nytt. */
+    private val appen: @androidx.compose.runtime.Composable () -> Unit = { LoftTema { LoftApp() } }
+    private fun visApp() { rule.runOnUiThread { rule.activity.setContent(content = appen) }; rule.waitForIdle() }
+
+    @Test
+    fun rotering_midt_i_okta_beholder_skjermen() {
+        Lager.erstatt(ctx, Data())
+        visApp()
+        trykk("Start økt")
+        assertTrue(finnes("Ferdig"))
+        rule.activityRule.scenario.recreate(); visApp()
+        assertTrue("Hun havnet på Hjem", finnes("Ferdig"))
+        assertFalse(finnes("Fortsett økt"))
+    }
+
+    @Test
+    fun angre_uttak_av_ovelse_beholder_sett_hun_hakte_av_imens() {
+        val sett = listOf(Sett(50.0, 5))
+        Lager.erstatt(ctx, Data(okter = listOf(Okt(id = "k", start = dagerSiden(0), ovelser = listOf(OktOvelse("std-knebøy", sett), OktOvelse("std-roing", sett))))))
+        start()
+        trykk("Fortsett økt")
+        trykkBeskrivelse("Ta Knebøy ut av økta")
+        assertEquals(1, data().aktivOkt!!.ovelser.size)
+        Lager.endreOkt(ctx, "k") { k -> k.copy(ovelser = k.ovelser.map { o -> o.copy(sett = o.sett.map { it.copy(ferdig = true) }) }) }
+        rule.waitForIdle()
+        trykk("Angre")
+        val o = data().aktivOkt!!.ovelser
+        assertEquals(listOf("std-knebøy", "std-roing"), o.map { it.ovelseId })
+        assertTrue("Settet hun hakte av, ble borte", o[1].sett.single().ferdig)
+    }
+
+    @Test
+    fun angre_fjernet_sett_beholder_haken_paa_det_forste() {
+        Lager.erstatt(ctx, Data(okter = listOf(Okt(id = "k", start = dagerSiden(0), ovelser = listOf(OktOvelse("std-knebøy", listOf(Sett(50.0, 5), Sett(60.0, 3))))))))
+        start()
+        trykk("Fortsett økt")
+        trykk("Fjern")
+        Lager.endreOkt(ctx, "k") { k -> k.copy(ovelser = k.ovelser.map { o -> o.copy(sett = o.sett.map { it.copy(ferdig = true) }) }) }
+        rule.waitForIdle()
+        trykk("Angre")
+        assertEquals(listOf(Sett(50.0, 5, ferdig = true), Sett(60.0, 3)), data().aktivOkt!!.ovelser.single().sett)
+    }
+
+    /** Lager hun en ny øvelse fra skjemaet, skal den ha navn og riktig måling der med en gang. */
+    @Test
+    fun ny_ovelse_laget_fra_skjemaet_vises_med_navn() {
+        kladder().edit().clear().commit()
+        Lager.erstatt(ctx, Data())
+        start()
+        trykk("Økter"); trykk("Legg inn økt")
+        Lager.lagreOvelse(ctx, Ovelse("ny1", "Planke", maal = Maal.TID))
+        rule.waitForIdle()
+        trykk("Øvelse")
+        assertTrue("Den nye øvelsen står ikke i lista", finnes("Planke"))
+        trykk("Planke")
+        assertTrue(finnes("Planke"))
+        assertTrue("Målingen er ikke sekunder", rule.onAllNodesWithContentDescription("sekunder, Planke, sett 1").fetchSemanticsNodes().isNotEmpty())
+    }
+
+    /** Appen har ligget åpen siden forrige uke: ukesmålet gjelder denne uka når hun kommer tilbake. */
+    @Test
+    fun ny_uke_mens_appen_laa_i_bakgrunnen() {
+        Lager.erstatt(ctx, Data(okter = listOf(ferdigOkt(50.0, 5, 0))))
+        visApp()
+        Idag.dato.value = java.time.LocalDate.now().minusWeeks(1)
+        rule.waitForIdle()
+        assertTrue(finnes("0 av 3 økter denne uka"))
+        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        rule.waitForIdle()
+        assertTrue("Hjem viser fortsatt forrige uke", finnes("1 av 3 økter denne uka"))
+    }
+
+    /** Uke 53 (2026) og årsskiftet: økter i romjula og på nyåret teller i samme uke, og rekka brytes ikke. */
+    @Test
+    fun uke_53_og_nyttaar() {
+        fun okt(d: String) = Okt(id = d, start = "${d}T12:00:00Z", slutt = "${d}T13:00:00Z", ovelser = listOf(OktOvelse("std-knebøy", listOf(Sett(50.0, 5, ferdig = true)))))
+        val d = Data(okter = listOf("2026-12-22", "2026-12-29", "2027-01-02", "2027-01-05").map { okt(it) }, innst = Innst(ukesmaal = 1))
+        assertEquals(2, okterDenneUka(d, java.time.LocalDate.of(2027, 1, 1)))
+        assertEquals(3, ukerekke(d, java.time.LocalDate.of(2027, 1, 5)))
+        assertEquals(listOf("2026-12-28", "2027-01-04"), tonnPerUke(d, 2, java.time.LocalDate.of(2027, 1, 5)).map { it.first.toString() })
+    }
+
+    @Test
+    fun utlogging_lar_ingenting_ligge_igjen() {
+        Lager.erstatt(ctx, Data())
+        java.io.File(ctx.filesDir, "loft-test.json.bad").writeText("gammel kopi")
+        kladder().edit().putString("okt-ny", "{}").commit()
+        Konto.loggUt(ctx)
+        assertTrue(ctx.filesDir.listFiles().orEmpty().none { it.name.startsWith("loft-test") })
+        assertTrue(kladder().all.isEmpty())
     }
 }

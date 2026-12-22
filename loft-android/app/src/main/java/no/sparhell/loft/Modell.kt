@@ -470,7 +470,7 @@ fun elefantTekst(kg: Double): String? {
 
 data class Merke(val navn: String, val tekst: String, val oppnaadd: Boolean)
 
-fun merker(d: Data): List<Merke> {
+fun merker(d: Data, idag: LocalDate = LocalDate.now()): List<Merke> {
     val okter = d.ferdigeOkter
     val kg = totaltKg(okter)
     val rekorder = xpRekorder(d)
@@ -482,7 +482,7 @@ fun merker(d: Data): List<Merke> {
         Merke("Ti tonn", "Løft ti tonn til sammen", kg >= 10_000),
         Merke("Første rekord", "Slå en egen rekord", rekorder >= 1),
         Merke("Rekordjeger", "Slå ti egne rekorder", rekorder >= 10),
-        Merke("Tre uker på rad", "Nå ukesmålet tre uker på rad", ukerekke(d) >= 3),
+        Merke("Tre uker på rad", "Nå ukesmålet tre uker på rad", ukerekke(d, idag) >= 3),
     )
 }
 

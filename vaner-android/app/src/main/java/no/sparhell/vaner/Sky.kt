@@ -141,6 +141,8 @@ object Konto {
         if (p.getLong("utloper", 0) - System.currentTimeMillis() > 60_000) return access
         val refresh = Hemmelig.les(p, "refresh") ?: return null
         val s = http("POST", "/auth/v1/token?grant_type=refresh_token", JSONObject().put("refresh_token", refresh).toString())
+        // Logget hun ut mens nøkkelen ble fornyet, skal svaret ikke logge henne inn igjen (22.12.2026).
+        if (Hemmelig.les(p, "refresh") != refresh) return null
         if (s.ok) { lagreOkt(ctx, s.json()); return Hemmelig.les(p, "access") }
         // 400/401: økta er ugyldig (f.eks. passordet er byttet på en annen telefon). Logg ut.
         // Ulagrede endringer blir liggende på telefonen og sendes opp når hun logger inn igjen.
@@ -168,7 +170,7 @@ object Konto {
         prefs(ctx).edit().clear().commit()
         if (!behold) {
             Sky.glem(ctx, id)
-            if (id != null) { File(ctx.filesDir, "vaner-$id.json").delete(); Sky.slettGrunn(ctx, id) }
+            if (id != null) { listOf("", ".bad", ".tmp").forEach { File(ctx.filesDir, "vaner-$id.json$it").delete() }; Sky.slettGrunn(ctx, id) }
         }
         Lager.nullstill()
         innlogget.value = null
@@ -337,14 +339,16 @@ object Sky {
         status.value = lagretKl()
     }
 
-    suspend fun sendMelding(ctx: Context, tekst: String, bilde: android.graphics.Bitmap?, b64: String?, skjerm: String): Boolean {
+    /** [id] lages av skjermen og brukes på nytt ved nytt forsøk, så en melding som kom fram tross tidsavbrudd, ikke lagres (og bestilles) to ganger. */
+    suspend fun sendMelding(ctx: Context, tekst: String, bilde: android.graphics.Bitmap?, b64: String?, skjerm: String,
+                            id: String = java.util.UUID.randomUUID().toString()): Boolean {
         val t = Konto.token(ctx) ?: return false
         val versjon = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).let { "${it.versionName} (${androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(it)})" } }.getOrDefault("")
-        val body = JSONObject().put("rolle", "bruker").put("tekst", tekst).put("skjerm", skjerm).put("versjon", versjon)
+        val body = JSONObject().put("id", id).put("rolle", "bruker").put("tekst", tekst).put("skjerm", skjerm).put("versjon", versjon)
         if (b64 != null) body.put("bilde", b64)
-        val s = http("POST", "/rest/v1/vaner_meldinger?select=id", body.toString(), t, mapOf("Prefer" to "return=representation"), vent = 60000)
+        val s = http("POST", "/rest/v1/vaner_meldinger", body.toString(), t, mapOf("Prefer" to "return=minimal,resolution=ignore-duplicates"), vent = 60000)
         if (!s.ok) return false
-        runCatching { JSONArray(s.tekst).getJSONObject(0).getString("id") }.getOrNull()?.let { id -> if (bilde != null) lokaleBilder[id] = if (bilde.width > 180) android.graphics.Bitmap.createScaledBitmap(bilde, 180, (bilde.height * 180f / bilde.width).toInt(), true) else bilde }
+        if (bilde != null) lokaleBilder[id] = if (bilde.width > 180) android.graphics.Bitmap.createScaledBitmap(bilde, 180, (bilde.height * 180f / bilde.width).toInt(), true) else bilde
         hentMeldinger(ctx)
         return true
     }

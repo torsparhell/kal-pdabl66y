@@ -46,13 +46,14 @@ fun HjemFane() {
     val d = data ?: Lager.last(ctx)
     val p = LocalPalett.current
     val aktiv = d.aktivOkt
+    val idag by Idag.dato.collectAsStateWithLifecycle()
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
-            Topp("Hei, ${Navn.hent(ctx)}", LocalDate.now().format(HjemDato).replaceFirstChar { it.uppercase() }, skjerm = "Hjem", pynt = true)
+            Topp("Hei, ${Navn.hent(ctx)}", idag.format(HjemDato).replaceFirstChar { it.uppercase() }, skjerm = "Hjem", pynt = true)
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                UkeKort(d)
-                Muskelkart(d)
+                UkeKort(d, idag)
+                Muskelkart(d, idag)
                 val tidligere = d.ferdigeOkter.reversed().distinctBy { it.visningsnavn + it.ovelser.map { o -> o.ovelseId } }.take(6)
                 if (tidligere.isNotEmpty()) {
                     Text("Dine økter", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp))
@@ -72,14 +73,14 @@ fun HjemFane() {
 
 /** Ukeskortet: ring med økter denne uka, ukerekke og nivå. Hver del kan slås av under Profil › Feiring. */
 @Composable
-fun UkeKort(d: Data) {
+fun UkeKort(d: Data, idag: LocalDate = LocalDate.now()) {
     val f = d.innst.feiring
     val p = LocalPalett.current
     if (!f.ring && !f.rekke && !f.xp) return
     Kort(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (f.ring) {
-                val antall = okterDenneUka(d)
+                val antall = okterDenneUka(d, idag)
                 Box(contentAlignment = Alignment.Center) {
                     Ring(antall.toFloat() / d.innst.ukesmaal.coerceAtLeast(1), Modifier.size(64.dp))
                     Text("$antall/${d.innst.ukesmaal}", style = MaterialTheme.typography.titleMedium)
@@ -91,7 +92,7 @@ fun UkeKort(d: Data) {
                 }
             } else Spacer(Modifier.weight(1f))
             if (f.rekke) {
-                val rekke = ukerekke(d)
+                val rekke = ukerekke(d, idag)
                 if (rekke > 0) Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     // Søt goth: hjerte i stedet for flamme.
                     Icon(if (p.goth) Icons.Filled.Favorite else Icons.Outlined.LocalFireDepartment, "Ukerekke", tint = p.aksent)
@@ -126,9 +127,9 @@ fun Ring(andel: Float, modifier: Modifier = Modifier) {
 
 /** Muskelkartet: forfra og bakfra. Trent denne uka = lime, delvis = mørk lime, ellers grått. */
 @Composable
-fun Muskelkart(d: Data) {
+fun Muskelkart(d: Data, idag: LocalDate = LocalDate.now()) {
     val p = LocalPalett.current
-    val sett = settPerGruppe(d)
+    val sett = settPerGruppe(d, idag)
     fun farge(g: String): Color { val n = sett[g] ?: 0; return when { n >= TRENT_SETT -> p.aksent; n > 0 -> p.delvis; else -> p.kort2 } }
     val trent = sett.filter { it.value > 0 }.keys.sortedBy { Muskelgrupper.indexOf(it) }
     Kort(Modifier.fillMaxWidth()) {
