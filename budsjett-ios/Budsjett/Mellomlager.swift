@@ -43,7 +43,13 @@ enum Mellomlager {
         return (d, tid)
     }
 
-    static func slettAlt() { try? FileManager.default.removeItem(at: mappe) }
+    /// Tømmer lageret, men lar mappa stå: den lages bare én gang per oppstart, så uten den ble ingenting lagret etter
+    /// «Logg ut» og ny innlogging, og appen var tom uten nett (kontroll 2026-12-22-ko-budsjett-10).
+    static func slettAlt() {
+        for f in (try? FileManager.default.contentsOfDirectory(at: mappe, includingPropertiesForKeys: nil)) ?? [] {
+            try? FileManager.default.removeItem(at: f)
+        }
+    }
 
     // MARK: Alle transaksjoner siste 12 måneder (til filtrering uten nett)
 

@@ -103,6 +103,13 @@ final class Store: ObservableObject {
     /// Appen kom fram igjen: henter på nytt og fører planlagte som har forfalt (gk-budsjett-10) – men ikke når en
     /// henting alt pågår (oppstart) eller forrige er under 30 sekunder gammel og ingenting venter (yt-budsjett-1 og -4).
     func framkomst() async {
+        // Appen har ligget åpen over et månedsskifte mens han sto i «denne måneden»: gå til den nye, som ved oppstart.
+        // Ellers ville januarlønna blitt fordelt i desember (kontroll 2026-12-22-ko-budsjett-6).
+        if innlogget, maned != Date().forsteIManed, UserDefaults.standard.bool(forKey: "budsjettManedVarNaa") {
+            maned = Date().forsteIManed
+            visLagret()
+            sistHentet = .distantPast
+        }
         guard innlogget, !laster, !ko.isEmpty || Date().timeIntervalSince(sistHentet) > 30 else { return }
         await last()
         if innlogget { await PlanlagteLager.shared.kjorForfalte(self) }
@@ -351,8 +358,18 @@ final class Store: ObservableObject {
         } catch { vis(error) }
     }
 
+    /// Tallene på skjermen hører til måneden i tittelen. Er måneden nettopp byttet og de nye tallene ikke hentet, ville
+    /// et beløp regnet ut fra forrige måneds tall blitt lagret i den nye (kontroll 2026-12-22-ko-budsjett-9).
+    private func riktigManed() async -> Bool {
+        if tallForManeden { return true }
+        await last()
+        return tallForManeden
+    }
+    private var tallForManeden: Bool { oversikt.map { $0.maned.prefix(10) == manedIso.prefix(10) } ?? false }
+
     /// `maned`: måneden beløpet ble skrevet i, når den kan være en annen enn den som vises nå
     func fordel(_ kategori: String, _ belop: Double, maned: String? = nil) async {
+        if maned == nil, !tallForManeden { await last(); return }   // beløpet er regnet ut fra feil måned
         if await skriv("fordel", ["kategori_id": kategori, "maned": maned ?? manedIso, "belop": belop]), ko.isEmpty { await last() }
     }
 
@@ -370,6 +387,7 @@ final class Store: ObservableObject {
 
     /// Fordeler snittet av de siste 12 månedene til alle kategorier som har et snitt.
     func fordelSnitt12() async {
+        guard await riktigManed() else { return }
         let kat = (oversikt?.grupper ?? []).flatMap { $0.kategorier ?? [] }
         var belop: [String: Double] = [:]
         for k in kat {
@@ -558,6 +576,7 @@ final class Store: ObservableObject {
 
     /// Nullstiller fordelingen for måneden med en gang; Angre legger de gamle beløpene tilbake.
     func nullstillMedAngre() async {
+        guard await riktigManed() else { return }   // Angre legger tilbake tallene som vises
         let maned = manedIso
         let navn = Fmt.manedNavn(self.maned)
         let for_ = alleKategorierIBudsjett.filter { abs($0.fordelt) > 0.004 }.map { ($0.id, $0.fordelt) }
@@ -734,8 +753,17 @@ final class PlanlagteLager: ObservableObject {
     }
 
     func lagre(_ p: Planlagt, _ store: Store) async {
+        let json = endring(p)
         if let i = alle.firstIndex(where: { $0.id == p.id }) { alle[i] = p } else { alle.append(p) }
-        if !(await store.skriv("planlagt_lagre", p.json)) { await hent(store) }
+        if !(await store.skriv("planlagt_lagre", json)) { await hent(store) }
+    }
+
+    /// Raden slik den sendes. `neste_sett` er datoen som sto her før endringen, så serveren ser om den andre enheten har
+    /// ført betalingen og flyttet datoen imens (kontroll 2026-12-22-ko-budsjett-8).
+    func endring(_ p: Planlagt) -> [String: Any] {
+        var json = p.json
+        if let gammel = alle.first(where: { $0.id == p.id }) { json["neste_sett"] = gammel.neste }
+        return json
     }
 
     /// Slettes med den felles angre-boblen (samme på iPhone og Mac, gk-budsjett-26 og -28): fjernes fra lista med en gang

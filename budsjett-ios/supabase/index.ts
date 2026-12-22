@@ -430,7 +430,8 @@ async function handling(navn: string, b: any, req: Request) {
                and not exists (select 1 from budsjett.transaksjon_deler d where d.transaksjon_id = t.id) and k.pa_budsjett))
           and (not ${!!b.ikke_godkjent} or not t.godkjent)
           -- En skjult konto vises ikke til gjennomgang eller i samlelistene – bare når Tor åpner akkurat den kontoen (feiljakt 2026-12-22-fe-budsjett-5)
-          and (not k.lukket or ${b.konto_id ?? null}::uuid is not null)
+          -- – og under kategorien et kjøp står på: kjøpet er med i summen der, også når kontoen er skjult (Tor 22.12.2026)
+          and (not k.lukket or ${b.konto_id ?? null}::uuid is not null or ${b.kategori_id ?? null}::uuid is not null)
           and (${b.sok ?? null}::text is null or t.motpart ilike '%' || ${b.sok ?? null} || '%' or t.tekst ilike '%' || ${b.sok ?? null} || '%' or t.notat ilike '%' || ${b.sok ?? null} || '%')
         order by t.dato desc, t.opprettet desc, t.id limit ${lim} offset ${Number(b.offset ?? 0)}`;
       return { transaksjoner: rows };
@@ -444,8 +445,12 @@ async function handling(navn: string, b: any, req: Request) {
           where id in (select overforing_par_id from budsjett.transaksjoner where id = any(${ids}::uuid[]) and overforing_par_id is not null)
             and not (id = any(${ids}::uuid[]))`;
         for (const mp of motposter) await fjernMotpost(tx, mp);
-        await tx`update budsjett.transaksjoner set kategori_id = ${b.kategori_id ?? null}, overforing_konto_id = null,
-          overforing_par_id = null, godkjent = true, endret = now() where id = any(${ids}::uuid[])`;
+        // En delt transaksjon har kategoriene på delene. Fikk selve raden også en kategori, sto kjøpet under begge i listene,
+        // mens summene bare fulgte delene (kontroll 2026-12-22-ko-budsjett-7). Delingen beholdes.
+        await tx`update budsjett.transaksjoner t set
+          kategori_id = case when exists (select 1 from budsjett.transaksjon_deler d where d.transaksjon_id = t.id)
+            then null else ${b.kategori_id ?? null}::uuid end,
+          overforing_konto_id = null, overforing_par_id = null, godkjent = true, endret = now() where id = any(${ids}::uuid[])`;
       });
       if (b.husk && b.motpart) {
         await sql`delete from budsjett.regler where monster = ${b.motpart}`;
@@ -665,7 +670,7 @@ async function handling(navn: string, b: any, req: Request) {
         const [n] = nyId ? await sql`insert into budsjett.kontoer ${sql({ id: nyId, ...f })} returning id` : await sql`insert into budsjett.kontoer ${sql(f)} returning id`;
         id = n.id;
         if (b.startsaldo) await sql`insert into budsjett.transaksjoner (konto_id, dato, belop, motpart, kilde, godkjent, kategori_id)
-          values (${id}, ${b.dato ?? new Date().toISOString().slice(0, 10)}, ${b.startsaldo}, 'Startsaldo', 'startsaldo', true,
+          values (${id}, coalesce(${b.dato ?? null}::date, (now() at time zone 'Europe/Oslo')::date), ${b.startsaldo}, 'Startsaldo', 'startsaldo', true,
           ${f.pa_budsjett && f.type !== "kredittkort" ? sql`(select id from budsjett.kategorier where spesial = 'inntekt' limit 1)` : null})`;
       }
       if (f.type === "kredittkort" && f.pa_budsjett) await sikreKortkategori(id, f.navn);
@@ -676,7 +681,7 @@ async function handling(navn: string, b: any, req: Request) {
       const diff = Math.round((Number(b.saldo) - s.s) * 100) / 100;
       const [k] = await sql`select type, pa_budsjett from budsjett.kontoer where id = ${b.konto_id}`;
       if (diff !== 0) await sql`insert into budsjett.transaksjoner (konto_id, dato, belop, motpart, kilde, godkjent, avstemt, kategori_id)
-        values (${b.konto_id}, current_date, ${diff}, 'Avstemming', 'manuell', true, true,
+        values (${b.konto_id}, (now() at time zone 'Europe/Oslo')::date, ${diff}, 'Avstemming', 'manuell', true, true,
         ${k.pa_budsjett ? sql`(select id from budsjett.kategorier where spesial = 'inntekt' limit 1)` : null})`;
       await sql`update budsjett.transaksjoner set avstemt = true where konto_id = ${b.konto_id}`;
       return { ok: true, justering: diff };
@@ -804,8 +809,19 @@ async function handling(navn: string, b: any, req: Request) {
       const f = { konto_id: b.konto_id, belop: b.belop, motpart: b.motpart ?? null, kategori_id: b.kategori_id ?? null, notat: b.notat ?? null, neste: b.neste, gjentakelse: b.gjentakelse ?? "manedlig",
         dag: Number(String(b.neste).slice(8, 10)) || null };
       if (b.id) {
-        const [n] = await sql`insert into budsjett.planlagte ${sql({ id: b.id, ...f })} on conflict (id) do update set ${sql(f)} returning id`;
-        return { ok: true, id: n.id };
+        return await sql.begin(async (tx) => {
+          const [g] = await tx`select neste::text neste, dag from budsjett.planlagte where id = ${b.id} for update`;
+          // neste_sett = datoen appen viste da Tor endret raden. Har den andre enheten ført betalingen imens, er datoen
+          // flyttet (eller raden borte, når den gjaldt én gang) – da skal ikke den gamle datoen legges tilbake, ellers
+          // føres betalingen to ganger (kontroll 2026-12-22-ko-budsjett-8).
+          if (b.neste_sett && !g) return { ok: true, id: b.id };
+          if (g && b.neste_sett && b.neste === b.neste_sett) f.neste = g.neste;
+          // Uendret dato: behold dagen Tor valgte, så 31. ikke blir 28. for godt når raden endres i februar
+          if (g && f.neste === g.neste && g.dag) f.dag = g.dag;
+          else f.dag = Number(String(f.neste).slice(8, 10)) || null;
+          await tx`insert into budsjett.planlagte ${tx({ id: b.id, ...f })} on conflict (id) do update set ${tx(f)}`;
+          return { ok: true, id: b.id };
+        });
       }
       const [n] = await sql`insert into budsjett.planlagte ${sql(f)} returning id`;
       return { ok: true, id: n.id };

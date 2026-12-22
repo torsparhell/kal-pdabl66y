@@ -450,7 +450,8 @@ struct MacGjennomgang: View {
     }
 
     private func sett(_ ids: [String], _ id: String?, motpart: String? = nil) async {
-        await store.settKategori(ids, id, husk: husk ? motpart : nil)
+        // Sa serveren nei, blir radene stående (banneret viser feilen) i stedet for å se ferdige ut (kontroll 2026-12-22-ko-budsjett-11)
+        guard await store.settKategori(ids, id, husk: husk ? motpart : nil) else { return }
         await store.godkjenn(ids)
         liste.removeAll { ids.contains($0.id) }
         await store.last()
@@ -482,6 +483,27 @@ struct MacGjennomgang: View {
 }
 
 // MARK: - Ny eller endre transaksjon
+
+/// Beløpet på én del av en delt transaksjon. Teksten står slik den skrives: før ble feltet regnet om til hele kroner for
+/// hvert tastetrykk, så øre ikke kunne skrives (kontroll 2026-12-22-ko-budsjett-11).
+private struct DelBelopFelt: View {
+    @Binding var belop: Double
+    let ut: Bool
+    @State private var tekst = ""
+
+    private var verdi: Double { (tolkBelop(tekst).map { ut ? -abs($0) : abs($0) }) ?? 0 }
+    private var vist: String {
+        let b = abs(belop)
+        if b < 0.005 { return "" }
+        return String(format: b == b.rounded() ? "%.0f" : "%.2f", b).replacingOccurrences(of: ".", with: ",")
+    }
+
+    var body: some View {
+        TextField("Beløp", text: $tekst)
+            .onAppear { tekst = vist }
+            .onChange(of: tekst) { if abs(abs(verdi) - abs(belop)) > 0.004 { belop = verdi } }
+    }
+}
 
 struct MacTransaksjonEditor: View {
     @EnvironmentObject var store: Store
@@ -544,8 +566,7 @@ struct MacTransaksjonEditor: View {
                                 }
                                 .labelsHidden()
                                 .frame(minWidth: 180)
-                                TextField("Beløp", text: Binding(get: { Fmt.kolonne(abs(d.belop)) },
-                                                                 set: { d.belop = (tolkBelop($0).map { ut ? -abs($0) : abs($0) }) ?? 0 }))
+                                DelBelopFelt(belop: $d.belop, ut: ut)
                                     .frame(width: 100)
                                 TextField("Notat", text: Binding(get: { d.notat ?? "" }, set: { d.notat = $0.isEmpty ? nil : $0 }))
                                 Button { deler.removeAll { $0.id == d.id } } label: { Image(systemName: "minus.circle") }
