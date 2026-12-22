@@ -494,6 +494,8 @@ struct BanklinjeView: View {
 
     /// Steg 1: bilaget
     @ViewBuilder private var bilagSteg: some View {
+        // Kortene regnes ut én gang per tegning, og bare når de vises – før fire ganger for hvert tegn i Beskrivelse (yt-regnskap-19)
+        let kort = bilag != nil && !visBilagValg ? [] : self.kort
         // Steg 1 – Bilag
         if stegApen(1) {
             Section {
@@ -505,7 +507,7 @@ struct BanklinjeView: View {
                         .swipeActions { Button("Fjern", systemImage: "xmark", role: .destructive) { ekstraBilag.removeAll { $0["id"].i == e["id"].i } } }
                 }
             } else {
-                bilagsvalget
+                bilagsvalget(kort)
                 andreBilag
             }
             } header: {
@@ -538,7 +540,7 @@ struct BanklinjeView: View {
     }
 
     /// Forslagene, det valgte bilaget, eller hvorfor det mangler
-    @ViewBuilder private var bilagsvalget: some View {
+    @ViewBuilder private func bilagsvalget(_ kort: [BilagKortRad]) -> some View {
         if bilag != nil {
             Button("Behold det valgte bilaget", systemImage: "chevron.up") { withAnimation { visBilagValg = false } }
         }
@@ -712,12 +714,15 @@ struct BanklinjeView: View {
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
             NavigationLink {
-                if erUt {
-                    KontoVelger(kontoer: store.kostnadskontoer.isEmpty ? store.data.kontoer : store.kostnadskontoer, valgt: $konto,
-                                nokler: laeringsnokler, tittelord: Set(Store.ordnokler(beskrivelse)))
-                } else {
-                    KontoVelger(kontoer: inntektsvalg, valgt: $konto,
-                                nokler: laeringsnokler, tittelord: Set(Store.ordnokler(beskrivelse)))
+                // Læringsnøklene lages når siden åpnes, ikke for hvert tegn i Beskrivelse (yt-regnskap-19)
+                ForstNaarVist {
+                    if erUt {
+                        KontoVelger(kontoer: store.kostnadskontoer.isEmpty ? store.data.kontoer : store.kostnadskontoer, valgt: $konto,
+                                    nokler: laeringsnokler, tittelord: Set(Store.ordnokler(beskrivelse)))
+                    } else {
+                        KontoVelger(kontoer: inntektsvalg, valgt: $konto,
+                                    nokler: laeringsnokler, tittelord: Set(Store.ordnokler(beskrivelse)))
+                    }
                 }
             } label: {
                 KontoRadKompakt(konto: konto, plassTilHvorfor: konto?.kode == foreslattKonto && kontoHvorfor != nil)
@@ -2094,4 +2099,10 @@ struct KontekstKnapp: View {
         .buttonStyle(.plain)
         .accessibilityHint(apen ? "Skjul" : "Vis")
     }
+}
+
+/// Innholdet bygges først når visningen er på skjermen. En `NavigationLink` lager ellers målet sitt i hver tegning av siden den står på.
+private struct ForstNaarVist<Innhold: View>: View {
+    @ViewBuilder let innhold: () -> Innhold
+    var body: some View { innhold() }
 }

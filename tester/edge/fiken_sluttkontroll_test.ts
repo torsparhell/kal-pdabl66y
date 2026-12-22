@@ -65,6 +65,26 @@ Deno.test("bokforKjop: nytt forsøk etter et svar som aldri kom, lager ikke kjø
   try { lik((await m.bokforKjop(b)).kjop_id, "2"); } finally { g.slutt(); }
 });
 
+Deno.test("bokforKjop: «Registrer likevel» gjelder bare kjøpet banneret viste, og bare når det ikke er samme fil", async () => {
+  const m = await hent(R + "index.ts", ["bokforKjop"], { "npm:postgres": () => lagSql() });
+  const pdf = new TextEncoder().encode("%PDF avdrag");
+  const sha = [...new Uint8Array(await crypto.subtle.digest("SHA-256", pdf))].map((x) => x.toString(16).padStart(2, "0")).join("");
+  const b = { kontakt_id: 5, dato: "2026-12-15", fakturanr: "600755", linjer: [{ belop: 100, konto: 7140 }], filnavn: "avdrag.pdf", sha256: "a".repeat(64) };
+  const vedlegg = [{ uuid: "u", filename: "forrige.pdf", downloadUrl: "https://api.fiken.no/api/v2/companies/x/fil/1" }];
+  const f = fiken((metode, sti) => sti.startsWith("fil/") ? new Response(pdf) : metode === "GET"
+    ? new Response(JSON.stringify([iFiken(1, { identifier: "600755", paid: true, purchaseAttachments: vedlegg })])) : laget("purchases/2"));
+  const feil = (x: unknown): Promise<any> => m.bokforKjop(x).then(() => null, (e: unknown) => e);
+  const skrevet = () => f.kall.filter((k) => k.metode !== "GET").length;
+  try {
+    const e = await feil(b);
+    lik([e?.status, e?.mer, skrevet()], [409, { likevel_kjop: 1 }, 0], "banneret får kjøpet");
+    lik([(await feil({ ...b, likevel_kjop: 7 }))?.mer, skrevet()], [{ likevel_kjop: 1 }, 0], "flagg for et annet kjøp");
+    lik([(await feil({ ...b, likevel_kjop: 1, sha256: sha }))?.mer, skrevet()], [undefined, 0], "samme fil: ingen knapp, og flagget hjelper ikke");
+    lik((await m.bokforKjop({ ...b, likevel_kjop: 1 })).kjop_id, "2");
+    lik(skrevet(), 1);
+  } finally { f.slutt(); }
+});
+
 Deno.test("betalingSjekk: en gammel regning som ikke står i lista, sjekkes likevel – og finnes ikke kjøpet, stoppes betalingen", async () => {
   const m = await hent(R + "index.ts", ["betalingSjekk"], { "npm:postgres": () => lagSql() });
   const gammel = { date: "2026-06-01", identifier: "600755" };

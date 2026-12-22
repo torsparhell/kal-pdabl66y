@@ -1,5 +1,5 @@
 // Kjør: deno test regnskap-ios/supabase/tester/dublett_test.ts   (oppdiktede navn, nummer og beløp)
-import { dublettTekst, finnDublett, navnHarNr, type Kjop, type NyRegning } from "../dublett.ts";
+import { dublettTekst, finnDublett, finnStopp, navnHarNr, type Kjop, type NyRegning } from "../dublett.ts";
 
 const lik = (a: unknown, b: unknown, hva: string) => { if (a !== b) throw new Error(`${hva}: fikk ${a}, ventet ${b}`); };
 const kjop = (k: Partial<Kjop>): Kjop => ({ id: 1, kontakt: 10, leverandor: "Eksempel AS", nr: null, belop: 100, dato: "2026-01-15", filer: [], sha: [], betalt: false, ...k });
@@ -50,4 +50,21 @@ Deno.test("før betaling: kjøpet selv teller ikke, og et betalt kjøp nevnes f�
 Deno.test("meldingen", () => {
   lik(dublettTekst(kjop({ id: 7, nr: "600755", belop: 1234.5, betalt: true })),
     "Regningen er allerede registrert i Fiken og betalt eller lagt til utbetaling: Eksempel AS faktura 600755, 1 234,50 kr, 15.1.2026 (kjøp 7).", "tekst");
+});
+Deno.test("registrer likevel: bare når det er nummeret som er likt, og bare for kjøpet Tor så", () => {
+  const stopp = (n: Partial<NyRegning>, k: Partial<Kjop>[], likevel: number | null = null) => {
+    const s = finnStopp(ny({ nr: "600755", dato: "2026-03-15", ...n }), k.map((x, i) => kjop({ id: i + 1, nr: "600755", ...x })), likevel);
+    return s ? `${s.kjop.id}${s.likevel ? " likevel" : ""}` : "fri";
+  };
+  lik(stopp({}, [{}, { dato: "2026-02-15", betalt: true }]), "2 likevel", "tredje avdrag: det nyeste vises");
+  lik(stopp({}, [{}, { dato: "2026-02-15" }], 2), "fri", "ett trykk holder for alle avdragene");
+  lik(stopp({}, [{}, { dato: "2026-02-15" }], 1), "2 likevel", "et nyere kjøp er kommet til siden banneret");
+  lik(stopp({}, [{}], 99), "1 likevel", "flagg for et annet kjøp gjelder ikke");
+  lik(stopp({}, [{}, { dato: "2026-03-15" }], 1), "2", "forrige trykk ble ført, men svaret kom ikke");
+  lik(stopp({}, [{ dato: "2026-03-15" }], 1), "1", "samme leverandør, beløp og dato er samme regning, også med flagg");
+  lik(stopp({ sha: ["aa"] }, [{ dato: "2026-03-10", sha: ["aa"] }], 1), "1", "samme fil");
+  lik(stopp({ sha: ["aa"] }, [{ dato: "2026-02-10", sha: ["aa"] }]), "1 likevel", "samme avtale-PDF måneden etter");
+  lik(stopp({ kontakt: 11, leverandor: "Andre AS" }, [{ dato: "2026-03-15" }]), "1 likevel", "to leverandører");
+  lik(stopp({ nr: null, filer: ["Purring-600755.pdf"] }, [{}], 1), "1", "nummeret bare i filnavnet (purring)");
+  lik(stopp({ dato: undefined }, [{}], 1), "1", "uten dato");
 });

@@ -146,6 +146,8 @@ struct BokforView: View {
     @State private var fortsetter = false
     /// Fiken svarte ikke (tidsavbrudd/brutt): kjøpet kan være ført. Ingen nye forsøk før det er sjekket (feiljakt gj-b33-04)
     @State private var uvisst = false
+    /// Kjøpet dobbeltsjekken stoppet på, når det bare er nummeret som er likt – og meldingen, så knappen aldri står under en annen feil
+    @State private var likevelKjop: (id: Int, melding: String)?
     @State private var startet = false
     /// Bilaget er lest og feltene fylt ut
     @State private var lest = false
@@ -467,7 +469,7 @@ struct BokforView: View {
         .tittelInline()
         // Feil som banner øverst med Prøv igjen, lagret i app_feil (Tor 13.12.2026, gjennomgang 21.12.2026).
         // Uvisst om kjøpet ble ført: Prøv igjen fører ikke på nytt før Tor har sjekket Fiken.
-        .feilBanner($feil, sted: brev != nil ? "brev-betal" : "foring") { provIgjen() }
+        .feilBanner($feil, sted: brev != nil ? "brev-betal" : "foring", ekstra: registrerLikevel) { provIgjen() }
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button {
@@ -708,6 +710,14 @@ struct BokforView: View {
     }
 
     /// «Prøv igjen» i feilbanneret
+    /// Dobbeltsjekken stoppet fordi samme nummer er registrert fra før (avdrag, abonnement): Tor kan registrere likevel. Banneret
+    /// sier hvilket kjøp det ligner på, så trykket er godkjenningen. Serveren godtar det bare for akkurat det kjøpet.
+    /// Gjelder registreringen, aldri betalingen (Tor 22.12.2026).
+    private var registrerLikevel: BannerKnapp? {
+        guard let k = likevelKjop, k.melding == feil, klar, !sender else { return nil }
+        return BannerKnapp(tekst: "Registrer likevel", symbol: "checkmark") { Task { await bokfor(likevel: k.id) } }
+    }
+
     private func provIgjen() {
         #if REGNSKAP
         if leteFeil { leteFeil = false; leterLinjer = true; Task { await finnLinjer() }; return }
@@ -899,11 +909,12 @@ struct BokforView: View {
 
     #endif
 
-    private func bokfor() async {
+    private func bokfor(likevel: Int? = nil) async {
         guard !sender else { return }
         sender = true
         defer { sender = false }
         feil = nil
+        likevelKjop = nil
         #if REGNSKAP
         leteFeil = false
         #endif
@@ -917,6 +928,7 @@ struct BokforView: View {
         body["forfall"] = isoTekst(forfall)
         if !fakturanr.isEmpty { body["fakturanr"] = fakturanr }
         if !kid.isEmpty { body["kid"] = kid }
+        if let likevel { body["likevel_kjop"] = likevel }
         if let id = kilde.bilagId { body["document_id"] = id }
         if let id = kilde.vedleggId { body["vedlegg_id"] = id }
         // Fra Brev ligger PDF-en bare i appen: send fingeravtrykket, så serveren ser om samme fil alt er registrert
@@ -983,7 +995,9 @@ struct BokforView: View {
                 uvisst = true
                 feil = "Fiken svarte ikke i tide, så kjøpet kan være ført likevel. Sjekk i Fiken før du prøver igjen."
             } else {
-                feil = norskFeil(error)
+                let melding = norskFeil(error)
+                likevelKjop = (error as? API.Feil)?.likevelKjop.map { ($0, melding) }
+                feil = melding
             }
         }
     }

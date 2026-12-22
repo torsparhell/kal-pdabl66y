@@ -12,6 +12,9 @@ enum API {
         let errorDescription: String?
         /// HTTP-koden fra Supabase/Edge-funksjonen, når feilen er et svar derfra (gjennomgang 12.12.2026)
         var kode: Int? = nil
+        /// Dobbeltsjekken stoppet registreringen bare fordi nummeret er likt (avdrag, abonnement): kjøpet den ligner på.
+        /// Sendes tilbake som `likevel_kjop` når Tor trykker «Registrer likevel» (22.12.2026)
+        var likevelKjop: Int? = nil
     }
 
     /// Tor 16.12.2026 («hvorfor blir jeg logget ut av Regnskap jevnlig?»): ved oppstart spør ni kall samtidig etter
@@ -41,7 +44,7 @@ enum API {
             // 401: forny nøkkelen og prøv én gang til. Logg ut bare når Supabase sier at innloggingen ikke gjelder
             // lenger (det gjør vakta selv) – aldri på én 401 alene.
             if kode == 401 && !igjen { return try await send(url, body, timeout: timeout, igjen: true) }
-            throw Feil(errorDescription: feiltekst(data, kode, url), kode: kode)
+            throw Feil(errorDescription: feiltekst(data, kode, url), kode: kode, likevelKjop: likevelKjop(data, kode))
         }
         return (data, http)
     }
@@ -73,6 +76,11 @@ enum API {
     /// Går via den felles feilloggen (felles/Sources/Felles/Feillogg.swift, 17.12.2026), som også tar vare på feil uten nett.
     static func loggFeil(_ melding: String, sted: String = "regnskap") {
         Feillogg.logg(sted, melding)
+    }
+
+    static func likevelKjop(_ data: Data, _ kode: Int) -> Int? {
+        guard kode == 409, let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        return (j["likevel_kjop"] as? NSNumber)?.intValue
     }
 
     /// Feilen fra serveren som norsk tekst. Appens egne Edge-funksjoner svarer med norsk «feil»; alt annet

@@ -346,3 +346,11 @@ final class BilagskopiTester: XCTestCase {
         XCTAssertEqual([Bilagskopi.erLik(a, a), Bilagskopi.erLik(a, b), Bilagskopi.erLik(a, a + b), Bilagskopi.erLik(Data(), Data())], [true, false, false, false])
     }
 }
+
+/// «Registrer likevel» vises bare når serveren sier hvilket kjøp det gjelder
+final class RegistrerLikevelTester: XCTestCase {
+    func testKjopetFraSvaret() {
+        let med = Data(#"{"feil":"Regningen er allerede registrert","likevel_kjop":41}"#.utf8), uten = Data(#"{"feil":"Regningen er allerede registrert"}"#.utf8)
+        XCTAssertEqual([API.likevelKjop(med, 409), API.likevelKjop(uten, 409), API.likevelKjop(med, 500), API.likevelKjop(Data(), 409)], [41, nil, nil, nil])
+    }
+}

@@ -49,10 +49,10 @@ function dagerMellom(a: string | undefined, b: string | undefined): number | nul
   return isFinite(x) && isFinite(y) ? Math.abs(x - y) / 86400000 : null;
 }
 
-/** Kjøpet som alt er registrert for samme regning, ellers null. Betalte kjøp går foran, så meldingen sier det viktigste. */
-export function finnDublett(ny: NyRegning, kjop: Kjop[], unntatt: number | null = null): Kjop | null {
+/** Alle kjøpene som ser ut som samme regning */
+function alleDubletter(ny: NyRegning, kjop: Kjop[], unntatt: number | null): Kjop[] {
   const nr = rensNr(ny.nr);
-  const treff = kjop.filter((k) => {
+  return kjop.filter((k) => {
     if (k.id === unntatt) return false;
     const lev = sammeLeverandor(ny, k), belop = likeBelop(ny.belop, k.belop);
     const andre = rensNr(k.nr);
@@ -78,7 +78,34 @@ export function finnDublett(ny: NyRegning, kjop: Kjop[], unntatt: number | null 
     if (!lev) return false;
     return (!!nr && k.filer.some((f) => navnHarNr(f, ny.nr))) || (!!andre && ny.filer.some((f) => navnHarNr(f, k.nr)));
   });
-  return treff.sort((a, b) => Number(b.betalt) - Number(a.betalt) || a.id - b.id)[0] ?? null;
+}
+
+/** Kjøpet som alt er registrert for samme regning, ellers null. Betalte kjøp går foran, så meldingen sier det viktigste. */
+export function finnDublett(ny: NyRegning, kjop: Kjop[], unntatt: number | null = null): Kjop | null {
+  return alleDubletter(ny, kjop, unntatt).sort((a, b) => Number(b.betalt) - Number(a.betalt) || a.id - b.id)[0] ?? null;
+}
+
+/** Kan Tor registrere likevel (Tor 22.12.2026)? Bare når det er NUMMERET som er likt – avdrag og abonnement der avtale- eller
+ *  kundenummeret står som fakturanummer hver gang, eller samme nummer hos to leverandører. Aldri når det er samme fil, eller samme
+ *  leverandør, beløp og dato: da er det samme regning. */
+export function kanRegistreresLikevel(ny: NyRegning, k: Kjop): boolean {
+  const a = rensNr(ny.nr), b = rensNr(k.nr);
+  if (!a || !b || !sammeNr(a, b)) return false;
+  const dager = dagerMellom(ny.dato, k.dato);
+  if (dager === null) return false;
+  if (dager < 25 && ny.sha.some((h) => h && k.sha.includes(h))) return false;
+  return !(dager === 0 && likeBelop(ny.belop, k.belop) && sammeLeverandor(ny, k));
+}
+
+/** Før en REGISTRERING (aldri betaling): kjøpet som stopper den, og om Tor kan registrere likevel. `likevel` er kjøpet Tor så i banneret da
+ *  han trykket. Er det kommet et nyere kjøp med samme nummer siden (også fra hans eget forrige trykk), stoppes det på nytt. */
+export function finnStopp(ny: NyRegning, kjop: Kjop[], likevel: number | null = null): { kjop: Kjop; likevel: boolean } | null {
+  const alle = alleDubletter(ny, kjop, null);
+  const sikre = alle.filter((k) => !kanRegistreresLikevel(ny, k));
+  if (sikre.length) return { kjop: finnDublett(ny, sikre)!, likevel: false };
+  // Det nyeste kjøpet i Fiken: med tolv avdrag skal Tor trykke én gang, ikke tolv
+  const nyest = alle.sort((a, b) => b.id - a.id)[0];
+  return !nyest || nyest.id === likevel ? null : { kjop: nyest, likevel: true };
 }
 
 const kr = (x: number) => x.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, " ").replace(".", ",") + " kr";

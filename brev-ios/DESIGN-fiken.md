@@ -8,6 +8,7 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 - **Hytteregninger** (21.12): regning for Lillebu/Granholtet foreslås sendt videre til hyttekomiteen – merket «Til Lillebu» på raden og hyttekortet i e-posten (samme kort og sending som EHF videre, vedleggene fra e-posten). Regninger fra/for Fiken (Fiken AS) går alltid til foreningens Fiken.
 - **Fiken-kortet** øverst i e-poster med bilag: «Send til Fiken». Utlegg med kvitteringer sendes bare til Fiken og merkes som søknad – Brev viser ingen linjer, kontoer eller beløp; Regnskap gjør det til ett kjøp.
 - **«Betal i Fiken»**: rad under Fiken-kortet for vanlige fakturaer. Arket er SAMME side som «Bokfør kjøp» i Regnskap (`felles/Regnskap/BokforView.swift`) – aldri en kopi. Etterpå Fikens side for kjøpet; status i tittelfeltet. Mac har samme rad og ark, uten «Fortsett i Regnskap».
+- **«Registrer likevel»** i banneret i «Betal i Fiken» (0.243): som i Regnskap, se `regnskap-ios/DESIGN.md`.
 - **Fila i «Betal i Fiken»** vises som i Regnskap (`FilVisning` → `BilagFilVisning`, felles/Regnskap/EHFVisning.swift, 0.183): EHF/XML som lesbar faktura med «Vis rå fil» nederst, «Del» øverst i søylen (Mac: verktøylinja).
 - **Aritma-innlogging:** nøkkel i søylen på Fiken-siden, lagret i nøkkelringen per app, uten Face ID.
 - Skannede fakturaer uten tekst fanges også opp (11.12). Bilag sendes med logisk navn som emne, ett bilag per e-post.

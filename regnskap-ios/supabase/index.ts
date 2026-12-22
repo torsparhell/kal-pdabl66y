@@ -4,7 +4,8 @@
 //   dokument        – bilaget i Fiken-innboksen (PDF/bilde)
 //   vedlegg         – et e-postvedlegg fra innsamlingen
 //   send_til_innboks – laster et e-postvedlegg opp i Fiken-innboksen
-//   bokfor_kjop     – bokfører et kjøp med bilaget (og fjerner bilaget fra Fiken-innboksen). Stopper når regningen er registrert fra før
+//   bokfor_kjop     – bokfører et kjøp med bilaget (og fjerner bilaget fra Fiken-innboksen). Stopper når regningen er registrert fra før.
+//                     likevel_kjop: kjøpet Tor så i banneret da han trykket «Registrer likevel» (bare når det er nummeret som er likt)
 //   betaling_sjekk  – er samme regning registrert på et annet kjøp? Kalles før utbetaling (dublett.ts)
 //   lag_faktura     – lager en ferdig faktura (ikke sendt)
 //   send_faktura    – sender en faktura til kunden
@@ -26,7 +27,7 @@
 import postgres from "npm:postgres@3.4.5";
 import { PDFDocument, StandardFonts, rgb } from "npm:pdf-lib@1.17.1";
 import * as XLSX from "npm:@e965/xlsx@0.20.3";
-import { dublettTekst, finnDublett, type Kjop, type NyRegning } from "./dublett.ts";
+import { dublettTekst, finnDublett, finnStopp, type Kjop, type NyRegning } from "./dublett.ts";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 4 });
 const SUPA = Deno.env.get("SUPABASE_URL")!;
@@ -40,7 +41,7 @@ const cors = {
 };
 const json = (d: unknown, status = 200) =>
   new Response(JSON.stringify(d), { status, headers: { ...cors, "content-type": "application/json; charset=utf-8" } });
-class Feil extends Error { constructor(m: string, public status = 400) { super(m); } }
+class Feil extends Error { constructor(m: string, public status = 400, public mer?: Record<string, unknown>) { super(m); } }
 /** Dagens dato i norsk tid (ÅÅÅÅ-MM-DD). toISOString() er UTC og ga gårsdagens dato mellom midnatt og kl. 01/02 (feiljakt gj-b35-10). */
 const osloDato = (d = new Date()) => d.toLocaleDateString("sv-SE", { timeZone: "Europe/Oslo" });
 
@@ -234,8 +235,16 @@ function somKjop(k: any, hasher: Map<string, string>): Kjop & { vedlegg: { uuid:
 
 /** Samme regning registrert fra før (dublett.ts)? Kjøp fra samme leverandør med samme beløp som er så nye at innholdet i vedlegget ikke
  *  er lest ennå, leses nå (høyst fem). */
-async function registrertFraFor(ny: NyRegning, dato: string, unntatt: number | null = null): Promise<Kjop | null> {
-  return await finnMedInnhold(ny, await alleKjop(dato), unntatt);
+async function registrertFraFor(ny: NyRegning, dato: string, likevel: number | null): Promise<ReturnType<typeof finnStopp>> {
+  const alle = await alleKjop(dato);
+  const stopp = finnStopp(ny, alle, likevel);
+  if ((stopp && !stopp.likevel) || !ny.sha.length) return stopp;
+  // Bare nummeret er likt, eller ingenting: les vedleggene som ikke er lest, før Tor får «Registrer likevel». Er det samme fil, er det samme regning.
+  const nr = alle.filter((k) => finnDublett(ny, [k])).sort((a, b) => b.id - a.id).slice(0, 3);
+  const belop = alle.filter((k) => k.kontakt === ny.kontakt && Math.abs(k.belop - ny.belop) < 0.005 && !nr.includes(k)).slice(-5);
+  const lest = [...nr, ...belop].filter((k) => k.vedlegg.length);
+  for (const k of lest) await lesInnhold(k);
+  return lest.length ? finnStopp(ny, alle, likevel) : stopp;
 }
 
 /** Leser innholdet i vedlegg som ikke er lest ennå (høyst tre per kjøp). Går det ikke, er nummeret alt sjekket. */
@@ -326,7 +335,7 @@ async function bokforKjop(b: any) {
   // Samme regning registrert fra før – i appen, i Brev eller rett i Fiken? Da lages ikke et kjøp til (feiljakt 2026-12-22-ko4-regnskap-7)
   if (b.kontakt_id) {
     const [k] = await sql`select navn from fiken.kontakter where contact_id = ${Number(b.kontakt_id)}`;
-    let finnes: Kjop | null;
+    let finnes: ReturnType<typeof finnStopp>;
     try {
       finnes = await registrertFraFor({
         kontakt: Number(b.kontakt_id), leverandor: k?.navn ?? null, nr: b.fakturanr ? String(b.fakturanr) : null,
@@ -334,12 +343,14 @@ async function bokforKjop(b: any) {
         filer: [fil?.filnavn ?? String(b.filnavn ?? "")].filter(Boolean),
         sha: fil ? [await sha256(fil.bytes)] : /^[0-9a-f]{64}$/.test(String(b.sha256 ?? "")) ? [String(b.sha256)] : [],
         dato: String(b.dato),
-      }, String(b.dato));
+      }, String(b.dato), Number(b.likevel_kjop) || null);
     } catch (e) {
       // 424, ikke 5xx: ingenting er sendt til Fiken, så appen skal ikke si at kjøpet kan være ført
       throw new Feil(`Fikk ikke sjekket om regningen er registrert fra før. Ingenting er registrert, prøv igjen. (${(e as Error).message})`, 424);
     }
-    if (finnes) throw new Feil(dublettTekst(finnes), 409);
+    // Er det bare nummeret som er likt (avdrag, abonnement), får appen kjøpets id og viser «Registrer likevel». Trykket sender id-en tilbake
+    // som likevel_kjop, og den gjelder bare akkurat det kjøpet (Tor 22.12.2026). Betaling har ingen slik vei (betaling_sjekk).
+    if (finnes) throw new Feil(dublettTekst(finnes.kjop), 409, finnes.likevel ? { likevel_kjop: finnes.kjop.id } : undefined);
   }
   const r = await fiken("purchases", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const kjopId = idFraLocation(r);
@@ -900,6 +911,6 @@ Deno.serve(async (req) => {
     }
   } catch (e) {
     const f = e instanceof Feil ? e : new Feil((e as Error).message ?? "Ukjent feil", 500);
-    return json({ feil: f.message }, f.status);
+    return json({ feil: f.message, ...f.mer }, f.status);
   }
 });
