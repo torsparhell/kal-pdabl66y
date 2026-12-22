@@ -129,9 +129,17 @@ enum Søketreff {
 /// Brev slår den opp på Message-ID i indeksen, så treffet vises og arkiveres som alle andre.
 struct EksterntTreff: Sendable, Equatable {
     var messageID: String
+    /// Mappene e-posten ligger i (Gmail: etikettene). Trengs når den ligger i en egen mappe Brev ikke har i indeksen
+    var mapper: [String] = []
+
+    /// De nyeste treffene som ikke ligger i indeksen på enheten, og må finnes på serveren for å kunne vises og åpnes
+    static func mangler(_ treff: [EksterntTreff], funnet: [MailItem], høyst: Int = 60) -> [EksterntTreff] {
+        let har = Set(funnet.compactMap(Søketreff.messageID))
+        return Array(treff.filter { t in Søketreff.messageID(t.messageID).map { !har.contains($0) } ?? false }.prefix(høyst))
+    }
 }
 
-/// En ekstra søkekilde. Brukes av `VisningSok` (søketjenesten på PC-en til Tor), som er av til den har fått en adresse.
+/// En ekstra søkekilde. Brukes av `VisningSok` (søketjenesten på PC-en til Tor), som er av til Tor har skannet koden på PC-en.
 /// Kilden svarer med de nyeste treffene først, kaster feil når den ikke er tilgjengelig, og stopper når oppgaven avbrytes.
 protocol Søkekilde: Sendable {
     var navn: String { get }
@@ -140,5 +148,5 @@ protocol Søkekilde: Sendable {
 
 enum Søkekilder {
     /// Spørres samtidig med serverne og slås sammen uten doble. Er en kilde av eller nede, merkes det ikke.
-    static let ekstra: [any Søkekilde] = [VisningSok()]
+    static let ekstra: [any Søkekilde] = [VisningSok.delt]
 }

@@ -134,7 +134,9 @@ $ut = Installer "sok" 6>&1 | Out-String
 Write-Host $ut
 Krev ((Test-Path "$prove\skjerm.txt") -and $ut -match "Ferdig. Du kan lukke vinduet") "hele linja til Tor virker, og koden vises"
 Krev (-not $ut.Contains($n) -and -not $ut.Contains($vert)) "nøkkelen og adressen står ikke som tekst i vinduet"
-Krev (-not (Get-ChildItem "$rot\logg" -Recurse -File | Select-String -SimpleMatch $n -Quiet)) "nøkkelen står ikke i loggen"
+# Teller treff: -Quiet gir ett svar per fil i PowerShell 5.1, og en liste med to «False» regnes som sann
+$treff = @(Get-ChildItem "$rot\logg", "$rot\oppsett.json" -Recurse -File | Select-String -SimpleMatch -Pattern $n | ForEach-Object { $_.Filename })
+Krev ($n.Length -ge 32 -and $treff.Count -eq 0) "nøkkelen står ikke i loggen"
 [IO.File]::WriteAllText("$prove\fasit.py", "import sys`nfrom epostkopi import tailnett as t`nsys.exit(open(sys.argv[1], encoding='utf-8').read() != '\n'.join(t.tegn(t.innhold('https://$vert', sys.argv[2]))))")
 & $py "$prove\fasit.py" "$prove\skjerm.txt" $n
 Krev ($LASTEXITCODE -eq 0) "koden inneholder adressen og nøkkelen"

@@ -216,7 +216,7 @@ final class EpostindeksTester: XCTestCase {
 
 /// Søketjenesten på Visning. Svaret er det den ekte tjenesten (epostkopi) ga på oppdiktet e-post 22.12.2026.
 final class VisningSokTester: XCTestCase {
-    private let på = VisningSok.Oppsett(på: true, adresse: "https://visning.test", nøkkel: "hemmelig")
+    private let på = VisningSok.Oppsett(på: true, adresse: "https://visning.prove1234.ts.net", nøkkel: "hemmelig")
     private let svar = """
     {"treff": [{"messageId": "prove-60@example.com", "konto": "sparhell", "dato": 1705184000, "fra": "Kari Prøve <kari@example.com>", "emne": "Faktura for strøm", "utdrag": "Hei", "vedlegg": ["regning.pdf"], "steder": [{"konto": "sparhell", "mapper": ["INBOX"], "iPostkassen": true}]},
      {"messageId": null, "steder": [{"iPostkassen": true}]}, {"messageId": "slettet@example.com", "steder": [{"iPostkassen": false}]}], "neste": null, "ms": 1}
@@ -227,14 +227,14 @@ final class VisningSokTester: XCTestCase {
         let s = svar
         FalsktNett.sett { _ in (200, s) }
         let t = try await kilde(på).søk(MailSearchQuery("lynving \"for strøm\" fra:kari+liste@test.no"), kontoer: [], høyst: 250)
-        XCTAssertEqual(t, [EksterntTreff(messageID: "prove-60@example.com")], "uten Message-ID og slettet i postkassen vises ikke")
+        XCTAssertEqual(t, [EksterntTreff(messageID: "prove-60@example.com", mapper: ["INBOX"])], "uten Message-ID og slettet i postkassen vises ikke")
         let u = try XCTUnwrap(FalsktNett.kall.first?.url.absoluteString)
-        XCTAssertEqual(u, "https://visning.test/sok?q=lynving%20%22for%20str%C3%B8m%22%20fra:kari%2Bliste@test.no&maks=200")
+        XCTAssertEqual(u, "https://visning.prove1234.ts.net/sok?q=lynving%20%22for%20str%C3%B8m%22%20fra:kari%2Bliste@test.no&maks=200")
     }
     func testAvSpørAldri() async {
         FalsktNett.sett { _ in (200, "{\"treff\":[]}") }
         var av = på; av.på = false
-        var åpen = på; åpen.adresse = "http://visning.test"
+        var åpen = på; åpen.adresse = "http://visning.prove1234.ts.net"
         for o in [nil, av, åpen] {
             let t = try? await kilde(o).søk(MailSearchQuery("hei"), kontoer: [], høyst: 10); XCTAssertNil(t)
         }
@@ -247,6 +247,76 @@ final class VisningSokTester: XCTestCase {
         XCTAssertLessThan(Date().timeIntervalSince(start), 1.5)
         t = try? await k.søk(MailSearchQuery("hei"), kontoer: [], høyst: 10); XCTAssertNil(t)
         XCTAssertEqual(FalsktNett.kall.count, 1, "ikke spurt på nytt før det har gått et minutt")
+    }
+
+    /// Nøkkelen og søkeordene skal bare kunne gå til en maskin i Tailscale-nettet, kryptert
+    func testBareAdresserITailscale() {
+        for a in ["https://visning.prove1234.ts.net", "https://pi-4.yak-bebop.ts.net:8443"] { XCTAssertNotNil(VisningSok.godkjent(a), a) }
+        for a in ["http://visning.prove1234.ts.net", "https://visning.no", "https://ts.net", "https://a.ts.net", "https://evil.com/visning.prove1234.ts.net",
+                  "https://visning.prove1234.ts.net@evil.com", "https://meg:pass@visning.prove1234.ts.net", "https://visning.prove1234.ts.net.evil.com",
+                  "https://visning.prove1234.ts.net/sti", "https://visning.prove1234.ts.net?a=b", "https://evil.com#.a.ts.net", "https://evil.com\\.a.ts.net",
+                  "https://127.0.0.1", "http://localhost:8765", "https://visning.prove1234.ts.net\n", " https://visning.prove1234.ts.net", "brev://visning.prove1234.ts.net", ""] {
+            XCTAssertNil(VisningSok.godkjent(a), a)
+            XCTAssertNil(VisningSok.Oppsett(på: true, adresse: a, nøkkel: "x").url, a)
+        }
+    }
+    func testKoden() {
+        let n = String(repeating: "aZ_-", count: 10)
+        func kode(_ a: String, _ n: String, _ v: Int = 1) -> String { "{\"epostkopi\":\(v),\"adresse\":\"\(a)\",\"nokkel\":\"\(n)\"}" }
+        let god = "https://visning.prove1234.ts.net"
+        XCTAssertEqual(VisningSok.tolkKode(kode(god, n)), .init(på: true, adresse: god, nøkkel: n))
+        for k in [kode("https://evil.com", n), kode("http://visning.prove1234.ts.net", n), kode(god, "kort"), kode(god, n + "\\n"), kode(god, n, 2), "", "hei", god,
+                  "{\"epostkopi\":1}", String(kode(god, n).dropLast(3)), kode(god, String(repeating: "a", count: 5000))] { XCTAssertNil(VisningSok.tolkKode(k), k) }
+    }
+    func testStatusenTilInnstillinger() async {
+        FalsktNett.sett { k in XCTAssertEqual(k.sti, "/helse"); return (200, "{\"ok\":true,\"antall\":5,\"skal\":9,\"sist\":null}") }
+        var k = await kilde(på).sjekk(); XCTAssertEqual(k, .koblet(klare: 5, alle: 9))
+        FalsktNett.sett { _ in (503, "{}") }; k = await kilde(på).sjekk(); XCTAssertEqual(k, .lagerIndeks)
+        FalsktNett.sett { _ in (401, "{}") }; k = await kilde(på).sjekk(); XCTAssertEqual(k, .feilNøkkel)
+        FalsktNett.utenNett(); k = await kilde(på).sjekk(); XCTAssertEqual(k, .ingen)
+        var av = på; av.på = false
+        k = await kilde(av).sjekk(); XCTAssertNil(k)
+        k = await kilde(nil).sjekk(); XCTAssertNil(k)
+    }
+    func testKontaktenApnesNaarTorTrykkerISokefeltet() async throws {
+        let k = kilde(på)
+        FalsktNett.utenNett()
+        await k.varm()
+        FalsktNett.sett { _ in (200, "{\"treff\":[]}") }
+        let t = try? await k.søk(MailSearchQuery("hei"), kontoer: [], høyst: 10)
+        XCTAssertNil(t); XCTAssertTrue(FalsktNett.kall.isEmpty, "PC-en er av: søket spør den ikke")
+        await k.glem()
+        let u = try await k.søk(MailSearchQuery("hei"), kontoer: [], høyst: 10); XCTAssertEqual(u, [])
+    }
+    func testTreffSomManglerIIndeksen() {
+        let treff = (1...80).map { EksterntTreff(messageID: "T\($0)@t.no", mapper: ["Arkiv/Møter"]) }
+        let m = EksterntTreff.mangler(treff, funnet: [epost(1, mid: "<t1@t.no>"), epost(3, mid: "<t3@t.no>")])
+        XCTAssertEqual(m.prefix(2).map(\.messageID), ["T2@t.no", "T4@t.no"], "nyeste først, uten dem telefonen alt har")
+        XCTAssertEqual(m.count, 60)
+    }
+    /// Hele veien: ordet står bare i et vedlegg (indeksen på enheten har det ikke), og søket viser e-posten likevel.
+    /// Er PC-en av, gir det samme søket det samme som før
+    @MainActor func testVedleggstreffBlirEnRad() async throws {
+        let konto = Account.gmail()
+        let lager = AccountStore()
+        lager.upsert(konto)
+        defer { lager.delete(konto); VisningSok.lagre(nil) }
+        let e = epost(7, "Gammel kontrakt", mid: "<vedlegg@t.no>", konto: konto.id, mappe: alt)
+        await Epostindeks.delt.leggTil([.init(item: e, rolle: "archive")])
+        let s = MailStore(accounts: lager, settings: SettingsStore())
+        VisningSok.lagre(på); await VisningSok.delt.glem()
+        FalsktNett.utenNett()
+        await s.search("lynvingen", scope: .all)
+        XCTAssertEqual(s.searchResults.map(\.id), [], "PC-en er av")
+        await VisningSok.delt.glem()
+        FalsktNett.sett { k in
+            guard k.url.host == "visning.prove1234.ts.net" else { throw URLError(.notConnectedToInternet) }
+            return (200, "{\"treff\":[{\"messageId\":\"vedlegg@t.no\",\"steder\":[{\"konto\":\"gmail\",\"mapper\":[],\"iPostkassen\":true}]}]}")
+        }
+        await s.search("lynvingen", scope: .all, force: true)
+        XCTAssertEqual(s.searchResults.map(\.id), [e.id])
+        XCTAssertEqual(s.item(e.id)?.folder, alt, "raden kan åpnes: riktig konto, mappe og UID")
+        await Epostindeks.delt.fjern(konto: konto.id, mappe: alt, uider: [7])
     }
 }
 

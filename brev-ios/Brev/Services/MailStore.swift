@@ -466,6 +466,7 @@ final class MailStore: ObservableObject {
         for konto in accounts.active where accountFilter == nil || konto.id == accountFilter {
             if let g = gmailTjeneste(for: konto) { Task { await g.varm() } }
         }
+        Task { await VisningSok.delt.varm() }
         Task { await updateSearchIndex() }
     }
 
@@ -573,31 +574,40 @@ final class MailStore: ObservableObject {
         }
         // Svarte ikke en konto (uten nett), er svaret ikke ferskt: neste gang du søker på det samme, spørres serveren igjen
         var ufullstendig = false
-        await withTaskGroup(of: (treff: [MailItem], ok: Bool).self) { group in
+        await withTaskGroup(of: (treff: [MailItem], ok: Bool, mangler: [EksterntTreff]).self) { group in
             for konto in wanted {
                 let svc = søkeTjeneste(for: konto), gmail = gmailTjeneste(for: konto)
-                group.addTask { await Self.søkPåServer(query, hvor, konto: konto, svc, gmail) }
+                group.addTask {
+                    let svar = await Self.søkPåServer(query, hvor, konto: konto, svc, gmail)
+                    return (svar.treff, svar.ok, [])
+                }
             }
-            // Ekstra søkekilder (Visning, av til Tor har valgt tilgang). Er kilden nede, betyr det ingenting for resten
+            // Ekstra søkekilder (e-postkopien på Visning, når Tor har koblet den til). Er kilden nede, betyr det ingenting for resten
             let ider = Set(wanted.map(\.id)), tjenester = wanted.map { søkeTjeneste(for: $0) }, bareInnOgArkiv = hvor == .innboksOgArkiv, adresser = wanted.map(\.email)
+            @Sendable func riktigSted(_ funnet: [MailItem]) -> [MailItem] {
+                bareInnOgArkiv ? funnet.filter { $0.folder == "INBOX" || Self.isArchived($0) } : funnet
+            }
             if scope == .all || hvor == .innboksOgArkiv {
                 for kilde in Søkekilder.ekstra {
                     group.addTask {
-                        guard let treff = try? await kilde.søk(query, kontoer: adresser, høyst: Self.searchLimit), !treff.isEmpty else { return ([], true) }
-                        var funnet = await Epostindeks.delt.poster(messageIDer: treff.map(\.messageID), kontoer: ider)
-                        // Ikke i indeksen på enheten ennå: finn de nyeste av dem på serveren
-                        let har = Set(funnet.compactMap(Søketreff.messageID))
-                        let mangler = Array(treff.map(\.messageID).filter { m in Søketreff.messageID(m).map { !har.contains($0) } ?? false }.prefix(20))
-                        if !mangler.isEmpty {
-                            for t in tjenester where !Task.isCancelled { funnet += await t.finnISamtale(messageIDs: mangler, rot: nil) }
+                        let treff: [EksterntTreff]
+                        do { treff = try await kilde.søk(query, kontoer: adresser, høyst: Self.searchLimit) } catch {
+                            // Av eller i pause er som vanlig. Rakk den ikke fram nå, spørres den når du søker på det samme igjen
+                            let f = error as? VisningSok.Feil
+                            return ([], f == .av || f == .pause, [])
                         }
-                        return (bareInnOgArkiv ? funnet.filter { $0.folder == "INBOX" || Self.isArchived($0) } : funnet, true)
+                        let funnet = await Epostindeks.delt.poster(messageIDer: treff.map(\.messageID), kontoer: ider)
+                        return (riktigSted(funnet), true, EksterntTreff.mangler(treff, funnet: funnet))
                     }
                 }
             }
-            for await svar in group {
+            while let svar = await group.next() {
                 if !svar.ok { ufullstendig = true }
                 visTreff(svar.treff)
+                // Det som ikke er i indeksen på enheten ennå, finnes på serveren etterpå. De andre treffene venter ikke på det
+                if !svar.mangler.isEmpty, searchKey == key, !Task.isCancelled {
+                    for t in tjenester { group.addTask { (riktigSted(await t.finnTreff(svar.mangler)), true, []) } }
+                }
             }
         }
         guard searchKey == key else { return }
