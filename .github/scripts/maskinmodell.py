@@ -10,7 +10,7 @@ Feilene som ble rettet 22.12.2026 (ti prøvebygg sto i over en time hos GitHub m
   * Alle appene i et prøvebygg fikk samme tid, og tiden for én app ble brukt på hele kjøringen. Nå: tid per app og maskin,
     og appene i én kjøring går etter hverandre på samme Mac. Kjøringen kan deles mellom Macen og GitHub.
 """
-import datetime as dt, json, os, statistics, urllib.error, urllib.request
+import datetime as dt, json, os, statistics, time, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 GITHUB_TAK = 5          # så mange Mac-jobber kjører GitHub samtidig for kontoen (målt 15.–22.12.2026)
@@ -76,6 +76,7 @@ def fordel(jobber, mac_ledig, github_ledig, ko):
 
 API = "https://api.github.com/repos/" + os.environ.get("REPO", "torsparhell/kal-pdabl66y")
 _husket = {}
+_stengt = {"til": 0.0}
 
 
 def hent(sti, runner=False):
@@ -146,8 +147,14 @@ def hvilken(wf, jobb):
 
 def macer():
     """Mac-runnerne som er på nett, spurt direkte. Kan feile på grensen: se macer_fra_jobber."""
-    return [r for r in hent("/actions/runners?per_page=100", runner=True)["runners"]
-            if r["name"].startswith("torsmbp") and r["status"] == "online"]
+    if time.time() < _stengt["til"]:
+        raise RuntimeError("runner-lista svarte nei for litt siden")
+    try:
+        alle = hent("/actions/runners?per_page=100", runner=True)["runners"]
+    except Exception:
+        _stengt["til"] = time.time() + 600      # ikke bruk flere kall på en grense som er nådd
+        raise
+    return [r for r in alle if r["name"].startswith("torsmbp") and r["status"] == "online"]
 
 
 def macer_fra_jobber(t):
