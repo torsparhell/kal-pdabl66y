@@ -1,4 +1,5 @@
 import SwiftUI
+import Felles
 #if os(macOS)
 import UniformTypeIdentifiers
 #endif
@@ -848,7 +849,7 @@ struct OpptakStripe: View {
                     Button((s.nr.map { "Sak \($0): " } ?? "") + s.tittel) { o.viErHer(s) }
                 }
             } label: {
-                Label(sisteSak.map { "Vi er her: \($0)" } ?? "Vi er her: velg sak", systemImage: "mappin.and.ellipse")
+                KnappEtikett(tekst: sisteSak.map { "Vi er her: \($0)" } ?? "Vi er her: velg sak", symbol: "mappin.and.ellipse", hoyde: 22)
             }
             .menuStyle(.button).buttonStyle(.bordered).tint(.white).fixedSize()
             Menu {
@@ -859,7 +860,7 @@ struct OpptakStripe: View {
                 Divider()
                 Button("Legg til navn", systemImage: "person.badge.plus") { nyttNavn = ""; visNyttNavn = true }
             } label: {
-                Label(o.taler.map { "\($0) snakker" } ?? "Hvem snakker", systemImage: "person.wave.2")
+                KnappEtikett(tekst: o.taler.map { "\($0) snakker" } ?? "Hvem snakker", symbol: "person.wave.2", hoyde: 22)
             }
             .menuStyle(.button).buttonStyle(.bordered).tint(.white).fixedSize()
             Spacer(minLength: 8)
