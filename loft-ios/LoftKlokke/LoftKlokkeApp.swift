@@ -37,7 +37,7 @@ final class KlokkeOkt: NSObject, ObservableObject, WCSessionDelegate, HKLiveWork
     @Published var planReps = 0
     @Published var sett = 0
     @Published var av = 0
-    @Published var hvileSlutt: Date?
+    @Published var hvileSlutt: Date? { didSet { if hvileSlutt != oldValue { hvilTelling() } } }
     @Published var puls: Int?
     @Published var telt = 0
     @Published var trener = false
@@ -129,6 +129,23 @@ final class KlokkeOkt: NSObject, ObservableObject, WCSessionDelegate, HKLiveWork
         bevegelse.startDeviceMotionUpdates(to: .main) { [weak self] m, _ in
             guard let m else { return }
             MainActor.assumeIsolated { self?.nyBevegelse(m) }
+        }
+    }
+
+    /// Bevegelsen leses ikke i hvilen – der telles det uansett ikke (yt-loft-1: 50 målinger i sekundet gjennom hele økta)
+    private var tellingVenter: Task<Void, Never>?
+    private func hvilTelling() {
+        tellingVenter?.cancel(); tellingVenter = nil
+        guard trener else { return }
+        if let slutt = hvileSlutt, slutt > Date() {
+            bevegelse.stopDeviceMotionUpdates()
+            tellingVenter = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(max(0, slutt.timeIntervalSinceNow)))
+                guard !Task.isCancelled, let self, self.trener else { return }
+                self.startTelling()
+            }
+        } else if !bevegelse.isDeviceMotionActive {
+            startTelling()
         }
     }
 

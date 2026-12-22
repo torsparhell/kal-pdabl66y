@@ -45,8 +45,7 @@ final class Klokke: NSObject, WCSessionDelegate {
         if let h = lager?.hvileSlutt { d["hvileSlutt"] = h.timeIntervalSince1970 }
         // Likt det klokka fikk sist: ikke send på nytt (ytelsesgjennomgang 22.12.2026, yt-loft-1)
         if let s = sistSendt, (d as NSDictionary).isEqual(to: s) { return }
-        sistSendt = d
-        try? WCSession.default.updateApplicationContext(d)
+        do { try WCSession.default.updateApplicationContext(d); sistSendt = d } catch { sistSendt = nil }
         if WCSession.default.isReachable { WCSession.default.sendMessage(d, replyHandler: nil, errorHandler: nil) }
     }
 
@@ -74,7 +73,7 @@ final class Klokke: NSObject, WCSessionDelegate {
     }
 
     nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
-        Task { @MainActor in self.send() }
+        Task { @MainActor in self.sistSendt = nil; self.send() }
     }
     nonisolated func sessionDidBecomeInactive(_ session: WCSession) {}
     nonisolated func sessionDidDeactivate(_ session: WCSession) { session.activate() }
