@@ -329,6 +329,12 @@ jobs:
       - name: Send svaret til Elisabeth
         if: always() && steps.sjekk.outputs.stopp != '1' && hashFiles('ut/svar.json') != ''
         run: |
+          MANGLER=$(grep -v '^$' ut/mangler-ids 2>/dev/null | jq -Rsc 'split("\n") | map(select(. != ""))'); [ -n "$MANGLER" ] || MANGLER='[]'
+          # Mangler det noe i et ønske, blir meldingen stående som «ny» (22.12.2026), så neste kjøring tar resten.
+          jq -c --argjson m "$MANGLER" 'if ($m | index("alle")) then .ids = [] else .ids = ((.ids // []) - $m) end' ut/svar.json > ut/svar-ny.json && mv ut/svar-ny.json ut/svar.json
+          if [ "${{ steps.sjekk.outputs.tom }}" = "1" ] && [ "$MANGLER" != "[]" ]; then
+            echo "Ingen endring, og kontrollen sier at noe mangler: sender ikke noe svar (ønsket står i kø)."; exit 0
+          fi
           # Feilsvar når det fantes en endring, men bygget ikke ble grønt (også når push eller bygg ble hoppet over).
           if [ "${{ steps.sjekk.outputs.tom }}" != "1" ] && [ "${{ steps.bygg.outcome }}" != "success" ]; then
             UID_=$(jq -r .user_id ut/svar.json)
@@ -340,6 +346,10 @@ jobs:
           else
             # Ny versjon bygget: trening-agent sender bare «ny oppdatering – hent den» (Tor 03.12.2026).
             # Hva som er nytt får hun først når den er installert (patchnotes-boblen i appen).
+            # Først nå er det sant at appen har det nye: oppdater beskrivelsen live-Claude bruker (22.12.2026).
+            if [ -s ut/beskrivelse.json ]; then
+              curl -sS -X POST "$AGENT_URL" -H "content-type: application/json" -H "x-vaner-nokkel: $TRENING_AGENT_NOKKEL" --data-binary @ut/beskrivelse.json || true
+            fi
             NY=""
             if [ "${{ steps.sjekk.outputs.tom }}" != "1" ]; then
               NY=$(grep -oE 'versionName = "[^"]+"' "${{ steps.sjekk.outputs.app }}-android/app/build.gradle.kts" | cut -d'"' -f2)

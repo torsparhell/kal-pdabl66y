@@ -18,6 +18,13 @@ Det eneste du skriver er `<mappa>/kontroll.json` (mappa står i prompten). Kontr
 **Henviser en ny melding til et tidligere ønske (15.12.2026).** «Prøv igjen», «hvor langt har du kommet?», «er den ferdig?» o.l. er ikke
 egne krav, men peker på et ønske lenger opp i tråden som ikke er levert (det kom aldri en «ny oppdatering» etter det). Da er kravene
 hennes egne ord i DET ønsket – også når den meldingen ikke lenger har status `ny`. Null krav er bare riktig når tråden ikke har noe ulevert ønske.
+**Klager og glemte ønsker (22.12.2026).** Skriver hun at noe mangler, ikke virker eller ikke ble som hun ba om, er kravene hver del av det
+opprinnelige ønsket hun viser til, også når det kom en «ny oppdatering» etter det. En oppdatering er ikke bevis for at alt ble laget:
+det er bare koden og testen. Se også om en tidligere melding i tråden inneholder et tydelig ønske som verken ble bygget eller avklart.
+Sett `melding_id` til den nye meldingen (status `ny`) som utløste kravet, så den blir stående til kravet er oppfylt.
+**Det Claude lovet, teller også (22.12.2026).** Les live-svaret Claude ga henne rett etter ønsket. Alt konkret det sa skulle lages, er krav på
+linje med hennes egne ord. Underoppgavene 19.12 ble bygget med færre poeng enn hun fikk beskjed om, og ingen kontroll så det.
+Sier løftet noe annet enn det hun ba om, gjelder hennes ord.
 3. For hvert krav: finn beviset i endringen (`git diff <startpunkt>..HEAD -- vaner-android/`, startpunktet står i prompten).
    - Finnes koden som gjør akkurat dette, og kan hun nå den fra appstart (knapp/meny som faktisk vises)?
    - Finnes en test i `Funksjonstester.kt` som er lagt til eller endret i denne endringen og prøver akkurat dette kravet?

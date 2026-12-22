@@ -7,13 +7,18 @@
 #   vaner.sh behandlet '{"user_id":"<uuid>","ids":["<uuid>"]}'
 #   vaner.sh ctx '{"linje":"30.11.2026: …"}'
 #   vaner.sh godkjenning '{"kort":"…","tittel":"…","hva":"…"}'
-#   vaner.sh data_hent '{"user_id":"<uuid>"}'   /  vaner.sh data_lagre '{"user_id":"<uuid>","oppdatert":"<fra data_hent>","data":{…}}'
+#   vaner.sh data_hent '{"user_id":"<uuid>"}'   /  vaner.sh data_lagre '{"user_id":"<uuid>","melding_id":"<id>","oppdatert":"<fra data_hent>","data":{…}}'
 #   (data_lagre avvises med 409 hvis kontoen er endret siden data_hent – hent på nytt.)
 #   vaner.sh beskrivelse '{"tekst":"…"}'
 set -euo pipefail
 H="${1:?handling mangler}"; EKSTRA="${2:-{\}}"
 : "${VANER_AGENT_NOKKEL:?VANER_AGENT_NOKKEL mangler}"
 BODY=$(jq -c --arg h "$H" '. + {handling: $h}' <<<"$EKSTRA")
+# Beskrivelsen av appen (det live-Claude sier at appen har) sendes først når oppdateringen er ute (22.12.2026): før ble den
+# skrevet før bygget, så live-Claude kunne si at noe fantes selv om leveringen stoppet. Publiseringen sender fila.
+if [ "$H" = "beskrivelse" ] && [ -n "${UT:-}" ] && [ -d "${UT:-}" ]; then
+  printf '%s' "$BODY" > "$UT/beskrivelse.json"; echo '{"ok":true,"venter":"sendes når oppdateringen er ute"}'; exit 0
+fi
 curl -sS -X POST "https://oqdjxiokzjepznvhbvkn.supabase.co/functions/v1/vaner-agent" \
   -H "content-type: application/json" -H "x-vaner-nokkel: $VANER_AGENT_NOKKEL" --data-binary "$BODY"
 echo

@@ -9,8 +9,11 @@ Stoler ikke på kontrolløren alene: et krav som står som «bygget» godtas bar
 Ellers blir kravet «mangler».
 
 Skriver til $GITHUB_OUTPUT: mangler=0|1, stopp=0|1.
-Runde 2 (siste): mangler noe fortsatt, skrives <ut>/mangler-antall (bare et tall – ingen av Elisabeths ord,
-ut-mappa lastes opp som artefakt). Mangler kontroll.json, eller er repoet endret under kontrollen, skrives <ut>/kontroll-stopp.
+Runde 2 (siste): mangler noe fortsatt, skrives <ut>/mangler-antall og <ut>/mangler-ids (bare tall og id-er – ingen av
+Elisabeths ord, ut-mappa lastes opp som artefakt). Publiseringen lar meldingene i mangler-ids stå som «ny» (22.12.2026:
+5 av 13 oppdateringer gikk ut mens kontrollen sa at noe manglet, og ønsket ble likevel merket som ferdig). Sier kontrolløren
+«bygget», men testen ikke er ny, er det en testmangel, ikke et ønske som mangler: det teller bare i runde 1.
+Lover patchnotes noe som ikke er laget også i runde 2, byttes teksten ut med en nøytral setning. Mangler kontroll.json, eller er repoet endret under kontrollen, skrives <ut>/kontroll-stopp.
 """
 import json, os, re, subprocess, sys
 
@@ -55,6 +58,8 @@ testfil = open(TEST).read() if os.path.exists(TEST) else ""
 nye_testlinjer = "\n".join(l for l in testdiff.splitlines() if l.startswith("+"))
 
 mangler = 0
+bare_test = 0
+mangler_ids = []
 for kr in krav:
     if kr.get("status") == "ikke_app":
         continue
@@ -68,6 +73,9 @@ for kr in krav:
             feil.append("testen finnes ikke")
         elif test not in testdiff:
             feil.append("testen er ikke ny eller endret nå")
+        if feil and runde == "2" and feil == ["testen er ikke ny eller endret nå"]:
+            bare_test += 1  # koden er endret og kontrolløren har sett den; bare testen er gammel
+            continue
         if feil:
             kr["status"] = "mangler"
             kr["mangler"] = (kr.get("mangler") or "") + " [kontroll.py: " + "; ".join(feil) + "]"
@@ -84,14 +92,30 @@ for kr in krav:
         kr["mangler"] = (kr.get("mangler") or "") + " [kontroll.py: «fantes» uten at filene fantes fra før eller uten test]"
     if kr.get("status") != "bygget":
         mangler += 1
+        mid = str(kr.get("melding_id") or "").strip().lower()
+        mangler_ids.append(mid if re.fullmatch(r"[0-9a-f-]{36}", mid) else "alle")
 
-if not k.get("patchnotes_ok", False):
+patchnotes_feil = not k.get("patchnotes_ok", False)
+if patchnotes_feil and runde == "2":
+    # Siste runde: aldri slipp en patchnote som lover noe som ikke er laget. Nøytral tekst i stedet for å stoppe det som er ferdig.
+    pn = f"{"vaner-android"}/app/src/main/assets/patchnotes.json"
+    try:
+        noter = json.load(open(pn))
+        if pn in endret and noter:
+            noter[0]["punkter"] = ["Forbedringer og rettinger i appen."]
+            open(pn, "w").write(json.dumps(noter, ensure_ascii=False, indent=2) + "\n")
+            subprocess.run(["git", "-c", "user.name=Claude", "-c", "user.email=noreply@anthropic.com", "commit", "-q",
+                            "-m", "Patchnotes: nøytral tekst (kontrollen fant et løfte om noe som ikke er laget)", "--", pn], check=True)
+            print("Patchnotes byttet til nøytral tekst.")
+    except Exception as e:  # noqa: BLE001
+        stopp(f"patchnotes lover noe som ikke er laget, og kunne ikke rettes ({e.__class__.__name__})")
+elif patchnotes_feil:
     mangler += 1
     k.setdefault("krav", []).append({"nr": 0, "status": "mangler",
                                      "mangler": "patchnotes lover noe som ikke er bygget: " + k.get("patchnotes_feil", "")})
 
 json.dump(k, open(sti, "w"), ensure_ascii=False, indent=1)
-print(f"Runde {runde}: {len(krav)} krav, {mangler} mangler.")
+print(f"Runde {runde}: {len(krav)} krav, {mangler} mangler." + (f" ({bare_test} bygget, men uten ny test)" if bare_test else ""))
 # Hvorfor (Tor 21.12.2026): «1 krav mangler etter to runder» kom fire ganger på en uke uten at loggen sa hvorfor.
 # Skriver bare nummer, status, filene og den tekniske grunnen fra kontroll.py – aldri Elisabeths ord eller kravteksten.
 for i, kr in enumerate(krav, 1):
@@ -100,4 +124,5 @@ for i, kr in enumerate(krav, 1):
           + (f" · {teknisk[-1]}" if teknisk else (" · kontrolløren sier mangler" if kr.get("status") == "mangler" else "")))
 if mangler and runde == "2":
     open(os.path.join(ut, "mangler-antall"), "w").write(str(mangler))
+    open(os.path.join(ut, "mangler-ids"), "w").write("\n".join(sorted(set(mangler_ids))) + "\n")
 utdata(mangler=1 if mangler else 0, stopp=0)

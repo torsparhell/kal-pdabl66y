@@ -62,6 +62,15 @@ async function onskerBehandlet(uid: string, ids: unknown[]) {
   if (error) console.error("elisabeth_onsker", error);
 }
 
+
+/** Bare de siste BYGGFEIL-linjene sendes til byggeren (22.12.2026): notatet var blitt 12 000 tegn, mest gamle feil. */
+function utenGamleFeil(t: string): string {
+  const feil = [...t.matchAll(/BYGGFEIL[\s\S]*?Ønsket står som ny\.\s*/g)];
+  let ut = t;
+  for (const m of feil.slice(0, -3)) ut = ut.replace(m[0], "");
+  return ut;
+}
+
 Deno.serve(async (req) => {
   if (req.method !== "POST") return svar(405, { feil: "Bare POST" });
   let inn: Record<string, any>;
@@ -106,7 +115,7 @@ Deno.serve(async (req) => {
         }
         const { data: ctx } = await admin.from("ctx").select("tekst").eq("id", "p-vaner").maybeSingle();
         const { data: besk } = await admin.from("vaner_oppsett").select("verdi").eq("nokkel", "det_appen_har").maybeSingle();
-        return svar(200, { meldinger, traader, ctx_p_vaner: ctx?.tekst ?? "", det_appen_har: besk?.verdi ?? "" });
+        return svar(200, { meldinger, traader, ctx_p_vaner: utenGamleFeil(ctx?.tekst ?? ""), det_appen_har: besk?.verdi ?? "" });
       }
       case "bilde": {
         const { data } = await admin.from("vaner_meldinger").select("bilde").eq("id", inn.id).in("user_id", await tillatte()).maybeSingle();
@@ -130,8 +139,9 @@ Deno.serve(async (req) => {
         if (e1) throw e1;
         const ids = Array.isArray(inn.ids) ? inn.ids : [];
         if (ids.length) {
-          await admin.from("vaner_meldinger").update({ status: "behandlet" })
+          const { error: e2 } = await admin.from("vaner_meldinger").update({ status: "behandlet" })
             .in("id", ids).eq("user_id", inn.user_id).eq("rolle", "bruker");
+          if (e2) throw e2;
           await onskerBehandlet(inn.user_id, ids);
         }
         return svar(200, { ok: true });
@@ -146,9 +156,10 @@ Deno.serve(async (req) => {
       case "ctx": {
         const linje = String(inn.linje ?? "").trim();
         if (!linje || linje.length > 600) return svar(400, { feil: "Linje mangler eller er for lang" });
-        const { data } = await admin.from("ctx").select("tekst").eq("id", "p-vaner").maybeSingle();
-        if (!data) return svar(404, { feil: "Fant ikke p-vaner" });
-        await admin.from("ctx").update({ tekst: `${data.tekst} ${linje}`, oppdatert: new Date().toISOString().slice(0, 10) }).eq("id", "p-vaner");
+        // Én SQL-setning med linjeskift, som trening-agent: samtidige kall overskriver ikke hverandre (22.12.2026).
+        const { data: ok, error: eCtx } = await admin.rpc("ctx_legg_til", { p_id: "p-vaner", p_linje: linje });
+        if (eCtx) throw eCtx;
+        if (!ok) return svar(404, { feil: "Fant ikke p-vaner" });
         return svar(200, { ok: true });
       }
       case "godkjenning": {
@@ -173,6 +184,13 @@ Deno.serve(async (req) => {
         // Formen sjekkes, så tom eller feil JSON aldri erstatter vanene hennes (gk 21.12.2026, funn vaner-4).
         if (!Array.isArray((inn.data as any).vaner)) return svar(400, { feil: "data.vaner mangler – send hele vaner_data-objektet fra data_hent" });
         // Bare hvis kontoen ikke er endret siden data_hent (send med «oppdatert» derfra).
+        // Hver melding kan bare rette data én gang (22.12.2026): stopper leveringen, kjører byggejobben på nytt, og da ble
+        // den samme rettingen forsøkt om igjen hver gang (poeng 21.12). Raden er også sikkerhetskopien for akkurat denne rettingen.
+        const mid = String(inn.melding_id ?? "").toLowerCase();
+        if (!/^[0-9a-f-]{36}$/.test(mid)) return svar(400, { feil: "melding_id mangler – send med id-en til meldingen hun ba om rettingen i" });
+        const rettetNokkel = `data_rettet:${mid}`;
+        const { data: rettet } = await admin.from("vaner_oppsett").select("oppdatert").eq("nokkel", rettetNokkel).maybeSingle();
+        if (rettet) return svar(409, { feil: `allerede rettet for denne meldingen (${rettet.oppdatert}). Ikke gjør det igjen.` });
         const forrige = String(inn.oppdatert ?? "");
         if (!forrige) return svar(400, { feil: "oppdatert mangler – send med «oppdatert» fra data_hent" });
         const { data: gammel } = await admin.from("vaner_data").select("data, oppdatert").eq("user_id", inn.user_id).maybeSingle();
@@ -183,6 +201,8 @@ Deno.serve(async (req) => {
           .eq("user_id", inn.user_id).eq("oppdatert", forrige).select("user_id");
         if (error) throw error;
         if (!rader?.length) return svar(409, { feil: "Kontoen er endret siden data_hent. Hent på nytt og prøv igjen." });
+        const { error: eMerk } = await admin.from("vaner_oppsett").upsert({ nokkel: rettetNokkel, verdi: JSON.stringify({ user_id: inn.user_id, data: gammel.data, oppdatert: gammel.oppdatert }), oppdatert: new Date().toISOString() });
+        if (eMerk) console.error("data_rettet", eMerk);
         return svar(200, { ok: true });
       }
       case "beskrivelse": {
