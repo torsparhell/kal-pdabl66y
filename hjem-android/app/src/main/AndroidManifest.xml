@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- «Kalenderen» på forsiden: bare lesing, og alt blir på telefonen. Spørres først når noen trykker «Vis kalenderen». -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"

@@ -2,8 +2,6 @@ package no.sparhell.hjem
 
 import android.content.Context
 import androidx.activity.ComponentActivity
-import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.Card
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -25,10 +23,13 @@ import kotlinx.coroutines.runBlocking
 import no.sparhell.handlefelles.HandleLager
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.Instant
@@ -78,6 +79,15 @@ class Skjermbilder {
         HandleLager.init(ctx)
     }
 
+    /** Telefonens kalender, oppdiktet. Standard: appen har ikke fått tilgang. */
+    private val kal = FalskKalender(tilgang = false)
+    private fun medHendelser() {
+        val idag = LocalDate.now(); val sone = java.time.ZoneId.systemDefault()
+        kal.tilgang = true
+        kal.hendelser = listOf(raaTid("Middag", "${idag}T23:58", "${idag.plusDays(1)}T00:30", sone), raaTid("Pynte juletreet", "${idag.plusDays(1)}T17:00", "${idag.plusDays(1)}T18:00", sone),
+            raaDag("Oppdiktet heldagshendelse med et langt navn som går over to linjer", "$idag", "${idag.plusDays(1)}"))
+    }
+
     private fun modell(hvem: String, visning: String): HjemModell {
         // Settes før modellen lages: settHvem/settVisning ville hentet fra den ekte kilden
         Api.prefs.edit().putString("hvem", hvem).putString("visning", visning).commit()
@@ -88,6 +98,10 @@ class Skjermbilder {
         val d = HjemmeData(CoroutineScope(Dispatchers.Main), hus, { _, _, _, _ -> })
         runBlocking { d.hent() }
         HjemModell::class.java.getDeclaredField("hjemme").apply { isAccessible = true }.set(m, d)
+        val k = Kalender(CoroutineScope(Dispatchers.Main), kal, { m.innlogget && !m.erVegg }, { Api.prefs.getString(it, null) },
+            { n, v -> Api.prefs.edit().putString(n, v).commit() }, Dispatchers.Main)
+        HjemModell::class.java.getDeclaredField("kalender").apply { isAccessible = true }.set(m, k)
+        runBlocking { k.lesNaa() }
         return m
     }
     private fun vis(m: HjemModell) { rule.setContent { HjemTema(m.erEink) { HjemApp(m) } }; rule.waitForIdle() }
@@ -121,27 +135,78 @@ class Skjermbilder {
 
     @Test fun elisabethSerIkkeHusetEllerSparing() {
         vis(modell("Elisabeth", "auto")); bilde("09-elisabeth")
-        for (t in listOf("Hjemme", "Huset", "Sparing", "Kalenderen")) rule.onAllNodesWithText(t).assertCountEquals(0)
+        for (t in listOf("Hjemme", "Huset", "Sparing")) rule.onAllNodesWithText(t).assertCountEquals(0)
+        rule.onNodeWithText("Vis kalenderen").assertExists()
         rull("Handleliste"); bilde("10-elisabeth-nederst")
         for (t in listOf("Hjemme", "Huset", "Sparing")) rule.onAllNodesWithText(t).assertCountEquals(0)
     }
 
     @Test @Config(qualifiers = "w1280dp-h900dp-land-mdpi") fun einkErSomFor() {
         vis(modell("Tor", "eink")); bilde("11-eink")
-        for (t in listOf("Hjemme", "Huset", "Sparing", "Kalenderen")) rule.onAllNodesWithText(t).assertCountEquals(0)
+        for (t in listOf("Hjemme", "Huset", "Sparing", "Kalenderen", "Vis kalenderen")) rule.onAllNodesWithText(t).assertCountEquals(0)
     }
 
     @Test @Config(qualifiers = "w700dp-h1000dp-mdpi") fun veggskjermErSomFor() {
         vis(modell("Tor", "vegg")); bilde("12-vegg")
-        for (t in listOf("Hjemme", "Huset", "Sparing", "Kalenderen")) rule.onAllNodesWithText(t).assertCountEquals(0)
+        for (t in listOf("Hjemme", "Huset", "Sparing", "Kalenderen", "Vis kalenderen")) rule.onAllNodesWithText(t).assertCountEquals(0)
     }
 
-    @Test fun kalenderrader() {
-        val naa = LocalDate.now().atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toInstant()
-        val h = listOf(Hendelse("Middag", naa.plusSeconds(5 * 3600), naa.plusSeconds(6 * 3600), false, 0xFF2F5D8A.toInt()),
-            Hendelse("Pynte juletreet", naa.plusSeconds(26 * 3600), naa.plusSeconds(27 * 3600), false, 0xFF1E7D3C.toInt()))
-        rule.setContent { HjemTema(false) { Card { Column { KalenderRader(h, naa) } } } }
-        bilde("13-kalenderrader")
-        rule.onNodeWithText("17:00").assertExists(); rule.onNodeWithText("i morgen").assertExists()
+    // ---------- kalenderen ----------
+
+    @Test fun kalenderenMedHendelser() {
+        medHendelser(); vis(modell("Tor", "auto")); rull("Pynte juletreet"); bilde("13-kalenderen")
+        rule.onNodeWithText("23:58").assertExists(); rule.onNodeWithText("i morgen").assertExists(); rule.onAllNodesWithText("Vis kalenderen").assertCountEquals(0)
+        rule.onNodeWithText("Middag").performClick()
+        val i = shadowOf(rule.activity).nextStartedActivity
+        assertEquals("content://com.android.calendar/events/${"Middag".hashCode()}", i.data.toString())
+    }
+
+    @Test @Config(qualifiers = "w412dp-h915dp-night-xxhdpi") fun kalenderenMorkt() {
+        medHendelser(); vis(modell("Tor", "auto")); rull("Pynte juletreet"); bilde("14-kalenderen-morkt")
+    }
+
+    @Test fun ingenHendelserGirIngenSeksjon() {
+        kal.tilgang = true; vis(modell("Tor", "auto"))
+        rule.onAllNodesWithText("Kalenderen").assertCountEquals(0); rule.onAllNodesWithText("Vis kalenderen").assertCountEquals(0)
+    }
+
+    /** Android svarer på spørsmålet om tilgang */
+    private fun svar(ja: Boolean) {
+        val s = shadowOf(rule.activity).lastRequestedPermission
+        assertEquals(listOf(android.Manifest.permission.READ_CALENDAR), s.requestedPermissions.toList())
+        if (ja) medHendelser()
+        rule.runOnUiThread { rule.activity.onRequestPermissionsResult(s.requestCode, s.requestedPermissions, intArrayOf(if (ja) 0 else -1)) }
+        rule.waitForIdle()
+    }
+
+    @Test fun visKalenderenSporForstVedTrykk() {
+        vis(modell("Tor", "auto")); rull("Vis kalenderen"); bilde("15-vis-kalenderen")
+        assertNull(shadowOf(rule.activity).lastRequestedPermission)   // aldri ved oppstart
+        rule.onNodeWithText("Vis kalenderen").performClick(); rule.waitForIdle(); svar(ja = true)
+        rule.onNodeWithText("Middag").assertExists(); rule.onAllNodesWithText("Vis kalenderen").assertCountEquals(0)
+    }
+
+    @Test fun neiTarBortRadenOgBryterenSporIgjen() {
+        vis(modell("Tor", "auto")); rull("Vis kalenderen")
+        rule.onNodeWithText("Vis kalenderen").performClick(); rule.waitForIdle(); svar(ja = false)
+        rule.onAllNodesWithText("Vis kalenderen").assertCountEquals(0); rule.onAllNodesWithText("Kalenderen").assertCountEquals(0)
+        rule.onNodeWithContentDescription("Innstillinger").performClick(); rule.waitForIdle()
+        captureScreenRoboImage("build/skjermbilder/16-innstillinger.png")
+        rule.onNodeWithText("Kalenderen på forsiden", substring = true).performClick(); rule.waitForIdle(); svar(ja = true)
+        rule.onNodeWithText("Middag").assertExists()
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h900dp-land-mdpi") fun einkHarIngenKalenderSelvMedTilgang() {
+        medHendelser(); vis(modell("Tor", "eink"))
+        for (t in listOf("Kalenderen", "Vis kalenderen", "Middag")) rule.onAllNodesWithText(t).assertCountEquals(0)
+        assertEquals(0, kal.lest)
+        rule.onNodeWithContentDescription("Innstillinger").performClick(); rule.waitForIdle()
+        rule.onAllNodesWithText("Kalenderen på forsiden", substring = true).assertCountEquals(0)
+    }
+
+    @Test @Config(qualifiers = "w700dp-h1000dp-mdpi") fun veggskjermHarIngenKalenderSelvMedTilgang() {
+        medHendelser(); vis(modell("Tor", "vegg"))
+        for (t in listOf("Kalenderen", "Vis kalenderen", "Middag")) rule.onAllNodesWithText(t).assertCountEquals(0)
+        assertEquals(0, kal.lest)
     }
 }

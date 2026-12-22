@@ -171,6 +171,7 @@ fun LoginSkjerm(m: HjemModell) {
 fun HovedSkjerm(m: HjemModell, aapne: (String) -> Unit = {}) {
     var visTegn by remember { mutableStateOf(false) }
     var visInnst by remember { mutableStateOf(false) }
+    val slaPaKalender = kalenderPa(m.kalender)
     Scaffold(
         topBar = {
             TopAppBar(
@@ -199,13 +200,13 @@ fun HovedSkjerm(m: HjemModell, aapne: (String) -> Unit = {}) {
                 LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = innhold) {
                     frakoblet(m)
                     if (m.erVegg) klokke(m)
-                    vaer(m); husk(m); kalenderen(m); beskjeder(m); lister(m); hjemme(m, aapne)
+                    vaer(m); husk(m); kalenderen(m, slaPaKalender); beskjeder(m); lister(m); hjemme(m, aapne)
                 }
             }
         } } }
     }
     if (visTegn) TegneArk(m) { visTegn = false }
-    if (visInnst) InnstillingerDialog(m) { visInnst = false }
+    if (visInnst) InnstillingerDialog(m, slaPaKalender) { visInnst = false }
 }
 
 // ---------- seksjoner ----------
@@ -355,12 +356,28 @@ private fun ListeRadRad(m: HjemModell, r: ListeRad, visFrist: Boolean) {
     }
 }
 
-/** Bare på telefonen (én kolonne, «Vanlig»). Ingen hendelser: ingen seksjon. */
-private fun LazyListScope.kalenderen(m: HjemModell) {
-    if (m.erVegg) return
-    val naa = java.time.Instant.now()
-    val rader = kommende(m.hendelser, naa, ZoneId.systemDefault())
-    if (rader.isNotEmpty()) seksjon("Kalenderen", m) { KalenderRader(rader, naa) }
+/** Bare på telefonen (én kolonne, «Vanlig»). Ingen hendelser: ingen seksjon. Slått av eller sagt nei: ingen seksjon. */
+private fun LazyListScope.kalenderen(m: HjemModell, slaPa: () -> Unit) {
+    val k = m.kalender
+    if (m.erVegg || k.av) return
+    if (!k.tilgang) {
+        seksjon("Kalenderen", m) {
+            Box(Modifier.clickable(role = Role.Button, onClick = slaPa)) {
+                Rad(ikon = { Icon(Icons.Filled.DateRange, null, tint = MaterialTheme.colorScheme.primary) }) { Text("Vis kalenderen") }
+            }
+        }
+        return
+    }
+    val rader = k.rader.orEmpty()
+    if (rader.isNotEmpty()) seksjon("Kalenderen", m) {
+        val ctx = LocalContext.current
+        KalenderRader(rader) { h ->
+            // Bare på skjermen, ikke i feilloggen: ingenting om kalenderen sendes
+            if (!apneHendelse(ctx, h)) m.feil = HjemFeil("Kalenderen", "ingen kalenderapp", "Fant ingen app som kan åpne hendelsen.")
+        }
+    } else if (k.lesefeil) seksjon("Kalenderen", m) {
+        Text("Kunne ikke lese kalenderen. Dra ned for å prøve igjen.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 private fun LazyListScope.hjemme(m: HjemModell, aapne: (String) -> Unit) {
@@ -533,7 +550,7 @@ fun TegneArk(m: HjemModell, lukk: () -> Unit) {
 // ---------- innstillinger ----------
 
 @Composable
-fun InnstillingerDialog(m: HjemModell, lukk: () -> Unit) {
+fun InnstillingerDialog(m: HjemModell, slaPaKalender: () -> Unit, lukk: () -> Unit) {
     val ctx = LocalContext.current
     // Utlogging tømmer køen: spør først når noe ikke er sendt (feiljakt gj-b22-04, samme mønster som Gjøreliste)
     var sporLoggUt by remember { mutableStateOf(false) }
@@ -568,7 +585,7 @@ fun InnstillingerDialog(m: HjemModell, lukk: () -> Unit) {
         },
         title = { Text("Innstillinger") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text("Hvem bruker denne enheten", style = MaterialTheme.typography.titleSmall)
                 listOf("Tor", "Elisabeth").forEach { n -> ValgRad(n, m.hvem == n) { m.settHvem(n) } }
                 Spacer(Modifier.heightIn(min = 12.dp))
@@ -588,6 +605,19 @@ fun InnstillingerDialog(m: HjemModell, lukk: () -> Unit) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(checked = m.varsler, onCheckedChange = null)
+                }
+                // Veggskjerm og e-ink har ingen kalender
+                if (!m.erVegg) Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .toggleable(value = m.kalender.pa, onValueChange = { if (it) slaPaKalender() else m.kalender.slaAv() }, role = Role.Switch),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Kalenderen på forsiden")
+                        Text("Leses på telefonen og sendes ikke noe sted", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = m.kalender.pa, onCheckedChange = null)
                 }
                 Spacer(Modifier.heightIn(min = 12.dp))
                 Text("Innlogget som ${Api.epost ?: ""}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

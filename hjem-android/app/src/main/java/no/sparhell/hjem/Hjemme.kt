@@ -6,6 +6,7 @@ import java.text.NumberFormat
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 
@@ -22,7 +23,38 @@ fun visesHjemme(hvem: String, visning: String): Boolean = hvem == "Tor" && visni
 
 // ---------- kalenderen ----------
 
-data class Hendelse(val tittel: String, val start: Instant, val slutt: Instant, val heldag: Boolean, val farge: Int)
+/** `id`, `raaFra` og `raaTil`: slik telefonens kalender har hendelsen, for å åpne den der. */
+data class Hendelse(
+    val tittel: String, val start: Instant, val slutt: Instant, val heldag: Boolean, val farge: Int,
+    val id: Long = 0, val raaFra: Long = 0, val raaTil: Long = 0,
+)
+
+/** En hendelse (én gjentakelse) slik telefonen gir den: millisekunder, og heldags i UTC. */
+data class RaaHendelse(
+    val id: Long, val tittel: String?, val fra: Long, val til: Long, val heldag: Boolean, val farge: Int,
+    val avlyst: Boolean = false, val avslatt: Boolean = false,
+)
+
+/** En rad i «Kalenderen»: hendelsen og det som står til venstre («17:00», «i dag», «i morgen»). */
+data class KalenderRad(val h: Hendelse, val naar: String) { val id get() = "${h.id}-${h.raaFra}" }
+
+/**
+ * Uten avlyste og avslåtte. Heldags hendelser ligger fra midnatt til midnatt i UTC: datoene brukes, og døgnet følger
+ * telefonens tid – også døgnene på 23 og 25 timer når klokka stilles.
+ */
+fun tilHendelser(raa: List<RaaHendelse>, sone: ZoneId): List<Hendelse> =
+    raa.filter { !it.avlyst && !it.avslatt }.distinctBy { it.id to it.fra }.map { r ->
+        val navn = r.tittel?.trim().orEmpty().ifEmpty { "Uten tittel" }
+        val farge = r.farge or 0xFF000000.toInt()
+        if (r.heldag) {
+            val fra = Instant.ofEpochMilli(r.fra).atZone(ZoneOffset.UTC).toLocalDate()
+            val til = maxOf(Instant.ofEpochMilli(r.til).atZone(ZoneOffset.UTC).toLocalDate(), fra.plusDays(1))
+            Hendelse(navn, fra.atStartOfDay(sone).toInstant(), til.atStartOfDay(sone).toInstant(), true, farge, r.id, r.fra, r.til)
+        } else Hendelse(navn, Instant.ofEpochMilli(r.fra), Instant.ofEpochMilli(r.til), false, farge, r.id, r.fra, r.til)
+    }
+
+fun kalenderRader(raa: List<RaaHendelse>, naa: Instant, sone: ZoneId): List<KalenderRad> =
+    kommende(tilHendelser(raa, sone), naa, sone).map { KalenderRad(it, naarTekst(it, naa, sone)) }
 
 /** Det som gjenstår i dag og alt i morgen; er begge tomme, den første hendelsen etter det. */
 fun kommende(alle: List<Hendelse>, naa: Instant, sone: ZoneId): List<Hendelse> {
