@@ -159,6 +159,7 @@ object Rapport {
         iPerioden.sortedBy { it.start }.forEach { h ->
             val navn = d.symptom(h.symptomId)?.navn ?: "?"
             val ekstra = listOfNotNull(h.sted.takeIf { it.isNotBlank() }, h.hodeDetaljer().takeIf { it.isNotEmpty() }?.joinToString(", "), h.tatt.takeIf { it.isNotBlank() }?.let { "tok $it" },
+                h.slutt?.takeIf { it.isAfter(h.start) }?.let { "varte ${Analyse.varighetTekst(Duration.between(h.start, it).toMinutes())}" },
                 h.utlosere.takeIf { it.isNotEmpty() }?.joinToString(", "), h.notat.takeIf { it.isNotBlank() }).joinToString(" · ")
             linje("${h.start.atZone(Klokke.sone).format(tid)}  $navn ${h.topp}" + if (ekstra.isNotBlank()) "  ($ekstra)" else "")
         }

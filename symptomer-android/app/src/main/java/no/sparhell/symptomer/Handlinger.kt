@@ -20,6 +20,7 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import no.sparhell.felles.visAngre
 import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.util.concurrent.TimeUnit
@@ -55,6 +56,7 @@ object Handling {
         return naa.map { x ->
             val a = f[x.id]; val b = e[x.id]
             if (a == b) x else if (a == null || b == null) x.copy(slettet = true, endret = n) else x.copy(
+                start = if (a.start != b.start) a.start else x.start,
                 styrke = if (a.styrke != b.styrke) a.styrke else x.styrke, topp = if (a.topp != b.topp) a.topp else x.topp,
                 slutt = if (a.slutt != b.slutt) a.slutt else x.slutt, pagaar = if (a.pagaar != b.pagaar) a.pagaar else x.pagaar,
                 slettet = if (a.slettet != b.slettet) a.slettet else x.slettet, endret = n,
@@ -86,6 +88,23 @@ object Handling {
 
     fun endre(ctx: Context, id: String, f: (Hendelse) -> Hendelse) {
         Lager.endre(ctx) { d -> d.copy(hendelser = d.hendelser.map { if (it.id == id) f(it).copy(endret = stempel()) else it }) }
+    }
+
+    /**
+     * Retter start og/eller slutt i ettertid (hun glemte å logge at det var over). Gir null når det er lagret, ellers en kort forklaring på norsk
+     * og ingenting er endret. Slutt kan ikke være før start, og ingen av dem kan ligge fram i tid. Settes slutt, er episoden ikke lenger «pågår».
+     */
+    fun settTid(ctx: Context, id: String, start: Instant, slutt: Instant?): String? {
+        val foer = Lager.last(ctx)
+        val h = foer.logget.firstOrNull { it.id == id } ?: return "Fant ikke loggingen."
+        val naa = Klokke.naa()
+        if (start.isAfter(naa)) return "Starten kan ikke være fram i tid."
+        if (slutt != null && slutt.isAfter(naa)) return "Slutten kan ikke være fram i tid."
+        if (slutt != null && slutt.isBefore(start)) return "Slutten kan ikke være før starten."
+        if (start == h.start && slutt == h.slutt) return null
+        endre(ctx, id) { it.copy(start = start, slutt = slutt, pagaar = if (slutt != null) false else it.pagaar) }
+        visAngre("Tiden er endret", angreTil(ctx, foer))
+        return null
     }
 
     /** Bedre/verre for en pågående episode: ny styrke, toppen beholdes. */

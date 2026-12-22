@@ -30,6 +30,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 
@@ -282,6 +283,42 @@ class Funksjonstester {
         Lager.nullstill()
         assertEquals("Hodepine", Lager.last(ctx).symptomer.single().navn)
         assertFalse(java.io.File(ctx.filesDir, "symptomer-test.json.tmp").exists())
+    }
+
+    @Test
+    fun tid_kan_rettes_i_ettertid_og_slutt_kan_legges_inn() {
+        startMed(klar)
+        start()
+        trykk("Hodepine")
+        trykkBeskrivelse("Styrke 6")
+        val id = data().logget.single().id
+        assertTrue("Tid vises i arket", finnes("Tid") && finnes("Legg inn sluttid"))
+        // Åpner dato-velgeren fra skjermen og avbryter: ingenting endres.
+        trykk("Legg inn sluttid")
+        assertTrue(finnes("Når gikk det over?", substring = true))
+        trykk("Avbryt")
+        assertNull(data().logget.single().slutt)
+        val start0 = data().logget.single().start
+        // Slutt før start og fram i tid avvises, og ingenting endres.
+        assertEquals("Slutten kan ikke være før starten.", Handling.settTid(ctx, id, start0, start0.minusSeconds(60)))
+        assertEquals("Slutten kan ikke være fram i tid.", Handling.settTid(ctx, id, start0, naa.plusSeconds(60)))
+        assertEquals("Starten kan ikke være fram i tid.", Handling.settTid(ctx, id, naa.plusSeconds(60), null))
+        assertNull(data().logget.single().slutt); assertTrue(data().logget.single().pagaar)
+        // Hun glemte å trykke Over: start i går kveld, slutt i natt.
+        val nyStart = naa.minusSeconds(14 * 3600); val nySlutt = naa.minusSeconds(10 * 3600)
+        assertNull(Handling.settTid(ctx, id, nyStart, nySlutt))
+        val h = data().logget.single()
+        assertEquals(nyStart, h.start); assertEquals(nySlutt, h.slutt); assertFalse("Slutt satt = pågår ikke", h.pagaar)
+        // Varighet og PDF-linjene bruker de nye tidene.
+        val d = data()
+        assertEquals(240L, Duration.between(h.start, h.slutt).toMinutes())
+        assertTrue(d.paDag(nyStart.dato()).any { it.id == id })
+        // Angre setter tilbake.
+        angreBoble.value?.angre?.invoke()
+        assertNull(data().logget.single().slutt); assertTrue(data().logget.single().pagaar); assertEquals(start0, data().logget.single().start)
+        // Lagret på fila.
+        Lager.skrivNaa(ctx); Lager.nullstill()
+        assertEquals(start0, Lager.last(ctx).logget.single().start)
     }
 
     @Test

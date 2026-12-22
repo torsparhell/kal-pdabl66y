@@ -14,6 +14,7 @@ Startet 21.12.2026 (Elisabeth: «Kan du lage en symptomapp for meg? Som jeg kan 
 ## Slik er appen bygget (0.1.0)
 - **I dag** (`IDag.kt`): «Hjalp det?»-kort, Pågår nå (Bedre/Verre/Over), Faste plager (liten graf 14 dager, vanlig nivå, fysio «x av y denne uka» med Gjort), Syklus-rad (når på), Logg noe nytt (episoder som brikker, Nytt, Bra dag), dagens logg.
 - **Loggearket**: ett trykk på 1–10 lagrer med en gang (angre-boble). Detaljer etterpå: sted (hodepine), side av hodet, vondt i/rundt øyet og sparklies (hodepine, 0.1.2; telles i Mønstre og PDF), hva hun tok (spør om 2 timer: `Oppfolging`, varsel med Ja/Litt/Nei → `VirketSvar`), utløsere, notat, Over, Slett.
+- **Rette tid i ettertid** (0.1.3): i loggearket under «Tid» trykker hun på Start eller Slutt, velger dato og klokkeslett. Glemte hun «Over», legger hun inn sluttiden (`Handling.settTid`: slutt ikke før start, ingenting fram i tid, angre-boble). Varighet, mønstre og PDF bruker de nye tidene.
 - **Episoder** pågår til «Over» (rydder seg selv etter 24 t uten sluttid). **Faste plager** logges når de er verre enn vanlig.
 - **Kalender** (`Oversikt.kt`): prikk per dag (sterkere farge = verre), blad = bra dag, farget dag = mens; dagen under med vann/kaffe/søvn.
 - **Mønstre** (`Analyse.kt`): varighet, hva som hjelper, sammenheng med vann < 1 l og kaffe ≥ 4 (Vaner), søvn < 6 t (Health Connect), mensstart ±2 dager. Krever 20 kjente dager. **PDF til legen** (`Rapport`).

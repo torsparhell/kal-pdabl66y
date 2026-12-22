@@ -313,6 +313,7 @@ private fun Detaljer(d: Data, s: Symptom, h: Hendelse) {
             FilterChip(selected = h.sparklies, onClick = { Handling.endre(ctx, h.id) { it.copy(sparklies = !it.sparklies) } }, label = { Text("Ser sparklies") })
         }
     }
+    TidDetalj(h)
     Overskrift("Tok du noe?")
     var annet by remember(h.id) { mutableStateOf(false) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -352,4 +353,60 @@ private fun NyttSymptomInnhold(onLaget: (Symptom) -> Unit) {
     }
     Button(enabled = navn.isNotBlank(), onClick = { onLaget(Handling.nyttSymptom(ctx, navn, if (fast) Type.FAST else Type.EPISODE)) },
         modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) { Text("Legg til") }
+}
+
+private val DagTid: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE d. MMM 'kl.' HH:mm", java.util.Locale("nb", "NO"))
+
+/** Start og slutt kan rettes i ettertid: trykk på tiden, velg dato og så klokkeslett. Slutt kan legges inn når hun glemte å trykke «Over». */
+@Composable
+private fun TidDetalj(h: Hendelse) {
+    val ctx = LocalContext.current.applicationContext
+    var velger by remember(h.id) { mutableStateOf<String?>(null) }
+    var feil by remember(h.id) { mutableStateOf<String?>(null) }
+    Overskrift("Tid")
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        TidRad("Start", h.start.atZone(Klokke.sone).format(DagTid), "Endre start") { feil = null; velger = "start" }
+        TidRad("Slutt", h.slutt?.atZone(Klokke.sone)?.format(DagTid) ?: if (h.pagaar) "Pågår" else "Ikke lagt inn",
+            if (h.slutt == null) "Legg inn sluttid" else "Endre slutt") { feil = null; velger = "slutt" }
+    }
+    feil?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp)) }
+    velger?.let { hvilken ->
+        val start = hvilken == "start"
+        TidVelger(tittel = if (start) "Når startet det?" else "Når gikk det over?", start = if (start) h.start else (h.slutt ?: Klokke.naa()),
+            onAvbryt = { velger = null },
+            onVelg = { t ->
+                velger = null
+                feil = if (start) Handling.settTid(ctx, h.id, t, h.slutt) else Handling.settTid(ctx, h.id, h.start, t)
+            })
+    }
+}
+
+@Composable
+private fun TidRad(navn: String, verdi: String, knapp: String, onTrykk: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(navn, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(56.dp))
+        Text(verdi, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        TextButton(onClick = onTrykk) { Text(knapp) }
+    }
+}
+
+/** Først dato, så klokkeslett. */
+@Composable
+private fun TidVelger(tittel: String, start: java.time.Instant, onAvbryt: () -> Unit, onVelg: (java.time.Instant) -> Unit) {
+    val lokal = start.atZone(Klokke.sone)
+    var dato by remember { mutableStateOf<LocalDate?>(null) }
+    if (dato == null) {
+        val ds = rememberDatePickerState(initialSelectedDateMillis = lokal.toLocalDate().atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli())
+        DatePickerDialog(onDismissRequest = onAvbryt,
+            confirmButton = { TextButton(onClick = { ds.selectedDateMillis?.let { dato = java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneOffset.UTC).toLocalDate() } }) { Text("Neste") } },
+            dismissButton = { TextButton(onClick = onAvbryt) { Text("Avbryt") } }) {
+            DatePicker(ds, title = { Text(tittel, modifier = Modifier.padding(start = 24.dp, top = 16.dp)) })
+        }
+    } else {
+        val ts = rememberTimePickerState(lokal.hour, lokal.minute, is24Hour = true)
+        AlertDialog(onDismissRequest = onAvbryt, title = { Text("Klokkeslett") },
+            text = { TimePicker(ts) },
+            confirmButton = { TextButton(onClick = { onVelg(dato!!.atTime(ts.hour, ts.minute).atZone(Klokke.sone).toInstant()) }) { Text("Lagre") } },
+            dismissButton = { TextButton(onClick = onAvbryt) { Text("Avbryt") } })
+    }
 }

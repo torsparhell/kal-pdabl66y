@@ -1,5 +1,8 @@
 [
-  {"versjon": "0.1.2", "dato": "21.12.2026", "punkter": [
+  {"versjon": "0.1.3", "dato": "22.12.2026", "punkter": [
+    "Du kan rette tiden på en logging i etterkant: åpne den og trykk på Start eller Slutt under «Tid».",
+    "Glemte du å trykke «Over»? Legg inn sluttiden selv. Varighet, mønstre og PDF-en til legen bruker de nye tidene."
+  ]},  {"versjon": "0.1.2", "dato": "21.12.2026", "punkter": [
     "På hodepine kan du nå velge hvilken side av hodet det sitter, og om du har vondt i øyet, vondt rundt øyet eller ser sparklies.",
     "Det vises i dagens logg og i kalenderen, telles i mønstre og tas med i PDF-en til legen."
   ]},
