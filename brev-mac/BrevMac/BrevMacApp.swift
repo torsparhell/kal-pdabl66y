@@ -44,10 +44,9 @@ struct BrevMacApp: App {
             MacState.avslutter = true
             // Kladder som ligger i køen for å bli skrevet, skrives før Brev avsluttes (yt-brev-26)
             LocalDrafts.ventTilSkrevet()
-            // Forhåndsvisninger og søketekst som venter på å bli skrevet (yt-brev-12, fe-brev-09)
+            // Forhåndsvisninger som venter på å bli skrevet (yt-brev-12)
             MainActor.assumeIsolated {
                 PreviewDisk.skrivNå(synkront: true)
-                TekstIndeks.skrivNå(synkront: true)
             }
         }
     }

@@ -630,8 +630,14 @@ struct MessageDetailView: View {
                 }
 
                 // Slett synlig i linja, ikke bare bak «…» (Tor 12.12.2026). Angres i boblen nederst, som før.
+                // Hele samtalen, som Arkiver, sveip og Mac (Tor 22.12.2026) – bare det som ligger i samme mappe som e-posten
+                // du åpnet, så egne svar i Sendt blir liggende
                 Button(role: .destructive) {
-                    act(on: item, leaving: .trash) { await mail.trash(item) }
+                    let sammeMappe = thread.filter { $0.folder == item.folder }
+                    let targets = sammeMappe.isEmpty ? [item] : sammeMappe
+                    act(on: item, leaving: .trash, items: targets) {
+                        for t in targets { await mail.trash(t) }
+                    }
                 } label: {
                     Label("Slett", systemImage: "trash")
                 }
