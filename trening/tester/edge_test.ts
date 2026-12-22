@@ -63,7 +63,7 @@ async function last(sti: string, db: Db): Promise<(r: Request) => Promise<Respon
   const mappe = new URL(sti, ROT), felles = new URL("trening/supabase/_felles/", ROT).href;
   const kode = Deno.readTextFileSync(new URL("index.ts", mappe))
     .replace(/import \{ createClient \}[^\n]*/, "const createClient = () => (globalThis as any).__db;")
-    .replace(/import \{ createRemoteJWKSet[^\n]*/, "const createRemoteJWKSet = () => null; const jwtVerify = () => { throw new Error('nei'); };")
+    .replace(/import \{ createRemoteJWKSet[^\n]*/, "const createRemoteJWKSet = () => null; const jwtVerify = () => { const c = (globalThis as any).__bevis; if (!c) throw new Error('nei'); return { payload: c }; };")
     .replaceAll('"../_felles/', `"${felles}`).replace("Deno.serve(", "(globalThis as any).__beh = (");
   const f = Deno.makeTempFileSync({ suffix: `_${nr++}.ts` });
   Deno.writeTextFileSync(f, "// @ts-nocheck\n" + kode);
@@ -212,6 +212,26 @@ for (const [sti, tab, app, nokkelnavn] of AGENT) {
     const rett = (data: any) => k({ handling: "data_lagre", melding_id: id(1), oppdatert: t0, data });
     lik((await rett({ vaner: [2] })).s, 400, "manglende del"); lik(db.t[d][0].data.vaner, [1], "urørt");
     lik((await rett({ vaner: [2], dager: {} })).s, 200, "hel"); lik(db.t[d][0].data.vaner, [2], "rettet");
+  });
+}
+
+for (const [sti, , app, nokkelnavn] of AGENT) {
+  const wf = app === "vaner" ? "vaner-claude.yml" : "trening-claude.yml";
+  const bevis = (id: string, x: any = {}) => { (globalThis as any).__bevis = { repository_id: id, ref: "refs/heads/main", run_id: "9", workflow_ref: `torsparhell/x/.github/workflows/${wf}@refs/heads/main`, ...x }; };
+  prove(`${app}-agent: bare repoet bryteren peker på får bygge, og bryteren gjelder også startene`, async () => {
+    const GML = "1439429489", NY = "1506935444"; const db = new Db(); nett(() => ({})); const h = await last(sti, db);
+    const start = async (b: any = {}) => { const r = await h(new Request("https://x.invalid", { method: "POST", headers: { "x-github-oidc": "x" }, body: JSON.stringify({ handling: "start", ...b }) })); return { s: r.status, j: await r.json() }; };
+    bevis(GML); lik((await start()).s, 200, "gammelt repo før omkobling"); bevis(NY); lik((await start()).s, 409, "nytt repo før omkobling");
+    const p = await start({ sjekk: true }); lik([p.s, p.j.repo, p.j.aktivt, p.j.nokkel], [200, "elisabeth-apper", "kal-pdabl66y", undefined], "sjekk");
+    db.t.vaner_oppsett.push({ nokkel: "bygg:repo", verdi: "elisabeth-apper", oppdatert: kl(0) });
+    lik((await start()).s, 200, "nytt repo etter"); lik(JSON.parse(db.t.vaner_oppsett.find((o) => o.nokkel === nokkelnavn).verdi).repo, "elisabeth-apper", "nøkkelen");
+    bevis(GML); lik((await start()).s, 409, "gammelt repo etter");
+    bevis("123"); lik((await start()).s, 403, "fremmed repo"); bevis(NY, { ref: "refs/heads/x" }); lik((await start()).s, 403, "annen gren"); (globalThis as any).__bevis = null;
+    // startene går til det aktive repoet
+    let hvor = ""; const v = nett(() => ({ svar: "Det får jeg bygget.", bygg: true, oppgave: "o" })); const f0 = globalThis.fetch;
+    globalThis.fetch = ((u: any, i: any) => { if (String(u).endsWith("/dispatches")) hvor = String(u); return f0(u, i); }) as any;
+    db.t[app === "vaner" ? "vaner_meldinger" : "trening_meldinger"].push(melding(1, -1)); await (await last(LIVE.find((l) => l[2] === app)![0], db))(kall());
+    krev(hvor.includes("/torsparhell/elisabeth-apper/") && v.startet.length === 1, `startet i feil repo: ${hvor}`);
   });
 }
 

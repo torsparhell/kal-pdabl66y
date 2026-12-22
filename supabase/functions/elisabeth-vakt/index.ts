@@ -13,7 +13,9 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
-const REPO = "torsparhell/kal-pdabl66y";
+import { aktivtRepo, EIER, GAMMELT } from "../_felles/repo.ts";
+
+let repo = GAMMELT; // settes for hver runde av bryteren (_felles/repo.ts)
 const JOBBER: [string, string][] = [["vaner", "vaner-claude.yml"], ["trening", "trening-claude.yml"]];
 const MAKS = 3, VINDU_MS = 6 * 3600e3;
 
@@ -26,7 +28,7 @@ function dagtid(): boolean {
 async function gh(sti: string, init: RequestInit = {}) {
   const t = Deno.env.get("GITHUB_DISPATCH_TOKEN");
   if (!t) throw new Error("GITHUB_DISPATCH_TOKEN mangler");
-  return await fetch(`https://api.github.com/repos/${REPO}/${sti}`, {
+  return await fetch(`https://api.github.com/repos/${EIER}/${repo}/${sti}`, {
     ...init,
     headers: { Authorization: `Bearer ${t}`, Accept: "application/vnd.github+json", "User-Agent": "elisabeth-vakt", "X-GitHub-Api-Version": "2022-11-28", ...(init.headers ?? {}) },
     signal: AbortSignal.timeout(10_000),
@@ -50,6 +52,7 @@ Deno.serve(async (req) => {
   const nokkel = (req.headers.get("x-brev-push") ?? "").trim();
   const { data, error } = await db.rpc("elisabeth_vakt_data", { p_nokkel: nokkel });
   if (error) return new Response("nei", { status: 401 });
+  repo = await aktivtRepo(db);
   let logg: Record<string, unknown> = {};
   try { logg = JSON.parse(String(data.logg ?? "{}")); } catch { logg = {}; }
   const linjer: string[] = [];
@@ -62,7 +65,20 @@ Deno.serve(async (req) => {
       const r = await gh(`actions/workflows/${wf}/runs?per_page=3`);
       if (!r.ok) { await meldGithubFeil(logg, wf, `runs ${r.status}`, naa); continue; }
       const runs = ((await r.json()).workflow_runs ?? []) as { id: number; status: string; conclusion: string | null; run_attempt: number }[];
-      if (runs.some((x) => x.status !== "completed")) continue; // kjører eller står i kø hos GitHub
+      const iGang = runs.filter((x) => x.status !== "completed");
+      if (iGang.length) {
+        // Slås PC-en av etter at jobben er sendt dit, venter den i et døgn (22.12.2026). Etter 150 minutter i kø avbrytes den, og
+        // neste runde starter på nytt – da velges GitHub når PC-en er av.
+        for (const x of iGang) {
+          const jr = await gh(`actions/runs/${x.id}/jobs`);
+          const jobber = jr.ok ? (((await jr.json()).jobs ?? []) as { status: string; created_at: string }[]) : [];
+          if (jobber.some((j) => j.status === "queued" && naa - Date.parse(j.created_at) > 150 * 60_000)) {
+            const av = await gh(`actions/runs/${x.id}/cancel`, { method: "POST" });
+            gjort.push(`${wf} (avbrøt kø)`); if (!av.ok) console.error("avbryt", wf, av.status);
+          }
+        }
+        continue; // kjører eller står i kø
+      }
       const forsok = ((logg[wf] as number[]) ?? []).filter((t) => naa - t < VINDU_MS);
       const totalt = Number(logg[`${wf}:totalt`] ?? 0);
       const sist = forsok.length ? Math.max(...forsok) : Number(logg[`${wf}:sist`] ?? 0);
@@ -70,10 +86,13 @@ Deno.serve(async (req) => {
         if (!logg[`${wf}:ga_opp`]) {
           logg[`${wf}:ga_opp`] = naa;
           const kl = new Intl.DateTimeFormat("nb-NO", { timeZone: "Europe/Oslo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date());
-          linjer.push(`VAKT ${kl}: ${iKo} ønske(r) for ${app} står fast etter ${MAKS} automatiske starter av ${wf} på 6 timer. Claude er satt på saken (jobben «feilmeldinger»).`);
-          const h = await gh("actions/workflows/planlagt-claude.yml/dispatches", { method: "POST", body: JSON.stringify({ ref: "main", inputs: { jobb: "feilmeldinger" } }), headers: { "content-type": "application/json" } });
-          if (!h.ok) console.error("feilmeldinger", h.status, await h.text());
-        } else if (dagtid() && !logg[`${wf}:varslet`] && naa - Number(logg[`${wf}:ga_opp`]) > 3 * 3600e3) {
+          linjer.push(`VAKT ${kl}: ${iKo} ønske(r) for ${app} står fast etter ${MAKS} automatiske starter av ${wf} på 6 timer. ${repo === GAMMELT ? "Claude er satt på saken (jobben «feilmeldinger»)." : "Se byggekjeden i elisabeth-apper."}`);
+          // Jobben «feilmeldinger» ligger i det gamle repoet og når ikke det private. Der får Tor varselet i stedet (under).
+          if (repo === GAMMELT) {
+            const h = await gh("actions/workflows/planlagt-claude.yml/dispatches", { method: "POST", body: JSON.stringify({ ref: "main", inputs: { jobb: "feilmeldinger" } }), headers: { "content-type": "application/json" } });
+            if (!h.ok) console.error("feilmeldinger", h.status, await h.text());
+          }
+        } else if (dagtid() && !logg[`${wf}:varslet`] && naa - Number(logg[`${wf}:ga_opp`]) > (repo === GAMMELT ? 3 * 3600e3 : 0)) {
           logg[`${wf}:varslet`] = naa;
           const { error: eP } = await db.rpc("planlagt_push", { p_tekst: `Et ønske i ${app === "vaner" ? "Vaner" : "en av treningsappene"} står fast, og den automatiske rettingen har ikke løst det. Be Claude se på byggekjeden.`, p_tittel: "Elisabeths apper" });
           if (eP) console.error("varsel", eP);
@@ -85,7 +104,7 @@ Deno.serve(async (req) => {
       if (siste?.conclusion === "failure" && siste.run_attempt === 1) {
         const jr = await gh(`actions/runs/${siste.id}/jobs`);
         const jobber = jr.ok ? (((await jr.json()).jobs ?? []) as { name: string; conclusion: string | null }[]) : [];
-        const ok = (n: string, c: string) => jobber.some((x) => x.name === n && x.conclusion === c);
+        const ok = (n: string, c: string) => jobber.some((x) => (x.name === n || x.name.endsWith(` / ${n}`)) && x.conclusion === c);
         if (ok("claude", "success") && ok("publiser", "failure")) {
           const p = await gh(`actions/runs/${siste.id}/rerun-failed-jobs`, { method: "POST" });
           if (p.ok) { logg[wf] = [...forsok, naa]; logg[`${wf}:totalt`] = totalt + 1; logg[`${wf}:sist`] = naa; gjort.push(`${wf} (bare levering)`); continue; }

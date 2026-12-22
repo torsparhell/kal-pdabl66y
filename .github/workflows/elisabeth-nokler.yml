@@ -1,0 +1,41 @@
+# Flytter nøklene Elisabeths apper trenger, fra dette repoet til det private torsparhell/elisabeth-apper (22.12.2026).
+# Hemmeligheter kan ikke leses ut av GitHub. Her sendes de rett fra den ene repo-innstillingen til den andre, kryptert av gh.
+# Ingen verdi skrives ut. Kjøres manuelt: uten «flytt» sjekkes bare om tilgangen er på plass (statuskoder, aldri nøkler).
+# RUNNER_TOKEN må ha tilgang til elisabeth-apper med Secrets: Read and write og Administration: Read-only.
+name: Elisabeths nøkler → privat repo
+on:
+  workflow_dispatch:
+    inputs:
+      flytt:
+        description: "ja = kopier nøklene. Tomt = bare sjekk tilgangen."
+        default: ""
+permissions: {}
+jobs:
+  nokler:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ secrets.RUNNER_TOKEN }}
+      NY: torsparhell/elisabeth-apper
+    steps:
+      - name: Sjekk tilgangen
+        run: |
+          kode() { curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$1"; }
+          [ -n "$GH_TOKEN" ] || { echo "::error::RUNNER_TOKEN mangler"; exit 1; }
+          case "$GH_TOKEN" in github_pat_*) echo "RUNNER_TOKEN: fine-grained";; ghp_*) echo "RUNNER_TOKEN: classic";; *) echo "RUNNER_TOKEN: annen type";; esac
+          curl -s -o /dev/null -D - -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/user | grep -i 'token-expiration' || echo "Ingen utløpsdato oppgitt"
+          echo "Repoet: $(kode "$NY") · byggetjenestene (Administration): $(kode "$NY/actions/runners") · nøklene (Secrets): $(kode "$NY/actions/secrets/public-key")"
+      - name: Kopier nøklene
+        if: inputs.flytt == 'ja'
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          RUNNER_TOKEN: ${{ secrets.RUNNER_TOKEN }}
+        run: |
+          for N in ANDROID_KEYSTORE_B64 ANDROID_KEYSTORE_PASSWORD PLAY_SERVICE_ACCOUNT_JSON CLAUDE_CODE_OAUTH_TOKEN SUPABASE_ACCESS_TOKEN RUNNER_TOKEN; do
+            [ -n "${!N}" ] || { echo "::error::$N finnes ikke her"; exit 1; }
+            printf '%s' "${!N}" | gh secret set "$N" --repo "$NY" && echo "Kopiert: $N"
+          done

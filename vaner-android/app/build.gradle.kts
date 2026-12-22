@@ -17,7 +17,9 @@ android {
         applicationId = "no.sparhell.vaner"
         minSdk = 26
         targetSdk = 36
-        versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
+        // Minutter siden 1970 (22.12.2026): stiger alltid, også når byggingen flyttes til et annet repo eller en annen maskin.
+        // Før var det nummeret på kjøringen, og det starter på 1 i et nytt repo – da avviser Google Play oppdateringen.
+        versionCode = if (System.getenv("GITHUB_ACTIONS") != null) (System.currentTimeMillis() / 60000).toInt() else 1
         versionName = "0.9.16"
     }
 

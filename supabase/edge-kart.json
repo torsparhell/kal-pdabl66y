@@ -41,7 +41,10 @@
   {
    "slug": "elisabeth-vakt",
    "mappe": "supabase/functions/elisabeth-vakt",
-   "verify_jwt": false
+   "verify_jwt": false,
+   "delt": [
+    "trening/supabase/_felles"
+   ]
   },
   {
    "slug": "brev-stemme",

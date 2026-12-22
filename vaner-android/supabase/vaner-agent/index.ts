@@ -12,12 +12,12 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5";
 import { feilTekst, gyldigeIder, hentBilde, hentOnsker, leggInnSvar, mangledeDeler, onskerBehandlet } from "../_felles/agent.ts";
+import { aktivtRepo, fraRepo } from "../_felles/repo.ts";
 import { oppdateringTekst } from "../_felles/versjon.ts";
 // Første Vaner-versjon med knappen «Hent oppdateringen» under Claude-meldinger (knapp = 'oppdater').
 const KNAPP_FRA = "0.6.5";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
-const REPO_ID = "1439429489"; // torsparhell/kal-pdabl66y (fast selv om repoet eller kontoen bytter navn)
 const WORKFLOW = "/.github/workflows/vaner-claude.yml";
 const JWKS = createRemoteJWKSet(new URL("https://token.actions.githubusercontent.com/.well-known/jwks"));
 const GYLDIG_MS = 3 * 3600e3;
@@ -75,16 +75,23 @@ Deno.serve(async (req) => {
       try {
         ({ payload: claims } = await jwtVerify(jwt, JWKS, { issuer: "https://token.actions.githubusercontent.com", audience: "vaner-agent" }));
       } catch { return svar(401, { feil: "Ugyldig OIDC-token" }); }
-      const wf = String(claims.workflow_ref ?? "").split("@")[0];
-      if (String(claims.repository_id) !== REPO_ID || claims.ref !== "refs/heads/main" || !wf.endsWith(WORKFLOW)) {
-        return svar(403, { feil: "Feil repo, gren eller workflow" });
-      }
+      const repo = fraRepo(claims, WORKFLOW);
+      if (!repo) return svar(403, { feil: "Feil repo, gren eller workflow" });
+      // Bare repoet bryteren peker på, får bygge (22.12.2026). «sjekk» prøver veien hit uten å få nøkkel eller se noe.
+      const aktivt = await aktivtRepo(admin);
+      if (inn.sjekk) return svar(200, { ok: true, repo, aktivt });
+      if (repo !== aktivt) return svar(409, { feil: `${repo} bygger ikke Elisabeths apper nå (det gjør ${aktivt})` });
       const nokkel = crypto.randomUUID() + crypto.randomUUID();
       await admin.from("vaner_oppsett").upsert({
         nokkel: "agent_nokkel",
-        verdi: JSON.stringify({ sha: await sha256(nokkel), utloper: Date.now() + GYLDIG_MS, kjoring: claims.run_id }),
+        verdi: JSON.stringify({ sha: await sha256(nokkel), utloper: Date.now() + GYLDIG_MS, kjoring: claims.run_id, repo }),
         oppdatert: new Date().toISOString(),
       });
+      // Ble bryteren snudd akkurat nå? Da slippes nøkkelen, så to repoer aldri bygger det samme.
+      if (await aktivtRepo(admin) !== repo) {
+        await admin.from("vaner_oppsett").delete().eq("nokkel", "agent_nokkel");
+        return svar(409, { feil: "Byggingen ble flyttet til et annet repo" });
+      }
       return svar(200, { nokkel, antall: (await ventende()).length });
     }
 

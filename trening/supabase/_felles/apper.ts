@@ -23,6 +23,8 @@ export const OM: Record<App, string> = {
 const BESKRIVELSE_NOKKEL: Record<App, string> = { vaner: "det_appen_har", loft: "loft:det_appen_har", hard75: "hard75:det_appen_har", symptomer: "symptomer:det_appen_har" };
 const WORKFLOW: Record<App, string> = { vaner: "vaner-claude.yml", loft: "trening-claude.yml", hard75: "trening-claude.yml", symptomer: "trening-claude.yml" };
 
+import { apiAdresse } from "./repo.ts";
+
 // deno-lint-ignore no-explicit-any
 type Db = any;
 
@@ -123,7 +125,7 @@ export async function byggestatus(admin: Db, uid: string, app: App): Promise<Byg
   const t = Deno.env.get("GITHUB_DISPATCH_TOKEN");
   if (!t) return s;
   try {
-    const r = await fetch(`https://api.github.com/repos/torsparhell/kal-pdabl66y/actions/workflows/${WORKFLOW[app]}/runs?per_page=5`, {
+    const r = await fetch(`${await apiAdresse(admin)}/actions/workflows/${WORKFLOW[app]}/runs?per_page=5`, {
       headers: { Authorization: `Bearer ${t}`, Accept: "application/vnd.github+json", "User-Agent": "elisabeth-apper", "X-GitHub-Api-Version": "2022-11-28" },
       signal: AbortSignal.timeout(8_000),
     });
@@ -171,11 +173,11 @@ export function loverBygging(svar: string, s: Byggestatus): boolean {
   return s.iKo === 0 || (s.kjent && !s.kjorer);
 }
 
-export async function dispatch(workflow: string, agent: string) {
+export async function dispatch(admin: Db, workflow: string, agent: string) {
   const t = Deno.env.get("GITHUB_DISPATCH_TOKEN");
   if (!t) { console.error("GITHUB_DISPATCH_TOKEN mangler"); return; }
   try {
-    const r = await fetch(`https://api.github.com/repos/torsparhell/kal-pdabl66y/actions/workflows/${workflow}/dispatches`, {
+    const r = await fetch(`${await apiAdresse(admin)}/actions/workflows/${workflow}/dispatches`, {
       method: "POST",
       headers: { Authorization: `Bearer ${t}`, Accept: "application/vnd.github+json", "User-Agent": agent, "X-GitHub-Api-Version": "2022-11-28" },
       body: JSON.stringify({ ref: "main" }),

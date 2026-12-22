@@ -139,6 +139,15 @@ jobs:
         env:
           PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
         run: |
+          # Bare repoet som bygger Elisabeths apper nå, sender til Google Play (22.12.2026, bryteren «bygg:repo»). Får vi ikke svar,
+          # stopper bygget – ellers kunne to repoer sluppet hver sin versjon.
+          AKTIVT=""
+          for i in 1 2 3 4 5; do
+            AKTIVT=$(curl -sSf -m 20 -X POST "https://oqdjxiokzjepznvhbvkn.supabase.co/rest/v1/rpc/elisabeth_bygg_repo" -H "content-type: application/json" \
+              -H "apikey: sb_publishable_PxQBW9-6M1Xm3YKiSWI6ow_1XNsT0YH" -d '{}' | jq -r .) && [ -n "$AKTIVT" ] && break; sleep 10
+          done
+          [ -n "$AKTIVT" ] || { echo "::error::Fikk ikke vite hvilket repo som bygger. Ingenting er sendt til Google Play."; exit 1; }
+          if [ "$AKTIVT" != "${GITHUB_REPOSITORY#*/}" ]; then echo "::notice::$AKTIVT bygger Elisabeths apper nå – ingenting sendes til Google Play herfra."; exit 0; fi
           if [ -n "$PLAY" ]; then echo "TIL_PLAY=ja" >> "$GITHUB_ENV"
           else echo "::notice::PLAY_SERVICE_ACCOUNT_JSON mangler – lastes ikke opp til Google Play, bare lagt ut som release."; fi
 

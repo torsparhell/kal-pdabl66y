@@ -108,7 +108,7 @@ export async function startByggVedFeil(admin: Db, jobb: "vaner" | "trening") {
   const { data } = await admin.from("vaner_oppsett").select("oppdatert").eq("nokkel", nokkel).maybeSingle();
   if (data && Date.now() - Date.parse(data.oppdatert) < 10 * 60_000) return;
   await admin.from("vaner_oppsett").upsert({ nokkel, verdi: "", oppdatert: new Date().toISOString() });
-  await dispatch(`${jobb}-claude.yml`, `${jobb}-claude`);
+  await dispatch(admin, `${jobb}-claude.yml`, `${jobb}-claude`);
 }
 
 /** Merker de ubesvarte: med oppgave (skal bygges) eller «behandlet». Ett nytt forsøk, så et ønske ikke blir hengende halvveis. */

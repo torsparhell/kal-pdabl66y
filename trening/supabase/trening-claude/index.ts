@@ -8,7 +8,7 @@
 // og funksjonen starter byggejobben i GitHub Actions (.github/workflows/trening-claude.yml) med en gang.
 // Det samme skjer hvis live-svaret feiler, så jobben kan svare henne.
 // Nøkkelen ligger i hemmeligheten ANTHROPIC_API_KEY (lagt inn av Tor). Den er aldri i appen.
-// GITHUB_DISPATCH_TOKEN (Tor): fint-gradert GitHub-token med bare «Actions: Read and write» på kal-pdabl66y.
+// GITHUB_DISPATCH_TOKEN (Tor): fint-gradert GitHub-token med bare «Actions: Read and write» på repoet som bygger (se ../_felles/repo.ts).
 // «Det appen har nå» leses fra vaner_oppsett (nokkel det_appen_har), som byggejobben oppdaterer.
 //
 // 03.12.2026 (Tor): Har telefonen hennes en eldre versjon enn vaner_oppsett.siste_versjon, skal Claude aldri
@@ -85,7 +85,7 @@ async function symptomLogg(uid: string): Promise<string> {
 }
 
 // Starter byggejobben. Feiler stille hvis tokenet mangler; da blir meldingen liggende som «ny» til neste gang.
-async function startBygg() { await dispatch("trening-claude.yml", "trening-claude"); }
+async function startBygg() { await dispatch(admin, "trening-claude.yml", "trening-claude"); }
 
 const lagSystem = (app: App, beskrivelse: string, utdatert: string, andre: string) => `Du er Claude, laget av Anthropic. Du snakker med Elisabeth i chatten inne i Android-appen ${OM[app]}. Svar alltid på norsk, varmt, kort og tydelig, i du-form, slik du svarer i Claude-appen. Ingen overskrifter, lite punktlister.
 
@@ -216,7 +216,7 @@ Deno.serve(async (req) => {
       // Andre apper (Tor 15.12.2026): ønsket legges i elisabeth_onsker for hver av dem, og byggejobben deres startes.
       // Bare ordene fra de ubesvarte – før fulgte også eldre ønsker i kø for denne appen med (22.12.2026).
       const feilet = await videresend(admin, bruker.id, app as App, mal, ubesvart.map((m) => m.tekst).join("\n"), tolket.oppgave, startet,
-        (w) => dispatch(w, "trening-claude"), { meldinger: ventende, lovet: tolket.svar });
+        (w) => dispatch(admin, w, "trening-claude"), { meldinger: ventende, lovet: tolket.svar });
       // Kom ønsket ikke fram til den andre appen, blir meldingen stående, så vakta tar den.
       if (!mal.includes(app as App) && !feilet.length) await merk(admin, "trening_meldinger", ventende, { status: "behandlet" });
     } else if (tolket.svar) {
