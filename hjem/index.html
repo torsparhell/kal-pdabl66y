@@ -447,8 +447,20 @@ function tegnFlis(f){
   const a=document.activeElement;
   const fokus=a&&inn.contains(a)&&a.dataset.fid?{id:a.dataset.fid,v:a.value}:null;
   hoyre.textContent="";
+  const rader=radPlasser(inn);
   try{(R[f.t]||(()=>{inn.innerHTML=""}))(f,inn,hoyre)}catch(e){inn.innerHTML=`<div class="tom">Feil i flisen: ${esc(e.message)}</div>`}
   if(fokus){const i=inn.querySelector(`[data-fid="${fokus.id}"]`);if(i){i.value=fokus.v;i.focus()}}
+  glirRader(inn,rader);
+}
+/* Radene glir til den nye plassen når noe krysses av, slettes eller kommer til, i stedet for å hoppe (gk-hjem-21, som i appene) */
+const RAD="[data-lid],[data-hid],[data-oppg],[data-bid]",radId=el=>el.dataset.lid||el.dataset.hid||el.dataset.oppg||el.dataset.bid;
+const rolig=()=>eink()||document.hidden||matchMedia("(prefers-reduced-motion: reduce)").matches;
+function radPlasser(inn){const m=new Map();if(rolig())return m;const t=inn.getBoundingClientRect().top;inn.querySelectorAll(RAD).forEach(el=>m.set(radId(el),el.getBoundingClientRect().top-t));return m}
+function glirRader(inn,for_){
+  if(!for_.size)return;const t=inn.getBoundingClientRect().top;
+  inn.querySelectorAll(RAD).forEach(el=>{const a=for_.get(radId(el));
+    if(a===undefined){el.animate([{opacity:0},{opacity:1}],{duration:260,easing:"ease-out"});return}
+    const dy=a-(el.getBoundingClientRect().top-t);if(Math.abs(dy)>=1)el.animate([{transform:`translateY(${dy}px)`},{transform:"none"}],{duration:320,easing:"cubic-bezier(.2,.9,.3,1)"})});
 }
 
 /* ---------- redigering ---------- */
