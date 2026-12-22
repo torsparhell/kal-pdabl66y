@@ -426,6 +426,13 @@ final class MailStore: ObservableObject {
     @Published private(set) var searchResults: [MailItem] = []
     @Published private(set) var isSearching = false
     @Published private(set) var searchedText = ""
+    /// Hva som ikke svarte, til linja ved antallet (S8 og S23)
+    @Published private(set) var søkestatus = Søkestatus()
+    /// Det finnes eldre treff enn dem som vises. De hentes når Tor nærmer seg bunnen (`hentFlere`)
+    @Published private(set) var flereTreff = false
+    @Published private(set) var henterFlere = false
+    /// Teksten rundt treffet, eller «I vedlegg: …», per e-post (V4). Mangler den, vises forhåndsvisningen som vanlig
+    @Published private(set) var søkeutdrag: [String: String] = [:]
     private var searchKey = ""
 
     private var indeks: Epostindeks { .delt }
@@ -434,6 +441,80 @@ final class MailStore: ObservableObject {
     private var gmailSøk: [UUID: (konto: Account, søk: GmailSok)] = [:]
     /// Det søket som går nå. Et nytt søk stopper oppslaget i indeksen midt i
     private var søkAvbrudd = Epostindeks.Avbrudd()
+    private var oppdrag: Søkeoppdrag?
+    private var søkNr = 0
+    /// Søk-tasten starter det samme søket en gang til mens det første går: da gjelder bare det siste
+    private func erGjeldende(_ o: Søkeoppdrag) -> Bool { oppdrag?.nr == o.nr && searchKey == o.key }
+    private var stand = Søkestand()
+
+    /// Alt som bestemmer hva som hører med i treffene for søket som vises
+    private struct Søkeoppdrag: Sendable {
+        var nr: Int
+        var key: String
+        var spørring: MailSearchQuery
+        var filter: Epostindeks.Filter?
+        var egneNavn: [String: [String]]
+        var hvor: Søkested
+        var konti: [Account]
+        var kontoer: Søketreff.Kontoer
+        /// Fra innboksen: ikke det som bare ligger i Sendt eller Kladd
+        var bareMottatt: Bool
+        var bareUlest: Bool
+        var bareFestet: Bool
+        var iVedlegg: Bool
+        /// Servere som også finner deler av ord
+        var delstreng: Set<UUID>
+
+        /// Mappeområdet først, så ordene og vedleggene. De usikre avgjøres etterpå, så de sikre ikke venter
+        func velg(_ funnet: [MailItem], sammen: [MailItem]) async -> (treff: [MailItem], usikre: [MailItem]) {
+            let f = await mottatte(funnet, sammen: sammen)
+            let (sikre, usikre) = await Søkeutvalg.riktige(f, spørring, iVedlegg: iVedlegg, delstreng: delstreng, indeks: .delt)
+            return (sikre, usikre)
+        }
+        func mottatte(_ funnet: [MailItem], sammen: [MailItem] = []) async -> [MailItem] {
+            guard bareMottatt else { return funnet }
+            return await Søkeutvalg.mottatt(funnet, sammen: sammen) { await Epostindeks.delt.poster(messageIDer: $0, kontoer: $1) }
+        }
+        func riktigSted(_ funnet: [MailItem]) -> [MailItem] {
+            hvor == .innboksOgArkiv ? funnet.filter { $0.folder == "INBOX" || MailStore.isArchived($0) } : funnet
+        }
+    }
+
+    /// Hvor langt søket er kommet, så resten kan hentes i sider (S9)
+    private struct Søkestand: Sendable {
+        /// Funnet, men eldre enn det som vises
+        var skjulte: [MailItem] = []
+        /// Indeksen har flere etter denne. Ingenting eldre vises før siden er hentet, så rader aldri skyves inn over dem Tor ser på
+        var neste: Epostindeks.Merke?
+        var tak = MailStore.searchLimit
+        /// Treff serverne har, som ikke er hentet
+        var rest: [Serverrest] = []
+        var kilder: [Kildeside] = []
+        /// Det Visning sier om treffene (Message-ID → utdrag og vedlegg)
+        var ekstern: [String: EksterntTreff] = [:]
+        /// Nøklene en kilde har svart med i denne runden
+        var bekreftet = Set<String>()
+    }
+    struct Serverrest: Sendable {
+        var konto: UUID
+        var mappe: String
+        var rolle: String?
+        var uider: [UInt32]
+    }
+    private struct Kildeside: Sendable { var nr: Int; var etter: String }
+
+    /// Svaret fra én av kildene
+    private struct Kildesvar: Sendable {
+        var treff: [MailItem] = []
+        var usikre: [MailItem] = []
+        var mangler: [EksterntTreff] = []
+        var ekstern: [EksterntTreff] = []
+        var rest: [Serverrest] = []
+        var neste: Kildeside?
+        /// Kontoer og kilder som ikke svarte
+        var feilet: Set<UUID> = []
+        var kildeUten: String?
+    }
     /// Slettet av Tor: vises ikke igjen selv om serveren rekker å svare med e-posten før den er flyttet
     private var slettetFraSøk = Set<String>()
 
@@ -461,15 +542,21 @@ final class MailStore: ObservableObject {
         return ny
     }
 
-    /// Tor har trykket i søkefeltet: koble til Gmail nå, så første søk ikke må vente på innloggingen
+    /// Tor har trykket i søkefeltet: koble til nå, så verken første søk eller første e-post må vente på innloggingen (S12)
     func forberedSøk() {
+        let varmLes = Date().timeIntervalSince(sistVarmet) > 60 && !Nettilstand.uten
+        if varmLes { sistVarmet = Date() }
         for konto in accounts.active where accountFilter == nil || konto.id == accountFilter {
             if let g = gmailTjeneste(for: konto) { Task { await g.varm() } }
+            else if varmLes { let t = søkeTjeneste(for: konto); Task { await t.varm() } }
+            if varmLes, let t = service(konto.id) { Task { await t.varm() } }
         }
         Task { await VisningSok.delt.varm() }
         Task { await updateSearchIndex() }
         Task { await oppdaterForslagsfolk() }
     }
+
+    private var sistVarmet = Date.distantPast
 
     private var søkekontoer: Søketreff.Kontoer {
         Søketreff.Kontoer(skjulte: Set(accounts.active.filter(\.inboxHidden).map(\.id)),
@@ -489,39 +576,68 @@ final class MailStore: ObservableObject {
         // e-poster», som har med begge deler (Tor 23.12.2026). «Alle mapper» og Sendt gir fortsatt sendte
         let bareMottatt = scope == .current && Self.erInnboks(self.scope)
         if !force, key == searchKey, searchedText == text { return }
+        let harSammeStart = !searchedText.isEmpty && text.hasPrefix(searchedText)
         searchKey = key
         searchedText = text
         søkAvbrudd.sett()
         let avbrudd = Epostindeks.Avbrudd()
         søkAvbrudd = avbrudd
+        utdragKø = []
+        utdragSett = []
+        if !harSammeStart { søkeutdrag = [:] }
+        if søkestatus != Søkestatus() { søkestatus = Søkestatus() }
+        stand = Søkestand()
+        flereTreff = false
         guard !query.isEmpty else {
+            oppdrag = nil
             searchResults = []
             isSearching = false
             return
         }
         isSearching = true
-        defer { if searchKey == key { isSearching = false } }
+
+        // Står du i én konto eller en egen mappe, søkes det bare der (kontroll 22.12.2026)
+        var wanted = accounts.active.filter { accountFilter == nil || $0.id == accountFilter }
+        var hvor: Søkested = scope == .all ? .alt : .innboksOgArkiv
+        if scope == .current {
+            switch self.scope {
+            case .account(let id): wanted = accounts.active.filter { $0.id == id }
+            case .egenMappe(let id, let navn): wanted = accounts.active.filter { $0.id == id }; hvor = .mappe(navn)
+            case .folder(let f): hvor = .spesial(f)
+            default: break
+            }
+        }
+        søkNr += 1
+        let o = Søkeoppdrag(nr: søkNr, key: key, spørring: query, filter: indeksfilter(scope), egneNavn: query.egneNavn, hvor: hvor, konti: wanted,
+                            kontoer: søkekontoer, bareMottatt: bareMottatt, bareUlest: scope == .current && self.scope == .unread,
+                            bareFestet: scope == .current && self.scope == .flagged, iVedlegg: iVedlegg,
+                            delstreng: Set(wanted.filter { $0.kind != .gmail }.map(\.id)))
+        oppdrag = o
+        defer { if erGjeldende(o) { isSearching = false } }
 
         // 1. Med en gang, også uten nett: det som er lastet, søkeindeksen og svaret fra sist på samme søk
         let lastet: [MailItem] = scope == .current
             ? items(in: self.scope)
-            : items + folderItems.values.flatMap { $0 }
-        let kontoer = søkekontoer
-        let cached = searchCache[key]
-        let filter = indeksfilter(scope)
-        let navn = query.egneNavn
+            // Søppelpost og Papirkurv er ikke med i «Alle mapper», heller ikke når de tilfeldigvis er lastet (V5)
+            : items + folderItems.filter { $0.key != .junk && $0.key != .trash }.values.flatMap { $0 } + egneMappeItems.values.flatMap { $0 }
+        // Eldre svar enn fem minutter brukes ikke: e-posten kan være slettet eller flyttet fra en annen enhet (S18)
+        let cached = searchCache[key].flatMap { Date().timeIntervalSince($0.date) < 5 * 60 ? $0 : nil }
         let start = Date()
-        async let fraIndeks: [MailItem] = {
-            guard let filter else { return [] }
-            return await Epostindeks.delt.søk(query, i: filter, egneNavn: navn, høyst: Self.searchLimit, avbrudd: avbrudd)
+        async let fraIndeks: Epostindeks.Side = {
+            guard let filter = o.filter else { return Epostindeks.Side() }
+            return await Epostindeks.delt.side(query, i: filter, egneNavn: o.egneNavn, høyst: Self.searchLimit, avbrudd: avbrudd)
         }()
         // Gjennomgangen skjer utenfor hovedtråden, så tastaturet aldri henger mens du skriver (Tor 3.12.2026)
         async let fraLastet = Task.detached(priority: .userInitiated) { () -> [MailItem] in
-            lastet.filter { !avbrudd.erSatt && query.matches($0) }
+            let funnet = lastet.filter { !avbrudd.erSatt && query.matches($0) }
+            guard !query.utenOrd.isEmpty, !funnet.isEmpty else { return funnet }
+            // Bare overskriften er lastet; «-ord» gjelder også teksten
+            let har = await Epostindeks.delt.medUtelatte(query, funnet).har
+            return funnet.filter { !har.contains($0.id) }
         }.value
-        let (a, b) = await (fraLastet, fraIndeks)
+        let (a, side) = await (fraLastet, fraIndeks)
         // Et nyere søk har tatt over: dette svaret er halvt, og det nye fyller lista
-        guard searchKey == key else { return }
+        guard erGjeldende(o) else { return }
         if Task.isCancelled {
             searchKey = ""   // samme søk igjen skal kjøres helt
             isSearching = false
@@ -530,126 +646,307 @@ final class MailStore: ObservableObject {
         let skjult = slettetFraSøk, borte = borteFraMappa
         let lokalt = await Task.detached(priority: .userInitiated) {
             // Det som er lastet først: der er lest og festet ferskest
-            var nye = (a + b + (cached?.results ?? [])).filter {
-                !skjult.contains(Søketreff.nøkkel($0)) && !borte.contains($0.id)
-            }
-            if bareMottatt { nye = await Søkeutvalg.mottatt(nye) { await Epostindeks.delt.poster(messageIDer: $0, kontoer: $1) } }
-            return Søketreff.slåSammen(vist: [], nye: nye, kontoer: kontoer)
+            let nye = (a + side.treff + (cached?.alle ?? [])).filter { !skjult.contains(Søketreff.nøkkel($0)) && !borte.contains($0.id) }
+            return Søketreff.slåSammen(vist: [], nye: await o.mottatte(nye), kontoer: o.kontoer)
         }.value
-        guard searchKey == key else { return }
-        searchResults = withPreviews(Self.capped(lokalt))
+        guard erGjeldende(o) else { return }
+        stand.neste = side.neste
+        stand.bekreftet = Set((a + side.treff).map(Søketreff.nøkkel))
+        vis(lokalt, tving: true)
         Self.søkelogg.info("lokalt \(Int(Date().timeIntervalSince(start) * 1000)) ms, \(lokalt.count) treff")
+        // Fra innboksen siles sendte bort: er det nesten bare dem på den første siden, fylles det på med en gang
+        for _ in 0..<12 where stand.neste != nil && searchResults.count < Self.minstNye {
+            guard await lokalSide(o) else { break }
+        }
+        guard erGjeldende(o) else { return }
         // Forhåndsvisning for treffene som mangler den hentes med en gang, ikke først når serveren har svart (Tor 3.12.2026)
         Task { await fillSearchPreviews(text) }
         // Ferskt nok: ikke spør serveren igjen
-        if !force, let cached, Date().timeIntervalSince(cached.date) < 5 * 60 { return }
+        if !force, let cached, cached.komplett {
+            stand.rest = cached.rest
+            stand.kilder = cached.kilder
+            stand.ekstern = cached.ekstern
+            oppdaterFlere()
+            etterSøk(o)
+            return
+        }
         // Serveren spørres først når du har sluttet å skrive litt
         if !force && cached == nil {
             try? await Task.sleep(for: .milliseconds(300))
-            guard searchKey == key else { return }
+            guard erGjeldende(o) else { return }
             if Task.isCancelled { searchKey = ""; isSearching = false; return }
         }
+        lagUtdragØverst()
 
         // 2. Serverne, alle kontoene samtidig
-        // Står du i én konto eller en egen mappe, søkes det bare der (kontroll 22.12.2026)
-        var wanted = accounts.active.filter { accountFilter == nil || $0.id == accountFilter }
-        var egenMappe: String?
-        var spesial: SpecialFolder?
-        if scope == .current {
-            switch self.scope {
-            case .account(let id): wanted = accounts.active.filter { $0.id == id }
-            case .egenMappe(let id, let navn): wanted = accounts.active.filter { $0.id == id }; egenMappe = navn
-            case .folder(let f): spesial = f
-            default: break
-            }
-        }
-        let hvor: Søkested
-        if let egenMappe { hvor = .mappe(egenMappe) } else if let spesial { hvor = .spesial(spesial) } else { hvor = scope == .all ? .alt : .innboksOgArkiv }
-        let bareUlest = scope == .current && self.scope == .unread
-        let bareFestet = scope == .current && self.scope == .flagged
-        func visTreff(_ funnet: [MailItem]) {
-            guard searchKey == key else { return }
-            // Det Tor nettopp har arkivert, flyttet eller slettet, legges ikke tilbake
-            let iKø = borteFraMappa
-            let nye = funnet.filter {
-                (!bareUlest || !$0.isSeen) && (!bareFestet || $0.isFlagged)
-                    && !iKø.contains($0.id) && !slettetFraSøk.contains(Søketreff.nøkkel($0))
-            }
-            let samlet = Søketreff.slåSammen(vist: searchResults, nye: nye, kontoer: kontoer)
-            // Ingenting nytt: ikke rør lista
-            guard samlet.count > searchResults.count else { return }
-            searchResults = withPreviews(Self.capped(samlet))
-        }
-        // Svarte ikke en konto (uten nett), er svaret ikke ferskt: neste gang du søker på det samme, spørres serveren igjen
-        var ufullstendig = false
+        var feilet = Set<UUID>(), kilderUten: [String] = []
         let perKonto = Dictionary(wanted.map { ($0.id, søkeTjeneste(for: $0)) }, uniquingKeysWith: { a, _ in a })
         let alleredeVist = searchResults
-        let delstreng = Set(wanted.filter { $0.kind != .gmail }.map(\.id))
-        /// Mappeområdet først, så vedleggene. De usikre avgjøres etterpå, så de sikre ikke venter
-        @Sendable func velg(_ funnet: [MailItem]) async -> (treff: [MailItem], usikre: [MailItem]) {
-            var f = funnet
-            if bareMottatt { f = await Søkeutvalg.mottatt(f, sammen: alleredeVist) { await Epostindeks.delt.poster(messageIDer: $0, kontoer: $1) } }
-            let (sikre, usikre) = await Søkeutvalg.riktige(f, query, iVedlegg: iVedlegg, delstreng: delstreng, indeks: .delt)
-            return (sikre, usikre)
-        }
-        await withTaskGroup(of: (treff: [MailItem], ok: Bool, mangler: [EksterntTreff], usikre: [MailItem]).self) { group in
-            for konto in wanted {
+        if force { for kilde in Søkekilder.ekstra { await kilde.nyttForsøk() } }
+        await withTaskGroup(of: Kildesvar.self) { group in
+            // Uten nett er svaret gitt med en gang, i stedet for etter flere forsøk på å koble til
+            if Nettilstand.uten { feilet = Set(wanted.map(\.id)) }
+            for konto in wanted where !feilet.contains(konto.id) {
                 let svc = søkeTjeneste(for: konto), gmail = gmailTjeneste(for: konto)
                 group.addTask {
-                    let svar = await Self.søkPåServer(query, hvor, konto: konto, svc, gmail)
-                    let valgt = await velg(svar.treff)
-                    return (valgt.treff, svar.ok, [], valgt.usikre)
+                    let (mapper, ok) = await Self.serverMapper(hvor, konto: konto, svc)
+                    let svar = await Self.søkPåServer(o, mapper, konto: konto, svc, gmail)
+                    let valgt = await o.velg(svar.treff, sammen: alleredeVist)
+                    return Kildesvar(treff: valgt.treff, usikre: valgt.usikre, rest: svar.rest, feilet: ok && svar.ok ? [] : [konto.id])
                 }
-            }
-            // Ekstra søkekilder (e-postkopien på Visning, når Tor har koblet den til). Er kilden nede, betyr det ingenting for resten
-            let ider = Set(wanted.map(\.id)), tjenester = wanted.map { søkeTjeneste(for: $0) }, bareInnOgArkiv = hvor == .innboksOgArkiv, adresser = wanted.map(\.email)
-            @Sendable func riktigSted(_ funnet: [MailItem]) -> [MailItem] {
-                bareInnOgArkiv ? funnet.filter { $0.folder == "INBOX" || Self.isArchived($0) } : funnet
-            }
-            if scope == .all || hvor == .innboksOgArkiv {
-                for kilde in Søkekilder.ekstra {
+                // Egne mapper for seg: de kan være mange, og treffene fra de vanlige skal ikke vente på dem (S17)
+                if hvor == .alt, konto.kind != .gmail {
                     group.addTask {
-                        let treff: [EksterntTreff]
-                        do { treff = try await kilde.søk(query, kontoer: adresser, høyst: Self.searchLimit) } catch {
-                            // Av eller i pause er som vanlig. Rakk den ikke fram nå, spørres den når du søker på det samme igjen
-                            let f = error as? VisningSok.Feil
-                            return ([], f == .av || f == .pause, [], [])
-                        }
-                        let funnet = await Epostindeks.delt.poster(messageIDer: treff.map(\.messageID), kontoer: ider)
-                        let valgt = await velg(riktigSted(funnet))
-                        return (valgt.treff, true, EksterntTreff.mangler(treff, funnet: funnet), valgt.usikre)
+                        guard let egne = try? await svc.egneMapper() else { return Kildesvar(feilet: [konto.id]) }
+                        let svar = await Self.søkPåServer(o, egne.map { ($0, Epostindeks.egenRolle) }, konto: konto, svc, nil)
+                        let valgt = await o.velg(svar.treff, sammen: alleredeVist)
+                        return Kildesvar(treff: valgt.treff, usikre: valgt.usikre, rest: svar.rest, feilet: svar.ok ? [] : [konto.id])
                     }
                 }
             }
+            // Ekstra søkekilder (e-postkopien på Visning, når Tor har koblet den til)
+            if hvor == .alt || hvor == .innboksOgArkiv {
+                for nr in Søkekilder.ekstra.indices {
+                    group.addTask { await Self.spørKilde(nr, o, etter: nil, sammen: alleredeVist) }
+                }
+            }
             while let svar = await group.next() {
-                if !svar.ok { ufullstendig = true }
-                visTreff(svar.treff)
+                guard erGjeldende(o) else { group.cancelAll(); continue }
+                feilet.formUnion(svar.feilet)
+                if let k = svar.kildeUten { kilderUten.append(k) }
+                stand.rest += svar.rest
+                if let n = svar.neste { stand.kilder.append(n) }
+                for e in svar.ekstern { if let id = Søketreff.messageID(e.messageID) { stand.ekstern[id] = e } }
+                stand.bekreftet.formUnion(svar.treff.map(Søketreff.nøkkel))
+                leggTil(svar.treff, o)
+                guard !Task.isCancelled else { continue }
                 // Det som ikke er i indeksen på enheten ennå, finnes på serveren etterpå. De andre treffene venter ikke på det
-                if !svar.mangler.isEmpty, searchKey == key, !Task.isCancelled {
-                    for t in tjenester {
+                if !svar.mangler.isEmpty {
+                    for t in perKonto.values {
                         group.addTask {
-                            let valgt = await velg(riktigSted(await t.finnTreff(svar.mangler)))
-                            return (valgt.treff, true, [], valgt.usikre)
+                            let valgt = await o.velg(o.riktigSted(await t.finnTreff(svar.mangler)), sammen: alleredeVist)
+                            return Kildesvar(treff: valgt.treff, usikre: valgt.usikre)
                         }
                     }
                 }
                 // Sto ordet i teksten eller bare i vedlegget? Teksten hentes, aldri selve vedlegget
-                if !svar.usikre.isEmpty, searchKey == key, !Task.isCancelled {
+                if !svar.usikre.isEmpty {
                     group.addTask {
                         let a = await Søkeutvalg.avgjør(svar.usikre, query, tjenester: perKonto, indeks: .delt)
-                        return (a.treff, a.ok, [], [])
+                        return Kildesvar(treff: a.treff, feilet: a.feilet)
                     }
                 }
             }
         }
-        guard searchKey == key else { return }
+        guard erGjeldende(o) else { return }
         if Task.isCancelled { searchKey = ""; isSearching = false; return }
         Self.søkelogg.info("med serverne \(Int(Date().timeIntervalSince(start) * 1000)) ms, \(self.searchResults.count) treff")
-        let hentet = ufullstendig ? Date.distantPast : Date()
-        searchCache[key] = (hentet, searchResults)
+        let komplett = feilet.isEmpty && kilderUten.isEmpty
+        if komplett, let cached {
+            // Alle har svart, og ingen har den lenger: slettet et annet sted siden sist (S18)
+            let grense = stand.neste?.dato ?? -.greatestFiniteMagnitude   // eldre enn dette er ikke hentet i denne runden
+            let borte = Set(cached.alle.filter { $0.date.timeIntervalSince1970 >= grense }.map(Søketreff.nøkkel)).subtracting(stand.bekreftet)
+            if !borte.isEmpty, searchResults.contains(where: { borte.contains(Søketreff.nøkkel($0)) }) {
+                searchResults.removeAll { borte.contains(Søketreff.nøkkel($0)) }
+            }
+            stand.skjulte.removeAll { borte.contains(Søketreff.nøkkel($0)) }
+        }
+        oppdaterFlere()
+        if !komplett {
+            let bareEnheten = !wanted.isEmpty && feilet.count == wanted.count
+            let mangler = bareEnheten ? !(await indeks.ferdig()) : false
+            guard erGjeldende(o) else { return }
+            søkestatus = Søkestatus(uten: wanted.filter { feilet.contains($0.id) }.map(\.label) + kilderUten, bareEnheten: bareEnheten, indeksMangler: mangler)
+        }
+        searchCache[key] = Søkesvar(date: Date(), komplett: komplett, alle: searchResults + stand.skjulte, rest: stand.rest,
+                                    kilder: stand.kilder, ekstern: stand.ekstern)
         trimSearchCache()
+        etterSøk(o)
         await fillSearchPreviews(text)
-        if searchKey == key { searchCache[key] = (hentet, searchResults) }
+    }
+
+    /// Så mange nye rader en ny side skal gi før det holder
+    private static let minstNye = 40
+
+    /// Viser det som er sikkert komplett ned til bunnen; resten venter i `stand.skjulte`
+    private func vis(_ alle: [MailItem], tving: Bool = false) {
+        let grense = stand.neste?.dato ?? -.greatestFiniteMagnitude
+        let antall = min(stand.tak, alle.firstIndex { $0.date.timeIntervalSince1970 < grense } ?? alle.count)
+        let synlige = Array(alle.prefix(antall))
+        stand.skjulte = Array(alle.dropFirst(antall))
+        // Ingenting nytt: ikke rør lista
+        if tving || synlige.map(\.id) != searchResults.map(\.id) { searchResults = withPreviews(synlige) }
+        oppdaterFlere()
+    }
+
+    private func oppdaterFlere() {
+        let flere = stand.neste != nil || !stand.skjulte.isEmpty || !stand.rest.isEmpty || !stand.kilder.isEmpty
+        if flere != flereTreff { flereTreff = flere }
+    }
+
+    /// Det Tor nettopp har arkivert, flyttet eller slettet, legges ikke tilbake
+    private func godta(_ funnet: [MailItem], _ o: Søkeoppdrag) -> [MailItem] {
+        let iKø = borteFraMappa
+        return funnet.filter {
+            (!o.bareUlest || !$0.isSeen) && (!o.bareFestet || $0.isFlagged) && !iKø.contains($0.id) && !slettetFraSøk.contains(Søketreff.nøkkel($0))
+        }
+    }
+
+    private func leggTil(_ funnet: [MailItem], _ o: Søkeoppdrag) {
+        guard erGjeldende(o) else { return }
+        let vist = searchResults + stand.skjulte
+        let samlet = Søketreff.slåSammen(vist: vist, nye: godta(funnet, o), kontoer: o.kontoer)
+        if samlet.count > vist.count { vis(samlet) }
+    }
+
+    /// Neste side fra indeksen. Svarer false når søket er byttet
+    private func lokalSide(_ o: Søkeoppdrag) async -> Bool {
+        guard let fra = stand.neste, let filter = o.filter else { return false }
+        let side = await Epostindeks.delt.side(o.spørring, i: filter, egneNavn: o.egneNavn, høyst: Self.searchLimit, etter: fra, avbrudd: søkAvbrudd)
+        guard erGjeldende(o) else { return false }
+        let nye = await o.mottatte(godta(side.treff, o), sammen: searchResults)
+        guard erGjeldende(o) else { return false }
+        if stand.neste == fra { stand.neste = side.neste }
+        stand.bekreftet.formUnion(side.treff.map(Søketreff.nøkkel))
+        vis(Søketreff.slåSammen(vist: searchResults + stand.skjulte, nye: nye, kontoer: o.kontoer))
+        return true
+    }
+
+    /// Tor nærmer seg bunnen: de neste eldre treffene. Indeksen først (noen millisekunder), så det bare serverne har (S9)
+    func hentFlere() async {
+        guard flereTreff, !henterFlere, let o = oppdrag, erGjeldende(o) else { return }
+        henterFlere = true
+        defer { henterFlere = false }
+        let før = searchResults.count
+        stand.tak = max(stand.tak, før + Self.searchLimit)
+        vis(searchResults + godta(stand.skjulte, o))
+        while erGjeldende(o), searchResults.count < før + Self.minstNye {
+            if stand.neste != nil {
+                guard await lokalSide(o) else { return }
+            } else {
+                // Mens serverne svarer på selve søket, er det ikke klart hva som gjenstår
+                guard !isSearching, !stand.rest.isEmpty || !stand.kilder.isEmpty, await serverSide(o) else { return }
+            }
+        }
+    }
+
+    /// Neste side fra serverne. Svarer false når ingen av dem svarte
+    private func serverSide(_ o: Søkeoppdrag) async -> Bool {
+        let rest = stand.rest, kilder = rest.isEmpty ? stand.kilder : [], vist = searchResults
+        let perKonto = Dictionary(o.konti.map { ($0.id, søkeTjeneste(for: $0)) }, uniquingKeysWith: { a, _ in a })
+        var svar: [Kildesvar] = []
+        await withTaskGroup(of: Kildesvar.self) { group in
+            for r in rest {
+                guard let svc = perKonto[r.konto] else { continue }
+                group.addTask {
+                    guard let (funnet, igjen) = try? await Self.hentSide(r, svc) else { return Kildesvar(rest: [r], feilet: [r.konto]) }
+                    let valgt = await o.velg(funnet, sammen: vist)
+                    return Kildesvar(treff: valgt.treff, usikre: valgt.usikre, rest: igjen.map { [$0] } ?? [])
+                }
+            }
+            for k in kilder {
+                group.addTask {
+                    var svar = await Self.spørKilde(k.nr, o, etter: k.etter, sammen: vist)
+                    if svar.kildeUten != nil, svar.neste == nil { svar.neste = k }
+                    for t in perKonto.values where !svar.mangler.isEmpty {
+                        let valgt = await o.velg(o.riktigSted(await t.finnTreff(svar.mangler)), sammen: vist)
+                        svar.treff += valgt.treff
+                        svar.usikre += valgt.usikre
+                    }
+                    return svar
+                }
+            }
+            for await s in group {
+                var s = s
+                if !s.usikre.isEmpty { s.treff += await Søkeutvalg.avgjør(s.usikre, o.spørring, tjenester: perKonto, indeks: .delt).treff }
+                svar.append(s)
+            }
+        }
+        guard erGjeldende(o) else { return false }
+        stand.rest = svar.flatMap(\.rest)
+        if rest.isEmpty { stand.kilder = svar.compactMap(\.neste) }
+        for e in svar.flatMap(\.ekstern) { if let id = Søketreff.messageID(e.messageID) { stand.ekstern[id] = e } }
+        leggTil(svar.flatMap(\.treff), o)
+        oppdaterFlere()
+        return svar.contains { $0.feilet.isEmpty && $0.kildeUten == nil }
+    }
+
+    nonisolated private static func spørKilde(_ nr: Int, _ o: Søkeoppdrag, etter: String?, sammen: [MailItem]) async -> Kildesvar {
+        guard Søkekilder.ekstra.indices.contains(nr) else { return Kildesvar() }
+        let kilde = Søkekilder.ekstra[nr]
+        do {
+            let side = try await kilde.søk(o.spørring, kontoer: o.konti.map(\.email), høyst: searchLimit, iVedlegg: o.iVedlegg, etter: etter)
+            let funnet = await Epostindeks.delt.poster(messageIDer: side.treff.map(\.messageID), kontoer: Set(o.konti.map(\.id)))
+            let valgt = await o.velg(o.riktigSted(funnet), sammen: sammen)
+            return Kildesvar(treff: valgt.treff, usikre: valgt.usikre, mangler: EksterntTreff.mangler(side.treff, funnet: funnet), ekstern: side.treff,
+                             neste: side.neste.map { Kildeside(nr: nr, etter: $0) }, kildeUten: side.ufullstendig ? kilde.navn : nil)
+        } catch {
+            // Slått av er som vanlig. Alt annet, også pausen etter at PC-en ikke svarte, betyr at noe kan mangle (S8)
+            return Kildesvar(kildeUten: error as? VisningSok.Feil == .av ? nil : kilde.navn)
+        }
+    }
+
+    // MARK: Etter søket: utdrag og de øverste e-postene
+
+    /// Når treffene står: teksten rundt treffet på de øverste radene, og e-postene hentes, så de åpnes med en gang (S12)
+    private func etterSøk(_ o: Søkeoppdrag) {
+        lagUtdragØverst()
+        for item in searchResults.prefix(20) where Søketreff.messageID(item).map({ stand.ekstern[$0] != nil }) == true { nyttUtdrag(item) }
+        Task { await hentØverste(o) }
+    }
+
+    private func hentØverste(_ o: Søkeoppdrag) async {
+        guard !Nettilstand.spar, !Nettilstand.lavDatamodus, !Nettilstand.uten else { return }
+        for item in searchResults.prefix(Nettilstand.dyrt ? 2 : 5) where bodies[item.id] == nil {
+            // Store vedlegg hentes først når e-posten åpnes
+            guard Self.størrelse(item) < 1_500_000 else { continue }
+            guard erGjeldende(o), iForgrunn else { return }
+            if (try? await message(for: item)) != nil { nyttUtdrag(item) }
+        }
+    }
+
+    nonisolated private static func størrelse(_ item: MailItem) -> Int { item.info.parts.reduce(0) { $0 + ($1.size ?? 0) } }
+
+    private var utdragKø: [MailItem] = []
+    private var utdragSett = Set<String>()
+    private var lagerUtdrag = false
+
+    private func lagUtdragØverst() { for item in searchResults.prefix(20).reversed() { ensureUtdrag(item) } }
+
+    /// Raden vises i et søk: finn teksten rundt treffet. Bare fra det som ligger på enheten, noen få om gangen i bakgrunnen
+    func ensureUtdrag(_ item: MailItem) {
+        guard let o = oppdrag, erGjeldende(o), !(o.spørring.words + o.spørring.phrases + o.spørring.filnavn).isEmpty,
+              utdragSett.insert(item.id).inserted else { return }
+        utdragKø.insert(item, at: 0)
+        guard !lagerUtdrag else { return }
+        lagerUtdrag = true
+        Task { await lagUtdrag() }
+    }
+
+    /// Teksten er hentet etter at utdraget ble laget
+    private func nyttUtdrag(_ item: MailItem) {
+        guard søkeutdrag[item.id] == nil, utdragSett.remove(item.id) != nil else { return }
+        ensureUtdrag(item)
+    }
+
+    private func lagUtdrag() async {
+        defer { lagerUtdrag = false }
+        while !utdragKø.isEmpty, let o = oppdrag {
+            let bit = utdragKø.prefix(6).map { i in (item: i, minne: bodies[i.id], ekstern: Søketreff.messageID(i).flatMap { stand.ekstern[$0] }) }
+            utdragKø.removeFirst(bit.count)
+            let nye = await Task.detached(priority: .utility) {
+                bit.map { b -> (id: String, tekst: String?) in
+                    var melding = b.minne
+                    if melding == nil, Self.størrelse(b.item) < 1_500_000, let id = BodyDisk.lagretId(b.item) { melding = BodyDisk.load(id) }
+                    let tekst = melding.map { m in m.textBody ?? m.htmlBody.map { HTMLText.plain(String($0.prefix(150_000))) } ?? "" }
+                    return (b.item.id, Søkeutdrag.lag(b.item, o.spørring, tekst: tekst, iVedlegg: o.iVedlegg, ekstern: b.ekstern))
+                }
+            }.value
+            guard erGjeldende(o) else { continue }
+            var alle = søkeutdrag
+            for n in nye { alle[n.id] = n.tekst }
+            if alle != søkeutdrag { søkeutdrag = alle }
+        }
     }
 
     /// Bare tid og antall, aldri hva det ble søkt på (Konsoll på Mac)
@@ -659,49 +956,69 @@ final class MailStore: ObservableObject {
         case alt, innboksOgArkiv, mappe(String), spesial(SpecialFolder)
     }
 
-    /// Søker i én konto på serveren: Gmail med Gmails egen søkemotor, andre med IMAP SEARCH. Serveren gir bare UID-er;
-    /// overskriftene hentes fra indeksen når de finnes der, og bare resten over nettet.
-    nonisolated private static func søkPåServer(_ query: MailSearchQuery, _ hvor: Søkested, konto: Account,
-                                               _ svc: MailService, _ gmail: GmailSok?) async -> (treff: [MailItem], ok: Bool) {
-        var mapper: [(navn: String, rolle: String?)] = []
+    nonisolated private static func serverMapper(_ hvor: Søkested, konto: Account, _ svc: MailService) async -> (mapper: [(navn: String, rolle: String?)], ok: Bool) {
         switch hvor {
-        case .mappe(let navn): mapper = [(navn, nil)]
+        case .mappe(let navn): return ([(navn, konto.kind == .gmail ? nil : Epostindeks.egenRolle)], true)
         case .spesial(let f):
             guard let navn = try? await svc.folderName(f) else { return ([], false) }
-            mapper = [(navn, konto.kind == .gmail && f != .archive ? nil : indeksrolle(f))]
+            return ([(navn, konto.kind == .gmail && f != .archive ? nil : indeksrolle(f))], true)
         case .alt, .innboksOgArkiv:
-            mapper = [("INBOX", "inbox")]
+            var mapper: [(navn: String, rolle: String?)] = [("INBOX", "inbox")]
             let flere: [SpecialFolder] = konto.kind == .gmail || hvor == .innboksOgArkiv ? [.archive] : [.sent, .archive, .drafts]
             for f in flere {
                 if let navn = try? await svc.folderName(f), !mapper.contains(where: { $0.navn == navn }) { mapper.append((navn, f.rawValue)) }
             }
+            return (mapper, true)
         }
-        var ut: [MailItem] = []
-        var ok = true
+    }
+
+    /// Søker i mappene til én konto på serveren: Gmail med Gmails egen søkemotor, andre med IMAP SEARCH. Serveren gir bare
+    /// UID-er; de nyeste hentes nå, resten når Tor ruller (`Serverrest`).
+    nonisolated private static func søkPåServer(_ o: Søkeoppdrag, _ mapper: [(navn: String, rolle: String?)], konto: Account,
+                                               _ svc: MailService, _ gmail: GmailSok?) async -> (treff: [MailItem], rest: [Serverrest], ok: Bool) {
+        var ut: [MailItem] = [], rest: [Serverrest] = []
         for (navn, rolle) in mapper {
-            if Task.isCancelled { return (ut, false) }
+            if Task.isCancelled { return (ut, rest, false) }
             do {
-                var uider: [UInt32]
+                let uider: [UInt32]
                 if let gmail {
-                    do { uider = try await gmail.uider(query.gmail, i: navn) } catch is CancellationError { return (ut, false) } catch {
-                        uider = try await svc.søkUIDer(query.criteria, in: navn)
+                    do { uider = try await gmail.uider(o.spørring.gmail, i: navn) } catch is CancellationError { return (ut, rest, false) } catch {
+                        uider = try await svc.søkUIDer(o.spørring.criteria, in: navn)
                     }
                 } else {
-                    uider = try await svc.søkUIDer(query.criteria, in: navn)
+                    uider = try await svc.søkUIDer(o.spørring.criteria, in: navn)
                 }
-                uider = Array(uider.suffix(200))   // noen siles bort etterpå (Søkeutvalg)
-                let kjent = await Epostindeks.delt.poster(konto: konto.id, mappe: navn, uider: uider)
-                ut += kjent
-                let har = Set(kjent.map(\.uid))
-                let mangler = uider.filter { !har.contains($0) }
-                if !mangler.isEmpty {
-                    let hentet = try await svc.hoder(mangler, in: navn)
-                    ut += hentet
-                    if let rolle { await Epostindeks.delt.leggTil(hentet.map { Epostindeks.Post(item: $0, rolle: rolle) }) }
+                let side = try await hentSide(Serverrest(konto: konto.id, mappe: navn, rolle: rolle, uider: uider), svc)
+                ut += side.funnet
+                var igjen = side.igjen
+                // Det indeksen har teksten til, har den alt svart på. Bare ord inne i vedlegg vet den ikke om
+                if igjen != nil, rolle != nil, !o.iVedlegg {
+                    let kjent = await Epostindeks.delt.medTekst(konto: konto.id, mappe: navn)
+                    igjen!.uider.removeAll { kjent.contains($0) }
                 }
-            } catch { ok = false }
+                if let igjen, !igjen.uider.isEmpty { rest.append(igjen) }
+            } catch {
+                return (ut, rest, false)   // de neste mappene ligger på den samme serveren
+            }
         }
-        return (ut, ok)
+        return (ut, rest, true)
+    }
+
+    /// De nyeste av treffene serveren har gitt UID-ene til. Overskriftene er i indeksen eller hentes over nettet
+    nonisolated private static func hentSide(_ r: Serverrest, _ svc: MailService) async throws -> (funnet: [MailItem], igjen: Serverrest?) {
+        let uider = Array(r.uider.suffix(200))
+        var ut = await Epostindeks.delt.poster(konto: r.konto, mappe: r.mappe, uider: uider)
+        let har = Set(ut.map(\.uid))
+        let mangler = uider.filter { !har.contains($0) }
+        if !mangler.isEmpty {
+            let hentet = try await svc.hoder(mangler, in: r.mappe)
+            ut += hentet
+            if let rolle = r.rolle { await Epostindeks.delt.leggTil(hentet.map { Epostindeks.Post(item: $0, rolle: rolle) }) }
+        }
+        guard r.uider.count > uider.count else { return (ut, nil) }
+        var igjen = r
+        igjen.uider.removeLast(uider.count)
+        return (ut, igjen)
     }
 
     /// Innboksen og visningene av den (ulest, filter, VIP, én konto). Festet, Utsatt og egne mapper viser det som ligger der
@@ -739,6 +1056,7 @@ final class MailStore: ObservableObject {
                 guard let preview else { continue }
                 previewCache[item.id] = preview
                 PreviewDisk.set(preview, for: item)
+                nyttUtdrag(item)
                 guard searchedText == text else { continue }
                 if let i = searchResults.firstIndex(where: { $0.id == item.id }) { searchResults[i].preview = preview }
             }
@@ -746,7 +1064,16 @@ final class MailStore: ObservableObject {
     }
 
     /// Søkeresultat for de siste søkene (tekst + mappe + konto), så det er der med en gang du bytter tilbake
-    private var searchCache: [String: (date: Date, results: [MailItem])] = [:]
+    private var searchCache: [String: Søkesvar] = [:]
+    private struct Søkesvar: Sendable {
+        var date: Date
+        /// Alle kildene svarte. Ellers spørres de igjen neste gang
+        var komplett: Bool
+        var alle: [MailItem]
+        var rest: [Serverrest] = []
+        var kilder: [Kildeside] = []
+        var ekstern: [String: EksterntTreff] = [:]
+    }
     /// Forhåndsvisninger som er laget i søket (også for e-post som ikke ligger i innboksen)
     private var previewCache: [String: String] = [:]
 
@@ -802,7 +1129,17 @@ final class MailStore: ObservableObject {
         case .folder(let mappe):
             guard let rolle = Self.indeksrolle(mappe) else { return nil }
             f.roller = [rolle]
-        case .filter, .snoozed, .egenMappe: return nil
+            if mappe == .sent || mappe == .drafts {
+                f.egne = MailItem.egneAdresser
+                f.kladder = mappe == .drafts
+            }
+        case .egenMappe(let id, let navn):
+            // Hos Gmail er mappa en etikett, og indeksen vet ikke hvem som har den
+            guard accounts.account(id)?.kind != .gmail else { return nil }
+            f.kontoer = [id]
+            f.roller = nil
+            f.mappe = navn
+        case .filter, .snoozed: return nil
         case .account(let id): f.kontoer = [id]
         case .unread: f.bareUlest = true
         case .flagged: f.bareFestet = true
@@ -811,13 +1148,9 @@ final class MailStore: ObservableObject {
         return f
     }
 
-    /// Høyst så mange treff vises (de nyeste). Ett eller to tegn kan treffe nesten all e-post,
-    /// og tusenvis av rader får lista og tastaturet til å henge.
+    /// Så mange treff hentes om gangen, de nyeste først. Ett eller to tegn kan treffe nesten all e-post, og tusenvis av rader
+    /// på en gang får lista og tastaturet til å henge. De neste kommer når Tor nærmer seg bunnen (`hentFlere`).
     nonisolated static let searchLimit = 250
-
-    private nonisolated static func capped(_ list: [MailItem]) -> [MailItem] {
-        list.count > searchLimit ? Array(list.prefix(searchLimit)) : list
-    }
 
     private var indeksPlanlagt = false
     /// Noe er arkivert, flyttet eller slettet: la søket få riktig mappe om litt (samles, høyst én gang i minuttet)
@@ -868,9 +1201,7 @@ final class MailStore: ObservableObject {
     private func dropFromIndex(_ item: MailItem) {
         let nøkkel = Søketreff.nøkkel(item)
         slettetFraSøk.insert(nøkkel)
-        for (k, v) in searchCache {
-            searchCache[k] = (v.date, v.results.filter { Søketreff.nøkkel($0) != nøkkel })
-        }
+        for k in searchCache.keys { searchCache[k]?.alle.removeAll { Søketreff.nøkkel($0) == nøkkel } }
         let indeks = self.indeks
         Task { await indeks.fjern(item) }
     }
@@ -898,17 +1229,21 @@ final class MailStore: ObservableObject {
         recentSearches.removeAll { $0.caseInsensitiveCompare(t) == .orderedSame }
         recentSearches.insert(t, at: 0)
         recentSearches = Array(recentSearches.prefix(12))
+        lagreNylige()
+    }
+    private func lagreNylige() {
         UserDefaults.standard.set(recentSearches, forKey: "brev.recentSearches")
+        SokeBobler.lagreNavn(for: recentSearches)
     }
 
     func forgetSearch(_ text: String) {
         recentSearches.removeAll { $0 == text }
-        UserDefaults.standard.set(recentSearches, forKey: "brev.recentSearches")
+        lagreNylige()
     }
 
     func clearRecentSearches() {
         recentSearches = []
-        UserDefaults.standard.removeObject(forKey: "brev.recentSearches")
+        lagreNylige()
     }
 
     func clearSearch() {
@@ -916,6 +1251,11 @@ final class MailStore: ObservableObject {
         searchKey = ""
         searchedText = ""
         searchResults = []
+        oppdrag = nil
+        stand = Søkestand()
+        if flereTreff { flereTreff = false }
+        if !søkeutdrag.isEmpty { søkeutdrag = [:] }
+        if søkestatus != Søkestatus() { søkestatus = Søkestatus() }
         isSearching = false
     }
 
@@ -1077,7 +1417,7 @@ final class MailStore: ObservableObject {
     /// Søketeksten for «e-post fra denne personen»: adressen, ikke navnet. Navnet kan være ditt eget navn på personen
     /// (eller et annet visningsnavn), og da fant serveren (IMAP FROM) ikke eldre e-post (gk-brev-31, 13.12.2026).
     /// Boblen i søkefeltet viser fortsatt navnet (SokeBobler.husk).
-    static func fromToken(name: String, address: String) -> String {
+    nonisolated static func fromToken(name: String, address: String) -> String {
         let adresse = address.trimmingCharacters(in: .whitespaces)
         if !adresse.isEmpty, !adresse.contains(where: \.isWhitespace), !adresse.contains("\"") { return "fra:\(adresse)" }
         let clean = name.trimmingCharacters(in: CharacterSet(charactersIn: "\" "))
@@ -1671,6 +2011,8 @@ final class MailStore: ObservableObject {
             Task { await indeks.behold(kontoer: igjen) }
             searchCache = [:]
             searchResults.removeAll { $0.accountID == accountID }
+            stand = Søkestand()
+            oppdaterFlere()
             items.removeAll { $0.accountID == accountID }
             if scope == .account(accountID) { scope = .all }
         }
@@ -3747,6 +4089,7 @@ final class MailStore: ObservableObject {
             var q = MailSearchQuery("")
             q.subject = [Emne.rent(emne).isEmpty ? emne : Emne.rent(emne)]
             q.to = [til]
+            q.bareTil = true
             if await finnesSendt(d, sok: q, emne: emne, laget: laget, endret: sist) { slippLagtTilSide(d) }
         }
     }
@@ -5127,6 +5470,7 @@ final class MailStore: ObservableObject {
                 // nytt én gang per rad som rullet inn (yt-brev-02)
                 PreviewDisk.set(p, for: item)
                 ventendePreview[item.id] = p
+                nyttUtdrag(item)
                 if !previewFlushPlanlagt {
                     previewFlushPlanlagt = true
                     Task { @MainActor [weak self] in

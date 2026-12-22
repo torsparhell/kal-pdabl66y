@@ -31,7 +31,7 @@ struct VisningSeksjon: View {
         } footer: {
             Text(oppsett == nil
                  ? "Da finner søket også ord inne i gamle vedlegg, fra kopien på PC-en Visning. Koden vises på PC-en når søket er slått på der."
-                 : "Finner også ord inne i vedlegg. Er PC-en av, virker søket som før. Valgene gjelder både iPhone og Mac.")
+                 : "Finner også ord inne i vedlegg. Er PC-en av, virker søket ellers som før, og «uten e-postkopien» står ved antallet treff. Valgene gjelder både iPhone og Mac.")
                 .font(fotskrift).foregroundStyle(.secondary)
         }
     }

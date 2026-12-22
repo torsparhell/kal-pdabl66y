@@ -139,6 +139,7 @@ struct MessageListView: View {
             HStack(spacing: 6) {
                 if mail.isSearching { ProgressView().controlSize(.small) }
                 Text(searchStatus).font(.callout).foregroundStyle(.secondary)
+                SøkMangler(status: mail.søkestatus, prøvIgjen: søkIgjen).font(.callout)
                 Spacer(minLength: 8)
                 Toggle("Søk i vedlegg", isOn: $settings.sokIVedlegg).toggleStyle(.checkbox)
             }
@@ -158,17 +159,21 @@ struct MessageListView: View {
             }
         }
         let samtaler = threads
+        // De siste radene: kommer en av dem til syne, hentes de neste treffene (S9)
+        let nærBunnen: Set<String> = isSearchActive && mail.flereTreff ? Set(samtaler.rows.suffix(40).map(\.id)) : []
         ForEach(DateSections.group(samtaler.rows, enabled: mail.scope != .snoozed)) { section in
             Section {
                 ForEach(section.items) { item in
                     row(item, count: samtaler.members[item.id]?.count ?? 1,
                         vedlegg: MailItem.vedleggNavn(i: samtaler.members[item.id] ?? [item]),
                         svar: MailStore.svarOppsummering(samtaler.members[item.id] ?? [item]))
+                        .onAppear { if nærBunnen.contains(item.id) { hentFlere() } }
                 }
             } header: {
                 if let title = section.title { seksjonsTittel(title) }
             }
         }
+        flereRad(samtaler.rows.count)
     }
 
     private var bodyLag1: some View {
@@ -207,7 +212,7 @@ struct MessageListView: View {
         }
         .onChange(of: fritekst) { _, tekst in
             let (nye, rest) = SokeBobler.del(tekst)
-            if !nye.isEmpty { bobler += nye; fritekst = rest }
+            if !nye.isEmpty { bobler += nye.filter { !bobler.contains($0) }; fritekst = rest }
             settSammenSøk()
         }
         .onChange(of: bobler) { _, _ in settSammenSøk() }
@@ -239,8 +244,6 @@ struct MessageListView: View {
             try? await Task.sleep(for: .milliseconds(80))
             guard !Task.isCancelled else { return }
             await mail.search(search, scope: searchScope)
-            try? await Task.sleep(for: .seconds(2))
-            if !Task.isCancelled { mail.rememberSearch(search) }
         }
         .navigationTitle(title)
         .navigationSubtitle(subtitle)
@@ -257,7 +260,7 @@ struct MessageListView: View {
                 if mail.isLoading || mail.loadingFolder != nil {
                     ProgressView()
                 } else if isSearchActive {
-                    if mail.isSearching { ProgressView() } else { ContentUnavailableView.search(text: search) }
+                    if mail.isSearching || mail.flereTreff { ProgressView() } else { IngenTreff(søk: search, status: mail.søkestatus, prøvIgjen: søkIgjen) }
                 } else if mail.scope == .all, let tom = poeng.tomFeiring {
                     // Tom innboks: +25 første gang i dag, og rekken (Tor 3.12.2026)
                     ContentUnavailableView {
@@ -311,6 +314,8 @@ struct MessageListView: View {
             for konto in accounts.active { state.hentMapper(mail, for: konto.id) }
         }
         .onChange(of: state.selection) { _, ids in
+            // Åpnet et treff: da var det dette søket han ville ha, og det huskes (S14, 23.12.2026)
+            if isSearchActive, ids.count == 1 { mail.rememberSearch(search) }
             // Feilet hentingen ved oppstart (uten nett), prøves det igjen når du velger en e-post
             if let id = ids.first, let valgt = mail.item(id) { state.hentMapper(mail, for: valgt.accountID) }
             // Hele samtalen, som på iPhone: raden kan vise en lest e-post mens en nyere reaksjon er ulest
@@ -377,10 +382,13 @@ struct MessageListView: View {
                       } : nil,
                       ikkeSpamMerket: mail.ikkeSpamMerket.contains(item.id),
                       svar: svar,
-                      iSok: isSearchActive)
+                      iSok: isSearchActive, utdrag: isSearchActive ? mail.søkeutdrag[item.id] : nil)
             .listRowBackground(mail.ikkeSpamMerket.contains(item.id) ? Color.green.opacity(0.14) : nil)
             // Første linje hentes når raden vises, også langt nede i søk og mapper (Tor 5.12.2026)
-            .onAppear { mail.ensurePreview(item) }
+            .onAppear {
+                mail.ensurePreview(item)
+                if isSearchActive { mail.ensureUtdrag(item) }
+            }
             .onDisappear { mail.dropPreview(item) }
             .modifier(UtgangsAnimasjon(handling: utgangRader.utgang[item.id]))
             // Dra e-post til en mappe i sidemenyen (forslag 20.12.2026). Er raden valgt, følger hele utvalget med.
@@ -390,30 +398,44 @@ struct MessageListView: View {
             .tag(item.id)
     }
 
+    /// Det samme som på iPhone (`Søkeforslag`). Boblene står for seg selv i feltet her
     @ViewBuilder
     private var suggestions: some View {
-        let typed = search.trimmingCharacters(in: .whitespaces)
-        if typed.isEmpty {
-            if !mail.recentSearches.isEmpty {
-                Section("Nylige søk") {
-                    ForEach(mail.recentSearches, id: \.self) { recent in
-                        Label(recent, systemImage: "clock.arrow.circlepath").searchCompletion(recent)
+        ForEach(Søkeforslag.grupper(fritekst, bobler: SokeBobler.sett(bobler.map(\.tekst), ""), nylige: mail.recentSearches,
+                                    personer: { mail.contactSuggestions(for: $0) })) { gruppe in
+            Section(gruppe.tittel) {
+                ForEach(gruppe.rader) { rad in
+                    if case .person(_, let adresse) = rad.slag {
+                        Label("\(rad.tittel) – \(adresse)", systemImage: rad.ikon).searchCompletion(rad.tekst)
+                            .onAppear { Søkeforslag.valgt(rad) }
+                    } else {
+                        Label(rad.tittel, systemImage: rad.ikon).searchCompletion(rad.tekst)
                     }
                 }
+                if gruppe.kanTømmes {
+                    Button("Tøm nylige søk", systemImage: "minus.circle") { mail.clearRecentSearches() }
+                }
             }
-        } else {
-            ForEach(mail.contactSuggestions(for: fritekst), id: \.address) { person in
-                let token = MailStore.fromToken(name: person.name, address: person.address)
-                Label("\(person.name) – \(person.address)", systemImage: "person.crop.circle")
-                    .searchCompletion(replacingLastWord(with: token + " "))
-                    .onAppear { SokeBobler.husk(navn: person.name, for: token) }
+        }
+    }
+
+    private func søkIgjen() { Task { await mail.search(search, scope: searchScope, force: true) } }
+    private func hentFlere() { Task { await mail.hentFlere() } }
+
+    /// Under det siste treffet når det finnes eldre: hentes av seg selv når den kommer til syne, som på iPhone
+    @ViewBuilder private func flereRad(_ antall: Int) -> some View {
+        if isSearchActive, mail.flereTreff {
+            Group {
+                if mail.henterFlere || mail.isSearching {
+                    ProgressView().controlSize(.small).accessibilityLabel("Henter flere treff")
+                } else {
+                    Button("Hent flere", systemImage: "arrow.down", action: hentFlere).buttonStyle(.borderless)
+                }
             }
-            if !typed.contains("\"") && !typed.contains(":") {
-                Label("«\(typed)» som eksakt frase", systemImage: "quote.opening").searchCompletion("\"\(typed)\" ")
-                Label("«\(typed)» i emnefeltet", systemImage: "textformat").searchCompletion("emne:\"\(typed)\" ")
-                Label("E-post fra «\(typed)»", systemImage: "person").searchCompletion("fra:\"\(typed)\" ")
-                Label("E-post til «\(typed)»", systemImage: "paperplane").searchCompletion("til:\"\(typed)\" ")
-            }
+            .frame(maxWidth: .infinity, minHeight: 32)
+            .selectionDisabled()
+            .id("flere-\(antall)-\(mail.isSearching)")
+            .onAppear(perform: hentFlere)
         }
     }
 
@@ -424,24 +446,14 @@ struct MessageListView: View {
     }
 
     private var searchStatus: String {
-        let n = mail.searchResults.count
-        let place = searchScope == .all ? "alle mapper" : (isFolderScopeForSearch ? title.lowercased() : "\(title.lowercased()) og arkiv")
-        if mail.isSearching { return "Søker i \(place): \(n) treff så langt" }
-        if n >= MailStore.searchLimit { return "Over \(n) treff i \(place) – de nyeste vises" }
-        return n == 1 ? "1 treff i \(place)" : "\(n) treff i \(place)"
+        Søkestatus.lang(mail.searchResults.count, flere: mail.flereTreff, søker: mail.isSearching,
+                        sted: Søkestatus.sted(alle: searchScope == .all, iMappe: isFolderScopeForSearch, tittel: title))
     }
 
     /// Søketeksten = boblene + det som står skrevet etter dem
     private func settSammenSøk() {
         let ny = SokeBobler.sett(bobler.map(\.tekst), fritekst)
         if search != ny { search = ny }
-    }
-
-    /// Erstatter ordet du skriver (etter boblene) – boblene står for seg selv i feltet
-    private func replacingLastWord(with token: String) -> String {
-        var parts = fritekst.split(separator: " ", omittingEmptySubsequences: false).map(String.init)
-        if !parts.isEmpty { parts.removeLast() }
-        return (parts + [token]).joined(separator: " ").trimmingCharacters(in: .init(charactersIn: " ")) + " "
     }
 
     private var errorLines: [String] {
@@ -685,6 +697,8 @@ struct MacMessageRow: View {
 
     /// I et søk: egne e-poster viser «Til: …» eller «Kladd: …», som på iPhone
     var iSok = false
+    /// I et søk: teksten rundt treffet, eller hvilket vedlegg ordet står i, som på iPhone
+    var utdrag: String? = nil
 
     private var name: String { showRecipient ? item.recipientName : (iSok ? item.navnISok : nil) ?? item.senderName }
     private var fikenMerke: FikenILista.Tilstand? {
@@ -771,7 +785,7 @@ struct MacMessageRow: View {
                 if let account, account.inboxHidden, item.folder == "INBOX" {
                     SkjultInnboksMerke(konto: account.label)
                 }
-                Text(svar?.linje ?? item.preview.flatMap { $0.isEmpty ? nil : $0 } ?? " ")
+                Text(svar?.linje ?? utdrag ?? item.preview.flatMap { $0.isEmpty ? nil : $0 } ?? " ")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .lineLimit(svar != nil ? nil : (magasin ? 2 : 1))

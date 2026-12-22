@@ -82,19 +82,24 @@ som ikke er kryptert.
 
 ## Søket i Brev (av til Tor skanner koden, 22.12.2026)
 Søker i emne, avsender, mottaker, tekst, vedleggsnavn og innhold i PDF, Word, Excel, PowerPoint og LibreOffice.
-Skannede PDF-er uten tekst og gamle `.doc` blir bare funnet på navnet. Samme bokstavregel som `Tekstsok` i Brev.
+Skannede PDF-er uten tekst og gamle `.doc` blir bare funnet på navnet. Samme bokstavregel som `Søketekst.normaliser` i Brev: æ, ø og å
+er egne bokstaver. `tester/tegn.json` prøver begge.
 
 ```
-GET /helse                          {"ok":true,"antall":… i indeksen,"skal":… i kopien,"sist":…}
-GET /sok?q=…&maks=50                {"treff":[…],"neste":"…","ms":12}    neste side: &for=<neste>
+GET /helse                          {"ok":true,"utgave":2,"antall":… i indeksen,"skal":… i kopien,"sist":…}
+POST /sok {"q":…,"maks":50}         {"treff":[…],"neste":"…","ms":12,"ufullstendig":false}    neste side: "for":<neste>
+GET /sok?q=…&maks=50                det samme. Brev bruker GET til /helse har sagt utgave 2
+felt: vedlegg (0 = ikke inne i vedleggene; filnavn søkes alltid), ikke (det som ikke skal finnes), etter og foer (sekunder), har (1 = har vedlegg)
 Authorization: Bearer <nøkkel>      vises med kommandoen  tjeneste-nokkel
-treff: messageId (uten < >, null hvis e-posten mangler den), konto, dato (sekunder, UTC), fra, emne, utdrag, vedlegg [navn],
+treff: messageId (uten < >, null hvis e-posten mangler den), konto, dato (sekunder, UTC), fra, emne, utdrag, iVedlegg (filnavnet når ordet bare
+       står inne i det, ellers null), vedlegg [navn],
        steder [{konto, mapper, iPostkassen}]
 ```
 - Samme e-post i begge kontoene er ett treff. Brev slår sammen med egne treff på `messageId`.
 - `iPostkassen: false` betyr slettet eller flyttet i postkassen; Brev avgjør om de skal vises.
-- **Brev må aldri vente på tjenesten:** søk lokalt og på serveren som før, spør denne samtidig, og gi opp etter 0,7 sekunder.
-  Svarte den ikke, ikke spør igjen på et minutt. Adressen og nøkkelen ligger i iCloud-nøkkelringen (iPhone og Mac), aldri i
+- Flere `fra:` (eller `til:`) betyr en av dem. Går tiden (3 s) ut, kommer det som er funnet, med `ufullstendig: true`.
+- **Treffene i Brev venter aldri på tjenesten:** søk lokalt og på serveren som før, spør denne samtidig, og gi opp etter 5 sekunder.
+  Kan den ikke nås, ikke spør igjen på et minutt, og si «uten e-postkopien» ved antallet. Adressen og nøkkelen ligger i iCloud-nøkkelringen (iPhone og Mac), aldri i
   appen, så tjenesten kan flyttes uten ny versjon. Adressen kan bare komme fra den skannede koden, og må være https på `*.ts.net`.
 
 **Fart:** målt 8–36 ms med 100 000 oppdiktede e-poster (nyeste først, 50 treff) i skyen, ikke på Visning. Hjemme blir det
@@ -139,7 +144,8 @@ av: `https://login.tailscale.com/admin/machines` → de tre prikkene ved PC-en �
 - Brev følger aldri en videresending, og har ingen lenke eller URL-skjema som kan sette adressen.
 
 ### Når PC-en er av, sover eller Tor ikke er logget på Windows
-Søket virker som før, uten treff fra kopien. Brev spør høyst én gang i minuttet, og ingen treff venter på svaret.
+Søket virker som før, uten treff fra kopien. Ved antallet står «uten e-postkopien»; trykk der
+for å prøve igjen. Ellers spør Brev høyst én gang i minuttet, og ingen treff venter på svaret.
 Tailscale må være på (**Connected**) på telefonen og Mac-en når de skal søke i kopien.
 
 ### Linux
@@ -155,6 +161,9 @@ Derfor velprøvde deler: IMAPClient (IMAP), Googles eget API, SQLite FTS5 (søk)
 `krav.txt`. Python til Windows hentes fra python.org med festet kontrollsum. Pakken bygges av `epostkopi.yml` på GitHub.
 
 ## For Claude
+- **1.2.0 (23.12.2026) er skrevet og testet, men IKKE lagt ut.** Installasjonsskriptene peker fortsatt på 1.1.0, som er den Tor har. Brev virker
+  med begge. Utlegging: arbeidsflyten under, ny adresse og kontrollsum i begge skriptene, og så kjører Tor den vanlige linja på Visning.
+  Indeksen bygges på nytt av seg selv etter neste henting (`UTGAVE` 2). Til den er i gang, svarer søket 503.
 - Tester: `cd epostkopi && PYTHONPATH=. python -m unittest discover -s tester -t .` Hele prøven på Windows og Linux arm64:
   `gh workflow run epostkopi.yml`.
 - Ny versjon: øk `VERSJON` i `epostkopi/__init__.py`, kjør `gh workflow run epostkopi.yml -f legg_ut=true`, og skriv ny adresse og

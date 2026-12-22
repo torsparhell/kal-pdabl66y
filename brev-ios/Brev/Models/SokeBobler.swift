@@ -12,13 +12,18 @@ struct SokeBoble: Identifiable, Hashable {
 
     /// Navnet i boblen: kjent navn, ellers verdien uten fra:/til: og anførselstegn
     var visning: String {
-        let verdi = tekst.drop(while: { $0 != ":" }).dropFirst().trimmingCharacters(in: CharacterSet(charactersIn: "\""))
-        let navn = SokeBobler.kjenteNavn[tekst.lowercased()].flatMap { $0.isEmpty ? nil : $0 } ?? verdi
+        let navn = fulltNavn
         #if os(iOS)
         return Self.kort(navn)
         #else
         return navn
         #endif
+    }
+
+    /// Uten forkorting. Navnet huskes fra da boblen ble valgt, ellers er det Tors eget navn på adressen (S15)
+    var fulltNavn: String {
+        let verdi = tekst.drop(while: { $0 != ":" }).dropFirst().trimmingCharacters(in: CharacterSet(charactersIn: "\""))
+        return NameBook.name(for: verdi) ?? SokeBobler.kjenteNavn[tekst.lowercased()].flatMap { $0.isEmpty ? nil : $0 } ?? verdi
     }
 
     /// iOS kutter boblen med prikker ved en fast bredde, også når feltet har plass (Tor 23.12.2026). Lengre navn vises derfor
@@ -42,12 +47,34 @@ struct SokeBoble: Identifiable, Hashable {
 
 enum SokeBobler {
     /// Navn på personer valgt fra forslagene, så fra:adresse vises med navnet
-    nonisolated(unsafe) static var kjenteNavn: [String: String] = [:]
+    nonisolated(unsafe) static var kjenteNavn: [String: String] =
+        UserDefaults.standard.dictionary(forKey: navnNøkkel) as? [String: String] ?? [:]
+    private static let navnNøkkel = "brev.sokenavn"
 
     static func husk(navn: String, for token: String) {
         let t = token.trimmingCharacters(in: .whitespaces).lowercased()
         let n = navn.trimmingCharacters(in: CharacterSet(charactersIn: "\" "))
         if !n.isEmpty { kjenteNavn[t] = n }
+    }
+
+    /// Navnene på personene i nylige søk ligger på enheten, så «Kari Nordmann» ikke blir en adresse etter omstart (S15)
+    static func lagreNavn(for nylige: [String]) {
+        let alle = nylige.joined(separator: " ").lowercased()
+        UserDefaults.standard.set(kjenteNavn.filter { alle.contains($0.key) }, forKey: navnNøkkel)
+    }
+
+    /// Søket slik det leses: «Kari Nordmann budsjett» i stedet for «fra:kari@… budsjett»
+    static func lesbart(_ tekst: String) -> (tekst: String, ikon: String?) {
+        let (bobler, rest) = del(tekst.trimmingCharacters(in: .whitespaces) + " ")
+        let navn = bobler.map { ($0.erTil ? "til " : "") + $0.fulltNavn }.joined(separator: ", ")
+        return ([navn, rest.trimmingCharacters(in: .whitespaces)].filter { !$0.isEmpty }.joined(separator: " "), bobler.first?.ikon)
+    }
+
+    /// Et lagret søk som slutter med en person, trenger et mellomrom til slutt for å bli en boble igjen
+    static func ferdig(_ tekst: String) -> String {
+        let t = tekst.trimmingCharacters(in: .whitespaces) + " "
+        let (bobler, rest) = del(t)
+        return !bobler.isEmpty && rest.trimmingCharacters(in: .whitespaces).isEmpty ? t : tekst
     }
 
     private static let monster = try! NSRegularExpression(

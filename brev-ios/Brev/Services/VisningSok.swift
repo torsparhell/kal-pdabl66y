@@ -5,7 +5,11 @@ import Foundation
 /// bryteren ligger i iCloud-nøkkelringen sammen med kontolista, så de er like på iPhone og Mac og kan byttes uten en ny
 /// versjon av Brev. Adressen kan BARE komme fra den skannede koden: aldri fra en lenke, et URL-skjema eller en e-post.
 ///
-/// Søket venter aldri på den: svarer den ikke på 0,7 s, regnes det som ingen treff, og den spørres ikke igjen på et minutt.
+/// Treffene fra telefonen og serverne venter aldri på den. Svarer den ikke, sier søket «uten e-postkopien» (S8, 23.12.2026).
+/// Er PC-en borte, spørres den ikke igjen på et minutt, eller når Tor trykker for å prøve igjen.
+///
+/// Virker med begge utgavene av tjenesten: `utgave` i /helse sier om den tar imot POST og de nye feltene. En eldre utgave ser
+/// bort fra feltene den ikke kjenner, og Brev siler svaret selv (Søkeutvalg).
 actor VisningSok: Søkekilde {
     struct Oppsett: Codable, Equatable, Sendable {
         var på: Bool
@@ -36,7 +40,7 @@ actor VisningSok: Søkekilde {
     enum Kontakt: Equatable, Sendable { case koblet(klare: Int, alle: Int), lagerIndeks, ingen, feilNøkkel }
 
     static let nøkkelringnavn = "soketjeneste"
-    static let frist = 0.7
+    static let frist = 5.0
     static let pause = 60.0
     static let delt = VisningSok()
 
@@ -55,16 +59,21 @@ actor VisningSok: Søkekilde {
                         newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
     }
 
-    nonisolated let navn = "Visning"
+    nonisolated let navn = "e-postkopien"
+    /// Utgaven av tjenesten, fra /helse. 1 = før 23.12.2026, eller ikke spurt ennå
+    private var utgave = 1
+    private var trege = 0
     private let hentOppsett: @Sendable () -> Oppsett?
     private let nett: URLSession
+    private let frist: Double
     private var oppsett: Oppsett?
     private var lest = Date.distantPast
     private var ventTil = Date.distantPast
     private var varmet = Date.distantPast
 
-    init(nett: URLSession? = nil, oppsett: @escaping @Sendable () -> Oppsett? = { VisningSok.lagret() }) {
+    init(nett: URLSession? = nil, frist: Double = VisningSok.frist, oppsett: @escaping @Sendable () -> Oppsett? = { VisningSok.lagret() }) {
         hentOppsett = oppsett
+        self.frist = frist
         if let nett { self.nett = nett } else {
             let k = URLSessionConfiguration.ephemeral   // ingenting av søket lagres på disk
             k.waitsForConnectivity = false
@@ -74,15 +83,17 @@ actor VisningSok: Søkekilde {
     }
 
     /// Nytt oppsett: tas i bruk ved neste søk
-    func glem() { lest = .distantPast; ventTil = .distantPast; varmet = .distantPast }
+    func glem() { lest = .distantPast; ventTil = .distantPast; varmet = .distantPast; utgave = 1; trege = 0 }
+    func nyttForsøk() { ventTil = .distantPast; trege = 0 }
 
     private func lesOppsett() -> Oppsett? {
         if Date().timeIntervalSince(lest) > 60 { oppsett = hentOppsett(); lest = Date() }
         return oppsett
     }
 
-    private func hent(_ adresse: URL, _ nøkkel: String) async throws -> Data {
+    private func hent(_ adresse: URL, _ nøkkel: String, kropp: Data? = nil) async throws -> Data {
         var kall = URLRequest(url: adresse)
+        if let kropp { kall.httpMethod = "POST"; kall.httpBody = kropp; kall.setValue("application/json", forHTTPHeaderField: "Content-Type") }
         kall.setValue("Bearer " + nøkkel, forHTTPHeaderField: "Authorization")
         let (data, svar) = try await nett.data(for: kall, delegate: IngenVideresending())
         let kode = (svar as? HTTPURLResponse)?.statusCode ?? 0
@@ -90,26 +101,54 @@ actor VisningSok: Søkekilde {
         return data
     }
 
-    func søk(_ spørring: MailSearchQuery, kontoer: [String], høyst: Int) async throws -> [EksterntTreff] {
+    func søk(_ spørring: MailSearchQuery, kontoer: [String], høyst: Int, iVedlegg: Bool, etter: String?) async throws -> EksternSide {
         guard let oppsett = lesOppsett(), let url = oppsett.url else { throw Feil.av }
         guard Date() >= ventTil else { throw Feil.pause }
-        let adresse = Self.adresse(url, spørring, høyst: høyst), nøkkel = oppsett.nøkkel
+        guard spørring.harTekst else { return EksternSide() }   // bare datoer e.l.: det svarer indeksen og serverne på
+        let nøkkel = oppsett.nøkkel, ny = utgave >= 2
+        // Den eldre utgaven krever at en e-post er fra alle avsenderne samtidig: spør om én om gangen
+        let deler = ny || (spørring.from.count < 2 && spørring.to.count < 2) ? [spørring] : Self.enOmGangen(spørring)
         do {
-            return try Self.tolk(try await Self.medFrist(Self.frist) { [self] in try await hent(adresse, nøkkel) })
+            let svar = try await Self.medFrist(frist) { [self] in
+                var alle: [EksternSide] = []
+                for d in deler {
+                    let felt = Self.felt(d, høyst: høyst, iVedlegg: iVedlegg, etter: etter)
+                    let data = ny ? try await hent(url.appending(path: "sok"), nøkkel, kropp: try JSONEncoder().encode(felt))
+                        : try await hent(Self.adresse(url, felt), nøkkel)
+                    alle.append(try Self.tolk(data))
+                }
+                return alle
+            }
+            trege = 0
+            guard svar.count > 1 else { return svar.first ?? EksternSide() }
+            return EksternSide(treff: svar.flatMap(\.treff), ufullstendig: svar.contains { $0.ufullstendig || $0.neste != nil })
         } catch {
             // Tor skrev videre: det er ikke tjenesten det er noe galt med
-            if !Task.isCancelled { ventTil = Date().addingTimeInterval(Self.pause) }
+            if !Task.isCancelled { taPause(error) }
             throw error
         }
     }
 
+    /// Bare når PC-en ikke kan nås. Et tregt svar, eller en indeks som bygges, er ikke grunn til å slutte å spørre
+    private func taPause(_ feil: Error) {
+        switch feil {
+        case Feil.svar(503), Feil.svar(400): return
+        case Feil.svar(501): utgave = 1; return   // tjenesten er satt tilbake til en eldre utgave
+        case Feil.tidsavbrudd:
+            trege += 1
+            guard trege >= 2 else { return }
+        default: break
+        }
+        ventTil = Date().addingTimeInterval(Self.pause)
+    }
+
     /// Tor har trykket i søkefeltet. Den første forbindelsen gjennom Tailscale kan ta over et sekund, særlig ute; er den alt
-    /// oppe når han har skrevet ferdig, rekker svaret fram på 0,7 s. Ingen venter på dette.
+    /// oppe når han har skrevet ferdig, kommer svaret med en gang. Ingen venter på dette.
     func varm() async {
         guard let url = lesOppsett()?.url, let nøkkel = oppsett?.nøkkel, Date().timeIntervalSince(varmet) > 25 else { return }
         varmet = Date()
         switch await kontakt(url, nøkkel) {
-        case .koblet: ventTil = .distantPast
+        case .koblet, .lagerIndeks: ventTil = .distantPast; trege = 0
         default: ventTil = Date().addingTimeInterval(Self.pause)
         }
     }
@@ -123,32 +162,53 @@ actor VisningSok: Søkekilde {
     }
 
     private func kontakt(_ url: URL, _ nøkkel: String) async -> Kontakt {
-        struct Helse: Decodable { var ok: Bool; var antall: Int; var skal: Int? }
+        struct Helse: Decodable { var ok: Bool; var antall: Int; var skal: Int?; var utgave: Int? }
         do {
             let h = try JSONDecoder().decode(Helse.self, from: try await hent(url.appending(path: "helse"), nøkkel))
+            utgave = h.utgave ?? 1
             return .koblet(klare: h.antall, alle: max(h.skal ?? 0, h.antall))
         } catch Feil.svar(401) { return .feilNøkkel } catch Feil.svar(503) { return .lagerIndeks } catch { return .ingen }
     }
 
     // MARK: Rene hjelpere (testes)
 
-    static func adresse(_ grunn: URL, _ s: MailSearchQuery, høyst: Int) -> URL {
+    /// Feltene i forespørselen. Det som ikke skal finnes, datoene og vedleggsvalget står for seg: en eldre utgave ser bort fra dem
+    static func felt(_ s: MailSearchQuery, høyst: Int, iVedlegg: Bool, etter: String? = nil) -> [String: String] {
+        var f = ["q": s.norsk, "maks": String(min(høyst, 200)), "vedlegg": iVedlegg ? "1" : "0"]
+        if !s.uten.isEmpty { f["ikke"] = s.norskUten }
+        if let e = s.etter { f["etter"] = String(Int(e.timeIntervalSince1970)) }
+        if let e = s.før { f["foer"] = String(Int(e.timeIntervalSince1970)) }
+        if s.harVedlegg { f["har"] = "1" }
+        if let etter { f["for"] = etter }
+        return f
+    }
+
+    static func adresse(_ grunn: URL, _ felt: [String: String]) -> URL {
         var u = URLComponents(url: grunn.appending(path: "sok"), resolvingAgainstBaseURL: false)!
-        u.queryItems = [URLQueryItem(name: "q", value: s.norsk), URLQueryItem(name: "maks", value: String(min(høyst, 200)))]
+        u.queryItems = felt.sorted { ($0.key == "q" ? "" : $0.key) < ($1.key == "q" ? "" : $1.key) }.map { URLQueryItem(name: $0.key, value: $0.value) }
         // «+» betyr mellomrom hos mottakeren (kari+liste@…)
         u.percentEncodedQuery = u.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         return u.url!
     }
 
+    /// Én avsender og én mottaker per spørring, høyst fire
+    static func enOmGangen(_ s: MailSearchQuery) -> [MailSearchQuery] {
+        let fra = s.from.isEmpty ? [[]] : s.from.map { [$0] }, til = s.to.isEmpty ? [[]] : s.to.map { [$0] }
+        return Array(fra.flatMap { f in til.map { t in var q = s; q.from = f; q.to = t; return q } }.prefix(4))
+    }
+
     /// Bare treff med Message-ID, og bare det som fortsatt ligger i en postkasse: Brev kan ikke åpne resten
-    static func tolk(_ data: Data) throws -> [EksterntTreff] {
-        struct Svar: Decodable { var treff: [Treff] }
-        struct Treff: Decodable { var messageId: String?; var steder: [Sted]? }
+    static func tolk(_ data: Data) throws -> EksternSide {
+        struct Svar: Decodable { var treff: [Treff]; var neste: String?; var ufullstendig: Bool? }
+        struct Treff: Decodable { var messageId: String?; var steder: [Sted]?; var utdrag: String?; var iVedlegg: String? }
         struct Sted: Decodable { var mapper: [String]?; var iPostkassen: Bool? }
-        return try JSONDecoder().decode(Svar.self, from: data).treff.compactMap { t in
+        let svar = try JSONDecoder().decode(Svar.self, from: data)
+        let treff = svar.treff.compactMap { t -> EksterntTreff? in
             guard let m = t.messageId, !m.isEmpty, t.steder?.contains(where: { $0.iPostkassen != false }) ?? true else { return nil }
-            return EksterntTreff(messageID: m, mapper: (t.steder ?? []).filter { $0.iPostkassen != false }.flatMap { $0.mapper ?? [] })
+            return EksterntTreff(messageID: m, mapper: (t.steder ?? []).filter { $0.iPostkassen != false }.flatMap { $0.mapper ?? [] },
+                                 utdrag: t.utdrag, iVedlegg: t.iVedlegg)
         }
+        return EksternSide(treff: treff, neste: svar.neste, ufullstendig: svar.ufullstendig ?? false)
     }
 
     private static func medFrist<T: Sendable>(_ sekunder: Double, _ jobb: @escaping @Sendable () async throws -> T) async throws -> T {

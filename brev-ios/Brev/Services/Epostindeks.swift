@@ -14,7 +14,10 @@ final class Epostindeks: @unchecked Sendable {
     static let delt = Epostindeks(mappe: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("brev-indeks", isDirectory: true))
 
-    /// En e-post på ett sted. `rolle`: "inbox", "archive", "sent" eller "drafts"
+    /// Rollen til mappene Tor har laget selv
+    static let egenRolle = "egen"
+
+    /// En e-post på ett sted. `rolle`: "inbox", "archive", "sent", "drafts" eller egenRolle
     struct Post: Sendable {
         var item: MailItem
         var rolle: String
@@ -27,6 +30,23 @@ final class Epostindeks: @unchecked Sendable {
         var roller: Set<String>?
         var bareUlest = false
         var bareFestet = false
+        /// Bare denne mappa (en egen mappe)
+        var mappe: String?
+        /// Sendt og Kladd hos Gmail ligger i «Alle e-poster»: der er det avsenderen som avgjør (S17, 23.12.2026)
+        var egne: Set<String> = []
+        /// true = bare kladder, false = ingen kladder, nil = alt
+        var kladder: Bool?
+    }
+
+    /// Hvor en side av treffene sluttet: neste side fortsetter etter denne
+    struct Merke: Sendable, Equatable {
+        var dato: Double
+        var id: Int64
+    }
+    struct Side: Sendable {
+        var treff: [MailItem] = []
+        /// nil = det finnes ikke flere
+        var neste: Merke?
     }
 
     /// Settes når et nyere søk har tatt over; spørringen stopper da midt i
@@ -289,7 +309,7 @@ final class Epostindeks: @unchecked Sendable {
         }
         spør(db, """
         INSERT INTO epost(dok,konto,mappe,rolle,uid,fra,dato,sett,festet,info) VALUES(?,?,?,?,?,?,?,?,?,?)
-        ON CONFLICT(konto,mappe,uid) DO UPDATE SET dok=excluded.dok, rolle=excluded.rolle, fra=excluded.fra, dato=excluded.dato,
+        ON CONFLICT(konto,mappe,uid) DO UPDATE SET dok=excluded.dok, rolle=CASE excluded.rolle WHEN '\(Self.egenRolle)' THEN epost.rolle ELSE excluded.rolle END, fra=excluded.fra, dato=excluded.dato,
                                                    sett=excluded.sett, festet=excluded.festet, info=excluded.info
         """, [.tall(Int64(dok)), .tekst(item.accountID.uuidString), .tekst(item.folder), .tekst(p.rolle), .tall(Int64(item.uid)),
               .tekst(item.senderAddress.lowercased()), .desimal(dato), .tall(item.isSeen ? 1 : 0), .tall(item.isFlagged ? 1 : 0), .data(info)])
@@ -454,12 +474,19 @@ final class Epostindeks: @unchecked Sendable {
     /// E-postene som passer, nyeste først, med ALLE kopiene av hver (Søketreff.slåSammen velger hvilken som vises).
     /// `navn`: adressene som har fått et eget navn i Brev, per søkeord (NameBook).
     func søk(_ spørring: MailSearchQuery, i filter: Filter, egneNavn: [String: [String]] = [:], høyst: Int, avbrudd: Avbrudd? = nil) async -> [MailItem] {
-        guard !spørring.isEmpty, !filter.kontoer.isEmpty else { return [] }
+        await side(spørring, i: filter, egneNavn: egneNavn, høyst: høyst, avbrudd: avbrudd).treff
+    }
+
+    /// Som `søk`, én side om gangen: `etter` er merket fra forrige side.
+    func side(_ spørring: MailSearchQuery, i filter: Filter, egneNavn: [String: [String]] = [:], høyst: Int, etter: Merke? = nil,
+              avbrudd: Avbrudd? = nil) async -> Side {
+        guard !spørring.isEmpty, !filter.kontoer.isEmpty else { return Side() }
         var ledd: [String] = []
         var v: [Verdi] = []
-        func legg(_ ord: String, kolonner: [String], fts: String?) {
+        /// Verdiene legges i `v` i samme rekkefølge som leddene settes sammen
+        func ledd1(_ ord: String, kolonner: [String], fts: String?) -> String? {
             let n = Søketekst.normaliser(ord)
-            guard !n.isEmpty else { return }
+            guard !n.isEmpty else { return nil }
             var deler: [String] = []
             // Ordene treffes fra starten, også i overskriftene: «leder» finner ikke «nestleder» (Tor 23.12.2026).
             // Ett tegn treffer nesten alt; da holder overskriftene. Et søk uten bokstaver og tall finnes ikke i ordlista
@@ -475,37 +502,71 @@ final class Epostindeks: @unchecked Sendable {
                 deler.append("h.id IN (SELECT dok FROM epost WHERE fra IN (\(adresser.map { _ in "?" }.joined(separator: ","))))")
                 v += adresser.map { .tekst($0) }
             }
-            ledd.append("(" + deler.joined(separator: " OR ") + ")")
+            return "(" + deler.joined(separator: " OR ") + ")"
         }
-        for o in spørring.words + spørring.phrases { legg(o, kolonner: ["emne", "fra", "til", "vedlegg"], fts: nil) }
-        for o in spørring.from {
-            if MailSearchQuery.erAdresse(o) {
-                ledd.append("h.id IN (SELECT dok FROM epost WHERE fra=?)")
-                v.append(.tekst(o.lowercased()))
-            } else { legg(o, kolonner: ["fra"], fts: "fra") }
+        func avsender(_ o: String) -> String? {
+            guard MailSearchQuery.erAdresse(o) else { return ledd1(o, kolonner: ["fra"], fts: "fra") }
+            v.append(.tekst(o.lowercased()))
+            return "h.id IN (SELECT dok FROM epost WHERE fra=?)"
         }
-        for o in spørring.to { legg(o, kolonner: ["til"], fts: "til") }
-        for o in spørring.subject { legg(o, kolonner: ["emne"], fts: "emne") }
-        guard !ledd.isEmpty else { return [] }
+        func enAv(_ d: [String]) { if !d.isEmpty { ledd.append("(" + d.joined(separator: " OR ") + ")") } }
+        let overalt = ["emne", "fra", "til", "vedlegg"]
+        ledd += (spørring.words + spørring.phrases).compactMap { ledd1($0, kolonner: overalt, fts: nil) }
+        // Flere av samme slag: en av dem (S27)
+        enAv(spørring.from.compactMap(avsender))
+        enAv(spørring.to.compactMap { ledd1($0, kolonner: ["til"], fts: "til") })
+        ledd += spørring.subject.compactMap { ledd1($0, kolonner: ["emne"], fts: "emne") }
+        ledd += spørring.filnavn.compactMap { ledd1($0, kolonner: ["vedlegg"], fts: "vedlegg") }
+        for u in spørring.uten {
+            let l: String?
+            switch u.felt {
+            case nil: l = ledd1(u.tekst, kolonner: overalt, fts: nil)
+            case .fra: l = avsender(u.tekst)
+            case .til: l = MailSearchQuery.erAdresse(u.tekst) ? nil : ledd1(u.tekst, kolonner: ["til"], fts: "til")   // hel adresse: hodetPasser under
+            case .emne: l = ledd1(u.tekst, kolonner: ["emne"], fts: "emne")
+            case .vedlegg: l = ledd1(u.tekst, kolonner: ["vedlegg"], fts: "vedlegg")
+            }
+            if let l { ledd.append("NOT " + l) } else if u.felt == .til { ledd.append("1") }
+        }
+        if spørring.harVedlegg { ledd.append("h.vedlegg<>''") }
+        if let e = spørring.etter { ledd.append("h.dato>=?"); v.append(.desimal(e.timeIntervalSince1970)) }
+        if let f = spørring.før { ledd.append("h.dato<?"); v.append(.desimal(f.timeIntervalSince1970)) }
+        guard !ledd.isEmpty else { return Side() }
+        if let m = etter {
+            ledd.append("h.dato<=? AND (h.dato<? OR h.id>?)")
+            v += [.desimal(m.dato), .desimal(m.dato), .tall(m.id)]
+        }
 
         var sted = "p.konto IN (\(filter.kontoer.map { "'\($0.uuidString)'" }.joined(separator: ",")))"
-        if let r = filter.roller { sted += " AND p.rolle IN (\(r.map { "'\($0)'" }.joined(separator: ",")))" }
+        func liste(_ s: some Sequence<String>) -> String { s.map { "'" + $0.replacingOccurrences(of: "'", with: "''") + "'" }.joined(separator: ",") }
+        if let r = filter.roller {
+            let iArkivet = filter.egne.isEmpty ? "" : " OR p.rolle='archive' AND p.fra IN (\(liste(filter.egne)))"
+            sted += " AND (p.rolle IN (\(liste(r)))\(iArkivet))"
+        }
+        if let m = filter.mappe { sted += " AND p.mappe IN (\(liste([m])))" }
         if filter.bareUlest { sted += " AND p.sett=0" }
         if filter.bareFestet { sted += " AND p.festet=1" }
         let sql = """
         WITH treff AS MATERIALIZED (
           SELECT h.id AS id, h.dato AS dato FROM hode h
           WHERE \(ledd.joined(separator: " AND ")) AND EXISTS(SELECT 1 FROM epost p WHERE p.dok=h.id AND \(sted))
-          ORDER BY h.dato DESC LIMIT \(høyst))
-        SELECT p.info,p.sett,p.festet FROM treff t CROSS JOIN epost p ON p.dok=t.id WHERE \(sted) ORDER BY t.dato DESC, p.id
+          ORDER BY h.dato DESC, h.id LIMIT \(høyst))
+        SELECT p.info,p.sett,p.festet,t.dato,t.id FROM treff t CROSS JOIN epost p ON p.dok=t.id WHERE \(sted) ORDER BY t.dato DESC, t.id, p.id
         """
         let verdier = v
-        return await les([], avbrudd: avbrudd) { [self] db in
+        let sil = spørring.harAdresse || spørring.harAvgrensning, kladder = filter.kladder
+        return await les(Side(), avbrudd: avbrudd) { [self] db in
             var ut: [MailItem] = []
+            var antall = 0, siste: Merke?
             spør(db, sql, verdier) { s in
+                let m = Merke(dato: sqlite3_column_double(s, 3), id: sqlite3_column_int64(s, 4))
+                if m != siste { antall += 1; siste = m }
                 if let i = Self.pakkUt(Self.data(s, 0), sett: sqlite3_column_int(s, 1) == 1, festet: sqlite3_column_int(s, 2) == 1) { ut.append(i) }
             }
-            return spørring.harAdresse ? ut.filter(spørring.hodetPasser) : ut   // til: skal også være hele adressen
+            if sil { ut = ut.filter(spørring.hodetPasser) }   // til: skal også være hele adressen
+            // Kladdmappa på andre servere merker ikke alltid kladdene
+            if let kladder { ut = ut.filter { $0.erKladd == kladder || (kladder && !MailStore.isArchived($0)) } }
+            return Side(treff: ut, neste: antall == høyst ? siste : nil)
         }
     }
 
@@ -586,6 +647,59 @@ final class Epostindeks: @unchecked Sendable {
     func utenTekst(_ alle: [MailItem]) async -> [MailItem] {
         await les([]) { [self] db in
             alle.filter { heltall(db, "SELECT tekst FROM dok WHERE nokkel=?", [.tekst(Søketreff.nøkkel($0))]) == 0 }
+        }
+    }
+
+    /// Hvilke av e-postene som har et av ordene de ikke skal ha, og hvilke som mangler tekst i indeksen
+    func medUtelatte(_ spørring: MailSearchQuery, _ items: [MailItem]) async -> (har: Set<String>, ukjent: Set<String>) {
+        let ledd = spørring.utenOrd.map { "\"" + Søketekst.normaliser($0).replacingOccurrences(of: "\"", with: " ") + "\"*" }
+        guard !ledd.isEmpty, !items.isEmpty else { return ([], []) }
+        let fts = ledd.joined(separator: " OR ")
+        return await les(([], Set(items.map(\.id)))) { [self] db in
+            var har = Set<String>(), ukjent = Set<String>()
+            for i in items {
+                let dok = heltall(db, "SELECT id FROM dok WHERE nokkel=?", [.tekst(Søketreff.nøkkel(i))])
+                guard dok > 0 else { ukjent.insert(i.id); continue }
+                if heltall(db, "SELECT count(*) FROM sok WHERE sok MATCH ? AND rowid=?", [.tekst(fts), .tall(Int64(dok))]) > 0 {
+                    har.insert(i.id)
+                } else if heltall(db, "SELECT tekst FROM dok WHERE id=?", [.tall(Int64(dok))]) == 0 { ukjent.insert(i.id) }
+            }
+            return (har, ukjent)
+        }
+    }
+
+    /// E-postene i mappa der teksten er lagt inn: der vet indeksen alt om hva som passer
+    func medTekst(konto: UUID, mappe: String) async -> Set<UInt32> {
+        await les([]) { [self] db in
+            var ut = Set<UInt32>()
+            spør(db, "SELECT p.uid FROM epost p JOIN dok d ON d.id=p.dok WHERE p.konto=? AND p.mappe=? AND d.tekst<>0",
+                 [.tekst(konto.uuidString), .tekst(mappe)]) { ut.insert(UInt32(clamping: sqlite3_column_int64($0, 0))) }
+            return ut
+        }
+    }
+
+    /// Er alt lagt inn: hver mappe gått gjennom, og teksten hentet (S25)
+    func ferdig() async -> Bool {
+        await les(false) { [self] db in
+            heltall(db, "SELECT count(*) FROM mappe") > 0
+                && heltall(db, "SELECT count(*) FROM mappe WHERE full=0 AND mappe<>'INBOX'") == 0
+                && heltall(db, "SELECT count(*) FROM (SELECT 1 FROM dok WHERE tekst=0 LIMIT 1)") == 0
+        }
+    }
+
+    /// Egne mapper som er slettet eller har fått nytt navn på serveren, tas ut av søket
+    func beholdEgne(konto: UUID, mapper: [String]) async {
+        await skriv { [self] db in
+            let k = Verdi.tekst(konto.uuidString)
+            var har: [String] = []
+            spør(db, "SELECT DISTINCT mappe FROM epost WHERE konto=? AND rolle=?", [k, .tekst(Self.egenRolle)]) { har.append(Self.tekst($0, 0)) }
+            let bort = Set(har).subtracting(mapper)
+            guard !bort.isEmpty else { return }
+            for m in bort {
+                spør(db, "DELETE FROM epost WHERE konto=? AND mappe=?", [k, .tekst(m)])
+                spør(db, "DELETE FROM mappe WHERE konto=? AND mappe=?", [k, .tekst(m)])
+            }
+            ryddForeldreløse(db)
         }
     }
 

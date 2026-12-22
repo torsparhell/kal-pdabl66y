@@ -61,9 +61,9 @@ def _innhold(del_):
 
 
 def les(raa, vedleggsleser=None):
-    """(tekst, vedleggstekst, vedleggsnavn) fra en hel e-post."""
+    """(tekst, [(filnavn, teksten i vedlegget)]) fra en hel e-post. Alle vedleggene er med, også de uten lesbar tekst."""
     m = message_from_bytes(raa, policy=policy.default)
-    ren, rik, ved, navn = [], [], [], []
+    ren, rik, filer = [], [], []
     for d in m.walk():
         if d.is_multipart():
             continue
@@ -78,22 +78,24 @@ def les(raa, vedleggsleser=None):
             rik.append(str(_innhold(d)))
         elif vedlegg:
             fil = " ".join((fil or "vedlegg").split())[:200]
-            navn.append(fil)
+            ved = ""
             endelse = fil.rpartition(".")[2].lower()
             if type_ == "application/pdf":
                 endelse = "pdf"
             if endelse in ("txt", "csv", "ics", "md") or type_ in ("text/plain", "text/calendar"):
-                ved.append(str(_innhold(d))[:MAKS_TEKST])
+                ved = str(_innhold(d))[:MAKS_TEKST]
             elif endelse in ("htm", "html"):
-                ved.append(fra_html(str(_innhold(d))))
+                ved = fra_html(str(_innhold(d)))
             elif vedleggsleser and (endelse == "pdf" or endelse in KONTOR):
                 data = d.get_payload(decode=True) or b""
                 if 0 < len(data) <= MAKS_VEDLEGG:
-                    ved.append(vedleggsleser(endelse, data))
+                    ved = vedleggsleser(endelse, data)
+            igjen = MAKS_TEKST - sum(len(t) for _, t in filer)     # samlet grense, som før
+            filer.append((fil, _luft(ved)[:max(0, igjen)]))
     tekst = "\n".join(ren)
     if len(tekst.strip()) < 40 and rik:     # bare HTML, eller en tom «se HTML»-del
         tekst += "\n" + "\n".join(fra_html(h) for h in rik)
-    return _luft(tekst), _luft("\n".join(ved)), navn
+    return _luft(tekst), filer
 
 
 def _luft(s):

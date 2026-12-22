@@ -12,21 +12,30 @@ from pathlib import Path
 
 from .tekst import Vedleggsleser, les
 
-UTGAVE = "1"
+# 2 (23.12.2026): æ, ø og å beholdes som i Brev, og filnavn har egen kolonne, så søket kan la være å lete inne i vedleggene
+UTGAVE = "2"
 SKJEMA = """
 create table if not exists info (id text primary key, verdi text) without rowid;
 create table if not exists post (
   rad integer primary key, melding integer not null unique, konto text not null, message_id text, dato integer not null,
   fra text, emne text, vedlegg text, tekst blob);
-create virtual table if not exists sok using fts5 (emne, fra, til, tekst, vedlegg, content='', prefix='3', tokenize="unicode61 remove_diacritics 0");
+create virtual table if not exists sok using fts5 (emne, fra, til, tekst, navn, vedlegg, content='', prefix='3', tokenize="unicode61 remove_diacritics 0");
 """
-FELT = {"fra": "fra", "til": "til", "emne": "emne", "vedlegg": "vedlegg"}
+MAKS_SPORRING = 500
+BEHOLD = str.maketrans("æøåäö", "\ue000\ue001\ue002\ue003\ue004")
+TILBAKE = str.maketrans("\ue000\ue001\ue002\ue003\ue004", "æøåäö")
+AKSENTER = re.compile("[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]")
+USYNLIG = re.compile("[\u00ad\u200b\u200c\u200d\ufeff]")
 
 
 def normaliser(s):
-    """Samme regel som Tekstsok i Brev: små bokstaver, og «é»=«e», «å»=«a», «ø»=«o», «æ»=«ae»."""
-    s = (s or "").lower().replace("æ", "ae").replace("ø", "o").replace("ß", "ss")
-    return "".join(c for c in unicodedata.normalize("NFD", s) if not unicodedata.combining(c))
+    """Samme regel som Søketekst.normaliser i Brev: små bokstaver, æ, ø, å, ä og ö beholdes, andre aksenter tas bort
+    («é»=«e»). tegn.json prøver begge."""
+    s = (s or "").lower()
+    if s.isascii():
+        return s
+    s = unicodedata.normalize("NFC", USYNLIG.sub("", s)).translate(BEHOLD)
+    return unicodedata.normalize("NFC", AKSENTER.sub("", unicodedata.normalize("NFD", s))).translate(TILBAKE)
 
 
 def ord_i(s):
@@ -56,17 +65,18 @@ def bygg(datamappe, logg=lambda _: None, maks=None):
             except OSError:
                 continue    # skadet eller borte: tas når fila er på plass igjen
             try:
-                tekst, ved, navn = les(raa, leser)
+                tekst, filer = les(raa, leser)
             except Exception:
-                tekst, ved, navn = "", "", []
+                tekst, filer = "", []
             rad = dato << 20 | mid & 0xFFFFF
             while db.execute("select 1 from post where rad=?", (rad,)).fetchone():
                 rad += 1
-            navn_t = " ".join(navn)
+            navn = [n for n, _ in filer]
             db.execute("insert into post values (?,?,?,?,?,?,?,?,?)", (rad, mid, konto, message_id, dato, fra, emne,
-                       json.dumps(navn, ensure_ascii=False) if navn else None, zlib.compress((tekst + "\n" + ved).encode(), 6)))
-            db.execute("insert into sok (rowid, emne, fra, til, tekst, vedlegg) values (?,?,?,?,?,?)",
-                       (rad, normaliser(emne), normaliser(fra), normaliser(til), normaliser(tekst), normaliser(navn_t + " " + ved)))
+                       json.dumps(navn, ensure_ascii=False) if navn else None, zlib.compress(json.dumps([tekst, filer], ensure_ascii=False).encode(), 6)))
+            db.execute("insert into sok (rowid, emne, fra, til, tekst, navn, vedlegg) values (?,?,?,?,?,?,?)",
+                       (rad, normaliser(emne), normaliser(fra), normaliser(til), normaliser(tekst), normaliser(" ".join(navn)),
+                        normaliser(" ".join(t for _, t in filer))))
             antall += 1
             if antall % 200 == 0:
                 db.commit()
@@ -94,31 +104,76 @@ def _apne(fil):
     return db
 
 
-def tolk(q):
-    """Søketeksten til FTS5. Alle ordene må finnes. «i anførselstegn» = nøyaktig, ellers holder starten av ordet.
-    fra:, til:, emne: og vedlegg: gjelder ordet rett etter. Brukerens tekst kommer aldri rått inn i spørringen."""
+def ledd(q):
+    """Søketeksten delt i (felt, ordene, i anførselstegn)."""
     ut = []
-    for felt, sitat, fritt in re.findall(r"(?:\b(fra|til|emne|vedlegg):)?(?:\"([^\"]*)\"|([^\s\"]+))", q[:500], re.I):
+    for felt, sitat, fritt in re.findall(r"(?:\b(fra|til|emne|vedlegg):)?(?:\"([^\"]*)\"|([^\s\"]+))", q[:MAKS_SPORRING], re.I):
         ord_ = ord_i(sitat or fritt)
         if ord_:
-            uttrykk = '"' + " ".join(ord_) + '"' + ("" if sitat else "*")
-            ut.append((FELT[felt.lower()] + " : " if felt else "") + uttrykk)
-    return " AND ".join(ut[:20])
+            ut.append((felt.lower(), ord_, bool(sitat)))
+    return ut[:20]
 
 
-def utdrag(tekst, ord_, bredde=160):
-    """Et lite stykke av den opprinnelige teksten rundt det første treffet."""
-    biter, pos = tekst.split(), 0
-    for i, b in enumerate(biter[:60_000]):
-        if any(x.startswith(o) for x in ord_i(b) for o in ord_):
-            pos = max(0, i - 6)
-            break
+def tolk(q, ikke="", vedlegg=True):
+    """Søketeksten til FTS5. Alle ordene må finnes. «i anførselstegn» = nøyaktig, ellers holder starten av ordet.
+    fra:, til:, emne: og vedlegg: gjelder ordet rett etter. Flere fra: (eller til:) betyr en av dem. `ikke` er ordene som ikke
+    skal finnes. `vedlegg` av: bare filnavnene, ikke det som står inne i vedleggene. Teksten kommer aldri rått inn i spørringen."""
+    kolonner = {"fra": "fra", "til": "til", "emne": "emne", "vedlegg": "{navn vedlegg}" if vedlegg else "navn",
+                "": "" if vedlegg else "{emne fra til tekst navn}"}
+
+    def uttrykk(felt, ord_, sitat):
+        k = kolonner[felt]
+        return (k + " : " if k else "") + '"' + " ".join(ord_) + '"' + ("" if sitat else "*")
+    alle, personer = [], {"fra": [], "til": []}
+    for l in ledd(q):
+        personer.get(l[0], alle).append(uttrykk(*l))
+    alle += ["(" + " OR ".join(p) + ")" for p in personer.values() if p]
+    uten = [uttrykk(*l) for l in ledd(ikke)]
+    if not alle:
+        return ""
+    ja = " AND ".join(alle)
+    return f"({ja}) NOT ({' OR '.join(uten)})" if uten else ja
+
+
+def finn_ord(tekst, ord_):
+    """Plassen til det første ordet i `tekst` (normalisert) som starter med `ord_` (ett eller flere ord på rad), eller None."""
+    m = re.search(r"(?<![^\W_])" + r"[\W_]+".join(map(re.escape, ord_)), tekst)
+    return m.start() if m else None
+
+
+def utdrag(tekst, norm, pos, bredde=160):
+    """Et lite stykke av den opprinnelige teksten rundt plassen. Teksten har bare enkle mellomrom, og normaliser beholder dem."""
+    i = norm.count(" ", 0, pos)
+    biter = tekst.split(" ")
     s = ""
-    for b in biter[pos:pos + 60]:
-        if len(s) + len(b) > bredde:
+    for b in biter[max(0, i - 4):i + 60]:
+        if s and len(s) + len(b) > bredde:
             break
-        s += b + " "
-    return s.strip() or tekst[:bredde]
+        s += b[:bredde] + " "
+    return s.strip()
+
+
+def hvor(blob, hode, soketeksten):
+    """(utdrag, filnavn): teksten rundt treffet, og vedlegget når et av ordene bare står der."""
+    tekst, filer = json.loads(zlib.decompress(blob))
+    norm, bare_vedlegg = normaliser(tekst), None
+    ordene = [o for felt, o, _ in soketeksten if felt in ("", "vedlegg")]
+    i_teksten = None
+    for o in ordene:
+        pos = finn_ord(norm, o)
+        if pos is not None:
+            i_teksten = pos if i_teksten is None else i_teksten
+        elif finn_ord(hode, o) is None and bare_vedlegg is None:
+            bare_vedlegg = o
+    if bare_vedlegg:
+        for navn, t in filer:
+            n = normaliser(t)
+            pos = finn_ord(n, bare_vedlegg)
+            if pos is not None:
+                return utdrag(t, n, pos), navn
+            if finn_ord(normaliser(navn), bare_vedlegg) is not None:
+                return tekst[:160], navn
+    return (utdrag(tekst, norm, i_teksten) if i_teksten is not None else tekst[:160]), None
 
 
 class Sok:
@@ -132,36 +187,55 @@ class Sok:
         except sqlite3.Error:
             self.db.close()
             raise
+        utgave = self.db.execute("select verdi from info where id='kopi-id'").fetchone()
+        if not utgave or not utgave[0].endswith("/" + UTGAVE):     # rett etter en ny versjon, til den er bygget på nytt
+            self.db.close()
+            raise sqlite3.OperationalError("indeksen er fra en eldre utgave")
 
     def lukk(self):
         self.db.close()
 
-    def finn(self, q, maks=50, for_rad=None, konto=None, tid=3.0):
+    def finn(self, q, maks=50, for_rad=None, konto=None, tid=3.0, vedlegg=True, ikke="", etter=None, foer=None, har=False):
+        """Nyeste først. `etter` og `foer`: sekunder (fra og med, og før). `har`: bare e-poster med vedlegg.
+        Går tiden ut, gis det som er funnet, med «ufullstendig»."""
         start = time.monotonic()
-        uttrykk = tolk(q)
+        uttrykk = tolk(q, ikke, vedlegg)
+        ut = {"treff": [], "neste": None, "ms": 0, "ufullstendig": False}
         if not uttrykk:
-            return {"treff": [], "neste": None, "ms": 0}
+            return ut
         maks = max(1, min(int(maks), 200))
         self.db.set_progress_handler(lambda: time.monotonic() - start > tid, 20_000)
-        ord_ = [o for o in ord_i(re.sub(r"\b(fra|til|emne|vedlegg):", " ", q, flags=re.I))]
-        treff, neste, rad = {}, None, None
-        sql = "select rowid from sok where sok match ? and rowid < ? order by rowid desc"
-        for rad, in self.db.execute(sql, (uttrykk, int(for_rad) if for_rad else 1 << 62)):
-            p = self.db.execute("select melding, konto, message_id, dato, fra, emne, vedlegg, tekst from post where rad=?", (rad,)).fetchone()
-            if not p or konto and p[1] != konto:
-                continue
-            nokkel = p[2] or f"kopi:{p[1]}:{p[0]}"
-            if nokkel not in treff and len(treff) == maks:
-                neste = str(forrige)
-                break
-            forrige = rad
-            her = self.db.execute("select mappe from kopi.kilde where melding=? and borte is null", (p[0],)).fetchall()
-            mapper = [m for m, in her if m != "*"] or [n for n, in self.db.execute("select navn from kopi.etikett where melding=?", (p[0],))]
-            sted = {"konto": p[1], "mapper": mapper, "iPostkassen": bool(her)}
-            if nokkel in treff:     # samme e-post i en konto til: ett treff, to steder
-                treff[nokkel]["steder"].append(sted)
-                continue
-            treff[nokkel] = {"messageId": p[2], "konto": p[1], "dato": p[3], "fra": p[4], "emne": p[5],
-                             "utdrag": utdrag(zlib.decompress(p[7]).decode(), ord_), "vedlegg": json.loads(p[6]) if p[6] else [],
-                             "steder": [sted]}
-        return {"treff": list(treff.values()), "neste": neste, "ms": round((time.monotonic() - start) * 1000)}
+        soketeksten = ledd(q)
+        treff, forrige = {}, None
+        fra_rad = int(float(etter)) << 20 if etter else -(1 << 62)
+        til_rad = min(int(for_rad) if for_rad else 1 << 62, int(float(foer)) << 20 if foer else 1 << 62)
+        sql = "select rowid from sok where sok match ? and rowid < ? and rowid >= ? order by rowid desc"
+        try:
+            for rad, in self.db.execute(sql, (uttrykk, til_rad, fra_rad)):
+                if treff and time.monotonic() - start > tid:
+                    ut["ufullstendig"], ut["neste"] = True, str(forrige)
+                    break
+                p = self.db.execute("select melding, konto, message_id, dato, fra, emne, vedlegg, tekst from post where rad=?", (rad,)).fetchone()
+                if not p or konto and p[1] != konto or har and not p[6]:
+                    continue
+                nokkel = p[2] or f"kopi:{p[1]}:{p[0]}"
+                if nokkel not in treff and len(treff) == maks:
+                    ut["neste"] = str(forrige)
+                    break
+                her = self.db.execute("select mappe from kopi.kilde where melding=? and borte is null", (p[0],)).fetchall()
+                mapper = [m for m, in her if m != "*"] or [n for n, in self.db.execute("select navn from kopi.etikett where melding=?", (p[0],))]
+                sted = {"konto": p[1], "mapper": mapper, "iPostkassen": bool(her)}
+                forrige = rad
+                if nokkel in treff:     # samme e-post i en konto til: ett treff, to steder
+                    treff[nokkel]["steder"].append(sted)
+                    continue
+                til, = self.db.execute("select til from kopi.melding where id=?", (p[0],)).fetchone() or ("",)
+                stykke, fil = hvor(p[7], normaliser(" ".join(x or "" for x in (p[5], p[4], til))), soketeksten)
+                treff[nokkel] = {"messageId": p[2], "konto": p[1], "dato": p[3], "fra": p[4], "emne": p[5], "utdrag": stykke, "iVedlegg": fil,
+                                 "vedlegg": json.loads(p[6]) if p[6] else [], "steder": [sted]}
+        except sqlite3.OperationalError as e:
+            if "interrupt" not in str(e):
+                raise
+            ut["ufullstendig"], ut["neste"] = True, str(forrige) if forrige is not None else None
+        ut["treff"], ut["ms"] = list(treff.values()), round((time.monotonic() - start) * 1000)
+        return ut

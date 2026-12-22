@@ -424,6 +424,35 @@ actor MailService {
         }
     }
 
+    /// Mappene Tor har laget selv: ikke Innboks, Arkiv, Sendt, Kladd, Søppelpost og Papirkurv. Hos Gmail er de etiketter, og
+    /// alt i dem ligger også i «Alle e-poster»
+    func egneMapper() async throws -> [String] {
+        guard account.kind != .gmail else { return [] }
+        if let kjent = egneKjent, Date().timeIntervalSince(kjent.hentet) < 3600 { return kjent.mapper }
+        let alle = try await folders()
+        var spesial: [SpecialFolder: String] = [:]
+        for f in SpecialFolder.allCases { if let navn = try? await folderName(f) { spesial[f] = navn } }
+        let ut = Self.egne(av: alle, spesial: spesial)
+        egneKjent = (Date(), ut)
+        return ut
+    }
+
+    static func egne(av alle: [String], spesial: [SpecialFolder: String]) -> [String] {
+        let faste = Set(spesial.values)
+        // «Alle mapper» er uten Søppelpost og Papirkurv, også når serveren ikke sier hvilke det er, og uten mappene inni dem
+        let bort = Set(["trash", "junk", "spam", "junk e-mail", "junk email", "bulk mail", "deleted items", "deleted messages", "papirkurv",
+                        "søppelpost", "søppel", "slettede elementer"].map { GmailSok.utf7($0) })
+        let borteTre = [spesial[.junk], spesial[.trash]].compactMap { $0?.lowercased() }
+        return alle.filter { m in
+            let lite = m.lowercased()
+            guard lite != "inbox", !faste.contains(m), !borteTre.contains(where: { lite.hasPrefix($0 + "/") || lite.hasPrefix($0 + ".") }) else { return false }
+            return !m.split(whereSeparator: { $0 == "/" || $0 == "." }).contains { bort.contains($0.lowercased()) || bort.contains(String($0)) }
+        }
+    }
+
+    /// Kobler til på forhånd, så det første søket eller den første e-posten slipper å vente på innloggingen
+    func varm() async { _ = try? await mappeStatus("INBOX") }
+
     /// Oppretter en mappe på serveren (IMAP CREATE). Hos Gmail blir den en etikett (Tor 12.12.2026).
     func opprettMappe(_ navn: String) async throws {
         try await inInbox { server, _ in
@@ -480,6 +509,7 @@ actor MailService {
 
     private var søkNummer = 0
     private var søkPågår: Int?
+    private var egneKjent: (hentet: Date, mapper: [String])?
 
     /// UID-ene til treffene i én mappe (vanlig IMAP SEARCH), eldste først. Avbrytes søket fordi Tor skriver videre, får
     /// kommandoen halvannet sekund på å bli ferdig; ellers kobles forbindelsen fra, så det nye søket ikke venter på det gamle.

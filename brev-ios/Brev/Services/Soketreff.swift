@@ -195,15 +195,25 @@ enum Søkeutvalg {
     /// på «leder», Gmail gjør ikke det. `usikre`: teksten må hentes for å vite det (`avgjør`).
     static func riktige(_ funnet: [MailItem], _ spørring: MailSearchQuery, iVedlegg: Bool = false, delstreng: Set<UUID> = [],
                         indeks: Epostindeks) async -> (sikre: [MailItem], usikre: [MailItem]) {
-        // fra:/til:/emne: står i hodet, som alltid er hentet. En hel adresse skal være nøyaktig den adressen
-        let funnet = funnet.filter { (!delstreng.contains($0.accountID) && !spørring.harAdresse) || spørring.hodetPasser($0) }
-        guard !(spørring.words + spørring.phrases).isEmpty else { return (funnet, []) }
-        let sjekk = funnet.filter { (delstreng.contains($0.accountID) || (!iVedlegg && harVedlegg($0))) && !spørring.matches($0) }
-        guard !sjekk.isEmpty else { return (funnet, []) }
+        // fra:/til:/emne: og avgrensningene står i hodet, som alltid er hentet. En hel adresse skal være nøyaktig den adressen
+        var funnet = funnet.filter {
+            delstreng.contains($0.accountID) || spørring.harAdresse ? spørring.hodetPasser($0) : spørring.avgrensningPasser($0)
+        }
+        // «-ord»: Gmail har alt tatt dem ut. For de andre må teksten sjekkes når indeksen ikke har den
+        var uavklart: Set<String> = []
+        if !spørring.utenOrd.isEmpty {
+            let u = await indeks.medUtelatte(spørring, funnet)
+            funnet.removeAll { u.har.contains($0.id) }
+            uavklart = Set(funnet.filter { u.ukjent.contains($0.id) && delstreng.contains($0.accountID) }.map(\.id))
+        }
+        let sikre = funnet.filter { !uavklart.contains($0.id) }, vent = funnet.filter { uavklart.contains($0.id) }
+        guard !(spørring.words + spørring.phrases).isEmpty else { return (sikre, vent) }
+        let sjekk = sikre.filter { (delstreng.contains($0.accountID) || (!iVedlegg && harVedlegg($0))) && !spørring.matches($0) }
+        guard !sjekk.isEmpty else { return (sikre, vent) }
         let svar = await indeks.iTeksten(spørring, sjekk)
         let sjekkes = Set(sjekk.map(\.id))
-        return (funnet.filter { !sjekkes.contains($0.id) || svar.treff.contains($0.id) },
-                sjekk.filter { i in
+        return (sikre.filter { !sjekkes.contains($0.id) || svar.treff.contains($0.id) },
+                vent + sjekk.filter { i in
                     guard !svar.treff.contains(i.id) else { return false }
                     // Indeksen har bare de første 30 000 tegnene
                     return svar.ukjent.contains(i.id) || (MailService.tekstdel(i.info.parts)?.size ?? 0) > 30_000
@@ -212,21 +222,21 @@ enum Søkeutvalg {
 
     /// Henter teksten (aldri vedleggene) i de usikre, og legger den i indeksen så neste søk vet det med en gang
     static func avgjør(_ usikre: [MailItem], _ spørring: MailSearchQuery, tjenester: [UUID: MailService],
-                       indeks: Epostindeks) async -> (treff: [MailItem], ok: Bool) {
+                       indeks: Epostindeks) async -> (treff: [MailItem], feilet: Set<UUID>) {
         struct Sted: Hashable { var konto: UUID; var mappe: String }
-        var ut: [MailItem] = [], ok = true
+        var ut: [MailItem] = [], feilet = Set<UUID>()
         for (sted, items) in Dictionary(grouping: usikre, by: { Sted(konto: $0.accountID, mappe: $0.folder) }) {
-            guard !Task.isCancelled else { return (ut, false) }
-            guard let t = tjenester[sted.konto], let tekster = try? await t.tekster(items, in: sted.mappe) else { ok = false; continue }
+            guard !Task.isCancelled else { return (ut, feilet) }
+            guard let t = tjenester[sted.konto], let tekster = try? await t.tekster(items, in: sted.mappe) else { feilet.insert(sted.konto); continue }
             var hentet: [(item: MailItem, tekst: String?)] = []
             for i in items {
-                guard let tekst = tekster[i.id] else { ok = false; continue }
+                guard let tekst = tekster[i.id] else { feilet.insert(sted.konto); continue }
                 hentet.append((item: i, tekst: tekst))
                 if let tekst, spørring.matches(i, tekst: Søketekst.brødtekst(tekst, maks: 400_000)) { ut.append(i) }
             }
             await indeks.settTekst(hentet)
         }
-        return (ut, ok)
+        return (ut, feilet)
     }
 }
 
@@ -252,6 +262,9 @@ struct EksterntTreff: Sendable, Equatable {
     var messageID: String
     /// Mappene e-posten ligger i (Gmail: etikettene). Trengs når den ligger i en egen mappe Brev ikke har i indeksen
     var mapper: [String] = []
+    /// Teksten rundt treffet, og filnavnet når ordet bare står inne i et vedlegg (det siste fra utgave 2 av tjenesten)
+    var utdrag: String?
+    var iVedlegg: String?
 
     /// De nyeste treffene som ikke ligger i indeksen på enheten, og må finnes på serveren for å kunne vises og åpnes
     static func mangler(_ treff: [EksterntTreff], funnet: [MailItem], høyst: Int = 60) -> [EksterntTreff] {
@@ -260,15 +273,81 @@ struct EksterntTreff: Sendable, Equatable {
     }
 }
 
+/// Én side fra en søkekilde
+struct EksternSide: Sendable, Equatable {
+    var treff: [EksterntTreff] = []
+    /// Gis tilbake for å få neste side. nil = ikke flere
+    var neste: String?
+    /// Kilden rakk ikke alt
+    var ufullstendig = false
+}
+
 /// En ekstra søkekilde. Brukes av `VisningSok` (søketjenesten på PC-en til Tor), som er av til Tor har skannet koden på PC-en.
 /// Kilden svarer med de nyeste treffene først, kaster feil når den ikke er tilgjengelig, og stopper når oppgaven avbrytes.
 protocol Søkekilde: Sendable {
+    /// Slik den omtales ved antallet treff: «uten <navn>»
     var navn: String { get }
-    func søk(_ spørring: MailSearchQuery, kontoer: [String], høyst: Int) async throws -> [EksterntTreff]
+    func søk(_ spørring: MailSearchQuery, kontoer: [String], høyst: Int, iVedlegg: Bool, etter: String?) async throws -> EksternSide
+    /// Tor vil prøve igjen: ikke vent ut en pause
+    func nyttForsøk() async
 }
 
 enum Søkekilder {
-    /// Spørres samtidig med serverne og slås sammen uten doble. Er en kilde av eller nede, merkes det ikke.
+    /// Spørres samtidig med serverne og slås sammen uten doble. Er en kilde nede, står det ved antallet treff.
     /// Byttes bare av testene
     nonisolated(unsafe) static var ekstra: [any Søkekilde] = [VisningSok.delt]
+}
+
+// MARK: - Hvorfor treffet er med (V4, 23.12.2026)
+
+/// Teksten som vises i forhåndsvisningslinja i et søk: rundt treffet, eller hvilket vedlegg ordet står i
+enum Søkeutdrag {
+    /// nil = den vanlige forhåndsvisningen sier det alt, eller det er ikke kjent hvor treffet er
+    /// `tekst`: brødteksten når den ligger på enheten. `ekstern`: det Visning sier om treffet
+    static func lag(_ item: MailItem, _ spørring: MailSearchQuery, tekst: String?, iVedlegg: Bool, ekstern: EksterntTreff? = nil) -> String? {
+        let ordene = (spørring.words + spørring.phrases).map(Søketekst.normaliser).filter { !$0.isEmpty }
+        let filnavn = spørring.filnavn.map(Søketekst.normaliser)
+        guard !ordene.isEmpty || !filnavn.isEmpty else { return nil }
+        let hode = Søketekst.normaliser([item.subject, item.senderName, item.sender?.name ?? "", item.senderAddress].joined(separator: " ")
+            + " " + (MailItem.all(item.info.toAddresses) + MailItem.all(item.info.ccAddresses)).map { ($0.name ?? "") + " " + $0.address }.joined(separator: " "))
+        let igjen = ordene.filter { !Søketekst.starterOrd($0, i: hode) }
+        // Det synlige i linja er de første femti tegnene
+        let start = Søketekst.normaliser(String((item.preview ?? "").prefix(50)))
+        if !igjen.isEmpty, igjen.contains(where: { Søketekst.starterOrd($0, i: start) }) { return nil }
+        if let tekst, let r = rundt(igjen, i: tekst) { return r }
+        let navn = item.vedleggNavn
+        if let fil = navn.first(where: { n in (igjen + filnavn).contains { Søketekst.starterOrd($0, i: Søketekst.normaliser(n)) } }) { return "I vedlegg: " + fil }
+        guard !igjen.isEmpty else { return nil }
+        if let fil = ekstern?.iVedlegg { return "I vedlegg: " + fil }
+        // Teksten er lest og har ikke ordet: da står det inne i et vedlegg
+        if tekst != nil, iVedlegg, !navn.isEmpty { return navn.count == 1 ? "I vedlegg: " + navn[0] : "I et av \(navn.count) vedlegg" }
+        return tekst == nil ? ekstern?.utdrag : nil
+    }
+
+    /// Et stykke av teksten som begynner et par ord før det første treffet, så treffet synes på én linje
+    static func rundt(_ ordene: [String], i tekst: String) -> String? {
+        guard !ordene.isEmpty else { return nil }
+        let biter = tekst.prefix(60_000).split(whereSeparator: \.isWhitespace)
+        var norm: [String] = []
+        norm.reserveCapacity(biter.count)
+        for b in biter { norm.append(Søketekst.normaliser(String(b))) }
+        let delt = ordene.map { $0.split(whereSeparator: \.isWhitespace).map(String.init) }.filter { !$0.isEmpty }
+        let treff = norm.indices.first { i in
+            delt.contains { ord in
+                guard Søketekst.starterOrd(ord[0], i: norm[i]) else { return false }
+                if ord.count == 1 { return true }
+                guard i + ord.count <= norm.count else { return false }
+                return norm[i..<i + ord.count].joined(separator: " ").contains(ord.joined(separator: " "))
+            }
+        }
+        guard let treff else { return nil }
+        var fra = treff, plass = 24
+        while fra > 0, treff - fra < 4, biter[fra - 1].count < plass { fra -= 1; plass -= biter[fra].count + 1 }
+        var ut = ""
+        for b in biter[fra...] {
+            guard ut.isEmpty || ut.count + b.count < 160 else { break }
+            ut += (ut.isEmpty ? "" : " ") + b.prefix(160)
+        }
+        return ut
+    }
 }

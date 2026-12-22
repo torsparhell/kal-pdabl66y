@@ -1,8 +1,10 @@
 """Søketjenesten: et lite API som bare leser. Lytter bare på maskinen selv, eller på en Tailscale-adresse.
 
-GET /helse                                  {"ok": true, "sist": <tid>, "antall": n i indeksen, "skal": n i kopien}
-GET /sok?q=…&maks=50[&konto=…][&for=<neste>]  {"treff": [...], "neste": …, "ms": n}
-Begge krever «Authorization: Bearer <nøkkel>». Søkeord og treff logges aldri.
+GET /helse                 {"ok": true, "utgave": 2, "sist": <tid>, "antall": n i indeksen, "skal": n i kopien}
+POST /sok  {"q": …, …}      {"treff": [...], "neste": …, "ms": n, "ufullstendig": false}
+GET /sok?q=…&maks=50       det samme, for eldre utgaver av Brev
+Felt til søket: q, maks, konto, for (= neste), vedlegg (0: ikke inne i vedleggene), ikke, etter, foer (sekunder), har (1: har vedlegg).
+Alt krever «Authorization: Bearer <nøkkel>». Søkeord og treff logges aldri.
 """
 import hmac
 import ipaddress
@@ -14,6 +16,9 @@ from urllib.parse import parse_qs, urlsplit
 
 from .felles import Feil
 from .indeks import Sok
+
+MAKS_KROPP = 8192
+UTGAVE = 2      # Brev ser på denne om tjenesten tar imot POST og de nye feltene
 
 
 def lov_adresse(a):
@@ -36,23 +41,44 @@ def lag(oppsett, nokkel):
         timeout = 30
 
         def do_GET(self):
+            self.behandle()
+
+        def do_POST(self):
+            """Som GET, men søkeordene står i innholdet og ikke i adressen."""
+            self.behandle(kropp=True)
+
+        def behandle(self, kropp=False):
+            if kropp:
+                self.close_connection = True    # en avvist forespørsel skal ikke etterlate uleste data på forbindelsen
             if not hmac.compare_digest(self.headers.get("Authorization", "").encode("latin-1", "replace"), fasit):
                 time.sleep(0.2)
                 return self.svar(401, {"feil": "Mangler gyldig nøkkel"})
             u = urlsplit(self.path)
-            q = {k: v[0] for k, v in parse_qs(u.query).items()}
             sok = None
             try:
-                if u.path == "/helse":
+                if kropp:
+                    lengde = int(self.headers.get("Content-Length", 0))
+                    if not 0 < lengde <= MAKS_KROPP:
+                        raise ValueError
+                    q = json.loads(self.rfile.read(lengde))
+                    if not isinstance(q, dict):
+                        raise ValueError
+                    q = {k: str(v) for k, v in q.items() if v is not None}
+                    self.close_connection = False
+                else:
+                    q = {k: v[0] for k, v in parse_qs(u.query).items()}
+                if u.path == "/helse" and not kropp:
                     sok = Sok(oppsett.datamappe)
                     antall, = sok.db.execute("select count(*) from post").fetchone()
                     skal, sist = sok.db.execute("select count(*), max(hentet) from kopi.melding").fetchone()
-                    return self.svar(200, {"ok": True, "antall": antall, "skal": skal, "sist": sist})
+                    return self.svar(200, {"ok": True, "utgave": UTGAVE, "antall": antall, "skal": skal, "sist": sist})
                 if u.path == "/sok":
                     sok = Sok(oppsett.datamappe)
-                    return self.svar(200, sok.finn(q.get("q", ""), int(q.get("maks", 50)), q.get("for"), q.get("konto")))
+                    return self.svar(200, sok.finn(q.get("q", ""), int(q.get("maks", 50)), q.get("for"), q.get("konto"),
+                                                   vedlegg=q.get("vedlegg") != "0", ikke=q.get("ikke", ""), etter=q.get("etter"),
+                                                   foer=q.get("foer"), har=q.get("har") == "1"))
                 return self.svar(404, {"feil": "Finnes ikke"})
-            except ValueError:
+            except (ValueError, OverflowError):
                 return self.svar(400, {"feil": "Ugyldig forespørsel"})
             except sqlite3.Error as e:
                 return self.svar(503, {"feil": "Søket er ikke klart", "type": type(e).__name__})

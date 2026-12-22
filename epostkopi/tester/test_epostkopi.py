@@ -285,7 +285,8 @@ class Soket(Grunn):
 
     def test_treff(self):
         self.assertEqual(self.emner("lynvingen"), ["Faktura for strøm"])
-        self.assertEqual(self.emner("odegard stipend"), ["Faktura for strøm"])       # som Tekstsok i Brev
+        self.assertEqual(self.emner("ødegård stipend"), ["Faktura for strøm"])
+        self.assertEqual(self.emner("odegard stipend"), [])       # æ, ø og å er egne bokstaver, som i Brev
         self.assertEqual(self.emner("vedlegg:regning"), ["Faktura for strøm"])
         self.assertEqual(self.emner("fakt fra:kari"), ["Faktura for strøm"])
         self.assertEqual(self.emner('"for strøm"'), ["Faktura for strøm"])
@@ -293,6 +294,63 @@ class Soket(Grunn):
         self.assertEqual(self.emner("emne:lynvingen"), [])
         for rart in ('"', "* OR NEAR(", "fra:", "'; drop table sok;--", "a:b:c", "(((", "\0"):
             self.emner(rart)
+
+    def test_samme_bokstavregel_som_i_brev(self):
+        for inn, ut in json.loads((Path(__file__).parent / "tegn.json").read_text("utf-8")):
+            self.assertEqual(indeks.normaliser(inn), ut)
+
+    def test_vedlegg_av_og_paa(self):
+        self.assertEqual(self.emner("lynvingen", vedlegg=False), [])
+        self.assertEqual(self.emner("regning", vedlegg=False), ["Faktura for strøm"])       # filnavnet søkes det alltid i
+        self.assertEqual(self.emner("vedlegg:lynvingen"), ["Faktura for strøm"])
+        self.assertEqual(self.emner("vedlegg:lynvingen", vedlegg=False), [])
+
+    def test_hvor_treffet_er(self):
+        def forste(q):
+            t = self.s.finn(q)["treff"][0]
+            return t["iVedlegg"], t["utdrag"]
+        self.assertEqual(forste("lynvingen"), ("regning.pdf", "Kontonummer Lynvingen AS"))
+        self.assertEqual(forste("stipend faktura")[0], "søknad.docx")
+        self.assertEqual(forste("søknad")[0], "søknad.docx")
+        fil, stykke = forste("faktura prøve")
+        self.assertIsNone(fil)
+        self.assertIn("prøve", stykke)
+        t = "a b c d e f g h Årsmøtet i dag"
+        n = indeks.normaliser(t)
+        self.assertEqual(indeks.utdrag(t, n, indeks.finn_ord(n, ["årsm"])), "e f g h Årsmøtet i dag")
+        self.assertIsNone(indeks.finn_ord("nestleder", ["leder"]))
+        self.assertEqual(indeks.finn_ord("a for-strøm", ["for", "strøm"]), 2)
+
+    def test_uten_ord_flere_personer_dato_og_har_vedlegg(self):
+        self.assertEqual(self.emner("faktura", ikke="kontonummer"), [])
+        self.assertEqual(self.emner("faktura", ikke="kontonummer", vedlegg=False), ["Faktura for strøm"])
+        self.assertEqual(self.emner("faktura", ikke='"strøm for" fra:ola'), ["Faktura for strøm"])
+        self.assertEqual(self.emner("", ikke="faktura"), [])
+        self.assertEqual(self.emner("faktura fra:kari fra:ola"), ["Faktura for strøm"])
+        self.assertEqual(self.emner("faktura fra:per fra:ola"), [])
+        dag = 1_700_000_000 + 60 * 86400
+        self.assertEqual(self.emner("kari", etter=dag), ["Vinn en bil", "Faktura for strøm"])
+        self.assertEqual(self.emner("kari", etter=dag, foer=dag + 1), ["Faktura for strøm"])
+        self.assertNotIn("Faktura for strøm", self.emner("kari", foer=dag))
+        self.assertEqual(self.emner("kari", har=True), ["Faktura for strøm"])
+
+    def test_tiden_gaar_ut(self):
+        r = self.s.finn("kari", tid=-1)
+        self.assertTrue(r["ufullstendig"])
+        self.assertFalse(self.s.finn("kari")["ufullstendig"])
+        self.assertEqual(len(r["treff"]) + len(self.s.finn("kari", maks=200, for_rad=r["neste"])["treff"]), 28 - 1)
+
+    def test_indeks_fra_en_eldre_utgave_brukes_ikke(self):
+        self.s.lukk()
+        db = sqlite3.connect(self.rot / "data/indeks.sqlite")
+        db.execute("update info set verdi = replace(verdi, '/2', '/1') where id='kopi-id'")
+        db.commit()
+        db.close()
+        with self.assertRaises(sqlite3.Error):
+            indeks.Sok(self.rot / "data")
+        self.kjor("indeks")
+        self.s = indeks.Sok(self.rot / "data")
+        self.assertEqual(self.emner("lynvingen"), ["Faktura for strøm"])
 
     def test_samme_epost_i_to_kontoer_er_ett_treff(self):
         t = [t for t in self.s.finn("prøve 3")["treff"] if t["messageId"] == "prove-3@example.com"]
@@ -320,8 +378,8 @@ class Soket(Grunn):
         self.addCleanup(srv.server_close)
         self.addCleanup(srv.shutdown)
 
-        def hent(sti, nokkel=n, metode="GET"):
-            r = urllib.request.Request(f"http://127.0.0.1:{srv.server_port}{sti}", method=metode, headers={"Authorization": "Bearer " + nokkel})
+        def hent(sti, nokkel=n, metode="GET", data=None):
+            r = urllib.request.Request(f"http://127.0.0.1:{srv.server_port}{sti}", data, method=metode, headers={"Authorization": "Bearer " + nokkel})
             try:
                 with urllib.request.urlopen(r) as s:
                     return s.status, json.loads(s.read())
@@ -332,7 +390,18 @@ class Soket(Grunn):
         self.assertEqual(hent("/sok?q=x", "feil")[0], 401)
         self.assertEqual(hent("/sok?q=x&maks=tull")[0], 400)
         self.assertEqual(hent("/../oppsett.json")[0], 404)
-        for m in ("POST", "DELETE", "PUT"):
+        self.assertEqual(hent("/helse")[1]["utgave"], 2)
+
+        def post(d, sti="/sok", **k):
+            return hent(sti, metode="POST", data=d if isinstance(d, bytes) else json.dumps(d).encode(), **k)
+        self.assertEqual(post({"q": "lynvingen", "maks": 200})[1]["treff"][0]["iVedlegg"], "regning.pdf")
+        self.assertEqual(post({"q": "lynvingen", "vedlegg": 0})[1]["treff"], [])
+        self.assertEqual(hent("/sok?q=lynvingen&vedlegg=0")[1]["treff"], [])
+        self.assertEqual(post({"q": "x"}, nokkel="feil")[0], 401)
+        for tull in (b"", b"[]", b"{", b'{"q":"x","maks":"tull"}', b'{"q":"x","etter":"inf"}', b'{"q":"' + b"x" * 9000 + b'"}'):
+            self.assertEqual(post(tull)[0], 400, tull[:20])
+        self.assertEqual(post({"q": "x"}, "/helse")[0], 404)
+        for m in ("DELETE", "PUT"):
             self.assertEqual(hent("/sok?q=x", metode=m)[0], 501)
 
     def test_indeksen_kan_bygges_paa_nytt(self):

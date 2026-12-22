@@ -23,6 +23,8 @@ enum Nettilstand {
     /// Mobilnett, delt nett fra telefonen, eller Lav datamodus. Ukjent regnes som dyrt.
     static var dyrt: Bool { nå.map { $0.isExpensive || $0.isConstrained } ?? true }
     static var lavDatamodus: Bool { nå?.isConstrained ?? false }
+    /// Ikke noe nett i det hele tatt. Ukjent regnes som at det er nett
+    static var uten: Bool { nå?.status == .unsatisfied }
     /// Strømsparing er på, eller enheten er varm
     static var spar: Bool {
         ProcessInfo.processInfo.isLowPowerModeEnabled || ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
@@ -119,6 +121,18 @@ actor Indeksbygger {
                               Date().timeIntervalSince(sist) > 24 * 3600 else { continue }
                         if (try? await Self.synk(t, indeks, konto: konto.id, mappe: mappe, rolle: rolle, alt: true)) == true {
                             await indeks.merkFull(konto: konto.id, mappe: mappe)
+                        }
+                    }
+                    // Egne mapper (S17, 23.12.2026): én gang i døgnet, på wifi. Det som er flyttet dit i mellomtiden, finner serveren
+                    if let egne = try? await t.egneMapper() {
+                        await indeks.beholdEgne(konto: konto.id, mapper: egne)
+                        for mappe in egne {
+                            guard !Task.isCancelled else { return }
+                            guard let sist = try? await Self.sistFull(t, indeks, konto: konto.id, mappe: mappe),
+                                  Date().timeIntervalSince(sist) > 24 * 3600 else { continue }
+                            if (try? await Self.synk(t, indeks, konto: konto.id, mappe: mappe, rolle: Epostindeks.egenRolle, alt: true)) == true {
+                                await indeks.merkFull(konto: konto.id, mappe: mappe)
+                            }
                         }
                     }
                     await Self.hentTekst(t, indeks, konto: konto.id, siden: nil)
