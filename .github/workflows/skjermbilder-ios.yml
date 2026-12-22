@@ -1,0 +1,141 @@
+# Skjermbilde-gjennomgangen (Tor 22.12.2026: «Bygget tegner hver skjerm med oppdiktede data i størrelsen til den ytre
+# skjermen, lyst og mørkt, og jeg ser på bildene»).
+#
+# Bygger appen for iPhone Duo-simulatoren med skjermbilde-motoren (.github/skjermbilder/) lagt inn, starter den, og tar
+# bilde av hver skjerm med OPPDIKTEDE data – ytre og indre skjerm, lyst og mørkt. Bildene lastes opp som artefakt
+# (ikke release, ikke commit). Ingenting signeres, ingenting sendes til TestFlight, og appen i repoet endres ikke.
+#
+# ALLTID på GitHub sin maskin – aldri MacBooken (den bråker om natta, og simulatoren ville tatt skjermen).
+#
+# Start:  python3 .github/scripts/skjermbilder.py start gjoreliste-ios      (pusher til grenen skjermbilder/gjoreliste-ios)
+#    eller Actions → «Skjermbilder (iPhone)» → Run workflow, med appen(e) i feltet.
+# Hent:   gh run download <run-id> -D /tmp/skjermbilder
+# Ny app: legg den i .github/skjermbilder/apper.json og lag .github/skjermbilder/<app>.swift (se gjoreliste-ios.swift).
+
+name: Skjermbilder (iPhone)
+
+on:
+  push:
+    branches: ["skjermbilder/**"]
+  workflow_dispatch:
+    inputs:
+      apper:
+        description: "Apper, skilt med komma (f.eks. gjoreliste-ios), eller «alle»"
+        default: "gjoreliste-ios"
+      bare:
+        description: "Bare scener med dette i navnet (tomt = alle)"
+        default: ""
+
+concurrency:
+  group: skjermbilder-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      apper: ${{ steps.p.outputs.apper }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github
+      - name: Hvilke apper
+        id: p
+        env:
+          INN: ${{ inputs.apper }}
+          GREN: ${{ github.ref_name }}
+        run: |
+          # Fra grenen skjermbilder/<app>+<app> når den er startet med push
+          if [ "${{ github.event_name }}" = push ]; then INN="${GREN#skjermbilder/}"; INN="${INN//+/,}"; fi
+          python3 .github/scripts/skjermbilder.py plan "$INN"
+
+  bilder:
+    needs: plan
+    # GitHub sin macOS-maskin med Xcode 27 (samme som appenes bygg bruker når de ikke går på MacBooken). Aldri self-hosted.
+    runs-on: xcode-27
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        app: ${{ fromJSON(needs.plan.outputs.apper) }}
+    name: ${{ matrix.app.app }}
+    env:
+      APP: ${{ matrix.app.app }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Aldri på MacBooken
+        run: |
+          echo "Byggemaskin: $RUNNER_NAME ($RUNNER_ENVIRONMENT, $(sw_vers -productVersion))" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$RUNNER_ENVIRONMENT" = self-hosted ]; then echo "::error::Skjermbilder skal aldri kjøre på MacBooken."; exit 1; fi
+
+      - name: Velg Xcode (27.1 eller nyere, aldri beta)
+        run: |
+          XC=""; BEST=""
+          for app in /Applications/Xcode*.app; do
+            [ -d "$app" ] || continue
+            case "$app" in *[Bb]eta*|*Candidate*) continue;; esac
+            v=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$app/Contents/Info.plist" 2>/dev/null) || continue
+            [ "$(printf '%s\n27.1\n' "$v" | sort -V | head -1)" = "27.1" ] || continue
+            if [ -z "$BEST" ] || [ "$(printf '%s\n%s\n' "$v" "$BEST" | sort -V | tail -1)" = "$v" ]; then XC="$app"; BEST="$v"; fi
+          done
+          [ -n "$XC" ] || { echo "::error::Ingen Xcode 27.1 eller nyere på byggemaskinen"; exit 1; }
+          echo "DEVELOPER_DIR=$XC/Contents/Developer" >> "$GITHUB_ENV"
+          echo "Xcode $BEST ($XC)" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Secrets for Brev (tom nøkkel)
+        run: |
+          printf 'enum Secrets {\n    static let supabaseURL = "https://eksempel.invalid"\n    static let supabaseAnonKey = ""\n}\n' > brev-ios/Brev/Services/Secrets.swift
+
+      - name: Legg inn motoren og de oppdiktede dataene (bare her på byggemaskinen)
+        run: python3 .github/scripts/skjermbilder.py forbered "$APP"
+
+      - name: Finn iPhone Duo-simulatoren
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          d = json.load(sys.stdin)['devices']
+          duo = [(k, x['udid']) for k, v in d.items() for x in v if x['name'] == 'iPhone Duo']
+          duo.sort()
+          print(duo[-1][1] if duo else '')")
+          [ -n "$UDID" ] || { echo "::error::Fant ingen iPhone Duo-simulator"; xcrun simctl list devices available; exit 1; }
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl list devices available | grep -B3 "$UDID" | head -5
+
+      - name: Bygg for simulatoren (uten signering og TestFlight)
+        run: |
+          set -o pipefail
+          LOGG="$RUNNER_TEMP/bygg.log"
+          status=0
+          xcodebuild build \
+            -project "$PROSJEKT" -scheme "$SKJEMA" -configuration Debug \
+            -destination "platform=iOS Simulator,id=$UDID" \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            > "$LOGG" 2>&1 || status=$?
+          tail -15 "$LOGG"
+          if [ "$status" != 0 ]; then
+            grep -E "error:" "$LOGG" | sort -u | head -40 | sed "s|$PWD/||" | while read -r l; do echo "::error::${l:0:400}"; done
+            exit "$status"
+          fi
+          APPSTI=$(find "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name "*.app" | head -1)
+          echo "APPSTI=$APPSTI" >> "$GITHUB_ENV"
+          echo "Bygget: $APPSTI"
+
+      - name: Ta bildene
+        env:
+          BARE: ${{ inputs.bare }}
+        run: bash .github/skjermbilder/kjor.sh
+
+      - name: Last opp bildene
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: skjermbilder-${{ matrix.app.app }}
+          path: ${{ runner.temp }}/skjermbilder/
+          if-no-files-found: warn
+          retention-days: 14

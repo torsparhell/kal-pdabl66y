@@ -25,7 +25,7 @@ final class FikenVurdering: ObservableObject {
     }
 
     private static let lagerNøkkel = "brev.fiken.vurdering"
-    @Published private(set) var svar: [String: Svar] = {
+    @Published var svar: [String: Svar] = {
         guard let data = UserDefaults.standard.data(forKey: lagerNøkkel),
               let lagret = try? JSONDecoder().decode([String: Svar].self, from: data) else { return [:] }
         return lagret

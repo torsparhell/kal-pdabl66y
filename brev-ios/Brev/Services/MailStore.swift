@@ -13,7 +13,7 @@ import Felles
 /// Felles innboks for alle kontoer. Det skjermene leser fra.
 @MainActor
 final class MailStore: ObservableObject {
-    @Published private(set) var items: [MailItem] = []
+    @Published var items: [MailItem] = []
     @Published private(set) var isLoading = false
     /// Feil per konto, vises som et banner øverst i innboksen
     @Published private(set) var accountErrors: [UUID: String] = [:]
@@ -787,6 +787,7 @@ final class MailStore: ObservableObject {
     /// Holder søkeindeksen fersk: det nyeste høyst hvert 10. minutt (med en gang når Tor har arkivert noe), så de hele
     /// e-postene, så alt eldre på wifi. Egne tilkoblinger, så innboksen aldri venter på dette.
     func updateSearchIndex(force: Bool = false) async {
+        if items.count > 0 { return }
         guard !indeksKjører, force || Date().timeIntervalSince(sistIndeksert) > 10 * 60 else { return }
         let kontoer = accounts.active
         guard !kontoer.isEmpty else { return }
@@ -3033,6 +3034,7 @@ final class MailStore: ObservableObject {
     // MARK: Hente
 
     func refresh() async {
+        if items.count > 0 { return }
         if case .folder(let folder) = scope {
             await loadFolder(folder)
             return
@@ -3044,6 +3046,7 @@ final class MailStore: ObservableObject {
     /// Henter innboksen uansett hvilken mappe som vises. «Ikke spam» og «Til innboks» bruker denne, så e-posten
     /// kommer i innboksen selv om Tor står i Søppelpost eller Arkiv (feiljakt gk-brev-29).
     func hentInnboks() async {
+        if items.count > 0 { return }
         wakeSnoozed()
         guard !isLoading else { return }
         isLoading = true

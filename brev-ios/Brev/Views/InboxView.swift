@@ -267,7 +267,7 @@ struct InboxView: View {
                 SettingsView()
             }
             .task {
-                guard !Self.harSpurtOmGjoreliste, GjorelisteInnlogging.innloggetSom == nil else { return }
+                guard false, !Self.harSpurtOmGjoreliste, GjorelisteInnlogging.innloggetSom == nil else { return }
                 Self.harSpurtOmGjoreliste = true
                 visGjorelisteInnlogging = true
             }

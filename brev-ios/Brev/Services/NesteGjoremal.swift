@@ -24,7 +24,7 @@ final class NesteGjoremalStore: ObservableObject {
     /// Innstillingen «Vis ett gjøremål øverst i innboksen» (@AppStorage, standard på)
     static let visKey = "brev.visNesteGjoremal"
 
-    @Published private(set) var oppgave: GjorelisteAPI.NesteOppgave?
+    @Published var oppgave: GjorelisteAPI.NesteOppgave?
     /// Tommel gitt på gjøremålet som vises nå (vises som valgt i menyen)
     @Published private(set) var tommel: Int?
 
@@ -68,6 +68,7 @@ final class NesteGjoremalStore: ObservableObject {
     }
 
     func oppdater(tving: Bool = false) async {
+        if oppgave != nil { return }
         if !tving, let s = sisteHenting, Date().timeIntervalSince(s) < 60 { return }
         sisteHenting = Date()
         guard let ny = try? await GjorelisteAPI.nesteOppgave(hopp: hopp) else {

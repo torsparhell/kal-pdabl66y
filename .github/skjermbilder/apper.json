@@ -1,0 +1,37 @@
+{
+ "gjoreliste-ios": {
+  "prosjekt": "gjoreliste-ios/Gjoreliste.xcodeproj",
+  "skjema": "Gjoreliste",
+  "kildemappe": "gjoreliste-ios/Gjoreliste",
+  "hovedfil": "gjoreliste-ios/Gjoreliste/GjorelisteApp.swift",
+  "bundle": "no.sparhell.gjoreliste"
+ },
+ "handle-ios": {
+  "prosjekt": "handle-ios/Handle.xcodeproj",
+  "skjema": "Handle",
+  "kildemappe": "handle-ios/Handle",
+  "hovedfil": "handle-ios/Handle/HandleApp.swift",
+  "bundle": "no.sparhell.handle"
+ },
+ "mote-ios": {
+  "prosjekt": "mote-ios/Mote.xcodeproj",
+  "skjema": "Mote",
+  "kildemappe": "mote-ios/Mote",
+  "hovedfil": "mote-ios/Mote/MoteApp.swift",
+  "bundle": "no.sparhell.mote"
+ },
+ "budsjett-ios": {
+  "prosjekt": "budsjett-ios/Budsjett.xcodeproj",
+  "skjema": "Budsjett",
+  "kildemappe": "budsjett-ios/Budsjett",
+  "hovedfil": "budsjett-ios/Budsjett/BudsjettApp.swift",
+  "bundle": "no.sparhell.budsjett"
+ },
+ "brev-ios": {
+  "prosjekt": "brev-ios/Brev.xcodeproj",
+  "skjema": "Brev",
+  "kildemappe": "brev-ios/Brev",
+  "hovedfil": "brev-ios/Brev/BrevApp.swift",
+  "bundle": "no.sparhell.brev"
+ }
+}

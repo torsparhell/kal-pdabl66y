@@ -10,7 +10,7 @@ final class TaskStore: ObservableObject {
     @Published private(set) var projects: [GjorelisteAPI.Project] = []
     @Published private(set) var contexts: [String] = []
     /// Gjøremål per e-post (nøkkel: Message-ID)
-    @Published private(set) var linked: [String: GjorelisteAPI.LinkedTask] = [:]
+    @Published var linked: [String: GjorelisteAPI.LinkedTask] = [:]
     /// Forslag som venter, per e-post (nøkkel: Message-ID)
     @Published private(set) var suggestions: [String: GjorelisteAPI.Suggestion] = [:]
     /// Gjøremål per Gmail-tråd (fra den daglige kjøringen, som lagrer Gmail-lenken)
@@ -135,6 +135,7 @@ final class TaskStore: ObservableObject {
 
     /// Henter koblinger og forslag for e-postene i innboksen
     func refresh(for items: [MailItem], threads: [String: String] = [:]) async {
+        if linked.count > 0 { return }
         // Én henting om gangen: kommer det en ny mens en går (oppstart, dra-ned og bakgrunn samtidig), huskes den
         // siste og kjøres én gang etterpå – før gikk de samme kallene dobbelt
         if henter { ventendeHenting = (items, threads); return }
