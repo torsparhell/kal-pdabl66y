@@ -1216,3 +1216,11 @@ Hele beskrivelsen: `brev-windows/DESIGN.md` «Ni ting uten skisse». Ikke prøvd
 ## 22.12.2026 – Budsjett iOS 0.4.5 / Mac 1.0.11: rettinger fra ytelsesgjennomgangen (yt-budsjett-1 til -6)
 - **Endrer oppførsel:** appen åpner med tallene fra sist med en gang (før: tomt skjermbilde og hjul), og ferske tall kommer rett etter. Bytte av måned viser også lagrede tall straks. Kommer appen fram igjen under 30 sekunder etter forrige henting, hentes det ikke på nytt. Angre: revert «visLagret» og «framkomst» i `budsjett-ios/Budsjett/Store.swift`.
 - Mac: «Legg til» i ny transaksjon lukker arket så snart den er lagret; Type og «I budsjettet» i Innstillinger → Kontoer svarer med en gang. «Til overs» under null i Plan er oransje, ikke rød (Tors regel om rødt; resten av appen ble oransje i gk-budsjett-23). Ingen skjermer, knapper eller menyer er flyttet.
+
+## 22.12.2026 – Brev iOS 0.230 / Mac 0.187: rettinger fra gjennomgangene (fl-brev-01–04, fe-brev-09–12)
+- **Nytt på skjermen, Mac:** skrivevinduet har avkrysningen «Huk av gjøremålet når du sender» under Emne/Fra når du svarer på en e-post med gjøremål – samme valg som raden på iPhone. Angre: revert `gjoremalRad` i `brev-mac/BrevMac/MacComposeView.swift`.
+- **Nytt på skjermen, iPhone og Mac:** et utkast fra Claude som er bestilt fra et gjøremål, viser den samme raden med gjøremålets tittel, og gjøremålet krysses av når e-posten er sendt.
+- **Endrer oppførsel:** etter «Betal i Fiken» viser Fiken-kortet «Sendt til Fiken», og knappen på raden og menyvalget er borte – samme faktura kan ikke sendes en gang til. Mac: knappen «Sendt til Fiken» i verktøylinja er grå, og menyvalget «Send til Fiken» vises ikke for det som alt er sendt (som på iPhone). De to knappene er IKKE slått sammen til ett kort – det er Tors valg.
+- **Endrer oppførsel:** avmelding per e-post til en adresse hos en utsendelsestjeneste avvises ikke lenger; statuslinja i e-posten har knappen «Send avmelding til <adresse>». Angre: revert `bekreftAdresse` i `brev-ios/Brev/Services/Unsubscriber.swift`.
+- **Endrer oppførsel:** Nei på en invitasjon tar møtet ut av kalenderen også når Ja ble gitt på en annen enhet (samme start og tittel i egen kalender).
+- Mac, Innstillinger → Varsler: teksten sier hvert 2. minutt når ekte push er på, ellers hvert 30. sekund. Ingen skjermer, knapper eller menyer er flyttet.
