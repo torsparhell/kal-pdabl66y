@@ -34,3 +34,23 @@ update tasks set done = true where id = 'k1';
 select gjoremal_angre(id) from gjoremal_samme_sak where hva in ('kjede', 'losnet') and angret is null order by id desc;
 select pg_temp.krev(not exists (select 1 from tasks where kjede_id is not null or t = 'Båten') and (select d is null and frist is null and done from tasks where id = 'k1') and (select d = pg_temp.d(20) from tasks where id = 'k3'), 'alt angret, det gjorte står');
 do $$ begin perform gjoremal_kjede(array['k1','k2'], 'x'); raise exception 'FEIL: lukket gjøremål gikk inn'; exception when others then if sqlerrm like 'FEIL%' then raise; end if; end $$;
+
+-- Arkivert e-post = gjort: samme e-post eller tråd gir ikke gjøremålet på nytt, en ny e-post gjør det
+delete from tasks; delete from gjoremal_samme_sak;
+insert into tasks(id, t, done, done_at, gjort_av, src) values ('ark', 'Svar Kari om dugnaden', true, now() - interval '1 hour', 'arkivert', '[{"k":"e-post","at":"1.1 kl. 09:00","t":"Dugnad i vår","mid":"<m1>"}]'),
+  ('vanlig', 'Kjøp planker', true, now() - interval '1 hour', 'tor', '[{"k":"e-post","mid":"<v1>"}]');
+insert into tasks_epost values ('ark', '<m1>', 'trad1'), ('vanlig', '<v1>', 'trad2');
+insert into innsamling.epost values ('<m1>', 'trad1', now() - interval '3 hours', false), ('<m0>', 'trad1', now() - interval '5 hours', false), ('<m2>', 'trad1', now() - interval '5 minutes', true),
+  ('<m3>', 'trad1', now() - interval '61 minutes', true), ('<m4>', 'trad1', now() - interval '2 minutes', false), ('<v2>', 'trad2', now() - interval '2 hours', false);
+insert into tasks(id, t, src) values ('e-1', 'Svar Kari om dugnaden', '[{"k":"e-post","mid":"<m1>"}]'), ('e-2', 'Finn dato til dugnad', '[{"k":"e-post","url":"https://x/#search/rfc822msgid:%3Cm1%3E"}]'),
+  ('e-3', 'Meld deg på dugnaden', '[{"k":"e-post","mid":"<m0>"}]'), ('kal-1', 'Dugnad: ta med rake', '[{"k":"e-post","at":"1.1 kl. 09:00","t":"Kari: Dugnad i vår"}]');
+select pg_temp.krev((select count(*) from tasks) = 2 and (select count(*) from gjoremal_samme_sak where hva = 'sperret') = 4, 'arkivert: samme e-post (mid, lenke, tidspunkt) og eldre i tråden stoppes og logges');
+select pg_temp.krev(gjoremal_ny('{"t":"Svar Kari om dugnaden","src":[{"k":"e-post","mid":"<m1>"}]}')->>'resultat' = 'finnes_lukket', 'gjoremal_ny sier det samme');
+insert into tasks(id, t, src) values ('e-4', 'Svar Kari om ny dugnadsdato', '[{"k":"e-post","mid":"<m2>"}]');
+select pg_temp.krev(exists (select 1 from tasks where id = 'e-4'), 'ny e-post i tråden gir gjøremål');
+delete from tasks where id = 'e-4';
+insert into tasks(id, t, src) values ('e-5', 'Bestill container', '[{"k":"e-post","mid":"<m3>"}]'), ('e-6', 'Send regning for grus', '[{"k":"e-post","mid":"<m4>"}]'), ('e-7', 'Hent hengeren', '[{"k":"e-post","mid":"<ukjent>"}]'),
+  ('kal-2', 'Lag kaffe til møtet', '[{"k":"kalender","t":"Dugnad"},{"k":"e-post","mid":"<m1>"}]'), ('e-8', 'Mål opp gjerdet', '[{"k":"e-post","mid":"<v2>"}]'), ('kal-3', 'Vask bilen', '[]'), ('norgespris-2027', 'Oppdiktet unntak', '[{"k":"e-post","mid":"<m1>"}]');
+select pg_temp.krev((select count(*) from tasks where not done) = 7, 'lages: ligger i innboksen, kom etter arkiveringen, ukjent, egen kilde i tillegg, ikke arkivert, uten kilde, unntaket');
+select gjoremal_angre(min(id)) from gjoremal_samme_sak where hva = 'sperret';
+select pg_temp.krev(exists (select 1 from tasks where id = 'e-1'), 'stoppet gjøremål kan hentes fram');

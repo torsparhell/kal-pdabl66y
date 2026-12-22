@@ -7,7 +7,9 @@ create table public.tasks (id text primary key, t text not null, w text, p text 
   src jsonb default '[]', done boolean default false, done_at timestamptz, dropped boolean default false, dropped_at timestamptz, snooze date, deleg text, log jsonb default '[]', note text,
   needs_triage boolean default false, origin text default 'claude', created_at timestamptz default now(), updated_at timestamptz default now(), weeks jsonb not null default '[]', imp smallint,
   frist date, hast smallint, sorteres boolean not null default false, forslag jsonb not null default '[]', gjort_av text, stryk_grunn text, kjede_id text, steg smallint, steg_av smallint);
-create table public.tasks_epost (task_id text, message_id text);
+create table public.tasks_epost (task_id text, message_id text, trad text);
+create schema innsamling;
+create table innsamling.epost (message_id text, trad text, dato timestamptz, i_innboks boolean);
 create function public.skip_duplicate_task() returns trigger language plpgsql as 'begin return new; end';
 create trigger tasks_skip_duplicate before insert on public.tasks for each row execute function public.skip_duplicate_task();
 create function public.brev_neste_gjoremal(p_token text default null, p_hopp text[] default '{}') returns jsonb language plpgsql as $f$
