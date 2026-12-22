@@ -32,7 +32,16 @@ enum APIError: LocalizedError {
 }
 
 /// Kort norsk feiltekst til skjermen. Den rå teksten går bare til loggen (feiljakt gj-b22-10, gj-b23-03).
+/// Et avbrudd (siden ble lukket, eller en nyere henting tok over) er ingen feil: en HENTING som avbrytes, vises og logges
+/// aldri. En LAGRING som avbrytes, blir liggende i køen eller meldes (Tor 22.12.2026).
+func erAvbrutt(_ e: Error) -> Bool {
+    if e is CancellationError { return true }
+    let n = e as NSError
+    return n.domain == NSURLErrorDomain && n.code == NSURLErrorCancelled
+}
+
 func hjemFeiltekst(_ error: Error, innlogging: Bool = false) -> String {
+    if erAvbrutt(error) { return "Det ble avbrutt før det var ferdig. Prøv igjen." }   // bare lagringer og sendinger kommer hit
     NSLog("Hjem-feil: %@", String(describing: error))
     if let u = error as? URLError {
         switch u.code {

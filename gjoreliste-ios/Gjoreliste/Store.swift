@@ -757,6 +757,9 @@ final class Store: ObservableObject {
             publishWidget()
         } catch APIError.notLoggedIn {
             loggedIn = false
+        } catch where erAvbrutt(error) {
+            // Avbrutt henting: ikke noe banner. Lista på skjermen er like riktig som før, og neste henting tar resten.
+            nettfeil = true
         } catch let u as URLError {
             nettfeil = true
             self.error = "Uten nett – viser sist lagrede liste. Endringer sendes når appen får kontakt."

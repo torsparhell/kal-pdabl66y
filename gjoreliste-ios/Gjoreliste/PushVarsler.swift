@@ -205,6 +205,7 @@ final class VarselVisning: ObservableObject {
                     URLQueryItem(name: "order", value: "sendt.desc"), URLQueryItem(name: "limit", value: "1")]).first
             }
             if let rad { vist = rad }
+        } catch where erAvbrutt(error) {
         } catch {
             feil = "Gjøreliste-databasen: " + norskFeil(error)
         }

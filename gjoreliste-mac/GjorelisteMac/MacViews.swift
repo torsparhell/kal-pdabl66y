@@ -745,7 +745,7 @@ struct MacHero: View {
         // Ingen hilsen øverst; ukas beste når du klikker på tallet (Tor 19.12.2026, skisse A)
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 8) {
-            HStack(alignment: .lastTextBaseline, spacing: 10) {
+            tallOgTekst {
                 Button { if store.weekBest() > 0 { visBeste = true } } label: { bigNumber(st.p) }
                     .buttonStyle(.plain)
                     .help("Klikk for ukas beste")
@@ -753,6 +753,7 @@ struct MacHero: View {
                         Label("Ukas beste \(store.weekBest())", systemImage: "trophy.fill")
                             .font(.callout.weight(.semibold)).padding(12)
                     }
+            } tekst: {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("poeng i dag").font(.headline)
                     // «5 av 23 oppgaver» erstatter brikken «5 gjort» (Tor 19.12.2026)
@@ -779,8 +780,9 @@ struct MacHero: View {
         return VStack(alignment: .leading, spacing: 8) {
             Text("\(st.n) gjort").font(.subheadline).foregroundStyle(.secondary)
             HStack(alignment: .center, spacing: 8) {
-            HStack(alignment: .lastTextBaseline, spacing: 10) {
+            tallOgTekst {
                 bigNumber(st.p)
+            } tekst: {
                 Text(dagsmal ? "poeng · \(ms.verdi) av \(ms.mal) unna" : "av \(goal)").font(.headline).foregroundStyle(.secondary)
             }
             .overlay(alignment: .topTrailing) { gainBadge }
@@ -818,6 +820,16 @@ struct MacHero: View {
         .background(accent.gradient, in: .rect(cornerRadius: 18))
         .overlay(alignment: .topTrailing) { gainBadge.foregroundStyle(.white).padding(12) }
         .padding(.vertical, 6)
+    }
+
+    /// Teksten ved siden av tallet. Er sidemenyen for smal til hele ordene, står teksten under tallet i stedet –
+    /// før ble den kuttet til «poeng i…» og «0 av 8 opp…» (kontroll 22.12.2026).
+    private func tallOgTekst(@ViewBuilder _ tall: () -> some View, @ViewBuilder tekst: () -> some View) -> some View {
+        let t = tall(), x = tekst()
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .lastTextBaseline, spacing: 10) { t; x }
+            VStack(alignment: .leading, spacing: 0) { t; x.fixedSize(horizontal: false, vertical: true) }
+        }
     }
 
     private func bigNumber(_ p: Int, color: Color = accent) -> some View {

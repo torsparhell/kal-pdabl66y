@@ -83,6 +83,8 @@ extension Store {
                 self.error = "Innloggingen har gått ut. Endringene venter og sendes når du er logget inn."
                 self.errorKode = "Innloggingen (Supabase) · kode 401"
                 return
+            } catch is CancellationError {
+                return   // sendingen ble avbrutt: endringen blir liggende og sendes ved neste oppdatering
             } catch is URLError {
                 return   // uten nett: prøves igjen ved neste oppdatering
             } catch APIError.http(let code, _) where code == 408 || code == 429 || code >= 500 {

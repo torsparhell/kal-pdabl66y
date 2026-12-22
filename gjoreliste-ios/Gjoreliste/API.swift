@@ -41,14 +41,23 @@ func norskHttpFeil(_ code: Int) -> String {
 /// Norsk feiltekst til Tor i stedet for rå system- eller servertekst (feiljakt gj-b18-08, gj-b19-06, gj-b20-05).
 /// `innlogging` gir egne tekster for feil passord.
 /// Teksten lagres også i `app_feil` (felles Feillogg, 17.12.2026), så Claude finner den igjen – ikke avbrudd og manglende nett.
+/// Et avbrudd (siden ble lukket, eller en nyere henting tok over) er ingen feil: en HENTING som avbrytes, vises og logges
+/// aldri. En LAGRING som avbrytes, blir liggende i køen eller meldes (Tor 22.12.2026).
+func erAvbrutt(_ e: Error) -> Bool {
+    if e is CancellationError { return true }
+    let n = e as NSError
+    return n.domain == NSURLErrorDomain && n.code == NSURLErrorCancelled
+}
+
 func norskFeil(_ error: Error, innlogging: Bool = false, fil: String = #fileID, funksjon: String = #function) -> String {
     let tekst = lagNorskFeil(error, innlogging: innlogging)
     let nett = (error as? URLError).map { [.cancelled, .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed, .internationalRoamingOff].contains($0.code) } ?? false
-    if !nett { Feillogg.logg("\((fil as NSString).lastPathComponent) \(funksjon)", tekst, feil: error) }
+    if !nett, !erAvbrutt(error) { Feillogg.logg("\((fil as NSString).lastPathComponent) \(funksjon)", tekst, feil: error) }
     return tekst
 }
 
 private func lagNorskFeil(_ error: Error, innlogging: Bool) -> String {
+    if erAvbrutt(error) { return "Det ble avbrutt før det var ferdig. Prøv igjen." }   // bare lagringer og sendinger kommer hit
     if let u = error as? URLError {
         return u.code == .timedOut ? "Databasen svarte ikke i tide. Prøv igjen." : "Får ikke kontakt med databasen. Sjekk nettet og prøv igjen."
     }

@@ -782,6 +782,7 @@ struct KlarKort: View {
                 .transition(.move(edge: .top).combined(with: .opacity))
                 if let hv = h.first?.hvorfor, !hv.isEmpty {
                     Text(hv).font(.caption).foregroundStyle(.secondary)
+                        .allowsHitTesting(false)   // trykket går til kortet under, som de andre tekstene
                         .transition(.opacity)
                 }
             }
@@ -1711,6 +1712,8 @@ extension Store {
             let d = try await API.shared.funksjon("gjoreliste-utkast", ["task_id": taskId], timeout: 40)
             return try JSONDecoder().decode(Svar.self, from: d).utkast
         } catch is URLError {
+            return nil
+        } catch where erAvbrutt(error) {
             return nil
         } catch {
             // Ingen «Prøv igjen» i banneret: utkastet hentes på nytt når oppgaven åpnes igjen

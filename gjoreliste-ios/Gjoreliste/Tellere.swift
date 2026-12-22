@@ -353,6 +353,7 @@ struct VedleggRad: View {
             let fil = FileManager.default.temporaryDirectory.appendingPathComponent(navn + (v.erPdf ? ".pdf" : ".jpg"))
             try data.write(to: fil, options: .atomic)
             vis = fil
+        } catch where erAvbrutt(error) {   // siden ble lukket mens vedlegget ble hentet
         } catch {
             feil = "Fikk ikke åpnet vedlegget. \(norskFeil(error))"
         }

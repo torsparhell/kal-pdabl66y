@@ -232,6 +232,7 @@ final class MacData: ObservableObject {
             if sparing != .klar(s) { sparing = .klar(s) }
         } catch {
             if case .klar = sparing { return }   // behold siste kjente tall uten nett
+            if erAvbrutt(error) { sistTreg = .distantPast; return }   // avbrutt: hentes ved neste runde, ingen feil
             sparing = .feil(hjemFeiltekst(error))
         }
     }
@@ -246,6 +247,7 @@ final class MacData: ObservableObject {
             if ny != ha { ha = ny }
         } catch {
             if case .klar = ha { return }
+            if erAvbrutt(error) { sistHA = .distantPast; return }   // avbrutt: hentes ved neste runde, ingen feil
             ha = .feil(hjemFeiltekst(error))
         }
     }
@@ -261,6 +263,7 @@ final class MacData: ObservableObject {
             if ny != jul { jul = ny }
         } catch {
             if case .klar = jul { return }
+            if erAvbrutt(error) { sistTreg = .distantPast; return }   // avbrutt: hentes ved neste runde, ingen feil
             jul = .feil(hjemFeiltekst(error))
         }
     }
@@ -403,6 +406,8 @@ final class MacData: ObservableObject {
             _ = try await API.shared.rest("POST", "rpc/hjem_fullfor_oppgave", body: body)
             ventendeFullfor.removeAll { $0 == id }
             if let tittel { melding = "«\(tittel)» er krysset av i gjørelista." }
+        } catch is CancellationError {
+            // Avbrutt: avkryssingen står igjen på enheten og sendes ved neste henting
         } catch is URLError {
             // Uten nett: avkryssingen står igjen på enheten og sendes ved neste henting
         } catch {

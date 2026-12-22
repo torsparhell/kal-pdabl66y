@@ -148,6 +148,8 @@ final class Store: ObservableObject {
                 lagreCache()
             } catch APIError.notLoggedIn {
                 innlogget = false; return
+            } catch where erAvbrutt(error) {
+                return   // sendingen ble avbrutt: endringen blir liggende og sendes ved neste oppdatering
             } catch let u as URLError {
                 frakoblet = Self.frakobletTekst(u); return
             } catch APIError.http(let code, _) where code == 408 || code == 429 || code >= 500 {
