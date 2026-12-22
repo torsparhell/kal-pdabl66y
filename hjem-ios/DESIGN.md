@@ -35,3 +35,6 @@
 - Android «Vanlig», én kolonne: «Hjemme» nederst med Huset (hvor mange lys som er på) og Sparing (første mål som ikke er nådd, i prosent – aldri beløp på forsiden). Bare når enheten står på «Tor».
 - Huset: lys to i bredden, «Alle av», støvsuger, musikk. Forrige, neste og volum vises bare når noe spilles eller er satt på pause. Bilen og lydboka er ikke med på Android; de var ikke tegnet.
 - Veggskjerm og e-ink er ikke endret. Kalenderen vises ikke før Tor har valgt hvilken kalender den skal hente fra.
+
+## Android og nettsiden: radene glir (22.12.2026, Android 0.3.17)
+- Krysses noe av, slettes eller legges til, glir radene til den nye plassen, som på iPhone. E-ink og «fjern animasjoner»/«reduser bevegelse»: ingen bevegelse. Kode: `Rader.kt` (Android), `glirRader` i `hjem/index.html`.

@@ -308,7 +308,7 @@ private fun LazyListScope.husk(m: HjemModell) = seksjon("Husk i dag", m) {
     val huske = m.liste.filter { !it.done && it.liste == "huske" && (it.frist ?: "9") <= m.dag }
     val handle = HandleLager.varer   // den felles handlelista (felles/HandleAndroid)
     val nye = m.beskjeder.filter { it.settAt == null && m.erTilMeg(it) }
-    huske.forEach { ListeRadRad(m, it, visFrist = false) }
+    GliRader(huske, { it.id }, rolig = m.erEink) { _, r -> ListeRadRad(m, r, visFrist = false) }
     if (handle.isNotEmpty()) {
         Rad(ikon = { Icon(Icons.Filled.ShoppingCart, null, tint = if (m.erEink) Color.Black else Color(0xFF34A853)) }) {
             Text("Handle: " + handle.take(4).joinToString(", ") { it.tekst } + if (handle.size > 4) " og ${handle.size - 4} til" else "")
@@ -401,16 +401,16 @@ private fun LazyListScope.lister(m: HjemModell) {
                 // som i Handle-appen. Huskelista er som før.
                 var antall = 0
                 if (valgt == "handle") {
-                    HandleLager.varer.forEachIndexed { i, v ->
-                        if (i > 0) HorizontalDivider(Modifier.padding(start = 56.dp))
+                    GliRader(HandleLager.varer, { it.id }, rolig = m.erEink) { forst, v ->
+                        if (!forst) HorizontalDivider(Modifier.padding(start = 56.dp))
                         HandleRad(v)
                     }
                     antall = HandleLager.varer.size
                 } else {
                     val rader = m.liste.filter { it.liste == valgt }
                         .sortedWith(compareBy<ListeRad>({ it.done }, { it.frist ?: "9" }, { it.createdAt }))
-                    rader.forEachIndexed { i, r ->
-                        if (i > 0) HorizontalDivider(Modifier.padding(start = 56.dp))
+                    GliRader(rader, { it.id }, rolig = m.erEink) { forst, r ->
+                        if (!forst) HorizontalDivider(Modifier.padding(start = 56.dp))
                         ListeRadRad(m, r, visFrist = true)
                     }
                     antall = rader.size
@@ -451,8 +451,8 @@ private fun LazyListScope.beskjeder(m: HjemModell) = seksjon("Beskjeder", m) {
     if (m.beskjeder.isEmpty()) {
         Text("Ingen beskjeder. Trykk på blyanten for å skrive eller tegne en.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    m.beskjeder.forEachIndexed { i, b ->
-        if (i > 0) HorizontalDivider(Modifier.padding(start = 16.dp))
+    GliRader(m.beskjeder, { it.id }, rolig = m.erEink) { forst, b ->
+        if (!forst) HorizontalDivider(Modifier.padding(start = 16.dp))
         val ny = b.settAt == null && (m.erTilMeg(b) || m.erVegg)
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
