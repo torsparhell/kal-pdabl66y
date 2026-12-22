@@ -82,6 +82,6 @@ Etter gjennomgang av byggene 3.12.2026: flytting til delt kode brakk Almanakk og
 - Sover Macen midt i et bygg, feiler det: kjør det på nytt (går til GitHub hvis Macen er borte).
 - **Vakta `mac-vakt` (12.12.2026, begge veier fra 22.12.2026):** holder ikke anslaget, starter `mac-vakt.py` kjøringen på nytt på den andre maskinen, og `concurrency` avbryter den gamle. Høyst én flytting per kjøring, og aldri når opplastingen til TestFlight er i gang.
   - **Macen → GitHub:** Mac-runneren er borte i 3 min (sovnet, også midt i bygget, Tor 13.12.2026), jobben har gått i 30 min, eller køen på Macen ble mye lengre enn anslått.
-  - **GitHub → Macen:** jobben har stått over 2 min lenger i GitHubs kø enn anslått, og Macen er ledig.
+  - **GitHub → Macen:** jobben har stått over 2 min lenger i GitHubs kø enn anslått, og Macen rekker det før.
   - **Flyttes aldri til Macen:** `[ikke-mac]`, og bygg som opplastingskøen eller en planlagt jobb har startet (ingen har sjekket om Tor sitter i møte).
   - Endrer du reglene: `velg-maskin.py --selvtest` og `mac-vakt.py --selvtest`. Byggejobbene har `timeout-minutes: 45`.

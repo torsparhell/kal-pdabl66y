@@ -32,6 +32,21 @@ export TZ=Europe/Oslo
 BYGG="${TESTER_BYGG:-.build}"
 # Kopier uten selve appen (@main) eller uten skjermene, se Hjelp/uten-skjermer.py
 kopi() { python3 Hjelp/uten-skjermer.py --bare-app "Kilder/$1/Kopi" "../$2"; }
+# Budsjett og Gjøreliste er lenket fil for fil. Filer Mac-appen har fått siden sist, lenkes inn her, ellers blir testene røde
+# («cannot find … in scope») hver gang en app får en ny fil (22.12.2026: Undergrupper.swift).
+nye_lenker() { # <modul> <mac-mappe> <navnet på mac-mappa med kode>
+  { grep -hoE 'path = "?\.\./[^;"]+\.swift' ../"$2"/*.xcodeproj/project.pbxproj | sed -E 's/^path = "?\.\.\///'; ls ../"$2/$3"/*.swift | sed 's#^\.\./##'; } | sort -u |
+  while IFS= read -r f; do
+    case $f in *App.swift) continue;; esac
+    [ -e "Kilder/$1/$(basename "$f")" ] || { ln -sfn "../../../$f" "Kilder/$1/$(basename "$f")"; echo "Ny fil med i testene: $f"; }
+  done
+}
+for m in ${TESTER_MODULER:-Budsjett Gjoreliste}; do
+  case $m in
+    Budsjett) nye_lenker $m budsjett-mac BudsjettMac;;
+    Gjoreliste) nye_lenker $m gjoreliste-mac GjorelisteMac;;
+  esac
+done
 for m in ${TESTER_MODULER:-Budsjett Gjoreliste Kalender Regnskap Brev Jobb}; do
   case $m in
     Budsjett) kopi $m budsjett-mac/BudsjettMac/BudsjettMacApp.swift;;
