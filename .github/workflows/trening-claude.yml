@@ -119,7 +119,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/kontroll"; echo "KM=$RUNNER_TEMP/kontroll" >> "$GITHUB_ENV"
           # Rester (15.12.2026): det byggeren endret uten å committe, committes her. Ellers ser kontroll.py dem som
           # «kontrolløren endret repoet» og stopper en ferdig endring. Byggfiler holdes ute av .gitignore i appmappa.
-          git add -A -- "$APPMAPPE" elisabeth-felles
+          git add -A -- "$APPMAPPE" elisabeth-felles ':(exclude,glob)**/build/**' ':(exclude,glob)**/.gradle/**' ':(exclude,glob)**/.kotlin/**'
           git diff --cached --quiet || git -c user.name="Claude" -c user.email="noreply@anthropic.com" commit -q -m "Rester fra byggeren (ikke committet av den)"
           # Sist slupne versjon (15.12.2026): kode fra et tidligere forsøk kan ligge på main uten å ha kommet ut til henne
           # (Vaner 0.9.0 lå på main med to feilende tester). Kontrollen må regne den med, ellers sier den «ikke laget» om
@@ -175,7 +175,7 @@ jobs:
         run: |
           # Rester (15.12.2026): det byggeren endret uten å committe, committes her. Ellers ser kontroll.py dem som
           # «kontrolløren endret repoet» og stopper en ferdig endring. Byggfiler holdes ute av .gitignore i appmappa.
-          git add -A -- "$APPMAPPE" elisabeth-felles
+          git add -A -- "$APPMAPPE" elisabeth-felles ':(exclude,glob)**/build/**' ':(exclude,glob)**/.gradle/**' ':(exclude,glob)**/.kotlin/**'
           git diff --cached --quiet || git -c user.name="Claude" -c user.email="noreply@anthropic.com" commit -q -m "Rester fra byggeren (ikke committet av den)"
           echo "HEAD2=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
           mv "$KM/kontroll.json" "$KM/kontroll-runde1.json"
@@ -335,7 +335,8 @@ jobs:
             GALT="patchen må endre nøyaktig én av loft-android/, hard75-android/ og symptomer-android/ (+ elisabeth-felles/) (fant: $(echo $APPMAPPE))"
           fi
           # Byggeskriptene kjøres med signeringsnøklene i miljøet: bare versionName i app/build.gradle.kts er lov.
-          SPERRET=$(grep -E '^[^/]+/(gradle|buildSrc)/|/buildSrc/|\.gradle$|^[^/]+/(settings\.gradle\.kts|build\.gradle\.kts|gradle\.properties|gradlew|gradlew\.bat)$' filer.txt || true)
+          # Byggfiler skal heller aldri inn i repoet (22.12.2026: 514 og 1057 filer kom inn slik).
+          SPERRET=$(grep -E '^[^/]+/(gradle|buildSrc)/|/buildSrc/|\.gradle$|^[^/]+/(settings\.gradle\.kts|build\.gradle\.kts|gradle\.properties|gradlew|gradlew\.bat)$|(^|/)(build|\.gradle|\.kotlin)/' filer.txt || true)
           ANNET=$(awk '/^diff --git /{inne = ($0 ~ / b\/(loft|hard75|symptomer)-android\/app\/build\.gradle\.kts$/)} inne && /^[+-]/ && !/^(\+\+\+|---)/ && !/^[+-][[:space:]]*versionName[[:space:]]*=[[:space:]]*"[0-9.]+"[[:space:]]*$/' ut/endring.patch || true)
           if [ -n "$ANNET" ]; then SPERRET="$SPERRET app/build.gradle.kts (mer enn versionName)"; fi
           if [ -n "$GALT$SPERRET" ]; then

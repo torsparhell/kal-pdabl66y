@@ -1,3 +1,9 @@
 __pycache__/
 *.pyc
 chrome/reddit-nokkel.txt
+# Byggfiler skal aldri inn, uansett mappe (22.12.2026: en ny modul uten egen .gitignore ble sjekket inn med byggfilene)
+build/
+.gradle/
+.kotlin/
+.cxx/
+local.properties

@@ -112,7 +112,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/kontroll"; echo "KM=$RUNNER_TEMP/kontroll" >> "$GITHUB_ENV"
           # Rester (15.12.2026): det byggeren endret uten å committe, committes her. Ellers ser kontroll.py dem som
           # «kontrolløren endret repoet» og stopper en ferdig endring. Byggfiler holdes ute av .gitignore i appmappa.
-          git add -A -- "vaner-android"
+          git add -A -- "vaner-android" ':(exclude,glob)**/build/**' ':(exclude,glob)**/.gradle/**' ':(exclude,glob)**/.kotlin/**'
           git diff --cached --quiet || git -c user.name="Claude" -c user.email="noreply@anthropic.com" commit -q -m "Rester fra byggeren (ikke committet av den)"
           echo "HEAD1=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
@@ -156,7 +156,7 @@ jobs:
         run: |
           # Rester (15.12.2026): det byggeren endret uten å committe, committes her. Ellers ser kontroll.py dem som
           # «kontrolløren endret repoet» og stopper en ferdig endring. Byggfiler holdes ute av .gitignore i appmappa.
-          git add -A -- "vaner-android"
+          git add -A -- "vaner-android" ':(exclude,glob)**/build/**' ':(exclude,glob)**/.gradle/**' ':(exclude,glob)**/.kotlin/**'
           git diff --cached --quiet || git -c user.name="Claude" -c user.email="noreply@anthropic.com" commit -q -m "Rester fra byggeren (ikke committet av den)"
           echo "HEAD2=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
           mv "$KM/kontroll.json" "$KM/kontroll-runde1.json"
@@ -305,7 +305,8 @@ jobs:
           cat filer.txt
           UTENFOR=$(grep -vE '^vaner-android/' filer.txt | grep -v '^$' || true)
           # Byggeskriptene kjøres med signeringsnøklene i miljøet: de krever Tors godkjenning (gjennomgangen 7.12.2026).
-          SPERRET=$(grep -E '^vaner-android/(agent|supabase|gradle|buildSrc)/|^vaner-android/.*/buildSrc/|^vaner-android/.*\.gradle$|^vaner-android/(settings\.gradle\.kts|build\.gradle\.kts|gradle\.properties|gradlew|gradlew\.bat)$' filer.txt || true)
+          # Byggfiler skal heller aldri inn i repoet (22.12.2026: 514 og 1057 filer kom inn slik).
+          SPERRET=$(grep -E '^vaner-android/(agent|supabase|gradle|buildSrc)/|^vaner-android/.*/buildSrc/|^vaner-android/.*\.gradle$|^vaner-android/(settings\.gradle\.kts|build\.gradle\.kts|gradle\.properties|gradlew|gradlew\.bat)$|(^|/)(build|\.gradle|\.kotlin)/' filer.txt || true)
           # app/build.gradle.kts endres ved hver versjon (versionName). Alt annet i den fila krever godkjenning.
           ANNET=$(awk '/^diff --git /{inne = ($0 ~ / b\/vaner-android\/app\/build\.gradle\.kts$/)} inne && /^[+-]/ && !/^(\+\+\+|---)/ && !/^[+-][[:space:]]*versionName[[:space:]]*=[[:space:]]*"[0-9.]+"[[:space:]]*$/' ut/endring.patch || true)
           if [ -n "$ANNET" ]; then SPERRET="$SPERRET vaner-android/app/build.gradle.kts (mer enn versionName)"; fi

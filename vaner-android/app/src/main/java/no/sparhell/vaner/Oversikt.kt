@@ -200,7 +200,7 @@ fun StatistikkSkjerm(d: Data, idag: LocalDate, modifier: Modifier) {
 
             val rapport = remember(d, fra, til, idag) { d.rapport(fra, til, idag) }
             if (d.vaner.any { !it.utenMaal }) RapportKort(rapport, periode)
-            // «Telte vaner bør få en graf i rapporten, med en linje i en egen farge hver vane» (Elisabeth 12.12.2026).
+            // Samlet graf for telte vaner, med én farge per vane.
             val telte = d.vaner.filter { it.type == Type.TELL }
             if (telte.isNotEmpty()) TelteGraf(d, telte, periode, fra, idag)
 
