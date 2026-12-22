@@ -182,6 +182,7 @@ begin
   antall := least(greatest(coalesce(antall, 8), 1), 50);
   q_alle := websearch_to_tsquery('norwegian', sporsmal);
   select array_agg(((quote_literal(l) || case when length(l) >= 5 then ':*' else '' end)
+      || case when l ~ '^[1-9]$' then ' | ' || quote_literal('0' || l) when l ~ '^0[1-9]$' then ' | ' || quote_literal(right(l, 1)) else '' end   -- «3-2021» finner «03-2021» og omvendt (22.12.2026)
       || coalesce((select string_agg(' | ' || quote_literal(x) || ':*', '') from arkiv.forkortelse f,
            unnest(tsvector_to_array(to_tsvector('norwegian', f.lang))) x where f.kort = l), ''))::tsquery)
     into termer from unnest(tsvector_to_array(to_tsvector('norwegian', sporsmal))) l;
