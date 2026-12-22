@@ -2114,12 +2114,11 @@ function fetchMedFrist(u,o){o=o||{};const c=new AbortController(),t=setTimeout((
   return fetch(u,Object.assign({},o,{signal:c.signal})).finally(()=>clearTimeout(t))}
 const sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true},global:{fetch:fetchMedFrist}});
 /* Handlelista (Tor 21.12.2026, skisse 3A): ÉN rad «Handle N ting» øverst i Gjøremål som åpner den felles lista
-   (felles/HandleWeb/handle.js). 15 poeng én gang per dag når alt er krysset av – likt Store.handlePoeng i appene. */
+   (felles/HandleWeb/handle.js). 15 poeng én gang per dag når siste vare krysses av – gis av databasen (triggeren
+   hjem_liste_handle_poeng), likt uansett app eller nettside, og kommer hit som en vanlig wins-rad. */
 const HANDLE_POENG=15;
-function handlePoeng(n){const id="handle-"+TODAY;if(WINS[id])return;const tekst=n===1?"Handlet 1 ting":"Handlet "+n+" ting";
-  WINS[id]={t:tekst,d:TODAY,pts:HANDLE_POENG,src:"handle",at:new Date().toISOString()};koLegg({op:"insert",table:"wins",id,row:{id,t:tekst,d:TODAY,pts:HANDLE_POENG,src:"handle"}})}
 function handleRad(){return window.Handle?Handle.rad(HANDLE_POENG):null}
-if(window.Handle){Handle.init({sb,altHandlet:handlePoeng,endret:()=>{if(!Handle.aapen())renderNarLedig()}});sb.auth.getSession().then(({data})=>{if(data&&data.session)Handle.last()}).catch(()=>{})}
+if(window.Handle){Handle.init({sb,endret:()=>{if(!Handle.aapen())renderNarLedig()}});sb.auth.getSession().then(({data})=>{if(data&&data.session)Handle.last()}).catch(()=>{})}
 let CONFIG={};
 const TMAP={e:"e",done:"done",doneAt:"done_at",drop:"dropped",snooze:"snooze",star:"star",deleg:"deleg",delegAt:"deleg_at",delegPurr:"deleg_purr",log:"log",next:"next",note:"note",kl:"kl",imp:"imp",juster:"score_juster",p:"p",triage:"sorteres",gjortAv:"gjort_av",strykGrunn:"stryk_grunn",langBort:"lang_bort",langTil:"lang_til"};
 const WMAP={answered:"answered",answeredAt:"answered_at",drop:"dropped",snooze:"snooze",purred:"purred",log:"log"};

@@ -310,5 +310,5 @@ iPhone 1.5.43, Mac 1.1.38 og nettsiden. Tors måte å sortere (triage) på.
 ## Handlelista (Tor 21.12.2026, skisse 3A: «Bygg handlelista med 3A: én rad i Gjøreliste som åpner lista»)
 - ÉN rad øverst i seksjonen Gjøremål (iPhone og Mac): handlekurv, «Handle N ting», varene i grått under («Melk, egg, kaffe og kattemat» – brytes, kuttes aldri; mer enn seks varer: de fem første «og N til»), +15 i kapsel. Borte når handlelista er tom.
 - Trykk åpner den felles lista som ark (`HandleArk` → `HandleListeView` i `felles/Handle/`) – samme side som Handle-appen og Hjem. Lag aldri en egen handleliste her.
-- Poeng: 15 når alt er krysset av, én gang per dag (`wins`-raden `handle-<dato>`, «Handlet N ting», teller som en «annen ting»). `Store.handlePoeng` i Spill.swift.
+- Poeng: 15 når Tor krysser av siste vare, én gang per dag, uansett app eller nettside (`wins`-raden `handle-<dato>`, «Handlet N ting» med antallet handlet den dagen). Gis av databasen (triggeren `hjem_liste_handle_poeng`, 22.12.2026); Angre tar dem tilbake.
 - Nettsiden `gjoreliste/` har samme rad (22.12.2026) og åpner den felles nettlista `felles/HandleWeb/handle.js` (samme data, «Pleier å kjøpe», Handlet og angre). Plasseringen øverst i Gjøremål er Claudes valg – skissen sa bare «i hovedlista».

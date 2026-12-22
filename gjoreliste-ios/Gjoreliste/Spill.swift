@@ -190,19 +190,11 @@ extension Store {
     /// Poengene raden «Handle N ting» viser, og som gis når alt på handlelista er krysset av.
     static let handlePoengVerdi = 15
 
-    /// Gir handlelista (felles/Handle) Gjørelistes innlogging, og poeng når lista er tom. Kalles én gang ved oppstart.
+    /// Gir handlelista (felles/Handle) Gjørelistes innlogging. Kalles én gang ved oppstart.
+    /// Poengene gis av databasen (triggeren hjem_liste_handle_poeng) når Tor krysser av siste vare, uansett app,
+    /// og kommer hit som en vanlig wins-rad («Handlet N ting»).
     static func koblHandle() {
         HandleOppsett.tilgang = { try? await API.shared.token() }
-        HandleOppsett.altHandlet = { antall in Task { await Store.shared.handlePoeng(antall) } }
-    }
-
-    /// Alt på handlelista er krysset av: poeng én gang per dag, som en «annen ting» i Gjort.
-    func handlePoeng(_ antall: Int) async {
-        let id = "handle-\(today)"
-        guard !wins.contains(where: { $0.id == id }) else { return }
-        let tekst = antall == 1 ? "Handlet 1 ting" : "Handlet \(antall) ting"
-        wins.append(Win(id: id, d: today, pts: Self.handlePoengVerdi, t: tekst, at: Day.nowISO()))
-        await iKo(.settInn("wins", id, ["id": id, "t": tekst, "d": today, "pts": Self.handlePoengVerdi, "src": "handle"]))
     }
 
     /// Å legge bort en oppgave så den forsvinner fra lista, teller i dagsmålet og gir en tredjedel av poengene
