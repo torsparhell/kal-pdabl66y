@@ -16,6 +16,10 @@ import json, os, pathlib, shutil, subprocess, sys, tempfile
 ROT = pathlib.Path(__file__).resolve().parents[2]
 KART = json.loads((ROT / "supabase" / "edge-kart.json").read_text())
 REF = KART["prosjekt"]
+# Settes av omkobling/koble.sh i elisabeth-apper (22.12.2026): da er det repoet kilden til funksjonene hennes, og de legges aldri ut herfra.
+FLYTTET = ("vaner-android/", "trening/", "supabase/functions/elisabeth-vakt")
+if KART.get("elisabeth_flyttet"):
+    KART["funksjoner"] = [f for f in KART["funksjoner"] if not f["mappe"].startswith(FLYTTET)]
 TOKEN = os.environ.get("SUPABASE_ACCESS_TOKEN", "")
 
 
