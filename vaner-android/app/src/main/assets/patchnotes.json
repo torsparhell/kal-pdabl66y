@@ -1,5 +1,14 @@
 [
   {
+    "versjon": "0.9.16",
+    "dato": "2026-12-22",
+    "punkter": [
+      "I en kontroll av appen fant jeg en feil: underoppgaver ga færre poeng enn du ble lovet. Nå gir hver underoppgave 1 poeng.",
+      "Poengene kommer når du har gjort så mange som du har valgt (hver 2., 3. eller 5.), og resten når oppgaven er ferdig. Nye oppgaver starter på hver 3.",
+      "Poengene som manglet på underoppgaver du alt har gjort, er lagt til."
+    ]
+  },
+  {
     "versjon": "0.9.15",
     "dato": "2026-12-22",
     "punkter": [
