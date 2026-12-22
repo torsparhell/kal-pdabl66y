@@ -443,7 +443,7 @@ class Funksjonstester {
     @Test
     fun endring_her_gjelder_selv_om_den_andre_telefonens_klokke_gaar_foran() {
         startMed(klar)
-        val foran = naa.plusSeconds(600).toEpochMilli()
+        val foran = naa.plusSeconds(30L * 86400).toEpochMilli()
         val k = FalskKonto("trening_data", Json.tilJson(klar.copy(hendelser = listOf(Hendelse("x", hodepine.id, naa, 4, endret = foran))))); koble(k)
         kjor { Sky.hent(ctx) }
         Handling.endre(ctx, "x") { it.copy(styrke = 8, topp = 8) }
