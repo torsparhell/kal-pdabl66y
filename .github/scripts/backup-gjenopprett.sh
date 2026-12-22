@@ -10,8 +10,9 @@ set -uo pipefail
 M=$1; URL=$2; BIN=${PG_BIN:-/usr/lib/postgresql/17/bin/}; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 p() { "$BIN"psql "$URL" -X -q -v ON_ERROR_STOP=0 -v VERBOSITY="${DETALJER:-sqlstate}" -f "$1"; }
 p "$M/1-foer.sql"
-"$BIN"pg_restore --no-owner -f "$T/base.sql" "$M/2-base.dump" && p "$T/base.sql"
-# Innloggingene: tabellene finnes fra før i et nytt prosjekt, så bare radene legges inn – brukerne først, så innloggingsmåtene
+# Innloggingene: tabellene finnes fra før i et nytt prosjekt, så bare radene legges inn – brukerne først, så innloggingsmåtene.
+# Før basen: tabeller i public peker på brukerne, og koblingene kan ikke lages før de finnes.
 for t in users identities; do "$BIN"pg_restore --data-only -t "$t" -f "$T/$t.sql" "$M/2b-auth.dump" && p "$T/$t.sql"; done
+"$BIN"pg_restore --no-owner -f "$T/base.sql" "$M/2-base.dump" && p "$T/base.sql"
 p "$M/3-etter.sql"
 p "$M/4-cron-av.sql"

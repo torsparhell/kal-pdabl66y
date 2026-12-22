@@ -44,6 +44,7 @@ def fakta(url, skjemaer, les=False):
         'skjemaer', (select count(*) from n), 'tabeller', (select count(*) from c where relkind in ('r','p')),
         'visninger', (select count(*) from c where relkind in ('v','m')), 'indekser', (select count(*) from c where relkind = 'i'),
         'funksjoner', (select count(*) from p), 'triggere', (select count(*) from pg_trigger t join c on c.oid = t.tgrelid where not t.tgisinternal),
+        'koblinger mellom tabeller (fremmednøkler)', (select count(*) from pg_constraint o join c on c.oid = o.conrelid where o.contype = 'f' and o.convalidated),
         'regler for radtilgang', (select count(*) from pg_policy o join c on c.oid = o.polrelid),
         'tabeller i public uten radtilgang', (select count(*) from c where relkind = 'r' and nspname = 'public' and not relrowsecurity),
         'funksjoner i public anon kan kjøre', (select count(*) from p where pronamespace = 'public'::regnamespace and has_function_privilege('anon', oid, 'execute')),
