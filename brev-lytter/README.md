@@ -84,3 +84,9 @@ Det som åpner bilen (bagasjerom, frunk, lås opp, slipp ladekabelen) er nå bar
 Feilet den første hentingen av kontoene ved oppstart (nettet var ikke oppe ennå etter omstart eller strømbrudd), ventet
 lytteren en halvtime før neste forsøk, og lyttet ikke på noen innboks imens. Nå prøver den igjen etter 30 s, 1 min,
 2 min og så videre (dobling opp til en halvtime), og går tilbake til halvtimesrytmen når kontoene er hentet.
+
+## 0.8.0: ladekabelen holdes løs i 5 minutter (Tor 22.12.2026)
+Teslaen låser kabelen igjen etter 20–30 sekunder. Etter kort trykk på knapp 4 sender lytteren derfor «slipp ladekabelen»
+på nytt ca. hvert 25. sekund i 5 minutter. Før hver ny sending henter den fersk status fra bilen
+(`binary_sensor.blodstrupmoen_charge_cable`), og stopper når kabelen er ute. Et nytt trykk gir 5 nye minutter.
+Tidene står i `KABEL` i `lytter.mjs`. Starter lytteren på nytt underveis, stopper runden – trykk en gang til.

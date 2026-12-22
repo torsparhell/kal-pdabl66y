@@ -2,7 +2,7 @@
 // Kjør: node brev-lytter/lytter.test.mjs
 import assert from "node:assert/strict";
 process.env.BREV_LYTTER_SELVTEST = "1";
-const { vurderTrykk, settUtgangspunkt, sjekkKall, sjekkVeksle, forSent, TILLATT, kontoVentetid } = await import("./lytter.mjs");
+const { vurderTrykk, settUtgangspunkt, sjekkKall, sjekkVeksle, forSent, TILLATT, kontoVentetid, holdKabelLøs, erSlippKabel, KABEL } = await import("./lytter.mjs");
 
 let antall = 0;
 const prøv = (navn, f) => { f(); antall++; console.log("  ok  " + navn); };
@@ -167,5 +167,38 @@ prøv("feilet henting prøves igjen etter 30 s, 1 min, 2 min, aldri senere enn e
   assert.equal(kontoVentetid(7), 30 * 60_000);
   assert.equal(kontoVentetid(500), 30 * 60_000);
 });
+
+console.log("Ladekabelen holdes løs");
+const runde = (hent, sendSvar = async () => {}) => {
+  let t = 0; const sendt = [];
+  return { sendt, svar: holdKabelLøs({ hent: () => hent(t), send: async () => { sendt.push(t); await sendSvar(); },
+    sov: async (ms) => { t += ms + 3000; }, nå: () => t, skriv: () => {} }) };
+};
+{
+  const r = runde(async () => "on");
+  const svar = await r.svar;
+  prøv("kabelen står i: sendes hvert 25. s og stopper etter 5 minutter", () => {
+    assert.equal(svar, "tiden er ute");
+    assert.deepEqual(r.sendt, [25, 50, 75, 100, 125, 150, 175, 200, 225, 250, 275].map((x) => x * 1000));
+  });
+  const ute = runde(async (t) => (t >= 70_000 ? "off" : "on"));
+  const uteSvar = await ute.svar;
+  prøv("kabelen tas ut: ingen sending etterpå (ville åpnet ladeluka)", () => {
+    assert.equal(uteSvar, "ute"); assert.deepEqual(ute.sendt, [25_000, 50_000]);
+  });
+  const ingen = runde(async () => "off");
+  const ingenSvar = await ingen.svar;
+  prøv("ingen kabel fra før: bare det første trykket", () => { assert.equal(ingenSvar, "ute"); assert.equal(ingen.sendt.length, 0); });
+  const feil = runde(async () => { throw new Error("treg"); }, async () => { throw new Error("feil"); });
+  const feilSvar = await feil.svar;
+  prøv("feil fra bilen stopper ikke runden, men tiden gjør", () => { assert.equal(feilSvar, "tiden er ute"); assert.equal(feil.sendt.length, 11); });
+  const a = runde(async () => "on"), b = runde(async () => "on");
+  const [as, bs] = await Promise.all([a.svar, b.svar]);
+  prøv("nytt trykk avløser forrige runde", () => { assert.equal(as, "avløst"); assert.equal(a.sendt.length, 0); assert.equal(bs, "tiden er ute"); });
+  prøv("bare ladekabelen gjentas, aldri dørlåsen", () => {
+    assert.equal(erSlippKabel(kall("lock", "unlock", KABEL.lås)), true);
+    assert.equal(erSlippKabel(kall("lock", "unlock", "lock.blodstrupmoen_lock")), false);
+  });
+}
 
 console.log(`\n${antall} prøver, alle gikk.`);

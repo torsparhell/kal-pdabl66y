@@ -13,6 +13,7 @@
 // 0.6.1 (20.12.2026): kobler seg til HA igjen også når forbindelsen henger etter en omstart av HA (vakt + ping).
 // 0.6.0 (Tor 20.12.2026): knapp-kart kan også gi HA-handlinger (Tesla-knappen «Gang Svart»), som lytteren kjører selv.
 // 0.7.2 (Tor 22.12.2026): Tesla-knappen er flyttet fra den svarte til den hvite «Teslaknapp», og kan blinke med lysene.
+// 0.8.0 (Tor 22.12.2026): ladekabelen holdes løs i 5 minutter etter trykket (se holdKabelLøs).
 // 0.7.0 (22.12.2026, feiljakt fe-lytter-1 og sik-hjem-1): en knapp som kommer tilbake fra «utilgjengelig» (Hue-broen
 // mistet kontakten, Home Assistant startet på nytt) er ALDRI et trykk – bare en ny, fersk trykk-hendelse teller.
 // Og lytteren har sin egen faste liste (TILLATT) over hva knapper får gjøre i Home Assistant: databasen kan velge
@@ -363,6 +364,59 @@ export function sjekkVeksle(v) {
   return { ok: true };
 }
 
+// LADEKABELEN HOLDES LØS (0.8.0, Tor 22.12.2026). Teslaen låser kabelen igjen etter 20–30 sekunder. Etter trykket sendes
+// «slipp ladekabelen» derfor på nytt ca. hvert 25. sekund i 5 minutter, til kabelen er ute. Tidene står fast her, og
+// kan ikke endres fra databasen. Bilen spørres om kabelen FØR hver ny sending: er den ute, ville en ny sending åpnet ladeluka.
+export const KABEL = {
+  lås: "lock.blodstrupmoen_charge_cable_lock",
+  føler: "binary_sensor.blodstrupmoen_charge_cable",
+  pauseMs: 22_000,          // pluss et par sekunder til å spørre bilen ≈ 25 s mellom sendingene
+  varighetMs: 5 * 60_000,
+};
+export const erSlippKabel = (kall) => kall?.domain === "lock" && kall?.service === "unlock" && kall?.target?.entity_id === KABEL.lås;
+
+let kabelRunde = 0;
+/**
+ * Gjentar «slipp kabelen» til kabelen er ute eller tiden er gått. Et nytt trykk starter 5 nye minutter og stopper den
+ * forrige runden. `hent()` gir følerens tilstand rett fra bilen («on» = kabelen står i), `send()` slipper kabelen.
+ * Får vi ikke svar fra bilen, sendes det likevel. Svarer «ute», «tiden er ute» eller «avløst».
+ */
+export async function holdKabelLøs({ hent, send, sov = vent, nå = Date.now, skriv = logg }) {
+  const min = ++kabelRunde, slutt = nå() + KABEL.varighetMs;
+  let ganger = 0;
+  while (true) {
+    await sov(KABEL.pauseMs);
+    if (min !== kabelRunde) return "avløst";
+    if (nå() >= slutt) { skriv(`  ladekabel: 5 minutter er gått, stopper (sendt ${ganger} ganger til)`); return "tiden er ute"; }
+    let tilstand = "unknown";
+    try { tilstand = await hent(); } catch (e) { skriv("  ladekabel: fikk ikke svar fra bilen:", e.message); }
+    if (min !== kabelRunde) return "avløst";
+    if (tilstand === "off") { skriv(`  ladekabel: kabelen er ute, stopper (sendt ${ganger} ganger til)`); return "ute"; }
+    try { await send(); ganger++; } catch (e) { skriv("  ladekabel: sendingen feilet:", e.message); }
+  }
+}
+
+/** Kaller Home Assistant over HTTP (ikke websocket), så runden overlever at forbindelsen til HA brytes. */
+function kabelKall(token) {
+  const ha = async (sti, body) => {
+    const r = await fetch(`http://supervisor/core/api/${sti}`, {
+      method: body ? "POST" : "GET",
+      headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(15_000),
+    });
+    if (!r.ok) throw new Error(`${sti}: ${r.status}`);
+    return r.json();
+  };
+  return {
+    // Tesla-koblingen henter ellers bare hvert 10. minutt, så vi ber om fersk status først.
+    hent: async () => {
+      await ha("services/homeassistant/update_entity", { entity_id: KABEL.føler });
+      return (await ha(`states/${KABEL.føler}`)).state;
+    },
+    send: () => ha("services/lock/unlock", { entity_id: KABEL.lås }),
+  };
+}
+
 // Livstegn hvert 5. minutt. Kommer det ikke (Home Assistant nede), eller lytter den ikke på alle innboksene,
 // sender brev-vakt deg et varsel (Tor 2.12.2026).
 if (!SELVTEST) setInterval(async () => {
@@ -450,6 +504,10 @@ function haKnapper() {
             const s = sjekkKall(id, type, h);
             if (!s.ok) return logg(`  STOPPET (ikke i lytterens liste): ${s.grunn}`);
             ws.send(JSON.stringify({ id: nr++, type: "call_service", ...s.kall }));
+            if (erSlippKabel(s.kall)) {
+              logg("  ladekabel: holdes løs i 5 minutter, eller til den er ute");
+              holdKabelLøs(kabelKall(token)).catch((e) => logg("ladekabel:", e.message));
+            }
           };
           const handlinger = Array.isArray(r.ha) ? r.ha : [];
           // Svarte Supabase sent (nye forsøk), skal ikke bilen låses opp lenge etter at knappen ble trykket.
