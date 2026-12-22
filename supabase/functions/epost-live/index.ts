@@ -727,7 +727,8 @@ async function arkiv(id: string) {
   const ferdig = async (resultat: unknown, kost: number) =>
     await sql`update innsamling.live_arkiv set ferdig = now(), feil = null, resultat = ${sql.json((resultat ?? {}) as never)}, kost_usd = kost_usd + ${kost} where epost_id = ${id}`;
   if (!e) { await ferdig({ borte: true }, 0); return; }
-  const åpne = await sql`select id, t from public.tasks where not coalesce(done,false) and not coalesce(dropped,false) order by id`;
+  // Norgespris 2027 krysses ikke av ved arkivering (Tor 22.12.2026, bare dette ene; samme unntak i triggeren epost_arkivert)
+  const åpne = await sql`select id, t from public.tasks where not coalesce(done,false) and not coalesce(dropped,false) and id <> 'norgespris-2027' order by id`;
   const liste = åpne.map((x) => `${x.id} | ${x.t}`).join("\n");
   const kort = [`FRA: ${e.fra_navn ?? ""} <${e.fra ?? ""}>`, `EMNE: ${e.emne ?? ""}`, "", String(e.tekst ?? "").slice(0, 1500)].join("\n");
   // Haiku først (billig): kan e-posten høre til et av de åpne gjøremålene?
