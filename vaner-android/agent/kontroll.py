@@ -98,7 +98,7 @@ for kr in krav:
 patchnotes_feil = not k.get("patchnotes_ok", False)
 if patchnotes_feil and runde == "2":
     # Siste runde: aldri slipp en patchnote som lover noe som ikke er laget. Nøytral tekst i stedet for å stoppe det som er ferdig.
-    pn = f"{"vaner-android"}/app/src/main/assets/patchnotes.json"
+    pn = "vaner-android/app/src/main/assets/patchnotes.json"
     try:
         noter = json.load(open(pn))
         if pn in endret and noter:
@@ -125,4 +125,5 @@ for i, kr in enumerate(krav, 1):
 if mangler and runde == "2":
     open(os.path.join(ut, "mangler-antall"), "w").write(str(mangler))
     open(os.path.join(ut, "mangler-ids"), "w").write("\n".join(sorted(set(mangler_ids))) + "\n")
+open(os.path.join(kmappe, f"ferdig-{runde}"), "w").close()  # kontrollen kom i mål (sjekkes i «Lag patch»)
 utdata(mangler=1 if mangler else 0, stopp=0)

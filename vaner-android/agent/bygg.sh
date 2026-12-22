@@ -5,7 +5,7 @@ set -euo pipefail
 # Forklaring til Elisabeth når bygget feiler (Tor 15.12.2026: «forklar hvorfor … si det som det er»).
 # Leser feilloggen og skriver én ærlig setning i klartekst til ut/byggfeil.txt, som svar-steget tar med i meldingen.
 forklar_feil() {
-  local logg fil="${BYGGFEIL_FIL:-ut/byggfeil.txt}" grunn test
+  local type=annet logg fil="${BYGGFEIL_FIL:-ut/byggfeil.txt}" grunn test
   mkdir -p "$(dirname "$fil")"
   logg=$(for J in $(gh api "repos/$R/actions/runs/$ID/jobs" --jq '.jobs[] | select(.conclusion=="failure") | .id'); do
     gh api "repos/$R/actions/jobs/$J/logs" 2>/dev/null | tail -400; done)
@@ -15,9 +15,9 @@ forklar_feil() {
   elif grep -q 'OutOfMemoryError' <<<"$logg" && [ -z "$test" ]; then
     grunn="byggemaskinen gikk tom for minne mens den testet appen. Det er en feil i oppsettet mitt, ikke i det du ba om"
   elif [ -n "$test" ]; then
-    grunn="en av testene som skal bevise at det du ba om virker, feilte (testen heter «$test»). Det betyr at noe i koden min ikke oppførte seg som det skulle, så jeg slapp den ikke ut til deg"
+    grunn="en av testene som skal bevise at det du ba om virker, feilte (testen heter «$test»). Det betyr at noe i koden min ikke oppførte seg som det skulle, så jeg slapp den ikke ut til deg"; type=kode
   elif grep -qE '^.{0,40}e: |compile[A-Za-z]*Kotlin FAILED' <<<"$logg"; then
-    grunn="koden jeg skrev, lot seg ikke bygge – en feil i koden min"
+    grunn="koden jeg skrev, lot seg ikke bygge – en feil i koden min"; type=kode
   elif grep -qiE 'google play|androidpublisher|upload' <<<"$logg" && grep -qiE 'error|failed' <<<"$logg"; then
     grunn="appen ble bygget, men opplastingen til Google Play feilet"
   else
@@ -25,6 +25,7 @@ forklar_feil() {
   fi
   [ -n "${KJORT_PA_NYTT:-}" ] && grunn="$grunn. Jeg prøvde én gang til, og det feilet igjen"
   printf '%s' "$grunn" > "$fil"
+  printf '%s' "$type" > "$(dirname "$fil")/byggfeil-type"
   echo "Forklaring til Elisabeth: $grunn"
 }
 R=torsparhell/kal-pdabl66y
@@ -36,7 +37,7 @@ sleep 15
 ID=""
 for i in $(seq 1 20); do
   ID=$(gh api "repos/$R/actions/workflows/vaner-android.yml/runs?event=workflow_dispatch&per_page=5" \
-    --jq "[.workflow_runs[] | select(.created_at >= \"$FOR\")][0].id // empty")
+    --jq "[.workflow_runs[] | select(.created_at >= \"$FOR\")][0].id // empty") || ID=""
   [ -n "$ID" ] && break; sleep 10
 done
 [ -n "$ID" ] || { echo "Fant ikke bygget"; exit 1; }
@@ -45,7 +46,8 @@ echo "Bygg: https://github.com/$R/actions/runs/$ID"
 # Det nye bygget har endringen vår med seg, så følg det i stedet for å melde feil til Elisabeth. Høyst tre bytter.
 for BYTTE in 0 1 2 3 4; do
   while true; do
-    S=$(gh api "repos/$R/actions/runs/$ID" --jq '.status + " " + (.conclusion // "")')
+    # Ett 502-svar fra GitHub i løpet av ventetiden stoppet skriptet, og et grønt bygg ble meldt som feil (22.12.2026).
+    S=$(gh api "repos/$R/actions/runs/$ID" --jq '.status + " " + (.conclusion // "")') || S="ukjent"
     case "$S" in completed*) break;; esac
     sleep 30
   done
@@ -57,7 +59,7 @@ for BYTTE in 0 1 2 3 4; do
   fi
   [ "$S" = "completed cancelled" ] || break
   sleep 20
-  NY=$(gh api "repos/$R/actions/workflows/$WF/runs?branch=main&per_page=5" --jq "[.workflow_runs[] | select(.created_at >= \"$FOR\" and .id != $ID)][0].id // empty")
+  NY=$(gh api "repos/$R/actions/workflows/$WF/runs?branch=main&per_page=5" --jq "[.workflow_runs[] | select(.created_at >= \"$FOR\" and .id != $ID)][0].id // empty") || NY=""
   [ -n "$NY" ] || break
   echo "Bygget ble avbrutt av en nyere push – følger https://github.com/$R/actions/runs/$NY"
   ID="$NY"

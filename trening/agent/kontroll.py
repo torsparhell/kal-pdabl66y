@@ -127,4 +127,5 @@ for i, kr in enumerate(krav, 1):
 if mangler and runde == "2":
     open(os.path.join(ut, "mangler-antall"), "w").write(str(mangler))
     open(os.path.join(ut, "mangler-ids"), "w").write("\n".join(sorted(set(mangler_ids))) + "\n")
+open(os.path.join(kmappe, f"ferdig-{runde}"), "w").close()  # kontrollen kom i mål (sjekkes i «Lag patch»)
 utdata(mangler=1 if mangler else 0, stopp=0)

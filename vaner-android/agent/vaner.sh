@@ -17,6 +17,9 @@ BODY=$(jq -c --arg h "$H" '. + {handling: $h}' <<<"$EKSTRA")
 # Beskrivelsen av appen (det live-Claude sier at appen har) sendes først når oppdateringen er ute (22.12.2026): før ble den
 # skrevet før bygget, så live-Claude kunne si at noe fantes selv om leveringen stoppet. Publiseringen sender fila.
 if [ "$H" = "beskrivelse" ] && [ -n "${UT:-}" ] && [ -d "${UT:-}" ]; then
+  # Agenten avviser under 50 og over 6000 tegn. Si fra nå – når fila sendes, er det ingen som kan forkorte den.
+  L=$(jq -r '.tekst // "" | length' <<<"$BODY")
+  if [ "$L" -lt 50 ] || [ "$L" -gt 6000 ]; then echo "{\"feil\":\"Beskrivelsen må være 50–6000 tegn (er $L). Forkort og send på nytt.\"}"; exit 1; fi
   printf '%s' "$BODY" > "$UT/beskrivelse.json"; echo '{"ok":true,"venter":"sendes når oppdateringen er ute"}'; exit 0
 fi
 curl -sS -X POST "https://oqdjxiokzjepznvhbvkn.supabase.co/functions/v1/vaner-agent" \

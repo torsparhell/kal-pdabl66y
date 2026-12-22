@@ -79,7 +79,7 @@ jobs:
             if [ -n "$s" ] && git merge-base --is-ancestor "$s" HEAD 2>/dev/null; then echo "$s"; else git rev-parse HEAD; fi
           }
           KS=$(sist_sluppet vaner); echo "KONTROLL_START=$KS" >> "$GITHUB_ENV"
-          git log --oneline "$KS..HEAD" -- "vaner-android" > "$RUNNER_TEMP/usluppet.txt" || true
+          git log --oneline "$KS..HEAD" -- "vaner-android" ':(exclude)vaner-android/agent' ':(exclude)vaner-android/supabase' ':(exclude)vaner-android/app/src/test' ':(exclude,glob)vaner-android/**/*.md' > "$RUNNER_TEMP/usluppet.txt" || true
           echo "Usluppet kode for appen siden $KS:"; cat "$RUNNER_TEMP/usluppet.txt"
           mkdir -p "$RUNNER_TEMP/ut"
           echo "UT=$RUNNER_TEMP/ut" >> "$GITHUB_ENV"
@@ -190,9 +190,23 @@ jobs:
         run: |
           git -c core.quotepath=false log --format='%H %s' "$START_SHA..HEAD" || true
           git format-patch --stdout "$START_SHA..HEAD" > "$UT/endring.patch" || true
+          # Kontrollen må ha kommet i mål (22.12.2026): stoppet byggeren eller kontrolløren (kvote, krasj, tidsgrense), ble stegene
+          # etterpå hoppet over uten at kontroll-stopp ble skrevet, og en ukontrollert endring gikk ut som ferdig.
+          if [ ! -f "$UT/kontroll-stopp" ] && ! { [ -f "${KM:-/finnes-ikke}/ferdig-2" ] || { [ -f "${KM:-/finnes-ikke}/ferdig-1" ] && [ "${{ steps.k1.outputs.mangler }}" != "1" ]; }; }; then
+            echo "kontrollen kom ikke i mål (byggeren eller kontrolløren stoppet: kvote, krasj eller tidsgrense)" > "$UT/kontroll-stopp"
+          fi
           # Ingen ny endring, men usluppet kode på main som kontrollen godtok: bygg den likevel (15.12.2026).
           if [ ! -s "$UT/endring.patch" ] && [ -s "$RUNNER_TEMP/usluppet.txt" ] && [ ! -f "$UT/kontroll-stopp" ] && [ ! -f "$UT/mangler-antall" ]; then
             echo "vaner" > "$UT/bygg-likevel"; echo "Bygger usluppet kode fra main."
+          fi
+          # Uten svar.json fikk hun aldri beskjed, og ønsket ble bygget om igjen (22.12.2026: byggeren ga opp i runde 1 og lyktes i runde 2,
+          # eller glemte fila). Lag den av id-ene kontrollen har godtatt. Bare id-er – teksten byttes uansett av agenten.
+          if { [ -s "$UT/endring.patch" ] || [ -s "$UT/bygg-likevel" ]; } && [ ! -s "$UT/svar.json" ] && [ ! -f "$UT/kontroll-stopp" ]; then
+            vaner-android/agent/vaner.sh ventende | jq -c --slurpfile k "$KM/kontroll.json" '
+              ([$k[0].krav[] | select(.status == "bygget" or .status == "fantes") | (.melding_id // "" | tostring | ascii_downcase)] | unique) as $ok
+              | [.meldinger[] | select(.id as $i | $ok | index($i))] as $m
+              | if ($m | length) > 0 then {user_id: $m[0].user_id, tekst: "Oppdateringen er klar.", ids: [$m[].id]} else empty end' > "$UT/svar.json" || true
+            [ -s "$UT/svar.json" ] || rm -f "$UT/svar.json"
           fi
           ls -la "$UT"
 
@@ -209,6 +223,12 @@ jobs:
         run: |
           [ -n "${VANER_AGENT_NOKKEL:-}" ] && curl -sS -X POST "$AGENT_URL" -H "content-type: application/json" \
             -H "x-vaner-nokkel: $VANER_AGENT_NOKKEL" -d '{"handling":"slutt"}' || true
+
+      # Rød «claude»-jobb når kontrollen stoppet, så vakta bygger på nytt i stedet for å kjøre leveringen av noe som ikke kan leveres.
+      - name: Kontrollen stoppet
+        if: always() && steps.start.outputs.antall != '0'
+        run: |
+          [ ! -f "${UT:-/finnes-ikke}/kontroll-stopp" ] || { echo "::error::$(cat "$UT/kontroll-stopp")"; exit 1; }
 
   publiser:
     needs: claude
@@ -244,10 +264,10 @@ jobs:
       - name: Sjekk at patchen bare endrer Vaner-appen
         id: sjekk
         run: |
-          if [ ! -s ut/endring.patch ] && [ -s ut/bygg-likevel ]; then
+          if [ ! -f ut/kontroll-stopp ] && [ ! -s ut/endring.patch ] && [ -s ut/bygg-likevel ]; then
             echo "bare_bygg=1" >> "$GITHUB_OUTPUT"; echo "app=$(cat ut/bygg-likevel)" >> "$GITHUB_OUTPUT"; echo "Ingen ny patch – bygger usluppet kode fra main."; exit 0
           fi
-          if [ ! -s ut/endring.patch ]; then echo "tom=1" >> "$GITHUB_OUTPUT"; echo "Ingen endringer å publisere."; exit 0; fi
+          if [ ! -f ut/kontroll-stopp ] && [ ! -s ut/endring.patch ]; then echo "tom=1" >> "$GITHUB_OUTPUT"; echo "Ingen endringer å publisere."; exit 0; fi
           # Kontrollen (Tor 14.12.2026) kunne ikke fullføres: ingenting publiseres uten at den har sett endringen.
           if [ -f ut/kontroll-stopp ]; then
             echo "::error::Kontrollen stoppet: $(cat ut/kontroll-stopp)"
@@ -278,8 +298,10 @@ jobs:
           if [ -n "$UTENFOR$SPERRET" ]; then
             echo "::error::Patchen endrer filer utenfor Vaner-appen: $UTENFOR $SPERRET"
             HVA=$(jq -n --arg f "$UTENFOR $SPERRET" --arg u "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
-              '{handling:"godkjenning", kort:("utenfor-vaner-" + env.GITHUB_RUN_ID), tittel:"byggejobben ville endre filer utenfor Vaner", hva:("Ingenting er pushet. Filer: " + $f + " – se patchen i artefakten vaner-endring: " + $u)}')
+              '{handling:"godkjenning", kort:"utenfor-vaner", tittel:"byggejobben ville endre filer utenfor Vaner", hva:("Ingenting er pushet. Filer: " + $f + " – se patchen i artefakten vaner-endring: " + $u)}')
             curl -sS -X POST "$AGENT_URL" -H "content-type: application/json" -H "x-vaner-nokkel: $VANER_AGENT_NOKKEL" -d "$HVA" || true
+            LINJE=$(jq -n --arg l "BYGGFEIL $(TZ=Europe/Oslo date '+%d.%m.%Y %H:%M') vaner: endringen ville røre filer utenfor appen og ble stoppet. Ønsket står som ny." '{handling:"ctx", linje:$l}')
+            curl -sS -X POST "$AGENT_URL" -H "content-type: application/json" -H "x-vaner-nokkel: $VANER_AGENT_NOKKEL" -d "$LINJE" || true
             echo "stopp=1" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -288,15 +310,26 @@ jobs:
         if: steps.sjekk.outputs.tom != '1' && steps.sjekk.outputs.stopp != '1' && steps.sjekk.outputs.bare_bygg != '1'
         run: |
           git config user.name "Claude"; git config user.email "noreply@anthropic.com"
+          # Leveringen kan kjøres på nytt (vakta) etter at endringen alt er på main. Da skal den ikke legges på en gang til: er den
+          # tilbakeført eller rettet videre på main i mellomtiden, kom den gamle koden tilbake (22.12.2026).
+          FOR_SHA=$(git rev-parse HEAD)
           git am --3way ut/endring.patch
+          git fetch -q origin main
+          if ! git cherry FETCH_HEAD HEAD | grep -q '^+'; then
+            git diff --binary "$FOR_SHA" HEAD > "$RUNNER_TEMP/levert.diff"
+            git checkout -q --detach FETCH_HEAD
+            if git apply -R --check "$RUNNER_TEMP/levert.diff"; then echo "Endringen ligger alt på main – bygger main som den er."; exit 0; fi
+            echo "::error::Endringen har vært på main, men er endret eller tatt ut siden. Leveres ikke på nytt – neste kjøring vurderer koden slik den er."; exit 1
+          fi
           # Feilrettinger som venter på grenen vaner-feilretting tas med først, når Elisabeth har bedt om noe
           # (Tor 13.12.2026). Bare appkode under vaner-android/app/src/ – alt annet flettes av en chat.
+          UTEN_FEILRETT=$(git rev-parse HEAD); MED_FEILRETT=""
           if git fetch -q origin vaner-feilretting 2>/dev/null; then
             FILER=$(git diff --name-only HEAD...FETCH_HEAD || true)
             if [ -z "$FILER" ]; then echo "vaner-feilretting: ingenting nytt"
             elif echo "$FILER" | grep -vqE '^vaner-android/app/src/'; then echo "::warning::vaner-feilretting har filer utenfor vaner-android/app/src/ og er ikke flettet: $FILER"
             elif git merge --no-ff --no-edit -m "Vaner: tar med feilrettingene fra vaner-feilretting" FETCH_HEAD; then
-              echo "Tok med vaner-feilretting"; echo "FEILRETT_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+              echo "Tok med vaner-feilretting"; MED_FEILRETT=1; echo "FEILRETT_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
             else git merge --abort; echo "::warning::Fikk ikke flettet vaner-feilretting (konflikt)"; fi
           fi
           # Stopp steget hvis alle tre forsøk feiler, så Elisabeth ikke får «ny oppdatering» uten at noe er pushet.
@@ -305,7 +338,12 @@ jobs:
             # Flett, ikke rebase (22.12.2026): rebase løste opp flettingen av vaner-feilretting over og la commitene på nytt
             # én og én. Det ga konflikt hver gang, og ønsket kom aldri ut (minst ti stopp 21.–22.12).
             git fetch -q origin main || { sleep 5; continue; }
-            if ! git merge --no-edit FETCH_HEAD; then git merge --abort; break; fi
+            if ! git merge --no-edit FETCH_HEAD; then
+              git merge --abort
+              # Konflikten kan komme fra våre feilrettinger. De skal aldri stoppe det hun ba om: prøv uten dem.
+              if [ -n "$MED_FEILRETT" ]; then MED_FEILRETT=""; git reset -q --hard "$UTEN_FEILRETT"; echo "FEILRETT_SHA=" >> "$GITHUB_ENV"; echo "::warning::Konflikt – leverer uten vaner-feilretting."; continue; fi
+              break
+            fi
             if git push origin HEAD:main; then OK=1; break; fi
             sleep 5
           done
@@ -319,14 +357,16 @@ jobs:
           # Feilrettingene fra grenen er ikke testet sammen med ønsket hennes (22.12.2026: fire tester feilet på grunn av dem).
           # Feiler bygget, tas de ut igjen og ønsket bygges alene – feil i våre rettinger skal aldri stoppe det hun ba om.
           [ -n "${FEILRETT_SHA:-}" ] || exit 1
+          # Bare når koden eller en test feilet. Nettfeil, minne eller Play er ikke rettingenes skyld.
+          [ "$(cat ut/byggfeil-type 2>/dev/null)" = "kode" ] || exit 1
           echo "::warning::Bygget feilet med feilrettingene fra vaner-feilretting. Tar dem ut og bygger ønsket alene."
           git config user.name "Claude"; git config user.email "noreply@anthropic.com"
           git fetch -q origin main && git merge --no-edit FETCH_HEAD
           git revert --no-edit -m 1 "$FEILRETT_SHA" || { git revert --abort; exit 1; }
           git push origin HEAD:main || { git fetch -q origin main && git merge --no-edit FETCH_HEAD && git push origin HEAD:main; }
-          BODY=$(jq -n --arg l "FEILRETTING $(TZ=Europe/Oslo date '+%d.%m.%Y %H:%M') vaner: rettingene fra vaner-feilretting (${FEILRETT_SHA:0:8}) fikk testene til å feile og er tatt ut av main igjen. De må rettes og legges på grenen på nytt." '{handling:"ctx", linje:$l}')
+          BODY=$(jq -n --arg l "FEILRETTING $(TZ=Europe/Oslo date '+%d.%m.%Y %H:%M') vaner: rettingene fra vaner-feilretting (${FEILRETT_SHA:0:8}) fikk testene til å feile og er tatt ut av main igjen. Før de rettes på grenen: flett main inn og kjør git revert $(git rev-parse --short HEAD) der – ellers kommer bare den nye rettingen med, ikke de gamle." '{handling:"ctx", linje:$l}')
           curl -sS -X POST "$AGENT_URL" -H "content-type: application/json" -H "x-vaner-nokkel: $VANER_AGENT_NOKKEL" -d "$BODY" || true
-          rm -f ut/byggfeil.txt
+          rm -f ut/byggfeil.txt ut/byggfeil-type
           vaner-android/agent/bygg.sh
 
       - name: Send svaret til Elisabeth
@@ -334,7 +374,7 @@ jobs:
         run: |
           MANGLER=$(grep -v '^$' ut/mangler-ids 2>/dev/null | jq -Rsc 'split("\n") | map(select(. != ""))'); [ -n "$MANGLER" ] || MANGLER='[]'
           # Mangler det noe i et ønske, blir meldingen stående som «ny» (22.12.2026), så neste kjøring tar resten.
-          jq -c --argjson m "$MANGLER" 'if ($m | index("alle")) then .ids = [] else .ids = ((.ids // []) - $m) end' ut/svar.json > ut/svar-ny.json && mv ut/svar-ny.json ut/svar.json
+          jq -c --argjson m "$MANGLER" 'if ($m | index("alle")) or (($m - (.ids // [])) | length > 0) then .ids = [] else .ids = ((.ids // []) - $m) end' ut/svar.json > ut/svar-ny.json && mv ut/svar-ny.json ut/svar.json
           if [ "${{ steps.sjekk.outputs.tom }}" = "1" ] && [ "$MANGLER" != "[]" ]; then
             echo "Ingen endring, og kontrollen sier at noe mangler: sender ikke noe svar (ønsket står i kø)."; exit 0
           fi
@@ -350,15 +390,18 @@ jobs:
             # Ny versjon bygget: vaner-agent sender bare «ny oppdatering – hent den» (Tor 03.12.2026).
             # Hva som er nytt får hun først når den er installert (patchnotes-boblen i appen).
             # Først nå er det sant at appen har det nye: oppdater beskrivelsen live-Claude bruker (22.12.2026).
-            if [ -s ut/beskrivelse.json ]; then
+            # Mangler det noe, kan beskrivelsen love mer enn appen har: da venter den til resten er laget.
+            if [ -s ut/beskrivelse.json ] && [ "$MANGLER" = "[]" ]; then
               curl -sS -X POST "$AGENT_URL" -H "content-type: application/json" -H "x-vaner-nokkel: $VANER_AGENT_NOKKEL" --data-binary @ut/beskrivelse.json || true
             fi
             NY=""
             if [ "${{ steps.sjekk.outputs.tom }}" != "1" ]; then
               NY=$(grep -oE 'versionName = "[^"]+"' vaner-android/app/build.gradle.kts | cut -d'"' -f2)
             fi
-            curl -sS -X POST "$AGENT_URL" -H "content-type: application/json" -H "x-vaner-nokkel: $VANER_AGENT_NOKKEL" \
-              -d "$(jq -c --arg v "$NY" '. + {handling:"svar"} + (if $v == "" then {} else {ny_versjon:$v} end)' ut/svar.json)"
+            SVAR=$(curl -sS -X POST "$AGENT_URL" -H "content-type: application/json" -H "x-vaner-nokkel: $VANER_AGENT_NOKKEL" \
+              -d "$(jq -c --arg v "$NY" '. + {handling:"svar"} + (if $v == "" then {} else {ny_versjon:$v} end)' ut/svar.json)")
+            # curl er grønn også ved 401/500: da fikk hun aldri beskjed, og jobben så vellykket ut (22.12.2026).
+            [ "$(jq -r '.ok // false' <<<"$SVAR" 2>/dev/null)" = "true" ] || { echo "::error::Svaret ble ikke lagret: ${SVAR:0:200}"; exit 1; }
           fi
 
       - name: Noter det hvis jobben stoppet før bygget

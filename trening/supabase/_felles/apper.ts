@@ -96,7 +96,7 @@ export async function byggestatus(admin: Db, uid: string, app: App): Promise<Byg
   // Siste BYGGFEIL-linje for appen (byggejobben logger dem i stedet for å sende henne feilmeldinger, Tor 15.12.2026).
   try {
     // Bare den siste linja hentes (ctx_siste_byggfeil), ikke hele ctx-teksten ved hver melding (gk 21.12.2026, funn 2-09).
-    const { data: linje } = await admin.rpc("ctx_siste_byggfeil", { p_id: app === "vaner" ? "p-vaner" : app === "symptomer" ? "p-symptomer" : "p-elisabeth-trening", p_app: app });
+    const { data: linje } = await admin.rpc("ctx_siste_byggfeil", { p_id: app === "vaner" ? "p-vaner" : "p-elisabeth-trening", p_app: app });
     s.sisteFeil = linje ? String(linje).replace(/^.*BYGGFEIL\s*/, "").slice(0, 400) : null;
   } catch (e) { console.error("byggestatus feil", e); }
   try {

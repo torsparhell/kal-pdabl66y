@@ -76,7 +76,7 @@ async function onskerBehandlet(uid: string, ids: unknown[]) {
 
 /** Bare de siste BYGGFEIL-linjene sendes til byggeren (22.12.2026): notatet var blitt 12 000 tegn, mest gamle feil. */
 function utenGamleFeil(t: string): string {
-  const feil = [...t.matchAll(/BYGGFEIL[\s\S]*?Ønsket står som ny\.\s*/g)];
+  const feil = [...t.matchAll(/[^\n]*BYGGFEIL[^\n]*Ønsket står som ny\.[^\n]*\n?/g)];
   let ut = t;
   for (const m of feil.slice(0, -3)) ut = ut.replace(m[0], "");
   return ut;
@@ -201,8 +201,12 @@ Deno.serve(async (req) => {
         const mid = String(inn.melding_id ?? "").toLowerCase();
         if (!/^[0-9a-f-]{36}$/.test(mid)) return svar(400, { feil: "melding_id mangler – send med id-en til meldingen hun ba om rettingen i" });
         const rettetNokkel = `${inn.app}:data_rettet:${mid}`;
-        const { data: rettet } = await admin.from("vaner_oppsett").select("oppdatert").eq("nokkel", rettetNokkel).maybeSingle();
-        if (rettet) return svar(409, { feil: `allerede rettet for denne meldingen (${rettet.oppdatert}). Ikke gjør det igjen.` });
+        const { data: rettet } = await admin.from("vaner_oppsett").select("oppdatert, verdi").eq("nokkel", rettetNokkel).maybeSingle();
+        // Samme kjøring kan rette mer (hun ba om to rettinger i én melding); bare et NYTT forsøk stoppes.
+        let rettetKjoring: unknown = null;
+        try { rettetKjoring = JSON.parse(rettet?.verdi ?? "{}").kjoring ?? null; } catch { /* gammel rad */ }
+        const sammeKjoring = rettetKjoring != null && String(rettetKjoring) === String(lagret.kjoring);
+        if (rettet && !sammeKjoring) return svar(409, { feil: `allerede rettet for denne meldingen (${rettet.oppdatert}). Ikke gjør det igjen.` });
         const forrige = String(inn.oppdatert ?? "");
         if (!forrige) return svar(400, { feil: "oppdatert mangler – send med «oppdatert» fra data_hent" });
         const { data: gammel } = await admin.from("trening_data").select("data, oppdatert").eq("user_id", inn.user_id).eq("app", inn.app).maybeSingle();
@@ -213,7 +217,8 @@ Deno.serve(async (req) => {
           .eq("user_id", inn.user_id).eq("app", inn.app).eq("oppdatert", forrige).select("app");
         if (error) throw error;
         if (!rader?.length) return svar(409, { feil: "Kontoen er endret siden data_hent. Hent på nytt og prøv igjen." });
-        const { error: eMerk } = await admin.from("vaner_oppsett").upsert({ nokkel: rettetNokkel, verdi: JSON.stringify({ user_id: inn.user_id, data: gammel.data, oppdatert: gammel.oppdatert }), oppdatert: new Date().toISOString() });
+        // Første sikkerhetskopi beholdes når samme kjøring retter mer.
+        const { error: eMerk } = sammeKjoring ? { error: null } : await admin.from("vaner_oppsett").upsert({ nokkel: rettetNokkel, verdi: JSON.stringify({ kjoring: lagret.kjoring, user_id: inn.user_id, data: gammel.data, oppdatert: gammel.oppdatert }), oppdatert: new Date().toISOString() });
         if (eMerk) console.error("data_rettet", eMerk);
         return svar(200, { ok: true });
       }

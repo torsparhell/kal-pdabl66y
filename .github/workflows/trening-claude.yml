@@ -22,6 +22,9 @@ on:
       runde:
         description: "Hvilken runde på rad (startes på nytt når den andre appen også har ønsker, høyst 3)"
         default: "1"
+      app:
+        description: "Appen som skal bygges nå (loft, hard75, symptomer). Tom: den eldste."
+        default: ""
 
 concurrency:
   group: trening-claude
@@ -86,6 +89,7 @@ jobs:
             Les trening/agent/oppgave.md og gjør det som står der, fra punkt 1 til 10.
             Har et tidligere forsøk allerede lagt kode for ønsket på main uten at den kom ut til henne, bygg videre på den og rett det som feiler (se git log og testene) – ikke start på nytt.
             Mappa for patch og svar er: ${{ runner.temp }}/ut
+            ${{ inputs.app && format('Bygg bare ønskene for appen {0} i denne kjøringen, også om en annen app har et eldre ønske.', inputs.app) || '' }}
           claude_args: |
             --max-turns 200
             --allowedTools "Bash,Read,Write,Edit,Glob,Grep"
@@ -100,8 +104,10 @@ jobs:
         run: |
           # Hvilken app ble endret? Ingen endring: ta appen fra svar.json (eller loft).
           ENDRET=$(git diff --name-only "$START_SHA..HEAD" | cut -d/ -f1 | grep -E '^(loft|hard75|symptomer)-android$' | sort -u || true)
-          # Endring bare i fellesmodulen (21.12.2026): den brukes foreløpig bare av Symptomer.
-          if [ -z "$ENDRET" ] && git diff --name-only "$START_SHA..HEAD" | grep -q '^elisabeth-felles/'; then ENDRET=symptomer-android; fi
+          # Endring bare i fellesmodulen: ta appen fra svar.json, ellers Symptomer (alle tre appene bruker den fra 21.12.2026).
+          if [ -z "$ENDRET" ] && git diff --name-only "$START_SHA..HEAD" | grep -q '^elisabeth-felles/'; then
+            ENDRET="$(jq -r '.app // "symptomer"' "$UT/svar.json" 2>/dev/null || echo symptomer)-android"
+          fi
           if [ "$(echo "$ENDRET" | grep -c .)" -gt 1 ]; then echo "::warning::Begge appene endret – kontrollerer loft-android først"; fi
           APPMAPPE=$(echo "$ENDRET" | head -1)
           if [ -z "$APPMAPPE" ]; then A=$(jq -r '.app // "loft"' "$UT/svar.json" 2>/dev/null || echo loft); APPMAPPE="$A-android"; fi
@@ -109,7 +115,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/kontroll"; echo "KM=$RUNNER_TEMP/kontroll" >> "$GITHUB_ENV"
           # Rester (15.12.2026): det byggeren endret uten å committe, committes her. Ellers ser kontroll.py dem som
           # «kontrolløren endret repoet» og stopper en ferdig endring. Byggfiler holdes ute av .gitignore i appmappa.
-          git add -A -- "$APPMAPPE"
+          git add -A -- "$APPMAPPE" elisabeth-felles
           git diff --cached --quiet || git -c user.name="Claude" -c user.email="noreply@anthropic.com" commit -q -m "Rester fra byggeren (ikke committet av den)"
           # Sist slupne versjon (15.12.2026): kode fra et tidligere forsøk kan ligge på main uten å ha kommet ut til henne
           # (Vaner 0.9.0 lå på main med to feilende tester). Kontrollen må regne den med, ellers sier den «ikke laget» om
@@ -117,10 +123,10 @@ jobs:
           sist_sluppet() {
             local s
             s=$(gh api "repos/${{ github.repository }}/actions/workflows/$1-android.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // empty' 2>/dev/null || true)
-            if [ -n "$s" ] && git merge-base --is-ancestor "$s" HEAD 2>/dev/null; then echo "$s"; else git rev-parse HEAD; fi
+            if [ -n "$s" ] && git merge-base --is-ancestor "$s" HEAD 2>/dev/null; then echo "$s"; else echo "$START_SHA"; fi  # START_SHA, ikke HEAD: her har byggeren alt committet
           }
           KS=$(sist_sluppet ${APPMAPPE%-android}); echo "KONTROLL_START=$KS" >> "$GITHUB_ENV"
-          git log --oneline "$KS..HEAD" -- "${APPMAPPE%-android}-android" > "$RUNNER_TEMP/usluppet.txt" || true
+          git log --oneline "$KS..HEAD" -- "$APPMAPPE" elisabeth-felles ":(exclude)$APPMAPPE/app/src/test" ":(exclude,glob)$APPMAPPE/**/*.md" ':(exclude,glob)elisabeth-felles/**/*.md' > "$RUNNER_TEMP/usluppet.txt" || true
           echo "Usluppet kode for appen siden $KS:"; cat "$RUNNER_TEMP/usluppet.txt"
           echo "HEAD1=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
@@ -165,7 +171,7 @@ jobs:
         run: |
           # Rester (15.12.2026): det byggeren endret uten å committe, committes her. Ellers ser kontroll.py dem som
           # «kontrolløren endret repoet» og stopper en ferdig endring. Byggfiler holdes ute av .gitignore i appmappa.
-          git add -A -- "$APPMAPPE"
+          git add -A -- "$APPMAPPE" elisabeth-felles
           git diff --cached --quiet || git -c user.name="Claude" -c user.email="noreply@anthropic.com" commit -q -m "Rester fra byggeren (ikke committet av den)"
           echo "HEAD2=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
           mv "$KM/kontroll.json" "$KM/kontroll-runde1.json"
@@ -204,9 +210,24 @@ jobs:
         run: |
           git -c core.quotepath=false log --format='%H %s' "$START_SHA..HEAD" || true
           git format-patch --stdout "$START_SHA..HEAD" > "$UT/endring.patch" || true
+          # Kontrollen må ha kommet i mål (22.12.2026): stoppet byggeren eller kontrolløren (kvote, krasj, tidsgrense), ble stegene
+          # etterpå hoppet over uten at kontroll-stopp ble skrevet, og en ukontrollert endring gikk ut som ferdig.
+          if [ ! -f "$UT/kontroll-stopp" ] && ! { [ -f "${KM:-/finnes-ikke}/ferdig-2" ] || { [ -f "${KM:-/finnes-ikke}/ferdig-1" ] && [ "${{ steps.k1.outputs.mangler }}" != "1" ]; }; }; then
+            echo "kontrollen kom ikke i mål (byggeren eller kontrolløren stoppet: kvote, krasj eller tidsgrense)" > "$UT/kontroll-stopp"
+          fi
+          echo "${APP:-}" > "$UT/app"
           # Ingen ny endring, men usluppet kode på main som kontrollen godtok: bygg den likevel (15.12.2026).
           if [ ! -s "$UT/endring.patch" ] && [ -s "$RUNNER_TEMP/usluppet.txt" ] && [ ! -f "$UT/kontroll-stopp" ] && [ ! -f "$UT/mangler-antall" ]; then
             echo "${APP}" > "$UT/bygg-likevel"; echo "Bygger usluppet kode fra main."
+          fi
+          # Uten svar.json fikk hun aldri beskjed, og ønsket ble bygget om igjen (22.12.2026: byggeren ga opp i runde 1 og lyktes i runde 2,
+          # eller glemte fila). Lag den av id-ene kontrollen har godtatt. Bare id-er – teksten byttes uansett av agenten.
+          if { [ -s "$UT/endring.patch" ] || [ -s "$UT/bygg-likevel" ]; } && [ ! -s "$UT/svar.json" ] && [ ! -f "$UT/kontroll-stopp" ]; then
+            trening/agent/trening.sh ventende | jq -c --arg app "$APP" --slurpfile k "$KM/kontroll.json" '
+              ([$k[0].krav[] | select(.status == "bygget" or .status == "fantes") | (.melding_id // "" | tostring | ascii_downcase)] | unique) as $ok
+              | [.meldinger[] | select(.app == $app) | select(.id as $i | $ok | index($i))] as $m
+              | if ($m | length) > 0 then {app: $app, user_id: $m[0].user_id, tekst: "Oppdateringen er klar.", ids: [$m[].id]} else empty end' > "$UT/svar.json" || true
+            [ -s "$UT/svar.json" ] || rm -f "$UT/svar.json"
           fi
           ls -la "$UT"
 
@@ -223,6 +244,12 @@ jobs:
         run: |
           [ -n "${TRENING_AGENT_NOKKEL:-}" ] && curl -sS -X POST "$AGENT_URL" -H "content-type: application/json" \
             -H "x-vaner-nokkel: $TRENING_AGENT_NOKKEL" -d '{"handling":"slutt"}' || true
+
+      # Rød «claude»-jobb når kontrollen stoppet, så vakta bygger på nytt i stedet for å kjøre leveringen av noe som ikke kan leveres.
+      - name: Kontrollen stoppet
+        if: always() && steps.start.outputs.antall != '0'
+        run: |
+          [ ! -f "${UT:-/finnes-ikke}/kontroll-stopp" ] || { echo "::error::$(cat "$UT/kontroll-stopp")"; exit 1; }
 
   publiser:
     needs: claude
@@ -258,10 +285,10 @@ jobs:
       - name: Sjekk at patchen bare endrer én av appene
         id: sjekk
         run: |
-          if [ ! -s ut/endring.patch ] && [ -s ut/bygg-likevel ]; then
+          if [ ! -f ut/kontroll-stopp ] && [ ! -s ut/endring.patch ] && [ -s ut/bygg-likevel ]; then
             echo "bare_bygg=1" >> "$GITHUB_OUTPUT"; echo "app=$(cat ut/bygg-likevel)" >> "$GITHUB_OUTPUT"; echo "Ingen ny patch – bygger usluppet kode fra main."; exit 0
           fi
-          if [ ! -s ut/endring.patch ]; then echo "tom=1" >> "$GITHUB_OUTPUT"; echo "Ingen endringer å publisere."; exit 0; fi
+          if [ ! -f ut/kontroll-stopp ] && [ ! -s ut/endring.patch ]; then echo "tom=1" >> "$GITHUB_OUTPUT"; echo "Ingen endringer å publisere."; exit 0; fi
           # Kontrollen (Tor 14.12.2026) kunne ikke fullføres: ingenting publiseres uten at den har sett endringen.
           if [ -f ut/kontroll-stopp ]; then
             echo "::error::Kontrollen stoppet: $(cat ut/kontroll-stopp)"
@@ -283,10 +310,11 @@ jobs:
           sort -u -o filer.txt filer.txt
           cat filer.txt
           APPMAPPE=$(cut -d/ -f1 filer.txt | grep -v '^$' | sort -u)
-          # Fellesmodulen elisabeth-felles/ (21.12.2026) brukes foreløpig bare av Symptomer: lov sammen med symptomer-android/.
+          # Fellesmodulen elisabeth-felles/ brukes av Symptomer, 75 Hard og Løft (gk-elisabeth-23, 21.12.2026): lov sammen med én av dem.
+          # Før ble 75 Hard + felles stoppet hver gang, og ønsket ble bygget om igjen uten å kunne komme ut.
           if echo "$APPMAPPE" | grep -qx 'elisabeth-felles'; then
             RESTEN=$(echo "$APPMAPPE" | grep -vx 'elisabeth-felles' || true)
-            if [ -z "$RESTEN" ] || [ "$RESTEN" = "symptomer-android" ]; then APPMAPPE=symptomer-android; fi
+            if [ -z "$RESTEN" ]; then APPMAPPE="$(cat ut/app 2>/dev/null | grep . || echo symptomer)-android"; else APPMAPPE="$RESTEN"; fi
           fi
           GALT=""
           if [ "$(echo "$APPMAPPE" | grep -c .)" -ne 1 ] || ! echo "$APPMAPPE" | grep -qE '^(loft|hard75|symptomer)-android$'; then
@@ -312,11 +340,22 @@ jobs:
         if: steps.sjekk.outputs.tom != '1' && steps.sjekk.outputs.stopp != '1' && steps.sjekk.outputs.bare_bygg != '1'
         run: |
           git config user.name "Claude"; git config user.email "noreply@anthropic.com"
+          # Leveringen kan kjøres på nytt (vakta) etter at endringen alt er på main. Da skal den ikke legges på en gang til: er den
+          # tilbakeført eller rettet videre på main i mellomtiden, kom den gamle koden tilbake (22.12.2026).
+          FOR_SHA=$(git rev-parse HEAD)
           git am --3way ut/endring.patch
+          git fetch -q origin main
+          if ! git cherry FETCH_HEAD HEAD | grep -q '^+'; then
+            git diff --binary "$FOR_SHA" HEAD > "$RUNNER_TEMP/levert.diff"
+            git checkout -q --detach FETCH_HEAD
+            if git apply -R --check "$RUNNER_TEMP/levert.diff"; then echo "Endringen ligger alt på main – bygger main som den er."; exit 0; fi
+            echo "::error::Endringen har vært på main, men er endret eller tatt ut siden. Leveres ikke på nytt – neste kjøring vurderer koden slik den er."; exit 1
+          fi
           # Stopp steget hvis alle tre forsøk feiler, så Elisabeth ikke får «ny oppdatering» uten at noe er pushet.
           OK=""
           for i in 1 2 3; do
             if git pull --rebase origin main && git push origin HEAD:main; then OK=1; break; fi
+            git rebase --abort 2>/dev/null || true
             sleep 5
           done
           if [ -z "$OK" ]; then echo "::error::Fikk ikke pushet endringen etter tre forsøk."; exit 1; fi
@@ -331,7 +370,7 @@ jobs:
         run: |
           MANGLER=$(grep -v '^$' ut/mangler-ids 2>/dev/null | jq -Rsc 'split("\n") | map(select(. != ""))'); [ -n "$MANGLER" ] || MANGLER='[]'
           # Mangler det noe i et ønske, blir meldingen stående som «ny» (22.12.2026), så neste kjøring tar resten.
-          jq -c --argjson m "$MANGLER" 'if ($m | index("alle")) then .ids = [] else .ids = ((.ids // []) - $m) end' ut/svar.json > ut/svar-ny.json && mv ut/svar-ny.json ut/svar.json
+          jq -c --argjson m "$MANGLER" 'if ($m | index("alle")) or (($m - (.ids // [])) | length > 0) then .ids = [] else .ids = ((.ids // []) - $m) end' ut/svar.json > ut/svar-ny.json && mv ut/svar-ny.json ut/svar.json
           if [ "${{ steps.sjekk.outputs.tom }}" = "1" ] && [ "$MANGLER" != "[]" ]; then
             echo "Ingen endring, og kontrollen sier at noe mangler: sender ikke noe svar (ønsket står i kø)."; exit 0
           fi
@@ -347,15 +386,18 @@ jobs:
             # Ny versjon bygget: trening-agent sender bare «ny oppdatering – hent den» (Tor 03.12.2026).
             # Hva som er nytt får hun først når den er installert (patchnotes-boblen i appen).
             # Først nå er det sant at appen har det nye: oppdater beskrivelsen live-Claude bruker (22.12.2026).
-            if [ -s ut/beskrivelse.json ]; then
+            # Mangler det noe, kan beskrivelsen love mer enn appen har: da venter den til resten er laget.
+            if [ -s ut/beskrivelse.json ] && [ "$MANGLER" = "[]" ]; then
               curl -sS -X POST "$AGENT_URL" -H "content-type: application/json" -H "x-vaner-nokkel: $TRENING_AGENT_NOKKEL" --data-binary @ut/beskrivelse.json || true
             fi
             NY=""
             if [ "${{ steps.sjekk.outputs.tom }}" != "1" ]; then
               NY=$(grep -oE 'versionName = "[^"]+"' "${{ steps.sjekk.outputs.app }}-android/app/build.gradle.kts" | cut -d'"' -f2)
             fi
-            curl -sS -X POST "$AGENT_URL" -H "content-type: application/json" -H "x-vaner-nokkel: $TRENING_AGENT_NOKKEL" \
-              -d "$(jq -c --arg v "$NY" --arg a "${{ steps.sjekk.outputs.app }}" '. + {handling:"svar"} + (if (.app // "") == "" and $a != "" then {app:$a} else {} end) + (if $v == "" then {} else {ny_versjon:$v} end)' ut/svar.json)"
+            SVAR=$(curl -sS -X POST "$AGENT_URL" -H "content-type: application/json" -H "x-vaner-nokkel: $TRENING_AGENT_NOKKEL" \
+              -d "$(jq -c --arg v "$NY" --arg a "${{ steps.sjekk.outputs.app }}" '. + {handling:"svar"} + (if (.app // "") == "" and $a != "" then {app:$a} else {} end) + (if $v == "" then {} else {ny_versjon:$v} end)' ut/svar.json)")
+            # curl er grønn også ved 401/500: da fikk hun aldri beskjed, og jobben så vellykket ut (22.12.2026).
+            [ "$(jq -r '.ok // false' <<<"$SVAR" 2>/dev/null)" = "true" ] || { echo "::error::Svaret ble ikke lagret: ${SVAR:0:200}"; exit 1; }
           fi
 
       # Bare én app publiseres per kjøring. Ber hun om noe i både Løft og 75 Hard (f.eks. «samme tema i alle appene»,
@@ -367,10 +409,13 @@ jobs:
           [ "$RUNDE" -ge 3 ] && { echo "Runde $RUNDE – starter ikke på nytt."; exit 0; }
           APPER=$(curl -sS -X POST "$AGENT_URL" -H "content-type: application/json" -H "x-vaner-nokkel: $TRENING_AGENT_NOKKEL" \
             -d '{"handling":"ventende"}' | jq -r '[.meldinger[]?.app] | unique | .[]' || true)
-          ANNEN=$(echo "$APPER" | grep -v '^$' | grep -vx "${{ steps.sjekk.outputs.app }}" || true)
+          # Uten endring er appen tom i sjekk-steget: da ble den SAMME appen startet på nytt, tre fulle runder for et ønske som sto fast (22.12.2026).
+          DENNE="${{ steps.sjekk.outputs.app }}"; [ -n "$DENNE" ] || DENNE=$(cat ut/app 2>/dev/null || true)
+          [ -n "$DENNE" ] || { echo "Vet ikke hvilken app som ble behandlet – vakta tar resten."; exit 0; }
+          ANNEN=$(echo "$APPER" | grep -v '^$' | grep -vx "$DENNE" | head -1 || true)
           if [ -n "$ANNEN" ]; then
             echo "Venter fortsatt: $ANNEN – starter runde $((RUNDE+1))."
-            gh workflow run trening-claude.yml --ref main -f runde=$((RUNDE+1)) || true
+            gh workflow run trening-claude.yml --ref main -f runde=$((RUNDE+1)) -f app="$ANNEN" || true
           fi
 
       - name: Si fra til Elisabeth hvis jobben feilet
