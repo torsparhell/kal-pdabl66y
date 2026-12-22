@@ -83,6 +83,11 @@ select pg_temp.krev((select plan_gammel->>'maks' from dagsmal_dager where dag = 
 alter function dagsmal_skygge(date, jsonb, boolean) rename to dagsmal_skygge_borte;
 select dagsmal_beregn('2031-04-08', true);
 select pg_temp.krev(not (tekst::jsonb ? 'modell') and tekst::jsonb->>'maks' = '16', 'feil i den nye gir den gamle planen') from config where id = 'dagsmal-plan';
+select pg_temp.krev(count(*) = 1, 'og det meldes i feilregisteret') from feiljakt_funn where nokkel = 'dagsmal-ny-modell-feilet';
+create function dagsmal_skygge(date, jsonb) returns jsonb language sql as $$ select '{"modell":"ny","min":null}'::jsonb $$;
+select dagsmal_beregn('2031-04-08', true);
+select pg_temp.krev(not (tekst::jsonb ? 'modell') and tekst::jsonb->>'maks' = '16', 'en plan uten mål gir også den gamle') from config where id = 'dagsmal-plan';
+drop function dagsmal_skygge(date, jsonb);
 alter function dagsmal_skygge_borte(date, jsonb, boolean) rename to dagsmal_skygge;
 update config set tekst = (tekst::jsonb || '{"modell":"gammel"}')::text where id = 'dagsmal-knotter';
 select dagsmal_beregn('2031-04-08', true);

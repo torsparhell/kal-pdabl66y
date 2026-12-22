@@ -2,7 +2,7 @@
 # Prøver dagsmålsmodellen mot en tom, midlertidig Postgres med oppdiktede data. Rører aldri databasen til Tor.
 # Kjør: bash supabase/tester/dagsmal/kjor.sh            (krever postgres 16 eller nyere på maskinen)
 set -u
-her=$(cd "$(dirname "$0")" && pwd); mig="$her/../../migrasjoner/2026-12-22-dagsmal_modell_skygge.sql"
+her=$(cd "$(dirname "$0")" && pwd); mig="$her/../../migrasjoner/2026-12-22-dagsmal_modell_skygge.sql"; mig2="$her/../../migrasjoner/2026-12-22-dagsmal_reserve_melder.sql"
 bin=$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | tail -1); [ -n "$bin" ] || bin=$(dirname "$(command -v postgres)")
 dir=$(mktemp -d /tmp/dagsmal-test.XXXXXX); som=""
 if [ "$(id -u)" = 0 ]; then chown postgres "$dir"; som="runuser -u postgres --"; fi
@@ -12,7 +12,7 @@ $som "$bin/pg_ctl" -D "$dir/d" -o "-k $dir -c listen_addresses='' -c jit=off -c 
 trap '$som "$bin/pg_ctl" -D "$dir/d" -m immediate stop >/dev/null; rm -rf "$dir"' EXIT
 p() { psql -h "$dir" -U postgres -q -v ON_ERROR_STOP=1 "$@"; }
 feil=0
-ny_base() { p -c "drop database if exists t" -c "create database t" && p -d t -f "$her/grunnlag.sql" -f "$her/data.sql" -f "$mig" >/dev/null; }
+ny_base() { p -c "drop database if exists t" -c "create database t" && p -d t -f "$her/grunnlag.sql" -f "$her/data.sql" -f "$mig" -f "$mig2" >/dev/null; }
 
 ny_base || exit 1
 if p -d t -f "$her/test.sql"; then echo "GRØNT: alle testene"; else echo "RØDT: testene"; feil=1; fi

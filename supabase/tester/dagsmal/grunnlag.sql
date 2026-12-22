@@ -7,6 +7,8 @@ do $$ begin create role anon; exception when duplicate_object then null; end $$;
 create function auth.role() returns text language sql stable as $$ select null::text $$;
 create function public.is_owner() returns boolean language sql stable as $$ select true $$;
 create table config(id text primary key, tekst text, oppdatert text, version int default 1);
+create table feiljakt_funn(nokkel text primary key, alvor text, tekst text);
+create function public.feiljakt_meld(a text, b text, c text) returns void language sql as $$ insert into public.feiljakt_funn values (a, b, c) on conflict (nokkel) do update set tekst = excluded.tekst $$;
 create table wins(id text primary key, t text, d date, pts int, src text, at timestamptz);
 create table tasks(id text primary key, t text, w text, p text, c text, m int, i int, d date, s date, e int, mt text, after text,
   docs jsonb, src jsonb, done boolean default false, done_at timestamptz, dropped boolean default false, snooze date, star int, deleg text,
