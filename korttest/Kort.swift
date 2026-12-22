@@ -123,31 +123,37 @@ struct KortMaal: NSViewRepresentable {
     }
 }
 
-let ko4V = Int(ProcessInfo.processInfo.environment["V"] ?? "0") ?? 0
+let ko4V = Int(ProcessInfo.processInfo.environment["V"] ?? "0") ?? 0   
 @MainActor var ko4Hel = 0
 struct Ko4Liste: ViewModifier { func body(content: Content) -> some View { content } }
+@MainActor final class RadVakt: ObservableObject {
+    static let shared = RadVakt()
+    @Published var n: [String: Int] = [:]
+    @Published var h: [String: CGFloat] = [:]
+}
 struct Ko4Rad: ViewModifier {
     let id: String
-    func body(content: Content) -> some View { content.background(KortMaal(id: id)).modifier(RadHoyde()) }
-}
-struct RadHoyde: ViewModifier {
-    @State private var dytt = false
+    var n = 0
+    var h: CGFloat? = nil
     func body(content: Content) -> some View {
-        content.padding(.bottom, dytt ? 0.5 : 0).background(RadMaaler { ko4Hel += 1; dytt.toggle() })
+        let m = content.background(KortMaal(id: id))
+        if ko4V == 7 { m.background(RadMaaler(id: id)).id("\(id)#\(n)") }
+        else if ko4V == 8 { m.background(RadMaaler(id: id)).frame(minHeight: h) }
+        else { m.padding(.bottom, ko4V == 6 && n % 2 == 1 ? 0.5 : 0).background(RadMaaler(id: id)) }
     }
 }
 struct RadMaaler: NSViewRepresentable {
-    let forLav: () -> Void
-    func makeNSView(context: Context) -> Maaler { let v = Maaler(); v.forLav = forLav; return v }
-    func updateNSView(_ v: Maaler, context: Context) { v.forLav = forLav }
+    let id: String
+    func makeNSView(context: Context) -> Maaler { let v = Maaler(); v.id = id; return v }
+    func updateNSView(_ v: Maaler, context: Context) { v.id = id }
     final class Maaler: NSView {
-        var forLav: () -> Void = {}
+        var id = ""
         private var planlagt = false, forsok = 0
-        override func setFrameSize(_ s: NSSize) { let ny = s != frame.size; super.setFrameSize(s); if ny { forsok = 0; sjekkSnart() } }
+        override func setFrameSize(_ s: NSSize) { let ny = s != frame.size; super.setFrameSize(s); if ny { forsok = 0; sjekkSnart(); if ko4V == 8, let h = RadVakt.shared.h[id], abs(h - s.height) > 0.6 { DispatchQueue.main.async { RadVakt.shared.h[self.id] = nil } } } }
         override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); forsok = 0; sjekkSnart() }
         override func hitTest(_ p: NSPoint) -> NSView? { nil }
         private func sjekkSnart() {
-            guard !planlagt, window != nil, ko4V >= 3 else { return }
+            guard !planlagt, window != nil, ko4V > 0 else { return }
             planlagt = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.planlagt = false; self?.sjekk() }
         }
@@ -156,9 +162,10 @@ struct RadMaaler: NSViewRepresentable {
             guard let rad = v, let tabell = rad.superview as? NSTableView, forsok < 6 else { return }
             let f = convert(bounds, to: rad)
             guard f.maxY > rad.bounds.height + 0.6 || f.minY < -0.6 else { return }
-            forsok += 1
-            if ko4V != 4 { forLav() }
-            if ko4V >= 4 { let r = tabell.row(for: rad); if r >= 0 { tabell.noteHeightOfRows(withIndexesChanged: [r]) } }
+            forsok += 1; ko4Hel += 1
+            if ko4V == 6 || ko4V == 7 { RadVakt.shared.n[id, default: 0] += 1 }
+            if ko4V == 8 { RadVakt.shared.h[id] = f.height + CGFloat(forsok - 1) * 0.1 }
+            if ko4V == 9 { let r = tabell.row(for: rad); if r >= 0 { tabell.reloadData(forRowIndexes: [r], columnIndexes: [0]); tabell.noteHeightOfRows(withIndexesChanged: [r]) } }
             sjekkSnart()
         }
     }

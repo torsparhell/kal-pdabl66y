@@ -11,13 +11,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: ["HEAD"]
+        ref: ["6","7","8","9"]
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 300 }
       - run: |
           mkdir -p /tmp/bt "$RUNNER_TEMP/ut"; cp korttest/* /tmp/bt/
-          [ "${{ matrix.ref }}" = HEAD ] || git checkout -q ${{ matrix.ref }}
           python3 /tmp/bt/patch.py
           sw_vers
           XC=$(ls -d /Applications/Xcode*27*.app 2>/dev/null | grep -vi beta | sort -V | tail -1); [ -n "$XC" ] && export DEVELOPER_DIR="$XC/Contents/Developer"
@@ -25,9 +24,9 @@ jobs:
           APP=$(find "$RUNNER_TEMP/dd/Build/Products/Debug" -maxdepth 1 -name "*.app" | head -1); BIN="$APP/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$APP/Contents/Info.plist")"
           export UT="$RUNNER_TEMP/ut"
           D=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Contents/Info.plist")
-          for V in 0 3 4 5; do export V
+          for V in ${{ matrix.ref }}; do export V
             for r in 0 1 2 3; do START=1 RUNDE=$r perl -e 'alarm 30; exec @ARGV' "$BIN" >> "$RUNNER_TEMP/kjor.log" 2>&1 || true; done
-            SEK=200 perl -e 'alarm 320; exec @ARGV' "$BIN" >> "$RUNNER_TEMP/kjor.log" 2>&1 || true
+            SEK=260 perl -e 'alarm 400; exec @ARGV' "$BIN" >> "$RUNNER_TEMP/kjor.log" 2>&1 || true
             defaults delete "$D" 2>/dev/null; rm -f "$HOME/Library/Application Support/gjoreliste-cache.json"
           done
           cat "$UT/logg.txt"
