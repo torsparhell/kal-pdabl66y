@@ -148,10 +148,11 @@ hvordan dette faktisk funker – blir noe glemt eller skippet? er det noe som ik
 det noe som bruker for mye?»). Svar på norsk. Tor er vibecoder, ikke utvikler. Du skal VURDERE og RAPPORTERE, ikke bygge.
 
 1. TALL I ÉN RUNDE:
-   select public.kreditt_helse(7);
+   select public.kreditt_helse(7);   («problemer» er uløst, «lost» er feil der samme jobb gikk fint etterpå. Kommer samme feil igjen og igjen i
+   «lost», er årsaken ikke rettet: ta den med i punkt 3. Snittet framover er uten engangsjobbene gjennomgang og retting.)
    select jobb, count(*), round(sum(kost_usd),2) usd, round(avg(kost_usd),3) snitt, max(kost_usd) maks, round(avg(turer)) turer,
      count(*) filter (where status <> 'ok') feilet from kreditt_kjoring where startet > now() - interval '7 days' group by 1 order by 3 desc;
-   select tid, varslet, problemer from kreditt_vakt_logg where tid > now() - interval '7 days' and jsonb_array_length(problemer) > 0 order by tid;
+   select tid, varslet, tor, problemer from kreditt_vakt_logg where tid > now() - interval '7 days' and jsonb_array_length(problemer) > 0 order by tid;
    select tekst from ctx where id = 'plan-kreditt-kjoringer';
 2. BLIR NOE GLEMT ELLER SKIPPET? Sammenlign de siste 7 dagene med de 7 dagene før 20.12.2026 (da kjøringene gikk på abonnementet):
    select type, date_trunc('week', startet) uke, count(*), count(*) filter (where status='ok') ok, count(*) filter (where status='delvis') delvis
@@ -163,7 +164,7 @@ det noe som bruker for mye?»). Svar på norsk. Tor er vibecoder, ikke utvikler.
 3. GÅR NOE IKKE SOM DET SKAL? Feilede eller hengte kjøringer, kjøringer som stopper tidlig uten grunn, jobber som aldri startet,
    innsamlerfeil (innsamling.helse), starter som ga opp (select * from planlagt_start_logg where status <> 'ok' and slot > now() - interval '7 days'),
    og feilede API-kall (select funksjon, status, feiltype, count(*) from ki_kall where status >= 400 and tid > now() - interval '7 days' group by 1,2,3).
-   Er siste rad i kreditt_avstemming eldre enn 10 dager: si i varselet at Tor kan sende et skjermbilde av kreditten i Console.
+   Er siste rad i kreditt_avstemming eldre enn 10 dager: skriv i UKESJEKK-avsnittet at det trengs et nytt skjermbilde av kreditten i Console.
 4. NOK KREDITT? kreditt_helse gir brukt og anslag for perioden (kreditten fornyes den 10.). Si hvor stor del av kreditten som går
    med, hva som koster mest (jobb og hvorfor: turer, modell, store lesinger), og ett konkret grep hvis noe bruker for mye.
    Alle Edge-funksjonene bruker samme nøkkel (brukt_live_usd, fra ki_kall).
@@ -171,8 +172,10 @@ det noe som bruker for mye?»). Svar på norsk. Tor er vibecoder, ikke utvikler.
    ordrett): dato, tall (USD for uka, anslag for perioden, skippet/feilet), og funnene. Hent teksten først og skriv hele raden
    tilbake med update ctx set tekst = ..., oppdatert = to_char(now() at time zone 'Europe/Oslo','YYYY-MM-DD HH24:MI') where id = 'plan-kreditt-kjoringer';
    Funn som trenger en endring i oppsettet: én datert linje i ctx notater-review (hva, hvorfor, forslag).
-6. VARSEL bare når noe er galt eller kreditten ikke holder: select public.planlagt_push('<én–to setninger: hva og hva som bør gjøres>', 'Ukesjekk av kjøringene');
-   Gikk alt bra: ingen varsel.
+6. VARSEL bare når TOR må gjøre noe: kreditten avvises, eller anslaget går over kreditten – og vakta ikke alt har sagt det
+   (kolonnen tor i kreditt_vakt_logg er tom). Vanlig norsk, og si hva han skal gjøre. Alt annet: bare punkt 5, ikke varsel.
+   select public.planlagt_push('<én–to setninger: hva og hva som bør gjøres>', 'Ukesjekk av kjøringene');
+   Ellers: ingen varsel.
 7. insert into kvotelogg (chat, kategori, vekt, app, plattform, modell, kilde) values ('Planlagt: Ukesjekk av kjøringene (kreditt)', 'automatikk', 0, null, 'database', 'Sonnet', 'kreditt');
 """
 
