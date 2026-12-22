@@ -49,7 +49,7 @@ struct KortMaal: NSViewRepresentable {
                 skriv("AVVIK " + avvik.last!)
             }
         }
-        if feil || bildeUansett { bilde((feil ? "AVVIK-" : "") + navn) }
+        if false { bilde((feil ? "AVVIK-" : "") + navn) }
         return feil
     }
     static func rull(_ y: CGFloat) {
@@ -60,50 +60,65 @@ struct KortMaal: NSViewRepresentable {
     static func delere(_ v: NSView, _ ut: inout [NSSplitView]) { if let s = v as? NSSplitView { ut.append(s) }; v.subviews.forEach { delere($0, &ut) } }
     static func midt(_ b: CGFloat) { var a: [NSSplitView] = []; if let c = vindu()?.contentView { delere(c, &a) }; if let s = a.first, s.arrangedSubviews.count >= 3 { s.setPosition(s.arrangedSubviews[0].frame.maxX + 1 + b, ofDividerAt: 1) } }
     static func veksle(_ id: String) { NotificationCenter.default.post(name: .init("ko4-veksle"), object: id) }
+    /// Bildet rett i loggen (artefakter kan ikke lastes ned): midtkolonnen, liten JPEG
+    static func loggBilde(_ navn: String) {
+        guard bilder < 6, let w = vindu(), let v = w.contentView, let b = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
+        v.cacheDisplay(in: v.bounds, to: b); bilder += 1
+        guard let cg = b.cgImage, let c = CGContext(data: nil, width: Int(v.bounds.width * 0.8), height: Int(v.bounds.height * 0.8), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return }
+        c.setFillColor(.white); c.fill(CGRect(x: 0, y: 0, width: c.width, height: c.height)); c.interpolationQuality = .high
+        c.draw(cg, in: CGRect(x: 0, y: 0, width: c.width, height: c.height))
+        guard let ut = c.makeImage(), let j = NSBitmapImageRep(cgImage: ut).representation(using: .jpeg, properties: [.compressionFactor: 0.45]) else { return }
+        let t = j.base64EncodedString(), navn = navn.replacingOccurrences(of: " ", with: "_"); var a = t.startIndex, n = 0
+        while a < t.endIndex { let e = t.index(a, offsetBy: 3000, limitedBy: t.endIndex) ?? t.endIndex; skriv("BILDE \(navn) \(n) \(t[a..<e])"); a = e; n += 1 }
+    }
+    static var steg: [String] = []
     static func kjor(_ s: Store, _ ui: MacUI) async {
         guard !startet else { return }; startet = true
-        try? FileManager.default.createDirectory(atPath: mappe, withIntermediateDirectories: true); FileManager.default.createFile(atPath: mappe + "/logg.txt", contents: nil)
+        let env = ProcessInfo.processInfo.environment, runde = Int(env["RUNDE"] ?? "0") ?? 0
+        try? FileManager.default.createDirectory(atPath: mappe, withIntermediateDirectories: true)
+        if !FileManager.default.fileExists(atPath: mappe + "/logg.txt") { FileManager.default.createFile(atPath: mappe + "/logg.txt", contents: nil) }
         NSApp.activate(ignoringOtherApps: true)
-        ui.liste = .idag
-        // 1. Kopien fra disken først (uten forslag), så kommer forslagene
-        s.tasks = liste(false); await vent(1.5); maal("uten kort", bildeUansett: true)
-        s.tasks = liste(true); await vent(0.1); maal("kort kommer 0.1"); await vent(0.4); maal("kort kommer 0.5"); await vent(1.5); maal("kort kommer", bildeUansett: true)
-        skriv("kort synlige: \(KortMaal.alle.keys.sorted())")
-        for (n, b) in [860.0, 1000, 1180, 1400, 900, 1700, 860].enumerated() {
-            vindu()?.setContentSize(NSSize(width: b, height: n % 2 == 0 ? 760 : 520)); await vent(0.05); maal("bredde \(Int(b)) straks"); await vent(0.9); maal("bredde \(Int(b))", bildeUansett: n < 3)
-            for m in [470.0, 760, 470, 600] { midt(m); await vent(0.6); maal("bredde \(Int(b)) midt \(Int(m))") }
+        if env["START"] != nil {
+            // Oppstart med lista fra disken: kortene er der fra første tegning
+            for t in [0.3, 0.7, 2.0] { await vent(t); maal("oppstart \(runde) +\(t)") }
+            if runde == 1 { loggBilde("oppstart") }
+            skriv("start \(runde): \(s.tasks.count) oppgaver, kort \(KortMaal.alle.count), vindu \(Int(vindu()?.frame.width ?? 0)), målt \(antall), avvik \(avvik.count)")
+            s.tasks = liste(true); s.saveCache()
+            vindu()?.setContentSize(NSSize(width: [860.0, 1500, 1000, 1700, 900, 1250][runde % 6], height: [520.0, 900, 640][runde % 3])); await vent(0.5); midt([470.0, 800, 560][runde % 3]); await vent(1.2)
+            maal("oppstart \(runde) etter bredde"); UserDefaults.standard.synchronize(); NSApp.terminate(nil); await vent(3); exit(0)
         }
-        for runde in 0..<4 {
-            for id in ["t100", "t101", "t102", "t103"] {
-                veksle(id); await vent(0.1); maal("utvid \(id) midt i"); await vent(0.9); maal("utvid \(id) r\(runde)", bildeUansett: runde == 0 && id == "t101")
-                veksle(id); await vent(0.1); maal("slå sammen \(id) midt i"); await vent(0.9); maal("slå sammen \(id) r\(runde)", bildeUansett: runde == 0 && id == "t101")
+        ui.liste = .idag; s.tasks = liste(true); await vent(2); loggBilde("normal")
+        var rng = SystemRandomNumberGenerator()
+        let slutt = Date().addingTimeInterval(Double(env["SEK"] ?? "420") ?? 420)
+        var varig = 0, runder = 0
+        while Date() < slutt {
+            runder += 1; steg = []
+            for _ in 0..<Int.random(in: 1...7, using: &rng) {
+                let v = Int.random(in: 0..<15, using: &rng)
+                switch v {
+                case 0: s.tasks = liste(false); steg.append("uten forslag")
+                case 1: s.tasks = liste(true).shuffled().filter { _ in Int.random(in: 0..<6) > 0 }; steg.append("stokket")
+                case 2: var l = liste(true); for i in 0..<4 { l[i].m = Int.random(in: 0..<30); l[i].hast = Int.random(in: 0...20); l[i].imp = [1, 3, 5].randomElement()! }; for i in 4..<l.count { l[i].hast = Int.random(in: 0...20) }; s.tasks = l; steg.append("ny rekkefølge")
+                case 3: var l = liste(true); l[1].t = Bool.random() ? "Kort" : "Sett Workspace-brukerne til Starter og sjekk at alle har riktig lisens før fakturaen kommer ved månedsskiftet"; s.tasks = l; steg.append("tittel")
+                case 4: let id = "t\(100 + Int.random(in: 0..<4))"; veksle(id); steg.append("veksle \(id)")
+                case 5: let y = Double.random(in: 0...1500); rull(y); steg.append("rull \(Int(y))")
+                case 6: rull(0); steg.append("rull 0")
+                case 7: ui.selectedId = Bool.random() ? nil : "t\(Int.random(in: 0..<12))"; steg.append("velg")
+                case 8: let b = Double.random(in: 860...1700); vindu()?.setContentSize(NSSize(width: b, height: .random(in: 520...900))); steg.append("bredde \(Int(b))")
+                case 9: let b = Double.random(in: 470...800); midt(b); steg.append("midt \(Int(b))")
+                case 10: ui.liste = .gjoremal; await vent(.random(in: 0...0.5)); ui.liste = .idag; steg.append("bytt liste")
+                case 11: ui.search = "a"; await vent(.random(in: 0...0.5)); ui.search = ""; steg.append("søk")
+                case 12: vindu()?.orderOut(nil); s.tasks = liste(Bool.random()); await vent(.random(in: 0...0.6)); s.tasks = liste(true).shuffled(); NSApp.windows.first { $0.frame.width > 500 }?.makeKeyAndOrderFront(nil); steg.append("gjemt")
+                case 13: s.tasks.removeAll { $0.id == "t\(Int.random(in: 0..<20))" }; steg.append("fjern rad")
+                default: s.settings.antall = Int.random(in: 3...14); steg.append("antall")
+                }
+                await vent(Bool.random() ? .random(in: 0...0.12) : .random(in: 0...0.8))
             }
-            // Utvid, rull bort, slå sammen utenfor skjermen, rull tilbake
-            veksle("t100"); await vent(0.7); rull(4000); await vent(0.5); veksle("t100"); await vent(0.5); rull(0); await vent(0.7); maal("slått sammen utenfor skjermen r\(runde)")
-            for y in stride(from: 0.0, through: 1600, by: 160) { rull(y); await vent(0.12); maal("rull \(Int(y)) r\(runde)") }
-            rull(0); await vent(0.5); maal("rullet tilbake r\(runde)")
-            // Valgt naborad
-            for id in ["t2", "t3", "t5", "t6", nil] as [String?] { ui.selectedId = id; await vent(0.5); maal("valgt \(id ?? "ingen") r\(runde)", bildeUansett: runde == 0 && id == "t2") }
-            // Bytte av oppgave i samme kortplass, og rader som forsvinner over kortet
-            var l = liste(true); l.remove(at: runde % 4); s.tasks = l; await vent(0.15); maal("kort \(runde) borte 0.15"); await vent(1); maal("kort \(runde) borte")
-            s.tasks = liste(true); await vent(1); maal("kort \(runde) tilbake")
-            l = liste(true); l.removeAll { ["t0", "t1", "t\(runde + 2)"].contains($0.id) }; s.tasks = l; await vent(0.15); maal("rader borte 0.15"); await vent(1); maal("rader borte r\(runde)")
-            // Lengre og kortere tittel på samme oppgave
-            l = liste(true); l[1].t = "Sett Workspace-brukerne til Starter og sjekk at alle har riktig lisens før fakturaen kommer ved månedsskiftet"; l[0].t = "Kort"; s.tasks = l; await vent(1); maal("tittel byttet r\(runde)")
-            s.tasks = liste(true); await vent(1); maal("tittel tilbake r\(runde)")
-            // Forslag og «Claude jobber» som kommer etterpå
-            func si(_ st: String) -> SiRad { try! JSONDecoder().decode(SiRad.self, from: JSONSerialization.data(withJSONObject: ["id": "s1", "task_id": "t101", "tekst": "x", "status": st, "valgte": [], "bortsveipet": [], "lukket": false, "laget": "2026-12-22T08:00:00Z", "valg": [["type": "legg_bort", "tittel": "Legg bort til over nyttår", "tekst": "Alle er på ferie i romjula", "til": "2027-01-10"], ["type": "stryk", "tittel": "Stryk den", "tekst": "Ikke lenger aktuelt"]]])) }
-            s.siRader = [si("jobber")]; await vent(0.8); maal("jobber r\(runde)"); s.siRader = [si("klar")]; await vent(1); maal("klar r\(runde)", bildeUansett: runde == 0); s.siRader = []; await vent(0.15); maal("lukket 0.15"); await vent(1); maal("lukket r\(runde)", bildeUansett: runde == 0)
-            // Annen liste og tilbake, søk og tilbake
-            ui.liste = .gjoremal; await vent(0.8); ui.liste = .idag; await vent(0.15); maal("tilbake til I dag 0.15"); await vent(1); maal("tilbake til I dag r\(runde)")
-            ui.search = "work"; await vent(0.6); ui.search = ""; await vent(0.15); maal("etter søk 0.15"); await vent(1); maal("etter søk r\(runde)")
-            // Vinduet gjemt mens data kommer
-            vindu()?.orderOut(nil); s.tasks = liste(false); await vent(0.5); s.tasks = liste(true); await vent(0.5); NSApp.windows.first { $0.frame.width > 500 }?.makeKeyAndOrderFront(nil); await vent(1); maal("vindu vist igjen r\(runde)")
-            vindu()?.setContentSize(NSSize(width: runde % 2 == 0 ? 1180 : 900, height: 640)); await vent(0.8); maal("ny bredde r\(runde)")
+            await vent(1.3)
+            if maal("VARIG [\(steg.joined(separator: ", "))]") { varig += 1; if varig <= 3 { loggBilde("varig\(varig)") }
+                await vent(3); if maal("FORTSATT etter 3 s") {} else { skriv("rettet seg selv etter 3 s") } }
         }
-        // Få oppgaver: kortene havner nederst, siste før slutten
-        s.tasks = Array(liste(true).prefix(9)); await vent(1.2); maal("få oppgaver", bildeUansett: true)
-        skriv("FERDIG: \(avvik.count) avvik av \(antall) målinger. Bredder på kortet: \(bredder.sorted())")
+        skriv("FERDIG: \(varig) varige avvik i \(runder) runder, \(antall) målinger. Bredder på kortet: \(bredder.min() ?? 0)–\(bredder.max() ?? 0)")
         exit(0)
     }
 }
