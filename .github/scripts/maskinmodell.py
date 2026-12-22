@@ -77,6 +77,7 @@ def fordel(jobber, mac_ledig, github_ledig, ko):
 API = "https://api.github.com/repos/" + os.environ.get("REPO", "torsparhell/kal-pdabl66y")
 _husket = {}
 _stengt = {"til": 0.0}
+nede = []          # byggetjenester som er borte mens en annen på samme Mac er på
 sett_runnere = "ikke spurt"      # torsmbp var ute i elleve dager uten at noen så det (11.–22.12.2026), så hver runner nevnes i loggen
 
 
@@ -146,6 +147,12 @@ def hvilken(wf, jobb):
     return "full", wf[:-4]
 
 
+def nede_mens_andre_gaar(mac):
+    """Er alle borte, sover Macen eller er uten nett: da er det ingen feil. Er bare én borte, har tjenesten dens stoppet."""
+    borte = [r["name"] for r in mac if r["status"] != "online"]
+    return borte if len(borte) < len(mac) else []
+
+
 def macer():
     """Mac-runnerne som er på nett, spurt direkte. Kan feile på grensen: se macer_fra_jobber."""
     if time.time() < _stengt["til"]:
@@ -156,7 +163,8 @@ def macer():
         _stengt["til"] = time.time() + 600      # ikke bruk flere kall på en grense som er nådd
         raise
     mac = [r for r in alle if r["name"].startswith("torsmbp")]
-    global sett_runnere
+    global sett_runnere, nede
+    nede = nede_mens_andre_gaar(mac)
     sett_runnere = ", ".join(f"{r['name']} {('opptatt' if r['busy'] else 'ledig') if r['status'] == 'online' else 'IKKE PÅ NETT'}" for r in mac) or "ingen"
     return [r for r in mac if r["status"] == "online"]
 
