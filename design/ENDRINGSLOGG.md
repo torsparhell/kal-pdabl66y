@@ -1230,3 +1230,6 @@ Hele beskrivelsen: `brev-windows/DESIGN.md` «Ni ting uten skisse». Ikke prøvd
 - Politikk → «Brukt i møter»: organet står foran møtetittelen på hver rad («Organ · møte · dato»), så vervene ikke blandes. Organet gjentas ikke når møtetittelen alt sier det. Angre: revert «organet på Brukt i møter».
 - En sak som utsettes til et nytt møte, får med standpunktet og notatene (notatene merket «Fra <møtet>:»). Bare tomme felt fylles. **Endrer oppførsel:** før startet saken tom i det nye møtet.
 - Artefakten: svaret fra «Spør om saken» og «Hjelp meg ta stilling» står igjen når sakslista tegnes på nytt.
+
+## 22.12.2026 – Budsjett iOS 0.4.6 / Mac 1.0.12: resten av ytelsesgjennomgangen (yt-budsjett-3)
+- iPhone, Til gjennomgang: raden forsvinner med en gang kategorien er valgt, og lista hentes ikke på nytt etter hvert kort. Ingen skjermer, knapper eller menyer er flyttet. Angre: revert `velg` i `budsjett-ios/Budsjett/ForslagView.swift`.
