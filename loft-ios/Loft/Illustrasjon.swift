@@ -173,7 +173,7 @@ struct VideoKnapp: View {
                     let t = bilder.videoID(for: navn).flatMap { bilder.tomler[$0] } ?? 0
                     HStack(spacing: 12) {
                         Link(destination: url) {
-                            Label("Se video", systemImage: "play.rectangle.fill")
+                            KnappEtikett(tekst: "Se video", symbol: "play.rectangle.fill", hoyde: 24)
                         }
                         .buttonStyle(.bordered)
                         Spacer()

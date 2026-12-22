@@ -1,3 +1,4 @@
+import Felles
 import SwiftUI
 
 /// Venner: økter folk har valgt å dele med deg (og dine egne delte), med kudos.
@@ -72,7 +73,7 @@ struct Venner: View {
                     Spacer()
                     if !meg {
                         Button { lager.kudos(o) } label: {
-                            Label(gitt ? "Kudos gitt" : "Kudos", systemImage: gitt ? "heart.fill" : "heart")
+                            KnappEtikett(tekst: gitt ? "Kudos gitt" : "Kudos", symbol: gitt ? "heart.fill" : "heart", hoyde: 24)
                         }
                         .font(.subheadline)
                         .buttonStyle(.bordered)

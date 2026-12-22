@@ -289,7 +289,7 @@ struct OktSkjerm: View {
                             HStack {
                                 Button("−15 s") { lager.hvileSlutt = slutt.addingTimeInterval(-15) }
                                 Button("+15 s") { lager.hvileSlutt = slutt.addingTimeInterval(15) }
-                                Button { lager.hvileSlutt = nil } label: { Label("Hopp over hvile", systemImage: "forward.end") }
+                                Button { lager.hvileSlutt = nil } label: { KnappEtikett(tekst: "Hopp over hvile", symbol: "forward.end", hoyde: 22) }
                             }
                             .font(.caption).buttonStyle(.bordered)
                         }
