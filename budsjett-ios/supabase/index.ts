@@ -488,12 +488,31 @@ async function handling(navn: string, b: any, req: Request) {
     case "auto_fordel": {
       // modus: 'mal' (fyll opp mål), 'forrige' (samme som forrige måned), 'brukt_forrige' (det som ble brukt forrige måned), 'null' (nullstill)
       const m = forsteIMnd(b.maned);
-      const [o] = await sql`select budsjett.oversikt(${m}::date) o`;
-      const kat = (o.o.grupper ?? []).flatMap((g: any) => g.kategorier ?? []);
       const forrige = new Date(m); forrige.setMonth(forrige.getMonth() - 1);
       const fm = forsteIMnd(forrige.toISOString());
-      const [fo] = b.modus === "mal" || b.modus === "null" ? [null] : await sql`select budsjett.oversikt(${fm}::date) o`;
-      const fkat = fo ? Object.fromEntries((fo.o.grupper ?? []).flatMap((g: any) => g.kategorier ?? []).map((k: any) => [k.id, k])) : {};
+      const medForrige = b.modus !== "mal" && b.modus !== "null";
+      let kat: any[], fkat: Record<string, any> = {};
+      if (medForrige) {
+        // Begge månedene fra ÉN beregn() – den regner alle månedene fram til m – i stedet for oversikt() to ganger.
+        // Samme utvalg og rekkefølge som i oversikt(): kategorier og grupper som ikke er skjult, uten inntekt.
+        // Begynner budsjettet først i m, har beregn(m) ingen rader for fm, og fm regnes for seg som før.
+        const [r] = await sql`
+          with ov as materialized (select * from budsjett.beregn(${m}::date)),
+               fo as materialized (select * from ov where maned = ${fm}::date
+                 union all select * from budsjett.beregn(${fm}::date) x where x.maned = ${fm}::date and not exists (select 1 from ov where maned = ${fm}::date))
+          select coalesce(jsonb_agg(jsonb_build_object('id', k.id, 'fordelt', coalesce(n.fordelt, 0),
+                   'forrige', jsonb_build_object('fordelt', coalesce(f.fordelt, 0), 'aktivitet', coalesce(f.aktivitet, 0)))
+                   order by g.sortering, k.sortering, k.navn), '[]'::jsonb) kat
+          from budsjett.kategorier k join budsjett.kategorigrupper g on g.id = k.gruppe_id
+          left join ov n on n.kategori_id = k.id and n.maned = ${m}::date
+          left join fo f on f.kategori_id = k.id
+          where not g.skjult and not k.skjult and k.spesial is distinct from 'inntekt'`;
+        kat = r.kat;
+        fkat = Object.fromEntries(kat.map((k: any) => [k.id, k.forrige]));
+      } else {
+        const [o] = await sql`select budsjett.oversikt(${m}::date) o`;
+        kat = (o.o.grupper ?? []).flatMap((g: any) => g.kategorier ?? []);
+      }
       const valgt: string[] | null = b.kategori_ids ?? null;
       let sum = 0;
       for (const k of kat) {
@@ -669,7 +688,10 @@ async function handling(navn: string, b: any, req: Request) {
     case "koble": {
       const state = randomUUID();
       let maksSek = 180 * 86400;
-      try {
+      // Appen sender lengden fra banklista den alt har vist; eldre apper gjør det ikke, og da hentes den her
+      const dager = Math.floor(Number(b.maks_dager));
+      if (dager >= 1) maksSek = dager * 86400;
+      else try {
         const r = await eb(`/aspsps?country=${b.land ?? "NO"}`);
         const a = (r?.aspsps ?? []).find((x: any) => x.name === b.aspsp);
         if (a?.maximum_consent_validity) maksSek = a.maximum_consent_validity;

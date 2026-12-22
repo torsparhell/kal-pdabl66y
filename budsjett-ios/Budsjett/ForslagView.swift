@@ -82,8 +82,11 @@ struct InnboksView: View {
         .navigationTitle("Til gjennomgang")
         .task { await last() }
         .refreshable { await store.synk(); await last() }
-        .sheet(item: $valgt, onDismiss: { Task { await last(); await store.last() } }) { t in
-            ForslagKort(t: t)
+        // Lista hentes ikke på nytt for hvert kort (feiljakt 2026-12-22-yt-budsjett-3): et valg oppdaterer radene her,
+        // og andre lagringer (overføring, ny kategori, hele transaksjonen) sier fra med transaksjonerEndret
+        .onChange(of: store.transaksjonerEndret) { Task { await last() } }
+        .sheet(item: $valgt) { t in
+            ForslagKort(t: t, vedValg: { id, motpart in velg(t, id, motpart) })
                 .feilBannerIArk()
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
@@ -105,6 +108,26 @@ struct InnboksView: View {
             .swipeActions(edge: .trailing) {
                 Button { valgt = t } label: { Label("Endre", systemImage: "square.and.pencil") }.tint(.blue)
             }
+    }
+
+    /// Raden er ferdig med en gang, og de andre hos samme sted får kategorien når valget huskes – det samme som
+    /// serveren gjør i «sett_kategori». Feiler lagringen, hentes lista på nytt.
+    private func velg(_ t: Transaksjon, _ id: String, _ motpart: String?) {
+        withAnimation(Bevegelse.snappy) {
+            transaksjoner.removeAll { $0.id == t.id }
+            if let motpart {
+                let navn = store.kategorier.first { $0.id == id }?.navn
+                for i in transaksjoner.indices where transaksjoner[i].motpart == motpart && transaksjoner[i].kategori_id == nil
+                    && transaksjoner[i].overforing_konto_id == nil && !transaksjoner[i].godkjent {
+                    transaksjoner[i].kategori_id = id
+                    transaksjoner[i].kategori = navn
+                }
+            }
+        }
+        Task {
+            guard await store.settKategori([t.id], id, husk: motpart) else { await last(); return }
+            if store.ko.isEmpty { await store.last() }
+        }
     }
 
     private func last() async {
@@ -130,6 +153,8 @@ struct ForslagKort: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) var dismiss
     let t: Transaksjon
+    /// Kategorien som er valgt, og mottakeren når valget skal huskes. Innboksen lagrer og oppdaterer lista.
+    let vedValg: (_ kategori: String, _ motpart: String?) -> Void
     @State var husk = true
     @State var visVelger = false
     @State var valg: KategoriValg = .ingen
@@ -226,7 +251,7 @@ struct ForslagKort: View {
                 Button("Lagre i Variable") { Task { await lagNy(gruppe: "Variable kostnader") } }
                 Button("Lagre i Faste") { Task { await lagNy(gruppe: "Faste kostnader") } }
             } message: { Text("Kategorien lages, og transaksjonen flyttes dit.") }
-            .sheet(isPresented: $visRediger, onDismiss: { dismiss() }) {
+            .sheet(isPresented: $visRediger, onDismiss: { dismiss(); Task { await store.last() } }) {
                 TransaksjonEditor(eksisterende: t, kontoId: t.konto_id).feilBannerIArk()
             }
             .sensoryFeedback(.success, trigger: ferdig)
@@ -236,10 +261,9 @@ struct ForslagKort: View {
     /// Lukker med en gang og lagrer i bakgrunnen (endringen går i køen ved dårlig nett).
     private func velg(_ id: String?) async {
         guard let id else { return }
-        let s = store, tid = t.id, motpart = husk && !t.tittel.isEmpty ? t.motpart : nil
         ferdig += 1
         dismiss()
-        Task { await s.settKategori([tid], id, husk: motpart) }
+        vedValg(id, husk && !t.tittel.isEmpty ? t.motpart : nil)
     }
 
     private func overforing(_ konto: String) async {
@@ -250,7 +274,7 @@ struct ForslagKort: View {
         let s = store
         ferdig += 1
         dismiss()
-        Task { _ = await s.lagre(f) }
+        Task { if await s.lagre(f), s.ko.isEmpty { await s.last() } }
     }
 
     /// Lukker med en gang (før ventet arket på nettet og kunne trykkes to ganger, gk-budsjett-07 og -09)

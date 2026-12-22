@@ -389,7 +389,10 @@ struct MacKobleBank: View {
         kobler = navn
         defer { kobler = nil }
         do {
-            let svar = try await API.shared.hent(KobleSvar.self, "koble", ["aspsp": navn])
+            // Samtykkelengden står i banklista som alt er hentet, så serveren slipper å hente den én gang til
+            var f: [String: Any] = ["aspsp": navn]
+            if let d = banker.first(where: { $0.navn == navn })?.maks_dager { f["maks_dager"] = d }
+            let svar = try await API.shared.hent(KobleSvar.self, "koble", f)
             guard let url = URL(string: svar.url) else { return }
             _ = try await webAuth.authenticate(using: url, callbackURLScheme: "budsjett")
             await store.last()

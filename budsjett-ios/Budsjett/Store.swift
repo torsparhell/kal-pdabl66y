@@ -375,10 +375,11 @@ final class Store: ObservableObject {
         catch { vis(error); return nil }
     }
 
-    func settKategori(_ ids: [String], _ kategori: String?, husk motpart: String? = nil) async {
+    @discardableResult
+    func settKategori(_ ids: [String], _ kategori: String?, husk motpart: String? = nil) async -> Bool {
         var b: [String: Any] = ["ids": ids, "kategori_id": jsonVerdi(kategori)]
         if let motpart { b["husk"] = true; b["motpart"] = motpart }
-        await skriv("sett_kategori", b)
+        return await skriv("sett_kategori", b)
     }
 
     func godkjenn(_ ids: [String]) async {
