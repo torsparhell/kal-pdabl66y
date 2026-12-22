@@ -237,17 +237,23 @@ actor Indeksbygger {
             MainActor.assumeIsolated { oppdaterLading() }
         }
         BGTaskScheduler.shared.register(forTaskWithIdentifier: nattID, using: .main) { oppgave in
-            nonisolated(unsafe) let oppgave = oppgave
+            let boks = Oppgaveboks(oppgave)
             let jobb = Task { @MainActor in
                 bestillNatt()
                 let liste = kontoer()
                 await delt.raskt(liste)
                 await delt.kjørResten(liste)
                 await delt.stopp()
-                oppgave.setTaskCompleted(success: !Task.isCancelled)
+                boks.oppgave.setTaskCompleted(success: !Task.isCancelled)
             }
             oppgave.expirationHandler = { jobb.cancel() }
         }
+    }
+
+    /// Oppgaven fra iOS brukes bare på hovedtråden
+    private final class Oppgaveboks: @unchecked Sendable {
+        let oppgave: BGTask
+        init(_ o: BGTask) { oppgave = o }
     }
 
     @MainActor private static func oppdaterLading() {
