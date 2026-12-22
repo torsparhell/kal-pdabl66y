@@ -144,11 +144,10 @@ $s = Invoke-RestMethod "https://$vert/sok?q=vinn" -Headers @{ Authorization = "B
 Krev ($s.treff.Count -eq 1) "søket svarer gjennom https-adressen"
 Krev (-not (Select-String "$prove\ts-logg.txt" -Pattern "funnel" -Quiet)) "aldri Funnel"
 Remove-Item "$prove\skjerm.txt"; $env:EPOSTKOPI_PROVE_SKJERM = ""
-$env:PYTHONPATH = $her
-$p = Start-Process python -ArgumentList "-m tester.konsoll $prove\konsoll.json" -WorkingDirectory $her -PassThru
+$p = Start-Process $py -ArgumentList "`"$her\tester\konsoll.py`" $prove\konsoll.json" -PassThru     # samme Python som hos Tor
 if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "FEILET: QR-koden i et ekte vindu ble hengende" }
-$env:PYTHONPATH = ""
 $k = Get-Content -Raw "$prove\konsoll.json" | ConvertFrom-Json
+if ($k.feil) { Write-Host $k.feil }
 if (-not $k.vist) { $k.sett | ForEach-Object { Write-Host $_ } }
 Krev ($k.vist -and $k.borte) "koden vises i et ekte konsollvindu, og er borte etter Enter"
 Installer "1"

@@ -1,10 +1,11 @@
 """Bare Windows: viser QR-koden i et ekte konsollvindu, leser av skjermen, trykker Enter og ser at koden er borte.
-python -m tester.konsoll <ut.json>   (startes i eget vindu av windows.ps1)"""
+python konsoll.py <ut.json>   (startes i eget vindu av windows.ps1)"""
 import ctypes
 import json
 import sys
 import threading
 import time
+import traceback
 from ctypes import wintypes
 
 from epostkopi import tailnett
@@ -52,7 +53,11 @@ def folg():
 
 t = threading.Thread(target=folg, daemon=True)
 t.start()
-tailnett.vis(tekst)
+feil = None
+try:
+    tailnett.vis(tekst)
+except BaseException:
+    feil = traceback.format_exc()
 etter = skjerm()
 linjer = [l.rstrip() for l in tailnett.tegn(tekst) if l.strip()]
-json.dump({"vist": any(all(l in s for l in linjer) for s in sett), "borte": not any(l in etter for l in linjer), "sett": sett}, open(sys.argv[1], "w"))
+json.dump({"vist": any(all(l in s for l in linjer) for s in sett), "borte": not any(l in etter for l in linjer), "sett": sett, "feil": feil}, open(sys.argv[1], "w"))
