@@ -772,7 +772,7 @@ final class MailStore: ObservableObject {
         Task {
             try? await Task.sleep(for: .seconds(60))
             indeksPlanlagt = false
-            if iForgrunn { await updateSearchIndex(force: true) }
+            if iForgrunn, !Nettilstand.spar { await updateSearchIndex(force: true) }   // strømsparing: den vanlige runden hvert 10. minutt holder
         }
     }
 
@@ -1209,7 +1209,7 @@ final class MailStore: ObservableObject {
 
     /// Tidligere e-poster i åpne samtaler, hentet fra arkivet / «Alle e-poster» (Tor 9.12.2026: som i Spark
     /// skal e-postene et svar bygger på stå øverst i samtalen, også når de er arkivert)
-    @Published private(set) var samtaleTillegg: [MailItem] = []
+    @Published var samtaleTillegg: [MailItem] = []
     private var samtaleSjekket: [String: Date] = [:]
 
     /// Finner e-poster som hører til samtalen, men ikke er lastet (arkivert, eldre enn det som er hentet),
@@ -1644,7 +1644,8 @@ final class MailStore: ObservableObject {
     func kladdLukket(_ kopi: ComposeContext, email: Email, accountID: UUID,
                      gjenapne: @escaping @MainActor (ComposeContext) -> Void) {
         let key = kopi.draftKey
-        aapnetIgjen.remove(key)
+        let lukking = UUID()
+        sisteLukking[key] = lukking
         // I bakgrunnen (kontrollsum av vedleggene og skriving): Lukk hang med flere bilder (gk-brev-1-11).
         // LocalDrafts har sin egen kø, så kladden er skrevet før den lagres på serveren 6,5 s senere.
         LocalDrafts.lagreIBakgrunnen(kopi)
@@ -1658,8 +1659,10 @@ final class MailStore: ObservableObject {
             try? await Task.sleep(for: .seconds(6.5))
             guard let self, !f.forkastet else { return }
             // Åpnet igjen fra Kladd mens boblen sto: det vinduet lagrer selv. Før ble det en ekstra kladd ved siden av, som
-            // sto igjen etter at e-posten var sendt (kontroll 22.12.2026)
-            if self.aapnetIgjen.contains(key) { return }
+            // sto igjen etter at e-posten var sendt. Også når det alt er lukket igjen: da gjelder den lukkingen, ellers ble
+            // den gamle teksten lagret og den nye slettet fra enheten (kontroll 22.12.2026)
+            guard self.sisteLukking[key] == lukking else { return }
+            self.sisteLukking[key] = nil
             // Tatt over, sendt eller forkastet på den andre enheten, og ikke endret her: ikke legg den tilbake (fe-brev-04)
             if await self.kladdTattOver(kopi) {
                 LocalDrafts.remove(key)
@@ -1669,8 +1672,8 @@ final class MailStore: ObservableObject {
         }
     }
 
-    /// Kladder som er åpnet fra Kladd etter at vinduet deres ble lukket
-    private var aapnetIgjen: Set<UUID> = []
+    /// Siste lukking av hver kladd som ikke er lagret på serveren ennå. Tas bort når kladden åpnes igjen.
+    private var sisteLukking: [UUID: UUID] = [:]
 
     /// Forkast (søppelbøtta i skrivevinduet eller «Forkast» i boblen): «Kladd forkastet · Angre».
     /// Kladden på serveren slettes først når boblen er borte; Angre åpner skrivevinduet igjen.
@@ -2885,7 +2888,7 @@ final class MailStore: ObservableObject {
                        gjoremal: UtkastGjoremal? = nil) -> ComposeContext {
         var c = ComposeContext.fromDraft(item, message)
         c.claudeRad = claudeRad
-        aapnetIgjen.insert(c.draftKey)
+        sisteLukking[c.draftKey] = nil
         // Bestilt fra et gjøremål: det krysses av når e-posten er sendt, på som standard (fl-brev-03)
         c.utkastGjoremal = gjoremal
         c.completeTaskID = gjoremal?.id
@@ -3459,7 +3462,10 @@ final class MailStore: ObservableObject {
         merkeKø.glem(item, lest: true)   // den nye verdien gjelder, ikke den som venter
         if seen { NotificationManager.shared.fjernVarsler(for: [item]); fjernVarslerAndreSteder([item]) }
         do { try await service(item.accountID)?.setSeen(item.uid, seen, in: item.folder) }
-        catch where Self.kanVente(error) { merkeKø.legg(item, lest: seen); scheduleRetry() }
+        catch where Self.kanVente(error) {
+            // Snudd igjen mens dette hang: da er det den nye verdien som gjelder
+            if (lestLokalt[item.id]?.verdi ?? seen) == seen { merkeKø.legg(item, lest: seen); scheduleRetry() }
+        }
         catch { update(item.id) { $0.isSeen = !seen }; lestLokalt[item.id] = nil; actionError = Self.describe(error) }
     }
 
@@ -3470,7 +3476,9 @@ final class MailStore: ObservableObject {
         merkFestetUtenfor(item, flagged)
         merkeKø.glem(item, festet: true)
         do { try await service(item.accountID)?.setFlagged(item.uid, flagged, in: item.folder) }
-        catch where Self.kanVente(error) { merkeKø.legg(item, festet: flagged); scheduleRetry() }
+        catch where Self.kanVente(error) {
+            if (stjerneLokalt[item.id]?.verdi ?? flagged) == flagged { merkeKø.legg(item, festet: flagged); scheduleRetry() }
+        }
         catch {
             update(item.id) { $0.isFlagged = !flagged }; stjerneLokalt[item.id] = nil
             merkFestetUtenfor(item, !flagged)
@@ -3489,7 +3497,8 @@ final class MailStore: ObservableObject {
 
     /// Kjøres før arkiver/slett/flytt i køen: etter en flytting har e-posten nytt nummer på serveren
     private func flushMerkeKø() async {
-        for e in merkeKø.alle {
+        var svarerIkke: Set<UUID> = []   // én konto som ikke svarer, skal ikke holde igjen de andre
+        for e in merkeKø.alle where !svarerIkke.contains(e.accountID) {
             guard let svc = service(e.accountID), e.laget > Date().addingTimeInterval(-14 * 86400) else { merkeKø.ferdig(e); continue }
             do {
                 if let lest = e.lest { try await svc.setSeen(e.uid, lest, in: e.folder); lokalEndring(lest: lest, e.itemID) }
@@ -3499,7 +3508,7 @@ final class MailStore: ObservableObject {
                 merkeKø.ferdig(e)
             } catch {
                 scheduleRetry()
-                return   // fortsatt uten nett: resten venter også
+                svarerIkke.insert(e.accountID)   // resten i denne kontoen venter også
             }
         }
     }
@@ -4481,11 +4490,14 @@ final class MailStore: ObservableObject {
     // MARK: Angre-boble etter arkiver/slett/flytt
 
     struct UndoBubble: Identifiable, Equatable {
-        enum Place: Equatable { case inbox(Int), folder(SpecialFolder, Int), search }
+        /// `samtale`: bare hentet til leseren (`samtaleTillegg`), ligger ikke i noen liste
+        enum Place: Equatable { case inbox(Int), folder(SpecialFolder, Int), search, samtale }
         struct Entry: Equatable {
             let actionID: UUID; let item: MailItem; let place: Place
             /// Var utsatt til: settes tilbake ved Angre
             var utsatt: Date?
+            /// Sto også i søketreffene: Angre legger den tilbake der
+            var iSøket = false
         }
         let id = UUID()
         var text: String
@@ -4524,15 +4536,24 @@ final class MailStore: ObservableObject {
             list.firstIndex(where: { $0.id == item.id }).map { (f, $0) } }).first {
             folderItems[folder]!.remove(at: i); place = .folder(folder, i)
         }
-        if searchResults.contains(where: { $0.id == item.id }) {
+        let iSøket = searchResults.contains { $0.id == item.id }
+        if iSøket {
             searchResults.removeAll { $0.id == item.id }
             if place == nil { place = .search }
+        }
+        // Eldre e-post i samtalen, hentet til leseren: før ble den hoppet over uten et ord – samtalen ble bare delvis slettet,
+        // men borte fra søket (kontroll 22.12.2026)
+        if samtaleTillegg.contains(where: { $0.id == item.id }) {
+            samtaleTillegg.removeAll { $0.id == item.id }
+            if place == nil { place = .samtale }
         }
         // Festet utenfor innboksen: slettes eller flyttes den fra Festet, tas den ut der også
         if kind != .archive || item.folder == "INBOX", festetUtenforInnboks.contains(where: { $0.id == item.id }) {
             merkFestetUtenfor(item, false)
             if place == nil { place = .search }
         }
+        // Åpnet fra et varsel eller et søk som er lukket: ligger ikke i noen liste, men skal likevel slettes eller flyttes
+        if place == nil, kind != .archive, fjernetLokalt[item.id] == nil { place = .samtale }
         guard let place, !pendingActions.contains(where: { $0.itemID == item.id }) else { return }
         var action = PendingAction(itemID: item.id, accountID: item.accountID, uid: item.uid,
                                    folder: item.folder, kind: kind, target: target)
@@ -4554,7 +4575,7 @@ final class MailStore: ObservableObject {
         case .trash: text = "Slettet"
         case .move: text = "Flyttet til \((target ?? "").split(separator: "/").last.map(String.init) ?? "mappe")"
         }
-        let entry = UndoBubble.Entry(actionID: action.id, item: item, place: place, utsatt: utsatt)
+        let entry = UndoBubble.Entry(actionID: action.id, item: item, place: place, utsatt: utsatt, iSøket: iSøket)
         // Flere på rad (f.eks. en hel samtale) samles i én boble
         if var bubble = undoBubble, Date().timeIntervalSince(bubble.created) < 1 {
             bubble.entries.append(entry)
@@ -4620,11 +4641,22 @@ final class MailStore: ObservableObject {
                 items.insert(entry.item, at: min(i, items.count))
             case .folder(let f, let i):
                 folderItems[f, default: []].insert(entry.item, at: min(i, folderItems[f]?.count ?? 0))
-            case .search:
+            case .samtale:
+                samtaleTillegg.append(entry.item)
+            case .search: break
+            }
+            if entry.place == .search || entry.iSøket, !searchResults.contains(where: { $0.id == entry.item.id }) {
                 searchResults.append(entry.item)
                 searchResults.sort { $0.date > $1.date }
             }
         }
+    }
+
+    /// «Slett» på en åpen e-post gjelder samtalen, men bare det som ligger i samme mappe. Egne svar blir liggende – også når
+    /// de ligger i Gmails «Alle e-poster» sammen med den arkiverte e-posten. Likt på iPhone og Mac.
+    static func slettesSammen(_ item: MailItem, _ samtale: [MailItem]) -> [MailItem] {
+        let mål = samtale.filter { $0.folder == item.folder && ($0.id == item.id || $0.folder == "INBOX" || !$0.fraMeg) }
+        return mål.isEmpty ? [item] : mål
     }
 
     // MARK: Kø for arkiver/slett/flytt uten nett
@@ -4712,7 +4744,10 @@ final class MailStore: ObservableObject {
                     let hva: String
                     switch a.kind {
                     case .archive: hva = "arkivert"
-                    case .trash: hva = "slettet"
+                    case .trash:
+                        hva = "slettet"
+                        // Den finnes fortsatt: søket skal vise den igjen
+                        if let m = a.messageID.flatMap({ Søketreff.messageID($0) }) { slettetFraSøk.remove("m:" + m) }
                     case .move: hva = a.target == "INBOX" ? "flyttet til innboksen" : "flyttet"
                     }
                     gaOpp.append("En e-post ble ikke \(hva) på serveren: \(feil)")

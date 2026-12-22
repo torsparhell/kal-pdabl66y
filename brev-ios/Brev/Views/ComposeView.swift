@@ -17,7 +17,7 @@ struct ComposeView: View {
     /// Kladdesynken mens du skriver (Tor 21.12.2026)
     @State private var sisteLiveKladd: Date?
     @State private var lagrerLiveKladd = false
-    /// Skannet PDF eller kamerabilde som lages i bakgrunnen: Send venter, ellers gikk e-posten uten (kontroll 22.12.2026)
+    /// Vedlegg som lages eller hentes i bakgrunnen (skann, bilder, filer, vedleggene i det du videresender): Send venter, ellers gikk e-posten uten (kontroll 22.12.2026)
     @State private var lagerVedlegg = 0
     /// «Lagre kladd» er trykket: kladden på telefonen skal ikke slettes når vinduet lukkes
     @State private var keepLocal = false
@@ -222,7 +222,14 @@ struct ComposeView: View {
             // Videresend: hent vedleggene hvis e-posten ikke var lastet ennå
             if let source = context.forwardSource, !context.forwardAttachmentsLoaded {
                 context.forwardAttachmentsLoaded = true
-                if let message = try? await mail.message(for: source) {
+                lagerVedlegg += 1
+                let hentet = try? await mail.message(for: source)
+                lagerVedlegg -= 1
+                // Før gikk e-posten ut uten vedleggene, uten et ord (kontroll 22.12.2026)
+                if hentet == nil, !Task.isCancelled {
+                    mail.actionError = "Fikk ikke hentet teksten og vedleggene i e-posten du videresender. Lukk, og videresend på nytt når du har nett."
+                }
+                if let message = hentet {
                     if context.videresendtHTML == nil { context.settVideresendt(message) }
                     // Teksten manglet også da du trykket Videresend: sett den inn under hodet
                     if let gammel = context.videresendtTekst, gammel.hasSuffix("\n\n"),
@@ -489,10 +496,10 @@ struct ComposeView: View {
         .confirmationDialog("Bildestørrelse", isPresented: Binding(get: { bildeValg != nil },
                                                                    set: { if !$0 { bildeValg = nil } }),
                             titleVisibility: .hidden, presenting: bildeValg) { valg in
-            Button("Krymp bildene og send (\(LimInnBilde.Valg.mb(valg.ny)))") {
+            Button("Krymp bildene og \(valg.tid == nil ? "send" : "planlegg") (\(LimInnBilde.Valg.mb(valg.ny)))") {
                 send(at: valg.tid, checked: true, vedlegg: valg.krympet)
             }
-            Button("Send i full størrelse (\(LimInnBilde.Valg.mb(valg.original)))") {
+            Button("\(valg.tid == nil ? "Send" : "Planlegg") i full størrelse (\(LimInnBilde.Valg.mb(valg.original)))") {
                 send(at: valg.tid, checked: true, vedlegg: context.alleVedlegg)
             }
             Button("Avbryt", role: .cancel) {}
@@ -775,6 +782,8 @@ struct ComposeView: View {
     }
 
     private func addPhotos(_ items: [PhotosPickerItem]) async {
+        lagerVedlegg += 1
+        defer { lagerVedlegg -= 1 }
         var feilet = 0
         for item in items {
             guard let data = try? await item.loadTransferable(type: Data.self) else { feilet += 1; continue }
@@ -828,7 +837,9 @@ struct ComposeView: View {
     /// Filene leses utenfor hovedtråden, så skrivevinduet ikke fryser på store filer eller filer
     /// som først må lastes ned fra iCloud Drive (feiljakt b09-04)
     private func addFiles(_ urls: [URL]) {
+        lagerVedlegg += 1
         Task {
+            defer { lagerVedlegg -= 1 }
             let nye: [Attachment] = await Task.detached(priority: .userInitiated) {
                 var filer: [Attachment] = []
                 for url in urls {

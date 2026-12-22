@@ -329,8 +329,7 @@ struct ReaderView: View {
                 }
                 Button {
                     // Bare e-postene i samme mappe som den du ser på
-                    let sammeMappe = samtale.filter { $0.folder == item.folder }
-                    let mål = sammeMappe.isEmpty ? [item] : sammeMappe
+                    let mål = MailStore.slettesSammen(item, samtale)
                     remove(mål, som: .trash) { await mail.trash($0) }
                 } label: {
                     Label("Slett", systemImage: "trash")

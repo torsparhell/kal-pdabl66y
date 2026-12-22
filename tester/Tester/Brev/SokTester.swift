@@ -258,3 +258,48 @@ final class NettoppArkivertTester: XCTestCase {
         XCTAssertEqual(Søketreff.slåSammen(vist: [], nye: [inn, ark].filter { !borte.contains($0.id) }, kontoer: kontoer).map(\.id), [ark.id])
     }
 }
+
+/// «Slett» på en åpen e-post tar hele samtalen, og «Angre» henter alle tilbake (Tor 22.12.2026)
+@MainActor
+final class SlettSamtaleTester: XCTestCase {
+    private let ko = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    private func lager(_ innboks: [MailItem]) throws -> MailStore {
+        PendingAction.saveAll([])
+        let mappe = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        for m in [mappe, ko] {
+            try FileManager.default.createDirectory(at: m, withIntermediateDirectories: true)
+            try JSONEncoder().encode(innboks).write(to: m.appendingPathComponent("brev-epostliste-innboks.json"))
+        }
+        return MailStore(accounts: AccountStore(), settings: SettingsStore())
+    }
+
+    func testHeleSamtalenSlettesOgKommerTilbakeUtenNett() async throws {
+        FalsktNett.utenNett()
+        let a = epost(1, "Hei", mid: "<a@test.no>"), b = epost(2, "Sv: Hei", mid: "<b@test.no>"), annen = epost(3, "Noe annet", mid: "<c@test.no>")
+        let eldre = epost(4, "Hei", mid: "<d@test.no>")   // bare hentet til leseren
+        let s = try lager([a, b, annen])
+        XCTAssertEqual(Set(s.items.map(\.id)), [a.id, b.id, annen.id])
+        s.samtaleTillegg = [eldre]
+        for m in [a, b, eldre] { await s.trash(m) }
+        XCTAssertEqual(s.items.map(\.id), [annen.id])
+        XCTAssertEqual(Set(s.pendingActions.map(\.itemID)), [a.id, b.id, eldre.id], "ingen hoppes over")
+        XCTAssertTrue(s.pendingActions.allSatisfy { $0.kind == .trash && !$0.isReady }, "til papirkurven, etter angrefristen")
+        XCTAssertEqual(PendingAction.loadAll().count, 3, "overlever at appen lukkes")
+        s.undoRemoval()
+        XCTAssertEqual(Set(s.items.map(\.id)), [a.id, b.id, annen.id])
+        XCTAssertEqual(s.samtaleTillegg.map(\.id), [eldre.id])
+        XCTAssertTrue(s.pendingActions.isEmpty); XCTAssertTrue(PendingAction.loadAll().isEmpty)
+    }
+
+    func testBareSammeMappeOgIkkeEgneSvarIAlleEposter() {
+        let foer = MailItem.egneAdresser
+        MailItem.egneAdresser = ["meg@gmail.test"]
+        defer { MailItem.egneAdresser = foer }
+        let inn = epost(1), svar = epost(2, fra: "Meg <meg@gmail.test>", mappe: "Sent"), ark = epost(3, mappe: alt), ark2 = epost(4, mappe: alt)
+        let mitt = epost(5, fra: "Meg <meg@gmail.test>", mappe: alt)
+        XCTAssertEqual(MailStore.slettesSammen(inn, [inn, svar, ark]).map(\.id), [inn.id])
+        XCTAssertEqual(MailStore.slettesSammen(ark, [ark, ark2, mitt, inn]).map(\.id), [ark.id, ark2.id])
+        XCTAssertEqual(MailStore.slettesSammen(mitt, [mitt, ark]).map(\.id), [mitt.id, ark.id])
+        XCTAssertEqual(MailStore.slettesSammen(inn, []).map(\.id), [inn.id])
+    }
+}

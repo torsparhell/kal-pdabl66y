@@ -186,6 +186,9 @@ final class CalendarStore: ObservableObject {
         var klientId: String?
         /// Gjentakelsen var hentet i skjemaet, så recurrence == nil betyr «Aldri» (feiljakt gk-felles-14). Valgfri.
         var gjentakelseHentet: Bool?
+        /// En ny hendelse Google kan ha fått uten at svaret kom fram, og om den er endret her etterpå (kontroll 22.12.2026)
+        var forsokt: Bool?
+        var endretEtterForsok: Bool?
 
         var draft: EventDraft {
             var d = EventDraft(title: title, start: start, end: end, allDay: allDay, location: location, notes: notes,
@@ -248,6 +251,12 @@ final class CalendarStore: ObservableObject {
         return n.domain == NSURLErrorDomain
     }
 
+    /// Forespørselen kom aldri ut av enheten, så Google kan ikke ha gjort noe
+    nonisolated private static func aldriSendt(_ e: Error) -> Bool {
+        guard let u = e as? URLError else { return false }
+        return [.notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed].contains(u.code)
+    }
+
     /// Lagrer en hendelse. Uten nett legges den i køen og vises med en gang.
     func save(_ draft: EventDraft, in target: GCalendar, scope: EditScope, send: Bool) async throws -> String? {
         await sendKo()
@@ -257,6 +266,7 @@ final class CalendarStore: ObservableObject {
             return try await saveNett(draft, in: target, scope: scope, send: send, klientId: GoogleCalendarAPI.klientId(draft.id))
         } catch let error where Self.erNettfeil(error) {
             let id = leggIKo(draft, in: target, scope: scope, send: send)
+            if !Self.aldriSendt(error), let i = ko.firstIndex(where: { $0.tempId == id }) { ko[i].forsokt = true; lagreKo() }
             startNettvakt()
             return id
         } catch CalendarAPIError.lagretUlest where draft.existing == nil {
@@ -311,7 +321,12 @@ final class CalendarStore: ObservableObject {
         if draft.existing == nil || usendt != nil { op.tempId = id }
         // Valgte Tor «Lagre og send invitasjon» da hendelsen ble laget, gjelder det fortsatt når den rettes før den er sendt.
         // Før tok en ny lagring uten sending over, og gjestene fikk aldri invitasjonen (kontroll 22.12.2026)
-        if let i = usendt { op.id = ko[i].id; op.klientId = ko[i].klientId; op.send = send || ko[i].send }
+        if let i = usendt {
+            op.id = ko[i].id; op.klientId = ko[i].klientId
+            op.send = send || ko[i].send
+            op.forsokt = ko[i].forsokt
+            op.endretEtterForsok = ko[i].forsokt == true ? true : nil
+        }
         // Samme hendelse endret én gang til før den første endringen er sendt: slås sammen til én. Hver for seg ga
         // «denne og fremtidige» uten nett to nye serier oppå hverandre (kontroll 22.12.2026)
         let slaasSammen: Int? = usendt == nil ? sisteUsendteEndring(av: draft.existing, scope: scope) : nil
@@ -368,7 +383,7 @@ final class CalendarStore: ObservableObject {
         if event.id.hasPrefix("lokal-") {
             // Laget uten nett og aldri sendt: fjern den fra køen – FØR køen sendes, ellers ble den laget hos Google
             // i samme øyeblikk og sto igjen der («Holdt av» som ingen visste om, kontroll 22.12.2026)
-            fjernLokal(event); return
+            fjernLokal(event, send: send); return
         }
         await sendKo()
         do {
@@ -383,12 +398,28 @@ final class CalendarStore: ObservableObject {
 
     /// En hendelse som er laget i appen og ikke bekreftet av Google ennå, slettes. Sendes den akkurat nå,
     /// slettes den hos Google rett etterpå – før kom den tilbake (gjennomgang 12.12.2026).
-    private func fjernLokal(_ event: CalEvent) {
-        if sender, ko.first?.tempId == event.id {
-            ko.append(KoOp(slett: true, send: false, event: event))
+    /// `send`: gjestene får avlysning, men bare når invitasjonen ble sendt. Før gikk slettingen alltid stille, også når
+    /// knappen sa «Slett og send avlysning» (kontroll 22.12.2026).
+    private func fjernLokal(_ event: CalEvent, send: Bool) {
+        if sender, let op = ko.first, op.tempId == event.id {
+            ko.append(KoOp(slett: true, send: send && op.send, event: event))
             merkSlettet([event.id])
         } else {
+            let usikker = ko.first { $0.tempId == event.id && $0.forsokt == true }
             ko.removeAll { $0.tempId == event.id || $0.existing?.id == event.id }
+            // Google kan ha laget den uten at svaret kom fram: slett den der også (finnes den ikke, er det ingen feil).
+            // Før ble den stående hos Google, og gjestene beholdt invitasjonen (kontroll 22.12.2026)
+            if let op = usikker {
+                let gid = op.klientId ?? GoogleCalendarAPI.klientId(op.id)
+                let e = CalEvent(id: op.targetKey + "|" + gid, calendarKey: op.targetKey, eventID: gid, title: op.title,
+                                 start: op.start, end: op.end, allDay: op.allDay)
+                ko.append(KoOp(slett: true, send: send && op.send, event: e))
+                merkSlettet([e.id])
+                Task {
+                    await sendKo()
+                    if !ko.isEmpty { startNettvakt() }
+                }
+            }
         }
         lagreKo()
         allEvents[event.id] = nil
@@ -400,7 +431,7 @@ final class CalendarStore: ObservableObject {
     /// Feiler Google, vises det som feilmelding og hendelsen hentes tilbake.
     func slettIBakgrunnen(_ event: CalEvent, scope: EditScope, send: Bool) {
         if event.id.hasPrefix("lokal-") {
-            fjernLokal(event); return
+            fjernLokal(event, send: send); return
         }
         // Dobbelttrykk på Slett: den andre slettingen ble liggende i køen, så Angre fjernet bare den ene og
         // hendelsen ble slettet likevel (gjennomgang 21.12.2026). Én sletting per hendelse.
@@ -482,8 +513,18 @@ final class CalendarStore: ObservableObject {
                 if op.slett, let e = op.event {
                     try await deleteNett(e, scope: op.editScope, send: op.send)
                 } else if let target = calendar(op.targetKey) {
-                    let nyId = try await saveNett(op.draft, in: target, scope: op.editScope, send: op.send,
-                                                  klientId: op.klientId ?? GoogleCalendarAPI.klientId(op.id))
+                    let klientId = op.klientId ?? GoogleCalendarAPI.klientId(op.id)
+                    if op.tempId != nil, op.forsokt != true { settForsokt(op.id, true) }
+                    let nyId: String?
+                    do {
+                        nyId = try await saveNett(op.draft, in: target, scope: op.editScope, send: op.send, klientId: klientId)
+                    } catch let feil where op.tempId != nil && op.forsokt != true && Self.aldriSendt(feil) {
+                        settForsokt(op.id, nil)
+                        throw feil
+                    }
+                    // Kom et tidligere forsøk fram, svarte Google med hendelsen slik den var da: legg inn det som er endret siden
+                    // (før gikk endringen tapt uten beskjed, kontroll 22.12.2026)
+                    if op.endretEtterForsok == true { try await etterslep(op, nyId, klientId: klientId, in: target) }
                     // Den midlertidige hendelsen fjernes først når Google har lagret (før forsvant den ved nettfeil)
                     if let t = op.tempId { await byttLokal(t, med: nyId, sendt: op.id) }
                 } else if !calendarsLoaded || !needsAccess.isEmpty {
@@ -520,6 +561,27 @@ final class CalendarStore: ObservableObject {
             }
         }
         rebuild()
+    }
+
+    private func settForsokt(_ id: UUID, _ verdi: Bool?) {
+        guard let i = ko.firstIndex(where: { $0.id == id }) else { return }
+        ko[i].forsokt = verdi; lagreKo()
+    }
+
+    /// Endringene i en ny hendelse som Google alt hadde fått i et tidligere forsøk
+    private func etterslep(_ op: KoOp, _ nyId: String?, klientId: String, in target: GCalendar) async throws {
+        guard op.recurrence == nil, let e = nyId.flatMap({ allEvents[$0] }) else { return }
+        let d = op.draft
+        let felt = GoogleCalendarAPI.fields(for: d, start: d.start, end: d.end)
+        let slutt = d.allDay ? CalendarMath.add(.day, 1, to: CalendarMath.cal.startOfDay(for: d.end))
+            : (d.end > d.start ? d.end : d.start.addingTimeInterval(3600))
+        let gjester = Set(e.attendees.map { $0.email.lowercased() })
+        let likt = e.title == felt["summary"] as? String && e.allDay == d.allDay
+            && abs(e.start.timeIntervalSince(d.start)) < 60 && abs(e.end.timeIntervalSince(slutt)) < 60
+            && (e.location ?? "") == d.location && (e.notes ?? "") == d.notes
+            && gjester == Set(d.attendees.map { $0.email.lowercased() })
+        guard !likt else { return }
+        settLagret(try await GoogleCalendarAPI.patch(klientId, in: target, fields: felt, send: op.send))
     }
 
     /// Id-en til hendelsen Google faktisk lagret for en ny hendelse fra køen (når svaret var uleselig), etter
@@ -1117,7 +1179,7 @@ final class CalendarStore: ObservableObject {
             // si fra i stedet for at kalenderen hopper tilbake uten beskjed (feiljakt gk-felles-16).
             if source.id != target.id {
                 meldFeil("Google Kalender kan ikke flytte én hendelse i en serie til en annen kalender. "
-                    + "Resten av endringen er lagret. Velg «Alle i serien» for å flytte hele serien.", sted: "kalender-flytt")
+                    + "Resten av endringen er lagret. Velg «Endre hele serien» for å flytte alle.", sted: "kalender-flytt")
             }
             return updated.id
 

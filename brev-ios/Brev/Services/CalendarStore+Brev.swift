@@ -83,7 +83,11 @@ extension CalendarStore {
             if let stored {
                 let parts = stored.components(separatedBy: "||")
                 // Har Tor selv kalt inn andre til møtet i mellomtiden, slettes det ikke herfra
-                let egetMøte = allEvents.values.contains { $0.eventID == parts.last && SlettValg.senderAvlysning($0) }
+                // (en serie ligger som forekomster, og kalenderen her kan være gammel: hent den fersk først)
+                await oppdaterFersk(around: inv.start)
+                let egetMøte = allEvents.values.contains {
+                    ($0.eventID == parts.last || $0.recurringEventID == parts.last) && SlettValg.senderAvlysning($0)
+                }
                 if parts.count == 2, !egetMøte, let target = calendar(parts[0]) {
                     // Fjern koblingen og si «fjernet» bare når slettingen gikk – ellers ser Tor feilen (feiljakt gj-b06-10)
                     try await GoogleCalendarAPI.delete(parts[1], in: target, send: false)

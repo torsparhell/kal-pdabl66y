@@ -67,7 +67,7 @@ private struct GeneralPane: View {
             } header: {
                 Text("Fiken")
             } footer: {
-                Text("Høyreklikk en faktura → **Send til Fiken**. E-posten videresendes hit med vedleggene.\n\n**Claude velger** hvilke e-poster som får det.\nAvsender, emne, filnavn og litt av teksten sendes dit av seg selv når e-posten ligner et bilag, i alle kontoene.")
+                Text("Høyreklikk en faktura → **Send til Fiken**. E-posten videresendes hit med vedleggene.\n\n**Claude velger** hvilke e-poster som får valget.\nAvsender, emne, filnavn og litt av teksten sendes dit av seg selv når e-posten ligner et bilag, i alle kontoene.")
                     .font(.callout).foregroundStyle(.secondary)
             }
             Section {
@@ -231,6 +231,10 @@ private struct MacAccountEditor: View {
     @EnvironmentObject var settings: SettingsStore
     @State private var account: Account
     @State private var password: String
+    /// Slik kontoen var da skjemaet ble åpnet (eller sist lagret): bare det Tor selv har endret, lagres når siden lukkes.
+    /// Var kontoen eller passordet endret på iPhone imens, ble det nye byttet ut med det gamle (kontroll 22.12.2026)
+    @State private var foer: Account
+    @State private var foerPassord: String
     @State private var status: String?
     @State private var working = false
     /// Lagret mens «Test tilkobling» gikk: testen skal ikke legge det gamle passordet tilbake (som på iPhone)
@@ -242,7 +246,10 @@ private struct MacAccountEditor: View {
     init(account: Account, isNew: Bool, onSaved: @escaping () -> Void) {
         _account = State(initialValue: account)
         // Husket noen sekunder: init kjøres ved hver tegning av Innstillinger (yt-brev-17/25)
-        _password = State(initialValue: Keychain.passordTilSkjema(for: account.id) ?? "")
+        let passord = Keychain.passordTilSkjema(for: account.id) ?? ""
+        _password = State(initialValue: passord)
+        _foer = State(initialValue: account)
+        _foerPassord = State(initialValue: passord)
         self.isNew = isNew
         self.onSaved = onSaved
     }
@@ -328,9 +335,8 @@ private struct MacAccountEditor: View {
         // Bytter du konto, fane eller lukker vinduet, lagres det du har endret, som på iPhone (gk-brev-2-05). Før var det borte
         // hvis du ikke trykket Lagre (kontroll 22.12.2026). En konto som er slettet, legges ikke til igjen.
         .onDisappear {
-            guard !isNew, isComplete, var lagret = accounts.account(account.id) else { return }
-            lagret.signature = account.signature
-            if working || lagret != account || Keychain.password(for: account.id) != password { save() }
+            guard !isNew, isComplete, accounts.account(account.id) != nil else { return }
+            if account != foer || password != foerPassord { save() }
         }
     }
 
@@ -346,8 +352,13 @@ private struct MacAccountEditor: View {
         // Signaturen endres i en egen fane: den som står der nå gjelder, ikke den fra da skjemaet ble åpnet
         if let nå = accounts.account(ny.id) { ny.signature = nå.signature }
         account = ny
-        lagretUnderTest.ja = working
-        Keychain.setPassword(password, for: ny.id)
+        // Uendret passord skrives ikke: på en annen enhet kan det være byttet
+        if isNew || password != foerPassord {
+            lagretUnderTest.ja = working
+            Keychain.setPassword(password, for: ny.id)
+        }
+        foer = ny
+        foerPassord = password
         let wasPaused = accounts.account(ny.id)?.isPaused ?? false
         accounts.upsert(ny)
         mail.reset(ny.id)

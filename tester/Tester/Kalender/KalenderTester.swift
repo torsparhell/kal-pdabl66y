@@ -289,6 +289,65 @@ final class KalenderkoTester: XCTestCase {
         XCTAssertNotNil(s.event(e.id))
     }
 
+    /// Google svarer på innloggingen; testen bestemmer resten
+    private func google(_ svar: @escaping (NettKall) throws -> (Int, String)) {
+        GoogleAuth.oppsett = GoogleOppsett(scopes: "", utgattTekst: "", refreshToken: { _ in "oppdiktet" })
+        FalsktNett.sett { k in
+            if k.url.host == "oauth2.googleapis.com" { return (200, #"{"access_token":"t","expires_in":3000}"#) }
+            return try svar(k)
+        }
+    }
+    private func ventTilKoenErTom(_ s: CalendarStore) async {
+        for _ in 0..<50 where !s.ko.isEmpty { await s.sendKo(); try? await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertTrue(s.ko.isEmpty)
+    }
+    private func motet() -> EventDraft {
+        EventDraft(title: "Møte", start: tid("2026-12-31 10:00"), end: tid("2026-12-31 11:00"), attendees: [Attendee(email: "ola@test.no")])
+    }
+
+    /// Google kan ha laget møtet selv om svaret ikke kom fram: sletting i appen må slette det der, med avlysning (22.12.2026)
+    func testSlettetEtterUsikkertForsokSlettesOgsaaHosGoogle() async throws {
+        let s = await lager()
+        google { k in throw URLError(k.metode == "POST" ? .timedOut : .notConnectedToInternet) }
+        let d = motet()
+        let id = try await s.save(d, in: kal, scope: .this, send: true)
+        try? await Task.sleep(for: .milliseconds(400))   // nettvakta kan prøve én gang til
+        let e = try XCTUnwrap(id.flatMap { s.event($0) })
+        google { k in k.metode == "DELETE" ? (204, "") : (200, #"{"items":[]}"#) }
+        s.slettIBakgrunnen(e, scope: .this, send: true)
+        XCTAssertNil(s.event(e.id))
+        await ventTilKoenErTom(s)
+        let slettet = try XCTUnwrap(FalsktNett.kall.last { $0.metode == "DELETE" })
+        XCTAssertEqual(slettet.url.lastPathComponent, GoogleCalendarAPI.klientId(d.id))
+        XCTAssertEqual(slettet.sporsmal("sendUpdates"), "all")
+        XCTAssertFalse(FalsktNett.endringer.contains { $0.hasPrefix("POST events") }, "lages ikke på nytt")
+    }
+
+    func testEndretEtterUsikkertForsokMisterIkkeEndringen() async throws {
+        let s = await lager()
+        google { k in throw URLError(k.metode == "POST" ? .timedOut : .notConnectedToInternet) }
+        let d = motet()
+        let id = try await s.save(d, in: kal, scope: .this, send: true)
+        try? await Task.sleep(for: .milliseconds(400))
+        let e = try XCTUnwrap(id.flatMap { s.event($0) })
+        let gid = GoogleCalendarAPI.klientId(d.id)
+        google { k in
+            func svar(_ tittel: String) -> String {
+                #"{"id":"\#(gid)","status":"confirmed","summary":"\#(tittel)","start":{"dateTime":"2026-12-31T10:00:00+01:00"},"end":{"dateTime":"2026-12-31T11:00:00+01:00"},"attendees":[{"email":"ola@test.no"}]}"#
+            }
+            if k.metode == "POST" { return (409, "finnes") }
+            if k.metode == "PATCH" { return (200, svar(k.json["summary"] as? String ?? "")) }
+            return k.url.lastPathComponent == gid ? (200, svar("Møte")) : (200, #"{"items":[]}"#)
+        }
+        var ny = EventDraft.editing(e); ny.title = "Nytt navn"
+        _ = s.lagreIBakgrunnen(ny, in: kal, scope: .this, send: true)
+        await ventTilKoenErTom(s)
+        let endret = try XCTUnwrap(FalsktNett.kall.last { $0.metode == "PATCH" })
+        XCTAssertEqual(endret.url.lastPathComponent, gid)
+        XCTAssertEqual(endret.json["summary"] as? String, "Nytt navn")
+        XCTAssertEqual(s.event(kal.id + "|" + gid)?.title, "Nytt navn")
+    }
+
     func testHvaSomErNettfeil() {
         XCTAssertTrue(CalendarStore.erNettfeil(CalendarAPIError.server("HTTP 503 x")))
         XCTAssertTrue(CalendarStore.erNettfeil(CalendarAPIError.needsCalendarAccess))

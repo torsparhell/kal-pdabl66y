@@ -32,6 +32,8 @@ struct MacComposeView: View {
     @ObservedObject private var directory = ContactDirectory.shared
     @State private var history: [(name: String, address: String)] = []
     @State private var velgerFiler = false
+    /// Filer som leses i bakgrunnen: Send venter, ellers gikk e-posten uten dem
+    @State private var lagerVedlegg = 0
     @State private var showBcc: Bool
     @State private var velgTidspunkt = false
     @State private var egetTidspunkt = SendLater.defaultCustom()
@@ -71,8 +73,9 @@ struct MacComposeView: View {
         context.accountID.flatMap { accounts.account($0) } ?? accounts.active.first
     }
 
+    /// Som på iPhone: også når bare Kopi eller Blindkopi er fylt ut, og ikke mens filer lastes inn (kontroll 22.12.2026)
     private var canSend: Bool {
-        account != nil && !ComposeView.addresses(context.to).isEmpty
+        lagerVedlegg == 0 && account != nil && !ComposeView.addresses(context.to + "," + context.cc + "," + context.bcc).isEmpty
     }
 
     private var hasContent: Bool {
@@ -284,10 +287,10 @@ struct MacComposeView: View {
         .confirmationDialog("Bildestørrelse", isPresented: Binding(get: { bildeValg != nil },
                                                                    set: { if !$0 { bildeValg = nil } }),
                             titleVisibility: .hidden, presenting: bildeValg) { valg in
-            Button("Krymp bildene og send (\(LimInnBilde.Valg.mb(valg.ny)))") {
+            Button("Krymp bildene og \(valg.tid == nil ? "send" : "planlegg") (\(LimInnBilde.Valg.mb(valg.ny)))") {
                 send(at: valg.tid, sjekket: true, vedlegg: valg.krympet)
             }
-            Button("Send i full størrelse (\(LimInnBilde.Valg.mb(valg.original)))") {
+            Button("\(valg.tid == nil ? "Send" : "Planlegg") i full størrelse (\(LimInnBilde.Valg.mb(valg.original)))") {
                 send(at: valg.tid, sjekket: true, vedlegg: context.alleVedlegg)
             }
             Button("Avbryt", role: .cancel) {}
@@ -862,7 +865,9 @@ struct MacComposeView: View {
 
     /// Filene leses utenfor hovedtråden, som på iPhone (feiljakt b09-04)
     private func leggVed(_ urls: [URL]) {
+        lagerVedlegg += 1
         Task {
+            defer { lagerVedlegg -= 1 }
             let (nye, feilet): ([Attachment], [String]) = await Task.detached(priority: .userInitiated) {
                 var filer: [Attachment] = []
                 var feil: [String] = []

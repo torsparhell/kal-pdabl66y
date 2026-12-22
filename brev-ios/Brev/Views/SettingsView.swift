@@ -261,7 +261,7 @@ struct SettingsView: View {
         } header: {
             Text("Fiken")
         } footer: {
-            Text("Fakturaer får knappen **Send til Fiken**. E-posten videresendes hit med vedleggene.\n\n**Claude velger** hvilke e-poster som får det.\nAvsender, emne, filnavn og litt av teksten sendes dit av seg selv når e-posten ligner et bilag, i alle kontoene.")
+            Text("Fakturaer får knappen **Send til Fiken**. E-posten videresendes hit med vedleggene.\n\n**Claude velger** hvilke e-poster som får den.\nAvsender, emne, filnavn og litt av teksten sendes dit av seg selv når e-posten ligner et bilag, i alle kontoene.")
         }
 
         Section {
@@ -361,6 +361,10 @@ struct AccountEditView: View {
 
     @State private var account: Account
     @State private var password: String
+    /// Slik kontoen var da siden ble åpnet: bare det Tor selv har endret, lagres når han går Tilbake. Var kontoen eller
+    /// passordet endret på Mac imens, ble det nye byttet ut med det gamle (kontroll 22.12.2026)
+    @State private var foer: Account
+    @State private var foerPassord: String
     @State private var testing = false
     /// Lagret med Lagre-knappen (ny konto), så Tilbake ikke lagrer en gang til
     @State private var lagret = false
@@ -374,7 +378,10 @@ struct AccountEditView: View {
     init(account: Account, isNew: Bool) {
         _account = State(initialValue: account)
         // Husket noen sekunder: init kjøres ved hver tegning av Innstillinger (yt-brev-17/25)
-        _password = State(initialValue: Keychain.passordTilSkjema(for: account.id) ?? "")
+        let passord = Keychain.passordTilSkjema(for: account.id) ?? ""
+        _password = State(initialValue: passord)
+        _foer = State(initialValue: account)
+        _foerPassord = State(initialValue: passord)
         self.isNew = isNew
     }
 
@@ -404,6 +411,7 @@ struct AccountEditView: View {
                         get: { !account.inboxHidden },
                         set: { show in
                             account.hideInbox = show ? nil : true
+                            foer.hideInbox = account.hideInbox   // lagres med en gang, under
                             if var saved = accounts.account(account.id) {
                                 saved.hideInbox = account.hideInbox
                                 accounts.upsert(saved)
@@ -414,6 +422,7 @@ struct AccountEditView: View {
                         get: { account.sendFromID },
                         set: { id in
                             account.sendFromID = id
+                            foer.sendFromID = id
                             if var saved = accounts.account(account.id) {
                                 saved.sendFromID = id
                                 accounts.upsert(saved)
@@ -435,6 +444,7 @@ struct AccountEditView: View {
                         get: { account.isPaused },
                         set: { paused in
                             account.paused = paused ? true : nil
+                            foer.paused = account.paused
                             accounts.setPaused(account.id, paused)
                             if paused { mail.pause(account.id) } else { Task { await mail.refresh() } }
                         }))
@@ -514,7 +524,7 @@ struct AccountEditView: View {
         .onDisappear {
             // Slettet på den andre enheten mens siden sto åpen: ikke legg den til igjen
             guard !isNew, !lagret, isComplete, accounts.account(account.id) != nil else { return }
-            if testing || accounts.account(account.id) != account || Keychain.password(for: account.id) != password { save() }
+            if account != foer || password != foerPassord { save() }
         }
         .toolbar {
             if isNew {
@@ -533,8 +543,11 @@ struct AccountEditView: View {
 
     private func save() {
         if account.label.isEmpty { account.label = account.email }
-        lagretUnderTest.ja = testing
-        Keychain.setPassword(password, for: account.id)
+        // Uendret passord skrives ikke: på en annen enhet kan det være byttet
+        if isNew || password != foerPassord {
+            lagretUnderTest.ja = testing
+            Keychain.setPassword(password, for: account.id)
+        }
         accounts.upsert(account)
         mail.reset(account.id)
         Task { await mail.refresh() }

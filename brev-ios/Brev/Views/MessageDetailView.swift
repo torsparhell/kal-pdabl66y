@@ -416,6 +416,7 @@ struct MessageDetailView: View {
             mail.lagreBilderVedApning(target, loaded)
             await mail.scanIfNeeded(target, loaded)
         } catch {
+            guard !Task.isCancelled else { return }   // du gikk ut av e-posten: ikke en feil
             errors[target.id] = MailStore.describe(error)
         }
     }
@@ -633,8 +634,7 @@ struct MessageDetailView: View {
                 // Hele samtalen, som Arkiver, sveip og Mac (Tor 22.12.2026) – bare det som ligger i samme mappe som e-posten
                 // du åpnet, så egne svar i Sendt blir liggende
                 Button(role: .destructive) {
-                    let sammeMappe = thread.filter { $0.folder == item.folder }
-                    let targets = sammeMappe.isEmpty ? [item] : sammeMappe
+                    let targets = MailStore.slettesSammen(item, thread)
                     act(on: item, leaving: .trash, items: targets) {
                         for t in targets { await mail.trash(t) }
                     }
