@@ -4,7 +4,7 @@ Startet 22.12.2026. Tors egen Mat er en annen app (`mat-ios/`). De deler bare ma
 
 - Pakkenavn: `no.sparhell.mat` (kan ikke endres etter at appen er laget i Play Console)
 - Workflow: `.github/workflows/mat-android.yml` – funksjonstester som sperre, signert AAB (release `mat-android`, fila `Mat.aab`). Grener `mat-test/**` kjører bare tester og bygg.
-  Automatisk opplasting til Intern testing er **av** til repo-variabelen `PLAY_MAT` er `ja`. Første AAB lastes opp for hånd.
+  Automatisk opplasting til Intern testing er **på** fra 22.12.2026 (repo-variabelen `PLAY_MAT` = `nei` skrur av).
 - **Fellesmodul:** `../elisabeth-felles/` (chat, innlogging, tema, oppdatering, varsler, krasj).
 - Konto: samme som Vaner. Data: `trening_data` med `app = 'mat'`, låst per bruker; telefonen har en kopi; to telefoner flettes per måltid (sist endret vinner, slettet står igjen som et tomt merke).
 - Chat: `trening_meldinger` (`app = 'mat'`), live-svar fra `trening-claude`. Chatten ser ikke matloggen.

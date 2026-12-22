@@ -7,7 +7,7 @@
 #
 # Fast nedlastingslenke: https://github.com/torsparhell/kal-pdabl66y/releases/download/mat-android/Mat.aab
 # Google Play: første versjon lastes opp for hånd i Play Console → Intern testing. Automatisk opplasting skjer først når
-# repo-variabelen PLAY_MAT er «ja» (av som standard til Tor har laget appen i Play Console og skrevet «Play klar»).
+# repo-variabelen PLAY_MAT er «ja» (på som standard fra 22.12.2026, da Tor hadde laget appen i Play Console – sett variabelen til «nei» for å skru av).
 
 name: Mat Android → AAB
 
@@ -143,7 +143,7 @@ jobs:
         if: github.ref == 'refs/heads/main'
         env:
           PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          SKRUDD_PAA: ${{ vars.PLAY_MAT || 'nei' }}
+          SKRUDD_PAA: ${{ vars.PLAY_MAT || 'ja' }}
         run: |
           # Bare repoet som bygger Elisabeths apper nå, sender til Google Play (22.12.2026, bryteren «bygg:repo»). Får vi ikke svar,
           # stopper bygget – ellers kunne to repoer sluppet hver sin versjon.
