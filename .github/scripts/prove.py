@@ -15,7 +15,7 @@
    Avbrutt og tidsavbrutt er aldri «rødt»: bare et steg som faktisk feilet, teller som feil.
 Grønt: push til main som vanlig (git push origin HEAD:main). Repoet er offentlig, så lesing trenger ingen nøkkel.
 """
-import json, subprocess, sys, time, urllib.error, urllib.request
+import json, os, re, subprocess, sys, time, urllib.error, urllib.request
 
 REPO = "torsparhell/kal-pdabl66y"
 MAKS = 25 * 60
@@ -42,15 +42,30 @@ def api(sti):
         raise
 
 
+def uten_skip_ci(sha):
+    """[skip ci] i øverste commit stopper også prøvebygget (22.12.2026: ventet i ti minutter på en kjøring som aldri kom).
+    Da prøves en kopi av commiten uten merket. Samme innhold, foreldre og tider gir samme kopi hver gang, så --svar finner den."""
+    def g(*a, **k):
+        return subprocess.run(["git", *a], capture_output=True, text=True, check=True, **k).stdout
+    melding = g("log", "-1", "--format=%B", sha)
+    ny = re.sub(r"\[(skip ci|ci skip|no ci|skip actions|actions skip)\]", "", melding, flags=re.I)
+    if ny == melding:
+        return sha
+    an, ae, ad, cn, ce, cd = g("log", "-1", "--format=%an%n%ae%n%aI%n%cn%n%ce%n%cI", sha).splitlines()
+    foreldre = [x for f in g("log", "-1", "--format=%P", sha).split() for x in ("-p", f)]
+    return g("commit-tree", sha + "^{tree}", *foreldre, input=ny, env={**os.environ, "GIT_AUTHOR_NAME": an, "GIT_AUTHOR_EMAIL": ae,
+             "GIT_AUTHOR_DATE": ad, "GIT_COMMITTER_NAME": cn, "GIT_COMMITTER_EMAIL": ce, "GIT_COMMITTER_DATE": cd}).strip()
+
+
 def main():
     global MAKS
     argv = sys.argv[1:]
     if "--vent" in argv:
         MAKS = int(float(argv[argv.index("--vent") + 1]) * 60)
     bare_svar = "--svar" in argv
-    sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    sha = uten_skip_ci(subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip())
     gren = "prove/" + sha[:10]
-    p = subprocess.CompletedProcess([], 0) if bare_svar else subprocess.run(["git", "-c", "push.negotiate=true", "push", "-q", "-f", "origin", f"HEAD:refs/heads/{gren}"],
+    p = subprocess.CompletedProcess([], 0) if bare_svar else subprocess.run(["git", "-c", "push.negotiate=true", "push", "-q", "-f", "origin", f"{sha}:refs/heads/{gren}"],
                        capture_output=True, text=True)
     if p.returncode != 0:
         print("Fikk ikke pushet prøvegrenen:", (p.stderr or p.stdout).strip()[-400:])
