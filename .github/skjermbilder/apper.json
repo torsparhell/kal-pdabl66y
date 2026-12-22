@@ -5,5 +5,19 @@
     "kildemappe": "gjoreliste-ios/Gjoreliste",
     "hovedfil": "gjoreliste-ios/Gjoreliste/GjorelisteApp.swift",
     "bundle": "no.sparhell.gjoreliste"
+  },
+  "handle-ios": {
+    "prosjekt": "handle-ios/Handle.xcodeproj",
+    "skjema": "Handle",
+    "kildemappe": "handle-ios/Handle",
+    "hovedfil": "handle-ios/Handle/HandleApp.swift",
+    "bundle": "no.sparhell.handle"
+  },
+  "mote-ios": {
+    "prosjekt": "mote-ios/Mote.xcodeproj",
+    "skjema": "Mote",
+    "kildemappe": "mote-ios/Mote",
+    "hovedfil": "mote-ios/Mote/MoteApp.swift",
+    "bundle": "no.sparhell.mote"
   }
 }

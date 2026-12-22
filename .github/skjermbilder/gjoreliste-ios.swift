@@ -33,6 +33,7 @@ enum SBGjoreliste {
         if let b = Bundle.main.bundleIdentifier { d.removePersistentDomain(forName: b) }
         d.set(false, forKey: "syncReminders")   // ellers spør iOS om tilgang til Påminnelser midt i bildet
         LocalCache.clear()
+        SBHandleData.skriv()   // raden «Handle N ting» øverst i Gjøremål
         // En liksom-innlogging uten verdi, så appen viser lista. Nøkkelen er ikke ekte og sendes aldri ut (SBNett).
         Keychain.saveAll([Session(access_token: "oppdiktet-ikke-en-nokkel", refresh_token: "oppdiktet",
                                   expires_at: Date().timeIntervalSince1970 + 86_400 * 365, email: "oppdiktet@eksempel.invalid")])

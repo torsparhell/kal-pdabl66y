@@ -38,10 +38,35 @@ struct SBArk<Innhold: View>: View {
     }
 }
 
+/// Skriver den oppdiktede handlelista der HandleLager leser den ved oppstart (handle-lager.json). Brukes også av
+/// Gjøreliste og Hjem, som viser samme liste.
+enum SBHandleData {
+    static func skriv() {
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let naa = ISO8601DateFormatter().string(from: Date())
+        let navn = ["Melk", "Egg", "Kaffe", "Kattemat", "Havregryn uten tilsatt sukker, den store posen på halvannen kilo",
+                    "Tomater", "Oppvasktabletter", "Brød", "Smør", "Appelsinjuice med fruktkjøtt", "Yoghurt", "Bananer", "Toalettpapir", "Ost"]
+        let varer = navn.enumerated().map { i, t in
+            ["id": "v\(i)", "tekst": t, "done": false, "laget_av": i % 3 == 0 ? "Elisabeth" : "Tor", "created_at": "2026-01-01T10:\(String(format: "%02d", i)):00Z"] as [String: Any]
+        }
+        let kjente = ["Melk", "Brød", "Pålegg", "Epler", "Kaffefilter", "Vaskemiddel til ull og finvask", "Gulrøtter", "Pasta", "Ris"].enumerated().map { i, t in
+            ["tekst": t, "ganger": 30 - i * 3] as [String: Any]
+        }
+        let handlet = ["Poteter", "Fiskekaker", "Rømme", "Lyspærer", "Sjokolade"].enumerated().map { i, t in
+            ["id": "h\(i)", "tekst": t, "done": true, "done_at": naa, "laget_av": "Tor", "created_at": "2026-01-01T09:0\(i):00Z"] as [String: Any]
+        }
+        let buffer: [String: Any] = ["varer": varer, "kjente": kjente, "handlet": handlet, "ko": [], "oppdatert": Date().timeIntervalSinceReferenceDate]
+        try? JSONSerialization.data(withJSONObject: buffer).write(to: dir.appendingPathComponent("handle-lager.json"))
+    }
+}
+
 /// Svarer på alle nettkall lokalt. Ingenting går ut av simulatoren.
 final class SBNett: URLProtocol {
     /// (del av adressen, JSON-svaret). Første treff vinner. Uten treff: en tom liste.
     nonisolated(unsafe) static var svar: [(String, String)] = []
+    /// Appens egen svarer (f.eks. filtrering på id i adressen). nil = bruk tabellen over.
+    nonisolated(unsafe) static var svarer: ((URLRequest) -> String?)?
     /// Svar med feil 503 på alt (feil-tilstanden)
     nonisolated(unsafe) static var feil = false
     nonisolated(unsafe) static var logg: [String] = []
@@ -56,7 +81,7 @@ final class SBNett: URLProtocol {
         let adr = request.url?.absoluteString ?? ""
         let sti = (request.url?.path ?? "") + ((request.url?.query).map { "?" + $0.prefix(80) } ?? "")
         Self.las.lock(); Self.logg.append("\(request.httpMethod ?? "GET") \(sti)"); Self.las.unlock()
-        let tekst = Self.svar.first { adr.contains($0.0) }?.1 ?? "[]"
+        let tekst = Self.svarer?(request) ?? Self.svar.first { adr.contains($0.0) }?.1 ?? "[]"
         let kode = Self.feil ? 503 : 200
         let resp = HTTPURLResponse(url: request.url!, statusCode: kode, httpVersion: "HTTP/1.1",
                                    headerFields: ["Content-Type": "application/json"])!
@@ -200,5 +225,31 @@ struct SkjermbildeRot: View {
         }
         .preferredColorScheme(motor.mork ? .dark : .light)
         .task { await motor.kjor() }
+    }
+}
+
+/// Oppdiktede tabeller for apper som henter alt fra Supabase: «tabell eller rpc-navn» → rader.
+/// Filtrerer på `kolonne=eq.verdi` og `kolonne=is.null` i adressen, som PostgREST. Sett `SBNett.svarer = SBTabeller.svar`.
+enum SBTabeller {
+    nonisolated(unsafe) static var rader: [String: [[String: Any]]] = [:]
+    /// Navn som skal svares med ett objekt i stedet for en liste (rpc som gir ett svar, edge-funksjoner)
+    nonisolated(unsafe) static var objekter: [String: Any] = [:]
+
+    static func svar(_ req: URLRequest) -> String? {
+        guard let url = req.url, let k = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        let sti = k.path
+        func treff(_ navn: String) -> Bool { sti.hasSuffix("/" + navn) || sti.contains("/" + navn + "/") }
+        if let o = objekter.first(where: { treff($0.key) }) {
+            return (try? JSONSerialization.data(withJSONObject: o.value, options: [.fragmentsAllowed])).flatMap { String(data: $0, encoding: .utf8) }
+        }
+        guard let navn = rader.keys.filter(treff).max(by: { $0.count < $1.count }), var r = rader[navn] else { return nil }
+        if (req.httpMethod ?? "GET") == "GET" {
+            for q in k.queryItems ?? [] {
+                guard let v = q.value, !["select", "order", "limit", "offset"].contains(q.name) else { continue }
+                if v.hasPrefix("eq.") { let m = String(v.dropFirst(3)); r = r.filter { rad in rad[q.name].map { "\($0)" == m } ?? false } }
+                else if v == "is.null" { r = r.filter { $0[q.name] == nil || $0[q.name] is NSNull } }
+            }
+        }
+        return (try? JSONSerialization.data(withJSONObject: r)).flatMap { String(data: $0, encoding: .utf8) }
     }
 }
