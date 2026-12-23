@@ -4,6 +4,11 @@ GET /helse                 {"ok": true, "utgave": 2, "sist": <tid>, "antall": n 
 POST /sok  {"q": …, …}      {"treff": [...], "neste": …, "ms": n, "ufullstendig": false}
 GET /sok?q=…&maks=50       det samme, for eldre utgaver av Brev
 Felt til søket: q, maks, kontoer (e-postadresser med komma mellom: bare disse), for (= neste), vedlegg (0: ikke inne i vedleggene), ikke, etter, foer (sekunder), har (1: har vedlegg).
+
+Meldingene fra Beeper har egne adresser og blandes aldri med e-posten:
+GET /meldinger/helse       antall, hvor langt tilbake hvert nettverk går, og hvor mye som gjenstår
+POST /meldinger/sok        {"q": …} og maks, for (= neste), nettverk (med komma), samtale (id), ikke, etter, foer, har
+POST /meldinger/samtale    {"samtale": id} og rundt, for eller etterMelding (id på en melding), maks. Eldste først
 Alt krever «Authorization: Bearer <nøkkel>». Søkeord og treff logges aldri.
 """
 import hmac
@@ -16,6 +21,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from .felles import Feil
 from .indeks import Sok
+from .meldinger import MeldingsSok
 
 MAKS_KROPP = 8192
 UTGAVE = 2      # Brev ser på denne om tjenesten tar imot POST og de nye feltene
@@ -85,6 +91,10 @@ def lag(oppsett, nokkel):
                     return self.svar(200, sok.finn(q.get("q", ""), int(q.get("maks", 50)), q.get("for"), velg_kontoer(oppsett, q.get("kontoer", "")),
                                                    vedlegg=q.get("vedlegg") != "0", ikke=q.get("ikke", ""), etter=q.get("etter"),
                                                    foer=q.get("foer"), har=q.get("har") == "1"))
+                if u.path.startswith("/meldinger/") and u.path[11:] in ("helse", "sok", "samtale"):
+                    sok = MeldingsSok(oppsett.datamappe)
+                    svar = self.meldinger(sok, u.path[11:], q)
+                    return self.svar(200, svar) if svar else self.svar(404, {"feil": "Finnes ikke"})
                 return self.svar(404, {"feil": "Finnes ikke"})
             except (ValueError, OverflowError):
                 return self.svar(400, {"feil": "Ugyldig forespørsel"})
@@ -93,6 +103,14 @@ def lag(oppsett, nokkel):
             finally:
                 if sok:
                     sok.lukk()
+
+        def meldinger(self, sok, hva, q):
+            if hva == "helse":
+                return sok.helse()
+            if hva == "samtale":
+                return sok.les_samtale(int(q.get("samtale", 0)), q.get("rundt"), q.get("for"), q.get("etterMelding"), int(q.get("maks", 50)))
+            return sok.finn(q.get("q", ""), int(q.get("maks", 50)), q.get("for"), q.get("nettverk"), int(q["samtale"]) if q.get("samtale") else None,
+                            ikke=q.get("ikke", ""), etter=q.get("etter"), foer=q.get("foer"), har=q.get("har") == "1")
 
         def svar(self, kode, data):
             b = json.dumps(data, ensure_ascii=False).encode()

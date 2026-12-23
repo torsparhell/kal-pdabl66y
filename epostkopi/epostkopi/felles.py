@@ -11,7 +11,7 @@ from pathlib import Path
 WINDOWS = sys.platform == "win32"
 
 # Det eneste som sendes til vakta. Aldri fri tekst, emner eller mappenavn.
-KODER = ("ok", "logg-inn", "nett", "server", "plass", "disk", "delvis", "feil")
+KODER = ("ok", "logg-inn", "nett", "server", "plass", "disk", "delvis", "feil", "beeper-av", "gammel-beeper", "lest")    # de tre siste: bare meldinger
 
 
 class Feil(Exception):
@@ -42,6 +42,7 @@ class Oppsett:
         self.tjeneste = self.data.get("tjeneste") or {}
         self.vakt = self.data.get("vakt") or {}
         self.kontoer = self.data.get("kontoer") or []
+        self.meldinger = self.data.get("meldinger") or {}
         for k in self.kontoer:
             if not re.fullmatch(r"[a-z0-9-]{1,30}", k.get("navn", "")) or k.get("type") not in ("gmail", "imap"):
                 raise Feil("feil", "En konto i oppsett.json mangler gyldig navn (små bokstaver) eller type (gmail/imap)")
@@ -80,7 +81,17 @@ def ta_med_nye_kontoer(data, mal):
     alle = list(dict.fromkeys([*kjente, *(k["navn"] for k in mal["kontoer"])]))
     endret = bool(nye) or alle != data.get("malkontoer")
     data["malkontoer"] = alle
+    if "meldinger" not in data and "meldinger" in mal:      # fra 1.4.0
+        data["meldinger"], endret = mal["meldinger"], True
     return endret
+
+
+def sted(e):
+    """Hvor i koden en uventet feil kom. Aldri feilteksten, den kan inneholde noe privat."""
+    t = e.__traceback__
+    while t.tb_next:
+        t = t.tb_next
+    return f"{t.tb_frame.f_code.co_name}:{t.tb_lineno}"
 
 
 class Logg:

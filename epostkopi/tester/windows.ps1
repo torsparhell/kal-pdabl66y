@@ -43,8 +43,13 @@ function Vent-Paa-Kopi($antall) {
   $false
 }
 
+# Skriptet sender koden som krever administrator på kommandolinja, gjennom «runas». Her er den dobbelt så lang som i dag
+$b64 = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes("#" + ("x" * 9000) + "`nexit 7"))
+Krev ((Start-Process powershell.exe -Verb RunAs -Wait -PassThru -ArgumentList "-NoProfile -EncodedCommand $b64").ExitCode -eq 7) "lang kode til administrator kommer hel fram"
+
 Write-Host "== Første installasjon"
 Installer ""
+Krev (-not (Get-ScheduledTask "E-postkopi (meldinger)" -ErrorAction SilentlyContinue)) "uten Beeper på PC-en: meldingene er ikke med, resten går"
 $i = Get-ScheduledTaskInfo "E-postkopi"
 if (Vent-Paa-Kopi 1) { Write-Host "  bestått: den planlagte jobben hentet selv (resultat $((Get-ScheduledTaskInfo 'E-postkopi').LastTaskResult))" -ForegroundColor Green }
 else {
@@ -200,13 +205,45 @@ $s = Invoke-RestMethod "http://127.0.0.1:8765/sok" -Method Post -Body '{"q":"vin
 Krev (@($s.treff).Count -eq 1 -and $s.treff[0].konto -eq "forening") "søket kan holdes til den nye kontoen"
 Copy-Item -Force "$prove\gammel.zip" "$prove\epostkopi.zip"
 
+Write-Host "== Meldingene fra Beeper, med nøkkelen lytteren har"
+$env:PYTHONPATH = $her
+$falsk = Start-Process python -ArgumentList "-m tester.falskbeeper 23373" -WorkingDirectory $her -PassThru -WindowStyle Hidden
+$env:PYTHONPATH = ""; Start-Sleep 3
+$bl = "$env:USERPROFILE\beeper-lytter"; New-Item -ItemType Directory -Force $bl | Out-Null
+ConvertTo-SecureString "lesenokkel" -AsPlainText -Force | ConvertFrom-SecureString | Set-Content -Encoding ASCII "$bl\token.dpapi"      # som visning/installer.ps1
+$d = Get-Content -Raw -Encoding UTF8 "$rot\oppsett.json" | ConvertFrom-Json
+Krev ($d.meldinger.kilder[0].adresse -eq "http://localhost:23373" -and $d.meldinger.kilder[0].nokkel -eq "lytter") "oppsettet fra før har fått med Beeper"
+$d.meldinger.forsiktigPauseSek = 0; $d.meldinger.pauseSek = 0; $d.PSObject.Properties.Remove("vakt")
+[IO.File]::WriteAllText("$rot\oppsett.json", ($d | ConvertTo-Json -Depth 6))
+$ut = Installer "1" 6>&1 | Out-String
+Krev ($ut -match "Meldingene i Beeper hentes" -and -not $ut.Contains("lesenokkel")) "samme installasjonslinje tar med meldingene"
+$t = Get-ScheduledTask "E-postkopi (meldinger)"
+Krev ($t.Triggers[0].Repetition.Interval -eq "PT15M" -and -not $t.Triggers[0].Repetition.Duration -and $t.Principal.RunLevel -eq "Limited" -and $t.Actions[0].Execute -like "*pythonw.exe" -and "$($t.Settings.MultipleInstances)" -eq "IgnoreNew") "hvert kvarter, som brukeren, uten vindu, én om gangen"
+foreach ($i in 1..60) { if (Select-String -Path "$rot\logg\logg.txt" -Pattern "Meldinger: ok" -Quiet) { break }; Start-Sleep 1 }
+if (-not (Select-String -Path "$rot\logg\logg.txt" -Pattern "Meldinger: ok" -Quiet)) {
+  Write-Host "::warning::Meldingsjobben startet ikke av seg selv her. Kjører samme kommando direkte."
+  Start-Process $t.Actions[0].Execute -ArgumentList $t.Actions[0].Arguments -WorkingDirectory $rot -Wait
+}
+Select-String -Path "$rot\logg\logg.txt" -Pattern "Meldinger" | ForEach-Object { Write-Host $_.Line }
+$h = Invoke-RestMethod "http://127.0.0.1:8765/meldinger/helse" -Headers @{ Authorization = "Bearer $n" }
+Krev ($h.meldinger -eq 49 -and $h.stoppet -eq 1 -and $h.forsvinner -eq 1) "alt Beeper har, er med, og søketjenesten sier hvor langt det går"
+$s = Invoke-RestMethod "http://127.0.0.1:8765/meldinger/sok" -Method Post -Body '{"q":"middag"}' -Headers @{ Authorization = "Bearer $n" }
+Krev (@($s.treff).Count -eq 1 -and $s.treff[0].samtale.nettverk -eq "Signal") "søket finner meldingen ($($s.ms) ms)"
+$s = Invoke-RestMethod "http://127.0.0.1:8765/sok?q=middag" -Headers @{ Authorization = "Bearer $n" }
+Krev (@($s.treff).Count -eq 0) "e-postsøket gir ingen meldinger"
+Krev (@(Get-ChildItem "$rot\data\meldinger" -Recurse -File | Select-String -SimpleMatch -Pattern "forsvinnende" | ForEach-Object { $_.Filename }).Count -eq 0) "meldinger som skal forsvinne, ligger ikke på disken"
+$jsonl = (Get-ChildItem "$rot\data\meldinger" -Recurse -Filter *.jsonl | Select-Object -First 1).FullName
+Krev (@((Get-Acl $jsonl).Access | Where-Object { $_.IdentityReference -match "Everyone|Users|hakopi|Administrators" }).Count -eq 0) "meldingsfilene har samme tilgang som resten"
+Remove-Item -Recurse -Force $bl
+
 Write-Host "== Avinstallering"
 Installer "3"
+Krev (@(Get-ChildItem "$rot\data\meldinger" -Recurse -Filter *.jsonl).Count -gt 0) "meldingene ligger igjen"
 Krev (-not (Get-ScheduledTask "E-postkopi*" -ErrorAction SilentlyContinue)) "jobbene er borte"
 Krev (-not (Test-Path "$prove\serve.json")) "delingen i Tailscale er tatt bort"
 Krev (-not (Test-Path "$rot\nokler") -and -not (Test-Path "$rot\program")) "programmet og innloggingene er borte"
 Krev (@(Get-ChildItem "$rot\data" -Recurse -Filter *.eml).Count -eq 49) "kopien ligger igjen"
 Installer ""
 Krev (Test-Path "$rot\nokler\gmail.dpapi") "kan installeres på nytt over den gamle kopien"
-Stop-Process $server -Force
+Stop-Process $server, $falsk -Force
 exit 0

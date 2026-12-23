@@ -13,12 +13,19 @@
   koble-fra          slutt å dele den
   slaa-paa-indeks    søkeindeksen bygges etter hver henting
   koble-vakt         koble til vakta i databasen
+  meldinger          henter meldingene fra Beeper (går hvert kvarter; bare lesing)
+  meldinger-status   hvor mye av dem som er med, og hvor langt tilbake
+  meldinger-sok <ord>
+  meldinger-fortsett  etter at den stoppet fordi samtaler ble merket som lest (bare når Claude har funnet ut hvorfor)
+  beeper-nokkel <kilde>  lagre nøkkelen til Beeper kryptert (den vises ikke)
+  legg-til-mac <adresse>  les iMessage fra Beeper på Mac-en også
 """
 import argparse
 import getpass
 import importlib.resources
 import json
 import secrets
+import sqlite3
 import sys
 import time
 from pathlib import Path
@@ -54,7 +61,7 @@ def hent(o, logg):
                     r["kode"] = e.kode
                     logg(f"{k['navn']}: {e}")
                 except Exception as e:      # én konto skal aldri stoppe den andre
-                    logg(f"{k['navn']}: uventet feil ({type(e).__name__}, {_sted(e)})")
+                    logg(f"{k['navn']}: uventet feil ({type(e).__name__}, {felles.sted(e)})")
                     lager.db.rollback()
                 r["kopi"] = lager.antall(k["navn"])[0]
                 lager.skriv_oversikt(k["navn"])
@@ -84,14 +91,7 @@ def _bygg_indeks(o, logg):
     try:
         indeks.bygg(o.datamappe, logg)
     except Exception as e:      # hentingen er viktigst; indeksen prøves igjen når alt er hentet
-        logg(f"Søk: indeksen ble ikke bygget nå ({type(e).__name__}, {_sted(e)})")
-
-
-def _sted(e):
-    t = e.__traceback__
-    while t.tb_next:
-        t = t.tb_next
-    return f"{t.tb_frame.f_code.co_name}:{t.tb_lineno}"
+        logg(f"Søk: indeksen ble ikke bygget nå ({type(e).__name__}, {felles.sted(e)})")
 
 
 def logg_inn(o, navn, port):
@@ -130,6 +130,56 @@ def logg_inn(o, navn, port):
         else:
             raise Feil("logg-inn", "Tre forsøk uten riktig passord. Kjør på nytt når du har det")
     print(f"{k['bruker']} er logget inn.")
+
+
+def _vis_meldinger(o, kommando, q):
+    from .meldinger import MeldingsSok
+    try:
+        s = MeldingsSok(o.datamappe)
+    except sqlite3.Error:
+        raise Feil("feil", "Ingen meldinger er hentet ennå")
+    try:
+        if kommando == "meldinger-sok":
+            r = s.finn(q, 20)
+            for t in r["treff"]:
+                print(f"{time.strftime('%d.%m.%Y', time.localtime(t['dato']))}  {t['fra']}  |  {t['samtale']['navn']} ({t['samtale']['nettverk']})\n    {t['utdrag']}")
+            print(f"{len(r['treff'])} treff på {r['ms']} ms")
+            return
+        h = s.helse()
+        print(f"{h['meldinger']} meldinger i {h['samtaler']} samtaler. {h['bunn']} er lest så langt Beeper går, {h['stoppet']} stoppet før det, "
+              f"{h['venter']} gjenstår, {h['forsvinner']} er satt til å forsvinne og er ikke med.")
+        for n in h["nettverk"]:
+            print(f"  {n['nettverk']}: {n['meldinger']} meldinger i {n['samtaler']} samtaler, eldste "
+                  + (time.strftime("%d.%m.%Y", time.localtime(n["eldste"])) if n["eldste"] else "–"))
+    finally:
+        s.lukk()
+
+
+def _beeper_nokkel(o, navn):
+    if navn not in [k["navn"] for k in o.meldinger.get("kilder") or []]:
+        raise Feil("feil", f"Fant ingen Beeper som heter {navn} i oppsett.json")
+    nokkel = getpass.getpass("Nøkkelen fra Beeper (vises ikke): ").strip()
+    if not nokkel:
+        raise Feil("feil", "Ingen nøkkel. Ingenting er endret")
+    Nokler(o.nokkelmappe).lagre("beeper-" + navn, nokkel)
+    for k in o.meldinger["kilder"]:
+        if k["navn"] == navn and k.pop("nokkel", None):
+            o.lagre()
+    print("Lagret.")
+
+
+def _legg_til_mac(o, adresse):
+    """iMessage finnes bare på Mac. Beeper der deles i Tailscale (bare Tors enheter), og leses herfra. Se README.md."""
+    from .beeper import Beeper
+    nokkel = getpass.getpass("Nøkkelen fra Beeper på Mac-en (vises ikke): ").strip()
+    b = Beeper(adresse, nokkel)
+    b.krev_versjon()
+    b.hent("/v1/chats")     # stopper her hvis nøkkelen ikke virker
+    Nokler(o.nokkelmappe).lagre("beeper-mac", nokkel)
+    m = o.data.setdefault("meldinger", {})
+    m["kilder"] = [k for k in m.get("kilder") or [] if k["navn"] != "mac"] + [{"navn": "mac", "adresse": adresse, "bareNettverk": ["imessage"], "valgfri": True}]
+    o.lagre()
+    print("Mac-en er lagt til. iMessage kommer inn ved neste runde (innen et kvarter).")
 
 
 def main(argv=None):
@@ -188,6 +238,20 @@ def main(argv=None):
             for t in r["treff"]:
                 print(f"{time.strftime('%d.%m.%Y', time.localtime(t['dato']))}  {t['fra']}  |  {t['emne']}\n    {t['utdrag']}")
             print(f"{len(r['treff'])} treff på {r['ms']} ms")
+        elif v.kommando == "meldinger":
+            from . import beeper
+            return beeper.hent(o, felles.Logg(o.loggmappe))
+        elif v.kommando in ("meldinger-status", "meldinger-sok"):
+            _vis_meldinger(o, v.kommando, " ".join(v.resten))
+        elif v.kommando == "meldinger-fortsett":
+            from .meldinger import Meldinger
+            lager = Meldinger(o.datamappe)
+            lager.sett_info("ulest-feil", 0)
+            lager.lukk()
+        elif v.kommando == "beeper-nokkel":
+            _beeper_nokkel(o, v.resten[0])
+        elif v.kommando == "legg-til-mac":
+            _legg_til_mac(o, v.resten[0])
         elif v.kommando == "tjeneste-nokkel":
             nokler = Nokler(o.nokkelmappe)
             if not nokler.les("tjeneste"):

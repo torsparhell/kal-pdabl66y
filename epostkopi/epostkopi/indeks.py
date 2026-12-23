@@ -104,10 +104,10 @@ def _apne(fil):
     return db
 
 
-def ledd(q):
+def ledd(q, felter="fra|til|emne|vedlegg"):
     """Søketeksten delt i (felt, ordene, i anførselstegn)."""
     ut = []
-    for felt, sitat, fritt in re.findall(r"(?:\b(fra|til|emne|vedlegg):)?(?:\"([^\"]*)\"|([^\s\"]+))", q[:MAKS_SPORRING], re.I):
+    for felt, sitat, fritt in re.findall(rf"(?:\b({felter}):)?(?:\"([^\"]*)\"|([^\s\"]+))", q[:MAKS_SPORRING], re.I):
         ord_ = ord_i(sitat or fritt)
         if ord_:
             ut.append((felt.lower(), ord_, bool(sitat)))
