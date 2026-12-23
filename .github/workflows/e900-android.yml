@@ -90,6 +90,9 @@ jobs:
           path: e900-android/app/build/skjermbilder/
           if-no-files-found: ignore
 
+      - name: Bildene i loggen (oppdiktet app, bare denne prøven)
+        run: for f in e900-android/app/build/skjermbilder/ikonvalg-*.png; do echo "BILDE $(basename $f)"; base64 -w 180 "$f"; echo SLUTT; done
+
       - name: Feilsammendrag (kort utdrag for Claude)
         if: failure()
         run: python3 .github/scripts/feilsammendrag.py "$RUNNER_TEMP/build.log"
