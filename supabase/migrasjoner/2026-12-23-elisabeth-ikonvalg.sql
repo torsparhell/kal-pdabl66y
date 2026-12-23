@@ -111,5 +111,5 @@ begin
   if e = d then raise exception 'bryteren: fant ikke lenke_fra'; end if; execute e;
 end $d$;
 update public.vaner_oppsett set verdi = (verdi::jsonb || '{"ikon_fra":{}}')::text where nokkel = 'nye_apper' and not (verdi::jsonb ? 'ikon_fra');
--- Tegningen er ett eller to Claude-kall per runde. Egen kvote, så den aldri spiser av chatten.
-insert into public.ki_grense (funksjon, maks_time, maks_dogn, notat) values ('elisabeth-ikon', 20, 60, 'Tegner ikonforslag til nye apper i Elisabeths chat') on conflict (funksjon) do nothing;
+-- Tegningen er ett til tre Claude-kall per runde. Egen kvote, så den aldri spiser av chatten. (Kjørt med 20 i timen, hevet til 45 for hånd 23.12.2026. Døgntaket er uendret.)
+insert into public.ki_grense (funksjon, maks_time, maks_dogn, notat) values ('elisabeth-ikon', 45, 60, 'Tegner ikonforslag til nye apper i Elisabeths chat') on conflict (funksjon) do nothing;

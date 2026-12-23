@@ -85,6 +85,7 @@ Hvert ikon er ett tydelig motiv på en ensfarget bakgrunn, tegnet i enkel SVG:
 - Bare disse formene: <circle cx cy r fill/>, <ellipse cx cy rx ry fill/>, <rect x y width height rx fill/>, <polygon points fill/>, <path d fill/>, <line x1 y1 x2 y2 stroke stroke-width/> (rund strek). Høyst ${MAKS_FORMER} former, helst 4 til 12. Farger bare som #RRGGBB.
 - Eneste transform er transform="rotate(vinkel x y)". Ingen g, defs, style, class, opacity, stroke på andre former, gradienter, tekst eller bokstaver. fill-rule finnes ikke: et hull i en flate tegnes som en egen form oppå.
 - Tegn med rene, runde og sikre former. Hold symmetri nøyaktig. Ingen tynne linjer: alt skal synes når ikonet er en centimeter bredt.
+- Motivet må skille seg tydelig fra bakgrunnen, med minst 2:1 i kontrast for den største formen. Pastell på pastell blir for svakt: ha da mørkere motiv på lys bakgrunn, eller omvendt.
 
 ENSFARGET. Telefonen viser også ikonet som én silhuett, der alle formene smelter sammen til én farge. Motivet må være lett å kjenne igjen da:
 - Merk detaljer som ligger oppå en annen form (øyne, munn, prikker, striper, vinduer) med hull="ja". De blir åpninger i silhuetten. Resten legges sammen.
@@ -99,7 +100,20 @@ const VERKTOY = {
   input_schema: { type: "object", required: ["forslag"], properties: { forslag: { type: "array", items: { type: "object", required: ["navn", "bakgrunn", "tema", "svg"], properties: {
     navn: { type: "string" }, bakgrunn: { type: "string", description: "#RRGGBB" }, tema: { type: "string", enum: TEMAER }, svg: { type: "string", description: "Bare formene, uten <svg> rundt. Bruk enkle anførselstegn." } } } } } },
 };
-/** Tre forslag, eller null. Høyst to kall: er noe feil, får Claude vite hva, og tegner bare det som mangler. */
+// Tidene er målt 23.12.2026: tre tegninger tar 16–28 s, og det tregeste kallet laget 4500 tokens på 39 s. Kallene etter det første tenker lite, så de går fort.
+/** Så mye holdes av til kallene etter det første (tre helt nye tegninger om nødvendig), og så mye må kall én minst ha for at det skal være vits i å dele. */
+export const TID_TO = 28_000, TID_EN = 22_000;
+/** Under dette rekkes ingen tegning, og kallet sendes ikke. */
+const MINST_EN = 15_000, MINST_TO = 12_000;
+/** Hvor lenge kall nr. `gang` får holde på. Rekkes ikke to, får det første all tiden. */
+export const kallTid = (gang: number, igjen: number) => gang === 1 && igjen >= TID_EN + TID_TO ? igjen - TID_TO : igjen;
+// deno-lint-ignore no-explicit-any
+type Verktoykall = { type: string; id?: string; input?: any };
+/**
+ * Modellen nekter å bli tvunget til et verktøy (tool_choice), så ledeteksten ber om det. Den kan levere alle i ett kall eller ett om gangen.
+ * Tre forslag, eller null, og alltid før `frist`. Er noe feil, får Claude vite hva, og tegner bare det som mangler.
+ * Høyst tre kall: med lite tenking går det fort (4 s), men da glipper en regel lettere (prøvd 23.12.2026), og det er tid til å rette den.
+ */
 export async function tegnTre(o: IkonOnske, grunnlag: Forslag | null, frist: number, modell: string): Promise<Tegnet[] | null> {
   const bestilling = `Appen: ${o.for}\nØnsker om ikonet: ${o.onske || "ingen"}\n${grunnlag ? `Hun vil ha dette forslaget justert. Lag tre utgaver av det, der ønsket er oppfylt på litt ulike måter, og behold motivet:\nnavn ${JSON.stringify(grunnlag.navn)}, bakgrunn ${grunnlag.bakgrunn}\n${grunnlag.svg}` : "Tegn tre forslag."}`;
   // deno-lint-ignore no-explicit-any
@@ -108,26 +122,37 @@ export async function tegnTre(o: IkonOnske, grunnlag: Forslag | null, frist: num
   // Kan ikke tegnekoden lastes, er det bare ikonene som mangler. Resten av chatten merker ingenting.
   let sorter: typeof import("./ikon.ts").sorter;
   try { ({ sorter } = await import("./ikon.ts")); } catch (e) { console.error("ikon lastes ikke", feilTekst(e)); return null; }
-  for (let gang = 1; gang <= 2; gang++) {
+  for (let gang = 1; gang <= 3; gang++) {
     const igjen = frist - Date.now();
-    if (igjen < (gang === 1 ? 10_000 : 18_000)) break;
+    if (igjen < (gang === 1 ? MINST_EN : MINST_TO)) break;
+    const stopp = AbortSignal.timeout(kallTid(gang, igjen));
     try {
-      const r = await kiFetch("elisabeth-ikon", "https://api.anthropic.com/v1/messages", {
-        method: "POST", signal: AbortSignal.timeout(Math.min(igjen, 50_000)),
-        headers: { "x-api-key": Deno.env.get("ANTHROPIC_API_KEY") ?? "", "anthropic-version": "2023-06-01", "content-type": "application/json" },
-        body: JSON.stringify({ model: modell, max_tokens: 4500, system: TEGN, messages: msgs, tools: [VERKTOY], tool_choice: { type: "tool", name: "tegn" } }),
-      });
-      if (!r.ok) { console.error("ikon Anthropic", r.status); if (r.status === 429 || r.status < 500) break; continue; }
-      const j = await r.json();
+      // Kappløpet dekker også det som skjer før kallet (kvoten i databasen), som ikke kan avbrytes selv
+      const j = await Promise.race([
+        new Promise<never>((_, nei) => stopp.addEventListener("abort", () => nei(new Error("tiden er ute")), { once: true })),
+        (async () => {
+          const r = await kiFetch("elisabeth-ikon", "https://api.anthropic.com/v1/messages", {
+            method: "POST", signal: stopp,
+            headers: { "x-api-key": Deno.env.get("ANTHROPIC_API_KEY") ?? "", "anthropic-version": "2023-06-01", "content-type": "application/json" },
+            // Tenkingen teller med i max_tokens. 6000 er mer enn det rekker, så det er tiden som stopper et kall, ikke lengden.
+            body: JSON.stringify({ model: modell, max_tokens: 6000, system: TEGN, messages: msgs, tools: [VERKTOY], ...(gang > 1 ? { output_config: { effort: "low" } } : {}) }),
+          });
+          if (r.ok) return await r.json();
+          console.error("ikon Anthropic", r.status);
+          return { avvist: r.status };
+        })(),
+      ]);
+      if (j.avvist) { if (j.avvist < 500) break; continue; }
       console.log("ikon", JSON.stringify({ gang, inn: j.usage?.input_tokens, ut: j.usage?.output_tokens, stopp: j.stop_reason })); // bare tall
-      // deno-lint-ignore no-explicit-any
-      const b = (j.content ?? []).find((c: any) => c.type === "tool_use");
-      const s = sorter(b?.input?.forslag, ok, !!grunnlag); ok = s.ok;
+      const kall = ((j.content ?? []) as Verktoykall[]).filter((c) => c.type === "tool_use" && c.id);
+      const s = sorter(kall.flatMap((k) => Array.isArray(k.input?.forslag) ? k.input.forslag : []), ok, !!grunnlag); ok = s.ok;
       if (ok.length === 3) return ok;
       console.log("ikon rettes", s.feil.length, "av", 3 - ok.length); // aldri teksten
-      if (!b?.id) continue;
-      msgs.splice(1, 2, { role: "assistant", content: [{ type: "tool_use", id: b.id, name: "tegn", input: b.input }] },
-        { role: "user", content: [{ type: "tool_result", tool_use_id: b.id, content: `${ok.length} av forslagene er godkjent${ok.length ? ` (${ok.map((x) => x.ikon.navn).join(", ")})` : ""}. ${s.feil.join(" ")} Lever nøyaktig ${3 - ok.length} nye, som er tydelig ulike de godkjente.` }] });
+      if (!kall.length) continue;
+      // Hvert verktøykall må få et svar. Det første sier hva som mangler.
+      const svar = `${ok.length} av forslagene er godkjent${ok.length ? ` (${ok.map((x) => x.ikon.navn).join(", ")})` : ""}. ${j.stop_reason === "max_tokens" ? "Svaret ble for langt og ble kuttet. " : ""}${s.feil.join(" ")} Lever nøyaktig ${3 - ok.length} nye, som er tydelig ulike de godkjente.`;
+      msgs.splice(1, 2, { role: "assistant", content: kall.map((k) => ({ type: "tool_use", id: k.id, name: "tegn", input: k.input ?? {} })) },
+        { role: "user", content: kall.map((k, i) => ({ type: "tool_result", tool_use_id: k.id, content: i ? "Se det første svaret." : svar })) });
     } catch (e) { console.error("ikon", feilTekst(e)); }
   }
   return null;

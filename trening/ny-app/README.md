@@ -9,7 +9,7 @@ skriver tallet, og kan be om tre nye, få ett justert, eller si «velg du». Tem
 - Forslagene ligger i `elisabeth_ikoner`, som bare hun kan lese. Det valgte ikonet følger bestillingen, og `ikon.py` lager Android-filene av det. `kontroll.py` stopper et annet ikon.
 - Bytter hun ikon mens appen bygges, eller etter at hun har fått den, blir byttet et eget ønske som neste kjøring tar.
 - Feiler tegningen to ganger, kan hun bestille likevel. Da tegner byggejobben ikonet.
-- Hver runde med tre forslag er ett Claude-kall, høyst to. Kvoten er `ki_grense` «elisabeth-ikon».
+- Hver runde med tre forslag er ett Claude-kall, høyst tre. Kvoten er `ki_grense` «elisabeth-ikon».
 
 ## Når en app er bestilt (Claude i Tors Chrome)
 Tor har fått varselet «En ny app til Elisabeth må opprettes» eller «Navnet på en av Elisabeths apper skal byttes». Han trenger bare å godta det Google Play krever.
