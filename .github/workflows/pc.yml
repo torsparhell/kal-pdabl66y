@@ -4,7 +4,7 @@ on: { push: { branches: [venner-pc-prove] } }
 permissions: {}
 jobs:
   prove:
-    strategy: { fail-fast: false, matrix: { include: [{ os: windows-2025, hva: start }, { os: windows-11-arm, hva: start }, { os: windows-2025, hva: sperr }, { os: windows-2022, hva: sperr }, { os: windows-2025, hva: ny }, { os: windows-2022, hva: vokter }, { os: windows-2025, hva: angrep }, { os: windows-2022, hva: angrep }, { os: windows-2022, hva: oppa }, { os: windows-2025, hva: avbrudd }] } }
+    strategy: { fail-fast: false, matrix: { include: [{ os: windows-2022, hva: kort }] } } # [{ os: windows-2025, hva: start }, { os: windows-11-arm, hva: start }, { os: windows-2025, hva: sperr }, { os: windows-2022, hva: sperr }, { os: windows-2025, hva: ny }, { os: windows-2022, hva: vokter }, { os: windows-2025, hva: angrep }, { os: windows-2022, hva: angrep }, { os: windows-2022, hva: oppa }, { os: windows-2025, hva: avbrudd }] } }
     name: ${{ matrix.hva }} ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60

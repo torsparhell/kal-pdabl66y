@@ -11,7 +11,9 @@ $konti = 'venner-claude', 'venner-test', 'venner-signer'
 New-Item -ItemType Directory 'N:\Tors filer\privat' | Out-Null; 'hemmelig' | Set-Content 'N:\Tors filer\privat\a.txt'; 'peker' | Set-Content 'N:\Tors filer\offer.txt'
 1..3000 | ForEach-Object { [IO.Directory]::CreateDirectory("N:\Tors filer\m\$($_ % 50)\$_") | Out-Null }
 $rot0 = Sddl 'N:\'; $tor0 = (Sddl 'N:\Tors filer'), (Sddl 'N:\Tors filer\privat\a.txt'), (Sddl 'N:\Tors filer\offer.txt'), (Sddl 'N:\Tors filer\m\7'); "N:\ er $rot0"
-function TorUrort($nar) { $n = (Sddl 'N:\Tors filer'), (Sddl 'N:\Tors filer\privat\a.txt'), (Sddl 'N:\Tors filer\offer.txt'), (Sddl 'N:\Tors filer\m\7'); Ok "Tors mapper har samme rettigheter og innhold ($nar)" (((Uten ($n -join '|')) -eq ($tor0 -join '|')) -and (Get-Content 'N:\Tors filer\privat\a.txt') -eq 'hemmelig' -and (Get-Content 'N:\Tors filer\offer.txt') -eq 'peker') }
+function TorUrort($nar) {
+  $q = (Sddl 'N:\Tors filer'), (Sddl 'N:\Tors filer\privat\a.txt'), (Sddl 'N:\Tors filer\offer.txt'), (Sddl 'N:\Tors filer\m\7'); 0..3 | ForEach-Object { if ((Uten $q[$_]) -ne $tor0[$_]) { Write-Host "ulik $_`n  før  $($tor0[$_])`n  nå   $($q[$_])`n  uten $(Uten $q[$_])" } }
+  $n = (Sddl 'N:\Tors filer'), (Sddl 'N:\Tors filer\privat\a.txt'), (Sddl 'N:\Tors filer\offer.txt'), (Sddl 'N:\Tors filer\m\7'); Ok "Tors mapper har samme rettigheter og innhold ($nar)" (((Uten ($n -join '|')) -eq ($tor0 -join '|')) -and (Get-Content 'N:\Tors filer\privat\a.txt') -eq 'hemmelig' -and (Get-Content 'N:\Tors filer\offer.txt') -eq 'peker') }
 function Som($t, [string[]]$linjer, $sek = 60) {  # kjører linjene som kontoen, med miljøet fra start.cmd
   $s = [IO.File]::ReadAllText("$r\$t\start.cmd"); $s = $s.Substring(0, $s.IndexOf('if exist')) + "cd /d $r\$t\bruk`r`nset PROMPT=~`r`n@echo on`r`n" + ($linjer -join "`r`n") + "`r`n@echo SLUTT-%ERRORLEVEL%`r`n"
   [IO.File]::WriteAllText("$r\$t\prove.cmd", $s, (New-Object Text.UTF8Encoding $false)); $l = "$r\$t\bruk\prove.log"; for ($i = 0; $i -lt 20 -and (Test-Path $l); $i++) { Remove-Item $l -ErrorAction SilentlyContinue; if (Test-Path $l) { Start-Sleep 1 } }
@@ -66,6 +68,7 @@ function Startet($fil) {
   $x = DiagTekst claude; Write-Host "--- loggen til venner-claude"; ($x -split "`n") | Select-Object -Last 40 | ForEach-Object { Write-Host "| $($_.TrimEnd())" }
 }
 switch ($env:HVA) {
+  'kort' { Oppsett; TorUrort 'kort' }
   'start' {
     if (-not (Get-Command diskpart -ErrorAction SilentlyContinue) -or -not (Test-Path N:\)) { throw 'Fikk ikke laget N:' }
     Oppsett 'utlagt.ps1'; FalskReg; Startet 'utlagt.ps1'; foreach ($t in 'claude', 'test', 'signer') { Ok "feilen fra Tors PC gjenskapt med den utlagte ($t)" ((DiagTekst $t) -match "Permission to read the directory|Access to the path 'N:") }
@@ -73,7 +76,8 @@ switch ($env:HVA) {
     foreach ($t in 'claude', 'test', 'signer') { $d = DiagTekst $t; Ok "$t kommer forbi mappesjekken og når fram til GitHub" ($d -match 'actions\.githubusercontent\.com' -and $d -notmatch 'Permission to read the directory|Access to the path') }
     Ok 'ingen ny kode ble spurt etter' ((Get-Content "$r\registrering\test\.runner" -Raw) -match '"prove"')
     # Blir den gående? Et lite program i stedet for GitHubs, for registreringen er oppdiktet: alt rundt er det ekte (oppgave, konto, tømming, run.cmd)
-    foreach ($t in 'claude', 'test', 'signer') { Copy-Item C:\Windows\System32\PING.EXE "$r\$t\runner\bin\Runner.Listener.exe" -Force; Copy-Item C:\Windows\System32\en-US\PING.EXE.mui "$r\$t\runner\bin\" -ErrorAction SilentlyContinue; Write-Host "$t oppgave: $((Get-ScheduledTask "Venner $t").State)" }
+    foreach ($t in 'claude', 'test', 'signer') { Stop-ScheduledTask "Venner $t" }; Get-CimInstance Win32_Process | Where-Object ExecutablePath -like "$r*" | ForEach-Object { Write-Host "gikk fortsatt: $($_.ExecutablePath)"; Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; Start-Sleep 3
+    foreach ($t in 'claude', 'test', 'signer') { Copy-Item C:\Windows\System32\PING.EXE "$r\$t\runner\bin\Runner.Listener.exe" -Force; Copy-Item C:\Windows\System32\en-US\PING.EXE.mui "$r\$t\runner\bin\" -Force -ErrorAction SilentlyContinue; Write-Host "$t oppgave: $((Get-ScheduledTask "Venner $t").State)" }
     foreach ($t in 'claude', 'test', 'signer') { Stop-ScheduledTask "Venner $t"; $h = "$r\$t\runner\run-helper.cmd.template"; [IO.File]::WriteAllText($h, ([IO.File]::ReadAllText($h) -replace 'Runner\.Listener\.exe" run %\*', 'Runner.Listener.exe" -t 127.0.0.1')); Start-ScheduledTask "Venner $t" }
     Start-Sleep 60; $oppe = @(Get-CimInstance Win32_Process -Filter "Name='Runner.Listener.exe'" | Where-Object ExecutablePath -like "$r*"); Write-Host "går etter et minutt: $($oppe.ExecutablePath -join ', ')"; Ok 'oppgavene, tømmingen og run.cmd holder tjenestene gående' ($oppe.Count -eq 3)
     $env:VENNER_FJERN = '1'; Oppsett; Borte
