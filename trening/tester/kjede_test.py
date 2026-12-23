@@ -173,17 +173,29 @@ krev(sjekk(["vaner-android/A.kt"]) == sjekk(["marit-android/A.kt"]) == sjekk([".
 krev(sjekk(["e1-android/A.kt", "loft-android/A.kt"]) == "stopp=1", "sperren: to apper stoppes")
 krev(sjekk(["e1-android/app/build.gradle.kts"]) == sjekk(["e1-android/settings.gradle.kts"]) == "stopp=1", "sperren: byggfiler stoppes, også i nye apper")
 
-# Leveringen stopper når appen hun har bestilt, ikke sendes til Google Play. De faste appene er ikke berørt.
+# En app hun har bestilt, bygges med valget «send», og er bare levert når Google har bekreftet den. De faste appene er som før (23.12.2026).
 jobb = yaml.safe_load((ROT / ".github/workflows/trening-claude.yml").read_text())["jobs"]["publiser"]["steps"]
 steg = {s.get("name"): s for s in jobb}; navn = [s.get("name") for s in jobb]
-krev(steg["Sendes appen til Google Play?"]["env"] == {"NAVN": "${{ steps.sjekk.outputs.play }}", "PLAY": "${{ vars[steps.sjekk.outputs.play] }}"}, "Play: leser variabelen til appen")
-krev(navn.index("Sjekk at patchen bare endrer én av appene") < navn.index("Sendes appen til Google Play?") < navn.index("Push endringen"), "Play: sjekkes før noe pushes")
-krev(all("always()" not in str(steg[n]["if"]) for n in ("Push endringen", "Bygg appen og vent")) and all("steps.play.outcome != 'failure'" in steg[n]["if"] for n in ("Send svaret til Elisabeth", "Si fra til Elisabeth hvis jobben feilet")),
-     "Play: stopper det, blir verken noe pushet, bygget eller sendt til henne")
-for fil, venter, verdi, stopper in (("e1-android/app/src/main/A.kt", "PLAY_E1", "", True), ("e1-android/app/src/main/A.kt", "PLAY_E1", "nei", True), ("e1-android/app/src/main/A.kt", "PLAY_E1", "ja", False), ("loft-android/app/src/main/A.kt", "PLAY_LOFT", "", False)):
-    sjekk([fil]); k = sjekk.siste; k.ekstra = {"NAVN": k.play, "PLAY": verdi}
-    r = k.kjor("Sendes appen til Google Play?")
-    krev(k.play == venter and (r.returncode != 0) == stopper and (len(k.sendt("ctx")), k.sendt()) == (int(stopper), []) and all("BYGGFEIL" in s["linje"] and " e1: " in s["linje"] for s in k.sendt("ctx")), f"Play: {venter}={verdi or 'ikke satt'} {'stopper' if stopper else 'leveres'}")
+krev(all("steps.play" not in str(x) and "vars[" not in str(x) for x in jobb), "sending: ingen variabel å glemme")
+GH = """#!/usr/bin/env python3
+import json, subprocess, sys
+a = sys.argv[1:]; open("%s", "a").write(" ".join(a) + "\\n"); sti = next(x for x in a if x.startswith("repos/")) if a[0] == "api" else ""
+if "dispatches" in sti or a[0] == "run": sys.exit(0)
+R = json.load(open("%s")); j = {"steps": R["steg"]} if "/jobs" in sti else None
+svar = {"jobs": [{"id": 1, "conclusion": R["utfall"], "steps": R["steg"]}]} if "/jobs" in sti else {"workflow_runs": R["runs"]} if "/runs?" in sti else {"status": "completed", "conclusion": R["utfall"] if sti.endswith("/77") else "failure"}
+print(subprocess.run(["jq", "-r", a[a.index("--jq") + 1]], input=json.dumps(svar), capture_output=True, text=True, check=True).stdout, end="")
+"""
+SIST = "2099-01-01T00:00:00Z"; LEVERT = {"name": "Se at utgaven ligger i intern testing", "conclusion": "success"}
+def byggsh(app, steg, tittel, utfall="success", ekstra=()):
+    d = pathlib.Path(tempfile.mkdtemp()); (d / "bin").mkdir(); (d / "r.json").write_text(json.dumps({"utfall": utfall, "steg": steg, "runs": [*ekstra, {"id": 77, "created_at": SIST, "display_title": tittel}]}))
+    (d / "bin/gh").write_text(GH % (d / "logg", d / "r.json")); (d / "bin/sleep").write_text("#!/bin/sh\n"); [(d / "bin" / x).chmod(0o755) for x in ("gh", "sleep")]
+    r = subprocess.run(["bash", str(ROT / "trening/agent/bygg.sh"), app], cwd=d, env={**os.environ, "PATH": f"{d}/bin:{os.environ['PATH']}", "GH_TOKEN": "x"}, capture_output=True, text=True)
+    return r.returncode == 0, next(l for l in (d / "logg").read_text().splitlines() if "dispatches" in l), r.stdout + r.stderr
+SEND, PUSH = "E1 Android → AAB → Google Play", {"id": 66, "created_at": SIST, "display_title": "E1 Android → AAB"}
+ok, start, ut = byggsh("e1", [LEVERT], SEND, ekstra=[PUSH]); krev(ok and "inputs[send]=true" in start and "runs/77" in ut, "sending: e1 startes med valget, og et vanlig bygg som går samtidig, forveksles ikke" + ("" if ok else ut[-300:]))
+ok, _, ut = byggsh("e1", [{**LEVERT, "conclusion": "skipped"}], SEND); krev(not ok and "ikke bekreftet i Google Play" in ut, "sending: grønt uten at Google har utgaven, er ikke levert")
+krev(not byggsh("e1", [LEVERT], SEND, "failure")[0], "sending: rødt bygg er ikke levert")
+ok, start, ut = byggsh("loft", [], "Løft Android → AAB"); krev(ok and start.endswith("-f ref=main"), "sending: de faste appene startes helt som før" + ("" if ok else ut[-300:]))
 
 # Ikonet hun valgte til en ny app (23.12.2026): legges inn av jobben selv, og kontroll.py godtar bare nettopp det
 LEST = json.loads((ROT / "trening/tester/ikoner-lest.json").read_text()); VALGT, ANNET = ({k: x[k] for k in ("bakgrunn", "lag", "mono", "tema")} for x in LEST[1:3])
@@ -226,7 +238,7 @@ for app, valgt, antall, svikter, vil in (("e1", "", 1, False, [["e1", "lages"]])
     k.ekstra = {"GITHUB_ENV": str(k.d / "env"), "ACTIONS_ID_TOKEN_REQUEST_TOKEN": "x", "ACTIONS_ID_TOKEN_REQUEST_URL": "https://x.invalid?", "VALGT": valgt}
     r = k.kjor("Logg inn i trening-agent og se om noe venter"); fikk = [[j["app"], j["steg"]] for j in map(json.loads, f.read_text().splitlines())] if f.exists() else []
     krev(r.returncode == 0 and fikk == vil and json.loads((k.tmp / "ventende-ider.json").read_text()) == ["x"], f"steg: {app}{' valgt ' + valgt if valgt else ''}, {antall} venter{', og døra svikter' if svikter else ''}: {vil or 'ingenting'}" + r.stderr[-200:])
-s_ = steg["Navnet i Google Play"]; krev(navn.index("Push endringen") < navn.index("Navnet i Google Play") < navn.index("Bygg appen og vent") and s_["continue-on-error"] is True and "PLAY_E" in s_["if"] and "always()" not in s_["if"], "navn: byttes før utgaven sendes, bare for apper hun har bestilt, og stopper aldri leveringen")
+s_ = steg["Navnet i Google Play"]; krev(navn.index("Push endringen") < navn.index("Navnet i Google Play") < navn.index("Bygg appen og vent") and s_["continue-on-error"] is True and "steps.sjekk.outputs.app, 'e'" in s_["if"] and "always()" not in s_["if"], "navn: byttes før utgaven sendes, bare for apper hun har bestilt, og stopper aldri leveringen")
 for ok in (True, False):
     k = Kjede(False); f = k.d / "steg.jsonl"; (k.d / "bin/curl").write_text(LOGG % (f, False, "e1", 1)); (k.repo / "trening/ny-app").mkdir(parents=True)
     (k.repo / "trening/ny-app/play_navn.py").write_text("import sys\n" + ("print('{\"app\":\"e1\",\"navn\":\"Testapp Å\"}')" if ok else "sys.exit('nei')")); k.ekstra = {"APP": "e1"}

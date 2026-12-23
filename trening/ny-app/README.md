@@ -34,8 +34,10 @@ Gjøres første gang, og hver gang Tor får varselet «Det ligger ingen tom app 
    - Erklæringene (Developer Program Policies, US export laws, Play App Signing) → **Create app**
 4. **Users and permissions** → tjenestekontoen som laster opp de andre appene → App permissions → Add app → samme tilgang som på de andre. **«Manage store presence» må være med**,
    ellers kan ikke byggejobben bytte navnet. → Apply → Save changes.
-5. **Første utgave:** sett repo-variabelen `PLAY_E1` = `ja` (Settings → Secrets and variables → Actions → Variables), og kjør «E1 Android → AAB» på `main`. Den sender appen til intern
-   testing. Sier Google nei fordi første pakke må lastes opp for hånd: Test and release → Testing → Internal testing → Create new release → last opp `E1.aab` fra releasen `e1-android` → Next → Save and publish.
+5. **Første utgave:** Actions → «E1 Android → AAB» → Run workflow → huk av «Send til intern testing i Google Play». Fra en chat:
+   `gh api -X POST repos/torsparhell/kal-pdabl66y/actions/workflows/e1-android.yml/dispatches -f ref=main -F 'inputs[send]=true'`
+   Grønt betyr at Google selv har bekreftet at utgaven ligger der (`play_spor.py`). Sier Google nei til første pakke: Test and release → Testing → Internal testing → Create new release →
+   last opp `E1.aab` fra releasen `e1-android` → Next → Save and publish. Byggejobben velger selv å sende når hun har bestilt noe (`trening/agent/bygg.sh`).
 6. Internal testing → **Testers** → huk av den samme testerlista som de andre appene hennes har → Save changes → **Copy link**. Lenken vises først når utgaven er publisert, og kan bruke noen timer på å virke.
 7. **Prøv lenken** med Tors egen konto, hvis den står på lista: siden skal åpne seg, og appen kunne lastes ned. Send ingenting til henne.
 8. **Klar:** `select elisabeth_reserve_klar('e1', '<lenken>', 'Ny app');`
@@ -56,12 +58,12 @@ Tor har fått varselet «En ny app til Elisabeth må opprettes» eller «Navnet 
 **Spør ham ikke om hva appen er, og fortell det ikke.** Les aldri `elisabeth_onsker` eller chattene hennes: du trenger bare nøkkelen og navnet.
 
 1. **Hvilken:** `select * from elisabeth_nye_apper_venter();` gir nøkkelen (`e1`), pakkenavnet, navnet hun valgte, og om appen skal opprettes eller bytte navn.
-2. **Skallet:** `python3 trening/ny-app/lag.py e1`. Push det på grenen `e1-test/start`, og vent til testene er grønne. Flett så til `main` (uten `[skip ci]`).
+2. **Skallet:** `python3 trening/ny-app/lag.py e1`. Push det på grenen `e1-test/start`, og vent til testene er grønne. Flett så til `main` (uten `[skip ci]`, ellers kan det ta noen minutter før GitHub kjenner workflowen).
    Da bygges `E1.aab` (release `e1-android`). Det lastes ikke opp av seg selv ennå.
 3. **Google Play Console** (kontoen TorSparhell): Opprett app → navnet hun valgte, norsk, app, gratis. Erklæringene og vilkårene godtar Tor selv.
    Intern testing → ny versjon → last opp `E1.aab` → rull ut. Legg til den samme testerlista som de andre appene hennes har.
    Gi tjenestekontoen som laster opp de andre appene, tilgang til denne. Kopier lenken testerne bruker (`https://play.google.com/apps/internaltest/…`).
-4. **Automatisk opplasting på:** repo-variabelen `PLAY_E1` = `ja` (Settings → Secrets and variables → Actions → Variables). Uten den stopper leveringen.
+4. **Send første utgave** slik det står i punkt 5 under «Lag en reserve», om den ikke er lastet opp for hånd.
 5. **Slipp ønsket løs:** `select elisabeth_ny_app_klar('e1', '<lenken>', '<navnet du skrev i Google Play>');`. Vakta starter byggejobben, som lager appen
    hun ba om. Når den er ute, får hun lenken i chatten der hun bestilte den. Send henne ingenting selv.
 

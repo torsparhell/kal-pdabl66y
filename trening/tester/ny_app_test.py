@@ -44,7 +44,9 @@ class NyApp(unittest.TestCase):
     def test_workflowen(self):
         w = yaml.safe_load(self.filer[".github/workflows/e7-android.yml"]); t = self.filer[".github/workflows/e7-android.yml"]
         self.assertEqual(w[True]["push"]["branches"], ["main", "e7-test/**"])
-        self.assertIn("vars.PLAY_E7 || 'nei'", t); self.assertIn("packageName: no.sparhell.e7", t); self.assertIn("E7_KEYSTORE=", t)
+        self.assertNotIn("vars.", t); self.assertIs(w[True]["workflow_dispatch"]["inputs"]["send"]["default"], False); self.assertIn("inputs.send && 'ja' || 'nei'", t)
+        s = {x.get("name"): x for x in w["jobs"]["aab"]["steps"]}; self.assertEqual(s["Last opp til Google Play (intern testing)"]["if"], s["Se at utgaven ligger i intern testing"]["if"]); self.assertIn("play_spor.py e7", s["Se at utgaven ligger i intern testing"]["run"])
+        self.assertIn("-send", w["concurrency"]["group"]); self.assertTrue(w["run-name"].startswith("E7 Android → AAB${{"));  self.assertIn("packageName: no.sparhell.e7", t); self.assertIn("E7_KEYSTORE=", t)
         self.assertIn("elisabeth_bygg_repo", t)
 
     def test_noklene_er_adskilt_fra_testene(self):

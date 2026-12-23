@@ -2,7 +2,7 @@
 """Prøver trening/ny-app/play_navn.py mot et liksom-Google. Ingen nett.   python3 trening/tester/play_navn_test.py"""
 import json, pathlib, sys, tempfile, unittest
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "ny-app"))
-import play_navn as P  # noqa: E402
+import play_navn as P, play_spor as S  # noqa: E402
 
 
 class Google:
@@ -33,6 +33,14 @@ class Navn(unittest.TestCase):
             g = Google(feil=f)
             with self.assertRaisesRegex(RuntimeError, "403 The caller"): P.sett("e1", "Testapp A", "t", g)
             self.assertEqual((g.oppf["title"], g.utkast, g.logg[-1]), ("Ny app", None, "DELETE /7"))
+
+    def test_sporet(self):
+        logg = []; ut = {"track": "internal", "releases": [{"name": "0.1.0", "status": "completed", "versionCodes": ["100"]}, {"name": "x", "status": "draft", "versionCodes": ["200"]}]}
+        def g(m, url, d, h): logg.append(m); return (403, '{"error":{"message":"nei"}}') if m == "GET" and not ut else (200, '{"id":"7"}' if m == "POST" else json.dumps(ut) if m == "GET" else "")
+        l = S.utgaver("e1", "t", g); self.assertEqual((S.ute(l, 100), S.ute(l, 101), S.ute([], 0), logg), (100, None, None, ["POST", "GET", "DELETE"]))
+        ut = None
+        with self.assertRaisesRegex(RuntimeError, "403 nei"): S.utgaver("e1", "t", g)
+        self.assertEqual(logg[-1], "DELETE")
 
     def test_navnet_leses_fra_appen(self):
         d = pathlib.Path(tempfile.mkdtemp()); f = d / "e1-android/app/src/main/res/values/verdier.xml"; f.parent.mkdir(parents=True)

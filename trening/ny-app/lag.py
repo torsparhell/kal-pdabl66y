@@ -12,7 +12,7 @@ HER, ROT = pathlib.Path(__file__).resolve().parent, pathlib.Path(__file__).resol
 def bytt(t, a):
     """Mat → nøkkelen, i alle former (mat-android, MAT_KEYSTORE, Mat.aab, no.sparhell.mat)."""
     A = a.upper()
-    t = re.sub(r"\bMAT_", f"{A}_", t).replace("PLAY_MAT", f"PLAY_{A}")
+    t = re.sub(r"\bMAT_", f"{A}_", t)
     return re.sub(r"\bMat\b", A, re.sub(r"\bmat\b", a, t))
 
 
@@ -65,8 +65,27 @@ def bygg(a, ut):
 
     w = (ROT / ".github/workflows/mat-android.yml").read_text(encoding="utf-8")
     w = f"# Bygger Android-appen no.sparhell.{a} som AAB-fil til Google Play. Laget av trening/ny-app/lag.py etter mat-android.yml.\n" + w.split("\n", 1)[1]
-    w = en(w, "(på som standard fra 22.12.2026, da Tor hadde laget appen i Play Console – sett variabelen til «nei» for å skru av)", "(settes når første versjon er lastet opp for hånd)")
-    w = en(w, "vars.PLAY_MAT || 'ja'", "vars.PLAY_MAT || 'nei'")
+    # Sendes til Google Play bare når kjøringen er startet med valget «send» (Tor 23.12.2026). Byggejobben velger det selv (trening/agent/bygg.sh).
+    w = re.sub(r"# Google Play: første versjon lastes opp.*?\n(?=\nname:)", "# Google Play: sendes til intern testing bare når kjøringen startes med valget «Send til intern testing i Google Play».\n", w, count=1, flags=re.S)
+    w = re.sub(r"(\nname: [^\n]+)\n", lambda m: m[1] + "\nrun-name: \"" + m[1][7:] + "${{ inputs.send && ' → Google Play' || '' }}\"\n", w, count=1)
+    w = en(w, "  workflow_dispatch:\n", "  workflow_dispatch:\n    inputs:\n      send: { description: \"Send til intern testing i Google Play\", type: boolean, default: false }\n")
+    w = en(w, "  group: mat-android-${{ github.ref }}\n", "  group: mat-android-${{ github.ref }}${{ inputs.send && '-send' || '' }}\n")  # en vanlig push avbryter aldri en sending
+    w = en(w, "når repo-variabelen PLAY_MAT er «ja» og nøkkelen finnes.\n      # Krever at appen er laget i Play Console og at første versjon er lastet opp for hånd.", "når det er valgt ved start. Krever at appen er laget i Play Console.")
+    w = en(w, "${{ vars.PLAY_MAT || 'ja' }}", "${{ inputs.send && 'ja' || 'nei' }}")
+    w = en(w, """          else echo "::notice::PLAY_MAT er ikke «ja» (eller nøkkelen mangler) – lastes ikke opp til Google Play, bare lagt ut som release."; fi
+""", """          elif [ "$SKRUDD_PAA" = "ja" ]; then echo "::error::Nøkkelen til Google Play mangler. Ingenting er sendt."; exit 1
+          else echo "::notice::Ikke valgt å sende til Google Play – bare lagt ut som release."; fi
+""")
+    w = en(w, "          gradle --no-daemon bundleRelease", '          echo "FRA_MINUTT=$(( $(date +%s) / 60 ))" >> "$GITHUB_ENV"  # versjonskoden er minutter siden 1970, så denne utgaven har minst dette\n          gradle --no-daemon bundleRelease')
+    w = en(w, "      - name: Slett nøkkelen\n", """      # Google svarer selv på hva som ligger der, så «grønt» betyr at utgaven er ute (trening/ny-app/play_spor.py).
+      - name: Se at utgaven ligger i intern testing
+        if: env.TIL_PLAY == 'ja'
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: python3 trening/ny-app/play_spor.py mat "$FRA_MINUTT"
+
+      - name: Slett nøkkelen
+""")
     wf.write_text(bytt(w, a), encoding="utf-8")
 
     A = a.upper()
@@ -78,7 +97,7 @@ seg gjennom `NyApp()`. De er sperre i `.github/workflows/{a}-android.yml`: fjern
     (app / "README.md").write_text(f"""# {a} (Android) – en av Elisabeths apper
 
 - Pakkenavn `no.sparhell.{a}` (kan aldri endres). Navnet hun ser, står bare i `app_navn` i `app/src/main/res/values/verdier.xml`.
-- Workflow `.github/workflows/{a}-android.yml`: funksjonstester som sperre, signert AAB (`{A}.aab`), intern testing når repo-variabelen `PLAY_{A}` er `ja`.
+- Workflow `.github/workflows/{a}-android.yml`: funksjonstester som sperre, signert AAB (`{A}.aab`), intern testing når kjøringen startes med valget «Send til intern testing i Google Play» (byggejobben gjør det selv).
 - Fellesmodul `../elisabeth-felles/`: chat, innlogging, tema, oppdatering, varsler, krasj og feilbanner. Bruk den, lag ikke egne kopier.
 - Skallet er en tom app som viser hvor langt den er kommet (`Startskjerm` i fellesmodulen), med innstillinger og Claude-chatten. Første utgave med innhold bytter det ut. Ikonet lages av `trening/ny-app/ikon.py`. Innholdet bygges ut fra det hun ber om.
 - Lagring: `trening_data` med `app = '{a}'`, låst til henne. Gjør det som `Sky.kt` og `Modell.kt` i `symptomer-android/`: kopi på telefonen, fletting

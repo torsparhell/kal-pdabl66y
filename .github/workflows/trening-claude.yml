@@ -336,7 +336,6 @@ jobs:
         id: sjekk
         run: |
           if [ ! -f ut/kontroll-stopp ] && [ ! -s ut/endring.patch ] && [ -s ut/bygg-likevel ]; then
-            echo "play=PLAY_$(tr '[:lower:]' '[:upper:]' < ut/bygg-likevel)" >> "$GITHUB_OUTPUT"
             echo "bare_bygg=1" >> "$GITHUB_OUTPUT"; echo "app=$(cat ut/bygg-likevel)" >> "$GITHUB_OUTPUT"; echo "Ingen ny patch – bygger usluppet kode fra main."; exit 0
           fi
           if [ ! -f ut/kontroll-stopp ] && [ ! -s ut/endring.patch ]; then echo "tom=1" >> "$GITHUB_OUTPUT"; echo "Ingen endringer å publisere."; exit 0; fi
@@ -381,24 +380,7 @@ jobs:
             echo "stopp=1" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          echo "play=PLAY_$(tr '[:lower:]' '[:upper:]' <<<"${APPMAPPE%-android}")" >> "$GITHUB_OUTPUT"
           echo "app=${APPMAPPE%-android}" >> "$GITHUB_OUTPUT"
-
-      # En app hun har bestilt (e1, e2 …), leveres bare når den faktisk sendes til Google Play (23.12.2026). Uten PLAY_E1 = ja ble bygget
-      # grønt, og hun fikk lenken til en app som ikke lå der. De faste appene er ikke berørt.
-      - name: Sendes appen til Google Play?
-        id: play
-        if: steps.sjekk.outputs.tom != '1' && steps.sjekk.outputs.stopp != '1'
-        env:
-          NAVN: ${{ steps.sjekk.outputs.play }}
-          PLAY: ${{ vars[steps.sjekk.outputs.play] }}
-        run: |
-          [[ "$NAVN" =~ ^PLAY_E[0-9]+$ ]] || exit 0
-          [ "$PLAY" = ja ] && exit 0
-          LINJE=$(jq -n --arg l "BYGGFEIL $(TZ=Europe/Oslo date '+%d.%m.%Y %H:%M') $(tr "[:upper:]" "[:lower:]" <<<"${NAVN#PLAY_}"): endringen er ferdig, men appen er ikke koblet til Google Play ($NAVN er ikke «ja»). Ønsket står som ny." '{handling:"ctx", linje:$l}')
-          curl -sS -X POST "$AGENT_URL" -H "content-type: application/json" -H "x-vaner-nokkel: $TRENING_AGENT_NOKKEL" -d "$LINJE" || true
-          echo "::error::$NAVN er ikke «ja». Ingenting er levert. Sett den (trening/ny-app/README.md), så leverer vakta endringen."
-          exit 1
 
       - name: Push endringen
         if: steps.sjekk.outputs.tom != '1' && steps.sjekk.outputs.stopp != '1' && steps.sjekk.outputs.bare_bygg != '1'
@@ -427,7 +409,7 @@ jobs:
       # Navnet hun valgte, skal stå i Google Play når utgaven med innholdet kommer (23.12.2026). Bare apper hun har bestilt. Går det ikke, leveres
       # appen likevel, og Tor får beskjed om å bytte navnet (elisabeth_nye_apper_varsle). Skriptet er fra main, og byggeren kan ikke endre det.
       - name: Navnet i Google Play
-        if: steps.sjekk.outputs.tom != '1' && steps.sjekk.outputs.stopp != '1' && startsWith(steps.sjekk.outputs.play, 'PLAY_E')
+        if: steps.sjekk.outputs.tom != '1' && steps.sjekk.outputs.stopp != '1' && startsWith(steps.sjekk.outputs.app, 'e')
         continue-on-error: true
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
@@ -443,7 +425,7 @@ jobs:
         run: trening/agent/bygg.sh "${{ steps.sjekk.outputs.app }}"
 
       - name: Send svaret til Elisabeth
-        if: always() && steps.sjekk.outputs.stopp != '1' && steps.play.outcome != 'failure' && hashFiles('ut/svar.json') != ''
+        if: always() && steps.sjekk.outputs.stopp != '1' && hashFiles('ut/svar.json') != ''
         run: |
           MANGLER=$(grep -v '^$' ut/mangler-ids 2>/dev/null | jq -Rsc 'split("\n") | map(select(. != ""))'); [ -n "$MANGLER" ] || MANGLER='[]'
           # Mangler det noe i et ønske, blir meldingen stående som «ny» (22.12.2026), så neste kjøring tar resten.
@@ -502,7 +484,7 @@ jobs:
 
       - name: Si fra til Elisabeth hvis jobben feilet
         # Ikke når bygget feilet: da har steget over allerede sagt fra (15.12.2026: hun fikk to feilmeldinger for én feil).
-        if: failure() && steps.bygg.outcome != 'failure' && steps.play.outcome != 'failure' && hashFiles('ut/svar.json') != ''
+        if: failure() && steps.bygg.outcome != 'failure' && hashFiles('ut/svar.json') != ''
         run: |
           # Ingen oppgave til Tor (Tor 14.12.2026). Feiler CLAUDE_CODE_OAUTH_TOKEN, ser Tor det i Actions.
           BODY=$(jq -n --arg l "BYGGFEIL $(TZ=Europe/Oslo date '+%d.%m.%Y %H:%M') $(jq -r '.app // "loft"' ut/svar.json): byggejobben stoppet før den var ferdig (krasj eller utløpt tilgang). Ønsket står som ny." '{handling:"ctx", linje:$l}')
