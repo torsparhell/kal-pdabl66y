@@ -91,6 +91,7 @@ struct TaskRow: Codable, Identifiable, Hashable {
     var id: String
     var t: String
     var w: String?
+    var ringtittel: String?   // kort navn på anropsskjermen når den ringer (Tor 23.12.2026)
     var p: String?
     var c: String?
     var m: Int?

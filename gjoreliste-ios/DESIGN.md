@@ -370,3 +370,7 @@ Tor: «Da må jeg trenes opp til å gjøre mer og øke min arbeidskapasitet og p
 ## GJELDER NÅ – Indre skjerm og Mac (flyttet ordrett)
 
 - **Indre skjerm og Mac:** tre kolonner som Påminnelser (bestilt unntak fra regelen om partall kolonner). Sidepanelet: I dag, Gjøremål, Husarbeid, Lagt bort, Gjort, Venter, prosjekter. Én side «Gjort» (`checkmark.circle`) med dagens øverst og historikken per dag – «Gjort i dag» finnes ikke som egen side. Nyeste øverst også innenfor dagen (21.12.2026). 60 dager + «Vis eldre». Dra en oppgave til en liste; slipp på «Husarbeid» og «Senere i dag» godtas ikke. Mac: ⌘6 Gjort, ⌘7 Venter, ⌘T Ikke nå, ⌥⌘↑/↓ Hev/Demp. (Bygget 1.12.2026, Mac, «Gjort i dag» og «Gjort» slått sammen)
+
+## Ring meg: åpningen (Tor 23.12.2026)
+Samtalen starter med «Dette er en påminnelse om følgende gjøremål:» og går rett over i gjøremålet, uten egen pause.
+Navnet på anropsskjermen har det viktigste først, høyst fire ord («Skoop før du drar»); Haiku lager det (`tasks.ringtittel`).

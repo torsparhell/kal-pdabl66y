@@ -45,7 +45,7 @@ final class Ring: NSObject {
 
     /// Anropspush fra serveren: meld anropet straks, og hent lista når han svarer.
     private func ringFraPush(ferdig: @escaping @Sendable () -> Void) {
-        let navn = venter.first?.t ?? "Gjøreliste"
+        let navn = venter.first.map(Self.anropsnavn) ?? "Gjøreliste"
         Ringer.felles.ringStraks(fra: "Gjøreliste", navn: navn, manus: { r in
             await GjorelisteAppDelegate.hentIBakgrunnen()
             await Self.manus(r, Ring.shared.venter)
@@ -127,13 +127,16 @@ final class Ring: NSObject {
         }
         let liste = venter.filter(bare)
         guard !liste.isEmpty else { return false }
-        return await Ringer.felles.ring(fra: "Gjøreliste", navn: liste.first?.t ?? "Gjøreliste") { r in
+        return await Ringer.felles.ring(fra: "Gjøreliste", navn: liste.first.map(Self.anropsnavn) ?? "Gjøreliste") { r in
             await Self.manus(r, liste)
         }
     }
 
+    /// Navnet på anropsskjermen: det viktigste først («Skoop før du drar»), laget av serveren (tasks.ringtittel).
+    private static func anropsnavn(_ t: TaskRow) -> String { t.ringtittel ?? t.t }
+
     private static func opplest(_ t: TaskRow) -> String {
-        var s = t.t.lowercased().hasPrefix("husk") ? t.t : "Husk: " + t.t
+        var s = t.t
         if !s.hasSuffix(".") { s += "." }
         if let hvem = t.src?.compactMap({ $0.who }).first?.split(separator: " ").first {
             s += " \(hvem) ba deg om det."
@@ -154,10 +157,13 @@ final class Ring: NSObject {
             }
             return
         }
-        if oppgaver.count > 1 { await r.si("Du har \(oppgaver.count) ting å huske.") }
+        // Si hva samtalen er før gjøremålet (Tor 23.12.2026: rakk ikke å forstå hva som skjer)
+        // Innledningen leses i samme setning som det første gjøremålet, uten egen pause
+        var innledning = "Dette er en påminnelse om følgende gjøremål: "
         for t in oppgaver {
             guard !Task.isCancelled else { return }
-            await r.si(opplest(t) + sporsmal)
+            await r.si(innledning + opplest(t) + sporsmal)
+            innledning = ""
             guard r.kanLytte else { continue }
             let svar = await r.vent()
             guard !Task.isCancelled else { return }
