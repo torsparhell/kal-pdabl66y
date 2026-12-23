@@ -1,34 +1,46 @@
-// Edge-funksjonen «venner-start» (23.12.2026): starter byggejobben for venneappene med en gang noen har bedt om noe.
-// Ligger her fordi nøkkelen til GitHub (GITHUB_DISPATCH_TOKEN) alt gjør det. Leser ingenting herfra og gir ingenting tilbake.
+// Edge-funksjonen «venner-start» (23.12.2026): starter byggejobben for venneappene med en gang noen har bedt om noe. Android og iPhone.
+// Ligger her fordi nøkkelen til GitHub (GITHUB_DISPATCH_TOKEN) alt gjør det. Gir ingenting tilbake enn «startet» eller «ikke».
 // Åpen uten innlogging med vilje: den gjør bare noe når venneapper-databasen selv sier at noe venter innenfor kvoten, og når ingen
 // jobb er i gang. Den som kaller den om igjen, får derfor ikke startet mer enn det som uansett skulle startes.
-const REPO = "torsparhell/venneapper", WF = "venner-claude.yml";
+import { createClient } from "npm:@supabase/supabase-js@2";
+const REPO = "torsparhell/venneapper", WF: Record<string, string> = { android: "venner-claude.yml", ios: "venner-claude-ios.yml" };
 const VENNER = "https://tyqpzkyvofvjehxpqbqe.supabase.co", PUB = "sb_publishable_vhH0hhY6U6JJKbpv9Gj22Q_3gOi_1qg";
-let sist = 0;
-const ut = (s: string, k = 200) => new Response(JSON.stringify({ svar: s }), { status: k, headers: { "Content-Type": "application/json" } });
-const HODE = { Authorization: `Bearer ${Deno.env.get("GITHUB_DISPATCH_TOKEN") ?? ""}`, Accept: "application/vnd.github+json", "User-Agent": "venner-start", "X-GitHub-Api-Version": "2022-11-28" };
-const gh = (sti: string, init: RequestInit = {}) => fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${WF}/${sti}`, {
+const sist: Record<string, number> = {};
+const ut = (s: unknown, k = 200) => new Response(JSON.stringify({ svar: s }), { status: k, headers: { "Content-Type": "application/json" } });
+const gh = (sti: string, init: RequestInit = {}) => fetch(`https://api.github.com/repos/${REPO}/actions/${sti}`, {
   ...init, signal: AbortSignal.timeout(10_000),
-  headers: HODE,
+  headers: { Authorization: `Bearer ${Deno.env.get("GITHUB_DISPATCH_TOKEN") ?? ""}`, Accept: "application/vnd.github+json", "User-Agent": "venner-start", "X-GitHub-Api-Version": "2022-11-28" },
 });
+// MacBooken bråker når den bygger. Den brukes bare når kalenderen sikkert sier at Tor ikke er i møte; ellers, og ved tvil, GitHub.
+async function macLedig(): Promise<boolean> {
+  try {
+    const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+    const { data, error } = await db.rpc("venner_mac_ledig");
+    return !error && data === true;
+  } catch { return false; }
+}
+async function start(plattform: string): Promise<string> {
+  const v = await fetch(`${VENNER}/rest/v1/rpc/bygg_venter`, { method: "POST", headers: { apikey: PUB, "Content-Type": "application/json" }, body: JSON.stringify({ p_plattform: plattform }), signal: AbortSignal.timeout(10_000) });
+  if (!v.ok || (await v.json()) !== true) return "ingenting venter";
+  if (Date.now() - (sist[plattform] ?? 0) < 20_000) return "nettopp"; // først her, så et tomt kall aldri stenger for et ekte
+  sist[plattform] = Date.now();
+  const r = await gh(`workflows/${WF[plattform]}/runs?per_page=5`);
+  if (!r.ok) { console.error("GitHub", r.status); return `GitHub svarte ${r.status}`; }
+  const aktive = (((await r.json()).workflow_runs ?? []) as { id: number; status: string; created_at: string }[]).filter((x) => x.status !== "completed");
+  // Slås en egen byggemaskin av midt i et bygg, venter jobben på den i et døgn. Etter tre timer har databasen alt gitt ønsket tilbake til
+  // køen, så da avbrytes kjøringen. Den neste velger GitHub når maskinen er av.
+  const henger = aktive.filter((x) => Date.now() - Date.parse(x.created_at) > 3.2 * 36e5);
+  for (const x of henger) await gh(`runs/${x.id}/cancel`, { method: "POST" }).then((c) => c.body?.cancel());
+  if (henger.length) return "avbrøt en kjøring som hang";
+  if (aktive.length) return "i gang";
+  const inputs = plattform === "ios" ? { mac: String(await macLedig()) } : undefined;
+  const d = await gh(`workflows/${WF[plattform]}/dispatches`, { method: "POST", body: JSON.stringify({ ref: "main", inputs }) });
+  if (!d.ok) { console.error("start", d.status); return `GitHub svarte ${d.status}`; }
+  return "startet"; // sier aldri hvilken maskin: funksjonen er åpen, og det ville røpet om Tor er i møte
+}
 Deno.serve(async (req) => {
   if (req.method !== "POST") return ut("nei", 405);
-  try {
-    const v = await fetch(`${VENNER}/rest/v1/rpc/bygg_venter`, { method: "POST", headers: { apikey: PUB, "Content-Type": "application/json" }, body: "{}", signal: AbortSignal.timeout(10_000) });
-    if (!v.ok || (await v.json()) !== true) return ut("ingenting venter");
-    if (Date.now() - sist < 20_000) return ut("nettopp"); // først her, så et tomt kall aldri stenger for et ekte
-    sist = Date.now();
-    const r = await gh("runs?per_page=5");
-    if (!r.ok) { console.error("GitHub", r.status); return ut(`GitHub svarte ${r.status}`, 502); }
-    const aktive = (((await r.json()).workflow_runs ?? []) as { id: number; status: string; created_at: string }[]).filter((x) => x.status !== "completed");
-    // Slås PC-en av midt i et bygg, venter jobben på den i et døgn. Etter tre timer har databasen alt gitt ønsket tilbake til køen, så da
-    // avbrytes kjøringen. Den neste velger GitHub når PC-en er av.
-    const henger = aktive.filter((x) => Date.now() - Date.parse(x.created_at) > 3.2 * 36e5);
-    for (const x of henger) await fetch(`https://api.github.com/repos/${REPO}/actions/runs/${x.id}/cancel`, { method: "POST", signal: AbortSignal.timeout(10_000), headers: HODE }).then((c) => c.body?.cancel());
-    if (henger.length) return ut("avbrøt en kjøring som hang");
-    if (aktive.length) return ut("i gang");
-    const d = await gh("dispatches", { method: "POST", body: JSON.stringify({ ref: "main" }) });
-    if (!d.ok) { console.error("start", d.status); return ut(`GitHub svarte ${d.status}`, 502); }
-    return ut("startet");
-  } catch { return ut("feil", 500); }
+  const svar: Record<string, string> = {};
+  for (const p of Object.keys(WF)) svar[p] = await start(p).catch(() => "feil");
+  return ut(svar, Object.values(svar).some((s) => s === "feil" || s.startsWith("GitHub")) ? 502 : 200);
 });
