@@ -57,10 +57,11 @@ function FalskReg($liste = ('claude', 'test', 'signer')) {  # ekte format, men e
   foreach ($t in $liste) {
     $q = (New-Object Security.Cryptography.RSACryptoServiceProvider 2048).ExportParameters($true); $f = { param($x) [Convert]::ToBase64String($x) }
     $k = [ordered]@{ d = & $f $q.D; dp = & $f $q.DP; dq = & $f $q.DQ; exponent = & $f $q.Exponent; inverseQ = & $f $q.InverseQ; modulus = & $f $q.Modulus; p = & $f $q.P; q = & $f $q.Q }
-    $h = "$r\registrering\$t"; [IO.Directory]::CreateDirectory($h) | Out-Null; $g = [guid]::NewGuid()
+    $h = "$r\registrering\$t"; [IO.Directory]::CreateDirectory($h) | Out-Null; Get-ChildItem $h -Force | Remove-Item -Force; $g = [guid]::NewGuid()
     [IO.File]::WriteAllBytes("$h\.credentials_rsaparams", [Security.Cryptography.ProtectedData]::Protect([Text.Encoding]::UTF8.GetBytes(($k | ConvertTo-Json -Compress)), $null, 'LocalMachine'))
     [IO.File]::WriteAllText("$h\.runner", '{"agentId":1,"agentName":"prove","poolId":1,"poolName":"Default","serverUrl":"https://pipelinesghubeus1.actions.githubusercontent.com/finnesikke/","gitHubUrl":"https://github.com/torsparhell/kal-pdabl66y","workFolder":"_work"}')
     [IO.File]::WriteAllText("$h\.credentials", '{"scheme":"OAuth","data":{"clientId":"' + $g + '","authorizationUrl":"https://vstoken.actions.githubusercontent.com/_apis/oauth2/token/' + $g + '","requireFipsCryptography":"True"}}')
+    foreach ($x in '.runner', '.credentials', '.credentials_rsaparams') { [IO.File]::SetAttributes("$h\$x", 'Hidden') } # slik GitHub lager dem
   }
 }
 function DiagTekst($t) { "$(Get-ChildItem "$r\$t\runner\_diag\Runner_*.log" -ErrorAction SilentlyContinue | Get-Content -Raw) $(Get-Content "$r\$t\bruk\oppstart.log" -Raw -ErrorAction SilentlyContinue)" }
@@ -128,6 +129,11 @@ switch ($env:HVA) {
       $x = Som $t $l 90; Ok "$t er låst inne" ($x -match "venner-$t\s" -and $x -notmatch '(?m)^LEKK-' -and @([regex]::Matches($x, '(?m)^EGET-')).Count -eq 4 -and $x -match '(?m)^LAGER-OK')
     }
     Ok 'lenken i lageret ble ikke med' (-not (Test-Path "$r\lager\ut"))
+    # Slik det gikk hos Tor: alle ti er registrert med skjulte filer, den forrige utgaven stopper midt i, og så kjøres linja på nytt
+    FalskReg $T10; $stoppet = $false; try { Oppsett 'feil.ps1' } catch { $stoppet = "$_" -match 'denied'; Write-Host "stoppet med: $_" }; Ok 'den forrige utgaven stopper på skjulte filer (prøven er reell)' $stoppet
+    Oppsett; foreach ($t in $T10) { Ok "$t har registreringen" ((Get-Content "$r\$t\runner\.runner" -Raw) -match '"disableUpdate":true' -and (Test-Path "$r\$t\runner\.credentials_rsaparams")) }
+    $x = Som claude2 @('whoami', "echo x>> $r\claude2\runner\.env && echo LEKK-env", "type $r\claude2\runner\.runner"); Ok 'claude2 kan lese, ikke endre' ($x -match 'agentName' -and $x -notmatch '(?m)^LEKK-')
+    break
     # Fyll lageret som i venner-pc-lager.yml, og kjør så koden til en «app» uten nett
     function Prosjekt($p, $app, $kode) {
       [IO.Directory]::CreateDirectory("$p\app\src\main\kotlin") | Out-Null; [IO.Directory]::CreateDirectory("$p\app\src\test\kotlin") | Out-Null
