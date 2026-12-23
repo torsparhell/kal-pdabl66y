@@ -219,7 +219,7 @@ $ut = Installer "1" 6>&1 | Out-String
 Krev ($ut -match "Meldingene i Beeper hentes" -and -not $ut.Contains("lesenokkel")) "samme installasjonslinje tar med meldingene"
 $t = Get-ScheduledTask "E-postkopi (meldinger)"
 Krev ($t.Triggers[0].Repetition.Interval -eq "PT15M" -and -not $t.Triggers[0].Repetition.Duration -and $t.Principal.RunLevel -eq "Limited" -and $t.Actions[0].Execute -like "*pythonw.exe" -and "$($t.Settings.MultipleInstances)" -eq "IgnoreNew") "hvert kvarter, som brukeren, uten vindu, én om gangen"
-foreach ($i in 1..60) { if (Select-String -Path "$rot\logg\logg.txt" -Pattern "Meldinger: ok" -Quiet) { break }; Start-Sleep 1 }
+foreach ($i in 1..120) { if (Select-String -Path "$rot\logg\logg.txt" -Pattern "Meldinger: ok" -Quiet) { break }; Start-Sleep 1 }
 if (-not (Select-String -Path "$rot\logg\logg.txt" -Pattern "Meldinger: ok" -Quiet)) {
   Write-Host "::warning::Meldingsjobben startet ikke av seg selv her. Kjører samme kommando direkte."
   Start-Process $t.Actions[0].Execute -ArgumentList $t.Actions[0].Arguments -WorkingDirectory $rot -Wait

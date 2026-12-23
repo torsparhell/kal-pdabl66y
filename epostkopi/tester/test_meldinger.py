@@ -355,6 +355,9 @@ class Nokkel(Grunn):
             with self.assertRaises(felles.Feil):
                 beeper.Beeper(a, "x")
         beeper.Beeper("https://mac.prove1234.ts.net:8443", "x")
+        b = beeper.Beeper(f"http://localhost:{self.b.server_port}", "lesenokkel")
+        self.assertEqual((b.adresse, b._vert), (f"http://127.0.0.1:{self.b.server_port}", f"localhost:{self.b.server_port}"))
+        self.assertTrue(b.hent("/v1/chats")["items"])
 
     @unittest.skipUnless(felles.WINDOWS, "DPAPI finnes bare på Windows")
     def test_nokkelen_lytteren_har(self):
