@@ -455,7 +455,7 @@ if (-not $ok) { Stans 'Denne tjenesten signerer bare ferdige pakker fra main.' }
   foreach ($t in $Konti | Where-Object { (Slag $_) -eq 'kode' }) {
     Skriv "Kontoen venner-$t, som koden til appene kjører på"; $B = "$Rot\$t\bruk"; $D = "$Rot\$t\delt"; $x = $t -replace 'kode', 'test'; $min = "(A;OICIIO;$M;;;$($Sid[$t]))", "(A;;0x1201bf;;;$($Sid[$t]))"
     Mappe "$Rot\$t" @("(A;OICI;$RX;;;$($Sid[$t]))", "(A;;$RX;;;$($Sid[$x]))"); Mappe $B $min; Mappe $D ($min + "(A;OICIIO;$M;;;$($Sid[$x]))" + "(A;;0x1201bf;;;$($Sid[$x]))")
-    foreach ($m in "$B\gradle", "$B\hjem", "$B\tmp", "$D\inn", "$D\ut") { New-Item -ItemType Directory $m | Out-Null }
+    foreach ($ny in "$B\gradle", "$B\hjem", "$B\tmp", "$D\inn", "$D\ut") { New-Item -ItemType Directory $ny | Out-Null }
     $w = $env:windir; $milj = [ordered]@{ SystemRoot = $w; windir = $w; SystemDrive = $env:SystemDrive; ComSpec = "$w\System32\cmd.exe"; OS = 'Windows_NT'; PATHEXT = '.COM;.EXE;.BAT;.CMD'; PATH = "$V\jdk\bin;$w\System32;$w;$w\System32\Wbem;$w\System32\WindowsPowerShell\v1.0"; ProgramData = $env:ProgramData; ProgramFiles = $env:ProgramFiles; NUMBER_OF_PROCESSORS = "$($cs.NumberOfLogicalProcessors)"; PROCESSOR_ARCHITECTURE = 'AMD64'; USERNAME = $Kontoer[$t]
       TEMP = "$B\tmp"; TMP = "$B\tmp"; HOME = (& $s "$B\hjem"); USERPROFILE = "$B\hjem"; APPDATA = "$B\hjem"; LOCALAPPDATA = "$B\hjem"; JAVA_TOOL_OPTIONS = "-Duser.home=$(& $s "$B\hjem")"; JAVA_HOME = "$V\jdk"; ANDROID_HOME = "$V\android"; ANDROID_SDK_ROOT = "$V\android"; ANDROID_USER_HOME = "$B\hjem\.android"; GRADLE_USER_HOME = "$B\gradle"
       PSModulePath = "$w\System32\WindowsPowerShell\v1.0\Modules"; VENNER_BRUK = $B; VENNER_DELT = $D; VENNER_LAGER = "$Rot\lager"; VENNER_NABO = '' }
