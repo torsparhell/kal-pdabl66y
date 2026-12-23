@@ -24,6 +24,7 @@ export const OM: Record<App, string> = {
 const BESKRIVELSE_NOKKEL: Record<App, string> = { vaner: "det_appen_har", loft: "loft:det_appen_har", hard75: "hard75:det_appen_har", symptomer: "symptomer:det_appen_har", mat: "mat:det_appen_har" };
 const WORKFLOW: Record<App, string> = { vaner: "vaner-claude.yml", loft: "trening-claude.yml", hard75: "trening-claude.yml", symptomer: "trening-claude.yml", mat: "trening-claude.yml" };
 
+import { bremsen } from "./bygg.ts";
 import { apiAdresse } from "./repo.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -103,11 +104,12 @@ export function tid(iso: string | number | Date): string {
   return `${dag} kl. ${kl}`;
 }
 
-export type Byggestatus = { iKo: number; eldste: string | null; kjorer: boolean; sisteFerdig: string | null; sisteOk: boolean | null; kjent: boolean; sisteFeil: string | null };
+export type Byggestatus = { iKo: number; eldste: string | null; kjorer: boolean; sisteFerdig: string | null; sisteOk: boolean | null; kjent: boolean; sisteFeil: string | null; venter?: boolean; naar?: string };
 
 /** Hva som faktisk venter og kjører for denne appen: ønsker i kø (status ny med oppgave) og byggejobben på GitHub. */
 export async function byggestatus(admin: Db, uid: string, app: App): Promise<Byggestatus> {
   const s: Byggestatus = { iKo: 0, eldste: null, kjorer: false, sisteFerdig: null, sisteOk: null, kjent: false, sisteFeil: null };
+  Object.assign(s, await bremsen(admin));
   // Siste BYGGFEIL-linje for appen (byggejobben logger dem i stedet for å sende henne feilmeldinger, Tor 15.12.2026).
   try {
     // Bare den siste linja hentes (ctx_siste_byggfeil), ikke hele ctx-teksten ved hver melding (gk 21.12.2026, funn 2-09).
@@ -146,15 +148,19 @@ export function statusTekst(app: App, s: Byggestatus): string {
   const jobb = !s.kjent ? "Byggejobbens tilstand er ukjent akkurat nå."
     : s.kjorer ? "Byggejobben kjører akkurat nå."
     : `Byggejobben kjører IKKE nå.${s.sisteFerdig ? ` Den ble sist ferdig ${tid(s.sisteFerdig)}${s.sisteOk === false ? ", og den kjøringen feilet" : ""}.` : ""}`;
+  // Nødbremsen (bygg.ts). Kjører jobben, bygges det som sto først, selv om det er dagens siste.
+  const naar = s.naar ?? "i morgen tidlig";
+  const koRegel = !s.venter ? "Står ønsker i kø mens byggejobben IKKE kjører, har forsøket stoppet: si kort at det stoppet, grunnen fra «Siste stopp» i enkle ord hvis den finnes, og at du starter det på nytt. Sett bygg=true."
+    : `${s.kjorer ? `Det som bygges nå, blir ferdig som vanlig, men det nyeste hun ber om, kan måtte vente til ${naar}.` : `Byggingen har pause, og det som står i kø, begynner av seg selv ${naar}. Ingenting har stoppet, og ingenting er borte. Si aldri at noe bygges nå eller i dag.`} Ber hun om noe nytt, tar du imot som vanlig (bygg=true) og sier det i én rolig setning i det samme svaret, med ordene «${naar}». Det er det eneste tidspunktet du kan nevne. Ikke nevn grenser eller tall, og ikke be henne vente med å ønske seg mer. Spør hun bare om status, er bygg=false.`;
   return `
 KLOKKA NÅ: ${tid(Date.now())}. Hver melding fra Elisabeth starter med tidspunktet den ble sendt, i hakeparentes. Bruk det: en melding eller et ønske fra flere timer eller dager siden kan allerede være løst – sjekk mot «det appen har» og resten av samtalen før du svarer på det. Skriv aldri selv slike hakeparenteser.
 BYGGESTATUS NÅ (dette er fasit – si aldri noe om bygging som ikke stemmer med det):
 - ${ko}
 - ${jobb}
-${s.sisteFeil && s.iKo ? `- Siste stopp: ${s.sisteFeil}\n` : ""}Regler for bygging:
+${s.sisteFeil && s.iKo && !s.venter ? `- Siste stopp: ${s.sisteFeil}\n` : ""}Regler for bygging:
 - Sier du at noe blir bygget, laget eller rettet, MÅ «bygg» være true i det samme svaret. Løftet og bygg=true hører alltid sammen. Vil du ha hennes ja til en plan først, så still spørsmålet, sett bygg=false og si IKKE at det blir bygget ennå.
-- Spør hun hvor langt du har kommet eller om oppdateringen er ferdig: svar ut fra byggestatusen over. Kjører byggejobben: si at det bygges, og at hun får beskjed her når det er klart. Lov ALDRI et tidspunkt eller hvor lang tid det tar (Tor 15.12.2026: vær heller forsiktig) – et bygg kan ta alt fra et kvarter til flere timer hvis noe må rettes. Står ønsker i kø mens byggejobben IKKE kjører, har forsøket stoppet: si kort at det stoppet, grunnen fra «Siste stopp» i enkle ord hvis den finnes, og at du starter det på nytt. Sett bygg=true. Si aldri at du «ikke kan se» hvor langt bygget har kommet.
-- Venter hun på noe du har lovet tidligere i samtalen, og det verken står i kø, kjører eller finnes i «det appen har»: da ble det aldri satt i gang, eller forsøket stoppet. Si det ærlig og kort, uten tekniske detaljer, og sett bygg=true med HELE det opprinnelige ønsket (hennes egne ord fra samtalen) i «oppgave», så det bygges nå.
+- Spør hun hvor langt du har kommet eller om oppdateringen er ferdig: svar ut fra byggestatusen over. Kjører byggejobben: si at det bygges, og at hun får beskjed her når det er klart. Lov ALDRI et tidspunkt eller hvor lang tid det tar (Tor 15.12.2026: vær heller forsiktig) – et bygg kan ta alt fra et kvarter til flere timer hvis noe må rettes. ${koRegel} Si aldri at du «ikke kan se» hvor langt bygget har kommet.
+- Venter hun på noe du har lovet tidligere i samtalen, og det verken står i kø, kjører eller finnes i «det appen har»: da ble det aldri satt i gang, eller forsøket stoppet. Si det ærlig og kort, uten tekniske detaljer, og sett bygg=true med HELE det opprinnelige ønsket (hennes egne ord fra samtalen) i «oppgave», så det ${s.venter ? "kommer i køen" : "bygges nå"}.
 - SI BARE DET SOM STÅR HER (Tor 15.12.2026: «du klarer ikke si sant»): si aldri at noe er laget, ikke laget, ferdig eller under bygging uten at det står i byggestatusen over eller i «det appen har». Vet du ikke, si at du ikke vet. Bedre et kort «det er ikke ute ennå» enn en gjetning.
 - Hold antall meldinger nede: ikke meld fra om hvert forsøk eller hver liten feil som rettes av seg selv. Hun trenger å vite når noe er klart, og én ærlig beskjed hvis noe ikke lar seg gjøre.
 - Spør hun hvorfor noe feilet eller stoppet: si det som det er, med den konkrete grunnen fra meldingen om det i tråden (for eksempel at en test feilet, at byggemaskinen gikk tom for minne eller at en nettjeneste var nede). Aldri bare «det feilet» eller «noe gikk galt». Er grunnen ukjent, si at du ikke vet og at den blir sett på.
@@ -171,10 +177,12 @@ export function loverBygging(svar: string, s: Byggestatus): boolean {
   if (!LOVER.test(t)) return false;
   // Står ingenting i kø for appen, gjelder løftet noe nytt – også når byggejobben er opptatt med en annen app eller GitHub ikke
   // svarte (22.12.2026: da ble ønsket merket som ferdig uten å bli bygget).
-  return s.iKo === 0 || (s.kjent && !s.kjorer);
+  return s.iKo === 0 || (s.kjent && !s.kjorer && !s.venter);
 }
 
 export async function dispatch(admin: Db, workflow: string, agent: string) {
+  // Nødbremsen er på: ønsket står i kø, og vakta starter det neste morgen.
+  if ((await bremsen(admin)).venter) { console.log("byggingen har pause", workflow); return; }
   const t = Deno.env.get("GITHUB_DISPATCH_TOKEN");
   if (!t) { console.error("GITHUB_DISPATCH_TOKEN mangler"); return; }
   try {

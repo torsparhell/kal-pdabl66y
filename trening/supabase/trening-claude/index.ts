@@ -15,6 +15,7 @@
 // fortelle om funksjoner hun ikke har ennå – bare at det finnes en ny oppdatering, med knapp for å hente den.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { brukHusk, hentHusk, HUSK_FELT, huskTekst } from "../_felles/husk.ts";
+import { huskSagt, medVentebeskjed } from "../_felles/bygg.ts";
 import { kiFetch } from "../_felles/ki.ts";
 import { byggSamtale, delTraad, feilTekst, hentBilder, merk, slippLaas, startByggVedFeil, tolkSvar, ventPaaLaas } from "../_felles/live.ts";
 import { oppdateringTekst, sammenlign } from "../_felles/versjon.ts";
@@ -208,11 +209,13 @@ Deno.serve(async (req) => {
     }
     let tekst = tolket.svar || "Beklager, jeg fikk ikke til å svare nå. Prøv igjen litt senere.";
     if (tolket.svar) tekst = await brukHusk(admin, bruker.id, app as App, tolket.husk, tekst); // før svaret lagres, så «glemt» er sant
+    if (tolket.svar) tekst = medVentebeskjed(tekst, tolket.bygg, status);
     if (erUtdatert && !tekst.includes(oppd.tekst)) tekst = `${tekst}\n\n${oppd.tekst}`;
 
     // Ble svaret ikke lagret, er ingenting besvart: stopp her, så meldingen blir stående og byggejobben tar den (22.12.2026).
     const { error: eSvar } = await admin.from("trening_meldinger").insert({ user_id: bruker.id, app, rolle: "claude", tekst, knapp: erUtdatert ? oppd.knapp : null, status: "behandlet" });
     if (eSvar) throw eSvar;
+    if (status.venter && tolket.bygg && tolket.svar) await huskSagt(admin);
     const ventende = ubesvart.map((m) => m.id);
     const mal = tolket.bygg ? malApper(app as App, tolket.apper) : [];
     if (mal.length) {
