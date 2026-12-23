@@ -34,6 +34,7 @@ struct ListeVisning: View {
     @EnvironmentObject var weather: WeatherStore
     @Binding var valgtDag: Date
     @Binding var newEvent: EventDraft?
+    @AppStorage(FlytendeIDag.nokkel) private var flytendeIDag = true
     @State private var apen: EventRef?
     @State private var toppDag: Date?
     /// Uka som vises i stripa (mandag)
@@ -67,6 +68,9 @@ struct ListeVisning: View {
             .scrollPosition(id: $toppDag, anchor: .top)
             .refreshable { await calendar.reload(around: valgtDag) }
         }
+        .overlay(alignment: .bottomTrailing) {
+            if flytendeIDag { FlytendeIDag(retning: idagRetning) }
+        }
         .onAppear {
             // Husk hvor Tor var (regel: aldri bytt hvor på siden du ser når appen åpnes)
             if toppDag == nil { toppDag = calendar.forslag?.dag ?? CalendarMath.cal.startOfDay(for: valgtDag) }
@@ -98,6 +102,12 @@ struct ListeVisning: View {
             NavigationStack { EventDetailView(eventID: ref.id, fitsSheet: true) }
         }
         .skjulAngreBoble(calendar)
+    }
+
+    /// I dag er over (-1) eller under (1) uka i stripa, eller synes der (0)
+    private var idagRetning: Int {
+        let idag = CalendarMath.monday(of: Date())
+        return idag < uke ? -1 : idag > uke ? 1 : 0
     }
 
     // MARK: Ukestripa

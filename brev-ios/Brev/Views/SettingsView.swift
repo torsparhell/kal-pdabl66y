@@ -192,6 +192,7 @@ struct SettingsView: View {
             } label: {
                 Text("Kalendere")
             }
+            VaktsluttValg()
             MaanedTilKanten()
         } header: {
             Text("Kalender")

@@ -52,6 +52,33 @@ final class DatoTester: XCTestCase {
         XCTAssertEqual(p.til - p.fra, 1, accuracy: 0.001)
     }
 
+    func testVaktSomStarterEtterMidnattHorerTilDagenFor() {
+        // Fredag 01:07 i uka fra mandag 11. januar 2027: båndet ligger over torsdag/fredag, som andre nattevakter
+        let sen = hendelse("2027-01-15 01:07", "2027-01-15 08:30")
+        XCTAssertTrue(Nattbaand.gjelder(sen, kalenderNavn: Nattbaand.jobbKalender))
+        XCTAssertFalse(Nattbaand.gjelder(sen, kalenderNavn: "Annen"))
+        let p = Nattbaand.plass(sen, forsteDag: tid("2027-01-11"))
+        XCTAssertEqual(p.fra, 3.6, accuracy: 0.001)
+        XCTAssertEqual(p.til, 4.6, accuracy: 0.001)
+        XCTAssertFalse(Nattbaand.gjelder(hendelse("2027-01-15 04:00", "2027-01-15 12:00"), kalenderNavn: Nattbaand.jobbKalender), "04:00 er tidligvakt")
+        // Natt til mandag: hører til søndagen i uka før, og er bare en slutt i sin egen uke
+        let mandag = hendelse("2027-01-11 01:07", "2027-01-11 08:30")
+        XCTAssertTrue(Nattbaand.erSlutten(mandag, forsteDag: tid("2027-01-11")))
+        XCTAssertEqual(Nattbaand.plass(mandag, forsteDag: tid("2027-01-04")).fra, 6.6, accuracy: 0.001)
+        XCTAssertFalse(Nattbaand.erSlutten(sen, forsteDag: tid("2027-01-11")))
+    }
+
+    func testDobbelttur() {
+        let navn = Nattbaand.jobbKalender
+        let tur = hendelse("2027-09-01 07:23", "2027-09-02 06:30")
+        XCTAssertTrue(Nattbaand.erDobbelttur(tur, kalenderNavn: navn))
+        XCTAssertFalse(Nattbaand.erDobbelttur(tur, kalenderNavn: "Annen"))
+        XCTAssertFalse(Nattbaand.gjelder(tur, kalenderNavn: navn), "for lang til å være nattevakt")
+        XCTAssertEqual(Nattbaand.sluttKolonne(tur, forsteDag: tid("2027-08-30")), 3)
+        XCTAssertFalse(Nattbaand.erDobbelttur(hendelse("2027-09-01 07:23", "2027-09-02 15:00"), kalenderNavn: navn), "slutter ikke tidlig")
+        XCTAssertFalse(Nattbaand.erDobbelttur(hendelse("2027-09-01 22:00", "2027-09-02 06:00"), kalenderNavn: navn), "vanlig nattevakt")
+    }
+
     func testTekstForTid() {
         XCTAssertEqual(KalFmt.tid(hendelse("2026-12-22", "2026-12-23", heldag: true)), "Hele dagen")
         XCTAssertTrue(KalFmt.tid(hendelse("2026-12-30", "2027-01-03", heldag: true)).hasPrefix("Hele dagen, til 2. jan"))

@@ -70,6 +70,8 @@ private struct GeneralPane: View {
                 Toggle("Samle samtaler", isOn: $settings.groupThreads)
                 Toggle("Fiken-knapp i innboksen", isOn: $settings.fikenILista)
             }
+            // Samme valg som i Almanakk og på iPhone (Tor 23.12.2026)
+            Section("Kalender") { VaktsluttValg() }
             Section {
                 Toggle("Søk i vedlegg", isOn: $settings.sokIVedlegg)
                 Button("Tøm nylige søk", systemImage: "minus.circle") { MailStore.aktiv?.clearRecentSearches() }

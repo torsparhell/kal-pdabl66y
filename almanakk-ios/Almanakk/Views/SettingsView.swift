@@ -7,6 +7,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     /// Ukelista er skjult bak denne bryteren (Tor 20.12.2026)
     @AppStorage("almanakkListeKnapp") private var listeKnapp = false
+    @AppStorage(FlytendeIDag.nokkel) private var flytendeIDag = true
     @AppStorage("almanakkVisning") private var visning = AlmanakkVisning.maned.rawValue
     @State private var error: String?
     @State private var working = false
@@ -77,6 +78,11 @@ struct SettingsView: View {
                         LabeledContent("Uker på skjermen", value: "\(settings.visibleWeeks)")
                     }
                     Toggle("Skjul bursdager", isOn: $settings.hideBirthdays)
+                    Picker("I dag-knappen", selection: $flytendeIDag) {
+                        Text("Flytende").tag(true)
+                        Text("I søylen").tag(false)
+                    }
+                    VaktsluttValg()
                     MaanedTilKanten()
                     Toggle("Liste-knapp i søylen", isOn: $listeKnapp)
                         .onChange(of: listeKnapp) { _, paa in
@@ -85,7 +91,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Månedsvisning")
                 } footer: {
-                    Text("**Færre uker** gir plass til flere hendelser per dag.\n**Bursdager** er hendelser med «bursdag» i navnet eller beskrivelsen.\n**Helt ut til kanten** lar måneden gå under knappene til høyre.\n**Liste-knappen** bytter mellom måned og liste.")
+                    Text("**Færre uker** gir plass til flere hendelser per dag.\n**Bursdager** er hendelser med «bursdag» i navnet eller beskrivelsen.\n**Flytende I dag** vises bare når dagen i dag er utenfor skjermen.\n**Kort slutt** lar turer med overnatting slutte tidlig den siste dagen når du er ferdig før kl. 12.\n**Vaktslutt på mandag** er resten av en vakt som begynte på søndag.\n**Helt ut til kanten** lar måneden gå under knappene til høyre.\n**Liste-knappen** bytter mellom måned og liste.")
                 }
 
                 // Tor 7.12.2026: velg hvordan klokkeslettene står i ukevisningen på klokka

@@ -31,6 +31,8 @@ struct CalendarMonthView: View {
     @Binding var valgtDag: Date
     /// Hendelse som skal åpnes med en gang (fra widgeten i Almanakk, Tor 7.12.2026). Brev bruker den ikke.
     var aapne: Binding<AapneHendelse?> = .constant(nil)
+    /// Flytende «I dag» når dagen i dag ikke synes (Almanakk, Tor 23.12.2026). Brev bruker den ikke.
+    var flytendeIDag = false
 
     /// Alle mandager fra 1970 til 2100 – i praksis uendelig begge veier (Tor 7.12.2026).
     /// Lages én gang (static), ikke hver gang skjermen tegnes. Bare ukene på skjermen bygges (LazyVStack).
@@ -123,6 +125,9 @@ struct CalendarMonthView: View {
             }
             // Ukene går helt ned til skjermkanten (under hjem-streken), som i Fantastical
             .ignoresSafeArea(.container, edges: .bottom)
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if flytendeIDag { FlytendeIDag(retning: idagRetning) }
         }
         .overlay(alignment: .top) { accessBanner }
         // Forslaget fra Gjøreliste (almanakk://forslag): gå til dagen. Det tas bort når han går til en annen dag, «I dag»
@@ -245,6 +250,14 @@ struct CalendarMonthView: View {
         }
     }
 
+    /// Hvor i dag er når den ikke synes: over (-1) eller under (1) skjermen. 0 = synes.
+    private var idagRetning: Int {
+        guard let topWeek else { return 0 }
+        let idag = CalendarMath.monday(of: Date())
+        if idag < topWeek { return -1 }
+        return idag >= CalendarMath.add(.weekOfYear, max(2, settings.visibleWeeks), to: topWeek) ? 1 : 0
+    }
+
     // MARK: Topp
 
     private var header: some View {
@@ -359,6 +372,39 @@ struct MaanedTilKanten: View {
     var body: some View { Toggle("Måneden helt ut til kanten", isOn: $paa) }
 }
 
+/// «I dag» som flytende knapp nede til høyre i kalenderen (Tor 23.12.2026). Vises bare når dagen i dag ikke synes;
+/// pila viser hvilken vei den er.
+struct FlytendeIDag: View {
+    static let nokkel = "almanakkFlytendeIDag"
+    /// -1 = i dag er over, 1 = under, 0 = synes (ingen knapp)
+    let retning: Int
+
+    var body: some View {
+        ZStack {
+            if retning != 0 {
+                Button { NotificationCenter.default.post(name: .almanakkIDag, object: nil) } label: {
+                    HStack(spacing: 6) {
+                        Text("I dag")
+                        Image(systemName: retning < 0 ? "arrow.up" : "arrow.down")
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.accent)
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 44)
+                    .contentShape(Capsule())
+                    .glassEffect(.regular.interactive(), in: .capsule)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Gå til i dag")
+                .padding(.trailing, 12)
+                .padding(.bottom, 8)
+                .transition(.opacity.combined(with: .scale(scale: 0.9)))
+            }
+        }
+        .animation(.snappy, value: retning)
+    }
+}
+
 /// Mål for linjene i en dagsrute
 enum CellMetrics {
     static let header: CGFloat = 30
@@ -383,6 +429,8 @@ struct WeekSpan: Identifiable {
     var fra: Double
     var til: Double
     var lane = 0
+    /// Resten av en vakt som begynte i uka før
+    var slutten = false
     var id: String { event.id }
 
     init(event: CalEvent, startCol: Int, endCol: Int, fra: Double? = nil, til: Double? = nil) {
@@ -410,6 +458,9 @@ struct WeekRow: View {
     var onOpen: ((CalEvent) -> Void)? = nil
     /// Bredden på søylen når måneden skal gå under den (0 = uka stopper ved søndag)
     var kant: CGFloat = 0
+    @AppStorage(Vaktslutt.nokkel) private var vaktslutt = Vaktslutt.skjult
+    @AppStorage(VaktsluttStil.nokkel) private var vaktsluttStil = VaktsluttStil.skravert
+    @AppStorage(Nattbaand.kortDobbelttur) private var kortDobbelttur = true
     @EnvironmentObject var calendar: CalendarStore
     @Environment(\.colorScheme) private var scheme
 
@@ -433,7 +484,12 @@ struct WeekRow: View {
             }
             return list
         }
-        let spans = Self.layout(dayEvents, monday: monday) { calendar.calendar($0.calendarKey)?.name }
+        let navn: (CalEvent) -> String? = { calendar.calendar($0.calendarKey)?.name }
+        // Vakter som begynner natt til mandag, hører til søndagen i denne uka (Tor 23.12.2026)
+        let nesteMandag = calendar.visteHendelser(CalendarMath.add(.day, 7, to: monday))
+            .filter { Nattbaand.starterOmNatta($0) && Nattbaand.gjelder($0, kalenderNavn: navn($0)) }
+        let spans = Self.layout(dayEvents, monday: monday, nesteMandag: nesteMandag, vaktslutt: vaktslutt,
+                                kortDobbelttur: kortDobbelttur, kalenderNavn: navn)
         let totalLines = CellMetrics.lines(for: height)
 
         GeometryReader { geo in
@@ -447,7 +503,7 @@ struct WeekRow: View {
                     DayCell(day: day,
                             weekNumber: i == 0 && showsWeekNumber ? CalendarMath.weekNumber(day) : nil,
                             inMonth: CalendarMath.sameMonth(day, displayedMonth),
-                            timedEvents: dayEvents[i].filter { !CellMetrics.isSpanning($0) },
+                            timedEvents: dayEvents[i].filter { !CellMetrics.isSpanning($0) && ($0.isProposal || !Nattbaand.gjelder($0, kalenderNavn: navn($0))) },
                             reservedLanes: min(lanes, totalLines),
                             hiddenSpans: covering.filter { $0.lane >= totalLines }.count,
                             totalLines: totalLines,
@@ -487,6 +543,7 @@ struct WeekRow: View {
                 let tittel = JobbNotat.kortTittel(span.event.title, kalendernavn: cal?.name)
                 // Trykkflaten er litt høyere enn båndet, så et trykk like under eller over ikke åpner dagen (Tor 20.12.2026)
                 let luft: CGFloat = 4
+                let stil = span.slutten ? vaktsluttStil : .vanlig
                 Button { onEventTap(span.event) } label: {
                     (endret ? Text("\(Image(systemName: "exclamationmark.triangle.fill")) \(tittel)") : Text(tittel))
                         .font(.system(size: 11, weight: .semibold))
@@ -497,7 +554,10 @@ struct WeekRow: View {
                         .frame(width: width, height: CellMetrics.bar, alignment: .leading)
                         .clipped()
                         // Mørk modus: sterkere farge og en tynn kant, så du ser hvor båndet slutter (Tor 20.12.2026)
-                        .background(color.opacity(scheme == .dark ? (endret ? 0.32 : 0.42) : 0.22),
+                        .background {
+                            if stil == .skravert { Skravering(farge: color).clipShape(RoundedRectangle(cornerRadius: 3)) }
+                        }
+                        .background(color.opacity((scheme == .dark ? (endret ? 0.32 : 0.42) : 0.22) * stil.styrke),
                                     in: RoundedRectangle(cornerRadius: 3))
                         .overlay {
                             if endret || scheme == .dark {
@@ -534,9 +594,9 @@ struct WeekRow: View {
         }
     }
 
-    /// Vaktbåndene over midnatt står litt til venstre for midten av vakta, så «Kveld» akkurat får plass på søndager
-    /// (Tor 22.12.2026). I dagbredder: ca. 6–7 punkter. Bare iPhone – på Mac er dagene brede nok.
-    static let vaktNudge = 0.12
+    /// Vaktbåndene over midnatt står litt til venstre for midten av vakta, så «Kveld» og «Natt» akkurat får plass på
+    /// søndager (Tor 22. og 23.12.2026). I dagbredder: ca. 10 punkter. Bare iPhone – på Mac er dagene brede nok.
+    static let vaktNudge = 0.18
 
     /// Flytter plassen fra `Nattbaand` til venstre. Den er alt klippet til uka, så den hele bredden (én dag) regnes ut
     /// igjen først – ellers ville båndet på søndag bare flyttet seg i stedet for å bli bredere.
@@ -547,24 +607,49 @@ struct WeekRow: View {
 
     /// Fordeler båndene på linjer, så de ikke overlapper (lengste først)
     static func layout(_ dayEvents: [[CalEvent]], monday: Date? = nil,
+                       nesteMandag: [CalEvent] = [], vaktslutt: Vaktslutt = .skjult, kortDobbelttur: Bool = false,
                        kalenderNavn: (CalEvent) -> String? = { _ in nil }) -> [WeekSpan] {
         var spans: [WeekSpan] = []
         var seen = Set<String>()
-        for i in 0..<7 {
-            for e in dayEvents[i] where CellMetrics.isSpanning(e) && !seen.contains(e.id) {
+        for i in 0..<8 {
+            for e in i < 7 ? dayEvents[i] : nesteMandag where !seen.contains(e.id) {
+                let vakt = monday != nil && !e.isProposal && Nattbaand.gjelder(e, kalenderNavn: kalenderNavn(e))
+                guard vakt || CellMetrics.isSpanning(e) else { continue }
                 seen.insert(e.id)
-                if let monday, !e.isProposal, Nattbaand.gjelder(e, kalenderNavn: kalenderNavn(e)) {
+                if let monday, vakt {
+                    // Slutten av søndagsvakta: skjult, avkortet eller lang nok til hele navnet (Tor 23.12.2026)
+                    let slutten = Nattbaand.erSlutten(e, forsteDag: monday)
+                    if slutten && vaktslutt == .skjult { continue }
                     // Nattevakt i Jobb-kalenderen: én dag bred, midtstilt over midnatt
-                    let p = nudget(Nattbaand.plass(e, forsteDag: monday))
+                    var p = nudget(Nattbaand.plass(e, forsteDag: monday))
+                    if slutten && vaktslutt == .heleTeksten {
+                        let tittel = JobbNotat.kortTittel(e.title, kalendernavn: kalenderNavn(e))
+                        p.til = max(p.til, Nattbaand.breddeForTekst(tittel, dagbredde: 54))
+                    }
                     guard p.til > p.fra else { continue }
                     let first = max(0, Int(p.fra.rounded(.down)))
                     let last = min(6, Int(p.til.rounded(.up)) - 1)
-                    spans.append(WeekSpan(event: e, startCol: first, endCol: max(first, last), fra: p.fra, til: p.til))
+                    var span = WeekSpan(event: e, startCol: first, endCol: max(first, last), fra: p.fra, til: p.til)
+                    span.slutten = slutten
+                    spans.append(span)
                     continue
                 }
                 var last = i
                 while last < 6 && dayEvents[last + 1].contains(where: { $0.id == e.id }) { last += 1 }
-                spans.append(WeekSpan(event: e, startCol: i, endCol: last))
+                var span = WeekSpan(event: e, startCol: i, endCol: last)
+                // Dobbelttur: båndet slutter tidlig den siste dagen, som nattevaktene (Tor 23.12.2026)
+                if let monday, kortDobbelttur, !e.isProposal, Nattbaand.erDobbelttur(e, kalenderNavn: kalenderNavn(e)),
+                   Nattbaand.sluttKolonne(e, forsteDag: monday) == last {
+                    span.til = Double(last) + Nattbaand.dobbeltturSlutt
+                    // Bare siste morgen ligger i denne uka: samme valg som for andre søndagsvakter
+                    span.slutten = last == 0 && e.start < monday
+                    if span.slutten && vaktslutt == .skjult { continue }
+                    if span.slutten && vaktslutt == .heleTeksten {
+                        let tittel = JobbNotat.kortTittel(e.title, kalendernavn: kalenderNavn(e))
+                        span.til = max(span.til, Nattbaand.breddeForTekst(tittel, dagbredde: 54))
+                    }
+                }
+                spans.append(span)
             }
         }
         spans.sort { ($0.fra, $1.til - $1.fra, $0.event.title) < ($1.fra, $0.til - $0.fra, $1.event.title) }

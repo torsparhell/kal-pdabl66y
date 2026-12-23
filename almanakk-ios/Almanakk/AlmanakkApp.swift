@@ -71,6 +71,8 @@ struct RootView: View {
     @AppStorage("almanakkVisning") private var visning = AlmanakkVisning.maned.rawValue
     /// Ukelista vises bare når Tor har slått på bryteren i Innstillinger (Tor 20.12.2026)
     @AppStorage("almanakkListeKnapp") private var listeKnapp = false
+    /// «I dag» som flytende knapp (standard) eller fast i søylen (Tor 23.12.2026)
+    @AppStorage(FlytendeIDag.nokkel) private var flytendeIDag = true
     /// Innstillinger bak tannhjul øverst i søylen, som i de andre appene (Tor 20.12.2026, skisse 1)
     @State private var visInnstillinger = false
     /// Kalenderfil åpnet før innlogging: åpnes når kontoen er lagt til (gjennomgang 21.12.2026)
@@ -92,7 +94,7 @@ struct RootView: View {
                         if listeKnapp && visning == AlmanakkVisning.liste.rawValue && bredde != .regular {
                             ListeVisning(valgtDag: $valgtDag, newEvent: $newEvent)
                         } else {
-                            CalendarMonthView(newEvent: $newEvent, valgtDag: $valgtDag, aapne: $aapneHendelse)
+                            CalendarMonthView(newEvent: $newEvent, valgtDag: $valgtDag, aapne: $aapneHendelse, flytendeIDag: flytendeIDag)
                         }
                     }
                         .toolbar { if listeKnapp && bredde != .regular { VisningKnapp() } }
@@ -117,7 +119,7 @@ struct RootView: View {
                         // blir det trangt, er det hurtigknappene for sett som flyttes til «…» først.
                         .almanakkSoyle(
                             sok: SokKnapp { showSearch = true },
-                            kalendere: IDagOgKalendere(settNavn: calendar.activeSetName) { showSets = true },
+                            kalendere: IDagOgKalendere(settNavn: calendar.activeSetName, visIDag: !flytendeIDag) { showSets = true },
                             hurtig: HurtigSettKnapper(sett: settings.calendarSets.filter { $0.ikon != nil }),
                             ny: NyHendelseKnapp { newEvent = EventDraft.at(valgtDag) /* dagen sist trykket på, også ytterskjermen (Tor 17.12.2026) */ }
                         )
@@ -322,16 +324,19 @@ struct TPOEndringKnapp: ToolbarContent {
     }
 }
 
-/// «I dag» (kalendersymbol) og Kalendere – alltid i søylen
+/// Kalendere står alltid i søylen; «I dag» (kalendersymbol) bare når den er valgt der (Tor 23.12.2026)
 struct IDagOgKalendere: ToolbarContent {
     let settNavn: String
+    let visIDag: Bool
     let visKalendere: () -> Void
     var body: some ToolbarContent {
         ToolbarItemGroup(placement: .bottomBar) {
-            Button { NotificationCenter.default.post(name: .almanakkIDag, object: nil) } label: {
-                Label("I dag", systemImage: "calendar")
+            if visIDag {
+                Button { NotificationCenter.default.post(name: .almanakkIDag, object: nil) } label: {
+                    Label("I dag", systemImage: "calendar")
+                }
+                .accessibilityLabel("Gå til i dag")
             }
-            .accessibilityLabel("Gå til i dag")
             Button(action: visKalendere) { Label("Kalendere", systemImage: "square.stack.3d.up") }
                 .accessibilityLabel("Kalendere: \(settNavn)")
         }

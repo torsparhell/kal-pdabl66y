@@ -158,6 +158,7 @@ private struct GenereltFane: View {
                     Text("Mørkt").tag("dark")
                 }
                 Toggle("Skjul bursdager", isOn: $settings.hideBirthdays)
+                VaktsluttValg()
                 // Skjulte hendelser (3.12.2026): vis dem igjen
                 if !settings.hiddenEvents.isEmpty {
                     LabeledContent(settings.hiddenEvents.count == 1 ? "1 skjult hendelse" : "\(settings.hiddenEvents.count) skjulte hendelser") {

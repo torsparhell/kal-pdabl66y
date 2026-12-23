@@ -20,6 +20,8 @@ struct MacSpenn: Identifiable {
     var x0: Double
     var x1: Double
     var linje = 0
+    /// Resten av en vakt som begynte i uka før
+    var slutten = false
     var id: String { event.id }
 
     init(event: CalEvent, fra: Int, til: Int, x0: Double? = nil, x1: Double? = nil) {
@@ -34,23 +36,48 @@ struct MacSpenn: Identifiable {
     /// `forsteDag` og `kalenderNavn` gis bare fra månedsvisningen: da blir nattevakter i
     /// Jobb-kalenderen midtstilt over midnatt.
     static func legg(_ dager: [[CalEvent]], bånd: (CalEvent) -> Bool,
-                     forsteDag: Date? = nil, kalenderNavn: (CalEvent) -> String? = { _ in nil }) -> [MacSpenn] {
+                     forsteDag: Date? = nil, nesteMandag: [CalEvent] = [], vaktslutt: Vaktslutt = .skjult, kortDobbelttur: Bool = false,
+                     kalenderNavn: (CalEvent) -> String? = { _ in nil }) -> [MacSpenn] {
         var spenn: [MacSpenn] = []
         var sett = Set<String>()
-        for i in dager.indices {
-            for e in dager[i] where bånd(e) && !sett.contains(e.id) {
+        for i in 0...dager.count {
+            for e in i < dager.count ? dager[i] : nesteMandag where !sett.contains(e.id) {
+                let vakt = forsteDag != nil && Nattbaand.gjelder(e, kalenderNavn: kalenderNavn(e))
+                guard vakt || bånd(e) else { continue }
                 sett.insert(e.id)
-                if let forsteDag, Nattbaand.gjelder(e, kalenderNavn: kalenderNavn(e)) {
-                    let p = Nattbaand.plass(e, forsteDag: forsteDag, dager: dager.count)
+                if let forsteDag, vakt {
+                    // Slutten av søndagsvakta: skjult, avkortet eller lang nok til hele navnet (Tor 23.12.2026)
+                    let slutten = Nattbaand.erSlutten(e, forsteDag: forsteDag)
+                    if slutten && vaktslutt == .skjult { continue }
+                    var p = Nattbaand.plass(e, forsteDag: forsteDag, dager: dager.count)
+                    if slutten && vaktslutt == .heleTeksten {
+                        let tittel = JobbNotat.kortTittel(e.title, kalendernavn: kalenderNavn(e))
+                        p.til = max(p.til, Nattbaand.breddeForTekst(tittel, dagbredde: 100))
+                    }
                     guard p.til > p.fra else { continue }
                     let første = max(0, Int(p.fra.rounded(.down)))
                     let siste = min(dager.count - 1, Int(p.til.rounded(.up)) - 1)
-                    spenn.append(MacSpenn(event: e, fra: første, til: max(første, siste), x0: p.fra, x1: p.til))
+                    var s = MacSpenn(event: e, fra: første, til: max(første, siste), x0: p.fra, x1: p.til)
+                    s.slutten = slutten
+                    spenn.append(s)
                     continue
                 }
                 var siste = i
                 while siste < dager.count - 1 && dager[siste + 1].contains(where: { $0.id == e.id }) { siste += 1 }
-                spenn.append(MacSpenn(event: e, fra: i, til: siste))
+                var s = MacSpenn(event: e, fra: i, til: siste)
+                // Dobbelttur: båndet slutter tidlig den siste dagen, som nattevaktene (Tor 23.12.2026)
+                if let forsteDag, kortDobbelttur, Nattbaand.erDobbelttur(e, kalenderNavn: kalenderNavn(e)),
+                   Nattbaand.sluttKolonne(e, forsteDag: forsteDag) == siste {
+                    s.x1 = Double(siste) + Nattbaand.dobbeltturSlutt
+                    // Bare siste morgen ligger i denne uka: samme valg som for andre søndagsvakter
+                    s.slutten = siste == 0 && e.start < forsteDag
+                    if s.slutten && vaktslutt == .skjult { continue }
+                    if s.slutten && vaktslutt == .heleTeksten {
+                        let tittel = JobbNotat.kortTittel(e.title, kalendernavn: kalenderNavn(e))
+                        s.x1 = max(s.x1, Nattbaand.breddeForTekst(tittel, dagbredde: 100))
+                    }
+                }
+                spenn.append(s)
             }
         }
         spenn.sort { ($0.x0, $1.x1 - $1.x0, $0.event.title) < ($1.x0, $0.x1 - $0.x0, $1.event.title) }
@@ -170,6 +197,9 @@ struct MacUkeRad: View {
     let høyde: CGFloat
     /// Måneden som vises (dagene utenfor er dempet)
     var måned: Date? = nil
+    @AppStorage(Vaktslutt.nokkel) private var vaktslutt = Vaktslutt.skjult
+    @AppStorage(VaktsluttStil.nokkel) private var vaktsluttStil = VaktsluttStil.skravert
+    @AppStorage(Nattbaand.kortDobbelttur) private var kortDobbelttur = true
     @EnvironmentObject var calendar: CalendarStore
     @EnvironmentObject var weather: WeatherStore
     @Environment(\.colorScheme) private var scheme
@@ -181,7 +211,12 @@ struct MacUkeRad: View {
     var body: some View {
         let dager = (0..<7).map { CalendarMath.add(.day, $0, to: mandag) }
         let hendelser = dager.map { calendar.visteHendelser($0) }
-        let spenn = MacSpenn.legg(hendelser, bånd: MacRegler.erBånd, forsteDag: mandag) { calendar.calendar($0.calendarKey)?.name }
+        let navn: (CalEvent) -> String? = { calendar.calendar($0.calendarKey)?.name }
+        // Vakter som begynner natt til mandag, hører til søndagen i denne uka (Tor 23.12.2026)
+        let nesteMandag = calendar.visteHendelser(CalendarMath.add(.day, 7, to: mandag))
+            .filter { Nattbaand.starterOmNatta($0) && Nattbaand.gjelder($0, kalenderNavn: navn($0)) }
+        let spenn = MacSpenn.legg(hendelser, bånd: MacRegler.erBånd, forsteDag: mandag,
+                                  nesteMandag: nesteMandag, vaktslutt: vaktslutt, kortDobbelttur: kortDobbelttur, kalenderNavn: navn)
         let linjer = max(1, Int((høyde - topp - 4) / linje))
 
         HStack(spacing: 0) {
@@ -199,7 +234,7 @@ struct MacUkeRad: View {
                             let dekker = spenn.filter { $0.fra <= i && $0.til >= i }
                             let brukt = min((dekker.map { $0.linje + 1 }.max() ?? 0), linjer)
                             dagCelle(dager[i],
-                                     tidsatte: hendelser[i].filter { !MacRegler.erBånd($0) },
+                                     tidsatte: hendelser[i].filter { !MacRegler.erBånd($0) && !Nattbaand.gjelder($0, kalenderNavn: navn($0)) },
                                      reservert: brukt,
                                      skjulteBånd: dekker.filter { $0.linje >= linjer }.count,
                                      linjer: linjer)
@@ -291,6 +326,7 @@ struct MacUkeRad: View {
         let endret = JobbNotat.erJobb(cal?.name) && JobbNotat.harForslag(s.event.notes)
         let farge = endret ? Color.orange : (cal?.color ?? Theme.accent)
         let valgt = ui.valgtHendelse == s.event.id
+        let stil = s.slutten ? vaktsluttStil : .vanlig
         let tittel = JobbNotat.kortTittel(s.event.title, kalendernavn: cal?.name)
         // Vakter uten parentesen bak, bare her i månedsoversikten (Tor 14.12.2026); hele tittelen i hjelpeteksten
         return (endret ? Text("\(Image(systemName: "exclamationmark.triangle.fill")) \(tittel)") : Text(tittel))
@@ -301,7 +337,10 @@ struct MacUkeRad: View {
             .padding(.horizontal, 5)
             .frame(width: CGFloat(s.x1 - s.x0) * bredde - 4, height: linje - 2, alignment: .leading)
             .clipped()
-            .background(valgt ? farge : farge.opacity(scheme == .dark ? 0.42 : 0.22), in: RoundedRectangle(cornerRadius: 4))
+            .background {
+                if stil == .skravert && !valgt { Skravering(farge: farge).clipShape(RoundedRectangle(cornerRadius: 4)) }
+            }
+            .background(valgt ? farge : farge.opacity((scheme == .dark ? 0.42 : 0.22) * stil.styrke), in: RoundedRectangle(cornerRadius: 4))
             .overlay {
                 if !valgt && (endret || scheme == .dark) {
                     RoundedRectangle(cornerRadius: 4).strokeBorder(farge.opacity(endret ? 1 : 0.75), lineWidth: endret ? 1.5 : 0.75)
