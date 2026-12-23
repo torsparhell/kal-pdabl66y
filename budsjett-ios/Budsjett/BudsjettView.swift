@@ -6,6 +6,8 @@ struct BudsjettView: View {
     @State var valgt: BudsjettKategori?
     @State var visOmMetoden = false
     @State var visInnboks = false
+    /// Framtidige måneder viser forventede tall; bryteren nederst gir det vanlige budsjettet
+    @State private var visVanlig = false
     @State var fordelt = 0
     @Environment(\.horizontalSizeClass) private var bredde
     @AppStorage("sammenslatteGrupper") var sammenslattRa = "Kredittkortbetalinger"
@@ -26,6 +28,7 @@ struct BudsjettView: View {
         let alle = (store.oversikt?.grupper ?? []).filter { !($0.kategorier ?? []).isEmpty }
         return alle.filter { $0.navn != "Kredittkortbetalinger" } + alle.filter { $0.navn == "Kredittkortbetalinger" }
     }
+    private var framtid: Bool { store.maned > Date().forsteIManed }
     private var tilGjennomgang: Int { (store.oversikt?.ikke_godkjent ?? 0) + (store.oversikt?.ukategorisert ?? 0) }
     private var utlopt: Bool { !(store.oversikt?.bankerSomMaFornyes ?? []).isEmpty }
 
@@ -82,6 +85,8 @@ struct BudsjettView: View {
         // «Fordel automatisk» uthevet nederst i søylen, der tommelen hviler (Tor 30.11.2026)
         ToolbarItemGroup(placement: .bottomBar) {
             Spacer()
+            // Framtidige måneder er anslag, så der fordeles det ikke ekte penger med et uhell
+            if !framtid || visVanlig {
             Menu {
                 Button { Task { await store.autoFordel("mal"); fordelt += 1 } } label: { Label("Fyll opp alle mål", systemImage: "target") }
                 Button { Task { await store.autoFordel("forrige"); fordelt += 1 } } label: { Label("Som forrige måned", systemImage: "arrow.uturn.backward") }
@@ -97,73 +102,92 @@ struct BudsjettView: View {
             .menuStyle(.button)
             .buttonStyle(.glassProminent)
             .accessibilityLabel("Fordel automatisk")
+            }
         }
     }
 
     var body: some View {
         NavigationStack {
-            List {
-                if let t = store.frakoblet {
-                    // Uten nett: tallene er fra telefonen (30.11.2026). Korte linjer, ikke grå tekstvegg (gk-budsjett-31)
-                    Section {
-                        Label {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(t == .distantPast ? "**Uten nett**" : "**Uten nett** · tall fra \(t.formatted(.relative(presentation: .named).locale(Locale(identifier: "nb_NO"))))")
-                                if !store.ko.isEmpty {
-                                    Text(store.ko.count == 1 ? "1 endring venter" : "\(store.ko.count) endringer venter")
+            Group {
+                if framtid && !visVanlig {
+                    PrognoseListe(maned: store.maned) {
+                        Section {
+                            Toggle("Vanlig budsjett", isOn: $visVanlig)
+                            NavigationLink("Framover") { FramoverView() }
+                        }
+                    }
+                    .id(store.manedIso)
+                } else {
+                    List {
+                        if let t = store.frakoblet {
+                            // Uten nett: tallene er fra telefonen (30.11.2026). Korte linjer, ikke grå tekstvegg (gk-budsjett-31)
+                            Section {
+                                Label {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(t == .distantPast ? "**Uten nett**" : "**Uten nett** · tall fra \(t.formatted(.relative(presentation: .named).locale(Locale(identifier: "nb_NO"))))")
+                                        if !store.ko.isEmpty {
+                                            Text(store.ko.count == 1 ? "1 endring venter" : "\(store.ko.count) endringer venter")
+                                        }
+                                    }
+                                } icon: { Image(systemName: "wifi.slash").foregroundStyle(.orange) }
+                                .font(.subheadline)
+                            }
+                        }
+                        if framtid {
+                            Section { Toggle("Vanlig budsjett", isOn: $visVanlig) }
+                        }
+                        Section {
+                            NavigationLink { InntekterView(maned: store.maned) } label: {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    KlarTilFordeling(belop: store.oversikt?.klar_til_fordeling ?? 0)
+                                    InntektStatus()
                                 }
                             }
-                        } icon: { Image(systemName: "wifi.slash").foregroundStyle(.orange) }
-                        .font(.subheadline)
-                    }
-                }
-                Section {
-                    NavigationLink { InntekterView(maned: store.maned) } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            KlarTilFordeling(belop: store.oversikt?.klar_til_fordeling ?? 0)
-                            InntektStatus()
+                                .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 12))
+                                .listRowSeparator(.hidden)
+                            NavigationLink { FramoverView() } label: { Label("Framover", systemImage: "calendar.badge.clock").font(.subheadline) }
+                                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 12))
+                                .listRowSeparator(.hidden)
+                            // Kolonnetitlene er første rad i lista, ikke en egen linje som tar plass (Tor 30.11.2026)
+                            Kolonnetitler()
+                                .listRowInsets(EdgeInsets())
+                                .listRowSeparator(.hidden)
+                        }
+                        ForEach(grupper) { g in
+                            let lukket = sammenslatte.contains(g.navn)
+                            Section {
+                                if !lukket {
+                                    ForEach(g.kategorier ?? []) { k in kategoriRad(k) }
+                                }
+                            } header: {
+                                GruppeRad(gruppe: g, lukket: lukket) { withAnimation(.snappy) { veksle(g.navn) } }
+                            } footer: {
+                                if g.navn == "Kredittkortbetalinger" && !lukket {
+                                    Text("Kortkjøp med dekning flyttes hit, klart til kortregningen.")
+                                }
+                            }
+                        }
+                        if grupper.isEmpty && !store.laster {
+                            ContentUnavailableView("Ingen kategorier", systemImage: "square.grid.2x2",
+                                                   description: Text("Legg til kategorier under Kontoer → Innstillinger."))
                         }
                     }
-                        .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 12))
-                        .listRowSeparator(.hidden)
-                    // Kolonnetitlene er første rad i lista, ikke en egen linje som tar plass (Tor 30.11.2026)
-                    Kolonnetitler()
-                        .listRowInsets(EdgeInsets())
-                        .listRowSeparator(.hidden)
-                }
-                ForEach(grupper) { g in
-                    let lukket = sammenslatte.contains(g.navn)
-                    Section {
-                        if !lukket {
-                            ForEach(g.kategorier ?? []) { k in kategoriRad(k) }
-                        }
-                    } header: {
-                        GruppeRad(gruppe: g, lukket: lukket) { withAnimation(.snappy) { veksle(g.navn) } }
-                    } footer: {
-                        if g.navn == "Kredittkortbetalinger" && !lukket {
-                            Text("Kortkjøp med dekning flyttes hit, klart til kortregningen.")
+                    .listStyle(.plain)
+                    .environment(\.defaultMinListRowHeight, 40)
+                    .scrollPosition($posisjon)
+                    .onScrollGeometryChange(for: Double.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, ny in
+                        if rullGjenopprettet { rullet = max(0, ny) }
+                    }
+                    // `initial`: med lagrede tall er lista fylt fra første tegning, og da kommer det ingen endring å vente på
+                    .onChange(of: grupper.count, initial: true) { _, n in
+                        guard !rullGjenopprettet, n > 0 else { return }
+                        // Etter at lista er lagt ut. Plassen lagres ikke før den er satt tilbake, ellers ble den nullstilt først.
+                        let y = rullet
+                        Task { @MainActor in
+                            if y > 0 { posisjon.scrollTo(y: y) }
+                            rullGjenopprettet = true
                         }
                     }
-                }
-                if grupper.isEmpty && !store.laster {
-                    ContentUnavailableView("Ingen kategorier", systemImage: "square.grid.2x2",
-                                           description: Text("Legg til kategorier under Kontoer → Innstillinger."))
-                }
-            }
-            .listStyle(.plain)
-            .environment(\.defaultMinListRowHeight, 40)
-            .scrollPosition($posisjon)
-            .onScrollGeometryChange(for: Double.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, ny in
-                if rullGjenopprettet { rullet = max(0, ny) }
-            }
-            // `initial`: med lagrede tall er lista fylt fra første tegning, og da kommer det ingen endring å vente på
-            .onChange(of: grupper.count, initial: true) { _, n in
-                guard !rullGjenopprettet, n > 0 else { return }
-                // Etter at lista er lagt ut. Plassen lagres ikke før den er satt tilbake, ellers ble den nullstilt først.
-                let y = rullet
-                Task { @MainActor in
-                    if y > 0 { posisjon.scrollTo(y: y) }
-                    rullGjenopprettet = true
                 }
             }
             .navigationTitle(Fmt.manedNavn(store.maned))
@@ -177,6 +201,7 @@ struct BudsjettView: View {
             }
             .sensoryFeedback(.selection, trigger: store.maned)
             .refreshable { await store.synk() }
+            .onChange(of: store.maned) { visVanlig = false }
             // Ytre skjerm: kategorien i et ark. Indre skjerm (bred): i et panel til høyre, som i Apples apper (Tor 30.11.2026)
             .sheet(item: Binding(get: { bredde == .regular ? nil : valgt }, set: { valgt = $0 })) { k in
                 KategoriDetalj(kategoriId: k.id)

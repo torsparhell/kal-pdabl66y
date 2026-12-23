@@ -576,7 +576,87 @@ async function inntekter(m: string) {
   const erNa = denne >= new Date().toISOString().slice(0, 7);
   const ventes = erNa ? [...faste].filter(([navn]) => !kommet.has(navn)).map(([navn, l]) => ({
     navn, dag: median(l.map((r) => r.dag)), belop: median(l.map((r) => r.belop)) })).sort((a, b) => a.dag - b.dag) : [];
-  return { mottatt, ikke_med: ikkeMed, ventes };
+  const faste_sum = [...faste.values()].reduce((s, l) => s + median(l.map((r) => r.belop)), 0);
+  return { mottatt, ikke_med: ikkeMed, ventes, faste_sum };
+}
+
+// ---------- forventede måneder (23.12.2026) ----------
+// Anslag framover, regnet uten Claude. Ingenting herfra havner i budsjett.fordeling, så pengene som kan fordeles nå
+// står urørt. Reglene ligger i innstillingene ('prognose' → regler: {kategorinavn: "snitt" | "mal" | beløp}), så de kan
+// endres uten ny app.
+const INNTEKT_ID = "00000000-0000-0000-0000-000000000000";
+
+async function prognose(til: string) {
+  const na = forsteIMnd(new Date().toISOString());
+  const g = await fordelGrunnlag(na);
+  const inn = await inntekter(na);
+  const [o] = await sql`select budsjett.klar_til_fordeling(${na}::date)::float8 klar`;
+  const [s] = await sql`select verdi from budsjett.innstillinger where id = 'prognose'`;
+  const regler: Record<string, unknown> = (s?.verdi as any)?.regler ?? {};
+  const endret = new Map((await sql`select maned::text m, kategori_id, belop::float8 belop from budsjett.prognose
+    where maned > ${na} and maned <= ${til}`).map((r: any) => [`${r.m}|${r.kategori_id}`, r.belop as number]));
+  const fordelt = new Map((await sql`select maned::text m, kategori_id, belop::float8 belop from budsjett.fordeling
+    where maned > ${na} and maned <= ${til} and belop <> 0`).map((r: any) => [`${r.m}|${r.kategori_id}`, r.belop as number]));
+  const kategorier = g.rader.filter((k: any) => !k.spesial);
+  const spart = new Map<string, number>(kategorier.map((k: any) => [k.id, Math.max(0, k.overfort + k.aktivitet + k.fordelt)]));
+  // Det som gjenstår av denne måneden: mål som ikke er fylt, og faste inntekter som ikke har kommet
+  const ufylt = kategorier.reduce((sum: number, k: any) => sum + Math.max(0, g.kategorier.find((x: any) => x.id === k.id)!.mal_behov - k.fordelt), 0);
+  const ventet = inn.ventes.reduce((sum, v) => sum + v.belop, 0);
+  let samlet = Number(o.klar) + ventet - ufylt;
+  const maneder: any[] = [];
+  const d = new Date(`${na}T12:00:00Z`);
+  for (let i = 0; i < 24; i++) {
+    d.setUTCMonth(d.getUTCMonth() + 1);
+    const m = d.toISOString().slice(0, 10);
+    if (m > til) break;
+    let ut = 0, alt = 0;
+    const poster = kategorier.map((k: any) => {
+      const n = `${m}|${k.id}`;
+      const har = spart.get(k.id)!;
+      const regel = regler[k.navn];
+      const sparing = k.mal_type === "innen_dato" || k.mal_type === "saldo";
+      let belop = 0, kilde = "snitt";
+      if (fordelt.has(n)) { belop = fordelt.get(n)!; kilde = "fordelt"; }
+      else if (endret.has(n)) { belop = endret.get(n)!; kilde = "endret"; }
+      else if (typeof regel === "number") { belop = regel; kilde = "regel"; }
+      else if (regel !== "snitt" && k.mal_type === "manedlig") { belop = Number(k.mal_belop); kilde = "mal"; }
+      else if (regel !== "snitt" && sparing) {
+        kilde = "mal";
+        const mal = Number(k.mal_belop);
+        if (k.mal_type === "saldo") belop = Math.max(0, mal - har);
+        else if (k.mal_dato) {
+          const md = new Date(k.mal_dato);
+          const igjen = (md.getUTCFullYear() - d.getUTCFullYear()) * 12 + md.getUTCMonth() - d.getUTCMonth() + 1;
+          if (igjen >= 1) belop = Math.max(0, mal - har) / igjen;
+        }
+      } else belop = Number(k.snitt12 ?? 0);
+      belop = Math.round(belop);
+      // Sparemål bygger seg opp; det andre regnes som brukt i måneden
+      if (sparing) spart.set(k.id, har + belop);
+      ut += belop;
+      // Ekte fordeling framover er allerede trukket fra «Klar til fordeling»
+      alt += fordelt.has(n) ? 0 : belop;
+      return { id: k.id, navn: k.navn, gruppe: k.gruppe, belop, kilde,
+        mal_belop: sparing ? Number(k.mal_belop) : null, spart: sparing ? Math.round(har + belop) : null };
+    });
+    const inntekt = Math.round(endret.get(`${m}|${INNTEKT_ID}`) ?? inn.faste_sum);
+    samlet += inntekt - alt;
+    maneder.push({ maned: m, inn: inntekt, inn_endret: endret.has(`${m}|${INNTEKT_ID}`), ut: Math.round(ut),
+      til_overs: Math.round(inntekt - ut), samlet: Math.round(samlet), poster });
+  }
+  return { maneder };
+}
+
+async function prognoseSett(m: string, kategoriId: string | null, belop: unknown) {
+  const id = kategoriId ?? INNTEKT_ID;
+  if (belop === null || belop === undefined) await sql`delete from budsjett.prognose where maned = ${m} and kategori_id = ${id}`;
+  else {
+    const v = Number(belop);
+    if (!Number.isFinite(v) || v < 0 || v > 1e8) throw new Feil("Ugyldig beløp", 400);
+    await sql`insert into budsjett.prognose (maned, kategori_id, belop) values (${m}, ${id}, ${v})
+      on conflict (maned, kategori_id) do update set belop = excluded.belop, endret = now()`;
+  }
+  return { ok: true };
 }
 
 // ---------- handlinger fra appen ----------
@@ -912,6 +992,8 @@ async function handling(navn: string, b: any, req: Request) {
     case "fordel_belop": return await fordelBelop(forsteIMnd(b.maned), b.kategori_id);
     case "flytt_forslag": return await flyttForslag(forsteIMnd(b.maned), b.kategori_id);
     case "inntekter": return await inntekter(forsteIMnd(b.maned));
+    case "prognose": return await prognose(forsteIMnd(b.til));
+    case "prognose_sett": return await prognoseSett(forsteIMnd(b.maned), b.kategori_id ?? null, b.belop);
     case "synk": {
       const denne = forsteIMnd(new Date().toISOString());
       if (b.bare_forslag) { const f = await fordelForslag(denne); return { ok: true, nytt: f.nytt, antall: Object.keys(f.belop).length }; }

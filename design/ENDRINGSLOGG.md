@@ -1408,3 +1408,5 @@ Før: kategorien var et skjema med tall, hurtigvalg, mål og så transaksjonene.
 
 ## 23.12.2026 – Marit iOS (ny app)
 - iPhone-utgave av Android-testhandlelista: liste og pluss-knapp. Angres ved å fjerne marit-ios/ og marit-ios.yml.
+## 23.12.2026 – Budsjett: framtidige måneder
+Før: framtidige måneder så ut som inneværende. Nå: forventede tall, med bryter til vanlig budsjett, og siden «Framover». iPhone og Mac.

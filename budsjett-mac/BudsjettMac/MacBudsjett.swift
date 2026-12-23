@@ -55,6 +55,9 @@ struct MacBudsjett: View {
     }
 
     @State private var visInntekter = false
+    @State private var visFramover = false
+    @State private var visVanlig = false
+    private var framtid: Bool { store.maned > Date().forsteIManed }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -75,6 +78,24 @@ struct MacBudsjett: View {
                 .angreBoble()
                 .feilBannerIArk()
             }
+            HStack {
+                Button("Framover", systemImage: "calendar.badge.clock") { visFramover = true }
+                Spacer()
+                if framtid { Toggle("Vanlig budsjett", isOn: $visVanlig).toggleStyle(.switch) }
+            }
+            .padding(.horizontal, 16).padding(.bottom, 6)
+            .sheet(isPresented: $visFramover) {
+                NavigationStack {
+                    FramoverView()
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { visFramover = false } } }
+                }
+                .frame(minWidth: 480, minHeight: 620)
+                .feilBannerIArk()
+            }
+            .onChange(of: store.maned) { visVanlig = false }
+            if framtid && !visVanlig {
+                PrognoseListe(maned: store.maned) { EmptyView() }.id(store.manedIso)
+            } else {
             Table(of: BudsjettRad.self, selection: $valgt) {
                 TableColumn("Kategori") { r in
                     if r.barn != nil {
@@ -137,6 +158,7 @@ struct MacBudsjett: View {
         .toolbar {
             MacManedVelger(store: store)
             budsjettVerktoy
+            }
         }
         .inspector(isPresented: $visInspektor) {
             Group {

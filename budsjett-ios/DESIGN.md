@@ -12,6 +12,7 @@ Dekker til og med: Nettoformue sier fra når en konto er skjult (13.12.2026) og 
 - **Søylen og fanene:** Fordel automatisk uthevet i søylen, innboksen med systemets `.badge()`. Trykk på tryllestaven fordeler hele måneden (mål og faktisk forbruk, forslag fra Claude), langt trykk gir de faste valgene; angreboble etterpå. (Smart fordeling 23.12.2026) Fanelinja Budsjett, Kontoer, Plan er systemets `TabView`. (Vedtatt)
 - **Kategorisiden:** posteringene er siden. Over lista bare tall og den delte Fordel-knappen (beløpet = ett trykk, pila = snitt, skriv beløp, flytt, nullstill). Forslag som brikke på raden; trykk på raden velger kategori. Mål og undergrupper bak «…». (Kategori- og inntektssiden 23.12.2026)
 - **Inntekter:** linja «Klar til fordeling» viser om lønna har kommet og åpner inntektssiden (banksaldoer, faste, ikke tatt med, andre). Pengealder står der. (Kategori- og inntektssiden 23.12.2026)
+- **Framtidige måneder:** forventede tall i grått (mål, sparemål, snitt), trykk på et tall for å endre, «Vanlig budsjett» slår på den ekte fordelingen. «Framover» viser ett år med til overs og til rådighet. Anslagene tar aldri av pengene som kan fordeles nå. (Framtidige måneder 23.12.2026)
 - **Indre skjerm:** kategorien åpnes i `.inspector` til høyre, ikke som ark. (Vedtatt)
 - **Skjulte kontoer:** «Skjul» virker med en gang med angreboble («Sparekonto skjult  Angre», 6 s). Innstillinger → «Skjulte kontoer  N ›» under Kategorier åpner lista med «Vis igjen»; Mac har knappen «Skjulte kontoer  N» i Kontoer-fanen. (Skjulte kontoer)
 - **Nettoformue:** grå fotnote «Uten N skjulte kontoer» under Nettoformue bare når noe er skjult; trykk åpner den samme `SkjulteKontoerView`. Mac har samme linje og fotnote øverst over kontoene i sidemenyen. (Nettoformue sier fra når en konto er skjult; Like utgaver 22.12.2026)
@@ -75,3 +76,8 @@ De faste valgene ligger på langt trykk. Likt på iPhone og Mac.
 Skisser vist i chatten og godkjent med «Bygg alt og push». Kategorisiden viser posteringene tett, med flytting til andre
 kategorier (lærer forslagene). Egen inntektsside med hva appen tror står i banken. Delt Fordel-knapp. Likt på iPhone og Mac
 (Mac: nedtrekksmeny på mappeikonet, mål og flytting i «Mål og flytting»).
+
+## Framtidige måneder (Tor 23.12.2026)
+Bestilt i samtale: se forventet inntekt og utgift framover, og hvor mye det er til ferie, uten at pengene i dag bindes.
+Bygget uten at Tor så skissen på nytt (han svarte «Ja» på å bygge uten). Reglene for anslaget ligger i
+budsjett.innstillinger 'prognose'; egne endringer i budsjett.prognose. Likt på iPhone og Mac.
