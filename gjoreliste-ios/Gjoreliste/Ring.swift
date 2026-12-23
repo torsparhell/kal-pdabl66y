@@ -133,7 +133,8 @@ final class Ring: NSObject {
     }
 
     /// Navnet på anropsskjermen: det viktigste først («Skoop før du drar»), laget av serveren (tasks.ringtittel).
-    private static func anropsnavn(_ t: TaskRow) -> String { t.ringtittel ?? t.t }
+    // «Gjøremål:» først, for Siri kutter starten av navnet når det leses opp (Tor 24.12.2026)
+    private static func anropsnavn(_ t: TaskRow) -> String { "Gjøremål: " + (t.ringtittel ?? t.t) }
 
     private static func opplest(_ t: TaskRow) -> String {
         var s = t.t

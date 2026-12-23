@@ -162,7 +162,8 @@ final class Ringer: NSObject {
     private func snakk() {
         guard let id = samtale, praten == nil, let manus else { return }
         praten = Task {
-            try? await Task.sleep(for: .milliseconds(600))
+            // Headsettet bruker litt tid på å bytte til samtalelyd – vent så første ord ikke forsvinner
+            try? await Task.sleep(for: .milliseconds(1200))
             await manus(self)
             guard !Task.isCancelled else { return }
             try? await Task.sleep(for: .seconds(1))
@@ -182,7 +183,8 @@ extension Ringer: @preconcurrency CXProviderDelegate {
 
     func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
         svart = true
-        try? AVAudioSession.sharedInstance().setCategory(.playAndRecord, mode: .voiceChat)
+        // Uten .allowBluetooth går lyden til ørehøyttaleren selv om headsett er koblet til (Tor 24.12.2026)
+        try? AVAudioSession.sharedInstance().setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetooth])
         action.fulfill()
     }
 
