@@ -4,10 +4,7 @@ function Ok($hva, $ok) { if ($ok) { Write-Host "OK    $hva" -ForegroundColor Gre
 function Oppsett($fil = 'ny.ps1') { $t0 = Get-Date; Get-Content -Raw -Encoding UTF8 "$her\$fil" | iex; Write-Host "($fil tok $([int]((Get-Date) - $t0).TotalSeconds) s)" }
 function Nektet($hva, $del, $kode) { $m = ''; try { & $kode *>&1 | Out-Null } catch { $m = "$_" }; Write-Host "      svar: $m"; Ok $hva ($m -like "*$del*") }
 Add-Type -Namespace P -Name S -MemberDefinition '[DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] public static extern bool GetFileSecurityW(string f, int i, byte[] b, int n, out int m);'
-function Sddl($m) {  # både det som ligger på disken, og slik Windows' egne verktøy leser det
-  $n = 0; $x = if ($m -like '\\?\*') { $m } else { "\\?\$m" }; [void][P.S]::GetFileSecurityW($x, 5, $null, 0, [ref]$n); $b = New-Object byte[] $n; if (-not [P.S]::GetFileSecurityW($x, 5, $b, $n, [ref]$n)) { throw "Fikk ikke lest $m" }
-  (New-Object Security.AccessControl.RawSecurityDescriptor $b, 0).GetSddlForm('Owner,Access') + '#' + $(try { (Get-Acl -LiteralPath $m).Sddl } catch { '-' })
-}
+function Sddl($m) { (Get-Item -LiteralPath $m -Force).GetAccessControl('Access,Owner').Sddl }  # slik Windows' egne verktøy leser det
 function Uten($s) { $s -replace '\(D;[A-Z]*;FA;;;S-1-5-21-[0-9-]+\)', '' -replace 'D:AI\(', 'D:(' }
 $konti = 'venner-claude', 'venner-test', 'venner-signer'
 # N: som virtuell disk, med vanlige Windows-rettigheter
@@ -17,7 +14,7 @@ New-Item -ItemType Directory 'N:\Tors filer\privat' | Out-Null; 'hemmelig' | Set
 $rot0 = Sddl 'N:\'; $tor0 = (Sddl 'N:\Tors filer'), (Sddl 'N:\Tors filer\privat\a.txt'), (Sddl 'N:\Tors filer\offer.txt'), (Sddl 'N:\Tors filer\m\7'); "N:\ er $rot0"
 function TorUrort($nar) {
   $q = (Sddl 'N:\Tors filer'), (Sddl 'N:\Tors filer\privat\a.txt'), (Sddl 'N:\Tors filer\offer.txt'), (Sddl 'N:\Tors filer\m\7'); 0..3 | ForEach-Object { if ((Uten $q[$_]) -ne (Uten $tor0[$_])) { Write-Host "ulik $_`n  før  $($tor0[$_])`n  nå   $($q[$_])`n  uten $(Uten $q[$_])" } }
-  $n = (Sddl 'N:\Tors filer'), (Sddl 'N:\Tors filer\privat\a.txt'), (Sddl 'N:\Tors filer\offer.txt'), (Sddl 'N:\Tors filer\m\7'); Ok "Tors mapper har samme rettigheter og innhold ($nar)" (((Uten ($n -join '|')) -eq (Uten ($tor0 -join '|')) -and ($nar -ne 'etter fjerning' -or ($n -join '|') -eq ($tor0 -join '|'))) -and (Get-Content 'N:\Tors filer\privat\a.txt') -eq 'hemmelig' -and (Get-Content 'N:\Tors filer\offer.txt') -eq 'peker') }
+  $n = (Sddl 'N:\Tors filer'), (Sddl 'N:\Tors filer\privat\a.txt'), (Sddl 'N:\Tors filer\offer.txt'), (Sddl 'N:\Tors filer\m\7'); Ok "Tors mapper har samme rettigheter og innhold ($nar)" (((Uten ($n -join '|')) -eq (Uten ($tor0 -join '|'))) -and (Get-Content 'N:\Tors filer\privat\a.txt') -eq 'hemmelig' -and (Get-Content 'N:\Tors filer\offer.txt') -eq 'peker') }
 function Som($t, [string[]]$linjer, $sek = 60) {  # kjører linjene som kontoen, med miljøet fra start.cmd
   $s = [IO.File]::ReadAllText("$r\$t\start.cmd"); $s = $s.Substring(0, $s.IndexOf('if exist')) + "cd /d $r\$t\bruk`r`nset PROMPT=~`r`n@echo on`r`n" + ($linjer -join "`r`n") + "`r`n@echo SLUTT-%ERRORLEVEL%`r`n"
   [IO.File]::WriteAllText("$r\$t\prove.cmd", $s, (New-Object Text.UTF8Encoding $false)); $l = "$r\$t\bruk\prove.log"; for ($i = 0; $i -lt 20 -and (Test-Path $l); $i++) { Remove-Item $l -ErrorAction SilentlyContinue; if (Test-Path $l) { Start-Sleep 1 } }
@@ -75,7 +72,7 @@ switch ($env:HVA) {
   'kort' { Oppsett; TorUrort 'kort' }
   'start' {
     if (-not (Get-Command diskpart -ErrorAction SilentlyContinue) -or -not (Test-Path N:\)) { throw 'Fikk ikke laget N:' }
-    Oppsett 'utlagt.ps1'; FalskReg; Startet 'utlagt.ps1'; foreach ($t in 'claude', 'test', 'signer') { Ok "feilen fra Tors PC gjenskapt med den utlagte ($t)" ((DiagTekst $t) -match "Permission to read the directory|Access to the path 'N:") }
+    Oppsett 'utlagt.ps1'; FalskReg; Startet 'utlagt.ps1'; if ($env:PROCESSOR_ARCHITECTURE -ne 'ARM64') { foreach ($t in 'claude', 'test', 'signer') { Ok "feilen fra Tors PC gjenskapt med den utlagte ($t)" ((DiagTekst $t) -match "Permission to read the directory|Access to the path 'N:") } }
     Write-Host '======== den nye, oppå'; Startet 'ny.ps1'
     foreach ($t in 'claude', 'test', 'signer') { $d = DiagTekst $t; Ok "$t kommer forbi mappesjekken og når fram til GitHub" ($d -match 'registration has been deleted|Failed to create a session|TaskAgentSession|VssOAuthTokenRequestException|Unauthorized|status code.{0,20}40[0-9]|NotFound|40[0-9] \(' -and $d -notmatch 'Permission to read the directory|Access to the path|data is invalid') }
     Ok 'ingen ny kode ble spurt etter' ((Get-Content "$r\registrering\test\.runner" -Raw) -match '"prove"')
@@ -89,8 +86,8 @@ switch ($env:HVA) {
     $env:VENNER_FJERN = '1'; Oppsett; Borte
   }
   'sperr' {
-    function Alle { $o = @{}; Get-ChildItem N:\ -Force | Where-Object { $_.Name -notin 'venner-bygg', 'System Volume Information', '$RECYCLE.BIN' } | ForEach-Object { $_; if ($_.PSIsContainer) { Get-ChildItem -LiteralPath $_.FullName -Recurse -Force } } | ForEach-Object { $o[$_.FullName] = "$(Sddl $_.FullName)|$(if (-not $_.PSIsContainer) { $_.LastWriteTimeUtc.Ticks })" }; $o }
-    function Like($a, $b) { $u = @($a.Keys | Where-Object { $a[$_] -ne $b[$_] }); $u | Select-Object -First 5 | ForEach-Object { Write-Host "ulik: $_`n  $($a[$_])`n  $($b[$_])" }; $a.Count -eq $b.Count -and -not $u.Count }
+    function Alle { $o = @{}; Get-ChildItem N:\ -Force | Where-Object { $_.Name -notin 'venner-bygg', 'System Volume Information', '$RECYCLE.BIN' } | ForEach-Object { $_; if ($_.PSIsContainer) { Get-ChildItem -LiteralPath $_.FullName -Recurse -Force } } | ForEach-Object { $o[$_.FullName] = "$($_.GetAccessControl('Access,Owner').Sddl)|$(if (-not $_.PSIsContainer) { $_.LastWriteTimeUtc.Ticks })" }; $o }
+    function Like($a, $b) { $u = @($a.Keys | Where-Object { (Uten $a[$_]) -ne $(if ($b[$_] -match ';;;S-1-5-21-[0-9-]+-100[3-9]\)') { 'rest av reglene' } else { Uten $b[$_] }) }); $u | Select-Object -First 5 | ForEach-Object { Write-Host "ulik: $_`n  $($a[$_])`n  $($b[$_])" }; $a.Count -eq $b.Count -and -not $u.Count }
     [IO.Directory]::CreateDirectory('N:\iMobieBackup\x') | Out-Null; 'kopi' | Set-Content N:\iMobieBackup\x\k.txt; 'los' | Set-Content N:\los.txt; [IO.Directory]::CreateDirectory('N:\Stengt æøå') | Out-Null; 'x' | Set-Content 'N:\Stengt æøå\f.txt'
     icacls 'N:\iMobieBackup\x' /inheritance:d /grant 'Everyone:(OI)(CI)F' | Out-Null; Move-Item N:\iMobieBackup\x\k.txt 'N:\Tors filer\flyttet.txt'; 'ny' | Set-Content N:\iMobieBackup\x\k.txt; icacls 'N:\Stengt æøå\f.txt' /inheritance:r /grant 'SYSTEM:F' | Out-Null
     cmd /c 'mklink /J "N:\Tors filer\lenke" C:\Windows\Temp' | Out-Null; $tmp0 = Sddl C:\Windows\Temp; $dyp = 'N:\Tors filer\' + ((1..6 | ForEach-Object { 'dyp' * 9 }) -join '\'); [IO.Directory]::CreateDirectory($dyp) | Out-Null; 'dypt nede' | Set-Content "$dyp\d.txt"

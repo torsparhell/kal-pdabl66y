@@ -135,11 +135,11 @@ namespace Venner { public static class Sikring3 {
   }
 } }
 '@ }
-  if (-not ('Venner.Sperr3' -as [type])) { Add-Type -TypeDefinition @'
+  if (-not ('Venner.Sperr4' -as [type])) { Add-Type -TypeDefinition @'
 using System; using System.Collections.Generic; using System.ComponentModel; using System.Diagnostics; using System.Runtime.InteropServices; using System.Security.AccessControl; using System.Security.Principal;
 // Legger én nekt-regel for hver av kontoene våre først i lista på hver fil og mappe, eller tar dem bort igjen. Alle andre regler, eieren og arven blir
 // stående nøyaktig som de var. Regelen må stå på hver fil: Windows lar alle gå rett til en fil med kjent navn, også gjennom en stengt mappe.
-namespace Venner { public class Sperr3 {
+namespace Venner { public class Sperr4 {
   [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode, Pack = 4)] struct FD { public uint A; public long T1, T2, T3; public uint S1, S2, Tag, R1; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string N; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 14)] public string K; }
   [StructLayout(LayoutKind.Sequential, Pack = 4)] struct TP { public int C; public long L; public int A; }
   [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr FindFirstFileExW(string f, int l, out FD d, int s, IntPtr z, int x);
@@ -153,9 +153,12 @@ namespace Venner { public class Sperr3 {
   [DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(IntPtr p, int a, out IntPtr t);
   [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool LookupPrivilegeValueW(string s, string n, out long l);
   [DllImport("advapi32.dll", SetLastError = true)] static extern bool AdjustTokenPrivileges(IntPtr t, bool d, ref TP n, int l, IntPtr p, IntPtr r);
+  [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern int GetNamedSecurityInfoW(string f, int t, int i, IntPtr o, IntPtr g, out IntPtr d, IntPtr s, out IntPtr sd);
+  [DllImport("advapi32.dll")] static extern int GetSecurityDescriptorLength(IntPtr sd);
+  [DllImport("kernel32.dll")] static extern IntPtr LocalFree(IntPtr p);
   const int ALT = 0x1F01FF; const AceFlags NED = AceFlags.ContainerInherit | AceFlags.ObjectInherit; static readonly IntPtr UGYLDIG = new IntPtr(-1);
   public long Sett, Endret, Feilet; public List<string> Feil = new List<string>(); readonly SecurityIdentifier[] sider; readonly bool legg; readonly Stopwatch ur = Stopwatch.StartNew(); long sist;
-  public Sperr3(string[] s, bool paa) {
+  public Sperr4(string[] s, bool paa) {
     sider = Array.ConvertAll(s, x => new SecurityIdentifier(x)); legg = paa; IntPtr t; if (!OpenProcessToken(GetCurrentProcess(), 0x28, out t)) return;
     foreach (var n in new[] { "SeBackupPrivilege", "SeRestorePrivilege" }) { var p = new TP(); p.C = 1; p.A = 2; if (LookupPrivilegeValueW(null, n, out p.L)) AdjustTokenPrivileges(t, false, ref p, 0, IntPtr.Zero, IntPtr.Zero); } CloseHandle(t);
   }
@@ -163,7 +166,7 @@ namespace Venner { public class Sperr3 {
   void Galt(string s, int e) { Galt(s, new Win32Exception(e).Message); }
   bool Vaar(CommonAce q) { return q != null && q.AceQualifier == AceQualifier.AccessDenied && q.AccessMask == ALT && Array.IndexOf(sider, q.SecurityIdentifier) >= 0; }
   // Lenken selv åpnes, aldri det den peker på. Bare lista over rettigheter røres, og innholdet leses ikke
-  void En(string sti, AceFlags flagg) {
+  void En(string sti, AceFlags flagg, bool topp = false) {
     Sett++; if (ur.ElapsedMilliseconds - sist > 5000) { sist = ur.ElapsedMilliseconds; Console.WriteLine("    " + Sett.ToString("N0") + " filer og mapper så langt"); }
     var h = CreateFileW(sti, 0x60000, 7, IntPtr.Zero, 3, 0x02200000, IntPtr.Zero); if (h == UGYLDIG) { int e = Marshal.GetLastWin32Error(); if (e != 2 && e != 3) Galt(sti, e); return; }
     try {
@@ -171,26 +174,31 @@ namespace Venner { public class Sperr3 {
       var sd = new RawSecurityDescriptor(b, 0); var a = sd.DiscretionaryAcl; if (a == null) { if (legg) Galt(sti, "har ingen liste over rettigheter, ikke rørt"); return; }
       int har = 0, vaare = 0; foreach (var x in a) if (Vaar(x as CommonAce)) { vaare++; if ((((CommonAce)x).AceFlags & ~AceFlags.Inherited) == flagg) har++; }
       if (legg ? har == sider.Length && vaare == har : vaare == 0) return;
-      // Mange eldre mapper mangler merket som sier at de arver. Da tolker Windows' egne verktøy en ny regel som at arven er brutt. Merket settes derfor sammen
-      // med reglene. Rekkefølgen på kontoene viser at det var vi som satte det, så det forsvinner igjen når reglene tas bort.
-      const ControlFlags ARV = ControlFlags.DiscretionaryAclAutoInherited, KREV = ControlFlags.DiscretionaryAclAutoInheritRequired; bool satt = false, funnet = false;
-      foreach (var x in a) { var q = x as CommonAce; if (Vaar(q)) { satt = sider.Length > 1 && q.SecurityIdentifier == sider[0]; funnet = true; break; } }
-      if (!funnet) satt = (sd.ControlFlags & (ARV | ControlFlags.DiscretionaryAclProtected)) == 0;
+      const ControlFlags ARV = ControlFlags.DiscretionaryAclAutoInherited; bool gammel = (sd.ControlFlags & (ARV | ControlFlags.DiscretionaryAclProtected)) == 0;
+      // Eldre filer mangler merking av hvilke regler som er arvet, og Windows regner det ut fra mappa over hver gang. Med en ny regel går ikke regnestykket
+      // opp, og arven ser brutt ut. Derfor lagres Windows' eget svar sammen med regelen, før mappa over er endret (Tre tar innholdet først). Tilgangen er den samme.
+      if (legg && gammel && vaare == 0 && !topp) {
+        IntPtr l, p; if (GetNamedSecurityInfoW(sti, 1, 4, IntPtr.Zero, IntPtr.Zero, out l, IntPtr.Zero, out p) == 0) {
+          var v = new byte[GetSecurityDescriptorLength(p)]; Marshal.Copy(p, v, 0, v.Length); LocalFree(p); var vist = new RawSecurityDescriptor(v, 0);
+          if (vist.DiscretionaryAcl != null && (vist.ControlFlags & ControlFlags.DiscretionaryAclProtected) == 0) { sd = vist; a = sd.DiscretionaryAcl; sd.SetFlags(sd.ControlFlags | ARV); }
+        }
+      }
       for (int i = a.Count - 1; i >= 0; i--) if (Vaar(a[i] as CommonAce)) a.RemoveAce(i);
-      if (legg) for (int i = 0; i < sider.Length; i++) a.InsertAce(0, new CommonAce(flagg, AceQualifier.AccessDenied, ALT, sider[satt ? sider.Length - 1 - i : i], false, null));
-      var f = sd.ControlFlags; if (satt) f = legg ? f | ARV : f & ~ARV; if ((f & ARV) != 0) f |= KREV; sd.SetFlags(f);
+      if (legg) foreach (var s in sider) a.InsertAce(0, new CommonAce(flagg, AceQualifier.AccessDenied, ALT, s, false, null));
+      if ((sd.ControlFlags & ARV) != 0) sd.SetFlags(sd.ControlFlags | ControlFlags.DiscretionaryAclAutoInheritRequired); // ellers glemmer Windows merket
       b = new byte[sd.BinaryLength]; sd.GetBinaryForm(b, 0); if (SetKernelObjectSecurity(h, 4, b)) Endret++; else Galt(sti, Marshal.GetLastWin32Error());
     } catch (Exception e) { Galt(sti, e.Message); } finally { CloseHandle(h); }
   }
-  public void Nye(string disk) { En(@"\\?\" + disk, NED | AceFlags.InheritOnly); } // gjelder bare det som lages øverst på disken senere
+  public void Nye(string disk) { En(@"\\?\" + disk, NED | AceFlags.InheritOnly, true); } // gjelder bare det som lages øverst på disken senere
   public void Tre(string sti, bool mappe) {
-    sti = @"\\?\" + sti; En(sti, mappe ? NED : AceFlags.None); if (!mappe) return; var ko = new Stack<string>(); ko.Push(sti);
+    sti = @"\\?\" + sti; if (!mappe) { En(sti, AceFlags.None); return; } var ko = new Stack<KeyValuePair<string, bool>>(); ko.Push(new KeyValuePair<string, bool>(sti, false));
     while (ko.Count > 0) {
-      var m = ko.Pop(); FD d; var h = FindFirstFileExW(m + @"\*", 1, out d, 0, IntPtr.Zero, 2); if (h == UGYLDIG) { int e = Marshal.GetLastWin32Error(); if (e != 2 && e != 3) Galt(m, e); continue; }
+      var k = ko.Pop(); var m = k.Key; if (k.Value) { En(m, NED); continue; } ko.Push(new KeyValuePair<string, bool>(m, true)); // mappa selv kommer etter innholdet
+      FD d; var h = FindFirstFileExW(m + @"\*", 1, out d, 0, IntPtr.Zero, 2); if (h == UGYLDIG) { int e = Marshal.GetLastWin32Error(); if (e != 2 && e != 3) Galt(m, e); continue; }
       try {
         do {
           if (d.N == "." || d.N == "..") continue; bool er = (d.A & 0x10) != 0, lenke = (d.A & 0x400) != 0 && (d.Tag & 0x20000000) != 0; var s = m + @"\" + d.N;
-          En(s, er ? NED : AceFlags.None); if (er && !lenke) ko.Push(s);
+          if (er && !lenke) ko.Push(new KeyValuePair<string, bool>(s, false)); else En(s, er ? NED : AceFlags.None);
         } while (FindNextFileW(h, out d));
         int e2 = Marshal.GetLastWin32Error(); if (e2 != 18) Galt(m, e2);
       } finally { FindClose(h); }
@@ -203,12 +211,12 @@ namespace Venner { public class Sperr3 {
     if (-not $sider.Count) { return }
     foreach ($d in Datadisker) {
       $disk = "$($d.DeviceID)\"; if ($d.FileSystem -notin 'NTFS', 'ReFS') { Write-Host "  $disk har filsystemet $($d.FileSystem) og kan ikke stenges." -ForegroundColor Yellow; continue }
-      $liste = @(Andre $disk); $alt = @(New-Object Venner.Sperr3 $sider, $paa); if ($paa) { $alt[0].Nye($disk) }
+      $liste = @(Andre $disk); $alt = @()
       foreach ($x in $liste) {
         if ("$Rot\" -like "$($x.FullName)\*") { Write-Host "  $($x.FullName) inneholder byggemappa og hoppes over." -ForegroundColor Yellow; continue }
-        $s = New-Object Venner.Sperr3 $sider, $paa; Write-Host "  $($x.FullName)"; $s.Tre($x.FullName, [bool]($x.PSIsContainer -and -not (($x.Attributes -band [IO.FileAttributes]::ReparsePoint) -and $x.LinkType))); $alt += $s
+        $s = New-Object Venner.Sperr4 $sider, $paa; Write-Host "  $($x.FullName)"; $s.Tre($x.FullName, [bool]($x.PSIsContainer -and -not (($x.Attributes -band [IO.FileAttributes]::ReparsePoint) -and $x.LinkType))); $alt += $s
       }
-      if (-not $paa) { $s = New-Object Venner.Sperr3 $sider, $false; $s.Nye($disk); $alt += $s }
+      $s = New-Object Venner.Sperr4 $sider, $paa; $s.Nye($disk); $alt += $s
       $n = ($alt | Measure-Object Sett -Sum).Sum; $e = ($alt | Measure-Object Endret -Sum).Sum; $f = ($alt | Measure-Object Feilet -Sum).Sum; Write-Host "  ${disk}: $n filer og mapper sett, $e endret, $f lot seg ikke endre."
       $alt | ForEach-Object { $_.Feil } | Select-Object -First 10 | ForEach-Object { Write-Host "    $_" -ForegroundColor Yellow }
     }
