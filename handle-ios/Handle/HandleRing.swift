@@ -31,7 +31,7 @@ enum HandleRing {
         if let token = await HandleOppsett.tilgang?() {
             var r = URLRequest(url: Supabase.url.appendingPathComponent("rest/v1/config")
                 .appending(queryItems: [URLQueryItem(name: "id", value: "eq.handle_butikker"), URLQueryItem(name: "select", value: "tekst")]))
-            r.setValue(Supabase.anonKey, forHTTPHeaderField: "apikey")
+            r.setValue(Supabase.nokkel, forHTTPHeaderField: "apikey")
             r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
             r.timeoutInterval = 6
             if let (data, _) = try? await URLSession.shared.data(for: r),
