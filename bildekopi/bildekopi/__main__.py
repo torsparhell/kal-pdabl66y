@@ -38,6 +38,7 @@ class Kjoring:
         self.o, self.logg = o, logg
         self.nye = self.feilet = self.uleselige = self.behandlet = 0
         self.sist_status = 0
+        self.sist_meldt = -1e9
         self.status = {"kode": "feil", "icloud": None, "mangler": None}
 
     def kjor(self):
@@ -230,6 +231,9 @@ class Kjoring:
     def _skriv_status(self, gaar=False, merknad=""):
         self.sist_status = time.monotonic()
         t, s = self.lager.tall(), self.status
+        if gaar and s["mangler"] and self.sist_status - self.sist_meldt > 3600:      # første runde tar mange timer: vakta skal se at den går
+            self.sist_meldt = self.sist_status
+            vakt.meld(self.o, s | t | {"kode": "delvis", "nye": self.nye})
         vis = lambda n: "?" if n is None else f"{n:,}".replace(",", " ")
         linjer = [f"Bildekopi {VERSJON} – {datetime.now():%d.%m.%Y kl. %H:%M}", "",
                   ("Kopierer nå. " + merknad).strip() if gaar else FORKLARING[s["kode"]], "",

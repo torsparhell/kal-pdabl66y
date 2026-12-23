@@ -122,6 +122,7 @@ class Kopiering(Grunn):
         self.kjor()
         lagre(self.kilde / "a.JPG", jpg(fyll=b"redigert"), 1_700_000_500)
         self.assertEqual(self.kjor()["kopi"], 2)
+        self.assertEqual([m["kode"] for m in self.meldt], ["delvis", "ok"] * 2)       # vakta får vite at den går, ikke bare at den er ferdig
         self.assertEqual(self.kopier(), {"2024/07/a.JPG": jpg(), "2024/07/a (2).JPG": jpg(fyll=b"redigert")})
 
     def test_samme_navn_og_samme_innhold(self):
