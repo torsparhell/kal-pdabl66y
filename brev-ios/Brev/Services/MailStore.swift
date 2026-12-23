@@ -1664,6 +1664,30 @@ final class MailStore: ObservableObject {
         samtaleTillegg += nye.map { var i = $0; i.preview = PreviewDisk.get(i); return i }
     }
 
+    /// Tidligere e-poster i samtalen som ligger i søkeindeksen på telefonen, uten å spørre serveren. Da er samtalen hel med en
+    /// gang den åpnes, i stedet for at de eldre dyttes inn etterpå (Tor 23.12.2026)
+    func eldreFraIndeksen(_ item: MailItem) async {
+        for _ in 0..<3 {   // de som blir funnet, kan vise til enda eldre
+            let tråd = thread(for: item)
+            let kjente = Set(tråd.compactMap { $0.info.messageId?.description })
+            var mangler = Set<String>()
+            for t in tråd {
+                for mid in (t.info.references ?? []).map(\.description) + [t.info.inReplyTo?.description].compactMap({ $0 })
+                where !mid.isEmpty && !kjente.contains(mid) { mangler.insert(mid) }
+            }
+            guard !mangler.isEmpty else { return }
+            let funnet = await indeks.posterISamtale(messageIDer: Array(mangler), konto: item.accountID)
+            let finnes = Set(samtaleTillegg.map(\.id)), iKø = queuedItemIDs
+            var sett = Set<String>()
+            let nye = funnet.filter { f in
+                guard !finnes.contains(f.id), !iKø.contains(f.id), !f.erKladd else { return false }
+                return sett.insert(f.info.messageId?.description ?? f.id).inserted
+            }
+            guard !nye.isEmpty else { return }
+            samtaleTillegg += nye.map { var i = $0; i.preview = PreviewDisk.get(i); return i }
+        }
+    }
+
     /// Henter Sendt i bakgrunnen (uten lastevisning), så egne svar kommer med i samtalen
     /// Hentes på nytt når den er over halvannet minutt gammel, så svar du har sendt fra andre
     /// programmer (Spark, Gmail) også kommer med i samtalen (Tor 2.12.2026)

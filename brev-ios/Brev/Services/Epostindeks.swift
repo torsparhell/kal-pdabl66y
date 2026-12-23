@@ -596,6 +596,15 @@ final class Epostindeks: @unchecked Sendable {
         return alle.filter { kontoer.contains($0.accountID) }
     }
 
+    /// Tidligere e-poster i en samtale. Aldri slettede, søppelpost eller kladder
+    func posterISamtale(messageIDer: [String], konto: UUID) async -> [MailItem] {
+        let nøkler = messageIDer.prefix(100).compactMap { Søketreff.messageID($0).map { "m:" + $0 } }
+        guard !nøkler.isEmpty else { return [] }
+        let spørsmål = nøkler.map { _ in "?" }.joined(separator: ",")
+        return await items("konto=? AND rolle NOT IN ('trash','junk','drafts') AND dok IN (SELECT id FROM dok WHERE nokkel IN (\(spørsmål)))",
+                           [.tekst(konto.uuidString)] + nøkler.map { .tekst($0) })
+    }
+
     /// Alle som har sendt e-post, med antall, siste dato og navnet de oftest bruker. Navnene pakkes ut litt om gangen, så et
     /// søk aldri venter på dette
     func avsendere() async -> [(adresse: String, navn: String?, antall: Int, sist: Date)] {

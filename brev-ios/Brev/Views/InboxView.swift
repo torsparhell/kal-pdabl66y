@@ -847,8 +847,10 @@ struct InboxView: View {
             .onAppear {
                 mail.ensurePreview(item)
                 if isSearchActive { mail.ensureUtdrag(item) }
+                // Siden gjøres ferdig før du trykker (Tor 23.12.2026)
+                if mail.scope != .folder(.drafts) { Apneklar.delt.synlig(item, fraSok: isSearchActive, mail: mail) }
             }
-            .onDisappear { mail.dropPreview(item) }
+            .onDisappear { mail.dropPreview(item); Apneklar.delt.borte(item) }
             .background {
                 if mail.scope != .folder(.drafts) && !deltVisning {
                     NavigationLink(value: item) { EmptyView() }.opacity(0)
@@ -1283,6 +1285,8 @@ struct InboxView: View {
         // Et nyere varseltrykk har tatt over: la det bestemme hva som vises
         guard !Task.isCancelled, notifications.openItemID == id else { return }
         if let item {
+            await Apneklar.delt.klargjørFør(item, mail: mail)
+            guard !Task.isCancelled, notifications.openItemID == id else { return }
             path = [item]
             varselÅpnet = Date()
         }

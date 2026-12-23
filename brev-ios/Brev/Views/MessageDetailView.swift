@@ -51,6 +51,41 @@ struct MessageDetailView: View {
     @State private var holderMål = false
     @State private var hold = Samtalehold()
 
+    // Hele siden vises i ett (Tor 23.12.2026, se Apneklar)
+    /// Alt er på plass, og siden vises
+    @State private var klar = false
+    @State private var lastet = false
+    /// Samtalen og innholdet er hentet; da mangler bare at nettvisningene er tegnet
+    @State private var forberedt = false
+    @State private var nettKlare: Set<String> = []
+    @State private var visHjul = false
+    /// Vedleggskortet øverst: bestemt når siden vises, så det ikke dukker opp og skyver på teksten. nil = etter samtalen
+    @State private var visSamlet: Bool?
+    /// Eldre e-poster som ble funnet etter at siden ble vist
+    @State private var eldreVenter: [MailItem] = []
+    @State private var etterGjort: Set<String> = []
+
+    init(itemID: String, start: MailItem? = nil, fraSok: Bool = false, compose: Binding<ComposeContext?>, path: Binding<[MailItem]>) {
+        self.itemID = itemID
+        self.start = start
+        self.fraSok = fraSok
+        _compose = compose
+        _path = path
+        // Gjort klar mens raden sto i lista: alt er med i første bilde
+        guard let start, let side = Apneklar.delt.side(itemID, fraSok: fraSok) else { return }
+        _item = State(initialValue: start)
+        _thread = State(initialValue: side.thread)
+        _messages = State(initialValue: side.messages)
+        _expanded = State(initialValue: side.expanded)
+        _mål = State(initialValue: side.mål)
+        _holderMål = State(initialValue: !side.bareSvar)
+        _visEldre = State(initialValue: !side.bareSvar)
+        _visSamlet = State(initialValue: Reaksjon.utenReaksjoner(side.thread).count > 1)
+        _forberedt = State(initialValue: true)
+        // Åpnes samtalen på et kort lenger ned, vises siden først når den er rullet dit (noen hundredeler), så den ikke hopper
+        _klar = State(initialValue: side.bareSvar || Reaksjon.utenReaksjoner(side.thread).first?.id == side.mål)
+    }
+
     /// Samtalen uten reaksjonene – de vises som merker under e-posten de hører til (Tor 6.12.2026)
     private var kortene: [MailItem] { Reaksjon.utenReaksjoner(thread) }
     /// Signaturen samtalen sist ble regnet ut for (leses ikke i body, så den tegner ikke noe på nytt)
@@ -133,7 +168,7 @@ struct MessageDetailView: View {
                             .padding(.bottom, 4)
 
                         // Alle vedleggene i samtalen på ett sted, og om de ligger i møtet (Tor 9.12.2026)
-                        if kortene.count > 1 {
+                        if visSamlet ?? (kortene.count > 1) {
                             SamtaleVedlegg(samtale: kortene) { del in
                                 holderMål = false
                                 withAnimation(.snappy) {
@@ -172,6 +207,10 @@ struct MessageDetailView: View {
                                         compose: $compose,
                                         addingEvent: $addingEvent,
                                         previewURL: $previewURL,
+                                        nettKlar: {
+                                            nettKlare.insert(mailItem.id)
+                                            sjekkKlar()
+                                        },
                                         prøvIgjen: {
                                             errors[mailItem.id] = nil
                                             Task { await loadMessage(mailItem) }
@@ -224,9 +263,13 @@ struct MessageDetailView: View {
                 .coordinateSpace(.named("samtale"))
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in holdMål(proxy) }
             }
+            .opacity(klar ? 1 : 0)
             .background(Theme.readerBackground)
             .onScrollPhaseChange { _, fase in if hold.torRuller(fase) { holderMål = false } }
+            .overlay { if !klar && visHjul { ProgressView() } }
             .task { await load() }
+            // Må teksten hentes fra serveren, vises et hjul midt på siden. Aldri tom side i mer enn åtte sekunder
+            .task { await ventPåKlar() }
             .overlay(alignment: .bottom) {
                 let nye = kortene.filter { nyeSvar.contains($0.id) }
                 if !nye.isEmpty {
@@ -240,9 +283,10 @@ struct MessageDetailView: View {
                 }
             }
             .overlay(alignment: .top) {
-                if visEldre, !eldsteSynlig, antallEldre > 0 {
-                    EldreBoble(antall: antallEldre) {
+                if visEldreBoble {
+                    EldreBoble(antall: antallEldre + eldreVenter.count) {
                         holderMål = false
+                        visEldreSomVenter()
                         withAnimation(.snappy) {
                             proxy.scrollTo(kortene[0].id, anchor: .top)
                             visEldre = false
@@ -251,7 +295,7 @@ struct MessageDetailView: View {
                 }
             }
             .animation(.snappy, value: nyeSvar)
-            .animation(.snappy, value: visEldre)
+            .animation(klar ? .snappy : nil, value: visEldre)
             // Nytt svar i samtalen: rull ned til det
             .onChange(of: mail.outbox.map(\.id)) { old, new in
                 if let added = new.first(where: { !old.contains($0) }) {
@@ -264,6 +308,7 @@ struct MessageDetailView: View {
 
     private var bodyLag1: some View {
         bodyKjerne
+        .onDisappear { Apneklar.delt.kjør() }   // tilbake i lista: siden gjøres klar igjen
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
         .vedleggsvisning($previewURL)   // bilder kan sveipes ned for å lukkes (Tor 6.12.2026)
@@ -344,64 +389,165 @@ struct MessageDetailView: View {
     /// E-postene over den samtalen ble åpnet på
     private var antallEldre: Int { kortene.firstIndex { $0.id == mål } ?? max(0, kortene.count - 1) }
 
+    /// Siden vises først når alt i den er på plass, og ingenting flytter seg etterpå (Tor 23.12.2026, se Apneklar).
+    /// Var den gjort klar i lista, er `klar` sann fra første bilde.
     private func load() async {
-        guard item == nil, let current = mail.item(itemID) ?? start else { return }
+        guard !lastet, let current = mail.item(itemID) ?? start else { return }
+        lastet = true
+        samtaleSignatur = mail.samtaleSignatur()
+        let varm = forberedt
         item = current
-        thread = mail.thread(for: current)
-        // Fra et søk er det treffet du skal se, ellers den nyeste i samtalen (Tor 23.12.2026)
-        let newest = fraSok && !Reaksjon.utenReaksjoner([current]).isEmpty ? current : Reaksjon.utenReaksjoner(thread).last ?? current
-        expanded = [newest.id, current.id]
-        // Bare møtesvar: alle som korte linjer, ingen åpne kort (Tor 16.12.2026)
-        let bareSvar = MailStore.svarOppsummering(Reaksjon.utenReaksjoner(thread)) != nil
-        if bareSvar { expanded = [] }
-        // Samtalen åpnes på den, med boblen «↑ N eldre» øverst (Tor 10.12.2026). holdMål ruller når kortene er lagt ut
-        mål = newest.id
-        holderMål = !bareSvar
-        visEldre = !bareSvar
-        await loadMessage(current)
-        if newest.id != current.id { await loadMessage(newest) }
-
-        // Arkiverte e-poster tidligere i samtalen hentes og legges øverst, som i Spark (Tor 9.12.2026)
-        await mail.hentTidligereISamtale(current)
-        let medArkiv = mail.thread(for: current)
-        if medArkiv.count != thread.count {
-            var uten = Transaction()
-            uten.disablesAnimations = true
-            withTransaction(uten) { thread = medArkiv }   // de eldre ligger over den du åpnet; holdMål holder den på plass
+        if varm {
+            // Noe nytt i samtalen siden siden ble gjort klar?
+            flettInn(mail.thread(for: current))
+            sjekkKlar()
+        } else {
+            await mail.eldreFraIndeksen(current)
+            let hele = mail.thread(for: current)
+            thread = hele
+            let (åpne, nyeste, bareSvar) = Apneklar.åpning(current, hele, fraSok: fraSok)
+            expanded = åpne
+            // Samtalen åpnes på den, med boblen «↑ N eldre» øverst (Tor 10.12.2026). holdMål ruller når kortene er lagt ut
+            mål = nyeste
+            holderMål = !bareSvar
+            visEldre = !bareSvar
+            // De sammenfoldede kortene leses bare fra telefonen, så de kan si hva de er (Tor 2.12.2026)
+            var lagrede: [String: Message] = [:]
+            for t in hele where !åpne.contains(t.id) { if let m = await mail.lagretMelding(for: t) { lagrede[t.id] = m } }
+            messages.merge(lagrede) { gammel, _ in gammel }
+            visSamlet = kortene.count > 1
+            for t in hele where åpne.contains(t.id) { await hentInnhold(t) }
+            forberedt = true
+            sjekkKlar()
         }
 
-        // De andre e-postene i samtalen hentes også (fra telefonen hvis de er lagret), så de
-        // sammenfoldede kortene kan si hva de er (Tor 2.12.2026)
+        // Åpnet = sett: varslene for samtalen fjernes, også når e-posten ikke merkes lest (Tor 7.12.2026)
+        NotificationManager.shared.fjernVarsler(for: thread)
+        // Bildene lagres og hendelser letes fram for det som alt sto på telefonen
+        for t in thread { if let m = messages[t.id] { await etterÅpning(t, m) } }
+
+        // Arkiverte e-poster tidligere i samtalen som ikke fantes på telefonen, hentes fra serveren (Tor 9.12.2026)
+        await mail.hentTidligereISamtale(current)
+        flettInn(mail.thread(for: current))
+
         // Sammenfoldede kort leses bare fra telefonen; fra serveren hentes de først når de åpnes (yt-brev-09).
         // Unntak: kalenderdeler (invitasjon, møtesvar) og reaksjoner – de vises uten at kortet åpnes.
-        let kortIder = Set(Reaksjon.utenReaksjoner(thread).map(\.id))
+        await hentResten()
+        if settings.markReadOnOpen {
+            for t in thread where !t.isSeen && t.folder == "INBOX" { await mail.markSeen(t) }
+        }
+        // Egne svar ligger i Sendt – hent den i bakgrunnen
+        await mail.preloadSentIfNeeded()
+        flettInn(mail.thread(for: current))
+        await hentResten()
+    }
+
+    private func hentResten() async {
+        let kortIder = Set(kortene.map(\.id))
         for t in thread where messages[t.id] == nil {
             if expanded.contains(t.id) || !kortIder.contains(t.id) || MailStore.harKalenderdel(t) {
                 await loadMessage(t)
             } else if let lagret = await mail.lagretMelding(for: t), messages[t.id] == nil {
                 messages[t.id] = lagret
-                mail.lagreBilderVedApning(t, lagret)
-                await mail.scanIfNeeded(t, lagret)
+                await etterÅpning(t, lagret)
             }
         }
+    }
 
-        // Åpnet = sett: varslene for samtalen fjernes, også når e-posten ikke merkes lest (Tor 7.12.2026)
-        NotificationManager.shared.fjernVarsler(for: thread)
-        if settings.markReadOnOpen {
-            for t in thread where !t.isSeen && t.folder == "INBOX" { await mail.markSeen(t) }
+    /// E-poster som ble funnet etter at siden ble vist. Nyere legges nederst. Eldre ville skjøvet på det Tor leser: de
+    /// venter bak boblen «↑ N eldre» øverst til han trykker på den (Tor 23.12.2026)
+    private func flettInn(_ fersk: [MailItem]) {
+        let kjente = Set((thread + eldreVenter).map(\.id))
+        let kjenteMid = Set((thread + eldreVenter).compactMap { $0.info.messageId?.description })
+        let nye = fersk.filter { t in
+            !kjente.contains(t.id) && !(t.info.messageId.map { kjenteMid.contains($0.description) } ?? false)
         }
-        // Egne svar ligger i Sendt – hent den i bakgrunnen og bygg samtalen på nytt
-        await mail.preloadSentIfNeeded()
-        let fuller = mail.thread(for: current)
-        if fuller.count != thread.count {
-            var uten = Transaction()
-            uten.disablesAnimations = true
-            withTransaction(uten) { thread = fuller }
-            if !fraSok, let last = Reaksjon.utenReaksjoner(fuller).last, last.id != newest.id {
-                expanded.insert(last.id)
-                await loadMessage(last)
-            }
+        guard !nye.isEmpty else { return }
+        let nyesteViste = kortene.last?.date ?? .distantPast
+        let eldre = Set(Reaksjon.utenReaksjoner(nye).filter { $0.date <= nyesteViste }.map(\.id))
+        let senere = nye.filter { !eldre.contains($0.id) }
+        var uten = Transaction()
+        uten.disablesAnimations = true
+        withTransaction(uten) {
+            if !senere.isEmpty { thread = (thread + senere).sorted { $0.date < $1.date } }
+            // Den nyeste står åpen, også når den ble funnet etterpå (svaret ditt fra Sendt)
+            if !fraSok, !expanded.isEmpty, let siste = Reaksjon.utenReaksjoner(senere).last { expanded.insert(siste.id) }
+            if !eldre.isEmpty { eldreVenter += nye.filter { eldre.contains($0.id) } }
         }
+    }
+
+    /// Trykk på «↑ N eldre»: de som ventet legges inn, og vedleggene deres vises øverst
+    private func visEldreSomVenter() {
+        guard !eldreVenter.isEmpty else { return }
+        var uten = Transaction()
+        uten.disablesAnimations = true
+        withTransaction(uten) {
+            thread = (thread + eldreVenter).sorted { $0.date < $1.date }
+            eldreVenter = []
+            visSamlet = nil
+        }
+        Task { await hentResten() }
+    }
+
+    private func ventPåKlar() async {
+        guard !klar else { return }
+        try? await Task.sleep(for: .milliseconds(500))
+        visHjul = true
+        for _ in 0..<75 {
+            if klar || Task.isCancelled { return }
+            try? await Task.sleep(for: .milliseconds(100))
+            sjekkKlar()
+        }
+        if !Task.isCancelled { vis() }
+    }
+
+    private var visEldreBoble: Bool {
+        guard klar else { return false }
+        if !eldreVenter.isEmpty { return true }
+        return visEldre && !eldsteSynlig && antallEldre > 0
+    }
+
+    /// Alt i de åpne kortene er klart: siden vises i ett
+    private func sjekkKlar() {
+        guard !klar, forberedt else { return }
+        for t in kortene where expanded.contains(t.id) {
+            if errors[t.id] != nil { continue }
+            guard let m = messages[t.id] else { return }
+            if HTMLView.html(t, m) != nil, !nettKlare.contains(t.id) { return }
+        }
+        guard holderMål, kortene.first?.id != mål else { return vis() }
+        // holdMål har nettopp rullet til kortet: la det tegnes først
+        Task {
+            try? await Task.sleep(for: .milliseconds(40))
+            vis()
+        }
+    }
+
+    private func vis() {
+        guard !klar else { return }
+        var uten = Transaction()
+        uten.disablesAnimations = true
+        withTransaction(uten) { klar = true }
+    }
+
+    /// Henter teksten i en e-post uten å starte noe mer
+    private func hentInnhold(_ target: MailItem) async {
+        guard messages[target.id] == nil else { return }
+        do {
+            let loaded = try await mail.message(for: target)
+            // HTML-en med bildene bygges utenfor hovedtråden før kortet tegnes (yt-brev-08)
+            await MessageCard.forvarm(target, loaded)
+            messages[target.id] = loaded
+        } catch {
+            guard !Task.isCancelled, !KalenderFeil.avbrutt(error) else { return }   // du gikk ut av e-posten: ikke en feil
+            errors[target.id] = MailStore.describe(error)
+        }
+    }
+
+    private func etterÅpning(_ target: MailItem, _ message: Message) async {
+        guard etterGjort.insert(target.id).inserted else { return }
+        mail.lagreBilderVedApning(target, message)
+        await mail.scanIfNeeded(target, message)
     }
 
     /// Nye e-poster i samtalen etter at den ble åpnet (push, oppdatering): legges inn nederst, åpne,
@@ -409,8 +555,11 @@ struct MessageDetailView: View {
     /// E-poster som forsvinner fra lista (arkivert et annet sted) blir stående til du går ut.
     private func oppdaterSamtalen() async {
         guard let item, !thread.isEmpty else { return }
-        let kjente = Set(thread.map(\.id))
-        let kjenteMid = Set(thread.compactMap { $0.info.messageId?.description })
+        // Eldre e-poster skyver ikke på det Tor leser: de venter bak boblen øverst
+        let nyest = kortene.last?.date ?? .distantPast
+        flettInn(mail.thread(for: item).filter { $0.date <= nyest })
+        let kjente = Set((thread + eldreVenter).map(\.id))
+        let kjenteMid = Set((thread + eldreVenter).compactMap { $0.info.messageId?.description })
         let tilkomne = mail.thread(for: item).filter { t in
             !kjente.contains(t.id) && !(t.info.messageId.map { kjenteMid.contains($0.description) } ?? false)
         }
@@ -429,18 +578,8 @@ struct MessageDetailView: View {
     }
 
     private func loadMessage(_ target: MailItem) async {
-        guard messages[target.id] == nil else { return }
-        do {
-            let loaded = try await mail.message(for: target)
-            // HTML-en med bildene bygges utenfor hovedtråden før kortet tegnes; hjulet står til den er klar (yt-brev-08)
-            await MessageCard.forvarm(target, loaded)
-            messages[target.id] = loaded
-            mail.lagreBilderVedApning(target, loaded)
-            await mail.scanIfNeeded(target, loaded)
-        } catch {
-            guard !Task.isCancelled, !KalenderFeil.avbrutt(error) else { return }   // du gikk ut av e-posten: ikke en feil
-            errors[target.id] = MailStore.describe(error)
-        }
+        await hentInnhold(target)
+        if let m = messages[target.id] { await etterÅpning(target, m) }
     }
 
     private func toggle(_ target: MailItem) {
@@ -700,6 +839,8 @@ private struct MessageCard: View {
     @Binding var compose: ComposeContext?
     @Binding var addingEvent: EventDraft?
     @Binding var previewURL: URL?
+    /// Teksten er ferdig lastet, målt og synlig
+    var nettKlar: (() -> Void)? = nil
     /// «Prøv igjen» når e-posten ikke lot seg hente (gk-brev-2-07)
     var prøvIgjen: (() -> Void)? = nil
     let onToggle: () -> Void
@@ -1011,7 +1152,7 @@ private struct MessageCard: View {
                              },
                              rydd: !visOriginal, onRyddet: { if $0 { ryddet = true } },
                              onBilde: { src in Task { if let fil = await BildeFil.lagre(src) { previewURL = fil } } },
-                             height: $webHeight)
+                             onKlar: nettKlar, height: $webHeight)
                         .frame(height: heightRestored ? webHeight : (HTMLHeightCache.start(item.id, skjul: skjulHist && !showHistory) ?? webHeight))
                         .id(visOriginal)   // nytt nettvindu uten/med ryddeskriptene
                         .modifier(AvmeldDialog(item: item, header: message.header, lenke: $avmeldLenke))
@@ -1020,7 +1161,7 @@ private struct MessageCard: View {
                             heightRestored = true
                             if låstSkjul == nil { låstSkjul = hideHistory }
                         }
-                    if ryddet || visOriginal { ryddetLinje }
+                    if ryddet || visOriginal || HTMLView.Coordinator.ryddede.contains(item.id) { ryddetLinje }
                 } else {
                     let parts = Self.splitQuote(message.textBody ?? "")
                     Text(RenTekst.lenket(skjulHist && !showHistory ? parts.main : (message.textBody ?? "")))
@@ -1686,9 +1827,44 @@ struct HTMLView: UIViewRepresentable {
     /// Trykk på et bilde i e-posten (ikke bilder i lenker): adressen (data:, cid-erstattet eller http) – åpnes i
     /// bildevisningen med zoom og lagring (Tor 21.12.2026)
     var onBilde: ((String) -> Void)? = nil
+    /// E-posten er ferdig satt opp og synlig
+    var onKlar: (() -> Void)? = nil
     @Binding var height: CGFloat
 
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
+    /// Er e-posten lastet på forhånd (Nettbasseng), overtas den nettvisningen
+    func makeCoordinator() -> Coordinator {
+        guard rydd, let (view, c) = Nettbasseng.delt.ta(nøkkel) else { return Coordinator(self) }
+        c.parent = self
+        c.iBasseng = nil
+        c.overtatt = view
+        return c
+    }
+
+    /// HTML-en leseren viser for e-posten, eller nil når den vises uten nettvisning (ren tekst, bare invitasjonskort).
+    /// Samme valg som i MessageCard.expandedBody.
+    static func html(_ item: MailItem, _ message: Message) -> String? {
+        let inv = LeserCache.invitasjon(item.id, message)
+        if let inv, !LeserCache.visTilhorende(item.id, message, inv) { return nil }
+        guard let html = message.htmlBody ?? SitatTekst.html(id: item.id, message.textBody ?? "") else { return nil }
+        return LeserCache.html(item.id, "v") {
+            let medBilder = message.htmlBody == nil ? html : MessageCard.inlineImages(BodyDisk.inlinedHTML(item.id) ?? html, message)
+            return Historikk.medEmne(medBilder, item.subject, erInvitasjon: inv != nil, notater: inv?.notes)
+        }
+    }
+
+    static func forvarm(_ item: MailItem, _ message: Message) async { await MessageCard.forvarm(item, message) }
+
+    /// Henter e-posten noe fra nettet når den vises?
+    // balanse-ok: «url\\(» i det regulære uttrykket under
+    nonisolated static func harNettbilder(_ html: String) -> Bool {
+        html.range(of: #"(src|background|srcset)\s*=\s*["']?\s*(https?:)?//|url\(\s*["']?\s*(https?:)?//|<link[^>]+href"#,
+                   options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
+    var nøkkel: String {
+        innholdsID.map { "\(dark)|\(hideHistory)|\($0)|\(html.utf8.count)" }
+            ?? "\(dark)|\(hideHistory)|\(html.count)|\(html.hashValue)"
+    }
 
     /// Appens egen JS-verden: trykk på et bilde (ikke i en lenke, ikke små ikoner/sporingspiksler) sendes til appen
     private static let bildeTrykk = """
@@ -1729,6 +1905,22 @@ struct HTMLView: UIViewRepresentable {
     """
 
     func makeUIView(context: Context) -> WKWebView {
+        if let ferdig = context.coordinator.overtatt {
+            context.coordinator.overtatt = nil
+            ferdig.removeFromSuperview()
+            let onKlar = onKlar
+            Task { @MainActor [weak ferdig] in
+                onKlar?()
+                // Er bredden en annen enn på forhånd (skjermen er brettet ut), brukes den fra nå av
+                try? await Task.sleep(for: .milliseconds(300))
+                if let ferdig, ferdig.window != nil { Ferdigstiller.bredde = ferdig.bounds.width }
+            }
+            return ferdig
+        }
+        return bygg(context.coordinator)
+    }
+
+    func bygg(_ coordinator: Coordinator) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.defaultWebpagePreferences.allowsContentJavaScript = false
         let controller = WKUserContentController()
@@ -1740,15 +1932,15 @@ struct HTMLView: UIViewRepresentable {
             controller.addUserScript(WKUserScript(source: Historikk.mottakereJS, injectionTime: .atDocumentEnd,
                                                   forMainFrameOnly: true, in: .defaultClient))
         }
-        controller.add(WeakScriptHandler(context.coordinator), contentWorld: .defaultClient, name: "brevHoyde")
+        controller.add(WeakScriptHandler(coordinator), contentWorld: .defaultClient, name: "brevHoyde")
         controller.addUserScript(WKUserScript(source: Self.bildeTrykk, injectionTime: .atDocumentEnd,
                                               forMainFrameOnly: true, in: .defaultClient))
-        controller.add(WeakScriptHandler(context.coordinator), contentWorld: .defaultClient, name: "brevBilde")
+        controller.add(WeakScriptHandler(coordinator), contentWorld: .defaultClient, name: "brevBilde")
         config.userContentController = controller
         config.dataDetectorTypes = [.link, .phoneNumber, .address, .calendarEvent]
         let view = WKWebView(frame: CGRect(x: 0, y: 0, width: Ferdigstiller.bredde, height: max(100, height)), configuration: config)
         view.alpha = 0   // vises når teksten er ferdig satt opp (Coordinator.visNårKlar)
-        view.navigationDelegate = context.coordinator
+        view.navigationDelegate = coordinator
         view.isOpaque = false
         view.backgroundColor = .clear
         view.scrollView.backgroundColor = .clear
@@ -1759,8 +1951,7 @@ struct HTMLView: UIViewRepresentable {
 
     func updateUIView(_ view: WKWebView, context: Context) {
         context.coordinator.parent = self
-        let key = innholdsID.map { "\(dark)|\(hideHistory)|\($0)|\(html.utf8.count)" }
-            ?? "\(dark)|\(hideHistory)|\(html.count)|\(html.hashValue)"
+        let key = nøkkel
         guard context.coordinator.loaded != key else { return }
         context.coordinator.loaded = key
         last(view)
@@ -1827,6 +2018,12 @@ struct HTMLView: UIViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         var parent: HTMLView
         var loaded: String?
+        /// Settes mens nettvisningen ligger klar i Nettbasseng: rammen følger høyden, så hele e-posten er tegnet
+        weak var iBasseng: WKWebView?
+        /// Nettvisningen leseren skal overta
+        var overtatt: WKWebView?
+        /// E-poster Brev har ryddet noe i: linja «Ryddet av Brev» er da med fra første bilde
+        static var ryddede: Set<String> = []
         private var zoomTimer: Task<Void, Never>?
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -1850,7 +2047,7 @@ struct HTMLView: UIViewRepresentable {
 
         // MARK: Vises først når den er ferdig (Tor 23.12.2026: «alt det bare ligge klart»)
         // Teksten er ryddet, skalert og målt i riktig bredde før den synes. Alt etterpå er bare bilder som kommer sent.
-        private var vist = false
+        private(set) var vist = false
         private var vaktStartet = false
         private var sjekker = false
 
@@ -1868,7 +2065,8 @@ struct HTMLView: UIViewRepresentable {
             guard !vist else { return }
             vist = true
             web.alpha = 1
-            if web.window != nil { Ferdigstiller.bredde = web.bounds.width }
+            if web.window != nil, iBasseng == nil { Ferdigstiller.bredde = web.bounds.width }
+            parent.onKlar?()
         }
 
         fileprivate func visNårKlar(_ web: WKWebView) {
@@ -1928,7 +2126,10 @@ struct HTMLView: UIViewRepresentable {
                 self?.apply(result)
             }
             webView.evaluateJavaScript(Historikk.endretJS, in: nil, in: .defaultClient) { [weak self] result in
-                if case .success(let v) = result, (v as? String) == "1" { self?.parent.onRyddet?(true) }
+                if case .success(let v) = result, (v as? String) == "1" {
+                    if let id = self?.parent.ferdigID { Self.ryddede.insert(id) }
+                    self?.parent.onRyddet?(true)
+                }
             }
             // Bilder som lastes sent kan gjøre e-posten høyere
             Task { @MainActor [weak self, weak webView] in
@@ -1944,6 +2145,7 @@ struct HTMLView: UIViewRepresentable {
         private func apply(_ result: Result<Any, Error>) {
             guard case .success(let value) = result, let number = value as? NSNumber else { return }
             let h = max(40, CGFloat(truncating: number))
+            iBasseng?.frame.size.height = h
             if abs(h - parent.height) > 1 { parent.height = h }
             if let key = parent.cacheKey { HTMLHeightCache.set(key, h) }
         }
