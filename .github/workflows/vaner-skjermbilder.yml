@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   bilder:
@@ -28,6 +28,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-java@v4
         with:
@@ -37,6 +39,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
         with:
           gradle-version: "8.14.3"
+          cache-read-only: true
 
       - name: Ta skjermbilder
         continue-on-error: true
@@ -52,13 +55,28 @@ jobs:
             vaner-android/app/build/reports/tests/
           if-no-files-found: warn
 
+  # Egen jobb (23.12.2026): testkoden har bare lesetilgang. Her legges bare bildene ut.
+  legg-ut:
+    needs: bilder
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Vaner-skjermbilder
+          path: ut
+        continue-on-error: true
+
       - name: Legg ut som release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           # Ingen bilder (testen feilet): behold forrige release, så de faste lenkene virker (feiljakten 7.12.2026).
           shopt -s nullglob
-          BILDER=(vaner-android/app/build/skjermbilder/*.png)
+          BILDER=(ut/skjermbilder/*.png)
           if [ ${#BILDER[@]} -eq 0 ]; then
             echo "::warning::Ingen skjermbilder ble laget – forrige release beholdes."
             exit 0

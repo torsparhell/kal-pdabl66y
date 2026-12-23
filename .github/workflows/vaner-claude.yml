@@ -69,6 +69,7 @@ jobs:
         if: steps.start.outputs.antall != '0'
         with:
           gradle-version: "8.14.3"
+          cache-read-only: true # det byggeren har kjørt, skal aldri inn i mellomlageret andre bygg henter (23.12.2026)
 
       - name: Husk startpunktet
         if: steps.start.outputs.antall != '0'
