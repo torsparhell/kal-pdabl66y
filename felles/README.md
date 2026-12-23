@@ -123,3 +123,5 @@ databasefunksjonen `handle_varer`. Nettsidene (`gjoreliste/`, `hjem/`) bruker `f
   kompileringsfeil i pakken.
 - Ingen hemmeligheter (repoet er offentlig). Den offentlige publishable-nøkkelen er greit.
 - **Møterom** (`Moterom.swift`, Tor 11.12.2026, skisse B): knappen «Book Møterom» i skjemaet når Kasserer er valgt (iPhone og Mac, Almanakk og Brev). Rommet legges inn som gjest, så kasserer-adressen blir avsender. Ledig/opptatt hentes med `GoogleCalendarAPI.opptatt` (Googles freeBusy) via kasserer-kontoen.
+
+**Ordlyden i «Ring meg»** ligger i config-raden `ring_tekster` (Tor 24.12.2026). Endre der, ikke i koden; nye nøkler legges også i `Ring/Ringtekster.swift` som reserve.

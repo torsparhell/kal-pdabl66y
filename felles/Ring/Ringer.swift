@@ -128,7 +128,7 @@ final class Ringer: NSObject {
         guard !Task.isCancelled, samtale != nil else { return }
         // Starten av det første som sies forsvinner mens headsettet bytter til samtalelyd, så et ofreord går først
         // (Tor 24.12.2026: ikke i navnet på anropsskjermen, og ingen ventetid)
-        let y = AVSpeechUtterance(string: forsteReplikk ? "Hei, " + tekst : tekst)
+        let y = AVSpeechUtterance(string: forsteReplikk ? Ringtekster.tekst("ofreord") + tekst : tekst)
         forsteReplikk = false
         y.voice = AVSpeechSynthesisVoice(language: "nb-NO")
         await withCheckedContinuation { c in
@@ -167,7 +167,7 @@ final class Ringer: NSObject {
     private func snakk() {
         guard let id = samtale, praten == nil, let manus else { return }
         praten = Task {
-            try? await Task.sleep(for: .milliseconds(600))
+            try? await Task.sleep(for: .milliseconds(Int(Ringtekster.tekst("ventetid_ms")) ?? 600))
             await manus(self)
             guard !Task.isCancelled else { return }
             try? await Task.sleep(for: .seconds(1))

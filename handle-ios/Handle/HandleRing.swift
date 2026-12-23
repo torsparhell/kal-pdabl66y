@@ -27,17 +27,25 @@ enum HandleRing {
 
     private static var paa: Bool { UserDefaults.standard.object(forKey: HandleOppsett.ringNokkel) as? Bool ?? true }
 
+    /// En rad i config. nil = ikke innlogget, ingen nett eller ingen rad.
+    private static func config(_ id: String) async -> String? {
+        guard let token = await HandleOppsett.tilgang?() else { return nil }
+        var r = URLRequest(url: Supabase.url.appendingPathComponent("rest/v1/config")
+            .appending(queryItems: [URLQueryItem(name: "id", value: "eq." + id), URLQueryItem(name: "select", value: "tekst")]))
+        r.setValue(Supabase.nokkel, forHTTPHeaderField: "apikey")
+        r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        r.timeoutInterval = 6
+        guard let (data, _) = try? await URLSession.shared.data(for: r) else { return nil }
+        return (try? JSONDecoder().decode([ConfigRad].self, from: data))?.first?.tekst
+    }
+
+    private static func hentTekster() async {
+        if let t = await config(Ringtekster.configId) { Ringtekster.lagre(t) }
+    }
+
     private static func butikker() async -> [Butikk] {
-        if let token = await HandleOppsett.tilgang?() {
-            var r = URLRequest(url: Supabase.url.appendingPathComponent("rest/v1/config")
-                .appending(queryItems: [URLQueryItem(name: "id", value: "eq.handle_butikker"), URLQueryItem(name: "select", value: "tekst")]))
-            r.setValue(Supabase.nokkel, forHTTPHeaderField: "apikey")
-            r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-            r.timeoutInterval = 6
-            if let (data, _) = try? await URLSession.shared.data(for: r),
-               let tekst = (try? JSONDecoder().decode([ConfigRad].self, from: data))?.first?.tekst {
-                UserDefaults.standard.set(Data(tekst.utf8), forKey: "handle.butikker")
-            }
+        if let tekst = await config("handle_butikker") {
+            UserDefaults.standard.set(Data(tekst.utf8), forKey: "handle.butikker")
         }
         return UserDefaults.standard.data(forKey: "handle.butikker")
             .flatMap { try? JSONDecoder().decode([Butikk].self, from: $0) } ?? []
@@ -47,6 +55,7 @@ enum HandleRing {
     static func oppdater() async {
         guard !HandleLager.felles.utlogget else { return }
         guard paa else { Stedsvakt.felles.pass(paa: []); return }
+        await hentTekster()
         let liste = await butikker()
         guard !liste.isEmpty else { return }
         await Ringer.felles.beOmLov()
@@ -67,7 +76,10 @@ enum HandleRing {
               Date().timeIntervalSince1970 - UserDefaults.standard.double(forKey: "handle.ringSist") > 4 * 3600 else { return }
         let bakgrunn = UIApplication.shared.beginBackgroundTask()
         defer { UIApplication.shared.endBackgroundTask(bakgrunn) }
-        let hent = Task { await HandleLager.felles.last() }
+        let hent = Task {
+            await hentTekster()
+            await HandleLager.felles.last()
+        }
         let frist = Task { try? await Task.sleep(for: .seconds(6)) }
         await withTaskGroup(of: Void.self) { g in
             g.addTask { await hent.value }
@@ -80,11 +92,12 @@ enum HandleRing {
         guard !varer.isEmpty else { return }
         // Navnet på anropsskjermen: «Handle: Melk», ikke bare varen eller butikken (Tor 23.12.2026)
         let forste = varer[0].prefix(1).uppercased() + varer[0].dropFirst()
-        let navn = "Handle: " + forste + (varer.count > 1 ? " og \(varer.count - 1) til" : "")
+        let navn = Ringtekster.tekst(varer.count > 1 ? "handle_navn_flere" : "handle_navn",
+                                     ["vare": forste, "antall": String(varer.count - 1)])
         let ringte = await Ringer.felles.ring(fra: "Handle", navn: navn) { r in
-            await r.si("Du er ved \(butikk). På handlelista står: " + varer.joined(separator: ", ") + ".")
+            await r.si(Ringtekster.tekst("handle_liste", ["butikk": butikk, "varer": varer.joined(separator: ", ")]))
             try? await Task.sleep(for: .seconds(2))
-            await r.si("En gang til: " + varer.joined(separator: ", ") + ".")
+            await r.si(Ringtekster.tekst("handle_igjen", ["butikk": butikk, "varer": varer.joined(separator: ", ")]))
         }
         if ringte { UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "handle.ringSist") }
     }

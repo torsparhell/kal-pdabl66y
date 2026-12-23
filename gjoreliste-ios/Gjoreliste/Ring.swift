@@ -46,6 +46,7 @@ final class Ring: NSObject {
     /// Anropspush fra serveren: meld anropet straks, og hent lista når han svarer.
     private func ringFraPush(ferdig: @escaping @Sendable () -> Void) {
         let navn = venter.first.map(Self.anropsnavn) ?? "Gjøreliste"
+        Task { await hentTekster() }
         Ringer.felles.ringStraks(fra: "Gjøreliste", navn: navn, manus: { r in
             await GjorelisteAppDelegate.hentIBakgrunnen()
             await Self.manus(r, Ring.shared.venter)
@@ -53,6 +54,18 @@ final class Ring: NSObject {
     }
 
     private struct ConfigRad: Decodable { let tekst: String }
+
+    /// Ordlyden ligger i databasen (config «ring_tekster»). Hentes når appen er åpen og når det skal ringes.
+    private func hentTekster() async {
+        do {
+            let rader: [ConfigRad] = try await API.shared.select("config",
+                [URLQueryItem(name: "id", value: "eq." + Ringtekster.configId)], felt: "tekst")
+            if let tekst = rader.first?.tekst { Ringtekster.lagre(tekst) }
+        } catch where erAvbrutt(error) {
+        } catch {
+            Feillogg.logg("ring", "Fikk ikke hentet samtaletekstene: \(error.localizedDescription)", feil: error)
+        }
+    }
 
     private func hjem() async -> Sted? {
         do {
@@ -71,7 +84,9 @@ final class Ring: NSObject {
     /// Når appen er åpen og lista lastet: be om lov hvis noe skal ringes om, og pass på stedene.
     func oppdater() async {
         koble()
-        guard Store.shared.loggedIn, !venter.isEmpty else { return }
+        guard Store.shared.loggedIn else { return }
+        await hentTekster()
+        guard !venter.isEmpty else { return }
         await Ringer.felles.beOmLov()
         guard Stedsvakt.felles.beOmLov() else {
             Store.shared.visFeil("Får ikke ringe deg når du drar: posisjonen er slått av for Gjøreliste.",
@@ -116,7 +131,10 @@ final class Ring: NSObject {
         let bakgrunn = UIApplication.shared.beginBackgroundTask()
         defer { UIApplication.shared.endBackgroundTask(bakgrunn) }
         // Fersk liste når nettet rekker det, ellers den som ligger på telefonen. iOS gir knapt ti sekunder.
-        let hent = Task { @MainActor in await GjorelisteAppDelegate.hentIBakgrunnen() }
+        let hent = Task { @MainActor in
+            await self.hentTekster()
+            await GjorelisteAppDelegate.hentIBakgrunnen()
+        }
         let frist = Task { @MainActor in try? await Task.sleep(for: .seconds(6)) }
         await withTaskGroup(of: Void.self) { g in
             g.addTask { await hent.value }
@@ -134,33 +152,33 @@ final class Ring: NSObject {
 
     /// Navnet på anropsskjermen: det viktigste først («Skoop før du drar»), laget av serveren (tasks.ringtittel).
     // «Husk:» først, for Siri kutter starten av navnet når det leses opp (Tor 24.12.2026)
-    private static func anropsnavn(_ t: TaskRow) -> String { "Husk: " + (t.ringtittel ?? t.t) }
+    private static func anropsnavn(_ t: TaskRow) -> String { Ringtekster.tekst("navn", ["tittel": t.ringtittel ?? t.t]) }
 
     private static func opplest(_ t: TaskRow) -> String {
         var s = t.t
         if !s.hasSuffix(".") { s += "." }
         if let hvem = t.src?.compactMap({ $0.who }).first?.split(separator: " ").first {
-            s += " \(hvem) ba deg om det."
+            s += Ringtekster.tekst("bedt_av", ["hvem": String(hvem)])
         }
         return s
     }
 
     /// Selve samtalen: les en oppgave, hør etter «gjort» eller «ikke nå», neste.
     private static func manus(_ r: Ringer, _ oppgaver: [TaskRow]) async {
-        let sporsmal = r.kanLytte ? " Si gjort eller ikke nå." : ""
+        let sporsmal = r.kanLytte ? Ringtekster.tekst("sporsmal") : ""
         if oppgaver.isEmpty {
-            await r.si("Dette er et prøveanrop fra Gjøreliste." + sporsmal)
+            await r.si(Ringtekster.tekst("prove") + sporsmal)
             guard r.kanLytte else { return }
             switch await r.vent() {
-            case .gjort: await r.si("Jeg hørte gjort. Alt virker.")
-            case .ikkeNaa: await r.si("Jeg hørte ikke nå. Alt virker.")
-            case nil: await r.si("Jeg hørte ikke noe svar.")
+            case .gjort: await r.si(Ringtekster.tekst("prove_gjort"))
+            case .ikkeNaa: await r.si(Ringtekster.tekst("prove_ikke_naa"))
+            case nil: await r.si(Ringtekster.tekst("prove_uten_svar"))
             }
             return
         }
         // Si hva samtalen er før gjøremålet (Tor 23.12.2026: rakk ikke å forstå hva som skjer)
         // Innledningen leses i samme setning som det første gjøremålet, uten egen pause
-        var innledning = "Dette er en påminnelse om følgende gjøremål: "
+        var innledning = Ringtekster.tekst("innledning")
         for t in oppgaver {
             guard !Task.isCancelled else { return }
             await r.si(innledning + opplest(t) + sporsmal)
@@ -172,16 +190,16 @@ final class Ring: NSObject {
             case .gjort:
                 await Store.shared.complete(t)
                 await Store.shared.ventPaKo()
-                await r.si("Krysset av.")
+                await r.si(Ringtekster.tekst("gjort"))
             case .ikkeNaa:
                 await Store.shared.ikkeNaa(t)
                 await Store.shared.ventPaKo()
-                await r.si("Lagt bort.")
+                await r.si(Ringtekster.tekst("ikke_naa"))
             case nil:
-                await r.si("Den blir stående.")
+                await r.si(Ringtekster.tekst("uten_svar"))
             }
         }
-        await r.si("God tur.")
+        await r.si(Ringtekster.tekst("avslutning"))
     }
 }
 
