@@ -4,6 +4,7 @@
 // jobb er i gang. Den som kaller den om igjen, får derfor ikke startet mer enn det som uansett skulle startes.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5";
+import { type Kalender, type Kjoring, lesJobber, sisteLiv, type Ting, vurder } from "./stans.ts";
 const REPO = "torsparhell/venneapper", WF: Record<string, string> = { android: "venner-claude.yml", ios: "venner-claude-ios.yml" };
 const VENNER = "https://tyqpzkyvofvjehxpqbqe.supabase.co", PUB = "sb_publishable_vhH0hhY6U6JJKbpv9Gj22Q_3gOi_1qg";
 const sist: Record<string, number> = {};
@@ -56,6 +57,39 @@ async function start(plattform: string): Promise<string> {
   if (!d.ok) { console.error("start", d.status); return `GitHub svarte ${d.status}`; }
   return plattform === "ios" ? "mottatt" : "startet";
 }
+// Har et ønske eller en bestilling ikke gitt livstegn på én time, får Tor vite det og hvorfor (stans.ts, venner_stans i databasen). Bare en beskjed.
+async function kjoring(plattform: string): Promise<Kjoring> {
+  const tom: Kjoring = { finnes: false, arbeid: [], ko: [] };
+  const r = await gh(`workflows/${WF[plattform]}/runs?per_page=10`);
+  if (!r.ok) return { ...tom, feil: r.status };
+  const alle = ((await r.json()).workflow_runs ?? []) as { id: number; status: string; created_at: string; updated_at: string }[];
+  const aktiv = alle.filter((x) => x.status !== "completed").pop(); // den eldste er den som går
+  let ut = tom;
+  const liv: NonNullable<Kjoring["liv"]> = [];
+  for (const k of [aktiv, ...alle.filter((x) => x.status === "completed").slice(0, 2)]) {
+    if (!k) continue;
+    const j = await gh(`runs/${k.id}/jobs?per_page=100`);
+    if (!j.ok) { if (k === aktiv) ut = { ...tom, finnes: true, feil: j.status }; continue; }
+    const jobber = (await j.json()).jobs ?? [];
+    if (k === aktiv) ut = lesJobber(jobber);
+    liv.push({ fra: k.created_at, til: k === aktiv ? new Date().toISOString() : k.updated_at, liv: sisteLiv(jobber) });
+  }
+  return { ...ut, liv };
+}
+async function stans(startet: Record<string, string>) {
+  const r = await fetch(`${VENNER}/rest/v1/rpc/venter_status`, { method: "POST", headers: { apikey: PUB, "Content-Type": "application/json" }, body: "{}", signal: AbortSignal.timeout(10_000) });
+  if (!r.ok) throw new Error(`venter_status ${r.status}`);
+  const ting = (await r.json()) as Ting[];
+  let dommer: unknown[] = [];
+  if (ting.length) {
+    const alle = Object.fromEntries(await Promise.all(Object.keys(WF).map(async (p) => [p, await kjoring(p).catch(() => ({ finnes: false, arbeid: [], ko: [], feil: 504 }))] as const)));
+    const k = await db.rpc("venner_kalender");
+    const kal: Kalender = !k.error && ["ledig", "mote"].includes(k.data) ? k.data : "svarer_ikke";
+    dommer = ting.map((t) => vurder(t, alle, kal, startet[t.plattform] ?? ""));
+  }
+  const { error } = await db.rpc("venner_stans_oppdater", { p: dommer });
+  if (error) throw error;
+}
 // Står noe fast hos vennene, eller er det for få reserver, legges det i feilloggen (app_feil) én gang, så Claude-chattene til Tor ser det.
 // Bare app-id og faste setninger fra databasen til vennene, aldri innhold.
 async function beskjeder() {
@@ -80,5 +114,6 @@ Deno.serve(async (req) => {
   const svar: Record<string, string> = {};
   for (const p of Object.keys(WF)) svar[p] = await start(p).catch(() => "feil");
   await beskjeder().catch(() => console.error("beskjeder"));
+  await stans(svar).catch((e) => console.error("stans", (e as { code?: string })?.code ?? (e as Error)?.message));
   return ut(svar, Object.values(svar).some((s) => s === "feil" || s.startsWith("GitHub")) ? 502 : 200);
 });
