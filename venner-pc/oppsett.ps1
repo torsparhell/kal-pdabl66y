@@ -158,12 +158,13 @@ Write-Host "Mappene er tømt."; exit 0
     $R = "$Rot\$t\runner"; $B = "$Rot\$t\bruk"
     if (-not (Test-Path "$R\config.cmd")) {
       Skriv "Byggetjenesten venner-$t"; PakkUt (HentGithub 'actions/runner' "v$Runner" "actions-runner-win-x64-$Runner.zip") $R
-      Kjor icacls @($R, '/reset', '/T', '/C', '/Q') # rettighetene arves fra mappa over, ikke fra tmp
     }
+    Kjor icacls @($R, '/reset', '/T', '/C', '/Q') # rettighetene arves fra mappa over, ikke fra tmp. Hver gang, så et avbrutt oppsett repareres
     $env_ = [ordered]@{
       VENNER_PC = $t; VENNER_BRUK = $B; VENNER_LAGER = "$Rot\lager"; VENNER_KJERNER = "$kjerner"; ANDROID_HOME = "$V\android"; ANDROID_SDK_ROOT = "$V\android"; ANDROID_USER_HOME = "$B\hjem\.android"; JAVA_HOME = "$V\jdk"
       GRADLE_USER_HOME = "$B\gradle"; npm_config_cache = "$B\tmp\npm"; TEMP = "$B\tmp"; TMP = "$B\tmp"; HOME = (& $s "$B\hjem"); USERPROFILE = "$B\hjem"
       APPDATA = "$B\hjem"; LOCALAPPDATA = "$B\hjem"; JAVA_TOOL_OPTIONS = "-Duser.home=$(& $s "$B\hjem")"; PYTHONUTF8 = '1'
+      PSExecutionPolicyPreference = 'Bypass' # vanlig Windows nekter ellers å kjøre skript, også tømmingen av mappene
       ACTIONS_RUNNER_HOOK_JOB_STARTED = "$V\tom.ps1"; ACTIONS_RUNNER_HOOK_JOB_COMPLETED = "$V\tom-etter.ps1"
     }
     foreach ($m in 'gradle', 'hjem', 'tmp') { New-Item -ItemType Directory -Force "$B\$m" | Out-Null }
@@ -179,7 +180,7 @@ Write-Host "Mappene er tømt."; exit 0
     if ($mangler.Count) {
       Start-Process "$Repo/settings/actions/runners/new"
       Write-Host ''
-      Skriv 'Nettsiden som åpnet seg, viser en linje under «Configure» som slutter med --token og en kode på rundt 29 tegn.'
+      Skriv 'Alt er installert. Én ting igjen: nettsiden som åpnet seg, viser en linje under «Configure» som slutter med --token og en kode på rundt 29 tegn.'
       $kode = (Read-Host 'Lim inn koden (eller hele linja) her og trykk Enter').Trim() -replace '.*--token\s+', ''
       foreach ($t in $mangler) {
         Push-Location "$Rot\$t\runner"
