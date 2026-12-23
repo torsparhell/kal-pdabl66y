@@ -1,0 +1,36 @@
+# Midlertidig: henter filene PC-oppsettet bruker, og sammenligner med summene utgiverne selv oppgir. Ingen hemmeligheter.
+name: Venner PC – summer
+on: { push: { branches: [venner-pc-prove], paths: [".github/workflows/summer.yml"] } }
+permissions: {}
+jobs:
+  summer:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - shell: bash
+        run: |
+          cd "$RUNNER_TEMP"; s() { sha256sum "$1" | cut -d' ' -f1; }
+          for x in "actions/runner v2.339.1 actions-runner-win-x64-2.339.1.zip" "git-for-windows/git v2.56.1.windows.2 PortableGit-2.56.1.2-64-bit.7z.exe" "jqlang/jq jq-1.8.2 jq-windows-amd64.exe"; do set -- $x
+            curl -sSfLO "https://github.com/$1/releases/download/$2/$3"; echo "$3 | $(s "$3") | utgiver: $(curl -sSf "https://api.github.com/repos/$1/releases/tags/$2" | jq -r --arg n "$3" '.assets[]|select(.name==$n)|.digest')"; done
+          curl -sSf https://api.github.com/repos/actions/runner/releases/tags/v2.339.1 | jq -r .body | grep -i "win-x64" | tail -2; curl -sSf https://api.github.com/repos/git-for-windows/git/releases/tags/v2.56.1.windows.2 | jq -r .body | grep PortableGit | head -3
+          N=$(curl -sSf https://nodejs.org/dist/index.json | jq -r '[.[]|select(.version|startswith("v22."))][0].version'); F=node-$N-win-x64.zip; curl -sSfO https://nodejs.org/dist/$N/$F; echo "$F | $(s $F) | utgiver: $(curl -sSf https://nodejs.org/dist/$N/SHASUMS256.txt | grep "  $F" | cut -d' ' -f1)"
+          curl -sSf 'https://api.adoptium.net/v3/assets/latest/17/hotspot?os=windows&architecture=x64&image_type=jdk' | jq -r '.[0].binary.package|"\(.link) \(.checksum)"' > j; read L C < j; C=${C%$'\r'}; curl -sSfL -o jdk.zip "$L"; echo "$L | $(s jdk.zip) | utgiver: $C"
+          F=gradle-8.14.3-bin.zip; curl -sSfLO https://services.gradle.org/distributions/$F; echo "$F | $(s $F) | utgiver: $(curl -sSfL https://services.gradle.org/distributions/$F.sha256)"
+          P=$(curl -sSf https://api.nuget.org/v3-flatcontainer/python/index.json | jq -r '[.versions[]|select(test("^3\\.13\\.[0-9]+$"))][-1]'); P=${P%$'\r'}; curl -sSf -o py.nupkg https://api.nuget.org/v3-flatcontainer/python/$P/python.$P.nupkg
+          K=$(curl -sSf --compressed "https://api.nuget.org/v3/registration5-gz-semver2/python/$P.json" | jq -r .catalogEntry); K=${K%$'\r'}
+          echo "python.$P.nupkg | $(s py.nupkg) | sha512: $(openssl dgst -sha512 -binary py.nupkg | base64 -w0) | utgiver sha512: $(curl -sSf --compressed "$K" | jq -r .packageHash)"
+          curl -sSf -o r.xml https://dl.google.com/android/repository/repository2-3.xml
+          python - <<'S' | tr -d '\r' > a.txt
+          import re
+          t=open('r.xml',encoding='utf-8').read()
+          for p in ('platforms;android-36','build-tools;35.0.0','platform-tools'):
+              for m in re.finditer(r'<remotePackage path="%s".*?</remotePackage>'%re.escape(p),t,re.S):
+                  rev='.'.join(re.findall(r'<(?:major|minor|micro)>(\d+)',re.search(r'<revision>.*?</revision>',m[0],re.S)[0])); kanal=re.search(r'channelRef ref="([^"]+)"',m[0]); 
+                  for a in re.findall(r'<archive>.*?</archive>',m[0],re.S):
+                      o=re.search(r'<host-os>(\w+)',a)
+                      if o and o[1]!='windows': continue
+                      print(p,rev,kanal and kanal[1],re.search(r'<url>(.*?)</url>',a)[1],re.search(r'<checksum[^>]*>(\w+)',a)[1])
+          lic=re.search(r'<license id="android-sdk-license"[^>]*>(.*?)</license>',t,re.S)
+          S
+          while read -r p rev k u sum; do curl -sSf -o a.zip "https://dl.google.com/android/repository/$u" && echo "$p $rev $k $u | $(s a.zip) | sha1 $(sha1sum a.zip | cut -d' ' -f1) | utgiver sha1: $sum | $(unzip -l a.zip | sed -n 4p | awk '{print $4}')"; done < a.txt
+          curl -sSfI https://dl.google.com/android/repository/commandlinetools-win-13114758_latest.zip | head -1
