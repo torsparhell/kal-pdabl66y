@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prøver migrasjonen for nødbremsen på byggingen (23.12.2026) mot en tom, midlertidig Postgres med oppdiktede data, og at de lar seg angre.
+# Prøver migrasjonene for nødbremsen på byggingen og nye apper (23.12.2026) mot en tom, midlertidig Postgres med oppdiktede data, og at de lar seg angre.
 #   bash trening/tester/db/kjor.sh
 set -euo pipefail
 her=$(cd "$(dirname "$0")" && pwd); rot="$her/../../.."; mig="$rot/supabase/migrasjoner"
@@ -29,5 +29,16 @@ sett_opp 2>/dev/null; p -d t -c "begin; lock table vaner_oppsett; select pg_slee
 if migrer >/dev/null 2>&1; then echo "FEIL: ventet på låsen"; exit 1; fi; [ $(($(date +%s) - s)) -le 5 ] && echo "ok  gir seg etter 3 sekunder når noe er låst"; wait
 fasit -d t > "$dir/laast"; cmp -s "$dir/for" "$dir/laast" && echo "ok  og ingenting er endret da" || { echo "FEIL: halv migrasjon"; exit 1; }
 migrer 2>/dev/null; p -d t -1 -f "$mig/2026-12-23-elisabeth-byggsperre-angre.sql"; fasit -d t > "$dir/etter"
+cmp -s "$dir/for" "$dir/etter" && echo "ok  angringen gir nøyaktig det som var" || { echo "FEIL: angringen"; diff "$dir/for" "$dir/etter" | head -20; exit 1; }
+
+# Nye apper, oppå bremsen
+nye() { p -d t -1 -f "$mig/2026-12-23-elisabeth-nye-apper.sql"; }
+sett_opp 2>/dev/null; migrer 2>/dev/null; fasit -d t > "$dir/for"; nye 2>/dev/null
+p -d t -f "$her/prove-nye-apper.sql" 2>&1 >/dev/null | sed -E 's/^psql:[^ ]* (NOTICE:  )?//'
+if p -d t -f "$rot/trening/ny-app/angre.sql" >/dev/null 2>&1; then echo "FEIL: angret selv om en app er bestilt"; exit 1; else echo "ok  angringen nekter når en app er bestilt"; fi
+sett_opp 2>/dev/null; migrer 2>/dev/null; p -d t -c "begin; select count(*) from trening_meldinger; select pg_sleep(8)" >/dev/null & sleep 1.5
+if nye >/dev/null 2>&1; then echo "FEIL: ventet på låsen"; exit 1; fi; wait; fasit -d t > "$dir/laast"
+cmp -s "$dir/for" "$dir/laast" && echo "ok  er en tabell i bruk, gir den seg uten å ha endret noe" || { echo "FEIL: halv migrasjon"; exit 1; }
+nye 2>/dev/null; p -d t -f "$rot/trening/ny-app/angre.sql"; fasit -d t > "$dir/etter"
 cmp -s "$dir/for" "$dir/etter" && echo "ok  angringen gir nøyaktig det som var" || { echo "FEIL: angringen"; diff "$dir/for" "$dir/etter" | head -20; exit 1; }
 echo "GRØNT"

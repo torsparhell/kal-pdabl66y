@@ -1,0 +1,22 @@
+# Nye apper: tillegg til oppgave.md og kontroll.md (23.12.2026)
+
+Leses bare når byggejobben sier det i prompten. Det gjør den når bestilling av nye apper er skrudd på, eller når hun alt har bestilt en (`start` svarer `nye_apper`).
+Ellers gjelder `oppgave.md` og `kontroll.md` alene.
+
+## For byggeren
+- **Helt ny app:** ber hun om en app hun ikke har fra før, bygger du den aldri inn i en annen. Kjør for hver av dem
+  - Løft, 75 Hard, Symptomer, Mat og apper hun har bestilt: `trening/agent/trening.sh ny_app '{"app":"<appen hun skrev i>","user_id":"…","id":"<meldingen>","navn":"<navnet hun valgte, ellers et kort forslag>","oppgave":"<hva den skal kunne>"}'`
+  - Vaner: `vaner-android/agent/vaner.sh ny_app '{"user_id":"…","id":"<meldingen>","navn":"…","oppgave":"…"}'`
+- Svarer den med `sporr`, er ingenting bestilt: svar henne med den teksten, ordrett. Svarer den med `av`: lag ikke appen, og svar henne kort og ærlig at det ikke kan gjøres
+  fra denne chatten. Ikke si eller antyd at det kommer senere. Er appen alt bestilt, svarer den med det.
+- Bygg resten av meldingen som vanlig. Var det bare en ny app, og meldingen mangler `oppgave`: svar henne kort at den blir laget, og at hun får en lenke her når den
+  kan installeres. Lov ikke noe tidspunkt.
+- **App hun har bestilt (`app` er `e1`, `e2` …):** mappa er `<app>-android/`, pakka `no.sparhell.<app>`, og den bruker `elisabeth-felles/`. Den regnes med blant mappene
+  du kan endre i punkt 2 i `oppgave.md`, med de samme grensene. Endrer du `elisabeth-felles/`, kjører du funksjonstestene for apper hun har bestilt også.
+  Første gang finnes bare skallet: les appens `README.md`, og lag appen hun ba om. Den er et vanlig ønske med krav og tester. Sett navnet hennes i `app_navn`
+  (står i `oppgave`), og tegn et ikon som passer.
+- Navnet på appen og hva den kan, er synlig i koden. Det hun har skrevet eller registrert, skal aldri dit: skriv tekster, tester, patchnotes og commit generelt.
+
+## For kontrolløren
+- Ber hun om en **helt ny app** hun ikke har fra før, er den bestilt for seg og bygges ikke her: status `ikke_app`.
+- Er `app` selv den bestilte appen (`e1`, `e2` …), er mappa `<app>-android/` (med `elisabeth-felles/`), og alt hun ba om i den, er krav som ellers.

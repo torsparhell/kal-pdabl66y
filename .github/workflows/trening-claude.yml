@@ -6,7 +6,7 @@
 # To jobber:
 #   1. «claude»: Claude gjør endringen (bare lesetilgang), så en egen kontrollør + trening/agent/kontroll.py sjekker at hvert
 #      ønske i hennes egne ord er bygget (én ekstra runde på det som mangler). Resultatet er en patch og svar.json.
-#   2. «publiser»: uten Claude. Sjekker at patchen bare endrer én av appmappene (loft-android/, hard75-android/, symptomer-android/ eller mat-android/ med elisabeth-felles/, ikke
+#   2. «publiser»: uten Claude. Sjekker at patchen bare endrer én av appmappene (loft-android/, hard75-android/, symptomer-android/, mat-android/ eller en hun har bestilt, e1-android/ …, med elisabeth-felles/, ikke
 #      gradle-filene utenom versionName), pusher, bygger appen og sender svaret når bygget er grønt.
 # Ingen oppgaver til Tor (Tor 14.12.2026: «dette er hennes apper og hennes kontroll er det som betyr noe»).
 # Mislykkes noe, får Elisabeth ærlig beskjed i chatten og kan skrive «prøv igjen».
@@ -23,7 +23,7 @@ on:
         description: "Hvilken runde på rad (startes på nytt når den andre appen også har ønsker, høyst 3)"
         default: "1"
       app:
-        description: "Appen som skal bygges nå (loft, hard75, symptomer, mat). Tom: den eldste."
+        description: "Appen som skal bygges nå (loft, hard75, symptomer, mat, e1 …). Tom: den eldste."
         default: ""
 
 concurrency:
@@ -54,6 +54,11 @@ jobs:
           echo "::add-mask::$K"
           echo "TRENING_AGENT_NOKKEL=$K" >> "$GITHUB_ENV"
           echo "antall=$N" >> "$GITHUB_OUTPUT"
+          # Appene kommer fra databasen (23.12.2026), så en app hun har bestilt selv, ikke krever endringer her.
+          echo "APPER=$(jq -r '(.apper // ["loft","hard75","symptomer","mat"]) | map(select(test("^[a-z0-9]+$"))) | join("|")' <<<"$R")" >> "$GITHUB_ENV"
+          [ "$(jq -r '.venter // 0' <<<"$R")" = 0 ] || echo "Byggingen har pause. Det som venter, tas neste morgen."
+          # Reglene for helt nye apper leses bare når hun kan bestille dem, eller har gjort det (trening/ny-app/regler.md).
+          if [ "$(jq -r '.nye_apper // false' <<<"$R")" = true ]; then echo "NYE_APPER=ja" >> "$GITHUB_ENV"; fi
           echo "Ventende meldinger: $N"
           # Kjøringen gjelder ønskene som venter NÅ (22.12.2026). Skrev hun noe nytt mens det ble bygget, fant kontrollen det nye
           # ønsket som «mangler», og da ble også det som var ferdig, stående i kø og bygget om igjen. Det nye får sin egen kjøring.
@@ -92,6 +97,7 @@ jobs:
           github_token: ${{ github.token }}
           prompt: |
             Les trening/agent/oppgave.md og gjør det som står der, fra punkt 1 til 10.
+            ${{ env.NYE_APPER && 'Les også trening/ny-app/regler.md, delen for byggeren.' || '' }}
             Har et tidligere forsøk allerede lagt kode for ønsket på main uten at den kom ut til henne, bygg videre på den og rett det som feiler (se git log og testene) – ikke start på nytt.
             Mappa for patch og svar er: ${{ runner.temp }}/ut
             ${{ inputs.app && format('Bygg bare ønskene for appen {0} i denne kjøringen, også om en annen app har et eldre ønske.', inputs.app) || '' }}
@@ -108,7 +114,7 @@ jobs:
         if: steps.start.outputs.antall != '0'
         run: |
           # Hvilken app ble endret? Ingen endring: ta appen fra svar.json (eller loft).
-          ENDRET=$(git diff --name-only "$START_SHA..HEAD" | cut -d/ -f1 | grep -E '^(loft|hard75|symptomer|mat)-android$' | sort -u || true)
+          ENDRET=$(git diff --name-only "$START_SHA..HEAD" | cut -d/ -f1 | grep -E "^($APPER)-android\$" | sort -u || true)
           # Endring bare i fellesmodulen: ta appen fra svar.json, ellers Symptomer (alle tre appene bruker den fra 21.12.2026).
           if [ -z "$ENDRET" ] && git diff --name-only "$START_SHA..HEAD" | grep -q '^elisabeth-felles/'; then
             ENDRET="$(jq -r '.app // "symptomer"' "$UT/svar.json" 2>/dev/null || echo symptomer)-android"
@@ -143,6 +149,7 @@ jobs:
           github_token: ${{ github.token }}
           prompt: |
             Les trening/agent/kontroll.md og gjør det som står der. Endre ingenting i repoet.
+            ${{ env.NYE_APPER && 'Les også trening/ny-app/regler.md, delen for kontrolløren.' || '' }}
             Appen er: ${{ env.APP }} (mappa ${{ env.APPMAPPE }}/). Se bare på meldingene med app = ${{ env.APP }}.
             Mappa for kontroll.json er: ${{ runner.temp }}/kontroll
             Startpunktet er: ${{ env.KONTROLL_START }}
@@ -166,6 +173,7 @@ jobs:
             hvert krav med status «mangler» skal bygges nå (eller patchnotes rettes, krav nr 0), etter
             trening/agent/oppgave.md punkt 2–6 i ${{ env.APPMAPPE }}/ (kvalitetssjekk, funksjonstest per krav, versionName og patchnotes
             bare for det som faktisk er laget, commit lokalt). Ikke svar Elisabeth. Skriv ikke at noe er laget som ikke er laget.
+            ${{ env.NYE_APPER && 'Les også trening/ny-app/regler.md, delen for byggeren.' || '' }}
             Mappa for patch og svar er: ${{ runner.temp }}/ut
           claude_args: |
             --max-turns 150
@@ -189,6 +197,7 @@ jobs:
           github_token: ${{ github.token }}
           prompt: |
             Les trening/agent/kontroll.md og gjør det som står der. Endre ingenting i repoet.
+            ${{ env.NYE_APPER && 'Les også trening/ny-app/regler.md, delen for kontrolløren.' || '' }}
             Appen er: ${{ env.APP }} (mappa ${{ env.APPMAPPE }}/). Se bare på meldingene med app = ${{ env.APP }}.
             Mappa for kontroll.json er: ${{ runner.temp }}/kontroll
             Startpunktet er: ${{ env.KONTROLL_START }}
@@ -298,7 +307,9 @@ jobs:
         run: |
           JWT=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
             "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=trening-agent" | jq -r .value)
-          K=$(curl -sSf -X POST "$AGENT_URL" -H "content-type: application/json" -H "x-github-oidc: $JWT" -d '{"handling":"start"}' | jq -r .nokkel)
+          R=$(curl -sSf -X POST "$AGENT_URL" -H "content-type: application/json" -H "x-github-oidc: $JWT" -d '{"handling":"start"}')
+          K=$(jq -r .nokkel <<<"$R")
+          echo "APPER=$(jq -r '(.apper // ["loft","hard75","symptomer","mat"]) | map(select(test("^[a-z0-9]+$"))) | join("|")' <<<"$R")" >> "$GITHUB_ENV"
           echo "::add-mask::$K"
           echo "TRENING_AGENT_NOKKEL=$K" >> "$GITHUB_ENV"
 
@@ -306,6 +317,7 @@ jobs:
         id: sjekk
         run: |
           if [ ! -f ut/kontroll-stopp ] && [ ! -s ut/endring.patch ] && [ -s ut/bygg-likevel ]; then
+            echo "play=PLAY_$(tr '[:lower:]' '[:upper:]' < ut/bygg-likevel)" >> "$GITHUB_OUTPUT"
             echo "bare_bygg=1" >> "$GITHUB_OUTPUT"; echo "app=$(cat ut/bygg-likevel)" >> "$GITHUB_OUTPUT"; echo "Ingen ny patch – bygger usluppet kode fra main."; exit 0
           fi
           if [ ! -f ut/kontroll-stopp ] && [ ! -s ut/endring.patch ]; then echo "tom=1" >> "$GITHUB_OUTPUT"; echo "Ingen endringer å publisere."; exit 0; fi
@@ -332,13 +344,13 @@ jobs:
             if [ -z "$RESTEN" ]; then APPMAPPE="$(cat ut/app 2>/dev/null | grep . || echo symptomer)-android"; else APPMAPPE="$RESTEN"; fi
           fi
           GALT=""
-          if [ "$(echo "$APPMAPPE" | grep -c .)" -ne 1 ] || ! echo "$APPMAPPE" | grep -qE '^(loft|hard75|symptomer|mat)-android$'; then
-            GALT="patchen må endre nøyaktig én av loft-android/, hard75-android/, symptomer-android/ og mat-android/ (+ elisabeth-felles/) (fant: $(echo $APPMAPPE))"
+          if [ "$(echo "$APPMAPPE" | grep -c .)" -ne 1 ] || ! echo "$APPMAPPE" | grep -qE "^($APPER)-android\$"; then
+            GALT="patchen må endre nøyaktig én av appene ($APPER) (+ elisabeth-felles/) (fant: $(echo $APPMAPPE))"
           fi
           # Byggeskriptene kjøres med signeringsnøklene i miljøet: bare versionName i app/build.gradle.kts er lov.
           # Byggfiler skal heller aldri inn i repoet (22.12.2026: 514 og 1057 filer kom inn slik).
           SPERRET=$(grep -E '^[^/]+/(gradle|buildSrc)/|/buildSrc/|\.gradle$|^[^/]+/(settings\.gradle\.kts|build\.gradle\.kts|gradle\.properties|gradlew|gradlew\.bat)$|(^|/)(build|\.gradle|\.kotlin)/' filer.txt || true)
-          ANNET=$(awk '/^diff --git /{inne = ($0 ~ / b\/(loft|hard75|symptomer|mat)-android\/app\/build\.gradle\.kts$/)} inne && /^[+-]/ && !/^(\+\+\+|---)/ && !/^[+-][[:space:]]*versionName[[:space:]]*=[[:space:]]*"[0-9.]+"[[:space:]]*$/' ut/endring.patch || true)
+          ANNET=$(awk '/^diff --git /{inne = ($0 ~ / b\/[a-z0-9]+-android\/app\/build\.gradle\.kts$/)} inne && /^[+-]/ && !/^(\+\+\+|---)/ && !/^[+-][[:space:]]*versionName[[:space:]]*=[[:space:]]*"[0-9.]+"[[:space:]]*$/' ut/endring.patch || true)
           if [ -n "$ANNET" ]; then SPERRET="$SPERRET app/build.gradle.kts (mer enn versionName)"; fi
           if [ -n "$GALT$SPERRET" ]; then
             echo "::error::Patchen kan ikke publiseres automatisk: $GALT $SPERRET"
@@ -350,7 +362,24 @@ jobs:
             echo "stopp=1" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          echo "play=PLAY_$(tr '[:lower:]' '[:upper:]' <<<"${APPMAPPE%-android}")" >> "$GITHUB_OUTPUT"
           echo "app=${APPMAPPE%-android}" >> "$GITHUB_OUTPUT"
+
+      # En app hun har bestilt (e1, e2 …), leveres bare når den faktisk sendes til Google Play (23.12.2026). Uten PLAY_E1 = ja ble bygget
+      # grønt, og hun fikk lenken til en app som ikke lå der. De faste appene er ikke berørt.
+      - name: Sendes appen til Google Play?
+        id: play
+        if: steps.sjekk.outputs.tom != '1' && steps.sjekk.outputs.stopp != '1'
+        env:
+          NAVN: ${{ steps.sjekk.outputs.play }}
+          PLAY: ${{ vars[steps.sjekk.outputs.play] }}
+        run: |
+          [[ "$NAVN" =~ ^PLAY_E[0-9]+$ ]] || exit 0
+          [ "$PLAY" = ja ] && exit 0
+          LINJE=$(jq -n --arg l "BYGGFEIL $(TZ=Europe/Oslo date '+%d.%m.%Y %H:%M') $(tr "[:upper:]" "[:lower:]" <<<"${NAVN#PLAY_}"): endringen er ferdig, men appen er ikke koblet til Google Play ($NAVN er ikke «ja»). Ønsket står som ny." '{handling:"ctx", linje:$l}')
+          curl -sS -X POST "$AGENT_URL" -H "content-type: application/json" -H "x-vaner-nokkel: $TRENING_AGENT_NOKKEL" -d "$LINJE" || true
+          echo "::error::$NAVN er ikke «ja». Ingenting er levert. Sett den (trening/ny-app/README.md), så leverer vakta endringen."
+          exit 1
 
       - name: Push endringen
         if: steps.sjekk.outputs.tom != '1' && steps.sjekk.outputs.stopp != '1' && steps.sjekk.outputs.bare_bygg != '1'
@@ -382,7 +411,7 @@ jobs:
         run: trening/agent/bygg.sh "${{ steps.sjekk.outputs.app }}"
 
       - name: Send svaret til Elisabeth
-        if: always() && steps.sjekk.outputs.stopp != '1' && hashFiles('ut/svar.json') != ''
+        if: always() && steps.sjekk.outputs.stopp != '1' && steps.play.outcome != 'failure' && hashFiles('ut/svar.json') != ''
         run: |
           MANGLER=$(grep -v '^$' ut/mangler-ids 2>/dev/null | jq -Rsc 'split("\n") | map(select(. != ""))'); [ -n "$MANGLER" ] || MANGLER='[]'
           # Mangler det noe i et ønske, blir meldingen stående som «ny» (22.12.2026), så neste kjøring tar resten.
@@ -441,7 +470,7 @@ jobs:
 
       - name: Si fra til Elisabeth hvis jobben feilet
         # Ikke når bygget feilet: da har steget over allerede sagt fra (15.12.2026: hun fikk to feilmeldinger for én feil).
-        if: failure() && steps.bygg.outcome != 'failure' && hashFiles('ut/svar.json') != ''
+        if: failure() && steps.bygg.outcome != 'failure' && steps.play.outcome != 'failure' && hashFiles('ut/svar.json') != ''
         run: |
           # Ingen oppgave til Tor (Tor 14.12.2026). Feiler CLAUDE_CODE_OAUTH_TOKEN, ser Tor det i Actions.
           BODY=$(jq -n --arg l "BYGGFEIL $(TZ=Europe/Oslo date '+%d.%m.%Y %H:%M') $(jq -r '.app // "loft"' ut/svar.json): byggejobben stoppet før den var ferdig (krasj eller utløpt tilgang). Ønsket står som ny." '{handling:"ctx", linje:$l}')

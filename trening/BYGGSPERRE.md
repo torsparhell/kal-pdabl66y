@@ -16,6 +16,8 @@ feilede medregnet) venter resten til neste morgen. Ønskene blir stående i kø,
 4. Se at `select elisabeth_bygg_status();` gir `fullt: false`, og at neste kjøring gir én rad i `elisabeth_bygg`.
 
 ## Angre (funksjonene først)
+Er også nye apper (`trening/ny-app/`) lagt ut, må de angres **først**, etter `trening/ny-app/README.md`: de bygger på bremsen.
+
 Haster det, holder det å heve tallet til 100000. Ellers:
 1. `git revert` av commitene på `main`, med `[skip ci]`.
 2. Legg ut de samme fem funksjonene for hånd som i punkt 3 over.

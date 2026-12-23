@@ -11,7 +11,8 @@ import pathlib, re, unittest
 import yaml
 
 WF = pathlib.Path(__file__).resolve().parents[2] / ".github/workflows"
-APPER = ["vaner", "loft", "hard75", "symptomer", "mat"]
+# Appene hun har bestilt selv (e1-android.yml …) følger med av seg selv.
+APPER = ["vaner", "loft", "hard75", "symptomer", "mat"] + sorted(p.name[:-12] for p in WF.glob("e*-android.yml") if re.fullmatch(r"e\d+-android\.yml", p.name))
 TESTER = re.compile(r"UnitTest|AndroidTest|gradlew? [^\n|]*(?<![\w/.-])(:app:)?(test\w*|check|build)(?![\w/.])")
 
 

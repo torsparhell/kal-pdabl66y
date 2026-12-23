@@ -23,12 +23,16 @@ export async function siFra(admin: Db, kjede: string): Promise<void> {
   const { error } = await admin.rpc("elisabeth_bygg_si_fra", { p_kjede: kjede });
   if (error) console.error("byggsperre si fra", error.code);
 }
-/** Må det hun nettopp ba om vente, får hun vite det i det samme svaret, også når Claude glemte setningen. */
-export function medVentebeskjed(tekst: string, bygg: boolean, s: { venter?: boolean; kjorer: boolean; naar?: string }): string {
+/**
+ * Må det hun nettopp ba om vente, får hun vite det i det samme svaret, også når Claude glemte setningen. `bygg`: noe skal bygges i en app hun har.
+ * En helt ny app eller et nytt navn gir ingen setning, for de følger ikke bremsen. Ba hun om begge deler (`ogsaaNytt`), sies det hva som venter.
+ */
+export function medVentebeskjed(tekst: string, bygg: boolean, s: { venter?: boolean; kjorer: boolean; naar?: string }, ogsaaNytt = false): string {
   if (!bygg || !s.venter) return tekst;
   const naar = s.naar ?? "i morgen tidlig";
   if (tekst.toLowerCase().includes(naar)) return tekst;
-  return `${tekst}\n\n${s.kjorer ? `Det kan hende jeg først begynner på dette ${naar}.` : `Jeg begynner på dette ${naar}.`}`;
+  const hva = ogsaaNytt ? "endringene i appene du har," : "dette";
+  return `${tekst}\n\n${s.kjorer ? `Det kan hende jeg først begynner på ${hva} ${naar}.` : `Jeg begynner på ${hva} ${naar}.`}`;
 }
 /** Kalles når svaret er lagret, så hun ikke får den samme beskjeden én gang til. */
 export async function huskSagt(admin: Db): Promise<void> {

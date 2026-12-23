@@ -297,6 +297,18 @@ fun ClaudeChatSkjerm(skjermbilde: Bitmap?, skjerm: String, onTilbake: () -> Unit
     }
 }
 
+/** Lenker til Google Play i svarene fra Claude kan trykkes (23.12.2026). Andre adresser vises bare som tekst. */
+internal fun medLenker(tekst: String): androidx.compose.ui.text.AnnotatedString = androidx.compose.ui.text.buildAnnotatedString {
+    append(tekst)
+    Regex("https://play\\.google\\.com/[A-Za-z0-9/?=&._-]+").findAll(tekst).forEach { t ->
+        addLink(
+            androidx.compose.ui.text.LinkAnnotation.Url(t.value, androidx.compose.ui.text.TextLinkStyles(
+                androidx.compose.ui.text.SpanStyle(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline))),
+            t.range.first, t.range.last + 1,
+        )
+    }
+}
+
 @Composable
 private fun MeldingRad(m: Melding, ny: Boolean = false) {
     val tid = m.opprettet.atZone(ZoneId.systemDefault())
@@ -304,7 +316,7 @@ private fun MeldingRad(m: Melding, ny: Boolean = false) {
     if (m.fraClaude) {
         Column(Modifier.fillMaxWidth(0.92f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (ny) no.sparhell.felles.KiFerdig(Modifier.size(18.dp)) else Icon(Icons.Filled.AutoAwesome, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-            Text(m.tekst, style = MaterialTheme.typography.bodyLarge)
+            Text(remember(m.tekst) { medLenker(m.tekst) }, style = MaterialTheme.typography.bodyLarge)
             // «Hent oppdateringen» (Tor 03.12.2026): vises bare så lenge Play har en nyere versjon klar.
             val klar by Oppdatering.oppdateringKlar.collectAsStateWithLifecycle()
             if (m.knapp == "oppdater" && klar) {

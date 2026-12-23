@@ -152,4 +152,58 @@ for vaner in (True, False):
     k = Kjede(vaner); k.bygg(); k.svarfil([A]); k.krav((A, "bygget")); k.kontroll(1); k.lag_patch(); k.ekstra = {"SVARFEIL": "1"}
     krev(k.send() == 0 and len(k.sendt()) == 2, n + "kort feil hos agenten: nytt forsøk"); k.ekstra = {"SVARFEIL": "9"}; krev(k.send() == 1, n + "varig feil: rød jobb")
 
+# Sperren i leveringen: bare appene databasen kjenner, og aldri to apper eller byggfiler (23.12.2026: lista kommer fra «start»)
+def sjekk(filer, apper="loft|hard75|symptomer|mat|e1"):
+    k = Kjede(False)
+    for f in filer:
+        k.skriv(f, 'versionName = "1.1"\nskript()\n' if "gradle" in f else "ny\n")
+    k.commit("x"); (k.repo / "ut").mkdir()
+    (k.repo / "ut/endring.patch").write_text(k.git("format-patch", "--stdout", f"{k.start}..HEAD")); (k.repo / "ut/app").write_text("loft\n")
+    k.ekstra = {"APPER": apper}; k.git("checkout", "-q", k.start); r = k.kjor("Sjekk at patchen bare endrer én av appene")
+    assert r.returncode == 0, r.stderr
+    ut = (k.d / "utdata").read_text().strip().splitlines()
+    k.play = next((l[5:] for l in ut if l.startswith("play=")), ""); sjekk.siste = k
+    return ut[-1]
+
+
+krev(sjekk(["e1-android/app/src/main/A.kt", "elisabeth-felles/A.kt"]) == "app=e1", "sperren: app hun har bestilt, med fellesmodulen")
+krev(sjekk(["loft-android/app/src/main/A.kt"], "loft|hard75|symptomer|mat") == "app=loft", "sperren: de faste appene som før")
+krev(sjekk(["e2-android/app/src/main/A.kt"]) == "stopp=1", "sperren: app som ikke er klar, stoppes")
+krev(sjekk(["vaner-android/A.kt"]) == sjekk(["marit-android/A.kt"]) == sjekk([".github/workflows/x.yml"]) == "stopp=1", "sperren: andre mapper stoppes")
+krev(sjekk(["e1-android/A.kt", "loft-android/A.kt"]) == "stopp=1", "sperren: to apper stoppes")
+krev(sjekk(["e1-android/app/build.gradle.kts"]) == sjekk(["e1-android/settings.gradle.kts"]) == "stopp=1", "sperren: byggfiler stoppes, også i nye apper")
+
+# Leveringen stopper når appen hun har bestilt, ikke sendes til Google Play. De faste appene er ikke berørt.
+jobb = yaml.safe_load((ROT / ".github/workflows/trening-claude.yml").read_text())["jobs"]["publiser"]["steps"]
+steg = {s.get("name"): s for s in jobb}; navn = [s.get("name") for s in jobb]
+krev(steg["Sendes appen til Google Play?"]["env"] == {"NAVN": "${{ steps.sjekk.outputs.play }}", "PLAY": "${{ vars[steps.sjekk.outputs.play] }}"}, "Play: leser variabelen til appen")
+krev(navn.index("Sjekk at patchen bare endrer én av appene") < navn.index("Sendes appen til Google Play?") < navn.index("Push endringen"), "Play: sjekkes før noe pushes")
+krev(all("always()" not in str(steg[n]["if"]) for n in ("Push endringen", "Bygg appen og vent")) and all("steps.play.outcome != 'failure'" in steg[n]["if"] for n in ("Send svaret til Elisabeth", "Si fra til Elisabeth hvis jobben feilet")),
+     "Play: stopper det, blir verken noe pushet, bygget eller sendt til henne")
+for fil, venter, verdi, stopper in (("e1-android/app/src/main/A.kt", "PLAY_E1", "", True), ("e1-android/app/src/main/A.kt", "PLAY_E1", "nei", True), ("e1-android/app/src/main/A.kt", "PLAY_E1", "ja", False), ("loft-android/app/src/main/A.kt", "PLAY_LOFT", "", False)):
+    sjekk([fil]); k = sjekk.siste; k.ekstra = {"NAVN": k.play, "PLAY": verdi}
+    r = k.kjor("Sendes appen til Google Play?")
+    krev(k.play == venter and (r.returncode != 0) == stopper and (len(k.sendt("ctx")), k.sendt()) == (int(stopper), []) and all("BYGGFEIL" in s["linje"] and " e1: " in s["linje"] for s in k.sendt("ctx")), f"Play: {venter}={verdi or 'ikke satt'} {'stopper' if stopper else 'leveres'}")
+
+# Innloggingen: applista og ventetiden fra agenten, og en agent som ikke er oppdatert ennå
+for svar, apper, antall in (({"nokkel": "x", "antall": 2, "apper": ["loft", "e1", "x;rm"]}, "loft|e1", "2"), ({"nokkel": "x", "antall": 0, "venter": 3, "apper": ["loft"]}, "loft", "0"), ({"nokkel": "x", "antall": 1}, "loft|hard75|symptomer|mat", "1")):
+    k = Kjede(False); (k.d / "bin/curl").write_text(f"#!/bin/sh\ncase \"$*\" in *audience*) echo '{{\"value\":\"j\"}}';; *ventende*) echo '{{\"meldinger\":[]}}';; *) echo '{json.dumps(svar)}';; esac\n")
+    k.ekstra = {"GITHUB_ENV": str(k.d / "env"), "ACTIONS_ID_TOKEN_REQUEST_TOKEN": "x", "ACTIONS_ID_TOKEN_REQUEST_URL": "https://x.invalid?"}
+    r = k.kjor("Logg inn i trening-agent og se om noe venter")
+    krev(r.returncode == 0 and f"APPER={apper}\n" in (k.d / "env").read_text() and f"antall={antall}\n" in (k.d / "utdata").read_text(), f"innlogging: {antall} venter, apper {apper}")
+
+# Reglene for nye apper (trening/ny-app/regler.md) når bare byggejobben når bryteren er på eller en app er bestilt
+for vaner, mappe in ((True, "vaner-android/agent"), (False, "trening/agent")):
+    n = "vaner: " if vaner else "trening: "
+    for fil in ("oppgave.md", "kontroll.md"):
+        krev(not re.search(r"ny_app|helt ny(e)? app|hun har bestilt|`e1`|regler\.md", (ROT / mappe / fil).read_text(), re.I), n + f"{fil} nevner ikke nye apper")
+    for svar, vil in (({"nye_apper": True}, True), ({"nye_apper": False}, False), ({}, False)):
+        k = Kjede(vaner); (k.d / "bin/curl").write_text(f"#!/bin/sh\ncase \"$*\" in *audience*) echo '{{\"value\":\"j\"}}';; *ventende*) echo '{{\"meldinger\":[]}}';; *) echo '{json.dumps({'nokkel': 'x', 'antall': 1, **svar})}';; esac\n")
+        k.ekstra = {"GITHUB_ENV": str(k.d / "env"), "ACTIONS_ID_TOKEN_REQUEST_TOKEN": "x", "ACTIONS_ID_TOKEN_REQUEST_URL": "https://x.invalid?"}
+        r = k.kjor(f"Logg inn i {'vaner' if vaner else 'trening'}-agent og se om noe venter")
+        krev(r.returncode == 0 and ("NYE_APPER=ja\n" in (k.d / "env").read_text()) == vil, n + f"innlogging: {svar or 'gammel agent'} {'gir' if vil else 'gir ikke'} reglene")
+    jobb = yaml.safe_load((ROT / f".github/workflows/{'vaner' if vaner else 'trening'}-claude.yml").read_text())["jobs"]["claude"]["steps"]
+    linjer = [l.strip() for s in jobb for l in str(s.get("with", {}).get("prompt", "")).splitlines() if "regler.md" in l]
+    krev(len(linjer) == 4 and all(re.fullmatch(r"\$\{\{ env\.NYE_APPER && 'Les også trening/ny-app/regler\.md, delen for (byggeren|kontrolløren)\.' \|\| '' \}\}", l) for l in linjer), n + "alle fire promptene viser til reglene bare når de gjelder")
+
 sys.exit(1 if feil else 0)
