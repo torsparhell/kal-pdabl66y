@@ -573,7 +573,7 @@ async function inntekter(m: string) {
   const ikkeMed = na.filter((r: any) => !r.kategori_id && !r.delt).map(rad);
   const kommet = new Set(na.map((r: any) => r.motpart));
   const median = (x: number[]) => x.sort((a, b) => a - b)[Math.floor(x.length / 2)];
-  const erNa = denne >= new Date().toISOString().slice(0, 7);
+  const erNa = denne >= osloMnd().slice(0, 7);
   const ventes = erNa ? [...faste].filter(([navn]) => !kommet.has(navn)).map(([navn, l]) => ({
     navn, dag: median(l.map((r) => r.dag)), belop: median(l.map((r) => r.belop)) })).sort((a, b) => a.dag - b.dag) : [];
   const faste_sum = [...faste.values()].reduce((s, l) => s + median(l.map((r) => r.belop)), 0);
@@ -587,7 +587,7 @@ async function inntekter(m: string) {
 const INNTEKT_ID = "00000000-0000-0000-0000-000000000000";
 
 async function prognose(til: string) {
-  const na = forsteIMnd(new Date().toISOString());
+  const na = osloMnd();
   const g = await fordelGrunnlag(na);
   const inn = await inntekter(na);
   const [o] = await sql`select budsjett.klar_til_fordeling(${na}::date)::float8 klar`;
@@ -662,6 +662,10 @@ async function prognoseSett(m: string, kategoriId: string | null, belop: unknown
 // ---------- handlinger fra appen ----------
 // Klient-id (uuid) fra appen, ellers null
 const gyldigId = (v: unknown) => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v) ? v : null;
+
+// Første dag i denne måneden i norsk tid. Edge går i UTC, så natt til den 1. ble forrige måned regnet som «nå»
+// (feiljakt 23.12.2026)
+const osloMnd = () => `${new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Oslo" }).format(new Date()).slice(0, 7)}-01`;
 
 const forsteIMnd = (d?: string) => {
   const x = d ? new Date(d) : new Date();
@@ -995,7 +999,7 @@ async function handling(navn: string, b: any, req: Request) {
     case "prognose": return await prognose(forsteIMnd(b.til));
     case "prognose_sett": return await prognoseSett(forsteIMnd(b.maned), b.kategori_id ?? null, b.belop);
     case "synk": {
-      const denne = forsteIMnd(new Date().toISOString());
+      const denne = osloMnd();
       if (b.bare_forslag) { const f = await fordelForslag(denne); return { ok: true, nytt: f.nytt, antall: Object.keys(f.belop).length }; }
       const ut = await synkAlle(b.fra_app ? psu : undefined);
       // Etter nattens og dagens bankhenting lages forslaget på forhånd, så knappen svarer med en gang
