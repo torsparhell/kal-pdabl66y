@@ -3,6 +3,7 @@
 # commit, så det som kjøres, er det som er kontrollert:
 #   curl -fsSL <adressen til fila> | sudo bash            setter opp alt, eller reparerer
 #   curl -fsSL <adressen til fila> | sudo bash -s signering  bare signeringen, når byggingen er satt opp fra før. Et vennebygg som går, stoppes
+#   curl -fsSL <adressen til fila> | sudo bash -s vakt    bytter bare vakta. Ingen ny kode, og ingenting annet endres
 #   curl -fsSL <adressen til fila> | sudo bash -s status  viser hvordan det står til
 #   curl -fsSL <adressen til fila> | sudo bash -s fjern   fjerner alt igjen
 #
@@ -12,8 +13,10 @@
 # «vennesigner» er en skjult bruker til, laget på samme måte. Den signerer og sender ferdige apper til TestFlight, og kompilerer og kjører aldri
 # koden deres. Vokteren (vokter.sh, som root eier) slipper bare til de faste signeringsjobbene fra main. Nøklene ligger ikke på Macen: GitHub sender dem til den ene jobben, og de slettes når den er ferdig. Bare vennesigner kan lese dem.
 # Skriptet endrer ingenting ved din egen bruker, de tre byggetjenestene dine (torsmbp*), Xcode-valget eller strøminnstillingene.
-# Vakta slipper til ETT vennebygg om gangen, og bare når ingen av dine egne bygg går, minnet er ledig og Macen står i strøm.
-# Starter et av dine bygg imens, får vennebygget laveste prioritet. Det stoppes når strømmen trekkes ut, eller minnet eller disken tar slutt.
+# Vakta slipper til ETT vennebygg om gangen, og bare når ingen av dine egne bygg går, minnet er ledig og mikrofonen ikke er i
+# bruk. På batteri starter den bare når det er minst 20 % igjen.
+# Starter et av dine bygg imens, får vennebygget laveste prioritet. Det stoppes når batteriet kommer under 15 %, eller
+# minnet eller disken tar slutt, men ikke når kontakten trekkes ut.
 # Vennenes apper bygges og testes bare her, aldri hos GitHub. Kan ikke Macen, venter bygget. Derfor kobles den ikke til før simulatoren
 # er prøvd og virker i bakgrunnen.
 #
@@ -95,6 +98,7 @@ fjern() {
 
 case "$HVA" in
 status)
+  echo "Strøm: $(pmset -g batt 2>/dev/null | sed -nE "s/.*drawing from .AC Power.*/i kontakten/p; s/.*drawing from .Battery Power.*/på batteri/p; s/.*InternalBattery.*[^0-9]([0-9]{1,3}%).*/\1/p" | paste -sd " " -)"
   for b in vennebygg vennesigner; do velg $b
   if finnes; then echo "Brukeren $B: finnes"; else echo "Brukeren $B: finnes ikke"; continue; fi
   if launchctl print system/$JOBB >/dev/null 2>&1; then echo "Vakta: går"; else echo "Vakta: går ikke"; fi
@@ -106,6 +110,9 @@ fjern)
   exit 0 ;;
 oppsett) ;;
 signering) finnes || stopp "Vennebygg er ikke satt opp ennå. Kjør linja uten «signering» først." ;;
+vakt)
+  for b in vennebygg vennesigner; do velg $b; finnes && [ -f "$PLIST" ] && [ -s "$ROT/runner.tgz" ] || stopp "$b er ikke ferdig satt opp. Kjør linja uten «vakt» først."
+    ! pgrep -u "$(id -u $b)" -f 'Runner\.Worker' >/dev/null || stopp "Et vennebygg går akkurat nå. Ingenting er endret. Kjør linja igjen når det er ferdig."; done ;;
 *) stopp "Ukjent valg: $HVA" ;;
 esac
 
@@ -196,19 +203,20 @@ tors() { arbeid tor; } # går et bygg i en av Tors egne tjenester?
 andre() { arbeid vi; } # har den andre av våre to en jobb? Den ene venter når den andre er i gang (se også vokter.sh)
 vart() { pgrep -u "$U" -f 'Runner\.Worker' >/dev/null; }
 minne() { sysctl -n kern.memorystatus_vm_pressure_level 2>/dev/null || echo 1; } # 1 = greit, 2 = gult, 4 = rødt
-strom() { pmset -g batt | grep -q 'AC Power'; }
+# Nok strøm: ja i kontakten, ellers når batteriet har minst så mange prosent igjen. Kan det ikke leses av, er svaret nei.
+strom() { local b p; b=$(pmset -g batt 2>/dev/null); [[ "$b" != *"'AC Power'"* ]] || return 0; p=$(sed -nE 's/.*InternalBattery.*[^0-9]([0-9]{1,3})%.*/\1/p' <<< "$b" | head -1); [ -n "$p" ] && [ "$p" -ge "$1" ]; }
 disk() { df -g / | awk 'NR==2 {print $4}'; } # ledige GB
 lytter() { pmset -g assertions 2>/dev/null | grep -qi 'audio-in'; } # mikrofonen er i bruk: Tor er trolig i et møte eller tar opp
 # Hvorfor Macen ikke kan bygge nå. Tom når den er ledig.
 hvorfor() {
   [ -z "$PROVE" ] || return 0
-  if tors; then echo "et av Tors egne bygg går"; elif andre; then echo "den andre vennetjenesten har en jobb"; elif ! strom; then echo "den står ikke i strøm"; elif lytter; then echo "mikrofonen er i bruk"
+  if tors; then echo "et av Tors egne bygg går"; elif andre; then echo "den andre vennetjenesten har en jobb"; elif ! strom 20; then echo "batteriet har under 20 %, og Macen står ikke i strøm"; elif lytter; then echo "mikrofonen er i bruk"
   elif [ "$(minne)" -gt 1 ]; then echo "minnet er presset"; elif [ "$(disk)" -lt 25 ]; then echo "det er lite plass på disken"; fi
 }
 ledig() { H=$(hvorfor); [ -z "$H" ]; }
 # Grunnen til at et bygg som går, må stoppes. Tom når alt er greit.
 nod() {
-  if ! strom; then echo "strømmen er trukket ut"
+  if ! strom 15 && sleep 2 && ! strom 15; then echo "batteriet har under 15 %"
   elif [ "$(minne)" -ge 4 ]; then echo "minnet er i ferd med å ta slutt"
   elif [ "$(disk)" -lt 12 ]; then echo "disken er nesten full"
   elif [ "$(ps -axo uid= | awk -v u="$U" '$1 == u' | wc -l)" -gt 1800 ]; then echo "for mange prosesser"; fi
@@ -303,7 +311,11 @@ VOKTER
 chmod 755 "$ROT/vokter.sh"; MILJO="<key>ACTIONS_RUNNER_HOOK_JOB_STARTED</key><string>$ROT/vokter.sh</string>"; start_vakt; MILJO=""
 }
 
-if [ "$HVA" = signering ]; then
+if [ "$HVA" = vakt ]; then
+  # Registreringen og brukerne røres ikke. Fila byttes hel, og tjenesten startes på nytt med den nye.
+  for b in vennesigner vennebygg; do velg $b; skriv_vakt; launchctl print system/$JOBB >/dev/null 2>&1 || last "$PLIST"; launchctl kickstart -k system/$JOBB; done
+  FERDIG="FERDIG. Den nye vakta er i bruk for både byggingen og signeringen."
+elif [ "$HVA" = signering ]; then
   # Byggingen stanses mens koden fra GitHub er i bruk, og startes igjen til slutt, også om noe går galt her.
   si "1 av 3: Signeringen får en egen, skjult bruker"
   [ ! -f "$PLIST" ] || { STANSET=1; launchctl bootout system/$JOBB 2>/dev/null || true; drep; }
