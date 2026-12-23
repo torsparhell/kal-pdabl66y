@@ -30,7 +30,7 @@ function Avtrykk($m) { (Get-ChildItem -LiteralPath $m -Recurse -File | Sort-Obje
 function Status { Get-Content -Raw -Encoding UTF8 "$rot\STATUS.txt" }
 
 Write-Host "== Uten iCloud"
-$ut = Installer "" 6>&1 | Out-String
+$ut = Installer "" 6>&1 | Out-String; Write-Host $ut
 Krev ($ut -match "slå på iCloud Photos" -and $ut -match "venter på iCloud") "sier hva Tor må slå på i iCloud for Windows"
 Vent-Ferdig
 
