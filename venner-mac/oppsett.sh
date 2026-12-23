@@ -24,7 +24,7 @@
 {
 set -euo pipefail; cd /
 velg() { B=$1; HJEM=/Users/$B; R=$HJEM/runner; ROT="/Library/Application Support/$B"; JOBB=no.sparhell.$B; PLIST=/Library/LaunchDaemons/$JOBB.plist; SIMPLIST=/Library/LaunchDaemons/$JOBB.simprove.plist; }
-velg vennebygg; T=""; AAPEN=""; KODE=""; METODE=tjeneste; MILJO=""; STANSET=""
+velg vennebygg; T=""; AAPEN=""; KODE=""; METODE=tjeneste; STANSET=""
 REPO=https://github.com/torsparhell/venneapper; RUNNER=2.339.1
 RUNNER_SUM=7858ee3f0b31047857e4d2a5ab1858ac57dc585152033cc3c806434376826962 # actions-runner-osx-arm64, fra utgivelsen hos GitHub
 HVA=${1:-oppsett}; PROVE=${VENNE_PROVE:-} # prøve: uten registrering hos GitHub
@@ -66,7 +66,7 @@ plist() {
   <key>ProgramArguments</key><array>$argumenter</array>
   <key>EnvironmentVariables</key><dict>
     <key>HOME</key><string>$HJEM</string><key>USER</key><string>$B</string><key>LOGNAME</key><string>$B</string><key>SHELL</key><string>/bin/bash</string>
-    <key>LANG</key><string>en_US.UTF-8</string><key>PATH</key><string>/usr/bin:/bin:/usr/sbin:/sbin</string><key>PROVE</key><string>$PROVE</string><key>DEVELOPER_DIR</key><string>$DEV</string>$MILJO
+    <key>LANG</key><string>en_US.UTF-8</string><key>PATH</key><string>/usr/bin:/bin:/usr/sbin:/sbin</string><key>PROVE</key><string>$PROVE</string><key>DEVELOPER_DIR</key><string>$DEV</string>
   </dict>
   <key>SoftResourceLimits</key><dict><key>NumberOfProcesses</key><integer>1500</integer></dict>
   <key>HardResourceLimits</key><dict><key>NumberOfProcesses</key><integer>1500</integer></dict>
@@ -98,6 +98,7 @@ fjern() {
 case "$HVA" in
 status)
   echo "Strøm: $(pmset -g batt 2>/dev/null | sed -nE "s/.*drawing from .AC Power.*/i kontakten/p; s/.*drawing from .Battery Power.*/på batteri/p; s/.*InternalBattery.*[^0-9]([0-9]+%).*/\1/p" | paste -sd " " -)"
+  xcodebuild -checkFirstLaunchStatus >/dev/null 2>&1 || echo "Xcode: oppdatert, men ikke fullført, så ingenting kan bygges. Kjør linja med «vakt»."
   for b in vennebygg vennesigner; do velg $b
   if finnes; then echo "Brukeren $B: finnes"; else echo "Brukeren $B: finnes ikke"; continue; fi
   if launchctl print system/$JOBB >/dev/null 2>&1; then echo "Vakta: går"; else echo "Vakta: går ikke"; fi
@@ -119,6 +120,10 @@ TOR=${SUDO_USER:-}; [ -n "$TOR" ] && [ "$TOR" != root ] || stopp "Kjør linja fr
 [ "$(uname -m)" = arm64 ] || stopp "Macen må ha Apple-prosessor."
 DEV=$(xcode-select -p 2>/dev/null) || stopp "Xcode er ikke installert."
 xcodebuild -version >/dev/null 2>&1 || stopp "Åpne Xcode én gang og godta vilkårene, og kjør linja på nytt."
+# Etter en oppdatering av Xcode mangler simulatoren til de siste delene er lagt inn. Dette er det samme Xcode selv ber om når den åpnes.
+if ! xcodebuild -checkFirstLaunchStatus >/dev/null 2>&1; then
+  si "Xcode er oppdatert. Legger inn de siste delene (noen minutter)"; xcodebuild -runFirstLaunch || stopp "Xcode lot seg ikke fullføre. Åpne Xcode én gang, godta det den spør om, og kjør linja på nytt."
+fi
 [ "$(df -g / | awk 'NR==2 {print $4}')" -ge 25 ] || stopp "Det må være minst 25 GB ledig på disken."
 
 # Hvert steg gjelder brukeren som er valgt med velg().
@@ -196,7 +201,6 @@ cat > "$ROT/vakt.ny" <<'VAKT'
 # Rører aldri prosessene til andre, leser bare lista over dem.
 U=$(id -u); ROT=$(cd "$(dirname "$0")" && pwd); cd "${HOME:?}" || exit 1; MEG=$(id -un)
 VI=" $(id -u vennebygg 2>/dev/null) $(id -u vennesigner 2>/dev/null) $U "
-GRENSE=1; [ "$MEG" != vennesigner ] || GRENSE=2 # bygging krever grønt minne, signering bare at det ikke er rødt
 logg() { echo "$(date '+%d.%m %H:%M:%S') $*" >> ~/vakt.log; }
 # Går et bygg i en av Tors egne tjenester? Da viker vi.
 tors() { ps -axo uid=,comm= | awk -v vi="$VI" '/Runner\.Worker$/ && !index(vi, " " $1 " ") {f = 1} END {exit !f}'; }
@@ -208,14 +212,17 @@ disk() { df -g / | awk 'NR==2 {print $4}'; } # ledige GB
 # Hvorfor Macen ikke kan bygge nå. Tom når den er ledig.
 hvorfor() {
   [ -z "$PROVE" ] || return 0
-  if [ "$(minne)" -gt "$GRENSE" ]; then echo "minnet er presset"; elif ! strom 20; then echo "batteriet har under 20 %, og Macen står ikke i strøm"
+  if [ "$MEG" = vennesigner ]; then [ "$(minne)" -lt 4 ] || echo "minnet er rødt"; return; fi # signeringen er lett og stoppes bare av det
+  if [ "$(minne)" -gt 1 ]; then echo "minnet er presset"; elif ! strom 20; then echo "batteriet har under 20 %, og Macen står ikke i strøm"
   elif [ "$(disk)" -lt 25 ]; then echo "det er lite plass på disken"; fi
 }
-# Laveste prioritet for alt vi kjører, så lenge et av Tors egne bygg går. Nye prosesser arver den.
-vik() { if tors; then renice -n 20 -u "$U" >/dev/null 2>&1; fi; }
+# Laveste prioritet for bygget som går, når et av Tors egne går samtidig. Ikke for vakta selv: prioriteten kan ikke settes opp igjen, og ville fulgt
+# med til alle senere bygg.
+vik() { if tors; then pgrep -u "$U" | grep -vx $$ | xargs renice -n 20 -p >/dev/null 2>&1; fi; }
 ledig() { H=$(hvorfor); [ -z "$H" ]; }
 # Grunnen til at et bygg som går, må stoppes. Tom når alt er greit.
 nod() {
+  if [ "$MEG" = vennesigner ]; then [ "$(minne)" -lt 4 ] || echo "minnet er i ferd med å ta slutt"; return; fi
   if ! strom 15 && sleep 2 && ! strom 15; then echo "batteriet har under 15 %"
   elif [ "$(minne)" -ge 4 ]; then echo "minnet er i ferd med å ta slutt"
   elif [ "$(disk)" -lt 12 ]; then echo "disken er nesten full"
@@ -248,6 +255,8 @@ klargjor() {
   mkdir -p Library/Preferences # uten den kan ikke macOS huske hvilken nøkkelring som er standard
   mkdir runner && tar -xzf "$ROT/runner.tgz" -C runner || { logg "Venter: fikk ikke pakket ut byggetjenesten"; return 1; }
   for f in .runner .credentials .credentials_rsaparams; do [ ! -f "$ROT/reg/$f" ] || cp "$ROT/reg/$f" runner/ || return 1; done; chmod 600 runner/.[a-z]* 2>/dev/null
+  # Vokteren kjøres av byggetjenesten før hver jobb. Den tåler ikke mellomrom i stien, så den hentes hit fra mappa til root hver gang.
+  if [ "$MEG" = vennesigner ]; then cp "$ROT/vokter.sh" "$HOME/vokter.sh" && chmod 500 "$HOME/vokter.sh" || { logg "Venter: vokteren mangler"; return 1; }; export ACTIONS_RUNNER_HOOK_JOB_STARTED="$HOME/vokter.sh"; fi
   [ "$MEG" != vennebygg ] || for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do xcrun simctl list devices available 2>/dev/null | grep -q iPhone && break; sleep 5; done # nye, tomme simulatorer
 }
 trap 'tom; exit 0' TERM INT
@@ -257,7 +266,6 @@ while :; do
   elif [ -z "$KLAR" ] && ! { klargjor && KLAR=1; }; then tom; sleep 60
   else
     [ -z "$SIST" ] || logg "Ledig igjen"; SIST=
-    vik
     (cd ~/runner && exec ./run.sh --once) < /dev/null >> ~/runner.log 2>&1 &
     P=$!; SAGT=
     while kill -0 $P 2>/dev/null; do
@@ -299,7 +307,7 @@ case "$GITHUB_REPOSITORY|$GITHUB_REF|$GITHUB_JOB|$GITHUB_WORKFLOW_REF" in
 esac
 # Steg med «if: always()» går også etter en hook som feiler. Derfor stoppes selve jobben, ikke bare hooken.
 stans() {
-  echo "$1 Stopper hele jobben."; local p=$$
+  echo "$1 Stopper hele jobben. (Spurte: $GITHUB_REPOSITORY, $GITHUB_REF, $GITHUB_JOB, $GITHUB_WORKFLOW_REF)"; local p=$$
   for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do p=$(ps -o ppid= -p "$p" | tr -d ' '); [ "${p:-1}" -gt 1 ] || break; case "$(ps -o comm= -p "$p")" in *Runner.Worker*) kill -KILL "$p"; break;; esac; done
   pkill -KILL -u "$(id -u)" -f 'bin[^ ]*/Runner\.Worker'; sleep 5; exit 1
 }
@@ -309,7 +317,7 @@ chmod 755 "$ROT/vokter.ny"; mv -f "$ROT/vokter.ny" "$ROT/vokter.sh"
 }
 start_signerer() {
 velg vennesigner; METODE=tjeneste
-skriv_vokter; MILJO="<key>ACTIONS_RUNNER_HOOK_JOB_STARTED</key><string>$ROT/vokter.sh</string>"; start_vakt; MILJO=""
+skriv_vokter; start_vakt
 }
 
 if [ "$HVA" = vakt ]; then
