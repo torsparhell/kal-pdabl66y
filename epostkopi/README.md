@@ -1,9 +1,11 @@
-# E-postkopi – lokal kopi av e-postene, med søk
+# E-postkopi – lokal kopi av e-postene og meldingene, med søk
 
 Tor 22.12.2026: kontorserveren lagrer ikke de private e-postene, så de skal finnes hjemme også. Gjelder
 torsparhell-Gmail og tor-adressen på sparhell.no.
 Tor 23.12.2026: **foreningens konto er også med** (`kasserer`, fra 1.3.0), fordi det er der han søker oftest. Det erstatter den
 første avgrensningen «ikke foreningens konto». Tre kontoer: `gmail`, `sparhell` og `kasserer`.
+
+Fra 1.4.0 er også **meldingene i Beeper** med (Tor 23.12.2026), se «Meldingene fra Beeper» under.
 
 - **Bare lesing.** Gmail: Google gir programmet bare lesetilgang (`gmail.readonly`), så Google selv nekter endringer.
   sparhell.no: mappene åpnes med EXAMINE og leses med BODY.PEEK, og en lås i `imap.py` stopper alt annet enn lesing.
@@ -67,7 +69,96 @@ den virker fra en PC, og den virker ikke på Linux. Da trengs en egen, én gang:
    `& F:\E-postkopi\program\python\python.exe -m epostkopi --oppsett F:\E-postkopi\oppsett.json google-klient "$HOME\Downloads\<filnavn>.json"`
    (Linux: `sudo epostkopi google-klient <fil>`.) Slett fila etterpå, kjør installasjonslinja og velg 2.
 
+## Meldingene fra Beeper (1.4.0)
+Tor 23.12.2026: «lage dette for alle meldinger du finner i beeper også? Så jeg kan hurtigsøke alle meldinger ever?» Kopien og
+søketjenesten er ferdig. **Søket har ikke fått en plass i noen app ennå**; Tor velger det etter en skisse.
+
+### Det Tor gjør
+1. Pass på at **Beeper er åpen** på PC-en Visning.
+2. Trykk Start, skriv **PowerShell** og åpne **Windows PowerShell** (vanlig, ikke «Run as administrator»).
+3. Lim inn linja, og trykk Enter:
+   ```
+   irm https://raw.githubusercontent.com/torsparhell/kal-pdabl66y/main/epostkopi/windows/installer.ps1 | iex
+   ```
+4. «E-postkopien er installert fra før. Hva vil du gjøre?»: skriv **1** og trykk Enter.
+5. Windows spør «Do you want to allow this app to make changes to your device?»: trykk **Yes**.
+6. Når det står **Ferdig** i grønt, og linja «Meldingene i Beeper hentes også», kan vinduet lukkes.
+
+Ingen ny nøkkel: programmet leser den Beeper-lytteren alt har (`%USERPROFILE%\beeper-lytter\token.dpapi`, kryptert av Windows) der den
+ligger, og kopierer den ikke. Finnes den ikke, sier skriptet det, og resten går som før. Så hentes det nye hvert kvarter, når Tor er
+logget på og Beeper er åpen. Hvor langt den er kommet:
+`& F:\E-postkopi\program\python\python.exe -m epostkopi --oppsett F:\E-postkopi\oppsett.json meldinger-status`
+
+### Hvor langt tilbake
+Kopien får det Beeper har, og blar hver samtale bakover til Beeper sier at det ikke er mer. Hvor langt det er, bestemmer nettverket
+([Beepers side om historikk](https://help.beeper.com/chat-networks/history-import), lest 23.12.2026):
+
+| Nettverk | Det Beeper får |
+|---|---|
+| Signal | Alt som ble overført da Signal ble koblet til. Ble «Transfer message history» ikke valgt da: ingenting fra før |
+| WhatsApp | Ofte rundt ett år, noen ganger tre. Aldri alt i en lang historikk. Kan hente eldre når mobilen er på |
+| Facebook Messenger | Rundt 10 meldinger per samtale fra start, mer når man blar. Ende-til-ende-krypterte samtaler kan ikke hentes inn |
+| iMessage | Alt, men bare fra en Mac (under) |
+
+Beepers API-dokumentasjon sier at [lesing er lokal](https://developers.beeper.com/desktop-api), mens hjelpesiden sier at blaing i appen kan
+hente eldre meldinger. Om blaing gjennom API-et også gjør det, står ikke noe sted. Tallene fra Visning vil vise det.
+
+For hver samtale huskes det om Beeper sa at det ikke var mer (`bunn`), eller sa at det fantes mer uten å gi det (`stoppet`). `bunn` betyr altså
+«alt Beeper har», ikke «alt som er skrevet»; se på den eldste datoen. Samtalene leses helt gjennom på nytt etter 3, 10 og så hver 30. dag.
+
+**Koble aldri et nettverk fra og til igjen for å få mer.** Det gir ikke mer, og kan slette det Beeper har.
+
+**Mer enn dette** finnes bare i nettverkenes egne eksporter: Metas «Export your information» (JSON) for Messenger, og «Export chat» for én og én
+samtale i WhatsApp (tekstfil). Slike filer kan leses inn i den samme kopien, men **det er ikke bygget**.
+
+### Det som med vilje ikke er med
+- **Samtaler der meldingene er satt til å forsvinne.** Slås det på senere, beholdes det som var der fra før, og alt etter siste gang det sikkert
+  var av, fjernes. Krever Beeper 4.2.808 eller nyere; en eldre utgave sier ikke fra, og da hentes ingenting.
+- **Meldinger avsenderen har slettet for alle.** Teksten fjernes fra databasen, søket og filene. De siste tre dagene sees over hvert døgn i
+  samtaler med ny aktivitet, eldre ved neste gjennomlesing (opptil 30 dager).
+- Mangler over halvparten (og flere enn 10) av meldingene i et stykke av en samtale, er det Beeper som har mistet historikk: da beholdes de.
+- Reaksjoner, og selve bildene, videoene og filene. Filnavn, avskrift av talemeldinger og titler på lenker er med.
+
+**Lar seg ikke oppdage:** «vis én gang»-meldinger (bare «Bilde» og eventuelt filnavnet kommer med), at en samtale *har vært* satt til å forsvinne
+før kopien så den første gang, og sletting mens PC-en eller Beeper er av, før neste gjennomlesing. Beeper har bare innstillingen for hele samtalen,
+ikke for hver melding.
+
+### Bare lesing
+`beeper.py` kan bare sende GET, og bare til samtale- og meldingslistene. Å merke som lest er et eget kall (POST) i API-et. For
+sikkerhets skyld sammenlignes antall uleste før og etter i de første samtalene: blir to av dem lest av kopien, stopper den for godt og sier fra
+(kode `lest`; `meldinger-fortsett` starter den igjen). Beeper advarer bare mot å *sende* mye. Likevel går det rolig: et halvt sekund mellom sidene for
+Signal, iMessage og Beeper, rundt fire sekunder for de andre, og høyst 3000 sider i døgnet der (`meldinger` i `oppsett.json`).
+
+### Filene
+`data/meldinger/meldinger.sqlite` (alt, med søkeindeks), de samme meldingene som tekst i `data/meldinger/<kilde>/<samtale>/<år>.jsonl`, og `oversikt.csv` til Excel med
+navnet på hver samtale, eldste dato og hvor langt den går. **Ikke kryptert**, som e-posten (under «Hvem kan lese kopien»): meldinger fra andre
+gjør BitLocker enda mer verdt. Innholdet går aldri til databasen, GitHub eller en språkmodell. (Beeper-lytteren er noe annet: den legger nye
+meldinger i databasen, for gjøremålene.)
+
+### Søket
+Samme tjeneste, adresse og nøkkel som e-posten, egne adresser. `/sok` og `/helse` er som før, så Brev merker ingenting.
+```
+GET  /meldinger/helse      samtaler, meldinger, bunn, stoppet, venter, forsvinner, sist, kilder {navn: sist}, nettverk [{nettverk, samtaler, meldinger, eldste}]
+POST /meldinger/sok        {"q": …} og valgfritt maks (50, høyst 200), for (= neste), nettverk ("Signal,WhatsApp"), samtale (id), ikke, etter, foer (sekunder), har (1 = vedlegg/lenke)
+  → treff [{id, meldingId, dato, fra, fraMeg, redigert, utdrag, iVedlegg, vedlegg [{type, navn, tekst?, adresse?}], samtale {id, navn, nettverk, gruppe, kilde, chatId, tilstand}}],
+    samtaler [samtaler som heter det, med antall, eldste, nyeste; høyst 10, bare første side], neste, ms, ufullstendig
+POST /meldinger/samtale    {"samtale": id} og én av: rundt (id på et treff), for, etterMelding. maks. → samtale, meldinger (eldste først, hel tekst), eldre, nyere (sant/usant)
+```
+Alle ordene må finnes i meldingen, avsenderen eller navnet på samtalen, og minst ett i selve meldingen. `fra:kari`, `fra:meg`, `i:turgruppa`, `vedlegg:` og «"nøyaktig"»
+virker. Målt 2–17 ms med 300 000 oppdiktede meldinger i skyen (0,14 s når det siles på et nettverk uten treff). **Åpne i Beeper:** dokumentasjonen har ingen lenke dit, bare et kall som åpner Beeper på PC-en;
+`chatId` og `meldingId` er med til den dagen det finnes. Derfor `/meldinger/samtale`, så samtalen kan leses rundt treffet i appen.
+
+### iMessage fra MacBooken (steg to, kan slås på uten ny kode, ikke prøvd)
+Beeper på Mac-en deles i Tailscale, bare med Tors egne enheter, og PC-en leser den når Mac-en er på. Ikke bruk «Remote Access» i Beeper: den åpner for hele nettet.
+1. Mac: Beeper → **Settings** → **Developers**: slå på Desktop API, og lag en nøkkel **uten** «Allow sensitive actions». iMessage må være koblet til i Beeper der.
+2. Mac, i Terminal: `/Applications/Tailscale.app/Contents/MacOS/Tailscale serve --bg --https=8443 http://127.0.0.1:23373`. Den skriver adressen.
+3. PC: `& F:\E-postkopi\program\python\python.exe -m epostkopi --oppsett F:\E-postkopi\oppsett.json legg-til-mac https://<adressen>:8443`, og lim inn nøkkelen der.
+
+Bare iMessage hentes derfra. Er Mac-en av, er det ikke en feil. Avviser Beeper adressen (ikke kjent), må Mac-en i stedet kjøre programmet selv.
+
 ## Vakta
+Meldingene har egen rad (`feiljakt_status` id `meldingskopi`, funnet heter det samme): bare en kode og antall. Uten en vellykket runde på 3 dager sier den fra.
+
 Programmet melder konto, antall og en kode til databasen etter hver kjøring (`epostkopi_meld`), aldri noe fra e-postene. Har
 en konto ikke fått en hel kopi på 3 dager, kommer det i feilregisteret (`feiljakt_funn`, nøkkel `epostkopi-<konto>`), aldri på
 telefonen. En konto som er lagt til, men ikke logget inn, får tre dager på seg fra den første kjøringen. Sist: `select verdi from feiljakt_status where id = 'epostkopi'`. Lokalt: `logg/logg.txt`.
@@ -190,6 +281,8 @@ Derfor velprøvde deler: IMAPClient (IMAP), Googles eget API, SQLite FTS5 (søk)
 `krav.txt`. Python til Windows hentes fra python.org med festet kontrollsum. Pakken bygges av `epostkopi.yml` på GitHub.
 
 ## For Claude
+- **1.4.0 (23.12.2026):** meldingene (`beeper.py` henter, `meldinger.py` lagrer og søker). `lag-oppsett` legger `meldinger` til i en `oppsett.json` som finnes
+  fra før; `"meldinger": {}` slår det av. Les aldri meldingene til Tor for å feilsøke: bruk `meldinger-status`, loggen og vakta. Prøvene bruker `tester/falskbeeper.py`.
 - **1.3.0 (23.12.2026):** foreningens konto. Nye kontoer i `mal.json` legges til i en `oppsett.json` som finnes fra før
   (`felles.ta_med_nye_kontoer`, kjøres av `lag-oppsett`), og skriptene ber bare om innlogging for dem. `"nyeKontoer": false` slår det av;
   prøveoppsettene **skal** ha det, ellers får de ekte kontoer. Tatt i bruk først når Tor har kjørt linja på Visning.

@@ -1,6 +1,7 @@
 """Meldingskopien mot en falsk Beeper. Bare oppdiktede meldinger."""
 import csv
 import json
+import os
 import re
 import shutil
 import sqlite3
@@ -360,7 +361,8 @@ class Nokkel(Grunn):
         """Lagret av PowerShell slik visning/installer.ps1 gjør det, og lest her."""
         fil = self.rot / "beeper-lytter" / "token.dpapi"
         fil.parent.mkdir()
-        subprocess.run(["powershell", "-NoProfile", "-Command", f"ConvertTo-SecureString 'lesenokkel' -AsPlainText -Force | ConvertFrom-SecureString | Set-Content -Encoding ASCII '{fil}'"], check=True)
+        subprocess.run(["powershell", "-NoProfile", "-Command", f"ConvertTo-SecureString 'lesenokkel' -AsPlainText -Force | ConvertFrom-SecureString | Set-Content -Encoding ASCII '{fil}'"], check=True,
+                       env={k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"})       # GitHub kjører prøvene fra PowerShell 7
         self.assertNotIn(b"lesenokkel", fil.read_bytes())
         self.assertEqual(hemmelig.les_powershell(fil), "lesenokkel")
         Nokler(self.rot / "nokler").slett("beeper-visning")
