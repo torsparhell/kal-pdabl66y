@@ -162,8 +162,7 @@ final class Ringer: NSObject {
     private func snakk() {
         guard let id = samtale, praten == nil, let manus else { return }
         praten = Task {
-            // Headsettet bruker litt tid på å bytte til samtalelyd – vent så første ord ikke forsvinner
-            try? await Task.sleep(for: .milliseconds(1200))
+            try? await Task.sleep(for: .milliseconds(600))
             await manus(self)
             guard !Task.isCancelled else { return }
             try? await Task.sleep(for: .seconds(1))
