@@ -45,7 +45,7 @@ export const HUSK_FELT = {
         properties: {
           tekst: { type: "string", description: "Valget i én kort linje, høyst 120 tegn." },
           erstatter: { type: "array", items: { type: "integer" }, description: "Numrene på linjene denne erstatter." },
-          apper: { type: "array", items: { type: "string", enum: [...APPER] }, description: "Appene valget gjelder. Utelatt = appen hun står i." },
+          apper: { type: "array", items: { type: "string", enum: APPER }, description: "Appene valget gjelder. Utelatt = appen hun står i." },
         },
         required: ["tekst"],
       },
@@ -64,7 +64,7 @@ export function lesHusk(v: any): Record<string, unknown> | null {
   // deno-lint-ignore no-explicit-any
   const legg_til = (Array.isArray(v.legg_til) ? v.legg_til : []).filter((x: any) => typeof x?.tekst === "string").slice(0, 5)
     // deno-lint-ignore no-explicit-any
-    .map((x: any) => ({ tekst: x.tekst, erstatter: tall(x.erstatter), apper: (Array.isArray(x.apper) ? x.apper : []).filter((a: unknown) => (APPER as readonly unknown[]).includes(a)) }));
+    .map((x: any) => ({ tekst: x.tekst, erstatter: tall(x.erstatter), apper: (Array.isArray(x.apper) ? x.apper : []).filter((a: unknown) => APPER.includes(String(a))) }));
   const ut = { legg_til, glem: tall(v.glem), glem_alt: v.glem_alt === true, bygget: tall(v.bygget) };
   return ut.legg_til.length || ut.glem.length || ut.glem_alt || ut.bygget.length ? ut : null;
 }

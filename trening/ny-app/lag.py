@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Lager skallet til en app Elisabeth har bestilt (23.12.2026).   python3 trening/ny-app/lag.py e1
+
+Lager <nøkkel>-android/ og .github/workflows/<nøkkel>-android.yml. Ingen lister skal endres: chatten, byggejobben og databasen henter
+appene fra tabellen elisabeth_apper, og sjekkene kjenner igjen e<tall>-android. Gradle-filene og workflowen kommer fra Mat, så rettinger
+der følger med til neste app. Oppskriften på resten står i README.md ved siden av."""
+import datetime, pathlib, re, shutil, sys
+
+HER, ROT = pathlib.Path(__file__).resolve().parent, pathlib.Path(__file__).resolve().parents[2]
+
+
+def bytt(t, a):
+    """Mat → nøkkelen, i alle former (mat-android, MAT_KEYSTORE, Mat.aab, no.sparhell.mat)."""
+    A = a.upper()
+    t = re.sub(r"\bMAT_", f"{A}_", t).replace("PLAY_MAT", f"PLAY_{A}")
+    return re.sub(r"\bMat\b", A, re.sub(r"\bmat\b", a, t))
+
+
+def en(t, fra, til):
+    if t.count(fra) != 1:
+        sys.exit(f"Mat er endret: fant ikke «{fra[:60]}» nøyaktig én gang. Rett lag.py.")
+    return t.replace(fra, til)
+
+
+def lag(a, ut):
+    if not re.fullmatch(r"e[1-9][0-9]{0,2}", a):
+        sys.exit("Nøkkelen er e og et tall (select * from elisabeth_nye_apper_venter();)")
+    app, wf, mat = ut / f"{a}-android", ut / f".github/workflows/{a}-android.yml", ROT / "mat-android"
+    if app.exists() or wf.exists():
+        sys.exit(f"{a} finnes alt")
+    shutil.copytree(HER / "mal", app)
+    for d in ("main", "test"):
+        kilde = app / f"app/src/{d}/java"
+        filer = list(kilde.iterdir()); pakke = kilde / "no/sparhell" / a; pakke.mkdir(parents=True)
+        for f in filer:
+            f.rename(pakke / f.name)
+    dato = datetime.date.today().strftime("%d.%m.%Y")
+    for f in app.rglob("*"):
+        if f.suffix in (".kt", ".json"):
+            f.write_text(f.read_text(encoding="utf-8").replace("APPID", a).replace("DATO", dato), encoding="utf-8")
+
+    for f in ("build.gradle.kts", "settings.gradle.kts", "gradle.properties", ".gitignore"):
+        (app / f).write_text(bytt((mat / f).read_text(encoding="utf-8"), a), encoding="utf-8")
+    g = bytt((mat / "app/build.gradle.kts").read_text(encoding="utf-8"), a)
+    g = "".join(l for l in g.splitlines(True) if "camera" not in l and "zxing" not in l and "ZXing" not in l)
+    g, n = re.subn(r'versionName = "[^"]+"', 'versionName = "0.1.0"', g)
+    if n != 1:
+        sys.exit("Fant ikke versionName i Mat")
+    (app / "app/build.gradle.kts").write_text(g, encoding="utf-8")
+    (app / "app/proguard-rules.pro").write_text("# Arbeiderne er registrert i WorkManager og beholdes.\n-keep class * extends androidx.work.ListenableWorker { <init>(...); }\n", encoding="utf-8")
+
+    w = (ROT / ".github/workflows/mat-android.yml").read_text(encoding="utf-8")
+    w = f"# Bygger Android-appen no.sparhell.{a} som AAB-fil til Google Play. Laget av trening/ny-app/lag.py etter mat-android.yml.\n" + w.split("\n", 1)[1]
+    w = en(w, "(på som standard fra 22.12.2026, da Tor hadde laget appen i Play Console – sett variabelen til «nei» for å skru av)", "(settes når første versjon er lastet opp for hånd)")
+    w = en(w, "vars.PLAY_MAT || 'ja'", "vars.PLAY_MAT || 'nei'")
+    wf.parent.mkdir(parents=True, exist_ok=True)
+    wf.write_text(bytt(w, a), encoding="utf-8")
+
+    A = a.upper()
+    (app / "KVALITET.md").write_text(f"""# Kvalitetssjekk før en ny versjon
+
+Følg `vaner-android/KVALITET.md` punkt for punkt. Funksjonstestene ligger i `app/src/test/java/no/sparhell/{a}/Funksjonstester.kt` og trykker
+seg gjennom `NyApp()`. De er sperre i `.github/workflows/{a}-android.yml`: fjern eller svekk aldri en test for å få et bygg gjennom.
+""", encoding="utf-8")
+    (app / "README.md").write_text(f"""# {a} (Android) – en av Elisabeths apper
+
+- Pakkenavn `no.sparhell.{a}` (kan aldri endres). Navnet hun ser, står bare i `app_navn` i `app/src/main/res/values/verdier.xml`.
+- Workflow `.github/workflows/{a}-android.yml`: funksjonstester som sperre, signert AAB (`{A}.aab`), intern testing når repo-variabelen `PLAY_{A}` er `ja`.
+- Fellesmodul `../elisabeth-felles/`: chat, innlogging, tema, oppdatering, varsler, krasj og feilbanner. Bruk den, lag ikke egne kopier.
+- Skallet har hovedskjerm, innstillinger og Claude-chatten. Innholdet bygges ut fra det hun ber om.
+- Lagring: `trening_data` med `app = '{a}'`, låst til henne. Gjør det som `Sky.kt` og `Modell.kt` i `symptomer-android/`: kopi på telefonen, fletting
+  mellom telefoner, `AppInfo.harUlagret`, `sendNaa`, `vedNyBruker` og `vedUtlogging`, og «Slett alle dataene mine» i Innstillinger.
+- Personvern: `Skjul.iDenneAppen` og `SkjulForSkjermbilde` fjernes aldri. Ingenting hun har skrevet eller lagt inn, skal i repoet.
+""", encoding="utf-8")
+    return app, wf
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    for p in lag(sys.argv[1], ROT):
+        print(p.relative_to(ROT))
+    print("Neste steg står i trening/ny-app/README.md")

@@ -11,7 +11,9 @@
 // at det finnes en ny oppdatering og en knapp for å hente den – aldri hva som er nytt før det er installert.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5";
-import { feilTekst, gyldigeIder, hentBilde, hentOnsker, leggInnSvar, mangledeDeler, onskerBehandlet } from "../_felles/agent.ts";
+import { feilTekst, gyldigeIder, hentBilde, hentOnsker, leggInnSvar, mangledeDeler, nyAppFraBygg, onskerBehandlet } from "../_felles/agent.ts";
+import { lastApper } from "../_felles/apper.ts";
+import { byggPlass } from "../_felles/bygg.ts";
 import { endreHusk, huskForBygg, lesHusk } from "../_felles/husk.ts";
 import { aktivtRepo, fraRepo } from "../_felles/repo.ts";
 import { oppdateringTekst } from "../_felles/versjon.ts";
@@ -93,7 +95,10 @@ Deno.serve(async (req) => {
         await admin.from("vaner_oppsett").delete().eq("nokkel", "agent_nokkel");
         return svar(409, { feil: "Byggingen ble flyttet til et annet repo" });
       }
-      return svar(200, { nokkel, antall: (await ventende()).length });
+      const antall = (await ventende()).length;
+      // Dagens bygg er brukt opp (23.12.2026): se trening-agent.
+      const plass = !antall || await byggPlass(admin, claims.run_id, "vaner");
+      return svar(200, { nokkel, antall: plass ? antall : 0, venter: plass ? 0 : antall });
     }
 
     // 2) Alt annet krever engangsnøkkelen.
@@ -166,6 +171,12 @@ Deno.serve(async (req) => {
         const p = lesHusk(inn.husk);
         if (!p) return svar(400, { feil: "husk mangler (legg_til, glem, glem_alt eller bygget)" });
         return (await endreHusk(admin, inn.user_id, "vaner", p)) ? svar(200, { ok: true }) : svar(500, { feil: "Huskelista ble ikke endret" });
+      }
+      case "ny_app": {
+        if (!(await vanerBruker(inn.user_id))) return svar(400, { feil: "Ikke en Vaner-konto" });
+        await lastApper(admin);
+        const n = await nyAppFraBygg(admin, "vaner", inn.user_id, inn);
+        return svar(n.status, n.svar);
       }
       case "ctx": {
         const linje = String(inn.linje ?? "").trim();

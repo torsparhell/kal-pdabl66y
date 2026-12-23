@@ -1,6 +1,6 @@
 // Felles for live-svarene vaner-claude og trening-claude (22.12.2026): låsen, hvilke meldinger som er ubesvart, bildene,
 // tolkningen av svaret og nødstarten av byggejobben. Lå før som to kopier som hadde begynt å skille seg.
-import { dispatch, type App } from "./apper.ts";
+import { dispatch, lesNyeApper, type App, type NyBestilling } from "./apper.ts";
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -79,7 +79,7 @@ export function byggSamtale(samtale: Melding[], bilder: Map<string, string>, tid
   return msgs;
 }
 
-export type Tolket = { svar: string; bygg: boolean; oppgave: string; apper: unknown; husk: unknown };
+export type Tolket = { svar: string; bygg: boolean; oppgave: string; apper: unknown; husk: unknown; nyeApper: NyBestilling[] };
 /** Leser verktøysvaret. Mangler bare teksten, beholdes likevel «bygg» og oppgaven – før forsvant ønsket (22.12.2026). */
 // deno-lint-ignore no-explicit-any
 export function tolkSvar(j: any): Tolket {
@@ -94,12 +94,14 @@ export function tolkSvar(j: any): Tolket {
     const m = ut.match(/\{[\s\S]*"svar"[\s\S]*\}/);
     try { f = m ? JSON.parse(m[0]) : { svar: ut }; } catch { f = { svar: ut.replace(/```[\s\S]*?```/g, "").trim() }; }
   }
+  const nyeApper = lesNyeApper(v.nye_apper ?? f.nye_apper);
   return {
     svar: String(v.svar || f.svar || "").trim(),
-    bygg: (v.bygg ?? f.bygg) === true,
+    bygg: (v.bygg ?? f.bygg) === true || nyeApper.length > 0,
     oppgave: String(v.oppgave ?? f.oppgave ?? "").trim(),
     apper: v.apper ?? f.apper,
     husk: v.husk ?? f.husk,
+    nyeApper,
   };
 }
 
