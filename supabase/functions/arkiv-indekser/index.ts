@@ -82,7 +82,9 @@ const kort = (e: unknown) => String((e as Error)?.message ?? e).replace(/\s+/g, 
 
 // ---------------- Google ----------------
 // ENESTE sted som leser noe utenfor skjemaet arkiv: innloggingen (drive.readonly) til kontoen i arkiv.oppsett.
+let husket = { token: "", til: 0 };   // samme token brukes om igjen så lenge arbeideren lever (Google gir en time)
 async function googleTilgang(kontoId?: string): Promise<string> {
+  if (!kontoId && husket.til > Date.now()) return husket.token;
   const o = await sql`select nokkel, verdi from arkiv.oppsett where nokkel in ('google_konto_id', 'google_klient_id')`;
   const verdi = (n: string) => o.find((r) => r.nokkel === n)?.verdi as string | undefined;
   const id = kontoId ?? verdi("google_konto_id");
@@ -97,6 +99,7 @@ async function googleTilgang(kontoId?: string): Promise<string> {
   });
   const j = await r.json();
   if (!j.access_token) throw new Error("Google-innloggingen må fornyes (" + (j.error ?? r.status) + ")");
+  if (!kontoId) husket = { token: j.access_token, til: Date.now() + 40 * 60_000 };
   return j.access_token;
 }
 
@@ -149,12 +152,13 @@ const TYPE_AV_MIME: Record<string, string> = {
   [OX + "spreadsheetml.sheet"]: "xlsx", [OX + "spreadsheetml.template"]: "xlsx", "application/vnd.ms-excel.sheet.macroenabled.12": "xlsx", "application/vnd.ms-excel.sheet.binary.macroenabled.12": "xls",
   [OX + "presentationml.presentation"]: "pptx", [OX + "presentationml.slideshow"]: "pptx", [OX + "presentationml.template"]: "pptx", "application/vnd.ms-powerpoint.presentation.macroenabled.12": "pptx",
   "application/msword": "doc", "application/vnd.ms-excel": "xls", "application/vnd.ms-powerpoint": "ppt",
-  "application/rtf": "rtf", "text/rtf": "rtf", [OD + "text"]: "odf", [OD + "spreadsheet"]: "odf", [OD + "presentation"]: "odf",
+  "application/rtf": "rtf", "text/rtf": "rtf", [OD + "text"]: "odf", [OD + "spreadsheet"]: "odf", [OD + "presentation"]: "odf", [OD + "text-template"]: "odf",
+  "message/rfc822": "epost",
 };
 const TYPE_AV_ENDELSE: Record<string, string> = {
   pdf: "pdf", txt: "tekst", csv: "tekst", md: "tekst", htm: "html", html: "html", docx: "docx", dotx: "docx", docm: "docx",
   xlsx: "xlsx", xlsm: "xlsx", xltx: "xlsx", xlsb: "xls", pptx: "pptx", ppsx: "pptx", potx: "pptx", pptm: "pptx", doc: "doc", dot: "doc", xls: "xls", xlt: "xls",
-  ppt: "ppt", pps: "ppt", pot: "ppt", rtf: "rtf", odt: "odf", ods: "odf", odp: "odf",
+  ppt: "ppt", pps: "ppt", pot: "ppt", rtf: "rtf", odt: "odf", ods: "odf", odp: "odf", ott: "odf", eml: "epost",
   jpg: "bilde", jpeg: "bilde", png: "bilde", heic: "bilde", tif: "bilde", tiff: "bilde", gif: "bilde", bmp: "bilde", webp: "bilde",
 };
 /** Hva slags fil dette er. Filendelsen brukes bare når Drive ikke kjenner filtypen (gamle filer ligger ofte som «octet-stream»). */
@@ -166,7 +170,7 @@ export function filtype(mime: string, navn = ""): string {
   if (/^(video|audio)\/|^application\/vnd\.google-apps\./.test(m)) return "annet";
   return TYPE_AV_ENDELSE[navn.toLowerCase().match(/\.([a-z0-9]{2,5})$/)?.[1] ?? ""] ?? "annet";
 }
-const EDGE_TYPER = ["google", "pdf", "tekst", "html", "docx", "xlsx", "pptx", "doc", "xls", "ppt", "rtf", "odf"];   // leses her
+const EDGE_TYPER = ["google", "pdf", "tekst", "html", "docx", "xlsx", "pptx", "doc", "xls", "ppt", "rtf", "odf", "epost"];   // leses her
 const MAC_TYPER = ["pdf", "bilde", "docx", "xlsx", "pptx", "doc", "rtf"];   // MacBooken kan lese (bilder alltid, resten når det stopper her)
 
 const xmlTekst = (x: string) => x.replace(/<\/a:p>|<a:br\s*\/?>/g, "\n").replace(/<[^>]+>/g, "")
@@ -235,6 +239,13 @@ async function trekkUt(type: string, bytes: Uint8Array): Promise<Uttrekk> {
   if (type === "google" || type === "tekst") return { sider: [dekod(bytes)], medSidetall: false };
   if (type === "html") return { sider: [utenTagger(dekod(bytes))], medSidetall: false };
   if (type === "rtf") return { sider: [rtfTekst(new TextDecoder("windows-1252").decode(bytes))], medSidetall: false };
+  if (type === "epost") {   // .eml-filer noen har lagret på disken
+    const Leser = (await import("npm:postal-mime@2.4.4")).default;
+    const e = await new Leser().parse(bytes);
+    const navn = (a: any) => a ? [a].flat().map((x: any) => x.name || x.address || "").filter(Boolean).join(", ") : "";
+    const topp = [["Emne", e.subject], ["Fra", navn(e.from)], ["Til", navn(e.to)], ["Dato", e.date], ["Vedlegg", (e.attachments ?? []).map((a: any) => a.filename).filter(Boolean).join(", ")]];
+    return { sider: [topp.filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join("\n") + "\n\n" + (e.text || utenTagger(e.html ?? ""))], medSidetall: false };
+  }
   if (type === "odf") {
     const { unzipSync, strFromU8 } = await import("npm:fflate@0.8.4");
     const x = unzipSync(bytes, { filter: (f: { name: string }) => f.name === "content.xml" })["content.xml"];
@@ -705,7 +716,7 @@ Deno.serve(async (req) => {
       if (!slipperInn(payload)) return new Response("nei", { status: 403 });
     } catch { return new Response("nei", { status: 401 }); }
     try { return await macDor(await req.json().catch(() => ({}))); }
-    catch (e) { return svar({ feil: kort(e) }, 500); }
+    catch (e) { console.error("mac:", kort(e)); return svar({ feil: "feil i arkivet" }, 500); }
   }
   const [n] = await sql`select decrypted_secret from vault.decrypted_secrets where name = 'arkiv_nokkel'`;
   const nokkel = req.headers.get("x-arkiv") ?? "";

@@ -114,7 +114,7 @@ begin
   )
   update arkiv.side s set ordandel = o.andel, ordtall = o.ordtall, kvalitet = k.kvalitet, grunn = k.grunn
     from o join arkiv.dokument d on d.drive_id = o.dokument join arkiv.side x on x.dokument = o.dokument and x.side = o.side,
-      lateral arkiv.kvalitet(x.metode, d.type, x.tegn, x.maal, o.andel, o.ordtall::int) k
+      lateral arkiv.kvalitet(x.metode, d.type, x.tegn, x.maal, o.andel::real, o.ordtall::int) k
    where s.dokument = o.dokument and s.side = o.side and s.metode in ('vision', 'tekstlag');
   get diagnostics n = row_count; return n;
 end $$;
@@ -184,7 +184,7 @@ begin
   -- De som gir mest for trafikken først: små filer før store, bilder teller som nedskalert, og dokumenter som alt er søkbare kommer etter
   update arkiv.dokument d set mac = 'henter', mac_forsok = d.mac_forsok + 1, mac_tid = now(), mac_billett = gen_random_uuid()
    where d.drive_id = (select k.drive_id from arkiv.dokument k where k.mac = 'ko'
-     order by k.mac_forsok, case when k.type = 'bilde' then least(k.storrelse, 500000) else k.storrelse end + case when k.status = 'ok' then 5000000 else 0 end nulls first, k.drive_id limit 1)
+     order by k.mac_forsok, k.rekkefolge nulls last, case when k.type = 'bilde' then least(k.storrelse, 500000) else k.storrelse end + case when k.status = 'ok' then 5000000 else 0 end nulls first, k.drive_id limit 1)
    returning d.drive_id, d.mac_billett, d.mime, d.tittel into drive_id, billett, mime, tittel;
   igjen := igjen - 1;
 end $$;
