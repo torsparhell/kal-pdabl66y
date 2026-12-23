@@ -467,7 +467,7 @@ if (-not $ok) { Stans 'Denne tjenesten signerer bare ferdige pakker fra main.' }
   foreach ($t in $Tjenester) {
     Skriv "Byggetjenesten venner-$t"; $R = "$Rot\$t\runner"; $B = "$Rot\$t\bruk"; $N = "$Rot\tmp\runner-$t"; $K = "$Reg\$t"; PakkUt $RunnerZip $N
     if (@($RegFiler | Where-Object { Test-Path -LiteralPath "$K\$_" }).Count -eq 3) {
-      foreach ($x in $RegFiler) { [IO.File]::Copy("$K\$x", "$N\$x", $true) }
+      foreach ($x in $RegFiler) { [IO.File]::Copy("$K\$x", "$N\$x", $true); [IO.File]::SetAttributes("$N\$x", 'Normal') } # GitHub lager dem skjult, og Windows nekter å skrive over skjulte filer
       $j = Get-Content -LiteralPath "$N\.runner" -Raw -Encoding UTF8; if ($j -match '^\s*\{' -and $j -notmatch '"disableUpdate"') { [IO.File]::WriteAllText("$N\.runner", ($j -replace '^\s*\{', '{"disableUpdate":true,')) } # se oppdater.ps1
     }
     [IO.File]::WriteAllText("$Reg\utgave-$t", $RunnerNr)
