@@ -1,0 +1,21 @@
+== Devices ==
+-- iOS 27.2 --
+    iPhone 18 Pro (2BF892E3-64C2-4FC0-AE04-298C8E54403A) (Shutdown) 
+    iPhone 18 Pro Max (9E268492-3BF0-42E8-B412-CAED9CCE6DAC) (Shutdown) 
+    iPhone 17e (0583F36C-5B62-43F4-9B96-BE5FD4566ECF) (Shutdown) 
+    iPhone Air (3462A761-C807-4F93-B857-4DC944E3B4C7) (Shutdown) 
+    iPhone 17 (F1D84C10-BF46-433B-9DF6-6DFE7BD0C772) (Shutdown) 
+    iPad mini (A20 Pro) (CBA406F4-16A7-4953-87EA-4F34B27F1BD7) (Shutdown) 
+    iPad Pro 11-inch (M5) (7196F5F4-48F4-4B4A-ACE9-B98527379746) (Shutdown) 
+    iPad Air 13-inch (M4) (B87B1058-3D74-489F-B48F-69C449C2A8EB) (Shutdown) 
+    iPad Air 11-inch (M4) (1B88C534-0AC2-40C1-A884-96E92FFE567C) (Shutdown) 
+    iPad (A16) (3E3B6553-9679-4933-973F-84664C30A0BB) (Shutdown) 
+    iPad Pro 13-inch (M5) (1B7679DF-9FCD-4468-BCBE-0B5732DEA5F4) (Shutdown) 
+-- iOS 27.2 --
+    iPhone Duo (0EE42EE6-957C-4DA0-AD88-7C4B41B5ADC0) (Shutdown) 
+-- watchOS 27.2 --
+    Apple Watch Series 12 (46mm) (7073D31A-371F-4FF6-AB51-418E2AD7F56C) (Shutdown) 
+    Apple Watch Series 12 (42mm) (35D8CB89-77B5-4FF4-A094-AE9E3E5EC881) (Shutdown) 
+    Apple Watch Ultra 4 (49mm) (57F706D9-B1E5-4869-8D8C-B3683DD202C3) (Shutdown) 
+    Apple Watch SE 3 (44mm) (E1116F18-4FD4-46AA-BEDE-2D1782E2C774) (Shutdown) 
+    Apple Watch SE 3 (40mm) (D6048188-798E-4E15-B0BD-F862C11038C2) (Shutdown) 
