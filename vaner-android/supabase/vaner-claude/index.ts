@@ -18,7 +18,7 @@ import { huskSagt, medVentebeskjed } from "../_felles/bygg.ts";
 import { sendLenker } from "../_felles/agent.ts";
 import { apneForslag, forBestilling, lukkForslag } from "../_felles/ikonvalg.ts";
 import { kiFetch } from "../_felles/ki.ts";
-import { byggSamtale, delTraad, feilTekst, hentBilder, merk, slippLaas, startByggVedFeil, tolkSvar, ventPaaLaas } from "../_felles/live.ts";
+import { byggSamtale, delTraad, dobbeltsjekk, feilTekst, hentBilder, merk, slippLaas, startByggVedFeil, ventPaaLaas } from "../_felles/live.ts";
 import { oppdateringTekst, sammenlign } from "../_felles/versjon.ts";
 // Første Vaner-versjon med knappen «Hent oppdateringen» under Claude-meldinger (knapp = 'oppdater').
 const KNAPP_FRA = "0.6.5";
@@ -118,15 +118,17 @@ Deno.serve(async (req) => {
     const forslag = bestille ? await apneForslag(admin, bruker.id, "vaner") : [];
     const status = await byggestatus(admin, bruker.id, "vaner");
 
+    const system = lagSystem(verdi("det_appen_har") || STANDARD_BESKRIVELSE, utdatert, await andreBeskrivelser(admin, "vaner", mine), mine, bestille, forslag) + statusTekst("vaner", status, bestille || mine.nye.length > 0) + huskTekst("vaner", await hentHusk(admin, bruker.id, "vaner"));
+    const kall = (m: unknown[], vent: number) => kiFetch("vaner-claude", "https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      signal: AbortSignal.timeout(vent),
+      headers: { "x-api-key": nokkel, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: JSON.stringify({ model: MODELL, max_tokens: 1500, system, messages: m, tools: [lagVerktoy(mine, bestille)] }),
+    });
     // Tidsgrense under appens 90 s, så hun får svar (eller byggejobben tar over) før appen gir opp.
     let r: Response;
     try {
-      r = await kiFetch("vaner-claude", "https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      signal: AbortSignal.timeout(60_000),
-      headers: { "x-api-key": nokkel, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({ model: MODELL, max_tokens: 1500, system: lagSystem(verdi("det_appen_har") || STANDARD_BESKRIVELSE, utdatert, await andreBeskrivelser(admin, "vaner", mine), mine, bestille, forslag) + statusTekst("vaner", status, bestille || mine.nye.length > 0) + huskTekst("vaner", await hentHusk(admin, bruker.id, "vaner")), messages: msgs, tools: [lagVerktoy(mine, bestille)] }),
-      });
+      r = await kall(msgs, 60_000);
     } catch (e) { console.error("Anthropic", feilTekst(e)); await startByggVedFeil(admin, "vaner"); return svar(504, { feil: "Claude svarte ikke i tide" }); }
     if (!r.ok) {
       const t = await r.text();
@@ -137,7 +139,12 @@ Deno.serve(async (req) => {
       return svar(502, { feil: `Claude svarte ikke (feil ${r.status})` });
     }
     const j = await r.json();
-    const tolket = tolkSvar(j, mine, bestille);
+    // Lover svaret noe uten å bestille det, spørres Claude én gang til (../_felles/live.ts). Det skal være tid igjen til resten.
+    const tolket = await dobbeltsjekk(j, msgs, mine, bestille, start + 72_000, async (m, vent) => { const r2 = await kall(m, vent); return r2.ok ? await r2.json() : null; });
+    if (!tolket) {
+      await startByggVedFeil(admin, "vaner");
+      return svar(502, { feil: "Claude svarte ikke" });
+    }
     const ord = ubesvart.map((m) => m.tekst).join("\n");
     // Ny app: hun skal vite at koden er åpen, og ha valgt navn og ett av tre tegnede ikoner, før noe bestilles (../_felles/ikonvalg.ts).
     const ikon = await forBestilling(admin, bruker.id, "vaner", mine, tolket, samtale, ord, forslag, start + 78_000, MODELL); // appen venter i 90 s

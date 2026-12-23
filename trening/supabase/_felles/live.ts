@@ -1,6 +1,6 @@
 // Felles for live-svarene vaner-claude og trening-claude (22.12.2026): låsen, hvilke meldinger som er ubesvart, bildene,
 // tolkningen av svaret og nødstarten av byggejobben. Lå før som to kopier som hadde begynt å skille seg.
-import { BARE_FASTE, dispatch, lesNyeApper, lesNyttNavn, type App, type NyBestilling, type NyttNavn, type Utvalg } from "./apper.ts";
+import { BARE_FASTE, dispatch, lesNyeApper, lesNyttNavn, loverNoeNytt, type App, type NyBestilling, type NyttNavn, type Utvalg } from "./apper.ts";
 import { type IkonOnske, lesIkonOnske } from "./ikonvalg.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -108,6 +108,39 @@ export function tolkSvar(j: any, u: Utvalg = BARE_FASTE, bestille = false): Tolk
     // deno-lint-ignore no-explicit-any
     nyttIkon: bestille && Array.isArray(v.nytt_ikon) ? v.nytt_ikon.filter((x: any) => Number.isInteger(x?.ikon) && u.nye.some((n) => n.nokkel === x.app)) : [],
   };
+}
+
+// deno-lint-ignore no-explicit-any
+const verktoysvar = (j: any): boolean => (j?.content ?? []).some((c: any) => c.type === "tool_use" && typeof c.input?.svar === "string" && c.input.svar.trim());
+const PAA_VERKTOY = "(Fra systemet, ikke fra Elisabeth:) Svaret kom ikke fram. Gi det en gang til med verktøyet «svar», og sett «bygg» riktig.";
+const PAA_LOFTE = "(Fra systemet, ikke fra Elisabeth:) Svaret er ikke vist ennå. Det høres ut som et løfte om å lage eller endre noe, men «bygg» er ikke true, og da blir ingenting laget. Gi hele svaret en gang til med verktøyet «svar». Ba hun om noe nytt som er klart nok, sett bygg=true og fyll ut «oppgave» og «apper». Handler det bare om noe som alt står i kø eller bygges, eller skal det ikke lages, la «bygg» være false og si det uten å love noe nytt.";
+
+/**
+ * Svaret må komme gjennom verktøyet, for bare der står det om noe skal bygges, og et løfte uten bygg=true blir aldri noe av (23.12.2026). Er noe av det
+ * galt, spørres Claude én gang til, innenfor tiden appen venter. `kall` sender samtalen og gir svaret, eller null når det gikk galt.
+ * null tilbake = vanlig tekst som lover noe, også andre gang: svaret skal ikke vises, og byggejobben tar meldingen.
+ */
+// deno-lint-ignore no-explicit-any
+export async function dobbeltsjekk(j: any, msgs: { role: string; content: unknown[] }[], u: Utvalg, bestille: boolean, frist: number, kall: (m: unknown[], vent: number) => Promise<any | null>): Promise<Tolket | null> {
+  const forste = tolkSvar(j, u, bestille), ok = verktoysvar(j);
+  const lover = (t: Tolket) => !t.bygg && !t.ikoner && !t.nyttIkon.length && loverNoeNytt(t.svar);
+  if (ok && !lover(forste)) return forste;
+  const rest = frist - Date.now();
+  let andre: Tolket | null = null, okAndre = false;
+  if (rest > 8_000) {
+    const paa = ok ? PAA_LOFTE : PAA_VERKTOY;
+    // deno-lint-ignore no-explicit-any
+    const bruk = (j?.content ?? []).filter((c: any) => c.type === "tool_use");
+    // deno-lint-ignore no-explicit-any
+    const svar = bruk.length ? bruk.map((c: any, i: number) => ({ type: "tool_result", tool_use_id: c.id, content: i ? "" : paa })) : [{ type: "text", text: paa }];
+    const igjen = j?.content?.length ? [...msgs, { role: "assistant", content: j.content }, { role: "user", content: svar }]
+      : [...msgs.slice(0, -1), { ...msgs[msgs.length - 1], content: [...(msgs[msgs.length - 1]?.content ?? []), ...svar] }];
+    const j2 = await kall(igjen, rest).catch(() => null);
+    okAndre = !!j2 && verktoysvar(j2);
+    if (okAndre) andre = tolkSvar(j2, u, bestille);
+  }
+  if (andre) return andre;
+  return !ok && lover(forste) ? null : forste;
 }
 
 /** Når live-svaret feiler: start byggejobben høyst én gang per 10 minutter, ikke for hver feil (gk 21.12.2026, funn vaner-10). */

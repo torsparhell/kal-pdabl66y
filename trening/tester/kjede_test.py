@@ -152,6 +152,50 @@ for vaner in (True, False):
     k = Kjede(vaner); k.bygg(); k.svarfil([A]); k.krav((A, "bygget")); k.kontroll(1); k.lag_patch(); k.ekstra = {"SVARFEIL": "1"}
     krev(k.send() == 0 and len(k.sendt()) == 2, n + "kort feil hos agenten: nytt forsøk"); k.ekstra = {"SVARFEIL": "9"}; krev(k.send() == 1, n + "varig feil: rød jobb")
 
+    # 23.12.2026: arbeidet tas vare på når forsøket stopper, og neste kjøring fortsetter på det
+    k = Kjede(vaner); k.bygg(); k.skriv(f"{k.mappe}/app/src/main/Halv.kt", "halvferdig\n"); k.skriv(f"{k.mappe}/app/build/x.txt", "byggfil\n"); r = k.lag_patch(); p = (k.ut / "endring.patch").read_text()
+    krev(r == 1 and "halvferdig" in p and "byggfil" not in p and json.loads((k.ut / "gjelder.json").read_text()) == [A], n + "stoppet midt i: det påbegynte er med i patchen, uten byggfiler")
+    x = Kjede(vaner); x.bygg(); (x.repo / ".github/scripts").mkdir(parents=True); (x.repo / ".github/scripts/privat-sjekk.py").write_text("import sys; sys.exit(1)"); r = x.lag_patch()
+    krev(r == 1 and not (x.ut / "endring.patch").exists() and "gjengir ord" in (x.ut / "kontroll-stopp").read_text(), n + "hennes ord i koden: den legges aldri i den åpne artefakten")
+    def fortsett(ider, konklusjon="failure", stopp="kontrollen kom ikke i mål", app=None, main=None, logg=None):
+        f = Kjede(vaner); f.vent(ider); kilde = f.d / "art"; subprocess.run(["cp", "-r", str(k.ut), str(kilde)], check=True)
+        (kilde / "kontroll-stopp").write_text(stopp) if stopp else (kilde / "kontroll-stopp").unlink(); (kilde / "app").write_text((app or f.app) + "\n")
+        if main: f.skriv(f"{f.mappe}/app/src/main/Ny.kt", main); f.commit("andre"); f.start = f.git("rev-parse", "HEAD").strip()
+        (f.d / "bygg.log").write_text(logg or "")
+        (f.d / "bin/gh").write_text(f"""#!/usr/bin/env python3
+import json, shutil, subprocess, sys
+a = sys.argv[1:]
+if a[0] == "run": shutil.copytree("{kilde}", a[a.index("-D") + 1]); sys.exit(0)
+sti = a[1]
+if sti.endswith("/logs"): print(open("{f.d}/bygg.log").read()); sys.exit(0)
+svar = {{"jobs": [{{"id": 3, "conclusion": "failure"}}]}} if sti.endswith("/jobs") else {{"workflow_runs": [{{"id": 9, "conclusion": "{konklusjon if '-claude.yml' else ''}" if "-claude.yml" in sti else "{'failure' if logg else 'success'}"}}]}}
+print(subprocess.run(["jq", "-r", a[a.index("--jq") + 1]], input=json.dumps(svar), capture_output=True, text=True, check=True).stdout, end="")
+"""); (f.d / "bin/gh").chmod(0o755)
+        (f.repo / "trening/agent").mkdir(parents=True, exist_ok=True)
+        for x in ("forrige.sh", "testfeil.py"): (f.repo / "trening/agent" / x).write_bytes((ROT / "trening/agent" / x).read_bytes()); (f.repo / "trening/agent" / x).chmod(0o755)
+        f.git("add", "-A"); f.git("commit", "-qm", "skript"); f.ekstra = {"GITHUB_ENV": str(f.d / "env"), "GITHUB_RUN_ID": "10", "FORST": f.app}
+        r = f.kjor("Ta opp igjen det forrige forsøket"); assert r.returncode == 0, r.stderr
+        env = (f.d / "env").read_text() if (f.d / "env").exists() else ""
+        assert not f.git("status", "--porcelain").strip() and not (f.repo / ".git/rebase-apply").exists()
+        return "FORTSETT=ja" in env, (f.repo / f.mappe / "app/src/main/Halv.kt").exists(), (f.tmp / "forrige-feil.txt").read_text() if "FEILFIL=" in env else ""
+    krev(fortsett([A]) == fortsett([A, B]) == (True, True, ""), n + "neste kjøring fortsetter på koden fra den som stoppet")
+    krev(fortsett([B]) == fortsett([A], "success") == fortsett([A], stopp="") == fortsett([A], stopp="endringen gjengir ord eller tall fra henne") == fortsett([A], app="hard75") == fortsett([A], main="noe annet\n") == (False, False, ""),
+         n + "men ikke for andre ønsker, en grønn kjøring, hennes ord i koden, en annen app eller når koden ikke passer")
+    L = "2026-12-23T20:00:00.1234567Z "
+    t = fortsett([B], logg=f"{L}Funksjonstester > ny_ting FAILED\n{L}    java.lang.AssertionError: Skulle vært blå\n{L}        at no.sparhell.{k.pakke}.Funksjonstester.ny_ting(Funksjonstester.kt:1)\n{L}\n")[2]
+    krev("TESTEN: ny_ting" in t and "Skulle vært blå" in t and ">> 1: fun gammel" in t, n + "rødt appbygg: byggeren får hele meldingen og linja i testen")
+
+# Hva stoppet jobben: bare det som ikke er vår feil, skal slippe å telle
+def utenfra(resultat):
+    d = pathlib.Path(tempfile.mkdtemp()); f = d / "r.json"
+    if resultat is not None: f.write_text(json.dumps([{"type": "system"}, {"type": "result", "subtype": "success", **resultat}]))
+    r = subprocess.run(["bash", str(ROT / "trening/agent/utenfra.sh"), str(f)], env={**os.environ, "GITHUB_OUTPUT": str(d / "ut")}, capture_output=True, text=True)
+    assert r.returncode == 0 and "HEMMELIG" not in r.stdout + r.stderr; return (d / "ut").read_text().strip()[4:]
+for t, x in (({"is_error": True, "result": "API Error: 401 HEMMELIG", "num_turns": 1}, "innlogging"), ({"is_error": True, "result": "OAuth token has expired"}, "innlogging"), ({"is_error": True, "result": "You've hit your session limit", "num_turns": 40, "total_cost_usd": 3}, "kvote"),
+             ({"is_error": True, "result": "API Error: 529 overloaded", "num_turns": 9, "total_cost_usd": 1}, "nett"), ({"is_error": True, "num_turns": 1, "total_cost_usd": 0}, "kvote"), ({"is_error": True, "subtype": "error_max_turns", "num_turns": 200, "total_cost_usd": 9}, ""),
+             ({"is_error": False, "result": "Jeg fikk API Error: 401 i en test"}, ""), (None, "")):
+    krev(utenfra(t) == x, f"utenfra: {t and (t.get('result') or t.get('subtype') or 'slapp aldri til')} gir «{x}»")
+
 # Sperren i leveringen: bare appene databasen kjenner, og aldri to apper eller byggfiler (23.12.2026: lista kommer fra «start»)
 def sjekk(filer, apper="loft|hard75|symptomer|mat|e1"):
     k = Kjede(False)
@@ -195,6 +239,7 @@ SEND, PUSH = "E1 Android → AAB → Google Play", {"id": 66, "created_at": SIST
 ok, start, ut = byggsh("e1", [LEVERT], SEND, ekstra=[PUSH]); krev(ok and "inputs[send]=true" in start and "runs/77" in ut, "sending: e1 startes med valget, og et vanlig bygg som går samtidig, forveksles ikke" + ("" if ok else ut[-300:]))
 ok, _, ut = byggsh("e1", [{**LEVERT, "conclusion": "skipped"}], SEND); krev(not ok and "ikke bekreftet i Google Play" in ut, "sending: grønt uten at Google har utgaven, er ikke levert")
 krev(not byggsh("e1", [LEVERT], SEND, "failure")[0], "sending: rødt bygg er ikke levert")
+ok, _, ut = byggsh("e1", [LEVERT], SEND, "failure", ekstra=[{"id": 78, "created_at": "2000-01-01T00:00:00Z", "display_title": SEND}]); krev("følger https" in ut and "runs/78" in ut and "prøver én gang til" in ut, "sending: er en nyere utgave bygget, sendes ikke den gamle koden på nytt")
 ok, start, ut = byggsh("loft", [], "Løft Android → AAB"); krev(ok and start.endswith("-f ref=main"), "sending: de faste appene startes helt som før" + ("" if ok else ut[-300:]))
 
 # Ikonet hun valgte til en ny app (23.12.2026): legges inn av jobben selv, og kontroll.py godtar bare nettopp det

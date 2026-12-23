@@ -300,6 +300,16 @@ ${s.sisteFeil && s.iKo && !s.venter ? `- Siste stopp: ${s.sisteFeil}\n` : ""}Reg
 // Setninger som lover bygging. Brukes som sikkerhetsnett: lover svaret bygging mens bygg=false og byggejobben ikke
 // kjører, startes byggingen likevel (Vaner 15.12.2026: «Det får jeg bygget!» uten at noe ble startet).
 const LOVER = /det får jeg bygget|\bjeg (bygger|lager|retter|fikser|bytter|gjør) (det|den|dette|dem) nå|\bjeg bygger det\b|du får beskjed her[^.?!]{0,40}(når|så snart)/i;
+/**
+ * Høres svaret ut som et løfte om noe nytt? Bredere enn LOVER, for treffet gir bare et nytt spørsmål til Claude (live.ts, dobbeltsjekk), aldri et bygg alene.
+ * Står noe i kø eller bygges det alt, kunne et nytt løfte før bli borte: da hjalp ikke loverBygging (23.12.2026). «Den bygges nå» er status, ikke et løfte.
+ */
+const GJOR = "(?:bygger?|lager?|retter?|fikser?|endrer?|legger?|bytter?|fjerner?|flytter?|gjør|gjøre|ordner?|setter?)";
+const LOVER_NOE = new RegExp(`(?:^|[^a-zæøå])(?:jeg (?:(?:skal|vil|får) |kommer til å )?(?:nå )?${GJOR}|(?:da|så|nå) ${GJOR} jeg)(?![a-zæøå])|det får jeg bygget|blir (?:bygget|laget|rettet|fikset|endret|fjernet|lagt til)(?![a-zæøå])|kommer (?:med )?i (?:den )?(?:neste|en ny) (?:versjon|oppdatering)`, "i");
+export function loverNoeNytt(svar: string): boolean {
+  const t = svar.trim();
+  return !!t && !t.endsWith("?") && LOVER_NOE.test(t);
+}
 export function loverBygging(svar: string, s: Byggestatus): boolean {
   const t = svar.trim();
   if (t.endsWith("?")) return false; // et oppfølgingsspørsmål: hun skal svare først

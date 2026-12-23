@@ -11,6 +11,8 @@
 // 23.12.2026: er nødbremsen på (30 kjøringer på et døgn, vaner_oppsett «bygg:grense»), startes ingen nye før neste morgen. Det telles ikke som et
 // forsøk og gir ingen varsler. En ferdig endring leveres likevel. Ønsker som ble fanget etter at hun fikk svar, får én fast setning (siFra).
 // Skal noe gjøres i Google Play for en app hun har bestilt, får Tor en nøytral beskjed (elisabeth_nye_apper_varsle).
+// 23.12.2026 om kvelden: et stopp på kvoten til Claude, innloggingen dit eller nettet teller ikke som et forsøk (stegene «Utenfra: …» i byggejobbene). Da prøves
+// det igjen hver time, og Tor får vite det: med en gang når innloggingen er stengt, ellers etter tre timer.
 // Sender ellers aldri meldinger til henne.
 // Leser bare tall, aldri hennes tekst (elisabeth_vakt_data). Nøkkelen er den samme som brev-vakt bruker (vault brev_push_cron).
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -22,6 +24,8 @@ import { aktivtRepo, EIER, GAMMELT } from "../_felles/repo.ts";
 let repo = GAMMELT; // settes for hver runde av bryteren (_felles/repo.ts)
 const JOBBER: [string, string][] = [["vaner", "vaner-claude.yml"], ["trening", "trening-claude.yml"]];
 const MAKS = 3, VINDU_MS = 6 * 3600e3;
+type Kjoring = { id: number; status: string; conclusion: string | null; run_attempt: number; created_at?: string; updated_at?: string };
+type Jobb = { name: string; conclusion: string | null; steps?: { name: string; conclusion: string | null }[] };
 
 /** Varsel til Tor bare mellom 07 og 21. */
 function dagtid(): boolean {
@@ -74,7 +78,7 @@ Deno.serve(async (req) => {
       delete logg[`${wf}:github_feil`]; // GitHub svarer igjen, også når ingenting skal startes nå (ellers falsk alarm tre timer senere)
       slag = "start_feil";
       if (venter) delete logg[`${wf}:start_feil`];
-      const runs = ((await r.json()).workflow_runs ?? []) as { id: number; status: string; conclusion: string | null; run_attempt: number }[];
+      const runs = ((await r.json()).workflow_runs ?? []) as Kjoring[];
       const iGang = runs.filter((x) => x.status !== "completed");
       if (iGang.length) {
         // Slås PC-en av etter at jobben er sendt dit, venter den i et døgn (22.12.2026). Etter 150 minutter i kø avbrytes den, og
@@ -90,8 +94,31 @@ Deno.serve(async (req) => {
         delete logg[`${wf}:start_feil`];
         continue; // kjører eller står i kø
       }
-      const forsok = ((logg[wf] as number[]) ?? []).filter((t) => naa - t < VINDU_MS);
-      const totalt = Number(logg[`${wf}:totalt`] ?? 0);
+      let forsok = ((logg[wf] as number[]) ?? []).filter((t) => naa - t < VINDU_MS);
+      let totalt = Number(logg[`${wf}:totalt`] ?? 0);
+      const siste = runs[0];
+      let jobber: Jobb[] = [];
+      if (siste?.conclusion === "failure") {
+        const jr = await gh(`actions/runs/${siste.id}/jobs`);
+        jobber = jr.ok ? (((await jr.json()).jobs ?? []) as Jobb[]) : [];
+      }
+      const utenfra = jobber.flatMap((j) => j.steps ?? []).find((x) => x.conclusion === "failure" && x.name.startsWith("Utenfra: "))?.name;
+      if (utenfra) {
+        logg[`${wf}:utenfra`] ??= naa;
+        // Vaktas egen start av denne kjøringen trekkes fra én gang. Startet hun den selv, er det ingenting å trekke fra.
+        const startet = Date.parse(siste.created_at ?? ""), min = forsok.find((t) => Math.abs(t - startet) < 5 * 60_000);
+        if (min && logg[`${wf}:fratrukket`] !== siste.id) { forsok = forsok.filter((t) => t !== min); totalt = Math.max(0, totalt - 1); logg[wf] = forsok; logg[`${wf}:totalt`] = totalt; }
+        logg[`${wf}:fratrukket`] = siste.id;
+        const inne = utenfra.includes("innloggingen");
+        if (dagtid() && !logg[`${wf}:varslet_utenfra`] && (inne || naa - Number(logg[`${wf}:utenfra`]) > 3 * 3600e3)) {
+          logg[`${wf}:varslet_utenfra`] = naa;
+          const { error: eU } = await db.rpc("planlagt_push", { p_tekst: inne ? "Et ønske i en av Elisabeths apper venter, for Claude slipper ikke byggejobben inn. CLAUDE_CODE_OAUTH_TOKEN i GitHub Secrets må fornyes. Be Claude hjelpe deg med det." : "Et ønske i en av Elisabeths apper har ventet i over tre timer på kvoten til Claude eller på nettet. Det prøves igjen hver time av seg selv.", p_tittel: "Elisabeths apper" });
+          if (eU) console.error("varsel", eU.message);
+        }
+        // Er endringen ferdig og bare leveringen stoppet, prøves den igjen med en gang (under). Ellers går det en time.
+        const bareLevering = siste.run_attempt === 1 && jobber.some((x) => /(^| \/ )claude$/.test(x.name) && x.conclusion === "success");
+        if (!bareLevering && naa - Date.parse(siste.updated_at ?? "") < 3600e3) continue;
+      } else { delete logg[`${wf}:utenfra`]; delete logg[`${wf}:varslet_utenfra`]; }
       const sist = forsok.length ? Math.max(...forsok) : Number(logg[`${wf}:sist`] ?? 0);
       if (forsok.length >= MAKS || (totalt >= 6 && naa - sist < 12 * 3600e3)) {
         if (!logg[`${wf}:ga_opp`]) {
@@ -111,10 +138,7 @@ Deno.serve(async (req) => {
         logg[wf] = forsok; continue;
       }
       // Var endringen ferdig og bare leveringen feilet? Da kjøres bare «publiser» på nytt (én gang per kjøring).
-      const siste = runs[0];
       if (siste?.conclusion === "failure" && siste.run_attempt === 1) {
-        const jr = await gh(`actions/runs/${siste.id}/jobs`);
-        const jobber = jr.ok ? (((await jr.json()).jobs ?? []) as { name: string; conclusion: string | null }[]) : [];
         const ok = (n: string, c: string) => jobber.some((x) => (x.name === n || x.name.endsWith(` / ${n}`)) && x.conclusion === c);
         if (ok("claude", "success") && ok("publiser", "failure")) {
           const p = await gh(`actions/runs/${siste.id}/rerun-failed-jobs`, { method: "POST" });

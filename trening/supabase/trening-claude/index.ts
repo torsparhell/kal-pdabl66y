@@ -19,7 +19,7 @@ import { huskSagt, medVentebeskjed } from "../_felles/bygg.ts";
 import { sendLenker } from "../_felles/agent.ts";
 import { apneForslag, forBestilling, lukkForslag } from "../_felles/ikonvalg.ts";
 import { kiFetch } from "../_felles/ki.ts";
-import { byggSamtale, delTraad, feilTekst, hentBilder, merk, slippLaas, startByggVedFeil, tolkSvar, ventPaaLaas } from "../_felles/live.ts";
+import { byggSamtale, delTraad, dobbeltsjekk, feilTekst, hentBilder, merk, slippLaas, startByggVedFeil, ventPaaLaas } from "../_felles/live.ts";
 import { oppdateringTekst, sammenlign } from "../_felles/versjon.ts";
 import { andreBeskrivelser, appFelt, appNavnene, bestillOgBytt, byggestatus, dispatch, erKlar, kanBestille, lastApper, loverBygging, malApper, NAVN, OM, treningApper, type App, statusTekst, tid, tvers, type Utvalg, videresend } from "../_felles/apper.ts";
 
@@ -183,15 +183,17 @@ Deno.serve(async (req) => {
     const forslag = bestille ? await apneForslag(admin, bruker.id, app as App) : [];
     const status = await byggestatus(admin, bruker.id, app as App);
 
+    const system = lagSystem(app as App, verdi("det_appen_har"), utdatert, await andreBeskrivelser(admin, app as App, mine), mine, bestille, forslag) + statusTekst(app as App, status, bestille || mine.nye.length > 0) + huskTekst(app as App, await hentHusk(admin, bruker.id, app as App)) + (app === "symptomer" ? HELSE_REGLER + "\nLOGGEN HENNES (bare for svaret, gjenta den ikke):\n" + await symptomLogg(bruker.id) : app === "mat" ? MAT_REGLER : "");
+    const kall = (m: unknown[], vent: number) => kiFetch("trening-claude", "https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      signal: AbortSignal.timeout(vent),
+      headers: { "x-api-key": nokkel, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: JSON.stringify({ model: MODELL, max_tokens: 1500, system, messages: m, tools: [lagVerktoy(mine, bestille)] }),
+    });
     // Tidsgrense under appens 90 s, så hun får svar (eller byggejobben tar over) før appen gir opp.
     let r: Response;
     try {
-      r = await kiFetch("trening-claude", "https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      signal: AbortSignal.timeout(60_000),
-      headers: { "x-api-key": nokkel, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({ model: MODELL, max_tokens: 1500, system: lagSystem(app as App, verdi("det_appen_har"), utdatert, await andreBeskrivelser(admin, app as App, mine), mine, bestille, forslag) + statusTekst(app as App, status, bestille || mine.nye.length > 0) + huskTekst(app as App, await hentHusk(admin, bruker.id, app as App)) + (app === "symptomer" ? HELSE_REGLER + "\nLOGGEN HENNES (bare for svaret, gjenta den ikke):\n" + await symptomLogg(bruker.id) : app === "mat" ? MAT_REGLER : ""), messages: msgs, tools: [lagVerktoy(mine, bestille)] }),
-      });
+      r = await kall(msgs, 60_000);
     } catch (e) { console.error("Anthropic", feilTekst(e)); await startByggVedFeil(admin, "trening"); return svar(504, { feil: "Claude svarte ikke i tide" }); }
     if (!r.ok) {
       const t = await r.text();
@@ -206,7 +208,13 @@ Deno.serve(async (req) => {
       return svar(502, { feil: `Claude svarte ikke (feil ${r.status})` });
     }
     const j = await r.json();
-    const tolket = tolkSvar(j, mine, bestille);
+    // Lover svaret noe uten å bestille det, spørres Claude én gang til (../_felles/live.ts). Det skal være tid igjen til resten.
+    const tolket = await dobbeltsjekk(j, msgs, mine, bestille, start + 72_000, async (m, vent) => { const r2 = await kall(m, vent); return r2.ok ? await r2.json() : null; });
+    if (!tolket) {
+      await loggFeil(app, "tolk", "Svarte uten verktøyet to ganger");
+      await startByggVedFeil(admin, "trening");
+      return svar(502, { feil: "Claude svarte ikke" });
+    }
     const ord = ubesvart.map((m) => m.tekst).join("\n");
     // Ny app: hun skal vite at koden er åpen, og ha valgt navn og ett av tre tegnede ikoner, før noe bestilles (../_felles/ikonvalg.ts).
     const ikon = await forBestilling(admin, bruker.id, app as App, mine, tolket, samtale, ord, forslag, start + 78_000, MODELL); // appen venter i 90 s

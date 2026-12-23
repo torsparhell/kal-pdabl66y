@@ -11,7 +11,7 @@ forklar_feil() {
     gh api "repos/$R/actions/jobs/$J/logs" 2>/dev/null | tail -400; done)
   test=$(grep -oE 'Funksjonstester > [A-Za-z0-9_]+ FAILED' <<<"$logg" | grep -v -m1 'OutOfMemory' | sed -E 's/Funksjonstester > ([A-Za-z0-9_]+) FAILED/\1/' | head -1 || true)
   if grep -qE 'status code 429|Too Many Requests|Could not GET|Could not download|Connection (reset|timed out)|Read timed out' <<<"$logg"; then
-    grunn="en nettjeneste byggemaskinen laster ned verktøy fra, var overbelastet eller svarte ikke. Det er ikke en feil i koden, og den går som regel over av seg selv"
+    grunn="en nettjeneste byggemaskinen laster ned verktøy fra, var overbelastet eller svarte ikke. Det er ikke en feil i koden, og den går som regel over av seg selv"; type=nett
   elif grep -q 'OutOfMemoryError' <<<"$logg" && [ -z "$test" ]; then
     grunn="byggemaskinen gikk tom for minne mens den testet appen. Det er en feil i oppsettet mitt, ikke i det du ba om"
   elif [ -n "$test" ]; then
@@ -58,6 +58,9 @@ for BYTTE in 0 1 2 3 4; do
   # Elisabeth): kjør bygget én gang til før vi gir opp. Kodefeil feiler likt to ganger; nettfeil går som regel over.
   if [ "$S" = "completed failure" ] && [ -z "${KJORT_PA_NYTT:-}" ]; then
     KJORT_PA_NYTT=1; echo "Bygget feilet – prøver én gang til (ofte en forbigående nedlastingsfeil)."
+    # Er en nyere utgave av main alt bygget eller i gang, følger vi den. Ellers kunne den gamle koden fått høyest versjonskode og gått ut (23.12.2026).
+    NYERE=$(gh api "repos/$R/actions/workflows/$WF/runs?branch=main&per_page=5" --jq "[.workflow_runs[] | select(.id > $ID) | $BARE][0].id // empty") || NYERE=""
+    if [ -n "$NYERE" ]; then echo "En nyere utgave bygges – følger https://github.com/$R/actions/runs/$NYERE"; ID="$NYERE"; continue; fi
     sleep 60; gh run rerun "$ID" -R "$R" --failed || true; sleep 20; continue
   fi
   [ "$S" = "completed cancelled" ] || break
