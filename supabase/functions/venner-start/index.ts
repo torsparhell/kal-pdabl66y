@@ -12,7 +12,8 @@ const gh = (sti: string, init: RequestInit = {}) => fetch(`https://api.github.co
   ...init, signal: AbortSignal.timeout(10_000),
   headers: { Authorization: `Bearer ${Deno.env.get("GITHUB_DISPATCH_TOKEN") ?? ""}`, Accept: "application/vnd.github+json", "User-Agent": "venner-start", "X-GitHub-Api-Version": "2022-11-28" },
 });
-// MacBooken bråker når den bygger. iPhone-bygg startes bare når kalenderen sikkert sier at Tor ikke er i møte.
+// MacBooken bråker når den bygger. Den tas bare i bruk når kalenderen sikkert sier at Tor ikke er i møte nå, og at ingen møter begynner før
+// jobben er ferdig, etter målt tid (mac_minutter i databasen til vennene). Claude på PC-en venter ikke på det: koden tas vare på til Macen er ledig.
 // Ellers, og ved tvil, venter ønsket til neste gang databasen spør (hvert tiende minutt). Aldri GitHubs maskiner.
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 async function macLedig(minutter: number): Promise<boolean> {
@@ -20,6 +21,13 @@ async function macLedig(minutter: number): Promise<boolean> {
     const { data, error } = await db.rpc("venner_mac_ledig", { p_minutter: minutter });
     return !error && data === true;
   } catch { return false; }
+}
+// Minutter en jobb på Macen tar («test», «arkiv», «signer»). Uten jobb: det neste iPhone-bygget begynner med, og null når det begynner på PC-en.
+async function macMinutter(jobb: string | null): Promise<number | null> {
+  const r = await fetch(`${VENNER}/rest/v1/rpc/mac_minutter`, { method: "POST", headers: { apikey: PUB, "Content-Type": "application/json" }, body: JSON.stringify({ p_jobb: jobb }), signal: AbortSignal.timeout(10_000) });
+  if (!r.ok) throw new Error(`mac_minutter ${r.status}`);
+  const n = await r.json();
+  return typeof n === "number" && n > 0 ? n : null;
 }
 // Rett før hver jobb på Macen spør kjeden på nytt (venner/kjede-ios/mac-ledig.sh). Svaret røper om Tor er i møte, så bare byggejobbene for iPhone
 // på main i det private repoet får det. De viser GitHubs eget bevis.
@@ -36,14 +44,14 @@ async function start(plattform: string): Promise<string> {
   const r = await gh(`workflows/${WF[plattform]}/runs?per_page=5`);
   if (!r.ok) { console.error("GitHub", r.status); return `GitHub svarte ${r.status}`; }
   const aktive = (((await r.json()).workflow_runs ?? []) as { id: number; status: string; created_at: string }[]).filter((x) => x.status !== "completed");
-  // Slås en egen byggemaskin av midt i et bygg, venter jobben på den i et døgn. Etter tre timer har databasen alt gitt ønsket tilbake til
-  // køen, så da avbrytes kjøringen, og ønsket venter til maskinen er på.
-  const henger = aktive.filter((x) => Date.now() - Date.parse(x.created_at) > 3.2 * 36e5);
+  // Sover en byggemaskin midt i et bygg, venter neste jobb på den og fortsetter når den er på igjen. GitHub gir selv opp etter et døgn. Bare
+  // en kjøring som er eldre enn det, avbrytes, så noe som er laget eller sendt, ikke lages på nytt.
+  const henger = aktive.filter((x) => Date.now() - Date.parse(x.created_at) > 26 * 36e5);
   for (const x of henger) await gh(`runs/${x.id}/cancel`, { method: "POST" }).then((c) => c.body?.cancel());
   if (henger.length) return "avbrøt en kjøring som hang";
   if (aktive.length) return "i gang";
   // Svaret er det samme enten Macen er ledig eller ikke: funksjonen er åpen, og forskjellen ville røpet om Tor er i møte
-  if (plattform === "ios" && !(await macLedig(90))) return "mottatt";
+  if (plattform === "ios") { const n = await macMinutter(null); if (n !== null && !(await macLedig(n))) return "mottatt"; }
   const d = await gh(`workflows/${WF[plattform]}/dispatches`, { method: "POST", body: JSON.stringify({ ref: "main" }) });
   if (!d.ok) { console.error("start", d.status); return `GitHub svarte ${d.status}`; }
   return plattform === "ios" ? "mottatt" : "startet";
@@ -63,7 +71,12 @@ async function beskjeder() {
 Deno.serve(async (req) => {
   if (req.method !== "POST") return ut("nei", 405);
   const bevis = req.headers.get("x-github-oidc");
-  if (bevis) return await fraKjeden(bevis) ? ut(await macLedig(40) ? "ledig" : "vent") : ut("nei", 403);
+  if (bevis) {
+    if (!(await fraKjeden(bevis))) return ut("nei", 403);
+    const { jobb } = await req.json().catch(() => ({ jobb: null }));
+    const n = await macMinutter(["test", "arkiv", "signer"].includes(jobb) ? jobb : "test").catch(() => null);
+    return ut(n !== null && await macLedig(n) ? "ledig" : "vent");
+  }
   const svar: Record<string, string> = {};
   for (const p of Object.keys(WF)) svar[p] = await start(p).catch(() => "feil");
   await beskjeder().catch(() => console.error("beskjeder"));
