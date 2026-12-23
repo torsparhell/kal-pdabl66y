@@ -3,8 +3,12 @@ $ErrorActionPreference = 'Stop'; $r = 'N:\venner-bygg'; $V = "$r\verktoy"; $her 
 function Ok($hva, $ok) { if ($ok) { Write-Host "OK    $hva" -ForegroundColor Green } else { Write-Host "::error::FEIL $hva"; $script:feil += $hva } }
 function Oppsett($fil = 'ny.ps1') { $t0 = Get-Date; Get-Content -Raw -Encoding UTF8 "$her\$fil" | iex; Write-Host "($fil tok $([int]((Get-Date) - $t0).TotalSeconds) s)" }
 function Nektet($hva, $del, $kode) { $m = ''; try { & $kode *>&1 | Out-Null } catch { $m = "$_" }; Write-Host "      svar: $m"; Ok $hva ($m -like "*$del*") }
-function Sddl($m) { (Get-Acl -LiteralPath $m).Sddl }
-function Uten($s) { $s -replace '\(D;[A-Z]*;FA;;;S-1-5-21-[0-9-]+\)', '' }
+Add-Type -Namespace P -Name S -MemberDefinition '[DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] public static extern bool GetFileSecurityW(string f, int i, byte[] b, int n, out int m);'
+function Sddl($m) {  # både det som ligger på disken, og slik Windows' egne verktøy leser det
+  $n = 0; $x = if ($m -like '\\?\*') { $m } else { "\\?\$m" }; [void][P.S]::GetFileSecurityW($x, 5, $null, 0, [ref]$n); $b = New-Object byte[] $n; if (-not [P.S]::GetFileSecurityW($x, 5, $b, $n, [ref]$n)) { throw "Fikk ikke lest $m" }
+  (New-Object Security.AccessControl.RawSecurityDescriptor $b, 0).GetSddlForm('Owner,Access') + '#' + $(try { (Get-Acl -LiteralPath $m).Sddl } catch { '-' })
+}
+function Uten($s) { $s -replace '\(D;[A-Z]*;FA;;;S-1-5-21-[0-9-]+\)', '' -replace 'D:AI\(', 'D:(' }
 $konti = 'venner-claude', 'venner-test', 'venner-signer'
 # N: som virtuell disk, med vanlige Windows-rettigheter
 "create vdisk file=C:\n.vhdx maximum=70000 type=expandable`nselect vdisk file=C:\n.vhdx`nattach vdisk`ncreate partition primary`nformat fs=ntfs quick label=N`nassign letter=N" | Set-Content C:\d.txt -Encoding ascii; diskpart /s C:\d.txt | Select-Object -Last 2
@@ -12,8 +16,8 @@ New-Item -ItemType Directory 'N:\Tors filer\privat' | Out-Null; 'hemmelig' | Set
 1..3000 | ForEach-Object { [IO.Directory]::CreateDirectory("N:\Tors filer\m\$($_ % 50)\$_") | Out-Null }
 $rot0 = Sddl 'N:\'; $tor0 = (Sddl 'N:\Tors filer'), (Sddl 'N:\Tors filer\privat\a.txt'), (Sddl 'N:\Tors filer\offer.txt'), (Sddl 'N:\Tors filer\m\7'); "N:\ er $rot0"
 function TorUrort($nar) {
-  $q = (Sddl 'N:\Tors filer'), (Sddl 'N:\Tors filer\privat\a.txt'), (Sddl 'N:\Tors filer\offer.txt'), (Sddl 'N:\Tors filer\m\7'); 0..3 | ForEach-Object { if ((Uten $q[$_]) -ne $tor0[$_]) { Write-Host "ulik $_`n  før  $($tor0[$_])`n  nå   $($q[$_])`n  uten $(Uten $q[$_])" } }
-  $n = (Sddl 'N:\Tors filer'), (Sddl 'N:\Tors filer\privat\a.txt'), (Sddl 'N:\Tors filer\offer.txt'), (Sddl 'N:\Tors filer\m\7'); Ok "Tors mapper har samme rettigheter og innhold ($nar)" (((Uten ($n -join '|')) -eq ($tor0 -join '|')) -and (Get-Content 'N:\Tors filer\privat\a.txt') -eq 'hemmelig' -and (Get-Content 'N:\Tors filer\offer.txt') -eq 'peker') }
+  $q = (Sddl 'N:\Tors filer'), (Sddl 'N:\Tors filer\privat\a.txt'), (Sddl 'N:\Tors filer\offer.txt'), (Sddl 'N:\Tors filer\m\7'); 0..3 | ForEach-Object { if ((Uten $q[$_]) -ne (Uten $tor0[$_])) { Write-Host "ulik $_`n  før  $($tor0[$_])`n  nå   $($q[$_])`n  uten $(Uten $q[$_])" } }
+  $n = (Sddl 'N:\Tors filer'), (Sddl 'N:\Tors filer\privat\a.txt'), (Sddl 'N:\Tors filer\offer.txt'), (Sddl 'N:\Tors filer\m\7'); Ok "Tors mapper har samme rettigheter og innhold ($nar)" (((Uten ($n -join '|')) -eq (Uten ($tor0 -join '|')) -and ($nar -ne 'etter fjerning' -or ($n -join '|') -eq ($tor0 -join '|'))) -and (Get-Content 'N:\Tors filer\privat\a.txt') -eq 'hemmelig' -and (Get-Content 'N:\Tors filer\offer.txt') -eq 'peker') }
 function Som($t, [string[]]$linjer, $sek = 60) {  # kjører linjene som kontoen, med miljøet fra start.cmd
   $s = [IO.File]::ReadAllText("$r\$t\start.cmd"); $s = $s.Substring(0, $s.IndexOf('if exist')) + "cd /d $r\$t\bruk`r`nset PROMPT=~`r`n@echo on`r`n" + ($linjer -join "`r`n") + "`r`n@echo SLUTT-%ERRORLEVEL%`r`n"
   [IO.File]::WriteAllText("$r\$t\prove.cmd", $s, (New-Object Text.UTF8Encoding $false)); $l = "$r\$t\bruk\prove.log"; for ($i = 0; $i -lt 20 -and (Test-Path $l); $i++) { Remove-Item $l -ErrorAction SilentlyContinue; if (Test-Path $l) { Start-Sleep 1 } }
@@ -57,7 +61,7 @@ function FalskReg {  # ekte format, men en registrering som ikke finnes: runnere
     $q = (New-Object Security.Cryptography.RSACryptoServiceProvider 2048).ExportParameters($true); $f = { param($x) [Convert]::ToBase64String($x) }
     $k = [ordered]@{ d = & $f $q.D; dp = & $f $q.DP; dq = & $f $q.DQ; exponent = & $f $q.Exponent; inverseQ = & $f $q.InverseQ; modulus = & $f $q.Modulus; p = & $f $q.P; q = & $f $q.Q }
     $h = "$r\registrering\$t"; [IO.Directory]::CreateDirectory($h) | Out-Null; $g = [guid]::NewGuid()
-    [IO.File]::WriteAllText("$h\.credentials_rsaparams", '"' + (& $f ([Security.Cryptography.ProtectedData]::Protect([Text.Encoding]::UTF8.GetBytes(($k | ConvertTo-Json -Compress)), $null, 'LocalMachine'))) + '"')
+    [IO.File]::WriteAllBytes("$h\.credentials_rsaparams", [Security.Cryptography.ProtectedData]::Protect([Text.Encoding]::UTF8.GetBytes(($k | ConvertTo-Json -Compress)), $null, 'LocalMachine'))
     [IO.File]::WriteAllText("$h\.runner", '{"agentId":1,"agentName":"prove","poolId":1,"poolName":"Default","serverUrl":"https://pipelinesghubeus1.actions.githubusercontent.com/finnesikke/","gitHubUrl":"https://github.com/torsparhell/kal-pdabl66y","workFolder":"_work"}')
     [IO.File]::WriteAllText("$h\.credentials", '{"scheme":"OAuth","data":{"clientId":"' + $g + '","authorizationUrl":"https://vstoken.actions.githubusercontent.com/_apis/oauth2/token/' + $g + '","requireFipsCryptography":"True"}}')
   }
@@ -65,7 +69,7 @@ function FalskReg {  # ekte format, men en registrering som ikke finnes: runnere
 function DiagTekst($t) { "$(Get-ChildItem "$r\$t\runner\_diag\Runner_*.log" -ErrorAction SilentlyContinue | Get-Content -Raw) $(Get-Content "$r\$t\bruk\oppstart.log" -Raw -ErrorAction SilentlyContinue)" }
 function Startet($fil) {
   Remove-Item Env:VENNER_PROVE -ErrorAction SilentlyContinue; try { Oppsett $fil *>&1 | Out-Host } catch { Write-Host "      stoppet med: $_" }; $env:VENNER_PROVE = '1'
-  $x = DiagTekst claude; Write-Host "--- loggen til venner-claude"; ($x -split "`n") | Select-Object -Last 40 | ForEach-Object { Write-Host "| $($_.TrimEnd())" }
+  for ($i = 0; $i -lt 45 -and ('claude', 'test', 'signer' | Where-Object { (DiagTekst $_).Trim().Length -lt 300 }); $i++) { Start-Sleep 2 }; if ($fil -eq 'ny.ps1') { Start-Sleep 20 }; $x = DiagTekst claude; Write-Host "--- loggen til venner-claude"; ($x -split "`n") | Select-Object -Last 40 | ForEach-Object { Write-Host "| $($_.TrimEnd())" }
 }
 switch ($env:HVA) {
   'kort' { Oppsett; TorUrort 'kort' }
@@ -73,17 +77,19 @@ switch ($env:HVA) {
     if (-not (Get-Command diskpart -ErrorAction SilentlyContinue) -or -not (Test-Path N:\)) { throw 'Fikk ikke laget N:' }
     Oppsett 'utlagt.ps1'; FalskReg; Startet 'utlagt.ps1'; foreach ($t in 'claude', 'test', 'signer') { Ok "feilen fra Tors PC gjenskapt med den utlagte ($t)" ((DiagTekst $t) -match "Permission to read the directory|Access to the path 'N:") }
     Write-Host '======== den nye, oppå'; Startet 'ny.ps1'
-    foreach ($t in 'claude', 'test', 'signer') { $d = DiagTekst $t; Ok "$t kommer forbi mappesjekken og når fram til GitHub" ($d -match 'actions\.githubusercontent\.com' -and $d -notmatch 'Permission to read the directory|Access to the path') }
+    foreach ($t in 'claude', 'test', 'signer') { $d = DiagTekst $t; Ok "$t kommer forbi mappesjekken og når fram til GitHub" ($d -match 'registration has been deleted|Failed to create a session|TaskAgentSession|VssOAuthTokenRequestException|Unauthorized|status code.{0,20}40[0-9]|NotFound|40[0-9] \(' -and $d -notmatch 'Permission to read the directory|Access to the path|data is invalid') }
     Ok 'ingen ny kode ble spurt etter' ((Get-Content "$r\registrering\test\.runner" -Raw) -match '"prove"')
     # Blir den gående? Et lite program i stedet for GitHubs, for registreringen er oppdiktet: alt rundt er det ekte (oppgave, konto, tømming, run.cmd)
     foreach ($t in 'claude', 'test', 'signer') { Stop-ScheduledTask "Venner $t" }; Get-CimInstance Win32_Process | Where-Object ExecutablePath -like "$r*" | ForEach-Object { Write-Host "gikk fortsatt: $($_.ExecutablePath)"; Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; Start-Sleep 3
+    foreach ($t in 'claude', 'test', 'signer') { Disable-ScheduledTask "Venner $t" | Out-Null; Stop-ScheduledTask "Venner $t" }; $sd = @($konti | ForEach-Object { (Get-LocalUser $_).SID.Value })
+    for ($i = 0; $i -lt 20; $i++) { $pr = @(Get-CimInstance Win32_Process | Where-Object { (Invoke-CimMethod $_ -MethodName GetOwnerSid -ErrorAction SilentlyContinue).Sid -in $sd }); if (-not $pr.Count) { break }; $pr | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; Start-Sleep 1 }
     foreach ($t in 'claude', 'test', 'signer') { Copy-Item C:\Windows\System32\PING.EXE "$r\$t\runner\bin\Runner.Listener.exe" -Force; Copy-Item C:\Windows\System32\en-US\PING.EXE.mui "$r\$t\runner\bin\" -Force -ErrorAction SilentlyContinue; Write-Host "$t oppgave: $((Get-ScheduledTask "Venner $t").State)" }
-    foreach ($t in 'claude', 'test', 'signer') { Stop-ScheduledTask "Venner $t"; $h = "$r\$t\runner\run-helper.cmd.template"; [IO.File]::WriteAllText($h, ([IO.File]::ReadAllText($h) -replace 'Runner\.Listener\.exe" run %\*', 'Runner.Listener.exe" -t 127.0.0.1')); Start-ScheduledTask "Venner $t" }
+    foreach ($t in 'claude', 'test', 'signer') { Stop-ScheduledTask "Venner $t"; $h = "$r\$t\runner\run-helper.cmd.template"; [IO.File]::WriteAllText($h, ([IO.File]::ReadAllText($h) -replace 'Runner\.Listener\.exe" run %\*', 'Runner.Listener.exe" -t 127.0.0.1')); Enable-ScheduledTask "Venner $t" | Out-Null; Start-ScheduledTask "Venner $t" }
     Start-Sleep 60; $oppe = @(Get-CimInstance Win32_Process -Filter "Name='Runner.Listener.exe'" | Where-Object ExecutablePath -like "$r*"); Write-Host "går etter et minutt: $($oppe.ExecutablePath -join ', ')"; Ok 'oppgavene, tømmingen og run.cmd holder tjenestene gående' ($oppe.Count -eq 3)
     $env:VENNER_FJERN = '1'; Oppsett; Borte
   }
   'sperr' {
-    function Alle { $o = @{}; Get-ChildItem N:\ -Force | Where-Object { $_.Name -notin 'venner-bygg', 'System Volume Information', '$RECYCLE.BIN' } | ForEach-Object { $_; if ($_.PSIsContainer) { Get-ChildItem -LiteralPath $_.FullName -Recurse -Force } } | ForEach-Object { $o[$_.FullName] = "$($_.GetAccessControl('Access,Owner').Sddl)|$(if (-not $_.PSIsContainer) { $_.LastWriteTimeUtc.Ticks })" }; $o }
+    function Alle { $o = @{}; Get-ChildItem N:\ -Force | Where-Object { $_.Name -notin 'venner-bygg', 'System Volume Information', '$RECYCLE.BIN' } | ForEach-Object { $_; if ($_.PSIsContainer) { Get-ChildItem -LiteralPath $_.FullName -Recurse -Force } } | ForEach-Object { $o[$_.FullName] = "$(Sddl $_.FullName)|$(if (-not $_.PSIsContainer) { $_.LastWriteTimeUtc.Ticks })" }; $o }
     function Like($a, $b) { $u = @($a.Keys | Where-Object { $a[$_] -ne $b[$_] }); $u | Select-Object -First 5 | ForEach-Object { Write-Host "ulik: $_`n  $($a[$_])`n  $($b[$_])" }; $a.Count -eq $b.Count -and -not $u.Count }
     [IO.Directory]::CreateDirectory('N:\iMobieBackup\x') | Out-Null; 'kopi' | Set-Content N:\iMobieBackup\x\k.txt; 'los' | Set-Content N:\los.txt; [IO.Directory]::CreateDirectory('N:\Stengt æøå') | Out-Null; 'x' | Set-Content 'N:\Stengt æøå\f.txt'
     icacls 'N:\iMobieBackup\x' /inheritance:d /grant 'Everyone:(OI)(CI)F' | Out-Null; Move-Item N:\iMobieBackup\x\k.txt 'N:\Tors filer\flyttet.txt'; 'ny' | Set-Content N:\iMobieBackup\x\k.txt; icacls 'N:\Stengt æøå\f.txt' /inheritance:r /grant 'SYSTEM:F' | Out-Null
@@ -99,7 +105,7 @@ switch ($env:HVA) {
     $t0 = Get-Date; Oppsett; Write-Host "med 100 000 filer: $([int]((Get-Date) - $t0).TotalSeconds) s i alt"; Ok 'etter avbrudd er alt stengt' ((Som test @('type "N:\Tors filer\stor\99801\100000" && echo LEKK-1', 'type "N:\Tors filer\stor\1\1" && echo LEKK-2')) -notmatch '(?m)^LEKK-')
     Oppsett; [IO.Directory]::CreateDirectory('N:\senere') | Out-Null; 's' | Set-Content N:\senere\s.txt; 's' | Set-Content N:\iMobieBackup\x\senere.txt
     foreach ($t in 'claude', 'test', 'signer') { $x = Som $t ($les + 'dir N:\venner-bygg && echo EGEN-OK'); Ok "$t når ingenting av det, heller ikke dypt nede eller det som ble laget etterpå" ($x -notmatch '(?m)^LEKK-' -and $x -match '(?m)^EGEN-OK') }
-    Ok 'eieren når alt som før' ((Get-Content 'N:\Tors filer\privat\a.txt') -eq 'hemmelig' -and (Get-Content "$dyp\d.txt") -eq 'dypt nede'); $e = Alle; Ok 'bare nekt-regler for de tre er lagt til. Eier, arv og alt annet er likt' (-not ($for.Keys | Where-Object { (Uten $e[$_]) -ne $for[$_] })); Ok 'det bak lenken er ikke rørt' ((Sddl C:\Windows\Temp) -eq $tmp0)
+    Ok 'eieren når alt som før' ((Get-Content 'N:\Tors filer\privat\a.txt') -eq 'hemmelig' -and (Get-Content "$dyp\d.txt") -eq 'dypt nede'); $e = Alle; Ok 'bare nekt-regler for de tre er lagt til. Eier, arv og alt annet er likt' (-not ($for.Keys | Where-Object { (Uten $e[$_]) -ne (Uten $for[$_]) })); icacls 'N:\Tors filer' /grant '*S-1-5-32-546:(OI)(CI)R' | Out-Null; Ok 'en ny rettighet eieren gir, går fortsatt nedover i mappene' ((icacls 'N:\Tors filer\privat\a.txt') -match 'Guests:\(I\)' -and (icacls "$dyp\d.txt") -match 'Guests:\(I\)'); icacls 'N:\Tors filer' /remove '*S-1-5-32-546' | Out-Null; foreach ($t in 'claude', 'test') { Ok "$t er fortsatt stengt ute etterpå" ((Som $t $les) -notmatch '(?m)^LEKK-') }; Ok 'det bak lenken er ikke rørt' ((Sddl C:\Windows\Temp) -eq $tmp0)
     Oppsett; Bygg test; Remove-Item N:\senere -Recurse -Force; Remove-Item N:\iMobieBackup\x\senere.txt
     Remove-Item 'N:\Tors filer\stor' -Recurse -Force; $env:VENNER_FJERN = '1'; Oppsett; Ok 'etter fjerning er alt nøyaktig som før' (Like $for (Alle)); Borte
   }
