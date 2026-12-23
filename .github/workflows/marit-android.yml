@@ -1,4 +1,4 @@
-# Bygger Android-appen Marit (tomt skall, 23.12.2026) og sender den til intern testing i Google Play.
+# Bygger Android-appen Marit (testhandleliste, 23.12.2026) og sender den til intern testing i Google Play.
 # Kopi av symptomer-android.yml. Slås av med repo-variabelen PLAY_MARIT = «nei».
 
 name: Marit Android → AAB
