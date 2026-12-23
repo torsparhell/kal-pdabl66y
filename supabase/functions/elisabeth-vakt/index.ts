@@ -10,6 +10,7 @@
 //  - Står det fortsatt fast tre timer etter det, får Tor ett varsel. Køen tømmes: alt nullstilles.
 // 23.12.2026: er nødbremsen på (30 kjøringer på et døgn, vaner_oppsett «bygg:grense»), startes ingen nye før neste morgen. Det telles ikke som et
 // forsøk og gir ingen varsler. En ferdig endring leveres likevel. Ønsker som ble fanget etter at hun fikk svar, får én fast setning (siFra).
+// Skal noe gjøres i Google Play for en app hun har bestilt, får Tor en nøytral beskjed (elisabeth_nye_apper_varsle).
 // Sender ellers aldri meldinger til henne.
 // Leser bare tall, aldri hennes tekst (elisabeth_vakt_data). Nøkkelen er den samme som brev-vakt bruker (vault brev_push_cron).
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -129,6 +130,8 @@ Deno.serve(async (req) => {
       gjort.push(wf);
     } catch (e) { await meldGithubFeil(logg, wf, e instanceof Error ? e.message : "ukjent feil", naa, slag); }
   }
+  const { error: eN } = await db.rpc("elisabeth_nye_apper_varsle", { p_nokkel: nokkel });
+  if (eN) console.error("nye apper", eN.code);
   const { error: e2 } = await db.rpc("elisabeth_vakt_lagre", { p_nokkel: nokkel, p_logg: logg, p_linje: linjer.join("\n") });
   if (e2) console.error("lagre", e2);
   return new Response(JSON.stringify({ ok: true, startet: gjort }), { headers: { "content-type": "application/json" } });

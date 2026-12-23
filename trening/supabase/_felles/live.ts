@@ -1,6 +1,6 @@
 // Felles for live-svarene vaner-claude og trening-claude (22.12.2026): låsen, hvilke meldinger som er ubesvart, bildene,
 // tolkningen av svaret og nødstarten av byggejobben. Lå før som to kopier som hadde begynt å skille seg.
-import { dispatch, type App } from "./apper.ts";
+import { BARE_FASTE, dispatch, lesNyeApper, lesNyttNavn, type App, type NyBestilling, type NyttNavn, type Utvalg } from "./apper.ts";
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -79,10 +79,10 @@ export function byggSamtale(samtale: Melding[], bilder: Map<string, string>, tid
   return msgs;
 }
 
-export type Tolket = { svar: string; bygg: boolean; oppgave: string; apper: unknown; husk: unknown };
-/** Leser verktøysvaret. Mangler bare teksten, beholdes likevel «bygg» og oppgaven – før forsvant ønsket (22.12.2026). */
+export type Tolket = { svar: string; bygg: boolean; oppgave: string; apper: unknown; husk: unknown; nyeApper: NyBestilling[]; nyttNavn: NyttNavn[] };
+/** Leser verktøysvaret. Nye apper leses bare når hun kan bestille dem herfra. Mangler bare teksten, beholdes likevel «bygg» og oppgaven – før forsvant ønsket (22.12.2026). */
 // deno-lint-ignore no-explicit-any
-export function tolkSvar(j: any): Tolket {
+export function tolkSvar(j: any, u: Utvalg = BARE_FASTE, bestille = false): Tolket {
   // deno-lint-ignore no-explicit-any
   const v = (j?.content ?? []).find((c: any) => c.type === "tool_use")?.input ?? {};
   // deno-lint-ignore no-explicit-any
@@ -94,12 +94,15 @@ export function tolkSvar(j: any): Tolket {
     const m = ut.match(/\{[\s\S]*"svar"[\s\S]*\}/);
     try { f = m ? JSON.parse(m[0]) : { svar: ut }; } catch { f = { svar: ut.replace(/```[\s\S]*?```/g, "").trim() }; }
   }
+  const nyeApper = bestille ? lesNyeApper(v.nye_apper ?? f.nye_apper) : [], nyttNavn = lesNyttNavn(v.nytt_navn ?? f.nytt_navn, u);
   return {
     svar: String(v.svar || f.svar || "").trim(),
-    bygg: (v.bygg ?? f.bygg) === true,
+    bygg: (v.bygg ?? f.bygg) === true || nyeApper.length + nyttNavn.length > 0,
     oppgave: String(v.oppgave ?? f.oppgave ?? "").trim(),
     apper: v.apper ?? f.apper,
     husk: v.husk ?? f.husk,
+    nyeApper,
+    nyttNavn,
   };
 }
 

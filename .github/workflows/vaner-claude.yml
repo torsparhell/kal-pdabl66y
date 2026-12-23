@@ -47,6 +47,8 @@ jobs:
           echo "::add-mask::$K"
           echo "VANER_AGENT_NOKKEL=$K" >> "$GITHUB_ENV"
           echo "antall=$N" >> "$GITHUB_OUTPUT"
+          # Reglene for helt nye apper leses bare når hun kan bestille dem, eller har gjort det (trening/ny-app/regler.md).
+          if [ "$(jq -r '.nye_apper // false' <<<"$R")" = true ]; then echo "NYE_APPER=ja" >> "$GITHUB_ENV"; fi
           echo "Ventende meldinger: $N"
           # Kjøringen gjelder ønskene som venter NÅ (22.12.2026). Skrev hun noe nytt mens det ble bygget, fant kontrollen det nye
           # ønsket som «mangler», og da ble også det som var ferdig, stående i kø og bygget om igjen. Det nye får sin egen kjøring.
@@ -96,6 +98,7 @@ jobs:
           github_token: ${{ github.token }}
           prompt: |
             Les vaner-android/agent/oppgave.md og gjør det som står der, fra punkt 1 til 10.
+            ${{ env.NYE_APPER && 'Les også trening/ny-app/regler.md, delen for byggeren.' || '' }}
             Har et tidligere forsøk allerede lagt kode for ønsket på main uten at den kom ut til henne, bygg videre på den og rett det som feiler (se git log og testene) – ikke start på nytt.
             Mappa for patch og svar er: ${{ runner.temp }}/ut
           claude_args: |
@@ -125,6 +128,7 @@ jobs:
           github_token: ${{ github.token }}
           prompt: |
             Les vaner-android/agent/kontroll.md og gjør det som står der. Endre ingenting i repoet.
+            ${{ env.NYE_APPER && 'Les også trening/ny-app/regler.md, delen for kontrolløren.' || '' }}
             Mappa for kontroll.json er: ${{ runner.temp }}/kontroll
             Startpunktet er: ${{ env.KONTROLL_START }}
           claude_args: |
@@ -147,6 +151,7 @@ jobs:
             hvert krav med status «mangler» skal bygges nå (eller patchnotes rettes, krav nr 0), etter
             vaner-android/agent/oppgave.md punkt 2–6 (kvalitetssjekk, funksjonstest per krav, versionName og patchnotes
             bare for det som faktisk er laget, commit lokalt). Ikke svar Elisabeth. Skriv ikke at noe er laget som ikke er laget.
+            ${{ env.NYE_APPER && 'Les også trening/ny-app/regler.md, delen for byggeren.' || '' }}
             Mappa for patch og svar er: ${{ runner.temp }}/ut
           claude_args: |
             --max-turns 150
@@ -170,6 +175,7 @@ jobs:
           github_token: ${{ github.token }}
           prompt: |
             Les vaner-android/agent/kontroll.md og gjør det som står der. Endre ingenting i repoet.
+            ${{ env.NYE_APPER && 'Les også trening/ny-app/regler.md, delen for kontrolløren.' || '' }}
             Mappa for kontroll.json er: ${{ runner.temp }}/kontroll
             Startpunktet er: ${{ env.KONTROLL_START }}
           claude_args: |
