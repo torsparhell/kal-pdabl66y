@@ -16,6 +16,12 @@ enum HTMLHeightCache {
     /// Med skjult historikk er e-posten lavere, så de to visningene huskes hver for seg
     static func nøkkel(_ id: String, skjul: Bool) -> String { skjul ? id + "|s" : id }
 
+    /// Høyden kortet åpnes med: slik den sist sto på skjermen, ellers slik den ble målt da den ble gjort ferdig
+    @MainActor static func start(_ id: String, skjul: Bool) -> CGFloat? {
+        get(nøkkel(id, skjul: skjul))
+            ?? BodyDisk.ferdigHøyde(id, skjul: skjul, versjon: Ferdigstiller.versjon, bredde: Double(Ferdigstiller.bredde)).map { CGFloat($0) }
+    }
+
     /// Lagres bare når høyden faktisk er endret – før ble hele lista skrevet til UserDefaults ved hver
     /// måling, mange ganger per e-post (feiljakt 2026-12-07-gj-b11-01)
     static func set(_ id: String, _ h: CGFloat) {
@@ -27,8 +33,8 @@ enum HTMLHeightCache {
 }
 
 /// E-posten gjøres ferdig FØR den åpnes (Tor 23.12.2026: «jeg kan se at den blir bygget live … må du ha gjort det
-/// på forhånd før jeg i det hele tatt klikker på den»). Før kjørte ryddeskriptene (Historikk) først når e-posten
-/// sto på skjermen, og teksten flyttet seg. Nå ryddes hver e-post i innboksen i en usynlig nettvisning når den er
+/// på forhånd før jeg i det hele tatt klikker på den»). Gjelder all e-post som er lagret på enheten. Før kjørte ryddeskriptene (Historikk) først når e-posten
+/// sto på skjermen, og teksten flyttet seg. Nå ryddes hver e-post i en usynlig nettvisning når den er
 /// hentet, og resultatet lagres ved siden av e-posten (`BodyDisk`, slettes sammen med den). Leseren åpner den ferdige
 /// siden; ryddeskriptene ser at den er merket og gjør ingenting.
 ///
@@ -101,9 +107,9 @@ final class Ferdigstiller: NSObject, WKNavigationDelegate {
         guard let leser = Self.leser, Self.iForgrunn else { return }
         let id = item.id, versjon = Self.versjon
         guard await Task.detached(priority: .utility, operation: { BodyDisk.trengerFerdig(id, versjon: versjon) }).value else { return }
-        var message = kjent
-        if message == nil { message = await Task.detached(priority: .utility) { BodyDisk.load(id) }.value }
-        guard let message else { return }
+        var hentet = kjent
+        if hentet == nil { hentet = await Task.detached(priority: .utility) { BodyDisk.lagretId(item).flatMap { BodyDisk.load($0) } }.value }
+        guard let message = hentet else { return }
 
         guard let html = await leser.html(item, message), html.utf8.count < 8_000_000 else {
             // Ren tekst (eller for stor): merkes, så den ikke leses på nytt ved hver oppdatering
@@ -122,13 +128,12 @@ final class Ferdigstiller: NSObject, WKNavigationDelegate {
                 ramme.start + (skjul ? Historikk.skjult(html) : html) + ramme.slutt
             }.value
             guard let svar = await kjør(side, leser) else { return }   // prøves igjen neste gang
-            if svar.høyde > 0, !bilderFraNett {
-                HTMLHeightCache.set(HTMLHeightCache.nøkkel(id, skjul: skjul), svar.høyde)
-                if !historikk { HTMLHeightCache.set(HTMLHeightCache.nøkkel(id, skjul: true), svar.høyde) }
-            }
+            // Mangler bilder fra nettet, er høyden ikke riktig ennå
+            let høyde = bilderFraNett ? 0 : Double(svar.høyde), bredde = Double(svar.bredde)
             let bytes = html.utf8.count, slutt = ramme.slutt.utf8.count
             await Task.detached(priority: .utility) {
-                BodyDisk.lagreFerdig(svar.html, id: id, skjul: skjul, versjon: versjon, bytes: bytes, slutt: slutt, historikk: historikk)
+                BodyDisk.lagreFerdig(svar.html, id: id, skjul: skjul, versjon: versjon, bytes: bytes, slutt: slutt, historikk: historikk,
+                                     høyde: høyde, bredde: bredde)
             }.value
         }
     }
@@ -167,9 +172,10 @@ final class Ferdigstiller: NSObject, WKNavigationDelegate {
         return ny
     }
 
-    private func kjør(_ side: String, _ leser: Leser) async -> (html: String, høyde: CGFloat)? {
+    private func kjør(_ side: String, _ leser: Leser) async -> (html: String, høyde: CGFloat, bredde: CGFloat)? {
         guard let web = await nettvisning(leser) else { return nil }
-        web.frame.size.width = Self.bredde
+        let bredde = Self.bredde
+        web.frame.size.width = bredde
         let lastet = await withCheckedContinuation { (k: CheckedContinuation<Bool, Never>) in
             venter = k
             let nå = web.loadHTMLString(side, baseURL: nil)
@@ -191,7 +197,7 @@ final class Ferdigstiller: NSObject, WKNavigationDelegate {
             }
         }
         guard let html else { return nil }
-        return (html, CGFloat(høyde))
+        return (html, CGFloat(høyde), bredde)
     }
 
     private func svar(_ ok: Bool) {

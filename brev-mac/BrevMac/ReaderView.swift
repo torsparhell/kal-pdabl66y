@@ -976,7 +976,7 @@ struct MacHTMLView: NSViewRepresentable {
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: WKWebView, context: Context) -> CGSize? {
         guard fullHøyde else { return nil }
-        return CGSize(width: proposal.width ?? 600, height: høyde ?? høydeNøkkel.flatMap(HTMLHeightCache.get) ?? 200)
+        return CGSize(width: proposal.width ?? 600, height: høyde ?? ferdigID.flatMap { HTMLHeightCache.start($0, skjul: skjulHistorikk) } ?? 200)
     }
 
     func makeNSView(context: Context) -> WKWebView {

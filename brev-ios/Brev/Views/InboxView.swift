@@ -105,6 +105,9 @@ struct InboxView: View {
                     innhold
                         .navigationDestination(for: MailItem.self) { item in
                             MessageDetailView(itemID: item.id, start: item, fraSok: isSearchActive, compose: $compose, path: $path)
+                                // Egen side per e-post. Uten denne gjenbrukte iOS siden som sto åpen når et varsel ble
+                                // trykket: emnet ble byttet, men samtalen og innholdet var fra den forrige (Tor 23.12.2026)
+                                .id(item.id)
                         }
                 }
             }

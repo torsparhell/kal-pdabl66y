@@ -135,8 +135,9 @@ Tor: Brev foreslo «Møte med Odin Ihlen 5. januar» fra «kommer ikke tilbake f
 
 ## Vedtatt (Tor 23.12.2026) – e-posten er ferdig før den åpnes
 Tor: «jeg kan se at den blir "bygget" live … Det går ikke. For all e-post må du ha gjort det på forhånd før jeg i det hele tatt klikker på den.»
-- `Ferdigstiller` rydder hver e-post i innboksen (150 øverste) i en usynlig nettvisning når den er hentet, og lagrer den ferdige siden i `BodyDisk`. Nettet er sperret der, så avsenderen ser ingenting. Endres ryddeskriptene eller stilen, gjøres alt på nytt av seg selv.
-- E-post som ikke er klargjort (arkiv, søk, helt ny), vises først når den er ferdig ryddet og målt, høyst ett sekund. Den er klar neste gang.
+- `Ferdigstiller` rydder hver e-post som er lagret på enheten i en usynlig nettvisning når den er hentet, og lagrer den ferdige siden i `BodyDisk`. Nettet er sperret der, så avsenderen ser ingenting. Endres ryddeskriptene eller stilen, gjøres alt på nytt av seg selv.
+- Gjelder de 1000 nyeste per konto (Tor 23.12: «hvorfor bare 150»). Innboksen først, resten på wifi og ikke i strømsparing. Arkivert e-post forblir klar. Bilder utenfor innboksen hentes fortsatt når e-posten åpnes.
+- E-post som ikke er klargjort (ikke lagret, helt ny), vises først når den er ferdig ryddet og målt, høyst ett sekund. Den er klar neste gang.
 - Om historikken skjules, bestemmes når teksten vises. Finner Brev flere e-poster i samtalen etterpå, står teksten som den er.
 - Mac: samme, og bildene leses fra Mac-en i stedet for fra nettet ved hver åpning.
 - Bilde trykket inne i e-posten: sveip ned lukker, som for vedlegg.

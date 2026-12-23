@@ -1,5 +1,6 @@
 import Foundation
 import CryptoKit
+import os
 import SwiftMail
 
 /// Hele e-poster lagret på telefonen, så de kan leses og besvares uten nett.
@@ -48,11 +49,20 @@ enum BodyDisk {
     /// Aldri for kladder: en kladd som er redigert et annet sted, kan beholde Message-ID-en og få ny UID. Da ble den gamle
     /// teksten vist, og lagret over den nye (kontroll 22.12.2026)
     static func lagretId(_ item: MailItem) -> String? {
-        if has(item.id) { return item.id }
+        if has(item.id) {
+            flyttet.withLock { $0[item.id] = nil }
+            return item.id
+        }
         guard !item.erKladd, let mid = mid(item), let data = try? Data(contentsOf: pekerURL(mid)),
               let id = String(data: data, encoding: .utf8), has(id) else { return nil }
+        flyttet.withLock { $0[item.id] = id }
         return id
     }
+
+    /// Arkivert eller flyttet e-post får ny id, men filene ligger under den gamle. Bildene og den ferdige siden finnes
+    /// igjen her, så e-posten åpnes ferdig også etter at den er arkivert (Tor 23.12.2026)
+    private static let flyttet = OSAllocatedUnfairLock<[String: String]>(initialState: [:])
+    private static func filId(_ id: String) -> String { flyttet.withLock { $0[id] } ?? id }
 
     /// «Fortsatt aktuell»: utsetter ryddingen (60 dager) uten å lese fila
     static func berør(_ id: String) {
@@ -88,7 +98,7 @@ enum BodyDisk {
     }
 
     // MARK: E-posten med bildene lagret inni (Tor 1.12.2026: «den bør aldri se sånn ut»)
-    private static func htmlURL(_ id: String) -> URL { folder.appendingPathComponent(hash(id) + "-bilder.html") }
+    private static func htmlURL(_ id: String) -> URL { folder.appendingPathComponent(hash(filId(id)) + "-bilder.html") }
 
     /// HTML-en med bildene lagt inn (data:), så e-posten ser riktig ut uten dekning
     static func inlinedHTML(_ id: String) -> String? {
@@ -105,12 +115,13 @@ enum BodyDisk {
     // Første linje er en merkelapp: versjon|størrelsen på HTML-en|størrelsen på det under|har historikk. Stemmer den
     // ikke med det leseren skal vise, brukes fila ikke. Tom etter merkelappen = kan ikke klargjøres (vises som før).
     private static func ferdigURL(_ id: String, _ skjul: Bool) -> URL {
-        folder.appendingPathComponent(hash(id) + (skjul ? "-ferdig-s.html" : "-ferdig-v.html"))
+        folder.appendingPathComponent(hash(filId(id)) + (skjul ? "-ferdig-s.html" : "-ferdig-v.html"))
     }
 
-    static func lagreFerdig(_ html: String, id: String, skjul: Bool, versjon: String, bytes: Int, slutt: Int, historikk: Bool) {
+    static func lagreFerdig(_ html: String, id: String, skjul: Bool, versjon: String, bytes: Int, slutt: Int, historikk: Bool,
+                            høyde: Double = 0, bredde: Double = 0) {
         let merke = "<!--brev \(versjon)|\(bytes)|\(slutt)|\(historikk ? 1 : 0)-->\n"
-        let tekst = merke + (html.isEmpty ? "" : "<!doctype html>" + html)
+        let tekst = merke + (html.isEmpty ? "" : "<!--h \(høyde)|\(bredde)-->\n<!doctype html>" + html)
         try? Data(tekst.utf8).write(to: ferdigURL(id, skjul), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 
@@ -134,9 +145,26 @@ enum BodyDisk {
         return side
     }
 
+    /// Høyden e-posten ble målt til da den ble gjort ferdig, når den ble målt i samme bredde. Står i fila, ikke i
+    /// UserDefaults: der ville tusenvis av høyder blitt skrevet om igjen for hver e-post
+    static func ferdigHøyde(_ id: String, skjul: Bool, versjon: String, bredde: Double) -> Double? {
+        func les(_ s: Bool, _ slutt: String) -> Double? {
+            guard let fil = try? FileHandle(forReadingFrom: ferdigURL(id, s)) else { return nil }
+            defer { try? fil.close() }
+            guard let data = try? fil.read(upToCount: 160) else { return nil }
+            let linjer = String(decoding: data, as: UTF8.self).components(separatedBy: "\n")
+            guard linjer.count > 2, linjer[0].hasPrefix("<!--brev \(versjon)|"), linjer[0].hasSuffix(slutt),
+                  linjer[1].hasPrefix("<!--h "), linjer[1].hasSuffix("-->") else { return nil }
+            let tall = linjer[1].dropFirst(6).dropLast(3).split(separator: "|").compactMap { Double($0) }
+            guard tall.count == 2, tall[0] > 0, abs(tall[1] - bredde) < 1 else { return nil }
+            return tall[0]
+        }
+        return skjul ? (les(true, "-->") ?? les(false, "|0-->")) : les(false, "-->")
+    }
+
     /// Er e-posten lagret, men ikke gjort ferdig – eller har den fått bildene, eller Brev nye ryddeskript, siden sist?
     static func trengerFerdig(_ id: String, versjon: String) -> Bool {
-        guard has(id) else { return false }
+        guard has(filId(id)) else { return false }
         let fil = ferdigURL(id, false)
         guard let lest = try? FileHandle(forReadingFrom: fil) else { return true }
         defer { try? lest.close() }

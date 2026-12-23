@@ -311,7 +311,9 @@ struct MessageDetailView: View {
         }
         .onReceive(mail.$items) { items in
             // Bare når e-posten faktisk er endret, ellers tegnes hele samtalen på nytt for ingenting
-            if let fresh = items.first(where: { $0.id == itemID }), fresh != item { item = fresh }
+            // Aldri før load() har lagt inn e-posten, og aldri en annen e-post enn den siden viser: da ville emnet
+            // og samtalen vært fra hver sin e-post (Tor 23.12.2026)
+            if let nå = item, nå.id == itemID, let fresh = items.first(where: { $0.id == itemID }), fresh != nå { item = fresh }
             // Svar som kommer mens samtalen er åpen, dukker opp nederst med en gang (Tor 8.12.2026).
             // Her i stedet for onChange(of: mail.items.map(\.id)), som laget en liste av alle id-ene
             // i innboksen hver gang leseren ble tegnet. Task: $items sender før lista er byttet ut.
@@ -1010,11 +1012,11 @@ private struct MessageCard: View {
                              rydd: !visOriginal, onRyddet: { if $0 { ryddet = true } },
                              onBilde: { src in Task { if let fil = await BildeFil.lagre(src) { previewURL = fil } } },
                              height: $webHeight)
-                        .frame(height: heightRestored ? webHeight : (HTMLHeightCache.get(høydeNøkkel) ?? webHeight))
+                        .frame(height: heightRestored ? webHeight : (HTMLHeightCache.start(item.id, skjul: skjulHist && !showHistory) ?? webHeight))
                         .id(visOriginal)   // nytt nettvindu uten/med ryddeskriptene
                         .modifier(AvmeldDialog(item: item, header: message.header, lenke: $avmeldLenke))
                         .onAppear {
-                            if !heightRestored, let h = HTMLHeightCache.get(høydeNøkkel) { webHeight = h }
+                            if !heightRestored, let h = HTMLHeightCache.start(item.id, skjul: skjulHist && !showHistory) { webHeight = h }
                             heightRestored = true
                             if låstSkjul == nil { låstSkjul = hideHistory }
                         }

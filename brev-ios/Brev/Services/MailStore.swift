@@ -1190,6 +1190,7 @@ final class MailStore: ObservableObject {
         Task {
             await Indeksbygger.delt.startResten(kontoer)
             await lagreNyesteEposter()
+            Task { await gjørAltFerdig() }
         }
     }
 
@@ -3669,12 +3670,48 @@ final class MailStore: ObservableObject {
         let versjon = Ferdigstiller.versjon
         let kandidater = Array(items.prefix(150))
         let mangler = await Task.detached(priority: .utility) {
-            kandidater.filter { BodyDisk.trengerFerdig($0.id, versjon: versjon) }
+            kandidater.filter { BodyDisk.lagretId($0) != nil && BodyDisk.trengerFerdig($0.id, versjon: versjon) }
         }.value
         for item in mangler {
             await Ferdigstiller.delt.gjørFerdig(item)
             try? await Task.sleep(for: .milliseconds(30))   // slipper til rulling og trykk
         }
+    }
+
+    /// Resten av e-postene som er lagret på enheten (arkiv, sendt, mapper – de nyeste 1000 per konto) settes også opp på
+    /// forhånd (Tor 23.12.2026: «hvorfor bare 150 e-poster»). Etter innboksen, én og én, på wifi og ikke i strømsparing.
+    /// Hver e-post gjøres én gang; stopper det midt i, fortsetter det neste gang.
+    private var gjørAlt = false
+    private var ferdigSjekket: Set<String> = []
+    private func gjørAltFerdig() async {
+        guard !gjørAlt else { return }
+        gjørAlt = true
+        defer { gjørAlt = false }
+        let versjon = Ferdigstiller.versjon
+        for konto in accounts.active {
+            let nyeste = await indeks.nyeste(konto: konto.id, høyst: Self.lagresPerKonto)
+            let kjent = ferdigSjekket
+            let (klare, mangler) = await Task.detached(priority: .utility) { () -> ([String], [MailItem]) in
+                var klare: [String] = [], mangler: [MailItem] = []
+                for item in nyeste where !kjent.contains(item.id) && BodyDisk.lagretId(item) != nil {
+                    if BodyDisk.trengerFerdig(item.id, versjon: versjon) { mangler.append(item) } else { klare.append(item.id) }
+                }
+                return (klare, mangler)
+            }.value
+            ferdigSjekket.formUnion(klare)
+            for item in mangler {
+                guard iForgrunn, !Nettilstand.dyrt, !Nettilstand.spar, Self.harPlass else { return }
+                await Ferdigstiller.delt.gjørFerdig(item)
+                try? await Task.sleep(for: .milliseconds(100))   // slipper til rulling, trykk og e-posten du åpner
+            }
+        }
+    }
+
+    /// Minst 3 GB ledig på enheten. Vet vi ikke, regnes det som god plass
+    private static var harPlass: Bool {
+        let hjem = URL(fileURLWithPath: NSHomeDirectory())
+        let ledig = (try? hjem.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage
+        return (ledig ?? .max) > 3_000_000_000
     }
 
     // MARK: De nyeste e-postene lagret på telefonen (Tor 21.12.2026)
