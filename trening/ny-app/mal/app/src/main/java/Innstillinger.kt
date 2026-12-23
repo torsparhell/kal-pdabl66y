@@ -14,9 +14,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import no.sparhell.felles.AppInfo
 import no.sparhell.felles.Fargetema
 import no.sparhell.felles.FellesTema
 import no.sparhell.felles.HvaErNyttArk
@@ -65,7 +65,7 @@ fun InnstillingerSkjerm(onTilbake: () -> Unit) {
             }
             Overskrift("Hva er nytt")
             Gruppe {
-                ListItem(headlineContent = { Text("Hva er nytt i ${stringResource(R.string.app_navn)}") }, supportingContent = { Text("Versjon ${Oppdatering.versjon(ctx)}") },
+                ListItem(headlineContent = { Text("Hva er nytt i ${AppInfo.navn}") }, supportingContent = { Text("Versjon ${Oppdatering.versjon(ctx)}") },
                     modifier = Modifier.clickable { nytt = true }, colors = ListItemDefaults.colors(containerColor = Color.Transparent))
                 Bryter("Vis hva som er nytt etter en oppdatering", null, vis) { vis = it; Oppdatering.settVisHvaErNytt(ctx, it) }
             }

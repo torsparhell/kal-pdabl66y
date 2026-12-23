@@ -1,5 +1,5 @@
 // Felles for dørene byggejobbene har inn i databasen (vaner-agent og trening-agent), 22.12.2026.
-import { bestillNyApp, kanBestille, lastApper, lesNyeApper, NAVN, ordOmNyApp, type App } from "./apper.ts";
+import { bestillNyApp, kanBestille, type Utvalg, lastApper, lesNyeApper, NAVN, ordOmNyApp, type App } from "./apper.ts";
 import { lukkForslag, sporrFraBygg } from "./ikonvalg.ts";
 import { feilTekst } from "./live.ts";
 
@@ -108,18 +108,47 @@ export async function nyAppFraBygg(admin: Db, fraApp: App, uid: string, inn: Rec
   if (sporr) return { status: 200, svar: { ok: false, sporr } };
   const app = await bestillNyApp(admin, uid, fraApp, ny, ordOmNyApp([...(samtale ?? [])].reverse()), { meldinger: [mid], lovet: "" });
   if (app) await lukkForslag(admin, uid, fraApp);
-  return app ? { status: 200, svar: { ok: true, app } } : { status: 500, svar: { feil: "Bestillingen ble ikke lagret" } };
+  const lenke = app ? await sendLenker(admin, uid, fraApp, u, [app], [mid]) : false;
+  return app ? { status: 200, svar: { ok: true, app, ...(lenke ? { lenke_sendt: true } : {}) } } : { status: 500, svar: { feil: "Bestillingen ble ikke lagret" } };
+}
+
+/**
+ * En tom app lå klar (23.12.2026): hun får lenken i en egen melding rett etter svaret, og byggejobben startes med en gang. `u` er lista slik den var
+ * da svaret ble skrevet: lå det ingen klar da, sa svaret selv at lenken kommer senere, og ingenting sendes. Tok noen den siste imens, sies det her.
+ * Gikk det ikke å sende, får hun lenken når appen er ferdig (forsteLevering). Meldingene ordene kom fra, gir fast id: aldri samme lenke to ganger.
+ */
+export async function sendLenker(admin: Db, uid: string, fraApp: App, u: Utvalg, bestilte: string[], meldinger: string[], startet = new Set<string>(["trening-claude.yml"]),
+  start: (workflow: string) => Promise<void> = async () => {}): Promise<boolean> {
+  if (!u.reserve || !bestilte.length) return false;
+  let sendt = false;
+  try {
+    const naa = await lastApper(admin, uid);
+    for (const app of new Set(bestilte)) {
+      const ny = naa.nye.find((n) => n.nokkel === app);
+      if (!ny) continue;
+      const tekst = ny.klar && ny.lenke
+        ? `Her er «${ny.navn}»: ${ny.lenke}\n\nÅpne lenken på telefonen, bli med som tester og installer appen derfra. Den kan se litt annerledes ut i Google Play første gang. Logg inn med den samme kontoen som i de andre appene.\n\nAppen lages nå. Når du åpner den, ser du hvor langt den er kommet, og du får varsel når den er klar.`
+        : `Du får en lenke til «${ny.navn}» her når den kan installeres. Første gang tar det litt lenger enn en oppdatering, for appen må opprettes i Google Play først.`;
+      await leggInnSvar(admin, tabellFor(fraApp), fraApp === "vaner" ? { user_id: uid } : { user_id: uid, app: fraApp }, tekst, null, `lenke:${app}:${meldinger.join(",")}`);
+      sendt = true;
+      if (ny.klar && !startet.has("trening-claude.yml")) { startet.add("trening-claude.yml"); await start("trening-claude.yml"); }
+    }
+  } catch (e) { console.error("lenke", feilTekst(e)); }
+  return sendt;
 }
 
 /**
  * Første gang en bestilt app er ute, får hun lenken i chatten der hun ba om den – hun har jo ikke appen ennå. Gir null når det er en vanlig
- * oppdatering, ellers om beskjeden ble sendt nå. Kjøringen huskes, så en ny levering av den samme kjøringen ikke gir en beskjed til.
+ * oppdatering, ellers om beskjeden ble sendt nå. Har hun alt åpnet den tomme appen (elisabeth_app_status), kommer beskjeden i den nye appen i stedet,
+ * med knappen til Google Play. Da gir telefonen varselet som åpner Google Play (SvarSjekk). Kjøringen huskes, så en ny levering av den samme kjøringen ikke gir en beskjed til.
  */
 export async function forsteLevering(admin: Db, uid: string, app: App, kjoring: string): Promise<boolean | null> {
   const ny = (await lastApper(admin, uid)).nye.find((n) => n.nokkel === app);
   if (!ny || (ny.levert && ny.levert !== kjoring)) return null;
   const fra = ny.fra_app ?? "vaner";
-  const sendt = await leggInnSvar(admin, tabellFor(fra), fra === "vaner" ? { user_id: uid } : { user_id: uid, app: fra },
+  const sendt = ny.apnet ? await leggInnSvar(admin, "trening_meldinger", { user_id: uid, app },
+    `${NAVN[app]} er klar! Hent den i Google Play, så kan du ta den i bruk. Vil du ha noe annerledes, er det bare å si det her.`, "oppdater", kjoring)
+    : await leggInnSvar(admin, tabellFor(fra), fra === "vaner" ? { user_id: uid } : { user_id: uid, app: fra },
     `Den nye appen din, ${NAVN[app]}, er klar. Åpne lenken på telefonen, bli med som tester og installer den derfra: ${ny.lenke}\n\nDu logger inn med den samme kontoen som i de andre appene.`, null, kjoring);
   const { error } = await admin.from("elisabeth_apper").update({ levert: kjoring }).eq("nokkel", app);
   if (error) throw error;

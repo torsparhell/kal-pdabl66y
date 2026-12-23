@@ -12,9 +12,9 @@
 // kan bestilles. Utvalget følger med som argument og ligger aldri globalt: to brukere kan bli besvart samtidig av samme funksjon.
 const FASTE = ["vaner", "loft", "hard75", "symptomer", "mat"];
 export type App = string;
-export type NyApp = { nokkel: string; navn: string; eier: string; fra_app: string | null; bestilt: string; klar: boolean; lenke: string | null; levert: string | null };
-/** `apper`: alt hun har, også bestilte som ikke er opprettet ennå. `paa` og `lenke_fra`: bryteren for å bestille nye (vaner_oppsett «nye_apper»). */
-export type Utvalg = { apper: App[]; nye: NyApp[]; paa: boolean; lenke_fra: Record<string, string>; ikon_fra: Record<string, string> };
+export type NyApp = { nokkel: string; navn: string; eier: string; fra_app: string | null; bestilt: string; klar: boolean; lenke: string | null; levert: string | null; apnet?: boolean };
+/** `reserve`: en tom app ligger klar i Google Play, så neste bestilling kan lastes ned med en gang. `apper`: alt hun har, også bestilte som ikke er opprettet ennå. `paa` og `lenke_fra`: bryteren for å bestille nye (vaner_oppsett «nye_apper»). */
+export type Utvalg = { apper: App[]; nye: NyApp[]; paa: boolean; lenke_fra: Record<string, string>; ikon_fra: Record<string, string>; reserve?: boolean };
 export const BARE_FASTE: Utvalg = { apper: FASTE, nye: [], paa: false, lenke_fra: {}, ikon_fra: {} };
 /** Kan bygges nå? En bestilt app må først finnes i Google Play. */
 /** Skal byggejobben kjenne reglene for nye apper (trening/ny-app/regler.md)? Ikke når bryteren er av og ingen er bestilt. */
@@ -30,7 +30,7 @@ export async function lastApper(admin: Db, uid: string | null): Promise<Utvalg> 
   const nye = ((data.apper ?? []) as NyApp[]).filter((a) => /^e\d{1,3}$/.test(a?.nokkel) && (uid === null || a.eier === uid));
   // Nøklene er unike på tvers av brukere, så navnene kan ligge i de felles oppslagene.
   for (const a of nye) { NAVN[a.nokkel] = a.navn; OM[a.nokkel] = `${a.navn}, en app hun har bestilt selv`; }
-  return { apper: [...FASTE, ...nye.map((a) => a.nokkel)], nye, paa: data.paa === true, lenke_fra: data.lenke_fra ?? {}, ikon_fra: data.ikon_fra ?? {} };
+  return { apper: [...FASTE, ...nye.map((a) => a.nokkel)], nye, paa: data.paa === true, lenke_fra: data.lenke_fra ?? {}, ikon_fra: data.ikon_fra ?? {}, reserve: data.reserve === true };
 }
 
 /**
@@ -87,7 +87,7 @@ const ER_SAGT = /koden til appene ligger åpent på nett/i;
 /** Tekst til systemprompten: hun eier appene og kan endre alle herfra. `bestille`: hun kan også få helt nye apper (kanBestille). */
 export function tvers(app: App, andre: string, u: Utvalg, bestille: boolean, forslag: Forslag[] = []): string {
   const antall = u.apper.filter((a) => erKlar(a, u)).length;
-  const venter = u.nye.filter((a) => !a.klar);
+  const venter = u.nye.filter((a) => !a.klar), lages = u.nye.filter((a) => a.klar && !a.levert);
   return `
 ELISABETHS APPER HENGER SAMMEN. Hun har ${TALLORD[antall] ?? antall} apper som alle er hennes, med samme konto: ${appNavnene(u)}. Hun er administrator for alle, og fra denne chatten kan hun be om endringer i hvilken som helst av dem, eller i alle på en gang (for eksempel samme tema i alle appene).
 - Sier hun ikke hvilken app, gjelder ønsket ${NAVN[app]}, appen hun står i nå.
@@ -100,10 +100,11 @@ ${bestille ? `HELT NYE APPER. Vil hun ha en app hun ikke har fra før, kan hun f
 - Navnet velger hun selv, også det som står i Google Play. Mangler det, spør du hva appen skal hete (bygg=false), i det samme svaret som hun får ikonforslagene (under). Vil hun ikke velge, foreslå ett. Er det uklart hva appen skal gjøre, spør kort om det samtidig. Hun kan bytte navn senere.
 ${u.nye.length ? "" : `- Hun har ikke bestilt noen ny app før. Si denne setningen ordrett FØR du bestiller, sammen med spørsmålet om navn og ikon, eller om du skal bestille: «${APENT}» Vent på svaret hennes (bygg=false). Har du alt sagt den i samtalen, sier du den ikke igjen.
 `}- Når navn og ikon er valgt: sett bygg=true og fyll ut «nye_apper». «apper» tar du bare med når hun også ba om en endring i en app hun har.
-- Si at appen blir laget, og at hun får beskjed her med en lenke når den kan installeres. Første gang tar det lenger enn en oppdatering, fordi appen må opprettes i Google Play først. Lov ikke noe tidspunkt.
+${u.reserve ? `- Si at appen blir laget. Rett etter svaret ditt får hun en egen melding med lenken og hva hun gjør med den, så ikke skriv noe om lenke eller nedlasting selv. Lov ikke noe tidspunkt.`
+: `- Si at appen blir laget, og at hun får beskjed her med en lenke når den kan installeres. Første gang tar det lenger enn en oppdatering, fordi appen må opprettes i Google Play først. Lov ikke noe tidspunkt.`}
 - Dette er hennes apper: ikke vurder om hun trenger dem, og ikke be henne begrense seg.
 ${ikonTekst(forslag, u)}` : ""}${u.nye.length ? `Apper hun har bestilt selv: ${u.nye.map((a) => `${a.navn} (nøkkel ${a.nokkel})`).join(", ")}. Vil hun ha mer i en av dem, bruker du nøkkelen i «apper», også når den ikke er laget ennå. Vil hun at en av dem skal hete noe annet, sett bygg=true og fyll ut «nytt_navn» (ikke «apper» for det). Navnet i Google Play blir byttet litt etter navnet i appen.
-` : ""}${venter.length ? `Bestilt, men ikke opprettet ennå:\n${venter.map((a) => `- ${a.navn} (nøkkel ${a.nokkel}), bestilt ${tid(a.bestilt)}. Bestillingen er trygt lagret.`).join("\n")}\n` : ""}`;
+` : ""}${venter.length ? `Bestilt, men ikke opprettet ennå:\n${venter.map((a) => `- ${a.navn} (nøkkel ${a.nokkel}), bestilt ${tid(a.bestilt)}. Bestillingen er trygt lagret.`).join("\n")}\n` : ""}${lages.length ? `Lages nå for første gang: ${lages.map((a) => a.navn).join(", ")}. Hun kan alt ha den på telefonen. Da er den tom og viser hvor langt den er kommet, og hun får varsel når den er klar.${lages.some((a) => a.lenke) ? ` Spør hun etter lenken: ${lages.filter((a) => a.lenke).map((a) => `${a.navn} ${a.lenke}`).join(", ")}` : ""}\n` : ""}`;
 }
 
 /** Feltene i svarverktøyet som avhenger av hvilke apper hun har. */
@@ -169,11 +170,14 @@ async function iBasen(admin: Db, funksjon: string, p: Record<string, unknown>): 
   }
   return null;
 }
-/** Bestillinger og nye navn fra live-svaret. Gir antallet som ikke lot seg lagre. */
+/** Bestillinger og nye navn fra live-svaret. Gir antallet som ikke lot seg lagre. Nøklene til de bestilte legges i `bestilte`. */
 export async function bestillOgBytt(admin: Db, uid: string, fraApp: App, u: Utvalg, nye: NyBestilling[], navn: NyttNavn[], samtale: { rolle: string; tekst: string }[],
-  ord: string, kilde: Kilde, startet: Set<string>, start: (workflow: string) => Promise<void>): Promise<number> {
+  ord: string, kilde: Kilde, startet: Set<string>, start: (workflow: string) => Promise<void>, bestilte: string[] = []): Promise<number> {
   let feilet = 0;
-  for (const ny of nye) if (!await bestillNyApp(admin, uid, fraApp, ny, ordOmNyApp(samtale), kilde)) feilet++;
+  for (const ny of nye) {
+    const app = await bestillNyApp(admin, uid, fraApp, ny, ordOmNyApp(samtale), kilde);
+    if (app) bestilte.push(app); else feilet++;
+  }
   for (const n of navn) {
     const ok = await iBasen(admin, "elisabeth_app_navn", { p_user: uid, p_app: n.app, p_fra: fraApp, p_navn: n.navn, p_tekst: ord, p_meldinger: kilde.meldinger, p_lovet: kilde.lovet || null });
     if (!ok) feilet++;

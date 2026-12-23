@@ -11,7 +11,47 @@ skriver tallet, og kan be om tre nye, få ett justert, eller si «velg du». Tem
 - Feiler tegningen to ganger, kan hun bestille likevel. Da tegner byggejobben ikonet.
 - Hver runde med tre forslag er ett Claude-kall, høyst tre. Kvoten er `ki_grense` «elisabeth-ikon».
 
-## Når en app er bestilt (Claude i Tors Chrome)
+## Reserven: en tom app ligger alltid klar (Tor 23.12.2026)
+Bestiller hun, får hun lenken i chatten med en gang. Appen viser «Appen din lages nå» med Bestilt, Lages, Kontrolleres og Klar, og hun får varsel som åpner Google Play når
+innholdet er ute. Da er navnet i Google Play og navnet og ikonet på telefonen hennes. Ligger det ingen klar, går alt som i neste kapittel.
+
+| Hva | Hvor |
+|---|---|
+| Skjermen, statusen og varselet | `Start.kt` og `SvarSjekk.kt` i `elisabeth-felles/`, bare når `AppInfo.tomApp` er satt |
+| Lenken i chatten | `sendLenker` i `_felles/agent.ts` |
+| Hvor langt den er kommet | `elisabeth_apper.steg`, satt av `trening/agent/steg.sh` i byggejobben. Appen spør `elisabeth_app_status` |
+| Navnet i Google Play | `play_navn.py`, rett før utgaven med innholdet sendes. Går det ikke, får Tor beskjed om å bytte det for hånd |
+| At skallet er byttet ut | `kontroll.py` |
+
+### Lag en reserve (Claude i Tors Chrome)
+Gjøres første gang, og hver gang Tor får varselet «Det ligger ingen tom app klar til Elisabeth». Appen er tom og sier ingenting om hva hun vil ha.
+1. **Nøkkelen:** `select * from elisabeth_reserve_neste();` Svaret er for eksempel `e1`. Bruk den under.
+2. **Skallet:** `python3 trening/ny-app/lag.py e1`. Push på grenen `e1-test/start`, vent til testene er grønne, og flett til `main`.
+3. **Google Play Console** (kontoen TorSparhell) → **Create app**:
+   - App name: et nøytralt navn, for eksempel `Ny app`. Det byttes av seg selv senere
+   - Package name, hvis feltet er der: `no.sparhell.e1`. Kan aldri endres
+   - Default language: Norwegian. App, ikke Game. Free
+   - Erklæringene (Developer Program Policies, US export laws, Play App Signing) → **Create app**
+4. **Users and permissions** → tjenestekontoen som laster opp de andre appene → App permissions → Add app → samme tilgang som på de andre. **«Manage store presence» må være med**,
+   ellers kan ikke byggejobben bytte navnet. → Apply → Save changes.
+5. **Første utgave:** sett repo-variabelen `PLAY_E1` = `ja` (Settings → Secrets and variables → Actions → Variables), og kjør «E1 Android → AAB» på `main`. Den sender appen til intern
+   testing. Sier Google nei fordi første pakke må lastes opp for hånd: Test and release → Testing → Internal testing → Create new release → last opp `E1.aab` fra releasen `e1-android` → Next → Save and publish.
+6. Internal testing → **Testers** → huk av den samme testerlista som de andre appene hennes har → Save changes → **Copy link**. Lenken vises først når utgaven er publisert, og kan bruke noen timer på å virke.
+7. **Prøv lenken** med Tors egen konto, hvis den står på lista: siden skal åpne seg, og appen kunne lastes ned. Send ingenting til henne.
+8. **Klar:** `select elisabeth_reserve_klar('e1', '<lenken>', 'Ny app');`
+
+Har hun bestilt mens du holdt på, sier punkt 8 nei. Da er den appen hennes: bruk `elisabeth_ny_app_klar` (punkt 5 i neste kapittel) i stedet.
+Butikkoppføring, bilder og skjemaene ellers trengs ikke for intern testing. Byttes navnet, kan Google bruke litt tid på å vise det.
+
+### Legge ut reserven (ingenting er synlig for henne: bryteren er av)
+1. Kjør `supabase/migrasjoner/2026-12-23-elisabeth-reserve.sql` i `oqdjxiokzjepznvhbvkn`. Får den ikke låsen på 3 sekunder: kjør igjen. Så `supabase/sikkerhet/prover.sql`.
+2. Flett grenen `elisabeth-reserve` til `main`, og push med `[skip ci]` i den siste commit-meldingen.
+3. Actions → «Edge-funksjoner → Supabase» → Run workflow, med `trening-agent,vaner-agent,trening-claude,vaner-claude` i feltet «funksjoner».
+4. Lag reserven (over). Den kan ligge klar lenge før bryteren skrus på.
+
+Angre: funksjonene først (`git revert` og utlegging), så `angre-reserve.sql`. Den nekter når en reserve finnes eller en app er bestilt. Dette angres før ikonvalget og nye apper.
+
+## Når en app er bestilt uten at det lå en reserve (Claude i Tors Chrome)
 Tor har fått varselet «En ny app til Elisabeth må opprettes» eller «Navnet på en av Elisabeths apper skal byttes». Han trenger bare å godta det Google Play krever.
 **Spør ham ikke om hva appen er, og fortell det ikke.** Les aldri `elisabeth_onsker` eller chattene hennes: du trenger bare nøkkelen og navnet.
 
@@ -25,7 +65,7 @@ Tor har fått varselet «En ny app til Elisabeth må opprettes» eller «Navnet 
 5. **Slipp ønsket løs:** `select elisabeth_ny_app_klar('e1', '<lenken>', '<navnet du skrev i Google Play>');`. Vakta starter byggejobben, som lager appen
    hun ba om. Når den er ute, får hun lenken i chatten der hun bestilte den. Send henne ingenting selv.
 
-**Bytt navn:** Google Play Console → appen → Butikkoppføring → appnavn → lagre og send inn. Så `select elisabeth_app_navn_byttet('e1', '<navnet>');`.
+**Bytt navn** (bare når byggejobben ikke fikk det til): Google Play Console → appen → Butikkoppføring → appnavn → lagre og send inn. Så `select elisabeth_app_navn_byttet('e1', '<navnet>');`.
 Navnet i selve appen bytter byggejobben. Pakkenavnet kan aldri byttes.
 
 Angre før punkt 5: slett `e1-android/` og workflowen. Bestillingen blir liggende.

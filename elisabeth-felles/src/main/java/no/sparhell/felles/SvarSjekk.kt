@@ -45,7 +45,8 @@ class SvarSjekk(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
         val ctx = applicationContext
         if (Konto.id(ctx) == null) return Result.success()
         // Ny versjon klar i Play (Tor 06.12.2026): ett varsel per versjon.
-        val klar = Oppdatering.klarIPlay(ctx)
+        // Den tomme appen kan også få en ny utgave uten innhold. Der er det bare meldingen i chatten som sier at appen er klar.
+        val klar = if (AppInfo.tomApp) null else Oppdatering.klarIPlay(ctx)
         if (Oppdatering.skalVarsleNyVersjon(ctx, klar)) visVersjonsvarsel(ctx)
         val uleste = Chat.uleste(ctx) ?: return Result.success()
         val prefs = ctx.getSharedPreferences("svar", Context.MODE_PRIVATE)
@@ -88,8 +89,8 @@ class SvarSjekk(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
             val apne = PendingIntent.getActivity(ctx, 8, play, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val v = NotificationCompat.Builder(ctx, KANAL_VERSJON)
                 .setSmallIcon(AppInfo.varselIkon)
-                .setContentTitle("Ny versjon av ${AppInfo.navn} er klar")
-                .setContentText("Trykk for å hente oppdateringen.")
+                .setContentTitle(if (AppInfo.tomApp) "Appen din er klar" else "Ny versjon av ${AppInfo.navn} er klar")
+                .setContentText(if (AppInfo.tomApp) "Trykk for å hente den i Google Play." else "Trykk for å hente oppdateringen.")
                 .setContentIntent(apne)
                 .setAutoCancel(true)
                 .build()

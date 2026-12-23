@@ -71,4 +71,15 @@ sett_opp 2>/dev/null; migrer 2>/dev/null; nye 2>/dev/null; [ "$(sikkerhet ÅPENT
 sett_opp 2>/dev/null; migrer 2>/dev/null; nye 2>/dev/null; logg; ikon 2>/dev/null; [ "$(sikkerhet '|ok|')$(sikkerhet ÅPENT)" = 30 ] && echo "ok  ikon: de faste sikkerhetsprøvene ser hullet før rettingen, og er grønne etter" || { p -d t -At -f "$dir/prover.sql"; echo "FEIL: sikkerhetsprøvene"; exit 1; }
 sett_opp 2>/dev/null; migrer 2>/dev/null; nye 2>/dev/null; logg; ikon 2>/dev/null; p -d t -f "$angre_ikon"; fasit -d t > "$dir/etter"
 cmp -s "$dir/for" "$dir/etter" && [ "$(p -d t -Atc "select verdi::jsonb from vaner_oppsett where nokkel='nye_apper'")" = '{"paa": false, "lenke_fra": {}}' ] && echo "ok  ikon: angringen gir nøyaktig det som var" || { echo "FEIL: angringen"; diff "$dir/for" "$dir/etter" | head -20; exit 1; }
+
+# Reserven, oppå alt det andre
+reserve() { p -d t -1 -f "$mig/2026-12-23-elisabeth-reserve.sql"; }; angre_reserve="$rot/trening/ny-app/angre-reserve.sql"
+alt_for() { sett_opp 2>/dev/null; migrer 2>/dev/null; nye 2>/dev/null; logg; ikon 2>/dev/null; }
+alt_for; fasit -d t > "$dir/for"; reserve 2>/dev/null
+p -d t -f "$her/prove-reserve.sql" 2>&1 >/dev/null | sed -E 's/^psql:[^ ]* (NOTICE:  )?//' | tee "$dir/ut"; if grep -q "FEIL\|ERROR" "$dir/ut"; then exit 1; fi
+if p -d t -f "$angre_reserve" >/dev/null 2>&1; then echo "FEIL: angret selv om en reserve er i bruk"; exit 1; else echo "ok  reserve: angringen nekter når en reserve eller bestilling finnes"; fi
+alt_for; reserve 2>/dev/null; p -d t -f "$her/prove-ikonvalg.sql" >/dev/null 2>"$dir/ut" && echo "ok  reserve: alle prøvene for ikonvalget er grønne med den inne" || { grep FEIL "$dir/ut"; exit 1; }
+alt_for; reserve 2>/dev/null; [ "$(sikkerhet '|ok|')$(sikkerhet ÅPENT)" = 30 ] && echo "ok  reserve: de faste sikkerhetsprøvene er grønne" || { p -d t -At -f "$dir/prover.sql"; exit 1; }
+alt_for; reserve 2>/dev/null; p -d t -f "$angre_reserve" 2>/dev/null; fasit -d t > "$dir/etter"
+cmp -s "$dir/for" "$dir/etter" && echo "ok  reserve: angringen gir nøyaktig det som var" || { echo "FEIL: angringen"; diff "$dir/for" "$dir/etter" | head -20; exit 1; }
 echo "GRØNT"

@@ -44,6 +44,7 @@ class Funksjonstester {
         ctx.getSharedPreferences("konto", Context.MODE_PRIVATE).edit().putString("id", "test").putString("epost", "test@eksempel.no")
             .putString("access", "falsk").putLong("utloper", Long.MAX_VALUE).commit()
         FellesTema.glem(ctx)
+        no.sparhell.felles.TomApp.glem(ctx); no.sparhell.felles.Chat.meldinger.value = emptyList()
         Konto.init(ctx)
         Oppdatering.nyVersjon.value = null; Oppdatering.nytt.value = emptyList()
         ctx.getSharedPreferences("oppdatering", Context.MODE_PRIVATE).edit().putString("sist_sett", Oppdatering.versjon(ctx)).commit()
@@ -66,6 +67,58 @@ class Funksjonstester {
         rule.onNodeWithContentDescription("Tilbake").performClick()
         rule.waitForIdle()
         assertTrue("Kom ikke tilbake", finnes("Claude"))
+    }
+
+    // ── Den tomme appen (23.12.2026). «tom_app_i_skallet» tas bort når innholdet lages, resten prøver fellesmodulen og blir stående. ──
+    private fun status(s: String?) { nettForTest = { m, sti, _ -> if (sti.startsWith("/rest/v1/rpc/elisabeth_app_status")) 200 to (if (s == null) "null" else """{"navn":"Testapp A","status":"$s"}""") else if (m == "GET") 200 to "[]" else 201 to "[{}]" } }
+    private fun visStart() { rule.setContent { ElisabethTema { no.sparhell.felles.Startskjerm() } }; rule.waitForIdle() }
+    private fun vent(t: String) { rule.waitUntil(10_000) { finnes(t) } }
+    private fun tilstand(navn: String, t: String) = rule.onNode(androidx.compose.ui.test.hasText(navn) and androidx.compose.ui.test.SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, t)).assertExists()
+
+    @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test
+    fun tom_app_i_skallet() {
+        status("lages"); start(); vent("Appen din lages nå"); vent("Testapp A")
+        tilstand("Bestilt", "Ferdig"); tilstand("Lages", "Pågår"); tilstand("Klar", "Ikke ennå")
+        com.github.takahirom.roborazzi.captureScreenRoboImage("build/skjermbilder/tom-app-1-lages.png")
+        status("klar"); kotlinx.coroutines.runBlocking { no.sparhell.felles.TomApp.hent(ctx) }; vent("Appen din er klar"); vent("Åpne Google Play")
+        com.github.takahirom.roborazzi.captureScreenRoboImage("build/skjermbilder/tom-app-2-klar.png")
+        assertEquals("Navnet i chatten og varslene er hennes", "Testapp A", AppInfo.navn)
+    }
+
+    @Test
+    fun tom_app_stegene_og_ukjent_steg() {
+        visStart()
+        for ((s, pagar) in listOf("bestilt" to null, "lages" to "Lages", "kontroll" to "Kontrolleres", "sendes" to "Klar", "noe nytt" to "Lages")) {
+            status(s); kotlinx.coroutines.runBlocking { no.sparhell.felles.TomApp.hent(ctx) }; vent("Appen din lages nå"); rule.waitForIdle()
+            tilstand("Bestilt", "Ferdig"); pagar?.let { tilstand(it, "Pågår") }
+            assertTrue("Nevner tid", !finnes("minutt") && !finnes("time"))
+        }
+        status(null); kotlinx.coroutines.runBlocking { no.sparhell.felles.TomApp.hent(ctx) }; vent("ikke tatt i bruk")
+    }
+
+    @Test
+    fun tom_app_uten_nett_huskes_det_som_er_kjent() {
+        nettForTest = { _, _, _ -> -1 to "" }; visStart(); vent("Får ikke kontakt")
+        status("kontroll"); rule.onNode(androidx.compose.ui.test.hasText("Prøv igjen")).performClick(); vent("Appen din lages nå")
+        nettForTest = { _, _, _ -> -1 to "" }; no.sparhell.felles.TomApp.last(ctx); kotlinx.coroutines.runBlocking { no.sparhell.felles.TomApp.hent(ctx) }
+        assertEquals("kontroll", no.sparhell.felles.TomApp.status.value)
+    }
+
+    @Test
+    fun tom_app_varselet_sier_at_den_er_klar_og_apner_google_play() {
+        val svar = """[{"id":"00000000-0000-4000-8000-000000000001","knapp":"oppdater","varsel":null,"opprettet":"2026-12-23T12:00:00Z"}]"""
+        nettForTest = { m, s, _ -> if (s.startsWith("/rest/v1/trening_meldinger")) 200 to svar else if (m == "GET") 200 to "[]" else 200 to "{}" }
+        org.robolectric.Shadows.shadowOf(ctx as android.app.Application).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val foer = AppInfo.tomApp; AppInfo.tomApp = true
+        try {
+            ctx.getSharedPreferences("svar", Context.MODE_PRIVATE).edit().clear().commit()
+            kotlinx.coroutines.runBlocking { androidx.work.testing.TestListenableWorkerBuilder<no.sparhell.felles.SvarSjekk>(ctx).build().doWork() }
+            val v = org.robolectric.Shadows.shadowOf(ctx.getSystemService(android.app.NotificationManager::class.java)).allNotifications.single()
+            assertEquals("Appen din er klar", v.extras.getString("android.title"))
+            assertEquals("market", org.robolectric.Shadows.shadowOf(v.contentIntent).savedIntent.data?.scheme)
+        } finally { AppInfo.tomApp = foer }
     }
 
     // ── App-ikonet hun velger i chatten (23.12.2026) ──

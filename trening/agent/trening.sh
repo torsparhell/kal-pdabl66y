@@ -10,6 +10,7 @@
 #   (data_lagre avvises med 409 hvis kontoen er endret siden data_hent – hent på nytt. Symptomer: aldri data_hent/data_lagre.)
 #   trening.sh husk '{"user_id":"<uuid>","husk":{"legg_til":[{"tekst":"…","erstatter":[]}],"glem":[]}}'   (huskelista, se oppgave.md; med app)
 #   trening.sh ikon '{"app":"e1"}'   (tegningen hun valgte til en ny app, se trening/ny-app/regler.md)
+#   trening.sh steg '{"app":"e1","steg":"lages"}'   (bare fra workflowen, se steg.sh)   /  trening.sh navn_i_play '{"app":"e1","navn":"…"}'
 #   trening.sh beskrivelse '{"app":"loft","tekst":"…"}'
 set -euo pipefail
 H="${1:?handling mangler}"; EKSTRA="${2:-{\}}"

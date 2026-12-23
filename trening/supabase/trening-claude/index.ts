@@ -16,6 +16,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { brukHusk, hentHusk, huskFelt, huskTekst } from "../_felles/husk.ts";
 import { huskSagt, medVentebeskjed } from "../_felles/bygg.ts";
+import { sendLenker } from "../_felles/agent.ts";
 import { apneForslag, forBestilling, lukkForslag } from "../_felles/ikonvalg.ts";
 import { kiFetch } from "../_felles/ki.ts";
 import { byggSamtale, delTraad, feilTekst, hentBilder, merk, slippLaas, startByggVedFeil, tolkSvar, ventPaaLaas } from "../_felles/live.ts";
@@ -237,7 +238,9 @@ Deno.serve(async (req) => {
       const oppgave = tolket.oppgave || "Se hennes egne ord i meldingen.";
       const startet = new Set<string>();
       // Helt nye apper og nye navn (23.12.2026). Gikk det ikke å lagre, blir meldingen stående, og byggejobben tar den.
-      const nyeFeilet = await bestillOgBytt(admin, bruker.id, app as App, mine, tolket.nyeApper, tolket.nyttNavn, samtale, ord, kilde, startet, (w) => dispatch(admin, w, "trening-claude"));
+      const bestilte: string[] = [];
+      const nyeFeilet = await bestillOgBytt(admin, bruker.id, app as App, mine, tolket.nyeApper, tolket.nyttNavn, samtale, ord, kilde, startet, (w) => dispatch(admin, w, "trening-claude"), bestilte);
+      await sendLenker(admin, bruker.id, app as App, mine, bestilte, ventende, startet, (w) => dispatch(admin, w, "trening-claude"));
       if (tolket.nyeApper.length && !nyeFeilet) await lukkForslag(admin, bruker.id, app as App);
       if (mal.includes(app as App)) {
         // Står igjen som «ny» for byggejobben, med Claudes korte beskrivelse av hva som skal gjøres.

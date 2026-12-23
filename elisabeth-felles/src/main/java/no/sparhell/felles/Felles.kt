@@ -38,6 +38,8 @@ object AppInfo {
     var chatTom: String = "Skriv hva du savner, hva som er tungvint, eller hva du vil ha annerledes. Claude lager en ny versjon og svarer deg her."
     /** Temaet første gang appen åpnes. Apper hun har bestilt selv, setter det (trening/ny-app). */
     var standardTema: Tema = Tema.CREEPY_CUTE
+    /** Sann bare i en app hun har bestilt, til den første utgaven med innhold er laget (Start.kt). De andre appene setter den aldri. */
+    var tomApp: Boolean = false
     /** Kalles når en annen bruker logger inn på telefonen: appen tømmer det den har i minnet. */
     var vedNyBruker: () -> Unit = {}
     /** Kalles ved utlogging. [behold] = ulagrede endringer skal bli liggende på telefonen. */

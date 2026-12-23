@@ -231,6 +231,22 @@ Deno.serve(async (req) => {
         if (!APPER.includes(String(inn.app ?? ""))) return svar(400, { feil: "app mangler" });
         return svar(200, { ikon: /^e\d/.test(String(inn.app)) ? await valgtIkon(admin, String(inn.app), String(lagret.kjoring ?? gitt)) : null });
       }
+      case "steg": {
+        // Hvor langt første utgave av en app hun har bestilt, er kommet. Vises i den tomme appen (elisabeth_app_status). Er den levert, endres ingenting.
+        const app = String(inn.app ?? ""), steg = String(inn.steg ?? "");
+        if (!/^e\d/.test(app) || !APPER.includes(app) || !["lages", "kontroll", "sendes"].includes(steg)) return svar(400, { feil: "app (e1 …) eller steg mangler" });
+        const { error } = await admin.from("elisabeth_apper").update({ steg }).eq("nokkel", app).is("levert", null);
+        if (error) throw error;
+        return svar(200, { ok: true });
+      }
+      case "navn_i_play": {
+        // Byggejobben har byttet navnet i Google Play (trening/ny-app/play_navn.py).
+        const app = String(inn.app ?? ""), navn = String(inn.navn ?? "").trim();
+        if (!/^e\d/.test(app) || !APPER.includes(app) || !navn || navn.length > 30) return svar(400, { feil: "app (e1 …) eller navn mangler" });
+        const { error } = await admin.rpc("elisabeth_app_navn_byttet", { p_app: app, p_navn: navn });
+        if (error) throw error;
+        return svar(200, { ok: true });
+      }
       case "ctx": {
         const linje = String(inn.linje ?? "").trim();
         if (!linje || linje.length > 600) return svar(400, { feil: "Linje mangler eller er for lang" });
