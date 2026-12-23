@@ -328,6 +328,11 @@
    "slug": "venner-start",
    "mappe": "supabase/functions/venner-start",
    "verify_jwt": false
+  },
+  {
+   "slug": "venner-kopi",
+   "mappe": "supabase/functions/venner-kopi",
+   "verify_jwt": false
   }
  ]
 }

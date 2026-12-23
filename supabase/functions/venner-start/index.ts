@@ -3,6 +3,7 @@
 // Åpen uten innlogging med vilje: den gjør bare noe når venneapper-databasen selv sier at noe venter innenfor kvoten, og når ingen
 // jobb er i gang. Den som kaller den om igjen, får derfor ikke startet mer enn det som uansett skulle startes.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { createRemoteJWKSet, jwtVerify } from "npm:jose@5";
 const REPO = "torsparhell/venneapper", WF: Record<string, string> = { android: "venner-claude.yml", ios: "venner-claude-ios.yml" };
 const VENNER = "https://tyqpzkyvofvjehxpqbqe.supabase.co", PUB = "sb_publishable_vhH0hhY6U6JJKbpv9Gj22Q_3gOi_1qg";
 const sist: Record<string, number> = {};
@@ -14,11 +15,18 @@ const gh = (sti: string, init: RequestInit = {}) => fetch(`https://api.github.co
 // MacBooken bråker når den bygger. iPhone-bygg startes bare når kalenderen sikkert sier at Tor ikke er i møte.
 // Ellers, og ved tvil, venter ønsket til neste gang databasen spør (hvert tiende minutt). Aldri GitHubs maskiner.
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
-async function macLedig(): Promise<boolean> {
+async function macLedig(minutter: number): Promise<boolean> {
   try {
-    const { data, error } = await db.rpc("venner_mac_ledig");
+    const { data, error } = await db.rpc("venner_mac_ledig", { p_minutter: minutter });
     return !error && data === true;
   } catch { return false; }
+}
+// Rett før hver jobb på Macen spør kjeden på nytt (venner/kjede-ios/mac-ledig.sh). Svaret røper om Tor er i møte, så bare byggejobbene for iPhone
+// på main i det private repoet får det. De viser GitHubs eget bevis.
+const JWKS = createRemoteJWKSet(new URL("https://token.actions.githubusercontent.com/.well-known/jwks"));
+async function fraKjeden(bevis: string): Promise<boolean> {
+  const c = await jwtVerify(bevis, JWKS, { issuer: "https://token.actions.githubusercontent.com", audience: "venner-start" }).then((x) => x.payload).catch(() => null);
+  return !!c && String(c.repository_id) === "1506935444" && c.ref === "refs/heads/main" && ["venner-ios", "venner-claude-ios", "venner-fornye-ios"].some((f) => String(c.workflow_ref ?? "").endsWith(`/.github/workflows/${f}.yml@refs/heads/main`));
 }
 async function start(plattform: string): Promise<string> {
   const v = await fetch(`${VENNER}/rest/v1/rpc/bygg_venter`, { method: "POST", headers: { apikey: PUB, "Content-Type": "application/json" }, body: JSON.stringify({ p_plattform: plattform }), signal: AbortSignal.timeout(10_000) });
@@ -35,7 +43,7 @@ async function start(plattform: string): Promise<string> {
   if (henger.length) return "avbrøt en kjøring som hang";
   if (aktive.length) return "i gang";
   // Svaret er det samme enten Macen er ledig eller ikke: funksjonen er åpen, og forskjellen ville røpet om Tor er i møte
-  if (plattform === "ios" && !(await macLedig())) return "mottatt";
+  if (plattform === "ios" && !(await macLedig(90))) return "mottatt";
   const d = await gh(`workflows/${WF[plattform]}/dispatches`, { method: "POST", body: JSON.stringify({ ref: "main" }) });
   if (!d.ok) { console.error("start", d.status); return `GitHub svarte ${d.status}`; }
   return plattform === "ios" ? "mottatt" : "startet";
@@ -54,6 +62,8 @@ async function beskjeder() {
 }
 Deno.serve(async (req) => {
   if (req.method !== "POST") return ut("nei", 405);
+  const bevis = req.headers.get("x-github-oidc");
+  if (bevis) return await fraKjeden(bevis) ? ut(await macLedig(40) ? "ledig" : "vent") : ut("nei", 403);
   const svar: Record<string, string> = {};
   for (const p of Object.keys(WF)) svar[p] = await start(p).catch(() => "feil");
   await beskjeder().catch(() => console.error("beskjeder"));
