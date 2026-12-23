@@ -1809,6 +1809,27 @@ private struct AttachmentRow: View {
 /// I mørk modus snus fargene (som Spark): hvit bakgrunn blir kortets grå og svart tekst blir lys,
 /// mens bilder snus tilbake så de ser normale ut. E-poster som allerede er mørke, vises som de er.
 struct HTMLView: UIViewRepresentable {
+    /// Holder nettvisningen. Rammen får bredde og høyde midt i animasjonen når siden glir inn; settes den rett på
+    /// nettvisningen, animerer iOS teksten fra gammel til ny plass. Her følger teksten med uten animasjon (Tor 23.12.2026)
+    final class WebRamme: UIView {
+        let web: WKWebView
+        init(_ web: WKWebView) {
+            self.web = web
+            super.init(frame: web.bounds)
+            UIView.performWithoutAnimation { addSubview(web) }
+            clipsToBounds = true
+        }
+        required init?(coder: NSCoder) { nil }
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            guard bounds.width > 1, web.frame != bounds else { return }
+            UIView.performWithoutAnimation {
+                web.frame = bounds
+                web.layoutIfNeeded()
+            }
+        }
+    }
+
     let html: String
     var dark: Bool = false
     var hideHistory: Bool = false
@@ -1904,10 +1925,9 @@ struct HTMLView: UIViewRepresentable {
     })();
     """
 
-    func makeUIView(context: Context) -> WKWebView {
+    func makeUIView(context: Context) -> WebRamme {
         if let ferdig = context.coordinator.overtatt {
             context.coordinator.overtatt = nil
-            ferdig.removeFromSuperview()
             let onKlar = onKlar
             Task { @MainActor [weak ferdig] in
                 onKlar?()
@@ -1915,9 +1935,9 @@ struct HTMLView: UIViewRepresentable {
                 try? await Task.sleep(for: .milliseconds(300))
                 if let ferdig, ferdig.window != nil { Ferdigstiller.bredde = ferdig.bounds.width }
             }
-            return ferdig
+            return WebRamme(ferdig)
         }
-        return bygg(context.coordinator)
+        return WebRamme(bygg(context.coordinator))
     }
 
     func bygg(_ coordinator: Coordinator) -> WKWebView {
@@ -1949,7 +1969,8 @@ struct HTMLView: UIViewRepresentable {
         return view
     }
 
-    func updateUIView(_ view: WKWebView, context: Context) {
+    func updateUIView(_ ramme: WebRamme, context: Context) {
+        let view = ramme.web
         context.coordinator.parent = self
         let key = nøkkel
         guard context.coordinator.loaded != key else { return }
@@ -2001,6 +2022,9 @@ struct HTMLView: UIViewRepresentable {
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <style>
           :root { color-scheme: light; }
+          /* iOS blåser ellers opp skriften i brede avsnitt, men ikke linjehøyden: linjene lå oppå hverandre, og hvor mye
+             avhang av når siden ble lagt ut, så samme e-post ble forskjellig hver gang (Tor 23.12.2026 kl. 15:21) */
+          html, body { -webkit-text-size-adjust: 100% !important; text-size-adjust: 100% !important; }
           html { background: #fff; }
           body { font: -apple-system-body; margin: 6px 14px 10px; word-wrap: break-word; background: transparent; }
           img { max-width: 100% !important; height: auto !important; }
@@ -2103,10 +2127,16 @@ struct HTMLView: UIViewRepresentable {
               if (l >= 0) { if (l < 0.35) d.classList.remove('brev-dark'); break; }
             }
           }
-          b.style.zoom = 1;
+          // Skaleres én gang per bredde. Før ble den nullstilt og regnet ut på nytt ved hver måling, også mens teksten
+          // sto på skjermen (Tor 23.12.2026: «tekst raser og fyker»)
           var w = window.innerWidth;
           var sw = Math.max(d.scrollWidth, b.scrollWidth);
-          if (sw > w + 2) { b.style.zoom = (w / sw).toFixed(4); }
+          if (window.__brevBredde !== w || sw > w + 2) {
+            window.__brevBredde = w;
+            b.style.zoom = 1;
+            sw = Math.max(d.scrollWidth, b.scrollWidth);
+            if (sw > w + 2) { b.style.zoom = (w / sw).toFixed(4); }
+          }
           return \(Historikk.målJS);
         })();
         """
