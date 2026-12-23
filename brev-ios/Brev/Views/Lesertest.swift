@@ -74,15 +74,16 @@ struct LesertestVisning: View {
         mail.settTestposter(alle.map(\.0))
         poster = alle.map(\.0).filter { $0.uid != 4 }
         try? await Task.sleep(for: .seconds(6))
-        // Runde 1 og 2: klargjort på forhånd. Runde 3: rett etter hverandre, uten tid til å bli klar
+        // Runde 1: klargjort på forhånd. Runde 2: rett etter hverandre. Runde 3: ingenting klart (som en helt ny e-post)
         for runde in 1...3 {
             for item in poster {
+                if runde == 3 { Apneklar.delt.glem() }
                 print("LESERTEST \(runde) \(item.subject) klar=\(Apneklar.delt.side(item.id, fraSok: false) != nil) \(Date().timeIntervalSince1970)")
                 path = [item]
                 try? await Task.sleep(for: .seconds(3))
                 path = []
                 status = "\(runde)"
-                try? await Task.sleep(for: runde == 3 ? .milliseconds(700) : .seconds(4))
+                try? await Task.sleep(for: runde == 2 ? .milliseconds(700) : .seconds(3))
             }
         }
         print("LESERTEST FERDIG")

@@ -58,6 +58,11 @@ final class Apneklar {
         kjør()
     }
 
+    #if DEBUG
+    /// Lesertest: som en e-post som nettopp kom, ingenting er gjort klart
+    func glem() { sider = [:]; rekkefølge = []; synlige = []; Nettbasseng.delt.tøm() }
+    #endif
+
     func borte(_ item: MailItem) { synlige.removeAll { $0.item.id == item.id } }
 
     /// Den ferdige siden, når alt i den er klart
