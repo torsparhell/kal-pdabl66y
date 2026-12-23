@@ -221,7 +221,7 @@ begin
 
   update arkiv.dokument d set status = case x.hvem when 'edge' then 'ko' when 'navn' then 'bare_navn' else d.status end,
       mac = case x.hvem when 'mac' then 'ko' end, mac_forsok = 0, mac_billett = null, forsok = 0, rekkefolge = null, lagt_i_ko = now(), endret = x.endret, storrelse = x.storrelse
-    from arkiv.funnet x where x.drive_id = d.drive_id and d.endret is not null and abs(extract(epoch from d.endret - x.endret)) > 1;
+    from arkiv.funnet x where x.drive_id = d.drive_id and d.endret is not null and (abs(extract(epoch from d.endret - x.endret)) > 1 or (d.status = 'bare_navn' and x.hvem <> 'navn'));   -- eller en filtype vi nå kan lese
   get diagnostics n_endret = row_count;
 
   update arkiv.dokument d set tittel = x.tittel, mappesti = x.mappesti, disk = x.disk, mime = x.mime, lenke = x.lenke, type = x.type, tsv = arkiv.navn_tsv(x.tittel, x.mappesti),
