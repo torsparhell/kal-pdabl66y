@@ -99,9 +99,10 @@ struct KategoriPosteringer<Topp: View>: View {
     @State private var transaksjoner: [Transaksjon] = []
     @State private var forslag: [String: String] = [:]
     @State private var valgte: Set<String> = []
+    #if os(iOS)
     @State private var apen: Transaksjon?
     @State private var valg: KategoriValg = .ingen
-    @State private var flyttValgte = false
+    #endif
 
     private var synlige: [Transaksjon] {
         transaksjoner.filter { t in !store.slettet.contains(t.id) && (sok.isEmpty || t.tittel.localizedCaseInsensitiveContains(sok)) }
@@ -126,6 +127,7 @@ struct KategoriPosteringer<Topp: View>: View {
             }
         }
         .listStyle(.plain)
+        .refreshable { await store.last(); await last() }
         .task(id: "\(kategori.id)\(store.manedIso)\(kategori.aktivitet)") { await last() }
         .onChange(of: store.transaksjonerEndret) { Task { await last() } }
         #if os(iOS)
@@ -147,11 +149,17 @@ struct KategoriPosteringer<Topp: View>: View {
     private func rad(_ t: Transaksjon) -> some View {
         let delt = !(t.deler ?? []).isEmpty
         return HStack(spacing: 8) {
-            if velger {
-                Image(systemName: valgte.contains(t.id) ? "checkmark.circle.fill" : "circle").foregroundStyle(.tint)
+            Button { trykk(t, delt: delt) } label: {
+                HStack(spacing: 8) {
+                    if velger {
+                        Image(systemName: valgte.contains(t.id) ? "checkmark.circle.fill" : "circle").foregroundStyle(.tint)
+                    }
+                    Text(String(Int(t.dato.suffix(2)) ?? 0)).foregroundStyle(.secondary).monospacedDigit().frame(width: 22, alignment: .leading)
+                    Text(t.tittel).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .contentShape(Rectangle())
             }
-            Text(String(Int(t.dato.suffix(2)) ?? 0)).foregroundStyle(.secondary).monospacedDigit().frame(width: 22, alignment: .leading)
-            Text(t.tittel).frame(maxWidth: .infinity, alignment: .leading)
+            .buttonStyle(.plain)
             if !velger && !delt {
                 if let til = forslag[t.id], let navn = store.kategoriNavn(til) {
                     Button(navn) { flytt([t.id], til: til) }
@@ -159,31 +167,38 @@ struct KategoriPosteringer<Topp: View>: View {
                         .accessibilityLabel("Flytt til \(navn)")
                 } else {
                     #if os(iOS)
-                    Image(systemName: "folder").foregroundStyle(.secondary).accessibilityLabel("Flytt")
+                    Button { trykk(t, delt: delt) } label: { Image(systemName: "folder").foregroundStyle(.secondary) }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Flytt")
                     #else
                     Menu { kategoriValg { flytt([t.id], til: $0) } } label: { Image(systemName: "folder") }
                         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                     #endif
                 }
             }
-            Text(t.belop > 0 ? "+\(Fmt.kolonne(t.belop))" : Fmt.kolonne(-t.belop))
-                .monospacedDigit().foregroundStyle(t.belop > 0 ? Color.green : Color.primary)
-                .frame(minWidth: 52, alignment: .trailing)
+            Button { trykk(t, delt: delt) } label: {
+                Text(t.belop > 0 ? "+\(Fmt.kolonne(t.belop))" : Fmt.kolonne(-t.belop))
+                    .monospacedDigit().foregroundStyle(t.belop > 0 ? Color.green : Color.primary)
+                    .frame(minWidth: 52, alignment: .trailing)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
         .font(.subheadline)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            if velger {
-                if delt { return }
-                if valgte.contains(t.id) { valgte.remove(t.id) } else { valgte.insert(t.id) }
-            } else {
-                #if os(iOS)
-                if delt { rediger(t) } else { valg = .kategori(kategori.id); apen = t }
-                #endif
-            }
-        }
         .contextMenu { Button("Rediger", systemImage: "pencil") { rediger(t) } }
         .accessibilityAction(named: "Rediger") { rediger(t) }
+    }
+
+    /// Trykk på raden: merk (flervalg) eller velg kategori (iPhone)
+    private func trykk(_ t: Transaksjon, delt: Bool) {
+        if velger {
+            if delt { return }
+            if valgte.contains(t.id) { valgte.remove(t.id) } else { valgte.insert(t.id) }
+        } else {
+            #if os(iOS)
+            if delt { rediger(t) } else { valg = .kategori(kategori.id); apen = t }
+            #endif
+        }
     }
 
     @ViewBuilder private func kategoriValg(_ velg: @escaping (String) -> Void) -> some View {
@@ -293,6 +308,7 @@ struct InntekterView: View {
             }
         }
         .task(id: store.transaksjonerEndret) { await last() }
+        .refreshable { await store.synk(); await last() }
     }
 
     /// Hva appen tror står i banken: bankens siste tall, og appens eget når de ikke stemmer
