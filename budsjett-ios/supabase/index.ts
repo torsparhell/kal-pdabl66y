@@ -432,6 +432,10 @@ async function fordelGrunnlag(m: string) {
   return { rader, kategorier, pott };
 }
 
+// «uten_gulv» i innstillingene: navn på kategorier der Claude-forslaget gjelder alene, uten at mål og forbruk
+// tvinger beløpet opp (Tor 23.12: unntak skal kunne gjøres uten ny versjon)
+const harGulv = (oppsett: any, navn: string) => !!oppsett?.gulv && !(oppsett.uten_gulv ?? []).includes(navn);
+
 async function fordelForslag(m: string) {
   const [s] = await sql`select verdi from budsjett.innstillinger where id = 'fordel_modell'`;
   const oppsett = s?.verdi as { ledetekst: string; modell: string; gulv?: boolean } | undefined;
@@ -473,7 +477,7 @@ async function fordelSmart(m: string) {
     const mal = f.kategorier.find((x: any) => x.id === k.id)!.mal_behov;
     let ny = f.belop[k.id] ?? k.fordelt;
     // «gulv»: regnestykket Claude ikke får bomme på – aldri under null, og målet fylt
-    if (f.oppsett.gulv) ny = Math.max(ny, mal, k.spesial ? 0 : -(k.overfort + k.aktivitet));
+    if (harGulv(f.oppsett, k.navn)) ny = Math.max(ny, mal, k.spesial ? 0 : -(k.overfort + k.aktivitet));
     ny = Math.round(ny * 100) / 100;
     if (Math.abs(ny - k.fordelt) > 0.004) endringer.push([k.id, ny]);
   }
@@ -497,7 +501,8 @@ async function fordelBelop(m: string, kategoriId: string) {
   const hash = createHash("sha256").update(JSON.stringify([m, s?.verdi, g.kategorier, Math.round(g.pott / 100)])).digest("hex");
   const gulv = Math.max(0, k.mal_behov, k.spesial ? 0 : -(k.overfort + k.aktivitet));
   let belop = f?.grunnlag_hash === hash ? Number(f.belop[kategoriId] ?? gulv) : gulv;
-  if (oppsett.gulv) belop = Math.max(belop, gulv);
+  // Unntatte kategorier følger forslaget; finnes det ikke noe ferskt, beholdes det vanlige regnestykket
+  if (harGulv(oppsett, k.navn)) belop = Math.max(belop, gulv);
   return { belop: Math.round(belop * 100) / 100 };
 }
 
