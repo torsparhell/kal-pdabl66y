@@ -123,9 +123,11 @@ def legg_ut(liste):
             kommando = ["supabase", "functions", "deploy", f["slug"], "--project-ref", REF, "--yes"]
             if not f["verify_jwt"]:
                 kommando.append("--no-verify-jwt")
+            if f["slug"] != "ikon-prove": raise SystemExit("denne grenen sletter bare ikon-prove")
+            kommando = ["supabase", "functions", "delete", "ikon-prove", "--project-ref", REF, "--yes"]
             r = subprocess.run(kommando, cwd=mal, capture_output=True, text=True)
             if r.returncode == 0:
-                sammendrag(f"Lagt ut: {f['slug']} (fra {f['mappe']})")
+                sammendrag(f"Slettet: {f['slug']} (fra {f['mappe']})")
             else:
                 feil.append(f["slug"])
                 sammendrag(f"::error title=Edge-utlegg {f['slug']}::{((r.stdout or '') + ' ' + (r.stderr or '')).strip()[-900:]}")
