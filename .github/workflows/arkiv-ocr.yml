@@ -5,6 +5,8 @@
 #
 # Går om natten (og tar igjen det som venter når Macen har vært av). Hver kjøring starter ikke nye filer etter 20 minutter; er det mer i køen,
 # starter jobben «videre» en ny, så appbyggene slipper til imellom. På hverdager 07–17 startes ikke den neste av seg selv.
+# GitHubs plan er upålitelig (målt 23.12.2026: 6–7 timer forsinket, og noen kjøringer faller bort). Derfor mange tidspunkter, og går Macen
+# på batteri, prøver «videre» igjen etter 40 minutter, høyst fire ganger.
 # Push til grenen arkiv-ocr-prove/… kjører bare selvtesten med oppdiktede sider (og slipper ikke inn i arkivet).
 name: Arkiv – OCR på MacBooken
 
@@ -20,6 +22,9 @@ on:
         description: "Fortsett også på dagtid (sjekk at Tor ikke er i møte)"
         type: boolean
         default: false
+      batteri:
+        description: "Forsøk på rad der Macen gikk på batteri (brukes av jobben «videre»)"
+        default: "0"
   push:
     branches: ["arkiv-ocr-prove/**"]
 
@@ -76,16 +81,19 @@ jobs:
   # Starter neste kjøring når tiden var ute og det er mer i køen. Går på GitHub: rører ingen filer og har ingen tilgang til arkivet.
   videre:
     needs: les
-    if: needs.les.outputs.stopp == 'tid' && needs.les.outputs.igjen != '0' && inputs.maks_filer == ''
+    if: inputs.maks_filer == '' && ((needs.les.outputs.stopp == 'tid' && needs.les.outputs.igjen != '0') || (needs.les.outputs.stopp == 'batteri' && inputs.batteri != '4'))
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 50
     permissions:
       actions: write
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}
           DAGTID: ${{ inputs.dagtid || 'false' }}
+          BATTERI: ${{ inputs.batteri || '0' }}
+          STOPP: ${{ needs.les.outputs.stopp }}
         run: |
+          if [ "$STOPP" = batteri ]; then BATTERI=$((BATTERI + 1)); sleep 2400; else BATTERI=0; fi
           T=$(TZ=Europe/Oslo date +%-H); D=$(TZ=Europe/Oslo date +%u)
           if [ "$DAGTID" != true ] && [ "$D" -le 5 ] && [ "$T" -ge 7 ] && [ "$T" -lt 17 ]; then echo "Dagtid – resten tas i kveld."; exit 0; fi
-          gh workflow run arkiv-ocr.yml --repo "$GITHUB_REPOSITORY" --ref main -f dagtid="$DAGTID"
+          gh workflow run arkiv-ocr.yml --repo "$GITHUB_REPOSITORY" --ref main -f dagtid="$DAGTID" -f batteri="$BATTERI"

@@ -5,7 +5,7 @@ Leser bilder, skannede PDF-er og det Edge-funksjonen `arkiv-indekser` ikke klare
 **Slik går det av seg selv**
 1. Hver natt (cron `arkiv-finn`): fillista på de to diskene sammenlignes med arkivet. Nye og endrede filer legges i kø, flyttede får ny sti, slettede fjernes fra søket.
 2. Edge-funksjonen leser det den kan (Google-dokumenter, Office, gamle .doc/.xls/.ppt, PDF med tekst). Resten går til MacBooken (`dokument.mac = 'ko'`).
-3. `.github/workflows/arkiv-ocr.yml` prøver hver time om kvelden og annenhver time om natten på MacBooken. Er den av, tas det når den er på igjen. Ikke på batteri: da prøver den igjen neste gang. 20 minutter om gangen med lav prioritet; er det mer igjen, starter den en ny (ikke av seg selv på hverdager 07–17).
+3. `.github/workflows/arkiv-ocr.yml` prøver hver time om kvelden og annenhver time om natten på MacBooken. Er den av, tas det når den er på igjen. Ikke på batteri: da prøver den igjen etter 40 minutter. GitHubs plan er ofte mange timer forsinket, så den kan også gå på dagtid (én runde, lav prioritet). 20 minutter om gangen med lav prioritet; er det mer igjen, starter den en ny (ikke av seg selv på hverdager 07–17).
 4. Står det stille i flere dager, melder `public.arkiv_vakt()` det i `feiljakt_funn` (aldri varsel på telefonen).
 
 **Personvern:** filene går aldri til GitHubs maskiner, og loggen har bare antall. Workflowen har ingen nøkkel: Edge-funksjonen kontrollerer GitHubs OIDC-token (repo, main, denne workflowen, plan/manuelt, selvdrevet maskin) og gir bare én engangsbillett per fil – aldri fil-ID, navn eller Google-tokenet. Midlertidige filer slettes alltid.
