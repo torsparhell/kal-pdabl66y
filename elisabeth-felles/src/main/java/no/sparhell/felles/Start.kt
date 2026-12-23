@@ -23,6 +23,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -154,11 +155,15 @@ private fun Varselknapp() {
     var paa by remember { mutableStateOf(NotificationManagerCompat.from(ctx).areNotificationsEnabled()) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { paa = NotificationManagerCompat.from(ctx).areNotificationsEnabled() }
     val spor = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ja -> paa = ja }
-    if (paa) Text("Du får et varsel når den er klar.", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+    // Temaene med tegning har måne og skog akkurat her. Da får teksten og knappen en egen bunn, ellers er de ikke til å lese.
+    val bunn = if (LocalPalett.current.tegning) MaterialTheme.colorScheme.surface else Color.Transparent
+    if (paa) Surface(Modifier.padding(top = 8.dp), shape = RoundedCornerShape(16.dp), color = bunn) {
+        Text("Du får et varsel når den er klar.", Modifier.padding(horizontal = 12.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+    }
     else OutlinedButton(onClick = {
         if (Build.VERSION.SDK_INT >= 33 && !valg.getBoolean("spurt", false)) { valg.edit().putBoolean("spurt", true).apply(); spor.launch(Manifest.permission.POST_NOTIFICATIONS) }
         else runCatching { ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-    }, Modifier.padding(top = 16.dp).heightIn(min = 48.dp)) {
+    }, Modifier.padding(top = 16.dp).heightIn(min = 48.dp), colors = ButtonDefaults.outlinedButtonColors(containerColor = bunn)) {
         Icon(Icons.Outlined.Notifications, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Få varsel når den er klar")
     }
 }

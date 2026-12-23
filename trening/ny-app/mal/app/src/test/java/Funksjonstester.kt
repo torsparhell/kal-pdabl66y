@@ -9,6 +9,8 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.work.testing.WorkManagerTestInitHelper
 import no.sparhell.felles.AppInfo
@@ -71,6 +73,7 @@ class Funksjonstester {
 
     // ── Den tomme appen (23.12.2026). «tom_app_i_skallet» tas bort når innholdet lages, resten prøver fellesmodulen og blir stående. ──
     private fun status(s: String?) { nettForTest = { m, sti, _ -> if (sti.startsWith("/rest/v1/rpc/elisabeth_app_status")) 200 to (if (s == null) "null" else """{"navn":"Testapp A","status":"$s"}""") else if (m == "GET") 200 to "[]" else 201 to "[{}]" } }
+    private fun varsler(paa: Boolean) = org.robolectric.Shadows.shadowOf(ctx.getSystemService(android.app.NotificationManager::class.java)).setNotificationsEnabled(paa)
     private fun visStart() { rule.setContent { ElisabethTema { no.sparhell.felles.Startskjerm() } }; rule.waitForIdle() }
     private fun vent(t: String) { rule.waitUntil(10_000) { finnes(t) } }
     private fun tilstand(navn: String, t: String) = rule.onNode(androidx.compose.ui.test.hasText(navn) and androidx.compose.ui.test.SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, t)).assertExists()
@@ -79,7 +82,7 @@ class Funksjonstester {
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     @Test
     fun tom_app_i_skallet() {
-        status("lages"); start(); vent("Appen din lages nå"); vent("Testapp A")
+        varsler(false); status("lages"); start(); vent("Appen din lages nå"); vent("Testapp A"); vent("Få varsel når den er klar")
         tilstand("Bestilt", "Ferdig"); tilstand("Lages", "Pågår"); tilstand("Klar", "Ikke ennå")
         val bilde = { navn: String -> rule.waitForIdle(); com.github.takahirom.roborazzi.captureScreenRoboImage("build/skjermbilder/$navn.png") }
         val sett = { s: String -> status(s); kotlinx.coroutines.runBlocking { no.sparhell.felles.TomApp.hent(ctx) }; vent(if (s == "klar") "Appen din er klar" else "Appen din lages nå") }
@@ -91,6 +94,20 @@ class Funksjonstester {
         vent("Åpne Google Play")
         rule.runOnUiThread { no.sparhell.felles.Fargetema.sett(ctx, eget) }
         assertEquals("Navnet i chatten og varslene er hennes", "Testapp A", AppInfo.navn)
+    }
+
+    /** Med varslene på, og med dobbelt så stor skrift. */
+    @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test
+    fun tom_app_med_varsler_paa_og_stor_skrift() {
+        varsler(true); status("lages"); var skrift by androidx.compose.runtime.mutableStateOf(1f)
+        rule.setContent {
+            val d = androidx.compose.ui.platform.LocalDensity.current
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, skrift)) { ElisabethTema { NyApp() } }
+        }
+        vent("Du får et varsel når den er klar."); rule.waitForIdle(); com.github.takahirom.roborazzi.captureScreenRoboImage("build/skjermbilder/tom-app-varsler-paa.png")
+        rule.runOnUiThread { skrift = 2f }; rule.waitForIdle(); com.github.takahirom.roborazzi.captureScreenRoboImage("build/skjermbilder/tom-app-stor-skrift.png")
     }
 
     @Test
