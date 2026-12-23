@@ -12,9 +12,9 @@ const gh = (sti: string, init: RequestInit = {}) => fetch(`https://api.github.co
   headers: { Authorization: `Bearer ${Deno.env.get("GITHUB_DISPATCH_TOKEN") ?? ""}`, Accept: "application/vnd.github+json", "User-Agent": "venner-start", "X-GitHub-Api-Version": "2022-11-28" },
 });
 // MacBooken bråker når den bygger. Den brukes bare når kalenderen sikkert sier at Tor ikke er i møte; ellers, og ved tvil, GitHub.
+const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 async function macLedig(): Promise<boolean> {
   try {
-    const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
     const { data, error } = await db.rpc("venner_mac_ledig");
     return !error && data === true;
   } catch { return false; }
@@ -38,9 +38,22 @@ async function start(plattform: string): Promise<string> {
   if (!d.ok) { console.error("start", d.status); return `GitHub svarte ${d.status}`; }
   return "startet"; // sier aldri hvilken maskin: funksjonen er åpen, og det ville røpet om Tor er i møte
 }
+// Står noe fast hos vennene, eller er det for få reserver, legges det i feilloggen (app_feil) én gang, så Claude-chattene til Tor ser det.
+// Bare app-id og faste setninger fra databasen til vennene, aldri innhold.
+async function beskjeder() {
+  const r = await fetch(`${VENNER}/rest/v1/rpc/tor_beskjeder`, { method: "POST", headers: { apikey: PUB, "Content-Type": "application/json" }, body: "{}", signal: AbortSignal.timeout(10_000) });
+  if (!r.ok) return;
+  for (const b of (await r.json()) as { id: number; tid: string; app: string; tekst: string }[]) {
+    if (!Number.isSafeInteger(b.id)) continue;
+    const { count, error } = await db.from("app_feil").select("id", { count: "exact", head: true }).eq("app", "Venneapper").eq("detaljer->>venner_id", String(b.id));
+    if (error || count) continue;
+    await db.from("app_feil").insert({ tid: b.tid, app: "Venneapper", plattform: "server", sted: String(b.app).slice(0, 40), melding: String(b.tekst).slice(0, 300), detaljer: { venner_id: b.id }, fra_eier: false });
+  }
+}
 Deno.serve(async (req) => {
   if (req.method !== "POST") return ut("nei", 405);
   const svar: Record<string, string> = {};
   for (const p of Object.keys(WF)) svar[p] = await start(p).catch(() => "feil");
+  await beskjeder().catch(() => console.error("beskjeder"));
   return ut(svar, Object.values(svar).some((s) => s === "feil" || s.startsWith("GitHub")) ? 502 : 200);
 });
