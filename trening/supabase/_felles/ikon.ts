@@ -199,15 +199,24 @@ export function lesIkon(v: any): Lest {
     const mx = (Math.min(...xs) + Math.max(...xs)) / 2, my = (Math.min(...ys) + Math.max(...ys)) / 2, r = Math.max(...pkt.map((p) => Math.hypot(p[0] - mx, p[1] - my)));
     if (!(r > 1)) stopp("tegningen er for liten");
     const s = TRYGG / r, passet = f.map((x) => ({ ...x, bit: flytt(x.bit, ([a, b]) => [SENTER + (a - mx) * s, SENTER + (b - my) * s]) }));
-    let mono: Flate = [], storst = 0, synlig = false;
+    let mono: Flate = [];
+    const flater: { fl: Flate; farge: string; hull: boolean }[] = [];
     for (const x of passet) {
       tid();
       const fl = flate(x.bit); if (!fl.length) continue;
       mono = x.hull ? (mono.length ? klipp.difference(mono as never, fl as never) as Flate : mono) : (mono.length ? klipp.union(mono as never, fl as never) as Flate : fl);
-      const a = flateAreal(fl); if (a > storst) storst = a;
-      if (a > 120 && kontrast(x.farge, bakgrunn) >= 1.8) synlig = true;
+      flater.push({ fl, farge: x.farge, hull: x.hull });
     }
-    if (!synlig) stopp("motivet skiller seg nesten ikke fra bakgrunnen");
+    // Kontrasten gjelder det som faktisk synes mest: hver farge måles uten det som ligger oppå den, og hullene regnes ikke som motiv.
+    // To omtrent like store halvdeler, der bare den ene er tydelig, er greit (0,8).
+    let over: Flate = []; const synes = new Map<string, number>();
+    for (const x of flater.reverse()) {
+      tid();
+      if (!x.hull) synes.set(x.farge, (synes.get(x.farge) ?? 0) + flateAreal(over.length ? klipp.difference(x.fl as never, over as never) as Flate : x.fl));
+      over = over.length ? klipp.union(over as never, x.fl as never) as Flate : x.fl;
+    }
+    const storst = Math.max(0, ...synes.values()), tydelig = Math.max(0, ...[...synes].filter(([f]) => kontrast(f, bakgrunn) >= 1.8).map(([, a]) => a));
+    if (tydelig < 120 || tydelig < storst * 0.8) stopp("motivet skiller seg nesten ikke fra bakgrunnen: gjør den største formen klart mørkere eller lysere enn den");
     const sirkel = Math.PI * 33 * 33, andel = flateAreal(mono) / sirkel;
     if (andel < 0.1) stopp("silhuetten blir for tynn og liten når ikonet er ensfarget");
     if (andel > 0.88) stopp("silhuetten blir bare en hel skive når ikonet er ensfarget: ta bort bakgrunnsformen, eller merk detaljene med hull=\"ja\"");
