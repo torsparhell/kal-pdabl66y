@@ -1,7 +1,8 @@
 // Edge-funksjonen «venner-start» (23.12.2026): starter byggejobben for venneappene med en gang noen har bedt om noe. Android og iPhone.
 // Ligger her fordi nøkkelen til GitHub (GITHUB_DISPATCH_TOKEN) alt gjør det. Gir ingenting tilbake enn «startet» eller «ikke».
-// Åpen uten innlogging med vilje: den gjør bare noe når venneapper-databasen selv sier at noe venter innenfor kvoten, og når det er en ledig
-// plass. Den som kaller den om igjen, får derfor ikke startet mer enn det som uansett skulle startes.
+// Bare databasen til vennene (hodet x-venner, en nøkkel fra Vault der) og byggejobbene (GitHubs bevis eller en billett) får svar. Andre får nei før
+// noe slås opp hos GitHub, så ingen kan bruke opp kvoten der (Fable 23.12.2026). Nøklene er laget i hver sin Vault, og den andre siden har bare
+// SHA-256: venner_start_ok() her og for_tor() hos vennene.
 // Flere apper lages samtidig (Tor 23.12.2026): hver kjøring har en «plass» og lager én app, og databasen gir aldri samme app til to.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5";
@@ -50,12 +51,18 @@ async function rpc(navn: string, data: unknown) {
   if (!r.ok) throw new Error(`${navn} ${r.status}`);
   return await r.json();
 }
+// Status, beskjeder og tall fra databasen til vennene. Krever nøkkelen i Vault her, for svaret viser id og byggestatus for alle appene
+let nokkel: string | null = null;
+async function forTor(hva: string, plattform?: string) {
+  if (!nokkel) { const { data, error } = await db.rpc("venner_status_nokkel"); if (error || !data) throw new Error("nøkkelen til status mangler"); nokkel = data as string; }
+  return await rpc("for_tor", { p_nokkel: nokkel, p_hva: hva, p_plattform: plattform ?? null });
+}
 type Run = { id: number; status: string; created_at: string; updated_at: string; display_title: string };
-async function start(plattform: string): Promise<string> {
-  const koe = await rpc("bygg_koe", { p_plattform: plattform }) as { venter: number; i_gang: number; samtidig: number };
+async function start(plattform: string, hvem = ""): Promise<string> {
+  const koe = await forTor("koe", plattform) as { venter: number; i_gang: number; samtidig: number };
   if (!(koe.venter > 0)) return "ingenting venter";
-  if (Date.now() - (sist[plattform] ?? 0) < 20_000) return "nettopp"; // først her, så et tomt kall aldri stenger for et ekte
-  sist[plattform] = Date.now();
+  if (Date.now() - (sist[plattform + hvem] ?? 0) < 20_000) return "nettopp"; // først her, så et tomt kall aldri stenger for et ekte
+  sist[plattform + hvem] = Date.now();
   const r = await gh(`workflows/${WF[plattform]}/runs?per_page=30`);
   if (!r.ok) { console.error("GitHub", r.status); return `GitHub svarte ${r.status}`; }
   const aktive = (((await r.json()).workflow_runs ?? []) as Run[]).filter((x) => x.status !== "completed");
@@ -89,9 +96,7 @@ async function kjoringer(plattform: string, spurt: number[]): Promise<{ feil?: n
   })) };
 }
 async function stans(startet: Record<string, string>) {
-  const r = await fetch(`${VENNER}/rest/v1/rpc/venter_status`, { method: "POST", headers: { apikey: PUB, "Content-Type": "application/json" }, body: "{}", signal: AbortSignal.timeout(10_000) });
-  if (!r.ok) throw new Error(`venter_status ${r.status}`);
-  const ting = (await r.json()) as Ting[];
+  const ting = (await forTor("status")) as Ting[];
   let dommer: unknown[] = [];
   if (ting.length) {
     const spurt = ting.map((t) => t.kjoring).filter((x): x is number => typeof x === "number");
@@ -107,9 +112,7 @@ async function stans(startet: Record<string, string>) {
 // Står noe fast hos vennene, eller er det for få reserver, legges det i feilloggen (app_feil) én gang, så Claude-chattene til Tor ser det.
 // Bare app-id og faste setninger fra databasen til vennene, aldri innhold.
 async function beskjeder() {
-  const r = await fetch(`${VENNER}/rest/v1/rpc/tor_beskjeder`, { method: "POST", headers: { apikey: PUB, "Content-Type": "application/json" }, body: "{}", signal: AbortSignal.timeout(10_000) });
-  if (!r.ok) return;
-  for (const b of (await r.json()) as { id: number; tid: string; app: string; tekst: string }[]) {
+  for (const b of (await forTor("beskjeder")) as { id: number; tid: string; app: string; tekst: string }[]) {
     if (!Number.isSafeInteger(b.id)) continue;
     const { count, error } = await db.from("app_feil").select("id", { count: "exact", head: true }).eq("app", "Venneapper").eq("detaljer->>venner_id", String(b.id));
     if (error || count) continue;
@@ -131,6 +134,15 @@ Deno.serve(async (req) => {
     if (!run) return ut("nei", 403);
     const { data, error } = await db.rpc("venner_billett_bruk", { p_run: Number(run) });
     return ut(!error && data === true && await ledigFor(inn.jobb) ? "ledig" : "nei");
+  }
+  const vist = req.headers.get("x-venner") ?? "";
+  const { data: ok } = /^[0-9a-f]{64}$/.test(vist) ? await db.rpc("venner_start_ok", { p_nokkel: vist }) : { data: false };
+  if (ok !== true) {
+    // Overgang til chatten bruker start_bygg(): uten nøkkel startes bare det som venter, høyst hvert tjuende sekund, og ingenting annet slås opp.
+    if (Date.now() - (sist.uten ?? 0) < 20_000) return ut("nei", 403);
+    sist.uten = Date.now(); console.log("uten nøkkel");
+    for (const p of Object.keys(WF)) await start(p, " uten").catch(() => "feil");
+    return ut("mottatt");
   }
   const svar: Record<string, string> = {};
   for (const p of Object.keys(WF)) svar[p] = await start(p).catch(() => "feil");
