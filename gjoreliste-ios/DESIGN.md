@@ -363,6 +363,7 @@ Tor: «Da må jeg trenes opp til å gjøre mer og øke min arbeidskapasitet og p
 - Oppgaver som skal huskes når Tor drar hjemmefra får et lite telefonsymbol etter tittelen. Lista ellers som før.
 - Bryteren «Ring meg når jeg drar hjemmefra» står på den åpne oppgaven. Claude/databasen slår den på, Tor kan slå den av.
 - iPhonen ringer som et vanlig anrop (CallKit) når han går ut av ringen rundt hjemmet og oppgaven ikke er krysset av. Én samtale per avreise. Norsk stemme på telefonen.
+- Svar i samtalen (Tor 23.12.2026): «gjort» krysser av, «ikke nå» legger bort, stillhet lar den stå. Én oppgave om gangen. Ingen ny skjerm.
 - Ingen alarm (Tor: «jeg vil ikke ha alarm»). Mac og nett har symbolet og bryteren; bare iPhonen ringer.
 - Senere: «forbi et bestemt sted».
 

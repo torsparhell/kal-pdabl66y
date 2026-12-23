@@ -16,6 +16,10 @@
 	<string>Gjøreliste ringer deg hvis du drar hjemmefra uten å ha gjort noe du skulle huske.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Velg «Alltid», så kan Gjøreliste ringe deg når du drar hjemmefra, også når appen er lukket. Posisjonen blir på telefonen.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Når Gjøreliste ringer deg, kan du svare «gjort» eller «ikke nå».</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Gjøreliste forstår svaret ditt i samtalen, så oppgaven krysses av eller legges bort.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

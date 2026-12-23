@@ -2,6 +2,7 @@ import AVFoundation
 import CallKit
 import CoreLocation
 import Felles
+import Speech
 import UIKit
 
 /// «Ring meg» (Tor 23.12.2026, skisse A): drar Tor hjemmefra uten å ha krysset av en oppgave med `ring`,
@@ -18,7 +19,10 @@ final class Ring: NSObject {
     private var tilbyder: CXProvider?
     private let stemme = AVSpeechSynthesizer()
     private var samtale: UUID?
-    private var tekst = ""
+    private var oppgaver: [TaskRow] = []
+    private var praten: Task<Void, Never>?
+    private var lestFerdig: CheckedContinuation<Void, Never>?
+    private let lytter = Lytter()
     private var svart = false
 
     /// Må kalles ved oppstart, også når iOS starter appen i bakgrunnen fordi Tor har dratt.
@@ -49,6 +53,7 @@ final class Ring: NSObject {
     func oppdater() async {
         koble()
         guard Store.shared.loggedIn, let p = posisjon, !venter.isEmpty else { return }
+        await Lytter.beOmLov()
         switch p.authorizationStatus {
         case .notDetermined: p.requestWhenInUseAuthorization()
         case .authorizedWhenInUse:
@@ -109,7 +114,7 @@ final class Ring: NSObject {
         let id = UUID()
         samtale = id
         svart = false
-        tekst = Self.opplest(liste)
+        oppgaver = liste
         let anrop = CXCallUpdate()
         anrop.remoteHandle = CXHandle(type: .generic, value: "Gjøreliste")
         anrop.localizedCallerName = liste.first?.t ?? "Prøveanrop"
@@ -136,36 +141,179 @@ final class Ring: NSObject {
         }
     }
 
-    private static func opplest(_ liste: [TaskRow]) -> String {
-        func setning(_ t: TaskRow) -> String {
-            var s = t.t.lowercased().hasPrefix("husk") ? t.t : "Husk: " + t.t
-            if !s.hasSuffix(".") { s += "." }
-            if let hvem = t.src?.compactMap({ $0.who }).first?.split(separator: " ").first {
-                s += " \(hvem) ba deg om det."
-            }
-            return s
+    private static func opplest(_ t: TaskRow) -> String {
+        var s = t.t.lowercased().hasPrefix("husk") ? t.t : "Husk: " + t.t
+        if !s.hasSuffix(".") { s += "." }
+        if let hvem = t.src?.compactMap({ $0.who }).first?.split(separator: " ").first {
+            s += " \(hvem) ba deg om det."
         }
-        if liste.isEmpty { return "Dette er et prøveanrop fra Gjøreliste. Alt virker." }
-        if liste.count == 1 { return setning(liste[0]) }
-        return "Du har \(liste.count) ting før du drar. " + liste.map(setning).joined(separator: " ")
+        return s
     }
 
     private func avslutt(_ id: UUID, grunn: CXCallEndedReason) {
         guard samtale == id else { return }
         samtale = nil
+        stopp()
         tilbyder?.reportCall(with: id, endedAt: Date(), reason: grunn)
     }
 
-    private func les() {
-        let y = AVSpeechUtterance(string: tekst)
-        y.voice = AVSpeechSynthesisVoice(language: "nb-NO")
-        y.preUtteranceDelay = 0.6
-        stemme.speak(y)
+    private func stopp() {
+        praten?.cancel()
+        praten = nil
+        lytter.stopp()
+        stemme.stopSpeaking(at: .immediate)
+        ferdigLest()
     }
 
-    private func ferdigLest() async {
-        try? await Task.sleep(for: .seconds(3))
-        if let samtale, !stemme.isSpeaking { avslutt(samtale, grunn: .remoteEnded) }
+    private func si(_ tekst: String) async {
+        guard !Task.isCancelled else { return }
+        let y = AVSpeechUtterance(string: tekst)
+        y.voice = AVSpeechSynthesisVoice(language: "nb-NO")
+        await withCheckedContinuation { c in
+            lestFerdig = c
+            stemme.speak(y)
+        }
+    }
+
+    private func ferdigLest() {
+        lestFerdig?.resume()
+        lestFerdig = nil
+    }
+
+    /// Selve samtalen (Tor 23.12.2026, «svar i samtalen»): les en oppgave, hør etter «gjort» eller «ikke nå», neste.
+    private func samtalen(_ id: UUID) async {
+        try? await Task.sleep(for: .milliseconds(600))
+        let kanLytte = Lytter.harLov
+        if oppgaver.isEmpty {
+            await si("Dette er et prøveanrop fra Gjøreliste." + (kanLytte ? " Si gjort eller ikke nå." : ""))
+            if kanLytte {
+                switch await lytter.vent() {
+                case .gjort: await si("Jeg hørte gjort. Alt virker.")
+                case .ikkeNaa: await si("Jeg hørte ikke nå. Alt virker.")
+                case nil: await si("Jeg hørte ikke noe svar.")
+                }
+            }
+        } else {
+            if oppgaver.count > 1 { await si("Du har \(oppgaver.count) ting før du drar.") }
+            for t in oppgaver {
+                guard !Task.isCancelled, samtale == id else { return }
+                await si(Self.opplest(t) + (kanLytte ? " Si gjort eller ikke nå." : ""))
+                guard kanLytte, !Task.isCancelled else { continue }
+                let svar = await lytter.vent()
+                guard !Task.isCancelled, samtale == id else { return }
+                switch svar {
+                case .gjort:
+                    await Store.shared.complete(t)
+                    await Store.shared.ventPaKo()
+                    await si("Krysset av.")
+                case .ikkeNaa:
+                    await Store.shared.ikkeNaa(t)
+                    await Store.shared.ventPaKo()
+                    await si("Lagt bort.")
+                case nil:
+                    await si("Den blir stående.")
+                }
+            }
+            await si("God tur.")
+        }
+        guard !Task.isCancelled else { return }
+        try? await Task.sleep(for: .seconds(1))
+        avslutt(id, grunn: .remoteEnded)
+    }
+}
+
+enum RingSvar { case gjort, ikkeNaa }
+
+/// Hører etter svaret i samtalen. Talegjenkjenningen går på telefonen når den kan.
+@MainActor
+final class Lytter {
+    private let motor = AVAudioEngine()
+    private var oppgave: SFSpeechRecognitionTask?
+    private var forespoersel: SFSpeechAudioBufferRecognitionRequest?
+    private var venter: CheckedContinuation<RingSvar?, Never>?
+    private var runde = 0
+
+    static var harLov: Bool {
+        SFSpeechRecognizer.authorizationStatus() == .authorized && AVAudioApplication.shared.recordPermission == .granted
+    }
+
+    /// Spørres mens appen er åpen – iOS kan ikke spørre midt i en samtale.
+    static func beOmLov() async {
+        if AVAudioApplication.shared.recordPermission == .undetermined { _ = await AVAudioApplication.requestRecordPermission() }
+        if SFSpeechRecognizer.authorizationStatus() == .notDetermined { await beOmTale() }
+    }
+
+    private nonisolated static func beOmTale() async {
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+            SFSpeechRecognizer.requestAuthorization { _ in c.resume() }
+        }
+    }
+
+    /// «Ikke nå» og «gjort». «Ikke gjort» og «ikke ferdig» krysser aldri av.
+    nonisolated static func tolk(_ hort: String) -> RingSvar? {
+        let ord = hort.lowercased().split { !$0.isLetter }.map(String.init)
+        if ord.joined(separator: " ").contains("ikke nå") { return .ikkeNaa }
+        if ord.contains("ikke") { return nil }
+        return ord.contains("gjort") || ord.contains("ferdig") ? .gjort : nil
+    }
+
+    func vent(sekunder: Int = 8) async -> RingSvar? {
+        guard let gjenkjenner = SFSpeechRecognizer(locale: Locale(identifier: "nb-NO")), gjenkjenner.isAvailable else { return nil }
+        let inn = motor.inputNode
+        let format = inn.outputFormat(forBus: 0)
+        guard format.sampleRate > 0, format.channelCount > 0 else { return nil }
+        let f = SFSpeechAudioBufferRecognitionRequest()
+        f.shouldReportPartialResults = true
+        f.requiresOnDeviceRecognition = gjenkjenner.supportsOnDeviceRecognition
+        forespoersel = f
+        Self.tapp(inn, format: format, til: f)
+        motor.prepare()
+        do { try motor.start() } catch { stopp(); return nil }
+        runde += 1
+        let denne = runde
+        return await withCheckedContinuation { c in
+            venter = c
+            oppgave = Self.start(gjenkjenner, f) { hort in
+                Task { @MainActor [weak self] in
+                    if let svar = Self.tolk(hort) { self?.svar(svar, runde: denne) }
+                }
+            }
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(sekunder))
+                self?.svar(nil, runde: denne)
+            }
+        }
+    }
+
+    private nonisolated static func tapp(_ node: AVAudioInputNode, format: AVAudioFormat, til f: SFSpeechAudioBufferRecognitionRequest) {
+        node.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in f.append(buffer) }
+    }
+
+    private nonisolated static func start(_ g: SFSpeechRecognizer, _ f: SFSpeechAudioBufferRecognitionRequest,
+                                          hort: @escaping @Sendable (String) -> Void) -> SFSpeechRecognitionTask {
+        g.recognitionTask(with: f) { resultat, _ in
+            if let r = resultat { hort(r.bestTranscription.formattedString) }
+        }
+    }
+
+    private func svar(_ s: RingSvar?, runde r: Int) {
+        guard r == runde, let c = venter else { return }
+        venter = nil
+        rydd()
+        c.resume(returning: s)
+    }
+
+    private func rydd() {
+        if motor.isRunning { motor.stop() }
+        motor.inputNode.removeTap(onBus: 0)
+        forespoersel?.endAudio()
+        forespoersel = nil
+        oppgave?.cancel()
+        oppgave = nil
+    }
+
+    func stopp() {
+        if venter != nil { svar(nil, runde: runde) } else if forespoersel != nil { rydd() }
     }
 }
 
@@ -188,7 +336,7 @@ extension Ring: @preconcurrency CLLocationManagerDelegate {
 extension Ring: @preconcurrency CXProviderDelegate {
     func providerDidReset(_ provider: CXProvider) {
         samtale = nil
-        stemme.stopSpeaking(at: .immediate)
+        stopp()
     }
 
     func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
@@ -199,17 +347,22 @@ extension Ring: @preconcurrency CXProviderDelegate {
 
     func provider(_ provider: CXProvider, perform action: CXEndCallAction) {
         samtale = nil
-        stemme.stopSpeaking(at: .immediate)
+        stopp()
         action.fulfill()
     }
 
     func provider(_ provider: CXProvider, didActivate audioSession: AVAudioSession) {
-        les()
+        guard let id = samtale, praten == nil else { return }
+        praten = Task { await samtalen(id) }
     }
 }
 
 extension Ring: AVSpeechSynthesizerDelegate {
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        Task { @MainActor in await Ring.shared.ferdigLest() }
+        Task { @MainActor in Ring.shared.ferdigLest() }
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        Task { @MainActor in Ring.shared.ferdigLest() }
     }
 }
