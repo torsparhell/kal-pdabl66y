@@ -44,6 +44,7 @@ async function runde() {
   const start = Date.now();
   const meldinger = [];
   const ufullstendig = [];   // chatter vi ikke rakk helt gjennom (gjennomgang 21.12.2026: før forsvant de stille)
+  let forsvinner = 0;
   let cursor = null;
   let sider = 0;
   // Chattene kommer sortert etter siste aktivitet: les til vi passerer «siden»
@@ -53,6 +54,8 @@ async function runde() {
     for (const chat of c.items ?? []) {
       const aktiv = new Date(chat.lastActivity ?? chat.timestamp ?? 0).getTime();
       if (aktiv && aktiv <= siden) { ferdig = true; break; }
+      // Samtaler der meldingene er satt til å forsvinne, hoppes over: de lagres ikke og blir ikke gjøremål (Tor 23.12.2026)
+      if (Number(chat.messageExpirySeconds) > 0) { forsvinner++; continue; }
       // Meldinger i chatten (nyeste først) til vi passerer «siden», høyst 300 per chat
       let mc = null, n = 0, helt = false;
       for (let ms = 0; ms < 40; ms++) {
@@ -82,7 +85,7 @@ async function runde() {
   // Vellykket runde nullstiller feilfeltet, og det som ikke ble hentet helt, sier fra i stedet for å forsvinne stille
   const merknad = ufullstendig.length ? `ufullstendig: ${ufullstendig.slice(0, 5).join(", ")} (for mange nye meldinger på én gang)` : null;
   await rpc("beeper_puls", { p_feil: merknad }).catch(() => {});
-  logg(`${meldinger.length} nye meldinger` + (merknad ? ` – ${merknad}` : ""));
+  logg(`${meldinger.length} nye meldinger` + (forsvinner ? `, ${forsvinner} samtaler som forsvinner hoppet over` : "") + (merknad ? ` – ${merknad}` : ""));
 }
 
 logg("Beeper-lytteren starter (leser bare)");

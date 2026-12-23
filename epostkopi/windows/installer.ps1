@@ -170,6 +170,20 @@ catch { Start-Process "$program\python\pythonw.exe" -ArgumentList "-m epostkopi 
 if ($harBeeper) {
   try { Start-ScheduledTask -TaskName $meldJobb } catch { Write-Host "Meldingene begynner innen et kvarter." }
 } elseif ($valg -ne "sok") { Write-Host "Meldingene er ikke med: fant ikke nøkkelen til Beeper-lytteren på denne PC-en. Si fra til Claude." -ForegroundColor Yellow }
+# Den gamle Beeper-lytteren (beeper-lytter/): ny utgave som hopper over samtaler der meldingene forsvinner (Tor 23.12.2026)
+$lytter = Join-Path $env:USERPROFILE "beeper-lytter\beeper.mjs"
+if (-not $prove -and $valg -in "1", "sok" -and (Test-Path -LiteralPath $lytter)) {
+  try {
+    Invoke-WebRequest "https://raw.githubusercontent.com/torsparhell/kal-pdabl66y/main/beeper-lytter/beeper.mjs" -OutFile "$lytter.ny" -UseBasicParsing
+    if (-not (Select-String -LiteralPath "$lytter.ny" -SimpleMatch "messageExpirySeconds" -Quiet)) { throw "feil fil" }
+    Move-Item -LiteralPath "$lytter.ny" $lytter -Force
+    Stop-ScheduledTask -TaskName "Beeper-lytter" -ErrorAction SilentlyContinue
+    Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -like "*beeper-lytter\beeper.mjs*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    Start-Sleep -Seconds 2
+    Start-ScheduledTask -TaskName "Beeper-lytter"
+    Write-Host "Beeper-lytteren er oppdatert."
+  } catch { Write-Host "Beeper-lytteren ble ikke oppdatert ($($_.Exception.Message)). Alt annet er i orden. Si fra til Claude." -ForegroundColor Yellow }
+}
 if ($valg -eq "sok") {
   # Adressen i Tailscale og QR-koden til Brev. Nøkkelen står bare i koden, aldri som tekst
   Write-Host "`nSøket er slått på. Kobler det til Brev ..." -ForegroundColor Cyan
