@@ -229,7 +229,7 @@ fun ClaudeChatSkjerm(skjermbilde: Bitmap?, skjerm: String, onTilbake: () -> Unit
                                         val t = Ikonvalg.melding(ikonNr, tekst.trim()); val b = vedlegg
                                         ChatUtkast.send(ctx, konto, t,
                                             sendMelding = { id -> Sky.sendMelding(ctx, t, b, b?.let { tilBase64(it) }, skjerm, id) }, svar = { Sky.liveSvar(ctx) },
-                                            framme = { ikonNr = null; vedlegg = null }, feilet = { feil = "Fikk ikke sendt. Sjekk at du er på nett, og prøv igjen." })
+                                            framme = { ikonNr = null; vedlegg = null }, feilet = { feil = if (ChatUtkast.forLang(t)) "Meldingen er for lang til å sendes. Del den i to, og prøv igjen." else "Fikk ikke sendt. Sjekk at du er på nett, og prøv igjen." })
                                     },
                                     modifier = Modifier.padding(start = 4.dp, bottom = 4.dp).size(44.dp),
                                 ) {
