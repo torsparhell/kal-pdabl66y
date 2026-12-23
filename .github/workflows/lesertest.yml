@@ -35,11 +35,11 @@ jobs:
           xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b
           APP=$(find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 2 -name "Brev.app" | head -1)
           xcrun simctl install "$U" "$APP"
-          xcrun simctl io "$U" recordVideo --codec h264 --force film.mp4 & REC=$!
-          sleep 3
+          xcrun simctl io "$U" recordVideo --display=primary --codec h264 --force film.mp4 & REC=$!
+          sleep 5
           xcrun simctl launch --console-pty "$U" no.sparhell.brev -lesertest > konsoll.txt 2>&1 & 
           for i in $(seq 1 120); do sleep 1; grep -q "LESERTEST FERDIG" konsoll.txt && break; done
-          kill -INT $REC; wait $REC || true
+          kill -INT $REC || true; wait $REC || true
           grep LESERTEST konsoll.txt > lesertest.txt || tail -50 konsoll.txt > lesertest.txt
           mkdir ut; cp film.mp4 lesertest.txt enheter.txt ut/
       - name: Legg ut filmen
