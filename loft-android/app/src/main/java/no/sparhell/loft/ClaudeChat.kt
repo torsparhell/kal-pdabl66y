@@ -238,7 +238,7 @@ fun ClaudeChatSkjerm(skjermbilde: Bitmap?, skjerm: String, onTilbake: () -> Unit
                                         no.sparhell.felles.ChatUtkast.send(ctx, konto, t,
                                             sendMelding = { id -> Sky.sendMelding(ctx, t, b, b?.let { tilBase64(it) }, skjerm, id) }, svar = { Sky.liveSvar(ctx) },
                                             framme = { ikonNr = null; vedlegg = null },
-                                            feilet = { no.sparhell.felles.FeilBanner.vis(ctx, "Claude-chatten", "send", "Meldingen ble ikke sendt. Teksten står der fortsatt – trykk send igjen når du er på nett.", "ClaudeChat.send") })
+                                            feilet = { no.sparhell.felles.FeilBanner.vis(ctx, "Claude-chatten", "send", if (no.sparhell.felles.ChatUtkast.forLang(t)) "Meldingen er for lang til å sendes. Teksten står der fortsatt – del den i to." else "Meldingen ble ikke sendt. Teksten står der fortsatt – trykk send igjen når du er på nett.", "ClaudeChat.send") })
                                     },
                                     modifier = Modifier.padding(start = 4.dp, bottom = 4.dp).size(44.dp),
                                 ) {
