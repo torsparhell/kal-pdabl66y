@@ -19,8 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -40,8 +38,10 @@ import no.sparhell.felles.NyttPassordSkjerm
 import no.sparhell.felles.Oppdatering
 import no.sparhell.felles.Skjul
 import no.sparhell.felles.SkjulForSkjermbilde
+import no.sparhell.felles.Startskjerm
 import no.sparhell.felles.SvarSjekk
 import no.sparhell.felles.Tema
+import no.sparhell.felles.TomApp
 import no.sparhell.felles.apneClaude
 import no.sparhell.felles.taSkjermbilde
 
@@ -54,6 +54,10 @@ fun settOppAppInfo(ctx: Context) {
     AppInfo.hovedAktivitet = MainActivity::class.java
     // Temaet første gang appen åpnes: det som kler ikonet og innholdet. Har hun slått på «Samme tema i alle appene», vinner det (FellesTema).
     AppInfo.standardTema = Tema.CREEPY_CUTE
+    // Den tomme appen: «Appen din lages nå». Disse tre linjene og Startskjerm() tas bort i den første utgaven med innhold (trening/ny-app/regler.md).
+    AppInfo.tomApp = true
+    TomApp.last(ctx)
+    AppInfo.vedUtlogging = { c, _, _ -> TomApp.glem(c) }
     // Personvern: skjermbildet til Claude viser aldri det hun har lagt inn.
     Skjul.iDenneAppen = true
 }
@@ -107,7 +111,7 @@ fun NyApp() {
     LaunchedEffect(innlogget.id) {
         FellesTema.synk(ctx) // også rett etter første innlogging, så det felles temaet er på plass med en gang
         Oppdatering.sjekkInstallert(ctx)
-        Oppdatering.sjekkPlay(ctx)
+        if (!AppInfo.tomApp) Oppdatering.sjekkPlay(ctx)
         Chat.hentMeldinger(ctx)
         SvarSjekk.planlegg(ctx)
     }
@@ -136,13 +140,14 @@ fun NyApp() {
     }
 }
 
-/** Skallet. Innholdet lages ut fra det hun ber om. */
+/** Den tomme appen: viser hvor langt den er kommet. Byttes helt ut med innholdet hun ber om. */
 @Composable
 private fun HovedSkjerm(onInnstillinger: () -> Unit) {
+    val navn by TomApp.navn.collectAsStateWithLifecycle()
     val farge = if (LocalPalett.current.tegning) Color.Transparent else MaterialTheme.colorScheme.background
     Scaffold(containerColor = farge, topBar = {
         TopAppBar(
-            title = { Text(stringResource(R.string.app_navn)) },
+            title = { Text(navn ?: stringResource(R.string.app_navn)) },
             actions = {
                 ClaudeKnapp("Hovedskjermen")
                 IconButton(onClick = onInnstillinger) { Icon(Icons.Outlined.Settings, "Innstillinger") }
@@ -150,8 +155,6 @@ private fun HovedSkjerm(onInnstillinger: () -> Unit) {
             colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
         )
     }) { innrykk ->
-        Box(Modifier.padding(innrykk).fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
-            Text("Her kommer appen din. Skriv til Claude om det du vil ha.", textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge)
-        }
+        Box(Modifier.padding(innrykk).fillMaxSize()) { Startskjerm() }
     }
 }

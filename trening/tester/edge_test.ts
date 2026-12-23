@@ -13,7 +13,7 @@ const kl = (min: number) => new Date(Date.now() + min * 60_000).toISOString();
 class Db {
   t: Record<string, any[]> = { vaner_oppsett: [{ nokkel: "onske_brukere", verdi: JSON.stringify([U]), oppdatert: kl(0) }], vaner_meldinger: [], trening_meldinger: [], elisabeth_onsker: [], trening_data: [], vaner_data: [], app_feil: [], elisabeth_husk: [] };
   husk: any[] = []; eier = false;
-  apper: any[] = []; nyePaa = true; lenkeFra: any = { vaner: "0.9", loft: "0.9" }; ikonFra: any = { vaner: "0.9", loft: "0.9" }; varslet = 0;
+  apper: any[] = []; nyePaa = true; lenkeFra: any = { vaner: "0.9", loft: "0.9" }; ikonFra: any = { vaner: "0.9", loft: "0.9" }; varslet = 0; reserver: { nr: number; lenke: string }[] = [];
   fullt = false; naar = "i morgen tidlig"; kjoringer: string[] = []; sagt = 0; sagtFra: string[] = []; vakt: any = null; vaktlogg: any = null;
   feil = new Set<string>();
   auth = { getUser: () => Promise.resolve({ data: { user: { id: U, app_metadata: { vaner: true } } }, error: null }), admin: { getUserById: () => Promise.resolve({ data: { user: { app_metadata: { vaner: true } } } }) } };
@@ -27,7 +27,7 @@ class Db {
     if (n === "is_owner") return Promise.resolve({ data: this.eier, error: null });
     if (n === "elisabeth_bygg_status") return Promise.resolve({ data: { fullt: this.fullt, naar: this.naar }, error: null });
     if (n === "elisabeth_bygg_start") { const alt = this.kjoringer.includes(p.p_kjoring); if (!alt && !this.fullt) this.kjoringer.push(p.p_kjoring); return Promise.resolve({ data: alt || !this.fullt, error: null }); }
-    if (n === "elisabeth_appliste") return Promise.resolve({ data: { paa: this.nyePaa, lenke_fra: this.lenkeFra, ikon_fra: this.ikonFra, apper: this.apper.filter((a) => a.eier === p.p_user || (p.p_user === null && p.p_alle)) }, error: null });
+    if (n === "elisabeth_appliste") return Promise.resolve({ data: { paa: this.nyePaa, lenke_fra: this.lenkeFra, ikon_fra: this.ikonFra, reserve: this.reserver.length > 0, apper: this.apper.filter((a) => a.eier === p.p_user || (p.p_user === null && p.p_alle)) }, error: null });
     if (n === "elisabeth_nye_apper_varsle") { this.varslet++; return Promise.resolve({ data: 1, error: null }); }
     const velg = (app: string, nr: number, fra: string) => { const i = (this.t.elisabeth_ikoner ?? []).find((x) => x.user_id === p.p_user && x.fra_app === fra && x.nr === nr && !x.app && !x.lukket); if (i) i.app = app; return i; };
     const ikoner = this.t.elisabeth_ikoner ?? [];
@@ -42,7 +42,7 @@ class Db {
     if (n === "elisabeth_ikon_levert") { ikoner.filter((x) => x.hentet === `${p.p_app}:${p.p_kjoring}`).forEach((x) => x.levert = kl(0)); return Promise.resolve({ data: null, error: null }); }
     if (n === "elisabeth_ny_app_ikon" || n === "elisabeth_app_navn") {
       let app = p.p_app;
-      if (n === "elisabeth_ny_app_ikon") { if (p.p_ikon !== null && !velg(`e${this.apper.length + 1}`, p.p_ikon, p.p_fra)) return Promise.resolve({ data: null, error: { code: "P0001" } }); app = `e${this.apper.length + 1}`; this.apper.push(nyApp(this.apper.length + 1, { navn: p.p_navn, fra_app: p.p_fra })); }
+      if (n === "elisabeth_ny_app_ikon") { if (p.p_ikon !== null && !velg(`e${this.apper.length + 1}`, p.p_ikon, p.p_fra)) return Promise.resolve({ data: null, error: { code: "P0001" } }); app = `e${this.apper.length + 1}`; { const r = this.reserver.shift(); this.apper.push(nyApp(this.apper.length + 1, { navn: p.p_navn, fra_app: p.p_fra, ...(r ? { klar: true, lenke: r.lenke } : {}) })); } }
       else this.apper.find((a) => a.nokkel === app && a.eier === p.p_user).navn = p.p_navn;
       this.t.elisabeth_onsker.push({ id: crypto.randomUUID(), user_id: p.p_user, app, fra_app: p.p_fra, tekst: p.p_tekst, oppgave: p.p_oppgave ?? `Appen skal hete «${p.p_navn}»`, meldinger: p.p_meldinger, lovet: p.p_lovet, status: "ny", opprettet: kl(0) });
       return Promise.resolve({ data: n === "elisabeth_ny_app_ikon" ? app : "endret", error: null });
@@ -556,6 +556,46 @@ prove("trening-agent: første levering av en ny app gir lenken der hun ba om den
   lik([db.t.vaner_meldinger.length, db.t.trening_meldinger.map((m) => [m.app, m.knapp])], [1, [["e1", "oppdater"]]], "neste");
 });
 
+
+// ── En tom app ligger klar (23.12.2026) ──
+const LENKE = "https://play.google.com/apps/internaltest/1";
+for (const [sti, tab, app] of LIVE) {
+  prove(`${app}: ligger en tom app klar, får hun lenken med en gang, én gang, og byggejobben starter`, async () => {
+    const db = new Db(); db.reserver = [{ nr: 1, lenke: LENKE }]; db.t.elisabeth_ikoner = apentIkon(app); db.t[tab].push(sagt(tab), melding(1, -1)); let v = nett(() => bestilling()); await (await last(sti, db))(kall());
+    const c = () => db.t[tab].filter((m) => m.rolle === "claude" && m.id !== id(90));
+    lik([c().length, c()[0].tekst, c()[1].tekst.split(LENKE).length, db.apper.length, v.startet, db.t[tab].find((m) => m.id === id(1)).status], [2, "Den lager jeg til deg.", 2, 1, ["trening-claude.yml"], "behandlet"], "lenken");
+    krev(v.sendt[0].system.includes("egen melding med lenken") && !v.sendt[0].system.includes("fordi appen må opprettes i Google Play først"), "ledeteksten"); krev(!v.sendt[0].system.includes(LENKE), "lenken er røpet for tidlig");
+    // Neste gang kjenner Claude appen, og den neste bestillingen går som før når det ikke ligger noen klar
+    db.t[tab].push(melding(2, 2)); v = nett(() => ({ svar: "Den lages.", bygg: false })); await (await last(sti, db))(kall());
+    krev(v.sendt[0].system.includes("Lages nå for første gang: Testapp A") && v.sendt[0].system.includes(LENKE) && v.sendt[0].system.includes("fordi appen må opprettes i Google Play først"), "ledeteksten etterpå"); lik(c().length, 3, "ingen lenke til");
+  });
+  prove(`${app}: ingen tom app klar – helt som før. Ble den tatt imens, eller feilet lagringen, er det sagt eller tatt igjen senere`, async () => {
+    const uten = new Db(); uten.t.elisabeth_ikoner = apentIkon(app); uten.t[tab].push(sagt(tab), melding(1, -1)); let v = nett(() => bestilling()); await (await last(sti, uten))(kall());
+    lik([uten.t[tab].filter((m) => m.rolle === "claude").length, v.startet], [2, []], "uten"); krev(v.sendt[0].system.includes("med en lenke når den kan installeres"), "ledeteksten");
+    const tatt = new Db(); tatt.reserver = [{ nr: 1, lenke: LENKE }]; tatt.t.elisabeth_ikoner = apentIkon(app); tatt.t[tab].push(sagt(tab), melding(1, -1)); v = nett(() => { tatt.reserver = []; return bestilling(); }); await (await last(sti, tatt))(kall());
+    krev(tatt.t[tab].at(-1).tekst.startsWith("Du får en lenke til «Testapp A» her når den kan installeres") && !v.startet.length, "tatt imens");
+    const av = new Db(); av.nyePaa = false; av.reserver = [{ nr: 1, lenke: LENKE }]; av.t[tab].push(melding(1, -1)); v = nett(() => bestilling()); await (await last(sti, av))(kall());
+    krev(!/lenke|HELT NYE/i.test(v.sendt[0].system) && !av.apper.length && !JSON.stringify(av.t[tab]).includes(LENKE), "bryteren er av: ingen spor");
+  });
+}
+for (const [sti, tab, app, nokkelnavn] of AGENT) prove(`${app}-agent: bestiller byggejobben, sendes lenken også da, én gang`, async () => {
+  const db = new Db(); nett(() => ({})); db.reserver = [{ nr: 1, lenke: LENKE }]; const h = await last(sti, db); db.t.vaner_oppsett.push({ nokkel: nokkelnavn, verdi: JSON.stringify({ sha: await sha(), utloper: Date.now() + 1e6, kjoring: "5" }) });
+  db.t[tab].push(sagt(tab), melding(1, -1)); db.t.elisabeth_ikoner = apentIkon(app);
+  const r = await h(new Request("https://x.invalid", { method: "POST", headers: { "x-vaner-nokkel": "k" }, body: JSON.stringify({ app, user_id: U, handling: "ny_app", id: id(1), navn: "Testapp A", oppgave: "x", ikon: 1 }) }));
+  lik(await r.json(), { ok: true, app: "e1", lenke_sendt: true }, "svaret"); lik(db.t[tab].filter((m) => m.tekst?.includes(LENKE)).length, 1, "lenken");
+});
+prove("trening-agent: har hun åpnet den tomme appen, kommer «klar» der med knappen til Google Play. Stegene og navnet føres", async () => {
+  const db = new Db(); nett(() => ({})); const s = await sha(); db.apper = [nyApp(1, { klar: true, lenke: LENKE, fra_app: "vaner", apnet: true })]; db.t.elisabeth_apper = db.apper; let byttet: any = null; const rpc = db.rpc.bind(db);
+  db.rpc = ((n: string, p: any) => { if (n === "elisabeth_app_navn_byttet") { byttet = p; return Promise.resolve({ data: "ok", error: null }); } return rpc(n, p); }) as any;
+  db.t.vaner_oppsett.push({ nokkel: "trening:agent_nokkel", verdi: JSON.stringify({ sha: s, utloper: Date.now() + 1e6, kjoring: "1" }) }); const h = await last(AGENT[1][0], db);
+  const k = async (b: any) => { const r = await h(new Request("https://x.invalid", { method: "POST", headers: { "x-vaner-nokkel": "k" }, body: JSON.stringify({ app: "e1", user_id: U, ...b }) })); return { s: r.status, j: await r.json() }; };
+  for (const steg of ["lages", "kontroll", "sendes"]) { lik((await k({ handling: "steg", steg })).s, 200, steg); lik(db.apper[0].steg, steg, "ført"); }
+  lik([(await k({ handling: "steg", steg: "klar" })).s, (await k({ handling: "steg", steg: "lages", app: "loft" })).s, (await k({ handling: "steg", steg: "lages", app: "e2" })).s, (await k({ handling: "navn_i_play", app: "loft", navn: "x" })).s], [400, 400, 400, 400], "avvist");
+  await k({ handling: "navn_i_play", navn: "Testapp A" }); lik(byttet, { p_app: "e1", p_navn: "Testapp A" }, "navnet");
+  lik([(await k({ handling: "svar", tekst: "x", ny_versjon: "0.2.0", ids: [] })).j.sendt, (await k({ handling: "svar", tekst: "x", ny_versjon: "0.2.0", ids: [] })).j.sendt], [true, false], "sendt én gang");
+  lik([db.t.vaner_meldinger.length, db.t.trening_meldinger.map((m) => [m.app, m.knapp, m.tekst.startsWith("Testapp A er klar!")])], [0, [["e1", "oppdater", true]]], "beskjeden");
+  await k({ handling: "steg", steg: "lages" }); lik(db.apper[0].steg, "sendes", "levert: steget endres ikke");
+});
 
 // ── App-ikonet hun velger (23.12.2026) ──
 {

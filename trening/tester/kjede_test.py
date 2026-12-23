@@ -29,7 +29,7 @@ class Kjede:
         self.ut, self.km = self.tmp / "ut", self.tmp / "kontroll"
         for p in (self.repo / self.agent, self.ut, self.km, self.d / "bin"):
             p.mkdir(parents=True)
-        for f in ("kontroll.py", "vaner.sh" if vaner else "trening.sh"):
+        for f in ("kontroll.py", *(["vaner.sh"] if vaner else ["trening.sh", "steg.sh"])):
             (self.repo / self.agent / f).write_bytes((ROT / self.agent / f).read_bytes())
             (self.repo / self.agent / f).chmod(0o755)
         # liksom-curl: svarer på «ventende», logger resten. SVARFEIL=n gir feil på de n første svarene.
@@ -213,6 +213,25 @@ krev(bare_ikon(F) == "mangler=0" and bare_ikon(F + [f"{k.mappe}/app/src/main/Ny.
 k = ny_app({"feil": "x"}); krev(k.kjor("Kontroll – forbered").returncode != 0, "ikon: svarer ikke databasen, stopper jobben i stedet for å levere feil ikon")
 k = Kjede(False); k.skriv("elisabeth-felles/A.kt", "x"); k.bygg(); (k.d / "bin/gh").write_text("#!/bin/sh\n"); (k.d / "bin/gh").chmod(0o755); k.svarfil([A]); k.krav((A, "bygget")); k.ekstra = {"GITHUB_ENV": str(k.d / "env"), "APPER": "loft"}; r = k.kjor("Kontroll – forbered")
 krev(r.returncode == 0 and not (k.km / "ikon.json").exists() and not (k.d / "sendt.jsonl").exists() and k.kontroll(1) == "mangler=0", "ikon: de faste appene er helt som før")
+
+# Den tomme appen (23.12.2026): første utgave må ha byttet den ut, og skjermen hennes får vite hvor langt det er kommet
+SKALL = {"app/src/main/java/no/sparhell/e1/MainActivity.kt": "AppInfo.tomApp = true\nfun Hoved() { Startskjerm() }\n"}
+k = ny_app({"ikon": None}, SKALL); m = k.kontroll(1); krev(m == "mangler=1" and "Startskjerm()" in (k.km / "kontroll.json").read_text(), "tom app: står «Appen din lages nå» igjen, er ikke appen laget")
+k.krav((A, "bygget")); krev(k.kontroll(2) == "mangler=1" and "alle" in (k.ut / "mangler-ids").read_text(), "tom app: heller ikke etter runde to, og bestillingen blir stående")
+k = ny_app({"ikon": None}, {list(SKALL)[0]: "AppInfo.tomApp = false\nfun Hoved() { Innhold() }\n"}); krev(k.kontroll(1) == "mangler=0", "tom app: byttet ut med innholdet")
+k = Kjede(False); k.bygg(); k.skriv("loft-android/app/src/main/java/A.kt", "Startskjerm()"); k.commit("x"); k.krav((A, "bygget")); krev(k.kontroll(1) == "mangler=0", "tom app: gjelder bare apper hun har bestilt")
+LOGG = "#!/usr/bin/env python3\nimport json, sys\na = ' '.join(sys.argv)\nb = next((sys.argv[i + 1] for i, x in enumerate(sys.argv) if x in ('-d', '--data-binary')), '')\nif 'steg' in b or 'navn_i_play' in b: open('%s', 'a').write(b + '\\n')\nif 'steg' in b and %r: sys.exit(22)\nprint(json.dumps({'value': 'j'} if 'audience' in a else {'meldinger': [{'id': 'x', 'app': %r}]} if 'ventende' in b else {'nokkel': 'x', 'antall': %d, 'ok': True}))\n"
+for app, valgt, antall, svikter, vil in (("e1", "", 1, False, [["e1", "lages"]]), ("loft", "e2", 1, False, [["e2", "lages"]]), ("loft", "", 1, False, []), ("e1", "", 0, False, []), ("e1", "", 1, True, [["e1", "lages"]])):
+    k = Kjede(False); f = k.d / "steg.jsonl"; (k.d / "bin/curl").write_text(LOGG % (f, svikter, app, antall))
+    k.ekstra = {"GITHUB_ENV": str(k.d / "env"), "ACTIONS_ID_TOKEN_REQUEST_TOKEN": "x", "ACTIONS_ID_TOKEN_REQUEST_URL": "https://x.invalid?", "VALGT": valgt}
+    r = k.kjor("Logg inn i trening-agent og se om noe venter"); fikk = [[j["app"], j["steg"]] for j in map(json.loads, f.read_text().splitlines())] if f.exists() else []
+    krev(r.returncode == 0 and fikk == vil and json.loads((k.tmp / "ventende-ider.json").read_text()) == ["x"], f"steg: {app}{' valgt ' + valgt if valgt else ''}, {antall} venter{', og døra svikter' if svikter else ''}: {vil or 'ingenting'}" + r.stderr[-200:])
+s_ = steg["Navnet i Google Play"]; krev(navn.index("Push endringen") < navn.index("Navnet i Google Play") < navn.index("Bygg appen og vent") and s_["continue-on-error"] is True and "PLAY_E" in s_["if"] and "always()" not in s_["if"], "navn: byttes før utgaven sendes, bare for apper hun har bestilt, og stopper aldri leveringen")
+for ok in (True, False):
+    k = Kjede(False); f = k.d / "steg.jsonl"; (k.d / "bin/curl").write_text(LOGG % (f, False, "e1", 1)); (k.repo / "trening/ny-app").mkdir(parents=True)
+    (k.repo / "trening/ny-app/play_navn.py").write_text("import sys\n" + ("print('{\"app\":\"e1\",\"navn\":\"Testapp Å\"}')" if ok else "sys.exit('nei')")); k.ekstra = {"APP": "e1"}
+    r = k.kjor("Navnet i Google Play"); fikk = [j.get("navn") or j["steg"] for j in map(json.loads, f.read_text().splitlines())]
+    krev((r.returncode == 0) == ok and fikk == (["sendes", "Testapp Å"] if ok else ["sendes"]), f"navn: {'byttet, og databasen vet det' if ok else 'gikk ikke: databasen får ikke vite at det er byttet, så Tor får beskjed'}")
 
 # Innloggingen: applista og ventetiden fra agenten, og en agent som ikke er oppdatert ennå
 for svar, apper, antall in (({"nokkel": "x", "antall": 2, "apper": ["loft", "e1", "x;rm"]}, "loft|e1", "2"), ({"nokkel": "x", "antall": 0, "venter": 3, "apper": ["loft"]}, "loft", "0"), ({"nokkel": "x", "antall": 1}, "loft|hard75|symptomer|mat", "1")):

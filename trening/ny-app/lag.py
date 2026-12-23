@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lager skallet til en app Elisabeth har bestilt (23.12.2026).   python3 trening/ny-app/lag.py e1
+"""Lager skallet til en app til Elisabeth: reserven som ligger klar, eller en hun har bestilt (23.12.2026).   python3 trening/ny-app/lag.py e1
 
 Lager <nøkkel>-android/ og .github/workflows/<nøkkel>-android.yml. Ingen lister skal endres: chatten, byggejobben og databasen henter
 appene fra tabellen elisabeth_apper, og sjekkene kjenner igjen e<tall>-android. Gradle-filene og workflowen kommer fra Mat, så rettinger
@@ -80,7 +80,7 @@ seg gjennom `NyApp()`. De er sperre i `.github/workflows/{a}-android.yml`: fjern
 - Pakkenavn `no.sparhell.{a}` (kan aldri endres). Navnet hun ser, står bare i `app_navn` i `app/src/main/res/values/verdier.xml`.
 - Workflow `.github/workflows/{a}-android.yml`: funksjonstester som sperre, signert AAB (`{A}.aab`), intern testing når repo-variabelen `PLAY_{A}` er `ja`.
 - Fellesmodul `../elisabeth-felles/`: chat, innlogging, tema, oppdatering, varsler, krasj og feilbanner. Bruk den, lag ikke egne kopier.
-- Skallet har hovedskjerm, innstillinger og Claude-chatten. Ikonet lages av `trening/ny-app/ikon.py`. Innholdet bygges ut fra det hun ber om.
+- Skallet er en tom app som viser hvor langt den er kommet (`Startskjerm` i fellesmodulen), med innstillinger og Claude-chatten. Første utgave med innhold bytter det ut. Ikonet lages av `trening/ny-app/ikon.py`. Innholdet bygges ut fra det hun ber om.
 - Lagring: `trening_data` med `app = '{a}'`, låst til henne. Gjør det som `Sky.kt` og `Modell.kt` i `symptomer-android/`: kopi på telefonen, fletting
   mellom telefoner, `AppInfo.harUlagret`, `sendNaa`, `vedNyBruker` og `vedUtlogging`, og «Slett alle dataene mine» i Innstillinger.
 - Personvern: `Skjul.iDenneAppen` og `SkjulForSkjermbilde` fjernes aldri. Ingenting hun har skrevet eller lagt inn, skal i repoet.

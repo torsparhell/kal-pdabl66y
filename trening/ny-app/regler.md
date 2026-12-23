@@ -9,11 +9,13 @@ Ellers gjelder `oppgave.md` og `kontroll.md` alene.
   - Vaner: `vaner-android/agent/vaner.sh ny_app '{"user_id":"…","id":"<meldingen>","navn":"…","oppgave":"…"}'`
 - Svarer den med `sporr`, er ingenting bestilt: svar henne med den teksten, ordrett. Svarer den med `av`: lag ikke appen, og svar henne kort og ærlig at det ikke kan gjøres
   fra denne chatten. Ikke si eller antyd at det kommer senere. Er appen alt bestilt, svarer den med det.
-- Bygg resten av meldingen som vanlig. Var det bare en ny app, og meldingen mangler `oppgave`: svar henne kort at den blir laget, og at hun får en lenke her når den
-  kan installeres. Lov ikke noe tidspunkt.
+- Bygg resten av meldingen som vanlig. Var det bare en ny app, og meldingen mangler `oppgave`: svar henne kort at den blir laget. Svarte
+  kommandoen `lenke_sendt`, har hun alt fått en melding om lenken: ikke nevn den. Ellers: si at hun får en lenke her når den kan installeres. Lov ikke noe tidspunkt.
 - **App hun har bestilt (`app` er `e1`, `e2` …):** mappa er `<app>-android/`, pakka `no.sparhell.<app>`, og den bruker `elisabeth-felles/`. Den regnes med blant mappene
   du kan endre i punkt 2 i `oppgave.md`, med de samme grensene. Endrer du `elisabeth-felles/`, kjører du funksjonstestene for apper hun har bestilt også.
-  Første gang finnes bare skallet: les appens `README.md`, og lag appen hun ba om. Den er et vanlig ønske med krav og tester. Sett navnet hennes i `app_navn`
+  Første gang finnes bare skallet: les appens `README.md`, og lag appen hun ba om. Hun kan alt ha skallet på telefonen, der det står «Appen din lages nå».
+  **Bytt det helt ut:** ta bort `Startskjerm()`, `AppInfo.tomApp = true` og de to `TomApp`-linjene i `MainActivity.kt`, og testen `tom_app_i_skallet`. De andre `tom_app_`-testene
+  prøver fellesmodulen og blir stående. `kontroll.py` stopper utgaven om skallet er igjen. Øk `versionName` til 0.2.0, så oppdateringen kommer fram. Den er et vanlig ønske med krav og tester. Sett navnet hennes i `app_navn`
   (står i `oppgave`).
 - **Ikonet har hun valgt.** Gjør dette først, hver gang du endrer en app hun har bestilt: `trening/agent/trening.sh ikon '{"app":"e1"}' | python3 trening/ny-app/ikon.py e1`. Det lager fargeikonet,
   silhuetten og varselikonet av nettopp den tegningen. Endre aldri de filene for hånd, og lag ikke noe annet ikon. Svarer den at det ikke er noen ny tegning,
@@ -28,4 +30,5 @@ Ellers gjelder `oppgave.md` og `kontroll.md` alene.
 ## For kontrolløren
 - Ber hun om en **helt ny app** hun ikke har fra før, er den bestilt for seg og bygges ikke her: status `ikke_app`.
 - Er `app` selv den bestilte appen (`e1`, `e2` …), er mappa `<app>-android/` (med `elisabeth-felles/`), og alt hun ba om i den, er krav som ellers.
+- I første utgave skal «Appen din lages nå» (`Startskjerm`, `tomApp`) og testen `tom_app_i_skallet` være borte. Det er riktig, ikke en svekket test. Står skjermen igjen, er appen ikke laget.
 - Ikonet sjekkes av `kontroll.py` mot tegningen hun valgte. Ber hun bare om et nytt ikon, er kravet `bygget` når ikonfilene er endret: før opp dem i `filer`, og la `test` stå tom. Tema og utseende hun ikke har nevnt, er ikke krav.

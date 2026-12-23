@@ -46,6 +46,8 @@ jobs:
     steps:
       - name: Logg inn i trening-agent og se om noe venter
         id: start
+        env:
+          VALGT: ${{ inputs.app }}
         run: |
           JWT=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
             "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=trening-agent" | jq -r .value)
@@ -63,7 +65,13 @@ jobs:
           # Kjøringen gjelder ønskene som venter NÅ (22.12.2026). Skrev hun noe nytt mens det ble bygget, fant kontrollen det nye
           # ønsket som «mangler», og da ble også det som var ferdig, stående i kø og bygget om igjen. Det nye får sin egen kjøring.
           curl -sSf -X POST "$AGENT_URL" -H "content-type: application/json" -H "x-vaner-nokkel: $K" -d '{"handling":"ventende"}' \
-            | jq -c '[.meldinger[].id]' > "$RUNNER_TEMP/ventende-ider.json"
+            | jq -c '{ider: [.meldinger[].id], app: (.meldinger[0].app // "")}' > "$RUNNER_TEMP/venter-naa.json"
+          jq -c .ider "$RUNNER_TEMP/venter-naa.json" > "$RUNNER_TEMP/ventende-ider.json"
+          # En app hun har bestilt: den tomme appen på telefonen viser at den lages (trening/agent/steg.sh). Svikter det, går jobben videre.
+          A="${VALGT:-$(jq -r .app "$RUNNER_TEMP/venter-naa.json")}"
+          if [ "$N" != 0 ] && [[ "$A" =~ ^e[0-9]+$ ]]; then
+            curl -sS -X POST "$AGENT_URL" -H "content-type: application/json" -H "x-vaner-nokkel: $K" -d "{\"handling\":\"steg\",\"app\":\"$A\",\"steg\":\"lages\"}" >/dev/null || true
+          fi
 
       - uses: actions/checkout@v4
         if: steps.start.outputs.antall != '0'
@@ -127,7 +135,8 @@ jobs:
           # Tegningen hun valgte til en ny app (23.12.2026). Filene lages alltid av den, også om byggeren glemte det. kontroll.py sjekker etterpå.
           case "${APPMAPPE%-android}" in e[0-9]*)
             trening/agent/trening.sh ikon "{\"app\":\"${APPMAPPE%-android}\"}" > "$RUNNER_TEMP/kontroll/ikon.json"
-            python3 trening/ny-app/ikon.py "${APPMAPPE%-android}" < "$RUNNER_TEMP/kontroll/ikon.json" ;;
+            python3 trening/ny-app/ikon.py "${APPMAPPE%-android}" < "$RUNNER_TEMP/kontroll/ikon.json"
+            trening/agent/steg.sh "${APPMAPPE%-android}" kontroll ;;
           esac
           # Rester (15.12.2026): det byggeren endret uten å committe, committes her. Ellers ser kontroll.py dem som
           # «kontrolløren endret repoet» og stopper en ferdig endring. Byggfiler holdes ute av .gitignore i appmappa.
@@ -414,6 +423,19 @@ jobs:
             sleep 5
           done
           if [ -z "$OK" ]; then echo "::error::Fikk ikke pushet endringen etter tre forsøk."; exit 1; fi
+
+      # Navnet hun valgte, skal stå i Google Play når utgaven med innholdet kommer (23.12.2026). Bare apper hun har bestilt. Går det ikke, leveres
+      # appen likevel, og Tor får beskjed om å bytte navnet (elisabeth_nye_apper_varsle). Skriptet er fra main, og byggeren kan ikke endre det.
+      - name: Navnet i Google Play
+        if: steps.sjekk.outputs.tom != '1' && steps.sjekk.outputs.stopp != '1' && startsWith(steps.sjekk.outputs.play, 'PLAY_E')
+        continue-on-error: true
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          APP: ${{ steps.sjekk.outputs.app }}
+        run: |
+          trening/agent/steg.sh "$APP" sendes
+          SVAR=$(python3 trening/ny-app/play_navn.py "$APP")
+          trening/agent/trening.sh navn_i_play "$SVAR" >/dev/null
 
       - name: Bygg appen og vent
         id: bygg
