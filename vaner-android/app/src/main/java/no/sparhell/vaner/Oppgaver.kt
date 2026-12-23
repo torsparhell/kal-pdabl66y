@@ -192,17 +192,24 @@ fun DatoValg(tittel: String, verdi: LocalDate?, onVelg: (LocalDate?) -> Unit) {
 }
 
 /** Siden for ny eller redigert oppgave. Foreslår estimat ut fra lignende avkryssede oppgaver. */
+/** Underoppgavene som tekst, så hele skjemaet tåler rotering og bytte av lyst/mørkt – ikke bare tittelen (22.12.2026). */
+private val DelstegLagring = androidx.compose.runtime.saveable.listSaver<List<Delsteg>, String>(
+    save = { l -> l.flatMap { listOf(it.id, it.tittel, it.gjort.toString()) } },
+    restore = { l -> l.chunked(3).map { Delsteg(it[0], it[1], it[2].toBoolean()) } },
+)
+
 @Composable
 fun OppgaveSide(d: Data, eksisterende: Oppgave?, onFerdig: () -> Unit) {
     val ctx = LocalContext.current.applicationContext
+    val nyId = rememberSaveable { java.util.UUID.randomUUID().toString() } // samme id ved dobbelttrykk på Lagre, ellers ble det to oppgaver
     var tittel by rememberSaveable { mutableStateOf(eksisterende?.tittel ?: "") }
     var min by rememberSaveable { mutableStateOf(eksisterende?.estimat?.takeIf { it > 0 }?.toString() ?: "") }
-    var viktighet by remember { mutableStateOf(eksisterende?.viktighet ?: 1) }
-    var frist by remember { mutableStateOf(eksisterende?.frist) }
-    var planlagt by remember { mutableStateOf(eksisterende?.planlagt) }
-    var delsteg by remember { mutableStateOf(eksisterende?.delsteg ?: emptyList()) }
+    var viktighet by rememberSaveable { mutableStateOf(eksisterende?.viktighet ?: 1) }
+    var frist by rememberSaveable { mutableStateOf(eksisterende?.frist) }
+    var planlagt by rememberSaveable { mutableStateOf(eksisterende?.planlagt) }
+    var delsteg by rememberSaveable(stateSaver = DelstegLagring) { mutableStateOf(eksisterende?.delsteg ?: emptyList()) }
     var nyttSteg by rememberSaveable { mutableStateOf("") }
-    var delPoeng by remember { mutableStateOf(eksisterende?.takeIf { it.delsteg.isNotEmpty() }?.delPoeng ?: 3) } // nye oppgaver: hver 3. (hun kan velge «Ingen poeng»)
+    var delPoeng by rememberSaveable { mutableStateOf(eksisterende?.takeIf { it.delsteg.isNotEmpty() }?.delPoeng ?: 3) } // nye oppgaver: hver 3. (hun kan velge «Ingen poeng»)
     val forslag = remember(tittel, d.oppgaver) { foreslaaEstimat(d.oppgaver, tittel, eksisterende?.id) }
     val navn = if (eksisterende == null) "Ny oppgave" else "Rediger oppgave"
     Scaffold(
@@ -215,7 +222,7 @@ fun OppgaveSide(d: Data, eksisterende: Oppgave?, onFerdig: () -> Unit) {
                         enabled = tittel.isNotBlank(),
                         onClick = {
                             val steg = if (nyttSteg.isNotBlank()) delsteg + Delsteg(tittel = nyttSteg.trim()) else delsteg
-                            val o = (eksisterende ?: Oppgave(tittel = "")).copy(
+                            val o = (eksisterende ?: Oppgave(id = nyId, tittel = "")).copy(
                                 delsteg = steg, delPoeng = if (steg.isEmpty()) 0 else delPoeng,
                                 tittel = tittel.trim(), estimat = min.toIntOrNull()?.coerceIn(0, 1440) ?: 0,
                                 viktighet = viktighet, frist = frist, planlagt = planlagt,

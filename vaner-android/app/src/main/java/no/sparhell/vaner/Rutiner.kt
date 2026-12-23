@@ -37,14 +37,15 @@ fun RutineSkjerm(
     onNyVane: (Vane) -> Unit,
 ) {
     val ctx = LocalContext.current
-    val start = eksisterende ?: Rutine(navn = "")
+    val nyId = rememberSaveable { java.util.UUID.randomUUID().toString() } // samme id ved dobbelttrykk på Lagre
+    val start = eksisterende ?: Rutine(id = nyId, navn = "")
     var navn by rememberSaveable { mutableStateOf(start.navn) }
-    var tid by remember { mutableStateOf(start.tid) }
-    var paminnelse by remember { mutableStateOf(start.paminnelse) }
-    var valgte by remember { mutableStateOf(start.vaner.filter { id -> d.vaner.any { it.id == id } }) }
+    var tid by rememberSaveable { mutableStateOf(start.tid) }
+    var paminnelse by rememberSaveable { mutableStateOf(start.paminnelse) }
+    var valgte by rememberSaveable { mutableStateOf(start.vaner.filter { id -> d.vaner.any { it.id == id } }) }
     var visTid by remember { mutableStateOf(false) }
     var bekreftSlett by remember { mutableStateOf(false) }
-    var nyVane by remember { mutableStateOf(false) }
+    var nyVane by rememberSaveable { mutableStateOf(false) }
 
     val tillatelse = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val kanLagre = navn.isNotBlank()

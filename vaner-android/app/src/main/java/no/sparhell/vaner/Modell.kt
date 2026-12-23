@@ -391,6 +391,8 @@ object Lager {
         val d = if (f.exists()) runCatching { fraJson(JSONObject(f.readText())) }.getOrElse {
             // Kan ikke fila leses i det hele tatt, tas en kopi før noe skrives over den, så ingenting er borte for godt.
             runCatching { f.copyTo(File(ctx.filesDir, f.name + ".bad"), overwrite = true) }
+            // Glem hva som sist var likt i kontoen: ellers trodde synken at telefonen var à jour, og la den tomme utgaven over kontoen (22.12.2026).
+            Konto.id(ctx)?.let { id -> Sky.glem(ctx, id); Sky.slettGrunn(ctx, id) }
             Data()
         } else Data()
         val d2 = PoengRegler.etterbetal(d, LocalDate.now())
