@@ -80,7 +80,7 @@ final class Apneklar {
             defer { kjører = false }
             while igjen {
                 igjen = false
-                try? await Task.sleep(for: .milliseconds(250))
+                try? await Task.sleep(for: .milliseconds(150))
                 if igjen { continue }
                 guard UIApplication.shared.applicationState == .active else { return }
                 for s in synlige.prefix(Nettbasseng.høyst) {

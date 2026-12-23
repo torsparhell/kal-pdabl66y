@@ -2093,6 +2093,17 @@ struct HTMLView: UIViewRepresentable {
             parent.onKlar?()
         }
 
+        /// Ferdig når nettvisningen har tegnet siste oppsett: et lite bilde med `afterScreenUpdates` venter på nettopp det
+        private static func tegnet(_ web: WKWebView) async {
+            guard web.window != nil, web.bounds.width > 1 else { return }
+            let oppsett = WKSnapshotConfiguration()
+            oppsett.afterScreenUpdates = true
+            oppsett.rect = CGRect(x: 0, y: 0, width: 8, height: 8)
+            await withCheckedContinuation { (k: CheckedContinuation<Void, Never>) in
+                web.takeSnapshot(with: oppsett) { _, _ in k.resume() }
+            }
+        }
+
         fileprivate func visNårKlar(_ web: WKWebView) {
             guard !vist, !sjekker else { return }
             sjekker = true
@@ -2100,11 +2111,17 @@ struct HTMLView: UIViewRepresentable {
             web.evaluateJavaScript(Self.script, in: nil, in: .defaultClient) { [weak self, weak web] result in
                 self?.apply(result)
                 Task { @MainActor [weak self, weak web] in
-                    // Ett bilde på skjermen, så det nye oppsettet er tegnet
-                    try? await Task.sleep(for: .milliseconds(20))
+                    // Målingen er ferdig før iOS har tegnet den: vent til det nye oppsettet faktisk er på plass. Ellers
+                    // blinket e-posten i feil størrelse først (sett i Lesertest 23.12.2026)
+                    if let web { await Self.tegnet(web) }
                     guard let self, let web else { return }
                     self.sjekker = false
-                    if web.window != nil, web.bounds.width == bredde { self.vis(web) } else { self.visNårKlar(web) }
+                    if web.window != nil, web.bounds.width == bredde {
+                        self.vis(web)
+                    } else {
+                        try? await Task.sleep(for: .milliseconds(20))
+                        self.visNårKlar(web)
+                    }
                 }
             }
         }
