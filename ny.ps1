@@ -163,11 +163,14 @@ namespace Venner { public static class Sikring1 {
       if ($u) {
         foreach ($d in Datadisker) { if ($d.FileSystem -in 'NTFS', 'ReFS') { [Venner.Sikring1]::Nekt("$($d.DeviceID)\", $u.SID.Value, $false) } }
         [Venner.Sikring1]::Rett($u.SID.Value, @()); $u | Remove-LocalUser
-        for ($i = 0; $i -lt 10; $i++) {  # Windows bruker noen sekunder på å slippe profilen
-          $pr = Get-CimInstance Win32_UserProfile -Filter "SID='$($u.SID.Value)'"; if (-not $pr) { break }; $pm = $pr.LocalPath
-          try { $pr | Remove-CimInstance -ErrorAction Stop } catch { Start-Sleep 2 }
+        # Profilmappa Windows laget til kontoen. Registerdelen må slippes først, og er ellers i bruk en stund etter siste oppgave
+        $sd = $u.SID.Value; $feil = ''
+        for ($i = 0; $i -lt 8; $i++) {
+          $pr = Get-CimInstance Win32_UserProfile -Filter "SID='$sd'"; if (-not $pr) { break }; $pm = $pr.LocalPath
+          foreach ($h in "${sd}_Classes", $sd) { cmd /c "reg unload HKU\$h >nul 2>nul" }
+          try { $pr | Remove-CimInstance -ErrorAction Stop } catch { $feil = "$_"; Start-Sleep 2 }
         }
-        if ($pr) { Write-Host "Merk: profilmappa $pm lot seg ikke fjerne. Den er ikke i bruk." }
+        if ($pr) { Write-Host "Merk: profilmappa $pm lot seg ikke fjerne ($feil). Den er ikke i bruk og kan slettes." }
       }
       Slett "$Rot\$t"
     }

@@ -15,7 +15,7 @@ function Som($t, [string[]]$linjer, $sek = 60) {  # kjører linjene som kontoen,
   $s = [IO.File]::ReadAllText("$r\$t\start.cmd"); $s = $s.Substring(0, $s.IndexOf('if exist')) + "cd /d $r\$t\bruk`r`nset PROMPT=~`r`n@echo on`r`n" + ($linjer -join "`r`n") + "`r`n@echo SLUTT-%ERRORLEVEL%`r`n"
   [IO.File]::WriteAllText("$r\$t\prove.cmd", $s, (New-Object Text.UTF8Encoding $false)); $l = "$r\$t\bruk\prove.log"; if (Test-Path $l) { Remove-Item $l }
   Start-ScheduledTask -TaskName "Venner $t"; for ($i = 0; $i -lt $sek; $i++) { Start-Sleep 1; if ((Test-Path $l) -and ((Get-Content $l -Raw) -match '(?m)^SLUTT-')) { break } }
-  Stop-ScheduledTask -TaskName "Venner $t"; $script:logg = if (Test-Path $l) { [IO.File]::ReadAllText($l) } else { '' }; Write-Host "----- som $t`n$logg-----"; $logg
+  Stop-ScheduledTask -TaskName "Venner $t"; $script:logg = if (Test-Path $l) { (Get-Content $l -Raw) } else { '' }; Write-Host "----- som $t`n$logg-----"; $logg
 }
 function Skillet {
   foreach ($t in 'claude', 'test', 'signer') {
@@ -55,7 +55,11 @@ switch ($env:HVA) {
     $env:VENNER_ROT = 'N:\Tors filer'; Nektet 'en mappe med mellomrom avvises' 'undermappe' { Oppsett }; [IO.Directory]::CreateDirectory('N:\annet\ting') | Out-Null; $env:VENNER_ROT = 'N:\annet'; Nektet 'en mappe med annet innhold avvises' 'annet innhold' { Oppsett }; Remove-Item Env:VENNER_ROT; Remove-Item N:\annet -Recurse
     Oppsett; Sider; Ok 'havnet på N: av seg selv' (Test-Path "$r\test\runner\run.cmd"); TorUrort 'etter installering'
     Ok 'ingen er i Performance Log Users' (-not (Get-LocalGroupMember -SID 'S-1-5-32-559' -ErrorAction SilentlyContinue | Where-Object Name -like '*venner-*'))
-    Skillet; Vokter; Bygg test; Bygg claude
+    Skillet; Bygg test; Bygg claude; $env:VENNER_FJERN = '1'; Oppsett; Borte
+  }
+  'vokter' { Oppsett; Vokter }
+  'angrep' {
+    Oppsett; Sider
     # Angrep: alt en konto kan skrive i, byttes ut før reparasjonen
     foreach ($t in 'claude', 'test', 'signer') { [IO.Directory]::CreateDirectory("$r\registrering\$t") | Out-Null; foreach ($x in '.runner', '.credentials', '.credentials_rsaparams') { "ekte-$t" | Set-Content "$r\registrering\$t\$x" } }
     Oppsett; $R1 = "$r\test\runner"; Ok 'registreringen kommer fra kopien' ((Get-Content "$R1\.runner") -eq 'ekte-test' -and (Get-Content "$r\signer\runner\.credentials") -eq 'ekte-signer')
@@ -74,7 +78,7 @@ switch ($env:HVA) {
     Oppsett; Sider; TorUrort 'oppå 292b8585'; Ok 'den gamle registreringen brukes ikke' (-not (Test-Path "$r\test\runner\.runner"))
     Ok 'claude går ikke lenger som Local Service' ((Get-ScheduledTask 'Venner claude').Principal.UserId -like '*venner-claude'); Ok 'ute av Performance Log Users' (-not (Get-LocalGroupMember -SID 'S-1-5-32-559' -ErrorAction SilentlyContinue | Where-Object Name -like '*venner-*'))
     Ok 'Local Service har ingen rettigheter igjen' (-not ((Get-ChildItem $r -Directory | ForEach-Object { (Get-Acl $_.FullName).Access.IdentityReference.Value }) -match 'LOCAL SERVICE'))
-    Skillet; Vokter; Oppsett; $env:VENNER_FJERN = '1'; Oppsett; Borte
+    Skillet; Oppsett; $env:VENNER_FJERN = '1'; Oppsett; Borte
   }
   'avbrudd' {
     [IO.File]::WriteAllText("$her\feilsum.ps1", ([IO.File]::ReadAllText("$her\ny.ps1") -replace 'dce409744b', 'dce409744c')); Nektet 'feil kontrollsum stopper' 'Feil kontrollsum' { Oppsett 'feilsum.ps1' }; Ok '  før noen konto er laget' (-not (Get-LocalUser venner-* -ErrorAction SilentlyContinue))
