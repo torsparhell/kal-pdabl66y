@@ -218,6 +218,17 @@ class Kopiering(Grunn):
         self.kilde.mkdir()
         self.assertEqual(self.kjor()["kode"], "tom")
 
+    def test_halv_liste_teller_ikke_som_slettet(self):
+        for i in range(3):
+            lagre(self.kilde / f"{i}.JPG", jpg(fyll=b"%d" % i))
+        self.kjor()
+
+        def halv(*_):
+            yield "0.JPG", (self.kilde / "0.JPG").stat()
+            raise TimeoutError(errno.ETIMEDOUT, "x")
+        with mock.patch.object(kilde, "filer", halv):
+            self.assertEqual((self.kjor()["kode"], self.s["borte"]), ("icloud", 0))
+
     def test_lenker_foelges_ikke(self):
         lagre(self.t / "utenfor/hemmelig.JPG", jpg())
         try:
