@@ -1,0 +1,20 @@
+# Prøver venner-mac/oppsett.sh på en ny Mac hos GitHub. Ligger bare på denne grenen. Bruker ingen hemmeligheter og ingen av Tors maskiner.
+name: Prøver MacBook-oppsettet (egen gren)
+on: { push: { branches: [venner-mac-prove] } }
+permissions: { contents: read }
+concurrency: { group: venner-mac-prove, cancel-in-progress: true }
+jobs:
+  batteri:
+    runs-on: macos-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - run: /bin/bash batteri.sh
+  prove:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - run: XC=$(ls -d /Applications/Xcode_27*.app /Applications/Xcode.app 2>/dev/null | grep -vi beta | sort -V | tail -1); sudo xcode-select -s "$XC/Contents/Developer"; xcodebuild -version; bash prove.sh
