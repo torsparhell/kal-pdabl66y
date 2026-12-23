@@ -25,6 +25,7 @@ struct BrevMacApp: App {
         _accounts = StateObject(wrappedValue: store)
         _settings = StateObject(wrappedValue: prefs)
         _weather = StateObject(wrappedValue: WeatherStore(settings: prefs))
+        Ferdigstiller.leser = MacHTMLView.tilFerdigstiller   // e-postene settes opp før de åpnes (Tor 23.12.2026)
         let postkasse = MailStore(accounts: store, settings: prefs)
         _mail = StateObject(wrappedValue: postkasse)
         let kalender = CalendarStore(accounts: store, settings: prefs)

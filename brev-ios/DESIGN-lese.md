@@ -4,7 +4,8 @@ Flyttet uendret fra `DESIGN.md` 12.12.2026, eldst først. **Nyere seksjoner går
 
 ## GJELDER NÅ (sammendrag – les dette først)
 Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her.
-- **Vedlegg skal synes:** binders + filnavn i appens farge i lista, og antall på sammenfoldede kort. I samtaler med flere e-poster står linja «N vedlegg · M i Møter» under emnet og folder ut alle vedleggene som bobler (9.12). Bilder fra vedlegg sveipes ned for å lukkes.
+- **Vedlegg skal synes:** binders + filnavn i appens farge i lista, og antall på sammenfoldede kort. I samtaler med flere e-poster står linja «N vedlegg · M i Møter» under emnet og folder ut alle vedleggene som bobler (9.12). Bilder fra vedlegg og bilder trykket inne i e-posten sveipes ned for å lukkes (23.12).
+- **E-posten er ferdig før den åpnes** (23.12): rydding, linjeskift og høyde er gjort på forhånd (`Services/FerdigEpost.swift`). Teksten skal aldri flytte seg etter at den er vist.
 - **Samtalen:** arkiverte e-poster tidligere i samtalen hentes inn øverst, sammenfoldet. Nye svar dukker opp live nederst, med boblen «↓ Nytt svar fra X» når de er utenfor skjermen. Hele hodet kan trykkes for å vise Fra/Til/Kopi når én e-post vises, og avsenderadressen står utfoldet (11.12).
 - **Toppen (22.12):** navnet har hele bredden. Under: «Til: Tor · i dag 12:53» (trykk: mottakerne og hele datoen), Svar og prikkene til høyre. Aldri linjeskift der: er det trangt, får mottakeren hele bredden og datoen står under, ved knappene (23.12). Samtalen åpnes på den nyeste, fra et søk på treffet, og den e-posten holdes øverst til Tor selv ruller (23.12). Kontoprikken sitter på avataren. Fiken, EHF og hytteregning er flate seksjoner med tynn linje over og under, aldri fargede bokser.
 - **Kort øverst i e-posten:** EHF-kortet («Send PDF og slett EHF-en», knappen «Gå til EHF-oversikten» øverst), Fiken-kortet (se `DESIGN-fiken.md`), invitasjonskortet med kalendersvar (kompakt: «Fra X · N deltakere» på én linje, svaret som én liten linje under knappene; hele e-posten står rett under uka, ingen «Åpne tilhørende melding», 16.12), og «Nye detaljer om …» når hendelsen alt står i kalenderen (Oppdater / Ikke nå; påminnelser røres aldri).
@@ -131,3 +132,11 @@ Tor: Brev foreslo «Møte med Odin Ihlen 5. januar» fra «kommer ikke tilbake f
 ## Vedtatt (Tor 23.12.2026) – mottakerlinja og hvor samtalen åpnes
 - «Ikke gi meg linjeskift her på mottat e-post»: `EpostTopp` velger den første som får plass: alt på én linje, mottakeren alene i full bredde, samme med mindre skrift, og til slutt bare domenet (hele adressen ved trykk). Knappene er 44 × 44 pt, men tar 32 pt av høyden.
 - «jeg ender opp med å se på helt feil e-post»: `holdMål` holder e-posten øverst hver gang noe i samtalen får ny høyde. Ingen ventetider. Første gang Tor ruller eller trykker, slipper den. Fra et søk åpnes treffet, og nyere e-poster i samtalen åpnes ikke av seg selv. Samme på Mac.
+
+## Vedtatt (Tor 23.12.2026) – e-posten er ferdig før den åpnes
+Tor: «jeg kan se at den blir "bygget" live … Det går ikke. For all e-post må du ha gjort det på forhånd før jeg i det hele tatt klikker på den.»
+- `Ferdigstiller` rydder hver e-post i innboksen (150 øverste) i en usynlig nettvisning når den er hentet, og lagrer den ferdige siden i `BodyDisk`. Nettet er sperret der, så avsenderen ser ingenting. Endres ryddeskriptene eller stilen, gjøres alt på nytt av seg selv.
+- E-post som ikke er klargjort (arkiv, søk, helt ny), vises først når den er ferdig ryddet og målt, høyst ett sekund. Den er klar neste gang.
+- Om historikken skjules, bestemmes når teksten vises. Finner Brev flere e-poster i samtalen etterpå, står teksten som den er.
+- Mac: samme, og bildene leses fra Mac-en i stedet for fra nettet ved hver åpning.
+- Bilde trykket inne i e-posten: sveip ned lukker, som for vedlegg.

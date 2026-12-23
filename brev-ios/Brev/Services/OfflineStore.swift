@@ -101,6 +101,54 @@ enum BodyDisk {
         try? Data(html.utf8).write(to: htmlURL(id), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 
+    // MARK: E-posten ferdig satt opp til leseren (Tor 23.12.2026, se Ferdigstiller)
+    // Første linje er en merkelapp: versjon|størrelsen på HTML-en|størrelsen på det under|har historikk. Stemmer den
+    // ikke med det leseren skal vise, brukes fila ikke. Tom etter merkelappen = kan ikke klargjøres (vises som før).
+    private static func ferdigURL(_ id: String, _ skjul: Bool) -> URL {
+        folder.appendingPathComponent(hash(id) + (skjul ? "-ferdig-s.html" : "-ferdig-v.html"))
+    }
+
+    static func lagreFerdig(_ html: String, id: String, skjul: Bool, versjon: String, bytes: Int, slutt: Int, historikk: Bool) {
+        let merke = "<!--brev \(versjon)|\(bytes)|\(slutt)|\(historikk ? 1 : 0)-->\n"
+        let tekst = merke + (html.isEmpty ? "" : "<!doctype html>" + html)
+        try? Data(tekst.utf8).write(to: ferdigURL(id, skjul), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+
+    /// Den ferdige siden, eller nil når den ikke finnes eller ikke gjelder det som skal vises
+    static func lesFerdig(_ id: String, skjul: Bool, versjon: String, bytes: Int, slutt: Int, mørk: Bool) -> Data? {
+        func les(_ s: Bool, _ historikk: [Int]) -> Data? {
+            guard let data = try? Data(contentsOf: ferdigURL(id, s), options: .mappedIfSafe) else { return nil }
+            for h in historikk {
+                let merke = Data("<!--brev \(versjon)|\(bytes)|\(slutt)|\(h)-->\n".utf8)
+                if data.starts(with: merke) { return data.count > merke.count ? data : nil }
+            }
+            return nil
+        }
+        // Uten historikk er det ingenting å skjule: da er det bare én utgave
+        guard var side = skjul ? (les(true, [1]) ?? les(false, [0])) : les(false, [0, 1]) else { return nil }
+        if mørk {
+            let start = side.startIndex..<min(side.endIndex, side.startIndex + 300)
+            guard let r = side.range(of: Data("<html class=\"\"".utf8), in: start) else { return nil }
+            side.replaceSubrange(r, with: Data("<html class=\"brev-dark\"".utf8))
+        }
+        return side
+    }
+
+    /// Er e-posten lagret, men ikke gjort ferdig – eller har den fått bildene, eller Brev nye ryddeskript, siden sist?
+    static func trengerFerdig(_ id: String, versjon: String) -> Bool {
+        guard has(id) else { return false }
+        let fil = ferdigURL(id, false)
+        guard let lest = try? FileHandle(forReadingFrom: fil) else { return true }
+        defer { try? lest.close() }
+        let merke = Data("<!--brev \(versjon)|".utf8)
+        guard let start = try? lest.read(upToCount: merke.count), start == merke else { return true }
+        func endret(_ u: URL) -> Date? {
+            (try? FileManager.default.attributesOfItem(atPath: u.path))?[.modificationDate] as? Date
+        }
+        guard let bilder = endret(htmlURL(id)), let ferdig = endret(fil) else { return false }
+        return bilder > ferdig
+    }
+
     /// Du har åpnet et vedlegg: behold e-posten (og vedleggene) på telefonen i ett år.
     static func keep(_ id: String) {
         FileManager.default.createFile(atPath: keepURL(id).path, contents: Data(),

@@ -1,4 +1,6 @@
 import SwiftUI
+import UniformTypeIdentifiers
+import ImageIO
 import Felles
 import WebKit
 import QuickLook
@@ -720,6 +722,10 @@ private struct MessageCard: View {
     @State private var googleDok: GoogleDokument.Foresporsel?
     @State private var webHeight: CGFloat = 120
     @State private var heightRestored = false
+    /// Om historikken skjules, bestemmes når teksten vises første gang. Kommer det flere e-poster i samtalen etterpå,
+    /// blir teksten stående som den er – før ble den bygget om mens Tor leste (Tor 23.12.2026)
+    @State private var låstSkjul: Bool?
+    private var skjulHist: Bool { låstSkjul ?? hideHistory }
     @State private var editingName: EmailAddress?
     /// Navneboblen som er utvidet (adressen), bare én om gangen
     @State private var utvidetBoble: String?
@@ -988,7 +994,8 @@ private struct MessageCard: View {
                     // Lagret versjon med bildene inni brukes når den finnes (ser riktig ut uten dekning)
                     HTMLView(html: ferdigHTML(message, html: html, original: visOriginal),
                              dark: scheme == .dark,
-                             hideHistory: hideHistory && !showHistory && !visOriginal, cacheKey: item.id,
+                             hideHistory: skjulHist && !showHistory && !visOriginal,
+                             cacheKey: visOriginal ? nil : høydeNøkkel, ferdigID: item.id,
                              innholdsID: item.id + (visOriginal ? "|o" : "|v"),
                              onLink: { url in
                                  // Avmeldingslenker gjøres i bakgrunnen i stedet for i Safari (Tor 1.12.2026)
@@ -1003,17 +1010,18 @@ private struct MessageCard: View {
                              rydd: !visOriginal, onRyddet: { if $0 { ryddet = true } },
                              onBilde: { src in Task { if let fil = await BildeFil.lagre(src) { previewURL = fil } } },
                              height: $webHeight)
-                        .frame(height: webHeight)
+                        .frame(height: heightRestored ? webHeight : (HTMLHeightCache.get(høydeNøkkel) ?? webHeight))
                         .id(visOriginal)   // nytt nettvindu uten/med ryddeskriptene
                         .modifier(AvmeldDialog(item: item, header: message.header, lenke: $avmeldLenke))
                         .onAppear {
-                            if !heightRestored, let h = HTMLHeightCache.get(item.id) { webHeight = h }
+                            if !heightRestored, let h = HTMLHeightCache.get(høydeNøkkel) { webHeight = h }
                             heightRestored = true
+                            if låstSkjul == nil { låstSkjul = hideHistory }
                         }
                     if ryddet || visOriginal { ryddetLinje }
                 } else {
                     let parts = Self.splitQuote(message.textBody ?? "")
-                    Text(RenTekst.lenket(hideHistory && !showHistory ? parts.main : (message.textBody ?? "")))
+                    Text(RenTekst.lenket(skjulHist && !showHistory ? parts.main : (message.textBody ?? "")))
                         .environment(\.openURL, OpenURLAction { url in
                             guard Nettleser.skalApnesIBrev(url) || url.scheme?.lowercased() == "mailto" else { return .systemAction }
                             apneLenke(url)
@@ -1024,9 +1032,10 @@ private struct MessageCard: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 14)
                         .padding(.top, 4)
+                        .onAppear { if låstSkjul == nil { låstSkjul = hideHistory } }
                 }
 
-                if hideHistory && !showHistory && hasHistory(message) && (invitation.map { !LeserCache.visTilhorende(item.id, message, $0) } ?? true) {
+                if skjulHist && !showHistory && hasHistory(message) && (invitation.map { !LeserCache.visTilhorende(item.id, message, $0) } ?? true) {
                     Button("Vis historikk") { withAnimation(.snappy) { showHistory = true } }
                         .font(.subheadline)
                         .padding(.horizontal, 14)
@@ -1170,6 +1179,21 @@ private struct MessageCard: View {
         _ = LeserCache.harHistorikk(id) { historikk }
     }
 
+    /// Samme HTML som kortet får, men uten å legge den i LeserCache (der er det bare plass til de siste): til
+    /// Ferdigstiller, som setter opp e-postene før de åpnes (Tor 23.12.2026). Må gi nøyaktig det `ferdigHTML` gir.
+    @MainActor static func htmlTilLeseren(_ item: MailItem, _ message: Message) async -> String? {
+        let id = item.id, emne = item.subject
+        return await Task.detached(priority: .utility) { () -> String? in
+            let inv = Invitation.første(i: message)
+            guard let html = message.htmlBody else {
+                return SitatTekst.html(message.textBody ?? "")
+                    .map { Historikk.medEmne($0, emne, erInvitasjon: inv != nil, notater: inv?.notes) }
+            }
+            let medBilder = MessageCard.inlineImages(BodyDisk.inlinedHTML(id) ?? html, message)
+            return Historikk.medEmne(medBilder, emne, erInvitasjon: inv != nil, notater: inv?.notes)
+        }.value
+    }
+
     /// HTML-en slik kortet viser den, regnet ut én gang per e-post (se LeserCache)
     private func ferdigHTML(_ message: Message, html: String, original: Bool) -> String {
         LeserCache.html(item.id, original ? "o" : "v") {
@@ -1189,6 +1213,8 @@ private struct MessageCard: View {
     static func isCalendar(_ part: MessagePart) -> Bool {
         part.contentType.lowercased().hasPrefix("text/calendar") || part.suggestedFilename.lowercased().hasSuffix(".ics")
     }
+
+    private var høydeNøkkel: String { HTMLHeightCache.nøkkel(item.id, skjul: skjulHist && !showHistory) }
 
     private func hasHistory(_ message: Message) -> Bool {
         LeserCache.harHistorikk(item.id) {
@@ -1639,29 +1665,14 @@ private struct AttachmentRow: View {
 /// Viser HTML-e-post i full høyde inne i kortet. Lenker åpnes i Safari.
 /// I mørk modus snus fargene (som Spark): hvit bakgrunn blir kortets grå og svart tekst blir lys,
 /// mens bilder snus tilbake så de ser normale ut. E-poster som allerede er mørke, vises som de er.
-/// Siste målte høyde per e-post, så kortet åpnes i full høyde neste gang (ingen «lavt kort» som vokser)
-enum HTMLHeightCache {
-    private static let key = "brev.html.hoyde"
-    private static var memory: [String: Double] = UserDefaults.standard.dictionary(forKey: key) as? [String: Double] ?? [:]
-
-    static func get(_ id: String) -> CGFloat? { memory[id].map { CGFloat($0) } }
-
-    /// Lagres bare når høyden faktisk er endret – før ble hele lista skrevet til UserDefaults ved hver
-    /// måling, mange ganger per e-post (feiljakt 2026-12-07-gj-b11-01)
-    static func set(_ id: String, _ h: CGFloat) {
-        guard memory[id] != Double(h) else { return }
-        memory[id] = Double(h)
-        if memory.count > 800 { memory = Dictionary(uniqueKeysWithValues: memory.suffix(600).map { ($0.key, $0.value) }) }
-        UserDefaults.standard.set(memory, forKey: key)
-    }
-}
-
 struct HTMLView: UIViewRepresentable {
     let html: String
     var dark: Bool = false
     var hideHistory: Bool = false
     /// E-postens id: høyden huskes til neste gang
     var cacheKey: String? = nil
+    /// E-postens id når den kan være satt opp på forhånd (Ferdigstiller, Tor 23.12.2026)
+    var ferdigID: String? = nil
     /// Fast id for innholdet: da slipper updateUIView å regne hash av hele e-posten (med bilder) hver gang
     var innholdsID: String? = nil
     /// Lenker du trykker på; svarer true når appen tar seg av lenken selv (avmelding)
@@ -1733,7 +1744,8 @@ struct HTMLView: UIViewRepresentable {
         controller.add(WeakScriptHandler(context.coordinator), contentWorld: .defaultClient, name: "brevBilde")
         config.userContentController = controller
         config.dataDetectorTypes = [.link, .phoneNumber, .address, .calendarEvent]
-        let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 100), configuration: config)
+        let view = WKWebView(frame: CGRect(x: 0, y: 0, width: Ferdigstiller.bredde, height: max(100, height)), configuration: config)
+        view.alpha = 0   // vises når teksten er ferdig satt opp (Coordinator.visNårKlar)
         view.navigationDelegate = context.coordinator
         view.isOpaque = false
         view.backgroundColor = .clear
@@ -1749,7 +1761,27 @@ struct HTMLView: UIViewRepresentable {
             ?? "\(dark)|\(hideHistory)|\(html.count)|\(html.hashValue)"
         guard context.coordinator.loaded != key else { return }
         context.coordinator.loaded = key
-        view.loadHTMLString(wrap(), baseURL: nil)
+        last(view)
+        context.coordinator.startVakt(view)
+    }
+
+    /// Den ferdige siden når den finnes, ellers e-posten som ryddes før den vises
+    func last(_ view: WKWebView) {
+        if rydd, let id = ferdigID,
+           let ferdig = BodyDisk.lesFerdig(id, skjul: hideHistory, versjon: Ferdigstiller.versjon, bytes: html.utf8.count,
+                                           slutt: Self.slutt.utf8.count, mørk: dark) {
+            view.load(ferdig, mimeType: "text/html", characterEncodingName: "utf-8", baseURL: URL(string: "about:blank")!)
+        } else {
+            view.loadHTMLString(wrap(), baseURL: nil)
+        }
+    }
+
+    /// Leseren slik Ferdigstiller trenger den: samme HTML, stil og skript som her
+    static var tilFerdigstiller: Ferdigstiller.Leser {
+        .init(html: { await MessageCard.htmlTilLeseren($0, $1) },
+              ramme: { _, skjul, _ in .init(start: start(dark: false, skjul: skjul), slutt: slutt) },
+              skript: [Historikk.ryddJS, Historikk.mottakereJS], mål: Coordinator.script,
+              stil: start(dark: false, skjul: true))
     }
 
     /// Hvor mye fargene snus, så hvit havner på nøyaktig kortets grå (og bildene snus tilbake)
@@ -1761,10 +1793,16 @@ struct HTMLView: UIViewRepresentable {
     }
 
     private func wrap() -> String {
+        Self.start(dark: dark, skjul: hideHistory) + (hideHistory ? Historikk.skjult(html) : html) + Self.slutt
+    }
+
+    static let slutt = "</body></html>"
+
+    private static func start(dark: Bool, skjul: Bool) -> String {
         let level = Self.invertLevel
         let p = String(format: "%.3f", level.p)
         let c = String(format: "%.3f", level.contrast)
-        let quotes = hideHistory ? Historikk.skjulCSS : ""
+        let quotes = skjul ? Historikk.skjulCSS : ""
         return """
         <!doctype html><html class="\(dark ? "brev-dark" : "")"><head>
         <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -1780,7 +1818,7 @@ struct HTMLView: UIViewRepresentable {
             filter: invert(1) contrast(\(c)) hue-rotate(180deg);
           }
           \(quotes)
-        </style></head><body>\(hideHistory ? Historikk.skjult(html) : html)</body></html>
+        </style></head><body>
         """
     }
 
@@ -1796,6 +1834,7 @@ struct HTMLView: UIViewRepresentable {
             }
             guard let number = message.body as? NSNumber, let web = message.webView else { return }
             // Ny høyde: skaler brede nyhetsbrev på nytt (bildene kan ha gjort dem bredere) og mål igjen
+            if !vist { visNårKlar(web); return }
             zoomTimer?.cancel()
             zoomTimer = Task { @MainActor [weak self, weak web] in
                 try? await Task.sleep(for: .milliseconds(60))
@@ -1807,10 +1846,49 @@ struct HTMLView: UIViewRepresentable {
 
         init(_ parent: HTMLView) { self.parent = parent }
 
+        // MARK: Vises først når den er ferdig (Tor 23.12.2026: «alt det bare ligge klart»)
+        // Teksten er ryddet, skalert og målt i riktig bredde før den synes. Alt etterpå er bare bilder som kommer sent.
+        private var vist = false
+        private var vaktStartet = false
+        private var sjekker = false
+
+        /// Sikkerhetsnett: vises uansett etter ett sekund, så en treg e-post aldri blir stående tom
+        func startVakt(_ web: WKWebView) {
+            guard !vaktStartet else { return }
+            vaktStartet = true
+            Task { @MainActor [weak self, weak web] in
+                try? await Task.sleep(for: .seconds(1))
+                if let web { self?.vis(web) }
+            }
+        }
+
+        private func vis(_ web: WKWebView) {
+            guard !vist else { return }
+            vist = true
+            web.alpha = 1
+            if web.window != nil { Ferdigstiller.bredde = web.bounds.width }
+        }
+
+        fileprivate func visNårKlar(_ web: WKWebView) {
+            guard !vist, !sjekker else { return }
+            sjekker = true
+            let bredde = web.bounds.width
+            web.evaluateJavaScript(Self.script, in: nil, in: .defaultClient) { [weak self, weak web] result in
+                self?.apply(result)
+                Task { @MainActor [weak self, weak web] in
+                    // Ett bilde på skjermen, så det nye oppsettet er tegnet
+                    try? await Task.sleep(for: .milliseconds(20))
+                    guard let self, let web else { return }
+                    self.sjekker = false
+                    if web.window != nil, web.bounds.width == bredde { self.vis(web) } else { self.visNårKlar(web) }
+                }
+            }
+        }
+
         /// Etter lasting: slå av snuingen hvis e-posten selv er mørk, skaler brede nyhetsbrev ned til
         /// bredden (som Mail) og mål høyden så kortet blir akkurat høyt nok. (Kjøres i appens egen
         /// JS-verden; skript i selve e-posten er fortsatt slått av.)
-        private static let script = """
+        fileprivate static let script = """
         (function () {
           var d = document.documentElement, b = document.body; if (!b) return 0;
           function lum(c) {
@@ -1839,10 +1917,11 @@ struct HTMLView: UIViewRepresentable {
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
             guard omlastinger < 3 else { return }
             omlastinger += 1
-            webView.loadHTMLString(parent.wrap(), baseURL: nil)
+            parent.last(webView)
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            visNårKlar(webView)
             webView.evaluateJavaScript(Self.script, in: nil, in: .defaultClient) { [weak self] result in
                 self?.apply(result)
             }
@@ -2271,6 +2350,12 @@ enum BildeFil {
             } else if !url.pathExtension.isEmpty { ext = url.pathExtension }
         }
         guard let data, !data.isEmpty else { return nil }
+        // E-posten sier ofte feil eller ingen type («application/octet-stream», «image/x-png»). Da ble bildet ikke regnet
+        // som et bilde og kunne ikke sveipes ned (Tor 23.12.2026): typen leses av selve bildet
+        if let kilde = CGImageSourceCreateWithData(data as CFData, nil), let type = CGImageSourceGetType(kilde),
+           let ekte = UTType(type as String)?.preferredFilenameExtension {
+            ext = ekte == "jpeg" ? "jpg" : ekte
+        }
         let fil = FileManager.default.temporaryDirectory.appendingPathComponent("Bilde-\(UUID().uuidString.prefix(8)).\(ext)")
         do { try data.write(to: fil); return fil } catch { return nil }
     }

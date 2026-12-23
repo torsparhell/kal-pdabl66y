@@ -443,9 +443,12 @@ private struct VedleggsvisningAnker: UIViewControllerRepresentable {
         /// var helt synlig var zoomet, og da kunne det ikke dras ned (Tor 9.12.2026, IMG_0189.JPG på 3,8 MB).
         private static func erZoometInn(_ s: UIScrollView) -> Bool {
             guard s.zoomScale > s.minimumZoomScale + 0.01 else { return false }
-            let synligHoyde = s.bounds.height - s.adjustedContentInset.top - s.adjustedContentInset.bottom
-            let synligBredde = s.bounds.width - s.adjustedContentInset.left - s.adjustedContentInset.right
-            return s.contentSize.height > synligHoyde + 1 || s.contentSize.width > synligBredde + 1
+            // Mot hele flaten, ikke fratrukket søylen og kantene: på den lave ytre skjermen fyller bildet også området
+            // under dem, og da så et bilde som var helt synlig ut som zoomet og kunne ikke dras ned (Tor 23.12.2026,
+            // små bilder trykket inne i e-posten). Et høyt bilde som står øverst, kan også dras ned.
+            if s.contentSize.width > s.bounds.width * 1.02 { return true }
+            let øverst = s.contentOffset.y <= -s.adjustedContentInset.top + 1
+            return s.contentSize.height > s.bounds.height * 1.02 && !øverst
         }
 
         func gestureRecognizer(_ g: UIGestureRecognizer,

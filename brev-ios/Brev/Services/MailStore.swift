@@ -3591,6 +3591,7 @@ final class MailStore: ObservableObject {
         guard !etterarbeid else { return }
         etterarbeid = true
         await loadPreviews()
+        Task { await gjørInnboksenFerdig() }
         await scanForEvents()
         etterarbeid = false
     }
@@ -3655,6 +3656,26 @@ final class MailStore: ObservableObject {
         }
     }
     private var bilderSjekket: Set<String> = []
+
+    /// Alle e-postene i innboksen settes opp på forhånd, så de åpnes ferdige (Tor 23.12.2026, se Ferdigstiller).
+    /// De øverste først. Bare det som er nytt siden sist; ingen KI og ikke noe nett.
+    private var gjørFerdig = false
+    private func gjørInnboksenFerdig() async {
+        guard !gjørFerdig else { return }
+        gjørFerdig = true
+        defer { gjørFerdig = false }
+        // Svarene dine må være kjent før e-posten åpnes, ellers skjules historikken først etterpå
+        await preloadSentIfNeeded()
+        let versjon = Ferdigstiller.versjon
+        let kandidater = Array(items.prefix(150))
+        let mangler = await Task.detached(priority: .utility) {
+            kandidater.filter { BodyDisk.trengerFerdig($0.id, versjon: versjon) }
+        }.value
+        for item in mangler {
+            await Ferdigstiller.delt.gjørFerdig(item)
+            try? await Task.sleep(for: .milliseconds(30))   // slipper til rulling og trykk
+        }
+    }
 
     // MARK: De nyeste e-postene lagret på telefonen (Tor 21.12.2026)
     // «Jeg vil ha langt flere e-poster cachet … 1000 eller mer»: en kvittering fra i går var ikke lagret, fordi
@@ -3739,8 +3760,13 @@ final class MailStore: ObservableObject {
     /// E-posten er åpnet: bildene lagres nå hvis de ikke ble hentet på forhånd, så den virker uten nett
     /// neste gang. Første gang viser leseren bildene rett fra nettet.
     func lagreBilderVedApning(_ item: MailItem, _ message: Message) {
-        guard message.htmlBody != nil, !BodyDisk.hasInlinedHTML(item.id) else { return }
-        Task { await Self.storeImages(message, id: item.id) }
+        guard message.htmlBody != nil else { return }
+        Task {
+            await Self.storeImages(message, id: item.id)
+            // Fra arkiv, søk og mapper: gjøres ferdig nå, så den åpnes ferdig neste gang (Tor 23.12.2026)
+            try? await Task.sleep(for: .seconds(2))
+            await Ferdigstiller.delt.gjørFerdig(item, message)
+        }
     }
 
     /// Bildene i HTML-en lastes ned og legges inn, så e-posten aldri vises uten bilder

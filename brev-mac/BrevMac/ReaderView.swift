@@ -85,6 +85,10 @@ struct ReaderView: View {
     /// Signaturen samtalen sist ble regnet ut for (yt-brev-09)
     @State private var samtaleSignatur: Int?
     @State private var visHistorikk = false
+    /// Bestemmes når teksten vises første gang, som på iPhone: kommer det flere e-poster i samtalen etterpå, bygges
+    /// ikke teksten om mens Tor leser (Tor 23.12.2026)
+    @State private var låstSkjul: Bool?
+    private var skjulHist: Bool { (låstSkjul ?? skjulHistorikk) && !visHistorikk }
     /// «Vis original» (Tor 7.12.2026): e-posten uten Brevs rydding, på stedet eller i eget ark
     @State private var visOriginal = false
     @State private var originalArk = false
@@ -631,8 +635,12 @@ struct ReaderView: View {
 
     /// Samme knapper inne i HTML-e-posten (WKWebView ruller selv, så de må ligge i siden)
     private var svarKnapperHTML: String {
+        Self.svarKnapperHTML(item, visHistorikk: skjulHist && (message.map { Self.harHistorikk(item.id, $0) } ?? false))
+    }
+
+    static func svarKnapperHTML(_ item: MailItem, visHistorikk: Bool) -> String {
         var k: [(String, String)] = []
-        if skjulHistorikk && !visHistorikk, let message, Self.harHistorikk(item.id, message) {
+        if visHistorikk {
             k.append(("historikk", "Vis historikk"))
         }
         k.append(("svar", "↩︎ Svar"))
@@ -667,7 +675,8 @@ struct ReaderView: View {
             // Ren tekst som Brev har ryddet: «Vis original» viser teksten nøyaktig som den kom (Tor 9.12.2026)
             MacHTMLView(html: visOriginal ? Self.originalVisning(item.id, message) : medEmne(item, html),
                         bunn: (visOriginal ? MacHTMLView.originalLinje : "") + svarKnapperHTML, fullHøyde: iSamtale,
-                        skjulHistorikk: skjulHistorikk && !visHistorikk && !visOriginal, rydd: !visOriginal,
+                        skjulHistorikk: skjulHist && !visOriginal, rydd: !visOriginal,
+                        ferdigID: visOriginal ? nil : item.id,
                         onHover: { LenkeSvev.delt.lenke = $0 }) { url in
                 if url.scheme == "brev-handling" {
                     switch url.absoluteString.replacingOccurrences(of: "brev-handling:", with: "") {
@@ -693,6 +702,7 @@ struct ReaderView: View {
                 return false
             }
             .id(visOriginal)   // nytt nettvindu uten/med ryddeskriptene
+            .onAppear { if låstSkjul == nil { låstSkjul = skjulHistorikk } }
         } else if let message {
             let tekst = VStack(spacing: 0) {
                 Text(RenTekst.lenket(message.textBody ?? ""))
@@ -770,7 +780,7 @@ struct ReaderView: View {
 
     @MainActor static func visning(_ id: String, _ message: Message) -> String? {
         if let ferdig = visningCache[id] { return ferdig }
-        let html = visningsHTML(message)
+        let html = visningsHTML(id, message)
         huskVisning(id, html)
         return html
     }
@@ -792,7 +802,7 @@ struct ReaderView: View {
     /// kortet får den – da finner `visning` svaret ferdig i stedet for å bygge det i body (yt-brev-08)
     @MainActor static func forvarmVisning(_ id: String, _ message: Message) async {
         guard visningCache[id] == nil else { return }
-        let html = await Task.detached(priority: .userInitiated) { ReaderView.visningsHTML(message) }.value
+        let html = await Task.detached(priority: .userInitiated) { ReaderView.visningsHTML(id, message) }.value
         if visningCache[id] == nil { huskVisning(id, html) }
     }
 
@@ -814,8 +824,20 @@ struct ReaderView: View {
         return SitatTekst.original(message.textBody ?? "")
     }
 
-    nonisolated static func visningsHTML(_ message: Message) -> String? {
-        let html = message.htmlBody.flatMap { $0.isEmpty ? nil : $0 }
+    /// Samme HTML som leseren får, til Ferdigstiller (Tor 23.12.2026). Må gi nøyaktig det `visning` og `medEmne` gir.
+    @MainActor static func htmlTilLeseren(_ item: MailItem, _ message: Message) async -> String? {
+        let id = item.id, emne = item.subject
+        return await Task.detached(priority: .utility) { () -> String? in
+            guard let html = ReaderView.visningsHTML(id, message) else { return nil }
+            let inv = Invitation.første(i: message)
+            return Historikk.medEmne(html, emne, erInvitasjon: inv != nil, notater: inv?.notes)
+        }.value
+    }
+
+    nonisolated static func visningsHTML(_ id: String, _ message: Message) -> String? {
+        // Utgaven med bildene inni når den finnes, som på iPhone: før hentet Mac-en bildene fra nettet ved hver åpning,
+        // og teksten flyttet seg når de kom (Tor 23.12.2026)
+        let html = message.htmlBody.flatMap { $0.isEmpty ? nil : (BodyDisk.inlinedHTML(id) ?? $0) }
         let bilder = message.attachments.filter { $0.contentType.lowercased().hasPrefix("image/") }
         var brukt = Set<String>()
         var ut = html ?? ""
@@ -940,7 +962,10 @@ struct MacHTMLView: NSViewRepresentable {
     var skjulHistorikk = false
     /// Rydd historikken (Historikk.ryddJS); av for «Vis original»
     var rydd = true
-    @State private var høyde: CGFloat = 200
+    /// E-postens id når den kan være satt opp på forhånd (Ferdigstiller, Tor 23.12.2026)
+    var ferdigID: String? = nil
+    @State private var høyde: CGFloat?
+    private var høydeNøkkel: String? { ferdigID.map { HTMLHeightCache.nøkkel($0, skjul: skjulHistorikk) } }
     /// Klikk på lenke: true = håndtert her (f.eks. avmelding), false = åpnes i nettleseren
     /// Lenken musa er over (nil når den går av), så den kan vises nederst i vinduet
     var onHover: (String?) -> Void = { _ in }
@@ -951,7 +976,7 @@ struct MacHTMLView: NSViewRepresentable {
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: WKWebView, context: Context) -> CGSize? {
         guard fullHøyde else { return nil }
-        return CGSize(width: proposal.width ?? 600, height: høyde)
+        return CGSize(width: proposal.width ?? 600, height: høyde ?? høydeNøkkel.flatMap(HTMLHeightCache.get) ?? 200)
     }
 
     func makeNSView(context: Context) -> WKWebView {
@@ -986,10 +1011,12 @@ struct MacHTMLView: NSViewRepresentable {
         }
         config.userContentController.addUserScript(WKUserScript(source: Self.mørkSjekkJS, injectionTime: .atDocumentEnd,
                                                                 forMainFrameOnly: true, in: .defaultClient))
+        config.userContentController.addUserScript(WKUserScript(source: Self.klarJS, injectionTime: .atDocumentEnd,
+                                                                forMainFrameOnly: true, in: .defaultClient))
         config.userContentController.add(LenkeMottaker(context.coordinator), contentWorld: .defaultClient, name: "lenke")
-        let view = SamtaleWebView(frame: .zero, configuration: config)
+        let view = SamtaleWebView(frame: NSRect(x: 0, y: 0, width: Ferdigstiller.bredde, height: 600), configuration: config)
+        view.alphaValue = 0   // vises når teksten er ferdig satt opp (Coordinator.visNårKlar)
         view.sendRullingVidere = fullHøyde
-        context.coordinator.høyde = { h in if abs(h - høyde) > 1 { høyde = h } }
         view.navigationDelegate = context.coordinator
         view.setValue(false, forKey: "drawsBackground")
         return view
@@ -998,16 +1025,45 @@ struct MacHTMLView: NSViewRepresentable {
     func updateNSView(_ view: WKWebView, context: Context) {
         context.coordinator.onLink = onLink
         context.coordinator.onHover = onHover
+        let nøkkel = høydeNøkkel
+        context.coordinator.høyde = { h in
+            if abs(h - (høyde ?? 0)) > 1 { høyde = h }
+            if let nøkkel { HTMLHeightCache.set(nøkkel, h) }
+        }
         // Uendret siden sist: ikke bygg siden på nytt (Historikk.skjult kjører regulære uttrykk over hele
         // e-posten, og dette skjedde for hver e-post i samtalen ved hver tegning, gj-b14-02)
         let inn = Coordinator.Inn(html: html, bunn: bunn, skjul: skjulHistorikk, mørk: scheme == .dark)
         guard context.coordinator.sisteInn != inn else { return }
         context.coordinator.sisteInn = inn
-        let side = Self.wrap(html, bunn: bunn, skjul: skjulHistorikk, mørk: scheme == .dark)
+        let slutt = Self.slutt(bunn), mørk = scheme == .dark
+        let side: Data
+        if rydd, let id = ferdigID,
+           let ferdig = BodyDisk.lesFerdig(id, skjul: skjulHistorikk, versjon: Ferdigstiller.versjon, bytes: html.utf8.count,
+                                           slutt: slutt.utf8.count, mørk: mørk) {
+            side = ferdig
+        } else {
+            side = Data((Self.start(skjul: skjulHistorikk, mørk: mørk)
+                         + (skjulHistorikk ? Historikk.skjult(html) : html) + slutt).utf8)
+        }
         guard context.coordinator.loaded != side else { return }
         context.coordinator.loaded = side
-        view.loadHTMLString(side, baseURL: nil)
+        context.coordinator.last(view, side)
+        context.coordinator.startVakt(view)
     }
+
+    /// Leseren slik Ferdigstiller trenger den: samme HTML, stil og skript som her
+    static var tilFerdigstiller: Ferdigstiller.Leser {
+        .init(html: { await ReaderView.htmlTilLeseren($0, $1) },
+              ramme: { item, skjul, historikk in
+                  .init(start: start(skjul: skjul, mørk: false),
+                        slutt: slutt(ReaderView.svarKnapperHTML(item, visHistorikk: skjul && historikk)))
+              },
+              skript: [Historikk.ryddJS, Historikk.mottakereJS, ryddetLinjeJS], mål: Historikk.målJS,
+              stil: start(skjul: true, mørk: false))
+    }
+
+    /// Sier fra når ryddingen er gjort og siden er lagt ut, så e-posten kan vises
+    private static let klarJS = "requestAnimationFrame(function () { window.webkit.messageHandlers.lenke.postMessage('brev-handling:klar'); });"
 
     /// Linja nederst når e-posten vises uendret
     static let originalLinje = "<div class=\"brev-ryddet\"><span>Original, uendret</span>"
@@ -1055,7 +1111,9 @@ struct MacHTMLView: NSViewRepresentable {
     })();
     """
 
-    private static func wrap(_ html: String, bunn: String, skjul: Bool, mørk: Bool) -> String {
+    private static func slutt(_ bunn: String) -> String { bunn + "</body></html>" }
+
+    private static func start(skjul: Bool, mørk: Bool) -> String {
         let p = String(format: "%.3f", invertNivå.p)
         let c = String(format: "%.3f", invertNivå.kontrast)
         return """
@@ -1083,14 +1141,55 @@ struct MacHTMLView: NSViewRepresentable {
             filter: invert(1) contrast(\(c)) hue-rotate(180deg);
           }
           \(skjul ? Historikk.skjulCSS : "")
-        </style></head><body>\(skjul ? Historikk.skjult(html) : html)\(bunn)</body></html>
+        </style></head><body>
         """
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate {
         var onHover: (String?) -> Void = { _ in }
-        var loaded: String?
+        var loaded: Data?
         var onLink: (URL) -> Bool = { _ in false }
+
+        func last(_ web: WKWebView, _ side: Data) {
+            web.load(side, mimeType: "text/html", characterEncodingName: "utf-8", baseURL: URL(string: "about:blank")!)
+        }
+
+        // MARK: Vises først når den er ferdig ryddet og målt, som på iPhone (Tor 23.12.2026)
+        private var vist = false
+        private var vaktStartet = false
+        private var sjekker = false
+
+        /// Sikkerhetsnett: vises uansett etter ett sekund, så en treg e-post aldri blir stående tom
+        func startVakt(_ web: WKWebView) {
+            guard !vaktStartet else { return }
+            vaktStartet = true
+            Task { @MainActor [weak self, weak web] in
+                try? await Task.sleep(for: .seconds(1))
+                if let web { self?.vis(web) }
+            }
+        }
+
+        private func vis(_ web: WKWebView) {
+            guard !vist else { return }
+            vist = true
+            web.alphaValue = 1
+            if web.window != nil { Ferdigstiller.bredde = web.bounds.width }
+        }
+
+        func visNårKlar(_ web: WKWebView) {
+            guard !vist, !sjekker else { return }
+            sjekker = true
+            let bredde = web.bounds.width
+            web.evaluateJavaScript(Historikk.målJS) { [weak self, weak web] svar, _ in
+                if (web as? SamtaleWebView)?.sendRullingVidere == true, let h = svar as? Double { self?.høyde?(CGFloat(h)) }
+                Task { @MainActor [weak self, weak web] in
+                    try? await Task.sleep(for: .milliseconds(20))
+                    guard let self, let web else { return }
+                    self.sjekker = false
+                    if web.window != nil, web.bounds.width == bredde { self.vis(web) } else { self.visNårKlar(web) }
+                }
+            }
+        }
         var høyde: ((CGFloat) -> Void)?
         struct Inn: Equatable { let html: String; let bunn: String; let skjul: Bool; let mørk: Bool }
         var sisteInn: Inn?
@@ -1100,11 +1199,12 @@ struct MacHTMLView: NSViewRepresentable {
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
             guard omlastinger < 3, let loaded else { return }
             omlastinger += 1
-            webView.loadHTMLString(loaded, baseURL: nil)
+            last(webView, loaded)
         }
 
         /// Måler hele siden (skript fra appen kjører selv om e-postens egne skript er slått av)
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            visNårKlar(webView)
             guard (webView as? SamtaleWebView)?.sendRullingVidere == true else { return }
             for forsinkelse in [0.0, 0.4, 1.5] {   // bilder kan laste etterpå
                 DispatchQueue.main.asyncAfter(deadline: .now() + forsinkelse) { [weak self, weak webView] in
@@ -1429,6 +1529,10 @@ private final class LenkeMottaker: NSObject, WKScriptMessageHandler {
     init(_ mål: MacHTMLView.Coordinator) { self.mål = mål }
     func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
         let tekst = message.body as? String ?? ""
+        if tekst == "brev-handling:klar" {
+            if let web = message.webView { mål?.visNårKlar(web) }
+            return
+        }
         if tekst == "brev-handling:hoyde" {
             // Mottakerlista ble åpnet/lukket: mål høyden på nytt (Tor 7.12.2026)
             message.webView?.evaluateJavaScript(Historikk.målJS) { [weak self] svar, _ in
