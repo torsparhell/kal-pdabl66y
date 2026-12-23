@@ -113,7 +113,8 @@ actor VisningSok: Søkekilde {
             let svar = try await Self.medFrist(frist) { [self] in
                 var alle: [EksternSide] = []
                 for d in deler {
-                    let felt = Self.felt(d, høyst: høyst, iVedlegg: iVedlegg, etter: etter)
+                    // Kontoene bare til utgave 2: der står de i innholdet, ikke i adressen
+                    let felt = Self.felt(d, kontoer: ny ? kontoer : [], høyst: høyst, iVedlegg: iVedlegg, etter: etter)
                     let data = ny ? try await hent(url.appending(path: "sok"), nøkkel, kropp: try JSONEncoder().encode(felt))
                         : try await hent(Self.adresse(url, felt), nøkkel)
                     alle.append(try Self.tolk(data))
@@ -174,13 +175,16 @@ actor VisningSok: Søkekilde {
     // MARK: Rene hjelpere (testes)
 
     /// Feltene i forespørselen. Det som ikke skal finnes, datoene og vedleggsvalget står for seg: en eldre utgave ser bort fra dem
-    static func felt(_ s: MailSearchQuery, høyst: Int, iVedlegg: Bool, etter: String? = nil) -> [String: String] {
+    /// `kontoer`: bare treff fra disse (e-postkopi 1.3.0). Uten dem fylte de nyeste treffene fra de andre kontoene opp svaret når
+    /// Tor søkte bare i kasserer, og de eldre derfra kom aldri fram (23.12.2026)
+    static func felt(_ s: MailSearchQuery, kontoer: [String] = [], høyst: Int, iVedlegg: Bool, etter: String? = nil) -> [String: String] {
         var f = ["q": s.norsk, "maks": String(min(høyst, 200)), "vedlegg": iVedlegg ? "1" : "0"]
         if !s.uten.isEmpty { f["ikke"] = s.norskUten }
         if let e = s.etter { f["etter"] = String(Int(e.timeIntervalSince1970)) }
         if let e = s.før { f["foer"] = String(Int(e.timeIntervalSince1970)) }
         if s.harVedlegg { f["har"] = "1" }
         if let etter { f["for"] = etter }
+        if !kontoer.isEmpty { f["kontoer"] = kontoer.joined(separator: ",") }
         return f
     }
 
