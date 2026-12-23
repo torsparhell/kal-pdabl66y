@@ -3,23 +3,31 @@
 set -euo pipefail; H=$(cd "$(dirname "$0")/.." && pwd); pg() { su postgres -c "cd /; $1"; }
 pg "psql -Xqc 'drop database if exists stanslokal' -c 'create database stanslokal'" 2>/dev/null
 { cat <<'SQL'
-do $$ begin create role anon; create role authenticated; create role service_role bypassrls; exception when duplicate_object then null; end $$;
-create schema innsamling; create table innsamling.kalendere(rolle text, feil text, sist_ok timestamptz);
+do $$ declare x text; begin foreach x in array array['anon','authenticated','service_role','kjoring'] loop if not exists (select 1 from pg_roles where rolname = x) then execute format('create role %I', x); end if; end loop; end $$;
+SQL
+# Gjøremålene: de ekte funksjonene, mot tomme tabeller (som i tester/gjoremal/kjor.sh)
+sed '/^create role /d' "$H/tester/gjoremal/grunnlag.sql"; cat "$H"/migrasjoner/2026-12-22-gjoremal_{samme_sak,arkivert}.sql; sed '/^-- Instruksene/,$d' "$H/migrasjoner/2026-12-22-gjoremal_gjort.sql"; cat "$H/migrasjoner/2026-12-22-gjoremal_sosken.sql"
+cat <<'SQL'
+create table innsamling.kalendere(rolle text, feil text, sist_ok timestamptz);
 create table public.app_feil(id bigserial primary key, tid timestamptz, app text not null, plattform text not null, sted text not null, melding text not null, detaljer jsonb, fra_eier boolean not null default false);
 create function public.venner_mac_ledig(p_minutter integer default 40) returns boolean language sql as $$ select current_setting('p.ledig', true) = 'ja' $$;
 SQL
-cat "$H/migrasjoner/2026-12-23-venner-stans.sql"; cat <<'SQL'
+cat "$H/migrasjoner/2026-12-23-venner-stans.sql" "$H/migrasjoner/2026-12-23-venner-stans-gjoremal.sql"; cat <<'SQL'
 create function kl(min int) returns timestamptz language sql as $$ select '2026-12-23 12:00+01'::timestamptz + make_interval(mins => min) $$;
 -- ett blikk etter «min» minutter. liv: minuttet for siste livstegn i kjøringen
 create function kall(min int, t boolean, a boolean, k text, s text default 's', liv int default null) returns int language sql as $$ select public.venner_stans_oppdater(jsonb_build_array(jsonb_build_object('app', 'x', 'spor', s, 'teller', t, 'arbeid', a, 'liv', kl(liv), 'kode', k, 'tekst', 'Årsak ' || coalesce(k, '-'))), kl(min)) $$;
+create function to_ting(apper text[], k text, a boolean) returns jsonb language sql as $$ select jsonb_agg(jsonb_build_object('app', q, 'spor', 's', 'teller', k is not null, 'arbeid', a, 'liv', null, 'kode', k, 'tekst', 'Årsak')) from unnest(apper) q $$;
 do $t$
 declare n int; i int; m int;
 begin
-  -- PC-en av: 0 ved 50 minutter, én beskjed ved 60, og aldri igjen om det samme, heller ikke når årsaken skifter uten at noe har skjedd
+  -- PC-en av: 0 ved 50 minutter, ett gjøremål ved 60, og aldri igjen om det samme. Ingenting i app_feil
   for i in 0..5 loop if kall(i * 10, true, false, 'pc') <> 0 then raise exception 'AVVIK 1: for tidlig'; end if; end loop;
   if kall(60, true, false, 'pc') <> 1 then raise exception 'AVVIK 2'; end if;
-  for i in 7..40 loop if kall(i * 10, true, false, case when i > 20 then 'mac' else 'pc' end) <> 0 then raise exception 'AVVIK 3: gjentatt'; end if; end loop;
-  if (select melding from public.app_feil) <> 'Ingenting har skjedd på en time. Årsak pc' then raise exception 'AVVIK 4: %', (select melding from public.app_feil); end if;
+  for i in 7..40 loop if kall(i * 10, true, false, 'pc') <> 0 then raise exception 'AVVIK 3: gjentatt'; end if; end loop;
+  if exists (select 1 from public.app_feil) or (select count(*) <> 1 or max(t) <> 'Slå på PC-en' or max(w) <> 'Vennenes apper venter på den.' or max(note) is not null or bool_or(sorteres) from public.tasks where not done and not dropped) then raise exception 'AVVIK 4: %', (select jsonb_agg(to_jsonb(q)) from public.tasks q); end if;
+  -- PC-en er på, men nå er Macen av: gjøremålet byttes. Så blir kalenderen borte i et møte: det står. Så går det igjen: borte av seg selv
+  if kall(405, true, false, 'mac') <> 1 then raise exception 'AVVIK 4a'; end if; if (select string_agg(q.t, '|') from public.tasks q) is distinct from 'Åpne MacBooken og sett på strøm' then raise exception 'AVVIK 4b: %', (select string_agg(q.t, '|') from public.tasks q); end if;
+  perform kall(406, false, false, null); if (select count(*) from public.tasks) <> 1 then raise exception 'AVVIK 4c: borte mens vi ikke vet'; end if; perform kall(407, false, true, null); if exists (select 1 from public.tasks) or exists (select 1 from public.venner_stans_gjoremal) then raise exception 'AVVIK 4d: ikke fjernet'; end if;
   -- arbeid, så ny stans av samme slag: ny beskjed etter en ny time
   perform kall(410, false, true, null); for i in 42..46 loop if kall(i * 10, true, false, 'pc') <> 0 then raise exception 'AVVIK 5'; end if; end loop; if kall(470, true, false, 'pc') <> 1 then raise exception 'AVVIK 6'; end if;
   -- fem feilede runder over tre timer: 26 minutter arbeid og ti minutter pause om og om igjen. Ingen beskjed
@@ -35,12 +43,22 @@ begin
   delete from public.venner_stans; perform kall(0, true, false, 'mac'); for i in 1..4 loop perform kall(i * 10, true, false, 'mac'); end loop; for i in 5..20 loop if kall(i * 10, false, false, null) <> 0 then raise exception 'AVVIK 7'; end if; end loop;
   if kall(210, true, false, 'mac') <> 0 or kall(220, true, false, 'mac') <> 1 then raise exception 'AVVIK 8'; end if;
   -- feiler det likt igjen etter nytt arbeid, er det samme stans. En annen årsak er en ny
-  delete from public.venner_stans; for i in 0..6 loop n := kall(i * 10, true, false, 'feil'); end loop; if n <> 1 then raise exception 'AVVIK 9'; end if;
+  delete from public.venner_stans; for i in 0..6 loop n := kall(i * 10, true, false, 'feil'); end loop; if n <> 1 then raise exception 'AVVIK 9'; end if; if not exists (select 1 from public.app_feil where melding = 'Ingenting har skjedd på en time. Årsak feil') or exists (select 1 from public.tasks where not done and not dropped) then raise exception 'AVVIK 9b: feil Claude skal rette, er ikke et gjøremål'; end if;
   perform kall(70, false, true, null); for i in 8..20 loop if kall(i * 10, true, false, 'feil') <> 0 then raise exception 'AVVIK 10'; end if; end loop; if kall(210, true, false, 'kvote') <> 1 then raise exception 'AVVIK 11'; end if;
   -- framdrift (nytt spor) begynner på nytt, tomt rydder, og lange hull teller høyst et kvarter
   if kall(220, true, false, 'kvote', 's2') <> 0 then raise exception 'AVVIK 12a'; end if; if (select minutter <> 0 or meldt is not null from public.venner_stans) then raise exception 'AVVIK 12'; end if;
   perform kall(900, true, false, 'pc', 's2'); if (select minutter from public.venner_stans) <> 15 then raise exception 'AVVIK 13'; end if;
   perform public.venner_stans_oppdater('[]'); if exists (select 1 from public.venner_stans) then raise exception 'AVVIK 14'; end if;
+  -- to apper venter på den samme PC-en: ett gjøremål, og det står til begge går. Krysset av for hånd: ikke igjen før det stopper på nytt
+  delete from public.venner_stans; delete from public.tasks; delete from public.venner_stans_gjoremal;
+  for i in 0..6 loop perform public.venner_stans_oppdater(to_ting('{x,y}', 'pc', false), kl(i * 10)); end loop; if (select count(*) from public.tasks) <> 1 then raise exception 'AVVIK 20'; end if;
+  perform public.venner_stans_oppdater(to_ting('{y}', 'pc', false), kl(70)); if (select count(*) from public.tasks) <> 1 then raise exception 'AVVIK 21'; end if; update public.tasks set done = true, done_at = now();
+  for i in 8..20 loop perform public.venner_stans_oppdater(to_ting('{y}', 'pc', false), kl(i * 10)); end loop; if (select count(*) from public.tasks) <> 1 then raise exception 'AVVIK 22: laget igjen'; end if;
+  perform public.venner_stans_oppdater(to_ting('{y}', null, true), kl(210)); if (select count(*) from public.tasks where done) <> 1 then raise exception 'AVVIK 23: det han har gjort, er borte'; end if;
+  for i in 22..28 loop perform public.venner_stans_oppdater(to_ting('{y}', 'pc', false), kl(i * 10)); end loop; if (select count(*) <> 1 or max(note) is not null from public.tasks where not done) then raise exception 'AVVIK 24: ny stans, nytt gjøremål uten ekstra tekst'; end if;
+  -- fantes det fra før, er det Tors, og røres ikke
+  delete from public.venner_stans; delete from public.tasks; delete from public.venner_stans_gjoremal; insert into public.tasks(id, t, origin) values ('tors', 'Slå på PC-en', 'app'); for i in 0..6 loop perform public.venner_stans_oppdater(to_ting('{y}', 'pc', false), kl(i * 10)); end loop; perform public.venner_stans_oppdater('[]', kl(80));
+  if (select string_agg(id, ',') from public.tasks) is distinct from 'tors' then raise exception 'AVVIK 25'; end if;
   if public.venner_kalender() <> 'svarer_ikke' then raise exception 'AVVIK 15'; end if; insert into innsamling.kalendere values ('tor', null, now()); if public.venner_kalender() <> 'mote' then raise exception 'AVVIK 16'; end if;
   update innsamling.kalendere set sist_ok = now() - interval '2 hours'; if public.venner_kalender() <> 'svarer_ikke' then raise exception 'AVVIK 17'; end if; perform set_config('p.ledig', 'ja', true); if public.venner_kalender() <> 'ledig' then raise exception 'AVVIK 18'; end if;
   if has_function_privilege('anon', 'public.venner_stans_oppdater(jsonb,timestamptz)', 'execute') or has_table_privilege('anon', 'public.venner_stans', 'select') then raise exception 'AVVIK 19'; end if;

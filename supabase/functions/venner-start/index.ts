@@ -59,7 +59,7 @@ async function start(plattform: string): Promise<string> {
 }
 // Har et ønske eller en bestilling ikke gitt livstegn på én time, får Tor vite det og hvorfor (stans.ts, venner_stans i databasen). Bare en beskjed.
 async function kjoring(plattform: string): Promise<Kjoring> {
-  const tom: Kjoring = { finnes: false, arbeid: [], ko: [] };
+  const tom: Kjoring = { finnes: false, arbeid: [], smatt: [], ko: [] };
   const r = await gh(`workflows/${WF[plattform]}/runs?per_page=10`);
   if (!r.ok) return { ...tom, feil: r.status };
   const alle = ((await r.json()).workflow_runs ?? []) as { id: number; status: string; created_at: string; updated_at: string }[];
@@ -82,7 +82,7 @@ async function stans(startet: Record<string, string>) {
   const ting = (await r.json()) as Ting[];
   let dommer: unknown[] = [];
   if (ting.length) {
-    const alle = Object.fromEntries(await Promise.all(Object.keys(WF).map(async (p) => [p, await kjoring(p).catch(() => ({ finnes: false, arbeid: [], ko: [], feil: 504 }))] as const)));
+    const alle = Object.fromEntries(await Promise.all(Object.keys(WF).map(async (p) => [p, await kjoring(p).catch(() => ({ finnes: false, arbeid: [], smatt: [], ko: [], feil: 504 }))] as const)));
     const k = await db.rpc("venner_kalender");
     const kal: Kalender = !k.error && ["ledig", "mote"].includes(k.data) ? k.data : "svarer_ikke";
     dommer = ting.map((t) => vurder(t, alle, kal, startet[t.plattform] ?? ""));
