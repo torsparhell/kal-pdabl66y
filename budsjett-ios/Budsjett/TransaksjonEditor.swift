@@ -264,6 +264,8 @@ struct KategoriVelger: View {
     @Environment(\.dismiss) var dismiss
     @Binding var valg: KategoriValg
     let kontoId: String?
+    /// Kategorien Claude tror kjøpet hører i – øverst i lista
+    var forslag: String? = nil
     @State var sok = ""
 
     private func tilgjengelig(_ id: String) -> Double? { store.alleKategorierIBudsjett.first { $0.id == id }?.tilgjengelig }
@@ -274,6 +276,9 @@ struct KategoriVelger: View {
                 Section {
                     rad(.kategori(inn.id), "Inntekt – klar til fordeling", nil)
                 }
+            }
+            if sok.isEmpty, let forslag, let navn = store.kategoriNavn(forslag) {
+                Section("Forslag") { rad(.kategori(forslag), navn, tilgjengelig(forslag)) }
             }
             ForEach(store.valgbareGrupper) { par in
                 let treff = par.kategorier.filter { sok.isEmpty || $0.navn.localizedCaseInsensitiveContains(sok) }

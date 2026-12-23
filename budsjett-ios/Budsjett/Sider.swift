@@ -1,0 +1,384 @@
+import SwiftUI
+
+// Kategorisiden (posteringene) og inntektssiden – de samme på iPhone og Mac (Tor 23.12.2026).
+// Fila er delt med Mac-appen, så ingen UIKit her uten #if os(iOS).
+
+struct Inntekt: Decodable, Identifiable, Hashable {
+    var id: String; var navn: String; var dato: String; var belop: Double; var fast: Bool
+}
+struct VentetInntekt: Decodable, Identifiable, Hashable {
+    var navn: String; var dag: Int; var belop: Double
+    var id: String { navn }
+}
+struct Inntekter: Decodable {
+    var mottatt: [Inntekt]; var ikke_med: [Inntekt]; var ventes: [VentetInntekt]
+
+    /// Linja under «Klar til fordeling»: har de faste inntektene kommet?
+    var status: (tekst: String, kommet: Bool)? {
+        if let v = ventes.first { return ("Venter på \(v.navn), ca. \(v.dag).", false) }
+        if let s = mottatt.filter(\.fast).map(\.dato).max() { return ("Lønn kommet \(Fmt.kortDato(s))", true) }
+        if let s = mottatt.map(\.dato).max() { return ("Sist inntekt \(Fmt.kortDato(s))", true) }
+        return ("Ingen inntekt ennå", false)
+    }
+}
+private struct FordelBelop: Decodable { var belop: Double }
+private struct FlyttSvar: Decodable { var forslag: [String: String] }
+
+// MARK: - Fordel-knappen
+
+/// Delt knapp: trykk på beløpet fordeler med en gang, pila åpner de andre valgene.
+struct FordelKnapp: View {
+    @EnvironmentObject var store: Store
+    let kategori: BudsjettKategori
+    var skrivBelop: (() -> Void)? = nil
+    var flyttPenger: () -> Void
+    @State private var forslag: Double?
+    @State private var henter = true
+
+    /// Regnestykket uten nett: målet fylt og ingen under null
+    private var lokalt: Double {
+        kategori.fordelt + max(0, kategori.mal_behov ?? 0, kategori.spesial == nil ? -kategori.tilgjengelig : 0)
+    }
+    private var belop: Double { forslag ?? lokalt }
+    private var ferdig: Bool { abs(belop - kategori.fordelt) < 0.005 }
+
+    var body: some View {
+        HStack(spacing: 2) {
+            Button { fordel(belop) } label: {
+                HStack(spacing: 6) {
+                    if henter { ProgressView().controlSize(.small) }
+                    else { Image(systemName: ferdig ? "checkmark" : "wand.and.stars") }
+                    Text(henter ? "Fordel" : "\(ferdig ? "Fordelt" : "Fordel") \(Fmt.kolonne(belop))").monospacedDigit()
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(henter || ferdig)
+            Menu {
+                if let s = kategori.snitt12, s > 0.5 { Button("Snitt 12 måneder  \(Fmt.kolonne(s))") { fordel(s) } }
+                if let skrivBelop { Button("Skriv beløp", systemImage: "keyboard") { skrivBelop() } }
+                Button("Flytt penger", systemImage: "arrow.left.arrow.right") { flyttPenger() }
+                Button("Nullstill", systemImage: "arrow.counterclockwise") { fordel(0) }
+            } label: { Image(systemName: "chevron.down").frame(width: 24) }
+            .menuStyle(.button)
+            .buttonStyle(.borderedProminent)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .accessibilityLabel("Andre valg")
+        }
+        .task(id: "\(kategori.id)\(store.manedIso)\(kategori.aktivitet)\(kategori.mal_belop ?? 0)") { await hent() }
+    }
+
+    private func hent() async {
+        henter = true
+        // Uten svar brukes regnestykket, så knappen alltid virker
+        forslag = try? await API.shared.hent(FordelBelop.self, "fordel_belop", ["maned": store.manedIso, "kategori_id": kategori.id]).belop
+        henter = false
+    }
+
+    private func fordel(_ ny: Double) {
+        let for_ = kategori.fordelt, id = kategori.id, maned = store.manedIso, s = store
+        guard abs(ny - for_) > 0.004 else { return }
+        Task {
+            await s.fordel(id, ny, maned: maned)
+            s.tilbyAngre("\(kategori.navn): fordelt \(Fmt.kolonne(ny))", angre: { await s.fordel(id, for_, maned: maned) })
+        }
+    }
+}
+
+// MARK: - Posteringene i en kategori
+
+struct KategoriPosteringer<Topp: View>: View {
+    @EnvironmentObject var store: Store
+    let kategori: BudsjettKategori
+    var sok: String = ""
+    @Binding var velger: Bool
+    var rediger: (Transaksjon) -> Void
+    @ViewBuilder var topp: () -> Topp
+
+    @State private var transaksjoner: [Transaksjon] = []
+    @State private var forslag: [String: String] = [:]
+    @State private var valgte: Set<String> = []
+    @State private var apen: Transaksjon?
+    @State private var valg: KategoriValg = .ingen
+    @State private var flyttValgte = false
+
+    private var synlige: [Transaksjon] {
+        transaksjoner.filter { t in !store.slettet.contains(t.id) && (sok.isEmpty || t.tittel.localizedCaseInsensitiveContains(sok)) }
+    }
+
+    var body: some View {
+        List {
+            Section {
+                topp().listRowSeparator(.hidden)
+                if velger {
+                    HStack {
+                        Menu(valgte.isEmpty ? "Merk kjøp" : "Flytt \(valgte.count) til") { kategoriValg { flytt(Array(valgte), til: $0) } }
+                            .disabled(valgte.isEmpty)
+                        Spacer()
+                        Button("Avbryt") { velger = false; valgte = [] }.buttonStyle(.borderless)
+                    }
+                }
+            }
+            Section {
+                if synlige.isEmpty { Text("Ingen transaksjoner").foregroundStyle(.secondary) }
+                ForEach(synlige) { t in rad(t) }
+            }
+        }
+        .listStyle(.plain)
+        .task(id: "\(kategori.id)\(store.manedIso)\(kategori.aktivitet)") { await last() }
+        .onChange(of: store.transaksjonerEndret) { Task { await last() } }
+        #if os(iOS)
+        .navigationDestination(item: $apen) { t in
+            KategoriVelger(valg: $valg, kontoId: nil, forslag: forslag[t.id])
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { rediger(t) } label: { Label("Rediger kjøpet", systemImage: "pencil") }
+                    }
+                }
+        }
+        .onChange(of: valg) { _, ny in
+            guard let t = apen, case .kategori(let id) = ny, id != kategori.id else { return }
+            flytt([t.id], til: id)
+        }
+        #endif
+    }
+
+    private func rad(_ t: Transaksjon) -> some View {
+        let delt = !(t.deler ?? []).isEmpty
+        return HStack(spacing: 8) {
+            if velger {
+                Image(systemName: valgte.contains(t.id) ? "checkmark.circle.fill" : "circle").foregroundStyle(.tint)
+            }
+            Text(String(Int(t.dato.suffix(2)) ?? 0)).foregroundStyle(.secondary).monospacedDigit().frame(width: 22, alignment: .leading)
+            Text(t.tittel).frame(maxWidth: .infinity, alignment: .leading)
+            if !velger && !delt {
+                if let til = forslag[t.id], let navn = store.kategoriNavn(til) {
+                    Button(navn) { flytt([t.id], til: til) }
+                        .buttonStyle(.bordered).controlSize(.mini)
+                        .accessibilityLabel("Flytt til \(navn)")
+                } else {
+                    #if os(iOS)
+                    Image(systemName: "folder").foregroundStyle(.secondary).accessibilityLabel("Flytt")
+                    #else
+                    Menu { kategoriValg { flytt([t.id], til: $0) } } label: { Image(systemName: "folder") }
+                        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    #endif
+                }
+            }
+            Text(t.belop > 0 ? "+\(Fmt.kolonne(t.belop))" : Fmt.kolonne(-t.belop))
+                .monospacedDigit().foregroundStyle(t.belop > 0 ? Color.green : Color.primary)
+                .frame(minWidth: 52, alignment: .trailing)
+        }
+        .font(.subheadline)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if velger {
+                if delt { return }
+                if valgte.contains(t.id) { valgte.remove(t.id) } else { valgte.insert(t.id) }
+            } else {
+                #if os(iOS)
+                if delt { rediger(t) } else { valg = .kategori(kategori.id); apen = t }
+                #endif
+            }
+        }
+        .contextMenu { Button("Rediger", systemImage: "pencil") { rediger(t) } }
+        .accessibilityAction(named: "Rediger") { rediger(t) }
+    }
+
+    @ViewBuilder private func kategoriValg(_ velg: @escaping (String) -> Void) -> some View {
+        ForEach(store.valgbareGrupper) { par in
+            Section(par.gruppe.navn) {
+                ForEach(par.kategorier.filter { $0.id != kategori.id }) { k in Button(k.navn) { velg(k.id) } }
+            }
+        }
+    }
+
+    private func flytt(_ ids: [String], til: String) {
+        let fra = kategori.id, s = store, navn = s.kategoriNavn(til) ?? "annen kategori"
+        transaksjoner.removeAll { ids.contains($0.id) }
+        valgte = []; velger = false
+        Task {
+            await s.settKategori(ids, til)
+            s.tilbyAngre("Flyttet til \(navn)", angre: {
+                await s.settKategori(ids, fra)
+                await s.last()
+            })
+            await s.last()
+        }
+    }
+
+    private func last() async {
+        // Feilet hentingen, beholdes forrige liste (feilen vises)
+        if let l = await store.transaksjoner(["kategori_id": kategori.id, "maned": store.manedIso]) { transaksjoner = l }
+        // Forslagene kommer etterpå og er bare pynt på lista: uten svar vises mappeikonet
+        if let f = try? await API.shared.hent(FlyttSvar.self, "flytt_forslag", ["maned": store.manedIso, "kategori_id": kategori.id]) {
+            forslag = f.forslag
+        }
+    }
+}
+
+// MARK: - Inntekter
+
+struct InntekterView: View {
+    @EnvironmentObject var store: Store
+    let maned: Date
+    @State private var data: Inntekter?
+
+    private var manedIso: String { Fmt.iso(maned) }
+    private var erNa: Bool { manedIso >= Fmt.iso(Date().forsteIManed) }
+
+    var body: some View {
+        List {
+            if let d = data {
+                Section {
+                    VStack(alignment: .leading) {
+                        Text(Fmt.belop(d.mottatt.reduce(0) { $0 + $1.belop })).font(.title.bold()).monospacedDigit().foregroundStyle(.green)
+                        Text("teller i budsjettet").foregroundStyle(.secondary)
+                    }
+                }
+                if erNa { banken }
+                let faste = d.mottatt.filter(\.fast)
+                if !faste.isEmpty || !d.ventes.isEmpty {
+                    Section("Faste inntekter") {
+                        ForEach(faste) { i in rad(i, merke: "checkmark.circle.fill", under: "\(Fmt.kortDato(i.dato)) · tatt med") }
+                        ForEach(d.ventes) { v in
+                            HStack {
+                                Image(systemName: "clock").foregroundStyle(.secondary)
+                                VStack(alignment: .leading) {
+                                    Text(v.navn)
+                                    Text("ventes ca. \(v.dag).").font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Text(Fmt.kolonne(v.belop)).monospacedDigit().foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+                if !d.ikke_med.isEmpty {
+                    Section("Ikke tatt med") {
+                        ForEach(d.ikke_med) { i in
+                            HStack {
+                                VStack(alignment: .leading) {
+                                    Text(i.navn).foregroundStyle(.orange)
+                                    Text("\(Fmt.kortDato(i.dato)) · \(Fmt.kolonne(i.belop))").font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                                }
+                                Spacer()
+                                Button("Ta med") { taMed(i) }.buttonStyle(.bordered).controlSize(.small)
+                                    .disabled(store.inntektKategori == nil)
+                            }
+                        }
+                    }
+                }
+                let andre = d.mottatt.filter { !$0.fast }
+                if !andre.isEmpty {
+                    Section("Andre") { ForEach(andre) { i in rad(i, merke: nil, under: Fmt.kortDato(i.dato)) } }
+                }
+                Section {
+                    NavigationLink("Forrige måned") { InntekterView(maned: maned.leggTilManeder(-1)) }
+                    if let a = store.oversikt?.pengealder { LabeledContent("Pengealder", value: "\(a) dager") }
+                }
+            }
+        }
+        .overlay { if data == nil { ProgressView() } }
+        .navigationTitle("Inntekter \(Fmt.manedNavn(maned).lowercased())")
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button { Task { await store.synk(); await last() } } label: {
+                    if store.synker { ProgressView() } else { Label("Hent fra banken", systemImage: "arrow.clockwise") }
+                }
+            }
+        }
+        .task(id: store.transaksjonerEndret) { await last() }
+    }
+
+    /// Hva appen tror står i banken: bankens siste tall, og appens eget når de ikke stemmer
+    private var banken: some View {
+        let kontoer = store.oversikt?.kontoer ?? []
+        return Section("I banken") {
+            ForEach(kontoer) { k in
+                #if os(iOS)
+                NavigationLink { KontoView(konto: k) } label: { kontoRad(k) }
+                #else
+                kontoRad(k)
+                #endif
+            }
+        }
+    }
+
+    private func kontoRad(_ k: Konto) -> some View {
+        HStack {
+            VStack(alignment: .leading) {
+                Text(k.navn)
+                if let t = k.saldo_tid { Text("hentet \(Self.tid(t))").font(.caption).foregroundStyle(.secondary) }
+                if let b = k.saldo_bank, abs(b - k.saldo) > 0.5 {
+                    Text("Appen: \(Fmt.kolonne(k.saldo))").font(.caption).foregroundStyle(.orange).monospacedDigit()
+                }
+            }
+            Spacer()
+            Text(Fmt.kolonne(k.saldo_bank ?? k.saldo)).monospacedDigit()
+        }
+    }
+
+    /// «05:50» i dag, ellers «21. des.»
+    static func tid(_ s: String) -> String {
+        let les = ISO8601DateFormatter()
+        les.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        // Basen gir seks desimaler, leseren tar tre
+        let kort = s.replacingOccurrences(of: #"(\.\d{3})\d+"#, with: "$1", options: .regularExpression)
+        guard let d = les.date(from: kort) ?? ISO8601DateFormatter().date(from: s) else { return Fmt.kortDato(s) }
+        if Calendar.current.isDateInToday(d) { return d.formatted(.dateTime.hour().minute().locale(Locale(identifier: "nb_NO"))) }
+        return Fmt.kortDato(Fmt.iso(d))
+    }
+
+    private func rad(_ i: Inntekt, merke: String?, under: String) -> some View {
+        HStack {
+            if let merke { Image(systemName: merke).foregroundStyle(.green) }
+            VStack(alignment: .leading) {
+                Text(i.navn)
+                Text(under).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Text(Fmt.kolonne(i.belop)).monospacedDigit()
+        }
+    }
+
+    private func taMed(_ i: Inntekt) {
+        guard let inn = store.inntektKategori?.id else { return }
+        let s = store
+        Task {
+            await s.settKategori([i.id], inn)
+            s.tilbyAngre("Tatt med i budsjettet", angre: { await s.settKategori([i.id], nil); await s.last(); await last() })
+            await s.last(); await last()
+        }
+    }
+
+    private func last() async {
+        do { data = try await API.shared.hent(Inntekter.self, "inntekter", ["maned": manedIso]) }
+        catch { store.vis(error) }
+    }
+}
+
+/// Linja om lønna under «Klar til fordeling»
+struct InntektStatus: View {
+    @EnvironmentObject var store: Store
+    @State private var data: Inntekter?
+    var body: some View {
+        HStack(spacing: 5) {
+            if let s = data?.status {
+                Image(systemName: s.kommet ? "checkmark.circle.fill" : "clock")
+                Text(s.tekst)
+            } else {
+                Text("Inntekter")
+            }
+        }
+        .font(.subheadline)
+        .foregroundStyle(data?.status?.kommet == true ? Color.green : Color.secondary)
+        .task(id: "\(store.manedIso)\(store.oversikt?.inntekt_maned ?? 0)") {
+            data = try? await API.shared.hent(Inntekter.self, "inntekter", ["maned": store.manedIso])
+        }
+    }
+}

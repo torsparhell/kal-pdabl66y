@@ -7,7 +7,12 @@ struct KategoriDetalj: View {
     let kategoriId: String
     @State var fordeltTekst = ""
     @FocusState var fokus: Bool
-    @State var transaksjoner: [Transaksjon] = []
+    @State private var sok = ""
+    @State private var velger = false
+    @State private var visFelt = false
+    @State private var visMal = false
+    @State private var visUndergrupper = false
+    @State private var visFlytt = false
     @State var redigerer: Transaksjon?
     @State var lagret = 0
     /// Det feltet viste før Tor skrev, beløpet bak og måneden det gjelder. Bare det han faktisk har skrevet lagres, og i
@@ -23,104 +28,71 @@ struct KategoriDetalj: View {
     var body: some View {
         NavigationStack {
             if let k {
-                Form {
-                    Section {
-                        LabeledContent("Tilgjengelig") {
-                            Text(Fmt.belop(k.tilgjengelig)).monospacedDigit().fontWeight(.semibold)
-                                .foregroundStyle(k.status == .null ? Color.primary : k.status.farge)
+                KategoriPosteringer(kategori: k, sok: sok, velger: $velger, rediger: { redigerer = $0 }) { topp(k) }
+                    .navigationTitle(k.navn)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .searchable(text: $sok, prompt: "Søk")
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Ferdig") { lagreHvisEndret(k); dismiss() }
                         }
-                        HStack {
-                            Text("Fordelt i \(Fmt.manedNavn(store.maned).lowercased())")
-                            Spacer()
-                            TextField("0", text: $fordeltTekst)
-                                .keyboardType(.numbersAndPunctuation)
-                                .multilineTextAlignment(.trailing)
-                                .monospacedDigit()
-                                .focused($fokus)
-                                .submitLabel(.done)
-                                .onSubmit { fokus = false }
-                                .frame(maxWidth: 140)
-                        }
-                        LabeledContent("Aktivitet", value: Fmt.belop(k.aktivitet))
-                            .monospacedDigit()
-                    } footer: {
-                        Text("Skriv «+500» for å legge til 500 kr.")
-                    }
-
-                    let hurtig = hurtigvalg(k)
-                    if !hurtig.isEmpty {
-                        Section("Hurtigvalg") {
-                            ForEach(hurtig) { h in
-                                Button {
-                                    // Arket lukkes med en gang; lagringen går i bakgrunnen (før hang arket til nettet svarte).
-                                    let s = store
-                                    lagret += 1
-                                    oppdaterTekst()   // hurtigvalget gjelder, ikke noe halvskrevet i feltet
-                                    dismiss()
-                                    Task { await s.fordel(k.id, h.belop) }
-                                } label: {
-                                    LabeledContent(h.tittel, value: Fmt.belop(h.belop))
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Menu {
+                                if k.spesial == nil {
+                                    Button("Mål: \(malTekst(k))", systemImage: "target") { visMal = true }
                                 }
-                            }
+                                if k.navn == "Diverse" {
+                                    Button("Undergrupper i Diverse", systemImage: "square.stack.3d.down.right") { visUndergrupper = true }
+                                }
+                                Button("Velg flere", systemImage: "checklist") { velger = true }
+                            } label: { Image(systemName: "ellipsis") }
+                                .accessibilityLabel("Flere valg")
+                        }
+                        ToolbarItemGroup(placement: .keyboard) {
+                            Spacer()
+                            Button("Lagre") { fokus = false }
                         }
                     }
-
-                    Section {
-                        NavigationLink { FlyttPenger(kategori: k) } label: { Label("Flytt penger", systemImage: "arrow.left.arrow.right") }
-                        if k.navn == "Diverse" {
-                            NavigationLink { UndergrupperView() } label: { Label("Undergrupper i Diverse", systemImage: "square.stack.3d.down.right") }
-                        }
-                        if k.spesial == nil {
-                            NavigationLink { MalEditor(kategoriId: k.id) } label: {
-                                LabeledContent {
-                                    Text(malTekst(k)).foregroundStyle(.secondary)
-                                } label: { Label("Mål", systemImage: "target") }
-                            }
-                        }
+                    .navigationDestination(isPresented: $visMal) { MalEditor(kategoriId: k.id) }
+                    .navigationDestination(isPresented: $visUndergrupper) { UndergrupperView() }
+                    .navigationDestination(isPresented: $visFlytt) { FlyttPenger(kategori: k) }
+                    .onAppear { if !skrevet { oppdaterTekst() } }
+                    // Fordelt endret av noe annet enn feltet (flytting, Fordel-knappen, ferske tall)
+                    .onChange(of: k.fordelt) { if !skrevet { oppdaterTekst() } }
+                    // Måneden byttes mens panelet står åpent (indre skjerm): det skrevne lagres i måneden det ble skrevet i
+                    .onChange(of: store.manedIso) { lagreHvisEndret(k); oppdaterTekst() }
+                    // Autolagring: beløpet lagres når feltet mister fokus, når arket sveipes ned og ved appbytte (gk-budsjett-06)
+                    .onChange(of: fokus) { gammel, ny in if gammel && !ny { lagreHvisEndret(k) } }
+                    .lagreVedBortgang { lagreHvisEndret(k) }
+                    .sheet(item: $redigerer, onDismiss: { Task { await store.last() } }) { t in
+                        TransaksjonEditor(eksisterende: t, kontoId: t.konto_id).feilBannerIArk()
                     }
-
-                    if let notat = k.notat, !notat.isEmpty {
-                        Section("Notat") { Text(notat).foregroundStyle(.secondary) }
-                    }
-
-                    Section("Denne måneden") {
-                        if transaksjoner.isEmpty {
-                            Text("Ingen transaksjoner").foregroundStyle(.secondary)
-                        }
-                        ForEach(transaksjoner.filter { !store.slettet.contains($0.id) }) { t in
-                            Button { redigerer = t } label: { TransaksjonRad(t: t, visKonto: true) }
-                                .buttonStyle(.plain)
-                        }
-                    }
-                }
-                .navigationTitle(k.navn)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Ferdig") { lagreHvisEndret(k); dismiss() }
-                    }
-                    ToolbarItemGroup(placement: .keyboard) {
-                        Spacer()
-                        Button("Lagre") { fokus = false }
-                    }
-                }
-                .onAppear { if !skrevet { oppdaterTekst() } }
-                // Fordelt endret av noe annet enn feltet (flytting, hurtigvalg, fordel automatisk, ferske tall)
-                .onChange(of: k.fordelt) { if !skrevet { oppdaterTekst() } }
-                // Måneden byttes mens panelet står åpent (indre skjerm): det skrevne lagres i måneden det ble skrevet i
-                .onChange(of: store.manedIso) { lagreHvisEndret(k); oppdaterTekst() }
-                // Autolagring: beløpet lagres når feltet mister fokus, når arket sveipes ned og ved appbytte (gk-budsjett-06)
-                .onChange(of: fokus) { gammel, ny in if gammel && !ny { lagreHvisEndret(k) } }
-                .lagreVedBortgang { lagreHvisEndret(k) }
-                .task(id: store.manedIso) { await lastTransaksjoner() }
-                .sheet(item: $redigerer, onDismiss: { Task { await store.last() } }) { t in
-                    TransaksjonEditor(eksisterende: t, kontoId: t.konto_id).feilBannerIArk()
-                }
-                .sensoryFeedback(.success, trigger: lagret)
-                .onChange(of: store.transaksjonerEndret) { Task { await lastTransaksjoner() } }
+                    .sensoryFeedback(.success, trigger: lagret)
+                    .angreBoble()
             } else {
                 ProgressView()
             }
+        }
+    }
+
+    @ViewBuilder private func topp(_ k: BudsjettKategori) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("\(Fmt.manedNavn(store.maned)) · brukt \(Fmt.kolonne(-k.aktivitet)) · igjen \(Fmt.kolonne(k.tilgjengelig))")
+                .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+            FordelKnapp(kategori: k, skrivBelop: { visFelt = true; fokus = true }, flyttPenger: { visFlytt = true })
+            if visFelt {
+                HStack {
+                    Text("Fordelt")
+                    TextField("0", text: $fordeltTekst)
+                        .keyboardType(.numbersAndPunctuation)
+                        .multilineTextAlignment(.trailing)
+                        .monospacedDigit()
+                        .focused($fokus)
+                        .submitLabel(.done)
+                        .onSubmit { fokus = false }
+                }
+            }
+            if let notat = k.notat, !notat.isEmpty { Text(notat).font(.subheadline).foregroundStyle(.secondary) }
         }
     }
 
@@ -144,22 +116,6 @@ struct KategoriDetalj: View {
         lagret += 1
         let s = store
         Task { await s.fordel(k.id, v, maned: maned); if !skrevet { oppdaterTekst() } }
-    }
-
-    private func lastTransaksjoner() async {
-        // Feilet hentingen, beholdes forrige liste (feilen vises).
-        if let l = await store.transaksjoner(["kategori_id": kategoriId, "maned": store.manedIso]) { transaksjoner = l }
-    }
-
-    struct Hurtig: Identifiable { let tittel: String; let belop: Double; var id: String { tittel } }
-    private func hurtigvalg(_ k: BudsjettKategori) -> [Hurtig] {
-        var v: [Hurtig] = []
-        if let b = k.mal_behov, b > 0.5 { v.append(Hurtig(tittel: "Fyll målet", belop: k.fordelt + b)) }
-        if let s = k.snitt12, s > 0.5, abs(s - k.fordelt) > 0.5 { v.append(Hurtig(tittel: "Snitt siste 12 mnd", belop: s)) }
-        if k.tilgjengelig < -0.5 { v.append(Hurtig(tittel: "Dekk overforbruket", belop: k.fordelt - k.tilgjengelig)) }
-        if k.aktivitet < -0.5 && abs(-k.aktivitet - k.fordelt) > 0.5 { v.append(Hurtig(tittel: "Brukt denne måneden", belop: -k.aktivitet)) }
-        if abs(k.fordelt) > 0.5 { v.append(Hurtig(tittel: "Nullstill", belop: 0)) }
-        return v
     }
 
     private func malTekst(_ k: BudsjettKategori) -> String {

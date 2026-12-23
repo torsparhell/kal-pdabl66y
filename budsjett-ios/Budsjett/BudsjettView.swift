@@ -118,7 +118,12 @@ struct BudsjettView: View {
                     }
                 }
                 Section {
-                    KlarTilFordeling(belop: store.oversikt?.klar_til_fordeling ?? 0, pengealder: store.oversikt?.pengealder)
+                    NavigationLink { InntekterView(maned: store.maned) } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            KlarTilFordeling(belop: store.oversikt?.klar_til_fordeling ?? 0)
+                            InntektStatus()
+                        }
+                    }
                         .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 12))
                         .listRowSeparator(.hidden)
                     // Kolonnetitlene er første rad i lista, ikke en egen linje som tar plass (Tor 30.11.2026)
@@ -176,7 +181,7 @@ struct BudsjettView: View {
             .sheet(item: Binding(get: { bredde == .regular ? nil : valgt }, set: { valgt = $0 })) { k in
                 KategoriDetalj(kategoriId: k.id)
                     .feilBannerIArk()
-                    .presentationDetents([.medium, .large])
+                    .presentationDetents([.large])
                     .presentationDragIndicator(.visible)
             }
             .inspector(isPresented: Binding(get: { bredde == .regular && valgt != nil }, set: { if !$0 { valgt = nil } })) {
@@ -301,7 +306,6 @@ struct RegnearkRad: View {
 
 struct KlarTilFordeling: View {
     let belop: Double
-    let pengealder: Int?
     // En rolig linje under tittelen, ikke et helfarget felt (Tor 30.11.2026)
     var body: some View {
         let farge: Color = belop < -0.5 ? .orange : (belop > 0.5 ? .green : .secondary)
@@ -315,9 +319,6 @@ struct KlarTilFordeling: View {
                 .foregroundStyle(farge)
                 .contentTransition(.numericText(value: belop))
             Spacer()
-            if let a = pengealder {
-                Text("Pengealder \(a) d").font(.caption).foregroundStyle(.secondary).monospacedDigit()
-            }
         }
         .accessibilityElement(children: .combine)
     }

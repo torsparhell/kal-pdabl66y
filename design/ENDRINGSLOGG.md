@@ -1401,3 +1401,6 @@ Brev 0.236 / 0.194, Almanakk 0.13.74 / 0.11.68, Budsjett 0.4.11 / 1.0.17, Jobb 0
 
 ## 23.12.2026 – Budsjett: tryllestaven fordeler med ett trykk
 Før: trykk åpnet menyen. Nå: trykk dekker mål og forbruk (angreboble), langt trykk åpner menyen. iPhone og Mac.
+
+## 23.12.2026 – Budsjett: ny kategoriside og inntektsside
+Før: kategorien var et skjema med tall, hurtigvalg, mål og så transaksjonene. Nå: transaksjonene først, delt Fordel-knapp, resten bak «…». «Klar til fordeling» åpner Inntekter; pengealder er flyttet dit. iPhone og Mac.

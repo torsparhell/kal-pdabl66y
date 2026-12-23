@@ -13,7 +13,7 @@ import UserNotifications
 enum Mellomlager {
     /// Handlinger som bare leser (svarene kan lagres og brukes uten nett)
     static let lese: Set<String> = ["oversikt", "kategorier", "transaksjoner", "plan", "historikk", "regler",
-                                    "undergrupper", "koblinger", "motparter", "skjulte_kontoer", "planlagte", "pengealder_historikk"]
+                                    "undergrupper", "koblinger", "motparter", "skjulte_kontoer", "planlagte", "pengealder_historikk", "inntekter"]
 
     private static let mappe: URL = {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]

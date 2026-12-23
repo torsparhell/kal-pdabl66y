@@ -54,9 +54,27 @@ struct MacBudsjett: View {
         return store.alleKategorierIBudsjett.first { $0.id == valgt }
     }
 
+    @State private var visInntekter = false
+
     var body: some View {
         VStack(spacing: 0) {
-            KlarTilFordelingLinje()
+            Button { visInntekter = true } label: {
+                HStack(spacing: 0) {
+                    KlarTilFordelingLinje()
+                    InntektStatus().padding(.horizontal, 16)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .sheet(isPresented: $visInntekter) {
+                NavigationStack {
+                    InntekterView(maned: store.maned)
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { visInntekter = false } } }
+                }
+                .frame(minWidth: 480, minHeight: 620)
+                .angreBoble()
+                .feilBannerIArk()
+            }
             Table(of: BudsjettRad.self, selection: $valgt) {
                 TableColumn("Kategori") { r in
                     if r.barn != nil {
@@ -287,7 +305,44 @@ struct SynkKnapp: View {
 struct MacKategoriInspektor: View {
     @EnvironmentObject var store: Store
     let kategori: BudsjettKategori
-    @State private var transaksjoner: [Transaksjon] = []
+    @State private var velger = false
+    @State private var visMer = false
+    @State private var redigerer: Transaksjon?
+
+    var body: some View {
+        KategoriPosteringer(kategori: kategori, velger: $velger, rediger: { redigerer = $0 }) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text(kategori.navn).font(.title3.bold())
+                    Spacer()
+                    Button { velger = true } label: { Label("Velg flere", systemImage: "checklist") }
+                        .labelStyle(.iconOnly).help("Velg flere")
+                    Button { visMer = true } label: { Label("Mål og flytting", systemImage: "ellipsis") }
+                        .labelStyle(.iconOnly).help("Mål, flytting og tall")
+                }
+                Text("\(Fmt.manedNavn(store.maned)) · brukt \(Fmt.kolonne(-kategori.aktivitet)) · igjen \(Fmt.kolonne(kategori.tilgjengelig))")
+                    .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+                FordelKnapp(kategori: kategori, flyttPenger: { visMer = true })
+                if let n = kategori.notat, !n.isEmpty { Text(n).font(.callout).foregroundStyle(.secondary) }
+            }
+        }
+        .sheet(item: $redigerer, onDismiss: { Task { await store.last() } }) { t in
+            MacTransaksjonEditor(eksisterende: t, kontoId: nil).feilBannerIArk()
+        }
+        .sheet(isPresented: $visMer) {
+            NavigationStack {
+                MacKategoriMer(kategori: store.alleKategorierIBudsjett.first { $0.id == kategori.id } ?? kategori)
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { visMer = false } } }
+            }
+            .frame(minWidth: 420, minHeight: 520)
+            .feilBannerIArk()
+        }
+    }
+}
+
+struct MacKategoriMer: View {
+    @EnvironmentObject var store: Store
+    let kategori: BudsjettKategori
     @State private var flyttTekst = ""
     @State private var flyttInn = true
     @State private var flyttAndre = "klar"
@@ -298,7 +353,6 @@ struct MacKategoriInspektor: View {
     @State private var malDato = Date()
     /// Målet slik det sto da det ble hentet eller lagret
     @State private var malLagret = ""
-    @State private var redigerer: Transaksjon?
     @State private var visUndergrupper = false
 
     private var info: KategoriInfo? { store.kategorier.first { $0.id == kategori.id } }
@@ -317,15 +371,6 @@ struct MacKategoriInspektor: View {
                 }
                 if let n = kategori.notat, !n.isEmpty { Text(n).font(.callout).foregroundStyle(.secondary) }
             } header: { Text(kategori.navn).font(.title3.bold()) }
-
-            let valg = Hurtigvalg.liste(kategori)
-            if !valg.isEmpty {
-                Section("Fordel") {
-                    ForEach(valg) { h in
-                        Button(h.tittel) { Task { await store.fordel(kategori.id, h.belop) } }
-                    }
-                }
-            }
 
             Section("Flytt penger") {
                 Picker("Retning", selection: $flyttInn) {
@@ -372,41 +417,11 @@ struct MacKategoriInspektor: View {
                 HStack { Spacer(); Button("Lagre målet") { lagreMalNa() }.disabled(malMangler) }
             }
 
-            Section("Transaksjoner i \(Fmt.manedNavn(store.maned).lowercased())") {
-                if transaksjoner.isEmpty {
-                    Text("Ingen").foregroundStyle(.secondary)
-                }
-                ForEach(transaksjoner) { t in
-                    HStack {
-                        VStack(alignment: .leading) {
-                            Text(t.tittel)
-                            Text("\(Fmt.kortDato(t.dato)) · \(t.konto ?? "")").font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Text(Fmt.kolonne(t.belop)).monospacedDigit()
-                            .foregroundStyle(t.belop > 0 ? Color.green : Color.primary)
-                    }
-                    .contentShape(Rectangle())
-                    .onTapGesture(count: 2) { redigerer = t }
-                    // Også synlig og med VoiceOver, ikke bare dobbeltklikk
-                    .contextMenu { Button("Rediger") { redigerer = t } }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityAction(named: "Rediger") { redigerer = t }
-                }
-            }
         }
         .formStyle(.grouped)
-        .task(id: "\(kategori.id)\(store.manedIso)\(kategori.aktivitet)") { await lastTransaksjoner() }
         .onAppear { fyllMal() }
         // Bytter du kategori eller lukker panelet uten å trykke Lagre, går målet ikke tapt, som på iPhone (Tor 7.12.2026)
         .lagreVedBortgang { if malTilstand != malLagret, !malMangler { lagreMalNa() } }
-        // Editoren henter tallene selv når lagringen er ferdig; her hentes bare lista, og én gang til når autolagringen
-        // er kommet fram (før ble alt hentet to ganger, yt-budsjett-6)
-        .sheet(item: $redigerer, onDismiss: { Task { await lastTransaksjoner() } }) { t in
-            MacTransaksjonEditor(eksisterende: t, kontoId: nil).feilBannerIArk()
-        }
-        .onChange(of: store.transaksjonerEndret) { Task { await lastTransaksjoner() } }
         .sheet(isPresented: $visUndergrupper) {
             NavigationStack {
                 UndergrupperView()
@@ -431,11 +446,6 @@ struct MacKategoriInspektor: View {
         // ⌘Q: en Task rekker aldri å kjøre, så målet legges rett i køen på disk (kontroll 2026-12-22-slutt-apper-3)
         if Store.avslutter { if let b = malFelt() { store.skrivNa("kategori_lagre", b) }; return }
         Task { await lagreMal() }
-    }
-
-    private func lastTransaksjoner() async {
-        // Feilet hentingen, beholdes forrige liste (feilen vises).
-        if let l = await store.transaksjoner(["kategori_id": kategori.id, "maned": store.manedIso]) { transaksjoner = l }
     }
 
     private func flytt() async {
