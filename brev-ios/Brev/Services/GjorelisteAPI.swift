@@ -210,7 +210,7 @@ enum GjorelisteAPI {
 
     // MARK: Hjelper
 
-    private static func rpc(_ name: String, _ params: [String: Any]) async throws -> Data {
+    private static func rpc(_ name: String, _ params: [String: Any], nyttForsøk: Bool = true) async throws -> Data {
         guard let url = URL(string: Secrets.supabaseURL + "/rest/v1/rpc/" + name) else { throw APIError.server("ugyldig adresse") }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
@@ -227,6 +227,12 @@ enum GjorelisteAPI {
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        // Nøkkelen gikk ut fordi fornyingen feilet et øyeblikk (nett ikke oppe ved oppvåkning, app_feil 22.12.2026):
+        // kallet ble ikke utført, så det er trygt å fornye og prøve én gang til før Tor får beskjed
+        if status == 401, nyttForsøk, PushAPI.erUtloptNokkel(data) {
+            try await Task.sleep(nanoseconds: 2_000_000_000)
+            return try await rpc(name, params, nyttForsøk: false)
+        }
         guard (200..<300).contains(status) else {
             // Serverens rå tekst lagres i app_feil; Tor får en norsk melding med feilkoden (gk-brev-1-05)
             Feillogg.logg("gjoreliste-api", "HTTP \(status)", detaljer: ["svar": String((String(data: data, encoding: .utf8) ?? "").prefix(400))])

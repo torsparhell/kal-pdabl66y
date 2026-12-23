@@ -27,6 +27,17 @@ enum PushAPI {
 
     @discardableResult
     static func rpc(_ name: String, _ params: [String: Any] = [:]) async throws -> Data {
+        try await rpc(name, params, nyttForsøk: true)
+    }
+
+    /// Supabase svarer 401 «JWT expired» (PGRST303) når appen sendte en nøkkel som alt var utløpt, fordi fornyingen
+    /// feilet et øyeblikk. Kallet er ikke utført, så det kan trygt prøves på nytt med fornyet nøkkel.
+    static func erUtloptNokkel(_ data: Data) -> Bool {
+        let tekst = String(decoding: data.prefix(500), as: UTF8.self)
+        return tekst.contains("PGRST303") || tekst.contains("JWT expired")
+    }
+
+    private static func rpc(_ name: String, _ params: [String: Any], nyttForsøk: Bool) async throws -> Data {
         guard let tilgang = await GjorelisteInnlogging.tilgang() else { throw Feil.ikkeInnlogget }
         guard let url = URL(string: Secrets.supabaseURL + "/rest/v1/rpc/" + name) else { throw Feil.server("ugyldig adresse") }
         var request = URLRequest(url: url)
@@ -38,6 +49,11 @@ enum PushAPI {
         request.httpBody = try JSONSerialization.data(withJSONObject: params)
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        // Utløpt nøkkel etter en fornying som feilet et øyeblikk (app_feil 22.12.2026): forny og prøv én gang til
+        if status == 401, nyttForsøk, erUtloptNokkel(data) {
+            try await Task.sleep(nanoseconds: 2_000_000_000)
+            return try await rpc(name, params, nyttForsøk: false)
+        }
         guard (200..<300).contains(status) else {
             throw Feil.fraHTTP(status, data, sted: "push-rpc " + name)
         }
