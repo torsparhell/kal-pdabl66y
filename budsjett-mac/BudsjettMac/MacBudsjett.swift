@@ -96,69 +96,69 @@ struct MacBudsjett: View {
             if framtid && !visVanlig {
                 PrognoseListe(maned: store.maned) { EmptyView() }.id(store.manedIso)
             } else {
-            Table(of: BudsjettRad.self, selection: $valgt) {
-                TableColumn("Kategori") { r in
-                    if r.barn != nil {
-                        Text(r.navn).font(.headline)
-                    } else {
-                        HStack(spacing: 6) {
-                            Text(r.navn)
-                            if let f = r.kategori?.malFremdrift {
-                                ProgressView(value: f).progressViewStyle(.linear).frame(width: 46)
-                                    .tint(f >= 1 ? .green : .yellow)
+                Table(of: BudsjettRad.self, selection: $valgt) {
+                    TableColumn("Kategori") { r in
+                        if r.barn != nil {
+                            Text(r.navn).font(.headline)
+                        } else {
+                            HStack(spacing: 6) {
+                                Text(r.navn)
+                                if let f = r.kategori?.malFremdrift {
+                                    ProgressView(value: f).progressViewStyle(.linear).frame(width: 46)
+                                        .tint(f >= 1 ? .green : .yellow)
+                                }
                             }
+                            .contextMenu { hurtigMeny(r) }
                         }
-                        .contextMenu { hurtigMeny(r) }
                     }
-                }
-                .width(min: 200, ideal: 300)
-                TableColumn("Fordelt") { r in
-                    if let k = r.kategori {
-                        FordeltCelle(kategori: k)
-                    } else {
-                        Text(Fmt.kolonne(r.fordelt)).monospacedDigit().fontWeight(.semibold)
+                    .width(min: 200, ideal: 300)
+                    TableColumn("Fordelt") { r in
+                        if let k = r.kategori {
+                            FordeltCelle(kategori: k)
+                        } else {
+                            Text(Fmt.kolonne(r.fordelt)).monospacedDigit().fontWeight(.semibold)
+                                .frame(maxWidth: .infinity, alignment: .trailing)
+                        }
+                    }
+                    .width(min: 90, ideal: 120)
+                    TableColumn("Brukt") { r in
+                        Text(Fmt.kolonne(r.brukt)).monospacedDigit()
+                            .foregroundStyle(.secondary)
+                            .fontWeight(r.barn != nil ? .semibold : .regular)
                             .frame(maxWidth: .infinity, alignment: .trailing)
                     }
-                }
-                .width(min: 90, ideal: 120)
-                TableColumn("Brukt") { r in
-                    Text(Fmt.kolonne(r.brukt)).monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .fontWeight(r.barn != nil ? .semibold : .regular)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                }
-                .width(min: 90, ideal: 120)
-                TableColumn("Tilgjengelig") { r in
-                    HStack {
-                        Spacer()
-                        if let k = r.kategori {
-                            Text(Fmt.kolonne(r.tilgjengelig))
-                                .monospacedDigit().fontWeight(.medium)
-                                .padding(.horizontal, 8).padding(.vertical, 1)
-                                .background(k.status.farge.opacity(k.status == .null ? 0.12 : 0.25), in: Capsule())
-                                .foregroundStyle(k.status == .null ? Color.secondary : Color.primary)
-                        } else {
-                            Text(Fmt.kolonne(r.tilgjengelig)).monospacedDigit().fontWeight(.semibold)
+                    .width(min: 90, ideal: 120)
+                    TableColumn("Tilgjengelig") { r in
+                        HStack {
+                            Spacer()
+                            if let k = r.kategori {
+                                Text(Fmt.kolonne(r.tilgjengelig))
+                                    .monospacedDigit().fontWeight(.medium)
+                                    .padding(.horizontal, 8).padding(.vertical, 1)
+                                    .background(k.status.farge.opacity(k.status == .null ? 0.12 : 0.25), in: Capsule())
+                                    .foregroundStyle(k.status == .null ? Color.secondary : Color.primary)
+                            } else {
+                                Text(Fmt.kolonne(r.tilgjengelig)).monospacedDigit().fontWeight(.semibold)
+                            }
+                        }
+                    }
+                    .width(min: 100, ideal: 130)
+                } rows: {
+                    ForEach(rader) { g in
+                        DisclosureTableRow(g, isExpanded: utvidet(g.kategori == nil && g.navn == "Kredittkort" ? "Kredittkortbetalinger" : g.navn)) {
+                            ForEach(g.barn ?? []) { k in TableRow(k) }
                         }
                     }
                 }
-                .width(min: 100, ideal: 130)
-            } rows: {
-                ForEach(rader) { g in
-                    DisclosureTableRow(g, isExpanded: utvidet(g.kategori == nil && g.navn == "Kredittkort" ? "Kredittkortbetalinger" : g.navn)) {
-                        ForEach(g.barn ?? []) { k in TableRow(k) }
-                    }
-                }
+                .tableStyle(.inset(alternatesRowBackgrounds: true))
+                .overlay { if store.oversikt == nil && store.laster { ProgressView() } }
             }
-            .tableStyle(.inset(alternatesRowBackgrounds: true))
-            .overlay { if store.oversikt == nil && store.laster { ProgressView() } }
         }
         .navigationTitle(Fmt.manedNavn(store.maned))
         .navigationSubtitle(store.oversikt.map { "Inntekt denne måneden: \(Fmt.belop($0.inntekt_maned ?? 0))" } ?? "")
         .toolbar {
             MacManedVelger(store: store)
             budsjettVerktoy
-            }
         }
         .inspector(isPresented: $visInspektor) {
             Group {
