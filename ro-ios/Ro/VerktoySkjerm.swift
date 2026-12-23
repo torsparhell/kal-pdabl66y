@@ -16,6 +16,12 @@ struct VerktoySkjerm: View {
             }
             Section("Fokus") {
                 bryter("Hopp over sponsorinnslag", "forward.end", $lager.innst.sponsor, merknad: "YouTube i Safari")
+                if lager.innst.sponsor {
+                    bryter("Hopp over intro", "backward.end", $lager.innst.sponsorIntro)
+                    bryter("Hopp over avslutning", "flag.checkered", $lager.innst.sponsorSlutt)
+                    bryter("Hopp over egenreklame", "megaphone", $lager.innst.sponsorEgen)
+                    bryter("Hopp over «lik og abonner»", "hand.thumbsup", $lager.innst.sponsorMas)
+                }
                 bryter("Skjul Shorts og Reels", "play.rectangle.on.rectangle", $lager.innst.kortvideo)
                 bryter("Stopp endeløs rulling", "arrow.down.to.line", $lager.innst.rulling)
             }

@@ -45,6 +45,7 @@
   Ingen «Indre skjerm» på Mac. Endrer du en skjerm eller utvidelsen, gjelder det begge.
 - **Hopp over sponsorinnslag** (samme skisse, iPhone og Mac): bryter øverst under Fokus, på som standard, bare YouTube
   i Safari (`Utvidelse/moduler/sponsor.js`, SponsorBlocks liste). Boble «Hoppet over sponsor» med Angre.
+  Under den (bare når den er på), avslått som standard: intro, avslutning, egenreklame, «lik og abonner».
 - Alt lagres i det du trykker. Ingen bokser som må trykkes bort. Sletting angres i boblen nederst.
 - **Farge:** rolig grønnblå (`AccentColor`, #2E8B7A / #4FC4AA i mørk). Ikonet: sol over tre rolige bølger.
 
@@ -73,3 +74,4 @@
 - 17.12.2026: 0.1.3 – Indre skjerm: PC-visning, zoom ut og mindre overskrifter når telefonen er brettet ut (Tor: «Ja» til skissen).
 - 15.12.2026: 0.1.1 – app-reklamen øverst i Safari fjernes (Tor: «Kan den også fjerne reklame for appene til nettsidene på toppen?»).
 - 15.12.2026: Første versjon (0.1.0) etter skissen, Tor: «Bygg som skissen», navn «Ro».
+- 23.12.2026: 0.1.15 – fire valg under sponsorhoppet (Tor: «hvordan kan jeg skru på de optional tingene», «ja»).

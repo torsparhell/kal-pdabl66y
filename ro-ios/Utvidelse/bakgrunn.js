@@ -194,9 +194,12 @@ async function masFor(adresse) {
 
 // ---------- sponsorinnslag (SponsorBlocks liste, CC BY-NC-SA 4.0, sponsor.ajay.app) ----------
 // Bare de fire første tegnene av videoens hash sendes, så tjeneren vet ikke hvilken video det er.
-async function sponsorFor(prefiks) {
+async function sponsorFor(prefiks, kategorier) {
+  const lov = ['sponsor', 'intro', 'outro', 'selfpromo', 'interaction'];
+  const valg = (Array.isArray(kategorier) ? kategorier : []).filter((k) => lov.includes(k));
+  if (!valg.length) valg.push('sponsor');
   if (!/^[0-9a-f]{4}$/.test(prefiks)) throw new Error('ugyldig prefiks');
-  const svar = await fetch('https://sponsor.ajay.app/api/skipSegments/' + prefiks + '?categories=%5B%22sponsor%22%5D', { credentials: 'omit' });
+  const svar = await fetch('https://sponsor.ajay.app/api/skipSegments/' + prefiks + '?categories=' + encodeURIComponent(JSON.stringify(valg)), { credentials: 'omit' });
   if (svar.status === 404) return [];
   if (!svar.ok) throw new Error('HTTP ' + svar.status);
   return svar.json();
@@ -215,7 +218,7 @@ api.runtime.onMessage.addListener((melding, avsender, svar) => {
     hent: () => hent(melding.url),
     rettelser: () => rettelserFor(adresse),
     mas: () => masFor(adresse),
-    sponsor: () => sponsorFor(melding.prefiks),
+    sponsor: () => sponsorFor(melding.prefiks, melding.kategorier),
     mork: () => endreSide(melding.side, (j) => { if (melding.valg === 'folg') delete j.mork; else j.mork = melding.valg; }),
     indre: () => endreSide(melding.side, (j) => { if (melding.valg === 'folg') delete j.indre; else j.indre = melding.valg; }),
     pause: () => endreSide(melding.side, (j) => { if (melding.paa) j.pauset = true; else delete j.pauset; }),

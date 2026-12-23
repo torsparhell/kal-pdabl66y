@@ -16,6 +16,10 @@ globalThis.RO = globalThis.RO || (() => {
     kortvideo: true,      // Shorts og Reels
     rulling: false,       // stopp endeløs rulling
     sponsor: true,        // hopp over sponsorinnslag på YouTube (Tor 23.12.2026)
+    sponsorIntro: false,  // … også intro
+    sponsorSlutt: false,  // … også avslutning
+    sponsorEgen: false,   // … også egenreklame
+    sponsorMas: false,    // … også «lik og abonner»
     aapneLikevel: '10s',  // 'aldri' | '10s' – kan et blokkert nettsted åpnes likevel
     indre: 'pc',          // 'safari' | 'zoom' | 'pc' – visning på den indre skjermen (Tor 17.12.2026)
     indreZoom: 75,        // prosent når Ro zoomer ut

@@ -99,6 +99,10 @@ struct RoInnstillinger: Codable, Equatable {
     var kortvideo = true
     var rulling = false
     var sponsor = true          // hopp over sponsorinnslag på YouTube (Tor 23.12.2026)
+    var sponsorIntro = false    // … også intro, avslutning, egenreklame og «lik og abonner»
+    var sponsorSlutt = false
+    var sponsorEgen = false
+    var sponsorMas = false
     var aapneLikevel = "10s"    // aldri | 10s – bare for å flytte eldre data til pusterom per nettsted
     var indre = "pc"            // safari | zoom | pc – visning på den indre skjermen (Tor 17.12.2026)
     var indreZoom = 75          // prosent når Ro zoomer ut
@@ -119,6 +123,10 @@ struct RoInnstillinger: Codable, Equatable {
         kortvideo = try c.decodeIfPresent(Bool.self, forKey: .kortvideo) ?? s.kortvideo
         rulling = try c.decodeIfPresent(Bool.self, forKey: .rulling) ?? s.rulling
         sponsor = try c.decodeIfPresent(Bool.self, forKey: .sponsor) ?? s.sponsor
+        sponsorIntro = try c.decodeIfPresent(Bool.self, forKey: .sponsorIntro) ?? s.sponsorIntro
+        sponsorSlutt = try c.decodeIfPresent(Bool.self, forKey: .sponsorSlutt) ?? s.sponsorSlutt
+        sponsorEgen = try c.decodeIfPresent(Bool.self, forKey: .sponsorEgen) ?? s.sponsorEgen
+        sponsorMas = try c.decodeIfPresent(Bool.self, forKey: .sponsorMas) ?? s.sponsorMas
         aapneLikevel = try c.decodeIfPresent(String.self, forKey: .aapneLikevel) ?? s.aapneLikevel
         indre = try c.decodeIfPresent(String.self, forKey: .indre) ?? s.indre
         indreZoom = try c.decodeIfPresent(Int.self, forKey: .indreZoom) ?? s.indreZoom

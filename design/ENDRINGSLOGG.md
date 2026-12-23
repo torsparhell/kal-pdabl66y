@@ -15,6 +15,7 @@ Nyeste øverst.
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
 | 23.12.2026 | Ro | Mac-app for Safari (ro-mac/) og bryteren «Hopp over sponsorinnslag» (iPhone og Mac) | Tor: «ja» til skissen | 0.1.14 | Angre: git revert av commiten «Ro 0.1.14» |
+| 23.12.2026 | Ro | Fire valg under «Hopp over sponsorinnslag»: intro, avslutning, egenreklame, «lik og abonner» (av som standard) | Tor: «ja» | 0.1.15 | Angre: git revert av commiten «Ro 0.1.15» |
 | 2026-12-23 | Brev iPhone | E-poster vises i avsenderens skriftstørrelse (iOS forstørrer ikke lenger selv), og teksten står stille når siden åpnes | Tor 23.12.2026 kl. 15:21: «Tekst raser og fyker over alt før den lander». Angres: `git revert` av commiten | iOS 0.259 | Klar for opplasting |
 | 2026-12-23 | Almanakk iPhone/Mac, Brev iPhone/Mac, Jobb | Rettet: lange navn skjøv dagrutene i måneden bredere (ujevne kolonner, tekst inn i nabodagen), og klokkeslettet på Mac ble «09…». Ingen designendring | Tor 23.12.2026: «Almanakk på MacOS er jo totalt busted». Angres: `git revert` av commiten | Almanakk iOS 0.13.83 / Mac 0.11.76, Brev iOS 0.258 / Mac 0.215 | Klar for opplasting |
 | 2026-12-23 | Brev iPhone/Mac | Hele e-postsiden vises i ett, ferdig fra første bilde. Eldre e-poster funnet etterpå venter bak «↑ N eldre» | Tor 23.12.2026 kl. 13:21: «jeg kan se boblene forme og teksten flyte på plass». Angres: `git revert` av commiten | iOS 0.257 / Mac 0.214 | Klar for opplasting |
