@@ -80,7 +80,9 @@ async function lagRingtittel(id: string): Promise<string> {
     body: JSON.stringify({
       model: "claude-haiku-5-5", max_tokens: 1000,
       system: "Du lager navnet som står på iPhone-skjermen når et gjøremål ringer. Høyst fire ord og 24 tegn, norsk. " +
-        "Det viktigste først: selve handlingen, ikke hvem som ba om det eller at man skal spørre noen. " +
+        "Det viktigste først: selve tingen som skal gjøres, ikke hvem som ba om det. Står det at han skal spørre, sjekke eller " +
+        "avklare noe, bruk likevel verbet for selve saken («Spør hva som skal skoopes» blir «Skoop før du drar»). " +
+        "Skal det gjøres hjemme eller tas med, avslutt med «før du drar». " +
         "Eksempler: «Skoop før du drar», «Hent pakken på Kiwi», «Ta med matboksen». Svar bare med navnet.",
       messages: [{ role: "user", content: `Gjøremål: ${o.t}\nDetaljer: ${String(o.w ?? "").slice(0, 600)}\nKilde: ${JSON.stringify(o.src ?? "").slice(0, 400)}` }],
     }),
