@@ -56,11 +56,11 @@ async function forTor(hva: string, plattform?: string | null) {
   return await rpc("for_tor", { p_nokkel: nokkel, p_hva: hva, p_plattform: plattform ?? null });
 }
 type Run = { id: number; status: string; created_at: string; updated_at: string; display_title: string };
-async function start(plattform: string, hvem = ""): Promise<string> {
+async function start(plattform: string): Promise<string> {
   const koe = await forTor("koe", plattform) as { venter: number; i_gang: number; samtidig: number };
   if (!(koe.venter > 0)) return "ingenting venter";
-  if (Date.now() - (sist[plattform + hvem] ?? 0) < 20_000) return "nettopp"; // først her, så et tomt kall aldri stenger for et ekte
-  sist[plattform + hvem] = Date.now();
+  if (Date.now() - (sist[plattform] ?? 0) < 20_000) return "nettopp"; // først her, så et tomt kall aldri stenger for et ekte
+  sist[plattform] = Date.now();
   const r = await gh(`workflows/${WF[plattform]}/runs?per_page=30`);
   if (!r.ok) { console.error("GitHub", r.status); return `GitHub svarte ${r.status}`; }
   const aktive = (((await r.json()).workflow_runs ?? []) as Run[]).filter((x) => x.status !== "completed");
@@ -135,13 +135,7 @@ Deno.serve(async (req) => {
   }
   const vist = req.headers.get("x-venner") ?? "";
   const { data: ok } = /^[0-9a-f]{64}$/.test(vist) ? await db.rpc("venner_start_ok", { p_nokkel: vist }) : { data: false };
-  if (ok !== true) {
-    // Overgang til chatten bruker start_bygg(): uten nøkkel startes bare det som venter, høyst hvert tjuende sekund, og ingenting annet slås opp.
-    if (Date.now() - (sist.uten ?? 0) < 20_000) return ut("nei", 403);
-    sist.uten = Date.now(); console.log("uten nøkkel");
-    for (const p of Object.keys(WF)) await start(p, " uten").catch(() => "feil");
-    return ut("mottatt");
-  }
+  if (ok !== true) return ut("nei", 403);
   const svar: Record<string, string> = {};
   for (const p of Object.keys(WF)) svar[p] = await start(p).catch(() => "feil");
   await beskjeder().catch(() => console.error("beskjeder"));
