@@ -88,3 +88,6 @@ Synkingen skjer når appen er åpen eller kommer fram på skjermen. Den kan slå
 - **Endre tekst:** i detaljene skriver du rett i tittelen og notatet, som i Påminnelser. Lagres når du trykker retur eller går ut av feltet, og kan angres. På nettsiden: «Endre tekst» i en åpen oppgave.
 - **Søk:** dra ned i lista (eller søkefeltet på den indre skjermen) og skriv. Søker i tittel og notat i alle oppgavene: åpne først, så gjort og strøket (dempet). På nettsiden: feltet «Søk i oppgavene» i Nå.
 - `Store.endreTekst` og `Store.sok` ligger i den delte `Store.swift`, så Mac-appen kan bruke dem.
+
+## «Ring meg» (23.12.2026)
+Oppgaver merket `tasks.ring` ringer deg (CallKit, stemmen på telefonen) når du drar hjemmefra: `Gjoreliste/Ring.swift`. Hjemmet står i databasen (config `gjoreliste_hjem`). Krever posisjon «Alltid». Prøveanrop fra chatten: `gjoreliste-push` med `{"ring":true}`.

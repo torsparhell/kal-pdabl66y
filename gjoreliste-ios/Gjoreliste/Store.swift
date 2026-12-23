@@ -137,6 +137,7 @@ struct TaskRow: Codable, Identifiable, Hashable {
     var forslag: [Forslag]?  // Claudes forslag til neste steg (tasks.forslag, Tor 3.12 / kortet «Klar til å trykke» 18.12.2026)
     var avtale: Avtale?      // avtale eller kollisjon: ukevisningen fra kalenderen og valgene (Tor 19.12.2026, Spill.swift)
     var ikke_naa_forslag: IkkeNaaForslag? // gjennomgangens forslag øverst i «Ikke nå»-menyen (Tor 21.12.2026)
+    var ring: Bool?          // «Ring meg når jeg drar hjemmefra» (Tor 23.12.2026, Ring.swift)
     var lang_til: String?    // dagen den kommer tilbake (9999-12-31 = ubestemt) – ny i ajour den dagen  // bilder og PDF-er i Storage-bøtta «gjoreliste» (Tor 12.12.2026, Tellere.swift)
 }
 /// «Etter FU-møtet» → 2027-01-08: et logisk tidspunkt gjennomgangen av gjøremålene har foreslått (Tor 21.12.2026)
@@ -1276,6 +1277,13 @@ final class Store: ObservableObject {
     /// Bare feltet som er endret, byttes: skjermene sender inn oppgavens egen tekst for det Tor ikke har rørt.
     /// `angre: false` når teksten lagres idet arket lukkes av en annen handling (Gjort, Stryk) – ellers byttet
     /// «Teksten er endret» ut angre-boblen for selve handlingen.
+    /// «Ring meg når jeg drar hjemmefra» (Tor 23.12.2026). Samtalen kommer på iPhonen.
+    func settRing(_ taskId: String, _ paa: Bool) async {
+        guard let idx = tasks.firstIndex(where: { $0.id == taskId }), (tasks[idx].ring ?? false) != paa else { return }
+        tasks[idx].ring = paa
+        await iKo(.oppdater("tasks", taskId, ["ring": paa]))
+    }
+
     func endreTekst(_ t: TaskRow, tittel: String, notat: String, angre: Bool = true) async {
         guard let cur = tasks.first(where: { $0.id == t.id }) else { return }
         let ny = tittel.trimmingCharacters(in: .whitespacesAndNewlines)

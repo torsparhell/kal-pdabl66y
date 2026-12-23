@@ -1422,3 +1422,6 @@ Før: framtidige måneder så ut som inneværende. Nå: forventede tall, med bry
 Før: lista over hele bredden, åpnet e-post fylte vinduet (⌘[ tilbake). Nå: lista til venstre og e-posten til høyre, med avsender og emne i den blå toppen. Kilde: brev-mac/BrevMac/MacMagasin.swift.
 
 - 23.12.2026 – Budsjett: «Fordel» på en kategori regnes på enheten (opp til faktisk forbruk, i denne måneden og framover også målet); lister og sider viser det lagrede først. Ingen utseendeendring.
+
+## 23.12.2026 – Gjøreliste: «Ring meg»
+Før: ingen samtaler. Nå (skisse A): telefonsymbol på raden og bryter på åpen oppgave; iPhonen ringer når Tor drar hjemmefra med en merket oppgave som ikke er krysset av. iPhone, Mac og nett.

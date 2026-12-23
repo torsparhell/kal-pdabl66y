@@ -20,9 +20,9 @@ struct GjorelisteApp: App {
             .environmentObject(store)
             .gjoreFeilBanner(store)
             .feiring()
-            .task { if store.loggedIn { GjoreLive.shared.start(store); await store.load(); store.sjekkSidenSist(); await PushVarsler.shared.oppdater() } }
+            .task { if store.loggedIn { GjoreLive.shared.start(store); await store.load(); store.sjekkSidenSist(); await PushVarsler.shared.oppdater(); await Ring.shared.oppdater() } }
             .onChange(of: phase) { _, p in
-                if p == .active, store.loggedIn { GjoreLive.shared.start(store); Task { await store.load(); store.sjekkSidenSist(); await store.merkeVedAapning() } }
+                if p == .active, store.loggedIn { GjoreLive.shared.start(store); Task { await store.load(); store.sjekkSidenSist(); await store.merkeVedAapning(); await Ring.shared.oppdater() } }
                 if p == .background { store.skrivCacheNa(); GjoreLive.shared.stopp(); store.oppdaterMerke(); store.merkSidenSistSett(); GjorelisteAppDelegate.planleggBakgrunn() }
             }
             // Live (Tor 13.12.2026): koble til når du logger inn, steng når du logger ut

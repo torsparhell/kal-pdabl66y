@@ -81,6 +81,7 @@ final class GjorelisteAppDelegate: NSObject, UIApplicationDelegate {
             }
         }
         Self.planleggBakgrunn()
+        Ring.shared.koble()
         return true
     }
 
@@ -102,6 +103,14 @@ final class GjorelisteAppDelegate: NSObject, UIApplicationDelegate {
 
     func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
                      fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
+        // Prøveanrop bestilt fra chatten (Tor 23.12.2026)
+        if userInfo["type"] as? String == "ring" {
+            Task { @MainActor in
+                await Ring.shared.ringNa(prove: true)
+                completionHandler(.newData)
+            }
+            return
+        }
         guard userInfo["type"] as? String == "widget" else { completionHandler(.noData); return }
         // iOS gir 30 sekunder. Svaret gis når hentingen er ferdig, og senest etter 25 sekunder.
         let meldt = EnGang()

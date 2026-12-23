@@ -12,6 +12,10 @@
 	<string>Gjøreliste holder listen «Gjøreliste» i Påminnelser lik det du bør gjøre først, og henter inn det du legger til der.</string>
 	<key>NSRemindersUsageDescription</key>
 	<string>Gjøreliste holder listen «Gjøreliste» i Påminnelser lik det du bør gjøre først, og henter inn det du legger til der.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Gjøreliste ringer deg hvis du drar hjemmefra uten å ha gjort noe du skulle huske.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Velg «Alltid», så kan Gjøreliste ringe deg når du drar hjemmefra, også når appen er lukket. Posisjonen blir på telefonen.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -27,6 +31,7 @@
 	<array>
 		<string>remote-notification</string>
 		<string>fetch</string>
+		<string>voip</string>
 	</array>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>

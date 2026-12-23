@@ -839,6 +839,8 @@ function ranked(list){
   return l;
 }
 /* «(Tody)» blir et lite hus-ikon, så husarbeidet får plass på én linje (Tor 19.12.2026). Tittelen i databasen er uendret. */
+function ringer(t){return !!(ROWS.tasks[t.id]||{}).ring&&!st(t.id).done&&!st(t.id).drop}
+function settRing(id,v){const r=ROWS.tasks[id];if(!r)return;r.ring=v;render();koLegg({op:"update",table:"tasks",id,row:{ring:v,updated_at:new Date().toISOString()}})}
 function todyTittelHtml(x){const m=String(x).match(/^(.*?)\s*\(Tody\)\s*$/);if(!m)return esc(x);const d=m[1].split(" · ");return (d.length===2?esc(d[0])+' <span class="tody">· '+esc(d[1])+'</span>':esc(m[1]))+' <span class="tody" title="Husarbeid fra Tody" aria-label="Husarbeid fra Tody">⌂</span>'}
 function todoList(){const o=openList();if(SIHOLD.size)allTasks().forEach(t=>{if(SIHOLD.has(t.id)&&!o.some(x=>x.id===t.id))o.push(t)});return ranked(SET().tody_samlet?o:o.filter(t=>!isChore(t)))}
 function choreList(){return SET().tody_samlet?[]:ranked(openList().filter(isChore))}
@@ -1304,7 +1306,7 @@ function card(t,lead,opt){
   const main=document.createElement("div");main.className="main";main.tabIndex=0;main.setAttribute("role","button");main.setAttribute("aria-expanded",openId===t.id);
   let dueTxt="",dueCls="";
   if(d){const k=diff(d,TODAY);dueTxt=k<=0?"i dag":k===1?"i morgen":fmt(d);dueCls=k<=0?"today":k<=2?"soon":""}
-  main.innerHTML=(lead?'<span class="badge">Neste</span>':"")+'<div class="th"><div class="tt">'+todyTittelHtml(t.t)+(kanKlar(t)?'<span class="ksp" title="Klar til å trykke – kommer som kort når du har tatt en av de andre">✦</span>':'')+'</div></div>'+(opt.bred?metaLine(t):"")+
+  main.innerHTML=(lead?'<span class="badge">Neste</span>':"")+'<div class="th"><div class="tt">'+todyTittelHtml(t.t)+(kanKlar(t)?'<span class="ksp" title="Klar til å trykke – kommer som kort når du har tatt en av de andre">✦</span>':'')+(ringer(t)?'<span class="ksp" title="iPhonen ringer deg når du drar hjemmefra" aria-label="iPhonen ringer deg når du drar hjemmefra">✆</span>':'')+'</div></div>'+(opt.bred?metaLine(t):"")+
     (s.star===1?'<div class="meta"><span class="star">viktig</span></div>':"");
   main.querySelector(".th").appendChild(impPicker(t));
   // Lagt bort: diskret grå linje (aldri «i morgen» eller ukedag) og «Hent tilbake» (Tor 12.12.2026)
@@ -1363,6 +1365,10 @@ function card(t,lead,opt){
      VALG.forEach(([d,n])=>{const o=document.createElement("option");o.value=d;o.textContent=n;sel.appendChild(o)});sel.value=String(t.e||0);
      sel.onchange=()=>{const v=+sel.value||null;const for_=t.e||null;const sett=x=>{t.e=x||undefined;if(ROWS.tasks[t.id])ROWS.tasks[t.id].e=x;pushState(t.id,{e:x});render()};
        sett(v);toast(v?"Gjentas "+sel.options[sel.selectedIndex].textContent.toLowerCase()+".":"Gjentas ikke lenger.",()=>sett(for_))};more.appendChild(lab)}
+    // «Ring meg når jeg drar hjemmefra» (Tor 23.12.2026) – samtalen kommer på iPhonen
+    if(!t.purr&&!t.purrDeleg&&!st(t.id).done&&!st(t.id).drop&&ROWS.tasks[t.id]){const lab=document.createElement("label");lab.style.cssText="display:flex;align-items:center;gap:8px;font-size:.85rem;color:var(--muted)";lab.onclick=e=>e.stopPropagation();
+     lab.innerHTML='<input type="checkbox"> ✆ Ring meg når jeg drar hjemmefra';
+     const inp=lab.querySelector("input");inp.checked=ringer(t);inp.onchange=()=>settRing(t.id,inp.checked);more.appendChild(lab)}
     const a=document.createElement("div");a.className="acts";
     const B=(txt,fn,cls)=>{const b=document.createElement("button");b.className="btn "+(cls||"");b.textContent=txt;b.onclick=e=>{e.stopPropagation();fn()};a.appendChild(b);return b};
     if(t.purr){

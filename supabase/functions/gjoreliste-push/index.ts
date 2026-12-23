@@ -53,7 +53,7 @@ Deno.serve(async (req) => {
   const nøkkel = (req.headers.get("x-gjoreliste-push") ?? "").trim();
   const { data: ok } = await db.rpc("gjoreliste_push_sjekk", { p_nokkel: nøkkel });
   if (ok !== true) return new Response("nei", { status: 401 });
-  const { dato, stille, varsel, merke } = await req.json();
+  const { dato, stille, varsel, merke, ring } = await req.json();
 
   // Varsel fra live-løpet (epost-live, 17.12.2026): et nytt gjøremål som må gjøres i dag eller i morgen.
   // Også planlagt_push (kreditt_vakt m.fl.), som har lagret varselet selv og sender varsel_id.
@@ -95,6 +95,23 @@ Deno.serve(async (req) => {
         });
         resultat.push(m.ok ? `merke ${merke}` : `merke ${m.status} ${await m.text()}`);
       }
+    }
+    return new Response(JSON.stringify(resultat), { headers: { "content-type": "application/json" } });
+  }
+
+  // Prøveanrop (Tor 23.12.2026): vekker appen, som ringer opp selv med CallKit.
+  if (ring === true) {
+    const { data: enheter } = await db.from("gjoreliste_push_enheter").select("token");
+    if (!enheter?.length) return new Response("ingen enheter");
+    const token = await jwt();
+    const resultat: string[] = [];
+    for (const e of enheter) {
+      const r = await tilApple(e.token, {
+        method: "POST",
+        headers: { authorization: `bearer ${token}`, "apns-topic": TOPIC, "apns-push-type": "background", "apns-priority": "5" },
+        body: JSON.stringify({ aps: { "content-available": 1 }, type: "ring" }),
+      });
+      resultat.push(r.ok ? "ok" : `${r.status} ${await r.text()}`);
     }
     return new Response(JSON.stringify(resultat), { headers: { "content-type": "application/json" } });
   }

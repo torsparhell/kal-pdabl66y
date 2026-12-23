@@ -1189,6 +1189,7 @@ struct TaskRowView: View {
                         Image(systemName: "sparkles").font(.caption).foregroundStyle(accent)
                             .accessibilityLabel("Klar til å trykke")
                     }
+                    ringMerke
                     Spacer(minLength: 0)
                 }
                 // Indre skjerm: kilde og frist på samme linje
@@ -1281,6 +1282,14 @@ struct TaskRowView: View {
         .modifier(StrykFordi(task: task, vis: $strykGrunn))
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             sveipHoyre
+        }
+    }
+
+    /// Ringer deg når du drar hjemmefra (Tor 23.12.2026, skisse A)
+    @ViewBuilder private var ringMerke: some View {
+        if task.ring == true, task.done != true, task.dropped != true {
+            Image(systemName: "phone.arrow.up.right").font(.caption).foregroundStyle(accent)
+                .accessibilityLabel("Ringer deg når du drar hjemmefra")
         }
     }
 
@@ -1514,6 +1523,9 @@ struct DetailView: View {
             HjelpSeksjoner(task: t)
             if apen {
                 Section {
+                    Toggle(isOn: Binding(get: { t.ring == true }, set: { paa in
+                        Task { await store.settRing(t.id, paa); await Ring.shared.oppdater() }
+                    })) { Label("Ring meg når jeg drar hjemmefra", systemImage: "phone.arrow.up.right") }
                     PrioritetVelger(task: t)
                     PoengRad(task: t)
                     GjentasRad(task: t)

@@ -24,7 +24,8 @@ Dekker til og med: «Runde 21.12.2026» (høyre rute, Venter, Gi til, Pausespill
 - **Åpen oppgave (21.12.2026):** se «GJELDER NÅ – Åpen oppgave (flyttet ordrett)» nederst.
 - **«Ikke nå» (endret 21.12.2026, Tor: «stressende at jeg ikke vet hvor lenge»):** grå knapp som åpner en liten meny med vage valg: ✦ gjennomgangens forslag (`tasks.ikke_naa_forslag`), Noen dager (`ikkeNaaDato()`), En ukes tid, årstidsvalget (Etter jul / Etter nyttår / Etter påske / Etter ferien), Noen uker, På ubestemt tid, Velg dato. Boblen sier valget, ikke datoen; aldri «i morgen» eller ukedag. Sveip gir «Noen dager». «Legg bort» er tatt ut av ⋯. Ingen dag-båser og ingen «I morgen»-lister. Lista «Lagt bort» med grå «Kommer tilbake om N dager», grunnen først når den finnes, og «Hent tilbake». «Legg bort til en dato» for det som har en ekte dato. («Ikke nå», Grunnen i «Lagt bort»)
 - **Flere valg (⋯):** Legg bort «Noen uker» eller «På ubestemt tid»; Stryk fordi «Var allerede gjort», «Ikke viktig», «Stemmer ikke» eller «Ikke lag flere sånne». «Det Claude har lært» ligger i Innstillinger og vises bare når den har innhold. Innstillinger: Lista, så Historikk (tre siste + Vis alle); «Standard prioritet» er fjernet. (Runde 19.12.2026) Sveip til venstre spør «Stryk fordi». (20.12)
-- **Indre skjerm og Mac:** tre kolonner som Påminnelser (bestilt unntak fra regelen om partall kolonner). Sidepanelet: I dag, Gjøremål, Husarbeid, Lagt bort, Gjort, Venter, prosjekter. Én side «Gjort» (`checkmark.circle`) med dagens øverst og historikken per dag – «Gjort i dag» finnes ikke som egen side. Nyeste øverst også innenfor dagen (21.12.2026). 60 dager + «Vis eldre». Dra en oppgave til en liste; slipp på «Husarbeid» og «Senere i dag» godtas ikke. Mac: ⌘6 Gjort, ⌘7 Venter, ⌘T Ikke nå, ⌥⌘↑/↓ Hev/Demp. (Bygget 1.12.2026, Mac, «Gjort i dag» og «Gjort» slått sammen)
+- **Indre skjerm og Mac:** tre kolonner; se «GJELDER NÅ – Indre skjerm og Mac (flyttet ordrett)» nederst.
+- **«Ring meg» (23.12.2026):** telefonsymbol på raden; se seksjonen «Ring meg» nederst.
 - **Venter og «Gi til»:** én rad per person, den som skal purres øverst: hvem i fet · første setning, resten som punkter bak «Vis mer» (aldri grå tekstvegg), knappene «Har svart», «Purr senere» og «Ikke purr». «Gi til» (21.12.2026): Claude skriver et e-postutkast til personen i det stille (tasks.hjelp med gi_til, samme kø som «Lag utkastet»), oppgaven blir «Send utkastet til X: …», og når e-posten er sendt krysser databasen den av og legger saken under Venter (trigger `gjoreliste_gi_til_sendt`). Navnene kommer fra config `gjoreliste-personer`, aldri fra koden. (Venter, Gjort og «Gi til»)
 - **Innbokser (tellere):** av som standard; slått på står de under gjøremålene, aldri øverst. Aldri hele bunken, og poeng bare én gang. (Tellere)
 - **Spill og eksperimenter:** hvert spill er et eksperiment med Auto/På/Av og 👍/👎. Gull ×3, sorteringsrunde (Stryk / Ikke nå / Behold, flagget `tasks.sorteres`, merket viser høyst 20), widgeten «Dagsmålet» og merket på ikonet (antall igjen til dagsmålet, aldri hele bunken). Kombo er fjernet 18.12.2026; om kombo-nedtellingen i Dynamic Island også er borte, står ikke – sjekk koden. (Spill og eksperimenter, Nye poeng)
@@ -356,3 +357,15 @@ Tor: «Da må jeg trenes opp til å gjøre mer og øke min arbeidskapasitet og p
 ## «Almanakk» på datoforslaget (Tor 22.12.2026 kl. 12:00: «så jeg kan se forslaget der»)
 - Knappen «Almanakk» (kalendersymbol, kantlinje, ikke fylt) står til venstre for «Godta», eller under datoen når linja er for smal. Den åpner Almanakk på dagen som er valgt i uka, med forslaget blant avtalene. «Godta» står fortsatt bare i Gjøreliste.
 - Nettsiden viser knappen bare på iPhone, iPad og Mac.
+
+## «Ring meg» (Tor 23.12.2026, skisse A)
+
+- Oppgaver som skal huskes når Tor drar hjemmefra får et lite telefonsymbol etter tittelen. Lista ellers som før.
+- Bryteren «Ring meg når jeg drar hjemmefra» står på den åpne oppgaven. Claude/databasen slår den på, Tor kan slå den av.
+- iPhonen ringer som et vanlig anrop (CallKit) når han går ut av ringen rundt hjemmet og oppgaven ikke er krysset av. Én samtale per avreise. Norsk stemme på telefonen.
+- Ingen alarm (Tor: «jeg vil ikke ha alarm»). Mac og nett har symbolet og bryteren; bare iPhonen ringer.
+- Senere: «forbi et bestemt sted».
+
+## GJELDER NÅ – Indre skjerm og Mac (flyttet ordrett)
+
+- **Indre skjerm og Mac:** tre kolonner som Påminnelser (bestilt unntak fra regelen om partall kolonner). Sidepanelet: I dag, Gjøremål, Husarbeid, Lagt bort, Gjort, Venter, prosjekter. Én side «Gjort» (`checkmark.circle`) med dagens øverst og historikken per dag – «Gjort i dag» finnes ikke som egen side. Nyeste øverst også innenfor dagen (21.12.2026). 60 dager + «Vis eldre». Dra en oppgave til en liste; slipp på «Husarbeid» og «Senere i dag» godtas ikke. Mac: ⌘6 Gjort, ⌘7 Venter, ⌘T Ikke nå, ⌥⌘↑/↓ Hev/Demp. (Bygget 1.12.2026, Mac, «Gjort i dag» og «Gjort» slått sammen)

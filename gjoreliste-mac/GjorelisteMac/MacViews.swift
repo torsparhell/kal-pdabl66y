@@ -611,6 +611,11 @@ struct MacTaskRow: View {
                         Image(systemName: "sparkles").font(.caption).foregroundStyle(accent)
                             .help("Klar til å trykke – kommer som kort når du har tatt en av de andre")
                     }
+                    // Ringer deg på iPhonen når du drar hjemmefra (Tor 23.12.2026)
+                    if task.ring == true, task.done != true, task.dropped != true {
+                        Image(systemName: "phone.arrow.up.right").font(.caption).foregroundStyle(accent)
+                            .help("iPhonen ringer deg når du drar hjemmefra")
+                    }
                 }
                 if store.kildeKort(task) != nil || task.frist != nil || task.star == 1 {
                     HStack(spacing: 10) {
@@ -1219,6 +1224,9 @@ struct MacDetailView: View {
             HjelpSeksjoner(task: t)
             if open {
                 Section {
+                    Toggle(isOn: Binding(get: { t.ring == true }, set: { paa in Task { await store.settRing(t.id, paa) } })) {
+                        Label("Ring meg når jeg drar hjemmefra", systemImage: "phone.arrow.up.right")
+                    }
                     PrioritetVelger(task: t)
                     PoengRad(task: t)
                     GjentasRad(task: t)
