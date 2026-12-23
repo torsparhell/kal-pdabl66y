@@ -83,7 +83,9 @@ async function lagRingtittel(id: string): Promise<string> {
         "Det viktigste først: selve tingen som skal gjøres, ikke hvem som ba om det. Står det at han skal spørre, sjekke eller " +
         "avklare noe, bruk likevel verbet for selve saken («Spør hva som skal skoopes» blir «Skoop før du drar»). " +
         "Skal det gjøres hjemme eller tas med, avslutt med «før du drar». " +
-        "Eksempler: «Skoop før du drar», «Hent pakken på Kiwi», «Ta med matboksen». Svar bare med navnet.",
+        "Navnet må aldri begynne med Spør, Sjekk, Avklar, Finn ut eller Husk. " +
+        "Eksempler: «Spør Elisabeth hva som skal skoopes» → «Skoop før du drar». «Hent pakken på Kiwi Sørumsand» → " +
+        "«Hent pakken på Kiwi». «Husk å ta med matboksen» → «Ta med matboksen». Svar bare med navnet.",
       messages: [{ role: "user", content: `Gjøremål: ${o.t}\nDetaljer: ${String(o.w ?? "").slice(0, 600)}\nKilde: ${JSON.stringify(o.src ?? "").slice(0, 400)}` }],
     }),
   });
