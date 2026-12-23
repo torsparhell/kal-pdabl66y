@@ -18,9 +18,16 @@
 //   {handling:"embed", antall:N}                betydningsvektorer (gte-small, innebygd og gratis) for biter som mangler
 //   {handling:"sporsmal", tekst:"…"}            vektoren til et spørsmål (brukes av arkiv.sok)
 //   {handling:"sjekk"}                          hvilke Google-kontoer når diskene, og med hvilken tilgang (ingen innhold)
+//   {handling:"sider", id:"…"}                 finn sidene uten tekst i en PDF som er lest før (SQL: arkiv.sidepumpe)
 // Ingen betalte API-kall.
+//
+// DØRA TIL MACBOOKEN (23.12.2026, «Disk-arkivet … skal også lagre en OCR av bildene og pdfer»): workflowen arkiv-ocr.yml viser
+// GitHubs OIDC-token (Authorization) i stedet for x-arkiv, og får BARE: neste fil fra køen, innholdet i den ene fila, og levere
+// teksten. Den får en engangsbillett per fil – aldri fil-ID-en, navnet, Google-tokenet eller noe annet. Se arkiv-ocr/README.md.
+//   {handling:"mac_neste", start:bool} · {handling:"mac_fil", billett, fra} · {handling:"mac_tekst", billett, sider} · {handling:"mac_feil", billett, kode}
 
 import postgres from "npm:postgres@3.4.5";
+import { createRemoteJWKSet, jwtVerify } from "npm:jose@5";
 
 declare const EdgeRuntime: any;
 declare const Supabase: any;
@@ -135,17 +142,118 @@ const G_EKSPORT: Record<string, string> = {
   "application/vnd.google-apps.spreadsheet": "text/csv",   // bare første ark
   "application/vnd.google-apps.presentation": "text/plain",
 };
-const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-const PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
-const STOTTET = (mime: string) => !!G_EKSPORT[mime] || [DOCX, XLSX, PPTX, "application/pdf", "text/plain", "text/csv", "text/markdown"].includes(mime);
+const OX = "application/vnd.openxmlformats-officedocument.", OD = "application/vnd.oasis.opendocument.";
+const TYPE_AV_MIME: Record<string, string> = {
+  "application/pdf": "pdf", "text/plain": "tekst", "text/csv": "tekst", "text/markdown": "tekst", "text/html": "html",
+  [OX + "wordprocessingml.document"]: "docx", [OX + "wordprocessingml.template"]: "docx", "application/vnd.ms-word.document.macroenabled.12": "docx",
+  [OX + "spreadsheetml.sheet"]: "xlsx", [OX + "spreadsheetml.template"]: "xlsx", "application/vnd.ms-excel.sheet.macroenabled.12": "xlsx", "application/vnd.ms-excel.sheet.binary.macroenabled.12": "xls",
+  [OX + "presentationml.presentation"]: "pptx", [OX + "presentationml.slideshow"]: "pptx", [OX + "presentationml.template"]: "pptx", "application/vnd.ms-powerpoint.presentation.macroenabled.12": "pptx",
+  "application/msword": "doc", "application/vnd.ms-excel": "xls", "application/vnd.ms-powerpoint": "ppt",
+  "application/rtf": "rtf", "text/rtf": "rtf", [OD + "text"]: "odf", [OD + "spreadsheet"]: "odf", [OD + "presentation"]: "odf",
+};
+const TYPE_AV_ENDELSE: Record<string, string> = {
+  pdf: "pdf", txt: "tekst", csv: "tekst", md: "tekst", htm: "html", html: "html", docx: "docx", dotx: "docx", docm: "docx",
+  xlsx: "xlsx", xlsm: "xlsx", xltx: "xlsx", xlsb: "xls", pptx: "pptx", ppsx: "pptx", potx: "pptx", pptm: "pptx", doc: "doc", dot: "doc", xls: "xls", xlt: "xls",
+  ppt: "ppt", pps: "ppt", pot: "ppt", rtf: "rtf", odt: "odf", ods: "odf", odp: "odf",
+  jpg: "bilde", jpeg: "bilde", png: "bilde", heic: "bilde", tif: "bilde", tiff: "bilde", gif: "bilde", bmp: "bilde", webp: "bilde",
+};
+/** Hva slags fil dette er. Filendelsen brukes bare når Drive ikke kjenner filtypen (gamle filer ligger ofte som «octet-stream»). */
+export function filtype(mime: string, navn = ""): string {
+  const m = mime.toLowerCase();
+  if (G_EKSPORT[m]) return "google";
+  if (TYPE_AV_MIME[m]) return TYPE_AV_MIME[m];
+  if (m.startsWith("image/")) return /svg|dwg|dxf/.test(m) ? "annet" : "bilde";
+  if (/^(video|audio)\/|^application\/vnd\.google-apps\./.test(m)) return "annet";
+  return TYPE_AV_ENDELSE[navn.toLowerCase().match(/\.([a-z0-9]{2,5})$/)?.[1] ?? ""] ?? "annet";
+}
+const EDGE_TYPER = ["google", "pdf", "tekst", "html", "docx", "xlsx", "pptx", "doc", "xls", "ppt", "rtf", "odf"];   // leses her
+const MAC_TYPER = ["pdf", "bilde", "docx", "xlsx", "pptx", "doc", "rtf"];   // MacBooken kan lese (bilder alltid, resten når det stopper her)
 
 const xmlTekst = (x: string) => x.replace(/<\/a:p>|<a:br\s*\/?>/g, "\n").replace(/<[^>]+>/g, "")
   .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)));
 
-async function trekkUt(mime: string, bytes: Uint8Array): Promise<Uttrekk> {
-  if (G_EKSPORT[mime] || mime.startsWith("text/")) return { sider: [new TextDecoder().decode(bytes)], medSidetall: false };
-  if (mime === "application/pdf") {
+/** Gamle tekstfiler er ofte Windows-1252: da blir æøå til «�» når de leses som UTF-8. */
+export const dekod = (b: Uint8Array) => { const t = new TextDecoder().decode(b); return t.includes("\ufffd") ? new TextDecoder("windows-1252").decode(b) : t; };
+const utenTagger = (x: string) => xmlTekst(x.replace(/<(script|style)[\s\S]*?<\/\1>/gi, " ").replace(/<\/(p|div|tr|li|h\d|table)>|<br\s*\/?>/gi, "\n").replace(/<\/t[dh]>/gi, "\t")).replace(/&nbsp;/g, " ");
+
+/** RTF: bare teksten. Grupper som ikke er tekst (skrifttabell, farger, bilder, feltkoder) hoppes over. */
+export function rtfTekst(x: string): string {
+  const ut: string[] = [], stabel: boolean[] = [];
+  let hopp = false, uc = 1, spis = 0;
+  const legg = (t: string) => { if (spis > 0) { spis--; return; } if (!hopp) ut.push(t); };
+  for (const m of x.matchAll(/\\([a-z]{1,32})(-?\d+)? ?|\\'([0-9a-f]{2})|\\([^a-z])|([{}])|\r?\n|([^\\{}\r\n]+)/gi)) {
+    if (m[5] === "{") stabel.push(hopp);
+    else if (m[5] === "}") { hopp = stabel.pop() ?? false; spis = 0; }
+    else if (m[1]) {
+      const o = m[1];
+      if (/^(fonttbl|colortbl|stylesheet|info|pict|object|themedata|listtable|listoverridetable|rsidtbl|generator|datastore|latentstyles|xmlnstbl|fldinst)$/.test(o)) hopp = true;
+      else if (o === "uc") uc = Number(m[2] ?? 1);
+      else if (o === "u") { if (!hopp) ut.push(String.fromCharCode((Number(m[2]) + 65536) % 65536)); spis = uc; }
+      else if (/^(par|line|row|sect|page)$/.test(o)) { if (!hopp) ut.push("\n"); }
+      else if (o === "tab" || o === "cell") { if (!hopp) ut.push("\t"); }
+    } else if (m[3]) legg(new TextDecoder("windows-1252").decode(new Uint8Array([parseInt(m[3], 16)])));
+    else if (m[4] === "*") hopp = true;
+    else if (m[4] === "~") legg(" ");
+    else if (m[4] && "\\{}".includes(m[4])) legg(m[4]);
+    else if (m[6]) { let t = m[6]; if (spis > 0) { const n = Math.min(spis, t.length); t = t.slice(n); spis -= n; } if (t && !hopp) ut.push(t); }
+  }
+  return ut.join("");
+}
+
+/** Tekst fra gamle .ppt: tekstatomene i strømmen «PowerPoint Document», i rekkefølge (0x0FA0 = UTF-16, 0x0FA8 = én byte per tegn). */
+export function pptTekst(d: Uint8Array): string {
+  const v = new DataView(d.buffer, d.byteOffset, d.byteLength), ut: string[] = [];
+  const gaa = (fra: number, til: number) => {
+    for (let p = fra; p + 8 <= til;) {
+      const ver = v.getUint16(p, true) & 0xf, type = v.getUint16(p + 2, true), n = v.getUint32(p + 4, true), slutt = Math.min(p + 8 + n, til);
+      if (type === 0x03f8) { p = slutt; continue; }   // malen («Klikk for å redigere …»)
+      if (ver === 0xf) gaa(p + 8, slutt);
+      else if (type === 0x0fa0) ut.push(new TextDecoder("utf-16le").decode(d.subarray(p + 8, slutt)));
+      else if (type === 0x0fa8) ut.push(new TextDecoder("windows-1252").decode(d.subarray(p + 8, slutt)));
+      p = slutt;
+    }
+  };
+  gaa(0, d.length);
+  return [...new Set(ut.map((t) => t.replace(/[\r\u000b]/g, "\n").trim()))].filter((t) => t && t !== "*").join("\n\n");   // samme tekst ligger ofte to ganger
+}
+
+const TEGN_PER_SIDE = 25;   // færre tegn enn dette på en PDF-side = siden har ikke tekstlag (trolig skannet)
+export const tommeSider = (sider: string[]) => sider.flatMap((s, i) => s.replace(/\s/g, "").length < TEGN_PER_SIDE ? [i + 1] : []);
+
+/** Mange gamle «.doc» og «.xls» er egentlig noe annet: innholdet avgjør, ikke navnet. */
+export function ekteType(type: string, bytes: Uint8Array): string {
+  if (!["doc", "xls", "ppt"].includes(type)) return type;
+  const hode = dekod(bytes.subarray(0, 200)).trimStart();
+  if (hode.startsWith("{\\rtf")) return "rtf";
+  if (/^(<!doctype|<html|<table)/i.test(hode)) return "html";
+  if (hode.startsWith("%PDF")) return "pdf";
+  if (hode.startsWith("PK")) return type === "doc" ? "docx" : type === "ppt" ? "pptx" : type;
+  return type;
+}
+
+async function trekkUt(type: string, bytes: Uint8Array): Promise<Uttrekk> {
+  if (type === "google" || type === "tekst") return { sider: [dekod(bytes)], medSidetall: false };
+  if (type === "html") return { sider: [utenTagger(dekod(bytes))], medSidetall: false };
+  if (type === "rtf") return { sider: [rtfTekst(new TextDecoder("windows-1252").decode(bytes))], medSidetall: false };
+  if (type === "odf") {
+    const { unzipSync, strFromU8 } = await import("npm:fflate@0.8.4");
+    const x = unzipSync(bytes, { filter: (f: { name: string }) => f.name === "content.xml" })["content.xml"];
+    return { sider: [x ? xmlTekst(strFromU8(x).replace(/<\/text:(p|h)>|<text:line-break\/>/g, "\n").replace(/<text:(s|tab)\b[^>]*>/g, " ")) : ""], medSidetall: false };
+  }
+  if (type === "doc") {
+    const Uttrekker = (await import("npm:word-extractor@1.0.4")).default;
+    const { Buffer } = await import("node:buffer");
+    const d = await new Uttrekker().extract(Buffer.from(bytes));
+    const deler = [d.getHeaders({ includeFooters: false }), d.getBody(), d.getTextboxes({ includeHeadersAndFooters: false }), d.getFootnotes(), d.getEndnotes()];
+    return { sider: [deler.map((t: string) => (t ?? "").trim()).filter(Boolean).join("\n\n")], medSidetall: false };
+  }
+  if (type === "ppt") {
+    const X = await import("npm:@e965/xlsx@0.20.3");
+    const strom = X.CFB.find(X.CFB.read(bytes, { type: "array" }), "PowerPoint Document");
+    if (!strom?.content) throw new Error("ikke en PowerPoint-fil");
+    return { sider: [pptTekst(new Uint8Array(strom.content as any))], medSidetall: false };
+  }
+  if (type === "pdf") {
     const { getDocumentProxy, extractText } = await import("npm:unpdf@0.12.1");
     const pdf = await getDocumentProxy(bytes);
     if (bytes.length < 1024 * 1024) {
@@ -166,26 +274,26 @@ async function trekkUt(mime: string, bytes: Uint8Array): Promise<Uttrekk> {
     }
     return { sider, medSidetall: true, delvis };
   }
-  if (mime === DOCX) {
+  if (type === "docx") {
     const mammoth = (await import("npm:mammoth@1.12.3")).default;
     const { Buffer } = await import("node:buffer");
     const r = await mammoth.extractRawText({ buffer: Buffer.from(bytes) });
     return { sider: [r.value ?? ""], medSidetall: false };
   }
-  if (mime === PPTX) {
+  if (type === "pptx") {
     const { unzipSync, strFromU8 } = await import("npm:fflate@0.8.4");
     const filer = unzipSync(bytes, { filter: (f: { name: string }) => /^ppt\/slides\/slide\d+\.xml$/.test(f.name) });
     const navn = Object.keys(filer).sort((a, b) => Number(a.match(/\d+/)![0]) - Number(b.match(/\d+/)![0]));
     return { sider: navn.map((n) => xmlTekst(strFromU8(filer[n]))), medSidetall: true };
   }
-  if (mime === XLSX && bytes.length > XLSX_LETT_BYTES) {
+  if (type === "xlsx" && bytes.length > XLSX_LETT_BYTES) {
     const { unzipSync, strFromU8 } = await import("npm:fflate@0.8.4");
     const filer = unzipSync(bytes, { filter: (f: { name: string }) => f.name === "xl/sharedStrings.xml" });
     const x = filer["xl/sharedStrings.xml"];
     const tekst = x ? xmlTekst(strFromU8(x).slice(0, MAKS_TEGN).replace(/<\/si>/g, "\n")) : "";
     return { sider: [tekst], medSidetall: false, delvis: "bare tekstene, ikke tallene (stort regneark)" };
   }
-  if (mime === XLSX) {
+  if (type === "xlsx" || type === "xls") {
     const XLSXlib = await import("npm:@e965/xlsx@0.20.3");
     const bok = XLSXlib.read(bytes, { type: "array" });
     return { sider: bok.SheetNames.map((n: string) => `Ark: ${n}\n` + XLSXlib.utils.sheet_to_csv(bok.Sheets[n], { blankrows: false })), medSidetall: false };
@@ -234,6 +342,48 @@ export function delIBiter(sider: string[], medSidetall: boolean): { tekst: strin
 // ---------------- Én fil ----------------
 type Resultat = { status: string; biter?: number; tegn?: number; feil?: string };
 
+type Meta = { disk: string; tittel: string; mime: string; mappesti: string; endret: string; storrelse: number | null; lenke: string | null };
+type Bit = { tekst: string; side: number | null; ocr?: boolean; nr?: number };
+type Side = { side: number; metode: string; tegn: number; maal: Record<string, number> | null };   // én side lest på MacBooken (arkiv.side)
+
+/** ENESTE sted som lagrer teksten til et dokument. `mac`: teksten kom fra MacBooken (da er dokumentet ferdig der også). */
+async function lagreDokument(id: string, meta: Meta, r: Resultat, biter: Bit[] | null, sider: number | null, v: { tomme?: number[] | null; mac?: Side[] } = {}): Promise<Resultat> {
+  const person = personvern(`${meta.tittel} / ${meta.mappesti}`);   // bare et merke – fila leses likevel
+  const kilde = !biter ? null : biter.every((b) => b.ocr) ? "ocr" : biter.some((b) => b.ocr) ? "blandet" : "tekstlag";
+  await sql.begin(async (t: any) => {
+    await t`delete from arkiv.bit where dokument = ${id}`;
+    await t`delete from arkiv.side where dokument = ${id}`;
+    for (let i = 0; i < (biter?.length ?? 0); i += 100) {
+      const rader = biter!.slice(i, i + 100).map((b, j) => ({ dokument: id, nr: b.nr ?? i + j + 1, tekst: b.tekst, side: b.side, ocr: b.ocr === true }));
+      await t`insert into arkiv.bit (dokument, nr, tekst, side, ocr, tsv)
+        select x.dokument, x.nr, x.tekst, x.side, x.ocr, to_tsvector('norwegian', arkiv.norm(x.tekst))
+        from jsonb_to_recordset(${t.json(rader)}::jsonb) x(dokument text, nr int, tekst text, side int, ocr boolean)`;
+    }
+    await t`update arkiv.dokument set disk = ${meta.disk}, tittel = ${meta.tittel}, mime = ${meta.mime}, mappesti = ${meta.mappesti},
+      endret = ${meta.endret}, storrelse = ${meta.storrelse}, lenke = ${meta.lenke}, status = ${r.status}, feil = ${r.feil ?? null},
+      tekst_tegn = ${r.tegn ?? null}, biter = ${r.biter ?? null}, sider = ${sider}, indeksert = now(), kilde = ${kilde}, tomme_sider = ${v.tomme ?? null}::int[],
+      mac = ${v.mac ? "ferdig" : null}, mac_forsok = 0, mac_billett = null, tsv = arkiv.navn_tsv(${meta.tittel}, ${meta.mappesti}),
+      fnr_i_tekst = exists (select 1 from arkiv.bit b where b.dokument = ${id} and arkiv.har_fnr(b.tekst))
+      where drive_id = ${id}`;
+    await t`update arkiv.dokument set mulig_personsak = ${person !== null}::boolean or fnr_i_tekst,
+      personsak_grunn = nullif(concat_ws(', ', ${person}::text, case when fnr_i_tekst then 'fødselsnummer i teksten' end), '') where drive_id = ${id}`;
+    if (v.mac?.length) {
+      await t`insert into arkiv.side (dokument, side, metode, tegn, maal)
+        select ${id}, x.side, x.metode, x.tegn, x.maal from jsonb_to_recordset(${t.json(v.mac)}::jsonb) x(side int, metode text, tegn int, maal jsonb)`;
+      await t`select arkiv.kvalitet_beregn(${id})`;
+    }
+    // Tekniske grunner til at innholdet ikke er lest, samles også i hoppet_over.
+    if (r.status === "for_stor" || r.status === "ikke_stottet") {
+      await t`insert into arkiv.hoppet_over (drive_id, disk, tittel, mappesti, mime, endret, grunn)
+        values (${id}, ${meta.disk}, ${meta.tittel}, ${meta.mappesti}, ${meta.mime}, ${meta.endret}, ${r.status + (r.feil ? ": " + r.feil : "")})
+        on conflict (drive_id) do update set tittel = excluded.tittel, mappesti = excluded.mappesti, mime = excluded.mime, endret = excluded.endret, grunn = excluded.grunn, tid = now()`;
+    } else {
+      await t`delete from arkiv.hoppet_over where drive_id = ${id}`;
+    }
+  });
+  return r;
+}
+
 async function lesFil(token: string, id: string, sig: AbortSignal): Promise<Resultat> {
   const disker = await hentDisker();   // først: uten kartet leses og slettes ingenting
   const mr = await drive(token, `files/${id}?supportsAllDrives=true&fields=id,name,mimeType,size,modifiedTime,driveId,parents,webViewLink,trashed`);
@@ -254,39 +404,13 @@ async function lesFil(token: string, id: string, sig: AbortSignal): Promise<Resu
   if (f.trashed) { await sql`delete from arkiv.dokument where drive_id = ${id}`; return { status: "i_papirkurven" }; }
 
   const sti = await mappesti(token, f.parents?.[0], f.driveId);
-  const person = personvern(`${f.name} / ${sti}`);   // bare et merke – fila leses likevel
   const storrelse = f.size ? Number(f.size) : null;
   const meta = { disk, tittel: f.name as string, mime: f.mimeType as string, mappesti: sti, endret: f.modifiedTime as string, storrelse, lenke: (f.webViewLink ?? null) as string | null };
 
-  const lagre = async (r: Resultat, biter: { tekst: string; side: number | null }[] | null, sider: number | null) => {
-    await sql.begin(async (t: any) => {
-      await t`delete from arkiv.bit where dokument = ${id}`;
-      if (biter) {
-        for (let i = 0; i < biter.length; i += 100) {
-          const rader = biter.slice(i, i + 100).map((b, j) => ({ dokument: id, nr: i + j + 1, tekst: b.tekst, side: b.side }));
-          await t`insert into arkiv.bit ${t(rader, "dokument", "nr", "tekst", "side")}`;
-        }
-        await t`update arkiv.bit set tsv = to_tsvector('norwegian', arkiv.norm(tekst)) where dokument = ${id}`;
-      }
-      await t`update arkiv.dokument set disk = ${meta.disk}, tittel = ${meta.tittel}, mime = ${meta.mime}, mappesti = ${meta.mappesti},
-        endret = ${meta.endret}, storrelse = ${meta.storrelse}, lenke = ${meta.lenke}, status = ${r.status}, feil = ${r.feil ?? null},
-        tekst_tegn = ${r.tegn ?? null}, biter = ${r.biter ?? null}, sider = ${sider}, indeksert = now(),
-        mulig_personsak = ${person !== null}, personsak_grunn = ${person},
-        tsv = setweight(to_tsvector('norwegian', arkiv.norm(${meta.tittel}::text)), 'A') || setweight(to_tsvector('norwegian', arkiv.norm(${meta.mappesti}::text)), 'C')
-        where drive_id = ${id}`;
-      // Tekniske grunner til at innholdet ikke er lest, samles også i hoppet_over.
-      if (r.status === "for_stor" || r.status === "ikke_stottet") {
-        await t`insert into arkiv.hoppet_over (drive_id, disk, tittel, mappesti, mime, endret, grunn)
-          values (${id}, ${meta.disk}, ${meta.tittel}, ${meta.mappesti}, ${meta.mime}, ${meta.endret}, ${r.status + (r.feil ? ": " + r.feil : "")})
-          on conflict (drive_id) do update set tittel = excluded.tittel, mappesti = excluded.mappesti, mime = excluded.mime, endret = excluded.endret, grunn = excluded.grunn, tid = now()`;
-      } else {
-        await t`delete from arkiv.hoppet_over where drive_id = ${id}`;
-      }
-    });
-    return r;
-  };
+  const lagre = (r: Resultat, biter: Bit[] | null, sider: number | null, tomme: number[] | null = null) => lagreDokument(id, meta, r, biter, sider, { tomme });
 
-  if (!STOTTET(meta.mime)) return await lagre({ status: "ikke_stottet", feil: meta.mime.split("/").pop()!.slice(0, 60) }, null, null);
+  let type = filtype(meta.mime, meta.tittel);
+  if (!EDGE_TYPER.includes(type)) return await lagre({ status: "ikke_stottet", feil: meta.mime.split("/").pop()!.slice(0, 60) }, null, null);
   if (storrelse !== null && storrelse > MAKS_BYTES && !G_EKSPORT[meta.mime]) return await lagre({ status: "for_stor", feil: `${Math.round(storrelse / 1048576)} MB` }, null, null);
 
   const eksport = G_EKSPORT[meta.mime];
@@ -299,7 +423,7 @@ async function lesFil(token: string, id: string, sig: AbortSignal): Promise<Resu
   if (bytes.length > MAKS_BYTES) return await lagre({ status: "for_stor", feil: `${Math.round(bytes.length / 1048576)} MB` }, null, null);
 
   let u: Uttrekk;
-  try { u = await trekkUt(meta.mime, bytes); }
+  try { type = ekteType(type, bytes); u = await trekkUt(type, bytes); }
   catch (e) { return await lagre({ status: "feil", feil: "uttrekk: " + ((e as Error)?.name ?? "") + " " + kort(e).slice(0, 120) }, null, null); }
 
   let tegn = 0;
@@ -308,12 +432,12 @@ async function lesFil(token: string, id: string, sig: AbortSignal): Promise<Resu
   const biter = delIBiter(sider, u.medSidetall);
   const lest = biter.reduce((n, b) => n + b.tekst.replace(/\s/g, "").length, 0);
   const antSider = u.medSidetall ? u.sider.length : null;
-  if (meta.mime === "application/pdf" && lest < Math.max(80, 40 * u.sider.length)) {
+  if (type === "pdf" && lest < Math.max(80, 40 * u.sider.length)) {
     return await lagre({ status: "trenger_ocr", tegn: lest, feil: `${u.sider.length} sider uten tekstlag` }, null, antSider);
   }
   if (lest < 20) return await lagre({ status: "tom", tegn: lest }, null, antSider);
   return await lagre({ status: "ok", biter: biter.length, tegn: biter.reduce((n, b) => n + b.tekst.length, 0),
-    feil: u.delvis ? "delvis lest: " + u.delvis : undefined }, biter, antSider);
+    feil: u.delvis ? "delvis lest: " + u.delvis : undefined }, biter, antSider, type === "pdf" ? tommeSider(u.sider) : null);
 }
 
 // ---------------- Køen ----------------
@@ -352,46 +476,178 @@ async function indekser(nokkel: string, igjen: number, kjede: string, ledd: numb
   if (igjen > 1 && ledd < MAKS_LEDD) await nesteLedd(nokkel, { handling: "indekser", antall: igjen - 1, kjede, ledd: ledd + 1 });
 }
 
-// ---------------- Finn det som mangler ----------------
-// Går gjennom de to diskene (bare filliste: id og filtype) og legger filer som kan leses, og som ikke er kjent fra før, i køen.
-// Leser ingen filer. Starter ikke indekseringen – kjør arkiv.kjor(n) etterpå. Svaret står i kjoringslogg (biter = nye i kø, tegn = filer sett, feil = opptelling per filtype).
+// ---------------- Finn nye, endrede og slettede filer ----------------
+// Går gjennom fillista på de to diskene (leser ingen filer) og legger den i arkiv.funnet. SQL-funksjonen arkiv.finn_avslutt() sammenligner
+// med det som er kjent: nye og endrede filer legges i køen, flyttede og omdøpte får ny sti, og slettede fjernes fra søket.
+// Kjøres hver natt (cron «arkiv-finn»). Svaret står i kjoringslogg (biter = nye og endrede, tegn = filer sett, feil = opptelling).
+type DriveFil = { id: string; name: string; mimeType: string; driveId?: string; parents?: string[]; modifiedTime: string; size?: string; webViewLink?: string };
+export function stiAv(mapper: Map<string, { navn: string; forelder: string | null }>, forelder: string | undefined, disk: string): string {
+  const deler: string[] = [];
+  for (let id = forelder ?? null, i = 0; id && id !== disk && i < 25; i++) { const m = mapper.get(id); if (!m) break; deler.unshift(m.navn); id = m.forelder; }
+  return deler.join(" / ");
+}
 async function finn(kjede: string) {
   const start = Date.now();
-  let nye = 0, sett = 0, feil: string | null = null;
-  const typer: Record<string, number> = {};
+  let nye = 0, sett = 0, melding = "", status = "ok";
   try {
     const token = await googleTilgang();
-    for (const disk of Object.keys(await hentDisker())) {
+    await sql`truncate arkiv.funnet`;
+    for (const [disk, disknavn] of Object.entries(await hentDisker())) {
+      const mapper = new Map<string, { navn: string; forelder: string | null }>(), filer: DriveFil[] = [];
       let side: string | undefined;
       do {
-        const q = new URLSearchParams({ corpora: "drive", driveId: disk, includeItemsFromAllDrives: "true", supportsAllDrives: "true",
-          pageSize: "1000", fields: "nextPageToken,files(id,mimeType,driveId)", q: "trashed = false" });
+        const q = new URLSearchParams({ corpora: "drive", driveId: disk, includeItemsFromAllDrives: "true", supportsAllDrives: "true", pageSize: "1000",
+          fields: "nextPageToken,incompleteSearch,files(id,name,mimeType,driveId,parents,modifiedTime,size,webViewLink)", q: "trashed = false" });
         if (side) q.set("pageToken", side);
         const r = await drive(token, "files?" + q);
         if (!r.ok) throw new Error("liste: " + await driveFeil(r));
         const j = await r.json();
-        const filer = (j.files ?? []) as { id: string; mimeType: string; driveId?: string }[];
-        sett += filer.length;
-        for (const f of filer) {   // bare en opptelling per filtype, så vi vet hva som gjenstår (ingen navn)
-          const m = f.mimeType;
-          const g = STOTTET(m) ? "lesbare" : m.endsWith(".folder") ? "mapper" : m.startsWith("image/") ? "bilder" : m.startsWith("video/") ? "video"
-            : m.startsWith("audio/") ? "lyd" : /msword|ms-excel|ms-powerpoint|opendocument|macroEnabled/.test(m) ? "eldre kontorfiler" : m.startsWith("application/vnd.google-apps.") ? "andre Google-typer" : "annet";
-          typer[g] = (typer[g] ?? 0) + 1;
-        }
-        const ider = filer.filter((f) => f.driveId === disk && STOTTET(f.mimeType)).map((f) => f.id);
-        if (ider.length) {
-          const [x] = await sql`with inn as (insert into arkiv.dokument (drive_id, status)
-            select i, 'ko' from unnest(${ider}::text[]) i where not exists (select 1 from arkiv.hoppet_over h where h.drive_id = i)
-            on conflict (drive_id) do nothing returning 1) select count(*)::int as n from inn`;
-          nye += x.n;
+        if (j.incompleteSearch) throw new Error("liste: Drive ga en ufullstendig liste");
+        for (const f of (j.files ?? []) as DriveFil[]) {
+          if (f.driveId !== disk) continue;   // SKOTTET
+          if (f.mimeType === "application/vnd.google-apps.folder") mapper.set(f.id, { navn: f.name, forelder: f.parents?.[0] ?? null });
+          else filer.push(f);
         }
         side = j.nextPageToken;
       } while (side);
+      sett += filer.length;
+      const mrader = [...mapper].map(([id, m]) => ({ id, navn: m.navn, forelder: m.forelder, disk }));
+      if (mrader.length) await sql`insert into arkiv.mappe (id, navn, forelder, disk) select x.id, x.navn, x.forelder, x.disk
+        from jsonb_to_recordset(${sql.json(mrader)}::jsonb) x(id text, navn text, forelder text, disk text)
+        where not exists (select 1 from arkiv.mappe m where m.id = x.id and m.navn is not distinct from x.navn and m.forelder is not distinct from x.forelder)
+        on conflict (id) do update set navn = excluded.navn, forelder = excluded.forelder, hentet = now()`;
+      for (let i = 0; i < filer.length; i += 1000) {
+        const rader = filer.slice(i, i + 1000).map((f) => {
+          const sti = stiAv(mapper, f.parents?.[0], disk), storrelse = f.size ? Number(f.size) : null, type = filtype(f.mimeType, f.name);
+          return { drive_id: f.id, disk: disknavn, tittel: f.name, mime: f.mimeType, mappesti: sti, endret: f.modifiedTime, storrelse,
+            lenke: f.webViewLink ?? null, type, hvem: hvemLeser(type, storrelse), person: personvern(`${f.name} / ${sti}`) };
+        });
+        await sql`insert into arkiv.funnet select * from jsonb_populate_recordset(null::arkiv.funnet, ${sql.json(rader)}::jsonb) on conflict do nothing`;
+      }
     }
-  } catch (e) { feil = kort(e); }
+    const [x] = await sql`select nye, melding from arkiv.finn_avslutt(${sett}::int)`;
+    nye = x.nye; melding = x.melding;
+  } catch (e) { status = "feil"; melding = kort(e); }
   await sql`insert into arkiv.kjoringslogg (kjede, ledd, handling, status, ms, biter, tegn, feil)
-    values (${kjede}, 0, 'finn', ${feil ? "feil" : "ok"}, ${Date.now() - start}, ${nye}, ${sett},
-      ${feil ?? Object.entries(typer).map(([k, v]) => `${k} ${v}`).join(", ")})`.catch(() => {});
+    values (${kjede}, 0, 'finn', ${status}, ${Date.now() - start}, ${nye}, ${sett}, ${melding})`.catch(() => {});
+}
+/** edge = leses her, mac = MacBooken (bilder og det som er for stort her), navn = kan bare finnes på navn og mappe. */
+export function hvemLeser(type: string, storrelse: number | null): string {
+  if (type === "google") return "edge";
+  if (EDGE_TYPER.includes(type)) return (storrelse ?? 0) <= MAKS_BYTES ? "edge" : MAC_TYPER.includes(type) ? "mac" : "navn";
+  return MAC_TYPER.includes(type) ? "mac" : "navn";
+}
+
+// Sidene uten tekst i en PDF som ble lest før 23.12.2026. Endrer ingenting annet enn dokument.tomme_sider.
+async function finnTommeSider(id: string) {
+  const token = await googleTilgang(), disker = await hentDisker();
+  const m = await (await drive(token, `files/${id}?supportsAllDrives=true&fields=driveId,trashed,size`)).json();
+  if (!disker[m.driveId ?? ""] || m.trashed || Number(m.size ?? 0) > MAKS_BYTES) return;
+  const r = await drive(token, `files/${id}?alt=media&supportsAllDrives=true`, AbortSignal.timeout(60000));
+  if (!r.ok) throw new Error("henting: " + await driveFeil(r));
+  const u = await trekkUt("pdf", new Uint8Array(await r.arrayBuffer()));
+  await sql`update arkiv.dokument set tomme_sider = ${tommeSider(u.sider)}::int[] where drive_id = ${id} and status = 'ok'`;
+}
+
+// ---------------- Døra til MacBooken ----------------
+const UTSTEDER = "https://token.actions.githubusercontent.com";
+const JWKS = createRemoteJWKSet(new URL(`${UTSTEDER}/.well-known/jwks`));
+const REPO = "torsparhell/kal-pdabl66y";
+/** Bare arkiv-ocr.yml på main i vårt eget repo, startet av planen eller for hånd, på en selvdrevet maskin. */
+export function slipperInn(k: Record<string, unknown>): boolean {
+  return k.repository === REPO && k.ref === "refs/heads/main" && k.workflow_ref === `${REPO}/.github/workflows/arkiv-ocr.yml@refs/heads/main`
+    && (k.event_name === "schedule" || k.event_name === "workflow_dispatch") && k.runner_environment === "self-hosted";
+}
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const DEL_BYTES = 24 * 1024 * 1024;       // store filer hentes i deler, så ikke én overføring kan ryke på tidsgrensen
+const BILDE_PIKSLER = 2400;               // bilder hentes nedskalert fra Google: nok til OCR, og en brøkdel av trafikken (Supabase: 5 GB ut i måneden)
+const nedskaleres = (type: string, mime: string) => type === "bilde" && !/tiff?$/i.test(mime);   // TIFF kan ha flere sider: hentes hel
+const MAC_FEIL: Record<string, string> = { last: "låst med passord", ugyldig: "fila kan ikke åpnes", tid: "tok for lang tid", henting: "fikk ikke hentet fila", stoppet: "leseren stoppet" };
+
+/** Det MacBooken leverer: {sider:[{t, ocr, maal}], medSidetall}. Null når det ikke ser riktig ut. Hver side får egne biter, så én side kan leses på nytt alene. */
+export function macSider(inn: any): { biter: Bit[]; sider: Side[]; delvis?: string } | null {
+  if (!Array.isArray(inn?.sider) || !inn.sider.length || inn.sider.length > 5000 || inn.sider.some((s: any) => typeof s?.t !== "string")) return null;
+  const biter: Bit[] = [], sider: Side[] = [];
+  let tegn = 0, delvis: string | undefined;
+  inn.sider.forEach((s: any, i: number) => {
+    const t = s.t.slice(0, Math.max(0, MAKS_TEGN - tegn)); tegn += t.length;
+    if (t.length < s.t.length) delvis = "teksten er kuttet";
+    const maal = s.maal && typeof s.maal === "object" ? Object.fromEntries(Object.entries(s.maal).filter(([k, v]) => /^[a-z]{1,12}$/.test(k) && Number.isFinite(v))) as Record<string, number> : null;
+    sider.push({ side: i + 1, metode: s.ocr === true ? "vision" : "tekstlag", tegn: t.replace(/\s/g, "").length, maal });
+    delIBiter([t], true).forEach((b, j) => biter.push({ tekst: b.tekst, side: inn.medSidetall === true || s.ocr === true ? i + 1 : null, ocr: s.ocr === true, nr: (i + 1) * 10000 + j }));
+  });
+  return { biter, sider, delvis };
+}
+
+async function macDor(inn: any): Promise<Response> {
+  if (inn.handling === "mac_neste") {
+    if (inn.start === true) await sql`insert into arkiv.kjoringslogg (handling, status) values ('mac_start', 'ok')`;
+    const token = await googleTilgang(), disker = await hentDisker();
+    for (let i = 0; i < 20; i++) {   // hopper over filer som er slettet siden fillista ble laget
+      const [d] = await sql`select * from arkiv.mac_neste()`;
+      if (!d?.drive_id) return svar({ stopp: d?.stopp ?? "tom", igjen: d?.igjen ?? 0 });
+      const mr = await drive(token, `files/${d.drive_id}?supportsAllDrives=true&fields=driveId,trashed,size`);
+      const f = mr.ok ? await mr.json() : null;
+      if (f && (!disker[f.driveId ?? ""] || f.trashed)) { await sql`delete from arkiv.dokument where drive_id = ${d.drive_id}`; continue; }   // SKOTTET
+      if (!f) { await sql`select arkiv.mac_feil(${d.billett}::uuid, 'metadata')`; continue; }
+      const type = filtype(d.mime, d.tittel);
+      return svar({ billett: d.billett, type, bytes: Number(f.size ?? 0), nedskalert: nedskaleres(type, d.mime), igjen: d.igjen });
+    }
+    return svar({ stopp: "tom", igjen: 0 });
+  }
+  if (!UUID.test(String(inn.billett))) return svar({ feil: "nei" }, 400);
+  const [d] = await sql`select drive_id, disk, tittel, mime, mappesti, endret, storrelse, lenke, status from arkiv.dokument
+    where mac_billett = ${inn.billett}::uuid and mac = 'henter' and mac_tid > now() - interval '90 minutes'`;
+  if (!d) return svar({ feil: "billetten gjelder ikke" }, 410);
+  const type = filtype(d.mime, d.tittel);
+
+  if (inn.handling === "mac_fil") {
+    const token = await googleTilgang();
+    if (nedskaleres(type, d.mime)) {
+      const m = await (await drive(token, `files/${d.drive_id}?supportsAllDrives=true&fields=thumbnailLink,size`)).json();
+      if (m.thumbnailLink && Number(m.size ?? 0) > 400_000) {
+        const adr = new URL(String(m.thumbnailLink).replace(/=s\d+(-[a-z]+)?$/, `=s${BILDE_PIKSLER}`));
+        // Tokenet sendes bare til Googles egne bildetjenere
+        const egen = /(^|\.)(googleusercontent|google)\.com$/.test(adr.hostname) && adr.protocol === "https:";
+        const b = egen ? await fetch(adr, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(60000) }).catch(() => null) : null;
+        if (b?.ok && (b.headers.get("content-type") ?? "").startsWith("image/")) {
+          const bytes = new Uint8Array(await b.arrayBuffer());
+          await sql`insert into arkiv.trafikk (bytes) values (${bytes.length})`;
+          return new Response(bytes, { headers: { "content-type": "application/octet-stream", "x-hel": "ja" } });
+        }
+        await b?.body?.cancel();
+      }
+    }
+    const fra = Math.max(0, Math.floor(Number(inn.fra ?? 0)) || 0);
+    const r = await fetch(`https://www.googleapis.com/drive/v3/files/${d.drive_id}?alt=media&supportsAllDrives=true`,
+      { headers: { authorization: `Bearer ${token}`, range: `bytes=${fra}-${fra + DEL_BYTES - 1}` }, signal: AbortSignal.timeout(140000) });
+    if (!r.ok) return svar({ feil: await driveFeil(r) }, 502);
+    await sql`insert into arkiv.trafikk (bytes) values (${Number(r.headers.get("content-length") ?? DEL_BYTES)})`;
+    return new Response(r.body, { headers: { "content-type": "application/octet-stream" } });
+  }
+  if (inn.handling === "mac_feil") {
+    await sql`select arkiv.mac_feil(${inn.billett}::uuid, ${MAC_FEIL[String(inn.kode ?? "")] ?? "ukjent feil"})`;
+    return svar({ ok: true });
+  }
+  if (inn.handling === "mac_tekst") {
+    const u = macSider(inn);
+    if (!u) return svar({ feil: "ugyldig" }, 400);
+    const lest = u.biter.reduce((n, b) => n + b.tekst.replace(/\s/g, "").length, 0);
+    // Fikk ikke Macen ut noe av et dokument som alt er lest, beholdes det som finnes
+    if (lest < 20 && d.status === "ok") {
+      await sql`update arkiv.dokument set mac = 'ferdig', mac_billett = null, tomme_sider = '{}' where drive_id = ${d.drive_id}`;
+      return svar({ status: "uendret" });
+    }
+    const meta = { ...d, storrelse: d.storrelse === null ? null : Number(d.storrelse) } as unknown as Meta;
+    const antSider = type === "pdf" || u.sider.length > 1 ? u.sider.length : null;
+    const r: Resultat = lest < 20 ? { status: "tom", tegn: lest }
+      : { status: "ok", biter: u.biter.length, tegn: u.biter.reduce((n, b) => n + b.tekst.length, 0), feil: u.delvis ? "delvis lest: " + u.delvis : undefined };
+    await lagreDokument(d.drive_id as string, meta, r, lest < 20 ? null : u.biter, antSider, { mac: u.sider, tomme: [] });
+    await sql`insert into arkiv.kjoringslogg (ledd, handling, drive_id, status, ms, biter, tegn)
+      values (${u.sider.length}, 'mac', ${d.drive_id}, ${r.status}, ${Math.round(Number(inn.ms) || 0)}, ${r.biter ?? null}, ${r.tegn ?? null})`;
+    return svar({ status: r.status });
+  }
+  return svar({ feil: "ukjent handling" }, 400);
 }
 
 // ---------------- Betydningssøk (gte-small, innebygd i Edge – gratis) ----------------
@@ -442,6 +698,15 @@ async function sjekk() {
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return new Response("nei", { status: 405 });
+  if (!req.headers.has("x-arkiv")) {   // MacBooken: OIDC-token fra GitHub, og bare dens egen dør
+    try {
+      const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
+      const { payload } = await jwtVerify(token, JWKS, { issuer: UTSTEDER, audience: "arkiv-ocr" });
+      if (!slipperInn(payload)) return new Response("nei", { status: 403 });
+    } catch { return new Response("nei", { status: 401 }); }
+    try { return await macDor(await req.json().catch(() => ({}))); }
+    catch (e) { return svar({ feil: kort(e) }, 500); }
+  }
   const [n] = await sql`select decrypted_secret from vault.decrypted_secrets where name = 'arkiv_nokkel'`;
   const nokkel = req.headers.get("x-arkiv") ?? "";
   if (!n?.decrypted_secret || nokkel !== n.decrypted_secret) return new Response("nei", { status: 401 });
@@ -455,6 +720,7 @@ Deno.serve(async (req) => {
       case "sjekk": return svar({ kontoer: await sjekk() });
       case "sporsmal": return svar({ embedding: await vektor(String(inn.tekst ?? "")) });
       case "embed": bakgrunn(embed(nokkel, antall, kjede, ledd)); return svar({ startet: "embed", kjede }, 202);
+      case "sider": bakgrunn(finnTommeSider(String(inn.id)).catch(() => {})); return svar({ startet: "sider" }, 202);
       case "finn": bakgrunn(finn(kjede)); return svar({ startet: "finn", kjede }, 202);
       case "indekser": {
         if (Array.isArray(inn.ider) && inn.ider.length) await sql`select arkiv.legg_i_ko(${inn.ider.map(String).slice(0, 2000)}::text[])`;
@@ -465,3 +731,4 @@ Deno.serve(async (req) => {
     }
   } catch (e) { return svar({ feil: kort(e) }, 500); }
 });
+// balanse-ok: «{\rtf» i tekststrenger er åpnet uten makker med vilje (23.12.2026)

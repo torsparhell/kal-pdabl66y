@@ -1,0 +1,21 @@
+# Arkivet: OCR på MacBooken (Tor 23.12.2026)
+
+Leser bilder, skannede PDF-er og det Edge-funksjonen `arkiv-indekser` ikke klarer, så `arkiv.sok('…')` finner innholdet. Gratis: Apples Vision på MacBooken, ingen språkmodell.
+
+**Slik går det av seg selv**
+1. Hver natt (cron `arkiv-finn`): fillista på de to diskene sammenlignes med arkivet. Nye og endrede filer legges i kø, flyttede får ny sti, slettede fjernes fra søket.
+2. Edge-funksjonen leser det den kan (Google-dokumenter, Office, gamle .doc/.xls/.ppt, PDF med tekst). Resten går til MacBooken (`dokument.mac = 'ko'`).
+3. `.github/workflows/arkiv-ocr.yml` går fire ganger hver kveld og natt på MacBooken. Er den av, tas det når den er på igjen. Ikke på batteri. 20 minutter om gangen med lav prioritet; er det mer igjen, starter den en ny (ikke av seg selv på hverdager 07–17).
+4. Står det stille i flere dager, melder `public.arkiv_vakt()` det i `feiljakt_funn` (aldri varsel på telefonen).
+
+**Personvern:** filene går aldri til GitHubs maskiner, og loggen har bare antall. Workflowen har ingen nøkkel: Edge-funksjonen kontrollerer GitHubs OIDC-token (repo, main, denne workflowen, plan/manuelt, selvdrevet maskin) og gir bare én engangsbillett per fil – aldri fil-ID, navn eller Google-tokenet. Midlertidige filer slettes alltid.
+
+**Trafikktaket:** alt som sendes til MacBooken teller på Supabase-kvoten (gratisplanen: 5 GB ut i måneden for alle appene; brukes den opp, kan alle appene bli stengt ute). Derfor høyst `trafikk_mb_dogn` og `trafikk_mb_30d` i `arkiv.oppsett`, små filer først, og bilder hentes nedskalert fra Google.
+
+**Kvalitet per side** (`arkiv.side`): god · usikker · dårlig · ingen tekst · feilet, med grunn, metode (`vision`, `tekstlag`) og målingene.
+- `select * from arkiv.kvalitet_tall();` antall per filtype og kvalitet
+- `select * from arkiv.les_paa_nytt;` sidene som bør leses på nytt · `arkiv.kvalitet_dokument` per dokument
+- `arkiv.side_bytt(dokument, side, metode, kvalitet, biter)` legger inn en ny lesing av én side, bare når den er bedre enn den gamle
+- Grensene står i `arkiv.kvalitet(…)`. Endrer du dem: `select arkiv.kvalitet_beregn();` regner alt om uten å lese filene på nytt.
+
+**Endrer du `les.swift`:** push til en gren `arkiv-ocr-prove/<navn>` – da bygges den og selvtesten kjøres på MacBooken med oppdiktede sider.

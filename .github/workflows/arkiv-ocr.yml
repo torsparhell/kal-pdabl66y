@@ -1,0 +1,94 @@
+# Arkivet («foreningens minne»): leser bilder og skannede PDF-er på Tors MacBook med Apples Vision (Tor 23.12.2026). Se arkiv-ocr/README.md.
+#
+# ALDRI på GitHubs maskiner: filene har personopplysninger. Repoet og loggen er offentlige: bare antall skrives ut.
+# Ingen nøkkel: jobben viser GitHubs OIDC-token til Edge-funksjonen arkiv-indekser, som bare gir den neste fil fra køen og tar imot teksten.
+#
+# Går om natten (og tar igjen det som venter når Macen har vært av). Hver kjøring starter ikke nye filer etter 20 minutter; er det mer i køen,
+# starter jobben «videre» en ny, så appbyggene slipper til imellom. På hverdager 07–17 startes ikke den neste av seg selv.
+# Push til grenen arkiv-ocr-prove/… kjører bare selvtesten med oppdiktede sider (og slipper ikke inn i arkivet).
+name: Arkiv – OCR på MacBooken
+
+on:
+  schedule:
+    - cron: "11 19 * * *"
+    - cron: "41 22 * * *"
+    - cron: "11 1 * * *"
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+    inputs:
+      maks_filer:
+        description: "Høyst så mange filer (tomt = til tiden er ute)"
+        default: ""
+      dagtid:
+        description: "Fortsett også på dagtid (sjekk at Tor ikke er i møte)"
+        type: boolean
+        default: false
+  push:
+    branches: ["arkiv-ocr-prove/**"]
+
+concurrency:
+  group: arkiv-ocr${{ github.event_name == 'push' && '-prove' || '' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  les:
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 75   # 20 min + én stor fil
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      stopp: ${{ steps.les.outputs.stopp }}
+      igjen: ${{ steps.les.outputs.igjen }}
+    env:
+      ARKIV_TMP: ${{ github.workspace }}/../arkiv-ocr-tmp-${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: arkiv-ocr
+          persist-credentials: false
+      - name: Bygg leseren
+        run: |
+          set -euo pipefail
+          rm -rf "$GITHUB_WORKSPACE"/../arkiv-ocr-tmp-*   # fra en kjøring som ble drept
+          mkdir -m 700 "$ARKIV_TMP"
+          B="$HOME/Library/Caches/arkiv-ocr"; mkdir -p "$B"
+          L="$B/les-$(shasum -a 256 arkiv-ocr/les.swift | cut -c1-16)"
+          if [ ! -x "$L" ]; then rm -f "$B"/les-*; nice -n 15 xcrun swiftc -O -o "$L.ny" arkiv-ocr/les.swift 2>&1 | grep -E "error:" || true; mv "$L.ny" "$L"; fi
+          echo "LESER=$L" >> "$GITHUB_ENV"
+      - name: Selvtest (oppdiktede sider)
+        if: github.event_name == 'push'
+        run: mkdir "$ARKIV_TMP/prove" && "$LESER" selvtest "$ARKIV_TMP/prove"
+      - name: Les køen
+        id: les
+        if: github.event_name != 'push'
+        env:
+          MAKS_FILER: ${{ inputs.maks_filer }}
+        run: |
+          if pmset -g batt | grep -q "Battery Power"; then
+            echo "Macen går på batteri – leser ikke nå."; echo "stopp=batteri" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          caffeinate -s /usr/bin/python3 arkiv-ocr/kjor.py
+      - name: Slett midlertidige filer
+        if: always()
+        run: rm -rf "$ARKIV_TMP"
+
+  # Starter neste kjøring når tiden var ute og det er mer i køen. Går på GitHub: rører ingen filer og har ingen tilgang til arkivet.
+  videre:
+    needs: les
+    if: needs.les.outputs.stopp == 'tid' && needs.les.outputs.igjen != '0' && inputs.maks_filer == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          DAGTID: ${{ inputs.dagtid || 'false' }}
+        run: |
+          T=$(TZ=Europe/Oslo date +%-H); D=$(TZ=Europe/Oslo date +%u)
+          if [ "$DAGTID" != true ] && [ "$D" -le 5 ] && [ "$T" -ge 7 ] && [ "$T" -lt 17 ]; then echo "Dagtid – resten tas i kveld."; exit 0; fi
+          gh workflow run arkiv-ocr.yml --repo "$GITHUB_REPOSITORY" --ref main -f dagtid="$DAGTID"
