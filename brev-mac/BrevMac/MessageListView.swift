@@ -179,7 +179,8 @@ struct MessageListView: View {
     private var bodyLag1: some View {
         bodyKjerne
         .listStyle(.inset)
-        .modifier(MagasinToppPlass(vis: magasin && !isSearchActive, postkasse: title, antall: antallRader))
+        // Antallet vises i den blå toppen i Magasin
+        .preference(key: MagasinAntallNokkel.self, value: antallRader)
         // Macen står åpen lenge: hent gjøremålet på nytt hvert femte minutt
         .task {
             while !Task.isCancelled {

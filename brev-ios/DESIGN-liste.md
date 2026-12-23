@@ -134,3 +134,8 @@ Bestilt av Tor («sett en opus agent til å fikse feilene etterpå»). Valgene u
 - **Kontrollen samme dag (0.252 / 0.209):** PC-en som sover, nevnes bare når «Søk i vedlegg» er på eller ingen andre svarte. Får ikke antallet plass ved «Innboks | Alle mapper», står det på linja under; er mappenavnet for langt, heter valget «Denne mappa». En valgt person blir alltid en boble, foran ordene. Egne navn treffer også bare fra starten av ord. `-ord`: en e-post der teksten ikke er lest ennå, vises først når serveren har svart. Bytter Tor mappe, lukkes forslagene.
 - Felles for iPhone og Mac: `Models/Sokeforslag.swift` (forslagene, antallet, det som mangler og tom-visningen).
 - **Ikke endret:** tallet på samtaleraden i et søk er antall treff i samtalen, fordi sveip gjelder nettopp dem. Mac samler ikke samtaler i søk.
+
+## Mac Magasin: liste til venstre og blå topp over hele vinduet (Tor 23.12.2026, tegnet skisse, «ja»)
+- Forsiden og e-posten er samme skjerm: innbokslista (340 pt) til venstre, åpnet e-post til høyre. Erstatter «åpnet e-post fyller vinduet» og ⌘[.
+- Den blå toppen går over hele bredden, også verktøylinja: dato, antall og poeng over lista, avsender og emne over e-posten. Emnet kuttes aldri.
+- Fortsatt ingen venstremeny: postkassene ligger i «Innboks ⌄».

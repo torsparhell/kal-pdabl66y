@@ -1413,3 +1413,6 @@ Før: kategorien var et skjema med tall, hurtigvalg, mål og så transaksjonene.
 - iPhone-utgave av Android-testhandlelista: liste og pluss-knapp. Angres ved å fjerne marit-ios/ og marit-ios.yml.
 ## 23.12.2026 – Budsjett: framtidige måneder
 Før: framtidige måneder så ut som inneværende. Nå: forventede tall, med bryter til vanlig budsjett, og siden «Framover». iPhone og Mac.
+
+## 23.12.2026 – Brev Mac Magasin: liste til venstre, blå topp over hele vinduet
+Før: lista over hele bredden, åpnet e-post fylte vinduet (⌘[ tilbake). Nå: lista til venstre og e-posten til høyre, med avsender og emne i den blå toppen. Kilde: brev-mac/BrevMac/MacMagasin.swift.

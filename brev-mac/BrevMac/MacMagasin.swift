@@ -4,8 +4,8 @@ import Felles
 import AppKit
 
 // «Magasin» – et alternativt design for hovedvinduet på Mac, som Tor kan teste og bytte til med én knapp
-// i verktøylinja (Tor 13.12.2026, tegnet skisse v3). Bygger på Magasin i Møter Mac: ingen venstremeny,
-// mørkeblå topp med dagen i serif, emnene i serif, og åpnet e-post fyller vinduet (⌘[ tilbake).
+// i verktøylinja (Tor 13.12.2026). Ingen venstremeny, mørkeblå topp over hele vinduet, emnene i serif,
+// innbokslista til venstre og e-posten til høyre (Tor 23.12.2026, tegnet skisse).
 // Lista er den samme som i Klassisk (samme rader, sveip, høyreklikk og dato-skiller I dag / I går /
 // Denne uken …) – bare skriften, luften og toppen er annerledes. Postkassene ligger i tittelmenyen
 // («Innboks ⌄»), som på iPhone. Klassisk er standard.
@@ -53,7 +53,8 @@ struct DesignBryter: View {
     }
 }
 
-/// Hovedvinduet i Magasin: lista over hele bredden, eller e-posten du åpnet
+/// Hovedvinduet i Magasin: blå topp over hele bredden, lista til venstre og e-posten til høyre
+/// (Tor 23.12.2026: «mer helhetlig, og beholder listen over e-poster til venstre»)
 struct MagasinVindu: View {
     @ObservedObject private var claudeUtkastListe = ClaudeUtkastStore.shared
     @EnvironmentObject var mail: MailStore
@@ -61,32 +62,47 @@ struct MagasinVindu: View {
     @EnvironmentObject var settings: SettingsStore
     @EnvironmentObject var state: MacState
     @Environment(\.openWindow) private var openWindow
-    /// E-posten som er åpnet og fyller vinduet. ⌘-/⇧-klikk velger flere uten å åpne.
-    @State private var åpen: String?
+    /// Antall rader i lista, meldt fra MessageListView
+    @State private var antall = 0
+
+    static let listeBredde: CGFloat = 340
 
     var body: some View {
-        Group {
-            if state.sidebar == .outbox {
-                MacOutboxView()
-            } else if state.sidebar == .oppfolging {
-                MacOppfolgingView()
-            } else if let åpen, state.selection == [åpen] {
-                ReaderContainer()
-                    .toolbar {
-                        ToolbarItem(placement: .navigation) {
-                            Button { state.selection = [] } label: {
-                                Label(postkasseNavn, systemImage: "chevron.left")
-                                    .labelStyle(.titleAndIcon)
-                            }
-                            .keyboardShortcut("[", modifiers: .command)
-                            .help("Tilbake til lista (⌘[)")
-                        }
+        VStack(spacing: 0) {
+            HStack(alignment: .bottom, spacing: 0) {
+                MagasinTopp(postkasse: postkasseNavn, antall: antall)
+                    .frame(width: Self.listeBredde)
+                if let item = valgt {
+                    MagasinEpostTopp(item: item)
+                } else {
+                    Spacer(minLength: 0)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Magasin.blekk)
+            HStack(spacing: 0) {
+                Group {
+                    if state.sidebar == .outbox {
+                        MacOutboxView()
+                    } else if state.sidebar == .oppfolging {
+                        MacOppfolgingView()
+                    } else {
+                        MessageListView()
                     }
-            } else {
-                MessageListView()
+                }
+                .frame(width: Self.listeBredde)
+                Divider()
+                ReaderContainer()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(.background)
             }
         }
+        .onPreferenceChange(MagasinAntallNokkel.self) { antall = $0 }
         .environment(\.brevMagasin, true)
+        // Verktøylinja i samme blå, så toppen henger sammen og tittelen kan leses
+        .toolbarBackground(Magasin.blekk, for: .windowToolbar)
+        .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
+        .toolbarColorScheme(.dark, for: .windowToolbar)
         .toolbarTitleMenu { postkasseMeny }
         // Mappene til «Egne mapper» i menyen hentes i bakgrunnen (forslag 20.12.2026)
         .task { for k in accounts.active { state.hentMapper(mail, for: k.id) } }
@@ -103,11 +119,12 @@ struct MagasinVindu: View {
                 }
             }
         }
-        .onChange(of: state.selection, initial: true) { _, ider in
-            let flere = NSEvent.modifierFlags.contains(.command) || NSEvent.modifierFlags.contains(.shift)
-            if ider.count == 1, !flere || åpen != nil { åpen = ider.first } else { åpen = nil }
-        }
-        .onChange(of: state.sidebar) { _, _ in åpen = nil }
+    }
+
+    /// E-posten som vises til høyre (ingen topp når ingen eller flere er valgt)
+    private var valgt: MailItem? {
+        let valgte = state.selection.compactMap { mail.item($0) }
+        return valgte.count == 1 ? valgte.first : nil
     }
 
     private var postkasseNavn: String {
@@ -189,7 +206,7 @@ struct MagasinVindu: View {
     }
 }
 
-/// Den mørkeblå toppen over lista: dagen i serif, hvor mange e-poster, og dagens poeng
+/// Venstre del av den blå toppen, over lista: dagen i serif, hvor mange e-poster, og dagens poeng
 struct MagasinTopp: View {
     let postkasse: String
     let antall: Int
@@ -198,55 +215,70 @@ struct MagasinTopp: View {
 
     var body: some View {
         let nå = Date()
-        HStack(alignment: .bottom, spacing: 16) {
+        HStack(alignment: .bottom, spacing: 12) {
             Text(nå.formatted(.dateTime.day()))
-                .font(Magasin.serif(56))
+                .font(Magasin.serif(40))
                 .monospacedDigit()
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 1) {
                 Text("\(nå.formatted(.dateTime.weekday(.wide))) · \(nå.formatted(.dateTime.month(.wide))) · \(postkasse.lowercased())")
                     .font(.caption)
-                    .tracking(1)
                     .foregroundStyle(Magasin.lys)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(antall == 1 ? "1 e-post" : "\(antall) e-poster")
-                    .font(Magasin.serif(24))
+                    .font(Magasin.serif(18))
                     .contentTransition(.numericText())
-            }
-            Spacer(minLength: 8)
-            if state.gjoreInnlogget {
-                if let s = poeng.status {
-                    VStack(alignment: .trailing, spacing: 0) {
-                        Text("+\(s.poeng)").font(Magasin.serif(26)).monospacedDigit()
+                if state.gjoreInnlogget {
+                    if let s = poeng.status {
+                        Text("+\(s.poeng) poeng i dag")
+                            .font(.caption)
+                            .foregroundStyle(Magasin.lys)
+                            .monospacedDigit()
                             .contentTransition(.numericText())
-                        Text("poeng i dag").font(.caption).foregroundStyle(Magasin.lys)
+                            .help("Samme poeng som i Gjøreliste")
                     }
-                    .help("Samme poeng som i Gjøreliste")
+                } else {
+                    // Innloggingen skal synes i hovedvinduet, også uten sidemeny (Tor 2.12.2026)
+                    Button { state.visInnlogging = true } label: {
+                        KnappEtikett(tekst: "Logg inn i gjørelista", symbol: "person.crop.circle.badge.exclamationmark", hoyde: 16)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(.white)
                 }
-            } else {
-                // Innloggingen skal synes i hovedvinduet, også uten sidemeny (Tor 2.12.2026)
-                Button { state.visInnlogging = true } label: {
-                    KnappEtikett(tekst: "Logg inn i gjørelista", symbol: "person.crop.circle.badge.exclamationmark", hoyde: 16)
-                }
-                .buttonStyle(.bordered)
-                .tint(.white)
             }
+            Spacer(minLength: 0)
         }
         .foregroundStyle(.white)
-        .padding(.horizontal, 20)
-        .padding(.vertical, 14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Magasin.blekk)
+        .padding(.horizontal, 16)
+        .padding(.top, 6)
+        .padding(.bottom, 12)
         .task { await poeng.oppdater(tving: true) }
     }
 }
 
-/// Plassen til toppen over lista i Magasin (egen modifier, så lista ikke blir for stor for kompilatoren)
-struct MagasinToppPlass: ViewModifier {
-    let vis: Bool
-    let postkasse: String
-    let antall: Int
-    func body(content: Content) -> some View {
-        content.safeAreaInset(edge: .top, spacing: 0) {
-            if vis { MagasinTopp(postkasse: postkasse, antall: antall) }
+/// Høyre del av den blå toppen: hvem og hva for e-posten du leser. Emnet kuttes aldri.
+struct MagasinEpostTopp: View {
+    let item: MailItem
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text("\(item.senderName) · \(DateText.topp(item.date))")
+                .font(.caption)
+                .foregroundStyle(Magasin.lys)
+            Text(item.subject)
+                .font(Magasin.serif(22))
+                .foregroundStyle(.white)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
         }
+        .padding(.horizontal, 20)
+        .padding(.top, 6)
+        .padding(.bottom, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
+}
+
+/// Lista melder hvor mange rader den har til den blå toppen
+struct MagasinAntallNokkel: PreferenceKey {
+    static let defaultValue = 0
+    static func reduce(value: inout Int, nextValue: () -> Int) { value = max(value, nextValue()) }
 }

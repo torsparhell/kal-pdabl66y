@@ -1476,21 +1476,19 @@ struct MacSamtaleView: View {
 
     /// Dato og emne øverst i samtalen (delt ut av body 15.12.2026)
     @ViewBuilder private var samtaleTopp: some View {
-        if magasin {
-            Text(item.date.formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute()))
-                .font(.caption)
-                .tracking(1)
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 20)
-                .padding(.top, 22)
-        }
         // Bare møtesvar: «Kanskje på 8 møter» som overskrift, som raden i lista (Tor 16.12.2026)
-        Text(MailStore.svarOppsummering(Reaksjon.utenReaksjoner(samtale))?.tittel ?? item.subject)
-            .font(magasin ? Magasin.serif(28) : .title2.weight(.semibold))
-            .textSelection(.enabled)
-            .padding(.horizontal, 20)
-            .padding(.top, magasin ? 4 : 20)
-            .padding(.bottom, 8)
+        let svar = MailStore.svarOppsummering(Reaksjon.utenReaksjoner(samtale))?.tittel
+        // I Magasin står dato og emne i den blå toppen (Tor 23.12.2026)
+        if !magasin || svar != nil {
+            Text(svar ?? item.subject)
+                .font(magasin ? Magasin.serif(22) : .title2.weight(.semibold))
+                .textSelection(.enabled)
+                .padding(.horizontal, 20)
+                .padding(.top, 20)
+                .padding(.bottom, 8)
+        } else {
+            Color.clear.frame(height: 8)
+        }
     }
 
     /// Svaret ditt i samtalen før det er hentet fra Sendt (delt ut av body 15.12.2026)
