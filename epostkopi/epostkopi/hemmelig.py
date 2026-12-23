@@ -32,6 +32,14 @@ def _dpapi(data, krypter):
         kernel32.LocalFree(ctypes.cast(ut.peker, ctypes.c_void_p))
 
 
+def les_powershell(fil):
+    """En hemmelighet lagret med ConvertFrom-SecureString i PowerShell (DPAPI for samme bruker, UTF-16)."""
+    try:
+        return _dpapi(bytes.fromhex(Path(fil).read_text("ascii").strip()), False).decode("utf-16-le").strip()
+    except (OSError, ValueError) as e:
+        raise Feil("logg-inn", f"Fikk ikke lest den lagrede nøkkelen ({type(e).__name__})")
+
+
 class Nokler:
     def __init__(self, mappe):
         self.mappe = Path(mappe)
