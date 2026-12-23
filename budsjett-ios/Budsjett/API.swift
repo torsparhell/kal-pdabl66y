@@ -129,7 +129,7 @@ final class API {
     }
 
     /// Handlinger som snakker med banken og kan ta lang tid
-    static let langsomme: Set<String> = ["synk", "koble", "oppdater_kontoer", "registrer_kontoer"]
+    static let langsomme: Set<String> = ["fordel_smart", "synk", "koble", "oppdater_kontoer", "registrer_kontoer"]
 
     /// Gyldig tilgangsnøkkel, fornyet ved behov – brukes av feilloggen (app_feil.fra_eier, 21.12.2026)
     func token() async throws -> String {

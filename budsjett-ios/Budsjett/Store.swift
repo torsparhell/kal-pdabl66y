@@ -385,6 +385,27 @@ final class Store: ObservableObject {
         if await skriv("auto_fordel", b), ko.isEmpty { await last() }
     }
 
+    /// Tryllestaven (23.12.2026): serveren fyller ut hele måneden etter forslaget fra Claude. Legges ikke i køen uten
+    /// nett – en fordeling som kommer av seg selv timer senere, ville overrasket. Angre legger de gamle beløpene tilbake.
+    @Published var fordeler = false
+    func fordelSmart() async {
+        guard !fordeler, await riktigManed() else { return }
+        fordeler = true
+        defer { fordeler = false }
+        let maned = manedIso
+        let navn = Fmt.manedNavn(self.maned)
+        let for_ = alleKategorierIBudsjett.map { ($0.id, $0.fordelt) }
+        do {
+            _ = try await API.shared.kall("fordel_smart", ["maned": maned])
+            await last()
+            tilbyAngre("\(navn) er fordelt", angre: { [weak self] in
+                guard let self else { return }
+                let belop = Dictionary(for_, uniquingKeysWith: { a, _ in a })
+                if await self.skriv("fordel_flere", ["maned": maned, "belop": belop]), self.ko.isEmpty { await self.last() }
+            })
+        } catch { vis(error) }
+    }
+
     /// Fordeler snittet av de siste 12 månedene til alle kategorier som har et snitt.
     func fordelSnitt12() async {
         guard await riktigManed() else { return }

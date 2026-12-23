@@ -13,6 +13,11 @@ En egen app som virker som You Need A Budget (YNAB), men henter transaksjonene r
 - **Fersk start:** budsjettet regnes fra `budsjett.innstillinger` → `budsjett_start` (1.11.2026). Eldre historikk brukes bare til snitt og plan.
 - **Pengealder** (YNABs regel 4).
 
+## Smart fordeling (23.12.2026)
+- Trykk på tryllestaven → `fordel_smart`. Claude (Sonnet) gir et beløp for hver kategori; lagres i `budsjett.fordel_forslag` og gjenbrukes til forbruk, mål, kategorier eller ledetekst endres.
+- **Endre hva knappen gjør:** `budsjett.innstillinger` → `fordel_modell` (`ledetekst`, `modell`, `gulv`). `gulv: true` sikrer at ingen kategori ender under null og at målene fylles, uansett hva Claude svarer. Sett den til false hvis modellen skal kunne fordele mindre enn det.
+- Lages etter hver planlagte bankhenting. Bare forslaget, uten henting: `select backup.nettkall_send('budsjett-synk','','{"bare_forslag":true}', 120000)`.
+
 ## Data og sikkerhet
 - Alt ligger i Supabase-prosjektet `gjoreliste`, i det **private skjemaet `budsjett`**. Det er ikke åpent for PostgREST eller anon-nøkkelen.
 - Appen snakker bare med Edge-funksjonen `budsjett` (kildekoden ligger i `supabase/index.ts`). Funksjonen sjekker Tors vanlige Supabase-innlogging mot lista `eiere` i `budsjett.innstillinger`.

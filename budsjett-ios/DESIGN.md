@@ -9,7 +9,7 @@ Skrevet 20.12.2026 ut fra seksjonene under (ikke fra koden). Sier sammendraget o
 Dekker til og med: Nettoformue sier fra når en konto er skjult (13.12.2026) og faste regler (22.12.2026) og like utgaver (22.12.2026)
 - **Farge:** systemets blå, grønn for «Klar til fordeling».
 - **Budsjett-fanen:** regnearket med fire kolonner (flest kategorier på den lave skjermen); kolonnetitlene er første rad i lista. Måneden som tittel med meny (`toolbarTitleMenu`), ingen piler i egen linje. «Klar til fordeling» som grønn linje under tittelen, ikke helgrønt felt. (Vedtatt)
-- **Søylen og fanene:** Fordel automatisk uthevet i søylen, innboksen med systemets `.badge()`. Fanelinja Budsjett, Kontoer, Plan er systemets `TabView`. (Vedtatt)
+- **Søylen og fanene:** Fordel automatisk uthevet i søylen, innboksen med systemets `.badge()`. Trykk på tryllestaven fordeler hele måneden (mål og faktisk forbruk, forslag fra Claude), langt trykk gir de faste valgene; angreboble etterpå. (Smart fordeling 23.12.2026) Fanelinja Budsjett, Kontoer, Plan er systemets `TabView`. (Vedtatt)
 - **Indre skjerm:** kategorien åpnes i `.inspector` til høyre, ikke som ark. (Vedtatt)
 - **Skjulte kontoer:** «Skjul» virker med en gang med angreboble («Sparekonto skjult  Angre», 6 s). Innstillinger → «Skjulte kontoer  N ›» under Kategorier åpner lista med «Vis igjen»; Mac har knappen «Skjulte kontoer  N» i Kontoer-fanen. (Skjulte kontoer)
 - **Nettoformue:** grå fotnote «Uten N skjulte kontoer» under Nettoformue bare når noe er skjult; trykk åpner den samme `SkjulteKontoerView`. Mac har samme linje og fotnote øverst over kontoene i sidemenyen. (Nettoformue sier fra når en konto er skjult; Like utgaver 22.12.2026)
@@ -63,3 +63,8 @@ Dekker til og med: Nettoformue sier fra når en konto er skjult (13.12.2026) og 
 Bygget etter den faste regelen om at alle utgaver av en app skal ha de samme funksjonene (Tor 2.12.2026, `CLAUDE.md`). Ingen ny skjerm, og ikke noe Tor har godkjent særskilt: hver ting fantes alt i den andre utgaven.
 - **Mac:** Nettoformue med fotnoten om skjulte kontoer over kontoene i sidemenyen. Trykk på en gjeld i Plan åpner nedbetalingsplanen i et ark (`Nedbetaling.swift`, delt). Inspektøren for Diverse har «Undergrupper i Diverse», som åpner lista i et ark (`Undergrupper.swift`, delt). Banktilgang som går ut innen sju dager, står nederst i sidemenyen med «Forny».
 - **iPhone:** kontoens «…»-meny har Type og «I budsjettet». Hver del av en delt transaksjon har et notatfelt ved siden av beløpet. «Alle transaksjoner» under Nettoformue åpner kontosiden uten kontofilter.
+
+## Smart fordeling (Tor 23.12.2026)
+Trykk på tryllestaven fyller alle mål og dekker det faktiske forbruket i måneden. Forslaget lages av Claude på forhånd
+etter hver bankhenting. Modellen ligger i `budsjett.innstillinger` («fordel_modell») og endres uten ny app.
+De faste valgene ligger på langt trykk. Likt på iPhone og Mac.

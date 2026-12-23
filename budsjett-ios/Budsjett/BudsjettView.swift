@@ -88,8 +88,12 @@ struct BudsjettView: View {
                 Button { Task { await store.autoFordel("brukt_forrige"); fordelt += 1 } } label: { Label("Det som ble brukt forrige måned", systemImage: "cart") }
                 Button { Task { await store.fordelSnitt12(); fordelt += 1 } } label: { Label("Snitt siste 12 måneder", systemImage: "chart.line.flattrend.xyaxis") }
             } label: {
-                Image(systemName: "wand.and.stars")
+                if store.fordeler { ProgressView() } else { Image(systemName: "wand.and.stars") }
+            } primaryAction: {
+                // Trykk fordeler etter modellen i databasen, langt trykk gir de faste valgene (Tor 23.12.2026)
+                Task { await store.fordelSmart(); fordelt += 1 }
             }
+            .disabled(store.fordeler)
             .menuStyle(.button)
             .buttonStyle(.glassProminent)
             .accessibilityLabel("Fordel automatisk")

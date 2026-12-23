@@ -74,6 +74,7 @@ struct BudsjettKommandoer: Commands {
                 .keyboardShortcut("r", modifiers: .command)
             Divider()
             Menu("Fordel automatisk") {
+                Button("Dekk mål og forbruk") { Task { await store.fordelSmart() } }
                 Button("Fyll opp alle mål") { Task { await store.autoFordel("mal") } }
                 Button("Som forrige måned") { Task { await store.autoFordel("forrige") } }
                 Button("Det som ble brukt forrige måned") { Task { await store.autoFordel("brukt_forrige") } }

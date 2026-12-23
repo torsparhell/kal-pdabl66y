@@ -383,6 +383,105 @@ async function callback(url: URL) {
   return side("Banken er koblet til ✓", `${k.aspsp} er koblet. Transaksjonene hentes nå.`);
 }
 
+// ---------- smart fordeling (23.12.2026) ----------
+// Tryllestaven: Claude lager et forslag til «fordelt» for ALLE kategoriene i måneden. Hva Claude skal gjøre, står i
+// budsjett.innstillinger («fordel_modell»: ledetekst, modell, gulv) – det endres der, uten ny app. Kategoriene leses
+// fra databasen hver gang, så nye kategorier kommer med. Forslaget lagres i budsjett.fordel_forslag og gjenbrukes så
+// lenge grunnlaget er det samme (forbruk, mål, kategorier, ledetekst). Hva som alt er fordelt, inngår ikke.
+const KI_HODE = () => {
+  const n = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  return { apikey: n, Authorization: `Bearer ${n}`, "Content-Type": "application/json" };
+};
+
+// Samme sperre og logg som de andre Claude-kallene (ki_kvote, ki_kall_logg)
+async function claude(body: Record<string, unknown>) {
+  const nokkel = Deno.env.get("ANTHROPIC_API_KEY");
+  if (!nokkel) throw new Feil("Claude er ikke satt opp", 503);
+  try {
+    const k = await fetch(`${SUPA}/rest/v1/rpc/ki_kvote`, { method: "POST", headers: KI_HODE(),
+      body: JSON.stringify({ p_funksjon: "budsjett-fordel" }), signal: AbortSignal.timeout(5000) });
+    if (k.ok && (await k.json()) === false) throw new Feil("Claude: kvoten er brukt opp for nå. Prøv igjen om en time.", 429);
+  } catch (e) { if (e instanceof Feil) throw e; }
+  const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST",
+    headers: { "x-api-key": nokkel, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify(body), signal: AbortSignal.timeout(75000) });
+  const j: any = await r.json().catch(() => null);
+  await fetch(`${SUPA}/rest/v1/rpc/ki_kall_logg`, { method: "POST", headers: KI_HODE(), signal: AbortSignal.timeout(5000),
+    body: JSON.stringify({ p: { funksjon: "budsjett-fordel", modell: j?.model ?? body.model, status: r.status, usage: j?.usage ?? null,
+      feil: r.ok ? null : j?.error?.message ?? null, feiltype: r.ok ? null : j?.error?.type ?? null } }) }).catch(() => {});
+  if (!r.ok || !j) throw new Feil(`Claude svarte ${r.status}: ${j?.error?.message ?? "ukjent feil"}`, 502);
+  return j;
+}
+
+async function fordelGrunnlag(m: string) {
+  const [o] = await sql`select budsjett.oversikt(${m}::date) o`;
+  const tall = (x: unknown) => Math.round(Number(x ?? 0) * 100) / 100;
+  const rader = (o.o.grupper ?? []).flatMap((g: any) => (g.kategorier ?? []).map((k: any) => ({
+    id: k.id as string, gruppe: g.navn, navn: k.navn, spesial: k.spesial,
+    overfort: tall(Number(k.tilgjengelig) - Number(k.fordelt) - Number(k.aktivitet)), aktivitet: tall(k.aktivitet),
+    fordelt: tall(k.fordelt), mal_type: k.mal_type, mal_belop: k.mal_belop, mal_dato: k.mal_dato, snitt12: k.snitt12, notat: k.notat,
+  })));
+  // Det målet krever når ingenting er fordelt ennå – uavhengig av hva som står i feltet nå
+  const behov = rader.length ? await sql`select k.id, budsjett.mal_behov(k.id, ${m}::date, 0, x.t) b
+    from jsonb_to_recordset(${sql.json(rader.map((k: any) => ({ id: k.id, t: tall(k.overfort + k.aktivitet) })))}) x(id uuid, t numeric)
+    join budsjett.kategorier k on k.id = x.id` : [];
+  const mb = new Map(behov.map((r: any) => [r.id, tall(r.b)]));
+  // «fordelt» holdes utenfor det Claude får: da er forslaget det samme før og etter at det er brukt
+  const pott = tall(Number(o.o.klar_til_fordeling) + rader.reduce((s: number, k: any) => s + k.fordelt, 0));
+  const kategorier = rader.map(({ fordelt: _f, ...k }: any) => ({ ...k, mal_behov: mb.get(k.id) ?? 0 }));
+  return { rader, kategorier, pott };
+}
+
+async function fordelForslag(m: string) {
+  const [s] = await sql`select verdi from budsjett.innstillinger where id = 'fordel_modell'`;
+  const oppsett = s?.verdi as { ledetekst: string; modell: string; gulv?: boolean } | undefined;
+  if (!oppsett) throw new Feil("Fordelingsmodellen mangler i innstillingene", 503);
+  const g = await fordelGrunnlag(m);
+  // Potten er ikke med i nøkkelen med ører: bare ny inntekt av betydning skal gi et nytt kall
+  const hash = createHash("sha256").update(JSON.stringify([m, oppsett, g.kategorier, Math.round(g.pott / 100)])).digest("hex");
+  const [gammel] = await sql`select grunnlag_hash, belop from budsjett.fordel_forslag where maned = ${m}`;
+  if (gammel?.grunnlag_hash === hash) return { ...g, oppsett, belop: gammel.belop as Record<string, number>, nytt: false };
+  const j = await claude({
+    model: oppsett.modell, max_tokens: 8000, system: oppsett.ledetekst,
+    tools: [{ name: "fordeling", description: "Nytt fordelt beløp per kategori", input_schema: { type: "object", properties: {
+      kategorier: { type: "array", items: { type: "object", properties: { id: { type: "string" }, fordelt: { type: "number" } }, required: ["id", "fordelt"] } },
+      forklaring: { type: "string", description: "Én eller to korte setninger" } }, required: ["kategorier"] } }],
+    tool_choice: { type: "tool", name: "fordeling" },
+    messages: [{ role: "user", content: JSON.stringify({ maned: m, pott: g.pott, kategorier: g.kategorier }) }],
+  });
+  const ut: any = (j.content ?? []).find((c: any) => c.type === "tool_use")?.input;
+  if (j.stop_reason === "max_tokens" || !Array.isArray(ut?.kategorier)) throw new Feil("Claude ga ikke et helt forslag", 502);
+  const kjente = new Set(g.kategorier.map((k: any) => k.id));
+  const belop: Record<string, number> = {};
+  for (const k of ut.kategorier) {
+    const v = Number(k?.fordelt);
+    if (kjente.has(k?.id) && Number.isFinite(v) && Math.abs(v) < 1e7) belop[k.id] = Math.round(v * 100) / 100;
+  }
+  await sql`insert into budsjett.fordel_forslag (maned, grunnlag_hash, belop, forklaring, modell)
+    values (${m}, ${hash}, ${sql.json(belop)}, ${ut.forklaring ?? null}, ${oppsett.modell})
+    on conflict (maned) do update set grunnlag_hash = excluded.grunnlag_hash, belop = excluded.belop,
+      forklaring = excluded.forklaring, modell = excluded.modell, laget = now()`;
+  return { ...g, oppsett, belop, nytt: true };
+}
+
+async function fordelSmart(m: string) {
+  const f = await fordelForslag(m);
+  const endringer: [string, number][] = [];
+  for (const k of f.rader) {
+    const mal = f.kategorier.find((x: any) => x.id === k.id)!.mal_behov;
+    let ny = f.belop[k.id] ?? k.fordelt;
+    // «gulv»: regnestykket Claude ikke får bomme på – aldri under null, og målet fylt
+    if (f.oppsett.gulv) ny = Math.max(ny, mal, k.spesial ? 0 : -(k.overfort + k.aktivitet));
+    ny = Math.round(ny * 100) / 100;
+    if (Math.abs(ny - k.fordelt) > 0.004) endringer.push([k.id, ny]);
+  }
+  await sql.begin(async (tx) => {
+    for (const [id, belop] of endringer) await tx`insert into budsjett.fordeling (kategori_id, maned, belop) values (${id}, ${m}, ${belop})
+      on conflict (kategori_id, maned) do update set belop = excluded.belop`;
+  });
+  return { ok: true, antall: endringer.length };
+}
+
 // ---------- handlinger fra appen ----------
 // Klient-id (uuid) fra appen, ellers null
 const gyldigId = (v: unknown) => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v) ? v : null;
@@ -712,7 +811,15 @@ async function handling(navn: string, b: any, req: Request) {
       }, psu);
       return { url: r.url };
     }
-    case "synk": return await synkAlle(navn === "synk" && b.fra_app ? psu : undefined);
+    case "fordel_smart": return await fordelSmart(forsteIMnd(b.maned));
+    case "synk": {
+      const denne = forsteIMnd(new Date().toISOString());
+      if (b.bare_forslag) { const f = await fordelForslag(denne); return { ok: true, nytt: f.nytt, antall: Object.keys(f.belop).length }; }
+      const ut = await synkAlle(b.fra_app ? psu : undefined);
+      // Etter nattens og dagens bankhenting lages forslaget på forhånd, så knappen svarer med en gang
+      if (!b.fra_app) (globalThis as any).EdgeRuntime?.waitUntil?.(fordelForslag(denne).catch((e) => console.error("fordelForslag", e)));
+      return ut;
+    }
     case "oppdater_kontoer": {
       // Henter kontodetaljer på nytt og retter navn/type for kontoer som fortsatt heter som innehaveren.
       const kontoer = await sql`select k.*, b.aspsp from budsjett.kontoer k join budsjett.bankkoblinger b on b.id = k.kobling_id
