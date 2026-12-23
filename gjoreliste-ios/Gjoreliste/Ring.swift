@@ -1,18 +1,27 @@
 import CoreLocation
 import Felles
+import PushKit
 import UIKit
 
 /// «Ring meg» i Gjøreliste (Tor 23.12.2026, skisse A): oppgaver med `ring` ringer når Tor drar hjemmefra, eller – har
 /// oppgaven et hentested eller en butikk – når han kommer dit (pakker). Samtalen og stedsvakta ligger i felles/Ring.
 /// Hjemmets posisjon ligger i databasen (config «gjoreliste_hjem»), aldri i koden – repoet er offentlig.
 @MainActor
-final class Ring {
+final class Ring: NSObject {
     static let shared = Ring()
+    private var register: PKPushRegistry?
     private static let hjemme = "hjemme"
     private static let forstavelse = "oppg-"
 
     func koble() {
         Ringer.felles.koble()
+        if register == nil {
+            // Anropspush: vekker appen og ringer også når den er lukket (Tor 23.12.2026)
+            let r = PKPushRegistry(queue: .main)
+            r.delegate = self
+            r.desiredPushTypes = [.voIP]
+            register = r
+        }
         Stedsvakt.felles.hendt = { id, ankom in await Ring.shared.hendt(id, ankom: ankom) }
         Stedsvakt.felles.lovEndret = { await Ring.shared.oppdater() }
         Stedsvakt.felles.koble()
@@ -32,6 +41,15 @@ final class Ring {
         guard let r = tekst.range(of: kjeder + #" [A-ZÆØÅ][\wæøåÆØÅ-]+( [A-ZÆØÅ][\wæøåÆØÅ-]+)?"#, options: .regularExpression)
         else { return nil }
         return String(tekst[r])
+    }
+
+    /// Anropspush fra serveren: meld anropet straks, og hent lista når han svarer.
+    private func ringFraPush(ferdig: @escaping @Sendable () -> Void) {
+        let navn = venter.first?.t ?? "Gjøreliste"
+        Ringer.felles.ringStraks(fra: "Gjøreliste", navn: navn, manus: { r in
+            await GjorelisteAppDelegate.hentIBakgrunnen()
+            await Self.manus(r, Ring.shared.venter)
+        }, ferdig: ferdig)
     }
 
     private struct ConfigRad: Decodable { let tekst: String }
@@ -83,17 +101,16 @@ final class Ring {
         let ringte: Bool
         if id == Self.hjemme, !ankom {
             // Det som har et eget hentested, ringer der i stedet
-            ringte = await ringNa(prove: false) { Self.stedsnavn($0) == nil }
+            ringte = await ringNa { Self.stedsnavn($0) == nil }
         } else if ankom, id.hasPrefix(Self.forstavelse) {
             let oppgave = String(id.dropFirst(Self.forstavelse.count))
-            ringte = await ringNa(prove: false) { $0.id == oppgave }
+            ringte = await ringNa { $0.id == oppgave }
         } else { return }
         if ringte { UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: nokkel) }
     }
 
-    /// `prove`: prøveanrop bestilt fra chatten (stille push) – ringer også uten noe å si fra om.
     @discardableResult
-    func ringNa(prove: Bool, bare: (TaskRow) -> Bool = { _ in true }) async -> Bool {
+    func ringNa(bare: (TaskRow) -> Bool = { _ in true }) async -> Bool {
         koble()
         guard Store.shared.loggedIn, !Ringer.felles.opptatt else { return false }
         let bakgrunn = UIApplication.shared.beginBackgroundTask()
@@ -109,8 +126,8 @@ final class Ring {
             g.cancelAll()
         }
         let liste = venter.filter(bare)
-        guard prove || !liste.isEmpty else { return false }
-        return await Ringer.felles.ring(fra: "Gjøreliste", navn: liste.first?.t ?? "Prøveanrop") { r in
+        guard !liste.isEmpty else { return false }
+        return await Ringer.felles.ring(fra: "Gjøreliste", navn: liste.first?.t ?? "Gjøreliste") { r in
             await Self.manus(r, liste)
         }
     }
@@ -159,4 +176,22 @@ final class Ring {
         }
         await r.si("God tur.")
     }
+}
+
+extension Ring: @preconcurrency PKPushRegistryDelegate {
+    func pushRegistry(_ registry: PKPushRegistry, didUpdate pushCredentials: PKPushCredentials, for type: PKPushType) {
+        PushVarsler.shared.nyttRingetoken(pushCredentials.token.map { String(format: "%02x", $0) }.joined())
+    }
+
+    func pushRegistry(_ registry: PKPushRegistry, didReceiveIncomingPushWith payload: PKPushPayload,
+                      for type: PKPushType, completion: @escaping () -> Void) {
+        let svar = Ferdigsvar(completion)
+        ringFraPush { svar.gi() }
+    }
+}
+
+/// PushKit sitt «ferdig», sendt videre til CallKit sin tilbakekalling.
+private struct Ferdigsvar: @unchecked Sendable {
+    let gi: () -> Void
+    init(_ gi: @escaping () -> Void) { self.gi = gi }
 }

@@ -90,4 +90,4 @@ Synkingen skjer når appen er åpen eller kommer fram på skjermen. Den kan slå
 - `Store.endreTekst` og `Store.sok` ligger i den delte `Store.swift`, så Mac-appen kan bruke dem.
 
 ## «Ring meg» (23.12.2026)
-Oppgaver merket `tasks.ring` ringer deg (CallKit, stemmen på telefonen) når du drar hjemmefra: `Gjoreliste/Ring.swift`. Hjemmet står i databasen (config `gjoreliste_hjem`). Krever posisjon «Alltid». Prøveanrop fra chatten: `gjoreliste-push` med `{"ring":true}`.
+Oppgaver merket `tasks.ring` ringer deg (CallKit, stemmen på telefonen) når du drar hjemmefra: `Gjoreliste/Ring.swift`. Hjemmet står i databasen (config `gjoreliste_hjem`). Krever posisjon «Alltid». Prøveanrop fra chatten: `gjoreliste-push` med `{"ring":true}` – sender anropspush (PushKit, `voip_token`), så appen ringer også når den er lukket.

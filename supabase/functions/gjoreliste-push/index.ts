@@ -99,17 +99,18 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify(resultat), { headers: { "content-type": "application/json" } });
   }
 
-  // Prøveanrop (Tor 23.12.2026): vekker appen, som ringer opp selv med CallKit.
+  // Anrop (Tor 23.12.2026): anropspush (PushKit), som vekker appen også når den er lukket, og ringer med CallKit.
   if (ring === true) {
-    const { data: enheter } = await db.from("gjoreliste_push_enheter").select("token");
-    if (!enheter?.length) return new Response("ingen enheter");
+    const { data: enheter } = await db.from("gjoreliste_push_enheter").select("voip_token").not("voip_token", "is", null);
+    if (!enheter?.length) return new Response("ingen ringeenheter", { status: 409 });
     const token = await jwt();
     const resultat: string[] = [];
     for (const e of enheter) {
-      const r = await tilApple(e.token, {
+      const r = await tilApple(e.voip_token, {
         method: "POST",
-        headers: { authorization: `bearer ${token}`, "apns-topic": TOPIC, "apns-push-type": "background", "apns-priority": "5" },
-        body: JSON.stringify({ aps: { "content-available": 1 }, type: "ring" }),
+        headers: { authorization: `bearer ${token}`, "apns-topic": `${TOPIC}.voip`, "apns-push-type": "voip",
+          "apns-priority": "10", "apns-expiration": "0" },
+        body: JSON.stringify({ aps: {}, type: "ring" }),
       });
       resultat.push(r.ok ? "ok" : `${r.status} ${await r.text()}`);
     }
