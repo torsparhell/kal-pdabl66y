@@ -192,6 +192,16 @@ async function masFor(adresse) {
   return { velgere: [...r.generelle, ...egne].filter(brukes) };
 }
 
+// ---------- sponsorinnslag (SponsorBlocks liste, CC BY-NC-SA 4.0, sponsor.ajay.app) ----------
+// Bare de fire første tegnene av videoens hash sendes, så tjeneren vet ikke hvilken video det er.
+async function sponsorFor(prefiks) {
+  if (!/^[0-9a-f]{4}$/.test(prefiks)) throw new Error('ugyldig prefiks');
+  const svar = await fetch('https://sponsor.ajay.app/api/skipSegments/' + prefiks + '?categories=%5B%22sponsor%22%5D', { credentials: 'omit' });
+  if (svar.status === 404) return [];
+  if (!svar.ok) throw new Error('HTTP ' + svar.status);
+  return svar.json();
+}
+
 // ---------- meldinger ----------
 api.runtime.onMessage.addListener((melding, avsender, svar) => {
   if (!melding) return false;
@@ -205,6 +215,7 @@ api.runtime.onMessage.addListener((melding, avsender, svar) => {
     hent: () => hent(melding.url),
     rettelser: () => rettelserFor(adresse),
     mas: () => masFor(adresse),
+    sponsor: () => sponsorFor(melding.prefiks),
     mork: () => endreSide(melding.side, (j) => { if (melding.valg === 'folg') delete j.mork; else j.mork = melding.valg; }),
     indre: () => endreSide(melding.side, (j) => { if (melding.valg === 'folg') delete j.indre; else j.indre = melding.valg; }),
     pause: () => endreSide(melding.side, (j) => { if (melding.paa) j.pauset = true; else delete j.pauset; }),

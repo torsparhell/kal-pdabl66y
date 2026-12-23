@@ -40,6 +40,11 @@
   eller `<meta name="color-scheme">` med «dark» (i tillegg til målingen av om siden allerede er mørk). Låser Tor
   nettstedet til Mørk/Lys i menyen, gjelder låsen; på Lokmann-sidene (oslo.lokmann.no, jernbanekonferansen.no) sendes
   ønsket til sidens egen mørk modus i stedet for Dark Reader. Ingen ny skjerm eller knapp.
+- **Mac** (skissen 23.12.2026, Tor: «ja»; han bruker Safari på Mac): egen app i `ro-mac/`, samme bundle-ID, samme
+  skjermer og utvidelse som iPhone. Faner øverst, brytere som på Mac. Første start: «Åpne Safari-innstillinger».
+  Ingen «Indre skjerm» på Mac. Endrer du en skjerm eller utvidelsen, gjelder det begge.
+- **Hopp over sponsorinnslag** (samme skisse, iPhone og Mac): bryter øverst under Fokus, på som standard, bare YouTube
+  i Safari (`Utvidelse/moduler/sponsor.js`, SponsorBlocks liste). Boble «Hoppet over sponsor» med Angre.
 - Alt lagres i det du trykker. Ingen bokser som må trykkes bort. Sletting angres i boblen nederst.
 - **Farge:** rolig grønnblå (`AccentColor`, #2E8B7A / #4FC4AA i mørk). Ikonet: sol over tre rolige bølger.
 
@@ -64,6 +69,7 @@
 - **Virker bare i Safari** – ikke i YouTube-, Instagram- eller TikTok-appene, og ikke i nettlesere inne i andre apper.
 
 ## Historikk
+- 23.12.2026: 0.1.14 – Mac-app og hopp over sponsorinnslag (Tor: «kan Ro også funke i Safari på mac og ha sponsorblock», «ja» til skissen).
 - 17.12.2026: 0.1.3 – Indre skjerm: PC-visning, zoom ut og mindre overskrifter når telefonen er brettet ut (Tor: «Ja» til skissen).
 - 15.12.2026: 0.1.1 – app-reklamen øverst i Safari fjernes (Tor: «Kan den også fjerne reklame for appene til nettsidene på toppen?»).
 - 15.12.2026: Første versjon (0.1.0) etter skissen, Tor: «Bygg som skissen», navn «Ro».

@@ -18,7 +18,7 @@
   let stil = null;
 
   // Indre skjerm: smaleste side av skjermen er minst 600 pt (ytre skjerm 466, indre 669).
-  const indre = () => Math.min(screen.width, screen.height) >= 600;
+  const indre = () => navigator.maxTouchPoints > 0 && Math.min(screen.width, screen.height) >= 600;
   const bredde = () => (matchMedia('(orientation: landscape)').matches
     ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height));
   const modus = () => {

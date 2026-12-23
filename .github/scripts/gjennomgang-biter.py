@@ -32,7 +32,7 @@ FAMILIER = {
     "loft": ["loft-ios", "loft-android", "trening"],
     "elisabeth": ["hard75-android", "symptomer-android", "symptomer", "mat-android", "mat", "elisabeth-felles", *(f"e{n}-android" for n in range(1, 100))],
     "vaner": ["vaner-android"],
-    "ro": ["ro-ios"],
+    "ro": ["ro-ios", "ro-mac"],
     "handle": ["handle-ios", "handle-mac", "handle-android"],
     "spill": ["spill-ios", "spill-mac"],
     "mat": ["mat-ios"],

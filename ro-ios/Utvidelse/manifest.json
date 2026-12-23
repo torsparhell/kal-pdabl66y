@@ -41,6 +41,16 @@
   "content_scripts": [
     {
       "matches": [
+        "*://*.youtube.com/*"
+      ],
+      "js": [
+        "felles.js",
+        "moduler/sponsor.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
         "<all_urls>"
       ],
       "run_at": "document_start",
