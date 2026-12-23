@@ -11,7 +11,8 @@ const gh = (sti: string, init: RequestInit = {}) => fetch(`https://api.github.co
   ...init, signal: AbortSignal.timeout(10_000),
   headers: { Authorization: `Bearer ${Deno.env.get("GITHUB_DISPATCH_TOKEN") ?? ""}`, Accept: "application/vnd.github+json", "User-Agent": "venner-start", "X-GitHub-Api-Version": "2022-11-28" },
 });
-// MacBooken bråker når den bygger. Den brukes bare når kalenderen sikkert sier at Tor ikke er i møte; ellers, og ved tvil, GitHub.
+// MacBooken bråker når den bygger. iPhone-bygg startes bare når kalenderen sikkert sier at Tor ikke er i møte.
+// Ellers, og ved tvil, venter ønsket til neste gang databasen spør (hvert tiende minutt). Aldri GitHubs maskiner.
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 async function macLedig(): Promise<boolean> {
   try {
@@ -28,15 +29,16 @@ async function start(plattform: string): Promise<string> {
   if (!r.ok) { console.error("GitHub", r.status); return `GitHub svarte ${r.status}`; }
   const aktive = (((await r.json()).workflow_runs ?? []) as { id: number; status: string; created_at: string }[]).filter((x) => x.status !== "completed");
   // Slås en egen byggemaskin av midt i et bygg, venter jobben på den i et døgn. Etter tre timer har databasen alt gitt ønsket tilbake til
-  // køen, så da avbrytes kjøringen. Den neste velger GitHub når maskinen er av.
+  // køen, så da avbrytes kjøringen, og ønsket venter til maskinen er på.
   const henger = aktive.filter((x) => Date.now() - Date.parse(x.created_at) > 3.2 * 36e5);
   for (const x of henger) await gh(`runs/${x.id}/cancel`, { method: "POST" }).then((c) => c.body?.cancel());
   if (henger.length) return "avbrøt en kjøring som hang";
   if (aktive.length) return "i gang";
-  const inputs = plattform === "ios" ? { mac: String(await macLedig()) } : undefined;
-  const d = await gh(`workflows/${WF[plattform]}/dispatches`, { method: "POST", body: JSON.stringify({ ref: "main", inputs }) });
+  // Svaret er det samme enten Macen er ledig eller ikke: funksjonen er åpen, og forskjellen ville røpet om Tor er i møte
+  if (plattform === "ios" && !(await macLedig())) return "mottatt";
+  const d = await gh(`workflows/${WF[plattform]}/dispatches`, { method: "POST", body: JSON.stringify({ ref: "main" }) });
   if (!d.ok) { console.error("start", d.status); return `GitHub svarte ${d.status}`; }
-  return "startet"; // sier aldri hvilken maskin: funksjonen er åpen, og det ville røpet om Tor er i møte
+  return plattform === "ios" ? "mottatt" : "startet";
 }
 // Står noe fast hos vennene, eller er det for få reserver, legges det i feilloggen (app_feil) én gang, så Claude-chattene til Tor ser det.
 // Bare app-id og faste setninger fra databasen til vennene, aldri innhold.
