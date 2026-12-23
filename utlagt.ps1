@@ -10,7 +10,7 @@
 # Kontoene er ikke administratorer, kan ikke logge inn på skjermen eller over nettet, og passordene lages her og vises aldri.
 # Reparasjon stoler aldri på filer en konto kan ha endret: runneren pakkes ut på nytt fra en kontrollert fil, og registreringen hentes fra en
 # kopi bare administratorer når. Alle nedlastinger har fast SHA-256, og alt er kontrollert før noe stoppes.
-# Alt havner i én mappe på N: (eller F:). Andre byggetjenester på PC-en røres ikke. Lav prioritet, så spill ikke hakker.
+# Alt havner i én mappe på N: (eller F:). Andre byggetjenester på PC-en røres ikke. Bruker alle kjernene, med lav prioritet, så spill ikke hakker.
 # Kan kjøres på nytt når som helst (reparerer). Annen mappe: $env:VENNER_ROT='F:\venner-bygg' først. Fjerne: $env:VENNER_FJERN='1' først.
 # Koble til GitHub på nytt: $env:VENNER_NY='1' først.
 & {
@@ -87,9 +87,9 @@
   if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     throw 'Åpne PowerShell med «Run as administrator» og lim inn linja på nytt.'
   }
-  if (-not ('Venner.Sikring1' -as [type])) { Add-Type -TypeDefinition @'
+  if (-not ('Venner.Sikring3' -as [type])) { Add-Type -TypeDefinition @'
 using System; using System.ComponentModel; using System.Runtime.InteropServices; using System.Security.AccessControl; using System.Security.Principal;
-namespace Venner { public static class Sikring1 {
+namespace Venner { public static class Sikring3 {
   [StructLayout(LayoutKind.Sequential)] struct US { public ushort L, M; public IntPtr B; }
   [StructLayout(LayoutKind.Sequential)] struct OA { public int L; public IntPtr R, N; public int A; public IntPtr S, Q; }
   [DllImport("advapi32.dll")] static extern int LsaOpenPolicy(IntPtr s, ref OA o, int a, out IntPtr h);
@@ -114,12 +114,14 @@ namespace Venner { public static class Sikring1 {
       foreach (var n in navn) { var u = new US[1]; u[0].B = Marshal.StringToHGlobalUni(n); u[0].L = (ushort)(n.Length * 2); u[0].M = (ushort)(n.Length * 2 + 2); try { Sjekk(LsaAddAccountRights(h, Sid(sid), u, 1)); } finally { Marshal.FreeHGlobal(u[0].B); } }
     } finally { LsaClose(h); }
   }
-  // Nekter kontoen å se hva som ligger øverst på en disk, og å legge noe der. Gjelder bare selve toppen. SetFileSecurity går aldri nedover, så ingen mapper endres.
-  public static void Nekt(string rot, string sid, bool paa) {
+  // Toppen av en disk: nekter kontoen å legge noe der, og å se hva som ligger der. På disken med mappa vår må den få se navnene (vis = true), for
+  // GitHubs byggetjeneste starter ikke uten å kunne lese alle mappene oppover (IOUtil.ValidateExecutePermission). SetFileSecurity går aldri nedover.
+  public static void Topp(string rot, string sid, bool paa, bool vis) {
     int n; GetFileSecurityW(rot, 4, null, 0, out n); var b = new byte[n]; if (!GetFileSecurityW(rot, 4, b, n, out n)) throw new Win32Exception();
     var sd = new RawSecurityDescriptor(b, 0); var a = sd.DiscretionaryAcl; var s = new SecurityIdentifier(sid); if (a == null) return;
-    for (int i = a.Count - 1; i >= 0; i--) { var q = a[i] as CommonAce; if (q != null && q.AceQualifier == AceQualifier.AccessDenied && q.SecurityIdentifier == s) a.RemoveAce(i); }
-    if (paa) a.InsertAce(0, new CommonAce(AceFlags.None, AceQualifier.AccessDenied, 0x47, s, false, null));
+    for (int i = a.Count - 1; i >= 0; i--) { var q = a[i] as CommonAce; if (q != null && q.SecurityIdentifier == s && q.AceFlags == AceFlags.None) a.RemoveAce(i); }
+    if (paa) { a.InsertAce(0, new CommonAce(AceFlags.None, AceQualifier.AccessDenied, vis ? 0x46 : 0x47, s, false, null)); if (vis) a.InsertAce(1, new CommonAce(AceFlags.None, AceQualifier.AccessAllowed, 0x100081, s, false, null)); }
+    if ((sd.ControlFlags & ControlFlags.DiscretionaryAclAutoInherited) != 0) sd.SetFlags(sd.ControlFlags | ControlFlags.DiscretionaryAclAutoInheritRequired); 
     b = new byte[sd.BinaryLength]; sd.GetBinaryForm(b, 0); if (!SetFileSecurityW(rot, 4, b)) throw new Win32Exception();
   }
   // Prøver som kontoen selv: 1 kan se innholdet, 2 kan legge noe der, 3 begge, 0 nektet, -1 annen feil. Leser og skriver ingenting
@@ -133,6 +135,54 @@ namespace Venner { public static class Sikring1 {
   }
 } }
 '@ }
+  if (-not ('Venner.Sperr5' -as [type])) { Add-Type -TypeDefinition @'
+using System; using System.ComponentModel; using System.Runtime.InteropServices; using System.Security.AccessControl; using System.Security.Principal;
+// Én nekt-regel for hver av kontoene våre på en mappe eller fil, eller bort med dem igjen. Gjelder bare akkurat den, aldri det som ligger inni.
+// Eieren og hvem som har tilgang til hva, er ellers som før. Lista kan bli lagret i Windows' nyere form, se under.
+namespace Venner { public static class Sperr5 {
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr CreateFileW(string f, uint a, uint s, IntPtr p, uint d, uint x, IntPtr t);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+  [DllImport("kernel32.dll")] static extern IntPtr LocalFree(IntPtr p);
+  [DllImport("advapi32.dll", SetLastError = true)] static extern bool GetKernelObjectSecurity(IntPtr h, int i, byte[] b, int n, out int m);
+  [DllImport("advapi32.dll", SetLastError = true)] static extern bool SetKernelObjectSecurity(IntPtr h, int i, byte[] b);
+  [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern int GetNamedSecurityInfoW(string f, int t, int i, IntPtr o, IntPtr g, out IntPtr d, IntPtr s, out IntPtr sd);
+  [DllImport("advapi32.dll")] static extern int GetSecurityDescriptorLength(IntPtr sd);
+  const int ALT = 0x1F01FF; const ControlFlags ARV = ControlFlags.DiscretionaryAclAutoInherited;
+  static bool Vaar(GenericAce x, string[] sider) { var q = x as CommonAce; return q != null && q.AceQualifier == AceQualifier.AccessDenied && q.AccessMask == ALT && q.AceFlags == AceFlags.None && Array.IndexOf(sider, q.SecurityIdentifier.Value) >= 0; }
+  // Svarer med tom tekst når det gikk, ellers hvorfor ikke. Er stien en lenke, gjelder det lenken, aldri det den peker på
+  public static string Sett(string sti, string[] sider, bool legg) {
+    var h = CreateFileW(@"\\?\" + sti, 0x60000, 7, IntPtr.Zero, 3, 0x02200000, IntPtr.Zero); if (h == new IntPtr(-1)) return new Win32Exception(Marshal.GetLastWin32Error()).Message;
+    try {
+      int n; GetKernelObjectSecurity(h, 4, null, 0, out n); var b = new byte[n]; if (!GetKernelObjectSecurity(h, 4, b, n, out n)) return new Win32Exception(Marshal.GetLastWin32Error()).Message;
+      var sd = new RawSecurityDescriptor(b, 0); var a = sd.DiscretionaryAcl; if (a == null) return legg ? "har ingen liste over rettigheter, ikke rørt" : "";
+      int har = 0; foreach (var x in a) if (Vaar(x, sider)) har++; if (har == (legg ? sider.Length : 0)) return "";
+      // Eldre mapper mangler merking av hvilke regler som er arvet, og Windows regner det ut hver gang. Med en ny regel går ikke regnestykket opp, og arven ser
+      // brutt ut. Derfor lagres Windows' eget svar sammen med regelen. Tilgangen er den samme.
+      if (legg && har == 0 && (sd.ControlFlags & (ARV | ControlFlags.DiscretionaryAclProtected)) == 0) {
+        IntPtr l, p; if (GetNamedSecurityInfoW(sti, 1, 4, IntPtr.Zero, IntPtr.Zero, out l, IntPtr.Zero, out p) == 0) {
+          var v = new byte[GetSecurityDescriptorLength(p)]; Marshal.Copy(p, v, 0, v.Length); LocalFree(p); var vist = new RawSecurityDescriptor(v, 0);
+          if (vist.DiscretionaryAcl != null && (vist.ControlFlags & ControlFlags.DiscretionaryAclProtected) == 0) { sd = vist; a = sd.DiscretionaryAcl; sd.SetFlags(sd.ControlFlags | ARV); }
+        }
+      }
+      for (int i = a.Count - 1; i >= 0; i--) if (Vaar(a[i], sider)) a.RemoveAce(i);
+      if (legg) foreach (var s in sider) a.InsertAce(0, new CommonAce(AceFlags.None, AceQualifier.AccessDenied, ALT, new SecurityIdentifier(s), false, null));
+      if ((sd.ControlFlags & ARV) != 0) sd.SetFlags(sd.ControlFlags | ControlFlags.DiscretionaryAclAutoInheritRequired); // ellers glemmer Windows merket
+      b = new byte[sd.BinaryLength]; sd.GetBinaryForm(b, 0); return SetKernelObjectSecurity(h, 4, b) ? "" : new Win32Exception(Marshal.GetLastWin32Error()).Message;
+    } finally { CloseHandle(h); }
+  }
+} }
+'@ }
+  function Sperr([string[]]$sider, [bool]$paa) {  # mappene og de løse filene øverst på datadiskene, utenom vår egen, for bare disse kontoene
+    if (-not $sider.Count) { return }
+    foreach ($d in Datadisker) {
+      $disk = "$($d.DeviceID)\"; if ($d.FileSystem -notin 'NTFS', 'ReFS') { Write-Host "  $disk har filsystemet $($d.FileSystem) og kan ikke stenges." -ForegroundColor Yellow; continue }
+      $n = 0
+      foreach ($x in Get-ChildItem -LiteralPath $disk -Force | Where-Object { "$Rot\" -notlike "$($_.FullName)\*" -and $_.Name -notin 'System Volume Information', '$RECYCLE.BIN', 'pagefile.sys', 'swapfile.sys', 'hiberfil.sys', 'DumpStack.log.tmp' }) {
+        $svar = [Venner.Sperr5]::Sett($x.FullName, $sider, $paa); if ($svar) { Write-Host "  $($x.FullName): $svar" -ForegroundColor Yellow } else { $n++ }
+      }
+      Write-Host "  ${disk}: $n mapper og filer øverst er $(if ($paa) { 'stengt for kontoene' } else { 'åpnet igjen' })."
+    }
+  }
 
   # --- Mappa: den som er i bruk, ellers N:, ellers F:. Må være en fast NTFS-disk i PC-en med minst 40 GB ledig.
   $gml = Get-ScheduledTask -TaskName 'Venner claude' -ErrorAction SilentlyContinue; $iBruk = if ($gml) { Split-Path (Split-Path $gml.Actions[0].WorkingDirectory) }
@@ -157,12 +207,14 @@ namespace Venner { public static class Sikring1 {
   }
 
   if ($Fjern) {
-    StansAlt
+    StansAlt; Skriv 'Tar bort reglene for kontoene på de andre diskene.'
+    $naa = @($Kontoer.Values | ForEach-Object { $u = Get-LocalUser $_ -ErrorAction SilentlyContinue; if ($u) { $u.SID.Value } }); Sperr ([string[]]$naa) $false
+    $gamle = @(if (Test-Path "$Rot\registrering\sider") { [IO.File]::ReadAllLines("$Rot\registrering\sider") | Where-Object { $_ -notin $naa } }); if ($gamle.Count) { Sperr ([string[]]$gamle) $false }
     foreach ($t in $Tjenester) {
       Unregister-ScheduledTask -TaskName "Venner $t" -Confirm:$false -ErrorAction SilentlyContinue; $u = Get-LocalUser $Kontoer[$t] -ErrorAction SilentlyContinue
       if ($u) {
-        foreach ($d in Datadisker) { if ($d.FileSystem -in 'NTFS', 'ReFS') { [Venner.Sikring1]::Nekt("$($d.DeviceID)\", $u.SID.Value, $false) } }
-        [Venner.Sikring1]::Rett($u.SID.Value, @()); $u | Remove-LocalUser
+        foreach ($d in Datadisker) { if ($d.FileSystem -in 'NTFS', 'ReFS') { [Venner.Sikring3]::Topp("$($d.DeviceID)\", $u.SID.Value, $false, $false) } }
+        [Venner.Sikring3]::Rett($u.SID.Value, @()); $u | Remove-LocalUser
         # Profilmappa Windows laget til kontoen. Registerdelen må slippes først, og er ellers i bruk en stund etter siste oppgave
         $sd = $u.SID.Value; $feil = ''
         for ($i = 0; $i -lt 8; $i++) {
@@ -199,7 +251,7 @@ namespace Venner { public static class Sikring1 {
     $Sid[$t] = (Get-LocalUser $k).SID.Value
     foreach ($gr in 'S-1-5-32-544', 'S-1-5-32-545', 'S-1-5-32-559') { try { Remove-LocalGroupMember -SID $gr -Member $k -ErrorAction Stop } catch { } } # den første utgaven brukte en gruppe (559)
     # Bare retten til å gå som en planlagt oppgave
-    [Venner.Sikring1]::Rett($Sid[$t], @('SeBatchLogonRight', 'SeDenyInteractiveLogonRight', 'SeDenyRemoteInteractiveLogonRight', 'SeDenyNetworkLogonRight', 'SeDenyServiceLogonRight'))
+    [Venner.Sikring3]::Rett($Sid[$t], @('SeBatchLogonRight', 'SeDenyInteractiveLogonRight', 'SeDenyRemoteInteractiveLogonRight', 'SeDenyNetworkLogonRight', 'SeDenyServiceLogonRight'))
   }
   # Hvem som når hva. RX = lese og kjøre, M = også endre. Mappene til tjenestene eies av administratorene, så «runner» og «bruk» ikke kan byttes ut.
   $RX = '0x1200a9'; $M = '0x1301bf'
@@ -245,8 +297,8 @@ $igjen = @(Get-ChildItem "$b\gradle", "$b\hjem" -Force -ErrorAction SilentlyCont
 if ($igjen.Count) { $m = "Fikk ikke tømt mappene: $($igjen.Count) igjen."; if ($etter) { Write-Host $m; exit 1 } else { Stans $m } }
 if ($etter -and $env:RUNNER_TEMP -and (Test-Path -LiteralPath $env:RUNNER_TEMP)) { foreach ($x in Get-ChildItem -LiteralPath $env:RUNNER_TEMP -Force | Where-Object Name -notlike '_*') { if ($x.PSIsContainer) { cmd /c rd /s /q "\\?\$($x.FullName)" 2>$null } else { cmd /c del /f /q /a "\\?\$($x.FullName)" 2>$null } } }
 foreach ($m in 'gradle', 'hjem', 'tmp') { New-Item -ItemType Directory -Force "$b\$m" | Out-Null }
-if (-not $etter -and $env:VENNER_PC -ne 'signer') { foreach ($m in 'gradle', 'hjem') { if (Test-Path "$f\$m") { robocopy "$f\$m" "$b\$m" /E /MT:16 /NFL /NDL /NJH /NJS /NP | Out-Null } } }
-[IO.File]::WriteAllText("$b\gradle\gradle.properties", "org.gradle.workers.max=$env:VENNER_KJERNER`norg.gradle.priority=low`n")
+if (-not $etter -and $env:VENNER_PC -ne 'signer') { foreach ($m in 'gradle', 'hjem') { if (Test-Path "$f\$m") { robocopy "$f\$m" "$b\$m" /E /MT:32 /NFL /NDL /NJH /NJS /NP | Out-Null } } }
+[IO.File]::WriteAllText("$b\gradle\gradle.properties", "org.gradle.workers.max=$env:VENNER_KJERNER`norg.gradle.priority=low`norg.gradle.parallel=true`norg.gradle.jvmargs=-Xmx$($env:VENNER_MINNE)g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8`nkotlin.daemon.jvmargs=-Xmx$($env:VENNER_MINNE)g`n")
 Write-Host "Mappene er tømt."; exit 0
 '@, $Utf8)
   Copy-Item "$V\tom.ps1" "$V\tom-etter.ps1" -Force
@@ -261,7 +313,7 @@ if (-not $ok) { Stans 'Denne tjenesten signerer bare ferdige pakker fra main.' }
   Kjor icacls @("$V\*", '/reset', '/T', '/C', '/Q')
 
   # --- Byggetjenestene. Alt en konto har kunnet skrive i, slettes. Runneren pakkes ut på nytt og kobles til i en mappe bare administratorer når.
-  $s = { param($p) $p -replace '\\', '/' }; $kjerner = [Math]::Max(2, [int][Math]::Floor([Environment]::ProcessorCount / 2)); $kode = $null; $RegFiler = '.runner', '.credentials', '.credentials_rsaparams'
+  $s = { param($p) $p -replace '\\', '/' }; $kjerner = [Environment]::ProcessorCount; $minne = [Math]::Max(3, [Math]::Min(12, [int][Math]::Floor((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 4GB))); $kode = $null; $RegFiler = '.runner', '.credentials', '.credentials_rsaparams'
   $sti = @("$V\git\bin", "$V\git\cmd", "$V\git\usr\bin", "$V\jq", "$V\node", "$V\python\tools", "$V\jdk\bin", "$V\gradle\bin", "$env:windir\system32", $env:windir, "$env:windir\System32\WindowsPowerShell\v1.0") -join ';'
   foreach ($t in $Tjenester) {
     Skriv "Byggetjenesten venner-$t"; $R = "$Rot\$t\runner"; $B = "$Rot\$t\bruk"; $N = "$Rot\tmp\runner-$t"; $K = "$Reg\$t"; Slett "$Rot\$t"; PakkUt $RunnerZip $N
@@ -281,7 +333,7 @@ if (-not $ok) { Stans 'Denne tjenesten signerer bare ferdige pakker fra main.' }
       Slett $K; Mappe "$K.ny"; foreach ($x in $RegFiler) { [IO.File]::Copy("$N\$x", "$K.ny\$x", $true) }; [IO.Directory]::Move("$K.ny", $K)
     }
     $env_ = [ordered]@{
-      VENNER_PC = $t; VENNER_BRUK = $B; VENNER_LAGER = "$Rot\lager"; VENNER_KJERNER = "$kjerner"; ANDROID_HOME = "$V\android"; ANDROID_SDK_ROOT = "$V\android"; ANDROID_USER_HOME = "$B\hjem\.android"; JAVA_HOME = "$V\jdk"
+      VENNER_PC = $t; VENNER_BRUK = $B; VENNER_LAGER = "$Rot\lager"; VENNER_KJERNER = "$kjerner"; VENNER_MINNE = "$minne"; ANDROID_HOME = "$V\android"; ANDROID_SDK_ROOT = "$V\android"; ANDROID_USER_HOME = "$B\hjem\.android"; JAVA_HOME = "$V\jdk"
       GRADLE_USER_HOME = "$B\gradle"; npm_config_cache = "$B\tmp\npm"; TEMP = "$B\tmp"; TMP = "$B\tmp"; HOME = (& $s "$B\hjem"); USERPROFILE = "$B\hjem"
       APPDATA = "$B\hjem"; LOCALAPPDATA = "$B\hjem"; JAVA_TOOL_OPTIONS = "-Duser.home=$(& $s "$B\hjem")"; PYTHONUTF8 = '1'
       PSExecutionPolicyPreference = 'Bypass' # vanlig Windows nekter ellers å kjøre skript, også tømmingen av mappene
@@ -293,19 +345,22 @@ if (-not $ok) { Stans 'Denne tjenesten signerer bare ferdige pakker fra main.' }
     Mappe $B $egen; foreach ($x in 'gradle', 'hjem', 'tmp') { New-Item -ItemType Directory "$B\$x" | Out-Null }
     [IO.Directory]::Move($N, $R); Mappe $R $egen; Kjor icacls @("$R\*", '/reset', '/T', '/C', '/Q') # nettopp pakket ut, og kontoen er av
     # Det tjenesten starter. Alt fra forrige gang tømmes først. run.cmd oppdaterer seg selv og starter på nytt av seg selv.
-    $start = "@echo off`r`nchcp 65001 >nul`r`n" + (($env_.GetEnumerator() | ForEach-Object { "set `"$($_.Key)=$($_.Value)`"" }) -join "`r`n") + "`r`nset `"PATH=$sti`"`r`nif exist `"$R\_work`" rd /s /q `"$R\_work`"`r`npowershell -NoProfile -ExecutionPolicy Bypass -File `"$V\tom.ps1`" || exit /b 1`r`ncd /d `"$R`"`r`ncall run.cmd`r`n"
+    $start = "@echo off`r`nchcp 65001 >nul`r`n" + (($env_.GetEnumerator() | ForEach-Object { "set `"$($_.Key)=$($_.Value)`"" }) -join "`r`n") + "`r`nset `"PATH=$sti`"`r`nif exist `"$R\_work`" rd /s /q `"$R\_work`"`r`npowershell -NoProfile -ExecutionPolicy Bypass -File `"$V\tom.ps1`" > `"$B\oppstart.log`" 2>&1 || exit /b 1`r`ncd /d `"$R`"`r`ncall run.cmd >> `"$B\oppstart.log`" 2>&1`r`n"
     [IO.File]::WriteAllText("$Rot\$t\start.cmd", $start, (New-Object Text.UTF8Encoding $false))
   }
 
   # --- Sperrene på de andre diskene, og så prøves alt som hver av kontoene. Holder ikke skillet mellom kontoene, starter ingenting.
-  $disker = @(Datadisker); foreach ($d in $disker) { if ($d.FileSystem -in 'NTFS', 'ReFS') { foreach ($t in $Tjenester) { [Venner.Sikring1]::Nekt("$($d.DeviceID)\", $Sid[$t], $true) } } }
+  $disker = @(Datadisker); foreach ($d in $disker) { if ($d.FileSystem -in 'NTFS', 'ReFS') { foreach ($t in $Tjenester) { [Venner.Sikring3]::Topp("$($d.DeviceID)\", $Sid[$t], $true, ($Rot -like "$($d.DeviceID)\*")) } } }
+  Skriv 'Stenger mappene øverst på datadiskene for de tre kontoene, og bare dem. Hvem andre som har tilgang, og alt som ligger inni, er som før.'
+  $Kjent = @(if (Test-Path "$Reg\sider") { [IO.File]::ReadAllLines("$Reg\sider") }) + @($Tjenester | ForEach-Object { $Sid[$_] }) | Select-Object -Unique; [IO.File]::WriteAllLines("$Reg\sider", [string[]]$Kjent) # så reglene kan fjernes selv om en konto er slettet
+  Sperr ([string[]]@($Tjenester | ForEach-Object { $Sid[$_] })) $true
   foreach ($t in $Tjenester) { Enable-LocalUser $Kontoer[$t] }
   $topp = @($disker | ForEach-Object { "$($_.DeviceID)\" }); $under = @($topp + "$env:SystemDrive\" | ForEach-Object { Get-ChildItem -LiteralPath $_ -Directory -Force -ErrorAction SilentlyContinue } | Where-Object { $_.FullName -ne $Rot -and "$Rot\" -notlike "$($_.FullName)\*" -and $_.FullName -notin $env:windir, $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramData, (Split-Path $env:PUBLIC) -and $_.Name -notin 'System Volume Information', '$Recycle.Bin' -and -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } | ForEach-Object FullName)
   $apne = @{}; $brudd = @()
   foreach ($t in $Tjenester) {
     $stengt = @("$Rot\tmp", "$Rot\nedlastet", $Reg, $env:USERPROFILE) + @($Tjenester | Where-Object { $_ -ne $t } | ForEach-Object { "$Rot\$_\runner"; "$Rot\$_\bruk" }) + $(if ($t -eq 'signer') { "$Rot\lager" })
-    $lesbar = @($V, $Rot, "$Rot\$t") + $(if ($t -eq 'test') { "$Rot\lager" }); $egne = "$Rot\$t\runner", "$Rot\$t\bruk\tmp"; $alt = [string[]](@($stengt) + $lesbar + $egne + $topp + $under | Where-Object { $_ })
-    $svar = [Venner.Sikring1]::Prov($Kontoer[$t], $PassordT[$t], $alt)
+    $lesbar = @($V, "$Rot\$t") + @(for ($x = $Rot; $x; $x = Split-Path $x) { $x }) + $(if ($t -eq 'test') { "$Rot\lager" }); $egne = "$Rot\$t\runner", "$Rot\$t\bruk\tmp"; $alt = [string[]](@($stengt) + $lesbar + $egne + $topp + $under | Where-Object { $_ })
+    $svar = [Venner.Sikring3]::Prov($Kontoer[$t], $PassordT[$t], $alt)
     for ($i = 0; $i -lt $alt.Count; $i++) {
       $x = $alt[$i]; $r = $svar[$i]
       if ($stengt -contains $x) { if ($r -ne 0) { $brudd += "venner-$t når $x" } } elseif ($lesbar -contains $x) { if ($r -ne 1) { $brudd += "venner-$t har feil tilgang til $x ($r)" } }
@@ -315,8 +370,9 @@ if (-not $ok) { Stans 'Denne tjenesten signerer bare ferdige pakker fra main.' }
   if ($brudd.Count) { foreach ($k in $Kontoer.Values) { Disable-LocalUser $k }; $brudd | Out-Host; throw 'Kontoene er ikke skilt godt nok. Ingenting er startet. Send Claude det som står over.' }
   Skriv 'Prøvd som hver av de tre kontoene: de når ikke hverandre, kan ikke endre verktøyene og når ikke brukermappa di.'
   $aapenTopp = @($topp | Where-Object { $apne[$_] }); $lukket = @($topp | Where-Object { -not $apne[$_] })
+  $lukket = @($lukket | Where-Object { $_ -ne "$($Rot.Substring(0, 2))\" }); Write-Host "På $($Rot.Substring(0, 2)) kan de se navnene øverst (GitHubs byggetjeneste krever det), men ikke hva som ligger i mappene, og ikke legge noe der. En fil lenger nede kan åpnes av den som kjenner hele stien, hvis den er åpen for alle på PC-en. Nye mapper øverst på diskene stenges neste gang denne linja kjøres."
   if ($lukket.Count) { Write-Host "De kan ikke se hva som ligger øverst på $($lukket -join ', ')." }
-  if ($aapenTopp.Count) { Write-Host "Merk: de kan se hva som ligger på $($aapenTopp -join ', '). Disken lar seg ikke sperre." -ForegroundColor Yellow }
+  $aapenTopp = @($aapenTopp | Where-Object { $_ -ne "$($Rot.Substring(0, 2))\" }); if ($aapenTopp.Count) { Write-Host "Merk: de kan se hva som ligger på $($aapenTopp -join ', '). Disken lar seg ikke sperre." -ForegroundColor Yellow }
   $u2 = @($under | Where-Object { $apne[$_] }); if ($u2.Count) {
     Write-Host "Merk: disse mappene er åpne for alle på PC-en, og kontoene kan åpne dem hvis noen kjenner navnet ($(@($u2 | Where-Object { $apne[$_] -band 2 }).Count) av $($u2.Count) kan også endres):" -ForegroundColor Yellow; $u2 | Select-Object -First 12 | ForEach-Object { Write-Host "  $_" }; if ($u2.Count -gt 12) { Write-Host "  og $($u2.Count - 12) til" } }
 
@@ -332,7 +388,11 @@ if (-not $ok) { Stans 'Denne tjenesten signerer bare ferdige pakker fra main.' }
   for ($i = 0; $i -lt 60; $i++) {
     Start-Sleep 2
     $oppe = @($Tjenester | Where-Object { $m = "$Rot\$_\runner\*"; Get-CimInstance Win32_Process -Filter "Name='Runner.Listener.exe'" | Where-Object { $_.ExecutablePath -like $m } })
-    if ($oppe.Count -eq 3) { Write-Host "`nFERDIG. Alle tre byggetjenestene kjører og starter av seg selv sammen med PC-en." -ForegroundColor Green; return }
+    if ($oppe.Count -ne 3) { $paaRad = 0 } elseif (++$paaRad -ge 5) { Write-Host "`nFERDIG. Alle tre byggetjenestene kjører og starter av seg selv sammen med PC-en." -ForegroundColor Green; return }
   }
-  throw "Bare $($oppe.Count) av 3 byggetjenester startet ($($oppe -join ', ')). Se nyeste fil i runner\_diag i mappene under $Rot"
+  foreach ($t in $Tjenester | Where-Object { $_ -notin $oppe }) {  # hvorfor, rett på skjermen
+    $o = Get-ScheduledTaskInfo -TaskName "Venner $t" -ErrorAction SilentlyContinue; Write-Host "`nvenner-$t startet ikke (oppgaven svarte $($o.LastTaskResult)):" -ForegroundColor Yellow
+    Get-Content -LiteralPath "$Rot\$t\bruk\oppstart.log" -Tail 12 -ErrorAction SilentlyContinue | Out-Host
+  }
+  throw "Bare $($oppe.Count) av 3 byggetjenester startet. Send Claude det som står over."
 }

@@ -4,10 +4,10 @@ on: { push: { branches: [venner-pc-prove] } }
 permissions: {}
 jobs:
   prove:
-    strategy: { fail-fast: false, matrix: { include: [{ os: windows-2025, hva: sperr }, { os: windows-2022, hva: sperr }] } }
+    strategy: { fail-fast: false, matrix: { include: [{ os: windows-2025, hva: flere }] } }
     name: ${{ matrix.hva }} ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { persist-credentials: false }
