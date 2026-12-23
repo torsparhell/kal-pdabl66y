@@ -135,90 +135,52 @@ namespace Venner { public static class Sikring3 {
   }
 } }
 '@ }
-  if (-not ('Venner.Sperr4' -as [type])) { Add-Type -TypeDefinition @'
-using System; using System.Collections.Generic; using System.ComponentModel; using System.Diagnostics; using System.Runtime.InteropServices; using System.Security.AccessControl; using System.Security.Principal;
-// Legger én nekt-regel for hver av kontoene våre først i lista på hver fil og mappe, eller tar dem bort igjen. Alle andre regler, eieren og arven blir
-// stående nøyaktig som de var. Regelen må stå på hver fil: Windows lar alle gå rett til en fil med kjent navn, også gjennom en stengt mappe.
-namespace Venner { public class Sperr4 {
-  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode, Pack = 4)] struct FD { public uint A; public long T1, T2, T3; public uint S1, S2, Tag, R1; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string N; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 14)] public string K; }
-  [StructLayout(LayoutKind.Sequential, Pack = 4)] struct TP { public int C; public long L; public int A; }
-  [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr FindFirstFileExW(string f, int l, out FD d, int s, IntPtr z, int x);
-  [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool FindNextFileW(IntPtr h, out FD d);
-  [DllImport("kernel32.dll")] static extern bool FindClose(IntPtr h);
+  if (-not ('Venner.Sperr5' -as [type])) { Add-Type -TypeDefinition @'
+using System; using System.ComponentModel; using System.Runtime.InteropServices; using System.Security.AccessControl; using System.Security.Principal;
+// Én nekt-regel for hver av kontoene våre på en mappe eller fil, eller bort med dem igjen. Gjelder bare akkurat den, aldri det som ligger inni.
+// Eieren og hvem som har tilgang til hva, er ellers som før. Lista kan bli lagret i Windows' nyere form, se under.
+namespace Venner { public static class Sperr5 {
   [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr CreateFileW(string f, uint a, uint s, IntPtr p, uint d, uint x, IntPtr t);
   [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
-  [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+  [DllImport("kernel32.dll")] static extern IntPtr LocalFree(IntPtr p);
   [DllImport("advapi32.dll", SetLastError = true)] static extern bool GetKernelObjectSecurity(IntPtr h, int i, byte[] b, int n, out int m);
   [DllImport("advapi32.dll", SetLastError = true)] static extern bool SetKernelObjectSecurity(IntPtr h, int i, byte[] b);
-  [DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(IntPtr p, int a, out IntPtr t);
-  [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool LookupPrivilegeValueW(string s, string n, out long l);
-  [DllImport("advapi32.dll", SetLastError = true)] static extern bool AdjustTokenPrivileges(IntPtr t, bool d, ref TP n, int l, IntPtr p, IntPtr r);
   [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern int GetNamedSecurityInfoW(string f, int t, int i, IntPtr o, IntPtr g, out IntPtr d, IntPtr s, out IntPtr sd);
   [DllImport("advapi32.dll")] static extern int GetSecurityDescriptorLength(IntPtr sd);
-  [DllImport("kernel32.dll")] static extern IntPtr LocalFree(IntPtr p);
-  const int ALT = 0x1F01FF; const AceFlags NED = AceFlags.ContainerInherit | AceFlags.ObjectInherit; static readonly IntPtr UGYLDIG = new IntPtr(-1);
-  public long Sett, Endret, Feilet; public List<string> Feil = new List<string>(); readonly SecurityIdentifier[] sider; readonly bool legg; readonly Stopwatch ur = Stopwatch.StartNew(); long sist;
-  public Sperr4(string[] s, bool paa) {
-    sider = Array.ConvertAll(s, x => new SecurityIdentifier(x)); legg = paa; IntPtr t; if (!OpenProcessToken(GetCurrentProcess(), 0x28, out t)) return;
-    foreach (var n in new[] { "SeBackupPrivilege", "SeRestorePrivilege" }) { var p = new TP(); p.C = 1; p.A = 2; if (LookupPrivilegeValueW(null, n, out p.L)) AdjustTokenPrivileges(t, false, ref p, 0, IntPtr.Zero, IntPtr.Zero); } CloseHandle(t);
-  }
-  void Galt(string s, string hvorfor) { Feilet++; if (Feil.Count < 10) Feil.Add(s.Substring(4) + ": " + hvorfor); }
-  void Galt(string s, int e) { Galt(s, new Win32Exception(e).Message); }
-  bool Vaar(CommonAce q) { return q != null && q.AceQualifier == AceQualifier.AccessDenied && q.AccessMask == ALT && Array.IndexOf(sider, q.SecurityIdentifier) >= 0; }
-  // Lenken selv åpnes, aldri det den peker på. Bare lista over rettigheter røres, og innholdet leses ikke
-  void En(string sti, AceFlags flagg, bool topp = false) {
-    Sett++; if (ur.ElapsedMilliseconds - sist > 5000) { sist = ur.ElapsedMilliseconds; Console.WriteLine("    " + Sett.ToString("N0") + " filer og mapper så langt"); }
-    var h = CreateFileW(sti, 0x60000, 7, IntPtr.Zero, 3, 0x02200000, IntPtr.Zero); if (h == UGYLDIG) { int e = Marshal.GetLastWin32Error(); if (e != 2 && e != 3) Galt(sti, e); return; }
+  const int ALT = 0x1F01FF; const ControlFlags ARV = ControlFlags.DiscretionaryAclAutoInherited;
+  static bool Vaar(GenericAce x, string[] sider) { var q = x as CommonAce; return q != null && q.AceQualifier == AceQualifier.AccessDenied && q.AccessMask == ALT && q.AceFlags == AceFlags.None && Array.IndexOf(sider, q.SecurityIdentifier.Value) >= 0; }
+  // Svarer med tom tekst når det gikk, ellers hvorfor ikke. Er stien en lenke, gjelder det lenken, aldri det den peker på
+  public static string Sett(string sti, string[] sider, bool legg) {
+    var h = CreateFileW(@"\\?\" + sti, 0x60000, 7, IntPtr.Zero, 3, 0x02200000, IntPtr.Zero); if (h == new IntPtr(-1)) return new Win32Exception(Marshal.GetLastWin32Error()).Message;
     try {
-      int n; GetKernelObjectSecurity(h, 4, null, 0, out n); var b = new byte[n]; if (!GetKernelObjectSecurity(h, 4, b, n, out n)) { Galt(sti, Marshal.GetLastWin32Error()); return; }
-      var sd = new RawSecurityDescriptor(b, 0); var a = sd.DiscretionaryAcl; if (a == null) { if (legg) Galt(sti, "har ingen liste over rettigheter, ikke rørt"); return; }
-      int har = 0, vaare = 0; foreach (var x in a) if (Vaar(x as CommonAce)) { vaare++; if ((((CommonAce)x).AceFlags & ~AceFlags.Inherited) == flagg) har++; }
-      if (legg ? har == sider.Length && vaare == har : vaare == 0) return;
-      const ControlFlags ARV = ControlFlags.DiscretionaryAclAutoInherited; bool gammel = (sd.ControlFlags & (ARV | ControlFlags.DiscretionaryAclProtected)) == 0;
-      // Eldre filer mangler merking av hvilke regler som er arvet, og Windows regner det ut fra mappa over hver gang. Med en ny regel går ikke regnestykket
-      // opp, og arven ser brutt ut. Derfor lagres Windows' eget svar sammen med regelen, før mappa over er endret (Tre tar innholdet først). Tilgangen er den samme.
-      if (legg && gammel && vaare == 0 && !topp) {
+      int n; GetKernelObjectSecurity(h, 4, null, 0, out n); var b = new byte[n]; if (!GetKernelObjectSecurity(h, 4, b, n, out n)) return new Win32Exception(Marshal.GetLastWin32Error()).Message;
+      var sd = new RawSecurityDescriptor(b, 0); var a = sd.DiscretionaryAcl; if (a == null) return legg ? "har ingen liste over rettigheter, ikke rørt" : "";
+      int har = 0; foreach (var x in a) if (Vaar(x, sider)) har++; if (har == (legg ? sider.Length : 0)) return "";
+      // Eldre mapper mangler merking av hvilke regler som er arvet, og Windows regner det ut hver gang. Med en ny regel går ikke regnestykket opp, og arven ser
+      // brutt ut. Derfor lagres Windows' eget svar sammen med regelen. Tilgangen er den samme.
+      if (legg && har == 0 && (sd.ControlFlags & (ARV | ControlFlags.DiscretionaryAclProtected)) == 0) {
         IntPtr l, p; if (GetNamedSecurityInfoW(sti, 1, 4, IntPtr.Zero, IntPtr.Zero, out l, IntPtr.Zero, out p) == 0) {
           var v = new byte[GetSecurityDescriptorLength(p)]; Marshal.Copy(p, v, 0, v.Length); LocalFree(p); var vist = new RawSecurityDescriptor(v, 0);
           if (vist.DiscretionaryAcl != null && (vist.ControlFlags & ControlFlags.DiscretionaryAclProtected) == 0) { sd = vist; a = sd.DiscretionaryAcl; sd.SetFlags(sd.ControlFlags | ARV); }
         }
       }
-      for (int i = a.Count - 1; i >= 0; i--) if (Vaar(a[i] as CommonAce)) a.RemoveAce(i);
-      if (legg) foreach (var s in sider) a.InsertAce(0, new CommonAce(flagg, AceQualifier.AccessDenied, ALT, s, false, null));
+      for (int i = a.Count - 1; i >= 0; i--) if (Vaar(a[i], sider)) a.RemoveAce(i);
+      if (legg) foreach (var s in sider) a.InsertAce(0, new CommonAce(AceFlags.None, AceQualifier.AccessDenied, ALT, new SecurityIdentifier(s), false, null));
       if ((sd.ControlFlags & ARV) != 0) sd.SetFlags(sd.ControlFlags | ControlFlags.DiscretionaryAclAutoInheritRequired); // ellers glemmer Windows merket
-      b = new byte[sd.BinaryLength]; sd.GetBinaryForm(b, 0); if (SetKernelObjectSecurity(h, 4, b)) Endret++; else Galt(sti, Marshal.GetLastWin32Error());
-    } catch (Exception e) { Galt(sti, e.Message); } finally { CloseHandle(h); }
-  }
-  public void Nye(string disk) { En(@"\\?\" + disk, NED | AceFlags.InheritOnly, true); } // gjelder bare det som lages øverst på disken senere
-  public void Tre(string sti, bool mappe) {
-    sti = @"\\?\" + sti; if (!mappe) { En(sti, AceFlags.None); return; } var ko = new Stack<KeyValuePair<string, bool>>(); ko.Push(new KeyValuePair<string, bool>(sti, false));
-    while (ko.Count > 0) {
-      var k = ko.Pop(); var m = k.Key; if (k.Value) { En(m, NED); continue; } ko.Push(new KeyValuePair<string, bool>(m, true)); // mappa selv kommer etter innholdet
-      FD d; var h = FindFirstFileExW(m + @"\*", 1, out d, 0, IntPtr.Zero, 2); if (h == UGYLDIG) { int e = Marshal.GetLastWin32Error(); if (e != 2 && e != 3) Galt(m, e); continue; }
-      try {
-        do {
-          if (d.N == "." || d.N == "..") continue; bool er = (d.A & 0x10) != 0, lenke = (d.A & 0x400) != 0 && (d.Tag & 0x20000000) != 0; var s = m + @"\" + d.N;
-          if (er && !lenke) ko.Push(new KeyValuePair<string, bool>(s, false)); else En(s, er ? NED : AceFlags.None);
-        } while (FindNextFileW(h, out d));
-        int e2 = Marshal.GetLastWin32Error(); if (e2 != 18) Galt(m, e2);
-      } finally { FindClose(h); }
-    }
+      b = new byte[sd.BinaryLength]; sd.GetBinaryForm(b, 0); return SetKernelObjectSecurity(h, 4, b) ? "" : new Win32Exception(Marshal.GetLastWin32Error()).Message;
+    } finally { CloseHandle(h); }
   }
 } }
 '@ }
-  function Andre($disk) { @(Get-ChildItem -LiteralPath $disk -Force | Where-Object { $_.FullName -ne $Rot -and $_.Name -notin 'System Volume Information', '$RECYCLE.BIN', 'pagefile.sys', 'swapfile.sys', 'hiberfil.sys', 'DumpStack.log.tmp' }) }
-  function Sperr([string[]]$sider, [bool]$paa) {  # alt på datadiskene utenom mappa vår, for bare disse kontoene
+  function Sperr([string[]]$sider, [bool]$paa) {  # mappene og de løse filene øverst på datadiskene, utenom vår egen, for bare disse kontoene
     if (-not $sider.Count) { return }
     foreach ($d in Datadisker) {
       $disk = "$($d.DeviceID)\"; if ($d.FileSystem -notin 'NTFS', 'ReFS') { Write-Host "  $disk har filsystemet $($d.FileSystem) og kan ikke stenges." -ForegroundColor Yellow; continue }
-      $liste = @(Andre $disk); $alt = @()
-      foreach ($x in $liste) {
-        if ("$Rot\" -like "$($x.FullName)\*") { Write-Host "  $($x.FullName) inneholder byggemappa og hoppes over." -ForegroundColor Yellow; continue }
-        $s = New-Object Venner.Sperr4 $sider, $paa; Write-Host "  $($x.FullName)"; $s.Tre($x.FullName, [bool]($x.PSIsContainer -and -not (($x.Attributes -band [IO.FileAttributes]::ReparsePoint) -and $x.LinkType))); $alt += $s
+      $n = 0
+      foreach ($x in Get-ChildItem -LiteralPath $disk -Force | Where-Object { "$Rot\" -notlike "$($_.FullName)\*" -and $_.Name -notin 'System Volume Information', '$RECYCLE.BIN', 'pagefile.sys', 'swapfile.sys', 'hiberfil.sys', 'DumpStack.log.tmp' }) {
+        $svar = [Venner.Sperr5]::Sett($x.FullName, $sider, $paa); if ($svar) { Write-Host "  $($x.FullName): $svar" -ForegroundColor Yellow } else { $n++ }
       }
-      $s = New-Object Venner.Sperr4 $sider, $paa; $s.Nye($disk); $alt += $s
-      $n = ($alt | Measure-Object Sett -Sum).Sum; $e = ($alt | Measure-Object Endret -Sum).Sum; $f = ($alt | Measure-Object Feilet -Sum).Sum; Write-Host "  ${disk}: $n filer og mapper sett, $e endret, $f lot seg ikke endre."
-      $alt | ForEach-Object { $_.Feil } | Select-Object -First 10 | ForEach-Object { Write-Host "    $_" -ForegroundColor Yellow }
+      Write-Host "  ${disk}: $n mapper og filer øverst er $(if ($paa) { 'stengt for kontoene' } else { 'åpnet igjen' })."
     }
   }
 
@@ -389,7 +351,7 @@ if (-not $ok) { Stans 'Denne tjenesten signerer bare ferdige pakker fra main.' }
 
   # --- Sperrene på de andre diskene, og så prøves alt som hver av kontoene. Holder ikke skillet mellom kontoene, starter ingenting.
   $disker = @(Datadisker); foreach ($d in $disker) { if ($d.FileSystem -in 'NTFS', 'ReFS') { foreach ($t in $Tjenester) { [Venner.Sikring3]::Topp("$($d.DeviceID)\", $Sid[$t], $true, ($Rot -like "$($d.DeviceID)\*")) } } }
-  Skriv 'Stenger det andre på datadiskene for de tre kontoene, og bare dem. Dine egne rettigheter endres ikke. Store mapper kan ta noen minutter. Kan avbrytes og kjøres på nytt.'
+  Skriv 'Stenger mappene øverst på datadiskene for de tre kontoene, og bare dem. Hvem andre som har tilgang, og alt som ligger inni, er som før.'
   $Kjent = @(if (Test-Path "$Reg\sider") { [IO.File]::ReadAllLines("$Reg\sider") }) + @($Tjenester | ForEach-Object { $Sid[$_] }) | Select-Object -Unique; [IO.File]::WriteAllLines("$Reg\sider", [string[]]$Kjent) # så reglene kan fjernes selv om en konto er slettet
   Sperr ([string[]]@($Tjenester | ForEach-Object { $Sid[$_] })) $true
   foreach ($t in $Tjenester) { Enable-LocalUser $Kontoer[$t] }
@@ -408,7 +370,7 @@ if (-not $ok) { Stans 'Denne tjenesten signerer bare ferdige pakker fra main.' }
   if ($brudd.Count) { foreach ($k in $Kontoer.Values) { Disable-LocalUser $k }; $brudd | Out-Host; throw 'Kontoene er ikke skilt godt nok. Ingenting er startet. Send Claude det som står over.' }
   Skriv 'Prøvd som hver av de tre kontoene: de når ikke hverandre, kan ikke endre verktøyene og når ikke brukermappa di.'
   $aapenTopp = @($topp | Where-Object { $apne[$_] }); $lukket = @($topp | Where-Object { -not $apne[$_] })
-  $lukket = @($lukket | Where-Object { $_ -ne "$($Rot.Substring(0, 2))\" }); Write-Host "På $($Rot.Substring(0, 2)) kan de se navnene øverst (GitHubs byggetjeneste krever det), men ikke åpne noe eller legge noe der."
+  $lukket = @($lukket | Where-Object { $_ -ne "$($Rot.Substring(0, 2))\" }); Write-Host "På $($Rot.Substring(0, 2)) kan de se navnene øverst (GitHubs byggetjeneste krever det), men ikke hva som ligger i mappene, og ikke legge noe der. En fil lenger nede kan åpnes av den som kjenner hele stien, hvis den er åpen for alle på PC-en. Nye mapper øverst på diskene stenges neste gang denne linja kjøres."
   if ($lukket.Count) { Write-Host "De kan ikke se hva som ligger øverst på $($lukket -join ', ')." }
   $aapenTopp = @($aapenTopp | Where-Object { $_ -ne "$($Rot.Substring(0, 2))\" }); if ($aapenTopp.Count) { Write-Host "Merk: de kan se hva som ligger på $($aapenTopp -join ', '). Disken lar seg ikke sperre." -ForegroundColor Yellow }
   $u2 = @($under | Where-Object { $apne[$_] }); if ($u2.Count) {
