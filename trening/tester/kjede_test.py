@@ -185,6 +185,35 @@ for fil, venter, verdi, stopper in (("e1-android/app/src/main/A.kt", "PLAY_E1", 
     r = k.kjor("Sendes appen til Google Play?")
     krev(k.play == venter and (r.returncode != 0) == stopper and (len(k.sendt("ctx")), k.sendt()) == (int(stopper), []) and all("BYGGFEIL" in s["linje"] and " e1: " in s["linje"] for s in k.sendt("ctx")), f"Play: {venter}={verdi or 'ikke satt'} {'stopper' if stopper else 'leveres'}")
 
+# Ikonet hun valgte til en ny app (23.12.2026): legges inn av jobben selv, og kontroll.py godtar bare nettopp det
+LEST = json.loads((ROT / "trening/tester/ikoner-lest.json").read_text()); VALGT, ANNET = ({k: x[k] for k in ("bakgrunn", "lag", "mono", "tema")} for x in LEST[1:3])
+def ny_app(valgt, bygger=None, app="e1"):
+    k = Kjede(False); k.app = k.pakke = app; k.mappe = f"{app}-android"; k.test = f"{k.mappe}/app/src/test/java/no/sparhell/{app}/Funksjonstester.kt"
+    (k.repo / "trening/ny-app").mkdir(parents=True); (k.repo / "trening/ny-app/ikon.py").write_bytes((ROT / "trening/ny-app/ikon.py").read_bytes())
+    k.skriv(f"{k.mappe}/app/src/main/AndroidManifest.xml", '<application android:icon="@mipmap/ikon" android:roundIcon="@mipmap/ikon"/>'); k.skriv(k.test, "fun gammel() {}\n"); k.skriv("elisabeth-felles/A.kt", "x"); k.commit("skall")
+    k.start = k.kontroll_start = k.git("rev-parse", "HEAD").strip(); k.bygg()
+    for f, t in (bygger or {}).items(): k.skriv(f"{k.mappe}/{f}", t)
+    if bygger: k.commit("x")
+    (k.d / "bin/curl").write_text(f"#!/bin/sh\necho '{json.dumps(valgt)}'\n"); (k.d / "bin/gh").write_text("#!/bin/sh\n"); (k.d / "bin/gh").chmod(0o755)
+    k.ekstra = {"GITHUB_ENV": str(k.d / "env"), "APPER": "loft|e1", "APPMAPPE": k.mappe, "START_SHA": k.start}; k.svarfil([A]); k.krav((A, "bygget"))
+    return k
+
+RES = "app/src/main/res"
+k = ny_app({"ikon": VALGT}, {f"{RES}/drawable/ikon_forgrunn.xml": "<egen/>"}); r = k.kjor("Kontroll – forbered"); m = k.kontroll(1)
+krev(r.returncode == 0 and m == "mangler=0" and LEST[1]["lag"][0]["d"] in (k.repo / k.mappe / RES / "drawable/ikon_forgrunn.xml").read_text() and not k.git("status", "--porcelain").strip(), "ikon: byggeren tegnet sitt eget – jobben legger inn det hun valgte" + r.stderr[-300:])
+k.lag_patch(); krev(LEST[1]["mono"][:60] in (k.ut / "endring.patch").read_text() and LEST[1]["navn"] not in k.artefakt(), "ikon: tegningen følger med i leveringen, uten navnet på den")
+k = ny_app({"ikon": VALGT}); (k.km / "ikon.json").write_text(json.dumps({"ikon": VALGT})); m = k.kontroll(1); k.krav((A, "bygget")); m2 = k.kontroll(2)
+krev(m == m2 == "mangler=1" and "alle" in (k.ut / "mangler-ids").read_text(), "ikon: feil ikon i appen gir mangel, og bestillingen blir stående")
+k = ny_app({"ikon": VALGT}, {f"{RES}/drawable-night/ikon_forgrunn.xml": "<annet/>"}); k.kjor("Kontroll – forbered"); krev(k.kontroll(1) == "mangler=1", "ikon: et ikon som overstyrer det hun valgte, oppdages")
+k = ny_app({"ikon": None}, {f"{RES}/drawable/ikon_forgrunn.xml": "<egen/>"}); r = k.kjor("Kontroll – forbered"); krev(r.returncode == 0 and k.kontroll(1) == "mangler=0" and "<egen/>" in (k.repo / k.mappe / RES / "drawable/ikon_forgrunn.xml").read_text(), "ikon: uten valgt tegning (eller etter første utgave) røres ikke ikonet")
+k = ny_app({"ikon": VALGT}); (k.repo / k.test).write_text("fun gammel() {}\n"); k.commit("uten ny test"); k.kjor("Kontroll – forbered"); F = [f"{k.mappe}/{RES}/drawable/ikon_forgrunn.xml", f"{k.mappe}/{RES}/values/ikon.xml"]
+def bare_ikon(filer): (k.km / "kontroll.json").write_text(json.dumps({"krav": [{"nr": 1, "melding_id": A, "status": "bygget", "filer": filer, "test": ""}], "patchnotes_ok": True})); return k.kontroll(1)
+krev(bare_ikon(F) == "mangler=0" and bare_ikon(F + [f"{k.mappe}/app/src/main/Ny.kt"]) == "mangler=1", "ikon: et rent ikonbytte trenger ingen funksjonstest, men alt annet gjør det")
+(k.km / "ikon.json").write_text('{"ikon": null}'); krev(bare_ikon(F) == "mangler=1", "ikon: og bare når ikonet er sjekket mot det hun valgte")
+k = ny_app({"feil": "x"}); krev(k.kjor("Kontroll – forbered").returncode != 0, "ikon: svarer ikke databasen, stopper jobben i stedet for å levere feil ikon")
+k = Kjede(False); k.skriv("elisabeth-felles/A.kt", "x"); k.bygg(); (k.d / "bin/gh").write_text("#!/bin/sh\n"); (k.d / "bin/gh").chmod(0o755); k.svarfil([A]); k.krav((A, "bygget")); k.ekstra = {"GITHUB_ENV": str(k.d / "env"), "APPER": "loft"}; r = k.kjor("Kontroll – forbered")
+krev(r.returncode == 0 and not (k.km / "ikon.json").exists() and not (k.d / "sendt.jsonl").exists() and k.kontroll(1) == "mangler=0", "ikon: de faste appene er helt som før")
+
 # Innloggingen: applista og ventetiden fra agenten, og en agent som ikke er oppdatert ennå
 for svar, apper, antall in (({"nokkel": "x", "antall": 2, "apper": ["loft", "e1", "x;rm"]}, "loft|e1", "2"), ({"nokkel": "x", "antall": 0, "venter": 3, "apper": ["loft"]}, "loft", "0"), ({"nokkel": "x", "antall": 1}, "loft|hard75|symptomer|mat", "1")):
     k = Kjede(False); (k.d / "bin/curl").write_text(f"#!/bin/sh\ncase \"$*\" in *audience*) echo '{{\"value\":\"j\"}}';; *ventende*) echo '{{\"meldinger\":[]}}';; *) echo '{json.dumps(svar)}';; esac\n")

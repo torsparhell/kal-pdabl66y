@@ -8,6 +8,7 @@ Inneholder det som før lå som nesten like kopier i `vaner-android/`, `loft-and
 |---|---|
 | `Felles.kt` | `AppInfo` (navn, nøkkel, funksjon – settes i hver apps `MainActivity`), nettkall, `Konto` (innlogging), `Chat` (meldingene i `trening_meldinger`), `Skjul` (personvern i skjermbildet), angre-boblen |
 | `ClaudeChat.kt` | Claude-knappen, chatten, skjermbildet og `SkjulForSkjermbilde` |
+| `Ikonvalg.kt` | Tre tegnede forslag til app-ikon under et svar i chatten (23.12.2026). Løft bruker den herfra, Vaner har en lik kopi |
 | `Innlogging.kt` | Innlogging og nytt passord |
 | `Oppdatering.kt`, `HvaErNytt.kt` | «Ny versjon er klar» og «Hva er nytt» |
 | `SvarSjekk.kt` | Varsel når Claude har svart eller en ny versjon er klar |

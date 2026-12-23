@@ -165,6 +165,8 @@ fun ClaudeChatSkjerm(skjermbilde: Bitmap?, skjerm: String, onTilbake: () -> Unit
     var tekst by rememberSaveable { mutableStateOf("") }
     var vedlegg by remember { mutableStateOf(skjermbilde) }
     var sender by remember { mutableStateOf(false) }
+    // Ikonet hun har trykket på, men ikke sendt ennå. Beholdes om hun er innom et annet sted.
+    var ikonNr by rememberSaveable { mutableStateOf<Int?>(null) }
     var skriver by remember { mutableStateOf(false) }
     // Samme id ved nytt forsøk, så en melding som kom fram tross tidsavbrudd ikke lagres to ganger.
     var sendId by rememberSaveable { mutableStateOf(java.util.UUID.randomUUID().toString()) }
@@ -222,10 +224,11 @@ fun ClaudeChatSkjerm(skjermbilde: Bitmap?, skjerm: String, onTilbake: () -> Unit
                                     }
                                 }
                             }
+                            ikonNr?.let { n -> ValgtIkon(n) { ikonNr = null } }
                             Row(verticalAlignment = Alignment.Bottom) {
                                 TextField(
                                     value = tekst, onValueChange = { tekst = it },
-                                    placeholder = { Text("Skriv til Claude") },
+                                    placeholder = { Text(if (ikonNr == null) "Skriv til Claude" else "Skriv mer, eller bare send") },
                                     maxLines = 6, modifier = Modifier.weight(1f),
                                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                                     colors = TextFieldDefaults.colors(
@@ -236,15 +239,15 @@ fun ClaudeChatSkjerm(skjermbilde: Bitmap?, skjerm: String, onTilbake: () -> Unit
                                     ),
                                 )
                                 FilledIconButton(
-                                    enabled = tekst.isNotBlank() && !sender,
+                                    enabled = (tekst.isNotBlank() || ikonNr != null) && !sender,
                                     onClick = {
                                         sender = true; FeilBanner.lukk()
-                                        val t = tekst.trim(); val b = vedlegg
+                                        val t = Ikonvalg.melding(ikonNr, tekst.trim()); val b = vedlegg
                                         if (forsokt != null && forsokt != t) sendId = java.util.UUID.randomUUID().toString()
                                         forsokt = t
                                         scope.launch {
                                             if (Chat.sendMelding(ctx, t, b, b?.let { tilBase64(it) }, skjerm, sendId)) {
-                                                tekst = ""; vedlegg = null; sender = false
+                                                tekst = ""; ikonNr = null; vedlegg = null; sender = false
                                                 sendId = java.util.UUID.randomUUID().toString(); forsokt = null
                                                 skriver = true
                                                 Chat.liveSvar(ctx)
@@ -284,7 +287,7 @@ fun ClaudeChatSkjerm(skjermbilde: Bitmap?, skjerm: String, onTilbake: () -> Unit
                     )
                 }
             }
-            items(meldinger, key = { it.id }) { m -> MeldingRad(m, ny = forsteSett.value?.let { m.fraClaude && m.id !in it } ?: false) }
+            items(meldinger, key = { it.id }) { m -> MeldingRad(m, ny = forsteSett.value?.let { m.fraClaude && m.id !in it } ?: false, ikonNr = ikonNr, antall = meldinger.size) { ikonNr = if (ikonNr == it) null else it } }
             if (skriver) item {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     KiVenter(Modifier.size(30.dp))
@@ -317,7 +320,7 @@ internal fun medLenker(tekst: String): androidx.compose.ui.text.AnnotatedString 
 }
 
 @Composable
-private fun MeldingRad(m: Melding, ny: Boolean = false) {
+private fun MeldingRad(m: Melding, ny: Boolean = false, ikonNr: Int? = null, antall: Int = 0, onIkon: (Int) -> Unit = {}) {
     val tid = m.opprettet.atZone(ZoneId.systemDefault())
     val tidTekst = if (tid.toLocalDate() == java.time.LocalDate.now()) tid.format(ChatKlokke) else tid.format(DagKlokke)
     if (m.fraClaude) {
@@ -326,7 +329,11 @@ private fun MeldingRad(m: Melding, ny: Boolean = false) {
             Text(remember(m.tekst) { medLenker(m.tekst) }, style = MaterialTheme.typography.bodyLarge)
             // «Hent oppdateringen» (Tor 03.12.2026): vises bare så lenge Play har en nyere versjon klar.
             val klar by Oppdatering.oppdateringKlar.collectAsStateWithLifecycle()
-            if (m.knapp == "oppdater" && klar) {
+            if (Ikonvalg.harIkoner(m.knapp)) {
+                val ictx = LocalContext.current.applicationContext
+                IkonForslagene(m.id, ikonNr, antall, hent = { sti -> nettKall(ictx, "GET", sti)?.takeIf { it.ok }?.tekst }) { onIkon(it.nr) }
+            }
+            if (Ikonvalg.harOppdater(m.knapp) && klar) {
                 val ctx = androidx.compose.ui.platform.LocalContext.current
                 FilledTonalButton(onClick = { Oppdatering.apnePlay(ctx) }) { Text("Hent oppdateringen") }
             }

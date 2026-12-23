@@ -16,6 +16,7 @@ import { createRemoteJWKSet, jwtVerify } from "npm:jose@5";
 import { feilTekst, forsteLevering, gyldigeIder, hentBilde, hentOnsker, leggInnSvar, mangledeDeler, nyAppFraBygg, onskerBehandlet } from "../_felles/agent.ts";
 import { byggPlass } from "../_felles/bygg.ts";
 import { endreHusk, huskForBygg, lesHusk } from "../_felles/husk.ts";
+import { ikonLevert, valgtIkon } from "../_felles/ikonvalg.ts";
 import { aktivtRepo, EIER, fraRepo, REPOER } from "../_felles/repo.ts";
 import { oppdateringTekst } from "../_felles/versjon.ts";
 import { BARE_FASTE, harNyeApper, lastApper, NAVN, treningApper, type App } from "../_felles/apper.ts";
@@ -180,6 +181,7 @@ Deno.serve(async (req) => {
           const { error: eV } = await admin.from("vaner_oppsett").upsert({ nokkel: `${app}:siste_versjon`, verdi: ny, oppdatert: new Date().toISOString() });
           if (eV) throw eV;
           const forste = await forsteLevering(admin, inn.user_id, app, String(lagret.kjoring ?? gitt));
+          if (/^e\d/.test(app)) await ikonLevert(admin, app, String(lagret.kjoring ?? gitt));
           if (forste !== null) forsteSendt = { sendt: forste };
           ({ tekst, knapp } = oppdateringTekst(NAVN[app as App]));
         }
@@ -223,6 +225,11 @@ Deno.serve(async (req) => {
         if (!APPER.includes(String(inn.app ?? ""))) return svar(400, { feil: "app mangler (appen meldingen er skrevet i)" });
         const n = await nyAppFraBygg(admin, inn.app as App, inn.user_id, inn);
         return svar(n.status, n.svar);
+      }
+      case "ikon": {
+        // Ikonet hun valgte da hun bestilte appen (23.12.2026). null = ikke noe å kontrollere (tegningen sviktet, eller ikonet er alt levert).
+        if (!APPER.includes(String(inn.app ?? ""))) return svar(400, { feil: "app mangler" });
+        return svar(200, { ikon: /^e\d/.test(String(inn.app)) ? await valgtIkon(admin, String(inn.app), String(lagret.kjoring ?? gitt)) : null });
       }
       case "ctx": {
         const linje = String(inn.linje ?? "").trim();

@@ -3,6 +3,7 @@ package no.sparhell.loft
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -751,5 +752,71 @@ class Funksjonstester {
         Konto.loggUt(ctx)
         assertTrue(ctx.filesDir.listFiles().orEmpty().none { it.name.startsWith("loft-test") })
         assertTrue(kladder().all.isEmpty())
+    }
+
+    // ── App-ikonet hun velger i chatten (23.12.2026) ──
+    private val ikonene get() = java.io.File("../../trening/tester/ikoner-lest.json").readText()
+    private fun ikonchat(ikonsvar: () -> Pair<Int, String>, spurt: MutableList<String>, sendt: MutableList<String>, knapp: String? = "ikoner") {
+        ctx.getSharedPreferences("konto", Context.MODE_PRIVATE).edit().putString("access", "oppdiktet").putLong("utloper", System.currentTimeMillis() + 3_600_000).commit()
+        val svar = org.json.JSONArray().put(org.json.JSONObject().put("id", "00000000-0000-4000-8000-000000000001").put("rolle", "claude").put("lest", true).put("status", "behandlet").put("opprettet", "2026-12-23T12:00:00Z").put("knapp", knapp ?: org.json.JSONObject.NULL)
+            .put("tekst", "Så gøy! Hva skal appen hete?\n\nTrykk på ikonet du liker best, eller skriv tallet: 1 Glad papirfly, 2 Papirsvane, 3 Målskive med fly. Du kan også be om tre nye, få ett av dem justert, eller la meg velge.")).toString()
+        nettForTest = { m, s, b ->
+            if (s.startsWith("/rest/v1/elisabeth_ikoner")) { spurt += s; ikonsvar() }
+            else if (m == "GET" && s.startsWith("/rest/v1/trening_meldinger")) 200 to svar
+            else if (m == "POST" && s.startsWith("/rest/v1/trening_meldinger")) { sendt += org.json.JSONObject(b!!).getString("tekst"); 201 to "" }
+            else if (m == "GET") 200 to "[]" else 200 to "{}"
+        }
+        rule.setContent { LoftTema { ClaudeChatSkjerm(null, "Test") {} } }
+        rule.waitForIdle()
+    }
+    private fun ikon(nr: Int) = rule.onNode(androidx.compose.ui.test.hasContentDescription("Ikon $nr: ", substring = true))
+    private fun ikonFinnes(t: String) = rule.onAllNodes(androidx.compose.ui.test.hasText(t, substring = true)).fetchSemanticsNodes().isNotEmpty()
+
+    @Test
+    fun ikon_velges_med_et_trykk_og_sendes_sammen_med_navnet() {
+        val spurt = java.util.Collections.synchronizedList(mutableListOf<String>()); val sendt = java.util.Collections.synchronizedList(mutableListOf<String>())
+        ikonchat({ 200 to ikonene }, spurt, sendt)
+        rule.waitUntil(10_000) { runCatching { ikon(1).assertExists(); ikon(3).assertExists() }.isSuccess }
+        assertTrue(spurt.first().contains("melding=eq.00000000-0000-4000-8000-000000000001"))
+        fun trykk(nr: Int) { ikon(nr).performClick(); rule.waitForIdle() }
+        trykk(1); assertTrue("Valget vises ikke", ikonFinnes("Ikon 1 er valgt"))
+        trykk(1); assertTrue("Valget kan ikke tas bort", !ikonFinnes("er valgt"))
+        trykk(3); trykk(2); assertTrue(ikonFinnes("Ikon 2 er valgt") && !ikonFinnes("Ikon 3 er valgt"))
+        assertTrue("Sendt før hun trykket send", sendt.isEmpty())
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("Testapp A"); rule.waitForIdle()
+        rule.waitUntil(10_000) { runCatching { rule.onNode(androidx.compose.ui.test.hasContentDescription("Send")).assertIsEnabled() }.isSuccess }
+        rule.onNodeWithContentDescription("Send").performClick()
+        rule.waitUntil(10_000) { sendt.size == 1 }
+        assertEquals("Ikon 2. Testapp A", sendt.single())
+        rule.waitUntil(10_000) { !ikonFinnes("er valgt") }
+    }
+
+    @Test
+    fun ikoner_som_ikke_kan_hentes_vises_aldri_halve_og_kan_hentes_igjen() {
+        val spurt = java.util.Collections.synchronizedList(mutableListOf<String>())
+        var svar = 200 to org.json.JSONArray(ikonene).apply { remove(2) }.toString()
+        ikonchat({ svar }, spurt, mutableListOf())
+        rule.waitUntil(10_000) { ikonFinnes("Hent ikonene") }
+        ikon(1).assertDoesNotExist()
+        svar = 200 to ikonene; rule.onNode(androidx.compose.ui.test.hasText("Hent ikonene")).performClick()
+        rule.waitUntil(10_000) { runCatching { ikon(2).assertExists() }.isSuccess }
+    }
+
+    @Test
+    fun brukte_ikoner_kan_ikke_velges_og_vanlige_svar_spor_ikke_etter_ikoner() {
+        val spurt = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val brukt = org.json.JSONArray(ikonene).apply { for (i in 0..2) getJSONObject(i).put(if (i == 1) "app" else "lukket", if (i == 1) "e1" else "2026-12-23T12:00:00Z") }.toString()
+        ikonchat({ 200 to brukt }, spurt, mutableListOf())
+        rule.waitUntil(10_000) { runCatching { ikon(2).assertExists() }.isSuccess }
+        ikon(1).performClick(); ikon(2).performClick(); rule.waitForIdle(); assertTrue(!ikonFinnes("er valgt"))
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Ikon 2: Papirsvane, valgt")).assertExists()
+    }
+
+    @Test
+    fun svar_uten_ikoner_ser_ut_som_for() {
+        val spurt = java.util.Collections.synchronizedList(mutableListOf<String>())
+        ikonchat({ 200 to ikonene }, spurt, mutableListOf(), knapp = "oppdater")
+        rule.waitUntil(10_000) { ikonFinnes("Hva skal appen hete") }
+        assertTrue("Spurte etter ikoner", spurt.isEmpty()); ikon(1).assertDoesNotExist()
     }
 }

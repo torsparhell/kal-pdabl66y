@@ -80,7 +80,7 @@ seg gjennom `NyApp()`. De er sperre i `.github/workflows/{a}-android.yml`: fjern
 - Pakkenavn `no.sparhell.{a}` (kan aldri endres). Navnet hun ser, står bare i `app_navn` i `app/src/main/res/values/verdier.xml`.
 - Workflow `.github/workflows/{a}-android.yml`: funksjonstester som sperre, signert AAB (`{A}.aab`), intern testing når repo-variabelen `PLAY_{A}` er `ja`.
 - Fellesmodul `../elisabeth-felles/`: chat, innlogging, tema, oppdatering, varsler, krasj og feilbanner. Bruk den, lag ikke egne kopier.
-- Skallet har hovedskjerm, innstillinger og Claude-chatten. Innholdet bygges ut fra det hun ber om.
+- Skallet har hovedskjerm, innstillinger og Claude-chatten. Ikonet lages av `trening/ny-app/ikon.py`. Innholdet bygges ut fra det hun ber om.
 - Lagring: `trening_data` med `app = '{a}'`, låst til henne. Gjør det som `Sky.kt` og `Modell.kt` i `symptomer-android/`: kopi på telefonen, fletting
   mellom telefoner, `AppInfo.harUlagret`, `sendNaa`, `vedNyBruker` og `vedUtlogging`, og «Slett alle dataene mine» i Innstillinger.
 - Personvern: `Skjul.iDenneAppen` og `SkjulForSkjermbilde` fjernes aldri. Ingenting hun har skrevet eller lagt inn, skal i repoet.

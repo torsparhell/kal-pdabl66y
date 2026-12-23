@@ -19,8 +19,8 @@ h = re.search(r"create or replace function public\.elisabeth_husk_endre.*?\nend 
 v = (m / "2026-12-22-elisabeth-vakt-data.sql").read_text().replace("('loft','hard75','symptomer')", "('loft','hard75','symptomer','mat')")
 print(h); print(v)
 P
-fasit() { p -Atc "select string_agg(d, chr(10) order by d) from (select pg_get_functiondef(oid) d from pg_proc where pronamespace='public'::regnamespace union all select conname || regexp_replace(pg_get_constraintdef(oid), '\s+', ' ', 'g') from pg_constraint where connamespace='public'::regnamespace union all select policyname || with_check from pg_policies union all select table_name || column_name from information_schema.columns where table_schema='public') x" "$@"; }
-sett_opp() { p -c "drop database if exists t with (force)" -c "create database t"; for r in anon authenticated service_role kjoring; do p -c "drop role if exists $r"; done; p -d t -f "$her/grunnlag.sql" -f "$dir/funksjoner.sql"; }
+fasit() { p -Atc "select string_agg(d, chr(10) order by d) from (select pg_get_functiondef(oid) d from pg_proc where pronamespace in ('public'::regnamespace, 'backup'::regnamespace) union all select pg_get_viewdef(c.oid) || coalesce(c.reloptions::text, '') from pg_class c where c.relkind = 'v' and c.relnamespace = 'public'::regnamespace union all select pg_get_triggerdef(oid) from pg_trigger where not tgisinternal union all select conname || regexp_replace(pg_get_constraintdef(oid), '\s+', ' ', 'g') from pg_constraint where connamespace='public'::regnamespace union all select policyname || with_check from pg_policies union all select table_name || column_name from information_schema.columns where table_schema='public') x" "$@"; }
+sett_opp() { p -c "drop database if exists t with (force)" -c "create database t"; for r in anon authenticated service_role kjoring; do p -c "drop role if exists $r"; done; p -d t -f "$her/grunnlag.sql" -f "$dir/funksjoner.sql" -f "$her/vern.sql"; }
 migrer() { p -d t -1 -f "$mig/2026-12-23-elisabeth-byggsperre.sql"; }
 sett_opp 2>/dev/null; fasit -d t > "$dir/for"; migrer 2>/dev/null
 p -d t -f "$her/prove.sql" 2>&1 >/dev/null | sed -E 's/^psql:[^ ]* (NOTICE:  )?//'
@@ -41,4 +41,34 @@ if nye >/dev/null 2>&1; then echo "FEIL: ventet på låsen"; exit 1; fi; wait; f
 cmp -s "$dir/for" "$dir/laast" && echo "ok  er en tabell i bruk, gir den seg uten å ha endret noe" || { echo "FEIL: halv migrasjon"; exit 1; }
 nye 2>/dev/null; p -d t -f "$rot/trening/ny-app/angre.sql"; fasit -d t > "$dir/etter"
 cmp -s "$dir/for" "$dir/etter" && echo "ok  angringen gir nøyaktig det som var" || { echo "FEIL: angringen"; diff "$dir/for" "$dir/etter" | head -20; exit 1; }
+
+# Ikonvalget, oppå nye apper
+logg() { p -d t -1 -f "$mig/2026-12-23-elisabeth-apper-logg.sql"; }
+sett_opp 2>/dev/null; migrer 2>/dev/null; nye 2>/dev/null
+lekker() { p -d t -Atc "begin; update vaner_oppsett set verdi = '{\"paa\":true}' where nokkel = 'nye_apper'; select elisabeth_ny_app('11111111-1111-4111-8111-111111111111', 'loft', 'HEMMELIG NAVN', 'HEMMELIG FORMÅL', 'x', null, null); set local role kjoring; select 'treff', count(*) from public.endringslogg where endret::text ~ '$1'; rollback" | grep treff; }
+[ "$(lekker 'HEMMELIG NAVN')" != "treff|0" ] && [ "$(lekker FORMÅL)" = "treff|0" ] && echo "ok  logg: uten rettingen kan kjøringene lese navnet på en ny app, men ikke hva den er til" || { echo "FEIL: prøvebasen ligner ikke den ekte"; exit 1; }
+if p -d t -1 -f "$mig/2026-12-23-elisabeth-ikonvalg.sql" >/dev/null 2>&1; then echo "FEIL: ikonvalget uten rettingen"; exit 1; else echo "ok  logg: ikonvalget krever rettingen"; fi
+logg; logg; [ "$(lekker HEMMELIG)" = "treff|0" ] && echo "ok  logg: med rettingen kan de ikke det (og den kan kjøres to ganger)" || { echo "FEIL: navnet lekker"; exit 1; }
+ikon() { p -d t -1 -f "$mig/2026-12-23-elisabeth-ikonvalg.sql"; }; angre_ikon="$rot/trening/ny-app/angre-ikonvalg.sql"
+sett_opp 2>/dev/null; migrer 2>/dev/null; nye 2>/dev/null; logg; fasit -d t > "$dir/for"; ikon 2>/dev/null; ikon 2>/dev/null && { echo "FEIL: kjørt to ganger uten å si fra"; exit 1; } || echo "ok  ikon: kjørt en gang til stopper den uten å ha endret noe"
+p -d t -f "$her/prove-ikonvalg.sql" 2>&1 >/dev/null | sed -E 's/^psql:[^ ]* (NOTICE:  )?//' | tee "$dir/ut"; if grep -q "FEIL\|ERROR" "$dir/ut"; then exit 1; fi
+if p -d t -f "$angre_ikon" >/dev/null 2>&1; then echo "FEIL: angret selv om et ikon er valgt"; exit 1; else echo "ok  ikon: angringen nekter når et valgt ikon er i bruk"; fi
+# Resten av prøvene for nye apper går som før med ikonvalget lagt inn
+sett_opp 2>/dev/null; migrer 2>/dev/null; nye 2>/dev/null; logg; ikon 2>/dev/null
+sed "s/= '{\"paa\": false, \"apper\": \[\], \"lenke_fra\": {}}'/@> '{\"paa\": false, \"apper\": [], \"lenke_fra\": {}}'/" "$her/prove-nye-apper.sql" > "$dir/nye.sql"
+p -d t -f "$dir/nye.sql" >/dev/null 2>"$dir/ut" && echo "ok  ikon: alle prøvene for nye apper er grønne med ikonvalget inne" || { grep FEIL "$dir/ut"; exit 1; }
+# De faste sikkerhetsprøvene (supabase/sikkerhet/prover.sql), bare delen om nye apper og ikoner
+python3 - "$rot/supabase/sikkerhet/prover.sql" > "$dir/prover.sql" <<'P'
+import re, sys
+t = open(sys.argv[1]).read()
+print("""alter table auth.users add email text;
+create or replace function auth.uid() returns uuid language sql stable as $$ select (nullif(current_setting('request.jwt.claims', true), '')::jsonb->>'sub')::uuid $$;
+create or replace function public.is_owner() returns boolean language sql stable as $$ select auth.uid() = '99999999-9999-4999-8999-999999999999' $$;""")
+print(t[t.index("begin;"):t.index("-- ===== 1. Tabeller")] + t[t.index("-- ===== Nye apper og ikonvalget"):])
+P
+sikkerhet() { p -d t -At -f "$dir/prover.sql" | grep -c "$1" || true; }
+sett_opp 2>/dev/null; migrer 2>/dev/null; nye 2>/dev/null; [ "$(sikkerhet ÅPENT)" = 1 ] || { echo "FEIL: sikkerhetsprøven ser ikke hullet"; exit 1; }
+sett_opp 2>/dev/null; migrer 2>/dev/null; nye 2>/dev/null; logg; ikon 2>/dev/null; [ "$(sikkerhet '|ok|')$(sikkerhet ÅPENT)" = 30 ] && echo "ok  ikon: de faste sikkerhetsprøvene ser hullet før rettingen, og er grønne etter" || { p -d t -At -f "$dir/prover.sql"; echo "FEIL: sikkerhetsprøvene"; exit 1; }
+sett_opp 2>/dev/null; migrer 2>/dev/null; nye 2>/dev/null; logg; ikon 2>/dev/null; p -d t -f "$angre_ikon"; fasit -d t > "$dir/etter"
+cmp -s "$dir/for" "$dir/etter" && [ "$(p -d t -Atc "select verdi::jsonb from vaner_oppsett where nokkel='nye_apper'")" = '{"paa": false, "lenke_fra": {}}' ] && echo "ok  ikon: angringen gir nøyaktig det som var" || { echo "FEIL: angringen"; diff "$dir/for" "$dir/etter" | head -20; exit 1; }
 echo "GRØNT"

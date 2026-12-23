@@ -139,8 +139,8 @@ object Fargetema {
 
     fun last(ctx: Context): Tema {
         // Creepy-cute er standard (Elisabeth ba om det 15.12.2026); første start etter oppdateringen setter det én gang.
-        if (!prefs(ctx).getBoolean("creepy_satt", false)) prefs(ctx).edit().putString("tema", Tema.CREEPY_CUTE.name).putBoolean("creepy_satt", true).commit()
-        val t = Tema.entries.firstOrNull { it.name == prefs(ctx).getString("tema", null) } ?: Tema.CREEPY_CUTE
+        if (!prefs(ctx).getBoolean("creepy_satt", false)) prefs(ctx).edit().putString("tema", AppInfo.standardTema.name).putBoolean("creepy_satt", true).commit()
+        val t = Tema.entries.firstOrNull { it.name == prefs(ctx).getString("tema", null) } ?: AppInfo.standardTema
         _valgt.value = t
         _pynt.value = prefs(ctx).getBoolean("pynt", true)
         return t

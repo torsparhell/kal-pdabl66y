@@ -1,6 +1,7 @@
 // Felles for live-svarene vaner-claude og trening-claude (22.12.2026): låsen, hvilke meldinger som er ubesvart, bildene,
 // tolkningen av svaret og nødstarten av byggejobben. Lå før som to kopier som hadde begynt å skille seg.
 import { BARE_FASTE, dispatch, lesNyeApper, lesNyttNavn, type App, type NyBestilling, type NyttNavn, type Utvalg } from "./apper.ts";
+import { type IkonOnske, lesIkonOnske } from "./ikonvalg.ts";
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -79,7 +80,7 @@ export function byggSamtale(samtale: Melding[], bilder: Map<string, string>, tid
   return msgs;
 }
 
-export type Tolket = { svar: string; bygg: boolean; oppgave: string; apper: unknown; husk: unknown; nyeApper: NyBestilling[]; nyttNavn: NyttNavn[] };
+export type Tolket = { svar: string; bygg: boolean; oppgave: string; apper: unknown; husk: unknown; nyeApper: NyBestilling[]; nyttNavn: NyttNavn[]; ikoner: IkonOnske | null; nyttIkon: { app: App; ikon: number }[] };
 /** Leser verktøysvaret. Nye apper leses bare når hun kan bestille dem herfra. Mangler bare teksten, beholdes likevel «bygg» og oppgaven – før forsvant ønsket (22.12.2026). */
 // deno-lint-ignore no-explicit-any
 export function tolkSvar(j: any, u: Utvalg = BARE_FASTE, bestille = false): Tolket {
@@ -103,6 +104,9 @@ export function tolkSvar(j: any, u: Utvalg = BARE_FASTE, bestille = false): Tolk
     husk: v.husk ?? f.husk,
     nyeApper,
     nyttNavn,
+    ikoner: bestille ? lesIkonOnske(v.ikoner ?? f.ikoner) : null,
+    // deno-lint-ignore no-explicit-any
+    nyttIkon: bestille && Array.isArray(v.nytt_ikon) ? v.nytt_ikon.filter((x: any) => Number.isInteger(x?.ikon) && u.nye.some((n) => n.nokkel === x.app)) : [],
   };
 }
 

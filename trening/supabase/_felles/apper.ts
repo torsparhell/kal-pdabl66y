@@ -14,8 +14,8 @@ const FASTE = ["vaner", "loft", "hard75", "symptomer", "mat"];
 export type App = string;
 export type NyApp = { nokkel: string; navn: string; eier: string; fra_app: string | null; bestilt: string; klar: boolean; lenke: string | null; levert: string | null };
 /** `apper`: alt hun har, også bestilte som ikke er opprettet ennå. `paa` og `lenke_fra`: bryteren for å bestille nye (vaner_oppsett «nye_apper»). */
-export type Utvalg = { apper: App[]; nye: NyApp[]; paa: boolean; lenke_fra: Record<string, string> };
-export const BARE_FASTE: Utvalg = { apper: FASTE, nye: [], paa: false, lenke_fra: {} };
+export type Utvalg = { apper: App[]; nye: NyApp[]; paa: boolean; lenke_fra: Record<string, string>; ikon_fra: Record<string, string> };
+export const BARE_FASTE: Utvalg = { apper: FASTE, nye: [], paa: false, lenke_fra: {}, ikon_fra: {} };
 /** Kan bygges nå? En bestilt app må først finnes i Google Play. */
 /** Skal byggejobben kjenne reglene for nye apper (trening/ny-app/regler.md)? Ikke når bryteren er av og ingen er bestilt. */
 export const harNyeApper = (u: Utvalg) => u.paa || u.nye.length > 0;
@@ -30,18 +30,18 @@ export async function lastApper(admin: Db, uid: string | null): Promise<Utvalg> 
   const nye = ((data.apper ?? []) as NyApp[]).filter((a) => /^e\d{1,3}$/.test(a?.nokkel) && (uid === null || a.eier === uid));
   // Nøklene er unike på tvers av brukere, så navnene kan ligge i de felles oppslagene.
   for (const a of nye) { NAVN[a.nokkel] = a.navn; OM[a.nokkel] = `${a.navn}, en app hun har bestilt selv`; }
-  return { apper: [...FASTE, ...nye.map((a) => a.nokkel)], nye, paa: data.paa === true, lenke_fra: data.lenke_fra ?? {} };
+  return { apper: [...FASTE, ...nye.map((a) => a.nokkel)], nye, paa: data.paa === true, lenke_fra: data.lenke_fra ?? {}, ikon_fra: data.ikon_fra ?? {} };
 }
 
 /**
  * Kan hun bestille nye apper fra denne chatten nå? Bryteren må være på, og appen på telefonen hennes må kunne åpne lenker: lenken til den
- * ferdige appen kommer i denne chatten, og den nye appen har hun jo ikke ennå. Apper hun har bestilt, har dette fra start.
+ * ferdige appen kommer i denne chatten, og den nye appen har hun jo ikke ennå. Den må også kunne vise de tegnede ikonforslagene (ikon_fra).
+ * Apper hun har bestilt, har begge deler fra start.
  */
 export function kanBestille(u: Utvalg, app: App, versjon: string | null | undefined): boolean {
   if (!u.paa) return false;
   if (/^e\d/.test(app)) return true;
-  const fra = u.lenke_fra[app];
-  return !!fra && !!versjon && sammenlign(versjon, fra) >= 0;
+  return [u.lenke_fra[app], u.ikon_fra[app]].every((fra) => !!fra && !!versjon && sammenlign(versjon, fra) >= 0);
 }
 
 export const NAVN: Record<App, string> = { vaner: "Vaner", loft: "Løft", hard75: "75 Hard", symptomer: "Symptomer", mat: "Mat" };
@@ -56,6 +56,7 @@ const beskrivelseNokkel = (a: App) => a === "vaner" ? "det_appen_har" : `${a}:de
 const workflowFor = (a: App) => a === "vaner" ? "vaner-claude.yml" : "trening-claude.yml";
 
 import { bremsen } from "./bygg.ts";
+import { type Forslag, ikonFelt, ikonTekst } from "./ikonvalg.ts";
 import { apiAdresse } from "./repo.ts";
 import { sammenlign } from "./versjon.ts";
 
@@ -84,7 +85,7 @@ export const APENT = "Koden til appene ligger åpent på nett, så navnet og det
 const ER_SAGT = /koden til appene ligger åpent på nett/i;
 
 /** Tekst til systemprompten: hun eier appene og kan endre alle herfra. `bestille`: hun kan også få helt nye apper (kanBestille). */
-export function tvers(app: App, andre: string, u: Utvalg, bestille: boolean): string {
+export function tvers(app: App, andre: string, u: Utvalg, bestille: boolean, forslag: Forslag[] = []): string {
   const antall = u.apper.filter((a) => erKlar(a, u)).length;
   const venter = u.nye.filter((a) => !a.klar);
   return `
@@ -96,12 +97,12 @@ ELISABETHS APPER HENGER SAMMEN. Hun har ${TALLORD[antall] ?? antall} apper som a
 Det de andre appene har nå:
 ${andre}
 ${bestille ? `HELT NYE APPER. Vil hun ha en app hun ikke har fra før, kan hun få det herfra, uansett hvilken app hun står i. Hun bestemmer selv hva den skal være og hete.
-- Navnet velger hun selv, også det som står i Google Play. Mangler det, spør du hva appen skal hete (bygg=false). Vil hun ikke velge, foreslå ett. Er det uklart hva appen skal gjøre, spør kort om det samtidig. Hun kan bytte navn senere.
-${u.nye.length ? "" : `- Hun har ikke bestilt noen ny app før. Si denne setningen ordrett FØR du bestiller, sammen med spørsmålet om navn eller om du skal bestille: «${APENT}» Vent på svaret hennes (bygg=false). Har du alt sagt den i samtalen, sier du den ikke igjen.
-`}- Når det er klart: sett bygg=true og fyll ut «nye_apper». «apper» tar du bare med når hun også ba om en endring i en app hun har.
+- Navnet velger hun selv, også det som står i Google Play. Mangler det, spør du hva appen skal hete (bygg=false), i det samme svaret som hun får ikonforslagene (under). Vil hun ikke velge, foreslå ett. Er det uklart hva appen skal gjøre, spør kort om det samtidig. Hun kan bytte navn senere.
+${u.nye.length ? "" : `- Hun har ikke bestilt noen ny app før. Si denne setningen ordrett FØR du bestiller, sammen med spørsmålet om navn og ikon, eller om du skal bestille: «${APENT}» Vent på svaret hennes (bygg=false). Har du alt sagt den i samtalen, sier du den ikke igjen.
+`}- Når navn og ikon er valgt: sett bygg=true og fyll ut «nye_apper». «apper» tar du bare med når hun også ba om en endring i en app hun har.
 - Si at appen blir laget, og at hun får beskjed her med en lenke når den kan installeres. Første gang tar det lenger enn en oppdatering, fordi appen må opprettes i Google Play først. Lov ikke noe tidspunkt.
 - Dette er hennes apper: ikke vurder om hun trenger dem, og ikke be henne begrense seg.
-` : ""}${u.nye.length ? `Apper hun har bestilt selv: ${u.nye.map((a) => `${a.navn} (nøkkel ${a.nokkel})`).join(", ")}. Vil hun ha mer i en av dem, bruker du nøkkelen i «apper», også når den ikke er laget ennå. Vil hun at en av dem skal hete noe annet, sett bygg=true og fyll ut «nytt_navn» (ikke «apper» for det). Navnet i Google Play blir byttet litt etter navnet i appen.
+${ikonTekst(forslag, u)}` : ""}${u.nye.length ? `Apper hun har bestilt selv: ${u.nye.map((a) => `${a.navn} (nøkkel ${a.nokkel})`).join(", ")}. Vil hun ha mer i en av dem, bruker du nøkkelen i «apper», også når den ikke er laget ennå. Vil hun at en av dem skal hete noe annet, sett bygg=true og fyll ut «nytt_navn» (ikke «apper» for det). Navnet i Google Play blir byttet litt etter navnet i appen.
 ` : ""}${venter.length ? `Bestilt, men ikke opprettet ennå:\n${venter.map((a) => `- ${a.navn} (nøkkel ${a.nokkel}), bestilt ${tid(a.bestilt)}. Bestillingen er trygt lagret.`).join("\n")}\n` : ""}`;
 }
 
@@ -112,10 +113,11 @@ export function appFelt(u: Utvalg, bestille: boolean): Record<string, unknown> {
     apper: { type: "array", items: { type: "string", enum: u.apper }, description: `Hvilke av appene endringen gjelder (${u.apper.join(", ")}). Tom eller utelatt = appen hun står i nå.` },
     ...(bestille ? { nye_apper: {
       type: "array",
-      description: "Bare når hun har bestemt seg for en helt ny app som ikke finnes fra før, og har valgt navnet. Én rad per app. Utelates ellers.",
-      items: { type: "object", required: ["navn", "oppgave"], properties: { navn,
+      description: "Bare når hun har bestemt seg for en helt ny app som ikke finnes fra før, og har valgt navn og ikon. Én rad per app. Utelates ellers.",
+      items: { type: "object", required: ["navn", "oppgave", "ikon"], properties: { navn,
+        ikon: { type: "integer", description: "Nummeret på ikonforslaget hun valgte (ditt valg hvis hun ba deg velge)." },
         oppgave: { type: "string", description: "Hva appen skal kunne: alt hun har sagt om den i samtalen, så presist som hun har sagt det, for den som skal lage den." } } },
-    } } : {}),
+    }, ...ikonFelt(u) } : {}),
     ...(u.nye.length ? { nytt_navn: {
       type: "array", description: "Bare når hun vil bytte navn på en app hun har bestilt selv. Utelates ellers.",
       items: { type: "object", required: ["app", "navn"], properties: { app: { type: "string", enum: u.nye.map((a) => a.nokkel) }, navn } },
@@ -123,12 +125,12 @@ export function appFelt(u: Utvalg, bestille: boolean): Record<string, unknown> {
   };
 }
 const MAKS_NAVN = 30;
-export type NyBestilling = { navn: string; oppgave: string };
+export type NyBestilling = { navn: string; oppgave: string; ikon?: number | null };
 export type NyttNavn = { app: App; navn: string };
 // deno-lint-ignore no-explicit-any
 export function lesNyeApper(v: any): NyBestilling[] {
   return (Array.isArray(v) ? v : []).filter((x) => typeof x?.navn === "string" && x.navn.trim()).slice(0, 5)
-    .map((x) => ({ navn: x.navn.trim().slice(0, MAKS_NAVN).trim(), oppgave: String(x.oppgave ?? "").trim() }));
+    .map((x) => ({ navn: x.navn.trim().slice(0, MAKS_NAVN).trim(), oppgave: String(x.oppgave ?? "").trim(), ikon: Number.isInteger(x.ikon) ? x.ikon : null }));
 }
 // deno-lint-ignore no-explicit-any
 export function lesNyttNavn(v: any, u: Utvalg): NyttNavn[] {
@@ -153,10 +155,10 @@ export function ordOmNyApp(samtale: { rolle: string; tekst: string }[]): string 
   return `[Det hun skrev før bestillingen. Bare det som handler om den nye appen, gjelder her.]\n${samtale.filter((m) => m.rolle === "bruker").slice(-10).map((m) => m.tekst).join("\n")}`;
 }
 type Kilde = { meldinger: string[]; lovet: string };
-/** Legger bestillingen i databasen (elisabeth_ny_app: nøkkel og ønske i én kjøring). null = det gikk ikke, og meldingen skal bli stående. */
+/** Legger bestillingen i databasen (elisabeth_ny_app_ikon: nøkkel, ønske og ikonet hun valgte i én kjøring). null = det gikk ikke, og meldingen skal bli stående. */
 export async function bestillNyApp(admin: Db, uid: string, fraApp: App, ny: NyBestilling, tekst: string, kilde: Kilde): Promise<string | null> {
-  return await iBasen(admin, "elisabeth_ny_app", {
-    p_user: uid, p_fra: fraApp, p_navn: ny.navn, p_tekst: `[Fra chatten i ${NAVN[fraApp]}] ${tekst}`, p_oppgave: ny.oppgave, p_meldinger: kilde.meldinger, p_lovet: kilde.lovet || null,
+  return await iBasen(admin, "elisabeth_ny_app_ikon", {
+    p_user: uid, p_fra: fraApp, p_navn: ny.navn, p_tekst: `[Fra chatten i ${NAVN[fraApp]}] ${tekst}`, p_oppgave: ny.oppgave, p_meldinger: kilde.meldinger, p_lovet: kilde.lovet || null, p_ikon: ny.ikon ?? null,
   });
 }
 async function iBasen(admin: Db, funksjon: string, p: Record<string, unknown>): Promise<string | null> {
