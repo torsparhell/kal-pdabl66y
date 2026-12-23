@@ -469,19 +469,6 @@ if (-not $ok) { Stans 'Denne tjenesten signerer bare ferdige pakker fra main.' }
       $j = Get-Content -LiteralPath "$N\.runner" -Raw -Encoding UTF8; if ($j -match '^\s*\{' -and $j -notmatch '"disableUpdate"') { [IO.File]::WriteAllText("$N\.runner", ($j -replace '^\s*\{', '{"disableUpdate":true,')) } # se oppdater.ps1
     }
     [IO.File]::WriteAllText("$Reg\utgave-$t", $RunnerNr)
-    elseif (-not $Prove) {
-      if (-not $kode) {
-        Start-Process "$Repo/settings/actions/runners/new"; Write-Host ''
-        Skriv 'Én ting trengs fra deg: nettsiden som åpnet seg, viser en linje under «Configure» som slutter med --token og en kode på rundt 29 tegn.'
-        $kode = (Read-Host 'Lim inn koden (eller hele linja) her og trykk Enter').Trim() -replace '.*--token\s+', ''
-        if ($kode -notmatch '^[A-Za-z0-9]{20,}$') { throw 'Det ser ikke ut som koden. Kjør linja på nytt.' }
-      }
-      Push-Location $N
-      $gmlE = $ErrorActionPreference; $ErrorActionPreference = 'Continue' # ellers skjuler PowerShell 5.1 meldingen under
-      try { & .\config.cmd --unattended --url $Repo --token $kode --name "$env:COMPUTERNAME-venner-$t" --labels "venner-$t" --work _work --replace | Out-Host; if ($LASTEXITCODE -ne 0) { throw 'Registreringen feilet. Last nettsiden på nytt, kopier den nye koden og kjør linja en gang til – resten er alt på plass.' } }
-      finally { Pop-Location; $ErrorActionPreference = $gmlE }
-      Slett $K; Mappe "$K.ny"; foreach ($x in $RegFiler) { [IO.File]::Copy("$N\$x", "$K.ny\$x", $true) }; [IO.Directory]::Move("$K.ny", $K)
-    }
     $env_ = [ordered]@{
       VENNER_PC = $t; VENNER_SLAG = (Slag $t); VENNER_SAMTIDIG = "$Antall"; VENNER_BRUK = $B; VENNER_LAGER = "$Rot\lager"; VENNER_KJERNER = "$kjerner"; VENNER_MINNE = "$minne"; ANDROID_HOME = "$V\android"; ANDROID_SDK_ROOT = "$V\android"; ANDROID_USER_HOME = "$B\hjem\.android"; JAVA_HOME = "$V\jdk"
       GRADLE_USER_HOME = "$B\gradle"; npm_config_cache = "$B\tmp\npm"; TEMP = "$B\tmp"; TMP = "$B\tmp"; HOME = (& $s "$B\hjem"); USERPROFILE = "$B\hjem"
