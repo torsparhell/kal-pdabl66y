@@ -81,9 +81,15 @@ class Funksjonstester {
     fun tom_app_i_skallet() {
         status("lages"); start(); vent("Appen din lages nå"); vent("Testapp A")
         tilstand("Bestilt", "Ferdig"); tilstand("Lages", "Pågår"); tilstand("Klar", "Ikke ennå")
-        com.github.takahirom.roborazzi.captureScreenRoboImage("build/skjermbilder/tom-app-1-lages.png")
-        status("klar"); kotlinx.coroutines.runBlocking { no.sparhell.felles.TomApp.hent(ctx) }; vent("Appen din er klar"); vent("Åpne Google Play")
-        com.github.takahirom.roborazzi.captureScreenRoboImage("build/skjermbilder/tom-app-2-klar.png")
+        val bilde = { navn: String -> rule.waitForIdle(); com.github.takahirom.roborazzi.captureScreenRoboImage("build/skjermbilder/$navn.png") }
+        val sett = { s: String -> status(s); kotlinx.coroutines.runBlocking { no.sparhell.felles.TomApp.hent(ctx) }; vent(if (s == "klar") "Appen din er klar" else "Appen din lages nå") }
+        val eget = no.sparhell.felles.Fargetema.valgt.value
+        for ((navn, tema) in listOf("mork" to eget, "lys" to no.sparhell.felles.Tema.LYST)) {
+            rule.runOnUiThread { no.sparhell.felles.Fargetema.sett(ctx, tema) }
+            for (s in listOf("bestilt", "lages", "kontroll", "sendes", "klar")) { sett(s); bilde("tom-app-$navn-$s") }
+        }
+        vent("Åpne Google Play")
+        rule.runOnUiThread { no.sparhell.felles.Fargetema.sett(ctx, eget) }
         assertEquals("Navnet i chatten og varslene er hennes", "Testapp A", AppInfo.navn)
     }
 
