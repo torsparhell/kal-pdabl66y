@@ -124,6 +124,11 @@ jobs:
           if [ -z "$APPMAPPE" ]; then A=$(jq -r '.app // "loft"' "$UT/svar.json" 2>/dev/null || echo loft); APPMAPPE="$A-android"; fi
           echo "APPMAPPE=$APPMAPPE" >> "$GITHUB_ENV"; echo "APP=${APPMAPPE%-android}" >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/kontroll"; echo "KM=$RUNNER_TEMP/kontroll" >> "$GITHUB_ENV"
+          # Tegningen hun valgte til en ny app (23.12.2026). Filene lages alltid av den, også om byggeren glemte det. kontroll.py sjekker etterpå.
+          case "${APPMAPPE%-android}" in e[0-9]*)
+            trening/agent/trening.sh ikon "{\"app\":\"${APPMAPPE%-android}\"}" > "$RUNNER_TEMP/kontroll/ikon.json"
+            python3 trening/ny-app/ikon.py "${APPMAPPE%-android}" < "$RUNNER_TEMP/kontroll/ikon.json" ;;
+          esac
           # Rester (15.12.2026): det byggeren endret uten å committe, committes her. Ellers ser kontroll.py dem som
           # «kontrolløren endret repoet» og stopper en ferdig endring. Byggfiler holdes ute av .gitignore i appmappa.
           git add -A -- "$APPMAPPE" elisabeth-felles ':(exclude,glob)**/build/**' ':(exclude,glob)**/.gradle/**' ':(exclude,glob)**/.kotlin/**'
@@ -182,6 +187,11 @@ jobs:
       - name: Kontroll runde 2 – forbered
         if: steps.k1.outputs.mangler == '1'
         run: |
+          # Tegningen hun valgte til en ny app (23.12.2026). Filene lages alltid av den, også om byggeren glemte det. kontroll.py sjekker etterpå.
+          case "${APPMAPPE%-android}" in e[0-9]*)
+            trening/agent/trening.sh ikon "{\"app\":\"${APPMAPPE%-android}\"}" > "$RUNNER_TEMP/kontroll/ikon.json"
+            python3 trening/ny-app/ikon.py "${APPMAPPE%-android}" < "$RUNNER_TEMP/kontroll/ikon.json" ;;
+          esac
           # Rester (15.12.2026): det byggeren endret uten å committe, committes her. Ellers ser kontroll.py dem som
           # «kontrolløren endret repoet» og stopper en ferdig endring. Byggfiler holdes ute av .gitignore i appmappa.
           git add -A -- "$APPMAPPE" elisabeth-felles ':(exclude,glob)**/build/**' ':(exclude,glob)**/.gradle/**' ':(exclude,glob)**/.kotlin/**'

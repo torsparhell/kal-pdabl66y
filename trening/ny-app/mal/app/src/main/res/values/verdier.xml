@@ -3,7 +3,6 @@
     <!-- Navnet hun ser under ikonet, i chatten og i varslene. Det eneste stedet det står. -->
     <string name="app_navn">Ny app</string>
     <color name="bakgrunn">#05070F</color>
-    <color name="ikon_bakgrunn">#131A33</color>
     <style name="Theme.App" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/bakgrunn</item>
     </style>

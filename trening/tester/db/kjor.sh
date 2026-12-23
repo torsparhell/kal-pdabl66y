@@ -41,4 +41,16 @@ if nye >/dev/null 2>&1; then echo "FEIL: ventet på låsen"; exit 1; fi; wait; f
 cmp -s "$dir/for" "$dir/laast" && echo "ok  er en tabell i bruk, gir den seg uten å ha endret noe" || { echo "FEIL: halv migrasjon"; exit 1; }
 nye 2>/dev/null; p -d t -f "$rot/trening/ny-app/angre.sql"; fasit -d t > "$dir/etter"
 cmp -s "$dir/for" "$dir/etter" && echo "ok  angringen gir nøyaktig det som var" || { echo "FEIL: angringen"; diff "$dir/for" "$dir/etter" | head -20; exit 1; }
+
+# Ikonvalget, oppå nye apper
+ikon() { p -d t -1 -f "$mig/2026-12-23-elisabeth-ikonvalg.sql"; }; angre_ikon="$rot/trening/ny-app/angre-ikonvalg.sql"
+sett_opp 2>/dev/null; migrer 2>/dev/null; nye 2>/dev/null; fasit -d t > "$dir/for"; ikon 2>/dev/null; ikon 2>/dev/null && { echo "FEIL: kjørt to ganger uten å si fra"; exit 1; } || echo "ok  ikon: kjørt en gang til stopper den uten å ha endret noe"
+p -d t -f "$her/prove-ikonvalg.sql" 2>&1 >/dev/null | sed -E 's/^psql:[^ ]* (NOTICE:  )?//' | tee "$dir/ut"; if grep -q "FEIL\|ERROR" "$dir/ut"; then exit 1; fi
+if p -d t -f "$angre_ikon" >/dev/null 2>&1; then echo "FEIL: angret selv om et ikon er valgt"; exit 1; else echo "ok  ikon: angringen nekter når et valgt ikon er i bruk"; fi
+# Resten av prøvene for nye apper går som før med ikonvalget lagt inn
+sett_opp 2>/dev/null; migrer 2>/dev/null; nye 2>/dev/null; ikon 2>/dev/null
+sed "s/= '{\"paa\": false, \"apper\": \[\], \"lenke_fra\": {}}'/@> '{\"paa\": false, \"apper\": [], \"lenke_fra\": {}}'/" "$her/prove-nye-apper.sql" > "$dir/nye.sql"
+p -d t -f "$dir/nye.sql" >/dev/null 2>"$dir/ut" && echo "ok  ikon: alle prøvene for nye apper er grønne med ikonvalget inne" || { grep FEIL "$dir/ut"; exit 1; }
+sett_opp 2>/dev/null; migrer 2>/dev/null; nye 2>/dev/null; ikon 2>/dev/null; p -d t -f "$angre_ikon"; fasit -d t > "$dir/etter"
+cmp -s "$dir/for" "$dir/etter" && [ "$(p -d t -Atc "select verdi::jsonb from vaner_oppsett where nokkel='nye_apper'")" = '{"paa": false, "lenke_fra": {}}' ] && echo "ok  ikon: angringen gir nøyaktig det som var" || { echo "FEIL: angringen"; diff "$dir/for" "$dir/etter" | head -20; exit 1; }
 echo "GRØNT"

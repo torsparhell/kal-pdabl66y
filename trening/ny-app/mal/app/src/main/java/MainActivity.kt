@@ -30,6 +30,7 @@ import no.sparhell.felles.Chat
 import no.sparhell.felles.ClaudeChatSkjerm
 import no.sparhell.felles.ClaudeKnapp
 import no.sparhell.felles.ElisabethTema
+import no.sparhell.felles.FellesTema
 import no.sparhell.felles.InnloggingSkjerm
 import no.sparhell.felles.Konto
 import no.sparhell.felles.Krasj
@@ -40,6 +41,7 @@ import no.sparhell.felles.Oppdatering
 import no.sparhell.felles.Skjul
 import no.sparhell.felles.SkjulForSkjermbilde
 import no.sparhell.felles.SvarSjekk
+import no.sparhell.felles.Tema
 import no.sparhell.felles.apneClaude
 import no.sparhell.felles.taSkjermbilde
 
@@ -50,6 +52,8 @@ fun settOppAppInfo(ctx: Context) {
     AppInfo.claudeFunksjon = "trening-claude"
     AppInfo.varselIkon = R.drawable.ic_varsel
     AppInfo.hovedAktivitet = MainActivity::class.java
+    // Temaet første gang appen åpnes: det som kler ikonet og innholdet. Har hun slått på «Samme tema i alle appene», vinner det (FellesTema).
+    AppInfo.standardTema = Tema.CREEPY_CUTE
     // Personvern: skjermbildet til Claude viser aldri det hun har lagt inn.
     Skjul.iDenneAppen = true
 }
@@ -101,6 +105,7 @@ fun NyApp() {
     if (maaBytte) { NyttPassordSkjerm(); return }
 
     LaunchedEffect(innlogget.id) {
+        FellesTema.synk(ctx) // også rett etter første innlogging, så det felles temaet er på plass med en gang
         Oppdatering.sjekkInstallert(ctx)
         Oppdatering.sjekkPlay(ctx)
         Chat.hentMeldinger(ctx)

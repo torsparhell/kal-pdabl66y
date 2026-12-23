@@ -27,6 +27,7 @@ create policy krasj_inn on public.krasjrapporter for insert to anon, authenticat
 create policy feil_inn on public.app_feil for insert to anon, authenticated with check (app = any (array['vaner'::text, 'mat'::text]) and octet_length(app) < 50);
 grant usage on schema public, auth to anon, authenticated, service_role, kjoring;
 grant insert on public.krasjrapporter, public.app_feil to anon; grant select on public.elisabeth_onsker to authenticated;
+create table public.ki_grense (funksjon text primary key, maks_time int, maks_dogn int, notat text);
 create table public.push_logg (tekst text, tittel text);
 create function public.planlagt_push(p_tekst text, p_tittel text default 'x', p_kilde text default 'x', p_detaljer jsonb default null, p_task_id text default null) returns bigint language sql as $$
   insert into public.push_logg values (p_tekst, p_tittel) returning 1::bigint $$;

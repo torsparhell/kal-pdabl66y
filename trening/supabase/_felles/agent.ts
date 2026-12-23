@@ -1,5 +1,6 @@
 // Felles for dørene byggejobbene har inn i databasen (vaner-agent og trening-agent), 22.12.2026.
-import { bestillNyApp, forsteGang, kanBestille, lastApper, lesNyeApper, NAVN, ordOmNyApp, type App } from "./apper.ts";
+import { bestillNyApp, kanBestille, lastApper, lesNyeApper, NAVN, ordOmNyApp, type App } from "./apper.ts";
+import { lukkForslag, sporrFraBygg } from "./ikonvalg.ts";
 import { feilTekst } from "./live.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -98,14 +99,15 @@ export async function nyAppFraBygg(admin: Db, fraApp: App, uid: string, inn: Rec
   }
   const u = await lastApper(admin, uid);
   if (!kanBestille(u, fraApp, m.versjon)) return { status: 200, svar: { ok: false, av: true, feil: "Helt nye apper kan ikke bestilles fra denne chatten" } };
-  // Den aller første: hun skal vite at koden er åpen før noe bestilles. Er det ikke sagt i chatten, får byggejobben teksten hun skal ha.
+  // Hun skal vite at koden er åpen, og ha valgt ikon, før noe bestilles. Mangler noe, får byggejobben teksten hun skal ha, og chatten tar resten.
   let q = admin.from(tabellFor(fraApp)).select("rolle, tekst").eq("user_id", uid);
   if (fraApp !== "vaner") q = q.eq("app", fraApp);
   const { data: samtale, error: eS } = await q.order("opprettet", { ascending: false }).limit(30);
   if (eS) throw eS;
-  const sporr = forsteGang(u, [ny], samtale ?? []);
+  const sporr = await sporrFraBygg(admin, uid, fraApp, u, ny, m.tekst, samtale ?? []);
   if (sporr) return { status: 200, svar: { ok: false, sporr } };
   const app = await bestillNyApp(admin, uid, fraApp, ny, ordOmNyApp([...(samtale ?? [])].reverse()), { meldinger: [mid], lovet: "" });
+  if (app) await lukkForslag(admin, uid, fraApp);
   return app ? { status: 200, svar: { ok: true, app } } : { status: 500, svar: { feil: "Bestillingen ble ikke lagret" } };
 }
 

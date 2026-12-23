@@ -13,7 +13,7 @@ const kl = (min: number) => new Date(Date.now() + min * 60_000).toISOString();
 class Db {
   t: Record<string, any[]> = { vaner_oppsett: [{ nokkel: "onske_brukere", verdi: JSON.stringify([U]), oppdatert: kl(0) }], vaner_meldinger: [], trening_meldinger: [], elisabeth_onsker: [], trening_data: [], vaner_data: [], app_feil: [], elisabeth_husk: [] };
   husk: any[] = [];
-  apper: any[] = []; nyePaa = true; lenkeFra: any = { vaner: "0.9", loft: "0.9" }; varslet = 0;
+  apper: any[] = []; nyePaa = true; lenkeFra: any = { vaner: "0.9", loft: "0.9" }; ikonFra: any = { vaner: "0.9", loft: "0.9" }; varslet = 0;
   fullt = false; naar = "i morgen tidlig"; kjoringer: string[] = []; sagt = 0; sagtFra: string[] = []; vakt: any = null; vaktlogg: any = null;
   feil = new Set<string>();
   auth = { getUser: () => Promise.resolve({ data: { user: { id: U, app_metadata: { vaner: true } } }, error: null }), admin: { getUserById: () => Promise.resolve({ data: { user: { app_metadata: { vaner: true } } } }) } };
@@ -26,14 +26,16 @@ class Db {
     if (this.feil.has(n!)) return Promise.resolve({ data: null, error: { code: "PGRST202", message: "HENNES ORD" } });
     if (n === "elisabeth_bygg_status") return Promise.resolve({ data: { fullt: this.fullt, naar: this.naar }, error: null });
     if (n === "elisabeth_bygg_start") { const alt = this.kjoringer.includes(p.p_kjoring); if (!alt && !this.fullt) this.kjoringer.push(p.p_kjoring); return Promise.resolve({ data: alt || !this.fullt, error: null }); }
-    if (n === "elisabeth_appliste") return Promise.resolve({ data: { paa: this.nyePaa, lenke_fra: this.lenkeFra, apper: this.apper.filter((a) => a.eier === p.p_user || (p.p_user === null && p.p_alle)) }, error: null });
+    if (n === "elisabeth_appliste") return Promise.resolve({ data: { paa: this.nyePaa, lenke_fra: this.lenkeFra, ikon_fra: this.ikonFra, apper: this.apper.filter((a) => a.eier === p.p_user || (p.p_user === null && p.p_alle)) }, error: null });
     if (n === "elisabeth_nye_apper_varsle") { this.varslet++; return Promise.resolve({ data: 1, error: null }); }
-    if (n === "elisabeth_ny_app" || n === "elisabeth_app_navn") {
+    const velg = (app: string, nr: number, fra: string) => { const i = (this.t.elisabeth_ikoner ?? []).find((x) => x.user_id === p.p_user && x.fra_app === fra && x.nr === nr && !x.app && !x.lukket); if (i) i.app = app; return i; };
+    if (n === "elisabeth_velg_ikon") return Promise.resolve(this.apper.some((a) => a.nokkel === p.p_app && !a.levert) && velg(p.p_app, p.p_nr, p.p_fra) ? { data: p.p_app, error: null } : { data: null, error: { code: "P0001" } });
+    if (n === "elisabeth_ny_app_ikon" || n === "elisabeth_app_navn") {
       let app = p.p_app;
-      if (n === "elisabeth_ny_app") { app = `e${this.apper.length + 1}`; this.apper.push(nyApp(this.apper.length + 1, { navn: p.p_navn, fra_app: p.p_fra })); }
+      if (n === "elisabeth_ny_app_ikon") { if (p.p_ikon !== null && !velg(`e${this.apper.length + 1}`, p.p_ikon, p.p_fra)) return Promise.resolve({ data: null, error: { code: "P0001" } }); app = `e${this.apper.length + 1}`; this.apper.push(nyApp(this.apper.length + 1, { navn: p.p_navn, fra_app: p.p_fra })); }
       else this.apper.find((a) => a.nokkel === app && a.eier === p.p_user).navn = p.p_navn;
       this.t.elisabeth_onsker.push({ id: crypto.randomUUID(), user_id: p.p_user, app, fra_app: p.p_fra, tekst: p.p_tekst, oppgave: p.p_oppgave ?? `Appen skal hete «${p.p_navn}»`, meldinger: p.p_meldinger, lovet: p.p_lovet, status: "ny", opprettet: kl(0) });
-      return Promise.resolve({ data: n === "elisabeth_ny_app" ? app : "endret", error: null });
+      return Promise.resolve({ data: n === "elisabeth_ny_app_ikon" ? app : "endret", error: null });
     }
     if (n === "elisabeth_bygg_sagt") this.sagt++;
     if (n === "elisabeth_bygg_si_fra") this.sagtFra.push(p.p_kjede);
@@ -62,6 +64,7 @@ class Db {
       const rader = db.t[tab] ??= [];
       const treff = () => rader.filter((r) => f.every((x) => x(r)));
       if (gjor === "insert" || gjor === "upsert") {
+        if (Array.isArray(verdi)) { rader.push(...verdi.map((x: any) => ({ app: null, lukket: null, ...x }))); return { data: null, error: null }; }
         const ny = { id: crypto.randomUUID(), status: "ny", lest: false, opprettet: kl(0), ...verdi };
         const gml = rader.findIndex((r) => r[nok] === ny[nok]);
         if (gml >= 0 && gjor === "insert") return { data: null, error: { code: "23505", message: "finnes" } };
@@ -390,7 +393,9 @@ for (const [sti, tab, app] of AGENT) {
 
 // ── Nye apper (23.12.2026) ──
 const SAGT = "Koden til appene ligger åpent på nett, så navnet og det appen kan gjøre, er synlig for andre";
-const bestilling = (x: any = {}) => ({ svar: "Den lager jeg til deg.", bygg: true, nye_apper: [{ navn: "Testapp A", oppgave: "oppdiktet formål" }], ...x });
+const bestilling = (x: any = {}) => ({ svar: "Den lager jeg til deg.", bygg: true, nye_apper: [{ navn: "Testapp A", oppgave: "oppdiktet formål", ikon: 1 }], ...x });
+/** Et ikon hun kan velge (nummer 1), så prøvene under handler om resten av bestillingen. */
+const apentIkon = (app: string) => [{ id: id(300), user_id: U, fra_app: app, melding: id(90), nr: 1, navn: "Testfigur", for_app: "Testapp A", svg: "", bakgrunn: "#101020", app: null, lukket: null }];
 const sagt = (tab: string) => melding(90, -5, { rolle: "claude", tekst: SAGT + ".", status: "behandlet" });
 for (const [sti, tab, app] of LIVE) {
   prove(`${app}: bryteren er av, appen er for gammel til å åpne lenker, eller databasen er nede – nye apper tilbys ikke`, async () => {
@@ -403,7 +408,7 @@ for (const [sti, tab, app] of LIVE) {
     }
   });
   prove(`${app}: den første nye appen – hun får vite at koden er åpen før noe bestilles, også når Claude glemmer det`, async () => {
-    const db = new Db(); db.t[tab].push(melding(1, -2, { tekst: "oppdiktet: en app som teller papirfly" })); let v = nett(() => bestilling()); await (await last(sti, db))(kall());
+    const db = new Db(); db.t.elisabeth_ikoner = apentIkon(app); db.t[tab].push(melding(1, -2, { tekst: "oppdiktet: en app som teller papirfly" })); let v = nett(() => bestilling()); await (await last(sti, db))(kall());
     krev(v.sendt[0].system.includes("FØR du bestiller") && v.sendt[0].system.includes(SAGT) && v.sendt[0].system.includes("også det som står i Google Play"), "ledeteksten");
     const svar1 = db.t[tab].find((m) => m.rolle === "claude").tekst;
     krev(svar1.startsWith(SAGT) && svar1.endsWith("Skal jeg bestille «Testapp A», eller vil du endre noe først?"), "setningen"); krev(!svar1.includes("lager jeg"), "lovet før hun svarte");
@@ -418,17 +423,17 @@ for (const [sti, tab, app] of LIVE) {
     lik([o.length, o[1].app, v.startet], [2, "e1", []], "tillegget");
   });
   prove(`${app}: ny app og endring i samme melding – begge deler kommer med, og feiler lagringen, blir meldingen stående`, async () => {
-    const db = new Db(); db.t[tab].push(sagt(tab), melding(1, -1)); const v = nett(() => bestilling({ oppgave: "blå knapp", apper: [app] }));
+    const db = new Db(); db.t.elisabeth_ikoner = apentIkon(app); db.t[tab].push(sagt(tab), melding(1, -1)); const v = nett(() => bestilling({ oppgave: "blå knapp", apper: [app] }));
     await (await last(sti, db))(kall()); lik([db.t.elisabeth_onsker.length, db.t[tab][1].status, db.t[tab][1].oppgave, v.startet.length], [1, "ny", "blå knapp", 1], "begge");
     // Uten setningen holdes bare den nye appen tilbake
-    const db2 = new Db(); db2.t[tab].push(melding(1, -1)); const v2 = nett(() => bestilling({ oppgave: "blå knapp", apper: [app] })); await (await last(sti, db2))(kall());
+    const db2 = new Db(); db2.t.elisabeth_ikoner = apentIkon(app); db2.t[tab].push(melding(1, -1)); const v2 = nett(() => bestilling({ oppgave: "blå knapp", apper: [app] })); await (await last(sti, db2))(kall());
     lik([db2.apper.length, db2.t[tab][0].oppgave, v2.startet.length], [0, "blå knapp", 1], "endringen"); krev(db2.t[tab][1].tekst.includes(SAGT), "setningen");
-    const db3 = new Db(); db3.feil.add("elisabeth_ny_app"); db3.t[tab].push(sagt(tab), melding(1, -1)); nett(() => bestilling()); await (await last(sti, db3))(kall()); lik(db3.t[tab][1].status, "ny", "meldingen");
+    const db3 = new Db(); db3.t.elisabeth_ikoner = apentIkon(app); db3.feil.add("elisabeth_ny_app_ikon"); db3.t[tab].push(sagt(tab), melding(1, -1)); nett(() => bestilling()); await (await last(sti, db3))(kall()); lik(db3.t[tab][1].status, "ny", "meldingen");
   });
   prove(`${app}: bremsen er på – en ny app eller et nytt navn gir ikke løfte om i morgen, men en endring gjør det`, async () => {
     const LOFTE = /i morgen tidlig/;
     const kjor = async (svar: any, apper: any[] = [], kjorer = false) => {
-      const db = new Db(); db.fullt = true; db.apper = apper; db.t[tab].push(sagt(tab), melding(1, -1)); const v = nett(() => svar, { kjorer }); await (await last(sti, db))(kall());
+      const db = new Db(); db.fullt = true; db.apper = apper; db.t.elisabeth_ikoner = apentIkon(app); db.t[tab].push(sagt(tab), melding(1, -1)); const v = nett(() => svar, { kjorer }); await (await last(sti, db))(kall());
       return { db, v, tekst: db.t[tab].at(-1).tekst as string };
     };
     for (const kjorer of [false, true]) {
@@ -482,7 +487,7 @@ for (const [sti, tab, app, nokkelnavn] of AGENT) {
     const k = async (b: any) => { const r = await h(new Request("https://x.invalid", { method: "POST", headers: { "x-vaner-nokkel": "k" }, body: JSON.stringify({ app, user_id: U, handling: "ny_app", ...b }) })); return { s: r.status, j: await r.json() }; };
     db.t[tab].push(melding(1, -1)); db.nyePaa = false; const av = (await k({ id: id(1), navn: "Testapp A" })).j; lik([av.av, db.apper.length, /ennå|senere/i.test(av.feil)], [true, 0, false], "bryteren er av, og svaret antyder ikke at det kommer"); db.nyePaa = true;
     const s = await k({ id: id(1), navn: "Testapp A", oppgave: "x" }); krev(s.j.ok === false && s.j.sporr.startsWith(SAGT) && !db.apper.length, "bestilte uten å si fra om koden");
-    db.t[tab].push(sagt(tab)); lik(await k({ id: id(1), navn: "Testapp A", oppgave: "x" }), { s: 200, j: { ok: true, app: "e1" } }, "bestilt");
+    db.t[tab].push(sagt(tab)); db.t.elisabeth_ikoner = apentIkon(app); lik(await k({ id: id(1), navn: "Testapp A", oppgave: "x", ikon: 1 }), { s: 200, j: { ok: true, app: "e1" } }, "bestilt");
     db.t[tab][0].oppgave = "o"; lik((await k({ id: id(1), navn: "Annet navn" })).j, { ok: true, app: "e1", fantes: true }, "finnes"); lik(db.apper.length, 1, "antall");
     lik([(await k({ id: id(7), navn: "x" })).s, (await k({ navn: "x" })).s, (await k({ id: id(1), navn: "x", user_id: id(99) })).s], [404, 400, 400], "avvist");
     db.t[tab] = []; lik((await k({ handling: "ventende" })).j.meldinger, [], "ønsket er ikke synlig før appen finnes");
@@ -520,3 +525,129 @@ prove("trening-agent: første levering av en ny app gir lenken der hun ba om den
   lik([db.t.vaner_meldinger.length, db.t.trening_meldinger.map((m) => [m.app, m.knapp])], [1, [["e1", "oppdater"]]], "neste");
 });
 
+
+// ── App-ikonet hun velger (23.12.2026) ──
+{
+  const { lesIkon, likhet } = await import(new URL("trening/supabase/_felles/ikon.ts", ROT).href);
+  const { sorter } = await import(new URL("trening/supabase/_felles/ikonvalg.ts", ROT).href);
+  const EKTE = JSON.parse(Deno.readTextFileSync(new URL("trening/tester/ikoner-forslag.json", ROT))).forslag;
+  const LEST = JSON.parse(Deno.readTextFileSync(new URL("trening/tester/ikoner-lest.json", ROT)));
+  const les = (svg: string, x: any = {}) => lesIkon({ navn: "Testfigur", bakgrunn: "#101020", tema: "LILLA", svg, ...x });
+  const FIN = '<path d="M10 10 L90 10 L50 90 Z" fill="#FFFFFF"/>';
+  prove("ikon: tre ekte tegninger leses, er ulike, og gir nøyaktig det som ligger i prøvefila", async () => {
+    const s = sorter(EKTE, [], false); lik([s.ok.length, s.feil], [3, []], "godkjent");
+    s.ok.forEach((o: any, i: number) => { const { nr: _n, app: _a, lukket: _l, ...r } = LEST[i]; lik(r, { navn: o.ikon.navn, bakgrunn: o.ikon.bakgrunn, lag: o.ikon.lag, mono: o.ikon.mono, tema: o.ikon.tema }, "tegning " + i); });
+    await Promise.resolve();
+  });
+  prove("ikon: alle formene kan brukes, og motivet flyttes alltid innenfor det telefonen viser", async () => {
+    for (const svg of [FIN, "<svg viewBox='0 0 100 100' xmlns='x'>" + FIN + "</svg>", '<circle cx="50" cy="50" r="40" fill="#fff"/><rect x="30" y="30" width="40" height="40" rx="5" fill="#000" hull="ja"/>', '<ellipse cx="300" cy="300" rx="90" ry="40" fill="#abc"/>',
+      '<rect x="10" y="45" width="80" height="14" fill="#FFFFFF" transform="rotate(45 50 50)"/><line x1="10" y1="90" x2="90" y2="10" stroke="#FFF" stroke-width="14"/>', '<path d="m10,50a20 20 0 0 1 40 0a20,20,0,0140,0q0 30-40 45t-40-45z" fill="#FF3366"/>', '<path d="M10 80C10 20 40 20 50 50S90 80 90 20V90H10Z" fill="#FFFFFF"/>']) {
+      const l = les(svg); krev(l.ikon, svg + ": " + l.feil);
+      for (const d of [l.ikon.mono, ...l.ikon.lag.map((x: any) => x.d)]) krev(/^[MLCZ0-9 .,-]+$/.test(d), "noe annet enn tall i stien");
+      for (const p of l.ikon.mono.match(/-?[\d.]+,-?[\d.]+/g)) { const [x, y] = p.split(",").map(Number); krev(Math.hypot(x - 54, y - 54) < 33.2, `utenfor: ${p}`); }
+    }
+    await Promise.resolve();
+  });
+  prove("ikon: hull blir åpninger i silhuetten, og et tegnet hull i en sti også", async () => {
+    const a = (m: string) => m.split("M").length - 1;
+    lik([a(les(FIN).ikon.mono), a(les(FIN + '<circle cx="50" cy="35" r="8" fill="#000" hull="ja"/>').ikon.mono), a(les(FIN + '<circle cx="50" cy="35" r="8" fill="#000"/>').ikon.mono)], [1, 2, 1], "åpninger");
+    lik(a(les('<path d="M5 5H95V95H5Z M30 30V70H70V30Z" fill="#FFF"/>').ikon.mono), 2, "motsatt vei"); await Promise.resolve();
+  });
+  prove("ikon: feil tegning stoppes – farlig innhold, ukjente former, tull i tallene, usynlig, for tynn og bare en skive", async () => {
+    for (const [svg, x] of [
+      ["<script>alert(1)</script>"], [FIN + "<script/>"], ['<image href="https://x.invalid/a.png"/>'], ['<path d="M10 10L90 10L50 90Z" fill="url(#a)"/>'], ['<path d="M10 10L90 10L50 90Z" fill="#FFF" onload="x"/>'], ['<g fill="#FFF">' + FIN + "</g>"], ['<text x="1" y="1" fill="#FFF">A</text>'],
+      ['<path d="M10 10L90 10L50 90Z" fill="red"/>'], ['<path d="M10 10L90 10L50 90Z"/>'], ['<path d="M10 10L90 1e99L50 90Z" fill="#FFF"/>'], ['<path d="M10 10L90" fill="#FFF"/>'], ['<path d="L10 10 20 20Z" fill="#FFF"/>'], ['<path d="M10 10B1 2 3 4" fill="#FFF"/>'], ['<circle cx="NaN" cy="1" r="9" fill="#FFF"/>'], ['<circle cx="50" cy="50" r="-9" fill="#FFF"/>'],
+      ['<polygon points="1,2 3" fill="#FFF"/>'], [FIN.replace("/>", ' transform="scale(9)"/>')], [FIN.replace("/>", ' style="x"/>')], [FIN.replace("/>", ' hull="kanskje"/>')], ["tekst " + FIN], [FIN + "<!-- x -->"], ["<!DOCTYPE x>" + FIN], [""], [FIN.repeat(25)], [FIN + " ".repeat(5000)],
+      [FIN, { bakgrunn: "#FFFFFF" }], [FIN, { bakgrunn: "#fff;x" }], [FIN, { bakgrunn: undefined }], [FIN, { navn: " <> " }], [FIN, { svg: 7 }], ['<line x1="0" y1="50" x2="100" y2="50" stroke="#FFF" stroke-width="2"/>'], ['<circle cx="50" cy="50" r="40" fill="#FFF"/>'],
+    ] as [string, any?][]) { const l = les(svg, x); krev(typeof l.feil === "string" && !l.ikon, `slapp gjennom: ${svg.slice(0, 80)} ${JSON.stringify(x)}`); krev(!l.feil.includes("alert") && l.feil.length < 160, "feilen gjengir tegningen"); }
+    for (const v of [null, undefined, 3, [], {}]) krev(lesIkon(v).feil, "tomt svar");
+    const sag = `<path d="M50 50${Array.from({ length: 390 }, (_, i) => `L${50 + (i % 2 ? 45 : 5) * Math.cos(i)} ${50 + (i % 2 ? 45 : 5) * Math.sin(i)}`).join("").slice(0, 4700)}" fill="#FFF"/>`; krev(les(sag), "kaotisk sti skal ikke kaste");
+    await Promise.resolve();
+  });
+  prove("ikon: like forslag og samme bakgrunn avvises, men tre utgaver av ett ikon er lov når det justeres", async () => {
+    const L = JSON.parse(JSON.stringify(EKTE)); L[1] = { ...L[0], bakgrunn: "#114411" }; let s = sorter(L, [], false); lik([s.ok.length, s.feil.length], [2, 1], "samme omriss"); krev(likhet(LEST[0], LEST[0]) === 1 && likhet(LEST[0], LEST[1]) < 0.8, "likhet");
+    s = sorter(EKTE.map((f: any) => ({ ...f, bakgrunn: "#111122" })), [], false); lik(s.ok.length, 2, "samme bakgrunn");
+    s = sorter([L[0], L[1], { ...L[0], bakgrunn: "#441111" }], [], true); lik(s.ok.length, 3, "justering"); s = sorter([L[0], L[0], L[1]], [], true); lik(s.ok.length, 2, "helt like");
+    await Promise.resolve();
+  });
+
+  const tegner = (b: any) => b.tools[0].name === "tegn";
+  const forst = { svar: "Så gøy! Hva skal den hete? " + SAGT + ".", bygg: false, ikoner: { for: "teller papirfly", onske: "" } };
+  const claudeSvar = (live: any, tegn: any[]) => { let n = 0; const v = nett((b: any) => tegner(b) ? [{ type: "tool_use", id: "t" + n, input: { forslag: tegn[Math.min(n++, tegn.length - 1)] } }] : live); return v; };
+  const rad = (db: Db) => db.t.elisabeth_ikoner ?? [];
+  const forslagene = (tab: string, app: string, m = 91, start = 1) => LEST.map((x: any, i: number) => ({ ...x, id: id(200 + start + i), user_id: U, fra_app: app, melding: id(m), nr: start + i, for_app: "teller papirfly", svg: EKTE[i].svg, app: null, lukket: null }));
+  for (const [sti, tab, app] of LIVE) {
+    const siste = (db: Db) => db.t[tab].filter((m) => m.rolle === "claude" && !m.id.startsWith("00000000")).at(-1);
+    prove(`${app}: ny app – navnet og nøyaktig tre ikoner kommer i det samme svaret`, async () => {
+      const db = new Db(); db.t[tab].push(melding(1, -1)); const v = claudeSvar(forst, [EKTE]); await (await last(sti, db))(kall());
+      const m = siste(db); lik([v.sendt.length, v.kvote.at(-1), m.knapp, rad(db).length, rad(db).map((r) => r.nr), v.startet, db.apper.length], [2, "elisabeth-ikon", "ikoner", 3, [1, 2, 3], [], 0], "forslagene");
+      krev(rad(db).every((r) => r.melding === m.id && r.user_id === U && r.fra_app === app), "hører til svaret"); krev(m.tekst.includes("Hva skal den hete?") && m.tekst.includes("1 Glad papirfly, 2 Papirsvane, 3 Målskive med fly"), m.tekst);
+      krev(v.sendt[0].system.includes("Spør aldri om tema") && v.sendt[1].tool_choice.name === "tegn" && !JSON.stringify(v.sendt[1]).includes("oppdiktet ønske"), "ledeteksten, og tegneren får ikke samtalen");
+    });
+    prove(`${app}: hun trykker på et ikon og skriver navnet – appen bestilles med nettopp det, og resten lukkes`, async () => {
+      for (const ikon of [2, undefined, 99]) { // Claude glemte tallet, eller oppga et som ikke finnes: trykket gjelder
+        const db = new Db(); db.t.elisabeth_ikoner = forslagene(tab, app); db.t[tab].push(sagt(tab), melding(1, -1, { tekst: "Ikon 2. Testapp A" })); const v = claudeSvar(bestilling({ nye_apper: [{ navn: "Testapp A", oppgave: "o", ikon }] }), [EKTE]);
+        await (await last(sti, db))(kall()); lik([v.sendt.length, db.apper.length, rad(db).map((r) => [r.app, !!r.lukket]), siste(db).knapp], [1, 1, [[null, true], ["e1", false], [null, true]], null], `ikon ${ikon}`);
+        krev(v.sendt[0].system.includes('- Ikon 2: "Papirsvane" til "teller papirfly"'), "Claude ser ikke forslagene");
+      }
+    });
+    prove(`${app}: bestilling uten valgt ikon holdes tilbake, og hun får spørsmålet i stedet for et løfte`, async () => {
+      const db = new Db(); db.t[tab].push(sagt(tab), melding(1, -1)); const v = claudeSvar(bestilling(), [EKTE]); await (await last(sti, db))(kall());
+      krev(siste(db).tekst.startsWith("Hvilket ikon skal «Testapp A» ha?") && !siste(db).tekst.includes("lager jeg"), siste(db).tekst); lik([db.apper.length, rad(db).length, siste(db).knapp, db.t[tab][1].status, v.startet], [0, 3, "ikoner", "behandlet", []], "tilbake");
+      // Har hun forslagene alt, tegnes det ikke på nytt
+      const db2 = new Db(); db2.t.elisabeth_ikoner = forslagene(tab, app); db2.t[tab].push(sagt(tab), melding(1, -1)); const v2 = claudeSvar(bestilling({ nye_apper: [{ navn: "Testapp A", oppgave: "o" }] }), [EKTE]); await (await last(sti, db2))(kall());
+      lik([v2.sendt.length, db2.apper.length, rad(db2).length], [2, 0, 6], "nye tre når Claude glemte valget");
+    });
+    prove(`${app}: tre nye og ett justert – tallene fortsetter, og de gamle kan fortsatt velges`, async () => {
+      const db = new Db(); db.t.elisabeth_ikoner = forslagene(tab, app); db.t[tab].push(melding(1, -1)); let v = claudeSvar({ svar: "Klart!", bygg: false, ikoner: { for: "teller papirfly", onske: "gladere" } }, [EKTE]); const h = await last(sti, db); await h(kall());
+      lik(rad(db).filter((r) => !r.lukket).map((r) => r.nr), [1, 2, 3, 4, 5, 6], "tallene"); krev(siste(db).tekst.includes("4 Glad papirfly"), "teksten");
+      const rosa = EKTE.map((f: any, i: number) => ({ ...EKTE[1], bakgrunn: ["#FF8AB5", "#7A2A68", "#4A0A38"][i] })); db.t[tab].push(melding(2, 1)); v = claudeSvar({ svar: "Rosa, ja!", bygg: false, ikoner: { for: "teller papirfly", onske: "rosa", juster: 2 } }, [rosa]); await h(kall());
+      lik([rad(db).length, v.sendt[1].messages[0].content.includes(EKTE[1].svg)], [9, true], "justert ut fra nr. 2");
+    });
+    prove(`${app}: Claude tegner feil eller bare to – det rettes i ett nytt kall, og de godkjente beholdes`, async () => {
+      for (const forste of [[EKTE[0], EKTE[1]], [EKTE[0], { ...EKTE[1], svg: "<script>x</script>" }, EKTE[1]]]) {
+        const db = new Db(); db.t[tab].push(melding(1, -1)); const v = claudeSvar(forst, [forste, [EKTE[2]]]); await (await last(sti, db))(kall());
+        lik([v.sendt.length, rad(db).map((r) => r.navn)], [3, EKTE.map((f: any) => f.navn)], "rettet"); krev(v.sendt[2].messages.at(-1).content[0].content.includes("nøyaktig 1 nye"), "beskjeden til Claude"); krev(!v.sendt[2].messages.at(-1).content[0].content.includes("script"), "gjengir tegningen");
+      }
+    });
+    prove(`${app}: får Claude aldri til tre, vises ingen halve forslag, og andre gang kan hun bestille likevel`, async () => {
+      for (const daarlig of [[EKTE[0], EKTE[0]], [], "tull", [null, 3], new Response("nede", { status: 529 })] as any[]) {
+        const db = new Db(); db.t[tab].push(melding(1, -1)); nett((b: any) => !tegner(b) ? forst : daarlig instanceof Response ? daarlig.clone() : [{ type: "tool_use", id: "t", input: { forslag: daarlig } }]); await (await last(sti, db))(kall());
+        lik([rad(db).length, siste(db).knapp, db.t[tab][0].status], [0, null, "behandlet"], "ingen halve"); krev(siste(db).tekst.includes("Hva skal den hete?") && siste(db).tekst.includes("Jeg fikk ikke tegnet") && !siste(db).tekst.includes("Trykk på ikonet"), siste(db).tekst);
+      }
+      const svikt = (n: number) => melding(n, -10 + n, { rolle: "claude", tekst: "Jeg fikk ikke tegnet ikonforslagene akkurat nå.", status: "behandlet" }), db = new Db(); db.t[tab].push({ ...sagt(tab), opprettet: kl(-20) }, svikt(3), svikt(4), melding(5, -1));
+      const v = claudeSvar(bestilling(), [[]]); await (await last(sti, db))(kall()); lik([db.apper.length, v.sendt.length], [1, 1], "bestilt uten ikon: byggejobben tegner");
+    });
+    prove(`${app}: databasen tar ikke imot forslagene, eller svaret lar seg ikke lagre – ingen knapp uten ikoner, og ingen ikoner uten svar`, async () => {
+      const db = new Db(); db.feil.add("elisabeth_ikoner:insert"); db.t[tab].push(melding(1, -1)); claudeSvar(forst, [EKTE]); await (await last(sti, db))(kall()); lik(siste(db).knapp, null, "knappen"); krev(siste(db).tekst.includes("Jeg fikk ikke tegnet"), "teksten");
+      const db2 = new Db(); db2.feil.add(`${tab}:insert`); db2.t[tab].push(melding(1, -1)); claudeSvar(forst, [EKTE]); lik((await (await last(sti, db2))(kall())).status, 500, "status"); lik([rad(db2).length, db2.t[tab][0].status], [0, "ny"], "ryddet");
+    });
+    prove(`${app}: avbrutt valg – hun går videre med noe annet, og forslagene ligger der til hun vil`, async () => {
+      const db = new Db(); db.t.elisabeth_ikoner = forslagene(tab, app); db.t[tab].push(melding(1, -1)); const v = claudeSvar({ svar: "Blå knapp, skjønner.", bygg: true, oppgave: "blå knapp" }, [EKTE]); await (await last(sti, db))(kall());
+      lik([v.sendt.length, v.startet.length, rad(db).filter((r) => r.app === null && r.lukket === null).length, db.apper.length], [1, 1, 3, 0], "urørt");
+    });
+    prove(`${app}: et annet ikon på en app som ikke er kommet ennå – men ikke på en hun alt har, og aldri en annens forslag`, async () => {
+      const db = new Db(); db.apper = [nyApp(1), nyApp(2, { levert: "1", klar: true })]; db.t.elisabeth_ikoner = [...forslagene(tab, app), { ...forslagene(tab, app, 92, 7)[0], user_id: id(99) }]; db.t[tab].push(melding(1, -1));
+      const v = claudeSvar({ svar: "Byttet!", bygg: false, nytt_ikon: [{ app: "e1", ikon: 3 }, { app: "e2", ikon: 1 }, { app: "e1", ikon: 7 }] }, [EKTE]); await (await last(sti, db))(kall());
+      lik([rad(db).map((r) => r.app), siste(db).tekst, v.startet], [[null, null, "e1", null], "Byttet!", []], "byttet"); krev(!v.sendt[0].system.includes("Ikon 7"), "ser en annens forslag");
+    });
+    prove(`${app}: bryteren er av, eller appen kan ikke vise ikonene – ingen spor, ingen tegning og samme kall som før`, async () => {
+      for (const gjor of [(d: Db) => { d.nyePaa = false; }, (d: Db) => { d.ikonFra = {}; }, (d: Db) => { d.ikonFra = { [app]: "10.0" }; }]) {
+        const db = new Db(); gjor(db); db.feil.add("elisabeth_ikoner:select"); db.t[tab].push(melding(1, -1)); const v = claudeSvar(forst, [EKTE]); await (await last(sti, db))(kall());
+        lik([v.sendt.length, rad(db).length, siste(db).knapp, siste(db).tekst], [1, 0, null, forst.svar], "tegnet likevel"); krev(!/ikon/i.test(JSON.stringify([v.sendt[0].system, v.sendt[0].tools])), "spor av ikonene");
+      }
+    });
+  }
+  for (const [sti, tab, app, nokkelnavn] of AGENT) prove(`${app}-agent: byggejobben kan heller ikke bestille uten at hun har valgt ikon`, async () => {
+    const db = new Db(); nett(() => ({})); const h = await last(sti, db); db.t.vaner_oppsett.push({ nokkel: nokkelnavn, verdi: JSON.stringify({ sha: await sha(), utloper: Date.now() + 1e6, kjoring: "5" }) }); db.t[tab].push(sagt(tab), melding(1, -1));
+    const k = async (b: any = {}) => (await h(new Request("https://x.invalid", { method: "POST", headers: { "x-vaner-nokkel": "k" }, body: JSON.stringify({ app, user_id: U, handling: "ny_app", id: id(1), navn: "Testapp A", oppgave: "x", ...b }) }))).json();
+    krev((await k()).sporr.includes("tre forslag til ikon"), "uten forslag"); db.t.elisabeth_ikoner = forslagene(tab, app); krev((await k()).sporr.includes("Trykk på ikonet"), "med forslag"); lik(db.apper.length, 0, "ikke bestilt");
+    db.t[tab][1].tekst = "Ikon 3. Testapp A"; lik([(await k()).app, rad(db)[2].app], ["e1", "e1"], "valgt i meldingen");
+  });
+  prove("trening-agent: byggejobben får tegningen til første utgave, uten navnet på den, og aldri en annens", async () => {
+    const db = new Db(); nett(() => ({})); db.apper = [nyApp(1, { klar: true })]; db.t.elisabeth_ikoner = forslagene("", "loft"); db.t.elisabeth_ikoner[1].app = "e1"; const h = await last(AGENT[1][0], db);
+    db.t.vaner_oppsett.push({ nokkel: "trening:agent_nokkel", verdi: JSON.stringify({ sha: await sha(), utloper: Date.now() + 1e6, kjoring: "5" }) }); const k = async (a = "e1") => (await h(new Request("https://x.invalid", { method: "POST", headers: { "x-vaner-nokkel": "k" }, body: JSON.stringify({ app: a, handling: "ikon" }) }))).json();
+    lik((await k()).ikon, { bakgrunn: LEST[1].bakgrunn, lag: LEST[1].lag, mono: LEST[1].mono, tema: "GROENN" }, "tegningen"); lik((await k("loft")).ikon, null, "en fast app");
+    db.t.elisabeth_ikoner[1].user_id = id(99); lik((await k()).ikon, null, "en annens"); db.t.elisabeth_ikoner[1].user_id = U; db.apper[0].levert = "1"; lik((await k()).ikon, null, "levert"); db.feil.add("elisabeth_ikoner:select"); db.apper[0].levert = null; krev((await k()).feil, "lesefeil er en feil, ikke «ingen»");
+  });
+}
