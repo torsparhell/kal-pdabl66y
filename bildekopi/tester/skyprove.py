@@ -66,7 +66,7 @@ def si(t):
 mappe, innhold = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
 rot = ctypes.create_string_buffer(b"prove")
 r = Registrering(sizeof(Registrering), "Skyprove", "1", ctypes.cast(rot, c_void_p), 5, None, 0, (c_byte * 16)(*range(1, 17)))
-g = Regler(sizeof(Regler), 2, 0, 2, 0, 0, 0, 0)       # FULL henting, fylt på forhånd av oss
+g = Regler(sizeof(Regler), 2, 0, 3, 0, 0, 0, 0)       # FULL henting, og mappa er alltid ferdig fylt av oss
 krev(cf.CfRegisterSyncRoot(c_wchar_p(str(mappe)), byref(r), byref(g), 1), "CfRegisterSyncRoot")
 
 

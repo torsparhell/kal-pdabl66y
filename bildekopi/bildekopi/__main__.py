@@ -79,9 +79,12 @@ class Kjoring:
             lager.info("kontrollert", time.time())
             logg(f"Kontrollerte {sett} kopier mot avtrykket. {skadd} skadet eller borte" + (", hentes på nytt hvis de finnes i iCloud" if skadd else ""))
 
-        self.mappe = kilde.finn(o.kilde)
-        self._frigjor_ventende()
-        funnet = dict(kilde.filer(self.mappe))
+        try:
+            self.mappe = kilde.finn(o.kilde)
+            self._frigjor_ventende()
+            funnet = dict(kilde.filer(self.mappe))
+        except OSError as e:                     # iCloud svarer ikke: en halv liste skal aldri telle som at resten er slettet
+            raise Feil("icloud", f"iCloud-mappa lot seg ikke lese ({type(e).__name__} {getattr(e, 'winerror', None) or e.errno})")
         self.status["icloud"] = len(funnet)
         if not funnet:
             raise Feil("tom", "iCloud-mappa er tom")

@@ -9,7 +9,7 @@ $ProgressPreference = "SilentlyContinue"
 $pyUrl = "https://www.python.org/ftp/python/3.14.11/python-3.14.11-embed-amd64.zip"
 $pySha = "52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964"
 $pakkeUrl = "https://github.com/torsparhell/kal-pdabl66y/releases/download/bildekopi/bildekopi-1.0.0.zip"
-$pakkeSha = "0af2fa215f06d419bfe7e73559aaab4baff6ee1db5114fb5132c9c026bd70bc7"
+$pakkeSha = "c4b51fc77cb6b8432adec1506cdea5ab2e8b1c23133abb40156486ad66a8a4f8"
 $jobb = "Bildekopi"
 
 # Annen mappe: sett $env:BILDEKOPI_MAPPE først. Aldri på C: (Tor)
