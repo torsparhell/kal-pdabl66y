@@ -8,6 +8,7 @@ Alt her er antall, tider og koder i loggen: aldri navn, tekst eller numre.
 import json
 import random
 import re
+import socket
 import time
 import urllib.error
 import urllib.parse
@@ -46,6 +47,15 @@ class Beeper:
         if not token:
             raise Feil("logg-inn", "Mangler nøkkelen til Beeper")
         self.adresse, self._token, self.logg = adresse.rstrip("/"), token, logg
+        self._vert = u.netloc
+        if u.hostname == "localhost":       # Windows bruker to sekunder på å gi opp feil adresse, hver gang: finn den riktige én gang
+            for ip, i_adressen in (("127.0.0.1", "127.0.0.1"), ("::1", "[::1]")):
+                try:
+                    socket.create_connection((ip, u.port or 80), 3).close()
+                    self.adresse = f"http://{i_adressen}:{u.port or 80}"
+                    break
+                except OSError:
+                    pass
         # Uten proxy og uten videresending: nøkkelen går bare til Beeper
         self._apner = urllib.request.build_opener(urllib.request.ProxyHandler({}), _IngenVideresending)
 
@@ -54,7 +64,7 @@ class Beeper:
         if not STIER.fullmatch(sti):
             raise RuntimeError("Ikke en adresse kopien har lov til å lese")
         q = urllib.parse.urlencode({k: v for k, v in felt.items() if v is not None})
-        r = urllib.request.Request(self.adresse + sti + ("?" + q if q else ""), headers={"Authorization": "Bearer " + self._token}, method="GET")
+        r = urllib.request.Request(self.adresse + sti + ("?" + q if q else ""), headers={"Authorization": "Bearer " + self._token, "Host": self._vert}, method="GET")
         for forsok in range(5):
             try:
                 with self._apner.open(r, timeout=60) as s:
