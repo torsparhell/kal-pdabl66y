@@ -6,9 +6,10 @@ const REPO = "torsparhell/venneapper", WF = "venner-claude.yml";
 const VENNER = "https://tyqpzkyvofvjehxpqbqe.supabase.co", PUB = "sb_publishable_vhH0hhY6U6JJKbpv9Gj22Q_3gOi_1qg";
 let sist = 0;
 const ut = (s: string, k = 200) => new Response(JSON.stringify({ svar: s }), { status: k, headers: { "Content-Type": "application/json" } });
+const HODE = { Authorization: `Bearer ${Deno.env.get("GITHUB_DISPATCH_TOKEN") ?? ""}`, Accept: "application/vnd.github+json", "User-Agent": "venner-start", "X-GitHub-Api-Version": "2022-11-28" };
 const gh = (sti: string, init: RequestInit = {}) => fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${WF}/${sti}`, {
   ...init, signal: AbortSignal.timeout(10_000),
-  headers: { Authorization: `Bearer ${Deno.env.get("GITHUB_DISPATCH_TOKEN") ?? ""}`, Accept: "application/vnd.github+json", "User-Agent": "venner-start", "X-GitHub-Api-Version": "2022-11-28" },
+  headers: HODE,
 });
 Deno.serve(async (req) => {
   if (req.method !== "POST") return ut("nei", 405);
@@ -19,7 +20,13 @@ Deno.serve(async (req) => {
     sist = Date.now();
     const r = await gh("runs?per_page=5");
     if (!r.ok) { console.error("GitHub", r.status); return ut(`GitHub svarte ${r.status}`, 502); }
-    if (((await r.json()).workflow_runs ?? []).some((x: { status: string }) => x.status !== "completed")) return ut("i gang");
+    const aktive = (((await r.json()).workflow_runs ?? []) as { id: number; status: string; created_at: string }[]).filter((x) => x.status !== "completed");
+    // Slås PC-en av midt i et bygg, venter jobben på den i et døgn. Etter tre timer har databasen alt gitt ønsket tilbake til køen, så da
+    // avbrytes kjøringen. Den neste velger GitHub når PC-en er av.
+    const henger = aktive.filter((x) => Date.now() - Date.parse(x.created_at) > 3.2 * 36e5);
+    for (const x of henger) await fetch(`https://api.github.com/repos/${REPO}/actions/runs/${x.id}/cancel`, { method: "POST", signal: AbortSignal.timeout(10_000), headers: HODE }).then((c) => c.body?.cancel());
+    if (henger.length) return ut("avbrøt en kjøring som hang");
+    if (aktive.length) return ut("i gang");
     const d = await gh("dispatches", { method: "POST", body: JSON.stringify({ ref: "main" }) });
     if (!d.ok) { console.error("start", d.status); return ut(`GitHub svarte ${d.status}`, 502); }
     return ut("startet");
