@@ -2050,4 +2050,34 @@ class Funksjonstester {
         assertEquals(2, d.rekke(uke, n))
         assertEquals(n, LocalDate.of(2026, 12, 28).plusDays(6))
     }
+
+    /** Fast oppgave «husarb 20m» øverst i Min dag: 1 poeng per trykk, teller per dag, ikke i statistikk, ikke et mål. */
+    @Test
+    fun husarb20m_boksOverst_ettPoengPerTrykk_telleren_nullstillesHverDag_ikkeIStatistikkEllerMaal() {
+        val i = LocalDate.now()
+        Lager.erstatt(ctx, Data())
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        // Tomtilstand: boksen står ved siden av Vann og Kaffe og viser 0.
+        assertTrue(finnes("Vann")); assertTrue(finnes("Kaffe"))
+        assertTrue(rule.onAllNodes(hasContentDescription("husarb 20m, 0 i dag")).fetchSemanticsNodes().isNotEmpty())
+        // Trykk to ganger: telleren går opp, og hvert trykk gir 1 poeng (daglige og langtids).
+        trykkBeskrivelse("husarb 20m, 0 i dag")
+        assertEquals(1, data().husarbAntall(i)); assertEquals(1, data().dagPoeng(i)); assertEquals(1, data().langPoeng())
+        trykkBeskrivelse("husarb 20m, 1 i dag")
+        assertEquals(2, data().husarbAntall(i)); assertEquals(2, data().dagPoeng(i)); assertEquals(2, data().langPoeng())
+        assertTrue(rule.onAllNodes(hasContentDescription("husarb 20m, 2 i dag")).fetchSemanticsNodes().isNotEmpty())
+        // Langt trykk tar bort ett trykk og poenget.
+        rule.onNode(hasContentDescription("husarb 20m, 2 i dag")).performTouchInput { longClick() }; rule.waitForIdle()
+        assertEquals(1, data().husarbAntall(i)); assertEquals(1, data().langPoeng())
+        // Ikke en vane, ikke et mål: ingenting nytt i vaner eller mål (dermed heller ikke i statistikken).
+        assertTrue(data().vaner.isEmpty()); assertTrue(data().maal.isEmpty()); assertTrue(data().maalDag.isEmpty())
+        // Lagres og leses inn igjen (omstart), og i går er uberørt: en ny dag starter på 0, poengene fra i går består.
+        roter()
+        assertTrue(rule.onAllNodes(hasContentDescription("husarb 20m, 1 i dag")).fetchSemanticsNodes().isNotEmpty())
+        husarbTell(ctx, i.minusDays(1), 1)
+        assertEquals(1, data().husarbAntall(i)); assertEquals("Neste dag starter på 0", 0, data().husarbAntall(i.plusDays(1)))
+        assertEquals(2, data().langPoeng())
+        assertEquals(1, data().dagPoeng(i))
+    }
 }

@@ -1,5 +1,14 @@
 [
   {
+    "versjon": "0.9.18",
+    "dato": "2026-12-23",
+    "punkter": [
+      "Ny boks øverst i Min dag, ved siden av Vann og Kaffe: «husarb 20m». Hvert trykk gir 1 poeng.",
+      "Boksen viser hvor mange ganger du har trykket i dag, og starter på 0 hver dag. Hold inne for å trekke fra ett trykk.",
+      "Den er ikke et av dagens mål og kommer ikke med i statistikken. Får ikke boksene plass, kan raden sveipes sidelengs."
+    ]
+  },
+  {
     "versjon": "0.9.17",
     "dato": "2026-12-23",
     "punkter": [

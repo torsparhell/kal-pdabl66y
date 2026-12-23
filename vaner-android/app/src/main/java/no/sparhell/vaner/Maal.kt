@@ -4,6 +4,8 @@ package no.sparhell.vaner
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
@@ -117,6 +119,21 @@ fun tellVannKaffe(ctx: android.content.Context, @Suppress("UNUSED_PARAMETER") vi
     Lager.settVerdi(ctx, v.id, dato, (d.antall(v, dato) + delta).coerceIn(0, 99))
 }
 
+/** Fast teller-boks øverst i Min dag: hvert trykk gir 1 poeng (daglige og langtids), telleren starter på 0 hver dag.
+ *  Hvert trykk er en egen poengpost «h:<dato>:<nr>» i [Data.poeng] – følger synken mellom telefonene, og er verken vane eller mål, så den kommer ikke i statistikken. */
+const val HUSARB_NAVN = "husarb 20m"
+fun Data.husarbAntall(dato: LocalDate): Int = poeng.keys.count { it.startsWith("h:$dato:") }
+
+fun husarbTell(ctx: android.content.Context, dato: LocalDate, delta: Int) {
+    Lager.endre(ctx) { d ->
+        val n = d.husarbAntall(dato)
+        val p = d.poeng.toMutableMap()
+        if (delta > 0) p["h:$dato:${n + 1}"] = Poeng(dato, 1, "gjort", HUSARB_NAVN)
+        else if (n > 0) p.remove("h:$dato:$n")
+        d.copy(poeng = p)
+    }
+}
+
 /** Raden øverst i Min dag: dagens tre mål pluss Vann og Kaffe, fem bokser ved siden av hverandre. */
 @Composable
 fun MaalRad(d: Data, dato: LocalDate, onVelg: () -> Unit, onMaal: () -> Unit) {
@@ -128,23 +145,29 @@ fun MaalRad(d: Data, dato: LocalDate, onVelg: () -> Unit, onMaal: () -> Unit) {
             Text("Dagens mål", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
             TextButton(onClick = onMaal) { Text("Mine mål ›") }
         }
-        Row(Modifier.fillMaxWidth().height(84.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // Seks bokser: får de ikke plass på bredden, sveipes raden sidelengs.
+        val bredde = maxOf((maxWidth - 30.dp) / 6, 62.dp)
+        Row(Modifier.fillMaxWidth().height(84.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for (i in 0 until MAAL_PER_DAG) {
                 val m = valgte.getOrNull(i)
                 if (m == null) {
-                    Boks(Modifier.weight(1f), "Velg", "Velg mål", false, onClick = onVelg)
+                    Boks(Modifier.width(bredde), "Velg", "Velg mål", false, onClick = onVelg)
                 } else {
                     val gjort = d.maalGjort(m, dato)
-                    Boks(Modifier.weight(1f), m.navn, "Mål ${m.navn}", gjort, enabled = !fremtid, klikk = if (gjort) "Fjern avkryssing" else "Kryss av") {
+                    Boks(Modifier.width(bredde), m.navn, "Mål ${m.navn}", gjort, enabled = !fremtid, klikk = if (gjort) "Fjern avkryssing" else "Kryss av") {
                         Lager.krysMaal(ctx, dato, m.id)
                     }
                 }
             }
             val vann = d.vannVane(); val kaffe = d.kaffeVane()
-            TellBoks(Modifier.weight(1f), "Vann", vann?.let { d.antall(it, dato) } ?: 0, !fremtid,
+            TellBoks(Modifier.width(bredde), "Vann", vann?.let { d.antall(it, dato) } ?: 0, !fremtid,
                 { tellVannKaffe(ctx, d, false, dato, 1) }, { tellVannKaffe(ctx, d, false, dato, -1) })
-            TellBoks(Modifier.weight(1f), "Kaffe", kaffe?.let { d.antall(it, dato) } ?: 0, !fremtid,
+            TellBoks(Modifier.width(bredde), "Kaffe", kaffe?.let { d.antall(it, dato) } ?: 0, !fremtid,
                 { tellVannKaffe(ctx, d, true, dato, 1) }, { tellVannKaffe(ctx, d, true, dato, -1) })
+            TellBoks(Modifier.width(bredde), HUSARB_NAVN, d.husarbAntall(dato), !fremtid,
+                { husarbTell(ctx, dato, 1) }, { husarbTell(ctx, dato, -1) }, maxLinjer = 2)
+        }
         }
     }
 }
@@ -165,7 +188,7 @@ private fun Boks(modifier: Modifier, tekst: String, beskrivelse: String, gjort: 
 }
 
 @Composable
-private fun TellBoks(modifier: Modifier, navn: String, antall: Int, enabled: Boolean, onPluss: () -> Unit, onMinus: () -> Unit) {
+private fun TellBoks(modifier: Modifier, navn: String, antall: Int, enabled: Boolean, onPluss: () -> Unit, onMinus: () -> Unit, maxLinjer: Int = 1) {
     Surface(
         shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.secondaryContainer,
         modifier = modifier.fillMaxHeight().semantics { contentDescription = "$navn, $antall i dag" }
@@ -173,7 +196,7 @@ private fun TellBoks(modifier: Modifier, navn: String, antall: Int, enabled: Boo
     ) {
         Column(Modifier.fillMaxSize().padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Text("$antall", style = MaterialTheme.typography.titleLarge)
-            Text(navn, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+            Text(navn, style = MaterialTheme.typography.labelMedium, maxLines = maxLinjer, textAlign = TextAlign.Center)
         }
     }
 }
