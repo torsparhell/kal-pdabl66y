@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Laget av trening/ny-app/ikon.py av tegningen hun valgte. Endres ikke for hånd. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="66" android:viewportHeight="66">
+    <group android:translateX="-21" android:translateY="-21">
+        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M26,44.7L38,30L44.7,38L43.1,55.9L50,50L72.6,27.4L82,64.7L66,80.6L43.4,80.6L32.7,64.7L35.4,39.4ZM36.2,37.4L36.4,38.3L37.1,39L38,39.2L39,39L39.6,38.3L39.9,37.4L39.6,36.4L39,35.8L38,35.5L37.1,35.8L36.4,36.4Z" />
+    </group>
+</vector>
