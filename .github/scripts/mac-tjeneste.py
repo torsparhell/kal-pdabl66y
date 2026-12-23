@@ -14,7 +14,7 @@ Kjøres som et steg i prøvebyggene på Macen. En tjeneste som er lastet uten pr
 import os, subprocess, sys, time
 
 FORAN = "actions.runner.torsparhell-kal-pdabl66y."
-MAPPER = {"torsmbp": "actions-runner", "torsmbp-2": "actions-runner-2"}
+MAPPER = {"torsmbp": "actions-runner", "torsmbp-2": "actions-runner-2", "torsmbp-3": "actions-runner-3"}
 
 
 def hjelp(navn):
