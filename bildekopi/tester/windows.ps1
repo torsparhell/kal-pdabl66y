@@ -73,7 +73,7 @@ Krev ((Get-FileHash $s.FullName).Hash -eq (Get-FileHash "$prove\fasit.JPG").Hash
 
 Write-Host "== Lange stier og samme navn"
 $dyp = "\\?\$kilde\" + (("m" * 60 + "\") * 5); [IO.Directory]::CreateDirectory($dyp) | Out-Null
-[IO.File]::WriteAllBytes("$dyp\IMG_0000.JPG", [IO.File]::ReadAllBytes("$kilde\IMG_0000.JPG") + [byte]3)
+[IO.File]::WriteAllBytes("$($dyp)IMG_0000.JPG", [IO.File]::ReadAllBytes("$kilde\IMG_0000.JPG") + [byte]3)
 Kopier
 Krev ($kode -eq 0 -and (Antall "$rot\bilder") -eq 63 -and (Get-ChildItem "$rot\bilder" -Recurse -Filter "IMG_0000 (2).JPG")) "sti over 260 tegn, og samme navn får eget navn"
 
