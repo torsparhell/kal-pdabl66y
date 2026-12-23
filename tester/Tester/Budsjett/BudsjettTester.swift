@@ -67,7 +67,8 @@ final class FordelingTester: XCTestCase {
         XCTAssertEqual([k(o, "a").fordelt, o.klar_til_fordeling], [100, 1000])
     }
 
-    func testNyKategoriFlytterForbruketBareIRiktigMaaned() {
+    func testNyKategoriFlytterForbruketBareIRiktigMaaned() throws {
+        try krevLesbareFiler()
         Mellomlager.lagreAlle([trans("1", -200, "a"), trans("2", -50, "a", dato: "2026-11-30"), trans("3", -10, nil)])
         var o = oversikt(kategori("a", fordelt: 300, brukt: 200), kategori("b", fordelt: 100))
         let e = op("sett_kategori", ["ids": ["1", "2", "3"], "kategori_id": "b"], maned: nil, gamle: ["1": "a", "2": "a", "3": ""])
@@ -82,7 +83,8 @@ final class FordelingTester: XCTestCase {
         XCTAssertEqual(k(igjen, "b").tilgjengelig, -110)
     }
 
-    func testLagretVirkerOgsaaEtterUtlogging() {
+    func testLagretVirkerOgsaaEtterUtlogging() throws {
+        try krevLesbareFiler()
         Mellomlager.slettAlt()
         Mellomlager.lagreAlle([trans("1", -200, "a")])
         XCTAssertEqual(Mellomlager.alleTransaksjoner().count, 1)
@@ -147,7 +149,8 @@ final class BudsjettKoTester: XCTestCase {
     /// Uten kallene som bare leser
     var endringer: [String] { FalsktNett.kall.map(\.url.lastPathComponent).filter { !Mellomlager.lese.contains($0) } }
 
-    func testUtenNettRegnesDetMedEnGangOgSendesSenere() async {
+    func testUtenNettRegnesDetMedEnGangOgSendesSenere() async throws {
+        try krevLesbareFiler()
         await s.fordel("a", 300)
         XCTAssertEqual(s.ko.map(\.handling), ["fordel"])
         XCTAssertEqual(s.oversikt?.klar_til_fordeling, 800)
@@ -211,7 +214,8 @@ final class BudsjettKoTester: XCTestCase {
     }
 
     /// ⌘Q på Mac: det som er skrevet i et skjema, ligger i køen på disk (kontroll 2026-12-22-slutt-apper-3)
-    func testAvslutningLeggerMaaletIKoen() {
+    func testAvslutningLeggerMaaletIKoen() throws {
+        try krevLesbareFiler()
         Store.avslutter = true; defer { Store.avslutter = false }
         s.sendNy("langtidsmal_lagre", ["navn": "Ferie"])
         XCTAssertEqual(BudsjettKo.les().map(\.handling), ["langtidsmal_lagre"])
@@ -245,3 +249,13 @@ final class BudsjettKoTester: XCTestCase {
 }
 
 private typealias UserDefaults = BudsjettKjerne.UserDefaults
+
+/// Appen lagrer med «complete unless open». Er byggemaskinen låst, kan filene skrives, men ikke leses igjen
+/// (NSCocoaErrorDomain 257), og testene av lageret og køen sier da ingenting om koden. De hoppes over (23.12.2026).
+func krevLesbareFiler() throws {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent("laast-proeve-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: url) }
+    try Data("x".utf8).write(to: url, options: [.atomic, .completeFileProtectionUnlessOpen])
+    do { _ = try Data(contentsOf: url) }
+    catch { throw XCTSkip("Maskinen er låst: beskyttede filer kan ikke leses") }
+}
