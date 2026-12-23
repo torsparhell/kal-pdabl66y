@@ -376,4 +376,4 @@ Samtalen starter med «Dette er en påminnelse om følgende gjøremål:» og gå
 Navnet på anropsskjermen har det viktigste først, høyst fire ord («Skoop før du drar»); Haiku lager det (`tasks.ringtittel`).
 
 ## Ring meg: navn og lyd (Tor 24.12.2026)
-Anropsskjermen heter «Gjøremål: …» (Siri kutter starten). Samtalen går i headsettet når det er koblet til (`felles/Ring`, gjelder også Handle).
+Anropsskjermen heter «Husk: …» (Siri kutter starten). Samtalen går i headsettet når det er koblet til (`felles/Ring`, gjelder også Handle).
