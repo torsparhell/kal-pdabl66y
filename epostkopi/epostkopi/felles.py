@@ -50,11 +50,37 @@ class Oppsett:
         p = Path(self.data.get(felt) or standard)
         return p if p.is_absolute() else self.fil.parent / p
 
+    def lagre(self):
+        """Hele fila eller ingenting."""
+        ny = self.fil.with_suffix(".ny")
+        ny.write_text(json.dumps(self.data, indent=2, ensure_ascii=False), "utf-8")
+        os.replace(ny, self.fil)
+
     def konto(self, navn):
         for k in self.kontoer:
             if k["navn"] == navn:
                 return k
         raise Feil("feil", f"Fant ingen konto som heter {navn} i oppsett.json")
+
+
+MAL_FOER_1_3 = ("gmail", "sparhell")      # kontoene i malen før oppsettfila husket hvilke den hadde fått tilbud om
+
+
+def ta_med_nye_kontoer(data, mal):
+    """Legger kontoer som er kommet til i malen, inn i et oppsett som finnes fra før. Alt annet i oppsettet står urørt.
+    «malkontoer» husker dem som alt er lagt til, så en konto Tor har tatt bort, ikke kommer tilbake.
+    "nyeKontoer": false slår det av (prøveoppsettene). Svarer med om oppsettet er endret."""
+    if data.get("nyeKontoer") is False:
+        return False
+    kjente = data.get("malkontoer", list(MAL_FOER_1_3))
+    kontoer = data.setdefault("kontoer", [])
+    navn, adresser = {k.get("navn") for k in kontoer}, {str(k.get("bruker", "")).lower() for k in kontoer}
+    nye = [k for k in mal["kontoer"] if k["navn"] not in kjente and k["navn"] not in navn and k["bruker"].lower() not in adresser]
+    kontoer += nye
+    alle = list(dict.fromkeys([*kjente, *(k["navn"] for k in mal["kontoer"])]))
+    endret = bool(nye) or alle != data.get("malkontoer")
+    data["malkontoer"] = alle
+    return endret
 
 
 class Logg:

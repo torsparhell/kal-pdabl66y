@@ -195,8 +195,8 @@ class Sok:
     def lukk(self):
         self.db.close()
 
-    def finn(self, q, maks=50, for_rad=None, konto=None, tid=3.0, vedlegg=True, ikke="", etter=None, foer=None, har=False):
-        """Nyeste først. `etter` og `foer`: sekunder (fra og med, og før). `har`: bare e-poster med vedlegg.
+    def finn(self, q, maks=50, for_rad=None, kontoer=None, tid=3.0, vedlegg=True, ikke="", etter=None, foer=None, har=False):
+        """Nyeste først. `kontoer`: bare disse (navnene i oppsettet). `etter` og `foer`: sekunder (fra og med, og før). `har`: bare e-poster med vedlegg.
         Går tiden ut, gis det som er funnet, med «ufullstendig»."""
         start = time.monotonic()
         uttrykk = tolk(q, ikke, vedlegg)
@@ -216,7 +216,7 @@ class Sok:
                     ut["ufullstendig"], ut["neste"] = True, str(forrige)
                     break
                 p = self.db.execute("select melding, konto, message_id, dato, fra, emne, vedlegg, tekst from post where rad=?", (rad,)).fetchone()
-                if not p or konto and p[1] != konto or har and not p[6]:
+                if not p or kontoer and p[1] not in kontoer or har and not p[6]:
                     continue
                 nokkel = p[2] or f"kopi:{p[1]}:{p[0]}"
                 if nokkel not in treff and len(treff) == maks:

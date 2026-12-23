@@ -1,4 +1,4 @@
-# E-postkopi på Windows (Tor 22.12.2026): lokal, bare lesende kopi av de private e-postene.
+# E-postkopi på Windows (Tor 22.12.2026): lokal, bare lesende kopi av e-postene, også foreningens (23.12.2026).
 # Kjør i PowerShell:  irm https://raw.githubusercontent.com/torsparhell/kal-pdabl66y/main/epostkopi/windows/installer.ps1 | iex
 # Dette er bare det tynne laget for Windows: mappa med tilganger, Python, den daglige jobben og innloggingen.
 # Søket til Brev, over Tailscale:  $env:EPOSTKOPI_VALG="sok"; irm <samme adresse> | iex
@@ -31,7 +31,7 @@ if (-not $installert -and (Test-Path -LiteralPath $rot) -and (Get-ChildItem -Lit
 }
 $valg = if ($env:EPOSTKOPI_VALG) { $env:EPOSTKOPI_VALG } elseif (-not $installert) { "1" } else {
   Write-Host "E-postkopien er installert fra før. Hva vil du gjøre?"
-  Write-Host "  1  Oppdatere programmet (kopien og innloggingen beholdes)"
+  Write-Host "  1  Oppdatere programmet (kopien og innloggingene beholdes; bare nye kontoer må logges inn)"
   Write-Host "  2  Logge inn på nytt (for eksempel etter nytt passord)"
   Write-Host "  3  Avinstallere"
   Read-Host "Skriv 1, 2 eller 3"
@@ -133,7 +133,7 @@ if ($LASTEXITCODE -ne 0) { throw "Programmet starter ikke. Si fra til Claude." }
 # ---- Innloggingen. Passord skrives rett inn i programmet, som krypterer dem med Windows ----
 foreach ($k in $kontoer) {
   if ($valg -ne "2") { & $py -m epostkopi --oppsett $oppsett er-logget-inn $k; if ($LASTEXITCODE -eq 0) { continue } }
-  if ($prove) { & $py "$prove\logg-inn.py" $rot; if ($LASTEXITCODE -ne 0) { throw "Prøveinnloggingen feilet" }; continue }
+  if ($prove) { & $py "$prove\logg-inn.py" $rot $k; if ($LASTEXITCODE -ne 0) { throw "Prøveinnloggingen feilet" }; continue }
   while ($true) {
     & $py -m epostkopi --oppsett $oppsett logg-inn $k
     if ($LASTEXITCODE -eq 0) { break }

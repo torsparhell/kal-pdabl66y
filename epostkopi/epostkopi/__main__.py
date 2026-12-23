@@ -1,6 +1,6 @@
 """python -m epostkopi --oppsett <fil> <kommando>
 
-  lag-oppsett        lager oppsett.json fra malen hvis den ikke finnes
+  lag-oppsett        lager oppsett.json fra malen, eller legger kontoer som er nye i malen, til i den som finnes
   logg-inn <konto>   Google i nettleseren, eller passordet til en IMAP-konto
   google-klient <fil>  bruk en egen skrivebordsklient fra Google Cloud (fila derfra)
   hent               henter alt nytt fra alle kontoene, kontrollerer og melder fra (den daglige jobben)
@@ -42,6 +42,8 @@ def hent(o, logg):
             for k in o.kontoer:
                 r = {"konto": k["navn"], "kode": "feil", "mangler": None}
                 start = time.monotonic()
+                if o.indeks and _logget_inn(nokler, k["navn"]) and not lager.antall(k["navn"])[0]:
+                    _bygg_indeks(o, logg)       # en ny konto kan ta timer: det som alt er hentet, skal kunne søkes i så lenge
                 try:
                     if k["type"] == "gmail":
                         r["server"], r["mangler"], r["nye"] = google.hent(k, nokler.les(k["navn"]), lager, logg, brems, google.klient(o, nokler), o.samtidige)
@@ -69,6 +71,20 @@ def hent(o, logg):
         if o.indeks:
             indeks.bygg(o.datamappe, logg)
     return 0 if all(r["kode"] == "ok" for r in resultater) else 1
+
+
+def _logget_inn(nokler, navn):
+    try:
+        return bool(nokler.les(navn))
+    except Feil:
+        return False
+
+
+def _bygg_indeks(o, logg):
+    try:
+        indeks.bygg(o.datamappe, logg)
+    except Exception as e:      # hentingen er viktigst; indeksen prøves igjen når alt er hentet
+        logg(f"Søk: indeksen ble ikke bygget nå ({type(e).__name__}, {_sted(e)})")
 
 
 def _sted(e):
@@ -129,11 +145,14 @@ def main(argv=None):
             s.reconfigure(encoding="utf-8", errors="replace")
     try:
         if v.kommando == "lag-oppsett":
-            fil = Path(v.oppsett)
+            fil, mal = Path(v.oppsett), importlib.resources.files(__package__).joinpath("mal.json").read_text("utf-8")
             if not fil.exists():
-                fil.write_text(importlib.resources.files(__package__).joinpath("mal.json").read_text("utf-8"), "utf-8")
+                fil.write_text(mal, "utf-8")
         o = felles.Oppsett(v.oppsett)
         if v.kommando == "lag-oppsett":
+            if felles.ta_med_nye_kontoer(o.data, json.loads(mal)):
+                o.lagre()
+                o = felles.Oppsett(v.oppsett)
             for m in (o.datamappe, o.nokkelmappe, o.loggmappe):
                 m.mkdir(parents=True, exist_ok=True)
             print("\n".join(k["navn"] for k in o.kontoer))
@@ -152,7 +171,7 @@ def main(argv=None):
             return 0 if Nokler(o.nokkelmappe).les(*v.resten[:1]) else 1
         elif v.kommando == "slaa-paa-indeks":
             o.data["indeks"] = True
-            o.fil.write_text(json.dumps(o.data, indent=2, ensure_ascii=False), "utf-8")
+            o.lagre()
         elif v.kommando == "koble-vakt":
             vakt.registrer(o, Nokler(o.nokkelmappe))
             print("Vakta er koblet til.")

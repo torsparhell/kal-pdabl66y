@@ -15,7 +15,7 @@ New-SmbShare -Name Arbeidsdisk -Path F:\ -FullAccess Everyone | Out-Null
 $prove = "C:\prove"; New-Item -ItemType Directory $prove | Out-Null
 $env:PYTHONUTF8 = "1"
 python "$her\bygg_pakke.py" "$prove\epostkopi.zip"
-@{ minsteLedigGB = 0; maksMbit = 0; indeks = $true; googleKlient = "x"; tjeneste = @{ port = 8765 }; kontoer = @(
+@{ minsteLedigGB = 0; maksMbit = 0; indeks = $true; nyeKontoer = $false; googleKlient = "x"; tjeneste = @{ port = 8765 }; kontoer = @(
     @{ navn = "sparhell"; type = "imap"; bruker = "ola@example.com"; tjener = "127.0.0.1"; port = 10143; tls = $false },
     @{ navn = "gmail"; type = "gmail"; bruker = "ola@gmail.example"; proveserver = 10144 }) } | ConvertTo-Json -Depth 5 |
   ForEach-Object { [IO.File]::WriteAllText("$prove\oppsett.json", $_) }
@@ -23,8 +23,8 @@ python "$her\bygg_pakke.py" "$prove\epostkopi.zip"
 import sys
 from epostkopi.hemmelig import Nokler
 n = Nokler(sys.argv[1] + '/nokler')
-n.lagre('sparhell', 'hemmelig')
-n.lagre('gmail', 'fornyer-1')
+for navn in sys.argv[2:] or ('sparhell', 'gmail'):
+    n.lagre(navn, 'hemmelig' if navn == 'sparhell' else 'fornyer-1')
 "@ | Set-Content -Encoding ASCII "$prove\logg-inn.py"
 $env:PYTHONPATH = $her
 $server = Start-Process python -ArgumentList "-m tester.proveserver 10143 10144" -WorkingDirectory $her -PassThru -WindowStyle Hidden
@@ -159,12 +159,53 @@ New-Item -ItemType Directory flytt | Out-Null
 Get-Process python, pythonw | Where-Object { $_.Path -like "$rot*" } | Stop-Process -Force; Start-Sleep 1
 Copy-Item -Recurse "$rot\data" flytt\data; Copy-Item "$prove\oppsett.json", "$prove\logg-inn.py" flytt\
 
+Write-Host "== Oppgradering der en konto er ny i malen (som kasserer i 1.3.0)"
+@"
+import json, sys, zipfile
+prove, rot = sys.argv[1:]
+fra, til = zipfile.ZipFile(prove + '/epostkopi.zip'), prove + '/ny.zip'
+with zipfile.ZipFile(til, 'w') as z:
+    for n in fra.namelist():
+        b = fra.read(n)
+        if n == 'epostkopi/mal.json':
+            m = json.loads(b)
+            m['kontoer'] = m['kontoer'][:2] + [{'navn': 'forening', 'type': 'gmail', 'bruker': 'styret@example.com', 'proveserver': 10144}]
+            b = json.dumps(m).encode()
+        z.writestr(n, b)
+fra.close()
+fil = rot + '/oppsett.json'
+d = json.load(open(fil, encoding='utf-8-sig'))
+del d['nyeKontoer']
+d['maksMbit'] = 77
+json.dump(d, open(fil, 'w', encoding='utf-8'))
+"@ | Set-Content -Encoding ASCII "$prove\ny.py"
+& $py "$prove\ny.py" $prove $rot
+Krev ($LASTEXITCODE -eq 0) "pakke med en konto til er laget"
+Copy-Item "$prove\epostkopi.zip" "$prove\gammel.zip"; Copy-Item -Force "$prove\ny.zip" "$prove\epostkopi.zip"
+$for = "gmail", "sparhell" | ForEach-Object { (Get-Item "$rot\nokler\$_.dpapi").LastWriteTimeUtc.Ticks }
+Installer "1"
+$etter = "gmail", "sparhell" | ForEach-Object { (Get-Item "$rot\nokler\$_.dpapi").LastWriteTimeUtc.Ticks }
+Krev ((Test-Path "$rot\nokler\forening.dpapi") -and "$for" -eq "$etter") "bare den nye kontoen ble logget inn"
+$d = Get-Content -Raw -Encoding UTF8 "$rot\oppsett.json" | ConvertFrom-Json
+Krev (($d.kontoer.navn -join " ") -eq "sparhell gmail forening" -and $d.maksMbit -eq 77) "kontoen er lagt til, og resten av oppsettet står"
+foreach ($i in 1..60) { if (Select-String -Path "$rot\logg\logg.txt" -Pattern "forening: ok" -Quiet) { break }; Start-Sleep 1 }
+if (-not (Select-String -Path "$rot\logg\logg.txt" -Pattern "forening: ok" -Quiet)) {
+  Write-Host "::warning::Jobben startet ikke av seg selv etter oppgraderingen. Kjører samme kommando direkte."
+  & $py -m epostkopi --oppsett "$rot\oppsett.json" hent
+}
+Krev (@(Get-ChildItem "$rot\data" -Recurse -Filter *.eml).Count -eq 49 -and @(Get-ChildItem "$rot\data\forening" -Recurse -Filter *.eml).Count -eq 22) "bare den nye kontoen er hentet, resten er ikke doblet"
+foreach ($i in 1..30) { $s = Invoke-RestMethod "http://127.0.0.1:8765/sok?q=vinn" -Headers @{ Authorization = "Bearer $n" }; if (@($s.treff[0].steder).Count -eq 2) { break }; Start-Sleep 1 }
+Krev (@($s.treff).Count -eq 1 -and (($s.treff[0].steder.konto | Sort-Object) -join " ") -eq "forening gmail") "søket går igjen og finner e-posten i begge kontoene, som ett treff"
+$s = Invoke-RestMethod "http://127.0.0.1:8765/sok" -Method Post -Body '{"q":"vinn","kontoer":"styret@example.com"}' -Headers @{ Authorization = "Bearer $n" }
+Krev (@($s.treff).Count -eq 1 -and $s.treff[0].konto -eq "forening") "søket kan holdes til den nye kontoen"
+Copy-Item -Force "$prove\gammel.zip" "$prove\epostkopi.zip"
+
 Write-Host "== Avinstallering"
 Installer "3"
 Krev (-not (Get-ScheduledTask "E-postkopi*" -ErrorAction SilentlyContinue)) "jobbene er borte"
 Krev (-not (Test-Path "$prove\serve.json")) "delingen i Tailscale er tatt bort"
 Krev (-not (Test-Path "$rot\nokler") -and -not (Test-Path "$rot\program")) "programmet og innloggingene er borte"
-Krev (@(Get-ChildItem "$rot\data" -Recurse -Filter *.eml).Count -eq 27) "kopien ligger igjen"
+Krev (@(Get-ChildItem "$rot\data" -Recurse -Filter *.eml).Count -eq 49) "kopien ligger igjen"
 Installer ""
 Krev (Test-Path "$rot\nokler\gmail.dpapi") "kan installeres på nytt over den gamle kopien"
 Stop-Process $server -Force

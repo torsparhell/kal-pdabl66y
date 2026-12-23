@@ -1,5 +1,6 @@
 """python -m unittest discover -s tester -t .   (fra epostkopi/). Bruker aldri nettet, bare oppdiktede e-poster."""
 import csv
+import importlib.resources
 import io
 import json
 import os
@@ -63,7 +64,7 @@ class Grunn(unittest.TestCase):
 
     def skriv_oppsett(self, **ekstra):
         (self.rot / "oppsett.json").write_text(json.dumps({
-            "minsteLedigGB": 0, "maksMbit": 0, "indeks": True, "googleKlient": "x.apps.googleusercontent.com", "kontoer": [
+            "minsteLedigGB": 0, "maksMbit": 0, "indeks": True, "nyeKontoer": False, "googleKlient": "x.apps.googleusercontent.com", "kontoer": [
                 {"navn": "sparhell", "type": "imap", "bruker": "ola@example.com", "tjener": "127.0.0.1",
                  "port": self.imap.server_address[1], "tls": False},
                 {"navn": "gmail", "type": "gmail", "bruker": "ola@gmail.example", "proveserver": self.gmail.server_port}], **ekstra}), "utf-8")
@@ -187,6 +188,123 @@ class Kopi(Grunn):
     def test_rare_hoder(self):
         for raa in (b"", b"Date: tull\r\nSubject: =?utf-8?B?!!?=\r\n\r\nx", b"\xff\xfe\x00", b"Date: Mon, 1 Jan 1900 00:00:00 +0000\r\nFrom: \xe6\r\n\r\n"):
             self.assertEqual(les_hode(raa, 1_600_000_000)[1], 1_600_000_000)
+
+
+class Oppgradering(Grunn):
+    """Oppsettfila på Visning ble laget av 1.0 med to kontoer. Kasserer kom i 1.3 (Tor 23.12.2026)."""
+
+    def setUp(self):
+        super().setUp()
+        self.fil = self.rot / "oppsett.json"
+        self.mal = json.loads(importlib.resources.files("epostkopi").joinpath("mal.json").read_text("utf-8"))
+
+    def gammelt(self, **ekstra):
+        """Som 1.0–1.2 skrev den, med valg Tor kan ha endret"""
+        d = {**self.mal, "kontoer": self.mal["kontoer"][:2], "maksMbit": 80, "indeks": True, "egetFelt": "står", **ekstra}
+        self.fil.write_text(json.dumps(d), "utf-8-sig")       # med BOM, som etter Notisblokk
+        return d
+
+    def navn(self):
+        with mock.patch("builtins.print") as ut:
+            self.assertEqual(self.kjor("lag-oppsett"), 0)
+        navn = ut.call_args.args[0].split("\n")       # det installasjonsskriptet går gjennom
+        self.assertEqual(navn, [k["navn"] for k in self.les()["kontoer"]])
+        return navn
+
+    def les(self):
+        return json.loads(self.fil.read_text("utf-8-sig"))
+
+    def test_ny_konto_kommer_inn_og_resten_staar(self):
+        for_ = self.gammelt()
+        self.assertEqual(self.navn(), ["gmail", "sparhell", "kasserer"])
+        d = self.les()
+        self.assertEqual({k: v for k, v in d.items() if k not in ("kontoer", "malkontoer")}, {k: v for k, v in for_.items() if k != "kontoer"})
+        self.assertEqual(d["kontoer"][:2], for_["kontoer"])
+        self.assertEqual(d["kontoer"][2], self.mal["kontoer"][2])
+        # Bare den nye mangler innlogging
+        self.assertEqual([self.kjor("er-logget-inn", k) for k in ("gmail", "sparhell", "kasserer")], [0, 0, 1])
+        innhold = self.fil.read_bytes()
+        self.navn()
+        self.assertEqual(self.fil.read_bytes(), innhold, "andre gang endres ingenting")
+        self.assertFalse(list(self.rot.glob("*.ny")))
+
+    def test_konto_som_er_tatt_bort_kommer_ikke_tilbake(self):
+        self.gammelt()
+        self.navn()
+        d = self.les()
+        d["kontoer"] = [k for k in d["kontoer"] if k["navn"] != "kasserer"]
+        self.fil.write_text(json.dumps(d), "utf-8")
+        self.assertEqual(self.navn(), ["gmail", "sparhell"])
+        self.gammelt(kontoer=self.mal["kontoer"][:1])         # sparhell tatt bort før 1.3
+        self.assertEqual(self.navn(), ["gmail", "kasserer"])
+
+    def test_samme_konto_under_annet_navn_legges_ikke_til(self):
+        egen = {**self.mal["kontoer"][2], "navn": "forening", "bruker": self.mal["kontoer"][2]["bruker"].upper()}
+        self.gammelt(kontoer=[egen])
+        self.assertEqual(self.navn(), ["forening"])
+
+    def test_helt_ny_installasjon_og_proveoppsett(self):
+        self.fil.unlink()
+        self.assertEqual(self.navn(), ["gmail", "sparhell", "kasserer"])
+        self.assertEqual(self.les()["malkontoer"], ["gmail", "sparhell", "kasserer"])
+        self.skriv_oppsett()
+        for_ = self.fil.read_bytes()
+        self.assertEqual(self.navn(), ["sparhell", "gmail"])
+        self.assertEqual(self.fil.read_bytes(), for_, "prøveoppsettet får aldri ekte kontoer")
+
+    def test_hele_veien_med_en_tredje_konto(self):
+        """Ikke logget inn: de andre går som før. Logget inn: bare den nye hentes, og søket virker mens den hentes."""
+        self.assertEqual(self.kjor("hent"), 0)
+        d = self.les()
+        d["kontoer"].append({**d["kontoer"][1], "navn": "forening", "bruker": "styret@example.com"})
+        self.fil.write_text(json.dumps(d), "utf-8")
+        sendt = []
+        self.skriv_oppsett(kontoer=d["kontoer"], vakt={"adresse": "http://x", "offentligNokkel": "p"})
+        Nokler(self.rot / "nokler").lagre("vakt", "v" * 43)
+        with mock.patch("epostkopi.vakt._rpc", lambda v, n, d: sendt.append(d["p_status"]) or True):
+            self.assertEqual(self.kjor("hent"), 1)
+        self.assertEqual([(r["konto"], r["kode"]) for r in sendt[0]], [("sparhell", "ok"), ("gmail", "ok"), ("forening", "logg-inn")])
+        self.assertEqual(sendt[0][2]["kopi"], 0)
+        Nokler(self.rot / "nokler").lagre("forening", "fornyer-1")
+        for f in (self.rot / "data").glob("indeks.sqlite*"):      # som når en ny utgave må bygge indeksen på nytt
+            f.unlink()
+        ekte, i_indeksen = google.hent, {}
+
+        def hent(k, *a):
+            s = indeks.Sok(self.rot / "data") if (self.rot / "data/indeks.sqlite").exists() else None
+            i_indeksen[k["navn"]] = s.db.execute("select count(*) from post").fetchone()[0] if s else None
+            if s:
+                s.lukk()
+            return ekte(k, *a)
+        with mock.patch("epostkopi.google.hent", hent):
+            self.assertEqual(self.kjor("hent"), 0)
+        self.assertEqual(i_indeksen, {"gmail": None, "forening": 27})
+        self.assertEqual((len(self.filer("sparhell")), len(self.filer("gmail")), len(self.filer("forening"))), (5, 22, 22))
+
+        s = indeks.Sok(self.rot / "data")
+        self.addCleanup(s.lukk)
+        t = [t for t in s.finn("prøve 3", maks=200)["treff"] if t["messageId"] == "prove-3@example.com"]
+        self.assertEqual(len(t), 1, "samme e-post i tre kontoer er ett treff")
+        self.assertEqual({x["konto"] for x in t[0]["steder"]}, {"sparhell", "gmail", "forening"})
+        bare = s.finn("prøve", maks=200, kontoer={"forening"})["treff"]
+        self.assertEqual({x["konto"] for t in bare for x in t["steder"]}, {"forening"})
+        self.assertEqual(len(bare), 22)
+        # Sidene går opp også når det siles på konto
+        a = s.finn("prøve", maks=8, kontoer={"sparhell"})
+        self.assertEqual([len(a["treff"]), a["neste"]], [5, None])
+        a = s.finn("prøve", maks=8, kontoer={"forening"})
+        b = s.finn("prøve", maks=200, kontoer={"forening"}, for_rad=a["neste"])
+        self.assertEqual([t["messageId"] for t in a["treff"] + b["treff"]], [t["messageId"] for t in bare])
+
+    def test_kontoene_brev_spor_om(self):
+        self.gammelt()
+        self.navn()
+        o = felles.Oppsett(self.fil)
+        g, s, k = (x["bruker"] for x in o.kontoer)
+        self.assertEqual(tjeneste.velg_kontoer(o, k.upper()), {"kasserer"})
+        self.assertEqual(tjeneste.velg_kontoer(o, f"{g}, {k}"), {"gmail", "kasserer"})
+        for alle in ("", " , ", "ukjent@example.com", f"{k},ukjent@example.com"):
+            self.assertIsNone(tjeneste.velg_kontoer(o, alle))
 
 
 class Laasen(unittest.TestCase):
@@ -397,6 +515,9 @@ class Soket(Grunn):
         self.assertEqual(post({"q": "lynvingen", "maks": 200})[1]["treff"][0]["iVedlegg"], "regning.pdf")
         self.assertEqual(post({"q": "lynvingen", "vedlegg": 0})[1]["treff"], [])
         self.assertEqual(hent("/sok?q=lynvingen&vedlegg=0")[1]["treff"], [])
+        self.assertEqual(post({"q": "lynvingen", "kontoer": "ola@example.com"})[1]["treff"][0]["konto"], "sparhell")
+        self.assertEqual(post({"q": "lynvingen", "kontoer": "Ola@gmail.example"})[1]["treff"], [])
+        self.assertEqual(len(post({"q": "lynvingen", "kontoer": "ola@gmail.example,annen@example.com"})[1]["treff"]), 1)
         self.assertEqual(post({"q": "x"}, nokkel="feil")[0], 401)
         for tull in (b"", b"[]", b"{", b'{"q":"x","maks":"tull"}', b'{"q":"x","etter":"inf"}', b'{"q":"' + b"x" * 9000 + b'"}'):
             self.assertEqual(post(tull)[0], 400, tull[:20])
