@@ -94,8 +94,8 @@ begin
     r := pg_temp.anon(format('select left(string_agg(x::text, ''''), 40) from public.%I(%s) x', q.nm, args));
     n := n + 1;
     -- Feilkoder som viser at tilgangssjekken slo til, eller tomt svar. Alt annet må ses på.
-    -- «false» er et nei fra de to funksjonene til e-postkopien (feil nøkkel), men godtas ikke fra andre.
-    if r not in ('NEI 28000', 'NEI 42501', 'NEI P0001', 'OK <tom>', 'OK {}', 'OK []', 'OK ') and not (r = 'OK false' and q.nm in ('epostkopi_registrer', 'epostkopi_meld')) then galt := galt || q.f || '; '; end if;
+    -- «false» er et nei fra funksjonene til e-postkopien og bildekopien (feil nøkkel), men godtas ikke fra andre.
+    if r not in ('NEI 28000', 'NEI 42501', 'NEI P0001', 'OK <tom>', 'OK {}', 'OK []', 'OK ') and not (r = 'OK false' and q.nm in ('epostkopi_registrer', 'epostkopi_meld', 'bildekopi_registrer', 'bildekopi_meld')) then galt := galt || q.f || '; '; end if;
   end loop;
   insert into svar (prove, ok, merknad) values ('Åpne funksjoner (' || n || ') sier nei eller svarer tomt uten riktig nøkkel', galt = '', nullif(galt, ''));
 end $$;
