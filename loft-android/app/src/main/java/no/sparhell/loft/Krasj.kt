@@ -36,8 +36,12 @@ object Krasj {
         thread(name = "krasj-send") { sendLagrede(mappe) }
     }
 
+    /** Sier serveren nei (for mange rapporter, nede), beholdes rapporten til neste gang. Bare en ugyldig rapport (400) kastes (23.12.2026). */
+    internal fun ferdig(kode: Int) = kode in 200..299 || kode == 400
+
     private fun sendLagrede(mappe: File) {
         if (iTest) return
+        mappe.listFiles()?.sortedByDescending { it.name }?.drop(20)?.forEach { it.delete() } // aldri mer enn de 20 nyeste
         mappe.listFiles()?.sortedBy { it.name }?.forEach { f ->
             val ok = runCatching {
                 val c = URL(URL_).openConnection() as HttpURLConnection
@@ -46,7 +50,7 @@ object Krasj {
                 c.setRequestProperty("Prefer", "return=minimal")
                 c.outputStream.use { it.write(f.readBytes()) }
                 val kode = c.responseCode; c.disconnect()
-                kode in 200..499
+                ferdig(kode)
             }.getOrDefault(false)
             if (ok) f.delete() else return
         }
