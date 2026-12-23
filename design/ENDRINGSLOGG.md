@@ -1404,3 +1404,6 @@ Før: trykk åpnet menyen. Nå: trykk dekker mål og forbruk (angreboble), langt
 
 ## 23.12.2026 – Budsjett: ny kategoriside og inntektsside
 Før: kategorien var et skjema med tall, hurtigvalg, mål og så transaksjonene. Nå: transaksjonene først, delt Fordel-knapp, resten bak «…». «Klar til fordeling» åpner Inntekter; pengealder er flyttet dit. iPhone og Mac.
+
+## 23.12.2026 – Marit iOS (ny app)
+- iPhone-utgave av Android-testhandlelista: liste og pluss-knapp. Angres ved å fjerne marit-ios/ og marit-ios.yml.
