@@ -51,7 +51,7 @@
   }
   function Slett($m) {  # følger aldri lenker: «rd» fjerner lenken, ikke det den peker på
     if (-not (Test-Path -LiteralPath $m)) { return }
-    if ((Get-Item -LiteralPath $m -Force).PSIsContainer) { cmd /c rd /s /q "\\?\$m" 2>$null } else { Remove-Item -LiteralPath $m -Force }
+    if ((Get-Item -LiteralPath $m -Force).PSIsContainer) { cmd /c "rd /s /q `"\\?\$m`" 2>nul" } else { Remove-Item -LiteralPath $m -Force }
     if (Test-Path -LiteralPath $m) {  # noe i mappa er låst eller stengt for oss: legg den til side, så ingenting i den blir brukt
       $g = "$Rot\gammelt-" + [guid]::NewGuid().ToString('N').Substring(0, 8); [IO.Directory]::Move($m, $g); Write-Host "Merk: $g lot seg ikke slette helt. Den er ikke i bruk."
     }
@@ -170,7 +170,7 @@ namespace Venner { public static class Sikring1 {
           foreach ($h in "${sd}_Classes", $sd) { cmd /c "reg unload HKU\$h >nul 2>nul" }
           try { $pr | Remove-CimInstance -ErrorAction Stop } catch { $feil = "$_"; Start-Sleep 2 }
         }
-        if ($pr) { Write-Host "Merk: profilmappa $pm lot seg ikke fjerne ($feil). Den er ikke i bruk og kan slettes." }
+        if ($pr) { Write-Host "Merk: profilmappa $pm lot seg ikke fjerne ($feil). Den er ikke i bruk, og kan slettes etter at PC-en er startet på nytt." }
       }
       Slett "$Rot\$t"
     }
