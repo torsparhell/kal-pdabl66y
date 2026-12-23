@@ -151,7 +151,7 @@ using System; using System.Collections.Generic; using System.ComponentModel; usi
 // Én nekt-regel for hver av kontoene våre på en mappe eller fil, eller bort med dem igjen. Eieren, arven og hvem andre som har tilgang til hva, er som før.
 // Hver fil får sin egen regel, i stedet for å la Windows arve den nedover: da ville Windows også regnet ut på nytt hva andre har tilgang til.
 namespace Venner { public static class Sperr6 {
-  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct FD { public uint A; public long C, L, W; public uint H, S, R0, R1; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string N; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 14)] public string K; }
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode, Pack = 4)] struct FD { public uint A; public long C, L, W; public uint H, S, R0, R1; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string N; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 14)] public string K; }
   [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr FindFirstFileExW(string f, int i, out FD d, int s, IntPtr x, int fl);
   [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool FindNextFileW(IntPtr h, out FD d);
   [DllImport("kernel32.dll")] static extern bool FindClose(IntPtr h);
@@ -180,7 +180,7 @@ namespace Venner { public static class Sperr6 {
     try {
       int n; GetKernelObjectSecurity(h, 4, null, 0, out n); var b = new byte[n]; if (!GetKernelObjectSecurity(h, 4, b, n, out n)) return Feil();
       var sd = new RawSecurityDescriptor(b, 0); var a = sd.DiscretionaryAcl; if (a == null) return legg ? "har ingen liste over rettigheter, ikke rørt" : "";
-      int har = 0, rett = 0; foreach (var x in a) if (Vaar(x, sider)) { har++; if ((x.AceFlags & ~AceFlags.Inherited) == fl) rett++; } if (har == (legg ? sider.Length : 0) && rett == har) return "";
+      int har = 0, rett = 0; foreach (var x in a) if (Vaar(x, sider)) { har++; if ((x.AceFlags & ~AceFlags.Inherited) == fl) rett++; } if (har == (legg ? sider.Length : 0) && (rett == har || !ned)) return "";
       // Eldre mapper mangler merking av hvilke regler som er arvet, og Windows regner det ut hver gang. Med en ny regel går ikke regnestykket opp, og arven ser
       // brutt ut. Derfor lagres Windows' eget svar sammen med regelen. Tilgangen er den samme.
       if (legg && har == 0 && (sd.ControlFlags & (ARV | ControlFlags.DiscretionaryAclProtected)) == 0) {
@@ -200,14 +200,16 @@ namespace Venner { public static class Sperr6 {
     if (f == null || f != Andre(sti, sider)) { Ulike++; if (Ulike <= 20) Ikke.Add(sti.Substring(4) + ": noe annet enn regelen vår ser endret ut"); }
     if (Environment.TickCount - sist > 5000) { sist = Environment.TickCount; Console.WriteLine("    " + Sett_ + " filer og mapper så langt"); }
   }
-  // Mappa og alt som ligger i den. Går aldri gjennom lenker. Det som alt er i orden, hoppes over, så den kan avbrytes og kjøres igjen
+  // Mappa og alt som ligger i den, innerst først: ellers regner Windows ut at arven i undermappene er brutt når mappa over dem får en ny regel.
+  // Går aldri gjennom lenker. Det som alt er i orden, hoppes over, så den kan avbrytes og kjøres igjen
   public static void Dypt(string rot, string[] sider, bool legg) {
-    rot = @"\\?\" + rot; var at = new FileInfo(rot.Substring(4)).Attributes; bool m = (at & FileAttributes.Directory) != 0; Ta(rot, m, sider, legg); if (!m || (at & FileAttributes.ReparsePoint) != 0) return;
-    var ko = new Stack<string>(); ko.Push(rot);
-    while (ko.Count > 0) {
-      var d = ko.Pop(); FD x; var h = FindFirstFileExW(d + @"\*", 1, out x, 0, IntPtr.Zero, 2); if (h == new IntPtr(-1)) { Ikke.Add(d.Substring(4) + ": får ikke se hva som ligger her (" + Feil() + ")"); continue; }
-      try { do { if (x.N == "." || x.N == "..") continue; var s = d + "\\" + x.N; bool dm = (x.A & 16) != 0; Ta(s, dm, sider, legg); if (dm && (x.A & 1024) == 0) ko.Push(s); } while (FindNextFileW(h, out x)); } finally { FindClose(h); }
+    rot = @"\\?\" + rot; var at = new FileInfo(rot.Substring(4)).Attributes; bool m = (at & FileAttributes.Directory) != 0; if (!m || (at & FileAttributes.ReparsePoint) != 0) { Ta(rot, m, sider, legg); return; }
+    var mapper = new List<string>(); mapper.Add(rot);
+    for (int nr = 0; nr < mapper.Count; nr++) {
+      var d = mapper[nr]; FD x; var h = FindFirstFileExW(d + @"\*", 1, out x, 0, IntPtr.Zero, 2); if (h == new IntPtr(-1)) { Ikke.Add(d.Substring(4) + ": får ikke se hva som ligger her (" + Feil() + ")"); continue; }
+      try { do { if (x.N == "." || x.N == "..") continue; var s = d + "\\" + x.N; bool dm = (x.A & 16) != 0; if (dm && (x.A & 1024) == 0) mapper.Add(s); else Ta(s, dm, sider, legg); } while (FindNextFileW(h, out x)); } finally { FindClose(h); }
     }
+    for (int nr = mapper.Count - 1; nr >= 0; nr--) Ta(mapper[nr], true, sider, legg);
   }
 } }
 '@ }
@@ -219,7 +221,7 @@ namespace Venner { public static class Sperr6 {
   }
   function Sperr([string[]]$sider, [bool]$paa) {  # bare øverst, for bare disse kontoene. Tar et øyeblikk, og gjøres før kontoene slås på
     if (-not $sider.Count) { return }; $n = 0
-    foreach ($x in Oppe) { $svar = [Venner.Sperr6]::Sett($x.FullName, $sider, $paa, ($Dypt -and $x.PSIsContainer)); if ($svar) { Write-Host "  $($x.FullName): $svar" -ForegroundColor Yellow } else { $n++ } }
+    foreach ($x in Oppe) { $svar = [Venner.Sperr6]::Sett($x.FullName, $sider, $paa, $false); if ($svar) { Write-Host "  $($x.FullName): $svar" -ForegroundColor Yellow } else { $n++ } }
     Write-Host "  $n mapper og filer øverst på datadiskene er $(if ($paa) { 'stengt for kontoene' } else { 'åpnet igjen' })."
   }
   function SperrDypt([string[]]$sider, [bool]$paa) {  # også alt som ligger inni
