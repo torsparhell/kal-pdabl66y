@@ -14,6 +14,10 @@ import Felles
 @MainActor
 final class MailStore: ObservableObject {
     @Published private(set) var items: [MailItem] = []
+    #if DEBUG
+    /// Bare til Lesertest i simulatoren
+    func settTestposter(_ poster: [MailItem]) { items = poster }
+    #endif
     @Published private(set) var isLoading = false
     /// Feil per konto, vises som et banner øverst i innboksen
     @Published private(set) var accountErrors: [UUID: String] = [:]
