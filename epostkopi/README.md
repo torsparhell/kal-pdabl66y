@@ -161,8 +161,7 @@ Derfor velprøvde deler: IMAPClient (IMAP), Googles eget API, SQLite FTS5 (søk)
 `krav.txt`. Python til Windows hentes fra python.org med festet kontrollsum. Pakken bygges av `epostkopi.yml` på GitHub.
 
 ## For Claude
-- **1.2.0 (23.12.2026) er IKKE tatt i bruk.** Pakken legges på releasen av arbeidsflyten under (sjekk der om den er kommet), men
-  installasjonsskriptene peker fortsatt på 1.1.0, som er den Tor har. Brev virker med begge. Det som gjenstår: ny adresse og kontrollsum i begge skriptene, og så kjører Tor den vanlige linja på Visning.
+- **1.2.0 (23.12.2026):** pakken er lagt ut, og begge installasjonsskriptene peker på den. Tatt i bruk først når Tor har kjørt linja på Visning; til da går 1.1.0 der. Brev virker med begge.
   Indeksen bygges på nytt av seg selv etter neste henting (`UTGAVE` 2). Til den er i gang, svarer søket 503.
 - Tester: `cd epostkopi && PYTHONPATH=. python -m unittest discover -s tester -t .` Hele prøven på Windows og Linux arm64:
   `gh workflow run epostkopi.yml`.

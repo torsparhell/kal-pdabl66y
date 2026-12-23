@@ -9,8 +9,8 @@ $ProgressPreference = "SilentlyContinue"
 
 $pyUrl = "https://www.python.org/ftp/python/3.14.11/python-3.14.11-embed-amd64.zip"
 $pySha = "52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964"
-$pakkeUrl = "https://github.com/torsparhell/kal-pdabl66y/releases/download/epostkopi/epostkopi-1.1.0.zip"
-$pakkeSha = "5558a98627d58258671a4b34d3ba03ca02d3b6f8a33d10a939b1b5934a00b75a"
+$pakkeUrl = "https://github.com/torsparhell/kal-pdabl66y/releases/download/epostkopi/epostkopi-1.2.0.zip"
+$pakkeSha = "b29d4dae20155ea3b3e6adeb034ec2cb2bf539d9f87138507de8b671d960b3dd"
 $jobb = "E-postkopi"
 $sokJobb = "E-postkopi (søk)"
 
