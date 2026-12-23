@@ -27,6 +27,7 @@ final class Ringer: NSObject {
     private var praten: Task<Void, Never>?
     private var lestFerdig: CheckedContinuation<Void, Never>?
     private var svart = false
+    private var forsteReplikk = true
 
     var opptatt: Bool { samtale != nil }
     var kanLytte: Bool { Lytter.harLov }
@@ -61,6 +62,7 @@ final class Ringer: NSObject {
         let id = UUID()
         samtale = id
         svart = false
+        forsteReplikk = true
         self.manus = manus
         return id
     }
@@ -124,7 +126,10 @@ final class Ringer: NSObject {
 
     func si(_ tekst: String) async {
         guard !Task.isCancelled, samtale != nil else { return }
-        let y = AVSpeechUtterance(string: tekst)
+        // Starten av det første som sies forsvinner mens headsettet bytter til samtalelyd, så et ofreord går først
+        // (Tor 24.12.2026: ikke i navnet på anropsskjermen, og ingen ventetid)
+        let y = AVSpeechUtterance(string: forsteReplikk ? "Hei, " + tekst : tekst)
+        forsteReplikk = false
         y.voice = AVSpeechSynthesisVoice(language: "nb-NO")
         await withCheckedContinuation { c in
             lestFerdig = c

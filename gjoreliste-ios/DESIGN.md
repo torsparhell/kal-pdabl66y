@@ -377,3 +377,4 @@ Navnet på anropsskjermen har det viktigste først, høyst fire ord («Skoop fø
 
 ## Ring meg: navn og lyd (Tor 24.12.2026)
 Anropsskjermen heter «Husk: …» (Siri kutter starten). Samtalen går i headsettet når det er koblet til (`felles/Ring`, gjelder også Handle).
+Stemmen begynner med ofreordet «Hei,», fordi starten kuttes mens headsettet bytter lyd (gjelder også Handle).
