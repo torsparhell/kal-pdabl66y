@@ -109,6 +109,16 @@ if git("rev-parse", os.environ.get("START_SHA") or start).strip() != git("rev-pa
         mangler_ids.append(mid if re.fullmatch(r"[0-9a-f-]{36}", mid) else "alle")
         krav.append({"nr": len(krav) + 1, "melding_id": mid, "status": "mangler", "mangler": "kontrollen har ikke vurdert denne meldingen: les den, og bygg det som eventuelt mangler"})
 
+# Ikonet til en ny app (23.12.2026): appen skal ha nettopp den tegningen hun valgte. Workflowen legger svaret fra databasen i ikon.json.
+valgt = os.path.join(kmappe, "ikon.json")
+if os.path.exists(valgt):
+    r = subprocess.run([sys.executable, "trening/ny-app/ikon.py", PAKKE, "--sjekk", valgt], capture_output=True, text=True)
+    if r.returncode:
+        mangler += 1
+        mangler_ids.append("alle")
+        krav.append({"nr": len(krav) + 1, "status": "mangler", "mangler": "appen har ikke ikonet hun valgte. Kjør trening/agent/trening.sh ikon og trening/ny-app/ikon.py slik "
+                     f"trening/ny-app/regler.md sier [kontroll.py: ikonet: {'; '.join(r.stdout.split(chr(10))[:3]).strip('; ') or 'kunne ikke sjekkes'}]"})
+
 # Ord eller tall fra henne skal aldri inn i det offentlige repoet (22.12.2026). Runde 1: byggeren skriver om. Runde 2: stopp.
 PRIVAT = ".github/scripts/privat-sjekk.py"
 if os.path.exists(PRIVAT) and subprocess.run([sys.executable, PRIVAT, os.environ.get("START_SHA") or start], capture_output=True).returncode == 1:

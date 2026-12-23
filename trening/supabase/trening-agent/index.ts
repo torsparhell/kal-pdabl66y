@@ -16,18 +16,19 @@ import { createRemoteJWKSet, jwtVerify } from "npm:jose@5";
 import { feilTekst, forsteLevering, gyldigeIder, hentBilde, hentOnsker, leggInnSvar, mangledeDeler, nyAppFraBygg, onskerBehandlet } from "../_felles/agent.ts";
 import { byggPlass } from "../_felles/bygg.ts";
 import { endreHusk, huskForBygg, lesHusk } from "../_felles/husk.ts";
+import { valgtIkon } from "../_felles/ikonvalg.ts";
 import { aktivtRepo, EIER, fraRepo, REPOER } from "../_felles/repo.ts";
 import { oppdateringTekst } from "../_felles/versjon.ts";
-import { BARE_FASTE, harNyeApper, lastApper, NAVN, treningApper, type App } from "../_felles/apper.ts";
+import { BARE_FASTE, harNyeApper, lastApper, NAVN, treningApper, type App, type Utvalg } from "../_felles/apper.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const WORKFLOW = "/.github/workflows/trening-claude.yml";
 // Symptomer kom til 21.12.2026: byggejobben kan svare og bygge ønsker der også (gk 21.12.2026, funn 2-01).
 // Appene hun har bestilt selv (e1, e2 …) kommer fra databasen når de er opprettet i Google Play (lastApper, 23.12.2026).
-let APPER = treningApper(BARE_FASTE), EIERE: Record<string, string> = {}, NYE = false;
+let UTVALG: Utvalg = BARE_FASTE, APPER = treningApper(BARE_FASTE), EIERE: Record<string, string> = {}, NYE = false;
 async function hentApper() {
   const u = await lastApper(admin, null);
-  APPER = treningApper(u); NYE = harNyeApper(u); EIERE = Object.fromEntries(u.nye.map((n) => [n.nokkel, n.eier]));
+  UTVALG = u; APPER = treningApper(u); NYE = harNyeApper(u); EIERE = Object.fromEntries(u.nye.map((n) => [n.nokkel, n.eier]));
 }
 // Helsedata i Symptomer kan byggejobben aldri lese eller rette (data_hent/data_lagre).
 const DATA_APPER = ["loft", "hard75"];
@@ -223,6 +224,11 @@ Deno.serve(async (req) => {
         if (!APPER.includes(String(inn.app ?? ""))) return svar(400, { feil: "app mangler (appen meldingen er skrevet i)" });
         const n = await nyAppFraBygg(admin, inn.app as App, inn.user_id, inn);
         return svar(n.status, n.svar);
+      }
+      case "ikon": {
+        // Ikonet hun valgte da hun bestilte appen (23.12.2026). null = ikke noe å kontrollere (tegningen sviktet, eller appen er alt hos henne).
+        if (!APPER.includes(String(inn.app ?? ""))) return svar(400, { feil: "app mangler" });
+        return svar(200, { ikon: await valgtIkon(admin, UTVALG, String(inn.app)) });
       }
       case "ctx": {
         const linje = String(inn.linje ?? "").trim();
