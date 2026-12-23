@@ -30,6 +30,7 @@ object Krasj {
                     .put("data", JSONObject().put("trad", t.name).put("feil", e.toString()).put("stakk", e.stackTraceToString().take(60000)))
                 File(mappe, "${System.currentTimeMillis()}.json").writeText(rad.toString())
             }
+            runCatching { no.sparhell.felles.Nodstart.krasjet(app) }
             forrige?.uncaughtException(t, e)
         }
         thread(name = "krasj-send") { sendLagrede(mappe) }

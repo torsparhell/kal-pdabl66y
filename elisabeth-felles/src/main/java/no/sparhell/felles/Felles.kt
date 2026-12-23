@@ -116,6 +116,8 @@ data class Okt(val id: String, val epost: String)
 object Konto {
     val innlogget = MutableStateFlow<Okt?>(null)
     val maaByttePassord = MutableStateFlow(false)
+    /** Sann når kontoen ikke godtok innloggingen lenger, uten at hun logget ut selv. Innloggingen sier det da. */
+    val tvungetUt = MutableStateFlow(false)
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("konto", Context.MODE_PRIVATE)
@@ -126,12 +128,13 @@ object Konto {
         val id = p.getString("id", null); val epost = p.getString("epost", null)
         innlogget.value = if (id != null && epost != null) Okt(id, epost) else null
         maaByttePassord.value = p.getBoolean("bytt_passord", false)
+        tvungetUt.value = id == null && p.getBoolean("tvunget_ut", false)
     }
 
     private fun lagreOkt(ctx: Context, j: JSONObject) {
         val user = j.optJSONObject("user")
         val e = prefs(ctx).edit()
-            .putString("access", j.getString("access_token"))
+            .putString("access", j.getString("access_token")).remove("tvunget_ut")
             .putString("refresh", j.getString("refresh_token"))
             .putLong("utloper", System.currentTimeMillis() + j.optLong("expires_in", 3600) * 1000)
         if (user != null) {
@@ -196,9 +199,11 @@ object Konto {
         val behold = tvunget && id != null && AppInfo.harUlagret(ctx, id)
         SvarSjekk.stopp(ctx)
         Chat.meldinger.value = emptyList()
+        if (tvunget) ChatUtkast.last(ctx, null) else ChatUtkast.slett(ctx, id)
         val token = prefs(ctx).getString("access", null)
-        if (token != null) scope.launch { http("POST", "/auth/v1/logout", "{}", token) }
-        prefs(ctx).edit().clear().commit()
+        if (token != null) scope.launch { http("POST", "/auth/v1/logout?scope=local", "{}", token) } // bare denne appen: uten det ble alle appene og begge telefonene logget ut
+        prefs(ctx).edit().clear().putBoolean("tvunget_ut", tvunget).commit()
+        tvungetUt.value = tvunget
         AppInfo.vedUtlogging(ctx, id, behold)
         if (!behold) FellesTema.glem(ctx)
         innlogget.value = null

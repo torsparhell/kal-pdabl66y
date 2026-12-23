@@ -21,6 +21,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 
 @Composable
@@ -58,6 +59,8 @@ fun InnloggingSkjerm() {
         ) {
             Text(AppInfo.navn, style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary)
             Text("Logg inn", style = MaterialTheme.typography.headlineSmall)
+            val tvunget by Konto.tvungetUt.collectAsStateWithLifecycle()
+            if (tvunget) Text("Du ble logget ut. Logg inn igjen, så er alt der som før.", style = MaterialTheme.typography.bodyLarge)
             Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
                 Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Icon(Icons.Outlined.Lock, null)

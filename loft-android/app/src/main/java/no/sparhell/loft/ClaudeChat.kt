@@ -38,7 +38,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import java.io.ByteArrayOutputStream
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -154,17 +153,15 @@ private val DagKlokke = DateTimeFormatter.ofPattern("d. MMM HH:mm", Norsk)
 @Composable
 fun ClaudeChatSkjerm(skjermbilde: Bitmap?, skjerm: String, onTilbake: () -> Unit) {
     val ctx = LocalContext.current.applicationContext
-    val scope = rememberCoroutineScope()
+    val konto = Konto.id(ctx)
+    remember(konto) { no.sparhell.felles.ChatUtkast.last(ctx, konto) }
     val meldinger by Sky.meldinger.collectAsStateWithLifecycle()
-    var tekst by rememberSaveable { mutableStateOf("") }
+    val tekst = no.sparhell.felles.ChatUtkast.tekst
     var vedlegg by remember { mutableStateOf(skjermbilde) }
-    var sender by remember { mutableStateOf(false) }
+    val sender = no.sparhell.felles.ChatUtkast.sender
     // Ikonet hun har trykket på, men ikke sendt ennå. Beholdes om hun er innom et annet sted.
     var ikonNr by rememberSaveable { mutableStateOf<Int?>(null) }
-    var skriver by remember { mutableStateOf(false) }
-    var sendId by rememberSaveable { mutableStateOf(java.util.UUID.randomUUID().toString()) }
-    // Endret hun teksten etter et mislykket forsøk, er det en ny melding: med samme id ble den nye teksten forkastet (22.12.2026).
-    var forsokt by rememberSaveable { mutableStateOf<String?>(null) }
+    val skriver = no.sparhell.felles.ChatUtkast.tenker
     val forsteSett = remember { mutableStateOf<Set<String>?>(null) }
     LaunchedEffect(meldinger) { if (forsteSett.value == null && meldinger.isNotEmpty()) forsteSett.value = meldinger.map { it.id }.toSet() }
     val liste = rememberLazyListState()
@@ -177,6 +174,8 @@ fun ClaudeChatSkjerm(skjermbilde: Bitmap?, skjerm: String, onTilbake: () -> Unit
             while (true) { Sky.hentMeldinger(ctx); Sky.markerLest(ctx); delay(20_000) }
         }
     }
+    // Et nytt svar er lest med en gang hun ser det, men ikke når hun har lagt bort appen.
+    LaunchedEffect(meldinger) { if (livslop.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) Sky.markerLest(ctx) }
     LaunchedEffect(meldinger.size, skriver) { if (meldinger.isNotEmpty()) liste.animateScrollToItem(meldinger.size) }
 
     val venter = meldinger.lastOrNull()?.let { !it.fraClaude } ?: false
@@ -220,7 +219,7 @@ fun ClaudeChatSkjerm(skjermbilde: Bitmap?, skjerm: String, onTilbake: () -> Unit
                             ikonNr?.let { n -> no.sparhell.felles.ValgtIkon(n) { ikonNr = null } }
                             Row(verticalAlignment = Alignment.Bottom) {
                                 TextField(
-                                    value = tekst, onValueChange = { tekst = it },
+                                    value = tekst, onValueChange = { no.sparhell.felles.ChatUtkast.sett(ctx, konto, it) },
                                     placeholder = { Text(if (ikonNr == null) "Skriv til Claude …" else "Skriv mer, eller bare send") },
                                     maxLines = 6, modifier = Modifier.weight(1f),
                                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
@@ -234,23 +233,12 @@ fun ClaudeChatSkjerm(skjermbilde: Bitmap?, skjerm: String, onTilbake: () -> Unit
                                 FilledIconButton(
                                     enabled = (tekst.isNotBlank() || ikonNr != null) && !sender,
                                     onClick = {
-                                        sender = true; no.sparhell.felles.FeilBanner.lukk()
+                                        no.sparhell.felles.FeilBanner.lukk()
                                         val t = no.sparhell.felles.Ikonvalg.melding(ikonNr, tekst.trim()); val b = vedlegg
-                                        if (forsokt != null && forsokt != t) sendId = java.util.UUID.randomUUID().toString()
-                                        forsokt = t
-                                        scope.launch {
-                                            if (Sky.sendMelding(ctx, t, b, b?.let { tilBase64(it) }, skjerm, sendId)) {
-                                                tekst = ""; ikonNr = null; vedlegg = null; sender = false
-                                                sendId = java.util.UUID.randomUUID().toString(); forsokt = null
-                                                skriver = true
-                                                Sky.liveSvar(ctx)
-                                                skriver = false
-                                                Sky.markerLest(ctx)
-                                            } else {
-                                                no.sparhell.felles.FeilBanner.vis(ctx, "Claude-chatten", "send", "Meldingen ble ikke sendt. Teksten står der fortsatt – trykk send igjen når du er på nett.", "ClaudeChat.send")
-                                                sender = false
-                                            }
-                                        }
+                                        no.sparhell.felles.ChatUtkast.send(ctx, konto, t,
+                                            sendMelding = { id -> Sky.sendMelding(ctx, t, b, b?.let { tilBase64(it) }, skjerm, id) }, svar = { Sky.liveSvar(ctx) },
+                                            framme = { ikonNr = null; vedlegg = null },
+                                            feilet = { no.sparhell.felles.FeilBanner.vis(ctx, "Claude-chatten", "send", "Meldingen ble ikke sendt. Teksten står der fortsatt – trykk send igjen når du er på nett.", "ClaudeChat.send") })
                                     },
                                     modifier = Modifier.padding(start = 4.dp, bottom = 4.dp).size(44.dp),
                                 ) {
@@ -291,7 +279,7 @@ fun ClaudeChatSkjerm(skjermbilde: Bitmap?, skjerm: String, onTilbake: () -> Unit
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Filled.AutoAwesome, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
                     Text(
-                        "Claude har fått meldingen og svarer her. Det tar vanligvis under en time.",
+                        "Claude har fått meldingen og svarer her.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
