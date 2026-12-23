@@ -100,8 +100,8 @@ const VERKTOY = {
   input_schema: { type: "object", required: ["forslag"], properties: { forslag: { type: "array", items: { type: "object", required: ["navn", "bakgrunn", "tema", "svg"], properties: {
     navn: { type: "string" }, bakgrunn: { type: "string", description: "#RRGGBB" }, tema: { type: "string", enum: TEMAER }, svg: { type: "string", description: "Bare formene, uten <svg> rundt. Bruk enkle anførselstegn." } } } } } },
 };
-// Tidene er målt 23.12.2026: tre tegninger tar 16–28 s, og det tregeste kallet laget 4500 tokens på 39 s. Andre kall tenker lite, så det går fort.
-/** Så mye holdes av til kall to (tre helt nye tegninger om nødvendig), og så mye må kall én minst ha for at det skal være vits i å dele. */
+// Tidene er målt 23.12.2026: tre tegninger tar 16–28 s, og det tregeste kallet laget 4500 tokens på 39 s. Kallene etter det første tenker lite, så de går fort.
+/** Så mye holdes av til kallene etter det første (tre helt nye tegninger om nødvendig), og så mye må kall én minst ha for at det skal være vits i å dele. */
 export const TID_TO = 28_000, TID_EN = 22_000;
 /** Under dette rekkes ingen tegning, og kallet sendes ikke. */
 const MINST_EN = 15_000, MINST_TO = 12_000;
@@ -111,7 +111,8 @@ export const kallTid = (gang: number, igjen: number) => gang === 1 && igjen >= T
 type Verktoykall = { type: string; id?: string; input?: any };
 /**
  * Modellen nekter å bli tvunget til et verktøy (tool_choice), så ledeteksten ber om det. Den kan levere alle i ett kall eller ett om gangen.
- * Tre forslag, eller null, og alltid før `frist`. Høyst to kall: er noe feil, får Claude vite hva, og tegner bare det som mangler.
+ * Tre forslag, eller null, og alltid før `frist`. Er noe feil, får Claude vite hva, og tegner bare det som mangler.
+ * Høyst tre kall: med lite tenking går det fort (4 s), men da glipper en regel lettere (prøvd 23.12.2026), og det er tid til å rette den.
  */
 export async function tegnTre(o: IkonOnske, grunnlag: Forslag | null, frist: number, modell: string): Promise<Tegnet[] | null> {
   const bestilling = `Appen: ${o.for}\nØnsker om ikonet: ${o.onske || "ingen"}\n${grunnlag ? `Hun vil ha dette forslaget justert. Lag tre utgaver av det, der ønsket er oppfylt på litt ulike måter, og behold motivet:\nnavn ${JSON.stringify(grunnlag.navn)}, bakgrunn ${grunnlag.bakgrunn}\n${grunnlag.svg}` : "Tegn tre forslag."}`;
@@ -121,7 +122,7 @@ export async function tegnTre(o: IkonOnske, grunnlag: Forslag | null, frist: num
   // Kan ikke tegnekoden lastes, er det bare ikonene som mangler. Resten av chatten merker ingenting.
   let sorter: typeof import("./ikon.ts").sorter;
   try { ({ sorter } = await import("./ikon.ts")); } catch (e) { console.error("ikon lastes ikke", feilTekst(e)); return null; }
-  for (let gang = 1; gang <= 2; gang++) {
+  for (let gang = 1; gang <= 3; gang++) {
     const igjen = frist - Date.now();
     if (igjen < (gang === 1 ? MINST_EN : MINST_TO)) break;
     const stopp = AbortSignal.timeout(kallTid(gang, igjen));
@@ -134,7 +135,7 @@ export async function tegnTre(o: IkonOnske, grunnlag: Forslag | null, frist: num
             method: "POST", signal: stopp,
             headers: { "x-api-key": Deno.env.get("ANTHROPIC_API_KEY") ?? "", "anthropic-version": "2023-06-01", "content-type": "application/json" },
             // Tenkingen teller med i max_tokens. 6000 er mer enn det rekker, så det er tiden som stopper et kall, ikke lengden.
-            body: JSON.stringify({ model: modell, max_tokens: 6000, system: TEGN, messages: msgs, tools: [VERKTOY], ...(gang === 2 ? { output_config: { effort: "low" } } : {}) }),
+            body: JSON.stringify({ model: modell, max_tokens: 6000, system: TEGN, messages: msgs, tools: [VERKTOY], ...(gang > 1 ? { output_config: { effort: "low" } } : {}) }),
           });
           if (r.ok) return await r.json();
           console.error("ikon Anthropic", r.status);

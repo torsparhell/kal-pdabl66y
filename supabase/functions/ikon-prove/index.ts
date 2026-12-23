@@ -1,13 +1,15 @@
 // MIDLERTIDIG (23.12.2026): prøver den ekte ikontegningen med oppdiktede apper. Slettes rett etter prøven. Leser og skriver ingen data,
 // og bestillingene står her, så den kan ikke brukes til noe annet. Samme tegnekode, ledetekst, modell og kvote som chatten.
 import { type IkonOnske, tegnTre } from "../_felles/ikonvalg.ts";
-const SHA = "fb3e9c9cd5f99b530cdecf7bd8a13d4661efddc1bafabe0e6408cf9cd47c9315";
+const SHA = "ab8709febc5b3f7a03045b49d8a56aa0e151f28739e8f9bffd45685a62e153f7";
 const o = (f: string, onske = "", juster: number | null = null): IkonOnske => ({ for: f, onske, juster });
 // [bestilling, henger det første kallet?]
 const RUNDER: [IkonOnske, boolean][] = [
   [o("Fuglebrettet: noterer fuglene som kommer til fuglebrettet"), false],
   [o("Skapet: oversikt over klær og hva som passer sammen", "lys og pastell, gjerne lyseblått"), false],
   [o("Puslespillet: hvor mange brikker man har lagt"), true],
+  [o("Teboka: noterer teer man har smakt", "koselig og litt magisk"), true],
+  [o("Nattlampa: loggfører hvor godt man har sovet", "lys pastell"), false],
 ];
 Deno.serve(async (req) => {
   const b = await req.json().catch(() => ({}));

@@ -689,7 +689,7 @@ prove("trening-agent: første levering av en ny app gir lenken der hun ba om den
     });
     prove(`${app}: det første kallet henger – det andre får minst 28 sekunder og lite tenking, og hun får alltid svar i tide`, async () => {
       const ekteTid = AbortSignal.timeout, ekteNaa = Date.now; const { kallTid } = await import(new URL("trening/supabase/_felles/ikonvalg.ts", ROT).href);
-      for (let igjen = 15_000; igjen <= 78_000; igjen += 1_000) { const en = kallTid(1, igjen); krev(en === igjen || (igjen - en >= 28_000 && en >= 22_000), `${igjen}: ${en}`); lik(kallTid(2, igjen), igjen, "kall to"); }
+      for (let igjen = 15_000; igjen <= 78_000; igjen += 1_000) { const en = kallTid(1, igjen); krev(en === igjen || (igjen - en >= 28_000 && en >= 22_000), `${igjen}: ${en}`); lik([kallTid(2, igjen), kallTid(3, igjen)], [igjen, igjen], "kall to og tre"); }
       for (const [brukt, sekunder, vil] of [[8_000, [42, 28], 3], [20_000, [30, 28], 3], [35_000, [43], 0], [60_000, [18], 0], [70_000, [], 0]] as [number, number[], number][]) {
         for (const kvote of [false, true]) { // henger hos Claude, eller i databasen før kallet
           const db = new Db(); db.t[tab].push(melding(1, -1)); let hopp = 0, n = 0; const tider: number[] = [];
@@ -701,6 +701,12 @@ prove("trening-agent: første levering av en ny app gir lenken der hun ba om den
           lik([tider, rad(db).length], [sekunder, vil], `brukt ${brukt}, kvote ${kvote}`); krev(hopp <= 78_100 && siste(db).tekst.includes("Hva skal den hete?") && siste(db).tekst.includes(vil ? "Trykk på ikonet" : "Jeg fikk ikke tegnet"), `${hopp} ${siste(db).tekst}`);
           if (vil) lik(v.sendt.at(-1).output_config, { effort: "low" }, "lite tenking");
         }
+      }
+    });
+    prove(`${app}: det første kallet henger og det andre bryter en regel – et tredje retter bare det, og aldri flere enn tre`, async () => {
+      for (const [siste_, vil] of [[[EKTE[1]], 3], [[], 0]] as [any[], number][]) {
+        const db = new Db(); db.t[tab].push(melding(1, -1)); let n = 0; const v = nett((b: any) => { if (!tegner(b)) return forst; if (++n === 1) throw new Error("avbrutt"); return { forslag: n === 2 ? [EKTE[0], { ...EKTE[1], svg: "<path d='M1 1L9 9' fill='none' stroke='#FFF'/>" }, EKTE[2]] : siste_ }; });
+        await (await last(sti, db))(kall()); lik([v.sendt.length, rad(db).length], [4, vil], "kall"); krev(v.sendt[3].messages.at(-1).content[0].content.includes("nøyaktig 1 nye") && v.sendt[3].output_config.effort === "low" && !v.sendt[1].output_config, "beskjeden");
       }
     });
     prove(`${app}: Claude tegner feil eller bare to – det rettes i ett nytt kall, og de godkjente beholdes`, async () => {
