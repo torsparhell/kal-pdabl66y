@@ -13,6 +13,7 @@ const kl = (min: number) => new Date(Date.now() + min * 60_000).toISOString();
 class Db {
   t: Record<string, any[]> = { vaner_oppsett: [{ nokkel: "onske_brukere", verdi: JSON.stringify([U]), oppdatert: kl(0) }], vaner_meldinger: [], trening_meldinger: [], elisabeth_onsker: [], trening_data: [], vaner_data: [], app_feil: [], elisabeth_husk: [] };
   husk: any[] = [];
+  fullt = false; naar = "i morgen tidlig"; kjoringer: string[] = []; sagt = 0; sagtFra: string[] = []; vakt: any = null; vaktlogg: any = null;
   feil = new Set<string>();
   auth = { getUser: () => Promise.resolve({ data: { user: { id: U, app_metadata: { vaner: true } } }, error: null }), admin: { getUserById: () => Promise.resolve({ data: { user: { app_metadata: { vaner: true } } } }) } };
   storage = { from: () => ({ list: () => Promise.resolve({ data: [] }), upload: () => Promise.resolve({ error: null }) }) };
@@ -21,6 +22,13 @@ class Db {
       if (this.feil.has("husk")) return Promise.resolve({ data: null, error: { code: "XX000", message: "HENNES ORD", details: "HENNES ORD" } });
       this.husk.push(p); return Promise.resolve({ data: { lagt: 1 }, error: null });
     }
+    if (this.feil.has(n!)) return Promise.resolve({ data: null, error: { code: "PGRST202", message: "HENNES ORD" } });
+    if (n === "elisabeth_bygg_status") return Promise.resolve({ data: { fullt: this.fullt, naar: this.naar }, error: null });
+    if (n === "elisabeth_bygg_start") { const alt = this.kjoringer.includes(p.p_kjoring); if (!alt && !this.fullt) this.kjoringer.push(p.p_kjoring); return Promise.resolve({ data: alt || !this.fullt, error: null }); }
+    if (n === "elisabeth_bygg_sagt") this.sagt++;
+    if (n === "elisabeth_bygg_si_fra") this.sagtFra.push(p.p_kjede);
+    if (n === "elisabeth_vakt_data") return Promise.resolve({ data: this.vakt, error: null });
+    if (n === "elisabeth_vakt_lagre") { this.vaktlogg = JSON.parse(JSON.stringify(p)); return Promise.resolve({ data: null, error: null }); }
     return Promise.resolve({ data: null, error: null });
   }
   from(tab: string) {
@@ -283,3 +291,87 @@ prove("loft-illustrasjon: tidsavbrudd hos Claude slipper plassen", async () => {
   nett(() => [{ type: "text", text: `<svg viewBox="0 0 200 140"><circle cx="10" cy="10" r="5" fill="#0F6E56" onload="x"/><script>x</script></svg>` }]);
   lik((await (await last("trening/supabase/loft-illustrasjon/", db))(kall({ navn: "Oppdiktet øvelse" }))).status, 200, "nytt forsøk");
 });
+
+// ── Nødbremsen (23.12.2026) ──
+prove("byggestatusen: bremsen og jobben hver for seg – Claude sier aldri at alt venter mens jobben bygger, og aldri «nå» når ingenting bygges", async () => {
+  const { statusTekst } = await import(new URL("trening/supabase/_felles/apper.ts", ROT).href);
+  const s = (venter: boolean, kjorer: boolean, naar = "i morgen tidlig") => statusTekst("loft", { iKo: 1, eldste: kl(-30), kjorer, sisteFerdig: null, sisteOk: null, kjent: true, sisteFeil: "oppdiktet", venter, naar }) as string;
+  for (const [venter, kjorer, med, uten] of [
+    [false, false, ["har forsøket stoppet", "så det bygges nå", "Siste stopp: oppdiktet"], ["i morgen tidlig", "pause"]],
+    [false, true, ["Byggejobben kjører akkurat nå", "så det bygges nå"], ["i morgen tidlig", "pause"]],
+    [true, false, ["Byggingen har pause", "begynner av seg selv i morgen tidlig", "så det kommer i køen", "én rolig setning"], ["så det bygges nå", "har forsøket stoppet", "Siste stopp:", "kan måtte vente"]],
+    [true, true, ["Byggejobben kjører akkurat nå", "blir ferdig som vanlig", "det nyeste hun ber om, kan måtte vente til i morgen tidlig", "så det kommer i køen"], ["så det bygges nå", "Byggingen har pause", "Si aldri at noe bygges nå", "har forsøket stoppet"]],
+  ] as [boolean, boolean, string[], string[]][]) {
+    const t = s(venter, kjorer);
+    for (const m of med) krev(t.includes(m), `${venter}/${kjorer} mangler «${m}»`);
+    for (const m of uten) krev(!t.includes(m), `${venter}/${kjorer} har «${m}»`);
+  }
+  krev(s(true, false, "senere på morgenen").includes("begynner av seg selv senere på morgenen"), "etter midnatt");
+});
+for (const [sti, tab, app] of LIVE) {
+  for (const kjorer of [false, true]) {
+    prove(`${app}: bremsen er på${kjorer ? " mens det siste bygges" : ""} – ønsket tas imot, og hun får vite med en gang at det venter`, async () => {
+      const db = new Db(); db.fullt = true; db.t[tab].push(melding(1, -1)); const v = nett(() => ({ svar: "Blå knapp, skjønner.", bygg: true, oppgave: "o", apper: [app, "hard75"] }), { kjorer });
+      lik((await (await last(sti, db))(kall())).status, 200, "svaret");
+      lik([v.startet, db.t[tab][0].status, db.t[tab][0].oppgave, db.t.elisabeth_onsker.length, db.sagt], [[], "ny", "o", 1, 1], "køen");
+      lik(db.t[tab].at(-1).tekst, `Blå knapp, skjønner.\n\n${kjorer ? "Det kan hende jeg først begynner på dette i morgen tidlig." : "Jeg begynner på dette i morgen tidlig."}`, "setningen");
+      // Sier Claude det selv, kommer det ikke to ganger. Spør hun bare om status, blir det verken et nytt ønske eller en setning til.
+      db.t[tab].push(melding(2, 1)); nett(() => ({ svar: "Den begynner jeg på i morgen tidlig.", bygg: true, oppgave: "o" }), { kjorer }); await (await last(sti, db))(kall());
+      krev(db.t[tab].some((m) => m.tekst === "Den begynner jeg på i morgen tidlig."), "sagt to ganger");
+      db.t[tab].push(melding(3, 2)); nett(() => ({ svar: "Det står i kø.", bygg: false }), { kjorer }); await (await last(sti, db))(kall());
+      lik([db.t[tab].find((m) => m.id === id(3)).status, db.t[tab].some((m) => m.tekst === "Det står i kø."), db.sagt], ["behandlet", true, 2], "spørsmålet");
+    });
+  }
+  prove(`${app}: uten bremsen, eller når databasen ikke svarer, er alt som før`, async () => {
+    for (const nede of [false, true]) {
+      const db = new Db(); if (nede) { db.fullt = true; db.feil.add("elisabeth_bygg_status"); } db.t[tab].push(melding(1, -1)); const v = nett(() => ({ svar: "Ja.", bygg: true, oppgave: "o" }));
+      await (await last(sti, db))(kall()); lik([v.startet.length, db.t[tab].at(-1).tekst, db.sagt], [1, "Ja.", 0], `nede=${nede}`);
+    }
+  });
+}
+for (const [sti, tab, app] of AGENT) {
+  const kjede = app === "vaner" ? "vaner" : "trening";
+  prove(`${app}-agent: bremsen – ny kjøring venter og hun får vite det, men en kjøring som er telt får levere`, async () => {
+    const db = new Db(); nett(() => ({})); const h = await last(sti, db);
+    const start = async (run: string) => { (globalThis as any).__bevis = { repository_id: "1439429489", ref: "refs/heads/main", run_id: run, workflow_ref: `torsparhell/x/.github/workflows/${kjede}-claude.yml@refs/heads/main` };
+      return (await h(new Request("https://x.invalid", { method: "POST", headers: { "x-github-oidc": "x" }, body: '{"handling":"start"}' }))).json(); };
+    lik((await start("1")).antall, 0, "tom kø"); lik(db.kjoringer, [], "tom kø telles ikke");
+    db.t[tab].push(melding(1, -1)); lik((await start("1")).antall, 1, "plass"); db.fullt = true;
+    lik([(await start("1")).antall, db.sagtFra], [1, []], "leveringen"); const j = await start("2");
+    lik([j.antall, j.venter, typeof j.nokkel, db.t[tab][0].status, db.kjoringer, db.sagtFra], [0, 1, "string", "ny", ["1"], [kjede]], "venter");
+    db.feil.add("elisabeth_bygg_start"); lik((await start("3")).antall, 1, "databasen svarer ikke: bygg som før"); (globalThis as any).__bevis = null;
+  });
+}
+{
+  /** Én runde med vakta. `gh` = det GitHub svarer på lesing og start. */
+  const runde = async (db: Db, gh: { runs?: number; start?: number | "kast"; konklusjon?: string; iGang?: boolean } = {}) => {
+    nett(() => ({})); const gjort: string[] = [];
+    globalThis.fetch = ((u: any) => { const s = String(u);
+      if (s.endsWith("/jobs")) return Promise.resolve(Response.json({ jobs: [{ name: "claude", status: "completed", conclusion: "success" }, { name: "publiser", status: "completed", conclusion: "failure" }] }));
+      if (s.endsWith("rerun-failed-jobs")) { gjort.push("rerun"); return Promise.resolve(new Response(null, { status: 201 })); }
+      if (s.endsWith("/dispatches")) { if (gh.start === "kast") return Promise.reject(new Error("tidsavbrudd")); gjort.push(s.match(/workflows\/([^/]+)/)![1]); return Promise.resolve(new Response(null, { status: gh.start ?? 204 })); }
+      if (gh.runs) return Promise.resolve(new Response("nede", { status: gh.runs }));
+      return Promise.resolve(Response.json({ workflow_runs: [{ id: 1, status: gh.iGang ? "in_progress" : "completed", conclusion: gh.konklusjon ?? "success", run_attempt: 1 }] })); }) as any;
+    await (await last("supabase/functions/elisabeth-vakt/", db))(new Request("https://x.invalid", { method: "POST" }));
+    return gjort;
+  };
+  const vaktDb = (logg: any = {}, fullt = false) => { const db = new Db(); db.fullt = fullt; db.vakt = { vaner: 1, trening: 0, logg: JSON.stringify(logg) }; return db; };
+  const W = "vaner-claude.yml", gammelt = Date.now() - 5 * 3600e3;
+  prove("vakta: på bremsen startes ingenting, ingen forsøk telles og hun får vite det, men en ferdig endring leveres", async () => {
+    for (const [fullt, konklusjon, ventet, sagt] of [[true, "success", [], ["vaner"]], [false, "success", [W], []], [true, "failure", ["rerun"], []]] as [boolean, string, string[], string[]][]) {
+      const db = vaktDb({}, fullt); lik(await runde(db, { konklusjon }), ventet, `fullt=${fullt}`);
+      lik([(db.vaktlogg.p_logg[W] ?? []).length, db.vaktlogg.p_linje, db.sagtFra], [ventet.length, "", sagt], "forsøk og beskjeder");
+    }
+    const db = vaktDb({}, true); await runde(db, { iGang: true }); lik(db.sagtFra, [], "bygger noe nå: ingen beskjed om pause");
+  });
+  prove("vakta: en gammel GitHub-feil er glemt når GitHub svarer igjen, også på bremsen – ingen falsk alarm neste gang", async () => {
+    for (const [fullt, iGang] of [[true, false], [false, true], [false, false]]) { const db = vaktDb({ [`${W}:github_feil`]: gammelt }, fullt); await runde(db, { iGang }); krev(!(`${W}:github_feil` in db.vaktlogg.p_logg), `fullt=${fullt} iGang=${iGang}`); }
+  });
+  prove("vakta: svarer GitHub på lesing, men nekter å starte, holder klokka seg, så Tor fortsatt får varselet", async () => {
+    for (const start of [403, "kast"] as (number | "kast")[]) {
+      const db = vaktDb(); await runde(db, { start }); const forst = db.vaktlogg.p_logg[`${W}:start_feil`]; krev(forst > 0, "ikke notert");
+      const db2 = vaktDb({ [`${W}:start_feil`]: gammelt }); await runde(db2, { start }); lik(db2.vaktlogg.p_logg[`${W}:start_feil`], gammelt, "klokka ble nullstilt");
+      const db3 = vaktDb({ [`${W}:start_feil`]: gammelt }); await runde(db3); krev(!(`${W}:start_feil` in db3.vaktlogg.p_logg), "ikke glemt etter vellykket start");
+    }
+  });
+}
