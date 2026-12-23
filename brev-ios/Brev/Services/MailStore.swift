@@ -2854,8 +2854,18 @@ final class MailStore: ObservableObject {
                 // (Brev prøver igjen etter to sekunder når appen legges ned). Se én gang til før den sendes (kontroll 22.12.2026)
                 if !already, let sist = sistFeilet[entry.id], Date().timeIntervalSince(sist) < 30, let mid = entry.messageID {
                     try await Task.sleep(for: .seconds(5))
-                    if account.serverSavesSent { already = (try? await svc.sentContains(messageID: mid)) ?? false }
-                    else { already = await finnesIInnboks(mid) ?? false }
+                    // Feiler sjekken, sendes den ikke blindt de tre første gangene, som over (feiljakt 23.12.2026)
+                    if account.serverSavesSent {
+                        do { already = try await svc.sentContains(messageID: mid) }
+                        catch where entry.attempts < 3 { throw error }
+                        catch { already = false }
+                    } else {
+                        switch await finnesIInnboks(mid) {
+                        case .some(let funnet): already = funnet
+                        case .none where entry.attempts < 3: throw URLError(.notConnectedToInternet)
+                        case .none: already = false
+                        }
+                    }
                 }
                 if !already {
                     if let i = outbox.firstIndex(where: { $0.id == entry.id }), outbox[i].startet != true || outbox[i].usikker != true {
