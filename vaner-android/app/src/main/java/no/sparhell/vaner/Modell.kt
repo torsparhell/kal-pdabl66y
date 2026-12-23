@@ -184,9 +184,14 @@ data class Data(
     fun dagPoeng(idag: LocalDate): Int =
         (poeng.values.filter { it.dato == idag }.sumOf { it.p } - brukt.filter { it.type == PoengType.DAG && it.dato == idag }.sumOf { it.pris }).coerceAtLeast(0)
 
-    /** Langtidspoeng: alt hun har tjent, minus det hun har brukt. */
+    /** Langtidspoeng: alt hun har tjent, minus det hun har brukt. Kan bli negativ (poenggjeld, maks [MAKS_GJELD]);
+     *  nye poeng nedbetaler gjelden av seg selv fordi saldoen er summen. */
     fun langPoeng(): Int =
-        (poeng.values.sumOf { it.p } - brukt.filter { it.type == PoengType.LANG }.sumOf { it.pris }).coerceAtLeast(0)
+        poeng.values.sumOf { it.p } - brukt.filter { it.type == PoengType.LANG }.sumOf { it.pris }
+
+    /** Kan belønningen brukes nå? Daglige poeng må dekke prisen. Langtidspoeng kan brukes på forhånd, men saldoen kan aldri havne under −[MAKS_GJELD]. */
+    fun kanBruke(b: Belonning, idag: LocalDate): Boolean =
+        if (b.type == PoengType.LANG) langPoeng() - b.pris >= -MAKS_GJELD else dagPoeng(idag) >= b.pris
 
     fun saldo(type: PoengType, idag: LocalDate): Int = if (type == PoengType.DAG) dagPoeng(idag) else langPoeng()
 
@@ -463,12 +468,12 @@ object Lager {
 
     fun slettBelonning(ctx: Context, id: String) = endre(ctx) { d -> d.copy(belonninger = d.belonninger.filterNot { it.id == id }) }
 
-    /** Bruker en belønning: prisen trekkes fra daglige poeng (i dag) eller langtidspoeng. Returnerer false hvis hun ikke har nok. */
+    /** Bruker en belønning: prisen trekkes fra daglige poeng (i dag) eller langtidspoeng. Langtidspoeng kan brukes på forhånd (gjeld opp til [MAKS_GJELD]). Returnerer false hvis det ikke er lov. */
     fun brukBelonning(ctx: Context, id: String, idag: LocalDate): Boolean {
         var ok = false
         endre(ctx) { d ->
             val b = d.belonninger.firstOrNull { it.id == id }
-            if (b == null || d.saldo(b.type, idag) < b.pris) d
+            if (b == null || !d.kanBruke(b, idag)) d
             else { ok = true; d.copy(brukt = d.brukt + Bruk(dato = idag, navn = b.navn, pris = b.pris, type = b.type)) }
         }
         return ok

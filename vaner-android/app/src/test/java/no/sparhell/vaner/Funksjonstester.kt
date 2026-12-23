@@ -1400,6 +1400,43 @@ class Funksjonstester {
         assertEquals(0, data().dagPoeng(i.plusDays(1)))
     }
 
+    /** Poenggjeld: langtidspoeng kan brukes på forhånd, saldoen kan bli negativ men aldri under −100, og nye poeng nedbetaler gjelden. */
+    @Test
+    fun belonninger_poenggjeldOpptilHundre_ogNedbetaling() {
+        Innstillinger.settFoldedeBelonninger(ctx, emptySet())
+        val i = LocalDate.now()
+        Lager.erstatt(ctx, Data(
+            poeng = mapOf("v:x:$i" to Poeng(i, 10, "gjort i dag", "Testvane")),
+            belonninger = listOf(
+                Belonning("a", "Testpremie A", 50, PoengType.LANG),
+                Belonning("b", "Testpremie B", 70, PoengType.LANG),
+                Belonning("c", "Testpremie C", 20, PoengType.DAG),
+            ),
+        ))
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        trykk("Belønninger ›")
+        // A: 10 − 50 = −40 (på forhånd), vises tydelig både på kortet og i saldokortet.
+        rule.onAllNodes(hasContentDescription("Bruk Testpremie A")).onFirst().performClick(); rule.waitForIdle()
+        assertEquals(-40, data().langPoeng()); assertEquals(1, data().brukt.size)
+        assertTrue("Negativ saldo vises", finnes("−40", substring = true))
+        // B: −40 − 70 = −110 er under grensen: avvises med melding, ingenting trekkes.
+        rule.onAllNodes(hasContentDescription("Bruk Testpremie B")).onFirst().performClick(); rule.waitForIdle()
+        assertEquals(-40, data().langPoeng()); assertEquals(1, data().brukt.size)
+        assertTrue("Melding om grensen", finnes("Grensen for poenggjeld er nådd", substring = true))
+        // Daglige poeng er uendret: 20 koster mer enn de 10 hun har i dag, og knappen er av.
+        rule.onAllNodes(hasContentDescription("Bruk Testpremie C")).onFirst().assertIsNotEnabled()
+        assertEquals(10, data().dagPoeng(i))
+        // Nye poeng nedbetaler gjelden først.
+        Lager.erstatt(ctx, data().copy(poeng = data().poeng + ("o:n" to Poeng(i, 15, "gjort i tide", "Testsak"))))
+        assertEquals(-25, data().langPoeng())
+        // Nøyaktig −100 er lov; ett poeng til er det ikke.
+        val d = Data(belonninger = listOf(Belonning("x", "X", 100, PoengType.LANG), Belonning("y", "Y", 1, PoengType.LANG)))
+        assertTrue(d.kanBruke(d.belonninger[0], i)); assertTrue(!d.copy(brukt = listOf(Bruk(dato = i, navn = "X", pris = 100, type = PoengType.LANG))).kanBruke(d.belonninger[1], i))
+        // Lagres og leses inn igjen med negativ saldo.
+        assertEquals(data().langPoeng(), Lager.fraJson(Lager.tilJson(data())).langPoeng())
+    }
+
     /** Krav 1: belønningene i to sammenfoldbare seksjoner (huskes). Krav 2: sortering alfabetisk eller etter pris (huskes). */
     @Test
     fun belonninger_toSeksjonerSomFoldes_ogSorteringAlfabetiskEllerPris() {

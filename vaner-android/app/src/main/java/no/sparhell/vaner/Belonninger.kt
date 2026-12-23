@@ -36,7 +36,7 @@ fun PoengKort(d: Data, idag: LocalDate, onApne: () -> Unit) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("⭐ ${d.dagPoeng(idag)} daglige poeng i dag", style = MaterialTheme.typography.titleSmall)
-                Text("${d.langPoeng()} langtidspoeng", style = MaterialTheme.typography.bodyMedium)
+                Text("${saldoTekst(d.langPoeng())} langtidspoeng" + if (d.langPoeng() < 0) " (poenggjeld)" else "", style = MaterialTheme.typography.bodyMedium)
             }
             Text("Belønninger ›", style = MaterialTheme.typography.labelLarge)
         }
@@ -50,6 +50,7 @@ fun BelonningerSkjerm(d: Data, idag: LocalDate, onTilbake: () -> Unit) {
     var redigerer by remember { mutableStateOf<Belonning?>(null) }
     var ny by remember { mutableStateOf(false) }
     var sorterPris by remember { mutableStateOf(Innstillinger.belonningerSorterPris(ctx)) }
+    var gjeldMelding by remember { mutableStateOf<String?>(null) }
     var foldede by remember { mutableStateOf(Innstillinger.foldedeBelonninger(ctx)) }
     val tjent = d.poeng.values.sortedByDescending { it.dato }.take(8)
     Scaffold(
@@ -65,10 +66,11 @@ fun BelonningerSkjerm(d: Data, idag: LocalDate, onTilbake: () -> Unit) {
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            gjeldMelding?.let { m -> item(key = "gjeldmelding") { Text(m, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SaldoKort("Daglige poeng", d.dagPoeng(idag), "Nullstilles hver natt", Modifier.weight(1f))
-                    SaldoKort("Langtidspoeng", d.langPoeng(), "Samles opp", Modifier.weight(1f))
+                    SaldoKort("Daglige poeng", "${d.dagPoeng(idag)}", "Nullstilles hver natt", Modifier.weight(1f))
+                    SaldoKort("Langtidspoeng", saldoTekst(d.langPoeng()), if (d.langPoeng() < 0) "Poenggjeld (maks −$MAKS_GJELD)" else "Samles opp", Modifier.weight(1f))
                 }
             }
             if (ny || redigerer != null) {
@@ -110,16 +112,20 @@ fun BelonningerSkjerm(d: Data, idag: LocalDate, onTilbake: () -> Unit) {
                         Text("Ingen belønninger her ennå.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
                     }
                     items(liste, key = { "b-${it.id}" }) { b ->
-                val nok = d.saldo(b.type, idag) >= b.pris
+                val nok = d.kanBruke(b, idag)
+                val paaGjeld = b.type == PoengType.LANG && d.langPoeng() < b.pris
                 Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f).clickable(onClickLabel = "Rediger ${b.navn}") { redigerer = b }.padding(vertical = 4.dp)) {
                             Text(b.navn, style = MaterialTheme.typography.titleSmall)
-                            Text("${b.pris} ${b.type.tekst.lowercase()}", style = MaterialTheme.typography.bodySmall)
+                            Text("${b.pris} ${b.type.tekst.lowercase()}" + if (paaGjeld && nok) " · på forhånd (poenggjeld)" else "", style = MaterialTheme.typography.bodySmall)
                         }
                         Button(
-                            onClick = { Lager.brukBelonning(ctx, b.id, idag) },
-                            enabled = nok,
+                            onClick = {
+                                gjeldMelding = if (Lager.brukBelonning(ctx, b.id, idag)) null
+                                else "Grensen for poenggjeld er nådd: langtidspoengene kan ikke gå lavere enn −$MAKS_GJELD. Tjen noen poeng først."
+                            },
+                            enabled = nok || (b.type == PoengType.LANG),
                             modifier = Modifier.semantics { contentDescription = "Bruk ${b.navn}" },
                         ) { Text("Bruk") }
                     }
@@ -139,6 +145,7 @@ fun BelonningerSkjerm(d: Data, idag: LocalDate, onTilbake: () -> Unit) {
                         "• 1 poeng for å gjøre det på dagen (oppgaver gir alltid minst 1 poeng, også etter fristen).\n" +
                         "• +1 for å gjøre en oppgave før fristen eller planlagt dag (vaner gir like mye uansett klokkeslett).\n" +
                         "• 1 poeng per underoppgave, når du har gjort så mange som du har valgt, og for resten når oppgaven er ferdig.\n" +
+                        "• Langtidspoeng kan brukes på forhånd: du kan ha opptil −$MAKS_GJELD poeng i gjeld, og nye poeng betaler den ned først.\n" +
                         "• Bonus når rekka når 7, 14, 30, 60, 100 og 365 dager.\n" +
                         "• +${PoengRegler.IGJEN_BONUS} når du endelig gjør noe du ikke har gjort på over en uke.\n" +
                         "• +${PoengRegler.RUTINE_BONUS} når hele rutinen er gjort.\n" +
@@ -166,7 +173,7 @@ fun BelonningerSkjerm(d: Data, idag: LocalDate, onTilbake: () -> Unit) {
 }
 
 @Composable
-private fun SaldoKort(tittel: String, poeng: Int, under: String, modifier: Modifier) {
+private fun SaldoKort(tittel: String, poeng: String, under: String, modifier: Modifier) {
     Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.tertiaryContainer, modifier = modifier) {
         Column(Modifier.padding(16.dp)) {
             Text(tittel, style = MaterialTheme.typography.labelMedium)

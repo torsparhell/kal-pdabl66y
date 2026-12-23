@@ -1,5 +1,14 @@
 [
   {
+    "versjon": "0.9.17",
+    "dato": "2026-12-23",
+    "punkter": [
+      "Du kan nå bruke langtidspoeng på forhånd. Da går saldoen under null (poenggjeld), og du jobber den inn igjen.",
+      "Gjelden kan være opptil 100 poeng. Går et kjøp over grensen, får du beskjed om det.",
+      "Saldoen vises med minus øverst i Min dag og på Belønninger. Nye poeng betaler ned gjelden først."
+    ]
+  },
+  {
     "versjon": "0.9.16",
     "dato": "2026-12-22",
     "punkter": [

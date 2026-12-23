@@ -5,6 +5,12 @@ import java.time.LocalTime
 import java.util.UUID
 
 /** Daglige poeng nullstilles hver dag (til gøye ting som pusling og gaming). Langtidspoeng samles opp (til bøker, sushi osv.). */
+/** Hvor langt under null langtidspoengene kan gå (poenggjeld). */
+const val MAKS_GJELD = 100
+
+/** Poengsaldo som tekst: negativ med ekte minustegn («−40»). */
+fun saldoTekst(p: Int): String = if (p < 0) "−${-p}" else "$p"
+
 enum class PoengType(val tekst: String) { DAG("Daglige poeng"), LANG("Langtidspoeng") }
 
 /** Poeng for én ting hun har gjort. Gir like mange i begge typene. Nøkkelen i `Data.poeng` er «v:<vane>:<dato>», «o:<oppgave>» eller «r:<rutine>:<dato>». */
