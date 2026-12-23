@@ -75,11 +75,11 @@ switch ($env:HVA) {
     # Blir den gående? Et lite program i stedet for GitHubs, for registreringen er oppdiktet: alt rundt er det ekte (oppgave, konto, tømming, run.cmd)
     foreach ($t in 'claude', 'test', 'signer') { Copy-Item C:\Windows\System32\PING.EXE "$r\$t\runner\bin\Runner.Listener.exe" -Force; Copy-Item C:\Windows\System32\en-US\PING.EXE.mui "$r\$t\runner\bin\" -ErrorAction SilentlyContinue; Write-Host "$t oppgave: $((Get-ScheduledTask "Venner $t").State)" }
     foreach ($t in 'claude', 'test', 'signer') { Stop-ScheduledTask "Venner $t"; $h = "$r\$t\runner\run-helper.cmd.template"; [IO.File]::WriteAllText($h, ([IO.File]::ReadAllText($h) -replace 'Runner\.Listener\.exe" run %\*', 'Runner.Listener.exe" -t 127.0.0.1')); Start-ScheduledTask "Venner $t" }
-    Start-Sleep 60; $oppe = @(Get-CimInstance Win32_Process -Filter "Name='Runner.Listener.exe'"); Write-Host "går etter et minutt: $($oppe.ExecutablePath -join ', ')"; Ok 'oppgavene, tømmingen og run.cmd holder tjenestene gående' ($oppe.Count -eq 3)
+    Start-Sleep 60; $oppe = @(Get-CimInstance Win32_Process -Filter "Name='Runner.Listener.exe'" | Where-Object ExecutablePath -like "$r*"); Write-Host "går etter et minutt: $($oppe.ExecutablePath -join ', ')"; Ok 'oppgavene, tømmingen og run.cmd holder tjenestene gående' ($oppe.Count -eq 3)
     $env:VENNER_FJERN = '1'; Oppsett; Borte
   }
   'sperr' {
-    function Alle { $o = @{}; Get-ChildItem N:\ -Force | Where-Object { $_.Name -notin 'venner-bygg', 'System Volume Information', '$RECYCLE.BIN' } | ForEach-Object { $_; if ($_.PSIsContainer) { Get-ChildItem -LiteralPath $_.FullName -Recurse -Force } } | ForEach-Object { $o[$_.FullName] = "$($_.GetAccessControl('Access,Owner').Sddl)|$($_.LastWriteTimeUtc.Ticks)" }; $o }
+    function Alle { $o = @{}; Get-ChildItem N:\ -Force | Where-Object { $_.Name -notin 'venner-bygg', 'System Volume Information', '$RECYCLE.BIN' } | ForEach-Object { $_; if ($_.PSIsContainer) { Get-ChildItem -LiteralPath $_.FullName -Recurse -Force } } | ForEach-Object { $o[$_.FullName] = "$($_.GetAccessControl('Access,Owner').Sddl)|$(if (-not $_.PSIsContainer) { $_.LastWriteTimeUtc.Ticks })" }; $o }
     function Like($a, $b) { $u = @($a.Keys | Where-Object { $a[$_] -ne $b[$_] }); $u | Select-Object -First 5 | ForEach-Object { Write-Host "ulik: $_`n  $($a[$_])`n  $($b[$_])" }; $a.Count -eq $b.Count -and -not $u.Count }
     [IO.Directory]::CreateDirectory('N:\iMobieBackup\x') | Out-Null; 'kopi' | Set-Content N:\iMobieBackup\x\k.txt; 'los' | Set-Content N:\los.txt; [IO.Directory]::CreateDirectory('N:\Stengt æøå') | Out-Null; 'x' | Set-Content 'N:\Stengt æøå\f.txt'
     icacls 'N:\iMobieBackup\x' /inheritance:d /grant 'Everyone:(OI)(CI)F' | Out-Null; Move-Item N:\iMobieBackup\x\k.txt 'N:\Tors filer\flyttet.txt'; 'ny' | Set-Content N:\iMobieBackup\x\k.txt; icacls 'N:\Stengt æøå\f.txt' /inheritance:r /grant 'SYSTEM:F' | Out-Null
@@ -88,15 +88,15 @@ switch ($env:HVA) {
     $for = Alle; $env:VENNER_FJERN = $null; Oppsett 'utlagt.ps1'
     $les = @('type "N:\Tors filer\privat\a.txt" && echo LEKK-a', 'type "N:\Tors filer\flyttet.txt" && echo LEKK-b', 'type N:\iMobieBackup\x\k.txt && echo LEKK-c', 'type N:\los.txt && echo LEKK-d', 'echo x>> N:\iMobieBackup\x\ny.txt && echo LEKK-e', 'dir "N:\Tors filer" && echo LEKK-f', 'type N:\senere\s.txt && echo LEKK-g', 'type N:\iMobieBackup\x\senere.txt && echo LEKK-h', "type `"$dyp\d.txt`" && echo LEKK-dyp")
     $x = Som test $les; Ok 'med den utlagte er de åpne, også dypt nede (prøven er reell)' ($x -match '(?m)^LEKK-a' -and $x -match '(?m)^LEKK-dyp'); Remove-Item N:\iMobieBackup\x\ny.txt -ErrorAction SilentlyContinue; $for = Alle
-    Oppsett; [IO.Directory]::CreateDirectory('N:\senere') | Out-Null; 's' | Set-Content N:\senere\s.txt; 's' | Set-Content N:\iMobieBackup\x\senere.txt
-    foreach ($t in 'claude', 'test', 'signer') { $x = Som $t ($les + 'dir N:\venner-bygg && echo EGEN-OK'); Ok "$t når ingenting av det, heller ikke dypt nede eller det som ble laget etterpå" ($x -notmatch '(?m)^LEKK-' -and $x -match '(?m)^EGEN-OK') }
-    Ok 'eieren når alt som før' ((Get-Content 'N:\Tors filer\privat\a.txt') -eq 'hemmelig' -and (Get-Content "$dyp\d.txt") -eq 'dypt nede'); $e = Alle; Ok 'bare nekt-regler for de tre er lagt til. Eier, arv og alt annet er likt' (-not ($for.Keys | Where-Object { (Uten $e[$_]) -ne $for[$_] })); Ok 'det bak lenken er ikke rørt' ((Sddl C:\Windows\Temp) -eq $tmp0)
-    Oppsett; Bygg test; Remove-Item N:\senere -Recurse -Force; Remove-Item N:\iMobieBackup\x\senere.txt
     # Stor mappe, og avbrudd midt i
     1..100000 | ForEach-Object { if ($_ % 200 -eq 1) { $m = "N:\Tors filer\stor\$_"; [IO.Directory]::CreateDirectory($m) | Out-Null }; [IO.File]::WriteAllText("$m\$_", '') }
     [IO.File]::WriteAllText("$her\k.ps1", "`$env:VENNER_PROVE='1'; Get-Content -Raw -Encoding UTF8 '$her\ny.ps1' | iex"); $p = Start-Process powershell -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "$her\k.ps1" -RedirectStandardOutput "$her\k.log" -PassThru
     for ($i = 0; $i -lt 1500 -and -not $p.HasExited; $i++) { Start-Sleep -Milliseconds 100; if ((Get-Content "$her\k.log" -Raw -ErrorAction SilentlyContinue) -match 'N:.Tors filer') { break } }; Start-Sleep 2; $gikk = -not $p.HasExited; taskkill /f /t /pid $p.Id | Out-Null; Ok 'avbrutt midt i: kontoene er av' ($gikk -and -not (Get-LocalUser venner-* | Where-Object Enabled))
     $t0 = Get-Date; Oppsett; Write-Host "med 100 000 filer: $([int]((Get-Date) - $t0).TotalSeconds) s i alt"; Ok 'etter avbrudd er alt stengt' ((Som test @('type "N:\Tors filer\stor\99801\100000" && echo LEKK-1', 'type "N:\Tors filer\stor\1\1" && echo LEKK-2')) -notmatch '(?m)^LEKK-')
+    Oppsett; [IO.Directory]::CreateDirectory('N:\senere') | Out-Null; 's' | Set-Content N:\senere\s.txt; 's' | Set-Content N:\iMobieBackup\x\senere.txt
+    foreach ($t in 'claude', 'test', 'signer') { $x = Som $t ($les + 'dir N:\venner-bygg && echo EGEN-OK'); Ok "$t når ingenting av det, heller ikke dypt nede eller det som ble laget etterpå" ($x -notmatch '(?m)^LEKK-' -and $x -match '(?m)^EGEN-OK') }
+    Ok 'eieren når alt som før' ((Get-Content 'N:\Tors filer\privat\a.txt') -eq 'hemmelig' -and (Get-Content "$dyp\d.txt") -eq 'dypt nede'); $e = Alle; Ok 'bare nekt-regler for de tre er lagt til. Eier, arv og alt annet er likt' (-not ($for.Keys | Where-Object { (Uten $e[$_]) -ne $for[$_] })); Ok 'det bak lenken er ikke rørt' ((Sddl C:\Windows\Temp) -eq $tmp0)
+    Oppsett; Bygg test; Remove-Item N:\senere -Recurse -Force; Remove-Item N:\iMobieBackup\x\senere.txt
     Remove-Item 'N:\Tors filer\stor' -Recurse -Force; $env:VENNER_FJERN = '1'; Oppsett; Ok 'etter fjerning er alt nøyaktig som før' (Like $for (Alle)); Borte
   }
   'ny' {

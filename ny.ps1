@@ -87,9 +87,9 @@
   if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     throw 'Åpne PowerShell med «Run as administrator» og lim inn linja på nytt.'
   }
-  if (-not ('Venner.Sikring2' -as [type])) { Add-Type -TypeDefinition @'
+  if (-not ('Venner.Sikring3' -as [type])) { Add-Type -TypeDefinition @'
 using System; using System.ComponentModel; using System.Runtime.InteropServices; using System.Security.AccessControl; using System.Security.Principal;
-namespace Venner { public static class Sikring2 {
+namespace Venner { public static class Sikring3 {
   [StructLayout(LayoutKind.Sequential)] struct US { public ushort L, M; public IntPtr B; }
   [StructLayout(LayoutKind.Sequential)] struct OA { public int L; public IntPtr R, N; public int A; public IntPtr S, Q; }
   [DllImport("advapi32.dll")] static extern int LsaOpenPolicy(IntPtr s, ref OA o, int a, out IntPtr h);
@@ -121,6 +121,7 @@ namespace Venner { public static class Sikring2 {
     var sd = new RawSecurityDescriptor(b, 0); var a = sd.DiscretionaryAcl; var s = new SecurityIdentifier(sid); if (a == null) return;
     for (int i = a.Count - 1; i >= 0; i--) { var q = a[i] as CommonAce; if (q != null && q.SecurityIdentifier == s && q.AceFlags == AceFlags.None) a.RemoveAce(i); }
     if (paa) { a.InsertAce(0, new CommonAce(AceFlags.None, AceQualifier.AccessDenied, vis ? 0x46 : 0x47, s, false, null)); if (vis) a.InsertAce(1, new CommonAce(AceFlags.None, AceQualifier.AccessAllowed, 0x100081, s, false, null)); }
+    if ((sd.ControlFlags & ControlFlags.DiscretionaryAclAutoInherited) != 0) sd.SetFlags(sd.ControlFlags | ControlFlags.DiscretionaryAclAutoInheritRequired); 
     b = new byte[sd.BinaryLength]; sd.GetBinaryForm(b, 0); if (!SetFileSecurityW(rot, 4, b)) throw new Win32Exception();
   }
   // Prøver som kontoen selv: 1 kan se innholdet, 2 kan legge noe der, 3 begge, 0 nektet, -1 annen feil. Leser og skriver ingenting
@@ -134,11 +135,11 @@ namespace Venner { public static class Sikring2 {
   }
 } }
 '@ }
-  if (-not ('Venner.Sperr1' -as [type])) { Add-Type -TypeDefinition @'
+  if (-not ('Venner.Sperr2' -as [type])) { Add-Type -TypeDefinition @'
 using System; using System.Collections.Generic; using System.ComponentModel; using System.Diagnostics; using System.Runtime.InteropServices; using System.Security.AccessControl; using System.Security.Principal;
 // Legger én nekt-regel for hver av kontoene våre først i lista på hver fil og mappe, eller tar dem bort igjen. Alle andre regler, eieren og arven blir
 // stående nøyaktig som de var. Regelen må stå på hver fil: Windows lar alle gå rett til en fil med kjent navn, også gjennom en stengt mappe.
-namespace Venner { public class Sperr1 {
+namespace Venner { public class Sperr2 {
   [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode, Pack = 4)] struct FD { public uint A; public long T1, T2, T3; public uint S1, S2, Tag, R1; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string N; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 14)] public string K; }
   [StructLayout(LayoutKind.Sequential, Pack = 4)] struct TP { public int C; public long L; public int A; }
   [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr FindFirstFileExW(string f, int l, out FD d, int s, IntPtr z, int x);
@@ -154,7 +155,7 @@ namespace Venner { public class Sperr1 {
   [DllImport("advapi32.dll", SetLastError = true)] static extern bool AdjustTokenPrivileges(IntPtr t, bool d, ref TP n, int l, IntPtr p, IntPtr r);
   const int ALT = 0x1F01FF; const AceFlags NED = AceFlags.ContainerInherit | AceFlags.ObjectInherit; static readonly IntPtr UGYLDIG = new IntPtr(-1);
   public long Sett, Endret, Feilet; public List<string> Feil = new List<string>(); readonly SecurityIdentifier[] sider; readonly bool legg; readonly Stopwatch ur = Stopwatch.StartNew(); long sist;
-  public Sperr1(string[] s, bool paa) {
+  public Sperr2(string[] s, bool paa) {
     sider = Array.ConvertAll(s, x => new SecurityIdentifier(x)); legg = paa; IntPtr t; if (!OpenProcessToken(GetCurrentProcess(), 0x28, out t)) return;
     foreach (var n in new[] { "SeBackupPrivilege", "SeRestorePrivilege" }) { var p = new TP(); p.C = 1; p.A = 2; if (LookupPrivilegeValueW(null, n, out p.L)) AdjustTokenPrivileges(t, false, ref p, 0, IntPtr.Zero, IntPtr.Zero); } CloseHandle(t);
   }
@@ -172,6 +173,7 @@ namespace Venner { public class Sperr1 {
       if (legg ? har == sider.Length && vaare == har : vaare == 0) return;
       for (int i = a.Count - 1; i >= 0; i--) if (Vaar(a[i] as CommonAce)) a.RemoveAce(i);
       if (legg) foreach (var s in sider) a.InsertAce(0, new CommonAce(flagg, AceQualifier.AccessDenied, ALT, s, false, null));
+      if ((sd.ControlFlags & ControlFlags.DiscretionaryAclAutoInherited) != 0) sd.SetFlags(sd.ControlFlags | ControlFlags.DiscretionaryAclAutoInheritRequired); // ellers glemmer Windows at mappa arver
       b = new byte[sd.BinaryLength]; sd.GetBinaryForm(b, 0); if (SetKernelObjectSecurity(h, 4, b)) Endret++; else Galt(sti, Marshal.GetLastWin32Error());
     } catch (Exception e) { Galt(sti, e.Message); } finally { CloseHandle(h); }
   }
@@ -196,12 +198,12 @@ namespace Venner { public class Sperr1 {
     if (-not $sider.Count) { return }
     foreach ($d in Datadisker) {
       $disk = "$($d.DeviceID)\"; if ($d.FileSystem -notin 'NTFS', 'ReFS') { Write-Host "  $disk har filsystemet $($d.FileSystem) og kan ikke stenges." -ForegroundColor Yellow; continue }
-      $liste = @(Andre $disk); $alt = @(New-Object Venner.Sperr1 $sider, $paa); if ($paa) { $alt[0].Nye($disk) }
+      $liste = @(Andre $disk); $alt = @(New-Object Venner.Sperr2 $sider, $paa); if ($paa) { $alt[0].Nye($disk) }
       foreach ($x in $liste) {
         if ("$Rot\" -like "$($x.FullName)\*") { Write-Host "  $($x.FullName) inneholder byggemappa og hoppes over." -ForegroundColor Yellow; continue }
-        $s = New-Object Venner.Sperr1 $sider, $paa; Write-Host "  $($x.FullName)"; $s.Tre($x.FullName, [bool]($x.PSIsContainer -and -not (($x.Attributes -band [IO.FileAttributes]::ReparsePoint) -and $x.LinkType))); $alt += $s
+        $s = New-Object Venner.Sperr2 $sider, $paa; Write-Host "  $($x.FullName)"; $s.Tre($x.FullName, [bool]($x.PSIsContainer -and -not (($x.Attributes -band [IO.FileAttributes]::ReparsePoint) -and $x.LinkType))); $alt += $s
       }
-      if (-not $paa) { $s = New-Object Venner.Sperr1 $sider, $false; $s.Nye($disk); $alt += $s }
+      if (-not $paa) { $s = New-Object Venner.Sperr2 $sider, $false; $s.Nye($disk); $alt += $s }
       $n = ($alt | Measure-Object Sett -Sum).Sum; $e = ($alt | Measure-Object Endret -Sum).Sum; $f = ($alt | Measure-Object Feilet -Sum).Sum; Write-Host "  ${disk}: $n filer og mapper sett, $e endret, $f lot seg ikke endre."
       $alt | ForEach-Object { $_.Feil } | Select-Object -First 10 | ForEach-Object { Write-Host "    $_" -ForegroundColor Yellow }
     }
@@ -235,8 +237,8 @@ namespace Venner { public class Sperr1 {
     foreach ($t in $Tjenester) {
       Unregister-ScheduledTask -TaskName "Venner $t" -Confirm:$false -ErrorAction SilentlyContinue; $u = Get-LocalUser $Kontoer[$t] -ErrorAction SilentlyContinue
       if ($u) {
-        foreach ($d in Datadisker) { if ($d.FileSystem -in 'NTFS', 'ReFS') { [Venner.Sikring2]::Topp("$($d.DeviceID)\", $u.SID.Value, $false, $false) } }
-        [Venner.Sikring2]::Rett($u.SID.Value, @()); $u | Remove-LocalUser
+        foreach ($d in Datadisker) { if ($d.FileSystem -in 'NTFS', 'ReFS') { [Venner.Sikring3]::Topp("$($d.DeviceID)\", $u.SID.Value, $false, $false) } }
+        [Venner.Sikring3]::Rett($u.SID.Value, @()); $u | Remove-LocalUser
         # Profilmappa Windows laget til kontoen. Registerdelen må slippes først, og er ellers i bruk en stund etter siste oppgave
         $sd = $u.SID.Value; $feil = ''
         for ($i = 0; $i -lt 8; $i++) {
@@ -273,7 +275,7 @@ namespace Venner { public class Sperr1 {
     $Sid[$t] = (Get-LocalUser $k).SID.Value
     foreach ($gr in 'S-1-5-32-544', 'S-1-5-32-545', 'S-1-5-32-559') { try { Remove-LocalGroupMember -SID $gr -Member $k -ErrorAction Stop } catch { } } # den første utgaven brukte en gruppe (559)
     # Bare retten til å gå som en planlagt oppgave
-    [Venner.Sikring2]::Rett($Sid[$t], @('SeBatchLogonRight', 'SeDenyInteractiveLogonRight', 'SeDenyRemoteInteractiveLogonRight', 'SeDenyNetworkLogonRight', 'SeDenyServiceLogonRight'))
+    [Venner.Sikring3]::Rett($Sid[$t], @('SeBatchLogonRight', 'SeDenyInteractiveLogonRight', 'SeDenyRemoteInteractiveLogonRight', 'SeDenyNetworkLogonRight', 'SeDenyServiceLogonRight'))
   }
   # Hvem som når hva. RX = lese og kjøre, M = også endre. Mappene til tjenestene eies av administratorene, så «runner» og «bruk» ikke kan byttes ut.
   $RX = '0x1200a9'; $M = '0x1301bf'
@@ -372,7 +374,7 @@ if (-not $ok) { Stans 'Denne tjenesten signerer bare ferdige pakker fra main.' }
   }
 
   # --- Sperrene på de andre diskene, og så prøves alt som hver av kontoene. Holder ikke skillet mellom kontoene, starter ingenting.
-  $disker = @(Datadisker); foreach ($d in $disker) { if ($d.FileSystem -in 'NTFS', 'ReFS') { foreach ($t in $Tjenester) { [Venner.Sikring2]::Topp("$($d.DeviceID)\", $Sid[$t], $true, ($Rot -like "$($d.DeviceID)\*")) } } }
+  $disker = @(Datadisker); foreach ($d in $disker) { if ($d.FileSystem -in 'NTFS', 'ReFS') { foreach ($t in $Tjenester) { [Venner.Sikring3]::Topp("$($d.DeviceID)\", $Sid[$t], $true, ($Rot -like "$($d.DeviceID)\*")) } } }
   Skriv 'Stenger det andre på datadiskene for de tre kontoene, og bare dem. Dine egne rettigheter endres ikke. Store mapper kan ta noen minutter. Kan avbrytes og kjøres på nytt.'
   Sperr ([string[]]@($Sid.Values)) $true
   foreach ($t in $Tjenester) { Enable-LocalUser $Kontoer[$t] }
@@ -381,7 +383,7 @@ if (-not $ok) { Stans 'Denne tjenesten signerer bare ferdige pakker fra main.' }
   foreach ($t in $Tjenester) {
     $stengt = @("$Rot\tmp", "$Rot\nedlastet", $Reg, $env:USERPROFILE) + @($Tjenester | Where-Object { $_ -ne $t } | ForEach-Object { "$Rot\$_\runner"; "$Rot\$_\bruk" }) + $(if ($t -eq 'signer') { "$Rot\lager" })
     $lesbar = @($V, "$Rot\$t") + @(for ($x = $Rot; $x; $x = Split-Path $x) { $x }) + $(if ($t -eq 'test') { "$Rot\lager" }); $egne = "$Rot\$t\runner", "$Rot\$t\bruk\tmp"; $alt = [string[]](@($stengt) + $lesbar + $egne + $topp + $under | Where-Object { $_ })
-    $svar = [Venner.Sikring2]::Prov($Kontoer[$t], $PassordT[$t], $alt)
+    $svar = [Venner.Sikring3]::Prov($Kontoer[$t], $PassordT[$t], $alt)
     for ($i = 0; $i -lt $alt.Count; $i++) {
       $x = $alt[$i]; $r = $svar[$i]
       if ($stengt -contains $x) { if ($r -ne 0) { $brudd += "venner-$t når $x" } } elseif ($lesbar -contains $x) { if ($r -ne 1) { $brudd += "venner-$t har feil tilgang til $x ($r)" } }
