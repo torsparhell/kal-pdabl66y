@@ -1,0 +1,13 @@
+LESERTEST 1 Fast linjehøyde klar=true 1798038813.595453
+LESERTEST 1 Bredt nyhetsbrev klar=true 1798038819.726089
+LESERTEST 1 Vanlig klar=true 1798038825.888698
+LESERTEST 1 Sv: Møte om turen klar=true 1798038832.2332911
+LESERTEST 2 Fast linjehøyde klar=true 1798038838.530528
+LESERTEST 2 Bredt nyhetsbrev klar=true 1798038842.252919
+LESERTEST 2 Vanlig klar=true 1798038846.150042
+LESERTEST 2 Sv: Møte om turen klar=true 1798038850.035071
+LESERTEST 3 Fast linjehøyde klar=false 1798038853.778998
+LESERTEST 3 Bredt nyhetsbrev klar=false 1798038860.0434752
+LESERTEST 3 Vanlig klar=false 1798038866.196052
+LESERTEST 3 Sv: Møte om turen klar=false 1798038872.206157
+LESERTEST FERDIG
