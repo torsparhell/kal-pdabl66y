@@ -1437,6 +1437,22 @@ class Funksjonstester {
         assertEquals(data().langPoeng(), Lager.fraJson(Lager.tilJson(data())).langPoeng())
     }
 
+    /** Poenggjeld: negativ langtidssaldo vises som minustall øverst i Min dag (startskjermen). */
+    @Test
+    fun minDag_viserNegativLangtidssaldoSomMinustall() {
+        val i = LocalDate.now()
+        Lager.erstatt(ctx, Data(
+            poeng = mapOf("v:x:$i" to Poeng(i, 10, "gjort i dag", "Testvane")),
+            belonninger = listOf(Belonning("a", "Testpremie A", 50, PoengType.LANG)),
+            brukt = listOf(Bruk(dato = i, navn = "Testpremie A", pris = 50, type = PoengType.LANG)),
+        ))
+        assertEquals(-40, data().langPoeng())
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        assertTrue("Min dag er startskjermen", finnes("Min dag", substring = true))
+        assertTrue("Minussaldo øverst i Min dag", finnes("−40 langtidspoeng (poenggjeld)", substring = true))
+    }
+
     /** Krav 1: belønningene i to sammenfoldbare seksjoner (huskes). Krav 2: sortering alfabetisk eller etter pris (huskes). */
     @Test
     fun belonninger_toSeksjonerSomFoldes_ogSorteringAlfabetiskEllerPris() {
