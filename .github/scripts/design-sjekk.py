@@ -44,6 +44,7 @@ GRUNNLINJE = ROT / "design" / "sjekk-grunnlinje.json"
 APPER = ["gjoreliste-ios", "almanakk-ios", "brev-ios", "budsjett-ios", "jobb-ios", "hjem-ios", "loft-ios", "ro-ios",
          "regnskap-ios", "mote-ios", "handle-ios", "spill-ios", "mat-ios",
          "brev-mac", "almanakk-mac", "budsjett-mac", "gjoreliste-mac", "hjem-mac", "handle-mac", "spill-mac", "ro-mac", "mote-mac", "regnskap-mac", "brev-windows",
+         *sorted(p.name for p in ROT.glob("ny[0-9]*-*")),   # Tors tomme reserver (reserve.py)
          "felles"]
 FELLES = "felles"   # delt Swift-kode: reglene for iPhone, egen grunnlinje
 

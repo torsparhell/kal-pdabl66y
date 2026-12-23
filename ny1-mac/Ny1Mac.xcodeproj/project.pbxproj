@@ -1,0 +1,172 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+		1871823CA7201B36F04AC17A = {
+			isa = PBXFileSystemSynchronizedRootGroup; path = Ny1Mac; sourceTree = "<group>";
+		};
+		A78A02ABC69051D7C5FEA0E2 = {
+			isa = PBXFileSystemSynchronizedRootGroup; name = Delt; path = "../ny1-ios/Delt"; sourceTree = "<group>";
+		};
+		967932B9B731A63A585A200D = {
+			isa = PBXGroup; children = ( 1871823CA7201B36F04AC17A, A78A02ABC69051D7C5FEA0E2, 5B00000000000000000000C0, D2897B4B148D46AA23D018EF, ); sourceTree = "<group>";
+		};
+		D2897B4B148D46AA23D018EF = {
+			isa = PBXGroup; children = ( 965829196DFB8CDD4431FA2A, ); name = Products; sourceTree = "<group>";
+		};
+		5B00000000000000000000C0 = {
+			isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = App.xcconfig; path = "../ny1-ios/App.xcconfig"; sourceTree = "<group>";
+		};
+		965829196DFB8CDD4431FA2A = {
+			isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Ny1.app; sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		B4A2A3C052787BD7C6608B3D = {
+			isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = ( ); runOnlyForDeploymentPostprocessing = 0;
+		};
+		AE17A80F3D4904D743B1E2FF = {
+			isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = ( FE0000000000000000000003, ); runOnlyForDeploymentPostprocessing = 0;
+		};
+		3916D77D0C66C66A2D9A6054 = {
+			isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = ( ); runOnlyForDeploymentPostprocessing = 0;
+		};
+		EF1A9D9A5CC77B992FDD7A18 = {
+			isa = PBXNativeTarget; buildConfigurationList = F46453497AF1BC56B97D862D; buildPhases = ( B4A2A3C052787BD7C6608B3D, AE17A80F3D4904D743B1E2FF, 3916D77D0C66C66A2D9A6054, ); buildRules = ( ); dependencies = ( ); fileSystemSynchronizedGroups = ( 1871823CA7201B36F04AC17A, A78A02ABC69051D7C5FEA0E2, ); name = Ny1Mac;
+			packageProductDependencies = ( FE0000000000000000000002, ); productName = Ny1; productReference = 965829196DFB8CDD4431FA2A; productType = "com.apple.product-type.application";
+		};
+		0599CDBBB79FEBE01AA518F5 = {
+			isa = PBXProject; attributes = { BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 2600; LastUpgradeCheck = 2600; TargetAttributes = { EF1A9D9A5CC77B992FDD7A18 = { CreatedOnToolsVersion = 26.0; }; }; }; buildConfigurationList = 9CAAEB1B8721AF3073F993DF; developmentRegion = nb; hasScannedForEncodings = 0; knownRegions = ( en, Base, nb, ); mainGroup = 967932B9B731A63A585A200D; minimizedProjectReferenceProxies = 1;
+			packageReferences = ( FE0000000000000000000001, ); preferredProjectObjectVersion = 77; productRefGroup = D2897B4B148D46AA23D018EF; projectDirPath = ""; projectRoot = ""; targets = ( EF1A9D9A5CC77B992FDD7A18, );
+		};
+		9CAAEB1B8721AF3073F993DF = {
+			isa = XCConfigurationList; buildConfigurations = ( 4DCFBDF9326879BECF0A257C, A604A8F8A8C12493555B8F78, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;
+		};
+		F46453497AF1BC56B97D862D = {
+			isa = XCConfigurationList; buildConfigurations = ( 37A50F01BA2378676899B400, 2F811A417D2CD26E65D5745B, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;
+		};
+		4DCFBDF9326879BECF0A257C = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				SDKROOT = macosx;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		A604A8F8A8C12493555B8F78 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				SDKROOT = macosx;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = Release;
+		};
+		37A50F01BA2378676899B400 = {
+			isa = XCBuildConfiguration; baseConfigurationReference = 5B00000000000000000000C0;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = "Ny1Mac/Ny1Mac.entitlements";
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 58JTXHRBED;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "$(APP_NAVN)";
+				INFOPLIST_KEY_LSUIElement = NO;
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.ny1;
+				PRODUCT_MODULE_NAME = Ny1Mac;
+				PRODUCT_NAME = "$(APP_NAVN)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		2F811A417D2CD26E65D5745B = {
+			isa = XCBuildConfiguration; baseConfigurationReference = 5B00000000000000000000C0;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = "Ny1Mac/Ny1Mac.entitlements";
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 58JTXHRBED;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "$(APP_NAVN)";
+				INFOPLIST_KEY_LSUIElement = NO;
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.ny1;
+				PRODUCT_MODULE_NAME = Ny1Mac;
+				PRODUCT_NAME = "$(APP_NAVN)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		FE0000000000000000000001 = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../felles;
+		};
+		FE0000000000000000000002 = {
+			isa = XCSwiftPackageProductDependency;
+			package = FE0000000000000000000001;
+			productName = Felles;
+		};
+		FE0000000000000000000003 = {isa = PBXBuildFile; productRef = FE0000000000000000000002; };
+	};
+	rootObject = 0599CDBBB79FEBE01AA518F5;
+}

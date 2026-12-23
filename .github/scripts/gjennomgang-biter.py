@@ -36,6 +36,7 @@ FAMILIER = {
     "handle": ["handle-ios", "handle-mac", "handle-android"],
     "spill": ["spill-ios", "spill-mac"],
     "mat": ["mat-ios"],
+    "ny": [f"ny{n}-{p}" for n in range(1, 100) for p in ("ios", "mac")],   # Tors tomme reserver (reserve.py)
     "chrome": ["chrome", "chrome-side"],
     "felles": ["felles"],
     "supabase": ["supabase"],
