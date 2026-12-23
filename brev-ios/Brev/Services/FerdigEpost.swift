@@ -42,7 +42,7 @@ enum HTMLHeightCache {
 /// «Hent bilder på forhånd», så avsenderen ikke ser at e-posten er klargjort.
 ///
 /// Kan en e-post ikke lagres nøyaktig (ødelagt HTML), eller er den ikke klargjort ennå, viser leseren den først når
-/// ryddingen er ferdig. Da er den tom et lite øyeblikk, men flytter seg ikke.
+/// ryddingen er ferdig. Da er den tom et lite øyeblikk, men flytter seg ikke. Høyst ett sekund (Coordinator.startVakt).
 @MainActor
 final class Ferdigstiller: NSObject, WKNavigationDelegate {
     static let delt = Ferdigstiller()
