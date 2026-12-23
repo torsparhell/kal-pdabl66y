@@ -25,14 +25,18 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  aab:
+  # To adskilte maskiner (Tor 23.12.2026): testkoden skrives av byggejobben og skal aldri være på samme maskin som nøklene.
+  # Reglene passes på av trening/tester/nokkel_test.py.
+  test:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-java@v4
         with:
@@ -42,6 +46,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
         with:
           gradle-version: "8.14.3"
+          cache-read-only: true
 
       # Robolectric laster ned Android-filer fra Maven Central første gang. Mellomlagres, ellers kan Maven svare 429
       # (for mange forespørsler) og stoppe testene uten at noe er galt i koden (skjedde 06.12.2026).
@@ -74,7 +79,32 @@ jobs:
           name: Hard75-testrapport
           path: hard75-android/app/build/reports/tests/
 
-      # Etter testene (gjennomgang 21.12.2026): testkoden skal aldri ha signeringsnøkkelen i miljøet
+      - name: Feilsammendrag (kort utdrag for Claude)
+        if: failure()
+        run: python3 .github/scripts/feilsammendrag.py "$RUNNER_TEMP/build.log"
+
+  # Ny, ren maskin. Kjører ingen tester og henter verken mellomlager eller filer fra testjobben.
+  aab:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          gradle-version: "8.14.3"
+          cache-disabled: true
+
       - name: Legg signeringsnøkkelen på plass
         env:
           B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
