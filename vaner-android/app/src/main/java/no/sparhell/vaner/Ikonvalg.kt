@@ -119,3 +119,4 @@ fun ValgtIkon(nr: Int, onFjern: () -> Unit) {
         trailingIcon = { Icon(Icons.Filled.Close, "Fjern valget", Modifier.size(18.dp)) },
     )
 }
+// prøve
