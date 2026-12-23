@@ -273,7 +273,7 @@ def main(argv=None):
             f = o.rot / "STATUS.txt"
             print(f.read_text("utf-8-sig") if f.exists() else "Ingen kjøring ennå.")
     except Feil as e:
-        print(str(e) + ".", file=sys.stderr)
+        print(str(e) + ".")          # vanlig tekst: PowerShell gjør stderr til rød feil
         return 2
     except KeyboardInterrupt:
         return 130

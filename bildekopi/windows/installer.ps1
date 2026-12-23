@@ -9,7 +9,7 @@ $ProgressPreference = "SilentlyContinue"
 $pyUrl = "https://www.python.org/ftp/python/3.14.11/python-3.14.11-embed-amd64.zip"
 $pySha = "52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964"
 $pakkeUrl = "https://github.com/torsparhell/kal-pdabl66y/releases/download/bildekopi/bildekopi-1.0.0.zip"
-$pakkeSha = "b3a1633b3c40fb95bbdb6ed319e22419c8a1e15fa20518d33e6cf413d0ba58a7"
+$pakkeSha = "0af2fa215f06d419bfe7e73559aaab4baff6ee1db5114fb5132c9c026bd70bc7"
 $jobb = "Bildekopi"
 
 # Annen mappe: sett $env:BILDEKOPI_MAPPE først. Aldri på C: (Tor)
@@ -124,10 +124,9 @@ if ($valg -eq "2") {
   if ($LASTEXITCODE -ne 0) { throw "Fikk ikke godkjent. Si fra til Claude." }
 }
 
-$ErrorActionPreference = "Continue"      # Windows PowerShell gjør ellers en linje på stderr til en feil
-& $py -m bildekopi --oppsett $oppsett finn 2>&1 | ForEach-Object { Write-Host "$_" }
+try { [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false } catch { }      # æ, ø og å fra programmet
+& $py -m bildekopi --oppsett $oppsett finn | ForEach-Object { Write-Host $_ }
 $fant = $LASTEXITCODE -eq 0
-$ErrorActionPreference = "Stop"
 try { Start-ScheduledTask -TaskName $jobb }
 catch { Start-Process "$program\python\pythonw.exe" -ArgumentList "-m bildekopi --oppsett `"$oppsett`" kopier" -WorkingDirectory $rot }
 if (-not $fant) {

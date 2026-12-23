@@ -126,7 +126,7 @@ class Lager:
                 raise Feil("disk", "Fikk ikke åpnet lista over kopien")
             # Lista er ødelagt: legg den til side og bruk gårsdagens. Det som mangler i den, finnes igjen av ta_opp_ukjente
             self.db.close()
-            os.rename(self.fil, self.skadet / f"bildekopi-{int(time.time())}.sqlite")
+            os.rename(self.fil, self.skadet / f"bildekopi-{time.time_ns()}.sqlite")
             if (g := self.liste / "bildekopi-forrige.sqlite").exists():
                 shutil.copyfile(g, self.fil)
             self._apne()
@@ -185,6 +185,8 @@ class Lager:
                 raise OSError(errno.EIO, "kilden ga ikke hele fila")
             return self._sett_inn(ny, h.hexdigest(), st, navn)
         finally:
+            if hasattr(biter, "close"):
+                biter.close()                    # slipper fila i iCloud-mappa med en gang, ellers kan den ikke frigjøres
             try:
                 _kast(ny)
             except OSError:
