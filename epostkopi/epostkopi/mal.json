@@ -14,6 +14,7 @@
   "googleKlient": "519873067283-3ncrts506266do5o4nvgafrrvbj5a5ne.apps.googleusercontent.com",
   "kontoer": [
     { "navn": "gmail", "type": "gmail", "bruker": "torsparhell@gmail.com" },
-    { "navn": "sparhell", "type": "imap", "bruker": "tor@sparhell.no", "tjener": "mail.sparhell.no", "port": 993 }
+    { "navn": "sparhell", "type": "imap", "bruker": "tor@sparhell.no", "tjener": "mail.sparhell.no", "port": 993 },
+    { "navn": "kasserer", "type": "gmail", "bruker": "kasserer@oslo.lokmann.no" }
   ]
 }

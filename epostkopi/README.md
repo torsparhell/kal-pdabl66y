@@ -1,7 +1,9 @@
-# E-postkopi – lokal kopi av de private e-postene, med søk
+# E-postkopi – lokal kopi av e-postene, med søk
 
 Tor 22.12.2026: kontorserveren lagrer ikke de private e-postene, så de skal finnes hjemme også. Gjelder
-torsparhell-Gmail og tor-adressen på sparhell.no. Ikke foreningens konto.
+torsparhell-Gmail og tor-adressen på sparhell.no.
+Tor 23.12.2026: **foreningens konto er også med** (`kasserer`, fra 1.3.0), fordi det er der han søker oftest. Det erstatter den
+første avgrensningen «ikke foreningens konto». Tre kontoer: `gmail`, `sparhell` og `kasserer`.
 
 - **Bare lesing.** Gmail: Google gir programmet bare lesetilgang (`gmail.readonly`), så Google selv nekter endringer.
   sparhell.no: mappene åpnes med EXAMINE og leses med BODY.PEEK, og en lås i `imap.py` stopper alt annet enn lesing.
@@ -12,7 +14,24 @@ torsparhell-Gmail og tor-adressen på sparhell.no. Ikke foreningens konto.
 - **Kontrolleres hver gang:** antallet mot serveren, at alle filene finnes, og innholdet i de 3000 som er lengst siden sist.
   Skadde filer hentes på nytt.
 
-## På PC-en Visning – det Tor gjør én gang
+## Foreningens konto inn i en kopi som finnes fra før (1.3.0) – det Tor gjør én gang
+1. Trykk Start, skriv **PowerShell** og åpne **Windows PowerShell** (vanlig, ikke «Run as administrator»).
+2. Lim inn linja, og trykk Enter:
+   ```
+   irm https://raw.githubusercontent.com/torsparhell/kal-pdabl66y/main/epostkopi/windows/installer.ps1 | iex
+   ```
+3. «E-postkopien er installert fra før. Hva vil du gjøre?»: skriv **1** og trykk Enter.
+4. Windows spør «Do you want to allow this app to make changes to your device?»: trykk **Yes**.
+5. Nettleseren åpner Google. Velg **kasserer**-kontoen (ikke torsparhell). Resten er som punkt 4 under: **Advanced** → **Go to …
+   (unsafe)** → **Continue** → **Open**. De to andre kontoene spørres det ikke etter.
+6. Når det står **Ferdig** i grønt, kan vinduet lukkes. Hentingen går i bakgrunnen.
+
+QR-koden skal ikke skannes på nytt; er søket slått på, starter det igjen av seg selv. Går noe galt i punkt 5, spør vinduet om å prøve igjen
+(**p**) eller hoppe over (**h**). Hoppes den over, går de andre kontoene som før, og den samme linja med 1 spør på nytt.
+Sier Google at tilgangen er sperret av administratoren (`admin_policy_enforced`), er det kontrollen av apper i foreningens Google
+Workspace; Brev bruker den samme klienten der fra før, så det er ikke ventet.
+
+## På PC-en Visning – første installasjon
 1. Trykk Start, skriv **PowerShell** og åpne **Windows PowerShell** (vanlig, ikke «Run as administrator»).
 2. Lim inn linja, og trykk Enter:
    ```
@@ -25,14 +44,18 @@ torsparhell-Gmail og tor-adressen på sparhell.no. Ikke foreningens konto.
    Nettleseren spør så om den får åpne et program (Python eller E-postkopi): trykk **Open** («Åpne»). Nettleserfanen kan bli
    stående; det er innloggingen i PowerShell som teller.
 5. Tilbake i PowerShell: skriv passordet til sparhell.no-adressen, det samme som i Brev. Det vises ikke mens du skriver. Lim
-   inn med høyreklikk. Trykk Enter.
+   inn med høyreklikk. Trykk Enter. Så åpner nettleseren Google én gang til: velg da **kasserer**-kontoen.
 6. Når det står **Ferdig** i grønt, kan vinduet lukkes. Første henting går i bakgrunnen og tar noen timer.
 
 Etterpå går den av seg selv kl. 05:20, og et kvarter etter pålogging. Var PC-en av, tas det igjen. Det kommer aldri noe
 vindu, og spill går foran (lav prioritet, høyst 40 Mbit/s – `maksMbit` i `oppsett.json`).
 Den går bare når Tor er logget på Windows (låst skjerm er greit), fordi innloggingene er kryptert til brukeren hans.
 
-**Logge inn på nytt eller avinstallere:** kjør den samme linja og velg 2 eller 3. Kopien slettes aldri av skriptet.
+**Logge inn på nytt eller avinstallere:** kjør den samme linja og velg 2 (spør etter alle kontoene) eller 3. Kopien slettes aldri av
+skriptet.
+
+**Ta bort en konto:** fjern den fra `kontoer` i `oppsett.json`. En oppdatering legger den ikke til igjen (`malkontoer` husker hva som
+er lagt til). Det som alt er hentet, blir liggende og kan søkes i til mappa `data/<konto>` er slettet og Claude har ryddet oversikten.
 
 ### Egen Google-klient (bare hvis Google sier nei i punkt 4, eller på Linux)
 Innloggingen bruker klienten Apple-appene har. Den har ingen hemmelighet, og ingenting måtte legges ut. Google lover ikke at
@@ -47,7 +70,7 @@ den virker fra en PC, og den virker ikke på Linux. Da trengs en egen, én gang:
 ## Vakta
 Programmet melder konto, antall og en kode til databasen etter hver kjøring (`epostkopi_meld`), aldri noe fra e-postene. Har
 en konto ikke fått en hel kopi på 3 dager, kommer det i feilregisteret (`feiljakt_funn`, nøkkel `epostkopi-<konto>`), aldri på
-telefonen. Sist: `select verdi from feiljakt_status where id = 'epostkopi'`. Lokalt: `logg/logg.txt`.
+telefonen. En konto som er lagt til, men ikke logget inn, får tre dager på seg fra den første kjøringen. Sist: `select verdi from feiljakt_status where id = 'epostkopi'`. Lokalt: `logg/logg.txt`.
 Avinstallert for godt: `select cron.unschedule('epostkopi-vakt')`.
 
 ## Hvem kan lese kopien
@@ -55,7 +78,12 @@ Mappa har bare Tor og Windows selv på tilgangslista og arver ingenting fra disk
 (Arbeidsdisk, D, Envemme, Tor): brukeren hakopi og andre får nei. En annen administrator på PC-en kan likevel ta seg inn, og
 det kan den som tar med seg disken.
 
-**Bør innholdet krypteres?** Ja, men hele disken med BitLocker, ikke filene hver for seg. Da er en stjålet disk verdiløs, og
+**Hva er kryptert?** Innloggingene (`nokler`) er kryptert av Windows for brukeren til Tor. Selve e-postene, vedleggene, `kopi.sqlite`,
+`indeks.sqlite` og `oversikt.csv` er **ikke** kryptert, og fra 1.3.0 gjelder det også foreningens e-post, med opplysninger om
+medlemmer og økonomi. Den ligger altså i klartekst på disken F:, vernet bare av tilgangslista over. Den som får tak i disken, kan lese alt. På
+veien er alt kryptert: Google → PC-en, og PC-en → Brev gjennom Tailscale. Ingenting av innholdet ligger i databasen, i loggen eller her i repoet.
+
+**Bør innholdet krypteres?** Ja, og mer nå som foreningens e-post er med, men hele disken med BitLocker, ikke filene hver for seg. Da er en stjålet disk verdiløs, og
 Tor merker ingenting i bruk: disken låses opp av seg selv når Windows starter. Det koster at gjenopprettingsnøkkelen må ligge i
 Proton Pass (uten den er alt på disken tapt hvis Windows må installeres på nytt), krever Windows Pro, og at C: også krypteres.
 Egen kryptering av kopien ville gitt et passord ved hver omstart, og filene kunne ikke åpnes uten programmet. Ikke slått på.
@@ -70,7 +98,7 @@ stier, adresser, porter og kontoer står i `oppsett.json`.
 3. Be Claude kjøre `select public.epostkopi_apne()`, så vakta tar imot den nye maskinen: `sudo epostkopi koble-vakt`.
 4. Avinstaller på den gamle.
 
-På Linux ligger innloggingene i filer bare tjenesten kan lese, men de er ikke kryptert på disken.
+På Linux ligger både innloggingene og e-postene i filer bare tjenesten kan lese, men ingen av dem er kryptert på disken.
 
 **Minnebruk (målt på Linux x64, 22.12.2026):** henting av 11 500 e-poster 60 MB, indeksering 90–110 MB, søketjenesten rundt
 30 MB. Et stort PDF-vedlegg kan ta mer i en egen prosess, som stoppes på 1,2 GB eller 30 sekunder. En Pi 4 med 4 GB holder.
@@ -89,13 +117,14 @@ er egne bokstaver. `tester/tegn.json` prøver begge.
 GET /helse                          {"ok":true,"utgave":2,"antall":… i indeksen,"skal":… i kopien,"sist":…}
 POST /sok {"q":…,"maks":50}         {"treff":[…],"neste":"…","ms":12,"ufullstendig":false}    neste side: "for":<neste>
 GET /sok?q=…&maks=50                det samme. Brev bruker GET til /helse har sagt utgave 2
-felt: vedlegg (0 = ikke inne i vedleggene; filnavn søkes alltid), ikke (det som ikke skal finnes), etter og foer (sekunder), har (1 = har vedlegg)
+felt: vedlegg (0 = ikke inne i vedleggene; filnavn søkes alltid), ikke (det som ikke skal finnes), etter og foer (sekunder), har (1 = har vedlegg),
+      kontoer (e-postadresser med komma mellom: bare disse; fra 1.3.0. Kjenner ikke kopien alle, søkes det i alt)
 Authorization: Bearer <nøkkel>      vises med kommandoen  tjeneste-nokkel
 treff: messageId (uten < >, null hvis e-posten mangler den), konto, dato (sekunder, UTC), fra, emne, utdrag, iVedlegg (filnavnet når ordet bare
        står inne i det, ellers null), vedlegg [navn],
        steder [{konto, mapper, iPostkassen}]
 ```
-- Samme e-post i begge kontoene er ett treff. Brev slår sammen med egne treff på `messageId`.
+- Samme e-post i flere kontoer er ett treff, med ett sted per konto. Brev slår sammen med egne treff på `messageId`.
 - `iPostkassen: false` betyr slettet eller flyttet i postkassen; Brev avgjør om de skal vises.
 - Flere `fra:` (eller `til:`) betyr en av dem. Går tiden (3 s) ut, kommer det som er funnet, med `ufullstendig: true`.
 - **Treffene i Brev venter aldri på tjenesten:** søk lokalt og på serveren som før, spør denne samtidig, og gi opp etter 5 sekunder.
@@ -161,8 +190,11 @@ Derfor velprøvde deler: IMAPClient (IMAP), Googles eget API, SQLite FTS5 (søk)
 `krav.txt`. Python til Windows hentes fra python.org med festet kontrollsum. Pakken bygges av `epostkopi.yml` på GitHub.
 
 ## For Claude
-- **1.2.0 (23.12.2026):** pakken er lagt ut, og begge installasjonsskriptene peker på den. Tatt i bruk først når Tor har kjørt linja på Visning; til da går 1.1.0 der. Brev virker med begge.
-  Indeksen bygges på nytt av seg selv etter neste henting (`UTGAVE` 2). Til den er i gang, svarer søket 503.
+- **1.3.0 (23.12.2026):** foreningens konto. Nye kontoer i `mal.json` legges til i en `oppsett.json` som finnes fra før
+  (`felles.ta_med_nye_kontoer`, kjøres av `lag-oppsett`), og skriptene ber bare om innlogging for dem. `"nyeKontoer": false` slår det av;
+  prøveoppsettene **skal** ha det, ellers får de ekte kontoer. Tatt i bruk først når Tor har kjørt linja på Visning.
+- Kommer Visning fra 1.1.0, bygges indeksen på nytt (`UTGAVE` 2 kom i 1.2.0). Til den er i gang, svarer søket 503. Det skjer etter
+  at de gamle kontoene er sjekket og før den nye hentes, så søket ikke står stille mens foreningens e-post hentes.
 - Tester: `cd epostkopi && PYTHONPATH=. python -m unittest discover -s tester -t .` Hele prøven på Windows og Linux arm64:
   `gh workflow run epostkopi.yml`.
 - Ny versjon: øk `VERSJON` i `epostkopi/__init__.py`, kjør `gh workflow run epostkopi.yml -f legg_ut=true`, og skriv ny adresse og

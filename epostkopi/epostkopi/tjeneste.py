@@ -3,7 +3,7 @@
 GET /helse                 {"ok": true, "utgave": 2, "sist": <tid>, "antall": n i indeksen, "skal": n i kopien}
 POST /sok  {"q": …, …}      {"treff": [...], "neste": …, "ms": n, "ufullstendig": false}
 GET /sok?q=…&maks=50       det samme, for eldre utgaver av Brev
-Felt til søket: q, maks, konto, for (= neste), vedlegg (0: ikke inne i vedleggene), ikke, etter, foer (sekunder), har (1: har vedlegg).
+Felt til søket: q, maks, kontoer (e-postadresser med komma mellom: bare disse), for (= neste), vedlegg (0: ikke inne i vedleggene), ikke, etter, foer (sekunder), har (1: har vedlegg).
 Alt krever «Authorization: Bearer <nøkkel>». Søkeord og treff logges aldri.
 """
 import hmac
@@ -25,6 +25,14 @@ def lov_adresse(a):
     """Aldri 0.0.0.0 eller en vanlig nettadresse: tjenesten skal ikke kunne nås fra internett ved et uhell."""
     ip = ipaddress.ip_address(a)
     return ip.is_loopback or ip in ipaddress.ip_network("100.64.0.0/10" if ip.version == 4 else "fd7a:115c:a1e0::/48")
+
+
+def velg_kontoer(oppsett, adresser):
+    """Navnene på kontoene Brev spør om. None = alle, også når Brev spør om en konto kopien ikke har: heller for mange treff enn
+    at noe mangler."""
+    navn = {k.get("bruker", "").lower(): k["navn"] for k in oppsett.kontoer}
+    vil = {a.strip().lower() for a in adresser.split(",") if a.strip()}
+    return {navn[a] for a in vil} if vil and vil <= navn.keys() else None
 
 
 def lag(oppsett, nokkel):
@@ -74,7 +82,7 @@ def lag(oppsett, nokkel):
                     return self.svar(200, {"ok": True, "utgave": UTGAVE, "antall": antall, "skal": skal, "sist": sist})
                 if u.path == "/sok":
                     sok = Sok(oppsett.datamappe)
-                    return self.svar(200, sok.finn(q.get("q", ""), int(q.get("maks", 50)), q.get("for"), q.get("konto"),
+                    return self.svar(200, sok.finn(q.get("q", ""), int(q.get("maks", 50)), q.get("for"), velg_kontoer(oppsett, q.get("kontoer", "")),
                                                    vedlegg=q.get("vedlegg") != "0", ikke=q.get("ikke", ""), etter=q.get("etter"),
                                                    foer=q.get("foer"), har=q.get("har") == "1"))
                 return self.svar(404, {"feil": "Finnes ikke"})
