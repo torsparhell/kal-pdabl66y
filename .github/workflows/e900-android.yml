@@ -1,0 +1,104 @@
+# Bygger Android-appen no.sparhell.e900 som AAB-fil til Google Play. Laget av trening/ny-app/lag.py etter e900-android.yml.
+# Bruker fellesmodulen elisabeth-felles/ – endringer der bygger også denne appen.
+# Kjører når noe i e900-android/ endres på main, på grener e900-test/** (bare tester og bygg), eller manuelt.
+#
+# KVALITETSSPERRE: Funksjonstestene (app/src/test/.../Funksjonstester.kt) kjøres FØR bygget. Feiler én, kommer ingen versjon ut.
+# Signeres med opplastingsnøkkelen i ANDROID_KEYSTORE_B64/ANDROID_KEYSTORE_PASSWORD (samme som Vaner og Hjem, alias «hjem»).
+#
+# Fast nedlastingslenke: https://github.com/torsparhell/kal-pdabl66y/releases/download/e900-android/E900.aab
+# Google Play: første versjon lastes opp for hånd i Play Console → Intern testing. Automatisk opplasting skjer først når
+# repo-variabelen PLAY_E900 er «ja» (settes når første versjon er lastet opp for hånd).
+
+name: E900 Android → AAB
+
+on:
+  push:
+    branches: [main, "e900-test/**"]
+    paths:
+      - "e900-android/**"
+      - "elisabeth-felles/**"
+      - ".github/workflows/e900-android.yml"
+      - "!e900-android/app/src/test/**"
+      - "!**/*.md"
+  workflow_dispatch:
+
+# Én gruppe per gren, så en prøvepush ikke avbryter et main-bygg.
+concurrency:
+  group: e900-android-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # To adskilte maskiner (Tor 23.12.2026): testkoden skrives av byggejobben og skal aldri være på samme maskin som nøklene.
+  # Reglene passes på av trening/tester/nokkel_test.py.
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          gradle-version: "8.14.3"
+          cache-read-only: true
+
+      # Robolectric laster ned Android-filer fra Maven Central første gang. Mellomlagres, ellers kan Maven svare 429
+      # (for mange forespørsler) og stoppe testene uten at noe er galt i koden (skjedde 06.12.2026).
+      - name: Mellomlagre Robolectric
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('e900-android/app/build.gradle.kts') }}
+          restore-keys: robolectric-
+
+      - name: Funksjonstester (sperre – feiler en, kommer ingen ny versjon ut)
+        working-directory: e900-android
+        run: |
+          set -o pipefail
+          kjor() { gradle --no-daemon :app:testDebugUnitTest --tests "no.sparhell.e900.Funksjonstester" 2>&1 | tee "$RUNNER_TEMP/build.log"; }
+          if ! kjor; then
+            # Bare nettfeil mot Maven (429/nedlasting) prøves på nytt – en test som feiler, stopper alltid.
+            if grep -qE "Failed to fetch maven artifact|response code: (429|5[0-9][0-9])" "$RUNNER_TEMP/build.log"; then
+              echo "::warning::Nettfeil mot Maven – prøver testene én gang til om 60 sekunder."
+              sleep 60; kjor
+            else
+              exit 1
+            fi
+          fi
+
+      - name: Testrapport (bare ved feil)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: E900-testrapport
+          path: e900-android/app/build/reports/tests/
+
+      - name: Skjermbilder med oppdiktede data (bare prøvegrener)
+        if: always() && github.ref != 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: E900-skjermbilder
+          path: e900-android/app/build/skjermbilder/
+          if-no-files-found: ignore
+
+      - name: Bildene i loggen (oppdiktet app, bare denne prøven)
+        if: always()
+        run: for f in e900-android/app/build/skjermbilder/tom-app-*.png; do echo "BILDE $(basename $f)"; base64 -w 180 "$f"; echo SLUTT; done
+
+      - name: Feilsammendrag (kort utdrag for Claude)
+        if: failure()
+        run: python3 .github/scripts/feilsammendrag.py "$RUNNER_TEMP/build.log"
+
+      - name: Kompiler utgaven usignert
+        working-directory: e900-android
+        run: gradle --no-daemon :app:bundleRelease
+
