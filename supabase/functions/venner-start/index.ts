@@ -28,9 +28,7 @@ async function macLedig(minutter: number): Promise<boolean> {
 }
 // Minutter en jobb på Macen tar («test», «arkiv», «signer»). Uten jobb: det neste iPhone-bygget begynner med, og null når det begynner på PC-en.
 async function macMinutter(jobb: string | null): Promise<number | null> {
-  const r = await fetch(`${VENNER}/rest/v1/rpc/mac_minutter`, { method: "POST", headers: { apikey: PUB, "Content-Type": "application/json" }, body: JSON.stringify({ p_jobb: jobb }), signal: AbortSignal.timeout(10_000) });
-  if (!r.ok) throw new Error(`mac_minutter ${r.status}`);
-  const n = await r.json();
+  const n = await forTor("mac", jobb);
   return typeof n === "number" && n > 0 ? n : null;
 }
 // Rett før hver jobb på Macen spør kjeden på nytt (venner/kjede-ios/mac-ledig.sh). Svaret røper om Tor er i møte, så bare byggejobbene for iPhone
@@ -53,7 +51,7 @@ async function rpc(navn: string, data: unknown) {
 }
 // Status, beskjeder og tall fra databasen til vennene. Krever nøkkelen i Vault her, for svaret viser id og byggestatus for alle appene
 let nokkel: string | null = null;
-async function forTor(hva: string, plattform?: string) {
+async function forTor(hva: string, plattform?: string | null) {
   if (!nokkel) { const { data, error } = await db.rpc("venner_status_nokkel"); if (error || !data) throw new Error("nøkkelen til status mangler"); nokkel = data as string; }
   return await rpc("for_tor", { p_nokkel: nokkel, p_hva: hva, p_plattform: plattform ?? null });
 }
