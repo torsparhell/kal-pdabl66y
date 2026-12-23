@@ -1789,6 +1789,8 @@ class Funksjonstester {
         var rettForSkriving: (() -> Unit)? = null
         /** Noe skjer på telefonen mens kontoen leses (én gang). */
         var mensViLeser: (() -> Unit)? = null
+        /** Lagringen kommer fram, men svaret blir borte (én gang). */
+        var mistSvar = false
         fun svar(metode: String, sti: String, body: String?): Pair<Int, String> {
             if (!sti.startsWith("/rest/v1/$tabell")) return 200 to "[]"
             fun rad() = org.json.JSONArray().put(org.json.JSONObject().put("data", org.json.JSONObject(data.toString())).put("oppdatert", oppdatert)).toString()
@@ -1800,6 +1802,7 @@ class Funksjonstester {
                 if (data == null || krav != oppdatert) return 200 to "[]"
             } else if (data != null && !sti.contains("on_conflict")) return 409 to "{}"
             data = b.getJSONObject("data"); oppdatert = b.getString("oppdatert")
+            if (mistSvar) { mistSvar = false; return 0 to "" }
             return 200 to rad()
         }
     }
@@ -1824,6 +1827,33 @@ class Funksjonstester {
         while (t.isAlive && System.currentTimeMillis() < slutt) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(5) }
         feil?.let { throw it }
         assertFalse("Nettdelen ble aldri ferdig", t.isAlive)
+    }
+
+    @Test
+    fun for_lang_melding_sendes_ikke_og_krasjrapport_beholdes_naar_serveren_sier_nei() {
+        var feilet = false; var sendt = false
+        ChatUtkast.send(ctx, null, "x".repeat(10_001), { sendt = true; true }, {}, {}, { feilet = true })
+        rule.waitForIdle()
+        assertTrue("Hun fikk ikke beskjed", feilet)
+        assertFalse("En melding som blir avvist, ble sendt", sendt)
+        assertFalse(ChatUtkast.forLang("x".repeat(10_000)))
+        assertEquals(listOf(true, true, false, false, false), listOf(201, 400, 401, 429, 500).map { Krasj.ferdig(it) })
+    }
+
+    /** Lagringen kom fram, men svaret ble borte: det hun så fjernet eller angret, kom tilbake, også med bare én telefon (23.12.2026). */
+    @Test
+    fun synk_svaret_ble_borte_og_det_hun_angret_kommer_ikke_tilbake() {
+        val k = FalskKonto("vaner_data", Lager.tilJson(med("a"))); koble(k)
+        kjor { Sky.hent(ctx) }
+        val foer = data()
+        Lager.endre(ctx) { leggTil(it, "herfra") }
+        k.mistSvar = true
+        kjor { Sky.push(ctx) }
+        assertEquals("Lagringen kom ikke fram", setOf("a", "herfra"), navnene(Lager.fraJson(k.data!!)))
+        Lager.endre(ctx) { foer }
+        kjor { Sky.push(ctx) }
+        assertEquals("Det hun angret, kom tilbake", setOf("a"), navnene(data()))
+        assertEquals("Det hun angret, ligger i kontoen", setOf("a"), navnene(Lager.fraJson(k.data!!)))
     }
 
     @Test

@@ -17,6 +17,10 @@ import java.util.UUID
  * eller appen ble sveipet bort. Sendingen hører heller ikke til skjermen: gikk hun ut rett etter «Send», ble Claude aldri bedt om å svare.
  */
 object ChatUtkast {
+    /** Så lang kan én melding være i databasen. Lengre ble avvist, og hun fikk beskjed om å sjekke nettet (23.12.2026). */
+    const val MAKS = 10_000
+    fun forLang(melding: String) = melding.length > MAKS
+
     var tekst by mutableStateOf("")
         private set
     /** Sann mens meldingen sendes. */
@@ -47,6 +51,7 @@ object ChatUtkast {
     /** [melding] er det som sendes (med ikonvalget). Kom det fram, tømmes feltet, og [svar] ber Claude svare. Skrev hun mer imens, blir det stående. */
     fun send(ctx: Context, konto: String?, melding: String, sendMelding: suspend (id: String) -> Boolean, svar: suspend () -> Unit, framme: () -> Unit, feilet: () -> Unit) {
         if (sender) return
+        if (forLang(melding)) { feilet(); return }
         sender = true
         val skrevet = tekst
         scope.launch {
