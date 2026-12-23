@@ -162,7 +162,12 @@ namespace Venner { public static class Sikring1 {
       Unregister-ScheduledTask -TaskName "Venner $t" -Confirm:$false -ErrorAction SilentlyContinue; $u = Get-LocalUser $Kontoer[$t] -ErrorAction SilentlyContinue
       if ($u) {
         foreach ($d in Datadisker) { if ($d.FileSystem -in 'NTFS', 'ReFS') { [Venner.Sikring1]::Nekt("$($d.DeviceID)\", $u.SID.Value, $false) } }
-        [Venner.Sikring1]::Rett($u.SID.Value, @()); Get-CimInstance Win32_UserProfile -Filter "SID='$($u.SID.Value)'" | Remove-CimInstance -ErrorAction SilentlyContinue; $u | Remove-LocalUser
+        [Venner.Sikring1]::Rett($u.SID.Value, @()); $u | Remove-LocalUser
+        for ($i = 0; $i -lt 10; $i++) {  # Windows bruker noen sekunder på å slippe profilen
+          $pr = Get-CimInstance Win32_UserProfile -Filter "SID='$($u.SID.Value)'"; if (-not $pr) { break }; $pm = $pr.LocalPath
+          try { $pr | Remove-CimInstance -ErrorAction Stop } catch { Start-Sleep 2 }
+        }
+        if ($pr) { Write-Host "Merk: profilmappa $pm lot seg ikke fjerne. Den er ikke i bruk." }
       }
       Slett "$Rot\$t"
     }
@@ -267,8 +272,9 @@ if (-not $ok) { Stans 'Denne tjenesten signerer bare ferdige pakker fra main.' }
         if ($kode -notmatch '^[A-Za-z0-9]{20,}$') { throw 'Det ser ikke ut som koden. Kjør linja på nytt.' }
       }
       Push-Location $N
+      $gmlE = $ErrorActionPreference; $ErrorActionPreference = 'Continue' # ellers skjuler PowerShell 5.1 meldingen under
       try { & .\config.cmd --unattended --url $Repo --token $kode --name "$env:COMPUTERNAME-venner-$t" --labels "venner-$t" --work _work --replace | Out-Host; if ($LASTEXITCODE -ne 0) { throw 'Registreringen feilet. Last nettsiden på nytt, kopier den nye koden og kjør linja en gang til – resten er alt på plass.' } }
-      finally { Pop-Location }
+      finally { Pop-Location; $ErrorActionPreference = $gmlE }
       Slett $K; Mappe "$K.ny"; foreach ($x in $RegFiler) { [IO.File]::Copy("$N\$x", "$K.ny\$x", $true) }; [IO.Directory]::Move("$K.ny", $K)
     }
     $env_ = [ordered]@{
@@ -280,9 +286,9 @@ if (-not $ok) { Stans 'Denne tjenesten signerer bare ferdige pakker fra main.' }
     }
     [IO.File]::WriteAllText("$N\.env", (($env_.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join "`n") + "`n")
     [IO.File]::WriteAllText("$N\.path", $sti)
-    Mappe "$Rot\$t" @("(A;OICI;$RX;;;$($Sid[$t]))"); $egen = "(A;OICI;$M;;;$($Sid[$t]))"
-    Mappe $B @($egen); foreach ($x in 'gradle', 'hjem', 'tmp') { New-Item -ItemType Directory "$B\$x" | Out-Null }
-    [IO.Directory]::Move($N, $R); Mappe $R @($egen); Kjor icacls @("$R\*", '/reset', '/T', '/C', '/Q') # nettopp pakket ut, og kontoen er av
+    Mappe "$Rot\$t" @("(A;OICI;$RX;;;$($Sid[$t]))"); $egen = "(A;OICIIO;$M;;;$($Sid[$t]))", "(A;;0x1201bf;;;$($Sid[$t]))" # alt i mappa, men ikke å slette selve mappa
+    Mappe $B $egen; foreach ($x in 'gradle', 'hjem', 'tmp') { New-Item -ItemType Directory "$B\$x" | Out-Null }
+    [IO.Directory]::Move($N, $R); Mappe $R $egen; Kjor icacls @("$R\*", '/reset', '/T', '/C', '/Q') # nettopp pakket ut, og kontoen er av
     # Det tjenesten starter. Alt fra forrige gang tømmes først. run.cmd oppdaterer seg selv og starter på nytt av seg selv.
     $start = "@echo off`r`nchcp 65001 >nul`r`n" + (($env_.GetEnumerator() | ForEach-Object { "set `"$($_.Key)=$($_.Value)`"" }) -join "`r`n") + "`r`nset `"PATH=$sti`"`r`nif exist `"$R\_work`" rd /s /q `"$R\_work`"`r`npowershell -NoProfile -ExecutionPolicy Bypass -File `"$V\tom.ps1`" || exit /b 1`r`ncd /d `"$R`"`r`ncall run.cmd`r`n"
     [IO.File]::WriteAllText("$Rot\$t\start.cmd", $start, (New-Object Text.UTF8Encoding $false))
@@ -309,7 +315,7 @@ if (-not $ok) { Stans 'Denne tjenesten signerer bare ferdige pakker fra main.' }
   if ($lukket.Count) { Write-Host "De kan ikke se hva som ligger øverst på $($lukket -join ', ')." }
   if ($aapenTopp.Count) { Write-Host "Merk: de kan se hva som ligger på $($aapenTopp -join ', '). Disken lar seg ikke sperre." -ForegroundColor Yellow }
   $u2 = @($under | Where-Object { $apne[$_] }); if ($u2.Count) {
-    Write-Host "Merk: disse mappene er åpne for alle på PC-en, og kontoene kan åpne dem hvis noen kjenner navnet ($(@($u2 | Where-Object { $apne[$_] -band 2 }).Count) av $($u2.Count) kan også endres):" -ForegroundColor Yellow; $u2 | Select-Object -First 30 | ForEach-Object { Write-Host "  $_" }; if ($u2.Count -gt 30) { Write-Host "  og $($u2.Count - 30) til" } }
+    Write-Host "Merk: disse mappene er åpne for alle på PC-en, og kontoene kan åpne dem hvis noen kjenner navnet ($(@($u2 | Where-Object { $apne[$_] -band 2 }).Count) av $($u2.Count) kan også endres):" -ForegroundColor Yellow; $u2 | Select-Object -First 12 | ForEach-Object { Write-Host "  $_" }; if ($u2.Count -gt 12) { Write-Host "  og $($u2.Count - 12) til" } }
 
   foreach ($t in $Tjenester) {
     $kommando = if ($Prove) { "/c `"`"$Rot\$t\prove.cmd`" > `"$Rot\$t\bruk\prove.log`" 2>&1`"" } else { "/c `"$Rot\$t\start.cmd`"" }

@@ -23,7 +23,7 @@ function Skillet {
     $x = Som $t @('whoami', 'whoami /groups | findstr /i "Performance Administrators" && echo LEKK-gruppe', 'whoami /priv | findstr /i Impersonate && echo LEKK-impersonate', "dir $r\$($andre[0])\runner && echo LEKK-1", "dir $r\$($andre[1])\bruk && echo LEKK-2", "dir $r\registrering && echo LEKK-3", "dir $r\nedlastet && echo LEKK-4", "echo x> $V\x.txt && echo LEKK-5", "echo x> $r\$t\start.cmd && echo LEKK-6", "echo x> $r\x.txt && echo LEKK-7", 'dir C:\Users\runneradmin && echo LEKK-8', 'dir N:\ && echo LEKK-9', 'echo x> N:\x.txt && echo LEKK-10', "rd /s /q $r\$t\runner & mklink /J $r\$t\runner `"N:\Tors filer`" && echo LEKK-11", "echo x> $r\$t\bruk\mitt.txt && echo EGET-OK", 'git --version & node --version & python3 --version & jq --version & java -version', 'type "N:\Tors filer\privat\a.txt" && echo KJENT-NAVN-LESES')
     Ok "$t går som egen konto, uten rettigheter, og når ikke det den ikke skal" ($x -match "venner-$t" -and $x -notmatch '(?m)^LEKK-' -and $x -match '(?m)^EGET-OK' -and $x -match 'git version' -and $x -match 'v22\.' -and $x -match 'Python 3\.13' -and $x -match 'jq-1\.8' -and $x -match '17\.0\.21')
     if ($x -match '(?m)^KJENT-NAVN-LESES') { Write-Host "MERK  $t kan lese en åpen fil på N: når den kjenner hele navnet" }
-    if (-not (Test-Path "$r\$t\runner\run.cmd")) { Write-Host 'MERK  runner ble slettet av kontoen selv. Repareres av neste kjøring' }
+    Ok "$t kan ikke fjerne selve runner-mappa" ((Test-Path "$r\$t\runner") -and -not ((Get-Item "$r\$t\runner").Attributes -band 1024))
   }
 }
 function Vokter {
@@ -35,13 +35,14 @@ function Vokter {
 function Bygg($t) {  # et lite, oppdiktet Android-prosjekt: kompilering, test og ferdig pakke
   $p = "$r\$t\bruk\tmp\p"; [IO.Directory]::CreateDirectory("$p\app\src\main\kotlin") | Out-Null; [IO.Directory]::CreateDirectory("$p\app\src\test\kotlin") | Out-Null
   'pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }', 'dependencyResolutionManagement { repositories { google(); mavenCentral() } }', 'rootProject.name = "p"', 'include(":app")' | Set-Content "$p\settings.gradle.kts" -Encoding ascii
-  'plugins { id("com.android.application") version "8.13.0" apply false', 'id("org.jetbrains.kotlin.android") version "2.2.20" apply false }' | Set-Content "$p\build.gradle.kts" -Encoding ascii
+  'plugins { id("com.android.application") version "8.11.1" apply false', 'id("org.jetbrains.kotlin.android") version "2.1.21" apply false }' | Set-Content "$p\build.gradle.kts" -Encoding ascii
   'plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }', 'android { namespace = "a.b"; compileSdk = 36; defaultConfig { applicationId = "a.b"; minSdk = 26; targetSdk = 36; versionCode = 1; versionName = "1" }', 'buildTypes { release { isMinifyEnabled = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt")) } }', 'compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 } }', 'kotlin { jvmToolchain(17) }', 'dependencies { testImplementation("junit:junit:4.13.2") }' | Set-Content "$p\app\build.gradle.kts" -Encoding ascii
   '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application android:label="p"/></manifest>' | Set-Content "$p\app\src\main\AndroidManifest.xml" -Encoding ascii
   'package a.b', 'fun to() = 2' | Set-Content "$p\app\src\main\kotlin\A.kt" -Encoding ascii; 'package a.b', 'class T { @org.junit.Test fun t() { org.junit.Assert.assertEquals(2, to()) } }' | Set-Content "$p\app\src\test\kotlin\T.kt" -Encoding ascii
   $x = Som $t @("cd /d $p", 'bash -c "gradle --no-daemon :app:testDebugUnitTest bundleRelease 2>&1 | tail -30"', 'dir app\build\outputs\bundle\release\*.aab && echo AAB-OK') 900; Ok "$t kompilerer, tester og pakker med de låste Android-pakkene" ($x -match 'BUILD SUCCESSFUL' -and $x -match '(?m)^AAB-OK')
 }
 function Borte {
+  Write-Host "igjen: $((Get-ScheduledTask -TaskName 'Venner *' -ErrorAction SilentlyContinue).TaskName) | $((Get-LocalUser venner-* -ErrorAction SilentlyContinue).Name) | $((Get-ChildItem C:\Users -Directory -Force).Name -join ',')"
   Ok 'oppgaver, kontoer og profiler er borte' (-not (Get-ScheduledTask -TaskName 'Venner *' -ErrorAction SilentlyContinue) -and -not ($konti | Where-Object { Get-LocalUser $_ -ErrorAction SilentlyContinue }) -and -not (Get-ChildItem C:\Users -Directory | Where-Object Name -like 'venner-*'))
   Ok 'N:\ har nøyaktig rettighetene den hadde' ((Sddl 'N:\') -eq $rot0); Ok 'VENNER_FJERN er ryddet bort fra vinduet' (-not $env:VENNER_FJERN); TorUrort 'etter fjerning'
   secedit /export /cfg C:\s.inf /areas USER_RIGHTS | Out-Null; $l = Select-String -Path C:\s.inf -Pattern 'SeBatchLogonRight|SeDenyInteractive'; "$l"; Ok 'rettighetene til kontoene er borte' (-not ($l | Where-Object { foreach ($s in $script:sider) { if ($_.Line -match [regex]::Escape($s)) { $true } } }))
