@@ -51,6 +51,7 @@ export function vurder(t: Ting, alle: Record<string, Kjoring>, kal: Kalender, st
   if (t.plattform === "ios" && t.hos_apple) return ut("apple", "Utgaven er sendt, men Apple er ikke ferdig med å godkjenne den. Kjeden spør igjen av seg selv.");
   if (t.plattform === "ios" && t.mac && kal === "svarer_ikke") return ut("kalender", "Kalenderen svarer ikke, så MacBooken bygger ikke.");
   if (/^(GitHub|feil)/.test(startet)) return ut("github", `GitHub starter ikke kjeden (${startet}). Er den slått av der?`);
+  if (t.utfall === "utenfra") return ut(null); // butikken, GitHub eller nettet er nede. Databasen til vennene sier selv fra når det har vart i en time
   if (t.utfall === "butikk") return ut("butikk", `Ferdig laget, men ${t.plattform === "ios" ? "App Store Connect" : "Google Play"} tok ikke imot den.`);
   if (t.utfall === "feil") return ut("feil", "Siste forsøk ble ikke godkjent av testene eller kontrollen, og det neste kom ikke i gang.");
   if (t.utfall === "utsatt") return ut("mac_opptatt", "MacBooken er på, men tok ikke jobben i tide.");

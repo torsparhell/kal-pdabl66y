@@ -19,7 +19,7 @@ assert.equal(sisteLiv([s("lag1", "15:00", null, null)]), "2026-12-23T15:00:00.00
 assert.equal(sisteLiv([s("hent", "15:00", "15:01"), s("lag1", "15:01", "15:02", "failure")]), null); // kvoten er fortsatt tom
 const liv = [{ fra: "2026-12-23T16:00:00Z", til: "2026-12-23T17:00:00Z", liv: "2026-12-23T16:55:00.000Z" }];
 assert.equal(d({ utfall: "feil", bygg_tid: "2026-12-23T16:01:00Z" }, { ios: { ...tom, liv } }).liv, "2026-12-23T16:55:00.000Z"); assert.equal(d({ utfall: "feil", bygg_tid: "2026-12-23T15:01:00Z" }, { ios: { ...tom, liv } }).liv, null);
-for (const x of [{ utfall: "sagt_fra" }, { stopp: "dogn" }, { stopp: "forbruk" }]) assert.equal(d(x).teller, false);
+for (const x of [{ utfall: "sagt_fra" }, { utfall: "utenfra" }, { stopp: "dogn" }, { stopp: "forbruk" }]) assert.equal(d(x).teller, false);
 // maskinene
 assert.equal(d({ plattform: "android" }, { android: les(j("hent", "queued", "venner-claude")) }).kode, "pc");
 assert.equal(d({ i_gang: true }, { ios: les(j("test1 / test", "queued", "venner-mac")) }).kode, "mac");
