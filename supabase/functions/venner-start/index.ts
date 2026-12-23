@@ -1,9 +1,11 @@
 // Edge-funksjonen «venner-start» (23.12.2026): starter byggejobben for venneappene med en gang noen har bedt om noe. Android og iPhone.
 // Ligger her fordi nøkkelen til GitHub (GITHUB_DISPATCH_TOKEN) alt gjør det. Gir ingenting tilbake enn «startet» eller «ikke».
-// Åpen uten innlogging med vilje: den gjør bare noe når venneapper-databasen selv sier at noe venter innenfor kvoten, og når ingen
-// jobb er i gang. Den som kaller den om igjen, får derfor ikke startet mer enn det som uansett skulle startes.
+// Åpen uten innlogging med vilje: den gjør bare noe når venneapper-databasen selv sier at noe venter innenfor kvoten, og når det er en ledig
+// plass. Den som kaller den om igjen, får derfor ikke startet mer enn det som uansett skulle startes.
+// Flere apper lages samtidig (Tor 23.12.2026): hver kjøring har en «plass» og lager én app, og databasen gir aldri samme app til to.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5";
+import { antallNye, ledigePlasser, plass, signer, sjekkBillett } from "./plasser.ts";
 import { type Kalender, type Kjoring, lesJobber, sisteLiv, type Ting, vurder } from "./stans.ts";
 const REPO = "torsparhell/venneapper", WF: Record<string, string> = { android: "venner-claude.yml", ios: "venner-claude-ios.yml" };
 const VENNER = "https://tyqpzkyvofvjehxpqbqe.supabase.co", PUB = "sb_publishable_vhH0hhY6U6JJKbpv9Gj22Q_3gOi_1qg";
@@ -33,48 +35,58 @@ async function macMinutter(jobb: string | null): Promise<number | null> {
 // Rett før hver jobb på Macen spør kjeden på nytt (venner/kjede-ios/mac-ledig.sh). Svaret røper om Tor er i møte, så bare byggejobbene for iPhone
 // på main i det private repoet får det. De viser GitHubs eget bevis.
 const JWKS = createRemoteJWKSet(new URL("https://token.actions.githubusercontent.com/.well-known/jwks"));
-async function fraKjeden(bevis: string): Promise<boolean> {
+async function fraKjeden(bevis: string): Promise<string | null> { // kjøringen, eller null
   const c = await jwtVerify(bevis, JWKS, { issuer: "https://token.actions.githubusercontent.com", audience: "venner-start" }).then((x) => x.payload).catch(() => null);
-  return !!c && String(c.repository_id) === "1506935444" && c.ref === "refs/heads/main" && ["venner-ios", "venner-claude-ios", "venner-fornye-ios"].some((f) => String(c.workflow_ref ?? "").endsWith(`/.github/workflows/${f}.yml@refs/heads/main`));
+  return c && String(c.repository_id) === "1506935444" && c.ref === "refs/heads/main" && ["venner-ios", "venner-claude-ios", "venner-fornye-ios"].some((f) => String(c.workflow_ref ?? "").endsWith(`/.github/workflows/${f}.yml@refs/heads/main`)) ? String(c.run_id) : null;
 }
+// Jobbene på Macen kjører koden til vennene og får aldri et bevis fra GitHub. De spør med en billett kjøringen har hentet på forhånd (plasser.ts).
+const HEMMELIG = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+async function ledigFor(jobb: unknown): Promise<boolean> {
+  const n = await macMinutter(["test", "arkiv", "signer"].includes(jobb as string) ? jobb as string : "test").catch(() => null);
+  return n !== null && await macLedig(n);
+}
+async function rpc(navn: string, data: unknown) {
+  const r = await fetch(`${VENNER}/rest/v1/rpc/${navn}`, { method: "POST", headers: { apikey: PUB, "Content-Type": "application/json" }, body: JSON.stringify(data), signal: AbortSignal.timeout(10_000) });
+  if (!r.ok) throw new Error(`${navn} ${r.status}`);
+  return await r.json();
+}
+type Run = { id: number; status: string; created_at: string; updated_at: string; display_title: string };
 async function start(plattform: string): Promise<string> {
-  const v = await fetch(`${VENNER}/rest/v1/rpc/bygg_venter`, { method: "POST", headers: { apikey: PUB, "Content-Type": "application/json" }, body: JSON.stringify({ p_plattform: plattform }), signal: AbortSignal.timeout(10_000) });
-  if (!v.ok || (await v.json()) !== true) return "ingenting venter";
+  const koe = await rpc("bygg_koe", { p_plattform: plattform }) as { venter: number; i_gang: number; samtidig: number };
+  if (!(koe.venter > 0)) return "ingenting venter";
   if (Date.now() - (sist[plattform] ?? 0) < 20_000) return "nettopp"; // først her, så et tomt kall aldri stenger for et ekte
   sist[plattform] = Date.now();
-  const r = await gh(`workflows/${WF[plattform]}/runs?per_page=5`);
+  const r = await gh(`workflows/${WF[plattform]}/runs?per_page=30`);
   if (!r.ok) { console.error("GitHub", r.status); return `GitHub svarte ${r.status}`; }
-  const aktive = (((await r.json()).workflow_runs ?? []) as { id: number; status: string; created_at: string }[]).filter((x) => x.status !== "completed");
+  const aktive = (((await r.json()).workflow_runs ?? []) as Run[]).filter((x) => x.status !== "completed");
   // Sover en byggemaskin midt i et bygg, venter neste jobb på den og fortsetter når den er på igjen. GitHub gir selv opp etter et døgn. Bare
   // en kjøring som er eldre enn det, avbrytes, så noe som er laget eller sendt, ikke lages på nytt.
   const henger = aktive.filter((x) => Date.now() - Date.parse(x.created_at) > 26 * 36e5);
   for (const x of henger) await gh(`runs/${x.id}/cancel`, { method: "POST" }).then((c) => c.body?.cancel());
   if (henger.length) return "avbrøt en kjøring som hang";
-  if (aktive.length) return "i gang";
+  const plasser = ledigePlasser(koe.samtidig, aktive.map((x) => plass(x.display_title))).slice(0, antallNye(koe, aktive.length));
+  if (!plasser.length) return "i gang";
   // Svaret er det samme enten Macen er ledig eller ikke: funksjonen er åpen, og forskjellen ville røpet om Tor er i møte
   if (plattform === "ios") { const n = await macMinutter(null); if (n !== null && !(await macLedig(n))) return "mottatt"; }
-  const d = await gh(`workflows/${WF[plattform]}/dispatches`, { method: "POST", body: JSON.stringify({ ref: "main" }) });
-  if (!d.ok) { console.error("start", d.status); return `GitHub svarte ${d.status}`; }
+  for (const p of plasser) {
+    const d = await gh(`workflows/${WF[plattform]}/dispatches`, { method: "POST", body: JSON.stringify({ ref: "main", inputs: { plass: String(p) } }) });
+    if (!d.ok) { console.error("start", d.status); return `GitHub svarte ${d.status}`; }
+  }
   return plattform === "ios" ? "mottatt" : "startet";
 }
 // Har et ønske eller en bestilling ikke gitt livstegn på én time, får Tor vite det og hvorfor (stans.ts, venner_stans i databasen). Bare en beskjed.
-async function kjoring(plattform: string): Promise<Kjoring> {
-  const tom: Kjoring = { finnes: false, arbeid: [], smatt: [], ko: [] };
-  const r = await gh(`workflows/${WF[plattform]}/runs?per_page=10`);
-  if (!r.ok) return { ...tom, feil: r.status };
-  const alle = ((await r.json()).workflow_runs ?? []) as { id: number; status: string; created_at: string; updated_at: string }[];
-  const aktiv = alle.filter((x) => x.status !== "completed").pop(); // den eldste er den som går
-  let ut = tom;
-  const liv: NonNullable<Kjoring["liv"]> = [];
-  for (const k of [aktiv, ...alle.filter((x) => x.status === "completed").slice(0, 2)]) {
-    if (!k) continue;
+// Alle kjøringene som går, og de siste som er ferdige for appene det spørres om
+async function kjoringer(plattform: string, spurt: number[]): Promise<{ feil?: number; liste: Kjoring[] }> {
+  const r = await gh(`workflows/${WF[plattform]}/runs?per_page=30`);
+  if (!r.ok) return { feil: r.status, liste: [] };
+  const alle = ((await r.json()).workflow_runs ?? []) as Run[];
+  return { liste: await Promise.all(alle.filter((x) => x.status !== "completed" || spurt.includes(x.id)).slice(0, 14).map(async (k) => {
+    const g = { id: k.id, plattform, aktiv: k.status !== "completed" };
     const j = await gh(`runs/${k.id}/jobs?per_page=100`);
-    if (!j.ok) { if (k === aktiv) ut = { ...tom, finnes: true, feil: j.status }; continue; }
+    if (!j.ok) return { ...g, feil: j.status, arbeid: [], smatt: [], ko: [], liv: null };
     const jobber = (await j.json()).jobs ?? [];
-    if (k === aktiv) ut = lesJobber(jobber);
-    liv.push({ fra: k.created_at, til: k === aktiv ? new Date().toISOString() : k.updated_at, liv: sisteLiv(jobber) });
-  }
-  return { ...ut, liv };
+    return { ...g, ...lesJobber(jobber), liv: sisteLiv(jobber) };
+  })) };
 }
 async function stans(startet: Record<string, string>) {
   const r = await fetch(`${VENNER}/rest/v1/rpc/venter_status`, { method: "POST", headers: { apikey: PUB, "Content-Type": "application/json" }, body: "{}", signal: AbortSignal.timeout(10_000) });
@@ -82,10 +94,12 @@ async function stans(startet: Record<string, string>) {
   const ting = (await r.json()) as Ting[];
   let dommer: unknown[] = [];
   if (ting.length) {
-    const alle = Object.fromEntries(await Promise.all(Object.keys(WF).map(async (p) => [p, await kjoring(p).catch(() => ({ finnes: false, arbeid: [], smatt: [], ko: [], feil: 504 }))] as const)));
+    const spurt = ting.map((t) => t.kjoring).filter((x): x is number => typeof x === "number");
+    const svar = await Promise.all(Object.keys(WF).map((p) => kjoringer(p, spurt).catch(() => ({ feil: 504, liste: [] }))));
+    const alle = svar.flatMap((x) => x.liste), feil = Object.fromEntries(Object.keys(WF).map((p, i) => [p, svar[i].feil]));
     const k = await db.rpc("venner_kalender");
     const kal: Kalender = !k.error && ["ledig", "mote"].includes(k.data) ? k.data : "svarer_ikke";
-    dommer = ting.map((t) => vurder(t, alle, kal, startet[t.plattform] ?? ""));
+    dommer = ting.map((t) => vurder(t, alle, feil[t.plattform], kal, startet[t.plattform] ?? ""));
   }
   const { error } = await db.rpc("venner_stans_oppdater", { p: dommer });
   if (error) throw error;
@@ -105,11 +119,18 @@ async function beskjeder() {
 Deno.serve(async (req) => {
   if (req.method !== "POST") return ut("nei", 405);
   const bevis = req.headers.get("x-github-oidc");
+  const inn = await req.json().catch(() => ({}));
   if (bevis) {
-    if (!(await fraKjeden(bevis))) return ut("nei", 403);
-    const { jobb } = await req.json().catch(() => ({ jobb: null }));
-    const n = await macMinutter(["test", "arkiv", "signer"].includes(jobb) ? jobb : "test").catch(() => null);
-    return ut(n !== null && await macLedig(n) ? "ledig" : "vent");
+    const run = await fraKjeden(bevis);
+    if (!run) return ut("nei", 403);
+    if (inn?.billett === true) return new Response(JSON.stringify({ billett: await signer(HEMMELIG, run, Date.now() + 12 * 36e5) }), { headers: { "Content-Type": "application/json" } });
+    return ut(await ledigFor(inn?.jobb) ? "ledig" : "vent");
+  }
+  if (typeof inn?.billett === "string") { // høyst tolv svar per kjøring, så ingen kan følge med på når Tor er i møte
+    const run = await sjekkBillett(HEMMELIG, inn.billett, Date.now());
+    if (!run) return ut("nei", 403);
+    const { data, error } = await db.rpc("venner_billett_bruk", { p_run: Number(run) });
+    return ut(!error && data === true && await ledigFor(inn.jobb) ? "ledig" : "nei");
   }
   const svar: Record<string, string> = {};
   for (const p of Object.keys(WF)) svar[p] = await start(p).catch(() => "feil");

@@ -1,12 +1,13 @@
 // node --experimental-strip-types supabase/tester/venner_stans_test.ts
 import assert from "node:assert/strict";
 import { type Kjoring, lesJobber, sisteLiv, type Ting, vurder } from "../functions/venner-start/stans.ts";
-const naa = Date.parse("2026-12-23T18:00:00Z"), tom: Kjoring = { finnes: false, arbeid: [], smatt: [], ko: [] };
-const t = (x: Partial<Ting> = {}): Ting => ({ app: "a", plattform: "ios", spor: "s", i_gang: false, stopp: null, utfall: null, neste: null, bygg_tid: null, hos_apple: false, mac: false, ...x });
+const naa = Date.parse("2026-12-23T18:00:00Z"), ID: Record<string, number> = { android: 1, ios: 2 };
+const t = (x: Partial<Ting> = {}): Ting => ({ app: "a", plattform: "ios", spor: "s", i_gang: false, stopp: null, utfall: null, neste: null, bygg_tid: null, hos_apple: false, mac: false, kjoring: ID[x.plattform ?? "ios"], ...x });
 const min = (m: number) => new Date(naa - m * 60_000).toISOString();
 const j = (name: string, status: string, l: string, siden = 20) => ({ name, status, conclusion: null, labels: ["self-hosted", l], created_at: min(siden), started_at: status === "queued" ? null : min(siden), completed_at: null });
-const les = (...x: ReturnType<typeof j>[]) => lesJobber(x, naa);
-const d = (x: Partial<Ting>, k: Partial<Record<string, Kjoring>> = {}, kal: "ledig" | "mote" | "svarer_ikke" = "ledig", s = "mottatt") => vurder(t(x), { android: tom, ios: tom, ...k } as Record<string, Kjoring>, kal, s);
+const les = (...x: ReturnType<typeof j>[]) => ({ ...lesJobber(x, naa), liv: null as string | null, aktiv: true });
+type Del = ReturnType<typeof les>;
+const d = (x: Partial<Ting>, k: Partial<Record<string, Del>> = {}, kal: "ledig" | "mote" | "svarer_ikke" = "ledig", s = "mottatt", feil?: number, flere: Kjoring[] = []) => vurder(t(x), [...Object.entries(k).map(([p, v]) => ({ id: ID[p], plattform: p, ...v! })), ...flere], feil, kal, s);
 // aktivt arbeid er ikke stans, og bare ekte arbeid er framdrift
 let r = d({ i_gang: true }, { ios: les(j("lag1", "in_progress", "venner-claude")) }); assert.deepEqual([r.arbeid, r.teller], [true, false]);
 r = d({ i_gang: true }, { ios: les(j("test1 / test", "in_progress", "venner-mac", 170)) }); assert.equal(r.arbeid, true);
@@ -17,8 +18,13 @@ const s = (name: string, a: string | null, b: string | null, conclusion: string 
 assert.equal(sisteLiv([s("lag1", "15:00", "15:40"), s("test1 / test", "15:41", "15:50", "failure"), s("test2 / klar", "17:00", "17:01"), s("lag2", "17:30", "17:30", "skipped"), s("svar", "17:40", "17:41")]), "2026-12-23T15:50:00.000Z");
 assert.equal(sisteLiv([s("lag1", "15:00", null, null)]), "2026-12-23T15:00:00.000Z"); assert.equal(sisteLiv([s("hent", "15:00", "15:01")]), null);
 assert.equal(sisteLiv([s("hent", "15:00", "15:01"), s("lag1", "15:01", "15:02", "failure")]), null); // kvoten er fortsatt tom
-const liv = [{ fra: "2026-12-23T16:00:00Z", til: "2026-12-23T17:00:00Z", liv: "2026-12-23T16:55:00.000Z" }];
-assert.equal(d({ utfall: "feil", bygg_tid: "2026-12-23T16:01:00Z" }, { ios: { ...tom, liv } }).liv, "2026-12-23T16:55:00.000Z"); assert.equal(d({ utfall: "feil", bygg_tid: "2026-12-23T15:01:00Z" }, { ios: { ...tom, liv } }).liv, null);
+const ferdig = { ...les(), aktiv: false, liv: "2026-12-23T16:55:00.000Z" };
+assert.equal(d({ utfall: "feil" }, { ios: ferdig }).liv, "2026-12-23T16:55:00.000Z"); assert.equal(d({ utfall: "feil", kjoring: 77 }, { ios: ferdig }).liv, null); // bare sin egen kjøring
+// flere samtidig: den ene arbeider, den andre er borte, og den tredje står for tur
+const annen: Kjoring = { id: 3, plattform: "ios", ...les(j("lag1", "in_progress", "venner-claude")) };
+r = d({ i_gang: true }, { ios: { ...les(), aktiv: false } }, "ledig", "mottatt", undefined, [annen]); assert.deepEqual([r.arbeid, r.kode], [false, "borte"]);
+r = d({ i_gang: true, kjoring: 3 }, {}, "ledig", "mottatt", undefined, [annen]); assert.equal(r.arbeid, true); r = d({}, {}, "ledig", "mottatt", undefined, [annen]); assert.deepEqual([r.arbeid, r.teller], [false, false]);
+r = d({ i_gang: true, kjoring: null }, {}, "ledig", "mottatt", undefined, [annen]); assert.equal(r.arbeid, true); // startet før kjøringen ble ført
 for (const x of [{ utfall: "sagt_fra" }, { utfall: "utenfra" }, { stopp: "dogn" }, { stopp: "forbruk" }]) assert.equal(d(x).teller, false);
 // maskinene
 assert.equal(d({ plattform: "android" }, { android: les(j("hent", "queued", "venner-claude")) }).kode, "pc");
@@ -36,5 +42,5 @@ assert.equal(d({ utfall: "kvote", i_gang: true }, { ios: les(j("lag1", "in_progr
 // resten
 assert.equal(d({ stopp: "av" }).kode, "av"); assert.equal(d({ utfall: "utsatt", hos_apple: true }).kode, "apple"); assert.equal(d({ utfall: "utsatt", mac: true }).kode, "mac_opptatt");
 assert.equal(d({ utfall: "butikk" }).kode, "butikk"); assert.match(d({ plattform: "android", utfall: "butikk" }).tekst!, /Google Play/); assert.equal(d({ i_gang: true }).kode, "borte"); assert.equal(d({}).kode, "ukjent");
-assert.equal(d({}, {}, "ledig", "GitHub svarte 422").kode, "github"); assert.equal(d({}, { ios: { ...tom, feil: 503 } }).kode, "github");
+assert.equal(d({}, {}, "ledig", "GitHub svarte 422").kode, "github"); assert.equal(d({}, {}, "ledig", "mottatt", 503).kode, "github"); assert.equal(d({ i_gang: true }, { ios: { ...les(), feil: 502 } as Del }).kode, "github");
 console.log("venner_stans: alt stemmer");
