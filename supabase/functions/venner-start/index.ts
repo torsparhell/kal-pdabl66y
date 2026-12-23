@@ -117,6 +117,11 @@ async function beskjeder() {
     await db.from("app_feil").insert({ tid: b.tid, app: "Venneapper", plattform: "server", sted: String(b.app).slice(0, 40), melding: String(b.tekst).slice(0, 300), detaljer: { venner_id: b.id }, fra_eier: false });
   }
 }
+// Det som er stoppet akkurat nå, og som Tor må gjøre noe med, blir ett gjøremål per årsak (bare koder, aldri navn eller innhold). Borte når det går igjen.
+async function gjoremal() {
+  const { error } = await db.rpc("venner_gjoremal_oppdater", { p: await forTor("gjoremal") });
+  if (error) throw error;
+}
 Deno.serve(async (req) => {
   if (req.method !== "POST") return ut("nei", 405);
   const bevis = req.headers.get("x-github-oidc");
@@ -139,6 +144,7 @@ Deno.serve(async (req) => {
   const svar: Record<string, string> = {};
   for (const p of Object.keys(WF)) svar[p] = await start(p).catch(() => "feil");
   await beskjeder().catch(() => console.error("beskjeder"));
+  await gjoremal().catch((e) => console.error("gjoremal", (e as { code?: string })?.code ?? (e as Error)?.message));
   await stans(svar).catch((e) => console.error("stans", (e as { code?: string })?.code ?? (e as Error)?.message));
   return ut(svar, Object.values(svar).some((s) => s === "feil" || s.startsWith("GitHub")) ? 502 : 200);
 });

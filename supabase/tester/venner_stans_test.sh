@@ -12,7 +12,7 @@ create table innsamling.kalendere(rolle text, feil text, sist_ok timestamptz);
 create table public.app_feil(id bigserial primary key, tid timestamptz, app text not null, plattform text not null, sted text not null, melding text not null, detaljer jsonb, fra_eier boolean not null default false);
 create function public.venner_mac_ledig(p_minutter integer default 40) returns boolean language sql as $$ select current_setting('p.ledig', true) = 'ja' $$;
 SQL
-cat "$H/migrasjoner/2026-12-23-venner-stans.sql" "$H/migrasjoner/2026-12-23-venner-stans-gjoremal.sql"; cat <<'SQL'
+cat "$H/migrasjoner/2026-12-23-venner-stans.sql" "$H/migrasjoner/2026-12-23-venner-stans-gjoremal.sql" "$H/migrasjoner/2026-12-23-venner-feil-gjoremal.sql"; cat <<'SQL'
 create function kl(min int) returns timestamptz language sql as $$ select '2026-12-23 12:00+01'::timestamptz + make_interval(mins => min) $$;
 -- ett blikk etter «min» minutter. liv: minuttet for siste livstegn i kjøringen
 create function kall(min int, t boolean, a boolean, k text, s text default 's', liv int default null) returns int language sql as $$ select public.venner_stans_oppdater(jsonb_build_array(jsonb_build_object('app', 'x', 'spor', s, 'teller', t, 'arbeid', a, 'liv', kl(liv), 'kode', k, 'tekst', 'Årsak ' || coalesce(k, '-'))), kl(min)) $$;
@@ -62,6 +62,16 @@ begin
   if public.venner_kalender() <> 'svarer_ikke' then raise exception 'AVVIK 15'; end if; insert into innsamling.kalendere values ('tor', null, now()); if public.venner_kalender() <> 'mote' then raise exception 'AVVIK 16'; end if;
   update innsamling.kalendere set sist_ok = now() - interval '2 hours'; if public.venner_kalender() <> 'svarer_ikke' then raise exception 'AVVIK 17'; end if; perform set_config('p.ledig', 'ja', true); if public.venner_kalender() <> 'ledig' then raise exception 'AVVIK 18'; end if;
   if has_function_privilege('anon', 'public.venner_stans_oppdater(jsonb,timestamptz)', 'execute') or has_table_privilege('anon', 'public.venner_stans', 'select') then raise exception 'AVVIK 19'; end if;
+  -- kjeden har gitt opp, eller noe er galt hos Tor: ett gjøremål per kode, aldri doble, borte av seg selv, og ikke igjen for det samme når Tor har krysset av
+  delete from public.tasks; delete from public.venner_stans_gjoremal; n := public.venner_gjoremal_oppdater('[{"kode": "stoppet", "nr": 5}, {"kode": "innlogging", "nr": 4}, {"kode": "disk_pc", "nr": 6}, {"kode": "disk_mac", "nr": 7}, {"kode": "kopi", "nr": 1}, {"kode": "ukjent", "nr": 9}]');
+  if n <> 5 or (select count(*) from public.tasks where p = 'oppsett' and not done and not sorteres and note is null) <> 5 then raise exception 'AVVIK gitt opp 1: % %', n, (select string_agg(q.t, '|') from public.tasks q); end if;
+  n := public.venner_gjoremal_oppdater('[{"kode": "stoppet", "nr": 8}]'); if n <> 0 or (select count(*) from public.tasks) <> 1 then raise exception 'AVVIK gitt opp 2'; end if;
+  update public.tasks set done = true, done_at = now(); n := public.venner_gjoremal_oppdater('[{"kode": "stoppet", "nr": 8}]'); if n <> 0 or (select count(*) from public.tasks) <> 1 then raise exception 'AVVIK gitt opp 3: laget igjen for det samme'; end if;
+  n := public.venner_gjoremal_oppdater('[{"kode": "stoppet", "nr": 9}]'); if n <> 1 or (select count(*) from public.tasks where not done and note is null) <> 1 then raise exception 'AVVIK gitt opp 4: noe nytt stoppet'; end if;
+  begin perform public.venner_gjoremal_oppdater('{}'); raise exception 'AVVIK gitt opp 5'; exception when raise_exception then if sqlerrm like 'AVVIK%' then raise; end if; end;
+  n := public.venner_gjoremal_oppdater('[]'); if exists (select 1 from public.tasks where not done) or not exists (select 1 from public.tasks where done) or exists (select 1 from public.venner_feil_gjoremal) then raise exception 'AVVIK gitt opp 6'; end if;
+  insert into public.tasks(id, t, origin) values ('tors2', 'Frigjør plass på PC-en', 'app'); perform public.venner_gjoremal_oppdater('[{"kode": "disk_pc", "nr": 1}]'); perform public.venner_gjoremal_oppdater('[]'); if not exists (select 1 from public.tasks where id = 'tors2') or (select count(*) from public.tasks where not done) <> 1 then raise exception 'AVVIK gitt opp 7: Tors eget'; end if;
+  if has_function_privilege('anon', 'public.venner_gjoremal_oppdater(jsonb)', 'execute') or has_table_privilege('authenticated', 'public.venner_feil_gjoremal', 'select') then raise exception 'AVVIK gitt opp 8'; end if;
 end $t$;
 select 'venner_stans: tidtakingen stemmer' svar;
 SQL
