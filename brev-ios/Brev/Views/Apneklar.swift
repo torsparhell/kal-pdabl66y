@@ -58,6 +58,11 @@ final class Apneklar {
         kjør()
     }
 
+    #if DEBUG
+    /// Lesertest: som en e-post som nettopp kom, ingenting er gjort klart
+    func glem() { sider = [:]; rekkefølge = []; synlige = []; Nettbasseng.delt.tøm() }
+    #endif
+
     func borte(_ item: MailItem) { synlige.removeAll { $0.item.id == item.id } }
 
     /// Den ferdige siden, når alt i den er klart
@@ -75,7 +80,7 @@ final class Apneklar {
             defer { kjører = false }
             while igjen {
                 igjen = false
-                try? await Task.sleep(for: .milliseconds(250))
+                try? await Task.sleep(for: .milliseconds(150))
                 if igjen { continue }
                 guard UIApplication.shared.applicationState == .active else { return }
                 for s in synlige.prefix(Nettbasseng.høyst) {

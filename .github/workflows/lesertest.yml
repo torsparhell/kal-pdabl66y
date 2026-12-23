@@ -1,0 +1,51 @@
+# Filmer åpningen av e-poster i Brev i en iPhone-simulator (Tor 23.12.2026). Bare grener lesertest/**; oppdiktede e-poster.
+# Filmen legges i grenen lesertest-ut/<commit>, så chatten kan hente den. Se brev-ios/Brev/Views/Lesertest.swift.
+name: Lesertest (Brev i simulator)
+on:
+  push:
+    branches: ["lesertest/**"]
+permissions:
+  contents: write
+jobs:
+  film:
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Secrets
+        run: |
+          cat > brev-ios/Brev/Services/Secrets.swift <<SWIFT
+          enum Secrets {
+              static let supabaseURL = "https://oqdjxiokzjepznvhbvkn.supabase.co"
+              static let supabaseAnonKey = ""
+          }
+          SWIFT
+      - name: Xcode
+        run: |
+          X=$(ls -d /Applications/Xcode*.app | grep -vi beta | sort -V | tail -1); echo "DEVELOPER_DIR=$X/Contents/Developer" >> "$GITHUB_ENV"
+      - name: Bygg
+        run: |
+          set -o pipefail
+          xcodebuild build -project brev-ios/Brev.xcodeproj -scheme Brev -configuration Debug -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath "$HOME/Library/Caches/lesertest-dd" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM="" > bygg.log 2>&1 || { grep -m20 "error:" bygg.log | while read -r l; do echo "::error::$l"; done; exit 1; }
+      - name: Film
+        run: |
+          xcrun simctl list devices available > enheter.txt
+          U=$(grep -m1 "iPhone Duo" enheter.txt | grep -oE '[0-9A-F-]{36}' || grep -m1 "iPhone" enheter.txt | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b
+          APP=$(find "$HOME/Library/Caches/lesertest-dd/Build/Products" -maxdepth 2 -name "Brev.app" | head -1)
+          xcrun simctl install "$U" "$APP"
+          xcrun simctl io "$U" recordVideo --display=primary --codec h264 --force film.mp4 & REC=$!
+          sleep 5
+          xcrun simctl launch --console-pty "$U" no.sparhell.brev -lesertest > konsoll.txt 2>&1 & 
+          for i in $(seq 1 120); do sleep 1; grep -q "LESERTEST FERDIG" konsoll.txt && break; done
+          kill -INT $REC || true; wait $REC || true
+          grep LESERTEST konsoll.txt > lesertest.txt || tail -50 konsoll.txt > lesertest.txt
+          xcrun simctl shutdown "$U" || true
+          mkdir ut; cp film.mp4 lesertest.txt enheter.txt ut/
+      - name: Legg ut filmen
+        if: always()
+        run: |
+          ls -la ut || exit 0
+          cd ut; git init -q; git checkout -qb x; git add .; git -c user.name=lesertest -c user.email=noreply@github.com commit -qm lesertest
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "x:refs/heads/lesertest-ut/${{ github.sha }}"

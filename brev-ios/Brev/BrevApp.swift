@@ -169,13 +169,12 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            if accounts.accounts.isEmpty {
-                WelcomeView()
-            } else {
-                InboxView()
-            }
+            #if DEBUG
+            if Lesertest.på { LesertestVisning() } else { vanlig }
+            #else
+            vanlig
+            #endif
         }
-
         .onChange(of: scenePhase) { _, phase in
             if phase == .active, !accounts.accounts.isEmpty {
                 Task { await refreshAll() }
@@ -186,6 +185,14 @@ struct RootView: View {
         .task {
             await NotificationManager.shared.refreshStatus()
             if settings.eventAlerts { await calendar.ensureLoaded(around: Date()) }
+        }
+    }
+
+    @ViewBuilder private var vanlig: some View {
+        if accounts.accounts.isEmpty {
+            WelcomeView()
+        } else {
+            InboxView()
         }
     }
 

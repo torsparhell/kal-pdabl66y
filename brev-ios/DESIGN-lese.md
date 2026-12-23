@@ -148,3 +148,9 @@ Tor: «Epostene "bygges" fremdeles live jeg kan se boblene forme og teksten flyt
 - Er en e-post ikke klar, er siden tom til alt er på plass, og vises så i ett. Hjul etter et halvt sekund, bare når teksten må hentes fra serveren.
 - Arkiverte e-poster i samtalen hentes fra søkeindeksen på telefonen. Finnes det flere på serveren, venter de bak «↑ N eldre» øverst til Tor trykker, i stedet for å skyve på teksten.
 - Nye deler på siden: ta dem med i `Apneklar.Side`, aldri legg dem inn over teksten etter at siden er vist.
+
+## Rettet (Tor 23.12.2026 kl. 15:21) – teksten raste og ble forskjellig hver gang
+- iOS forstørret skriften på egen hånd (`text-size-adjust`), men ikke linjehøyden. Slått av: e-posten vises i avsenderens størrelser.
+- Nettvisningen ligger i `WebRamme`, så teksten ikke brytes på nytt mens siden glir inn. E-posten skaleres én gang per bredde.
+- Siden vises først når iOS har tegnet teksten (`tegnet`).
+- **Endrer du åpningen av en e-post: film den før du sender ut.** Push til `lesertest/<navn>`; filmen kommer i grenen `lesertest-ut/<commit>` etter ca. 3 minutter (`Lesertest.swift`, `.github/workflows/lesertest.yml`).
