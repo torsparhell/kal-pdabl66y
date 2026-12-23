@@ -33,6 +33,10 @@ enum HandleOppsett {
     nonisolated(unsafe) static var etterEndring: (@MainActor @Sendable () -> Void)?
     /// Bare Handle-appen: «Logg ut» i innstillingene. nil = raden vises ikke (Hjem og Gjøreliste har sin egen).
     nonisolated(unsafe) static var loggUt: (@MainActor @Sendable () -> Void)?
+    /// Bare Handle på iPhone: bryteren «Ring meg ved butikken» (Tor 23.12.2026).
+    nonisolated(unsafe) static var ringValg = false
+    nonisolated(unsafe) static var ringEndret: (@MainActor @Sendable () async -> Void)?
+    static let ringNokkel = "handle.ring"
 }
 
 /// Feilen i banneret øverst: hvilken tjeneste, feilkoden og hva som skjedde (designreglene 7b).

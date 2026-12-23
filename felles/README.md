@@ -75,6 +75,11 @@ Almanakk og Brev setter sitt eget oppsett ved oppstart i `Services/FellesOppsett
 Den filen har `@_exported import Felles`, så resten av appen ser typene uten egen `import`.
 De andre appene har bare `import Felles` i `<App>App.swift`, der `Krasjrapport.start(app:)` kalles.
 
+## Ring (`felles/Ring/`, fra 23.12.2026)
+«Ring meg»: `Ringer` (CallKit-anrop, norsk stemme på telefonen, svaret), `Lytter` («gjort»/«ikke nå») og `Stedsvakt`
+(ringer rundt steder, kartsøk). Synkronisert mappe, kompilert inn i **Gjøreliste iOS** og **Handle iOS**. Appen bestemmer
+når det skal ringes og hva som sies. Trenger `voip` i `UIBackgroundModes` og tekstene for posisjon, mikrofon og tale i Info.plist.
+
 ## Pausespill (`felles/Pausespill/`, fra 21.12.2026) – eies av appen Spill
 **Spill (`spill-ios/`, `spill-mac/`) eier denne mappa** (Tor 22.12.2026: «Lag en egen spill app som er dedikert kun til spillene som er den
 som «eier» felleskoden som de andre henter spill fra»). Nye spill og endringer hører til Spill – les `spill-ios/DESIGN.md` først. Andre apper

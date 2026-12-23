@@ -365,7 +365,7 @@ Tor: «Da må jeg trenes opp til å gjøre mer og øke min arbeidskapasitet og p
 - iPhonen ringer som et vanlig anrop (CallKit) når han går ut av ringen rundt hjemmet og oppgaven ikke er krysset av. Én samtale per avreise. Norsk stemme på telefonen.
 - Svar i samtalen (Tor 23.12.2026): «gjort» krysser av, «ikke nå» legger bort, stillhet lar den stå. Én oppgave om gangen. Ingen ny skjerm.
 - Ingen alarm (Tor: «jeg vil ikke ha alarm»). Mac og nett har symbolet og bryteren; bare iPhonen ringer.
-- Senere: «forbi et bestemt sted».
+- Har oppgaven et hentested eller en butikk (pakker), ringer den når han kommer dit i stedet (Tor 23.12.2026).
 
 ## GJELDER NÅ – Indre skjerm og Mac (flyttet ordrett)
 

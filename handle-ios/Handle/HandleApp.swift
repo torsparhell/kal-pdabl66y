@@ -9,6 +9,7 @@ struct HandleApp: App {
 
     init() {
         HandleKonto.koble()
+        HandleRing.koble()
     }
 
     var body: some Scene {
@@ -18,6 +19,7 @@ struct HandleApp: App {
                 HandleInnlogging()
             } else {
                 NavigationStack { HandleListeView() }
+                    .task { await HandleRing.oppdater() }
             }
         }
     }

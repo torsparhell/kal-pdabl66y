@@ -1426,3 +1426,6 @@ Før: lista over hele bredden, åpnet e-post fylte vinduet (⌘[ tilbake). Nå: 
 
 ## 23.12.2026 – Gjøreliste: «Ring meg»
 Før: ingen samtaler. Nå (skisse A): telefonsymbol på raden og bryter på åpen oppgave; iPhonen ringer når Tor drar hjemmefra med en merket oppgave som ikke er krysset av. iPhone, Mac og nett.
+
+## 23.12.2026 – Handle og Gjøreliste: ringing ved sted
+Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). Gjøreliste ringer ved hentestedet for pakker.

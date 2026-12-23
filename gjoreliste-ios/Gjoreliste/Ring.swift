@@ -1,46 +1,21 @@
-import AVFoundation
-import CallKit
 import CoreLocation
 import Felles
-import Speech
 import UIKit
 
-/// «Ring meg» (Tor 23.12.2026, skisse A): drar Tor hjemmefra uten å ha krysset av en oppgave med `ring`,
-/// ringer Gjøreliste ham som et vanlig anrop og leser opp oppgaven. Alt skjer på telefonen: iOS vekker appen når
-/// han går ut av ringen rundt hjemmet, CallKit viser anropet, og Apples norske stemme leser (ingen server, ingen kostnad).
+/// «Ring meg» i Gjøreliste (Tor 23.12.2026, skisse A): oppgaver med `ring` ringer når Tor drar hjemmefra, eller – har
+/// oppgaven et hentested eller en butikk – når han kommer dit (pakker). Samtalen og stedsvakta ligger i felles/Ring.
 /// Hjemmets posisjon ligger i databasen (config «gjoreliste_hjem»), aldri i koden – repoet er offentlig.
 @MainActor
-final class Ring: NSObject {
+final class Ring {
     static let shared = Ring()
-    private static let omrade = "hjemme"
-    private static let sistNokkel = "ringSist"
+    private static let hjemme = "hjemme"
+    private static let forstavelse = "oppg-"
 
-    private var posisjon: CLLocationManager?
-    private var tilbyder: CXProvider?
-    private let stemme = AVSpeechSynthesizer()
-    private var samtale: UUID?
-    private var oppgaver: [TaskRow] = []
-    private var praten: Task<Void, Never>?
-    private var lestFerdig: CheckedContinuation<Void, Never>?
-    private let lytter = Lytter()
-    private var svart = false
-
-    /// Må kalles ved oppstart, også når iOS starter appen i bakgrunnen fordi Tor har dratt.
     func koble() {
-        guard posisjon == nil else { return }
-        let p = CLLocationManager()
-        p.delegate = self
-        posisjon = p
-        let oppsett = CXProviderConfiguration()
-        oppsett.supportsVideo = false
-        oppsett.maximumCallGroups = 1
-        oppsett.maximumCallsPerCallGroup = 1
-        oppsett.supportedHandleTypes = [.generic]
-        oppsett.includesCallsInRecents = false
-        let t = CXProvider(configuration: oppsett)
-        t.setDelegate(self, queue: nil)
-        tilbyder = t
-        stemme.delegate = self
+        Ringer.felles.koble()
+        Stedsvakt.felles.hendt = { id, ankom in await Ring.shared.hendt(id, ankom: ankom) }
+        Stedsvakt.felles.lovEndret = { await Ring.shared.oppdater() }
+        Stedsvakt.felles.koble()
     }
 
     /// Oppgavene det skal ringes om: merket, åpne og ikke lagt bort fram i tid.
@@ -49,54 +24,78 @@ final class Ring: NSObject {
         return s.tasks.filter { $0.ring == true && s.isOpenIgnoringTime($0) && ($0.snooze ?? "") <= s.today }
     }
 
-    /// Når appen er åpen og lista lastet: be om posisjon hvis noe skal ringes om, og pass på ringen rundt hjemmet.
-    func oppdater() async {
-        koble()
-        guard Store.shared.loggedIn, let p = posisjon, !venter.isEmpty else { return }
-        await Lytter.beOmLov()
-        switch p.authorizationStatus {
-        case .notDetermined: p.requestWhenInUseAuthorization()
-        case .authorizedWhenInUse:
-            p.requestAlwaysAuthorization()
-            await passPaa()
-        case .authorizedAlways: await passPaa()
-        default:
-            Store.shared.visFeil("Får ikke ringe deg når du drar hjemmefra: posisjonen er slått av for Gjøreliste.",
-                                 kode: "Gjøreliste · posisjon")
-        }
+    /// Hentestedet: oppgavens eget sted (ikke hjemme), ellers en butikk nevnt i teksten.
+    private static func stedsnavn(_ t: TaskRow) -> String? {
+        if let s = t.sted { return s.navn == "Hjemme" ? nil : s.navn }
+        let tekst = t.t + "\n" + (t.w ?? "")
+        let kjeder = "(Coop Extra|Coop Prix|Coop Mega|Extra|Kiwi|Meny|Rema 1000|Joker|Bunnpris|Spar|Narvesen|Obs)"
+        guard let r = tekst.range(of: kjeder + #" [A-ZÆØÅ][\wæøåÆØÅ-]+( [A-ZÆØÅ][\wæøåÆØÅ-]+)?"#, options: .regularExpression)
+        else { return nil }
+        return String(tekst[r])
     }
 
     private struct ConfigRad: Decodable { let tekst: String }
 
-    private func passPaa() async {
-        guard let p = posisjon, CLLocationManager.isMonitoringAvailable(for: CLCircularRegion.self) else { return }
+    private func hjem() async -> Sted? {
         do {
             let rader: [ConfigRad] = try await API.shared.select("config",
                 [URLQueryItem(name: "id", value: "eq.gjoreliste_hjem")], felt: "tekst")
-            guard let data = rader.first?.tekst.data(using: .utf8) else { return }
-            let hjem = try JSONDecoder().decode(Sted.self, from: data)
-            let ring = CLCircularRegion(center: CLLocationCoordinate2D(latitude: hjem.lat, longitude: hjem.lon),
-                                        radius: max(hjem.radius ?? 150, 100), identifier: Self.omrade)
-            ring.notifyOnEntry = false
-            ring.notifyOnExit = true
-            p.startMonitoring(for: ring)
+            if let tekst = rader.first?.tekst, let data = tekst.data(using: .utf8) {
+                UserDefaults.standard.set(data, forKey: "ringHjem")
+            }
         } catch where erAvbrutt(error) {
         } catch {
-            Store.shared.visFeil("Gjøreliste-databasen: " + norskFeil(error), kode: "Gjøreliste · hjemme")
+            Feillogg.logg("ring", "Fikk ikke hentet hjemmet: \(error.localizedDescription)", feil: error)
         }
+        return UserDefaults.standard.data(forKey: "ringHjem").flatMap { try? JSONDecoder().decode(Sted.self, from: $0) }
     }
 
-    /// Tor har gått ut av ringen. Én samtale per avreise (ikke på nytt innen en halvtime).
-    private func forlatt() async {
-        let sist = UserDefaults.standard.double(forKey: Self.sistNokkel)
-        guard Date().timeIntervalSince1970 - sist > 30 * 60 else { return }
-        await ringNa(prove: false)
+    /// Når appen er åpen og lista lastet: be om lov hvis noe skal ringes om, og pass på stedene.
+    func oppdater() async {
+        koble()
+        guard Store.shared.loggedIn, !venter.isEmpty else { return }
+        await Ringer.felles.beOmLov()
+        guard Stedsvakt.felles.beOmLov() else {
+            Store.shared.visFeil("Får ikke ringe deg når du drar: posisjonen er slått av for Gjøreliste.",
+                                 kode: "Gjøreliste · posisjon")
+            return
+        }
+        var steder: [Ringsted] = []
+        let h = await hjem()
+        if let h {
+            steder.append(Ringsted(id: Self.hjemme, lat: h.lat, lon: h.lon, radius: h.radius ?? 150, vedAnkomst: false))
+        }
+        for t in venter {
+            guard let navn = Self.stedsnavn(t) else { continue }
+            var k: CLLocationCoordinate2D?
+            if let s = t.sted { k = CLLocationCoordinate2D(latitude: s.lat, longitude: s.lon) }
+            else { k = await Stedsvakt.finn(navn, naer: h.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }) }
+            if let k { steder.append(Ringsted(id: Self.forstavelse + t.id, lat: k.latitude, lon: k.longitude, vedAnkomst: true)) }
+        }
+        Stedsvakt.felles.pass(paa: steder)
+    }
+
+    /// Tor har dratt hjemmefra, eller kommet til et hentested.
+    private func hendt(_ id: String, ankom: Bool) async {
+        let nokkel = "ringSist." + id
+        // Én samtale per gang (ikke på nytt for samme sted innen en halvtime)
+        guard Date().timeIntervalSince1970 - UserDefaults.standard.double(forKey: nokkel) > 30 * 60 else { return }
+        let ringte: Bool
+        if id == Self.hjemme, !ankom {
+            // Det som har et eget hentested, ringer der i stedet
+            ringte = await ringNa(prove: false) { Self.stedsnavn($0) == nil }
+        } else if ankom, id.hasPrefix(Self.forstavelse) {
+            let oppgave = String(id.dropFirst(Self.forstavelse.count))
+            ringte = await ringNa(prove: false) { $0.id == oppgave }
+        } else { return }
+        if ringte { UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: nokkel) }
     }
 
     /// `prove`: prøveanrop bestilt fra chatten (stille push) – ringer også uten noe å si fra om.
-    func ringNa(prove: Bool) async {
+    @discardableResult
+    func ringNa(prove: Bool, bare: (TaskRow) -> Bool = { _ in true }) async -> Bool {
         koble()
-        guard Store.shared.loggedIn, samtale == nil else { return }
+        guard Store.shared.loggedIn, !Ringer.felles.opptatt else { return false }
         let bakgrunn = UIApplication.shared.beginBackgroundTask()
         defer { UIApplication.shared.endBackgroundTask(bakgrunn) }
         // Fersk liste når nettet rekker det, ellers den som ligger på telefonen. iOS gir knapt ti sekunder.
@@ -109,35 +108,10 @@ final class Ring: NSObject {
             frist.cancel()
             g.cancelAll()
         }
-        let liste = venter
-        guard prove || !liste.isEmpty, let tilbyder, samtale == nil else { return }
-        let id = UUID()
-        samtale = id
-        svart = false
-        oppgaver = liste
-        let anrop = CXCallUpdate()
-        anrop.remoteHandle = CXHandle(type: .generic, value: "Gjøreliste")
-        anrop.localizedCallerName = liste.first?.t ?? "Prøveanrop"
-        anrop.hasVideo = false
-        anrop.supportsDTMF = false
-        anrop.supportsHolding = false
-        anrop.supportsGrouping = false
-        anrop.supportsUngrouping = false
-        do {
-            try await tilbyder.reportNewIncomingCall(with: id, update: anrop)
-        } catch {
-            samtale = nil
-            // Fokus eller «Ikke forstyrr» er Tors eget valg, ikke en feil
-            if (error as? CXErrorCodeIncomingCallError)?.code != .filteredByDoNotDisturb {
-                Store.shared.visFeil("Telefonsamtalen kunne ikke startes: " + norskFeil(error), kode: "Gjøreliste · ring")
-            }
-            return
-        }
-        if !prove { UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: Self.sistNokkel) }
-        // Ikke svart etter 45 sekunder: legg på
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(45))
-            if samtale == id, !svart { avslutt(id, grunn: .unanswered) }
+        let liste = venter.filter(bare)
+        guard prove || !liste.isEmpty else { return false }
+        return await Ringer.felles.ring(fra: "Gjøreliste", navn: liste.first?.t ?? "Prøveanrop") { r in
+            await Self.manus(r, liste)
         }
     }
 
@@ -150,219 +124,39 @@ final class Ring: NSObject {
         return s
     }
 
-    private func avslutt(_ id: UUID, grunn: CXCallEndedReason) {
-        guard samtale == id else { return }
-        samtale = nil
-        stopp()
-        tilbyder?.reportCall(with: id, endedAt: Date(), reason: grunn)
-    }
-
-    private func stopp() {
-        praten?.cancel()
-        praten = nil
-        lytter.stopp()
-        stemme.stopSpeaking(at: .immediate)
-        ferdigLest()
-    }
-
-    private func si(_ tekst: String) async {
-        guard !Task.isCancelled else { return }
-        let y = AVSpeechUtterance(string: tekst)
-        y.voice = AVSpeechSynthesisVoice(language: "nb-NO")
-        await withCheckedContinuation { c in
-            lestFerdig = c
-            stemme.speak(y)
-        }
-    }
-
-    private func ferdigLest() {
-        lestFerdig?.resume()
-        lestFerdig = nil
-    }
-
-    /// Selve samtalen (Tor 23.12.2026, «svar i samtalen»): les en oppgave, hør etter «gjort» eller «ikke nå», neste.
-    private func samtalen(_ id: UUID) async {
-        try? await Task.sleep(for: .milliseconds(600))
-        let kanLytte = Lytter.harLov
+    /// Selve samtalen: les en oppgave, hør etter «gjort» eller «ikke nå», neste.
+    private static func manus(_ r: Ringer, _ oppgaver: [TaskRow]) async {
+        let sporsmal = r.kanLytte ? " Si gjort eller ikke nå." : ""
         if oppgaver.isEmpty {
-            await si("Dette er et prøveanrop fra Gjøreliste." + (kanLytte ? " Si gjort eller ikke nå." : ""))
-            if kanLytte {
-                switch await lytter.vent() {
-                case .gjort: await si("Jeg hørte gjort. Alt virker.")
-                case .ikkeNaa: await si("Jeg hørte ikke nå. Alt virker.")
-                case nil: await si("Jeg hørte ikke noe svar.")
-                }
+            await r.si("Dette er et prøveanrop fra Gjøreliste." + sporsmal)
+            guard r.kanLytte else { return }
+            switch await r.vent() {
+            case .gjort: await r.si("Jeg hørte gjort. Alt virker.")
+            case .ikkeNaa: await r.si("Jeg hørte ikke nå. Alt virker.")
+            case nil: await r.si("Jeg hørte ikke noe svar.")
             }
-        } else {
-            if oppgaver.count > 1 { await si("Du har \(oppgaver.count) ting før du drar.") }
-            for t in oppgaver {
-                guard !Task.isCancelled, samtale == id else { return }
-                await si(Self.opplest(t) + (kanLytte ? " Si gjort eller ikke nå." : ""))
-                guard kanLytte, !Task.isCancelled else { continue }
-                let svar = await lytter.vent()
-                guard !Task.isCancelled, samtale == id else { return }
-                switch svar {
-                case .gjort:
-                    await Store.shared.complete(t)
-                    await Store.shared.ventPaKo()
-                    await si("Krysset av.")
-                case .ikkeNaa:
-                    await Store.shared.ikkeNaa(t)
-                    await Store.shared.ventPaKo()
-                    await si("Lagt bort.")
-                case nil:
-                    await si("Den blir stående.")
-                }
-            }
-            await si("God tur.")
+            return
         }
-        guard !Task.isCancelled else { return }
-        try? await Task.sleep(for: .seconds(1))
-        avslutt(id, grunn: .remoteEnded)
-    }
-}
-
-enum RingSvar { case gjort, ikkeNaa }
-
-/// Hører etter svaret i samtalen. Talegjenkjenningen går på telefonen når den kan.
-@MainActor
-final class Lytter {
-    private let motor = AVAudioEngine()
-    private var oppgave: SFSpeechRecognitionTask?
-    private var forespoersel: SFSpeechAudioBufferRecognitionRequest?
-    private var venter: CheckedContinuation<RingSvar?, Never>?
-    private var runde = 0
-
-    static var harLov: Bool {
-        SFSpeechRecognizer.authorizationStatus() == .authorized && AVAudioApplication.shared.recordPermission == .granted
-    }
-
-    /// Spørres mens appen er åpen – iOS kan ikke spørre midt i en samtale.
-    static func beOmLov() async {
-        if AVAudioApplication.shared.recordPermission == .undetermined { _ = await AVAudioApplication.requestRecordPermission() }
-        if SFSpeechRecognizer.authorizationStatus() == .notDetermined { await beOmTale() }
-    }
-
-    private nonisolated static func beOmTale() async {
-        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
-            SFSpeechRecognizer.requestAuthorization { _ in c.resume() }
-        }
-    }
-
-    /// «Ikke nå» og «gjort». «Ikke gjort» og «ikke ferdig» krysser aldri av.
-    nonisolated static func tolk(_ hort: String) -> RingSvar? {
-        let ord = hort.lowercased().split { !$0.isLetter }.map(String.init)
-        if ord.joined(separator: " ").contains("ikke nå") { return .ikkeNaa }
-        if ord.contains("ikke") { return nil }
-        return ord.contains("gjort") || ord.contains("ferdig") ? .gjort : nil
-    }
-
-    func vent(sekunder: Int = 8) async -> RingSvar? {
-        guard let gjenkjenner = SFSpeechRecognizer(locale: Locale(identifier: "nb-NO")), gjenkjenner.isAvailable else { return nil }
-        let inn = motor.inputNode
-        let format = inn.outputFormat(forBus: 0)
-        guard format.sampleRate > 0, format.channelCount > 0 else { return nil }
-        let f = SFSpeechAudioBufferRecognitionRequest()
-        f.shouldReportPartialResults = true
-        f.requiresOnDeviceRecognition = gjenkjenner.supportsOnDeviceRecognition
-        forespoersel = f
-        Self.tapp(inn, format: format, til: f)
-        motor.prepare()
-        do { try motor.start() } catch { stopp(); return nil }
-        runde += 1
-        let denne = runde
-        return await withCheckedContinuation { c in
-            venter = c
-            oppgave = Self.start(gjenkjenner, f) { hort in
-                Task { @MainActor [weak self] in
-                    if let svar = Self.tolk(hort) { self?.svar(svar, runde: denne) }
-                }
-            }
-            Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .seconds(sekunder))
-                self?.svar(nil, runde: denne)
+        if oppgaver.count > 1 { await r.si("Du har \(oppgaver.count) ting å huske.") }
+        for t in oppgaver {
+            guard !Task.isCancelled else { return }
+            await r.si(opplest(t) + sporsmal)
+            guard r.kanLytte else { continue }
+            let svar = await r.vent()
+            guard !Task.isCancelled else { return }
+            switch svar {
+            case .gjort:
+                await Store.shared.complete(t)
+                await Store.shared.ventPaKo()
+                await r.si("Krysset av.")
+            case .ikkeNaa:
+                await Store.shared.ikkeNaa(t)
+                await Store.shared.ventPaKo()
+                await r.si("Lagt bort.")
+            case nil:
+                await r.si("Den blir stående.")
             }
         }
-    }
-
-    private nonisolated static func tapp(_ node: AVAudioInputNode, format: AVAudioFormat, til f: SFSpeechAudioBufferRecognitionRequest) {
-        node.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in f.append(buffer) }
-    }
-
-    private nonisolated static func start(_ g: SFSpeechRecognizer, _ f: SFSpeechAudioBufferRecognitionRequest,
-                                          hort: @escaping @Sendable (String) -> Void) -> SFSpeechRecognitionTask {
-        g.recognitionTask(with: f) { resultat, _ in
-            if let r = resultat { hort(r.bestTranscription.formattedString) }
-        }
-    }
-
-    private func svar(_ s: RingSvar?, runde r: Int) {
-        guard r == runde, let c = venter else { return }
-        venter = nil
-        rydd()
-        c.resume(returning: s)
-    }
-
-    private func rydd() {
-        if motor.isRunning { motor.stop() }
-        motor.inputNode.removeTap(onBus: 0)
-        forespoersel?.endAudio()
-        forespoersel = nil
-        oppgave?.cancel()
-        oppgave = nil
-    }
-
-    func stopp() {
-        if venter != nil { svar(nil, runde: runde) } else if forespoersel != nil { rydd() }
-    }
-}
-
-extension Ring: @preconcurrency CLLocationManagerDelegate {
-    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        let s = manager.authorizationStatus
-        if s == .authorizedWhenInUse || s == .authorizedAlways { Task { await oppdater() } }
-    }
-
-    func locationManager(_ manager: CLLocationManager, didExitRegion region: CLRegion) {
-        guard region.identifier == Self.omrade else { return }
-        Task { await forlatt() }
-    }
-
-    func locationManager(_ manager: CLLocationManager, monitoringDidFailFor region: CLRegion?, withError error: Error) {
-        Store.shared.visFeil("Får ikke passet på når du drar hjemmefra: " + norskFeil(error), kode: "Gjøreliste · hjemme")
-    }
-}
-
-extension Ring: @preconcurrency CXProviderDelegate {
-    func providerDidReset(_ provider: CXProvider) {
-        samtale = nil
-        stopp()
-    }
-
-    func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
-        svart = true
-        try? AVAudioSession.sharedInstance().setCategory(.playAndRecord, mode: .voiceChat)
-        action.fulfill()
-    }
-
-    func provider(_ provider: CXProvider, perform action: CXEndCallAction) {
-        samtale = nil
-        stopp()
-        action.fulfill()
-    }
-
-    func provider(_ provider: CXProvider, didActivate audioSession: AVAudioSession) {
-        guard let id = samtale, praten == nil else { return }
-        praten = Task { await samtalen(id) }
-    }
-}
-
-extension Ring: AVSpeechSynthesizerDelegate {
-    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        Task { @MainActor in Ring.shared.ferdigLest() }
-    }
-
-    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
-        Task { @MainActor in Ring.shared.ferdigLest() }
+        await r.si("God tur.")
     }
 }
