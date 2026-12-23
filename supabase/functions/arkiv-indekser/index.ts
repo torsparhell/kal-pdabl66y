@@ -584,6 +584,7 @@ export function macSider(inn: any): { biter: Bit[]; sider: Side[]; delvis?: stri
     const t = s.t.slice(0, Math.max(0, MAKS_TEGN - tegn)); tegn += t.length;
     if (t.length < s.t.length) delvis = "teksten er kuttet";
     const maal = s.maal && typeof s.maal === "object" ? Object.fromEntries(Object.entries(s.maal).filter(([k, v]) => /^[a-z]{1,12}$/.test(k) && Number.isFinite(v))) as Record<string, number> : null;
+    if (maal && t.trim()) maal.aeoe = Math.round((t.match(/[æøå]/gi)?.length ?? 0) / t.replace(/\s/g, "").length * 10000) / 10000;   // norsk tekst uten æøå er feil lest
     sider.push({ side: i + 1, metode: s.ocr === true ? "vision" : "tekstlag", tegn: t.replace(/\s/g, "").length, maal });
     delIBiter([t], true).forEach((b, j) => biter.push({ tekst: b.tekst, side: inn.medSidetall === true || s.ocr === true ? i + 1 : null, ocr: s.ocr === true, nr: (i + 1) * 10000 + j }));
   });

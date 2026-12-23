@@ -52,7 +52,7 @@ Deno.test("Fra MacBooken: egne biter per side, OCR merkes, og rart innhold nekte
   const { macSider, stiAv } = await hent(FIL, []);
   const u = macSider({ medSidetall: true, sider: [{ t: "Side én med tekst", ocr: false }, { t: "Side to", ocr: true, maal: { konf: 0.9, "x-y": 1, felt: "a" } }] });
   assert.deepEqual(u.biter, [{ tekst: "Side én med tekst", side: 1, ocr: false, nr: 10000 }, { tekst: "Side to", side: 2, ocr: true, nr: 20000 }]);
-  assert.deepEqual(u.sider, [{ side: 1, metode: "tekstlag", tegn: 14, maal: null }, { side: 2, metode: "vision", tegn: 6, maal: { konf: 0.9 } }]);
+  assert.deepEqual(u.sider, [{ side: 1, metode: "tekstlag", tegn: 14, maal: null }, { side: 2, metode: "vision", tegn: 6, maal: { konf: 0.9, aeoe: 0 } }]);
   for (const v of [null, {}, { sider: [] }, { sider: [{ t: 3 }] }, { sider: "a" }]) assert.equal(macSider(v), null);
   const m = new Map([["b", { navn: "2020", forelder: "a" }], ["a", { navn: "Møter", forelder: "disk" }]]);
   assert.equal(stiAv(m, "b", "disk"), "Møter / 2020");

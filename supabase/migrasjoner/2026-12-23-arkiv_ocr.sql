@@ -101,6 +101,7 @@ begin
   end if;
   if konf < 0.4 or (ordtall >= 8 and ordandel < 0.35) then kvalitet := 'dårlig'; grunn := case when konf < 0.4 then 'lav sikkerhet' else 'få kjente ord' end;
   elsif konf < 0.7 or lav > 0.3 or (ordtall >= 8 and ordandel < 0.6) then kvalitet := 'usikker'; grunn := case when konf < 0.7 or lav > 0.3 then 'middels sikkerhet' else 'en del ukjente ord' end;
+  elsif tegn > 400 and (maal->>'aeoe')::real < 0.004 and ordandel < 0.85 then kvalitet := 'usikker'; grunn := 'mangler æ, ø og å';   -- aeoe = andel æøå
   else kvalitet := 'god'; end if;
 end $$;
 
