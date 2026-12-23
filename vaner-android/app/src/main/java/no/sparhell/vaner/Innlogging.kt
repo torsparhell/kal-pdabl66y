@@ -27,6 +27,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 
 private enum class Modus { LOGG_INN, NY_KONTO }
@@ -52,7 +53,9 @@ fun PassordFelt(verdi: String, onEndre: (String) -> Unit, etikett: String, modif
 fun InnloggingSkjerm() {
     val ctx = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
-    var modus by rememberSaveable { mutableStateOf(Modus.NY_KONTO) }
+    // Ble hun logget ut uten å be om det, har hun en konto: da er det innloggingen hun trenger, og hun får vite hvorfor hun er her (23.12.2026).
+    val tvunget by Konto.tvungetUt.collectAsStateWithLifecycle()
+    var modus by rememberSaveable { mutableStateOf(if (Konto.tvungetUt.value) Modus.LOGG_INN else Modus.NY_KONTO) }
     var epost by rememberSaveable { mutableStateOf("") }
     var passord by remember { mutableStateOf("") }
     var passord2 by remember { mutableStateOf("") }
@@ -85,6 +88,7 @@ fun InnloggingSkjerm() {
                 },
                 style = MaterialTheme.typography.headlineSmall,
             )
+            if (tvunget) Text("Du ble logget ut. Logg inn igjen, så er alt der som før.", style = MaterialTheme.typography.bodyLarge)
             Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
                 Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Icon(Icons.Outlined.Lock, null)

@@ -43,26 +43,30 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun RedigerSkjerm(
     eksisterende: Vane?, onAvbryt: () -> Unit, onLagre: (Vane) -> Unit,
-    rutine: Rutine? = null, onTaUtAvRutine: (String) -> Unit = {},
+    rutine: Rutine? = null, onTaUtAvRutine: (String) -> Unit = {}, kladdNokkel: String = "vane:${eksisterende?.id ?: ""}",
 ) {
     val ctx = LocalContext.current
     val nyId = rememberSaveable { java.util.UUID.randomUUID().toString() } // samme id ved dobbelttrykk på Lagre
     val start = eksisterende ?: Vane(id = nyId, navn = "")
-    var navn by rememberSaveable { mutableStateOf(start.navn) }
-    var ikonNavn by rememberSaveable { mutableStateOf(start.ikon) }
-    var farge by rememberSaveable { mutableStateOf(start.farge) }
-    var frekvens by rememberSaveable { mutableStateOf(start.frekvens) }
-    var dager by rememberSaveable { mutableStateOf(start.dager) }
-    var perUke by rememberSaveable { mutableStateOf(start.perUke) }
-    var tid by rememberSaveable { mutableStateOf(start.tid) }
-    var type by rememberSaveable { mutableStateOf(start.type) }
-    var maal by rememberSaveable { mutableStateOf(if (start.type == Type.TELL && start.maal > 0) start.maal else 8) }
-    var harMaal by rememberSaveable { mutableStateOf(!start.utenMaal) }
-    var enhet by rememberSaveable { mutableStateOf(start.enhet.ifBlank { "glass" }) }
-    var maalTekst by rememberSaveable { mutableStateOf(start.maalTekst) }
-    var paminnelse by rememberSaveable { mutableStateOf(start.paminnelse) }
-    var hvorfor by rememberSaveable { mutableStateOf(start.hvorfor) }
-    var minutter by rememberSaveable { mutableStateOf(if (start.minutter > 0) start.minutter.toString() else "") }
+    // Halvferdig fra sist (Kladd.kt). Feltene starter der hun slapp.
+    val grunn = remember(eksisterende) { eksisterende?.let { Lager.tilJson(Data(vaner = listOf(it))).toString() } ?: "" }
+    val kladd = remember { Kladd.data(Kladd.les(ctx, kladdNokkel, grunn))?.vaner?.firstOrNull() }
+    val fra = kladd ?: start
+    var navn by rememberSaveable { mutableStateOf(fra.navn) }
+    var ikonNavn by rememberSaveable { mutableStateOf(fra.ikon) }
+    var farge by rememberSaveable { mutableStateOf(fra.farge) }
+    var frekvens by rememberSaveable { mutableStateOf(fra.frekvens) }
+    var dager by rememberSaveable { mutableStateOf(fra.dager) }
+    var perUke by rememberSaveable { mutableStateOf(fra.perUke) }
+    var tid by rememberSaveable { mutableStateOf(fra.tid) }
+    var type by rememberSaveable { mutableStateOf(fra.type) }
+    var maal by rememberSaveable { mutableStateOf(if (fra.type == Type.TELL && fra.maal > 0) fra.maal else 8) }
+    var harMaal by rememberSaveable { mutableStateOf(!fra.utenMaal) }
+    var enhet by rememberSaveable { mutableStateOf(fra.enhet.ifBlank { "glass" }) }
+    var maalTekst by rememberSaveable { mutableStateOf(fra.maalTekst) }
+    var paminnelse by rememberSaveable { mutableStateOf(fra.paminnelse) }
+    var hvorfor by rememberSaveable { mutableStateOf(fra.hvorfor) }
+    var minutter by rememberSaveable { mutableStateOf(if (fra.minutter > 0) fra.minutter.toString() else "") }
     var visTid by remember { mutableStateOf(false) }
     var alleIkoner by remember { mutableStateOf(false) }
 
@@ -77,29 +81,33 @@ fun RedigerSkjerm(
         ) tillatelse.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
+    val skjema = start.copy(
+            navn = navn.trim(), ikon = ikonNavn, farge = farge, frekvens = frekvens,
+            dager = dager, perUke = perUke, tid = tid, type = type,
+            maal = if (type == Type.TELL) (if (harMaal) maal else 0) else 1,
+            enhet = if (type == Type.TELL) enhet.trim() else "",
+            maalTekst = if (type == Type.KRYSS) maalTekst.trim() else "",
+            paminnelse = paminnelse, hvorfor = hvorfor.trim(),
+            minutter = minutter.toIntOrNull()?.coerceIn(0, 1440) ?: 0,
+    )
+    var forkastet by remember { mutableStateOf(false) }
+    val foerst = remember { skjema }
+    LaunchedEffect(skjema) { if (!forkastet && (kladd != null || skjema != foerst)) Kladd.lagre(ctx, kladdNokkel, grunn, Data(vaner = listOf(skjema))) }
+
     val kanLagre = navn.isNotBlank() && (frekvens != Frekvens.DAGER || dager.isNotEmpty())
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(if (eksisterende == null) "Ny vane" else "Rediger vane") },
-                navigationIcon = { IconButton(onClick = onAvbryt) { Icon(Icons.Filled.Close, "Avbryt") } },
+                navigationIcon = { IconButton(onClick = { forkastet = true; Kladd.kast(ctx, kladdNokkel); onAvbryt() }) { Icon(Icons.Filled.Close, "Avbryt") } },
                 actions = {
                     ClaudeIkon(if (eksisterende == null) "Ny vane" else "Rediger vane")
                     Button(
                         enabled = kanLagre,
                         onClick = {
-                            onLagre(
-                                start.copy(
-                                    navn = navn.trim(), ikon = ikonNavn, farge = farge, frekvens = frekvens,
-                                    dager = dager, perUke = perUke, tid = tid, type = type,
-                                    maal = if (type == Type.TELL) (if (harMaal) maal else 0) else 1,
-                                    enhet = if (type == Type.TELL) enhet.trim() else "",
-                                    maalTekst = if (type == Type.KRYSS) maalTekst.trim() else "",
-                                    paminnelse = paminnelse, hvorfor = hvorfor.trim(),
-                                    minutter = minutter.toIntOrNull()?.coerceIn(0, 1440) ?: 0,
-                                )
-                            )
+                            forkastet = true; Kladd.kast(ctx, kladdNokkel)
+                            onLagre(skjema)
                         },
                         modifier = Modifier.padding(end = 8.dp),
                     ) { Text("Lagre") }

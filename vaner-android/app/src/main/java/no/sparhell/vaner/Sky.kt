@@ -72,6 +72,8 @@ object Konto {
     val innlogget = MutableStateFlow<Okt?>(null)
     /** Sann når Claude har satt et midlertidig passord: hun må velge et nytt før hun kommer videre. */
     val maaByttePassord = MutableStateFlow(false)
+    /** Sann når kontoen ikke godtok innloggingen lenger, uten at hun logget ut selv. Innloggingen sier det da. */
+    val tvungetUt = MutableStateFlow(false)
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("konto", Context.MODE_PRIVATE)
     fun id(ctx: Context): String? = prefs(ctx).getString("id", null)
@@ -83,13 +85,14 @@ object Konto {
         val id = p.getString("id", null); val epost = p.getString("epost", null)
         innlogget.value = if (id != null && epost != null) Okt(id, epost) else null
         maaByttePassord.value = p.getBoolean("bytt_passord", false)
+        tvungetUt.value = id == null && p.getBoolean("tvunget_ut", false)
     }
 
     private fun lagreOkt(ctx: Context, j: JSONObject) {
         val user = j.optJSONObject("user")
         val e = prefs(ctx).edit()
             .apply { Hemmelig.skriv(this, "access", j.getString("access_token")); Hemmelig.skriv(this, "refresh", j.getString("refresh_token")) }
-            .putLong("utloper", System.currentTimeMillis() + j.optLong("expires_in", 3600) * 1000)
+            .remove("tvunget_ut").putLong("utloper", System.currentTimeMillis() + j.optLong("expires_in", 3600) * 1000)
         if (user != null) {
             e.putString("id", user.getString("id")).putString("epost", user.optString("email"))
             e.putBoolean("bytt_passord", user.optJSONObject("user_metadata")?.optBoolean("bytt_passord", false) ?: false)
@@ -101,7 +104,8 @@ object Konto {
     suspend fun loggInn(ctx: Context, epost: String, passord: String): String? {
         val s = http("POST", "/auth/v1/token?grant_type=password", JSONObject().put("email", epost.trim()).put("password", passord).toString())
         if (s.kode == -1) return INGEN_NETT
-        if (!s.ok) return "Feil e-post eller passord."
+        // Bare 400 og 401 betyr feil passord. Er kontoen nede, skal hun ikke tro at hun husker feil (23.12.2026).
+        if (!s.ok) return if (s.kode in 400..401) "Feil e-post eller passord." else "Kontoen svarte ikke (feil ${s.kode}). Prøv igjen om litt."
         val gammel = id(ctx)
         lagreOkt(ctx, s.json())
         val ny = id(ctx)!!
@@ -165,9 +169,11 @@ object Konto {
         d?.rutiner?.forEach { Paminnelser.avbrytRutine(ctx, it.id) }
         SvarSjekk.stopp(ctx)
         Sky.meldinger.value = emptyList()
+        if (tvunget) ChatUtkast.last(ctx, null) else { ChatUtkast.slett(ctx, id); Kladd.kastAlt(ctx) }
         val token = Hemmelig.les(prefs(ctx), "access")
-        if (token != null) Sky.scope.launch { http("POST", "/auth/v1/logout", "{}", token) }
-        prefs(ctx).edit().clear().commit()
+        if (token != null) Sky.scope.launch { http("POST", "/auth/v1/logout?scope=local", "{}", token) } // bare denne appen: uten det ble alle appene og begge telefonene logget ut
+        prefs(ctx).edit().clear().putBoolean("tvunget_ut", tvunget).commit()
+        tvungetUt.value = tvunget
         if (!behold) {
             Sky.glem(ctx, id)
             if (id != null) { listOf("", ".bad", ".tmp").forEach { File(ctx.filesDir, "vaner-$id.json$it").delete() }; Sky.slettGrunn(ctx, id) }
@@ -248,9 +254,11 @@ object Sky {
             val rad = runCatching { JSONArray(s0.tekst).getJSONObject(0) }.getOrNull()
             val serverTid = rad?.optString("oppdatert")
             val ts = lesTid(serverTid); val ss = lesTid(prefs(ctx).getString("sist-$id", null))
+            // Kan ikke det i kontoen leses (laget av en nyere versjon?), røres det ikke. Før krasjet appen her (23.12.2026).
+            val lest = if (rad == null) null else runCatching { Lager.fraJson(rad.getJSONObject("data")) }.getOrNull() ?: run { status.value = "Ikke lagret i kontoen ennå – venter på nett"; return false }
             // «Ulik», ikke «nyere»: går klokka på den andre telefonen sakte, ble endringene derfra oversett og skrevet over.
             if (rad != null && (ts == null || ts != ss)) {
-                val fjern = Lager.fraJson(rad.getJSONObject("data"))
+                val fjern = lest ?: Data()
                 // Uten felles grunnlag: slå sammen alt fra begge, ingenting regnes som slettet.
                 val grunn = lesGrunn(ctx, id) ?: Data()
                 // Flett mot det som ligger på telefonen akkurat nå, så et kryss satt mens kontoen ble lest, ikke går tapt.
@@ -262,7 +270,7 @@ object Sky {
                 .let { if (ts != null && !it.isAfter(ts)) it.plusMillis(1) else it }.toString()
             val s = if (rad == null) http("POST", "/rest/v1/vaner_data?select=oppdatert", JSONObject().put("user_id", id).put("data", Lager.tilJson(d)).put("oppdatert", naa).toString(), t, mapOf("Prefer" to "return=representation"))
             else http("PATCH", "/rest/v1/vaner_data?user_id=eq.$id&oppdatert=eq." + java.net.URLEncoder.encode(serverTid ?: "", "UTF-8") + "&select=oppdatert",
-                JSONObject().put("data", Lager.tilJson(d)).put("oppdatert", naa).toString(), t, mapOf("Prefer" to "return=representation"))
+                JSONObject().put("data", Ukjent.behold(rad.getJSONObject("data"), Lager.tilJson(lest ?: Data()), Lager.tilJson(d))).put("oppdatert", naa).toString(), t, mapOf("Prefer" to "return=representation"))
             if (!s.ok && s.kode != 409) { status.value = "Ikke lagret i kontoen ennå – venter på nett"; return false }
             if (s.ok && runCatching { JSONArray(s.tekst).length() > 0 }.getOrDefault(false)) {
                 if (Konto.id(ctx) != id) return true
@@ -324,7 +332,7 @@ object Sky {
         val sist = prefs(ctx).getString("sist-$id", null)
         val ts = lesTid(serverTid); val ss = lesTid(sist)
         if (ss == null || ts == null || ts != ss) {
-            val fra = Lager.fraJson(rad.getJSONObject("data"))
+            val fra = runCatching { Lager.fraJson(rad.getJSONObject("data")) }.getOrNull() ?: run { status.value = "Ikke koblet til – viser vanene som ligger på telefonen"; return }
             // Har hun krysset av noe mens kontoen ble lest, slås det sammen i stedet for å bli overskrevet.
             var endretImens = false
             Lager.flettInn(ctx) { naa ->

@@ -55,13 +55,16 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Krasj.start(applicationContext)
+        Nodstart.apner()
         enableEdgeToEdge()
         Konto.init(applicationContext)
-        Lager.last(applicationContext)
-        Paminnelser.lagKanal(applicationContext)
-        Paminnelser.planleggAlle(applicationContext)
+        if (!Nodstart.aktiv(applicationContext)) {
+            Lager.last(applicationContext)
+            Paminnelser.lagKanal(applicationContext)
+            Paminnelser.planleggAlle(applicationContext)
+        }
         if (intent?.getBooleanExtra("apne_claude", false) == true) apneClaude.value = true
-        setContent { VanerTema { VanerApp() } }
+        setContent { VanerTema { MedNodstart { VanerApp() } } }
     }
 
     override fun onNewIntent(intent: android.content.Intent) {

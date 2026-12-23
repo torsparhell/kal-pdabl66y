@@ -202,33 +202,43 @@ private val DelstegLagring = androidx.compose.runtime.saveable.listSaver<List<De
 fun OppgaveSide(d: Data, eksisterende: Oppgave?, onFerdig: () -> Unit) {
     val ctx = LocalContext.current.applicationContext
     val nyId = rememberSaveable { java.util.UUID.randomUUID().toString() } // samme id ved dobbelttrykk på Lagre, ellers ble det to oppgaver
-    var tittel by rememberSaveable { mutableStateOf(eksisterende?.tittel ?: "") }
-    var min by rememberSaveable { mutableStateOf(eksisterende?.estimat?.takeIf { it > 0 }?.toString() ?: "") }
-    var viktighet by rememberSaveable { mutableStateOf(eksisterende?.viktighet ?: 1) }
-    var frist by rememberSaveable { mutableStateOf(eksisterende?.frist) }
-    var planlagt by rememberSaveable { mutableStateOf(eksisterende?.planlagt) }
-    var delsteg by rememberSaveable(stateSaver = DelstegLagring) { mutableStateOf(eksisterende?.delsteg ?: emptyList()) }
-    var nyttSteg by rememberSaveable { mutableStateOf("") }
-    var delPoeng by rememberSaveable { mutableStateOf(eksisterende?.takeIf { it.delsteg.isNotEmpty() }?.delPoeng ?: 3) } // nye oppgaver: hver 3. (hun kan velge «Ingen poeng»)
+    // Halvferdig fra sist (Kladd.kt). Feltene starter der hun slapp.
+    val kladdNokkel = "oppgave:${eksisterende?.id ?: ""}"
+    val grunn = remember(eksisterende) { eksisterende?.let { Lager.tilJson(Data(oppgaver = listOf(it))).toString() } ?: "" }
+    val les = remember { Kladd.les(ctx, kladdNokkel, grunn) }
+    val fra = remember { Kladd.data(les)?.oppgaver?.firstOrNull() } ?: eksisterende
+    var tittel by rememberSaveable { mutableStateOf(fra?.tittel ?: "") }
+    var min by rememberSaveable { mutableStateOf(fra?.estimat?.takeIf { it > 0 }?.toString() ?: "") }
+    var viktighet by rememberSaveable { mutableStateOf(fra?.viktighet ?: 1) }
+    var frist by rememberSaveable { mutableStateOf(fra?.frist) }
+    var planlagt by rememberSaveable { mutableStateOf(fra?.planlagt) }
+    var delsteg by rememberSaveable(stateSaver = DelstegLagring) { mutableStateOf(fra?.delsteg ?: emptyList()) }
+    var nyttSteg by rememberSaveable { mutableStateOf(les?.optString("ekstra") ?: "") }
+    var delPoeng by rememberSaveable { mutableStateOf(fra?.takeIf { it.delsteg.isNotEmpty() }?.delPoeng ?: 3) } // nye oppgaver: hver 3. (hun kan velge «Ingen poeng»)
+    fun skjema(steg: List<Delsteg>) = (eksisterende ?: Oppgave(id = nyId, tittel = "")).copy(
+        delsteg = steg, delPoeng = if (steg.isEmpty()) 0 else delPoeng,
+        tittel = tittel.trim(), estimat = min.toIntOrNull()?.coerceIn(0, 1440) ?: 0,
+        viktighet = viktighet, frist = frist, planlagt = planlagt,
+    )
+    val naa = skjema(delsteg)
+    var forkastet by remember { mutableStateOf(false) }
+    val foerst = remember { naa to nyttSteg }
+    LaunchedEffect(naa, nyttSteg) { if (!forkastet && (les != null || naa to nyttSteg != foerst)) Kladd.lagre(ctx, kladdNokkel, grunn, Data(oppgaver = listOf(naa)), nyttSteg) }
+    val lukk = { forkastet = true; Kladd.kast(ctx, kladdNokkel); onFerdig() }
     val forslag = remember(tittel, d.oppgaver) { foreslaaEstimat(d.oppgaver, tittel, eksisterende?.id) }
     val navn = if (eksisterende == null) "Ny oppgave" else "Rediger oppgave"
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(navn) },
-                navigationIcon = { IconButton(onClick = onFerdig) { Icon(Icons.Filled.Close, "Avbryt") } },
+                navigationIcon = { IconButton(onClick = lukk) { Icon(Icons.Filled.Close, "Avbryt") } },
                 actions = {
                     Button(
                         enabled = tittel.isNotBlank(),
                         onClick = {
                             val steg = if (nyttSteg.isNotBlank()) delsteg + Delsteg(tittel = nyttSteg.trim()) else delsteg
-                            val o = (eksisterende ?: Oppgave(id = nyId, tittel = "")).copy(
-                                delsteg = steg, delPoeng = if (steg.isEmpty()) 0 else delPoeng,
-                                tittel = tittel.trim(), estimat = min.toIntOrNull()?.coerceIn(0, 1440) ?: 0,
-                                viktighet = viktighet, frist = frist, planlagt = planlagt,
-                            )
-                            Lager.lagreOppgave(ctx, o)
-                            onFerdig()
+                            Lager.lagreOppgave(ctx, skjema(steg))
+                            lukk()
                         },
                         modifier = Modifier.padding(end = 8.dp),
                     ) { Text("Lagre") }
@@ -284,7 +294,7 @@ fun OppgaveSide(d: Data, eksisterende: Oppgave?, onFerdig: () -> Unit) {
             }
             DatoValg("Frist", frist) { frist = it }
             DatoValg("Planlagt dag", planlagt) { planlagt = it }
-            if (eksisterende != null) TextButton(onClick = { Lager.slettOppgave(ctx, eksisterende.id); onFerdig() }) {
+            if (eksisterende != null) TextButton(onClick = { Lager.slettOppgave(ctx, eksisterende.id); lukk() }) {
                 Text("Slett oppgaven", color = MaterialTheme.colorScheme.error)
             }
             Spacer(Modifier.height(24.dp))
