@@ -1,5 +1,5 @@
 name: Brev-lytter
-version: "0.8.0"
+version: "0.9.0"
 slug: brev_lytter
 description: Gir Brev varsel i det øyeblikket en e-post kommer (IMAP IDLE), og sender knappetrykk i Home Assistant til Gjøreliste.
 url: https://github.com/torsparhell/kal-pdabl66y/tree/main/brev-lytter

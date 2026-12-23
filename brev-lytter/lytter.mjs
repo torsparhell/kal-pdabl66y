@@ -375,6 +375,14 @@ export const KABEL = {
 };
 export const erSlippKabel = (kall) => kall?.domain === "lock" && kall?.service === "unlock" && kall?.target?.entity_id === KABEL.lås;
 
+// 0.9.0 (Tor 23.12.2026): tiden hver HA-handling tar lagres i tabellen knapp_svar, så den kan leses etterpå.
+// Feiler lagringen, går knappen som før.
+function lagreSvar(handling, trykk, ok, melding) {
+  const ms = Date.now() - Date.parse(trykk);
+  rpc("hjem_knapp_svar", { p_handling: handling, p_trykk: trykk, p_ms: Number.isFinite(ms) ? Math.round(ms) : null, p_ok: ok, p_melding: melding })
+    .catch((e) => logg("svartid ikke lagret:", e.message));
+}
+
 let kabelRunde = 0;
 /**
  * Gjentar «slipp kabelen» til kabelen er ute eller tiden er gått. Et nytt trykk starter 5 nye minutter og stopper den
@@ -441,6 +449,7 @@ function haKnapper() {
     // (av lytteren eller Home Assistant) bare blir utgangspunktet.
     const sett = new Map();
     let tilstanderNr = null;
+    const venter = new Map();   // HA-handlinger som venter på svar (id → handling og trykktid)
     const prøvIgjen = (hvorfor) => {
       if (ferdig) return;
       ferdig = true;
@@ -472,6 +481,12 @@ function haKnapper() {
         logg("HA-knapper: lytter");
       } else if (d.type === "result" && d.id === tilstanderNr && d.success && Array.isArray(d.result)) {
         settUtgangspunkt(sett, d.result);
+      } else if (d.type === "result" && venter.has(d.id)) {
+        const v = venter.get(d.id);
+        venter.delete(d.id);
+        const feil = d.success ? null : JSON.stringify(d.error);
+        if (feil) logg("HA-handling feilet:", feil);
+        lagreSvar(v.handling, v.trykk, d.success === true, feil);
       } else if (d.type === "result" && d.success === false) {
         logg("HA-handling feilet:", JSON.stringify(d.error));
       } else if (d.type === "event") {
@@ -503,10 +518,14 @@ function haKnapper() {
           const kjør = (h) => {
             const s = sjekkKall(id, type, h);
             if (!s.ok) return logg(`  STOPPET (ikke i lytterens liste): ${s.grunn}`);
-            ws.send(JSON.stringify({ id: nr++, type: "call_service", ...s.kall }));
+            const kallNr = nr++;
+            venter.set(kallNr, { handling: `${s.kall.domain}.${s.kall.service}`, trykk: ny.state });
+            ws.send(JSON.stringify({ id: kallNr, type: "call_service", ...s.kall }));
             if (erSlippKabel(s.kall)) {
               logg("  ladekabel: holdes løs i 5 minutter, eller til den er ute");
-              holdKabelLøs(kabelKall(token)).catch((e) => logg("ladekabel:", e.message));
+              holdKabelLøs(kabelKall(token))
+                .then((slutt) => { if (slutt !== "avløst") lagreSvar("ladekabel", ny.state, slutt === "ute", slutt); })
+                .catch((e) => logg("ladekabel:", e.message));
             }
           };
           const handlinger = Array.isArray(r.ha) ? r.ha : [];

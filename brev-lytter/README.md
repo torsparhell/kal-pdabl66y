@@ -90,3 +90,8 @@ Teslaen låser kabelen igjen etter 20–30 sekunder. Etter kort trykk på knapp 
 på nytt ca. hvert 25. sekund i 5 minutter. Før hver ny sending henter den fersk status fra bilen
 (`binary_sensor.blodstrupmoen_charge_cable`), og stopper når kabelen er ute. Et nytt trykk gir 5 nye minutter.
 Tidene står i `KABEL` i `lytter.mjs`. Starter lytteren på nytt underveis, stopper runden – trykk en gang til.
+
+## 0.9.0: svartidene lagres (Tor 23.12.2026)
+Når lytteren har sendt en HA-handling (bilen), lagres tiden fra knappetrykket til Home Assistant svarte, og om det gikk
+bra, i tabellen `knapp_svar` (via `hjem_knapp_svar`, beholdes i 30 dager). For ladekabelen lagres også når den ble meldt
+ute (handling `ladekabel`, sjekkes ca. hvert 25. sekund). Les: `select * from knapp_svar order by id desc limit 20;`
