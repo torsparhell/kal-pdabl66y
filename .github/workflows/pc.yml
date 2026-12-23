@@ -1,0 +1,16 @@
+# Midlertidig prøve av PC-oppsettet (ny.ps1) på en ren Windows, med en virtuell N:-disk og oppdiktede filer. Ingen hemmeligheter og ingen app.
+name: Venner PC – oppsett
+on: { push: { branches: [venner-pc-prove] } }
+permissions: {}
+jobs:
+  prove:
+    strategy: { fail-fast: false, matrix: { include: [{ os: windows-2025, hva: ny }, { os: windows-2022, hva: ny }, { os: windows-2022, hva: oppa }, { os: windows-2025, hva: avbrudd }] } }
+    name: ${{ matrix.hva }} ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - shell: powershell
+        run: Get-Content -Raw -Encoding UTF8 prove.ps1 | iex
+        env: { HVA: "${{ matrix.hva }}" }
