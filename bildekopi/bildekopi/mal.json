@@ -1,0 +1,11 @@
+{
+  "kilde": null,
+  "minsteLedigKildeGB": 12,
+  "minsteLedigKopiGB": 40,
+  "ventPaaPlassMin": 60,
+  "maksMbit": 0,
+  "vakt": {
+    "adresse": "https://oqdjxiokzjepznvhbvkn.supabase.co",
+    "offentligNokkel": "sb_publishable_PxQBW9-6M1Xm3YKiSWI6ow_1XNsT0YH"
+  }
+}
