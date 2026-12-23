@@ -13,10 +13,9 @@
 # «vennesigner» er en skjult bruker til, laget på samme måte. Den signerer og sender ferdige apper til TestFlight, og kompilerer og kjører aldri
 # koden deres. Vokteren (vokter.sh, som root eier) slipper bare til de faste signeringsjobbene fra main. Nøklene ligger ikke på Macen: GitHub sender dem til den ene jobben, og de slettes når den er ferdig. Bare vennesigner kan lese dem.
 # Skriptet endrer ingenting ved din egen bruker, de tre byggetjenestene dine (torsmbp*), Xcode-valget eller strøminnstillingene.
-# Vakta slipper til ETT vennebygg om gangen, og bare når ingen av dine egne bygg går, minnet er ledig og mikrofonen ikke er i
-# bruk. På batteri starter den bare når det er minst 20 % igjen.
-# Starter et av dine bygg imens, får vennebygget laveste prioritet. Det stoppes når batteriet kommer under 15 %, eller
-# minnet eller disken tar slutt, men ikke når kontakten trekkes ut.
+# Vakta slipper til ett vennebygg om gangen, uansett hvor mange av dine egne bygg som går, når minnet er grønt og det er plass på disken. På batteri
+# må det være minst 20 % igjen. Går et av dine, har vennebygget laveste prioritet. Det stoppes bare ved rødt minne, full disk eller batteri under
+# 15 %. Dine stoppes aldri. Signeringen er lett, og går så lenge minnet ikke er rødt. Møter sjekkes i kalenderen rett før hver jobb, ikke her.
 # Vennenes apper bygges og testes bare her, aldri hos GitHub. Kan ikke Macen, venter bygget. Derfor kobles den ikke til før simulatoren
 # er prøvd og virker i bakgrunnen.
 #
@@ -98,7 +97,7 @@ fjern() {
 
 case "$HVA" in
 status)
-  echo "Strøm: $(pmset -g batt 2>/dev/null | sed -nE "s/.*drawing from .AC Power.*/i kontakten/p; s/.*drawing from .Battery Power.*/på batteri/p; s/.*InternalBattery.*[^0-9]([0-9]{1,3}%).*/\1/p" | paste -sd " " -)"
+  echo "Strøm: $(pmset -g batt 2>/dev/null | sed -nE "s/.*drawing from .AC Power.*/i kontakten/p; s/.*drawing from .Battery Power.*/på batteri/p; s/.*InternalBattery.*[^0-9]([0-9]+%).*/\1/p" | paste -sd " " -)"
   for b in vennebygg vennesigner; do velg $b
   if finnes; then echo "Brukeren $B: finnes"; else echo "Brukeren $B: finnes ikke"; continue; fi
   if launchctl print system/$JOBB >/dev/null 2>&1; then echo "Vakta: går"; else echo "Vakta: går ikke"; fi
@@ -197,22 +196,23 @@ cat > "$ROT/vakt.ny" <<'VAKT'
 # Rører aldri prosessene til andre, leser bare lista over dem.
 U=$(id -u); ROT=$(cd "$(dirname "$0")" && pwd); cd "${HOME:?}" || exit 1; MEG=$(id -un)
 VI=" $(id -u vennebygg 2>/dev/null) $(id -u vennesigner 2>/dev/null) $U "
+GRENSE=1; [ "$MEG" != vennesigner ] || GRENSE=2 # bygging krever grønt minne, signering bare at det ikke er rødt
 logg() { echo "$(date '+%d.%m %H:%M:%S') $*" >> ~/vakt.log; }
-arbeid() { ps -axo uid=,comm= | awk -v u="$U" -v vi="$VI" -v hva="$1" '$1 != u && /Runner\.Worker$/ { v = index(vi, " " $1 " ") > 0; if ((hva == "tor") == !v) f = 1 } END {exit !f}'; }
-tors() { arbeid tor; } # går et bygg i en av Tors egne tjenester?
-andre() { arbeid vi; } # har den andre av våre to en jobb? Den ene venter når den andre er i gang (se også vokter.sh)
+# Går et bygg i en av Tors egne tjenester? Da viker vi.
+tors() { ps -axo uid=,comm= | awk -v vi="$VI" '/Runner\.Worker$/ && !index(vi, " " $1 " ") {f = 1} END {exit !f}'; }
 vart() { pgrep -u "$U" -f 'Runner\.Worker' >/dev/null; }
 minne() { sysctl -n kern.memorystatus_vm_pressure_level 2>/dev/null || echo 1; } # 1 = greit, 2 = gult, 4 = rødt
 # Nok strøm: ja i kontakten, ellers når batteriet har minst så mange prosent igjen. Kan det ikke leses av, er svaret nei.
-strom() { local b p; b=$(pmset -g batt 2>/dev/null); [[ "$b" != *"'AC Power'"* ]] || return 0; p=$(sed -nE 's/.*InternalBattery.*[^0-9]([0-9]{1,3})%.*/\1/p' <<< "$b" | head -1); [ -n "$p" ] && [ "$p" -ge "$1" ]; }
+strom() { local b p; b=$(pmset -g batt 2>/dev/null); [[ "$b" != *"'AC Power'"* ]] || return 0; p=$(sed -nE 's/.*InternalBattery.*[^0-9]([0-9]+)%.*/\1/p' <<< "$b" | head -1); [ -n "$p" ] && [ "$p" -ge "$1" ]; }
 disk() { df -g / | awk 'NR==2 {print $4}'; } # ledige GB
-lytter() { pmset -g assertions 2>/dev/null | grep -qi 'audio-in'; } # mikrofonen er i bruk: Tor er trolig i et møte eller tar opp
 # Hvorfor Macen ikke kan bygge nå. Tom når den er ledig.
 hvorfor() {
   [ -z "$PROVE" ] || return 0
-  if tors; then echo "et av Tors egne bygg går"; elif andre; then echo "den andre vennetjenesten har en jobb"; elif ! strom 20; then echo "batteriet har under 20 %, og Macen står ikke i strøm"; elif lytter; then echo "mikrofonen er i bruk"
-  elif [ "$(minne)" -gt 1 ]; then echo "minnet er presset"; elif [ "$(disk)" -lt 25 ]; then echo "det er lite plass på disken"; fi
+  if [ "$(minne)" -gt "$GRENSE" ]; then echo "minnet er presset"; elif ! strom 20; then echo "batteriet har under 20 %, og Macen står ikke i strøm"
+  elif [ "$(disk)" -lt 25 ]; then echo "det er lite plass på disken"; fi
 }
+# Laveste prioritet for alt vi kjører, så lenge et av Tors egne bygg går. Nye prosesser arver den.
+vik() { if tors; then renice -n 20 -u "$U" >/dev/null 2>&1; fi; }
 ledig() { H=$(hvorfor); [ -z "$H" ]; }
 # Grunnen til at et bygg som går, må stoppes. Tom når alt er greit.
 nod() {
@@ -257,6 +257,7 @@ while :; do
   elif [ -z "$KLAR" ] && ! { klargjor && KLAR=1; }; then tom; sleep 60
   else
     [ -z "$SIST" ] || logg "Ledig igjen"; SIST=
+    vik
     (cd ~/runner && exec ./run.sh --once) < /dev/null >> ~/runner.log 2>&1 &
     P=$!; SAGT=
     while kill -0 $P 2>/dev/null; do
@@ -265,7 +266,7 @@ while :; do
       # Holder Macen våken bare så lenge akkurat dette bygget går. Endrer ingen innstilling, og skjermen kan slukke som vanlig.
       [ -n "$SAGT" ] || { logg "En jobb går"; SAGT=1; caffeinate -i -w $P & }
       N=$(nod); if [ -n "$N" ]; then logg "Stopper jobben: $N"; stans; break; fi
-      if tors; then renice -n 20 -u "$U" >/dev/null 2>&1; fi
+      vik
     done
     wait $P 2>/dev/null; [ -z "$SAGT" ] || logg "Jobben er ferdig"
     tom; KLAR=
@@ -287,9 +288,8 @@ lag_bruker; sjekk_tilgang
 # De to skal ikke nå hverandre: vennebygg har kjørt koden til vennene, vennesigner får nøklene.
 if /usr/bin/sudo -u vennebygg /bin/ls $HJEM >/dev/null 2>&1 </dev/null || som /bin/ls /Users/vennebygg >/dev/null 2>&1; then fjern; stopp "vennebygg og vennesigner når hverandre. Signeringen er fjernet igjen. Si fra til Claude."; fi
 }
-start_signerer() {
-velg vennesigner; METODE=tjeneste
-cat > "$ROT/vokter.sh" <<'VOKTER'
+skriv_vokter() {
+cat > "$ROT/vokter.ny" <<'VOKTER'
 #!/bin/bash
 # Kjøres av byggetjenesten før første steg i hver jobb på venner-signer-mac. Bare de faste jobbene, fra main i dette ene repoet, slipper til.
 W=torsparhell/venneapper/.github/workflows; OK=
@@ -304,16 +304,17 @@ stans() {
   pkill -KILL -u "$(id -u)" -f 'bin[^ ]*/Runner\.Worker'; sleep 5; exit 1
 }
 [ -n "$OK" ] || stans "Denne tjenesten signerer bare ferdige apper fra main."
-# Fikk begge en jobb i samme øyeblikk, venter signeringen til koden til vennene er ferdig og borte.
-for _ in $(seq 90); do pgrep -u vennebygg -f 'Runner\.Worker' >/dev/null || exit 0; sleep 10; done
-stans "Et vennebygg går fortsatt. Prøves på nytt senere."
 VOKTER
-chmod 755 "$ROT/vokter.sh"; MILJO="<key>ACTIONS_RUNNER_HOOK_JOB_STARTED</key><string>$ROT/vokter.sh</string>"; start_vakt; MILJO=""
+chmod 755 "$ROT/vokter.ny"; mv -f "$ROT/vokter.ny" "$ROT/vokter.sh"
+}
+start_signerer() {
+velg vennesigner; METODE=tjeneste
+skriv_vokter; MILJO="<key>ACTIONS_RUNNER_HOOK_JOB_STARTED</key><string>$ROT/vokter.sh</string>"; start_vakt; MILJO=""
 }
 
 if [ "$HVA" = vakt ]; then
   # Registreringen og brukerne røres ikke. Fila byttes hel, og tjenesten startes på nytt med den nye.
-  for b in vennesigner vennebygg; do velg $b; skriv_vakt; launchctl print system/$JOBB >/dev/null 2>&1 || last "$PLIST"; launchctl kickstart -k system/$JOBB; done
+  for b in vennesigner vennebygg; do velg $b; skriv_vakt; [ $b = vennebygg ] || skriv_vokter; launchctl print system/$JOBB >/dev/null 2>&1 || last "$PLIST"; launchctl kickstart -k system/$JOBB; done
   FERDIG="FERDIG. Den nye vakta er i bruk for både byggingen og signeringen."
 elif [ "$HVA" = signering ]; then
   # Byggingen stanses mens koden fra GitHub er i bruk, og startes igjen til slutt, også om noe går galt her.
