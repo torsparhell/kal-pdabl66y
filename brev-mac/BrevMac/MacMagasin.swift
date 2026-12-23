@@ -1,6 +1,6 @@
 import SwiftUI
 import Felles
-// balanse-ok: «⌘[» står i tekststrenger og kommentarer
+// balanse-ok: tre «⌘[» i kommentarer og tekst er fjernet sammen med tilbake-knappen
 import AppKit
 
 // «Magasin» – et alternativt design for hovedvinduet på Mac, som Tor kan teste og bytte til med én knapp
