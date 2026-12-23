@@ -30,7 +30,7 @@ function Avtrykk($m) { (Get-ChildItem -LiteralPath $m -Recurse -File | Sort-Obje
 function Status { Get-Content -Raw -Encoding UTF8 "$rot\STATUS.txt" }
 
 Write-Host "== Uten iCloud"
-$ut = Installer "" 6>&1 | Out-String; Write-Host $ut
+$ut = Installer "" 6>&1 | Out-String -Width 900; Write-Host $ut
 Krev ($ut -match "slå på iCloud Photos" -and $ut -match "venter på iCloud") "sier hva Tor må slå på i iCloud for Windows"
 Vent-Ferdig
 
@@ -38,7 +38,7 @@ Write-Host "== Første kopi"
 Push-Location $her; python -m tester.lag_bilder $kilde 60; Pop-Location
 [IO.File]::WriteAllBytes("$kilde\blåbær æøå.JPG", [IO.File]::ReadAllBytes("$kilde\IMG_0000.JPG") + [byte]1)
 $for = Avtrykk $kilde
-$ut = Installer "1" 6>&1 | Out-String; Write-Host $ut
+$ut = Installer "1" 6>&1 | Out-String -Width 900; Write-Host $ut
 Krev ($ut -match "61 filer" -and $ut -match "Ferdig") "fant iCloud-mappa selv"
 Start-Sleep 5; Vent-Ferdig
 if ((Status) -notmatch "Alt iCloud viser") { Write-Host "::warning::Den planlagte jobben startet ikke av seg selv her (ingen er logget på skjermen). Kjører samme kommando."; Kopier }
