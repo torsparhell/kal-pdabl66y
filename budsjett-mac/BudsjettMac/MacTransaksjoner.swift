@@ -233,6 +233,14 @@ struct MacTransaksjoner: View {
         if let kontoId { f["konto_id"] = kontoId }
         if bareManed { f["maned"] = store.manedIso }
         if !sok.isEmpty { f["sok"] = sok }
+        let utvalg = "\(kontoId ?? "")|\(bareManed ? store.manedIso : "")|\(sok)"
+        if vist != utvalg {
+            vist = utvalg
+            var lokalt = f
+            lokalt["offset"] = 0
+            transaksjoner = API.shared.lagredeTransaksjoner(lokalt) ?? []
+            sorter()
+        }
         var alle: [Transaksjon] = []
         var offset = 0
         while true {

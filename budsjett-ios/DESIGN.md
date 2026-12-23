@@ -77,6 +77,13 @@ Skisser vist i chatten og godkjent med «Bygg alt og push». Kategorisiden viser
 kategorier (lærer forslagene). Egen inntektsside med hva appen tror står i banken. Delt Fordel-knapp. Likt på iPhone og Mac
 (Mac: nedtrekksmeny på mappeikonet, mål og flytting i «Mål og flytting»).
 
+## Lokalt først (Tor 23.12)
+
+Alt som kan gå lokalt i Budsjett, skal gå lokalt: lister og sider viser det lagrede med en gang og henter ferske tall
+etterpå, og en fordeling endrer tallene før serveren har svart. «Fordel»-knappen på en kategori regnes på enheten: den
+fyller opp til faktisk forbruk (i denne måneden og framover også målet) og spør aldri Claude. Bare tryllestaven for hele
+måneden, bankhenting og anslagene framover regnes på serveren.
+
 ## Framtidige måneder (Tor 23.12.2026)
 Bestilt i samtale: se forventet inntekt og utgift framover, og hvor mye det er til ferie, uten at pengene i dag bindes.
 Bygget uten at Tor så skissen på nytt (han svarte «Ja» på å bygge uten). Reglene for anslaget ligger i
