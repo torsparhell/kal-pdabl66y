@@ -33,6 +33,12 @@ assert.equal(d({ i_gang: true }, { ios: les(j("signer / signer", "queued", "venn
 assert.equal(d({ i_gang: true }, { ios: les(j("test1 / test", "queued", "venner-mac", 1)) }).teller, false); // nettopp lagt i kø
 assert.equal(d({ plattform: "android" }, { android: les(j("hent", "queued", "venner-claude")), ios: les(j("lag1", "in_progress", "venner-claude")) }).teller, false); // står for tur
 assert.equal(d({ plattform: "android" }, { android: les(j("hent", "queued", "venner-claude")), ios: les(j("test1 / test", "in_progress", "venner-mac")) }).kode, "pc");
+// småjobb-tjenestene borte: det sies fra også når PC-en ellers arbeider. Er hele PC-en stille, er det den som svarer dårlig. Tar de noe, er det bare kø
+assert.equal(d({ plattform: "android" }, { android: les(j("hent", "queued", "venner-liten")), ios: les(j("lag1", "in_progress", "venner-claude")) }).kode, "liten");
+assert.equal(d({ i_gang: true }, { ios: les(j("lever", "queued", "venner-liten")) }, "ledig", "mottatt", undefined, [annen]).kode, "liten");
+assert.equal(d({ plattform: "android" }, { android: les(j("hent", "queued", "venner-liten")) }).kode, "pc");
+assert.equal(d({ plattform: "android" }, { android: les(j("hent", "queued", "venner-liten")), ios: les(j("lag1", "in_progress", "venner-claude"), j("svar", "in_progress", "venner-liten")) }).teller, false);
+assert.notEqual(d({ plattform: "android" }, { android: les(j("hent", "queued", "venner-liten", 1)), ios: les(j("lag1", "in_progress", "venner-claude")) }).kode, "liten"); // nettopp lagt i kø
 // møte teller ikke, kalender uten svar gjør det
 assert.equal(d({ utfall: "utsatt", mac: true }, {}, "mote").teller, false);
 assert.equal(d({ utfall: "utsatt", mac: true }, {}, "svarer_ikke").kode, "kalender"); assert.equal(d({ plattform: "android", utfall: "feil" }, {}, "svarer_ikke").kode, "feil");

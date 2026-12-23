@@ -57,7 +57,7 @@ async function forTor(hva: string, plattform?: string | null) {
 }
 type Run = { id: number; status: string; created_at: string; updated_at: string; display_title: string };
 async function start(plattform: string): Promise<string> {
-  const koe = await forTor("koe", plattform) as { venter: number; i_gang: number; samtidig: number };
+  const koe = await forTor("koe", plattform) as { venter: number; i_gang: number; samtidig: number; liten?: boolean };
   if (!(koe.venter > 0)) return "ingenting venter";
   if (Date.now() - (sist[plattform] ?? 0) < 20_000) return "nettopp"; // først her, så et tomt kall aldri stenger for et ekte
   sist[plattform] = Date.now();
@@ -74,7 +74,7 @@ async function start(plattform: string): Promise<string> {
   // Svaret er det samme enten Macen er ledig eller ikke: funksjonen er åpen, og forskjellen ville røpet om Tor er i møte
   if (plattform === "ios") { const n = await macMinutter(null); if (n !== null && !(await macLedig(n))) return "mottatt"; }
   for (const p of plasser) {
-    const d = await gh(`workflows/${WF[plattform]}/dispatches`, { method: "POST", body: JSON.stringify({ ref: "main", inputs: { plass: String(p) } }) });
+    const d = await gh(`workflows/${WF[plattform]}/dispatches`, { method: "POST", body: JSON.stringify({ ref: "main", inputs: { plass: String(p), ...(koe.liten === true ? { liten: "ja" } : {}) } }) });
     if (!d.ok) { console.error("start", d.status); return `GitHub svarte ${d.status}`; }
   }
   return plattform === "ios" ? "mottatt" : "startet";

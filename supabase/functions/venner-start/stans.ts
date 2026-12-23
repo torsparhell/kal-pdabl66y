@@ -11,7 +11,7 @@ export type Kjoring = Deler & { id: number; plattform: string; aktiv: boolean; f
 export type Kalender = "ledig" | "mote" | "svarer_ikke";
 export type Dom = { app: string; spor: string; arbeid: boolean; liv: string | null; teller: boolean; kode: string | null; tekst: string | null };
 type Jobb = { name: string; status: string; conclusion: string | null; labels: string[]; created_at: string | null; started_at: string | null; completed_at: string | null };
-export const vert = (merker: string[]) => merker.some((m) => m === "venner-mac" || m === "venner-signer-mac") ? "mac" : "pc";
+export const vert = (merker: string[]) => merker.some((m) => m === "venner-mac" || m === "venner-signer-mac") ? "mac" : merker.includes("venner-liten") ? "liten" : "pc"; // liten: småjobbene på PC-en, når bryteren er på (README i venneapper)
 // Små jobber som bare spør eller melder fra. De er ikke livstegn, ellers ville hvert nye spørsmål om Macen er ledig, nullstilt klokka
 const LETT = /(^|\/ )(hent|svar|klar|klar_reserve|klar_arkiv|klar_signer)$|^spor\b/;
 // Det samme gjelder en jobb som stopper nesten med en gang, som når kvoten er brukt opp og det bare spørres om den er tilbake
@@ -37,6 +37,9 @@ export function vurder(t: Ting, alle: Kjoring[], ghFeil: number | undefined, kal
   const mine = t.i_gang && t.kjoring !== null ? (egen?.aktiv ? [egen] : []) : aktive;
   const min = { arbeid: mine.flatMap((k) => k.arbeid), smatt: mine.flatMap((k) => k.smatt), ko: mine.flatMap((k) => k.ko), feil: ghFeil ?? mine.find((k) => k.feil)?.feil };
   const ut = (kode: string | null, tekst: string | null = null, teller = kode !== null, arbeid = false): Dom => ({ app: t.app, spor: t.spor, arbeid, liv, teller, kode, tekst });
+  // PC-en jobber, men småjobb-tjenestene tar ikke det som ligger i kø til dem. Uten dette så det ut som om den bare sto for tur
+  const paa = alle.some((k) => k.arbeid.some((a) => a.vert === "pc") || k.smatt.some((a) => a.vert === "pc")), svarer = alle.some((k) => [...k.arbeid, ...k.smatt].some((a) => a.vert === "liten"));
+  if (min.ko.includes("liten") && paa && !svarer) return ut("liten", "Småjobb-tjenestene på PC-en svarer ikke. Slå av bryteren «liten» (README i venneapper), avbryt kjøringen som venter, og se hvorfor.");
   if (min.arbeid.length) return ut(null, null, false, t.i_gang); // det jobbes, med denne eller en annen app
   if (kal === "mote") return ut(null);
   if (t.utfall === "sagt_fra") return ut(null); // tre like feil på rad: stoppet, og det er sagt fra
@@ -44,7 +47,7 @@ export function vurder(t: Ting, alle: Kjoring[], ghFeil: number | undefined, kal
   if (t.stopp === "dogn" || t.stopp === "dogn_alle" || t.stopp === "forbruk") return ut(null); // grensen Tor har satt. Lages i morgen av seg selv
   if (min.feil) return ut("github", `GitHub svarer ikke (feil ${min.feil}).`);
   if (min.ko.length) {
-    const v = min.ko[0];
+    const v = min.ko[0] === "liten" ? "pc" : min.ko[0];
     if (alle.some((k) => k.arbeid.some((a) => a.vert === v))) return ut(null); // maskinen bygger noe annet, og denne står for tur
     return v === "mac" ? ut("mac", "MacBooken svarer ikke.") : ut("pc", "PC-en svarer ikke.");
   }
