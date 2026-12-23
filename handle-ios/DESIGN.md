@@ -30,3 +30,6 @@ Tor valgte av skissen: «Lag A og B, at A kan utvides til full størrelse». Kod
 - **Tastatur:** ⌘N ny vare, ↩ legg til, ↑↓ velg, ⌘↩ handlet, ⌘⌫ slett, ⌘Z angre, ⇧⌘H Handlet (bare smalt), ⌘R oppdater, ⌘, innstillinger. ⌘Z og ⌘⌫ gjelder teksten når han skriver.
 - **Innlogging:** første gang fyller den vinduet. Går den ut senere, blir lista stående med «Du er logget ut» og «Logg inn» nederst.
 - Angre-boblen blir stående sine seks sekunder også når han går til et annet program, og lista hentes hvert minutt så lenge vinduet synes.
+
+## Ring meg: navnet på anropsskjermen (Tor 23.12.2026)
+«Handle: Melk», eller «Handle: Melk og 2 til» når det står flere på lista.

@@ -78,7 +78,10 @@ enum HandleRing {
         }
         let varer = HandleLager.felles.varer.map(\.tekst)
         guard !varer.isEmpty else { return }
-        let ringte = await Ringer.felles.ring(fra: "Handle", navn: butikk) { r in
+        // Navnet på anropsskjermen: «Handle: Melk», ikke bare varen eller butikken (Tor 23.12.2026)
+        let forste = varer[0].prefix(1).uppercased() + varer[0].dropFirst()
+        let navn = "Handle: " + forste + (varer.count > 1 ? " og \(varer.count - 1) til" : "")
+        let ringte = await Ringer.felles.ring(fra: "Handle", navn: navn) { r in
             await r.si("Du er ved \(butikk). På handlelista står: " + varer.joined(separator: ", ") + ".")
             try? await Task.sleep(for: .seconds(2))
             await r.si("En gang til: " + varer.joined(separator: ", ") + ".")
