@@ -38,7 +38,8 @@ object Sky {
         settUlagret(ctx, true)
         SkySynk.planlegg(ctx)
         ventende?.cancel()
-        ventende = scope.launch { delay(1500); push(ctx) }
+        // Bare ventetiden avbrytes, aldri en lagring som alt er på vei: den kunne ha kommet fram uten at telefonen fikk vite det (23.12.2026).
+        ventende = scope.launch { delay(1500); scope.launch { push(ctx) } }
     }
 
     private class Rad(val ok: Boolean, val data: Data?, val oppdatert: String?, val kode: Int, val raa: JSONObject? = null)
