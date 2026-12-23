@@ -15,6 +15,10 @@ struct PrognoseManed: Decodable, Identifiable, Hashable {
 }
 private struct Prognose: Decodable { var maneder: [PrognoseManed] }
 
+private func lagretPrognose(_ til: Date) -> [PrognoseManed]? {
+    API.shared.lagret(Prognose.self, "prognose", ["til": Fmt.iso(til)])?.maneder
+}
+
 private func hentPrognose(_ til: Date) async throws -> [PrognoseManed] {
     try await API.shared.hent(Prognose.self, "prognose", ["til": Fmt.iso(til)]).maneder
 }
@@ -126,6 +130,7 @@ struct PrognoseListe<Bunn: View>: View {
     }
 
     private func last() async {
+        if data == nil { data = lagretPrognose(maned)?.last { $0.maned == Fmt.iso(maned) } }
         do { data = try await hentPrognose(maned).last { $0.maned == Fmt.iso(maned) } }
         catch { store.vis(error) }
     }
@@ -180,7 +185,9 @@ struct FramoverView: View {
     }
 
     private func last() async {
-        do { maneder = try await hentPrognose(Date().forsteIManed.leggTilManeder(12)) }
+        let til = Date().forsteIManed.leggTilManeder(12)
+        if maneder.isEmpty { maneder = lagretPrognose(til) ?? [] }
+        do { maneder = try await hentPrognose(til) }
         catch { store.vis(error) }
     }
 }

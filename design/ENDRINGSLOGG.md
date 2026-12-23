@@ -1416,3 +1416,5 @@ Før: framtidige måneder så ut som inneværende. Nå: forventede tall, med bry
 
 ## 23.12.2026 – Brev Mac Magasin: liste til venstre, blå topp over hele vinduet
 Før: lista over hele bredden, åpnet e-post fylte vinduet (⌘[ tilbake). Nå: lista til venstre og e-posten til høyre, med avsender og emne i den blå toppen. Kilde: brev-mac/BrevMac/MacMagasin.swift.
+
+- 23.12.2026 – Budsjett: «Fordel» på en kategori regnes på enheten (opp til faktisk forbruk, i denne måneden og framover også målet); lister og sider viser det lagrede først. Ingen utseendeendring.

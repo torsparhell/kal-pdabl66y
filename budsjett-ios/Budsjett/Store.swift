@@ -370,7 +370,14 @@ final class Store: ObservableObject {
     /// `maned`: måneden beløpet ble skrevet i, når den kan være en annen enn den som vises nå
     func fordel(_ kategori: String, _ belop: Double, maned: String? = nil) async {
         if maned == nil, !tallForManeden { await last(); return }   // beløpet er regnet ut fra feil måned
-        if await skriv("fordel", ["kategori_id": kategori, "maned": maned ?? manedIso, "belop": belop]), ko.isEmpty { await last() }
+        let b: [String: Any] = ["kategori_id": kategori, "maned": maned ?? manedIso, "belop": belop]
+        // Tallene endres på maskinen før serveren har svart (Tor 23.12: alt som kan skje lokalt, skal skje lokalt)
+        if var ov = oversikt, let data = try? JSONSerialization.data(withJSONObject: b) {
+            BudsjettKo.anvend(BudsjettOp(handling: "fordel", body: data, maned: maned ?? manedIso), pa: &ov)
+            oversikt = ov
+        }
+        // Gikk det ikke, henter last() de riktige tallene tilbake
+        if await skriv("fordel", b) { if ko.isEmpty { await last() } } else { await last() }
     }
 
     func flytt(fra: String?, til: String?, _ belop: Double) async {

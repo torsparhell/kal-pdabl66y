@@ -21,7 +21,6 @@ struct Inntekter: Decodable {
         return ("Ingen inntekt ennå", false)
     }
 }
-private struct FordelBelop: Decodable { var belop: Double }
 private struct FlyttSvar: Decodable { var forslag: [String: String] }
 
 // MARK: - Fordel-knappen
@@ -32,28 +31,26 @@ struct FordelKnapp: View {
     let kategori: BudsjettKategori
     var skrivBelop: (() -> Void)? = nil
     var flyttPenger: () -> Void
-    @State private var forslag: Double?
-    @State private var henter = true
 
-    /// Regnestykket uten nett: målet fylt og ingen under null
-    private var lokalt: Double {
-        kategori.fordelt + max(0, kategori.mal_behov ?? 0, kategori.spesial == nil ? -kategori.tilgjengelig : 0)
+    /// Regnes på maskinen, uten å spørre serveren (Tor 23.12): dekk det som er brukt, og i denne måneden og framover
+    /// også målet. En måned som er over, fylles bare opp til faktisk forbruk.
+    private var belop: Double {
+        let mal = store.maned < Date().forsteIManed ? 0 : kategori.mal_behov ?? 0
+        return kategori.fordelt + max(0, mal, kategori.spesial == nil ? -kategori.tilgjengelig : 0)
     }
-    private var belop: Double { forslag ?? lokalt }
     private var ferdig: Bool { abs(belop - kategori.fordelt) < 0.005 }
 
     var body: some View {
         HStack(spacing: 2) {
             Button { fordel(belop) } label: {
                 HStack(spacing: 6) {
-                    if henter { ProgressView().controlSize(.small) }
-                    else { Image(systemName: ferdig ? "checkmark" : "wand.and.stars") }
-                    Text(henter ? "Fordel" : "\(ferdig ? "Fordelt" : "Fordel") \(Fmt.kolonne(belop))").monospacedDigit()
+                    Image(systemName: ferdig ? "checkmark" : "wand.and.stars")
+                    Text("\(ferdig ? "Fordelt" : "Fordel") \(Fmt.kolonne(belop))").monospacedDigit()
                 }
                 .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
-            .disabled(henter || ferdig)
+            .disabled(ferdig)
             Menu {
                 if let s = kategori.snitt12, s > 0.5 { Button("Snitt 12 måneder  \(Fmt.kolonne(s))") { fordel(s) } }
                 if let skrivBelop { Button("Skriv beløp", systemImage: "keyboard") { skrivBelop() } }
@@ -66,14 +63,6 @@ struct FordelKnapp: View {
             .fixedSize()
             .accessibilityLabel("Andre valg")
         }
-        .task(id: "\(kategori.id)\(store.manedIso)\(kategori.aktivitet)\(kategori.mal_belop ?? 0)") { await hent() }
-    }
-
-    private func hent() async {
-        henter = true
-        // Uten svar brukes regnestykket, så knappen alltid virker
-        forslag = try? await API.shared.hent(FordelBelop.self, "fordel_belop", ["maned": store.manedIso, "kategori_id": kategori.id]).belop
-        henter = false
     }
 
     private func fordel(_ ny: Double) {
@@ -97,6 +86,9 @@ struct KategoriPosteringer<Topp: View>: View {
     @ViewBuilder var topp: () -> Topp
 
     @State private var transaksjoner: [Transaksjon] = []
+    /// Kategori og måned lista viser, og om den er hentet minst én gang
+    @State private var vist = ""
+    @State private var lastet = false
     @State private var forslag: [String: String] = [:]
     @State private var valgte: Set<String> = []
     #if os(iOS)
@@ -122,7 +114,7 @@ struct KategoriPosteringer<Topp: View>: View {
                 }
             }
             Section {
-                if synlige.isEmpty { Text("Ingen transaksjoner").foregroundStyle(.secondary) }
+                if synlige.isEmpty && lastet { Text("Ingen transaksjoner").foregroundStyle(.secondary) }
                 ForEach(synlige) { t in rad(t) }
             }
         }
@@ -224,8 +216,16 @@ struct KategoriPosteringer<Topp: View>: View {
     }
 
     private func last() async {
+        let filter: [String: Any] = ["kategori_id": kategori.id, "maned": store.manedIso]
+        let nokkel = kategori.id + store.manedIso
+        if vist != nokkel {
+            vist = nokkel
+            let lagret = API.shared.lagredeTransaksjoner(filter)
+            transaksjoner = lagret ?? []
+            lastet = lagret != nil
+        }
         // Feilet hentingen, beholdes forrige liste (feilen vises)
-        if let l = await store.transaksjoner(["kategori_id": kategori.id, "maned": store.manedIso]) { transaksjoner = l }
+        if let l = await store.transaksjoner(filter) { transaksjoner = l; lastet = true }
         // Forslagene kommer etterpå og er bare pynt på lista: uten svar vises mappeikonet
         if let f = try? await API.shared.hent(FlyttSvar.self, "flytt_forslag", ["maned": store.manedIso, "kategori_id": kategori.id]) {
             forslag = f.forslag
@@ -373,6 +373,7 @@ struct InntekterView: View {
     }
 
     private func last() async {
+        if data == nil { data = API.shared.lagret(Inntekter.self, "inntekter", ["maned": manedIso]) }
         do { data = try await API.shared.hent(Inntekter.self, "inntekter", ["maned": manedIso]) }
         catch { store.vis(error) }
     }
@@ -394,7 +395,8 @@ struct InntektStatus: View {
         .font(.subheadline)
         .foregroundStyle(data?.status?.kommet == true ? Color.green : Color.secondary)
         .task(id: "\(store.manedIso)\(store.oversikt?.inntekt_maned ?? 0)") {
-            data = try? await API.shared.hent(Inntekter.self, "inntekter", ["maned": store.manedIso])
+            data = API.shared.lagret(Inntekter.self, "inntekter", ["maned": store.manedIso])
+            if let fersk = try? await API.shared.hent(Inntekter.self, "inntekter", ["maned": store.manedIso]) { data = fersk }
         }
     }
 }

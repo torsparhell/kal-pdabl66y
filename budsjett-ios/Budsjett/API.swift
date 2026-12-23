@@ -163,6 +163,15 @@ final class API {
         throw APIError.notLoggedIn
     }
 
+    /// Det som sist ble hentet, lest rett fra maskinen (vises mens ferske tall hentes, Tor 23.12)
+    func lagret<T: Decodable>(_ type: T.Type, _ handling: String, _ body: [String: Any]) -> T? {
+        Mellomlager.hent(handling, body).flatMap { try? JSONDecoder().decode(T.self, from: $0.data) }
+    }
+
+    func lagredeTransaksjoner(_ filter: [String: Any]) -> [Transaksjon]? {
+        lagret(TransaksjonListe.self, "transaksjoner", filter)?.transaksjoner ?? Mellomlager.filtrer(filter)
+    }
+
     func hent<T: Decodable>(_ type: T.Type, _ handling: String, _ body: [String: Any] = [:]) async throws -> T {
         let data = try await kall(handling, body)
         return try JSONDecoder().decode(T.self, from: data)

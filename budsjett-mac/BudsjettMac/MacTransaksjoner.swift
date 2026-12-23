@@ -35,6 +35,8 @@ struct MacTransaksjoner: View {
     @State private var sok = ""
     @State private var bareManed = true
     @State private var laster = false
+    /// Utvalget lista viser (konto, måned og søk) – nytt utvalg fylles med det lagrede med en gang
+    @State private var vist: String?
     @State private var redigerer: Transaksjon?
     @State private var ny = false
     @State private var avstem = false
