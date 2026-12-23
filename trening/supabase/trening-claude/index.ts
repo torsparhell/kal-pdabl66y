@@ -208,9 +208,9 @@ Deno.serve(async (req) => {
     const tolket = tolkSvar(j, mine, bestille);
     const ord = ubesvart.map((m) => m.tekst).join("\n");
     // Ny app: hun skal vite at koden er åpen, og ha valgt navn og ett av tre tegnede ikoner, før noe bestilles (../_felles/ikonvalg.ts).
-    const ikon = await forBestilling(admin, bruker.id, app as App, mine, tolket, samtale, ord, forslag, start + 130_000, MODELL);
+    const ikon = await forBestilling(admin, bruker.id, app as App, mine, tolket, samtale, ord, forslag, start + 78_000, MODELL); // appen venter i 90 s
     // Sikkerhetsnett (15.12.2026): svaret lover bygging, men bygg=false og ingenting står i kø eller kjører → bygg likevel.
-    if (!tolket.bygg && !tolket.ikoner && tolket.svar && loverBygging(tolket.svar, status)) {
+    if (!tolket.bygg && !tolket.ikoner && !tolket.nyttIkon.length && tolket.svar && loverBygging(tolket.svar, status)) {
       console.log("lovet bygging uten bygg=true – starter likevel");
       tolket.bygg = true;
       tolket.oppgave = tolket.oppgave || "Live-svaret lovet å bygge det hun ba om, uten å beskrive oppgaven. Les hennes egne meldinger i tråden (også eldre som ikke er levert) og bygg det.";

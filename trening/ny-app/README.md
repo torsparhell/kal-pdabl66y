@@ -7,6 +7,7 @@ Bestillingen er **av** til bryteren skrus på (nederst).
 skriver tallet, og kan be om tre nye, få ett justert, eller si «velg du». Tema, farger og skjermer blir hun aldri spurt om.
 - Claude leverer enkel SVG (`_felles/ikonvalg.ts`), som leses strengt og gjøres om til former, farger og tall (`_felles/ikon.ts`). Bare det lagres og vises.
 - Forslagene ligger i `elisabeth_ikoner`, som bare hun kan lese. Det valgte ikonet følger bestillingen, og `ikon.py` lager Android-filene av det. `kontroll.py` stopper et annet ikon.
+- Bytter hun ikon mens appen bygges, eller etter at hun har fått den, blir byttet et eget ønske som neste kjøring tar.
 - Feiler tegningen to ganger, kan hun bestille likevel. Da tegner byggejobben ikonet.
 - Hver runde med tre forslag er ett Claude-kall, høyst to. Kvoten er `ki_grense` «elisabeth-ikon».
 
@@ -37,13 +38,16 @@ Angre før punkt 5: slett `e1-android/` og workflowen. Bestillingen blir liggend
 
 ## Legge ut ikonvalget (etter punktene over)
 Lenkene og ikonene i chatten må være ute hos henne før bryteren skrus på, så rekkefølgen er trygg uansett når den kjøres.
-1. Kjør `supabase/migrasjoner/2026-12-23-elisabeth-ikonvalg.sql` i `oqdjxiokzjepznvhbvkn`. Den rører ingen tabell appene bruker.
+1. Kjør først `supabase/migrasjoner/2026-12-23-elisabeth-apper-logg.sql` i `oqdjxiokzjepznvhbvkn`. Den retter «nye apper», som alt er lagt ut: uten den havner navnet
+   på en ny app i endringsloggen. Kjør så `2026-12-23-elisabeth-ikonvalg.sql`. Ingen av dem rører tabeller appene bruker. Får de ikke låsen på 3 sekunder: kjør igjen.
+   Kjør `supabase/sikkerhet/prover.sql` etterpå.
 2. Flett grenen `elisabeth-ikonvalg` til `main`, og push med `[skip ci]` i den siste commit-meldingen.
-3. Grenen `elisabeth-ikonvalg-vaner` ligger oppå `vaner-feilretting`: push den dit (`git push origin elisabeth-ikonvalg-vaner:vaner-feilretting`). Den bygges ikke før hun ber om noe.
+3. Grenen `elisabeth-ikonvalg-vaner` ligger oppå `vaner-feilretting`: push den dit (`git push origin origin/elisabeth-ikonvalg-vaner:refs/heads/vaner-feilretting`). Den bygges ikke før hun ber om noe.
 4. Actions → «Edge-funksjoner → Supabase» → Run workflow, med `trening-agent,vaner-agent,trening-claude,vaner-claude` i feltet «funksjoner».
 5. Bryteren er fortsatt av, og chatten får den samme ledeteksten som før. Se at den svarer.
 
 ## Skru på
+`2026-12-23-elisabeth-apper-logg.sql` skal være kjørt først, også om ikonvalget ikke er lagt ut.
 Lenken til den ferdige appen kommer i chatten hun bestilte fra, så den appen må kunne åpne lenker. Koden ligger klar og følger med neste gang appen bygges
 (Vaner: grenen `vaner-feilretting`). Når en app er ute med den, føres versjonen inn. Til da tilbys ikke nye apper i akkurat den appen.
 Appen må også kunne vise ikonforslagene (`ikon_fra`). Begge må være satt:

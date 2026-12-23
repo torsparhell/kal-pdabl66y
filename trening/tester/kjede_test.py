@@ -206,6 +206,10 @@ k = ny_app({"ikon": VALGT}); (k.km / "ikon.json").write_text(json.dumps({"ikon":
 krev(m == m2 == "mangler=1" and "alle" in (k.ut / "mangler-ids").read_text(), "ikon: feil ikon i appen gir mangel, og bestillingen blir stående")
 k = ny_app({"ikon": VALGT}, {f"{RES}/drawable-night/ikon_forgrunn.xml": "<annet/>"}); k.kjor("Kontroll – forbered"); krev(k.kontroll(1) == "mangler=1", "ikon: et ikon som overstyrer det hun valgte, oppdages")
 k = ny_app({"ikon": None}, {f"{RES}/drawable/ikon_forgrunn.xml": "<egen/>"}); r = k.kjor("Kontroll – forbered"); krev(r.returncode == 0 and k.kontroll(1) == "mangler=0" and "<egen/>" in (k.repo / k.mappe / RES / "drawable/ikon_forgrunn.xml").read_text(), "ikon: uten valgt tegning (eller etter første utgave) røres ikke ikonet")
+k = ny_app({"ikon": VALGT}); (k.repo / k.test).write_text("fun gammel() {}\n"); k.commit("uten ny test"); k.kjor("Kontroll – forbered"); F = [f"{k.mappe}/{RES}/drawable/ikon_forgrunn.xml", f"{k.mappe}/{RES}/values/ikon.xml"]
+def bare_ikon(filer): (k.km / "kontroll.json").write_text(json.dumps({"krav": [{"nr": 1, "melding_id": A, "status": "bygget", "filer": filer, "test": ""}], "patchnotes_ok": True})); return k.kontroll(1)
+krev(bare_ikon(F) == "mangler=0" and bare_ikon(F + [f"{k.mappe}/app/src/main/Ny.kt"]) == "mangler=1", "ikon: et rent ikonbytte trenger ingen funksjonstest, men alt annet gjør det")
+(k.km / "ikon.json").write_text('{"ikon": null}'); krev(bare_ikon(F) == "mangler=1", "ikon: og bare når ikonet er sjekket mot det hun valgte")
 k = ny_app({"feil": "x"}); krev(k.kjor("Kontroll – forbered").returncode != 0, "ikon: svarer ikke databasen, stopper jobben i stedet for å levere feil ikon")
 k = Kjede(False); k.skriv("elisabeth-felles/A.kt", "x"); k.bygg(); (k.d / "bin/gh").write_text("#!/bin/sh\n"); (k.d / "bin/gh").chmod(0o755); k.svarfil([A]); k.krav((A, "bygget")); k.ekstra = {"GITHUB_ENV": str(k.d / "env"), "APPER": "loft"}; r = k.kjor("Kontroll – forbered")
 krev(r.returncode == 0 and not (k.km / "ikon.json").exists() and not (k.d / "sendt.jsonl").exists() and k.kontroll(1) == "mangler=0", "ikon: de faste appene er helt som før")

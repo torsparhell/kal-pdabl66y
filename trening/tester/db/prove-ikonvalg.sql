@@ -27,5 +27,24 @@ select nekter($$select elisabeth_velg_ikon('22222222-2222-4222-8222-222222222222
 select elisabeth_velg_ikon(:u, 'e1', 'loft', 3);
 select krev((select nr = 3 from elisabeth_ikoner where app = 'e1') and (select lukket is not null from elisabeth_ikoner where user_id = :u and nr = 2), 'ikon: hun bytter før appen er kommet');
 select krev(elisabeth_ny_app_ikon(:v, 'loft', 'Testapp B', 'x', 'x', null, null, null) = 'e2', 'ikon: uten tegning går bestillingen likevel');
-update elisabeth_apper set levert = '1' where nokkel = 'e1'; select nekter($$select elisabeth_velg_ikon('11111111-1111-4111-8111-111111111111', 'e1', 'loft', 1)$$, 'ikon: ikke etter at appen er levert');
+-- Byttet mens det bygges
+select krev((select count(*) from elisabeth_onsker where app = 'e1') = 1, 'ikon: før byggejobben har hentet det, trengs ikke noe nytt ønske');
+update elisabeth_ikoner set mono = 'M' || nr || ',1L2,2L3,1Z';
+select krev(elisabeth_hent_ikon('e1', '70')->>'mono' = 'M3,1L2,2L3,1Z' and elisabeth_hent_ikon('e2', '70') is null, 'ikon: byggejobben henter nr. 3');
+select krev(elisabeth_velg_ikon(:u, 'e1', 'loft', 1, 'oppdiktet bytte') = 'bestilt', 'ikon: hun bytter til nr. 1 mens den bygger');
+select krev(count(*) = 1 and bool_and(oppgave like 'Hun har valgt et nytt app-ikon%' and status = 'ny'), 'ikon: og byttet står i kø') from elisabeth_onsker where tekst = 'oppdiktet bytte';
+select krev(elisabeth_hent_ikon('e1', '70')->>'mono' = 'M3,1L2,2L3,1Z', 'ikon: den samme kjøringen får fortsatt nr. 3');
+select elisabeth_ikon_levert('e1', '70'); update elisabeth_apper set levert = '70' where nokkel = 'e1';
+select krev(elisabeth_hent_ikon('e1', '71')->>'mono' = 'M1,1L2,2L3,1Z', 'ikon: neste kjøring får nr. 1, selv om appen er levert');
+select elisabeth_ikon_levert('e1', '71'); select krev(elisabeth_hent_ikon('e1', '72') is null, 'ikon: og så er det ikke noe mer å legge inn');
+insert into elisabeth_ikoner (user_id, fra_app, melding, nr, for_app, navn, bakgrunn, lag, mono, svg) values (:u, 'e1', :m1, 1, 'oppdiktet', 'Testfigur', '#101020', '[]', 'M9,1L2,2L3,1Z', 'x');
+select krev(elisabeth_velg_ikon(:u, 'e1', 'e1', 1) = 'bestilt', 'ikon: nytt ikon på en app hun har, blir et ønske');
 delete from auth.users where id = :v; select krev(count(*) = 0, 'ikon: slettes med kontoen') from elisabeth_ikoner where user_id = :v;
+-- Loggen: rollen kjoring går forbi radtilgangen, så innholdet må aldri ligge der. Tors innlogging ser det samme.
+create or replace function is_owner() returns boolean language sql stable as $$ select true $$;
+do $$ begin perform backup.koble_vern(); perform backup.ta_oyeblikk('prøve', 'elisabeth_ikoner'); perform backup.ta_oyeblikk('daglig'); end $$;
+select krev(not exists (select 1 from endringslogg where tabell = 'elisabeth_ikoner') and not exists (select 1 from backup.oyeblikk where tabell = 'elisabeth_ikoner') and not exists (select 1 from backup.endringslogg_elisabeth where tabell = 'elisabeth_ikoner'), 'ikon: verken endringslogg eller øyeblikksbilder');
+select krev(exists (select 1 from endringslogg where tabell = 'elisabeth_apper') and exists (select 1 from backup.endringslogg_elisabeth where tabell = 'elisabeth_apper' and endret::text ~ 'Testapp A'), 'ikon: bestillingen kan angres, men innholdet er skilt ut');
+set role kjoring; select krev(count(*) = 0, 'ikon: kjøringene ser verken navn, formål eller tegning') from endringslogg where endret::text ~* 'testapp|oppdiktet|testfigur';
+select nekter($$select * from elisabeth_ikoner$$, 'ikon: tabellen er stengt for kjøringene'); reset role;
+set role authenticated; select set_config('test.uid', gen_random_uuid()::text, false); select krev((select count(*) from endringslogg where tabell ~ 'elisabeth_(apper|ikoner)') = 0 and (select count(*) from elisabeth_ikoner) = 0, 'ikon: Tors innlogging ser ingenting'); reset role;

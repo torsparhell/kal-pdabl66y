@@ -5,7 +5,7 @@
   python3 trening/ny-app/ikon.py e1 --sjekk <fil>                                         ser at appen har nettopp det ikonet (exit 1 ellers)
 
 Filene lages alltid likt av den samme tegningen: fargeikonet, den ensfargede silhuetten, bakgrunnsfargen og ikonet i varslene. Rett dem aldri
-for hånd. Svarer databasen «null» (ingen tegning, eller appen er alt hos henne), gjøres ingenting."""
+for hånd. Svarer databasen «null» (ingen tegning, eller ikonet er alt levert), gjøres ingenting."""
 import json, pathlib, re, sys
 
 ROT = pathlib.Path(__file__).resolve().parents[2]
@@ -79,7 +79,7 @@ if __name__ == "__main__":
         sys.exit(__doc__)
     ikon = les(pathlib.Path(a[2]).read_text(encoding="utf-8") if a[1:] else sys.stdin.read())
     if ikon is None:
-        print("Hun har ikke valgt en tegning for denne utgaven.")
+        print("Det er ingen ny tegning å legge inn.")
     elif a[1:]:
         feil = avvik(a[0], ikon)
         print("\n".join(feil) or "Appen har ikonet hun valgte.")

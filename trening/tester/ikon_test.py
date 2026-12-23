@@ -54,14 +54,14 @@ class Ikon(unittest.TestCase):
 
     def test_kommandoen(self):
         kjor = lambda inn, *a: subprocess.run([sys.executable, str(ROT / "trening/ny-app/ikon.py"), *a], input=inn, capture_output=True, text=True)
-        self.assertIn("ikke valgt", kjor('{"ikon":null}', "e999").stdout); self.assertFalse((ROT / "e999-android").exists())
+        self.assertIn("ingen ny tegning", kjor('{"ikon":null}', "e999").stdout); self.assertFalse((ROT / "e999-android").exists())
         for inn, a in (('{"feil":"x"}', "e999"), ("", "e999"), ('{"ikon":null}', "loft"), ('{"ikon":null}', "../e1")):
             self.assertNotEqual(kjor(inn, a).returncode, 0, (inn, a))
 
     def test_like_kopier(self):
         tema = (ROT / "elisabeth-felles/src/main/java/no/sparhell/felles/Tema.kt").read_text()
         navn = re.findall(r'^    ([A-Z_]+)\("', tema[tema.index("enum class Tema"):], re.M)
-        self.assertEqual(sorted(navn), sorted(re.findall(r'"([A-Z_]+)"', re.search(r"export const TEMAER = \[(.*?)\]", (ROT / "trening/supabase/_felles/ikon.ts").read_text())[1])))
+        self.assertEqual(sorted(navn), sorted(re.findall(r'"([A-Z_]+)"', re.search(r"export const TEMAER = \[(.*?)\]", (ROT / "trening/supabase/_felles/ikonregler.ts").read_text())[1])))
         self.assertLessEqual(len(navn), 10, "høyst ti temaer")
         for app in ("vaner", "loft"):  # det hun kan ha valgt i de andre appene, finnes i den nye
             t = (ROT / f"{app}-android/app/src/main/java/no/sparhell/{app}/Tema.kt").read_text()

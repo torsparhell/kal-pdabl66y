@@ -15,9 +15,9 @@ Ellers gjelder `oppgave.md` og `kontroll.md` alene.
   du kan endre i punkt 2 i `oppgave.md`, med de samme grensene. Endrer du `elisabeth-felles/`, kjører du funksjonstestene for apper hun har bestilt også.
   Første gang finnes bare skallet: les appens `README.md`, og lag appen hun ba om. Den er et vanlig ønske med krav og tester. Sett navnet hennes i `app_navn`
   (står i `oppgave`).
-- **Ikonet har hun valgt.** Gjør dette først, i den første utgaven: `trening/agent/trening.sh ikon '{"app":"e1"}' | python3 trening/ny-app/ikon.py e1`. Det lager fargeikonet,
-  silhuetten og varselikonet av nettopp den tegningen. Endre aldri de filene for hånd, og lag ikke noe annet ikon. Svarer den at hun ikke har valgt noe, tegner du
-  et ikon selv, i `ikon_forgrunn.xml`, `ikon_monokrom.xml` (ensfarget silhuett, telefonen hennes viser den) og `values/ikon.xml`. Aldri kjente figurer eller logoer.
+- **Ikonet har hun valgt.** Gjør dette først, hver gang du endrer en app hun har bestilt: `trening/agent/trening.sh ikon '{"app":"e1"}' | python3 trening/ny-app/ikon.py e1`. Det lager fargeikonet,
+  silhuetten og varselikonet av nettopp den tegningen. Endre aldri de filene for hånd, og lag ikke noe annet ikon. Svarer den at det ikke er noen ny tegning,
+  rører du ikke ikonet. Er det den første utgaven (ikonet er en stjerne), tegner du et selv, i `ikon_forgrunn.xml`, `ikon_monokrom.xml` (ensfarget silhuett, telefonen hennes viser den) og `values/ikon.xml`. Aldri kjente figurer eller logoer.
 - **Tema og utseende bestemmer du, og hun skal ikke spørres.** Appen har de samme temaene som de andre appene (`Tema` i `elisabeth-felles/`, høyst 10), og har hun slått
   på «Samme tema i alle appene», følger appen det av seg selv når den kjører (`FellesTema`). Du trenger ikke vite hva hun har valgt, og skal ikke prøve å finne det ut. Sett
   `AppInfo.standardTema` i `MainActivity.kt` til det som passer best for dem som ikke har et felles tema: temaet `ikon.py` foreslår, om det kler innholdet. La ikonet
@@ -28,4 +28,4 @@ Ellers gjelder `oppgave.md` og `kontroll.md` alene.
 ## For kontrolløren
 - Ber hun om en **helt ny app** hun ikke har fra før, er den bestilt for seg og bygges ikke her: status `ikke_app`.
 - Er `app` selv den bestilte appen (`e1`, `e2` …), er mappa `<app>-android/` (med `elisabeth-felles/`), og alt hun ba om i den, er krav som ellers.
-- Ikonet i den første utgaven sjekkes av `kontroll.py` mot tegningen hun valgte. Er det et annet, er det `mangler`. Tema og utseende hun ikke har nevnt, er ikke krav.
+- Ikonet sjekkes av `kontroll.py` mot tegningen hun valgte. Ber hun bare om et nytt ikon, er kravet `bygget` når ikonfilene er endret: før opp dem i `filer`, og la `test` stå tom. Tema og utseende hun ikke har nevnt, er ikke krav.

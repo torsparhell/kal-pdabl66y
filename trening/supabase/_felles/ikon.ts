@@ -2,7 +2,9 @@
 // gjennom, og alt gjøres om til ett format som chatten, Android-ikonet og kontrollen bruker likt. Ingenting av det Claude skrev, brukes direkte.
 //   lag   = fargede former i rekkefølge ({d, farge}), i Androids 108 × 108-rute med motivet innenfor den trygge sirkelen
 //   mono  = silhuetten som én sti (evenOdd), regnet ut av de samme formene. Former merket hull="ja" blir åpninger i den.
-import klipp from "npm:polygon-clipping@0.15.7";
+// Lastes bare når det skal tegnes (ikonvalg.ts, tegnTre).
+import biblioteket from "./polygon-clipping.js";
+import { MAKS_FORMER, MAKS_SVG, TEMAER } from "./ikonregler.ts";
 
 export type Ikon = { navn: string; bakgrunn: string; lag: { d: string; farge: string }[]; mono: string; tema: string | null };
 export type Lest = { ikon: Ikon } | { feil: string };
@@ -10,11 +12,12 @@ type Punkt = [number, number];
 type Bit = { t: "M" | "L" | "C" | "Z"; p: Punkt[] };
 type Flate = Punkt[][][];
 
-/** De ni temaene i elisabeth-felles/Tema.kt (`trening/tester/ikon_test.py` passer på at lista er lik). */
-export const TEMAER = ["CREEPY_CUTE", "SOT_GOTH", "MORK_LIME", "LYST", "KAWAII", "HALLOWEEN", "STJERNE", "LILLA", "GROENN"];
-export const MAKS_FORMER = 24, MAKS_SVG = 5000;
 const SENTER = 54, TRYGG = 32.5; // Android viser alltid sirkelen med radius 33 i midten
 const MAKS_MONO = 16_000;
+// Regnetiden: høyst så mange ledd i én sti og i hele tegningen, og et tak på klokka som sjekkes mellom formene.
+export const MAKS_LEDD_STI = 120, MAKS_LEDD = 300, MAKS_MS = 400;
+// deno-lint-ignore no-explicit-any
+const klipp = biblioteket as any as { union: (...f: never[]) => never; difference: (...f: never[]) => never };
 class Feil extends Error {}
 const stopp = (t: string): never => { throw new Feil(t); };
 
@@ -49,6 +52,7 @@ function rekt(x: number, y: number, b: number, h: number, r: number): Bit[] {
     { t: "L", p: [[x, y + r]] }, { t: "C", p: [[x, y + k], [x + k, y], [x + r, y]] }, { t: "Z", p: [] }];
 }
 function mange(p: Punkt[]): Bit[] {
+  if (p.length > MAKS_LEDD_STI) stopp("en mangekant har for mange punkter");
   if (p.length < 3) stopp("en mangekant trenger minst tre punkter");
   return [...p.map((x, i): Bit => ({ t: i ? "L" : "M", p: [x] })), { t: "Z", p: [] }];
 }
@@ -112,7 +116,7 @@ export function lesSti(d: string): Bit[] {
     else if (K0 === "A") { ny = P(5); ut.push(...bue(her, n[0], n[1], n[2], n[3], n[4], ny)); }
     else { ny = start; if (ut.at(-1)?.t !== "Z") ut.push({ t: "Z", p: [] }); }
     her = ny; kontroll = kt; forrige = k;
-    if (ut.length > 400) stopp("stien er for lang");
+    if (ut.length > MAKS_LEDD_STI) stopp("en sti har for mange punkter");
   }
   return ut.length > 1 ? ut : stopp("en sti er tom");
 }
@@ -183,11 +187,13 @@ function former(svg: string): { bit: Bit[]; farge: string; hull: boolean }[] {
 /** Leser ett forslag fra Claude. Feilteksten er vår egen, og sier hva som må rettes. */
 // deno-lint-ignore no-explicit-any
 export function lesIkon(v: any): Lest {
+  const start = performance.now(), tid = () => { if (performance.now() - start > MAKS_MS) stopp("tegningen er for innviklet"); };
   try {
     const navn = String(typeof v?.navn === "string" ? v.navn : "").replace(/[\p{C}<>&"\\«»]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, 24).trim();
     if (!navn) stopp("navn mangler");
     if (typeof v?.svg !== "string") stopp("svg mangler");
     const bakgrunn = farge(typeof v.bakgrunn === "string" ? v.bakgrunn : undefined), f = former(v.svg);
+    if (f.reduce((n, x) => n + x.bit.length, 0) > MAKS_LEDD) stopp("tegningen har for mange punkter");
     // Motivet flyttes og skaleres, så hele tegningen alltid ligger innenfor det telefonen viser.
     const pkt = f.flatMap((x) => ringer(x.bit).flat()), xs = pkt.map((p) => p[0]), ys = pkt.map((p) => p[1]);
     const mx = (Math.min(...xs) + Math.max(...xs)) / 2, my = (Math.min(...ys) + Math.max(...ys)) / 2, r = Math.max(...pkt.map((p) => Math.hypot(p[0] - mx, p[1] - my)));
@@ -195,6 +201,7 @@ export function lesIkon(v: any): Lest {
     const s = TRYGG / r, passet = f.map((x) => ({ ...x, bit: flytt(x.bit, ([a, b]) => [SENTER + (a - mx) * s, SENTER + (b - my) * s]) }));
     let mono: Flate = [], storst = 0, synlig = false;
     for (const x of passet) {
+      tid();
       const fl = flate(x.bit); if (!fl.length) continue;
       mono = x.hull ? (mono.length ? klipp.difference(mono as never, fl as never) as Flate : mono) : (mono.length ? klipp.union(mono as never, fl as never) as Flate : fl);
       const a = flateAreal(fl); if (a > storst) storst = a;
@@ -226,4 +233,22 @@ export function likhet(a: Ikon, b: Ikon): number {
   const p = nett(a.mono), q = nett(b.mono); let begge = 0, en = 0;
   for (let i = 0; i < p.length; i++) { if (p[i] && q[i]) begge++; if (p[i] || q[i]) en++; }
   return en ? begge / en : 1;
+}
+
+export type Tegnet = { ikon: Ikon; svg: string; bakgrunn: string };
+export const LIKT = 0.8;
+/** Sorterer det Claude leverte: gyldige og ulike forslag beholdes, resten gir en forklaring Claude får rette etter. */
+// deno-lint-ignore no-explicit-any
+export function sorter(forslag: any, har: Tegnet[], justering: boolean): { ok: Tegnet[]; feil: string[] } {
+  const ok = [...har], feil: string[] = [];
+  for (const [i, f] of (Array.isArray(forslag) ? forslag : []).slice(0, 6).entries()) {
+    if (ok.length === 3) break;
+    const l = lesIkon(f);
+    if ("feil" in l) { feil.push(`Forslag ${i + 1}: ${l.feil}.`); continue; }
+    const likt = ok.some((o) => justering ? o.ikon.mono === l.ikon.mono && o.ikon.bakgrunn === l.ikon.bakgrunn && JSON.stringify(o.ikon.lag) === JSON.stringify(l.ikon.lag) : likhet(o.ikon, l.ikon) > LIKT);
+    if (likt) { feil.push(`Forslag ${i + 1}: ${justering ? "er helt likt et av de andre" : "har nesten samme omriss som et av de andre"}.`); continue; }
+    if (!justering && ok.length === 2 && ok.every((o) => o.ikon.bakgrunn === l.ikon.bakgrunn)) { feil.push(`Forslag ${i + 1}: alle tre har samme bakgrunnsfarge.`); continue; }
+    ok.push({ ikon: l.ikon, svg: String(f.svg), bakgrunn: l.ikon.bakgrunn });
+  }
+  return { ok, feil };
 }

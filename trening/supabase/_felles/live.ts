@@ -106,7 +106,7 @@ export function tolkSvar(j: any, u: Utvalg = BARE_FASTE, bestille = false): Tolk
     nyttNavn,
     ikoner: bestille ? lesIkonOnske(v.ikoner ?? f.ikoner) : null,
     // deno-lint-ignore no-explicit-any
-    nyttIkon: bestille && Array.isArray(v.nytt_ikon) ? v.nytt_ikon.filter((x: any) => Number.isInteger(x?.ikon) && u.nye.some((n) => n.nokkel === x.app && !n.levert)) : [],
+    nyttIkon: bestille && Array.isArray(v.nytt_ikon) ? v.nytt_ikon.filter((x: any) => Number.isInteger(x?.ikon) && u.nye.some((n) => n.nokkel === x.app)) : [],
   };
 }
 
