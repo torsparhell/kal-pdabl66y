@@ -1,7 +1,7 @@
-# Flytter nøklene Elisabeths apper trenger, fra dette repoet til det private torsparhell/elisabeth-apper (22.12.2026).
+# Flytter nøklene Elisabeths apper trenger, fra dette repoet til det private torsparhell/venneapper (22.12.2026).
 # Hemmeligheter kan ikke leses ut av GitHub. Her sendes de rett fra den ene repo-innstillingen til den andre, kryptert av gh.
 # Ingen verdi skrives ut. Kjøres manuelt: uten «flytt» sjekkes bare om tilgangen er på plass (statuskoder, aldri nøkler).
-# RUNNER_TOKEN må ha tilgang til elisabeth-apper med Secrets: Read and write og Administration: Read-only.
+# RUNNER_TOKEN må ha tilgang til venneapper med Secrets: Read and write og Administration: Read-only.
 name: Elisabeths nøkler → privat repo
 on:
   workflow_dispatch:
@@ -16,7 +16,7 @@ jobs:
     timeout-minutes: 5
     env:
       GH_TOKEN: ${{ secrets.RUNNER_TOKEN }}
-      NY: torsparhell/elisabeth-apper
+      NY: torsparhell/venneapper
     steps:
       - name: Sjekk tilgangen
         run: |
