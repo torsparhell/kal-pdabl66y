@@ -1,4 +1,4 @@
--- IKKE KJØRT. Krever 2026-12-23-elisabeth-nye-apper.sql, -apper-logg.sql og -ikonvalg.sql. Utlegging og angring: trening/ny-app/README.md.
+-- Kjørt 23.12.2026. Krever 2026-12-23-elisabeth-nye-apper.sql, -apper-logg.sql og -ikonvalg.sql. Utlegging og angring: trening/ny-app/README.md.
 -- En tom app ligger alltid klar til Elisabeth (Tor 23.12.2026): bestiller hun en ny app, får hun lenken med en gang, og ser i appen at den lages.
 --  * elisabeth_reserver: tomme apper som alt ligger i intern testing. Bestillingen tar den eldste. Er det ingen, går alt som før (lenken kommer når appen er ferdig).
 --  * Bryteren (nye_apper.paa) er uendret, og ingenting av dette merkes mens den er av. Ingen tabell appene bruker i dag, låses eller endres.
