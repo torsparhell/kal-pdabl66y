@@ -28,6 +28,8 @@ const TV_KATEGORIER = [
         hjelp: 'Skjuler bokser om nyhetsbrev, varsler og lignende. Bygger på filterlistene til uBlock Origin.' },
       { nokkel: 'tv.mas.innlogging', type: 'bryter', navn: 'Skjul mas om å logge inn',
         hjelp: 'Stopper «Fortsett som …»-boblen fra Google og innloggingsbokser (Reddit). Logg inn-knappene virker.' },
+      { nokkel: 'tv.mas.alder', type: 'bryter', navn: 'Svar ja på «Er du over 18?»',
+        hjelp: 'Trykker ja for deg. Sider som ber om fødselsdato eller ID, må du svare på selv.' },
       { nokkel: 'tv.fiken.oslo', type: 'bryter', navn: 'Varsle når Fiken ikke er Oslo',
         hjelp: 'Stor oransje advarsel hele tiden mens Fiken er åpen på en annen bedrift enn Lokomotivpersonalets Forening Oslo.' },
       { nokkel: 'tv.mas.unntak', type: 'steder', navn: 'Nettsteder som får være i fred',

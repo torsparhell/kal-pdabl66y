@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Tors verktøy",
-  "version": "0.7.35",
+  "version": "0.7.36",
   "description": "Et roligere internett: mørk modus, nei til kapselspørsmål, mas og nye faner, fjern det du vil, og bedre YouTube.",
   "icons": {
     "16": "ikoner/ikon16.png",
@@ -145,6 +145,17 @@
       ],
       "js": [
         "moduler/mas.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "kjerne/innstillinger.js",
+        "moduler/alder.js"
       ],
       "run_at": "document_start",
       "all_frames": true
