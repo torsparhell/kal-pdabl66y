@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Prøver migrasjonene for byggsperren og nye apper (23.12.2026) mot en tom, midlertidig Postgres med oppdiktede data, og at de lar seg angre.
+#   bash trening/tester/db/kjor.sh
+set -euo pipefail
+her=$(cd "$(dirname "$0")" && pwd); rot="$her/../../.."; mig="$rot/supabase/migrasjoner"
+bin=$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | tail -1); [ -n "$bin" ] || bin=$(dirname "$(command -v postgres)")
+dir=$(mktemp -d /tmp/elisabeth-db.XXXXXX); som=""; if [ "$(id -u)" = 0 ]; then chown postgres "$dir"; som="runuser -u postgres --"; fi
+cd "$dir"
+$som "$bin/initdb" -D "$dir/d" -U postgres --auth=trust >/dev/null
+$som "$bin/pg_ctl" -D "$dir/d" -o "-k $dir -c listen_addresses='' -c fsync=off" -l "$dir/logg" -w start >/dev/null
+trap '$som "$bin/pg_ctl" -D "$dir/d" -m immediate stop >/dev/null; rm -rf "${dir:?}"' EXIT
+p() { psql -h "$dir" -U postgres -q -v ON_ERROR_STOP=1 "$@"; }
+# Funksjonene slik de er i databasen: fra migrasjonene, med applista fra mat_app.sql
+python3 - "$mig" > "$dir/funksjoner.sql" <<'P'
+import pathlib, re, sys
+m = pathlib.Path(sys.argv[1])
+h = (m / "2026-12-22-elisabeth-huskeliste.sql").read_text()
+h = re.search(r"create or replace function public\.elisabeth_husk_endre.*?\nend \$\$;", h, re.S)[0].replace("'hard75', 'symptomer']", "'hard75', 'symptomer', 'mat']")
+v = (m / "2026-12-22-elisabeth-vakt-data.sql").read_text().replace("('loft','hard75','symptomer')", "('loft','hard75','symptomer','mat')")
+print(h); print(v)
+P
+fasit() { p -Atc "select string_agg(d, chr(10) order by d) from (select pg_get_functiondef(oid) d from pg_proc where pronamespace='public'::regnamespace union all select conname || regexp_replace(pg_get_constraintdef(oid), '\s+', ' ', 'g') from pg_constraint where connamespace='public'::regnamespace union all select policyname || with_check from pg_policies union all select table_name || column_name from information_schema.columns where table_schema='public') x" "$@"; }
+sett_opp() { p -c "drop database if exists t with (force)" -c "create database t"; for r in anon authenticated service_role kjoring; do p -c "drop role if exists $r"; done; p -d t -f "$her/grunnlag.sql" -f "$dir/funksjoner.sql"; }
+migrer() { p -d t -1 -f "$mig/2026-12-23-elisabeth-byggsperre.sql"; p -d t -1 -f "$mig/2026-12-23-elisabeth-nye-apper.sql"; }
+sett_opp 2>/dev/null; fasit -d t > "$dir/for"; migrer 2>/dev/null
+p -d t -f "$her/prove.sql" 2>&1 >/dev/null | sed -E 's/^psql:[^ ]* (NOTICE:  )?//'
+if p -d t -f "$rot/trening/ny-app/angre.sql" >/dev/null 2>&1; then echo "FEIL: angret selv om en app er bestilt"; exit 1; else echo "ok  angringen nekter når en app er bestilt"; fi
+sett_opp 2>/dev/null; migrer 2>/dev/null; p -d t -f "$rot/trening/ny-app/angre.sql"; fasit -d t > "$dir/etter"
+cmp -s "$dir/for" "$dir/etter" && echo "ok  angringen gir nøyaktig det som var" || { echo "FEIL: angringen"; diff "$dir/for" "$dir/etter" | head -20; exit 1; }
+echo "GRØNT"

@@ -8,11 +8,14 @@
 //  - Stoppet bare leveringen (jobben «publiser»), kjøres bare den på nytt – den ferdige endringen bygges ikke om igjen.
 //  - Står det fast etter 3 forsøk, startes «feilmeldinger» med en gang (Claude leser loggen og retter kjeden), ikke først neste morgen.
 //  - Står det fortsatt fast tre timer etter det, får Tor ett varsel. Køen tømmes: alt nullstilles.
+// 23.12.2026: er dagens bygg brukt opp (vaner_oppsett «bygg:grense»), startes ingen nye før neste morgen. Det telles ikke som et forsøk og gir
+// ingen varsler. En ferdig endring leveres likevel. Venter en ny app på å bli opprettet, får Tor en nøytral beskjed (elisabeth_nye_apper_varsle).
 // Sender aldri meldinger til henne.
 // Leser bare tall, aldri hennes tekst (elisabeth_vakt_data). Nøkkelen er den samme som brev-vakt bruker (vault brev_push_cron).
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+import { byggFullt } from "../_felles/bygg.ts";
 import { aktivtRepo, EIER, GAMMELT } from "../_felles/repo.ts";
 
 let repo = GAMMELT; // settes for hver runde av bryteren (_felles/repo.ts)
@@ -58,6 +61,7 @@ Deno.serve(async (req) => {
   const linjer: string[] = [];
   const gjort: string[] = [];
   const naa = Date.now();
+  const fullt = await byggFullt(db);
   for (const [app, wf] of JOBBER) {
     const iKo = Number(data[app] ?? 0);
     if (!iKo) { for (const k of Object.keys(logg)) if (k === wf || k.startsWith(`${wf}:`)) delete logg[k]; continue; }
@@ -111,6 +115,7 @@ Deno.serve(async (req) => {
           console.error("rerun", wf, p.status, await p.text());
         }
       }
+      if (fullt) { gjort.push(`${wf} (venter til i morgen)`); continue; }
       const d = await gh(`actions/workflows/${wf}/dispatches`, { method: "POST", body: JSON.stringify({ ref: "main" }), headers: { "content-type": "application/json" } });
       if (!d.ok) { await meldGithubFeil(logg, wf, `dispatch ${d.status}`, naa); continue; }
       delete logg[`${wf}:github_feil`];
@@ -118,6 +123,8 @@ Deno.serve(async (req) => {
       gjort.push(wf);
     } catch (e) { await meldGithubFeil(logg, wf, e instanceof Error ? e.message : "ukjent feil", naa); }
   }
+  const { error: eN } = await db.rpc("elisabeth_nye_apper_varsle", { p_nokkel: nokkel });
+  if (eN) console.error("nye apper", eN.code);
   const { error: e2 } = await db.rpc("elisabeth_vakt_lagre", { p_nokkel: nokkel, p_logg: logg, p_linje: linjer.join("\n") });
   if (e2) console.error("lagre", e2);
   return new Response(JSON.stringify({ ok: true, startet: gjort }), { headers: { "content-type": "application/json" } });
