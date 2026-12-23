@@ -475,6 +475,13 @@ final class MailStore: ObservableObject {
             guard bareMottatt else { return funnet }
             return await Søkeutvalg.mottatt(funnet, sammen: sammen) { await Epostindeks.delt.poster(messageIDer: $0, kontoer: $1) }
         }
+        /// «-ord» når teksten ikke er i indeksen ennå: e-posten kan ha ordet. Den vises først når serveren har svart, eller med en
+        /// gang når det ikke er nett å spørre med (kontroll 23.12.2026)
+        func utenUavklarte(_ funnet: [MailItem]) async -> [MailItem] {
+            guard !spørring.utenOrd.isEmpty, !funnet.isEmpty else { return funnet }
+            let u = await Epostindeks.delt.medUtelatte(spørring, funnet), nett = !Nettilstand.uten
+            return funnet.filter { !u.har.contains($0.id) && !(nett && u.ukjent.contains($0.id)) }
+        }
         func riktigSted(_ funnet: [MailItem]) -> [MailItem] {
             hvor == .innboksOgArkiv ? funnet.filter { $0.folder == "INBOX" || MailStore.isArchived($0) } : funnet
         }
@@ -629,11 +636,7 @@ final class MailStore: ObservableObject {
         }()
         // Gjennomgangen skjer utenfor hovedtråden, så tastaturet aldri henger mens du skriver (Tor 3.12.2026)
         async let fraLastet = Task.detached(priority: .userInitiated) { () -> [MailItem] in
-            let funnet = lastet.filter { !avbrudd.erSatt && query.matches($0) }
-            guard !query.utenOrd.isEmpty, !funnet.isEmpty else { return funnet }
-            // Bare overskriften er lastet; «-ord» gjelder også teksten
-            let har = await Epostindeks.delt.medUtelatte(query, funnet).har
-            return funnet.filter { !har.contains($0.id) }
+            lastet.filter { !avbrudd.erSatt && query.matches($0) }
         }.value
         let (a, side) = await (fraLastet, fraIndeks)
         // Et nyere søk har tatt over: dette svaret er halvt, og det nye fyller lista
@@ -647,7 +650,7 @@ final class MailStore: ObservableObject {
         let lokalt = await Task.detached(priority: .userInitiated) {
             // Det som er lastet først: der er lest og festet ferskest
             let nye = (a + side.treff + (cached?.alle ?? [])).filter { !skjult.contains(Søketreff.nøkkel($0)) && !borte.contains($0.id) }
-            return Søketreff.slåSammen(vist: [], nye: await o.mottatte(nye), kontoer: o.kontoer)
+            return Søketreff.slåSammen(vist: [], nye: await o.mottatte(await o.utenUavklarte(nye)), kontoer: o.kontoer)
         }.value
         guard erGjeldende(o) else { return }
         stand.neste = side.neste
@@ -756,7 +759,8 @@ final class MailStore: ObservableObject {
             let bareEnheten = !wanted.isEmpty && feilet.count == wanted.count
             let mangler = bareEnheten ? !(await indeks.ferdig()) : false
             guard erGjeldende(o) else { return }
-            søkestatus = Søkestatus(uten: wanted.filter { feilet.contains($0.id) }.map(\.label) + kilderUten, bareEnheten: bareEnheten, indeksMangler: mangler)
+            søkestatus = .av(kontoer: wanted.filter { feilet.contains($0.id) }.map(\.label), kilder: kilderUten, iVedlegg: iVedlegg,
+                             bareEnheten: bareEnheten, indeksMangler: mangler)
         }
         searchCache[key] = Søkesvar(date: Date(), komplett: komplett, alle: searchResults + stand.skjulte, rest: stand.rest,
                                     kilder: stand.kilder, ekstern: stand.ekstern)
@@ -804,7 +808,7 @@ final class MailStore: ObservableObject {
         guard let fra = stand.neste, let filter = o.filter else { return false }
         let side = await Epostindeks.delt.side(o.spørring, i: filter, egneNavn: o.egneNavn, høyst: Self.searchLimit, etter: fra, avbrudd: søkAvbrudd)
         guard erGjeldende(o) else { return false }
-        let nye = await o.mottatte(godta(side.treff, o), sammen: searchResults)
+        let nye = await o.mottatte(await o.utenUavklarte(godta(side.treff, o)), sammen: searchResults)
         guard erGjeldende(o) else { return false }
         if stand.neste == fra { stand.neste = side.neste }
         stand.bekreftet.formUnion(side.treff.map(Søketreff.nøkkel))
@@ -899,7 +903,7 @@ final class MailStore: ObservableObject {
         guard !Nettilstand.spar, !Nettilstand.lavDatamodus, !Nettilstand.uten else { return }
         for item in searchResults.prefix(Nettilstand.dyrt ? 2 : 5) where bodies[item.id] == nil {
             // Store vedlegg hentes først når e-posten åpnes
-            guard Self.størrelse(item) < 1_500_000 else { continue }
+            guard Self.størrelse(item) < (Nettilstand.dyrt ? 300_000 : 1_500_000) else { continue }
             guard erGjeldende(o), iForgrunn else { return }
             if (try? await message(for: item)) != nil { nyttUtdrag(item) }
         }
@@ -958,7 +962,10 @@ final class MailStore: ObservableObject {
 
     nonisolated private static func serverMapper(_ hvor: Søkested, konto: Account, _ svc: MailService) async -> (mapper: [(navn: String, rolle: String?)], ok: Bool) {
         switch hvor {
-        case .mappe(let navn): return ([(navn, konto.kind == .gmail ? nil : Epostindeks.egenRolle)], true)
+        case .mappe(let navn):
+            // En mappe inni Papirkurv eller Søppelpost skal ikke inn i indeksen, for da kom den med i «Alle mapper»
+            let egne = (try? await svc.egneMapper()) ?? []   // tom hos Gmail
+            return ([(navn, egne.contains(navn) ? Epostindeks.egenRolle : nil)], true)
         case .spesial(let f):
             guard let navn = try? await svc.folderName(f) else { return ([], false) }
             return ([(navn, konto.kind == .gmail && f != .archive ? nil : indeksrolle(f))], true)
@@ -992,7 +999,7 @@ final class MailStore: ObservableObject {
                 ut += side.funnet
                 var igjen = side.igjen
                 // Det indeksen har teksten til, har den alt svart på. Bare ord inne i vedlegg vet den ikke om
-                if igjen != nil, rolle != nil, !o.iVedlegg {
+                if igjen != nil, rolle != nil, o.filter != nil, !o.iVedlegg {
                     let kjent = await Epostindeks.delt.medTekst(konto: konto.id, mappe: navn)
                     igjen!.uider.removeAll { kjent.contains($0) }
                 }

@@ -174,6 +174,9 @@ struct InboxView: View {
             .toolbar(removing: .title)
             .onChange(of: mail.scope) { _, scope in
                 avsluttVelg()
+                // Ny mappe: forslagene hører til søket i den forrige. Er noe skrevet, søkes det videre her
+                visForslag = false
+                searchFocused = false
                 if case .folder(let folder) = scope { Task { await mail.loadFolder(folder) } }
             }
             .onChange(of: mail.accountFilter) { _, _ in avsluttVelg() }
@@ -587,7 +590,7 @@ struct InboxView: View {
                 rulle.scrollTo(Self.sokefeltID, anchor: .top)
             }
         }
-        .task(id: "\(searchText)|\(searchScope.rawValue)|\(title)|\(settings.sokIVedlegg)") {
+        .task(id: "\(searchText)|\(searchScope.rawValue)|\(title)|\(settings.sokIVedlegg)|\(mail.accountFilter?.uuidString ?? "")") {
             guard !searchText.trimmingCharacters(in: .whitespaces).isEmpty else {
                 if path.isEmpty { mail.clearSearch() }
                 return
@@ -633,35 +636,54 @@ struct InboxView: View {
     @ViewBuilder private var sokevalg: some View {
         if soker {
             // Én kompakt linje: hvor det søkes + antall treff (Tor 30.11)
-            HStack(spacing: 10) {
-                Picker("Søk i", selection: $searchScope) {
-                    Text(title).tag(SearchScope.current)
-                    Text("Alle mapper").tag(SearchScope.all)
+            // Får den ikke plass (stor skrift, langt mappenavn, «uten e-postkopien»), står antallet på linja under.
+            // Er mappenavnet for langt også da, heter valget «Denne mappa»
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { hvorDetSøkes(title); Spacer(minLength: 4); søketall }
+                VStack(alignment: .trailing, spacing: 4) {
+                    HStack(spacing: 10) { hvorDetSøkes(title); Spacer(minLength: 4) }
+                    søketall
                 }
-                .pickerStyle(.segmented)
-                .fixedSize()
-                // Binders: også ord som bare står inne i vedlegg (Tor 23.12.2026). Står med tekst i Innstillinger → Søk
-                Toggle(isOn: $settings.sokIVedlegg) { Label("Søk i vedlegg", systemImage: "paperclip") }
-                    .toggleStyle(.button)
-                    .labelStyle(.iconOnly)
-                    .buttonBorderShape(.capsule)
-                Spacer(minLength: 4)
-                if isSearchActive {
-                    if mail.isSearching { ProgressView().controlSize(.small) }
-                    VStack(alignment: .trailing, spacing: 1) {
-                        Text(Søkestatus.antall(mail.searchResults.count, flere: mail.flereTreff, søker: mail.isSearching))
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)   // aldri ellipse (gk-brev-2-09)
-                            .accessibilityLabel(searchStatus)
-                        SøkMangler(status: mail.søkestatus, prøvIgjen: søkIgjen).font(.caption)
-                    }
+                VStack(alignment: .trailing, spacing: 4) {
+                    HStack(spacing: 10) { hvorDetSøkes("Denne mappa"); Spacer(minLength: 4) }
+                    søketall
                 }
             }
             .id(Self.sokefeltID)
             .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
             .listRowSeparator(.hidden)
             .listRowBackground(Theme.background)
+        }
+    }
+
+    @ViewBuilder private func hvorDetSøkes(_ her: String) -> some View {
+        Picker("Søk i", selection: $searchScope) {
+            Text(her).tag(SearchScope.current)
+            Text("Alle mapper").tag(SearchScope.all)
+        }
+        .pickerStyle(.segmented)
+        .fixedSize()
+        // Binders: også ord som bare står inne i vedlegg (Tor 23.12.2026). Står med tekst i Innstillinger → Søk
+        Toggle(isOn: $settings.sokIVedlegg) { Label("Søk i vedlegg", systemImage: "paperclip") }
+            .toggleStyle(.button)
+            .labelStyle(.iconOnly)
+            .buttonBorderShape(.capsule)
+    }
+
+    @ViewBuilder private var søketall: some View {
+        if isSearchActive {
+            HStack(spacing: 10) {
+                // Tar plass også når den er borte, så linja ikke bytter form når søket er ferdig
+                ProgressView().controlSize(.small).opacity(mail.isSearching ? 1 : 0).accessibilityHidden(!mail.isSearching)
+                VStack(alignment: .trailing, spacing: 1) {
+                    Text(Søkestatus.antall(mail.searchResults.count, flere: mail.flereTreff, søker: mail.isSearching))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)   // aldri ellipse (gk-brev-2-09)
+                        .accessibilityLabel(searchStatus)
+                    SøkMangler(status: mail.søkestatus, prøvIgjen: søkIgjen).font(.caption)
+                }
+            }
         }
     }
 

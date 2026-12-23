@@ -47,6 +47,7 @@ struct MessageDetailView: View {
     /// (Tor 23.12.2026)
     @State private var mål: String?
     @State private var holderMål = false
+    @State private var hold = Samtalehold()
 
     /// Samtalen uten reaksjonene – de vises som merker under e-posten de hører til (Tor 6.12.2026)
     private var kortene: [MailItem] { Reaksjon.utenReaksjoner(thread) }
@@ -222,7 +223,7 @@ struct MessageDetailView: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in holdMål(proxy) }
             }
             .background(Theme.readerBackground)
-            .onScrollPhaseChange { _, fase in if fase == .interacting { holderMål = false } }
+            .onScrollPhaseChange { _, fase in if hold.torRuller(fase) { holderMål = false } }
             .task { await load() }
             .overlay(alignment: .bottom) {
                 let nye = kortene.filter { nyeSvar.contains($0.id) }
@@ -332,6 +333,7 @@ struct MessageDetailView: View {
         guard holderMål, let mål, kortene.first?.id != mål else { return }
         var uten = Transaction()
         uten.disablesAnimations = true
+        hold.holdt()
         withTransaction(uten) { proxy.scrollTo(mål, anchor: .top) }
     }
 

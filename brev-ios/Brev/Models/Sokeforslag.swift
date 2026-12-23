@@ -57,11 +57,12 @@ enum Søkeforslag {
         if case .person(let navn, let adresse) = rad.slag { SokeBobler.husk(navn: navn, for: MailStore.fromToken(name: navn, address: adresse)) }
     }
 
-    /// Ordet Tor holder på å skrive, byttes med forslaget
+    /// Ordet Tor holder på å skrive, byttes med personen. Personen står rett etter de andre boblene, før ordene: bare da blir
+    /// den en boble. Tastaturet setter ofte et mellomrom etter ordet, og da ble ordet stående i søket (kontroll 23.12.2026)
     static func erstattSisteOrd(i tekst: String, med token: String) -> String {
-        var deler = tekst.split(separator: " ", omittingEmptySubsequences: false).map(String.init)
-        if !deler.isEmpty { deler.removeLast() }
-        return (deler + [token]).joined(separator: " ").trimmingCharacters(in: .init(charactersIn: " ")) + " "
+        let (bobler, rest) = SokeBobler.del(tekst)
+        let ord = rest.split(separator: " ").dropLast().joined(separator: " ")
+        return SokeBobler.sett(bobler.map(\.tekst), token.trimmingCharacters(in: .whitespaces) + " " + ord)
     }
 }
 
@@ -73,6 +74,12 @@ struct Søkestatus: Equatable, Sendable {
     var bareEnheten = false
     /// Søkeindeksen på enheten er ikke ferdig. Sies bare når serverne ikke svarte; ellers fant de det indeksen mangler (S25)
     var indeksMangler = false
+
+    /// PC-en med e-postkopien sover ofte. At den ikke svarte, sies bare når det betyr noe: Tor søker i vedlegg, eller ingen
+    /// andre svarte (23.12.2026)
+    static func av(kontoer: [String], kilder: [String], iVedlegg: Bool, bareEnheten: Bool, indeksMangler: Bool) -> Søkestatus {
+        Søkestatus(uten: kontoer + (iVedlegg || bareEnheten ? kilder : []), bareEnheten: bareEnheten, indeksMangler: indeksMangler)
+    }
 
     static let enhet: String = {
         #if os(iOS)

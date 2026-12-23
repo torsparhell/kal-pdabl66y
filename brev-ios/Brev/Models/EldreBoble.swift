@@ -30,3 +30,13 @@ struct EldreBoble: View {
         .accessibilityHint("Ruller opp til den eldste e-posten")
     }
 }
+
+/// Har Tor rullet selv? Da skal samtalen aldri flyttes for ham (Tor 23.12.2026). Fingeren og styreflaten gir egne faser. Trykk
+/// på klokka øverst og tastaturet ruller med animasjon, og det gjør aldri `holdMål`, som bare flytter uten.
+final class Samtalehold {
+    private var sist = Date.distantPast
+    func holdt() { sist = Date() }
+    func torRuller(_ fase: ScrollPhase) -> Bool {
+        fase == .animating ? Date().timeIntervalSince(sist) > 0.5 : fase != .idle
+    }
+}

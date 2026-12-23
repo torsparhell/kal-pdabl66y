@@ -5,7 +5,8 @@ import Foundation
 /// bryteren ligger i iCloud-nøkkelringen sammen med kontolista, så de er like på iPhone og Mac og kan byttes uten en ny
 /// versjon av Brev. Adressen kan BARE komme fra den skannede koden: aldri fra en lenke, et URL-skjema eller en e-post.
 ///
-/// Treffene fra telefonen og serverne venter aldri på den. Svarer den ikke, sier søket «uten e-postkopien» (S8, 23.12.2026).
+/// Treffene fra telefonen og serverne venter aldri på den. Svarer den ikke, sier søket «uten e-postkopien» når
+/// «Søk i vedlegg» er på (S8, 23.12.2026).
 /// Er PC-en borte, spørres den ikke igjen på et minutt, eller når Tor trykker for å prøve igjen.
 ///
 /// Virker med begge utgavene av tjenesten: `utgave` i /helse sier om den tar imot POST og de nye feltene. En eldre utgave ser

@@ -134,13 +134,21 @@ final class SøkespråkTester: XCTestCase {
         XCTAssertEqual(g.map(\.tittel), ["Kontakter", "Nylige søk", "Søk etter"]); XCTAssertEqual(g[0].rader[0].tekst, "fra:kari@test.no ")
         XCTAssertEqual(g[1].rader.map(\.lagret), ["karneval"]); XCTAssertEqual(g[2].rader.count, 4, "ingen nye rader (V6)")
         XCTAssertEqual(Søkeforslag.grupper("faktura kar", bobler: "fra:ola@test.no ", nylige: [], personer: { _ in [("Kari", "kari@test.no")] }).map(\.tittel), ["Kontakter"])
-        XCTAssertEqual(Søkeforslag.erstattSisteOrd(i: "faktura kar", med: "fra:kari@test.no "), "faktura fra:kari@test.no ")
+        XCTAssertEqual(Søkeforslag.erstattSisteOrd(i: "faktura kar", med: "fra:kari@test.no "), "fra:kari@test.no faktura", "først, ellers blir den ikke en boble")
+        XCTAssertEqual(Søkeforslag.erstattSisteOrd(i: "leder ", med: "fra:leder@test.no "), "fra:leder@test.no ", "tastaturet la på et mellomrom")
+        XCTAssertEqual(Søkeforslag.erstattSisteOrd(i: "fra:ola@test.no tog kar", med: "fra:kari@test.no "), "fra:ola@test.no fra:kari@test.no tog")
+        XCTAssertEqual(SokeBobler.del("fra:ola@test.no fra:kari@test.no tog").bobler.count, 2)
     }
     func testStatus() {
         XCTAssertNil(Søkestatus().kort); XCTAssertNil(Søkestatus().forklaring)
         XCTAssertEqual(Søkestatus(uten: ["e-postkopien"]).kort, "uten e-postkopien"); XCTAssertEqual(Søkestatus(uten: ["Gmail", "e-postkopien"]).kort, "uten 2 kilder")
         XCTAssertEqual(Søkestatus(uten: ["Gmail"], bareEnheten: true).kort, "bare fra Mac-en")
         XCTAssertEqual(Søkestatus(uten: ["Gmail"], bareEnheten: true, indeksMangler: true).kort, "bare deler av e-posten")
+        func pc(_ kontoer: [String] = [], vedlegg: Bool = false, bare: Bool = false) -> String? {
+            Søkestatus.av(kontoer: kontoer, kilder: ["e-postkopien"], iVedlegg: vedlegg, bareEnheten: bare, indeksMangler: false).kort
+        }
+        XCTAssertNil(pc(), "PC-en sover ofte: det maser ikke"); XCTAssertEqual(pc(vedlegg: true), "uten e-postkopien")
+        XCTAssertEqual(pc(["Gmail"]), "uten Gmail"); XCTAssertEqual(pc(["Gmail"], bare: true), "bare fra Mac-en")
         XCTAssertEqual(Søkestatus.antall(250, flere: true, søker: false), "250+ treff"); XCTAssertEqual(Søkestatus.antall(1, flere: false, søker: false), "1 treff")
         XCTAssertEqual(Søkestatus.antall(0, flere: false, søker: true), "Søker")
     }
@@ -484,7 +492,8 @@ final class VisningSokTester: XCTestCase {
         FalsktNett.utenNett()
         await s.search("lynvingen", scope: .all)
         XCTAssertEqual(s.searchResults.map(\.id), [], "PC-en er av")
-        XCTAssertEqual(s.søkestatus.uten.last, "e-postkopien", "og det sies fra om (S8)")
+        XCTAssertTrue(s.søkestatus.bareEnheten)
+        XCTAssertEqual(s.søkestatus.uten.last, "e-postkopien", "ingen svarte, og det sies fra om (S8)")
         XCTAssertTrue(s.recentSearches.isEmpty || !s.recentSearches.contains("lynvingen"), "ikke lagret før Søk er trykket (S14)")
         Søkekilder.ekstra = [kilde(på)]
         FalsktNett.sett { k in
@@ -660,6 +669,20 @@ final class SøkeutvalgTester: XCTestCase {
         XCTAssertEqual(g.sikre.map(\.uid), [2, 3], "Gmail har alt sett etter"); XCTAssertEqual(g.usikre.count, 0)
         XCTAssertEqual(i.sikre.map(\.uid), [2]); XCTAssertEqual(i.usikre.map(\.uid), [3], "teksten må hentes først")
         let bare = await Søkeutvalg.riktige([har, ren], MailSearchQuery("-buss"), delstreng: [gmail], indeks: indeks); XCTAssertEqual(bare.sikre.map(\.uid), [2])
+    }
+    func testEgetNavnTrefferFraStartenAvOrd() {
+        NameBook.set("Prøve Nestleder", for: "odd.navn@lag.test", synk: false); NameBook.set("Leder Prøve", for: "kari.navn@lag.test", synk: false)
+        defer { for a in ["odd.navn@lag.test", "kari.navn@lag.test"] { NameBook.set(nil, for: a, synk: false) } }
+        XCTAssertEqual(MailSearchQuery("leder").egneNavn, ["leder": ["kari.navn@lag.test"]], "«Nestleder» er ikke «leder», heller ikke i egne navn")
+        XCTAssertEqual(MailSearchQuery("prøve").egneNavn["prøve"]?.count, 2)
+    }
+    /// Teksten er ikke i indeksen: da vet telefonen ikke om ordet som ikke skal være der, står i den
+    func testUtelattOrdNårTekstenMangler() async {
+        let ren = epost(1, "Tog", mid: "<1@t.no>"), ukjent = epost(2, "Tog", mid: "<2@t.no>"), nyest = epost(3, "Tog", mid: "<3@t.no>")
+        await indeks.leggTil([ren, ukjent].map { .init(item: $0, rolle: "inbox") })
+        await indeks.settTekst([(ren, "vi går")])
+        let u = await indeks.medUtelatte(MailSearchQuery("tog -buss"), [ren, ukjent, nyest])
+        XCTAssertEqual(u.har, []); XCTAssertEqual(u.ukjent, [ukjent.id, nyest.id])
     }
     func testBoblenKuttesIkke() {
         XCTAssertEqual(SokeBoble.kort("leder@avdeling.lag.test"), "leder@avdeling"); XCTAssertEqual(SokeBoble.kort("Leder, Laget for alle"), "Leder")

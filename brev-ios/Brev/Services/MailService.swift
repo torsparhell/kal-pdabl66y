@@ -433,7 +433,8 @@ actor MailService {
         var spesial: [SpecialFolder: String] = [:]
         for f in SpecialFolder.allCases { if let navn = try? await folderName(f) { spesial[f] = navn } }
         let ut = Self.egne(av: alle, spesial: spesial)
-        egneKjent = (Date(), ut)
+        // Uten svar om de faste mappene ville Sendt sett ut som en egen mappe i en time: spør heller på nytt neste gang
+        if spesial[.sent] != nil || spesial[.trash] != nil { egneKjent = (Date(), ut) }
         return ut
     }
 

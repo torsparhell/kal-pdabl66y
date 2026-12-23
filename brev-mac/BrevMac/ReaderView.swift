@@ -1184,6 +1184,7 @@ struct MacSamtaleView: View {
     /// E-posten samtalen åpnes på, holdt øverst til Tor selv ruller – som på iPhone (Tor 23.12.2026)
     @State private var mål: String?
     @State private var holderMål = false
+    @State private var hold = Samtalehold()
     @State private var nyeSvar: [String] = []
     /// Magasin (Tor 13.12.2026): emnet stort i serif, med datoen over
     @Environment(\.brevMagasin) private var magasin
@@ -1202,6 +1203,7 @@ struct MacSamtaleView: View {
         guard holderMål, let mål, deler.first?.id != mål else { return }
         var uten = Transaction()
         uten.disablesAnimations = true
+        hold.holdt()
         withTransaction(uten) { rull.scrollTo(mål, anchor: .top) }
     }
 
@@ -1288,7 +1290,7 @@ struct MacSamtaleView: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in holdMål(rull, deler) }
             }
             .background(.background)
-            .onScrollPhaseChange { _, fase in if fase == .interacting { holderMål = false } }
+            .onScrollPhaseChange { _, fase in if hold.torRuller(fase) { holderMål = false } }
             // Arkiverte e-poster tidligere i samtalen hentes og legges øverst, som i Spark (Tor 9.12.2026)
             .task(id: item.id) { await mail.hentTidligereISamtale(item) }
             .onChange(of: state.inlineSvar) { _, ny in

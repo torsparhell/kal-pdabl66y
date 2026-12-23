@@ -147,7 +147,7 @@ struct MailSearchQuery: Equatable, Sendable {
 
     /// En hel adresse etter fra: eller til:, som i kontaktboblen, er et rent filter på nøyaktig den adressen (Tor 23.12.2026)
     static func erAdresse(_ s: String) -> Bool {
-        s.wholeMatch(of: #/[^\s@"<>,;]+@[^\s@"<>,;]+\.[^\s@"<>,;.]{2,}/#) != nil
+        s.contains("@") && s.wholeMatch(of: #/[^\s@"<>,;]+@[^\s@"<>,;]+\.[^\s@"<>,;.]{2,}/#) != nil
     }
     var harAdresse: Bool { (from + to).contains(where: Self.erAdresse) }
 
@@ -207,7 +207,8 @@ struct MailSearchQuery: Equatable, Sendable {
         for ord in Set(words + phrases + from) {
             let n = Søketekst.normaliser(ord)
             guard n.count > 1 else { continue }
-            let treff = Set(navn.filter { $0.navn.contains(n) }.map(\.adresse))
+            // Starten av et ord, som i resten av søket: «leder» skal ikke gi den du har kalt «Nestleder» (kontroll 23.12.2026)
+            let treff = Set(navn.filter { Søketekst.starterOrd(n, i: $0.navn) }.map(\.adresse))
             if !treff.isEmpty { ut[ord] = Array(treff.sorted().prefix(200)) }
         }
         return ut

@@ -235,7 +235,7 @@ struct MessageListView: View {
             mail.rememberSearch(search)
             Task { await mail.search(search, scope: searchScope, force: true) }
         }
-        .task(id: "\(search)|\(searchScope.rawValue)|\(title)|\(settings.sokIVedlegg)") {
+        .task(id: "\(search)|\(searchScope.rawValue)|\(title)|\(settings.sokIVedlegg)|\(mail.accountFilter?.uuidString ?? "")") {
             guard isSearchActive else {
                 mail.clearSearch()
                 return
@@ -260,7 +260,7 @@ struct MessageListView: View {
                 if mail.isLoading || mail.loadingFolder != nil {
                     ProgressView()
                 } else if isSearchActive {
-                    if mail.isSearching || mail.flereTreff { ProgressView() } else { IngenTreff(søk: search, status: mail.søkestatus, prøvIgjen: søkIgjen) }
+                    if mail.isSearching || mail.henterFlere { ProgressView() } else if !mail.flereTreff { IngenTreff(søk: search, status: mail.søkestatus, prøvIgjen: søkIgjen) }
                 } else if mail.scope == .all, let tom = poeng.tomFeiring {
                     // Tom innboks: +25 første gang i dag, og rekken (Tor 3.12.2026)
                     ContentUnavailableView {
@@ -411,9 +411,6 @@ struct MessageListView: View {
                     } else {
                         Label(rad.tittel, systemImage: rad.ikon).searchCompletion(rad.tekst)
                     }
-                }
-                if gruppe.kanTømmes {
-                    Button("Tøm nylige søk", systemImage: "minus.circle") { mail.clearRecentSearches() }
                 }
             }
         }
