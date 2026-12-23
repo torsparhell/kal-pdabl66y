@@ -8,7 +8,7 @@ permissions:
   contents: write
 jobs:
   film:
-    runs-on: xcode-27
+    runs-on: [self-hosted, macOS, ARM64]
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -22,18 +22,18 @@ jobs:
           SWIFT
       - name: Xcode
         run: |
-          X=$(ls -d /Applications/Xcode_27*.app | grep -vi beta | sort -V | tail -1); echo "DEVELOPER_DIR=$X/Contents/Developer" >> "$GITHUB_ENV"
+          X=$(ls -d /Applications/Xcode*.app | grep -vi beta | sort -V | tail -1); echo "DEVELOPER_DIR=$X/Contents/Developer" >> "$GITHUB_ENV"
       - name: Bygg
         run: |
           set -o pipefail
           xcodebuild build -project brev-ios/Brev.xcodeproj -scheme Brev -configuration Debug -destination "generic/platform=iOS Simulator" \
-            -derivedDataPath "$RUNNER_TEMP/dd" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM="" > bygg.log 2>&1 || { grep -m20 "error:" bygg.log | while read -r l; do echo "::error::$l"; done; exit 1; }
+            -derivedDataPath "$HOME/Library/Caches/lesertest-dd" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM="" > bygg.log 2>&1 || { grep -m20 "error:" bygg.log | while read -r l; do echo "::error::$l"; done; exit 1; }
       - name: Film
         run: |
           xcrun simctl list devices available > enheter.txt
           U=$(grep -m1 "iPhone Duo" enheter.txt | grep -oE '[0-9A-F-]{36}' || grep -m1 "iPhone" enheter.txt | grep -oE '[0-9A-F-]{36}')
           xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b
-          APP=$(find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 2 -name "Brev.app" | head -1)
+          APP=$(find "$HOME/Library/Caches/lesertest-dd/Build/Products" -maxdepth 2 -name "Brev.app" | head -1)
           xcrun simctl install "$U" "$APP"
           xcrun simctl io "$U" recordVideo --display=primary --codec h264 --force film.mp4 & REC=$!
           sleep 5
@@ -41,6 +41,7 @@ jobs:
           for i in $(seq 1 120); do sleep 1; grep -q "LESERTEST FERDIG" konsoll.txt && break; done
           kill -INT $REC || true; wait $REC || true
           grep LESERTEST konsoll.txt > lesertest.txt || tail -50 konsoll.txt > lesertest.txt
+          xcrun simctl shutdown "$U" || true
           mkdir ut; cp film.mp4 lesertest.txt enheter.txt ut/
       - name: Legg ut filmen
         if: always()
