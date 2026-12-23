@@ -1,4 +1,5 @@
 // Felles for dørene byggejobbene har inn i databasen (vaner-agent og trening-agent), 22.12.2026.
+import { bestillNyApp, lastApper, lesNyeApper, NAVN, NYE, type App } from "./apper.ts";
 import { feilTekst } from "./live.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -77,6 +78,42 @@ export async function onskerBehandlet(admin: Db, uid: string, ids: string[], app
   if (!ids.length) return;
   const { error } = await admin.from("elisabeth_onsker").update({ status: "behandlet" }).in("id", ids).eq("user_id", uid).in("app", apper);
   if (error) throw error;
+}
+
+/**
+ * Byggejobben fant en bestilling av en helt ny app i en melding (live-svaret feilet, eller lagringen gikk ikke). Hadde live-svaret alt bestilt
+ * den, svares det med den samme appen. Teksten hentes her, så byggejobben ikke kan legge inn noe annet enn det hun skrev.
+ */
+export async function nyAppFraBygg(admin: Db, fraApp: App, uid: string, inn: Record<string, unknown>): Promise<{ status: number; svar: Record<string, unknown> }> {
+  const [mid] = gyldigeIder([inn.id]), [ny] = lesNyeApper([inn]);
+  if (!mid || !ny) return { status: 400, svar: { feil: "id (meldingen) og navn mangler" } };
+  const { data: m, error } = await admin.from(tabellFor(fraApp)).select("id, tekst, oppgave").eq("id", mid).eq("user_id", uid).eq("rolle", "bruker").maybeSingle();
+  if (error) throw error;
+  if (!m) return { status: 404, svar: { feil: "Fant ikke meldingen. Ønsker fra en annen app er alt bestilt." } };
+  if (m.oppgave) {
+    const { data: gml, error: e } = await admin.from("elisabeth_onsker").select("app, meldinger").eq("user_id", uid).eq("fra_app", fraApp).not("app_navn", "is", null);
+    if (e) throw e;
+    const treff = (gml ?? []).find((o: { meldinger: string[] | null }) => o.meldinger?.includes(mid));
+    if (treff) return { status: 200, svar: { ok: true, app: treff.app, fantes: true } };
+  }
+  const app = await bestillNyApp(admin, uid, fraApp, ny, m.tekst, { meldinger: [mid], lovet: "" });
+  return app ? { status: 200, svar: { ok: true, app } } : { status: 500, svar: { feil: "Bestillingen ble ikke lagret" } };
+}
+
+/**
+ * Første gang en bestilt app er ute, får hun lenken i chatten der hun ba om den – hun har jo ikke appen ennå. Gir null når det er en vanlig
+ * oppdatering, ellers om beskjeden ble sendt nå. Kjøringen huskes, så en ny levering av den samme kjøringen ikke gir en beskjed til.
+ */
+export async function forsteLevering(admin: Db, uid: string, app: App, kjoring: string): Promise<boolean | null> {
+  await lastApper(admin);
+  const ny = NYE.get(app);
+  if (!ny || (ny.levert && ny.levert !== kjoring)) return null;
+  const fra = ny.fra_app ?? "vaner";
+  const sendt = await leggInnSvar(admin, tabellFor(fra), fra === "vaner" ? { user_id: uid } : { user_id: uid, app: fra },
+    `Den nye appen din, ${NAVN[app]}, er klar. Åpne lenken på telefonen, bli med som tester og installer den derfra: ${ny.lenke}\n\nDu logger inn med den samme kontoen som i de andre appene.`, null, kjoring);
+  const { error } = await admin.from("elisabeth_apper").update({ levert: kjoring }).eq("nokkel", app);
+  if (error) throw error;
+  return sendt;
 }
 
 /** Deler av dataene hennes som ville forsvunnet: alt på toppnivå skal være med tilbake. */

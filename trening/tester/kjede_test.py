@@ -152,4 +152,30 @@ for vaner in (True, False):
     k = Kjede(vaner); k.bygg(); k.svarfil([A]); k.krav((A, "bygget")); k.kontroll(1); k.lag_patch(); k.ekstra = {"SVARFEIL": "1"}
     krev(k.send() == 0 and len(k.sendt()) == 2, n + "kort feil hos agenten: nytt forsøk"); k.ekstra = {"SVARFEIL": "9"}; krev(k.send() == 1, n + "varig feil: rød jobb")
 
+# Sperren i leveringen: bare appene databasen kjenner, og aldri to apper eller byggfiler (23.12.2026: lista kommer fra «start»)
+def sjekk(filer, apper="loft|hard75|symptomer|mat|e1"):
+    k = Kjede(False)
+    for f in filer:
+        k.skriv(f, 'versionName = "1.1"\nskript()\n' if "gradle" in f else "ny\n")
+    k.commit("x"); (k.repo / "ut").mkdir()
+    (k.repo / "ut/endring.patch").write_text(k.git("format-patch", "--stdout", f"{k.start}..HEAD")); (k.repo / "ut/app").write_text("loft\n")
+    k.ekstra = {"APPER": apper}; k.git("checkout", "-q", k.start); r = k.kjor("Sjekk at patchen bare endrer én av appene")
+    assert r.returncode == 0, r.stderr
+    return (k.d / "utdata").read_text().strip().splitlines()[-1]
+
+
+krev(sjekk(["e1-android/app/src/main/A.kt", "elisabeth-felles/A.kt"]) == "app=e1", "sperren: app hun har bestilt, med fellesmodulen")
+krev(sjekk(["loft-android/app/src/main/A.kt"], "loft|hard75|symptomer|mat") == "app=loft", "sperren: de faste appene som før")
+krev(sjekk(["e2-android/app/src/main/A.kt"]) == "stopp=1", "sperren: app som ikke er klar, stoppes")
+krev(sjekk(["vaner-android/A.kt"]) == sjekk(["marit-android/A.kt"]) == sjekk([".github/workflows/x.yml"]) == "stopp=1", "sperren: andre mapper stoppes")
+krev(sjekk(["e1-android/A.kt", "loft-android/A.kt"]) == "stopp=1", "sperren: to apper stoppes")
+krev(sjekk(["e1-android/app/build.gradle.kts"]) == sjekk(["e1-android/settings.gradle.kts"]) == "stopp=1", "sperren: byggfiler stoppes, også i nye apper")
+
+# Innloggingen: applista og ventetiden fra agenten, og en agent som ikke er oppdatert ennå
+for svar, apper, antall in (({"nokkel": "x", "antall": 2, "apper": ["loft", "e1", "x;rm"]}, "loft|e1", "2"), ({"nokkel": "x", "antall": 0, "venter": 3, "apper": ["loft"]}, "loft", "0"), ({"nokkel": "x", "antall": 1}, "loft|hard75|symptomer|mat", "1")):
+    k = Kjede(False); (k.d / "bin/curl").write_text(f"#!/bin/sh\ncase \"$*\" in *audience*) echo '{{\"value\":\"j\"}}';; *ventende*) echo '{{\"meldinger\":[]}}';; *) echo '{json.dumps(svar)}';; esac\n")
+    k.ekstra = {"GITHUB_ENV": str(k.d / "env"), "ACTIONS_ID_TOKEN_REQUEST_TOKEN": "x", "ACTIONS_ID_TOKEN_REQUEST_URL": "https://x.invalid?"}
+    r = k.kjor("Logg inn i trening-agent og se om noe venter")
+    krev(r.returncode == 0 and f"APPER={apper}\n" in (k.d / "env").read_text() and f"antall={antall}\n" in (k.d / "utdata").read_text(), f"innlogging: {antall} venter, apper {apper}")
+
 sys.exit(1 if feil else 0)

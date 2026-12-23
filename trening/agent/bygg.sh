@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Bruk: bygg.sh <loft|hard75|symptomer|mat>. Starter «<app> Android → AAB» på main og venter til den er ferdig. Skriver resultatet og jobb-id-en.
+# Bruk: bygg.sh <loft|hard75|symptomer|mat|e1 …>. Starter «<app> Android → AAB» på main og venter til den er ferdig. Skriver resultatet og jobb-id-en.
 # (Push fra GitHub Actions starter ikke andre workflows av seg selv, derfor startes den her.)
 set -euo pipefail
 # Forklaring til Elisabeth når bygget feiler (Tor 15.12.2026: «forklar hvorfor … si det som det er»).
