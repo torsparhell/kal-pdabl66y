@@ -1,0 +1,114 @@
+# Bygger Android-appen Marit (tomt skall, 23.12.2026) og sender den til intern testing i Google Play.
+# Kopi av symptomer-android.yml. Slås av med repo-variabelen PLAY_MARIT = «nei».
+
+name: Marit Android → AAB
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "marit-android/**"
+      - ".github/workflows/marit-android.yml"
+      - "!**/*.md"
+  workflow_dispatch:
+
+# Én gruppe per gren, så en prøvepush ikke avbryter et main-bygg.
+concurrency:
+  group: marit-android-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  aab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          gradle-version: "8.14.3"
+
+      # Etter testene (gjennomgang 21.12.2026): testkoden skal aldri ha signeringsnøkkelen i miljøet
+      - name: Legg signeringsnøkkelen på plass
+        env:
+          B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$B64" ] || [ -z "$PW" ]; then
+            echo "::error::Mangler ANDROID_KEYSTORE_B64/ANDROID_KEYSTORE_PASSWORD"
+            exit 1
+          fi
+          printf '%s' "$B64" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/marit.jks"
+          echo "MARIT_KEYSTORE=$RUNNER_TEMP/marit.jks" >> "$GITHUB_ENV"
+          echo "MARIT_KEYSTORE_PASSWORD=$PW" >> "$GITHUB_ENV"
+
+      - name: Bygg
+        working-directory: marit-android
+        run: |
+          set -o pipefail
+          gradle --no-daemon bundleRelease 2>&1 | tee "$RUNNER_TEMP/build.log"
+          cp app/build/outputs/bundle/release/app-release.aab "$RUNNER_TEMP/Marit.aab"
+
+      - name: Feilsammendrag (kort utdrag for Claude)
+        if: failure()
+        run: python3 .github/scripts/feilsammendrag.py "$RUNNER_TEMP/build.log"
+
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          name: Marit-aab
+          path: ${{ runner.temp }}/Marit.aab
+
+      - name: Legg ut som release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Lenken skal aldri være død: last opp over den gamle i stedet for å slette releasen (gjennomgang 21.12.2026)
+          if gh release view marit-android >/dev/null 2>&1; then
+            gh release upload marit-android "$RUNNER_TEMP/Marit.aab" --clobber
+            gh release edit marit-android \
+              --title "Marit for Android (bygg ${{ github.run_number }})" \
+              --notes "Marit.aab lastes opp i Google Play Console → Testing → Intern testing. Versjonskoden settes av bygget." \
+              --latest=false
+          else
+            gh release create marit-android "$RUNNER_TEMP/Marit.aab" \
+              --title "Marit for Android (bygg ${{ github.run_number }})" \
+              --notes "Marit.aab lastes opp i Google Play Console → Testing → Intern testing. Versjonskoden settes av bygget." \
+              --latest=false
+          fi
+          echo "### Marit.aab bygg ${{ github.run_number }} er klar" >> "$GITHUB_STEP_SUMMARY"
+          echo "https://github.com/${{ github.repository }}/releases/download/marit-android/Marit.aab" >> "$GITHUB_STEP_SUMMARY"
+
+      # Sender bygget rett til Intern testing i Google Play når repo-variabelen PLAY_MARIT er «ja» og nøkkelen finnes.
+      # Krever at appen er laget i Play Console og at første versjon er lastet opp for hånd.
+      - name: Sjekk Play-nøkkelen
+        if: github.ref == 'refs/heads/main'
+        env:
+          PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          SKRUDD_PAA: ${{ vars.PLAY_MARIT || 'ja' }}
+        run: |
+          if [ -n "$PLAY" ] && [ "$SKRUDD_PAA" = "ja" ]; then echo "TIL_PLAY=ja" >> "$GITHUB_ENV"
+          else echo "::notice::PLAY_MARIT er ikke «ja» (eller nøkkelen mangler) – lastes ikke opp til Google Play, bare lagt ut som release."; fi
+
+      - name: Last opp til Google Play (intern testing)
+        if: env.TIL_PLAY == 'ja'
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: no.sparhell.marit
+          releaseFiles: ${{ runner.temp }}/Marit.aab
+          track: internal
+          status: completed
+
+      - name: Slett nøkkelen
+        if: always()
+        run: rm -f "$RUNNER_TEMP/marit.jks"
