@@ -78,7 +78,7 @@ async function lagRingtittel(id: string): Promise<string> {
     method: "POST",
     headers: { "x-api-key": nokkel, "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({
-      model: "claude-haiku-5-5", max_tokens: 60,
+      model: "claude-haiku-5-5", max_tokens: 1000,
       system: "Du lager navnet som står på iPhone-skjermen når et gjøremål ringer. Høyst fire ord og 24 tegn, norsk. " +
         "Det viktigste først: selve handlingen, ikke hvem som ba om det eller at man skal spørre noen. " +
         "Eksempler: «Skoop før du drar», «Hent pakken på Kiwi», «Ta med matboksen». Svar bare med navnet.",
@@ -89,7 +89,7 @@ async function lagRingtittel(id: string): Promise<string> {
   const j = await r.json();
   const tittel = String(j.content?.find((c: { type: string }) => c.type === "text")?.text ?? "")
     .trim().replace(/^[«"]+|[»".]+$/g, "");
-  if (!tittel || tittel.length > 40) return "ubrukelig svar";
+  if (!tittel || tittel.length > 40) return `ubrukelig svar (${j.stop_reason}): ${tittel.slice(0, 120)}`;
   const { error } = await db.from("tasks").update({ ringtittel: tittel }).eq("id", id);
   return error ? error.message : tittel;
 }
