@@ -3,6 +3,7 @@
  "prosjekt": "oqdjxiokzjepznvhbvkn",
  "uten_kilde_i_repoet": [],
  "funksjoner": [
+  {"slug": "ikon-prove", "mappe": "supabase/functions/ikon-prove", "verify_jwt": false, "delt": ["trening/supabase/_felles"]},
   {
    "slug": "brev-faktura",
    "mappe": "supabase/functions/brev-faktura",
