@@ -323,6 +323,11 @@
    "slug": "commit-logg",
    "mappe": "supabase/functions/commit-logg",
    "verify_jwt": false
+  },
+  {
+   "slug": "venner-start",
+   "mappe": "supabase/functions/venner-start",
+   "verify_jwt": false
   }
  ]
 }
