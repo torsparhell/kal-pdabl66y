@@ -571,7 +571,7 @@ export function slipperInn(k: Record<string, unknown>): boolean {
 }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const DEL_BYTES = 24 * 1024 * 1024;       // store filer hentes i deler, så ikke én overføring kan ryke på tidsgrensen
-const BILDE_PIKSLER = 2400;               // bilder hentes nedskalert fra Google: nok til OCR, og en brøkdel av trafikken (Supabase: 5 GB ut i måneden)
+const BILDE_PIKSLER = 2400;               // bilder hentes nedskalert fra Google: nok til OCR, og en brøkdel av trafikken (Supabase: 5 GB ut i måneden). -rw = WebP, omtrent halv størrelse
 const nedskaleres = (type: string, mime: string) => type === "bilde" && !/tiff?$/i.test(mime);   // TIFF kan ha flere sider: hentes hel
 const MAC_FEIL: Record<string, string> = { last: "låst med passord", ugyldig: "fila kan ikke åpnes", tid: "tok for lang tid", henting: "fikk ikke hentet fila", stoppet: "leseren stoppet" };
 
@@ -617,7 +617,7 @@ async function macDor(inn: any): Promise<Response> {
     if (nedskaleres(type, d.mime)) {
       const m = await (await drive(token, `files/${d.drive_id}?supportsAllDrives=true&fields=thumbnailLink,size`)).json();
       if (m.thumbnailLink && Number(m.size ?? 0) > 400_000) {
-        const adr = new URL(String(m.thumbnailLink).replace(/=s\d+(-[a-z]+)?$/, `=s${BILDE_PIKSLER}`));
+        const adr = new URL(String(m.thumbnailLink).replace(/=s\d+(-[a-z]+)?$/, `=s${BILDE_PIKSLER}-rw`));
         // Tokenet sendes bare til Googles egne bildetjenere
         const egen = /(^|\.)(googleusercontent|google)\.com$/.test(adr.hostname) && adr.protocol === "https:";
         const b = egen ? await fetch(adr, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(60000) }).catch(() => null) : null;

@@ -47,7 +47,7 @@ create unlogged table if not exists arkiv.funnet (
 -- Hvor mye som er sendt ut til MacBooken (Supabase Free: 5 GB ut i måneden for alle appene til sammen).
 create table if not exists arkiv.trafikk (tid timestamptz not null default now(), bytes bigint not null);
 create index if not exists trafikk_tid on arkiv.trafikk (tid);
-insert into arkiv.oppsett values ('trafikk_mb_dogn', '400'), ('trafikk_mb_30d', '1500'), ('plass_mb', '440') on conflict do nothing;
+insert into arkiv.oppsett values ('trafikk_mb_dogn', '400'), ('trafikk_mb_30d', '2500'), ('plass_mb', '440') on conflict do nothing;
 
 do $$
 declare t text;
@@ -93,6 +93,10 @@ begin
   end if;
   if metode = 'tekstlag' then
     if ordtall >= 20 and ordandel < 0.4 then kvalitet := 'usikker'; grunn := 'tekstlaget har mange ukjente ord'; else kvalitet := 'god'; end if;
+    return;
+  end if;
+  if type = 'bilde' and tegn < 120 and felt < 20 then   -- skilt, plakat eller klær på et foto: ikke noe å lese på nytt
+    if konf >= 0.7 and coalesce(ordandel, 1) >= 0.5 then kvalitet := 'god'; else kvalitet := 'usikker'; grunn := 'foto med litt tekst'; end if;
     return;
   end if;
   if konf < 0.4 or (ordtall >= 8 and ordandel < 0.35) then kvalitet := 'dårlig'; grunn := case when konf < 0.4 then 'lav sikkerhet' else 'få kjente ord' end;
@@ -152,7 +156,7 @@ create or replace view arkiv.kvalitet_dokument with (security_invoker = true) as
   from arkiv.side s join arkiv.dokument d on d.drive_id = s.dokument group by d.drive_id;
 create or replace view arkiv.les_paa_nytt with (security_invoker = true) as
   select s.dokument, s.side, d.tittel, d.type, s.metode, s.kvalitet, s.grunn, s.tegn, d.mulig_personsak, d.lenke
-  from arkiv.side s join arkiv.dokument d on d.drive_id = s.dokument where s.kvalitet in ('usikker', 'dårlig', 'feilet')
+  from arkiv.side s join arkiv.dokument d on d.drive_id = s.dokument where s.kvalitet in ('usikker', 'dårlig', 'feilet') and s.grunn is distinct from 'foto med litt tekst'
   order by arkiv.rang(s.kvalitet), d.tittel, s.side;
 create or replace function arkiv.kvalitet_tall() returns table (type text, metode text, kvalitet text, sider bigint, dokumenter bigint, mulig_personsak bigint)
 language sql stable set search_path = '' as $$
