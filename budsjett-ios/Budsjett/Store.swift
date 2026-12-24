@@ -1,6 +1,11 @@
 import Foundation
 import Felles
 import SwiftUI
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 import Security
 import WidgetKit
 import Network
@@ -35,6 +40,26 @@ final class Store: ObservableObject {
     @Published var transaksjonerEndret = 0
 
     var manedIso: String { Fmt.iso(maned) }
+
+    private struct Stempel: Decodable { var s: String }
+
+    /// Live (Tor 24.12.2026): endres en transaksjon mens appen vises, for eksempel når Claude flytter den i databasen,
+    /// hentes tallene og åpne lister på nytt. Går til visningen forsvinner.
+    func folgMed() async {
+        var forrige: String?
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(4))
+            #if os(macOS)
+            let synlig = NSApp.occlusionState.contains(.visible)
+            #else
+            let synlig = UIApplication.shared.applicationState == .active
+            #endif
+            // Stille ved feil: uten nett skal det ikke komme et banner hvert 4. sekund
+            guard synlig, innlogget, ko.isEmpty, let ny = try? await API.shared.hent(Stempel.self, "stempel") else { continue }
+            if let forrige, forrige != ny.s { await last(); transaksjonerEndret += 1 }
+            forrige = ny.s
+        }
+    }
 
     /// Kategorier man kan velge på en transaksjon, gruppert som i budsjettet.
     /// Regnes ut én gang når kategoriene endres, ikke for hver rad som tegner kategorimenyen (yt-budsjett-2).

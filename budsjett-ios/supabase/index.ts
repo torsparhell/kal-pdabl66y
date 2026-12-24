@@ -688,6 +688,11 @@ async function handling(navn: string, b: any, req: Request) {
     "Psu-User-Agent": req.headers.get("user-agent") ?? "Budsjett",
   };
   switch (navn) {
+    // Stempel appen spør om hvert 4. sekund: endres noe (også rett i databasen), henter den på nytt (Tor 24.12.2026)
+    case "stempel": {
+      const [r] = await sql`select concat_ws('|', count(*), max(endret), count(*) filter (where godkjent)) s from budsjett.transaksjoner`;
+      return { s: r.s };
+    }
     case "oversikt": {
       const m = forsteIMnd(b.maned);
       const [r] = await sql`select budsjett.oversikt(${m}::date) o, budsjett.pengealder() a`;

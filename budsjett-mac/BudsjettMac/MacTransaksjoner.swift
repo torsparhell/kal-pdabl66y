@@ -385,6 +385,7 @@ struct MacGjennomgang: View {
         }
         .task { await last() }
         .onChange(of: store.oversikt?.ikke_godkjent) { _, _ in Task { await last() } }
+        .onChange(of: store.transaksjonerEndret) { Task { await last() } }
         .sheet(item: $redigerer, onDismiss: { Task { await last() } }) { t in MacTransaksjonEditor(eksisterende: t, kontoId: nil).feilBannerIArk() }
         .alert("Ny kategori", isPresented: Binding(get: { nyKategoriFor != nil }, set: { if !$0 { nyKategoriFor = nil } })) {
             TextField("Navn", text: $nyttNavn)
