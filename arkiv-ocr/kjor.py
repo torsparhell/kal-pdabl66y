@@ -23,7 +23,10 @@ def token():
         url = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"] + "&audience=arkiv-ocr"
         r = subprocess.run(["/usr/bin/curl", "-sf", "--max-time", "30", "--retry", "3", "-K", "-", url], capture_output=True, text=True,
                            input=f'header = "Authorization: Bearer {os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]}"\n')
-        _token = (time.time(), json.loads(r.stdout)["value"])
+        try:
+            _token = (time.time(), json.loads(r.stdout)["value"])
+        except (ValueError, KeyError):
+            return None     # nettet er borte (Macen sov, 24.12.2026): kall() prøver igjen
     return _token[1]
 
 
@@ -34,9 +37,13 @@ def kall(inn, ut=None, forsok=4):
     ut = ut or MAPPE / "svar.json"
     kode = 0
     for n in range(forsok):
+        bevis = token()
+        if not bevis:
+            time.sleep(10 * (n + 1))
+            continue
         r = subprocess.run(["/usr/bin/curl", "-s", "--max-time", "170", "-K", "-", "-D", str(MAPPE / "hoder"), "-o", str(ut), "-w", "%{http_code}",
                             "-H", "content-type: application/json", "--data-binary", f"@{data}", ADRESSE],
-                           capture_output=True, text=True, input=f'header = "Authorization: Bearer {token()}"\n')
+                           capture_output=True, text=True, input=f'header = "Authorization: Bearer {bevis}"\n')
         kode = int(r.stdout or 0) if r.returncode == 0 else 0
         if kode and kode < 500:
             break
@@ -64,6 +71,9 @@ def main():
     while time.time() - start < MAKS_MIN * 60 and sum(tall.values()) < MAKS_FILER:
         kode, _ = kall({"handling": "mac_neste", "start": forste})
         forste = False
+        if not kode:
+            stopp = "nett"
+            break
         if kode != 200:
             print(f"::error::Arkivet svarte {kode or 'ikke'} på «neste fil».")
             stopp = "feil"
@@ -91,6 +101,9 @@ def main():
         if grunn is None:
             svar = json.loads(ut.read_text(encoding="utf-8"))
             kode, _ = kall({"handling": "mac_tekst", "billett": jobb["billett"], "ms": round((time.time() - t0) * 1000), **svar})
+            if not kode:        # filen legges tilbake i køen av seg selv
+                stopp = "nett"
+                break
             if kode == 200:
                 sider += len(svar["sider"])
             else:

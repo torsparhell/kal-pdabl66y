@@ -81,7 +81,7 @@ jobs:
   # Starter neste kjøring når tiden var ute og det er mer i køen. Går på GitHub: rører ingen filer og har ingen tilgang til arkivet.
   videre:
     needs: les
-    if: inputs.maks_filer == '' && ((needs.les.outputs.stopp == 'tid' && needs.les.outputs.igjen != '0') || (needs.les.outputs.stopp == 'batteri' && inputs.batteri != '4'))
+    if: inputs.maks_filer == '' && ((needs.les.outputs.stopp == 'tid' && needs.les.outputs.igjen != '0') || ((needs.les.outputs.stopp == 'batteri' || needs.les.outputs.stopp == 'nett') && inputs.batteri != '4'))
     runs-on: ubuntu-latest
     timeout-minutes: 50
     permissions:
@@ -93,7 +93,7 @@ jobs:
           BATTERI: ${{ inputs.batteri || '0' }}
           STOPP: ${{ needs.les.outputs.stopp }}
         run: |
-          if [ "$STOPP" = batteri ]; then BATTERI=$((BATTERI + 1)); sleep 2400; else BATTERI=0; fi
+          if [ "$STOPP" = batteri ] || [ "$STOPP" = nett ]; then BATTERI=$((BATTERI + 1)); sleep 2400; else BATTERI=0; fi
           T=$(TZ=Europe/Oslo date +%-H); D=$(TZ=Europe/Oslo date +%u)
           if [ "$DAGTID" != true ] && [ "$D" -le 5 ] && [ "$T" -ge 7 ] && [ "$T" -lt 17 ]; then echo "Dagtid – resten tas i kveld."; exit 0; fi
           gh workflow run arkiv-ocr.yml --repo "$GITHUB_REPOSITORY" --ref main -f dagtid="$DAGTID" -f batteri="$BATTERI"
