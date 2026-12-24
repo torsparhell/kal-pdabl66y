@@ -262,6 +262,11 @@
    "verify_jwt": false
   },
   {
+   "slug": "gjoreliste-ring",
+   "mappe": "supabase/functions/gjoreliste-ring",
+   "verify_jwt": false
+  },
+  {
    "slug": "gjoreliste-si",
    "mappe": "supabase/functions/gjoreliste-si",
    "verify_jwt": false

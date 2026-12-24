@@ -137,8 +137,8 @@ final class Ringer: NSObject {
         }
     }
 
-    /// Venter på «gjort», «jeg tar det» eller «ikke nå». nil = hørte ikke noe av det.
-    func vent() async -> RingSvar? {
+    /// Det han svarer, i egne ord. nil = hørte ingenting.
+    func vent() async -> String? {
         guard !Task.isCancelled, samtale != nil, kanLytte else { return nil }
         return await lytter.vent()
     }

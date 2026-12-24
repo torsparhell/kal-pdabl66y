@@ -1428,6 +1428,12 @@ final class Store: ObservableObject {
         await apply(n, undoText: "Lagt bort: noen dager.", prev: cur)
         if let w = await utsattPoeng(cur, til: n.snooze ?? today), undoItem != nil { undoItem?.bonusWin = w }
     }
+    /// Lagt bort til en bestemt dag (svar i «Ring meg»-samtalen: «i morgen», «på lørdag»).
+    func utsett(_ t: TaskRow, til: String) async {
+        guard let cur = tasks.first(where: { $0.id == t.id }) else { return }
+        var n = cur; n.snooze = til; n.sorteres = false
+        await apply(n, undoText: "Lagt bort.", prev: cur)
+    }
     /// Lagt bort i noen uker eller på ubestemt tid (Tor 15.12.2026, skisse B): Tors måte å sortere på. Teller som unna i
     /// ajour-datoen den dagen og som ny den dagen den kommer tilbake. Holdes utenfor åpne oppgaver mens den er borte.
     static let ubestemt = "9999-12-31"

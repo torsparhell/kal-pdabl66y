@@ -8,7 +8,9 @@ final class Lytter {
     private let motor = AVAudioEngine()
     private var oppgave: SFSpeechRecognitionTask?
     private var forespoersel: SFSpeechAudioBufferRecognitionRequest?
-    private var venter: CheckedContinuation<RingSvar?, Never>?
+    private var venter: CheckedContinuation<String?, Never>?
+    private var hortTil = ""
+    private var stille: Task<Void, Never>?
     private var runde = 0
 
     static var harLov: Bool {
@@ -37,7 +39,8 @@ final class Lytter {
         return ord.contains("gjort") || ord.contains("ferdig") ? .gjort : nil
     }
 
-    func vent(sekunder: Int = 8) async -> RingSvar? {
+    /// Det han sa, når han har vært stille i knapt to sekunder. nil = sa ingenting.
+    func vent(sekunder: Int = 10) async -> String? {
         guard let gjenkjenner = SFSpeechRecognizer(locale: Locale(identifier: "nb-NO")), gjenkjenner.isAvailable else { return nil }
         let inn = motor.inputNode
         let format = inn.outputFormat(forBus: 0)
@@ -51,16 +54,20 @@ final class Lytter {
         do { try motor.start() } catch { stopp(); return nil }
         runde += 1
         let denne = runde
+        hortTil = ""
         return await withCheckedContinuation { c in
             venter = c
             oppgave = Self.start(gjenkjenner, f) { hort in
                 Task { @MainActor [weak self] in
-                    if let svar = Self.tolk(hort) { self?.svar(svar, runde: denne) }
+                    self?.hort(hort, runde: denne)
                 }
             }
             Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .seconds(sekunder))
-                self?.svar(nil, runde: denne)
+                if self?.hortTil.isEmpty == true { self?.svar(nil, runde: denne) }
+                // Snakker han fortsatt, får han gjøre seg ferdig – men aldri lenger enn dette
+                try? await Task.sleep(for: .seconds(15))
+                self?.svar(self?.hortTil, runde: denne)
             }
         }
     }
@@ -76,9 +83,21 @@ final class Lytter {
         }
     }
 
-    private func svar(_ s: RingSvar?, runde r: Int) {
+    private func hort(_ tekst: String, runde r: Int) {
+        guard r == runde, venter != nil, !tekst.isEmpty, tekst != hortTil else { return }
+        hortTil = tekst
+        stille?.cancel()
+        stille = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(1800))
+            guard !Task.isCancelled else { return }
+            self?.svar(self?.hortTil, runde: r)
+        }
+    }
+
+    private func svar(_ s: String?, runde r: Int) {
         guard r == runde, let c = venter else { return }
         venter = nil
+        stille?.cancel()
         rydd()
         c.resume(returning: s)
     }
