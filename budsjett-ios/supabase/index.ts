@@ -712,6 +712,10 @@ async function handling(navn: string, b: any, req: Request) {
           and (not ${!!b.ukategorisert} or (t.kategori_id is null and t.overforing_konto_id is null and t.kilde <> 'startsaldo'
                and not exists (select 1 from budsjett.transaksjon_deler d where d.transaksjon_id = t.id) and k.pa_budsjett))
           and (not ${!!b.ikke_godkjent} or not t.godkjent)
+          -- Til gjennomgang: en overføring står én gang (utbetalingen). Mottakersiden godkjennes sammen med den.
+          and (not ${!!b.ikke_godkjent} or not (t.belop > 0 and t.overforing_par_id is not null and exists (
+               select 1 from budsjett.transaksjoner m join budsjett.kontoer mk on mk.id = m.konto_id
+                where m.id = t.overforing_par_id and not m.godkjent and not mk.lukket)))
           -- En skjult konto vises ikke til gjennomgang eller i samlelistene – bare når Tor åpner akkurat den kontoen (feiljakt 2026-12-22-fe-budsjett-5)
           -- – og under kategorien et kjøp står på: kjøpet er med i summen der, også når kontoen er skjult (Tor 22.12.2026)
           and (not k.lukket or ${b.konto_id ?? null}::uuid is not null or ${b.kategori_id ?? null}::uuid is not null)
@@ -744,7 +748,8 @@ async function handling(navn: string, b: any, req: Request) {
       return { ok: true };
     }
     case "godkjenn": {
-      await sql`update budsjett.transaksjoner set godkjent = true, endret = now() where id = any(${b.ids}::uuid[])`;
+      await sql`update budsjett.transaksjoner set godkjent = true, endret = now() where id = any(${b.ids}::uuid[])
+        or id in (select overforing_par_id from budsjett.transaksjoner where id = any(${b.ids}::uuid[]) and overforing_par_id is not null)`;
       return { ok: true };
     }
     case "fordel": {
