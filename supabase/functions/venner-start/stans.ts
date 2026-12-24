@@ -3,7 +3,7 @@
 // runder på rad er derfor ikke stans.
 // Rene regler uten nett, så de kan prøves lokalt: node --experimental-strip-types supabase/tester/venner_stans_test.ts
 // Tiden telles i databasen (venner_stans_oppdater) fra siste livstegn, og bare når «teller» er sann. Tid da Tor er i møte teller ikke.
-// Kodene pc, mac, kalender og kvote er noe Tor må gjøre noe med: de blir et gjøremål i Gjøreliste (se databasen). Resten er til Claude, i app_feil.
+// Kodene pc, pc_liten, mac, kalender og kvote er noe Tor må gjøre noe med: de blir et gjøremål i Gjøreliste (se databasen). Resten er til Claude, i app_feil.
 export type Ting = { app: string; plattform: "android" | "ios"; spor: string; i_gang: boolean; stopp: string | null; utfall: string | null; neste: string | null; bygg_tid: string | null; hos_apple: boolean; mac: boolean; kjoring: number | null };
 // En kjøring hos GitHub. Flere går samtidig, hver med sin app (Ting.kjoring). «liv»: siste gang et steg i den startet eller ble ferdig
 type Deler = { arbeid: { navn: string; vert: string }[]; smatt: { navn: string; vert: string }[]; ko: string[] };
@@ -39,7 +39,7 @@ export function vurder(t: Ting, alle: Kjoring[], ghFeil: number | undefined, kal
   const ut = (kode: string | null, tekst: string | null = null, teller = kode !== null, arbeid = false): Dom => ({ app: t.app, spor: t.spor, arbeid, liv, teller, kode, tekst });
   // PC-en jobber, men småjobb-tjenestene tar ikke det som ligger i kø til dem. Uten dette så det ut som om den bare sto for tur
   const paa = alle.some((k) => k.arbeid.some((a) => a.vert === "pc") || k.smatt.some((a) => a.vert === "pc")), svarer = alle.some((k) => [...k.arbeid, ...k.smatt].some((a) => a.vert === "liten"));
-  if (min.ko.includes("liten") && paa && !svarer) return ut("liten", "Småjobb-tjenestene på PC-en svarer ikke. Slå av bryteren «liten» (README i venneapper), avbryt kjøringen som venter, og se hvorfor.");
+  if (min.ko.includes("liten") && paa && !svarer) return ut("liten", "Småjobb-tjenestene på PC-en svarer ikke. Sett bryteren «liten» til av, og be Tor starte PC-en på nytt, så fortsetter jobben i køen. Ikke avbryt den (README i venneapper).");
   if (min.arbeid.length) return ut(null, null, false, t.i_gang); // det jobbes, med denne eller en annen app
   if (kal === "mote") return ut(null);
   if (t.utfall === "sagt_fra") return ut(null); // tre like feil på rad: stoppet, og det er sagt fra
@@ -49,6 +49,8 @@ export function vurder(t: Ting, alle: Kjoring[], ghFeil: number | undefined, kal
   if (min.ko.length) {
     const v = min.ko[0] === "liten" ? "pc" : min.ko[0];
     if (alle.some((k) => k.arbeid.some((a) => a.vert === v))) return ut(null); // maskinen bygger noe annet, og denne står for tur
+    // Er det småjobbene som venter, kan PC-en være på selv om de står. Da er «slå på» feil råd
+    if (v === "pc" && min.ko.includes("liten")) return ut("pc_liten", "PC-en eller hurtigkassene på den svarer ikke. PC-en må startes på nytt.");
     return v === "mac" ? ut("mac", "MacBooken svarer ikke.") : ut("pc", "PC-en svarer ikke.");
   }
   if (t.utfall === "kvote") return ut("kvote", "Claude-kvoten er brukt opp, eller Claude er nede.");

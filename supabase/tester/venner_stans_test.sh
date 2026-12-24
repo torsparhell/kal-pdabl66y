@@ -12,7 +12,7 @@ create table innsamling.kalendere(rolle text, feil text, sist_ok timestamptz);
 create table public.app_feil(id bigserial primary key, tid timestamptz, app text not null, plattform text not null, sted text not null, melding text not null, detaljer jsonb, fra_eier boolean not null default false);
 create function public.venner_mac_ledig(p_minutter integer default 40) returns boolean language sql as $$ select current_setting('p.ledig', true) = 'ja' $$;
 SQL
-cat "$H/migrasjoner/2026-12-23-venner-stans.sql" "$H/migrasjoner/2026-12-23-venner-stans-gjoremal.sql" "$H/migrasjoner/2026-12-23-venner-feil-gjoremal.sql"; cat <<'SQL'
+cat "$H/migrasjoner/2026-12-23-venner-stans.sql" "$H/migrasjoner/2026-12-23-venner-stans-gjoremal.sql" "$H/migrasjoner/2026-12-23-venner-feil-gjoremal.sql" "$H/migrasjoner/2026-12-24-venner-stans-hurtigkassene.sql"; cat <<'SQL'
 create function kl(min int) returns timestamptz language sql as $$ select '2026-12-23 12:00+01'::timestamptz + make_interval(mins => min) $$;
 -- ett blikk etter «min» minutter. liv: minuttet for siste livstegn i kjøringen
 create function kall(min int, t boolean, a boolean, k text, s text default 's', liv int default null) returns int language sql as $$ select public.venner_stans_oppdater(jsonb_build_array(jsonb_build_object('app', 'x', 'spor', s, 'teller', t, 'arbeid', a, 'liv', kl(liv), 'kode', k, 'tekst', 'Årsak ' || coalesce(k, '-'))), kl(min)) $$;
@@ -28,6 +28,9 @@ begin
   -- PC-en er på, men nå er Macen av: gjøremålet byttes. Så blir kalenderen borte i et møte: det står. Så går det igjen: borte av seg selv
   if kall(405, true, false, 'mac') <> 1 then raise exception 'AVVIK 4a'; end if; if (select string_agg(q.t, '|') from public.tasks q) is distinct from 'Åpne MacBooken og sett på strøm' then raise exception 'AVVIK 4b: %', (select string_agg(q.t, '|') from public.tasks q); end if;
   perform kall(406, false, false, null); if (select count(*) from public.tasks) <> 1 then raise exception 'AVVIK 4c: borte mens vi ikke vet'; end if; perform kall(407, false, true, null); if exists (select 1 from public.tasks) or exists (select 1 from public.venner_stans_gjoremal) then raise exception 'AVVIK 4d: ikke fjernet'; end if;
+  -- hurtigkassene svarer ikke: rådet er omstart. Er PC-en så helt borte på vanlig vis, byttes det
+  delete from public.venner_stans; for i in 0..6 loop n := kall(i * 10, true, false, 'pc_liten'); end loop; if n <> 1 or (select string_agg(q.t || '|' || q.w, '#') from public.tasks q) is distinct from 'Start PC-en på nytt|Den eller hurtigkassene på den svarer ikke, og vennenes apper venter.' or exists (select 1 from public.app_feil) then raise exception 'AVVIK liten 1: %', (select jsonb_agg(to_jsonb(q)) from public.tasks q); end if;
+  n := kall(65, true, false, 'pc'); if n <> 1 or (select string_agg(q.t, '|') from public.tasks q) is distinct from 'Slå på PC-en' then raise exception 'AVVIK liten 2'; end if; perform kall(66, false, true, null); if exists (select 1 from public.tasks) then raise exception 'AVVIK liten 3'; end if;
   -- arbeid, så ny stans av samme slag: ny beskjed etter en ny time
   perform kall(410, false, true, null); for i in 42..46 loop if kall(i * 10, true, false, 'pc') <> 0 then raise exception 'AVVIK 5'; end if; end loop; if kall(470, true, false, 'pc') <> 1 then raise exception 'AVVIK 6'; end if;
   -- fem feilede runder over tre timer: 26 minutter arbeid og ti minutter pause om og om igjen. Ingen beskjed
